@@ -5,7 +5,7 @@
 
 const BR = "https://bygningsreglementet.dk";
 
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;
 
 export const SEED = [
   // ---------- Energi og klimaskærm ----------
@@ -59,5 +59,13 @@ export const SEED = [
     text: "Stolper til terrasse, carport og hegn sættes i stolpesko på støbte punktfundamenter (betonfod) i frostfri dybde – typisk min. 90 cm i Danmark – så frost ikke løfter dem. Hold træ fri af beton og terræn (stolpesko med afstandsklods) for at undgå opsugning og råd. Brug NTR klasse A til jord-/vandkontakt. Bærende terrasse-/altankonstruktioner skal dimensioneres efter Eurocode 5; spændvidder for strøer og bjælker afhænger af dimension, træklasse og last." },
   { title: "Tømrer: vinduer og døre – montering og tæthed", category: "Tømrerfaget", source: "Generel fagviden (BUILD-anvisning om vinduesmontage)",
     text: "Vinduer monteres i lod, vand og plan, fastgjort med karmskruer eller bæslag efter fabrikantens anvisning. Fugen mellem karm og murhul tætnes indvendigt lufttæt (fugebånd/dampspærretape) og udvendigt regntæt men diffusionsåbent, så eventuel fugt kan slippe ud – aldrig tættere udefra end indefra. Stopning med mineraluld alene er ikke lufttæt. Husk afvanding/sålbænk med fald udad og tætning ved fodblik. Lufttætheden har stor betydning for energiforbrug og for at undgå kondens og råd i konstruktionen." },
+
+  // ---------- Om ejeren (René) ----------
+  { title: "Om René Rasmus Nielsen (ejer)", category: "Profil", source: "Renés egne oplysninger",
+    text: "René Rasmus Nielsen bor i Midtjylland, far til sønnen Phillip. Idérig, teknisk og selvstændig; vil bygge og kontrollere egne løsninger og automatisere mest muligt. Uddannet i webudvikling (Medieskolerne Viborg). Stack: Mac, iPhone, VS Code, GitHub, Vercel; HTML/CSS/SCSS, JavaScript, React, Next.js, Bootstrap, Shopify, Wix, Webflow, SEO, hosting/domæner/DNS. Baggrund i tømrerfaget og praktisk håndværk; interesse i byggeri, konstruktioner, materialer, byggetegninger/CAD, BR18 og bygningskonstruktør-arbejde. Kommunikation: direkte, konkret, ærlig (også ved dårlige idéer), proaktiv, komplette løsninger. Mål: økonomisk frihed, egne virksomheder og AI-systemer, tilbagevendende indtægter, stabil fremtid for familien." },
+  { title: "Success Cleaning ApS (Renés firma)", category: "Profil", source: "Renés egne oplysninger",
+    text: "Success Cleaning ApS er Renés virksomhed inden for erhvervsrengøring: erhvervsrengøring, vinduespolering, hovedrengøring, ejendomsservice og professionelle rengøringsløsninger. René arbejder med hjemmeside, markedsføring, SEO, branding og digitale systemer og vil automatisere driften mest muligt. Visuel identitet (eksklusiv, professionel): guld #D4AF37, mørk guld #B8962E, sort #0A0A0A, mørkegrå #1A1A1A, hvid #FFFFFF. Tidligere projekter: Midtjysk Erhvervsrengøring / Nordical Media." },
+  { title: "Success Cleaning – ønsket administrationssystem", category: "Profil", source: "Renés egne oplysninger",
+    text: "René ønsker ét samlet, moderne, skalerbart digitalt administrationssystem til Success Cleaning med: medarbejderadministration, tidsregistrering, vagtplanlægning, opgavestyring, kundeadministration, fakturering, ledelsesdashboard, separate medarbejderportaler og automatiserede arbejdsgange. Frontend, backend, database og administration skal hænge ordentligt sammen." },
 
 ];

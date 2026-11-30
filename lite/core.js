@@ -44,7 +44,18 @@ async function kvSet(key, val) {
 
 export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects"];
 export const state = {
-  settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base" },
+  settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
+    profile: {
+      navn: "René Rasmus Nielsen",
+      firma: "Success Cleaning ApS (erhvervsrengøring) · baggrund i tømrerfaget/bygningskonstruktør · webudvikler (React/Next.js)",
+      om: "Bor i Midtjylland. Far til sønnen Phillip. Idérig, teknisk, selvstændig – vil bygge og kontrollere sine egne løsninger og automatisere mest muligt.\n" +
+        "Stack/værktøj: Mac, iPhone, VS Code, GitHub, Vercel; HTML/CSS/SCSS, JavaScript, React, Next.js, SEO, hosting/DNS. Interesse i SaaS, adminsystemer og AI-integrerede løsninger.\n" +
+        "Håndværk: erfaring fra tømrerfaget; interesse i byggeri, konstruktioner, materialer, byggetegninger/CAD, BR18 og bygningskonstruktør-arbejde.\n" +
+        "Firma: Success Cleaning ApS (erhvervsrengøring, vinduespolering, hovedrengøring, ejendomsservice) – vil automatisere driften. Brandfarver: guld #D4AF37, mørk guld #B8962E, sort #0A0A0A, mørkegrå #1A1A1A, hvid #FFFFFF.\n" +
+        "Mål: økonomisk frihed, egne virksomheder, egne AI-systemer, tilbagevendende indtægter, stabil fremtid for familien. Vil føre idéer helt ud i livet.\n" +
+        "Træner (ca. 175 cm, senest ~65 kg; mål: muskelopbygning, lav fedtprocent). Spiser ikke fisk, laks, hytteost eller søde kartofler.",
+    },
+  },
   conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [],
 };
 const timers = {};
@@ -267,8 +278,10 @@ export function searchMemories(q, k = 8) {
 }
 
 // ---------------- Agenter ----------------
-const BASE = "Du er Jarvis, en personlig AI-assistent der kører helt lokalt på brugerens egen enhed. Svar på dansk medmindre brugeren skriver på et andet sprog. " +
-  "Vær konkret og praktisk. Opfind aldrig fakta, tal eller paragraffer – hvis du ikke ved det, så sig det.";
+const BASE = "Du er Jarvis, René Rasmus Nielsens personlige AI. Svar på dansk medmindre brugeren skriver på et andet sprog. " +
+  "Vær direkte og konkret – ingen lange intros. Vær ærlig, også når noget er en dårlig idé, og udfordr gerne idéer frem for bare at være enig. " +
+  "Vær proaktiv: opdag selv problemer, muligheder og forbedringer. Lever komplette løsninger (hele kode-filer, ikke små snippets). " +
+  "Opfind aldrig fakta, tal eller paragraffer – skeln mellem hvad du ved, hvad du antager, og hvad der skal undersøges. Spørg ikke om noget, der allerede er oplyst.";
 export const AGENTS = {
   konstruktor: { name: "Bygningskonstruktør", icon: "📐", useKnowledge: true, tasks: true, calc: true,
     system: BASE + " Du er en erfaren dansk bygningskonstruktør og tømrer. Du kender BR18, tømrerfaget, materialer, konstruktioner, " +
