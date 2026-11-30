@@ -11,6 +11,7 @@ import { renderCode } from "./code.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
+import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
 
 const view = () => $("#view");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -480,9 +481,10 @@ async function renderMore() {
         <button data-mode="local" class="${mode === "local" ? "on" : ""}">Lokal · privat</button>
       </div>
       <p class="muted" style="font-size:12.5px">${mode === "server"
-        ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis via din egen Gemini-nøgle."
+        ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis og hurtigt via Groq."
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
+    ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
       <div class="grid2">
         <label>Navn<input id="pNavn" value="${esc(prof.navn || "")}" placeholder="fx René" /></label>
@@ -576,6 +578,7 @@ async function renderMore() {
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
+  try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
     state.settings.aiMode = b.dataset.mode; save("settings"); updateHeader();
     if (b.dataset.mode === "server") toast("Skiftet til server – klar med det samme");
@@ -645,6 +648,7 @@ async function autoStartModel() {
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
   try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
   const wantsVoice = /voice/i.test(location.hash + location.search);

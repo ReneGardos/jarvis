@@ -42,7 +42,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -56,7 +56,7 @@ export const state = {
         "Træner (ca. 175 cm, senest ~65 kg; mål: muskelopbygning, lav fedtprocent). Spiser ikke fisk, laks, hytteost eller søde kartofler.",
     },
   },
-  conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [],
+  conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [],
 };
 const timers = {};
 export function save(key) {
