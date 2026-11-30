@@ -195,7 +195,10 @@ async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens
   llm.busy = true; $("#orb")?.classList.add("busy");
   const ctrl = new AbortController();
   llm._abort = ctrl;
+  // Vagthund: hvis serveren hænger (ingen data i 45 sek.), afbryd – så chatten aldrig låser fast.
+  let watchdog; const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { try { ctrl.abort(); } catch {} }, 45000); };
   try {
+    arm();
     const res = await fetch(CHAT_API, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages, temperature, max_tokens, json }), signal: ctrl.signal });
     if (!res.ok || !res.body) {
@@ -207,6 +210,7 @@ async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
+      arm(); // nulstil vagthunden ved hvert svar fra serveren
       buf += dec.decode(value, { stream: true });
       let i;
       while ((i = buf.indexOf("\n")) >= 0) {
@@ -218,7 +222,7 @@ async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens
       }
     }
     return full.trim();
-  } finally { llm.busy = false; llm._abort = null; $("#orb")?.classList.remove("busy"); }
+  } finally { clearTimeout(watchdog); llm.busy = false; llm._abort = null; $("#orb")?.classList.remove("busy"); }
 }
 
 async function webllmGenerate(messages, { onToken, temperature = 0.5, max_tokens = 1500, json = false } = {}) {

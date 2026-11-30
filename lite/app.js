@@ -66,26 +66,28 @@ const STARTERS = {
 
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, research, image } = {}) {
   const agent = conv.agent || state.settings.agent;
+  // Byg historik ud fra de NUVÆRENDE beskeder (før vi tilføjer den nye)
+  const history = conv.messages
+    .map((m) => m.role === "calc" ? { role: "assistant", content: m.result ? `(beregning) ${m.result}` : "" } : { role: m.role, content: m.content })
+    .filter((m) => (m.role === "user" || m.role === "assistant") && m.content);
+  // Opret bruger- og svar-boble MED DET SAMME, så status og svar kan vises i den rigtige boble
+  conv.messages.push({ role: "user", content: text, image, ts: Date.now() });
+  if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+  const bot = { role: "assistant", content: "", ts: Date.now(), agent, sources: [] };
+  conv.messages.push(bot);
+  save("conversations");
+  // Research + status (boblen findes nu, så onStatus kan skrive i den)
   let extra = "", webSources = [];
   if (AGENTS[agent]?.calc) extra = calcToolInstructions();
   if (research || AGENTS[agent]?.research) {
-    onToken?.(""); // vis at noget sker
     onStatus?.("🔎 Søger på nettet…");
     try { webSources = await gatherSources(text); onStatus?.(`📖 Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   onStatus?.("✍️ Skriver svar…");
-  const history = conv.messages
-    .map((m) => m.role === "calc" ? { role: "assistant", content: m.result ? `(beregning) ${m.result}` : "" } : { role: m.role, content: m.content })
-    .filter((m) => (m.role === "user" || m.role === "assistant") && m.content);
   const { messages, sources } = buildContext(agent, text, history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text }, { type: "image_url", image_url: { url: image } }];
-  conv.messages.push({ role: "user", content: text, image, ts: Date.now() });
-  if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
-  const bot = { role: "assistant", content: "", ts: Date.now(), agent,
-    sources: [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
-      ...webSources.filter((w) => !w.error).map((w) => ({ title: w.title, source: w.url, kind: "web" }))] };
-  conv.messages.push(bot);
-  save("conversations");
+  bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
+    ...webSources.filter((w) => !w.error).map((w) => ({ title: w.title, source: w.url, kind: "web" }))];
   try {
     bot.content = await generate(messages, { onToken: (t) => { bot.content = t; onToken?.(t); } });
   } catch (e) {
@@ -187,16 +189,13 @@ function renderChat() {
     const img = pendingImg; pendingImg = null; $("#attach").innerHTML = "";
     const useResearch = researchNext; researchNext = false; updateChips();
     const ensure = () => { if (!node) { draw(); node = chat.lastElementChild; } return node; };
-    await sendMessage(text, { conv, image: img, research: useResearch,
-      onStatus: (s) => { const c = ensure().querySelector(".content"); if (c) c.innerHTML = `<span class="work">${esc(s)}</span>`; window.scrollTo(0, document.body.scrollHeight); },
-      onToken: () => {
-        const last = conv.messages[conv.messages.length - 1];
-        ensure().querySelector(".content").innerHTML = md(stripActions(last.content)) || `<span class="work">✍️ Skriver svar…</span>`;
-        window.scrollTo(0, document.body.scrollHeight);
-      } });
-    $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20));
-    draw();
-    window.scrollTo(0, document.body.scrollHeight);
+    const paint = (html) => { try { const c = ensure()?.querySelector(".content"); if (c) { c.innerHTML = html; window.scrollTo(0, document.body.scrollHeight); } } catch {} };
+    try {
+      await sendMessage(text, { conv, image: img, research: useResearch,
+        onStatus: (s) => paint(`<span class="work">${esc(s)}</span>`),
+        onToken: () => { const last = conv.messages[conv.messages.length - 1]; paint(md(stripActions(last.content)) || `<span class="work">✍️ Skriver svar…</span>`); } });
+    } catch (e) { console.warn("send:", e); toast("⚠️ " + (e.message || e)); }
+    finally { $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20)); draw(); window.scrollTo(0, document.body.scrollHeight); }
   }
   window.scrollTo(0, document.body.scrollHeight);
 }
