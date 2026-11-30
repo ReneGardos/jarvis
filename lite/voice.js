@@ -5,7 +5,7 @@ import { $, AGENTS, aiReady, esc, state, toast, stripActions } from "./core.js";
 import { sendMessage, speakText } from "./app.js";
 
 const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
-const V = { on: false, phase: "off", rec: null, heard: "", final: "", speaking: false, amp: null, restart: null, silence: null };
+const V = { on: false, phase: "off", rec: null, heard: "", final: "", speaking: false, amp: null, restart: null, silence: null, langTried: false };
 const LABEL = {
   off: "Tryk på kuglen for at tale",
   listening: "Lytter – sig noget…",
@@ -23,9 +23,6 @@ function setPhase(p) {
 function setAmp(v) { const o = $("#jorb"); if (o) o.style.setProperty("--amp", v.toFixed(3)); }
 
 // ---------------- Oplæsning (tale) ----------------
-// På iOS skal tale "låses op" inde i et brugertryk, ellers er den tavs. Derfor warmTTS() ved start.
-function warmTTS() { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {} }
-
 function speak(text) {
   return new Promise((resolve) => {
     const clean = stripActions(text || "").trim();
@@ -50,7 +47,8 @@ function listen() {
   if (!V.on || V.speaking) return;
   stopRec(); clearTimers(); V.heard = ""; V.final = "";
   let rec; try { rec = new SR(); } catch { toast("Stemme kunne ikke starte"); return stopVoice(); }
-  rec.lang = state.settings.lang === "en" ? "en-US" : "da-DK";
+  // Dansk som standard. Virker dansk diktering ikke på enheden, prøver vi uden fast sprog (enhedens eget).
+  if (!V.langTried) rec.lang = state.settings.lang === "en" ? "en-US" : "da-DK";
   rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 1;
   rec.onstart = () => { if (V.on && !V.speaking) setPhase("listening"); };
   rec.onresult = (e) => {
@@ -66,6 +64,7 @@ function listen() {
   };
   rec.onerror = (e) => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Giv Jarvis adgang til mikrofonen"); return stopVoice(); }
+    if (e.error === "language-not-supported" && !V.langTried) { V.langTried = true; toast("Dansk diktering er ikke slået til på enheden – bruger enhedens sprog."); }
     // no-speech / aborted / network er normale – onend genstarter løkken
   };
   rec.onend = () => {
@@ -92,11 +91,12 @@ async function handle(text) {
 
 export function startVoice() {
   if (!SR) { toast("Denne browser understøtter ikke talegenkendelse. Prøv Chrome (Android) eller Safari på iOS 17+."); return; }
-  V.on = true;
-  warmTTS();                                 // lås tale op inde i brugerens tryk (vigtigt på iOS)
+  V.on = true; V.langTried = false;
   try { speechSynthesis.getVoices(); } catch {}
-  setPhase("listening");
-  listen();
+  // Kort hilsen FØRST (låser oplæsning op i brugertrykket på iOS) → DEREFTER lyt. De to deles, så
+  // mikrofon og højttaler ikke spænder ben for hinanden.
+  const hi = state.settings.lang === "en" ? "Hi, I'm listening." : "Hej, jeg lytter.";
+  speak(hi).then(() => { if (V.on) listen(); });
 }
 
 export function stopVoice() {
