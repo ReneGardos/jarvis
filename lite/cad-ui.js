@@ -1,5 +1,5 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
-import { $, download, esc, generate, llm, save, state, toast, uid } from "./core.js";
+import { $, aiReady, download, esc, generate, llm, save, state, toast, uid } from "./core.js";
 import { bounds, demoHouse, mesh3d, plan2d, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -79,7 +79,7 @@ function refresh() {
 async function aiGenerate() {
   const prompt = $("#cadPrompt").value.trim();
   if (!prompt) return;
-  if (!llm.engine) return toast("Indlæs en AI-model først (knappen øverst)");
+  if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
   $("#cadMsg").textContent = "Tegner…";
   try {
     const raw = await generate([{ role: "system", content: SCHEMA }, { role: "user", content: prompt }], { temperature: 0.2, max_tokens: 2500, json: true });

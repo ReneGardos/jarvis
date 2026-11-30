@@ -2,7 +2,7 @@
 import { md } from "./md.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, llm, loadAll,
-  isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo,
+  aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo,
 } from "./core.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
@@ -36,7 +36,7 @@ function toggleSheet(open) { const s = $("#sheet"); const show = open ?? s.class
 $("#modelBtn").addEventListener("click", () => go("more"));
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
-  $("#modelBtn").textContent = llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Indlæs model";
+  $("#modelBtn").textContent = aiMode() === "server" ? "Server · klar" : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
   $("#agentLabel").textContent = "· " + (AGENTS[state.settings.agent]?.name || "");
 }
 
@@ -107,7 +107,7 @@ function renderChat() {
       <button class="btn sub sm" id="newConv">＋ Ny</button>
       <button class="btn ghost sm" id="delConv">Slet</button>
     </div>
-    ${!llm.engine ? `<div class="warnbox">Ingen AI-model er indlæst endnu. <button class="btn sm" id="loadNow">Indlæs anbefalet model</button></div>` : ""}
+    ${aiMode() === "local" && !llm.engine ? `<div class="warnbox">Lokal model ikke indlæst. <button class="btn sm" id="loadNow">Hent model</button></div>` : ""}
     <div class="chat" id="chat"></div>
     <form class="composer" id="composer">
       <div id="fnChips" class="chips"></div>
@@ -131,9 +131,11 @@ function renderChat() {
         <div class="hero-orb"></div>
         <div class="hero-title">${hej}${navn ? ", " + esc(navn) : ""}</div>
         <div class="hero-sub"><span class="chip-ic">${ic(AGENT_ICON[agent] || "bot", 15)}</span> ${esc(AGENTS[agent].name)} · privat på din enhed</div>
-        ${noGpu ? `<div class="warnbox" style="margin-top:14px;text-align:left">Din browser mangler WebGPU, så AI-modellen kan ikke køre. Brug Chrome/Edge eller Safari på iOS&nbsp;26+/macOS&nbsp;26+.</div>`
-          : !llm.engine ? `<button class="btn" id="heroLoad" style="margin-top:16px">Start Jarvis</button>
-             <div class="muted" style="font-size:11.5px;margin-top:6px">Henter en lille, stabil model første gang (~1 GB). Kun på Wi-Fi.</div>` : ""}
+        ${aiMode() === "local"
+          ? (noGpu ? `<div class="warnbox" style="margin-top:14px;text-align:left">Din browser mangler WebGPU til lokal model. Skift til Server under Indstillinger, eller brug Chrome/Edge eller Safari på iOS&nbsp;26+.</div>`
+            : !llm.engine ? `<button class="btn" id="heroLoad" style="margin-top:16px">Start lokal model</button>
+               <div class="muted" style="font-size:11.5px;margin-top:6px">Henter en lille model første gang (~1 GB). Kun på Wi-Fi.</div>` : "")
+          : `<div class="muted" style="font-size:12px;margin-top:10px">Klar – kører på serveren. Bare skriv.</div>`}
         <div class="hero-chips">${(STARTERS[agent] || []).map((s) => `<button class="starter" data-s="${esc(s)}">${esc(s)}</button>`).join("")}</div>
         <div class="hero-hint muted">Tryk <b>＋</b> for funktioner: tegning, kode, beregnere, undersøg, vejr…</div>
       </div>`;
@@ -175,7 +177,7 @@ function renderChat() {
   async function submit(text) {
     text = text.trim();
     if (!text) return;
-    if (!llm.engine) { await quickLoad(); if (!llm.engine) return; }
+    if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     input.value = ""; input.style.height = "auto";
     $("#sendBtn").innerHTML = `<span style="font-size:14px">■</span>`;
     let node;
@@ -444,7 +446,17 @@ async function fileToText(f) {
 // ---------------- Mere: model, hukommelse, indstillinger, backup ----------------
 async function renderMore() {
   const prof = state.settings.profile || {};
+  const mode = aiMode();
   view().innerHTML = `<h2>Indstillinger</h2>
+    <div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
+      <div class="segment" style="margin-bottom:8px">
+        <button data-mode="server" class="${mode === "server" ? "on" : ""}">Server · klar nu</button>
+        <button data-mode="local" class="${mode === "local" ? "on" : ""}">Lokal · privat</button>
+      </div>
+      <p class="muted" style="font-size:12.5px">${mode === "server"
+        ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis via din egen Gemini-nøgle."
+        : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
+    </div>
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
       <div class="grid2">
         <label>Navn<input id="pNavn" value="${esc(prof.navn || "")}" placeholder="fx René" /></label>
@@ -538,6 +550,11 @@ async function renderMore() {
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
+  view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
+    state.settings.aiMode = b.dataset.mode; save("settings"); updateHeader();
+    if (b.dataset.mode === "server") toast("Skiftet til server – klar med det samme");
+    renderMore();
+  });
   const drawTg = () => { const own = state.knowledge.filter((k) => k.kind !== "seed"); $("#tgList").innerHTML = own.length ? `Du har lært Jarvis ${own.length} ting. Nyeste: ${esc((own[0].title || "").slice(0, 60))}` : "Du har ikke lært Jarvis noget endnu."; };
   drawTg();
   $("#tgSave").onclick = () => { const t = $("#tgTitle").value.trim(), x = $("#tgText").value.trim(); if (!t || !x) return toast("Skriv både emne og tekst"); state.knowledge.unshift({ id: uid(), kind: "fact", title: t, text: x, category: "Egen viden", source: "Dig", createdAt: Date.now() }); save("knowledge"); $("#tgTitle").value = ""; $("#tgText").value = ""; toast("✅ Jarvis har lært det"); drawTg(); };
@@ -587,6 +604,7 @@ function showFatal(msg) {
 addEventListener("error", (e) => { if (e.message && !/ResizeObserver|Script error/.test(e.message)) console.warn("fejl:", e.message); });
 
 async function autoStartModel() {
+  if (aiMode() === "server") { if (tab === "chat") renderChatAgain(); return; }
   if (llm.engine || _loading) return;
   const gpu = await webgpuInfo();
   if (!gpu.ok) { if (tab === "chat") renderChatAgain(); return; } // hero viser kompatibilitetsbesked

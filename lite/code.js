@@ -1,5 +1,5 @@
 // Kodeværksted: projekter, filer, editor, live-forhåndsvisning og en lokal AI-programmør, der foreslår filændringer.
-import { $, AGENTS, download, esc, generate, llm, loadModel, modelCatalog, recommendedModel, save, state, stopGenerating, toast, uid } from "./core.js";
+import { $, AGENTS, aiReady, download, esc, generate, llm, loadModel, modelCatalog, recommendedModel, save, state, stopGenerating, toast, uid } from "./core.js";
 import { md } from "./md.js";
 
 let cur = { project: null, file: null, dir: null, proposals: [] };
@@ -180,7 +180,7 @@ export function renderCode() {
   $("#cSend").onclick = async () => {
     if (llm.busy) return stopGenerating();
     const text = $("#cIn").value.trim(); if (!text) return;
-    if (!llm.engine) return toast("Indlæs en model først (knappen 'Brug kodemodel')");
+    if (!aiReady()) return toast("AI'en er ikke klar – vælg Server eller en lokal model under Indstillinger");
     const ctxFiles = Object.entries(p.files).map(([k, v]) => `### FILE: ${k}\n\`\`\`\n${v.slice(0, k === cur.file ? 9000 : 3500)}\n\`\`\``).join("\n\n").slice(0, 16000);
     const messages = [{ role: "system", content: AGENTS.developer.system + `\n\nProjekt: ${p.name}. Filer i projektet:\n${ctxFiles}` },
       ...p.chat.slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) })), { role: "user", content: text }];

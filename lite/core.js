@@ -175,30 +175,70 @@ export async function loadModel(modelId) {
 
 const stripThink = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trimStart();
 
-/** Kører én forespørgsel ad gangen (motoren er enkelttrådet). */
-export function generate(messages, { onToken, temperature = 0.5, max_tokens = 1500, json = false } = {}) {
-  const run = async () => {
-    if (!llm.engine) throw new Error("Ingen model indlæst. Tryk på modelknappen øverst.");
-    llm.busy = true; document.body.classList.add("busy"); $("#orb")?.classList.add("busy");
-    try {
-      const req = { messages, temperature, max_tokens, stream: true, stream_options: { include_usage: true } };
-      if (json) req.response_format = { type: "json_object" };
-      const chunks = await llm.engine.chat.completions.create(req);
-      let raw = "";
-      for await (const c of chunks) {
-        const d = c.choices?.[0]?.delta?.content || "";
-        if (d) { raw += d; onToken?.(stripThink(raw)); }
-      }
-      return stripThink(raw);
-    } finally {
-      llm.busy = false; $("#orb")?.classList.remove("busy");
+// ---------------- Serveren ("hjernen" på Vercel – klar uden download) ----------------
+export const CHAT_API = "https://jarvis-ai-steel-delta.vercel.app/api/chat";
+export const aiMode = () => state.settings.aiMode || "server"; // "server" (standard) | "local"
+export const aiReady = () => (aiMode() === "server" ? true : !!llm.engine);
+
+async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens = 1500, json = false } = {}) {
+  llm.busy = true; $("#orb")?.classList.add("busy");
+  const ctrl = new AbortController();
+  llm._abort = ctrl;
+  try {
+    const res = await fetch(CHAT_API, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, temperature, max_tokens, json }), signal: ctrl.signal });
+    if (!res.ok || !res.body) {
+      let msg = "Serveren svarede " + res.status;
+      try { const e = await res.json(); msg = e.detail || e.error || msg; } catch {}
+      throw new Error(msg);
     }
-  };
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "", full = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith("data:")) continue;
+        const d = line.slice(5).trim();
+        if (!d || d === "[DONE]") continue;
+        try { const j = JSON.parse(d); if (j.text) { full += j.text; onToken?.(full); } else if (j.error) throw new Error(j.error); } catch (e) { if (e.message && !/JSON/.test(e.message)) throw e; }
+      }
+    }
+    return full.trim();
+  } finally { llm.busy = false; llm._abort = null; $("#orb")?.classList.remove("busy"); }
+}
+
+async function webllmGenerate(messages, { onToken, temperature = 0.5, max_tokens = 1500, json = false } = {}) {
+  if (!llm.engine) throw new Error("Ingen model indlæst. Vælg 'Lokal' under Indstillinger, eller skift til Server.");
+  llm.busy = true; document.body.classList.add("busy"); $("#orb")?.classList.add("busy");
+  try {
+    const req = { messages, temperature, max_tokens, stream: true, stream_options: { include_usage: true } };
+    if (json) req.response_format = { type: "json_object" };
+    const chunks = await llm.engine.chat.completions.create(req);
+    let raw = "";
+    for await (const c of chunks) {
+      const d = c.choices?.[0]?.delta?.content || "";
+      if (d) { raw += d; onToken?.(stripThink(raw)); }
+    }
+    return stripThink(raw);
+  } finally {
+    llm.busy = false; $("#orb")?.classList.remove("busy");
+  }
+}
+
+/** Kører én forespørgsel ad gangen. Vælger server eller lokal model efter indstilling. */
+export function generate(messages, opts = {}) {
+  const run = () => (aiMode() === "local" ? webllmGenerate : hostedGenerate)(messages, opts);
   const p = llm.queue.then(run, run);
   llm.queue = p.catch(() => {});
   return p;
 }
-export function stopGenerating() { try { llm.engine?.interruptGenerate(); } catch {} }
+export function stopGenerating() {
+  try { llm._abort?.abort(); } catch {}
+  try { llm.engine?.interruptGenerate(); } catch {}
+}
 
 // ---------------- Vidensøgning ("træning" via din egen vidensbase) ----------------
 let index = null;
