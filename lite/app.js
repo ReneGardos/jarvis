@@ -63,14 +63,16 @@ const STARTERS = {
   document: ["Skriv et byggemødereferat", "Skriv et tilbud på en terrasse"],
 };
 
-export async function sendMessage(text, { conv = currentConv(), onToken, research, image } = {}) {
+export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, research, image } = {}) {
   const agent = conv.agent || state.settings.agent;
   let extra = "", webSources = [];
   if (AGENTS[agent]?.calc) extra = calcToolInstructions();
   if (research || AGENTS[agent]?.research) {
     onToken?.(""); // vis at noget sker
-    try { webSources = await gatherSources(text); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
+    onStatus?.("🔎 Søger på nettet…");
+    try { webSources = await gatherSources(text); onStatus?.(`📖 Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
+  onStatus?.("✍️ Skriver svar…");
   const history = conv.messages
     .map((m) => m.role === "calc" ? { role: "assistant", content: m.result ? `(beregning) ${m.result}` : "" } : { role: m.role, content: m.content })
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.content);
@@ -183,12 +185,14 @@ function renderChat() {
     let node;
     const img = pendingImg; pendingImg = null; $("#attach").innerHTML = "";
     const useResearch = researchNext; researchNext = false; updateChips();
-    await sendMessage(text, { conv, image: img, research: useResearch, onToken: () => {
-      if (!node) { draw(); node = chat.lastElementChild; }
-      const last = conv.messages[conv.messages.length - 1];
-      node.querySelector(".content").innerHTML = md(stripActions(last.content));
-      window.scrollTo(0, document.body.scrollHeight);
-    } });
+    const ensure = () => { if (!node) { draw(); node = chat.lastElementChild; } return node; };
+    await sendMessage(text, { conv, image: img, research: useResearch,
+      onStatus: (s) => { const c = ensure().querySelector(".content"); if (c) c.innerHTML = `<span class="work">${esc(s)}</span>`; window.scrollTo(0, document.body.scrollHeight); },
+      onToken: () => {
+        const last = conv.messages[conv.messages.length - 1];
+        ensure().querySelector(".content").innerHTML = md(stripActions(last.content)) || `<span class="work">✍️ Skriver svar…</span>`;
+        window.scrollTo(0, document.body.scrollHeight);
+      } });
     $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20));
     draw();
     window.scrollTo(0, document.body.scrollHeight);
