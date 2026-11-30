@@ -620,7 +620,9 @@ async function autoStartModel() {
   try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
-  try { go("chat"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
+  const wantsVoice = /voice/i.test(location.hash + location.search);
+  try { go(wantsVoice ? "voice" : "chat"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { paintIcons(); } catch {}
   autoStartModel().catch((e) => console.warn("autostart:", e));
 })();
