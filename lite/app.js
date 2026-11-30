@@ -265,11 +265,33 @@ export async function exportPdf(question, answer) {
   } catch (e) { toast("⚠️ PDF kræver internet første gang: " + e.message); }
 }
 
+// Vælg den mest naturlige stemme der findes: brugerens valg først, ellers bedste danske/engelske.
+// "enhanced/premium/neural/siri" lyder langt bedre end "compact" (de robotagtige standardstemmer).
+function bestVoice(lang2) {
+  const vs = speechSynthesis.getVoices();
+  const chosen = vs.find((x) => x.name === state.settings.voiceName);
+  if (chosen) return chosen;
+  const cands = vs.filter((x) => x.lang && x.lang.toLowerCase().startsWith(lang2));
+  if (!cands.length) return null;
+  const score = (v) => {
+    const n = (v.name + " " + (v.voiceURI || "")).toLowerCase();
+    let s = 0;
+    if (/siri|neural|natural|enhanced|premium|hd/.test(n)) s += 6;
+    if (/compact/.test(n)) s -= 4;
+    if (v.localService) s += 2;            // lokale stemmer er hurtigere og ofte bedre
+    if (lang2 === "da" && /sara|nora|carl/.test(n)) s += 1;
+    return s;
+  };
+  return cands.slice().sort((a, b) => score(b) - score(a))[0];
+}
+
 export function speakText(text) {
-  const u = new SpeechSynthesisUtterance(text.replace(/[#*_`>|]/g, "").slice(0, 3000));
+  const clean = text.replace(/[#*_`>|~]/g, "").replace(/\s+/g, " ").trim().slice(0, 3000);
+  const u = new SpeechSynthesisUtterance(clean);
+  const lang2 = state.settings.lang === "en" ? "en" : "da";
   u.lang = state.settings.lang === "en" ? "en-GB" : "da-DK";
-  const v = speechSynthesis.getVoices().find((x) => x.name === state.settings.voiceName) || speechSynthesis.getVoices().find((x) => x.lang.startsWith(u.lang.slice(0, 2)));
-  if (v) u.voice = v;
+  const v = bestVoice(lang2); if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;  // naturligt tempo, ingen skinger robot-pitch
   speechSynthesis.cancel(); speechSynthesis.speak(u);
   return u;
 }
