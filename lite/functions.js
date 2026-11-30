@@ -3,6 +3,7 @@
 import { $, AGENTS, esc, save, state, toast, uid } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
+import { ic, TOOL_ICON, AGENT_ICON } from "./icons.js";
 
 // ---------------- AI-værktøjer (eksakte beregninger, kaldt af modellen) ----------------
 export const calcTools = {
@@ -65,9 +66,9 @@ export function renderFunctionSheet(onPick) {
   el.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel">
     <div class="sheet-grip"></div>
     <h3 style="margin:2px 0 10px">Funktioner</h3>
-    <div class="fn-grid">${TOOLS.map(([k, ic, name, sub]) => `<button data-fn="${k}"><span>${ic}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>
+    <div class="fn-grid">${TOOLS.map(([k, , name, sub]) => `<button data-fn="${k}"><span class="fn-ic">${ic(TOOL_ICON[k] || "bot", 24)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>
     <h3 style="margin:16px 0 10px">Skift assistent</h3>
-    <div class="fn-agents">${Object.entries(AGENTS).map(([k, a]) => `<button data-agent="${k}">${a.icon} ${a.name}</button>`).join("")}</div>
+    <div class="fn-agents">${Object.entries(AGENTS).map(([k, a]) => `<button data-agent="${k}"><span class="fn-ic">${ic(AGENT_ICON[k] || "bot", 18)}</span> ${a.name}</button>`).join("")}</div>
   </div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
@@ -102,7 +103,7 @@ function uCalc(card, onResult) {
     "Loft/tag 400 mm": [{ navn: "Gips", d_mm: 13, lambda: 0.25 }, { navn: "Mineraluld", d_mm: 400, lambda: 0.037, traeandel: 8 }],
     "Terrændæk 300 mm EPS": [{ navn: "Beton", d_mm: 100, lambda: 1.8 }, { navn: "EPS", d_mm: 300, lambda: 0.034 }],
   };
-  card.innerHTML = head("📏 U-værdi") +
+  card.innerHTML = head("U-værdi") +
     `<label>Konstruktion<select data-k="preset">${Object.keys(presets).map((p) => `<option>${p}</option>`).join("")}</select></label>
      <label style="margin-top:8px">Isoleringstykkelse (mm)<input data-k="iso" type="number" value="300" /></label>
      <label style="margin-top:8px">Krav<select data-k="req">${Object.entries(BR18_U).map(([k, r]) => `<option value="${k}">${r.label}</option>`).join("")}</select></label>
@@ -122,7 +123,7 @@ function uCalc(card, onResult) {
 }
 
 function trappeCalc(card, onResult) {
-  card.innerHTML = head("🪜 Trappe") +
+  card.innerHTML = head("Trappe") +
     `<label>Etagehøjde, gulv til gulv (mm)<input data-k="h" type="number" value="2800" /></label>
      <label style="margin-top:8px">Anvendelse<select data-k="f"><option value="0">I boligen</option><option value="1">Fælles adgangsvej</option></select></label>
      <div data-k="res" class="result"></div>`;
@@ -136,7 +137,7 @@ function trappeCalc(card, onResult) {
 }
 
 function matCalc(card, onResult) {
-  card.innerHTML = head("🧱 Materialer – skillevæg") +
+  card.innerHTML = head("Materialer – skillevæg") +
     `<div class="grid2"><label>Længde (m)<input data-k="l" type="number" value="4" /></label><label>Højde (m)<input data-k="hh" type="number" value="2.5" /></label>
      <label>Sider<select data-k="s"><option>1</option><option selected>2</option></select></label><label>Lag pr. side<select data-k="lag"><option selected>1</option><option>2</option></select></label></div>
      <div data-k="res" class="result"></div>`;
@@ -149,28 +150,28 @@ function matCalc(card, onResult) {
 }
 
 function dayCalc(card, onResult) {
-  card.innerHTML = head("☀️ Dagslys") +
+  card.innerHTML = head("Dagslys") +
     `<div class="grid2"><label>Gulvareal (m²)<input data-k="g" type="number" value="16" /></label><label>Glasareal (m²)<input data-k="a" type="number" value="1.6" /></label></div><div data-k="res" class="result"></div>`;
   const calc = () => { const r = daylight(num(card, "[data-k=g]"), num(card, "[data-k=a]")); card.querySelector("[data-k=res]").innerHTML = `<b>${f(r.pct, 1)}%</b> ${r.ok ? `<span class="badge ok">OK</span>` : `<span class="badge bad">mangler ${f(r.mangler_m2)} m²</span>`}`; onResult?.(`Dagslys: ${f(r.pct, 1)}% af gulvareal`); };
   card.addEventListener("input", calc); calc();
 }
 
 function ventCalc(card, onResult) {
-  card.innerHTML = head("💨 Ventilation") +
+  card.innerHTML = head("Ventilation") +
     `<div class="grid2"><label>Areal (m²)<input data-k="a" type="number" value="120" /></label><label>Køkkener<input data-k="k" type="number" value="1" /></label><label>Bad/wc<input data-k="b" type="number" value="2" /></label><label>Bryggers<input data-k="br" type="number" value="1" /></label></div><div data-k="res" class="result"></div>`;
   const calc = () => { const r = ventilation({ areal_m2: num(card, "[data-k=a]"), koekkener: num(card, "[data-k=k]"), badWc: num(card, "[data-k=b]"), bryggers: num(card, "[data-k=br]") }); card.querySelector("[data-k=res]").innerHTML = `Grundluftskifte <b>${f(r.grundluftskifte_ls, 1)} l/s</b> · forceret ${r.forceretUdsugning_ls} l/s`; onResult?.(`Ventilation: grundluftskifte ${r.grundluftskifte_ls} l/s`); };
   card.addEventListener("input", calc); calc();
 }
 
 function co2Calc(card, onResult) {
-  card.innerHTML = head("🌍 CO₂-krav") +
+  card.innerHTML = head("CO₂-krav") +
     `<label>Bygningstype<select data-k="t">${Object.keys(CO2_LIMITS).map((k) => `<option>${k}</option>`).join("")}</select></label><div data-k="res" class="result"></div>`;
   const calc = () => { const v = CO2_LIMITS[card.querySelector("[data-k=t]").value]; card.querySelector("[data-k=res]").innerHTML = `Grænseværdi <b>${f(v[2025], 1)}</b> kg CO₂e/m²/år (2025) · ${f(v[2027], 1)} (2027) · ${f(v[2029], 1)} (2029)`; };
   card.addEventListener("input", calc); calc();
 }
 
 function addrCalc(card, onResult) {
-  card.innerHTML = head("📍 Adresseopslag") +
+  card.innerHTML = head("Adresseopslag") +
     `<input data-k="q" placeholder="Skriv en adresse, fx Rådhuspladsen 1, København" autocomplete="off" />
      <div data-k="res" style="margin-top:8px"></div>`;
   let t;
@@ -198,7 +199,7 @@ function addrCalc(card, onResult) {
 }
 
 function weatherCalc(card, onResult) {
-  card.innerHTML = head("🌤️ Vejr på byggepladsen") +
+  card.innerHTML = head("Vejr på byggepladsen") +
     `<div class="row"><button class="btn sub sm" data-k="geo">📍 Min placering</button><input data-k="q" class="grow" placeholder="eller skriv en adresse" /></div>
      <div data-k="res" style="margin-top:8px"></div>`;
   const res = card.querySelector("[data-k=res]");

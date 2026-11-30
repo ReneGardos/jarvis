@@ -23,9 +23,9 @@
   <div id="progress" class="progress hidden"><div id="progressBar"></div><span id="progressText"></span></div>
   <main id="view"></main>
   <nav class="dock" id="tabs">
-    <button data-tab="chat"><span class="ic">💬</span><label>Chat</label></button>
-    <button class="fab" data-tab="voice" aria-label="Stemme"><span class="ic">🎙️</span></button>
-    <button data-tab="menu"><span class="ic">⋯</span><label>Mere</label></button>
+    <button data-tab="chat"><span class="ic" data-ic="chat"></span><label>Chat</label></button>
+    <button class="fab" data-tab="voice" aria-label="Stemme"><span class="ic" data-ic="mic"></span></button>
+    <button data-tab="menu"><span class="ic" data-ic="more"></span><label>Mere</label></button>
   </nav>
   <div class="sheet-wrap hidden" id="sheet">
     <div class="sheet-bg"></div>
@@ -33,11 +33,11 @@
       <div class="sheet-grip"></div>
       <h3 style="margin:2px 0 12px">Værktøjer</h3>
       <div class="sheet-grid">
-        <button data-tab="tegning"><span>📐</span>Tegning<small>CAD 2D/3D</small></button>
-        <button data-tab="code"><span>⌨️</span>Kode<small>Hjemmesider</small></button>
-        <button data-tab="know"><span>📚</span>Viden<small>Træn & dokumenter</small></button>
-        <button data-tab="tasks"><span>✅</span>Opgaver<small>Planlæg & påmind</small></button>
-        <button data-tab="more"><span>⚙️</span>Indstillinger<small>Model, data, backup</small></button>
+        <button data-tab="tegning"><span data-ic="cube"></span>Tegning<small>CAD 2D/3D</small></button>
+        <button data-tab="code"><span data-ic="code"></span>Kode<small>Hjemmesider</small></button>
+        <button data-tab="know"><span data-ic="book"></span>Viden<small>Træn & dokumenter</small></button>
+        <button data-tab="tasks"><span data-ic="check"></span>Opgaver<small>Planlæg & påmind</small></button>
+        <button data-tab="more"><span data-ic="gear"></span>Indstillinger<small>Model, data, backup</small></button>
       </div>
     </div>
   </div>

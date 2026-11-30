@@ -10,11 +10,13 @@ import { renderVoice, stopVoice } from "./voice.js";
 import { renderCode } from "./code.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions } from "./functions.js";
+import { ic, AGENT_ICON } from "./icons.js";
 
 const view = () => $("#view");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
+function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEach((el) => { if (!el.dataset.painted) { el.innerHTML = ic(el.dataset.ic, el.classList.contains("ic") ? 22 : 24); el.dataset.painted = "1"; } }); }
 let tab = "chat";
 
 // ---------------- Navigation ----------------
@@ -100,7 +102,7 @@ function renderChat() {
   const agent = conv.agent || state.settings.agent;
   view().innerHTML = `
     <div class="toolbar">
-      <button class="chip" id="agentChip" type="button" title="Skift assistent">${AGENTS[agent].icon} ${esc(AGENTS[agent].name)} ▾</button>
+      <button class="chip" id="agentChip" type="button" title="Skift assistent"><span class="chip-ic">${ic(AGENT_ICON[agent] || "bot", 15)}</span> ${esc(AGENTS[agent].name)} ▾</button>
       <select id="convSel"><option value="">Samtaler…</option>${state.conversations.slice(0, 40).map((c) => `<option value="${c.id}" ${c.id === conv.id ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select>
       <button class="btn sub sm" id="newConv">＋ Ny</button>
       <button class="btn ghost sm" id="delConv">Slet</button>
@@ -110,9 +112,9 @@ function renderChat() {
     <form class="composer" id="composer">
       <div id="fnChips" class="chips"></div>
       <div class="inner">
-        <button class="btn sub fn-btn" id="fnBtn" type="button" title="Funktioner">＋</button>
-        <textarea id="input" rows="1" placeholder="Skriv eller vælg en funktion (＋)…"></textarea>
-        <button class="btn" id="sendBtn" type="submit">➤</button>
+        <button class="btn sub fn-btn" id="fnBtn" type="button" title="Funktioner" aria-label="Funktioner">${ic("plus", 22)}</button>
+        <textarea id="input" rows="1" placeholder="Skriv, eller tryk + for funktioner…"></textarea>
+        <button class="btn" id="sendBtn" type="submit" aria-label="Send">${ic("send", 20)}</button>
       </div>
       <div id="attach" class="inner" style="margin-top:4px"></div>
       <input type="file" id="imgIn" accept="image/*" hidden />
@@ -128,9 +130,9 @@ function renderChat() {
       chat.innerHTML = `<div class="hero">
         <div class="hero-orb"></div>
         <div class="hero-title">${hej}${navn ? ", " + esc(navn) : ""}</div>
-        <div class="hero-sub">${AGENTS[agent].icon} ${esc(AGENTS[agent].name)} · kører 100&nbsp;% privat på din enhed</div>
+        <div class="hero-sub"><span class="chip-ic">${ic(AGENT_ICON[agent] || "bot", 15)}</span> ${esc(AGENTS[agent].name)} · privat på din enhed</div>
         ${noGpu ? `<div class="warnbox" style="margin-top:14px;text-align:left">Din browser mangler WebGPU, så AI-modellen kan ikke køre. Brug Chrome/Edge eller Safari på iOS&nbsp;26+/macOS&nbsp;26+.</div>`
-          : !llm.engine ? `<button class="btn" id="heroLoad" style="margin-top:16px">⚡ Start Jarvis</button>
+          : !llm.engine ? `<button class="btn" id="heroLoad" style="margin-top:16px">Start Jarvis</button>
              <div class="muted" style="font-size:11.5px;margin-top:6px">Henter en lille, stabil model første gang (~1 GB). Kun på Wi-Fi.</div>` : ""}
         <div class="hero-chips">${(STARTERS[agent] || []).map((s) => `<button class="starter" data-s="${esc(s)}">${esc(s)}</button>`).join("")}</div>
         <div class="hero-hint muted">Tryk <b>＋</b> for funktioner: tegning, kode, beregnere, undersøg, vejr…</div>
@@ -175,7 +177,7 @@ function renderChat() {
     if (!text) return;
     if (!llm.engine) { await quickLoad(); if (!llm.engine) return; }
     input.value = ""; input.style.height = "auto";
-    $("#sendBtn").textContent = "■";
+    $("#sendBtn").innerHTML = `<span style="font-size:14px">■</span>`;
     let node;
     const img = pendingImg; pendingImg = null; $("#attach").innerHTML = "";
     const useResearch = researchNext; researchNext = false; updateChips();
@@ -185,7 +187,7 @@ function renderChat() {
       node.querySelector(".content").innerHTML = md(stripActions(last.content));
       window.scrollTo(0, document.body.scrollHeight);
     } });
-    $("#sendBtn") && ($("#sendBtn").textContent = "➤");
+    $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20));
     draw();
     window.scrollTo(0, document.body.scrollHeight);
   }
@@ -601,5 +603,6 @@ async function autoStartModel() {
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
   try { go("chat"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  try { paintIcons(); } catch {}
   autoStartModel().catch((e) => console.warn("autostart:", e));
 })();

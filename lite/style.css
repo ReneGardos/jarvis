@@ -231,3 +231,16 @@ canvas#plan { box-shadow: var(--glow); }
 .hero-sub { color: var(--muted); font-size: 13px; margin-top: 5px; }
 .hero-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; max-width: 560px; }
 .hero-hint { margin-top: 20px; font-size: 12.5px; }
+
+/* SVG-ikoner */
+.ic-svg { display: block; }
+.dock .ic { display: inline-flex; align-items: center; justify-content: center; }
+.dock button .ic .ic-svg { width: 23px; height: 23px; }
+.dock .fab .ic .ic-svg { width: 27px; height: 27px; color: #04131d; }
+.dock button.on .ic { color: var(--accent); }
+.fn-ic { display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
+.fn-grid .fn-ic { margin-bottom: 2px; }
+.fn-agents .fn-ic { vertical-align: -4px; }
+.chip-ic { display: inline-flex; vertical-align: -3px; color: var(--accent); }
+.sheet-grid [data-ic] { display: inline-flex; color: var(--accent); margin-bottom: 2px; }
+.sheet-grid [data-ic] .ic-svg { width: 26px; height: 26px; }
