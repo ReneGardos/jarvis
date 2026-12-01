@@ -8,19 +8,19 @@ function parseJSON(raw) { try { return JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] 
 
 export async function buildProject(request, onStep = () => {}) {
   // 1) Arkitektur → parametrisk model
-  onStep("arkitektur", "🏗️ Planlægger konstruktionen…");
+  onStep("arkitektur", "Planlægger konstruktionen…");
   const sys = `${SCHEMA}\n\nDu er bygningskonstruktør. Lav en komplet, realistisk og lukket bygning ud fra beskrivelsen – med rigtige mål, døre, vinduer og tag. Returnér KUN modellen som JSON.`;
   const model = parseJSON(await generate([{ role: "system", content: sys }, { role: "user", content: request }], { json: true, temperature: 0.2, max_tokens: 2500 }));
   if (!model || !model.walls?.length) throw new Error("Kunne ikke planlægge en bygning ud fra beskrivelsen – prøv at være mere konkret (fx 'garage 6×6 m, saddeltag, port og en dør').");
   model.wallHeight ||= 2600; model.slab ??= true;
 
   // 2) Mængder (deterministisk) + 3) kvalitetstjek (deterministisk)
-  onStep("mængder", "📐 Beregner mængder…");
+  onStep("mængder", "Beregner mængder…");
   const q = estimate(model);
   const v = validateModel(model);
 
   // 4) Budget (vejledende) – AI ud fra de beregnede mængder
-  onStep("budget", "💰 Beregner vejledende budget…");
+  onStep("budget", "Beregner vejledende budget…");
   const bsys = `Du er en erfaren dansk bygningskonstruktør/tømrer. Ud fra disse MÆNGDER laver du et KORT, vejledende byggebudget i DKK (materialer + arbejdstimer) med danske priser (2026).
 Returnér KUN JSON: {"items":[{"post":"...","mængde":0,"enhed":"m2|m3|stk|m","enhedspris":0,"beløb":0}],"materialerTotal":0,"timer":0,"timepris":0,"arbejdTotal":0,"total":0,"note":"kort forbehold"}.
 Vær konservativ, afrund pænt, og medtag mindst: fundament/slab, ydervægge, tag, vinduer, døre. Priser er vejledende.`;
