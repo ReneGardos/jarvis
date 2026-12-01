@@ -1,7 +1,7 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { md } from "./md.js";
 import {
-  $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, llm, loadAll,
+  $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo,
 } from "./core.js";
 import { renderBuild } from "./build.js";
@@ -99,6 +99,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   bot.model = llm.model;
   save("conversations");
   extractMemories(text, bot.content);
+  learnFromResearch(text, bot.content, webSources);
   return bot.content;
 }
 
@@ -508,6 +509,7 @@ async function renderMore() {
       <p class="muted">Første gang hentes modellen (0,5–5 GB) og gemmes i browseren – derefter kører alt offline. Større model = klogere, men langsommere og kræver mere hukommelse. Til kode: vælg en Coder-model i fanen Kode.</p></div>
     <div class="card"><h3 style="margin-top:0">Hukommelse</h3>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoMem" style="width:auto" ${state.settings.autoMemory ? "checked" : ""}/> Lær automatisk om mig fra samtaler</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoLearn" style="width:auto" ${state.settings.autoLearn ? "checked" : ""}/> Gem automatisk viden fra research i vidensbasen</label>
       <div class="row" style="margin-top:8px"><input id="memNew" class="grow" placeholder="Tilføj noget Jarvis skal huske om dig…" /><button class="btn" id="memAdd">Gem</button></div>
       <div id="mems"></div></div>
     <div class="card"><h3 style="margin-top:0">Stemme</h3>
@@ -576,6 +578,7 @@ async function renderMore() {
   };
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
+  $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {

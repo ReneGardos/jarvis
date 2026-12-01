@@ -1,5 +1,5 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
-import { $, aiReady, download, esc, generate, llm, save, state, toast, uid } from "./core.js";
+import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
 
@@ -247,6 +247,7 @@ async function runProject() {
     setModel(r.model); refresh();            // tegn 2D/3D + mængder i Tjek
     st.textContent = "";
     renderProject(r);
+    if (saveProject(r)) toast("📁 Projekt gemt i hukommelsen");
   } catch (e) { st.innerHTML = `<div class="warnbox">${esc(e.message || String(e))}</div>`; }
   finally { go.disabled = false; go.textContent = "Byg projekt"; }
 }

@@ -44,7 +44,7 @@ async function kvSet(key, val) {
 
 export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches"];
 export const state = {
-  settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
+  settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
       navn: "René Rasmus Nielsen",
       firma: "Success Cleaning ApS (erhvervsrengøring) · baggrund i tømrerfaget/bygningskonstruktør · webudvikler (React/Next.js)",
@@ -393,4 +393,42 @@ export async function extractMemories(userText, answer) {
     }
     if (n) { save("memories"); toast(`🧠 Husker ${n} ny${n > 1 ? "e" : ""} ting`); }
   } catch { /* hukommelse er best effort */ }
+}
+
+// Auto-læring: når et svar byggede på web-research, gemmer vi 1-2 varige faktakort i vidensbasen (RAG).
+const LEARN = `Udtræk 1-2 VARIGE, faktuelle vidensbidder fra svaret, som er nyttige at kunne slå op igen (fakta/regler/tal/metoder – IKKE om brugeren, IKKE småsnak).
+Svar KUN med JSON: {"facts":[{"title":"kort emne","text":"selvstændig faktasætning, tag tal med hvis relevant"}]} – tom liste hvis intet varigt.`;
+export async function learnFromResearch(userText, answer, sources = []) {
+  if (!state.settings.autoLearn || !sources.length || (answer || "").length < 120) return;
+  try {
+    const raw = await generate([{ role: "system", content: LEARN }, { role: "user", content: `SPØRGSMÅL: ${userText}\nSVAR: ${String(answer).slice(0, 1200)}` }],
+      { temperature: 0.1, max_tokens: 320, json: true });
+    const data = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+    const have = new Set(state.knowledge.map((k) => (k.title || "").toLowerCase()));
+    const src = sources[0]?.url || sources[0]?.source || "web";
+    let n = 0;
+    for (const f of (data.facts || []).slice(0, 2)) {
+      if (f && f.title && f.text && String(f.text).length > 15 && !have.has(String(f.title).toLowerCase())) {
+        state.knowledge.unshift({ id: uid(), kind: "fact", title: String(f.title).slice(0, 160), text: String(f.text).slice(0, 800), category: "Lært (web)", source: src, createdAt: Date.now() });
+        n++;
+      }
+    }
+    if (n) { save("knowledge"); toast(`📚 Lærte ${n} ny${n > 1 ? "e" : ""} ting`); }
+  } catch { /* best effort */ }
+}
+
+// Projekt-hukommelse: gem et byg-projekt, så "hvad besluttede vi om garagen?" kan findes igen.
+export function saveProject(p) {
+  try {
+    const q = p.quantities || {};
+    const title = "Projekt: " + String(p.request || "bygning").slice(0, 90);
+    const text = `Opgave: ${p.request}. Gulvareal ${q.footprintArea ?? "?"} m², tagareal ${q.roofArea ?? "?"} m², ydervæg ${q.extWallArea ?? "?"} m², ${q.windows ?? 0} vinduer, ${q.doors ?? 0} døre.`
+      + (p.budget ? ` Vejledende total ${Math.round(p.budget.total || 0)} kr.` : "");
+    state.projects = state.projects || [];
+    state.projects.unshift({ id: uid(), request: p.request, quantities: q, budget: p.budget || null, model: p.model || null, createdAt: Date.now() });
+    save("projects");
+    state.knowledge.unshift({ id: uid(), kind: "fact", title: title.slice(0, 160), text, category: "Projekt", source: "Byg-projekt", createdAt: Date.now() });
+    save("knowledge");
+    return true;
+  } catch { return false; }
 }
