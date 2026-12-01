@@ -243,3 +243,15 @@ test("CAD facade: elevation har tag over væghøjde og tæller åbninger", () =>
   // DXF kan genereres
   assert.ok(cadFacadeDXF(m, "south").includes("LINE"));
 });
+
+import { section as cadSection, sectionDXF as cadSectionDXF } from "../cad.js";
+test("CAD snit: gennemsnit viser tag over væghøjde og snittede vægge", () => {
+  const m = cadDemo();
+  const s = cadSection(m);
+  assert.ok(s.width > 0 && s.top >= s.eave, "snit skal have bredde og tag ≥ væghøjde");
+  assert.ok(s.cuts.length >= 2, "et snit skal ramme mindst to vægge");
+  assert.ok(cadSectionDXF(m).includes("LINE"));
+  // vend-akse giver et andet snit
+  const other = cadSection(m, s.axis === "x" ? "y" : "x");
+  assert.ok(other.axis !== s.axis);
+});

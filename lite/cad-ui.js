@@ -1,6 +1,6 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { $, aiReady, download, esc, generate, llm, save, state, toast, uid } from "./core.js";
-import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
+import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -45,6 +45,10 @@ export function renderDrawing(host) {
     <div id="cadFacades" class="grid2"></div>
     <div class="row" style="margin-top:8px"><button class="btn sub" data-fac="south">⬇ Syd</button><button class="btn sub" data-fac="north">⬇ Nord</button><button class="btn sub" data-fac="east">⬇ Øst</button><button class="btn sub" data-fac="west">⬇ Vest</button></div>
     <p class="muted" style="font-size:12px">Facaderne er genereret ud fra modellen (silhuet + åbninger). Hent hver som DXF til AutoCAD/BricsCAD/Revit.</p></div>
+  <div class="card"><div class="row"><b class="grow">Snit</b>
+    <button class="btn sub sm" id="secAxis">Vend snit</button><button class="btn sub sm" data-sec="1">⬇ DXF</button></div>
+    <div id="cadSection" style="margin-top:6px"></div>
+    <p class="muted" style="font-size:12px">Lodret snit gennem bygningen med væg- og taghøjder. "Vend snit" skifter retning (på langs/på tværs).</p></div>
   <div id="cadCheck"></div>
   <div class="card"><h3 style="margin-top:0">Eksportér til CAD</h3>
     <div class="grid2">
@@ -66,9 +70,11 @@ export function renderDrawing(host) {
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") aiEdit(); });
   $("#print2d").onclick = () => printPlan(getModel());
+  $("#secAxis").onclick = () => { secAxis = (secAxis === "x") ? "y" : (secAxis === "y") ? "x" : (section(getModel()).axis === "x" ? "y" : "x"); renderSection(getModel()); };
   host.addEventListener("click", (e) => {
     const fb = e.target.closest("[data-fac]");
     if (fb) { try { download("facade-" + fb.dataset.fac + ".dxf", facadeDXF(getModel(), fb.dataset.fac), "image/vnd.dxf"); toast("Facade hentet ✓"); } catch (err) { toast("⚠️ " + err.message); } return; }
+    if (e.target.closest("[data-sec]")) { try { download("snit.dxf", sectionDXF(getModel(), secAxis), "image/vnd.dxf"); toast("Snit hentet ✓"); } catch (err) { toast("⚠️ " + err.message); } return; }
     const b = e.target.closest("[data-exp]"); if (!b) return;
     const m = getModel();
     const name = "jarvis-tegning";
@@ -101,12 +107,35 @@ function renderFacades(m) {
   catch { host.innerHTML = `<div class="muted">Facader kunne ikke tegnes for denne model.</div>`; }
 }
 
+let secAxis = null; // null = auto (vinkelret på rygningen)
+function sectionSVG(s) {
+  const pad = 350, W = s.width + pad * 2, Hh = s.top + pad * 2;
+  const X = (u) => u + pad, Y = (z) => s.top - z + pad;
+  const poly = s.outline.map(([u, z]) => `${X(u).toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
+  const walls = s.cuts.map((c) => {
+    const x0 = X(c.u - c.th / 2), w = c.th, body = `<rect x="${x0.toFixed(0)}" y="${Y(c.height).toFixed(0)}" width="${w}" height="${c.height}" fill="#243" stroke="#123" stroke-width="30"/>`;
+    const gap = c.gap ? `<rect x="${x0.toFixed(0)}" y="${Y(c.gap.sill + c.gap.h).toFixed(0)}" width="${w}" height="${c.gap.h}" fill="#fff" stroke="${c.gap.type === "door" ? "#b8962e" : "#0a6f93"}" stroke-width="35"/>` : "";
+    return body + gap;
+  }).join("");
+  const slab = `<rect x="${X(0).toFixed(0)}" y="${Y(0).toFixed(0)}" width="${s.width}" height="150" fill="#555"/>`;
+  const hLine = s.top > s.eave ? `<line x1="${X(0)}" y1="${Y(s.eave)}" x2="${X(s.width)}" y2="${Y(s.eave)}" stroke="#aaa" stroke-width="25" stroke-dasharray="120 80"/>` : "";
+  const dim = `<text x="${X(s.width / 2).toFixed(0)}" y="${Y(s.eave / 2).toFixed(0)}" font-size="260" fill="#456" text-anchor="middle">${(s.eave / 1000).toFixed(2)} m</text>`;
+  return `<svg viewBox="0 0 ${W.toFixed(0)} ${Hh.toFixed(0)}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">
+    <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${hLine}${walls}${slab}${dim}</svg>`;
+}
+function renderSection(m) {
+  const host = $("#cadSection"); if (!host) return;
+  try { host.innerHTML = sectionSVG(section(m, secAxis)); }
+  catch { host.innerHTML = `<div class="muted">Snit kunne ikke tegnes for denne model.</div>`; }
+}
+
 function refresh() {
   const m = getModel();
   const v = validateModel(m);
   drawPlan(m);
   draw3d(m);
   renderFacades(m);
+  renderSection(m);
   const b = bounds(m);
   const area = Math.round((b.w / 1000) * (b.d / 1000));
   const q = estimate(m);
