@@ -22,6 +22,8 @@ const P = {
   send: '<path d="M4 12l16-7-7 16-2-7z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/>',
 };
 
 export function ic(name, size = 22) {

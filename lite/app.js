@@ -542,7 +542,7 @@ function renderTasks() {
     <div class="body"><div style="${t.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(t.title)}</div>
     <div class="sub"><span class="badge ${t.priority === 1 ? "bad" : t.priority === 2 ? "warn" : ""}">P${t.priority}</span>
     ${t.due ? `<span style="color:${!t.done && new Date(t.due) < new Date() ? "var(--bad)" : "inherit"}">${new Date(t.due).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })}</span>` : ""}</div></div>
-    ${t.due ? `<button class="x" data-ics title="Læg i kalender">📅</button>` : ""}<button class="x" data-del title="Slet">✕</button></div>`;
+    ${t.due ? `<button class="x" data-ics title="Læg i kalender">${ic("calendar", 16)}</button>` : ""}<button class="x" data-del title="Slet">✕</button></div>`;
   draw();
 }
 
