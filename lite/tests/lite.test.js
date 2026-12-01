@@ -255,3 +255,11 @@ test("CAD snit: gennemsnit viser tag over væghøjde og snittede vægge", () => 
   const other = cadSection(m, s.axis === "x" ? "y" : "x");
   assert.ok(other.axis !== s.axis);
 });
+
+test("CAD ensidet tag (mono): 3D hæver sig og facader har høj+lav side", () => {
+  const m = cadDemo(); m.roof = { type: "mono", pitch: 15 };
+  const { vertices: V } = cadMesh(m);
+  assert.ok(Math.max(...V.map((p) => p[2])) > m.wallHeight, "pulttag skal have en høj side over væggene");
+  const tops = ["south", "north", "east", "west"].map((s) => cadFacade(m, s).top);
+  assert.ok(Math.max(...tops) > m.wallHeight && Math.min(...tops) === m.wallHeight, "én facade lav, én høj");
+});

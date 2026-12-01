@@ -50,7 +50,7 @@ export function bounds(m) {
 /** Fælles model-skema til AI (tegn med ord, foto→CAD, ret med ord, projekt-orkestrering). */
 export const SCHEMA = `Du laver bygningsmodeller til CAD. Svar KUN med JSON i dette skema (mål i millimeter, akseparallelle vægge):
 {"wallHeight":2600,"walls":[{"x1":0,"y1":0,"x2":10000,"y2":0,"thickness":300,"type":"ext","openings":[{"pos":5000,"width":1000,"height":2100,"sill":0,"type":"door"}]}],"roof":{"type":"gable","pitch":35,"overhang":500},"slab":true,"labels":[{"x":2000,"y":2500,"text":"Stue"}]}
-Regler: ydervægge type "ext" (tykkelse 300), indervægge "int" (108). Åbninger: "pos" = afstand i mm fra vægstart til midten, "sill" = brystningshøjde (0 for døre, 900 for vinduer). Tag: "type" kan være "gable" (gavltag), "hip" (valmtag) eller "flat" (fladt). Luk ydervæggene i en sammenhængende ring. Placer labels midt i rummene. Brug kun tal uden enheder.`;
+Regler: ydervægge type "ext" (tykkelse 300), indervægge "int" (108). Åbninger: "pos" = afstand i mm fra vægstart til midten, "sill" = brystningshøjde (0 for døre, 900 for vinduer). Tag: "type" kan være "gable" (gavltag), "hip" (valmtag), "mono" (ensidet/pulttag, fx carport/skur) eller "flat" (fladt). Luk ydervæggene i en sammenhængende ring. Placer labels midt i rummene. Brug kun tal uden enheder.`;
 
 /** Deterministisk materiale-/mængdeberegning (ikke overladt til sprogmodellen). Alle arealer i m², volumen i m³. */
 export function estimate(m) {
@@ -95,9 +95,16 @@ export function facade(m, side) {
   const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
   const perp = ridgeX ? b.d : b.w;            // retningen taget hælder hen over
   const eaveSide = ridgeX ? horiz : !horiz;   // ser vi den lange (tagrende-)side?
+  const mono = roof.type === "mono" || roof.type === "shed" || roof.type === "pult";
   let top = H, outline;
   if (!roof.type || roof.type === "flat") {
     outline = [[0, 0], [0, H], [width, H], [width, 0]];
+  } else if (mono) {
+    const acrossY = ridgeX, highZ = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * (acrossY ? b.d : b.w);
+    const highSide = acrossY ? "north" : "east", lowSide = acrossY ? "south" : "west";
+    if (side === highSide) { top = highZ; outline = [[0, 0], [0, highZ], [width, highZ], [width, 0]]; }
+    else if (side === lowSide) { outline = [[0, 0], [0, H], [width, H], [width, 0]]; }
+    else { top = highZ; outline = [[0, 0], [0, H], [width, highZ], [width, 0]]; }                     // gavl-ende: rampe lav→høj
   } else {
     const ridgeH = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * (perp / 2);
     top = ridgeH;
@@ -149,9 +156,14 @@ export function section(m, axis) {
   const pos = axis === "x" ? (b.minX + b.maxX) / 2 : (b.minY + b.maxY) / 2;
   const h0 = axis === "x" ? b.minY : b.minX, width = axis === "x" ? b.d : b.w;
   const slopesAcross = axis === "x" ? ridgeX : !ridgeX;
+  const mono = roof.type === "mono" || roof.type === "shed" || roof.type === "pult";
   let top = H, outline;
   if (!roof.type || roof.type === "flat") { outline = [[0, 0], [0, H], [width, H], [width, 0]]; }
-  else {
+  else if (mono) {
+    const highZ = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * width;
+    if (slopesAcross) { top = highZ; outline = [[0, 0], [0, H], [width, highZ], [width, 0]]; }          // rampe lav→høj
+    else { const midZ = (H + highZ) / 2; top = midZ; outline = [[0, 0], [0, midZ], [width, midZ], [width, 0]]; }
+  } else {
     const ridgeH = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * (width / 2);
     top = ridgeH;
     if (!slopesAcross) outline = [[0, 0], [0, ridgeH], [width, ridgeH], [width, 0]];
@@ -314,6 +326,20 @@ function addRoof(m, b, addV, quad) {
   }
   const pitch = (roof.pitch ?? 30) * Math.PI / 180;
   const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
+  if (roof.type === "mono" || roof.type === "shed" || roof.type === "pult") {
+    // Ensidet tag (pulttag): én skrå flade. Høj side mod +akse (nord/øst).
+    const acrossY = ridgeX, span = acrossY ? (y1 - y0) : (x1 - x0), highZ = base + Math.tan(pitch) * span;
+    if (acrossY) {
+      quad(addV(x0, y0, base), addV(x1, y0, base), addV(x1, y1, highZ), addV(x0, y1, highZ), "roof");
+      quad(addV(x0, y0, base), addV(x0, y1, base), addV(x0, y1, highZ), addV(x0, y1, highZ), "wall");
+      quad(addV(x1, y0, base), addV(x1, y1, base), addV(x1, y1, highZ), addV(x1, y1, highZ), "wall");
+    } else {
+      quad(addV(x0, y0, base), addV(x0, y1, base), addV(x1, y1, highZ), addV(x1, y0, highZ), "roof");
+      quad(addV(x0, y0, base), addV(x1, y0, base), addV(x1, y0, highZ), addV(x1, y0, highZ), "wall");
+      quad(addV(x0, y1, base), addV(x1, y1, base), addV(x1, y1, highZ), addV(x1, y1, highZ), "wall");
+    }
+    return;
+  }
   if (roof.type === "hip") {
     // Valmtag: fire skrå flader (to trapezer + to endetrekanter) der mødes i en forkortet ryg.
     if (ridgeX) {
