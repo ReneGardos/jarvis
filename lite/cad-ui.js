@@ -21,8 +21,10 @@ export function renderDrawing(host) {
     <h3 style="margin-top:0">Tegn med ord</h3>
     <textarea id="cadPrompt" rows="2" placeholder="Fx: Enfamiliehus 10×8 m, 2,6 m til loft, hoveddør og to vinduer mod syd, gavltag 35°, stue, køkken, bad og et værelse"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" id="cadGen">Lav tegning</button>
+      <button class="btn sub" id="cadPhoto">📷 Foto → tegning</button>
       <button class="btn sub" id="cadDemo">Indsæt demohus</button>
       <button class="btn ghost" id="cadEdit">Redigér mål</button></div>
+    <input type="file" id="cadPhotoFile" accept="image/*" style="display:none">
     <div id="cadMsg" class="muted" style="margin-top:6px"></div>
     <div class="row" style="margin-top:12px"><input id="cadEditReq" class="grow" placeholder="Ret med ord: fx 'flyt væggen 40 cm', 'gør 2 m bredere', 'taghældning 35°', 'tilføj et vindue mod syd'" /><button class="btn sub" id="cadEditGo">Ret</button></div>
     <div id="cadEditMsg" class="muted" style="margin-top:6px"></div>
@@ -47,6 +49,8 @@ export function renderDrawing(host) {
   $("#cadDemo").onclick = () => { setModel(demoHouse()); refresh(); toast("Demohus indsat"); };
   $("#cadEdit").onclick = toggleEditor;
   $("#cadGen").onclick = aiGenerate;
+  $("#cadPhoto").onclick = () => $("#cadPhotoFile").click();
+  $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) photoToCad(f); e.target.value = ""; };
   $("#cadEditGo").onclick = aiEdit;
   $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") aiEdit(); });
   $("#print2d").onclick = () => printPlan(getModel());
@@ -105,6 +109,45 @@ async function aiGenerate() {
     $("#cadMsg").textContent = v.ok ? "✓ Tegning klar. Tjek mål og ret efter behov." : "Tegning lavet, men tjek fejlene nedenfor.";
   } catch (e) {
     $("#cadMsg").textContent = "⚠️ " + e.message + " (små modeller kan have svært ved komplekse huse – prøv en simplere beskrivelse eller demohuset)";
+  }
+}
+
+// ---------------- Foto → CAD (vision) ----------------
+// Skalerer billedet ned, så forespørgslen er lille og hurtig (vision-model: Llama-4-Scout på serveren).
+function fileToScaledDataURL(file, max = 1100) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => reject(new Error("Kunne ikke læse billedet"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function photoToCad(file) {
+  if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
+  $("#cadMsg").textContent = "📷 Analyserer billedet og tegner…";
+  try {
+    const dataUrl = await fileToScaledDataURL(file);
+    const sys = `${SCHEMA}\n\nDu er en bygningskonstruktør. Analysér det vedhæftede billede (plantegning, skitse eller facadefoto). Aflæs rum, vægge, døre, vinduer og mål. Hvis mål ikke står på tegningen, estimér realistiske mål i millimeter. Returnér KUN bygningsmodellen som JSON i skemaet ovenfor – ingen forklaring.`;
+    const userContent = [
+      { type: "text", text: "Lav en redigerbar CAD-model ud fra denne tegning/billede." },
+      { type: "image_url", image_url: { url: dataUrl } },
+    ];
+    const raw = await generate([{ role: "system", content: sys }, { role: "user", content: userContent }], { temperature: 0.2, max_tokens: 2500 });
+    const m = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+    if (!m.walls?.length) throw new Error("Kunne ikke aflæse en bygning i billedet – prøv et tydeligere billede eller en plantegning");
+    m.wallHeight ||= 2600; m.slab ??= true;
+    const v = validateModel(m);
+    setModel(m); refresh();
+    $("#cadMsg").textContent = v.ok ? "✓ Tegning lavet ud fra billedet. Tjek mål og ret med ord efter behov." : "Tegning lavet ud fra billedet – tjek fejlene nedenfor og ret med ord.";
+  } catch (e) {
+    $("#cadMsg").textContent = "⚠️ " + e.message;
   }
 }
 
