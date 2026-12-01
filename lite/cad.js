@@ -86,6 +86,58 @@ export function estimate(m) {
   };
 }
 
+/** Facadetegning (elevation) for en side: "south" | "north" | "east" | "west". Koordinater i mm (u vandret, z lodret op). */
+export function facade(m, side) {
+  const b = bounds(m), H = m.wallHeight || 2600;
+  const horiz = side === "south" || side === "north";
+  const width = horiz ? b.w : b.d;
+  const roof = m.roof || { type: "flat" };
+  const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
+  const perp = ridgeX ? b.d : b.w;            // retningen taget hælder hen over
+  const eaveSide = ridgeX ? horiz : !horiz;   // ser vi den lange (tagrende-)side?
+  let top = H, outline;
+  if (!roof.type || roof.type === "flat") {
+    outline = [[0, 0], [0, H], [width, H], [width, 0]];
+  } else {
+    const ridgeH = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * (perp / 2);
+    top = ridgeH;
+    if (!eaveSide) outline = [[0, 0], [0, H], [width / 2, ridgeH], [width, H], [width, 0]];           // gavl/valm-ende: trekant
+    else if (roof.type === "hip") { const i = Math.min(width / 2, perp / 2); outline = [[0, 0], [0, H], [i, ridgeH], [width - i, ridgeH], [width, H], [width, 0]]; } // valm: trapez
+    else outline = [[0, 0], [0, ridgeH], [width, ridgeH], [width, 0]];                                 // gavltag tagrende-side: rektangel til ryg
+  }
+  const openings = [];
+  for (const w of m.walls || []) {
+    if (w.type === "int") continue;
+    const along = Math.abs(w.x2 - w.x1) >= Math.abs(w.y2 - w.y1);
+    let faces;
+    if (along) { const yy = (w.y1 + w.y2) / 2; faces = (yy - b.minY) <= (b.maxY - yy) ? "south" : "north"; }
+    else { const xx = (w.x1 + w.x2) / 2; faces = (xx - b.minX) <= (b.maxX - xx) ? "west" : "east"; }
+    if (faces !== side) continue;
+    let g; try { g = wallGeom(w); } catch { continue; }
+    for (const o of w.openings || []) {
+      const cx = w.x1 + (w.x2 - w.x1) * (o.pos / g.len), cy = w.y1 + (w.y2 - w.y1) * (o.pos / g.len);
+      const u = (horiz ? cx - b.minX : cy - b.minY) - o.width / 2;
+      openings.push({ u, sill: o.sill || 0, w: o.width, h: o.height, type: o.type });
+    }
+  }
+  return { side, width, top, eave: H, outline, openings };
+}
+
+/** Facade som DXF (LINE-entiteter) – kan importeres i AutoCAD/BricsCAD/Revit. */
+export function facadeDXF(m, side) {
+  const f = facade(m, side);
+  let s = dxfHeader();
+  for (let i = 0; i < f.outline.length - 1; i++) s += dxfLine(f.outline[i], f.outline[i + 1], LAYERS.walls[0]);
+  s += dxfLine(f.outline[f.outline.length - 1], f.outline[0], LAYERS.walls[0]);
+  s += dxfLine([0, 0], [f.width, 0], LAYERS.walls[0]);                                   // terræn
+  if (f.top > f.eave) s += dxfLine([0, f.eave], [f.width, f.eave], LAYERS.dims[0]);       // tagrendelinje
+  for (const o of f.openings) {
+    const x0 = o.u, x1 = o.u + o.w, z0 = o.sill, z1 = o.sill + o.h, lay = o.type === "door" ? LAYERS.doors[0] : LAYERS.windows[0];
+    s += dxfLine([x0, z0], [x1, z0], lay) + dxfLine([x1, z0], [x1, z1], lay) + dxfLine([x1, z1], [x0, z1], lay) + dxfLine([x0, z1], [x0, z0], lay);
+  }
+  return s + "0\nENDSEC\n0\nEOF\n";
+}
+
 // ---------------- 2D plangeometri ----------------
 /** Bygger 2D-plan som lister af segmenter pr. lag. Vægge tegnes med dobbeltlinje og rigtige huller ved åbninger. */
 export function plan2d(m) {
