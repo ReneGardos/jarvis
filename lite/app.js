@@ -35,6 +35,41 @@ $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button
 $("#sheet").addEventListener("click", (e) => { if (e.target.closest(".sheet-bg")) return toggleSheet(false); const b = e.target.closest("button[data-tab]"); if (b) { toggleSheet(false); go(b.dataset.tab); } });
 function toggleSheet(open) { const s = $("#sheet"); const show = open ?? s.classList.contains("hidden"); s.classList.toggle("hidden", !show); }
 $("#modelBtn").addEventListener("click", () => go("more"));
+
+// ---------------- Samtale-drawer ----------------
+function openDrawer() { renderDrawer(); $("#drawer").classList.remove("hidden"); $("#scrim").classList.remove("hidden"); }
+function closeDrawer() { $("#drawer").classList.add("hidden"); $("#scrim").classList.add("hidden"); }
+function convTime(c) { return c.messages?.[c.messages.length - 1]?.ts || c.createdAt || 0; }
+function convGroup(ts) { const d = Date.now() - ts, day = 86400000; return d < day ? "I dag" : d < 2 * day ? "I går" : d < 7 * day ? "Seneste uge" : "Tidligere"; }
+function renderDrawer() {
+  const convs = [...state.conversations].filter((c) => c.messages?.length).sort((a, b) => convTime(b) - convTime(a));
+  const cur = state.settings.currentConv, groups = {};
+  for (const c of convs) { const g = convGroup(convTime(c)); (groups[g] = groups[g] || []).push(c); }
+  const order = ["I dag", "I går", "Seneste uge", "Tidligere"];
+  const projects = (state.projects || []).slice(0, 8);
+  $("#drawer").innerHTML = `
+    <div class="dw-head"><b>Jarvis</b><button class="iconbtn" id="dwClose">✕</button></div>
+    <button class="btn" id="dwNew" style="margin:0 12px 10px;width:calc(100% - 24px)">＋ Ny chat</button>
+    <input id="dwSearch" placeholder="Søg i samtaler…" style="margin:0 12px 6px;width:calc(100% - 24px)" />
+    <div class="dw-list" id="dwList">
+      ${convs.length ? order.filter((g) => groups[g]).map((g) => `<div class="dw-group">${g}</div>` + groups[g].map((c) => `
+        <div class="dw-item ${c.id === cur ? "active" : ""}" data-id="${c.id}"><span class="dw-title">${esc(c.title || "Ny samtale")}</span><button class="dw-del" data-del="${c.id}" title="Slet">✕</button></div>`).join("")).join("")
+        : `<div class="dw-group">Ingen samtaler endnu</div>`}
+      ${projects.length ? `<div class="dw-group">Projekter</div>` + projects.map((p) => `<div class="dw-item" data-proj="1"><span class="dw-title">📐 ${esc((p.request || "Projekt").slice(0, 44))}</span></div>`).join("") : ""}
+    </div>`;
+  $("#dwClose").onclick = closeDrawer;
+  $("#dwNew").onclick = () => { state.settings.currentConv = null; save("settings"); closeDrawer(); go("chat"); };
+  $("#dwSearch").oninput = (e) => { const q = e.target.value.toLowerCase(); $$("#dwList .dw-item").forEach((it) => { const t = it.querySelector(".dw-title").textContent.toLowerCase(); it.style.display = t.includes(q) ? "" : "none"; }); };
+  $("#dwList").onclick = (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) { e.stopPropagation(); if (confirm("Slet denne samtale?")) { const id = del.dataset.del; state.conversations = state.conversations.filter((c) => c.id !== id); if (state.settings.currentConv === id) state.settings.currentConv = null; save("conversations"); save("settings"); renderDrawer(); } return; }
+    if (e.target.closest("[data-proj]")) { closeDrawer(); go("tegning"); return; }
+    const it = e.target.closest("[data-id]");
+    if (it) { state.settings.currentConv = it.dataset.id; const c = state.conversations.find((x) => x.id === it.dataset.id); if (c?.agent) state.settings.agent = c.agent; save("settings"); closeDrawer(); go("chat"); }
+  };
+}
+$("#histBtn") && $("#histBtn").addEventListener("click", openDrawer);
+$("#scrim") && $("#scrim").addEventListener("click", closeDrawer);
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
   $("#modelBtn").textContent = aiMode() === "server" ? "Server · klar" : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
