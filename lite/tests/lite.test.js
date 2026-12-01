@@ -206,3 +206,17 @@ test("Model: nedgradering efter crash vælger næste mindre", () => {
   assert.equal(smallerModel(CAT, "gemma-2-2b"), "Qwen2.5-1.5B");
   assert.equal(smallerModel(CAT, "Qwen2.5-0.5B"), "Qwen2.5-0.5B"); // floor
 });
+
+import { estimate as cadEstimate, demoHouse as cadDemo, bounds as cadBounds } from "../cad.js";
+test("CAD estimate: demohus giver fornuftige deterministiske mængder", () => {
+  const m = cadDemo();
+  const q = cadEstimate(m);
+  const b = cadBounds(m);
+  // footprint = ydermål i meter
+  assert.equal(q.footprintArea, Math.round((b.w / 1000) * (b.d / 1000) * 10) / 10);
+  assert.ok(q.doors >= 2 && q.windows >= 3, "skal tælle demohusets døre og vinduer");
+  assert.ok(q.extWallArea > 0 && q.roofArea > q.footprintArea, "gavltag har større areal end grundplan");
+  assert.ok(q.wallVolume > 0);
+  // deterministisk: samme input → samme output
+  assert.deepEqual(cadEstimate(cadDemo()), q);
+});
