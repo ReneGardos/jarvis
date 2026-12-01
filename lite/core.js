@@ -188,6 +188,7 @@ const stripThink = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trimSta
 
 // ---------------- Serveren ("hjernen" på Vercel – klar uden download) ----------------
 export const CHAT_API = "https://jarvis-ai-steel-delta.vercel.app/api/chat";
+export const STT_API = "https://jarvis-ai-steel-delta.vercel.app/api/stt";
 export const aiMode = () => state.settings.aiMode || "server"; // "server" (standard) | "local"
 export const aiReady = () => (aiMode() === "server" ? true : !!llm.engine);
 
