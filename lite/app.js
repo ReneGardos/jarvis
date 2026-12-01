@@ -147,17 +147,35 @@ function openChatInView(id) { state.settings.currentConv = id; const c = state.c
 function imgToDataURL(file, max = 1200) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = () => rej(new Error("kunne ikke læse billede")); img.src = URL.createObjectURL(file); });
 }
+// PDF-tekstudtræk via pdf.js (hentes fra CDN første gang). Op til 40 sider.
+let _pdfjs = null;
+async function pdfText(file) {
+  if (!_pdfjs) {
+    _pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs");
+    _pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.worker.min.mjs";
+  }
+  const doc = await _pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  let out = "";
+  for (let p = 1; p <= Math.min(doc.numPages, 40); p++) { const page = await doc.getPage(p); const tc = await page.getTextContent(); out += tc.items.map((it) => it.str).join(" ") + "\n"; }
+  return out.trim();
+}
+async function extractText(file) {
+  if (/^image\//.test(file.type)) {
+    if (!aiReady()) return "(billede – AI ikke klar til at læse indholdet)";
+    const url = await imgToDataURL(file);
+    return generate([{ role: "system", content: "Udtræk al tekst og beskriv kort indholdet af dette dokument/billede. Svar kun med indholdet, kortfattet." }, { role: "user", content: [{ type: "text", text: "Hvad står der / hvad viser dette?" }, { type: "image_url", image_url: { url } }] }], { temperature: 0.1, max_tokens: 800 });
+  }
+  if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") return pdfText(file);
+  return file.text();
+}
 async function handleProjectFiles(files, folderId) {
   const msg = $("#pvMsg");
   for (const file of files) {
     if (msg) msg.innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
     try {
-      let text = "";
-      if (/^image\//.test(file.type)) {
-        if (!aiReady()) { text = "(billede – AI ikke klar til at læse indholdet)"; }
-        else { const url = await imgToDataURL(file); text = await generate([{ role: "system", content: "Udtræk al tekst og beskriv kort indholdet af dette dokument/billede. Svar kun med indholdet, kortfattet." }, { role: "user", content: [{ type: "text", text: "Hvad står der / hvad viser dette?" }, { type: "image_url", image_url: { url } }] }], { temperature: 0.1, max_tokens: 800 }); }
-      } else { text = await file.text(); }
-      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 8000), category: "Projektfil", source: file.name, createdAt: Date.now() });
+      const text = await extractText(file);
+      if (!String(text).trim()) throw new Error("ingen tekst fundet (måske en scannet PDF – prøv et foto i stedet)");
+      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 16000), category: "Projektfil", source: file.name, createdAt: Date.now() });
       save("knowledge");
     } catch (err) { if (msg) msg.textContent = "⚠️ " + file.name + ": " + (err.message || err); }
   }
@@ -175,8 +193,8 @@ function renderProjectView() {
       <div class="row" style="margin-top:6px"><button class="btn" id="pvSaveCtx">Gem kontekst</button><button class="btn sub" id="pvNewChat">＋ Ny chat i projekt</button></div>
     </div>
     <div class="card"><div class="row"><h3 class="grow" style="margin:0">Projekt-filer</h3><button class="btn sub sm" id="pvAdd">＋ Tilføj fil</button></div>
-      <input type="file" id="pvFile" accept=".txt,.md,.csv,.json,image/*" multiple style="display:none" />
-      <p class="muted" style="font-size:12px">Tekstfiler og billeder. Jarvis læser dem og bruger dem i projektets chats. (PDF/Word: konvertér til tekst eller foto indtil videre.)</p>
+      <input type="file" id="pvFile" accept=".txt,.md,.csv,.json,.pdf,image/*" multiple style="display:none" />
+      <p class="muted" style="font-size:12px">PDF, tekstfiler og billeder. Jarvis læser dem og bruger dem i projektets chats. (Word: gem som PDF eller tekst indtil videre.)</p>
       <div id="pvFiles">${files.length ? files.map((k) => `<div class="item"><div class="body"><b>${esc(k.title || "fil")}</b><div class="sub">${esc((k.text || "").slice(0, 120))}…</div></div><button class="x" data-delfile="${k.id}">✕</button></div>`).join("") : `<div class="empty">Ingen filer endnu.</div>`}</div>
       <div id="pvMsg" class="muted" style="margin-top:6px"></div>
     </div>
