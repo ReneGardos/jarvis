@@ -21,6 +21,7 @@ const P = {
   bot: '<rect x="4" y="8" width="16" height="11" rx="3"/><circle cx="9" cy="13" r="1.3"/><circle cx="15" cy="13" r="1.3"/><path d="M12 3v3M8 19v2M16 19v2"/>',
   send: '<path d="M4 12l16-7-7 16-2-7z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>',
 };
 
 export function ic(name, size = 22) {

@@ -42,7 +42,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -57,6 +57,7 @@ export const state = {
     },
   },
   conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [], folders: [],
+  business: { customers: [], employees: [], jobs: [], invoices: [] },
 };
 const timers = {};
 export function save(key) {
