@@ -16,10 +16,13 @@
 </head>
 <body>
   <header class="top">
+    <button id="histBtn" class="iconbtn" aria-label="Samtaler">☰</button>
     <div class="orb" id="orb"></div>
     <div class="brand">Jarvis <span id="agentLabel" class="muted"></span></div>
     <button id="modelBtn" class="chip" title="AI-model">Ingen model</button>
   </header>
+  <div id="scrim" class="scrim hidden"></div>
+  <aside id="drawer" class="drawer hidden" aria-label="Samtaler"></aside>
   <div id="progress" class="progress hidden"><div id="progressBar"></div><span id="progressText"></span></div>
   <main id="view"></main>
   <nav class="dock" id="tabs">

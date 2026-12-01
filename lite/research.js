@@ -46,14 +46,28 @@ export function sourcesPrompt(sources) {
 
 /** DAWA – Danmarks Adresseregister (dataforsyningen.dk, åbent og CORS-venligt). Autocomplete + fulde data m. koordinater. */
 export async function dawa(query) {
-  const r = await fetch("https://api.dataforsyningen.dk/adresser?" + new URLSearchParams({ q: query, per_side: "5", struktur: "mini" }));
-  if (!r.ok) throw new Error("Adresseopslag mislykkedes (" + r.status + ")");
-  const d = await r.json();
-  return d.map((a) => ({
-    tekst: a.betegnelse || a.tekst || [a.vejnavn, a.husnr].filter(Boolean).join(" ") + (a.postnr ? `, ${a.postnr} ${a.postnrnavn || ""}`.trim() : ""),
-    vejnavn: a.vejnavn, husnr: a.husnr, postnr: a.postnr, by: a.postnrnavn, kommune: a.kommunenavn || "",
-    lat: a.y, lon: a.x, id: a.id,
-  }));
+  // DAWA autocomplete (anbefalet til tastet søgning, CORS-åbent). Faldback til /adresser hvis nødvendigt.
+  const urls = [
+    "https://api.dataforsyningen.dk/adresser/autocomplete?" + new URLSearchParams({ q: query, per_side: "6" }),
+    "https://api.dataforsyningen.dk/adresser?" + new URLSearchParams({ q: query, per_side: "6", struktur: "mini" }),
+  ];
+  let d = null, lastErr = "";
+  for (const url of urls) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) { lastErr = "svarede " + r.status; continue; }
+      d = await r.json(); break;
+    } catch (e) { lastErr = "ingen forbindelse"; }
+  }
+  if (!d) throw new Error("Adresseopslag mislykkedes (" + lastErr + ")");
+  return d.map((it) => {
+    const a = it.adresse || it;              // autocomplete pakker adressen i .adresse
+    return {
+      tekst: it.tekst || a.betegnelse || [a.vejnavn, a.husnr].filter(Boolean).join(" ") + (a.postnr ? `, ${a.postnr} ${a.postnrnavn || ""}`.trim() : ""),
+      vejnavn: a.vejnavn, husnr: a.husnr, postnr: a.postnr, by: a.postnrnavn, kommune: a.kommunenavn || "",
+      lat: a.y, lon: a.x, id: a.id || a.adgangsadresseid,
+    };
+  });
 }
 
 /** Vejrudsigt via open-meteo (gratis, ingen nøgle, CORS-venligt). */
