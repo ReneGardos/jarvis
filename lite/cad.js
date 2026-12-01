@@ -205,7 +205,27 @@ function addRoof(m, b, addV, quad) {
     quad(a, bb, c, d, "roof"); return;
   }
   const pitch = (roof.pitch ?? 30) * Math.PI / 180;
-  if (roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d)) {
+  const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
+  if (roof.type === "hip") {
+    // Valmtag: fire skrå flader (to trapezer + to endetrekanter) der mødes i en forkortet ryg.
+    if (ridgeX) {
+      const yc = (y0 + y1) / 2, inset = (y1 - y0) / 2, ridgeH = base + Math.tan(pitch) * inset;
+      const rA = addV(x0 + inset, yc, ridgeH), rB = addV(x1 - inset, yc, ridgeH);
+      quad(addV(x0, y0, base), addV(x1, y0, base), rB, rA, "roof");   // forside
+      quad(addV(x1, y1, base), addV(x0, y1, base), rA, rB, "roof");   // bagside
+      quad(addV(x0, y1, base), addV(x0, y0, base), rA, rA, "roof");   // venstre valm (trekant)
+      quad(addV(x1, y0, base), addV(x1, y1, base), rB, rB, "roof");   // højre valm (trekant)
+    } else {
+      const xc = (x0 + x1) / 2, inset = (x1 - x0) / 2, ridgeH = base + Math.tan(pitch) * inset;
+      const rA = addV(xc, y0 + inset, ridgeH), rB = addV(xc, y1 - inset, ridgeH);
+      quad(addV(x0, y1, base), addV(x0, y0, base), rA, rB, "roof");
+      quad(addV(x1, y0, base), addV(x1, y1, base), rB, rA, "roof");
+      quad(addV(x0, y0, base), addV(x1, y0, base), rA, rA, "roof");
+      quad(addV(x1, y1, base), addV(x0, y1, base), rB, rB, "roof");
+    }
+    return;
+  }
+  if (ridgeX) {
     const ridgeH = base + Math.tan(pitch) * (b.d / 2 + oh);
     const yc = (y0 + y1) / 2;
     const rA = addV(x0, yc, ridgeH), rB = addV(x1, yc, ridgeH);

@@ -220,3 +220,12 @@ test("CAD estimate: demohus giver fornuftige deterministiske mængder", () => {
   // deterministisk: samme input → samme output
   assert.deepEqual(cadEstimate(cadDemo()), q);
 });
+
+import { mesh3d as cadMesh } from "../cad.js";
+test("CAD valmtag (hip): ryg hæver sig over væghøjden og giver tagflader", () => {
+  const m = cadDemo(); m.roof = { type: "hip", pitch: 35, overhang: 400 };
+  const { vertices: V, groups } = cadMesh(m);
+  const maxZ = Math.max(...V.map((p) => p[2]));
+  assert.ok(maxZ > m.wallHeight, "valmtaggets ryg skal være højere end væggene");
+  assert.ok((groups.roof || []).length >= 4, "valmtag skal have mindst 4 tagflader");
+});
