@@ -1,6 +1,7 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { $, aiReady, download, esc, generate, llm, save, state, toast, uid } from "./core.js";
-import { bounds, demoHouse, estimate, mesh3d, plan2d, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
+import { bounds, demoHouse, estimate, mesh3d, plan2d, SCHEMA, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
+import { buildProject } from "./orchestrator.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
 let model = null, view3d = null;
@@ -12,9 +13,7 @@ function getModel() {
 }
 function setModel(m) { model = m; state.settings.cadModel = m; save("settings"); }
 
-const SCHEMA = `Du laver bygningsmodeller til CAD. Svar KUN med JSON i dette skema (mål i millimeter, akseparallelle vægge):
-{"wallHeight":2600,"walls":[{"x1":0,"y1":0,"x2":10000,"y2":0,"thickness":300,"type":"ext","openings":[{"pos":5000,"width":1000,"height":2100,"sill":0,"type":"door"}]}],"roof":{"type":"gable","pitch":35,"overhang":500},"slab":true,"labels":[{"x":2000,"y":2500,"text":"Stue"}]}
-Regler: ydervægge type "ext" (tykkelse 300), indervægge "int" (108). Åbninger: "pos" = afstand i mm fra vægstart til midten, "sill" = brystningshøjde (0 for døre, 900 for vinduer). Tag: "type" kan være "gable" (gavltag), "hip" (valmtag) eller "flat" (fladt). Luk ydervæggene i en sammenhængende ring. Placer labels midt i rummene. Brug kun tal uden enheder.`;
+// SCHEMA deles nu fra cad.js (bruges også af projekt-orkestratoren)
 
 export function renderDrawing(host) {
   host.innerHTML = `<div class="card">
@@ -28,6 +27,13 @@ export function renderDrawing(host) {
     <div id="cadMsg" class="muted" style="margin-top:6px"></div>
     <div class="row" style="margin-top:12px"><input id="cadEditReq" class="grow" placeholder="Ret med ord: fx 'flyt væggen 40 cm', 'gør 2 m bredere', 'taghældning 35°', 'tilføj et vindue mod syd'" /><button class="btn sub" id="cadEditGo">Ret</button></div>
     <div id="cadEditMsg" class="muted" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Byg komplet projekt <span class="badge acc">agenter</span></h3>
+    <p class="muted" style="font-size:12.5px">Beskriv projektet, så kører Jarvis flere trin automatisk: planlægger → tegner → beregner mængder → vejledende budget → kvalitetstjek, og samler det hele.</p>
+    <div class="row"><input id="projReq" class="grow" placeholder="fx 'en garage på 6×6 m med saddeltag, en port og en dør – med materialeliste og budget'" /><button class="btn" id="projGo">Byg projekt</button></div>
+    <div id="projStatus" class="muted" style="margin-top:8px"></div>
+    <div id="cadProject" style="margin-top:8px"></div>
   </div>
   <div id="cadEditor"></div>
   <div class="card"><div class="row"><b class="grow">2D plantegning</b>
@@ -52,6 +58,8 @@ export function renderDrawing(host) {
   $("#cadPhoto").onclick = () => $("#cadPhotoFile").click();
   $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) photoToCad(f); e.target.value = ""; };
   $("#cadEditGo").onclick = aiEdit;
+  $("#projGo").onclick = runProject;
+  $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") aiEdit(); });
   $("#print2d").onclick = () => printPlan(getModel());
   $("#cadCheck") && host.addEventListener("click", (e) => {
@@ -169,6 +177,70 @@ async function aiEdit() {
     $("#cadEditReq").value = "";
     $("#cadEditMsg").textContent = v.ok ? "✓ Ændring udført." : "Ændring udført – tjek fejlene nedenfor.";
   } catch (e) { $("#cadEditMsg").textContent = "⚠️ " + e.message; }
+}
+
+// ---------------- Byg komplet projekt (orkestrering) ----------------
+let lastProject = null;
+const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
+
+async function runProject() {
+  const req = $("#projReq").value.trim(); if (!req) return;
+  if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
+  const go = $("#projGo"), st = $("#projStatus");
+  go.disabled = true; go.textContent = "Bygger…"; $("#cadProject").innerHTML = "";
+  try {
+    const r = await buildProject(req, (_p, msg) => { if (st) st.innerHTML = `<span class="work">${esc(msg)}</span>`; });
+    r.model.wallHeight ||= 2600;
+    setModel(r.model); refresh();            // tegn 2D/3D + mængder i Tjek
+    st.textContent = "";
+    renderProject(r);
+  } catch (e) { st.innerHTML = `<div class="warnbox">${esc(e.message || String(e))}</div>`; }
+  finally { go.disabled = false; go.textContent = "Byg projekt"; }
+}
+
+function renderProject(r) {
+  lastProject = r;
+  const q = r.quantities, b = r.budget, v = r.validation;
+  const td = "padding:3px 0;border-bottom:1px solid var(--line)";
+  const budget = b
+    ? `<h4 style="margin:12px 0 4px">Vejledende budget</h4>
+       <table style="width:100%;border-collapse:collapse;font-size:12.5px"><tbody>
+       ${(b.items || []).map((it) => `<tr><td style="${td}">${esc(it.post || "")}</td><td style="${td};text-align:right;color:var(--muted)">${esc(String(it.mængde ?? ""))} ${esc(it.enhed || "")}</td><td style="${td};text-align:right">${kr(it.beløb)}</td></tr>`).join("")}
+       <tr><td style="${td}">Materialer i alt</td><td></td><td style="${td};text-align:right">${kr(b.materialerTotal)}</td></tr>
+       <tr><td style="${td}">Arbejde (${esc(String(b.timer ?? "?"))} t${b.timepris ? " × " + kr(b.timepris) : ""})</td><td></td><td style="${td};text-align:right">${kr(b.arbejdTotal)}</td></tr>
+       <tr><td style="padding:5px 0"><b>Total</b></td><td></td><td style="padding:5px 0;text-align:right"><b>${kr(b.total)}</b></td></tr>
+       </tbody></table>
+       <p class="muted" style="font-size:11.5px;margin-top:4px">${esc(b.note || "Vejledende priser – kontrollér hos leverandør/underentreprenør før tilbud.")}</p>`
+    : `<p class="muted">Budgettet kunne ikke beregnes denne gang – tryk Byg projekt igen.</p>`;
+  $("#cadProject").innerHTML = `<div class="result">
+    <div><b>Projekt klar ✓</b> – tegning, 3D og mængder er opdateret ovenfor.</div>
+    <h4 style="margin:10px 0 4px">Mængder</h4>
+    <div class="grid2" style="font-size:13px">
+      <div>Gulvareal: <b>${q.footprintArea} m²</b></div><div>Tagareal: <b>${q.roofArea} m²</b></div>
+      <div>Ydervæg (netto): <b>${q.extWallArea} m²</b></div><div>Vinduer/døre: <b>${q.windows}/${q.doors}</b></div>
+    </div>
+    ${budget}
+    ${v.ok && !v.warnings.length ? `<div class="badge ok" style="margin-top:8px">Geometri gyldig</div>` : `<div class="badge warn" style="display:block;margin-top:8px;white-space:normal">⚠ ${esc(v.errors.concat(v.warnings).slice(0, 3).join(" · "))}</div>`}
+    <div class="row" style="margin-top:10px"><button class="btn sub" id="projReport">⬇ Projektrapport (tekst)</button><button class="btn sub" id="projMat">⬇ Materialeliste (CSV)</button></div>
+  </div>`;
+  $("#projReport").onclick = () => download("projekt.txt", projectReport(r), "text/plain");
+  $("#projMat").onclick = () => $("[data-exp='mat']")?.click();
+}
+
+function projectReport(r) {
+  const q = r.quantities, b = r.budget;
+  const L = ["JARVIS – PROJEKT", "================", "", "Opgave: " + r.request, "",
+    "MÆNGDER", `  Gulvareal: ${q.footprintArea} m2`, `  Tagareal: ${q.roofArea} m2`,
+    `  Ydervaeg netto: ${q.extWallArea} m2`, `  Indervaeg netto: ${q.intWallArea} m2`,
+    `  Omkreds: ${q.perimeter} m`, `  Vaegvolumen: ${q.wallVolume} m3`,
+    `  Vinduer: ${q.windows} (${q.windowArea} m2)`, `  Dore: ${q.doors} (${q.doorArea} m2)`, ""];
+  if (b) {
+    L.push("VEJLEDENDE BUDGET");
+    (b.items || []).forEach((it) => L.push(`  ${it.post}: ${it.mængde ?? ""} ${it.enhed || ""} = ${kr(it.beløb)}`));
+    L.push(`  Materialer i alt: ${kr(b.materialerTotal)}`, `  Arbejde: ${kr(b.arbejdTotal)}`, `  TOTAL: ${kr(b.total)}`, "", "  " + (b.note || "Vejledende priser."));
+  }
+  L.push("", "Kontrollér mål, baerende konstruktioner, spaer og BR18-krav for projektering.");
+  return L.join("\n");
 }
 
 // ---------------- Redigér mål ----------------
