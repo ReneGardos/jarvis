@@ -328,3 +328,17 @@ canvas#plan { box-shadow: var(--glow); }
 .cmdk-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; cursor: pointer; color: var(--text); font-size: 14px; }
 .cmdk-item:hover, .cmdk-item.sel { background: rgba(56,225,255,.12); }
 .cmdk-empty { padding: 22px; text-align: center; color: var(--muted); }
+
+/* Virksomhedsmodul */
+.biztabs { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.biztab { flex: 0 0 auto; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); padding: 7px 13px; border-radius: 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.biztab.on { color: var(--text); border-color: var(--line-strong); background: var(--accent-soft); }
+.bizform { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bizform .bizwide, .bizline .bizwide { grid-column: 1 / -1; }
+.bizline { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+.bizline input { min-width: 0; }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 12px; text-align: center; }
+.kpi-v { font-size: 20px; font-weight: 600; color: var(--text); }
+.kpi-l { font-size: 11px; color: var(--muted); margin-top: 3px; }
+@media (max-width: 420px) { .bizform { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }

@@ -8,6 +8,7 @@ import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
 import { renderVoice, stopVoice } from "./voice.js";
 import { renderCode } from "./code.js";
+import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
@@ -21,11 +22,11 @@ function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEac
 let tab = "chat";
 
 // ---------------- Navigation ----------------
-const RENDER = { chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView };
+const RENDER = { chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()) };
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   RENDER[t]();
