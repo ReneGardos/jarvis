@@ -33,8 +33,15 @@ export function go(t) {
   window.scrollTo(0, 0);
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
-$("#sheet").addEventListener("click", (e) => { if (e.target.closest(".sheet-bg")) return toggleSheet(false); const b = e.target.closest("button[data-tab]"); if (b) { toggleSheet(false); go(b.dataset.tab); } });
+$("#sheet").addEventListener("click", (e) => { if (e.target.closest(".sheet-bg")) return toggleSheet(false); const b = e.target.closest("button[data-tool]"); if (b) { toggleSheet(false); openTool(b.dataset.tool); } });
 function toggleSheet(open) { const s = $("#sheet"); const show = open ?? s.classList.contains("hidden"); s.classList.toggle("hidden", !show); }
+// Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
+const VIEW_TOOLS = ["chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project"];
+let pendingCalc = null;
+function openTool(id) {
+  if (VIEW_TOOLS.includes(id)) return go(id);
+  pendingCalc = id; go("chat"); // byggeberegner (uvaerdi/trappe/materialer/dagslys/ventilation/co2 …) indsættes i chatten
+}
 $("#modelBtn").addEventListener("click", () => go("more"));
 
 // ---------------- Samtale-drawer ----------------
@@ -326,6 +333,7 @@ function renderChat() {
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
   draw();
+  if (pendingCalc) { conv.messages.push({ role: "calc", calc: pendingCalc, ts: Date.now() }); pendingCalc = null; save("conversations"); draw(); window.scrollTo(0, document.body.scrollHeight); }
   let researchNext = false;
   const updateChips = () => { $("#fnChips").innerHTML = researchNext ? `<span class="chip on">🔎 Undersøg aktiv <button class="x" id="rmResearch" style="padding:0 4px">✕</button></span>` : ""; const r = $("#rmResearch"); if (r) r.onclick = () => { researchNext = false; updateChips(); }; };
   const openFunctions = () => renderFunctionSheet((pick) => {
