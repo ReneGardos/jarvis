@@ -381,6 +381,7 @@ function bubble(m, i, conv) {
     <div class="meta">
       ${m.sources?.length ? `<span>Kilder: ${m.sources.map((s) => esc(s.title.split(" – ")[0])).slice(0, 3).join(" · ")}</span>` : ""}
       <button data-copy>Kopiér</button>
+      ${i === conv.messages.length - 1 ? "<button data-regen>Igen</button>" : ""}
       <button data-speak>Læs op</button>
       <button data-fix>Ret svar</button>
       <button data-good>${m.rating === 1 ? "God ✓" : "God"}</button>
@@ -396,6 +397,7 @@ function bubble(m, i, conv) {
       e.target.textContent = "God ✓"; toast("Tak – gemt som godt eksempel til træning");
     }
     if (e.target.closest("[data-copy]")) { const t = stripActions(m.content); (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Kopieret")).catch(() => toast("Kunne ikke kopiere")); }
+    if (e.target.closest("[data-regen]")) { const prev = conv.messages[i - 1]; if (prev?.role === "user") { const t = prev.content; conv.messages.splice(i - 1, 2); save("conversations"); const inp = $("#input"), form = $("#composer"); if (inp && form) { inp.value = t; form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit", { cancelable: true })); } } }
     if (e.target.closest("[data-fix]")) correct(conv, i);
     if (e.target.closest("[data-speak]")) speakText(stripActions(m.content));
     if (e.target.closest("[data-pdf]")) exportPdf(conv.messages[i - 1]?.content || "", stripActions(m.content));

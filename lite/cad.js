@@ -201,6 +201,21 @@ export function sectionDXF(m, axis) {
   return s + "0\nENDSEC\n0\nEOF\n";
 }
 
+/** 3D-model som ASCII-STL (til 3D-print og slicing). Trekantér quads. */
+export function toSTL(m) {
+  const { vertices: V, faces } = mesh3d(m);
+  const tri = (a, b, c) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const L = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map((x) => x / L);
+    const vx = (p) => `${p[0]} ${p[1]} ${p[2]}`;
+    return `facet normal ${vx(n)}\nouter loop\nvertex ${vx(a)}\nvertex ${vx(b)}\nvertex ${vx(c)}\nendloop\nendfacet\n`;
+  };
+  let s = "solid jarvis\n";
+  for (const f of faces) { const p = (f.v || []).map((i) => V[i]).filter(Boolean); if (p.length >= 3) { s += tri(p[0], p[1], p[2]); if (p.length === 4) s += tri(p[0], p[2], p[3]); } }
+  return s + "endsolid jarvis\n";
+}
+
 // ---------------- 2D plangeometri ----------------
 /** Bygger 2D-plan som lister af segmenter pr. lag. Vægge tegnes med dobbeltlinje og rigtige huller ved åbninger. */
 export function plan2d(m) {
