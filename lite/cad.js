@@ -47,6 +47,11 @@ export function bounds(m) {
   return { minX, minY, maxX, maxY, w: maxX - minX, d: maxY - minY };
 }
 
+/** Fælles model-skema til AI (tegn med ord, foto→CAD, ret med ord, projekt-orkestrering). */
+export const SCHEMA = `Du laver bygningsmodeller til CAD. Svar KUN med JSON i dette skema (mål i millimeter, akseparallelle vægge):
+{"wallHeight":2600,"walls":[{"x1":0,"y1":0,"x2":10000,"y2":0,"thickness":300,"type":"ext","openings":[{"pos":5000,"width":1000,"height":2100,"sill":0,"type":"door"}]}],"roof":{"type":"gable","pitch":35,"overhang":500},"slab":true,"labels":[{"x":2000,"y":2500,"text":"Stue"}]}
+Regler: ydervægge type "ext" (tykkelse 300), indervægge "int" (108). Åbninger: "pos" = afstand i mm fra vægstart til midten, "sill" = brystningshøjde (0 for døre, 900 for vinduer). Tag: "type" kan være "gable" (gavltag), "hip" (valmtag) eller "flat" (fladt). Luk ydervæggene i en sammenhængende ring. Placer labels midt i rummene. Brug kun tal uden enheder.`;
+
 /** Deterministisk materiale-/mængdeberegning (ikke overladt til sprogmodellen). Alle arealer i m², volumen i m³. */
 export function estimate(m) {
   const H = (m.wallHeight || 2600) / 1000;
