@@ -8,9 +8,12 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
-// Stærk og hurtig på Groq (bekræftet tilgængelig for kontoen). Alternativer: "openai/gpt-oss-20b" eller "llama-3.1-8b-instant" for maksimal hastighed.
+// Tekst-model (stærk og hurtig) + vision-model (til billeder: foto→CAD, tegningsanalyse).
 const MODEL = "openai/gpt-oss-120b";
+const MODEL_VISION = "meta-llama/llama-4-scout-17b-16e-instruct";
 const json = (obj, status) => new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+// Er der et billede i beskederne? (OpenAI-format: content er et array med et image_url-element)
+const hasImage = (messages) => messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c && c.type === "image_url"));
 
 export default async function handler(req) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -22,9 +25,11 @@ export default async function handler(req) {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   if (!messages.length) return json({ error: "Ingen beskeder" }, 400);
 
+  const vision = hasImage(messages);
   const payload = {
-    model: body.model || MODEL,
-    messages: messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) })),
+    model: body.model || (vision ? MODEL_VISION : MODEL),
+    // Streng (tekst) sendes som streng; billed-beskeder (array med text/image_url) sendes uændret igennem.
+    messages: messages.map((m) => ({ role: m.role, content: (typeof m.content === "string" || Array.isArray(m.content)) ? m.content : JSON.stringify(m.content) })),
     temperature: typeof body.temperature === "number" ? body.temperature : 0.4,
     max_tokens: body.max_tokens || 1500,
     stream: true,
