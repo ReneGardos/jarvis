@@ -138,6 +138,55 @@ export function facadeDXF(m, side) {
   return s + "0\nENDSEC\n0\nEOF\n";
 }
 
+/** Snittegning (vertikalt snit). axis "x" = snitplan vinkelret på X (vandret akse = Y); "y" omvendt.
+ *  Default: snit vinkelret på rygningen gennem midten, så tagets form ses. Koordinater i mm (u vandret, z op). */
+export function section(m, axis) {
+  const b = bounds(m), H = m.wallHeight || 2600;
+  const roof = m.roof || { type: "flat" };
+  const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
+  axis = axis || (ridgeX ? "x" : "y");
+  const pos = axis === "x" ? (b.minX + b.maxX) / 2 : (b.minY + b.maxY) / 2;
+  const h0 = axis === "x" ? b.minY : b.minX, width = axis === "x" ? b.d : b.w;
+  const slopesAcross = axis === "x" ? ridgeX : !ridgeX;
+  let top = H, outline;
+  if (!roof.type || roof.type === "flat") { outline = [[0, 0], [0, H], [width, H], [width, 0]]; }
+  else {
+    const ridgeH = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * (width / 2);
+    top = ridgeH;
+    if (!slopesAcross) outline = [[0, 0], [0, ridgeH], [width, ridgeH], [width, 0]];
+    else if (roof.type === "hip") { const i = Math.min(width / 2, width / 2); outline = [[0, 0], [0, H], [i, ridgeH], [width - i, ridgeH], [width, H], [width, 0]]; }
+    else outline = [[0, 0], [0, H], [width / 2, ridgeH], [width, H], [width, 0]];
+  }
+  const cuts = [];
+  for (const w of m.walls || []) {
+    const a = axis === "x" ? w.x1 : w.y1, c = axis === "x" ? w.x2 : w.y2;
+    if (Math.abs(c - a) <= 1) continue;                       // væg parallel med snittet → ikke snittet
+    if (Math.min(a, c) - 1 > pos || pos > Math.max(a, c) + 1) continue;
+    const t = (pos - a) / (c - a);
+    const hx = axis === "x" ? (w.y1 + (w.y2 - w.y1) * t) : (w.x1 + (w.x2 - w.x1) * t);
+    const th = w.thickness || (w.type === "ext" ? 300 : 108);
+    let g; try { g = wallGeom(w); } catch { continue; }
+    let gap = null; const along = t * g.len;
+    for (const o of w.openings || []) if (Math.abs(o.pos - along) <= o.width / 2) { gap = { sill: o.sill || 0, h: o.height, type: o.type }; break; }
+    cuts.push({ u: hx - h0, th, height: H, gap });
+  }
+  return { axis, pos, width, top, eave: H, outline, cuts };
+}
+
+/** Snit som DXF. */
+export function sectionDXF(m, axis) {
+  const s0 = section(m, axis); let s = dxfHeader();
+  for (let i = 0; i < s0.outline.length - 1; i++) s += dxfLine(s0.outline[i], s0.outline[i + 1], LAYERS.walls[0]);
+  s += dxfLine(s0.outline[s0.outline.length - 1], s0.outline[0], LAYERS.walls[0]);
+  s += dxfLine([0, 0], [s0.width, 0], LAYERS.walls[0]);
+  for (const c of s0.cuts) {
+    const x0 = c.u - c.th / 2, x1 = c.u + c.th / 2;
+    s += dxfLine([x0, 0], [x0, c.height], LAYERS.walls[0]) + dxfLine([x1, 0], [x1, c.height], LAYERS.walls[0]) + dxfLine([x0, c.height], [x1, c.height], LAYERS.walls[0]);
+    if (c.gap) { const lay = c.gap.type === "door" ? LAYERS.doors[0] : LAYERS.windows[0]; s += dxfLine([x0, c.gap.sill], [x1, c.gap.sill], lay) + dxfLine([x0, c.gap.sill + c.gap.h], [x1, c.gap.sill + c.gap.h], lay); }
+  }
+  return s + "0\nENDSEC\n0\nEOF\n";
+}
+
 // ---------------- 2D plangeometri ----------------
 /** Bygger 2D-plan som lister af segmenter pr. lag. Vægge tegnes med dobbeltlinje og rigtige huller ved åbninger. */
 export function plan2d(m) {
