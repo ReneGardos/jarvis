@@ -131,6 +131,7 @@ export function facadeDXF(m, side) {
   s += dxfLine(f.outline[f.outline.length - 1], f.outline[0], LAYERS.walls[0]);
   s += dxfLine([0, 0], [f.width, 0], LAYERS.walls[0]);                                   // terræn
   if (f.top > f.eave) s += dxfLine([0, f.eave], [f.width, f.eave], LAYERS.dims[0]);       // tagrendelinje
+  s += dxfText(f.width / 2, -500, 200, (f.width / 1000).toFixed(2) + " m", LAYERS.dims[0]) + dxfText(-700, f.top / 2, 200, (f.top / 1000).toFixed(2) + " m", LAYERS.dims[0]);
   for (const o of f.openings) {
     const x0 = o.u, x1 = o.u + o.w, z0 = o.sill, z1 = o.sill + o.h, lay = o.type === "door" ? LAYERS.doors[0] : LAYERS.windows[0];
     s += dxfLine([x0, z0], [x1, z0], lay) + dxfLine([x1, z0], [x1, z1], lay) + dxfLine([x1, z1], [x0, z1], lay) + dxfLine([x0, z1], [x0, z0], lay);
@@ -184,6 +185,7 @@ export function sectionDXF(m, axis) {
     s += dxfLine([x0, 0], [x0, c.height], LAYERS.walls[0]) + dxfLine([x1, 0], [x1, c.height], LAYERS.walls[0]) + dxfLine([x0, c.height], [x1, c.height], LAYERS.walls[0]);
     if (c.gap) { const lay = c.gap.type === "door" ? LAYERS.doors[0] : LAYERS.windows[0]; s += dxfLine([x0, c.gap.sill], [x1, c.gap.sill], lay) + dxfLine([x0, c.gap.sill + c.gap.h], [x1, c.gap.sill + c.gap.h], lay); }
   }
+  s += dxfText(s0.width / 2, -500, 200, (s0.width / 1000).toFixed(2) + " m", LAYERS.dims[0]) + dxfText(-700, s0.top / 2, 200, (s0.top / 1000).toFixed(2) + " m", LAYERS.dims[0]);
   return s + "0\nENDSEC\n0\nEOF\n";
 }
 
