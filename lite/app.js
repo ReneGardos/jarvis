@@ -101,6 +101,44 @@ function renderDrawer() {
 }
 $("#histBtn") && $("#histBtn").addEventListener("click", openDrawer);
 $("#scrim") && $("#scrim").addEventListener("click", closeDrawer);
+
+// ---------------- Kommandopalette / global søgning ----------------
+let cmdActs = [];
+const CMD_ACTIONS = [
+  { label: "Ny chat", icon: "💬", run: () => newChat(null) },
+  { label: "Tegning (CAD)", icon: "📐", run: () => go("tegning") },
+  { label: "Byg projekt (CAD)", icon: "🏗️", run: () => go("tegning") },
+  { label: "Viden", icon: "📚", run: () => go("know") },
+  { label: "Opgaver", icon: "✅", run: () => go("tasks") },
+  { label: "Kode", icon: "💻", run: () => go("code") },
+  { label: "Stemme", icon: "🎙️", run: () => go("voice") },
+  { label: "Indstillinger", icon: "⚙️", run: () => go("more") },
+];
+function openCmd() { $("#cmdk").classList.remove("hidden"); $("#cmdkInput").value = ""; renderCmd(""); setTimeout(() => $("#cmdkInput").focus(), 30); }
+function closeCmd() { $("#cmdk").classList.add("hidden"); }
+function renderCmd(q) {
+  q = (q || "").toLowerCase().trim();
+  cmdActs = CMD_ACTIONS.filter((a) => !q || a.label.toLowerCase().includes(q));
+  const convs = state.conversations.filter((c) => c.messages?.length && (!q || (c.title || "").toLowerCase().includes(q) || c.messages.some((m) => (m.content || "").toLowerCase().includes(q)))).sort((a, b) => convTime(b) - convTime(a)).slice(0, 8);
+  const folders = (state.folders || []).filter((f) => !q || f.name.toLowerCase().includes(q));
+  const know = (state.knowledge || []).filter((k) => !q ? false : ((k.title || "").toLowerCase().includes(q) || (k.text || "").toLowerCase().includes(q))).slice(0, 6);
+  const sec = (t, items) => items.length ? `<div class="cmdk-group">${t}</div>` + items.join("") : "";
+  const html = sec("Handlinger", cmdActs.map((a, i) => `<div class="cmdk-item" data-act="${i}"><span>${a.icon}</span> ${esc(a.label)}</div>`))
+    + sec("Chats", convs.map((c) => `<div class="cmdk-item" data-conv="${c.id}"><span>💬</span> ${esc(c.title || "Ny samtale")}</div>`))
+    + sec("Projekter", folders.map((f) => `<div class="cmdk-item" data-folder="${f.id}"><span>📁</span> ${esc(f.name)}</div>`))
+    + sec("Viden", know.map((k) => `<div class="cmdk-item" data-know="1"><span>📚</span> ${esc((k.title || k.text || "").slice(0, 60))}</div>`));
+  $("#cmdkResults").innerHTML = html || `<div class="cmdk-empty">Ingen resultater</div>`;
+}
+$("#cmdBtn") && $("#cmdBtn").addEventListener("click", openCmd);
+$("#cmdk") && $("#cmdk").addEventListener("click", (e) => {
+  if (e.target.id === "cmdk") return closeCmd();
+  const a = e.target.closest("[data-act]"); if (a) { closeCmd(); cmdActs[+a.dataset.act]?.run(); return; }
+  const cc = e.target.closest("[data-conv]"); if (cc) { closeCmd(); openChat(cc.dataset.conv); return; }
+  const f = e.target.closest("[data-folder]"); if (f) { closeCmd(); openDrawer(); return; }
+  if (e.target.closest("[data-know]")) { closeCmd(); go("know"); }
+});
+document.addEventListener("input", (e) => { if (e.target.id === "cmdkInput") renderCmd(e.target.value); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeCmd(); } });
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
   $("#modelBtn").textContent = aiMode() === "server" ? "Server · klar" : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
