@@ -1,6 +1,6 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { $, aiReady, download, esc, generate, llm, save, state, toast, uid } from "./core.js";
-import { bounds, demoHouse, mesh3d, plan2d, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
+import { bounds, demoHouse, estimate, mesh3d, plan2d, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
 let model = null, view3d = null;
@@ -24,6 +24,8 @@ export function renderDrawing(host) {
       <button class="btn sub" id="cadDemo">Indsæt demohus</button>
       <button class="btn ghost" id="cadEdit">Redigér mål</button></div>
     <div id="cadMsg" class="muted" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:12px"><input id="cadEditReq" class="grow" placeholder="Ret med ord: fx 'flyt væggen 40 cm', 'gør 2 m bredere', 'taghældning 35°', 'tilføj et vindue mod syd'" /><button class="btn sub" id="cadEditGo">Ret</button></div>
+    <div id="cadEditMsg" class="muted" style="margin-top:6px"></div>
   </div>
   <div id="cadEditor"></div>
   <div class="card"><div class="row"><b class="grow">2D plantegning</b>
@@ -38,12 +40,15 @@ export function renderDrawing(host) {
       <button class="btn sub" data-exp="dxf3">⬇ 3D (DXF)</button>
       <button class="btn sub" data-exp="ifc">⬇ IFC4 (Revit/BricsCAD BIM)</button>
       <button class="btn sub" data-exp="obj">⬇ OBJ (3D generelt)</button>
+      <button class="btn sub" data-exp="mat">⬇ Materialeliste (CSV)</button>
     </div>
     <p class="muted" style="font-size:12px">DXF og IFC importeres i AutoCAD, Revit, BricsCAD og ArchiCAD. Modellen er et præcist udgangspunkt – kontrollér mål, bærende konstruktioner og BR18-krav før projektering.</p></div>`;
 
   $("#cadDemo").onclick = () => { setModel(demoHouse()); refresh(); toast("Demohus indsat"); };
   $("#cadEdit").onclick = toggleEditor;
   $("#cadGen").onclick = aiGenerate;
+  $("#cadEditGo").onclick = aiEdit;
+  $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") aiEdit(); });
   $("#print2d").onclick = () => printPlan(getModel());
   $("#cadCheck") && host.addEventListener("click", (e) => {
     const b = e.target.closest("[data-exp]"); if (!b) return;
@@ -54,6 +59,7 @@ export function renderDrawing(host) {
       if (b.dataset.exp === "dxf3") download(name + "-3d.dxf", toDXF3D(m), "image/vnd.dxf");
       if (b.dataset.exp === "ifc") download(name + ".ifc", toIFC(m, { name: "Jarvis-projekt" }), "application/x-step");
       if (b.dataset.exp === "obj") download(name + ".obj", toOBJ(m), "text/plain");
+      if (b.dataset.exp === "mat") { const q = estimate(m); const rows = [["Post", "Mængde", "Enhed"], ["Gulvareal", q.footprintArea, "m2"], ["Tagareal", q.roofArea, "m2"], ["Ydervaeg netto", q.extWallArea, "m2"], ["Indervaeg netto", q.intWallArea, "m2"], ["Omkreds ydervaeg", q.perimeter, "m"], ["Vaegvolumen", q.wallVolume, "m3"], ["Slabareal", q.slabArea, "m2"], ["Vinduer", q.windows, "stk"], ["Vinduesareal", q.windowArea, "m2"], ["Dore", q.doors, "stk"], ["Dorareal", q.doorArea, "m2"]]; download(name + "-materialeliste.csv", rows.map((r) => r.join(";")).join("\n"), "text/csv"); }
       toast("Fil hentet ✓");
     } catch (err) { toast("⚠️ " + err.message); }
   });
@@ -67,12 +73,20 @@ function refresh() {
   draw3d(m);
   const b = bounds(m);
   const area = Math.round((b.w / 1000) * (b.d / 1000));
+  const q = estimate(m);
   $("#cadCheck").innerHTML = `<div class="card"><h3 style="margin-top:0">Tjek</h3>
     <div>Ydermål ca. <b>${(b.w / 1000).toFixed(2)} × ${(b.d / 1000).toFixed(2)} m</b> · bruttoareal ca. ${area} m² · ${m.walls.length} vægge · ${m.walls.reduce((s, w) => s + (w.openings?.length || 0), 0)} åbninger</div>
     ${v.errors.map((e) => `<div class="badge bad" style="display:block;margin-top:6px;white-space:normal">✕ ${esc(e)}</div>`).join("")}
     ${v.warnings.map((w) => `<div class="badge warn" style="display:block;margin-top:6px;white-space:normal">⚠ ${esc(w)}</div>`).join("")}
     ${v.ok && !v.warnings.length ? `<div class="badge ok" style="margin-top:6px">Geometrien er gyldig</div>` : ""}
-    <p class="muted" style="font-size:12px;margin-top:8px">Tip: brug beregnerne (U-værdi, dagslys, ventilation) til at eftervise BR18-kravene for tegningen.</p></div>`;
+    <h3 style="margin:14px 0 6px">Mængder (beregnet)</h3>
+    <div class="grid2" style="font-size:13px">
+      <div>Gulvareal: <b>${q.footprintArea} m²</b></div><div>Tagareal: <b>${q.roofArea} m²</b></div>
+      <div>Ydervæg (netto): <b>${q.extWallArea} m²</b></div><div>Indervæg (netto): <b>${q.intWallArea} m²</b></div>
+      <div>Omkreds (ydervæg): <b>${q.perimeter} m</b></div><div>Vægvolumen: <b>${q.wallVolume} m³</b></div>
+      <div>Vinduer: <b>${q.windows}</b> (${q.windowArea} m²)</div><div>Døre: <b>${q.doors}</b> (${q.doorArea} m²)</div>
+    </div>
+    <p class="muted" style="font-size:12px;margin-top:8px">Mængder er beregnet deterministisk ud fra geometrien – et udgangspunkt til tilbud/indkøb. Kontrollér bærende konstruktioner, spær og BR18-krav før projektering. Brug beregnerne (U-værdi, dagslys, ventilation) til at eftervise BR18.</p></div>`;
 }
 
 // ---------------- AI → model ----------------
@@ -92,6 +106,26 @@ async function aiGenerate() {
   } catch (e) {
     $("#cadMsg").textContent = "⚠️ " + e.message + " (små modeller kan have svært ved komplekse huse – prøv en simplere beskrivelse eller demohuset)";
   }
+}
+
+// ---------------- AI: redigér modellen med ord ----------------
+async function aiEdit() {
+  const instruction = $("#cadEditReq").value.trim();
+  if (!instruction) return;
+  if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
+  $("#cadEditMsg").textContent = "Retter…";
+  const cur = getModel();
+  const sys = `${SCHEMA}\n\nDu redigerer en EKSISTERENDE model. Her er den nuværende model som JSON:\n${JSON.stringify(cur)}\n\nUdfør brugerens ændring og returnér KUN den KOMPLETTE opdaterede model som JSON i samme skema. Bevar alt der ikke skal ændres (vægge, åbninger, labels). Flyt/skalér i millimeter.`;
+  try {
+    const raw = await generate([{ role: "system", content: sys }, { role: "user", content: instruction }], { temperature: 0.2, max_tokens: 2500, json: true });
+    const m = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+    if (!m.walls?.length) throw new Error("Ændringen gav ingen gyldig model – prøv en mere præcis formulering");
+    m.wallHeight ||= cur.wallHeight || 2600; m.slab ??= cur.slab ?? true;
+    const v = validateModel(m);
+    setModel(m); refresh();
+    $("#cadEditReq").value = "";
+    $("#cadEditMsg").textContent = v.ok ? "✓ Ændring udført." : "Ændring udført – tjek fejlene nedenfor.";
+  } catch (e) { $("#cadEditMsg").textContent = "⚠️ " + e.message; }
 }
 
 // ---------------- Redigér mål ----------------

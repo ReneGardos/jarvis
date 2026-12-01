@@ -47,6 +47,40 @@ export function bounds(m) {
   return { minX, minY, maxX, maxY, w: maxX - minX, d: maxY - minY };
 }
 
+/** Deterministisk materiale-/mængdeberegning (ikke overladt til sprogmodellen). Alle arealer i m², volumen i m³. */
+export function estimate(m) {
+  const H = (m.wallHeight || 2600) / 1000;
+  let extLen = 0, intLen = 0, extOpen = 0, intOpen = 0, winN = 0, winArea = 0, doorN = 0, doorArea = 0, wallVol = 0;
+  for (const w of m.walls || []) {
+    let g; try { g = wallGeom(w); } catch { continue; }
+    const L = g.len / 1000, t = (w.thickness || (w.type === "ext" ? 300 : 108)) / 1000;
+    let oArea = 0;
+    for (const o of w.openings || []) {
+      const a = ((o.width || 0) / 1000) * ((o.height || 0) / 1000); oArea += a;
+      if (o.type === "door") { doorN++; doorArea += a; } else { winN++; winArea += a; }
+    }
+    if (w.type === "int") { intLen += L; intOpen += oArea; } else { extLen += L; extOpen += oArea; }
+    wallVol += Math.max(0, L * H - oArea) * t;
+  }
+  const b = bounds(m), fw = b.w / 1000, fd = b.d / 1000, foot = fw * fd;
+  const roof = m.roof || { type: "flat" }, oh = (roof.overhang ?? 400) / 1000;
+  let roofArea;
+  if (roof.type === "flat") roofArea = (fw + 2 * oh) * (fd + 2 * oh);
+  else {
+    const pitch = (roof.pitch ?? 30) * Math.PI / 180;
+    const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
+    const run = (ridgeX ? fd : fw) / 2 + oh, slope = run / Math.cos(pitch), spanLen = (ridgeX ? fw : fd) + 2 * oh;
+    roofArea = 2 * slope * spanLen;
+  }
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return {
+    footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H,
+    extWallArea: r1(extLen * H - extOpen), intWallArea: r1(intLen * H - intOpen),
+    roofArea: r1(roofArea), slabArea: m.slab === false ? 0 : r1(foot), wallVolume: Math.round(wallVol * 100) / 100,
+    windows: winN, windowArea: r1(winArea), doors: doorN, doorArea: r1(doorArea),
+  };
+}
+
 // ---------------- 2D plangeometri ----------------
 /** Bygger 2D-plan som lister af segmenter pr. lag. Vægge tegnes med dobbeltlinje og rigtige huller ved åbninger. */
 export function plan2d(m) {
