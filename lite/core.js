@@ -42,7 +42,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -58,6 +58,7 @@ export const state = {
   },
   conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [], folders: [],
   business: { customers: [], employees: [], jobs: [], invoices: [] },
+  users: [],
 };
 const timers = {};
 export function save(key) {
@@ -434,3 +435,22 @@ export function saveProject(p) {
     return true;
   } catch { return false; }
 }
+
+// ---------------- Brugere & rettigheder ----------------
+// Alle funktioner/værktøjer der kan tildeles en bruger (id → label).
+export const TOOL_LABELS = {
+  tegning: "Tegning (CAD)", build: "Byg projekt", code: "Kode & web", know: "Viden", tasks: "Opgaver", firma: "Rengøring (administration)",
+  uvaerdi: "U-værdi", trappe: "Trappe", materialer: "Materialer", dagslys: "Dagslys", ventilation: "Ventilation", co2: "CO₂-krav",
+  rengtilbud: "Tilbud (rengøring)", rengtjek: "Tjekliste (rengøring)", adresse: "Adresse", vejr: "Vejr", research: "Undersøg", image: "Billede",
+};
+export const ALL_TOOLS = Object.keys(TOOL_LABELS);
+
+/** Den aktive bruger, eller null når ejeren (René) er aktiv. */
+export function activeUser() { const id = state.settings.activeUser; return id ? (state.users || []).find((u) => u.id === id) || null : null; }
+/** Ejeren (null) eller en bruger med admin-flag har fuld adgang. */
+export function isOwner() { const u = activeUser(); return !u || !!u.admin; }
+export function canTool(id) { if (isOwner()) return true; const u = activeUser(); return !!u && (u.tools || []).includes(id); }
+export function canAgent(key) { if (isOwner()) return true; const u = activeUser(); return !!u && (u.agents || []).includes(key); }
+export function allowedAgents() { if (isOwner()) return Object.keys(AGENTS); const u = activeUser(); return (u?.agents || []).filter((k) => AGENTS[k]); }
+export function switchUser(id) { state.settings.activeUser = id || null; save("settings"); }
+export function userLabel() { const u = activeUser(); return u ? u.name : (state.settings.profile?.navn?.split(" ")[0] || "Ejer"); }

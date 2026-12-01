@@ -3,7 +3,10 @@ import { md } from "./md.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo,
+  canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel,
 } from "./core.js";
+import { renderUsers, trySwitch } from "./users.js";
+import { briefCardHTML } from "./brief.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
 import { renderVoice, stopVoice } from "./voice.js";
@@ -22,11 +25,11 @@ function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEac
 let tab = "chat";
 
 // ---------------- Navigation ----------------
-const RENDER = { chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()) };
+const RENDER = { chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   RENDER[t]();
@@ -38,13 +41,36 @@ $("#sheet").addEventListener("click", (e) => {
   if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
-function toggleSheet(open) { const s = $("#sheet"); const show = open ?? s.classList.contains("hidden"); s.classList.toggle("hidden", !show); }
+function toggleSheet(open) {
+  const s = $("#sheet"); const show = open ?? s.classList.contains("hidden");
+  if (show) applySheetPermissions();
+  s.classList.toggle("hidden", !show);
+}
+// Vis kun de værktøjer den aktive bruger må bruge; skjul tomme kategorier.
+function applySheetPermissions() {
+  const owner = isOwner();
+  $$("#sheet [data-tool]").forEach((b) => {
+    const id = b.dataset.tool;
+    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project"].includes(id) ? true : canTool(id));
+    b.classList.toggle("hidden", !allow);
+  });
+  $$("#sheet .sheet-grid").forEach((g) => {
+    const any = [...g.querySelectorAll("[data-tool]")].some((b) => !b.classList.contains("hidden"));
+    g.classList.toggle("hidden", !any);
+    const cat = g.previousElementSibling;
+    if (cat && cat.classList.contains("sheet-cat")) cat.classList.toggle("hidden", !any);
+  });
+}
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project"];
+const VIEW_TOOLS = ["chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users"];
+const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
+let briefDone = false; // proaktiv brief vises én gang pr. åbning
 function openTool(id) {
+  if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
+  if (!["more", "users", "chat", "voice", "project"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
-  pendingCalc = id; go("chat"); // byggeberegner (uvaerdi/trappe/materialer/dagslys/ventilation/co2 …) indsættes i chatten
+  pendingCalc = id; go("chat"); // byggeberegner indsættes i chatten
 }
 $("#modelBtn").addEventListener("click", () => go("more"));
 
@@ -86,6 +112,10 @@ function renderDrawer() {
   $("#drawer").innerHTML = `
     <div class="dw-head"><b>Jarvis</b><button class="iconbtn" id="dwClose">✕</button></div>
     <div style="display:flex;gap:8px;margin:0 12px 8px"><button class="btn" id="dwNew" style="flex:1">＋ Ny chat</button><button class="btn sub" id="dwNewFolder">＋ Projekt</button></div>
+    ${(state.users.length || activeUser()) ? `<div style="margin:0 12px 8px"><label style="font-size:10.5px">Aktiv bruger<select id="dwUser" style="margin-top:4px">
+        <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
+        ${state.users.map((u) => `<option value="${u.id}" ${state.settings.activeUser === u.id ? "selected" : ""}>${esc(u.name)}${u.admin ? " · admin" : ""}</option>`).join("")}
+      </select></label></div>` : ""}
     <input id="dwSearch" placeholder="Søg…" style="margin:0 12px 6px;width:calc(100% - 24px)" />
     <div class="dw-list" id="dwList">
       ${folders.length ? `<div class="dw-group">Projekter</div>` + folders.map((f) => {
@@ -98,6 +128,7 @@ function renderDrawer() {
       ${loose.length ? order.filter((g) => grouped[g]).map((g) => `<div class="dw-sub">${g}</div>` + grouped[g].map((c) => chatRow(c, cur)).join("")).join("") : `<div class="muted" style="padding:4px 18px;font-size:12px">Ingen løse chats</div>`}
     </div>`;
   $("#dwClose").onclick = closeDrawer;
+  $("#dwUser") && ($("#dwUser").onchange = (e) => trySwitch(e.target.value || null));
   $("#dwNew").onclick = () => newChat(null);
   $("#dwNewFolder").onclick = () => { const name = prompt("Projektnavn:"); if (name && name.trim()) { state.folders = [...(state.folders || []), { id: uid(), name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); renderDrawer(); } };
   $("#dwSearch").oninput = (e) => { const q = e.target.value.toLowerCase(); $$("#dwList .dw-item").forEach((it) => { it.style.display = it.querySelector(".dw-title").textContent.toLowerCase().includes(q) ? "" : "none"; }); };
@@ -224,7 +255,8 @@ function openProject(id) { state.settings.openFolder = id; save("settings"); clo
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
   $("#modelBtn").textContent = aiMode() === "server" ? "Server · klar" : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
-  $("#agentLabel").textContent = "· " + (AGENTS[state.settings.agent]?.name || "");
+  const u = activeUser();
+  $("#agentLabel").textContent = (u ? `· ${u.name} ` : "") + "· " + (AGENTS[state.settings.agent]?.name || "");
 }
 
 // ---------------- Chat ----------------
@@ -292,7 +324,8 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
 
 function renderChat() {
   const conv = currentConv();
-  const agent = conv.agent || state.settings.agent;
+  let agent = conv.agent || state.settings.agent;
+  if (!canAgent(agent)) { agent = allowedAgents()[0] || "personal"; conv.agent = agent; state.settings.agent = agent; save("settings"); save("conversations"); }
   view().innerHTML = `
     <div class="toolbar">
       <button class="chip" id="agentChip" type="button" title="Skift assistent"><span class="chip-ic">${ic(AGENT_ICON[agent] || "bot", 15)}</span> ${esc(AGENTS[agent].name)} ▾</button>
@@ -301,6 +334,7 @@ function renderChat() {
       <button class="btn ghost sm" id="delConv">Slet</button>
     </div>
     ${aiMode() === "local" && !llm.engine ? `<div class="warnbox">Lokal model ikke indlæst. <button class="btn sm" id="loadNow">Hent model</button></div>` : ""}
+    ${!briefDone ? briefCardHTML() : ""}
     <div class="chat" id="chat"></div>
     <form class="composer" id="composer">
       <div id="fnChips" class="chips"></div>
@@ -313,6 +347,7 @@ function renderChat() {
       <input type="file" id="imgIn" accept="image/*" hidden />
     </form>`;
   const chat = $("#chat");
+  if ($("#brief")) { briefDone = true; $("#briefX").onclick = () => $("#brief")?.remove(); }
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {

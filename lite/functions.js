@@ -1,6 +1,6 @@
 // Funktionsmenu i chatten (ChatGPT-stil) + beregnere som AI-værktøjer.
 // Beregnere kan både vælges fra menuen (inline-kort i chatten) OG kaldes af AI'en i naturligt sprog.
-import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady } from "./core.js";
+import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady, canTool, canAgent } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
 import { ic, TOOL_ICON, AGENT_ICON } from "./icons.js";
@@ -64,14 +64,16 @@ const TOOLS = [
 export function renderFunctionSheet(onPick) {
   const el = document.createElement("div");
   el.className = "sheet-wrap"; el.id = "fnSheet";
-  // Alle funktioner i ét gitter øverst; assistenter nedenunder.
-  const tools = `<div class="fn-grid">${TOOLS.map(([k, , name, sub]) => `<button data-fn="${k}"><span class="fn-ic">${ic(TOOL_ICON[k] || "bot", 24)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>`;
+  // Kun funktioner og assistenter den aktive bruger må bruge. (adresse/vejr/undersøg/billede er altid tilladt.)
+  const visibleTools = TOOLS.filter(([k]) => ["adresse", "vejr", "research", "image"].includes(k) ? true : canTool(k));
+  const tools = `<div class="fn-grid">${visibleTools.map(([k, , name, sub]) => `<button data-fn="${k}"><span class="fn-ic">${ic(TOOL_ICON[k] || "bot", 24)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>`;
+  const agents = Object.entries(AGENTS).filter(([k]) => canAgent(k));
   el.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel">
     <div class="sheet-grip"></div>
     <div class="sheet-head"><h3 style="margin:0">Funktioner</h3><button class="iconbtn" data-close aria-label="Luk">✕</button></div>
     ${tools}
-    <div class="sheet-cat">Skift assistent</div>
-    <div class="fn-agents">${Object.entries(AGENTS).map(([k, a]) => `<button data-agent="${k}"><span class="fn-ic">${ic(AGENT_ICON[k] || "bot", 18)}</span> ${a.name}</button>`).join("")}</div>
+    ${agents.length ? `<div class="sheet-cat">Skift assistent</div>
+    <div class="fn-agents">${agents.map(([k, a]) => `<button data-agent="${k}"><span class="fn-ic">${ic(AGENT_ICON[k] || "bot", 18)}</span> ${a.name}</button>`).join("")}</div>` : ""}
   </div>`;
   document.body.appendChild(el);
   const close = () => el.remove();

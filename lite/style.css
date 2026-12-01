@@ -356,6 +356,23 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .cmdk-item:hover, .cmdk-item.sel { background: var(--accent-soft); color: var(--text); }
 .cmdk-empty { padding: 24px; text-align: center; color: var(--muted); }
 
+/* Brugere – rettighedsvælgere */
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+@media (max-width: 460px) { .picks { grid-template-columns: 1fr; } }
+.pick { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--text-dim); text-transform: none; letter-spacing: 0; font-weight: 400; cursor: pointer; }
+.pick input { width: auto; margin: 0; }
+
+/* Proaktiv brief */
+.brief { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-sm);
+  padding: 13px 15px; margin-bottom: 14px; box-shadow: var(--shadow-sm); animation: rise .25s ease-out; }
+.brief-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; font-size: 14px; }
+.brief-head b { color: var(--text); font-weight: 600; }
+.brief-items { display: flex; flex-direction: column; gap: 6px; }
+.brief-item { font-size: 13px; color: var(--text-dim); padding-left: 16px; position: relative; }
+.brief-item::before { content: ""; position: absolute; left: 0; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.brief-item.warn::before { background: var(--warn); }
+.brief-item.acc::before { background: var(--accent); }
+
 /* Virksomhedsmodul */
 .biztabs { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 14px; }
 .biztab { flex: 0 0 auto; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); padding: 8px 14px; border-radius: 10px; font-size: 13px; cursor: pointer; white-space: nowrap; font-weight: 500; transition: .18s; }
