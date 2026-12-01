@@ -21,7 +21,7 @@ function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEac
 let tab = "chat";
 
 // ---------------- Navigation ----------------
-const RENDER = { chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore };
+const RENDER = { chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView };
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
@@ -78,8 +78,8 @@ function renderDrawer() {
     <div class="dw-list" id="dwList">
       ${folders.length ? `<div class="dw-group">Projekter</div>` + folders.map((f) => {
         const fc = convs.filter((c) => c.folder === f.id).sort((a, b) => convTime(b) - convTime(a));
-        return `<div class="dw-folder"><span class="dw-title">📁 ${esc(f.name)} <span class="muted" style="font-weight:400">(${fc.length})</span></span>
-            <button class="dw-del" data-editfolder="${f.id}" title="Projekt-kontekst">✏️</button><button class="dw-del" data-delfolder="${f.id}" title="Slet projekt">✕</button></div>
+        return `<div class="dw-folder"><span class="dw-title" data-openfolder="${f.id}" style="cursor:pointer">📁 ${esc(f.name)} <span class="muted" style="font-weight:400">(${fc.length})</span></span>
+            <button class="dw-del" data-delfolder="${f.id}" title="Slet projekt">✕</button></div>
           <div class="dw-folderchats">${fc.map((c) => chatRow(c, cur)).join("")}<button class="dw-newin" data-newin="${f.id}">＋ Ny chat her</button></div>`;
       }).join("") : ""}
       <div class="dw-group">Chats</div>
@@ -96,6 +96,7 @@ function renderDrawer() {
     const ef = e.target.closest("[data-editfolder]"); if (ef) { e.stopPropagation(); const f = state.folders.find((x) => x.id === ef.dataset.editfolder); if (f) { const v = prompt("Projekt-kontekst (gives til alle chats i projektet):", f.instructions || ""); if (v !== null) { f.instructions = v.trim(); save("folders"); toast("Projekt-kontekst gemt"); } } return; }
     const df = e.target.closest("[data-delfolder]"); if (df) { e.stopPropagation(); if (confirm("Slet projekt? Chats flyttes ud (slettes ikke).")) { const id = df.dataset.delfolder; state.conversations.forEach((c) => { if (c.folder === id) c.folder = null; }); state.folders = state.folders.filter((x) => x.id !== id); save("folders"); save("conversations"); renderDrawer(); } return; }
     const ni = e.target.closest("[data-newin]"); if (ni) { e.stopPropagation(); newChat(ni.dataset.newin); return; }
+    const of = e.target.closest("[data-openfolder]"); if (of) { openProject(of.dataset.openfolder); return; }
     const it = e.target.closest("[data-id]"); if (it) openChat(it.dataset.id);
   };
 }
@@ -139,6 +140,57 @@ $("#cmdk") && $("#cmdk").addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => { if (e.target.id === "cmdkInput") renderCmd(e.target.value); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeCmd(); } });
+
+// ---------------- Projekt-visning (filer + kontekst + chats) ----------------
+function openChatInView(id) { state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); go("chat"); }
+function imgToDataURL(file, max = 1200) {
+  return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = () => rej(new Error("kunne ikke læse billede")); img.src = URL.createObjectURL(file); });
+}
+async function handleProjectFiles(files, folderId) {
+  const msg = $("#pvMsg");
+  for (const file of files) {
+    if (msg) msg.innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
+    try {
+      let text = "";
+      if (/^image\//.test(file.type)) {
+        if (!aiReady()) { text = "(billede – AI ikke klar til at læse indholdet)"; }
+        else { const url = await imgToDataURL(file); text = await generate([{ role: "system", content: "Udtræk al tekst og beskriv kort indholdet af dette dokument/billede. Svar kun med indholdet, kortfattet." }, { role: "user", content: [{ type: "text", text: "Hvad står der / hvad viser dette?" }, { type: "image_url", image_url: { url } }] }], { temperature: 0.1, max_tokens: 800 }); }
+      } else { text = await file.text(); }
+      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 8000), category: "Projektfil", source: file.name, createdAt: Date.now() });
+      save("knowledge");
+    } catch (err) { if (msg) msg.textContent = "⚠️ " + file.name + ": " + (err.message || err); }
+  }
+  if (msg) msg.textContent = ""; renderProjectView();
+}
+function renderProjectView() {
+  const id = state.settings.openFolder, f = (state.folders || []).find((x) => x.id === id);
+  if (!f) { go("chat"); return; }
+  const chats = state.conversations.filter((c) => c.folder === id && c.messages?.length).sort((a, b) => convTime(b) - convTime(a));
+  const files = (state.knowledge || []).filter((k) => k.folder === id);
+  view().innerHTML = `
+    <div class="card"><div class="row"><h2 class="grow" style="margin:0">📁 ${esc(f.name)}</h2><button class="btn sub sm" id="pvRename">Omdøb</button></div>
+      <p class="muted" style="font-size:12.5px;margin:6px 0">Projekt-kontekst gives automatisk til alle chats i projektet.</p>
+      <textarea id="pvCtx" rows="3" placeholder="Fx: Dette projekt handler om Success Cleaning. Brug guld #D4AF37 og en professionel tone.">${esc(f.instructions || "")}</textarea>
+      <div class="row" style="margin-top:6px"><button class="btn" id="pvSaveCtx">Gem kontekst</button><button class="btn sub" id="pvNewChat">＋ Ny chat i projekt</button></div>
+    </div>
+    <div class="card"><div class="row"><h3 class="grow" style="margin:0">Projekt-filer</h3><button class="btn sub sm" id="pvAdd">＋ Tilføj fil</button></div>
+      <input type="file" id="pvFile" accept=".txt,.md,.csv,.json,image/*" multiple style="display:none" />
+      <p class="muted" style="font-size:12px">Tekstfiler og billeder. Jarvis læser dem og bruger dem i projektets chats. (PDF/Word: konvertér til tekst eller foto indtil videre.)</p>
+      <div id="pvFiles">${files.length ? files.map((k) => `<div class="item"><div class="body"><b>${esc(k.title || "fil")}</b><div class="sub">${esc((k.text || "").slice(0, 120))}…</div></div><button class="x" data-delfile="${k.id}">✕</button></div>`).join("") : `<div class="empty">Ingen filer endnu.</div>`}</div>
+      <div id="pvMsg" class="muted" style="margin-top:6px"></div>
+    </div>
+    <div class="card"><h3 style="margin-top:0">Chats i projektet (${chats.length})</h3>
+      ${chats.length ? chats.map((c) => `<div class="item" data-openchat="${c.id}" style="cursor:pointer"><div class="body">${esc(c.title || "Ny samtale")}</div></div>`).join("") : `<div class="empty">Ingen chats endnu.</div>`}
+    </div>`;
+  $("#pvRename").onclick = () => { const n = prompt("Nyt navn:", f.name); if (n && n.trim()) { f.name = n.trim(); save("folders"); renderProjectView(); } };
+  $("#pvSaveCtx").onclick = () => { f.instructions = $("#pvCtx").value.trim(); save("folders"); toast("Kontekst gemt ✓"); };
+  $("#pvNewChat").onclick = () => newChat(id);
+  $("#pvAdd").onclick = () => $("#pvFile").click();
+  $("#pvFile").onchange = (e) => handleProjectFiles([...e.target.files], id);
+  $("#pvFiles").onclick = (e) => { const d = e.target.closest("[data-delfile]"); if (d) { state.knowledge = state.knowledge.filter((k) => k.id !== d.dataset.delfile); save("knowledge"); renderProjectView(); } };
+  view().querySelectorAll("[data-openchat]").forEach((el) => el.onclick = () => openChatInView(el.dataset.openchat));
+}
+function openProject(id) { state.settings.openFolder = id; save("settings"); closeDrawer(); go("project"); }
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
   $("#modelBtn").textContent = aiMode() === "server" ? "Server · klar" : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
