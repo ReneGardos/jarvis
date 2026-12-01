@@ -58,22 +58,33 @@ const TOOLS = [
   ["dagslys", "☀️", "Dagslys", "10%-reglen"],
   ["ventilation", "💨", "Ventilation", "Luftskifte i bolig"],
   ["co2", "🌍", "CO₂-krav", "Klimagrænseværdier"],
+  ["rengtilbud", "🏷️", "Tilbud", "Beregn pris på rengøring"],
+  ["rengtjek", "✅", "Tjekliste", "Kvalitet pr. opgavetype"],
+];
+// Samme mappe-struktur som Værktøjer, så det er genkendeligt
+const FN_GROUPS = [
+  ["Byggeri", ["tegning", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "adresse", "vejr"]],
+  ["Rengøring", ["rengtilbud", "rengtjek"]],
+  ["Web & kode", ["code"]],
+  ["Generelt", ["research", "image"]],
 ];
 
 export function renderFunctionSheet(onPick) {
   const el = document.createElement("div");
   el.className = "sheet-wrap"; el.id = "fnSheet";
+  const map = Object.fromEntries(TOOLS.map((t) => [t[0], t]));
+  const grid = (keys) => `<div class="fn-grid">${keys.map((k) => { const t = map[k]; return t ? `<button data-fn="${k}"><span class="fn-ic">${ic(TOOL_ICON[k] || "bot", 24)}</span><b>${t[2]}</b><small>${t[3]}</small></button>` : ""; }).join("")}</div>`;
   el.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel">
     <div class="sheet-grip"></div>
-    <h3 style="margin:2px 0 10px">Funktioner</h3>
-    <div class="fn-grid">${TOOLS.map(([k, , name, sub]) => `<button data-fn="${k}"><span class="fn-ic">${ic(TOOL_ICON[k] || "bot", 24)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>
-    <h3 style="margin:16px 0 10px">Skift assistent</h3>
+    <div class="sheet-head"><h3 style="margin:0">Funktioner</h3><button class="iconbtn" data-close aria-label="Luk">✕</button></div>
+    ${FN_GROUPS.map(([cat, keys]) => `<div class="sheet-cat">${cat}</div>${grid(keys)}`).join("")}
+    <div class="sheet-cat">Skift assistent</div>
     <div class="fn-agents">${Object.entries(AGENTS).map(([k, a]) => `<button data-agent="${k}"><span class="fn-ic">${ic(AGENT_ICON[k] || "bot", 18)}</span> ${a.name}</button>`).join("")}</div>
   </div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
   el.addEventListener("click", (e) => {
-    if (e.target.closest(".sheet-bg")) return close();
+    if (e.target.closest("[data-close]") || !e.target.closest(".sheet-panel")) return close();
     const fn = e.target.closest("[data-fn]"); const ag = e.target.closest("[data-agent]");
     if (fn) { onPick({ type: "tool", id: fn.dataset.fn }); close(); }
     if (ag) { onPick({ type: "agent", id: ag.dataset.agent }); close(); }

@@ -33,7 +33,11 @@ export function go(t) {
   window.scrollTo(0, 0);
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
-$("#sheet").addEventListener("click", (e) => { if (e.target.closest(".sheet-bg")) return toggleSheet(false); const b = e.target.closest("button[data-tool]"); if (b) { toggleSheet(false); openTool(b.dataset.tool); } });
+$("#sheet").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tool]");
+  if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
+  if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
+});
 function toggleSheet(open) { const s = $("#sheet"); const show = open ?? s.classList.contains("hidden"); s.classList.toggle("hidden", !show); }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
 const VIEW_TOOLS = ["chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project"];

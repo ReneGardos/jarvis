@@ -108,6 +108,8 @@ main { flex: 1; width: 100%; max-width: 900px; margin: 0 auto; padding: 18px 16p
 .sheet-panel * { max-width: 100%; }
 .sheet-panel h3 { margin: 2px 0 14px; }
 .sheet-grip { width: 40px; height: 4px; border-radius: 4px; background: var(--line-strong); margin: 0 auto 14px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.sheet-head h3 { text-transform: none; letter-spacing: -.01em; font-size: 16px; color: var(--text); }
 .sheet-cat { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600;
   margin: 18px 2px 10px; display: flex; align-items: center; gap: 10px; }
 .sheet-cat::after { content: ""; flex: 1; height: 1px; background: var(--line); }

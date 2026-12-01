@@ -35,6 +35,7 @@ export function ic(name, size = 22) {
 
 // Hvilket ikon hører til hvilken funktion/agent
 export const TOOL_ICON = { tegning: "cube", code: "code", research: "search", image: "image", adresse: "pin", vejr: "weather",
-  uvaerdi: "ruler", trappe: "stairs", materialer: "bricks", dagslys: "sun", ventilation: "wind", co2: "globe" };
+  uvaerdi: "ruler", trappe: "stairs", materialer: "bricks", dagslys: "sun", ventilation: "wind", co2: "globe",
+  rengtilbud: "tag", rengtjek: "check" };
 export const AGENT_ICON = { konstruktor: "ruler", personal: "bot", planning: "check", research: "search", tekst: "book",
   developer: "code", business: "globe", marketing: "send", finance: "globe", document: "book" };
