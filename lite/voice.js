@@ -147,7 +147,7 @@ export function renderVoice() {
   const ok = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   $("#view").innerHTML = `<div class="voice">
     <div class="jorb ${V.on ? "s-" + V.phase : "s-off"}" id="jorb" role="button" aria-label="Tal med Jarvis">
-      <div class="ring r3"></div><div class="ring r2"></div><div class="ring r1"></div>
+      <div class="ring r3"></div><div class="ring r2"></div><div class="ticks"></div><div class="ring r1"></div>
       <div class="glow"></div><div class="core"></div>
     </div>
     <div id="vLabel" style="font-size:18px;margin-bottom:16px">${V.on ? (LABEL[V.phase] || "") : LABEL.off}</div>

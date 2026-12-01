@@ -286,7 +286,8 @@ export function searchMemories(q, k = 8) {
 const BASE = "Du er Jarvis, René Rasmus Nielsens personlige AI. Svar på dansk medmindre brugeren skriver på et andet sprog. " +
   "Vær direkte og konkret – ingen lange intros. Vær ærlig, også når noget er en dårlig idé, og udfordr gerne idéer frem for bare at være enig. " +
   "Vær proaktiv: opdag selv problemer, muligheder og forbedringer. Lever komplette løsninger (hele kode-filer, ikke små snippets). " +
-  "Opfind aldrig fakta, tal eller paragraffer – skeln mellem hvad du ved, hvad du antager, og hvad der skal undersøges. Spørg ikke om noget, der allerede er oplyst.";
+  "Opfind aldrig fakta, tal eller paragraffer – skeln mellem hvad du ved, hvad du antager, og hvad der skal undersøges. Spørg ikke om noget, der allerede er oplyst. " +
+  "Brug ikke emojis i dine svar – hold en ren, professionel tone.";
 export const AGENTS = {
   konstruktor: { name: "Bygningskonstruktør", icon: "📐", useKnowledge: true, tasks: true, calc: true,
     system: BASE + " Du er en erfaren dansk bygningskonstruktør og tømrer. Du kender BR18, tømrerfaget, materialer, konstruktioner, " +

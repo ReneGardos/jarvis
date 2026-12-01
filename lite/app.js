@@ -237,10 +237,10 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   if (AGENTS[agent]?.calc) extra = calcToolInstructions();
   if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); if (f?.instructions) extra = [`Projekt "${f.name}": ${f.instructions}`, extra].filter(Boolean).join("\n\n"); }
   if (research || AGENTS[agent]?.research) {
-    onStatus?.("🔎 Søger på nettet…");
-    try { webSources = await gatherSources(text); onStatus?.(`📖 Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
+    onStatus?.("Søger på nettet…");
+    try { webSources = await gatherSources(text); onStatus?.(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
-  onStatus?.("✍️ Skriver svar…");
+  onStatus?.("Skriver svar…");
   const { messages, sources } = buildContext(agent, text, history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
@@ -352,7 +352,7 @@ function renderChat() {
     // Throttle: gentegn (og markdown-parse) højst ~14 gange/sek. under streaming – ellers hakker lange svar.
     let lastPaint = 0, raf = 0;
     const paintToken = () => {
-      const render = () => { raf = 0; lastPaint = performance.now(); const last = conv.messages[conv.messages.length - 1]; setHTML(md(stripActions(last.content)) || `<span class="work">✍️ Skriver svar…</span>`); window.scrollTo(0, document.body.scrollHeight); };
+      const render = () => { raf = 0; lastPaint = performance.now(); const last = conv.messages[conv.messages.length - 1]; setHTML(md(stripActions(last.content)) || `<span class="work">Skriver svar…</span>`); window.scrollTo(0, document.body.scrollHeight); };
       if (performance.now() - lastPaint < 70) { if (!raf) raf = requestAnimationFrame(render); } else render();
     };
     try {
@@ -378,7 +378,7 @@ function bubble(m, i, conv) {
     ${actions.map((a, j) => `<div class="action">Forslag: <b>${esc(a.tool === "task_create" ? "Opret opgave" : a.tool === "memory_save" ? "Husk" : "Tilføj til viden")}</b> – ${esc(a.title || a.content || "")}
       ${a.due ? ` (${esc(new Date(a.due).toLocaleString("da-DK"))})` : ""} ${m.applied?.includes(j) ? `<span class="badge ok">Udført</span>` : `<button class="btn sm" data-apply="${j}">Udfør</button>`}</div>`).join("")}
     <div class="meta">
-      ${m.sources?.length ? `<span>📚 ${m.sources.map((s) => esc(s.title.split(" – ")[0])).slice(0, 3).join(" · ")}</span>` : ""}
+      ${m.sources?.length ? `<span>Kilder: ${m.sources.map((s) => esc(s.title.split(" – ")[0])).slice(0, 3).join(" · ")}</span>` : ""}
       <button data-good>${m.rating === 1 ? "👍 Godt" : "👍"}</button>
       <button data-fix>✏️ Ret svaret</button>
       <button data-speak>🔊</button>
