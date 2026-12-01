@@ -1,6 +1,6 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { $, aiReady, download, esc, generate, llm, save, state, toast, uid } from "./core.js";
-import { bounds, demoHouse, estimate, mesh3d, plan2d, SCHEMA, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
+import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, toDXF, toDXF3D, toIFC, toOBJ, validateModel, wallGeom } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -41,6 +41,10 @@ export function renderDrawing(host) {
     <canvas id="plan" style="width:100%;background:#fff;border-radius:10px;border:1px solid var(--line)"></canvas></div>
   <div class="card"><div class="row"><b class="grow">3D-model</b><span class="muted">træk for at dreje</span></div>
     <div id="view3d" style="width:100%;height:360px;border-radius:10px;overflow:hidden;background:#0f1218"></div></div>
+  <div class="card"><h3 style="margin-top:0">Facader</h3>
+    <div id="cadFacades" class="grid2"></div>
+    <div class="row" style="margin-top:8px"><button class="btn sub" data-fac="south">⬇ Syd</button><button class="btn sub" data-fac="north">⬇ Nord</button><button class="btn sub" data-fac="east">⬇ Øst</button><button class="btn sub" data-fac="west">⬇ Vest</button></div>
+    <p class="muted" style="font-size:12px">Facaderne er genereret ud fra modellen (silhuet + åbninger). Hent hver som DXF til AutoCAD/BricsCAD/Revit.</p></div>
   <div id="cadCheck"></div>
   <div class="card"><h3 style="margin-top:0">Eksportér til CAD</h3>
     <div class="grid2">
@@ -62,7 +66,9 @@ export function renderDrawing(host) {
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") aiEdit(); });
   $("#print2d").onclick = () => printPlan(getModel());
-  $("#cadCheck") && host.addEventListener("click", (e) => {
+  host.addEventListener("click", (e) => {
+    const fb = e.target.closest("[data-fac]");
+    if (fb) { try { download("facade-" + fb.dataset.fac + ".dxf", facadeDXF(getModel(), fb.dataset.fac), "image/vnd.dxf"); toast("Facade hentet ✓"); } catch (err) { toast("⚠️ " + err.message); } return; }
     const b = e.target.closest("[data-exp]"); if (!b) return;
     const m = getModel();
     const name = "jarvis-tegning";
@@ -78,11 +84,29 @@ export function renderDrawing(host) {
   refresh();
 }
 
+const FAC_NAME = { south: "Syd", north: "Nord", east: "Øst", west: "Vest" };
+function facadeSVG(f) {
+  const pad = 300, W = f.width + pad * 2, Hh = f.top + pad * 2;
+  const X = (u) => u + pad, Y = (z) => f.top - z + pad;
+  const poly = f.outline.map(([u, z]) => `${X(u).toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
+  const ops = f.openings.map((o) => `<rect x="${X(o.u).toFixed(0)}" y="${Y(o.sill + o.h).toFixed(0)}" width="${o.w}" height="${o.h}" fill="none" stroke="${o.type === "door" ? "#b8962e" : "#0a6f93"}" stroke-width="50"/>`).join("");
+  const ground = `<line x1="${X(-150).toFixed(0)}" y1="${Y(0)}" x2="${X(f.width + 150).toFixed(0)}" y2="${Y(0)}" stroke="#555" stroke-width="45"/>`;
+  return `<div><div class="muted" style="font-size:12px;margin-bottom:2px">${FAC_NAME[f.side]}</div>
+    <svg viewBox="0 0 ${W.toFixed(0)} ${Hh.toFixed(0)}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">
+    <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${ops}${ground}</svg></div>`;
+}
+function renderFacades(m) {
+  const host = $("#cadFacades"); if (!host) return;
+  try { host.innerHTML = ["south", "east", "north", "west"].map((s) => facadeSVG(facade(m, s))).join(""); }
+  catch { host.innerHTML = `<div class="muted">Facader kunne ikke tegnes for denne model.</div>`; }
+}
+
 function refresh() {
   const m = getModel();
   const v = validateModel(m);
   drawPlan(m);
   draw3d(m);
+  renderFacades(m);
   const b = bounds(m);
   const area = Math.round((b.w / 1000) * (b.d / 1000));
   const q = estimate(m);

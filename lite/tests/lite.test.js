@@ -229,3 +229,17 @@ test("CAD valmtag (hip): ryg hæver sig over væghøjden og giver tagflader", ()
   assert.ok(maxZ > m.wallHeight, "valmtaggets ryg skal være højere end væggene");
   assert.ok((groups.roof || []).length >= 4, "valmtag skal have mindst 4 tagflader");
 });
+
+import { facade as cadFacade, facadeDXF as cadFacadeDXF } from "../cad.js";
+test("CAD facade: elevation har tag over væghøjde og tæller åbninger", () => {
+  const m = cadDemo();
+  const sides = ["south", "north", "east", "west"].map((s) => cadFacade(m, s));
+  for (const f of sides) {
+    assert.ok(f.width > 0 && f.top >= f.eave, "facade skal have bredde og tag ≥ væghøjde");
+    assert.ok(Array.isArray(f.outline) && f.outline.length >= 4);
+  }
+  // mindst én facade har et vindue eller en dør
+  assert.ok(sides.some((f) => f.openings.length > 0), "mindst én facade skal vise åbninger");
+  // DXF kan genereres
+  assert.ok(cadFacadeDXF(m, "south").includes("LINE"));
+});
