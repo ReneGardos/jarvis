@@ -1,6 +1,6 @@
 // Funktionsmenu i chatten (ChatGPT-stil) + beregnere som AI-værktøjer.
 // Beregnere kan både vælges fra menuen (inline-kort i chatten) OG kaldes af AI'en i naturligt sprog.
-import { $, AGENTS, esc, save, state, toast, uid } from "./core.js";
+import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
 import { ic, TOOL_ICON, AGENT_ICON } from "./icons.js";
@@ -87,12 +87,50 @@ export function renderFunctionSheet(onPick) {
 const num = (el, id) => parseFloat(String(el.querySelector(id)?.value || "").replace(",", ".")) || 0;
 const f = (v, d = 2) => Number(v).toLocaleString("da-DK", { maximumFractionDigits: d });
 
-/** Indsætter et interaktivt beregnerkort i en container. onSave(title,text) gemmer i chat/viden. */
+// Beregnere der automatisk får en professionel AI-vurdering oven på det eksakte resultat.
+const AUTO_ANALYSE = new Set(["uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "rengtilbud"]);
+const ANALYSE_ROLE = {
+  _build: "Du er en erfaren dansk bygningskonstruktør og rådgiver. Vurder resultatet op mod BR18 og god byggeskik.",
+  rengtilbud: "Du er en erfaren tilbudsgiver i en dansk rengøringsvirksomhed. Vurder om prisen er konkurrencedygtig og rentabel.",
+};
+
+/** Indsætter et interaktivt beregnerkort i en container. onResult(text) gemmer i chat/viden. */
 export function inlineCalc(name, host, onResult) {
   const card = document.createElement("div");
   card.className = "msg bot calc-card";
   host.appendChild(card);
-  ({ uvaerdi: uCalc, trappe: trappeCalc, materialer: matCalc, dagslys: dayCalc, ventilation: ventCalc, co2: co2Calc, adresse: addrCalc, vejr: weatherCalc, rengtilbud: rengTilbudCalc, rengtjek: rengTjekCalc })[name](card, onResult);
+
+  // Automatisk analyse-fod (detached indtil beregneren har tegnet kortet)
+  let box, redo, schedule = () => {}, foot;
+  if (AUTO_ANALYSE.has(name)) {
+    foot = document.createElement("div");
+    foot.className = "calc-foot";
+    foot.innerHTML = `<div class="ai-analyse" data-k="ai"></div><button class="btn sub sm" data-k="redo" style="display:none">Opdatér vurdering</button>`;
+    box = foot.querySelector("[data-k=ai]"); redo = foot.querySelector("[data-k=redo]");
+    let t;
+    const runAnalyse = async () => {
+      if (!last) return;
+      if (!aiReady()) { box.innerHTML = `<span class="muted">Vurdering klar, når AI-modellen er valgt/indlæst.</span>`; return; }
+      redo.style.display = "none";
+      box.innerHTML = `<span class="work">Vurderer</span>`;
+      try {
+        let out = "";
+        await generate([
+          { role: "system", content: (ANALYSE_ROLE[name] || ANALYSE_ROLE._build) + " Giv en kort, professionel vurdering på højst 3 sætninger: om resultatet er i orden, den vigtigste risiko eller optimering, og én konkret anbefaling. Skriv i prosa uden punktopstilling og uden emojis." },
+          { role: "user", content: "Resultat: " + last },
+        ], { temperature: 0.3, max_tokens: 240, onToken: (tk) => { out += tk; box.innerHTML = `<b>Vurdering</b>${esc(out)}`; } });
+        box.innerHTML = `<b>Vurdering</b>${esc(out.trim()) || "Ingen vurdering."}`;
+      } catch { box.innerHTML = `<span class="muted">Kunne ikke lave vurderingen lige nu.</span>`; }
+      redo.style.display = "";
+    };
+    schedule = () => { clearTimeout(t); box.innerHTML = `<span class="muted">Opdaterer vurdering…</span>`; redo.style.display = "none"; t = setTimeout(runAnalyse, 1200); };
+    redo.onclick = runAnalyse;
+  }
+
+  let last = "";
+  const capture = (txt) => { if (txt) last = txt; onResult?.(txt); schedule(); };
+  ({ uvaerdi: uCalc, trappe: trappeCalc, materialer: matCalc, dagslys: dayCalc, ventilation: ventCalc, co2: co2Calc, adresse: addrCalc, vejr: weatherCalc, rengtilbud: rengTilbudCalc, rengtjek: rengTjekCalc })[name](card, capture);
+  if (foot) card.appendChild(foot);
   card.scrollIntoView({ behavior: "smooth", block: "end" });
   return card;
 }

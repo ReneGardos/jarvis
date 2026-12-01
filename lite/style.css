@@ -285,6 +285,9 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .fn-agents button { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; color: var(--text); font-size: 13px; cursor: pointer; transition: .18s; }
 .calc-card { max-width: 100% !important; align-self: stretch !important; }
 .calc-card .result { margin-top: 10px; }
+.calc-foot { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 11px; }
+.ai-analyse { font-size: 13.5px; color: var(--text-dim); line-height: 1.55; min-height: 1.2em; }
+.ai-analyse b { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent-ink); margin-bottom: 5px; font-weight: 600; }
 
 /* Hjem / hero */
 .hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 30px 10px 12px; }
