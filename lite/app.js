@@ -380,10 +380,11 @@ function bubble(m, i, conv) {
       ${a.due ? ` (${esc(new Date(a.due).toLocaleString("da-DK"))})` : ""} ${m.applied?.includes(j) ? `<span class="badge ok">Udført</span>` : `<button class="btn sm" data-apply="${j}">Udfør</button>`}</div>`).join("")}
     <div class="meta">
       ${m.sources?.length ? `<span>Kilder: ${m.sources.map((s) => esc(s.title.split(" – ")[0])).slice(0, 3).join(" · ")}</span>` : ""}
-      <button data-good>${m.rating === 1 ? "👍 Godt" : "👍"}</button>
-      <button data-fix>✏️ Ret svaret</button>
-      <button data-speak>🔊</button>
-      <button data-pdf>📄 PDF</button>
+      <button data-copy>Kopiér</button>
+      <button data-speak>Læs op</button>
+      <button data-fix>Ret svar</button>
+      <button data-good>${m.rating === 1 ? "God ✓" : "God"}</button>
+      <button data-pdf>PDF</button>
     </div>`;
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
@@ -392,8 +393,9 @@ function bubble(m, i, conv) {
       m.rating = 1; save("conversations");
       const q = conv.messages[i - 1]?.content || "";
       state.feedback.push({ id: uid(), q, a: m.content, rating: 1, agent: m.agent, ts: Date.now() }); save("feedback");
-      e.target.textContent = "👍 Godt"; toast("Tak – gemt som godt eksempel til træning");
+      e.target.textContent = "God ✓"; toast("Tak – gemt som godt eksempel til træning");
     }
+    if (e.target.closest("[data-copy]")) { const t = stripActions(m.content); (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Kopieret")).catch(() => toast("Kunne ikke kopiere")); }
     if (e.target.closest("[data-fix]")) correct(conv, i);
     if (e.target.closest("[data-speak]")) speakText(stripActions(m.content));
     if (e.target.closest("[data-pdf]")) exportPdf(conv.messages[i - 1]?.content || "", stripActions(m.content));
