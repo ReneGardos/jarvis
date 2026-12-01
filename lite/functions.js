@@ -89,7 +89,7 @@ export function inlineCalc(name, host, onResult) {
   const card = document.createElement("div");
   card.className = "msg bot calc-card";
   host.appendChild(card);
-  ({ uvaerdi: uCalc, trappe: trappeCalc, materialer: matCalc, dagslys: dayCalc, ventilation: ventCalc, co2: co2Calc, adresse: addrCalc, vejr: weatherCalc })[name](card, onResult);
+  ({ uvaerdi: uCalc, trappe: trappeCalc, materialer: matCalc, dagslys: dayCalc, ventilation: ventCalc, co2: co2Calc, adresse: addrCalc, vejr: weatherCalc, rengtilbud: rengTilbudCalc, rengtjek: rengTjekCalc })[name](card, onResult);
   card.scrollIntoView({ behavior: "smooth", block: "end" });
   return card;
 }
@@ -196,6 +196,64 @@ function addrCalc(card, onResult) {
       } catch (e) { res.innerHTML = `<span class="badge bad">${esc(e.message)}</span>`; }
     }, 350);
   });
+}
+
+// ---------------- Rengøring (Success Cleaning) ----------------
+function rengTilbudCalc(card, onResult) {
+  const RATES = { // m² pr. time (vejledende produktivitet)
+    "Erhverv – vedligehold": 150, "Privat – vedligehold": 65, "Butik/showroom": 120,
+    "Hovedrengøring": 28, "Flytterengøring": 22,
+  };
+  const FREQ = { "Engangs": 1, "Ugentligt": 4.33, "Hver 14. dag": 2.17, "Månedligt": 1 };
+  card.innerHTML = head("Tilbud – rengøring") +
+    `<label>Opgavetype<select data-k="type">${Object.keys(RATES).map((t) => `<option>${t}</option>`).join("")}</select></label>
+     <div class="grid2" style="margin-top:8px"><label>Areal (m²)<input data-k="m2" type="number" value="120" /></label>
+     <label>Timepris ekskl. moms (kr.)<input data-k="pris" type="number" value="375" /></label></div>
+     <label style="margin-top:8px">Hyppighed<select data-k="freq">${Object.keys(FREQ).map((t) => `<option>${t}</option>`).join("")}</select></label>
+     <div data-k="res" class="result"></div>`;
+  const calc = () => {
+    const type = card.querySelector("[data-k=type]").value;
+    const m2 = num(card, "[data-k=m2]"), pris = num(card, "[data-k=pris]");
+    const freq = card.querySelector("[data-k=freq]").value;
+    let timer = m2 / RATES[type];
+    timer = Math.max(0.5, Math.round(timer * 4) / 4); // min. 30 min, afrundet til kvarter
+    const perGang = timer * pris, inkl = perGang * 1.25, perMdr = perGang * FREQ[freq];
+    const recurring = freq !== "Engangs";
+    card.querySelector("[data-k=res]").innerHTML =
+      `Estimeret tid <b>${f(timer, 2)} t</b> pr. gang<br>
+       Pris pr. gang <b>${f(perGang, 0)} kr.</b> ekskl. moms · ${f(inkl, 0)} kr. inkl. moms<br>
+       ${recurring ? `Ca. <b>${f(perMdr, 0)} kr./md.</b> ekskl. moms (${freq.toLowerCase()})` : `Engangsopgave`}`;
+    onResult?.(`Tilbud ${type}, ${m2} m², ${freq.toLowerCase()}: ${f(timer, 2)} t, ${f(perGang, 0)} kr./gang ekskl. moms${recurring ? `, ~${f(perMdr, 0)} kr./md.` : ""}`);
+  };
+  card.addEventListener("input", calc); calc();
+}
+
+function rengTjekCalc(card, onResult) {
+  const LISTS = {
+    "Kontor": ["Tømme skraldespande og skifte poser", "Støvsuge gulve og tæpper", "Vaske hårde gulve", "Aftørre borde og kontaktflader", "Rengøre tekøkken", "Rengøre toiletter og håndvaske", "Fylde sæbe og papir op", "Aftørre dørhåndtag og lyskontakter", "Pudse glasdøre og spejle"],
+    "Privat bolig": ["Støvsuge alle rum", "Vaske gulve", "Aftørre støv på overflader", "Rengøre badeværelse (brus, toilet, håndvask)", "Rengøre køkken (bordplade, vask, kogeplade)", "Tømme skrald", "Skifte håndklæder (hvis aftalt)"],
+    "Trappeopgang": ["Feje/støvsuge trapper og reposer", "Vaske trappetrin", "Aftørre gelænder og håndlister", "Pudse indgangsdøre og ruder", "Aftørre postkasser og dørtelefon", "Fjerne spindelvæv i hjørner"],
+    "Flytterengøring": ["Rengøre alle skabe ind- og udvendigt", "Afkalke og rengøre badeværelse", "Rengøre ovn, komfur og emhætte", "Pudse alle vinduer ind- og udvendigt", "Aftørre paneler, døre og karme", "Vaske alle gulve", "Fjerne kalk på armaturer"],
+    "Butik/showroom": ["Støvsuge og vaske salgsgulv", "Pudse indgangspartier og ruder", "Aftørre diske og hylder (front)", "Rengøre prøverum og spejle", "Rengøre personalerum og toilet", "Tømme skrald"],
+  };
+  card.innerHTML = head("Rengørings-tjekliste") +
+    `<label>Type<select data-k="type">${Object.keys(LISTS).map((t) => `<option>${t}</option>`).join("")}</select></label>
+     <div data-k="list" style="margin-top:10px"></div>
+     <button class="btn sub sm" data-k="copy" style="margin-top:4px">Kopiér liste</button>`;
+  const render = () => {
+    const type = card.querySelector("[data-k=type]").value;
+    card.querySelector("[data-k=list]").innerHTML = LISTS[type].map((t) =>
+      `<label style="display:flex;gap:9px;align-items:flex-start;text-transform:none;letter-spacing:0;color:var(--text);font-weight:400;margin:7px 0">
+        <input type="checkbox" style="width:auto;margin-top:3px" /><span>${esc(t)}</span></label>`).join("");
+    onResult?.(`Tjekliste – ${type}: ${LISTS[type].length} punkter`);
+  };
+  card.querySelector("[data-k=type]").addEventListener("change", render);
+  card.querySelector("[data-k=copy]").onclick = () => {
+    const type = card.querySelector("[data-k=type]").value;
+    navigator.clipboard?.writeText(`Tjekliste – ${type}\n` + LISTS[type].map((t) => `☐ ${t}`).join("\n"));
+    toast("Tjekliste kopieret");
+  };
+  render();
 }
 
 function weatherCalc(card, onResult) {

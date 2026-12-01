@@ -24,6 +24,8 @@ const P = {
   briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/>',
+  spray: '<path d="M9 9h4v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1z"/><path d="M9 9V5h4M13 5l4-1M13 7h4M13 9l4 1"/>',
+  tag: '<path d="M3 12l8.5-8.5a2 2 0 0 1 1.4-.5H20v6.1a2 2 0 0 1-.6 1.4L11 19z"/><circle cx="16" cy="8" r="1.3"/>',
 };
 
 export function ic(name, size = 22) {
