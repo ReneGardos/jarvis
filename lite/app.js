@@ -295,11 +295,19 @@ function renderChat() {
     const img = pendingImg; pendingImg = null; $("#attach").innerHTML = "";
     const useResearch = researchNext; researchNext = false; updateChips();
     const ensure = () => { if (!node) { draw(); node = chat.lastElementChild; } return node; };
-    const paint = (html) => { try { const c = ensure()?.querySelector(".content"); if (c) { c.innerHTML = html; window.scrollTo(0, document.body.scrollHeight); } } catch {} };
+    const setHTML = (html) => { try { const c = ensure()?.querySelector(".content"); if (c) c.innerHTML = html; } catch {} };
+    const paint = (html) => { setHTML(html); window.scrollTo(0, document.body.scrollHeight); };
+    // Throttle: gentegn (og markdown-parse) højst ~14 gange/sek. under streaming – ellers hakker lange svar.
+    let lastPaint = 0, raf = 0;
+    const paintToken = () => {
+      const render = () => { raf = 0; lastPaint = performance.now(); const last = conv.messages[conv.messages.length - 1]; setHTML(md(stripActions(last.content)) || `<span class="work">✍️ Skriver svar…</span>`); window.scrollTo(0, document.body.scrollHeight); };
+      if (performance.now() - lastPaint < 70) { if (!raf) raf = requestAnimationFrame(render); } else render();
+    };
     try {
       await sendMessage(text, { conv, image: img, research: useResearch,
         onStatus: (s) => paint(`<span class="work">${esc(s)}</span>`),
-        onToken: () => { const last = conv.messages[conv.messages.length - 1]; paint(md(stripActions(last.content)) || `<span class="work">✍️ Skriver svar…</span>`); } });
+        onToken: paintToken });
+      if (raf) cancelAnimationFrame(raf);
     } catch (e) { console.warn("send:", e); toast("⚠️ " + (e.message || e)); }
     finally { $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20)); draw(); window.scrollTo(0, document.body.scrollHeight); }
   }
