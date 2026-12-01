@@ -91,15 +91,23 @@ export function renderDrawing(host) {
 }
 
 const FAC_NAME = { south: "Syd", north: "Nord", east: "Øst", west: "Vest" };
+// Målsætning (bredde under, højde til venstre) i mm-koordinater
+function dimSVG(X, Y, width, top) {
+  const wy = Y(0) + 320, hx = X(0) - 320;
+  return `<line x1="${X(0)}" y1="${wy}" x2="${X(width)}" y2="${wy}" stroke="#8aa" stroke-width="22"/>
+    <text x="${X(width / 2)}" y="${(wy + 250).toFixed(0)}" font-size="270" fill="#567" text-anchor="middle">${(width / 1000).toFixed(2)} m</text>
+    <line x1="${hx}" y1="${Y(0)}" x2="${hx}" y2="${Y(top)}" stroke="#8aa" stroke-width="22"/>
+    <text x="${(hx - 70).toFixed(0)}" y="${Y(top / 2).toFixed(0)}" font-size="270" fill="#567" text-anchor="middle" transform="rotate(-90 ${(hx - 70).toFixed(0)} ${Y(top / 2).toFixed(0)})">${(top / 1000).toFixed(2)} m</text>`;
+}
 function facadeSVG(f) {
-  const pad = 300, W = f.width + pad * 2, Hh = f.top + pad * 2;
+  const pad = 560, W = f.width + pad * 2, Hh = f.top + pad * 2;
   const X = (u) => u + pad, Y = (z) => f.top - z + pad;
   const poly = f.outline.map(([u, z]) => `${X(u).toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
   const ops = f.openings.map((o) => `<rect x="${X(o.u).toFixed(0)}" y="${Y(o.sill + o.h).toFixed(0)}" width="${o.w}" height="${o.h}" fill="none" stroke="${o.type === "door" ? "#b8962e" : "#0a6f93"}" stroke-width="50"/>`).join("");
   const ground = `<line x1="${X(-150).toFixed(0)}" y1="${Y(0)}" x2="${X(f.width + 150).toFixed(0)}" y2="${Y(0)}" stroke="#555" stroke-width="45"/>`;
   return `<div><div class="muted" style="font-size:12px;margin-bottom:2px">${FAC_NAME[f.side]}</div>
     <svg viewBox="0 0 ${W.toFixed(0)} ${Hh.toFixed(0)}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">
-    <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${ops}${ground}</svg></div>`;
+    <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${ops}${ground}${dimSVG(X, Y, f.width, f.top)}</svg></div>`;
 }
 function renderFacades(m) {
   const host = $("#cadFacades"); if (!host) return;
@@ -109,7 +117,7 @@ function renderFacades(m) {
 
 let secAxis = null; // null = auto (vinkelret på rygningen)
 function sectionSVG(s) {
-  const pad = 350, W = s.width + pad * 2, Hh = s.top + pad * 2;
+  const pad = 560, W = s.width + pad * 2, Hh = s.top + pad * 2;
   const X = (u) => u + pad, Y = (z) => s.top - z + pad;
   const poly = s.outline.map(([u, z]) => `${X(u).toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
   const walls = s.cuts.map((c) => {
@@ -121,7 +129,7 @@ function sectionSVG(s) {
   const hLine = s.top > s.eave ? `<line x1="${X(0)}" y1="${Y(s.eave)}" x2="${X(s.width)}" y2="${Y(s.eave)}" stroke="#aaa" stroke-width="25" stroke-dasharray="120 80"/>` : "";
   const dim = `<text x="${X(s.width / 2).toFixed(0)}" y="${Y(s.eave / 2).toFixed(0)}" font-size="260" fill="#456" text-anchor="middle">${(s.eave / 1000).toFixed(2)} m</text>`;
   return `<svg viewBox="0 0 ${W.toFixed(0)} ${Hh.toFixed(0)}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">
-    <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${hLine}${walls}${slab}${dim}</svg>`;
+    <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${hLine}${walls}${slab}${dim}${dimSVG(X, Y, s.width, s.top)}</svg>`;
 }
 function renderSection(m) {
   const host = $("#cadSection"); if (!host) return;
