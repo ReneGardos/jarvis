@@ -1,11 +1,15 @@
-// Stemme: telefonens INDBYGGEDE talegenkendelse (SpeechRecognition) + indbygget oplæsning.
-// Ingen download, intet tungt → kan ikke crashe/reloade. Samtale-loop som en rigtig samtale:
-// lyt → tænk → TAL svaret højt → lyt automatisk videre. Svaret kommer fra samme AI som chatten.
-import { $, AGENTS, aiReady, esc, state, toast, stripActions } from "./core.js";
+// Stemme = rigtig samtale på telefonen, uden iOS-besværet:
+//  1) Vi beder om mikrofonen ÉN gang og beholder den (ingen "godkend hver gang").
+//  2) Vi OPTAGER lyd og lader den stoppe AF SIG SELV, når du holder en pause (stilhedsdetektion).
+//  3) Lyden sendes til Groq Whisper på serveren → tekst → svar fra samme AI som chatten.
+//  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
+import { $, AGENTS, aiReady, esc, state, STT_API, stripActions, toast } from "./core.js";
 import { sendMessage, speakText } from "./app.js";
 
-const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
-const V = { on: false, phase: "off", rec: null, heard: "", final: "", speaking: false, amp: null, restart: null, silence: null, langTried: false };
+const V = {
+  on: false, phase: "off", stream: null, ac: null, analyser: null, data: null,
+  rec: null, chunks: [], mime: "", speaking: false, ampRAF: 0, pulse: null, watch: null,
+};
 const LABEL = {
   off: "Tryk på kuglen for at tale",
   listening: "Lytter – sig noget…",
@@ -16,116 +20,150 @@ const LABEL = {
 
 function setPhase(p) {
   V.phase = p;
-  const orb = $("#jorb"); if (orb) orb.className = "jorb s-" + (V.on ? p : "off");
+  const o = $("#jorb"); if (o) o.className = "jorb s-" + (V.on ? p : "off");
   const l = $("#vLabel"); if (l) l.textContent = V.on ? (LABEL[p] || "") : LABEL.off;
   const t = $("#vToggle"); if (t) t.textContent = V.on ? "Stop" : "Tal med Jarvis";
 }
-function setAmp(v) { const o = $("#jorb"); if (o) o.style.setProperty("--amp", v.toFixed(3)); }
+function setAmp(v) { const o = $("#jorb"); if (o) o.style.setProperty("--amp", Math.max(0, Math.min(1, v)).toFixed(3)); }
 
-// ---------------- Oplæsning (tale) ----------------
+// ---------- Oplæsning ----------
 function speak(text) {
   return new Promise((resolve) => {
     const clean = stripActions(text || "").trim();
     if (!clean) return resolve();
     setPhase("speaking"); V.speaking = true; startPulse();
-    let done = false;
-    const finish = () => { if (done) return; done = true; V.speaking = false; stopPulse(); resolve(); };
+    let done = false; const finish = () => { if (done) return; done = true; V.speaking = false; stopPulse(); resolve(); };
     let u; try { u = speakText(clean); } catch { return finish(); }
     if (u) { u.onend = finish; u.onerror = finish; }
-    setTimeout(finish, Math.max(4000, Math.min(clean.length * 75, 40000))); // iOS-sikkerhedsnet
+    setTimeout(finish, Math.max(4000, Math.min(clean.length * 75, 40000)));
   });
 }
-// Får "hjernen" til at pulsere i takt med talen
-function startPulse() { stopPulse(); V.amp = setInterval(() => setAmp(0.3 + Math.random() * 0.7), 130); }
-function stopPulse() { if (V.amp) { clearInterval(V.amp); V.amp = null; } setAmp(0); }
+function startPulse() { stopPulse(); V.pulse = setInterval(() => setAmp(0.3 + Math.random() * 0.7), 130); }
+function stopPulse() { if (V.pulse) { clearInterval(V.pulse); V.pulse = null; } setAmp(0); }
 
-// ---------------- Lytte-loop ----------------
-function clearTimers() { clearTimeout(V.restart); clearTimeout(V.silence); }
-function stopRec() { try { if (V.rec) { V.rec.onend = V.rec.onresult = V.rec.onerror = null; (V.rec.abort || V.rec.stop).call(V.rec); } } catch {} V.rec = null; }
+// ---------- Mikrofon-niveau (til stilhed + reaktiv kugle) ----------
+function rms() {
+  if (!V.analyser) return 0;
+  V.analyser.getByteTimeDomainData(V.data);
+  let s = 0; for (let i = 0; i < V.data.length; i++) { const x = (V.data[i] - 128) / 128; s += x * x; }
+  return Math.sqrt(s / V.data.length);
+}
 
+function pickMime() {
+  const opts = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac", "audio/ogg"];
+  for (const t of opts) { try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t; } catch {} }
+  return "";
+}
+
+// ---------- Lytte-loop: optag → stop ved stilhed → transskribér ----------
 function listen() {
-  if (!V.on || V.speaking) return;
-  stopRec(); clearTimers(); V.heard = ""; V.final = "";
-  let rec; try { rec = new SR(); } catch { toast("Stemme kunne ikke starte"); return stopVoice(); }
-  // Dansk som standard. Virker dansk diktering ikke på enheden, prøver vi uden fast sprog (enhedens eget).
-  if (!V.langTried) rec.lang = state.settings.lang === "en" ? "en-US" : "da-DK";
-  rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 1;
-  rec.onstart = () => { if (V.on && !V.speaking) setPhase("listening"); };
-  rec.onresult = (e) => {
-    let interim = "", fin = "";
-    for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; (r.isFinal ? (fin += r[0].transcript) : (interim += r[0].transcript)); }
-    if (fin) V.final = (V.final + " " + fin).trim();
-    V.heard = (V.final + " " + interim).trim();
-    const h = $("#vHeard"); if (h) h.textContent = V.heard ? "“" + V.heard + "”" : "";
-    if (V.heard) setPhase("hearing");
-    // når man holder en lille pause efter at have talt, afsluttes turen og Jarvis svarer
-    clearTimeout(V.silence);
-    if (V.heard) V.silence = setTimeout(() => { try { rec.stop(); } catch {} }, 1300);
-  };
-  rec.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Giv Jarvis adgang til mikrofonen"); return stopVoice(); }
-    if (e.error === "language-not-supported" && !V.langTried) { V.langTried = true; toast("Dansk diktering er ikke slået til på enheden – bruger enhedens sprog."); }
-    // no-speech / aborted / network er normale – onend genstarter løkken
-  };
-  rec.onend = () => {
-    if (!V.on) return;
-    clearTimeout(V.silence);
-    const text = (V.final || V.heard).trim();
-    if (text) handle(text);
-    else V.restart = setTimeout(listen, 250); // intet hørt → lyt igen
-  };
+  if (!V.on || V.speaking || !V.stream) return;
+  setPhase("listening");
+  V.chunks = [];
+  let rec; try { rec = new MediaRecorder(V.stream, V.mime ? { mimeType: V.mime } : undefined); } catch { toast("Optagelse understøttes ikke her"); return stopVoice(); }
   V.rec = rec;
-  try { rec.start(); } catch { V.restart = setTimeout(listen, 400); }
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) V.chunks.push(e.data); };
+  rec.onstop = () => { const blob = new Blob(V.chunks, { type: V.mime || "audio/webm" }); transcribe(blob); };
+  try { rec.start(); } catch { return stopVoice(); }
+
+  // Stilhedsdetektion
+  const t0 = performance.now(); let spokeAt = 0, lastLoud = 0;
+  const tick = () => {
+    if (!V.on || V.rec !== rec || rec.state !== "recording") return;
+    const level = rms();
+    setAmp(level * 6);                         // kuglen reagerer på din stemme
+    const now = performance.now();
+    if (level > 0.03) { if (!spokeAt) spokeAt = now; lastLoud = now; if (V.phase !== "hearing") setPhase("hearing"); }
+    const dur = now - t0;
+    const stop = (spokeAt && now - lastLoud > 1100 && now - spokeAt > 500) // pause efter tale
+      || dur > 15000                                                        // maks 15s
+      || (!spokeAt && dur > 9000);                                          // intet sagt på 9s → nulstil
+    if (stop) { try { rec.stop(); } catch {} return; }
+    V.ampRAF = requestAnimationFrame(tick);
+  };
+  V.ampRAF = requestAnimationFrame(tick);
+}
+
+async function transcribe(blob) {
+  if (!V.on) return;
+  if (!blob || blob.size < 1200) { if (V.on) listen(); return; } // for lidt lyd → lyt igen
+  setPhase("thinking");
+  try {
+    const lang = state.settings.lang === "en" ? "en" : "da";
+    const res = await fetch(STT_API + "?lang=" + lang, { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+    const data = await res.json().catch(() => ({}));
+    const text = (data.text || "").trim();
+    const h = $("#vHeard"); if (h) h.textContent = text ? "“" + text + "”" : "";
+    if (!text) { if (V.on) listen(); return; }     // hørte ingenting → lyt videre
+    await handle(text);
+  } catch (e) { toast("Stemme-fejl: " + (e.message || e)); if (V.on) listen(); }
 }
 
 async function handle(text) {
-  stopRec(); clearTimers(); setPhase("thinking");
-  const h = $("#vHeard"); if (h) h.textContent = "“" + text + "”";
   let answer = "";
   if (!aiReady()) answer = state.settings.lang === "en" ? "The AI is not ready yet." : "AI'en er ikke klar endnu.";
-  else { try { answer = await sendMessage(text); } catch (e) { answer = "Beklager, der opstod en fejl: " + (e.message || e); } }
+  else { try { answer = await sendMessage(text); } catch (e) { answer = "Beklager, der opstod en fejl."; } }
   const a = $("#vAnswer"); if (a) a.textContent = stripActions(answer).slice(0, 2000);
-  await speak(answer);                       // TALER svaret højt
-  if (V.on) V.restart = setTimeout(listen, 350); // og lytter automatisk videre
+  await speak(answer);
+  if (V.on) listen();                              // videre i samtalen af sig selv
 }
 
-export function startVoice() {
-  if (!SR) { toast("Denne browser understøtter ikke talegenkendelse. Prøv Chrome (Android) eller Safari på iOS 17+."); return; }
-  V.on = true; V.langTried = false;
-  try { speechSynthesis.getVoices(); } catch {}
-  // Kort hilsen FØRST (låser oplæsning op i brugertrykket på iOS) → DEREFTER lyt. De to deles, så
-  // mikrofon og højttaler ikke spænder ben for hinanden.
+export async function startVoice() {
+  if (V.on) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    return toast("Denne browser understøtter ikke optagelse. Opdatér iOS/Chrome.");
+  }
+  V.on = true; setPhase("listening");
+  try {
+    V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch { V.on = false; setPhase("off"); return toast("Giv Jarvis adgang til mikrofonen"); }
+  try {
+    V.ac = new (window.AudioContext || window.webkitAudioContext)();
+    await V.ac.resume();
+    const src = V.ac.createMediaStreamSource(V.stream);
+    V.analyser = V.ac.createAnalyser(); V.analyser.fftSize = 2048; V.data = new Uint8Array(V.analyser.fftSize);
+    src.connect(V.analyser);
+  } catch {}
+  V.mime = pickMime();
+  // Kort hilsen i selve trykket låser oplæsning op på iOS – derefter lytter vi.
   const hi = state.settings.lang === "en" ? "Hi, I'm listening." : "Hej, jeg lytter.";
-  speak(hi).then(() => { if (V.on) listen(); });
+  await speak(hi);
+  if (V.on) listen();
 }
 
 export function stopVoice() {
   V.on = false; V.speaking = false;
-  stopRec(); clearTimers(); stopPulse();
+  cancelAnimationFrame(V.ampRAF); stopPulse();
+  try { if (V.rec && V.rec.state !== "inactive") { V.rec.onstop = null; V.rec.stop(); } } catch {}
+  V.rec = null;
   try { speechSynthesis.cancel(); } catch {}
+  try { V.stream?.getTracks().forEach((t) => t.stop()); } catch {}
+  try { V.ac?.close(); } catch {}
+  V.stream = null; V.ac = null; V.analyser = null;
   setPhase("off");
 }
 
 export function renderVoice() {
-  const supported = !!SR;
+  const ok = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   $("#view").innerHTML = `<div class="voice">
     <div class="jorb ${V.on ? "s-" + V.phase : "s-off"}" id="jorb" role="button" aria-label="Tal med Jarvis">
       <div class="ring r3"></div><div class="ring r2"></div><div class="ring r1"></div>
       <div class="glow"></div><div class="core"></div>
     </div>
     <div id="vLabel" style="font-size:18px;margin-bottom:16px">${V.on ? (LABEL[V.phase] || "") : LABEL.off}</div>
-    ${supported
+    ${ok
       ? `<button class="btn" id="vToggle" type="button">${V.on ? "Stop" : "Tal med Jarvis"}</button>`
-      : `<div class="warnbox" style="max-width:440px">Talegenkendelse understøttes ikke i denne browser. Du kan stadig skrive i chatten og få svaret læst op med 🔊.</div>`}
+      : `<div class="warnbox" style="max-width:440px">Din browser understøtter ikke optagelse. Opdatér iOS eller brug Chrome – du kan stadig skrive i chatten.</div>`}
     <p class="muted" style="text-align:center;max-width:470px;margin-top:20px">
-      Tryk, og tal. Jarvis svarer dig <b>højt</b> og lytter så videre af sig selv – som en samtale.<br>
+      Tryk, og tal. Jarvis optager, svarer dig <b>højt</b>, og lytter så videre af sig selv – som en samtale.
+      Du giver kun mikrofon-adgang <b>én gang</b>, og den stopper selv, når du holder en pause.<br>
       Assistent: ${esc(AGENTS[state.settings.agent]?.name || "")}.</p>
     <p id="vHeard" class="muted" style="text-align:center;min-height:22px"></p>
     <div id="vAnswer" style="max-width:640px;white-space:pre-wrap;text-align:center;margin-top:6px"></div>
   </div>`;
-  if (supported) {
+  if (ok) {
     const toggle = () => (V.on ? stopVoice() : startVoice());
     $("#vToggle").onclick = toggle;
-    $("#jorb").onclick = toggle;              // man kan trykke direkte på "hjernen"
+    $("#jorb").onclick = toggle;
   }
 }

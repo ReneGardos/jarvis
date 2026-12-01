@@ -8,9 +8,17 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
-// Tekst-model (stærk og hurtig) + vision-model (til billeder: foto→CAD, tegningsanalyse).
+// Tekst-model (stærk og hurtig) + vision-modeller (til billeder: foto→CAD). Vi prøver flere, da ikke alle
+// konti har adgang til de samme – serveren bruger den første, der svarer.
 const MODEL = "openai/gpt-oss-120b";
-const MODEL_VISION = "meta-llama/llama-4-scout-17b-16e-instruct";
+const VISION_MODELS = [
+  "meta-llama/llama-4-scout-17b-16e-instruct",
+  "meta-llama/llama-4-maverick-17b-128e-instruct",
+  "qwen/qwen3.8-27b",
+  "qwen/qwen3.6-27b",
+  "llama-3.2-90b-vision-preview",
+  "llama-3.2-11b-vision-preview",
+];
 const json = (obj, status) => new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 // Er der et billede i beskederne? (OpenAI-format: content er et array med et image_url-element)
 const hasImage = (messages) => messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c && c.type === "image_url"));
@@ -26,25 +34,33 @@ export default async function handler(req) {
   if (!messages.length) return json({ error: "Ingen beskeder" }, 400);
 
   const vision = hasImage(messages);
-  const payload = {
-    model: body.model || (vision ? MODEL_VISION : MODEL),
-    // Streng (tekst) sendes som streng; billed-beskeder (array med text/image_url) sendes uændret igennem.
-    messages: messages.map((m) => ({ role: m.role, content: (typeof m.content === "string" || Array.isArray(m.content)) ? m.content : JSON.stringify(m.content) })),
-    temperature: typeof body.temperature === "number" ? body.temperature : 0.4,
-    max_tokens: body.max_tokens || 1500,
-    stream: true,
-    ...(body.json ? { response_format: { type: "json_object" } } : {}),
-  };
+  // Streng (tekst) sendes som streng; billed-beskeder (array med text/image_url) sendes uændret igennem.
+  const mapped = messages.map((m) => ({ role: m.role, content: (typeof m.content === "string" || Array.isArray(m.content)) ? m.content : JSON.stringify(m.content) }));
+  const candidates = body.model ? [body.model] : (vision ? VISION_MODELS : [MODEL]);
 
-  let up;
-  try {
-    up = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_KEY}` },
-      body: JSON.stringify(payload),
-    });
-  } catch (e) { return json({ error: "Kunne ikke nå Groq", detail: String(e).slice(0, 300) }, 502); }
-  if (!up.ok || !up.body) { const t = await up.text().catch(() => ""); return json({ error: "Groq-fejl", status: up.status, detail: t.slice(0, 500) }, 502); }
+  let up = null, lastErr = "", lastStatus = 502;
+  for (const model of candidates) {
+    const payload = {
+      model, messages: mapped,
+      temperature: typeof body.temperature === "number" ? body.temperature : 0.4,
+      max_tokens: body.max_tokens || 1500,
+      stream: true,
+      ...(body.json ? { response_format: { type: "json_object" } } : {}),
+    };
+    let res;
+    try {
+      res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_KEY}` },
+        body: JSON.stringify(payload),
+      });
+    } catch (e) { return json({ error: "Kunne ikke nå Groq", detail: String(e).slice(0, 300) }, 502); }
+    if (res.ok && res.body) { up = res; break; }
+    const t = await res.text().catch(() => ""); lastErr = t; lastStatus = res.status;
+    // Model mangler/ikke adgang → prøv næste kandidat; ellers stop og meld fejlen.
+    if (!/model_not_found|does not exist|do not have access|invalid_request|decommission|not available|not found/i.test(t)) break;
+  }
+  if (!up) return json({ error: "Groq-fejl", status: lastStatus, detail: lastErr.slice(0, 500) }, 502);
 
   // Groq streamer OpenAI-SSE (data: {choices:[{delta:{content}}]}) → simpel {text}-SSE til appen
   const stream = new ReadableStream({
