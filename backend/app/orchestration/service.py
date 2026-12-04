@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, fields
+from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.definitions import AGENTS
 from app.agents.runtime import run_agent
-from app.db.models import AgentSetting, Approval, Job, UsageRecord
+from app.db.models import AgentSetting, Approval, CustomAgent, Job, UsageRecord
 from app.db.session import SessionLocal
 from app.db.tenant import tenant_of, user_session
 from app.orchestration import states as S
@@ -61,6 +62,26 @@ async def job_usage(db: AsyncSession, job_id: int) -> dict:
     models = (await db.scalars(select(UsageRecord.model).where(UsageRecord.job_id == job_id).distinct())).all()
     return {"calls": row[0], "tokens_in": int(row[1]), "tokens_out": int(row[2]), "cost_dkk": round(float(row[3]), 4),
             "models": list(models)}
+
+
+STEER_PREFIX = "Ny instruks fra brugeren undervejs – følg den fra nu af:"
+
+
+def steerable(llm, pending):
+    """Pakker agentens modelkald ind, så nye instrukser fra brugeren (POST /jobs/{id}/steer) kommer med
+    før næste trin. Agenten genbruger sin beskedliste, så instruksen bliver i samtalen resten af opgaven."""
+    async def call(messages, tier, json_mode):
+        if not json_mode:
+            for text in await pending():
+                messages.append({"role": "user", "content": f"{STEER_PREFIX}\n{text}"})
+        return await llm(messages, tier, json_mode)
+    return call
+
+
+def with_instructions(goal: str, name: str = "", instructions: str = "") -> str:
+    if not name or not (instructions or "").strip():
+        return goal
+    return f"Du er \"{name}\". Dine faste instruktioner:\n{instructions.strip()}\n\nOpgave: {goal}"
 
 
 def to_record(job: Job) -> JobRecord:
@@ -143,10 +164,30 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
         async def cancel_requested() -> bool:
             return bool(await ctl.scalar(select(Job.cancel_requested).where(Job.id == job_id)))
 
+        custom = await ctl.get(CustomAgent, job.custom_agent_id) if job.custom_agent_id else None
+        custom_name, custom_instr, custom_mode = (custom.name, custom.instructions, custom.mode) if custom else ("", "", "")
+
+        async def pending_guidance() -> list[str]:
+            row = (await ctl.execute(select(Job.guidance, Job.guidance_applied).where(Job.id == job_id))).one()
+            items, done = list(row[0] or []), int(row[1] or 0)
+            new = [str(g.get("text", "")) for g in items[done:] if g.get("text")]
+            if len(items) > done:
+                await ctl.execute(update(Job).where(Job.id == job_id).values(guidance_applied=len(items)))
+                await ctl.commit()
+                if new:
+                    await on_step_note({"kind": "steer", "tool": "styring", "ok": True, "note": new[-1][:200]})
+            return new
+
+        async def on_step_note(step: dict) -> None:
+            rec.steps.append({"at": datetime.now(timezone.utc).isoformat(), **step})
+            await persist(rec)
+
         async def runner(r: JobRecord, fb: str, should_stop, on_step) -> RunOutput:
             agent = AGENTS[r.agent]
             async with user_session(SessionLocal, user_id) as work:
                 work.info["job_id"] = job_id
+                if custom_mode:
+                    work.info["mode"] = custom_mode
                 lim = await limits_for(work, r.agent)
                 policy = await load_policy(work)
                 ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work,
@@ -157,8 +198,10 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                     memory_block = await memory_service.context_block(work, r.goal)
                 except Exception as e:  # noqa: BLE001
                     log.info("Hukommelse utilgængelig for job %s: %s", job_id, e)
-                task = r.goal if not fb else f"{r.goal}\n\n{fb}"
-                res = await run_agent(agent, task, [], ctx, tools, traced(llm_factory(work, r.agent), on_step, r.agent),
+                goal = with_instructions(r.goal, custom_name, custom_instr)
+                task = goal if not fb else f"{goal}\n\n{fb}"
+                llm = steerable(traced(llm_factory(work, r.agent), on_step, r.agent), pending_guidance)
+                res = await run_agent(agent, task, [], ctx, tools, llm,
                                       memory_block, None,
                                       policy.disabled_tools, max_steps=lim.max_steps, should_stop=should_stop,
                                       on_step=on_step)
@@ -182,7 +225,8 @@ def job_dict(j: Job, full: bool = True) -> dict:
          "max_attempts": j.max_attempts, "result": j.result, "error": j.error, "review": j.review,
          "pending_approvals": j.pending_approvals or [], "cancel_requested": j.cancel_requested,
          "created_at": j.created_at, "started_at": j.started_at, "finished_at": j.finished_at,
-         "terminal": j.status in S.TERMINAL}
+         "terminal": j.status in S.TERMINAL, "custom_agent_id": j.custom_agent_id,
+         "guidance": j.guidance or []}
     if full:
         d.update(steps=j.steps or [], log=j.log or [], timeout_s=j.timeout_s, qa=j.qa)
     return d

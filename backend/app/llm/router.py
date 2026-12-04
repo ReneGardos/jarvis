@@ -18,6 +18,14 @@ _DEEP = re.compile(r"\b(analys|strategi|strategy|sammenlign|compare|vurder|evalu
                    r"rapport|report|bevis|prove|step by step|trin for trin)\w*", re.I)
 
 
+# Tilstande som brugeren (eller en navngiven agent) kan vælge – som Atticus' "Billigst/Balanceret/Mest kapabel".
+MODES = {"cheap": "Billigst", "balanced": "Balanceret", "best": "Mest kapabel"}
+
+
+def normalize_mode(mode: str | None) -> str:
+    return mode if mode in MODES else "balanced"
+
+
 @dataclass
 class RouteDecision:
     spec: ModelSpec
@@ -51,7 +59,7 @@ def is_code_task(text: str) -> bool:
 def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spent: float,
            cloud_budget: float, forced: str | None = None, prefer_cloud: bool = False,
            history_len: int = 0, needs_tools: bool = False, doc_tokens: int = 0,
-           preferred_tier: str | None = None) -> RouteDecision:
+           preferred_tier: str | None = None, mode: str | None = None) -> RouteDecision:
     """available: nøgler 'provider:model' for modeller der svarer lige nu."""
     key = lambda m: f"{m.provider}:{m.model}"  # noqa: E731
     usable = [m for m in models if key(m) in available]
@@ -74,6 +82,20 @@ def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spe
     cloud = by_tier("cloud") if budget_ok else []
     # Billigste cloud først
     cloud.sort(key=lambda m: m.cost_in + m.cost_out)
+
+    # Tilstand: billigst = laveste pris (lokal først); mest kapabel = den stærkeste cloudmodel inden for budget.
+    # Pris bruges som mål for styrke, fordi den er kendt for alle modeller. Intern klassifikation (local_small) røres ikke.
+    mode = normalize_mode(mode)
+    if mode != "balanced" and preferred_tier != "local_small":
+        allowed = [m for m in usable if m.is_local or budget_ok]
+        if mode == "cheap" and allowed:
+            pick = min(allowed, key=lambda m: (0 if m.is_local else 1, m.cost_in + m.cost_out))
+            return RouteDecision(pick, c, "tilstand: billigst")
+        if mode == "best":
+            strongest = sorted(cloud, key=lambda m: (m.cost_in + m.cost_out, m.context_window), reverse=True)
+            group = strongest or by_tier("local_large") or allowed
+            if group:
+                return RouteDecision(group[0], c, "tilstand: mest kapabel")
 
     # Agentens foretrukne modelklasse respekteres – undtagen ved meget komplekse opgaver, hvor cloud vinder.
     # local_small bruges til intern klassifikation/udtræk og overstyres aldrig.

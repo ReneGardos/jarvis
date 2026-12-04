@@ -24,7 +24,17 @@ KINDS = {
     "daily_report": "Dagsrapport: dagens aftaler, opgaver, deadlines og forslag til plan",
     "url_check": "Tjek en webside og giv besked hvis den indeholder/ikke indeholder en tekst",
     "notify": "Send en fast påmindelse",
+    "agent_job": "Rutine: kør en agent-opgave (evt. med en af dine egne agenter) og send resultatet",
+    "web_watch": "Overvåg en webside og giv besked når indholdet ændrer sig",
+    "github_scout": "Find nye open source-projekter på GitHub der kan gøre Jarvis bedre",
 }
+
+
+def _skip(run, a, out: str) -> None:
+    """Kørsel uden noget at melde (fx ingen ændring på siden): gem status, send ingen notifikation."""
+    run.status, run.output = "ok", out
+    a.last_status, a.last_output, a.last_run_at = "ok", out, datetime.now(timezone.utc)
+    run.finished_at = a.last_run_at
 
 
 def validate_cron(expr: str) -> None:
@@ -46,6 +56,17 @@ async def build_daily_report(db) -> str:
     lines += ["", f"Deadlines de næste 3 dage ({len(soon)}):"] + [f"• {t.title} ({t.due_at.astimezone(TZ):%a %d.%m %H:%M})" for t in soon]
     lines += ["", "Top-prioriteter:"] + [f"• P{t.priority} {t.title}" for t in open_tasks[:5]]
     return "\n".join(lines)
+
+
+async def _github_token(db) -> str:
+    """Valgfri GitHub-nøgle (Secret 'github_token') giver højere grænser for søgning. Uden den bruges den offentlige."""
+    try:
+        from app.core.security import SecretVault
+        from app.db.models import Secret
+        row = await db.scalar(select(Secret).where(Secret.name == "github_token"))
+        return SecretVault(get_settings().master_key).decrypt(row.ciphertext) if row else ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 async def _owner_of(automation_id: int) -> int | None:
@@ -91,6 +112,46 @@ async def run_automation(automation_id: int) -> None:
                     run.finished_at = datetime.now(timezone.utc)
                     await db.commit()
                     return
+            elif a.kind == "agent_job":
+                from app.db.models import CustomAgent, Job
+                from app.orchestration import service as jobs
+                agent = cfg.get("agent", "")
+                if cfg.get("custom_agent_id"):
+                    ca = await db.get(CustomAgent, int(cfg["custom_agent_id"]))
+                    if not ca:
+                        raise ValueError("Den valgte agent findes ikke længere")
+                    agent = ca.base_agent
+                if not agent:
+                    raise ValueError("Rutinen mangler en agent")
+                lim = await jobs.limits_for(db, agent)
+                job = Job(goal=str(cfg.get("goal") or a.name)[:8000], agent=agent, timeout_s=lim.timeout_s,
+                          max_attempts=lim.max_attempts, qa=lim.qa, steps=[], log=[], pending_approvals=[],
+                          custom_agent_id=cfg.get("custom_agent_id"), guidance=[], guidance_applied=0)
+                db.add(job)
+                await db.commit()
+                done = await jobs.run_job(owner, job.id)
+                out = done.result if done.status == "succeeded" else f"Opgave #{done.id}: {done.status}. {done.error or done.result}"
+            elif a.kind == "web_watch":
+                from app.services import watch
+                from app.tools.web import fetch
+                page = await fetch(cfg["url"], max_chars=watch.MAX_KEEP)
+                a.config, msg = watch.check({**cfg, "url": cfg["url"]}, page["text"])
+                if not msg:
+                    _skip(run, a, "Ingen ændring" if cfg.get("last_hash") else "Overvågning startet – udgangspunkt gemt")
+                    await db.commit()
+                    return
+                out = msg
+            elif a.kind == "github_scout":
+                from app.services import scout
+                seen = set(cfg.get("seen") or [])
+                items = await scout.search(cfg.get("topics") or None, token=await _github_token(db),
+                                           min_stars=int(cfg.get("min_stars", 200)), limit=8, seen=seen)
+                a.config = {**cfg, "seen": (list(seen) + [i["name"] for i in items])[-400:]}
+                if not items:
+                    _skip(run, a, "Ingen nye projekter")
+                    await db.commit()
+                    return
+                out = scout.digest(items)
             elif a.kind == "agent_prompt":
                 from app.services.assistant import chat
                 conv = Conversation(title=f"⚙️ {a.name} {datetime.now(TZ):%d.%m %H:%M}", agent=cfg.get("agent", "main"))

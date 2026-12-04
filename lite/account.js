@@ -121,7 +121,7 @@ export const platform = {
   deleteSecret: (name) => api(`/api/secrets/${encodeURIComponent(name)}`, { method: "DELETE" }),
 };
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"],
+  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (valgfri – til spejderen)", "g"],
 ];
 
 export const JOB_STATUS = {
