@@ -18,6 +18,7 @@ import { createTools } from "./tools.js";
 import { buildProject } from "./orchestrator.js";
 import { renderShortcuts } from "./shortcuts-ui.js";
 import { renderMeeting } from "./meeting.js";
+import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
 import { api as serverApi, cachedUser, isConnected } from "./account.js";
 
 // ---------------- Synkronisering mellem enheder ----------------
@@ -58,6 +59,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
 function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEach((el) => { if (!el.dataset.painted) { el.innerHTML = ic(el.dataset.ic, el.classList.contains("ic") ? 22 : 24); el.dataset.painted = "1"; } }); }
 let tab = "home";
+export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
 
 // ---------------- Navigation ----------------
 const RENDER = { shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
@@ -585,6 +587,12 @@ function bestVoice(lang2) {
 
 export function speakText(text) {
   const clean = text.replace(/[#*_`>|~]/g, "").replace(/\s+/g, " ").trim().slice(0, 3000);
+  if (isNative()) {
+    // iOS-appen: brug telefonens bedste danske stemme. Returnerer et objekt med onend/onerror som Web Speech.
+    const u = { onend: null, onerror: null };
+    nativeSpeak(clean, state.settings.lang === "en" ? "en" : "da").then(() => u.onend?.(), () => u.onerror?.());
+    return u;
+  }
   const u = new SpeechSynthesisUtterance(clean);
   const lang2 = state.settings.lang === "en" ? "en" : "da";
   u.lang = state.settings.lang === "en" ? "en-GB" : "da-DK";
@@ -960,6 +968,17 @@ async function autoStartModel() {
   const wantsVoice = /voice/i.test(location.hash + location.search);
   try { go(wantsVoice ? "voice" : "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { startSync(); } catch (e) { console.warn("sync:", e); }
+  // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
+  try {
+    installNativeInbox({
+      go,
+      send: (text) => { const i = $("#input"), f = $("#composer"); if (!i || !f) return; i.value = text; f.requestSubmit(); },
+    });
+    if (isNative()) {
+      syncReminders(state.tasks);
+      saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
+    }
+  } catch (e) { console.warn("native:", e); }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));

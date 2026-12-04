@@ -4,7 +4,8 @@
 //  3) Lyden sendes til Groq Whisper på serveren → tekst → svar fra samme AI som chatten.
 //  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
 import { $, AGENTS, aiReady, esc, state, STT_API, stripActions, toast } from "./core.js";
-import { commandDeps, sendMessage, speakText } from "./app.js";
+import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
+import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 
 // Handlinger der ændrer noget, bekræftes kort før de udføres (som Atticus) – læsning udføres med det samme.
@@ -76,6 +77,7 @@ function pickMime() {
 
 // ---------- Lytte-loop: optag → stop ved stilhed → transskribér ----------
 function listen() {
+  if (isNative()) return listenNative();
   if (!V.on || V.speaking || !V.stream) return;
   setPhase("listening");
   V.chunks = [];
@@ -101,6 +103,22 @@ function listen() {
     V.ampRAF = requestAnimationFrame(tick);
   };
   V.ampRAF = requestAnimationFrame(tick);
+}
+
+// iOS-appen: talegenkendelse på selve telefonen (lyden forlader ikke enheden, ingen server-kald)
+async function listenNative() {
+  if (!V.on || V.speaking) return;
+  setPhase("listening"); startPulse();
+  let text = "";
+  try { text = (await nativeListen(state.settings.lang === "en" ? "en" : "da")) || ""; }
+  catch (e) { stopPulse(); toast(e.message || "Talegenkendelse fejlede"); return stopVoice(); }
+  stopPulse();
+  if (!V.on) return;
+  const h = $("#vHeard"); if (h) h.textContent = text ? "“" + text + "”" : "";
+  if (!text.trim()) { V.idle = (V.idle || 0) + 1; if (V.idle >= 3) return stopVoice(); return listen(); }   // 3× stilhed → stop
+  V.idle = 0;
+  setPhase("thinking");
+  await handle(text.trim());
 }
 
 async function transcribe(blob) {
@@ -138,6 +156,12 @@ async function handle(text) {
 
 export async function startVoice() {
   if (V.on) return;
+  if (isNative()) {
+    V.on = true; V.idle = 0; setPhase("listening");
+    await speak(state.settings.lang === "en" ? "Hi, I'm listening." : "Hej, jeg lytter.");
+    if (V.on) listen();
+    return;
+  }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     return toast("Denne browser understøtter ikke optagelse. Opdatér iOS/Chrome.");
   }
@@ -164,7 +188,7 @@ export function stopVoice() {
   cancelAnimationFrame(V.ampRAF); stopPulse();
   try { if (V.rec && V.rec.state !== "inactive") { V.rec.onstop = null; V.rec.stop(); } } catch {}
   V.rec = null;
-  try { speechSynthesis.cancel(); } catch {}
+  stopSpeaking(); if (isNative()) nativeStopListening();
   try { V.stream?.getTracks().forEach((t) => t.stop()); } catch {}
   try { V.ac?.close(); } catch {}
   V.stream = null; V.ac = null; V.analyser = null;
@@ -172,7 +196,7 @@ export function stopVoice() {
 }
 
 export function renderVoice() {
-  const ok = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  const ok = isNative() || !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   $("#view").innerHTML = `<div class="voice">
     <div class="jorb ${V.on ? "s-" + V.phase : "s-off"}" id="jorb" role="button" aria-label="Tal med Jarvis">
       <div class="ring r3"></div><div class="ring r2"></div><div class="ticks"></div><div class="ring r1"></div>

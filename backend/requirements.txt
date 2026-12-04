@@ -1,5 +1,7 @@
 # Basis – bruges både i skyen (Vercel) og selvhostet. Tunge lokale komponenter ligger i requirements-local.txt.
 fastapi==0.165.1
+# 1.46.0 ændrede _logs.get_logger og knækker FastAPIs indbyggede telemetri (dec. 2026)
+opentelemetry-api==1.45.3
 starlette==1.10.0
 uvicorn[standard]==0.55.0
 pydantic==2.14.4
