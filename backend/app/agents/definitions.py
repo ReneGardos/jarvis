@@ -45,7 +45,7 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              icon="briefcase"),
     AgentDef("marketing", "Marketing Agent", "Markedsføring, SEO, indhold og kampagner.",
              BASE + " Du er marketing- og SEO-specialist. Giv konkrete forslag til søgeord, indhold og kanaler.",
-             ["web_search", "fetch_url", "memory_search", "document_create"], icon="megaphone"),
+             ["web_search", "fetch_url", "seo_audit", "memory_search", "document_create"], icon="megaphone"),
     AgentDef("finance", "Finance Agent", "Budgetter, økonomiske analyser og beregninger.",
              BASE + " Du er økonomisk analytiker. Vis beregninger tydeligt. Du giver ikke investeringsrådgivning, men "
              "fakta og scenarier. Økonomiske handlinger må aldrig udføres uden godkendelse.",

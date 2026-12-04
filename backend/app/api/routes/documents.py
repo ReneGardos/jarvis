@@ -122,6 +122,26 @@ class ResearchIn(BaseModel):
     depth: str = "normal"  # normal / deep
 
 
+class SeoIn(BaseModel):
+    url: str
+
+
+@router.post("/seo/audit")
+async def seo_audit(body: SeoIn):
+    """SEO-tjek af en offentlig side. Interne adresser afvises (SSRF-værn)."""
+    from app.services.seo import audit
+    if len(body.url) > 2000:
+        raise HTTPException(400, "Adressen er for lang")
+    try:
+        return (await audit(body.url)).as_dict()
+    except PermissionError as e:
+        raise HTTPException(400, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    except Exception as e:  # noqa: BLE001 – netværksfejl forklares
+        raise HTTPException(502, f"Siden kunne ikke hentes: {type(e).__name__}") from None
+
+
 @router.post("/research")
 async def research(body: ResearchIn, db: AsyncSession = Depends(get_db)):
     agent = AGENTS["research"]
