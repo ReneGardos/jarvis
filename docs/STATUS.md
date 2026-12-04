@@ -12,11 +12,11 @@ Udvikling på `feat/jarvis3`; testede dele merges til `main` (PR #1 udgav app-de
 | 5 | Hukommelse og dokumenter: søgning uden vektordatabase, dubletter, godkendelse, eksport | ✅ i drift |
 | 6 | Udvikling/computerstyring i skyen | ⏳ ikke startet (sandkasse findes kun selvhostet) |
 | 7 | CAD: interaktiv plan-editor, glTF, BR18-kontroldatoer | ✅ udgivet |
-| 8 | Firma/sociale medier/SEO/medier | ⏳ ikke startet – kræver dine konti (OAuth) |
+| 8 | Firma/sociale medier/SEO/medier | 🟡 SEO-tjek i drift (app, server, marketing-agent); sociale medier kræver Renés konti (OAuth) |
 | 9 | Påmindelser og automationer i serverless (cron) | ✅ i drift 1×/døgn; hvert 15. min når CRON_SECRET er sat |
 | 10 | Sikkerhed: afhængighedsscanning, hemmelighedsscanning, opgraderinger | ✅ alle scanninger rene |
 
-Udgivet: appen (GitHub Pages, v51) og serveren (Vercel, Frankfurt). PR #1–#5 merget efter grøn CI.
+Udgivet: appen (GitHub Pages, v53) og serveren (Vercel, Frankfurt). PR #1–#8 merget efter grøn CI. Ejerpanel i appen til AI-nøgler; nødnulstilling af ejerens adgangskode via ADMIN_PASSWORD_RESET.
 
 **Mangler fra René:** `GROQ_API_KEY` på jarvis-backend (ellers kan server-agenterne ikke svare), `CRON_SECRET`
 (Vercel + GitHub) og `JARVIS_API_URL` (GitHub) for påmindelser hvert 15. minut, og skift af startadgangskoden.
