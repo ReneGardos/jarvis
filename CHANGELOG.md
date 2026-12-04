@@ -1,5 +1,12 @@
 # Changelog
 
+## Jarvis 3.3 (4. december 2026, app v60, migration 0011)
+
+- **Mail:** forbind Gmail, iCloud, one.com, Simply eller anden udbyder med en app-adgangskode (krypteret, testes før
+  den gemmes). Læs indbakken, søg, og tryk "Svar med Jarvis" for tre svarforslag i din stil; "Send svar" sender som
+  rigtigt svar i tråden efter bekræftelse. Personal Agent kan læse mail og foreslå afsendelse – altid med godkendelse.
+- **Home Assistant** via Jarvis til Mac: se status (uden godkendelse) og styr lys/varme/stik (med godkendelse).
+
 ## Jarvis 3.2 (4. december 2026, app v59, migration 0010)
 
 - **Computerstyring:** par en computer med en kode på 8 tegn; computeren får sin egen nøgle. Handlinger har

@@ -2,6 +2,7 @@
 // Jarvis kan ikke læse andre apps' beskeder på iPhone (Apple tillader det ikke) – derfor deler du beskeden ind,
 // via Del-menuen, udklipsholderen eller ved at indsætte den. Svaret kopieres eller åbnes direkte i SMS/Mail.
 import { $, $$, esc, generate, save, searchMemories, state, toast } from "./core.js";
+import { mail as mailApi } from "./account.js";
 
 export const TONES = {
   venlig: "venlig og imødekommende",
@@ -58,9 +59,10 @@ export function rememberExample(list, text) {
 export const smsLink = (body) => `sms:&body=${encodeURIComponent(body)}`;
 export const mailLink = (body) => `mailto:?body=${encodeURIComponent(body)}`;
 
-let pending = "";
-/** Andre dele af appen (Del-menu, Siri, widget) kan lægge en besked klar, før siden vises. */
-export function prefillReply(text) { pending = String(text || "").slice(0, 4000); }
+let pending = "", pendingMeta = null, meta = null;
+/** Andre dele af appen (Del-menu, Siri, widget, Mail) kan lægge en besked klar, før siden vises.
+ *  meta = { uid, to, subject, from } når beskeden er en mail, så svaret kan sendes direkte. */
+export function prefillReply(text, m = null) { pending = String(text || "").slice(0, 4000); pendingMeta = m; }
 
 export function renderReply(mount) {
   const s = state.settings;
@@ -80,8 +82,13 @@ export function renderReply(mount) {
       <button class="btn" type="submit" id="rGo">Lav svar</button>
     </form>
     <div id="rOut"></div>`;
-  pending = "";
-  let curTone = tone, curCh = channel;
+  pending = ""; meta = pendingMeta; pendingMeta = null;
+  let curTone = tone, curCh = meta ? "mail" : channel;
+  if (meta) {
+    $("#rFrom").value = meta.from || "";
+    $$("[data-ch]", mount).forEach((x) => x.classList.toggle("on", x.dataset.ch === "mail"));
+    mount.querySelector("h2").insertAdjacentHTML("afterend", `<div class="okbox">Svar på mail fra <b>${esc(meta.from || meta.to)}</b>: ${esc(meta.subject || "")}</div>`);
+  }
   $$("[data-tone]", mount).forEach((b) => (b.onclick = () => { curTone = b.dataset.tone; $$("[data-tone]", mount).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); }); }));
   $$("[data-ch]", mount).forEach((b) => (b.onclick = () => { curCh = b.dataset.ch; $$("[data-ch]", mount).forEach((x) => x.classList.toggle("on", x === b)); }));
   $("#rPaste").onclick = async () => {
@@ -116,7 +123,8 @@ function showReplies(replies, channel) {
       <div class="row">
         <button class="btn sm" data-copy="${i}" type="button">Kopiér</button>
         ${navigator.share ? `<button class="btn sub sm" data-share="${i}" type="button">Del</button>` : ""}
-        <a class="btn ghost sm" data-open="${i}" href="#">${channel === "mail" ? "Åbn i Mail" : "Åbn i Beskeder"}</a>
+${meta?.uid ? `<button class="btn sm" data-send="${i}" type="button">Send svar</button>` : `
+        <a class="btn ghost sm" data-open="${i}" href="#">${channel === "mail" ? "Åbn i Mail" : "Åbn i Beskeder"}</a>`}
       </div>
     </article>`).join("")}
     <p class="muted" style="font-size:12px">Du kan rette i forslaget før du kopierer. De svar du bruger, husker Jarvis lokalt, så stilen ligner dig mere.</p>`;
@@ -128,5 +136,15 @@ function showReplies(replies, channel) {
     used(t);
   }));
   $$("[data-share]", out).forEach((b) => (b.onclick = async () => { const t = text(b.dataset.share); try { await navigator.share({ text: t }); used(t); } catch {} }));
+  $$("[data-send]", out).forEach((b) => (b.onclick = async () => {
+    const t = text(b.dataset.send);
+    if (!confirm(`Send dette svar til ${meta.to}?\n\n${t.slice(0, 400)}`)) return;
+    b.disabled = true; b.textContent = "Sender…";
+    try {
+      await mailApi.send({ to: [meta.to], text: t, reply_to_uid: meta.uid });
+      used(t); toast("Svaret er sendt");
+      b.textContent = "Sendt ✓";
+    } catch (e) { toast(e.message, 6000); b.disabled = false; b.textContent = "Send svar"; }
+  }));
   $$("[data-open]", out).forEach((a) => (a.onclick = (e) => { e.preventDefault(); const t = text(a.dataset.open); used(t); location.href = channel === "mail" ? mailLink(t) : smsLink(t); }));
 }

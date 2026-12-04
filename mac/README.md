@@ -10,6 +10,7 @@ Et lille program til din Mac, der lader Jarvis se og styre den, fra appen, fra i
 | Skrive og taster | Skriv et svar, tryk cmd+s, kør en genvej fra Genveje-appen | Ja, i appen |
 | Terminal | Kør en kommando | **Slået fra som standard.** Når den er slået til: godkendelse i appen **og** et "Tillad" på Mac'en |
 | Billeder | Lav et billede lokalt med ComfyUI | Ja |
+| Smart home | "Hvad er temperaturen i stuen?", "Tænd lyset i køkkenet" (Home Assistant) | Læse: nej · Styre: ja |
 | "Hey Jarvis" | Håndfri tale på Mac'en, også offline | – |
 
 ## Installation (ca. 5 minutter)
@@ -55,6 +56,18 @@ Herefter starter Jarvis til Mac automatisk, når du logger ind. Appen viser Mac'
 | `comfy_url`, `comfy_checkpoint` | Lokal billedgenerering med ComfyUI. |
 
 Genstart efter ændringer: `launchctl unload ~/Library/LaunchAgents/dk.jarvis.mac.plist && launchctl load ~/Library/LaunchAgents/dk.jarvis.mac.plist`
+
+## Home Assistant (valgfrit)
+Mac'en er på dit hjemmenetværk, så Jarvis kan styre Home Assistant uden at åbne noget mod internettet.
+1. I Home Assistant: klik på dit navn → **Sikkerhed** → **Langtidsgyldige adgangstokens** → **Opret token**.
+2. Tilføj i `~/.jarvis-mac/config.json`:
+   ```json
+   "ha_url": "http://homeassistant.local:8123",
+   "ha_token": "dit-token"
+   ```
+3. Genstart Jarvis til Mac (se ovenfor). Spørg så Computer Agent: "Hvad er temperaturen i stuen?" eller "Sluk lyset i køkkenet".
+
+Handlinger som terminal-kommandoer, add-ons og genstart af Home Assistant er blokeret.
 
 ## Billeder med ComfyUI (valgfrit)
 Installér [ComfyUI Desktop](https://www.comfy.org/download) til Mac (Apple Silicon), og hent en model, fx SDXL. Lad ComfyUI køre, og bed så Jarvis: "lav et billede af …". Billederne gemmes i `~/Pictures/Jarvis`.

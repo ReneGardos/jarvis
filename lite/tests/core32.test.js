@@ -45,3 +45,13 @@ test("computer: parringskommando og tid siden", () => {
   assert.equal(ago("2026-12-04T19:00:00Z", now), "for 3 t. siden");
   assert.equal(ago(null, now), "aldrig");
 });
+
+import { when } from "../mail-ui.js";
+import { routeInbox } from "../native.js";
+test("mail: tidsvisning og mail-siden kan åbnes udefra", () => {
+  const now = new Date(2026, 11, 4, 15, 0);
+  assert.match(when(new Date(2026, 11, 4, 9, 15).toISOString(), now), /09[.:]15/);
+  assert.match(when(new Date(2026, 11, 1, 9, 15).toISOString(), now), /1\./);
+  assert.equal(when(null, now), "");
+  assert.deepEqual(routeInbox({ type: "open", text: "mail" }), { go: "mail" });
+});

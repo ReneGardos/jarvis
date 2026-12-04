@@ -126,6 +126,15 @@ export const devices = {
   log: (id) => api(`/api/devices/${id}/actions`),
   action: (aid) => api(`/api/device-actions/${aid}`),
 };
+export const mail = {
+  providers: () => api("/api/mail/providers"),
+  account: () => api("/api/mail/account"),
+  connect: (body) => api("/api/mail/account", { method: "PUT", body }),
+  disconnect: () => api("/api/mail/account", { method: "DELETE" }),
+  inbox: (q = "", unread = false) => api(`/api/mail/inbox?limit=25${unread ? "&unread=true" : ""}${q ? "&q=" + encodeURIComponent(q) : ""}`),
+  message: (uid) => api(`/api/mail/message/${encodeURIComponent(uid)}`),
+  send: (body) => api("/api/mail/send", { method: "POST", body: { ...body, confirm: true } }),
+};
 export const scout = (topics = "") => api("/api/scout" + (topics ? `?topics=${encodeURIComponent(topics)}` : ""));
 
 export const approvals = {
