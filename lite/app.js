@@ -7,6 +7,7 @@ import {
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
+import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
 import { renderVoice, stopVoice } from "./voice.js";
@@ -270,6 +271,7 @@ function currentConv() {
 }
 
 const STARTERS = {
+  manager: ["Opret kunden Byg ApS (CVR-opslag), planlæg hovedrengøring 10/12 på 4 timer og lav en fakturakladde à 375 kr./t", "Tegn en garage 6×8 m med saddeltag og beregn mængder og budget", "Lav en simpel hjemmeside til Success Cleaning med kontaktformular", "Lav et logo til Success Cleaning som SVG"],
   konstruktor: ["Hvad er kravet til U-værdi for ydervægge ved tilbygning?", "Hvor højt skal et værn ved en altan være?", "Lav en materialeliste til en 12 m² skillevæg", "Hvad skal jeg huske ved en tagudskiftning?"],
   personal: ["Planlæg min dag", "Hjælp mig med en svær beslutning", "Hvad husker du om mig?"],
   planning: ["Lav en ugeplan ud fra mine opgaver", "Hvad er mine vigtigste deadlines?"],
@@ -401,13 +403,22 @@ function renderChat() {
   const input = $("#input");
   input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !/Mobi/.test(navigator.userAgent)) { e.preventDefault(); submit(input.value); } });
-  $("#composer").onsubmit = (e) => { e.preventDefault(); llm.busy ? stopGenerating() : submit(input.value); };
+  $("#composer").onsubmit = (e) => { e.preventDefault(); if (isManagerActive()) { cancelManager(); toast("Stopper efter det aktuelle trin…"); return; } llm.busy ? stopGenerating() : submit(input.value); };
 
   async function submit(text) {
     text = text.trim();
     if (!text) return;
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     input.value = ""; input.style.height = "auto";
+    // JARVIS-manageren: autonom opgaveløsning (vælg "Jarvis Manager" eller skriv /auto foran opgaven)
+    if (agent === "manager" || /^\/auto\s+/i.test(text)) {
+      if (!canAgent("manager")) { toast("Du har ikke adgang til Jarvis Manager"); return; }
+      $("#sendBtn").innerHTML = `<span style="font-size:14px">■</span>`;
+      try { await runManagerInChat(text.replace(/^\/auto\s+/i, ""), conv, { onChange: () => { draw(); window.scrollTo(0, document.body.scrollHeight); } }); }
+      catch (e) { console.warn("manager:", e); toast("⚠️ " + (e.message || e)); }
+      finally { $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20)); draw(); window.scrollTo(0, document.body.scrollHeight); }
+      return;
+    }
     $("#sendBtn").innerHTML = `<span style="font-size:14px">■</span>`;
     let node;
     const img = pendingImg; pendingImg = null; $("#attach").innerHTML = "";
@@ -435,6 +446,7 @@ function renderChatAgain() { view().innerHTML = ""; renderChat(); }
 
 let _saveT;
 function bubble(m, i, conv) {
+  if (m.role === "run") { const v = (state.runs || []).find((r) => r.id === m.runId); if (v) return renderRunCard(v); const x = document.createElement("div"); x.className = "msg bot muted"; x.textContent = "(opgavekørsel ikke længere gemt)"; return x; }
   if (m.role === "calc") { const host = document.createElement("div"); inlineCalc(m.calc, host, (t) => { m.result = t; clearTimeout(_saveT); _saveT = setTimeout(() => save("conversations"), 400); }); return host.firstElementChild || host; }
   const el = document.createElement("div");
   el.className = "msg " + (m.role === "user" ? "user" : "bot");
@@ -901,5 +913,6 @@ async function autoStartModel() {
   const wantsVoice = /voice/i.test(location.hash + location.search);
   try { go(wantsVoice ? "voice" : "chat"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { paintIcons(); } catch {}
+  initManagerUI({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));
 })();

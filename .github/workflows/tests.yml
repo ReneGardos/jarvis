@@ -1,0 +1,31 @@
+# Kører alle testsuiter ved hvert push og pull request: Vercel-API'et, Lite-appen og backend-kernen.
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: API (sikkerhed, rate limiting, validering)
+        run: node --test tests/api.test.mjs
+      - name: Lite (beregnere, CAD, manager, værktøjer)
+        working-directory: lite
+        run: node --test tests/*.test.js
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Installer testafhængigheder
+        run: pip install -r backend/requirements-test.txt
+      - name: Pytest
+        working-directory: backend
+        run: python -m pytest -q

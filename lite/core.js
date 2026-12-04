@@ -42,7 +42,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -59,6 +59,8 @@ export const state = {
   conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [], folders: [],
   business: { customers: [], employees: [], jobs: [], invoices: [] },
   users: [],
+  cadProjects: [], // CAD "Byg projekt"-resultater (adskilt fra kodeværkstedets hjemmeside-projekter)
+  runs: [],        // JARVIS-managerens opgavekørsler (plan, trin, resultat)
 };
 const timers = {};
 export function save(key) {
@@ -77,6 +79,13 @@ export async function loadAll() {
     state.knowledge.unshift(...SEED.map((s) => ({ ...s, id: "seed-" + uid(), kind: "seed", createdAt: Date.now() })));
     state.settings.seedVersion = SEED_VERSION;
     save("knowledge"); save("settings");
+  }
+  // Migrering: ældre versioner gemte CAD-projekter i kodeværkstedets liste, hvilket ødelagde kodeværkstedet.
+  const misplaced = (state.projects || []).filter((p) => !p || typeof p.files !== "object" || p.files === null);
+  if (misplaced.length) {
+    state.cadProjects = [...misplaced.filter(Boolean), ...(state.cadProjects || [])];
+    state.projects = state.projects.filter((p) => p && typeof p.files === "object" && p.files !== null);
+    save("projects"); save("cadProjects");
   }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
@@ -194,7 +203,7 @@ export const STT_API = "https://jarvis-ai-steel-delta.vercel.app/api/stt";
 export const aiMode = () => state.settings.aiMode || "server"; // "server" (standard) | "local"
 export const aiReady = () => (aiMode() === "server" ? true : !!llm.engine);
 
-async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens = 1500, json = false } = {}) {
+async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens = 1500, json = false, tier } = {}) {
   llm.busy = true; $("#orb")?.classList.add("busy");
   const ctrl = new AbortController();
   llm._abort = ctrl;
@@ -203,7 +212,7 @@ async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens
   try {
     arm();
     const res = await fetch(CHAT_API, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, temperature, max_tokens, json }), signal: ctrl.signal });
+      body: JSON.stringify({ messages, temperature, max_tokens, json, ...(tier ? { tier } : {}) }), signal: ctrl.signal });
     if (!res.ok || !res.body) {
       let msg = "Serveren svarede " + res.status;
       try { const e = await res.json(); msg = e.detail || e.error || msg; } catch {}
@@ -291,6 +300,8 @@ const BASE = "Du er Jarvis, René Rasmus Nielsens personlige AI. Svar på dansk 
   "Opfind aldrig fakta, tal eller paragraffer – skeln mellem hvad du ved, hvad du antager, og hvad der skal undersøges. Spørg ikke om noget, der allerede er oplyst. " +
   "Brug ikke emojis i dine svar – hold en ren, professionel tone.";
 export const AGENTS = {
+  manager: { name: "Jarvis Manager", icon: "🧠", manager: true, useKnowledge: true,
+    system: BASE + " Du er JARVIS-manageren: du forstår komplekse opgaver, deler dem i trin og lader specialistagenter udføre dem med rigtige værktøjer." },
   konstruktor: { name: "Bygningskonstruktør", icon: "📐", useKnowledge: true, tasks: true, calc: true,
     system: BASE + " Du er en erfaren dansk bygningskonstruktør og tømrer. Du kender BR18, tømrerfaget, materialer, konstruktioner, " +
       "byggesagsforløb, mængdeberegning, tilbud og byggeledelse. Når du henviser til krav, så angiv paragraf og kilde fra vidensbasen. " +
@@ -427,9 +438,9 @@ export function saveProject(p) {
     const title = "Projekt: " + String(p.request || "bygning").slice(0, 90);
     const text = `Opgave: ${p.request}. Gulvareal ${q.footprintArea ?? "?"} m², tagareal ${q.roofArea ?? "?"} m², ydervæg ${q.extWallArea ?? "?"} m², ${q.windows ?? 0} vinduer, ${q.doors ?? 0} døre.`
       + (p.budget ? ` Vejledende total ${Math.round(p.budget.total || 0)} kr.` : "");
-    state.projects = state.projects || [];
-    state.projects.unshift({ id: uid(), request: p.request, quantities: q, budget: p.budget || null, model: p.model || null, createdAt: Date.now() });
-    save("projects");
+    state.cadProjects = state.cadProjects || [];
+    state.cadProjects.unshift({ id: uid(), request: p.request, quantities: q, budget: p.budget || null, model: p.model || null, createdAt: Date.now() });
+    save("cadProjects");
     state.knowledge.unshift({ id: uid(), kind: "fact", title: title.slice(0, 160), text, category: "Projekt", source: "Byg-projekt", createdAt: Date.now() });
     save("knowledge");
     return true;
@@ -439,7 +450,7 @@ export function saveProject(p) {
 // ---------------- Brugere & rettigheder ----------------
 // Alle funktioner/værktøjer der kan tildeles en bruger (id → label).
 export const TOOL_LABELS = {
-  tegning: "Tegning (CAD)", build: "Byg projekt", code: "Kode & web", know: "Viden", tasks: "Opgaver", firma: "Rengøring (administration)",
+  tegning: "Tegning (CAD)", build: "Alle beregnere", code: "Kode & web", know: "Viden", tasks: "Opgaver", firma: "Rengøring (administration)",
   uvaerdi: "U-værdi", trappe: "Trappe", materialer: "Materialer", dagslys: "Dagslys", ventilation: "Ventilation", co2: "CO₂-krav",
   rengtilbud: "Tilbud (rengøring)", rengtjek: "Tjekliste (rengøring)", adresse: "Adresse", vejr: "Vejr", research: "Undersøg", image: "Billede",
 };
@@ -454,3 +465,9 @@ export function canAgent(key) { if (isOwner()) return true; const u = activeUser
 export function allowedAgents() { if (isOwner()) return Object.keys(AGENTS); const u = activeUser(); return (u?.agents || []).filter((k) => AGENTS[k]); }
 export function switchUser(id) { state.settings.activeUser = id || null; save("settings"); }
 export function userLabel() { const u = activeUser(); return u ? u.name : (state.settings.profile?.navn?.split(" ")[0] || "Ejer"); }
+
+/** Baggrund til JARVIS-manageren: profil, relevante minder og viden – samme kilder som den almindelige chat. */
+export function managerContext(text) {
+  const sys = buildContext("manager", text, [], "").messages[0].content;
+  return sys.replace(AGENTS.manager.system, "").trim().slice(0, 5000);
+}

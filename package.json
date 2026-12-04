@@ -1,0 +1,10 @@
+{
+  "name": "jarvis",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:api && npm run test:lite",
+    "test:api": "node --test tests/api.test.mjs",
+    "test:lite": "cd lite && node --test tests/*.test.js"
+  }
+}
