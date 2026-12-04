@@ -94,3 +94,11 @@ test("agenter: sporing fordeler bredde efter varighed og markerer fejl", async (
   assert.equal(Math.round(r[1].left), 75);
   assert.equal(r[1].ok, false);
 });
+
+test("dashboard: opmærksomhed tæller ventende og aktive server-opgaver", async () => {
+  const { attention } = await import("../dashboard.js");
+  const a = attention([{ status: "waiting_approval" }, { status: "running" }, { status: "queued" }, { status: "succeeded" }]);
+  assert.equal(a.waiting.length, 1);
+  assert.equal(a.active.length, 2);
+  assert.deepEqual(attention(undefined), { waiting: [], active: [] });
+});
