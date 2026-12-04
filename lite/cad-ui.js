@@ -2,9 +2,11 @@
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTL, validateModel, wallGeom } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
+import { mountPlanEditor } from "./cad-editor-ui.js";
+import { toGLTF } from "./cad-edit.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
-let model = null, view3d = null;
+let model = null, view3d = null, editor = null, slowTimer = null;
 
 function getModel() {
   if (model) return model;
@@ -37,8 +39,8 @@ export function renderDrawing(host) {
   </div>
   <div id="cadEditor"></div>
   <div class="card"><div class="row"><b class="grow">2D plantegning</b>
-    <button class="btn sub sm" id="print2d">🖨 Print A3</button></div>
-    <canvas id="plan" style="width:100%;background:#fff;border-radius:10px;border:1px solid var(--line)"></canvas></div>
+    <button class="btn sub sm" id="print2d">Print / PDF (A3)</button></div>
+    <div id="planEditor"></div></div>
   <div class="card"><div class="row"><b class="grow">3D-model</b><span class="muted">træk for at dreje</span></div>
     <div id="view3d" style="width:100%;height:360px;border-radius:10px;overflow:hidden;background:#0f1218"></div></div>
   <div class="card"><h3 style="margin-top:0">Facader</h3>
@@ -57,6 +59,7 @@ export function renderDrawing(host) {
       <button class="btn sub" data-exp="ifc">⬇ IFC4 (Revit/BricsCAD BIM)</button>
       <button class="btn sub" data-exp="obj">⬇ OBJ (3D generelt)</button>
       <button class="btn sub" data-exp="stl">⬇ STL (3D-print)</button>
+      <button class="btn sub" data-exp="gltf">⬇ glTF (web, Blender, SketchUp)</button>
       <button class="btn sub" data-exp="mat">⬇ Materialeliste (CSV)</button>
     </div>
     <p class="muted" style="font-size:12px">DXF og IFC importeres i AutoCAD, Revit, BricsCAD og ArchiCAD. Modellen er et præcist udgangspunkt – kontrollér mål, bærende konstruktioner og BR18-krav før projektering.</p></div>`;
@@ -85,10 +88,12 @@ export function renderDrawing(host) {
       if (b.dataset.exp === "ifc") download(name + ".ifc", toIFC(m, { name: "Jarvis-projekt" }), "application/x-step");
       if (b.dataset.exp === "obj") download(name + ".obj", toOBJ(m), "text/plain");
       if (b.dataset.exp === "stl") download(name + ".stl", toSTL(m), "model/stl");
+      if (b.dataset.exp === "gltf") download(name + ".gltf", toGLTF(m), "model/gltf+json");
       if (b.dataset.exp === "mat") { const q = estimate(m); const rows = [["Post", "Mængde", "Enhed"], ["Gulvareal", q.footprintArea, "m2"], ["Tagareal", q.roofArea, "m2"], ["Ydervaeg netto", q.extWallArea, "m2"], ["Indervaeg netto", q.intWallArea, "m2"], ["Omkreds ydervaeg", q.perimeter, "m"], ["Vaegvolumen", q.wallVolume, "m3"], ["Slabareal", q.slabArea, "m2"], ["Vinduer", q.windows, "stk"], ["Vinduesareal", q.windowArea, "m2"], ["Dore", q.doors, "stk"], ["Dorareal", q.doorArea, "m2"]]; download(name + "-materialeliste.csv", rows.map((r) => r.join(";")).join("\n"), "text/csv"); }
       toast("Fil hentet ✓");
     } catch (err) { toast("⚠️ " + err.message); }
   });
+  editor = mountPlanEditor($("#planEditor"), { get: getModel, set: (m) => { setModel(m); refresh(true); } });
   refresh();
 }
 
@@ -139,13 +144,14 @@ function renderSection(m) {
   catch { host.innerHTML = `<div class="muted">Snit kunne ikke tegnes for denne model.</div>`; }
 }
 
-function refresh() {
+function refresh(fromEditor = false) {
   const m = getModel();
   const v = validateModel(m);
+  if (!fromEditor && editor) editor.external(m);
   drawPlan(m);
-  draw3d(m);
-  renderFacades(m);
-  renderSection(m);
+  // 3D, facader og snit er tunge: saml hurtige redigeringer til én opdatering
+  clearTimeout(slowTimer);
+  slowTimer = setTimeout(() => { const cur = getModel(); draw3d(cur); renderFacades(cur); renderSection(cur); }, fromEditor ? 350 : 0);
   const b = bounds(m);
   const area = Math.round((b.w / 1000) * (b.d / 1000));
   const q = estimate(m);
@@ -402,6 +408,8 @@ async function draw3d(m) {
   let THREE;
   try { THREE = await import(THREE_URL); } catch { host.innerHTML = `<div class="empty">3D kræver internet første gang.</div>`; return; }
   const { vertices: V, faces: F, groups, bounds: b } = mesh3d(m);
+  // Frigiv forrige visning: browsere tillader kun ~16 WebGL-kontekster ad gangen
+  if (view3d) { try { view3d.cleanup?.(); view3d.renderer.dispose(); view3d.renderer.forceContextLoss?.(); } catch {} view3d = null; }
   host.innerHTML = "";
   const w = host.clientWidth, h = 360;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f1218);
@@ -429,9 +437,12 @@ async function draw3d(m) {
   let az = -0.7, el = 0.5, dist = R * 1.8, drag = false, px = 0, py = 0;
   const update = () => { cam.position.set(cx + Math.cos(az) * Math.cos(el) * dist, Math.sin(el) * dist + m.wallHeight, -cy + Math.sin(az) * Math.cos(el) * dist); cam.lookAt(cx, m.wallHeight / 2, -cy); renderer.render(scene, cam); };
   renderer.domElement.addEventListener("pointerdown", (e) => { drag = true; px = e.clientX; py = e.clientY; });
-  addEventListener("pointerup", () => { drag = false; });
-  addEventListener("pointermove", (e) => { if (!drag) return; az -= (e.clientX - px) * 0.01; el = Math.max(0.05, Math.min(1.5, el + (e.clientY - py) * 0.01)); px = e.clientX; py = e.clientY; update(); });
+  const onUp = () => { drag = false; };
+  const onMove = (e) => { if (!drag) return; az -= (e.clientX - px) * 0.01; el = Math.max(0.05, Math.min(1.5, el + (e.clientY - py) * 0.01)); px = e.clientX; py = e.clientY; update(); };
+  addEventListener("pointerup", onUp);
+  addEventListener("pointermove", onMove);
   renderer.domElement.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.max(R * 0.6, Math.min(R * 5, dist * (1 + e.deltaY * 0.001))); update(); }, { passive: false });
   update();
-  view3d = { renderer };
+  view3d = { renderer, cleanup: () => { removeEventListener("pointerup", onUp); removeEventListener("pointermove", onMove);
+    scene.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); } };
 }
