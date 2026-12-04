@@ -1,5 +1,20 @@
 # Changelog
 
+## Jarvis 3.4 (5. december 2026, app v61)
+
+- **Styr alt fra chatten:** skriv fx “send mig et overblik hver hverdag kl. 7”, “tjek min mail”, “lav en agent der
+  skriver tilbud”, “åbn Spotify på min Mac” eller “læg et kort på forsiden med mine tilbudsopgaver”. Jarvis laver
+  handlingen som et kort i chatten. Læsning (mail, Mac-skærm) sker automatisk; alt der ændrer eller sender, kræver tryk
+  på Udfør – mail kræver også bekræftelse.
+- **Egne kort på forsiden:** note, tjekliste, links, live opgavefilter og nøgletal – lavet fra chatten, kan fjernes.
+- **Mine sider:** Jarvis kan lave hele sider (markdown, sikkert vist), som kan redigeres eller opdateres via chatten.
+- **Redigerbar forside:** træk og slip kort (mus og finger), skift bredde (S/M/L), fold sammen/ud, tag af og
+  tilføj igen, nye kort direkte fra menuen ▦ i topbjælken. **Symmetrisk** gitter eller **fri placering** hvor du vil
+  (med 8 px-net og bredde i hjørnet) – "Symmetrisk" rydder op igen. Egen opsætning for **mobil, iPad og computer**,
+  og du kan redigere de andre skærme med forhåndsvisning.
+- **Mobil:** ingen zoom ved indtastning på iPhone, docken skjules når tastaturet er oppe, søgefelt og
+  stryg-ned-for-at-lukke i Mere, større knapper, vandret rulning af genveje og brede tabeller.
+
 ## Jarvis 3.3 (4. december 2026, app v60, migration 0011)
 
 - **Mail:** forbind Gmail, iCloud, one.com, Simply eller anden udbyder med en app-adgangskode (krypteret, testes før

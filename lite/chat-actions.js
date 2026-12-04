@@ -1,0 +1,188 @@
+// Chatten som kontrolpanel: AI'en foreslår handlinger som JSON-blokke, og her bliver de til kort i chatten.
+// Læsning (fx "tjek min mail", "hvad har jeg åbent på Mac'en") udføres automatisk; alt der ændrer eller sender
+// noget, kræver et tryk på "Udfør" (og afsendelse af mail kræver også bekræftelse).
+import { esc, save, state, uid } from "./core.js";
+import { md } from "./md.js";
+import { cronFrom } from "./cron.js";
+import { upsertPage } from "./pages-ui.js";
+
+export const PAGES = { home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
+  computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider" };
+const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
+  github_scout: "GitHub-spejder", notify: "Påmindelse" };
+export const WIDGET_KINDS = ["note", "checklist", "links", "tasks", "stat"];
+
+/** Tilladte handlinger. auto = læser kun og udføres uden tryk. server = kræver login på Jarvis-serveren. */
+export const ACTIONS = {
+  task_create: { label: "Opret opgave", auto: false },
+  memory_save: { label: "Husk", auto: false },
+  knowledge_save: { label: "Tilføj til viden", auto: false },
+  open_page: { label: "Åbn side", auto: true },
+  widget_create: { label: "Nyt kort på forsiden", auto: false },
+  page_create: { label: "Ny side", auto: false },
+  routine_create: { label: "Ny rutine", auto: false, server: true },
+  agent_create: { label: "Ny agent", auto: false, server: true },
+  job_start: { label: "Start agent-opgave", auto: false, server: true },
+  mode_set: { label: "Skift model", auto: false, server: true },
+  mail_check: { label: "Tjek mail", auto: true, server: true },
+  mail_send: { label: "Send mail", auto: false, server: true },
+  mac: { label: "Mac", auto: false, server: true },
+};
+const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
+
+/** Beskrivelse af værktøjerne til systemprompten. Kort, så små modeller også kan følge den. */
+export const CONTROL_HELP = `Du kan styre Jarvis direkte. Skriv en JSON-blok pr. handling (brugeren trykker Udfør; læsning sker automatisk):
+\`\`\`json
+{"tool": "open_page", "page": "${Object.keys(PAGES).join("|")}"}
+\`\`\`
+Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":"memory_save","content":"…"} ·
+{"tool":"widget_create","title":"…","kind":"note|checklist|links|tasks|stat","text":"markdown (note)","items":["…"] (checklist/links: "Navn|side-eller-https-url"),"filter":"ord (tasks)","value":"…","label":"…" (stat)} ·
+{"tool":"page_create","title":"…","content":"markdown"} ·
+{"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
+{"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
+{"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
+{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
+{"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
+Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
+
+/** Finder handlinger i et svar (kun kendte værktøjer). Ren funktion. */
+export function parseControl(text) {
+  const out = [];
+  for (const m of String(text || "").matchAll(/```json\s*(\{[\s\S]*?\})\s*```/g)) {
+    try { const o = JSON.parse(m[1]); if (o && ACTIONS[o.tool]) out.push(o); } catch {}
+  }
+  return out;
+}
+
+/** Kort, menneskelig beskrivelse til kortet i chatten. Ren funktion. */
+export function describe(a) {
+  switch (a.tool) {
+    case "task_create": return `${a.title || "Opgave"}${a.due ? ` (${new Date(a.due).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" })})` : ""}`;
+    case "memory_save": return a.content || "";
+    case "knowledge_save": return a.title || "";
+    case "open_page": return PAGES[a.page] || a.page;
+    case "widget_create": return `${a.title || "Kort"} (${a.kind || "note"})`;
+    case "page_create": return a.title || "Side";
+    case "routine_create": return `${a.name || "Rutine"} – ${KINDS[a.kind] || a.kind}, ${scheduleText(a)}`;
+    case "agent_create": return `${a.name} (bygger på ${a.base_agent || "personal"})`;
+    case "job_start": return a.goal || "";
+    case "mode_set": return { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel" }[a.mode] || a.mode;
+    case "mail_check": return a.query ? `søg “${a.query}”` : a.unread ? "ulæste" : "seneste";
+    case "mail_send": return `til ${a.to}${a.subject ? ` – ${a.subject}` : ""}`;
+    case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
+    default: return "";
+  }
+}
+
+export function scheduleText(a) {
+  const t = a.time || "07:00";
+  return { weekdays: `hverdage kl. ${t}`, weekly: `hver uge kl. ${t}`, hourly: "hver time" }[a.freq] || `hver dag kl. ${t}`;
+}
+
+/** Bygger rutinen til serveren. Ren funktion (testes). */
+export function routineBody(a) {
+  const kind = KINDS[a.kind] ? a.kind : "notify";
+  const config = {};
+  if (kind === "agent_prompt") config.prompt = String(a.prompt || a.name || "");
+  if (kind === "agent_job") { config.goal = String(a.goal || a.prompt || a.name || ""); config.agent = a.agent || "planning"; }
+  if (kind === "web_watch") { config.url = String(a.url || ""); if (a.contains) config.contains = String(a.contains); }
+  if (kind === "github_scout" && Array.isArray(a.topics)) config.topics = a.topics.slice(0, 8);
+  if (kind === "notify") config.message = String(a.message || a.name || "");
+  return { name: String(a.name || KINDS[kind]).slice(0, 200), kind, enabled: true, config,
+    cron: cronFrom({ freq: a.freq || "daily", time: a.time || "07:00", weekday: a.weekday ?? 1 }) };
+}
+
+/** Normaliserer et kort til forsiden. Ren funktion. */
+export function widgetFrom(a) {
+  const kind = WIDGET_KINDS.includes(a.kind) ? a.kind : "note";
+  const items = (Array.isArray(a.items) ? a.items : String(a.items || "").split("\n")).map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
+  return { id: uid(), kind, title: String(a.title || "Mit kort").slice(0, 80), text: String(a.text || "").slice(0, 4000),
+    items: kind === "checklist" ? items.map((t) => ({ t: t.slice(0, 200), done: false })) : items.map((t) => t.slice(0, 300)),
+    filter: String(a.filter || "").slice(0, 60), value: String(a.value ?? "").slice(0, 40), label: String(a.label || "").slice(0, 80),
+    createdAt: Date.now() };
+}
+
+/** Link i et kort: "Navn|side" eller "Navn|https://…" → { name, page } / { name, url }. Ren funktion. */
+export function parseLink(s) {
+  const [name, target = name] = String(s).split("|").map((x) => x.trim());
+  if (/^https:\/\//i.test(target)) return { name, url: target };
+  return PAGES[target] ? { name, page: target } : { name, page: null };
+}
+
+/** Udfører en handling. deps: { go, applyAction, api: {automations, customAgents, jobs, mode, mail, devices}, isConnected }.
+ *  Returnerer { ok, text, html? }. */
+export async function runControl(a, deps) {
+  const spec = ACTIONS[a.tool];
+  if (!spec) return { ok: false, text: "Ukendt handling" };
+  if (spec.server && !deps.isConnected()) return { ok: false, text: "Log ind under Konto for at bruge dette" };
+  const api = deps.api;
+  switch (a.tool) {
+    case "task_create": case "memory_save": case "knowledge_save":
+      return { ok: true, text: deps.applyAction(a) };
+    case "open_page":
+      if (!PAGES[a.page]) return { ok: false, text: "Ukendt side" };
+      deps.go(a.page); return { ok: true, text: `Åbnede ${PAGES[a.page]}` };
+    case "widget_create": {
+      const w = widgetFrom(a);
+      state.settings.customWidgets = [...(state.settings.customWidgets || []), w].slice(-20); save("settings");
+      return { ok: true, text: `“${w.title}” er lagt på forsiden` };
+    }
+    case "page_create": {
+      const p = { id: uid(), title: String(a.title || "Ny side").slice(0, 80), content: String(a.content || "").slice(0, 20000), createdAt: Date.now() };
+      state.settings.customPages = upsertPage(state.settings.customPages, p).slice(-30); save("settings");
+      return { ok: true, text: `Siden “${p.title}” er oprettet under Mere → Mine sider`, pageId: p.id };
+    }
+    case "routine_create": {
+      const r = await api.automations.create(routineBody(a));
+      return { ok: true, text: `Rutinen “${r.name}” er slået til` };
+    }
+    case "agent_create": {
+      const r = await api.customAgents.create({ name: String(a.name || "Min agent").slice(0, 60), base_agent: a.base_agent || "personal",
+        instructions: String(a.instructions || "").slice(0, 6000), mode: ["cheap", "balanced", "best"].includes(a.mode) ? a.mode : "" });
+      return { ok: true, text: `Agenten “${r.name}” er oprettet` };
+    }
+    case "job_start": {
+      const j = await api.jobs.create(String(a.goal || ""), a.agent || "planning", true);
+      return { ok: j.status === "succeeded", text: j.status === "succeeded" ? "Agenten er færdig" : `Opgaven: ${j.status}${j.error ? " – " + j.error : ""}`,
+        html: j.result ? md(j.result) : "" };
+    }
+    case "mode_set": {
+      await api.mode.set(a.mode);
+      return { ok: true, text: `Model: ${describe(a)}` };
+    }
+    case "mail_check": {
+      const list = await api.mail.inbox(String(a.query || ""), !!a.unread);
+      return { ok: true, text: list.length ? `${list.length} mails` : "Ingen mails", mails: list.slice(0, 8) };
+    }
+    case "mail_send": {
+      const to = String(a.to || "").split(",").map((x) => x.trim()).filter(Boolean);
+      if (!to.length || !a.text) return { ok: false, text: "Mangler modtager eller tekst" };
+      if (!deps.confirm(`Send mail til ${to.join(", ")}?\n\n${String(a.text).slice(0, 400)}`)) return { ok: false, text: "Ikke sendt" };
+      await api.mail.send({ to, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" });
+      return { ok: true, text: "Mailen er sendt" };
+    }
+    case "mac": {
+      const devs = (await api.devices.list()).filter((d) => d.status === "active");
+      const d = devs.find((x) => x.online) || devs[0];
+      if (!d) return { ok: false, text: "Ingen Mac er forbundet – se Mere → Computer" };
+      const r = await api.devices.run(d.id, a.action, a.args || {});
+      const res = r.result || {};
+      const lines = [res.app && `Aktiv app: ${res.app}`, res.windows?.length && `Vinduer: ${res.windows.slice(0, 4).join(", ")}`,
+        res.apps && `Åbne apps: ${res.apps.join(", ")}`, res.text && `Tekst på skærmen: ${String(res.text).slice(0, 300)}…`,
+        res.entities && res.entities.slice(0, 10).map((e) => `${e.name}: ${e.state}`).join(" · ")].filter(Boolean);
+      return { ok: r.status === "done", text: r.status === "done" ? (lines.join("\n") || "Udført på " + d.name) : `${r.status}: ${r.error || ""}`,
+        image: res.image || null };
+    }
+  }
+  return { ok: false, text: "Ikke understøttet" };
+}
+
+/** Skal handlingen køre automatisk (kun læsning)? */
+export const isAuto = (a) => !!ACTIONS[a.tool]?.auto || (a.tool === "mac" && MAC_READ.has(a.action));
+
+/** HTML for et resultat (mails som knapper til svar-assistenten). */
+export function resultHtml(r) {
+  if (!r) return "";
+  const mails = (r.mails || []).map((m) => `<button class="mail-mini" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}</button>`).join("");
+  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${esc(r.text || "").replace(/\n/g, "<br>")}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+}
