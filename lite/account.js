@@ -112,6 +112,18 @@ export const admin = {
   setStatus: (id, status) => api(`/api/admin/users/${id}`, { method: "PATCH", body: { status } }),
 };
 
+// Kun for platformens ejer (super_admin): modeller og nøgler. Nøgler sendes krypteret til serveren og vises aldrig igen.
+export const platform = {
+  models: () => api("/api/models"),
+  testModel: (id) => api(`/api/models/${id}/test`, { method: "POST" }),
+  secrets: () => api("/api/secrets"),
+  setSecret: (name, value) => api("/api/secrets", { method: "PUT", body: { name, value } }),
+  deleteSecret: (name) => api(`/api/secrets/${encodeURIComponent(name)}`, { method: "DELETE" }),
+};
+export const KEY_PROVIDERS = [
+  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"],
+];
+
 export const JOB_STATUS = {
   queued: ["I kø", ""], running: ["Arbejder", "acc"], retrying: ["Prøver igen", "warn"], reviewing: ["Kvalitetstjek", "acc"],
   waiting_approval: ["Venter på dig", "warn"], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],

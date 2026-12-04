@@ -65,12 +65,59 @@ async function signedIn(u) {
       <div class="muted" style="font-size:12px;margin-top:8px">Server: ${esc(acc.backendUrl())}</div>
     </div>
     <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button></div>
+    ${u.role === "super_admin" ? `<h3>Server og modeller</h3><div class="card" id="accPlatform"><div class="muted">Henter…</div></div>` : ""}
     ${acc.isAdmin(u) ? `<h3>Konti der venter på godkendelse</h3><div class="card" style="padding:4px 16px" id="accPending"><div class="muted" style="padding:12px 0">Henter…</div></div>` : ""}`;
   $("#accOut").onclick = async () => { await acc.logout(); toast("Logget ud"); renderAccount(host, { go: nav }); };
   $("#toAgents").onclick = () => nav("agents");
   try { const fresh = await acc.refreshMe(); if (fresh.role !== u.role) return renderAccount(host, { go: nav }); }
   catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); return renderAccount(host, { go: nav }); } }
   if (acc.isAdmin(u)) loadPending();
+  if (u.role === "super_admin") loadPlatform();
+}
+
+async function loadPlatform() {
+  const el = $("#accPlatform");
+  if (!el) return;
+  let health, models, secrets;
+  try { [health, models, secrets] = await Promise.all([acc.health(), acc.platform.models(), acc.platform.secrets()]); }
+  catch (e) { el.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
+  const have = new Map(secrets.map((x) => [x.name, x]));
+  const usable = models.models.filter((m) => m.enabled && m.available);
+  el.innerHTML = `
+    <div class="readouts" style="margin-bottom:12px">
+      <div><dt>Database</dt><dd class="${health.database ? "ok-t" : "bad-t"}">${health.database ? "Forbundet" : "Fejl"}</dd></div>
+      <div><dt>Modeller klar</dt><dd class="${usable.length ? "ok-t" : "bad-t"}">${usable.length}</dd></div>
+    </div>
+    ${usable.length ? "" : `<div class="warnbox">Ingen AI-model er klar, så server-agenterne kan ikke svare endnu. Indtast en nøgle herunder.</div>`}
+    <div class="sub">Nøgler</div>
+    ${acc.KEY_PROVIDERS.map(([name, label, prefix]) => `<form class="keyrow" data-key="${name}">
+      <b>${label}</b>
+      ${have.has(name) ? `<span class="muted">${esc(have.get(name).masked)}</span><button class="btn ghost sm" type="button" data-del="${name}">Fjern</button>`
+        : `<input type="password" name="value" placeholder="${prefix}…" autocomplete="off" spellcheck="false" minlength="8" required aria-label="${label}-nøgle"><button class="btn sm" type="submit">Gem</button>`}
+    </form>`).join("")}
+    <div class="muted" style="font-size:12px;margin:4px 0 12px">Nøglen krypteres på serveren og kan ikke læses igen herfra.</div>
+    <div class="sub">Modeller</div>
+    ${models.models.filter((m) => m.enabled).map((m) => `<div class="item"><span class="st-light ${m.available ? "ok" : ""}" style="margin-top:7px"></span>
+      <div class="body"><b>${esc(m.model)}</b><div class="sub">${esc(m.provider)} · ${esc(m.tier)}${m.available ? "" : " · mangler nøgle eller forbindelse"}</div><div class="sub" id="mt-${m.id}"></div></div>
+      ${m.available ? `<button class="btn sub sm" data-test="${m.id}">Test</button>` : ""}</div>`).join("") || `<div class="empty">Ingen modeller slået til.</div>`}`;
+  el.querySelectorAll("form.keyrow").forEach((f) => (f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = f.querySelector("input").value.trim();
+    try { const r = await acc.platform.setSecret(f.dataset.key, v); toast(`Nøgle gemt – ${r.models_enabled} model(ler) slået til`); loadPlatform(); }
+    catch (x) { toast(x.message, 5000); }
+  }));
+  el.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Fjern nøglen? Modeller der bruger den, slås fra.")) return;
+    try { await acc.platform.deleteSecret(b.dataset.del); toast("Nøgle fjernet"); loadPlatform(); } catch (x) { toast(x.message, 5000); }
+  }));
+  el.querySelectorAll("[data-test]").forEach((b) => (b.onclick = async () => {
+    const out = $(`#mt-${b.dataset.test}`); b.disabled = true; out.textContent = "Tester…";
+    try {
+      const r = await acc.platform.testModel(+b.dataset.test);
+      out.innerHTML = r.ok ? `<span class="ok-t">Svarer (${r.ms} ms)</span>` : `<span class="bad-t">${esc(r.error)}</span>`;
+    } catch (x) { out.innerHTML = `<span class="bad-t">${esc(x.message)}</span>`; }
+    b.disabled = false;
+  }));
 }
 
 async function loadPending() {

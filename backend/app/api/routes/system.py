@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -170,8 +170,8 @@ class ModelIn(BaseModel):
 
 
 class SecretIn(BaseModel):
-    name: str
-    value: str
+    name: str = Field(pattern=r"^[a-z0-9_]{3,60}$")
+    value: str = Field(min_length=8, max_length=500)
 
 
 class ModelPrefs(BaseModel):
@@ -273,10 +273,13 @@ async def put_secret(body: SecretIn, db: AsyncSession = Depends(get_db)):
     if s:
         s.ciphertext = vault.encrypt(body.value)
     else:
-        db.add(Secret(name=body.name, ciphertext=vault.encrypt(body.value)))
+        db.add(Secret(name=body.name, ciphertext=vault.encrypt(body.value.strip())))
+    # Modeller der bruger nøglen slås til, og den cachede tilgængelighed nulstilles
+    res = await db.execute(ModelConfig.__table__.update().where(ModelConfig.secret_name == body.name).values(enabled=True))
     await db.commit()
+    registry._health.clear()
     await audit(db, "user", "security.secret_set", body.name)
-    return {"name": body.name, "masked": vault.mask(body.value)}
+    return {"name": body.name, "masked": vault.mask(body.value.strip()), "models_enabled": res.rowcount}
 
 
 @router.delete("/secrets/{name}", dependencies=[SUPER_ADMIN])
@@ -284,9 +287,28 @@ async def delete_secret(name: str, db: AsyncSession = Depends(get_db)):
     s = await db.scalar(select(Secret).where(Secret.name == name))
     if s:
         await db.delete(s)
+        await db.execute(ModelConfig.__table__.update().where(ModelConfig.secret_name == name).values(enabled=False))
         await db.commit()
+        registry._health.clear()
         await audit(db, "user", "security.secret_delete", name)
     return {"ok": True}
+
+
+@router.post("/models/{mid}/test", dependencies=[SUPER_ADMIN])
+async def test_model(mid: int, db: AsyncSession = Depends(get_db)):
+    """Et rigtigt, minimalt kald til modellen, så nøgle og forbindelse er bekræftet – ikke bare 'nøgle findes'."""
+    import time
+    spec = next((x for x in await registry.specs(db) if x.id == mid), None)
+    if not spec:
+        raise HTTPException(404, "Modellen findes ikke eller er slået fra")
+    t0 = time.perf_counter()
+    try:
+        res = await registry.chat(db, spec, [{"role": "user", "content": "Svar kun med ordet OK."}], agent="test")
+        return {"ok": True, "ms": round((time.perf_counter() - t0) * 1000), "reply": (res.text or "")[:40],
+                "model": spec.model}
+    except Exception as e:  # noqa: BLE001 – fejlen vises ærligt til administratoren
+        return {"ok": False, "ms": round((time.perf_counter() - t0) * 1000), "error": f"{type(e).__name__}: {str(e)[:300]}",
+                "model": spec.model}
 
 
 # ---------------- Automatiseringer ----------------
