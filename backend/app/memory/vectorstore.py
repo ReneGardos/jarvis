@@ -28,6 +28,15 @@ class VectorStore:
         self.headers = {"api-key": _s.qdrant_api_key} if _s.qdrant_api_key else {}
         self._dim: int | None = None
 
+    @property
+    def available(self) -> bool:
+        """I skyen (serverless) kører der ingen lokal Qdrant/Ollama – så springer vi vektorsøgning over
+        i stedet for at vente på en forbindelse der aldrig kommer."""
+        if not self.url:
+            return False
+        local = any(h in self.url for h in ("localhost", "127.0.0.1", "://qdrant"))
+        return not (_s.serverless and local)
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         from app.llm.registry import ollama
         # nomic-embed-text forventer task-præfikser

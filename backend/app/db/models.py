@@ -172,6 +172,9 @@ class Memory(Owned, Base, TimestampMixin):
     tags: Mapped[list] = mapped_column(JSON, default=list)
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     superseded_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 3.0: auto-udtrukne minder kan kræve godkendelse (pending) før assistenten bruger dem
+    status: Mapped[str] = mapped_column(String(12), default="active", server_default="active", index=True)
+    source: Mapped[str] = mapped_column(String(10), default="user", server_default="user")  # user / auto
 
 
 # ---------- Projekter, opgaver, kalender ----------
