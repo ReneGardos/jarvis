@@ -278,7 +278,8 @@ def test_login_rate_limit_is_active(users):
     async def scenario():
         DEFAULT_WINDOW.hits.clear()
         async with client() as c:
-            codes = [(await c.post("/api/auth/login", json={"email": "a@jarvis.test", "password": "Forkert-123456"})).status_code
-                     for _ in range(11)]
+            # Forskellige e-mails, så det er IP-loftet der måles – ikke kontolåsen (5 forsøg pr. konto)
+            codes = [(await c.post("/api/auth/login", json={"email": f"x{i}@jarvis.test", "password": "Forkert-123456"})).status_code
+                     for i in range(11)]
             assert codes[:10] == [401] * 10 and codes[10] == 429
     run(scenario())
