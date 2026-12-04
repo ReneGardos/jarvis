@@ -224,6 +224,11 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                 await check_reminders()
             except Exception as e:  # noqa: BLE001
                 out["reminders"] = f"fejl: {type(e).__name__}"
+            try:
+                from app.services.proactive import run_all as proactive
+                out["proactive"] = await proactive()
+            except Exception as e:  # noqa: BLE001
+                out["proactive"] = f"fejl: {type(e).__name__}"
             now = datetime.now(timezone.utc)
             rows = (await lock_db.execute(select(Automation.id, Automation.cron, Automation.last_run_at,
                                                  Automation.created_at).where(Automation.enabled.is_(True)))).all()

@@ -313,6 +313,39 @@ class DeleteAccountIn(BaseModel):
     password: str
 
 
+@router.get("/export", summary="Alle dine data som JSON (dataportabilitet, GDPR art. 20)")
+async def export_my_data(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Alt der ejes af brugeren – på tværs af alle tabeller med ejerskab. Tenant-laget sikrer at kun egne rækker
+    kommer med. Adgangskode-hash, tokens og systemhemmeligheder kommer aldrig med."""
+    from datetime import date, datetime
+    from decimal import Decimal
+
+    from app.db.models import Base
+    from app.db.tenant import Owned
+
+    def val(v):
+        if isinstance(v, (datetime, date)):
+            return v.isoformat()
+        if isinstance(v, Decimal):
+            return float(v)
+        if isinstance(v, bytes):
+            return None
+        return v
+
+    out = {"format": "jarvis-export", "version": 1, "exported_at": datetime.now().astimezone().isoformat(),
+           "account": {"email": user.email, "name": user.display_name, "role": user.role, "language": user.language,
+                       "timezone": getattr(user, "timezone", None), "created_at": val(getattr(user, "created_at", None))},
+           "data": {}}
+    for mapper in sorted(Base.registry.mappers, key=lambda m: m.class_.__tablename__):
+        cls = mapper.class_
+        if not issubclass(cls, Owned):
+            continue
+        rows = (await db.scalars(select(cls))).all()
+        cols = [c.key for c in mapper.column_attrs if not any(x in c.key for x in ("hash", "cipher", "secret", "token"))]
+        out["data"][cls.__tablename__] = [{k: val(getattr(r, k)) for k in cols} for r in rows]
+    return out
+
+
 @router.delete("/me", summary="Slet kontoen og ALLE dens data permanent")
 async def delete_me(body: DeleteAccountIn, response: Response, user: User = Depends(current_user),
                     db: AsyncSession = Depends(get_db)):

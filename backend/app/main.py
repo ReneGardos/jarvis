@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.routes import admin, auth, chat, cron, documents, jobs, memory, planning, system
+from app.api.routes import admin, auth, chat, cron, documents, jobs, memory, planning, push, sync, system
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 
@@ -27,8 +27,8 @@ async def bootstrap() -> None:
         import asyncio
         from app.db.migrate import run_migrations
         await asyncio.to_thread(run_migrations)
-    from app.db.bootstrap import bootstrap
-    await bootstrap(s)
+    from app.db.bootstrap import bootstrap as seed_platform
+    await seed_platform(s)
     from app.memory.vectorstore import vectors
     try:
         if vectors.available:          # i skyen er der ingen lokal Qdrant – spring ventetiden over
@@ -110,5 +110,5 @@ async def health():
     return status
 
 
-for r in (auth, admin, chat, memory, planning, documents, jobs, cron, system):
+for r in (auth, admin, chat, memory, planning, documents, jobs, cron, sync, push, system):
     app.include_router(r.router)

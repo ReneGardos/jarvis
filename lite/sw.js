@@ -1,6 +1,6 @@
 // Service worker: gør appen installérbar og brugbar offline. AI-modellerne caches af WebLLM/transformers selv.
-const CACHE = "jarvis-lite-v53";
-const SHELL = ["./", "index.html", "style.css", "app.js", "core.js", "build.js", "voice.js", "code.js", "cad.js", "cad-ui.js", "cad-edit.js", "cad-editor-ui.js", "orchestrator.js", "research.js", "functions.js", "icons.js", "calc.js", "search.js", "md.js", "selfedit.js", "business.js", "users.js", "brief.js", "manager.js", "tools.js", "manager-ui.js", "account.js", "account-ui.js", "dashboard.js", "agents-ui.js", "seo-ui.js", "knowledge/br18.js",
+const CACHE = "jarvis-lite-v55";
+const SHELL = ["./", "index.html", "style.css", "app.js", "core.js", "build.js", "voice.js", "code.js", "cad.js", "cad-ui.js", "cad-edit.js", "cad-editor-ui.js", "orchestrator.js", "research.js", "functions.js", "icons.js", "calc.js", "search.js", "md.js", "selfedit.js", "business.js", "users.js", "brief.js", "manager.js", "tools.js", "manager-ui.js", "account.js", "account-ui.js", "dashboard.js", "agents-ui.js", "seo-ui.js", "sync.js", "push.js", "knowledge/br18.js",
   "llm-worker.js", "asr-worker.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
@@ -19,4 +19,23 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
       const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); return r; })));
   }
+});
+
+// ---------------- Notifikationer (Web Push) ----------------
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Jarvis", body: e.data?.text() || "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Jarvis", {
+    body: d.body || "", tag: d.tag || undefined, data: { url: d.url || "./" },
+    icon: "icons/icon-192.png", badge: "icons/icon-192.png",
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const target = new URL(e.notification.data?.url || "./", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => c.url.startsWith(self.registration.scope));
+    if (open) { open.focus(); return open.navigate ? open.navigate(target).catch(() => open) : open; }
+    return self.clients.openWindow(target);
+  }));
 });
