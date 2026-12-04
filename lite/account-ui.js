@@ -2,6 +2,7 @@
 // kontoen giver server-agenter og senere synkronisering mellem enheder.
 import { $, $$, esc, toast } from "./core.js";
 import * as acc from "./account.js";
+import { onStatus, status as syncStatus } from "./sync.js";
 
 let host, nav, mode = "login", pending = null;
 
@@ -44,6 +45,7 @@ export function renderAccount(mount, { go }) {
       if (mode === "login") {
         const user = await acc.login(String(f.get("email")).trim(), String(f.get("password")));
         toast(`Logget ind som ${user.email}`);
+        import("./app.js").then((m) => m.syncNow()).catch(() => {});
         renderAccount(host, { go });
       } else {
         const r = await acc.register(String(f.get("email")).trim(), String(f.get("password")), String(f.get("name") || "").trim());
@@ -64,11 +66,39 @@ async function signedIn(u) {
       </div>
       <div class="muted" style="font-size:12px;margin-top:8px">Server: ${esc(acc.backendUrl())}</div>
     </div>
-    <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button></div>
+    <div class="card sync-card" id="accSync"></div>
+    <div class="card" id="accPush"><div class="muted">Henter…</div></div>
+    <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button>
+      <button class="btn ghost sm" id="accExport">Hent alle mine data</button></div>
     ${u.role === "super_admin" ? `<h3>Server og modeller</h3><div class="card" id="accPlatform"><div class="muted">Henter…</div></div>` : ""}
     ${acc.isAdmin(u) ? `<h3>Konti der venter på godkendelse</h3><div class="card" style="padding:4px 16px" id="accPending"><div class="muted" style="padding:12px 0">Henter…</div></div>` : ""}`;
   $("#accOut").onclick = async () => { await acc.logout(); toast("Logget ud"); renderAccount(host, { go: nav }); };
   $("#toAgents").onclick = () => nav("agents");
+  $("#accExport").onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const data = await acc.api("/api/auth/export");
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: `jarvis-data-${new Date().toISOString().slice(0, 10)}.json` });
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast("Dine data er hentet");
+    } catch (x) { toast(x.message, 5000); }
+    e.target.disabled = false;
+  };
+  const drawSync = (st) => {
+    const el = $("#accSync"); if (!el) return;
+    const when = st.last ? new Date(st.last).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "aldrig";
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>Synkronisering</b>
+      <div class="sub">${st.running ? "Synkroniserer…" : `Senest: ${esc(when)}`}${st.conflicts ? ` · ${st.conflicts} ændring(er) begge steder – den nyeste er beholdt` : ""}</div>
+      ${st.error ? `<div class="sub bad-t">${esc(st.error)}</div>` : ""}
+      ${st.skipped?.length ? `<div class="sub bad-t">For stor til at synkronisere: ${esc(st.skipped.join(", "))}</div>` : ""}</div>
+      <button class="btn sub sm" id="syncNow" ${st.running ? "disabled" : ""}>Synkronisér nu</button></div>
+      <div class="muted" style="font-size:12px;margin-top:6px">Opgaver, samtaler, viden, minder, firma og projekter følger med mellem dine enheder. Billeder i samtaler bliver på den enhed, de er taget på.</div>`;
+    $("#syncNow").onclick = async () => { const { syncNow } = await import("./app.js"); syncNow(); };
+  };
+  drawSync(syncStatus);
+  drawPush();
+  const off = onStatus((st) => { if (!$("#accSync")) return off(); drawSync(st); });
   try { const fresh = await acc.refreshMe(); if (fresh.role !== u.role) return renderAccount(host, { go: nav }); }
   catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); return renderAccount(host, { go: nav }); } }
   if (acc.isAdmin(u)) loadPending();
@@ -136,4 +166,32 @@ async function loadPending() {
 async function decide(id, status) {
   try { await acc.admin.setStatus(id, status); toast(status === "active" ? "Konto godkendt" : "Konto afvist"); loadPending(); }
   catch (e) { toast(e.message, 5000); }
+}
+
+
+async function drawPush() {
+  const el = $("#accPush");
+  if (!el) return;
+  const push = await import("./push.js");
+  const sup = push.support();
+  let sub = null, st = null;
+  try { sub = await push.currentSubscription(); st = await push.serverStatus(); } catch {}
+  const on = !!sub;
+  el.innerHTML = `<div class="row" style="justify-content:space-between"><div><b>Notifikationer</b>
+      <div class="sub">${on ? "Slået til på denne enhed" : sup.ok ? "Slået fra på denne enhed" : esc(sup.why)}${st?.devices?.length ? ` · ${st.devices.length} enhed(er) i alt` : ""}</div></div>
+      ${sup.ok ? `<button class="btn ${on ? "ghost" : ""} sm" id="pushToggle">${on ? "Slå fra" : "Slå til"}</button>` : ""}</div>
+    ${on && st ? `<div class="push-prefs">
+      <label><input type="checkbox" id="pBrief" ${st.brief ? "checked" : ""}> Morgenbrief (kl. 6–7, kun når der er noget)</label>
+      <label><input type="checkbox" id="pRem" ${st.reminders ? "checked" : ""}> Påmindelser når en opgaves frist er nået</label>
+      <button class="btn sub sm" id="pushTest">Send en test</button></div>` : ""}
+    <div class="muted" style="font-size:12px;margin-top:6px">Påmindelser sendes ca. hvert kvarter, når serverens tidsstyring er sat op – ellers én gang i døgnet.</div>`;
+  $("#pushToggle")?.addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try { on ? await push.disable() : await push.enable(); toast(on ? "Notifikationer slået fra" : "Notifikationer slået til"); }
+    catch (x) { toast(x.message, 6000); }
+    drawPush();
+  });
+  $("#pushTest")?.addEventListener("click", async () => { try { const r = await push.test(); toast(`Sendt til ${r.ok} af ${r.devices} enhed(er)`); } catch (x) { toast(x.message, 5000); } });
+  $("#pBrief")?.addEventListener("change", (e) => push.prefs({ brief: e.target.checked }).catch((x) => toast(x.message)));
+  $("#pRem")?.addEventListener("change", (e) => push.prefs({ reminders: e.target.checked }).catch((x) => toast(x.message)));
 }

@@ -1,0 +1,116 @@
+"""Web Push: kryptering (RFC 8291) bevist ved at dekryptere som browseren, VAPID-signatur verificeret,
+kun kendte push-tjenester, og morgenbrief/påmindelser ud fra synkroniserede app-data."""
+import base64
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+from app.services import webpush as W
+from app.services.brief import brief_text, due_reminders
+
+
+def test_encrypt_roundtrip_like_a_browser():
+    ua = ec.generate_private_key(ec.SECP256R1())
+    auth = os.urandom(16)
+    msg = json.dumps({"title": "Godmorgen", "body": "2 opgaver forfalder i dag – æøå"}).encode()
+    data = W.encrypt(msg, W.public_raw(ua), auth)
+    assert data[16:20] == (4096).to_bytes(4, "big") and data[20] == 65
+    assert W.decrypt(data, ua, auth) == msg
+    with pytest.raises(Exception):
+        W.decrypt(data, ua, os.urandom(16))                # forkert auth → kan ikke læses
+
+
+def test_vapid_header_is_valid_es256_jwt():
+    key = ec.generate_private_key(ec.SECP256R1())
+    h = W.vapid_header("https://fcm.googleapis.com/fcm/send/abc", key, now=1_800_000_000)
+    t, k = h.removeprefix("vapid t=").split(", k=")
+    head, body, sig = t.split(".")
+    claims = json.loads(W.b64u_dec(body))
+    assert claims["aud"] == "https://fcm.googleapis.com" and claims["exp"] == 1_800_000_000 + 43200
+    assert claims["sub"].startswith("mailto:")
+    raw = W.b64u_dec(sig)
+    der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    key.public_key().verify(der, f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))   # kaster hvis forkert
+    assert W.b64u_dec(k) == W.public_raw(key)
+
+
+def test_only_known_push_services():
+    assert W.allowed_endpoint("https://web.push.apple.com/QOk")
+    assert W.allowed_endpoint("https://fcm.googleapis.com/fcm/send/x")
+    assert W.allowed_endpoint("https://wns2-db5p.notify.windows.com/w/?token=x")
+    for bad in ("http://fcm.googleapis.com/x", "https://evil.com/fcm.googleapis.com", "https://fcm.googleapis.com.evil.com/",
+                "https://127.0.0.1/", "https://localhost/push"):
+        assert not W.allowed_endpoint(bad), bad
+    assert base64.urlsafe_b64encode(b"x")                    # sikrer import i miljøer uden base64-patches
+
+
+NOW = datetime(2026, 12, 4, 6, 30, tzinfo=timezone.utc)      # 07:30 dansk tid
+
+
+def test_brief_and_reminders_from_app_data():
+    tasks = [{"id": "1", "title": "Gammel", "due": "2026-12-01T10:00:00Z"},
+             {"id": "2", "title": "I dag", "due": "2026-12-04T15:00:00Z"},
+             {"id": "3", "title": "Færdig", "due": "2026-12-01T10:00:00Z", "done": True},
+             {"id": "4", "title": "Lige nu", "due": "2026-12-04T06:00:00Z"}]
+    jobs = [{"dato": "2026-12-04"}, {"dato": "2026-12-04", "status": "faktureret"}]
+    inv = [{"status": "sendt"}, {"status": "betalt"}]
+    assert brief_text(tasks, jobs, inv, NOW) == "1 opgave er overskredet, 2 forfalder i dag, 1 vagt i kalenderen og 1 ubetalt faktura."
+    assert brief_text([], [], [], NOW) is None
+    r = due_reminders(tasks, set(), NOW)
+    assert [t["id"] for t in r] == ["4"]                   # "Gammel" er > 24 t gammel; "I dag" er ikke nået endnu
+    assert due_reminders(tasks, {"4"}, NOW) == []           # sendes kun én gang
+    assert due_reminders(tasks, set(), NOW + timedelta(hours=9))[0]["id"] == "2"
+
+
+if os.environ.get("TEST_DATABASE_URL"):
+    from test_tenant_api import client, run, users  # noqa: E402,F401,F811
+
+    ENDPOINT = "https://fcm.googleapis.com/fcm/send/test-device"
+
+    def _sub():
+        ua = ec.generate_private_key(ec.SECP256R1())
+        return {"endpoint": ENDPOINT, "keys": {"p256dh": W.b64u(W.public_raw(ua)), "auth": W.b64u(os.urandom(16))},
+                "device": "iPhone"}
+
+    def test_subscribe_moves_device_and_proactive_sends(users, monkeypatch):
+        _, a, b = users
+        sent = []
+
+        async def fake_send(db, sub, title, body="", url="/jarvis/", tag=""):
+            sent.append((sub.endpoint, title, body))
+            return "ok"
+        monkeypatch.setattr(W, "send", fake_send)
+
+        async def scenario():
+            from app.services import proactive
+            async with client() as c:
+                k = (await c.get("/api/push/key", headers=a)).json()["key"]
+                assert len(W.b64u_dec(k)) == 65
+                assert (await c.get("/api/push/key", headers=b)).json()["key"] == k          # én servernøgle
+                bad = {**_sub(), "endpoint": "https://evil.example/push"}
+                assert (await c.post("/api/push/subscribe", json=bad, headers=a)).status_code == 400
+                assert (await c.post("/api/push/subscribe", json=_sub(), headers=a)).json() == {"ok": True}
+                assert len((await c.get("/api/push/status", headers=a)).json()["devices"]) == 1
+                # Samme browser logges ind som B → enheden tilhører nu B
+                assert (await c.post("/api/push/subscribe", json=_sub(), headers=b)).json() == {"ok": True}
+                assert (await c.get("/api/push/status", headers=a)).json()["devices"] == []
+                assert (await c.post("/api/push/test", headers=a)).status_code == 409
+                assert (await c.post("/api/push/test", headers=b)).json()["ok"] == 1
+                # Proaktivt: B har en opgave hvis frist lige er passeret
+                due = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+                await c.put("/api/sync/tasks", json={"base_rev": 0, "data": [{"id": "x1", "title": "Ring til kunden", "due": due}]},
+                            headers=b)
+                sent.clear()
+                r = await proactive.run_all()
+                assert r["users"] == 1 and r["reminders"] == 1
+                assert any("Ring til kunden" in s[2] for s in sent)
+                sent.clear()
+                assert (await proactive.run_all())["reminders"] == 0                       # ikke igen
+                await c.put("/api/push/prefs", json={"reminders": False, "brief": False}, headers=b)
+                assert (await c.get("/api/push/status", headers=b)).json()["reminders"] is False
+        run(scenario())

@@ -581,3 +581,4 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .seo-list.ok li { grid-template-columns: 14px 1fr; align-items: center; color: var(--text-dim); }
 .seo-list .badge { justify-self: start; }
 .seo-mini { font-variant-numeric: tabular-nums; font-size: 16px; }
+.push-prefs { display: grid; gap: 8px; margin-top: 10px; font-size: 13.5px; } .push-prefs .btn { justify-self: start; }

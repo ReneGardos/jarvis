@@ -86,6 +86,13 @@ async def notify(db: AsyncSession, title: str, body: str = "", level: str = "inf
     sent = {"dashboard": True}
     if "push" in channels:
         sent["push"] = await push(title, body, "high" if level == "urgent" else "default")
+        try:   # også til brugerens egne enheder (Web Push), hvis sessionen tilhører en bruger
+            from app.db.tenant import tenant_of
+            if tenant_of(db) is not None:
+                from app.services.webpush import send_to_user
+                sent["webpush"] = await send_to_user(db, title, body)
+        except Exception as e:  # noqa: BLE001
+            sent["webpush"] = f"fejl: {type(e).__name__}"
     if "email" in channels:
         sent["email"] = await email(title, body)
     return sent

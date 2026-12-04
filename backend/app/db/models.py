@@ -360,3 +360,27 @@ class DocumentChunk(Owned, Base):
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
     idx: Mapped[int] = mapped_column(Integer)
     content: Mapped[str] = mapped_column(Text)
+
+
+class SyncDoc(Owned, Base):
+    """Appens data pr. samling (opgaver, samtaler …) til synkronisering mellem enheder. rev tælles op ved hver
+    skrivning; en skrivning med forældet rev afvises (409), så klienten fletter og prøver igen."""
+    __tablename__ = "sync_docs"
+    __table_args__ = (UniqueConstraint("user_id", "collection", name="uq_sync_user_collection"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    collection: Mapped[str] = mapped_column(String(40))
+    rev: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[list] = mapped_column(JSON, default=list)
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PushSubscription(Owned, Base):
+    """En enheds abonnement på notifikationer (Web Push). Endpoint er unikt for enheden/browseren."""
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    device: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

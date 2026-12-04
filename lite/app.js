@@ -3,7 +3,7 @@ import { md } from "./md.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo,
-  canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel,
+  canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks,
   isStale,
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
@@ -12,6 +12,25 @@ import { renderDashboard } from "./dashboard.js";
 import { renderAgents } from "./agents-ui.js";
 import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
+import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
+import { api as serverApi, cachedUser, isConnected } from "./account.js";
+
+// ---------------- Synkronisering mellem enheder ----------------
+// Kun ejerens data synkroniseres (ikke lokale familieprofiler), og kun når der er logget ind på serveren.
+const SYNC_KEYS = new Set(Object.values(COLLECTIONS).map((c) => c.key));
+const syncDeps = () => ({ api: serverApi, state, save, isConnected: () => isConnected() && !activeUser(), userKey: cachedUser()?.email || "?" });
+export async function syncNow() {
+  const st = await syncAll(syncDeps());
+  if (st.changed && ["home", "tasks", "know", "firma", "agents"].includes(tab)) go(tab);
+  return st;
+}
+function startSync() {
+  saveHooks.add((key) => { if (SYNC_KEYS.has(key) && isConnected()) scheduleSync(syncDeps()); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
+  addEventListener("online", () => syncNow());
+  syncNow();
+}
+export { syncStatus };
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
@@ -918,6 +937,7 @@ async function autoStartModel() {
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
   const wantsVoice = /voice/i.test(location.hash + location.search);
   try { go(wantsVoice ? "voice" : "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  try { startSync(); } catch (e) { console.warn("sync:", e); }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));

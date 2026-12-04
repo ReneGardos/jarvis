@@ -1,0 +1,184 @@
+// Synkronisering mellem enheder via Jarvis-serveren.
+//
+// Tre-vejs-fletning pr. element: vi husker et "fingeraftryk" af hvert element ved sidste synkronisering (basis).
+// Så kan vi skelne "slettet her" fra "nyt derovre" og "ændret begge steder" – i stedet for at lade sidste skrivning
+// vinde blindt. Samtaler flettes som forening af beskeder, så ingen besked går tabt. Store vedhæftninger
+// (billeder som data-URL) bliver på enheden og sendes ikke til serveren.
+
+/** Samlinger der synkroniseres. Lokale indstillinger, lokale brugerprofiler (PIN-koder) og cache følger ikke med. */
+export const COLLECTIONS = {
+  tasks: { get: (s) => s.tasks, set: (s, v) => { s.tasks = v; }, key: "tasks" },
+  conversations: { get: (s) => s.conversations, set: (s, v) => { s.conversations = v; }, key: "conversations", kind: "conversation" },
+  memories: { get: (s) => s.memories, set: (s, v) => { s.memories = v; }, key: "memories" },
+  knowledge: { get: (s) => (s.knowledge || []).filter((k) => k.kind !== "seed"),
+    set: (s, v) => { s.knowledge = [...(s.knowledge || []).filter((k) => k.kind === "seed"), ...v]; }, key: "knowledge" },
+  projects: { get: (s) => s.projects, set: (s, v) => { s.projects = v; }, key: "projects" },
+  folders: { get: (s) => s.folders, set: (s, v) => { s.folders = v; }, key: "folders" },
+  cadProjects: { get: (s) => s.cadProjects, set: (s, v) => { s.cadProjects = v; }, key: "cadProjects" },
+  runs: { get: (s) => s.runs, set: (s, v) => { s.runs = v; }, key: "runs" },
+  "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
+  "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
+  "business.jobs": { get: (s) => s.business?.jobs, set: (s, v) => { s.business.jobs = v; }, key: "business" },
+  "business.invoices": { get: (s) => s.business?.invoices, set: (s, v) => { s.business.invoices = v; }, key: "business" },
+  profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
+    set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
+};
+
+// ---------------- rene hjælpere (testes i node) ----------------
+export function hash(v) {
+  const str = typeof v === "string" ? v : JSON.stringify(v, Object.keys(flatKeys(v)).sort());
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36) + ":" + str.length.toString(36);
+}
+function flatKeys(v, out = {}) {
+  if (v && typeof v === "object") for (const k of Object.keys(v)) { out[k] = 1; flatKeys(v[k], out); }
+  return out;
+}
+
+const BIG = 20000;
+/** Fjerner store data-URL'er (billeder) før afsendelse. Returnerer en kopi. */
+export function strip(item) {
+  if (!item || typeof item !== "object") return item;
+  if (Array.isArray(item)) return item.map(strip);
+  const out = {};
+  for (const [k, v] of Object.entries(item)) {
+    if (typeof v === "string" && v.length > BIG && v.startsWith("data:")) continue;
+    out[k] = v && typeof v === "object" ? strip(v) : v;
+  }
+  return out;
+}
+/** Sætter lokale store felter (fjernet af strip) tilbage på et element der kom fra serveren. */
+export function reattach(remote, local) {
+  if (!local || !remote || typeof remote !== "object" || typeof local !== "object") return remote;
+  if (Array.isArray(remote)) return remote;
+  const out = { ...remote };
+  for (const [k, v] of Object.entries(local)) {
+    if (!(k in out) && typeof v === "string" && v.length > BIG && v.startsWith("data:")) out[k] = v;
+  }
+  if (Array.isArray(remote.messages) && Array.isArray(local.messages)) {
+    const byKey = new Map(local.messages.map((m) => [msgKey(m), m]));
+    out.messages = remote.messages.map((m) => reattach(m, byKey.get(msgKey(m))));
+  }
+  return out;
+}
+
+export const idOf = (x) => (x && x.id != null ? String(x.id) : "h:" + hash(strip(x)));
+const stamp = (x) => +(x?.updatedAt || x?.updated || x?.ts || x?.createdAt || 0);
+const msgKey = (m) => `${m.ts || 0}|${m.role || ""}|${hash(String(m.content ?? "").slice(0, 2000))}`;
+
+/** Forening af beskeder (samme tidsstempel, rolle og indhold = samme besked), sorteret efter tid. */
+export function mergeMessages(a = [], b = []) {
+  const seen = new Map();
+  for (const m of [...a, ...b]) { const k = msgKey(m); if (!seen.has(k)) seen.set(k, m); }
+  return [...seen.values()].sort((x, y) => (x.ts || 0) - (y.ts || 0));
+}
+
+/**
+ * Tre-vejs-fletning.
+ * @param local   elementer på denne enhed
+ * @param remote  elementer på serveren
+ * @param base    { id: fingeraftryk } fra sidste synkronisering (tom første gang)
+ * @returns { items, base, conflicts }
+ */
+export function merge3(local = [], remote = [], base = {}, kind) {
+  const L = new Map(local.map((x) => [idOf(x), x]));
+  const R = new Map(remote.map((x) => [idOf(x), x]));
+  const order = [...L.keys(), ...[...R.keys()].filter((k) => !L.has(k))];
+  const items = [];
+  let conflicts = 0;
+  for (const id of order) {
+    const l = L.get(id), r = R.get(id), b = base[id];
+    const hl = l && hash(strip(l)), hr = r && hash(strip(r));
+    let pick;
+    if (l && r) {
+      if (hl === hr) pick = l;
+      else if (b && hl === b) pick = reattach(r, l);          // kun ændret derovre
+      else if (b && hr === b) pick = l;                       // kun ændret her
+      else {                                                  // ændret begge steder (eller ingen basis)
+        conflicts += b ? 1 : 0;
+        if (kind === "conversation") {
+          const newer = stamp(r) > stamp(l) ? reattach(r, l) : l;
+          pick = { ...newer, messages: mergeMessages(l.messages, reattach(r, l).messages) };
+        } else pick = stamp(r) > stamp(l) ? reattach(r, l) : l;
+      }
+    } else if (l) {
+      if (b && hl === b) continue;                            // slettet på en anden enhed, uændret her → slet
+      if (b) conflicts++;                                     // slettet derovre men ændret her → behold
+      pick = l;
+    } else {
+      if (b && hr === b) continue;                            // slettet her, uændret derovre → forbliv slettet
+      if (b) conflicts++;
+      pick = r;
+    }
+    items.push(pick);
+  }
+  const nb = {};
+  for (const x of items) nb[idOf(x)] = hash(strip(x));
+  return { items, base: nb, conflicts };
+}
+
+// ---------------- motor (browser) ----------------
+const SYNC_KEY = "jarvis_sync_meta";
+const readMeta = () => { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || "{}"); } catch { return {}; } };
+const writeMeta = (m) => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(m)); } catch {} };
+
+export const status = { running: false, last: readMeta().last || null, error: null, conflicts: 0, skipped: [] };
+const listeners = new Set();
+export const onStatus = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const emit = () => listeners.forEach((fn) => { try { fn(status); } catch {} });
+
+/**
+ * Synkroniserer alle samlinger. deps = { api, state, save, isConnected, userKey } så motoren kan testes.
+ * Én samling ad gangen; en 409 betyder at en anden enhed skrev imens → hent igen, flet, prøv igen (maks. 3 gange).
+ */
+export async function syncAll(deps) {
+  const { api, state, save, isConnected, userKey } = deps;
+  if (!isConnected() || status.running) return status;
+  status.running = true; status.error = null; status.conflicts = 0; status.skipped = []; emit();
+  const meta = readMeta();
+  const mine = (meta[userKey] ||= { base: {} });
+  const touched = new Set();
+  try {
+    for (const [name, c] of Object.entries(COLLECTIONS)) {
+      const local = (c.get(state) || []).filter(Boolean);
+      let remote = await api(`/api/sync/${name}`);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind);
+        status.conflicts += m.conflicts;
+        const changedRemote = hash(strip(m.items)) !== hash(strip(remote.data || []));
+        const changedLocal = hash(strip(m.items)) !== hash(strip(local));
+        if (changedRemote) {
+          try {
+            const r = await api(`/api/sync/${name}`, { method: "PUT", body: { base_rev: remote.rev, data: strip(m.items) } });
+            remote = { rev: r.rev, data: m.items };
+          } catch (e) {
+            if (e.status === 409) { remote = e.body; continue; }
+            if (e.status === 413) { status.skipped.push(name); break; }
+            throw e;
+          }
+        }
+        if (changedLocal) { c.set(state, m.items); touched.add(c.key); }
+        mine.base[name] = m.base;
+        break;
+      }
+    }
+    for (const k of touched) save(k, { fromSync: true });
+    status.changed = touched.size > 0;
+    status.last = Date.now();
+    meta.last = status.last;
+    writeMeta(meta);
+  } catch (e) {
+    status.error = e.message || String(e);
+  } finally {
+    status.running = false; emit();
+  }
+  return status;
+}
+
+let timer = null;
+/** Planlæg en synkronisering kort efter en ændring (samler mange hurtige ændringer til én). */
+export function scheduleSync(deps, ms = 4000) {
+  clearTimeout(timer);
+  timer = setTimeout(() => syncAll(deps), ms);
+}
