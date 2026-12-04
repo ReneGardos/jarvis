@@ -246,3 +246,8 @@ async def _now(ctx, a):
 from app.tools.browser import register_browser_tools  # noqa: E402
 
 browser = register_browser_tools(registry)
+
+# ---------------- Computerstyring (Jarvis til Mac) ----------------
+from app.tools.computer import register_computer_tools  # noqa: E402
+
+register_computer_tools(registry)

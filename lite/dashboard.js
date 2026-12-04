@@ -22,6 +22,9 @@ export function setAgentBadge(n) {
 }
 import { SPECIALISTS, SPECIALIST_SHORT } from "./manager.js";
 import { habitSuggestions, suggestionCards, wireSuggestions } from "./routines-ui.js";
+import { mountHud, ringFill } from "./hud.js";
+import { devices as serverDevices } from "./account.js";
+import { llm } from "./core.js";
 
 export const WIDGETS = {
   today: "I dag",
@@ -120,19 +123,24 @@ export function renderDashboard(mount, { go }) {
   let sugg = [];
   try { sugg = habitSuggestions(); } catch {}
   host.innerHTML = `
-    <section class="dash-head">
+    <section class="dash-head has-hud">
+      <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
+      <div class="dash-text">
       <div class="dash-date">${esc(date)}</div>
       <h1 class="dash-lead">${esc(h.lead)} <span>${esc(h.body)}</span></h1>
+      <div class="hud-legend" id="hudLegend"></div>
       <div class="dash-actions">
         <button class="btn sm" data-go="chat">Spørg Jarvis</button>
         <button class="btn sub sm" data-go="voice">Tal</button>
         <button class="btn sub sm" data-go="reply">Svar på besked</button>
         <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
       </div>
+      </div>
     </section>
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
     <div class="dash-grid">${l.order.filter((k) => editing || !l.hidden.has(k)).map((k) => panel(k, d, l)).join("")}</div>`;
   wire(l);
+  startHud();
   if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
   if (!editing && !l.hidden.has("server") && isConnected()) loadServer();
 }
@@ -236,4 +244,46 @@ function wire(l) {
   $$("[data-toggle]", host).forEach((b) => (b.onclick = () => {
     const k = b.dataset.toggle; l.hidden.has(k) ? l.hidden.delete(k) : l.hidden.add(k); saveLayout(l); renderDashboard(host, { go: nav });
   }));
+}
+
+
+// ---------------- Den neurale kerne ----------------
+let hud = null, hudTick = 0;
+
+/** Ringe: opgaver løst, Manager-trin løst, Mac online. Ren funktion af tilstanden. */
+export function hudRings(st, macOnline = null) {
+  const tasks = st.tasks || [];
+  const done = tasks.filter((t) => t.done).length;
+  const runs = (st.runs || []).flatMap((r) => r.steps || []);
+  const okSteps = runs.filter((x) => x.status === "done").length;
+  const rings = [
+    { label: "Opgaver løst", value: ringFill(done, tasks.length), text: tasks.length ? `${done}/${tasks.length} opgaver løst` : "Ingen opgaver" },
+    { label: "Agent-trin løst", value: ringFill(okSteps, runs.length), text: runs.length ? `${okSteps}/${runs.length} agent-trin` : "Ingen agent-kørsler" },
+  ];
+  if (macOnline != null) rings.push({ label: "Mac", value: macOnline ? 1 : 0, text: macOnline ? "Mac online" : "Mac offline" });
+  return rings;
+}
+
+function legend(rings) {
+  const el = $("#hudLegend");
+  if (el) el.innerHTML = rings.map((r) => `<span>${esc(r.text)}</span>`).join("");
+}
+
+function startHud() {
+  hud?.destroy(); clearInterval(hudTick);
+  const el = $("#dashHud");
+  if (!el) return;
+  let rings = hudRings(state);
+  hud = mountHud(el, { rings });
+  legend(rings);
+  hudTick = setInterval(() => {
+    if (!el.isConnected) { hud?.destroy(); hud = null; return clearInterval(hudTick); }
+    hud.setMode(llm.busy ? "busy" : "idle");
+  }, 400);
+  if (isConnected()) serverDevices.list().then((ds) => {
+    const active = ds.filter((d) => d.status === "active");
+    if (!active.length || !el.isConnected) return;
+    rings = hudRings(state, active.some((d) => d.online));
+    hud?.setRings(rings); legend(rings);
+  }).catch(() => {});
 }

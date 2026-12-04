@@ -1,0 +1,37 @@
+name: Jarvis til Mac
+
+on:
+  push:
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+  pull_request:
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python: ["3.9", "3.12"]     # 3.9 = Apples indbyggede Python på mange Macs
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Installér (som install.sh, uden autostart)
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet ".[screen]" pytest
+      - name: Tests
+        run: .venv/bin/pytest -q tests
+      - name: Rigtige macOS-kommandoer (røgtest)
+        run: |
+          .venv/bin/jarvis-mac status
+          .venv/bin/jarvis-mac test battery
+          .venv/bin/python -c "import Vision, Quartz; print('pyobjc Vision OK')"
