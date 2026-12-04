@@ -6,20 +6,20 @@ Udvikling på `feat/jarvis3`; testede dele merges til `main` (PR #1 udgav app-de
 |---|---|---|
 | 1 | Audit, roadmap, teknologibeslutninger | ✅ |
 | 2a–b | Flere brugere, roller, tenant-isolering, konto-flows | ✅ testet (Postgres i CI) |
-| 2c | Backend på Vercel + Neon | ⏳ projekt, nøgler, cron og migration klar; venter på database |
+| 2c | Backend på Vercel + Neon | ✅ i drift: https://jarvis-backend-gilt-seven.vercel.app (Frankfurt), migrationer 0001–0006 kørt, ejerkonto oprettet |
 | 3 | Kommandocentral (dashboard), agent-oversigt, konto i appen | ✅ udgivet 4. dec. (design tilpasses referencebillede når det kommer) |
-| 4 | Persistente agent-opgaver: timeout, retry, annullering, QA, genoptagelse, agent-registret | ✅ testet; aktiv når serveren kører |
-| 5 | Hukommelse: søgning uden vektordatabase, dubletter, godkendelse, eksport | ✅ testet; aktiv når serveren kører |
+| 4 | Persistente agent-opgaver: timeout, retry, annullering, QA, genoptagelse, agent-registret, sporing, forbrug pr. opgave, løkkeværn, godkendelser i appen | ✅ i drift – kræver en modelnøgle (GROQ_API_KEY) for at kunne svare |
+| 5 | Hukommelse og dokumenter: søgning uden vektordatabase, dubletter, godkendelse, eksport | ✅ i drift |
 | 6 | Udvikling/computerstyring i skyen | ⏳ ikke startet (sandkasse findes kun selvhostet) |
 | 7 | CAD: interaktiv plan-editor, glTF, BR18-kontroldatoer | ✅ udgivet |
 | 8 | Firma/sociale medier/SEO/medier | ⏳ ikke startet – kræver dine konti (OAuth) |
-| 9 | Påmindelser og automationer i serverless (cron) | ✅ testet; aktiv når serveren kører |
+| 9 | Påmindelser og automationer i serverless (cron) | ✅ i drift 1×/døgn; hvert 15. min når CRON_SECRET er sat |
 | 10 | Sikkerhed: afhængighedsscanning, hemmelighedsscanning, opgraderinger | ✅ alle scanninger rene |
 
-Udgivet: app-delen (GitHub Pages, v48). Ikke udgivet: serveren – den bygges automatisk først, når `DATABASE_URL` findes.
+Udgivet: appen (GitHub Pages, v51) og serveren (Vercel, Frankfurt). PR #1–#5 merget efter grøn CI.
 
-**Kendt begrænsning:** Vercel Deployment Protection på `jarvis-backend` står til "alle undtagen egne domæner". Den skal
-sættes til "kun preview", ellers afviser serveren appen.
+**Mangler fra René:** `GROQ_API_KEY` på jarvis-backend (ellers kan server-agenterne ikke svare), `CRON_SECRET`
+(Vercel + GitHub) og `JARVIS_API_URL` (GitHub) for påmindelser hvert 15. minut, og skift af startadgangskoden.
 
 ---
 

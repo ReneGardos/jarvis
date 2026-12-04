@@ -565,3 +565,5 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .attn span { color: var(--warn); font-size: 12.5px; flex: 0 0 auto; }
 .attn:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
 .dash-list .badge, .job-side .badge { white-space: nowrap; flex: 0 0 auto; }
+.keyrow { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.keyrow input { min-width: 0; }
