@@ -4,7 +4,26 @@
 //  3) Lyden sendes til Groq Whisper på serveren → tekst → svar fra samme AI som chatten.
 //  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
 import { $, AGENTS, aiReady, esc, state, STT_API, stripActions, toast } from "./core.js";
-import { sendMessage, speakText } from "./app.js";
+import { commandDeps, sendMessage, speakText } from "./app.js";
+import { parse as parseCommand, execute as execCommand } from "./commands.js";
+
+// Handlinger der ændrer noget, bekræftes kort før de udføres (som Atticus) – læsning udføres med det samme.
+const CONFIRM = new Set(["task", "remember", "done", "shortcut"]);
+const CONFIRM_MS = 2500;
+
+/** Viser den forståede kommando med nedtælling. Løser til true (udfør) eller false (annulleret). */
+function confirmCard(text) {
+  return new Promise((resolve) => {
+    const h = $("#vHeard"); if (!h) return resolve(true);
+    h.innerHTML = `<span class="vconfirm"><b>“${esc(text)}”</b><span class="vbar"><i style="animation-duration:${CONFIRM_MS}ms"></i></span>
+      <button class="btn ghost sm" id="vCancel" type="button">Annullér</button><button class="btn sm" id="vGo" type="button">Udfør nu</button></span>`;
+    let done = false;
+    const end = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v); };
+    const t = setTimeout(() => end(true), CONFIRM_MS);
+    $("#vCancel").onclick = () => end(false);
+    $("#vGo").onclick = () => end(true);
+  });
+}
 
 const V = {
   on: false, phase: "off", stream: null, ac: null, analyser: null, data: null,
@@ -101,6 +120,15 @@ async function transcribe(blob) {
 
 async function handle(text) {
   let answer = "";
+  const cmd = parseCommand(text, { shortcuts: state.settings.shortcuts || [] });
+  if (cmd && cmd.type !== "open") {
+    const go = !CONFIRM.has(cmd.type) || (await confirmCard(text));
+    answer = go ? (await execCommand(cmd, commandDeps({ speak: speakText }))).reply : "Annulleret.";
+    const a = $("#vAnswer"); if (a) a.textContent = answer;
+    await speak(answer);
+    if (V.on) listen();
+    return;
+  }
   if (!aiReady()) answer = state.settings.lang === "en" ? "The AI is not ready yet." : "AI'en er ikke klar endnu.";
   else { try { answer = await sendMessage(text); } catch (e) { answer = "Beklager, der opstod en fejl."; } }
   const a = $("#vAnswer"); if (a) a.textContent = stripActions(answer).slice(0, 2000);

@@ -3,6 +3,7 @@
 import { esc, extractMemories, generate, managerContext, save, state, toast, uid, download } from "./core.js";
 import { runTask, SPECIALISTS, RISK_LABEL } from "./manager.js";
 import { createTools } from "./tools.js";
+import { learnFromRun } from "./commands.js";
 import { buildProject } from "./orchestrator.js";
 
 const live = new Map(); // runId → { cancel, resolve }
@@ -87,6 +88,15 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
 
   Object.assign(view, { status: run.status, artifacts: run.artifacts || [], pending: null, endedAt: Date.now() });
   bot.content = run.status === "cancelled" ? "Opgaven blev stoppet. Det, der nåede at blive gjort, står i opgavekortet ovenfor." : run.answer;
+  // Lær opgaven som genvej, hvis alle trin var sikre, lokale handlinger og lykkedes – næste gang uden AI
+  try {
+    const learned = learnFromRun(text, run);
+    const list = (state.settings.shortcuts ||= []);
+    if (learned && !list.some((x) => x.trigger === learned.trigger)) {
+      list.push({ id: uid(), ...learned }); save("settings");
+      bot.content += "\n\n_Lært som genvej: skriver eller siger du præcis det samme igen, udføres det med det samme uden AI. Se Mere → Genveje._";
+    }
+  } catch {}
   if (!botShown) { conv.messages.push(bot); botShown = true; }
   save("runs"); save("conversations");
   onChange();

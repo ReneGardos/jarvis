@@ -79,7 +79,7 @@ test("motor: to enheder synkroniserer via en falsk server, inkl. 409 og sletning
     doc.rev++; doc.data = opts.body.data; return { rev: doc.rev };
   };
   const mk = () => ({ settings: { profile: { navn: "René" } }, tasks: [], conversations: [], memories: [], knowledge: [{ id: "s", kind: "seed" }],
-    projects: [], folders: [], cadProjects: [], runs: [], business: { customers: [], employees: [], jobs: [], invoices: [] } });
+    projects: [], folders: [], cadProjects: [], runs: [], meetings: [], business: { customers: [], employees: [], jobs: [], invoices: [] } });
   const phone = mk(), ipad = mk();
   phone.tasks.push({ id: "t1", title: "Ring" });
   const deps = (st, user) => ({ api, state: st, save: () => {}, isConnected: () => true, userKey: user });
@@ -94,6 +94,6 @@ test("motor: to enheder synkroniserer via en falsk server, inkl. 409 og sletning
   await syncAll(deps(ipad, "ipad"));
   await syncAll(deps(phone, "phone"));
   assert.deepEqual(phone.tasks.map((t) => t.id), ["fra-andet"]);
-  assert.equal(Object.keys(COLLECTIONS).length, 13);
+  assert.equal(Object.keys(COLLECTIONS).length, 14);
   assert.ok(!server.users && !server.settings);         // lokale profiler og indstillinger sendes ikke
 });

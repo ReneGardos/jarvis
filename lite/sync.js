@@ -16,6 +16,7 @@ export const COLLECTIONS = {
   folders: { get: (s) => s.folders, set: (s, v) => { s.folders = v; }, key: "folders" },
   cadProjects: { get: (s) => s.cadProjects, set: (s, v) => { s.cadProjects = v; }, key: "cadProjects" },
   runs: { get: (s) => s.runs, set: (s, v) => { s.runs = v; }, key: "runs" },
+  meetings: { get: (s) => s.meetings, set: (s, v) => { s.meetings = v; }, key: "meetings" },
   "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
   "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
   "business.jobs": { get: (s) => s.business?.jobs, set: (s, v) => { s.business.jobs = v; }, key: "business" },

@@ -42,7 +42,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -61,6 +61,7 @@ export const state = {
   users: [],
   cadProjects: [], // CAD "Byg projekt"-resultater (adskilt fra kodeværkstedets hjemmeside-projekter)
   runs: [],        // JARVIS-managerens opgavekørsler (plan, trin, resultat)
+  meetings: [],    // Møde-assistent: udskrift, noter, opsummering (lyd gemmes aldrig)
 };
 const timers = {};
 /** Lyttere der får besked når noget gemmes (bruges af synkroniseringen). */
