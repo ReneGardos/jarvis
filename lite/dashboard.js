@@ -1,6 +1,6 @@
 // Kommandocentral: overblik bygget KUN af rigtige data på enheden (+ serverens jobs når du er logget ind).
 // Ingen tal opfindes: mangler der data, vises en tom tilstand med en vej videre.
-import { $, $$, AGENTS, activeUser, esc, save, state, userLabel } from "./core.js";
+import { $, $$, AGENTS, activeUser, esc, save, state, toast, userLabel } from "./core.js";
 import { cachedUser, isConnected, jobs as serverJobs, JOB_STATUS } from "./account.js";
 
 /** Hvor mange server-opgaver kræver handling (venter på godkendelse) eller arbejder lige nu? */
@@ -26,7 +26,8 @@ import { mountHud, ringFill } from "./hud.js";
 import { devices as serverDevices } from "./account.js";
 import { llm } from "./core.js";
 import { md } from "./md.js";
-import { parseLink } from "./chat-actions.js";
+import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
+import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
 
 export const WIDGETS = {
   today: "I dag",
@@ -89,17 +90,21 @@ export function headline(d, name, hour) {
   return { lead, body: body.charAt(0).toUpperCase() + body.slice(1) + "." };
 }
 
-// ---------------- tilpasning pr. bruger ----------------
+// ---------------- tilpasning pr. bruger og skærmtype ----------------
 const layoutKey = () => activeUser()?.id || "owner";
-export function layout() {
-  const all = state.settings.dashboard || {};
-  const l = all[layoutKey()] || {};
-  const order = (l.order || []).filter((k) => WIDGETS[k]);
-  for (const k of DEFAULT_ORDER) if (!order.includes(k)) order.push(k);
-  return { order, hidden: new Set((l.hidden || []).filter((k) => WIDGETS[k])) };
+export const cwKey = (w) => "cw:" + w.id;
+const customOf = (key) => (state.settings.customWidgets || []).find((w) => cwKey(w) === key);
+export function allKeys() { return [...Object.keys(WIDGETS), ...(state.settings.customWidgets || []).map(cwKey)]; }
+const titleOf = (k) => WIDGETS[k] || customOf(k)?.title || k;
+let editDevice = null;                       // hvilken skærmtype der redigeres (null = den du sidder på)
+const screenDevice = () => deviceOf(typeof window !== "undefined" ? window.innerWidth : 1200);
+const curDevice = () => editDevice || screenDevice();
+export function layout(device = curDevice()) {
+  return normalize((state.settings.dashboard || {})[layoutKey()], allKeys(), device);
 }
-function saveLayout(l) {
-  state.settings.dashboard = { ...(state.settings.dashboard || {}), [layoutKey()]: { order: l.order, hidden: [...l.hidden] } };
+function saveLayout(l, device = curDevice()) {
+  const all = state.settings.dashboard || {};
+  state.settings.dashboard = { ...all, [layoutKey()]: store(all[layoutKey()], device, l) };
   save("settings");
 }
 export function moveWidget(order, key, dir) {
@@ -120,6 +125,7 @@ export function renderDashboard(mount, { go }) {
   const name = (state.settings.profile?.navn || "").split(" ")[0];
   const h = headline(d, activeUser() ? userLabel() : name, now.getHours());
   const l = layout();
+  if (!editing) editDevice = null;
   const raw = now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
   const date = raw.charAt(0).toUpperCase() + raw.slice(1);
   let sugg = [];
@@ -140,23 +146,46 @@ export function renderDashboard(mount, { go }) {
       </div>
     </section>
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
-    ${customWidgetsHtml()}
-    <div class="dash-grid">${l.order.filter((k) => editing || !l.hidden.has(k)).map((k) => panel(k, d, l)).join("")}</div>`;
+    ${editing ? editBar(l) : ""}
+    <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
+      <div class="dash-grid ${l.mode === "free" ? "free" : ""}" id="dashGrid" data-cols="${COLS[curDevice()]}">
+        ${l.order.filter((k) => !l.hidden.includes(k)).map((k) => panel(k, d, l)).join("")}</div></div>`;
   wire(l);
   startHud();
   wireCustomWidgets(() => renderDashboard(host, { go }));
   if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
-  if (!editing && !l.hidden.has("server") && isConnected()) loadServer();
+  if (!editing && !l.hidden.includes("server") && isConnected()) loadServer();
+  if (l.mode === "free") requestAnimationFrame(() => fitFree(l));
 }
 
 function panel(key, d, l) {
-  const hidden = l.hidden.has(key);
+  const collapsed = l.collapsed.includes(key);
+  const size = clampSize(l.size[key] || (key === "agents" || key === "runs" ? 2 : 1), COLS[curDevice()]);
+  const free = l.mode === "free" && l.pos[key];
+  const style = free ? `style="left:${l.pos[key].x}%;top:${l.pos[key].y}px;width:${l.pos[key].w}%"` : `style="grid-column:span ${size}"`;
+  const body = WIDGETS[key] ? BODY[key](d) : widgetBody(customOf(key) || {});
   const tools = editing ? `<div class="dash-tools">
-      <button class="x" data-move="${key}" data-dir="-1" aria-label="Flyt op">↑</button>
-      <button class="x" data-move="${key}" data-dir="1" aria-label="Flyt ned">↓</button>
-      <button class="btn ghost sm" data-toggle="${key}">${hidden ? "Vis" : "Skjul"}</button></div>` : "";
-  return `<section class="dash-panel p-${key} ${hidden ? "is-hidden" : ""}" data-w="${key}">
-    <header><h2>${WIDGETS[key]}</h2>${tools}</header>${hidden ? `<div class="muted">Skjult</div>` : BODY[key](d)}</section>`;
+      <button class="x" data-move="${esc(key)}" data-dir="-1" aria-label="Flyt ${esc(titleOf(key))} frem" type="button">↑</button>
+      <button class="x" data-move="${esc(key)}" data-dir="1" aria-label="Flyt ${esc(titleOf(key))} tilbage" type="button">↓</button>
+      ${l.mode === "grid" && COLS[curDevice()] > 1 ? `<button class="x size" data-size="${esc(key)}" aria-label="Skift bredde (nu ${size})" type="button">${["", "S", "M", "L"][size]}</button>` : ""}
+      <button class="x" data-hide="${esc(key)}" aria-label="Tag ${esc(titleOf(key))} af forsiden" type="button">×</button></div>` : "";
+  return `<section class="dash-panel p-${esc(key.replace(":", "-"))} ${collapsed ? "is-collapsed" : ""} ${free ? "is-free" : ""}" data-w="${esc(key)}" ${style}>
+    <header ${editing ? `class="grip" data-grip="${esc(key)}" title="Træk for at flytte"` : ""}>
+      <button class="fold" data-fold="${esc(key)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Fold ud" : "Fold sammen"}: ${esc(titleOf(key))}" type="button">${collapsed ? "▸" : "▾"}</button>
+      <h2>${esc(titleOf(key))}</h2>${tools}</header>
+    ${collapsed ? "" : `<div class="dash-body">${body}</div>`}
+    ${editing && l.mode === "free" ? `<span class="resize" data-resize="${esc(key)}" aria-hidden="true"></span>` : ""}</section>`;
+}
+
+function editBar(l) {
+  const dev = curDevice();
+  return `<div class="dash-editbar card" role="toolbar" aria-label="Redigér forsiden">
+    <div class="segment" role="tablist" aria-label="Skærm">${Object.entries(DEVICES).map(([k, v]) => `<button type="button" data-dev="${k}" class="${k === dev ? "on" : ""}">${v}</button>`).join("")}</div>
+    <div class="segment" role="radiogroup" aria-label="Placering">
+      <button type="button" data-lmode="grid" class="${l.mode === "grid" ? "on" : ""}">Symmetrisk</button>
+      <button type="button" data-lmode="free" class="${l.mode === "free" ? "on" : ""}">Fri placering</button></div>
+    <span class="muted" style="font-size:12px">Træk i kortenes top for at flytte${l.mode === "free" ? ", træk i hjørnet for bredde" : ""}.</span>
+  </div>`;
 }
 
 const BODY = {
@@ -238,18 +267,174 @@ async function loadServer() {
   }
 }
 
+function redraw() { renderDashboard(host, { go: nav }); }
+
 function wire(l) {
   $$("[data-go]", host).forEach((b) => (b.onclick = () => nav(b.dataset.go)));
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
-  $("#dashEdit").onclick = () => { editing = !editing; renderDashboard(host, { go: nav }); };
-  $$("[data-move]", host).forEach((b) => (b.onclick = () => {
-    l.order = moveWidget(l.order, b.dataset.move, +b.dataset.dir); saveLayout(l); renderDashboard(host, { go: nav });
+  $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
+  $$("[data-fold]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); l.collapsed = toggleIn(l.collapsed, b.dataset.fold); saveLayout(l); redraw(); }));
+  if (!editing) return;
+  $$("[data-move]", host).forEach((b) => (b.onclick = () => { l.order = moveWidget(l.order, b.dataset.move, +b.dataset.dir); saveLayout(l); redraw(); }));
+  $$("[data-size]", host).forEach((b) => (b.onclick = () => {
+    const k = b.dataset.size, cols = COLS[curDevice()];
+    l.size[k] = (clampSize(l.size[k] || 1, cols) % cols) + 1; saveLayout(l); redraw();
   }));
-  $$("[data-toggle]", host).forEach((b) => (b.onclick = () => {
-    const k = b.dataset.toggle; l.hidden.has(k) ? l.hidden.delete(k) : l.hidden.add(k); saveLayout(l); renderDashboard(host, { go: nav });
+  $$("[data-hide]", host).forEach((b) => (b.onclick = () => { l.hidden = toggleIn(l.hidden, b.dataset.hide); saveLayout(l); redraw(); toast("Taget af – tilføj det igen fra menuen ▦ øverst"); }));
+  $$("[data-dev]", host).forEach((b) => (b.onclick = () => { editDevice = b.dataset.dev === screenDevice() ? null : b.dataset.dev; redraw(); }));
+  $$("[data-lmode]", host).forEach((b) => (b.onclick = () => setMode(l, b.dataset.lmode)));
+  const grid = $("#dashGrid");
+  $$("[data-grip]", host).forEach((h) => h.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || e.target.closest("button")) return;
+    l.mode === "free" ? dragFreeStart(e, l, h.dataset.grip, grid) : dragGridStart(e, l, h.dataset.grip, grid);
   }));
+  $$("[data-resize]", host).forEach((r) => r.addEventListener("pointerdown", (e) => resizeStart(e, l, r.dataset.resize, grid)));
 }
 
+function setMode(l, mode) {
+  if (mode === l.mode) return;
+  if (mode === "free") {
+    const grid = $("#dashGrid"), box = grid.getBoundingClientRect(), rects = {};
+    $$(".dash-panel", grid).forEach((p) => { const r = p.getBoundingClientRect(); rects[p.dataset.w] = { left: r.left - box.left, top: r.top - box.top, width: r.width }; });
+    Object.assign(l, freeFromRects(l, rects, box.width));
+  } else Object.assign(l, symmetric(l));
+  saveLayout(l); redraw();
+  toast(mode === "free" ? "Fri placering – træk kortene hvorhen du vil" : "Symmetrisk – kortene passer i gitteret");
+}
+
+/** Ny rækkefølge efter et drop: de synlige kort som på skærmen, skjulte kort bagefter. Ren funktion. */
+export function orderAfterDrop(onScreen, order) {
+  const shown = onScreen.filter(Boolean);
+  return [...shown, ...order.filter((k) => !shown.includes(k))];
+}
+
+/** Symmetrisk: kortet følger fingeren, og de andre rykker sig når det slippes over dem. */
+function dragGridStart(e, l, key, grid) {
+  const el = grid.querySelector(`[data-w="${CSS.escape(key)}"]`);
+  if (!el) return;
+  e.preventDefault();
+  const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+  const ph = document.createElement("div"); ph.className = "dash-ph"; ph.style.gridColumn = el.style.gridColumn; ph.style.height = r.height + "px";
+  el.after(ph);
+  Object.assign(el.style, { position: "fixed", left: r.left + "px", top: r.top + "px", width: r.width + "px", zIndex: 40, pointerEvents: "none" });
+  el.classList.add("dragging");
+  const move = (ev) => {
+    el.style.left = ev.clientX - ox + "px"; el.style.top = ev.clientY - oy + "px";
+    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".dash-panel");
+    if (over && over !== el && grid.contains(over)) {
+      const o = over.getBoundingClientRect();
+      const before = COLS[curDevice()] > 1 && Math.abs(ev.clientY - (o.top + o.height / 2)) < o.height / 3 ? ev.clientX < o.left + o.width / 2 : ev.clientY < o.top + o.height / 2;
+      before ? over.before(ph) : over.after(ph);
+    }
+    if (ev.clientY < 60) window.scrollBy(0, -12); else if (ev.clientY > innerHeight - 110) window.scrollBy(0, 12);
+  };
+  const up = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    l.order = orderAfterDrop([...grid.children].map((c) => (c === ph ? key : c === el ? null : c.dataset.w)), l.order);
+    saveLayout(l); redraw();
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+
+/** Fri placering: kortet flyttes hvorhen du vil (fanges til et 8 px-net, så det er nemt at flugte). */
+function dragFreeStart(e, l, key, grid) {
+  const el = grid.querySelector(`[data-w="${CSS.escape(key)}"]`);
+  if (!el || !l.pos[key]) return;
+  e.preventDefault();
+  const start = { x: e.clientX, y: e.clientY }, p0 = { ...l.pos[key] }, W = grid.getBoundingClientRect().width;
+  el.classList.add("dragging");
+  const move = (ev) => {
+    const p = dragFree(p0, (ev.clientX - start.x) / W * 100, ev.clientY - start.y);
+    el.style.left = p.x + "%"; el.style.top = p.y + "px"; l.pos[key] = p;
+    if (ev.clientY > innerHeight - 110) window.scrollBy(0, 12);
+  };
+  const up = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    el.classList.remove("dragging");
+    l.order = [...l.order.filter((k) => k !== key), key];      // senest flyttede ligger øverst, hvis kort overlapper
+    saveLayout(l); redraw();
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+
+function resizeStart(e, l, key, grid) {
+  const el = grid.querySelector(`[data-w="${CSS.escape(key)}"]`);
+  if (!el || !l.pos[key]) return;
+  e.preventDefault(); e.stopPropagation();
+  const x0 = e.clientX, w0 = l.pos[key].w, W = grid.getBoundingClientRect().width;
+  const move = (ev) => {
+    const w = Math.max(15, Math.min(100 - l.pos[key].x, w0 + (ev.clientX - x0) / W * 100));
+    l.pos[key] = { ...l.pos[key], w: Math.round(w * 2) / 2 }; el.style.width = l.pos[key].w + "%";
+  };
+  const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); saveLayout(l); fitFree(l); };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+}
+
+/** Fri placering: beholderen skal være høj nok til det nederste kort. Kort uden position placeres under de andre. */
+function fitFree(l) {
+  const grid = $("#dashGrid");
+  if (!grid || l.mode !== "free") return;
+  const heights = {}; let bottom = 0, changed = false;
+  $$(".dash-panel", grid).forEach((p) => { heights[p.dataset.w] = p.offsetHeight; if (l.pos[p.dataset.w]) bottom = Math.max(bottom, l.pos[p.dataset.w].y + p.offsetHeight); });
+  $$(".dash-panel", grid).forEach((p) => {
+    const k = p.dataset.w;
+    if (!l.pos[k]) { l.pos[k] = { x: 0, y: bottom + 16, w: 100 / COLS[curDevice()] }; bottom += heights[k] + 16; changed = true;
+      Object.assign(p.style, { left: "0%", top: l.pos[k].y + "px", width: l.pos[k].w + "%" }); p.classList.add("is-free"); }
+  });
+  if (changed) saveLayout(l);
+  grid.style.height = freeHeight(l.pos, heights, Object.keys(heights)) + "px";
+}
+
+// ---------------- Menuen ▦ i topbjælken: tilføj, fjern og arrangér hurtigt ----------------
+export function openDashMenu(anchor, go) {
+  const old = document.getElementById("dashMenu");
+  if (old) { old.remove(); return; }
+  const l = layout();
+  const m = document.createElement("div");
+  m.id = "dashMenu"; m.className = "dash-menu"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Tilpas forsiden");
+  m.innerHTML = `
+    <div class="dm-head"><b>Forsiden</b><span class="muted">${esc(DEVICES[curDevice()])}</span></div>
+    <div class="dm-list">${allKeys().map((k) => `<label class="dm-item"><input type="checkbox" data-show="${esc(k)}" ${l.hidden.includes(k) ? "" : "checked"}/> ${esc(titleOf(k))}</label>`).join("")}</div>
+    <div class="dm-sec">Nyt kort</div>
+    <div class="dm-new">${WIDGET_KINDS.map((k) => `<button type="button" class="chip" data-new="${k}">${{ note: "Note", checklist: "Tjekliste", links: "Genveje", tasks: "Opgavefilter", stat: "Nøgletal" }[k]}</button>`).join("")}
+      <button type="button" class="chip" data-new="ai">Bed Jarvis…</button></div>
+    <div class="dm-sec">Placering</div>
+    <div class="segment"><button type="button" data-dm-mode="grid" class="${l.mode === "grid" ? "on" : ""}">Symmetrisk</button><button type="button" data-dm-mode="free" class="${l.mode === "free" ? "on" : ""}">Fri</button></div>
+    <div class="dm-actions">
+      <button type="button" class="btn sm" data-dm="edit">${editing ? "Færdig med at redigere" : "Redigér forsiden"}</button>
+      <button type="button" class="btn ghost sm" data-dm="fold">Fold alle sammen</button>
+      <button type="button" class="btn ghost sm" data-dm="unfold">Fold alle ud</button>
+      <button type="button" class="btn ghost sm" data-dm="reset">Nulstil denne skærm</button></div>`;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.top = r.bottom + 8 + "px"; m.style.right = Math.max(8, innerWidth - r.right) + "px";
+  const apply = (fn) => { const cur = layout(); fn(cur); saveLayout(cur); if (host?.isConnected) redraw(); else go("home"); };
+  m.querySelectorAll("[data-show]").forEach((c) => (c.onchange = () => apply((x) => { x.hidden = c.checked ? x.hidden.filter((k) => k !== c.dataset.show) : [...x.hidden, c.dataset.show]; })));
+  m.querySelectorAll("[data-dm-mode]").forEach((b) => (b.onclick = () => { m.remove(); go("home"); setTimeout(() => setMode(layout(), b.dataset.dmMode), 50); }));
+  m.querySelector('[data-dm="edit"]').onclick = () => { m.remove(); editing = !editing; host?.isConnected ? redraw() : go("home"); };
+  m.querySelector('[data-dm="fold"]').onclick = () => { m.remove(); apply((x) => { x.collapsed = [...allKeys()]; }); };
+  m.querySelector('[data-dm="unfold"]').onclick = () => { m.remove(); apply((x) => { x.collapsed = []; }); };
+  m.querySelector('[data-dm="reset"]').onclick = () => {
+    if (!confirm(`Nulstil forsiden på ${DEVICES[curDevice()]}?`)) return;
+    m.remove(); apply((x) => Object.assign(x, normalize(null, allKeys(), curDevice())));
+  };
+  m.querySelectorAll("[data-new]").forEach((b) => (b.onclick = () => {
+    m.remove();
+    if (b.dataset.new === "ai") { go("chat"); setTimeout(() => { const i = $("#input"); if (i) { i.value = "Læg et kort på forsiden med "; i.focus(); } }, 80); return; }
+    const title = prompt("Titel på kortet:");
+    if (!title) return;
+    const kind = b.dataset.new;
+    const ask = { note: "Tekst (markdown):", checklist: "Punkter adskilt med komma:", links: "Genveje, fx Mail|mail, DR|https://dr.dk:", tasks: "Vis opgaver der indeholder (tom = alle):", stat: "Tal eller værdi:" }[kind];
+    const v = prompt(ask) ?? "";
+    const w = widgetFrom({ kind, title, text: v, items: v.split(","), filter: v, value: v, label: kind === "stat" ? (prompt("Forklaring under tallet:") || "") : "" });
+    state.settings.customWidgets = [...(state.settings.customWidgets || []), w].slice(-20); save("settings");
+    go("home");
+  }));
+  setTimeout(() => {
+    const close = (e) => { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); removeEventListener("pointerdown", close); } };
+    addEventListener("pointerdown", close);
+  }, 0);
+}
 
 // ---------------- Den neurale kerne ----------------
 let hud = null, hudTick = 0;
@@ -317,20 +502,7 @@ function widgetBody(w) {
   return "";
 }
 
-function customWidgetsHtml() {
-  const ws = state.settings.customWidgets || [];
-  if (!ws.length) return "";
-  return `<section class="cw-grid" aria-label="Dine kort">${ws.map((w) => `
-    <article class="dash-panel cw" data-cw="${esc(w.id)}"><header><h2>${esc(w.title)}</h2>
-      <button class="x" data-cw-del="${esc(w.id)}" aria-label="Fjern kortet ${esc(w.title)}" type="button">×</button></header>${widgetBody(w)}</article>`).join("")}</section>`;
-}
-
 function wireCustomWidgets(redraw) {
-  $$("[data-cw-del]", host).forEach((b) => (b.onclick = () => {
-    if (!confirm("Fjern kortet fra forsiden?")) return;
-    state.settings.customWidgets = (state.settings.customWidgets || []).filter((w) => w.id !== b.dataset.cwDel);
-    save("settings"); redraw();
-  }));
   $$("[data-cw-check]", host).forEach((c) => (c.onchange = () => {
     const [id, i] = c.dataset.cwCheck.split(":");
     const w = (state.settings.customWidgets || []).find((x) => x.id === id);

@@ -8,7 +8,7 @@ import {
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
-import { renderDashboard } from "./dashboard.js";
+import { openDashMenu, renderDashboard } from "./dashboard.js";
 import { renderAgents } from "./agents-ui.js";
 import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
@@ -150,6 +150,7 @@ function openTool(id) {
   pendingCalc = id; go("chat"); // byggeberegner indsættes i chatten
 }
 $("#modelBtn").addEventListener("click", () => go("more"));
+$("#dashMenuBtn").addEventListener("click", (e) => { if (tab !== "home") go("home"); openDashMenu(e.currentTarget, go); });
 
 // ---------------- Samtale-drawer ----------------
 function openDrawer() { renderDrawer(); $("#drawer").classList.remove("hidden"); $("#scrim").classList.remove("hidden"); }

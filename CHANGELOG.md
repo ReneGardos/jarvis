@@ -8,6 +8,10 @@
   på Udfør – mail kræver også bekræftelse.
 - **Egne kort på forsiden:** note, tjekliste, links, live opgavefilter og nøgletal – lavet fra chatten, kan fjernes.
 - **Mine sider:** Jarvis kan lave hele sider (markdown, sikkert vist), som kan redigeres eller opdateres via chatten.
+- **Redigerbar forside:** træk og slip kort (mus og finger), skift bredde (S/M/L), fold sammen/ud, tag af og
+  tilføj igen, nye kort direkte fra menuen ▦ i topbjælken. **Symmetrisk** gitter eller **fri placering** hvor du vil
+  (med 8 px-net og bredde i hjørnet) – "Symmetrisk" rydder op igen. Egen opsætning for **mobil, iPad og computer**,
+  og du kan redigere de andre skærme med forhåndsvisning.
 - **Mobil:** ingen zoom ved indtastning på iPhone, docken skjules når tastaturet er oppe, søgefelt og
   stryg-ned-for-at-lukke i Mere, større knapper, vandret rulning af genveje og brede tabeller.
 
