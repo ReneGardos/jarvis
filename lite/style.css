@@ -567,3 +567,17 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .dash-list .badge, .job-side .badge { white-space: nowrap; flex: 0 0 auto; }
 .keyrow { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .keyrow input { min-width: 0; }
+
+/* ---------- SEO-tjek ---------- */
+.seo-head { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+.seo-score { flex: 0 0 auto; width: 84px; height: 84px; border-radius: 50%; display: grid; place-content: center; text-align: center;
+  border: 3px solid var(--line-strong); }
+.seo-score b { font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1; }
+.seo-score small { font-size: 11px; color: var(--muted); }
+.seo-score.ok { border-color: var(--ok); } .seo-score.warn { border-color: var(--warn); } .seo-score.bad { border-color: var(--bad); }
+.seo-meta { min-width: 0; } .seo-meta .sub { overflow-wrap: anywhere; }
+.seo-list { list-style: none; padding: 0; margin: 6px 0 12px; display: grid; gap: 8px; }
+.seo-list li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: start; font-size: 13.5px; }
+.seo-list.ok li { grid-template-columns: 14px 1fr; align-items: center; color: var(--text-dim); }
+.seo-list .badge { justify-self: start; }
+.seo-mini { font-variant-numeric: tabular-nums; font-size: 16px; }

@@ -1,6 +1,8 @@
 """Alle indbyggede værktøjer. Hvert værktøj har et risikoniveau som policy-motoren håndhæver."""
 from __future__ import annotations
 
+import json
+
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -67,6 +69,17 @@ async def _fetch(ctx: ToolContext, a: dict):
     ctx.sources.append({"title": page["title"] or page["url"], "url": page["url"]})
     wrapped, scan = wrap_untrusted(page["text"], page["url"])
     return {"title": page["title"], "content": wrapped, "injection_warning": scan.suspicious}
+
+
+@reg("seo_audit", "SEO-tjek af en offentlig webside: score og konkrete fund (titel, beskrivelse, overskrifter, "
+     "alt-tekster, mobil, hastighed, strukturerede data).", {"url": "adresse på siden"}, Risk.READ, taints=True)
+async def _seo(ctx: ToolContext, a: dict):
+    from app.services.seo import audit
+    rep = (await audit(a["url"])).as_dict()
+    ctx.sources.append({"title": f"SEO-tjek: {rep['url']}", "url": rep["url"]})
+    # Sidens titel/beskrivelse er tekst fra nettet – markeres som utroværdig
+    wrapped, _ = wrap_untrusted(json.dumps(rep["facts"], ensure_ascii=False, default=str), rep["url"])
+    return {"score": rep["score"], "problems": [c for c in rep["checks"] if not c["ok"]], "facts": wrapped}
 
 
 # ---------------- Opgaver ----------------

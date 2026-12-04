@@ -453,6 +453,7 @@ export const TOOL_LABELS = {
   tegning: "Tegning (CAD)", build: "Alle beregnere", code: "Kode & web", know: "Viden", tasks: "Opgaver", firma: "Rengøring (administration)",
   uvaerdi: "U-værdi", trappe: "Trappe", materialer: "Materialer", dagslys: "Dagslys", ventilation: "Ventilation", co2: "CO₂-krav",
   rengtilbud: "Tilbud (rengøring)", rengtjek: "Tjekliste (rengøring)", adresse: "Adresse", vejr: "Vejr", research: "Undersøg", image: "Billede",
+  seo: "SEO-tjek",
 };
 export const ALL_TOOLS = Object.keys(TOOL_LABELS);
 

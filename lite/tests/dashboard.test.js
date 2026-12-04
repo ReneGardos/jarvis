@@ -102,3 +102,14 @@ test("dashboard: opmærksomhed tæller ventende og aktive server-opgaver", async
   assert.equal(a.active.length, 2);
   assert.deepEqual(attention(undefined), { waiting: [], active: [] });
 });
+
+test("seo: historik husker forrige score og begrænses", async () => {
+  const { rememberAudit } = await import("../seo-ui.js");
+  let h = rememberAudit([], { url: "https://a.dk/", score: 60 }, 1);
+  h = rememberAudit(h, { url: "https://a.dk/", score: 85 }, 2);
+  assert.equal(h.length, 1);
+  assert.equal(h[0].score, 85);
+  assert.equal(h[0].prev, 60);
+  for (let i = 0; i < 20; i++) h = rememberAudit(h, { url: `https://x${i}.dk/`, score: i });
+  assert.equal(h.length, 12);
+});
