@@ -3,33 +3,7 @@
 Udvikling på `feat/jarvis3`; testede dele merges til `main` (PR #1 udgav app-delen).
 
 | Trin | Indhold | Status |
-|---|---|---|
-| 1 | Audit, roadmap, teknologibeslutninger | ✅ |
-| 2a–b | Flere brugere, roller, tenant-isolering, konto-flows | ✅ testet (Postgres i CI) |
-| 2c | Backend på Vercel + Neon | ⏳ projekt, nøgler, cron og migration klar; venter på database |
-| 3 | Kommandocentral (dashboard), agent-oversigt, konto i appen | ✅ udgivet 4. dec. (design tilpasses referencebillede når det kommer) |
-| 4 | Persistente agent-opgaver: timeout, retry, annullering, QA, genoptagelse, agent-registret | ✅ testet; aktiv når serveren kører |
-| 5 | Hukommelse: søgning uden vektordatabase, dubletter, godkendelse, eksport | ✅ testet; aktiv når serveren kører |
-| 6 | Udvikling/computerstyring i skyen | ⏳ ikke startet (sandkasse findes kun selvhostet) |
-| 7 | CAD: interaktiv plan-editor, glTF, BR18-kontroldatoer | ✅ udgivet |
-| 8 | Firma/sociale medier/SEO/medier | ⏳ ikke startet – kræver dine konti (OAuth) |
-| 9 | Påmindelser og automationer i serverless (cron) | ✅ testet; aktiv når serveren kører |
-| 10 | Sikkerhed: afhængighedsscanning, hemmelighedsscanning, opgraderinger | ✅ alle scanninger rene |
-
-Udgivet: app-delen (GitHub Pages, v48). Ikke udgivet: serveren – den bygges automatisk først, når `DATABASE_URL` findes.
-
-**Kendt begrænsning:** Vercel Deployment Protection på `jarvis-backend` står til "alle undtagen egne domæner". Den skal sættes til "kun preview", ellers afviser serveren appen.
-
----|---|---|
-| 1 | Audit, roadmap, teknologibeslutninger | ✅ |
-| 2a–b | Flere brugere, roller, tenant-isolering, konto-flows | ✅ verificeret (76 tests i CI mod Postgres) |
-| 2c | Backend på Vercel + Neon | ⏳ Vercel-projekt `jarvis-backend` og nøgler er sat; mangler database og admin-e-mail |
-| 3 | Nyt dashboard | ⏳ venter på referencebillede |
-| 4–10 | Se `docs/ROADMAP.md` | Ikke startet |
-
-Ikke verificeret endnu: backend kørende på Vercel (ingen deployment før databasen findes).
-
----
+|---
 
 # Tidligere status – version 1.0 (27. november 2026)
 
