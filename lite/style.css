@@ -582,3 +582,25 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .seo-list .badge { justify-self: start; }
 .seo-mini { font-variant-numeric: tabular-nums; font-size: 16px; }
 .push-prefs { display: grid; gap: 8px; margin-top: 10px; font-size: 13.5px; } .push-prefs .btn { justify-self: start; }
+
+/* Stemme: bekræft kommando */
+.vconfirm { display: inline-flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; justify-content: center; color: var(--text); }
+.vbar { width: 120px; height: 4px; background: var(--panel3); border-radius: 2px; overflow: hidden; }
+.vbar i { display: block; height: 100%; background: var(--accent); animation: vbar linear forwards; }
+@keyframes vbar { from { width: 100%; } to { width: 0; } }
+@media (prefers-reduced-motion: reduce) { .vbar i { animation: none; width: 50%; } }
+.msg .instant-tag { font-size: 11px; color: var(--muted); }
+
+/* ---------- Møde-assistent ---------- */
+.mt-grid { display: grid; gap: 12px; margin-top: 12px; }
+@media (min-width: 768px) { .mt-grid { grid-template-columns: 1.4fr 1fr; } }
+.mt-transcript { max-height: 55vh; overflow: auto; font-size: 14px; line-height: 1.55; }
+.mt-transcript p { margin: 0 0 8px; }
+.mt-transcript time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; margin-right: 6px; }
+.mt-clock { font-variant-numeric: tabular-nums; font-size: 18px; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 4px rgba(240, 107, 126, .2); }
+@media (prefers-reduced-motion: no-preference) { .rec-dot { animation: recpulse 1.6s ease-in-out infinite; } }
+@keyframes recpulse { 50% { opacity: .35; } }
+.mt-qa { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13.5px; } .mt-qa div { color: var(--text-dim); margin-top: 2px; }
+.mt-summary { font-size: 14px; line-height: 1.55; }
+#mtNotes { width: 100%; }

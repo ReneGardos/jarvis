@@ -13,6 +13,12 @@ import { renderAgents } from "./agents-ui.js";
 import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
+import { parse as parseCommand, execute as execCommand } from "./commands.js";
+import { createTools } from "./tools.js";
+import { buildProject } from "./orchestrator.js";
+import { renderShortcuts } from "./shortcuts-ui.js";
+import { renderMeeting } from "./meeting.js";
+import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
 import { api as serverApi, cachedUser, isConnected } from "./account.js";
 
 // ---------------- Synkronisering mellem enheder ----------------
@@ -31,6 +37,11 @@ function startSync() {
   syncNow();
 }
 export { syncStatus };
+
+/** Afhængigheder til lynkommandoer (bruges af chat og stemme). */
+export function commandDeps(extra = {}) {
+  return { state, save, go, uid, toast, tools: createTools({ buildProject }), ...extra };
+}
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
@@ -48,13 +59,14 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
 function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEach((el) => { if (!el.dataset.painted) { el.innerHTML = ic(el.dataset.ic, el.classList.contains("ic") ? 22 : 24); el.dataset.painted = "1"; } }); }
 let tab = "home";
+export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
 
 // ---------------- Navigation ----------------
-const RENDER = { seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+const RENDER = { shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   RENDER[t]();
@@ -76,7 +88,7 @@ function applySheetPermissions() {
   const owner = isOwner();
   $$("#sheet [data-tool]").forEach((b) => {
     const id = b.dataset.tool;
-    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account"].includes(id) ? true : canTool(id));
+    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
   $$("#sheet .sheet-grid").forEach((g) => {
@@ -87,13 +99,13 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo"];
+const VIEW_TOOLS = ["home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   pendingCalc = id; go("chat"); // byggeberegner indsættes i chatten
 }
@@ -432,6 +444,18 @@ function renderChat() {
   async function submit(text) {
     text = text.trim();
     if (!text) return;
+    // Lynkommandoer og genveje: udføres med det samme uden AI (gratis, virker også offline)
+    const cmd = parseCommand(text, { shortcuts: state.settings.shortcuts || [] });
+    if (cmd) {
+      input.value = ""; input.style.height = "auto";
+      conv.messages.push({ role: "user", content: text, ts: Date.now() });
+      if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      const r = await execCommand(cmd, commandDeps());
+      conv.messages.push({ role: "assistant", content: r.reply, ts: Date.now(), instant: true });
+      save("conversations");
+      if (cmd.type !== "open") { draw(); window.scrollTo(0, document.body.scrollHeight); }
+      return;
+    }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     input.value = ""; input.style.height = "auto";
     // JARVIS-manageren: autonom opgaveløsning (vælg "Jarvis Manager" eller skriv /auto foran opgaven)
@@ -563,6 +587,12 @@ function bestVoice(lang2) {
 
 export function speakText(text) {
   const clean = text.replace(/[#*_`>|~]/g, "").replace(/\s+/g, " ").trim().slice(0, 3000);
+  if (isNative()) {
+    // iOS-appen: brug telefonens bedste danske stemme. Returnerer et objekt med onend/onerror som Web Speech.
+    const u = { onend: null, onerror: null };
+    nativeSpeak(clean, state.settings.lang === "en" ? "en" : "da").then(() => u.onend?.(), () => u.onerror?.());
+    return u;
+  }
   const u = new SpeechSynthesisUtterance(clean);
   const lang2 = state.settings.lang === "en" ? "en" : "da";
   u.lang = state.settings.lang === "en" ? "en-GB" : "da-DK";
@@ -938,6 +968,17 @@ async function autoStartModel() {
   const wantsVoice = /voice/i.test(location.hash + location.search);
   try { go(wantsVoice ? "voice" : "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { startSync(); } catch (e) { console.warn("sync:", e); }
+  // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
+  try {
+    installNativeInbox({
+      go,
+      send: (text) => { const i = $("#input"), f = $("#composer"); if (!i || !f) return; i.value = text; f.requestSubmit(); },
+    });
+    if (isNative()) {
+      syncReminders(state.tasks);
+      saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
+    }
+  } catch (e) { console.warn("native:", e); }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));

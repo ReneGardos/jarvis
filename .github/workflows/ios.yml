@@ -1,0 +1,45 @@
+name: iOS-app
+
+# Bygger iOS-appen (ios/) på en Mac i skyen, så vi ved den kompilerer før René installerer den med xtool.
+# Ingen signering og ingen Apple-konto her – det sker kun på Renés egen Mac.
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Værktøjer
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcodebuild -version
+          swift --version
+          xcrun -sdk iphoneos -show-sdk-path
+      - name: Kompilér app + widget (iOS, uden signering)
+        run: |
+          xcodebuild -scheme Jarvis-Package -destination 'generic/platform=iOS' \
+            -derivedDataPath .build/dd CODE_SIGNING_ALLOWED=NO build | tail -40
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Byg med xtool (samme vej som på Renés Mac)
+        run: |
+          brew install xtool-org/tap/xtool
+          xtool --help | head -3
+          xtool dev build
+          ls -la xtool/ || true
+      - name: Indhold af den færdige app
+        run: |
+          find xtool/Jarvis.app -maxdepth 3 | sed 's|xtool/||' | sort
+          test -d xtool/Jarvis.app/PlugIns/JarvisWidget.appex && echo "widget: med"
+          find xtool/Jarvis.app -name "*.appintents" | grep -q . && echo "siri-metadata: med" || echo "siri-metadata: MANGLER"

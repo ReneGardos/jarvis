@@ -1,0 +1,9 @@
+version: 1
+# Skift til dit eget id (fx dk.dinvirksomhed.jarvis), hvis Apple melder at id'et er optaget.
+bundleID: dk.successcleaning.jarvis
+product: Jarvis
+infoPath: Info.plist
+iconPath: Resources/AppIcon.png
+extensions:
+  - product: JarvisWidget
+    infoPath: JarvisWidget-Info.plist
