@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 
 from sqlalchemy import ForeignKey, event, inspect, literal, select
 from sqlalchemy.orm import Mapped, Session, declared_attr, mapped_column, with_loader_criteria
+from sqlalchemy.sql.util import find_tables
 
 TENANT_KEY = "tenant_user_id"
 BYPASS_KEY = "tenant_bypass"
@@ -45,7 +46,17 @@ def tenant_of(session) -> int | None:
 
 
 def _owned_in(state) -> bool:
-    return any(isinstance(m.class_, type) and issubclass(m.class_, Owned) for m in state.all_mappers)
+    """Rører forespørgslen ejede tabeller? Tjekker både ORM-entiteter OG alle tabeller i FROM/JOIN/underforespørgsler,
+    så fx select(func.count()).select_from(Task) også fanges (den har ingen "mapper" i all_mappers)."""
+    if any(isinstance(m.class_, type) and issubclass(m.class_, Owned) for m in state.all_mappers):
+        return True
+    owned = _owned_tables()
+    try:
+        tables = find_tables(state.statement, check_columns=True, include_aliases=True, include_joins=True,
+                             include_selects=True, include_crud=True)
+    except Exception:  # ukendt konstruktion → behandl som ejet (lukket som standard)
+        return True
+    return any(getattr(t, "name", None) in owned for t in tables)
 
 
 @event.listens_for(Session, "do_orm_execute")

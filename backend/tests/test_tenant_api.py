@@ -252,8 +252,13 @@ def test_orm_layer_scopes_get_count_bulk_and_blocks_foreign_writes(users):
         async with user_session(SessionLocal, a.id) as sa:
             assert sorted(t.title for t in (await sa.scalars(select(Task))).all()) == ["a1", "a2"]  # bulk ramte ikke A
         async with SessionLocal() as anon:                                                    # lukket som standard
-            with pytest.raises(TenantViolation):
-                await anon.scalar(select(func.count()).select_from(Task))
+            for stmt in (select(Task), select(func.count()).select_from(Task), select(Task.title),
+                         select(func.count(Task.id)), update(Task).values(title="x"),
+                         select(Conversation.id).join(Task, Task.user_id == Conversation.user_id),
+                         select(User.id).where(User.id.in_(select(Task.user_id)))):
+                with pytest.raises(TenantViolation):
+                    await anon.execute(stmt)
+            assert await anon.scalar(select(func.count()).select_from(User)) >= 3          # ikke-ejede tabeller er åbne
         async with system_session(SessionLocal) as s:
             assert await s.scalar(select(func.count()).select_from(Task)) == 3
     run(scenario())
