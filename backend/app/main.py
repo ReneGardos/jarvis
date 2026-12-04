@@ -56,6 +56,10 @@ app = FastAPI(title="Jarvis API", version=VERSION, lifespan=lifespan, docs_url="
 
 app.add_middleware(CORSMiddleware, allow_origins=[get_settings().frontend_origin], allow_credentials=True,
                    allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
+# Rate limiting pr. IP (login, chat, dokumenter, resten af API'et). Lægges yderst, så misbrug afvises tidligt.
+from app.core.ratelimit import RateLimitMiddleware  # noqa: E402
+
+app.add_middleware(RateLimitMiddleware)
 
 
 @app.middleware("http")

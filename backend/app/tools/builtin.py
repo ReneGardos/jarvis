@@ -223,3 +223,9 @@ async def _now(ctx, a):
     n = datetime.now(TZ)
     return {"iso": n.isoformat(), "weekday": ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"][n.weekday()],
             "week": n.isocalendar().week}
+
+
+# ---------------- Isoleret browser (Playwright) ----------------
+from app.tools.browser import register_browser_tools  # noqa: E402
+
+browser = register_browser_tools(registry)

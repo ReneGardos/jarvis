@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import re
-import socket
 from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 from app.core.config import get_settings
+from app.core.netsafe import assert_public_url as _assert_public_url
 
 _s = get_settings()
 MAX_BYTES = 3_000_000
@@ -62,14 +61,7 @@ def html_to_text(html: str) -> tuple[str, str]:
 
 async def assert_public_url(url: str) -> None:
     """Beskytter mod SSRF: AI'en må ikke hente interne adresser (router, database, cloud-metadata)."""
-    u = urlparse(url)
-    if u.scheme not in ("http", "https") or not u.hostname:
-        raise PermissionError("Kun http(s)-adresser er tilladt")
-    infos = await asyncio.get_running_loop().getaddrinfo(u.hostname, None, type=socket.SOCK_STREAM)
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-            raise PermissionError(f"{u.hostname} peger på en intern adresse")
+    await _assert_public_url(url)
 
 
 async def search(query: str, limit: int = 8, lang: str = "da") -> list[dict]:
