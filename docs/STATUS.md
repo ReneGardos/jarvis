@@ -15,8 +15,9 @@ Udvikling på `feat/jarvis3`; testede dele merges til `main` (PR #1 udgav app-de
 | 8 | Firma/sociale medier/SEO/medier | 🟡 SEO-tjek i drift (app, server, marketing-agent); sociale medier kræver Renés konti (OAuth) |
 | 9 | Påmindelser og automationer i serverless (cron) | ✅ i drift 1×/døgn; hvert 15. min når CRON_SECRET er sat |
 | 10 | Sikkerhed: afhængighedsscanning, hemmelighedsscanning, opgraderinger | ✅ alle scanninger rene |
+| + | Synkronisering mellem enheder (tre-vejs-fletning), notifikationer (Web Push: morgenbrief, påmindelser), fuld dataeksport | ✅ i drift (migration 0007–0008) – se docs/REVIEW-2026-12.md |
 
-Udgivet: appen (GitHub Pages, v53) og serveren (Vercel, Frankfurt). PR #1–#8 merget efter grøn CI. Ejerpanel i appen til AI-nøgler; nødnulstilling af ejerens adgangskode via ADMIN_PASSWORD_RESET.
+Udgivet: appen (GitHub Pages, v53) og serveren (Vercel, Frankfurt). PR #1–#9 merget efter grøn CI. Ejerpanel i appen til AI-nøgler; nødnulstilling af ejerens adgangskode via ADMIN_PASSWORD_RESET.
 
 **Mangler fra René:** `GROQ_API_KEY` på jarvis-backend (ellers kan server-agenterne ikke svare), `CRON_SECRET`
 (Vercel + GitHub) og `JARVIS_API_URL` (GitHub) for påmindelser hvert 15. minut, og skift af startadgangskoden.
