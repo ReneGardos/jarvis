@@ -35,6 +35,7 @@ jobs:
       - name: Installer afhængigheder (app + test + Chromium til browsertests)
         run: |
           pip install -r backend/requirements.txt -r backend/requirements-test.txt playwright==1.49.1
+          pip freeze | grep -iE '^(fastapi|starlette|pydantic|pydantic-core|uvicorn|pyjwt|cryptography|python-multipart|pypdf|pillow)==' 
           python -m playwright install --with-deps chromium
       - name: Pytest (multi-bruger-tests mod rigtig Postgres)
         working-directory: backend
