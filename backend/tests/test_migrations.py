@@ -70,6 +70,22 @@ def test_concurrent_cold_starts_migrate_safely():
     assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0006"
 
 
+def test_concurrent_first_start_creates_exactly_one_owner():
+    """Flere instanser starter samtidig på en tom database: præcis én ejer, ingen instans vælter."""
+    wipe()
+    run_migrations()
+    backend = Path(__file__).resolve().parents[1]
+    code = ("import asyncio; from app.core.config import get_settings; from app.db.bootstrap import bootstrap; "
+            "asyncio.run(bootstrap(get_settings()))")
+    procs = [subprocess.Popen([sys.executable, "-c", code], cwd=backend, env=os.environ.copy(),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for _ in range(4)]
+    results = [(p.wait(timeout=180), p.stdout.read().decode()[-1500:]) for p in procs]
+    assert all(rc == 0 for rc, _ in results), results
+    assert sql("SELECT count(*) FROM users", fetch=True)[0] == [(1,)]
+    assert sql("SELECT count(*) FROM assistants", fetch=True)[0] == [(1,)]
+    wipe()
+
+
 def test_upgrade_from_1_0_assigns_existing_data_to_owner():
     wipe()
     run_migrations()

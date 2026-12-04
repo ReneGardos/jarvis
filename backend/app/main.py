@@ -7,14 +7,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select, text
+from sqlalchemy import text
 
 from app.api.routes import admin, auth, chat, cron, documents, jobs, memory, planning, system
 from app.core.config import get_settings
-from app.core.security import hash_password
-from app.db.models import User
 from app.db.session import SessionLocal
-from app.llm.registry import registry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("jarvis")
@@ -26,27 +23,12 @@ async def bootstrap() -> None:
     missing = s.validate_required()
     if missing:
         raise RuntimeError(f"Manglende konfiguration: {', '.join(missing)}. Kør scripts/gen_secrets.py")
-    from datetime import datetime, timezone
-    from app.db.models import Assistant
-    from app.db.tenant import system_session, user_session
     if s.run_migrations_on_start:
         import asyncio
         from app.db.migrate import run_migrations
         await asyncio.to_thread(run_migrations)
-    async with system_session(SessionLocal) as db:
-        if (await db.scalar(select(func.count()).select_from(User))) == 0:
-            if not (s.admin_email and s.admin_password):
-                raise RuntimeError("Ingen bruger findes. Sæt ADMIN_EMAIL og ADMIN_PASSWORD i .env")
-            # Første bruger er platformens ejer
-            owner = User(email=s.admin_email.lower(), password_hash=hash_password(s.admin_password), display_name="Ejer",
-                         role="super_admin", status="active", email_verified_at=datetime.now(timezone.utc))
-            db.add(owner)
-            await db.commit()
-            async with user_session(SessionLocal, owner.id) as udb:
-                udb.add(Assistant(name="Jarvis"))
-                await udb.commit()
-            log.info("Bruger %s oprettet som super-admin. Fjern ADMIN_PASSWORD fra miljøet nu.", s.admin_email)
-        await registry.seed(db)
+    from app.db.bootstrap import bootstrap
+    await bootstrap(s)
     from app.memory.vectorstore import vectors
     try:
         if vectors.available:          # i skyen er der ingen lokal Qdrant – spring ventetiden over
