@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.db.models import Automation, AutomationRun, CalendarEvent, Conversation, Task
 from app.db.session import SessionLocal
+from app.db.tenant import system_session, user_session
 
 log = logging.getLogger("jarvis.automation")
 _s = get_settings()
@@ -47,9 +48,25 @@ async def build_daily_report(db) -> str:
     return "\n".join(lines)
 
 
+async def _owner_of(automation_id: int) -> int | None:
+    async with system_session(SessionLocal) as s:
+        a = await s.get(Automation, automation_id)
+        return a.user_id if a else None
+
+
+async def active_user_ids() -> list[int]:
+    from app.db.models import User
+    async with system_session(SessionLocal) as s:
+        return list((await s.scalars(select(User.id).where(User.status == "active"))).all())
+
+
 async def run_automation(automation_id: int) -> None:
+    """Kører én automation – altid som den bruger der ejer den, så den kun ser og skriver brugerens egne data."""
     from app.services.notify import notify
-    async with SessionLocal() as db:
+    owner = await _owner_of(automation_id)
+    if owner is None:
+        return
+    async with user_session(SessionLocal, owner) as db:
         a = await db.get(Automation, automation_id)
         if not a or not a.enabled:
             return
@@ -113,10 +130,18 @@ def unschedule(automation_id: int) -> None:
 
 
 async def check_reminders() -> None:
-    """Hvert minut: påmindelser for opgaver og kalenderaftaler."""
+    """Hvert minut: påmindelser for opgaver og kalenderaftaler – for hver bruger for sig."""
+    for uid in await active_user_ids():
+        try:
+            await _reminders_for(uid)
+        except Exception:
+            log.exception("Påmindelser fejlede for bruger %s", uid)
+
+
+async def _reminders_for(uid: int) -> None:
     from app.services.notify import notify
     now = datetime.now(timezone.utc)
-    async with SessionLocal() as db:
+    async with user_session(SessionLocal, uid) as db:
         for t in (await db.scalars(select(Task).where(Task.remind_at <= now, Task.reminded.is_(False),
                                                        Task.status != "done"))).all():
             await notify(db, f"Påmindelse: {t.title}", t.notes or "", link="/tasks")
@@ -136,17 +161,28 @@ async def check_reminders() -> None:
 async def periodic_maintenance() -> None:
     from app.memory.service import memory_service
     from app.services.calendar import caldav_enabled, sync
-    async with SessionLocal() as db:
-        await memory_service.maintenance(db)
-        if caldav_enabled():
-            try:
-                await sync(db)
-            except Exception as e:
-                log.warning("Kalendersynk fejlede: %s", e)
+    for uid in await active_user_ids():
+        async with user_session(SessionLocal, uid) as db:
+            await memory_service.maintenance(db)
+    # CalDAV-oplysningerne i .env tilhører platformens ejer (første super-admin); pr.-bruger-kalendere er et senere trin.
+    if caldav_enabled():
+        owner = await platform_owner_id()
+        if owner:
+            async with user_session(SessionLocal, owner) as db:
+                try:
+                    await sync(db)
+                except Exception as e:
+                    log.warning("Kalendersynk fejlede: %s", e)
+
+
+async def platform_owner_id() -> int | None:
+    from app.db.models import User
+    async with system_session(SessionLocal) as s:
+        return await s.scalar(select(User.id).where(User.role == "super_admin").order_by(User.id).limit(1))
 
 
 async def start() -> None:
-    async with SessionLocal() as db:
+    async with system_session(SessionLocal) as db:
         for a in (await db.scalars(select(Automation))).all():
             try:
                 schedule(a)
@@ -156,6 +192,57 @@ async def start() -> None:
     scheduler.add_job(periodic_maintenance, "interval", minutes=15, id="maintenance", replace_existing=True)
     scheduler.add_job(nightly_backup, CronTrigger(hour=3, minute=17, timezone=TZ), id="backup", replace_existing=True)
     scheduler.start()
+
+
+def is_due(cron: str, last_run: datetime | None, created: datetime | None, now: datetime) -> bool:
+    """Skal automationen køre nu? Sand hvis der har været et planlagt tidspunkt siden sidste kørsel.
+    Bruges af /api/cron/tick, hvor der ikke er en proces der kører hele tiden. Indhenter højst ét tidspunkt
+    (en automation der var planlagt kl. 7 og kl. 8 mens serveren sov, kører én gang – ikke to)."""
+    ref = last_run or created or now - timedelta(minutes=1)
+    try:
+        nxt = CronTrigger.from_crontab(cron, timezone=TZ).get_next_fire_time(None, ref + timedelta(seconds=1))
+    except ValueError:
+        return False
+    return nxt is not None and nxt <= now
+
+
+async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
+    """Ét 'hjerteslag' i serverless-drift: påmindelser, forfaldne automationer og vedligehold.
+    Beskyttet mod overlap med en Postgres advisory lock (to samtidige kald → det andet gør intet)."""
+    import time
+    from sqlalchemy import text
+    started = time.monotonic()
+    out = {"reminders": "ok", "automations_run": 0, "automations_due": 0, "maintenance": "ok", "skipped": False}
+    async with system_session(SessionLocal) as lock_db:
+        if lock_db.bind.dialect.name == "postgresql":
+            got = await lock_db.scalar(text("SELECT pg_try_advisory_lock(727102)"))
+            if not got:
+                out["skipped"] = True
+                return out
+        try:
+            try:
+                await check_reminders()
+            except Exception as e:  # noqa: BLE001
+                out["reminders"] = f"fejl: {type(e).__name__}"
+            now = datetime.now(timezone.utc)
+            rows = (await lock_db.execute(select(Automation.id, Automation.cron, Automation.last_run_at,
+                                                 Automation.created_at).where(Automation.enabled.is_(True)))).all()
+            due = [r.id for r in rows if is_due(r.cron, r.last_run_at, r.created_at, now)]
+            out["automations_due"] = len(due)
+            for aid in due[:max_automations]:
+                if time.monotonic() - started > budget_s:
+                    break
+                await run_automation(aid)
+                out["automations_run"] += 1
+            if time.monotonic() - started < budget_s:
+                try:
+                    await periodic_maintenance()
+                except Exception as e:  # noqa: BLE001
+                    out["maintenance"] = f"fejl: {type(e).__name__}"
+        finally:
+            if lock_db.bind.dialect.name == "postgresql":
+                await lock_db.execute(text("SELECT pg_advisory_unlock(727102)"))
+    return out
 
 
 async def nightly_backup() -> None:

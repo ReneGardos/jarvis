@@ -1,0 +1,115 @@
+// Forbindelse til Jarvis-serveren (konti, agent-opgaver). Bearer-token i stedet for cookies, fordi Safari
+// blokerer tredjepartscookies mellem github.io og vercel.app. Tokenet gemmes kun på denne enhed.
+const TOKEN_KEY = "jarvis_backend_token";
+const URL_KEY = "jarvis_backend_url";
+const USER_KEY = "jarvis_backend_user";
+
+const ls = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+  del: (k) => { try { localStorage.removeItem(k); } catch {} },
+};
+
+// Sættes, når backenden er deployet. Kan altid overskrives under Konto.
+export const DEFAULT_BACKEND = "";
+
+export function normalizeUrl(u) {
+  const s = String(u || "").trim().replace(/\/+$/, "");
+  if (!s) return "";
+  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(s) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(s)) {
+    throw new Error("Serveradressen skal starte med https://");
+  }
+  return s;
+}
+
+export const backendUrl = () => ls.get(URL_KEY) || DEFAULT_BACKEND;
+export const setBackendUrl = (u) => { const n = normalizeUrl(u); n ? ls.set(URL_KEY, n) : ls.del(URL_KEY); return n; };
+export const token = () => ls.get(TOKEN_KEY);
+export const cachedUser = () => { try { return JSON.parse(ls.get(USER_KEY) || "null"); } catch { return null; } };
+export const isConnected = () => !!(backendUrl() && token());
+export const isAdmin = (u = cachedUser()) => !!u && (u.role === "super_admin" || u.role === "org_admin");
+
+function remember(tok, user) {
+  if (tok) ls.set(TOKEN_KEY, tok);
+  if (user) ls.set(USER_KEY, JSON.stringify(user));
+}
+export function forget() { ls.del(TOKEN_KEY); ls.del(USER_KEY); }
+
+/** Oversætter et fejlsvar til en ærlig, forståelig dansk besked. */
+export function friendlyError(status, body) {
+  const detail = body && typeof body === "object" ? body.detail : null;
+  const text = typeof detail === "string" ? detail
+    : Array.isArray(detail) ? detail.map((d) => d.msg).filter(Boolean).join("; ") : "";
+  if (status === 0) return "Serveren svarer ikke. Tjek forbindelsen eller serveradressen under Konto.";
+  if (status === 401) return text || "Du er ikke logget ind (eller sessionen er udløbet).";
+  if (status === 403) return text || "Du har ikke adgang til dette.";
+  if (status === 404) return text || "Findes ikke.";
+  if (status === 409) return text || "Handlingen passer ikke til den nuværende tilstand.";
+  if (status === 422) return text ? "Ugyldige oplysninger: " + text : "Ugyldige oplysninger.";
+  if (status === 429) return "For mange forsøg lige nu. Vent lidt og prøv igen.";
+  return text || `Serverfejl (${status}).`;
+}
+
+export class ApiError extends Error {
+  constructor(status, body) { super(friendlyError(status, body)); this.status = status; this.body = body; }
+}
+
+/** Kald serveren. fetchImpl kan udskiftes i tests. */
+export async function api(path, { method = "GET", body, base = backendUrl(), tok = token(), fetchImpl = globalThis.fetch, timeoutMs = 70000 } = {}) {
+  if (!base) throw new ApiError(0, { detail: "Ingen server valgt" });
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (tok) headers.Authorization = "Bearer " + tok;
+  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+  let res;
+  try {
+    res = await fetchImpl(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "omit", signal: ctl?.signal });
+  } catch {
+    throw new ApiError(0, null);
+  } finally { if (t) clearTimeout(t); }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (res.status === 401 && tok) forget();          // udløbet/ugyldigt token: log ud lokalt
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
+export async function login(email, password, opts = {}) {
+  const r = await api("/api/auth/login", { method: "POST", body: { email, password }, tok: null, ...opts });
+  remember(r.access_token, r.user);
+  return r.user;
+}
+export async function register(email, password, displayName, opts = {}) {
+  return api("/api/auth/register", { method: "POST", body: { email, password, display_name: displayName || "" }, tok: null, ...opts });
+}
+export async function refreshMe() { const u = await api("/api/auth/me"); remember(null, u); return u; }
+export async function logout() { try { await api("/api/auth/logout", { method: "POST" }); } catch {} forget(); }
+export async function health(base = backendUrl()) { return api("/api/health", { base, tok: null, timeoutMs: 15000 }); }
+
+// Agent-opgaver (trin 4)
+export const jobs = {
+  list: () => api("/api/jobs"),
+  get: (id) => api(`/api/jobs/${id}`),
+  create: (goal, agent, run = true) => api("/api/jobs", { method: "POST", body: { goal, agent, run } }),
+  cancel: (id) => api(`/api/jobs/${id}/cancel`, { method: "POST" }),
+  retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
+  run: (id) => api(`/api/jobs/${id}/run`, { method: "POST" }),
+  resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
+};
+export const registry = {
+  list: () => api("/api/agent-registry"),
+  update: (key, patch) => api(`/api/agent-registry/${key}`, { method: "PUT", body: patch }),
+};
+export const admin = {
+  users: (status) => api("/api/admin/users" + (status ? `?status=${encodeURIComponent(status)}` : "")),
+  setStatus: (id, status) => api(`/api/admin/users/${id}`, { method: "PATCH", body: { status } }),
+};
+
+export const JOB_STATUS = {
+  queued: ["I kø", ""], running: ["Arbejder", "acc"], retrying: ["Prøver igen", "warn"], reviewing: ["Kvalitetstjek", "acc"],
+  waiting_approval: ["Venter på dig", "warn"], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],
+  failed: ["Fejlede", "bad"], timed_out: ["Tiden løb ud", "bad"], cancelled: ["Annulleret", ""],
+};
+export const ROLE_LABEL = { super_admin: "ejer", org_admin: "administrator", user: "bruger", restricted: "begrænset" };

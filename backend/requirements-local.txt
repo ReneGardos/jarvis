@@ -1,0 +1,5 @@
+# Selvhostet (Docker): lokal tale (Whisper/Piper) og isoleret browser. Ikke på Vercel (størrelse og tidsgrænser).
+-r requirements.txt
+faster-whisper==1.1.0
+piper-tts>=1.3.0  # 1.2.0 krævede piper-phonemize, som ikke findes til Python 3.12
+playwright==1.49.1

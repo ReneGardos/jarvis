@@ -14,7 +14,7 @@ from app.agents.definitions import AGENTS
 from app.agents.runtime import run_agent
 from app.api.deps import current_user
 from app.core.config import get_settings
-from app.db.models import Document, ResearchItem
+from app.db.models import Document, ResearchItem, User
 from app.db.session import get_db
 from app.documents import service as docs
 from app.documents.parsers import parse_bytes
@@ -94,8 +94,8 @@ async def delete_document(did: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/documents-search")
-async def search_documents(q: str, document_id: int | None = None):
-    return await docs.search(q, limit=10, document_id=document_id)
+async def search_documents(q: str, document_id: int | None = None, user: User = Depends(current_user)):
+    return await docs.search(user.id, q, limit=10, document_id=document_id)
 
 
 @router.post("/documents/{did}/summarize")

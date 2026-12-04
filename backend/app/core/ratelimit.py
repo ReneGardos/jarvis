@@ -51,9 +51,13 @@ class SlidingWindow:
         return 0.0
 
 
+# Delt vindue for appen (én proces). Tests nulstiller det mellem scenarier med DEFAULT_WINDOW.hits.clear().
+DEFAULT_WINDOW = SlidingWindow()
+
+
 class RateLimitMiddleware:
     def __init__(self, app, rules: tuple[Rule, ...] = DEFAULT_RULES, window: SlidingWindow | None = None):
-        self.app, self.rules, self.window = app, rules, window or SlidingWindow()
+        self.app, self.rules, self.window = app, rules, window or DEFAULT_WINDOW
 
     def _rule(self, path: str, method: str) -> Rule | None:
         if path.startswith(EXEMPT) or method == "OPTIONS":

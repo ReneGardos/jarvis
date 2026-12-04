@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user
-from app.db.models import Conversation, Message
+from app.db.tenant import user_session
+from app.db.models import Conversation, Message, User
 from app.db.session import SessionLocal, get_db
 from app.services import assistant
 
@@ -78,13 +79,13 @@ async def delete_conversation(cid: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/{cid}/messages", summary="Send besked – svar streames som Server-Sent Events")
-async def send_message(cid: int, body: ChatIn):
+async def send_message(cid: int, body: ChatIn, user: User = Depends(current_user)):
     if not body.message.strip():
         raise HTTPException(400, "Tom besked")
 
     async def gen():
-        # Egen session, da streamen lever længere end request-dependency
-        async with SessionLocal() as db:
+        # Egen session (streamen lever længere end requesten) – kører som den indloggede bruger
+        async with user_session(SessionLocal, user.id) as db:
             conv = await db.get(Conversation, cid)
             if not conv:
                 yield f"event: error\ndata: {json.dumps({'message': 'Samtalen findes ikke'})}\n\n"

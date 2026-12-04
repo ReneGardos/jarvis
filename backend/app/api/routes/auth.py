@@ -5,18 +5,23 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import client_ip, current_user
 from app.core.config import get_settings
 from app.core.security import create_token, decode_token, hash_password, verify_password
-from app.db.models import AuthSession, User
-from app.db.session import get_db
+from app.db.models import Assistant, AuthSession, AuthToken, User
+from app.db.session import SessionLocal, get_db
+from app.db.tenant import system_session, user_session
+from app.services import accounts
 from app.services.audit import audit
+from app.services.notify import email_to, smtp_configured
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 MAX_FAILED, LOCK_MINUTES = 5, 15
+# Bruges når e-mailen ikke findes, så login tager lige lang tid uanset om kontoen eksisterer (ingen e-mail-afsløring)
+_DUMMY_HASH = hash_password("dummy-adgangskode-til-timing")
 
 
 class LoginIn(BaseModel):
@@ -36,7 +41,8 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
     now = datetime.now(timezone.utc)
     if user and user.locked_until and user.locked_until > now:
         raise HTTPException(429, "For mange forsøg – prøv igen om lidt")
-    if not user or not verify_password(body.password, user.password_hash):
+    ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
+    if not user or not ok:
         if user:
             user.failed_logins += 1
             if user.failed_logins >= MAX_FAILED:
@@ -44,14 +50,21 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
         await audit(db, "anonymous", "auth.login_failed", body.email, "deny", ip=client_ip(request))
         raise HTTPException(401, "Forkert e-mail eller adgangskode")
     user.failed_logins, user.locked_until = 0, None
+    if (user.status or "active") != "active":
+        await db.commit()
+        raise HTTPException(403, "Kontoen er suspenderet" if user.status == "suspended" else
+                            "Kontoen afventer godkendelse" + (" eller bekræftelse af e-mail" if smtp_configured() else ""))
     sid = secrets.token_urlsafe(32)
     db.add(AuthSession(id=sid, user_id=user.id, user_agent=request.headers.get("user-agent", "")[:300],
                        ip=client_ip(request), expires_at=now + timedelta(minutes=s.jwt_ttl_minutes)))
     await audit(db, "user", "auth.login", user.email, "allow", ip=client_ip(request))
     token = create_token(user.id, sid, s.jwt_secret, s.jwt_ttl_minutes)
-    response.set_cookie("jarvis_token", token, httponly=True, secure=request.url.scheme == "https", samesite="strict",
-                        max_age=s.jwt_ttl_minutes * 60)
-    return {"access_token": token, "token_type": "bearer", "user": {"email": user.email, "name": user.display_name}}
+    # App og API på forskellige domæner (github.io → vercel.app) kræver SameSite=None; Secure. Safari blokerer ofte
+    # tredjepartscookies, så Lite-appen bruger i stedet det returnerede bearer-token.
+    cross = s.cross_site_cookies
+    response.set_cookie("jarvis_token", token, httponly=True, secure=cross or request.url.scheme == "https",
+                        samesite="none" if cross else "strict", max_age=s.jwt_ttl_minutes * 60)
+    return {"access_token": token, "token_type": "bearer", "user": _me(user)}
 
 
 @router.post("/logout")
@@ -65,9 +78,15 @@ async def logout(request: Request, response: Response, user: User = Depends(curr
     return {"ok": True}
 
 
+def _me(user: User) -> dict:
+    return {"id": user.id, "email": user.email, "name": user.display_name, "language": user.language, "role": user.role,
+            "status": user.status, "org_id": user.org_id, "timezone": user.timezone, "avatar_url": user.avatar_url,
+            "email_verified": user.email_verified_at is not None, "preferences": user.preferences or {}}
+
+
 @router.get("/me")
 async def me(user: User = Depends(current_user)):
-    return {"id": user.id, "email": user.email, "name": user.display_name, "language": user.language}
+    return _me(user)
 
 
 @router.post("/password")
@@ -96,4 +115,224 @@ async def sessions(user: User = Depends(current_user), db: AsyncSession = Depend
 async def revoke_all(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await db.execute(update(AuthSession).where(AuthSession.user_id == user.id).values(revoked=True))
     await audit(db, "user", "auth.revoke_all", user.email)
+    return {"ok": True}
+
+
+# ================= 3.0: registrering, bekræftelse, nulstilling, profil, assistent =================
+class RegisterIn(BaseModel):
+    email: str
+    password: str
+    display_name: str = ""
+    assistant_name: str = "Jarvis"
+
+
+GENERIC_REGISTER = {"ok": True, "message": "Tak. Hvis e-mailen ikke allerede er i brug, er kontoen oprettet og afventer "
+                                           "godkendelse eller bekræftelse."}
+
+
+async def _issue_token(db: AsyncSession, user: User, purpose: str) -> str:
+    raw, hashed = accounts.new_token()
+    db.add(AuthToken(id=hashed, user_id=user.id, purpose=purpose, expires_at=accounts.token_expiry(purpose)))
+    await db.commit()
+    return raw
+
+
+@router.post("/register", summary="Opret en konto (afventer godkendelse eller e-mailbekræftelse)")
+async def register(body: RegisterIn, request: Request, db: AsyncSession = Depends(get_db)):
+    s = get_settings()
+    try:
+        status_ = accounts.initial_status(s.registration_mode)
+        email = accounts.normalize_email(body.email)
+        pw_hash = hash_password(body.password)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    # Samme svar uanset om e-mailen findes – ellers kan man afsløre hvem der har en konto
+    if await db.scalar(select(User.id).where(User.email == email)):
+        await audit(db, "anonymous", "auth.register_duplicate", email, "deny", ip=client_ip(request))
+        return GENERIC_REGISTER
+    user = User(email=email, password_hash=pw_hash, display_name=(body.display_name or email.split("@")[0])[:100],
+                role="user", status=status_)
+    db.add(user)
+    await db.commit()
+    async with user_session(SessionLocal, user.id) as udb:
+        udb.add(Assistant(name=(body.assistant_name or "Jarvis").strip()[:60] or "Jarvis"))
+        await udb.commit()
+    if smtp_configured():
+        raw = await _issue_token(db, user, "verify_email")
+        await email_to(email, "Bekræft din konto", f"Bekræft din konto:\n{s.public_app_url}#verify={raw}\n\nLinket udløber om 2 døgn.")
+    await audit(db, "anonymous", "auth.register", email, "allow", ip=client_ip(request), user_id=user.id)
+    return GENERIC_REGISTER
+
+
+class TokenIn(BaseModel):
+    token: str
+
+
+@router.post("/verify-email")
+async def verify_email(body: TokenIn, db: AsyncSession = Depends(get_db)):
+    row = await db.get(AuthToken, accounts.hash_token(body.token))
+    if not accounts.token_valid(row, "verify_email"):
+        raise HTTPException(400, "Linket er ugyldigt eller udløbet")
+    user = await db.get(User, row.user_id)
+    row.used_at = datetime.now(timezone.utc)
+    user.email_verified_at = row.used_at
+    if accounts.activates_on_verify(get_settings().registration_mode) and user.status == "pending":
+        user.status = "active"
+    await audit(db, "user", "auth.email_verified", user.email, user_id=user.id)
+    return {"ok": True, "status": user.status}
+
+
+class ResetRequestIn(BaseModel):
+    email: str
+
+
+@router.post("/password-reset/request")
+async def password_reset_request(body: ResetRequestIn, request: Request, db: AsyncSession = Depends(get_db)):
+    msg = {"ok": True, "message": "Hvis kontoen findes, er der sendt et link til nulstilling."}
+    if not smtp_configured():
+        return {"ok": False, "message": "E-mail er ikke sat op på serveren. Bed en administrator om at nulstille din adgangskode."}
+    try:
+        email = accounts.normalize_email(body.email)
+    except ValueError:
+        return msg
+    user = await db.scalar(select(User).where(User.email == email))
+    if user and user.status != "suspended":
+        raw = await _issue_token(db, user, "reset_password")
+        await email_to(email, "Nulstil adgangskode", f"Nulstil din adgangskode:\n{get_settings().public_app_url}#reset={raw}\n\n"
+                                                     "Linket udløber om 1 time. Har du ikke bedt om det, så ignorer mailen.")
+        await audit(db, "anonymous", "auth.reset_requested", email, ip=client_ip(request), user_id=user.id)
+    return msg
+
+
+class ResetConfirmIn(BaseModel):
+    token: str
+    new_password: str
+
+
+@router.post("/password-reset/confirm")
+async def password_reset_confirm(body: ResetConfirmIn, db: AsyncSession = Depends(get_db)):
+    row = await db.get(AuthToken, accounts.hash_token(body.token))
+    if not accounts.token_valid(row, "reset_password"):
+        raise HTTPException(400, "Linket er ugyldigt eller udløbet")
+    user = await db.get(User, row.user_id)
+    try:
+        user.password_hash = hash_password(body.new_password)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    row.used_at = datetime.now(timezone.utc)
+    user.failed_logins, user.locked_until = 0, None
+    await db.execute(update(AuthSession).where(AuthSession.user_id == user.id).values(revoked=True))
+    await audit(db, "user", "auth.password_reset", user.email, user_id=user.id)
+    return {"ok": True, "message": "Adgangskoden er ændret – log ind igen"}
+
+
+class ProfileIn(BaseModel):
+    display_name: str | None = None
+    language: str | None = None
+    timezone: str | None = None
+    avatar_url: str | None = None
+    preferences: dict | None = None
+
+
+@router.patch("/me")
+async def update_me(body: ProfileIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    from zoneinfo import ZoneInfo
+    if body.timezone is not None:
+        try:
+            ZoneInfo(body.timezone)
+        except Exception:
+            raise HTTPException(400, "Ukendt tidszone")
+    if body.avatar_url and not body.avatar_url.startswith("https://"):
+        raise HTTPException(400, "Profilbilledet skal være en https-adresse")
+    if body.preferences is not None and len(str(body.preferences)) > 20000:
+        raise HTTPException(400, "Indstillingerne er for store")
+    for k in ("display_name", "language", "timezone", "avatar_url", "preferences"):
+        v = getattr(body, k)
+        if v is not None:
+            setattr(user, k, v[:100] if k == "display_name" else v[:5] if k == "language" else v)
+    await db.commit()
+    return _me(user)
+
+
+ASSISTANT_FIELDS = ("name", "personality", "style", "language", "voice", "instructions", "enabled_agents", "model_prefs",
+                    "monthly_budget_dkk", "local_only")
+
+
+def _assistant(a: Assistant) -> dict:
+    return {k: getattr(a, k) for k in ("id", *ASSISTANT_FIELDS)}
+
+
+@router.get("/assistant")
+async def get_assistant(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    a = await db.scalar(select(Assistant))  # tenant-laget giver kun brugerens egen
+    if not a:
+        a = Assistant(name="Jarvis")
+        db.add(a)
+        await db.commit()
+    return _assistant(a)
+
+
+class AssistantIn(BaseModel):
+    name: str | None = None
+    personality: str | None = None
+    style: str | None = None
+    language: str | None = None
+    voice: str | None = None
+    instructions: str | None = None
+    enabled_agents: list[str] | None = None
+    model_prefs: dict | None = None
+    monthly_budget_dkk: float | None = None
+    local_only: bool | None = None
+
+
+@router.put("/assistant")
+async def update_assistant(body: AssistantIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    from app.agents.definitions import AGENTS
+    a = await db.scalar(select(Assistant)) or Assistant()
+    if a.id is None:
+        db.add(a)
+    data = body.model_dump(exclude_none=True)
+    if "name" in data and not data["name"].strip():
+        raise HTTPException(400, "Assistenten skal have et navn")
+    if "enabled_agents" in data and any(k not in AGENTS for k in data["enabled_agents"]):
+        raise HTTPException(400, "Ukendt agent")
+    if "monthly_budget_dkk" in data and not (0 <= data["monthly_budget_dkk"] <= 100000):
+        raise HTTPException(400, "Budgettet skal være mellem 0 og 100.000 kr.")
+    if "instructions" in data and len(data["instructions"]) > 8000:
+        raise HTTPException(400, "Instruktionerne er for lange")
+    limits = {"name": 60, "personality": 40, "style": 40, "language": 5, "voice": 60}
+    for k, v in data.items():
+        setattr(a, k, v[:limits[k]].strip() if k in limits else v)
+    await db.commit()
+    return _assistant(a)
+
+
+class DeleteAccountIn(BaseModel):
+    password: str
+
+
+@router.delete("/me", summary="Slet kontoen og ALLE dens data permanent")
+async def delete_me(body: DeleteAccountIn, response: Response, user: User = Depends(current_user),
+                    db: AsyncSession = Depends(get_db)):
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(400, "Forkert adgangskode")
+    if user.role == "super_admin":
+        async with system_session(SessionLocal) as sdb:
+            others = await sdb.scalar(select(func.count()).select_from(User).where(
+                User.role == "super_admin", User.status == "active", User.id != user.id))
+        if not others:
+            raise HTTPException(400, "Den sidste super-admin kan ikke slette sin konto")
+    uid, email = user.id, user.email
+    try:  # vektorer i Qdrant (selvhostet) – databasen sletter resten via ON DELETE CASCADE
+        from app.memory.vectorstore import vectors
+        for col in ("memories", "documents"):
+            await vectors.delete(col, flt={}, user_id=uid)
+    except Exception:
+        pass
+    async with system_session(SessionLocal) as sdb:
+        await sdb.execute(delete(User).where(User.id == uid))
+        await audit(sdb, "user", "auth.account_deleted", email, user_id=None)
+    response.delete_cookie("jarvis_token")
     return {"ok": True}

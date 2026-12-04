@@ -1,0 +1,105 @@
+"""Trin 5 over HTTP mod Postgres: søgning uden vektordatabase, dubletter, godkendelse, eksport og isolation."""
+import os
+
+import pytest
+
+pytest.importorskip("fastapi")
+if not os.environ.get("TEST_DATABASE_URL"):
+    pytest.skip("Kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
+
+from sqlalchemy import select  # noqa: E402
+
+from app.db.models import Conversation, Message, User  # noqa: E402
+from app.db.session import SessionLocal  # noqa: E402
+from app.db.tenant import system_session, user_session  # noqa: E402
+from app.memory.service import memory_service  # noqa: E402
+from test_tenant_api import client, run, users  # noqa: E402,F401,F811
+
+
+async def add(c, h, content, kind="fact", **kw):
+    r = await c.post("/api/memory", json={"content": content, "kind": kind, **kw}, headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_keyword_search_finds_inflections_and_stays_private(users):
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            await add(c, a, "René driver Success Cleaning ApS med erhvervsrengøring og vinduespolering")
+            await add(c, a, "Sønnen hedder Phillip", kind="person")
+            hits = (await c.get("/api/memory", params={"q": "hvilket firma driver René?"}, headers=a)).json()
+            assert [h["content"][:4] for h in hits] == ["René"]
+            assert (await c.get("/api/memory", params={"q": "vinduespolering"}, headers=a)).json()
+            assert (await c.get("/api/memory", params={"q": "fodboldkamp"}, headers=a)).json() == []
+            # B finder intet af A's
+            assert (await c.get("/api/memory", params={"q": "vinduespolering"}, headers=b)).json() == []
+            assert (await c.get("/api/memory/export", headers=b)).json() == {"memories": []}
+            assert len((await c.get("/api/memory/export", headers=a)).json()["memories"]) == 2
+    run(scenario())
+
+
+def test_duplicates_update_instead_of_piling_up(users):
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            m1 = await add(c, a, "René spiser ikke fisk.", kind="preference", importance=0.5, tags=["mad"])
+            m2 = await add(c, a, "rené spiser ikke fisk", kind="preference", importance=0.9, tags=["kost"])
+            assert m2["id"] == m1["id"] and m2["deduplicated"] is True
+            assert m2["importance"] == 0.9 and set(m2["tags"]) == {"mad", "kost"}
+            m3 = await add(c, a, "René spiser ikke hytteost", kind="preference")
+            assert m3["id"] != m1["id"]
+            # B's identiske minde er hans eget, ikke en dublet af A's
+            mb = await add(c, b, "René spiser ikke fisk.", kind="preference")
+            assert mb["deduplicated"] is False and mb["id"] != m1["id"]
+            assert len((await c.get("/api/memory", headers=a)).json()) == 2
+    run(scenario())
+
+
+def test_review_mode_keeps_auto_memories_out_until_approved(users):
+    admin, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            assert (await c.put("/api/memory/settings", json={"review": True}, headers=a)).json() == {"review": True}
+            assert (await c.get("/api/memory/settings", headers=a)).json() == {"review": True}
+            assert (await c.get("/api/memory/settings", headers=admin)).json() == {"review": False}
+        async with system_session(SessionLocal) as db:
+            uid = await db.scalar(select(User.id).where(User.email == "a@jarvis.test"))
+        async with user_session(SessionLocal, uid) as db:
+            conv = Conversation(title="t")
+            db.add(conv)
+            await db.commit()
+            db.add_all([Message(conversation_id=conv.id, role="user", content="Jeg har købt en ny varebil, en Ford Transit"),
+                        Message(conversation_id=conv.id, role="assistant", content="Noteret.")])
+            await db.commit()
+
+            async def llm(prompt):
+                return '{"memories": [{"kind": "fact", "content": "René har en Ford Transit varebil", "importance": 0.6}]}'
+            created = await memory_service.extract_from_conversation(db, conv.id, llm)
+            assert [m.status for m in created] == ["pending"] and created[0].source == "auto"
+            assert "Ford" not in await memory_service.context_block(db, "hvilken varebil har jeg?")
+        async with client() as c:
+            assert (await c.get("/api/memory", params={"q": "varebil"}, headers=a)).json() == []
+            pend = (await c.get("/api/memory", params={"status": "pending"}, headers=a)).json()
+            assert len(pend) == 1 and (await c.get("/api/memory/stats", headers=a)).json()["pending"] == 1
+            assert (await c.post(f"/api/memory/{pend[0]['id']}/approve", headers=admin)).status_code == 404  # ikke ejers
+            assert (await c.post(f"/api/memory/{pend[0]['id']}/approve", headers=a)).json()["status"] == "active"
+            assert (await c.get("/api/memory", params={"q": "varebil"}, headers=a)).json()[0]["content"].startswith("René har")
+        async with user_session(SessionLocal, uid) as db:
+            assert "Ford Transit" in await memory_service.context_block(db, "hvilken varebil har jeg?")
+    run(scenario())
+
+
+def test_reject_deletes_and_is_scoped(users):
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            m = await add(c, a, "Midlertidig note om noget")
+            assert (await c.post(f"/api/memory/{m['id']}/reject", headers=b)).status_code == 404
+            assert (await c.post(f"/api/memory/{m['id']}/reject", headers=a)).json() == {"ok": True}
+            assert (await c.get("/api/memory/export", headers=a)).json() == {"memories": []}
+    run(scenario())

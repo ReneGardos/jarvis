@@ -12,8 +12,30 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+def asyncpg_url(url: str) -> str:
+    """Omsætter en almindelig Postgres-URL (fx fra Neon/Vercel: postgresql://…?sslmode=require&channel_binding=require)
+    til SQLAlchemy+asyncpg-format. asyncpg kender ikke sslmode/channel_binding, men bruger ssl=require."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    if not url or url.startswith("sqlite"):
+        return url
+    parts = urlsplit(url)
+    scheme = "postgresql+asyncpg" if parts.scheme in ("postgres", "postgresql", "postgresql+asyncpg") else parts.scheme
+    q = dict(parse_qsl(parts.query))
+    sslmode = q.pop("sslmode", None)
+    q.pop("channel_binding", None)
+    if sslmode and sslmode != "disable" and "ssl" not in q:
+        q["ssl"] = "require"
+    return urlunsplit((scheme, parts.netloc, parts.path, urlencode(q), parts.fragment))
+
+
 class Settings(BaseModel):
-    database_url: str = Field(default_factory=lambda: _env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis"))
+    database_url: str = Field(default_factory=lambda: asyncpg_url(_env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis")))
+    # Migrationer over en direkte forbindelse (Neon via Vercel sætter DATABASE_URL_UNPOOLED)
+    migration_database_url: str = Field(default_factory=lambda: asyncpg_url(
+        _env("MIGRATION_DATABASE_URL") or _env("DATABASE_URL_UNPOOLED") or _env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis")))
+    # Serverless har ingen baggrundsproces: Vercel Cron / GitHub Actions kalder /api/cron/tick med denne hemmelighed
+    cron_secret: str = Field(default_factory=lambda: _env("CRON_SECRET"))
+    run_migrations_on_start: bool = Field(default_factory=lambda: _env("RUN_MIGRATIONS_ON_START", "0") == "1")
     qdrant_url: str = Field(default_factory=lambda: _env("QDRANT_URL", "http://localhost:6333"))
     qdrant_api_key: str = Field(default_factory=lambda: _env("QDRANT_API_KEY"))
     ollama_url: str = Field(default_factory=lambda: _env("OLLAMA_URL", "http://localhost:11434"))
@@ -56,6 +78,23 @@ class Settings(BaseModel):
     whisper_model: str = Field(default_factory=lambda: _env("WHISPER_MODEL", "small"))
     piper_voice: str = Field(default_factory=lambda: _env("PIPER_VOICE", "da_DK-talesyntese-medium"))
     timezone: str = Field(default_factory=lambda: _env("TZ", "Europe/Copenhagen"))
+
+    # ---- 3.0: drift, konti og cloud ----
+    # Serverless (Vercel sætter VERCEL=1): ingen klient-pool mod databasen og ingen baggrunds-planlægger i processen.
+    serverless: bool = Field(default_factory=lambda: _env("JARVIS_SERVERLESS", "1" if _env("VERCEL") else "0") == "1")
+    scheduler_enabled: bool = Field(default_factory=lambda: _env("JARVIS_SCHEDULER", "0" if (_env("VERCEL") or _env("JARVIS_SERVERLESS") == "1") else "1") == "1")
+    # closed = kun admin opretter konti · approval = alle kan registrere, admin godkender · open = åben med e-mailbekræftelse
+    registration_mode: str = Field(default_factory=lambda: _env("REGISTRATION_MODE", "approval"))
+    public_app_url: str = Field(default_factory=lambda: _env("PUBLIC_APP_URL", "https://renegardos.github.io/jarvis/"))
+    # Flere tilladte afsendere (kommasepareret) ud over FRONTEND_ORIGIN, fx Lite-appen på GitHub Pages
+    extra_origins: list[str] = Field(default_factory=lambda: [o.strip() for o in _env("EXTRA_ORIGINS").split(",") if o.strip()])
+    groq_api_key: str = Field(default_factory=lambda: _env("GROQ_API_KEY"))
+    # Cookies på tværs af domæner (app på github.io, API på vercel.app) kræver SameSite=None; Secure
+    cross_site_cookies: bool = Field(default_factory=lambda: _env("CROSS_SITE_COOKIES", "0") == "1")
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [o for o in [self.frontend_origin, *self.extra_origins] if o]
 
     def validate_required(self) -> list[str]:
         missing = [n for n, v in {

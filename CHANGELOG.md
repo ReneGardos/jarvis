@@ -1,5 +1,30 @@
 # Changelog
 
+## JARVIS 3.0 – trin 1–2 (under udvikling, gren `feat/jarvis3`)
+
+Backup før arbejdet: grenen `backup/pre-jarvis-3.0`. Intet er merget til `main` endnu.
+
+### Dokumentation
+- `docs/AUDIT.md`, `docs/ROADMAP.md`, `docs/TECHNOLOGY-DECISIONS.md`, 3.0-afsnit i `docs/ARCHITECTURE.md`.
+
+### Flere brugere (backend)
+- Brugere, organisationer og roller (super_admin, org_admin, user, restricted); én assistent pr. bruger.
+- Tenant-isolering i ORM-laget: alle forespørgsler på brugerdata filtreres automatisk; skrivninger til andres data,
+  overdragelse af ejerskab og krydsreferencer til andres rækker afvises; uden bruger afvises forespørgslen (fail-closed).
+- Rettet to reelle huller: dokumentsøgning returnerede alle brugeres tekststykker; `count()` uden tenant blev ikke afvist.
+- Registrering (godkendelse som standard), e-mailbekræftelse, nulstilling af adgangskode, sletning af egen konto,
+  admin-API, platformsendepunkter kun for super_admin, login uden e-mail-enumerering.
+- Migration 0002: idempotent; eksisterende data tilskrives den første bruger.
+
+### Cloud (Vercel + Neon)
+- Serverless-tilstand: NullPool og pooler-sikre forbindelser; Neon-URL'er omsættes automatisk til asyncpg.
+- Migrationer ved opstart med advisory lock, så samtidige instanser ikke kolliderer.
+- Groq-modeller i modelregistret (slået fra indtil nøgle er sat).
+
+### Test
+- 76 backend-tests består i CI mod rigtig Postgres 16, herunder tenant-isolering over HTTP, migration af ny database,
+  tre samtidige opstarter som separate processer og opgradering af en 1.0-database med data.
+
 ## JARVIS 2.0 – 4. december 2026
 
 Backup af tilstanden før arbejdet: grenen `backup/pre-jarvis-2.0`. Arbejdet er lavet på `feat/jarvis2-security` og merget til `main`.

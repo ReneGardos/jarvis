@@ -1,0 +1,8 @@
+# Testfiler indeholder bevidst fiktive nøgler og adgangskoder (fx en Fernet-testnøgle). Rigtige hemmeligheder
+# ligger kun i Vercel-miljøvariabler og GitHub-hemmeligheder – aldrig i repoet.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fiktive testværdier"
+paths = ['''backend/tests/.*''', '''tests/.*\.mjs''', '''lite/tests/.*''']

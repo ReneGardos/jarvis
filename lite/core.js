@@ -276,7 +276,7 @@ function getIndex() {
   for (const k of state.knowledge) {
     if (k.disabled) continue;
     const boost = k.kind === "correction" ? 1.8 : k.kind === "fact" ? 1.4 : 1;
-    chunk(k.text, 900, 150).forEach((c, i) => docs.push({ id: `${k.id}:${i}`, kid: k.id, title: k.title, source: k.source, kind: k.kind,
+    chunk(k.text, 900, 150).forEach((c, i) => docs.push({ id: `${k.id}:${i}`, kid: k.id, title: k.title, source: k.source, kind: k.kind, checked: k.checked,
       text: `${k.title}\n${c}`, boost }));
   }
   index = buildIndex(docs);
@@ -457,6 +457,15 @@ export const TOOL_LABELS = {
 export const ALL_TOOLS = Object.keys(TOOL_LABELS);
 
 /** Den aktive bruger, eller null når ejeren (René) er aktiv. */
+/** Er en kildes kontroldato over `months` måneder gammel? (Bruges til at advare om forældet BR18-viden.) */
+export function isStale(checked, now = new Date(), months = 6) {
+  if (!checked) return false;
+  const d = new Date(checked);
+  if (isNaN(d)) return false;
+  const lim = new Date(now); lim.setMonth(lim.getMonth() - months);
+  return d < lim;
+}
+
 export function activeUser() { const id = state.settings.activeUser; return id ? (state.users || []).find((u) => u.id === id) || null : null; }
 /** Ejeren (null) eller en bruger med admin-flag har fuld adgang. */
 export function isOwner() { const u = activeUser(); return !u || !!u.admin; }

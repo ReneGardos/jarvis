@@ -74,8 +74,10 @@ a { color: var(--accent-ink); text-decoration: none; } a:hover { text-decoration
   transition: width .3s; margin-bottom: 6px; }
 
 main { flex: 1; width: 100%; max-width: 900px; margin: 0 auto; padding: 18px 16px calc(184px + var(--safe-b)); }
-@media (min-width: 1100px) { main { max-width: 1180px; padding-left: 28px; padding-right: 28px; } .composer .inner { max-width: 1180px; } }
-@media (min-width: 1100px) { .cadgrid, .grid2 { grid-template-columns: 1fr 1fr; } }
+/* Tablet (iPad på højkant og tværs) og desktop deler layout: bredt indhold og to kolonner i formularer og CAD */
+@media (min-width: 768px) { main { max-width: 1180px; padding-left: 24px; padding-right: 24px; } .composer .inner { max-width: 1180px; } }
+@media (min-width: 1100px) { main { padding-left: 28px; padding-right: 28px; } }
+@media (min-width: 768px) { .cadgrid, .grid2 { grid-template-columns: 1fr 1fr; } }
 
 /* Flydende dock med central stemme-knap – matte, kun orben lyser */
 .dock { position: fixed; bottom: calc(16px + var(--safe-b)); left: 50%; transform: translateX(-50%); z-index: 20;
@@ -333,7 +335,7 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .dw-del { background: none; border: 0; color: var(--muted); font-size: 13px; padding: 2px 6px; border-radius: 7px; opacity: .5; cursor: pointer; }
 .dw-item:hover .dw-del { opacity: 1; }
 .dw-del:hover { color: var(--bad); background: rgba(255, 255, 255, .08); }
-@media (min-width: 1100px) { .drawer { width: 304px; } }
+@media (min-width: 768px) { .drawer { width: 304px; } }
 
 .dw-sub { font-size: 11px; color: var(--muted); padding: 8px 11px 2px; opacity: .85; }
 .dw-folder { display: flex; align-items: center; gap: 5px; padding: 9px 11px; border-radius: 11px; font-size: 14px; font-weight: 500; color: var(--text); background: rgba(255, 255, 255, .03); margin-top: 3px; }
@@ -417,3 +419,121 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .run-svg { display: block; max-width: 100%; max-height: 260px; background: #fff; border-radius: 8px; margin-bottom: 8px; }
 .run-story { font-size: 12.5px; color: var(--text-dim); display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .run-step.running .run-ic { animation: none; } }
+
+/* ---------- 3.0: Kommandocentral ---------- */
+@media (max-width: 400px) { .dock button { width: 56px; } .dock .fab { width: 60px; height: 60px; } }
+.dash-head { padding: 6px 2px 20px; }
+.dash-date { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+.dash-lead { margin: 0 0 16px; font-size: clamp(24px, 4.4vw, 34px); line-height: 1.2; font-weight: 650; letter-spacing: -.025em;
+  max-width: 30ch; text-wrap: balance; }
+.dash-lead span { font-weight: 400; color: var(--text-dim); }
+.dash-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dash-actions .btn { flex: 0 0 auto; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); grid-auto-flow: row dense; gap: 14px; align-items: start; }
+@media (min-width: 768px) { .dash-grid { grid-template-columns: repeat(2, 1fr); } .p-agents { grid-column: span 2; } }
+@media (min-width: 1100px) { .dash-grid { grid-template-columns: repeat(3, 1fr); } .p-agents, .p-runs { grid-column: span 2; } }
+.dash-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 16px 12px; min-width: 0; }
+.dash-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.dash-panel h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.005em; color: var(--text); }
+.dash-panel.is-hidden { opacity: .55; border-style: dashed; }
+.dash-tools { display: flex; gap: 4px; align-items: center; }
+.dash-list { list-style: none; margin: 0; padding: 0; }
+.dash-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; align-items: center; }
+.dash-list li:last-child { border-bottom: 0; }
+.dash-list li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-list time { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.dash-list li.late time { color: var(--bad); }
+.dash-empty p { margin: 2px 0 12px; color: var(--muted); font-size: 14px; }
+.linkbtn { background: none; border: 0; padding: 10px 0 2px; color: var(--accent-ink); font-size: 13px; cursor: pointer; }
+.linkbtn:hover { text-decoration: underline; }
+.linkrow { display: flex; width: 100%; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: var(--text); }
+.linkrow span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linkrow small { color: var(--muted); flex: 0 0 auto; }
+.linkrow:hover span { color: var(--accent-ink); }
+/* Agent-roster: små stationer med statuslys */
+.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.station { display: grid; grid-template-columns: 10px 1fr; column-gap: 9px; row-gap: 1px; align-items: center;
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 11px; }
+.station.used { border-color: var(--line-strong); }
+.st-light { width: 8px; height: 8px; border-radius: 50%; background: var(--panel3); box-shadow: inset 0 0 0 1px var(--line-strong); display: inline-block; flex: 0 0 auto; }
+.st-light.ok { background: var(--ok); box-shadow: 0 0 8px rgba(79, 209, 161, .55); }
+.st-light.bad { background: var(--bad); box-shadow: 0 0 8px rgba(240, 107, 126, .5); }
+.st-name { font-size: 13.5px; font-weight: 550; }
+.st-meta { grid-column: 2; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Tidslinje for kørsler */
+.timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 1px solid var(--line-strong); }
+.timeline li { position: relative; padding: 2px 0 12px 12px; }
+.timeline li::before { content: ""; position: absolute; left: -19px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--panel3); border: 1px solid var(--line-strong); }
+.timeline li.ok::before { background: var(--ok); border-color: var(--ok); }
+.timeline li.bad::before { background: var(--bad); border-color: var(--bad); }
+.timeline li.acc::before { background: var(--accent); border-color: var(--accent); }
+.timeline li.warn::before { background: var(--warn); border-color: var(--warn); }
+.tl-title { font-size: 14px; }
+.tl-meta { font-size: 12px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+/* Aflæsninger */
+.readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0; background: var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+.readouts > div { background: var(--panel2); padding: 10px 12px; }
+.readouts dt { font-size: 11.5px; color: var(--muted); }
+.readouts dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+/* ---------- Agent-oversigt ---------- */
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.agent-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.agent-card.off { opacity: .6; }
+.agent-card p { margin: 0; font-size: 13px; color: var(--text-dim); flex: 1; }
+.agent-card .btn { align-self: flex-start; }
+.ac-top { display: flex; align-items: center; gap: 8px; } .ac-top b { flex: 1; font-size: 14.5px; }
+.ac-ic { font-size: 18px; }
+.ac-caps { display: flex; flex-wrap: wrap; gap: 5px; }
+.cap { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+.ac-metrics { display: flex; gap: 16px; }
+.ac-metrics div { display: flex; flex-direction: column; } .ac-metrics b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ac-metrics small, .ag-num small { color: var(--muted); font-size: 11px; }
+.ag-num { text-align: right; display: flex; flex-direction: column; flex: 0 0 auto; }
+.agent-card details summary { cursor: pointer; font-size: 13px; color: var(--accent-ink); }
+.limits { display: grid; gap: 8px; margin-top: 10px; font-size: 13px; }
+.limits input[type=number] { width: 80px; margin-left: 6px; }
+.job-new textarea { width: 100%; margin-top: 6px; }
+.job-new .row { margin-top: 10px; } .job-new select { flex: 1 1 160px; }
+.item.job .job-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
+.job-detail { margin-top: 10px; font-size: 13px; }
+.job-result { white-space: pre-wrap; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; max-height: 320px; overflow: auto; }
+.job-steps, .job-log { margin: 4px 0 10px; padding-left: 18px; color: var(--text-dim); }
+.job-log small { color: var(--muted); }
+.okbox { border: 1px solid rgba(79, 209, 161, .35); background: rgba(79, 209, 161, .08); border-radius: var(--radius-sm); padding: 12px 14px; font-size: 13.5px; margin-bottom: 14px; }
+.okbox ul { margin: 6px 0 0; padding-left: 18px; }
+.bad-t { color: var(--bad); } .ok-t { color: var(--ok); }
+
+/* ---------- CAD: plan-editor ---------- */
+.pe-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin: 8px 0; }
+.pe-tools { display: flex; flex-wrap: wrap; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 3px; }
+.pe-tools button { background: none; border: 0; border-radius: 8px; padding: 7px 10px; font-size: 13px; color: var(--text-dim); cursor: pointer; }
+.pe-tools button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.pe-tools button:disabled { opacity: .4; cursor: default; }
+.pe-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pe-layers { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.pe-layers label { display: inline-flex; gap: 5px; align-items: center; }
+.pe-readout { margin-left: auto; color: var(--accent-ink); font-variant-numeric: tabular-nums; font-weight: 500; }
+.pe-svg { width: 100%; aspect-ratio: 4 / 3; background: #fbfbf8; max-height: 70vh; display: block; border-radius: 10px; border: 1px solid var(--line); touch-action: none; cursor: crosshair; user-select: none; }
+.pe-bg { fill: #fbfbf8; }
+.pe-grid { stroke: #e6e6df; stroke-width: calc(var(--s) * 1px); }
+.pe-wall { stroke: #15171c; stroke-width: calc(var(--s) * 2.2px); fill: none; stroke-linecap: square; }
+.pe-open { stroke: #15171c; stroke-width: calc(var(--s) * 1px); fill: none; }
+.pe-win { stroke: #2f7fd0; stroke-width: calc(var(--s) * 1.2px); fill: none; }
+.pe-door { stroke: #b23a2b; stroke-width: calc(var(--s) * 1.2px); fill: none; }
+.pe-dim { stroke: #8a8f99; stroke-width: calc(var(--s) * 1px); }
+.pe-dimtxt { fill: #4c525c; font-family: Inter, system-ui, sans-serif; }
+.pe-label { fill: #23262d; font-family: Inter, system-ui, sans-serif; font-weight: 500; cursor: pointer; }
+.pe-label.sel { fill: #0b7fae; }
+.pe-hit { stroke: transparent; cursor: pointer; }
+.pe-hit:hover { stroke: rgba(82, 194, 232, .18); }
+.pe-hit.sel { stroke: rgba(82, 194, 232, .35); }
+.pe-preview { stroke: rgba(11, 127, 174, .35); stroke-linecap: square; }
+.pe-measure { stroke: #d1661c; stroke-width: calc(var(--s) * 1.5px); stroke-dasharray: calc(var(--s) * 6px) calc(var(--s) * 4px); }
+.pe-cursor { fill: none; stroke: #0b7fae; stroke-width: calc(var(--s) * 1.5px); }
+.pe-props { margin-top: 10px; display: grid; gap: 8px; }
+.pe-open-row { display: grid; grid-template-columns: 60px repeat(3, 1fr) 28px; gap: 6px; align-items: end; font-size: 12px; margin-top: 6px; }
+.pe-open-row input { width: 100%; }
+.pe-hint { font-size: 12.5px; margin: 10px 0 0; }
+@media (prefers-reduced-motion: reduce) { .pe-hit { transition: none; } }
+.pe-layers label { text-transform: none; letter-spacing: normal; font-weight: 400; }

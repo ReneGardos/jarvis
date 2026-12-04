@@ -32,14 +32,21 @@ class AgentResult:
 
 async def run_agent(agent: AgentDef, user_msg: str, history: list[dict], ctx: ToolContext, tools: ToolRegistry,
                     llm: LLMCall, memory_block: str = "", emit: Callable[[Event], Awaitable[None]] | None = None,
-                    disabled_tools: set[str] | None = None) -> AgentResult:
+                    disabled_tools: set[str] | None = None, *, max_steps: int | None = None,
+                    should_stop: Callable[[], Awaitable[bool]] | None = None,
+                    on_step: Callable[[dict], Awaitable[None]] | None = None) -> AgentResult:
+    """should_stop: tjekkes før hvert trin (persistente jobs: annullering fra en anden request).
+    on_step: kaldes efter hvert værktøjskald (persistente jobs: gem fremskridt + hjerteslag)."""
     available = [t for t in tools.subset(agent.tools) if t.name not in (disabled_tools or set())]
     system = "\n\n".join(x for x in [agent.system, SYSTEM_GUARD, memory_block, tool_instructions(available)] if x)
     messages = [{"role": "system", "content": system}, *history[-20:], {"role": "user", "content": user_msg}]
     steps, approvals = [], []
     ctx.agent = agent.key
     allowed = {t.name for t in available}
-    for _step in range(agent.max_steps):
+    for _step in range(max_steps or agent.max_steps):
+        if should_stop and await should_stop():
+            from app.orchestration.engine import JobCancelled
+            raise JobCancelled()
         reply = await llm(messages, agent.tier, False)
         call = parse_tool_call(reply)
         if not call:
@@ -55,7 +62,10 @@ async def run_agent(agent: AgentDef, user_msg: str, history: list[dict], ctx: To
             approvals.append(result["pending_approval"])
             if emit:
                 await emit(Event("approval", {"id": result["pending_approval"], "tool": name, "args": args}))
-        steps.append({"tool": name, "args": args, "ok": result.get("ok"), "error": result.get("error")})
+        step = {"tool": name, "args": args, "ok": result.get("ok"), "error": result.get("error")}
+        steps.append(step)
+        if on_step:
+            await on_step(step)
         if emit:
             await emit(Event("tool_result", {"agent": agent.key, "tool": name, "ok": result.get("ok"),
                                              "error": result.get("error")}))

@@ -54,7 +54,8 @@ def _synthesize(text: str, lang: str) -> bytes:
     voice = _piper(PIPER_VOICES.get(lang, _s.piper_voice))
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wav:
-        voice.synthesize(text, wav)
+        # piper-tts ≥ 1.3 (understøtter Python 3.12) hedder synthesize_wav; ældre versioner synthesize
+        (voice.synthesize_wav if hasattr(voice, "synthesize_wav") else voice.synthesize)(text, wav)
     return buf.getvalue()
 
 

@@ -11,7 +11,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.definitions import AGENTS
-from app.api.deps import current_user
+from app.api.deps import current_user, require_role
+
+SUPER_ADMIN = Depends(require_role("super_admin"))  # platform-funktioner: nøgler, modeller, politik, backup
 from app.core.policy import Risk
 from app.core.security import SecretVault
 from app.core.config import get_settings
@@ -71,7 +73,7 @@ async def list_agents(db: AsyncSession = Depends(get_db)):
             for a in AGENTS.values()]
 
 
-@router.post("/agents/{key}/toggle")
+@router.post("/agents/{key}/toggle", dependencies=[SUPER_ADMIN])
 async def toggle_agent(key: str, enabled: bool, db: AsyncSession = Depends(get_db)):
     if key not in AGENTS:
         raise HTTPException(404)
@@ -90,7 +92,7 @@ class PolicyIn(BaseModel):
     disabled_tools: list[str] = []
 
 
-@router.get("/security/policy")
+@router.get("/security/policy", dependencies=[SUPER_ADMIN])
 async def get_policy(db: AsyncSession = Depends(get_db)):
     p = await load_policy(db)
     return {"auto_allow_max": int(p.auto_allow_max), "disabled_tools": sorted(p.disabled_tools),
@@ -100,7 +102,7 @@ async def get_policy(db: AsyncSession = Depends(get_db)):
             "levels": {r.name: int(r) for r in Risk}}
 
 
-@router.put("/security/policy")
+@router.put("/security/policy", dependencies=[SUPER_ADMIN])
 async def put_policy(body: PolicyIn, db: AsyncSession = Depends(get_db)):
     if body.auto_allow_max > Risk.MODIFY:
         raise HTTPException(400, "Eksterne og væsentlige handlinger kræver altid godkendelse")
@@ -111,7 +113,7 @@ async def put_policy(body: PolicyIn, db: AsyncSession = Depends(get_db)):
     return p
 
 
-@router.get("/security/audit")
+@router.get("/security/audit", dependencies=[SUPER_ADMIN])
 async def audit_log(limit: int = 200, action: str = "", db: AsyncSession = Depends(get_db)):
     q = select(AuditLog).order_by(AuditLog.id.desc())
     if action:
@@ -193,7 +195,7 @@ async def list_models(db: AsyncSession = Depends(get_db)):
             "tiers": ["local_small", "local_large", "local_code", "cloud"]}
 
 
-@router.post("/models")
+@router.post("/models", dependencies=[SUPER_ADMIN])
 async def add_model(body: ModelIn, db: AsyncSession = Depends(get_db)):
     if body.provider not in ("ollama", "openai", "anthropic", "openai_compatible"):
         raise HTTPException(400, "Ukendt udbyder")
@@ -204,7 +206,7 @@ async def add_model(body: ModelIn, db: AsyncSession = Depends(get_db)):
     return _model(m)
 
 
-@router.patch("/models/{mid}")
+@router.patch("/models/{mid}", dependencies=[SUPER_ADMIN])
 async def update_model(mid: int, body: dict, db: AsyncSession = Depends(get_db)):
     m = await db.get(ModelConfig, mid)
     if not m:
@@ -216,7 +218,7 @@ async def update_model(mid: int, body: dict, db: AsyncSession = Depends(get_db))
     return _model(m)
 
 
-@router.delete("/models/{mid}")
+@router.delete("/models/{mid}", dependencies=[SUPER_ADMIN])
 async def delete_model(mid: int, db: AsyncSession = Depends(get_db)):
     m = await db.get(ModelConfig, mid)
     if m:
@@ -225,13 +227,13 @@ async def delete_model(mid: int, db: AsyncSession = Depends(get_db)):
     return {"ok": True}
 
 
-@router.put("/models/preferences")
+@router.put("/models/preferences", dependencies=[SUPER_ADMIN])
 async def set_prefs(body: ModelPrefs, db: AsyncSession = Depends(get_db)):
     await _set(db, "models", body.model_dump())
     return body
 
 
-@router.get("/models/ollama")
+@router.get("/models/ollama", dependencies=[SUPER_ADMIN])
 async def ollama_models():
     try:
         return await ollama.list_models()
@@ -239,7 +241,7 @@ async def ollama_models():
         raise HTTPException(502, f"Ollama svarer ikke: {e}")
 
 
-@router.post("/models/ollama/pull")
+@router.post("/models/ollama/pull", dependencies=[SUPER_ADMIN])
 async def ollama_pull(model: str):
     async def gen():
         async for line in ollama.pull(model):
@@ -257,14 +259,14 @@ async def usage(days: int = 30, db: AsyncSession = Depends(get_db)):
              "cost_dkk": round(cost or 0, 2)} for p, m, c, ti, to, cost in rows]
 
 
-@router.get("/secrets")
+@router.get("/secrets", dependencies=[SUPER_ADMIN])
 async def list_secrets(db: AsyncSession = Depends(get_db)):
     vault = SecretVault(get_settings().master_key)
     return [{"name": s.name, "masked": vault.mask(vault.decrypt(s.ciphertext)), "updated_at": s.updated_at}
             for s in (await db.scalars(select(Secret))).all()]
 
 
-@router.put("/secrets")
+@router.put("/secrets", dependencies=[SUPER_ADMIN])
 async def put_secret(body: SecretIn, db: AsyncSession = Depends(get_db)):
     vault = SecretVault(get_settings().master_key)
     s = await db.scalar(select(Secret).where(Secret.name == body.name))
@@ -277,7 +279,7 @@ async def put_secret(body: SecretIn, db: AsyncSession = Depends(get_db)):
     return {"name": body.name, "masked": vault.mask(body.value)}
 
 
-@router.delete("/secrets/{name}")
+@router.delete("/secrets/{name}", dependencies=[SUPER_ADMIN])
 async def delete_secret(name: str, db: AsyncSession = Depends(get_db)):
     s = await db.scalar(select(Secret).where(Secret.name == name))
     if s:
@@ -382,12 +384,12 @@ async def read_all(db: AsyncSession = Depends(get_db)):
 
 
 # ---------------- Backup ----------------
-@router.get("/backups")
+@router.get("/backups", dependencies=[SUPER_ADMIN])
 async def backups():
     return backup.list_backups()
 
 
-@router.post("/backups")
+@router.post("/backups", dependencies=[SUPER_ADMIN])
 async def create_backup(db: AsyncSession = Depends(get_db)):
     try:
         res = await backup.run_backup()
@@ -439,8 +441,9 @@ async def reindex(db: AsyncSession = Depends(get_db)):
     await vectors.ensure_collections()
     mems = (await db.scalars(select(Memory).where(Memory.superseded_by.is_(None)))).all()
     for i in range(0, len(mems), 64):
-        await vectors.upsert("memories", [(point_id("memory", m.id), m.content,
-                                           {"memory_id": m.id, "kind": m.kind, "tier": m.tier}) for m in mems[i:i + 64]])
+        for m in mems[i:i + 64]:
+            await vectors.upsert("memories", [(point_id("memory", m.id), m.content,
+                                               {"memory_id": m.id, "kind": m.kind, "tier": m.tier})], user_id=m.user_id)
     docs_done = 0
     for d in (await db.scalars(select(Document))).all():
         p = Path(d.path)
@@ -450,7 +453,7 @@ async def reindex(db: AsyncSession = Depends(get_db)):
         for i in range(0, len(chunks), 64):
             await vectors.upsert("documents", [(point_id("doc", f"{d.id}:{j}"), c, {"document_id": d.id, "chunk": j,
                                                                                     "filename": d.filename})
-                                               for j, c in enumerate(chunks[i:i + 64], start=i)])
+                                               for j, c in enumerate(chunks[i:i + 64], start=i)], user_id=d.user_id)
         d.chunk_count, d.status = len(chunks), "ready"
         docs_done += 1
     await db.commit()

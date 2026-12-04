@@ -1,0 +1,44 @@
+# Trin 10: kendte sårbarheder i afhængigheder (Python + npm) og hemmeligheder i koden.
+# Kører ved push og hver mandag. Fund vises som fejl her, men blokerer ikke udrulning af appen.
+name: security
+on:
+  push:
+    branches: [main, feat/jarvis3]
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python-deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pip-audit==2.7.3
+      - name: pip-audit (backend, drift)
+        run: pip-audit -r backend/requirements.txt --progress-spinner off
+      - name: pip-audit (backend, lokal udgave)
+        run: pip-audit -r backend/requirements-local.txt --progress-spinner off
+  npm-deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: npm audit (frontend, kun drift-afhængigheder)
+        working-directory: frontend
+        run: npm install --package-lock-only --ignore-scripts && npm audit --omit=dev --audit-level=high
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: gitleaks (hele historikken)
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks detect --source . --redact --no-banner -v --config .gitleaks.toml

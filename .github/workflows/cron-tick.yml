@@ -1,0 +1,22 @@
+# Hyppigere hjerteslag end Vercel Hobby tillader (1×/døgn): påmindelser og automationer ca. hvert 15. minut.
+# Kræver repository-hemmelighederne JARVIS_API_URL og CRON_SECRET. Mangler de, gør jobbet intet.
+name: cron-tick
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Kald /api/cron/tick
+        env:
+          URL: ${{ secrets.JARVIS_API_URL }}
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$SECRET" ]; then echo "Ikke sat op endnu – springer over"; exit 0; fi
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 70 -H "Authorization: Bearer $SECRET" "$URL/api/cron/tick")
+          cat /tmp/out.json; echo
+          test "$code" = "200"

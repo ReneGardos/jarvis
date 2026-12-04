@@ -1,4 +1,20 @@
-# Status – version 1.0 (27. november 2026)
+# Status – JARVIS 3.0 (4. december 2026)
+
+Arbejdet foregår på `feat/jarvis3`; `main` og den kørende app er uændrede.
+
+| Trin | Indhold | Status |
+|---|---|---|
+| 1 | Audit, roadmap, teknologibeslutninger | ✅ |
+| 2a–b | Flere brugere, roller, tenant-isolering, konto-flows | ✅ verificeret (76 tests i CI mod Postgres) |
+| 2c | Backend på Vercel + Neon | ⏳ Vercel-projekt `jarvis-backend` og nøgler er sat; mangler database og admin-e-mail |
+| 3 | Nyt dashboard | ⏳ venter på referencebillede |
+| 4–10 | Se `docs/ROADMAP.md` | Ikke startet |
+
+Ikke verificeret endnu: backend kørende på Vercel (ingen deployment før databasen findes).
+
+---
+
+# Tidligere status – version 1.0 (27. november 2026)
 
 ## Implementeret (fase 1–10)
 

@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user
-from app.db.models import Memory
+from app.db.models import Memory, User
 from app.db.session import get_db
 from app.memory.scoring import KINDS
 from app.memory.service import memory_service
@@ -36,15 +36,17 @@ class MemoryPatch(BaseModel):
 def _out(m: Memory) -> dict:
     return {"id": m.id, "kind": m.kind, "content": m.content, "tier": m.tier, "importance": m.importance,
             "access_count": m.access_count, "pinned": m.pinned, "tags": m.tags, "created_at": m.created_at,
-            "updated_at": m.updated_at, "expires_at": m.expires_at, "source_conversation_id": m.source_conversation_id}
+            "updated_at": m.updated_at, "expires_at": m.expires_at, "source_conversation_id": m.source_conversation_id,
+            "status": m.status, "source": m.source, "deduplicated": bool(getattr(m, "deduplicated", False))}
 
 
 @router.get("")
 async def list_memories(kind: str | None = None, tier: str | None = None, q: str = "", limit: int = 200,
-                        db: AsyncSession = Depends(get_db)):
-    if q:
+                        status: str = "active", db: AsyncSession = Depends(get_db)):
+    if q and status == "active":
         return [_out(m) for m in await memory_service.search(db, q, limit=min(limit, 50), kind=kind)]
-    stmt = select(Memory).where(Memory.superseded_by.is_(None)).order_by(Memory.pinned.desc(), Memory.updated_at.desc())
+    stmt = (select(Memory).where(Memory.superseded_by.is_(None), Memory.status == status)
+            .order_by(Memory.pinned.desc(), Memory.updated_at.desc()))
     if kind:
         stmt = stmt.where(Memory.kind == kind)
     if tier:
@@ -54,9 +56,34 @@ async def list_memories(kind: str | None = None, tier: str | None = None, q: str
 
 @router.get("/stats")
 async def stats(db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(Memory.kind, Memory.tier, func.count()).where(Memory.superseded_by.is_(None))
+    rows = (await db.execute(select(Memory.kind, Memory.tier, func.count())
+                             .where(Memory.superseded_by.is_(None), Memory.status == "active")
                              .group_by(Memory.kind, Memory.tier))).all()
-    return [{"kind": k, "tier": t, "count": c} for k, t, c in rows]
+    pending = await db.scalar(select(func.count()).select_from(Memory).where(Memory.status == "pending"))
+    return {"groups": [{"kind": k, "tier": t, "count": c} for k, t, c in rows], "pending": pending or 0}
+
+
+class MemorySettings(BaseModel):
+    review: bool
+
+
+@router.get("/settings")
+async def get_settings(user: User = Depends(current_user)):
+    return {"review": bool((user.preferences or {}).get("memory_review"))}
+
+
+@router.put("/settings")
+async def put_settings(body: MemorySettings, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    u = await db.get(User, user.id)
+    u.preferences = {**(u.preferences or {}), "memory_review": body.review}
+    await db.commit()
+    return {"review": body.review}
+
+
+@router.get("/export", summary="Alle dine minder som JSON (dataportabilitet)")
+async def export(db: AsyncSession = Depends(get_db)):
+    rows = (await db.scalars(select(Memory).order_by(Memory.id))).all()
+    return {"memories": [_out(m) for m in rows]}
 
 
 @router.post("")
@@ -67,6 +94,26 @@ async def create(body: MemoryIn, db: AsyncSession = Depends(get_db)):
                                  tier=body.tier)
     await audit(db, "user", "memory.create", str(m.id))
     return _out(m)
+
+
+@router.post("/{mid}/approve")
+async def approve(mid: int, db: AsyncSession = Depends(get_db)):
+    m = await db.get(Memory, mid)
+    if not m:
+        raise HTTPException(404, "Mindet findes ikke")
+    m.status = "active"
+    await db.commit()
+    await db.refresh(m)
+    await audit(db, "user", "memory.approve", str(mid))
+    return _out(m)
+
+
+@router.post("/{mid}/reject")
+async def reject(mid: int, db: AsyncSession = Depends(get_db)):
+    if not await memory_service.delete(db, mid):
+        raise HTTPException(404, "Mindet findes ikke")
+    await audit(db, "user", "memory.reject", str(mid))
+    return {"ok": True}
 
 
 @router.patch("/{mid}")

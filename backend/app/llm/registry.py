@@ -38,6 +38,13 @@ DEFAULT_MODELS = [
     dict(provider="openai", model="gpt-4.1-mini", label="GPT-4.1 mini", tier="cloud", context_window=128000,
          cost_in_dkk_per_mtok=2.8, cost_out_dkk_per_mtok=11.2, secret_name="openai_api_key",
          capabilities=["chat", "tools", "code"], enabled=False),
+    # Groq (OpenAI-kompatibel). Samme modeller som Lite-appens AI-server. Priser er forsigtige skøn – opdatér i UI.
+    dict(provider="openai_compatible", model="openai/gpt-oss-120b", label="Groq – GPT-OSS 120B", tier="cloud",
+         context_window=131072, cost_in_dkk_per_mtok=1.2, cost_out_dkk_per_mtok=4.8, base_url="https://api.groq.com/openai/v1",
+         secret_name="groq_api_key", capabilities=["chat", "tools", "reasoning", "code"], enabled=False),
+    dict(provider="openai_compatible", model="openai/gpt-oss-20b", label="Groq – GPT-OSS 20B (hurtig)", tier="cloud",
+         context_window=131072, cost_in_dkk_per_mtok=0.8, cost_out_dkk_per_mtok=3.2, base_url="https://api.groq.com/openai/v1",
+         secret_name="groq_api_key", capabilities=["chat", "tools"], enabled=False),
 ]
 
 
@@ -46,13 +53,16 @@ class Registry:
         self._health: dict[str, tuple[float, bool]] = {}
 
     async def seed(self, db: AsyncSession) -> None:
-        if (await db.scalar(select(func.count()).select_from(ModelConfig))) == 0:
-            for m in DEFAULT_MODELS:
+        # Tilføj standardmodeller der mangler (også i eksisterende installationer), uden at røre brugerens ændringer
+        have = {(p, m) for p, m in (await db.execute(select(ModelConfig.provider, ModelConfig.model))).all()}
+        for m in DEFAULT_MODELS:
+            if (m["provider"], m["model"]) not in have:
                 db.add(ModelConfig(**m))
-            await db.commit()
+        await db.commit()
         # Nøgler fra .env flyttes krypteret ind i databasen
         vault = SecretVault(_settings.master_key)
-        for name, val in (("openai_api_key", _settings.openai_api_key), ("anthropic_api_key", _settings.anthropic_api_key)):
+        for name, val in (("openai_api_key", _settings.openai_api_key), ("anthropic_api_key", _settings.anthropic_api_key),
+                          ("groq_api_key", _settings.groq_api_key)):
             if val and not await db.scalar(select(Secret).where(Secret.name == name)):
                 db.add(Secret(name=name, ciphertext=vault.encrypt(val)))
                 await db.execute(ModelConfig.__table__.update().where(ModelConfig.secret_name == name).values(enabled=True))
