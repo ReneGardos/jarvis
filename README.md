@@ -1,5 +1,25 @@
 # Jarvis – personlig AI-assistent
 
+## JARVIS 2.0 – sådan hænger det sammen
+
+| Del | Hvor | Status |
+|---|---|---|
+| **App** (`lite/`) | PWA på GitHub Pages: https://renegardos.github.io/jarvis/ | Live. Chat, Jarvis Manager, CAD, beregnere, virksomhed, brugere, stemme |
+| **AI-server** (`api/`) | Vercel-projektet `jarvis-ai` (Groq). Nøglen ligger som miljøvariablen `GROQ_KEY` | Live, hærdet |
+| **Fuld server** (`backend/` + `frontend/`) | Docker Compose på egen Mac/server | Klar, men ikke i drift endnu |
+
+**Test alt:** `npm test` (API + app) og `cd backend && python -m pytest -q`. CI kører det samme ved hvert push.
+
+**Deploy:**
+- App: push til `main` → workflowet "Udgiv Jarvis Lite" tester og udgiver `lite/`.
+- AI-server: deploy `api/` til Vercel-projektet `jarvis-ai` (preview først, derefter produktion).
+- Fuld server: `./scripts/install.sh` (se nedenfor). Browser-agenten kræver denne del.
+
+**Jarvis Manager:** vælg "Jarvis Manager" som assistent i appen, eller skriv `/auto` foran en opgave. Se [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+
 Din egen AI-assistent, som du ejer og kontrollerer. Den kører lokalt med open source-modeller og bruger cloudmodeller
 (Anthropic/OpenAI) som supplement inden for et fast månedsbudget.
 

@@ -1,0 +1,39 @@
+# Changelog
+
+## JARVIS 2.0 – 4. december 2026
+
+Backup af tilstanden før arbejdet: grenen `backup/pre-jarvis-2.0`. Arbejdet er lavet på `feat/jarvis2-security` og merget til `main`.
+
+### Sikkerhed (API på Vercel – deployet til produktion)
+- Origin-allowlist i stedet for CORS `*`: andre hjemmesider kan ikke længere bruge Groq-kvoten.
+- Rate limiting pr. IP: chat 30/min og 600/døgn, tale 40/min og 1500/døgn.
+- Klienten vælger model-niveau (`reasoning`, `fast`, `code`), aldrig et frit modelnavn; lofter på `max_tokens` og temperatur.
+- Validering af roller, antal beskeder, tekstlængde, billeder og lydfiler; grænser tilpasset Vercels 4,5 MB pr. request.
+- 15 tests (`tests/api.test.mjs`) kører de rigtige handlere mod en falsk Groq.
+
+### JARVIS-manager (app)
+- `lite/manager.js`: plan → model-niveau pr. agent → delegering → værktøjer i et agent-loop → politik og godkendelse (samme regler som backendens policy-motor, inkl. taint ved internetdata) → fejl sendes tilbage, så agenten retter sig → QA-agent med én reparationsrunde → ærligt slutsvar. Annullering og hårde grænser.
+- 8 specialister: research, virksomhed, CAD/ingeniør, udvikler, billede, video, browser, generel.
+- `lite/tools.js`: 29 rigtige værktøjer (CVR, DAWA, Wikipedia, vejr, kunder, vagter, fakturakladder, BR18-beregnere, CAD-projekter, kodeprojekter, SVG, storyboard). Serverkrævende værktøjer siger det ærligt.
+- `lite/manager-ui.js`: live opgavekort med trin, agent, model-niveau, værktøjskald, Godkend/Afvis, kvalitetstjek og resultater. Brug "Jarvis Manager" eller `/auto` foran en opgave.
+
+### CAD
+- IFC4 omskrevet efter IFC4 ADD2 TC1: REAL med decimalpunktum, 2D-punkter i 2D-placeringer, `\X2\`-kodning af æ/ø/å, korrekte 128-bit GlobalId'er, Body-subkontekst. Før 69 regelbrud på demohuset, nu 0.
+- Nyt: vinduer og døre i IFC som `IfcOpeningElement` + `IfcRelVoidsElement`, udfyldt af `IfcWindow`/`IfcDoor` via `IfcRelFillsElement`.
+- DXF: æ/ø/å kodes `\U+XXXX` med `$DWGCODEPAGE`; dørslag som R12 `POLYLINE` (LWPOLYLINE findes ikke i R12).
+- Validatorer i testsuiten: `lite/tests/step.js` (STEP/IFC4) og `lite/tests/dxfcheck.js` (DXF R12), plus en uafhængig test der regner hvert vindues placering til verdenskoordinater.
+
+### Backend (fase 4 og 5)
+- Isoleret browser (`backend/app/tools/browser.py`, Playwright): ny tom kontekst pr. opgave, kun https, alle forespørgsler mod interne adresser stoppes, udfylder aldrig adgangskoder eller kort, handlinger kræver altid godkendelse. Browser Agent og QA Agent.
+- SSRF-tjek samlet i `backend/app/core/netsafe.py` (nu også IPv4-mappede IPv6-adresser og indlejret login).
+- Rate limiting som ASGI-middleware (`backend/app/core/ratelimit.py`): login 10/min og 50/t pr. IP, chat 60/min, generelt 300/min.
+
+### Rettede fejl
+- CAD "Byg projekt" gemte i kodeværkstedets projektliste og ødelagde kodeværkstedet. Nu adskilt, med automatisk migrering af gamle data.
+- Den automatiske vurdering under beregnerne gentog teksten (streamingen sender hele teksten, ikke enkelte tokens).
+- Knappen "Byg projekt" i Værktøjer åbnede beregnersiden; den hedder nu "Alle beregnere".
+- 3 TypeScript-fejl i frontendens hukommelsesside (fundet af den nye CI-typecheck).
+
+### Test og CI
+- `.github/workflows/tests.yml` kører ved hvert push: API (15), app (64), backend (52, inkl. browsertests i Chromium) og frontend (`tsc` + `next build`).
+- Udgivelsen af appen til GitHub Pages kræver nu at alle app-tests består.
