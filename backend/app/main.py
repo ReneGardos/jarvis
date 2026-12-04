@@ -29,6 +29,10 @@ async def bootstrap() -> None:
     from datetime import datetime, timezone
     from app.db.models import Assistant
     from app.db.tenant import system_session, user_session
+    if s.run_migrations_on_start:
+        import asyncio
+        from app.db.migrate import run_migrations
+        await asyncio.to_thread(run_migrations)
     async with system_session(SessionLocal) as db:
         if (await db.scalar(select(func.count()).select_from(User))) == 0:
             if not (s.admin_email and s.admin_password):

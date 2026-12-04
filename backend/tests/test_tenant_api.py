@@ -6,7 +6,6 @@ backenden (tidszone-løse tidspunkter), så uden TEST_DATABASE_URL springes test
 """
 import asyncio
 import os
-import tempfile
 
 import pytest
 
@@ -16,22 +15,8 @@ pytest.importorskip("httpx")
 if not os.environ.get("TEST_DATABASE_URL"):
     pytest.skip("Kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
 
-_tmp = tempfile.mkdtemp()
-os.environ.update({
-    "DATABASE_URL": os.environ.get("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{_tmp}/jarvis_test.db",
-    "JARVIS_MASTER_KEY": "dGVzdC1tYXN0ZXIta2V5LTMyLWJ5dGVzLWxvbmctLS0tLT0=",
-    "JWT_SECRET": "test-jwt-secret-som-er-lang-nok-til-hs256",
-    "ADMIN_EMAIL": "ejer@jarvis.test", "ADMIN_PASSWORD": "Ejer-adgangskode-123",
-    "JARVIS_SERVERLESS": "1",          # NullPool: ingen forbindelser deles mellem event loops i testene
-    "JARVIS_SCHEDULER": "0", "REGISTRATION_MODE": "approval", "UPLOAD_DIR": _tmp, "BACKUP_DIR": _tmp,
-    "QDRANT_URL": "http://127.0.0.1:9", "OLLAMA_URL": "http://127.0.0.1:9",
-})
-
 import httpx  # noqa: E402
-from cryptography.fernet import Fernet  # noqa: E402
 from sqlalchemy import event, func, select, update  # noqa: E402
-
-os.environ["JARVIS_MASTER_KEY"] = Fernet.generate_key().decode()
 
 from app.db.models import Base, Conversation, Project, Task, User  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402

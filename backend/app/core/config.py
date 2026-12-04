@@ -12,8 +12,28 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+def asyncpg_url(url: str) -> str:
+    """Omsætter en almindelig Postgres-URL (fx fra Neon/Vercel: postgresql://…?sslmode=require&channel_binding=require)
+    til SQLAlchemy+asyncpg-format. asyncpg kender ikke sslmode/channel_binding, men bruger ssl=require."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    if not url or url.startswith("sqlite"):
+        return url
+    parts = urlsplit(url)
+    scheme = "postgresql+asyncpg" if parts.scheme in ("postgres", "postgresql", "postgresql+asyncpg") else parts.scheme
+    q = dict(parse_qsl(parts.query))
+    sslmode = q.pop("sslmode", None)
+    q.pop("channel_binding", None)
+    if sslmode and sslmode != "disable" and "ssl" not in q:
+        q["ssl"] = "require"
+    return urlunsplit((scheme, parts.netloc, parts.path, urlencode(q), parts.fragment))
+
+
 class Settings(BaseModel):
-    database_url: str = Field(default_factory=lambda: _env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis"))
+    database_url: str = Field(default_factory=lambda: asyncpg_url(_env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis")))
+    # Migrationer over en direkte forbindelse (Neon via Vercel sætter DATABASE_URL_UNPOOLED)
+    migration_database_url: str = Field(default_factory=lambda: asyncpg_url(
+        _env("MIGRATION_DATABASE_URL") or _env("DATABASE_URL_UNPOOLED") or _env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis")))
+    run_migrations_on_start: bool = Field(default_factory=lambda: _env("RUN_MIGRATIONS_ON_START", "0") == "1")
     qdrant_url: str = Field(default_factory=lambda: _env("QDRANT_URL", "http://localhost:6333"))
     qdrant_api_key: str = Field(default_factory=lambda: _env("QDRANT_API_KEY"))
     ollama_url: str = Field(default_factory=lambda: _env("OLLAMA_URL", "http://localhost:11434"))
