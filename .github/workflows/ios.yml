@@ -38,3 +38,8 @@ jobs:
           xtool --help | head -3
           xtool dev build
           ls -la xtool/ || true
+      - name: Indhold af den færdige app
+        run: |
+          find xtool/Jarvis.app -maxdepth 3 | sed 's|xtool/||' | sort
+          test -d xtool/Jarvis.app/PlugIns/JarvisWidget.appex && echo "widget: med"
+          find xtool/Jarvis.app -name "*.appintents" | grep -q . && echo "siri-metadata: med" || echo "siri-metadata: MANGLER"
