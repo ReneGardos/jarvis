@@ -49,7 +49,7 @@ async def ingest(db: AsyncSession, filename: str, data: bytes, mime: str, folder
         chunks = chunk_text(text)
         await vectors.upsert("documents", [
             (point_id("doc", f"{doc.id}:{i}"), c, {"document_id": doc.id, "chunk": i, "filename": doc.filename})
-            for i, c in enumerate(chunks)])
+            for i, c in enumerate(chunks)], user_id=doc.user_id)
         doc.chunk_count = len(chunks)
         doc.status = "ready"
     except Exception as e:
@@ -76,14 +76,15 @@ async def describe_image(data: bytes) -> str:
         return ""
 
 
-async def search(query: str, limit: int = 6, document_id: int | None = None) -> list[dict]:
+async def search(user_id: int, query: str, limit: int = 6, document_id: int | None = None) -> list[dict]:
+    """Semantisk søgning i ÉN brugers dokumenter."""
     flt = {"document_id": document_id} if document_id else None
-    return await vectors.search("documents", query, limit=limit, flt=flt)
+    return await vectors.search("documents", query, limit=limit, flt=flt, user_id=user_id)
 
 
 async def remove(db: AsyncSession, doc: Document) -> None:
     try:
-        await vectors.delete("documents", flt={"document_id": doc.id})
+        await vectors.delete("documents", flt={"document_id": doc.id}, user_id=doc.user_id)
     except Exception:
         pass
     Path(doc.path).unlink(missing_ok=True)

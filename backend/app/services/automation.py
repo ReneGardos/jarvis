@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.db.models import Automation, AutomationRun, CalendarEvent, Conversation, Task
 from app.db.session import SessionLocal
+from app.db.tenant import system_session, user_session
 
 log = logging.getLogger("jarvis.automation")
 _s = get_settings()
@@ -47,9 +48,25 @@ async def build_daily_report(db) -> str:
     return "\n".join(lines)
 
 
+async def _owner_of(automation_id: int) -> int | None:
+    async with system_session(SessionLocal) as s:
+        a = await s.get(Automation, automation_id)
+        return a.user_id if a else None
+
+
+async def active_user_ids() -> list[int]:
+    from app.db.models import User
+    async with system_session(SessionLocal) as s:
+        return list((await s.scalars(select(User.id).where(User.status == "active"))).all())
+
+
 async def run_automation(automation_id: int) -> None:
+    """Kører én automation – altid som den bruger der ejer den, så den kun ser og skriver brugerens egne data."""
     from app.services.notify import notify
-    async with SessionLocal() as db:
+    owner = await _owner_of(automation_id)
+    if owner is None:
+        return
+    async with user_session(SessionLocal, owner) as db:
         a = await db.get(Automation, automation_id)
         if not a or not a.enabled:
             return
@@ -113,10 +130,18 @@ def unschedule(automation_id: int) -> None:
 
 
 async def check_reminders() -> None:
-    """Hvert minut: påmindelser for opgaver og kalenderaftaler."""
+    """Hvert minut: påmindelser for opgaver og kalenderaftaler – for hver bruger for sig."""
+    for uid in await active_user_ids():
+        try:
+            await _reminders_for(uid)
+        except Exception:
+            log.exception("Påmindelser fejlede for bruger %s", uid)
+
+
+async def _reminders_for(uid: int) -> None:
     from app.services.notify import notify
     now = datetime.now(timezone.utc)
-    async with SessionLocal() as db:
+    async with user_session(SessionLocal, uid) as db:
         for t in (await db.scalars(select(Task).where(Task.remind_at <= now, Task.reminded.is_(False),
                                                        Task.status != "done"))).all():
             await notify(db, f"Påmindelse: {t.title}", t.notes or "", link="/tasks")
@@ -136,17 +161,28 @@ async def check_reminders() -> None:
 async def periodic_maintenance() -> None:
     from app.memory.service import memory_service
     from app.services.calendar import caldav_enabled, sync
-    async with SessionLocal() as db:
-        await memory_service.maintenance(db)
-        if caldav_enabled():
-            try:
-                await sync(db)
-            except Exception as e:
-                log.warning("Kalendersynk fejlede: %s", e)
+    for uid in await active_user_ids():
+        async with user_session(SessionLocal, uid) as db:
+            await memory_service.maintenance(db)
+    # CalDAV-oplysningerne i .env tilhører platformens ejer (første super-admin); pr.-bruger-kalendere er et senere trin.
+    if caldav_enabled():
+        owner = await platform_owner_id()
+        if owner:
+            async with user_session(SessionLocal, owner) as db:
+                try:
+                    await sync(db)
+                except Exception as e:
+                    log.warning("Kalendersynk fejlede: %s", e)
+
+
+async def platform_owner_id() -> int | None:
+    from app.db.models import User
+    async with system_session(SessionLocal) as s:
+        return await s.scalar(select(User.id).where(User.role == "super_admin").order_by(User.id).limit(1))
 
 
 async def start() -> None:
-    async with SessionLocal() as db:
+    async with system_session(SessionLocal) as db:
         for a in (await db.scalars(select(Automation))).all():
             try:
                 schedule(a)

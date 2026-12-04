@@ -57,6 +57,23 @@ class Settings(BaseModel):
     piper_voice: str = Field(default_factory=lambda: _env("PIPER_VOICE", "da_DK-talesyntese-medium"))
     timezone: str = Field(default_factory=lambda: _env("TZ", "Europe/Copenhagen"))
 
+    # ---- 3.0: drift, konti og cloud ----
+    # Serverless (Vercel sætter VERCEL=1): ingen klient-pool mod databasen og ingen baggrunds-planlægger i processen.
+    serverless: bool = Field(default_factory=lambda: _env("JARVIS_SERVERLESS", "1" if _env("VERCEL") else "0") == "1")
+    scheduler_enabled: bool = Field(default_factory=lambda: _env("JARVIS_SCHEDULER", "0" if (_env("VERCEL") or _env("JARVIS_SERVERLESS") == "1") else "1") == "1")
+    # closed = kun admin opretter konti · approval = alle kan registrere, admin godkender · open = åben med e-mailbekræftelse
+    registration_mode: str = Field(default_factory=lambda: _env("REGISTRATION_MODE", "approval"))
+    public_app_url: str = Field(default_factory=lambda: _env("PUBLIC_APP_URL", "https://renegardos.github.io/jarvis/"))
+    # Flere tilladte afsendere (kommasepareret) ud over FRONTEND_ORIGIN, fx Lite-appen på GitHub Pages
+    extra_origins: list[str] = Field(default_factory=lambda: [o.strip() for o in _env("EXTRA_ORIGINS").split(",") if o.strip()])
+    groq_api_key: str = Field(default_factory=lambda: _env("GROQ_API_KEY"))
+    # Cookies på tværs af domæner (app på github.io, API på vercel.app) kræver SameSite=None; Secure
+    cross_site_cookies: bool = Field(default_factory=lambda: _env("CROSS_SITE_COOKIES", "0") == "1")
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [o for o in [self.frontend_origin, *self.extra_origins] if o]
+
     def validate_required(self) -> list[str]:
         missing = [n for n, v in {
             "JARVIS_MASTER_KEY": self.master_key,

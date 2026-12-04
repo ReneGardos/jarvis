@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.tenant import tenant_of
 from app.db.models import Memory, Message
 from app.memory import scoring
 from app.memory.vectorstore import point_id, vectors
@@ -32,7 +33,7 @@ class MemoryService:
     async def _index(self, m: Memory) -> None:
         try:
             await vectors.upsert("memories", [(point_id("memory", m.id), m.content,
-                                               {"memory_id": m.id, "kind": m.kind, "tier": m.tier})])
+                                               {"memory_id": m.id, "kind": m.kind, "tier": m.tier})], user_id=m.user_id)
         except Exception as e:  # Qdrant/Ollama nede: hukommelsen gemmes stadig i Postgres
             log.warning("Kunne ikke indeksere minde %s: %s", m.id, e)
 
@@ -64,7 +65,8 @@ class MemoryService:
     async def search(self, db: AsyncSession, query: str, limit: int = 8, kind: str | None = None) -> list[Memory]:
         """Semantisk søgning med fallback til tekstsøgning hvis vektordatabasen ikke svarer."""
         try:
-            hits = await vectors.search("memories", query, limit=limit * 3, flt={"kind": kind} if kind else None)
+            hits = await vectors.search("memories", query, limit=limit * 3, flt={"kind": kind} if kind else None,
+                                        user_id=tenant_of(db))
         except Exception as e:
             log.warning("Vektorsøgning fejlede, bruger tekstsøgning: %s", e)
             q = select(Memory).where(Memory.content.ilike(f"%{query[:100]}%"), Memory.superseded_by.is_(None))

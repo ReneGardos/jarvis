@@ -41,6 +41,33 @@ def _send_mail(subject: str, body: str) -> None:
         smtp.send_message(msg)
 
 
+def smtp_configured() -> bool:
+    return bool(_s.smtp_host and _s.smtp_user)
+
+
+def _send_mail_to(to: str, subject: str, body: str) -> None:
+    from email.message import EmailMessage
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = subject, _s.smtp_user, to
+    msg.set_content(body)
+    with smtplib.SMTP(_s.smtp_host, _s.smtp_port, timeout=20) as smtp:
+        smtp.starttls()
+        smtp.login(_s.smtp_user, _s.smtp_password)
+        smtp.send_message(msg)
+
+
+async def email_to(to: str, subject: str, body: str) -> bool:
+    """E-mail til en bestemt modtager (kontobekræftelse, nulstilling). False hvis SMTP ikke er sat op eller fejler."""
+    if not smtp_configured():
+        return False
+    try:
+        await asyncio.to_thread(_send_mail_to, to, subject, body)
+        return True
+    except Exception as e:
+        log.warning("E-mail til %s fejlede: %s", to.split("@")[-1], e)
+        return False
+
+
 async def email(subject: str, body: str) -> bool:
     if not (_s.smtp_host and _s.notify_email):
         return False

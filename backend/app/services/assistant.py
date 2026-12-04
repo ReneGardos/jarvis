@@ -131,7 +131,7 @@ async def chat(db: AsyncSession, conversation: Conversation, user_text: str, *, 
         conversation.title = user_text[:60] + ("…" if len(user_text) > 60 else "")
     await db.commit()
     yield Event("sources", {"sources": ctx.sources})
-    task = asyncio.create_task(_extract_memories(conversation.id))
+    task = asyncio.create_task(_extract_memories(conversation.id, conversation.user_id))
     _background.add(task)
     task.add_done_callback(_background.discard)
 
@@ -139,9 +139,10 @@ async def chat(db: AsyncSession, conversation: Conversation, user_text: str, *, 
 _background: set[asyncio.Task] = set()
 
 
-async def _extract_memories(conversation_id: int) -> None:
-    """Kører i baggrunden med egen session og billigste lokale model."""
-    async with SessionLocal() as db:
+async def _extract_memories(conversation_id: int, user_id: int) -> None:
+    """Kører i baggrunden med egen session (som samtalens ejer) og billigste lokale model."""
+    from app.db.tenant import user_session
+    async with user_session(SessionLocal, user_id) as db:
         try:
             async def call(prompt: str) -> str:
                 d = await registry.route(db, "kort", tier="local_small")

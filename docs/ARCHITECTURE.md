@@ -1,5 +1,30 @@
 # Arkitektur
 
+## JARVIS 3.0 – to udgaver af samme system
+
+```
+                   ┌──────────── Klienter ────────────┐
+                   │ lite/ (PWA, GitHub Pages)  frontend/ (Next.js) │
+                   └───────┬───────────────────────┬────────────────┘
+          chat/tale (Groq) │                       │ konti, data, opgaver
+┌──────────────────────────▼──┐   ┌────────────────▼──────────────────────────┐
+│ api/ – Vercel Edge          │   │ backend/ – FastAPI                         │
+│ origin-allowlist, rate limit│   │ CLOUD: Vercel Functions + Neon Postgres    │
+│ model-niveauer → Groq       │   │ SELVHOSTET: Docker + Postgres, Qdrant,     │
+└─────────────────────────────┘   │            Ollama, SearXNG, Chromium       │
+                                  └────────────────────────────────────────────┘
+```
+
+**Multi-tenant datalag (3.0).** Alle tabeller med brugerdata arver `Owned` (`user_id`). Sessionen kender den
+aktuelle bruger (`session.info["tenant_user_id"]`), og ORM-hændelser lægger ejer-filteret på hver forespørgsel og
+afviser skrivning til andres data. Uden aktuel bruger fejler forespørgsler mod ejede tabeller (lukket som standard).
+Systemjob kører eksplicit som den bruger, de tilhører. Se `docs/TECHNOLOGY-DECISIONS.md` TD-2.
+
+**Roller:** `super_admin` (platform), `org_admin` (egen organisation), `user`, `restricted`. Hver bruger har sin egen
+assistent-identitet (navn, personlighed, stil, sprog, stemme, instruktioner, aktiverede agenter, månedsbudget).
+
+## Version 1.0 (selvhostet)
+
 ```
 ┌────────────── Browser / mobil (PWA) ──────────────┐
 │ Next.js 15 · React 19 · TypeScript · Tailwind      │

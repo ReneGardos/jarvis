@@ -149,7 +149,11 @@ async def _cal_create(ctx: ToolContext, a: dict):
      Risk.READ, taints=True)
 async def _doc_search(ctx: ToolContext, a: dict):
     from app.documents.service import search
-    hits = await search(a["query"], document_id=int(a["document_id"]) if a.get("document_id") else None)
+    from app.db.tenant import tenant_of
+    uid = tenant_of(ctx.db) if ctx.db is not None else None
+    if uid is None:
+        raise PermissionError("Dokumentsøgning kræver en indlogget bruger")
+    hits = await search(uid, a["query"], document_id=int(a["document_id"]) if a.get("document_id") else None)
     for h in hits:
         ctx.sources.append({"title": h.get("filename", "dokument"), "document_id": h.get("document_id")})
     text = "\n\n".join(f"[{h.get('filename')} #{h.get('chunk')}] {h.get('text', '')}" for h in hits)

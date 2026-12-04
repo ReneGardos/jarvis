@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 
-from app.api.routes import auth, chat, documents, memory, planning, system
+from app.api.routes import admin, auth, chat, documents, memory, planning, system
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.models import User
@@ -18,7 +18,7 @@ from app.llm.registry import registry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("jarvis")
-VERSION = "1.0.0"
+VERSION = "3.0.0-dev"
 
 
 async def bootstrap() -> None:
@@ -26,13 +26,22 @@ async def bootstrap() -> None:
     missing = s.validate_required()
     if missing:
         raise RuntimeError(f"Manglende konfiguration: {', '.join(missing)}. Kør scripts/gen_secrets.py")
-    async with SessionLocal() as db:
+    from datetime import datetime, timezone
+    from app.db.models import Assistant
+    from app.db.tenant import system_session, user_session
+    async with system_session(SessionLocal) as db:
         if (await db.scalar(select(func.count()).select_from(User))) == 0:
             if not (s.admin_email and s.admin_password):
                 raise RuntimeError("Ingen bruger findes. Sæt ADMIN_EMAIL og ADMIN_PASSWORD i .env")
-            db.add(User(email=s.admin_email.lower(), password_hash=hash_password(s.admin_password), display_name="Ejer"))
+            # Første bruger er platformens ejer
+            owner = User(email=s.admin_email.lower(), password_hash=hash_password(s.admin_password), display_name="Ejer",
+                         role="super_admin", status="active", email_verified_at=datetime.now(timezone.utc))
+            db.add(owner)
             await db.commit()
-            log.info("Bruger %s oprettet. Fjern ADMIN_PASSWORD fra .env nu.", s.admin_email)
+            async with user_session(SessionLocal, owner.id) as udb:
+                udb.add(Assistant(name="Jarvis"))
+                await udb.commit()
+            log.info("Bruger %s oprettet som super-admin. Fjern ADMIN_PASSWORD fra miljøet nu.", s.admin_email)
         await registry.seed(db)
     try:
         from app.memory.vectorstore import vectors
@@ -45,16 +54,18 @@ async def bootstrap() -> None:
 async def lifespan(app: FastAPI):
     await bootstrap()
     from app.services import automation
-    await automation.start()
-    log.info("Jarvis %s kører", VERSION)
+    if get_settings().scheduler_enabled:
+        await automation.start()
+    log.info("Jarvis %s kører%s", VERSION, " (serverless)" if get_settings().serverless else "")
     yield
-    automation.scheduler.shutdown(wait=False)
+    if get_settings().scheduler_enabled:
+        automation.scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="Jarvis API", version=VERSION, lifespan=lifespan, docs_url="/api/docs",
               openapi_url="/api/openapi.json", redoc_url="/api/redoc")
 
-app.add_middleware(CORSMiddleware, allow_origins=[get_settings().frontend_origin], allow_credentials=True,
+app.add_middleware(CORSMiddleware, allow_origins=get_settings().allowed_origins, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
 # Rate limiting pr. IP (login, chat, dokumenter, resten af API'et). Lægges yderst, så misbrug afvises tidligt.
 from app.core.ratelimit import RateLimitMiddleware  # noqa: E402
@@ -70,6 +81,15 @@ async def security_headers(request: Request, call_next):
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Cache-Control"] = resp.headers.get("Cache-Control", "no-store")
     return resp
+
+
+from app.db.tenant import TenantViolation  # noqa: E402
+
+
+@app.exception_handler(TenantViolation)
+async def tenant_violation(request: Request, exc: TenantViolation):
+    log.warning("Tenant-overtrædelse afvist på %s: %s", request.url.path, exc)
+    return JSONResponse({"detail": "Ingen adgang til disse data"}, status_code=403)
 
 
 @app.exception_handler(Exception)
@@ -103,5 +123,5 @@ async def health():
     return status
 
 
-for r in (auth, chat, memory, planning, documents, system):
+for r in (auth, admin, chat, memory, planning, documents, system):
     app.include_router(r.router)

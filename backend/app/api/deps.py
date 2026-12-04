@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.security import decode_token
 from app.db.models import AuthSession, User
 from app.db.session import get_db
+from app.db.tenant import set_tenant
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -26,6 +27,11 @@ async def _user_from_token(token: str, db: AsyncSession) -> User:
     user = await db.get(User, data.user_id)
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Bruger findes ikke")
+    if (user.status or "active") != "active":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Kontoen er ikke aktiv" if user.status == "suspended" else "Kontoen afventer godkendelse")
+    # Fra nu af ser sessionen kun denne brugers data (app/db/tenant.py). FastAPI genbruger samme session
+    # i hele requesten, så endpoints der beder om get_db, får den afgrænsede session.
+    set_tenant(db, user.id)
     return user
 
 
@@ -46,3 +52,15 @@ async def ws_user(ws: WebSocket, db: AsyncSession) -> User:
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else ""
+
+
+ROLE_RANK = {"restricted": 0, "user": 1, "org_admin": 2, "super_admin": 3}
+
+
+def require_role(minimum: str):
+    """Dependency: kræver mindst den givne rolle."""
+    async def dep(user: User = Depends(current_user)) -> User:
+        if ROLE_RANK.get(user.role or "user", 0) < ROLE_RANK[minimum]:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Du har ikke adgang til dette")
+        return user
+    return dep

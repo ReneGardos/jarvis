@@ -7,6 +7,8 @@ from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer, Str
                         UniqueConstraint, func)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from app.db.tenant import Owned
+
 
 class Base(DeclarativeBase):
     pass
@@ -17,7 +19,17 @@ class TimestampMixin:
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
-# ---------- Brugere & sikkerhed ----------
+# ---------- Organisationer, brugere & sikkerhed ----------
+ROLES = ("super_admin", "org_admin", "user", "restricted")
+USER_STATUSES = ("pending", "active", "suspended")
+
+
+class Organization(Base, TimestampMixin):
+    __tablename__ = "organizations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+
+
 class User(Base, TimestampMixin):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -27,6 +39,42 @@ class User(Base, TimestampMixin):
     language: Mapped[str] = mapped_column(String(5), default="da")
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 3.0: roller, organisation, status og profil
+    role: Mapped[str] = mapped_column(String(20), default="user", server_default="user")
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active", index=True)
+    org_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="Europe/Copenhagen", server_default="Europe/Copenhagen")
+    avatar_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    preferences: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class AuthToken(Base):
+    """Engangstokens til e-mailbekræftelse og nulstilling af adgangskode. Kun hash af tokenet gemmes."""
+    __tablename__ = "auth_tokens"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # sha256 af tokenet
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(30))  # verify_email / reset_password
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Assistant(Owned, Base, TimestampMixin):
+    """Brugerens personlige assistent: identitet, personlighed, stemme, agenter og budget."""
+    __tablename__ = "assistants"
+    __table_args__ = (UniqueConstraint("user_id", name="uq_assistant_user"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), default="Jarvis")
+    personality: Mapped[str] = mapped_column(String(40), default="professionel")
+    style: Mapped[str] = mapped_column(String(40), default="kortfattet")
+    language: Mapped[str] = mapped_column(String(5), default="da")
+    voice: Mapped[str] = mapped_column(String(60), default="")
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    enabled_agents: Mapped[list] = mapped_column(JSON, default=list)   # tom = alle tilladte
+    model_prefs: Mapped[dict] = mapped_column(JSON, default=dict)
+    monthly_budget_dkk: Mapped[float] = mapped_column(Float, default=0.0)
+    local_only: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class AuthSession(Base, TimestampMixin):
@@ -56,6 +104,7 @@ class Setting(Base, TimestampMixin):
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     actor: Mapped[str] = mapped_column(String(50))          # user / agent:<navn> / system
     action: Mapped[str] = mapped_column(String(100), index=True)
@@ -65,7 +114,7 @@ class AuditLog(Base):
     ip: Mapped[str] = mapped_column(String(64), default="")
 
 
-class Approval(Base, TimestampMixin):
+class Approval(Owned, Base, TimestampMixin):
     """Handlinger AI'en har foreslået, som venter på din godkendelse."""
     __tablename__ = "approvals"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -82,7 +131,7 @@ class Approval(Base, TimestampMixin):
 
 
 # ---------- Samtaler ----------
-class Conversation(Base, TimestampMixin):
+class Conversation(Owned, Base, TimestampMixin):
     __tablename__ = "conversations"
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200), default="Ny samtale")
@@ -94,7 +143,7 @@ class Conversation(Base, TimestampMixin):
                                                      order_by="Message.id")
 
 
-class Message(Base):
+class Message(Owned, Base):
     __tablename__ = "messages"
     id: Mapped[int] = mapped_column(primary_key=True)
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
@@ -108,7 +157,7 @@ class Message(Base):
 
 
 # ---------- Hukommelse ----------
-class Memory(Base, TimestampMixin):
+class Memory(Owned, Base, TimestampMixin):
     __tablename__ = "memories"
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(30), index=True)  # preference/fact/project/decision/plan/person/task
@@ -126,7 +175,7 @@ class Memory(Base, TimestampMixin):
 
 
 # ---------- Projekter, opgaver, kalender ----------
-class Project(Base, TimestampMixin):
+class Project(Owned, Base, TimestampMixin):
     __tablename__ = "projects"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
@@ -136,7 +185,7 @@ class Project(Base, TimestampMixin):
     deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class Task(Base, TimestampMixin):
+class Task(Owned, Base, TimestampMixin):
     __tablename__ = "tasks"
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -151,10 +200,10 @@ class Task(Base, TimestampMixin):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class CalendarEvent(Base, TimestampMixin):
+class CalendarEvent(Owned, Base, TimestampMixin):
     """Lokal cache + egne aftaler. Synkroniseres med CalDAV (Apple/Google/Nextcloud)."""
     __tablename__ = "calendar_events"
-    __table_args__ = (UniqueConstraint("uid", name="uq_event_uid"),)
+    __table_args__ = (UniqueConstraint("user_id", "uid", name="uq_event_user_uid"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     uid: Mapped[str] = mapped_column(String(300))
     calendar: Mapped[str] = mapped_column(String(200), default="local")
@@ -170,7 +219,7 @@ class CalendarEvent(Base, TimestampMixin):
 
 
 # ---------- Dokumenter & research ----------
-class Document(Base, TimestampMixin):
+class Document(Owned, Base, TimestampMixin):
     __tablename__ = "documents"
     id: Mapped[int] = mapped_column(primary_key=True)
     filename: Mapped[str] = mapped_column(String(300))
@@ -187,7 +236,7 @@ class Document(Base, TimestampMixin):
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
 
 
-class ResearchItem(Base, TimestampMixin):
+class ResearchItem(Owned, Base, TimestampMixin):
     __tablename__ = "research_items"
     id: Mapped[int] = mapped_column(primary_key=True)
     query: Mapped[str] = mapped_column(Text)
@@ -213,7 +262,7 @@ class ModelConfig(Base, TimestampMixin):
     capabilities: Mapped[list] = mapped_column(JSON, default=list)  # tools, vision, code, reasoning
 
 
-class UsageRecord(Base):
+class UsageRecord(Owned, Base):
     __tablename__ = "usage"
     id: Mapped[int] = mapped_column(primary_key=True)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
@@ -226,7 +275,7 @@ class UsageRecord(Base):
 
 
 # ---------- Automatisering ----------
-class Automation(Base, TimestampMixin):
+class Automation(Owned, Base, TimestampMixin):
     __tablename__ = "automations"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
@@ -239,7 +288,7 @@ class Automation(Base, TimestampMixin):
     last_output: Mapped[str] = mapped_column(Text, default="")
 
 
-class AutomationRun(Base):
+class AutomationRun(Owned, Base):
     __tablename__ = "automation_runs"
     id: Mapped[int] = mapped_column(primary_key=True)
     automation_id: Mapped[int] = mapped_column(ForeignKey("automations.id", ondelete="CASCADE"), index=True)
@@ -249,7 +298,7 @@ class AutomationRun(Base):
     output: Mapped[str] = mapped_column(Text, default="")
 
 
-class Notification(Base):
+class Notification(Owned, Base):
     __tablename__ = "notifications"
     id: Mapped[int] = mapped_column(primary_key=True)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

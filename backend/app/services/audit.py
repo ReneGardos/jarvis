@@ -26,9 +26,11 @@ def _redact(d: dict) -> dict:
 
 
 async def audit(db: AsyncSession, actor: str, action: str, target: str = "", decision: str = "",
-                details: dict | None = None, ip: str = "", commit: bool = True) -> None:
+                details: dict | None = None, ip: str = "", commit: bool = True, user_id: int | None = None) -> None:
+    if user_id is None:  # fald tilbage til sessionens aktuelle bruger
+        user_id = db.info.get("tenant_user_id")
     entry = AuditLog(actor=actor, action=action, target=target[:300], decision=decision,
-                     details=_redact(details or {}), ip=ip)
+                     details=_redact(details or {}), ip=ip, user_id=user_id)
     db.add(entry)
     log.info("%s %s %s %s", actor, action, target, decision)
     if commit:
