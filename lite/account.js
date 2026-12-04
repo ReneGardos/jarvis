@@ -118,6 +118,14 @@ export const automations = {
   remove: (id) => api(`/api/automations/${id}`, { method: "DELETE" }),
   run: (id) => api(`/api/automations/${id}/run`, { method: "POST" }),
 };
+export const devices = {
+  list: () => api("/api/devices"),
+  pair: () => api("/api/devices/pair", { method: "POST" }),
+  remove: (id) => api(`/api/devices/${id}`, { method: "DELETE" }),
+  run: (id, action, args = {}, wait = true) => api(`/api/devices/${id}/actions`, { method: "POST", body: { action, args, wait } }),
+  log: (id) => api(`/api/devices/${id}/actions`),
+  action: (aid) => api(`/api/device-actions/${aid}`),
+};
 export const scout = (topics = "") => api("/api/scout" + (topics ? `?topics=${encodeURIComponent(topics)}` : ""));
 
 export const approvals = {
