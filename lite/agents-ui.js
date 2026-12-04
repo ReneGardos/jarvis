@@ -3,7 +3,7 @@
 import { $, $$, AGENTS, allowedAgents, esc, save, state, toast } from "./core.js";
 import { SPECIALISTS } from "./manager.js";
 import { attention, computeDashboard, setAgentBadge } from "./dashboard.js";
-import { ApiError, approvals, isConnected, jobs, JOB_STATUS, registry } from "./account.js";
+import { ApiError, approvals, customAgents, isConnected, jobs, JOB_STATUS, mode as modeApi, MODES, registry } from "./account.js";
 
 let host, nav, seg = "local", open = null, busy = false, poll = null;
 
@@ -71,8 +71,12 @@ async function server() {
     return;
   }
   body.innerHTML = `<div class="muted">Henter…</div>`;
-  let reg, list;
-  try { [reg, list] = await Promise.all([registry.list(), jobs.list()]); }
+  let reg, list, mine = [], cur = "balanced";
+  try {
+    [reg, list] = await Promise.all([registry.list(), jobs.list()]);
+    // Nyere serverfunktioner: fejler de (ældre server), virker resten stadig
+    [mine, cur] = await Promise.all([customAgents.list().catch(() => []), modeApi.get().then((m) => m.mode).catch(() => "balanced")]);
+  }
   catch (e) { body.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
   const usable = reg.filter((a) => a.platform_enabled && a.limits.enabled);
   const att = attention(list);
@@ -81,10 +85,12 @@ async function server() {
   clearTimeout(poll);
   if (att.active.length && !open) poll = setTimeout(() => { if (host.isConnected && seg === "server") server(); }, 5000);
   body.innerHTML = `
+    <div class="mode-row"><span class="muted">Model</span>
+      <div class="segment" role="radiogroup" aria-label="Model">${Object.entries(MODES).map(([k, v]) => `<button type="button" data-mode="${k}" class="${k === cur ? "on" : ""}" role="radio" aria-checked="${k === cur}">${v}</button>`).join("")}</div></div>
     <form class="card job-new" id="jobForm">
       <label>Ny opgave<textarea id="jobGoal" rows="3" maxlength="8000" placeholder="Beskriv hvad agenten skal nå frem til" required></textarea></label>
       <div class="row">
-        <select id="jobAgent">${usable.map((a) => `<option value="${a.key}">${esc(a.name)}</option>`).join("")}</select>
+        <select id="jobAgent">${mine.length ? `<optgroup label="Dine agenter">${mine.map((a) => `<option value="c:${a.id}">${esc(a.name)}</option>`).join("")}</optgroup><optgroup label="Indbyggede">` : ""}${usable.map((a) => `<option value="${a.key}">${esc(a.name)}</option>`).join("")}${mine.length ? "</optgroup>" : ""}</select>
         <button class="btn" type="submit" ${usable.length ? "" : "disabled"}>Start opgave</button>
       </div>
     </form>
@@ -150,7 +156,11 @@ function detail(j) {
       <div class="muted" style="font-size:12px;margin-top:6px">Når alle er besluttet, trykker du Fortsæt.</div></div>` : "";
   const rv = j.review ? `<div class="${j.review.ok ? "okbox" : "warnbox"}"><b>Kvalitetstjek:</b> ${j.review.ok ? "godkendt" : "fandt problemer"}${j.review.summary ? " – " + esc(j.review.summary) : ""}
       ${(j.review.issues || []).length ? `<ul>${j.review.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}</div>` : "";
-  return `${appr}${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}${usage}
+  const steer = !j.terminal ? `<form class="steer" data-steer="${j.id}">
+      <input maxlength="2000" placeholder="Giv agenten en ny instruks undervejs" aria-label="Ny instruks"/>
+      <button class="btn sub sm" type="submit">Send</button></form>
+      ${(j.guidance || []).length ? `<div class="sub">Dine instrukser: ${(j.guidance || []).map((g) => esc(g.text)).join(" · ")}</div>` : ""}` : "";
+  return `${steer}${appr}${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}${usage}
     ${trace ? `<div class="sub">Sporing</div>${trace}` : ""}
     <div class="sub">Forløb</div><ol class="job-log">${log}</ol>`;
 }
@@ -192,6 +202,12 @@ async function showDetail(id) {
   const el = $(`#jd-${id}`);
   if (!j || !el) return;
   el.innerHTML = detail(j);
+  el.querySelectorAll("[data-steer]").forEach((f) => (f.onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = f.querySelector("input"), text = inp.value.trim();
+    if (!text) return;
+    if (await act(() => jobs.steer(id, text), "Instruksen er sendt – agenten får den før næste trin")) { inp.value = ""; showDetail(id); }
+  }));
   el.querySelectorAll("[data-appr]").forEach((b) => (b.onclick = async () => {
     b.disabled = true;
     const ok = await act(() => approvals[b.dataset.appr](+b.dataset.aid), b.dataset.appr === "approve" ? "Godkendt og udført" : "Afvist");
@@ -202,15 +218,20 @@ async function showDetail(id) {
 function wireServer() {
   $("#jobForm").onsubmit = async (e) => {
     e.preventDefault();
-    const goal = $("#jobGoal").value.trim(), agent = $("#jobAgent").value;
+    const goal = $("#jobGoal").value.trim(), pick = $("#jobAgent").value;
     if (!goal) return;
     const btn = e.target.querySelector("button[type=submit]");
     btn.disabled = true; btn.textContent = "Agenten arbejder…";
-    const j = await act(() => jobs.create(goal, agent));
+    const j = await act(() => pick.startsWith("c:") ? jobs.create(goal, "", true, +pick.slice(2)) : jobs.create(goal, pick));
     if (j) { open = j.id; toast(`Opgave ${(JOB_STATUS[j.status] || [j.status])[0].toLowerCase()}`); }
     await server();
     if (j) await showDetail(j.id);
   };
+  $$("[data-mode]", host).forEach((b) => (b.onclick = async () => {
+    if (await act(() => modeApi.set(b.dataset.mode), `Model: ${MODES[b.dataset.mode]}`)) {
+      $$("[data-mode]", host).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+    }
+  }));
   $$("[data-open]", host).forEach((b) => (b.onclick = async () => {
     const id = +b.dataset.open; open = open === id ? null : id;
     await server();

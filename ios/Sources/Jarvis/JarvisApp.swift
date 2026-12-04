@@ -20,6 +20,7 @@ enum InboxMessage: Equatable {
     case ask(String)        // send som chatbesked
     case command(String)    // lynkommando (fx "ny opgave …")
     case open(String)       // åbn en side i appen (fx "voice", "meeting")
+    case reply(String)      // åbn svar-assistenten med en besked (fra Del-menuen)
 
     var json: String {
         let (type, text): (String, String) = {
@@ -27,6 +28,7 @@ enum InboxMessage: Equatable {
             case .ask(let t): return ("ask", t)
             case .command(let t): return ("command", t)
             case .open(let t): return ("open", t)
+            case .reply(let t): return ("reply", t)
             }
         }()
         let obj: [String: String] = ["type": type, "text": text]
@@ -44,7 +46,7 @@ final class AppModel: ObservableObject {
 
     func enqueue(_ m: InboxMessage) { inbox.append(m) }
 
-    /// jarvis://ask?q=…  ·  jarvis://cmd?q=…  ·  jarvis://open/voice
+    /// jarvis://ask?q=…  ·  jarvis://cmd?q=…  ·  jarvis://reply?q=…  ·  jarvis://open/voice
     func handle(url: URL) {
         guard url.scheme == "jarvis" else { return }
         let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?
@@ -52,6 +54,7 @@ final class AppModel: ObservableObject {
         switch url.host {
         case "ask" where !q.isEmpty: enqueue(.ask(q))
         case "cmd" where !q.isEmpty: enqueue(.command(q))
+        case "reply": enqueue(.reply(q))
         case "open":
             let page = url.pathComponents.dropFirst().first ?? "home"
             enqueue(.open(page))

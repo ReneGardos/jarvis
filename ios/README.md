@@ -7,9 +7,10 @@ En rigtig iOS-app, der bygges og installeres med **xtool** fra din Mac (M1). Hel
 | **Tale på telefonen** | Talegenkendelse direkte på iPhonen. Lyden forlader ikke telefonen, og det koster ingenting. |
 | **Dansk oplæsning** | Bruger iPhonens bedste danske stemme. Hent "Forbedret" eller "Premium" under Indstillinger → Tilgængelighed → Talt indhold → Stemmer → Dansk. |
 | **Påmindelser** | Opgaver med frist bliver til rigtige iPhone-notifikationer. De virker uden internet og uden server. |
-| **Widget** | Fire knapper på hjemmeskærmen: Tal, Ny opgave, Møde, Overblik. |
-| **Siri og Genveje** | "Spørg Jarvis", "Ny opgave i Jarvis", "Tal med Jarvis" (se note nedenfor). |
-| **jarvis://-links** | Fx `jarvis://ask?q=Hvad skal jeg i dag` eller `jarvis://open/meeting`. Kan bruges fra Genveje-appen. |
+| **Widgets** | Hjemmeskærm: Tal, Svar, Opgaver, Møde. Låseskærm: rund knap der starter tale med det samme. |
+| **Siri** | "Spørg Jarvis", "Ny opgave i Jarvis", "Svar med Jarvis", "Tal med Jarvis" (kræver `./install.sh`, se trin 6). |
+| **Svar på beskeder** | Del en besked fra SMS, Messenger eller Mail til Jarvis og få tre svarforslag i din stil (se "Del-menuen" nedenfor). |
+| **jarvis://-links** | Fx `jarvis://ask?q=Hvad skal jeg i dag`, `jarvis://reply?q=…` eller `jarvis://open/meeting`. Kan bruges fra Genveje-appen. |
 
 Nye funktioner i Jarvis kommer automatisk ind i appen. Du skal kun geninstallere, når selve iOS-delen (denne mappe) ændres, og hver 7. dag, hvis du bruger et gratis Apple-ID (se nederst).
 
@@ -56,37 +57,58 @@ cd jarvis/ios
 
 ### 6. Byg og installér
 ```bash
-xtool dev
+./install.sh
 ```
-Første gang tager det et par minutter. Du kan følge med på skærmen: `Signing`, `Installing`, `Verifying`.
+Første gang tager det et par minutter. Scriptet bygger appen, lægger Siri-data i den (det springer `xtool dev` over) og installerer den. Du kan følge med på skærmen: `Signing`, `Installing`, `Verifying`.
+
+`xtool dev` virker også, men så mangler Siri-fraserne.
 
 ### 7. Stol på appen på iPhonen
 Første gang skal du godkende dit Apple-ID på telefonen: Indstillinger → Generelt → VPN og enhedsadministration → (dit Apple-ID) → **Har tillid til**.
 
 Åbn så **Jarvis** fra hjemmeskærmen og log ind under Mere → Konto, ligesom før.
 
-### 8. Tilføj widgetten
-Hold en finger på hjemmeskærmen → **+** → søg "Jarvis" → vælg lille eller mellem.
+### 8. Tilføj widgets
+- **Hjemmeskærm:** hold en finger på hjemmeskærmen → **Rediger** → **Tilføj widget** → søg "Jarvis" → vælg lille eller mellem.
+- **Låseskærm:** hold en finger på låseskærmen → **Tilpas** → **Låseskærm** → tryk på widget-feltet → vælg Jarvis.
+
+---
+
+## Brug Jarvis mere fra mobilen
+
+### Svar på beskeder fra Del-menuen (anbefalet)
+Apple lader ingen app læse dine SMS eller Messenger-beskeder. Derfor deler du beskeden ind til Jarvis. Lav én genvej:
+1. Åbn **Genveje** → **+** → tryk på **ⓘ** nederst → slå **Vis i Del-ark** til → vælg **Tekst** som input.
+2. Tilføj handlingen **URL** med teksten `jarvis://reply?q=` og sæt **Genvejsinput** ind lige efter `=`.
+3. Tilføj **Åbn URL'er**. Kald genvejen **Svar med Jarvis**.
+
+Nu kan du markere en besked → **Del** (eller **Kopiér**) → **Svar med Jarvis**. Du får tre forslag; tryk **Åbn i Beskeder** eller **Kopiér**.
+
+### Action-knappen (iPhone 15 Pro og nyere)
+Indstillinger → **Action-knap** → **Genvej** → vælg en genvej der åbner `jarvis://open/voice`. Så starter et langt tryk en samtale med Jarvis.
+
+### Tryk på bagsiden (alle iPhones)
+Indstillinger → Tilgængelighed → Berør → **Tryk på bagside** → **Dobbelttryk** → vælg samme genvej.
+
+### Kontrolcenter
+Kontrolcenter-knapper (iOS 18) er ikke med endnu, fordi de kræver det samme som Siri og ikke er afprøvet. Brug Action-knappen eller låseskærmen i stedet.
 
 ---
 
 ## Opdatering senere
 ```bash
-cd ~/jarvis && git pull && cd ios && xtool dev
+cd ~/jarvis && git pull && cd ios && ./install.sh
 ```
 
 ## Vigtigt om gratis Apple-ID: 7 dage
-Med et gratis Apple-ID udløber appen efter **7 dage**. Den åbner så ikke, men dine data er ikke væk. Sæt telefonen i Mac'en og kør `xtool dev` igen, så kører den 7 dage mere.
+Med et gratis Apple-ID udløber appen efter **7 dage**. Den åbner så ikke, men dine data er ikke væk. Sæt telefonen i Mac'en og kør `./install.sh` igen, så kører den 7 dage mere.
 
 Med **Apple Developer Program** (99 USD/år) holder den i et år, og du kan vælge **0: API Key** i `xtool setup`.
 
-## Siri: note om status
-Appen indeholder Siri-handlingerne ("Spørg Jarvis" m.fl.). iOS finder dem via metadata, som Xcode normalt laver under byggeriet, og det er **ikke afprøvet endnu**, om xtool laver den.
+## Siri: status
+`./install.sh` lægger Siri-data i appen. Det er bygget og tjekket i CI, men **ikke afprøvet på en rigtig iPhone endnu**.
 
-Virker "Hey Siri, spørg Jarvis" ikke, så brug Genveje-appen i stedet. Det virker altid:
-1. Opret en ny genvej i **Genveje**.
-2. Tilføj **Spørg efter input** → **URL**: `jarvis://ask?q=` + input → **Åbn URL'er**.
-3. Kald genvejen "Spørg Jarvis". Så kan Siri køre den.
+Virker "Hey Siri, spørg Jarvis" ikke efter installation, så lav en genvej i Genveje-appen der åbner `jarvis://ask?q=` + input. Den kan Siri altid køre.
 
 ## Hvis noget går galt
 | Problem | Løsning |
@@ -95,7 +117,8 @@ Virker "Hey Siri, spørg Jarvis" ikke, så brug Genveje-appen i stedet. Det virk
 | "Waiting for device" | Kablet er ikke tilsluttet, telefonen er låst, eller du har ikke trykket "Har tillid til". |
 | "Bundle ID unavailable" | Skift `bundleID` i `xtool.yml` til noget unikt, fx `dk.rene.jarvis`, og kør igen. |
 | "Untrusted developer" | Se trin 7. |
-| Appen åbner ikke efter en uge | Gratis Apple-ID er udløbet. Kør `xtool dev` igen. |
+| Appen åbner ikke efter en uge | Gratis Apple-ID er udløbet. Kør `./install.sh` igen. |
+| `permission denied: ./install.sh` | Kør `chmod +x install.sh` én gang. |
 | Mikrofon eller tale virker ikke | Indstillinger → Jarvis → slå **Mikrofon** og **Talegenkendelse** til. |
 
 ## Teknik (til udviklere)
@@ -105,4 +128,5 @@ Virker "Hey Siri, spørg Jarvis" ikke, så brug Genveje-appen i stedet. Det virk
 - `Sources/Jarvis/Intents.swift`: App Intents og Siri-fraser.
 - `Sources/JarvisWidget/`: WidgetKit-udvidelse.
 - Web-delen ligger i `lite/native.js`. Den er en no-op i almindelig browser.
-- CI: `.github/workflows/ios.yml` kompilerer appen på macOS ved hver ændring.
+- `install.sh`: xtool-build + Siri-metadata fra Xcode (`Metadata.appintents`) + `xtool install`.
+- CI: `.github/workflows/ios.yml` kører `install.sh --build` på macOS og tjekker at widget og Siri-data er med.
