@@ -1,0 +1,77 @@
+# Jarvis til Mac
+
+Et lille program til din Mac, der lader Jarvis se og styre den, fra appen, fra iPhonen eller med stemmen. Alt, der ændrer noget, skal du godkende.
+
+| Hvad | Eksempel | Godkendelse |
+|---|---|---|
+| Se skærmen | "Hvad har jeg åbent?" → app, vinduer, skærmens tekst og et skærmbillede | Nej (kun læsning) |
+| Åbne og afspille | Åbn Spotify, åbn dr.dk, lyd 40, næste sang, læs op, notifikation | Nej |
+| Filer og udklipsholder | Læs en tekstfil i Dokumenter, læg tekst i udklipsholderen | Ja, når en agent beder om det |
+| Skrive og taster | Skriv et svar, tryk cmd+s, kør en genvej fra Genveje-appen | Ja, i appen |
+| Terminal | Kør en kommando | **Slået fra som standard.** Når den er slået til: godkendelse i appen **og** et "Tillad" på Mac'en |
+| Billeder | Lav et billede lokalt med ComfyUI | Ja |
+| "Hey Jarvis" | Håndfri tale på Mac'en, også offline | – |
+
+## Installation (ca. 5 minutter)
+
+1. Hent koden (hvis du ikke allerede har den fra iOS-appen):
+   ```bash
+   cd ~ && git clone https://github.com/ReneGardos/jarvis.git
+   ```
+2. Installér:
+   ```bash
+   cd ~/jarvis/mac && ./install.sh
+   ```
+   Vil du også have "Hey Jarvis", så kør `./install.sh --voice` i stedet. Den henter ca. 1 GB modeller første gang.
+3. Åbn Jarvis-appen → **Mere → Computer → Forbind en Mac**. Du får en kode på 8 tegn.
+4. Kør den kommando, appen viser, fx:
+   ```bash
+   ~/.jarvis-mac/venv/bin/jarvis-mac pair ABCD2345 && launchctl load ~/Library/LaunchAgents/dk.jarvis.mac.plist
+   ```
+5. Giv tilladelser, når macOS spørger. De kan også gives under **Systemindstillinger → Anonymitet og sikkerhed**:
+   - **Skærmoptagelse:** så Jarvis kan se skærmen.
+   - **Tilgængelighed:** så Jarvis kan skrive og trykke taster.
+   - **Automatisering:** så Jarvis kan styre Musik, Spotify og System Events.
+   - **Mikrofon:** kun til "Hey Jarvis".
+
+Herefter starter Jarvis til Mac automatisk, når du logger ind. Appen viser Mac'en som **online**.
+
+## Brug
+- **I appen:** Mere → Computer har knapper til skærmbillede, åbn app, åbn side, læs op, skriv tekst og kør genvej, og viser loggen over alt, der er sket.
+- **Med agenten:** vælg **Computer Agent** under Agenter og skriv fx "Åbn min tilbudsskabelon i Dokumenter og fortæl mig hvad der mangler". Skrivning og taster godkender du i appen.
+- **Med stemmen** (`--voice`): sig "Hey Jarvis", vent på "Ja?", og sig fx "åbn Spotify", "lyd 30", "hvad er klokken" eller et spørgsmål.
+  - Kommandoer udføres med det samme og offline.
+  - Spørgsmål besvares af Ollama på Mac'en, hvis den kører (offline). Ellers besvares de af serveren, hvilket kræver AI-nøglen i ejerpanelet.
+
+## Indstillinger (`~/.jarvis-mac/config.json`)
+| Nøgle | Betydning |
+|---|---|
+| `folders` | Mapper Jarvis må læse i. Standard: Dokumenter, Skrivebord, Overførsler. |
+| `enabled` | Hvilke handlinger der er slået til på denne Mac. |
+| `allow_shell` | Terminal. Standard `false`. |
+| `confirm_input` | `true` = spørg også på Mac'en før Jarvis skriver eller trykker taster. |
+| `voice` | Stemme til oplæsning. Standard `Sara` (dansk). |
+| `ollama_model` | Lokal model til stemmesvar, fx `llama3.2`. |
+| `comfy_url`, `comfy_checkpoint` | Lokal billedgenerering med ComfyUI. |
+
+Genstart efter ændringer: `launchctl unload ~/Library/LaunchAgents/dk.jarvis.mac.plist && launchctl load ~/Library/LaunchAgents/dk.jarvis.mac.plist`
+
+## Billeder med ComfyUI (valgfrit)
+Installér [ComfyUI Desktop](https://www.comfy.org/download) til Mac (Apple Silicon), og hent en model, fx SDXL. Lad ComfyUI køre, og bed så Jarvis: "lav et billede af …". Billederne gemmes i `~/Pictures/Jarvis`.
+
+Video-generering er ikke med. Det er for tungt til en M1 i praksis.
+
+## Fejlfinding
+| Problem | Løsning |
+|---|---|
+| Appen viser Mac'en som offline | Kør `jarvis-mac status`. Se loggen i `~/.jarvis-mac/run.log`. |
+| "Skærmoptagelse"-fejl | Giv Python/Terminal adgang under Skærmoptagelse, og genstart. |
+| Skriver ikke | Giv adgang under Tilgængelighed. |
+| "Nøglen er ugyldig" | Mac'en er fjernet i appen. Lav en ny kode, og kør `pair` igen. |
+| Fjern Jarvis til Mac | `./install.sh --uninstall` |
+
+## Sikkerhed
+- Mac'en logger ind med sin egen nøgle, ikke din adgangskode. Fjerner du Mac'en i appen, holder nøglen op med at virke med det samme.
+- Mac'en kontrollerer selv, hvilke handlinger og mapper der er tilladt. Den gør det uanset hvad serveren beder om.
+- Alt logges i appen under Computer.
+- Licenser: "Hey Jarvis"-modellen fra openWakeWord er CC BY-NC-SA 4.0. Den må bruges privat, men ikke sælges videre.

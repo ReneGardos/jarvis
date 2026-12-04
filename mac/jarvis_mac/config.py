@@ -1,0 +1,55 @@
+"""Indstillinger i ~/.jarvis-mac/config.json (kun læsbar for dig). Nøglen til serveren gemmes her – aldrig din adgangskode."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+HOME = Path(os.environ.get("JARVIS_MAC_HOME", Path.home() / ".jarvis-mac"))
+FILE = HOME / "config.json"
+DEFAULT_SERVER = "https://jarvis-backend-gilt-seven.vercel.app"
+
+# Handlinger der er slået til som standard. "shell" er slået FRA – slå den selv til, hvis du vil.
+DEFAULT_ENABLED = ["look", "frontmost", "list_apps", "battery", "notify", "say", "open_url", "open_app", "volume",
+                   "media", "clipboard_read", "clipboard_write", "list_dir", "read_file", "type_text", "hotkey",
+                   "run_shortcut", "generate_image"]
+
+DEFAULTS = {
+    "server": DEFAULT_SERVER,
+    "token": "",
+    "name": "",
+    "enabled": DEFAULT_ENABLED,
+    "allow_shell": False,
+    "confirm_input": False,           # spørg også her på Mac'en før indtastning/taster
+    "folders": ["~/Documents", "~/Desktop", "~/Downloads"],
+    "voice": "Sara",                  # dansk stemme i macOS (Indstillinger → Tilgængelighed → Talt indhold)
+    "comfy_url": "http://127.0.0.1:8188",
+    "comfy_checkpoint": "",
+    "image_dir": "~/Pictures/Jarvis",
+    "wake_threshold": 0.5,
+    "ollama_model": "llama3.2",      # lokal model til stemmesvar, hvis Ollama kører (offline)
+}
+
+
+def load() -> dict:
+    try:
+        data = json.loads(FILE.read_text())
+    except (OSError, ValueError):
+        data = {}
+    return {**DEFAULTS, **data}
+
+
+def save(cfg: dict) -> None:
+    HOME.mkdir(parents=True, exist_ok=True)
+    os.chmod(HOME, 0o700)
+    tmp = FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
+    os.chmod(tmp, 0o600)
+    tmp.replace(FILE)
+
+
+def capabilities(cfg: dict) -> list[str]:
+    caps = list(cfg.get("enabled") or [])
+    if cfg.get("allow_shell") and "shell" not in caps:
+        caps.append("shell")
+    return caps

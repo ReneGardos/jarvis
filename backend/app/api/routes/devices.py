@@ -208,3 +208,27 @@ async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(d
 async def heartbeat(x_device_token: str | None = Header(default=None)):
     d = await _device(x_device_token)
     return {"ok": True, "device_id": d.id, "name": d.name}
+
+
+class AskIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    history: list[dict] = []
+
+
+@router.post("/device/ask")
+async def device_ask(body: AskIn, x_device_token: str | None = Header(default=None)):
+    """Stemmespørgsmål fra Mac'en, besvaret af serverens AI som den bruger der ejer Mac'en (kræver en AI-nøgle)."""
+    d = await _device(x_device_token)
+    from app.services.assistant import make_llm
+    hist = [{"role": m.get("role"), "content": str(m.get("content", ""))[:2000]} for m in body.history[-8:]
+            if m.get("role") in ("user", "assistant")]
+    msgs = [{"role": "system", "content": "Du er Jarvis, en dansk stemmeassistent på brugerens Mac. Svar kort og "
+                                          "naturligt på dansk – højst tre sætninger, ingen markdown."},
+            *hist, {"role": "user", "content": body.text}]
+    async with user_session(SessionLocal, d.user_id) as s:
+        llm = make_llm(s, None, "personal")[0]
+        try:
+            text = await llm(msgs, None, False)
+        except Exception as e:  # noqa: BLE001 – fx ingen AI-nøgle sat
+            raise HTTPException(503, f"AI'en er ikke klar: {str(e)[:200]}") from None
+    return {"text": text}

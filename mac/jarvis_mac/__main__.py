@@ -1,0 +1,83 @@
+"""jarvis-mac – kommandoer:
+
+  jarvis-mac pair KODE [--server URL] [--name "Renés Mac"]   Forbind Mac'en til din Jarvis (kode fra appen)
+  jarvis-mac run                                               Vent på opgaver (startes automatisk af install.sh)
+  jarvis-mac listen                                            Håndfri: sig "Hey Jarvis" (kræver --voice)
+  jarvis-mac status                                            Vis forbindelse og hvad der er slået til
+  jarvis-mac test ACTION [json-args]                           Prøv en handling lokalt, fx: test say '{"text":"Hej"}'
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import platform
+import socket
+import sys
+
+from jarvis_mac import VERSION, config
+from jarvis_mac.actions import Ctx, execute
+from jarvis_mac.client import Client, ServerError
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="jarvis-mac", description="Jarvis til Mac")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    pp = sub.add_parser("pair")
+    pp.add_argument("code")
+    pp.add_argument("--server")
+    pp.add_argument("--name")
+    sub.add_parser("run")
+    sub.add_parser("listen")
+    sub.add_parser("status")
+    pt = sub.add_parser("test")
+    pt.add_argument("action")
+    pt.add_argument("args", nargs="?", default="{}")
+    a = p.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    cfg = config.load()
+
+    if a.cmd == "pair":
+        if a.server:
+            cfg["server"] = a.server.rstrip("/")
+        name = a.name or cfg.get("name") or socket.gethostname().split(".")[0]
+        try:
+            r = Client(cfg["server"]).claim(a.code, name, config.capabilities(cfg), VERSION)
+        except ServerError as e:
+            print(f"Parring fejlede: {e}")
+            return 1
+        cfg.update(token=r["token"], name=r["name"])
+        config.save(cfg)
+        print(f"✓ {r['name']} er nu forbundet til Jarvis. Start med:  jarvis-mac run")
+        return 0
+    if a.cmd == "run":
+        from jarvis_mac.agent import run_forever
+        if platform.system() != "Darwin":
+            print("Advarsel: Jarvis til Mac er lavet til macOS – de fleste handlinger virker ikke her.")
+        run_forever(cfg)
+        return 0
+    if a.cmd == "listen":
+        from jarvis_mac.voice import listen_forever
+        listen_forever(cfg)
+        return 0
+    if a.cmd == "status":
+        print(f"Server: {cfg['server']}\nNavn: {cfg.get('name') or '–'}\nParret: {'ja' if cfg.get('token') else 'nej'}")
+        print("Slået til:", ", ".join(config.capabilities(cfg)))
+        print("Tilladte mapper:", ", ".join(cfg["folders"]))
+        if cfg.get("token"):
+            try:
+                Client(cfg["server"], cfg["token"]).heartbeat()
+                print("Forbindelse: OK")
+            except (ServerError, OSError) as e:
+                print(f"Forbindelse: FEJL ({e})")
+        return 0
+    if a.cmd == "test":
+        ok, res, err = execute(a.action, json.loads(a.args), Ctx(cfg))
+        res.pop("image", None) if isinstance(res, dict) else None
+        print(json.dumps({"ok": ok, "result": res, "error": err}, ensure_ascii=False, indent=2))
+        return 0 if ok else 1
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

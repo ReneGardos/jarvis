@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jarvis-mac"
+version = "1.0.0"
+description = "Jarvis til Mac – lader Jarvis se og styre din Mac, med godkendelse"
+requires-python = ">=3.9"
+dependencies = ["certifi"]
+
+[project.optional-dependencies]
+voice = ["openwakeword>=0.6", "sounddevice>=0.4", "numpy>=1.24", "faster-whisper>=1.0"]
+screen = ["pyobjc-framework-Vision>=10", "pyobjc-framework-Quartz>=10"]
+
+[project.scripts]
+jarvis-mac = "jarvis_mac.__main__:main"
+
+[tool.setuptools]
+packages = ["jarvis_mac"]
