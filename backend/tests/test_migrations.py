@@ -1,7 +1,9 @@
 """Migrationer mod rigtig Postgres: ny database, samtidige opstarter og opgradering af en 1.0-database med data."""
 import asyncio
 import os
-import threading
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -54,19 +56,15 @@ def test_fresh_database_and_idempotent_rerun():
 
 
 def test_concurrent_cold_starts_migrate_safely():
+    """Tre samtidige opstarter som SEPARATE processer (som serverless-instanser). Alembics context/op er
+    procesglobale, så tråde i samme proces ville ikke afspejle virkeligheden."""
     wipe()
-    errors = []
-
-    def worker():
-        try:
-            run_migrations()
-        except Exception as e:  # pragma: no cover - rapporteres via assert
-            errors.append(repr(e))
-
-    threads = [threading.Thread(target=worker) for _ in range(3)]
-    [t.start() for t in threads]
-    [t.join() for t in threads]
-    assert errors == []
+    backend = Path(__file__).resolve().parents[1]
+    code = "from app.db.migrate import run_migrations; run_migrations()"
+    procs = [subprocess.Popen([sys.executable, "-c", code], cwd=backend, env=os.environ.copy(),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for _ in range(3)]
+    results = [(p.wait(timeout=180), p.stdout.read().decode()[-2000:]) for p in procs]
+    assert all(rc == 0 for rc, _ in results), results
     assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0002"
 
 
