@@ -395,13 +395,17 @@ const LAYERS = { walls: ["WALL", 7], openings: ["OPENING", 3], doors: ["DOOR", 5
 function dxfHeader() {
   const tbl = Object.values(LAYERS).map(([name, col]) =>
     `0\nLAYER\n2\n${name}\n70\n0\n62\n${col}\n6\nCONTINUOUS`).join("\n");
-  return `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n` +
+  return `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$DWGCODEPAGE\n3\nANSI_1252\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n` +
     `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${Object.keys(LAYERS).length}\n${tbl}\n0\nENDTAB\n0\nENDSEC\n` +
     `0\nSECTION\n2\nENTITIES\n`;
 }
 const dxfLine = (p0, p1, layer) => `0\nLINE\n8\n${layer}\n10\n${r3(p0[0])}\n20\n${r3(p0[1])}\n30\n0\n11\n${r3(p1[0])}\n21\n${r3(p1[1])}\n31\n0\n`;
-const dxfPoly = (pts, layer, closed = 0) => `0\nLWPOLYLINE\n8\n${layer}\n90\n${pts.length}\n70\n${closed}\n` + pts.map((p) => `10\n${r3(p[0])}\n20\n${r3(p[1])}\n`).join("");
-const dxfText = (x, y, h, s, layer) => `0\nTEXT\n8\n${layer}\n10\n${r3(x)}\n20\n${r3(y)}\n40\n${h}\n1\n${String(s).replace(/\n/g, " ")}\n`;
+// R12 (AC1009) kender ikke LWPOLYLINE – brug POLYLINE + VERTEX + SEQEND.
+const dxfPoly = (pts, layer, closed = 0) => `0\nPOLYLINE\n8\n${layer}\n66\n1\n10\n0\n20\n0\n30\n0\n70\n${closed ? 1 : 0}\n` +
+  pts.map((p) => `0\nVERTEX\n8\n${layer}\n10\n${r3(p[0])}\n20\n${r3(p[1])}\n30\n0\n`).join("") + `0\nSEQEND\n8\n${layer}\n`;
+/** DXF-tekst: tegn uden for ASCII skrives som \U+XXXX (AutoCAD/BricsCAD/LibreCAD), så æ/ø/å ikke bliver til mojibake. */
+export const dxfString = (s) => String(s ?? "").replace(/[\r\n]+/g, " ").replace(/[^\x20-\x7e]/gu, (ch) => "\\U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"));
+const dxfText = (x, y, h, s, layer) => `0\nTEXT\n8\n${layer}\n10\n${r3(x)}\n20\n${r3(y)}\n40\n${h}\n1\n${dxfString(s)}\n`;
 
 /** 2D-plantegning som DXF. */
 export function toDXF(m) {
@@ -445,86 +449,139 @@ export function toOBJ(m) {
   return s;
 }
 
-// ---------------- IFC4 (BIM – BricsCAD BIM, Revit, ArchiCAD, Solibri) ----------------
-let _id;
+// ---------------- IFC4 (ISO 10303-21) ----------------
+// Skrevet efter IFC4 ADD2 TC1 og valideret i tests/ifc.test.js: korrekte attributantal, REAL med decimalpunktum,
+// 2D-punkter i 2D-placeringer, ASCII-kodning af tekst (\X2\), gyldige 128-bit GlobalId'er, og vægåbninger
+// som IfcOpeningElement (IfcRelVoidsElement) udfyldt af IfcWindow/IfcDoor (IfcRelFillsElement).
 const ref = (n) => `#${n}`;
-function ifcLine(lines, type, args) { const id = _id++; lines.push(`#${id}=${type}(${args});`); return id; }
+/** STEP-REAL: altid med decimalpunktum (3 → "3.", 0.25 → "0.25"). */
+export function stepReal(v) {
+  const x = Math.abs(v) < 1e-12 ? 0 : v;
+  const s = x.toFixed(6).replace(/0+$/, "");
+  return s.endsWith(".") ? s : s.includes(".") ? s : s + ".";
+}
+/** STEP-streng: '' for ', \\ for \, og alt uden for ASCII som \X2\HHHH\X0\. */
+export function stepString(s) {
+  let out = "", run = "";
+  const flush = () => { if (run) { out += "\\X2\\" + run + "\\X0\\"; run = ""; } };
+  for (const ch of String(s ?? "")) {
+    const c = ch.codePointAt(0);
+    if (c >= 32 && c <= 126) { flush(); out += ch === "'" ? "''" : ch === "\\" ? "\\\\" : ch; }
+    else if (c <= 0xffff) run += c.toString(16).toUpperCase().padStart(4, "0");
+    else { const h = c - 0x10000; run += (0xd800 + (h >> 10)).toString(16).toUpperCase() + (0xdc00 + (h & 0x3ff)).toString(16).toUpperCase(); }
+  }
+  flush();
+  return `'${out}'`;
+}
+const GUID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
+/** 128 tilfældige bit kodet som IFC-GlobalId (22 tegn; første tegn bærer kun 2 bit og er derfor 0–3). */
+export function ifcGuid() {
+  const b = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(b); else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80; // UUID v4
+  let n = 0n; for (const x of b) n = (n << 8n) | BigInt(x);
+  let s = ""; for (let i = 0; i < 22; i++) { s = GUID_ALPHABET[Number(n % 64n)] + s; n /= 64n; }
+  return s;
+}
 
-/** Minimal men gyldig IFC4 med projekt, site, bygning, etage, vægge (med åbninger), plade og tag. */
 export function toIFC(m, meta = {}) {
-  _id = 1;
+  let id = 1;
   const lines = [];
+  const E = (type, ...args) => { const n = id++; lines.push(`#${n}=${type}(${args.join(",")});`); return n; };
+  const R = stepReal, mm = (v) => stepReal(v / 1000), S = stepString;
+  const tuple = (...v) => `(${v.map(R).join(",")})`;
+  const p3 = (x, y, z) => E("IFCCARTESIANPOINT", tuple(x, y, z));   // meter
+  const p2 = (x, y) => E("IFCCARTESIANPOINT", tuple(x, y));
+  const d3 = (x, y, z) => E("IFCDIRECTION", tuple(x, y, z));
+  const d2 = (x, y) => E("IFCDIRECTION", tuple(x, y));
+  const guid = () => `'${ifcGuid()}'`;
   const now = new Date();
-  const g = (x, y, z = 0) => ifcLine(lines, "IFCCARTESIANPOINT", `(${r3(x / 1000)},${r3(y / 1000)},${r3(z / 1000)})`);
-  const dir = (x, y, z) => ifcLine(lines, "IFCDIRECTION", `(${x},${y},${z})`);
-  const origin = g(0, 0, 0);
-  const zAx = dir(0, 0, 1), xAx = dir(1, 0, 0);
-  const place = (p = origin) => ifcLine(lines, "IFCAXIS2PLACEMENT3D", `${ref(p)},${ref(zAx)},${ref(xAx)}`);
-  const worldPlace = ifcLine(lines, "IFCLOCALPLACEMENT", `$,${ref(place())}`);
 
-  const person = ifcLine(lines, "IFCPERSON", "$,'Bruger',$,$,$,$,$,$");
-  const org = ifcLine(lines, "IFCORGANIZATION", "$,'Jarvis',$,$,$");
-  const pando = ifcLine(lines, "IFCPERSONANDORGANIZATION", `${ref(person)},${ref(org)},$`);
-  const app = ifcLine(lines, "IFCAPPLICATION", `${ref(org)},'1.0','Jarvis Lite CAD','JARVIS'`);
+  // Fælles geometri
+  const origin = p3(0, 0, 0), zAx = d3(0, 0, 1), xAx = d3(1, 0, 0);
+  const ax3 = (loc = origin, ref_ = xAx) => E("IFCAXIS2PLACEMENT3D", ref(loc), ref(zAx), ref(ref_));
+  const origin2 = p2(0, 0), x2 = d2(1, 0);
+  const ax2 = (loc = origin2) => E("IFCAXIS2PLACEMENT2D", ref(loc), ref(x2));
+  const localPlacement = (rel, axis) => E("IFCLOCALPLACEMENT", rel ? ref(rel) : "$", ref(axis));
+
+  // Ejer, enheder, kontekst
+  const person = E("IFCPERSON", "$", S(meta.author || "Bruger"), "$", "$", "$", "$", "$", "$");
+  const org = E("IFCORGANIZATION", "$", S("Jarvis"), "$", "$", "$");
+  const pando = E("IFCPERSONANDORGANIZATION", ref(person), ref(org), "$");
+  const app = E("IFCAPPLICATION", ref(org), S("2.0"), S("Jarvis CAD"), S("JARVIS"));
   const ts = Math.floor(now.getTime() / 1000);
-  const owner = ifcLine(lines, "IFCOWNERHISTORY", `${ref(pando)},${ref(app)},$,.ADDED.,${ts},${ref(pando)},${ref(app)},${ts}`);
+  const owner = E("IFCOWNERHISTORY", ref(pando), ref(app), "$", ".ADDED.", String(ts), ref(pando), ref(app), String(ts));
+  const units = E("IFCUNITASSIGNMENT", `(${[
+    E("IFCSIUNIT", "*", ".LENGTHUNIT.", "$", ".METRE."), E("IFCSIUNIT", "*", ".AREAUNIT.", "$", ".SQUARE_METRE."),
+    E("IFCSIUNIT", "*", ".VOLUMEUNIT.", "$", ".CUBIC_METRE."), E("IFCSIUNIT", "*", ".PLANEANGLEUNIT.", "$", ".RADIAN."),
+  ].map(ref).join(",")})`);
+  const ctx = E("IFCGEOMETRICREPRESENTATIONCONTEXT", "$", S("Model"), "3", "1.E-05", ref(ax3()), "$");
+  const body = E("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", S("Body"), S("Model"), "*", "*", "*", "*", ref(ctx), "$", ".MODEL_VIEW.", "$");
 
-  const dimExp = ifcLine(lines, "IFCSIUNIT", "*,.LENGTHUNIT.,$,.METRE.");
-  const areaU = ifcLine(lines, "IFCSIUNIT", "*,.AREAUNIT.,$,.SQUARE_METRE.");
-  const volU = ifcLine(lines, "IFCSIUNIT", "*,.VOLUMEUNIT.,$,.CUBIC_METRE.");
-  const angU = ifcLine(lines, "IFCSIUNIT", "*,.PLANEANGLEUNIT.,$,.RADIAN.");
-  const units = ifcLine(lines, "IFCUNITASSIGNMENT", `(${ref(dimExp)},${ref(areaU)},${ref(volU)},${ref(angU)})`);
-  const ctx = ifcLine(lines, "IFCGEOMETRICREPRESENTATIONCONTEXT", `$,'Model',3,1.E-05,${ref(place())},$`);
-  const gid = () => "'" + Array.from({ length: 22 }, () => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"[Math.floor(Math.random() * 64)]).join("") + "'";
+  // Rumlig struktur
+  const proj = E("IFCPROJECT", guid(), ref(owner), S(meta.name || "Jarvis-projekt"), "$", "$", "$", "$", `(${ref(ctx)})`, ref(units));
+  const sitePl = localPlacement(null, ax3());
+  const site = E("IFCSITE", guid(), ref(owner), S("Grund"), "$", "$", ref(sitePl), "$", "$", ".ELEMENT.", "$", "$", "$", "$", "$");
+  const bldgPl = localPlacement(sitePl, ax3());
+  const bldg = E("IFCBUILDING", guid(), ref(owner), S(meta.name || "Bygning"), "$", "$", ref(bldgPl), "$", "$", ".ELEMENT.", "$", "$", "$");
+  const storeyPl = localPlacement(bldgPl, ax3());
+  const storey = E("IFCBUILDINGSTOREY", guid(), ref(owner), S("Stueplan"), "$", "$", ref(storeyPl), "$", "$", ".ELEMENT.", R(0));
+  E("IFCRELAGGREGATES", guid(), ref(owner), "$", "$", ref(proj), `(${ref(site)})`);
+  E("IFCRELAGGREGATES", guid(), ref(owner), "$", "$", ref(site), `(${ref(bldg)})`);
+  E("IFCRELAGGREGATES", guid(), ref(owner), "$", "$", ref(bldg), `(${ref(storey)})`);
 
-  const proj = ifcLine(lines, "IFCPROJECT", `${gid()},${ref(owner)},'${meta.name || "Jarvis-projekt"}',$,$,$,$,(${ref(ctx)}),${ref(units)}`);
-  const site = ifcLine(lines, "IFCSITE", `${gid()},${ref(owner)},'Site',$,$,${ref(worldPlace)},$,$,.ELEMENT.,$,$,$,$,$`);
-  const bldg = ifcLine(lines, "IFCBUILDING", `${gid()},${ref(owner)},'${meta.name || "Bygning"}',$,$,${ref(worldPlace)},$,$,.ELEMENT.,$,$,$`);
-  const storeyPlace = ifcLine(lines, "IFCLOCALPLACEMENT", `${ref(worldPlace)},${ref(place())}`);
-  const storey = ifcLine(lines, "IFCBUILDINGSTOREY", `${gid()},${ref(owner)},'Stueplan',$,$,${ref(storeyPlace)},$,$,.ELEMENT.,0.`);
+  /** Ekstruderet rektangel: profilens midte i (cx, cy) i lokale XY, ekstruderet op langs Z. Mål i meter. */
+  const box = (cx, cy, xdim, ydim, depth) => {
+    const prof = E("IFCRECTANGLEPROFILEDEF", ".AREA.", "$", ref(ax2(p2(cx, cy))), R(xdim), R(ydim));
+    const solid = E("IFCEXTRUDEDAREASOLID", ref(prof), ref(ax3()), ref(zAx), R(depth));
+    const shape = E("IFCSHAPEREPRESENTATION", ref(body), S("Body"), S("SweptSolid"), `(${ref(solid)})`);
+    return E("IFCPRODUCTDEFINITIONSHAPE", "$", "$", `(${ref(shape)})`);
+  };
 
-  ifcLine(lines, "IFCRELAGGREGATES", `${gid()},${ref(owner)},$,$,${ref(proj)},(${ref(site)})`);
-  ifcLine(lines, "IFCRELAGGREGATES", `${gid()},${ref(owner)},$,$,${ref(site)},(${ref(bldg)})`);
-  ifcLine(lines, "IFCRELAGGREGATES", `${gid()},${ref(owner)},$,$,${ref(bldg)},(${ref(storey)})`);
+  const contained = [];
+  const H = (m.wallHeight || 2600) / 1000;
+  for (const w of m.walls || []) {
+    const g = wallGeom(w);
+    const t = (w.thickness || (w.type === "ext" ? 300 : 108)) / 1000, len = g.len / 1000;
+    // Væggens lokale system: origo i startpunktet, X langs væggen, Y på tværs, Z op
+    const wallPl = localPlacement(storeyPl, ax3(p3(w.x1 / 1000, w.y1 / 1000, 0), d3(g.ux, g.uy, 0)));
+    const ext = w.type === "ext";
+    const wall = E("IFCWALL", guid(), ref(owner), S(ext ? "Ydervæg" : "Indervæg"), "$", "$", ref(wallPl), ref(box(len / 2, 0, len, t, H)), "$", ext ? ".SOLIDWALL." : ".PARTITIONING.");
+    contained.push(wall);
 
-  const products = [];
-  // Vægge som ekstruderede rektangler
-  for (const w of m.walls) {
-    const gg = wallGeom(w);
-    const t = (w.thickness || (w.type === "ext" ? 300 : 108)) / 1000;
-    const len = gg.len / 1000, H = m.wallHeight / 1000;
-    const ang = Math.atan2(gg.uy, gg.ux);
-    const lp = g(w.x1, w.y1, 0);
-    const d2 = ifcLine(lines, "IFCDIRECTION", `(${r3(Math.cos(ang))},${r3(Math.sin(ang))})`);
-    const ax2 = ifcLine(lines, "IFCAXIS2PLACEMENT2D", `${ref(g(0, 0))},${ref(d2)}`);
-    // Profil langs x, centreret på tværs
-    const prof = ifcLine(lines, "IFCRECTANGLEPROFILEDEF", `.AREA.,$,${ref(ifcLine(lines, "IFCAXIS2PLACEMENT2D", `${ref(g(len * 500, 0))},${ref(ifcLine(lines, "IFCDIRECTION", "(1.,0.)"))}`))},${r3(len)},${r3(t)}`);
-    const wp = ifcLine(lines, "IFCLOCALPLACEMENT", `${ref(storeyPlace)},${ref(ifcLine(lines, "IFCAXIS2PLACEMENT3D", `${ref(lp)},${ref(zAx)},${ref(ifcLine(lines, "IFCDIRECTION", `(${r3(gg.ux)},${r3(gg.uy)},0.)`))}`))}`);
-    const solid = ifcLine(lines, "IFCEXTRUDEDAREASOLID", `${ref(prof)},${ref(place())},${ref(zAx)},${r3(H)}`);
-    const shape = ifcLine(lines, "IFCSHAPEREPRESENTATION", `${ref(ctx)},'Body','SweptSolid',(${ref(solid)})`);
-    const pds = ifcLine(lines, "IFCPRODUCTDEFINITIONSHAPE", `$,$,(${ref(shape)})`);
-    const wall = ifcLine(lines, "IFCWALL", `${gid()},${ref(owner)},'${w.type === "ext" ? "Ydervæg" : "Indervæg"}',$,$,${ref(wp)},${ref(pds)},$,.${w.type === "ext" ? "SOLIDWALL" : "PARTITIONING"}.`);
-    products.push(wall);
+    for (const o of w.openings || []) {
+      const ow = (o.width || 900) / 1000, oh = (o.height || 2100) / 1000, sill = (o.sill || 0) / 1000;
+      const isDoor = o.type === "door";
+      // Åbningen skærer gennem hele vægtykkelsen (+2 cm på hver side, så snittet er rent)
+      const openPl = localPlacement(wallPl, ax3(p3(o.pos / 1000, 0, sill)));
+      const opening = E("IFCOPENINGELEMENT", guid(), ref(owner), S(isDoor ? "Døråbning" : "Vinduesåbning"), "$", "$", ref(openPl), ref(box(0, 0, ow, t + 0.04, oh)), "$", ".OPENING.");
+      E("IFCRELVOIDSELEMENT", guid(), ref(owner), "$", "$", ref(wall), ref(opening));
+      // Selve vinduet/døren: et panel midt i væggen, placeret i åbningen
+      const fillPl = localPlacement(openPl, ax3());
+      const depth = Math.min(isDoor ? 0.05 : 0.07, t);
+      const fill = isDoor
+        ? E("IFCDOOR", guid(), ref(owner), S("Dør"), "$", "$", ref(fillPl), ref(box(0, 0, ow, depth, oh)), "$", R(oh), R(ow), ".DOOR.", ".SINGLE_SWING_LEFT.", "$")
+        : E("IFCWINDOW", guid(), ref(owner), S("Vindue"), "$", "$", ref(fillPl), ref(box(0, 0, ow, depth, oh)), "$", R(oh), R(ow), ".WINDOW.", ".SINGLE_PANEL.", "$");
+      E("IFCRELFILLSELEMENT", guid(), ref(owner), "$", "$", ref(opening), ref(fill));
+      contained.push(fill);
+    }
   }
-  // Etageplade
-  const b = bounds(m);
-  if (m.slab !== false) {
-    const sprof = ifcLine(lines, "IFCRECTANGLEPROFILEDEF", `.AREA.,$,${ref(ifcLine(lines, "IFCAXIS2PLACEMENT2D", `${ref(g((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2))},${ref(ifcLine(lines, "IFCDIRECTION", "(1.,0.)"))}`))},${r3(b.w / 1000)},${r3(b.d / 1000)}`);
-    const ssolid = ifcLine(lines, "IFCEXTRUDEDAREASOLID", `${ref(sprof)},${ref(place())},${ref(zAx)},0.1`);
-    const sshape = ifcLine(lines, "IFCSHAPEREPRESENTATION", `${ref(ctx)},'Body','SweptSolid',(${ref(ssolid)})`);
-    const spds = ifcLine(lines, "IFCPRODUCTDEFINITIONSHAPE", `$,$,(${ref(sshape)})`);
-    const splace = ifcLine(lines, "IFCLOCALPLACEMENT", `${ref(storeyPlace)},${ref(place(g(0, 0, -100)))}`);
-    products.push(ifcLine(lines, "IFCSLAB", `${gid()},${ref(owner)},'Terrændæk',$,$,${ref(splace)},${ref(spds)},$,.FLOOR.`));
-  }
-  ifcLine(lines, "IFCRELCONTAINEDINSPATIALSTRUCTURE", `${gid()},${ref(owner)},$,$,(${products.map(ref).join(",")}),${ref(storey)}`);
 
-  const header = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');\n` +
-    `FILE_NAME('${(meta.name || "model").replace(/'/g, "")}.ifc','${now.toISOString()}',(''),(''),'Jarvis Lite','Jarvis CAD','');\n` +
+  if (m.slab !== false && m.walls?.length) {
+    const b = bounds(m);
+    const slabPl = localPlacement(storeyPl, ax3(p3(0, 0, -0.1)));
+    contained.push(E("IFCSLAB", guid(), ref(owner), S("Terrændæk"), "$", "$", ref(slabPl), ref(box((b.minX + b.maxX) / 2000, (b.minY + b.maxY) / 2000, b.w / 1000, b.d / 1000, 0.1)), "$", ".FLOOR."));
+  }
+  if (contained.length) E("IFCRELCONTAINEDINSPATIALSTRUCTURE", guid(), ref(owner), "$", "$", `(${contained.map(ref).join(",")})`, ref(storey));
+
+  const stamp = now.toISOString().slice(0, 19);
+  const fname = String(meta.name || "model").replace(/[^A-Za-z0-9 _-]/g, "_").slice(0, 60) + ".ifc";
+  const header = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [DesignTransferView_V1.0]'),'2;1');\n` +
+    `FILE_NAME(${S(fname)},'${stamp}',(${S(meta.author || "")}),(${S("Jarvis")}),'Jarvis CAD 2.0','Jarvis','');\n` +
     `FILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n`;
   return header + lines.join("\n") + "\nENDSEC;\nEND-ISO-10303-21;\n";
 }
 
-// ---------------- Eksempelmodeller ----------------
 export function demoHouse() {
   const W = 10000, D = 8000, t = 300, ti = 108, H = 2600;
   return {
