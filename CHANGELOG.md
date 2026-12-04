@@ -1,5 +1,18 @@
 # Changelog
 
+## Jarvis 3.1 (4. december 2026, app v58, migration 0009)
+
+- **Egne agenter:** en indbygget agent + faste instruktioner + model-tilstand (fx "Tilbudsskriver").
+- **Tilstande:** Billigst / Balanceret / Mest kapabel – vælges i Agenter eller pr. agent.
+- **Styring undervejs:** send en ny instruks til en kørende opgave; agenten får den før næste trin.
+- **Rutiner:** agent-opgaver efter tidsplan, overvågning af websider (ignorerer klokkeslæt/datoer), GitHub-spejder.
+- **Svar-assistent:** del eller indsæt en besked → tre svar i din stil; lærer af de svar du bruger. Åbner i Beskeder/Mail.
+- **Mønstergenkendelse (lokalt):** foreslår overblik før du plejer at tjekke opgaver, automatiske svar på spørgsmål du stiller
+  igen og igen, og ugentlige påmindelser for opgaver der går igen. Kan slås fra og slettes.
+- **Forbedringer:** GitHub-spejderen viser aktive projekter der kan gøre Jarvis bedre, med licens og formål.
+- **Mobil:** Android Del-menu (share_target) og app-genveje; iOS "Svar med Jarvis", låseskærms-widgets, `install.sh`
+  der lægger Siri-data i appen (verificeret i CI, ikke på iPhone endnu).
+
 ## iOS-app + Atticus-funktioner (4. december 2026, app v57)
 
 - **Atticus-niveau:** lynkommandoer uden AI med dansk tidsforståelse, egne og lærte genveje, stemmebekræftelse

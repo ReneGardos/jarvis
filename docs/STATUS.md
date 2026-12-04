@@ -53,8 +53,10 @@ Udgivet: appen (GitHub Pages, v53) og serveren (Vercel, Frankfurt). PR #1–#9 m
 
 ## Ikke kørt endnu – kræver din maskine
 
-- **iOS-appen** (`ios/`): bygger i CI med Xcode og xtool (app + widget), men er ikke installeret på en
-  rigtig iPhone endnu. Følg `ios/README.md` på din Mac M1. Siri-fraser kræver Genveje-alternativet (se guiden).
+- **iOS-appen** (`ios/`): bygger i CI med Xcode og xtool (app, widget og Siri-data), men er ikke installeret på en
+  rigtig iPhone endnu. Følg `ios/README.md` på din Mac M1 og kør `./install.sh`.
+- **Rutiner** kører kun når serverens ur tikker: 1×/døgn kl. 6:07 indtil CRON_SECRET er sat (så hvert 15. min).
+- **Agent-opgaver, svar på rutiner og spejderens forklaringer fra AI** kræver Groq-nøglen i ejerpanelet.
 
 Udviklingsmiljøet havde ingen netværksadgang til pakkeinstallation og ingen Docker-daemon. Derfor er følgende **skrevet
 færdigt, men ikke kørt ende-til-ende**: opstart af FastAPI mod en rigtig Postgres, `next build`, kald til
