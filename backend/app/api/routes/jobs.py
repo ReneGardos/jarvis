@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.definitions import AGENTS
 from app.api.deps import current_user
-from app.db.models import AgentSetting, Approval, Job, User
+from app.db.models import AgentSetting, Approval, Assistant, CustomAgent, Job, User
+from app.llm.router import MODES, normalize_mode
 from app.db.session import get_db
 from app.orchestration import service
 from app.orchestration import states as S
@@ -20,7 +21,8 @@ router = APIRouter(prefix="/api", tags=["jobs"], dependencies=[Depends(current_u
 
 class JobIn(BaseModel):
     goal: str = Field(min_length=1, max_length=8000)
-    agent: str
+    agent: str = ""
+    custom_agent_id: int | None = None
     run: bool = True
     qa: bool | None = None
 
@@ -45,9 +47,18 @@ async def _get(db: AsyncSession, jid: int) -> Job:
 
 @router.post("/jobs")
 async def create_job(body: JobIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    lim = await _check_agent(db, body.agent)
-    j = Job(goal=body.goal.strip(), agent=body.agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts,
-            qa=lim.qa if body.qa is None else body.qa, steps=[], log=[], pending_approvals=[])
+    agent = body.agent
+    if body.custom_agent_id is not None:
+        ca = await db.get(CustomAgent, body.custom_agent_id)
+        if not ca:
+            raise HTTPException(404, "Agenten findes ikke")
+        agent = ca.base_agent
+    if not agent:
+        raise HTTPException(400, "Vælg en agent")
+    lim = await _check_agent(db, agent)
+    j = Job(goal=body.goal.strip(), agent=agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts,
+            qa=lim.qa if body.qa is None else body.qa, steps=[], log=[], pending_approvals=[],
+            custom_agent_id=body.custom_agent_id, guidance=[], guidance_applied=0)
     db.add(j)
     await db.commit()
     if not body.run:
@@ -85,6 +96,26 @@ async def cancel_job(jid: int, db: AsyncSession = Depends(get_db)):
     j.cancel_requested = True                          # en kørende proces ser flaget før næste trin
     await db.commit()
     return service.job_dict(j)
+
+
+class SteerIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/jobs/{jid}/steer")
+async def steer_job(jid: int, body: SteerIn, db: AsyncSession = Depends(get_db)):
+    """Giv en kørende (eller ventende) opgave en ny instruks. Agenten får den før sit næste trin."""
+    j = await _get(db, jid)
+    if j.status in S.TERMINAL:
+        raise HTTPException(409, "Opgaven er afsluttet – start en ny i stedet")
+    from datetime import datetime, timezone
+    items = list(j.guidance or [])
+    if len(items) >= 20:
+        raise HTTPException(429, "Højst 20 instrukser pr. opgave")
+    items.append({"at": datetime.now(timezone.utc).isoformat(), "text": body.text.strip()})
+    j.guidance = items
+    await db.commit()
+    return {**service.job_dict(j), "pending_guidance": len(items) - (j.guidance_applied or 0)}
 
 
 @router.post("/jobs/{jid}/retry")
@@ -169,3 +200,97 @@ async def update_agent_setting(key: str, body: AgentSettingIn, db: AsyncSession 
         setattr(row, k, v)
     await db.commit()
     return (await service.limits_for(db, key)).as_dict()
+
+
+# ------------------------------------------------------------------ navngivne agenter og tilstande
+class CustomAgentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    base_agent: str
+    instructions: str = Field(default="", max_length=6000)
+    mode: str = ""
+    icon: str = Field(default="", max_length=16)
+
+
+def _ca(a: CustomAgent) -> dict:
+    return {"id": a.id, "name": a.name, "base_agent": a.base_agent, "instructions": a.instructions, "mode": a.mode,
+            "icon": a.icon, "created_at": a.created_at}
+
+
+def _check_custom(body: CustomAgentIn) -> None:
+    if body.base_agent not in AGENTS:
+        raise HTTPException(400, f"Ukendt agent: {body.base_agent}")
+    if body.mode and body.mode not in MODES:
+        raise HTTPException(400, "Ukendt tilstand")
+
+
+@router.get("/custom-agents")
+async def list_custom_agents(db: AsyncSession = Depends(get_db)):
+    return [_ca(a) for a in (await db.scalars(select(CustomAgent).order_by(CustomAgent.name))).all()]
+
+
+@router.post("/custom-agents")
+async def create_custom_agent(body: CustomAgentIn, db: AsyncSession = Depends(get_db)):
+    _check_custom(body)
+    if await db.scalar(select(CustomAgent).where(CustomAgent.name == body.name.strip())):
+        raise HTTPException(409, "Du har allerede en agent med det navn")
+    if len((await db.scalars(select(CustomAgent.id))).all()) >= 50:
+        raise HTTPException(429, "Højst 50 egne agenter")
+    a = CustomAgent(**{**body.model_dump(), "name": body.name.strip()})
+    db.add(a)
+    await db.commit()
+    return _ca(a)
+
+
+@router.put("/custom-agents/{aid}")
+async def update_custom_agent(aid: int, body: CustomAgentIn, db: AsyncSession = Depends(get_db)):
+    _check_custom(body)
+    a = await db.get(CustomAgent, aid)
+    if not a:
+        raise HTTPException(404, "Agenten findes ikke")
+    for k, v in body.model_dump().items():
+        setattr(a, k, v.strip() if k == "name" else v)
+    await db.commit()
+    return _ca(a)
+
+
+@router.delete("/custom-agents/{aid}")
+async def delete_custom_agent(aid: int, db: AsyncSession = Depends(get_db)):
+    a = await db.get(CustomAgent, aid)
+    if a:
+        await db.delete(a)
+        await db.commit()
+    return {"ok": True}
+
+
+class ModeIn(BaseModel):
+    mode: str
+
+
+@router.get("/mode")
+async def get_mode(db: AsyncSession = Depends(get_db)):
+    a = await db.scalar(select(Assistant).limit(1))
+    return {"mode": normalize_mode((a.model_prefs or {}).get("mode") if a else None), "modes": MODES}
+
+
+@router.put("/mode")
+async def set_mode(body: ModeIn, db: AsyncSession = Depends(get_db)):
+    if body.mode not in MODES:
+        raise HTTPException(400, "Ukendt tilstand")
+    a = await db.scalar(select(Assistant).limit(1))
+    if not a:
+        a = Assistant()
+        db.add(a)
+    a.model_prefs = {**(a.model_prefs or {}), "mode": body.mode}
+    await db.commit()
+    return {"mode": body.mode, "modes": MODES}
+
+
+# ------------------------------------------------------------------ GitHub-spejder
+@router.get("/scout")
+async def scout_now(topics: str = "", min_stars: int = 200, db: AsyncSession = Depends(get_db)):
+    """Forslag til projekter der kan gøre Jarvis bedre. Cache 6 timer, så det er gratis at åbne igen."""
+    from app.services import scout
+    from app.services.automation import _github_token
+    tl = [t for t in topics.split(",") if t.strip()] or None
+    items = await scout.search(tl, token=await _github_token(db), min_stars=max(10, min(min_stars, 100000)), limit=20)
+    return {"topics": tl or scout.DEFAULT_TOPICS, "items": items}

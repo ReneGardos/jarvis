@@ -102,10 +102,12 @@ class Registry:
         specs = await self.specs(db)
         avail = await self.available(specs)
         prefs = await _get_pref(db)
+        mode = await current_mode(db)
         return router.choose(specs, text, available=avail, cloud_spent=await self.cloud_spent_this_month(db),
                              cloud_budget=prefs.get("cloud_budget_dkk", _settings.cloud_budget_dkk_month),
                              forced=forced, prefer_cloud=prefs.get("prefer_cloud", False),
-                             history_len=history_len, needs_tools=needs_tools, preferred_tier=tier)
+                             history_len=history_len, needs_tools=needs_tools, preferred_tier=tier,
+                             mode=mode)
 
     async def record_usage(self, db: AsyncSession, spec: ModelSpec, tin: int, tout: int, agent: str = "") -> None:
         db.add(UsageRecord(provider=spec.provider, model=spec.model, tokens_in=tin, tokens_out=tout,
@@ -117,6 +119,18 @@ class Registry:
         res = await PROVIDERS[spec.provider].chat(spec, messages, **kw)
         await self.record_usage(db, spec, res.tokens_in, res.tokens_out, agent)
         return res
+
+
+async def current_mode(db: AsyncSession) -> str:
+    """Tilstand for dette kald: en navngiven agents tilstand (sat på sessionen) vinder over brugerens standard."""
+    if db.info.get("mode") in router.MODES:
+        return db.info["mode"]
+    from app.db.tenant import tenant_of
+    if tenant_of(db) is None:
+        return "balanced"
+    from app.db.models import Assistant
+    a = await db.scalar(select(Assistant).limit(1))
+    return router.normalize_mode((a.model_prefs or {}).get("mode") if a else None)
 
 
 async def _get_pref(db: AsyncSession) -> dict:

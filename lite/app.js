@@ -18,6 +18,10 @@ import { createTools } from "./tools.js";
 import { buildProject } from "./orchestrator.js";
 import { renderShortcuts } from "./shortcuts-ui.js";
 import { renderMeeting } from "./meeting.js";
+import { renderReply, prefillReply } from "./reply.js";
+import { renderRoutines } from "./routines-ui.js";
+import { renderImprove } from "./improve-ui.js";
+import { record as recordActivity } from "./patterns.js";
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
 import { api as serverApi, cachedUser, isConnected } from "./account.js";
 
@@ -62,13 +66,20 @@ let tab = "home";
 export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
 
 // ---------------- Navigation ----------------
-const RENDER = { shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+const RENDER = { reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+/** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
+export function logActivity(kind, key) {
+  if (state.settings.learnPatterns === false) return;
+  try { state.activity = recordActivity(state.activity || [], kind, key); save("activity"); } catch {}
+}
+
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
+  logActivity("view", t);
   RENDER[t]();
   window.scrollTo(0, 0);
 }
@@ -99,13 +110,13 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   pendingCalc = id; go("chat"); // byggeberegner indsættes i chatten
 }
@@ -457,6 +468,7 @@ function renderChat() {
       return;
     }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
+    if (text.length <= 160) logActivity("ask", text);
     input.value = ""; input.style.height = "auto";
     // JARVIS-manageren: autonom opgaveløsning (vælg "Jarvis Manager" eller skriv /auto foran opgaven)
     if (agent === "manager" || /^\/auto\s+/i.test(text)) {
@@ -965,13 +977,19 @@ async function autoStartModel() {
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
+  // Del-menu (Android/Chrome: share_target) og genveje: ?share_text=… → Svar, #reply/#tasks → den side
+  const qs = new URLSearchParams(location.search);
+  const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = /voice/i.test(location.hash + location.search);
-  try { go(wantsVoice ? "voice" : "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve)$/) || [])[1];
+  if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
+  try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { startSync(); } catch (e) { console.warn("sync:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
   try {
     installNativeInbox({
       go,
+      reply: (text) => { prefillReply(text); go("reply"); },
       send: (text) => { const i = $("#input"), f = $("#composer"); if (!i || !f) return; i.value = text; f.requestSubmit(); },
     });
     if (isNative()) {

@@ -604,3 +604,25 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .mt-qa { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13.5px; } .mt-qa div { color: var(--text-dim); margin-top: 2px; }
 .mt-summary { font-size: 14px; line-height: 1.55; }
 #mtNotes { width: 100%; }
+
+/* ---- 3.1: svar-assistent, rutiner, forbedringer, forslag ---- */
+.reply-form label { display: block; margin-bottom: 10px; }
+.reply-form .row input { flex: 1; min-width: 140px; }
+.reply-form .segment { margin: 6px 0 12px; }
+.reply-card .reply-text { width: 100%; resize: vertical; font: inherit; line-height: 1.45; }
+.reply-card .row { margin-top: 8px; gap: 8px; }
+.sugg { border-left: 3px solid var(--accent); padding: 6px 0 6px 12px; margin: 8px 0; }
+.sugg p { margin: 0 0 8px; }
+.dash-sugg { margin: 0 0 16px; }
+.dash-sugg h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.rt-form label { display: block; margin-bottom: 10px; }
+.rt-form .row { gap: 8px; margin-bottom: 12px; }
+.rt-row.off { opacity: .6; }
+.rt-row .job-side { flex-wrap: wrap; gap: 6px; }
+.switch { display: inline-flex; gap: 8px; align-items: center; }
+.imp-card .imp-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.imp-card .imp-area { color: var(--accent); font-size: 13px; margin: 4px 0; }
+.imp-card p { margin: 6px 0; }
+.mode-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+.steer { display: flex; gap: 8px; margin: 8px 0; }
+.steer input { flex: 1; min-width: 0; }

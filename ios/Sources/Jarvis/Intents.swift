@@ -31,6 +31,21 @@ struct AddTaskIntent: AppIntent {
     }
 }
 
+struct ReplyWithJarvisIntent: AppIntent {
+    static let title: LocalizedStringResource = "Svar med Jarvis"
+    static let description = IntentDescription("Få tre svarforslag til en besked i din egen stil.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Besked", requestValueDialog: "Hvilken besked skal du svare på?")
+    var message: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppModel.shared.enqueue(.reply(message))
+        return .result()
+    }
+}
+
 struct TalkToJarvisIntent: AppIntent {
     static let title: LocalizedStringResource = "Tal med Jarvis"
     static let openAppWhenRun = true
@@ -48,6 +63,8 @@ struct JarvisShortcuts: AppShortcutsProvider {
                     shortTitle: "Spørg Jarvis", systemImageName: "bubble.left.and.text.bubble.right")
         AppShortcut(intent: AddTaskIntent(), phrases: ["Ny opgave i \(.applicationName)", "Opret opgave i \(.applicationName)"],
                     shortTitle: "Ny opgave", systemImageName: "checklist")
+        AppShortcut(intent: ReplyWithJarvisIntent(), phrases: ["Svar med \(.applicationName)", "Reply with \(.applicationName)"],
+                    shortTitle: "Svar med Jarvis", systemImageName: "arrowshape.turn.up.left")
         AppShortcut(intent: TalkToJarvisIntent(), phrases: ["Tal med \(.applicationName)", "Talk to \(.applicationName)"],
                     shortTitle: "Tal med Jarvis", systemImageName: "waveform")
     }

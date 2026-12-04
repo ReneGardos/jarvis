@@ -5,7 +5,7 @@ export const native = () => (typeof window !== "undefined" && window.jarvisNativ
 export const isNative = () => !!native();
 
 /** Sider som Siri/widget må åbne (jarvis://open/<side>). Alt andet ender på forsiden. */
-export const OPENABLE = new Set(["home", "chat", "voice", "tasks", "meeting", "agents", "shortcuts", "know", "account"]);
+export const OPENABLE = new Set(["home", "chat", "voice", "tasks", "meeting", "agents", "shortcuts", "know", "account", "reply", "routines", "improve"]);
 
 /** Ikke-fuldførte opgaver med frist i fremtiden → det iOS skal planlægge som lokale påmindelser. Ren funktion. */
 export function reminderPayload(tasks, now = Date.now()) {
@@ -21,6 +21,7 @@ export function routeInbox(msg) {
   if (!msg || typeof msg !== "object") return null;
   const text = String(msg.text || "").trim().slice(0, 2000);
   if (msg.type === "open") return { go: OPENABLE.has(text) ? text : "home" };
+  if (msg.type === "reply") return { go: "reply", reply: text };
   if ((msg.type === "ask" || msg.type === "command") && text) return { go: "chat", send: text };
   return null;
 }
@@ -40,11 +41,12 @@ export const nativeSpeak = (text, lang) => native().call("speak", { text, lang }
 export const nativeStopSpeaking = () => native()?.call("stopSpeaking").catch(() => {});
 
 /** Registrerer modtageren som iOS-appen leverer Siri/widget-beskeder til. */
-export function installNativeInbox({ go, send }) {
+export function installNativeInbox({ go, send, reply }) {
   if (typeof window === "undefined") return;
   window.jarvisNativeInbox = (msg) => {
     const r = routeInbox(msg);
     if (!r) return;
+    if (r.reply != null && reply) return reply(r.reply);
     go(r.go);
     if (r.send) setTimeout(() => send(r.send), 60);
   };

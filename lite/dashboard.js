@@ -21,6 +21,7 @@ export function setAgentBadge(n) {
   b.setAttribute("aria-description", `${n} opgave${n === 1 ? "" : "r"} venter på dig`);
 }
 import { SPECIALISTS, SPECIALIST_SHORT } from "./manager.js";
+import { habitSuggestions, suggestionCards, wireSuggestions } from "./routines-ui.js";
 
 export const WIDGETS = {
   today: "I dag",
@@ -106,6 +107,7 @@ export function moveWidget(order, key, dir) {
 // ---------------- visning ----------------
 let host, nav, editing = false, serverCache = null;
 
+
 export function renderDashboard(mount, { go }) {
   host = mount; nav = go;
   const now = new Date();
@@ -115,6 +117,8 @@ export function renderDashboard(mount, { go }) {
   const l = layout();
   const raw = now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
   const date = raw.charAt(0).toUpperCase() + raw.slice(1);
+  let sugg = [];
+  try { sugg = habitSuggestions(); } catch {}
   host.innerHTML = `
     <section class="dash-head">
       <div class="dash-date">${esc(date)}</div>
@@ -122,11 +126,14 @@ export function renderDashboard(mount, { go }) {
       <div class="dash-actions">
         <button class="btn sm" data-go="chat">Spørg Jarvis</button>
         <button class="btn sub sm" data-go="voice">Tal</button>
+        <button class="btn sub sm" data-go="reply">Svar på besked</button>
         <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
       </div>
     </section>
+    ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
     <div class="dash-grid">${l.order.filter((k) => editing || !l.hidden.has(k)).map((k) => panel(k, d, l)).join("")}</div>`;
   wire(l);
+  if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
   if (!editing && !l.hidden.has("server") && isConnected()) loadServer();
 }
 

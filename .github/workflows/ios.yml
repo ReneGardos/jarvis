@@ -32,14 +32,13 @@ jobs:
           xcodebuild -scheme Jarvis-Package -destination 'generic/platform=iOS' \
             -derivedDataPath .build/dd CODE_SIGNING_ALLOWED=NO build | tail -40
           test "${PIPESTATUS[0]}" -eq 0
-      - name: Byg med xtool (samme vej som på Renés Mac)
+      - name: Byg med xtool + Siri-data (samme script som på Renés Mac)
         run: |
           brew install xtool-org/tap/xtool
-          xtool --help | head -3
-          xtool dev build
-          ls -la xtool/ || true
+          ./install.sh --build
       - name: Indhold af den færdige app
         run: |
-          find xtool/Jarvis.app -maxdepth 3 | sed 's|xtool/||' | sort
+          find xtool/Jarvis.app -maxdepth 2 | sed 's|xtool/||' | sort
           test -d xtool/Jarvis.app/PlugIns/JarvisWidget.appex && echo "widget: med"
-          find xtool/Jarvis.app -name "*.appintents" | grep -q . && echo "siri-metadata: med" || echo "siri-metadata: MANGLER"
+          test -d xtool/Jarvis.app/Metadata.appintents && echo "siri-data: med"
+          ls xtool/Jarvis.app/Metadata.appintents

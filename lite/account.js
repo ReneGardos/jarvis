@@ -92,12 +92,34 @@ export async function health(base = backendUrl()) { return api("/api/health", { 
 export const jobs = {
   list: () => api("/api/jobs"),
   get: (id) => api(`/api/jobs/${id}`),
-  create: (goal, agent, run = true) => api("/api/jobs", { method: "POST", body: { goal, agent, run } }),
+  create: (goal, agent, run = true, customAgentId = null) =>
+    api("/api/jobs", { method: "POST", body: { goal, agent, run, ...(customAgentId ? { custom_agent_id: customAgentId } : {}) } }),
+  steer: (id, text) => api(`/api/jobs/${id}/steer`, { method: "POST", body: { text } }),
   cancel: (id) => api(`/api/jobs/${id}/cancel`, { method: "POST" }),
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
   run: (id) => api(`/api/jobs/${id}/run`, { method: "POST" }),
   resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
 };
+export const customAgents = {
+  list: () => api("/api/custom-agents"),
+  create: (a) => api("/api/custom-agents", { method: "POST", body: a }),
+  update: (id, a) => api(`/api/custom-agents/${id}`, { method: "PUT", body: a }),
+  remove: (id) => api(`/api/custom-agents/${id}`, { method: "DELETE" }),
+};
+export const mode = {
+  get: () => api("/api/mode"),
+  set: (m) => api("/api/mode", { method: "PUT", body: { mode: m } }),
+};
+export const MODES = { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel" };
+export const automations = {
+  list: () => api("/api/automations"),
+  create: (a) => api("/api/automations", { method: "POST", body: a }),
+  update: (id, a) => api(`/api/automations/${id}`, { method: "PUT", body: a }),
+  remove: (id) => api(`/api/automations/${id}`, { method: "DELETE" }),
+  run: (id) => api(`/api/automations/${id}/run`, { method: "POST" }),
+};
+export const scout = (topics = "") => api("/api/scout" + (topics ? `?topics=${encodeURIComponent(topics)}` : ""));
+
 export const approvals = {
   list: () => api("/api/approvals"),
   approve: (id) => api(`/api/approvals/${id}/approve`, { method: "POST" }),
@@ -121,7 +143,7 @@ export const platform = {
   deleteSecret: (name) => api(`/api/secrets/${encodeURIComponent(name)}`, { method: "DELETE" }),
 };
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"],
+  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (valgfri – til spejderen)", "g"],
 ];
 
 export const JOB_STATUS = {

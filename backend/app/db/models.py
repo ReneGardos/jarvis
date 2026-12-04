@@ -338,6 +338,10 @@ class Job(Owned, Base, TimestampMixin):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    # 3.1: navngiven agent (faste instruktioner) og styring undervejs
+    custom_agent_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    guidance: Mapped[list] = mapped_column(JSON, default=list)          # [{"at","text"}] – nye instrukser fra brugeren
+    guidance_applied: Mapped[int] = mapped_column(Integer, default=0)   # hvor mange af dem agenten har fået
 
 
 class AgentSetting(Owned, Base, TimestampMixin):
@@ -384,3 +388,16 @@ class PushSubscription(Owned, Base):
     auth: Mapped[str] = mapped_column(String(100))
     device: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- 3.1: Navngivne agenter ----------
+class CustomAgent(Owned, Base, TimestampMixin):
+    """Brugerens egne agenter: en indbygget agent + faste instruktioner + tilstand (Billigst/Balanceret/Mest kapabel)."""
+    __tablename__ = "custom_agents"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_custom_agent_user_name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    base_agent: Mapped[str] = mapped_column(String(40))
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    mode: Mapped[str] = mapped_column(String(20), default="")     # "" = brug brugerens standard
+    icon: Mapped[str] = mapped_column(String(16), default="")
