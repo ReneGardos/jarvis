@@ -101,3 +101,12 @@ test("glTF 2.0: gyldig struktur, buffer matcher, hjørner inden for min/max", ()
     assert.equal(n.count, acc.count);
   }
 });
+
+test("BR18-viden har kontroldato og forældet viden opdages", async () => {
+  const { SEED, SEED_CHECKED } = await import("../knowledge/br18.js");
+  const { isStale } = await import("../core.js");
+  assert.ok(SEED.length > 20 && SEED.every((k) => k.checked === SEED_CHECKED && k.source));
+  assert.equal(isStale(SEED_CHECKED, new Date("2027-01-15")), false);
+  assert.equal(isStale(SEED_CHECKED, new Date("2027-06-15")), true);
+  assert.equal(isStale(undefined), false);
+});

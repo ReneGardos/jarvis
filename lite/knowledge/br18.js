@@ -5,9 +5,11 @@
 
 const BR = "https://bygningsreglementet.dk";
 
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
+// Dato for seneste kontrol mod kilderne. Appen viser datoen ved hver post og advarer, når den er over 6 måneder gammel.
+export const SEED_CHECKED = "2026-11-27";
 
-export const SEED = [
+const RAW = [
   // ---------- Energi og klimaskærm ----------
   { title: "BR18 § 257 – mindstekrav U-værdier, nybyggeri (bilag 2, tabel 1)", category: "BR18 energi", source: BR + "/Tekniske-bestemmelser/11/Krav",
     text: "Generelle mindstekrav til klimaskærm ved nybyggeri (U-værdi i W/m²K): Ydervægge og kældervægge mod jord 0,30. Etageadskillelser og skillevægge mod rum, hvor temperaturforskellen er 5 °C eller mere 0,40. Loft- og tagkonstruktioner, herunder skunkvægge, flade tage og skråvægge direkte mod tag 0,20. Yderdøre uden glas 1,40 (referencestørrelse 1,23 x 2,18 m). Porte 1,80. Ovenlyskupler 1,40. Etageadskillelser og vægge mod fryserum 0,15, mod kølerum 0,25. Mindstekravene er minimum for hver bygningsdel – energirammen og kravet til dimensionerende transmissionstab skal også overholdes, og i praksis kræver det typisk væsentligt bedre U-værdier." },
@@ -69,3 +71,5 @@ export const SEED = [
     text: "René ønsker ét samlet, moderne, skalerbart digitalt administrationssystem til Success Cleaning med: medarbejderadministration, tidsregistrering, vagtplanlægning, opgavestyring, kundeadministration, fakturering, ledelsesdashboard, separate medarbejderportaler og automatiserede arbejdsgange. Frontend, backend, database og administration skal hænge ordentligt sammen." },
 
 ];
+
+export const SEED = RAW.map((k) => ({ checked: SEED_CHECKED, ...k }));

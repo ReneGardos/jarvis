@@ -4,6 +4,7 @@ import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo,
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel,
+  isStale,
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
@@ -654,7 +655,8 @@ function renderKnow() {
         <div><span class="badge ${k.kind === "correction" ? "warn" : k.kind === "seed" ? "acc" : "ok"}">${{ seed: "Startviden", fact: "Egen viden", doc: "Dokument", correction: "Rettelse" }[k.kind] || k.kind}</span>
           <b>${esc(k.title)}</b>${k.disabled ? ` <span class="badge bad">slået fra</span>` : ""}</div>
         <div class="sub">${esc(k.text.slice(0, 220))}${k.text.length > 220 ? "…" : ""}</div>
-        ${k.source ? `<div class="sub">Kilde: ${/^https?:/.test(k.source) ? `<a href="${esc(k.source)}" target="_blank" rel="noopener">${esc(k.source)}</a>` : esc(k.source)}</div>` : ""}</div>
+        ${k.source ? `<div class="sub">Kilde: ${/^https?:/.test(k.source) ? `<a href="${esc(k.source)}" target="_blank" rel="noopener">${esc(k.source)}</a>` : esc(k.source)}</div>` : ""}
+        ${k.checked ? `<div class="sub ${isStale(k.checked) ? "bad-t" : ""}">Kontrolleret ${esc(new Date(k.checked).toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" }))}${isStale(k.checked) ? " – over 6 måneder siden, tjek bygningsreglementet.dk" : ""}</div>` : ""}</div>
         <button class="x" data-edit title="Redigér">✏️</button><button class="x" data-toggle title="Slå til/fra">${k.disabled ? "▶️" : "⏸"}</button><button class="x" data-del title="Slet">✕</button></div>`).join("") || `<div class="empty">Ingen viden i denne kategori.</div>`}</div>
       <div class="card"><h3 style="margin-top:0">Eksportér træningsdata</h3>
         <p class="muted">Dine rettelser og 👍-svar kan eksporteres som træningsdata (JSONL). Med dem kan du senere lave rigtig finjustering (LoRA) af en model på din egen server, så den lærer dine svar direkte.</p>
