@@ -103,6 +103,7 @@ async def approve(mid: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(404, "Mindet findes ikke")
     m.status = "active"
     await db.commit()
+    await db.refresh(m)
     await audit(db, "user", "memory.approve", str(mid))
     return _out(m)
 

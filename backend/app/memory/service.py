@@ -77,6 +77,7 @@ class MemoryService:
         if fields.get("tier") == "long":
             m.expires_at = None
         await db.commit()
+        await db.refresh(m)
         await self._index(m)
         return m
 
@@ -127,6 +128,8 @@ class MemoryService:
                 m.tier, m.expires_at = "long", None
         if ranked:
             await db.commit()
+            for m in ranked:  # updated_at sættes af databasen ved commit – hent den, så den kan læses uden I/O
+                await db.refresh(m)
         return ranked
 
     async def context_block(self, db: AsyncSession, query: str, limit: int = 8) -> str:
