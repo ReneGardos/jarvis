@@ -434,3 +434,20 @@ class DeviceAction(Owned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ---------- 3.3: Personlig mail (IMAP/SMTP med app-adgangskode) ----------
+class MailAccount(Owned, Base, TimestampMixin):
+    """Brugerens egen mailkonto. Adgangskoden er krypteret (Fernet) og sendes aldrig tilbage til appen eller AI'en."""
+    __tablename__ = "mail_accounts"
+    __table_args__ = (UniqueConstraint("user_id", name="uq_mail_account_user"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(200))
+    provider: Mapped[str] = mapped_column(String(30), default="custom")
+    imap_host: Mapped[str] = mapped_column(String(200))
+    imap_port: Mapped[int] = mapped_column(Integer, default=993)
+    smtp_host: Mapped[str] = mapped_column(String(200))
+    smtp_port: Mapped[int] = mapped_column(Integer, default=587)
+    username: Mapped[str] = mapped_column(String(200))
+    password_cipher: Mapped[str] = mapped_column(Text)
+    display_name: Mapped[str] = mapped_column(String(120), default="")
