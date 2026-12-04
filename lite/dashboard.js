@@ -2,6 +2,24 @@
 // Ingen tal opfindes: mangler der data, vises en tom tilstand med en vej videre.
 import { $, $$, AGENTS, activeUser, esc, save, state, userLabel } from "./core.js";
 import { cachedUser, isConnected, jobs as serverJobs, JOB_STATUS } from "./account.js";
+
+/** Hvor mange server-opgaver kræver handling (venter på godkendelse) eller arbejder lige nu? */
+export function attention(list) {
+  const waiting = (list || []).filter((j) => j.status === "waiting_approval");
+  const active = (list || []).filter((j) => ["queued", "running", "retrying", "reviewing"].includes(j.status));
+  return { waiting, active };
+}
+
+/** Lille tal på Agenter-fanen i docken, så ventende godkendelser ses fra alle skærme. */
+export function setAgentBadge(n) {
+  const b = typeof document !== "undefined" && document.querySelector('.dock [data-tab="agents"]');
+  if (!b) return;
+  let el = b.querySelector(".dock-badge");
+  if (!n) { el?.remove(); b.removeAttribute("aria-description"); return; }
+  if (!el) { el = document.createElement("span"); el.className = "dock-badge"; b.appendChild(el); }
+  el.textContent = n > 9 ? "9+" : String(n);
+  b.setAttribute("aria-description", `${n} opgave${n === 1 ? "" : "r"} venter på dig`);
+}
 import { SPECIALISTS, SPECIALIST_SHORT } from "./manager.js";
 
 export const WIDGETS = {
@@ -186,12 +204,15 @@ async function loadServer() {
     serverCache = await serverJobs.list();
     const list = serverCache.slice(0, 5);
     const u = cachedUser();
-    el.innerHTML = list.length
+    const att = attention(serverCache);
+    setAgentBadge(att.waiting.length);
+    const banner = att.waiting.length ? `<button class="attn" data-go="agents"><b>${att.waiting.length} ${att.waiting.length === 1 ? "opgave venter" : "opgaver venter"} på din godkendelse</b><span>Se og beslut</span></button>` : "";
+    el.innerHTML = banner + (list.length
       ? `<ul class="dash-list">${list.map((j) => {
           const [t, c] = JOB_STATUS[j.status] || [j.status, ""];
           return `<li><span>${esc(j.goal.slice(0, 80))}</span><span class="badge ${c}">${t}</span></li>`;
         }).join("")}</ul><button class="linkbtn" data-go="agents">Alle opgaver</button>`
-      : `<div class="dash-empty"><p>Ingen server-opgaver endnu${u ? ` for ${esc(u.email)}` : ""}.</p><button class="btn sub sm" data-go="agents">Giv en agent en opgave</button></div>`;
+      : `<div class="dash-empty"><p>Ingen server-opgaver endnu${u ? ` for ${esc(u.email)}` : ""}.</p><button class="btn sub sm" data-go="agents">Giv en agent en opgave</button></div>`);
     el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go)));
   } catch (e) {
     el.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`;

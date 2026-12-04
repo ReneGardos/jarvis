@@ -2,13 +2,14 @@
 // og – når du er logget ind – serverens agenter med grænser, metrikker og persistente opgaver.
 import { $, $$, AGENTS, allowedAgents, esc, save, state, toast } from "./core.js";
 import { SPECIALISTS } from "./manager.js";
-import { computeDashboard } from "./dashboard.js";
+import { attention, computeDashboard, setAgentBadge } from "./dashboard.js";
 import { ApiError, approvals, isConnected, jobs, JOB_STATUS, registry } from "./account.js";
 
-let host, nav, seg = "local", open = null, busy = false;
+let host, nav, seg = "local", open = null, busy = false, poll = null;
 
 export function renderAgents(mount, { go }) {
   host = mount; nav = go;
+  if (seg === "local" && isConnected()) seg = "server";   // med konto er serverens opgaver det vigtigste
   host.innerHTML = `
     <h2>Agenter</h2>
     <div class="segment" role="tablist">
@@ -74,6 +75,11 @@ async function server() {
   try { [reg, list] = await Promise.all([registry.list(), jobs.list()]); }
   catch (e) { body.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
   const usable = reg.filter((a) => a.platform_enabled && a.limits.enabled);
+  const att = attention(list);
+  setAgentBadge(att.waiting.length);
+  // Opdatér automatisk mens noget kører (fx startet fra en anden enhed) – stop når siden forlades
+  clearTimeout(poll);
+  if (att.active.length && !open) poll = setTimeout(() => { if (host.isConnected && seg === "server") server(); }, 5000);
   body.innerHTML = `
     <form class="card job-new" id="jobForm">
       <label>Ny opgave<textarea id="jobGoal" rows="3" maxlength="8000" placeholder="Beskriv hvad agenten skal nå frem til" required></textarea></label>
