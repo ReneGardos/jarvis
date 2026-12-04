@@ -33,6 +33,8 @@ class Settings(BaseModel):
     # Migrationer over en direkte forbindelse (Neon via Vercel sætter DATABASE_URL_UNPOOLED)
     migration_database_url: str = Field(default_factory=lambda: asyncpg_url(
         _env("MIGRATION_DATABASE_URL") or _env("DATABASE_URL_UNPOOLED") or _env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis")))
+    # Serverless har ingen baggrundsproces: Vercel Cron / GitHub Actions kalder /api/cron/tick med denne hemmelighed
+    cron_secret: str = Field(default_factory=lambda: _env("CRON_SECRET"))
     run_migrations_on_start: bool = Field(default_factory=lambda: _env("RUN_MIGRATIONS_ON_START", "0") == "1")
     qdrant_url: str = Field(default_factory=lambda: _env("QDRANT_URL", "http://localhost:6333"))
     qdrant_api_key: str = Field(default_factory=lambda: _env("QDRANT_API_KEY"))

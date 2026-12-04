@@ -194,6 +194,57 @@ async def start() -> None:
     scheduler.start()
 
 
+def is_due(cron: str, last_run: datetime | None, created: datetime | None, now: datetime) -> bool:
+    """Skal automationen køre nu? Sand hvis der har været et planlagt tidspunkt siden sidste kørsel.
+    Bruges af /api/cron/tick, hvor der ikke er en proces der kører hele tiden. Indhenter højst ét tidspunkt
+    (en automation der var planlagt kl. 7 og kl. 8 mens serveren sov, kører én gang – ikke to)."""
+    ref = last_run or created or now - timedelta(minutes=1)
+    try:
+        nxt = CronTrigger.from_crontab(cron, timezone=TZ).get_next_fire_time(None, ref + timedelta(seconds=1))
+    except ValueError:
+        return False
+    return nxt is not None and nxt <= now
+
+
+async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
+    """Ét 'hjerteslag' i serverless-drift: påmindelser, forfaldne automationer og vedligehold.
+    Beskyttet mod overlap med en Postgres advisory lock (to samtidige kald → det andet gør intet)."""
+    import time
+    from sqlalchemy import text
+    started = time.monotonic()
+    out = {"reminders": "ok", "automations_run": 0, "automations_due": 0, "maintenance": "ok", "skipped": False}
+    async with system_session(SessionLocal) as lock_db:
+        if lock_db.bind.dialect.name == "postgresql":
+            got = await lock_db.scalar(text("SELECT pg_try_advisory_lock(727102)"))
+            if not got:
+                out["skipped"] = True
+                return out
+        try:
+            try:
+                await check_reminders()
+            except Exception as e:  # noqa: BLE001
+                out["reminders"] = f"fejl: {type(e).__name__}"
+            now = datetime.now(timezone.utc)
+            rows = (await lock_db.execute(select(Automation.id, Automation.cron, Automation.last_run_at,
+                                                 Automation.created_at).where(Automation.enabled.is_(True)))).all()
+            due = [r.id for r in rows if is_due(r.cron, r.last_run_at, r.created_at, now)]
+            out["automations_due"] = len(due)
+            for aid in due[:max_automations]:
+                if time.monotonic() - started > budget_s:
+                    break
+                await run_automation(aid)
+                out["automations_run"] += 1
+            if time.monotonic() - started < budget_s:
+                try:
+                    await periodic_maintenance()
+                except Exception as e:  # noqa: BLE001
+                    out["maintenance"] = f"fejl: {type(e).__name__}"
+        finally:
+            if lock_db.bind.dialect.name == "postgresql":
+                await lock_db.execute(text("SELECT pg_advisory_unlock(727102)"))
+    return out
+
+
 async def nightly_backup() -> None:
     from app.services.backup import run_backup
     try:
