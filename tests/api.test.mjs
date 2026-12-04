@@ -1,0 +1,149 @@
+// Tests af Vercel-funktionerne (api/). Kører de rigtige handlere mod en falsk Groq – ingen netværk, ingen rigtig nøgle.
+// Kør: node --test tests/
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import chat, { pickCandidates, TIERS } from "../api/chat.js";
+import stt from "../api/stt.js";
+import { allowedOrigin, hit, validateMessages, _resetBuckets, LIMITS } from "../api/_guard.js";
+
+const ORIGIN = "https://renegardos.github.io";
+let calls = [];
+function fakeGroq(responder) {
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: init.body });
+    return responder(url, init);
+  };
+}
+const sse = (texts) => new Response(new ReadableStream({
+  start(c) { const e = new TextEncoder(); for (const t of texts) c.enqueue(e.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\n`)); c.enqueue(e.encode("data: [DONE]\n\n")); c.close(); },
+}), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+
+const post = (body, { origin = ORIGIN, ip = "1.2.3.4", path = "/api/chat" } = {}) =>
+  new Request("https://x.vercel.app" + path, { method: "POST", headers: { "Content-Type": "application/json", origin, "x-forwarded-for": ip }, body: JSON.stringify(body) });
+
+beforeEach(() => { _resetBuckets(); calls = []; process.env.GROQ_KEY = "test-key"; fakeGroq(() => sse(["Hej", " René"])); });
+
+test("origin-allowlist: egne adresser ja, fremmede nej", () => {
+  assert.ok(allowedOrigin("https://renegardos.github.io"));
+  assert.ok(allowedOrigin("http://localhost:8765"));
+  assert.ok(allowedOrigin("https://jarvis-ai-steel-delta.vercel.app"));
+  assert.ok(!allowedOrigin("https://evil.example"));
+  assert.ok(!allowedOrigin("https://renegardos.github.io.evil.example"));
+  assert.ok(!allowedOrigin(""));
+  assert.ok(allowedOrigin("https://min.app", { ALLOWED_ORIGINS: "https://min.app" }));
+});
+
+test("chat: fremmed hjemmeside afvises med 403 og når aldrig Groq", async () => {
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }, { origin: "https://evil.example" }));
+  assert.equal(r.status, 403);
+  assert.equal(calls.length, 0);
+  assert.equal(r.headers.get("access-control-allow-origin"), null);
+});
+
+test("chat: preflight og forkert metode", async () => {
+  const pre = await chat(new Request("https://x/api/chat", { method: "OPTIONS", headers: { origin: ORIGIN } }));
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("access-control-allow-origin"), ORIGIN);
+  const get = await chat(new Request("https://x/api/chat", { method: "GET", headers: { origin: ORIGIN } }));
+  assert.equal(get.status, 405);
+});
+
+test("chat: gyldig forespørgsel streamer tekst", async () => {
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 200);
+  const txt = await r.text();
+  assert.match(txt, /"text":"Hej"/);
+  assert.match(txt, /\[DONE\]/);
+  assert.equal(r.headers.get("x-jarvis-model"), TIERS.reasoning[0]);
+});
+
+test("chat: klienten kan ikke vælge en vilkårlig model eller sprænge loftet", async () => {
+  await chat(post({ messages: [{ role: "user", content: "hej" }], model: "dyr/hemmelig-model", max_tokens: 999999, temperature: 9 }));
+  const sent = JSON.parse(calls[0].body);
+  assert.equal(sent.model, TIERS.reasoning[0]);
+  assert.equal(sent.max_tokens, LIMITS.maxTokens);
+  assert.equal(sent.temperature, 1.5);
+});
+
+test("chat: niveau 'fast' og fallback når en model mangler", async () => {
+  let n = 0;
+  fakeGroq(() => (++n === 1 ? new Response('{"error":{"code":"model_not_found"}}', { status: 404 }) : sse(["ok"])));
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }], tier: "fast" }));
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(calls[0].body).model, TIERS.fast[0]);
+  assert.equal(JSON.parse(calls[1].body).model, TIERS.fast[1]);
+});
+
+test("chat: billeder sendes altid til en vision-model", () => {
+  assert.deepEqual(pickCandidates({ tier: "fast", images: true }), TIERS.vision);
+  assert.deepEqual(pickCandidates({ tier: "vision", images: false }), TIERS.reasoning);
+});
+
+test("chat: validering afviser ugyldige roller, for mange beskeder og for lange tekster", async () => {
+  for (const body of [
+    { messages: [] },
+    { messages: [{ role: "tool", content: "x" }] },
+    { messages: Array.from({ length: 81 }, () => ({ role: "user", content: "x" })) },
+    { messages: [{ role: "user", content: "x".repeat(60001) }] },
+    { messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "javascript:alert(1)" } }] }] },
+  ]) {
+    const r = await chat(post(body));
+    assert.equal(r.status, 400, JSON.stringify(body).slice(0, 80));
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("validering accepterer tekst + billede", () => {
+  const v = validateMessages([{ role: "user", content: [{ type: "text", text: "Hvad er det?" }, { type: "image_url", image_url: { url: "data:image/jpeg;base64,/9j/4AAQ" } }] }]);
+  assert.equal(v.error, undefined);
+  assert.equal(v.images, 1);
+});
+
+test("rate limiting: 31. kald inden for et minut afvises med 429 og Retry-After", async () => {
+  for (let i = 0; i < 30; i++) assert.equal((await chat(post({ messages: [{ role: "user", content: "x" }] }))).status, 200);
+  const r = await chat(post({ messages: [{ role: "user", content: "x" }] }));
+  assert.equal(r.status, 429);
+  assert.ok(Number(r.headers.get("retry-after")) >= 1);
+  // en anden IP er upåvirket
+  assert.equal((await chat(post({ messages: [{ role: "user", content: "x" }] }, { ip: "9.9.9.9" }))).status, 200);
+});
+
+test("rate limiter: vinduet glider", () => {
+  const L = [{ n: 2, ms: 1000 }];
+  assert.ok(hit("k", L, 0).ok); assert.ok(hit("k", L, 10).ok);
+  assert.ok(!hit("k", L, 20).ok);
+  assert.ok(hit("k", L, 1015).ok);
+});
+
+test("chat: manglende nøgle giver 500 uden at kalde Groq", async () => {
+  delete process.env.GROQ_KEY;
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 500);
+  assert.equal(calls.length, 0);
+});
+
+// ---------------- STT ----------------
+const audio = (bytes, { ct = "audio/webm;codecs=opus", origin = ORIGIN, lang = "da" } = {}) =>
+  new Request(`https://x/api/stt?lang=${lang}`, { method: "POST", headers: { "Content-Type": ct, origin, "x-forwarded-for": "5.5.5.5" }, body: new Uint8Array(bytes) });
+
+test("stt: transskriberer gyldig lyd og validerer sprog", async () => {
+  fakeGroq(() => new Response(JSON.stringify({ text: " Hej Jarvis " }), { status: 200 }));
+  const r = await stt(audio(2000, { lang: "klingon" }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { text: "Hej Jarvis" });
+  const fd = calls[0].body;
+  assert.equal(fd.get("language"), "da"); // ukendt sprog → dansk
+});
+
+test("stt: afviser fremmed origin, ikke-lyd og for store filer", async () => {
+  assert.equal((await stt(audio(2000, { origin: "https://evil.example" }))).status, 403);
+  assert.equal((await stt(audio(2000, { ct: "text/html" }))).status, 415);
+  assert.equal((await stt(audio(10 * 1024 * 1024 + 1))).status, 413);
+  assert.equal(calls.length, 0);
+});
+
+test("stt: for lidt lyd giver tom tekst uden Groq-kald", async () => {
+  const r = await stt(audio(100));
+  assert.deepEqual(await r.json(), { text: "" });
+  assert.equal(calls.length, 0);
+});

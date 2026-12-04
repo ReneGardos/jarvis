@@ -116,11 +116,11 @@ export function inlineCalc(name, host, onResult) {
       redo.style.display = "none";
       box.innerHTML = `<span class="work">Vurderer</span>`;
       try {
-        let out = "";
-        await generate([
+        let out = ""; // generate() sender den samlede tekst indtil nu – ikke enkelte tokens
+        out = await generate([
           { role: "system", content: (ANALYSE_ROLE[name] || ANALYSE_ROLE._build) + " Giv en kort, professionel vurdering på højst 3 sætninger: om resultatet er i orden, den vigtigste risiko eller optimering, og én konkret anbefaling. Skriv i prosa uden punktopstilling og uden emojis." },
           { role: "user", content: "Resultat: " + last },
-        ], { temperature: 0.3, max_tokens: 240, onToken: (tk) => { out += tk; box.innerHTML = `<b>Vurdering</b>${esc(out)}`; } });
+        ], { temperature: 0.3, max_tokens: 240, onToken: (full) => { out = full; box.innerHTML = `<b>Vurdering</b>${esc(full)}`; } });
         box.innerHTML = `<b>Vurdering</b>${esc(out.trim()) || "Ingen vurdering."}`;
       } catch { box.innerHTML = `<span class="muted">Kunne ikke lave vurderingen lige nu.</span>`; }
       redo.style.display = "";
