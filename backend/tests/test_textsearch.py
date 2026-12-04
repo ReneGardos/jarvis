@@ -28,3 +28,11 @@ def test_duplicates_are_recognised_but_different_facts_are_not():
     assert not T.is_duplicate("René spiser ikke fisk", "René spiser ikke hytteost")
     assert not T.is_duplicate("Sønnen hedder Phillip", "Firmaet hedder Success Cleaning ApS")
     assert not T.is_duplicate("", "x")
+
+
+def test_platform_timezone_is_ignored():
+    from app.core.config import valid_timezone as v
+    assert v(":UTC") == "Europe/Copenhagen"          # Vercel/AWS Lambda
+    assert v(None) == "Europe/Copenhagen"
+    assert v("Europe/Oslo") == "Europe/Oslo"
+    assert v("Ikke/En/Zone") == "Europe/Copenhagen"

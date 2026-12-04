@@ -12,6 +12,20 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+def valid_timezone(name: str | None, default: str = "Europe/Copenhagen") -> str:
+    """Serverless-platforme sætter TZ=':UTC' (POSIX-format med kolon) som platformens standard. Det er ikke brugerens
+    tidszone, så den ignoreres. Ellers bruges navnet kun, hvis det er en gyldig IANA-tidszone."""
+    from zoneinfo import ZoneInfo
+    n = (name or "").strip()
+    if not n or n.startswith(":"):
+        return default
+    try:
+        ZoneInfo(n)
+        return n
+    except Exception:  # noqa: BLE001
+        return default
+
+
 def asyncpg_url(url: str) -> str:
     """Omsætter en almindelig Postgres-URL (fx fra Neon/Vercel: postgresql://…?sslmode=require&channel_binding=require)
     til SQLAlchemy+asyncpg-format. asyncpg kender ikke sslmode/channel_binding, men bruger ssl=require."""
@@ -77,7 +91,7 @@ class Settings(BaseModel):
 
     whisper_model: str = Field(default_factory=lambda: _env("WHISPER_MODEL", "small"))
     piper_voice: str = Field(default_factory=lambda: _env("PIPER_VOICE", "da_DK-talesyntese-medium"))
-    timezone: str = Field(default_factory=lambda: _env("TZ", "Europe/Copenhagen"))
+    timezone: str = Field(default_factory=lambda: valid_timezone(_env("JARVIS_TIMEZONE") or _env("TZ")))
 
     # ---- 3.0: drift, konti og cloud ----
     # Serverless (Vercel sætter VERCEL=1): ingen klient-pool mod databasen og ingen baggrunds-planlægger i processen.
