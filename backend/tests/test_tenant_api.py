@@ -1,6 +1,7 @@
 """Multi-bruger: cross-tenant-sikkerhedstests mod den RIGTIGE FastAPI-app med rigtige HTTP-kald.
 
-Kører mod Postgres i CI (TEST_DATABASE_URL) og ellers mod en SQLite-fil. Kræver FastAPI/SQLAlchemy/httpx/aiosqlite
+Kører mod Postgres (TEST_DATABASE_URL) – samme database som i drift (Neon) og selvhostet. SQLite understøttes ikke af
+backenden (tidszone-løse tidspunkter), så uden TEST_DATABASE_URL springes testene over. Kræver FastAPI/SQLAlchemy/httpx/aiosqlite
 (requirements.txt + requirements-test.txt); springes over hvis de mangler.
 """
 import asyncio
@@ -12,6 +13,8 @@ import pytest
 pytest.importorskip("fastapi")
 pytest.importorskip("sqlalchemy")
 pytest.importorskip("httpx")
+if not os.environ.get("TEST_DATABASE_URL"):
+    pytest.skip("Kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
 
 _tmp = tempfile.mkdtemp()
 os.environ.update({
