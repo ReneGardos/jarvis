@@ -11,7 +11,7 @@ const ls = {
 };
 
 // Sættes, når backenden er deployet. Kan altid overskrives under Konto.
-export const DEFAULT_BACKEND = "";
+export const DEFAULT_BACKEND = "https://jarvis-backend-gilt-seven.vercel.app";
 
 export function normalizeUrl(u) {
   const s = String(u || "").trim().replace(/\/+$/, "");
@@ -97,6 +97,11 @@ export const jobs = {
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
   run: (id) => api(`/api/jobs/${id}/run`, { method: "POST" }),
   resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
+};
+export const approvals = {
+  list: () => api("/api/approvals"),
+  approve: (id) => api(`/api/approvals/${id}/approve`, { method: "POST" }),
+  reject: (id) => api(`/api/approvals/${id}/reject`, { method: "POST" }),
 };
 export const registry = {
   list: () => api("/api/agent-registry"),

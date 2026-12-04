@@ -67,7 +67,8 @@ async def list_jobs(status: str | None = None, db: AsyncSession = Depends(get_db
 @router.get("/jobs/{jid}")
 async def get_job(jid: int, db: AsyncSession = Depends(get_db)):
     await service.recover_stale(db)
-    return service.job_dict(await _get(db, jid))
+    j = await _get(db, jid)
+    return {**service.job_dict(j), "usage": await service.job_usage(db, jid)}
 
 
 @router.post("/jobs/{jid}/cancel")

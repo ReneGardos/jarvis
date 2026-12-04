@@ -252,3 +252,37 @@ def test_runtime_honours_should_stop_and_on_step():
         return True
     with pytest.raises(JobCancelled):
         run(run_agent(AgentDef("p", "P", "", "s", []), "x", [], ToolContext(), reg, llm, should_stop=stop))
+
+
+def test_loop_guard_and_progress_feedback():
+    from app.orchestration.engine import LoopDetected, progress_feedback  # noqa: F401
+
+    async def runner(rec, fb, stop, step):
+        for _ in range(5):
+            await step({"tool": "fs_read", "args": {"path": "a.txt"}, "ok": True})
+        return RunOutput("aldrig")
+    e, _ = engine(runner)
+    r = run(e.run(job(max_attempts=3, qa=False)))
+    assert r.status == S.FAILED and "3 gange" in r.error and r.attempts == 1
+    assert len([s for s in r.steps if s["tool"] == "fs_read"]) == 3
+
+    fb = progress_feedback([{"tool": "task_create", "args": {"title": "Ring"}, "ok": True},
+                            {"kind": "llm", "tool": "planning", "ok": True},
+                            {"tool": "x", "ok": False}])
+    assert "task_create(title=Ring)" in fb and "planning" not in fb and "x(" not in fb
+    assert progress_feedback([]) == ""
+
+
+def test_interrupted_job_resumes_with_completed_steps_in_context():
+    seen = []
+
+    async def runner(rec, fb, stop, step):
+        seen.append(fb)
+        return RunOutput("færdig")
+    rec = job(status=S.RUNNING, attempts=1, qa=False)
+    rec.steps = [{"tool": "task_create", "args": {"title": "Ring"}, "ok": True}]
+    rec.heartbeat_at = now() - timedelta(minutes=10)
+    recover(rec)
+    e, _ = engine(runner)
+    assert run(e.run(rec)).status == S.SUCCEEDED
+    assert "gentag dem ikke" in seen[0] and "task_create" in seen[0]

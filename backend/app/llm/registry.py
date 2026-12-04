@@ -109,7 +109,7 @@ class Registry:
 
     async def record_usage(self, db: AsyncSession, spec: ModelSpec, tin: int, tout: int, agent: str = "") -> None:
         db.add(UsageRecord(provider=spec.provider, model=spec.model, tokens_in=tin, tokens_out=tout,
-                           cost_dkk=spec.cost(tin, tout), agent=agent))
+                           cost_dkk=spec.cost(tin, tout), agent=agent, job_id=db.info.get("job_id")))
         await db.commit()
 
     async def chat(self, db: AsyncSession, spec: ModelSpec, messages: list[dict], agent: str = "",

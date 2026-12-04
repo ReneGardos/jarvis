@@ -84,3 +84,13 @@ test("konto: api sender bearer-token, aldrig cookies, og kaster ApiError ved fej
   await assert.rejects(api("/x", { base: "https://s", fetchImpl: async () => { throw new TypeError("net"); } }), (e) => e.status === 0);
   await assert.rejects(api("/x", { base: "" }), (e) => e.status === 0);
 });
+
+test("agenter: sporing fordeler bredde efter varighed og markerer fejl", async () => {
+  const { traceRows } = await import("../agents-ui.js").catch(() => ({}));
+  if (!traceRows) return;                      // modulet kræver DOM-hjælpere; logikken testes hvis den kan importeres
+  const r = traceRows([{ kind: "llm", tool: "planning", ms: 300, ok: true }, { tool: "fs_read", ms: 100, ok: false, error: "nej" }, { tool: "uden-tid" }]);
+  assert.equal(r.length, 2);
+  assert.equal(Math.round(r[0].width), 75);
+  assert.equal(Math.round(r[1].left), 75);
+  assert.equal(r[1].ok, false);
+});

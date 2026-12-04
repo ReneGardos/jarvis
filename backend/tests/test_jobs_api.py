@@ -73,7 +73,12 @@ def test_tool_steps_are_persisted(users, fake):
         async with client() as c:
             j = (await c.post("/api/jobs", json={"goal": "Hvad er klokken?", "agent": "planning", "qa": False},
                               headers=a)).json()
-            assert j["status"] == "succeeded" and j["steps"][0]["tool"] == "current_time" and j["steps"][0]["ok"]
+            tools = [s for s in j["steps"] if s.get("kind") != "llm"]
+            spans = [s for s in j["steps"] if s.get("kind") == "llm"]
+            assert j["status"] == "succeeded" and tools[0]["tool"] == "current_time" and tools[0]["ok"]
+            assert "ms" in tools[0] and len(spans) == 2 and all(isinstance(s["ms"], int) for s in spans)
+            full = (await c.get(f"/api/jobs/{j['id']}", headers=a)).json()
+            assert full["usage"]["calls"] == 0          # falsk model registrerer intet forbrug – ingen opdigtede tal
     run(scenario())
 
 
@@ -203,4 +208,15 @@ def test_agent_registry_limits_and_real_metrics(users, fake):
             assert (await c.post("/api/jobs", json={"goal": "x", "agent": "planning"}, headers=a)).status_code == 403
             assert (await c.post("/api/jobs", json={"goal": "x", "agent": "planning"}, headers=b)).status_code == 200
             assert (await c.post("/api/jobs", json={"goal": "x", "agent": "hacker"}, headers=a)).status_code == 400
+    run(scenario())
+
+
+def test_loop_is_stopped_honestly(users, fake):
+    _, a, _ = users
+    fake.work = lambda m: '{"tool": "current_time", "args": {}}'      # kalder samme værktøj i det uendelige
+
+    async def scenario():
+        async with client() as c:
+            j = (await c.post("/api/jobs", json={"goal": "x", "agent": "planning", "qa": False}, headers=a)).json()
+            assert j["status"] == "failed" and "gentog current_time" in j["error"] and j["attempts"] == 1
     run(scenario())
