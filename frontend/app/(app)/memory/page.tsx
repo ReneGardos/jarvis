@@ -44,9 +44,9 @@ export default function Memory() {
               <Badge tone={x.tier === "long" ? "ok" : "default"}>{x.tier === "long" ? "Langtid" : "Korttid"}</Badge>
             </div>
             <div className="min-w-0 flex-1">
-              {edit?.id === x.id ? (
-                <div className="flex gap-2"><Textarea value={edit.content} onChange={(e) => setEdit({ ...edit, content: e.target.value })} />
-                  <Button onClick={() => run(async () => { await api(`/api/memory/${x.id}`, { method: "PATCH", json: { content: edit.content } }); setEdit(null); })}><Save className="h-4 w-4" /></Button></div>
+              {edit && edit.id === x.id ? (
+                <div className="flex gap-2"><Textarea value={edit.content} onChange={(e) => { const content = e.target.value; setEdit((p) => (p ? { ...p, content } : p)); }} />
+                  <Button onClick={() => { const content = edit.content; run(async () => { await api(`/api/memory/${x.id}`, { method: "PATCH", json: { content } }); setEdit(null); }); }}><Save className="h-4 w-4" /></Button></div>
               ) : <button className="text-left text-sm" onClick={() => setEdit({ id: x.id, content: x.content })}>{x.content}</button>}
               <div className="mt-1 text-xs text-muted">Vigtighed {x.importance.toFixed(1)} · brugt {x.access_count}× · {fmtDate(x.updated_at)}{x.expires_at && ` · udløber ${fmtDate(x.expires_at, { dateStyle: "short" })}`}</div>
             </div>
