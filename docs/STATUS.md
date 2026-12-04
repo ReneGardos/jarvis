@@ -56,7 +56,7 @@ Udgivet: appen (GitHub Pages, v53) og serveren (Vercel, Frankfurt). PR #1–#9 m
 - **iOS-appen** (`ios/`): bygger i CI med Xcode og xtool (app, widget og Siri-data), men er ikke installeret på en
   rigtig iPhone endnu. Følg `ios/README.md` på din Mac M1 og kør `./install.sh`.
 - **Rutiner** kører kun når serverens ur tikker: 1×/døgn kl. 6:07 indtil CRON_SECRET er sat (så hvert 15. min).
-- **Agent-opgaver, svar på rutiner og spejderens forklaringer fra AI** kræver Groq-nøglen i ejerpanelet.
+- **Agent-opgaver og rutiner med agenter/spørgsmål** kræver Groq-nøglen i ejerpanelet. Svar-assistenten, websideovervågning og GitHub-spejderen virker uden.
 
 Udviklingsmiljøet havde ingen netværksadgang til pakkeinstallation og ingen Docker-daemon. Derfor er følgende **skrevet
 færdigt, men ikke kørt ende-til-ende**: opstart af FastAPI mod en rigtig Postgres, `next build`, kald til
