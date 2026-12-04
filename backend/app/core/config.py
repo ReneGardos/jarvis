@@ -64,6 +64,9 @@ class Settings(BaseModel):
     jwt_ttl_minutes: int = Field(default_factory=lambda: int(_env("JWT_TTL_MINUTES", "720")))
     admin_email: str = Field(default_factory=lambda: _env("ADMIN_EMAIL"))
     admin_password: str = Field(default_factory=lambda: _env("ADMIN_PASSWORD"))
+    # Nødnøgle til ejeren: sæt ADMIN_PASSWORD til en ny adgangskode og ADMIN_PASSWORD_RESET=1, udrul, log ind,
+    # og slet så begge. Adgangskoden vælges af ejeren selv i Vercel og passerer aldrig gennem chat eller app.
+    admin_password_reset: bool = Field(default_factory=lambda: _env("ADMIN_PASSWORD_RESET", "0") == "1")
     frontend_origin: str = Field(default_factory=lambda: _env("FRONTEND_ORIGIN", "http://localhost:3000"))
 
     ollama_default_model: str = Field(default_factory=lambda: _env("OLLAMA_DEFAULT_MODEL", "qwen2.5:7b-instruct"))
