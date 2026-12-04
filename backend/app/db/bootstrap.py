@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.db.models import Assistant, User
 from app.db.session import SessionLocal
 from app.db.tenant import system_session, user_session
@@ -45,8 +45,34 @@ async def ensure_owner(s) -> bool:
     return True
 
 
+MIN_PASSWORD = 12
+
+
+async def reset_owner_password(s) -> bool:
+    """Nødnulstilling fra miljøet (kun når ADMIN_PASSWORD_RESET=1). Gælder kun kontoen med ADMIN_EMAIL og kun hvis
+    den er super_admin. Låser kontoen op. Idempotent: gør intet hvis adgangskoden allerede passer."""
+    if not (s.admin_password_reset and s.admin_email and s.admin_password):
+        return False
+    if len(s.admin_password) < MIN_PASSWORD:
+        log.warning("ADMIN_PASSWORD_RESET ignoreret: adgangskoden skal være mindst %d tegn", MIN_PASSWORD)
+        return False
+    async with system_session(SessionLocal) as db:
+        u = await db.scalar(select(User).where(User.email == s.admin_email.lower()))
+        if not u or u.role != "super_admin":
+            log.warning("ADMIN_PASSWORD_RESET ignoreret: ingen ejer med ADMIN_EMAIL")
+            return False
+        if verify_password(s.admin_password, u.password_hash) and not u.locked_until:
+            return False
+        u.password_hash = hash_password(s.admin_password)
+        u.failed_logins, u.locked_until, u.status = 0, None, "active"
+        await db.commit()
+    log.warning("Ejerens adgangskode er nulstillet fra miljøet. Slet ADMIN_PASSWORD og ADMIN_PASSWORD_RESET nu.")
+    return True
+
+
 async def bootstrap(s) -> None:
     await ensure_owner(s)
+    await reset_owner_password(s)
     from app.llm.registry import registry
     async with system_session(SessionLocal) as db:
         try:
