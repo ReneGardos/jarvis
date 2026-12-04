@@ -12,6 +12,24 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+def _is_serverless() -> bool:
+    return _env("JARVIS_SERVERLESS", "") == "1" or bool(_env("VERCEL", ""))
+
+
+def valid_timezone(name: str | None, default: str = "Europe/Copenhagen") -> str:
+    """Serverless-platforme sætter TZ=':UTC' (POSIX-format med kolon) som platformens standard. Det er ikke brugerens
+    tidszone, så den ignoreres. Ellers bruges navnet kun, hvis det er en gyldig IANA-tidszone."""
+    from zoneinfo import ZoneInfo
+    n = (name or "").strip()
+    if not n or n.startswith(":"):
+        return default
+    try:
+        ZoneInfo(n)
+        return n
+    except Exception:  # noqa: BLE001
+        return default
+
+
 def asyncpg_url(url: str) -> str:
     """Omsætter en almindelig Postgres-URL (fx fra Neon/Vercel: postgresql://…?sslmode=require&channel_binding=require)
     til SQLAlchemy+asyncpg-format. asyncpg kender ikke sslmode/channel_binding, men bruger ssl=require."""
@@ -70,14 +88,15 @@ class Settings(BaseModel):
     smtp_password: str = Field(default_factory=lambda: _env("SMTP_PASSWORD"))
     notify_email: str = Field(default_factory=lambda: _env("NOTIFY_EMAIL"))
 
-    upload_dir: Path = Field(default_factory=lambda: Path(_env("UPLOAD_DIR", "/data/uploads")))
-    backup_dir: Path = Field(default_factory=lambda: Path(_env("BACKUP_DIR", "/data/backups")))
+    # I serverless er kun /tmp skrivbar (og midlertidig): originalfiler bevares ikke, men teksten gemmes i databasen
+    upload_dir: Path = Field(default_factory=lambda: Path(_env("UPLOAD_DIR", "/tmp/jarvis/uploads" if _is_serverless() else "/data/uploads")))
+    backup_dir: Path = Field(default_factory=lambda: Path(_env("BACKUP_DIR", "/tmp/jarvis/backups" if _is_serverless() else "/data/backups")))
     voice_model_dir: Path = Field(default_factory=lambda: Path(_env("VOICE_MODEL_DIR", "/data/voice-models")))
     workspace_roots: list[str] = Field(default_factory=lambda: [p for p in _env("WORKSPACE_ROOTS", "/workspace").split(",") if p])
 
     whisper_model: str = Field(default_factory=lambda: _env("WHISPER_MODEL", "small"))
     piper_voice: str = Field(default_factory=lambda: _env("PIPER_VOICE", "da_DK-talesyntese-medium"))
-    timezone: str = Field(default_factory=lambda: _env("TZ", "Europe/Copenhagen"))
+    timezone: str = Field(default_factory=lambda: valid_timezone(_env("JARVIS_TIMEZONE") or _env("TZ")))
 
     # ---- 3.0: drift, konti og cloud ----
     # Serverless (Vercel sætter VERCEL=1): ingen klient-pool mod databasen og ingen baggrunds-planlægger i processen.

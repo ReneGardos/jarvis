@@ -17,7 +17,6 @@ from app.core.config import get_settings
 from app.db.models import Document, ResearchItem, User
 from app.db.session import get_db
 from app.documents import service as docs
-from app.documents.parsers import parse_bytes
 from app.services.assistant import approval_requester, auditor, load_policy, make_llm
 from app.tools.builtin import sandbox
 from app.tools.framework import ToolContext
@@ -77,8 +76,10 @@ async def patch_document(did: int, body: dict, db: AsyncSession = Depends(get_db
 @router.get("/documents/{did}/download")
 async def download(did: int, db: AsyncSession = Depends(get_db)):
     d = await db.get(Document, did)
-    if not d or not Path(d.path).exists():
+    if not d:
         raise HTTPException(404)
+    if not Path(d.path).exists():
+        raise HTTPException(410, "Originalfilen gemmes ikke i skyudgaven. Teksten er stadig søgbar og kan opsummeres.")
     # Sikrer at stien ligger i upload-mappen
     if get_settings().upload_dir.resolve() not in Path(d.path).resolve().parents:
         raise HTTPException(403)
@@ -105,7 +106,7 @@ async def summarize(did: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(404)
     llm, _ = make_llm(db, None, "document")
     from app.core.injection import wrap_untrusted
-    text = parse_bytes(Path(d.path).read_bytes(), d.mime, d.filename)[:24000]
+    text = await docs.full_text(db, d)
     wrapped, _ = wrap_untrusted(text, d.filename)
     d.summary = await llm([{"role": "system", "content": AGENTS["document"].system},
                            {"role": "user", "content": f"Lav et præcist resumé på dansk med hovedpunkter, "

@@ -54,10 +54,10 @@ class VectorStore:
 
     async def upsert(self, collection: str, items: list[tuple[str, str, dict]], *, user_id: int) -> None:
         """items: (id, tekst, payload). user_id er påkrævet og gemmes på hvert punkt (brugerisolation)."""
-        if not items:
-            return
         if not isinstance(user_id, int):
             raise ValueError("user_id er påkrævet")
+        if not items or not self.available:
+            return
         vecs = await self.embed([f"search_document: {t}" for _, t, _ in items])
         points = [{"id": pid, "vector": v, "payload": {**p, "user_id": user_id, "text": t[:4000]}}
                   for (pid, t, p), v in zip(items, vecs)]
@@ -69,6 +69,8 @@ class VectorStore:
         """Søger KUN i brugerens egne punkter – user_id er påkrævet og kan ikke overskrives af flt."""
         if not isinstance(user_id, int):
             raise ValueError("user_id er påkrævet")
+        if not self.available:
+            raise RuntimeError("Vektorsøgning er ikke tilgængelig her")
         vec = (await self.embed([f"search_query: {query}"]))[0]
         body = {"vector": vec, "limit": limit, "with_payload": True, "filter": build_filter(flt, user_id)}
         async with httpx.AsyncClient(timeout=30, headers=self.headers) as c:
@@ -83,6 +85,8 @@ class VectorStore:
             if not isinstance(user_id, int):
                 raise ValueError("user_id er påkrævet ved sletning med filter")
             body = {"filter": build_filter(flt, user_id)}
+        if not self.available:
+            return
         async with httpx.AsyncClient(timeout=30, headers=self.headers) as c:
             await c.post(f"{self.url}/collections/{collection}/points/delete?wait=true", json=body)
 
