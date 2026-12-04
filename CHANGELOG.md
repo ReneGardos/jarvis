@@ -1,5 +1,16 @@
 # Changelog
 
+## iOS-app + Atticus-funktioner (4. december 2026, app v57)
+
+- **Atticus-niveau:** lynkommandoer uden AI med dansk tidsforståelse, egne og lærte genveje, stemmebekræftelse
+  med nedtælling, møde-assistent (transskript, resumé, handlingspunkter; lyden gemmes ikke).
+- **iOS-app (`ios/`, xtool):** Jarvis i en native app med talegenkendelse på enheden, dansk oplæsning, lokale
+  påmindelser for opgaver med frist, hjemmeskærms-widget og jarvis://-links. Guide til Mac M1 i `ios/README.md`.
+  Bygget og verificeret i CI (Xcode 16.4 + xtool). Ikke installeret på en rigtig iPhone endnu.
+- **Kendt begrænsning:** xtool udtrækker ikke App Intents-metadata, så Siri-fraserne registreres ikke.
+  Alternativ: Genveje-appen med jarvis://ask?q=…
+- **Rettet:** opentelemetry-api 1.46.0 knækkede FastAPIs indbyggede telemetri; låst til 1.45.3.
+
 ## JARVIS 3.0 – trin 3–10 (4. december 2026)
 
 - **App (udgivet):** Hjem/kommandocentral, Agenter i docken, Konto mod serveren, interaktiv CAD-plan-editor

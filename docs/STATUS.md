@@ -53,6 +53,9 @@ Udgivet: appen (GitHub Pages, v53) og serveren (Vercel, Frankfurt). PR #1–#9 m
 
 ## Ikke kørt endnu – kræver din maskine
 
+- **iOS-appen** (`ios/`): bygger i CI med Xcode og xtool (app + widget), men er ikke installeret på en
+  rigtig iPhone endnu. Følg `ios/README.md` på din Mac M1. Siri-fraser kræver Genveje-alternativet (se guiden).
+
 Udviklingsmiljøet havde ingen netværksadgang til pakkeinstallation og ingen Docker-daemon. Derfor er følgende **skrevet
 færdigt, men ikke kørt ende-til-ende**: opstart af FastAPI mod en rigtig Postgres, `next build`, kald til
 Ollama/Qdrant/SearXNG, iCloud-synk, Whisper/Piper og stemme i browseren.
