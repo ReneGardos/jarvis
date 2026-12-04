@@ -401,3 +401,36 @@ class CustomAgent(Owned, Base, TimestampMixin):
     instructions: Mapped[str] = mapped_column(Text, default="")
     mode: Mapped[str] = mapped_column(String(20), default="")     # "" = brug brugerens standard
     icon: Mapped[str] = mapped_column(String(16), default="")
+
+
+# ---------- 3.2: Computerstyring (Jarvis til Mac m.fl.) ----------
+class Device(Owned, Base, TimestampMixin):
+    """En af brugerens computere med Jarvis-hjælperen. Token gemmes kun som SHA-256 (som adgangskoder)."""
+    __tablename__ = "devices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), default="")
+    platform: Mapped[str] = mapped_column(String(20), default="mac")
+    status: Mapped[str] = mapped_column(String(20), default="pairing")      # pairing / active / revoked
+    pair_code_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    pair_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    capabilities: Mapped[list] = mapped_column(JSON, default=list)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    version: Mapped[str] = mapped_column(String(20), default="")
+
+
+class DeviceAction(Owned, Base):
+    """Én handling på en computer: i kø → kører → færdig/fejlet/udløbet. Alt logges, intet slettes før 7 dage."""
+    __tablename__ = "device_actions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
+    action: Mapped[str] = mapped_column(String(40))
+    args: Mapped[dict] = mapped_column(JSON, default=dict)
+    risk: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    requested_by: Mapped[str] = mapped_column(String(40), default="user")
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

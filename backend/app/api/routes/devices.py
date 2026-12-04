@@ -1,0 +1,210 @@
+"""Computerstyring over HTTP.
+
+Bruger (app):   parring, liste, handlinger, log.
+Computer (hjælperen på Mac'en): indløs parringskode, hent næste handling (long-poll), meld resultat.
+Computeren logger ind med sin egen nøgle (X-Device-Token) – aldrig med brugerens adgangskode."""
+from __future__ import annotations
+
+import asyncio
+import time
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import current_user
+from app.db.models import Device, DeviceAction, User
+from app.db.session import SessionLocal, get_db
+from app.db.tenant import system_session, user_session
+from app.services import devices as dv
+
+router = APIRouter(prefix="/api", tags=["devices"])
+USER = [Depends(current_user)]
+
+
+def _dev(d: Device) -> dict:
+    return {"id": d.id, "name": d.name, "platform": d.platform, "status": d.status, "online": dv.is_online(d.last_seen_at),
+            "last_seen_at": d.last_seen_at, "capabilities": d.capabilities or [], "version": d.version,
+            "created_at": d.created_at}
+
+
+# ------------------------------------------------------------------ bruger
+@router.get("/device-actions/catalog", dependencies=USER)
+async def catalog():
+    return {k: {"risk": s.risk, "label": s.label, "args": list(s.args), "required": list(s.required)}
+            for k, s in dv.ACTIONS.items()}
+
+
+@router.get("/devices", dependencies=USER)
+async def list_devices(db: AsyncSession = Depends(get_db)):
+    rows = (await db.scalars(select(Device).where(Device.status != "revoked").order_by(Device.id))).all()
+    now = datetime.now(timezone.utc)
+    return [_dev(d) for d in rows if d.status == "active" or (d.pair_expires_at and d.pair_expires_at > now)]
+
+
+@router.post("/devices/pair", dependencies=USER)
+async def start_pairing(db: AsyncSession = Depends(get_db)):
+    """Laver en engangskode (10 min). Koden vises kun her; serveren gemmer den hashet."""
+    now = datetime.now(timezone.utc)
+    await db.execute(delete(Device).where(Device.status == "pairing", Device.pair_expires_at < now))
+    if len((await db.scalars(select(Device.id).where(Device.status == "active"))).all()) >= 10:
+        raise HTTPException(429, "Højst 10 computere")
+    code = dv.new_pair_code()
+    d = Device(status="pairing", pair_code_hash=dv.sha(code), pair_expires_at=now + dv.PAIR_TTL, capabilities=[])
+    db.add(d)
+    await db.commit()
+    return {"code": code, "expires_at": d.pair_expires_at, "device_id": d.id}
+
+
+@router.delete("/devices/{did}", dependencies=USER)
+async def revoke(did: int, db: AsyncSession = Depends(get_db)):
+    d = await db.get(Device, did)
+    if not d:
+        raise HTTPException(404, "Computeren findes ikke")
+    d.status, d.token_hash = "revoked", ""
+    await db.execute(update(DeviceAction).where(DeviceAction.device_id == did, DeviceAction.status == "queued")
+                     .values(status="cancelled", error="Computeren blev fjernet"))
+    await db.commit()
+    return {"ok": True}
+
+
+class ActionIn(BaseModel):
+    action: str
+    args: dict = {}
+    wait: bool = True
+
+
+@router.post("/devices/{did}/actions", dependencies=USER)
+async def run_action(did: int, body: ActionIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Du trykker selv på knappen i appen = du har godkendt. Shell bekræftes stadig på computeren."""
+    d = await db.get(Device, did)
+    if not d or d.status != "active":
+        raise HTTPException(404, "Computeren findes ikke eller er ikke parret")
+    try:
+        a = await dv.enqueue(db, d, body.action, body.args, requested_by="user")
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    if not body.wait:
+        return dv.action_dict(a)
+    done = await dv.wait_for(user.id, a.id, 25)
+    return dv.action_dict(done or a)
+
+
+@router.get("/devices/{did}/actions", dependencies=USER)
+async def action_log(did: int, db: AsyncSession = Depends(get_db)):
+    rows = (await db.scalars(select(DeviceAction).where(DeviceAction.device_id == did)
+                             .order_by(DeviceAction.id.desc()).limit(50))).all()
+    return [dv.action_dict(a, with_image=False) for a in rows]
+
+
+@router.get("/device-actions/{aid}", dependencies=USER)
+async def get_action(aid: int, db: AsyncSession = Depends(get_db)):
+    a = await db.get(DeviceAction, aid)
+    if not a:
+        raise HTTPException(404, "Handlingen findes ikke")
+    return dv.action_dict(a)
+
+
+# ------------------------------------------------------------------ computeren
+class ClaimIn(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+    name: str = Field(default="Min Mac", max_length=80)
+    platform: str = Field(default="mac", max_length=20)
+    capabilities: list[str] = []
+    version: str = Field(default="", max_length=20)
+
+
+@router.post("/device/claim")
+async def claim(body: ClaimIn, request: Request):
+    """Computeren indløser parringskoden og får sin egen nøgle (vises kun denne ene gang)."""
+    from app.core.ratelimit import DEFAULT_WINDOW
+    ip = request.client.host if request.client else "?"
+    if DEFAULT_WINDOW.hit(f"claim:{ip}", ((10, 600.0),)) > 0:
+        raise HTTPException(429, "For mange forsøg – vent 10 minutter")
+    h = dv.sha(dv.normalize_code(body.code))
+    now = datetime.now(timezone.utc)
+    async with system_session(SessionLocal) as s:
+        d = await s.scalar(select(Device).where(Device.pair_code_hash == h, Device.status == "pairing"))
+        if not d or not d.pair_expires_at or d.pair_expires_at < now:
+            raise HTTPException(400, "Koden er forkert eller udløbet – lav en ny i appen")
+        token = dv.new_token()
+        d.status, d.token_hash, d.pair_code_hash = "active", dv.sha(token), ""
+        d.name, d.platform, d.version = body.name.strip() or "Min Mac", body.platform, body.version
+        d.capabilities = [c for c in body.capabilities if c in dv.ACTIONS][:40]
+        d.last_seen_at = now
+        await s.commit()
+        return {"token": token, "device_id": d.id, "name": d.name}
+
+
+class _Dev:
+    def __init__(self, id: int, user_id: int, name: str):
+        self.id, self.user_id, self.name = id, user_id, name
+
+
+async def _device(token: str | None) -> _Dev:
+    if not token or not token.startswith("jdv_"):
+        raise HTTPException(401, "Mangler computer-nøgle")
+    async with system_session(SessionLocal) as s:
+        d = await s.scalar(select(Device).where(Device.token_hash == dv.sha(token), Device.status == "active"))
+        if not d:
+            raise HTTPException(401, "Nøglen er ugyldig eller computeren er fjernet – par igen")
+        out = _Dev(d.id, d.user_id, d.name)
+        d.last_seen_at = datetime.now(timezone.utc)
+        await s.commit()
+        return out
+
+
+@router.get("/device/next")
+async def next_actions(wait: int = 20, x_device_token: str | None = Header(default=None)):
+    """Long-poll: returnerer ventende handlinger, eller [] efter `wait` sekunder. Udløber gamle handlinger."""
+    d = await _device(x_device_token)
+    end = time.monotonic() + max(0, min(wait, 25))
+    while True:
+        async with user_session(SessionLocal, d.user_id) as s:
+            now = datetime.now(timezone.utc)
+            await s.execute(update(DeviceAction).where(DeviceAction.device_id == d.id, DeviceAction.status == "queued",
+                                                       DeviceAction.created_at < now - dv.EXPIRE_AFTER)
+                            .values(status="expired", error="Computeren hentede ikke handlingen i tide", finished_at=now))
+            rows = (await s.scalars(select(DeviceAction).where(DeviceAction.device_id == d.id,
+                                                               DeviceAction.status == "queued")
+                                    .order_by(DeviceAction.id).limit(5))).all()
+            for a in rows:
+                a.status, a.started_at = "running", now
+            await s.commit()
+            if rows:
+                return [{"id": a.id, "action": a.action, "args": a.args, "risk": a.risk} for a in rows]
+        if time.monotonic() >= end:
+            return []
+        await asyncio.sleep(1.0)
+
+
+class ResultIn(BaseModel):
+    ok: bool
+    result: dict = {}
+    error: str = Field(default="", max_length=4000)
+
+
+@router.post("/device/actions/{aid}/result")
+async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(default=None)):
+    d = await _device(x_device_token)
+    async with user_session(SessionLocal, d.user_id) as s:
+        a = await s.get(DeviceAction, aid)
+        if not a or a.device_id != d.id:
+            raise HTTPException(404, "Handlingen findes ikke")
+        if a.status not in ("running", "queued"):
+            raise HTTPException(409, f"Handlingen er allerede {a.status}")
+        a.status = "done" if body.ok else "failed"
+        a.result, a.error = dv.trim_result(body.result), body.error
+        a.finished_at = datetime.now(timezone.utc)
+        old = datetime.now(timezone.utc) - timedelta(days=dv.KEEP_DAYS)
+        await s.execute(delete(DeviceAction).where(DeviceAction.device_id == d.id, DeviceAction.created_at < old))
+        await s.commit()
+        return {"ok": True}
+
+
+@router.post("/device/heartbeat")
+async def heartbeat(x_device_token: str | None = Header(default=None)):
+    d = await _device(x_device_token)
+    return {"ok": True, "device_id": d.id, "name": d.name}

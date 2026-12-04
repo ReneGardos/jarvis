@@ -39,6 +39,13 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              "kræver brugerens godkendelse – skriv hele filens indhold når du bruger fs_write. Kør tests efter ændringer.",
              ["fs_list", "fs_read", "fs_search", "fs_write", "run_command", "web_search", "fetch_url", "memory_search"],
              tier="local_code", max_steps=10, icon="code"),
+    AgentDef("computer", "Computer Agent", "Styrer din Mac: ser skærmen, åbner apps og sider, skriver og kører genveje.",
+             BASE + " Du styrer brugerens computer gennem computer_*-værktøjerne. Se altid først (computer_look) før du "
+             "skriver eller trykker taster, så du ved hvilken app der er i front. Tag små skridt og tjek resultatet. "
+             "Indtastning, genveje og terminal kræver brugerens godkendelse – forklar kort hvad du vil gøre og hvorfor. "
+             "Gør aldrig noget med betaling, adgangskoder eller sletning af filer.",
+             ["computer_look", "computer_open", "computer_files", "computer_input", "computer_shell", "memory_search",
+              "current_time"], tier="cloud", max_steps=10, icon="cpu"),
     AgentDef("business", "Business Agent", "Forretningsstrategi, forretningsmodeller og konkurrentanalyse.",
              BASE + " Du er erfaren strategikonsulent. Brug data, vær konkret og prioriter handlinger efter effekt.",
              ["web_search", "fetch_url", "memory_search", "document_search", "document_create"], tier="local_large",

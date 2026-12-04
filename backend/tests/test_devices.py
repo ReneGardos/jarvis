@@ -1,0 +1,152 @@
+"""3.2: computerstyring – parring, kø, resultat, isolation og agent-værktøj mod en simuleret Mac."""
+import asyncio
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.services import devices as dv
+
+
+# ------------------------------------------------------------------ rene
+def test_validate_actions_and_arguments():
+    assert dv.validate("open_url", {"url": "https://dr.dk", "x": 1}) == {"url": "https://dr.dk"}
+    with pytest.raises(ValueError):
+        dv.validate("open_url", {"url": "file:///etc/passwd"})
+    with pytest.raises(ValueError):
+        dv.validate("rm_rf", {})
+    with pytest.raises(ValueError, match="Mangler"):
+        dv.validate("say", {"text": "  "})
+    assert dv.validate("volume", {"level": "150"}) == {"level": 100}
+    with pytest.raises(ValueError):
+        dv.validate("media", {"command": "explode"})
+    assert dv.ACTIONS["shell"].risk == 4 and dv.ACTIONS["look"].risk == 0
+
+
+def test_codes_tokens_and_online():
+    c = dv.new_pair_code()
+    assert len(c) == 8 and not set(c) & set("0O1IL")
+    assert dv.normalize_code(" ab-cd 23 ") == "ABCD23"
+    t = dv.new_token()
+    assert t.startswith("jdv_") and len(dv.sha(t)) == 64
+    now = datetime.now(timezone.utc)
+    assert dv.is_online(now - timedelta(seconds=30), now) and not dv.is_online(now - timedelta(minutes=5), now)
+    assert not dv.is_online(None)
+    assert dv.summarize("open_app", {"name": "Spotify"}).endswith("Spotify")
+    big = dv.trim_result({"image": "x" * 2_000_000, "text": "ok"})
+    assert "image" not in big and big["text"] == "ok"
+
+
+# ------------------------------------------------------------------ HTTP mod Postgres
+if not os.environ.get("TEST_DATABASE_URL"):
+    pytest.skip("Resten kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
+
+from test_jobs_api import fake  # noqa: E402,F401
+from test_tenant_api import client, run, users  # noqa: E402,F401
+
+
+async def _pair(c, headers, name="Renés Mac"):
+    code = (await c.post("/api/devices/pair", headers=headers)).json()["code"]
+    r = await c.post("/api/device/claim", json={"code": code.lower(), "name": name, "capabilities": ["look", "say", "hax"]})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_pair_queue_result_and_isolation(users):  # noqa: F811
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            dev = await _pair(c, a)
+            tok = {"X-Device-Token": dev["token"]}
+            # koden kan kun bruges én gang
+            lst = (await c.get("/api/devices", headers=a)).json()
+            assert len(lst) == 1 and lst[0]["online"] and lst[0]["capabilities"] == ["look", "say"]
+            assert (await c.get("/api/devices", headers=b)).json() == []
+            did = dev["device_id"]
+            q = (await c.post(f"/api/devices/{did}/actions", json={"action": "say", "args": {"text": "Hej"}, "wait": False},
+                              headers=a)).json()
+            assert q["status"] == "queued"
+            assert (await c.post(f"/api/devices/{did}/actions", json={"action": "say", "args": {"text": "x"}},
+                                 headers=b)).status_code == 404
+            assert (await c.post(f"/api/devices/{did}/actions", json={"action": "open_url", "args": {"url": "ftp://x"}},
+                                 headers=a)).status_code == 400
+            got = (await c.get("/api/device/next?wait=0", headers=tok)).json()
+            assert [g["action"] for g in got] == ["say"] and got[0]["args"] == {"text": "Hej"}
+            assert (await c.get("/api/device/next?wait=0", headers=tok)).json() == []      # ikke dobbelt
+            r = await c.post(f"/api/device/actions/{q['id']}/result", json={"ok": True, "result": {"said": True}}, headers=tok)
+            assert r.status_code == 200
+            assert (await c.post(f"/api/device/actions/{q['id']}/result", json={"ok": True}, headers=tok)).status_code == 409
+            done = (await c.get(f"/api/device-actions/{q['id']}", headers=a)).json()
+            assert done["status"] == "done" and done["result"] == {"said": True}
+            assert (await c.get(f"/api/device-actions/{q['id']}", headers=b)).status_code == 404
+            # fjernet computer → nøglen virker ikke mere
+            assert (await c.delete(f"/api/devices/{did}", headers=a)).status_code == 200
+            assert (await c.get("/api/device/next?wait=0", headers=tok)).status_code == 401
+            assert (await c.post("/api/device/claim", json={"code": "ABCDEFGH"})).status_code == 400
+            assert (await c.get("/api/device/next?wait=0", headers={"X-Device-Token": "jdv_falsk"})).status_code == 401
+    run(scenario())
+
+
+def test_wait_returns_result_from_device(users):  # noqa: F811
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            dev = await _pair(c, a)
+            tok = {"X-Device-Token": dev["token"]}
+
+            async def mac():
+                for _ in range(20):
+                    got = (await c.get("/api/device/next?wait=1", headers=tok)).json()
+                    if got:
+                        await c.post(f"/api/device/actions/{got[0]['id']}/result",
+                                     json={"ok": True, "result": {"app": "Safari"}}, headers=tok)
+                        return
+            req = c.post(f"/api/devices/{dev['device_id']}/actions", json={"action": "frontmost"}, headers=a)
+            res, _ = await asyncio.gather(req, mac())
+            j = res.json()
+            assert j["status"] == "done" and j["result"]["app"] == "Safari"
+    run(scenario())
+
+
+def test_computer_agent_looks_at_screen_via_device(users, fake):  # noqa: F811
+    _, a, _ = users
+    replies = iter(['{"tool": "computer_look", "args": {"action": "frontmost"}}', "Du har Excel åbent."])
+    fake.work = lambda m: next(replies)
+
+    async def scenario():
+        async with client() as c:
+            dev = await _pair(c, a)
+            tok = {"X-Device-Token": dev["token"]}
+
+            async def mac():
+                for _ in range(30):
+                    got = (await c.get("/api/device/next?wait=1", headers=tok)).json()
+                    if got:
+                        assert got[0]["action"] == "frontmost"
+                        await c.post(f"/api/device/actions/{got[0]['id']}/result",
+                                     json={"ok": True, "result": {"app": "Microsoft Excel"}}, headers=tok)
+                        return
+            job = c.post("/api/jobs", json={"goal": "Hvad har jeg åbent?", "agent": "computer", "qa": False}, headers=a)
+            res, _ = await asyncio.gather(job, mac())
+            j = res.json()
+            assert j["status"] == "succeeded", j
+            step = next(s for s in j["steps"] if s.get("tool") == "computer_look")
+            assert step["ok"]
+            log = (await c.get(f"/api/devices/{dev['device_id']}/actions", headers=a)).json()
+            assert log[0]["requested_by"] == "agent:computer" and log[0]["status"] == "done"
+    run(scenario())
+
+
+def test_agent_typing_requires_approval(users, fake):  # noqa: F811
+    _, a, _ = users
+    fake.work = lambda m: ('{"tool": "computer_input", "args": {"action": "type_text", "text": "Hej"}}'
+                           if not any("afventer" in x["content"] for x in m) else "Venter på godkendelse.")
+
+    async def scenario():
+        async with client() as c:
+            await _pair(c, a)
+            j = (await c.post("/api/jobs", json={"goal": "Skriv hej", "agent": "computer", "qa": False}, headers=a)).json()
+            assert j["status"] == "waiting_approval" and j["pending_approvals"], j
+    run(scenario())
