@@ -23,6 +23,9 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
+import { CONTROL_HELP, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { renderPages } from "./pages-ui.js";
+import { automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
 import { api as serverApi, cachedUser, isConnected } from "./account.js";
@@ -68,7 +71,7 @@ let tab = "home";
 export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
 
 // ---------------- Navigation ----------------
-const RENDER = { mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -78,7 +81,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -91,6 +94,30 @@ $("#sheet").addEventListener("click", (e) => {
   if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
+// ---------------- Mobil: tastatur, søgning i "Mere" og stryg-for-at-lukke ----------------
+(function mobileUx() {
+  const isField = (el) => el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "range"].includes(el.type)) || el.isContentEditable);
+  document.addEventListener("focusin", (e) => { if (isField(e.target) && matchMedia("(max-width: 767px)").matches) document.body.classList.add("kb-open"); });
+  document.addEventListener("focusout", () => setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove("kb-open"); }, 80));
+  const panel = $(".sheet-panel"), head = $(".sheet-head");
+  if (head && !$("#sheetSearch")) {
+    head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i funktioner…" aria-label="Søg i funktioner" autocomplete="off"/>`);
+    $("#sheetSearch").addEventListener("input", (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      $$("#sheet button[data-tool]").forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); });
+      $$("#sheet .sheet-cat").forEach((c) => { const g = c.nextElementSibling; c.hidden = !!q && g && ![...g.querySelectorAll("button[data-tool]")].some((b) => !b.hidden); if (g) g.hidden = c.hidden; });
+    });
+  }
+  let y0 = null;
+  panel?.addEventListener("touchstart", (e) => { y0 = panel.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  panel?.addEventListener("touchmove", (e) => { if (y0 != null) { const d = e.touches[0].clientY - y0; panel.style.transform = d > 0 ? `translateY(${d}px)` : ""; } }, { passive: true });
+  panel?.addEventListener("touchend", (e) => {
+    if (y0 == null) return;
+    const d = e.changedTouches[0].clientY - y0; y0 = null; panel.style.transform = "";
+    if (d > 90) toggleSheet(false);
+  });
+})();
+
 function toggleSheet(open) {
   const s = $("#sheet"); const show = open ?? s.classList.contains("hidden");
   if (show) applySheetPermissions();
@@ -112,13 +139,13 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   pendingCalc = id; go("chat"); // byggeberegner indsættes i chatten
 }
@@ -319,6 +346,8 @@ function currentConv() {
   return c;
 }
 
+// Eksempler på at styre Jarvis direkte fra chatten (vises for alle assistenter)
+const CONTROL_STARTERS = ["Tjek min mail", "Send mig et overblik hver hverdag kl. 7", "Læg et kort på forsiden med mine tilbudsopgaver", "Hvad har jeg åbent på min Mac?"];
 const STARTERS = {
   manager: ["Opret kunden Byg ApS (CVR-opslag), planlæg hovedrengøring 10/12 på 4 timer og lav en fakturakladde à 375 kr./t", "Tegn en garage 6×8 m med saddeltag og beregn mængder og budget", "Lav en simpel hjemmeside til Success Cleaning med kontaktformular", "Lav et logo til Success Cleaning som SVG"],
   konstruktor: ["Hvad er kravet til U-værdi for ydervægge ved tilbygning?", "Hvor højt skal et værn ved en altan være?", "Lav en materialeliste til en 12 m² skillevæg", "Hvad skal jeg huske ved en tagudskiftning?"],
@@ -354,6 +383,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(text); onStatus?.(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   onStatus?.("Skriver svar…");
+  extra = [extra, CONTROL_HELP].filter(Boolean).join("\n\n");
   const { messages, sources } = buildContext(agent, text, history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
@@ -415,7 +445,7 @@ function renderChat() {
             : !llm.engine ? `<button class="btn" id="heroLoad" style="margin-top:16px">Start lokal model</button>
                <div class="muted" style="font-size:11.5px;margin-top:6px">Henter en lille model første gang (~1 GB). Kun på Wi-Fi.</div>` : "")
           : `<div class="muted" style="font-size:12px;margin-top:10px">Klar – kører på serveren. Bare skriv.</div>`}
-        <div class="hero-chips">${(STARTERS[agent] || []).map((s) => `<button class="starter" data-s="${esc(s)}">${esc(s)}</button>`).join("")}</div>
+        <div class="hero-chips">${[...(STARTERS[agent] || []).slice(0, 3), ...CONTROL_STARTERS].map((s) => `<button class="starter" data-s="${esc(s)}">${esc(s)}</button>`).join("")}</div>
         <div class="hero-hint muted">Tryk <b>＋</b> for funktioner: tegning, kode, beregnere, undersøg, vejr…</div>
       </div>`;
     }
@@ -504,6 +534,31 @@ function renderChat() {
   }
   window.scrollTo(0, document.body.scrollHeight);
 }
+/** Udfører en handling fra chatten og viser resultatet i kortet. */
+async function runCtl(m, j, actions, el) {
+  (m._running ||= {})[j] = true;
+  let r;
+  try {
+    r = await runControl(actions[j], { go, applyAction, isConnected, confirm: (t) => confirm(t),
+      api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices } });
+  } catch (e) { r = { ok: false, text: e.message || String(e) }; }
+  delete m._running[j];
+  const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
+  m.ctl[j] = keep; save("conversations");
+  const card = el.querySelector(`[data-ctl="${j}"]`);
+  if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
+    <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
+  if (r.ok && actions[j].tool === "page_create" && r.pageId) toast("Åbn den under Mere → Mine sider");
+}
+
+async function openMailReply(uid) {
+  try {
+    const msg = await srvMail.message(uid);
+    prefillReply(msg.message || msg.text, { uid: msg.uid, to: msg.from, subject: msg.subject, from: msg.from_name || msg.from });
+    go("reply");
+  } catch (e) { toast(e.message, 5000); }
+}
+
 function renderChatAgain() { view().innerHTML = ""; renderChat(); }
 
 let _saveT;
@@ -513,10 +568,12 @@ function bubble(m, i, conv) {
   const el = document.createElement("div");
   el.className = "msg " + (m.role === "user" ? "user" : "bot");
   if (m.role === "user") { el.innerHTML = (m.image ? `<img src="${m.image}" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px" />` : "") + `<span></span>`; el.querySelector("span").textContent = m.content; return el; }
-  const actions = parseActions(m.content);
+  const actions = parseControl(m.content);
+  m.ctl ||= {};
   el.innerHTML = `<div class="content">${md(stripActions(m.content)) || "…"}</div>
-    ${actions.map((a, j) => `<div class="action">Forslag: <b>${esc(a.tool === "task_create" ? "Opret opgave" : a.tool === "memory_save" ? "Husk" : "Tilføj til viden")}</b> – ${esc(a.title || a.content || "")}
-      ${a.due ? ` (${esc(new Date(a.due).toLocaleString("da-DK"))})` : ""} ${m.applied?.includes(j) ? `<span class="badge ok">Udført</span>` : `<button class="btn sm" data-apply="${j}">Udfør</button>`}</div>`).join("")}
+    ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
+      ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
+        : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}">Udfør</button>`}</div>`).join("")}
     <div class="meta">
       ${m.sources?.length ? `<span>Kilder: ${m.sources.map((s) => esc(s.title.split(" – ")[0])).slice(0, 3).join(" · ")}</span>` : ""}
       <button data-copy>Kopiér</button>
@@ -526,9 +583,12 @@ function bubble(m, i, conv) {
       <button data-good>${m.rating === 1 ? "God ✓" : "God"}</button>
       <button data-pdf>PDF</button>
     </div>`;
+  if (m.content && !llm.busy) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
-    if (ap) { const j = +ap.dataset.apply; toast(applyAction(actions[j])); (m.applied ||= []).push(j); save("conversations"); ap.outerHTML = `<span class="badge ok">Udført</span>`; }
+    if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el); }
+    const mm = e.target.closest("[data-mail]");
+    if (mm) openMailReply(mm.dataset.mail);
     if (e.target.closest("[data-good]")) {
       m.rating = 1; save("conversations");
       const q = conv.messages[i - 1]?.content || "";

@@ -25,6 +25,8 @@ import { habitSuggestions, suggestionCards, wireSuggestions } from "./routines-u
 import { mountHud, ringFill } from "./hud.js";
 import { devices as serverDevices } from "./account.js";
 import { llm } from "./core.js";
+import { md } from "./md.js";
+import { parseLink } from "./chat-actions.js";
 
 export const WIDGETS = {
   today: "I dag",
@@ -138,9 +140,11 @@ export function renderDashboard(mount, { go }) {
       </div>
     </section>
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
+    ${customWidgetsHtml()}
     <div class="dash-grid">${l.order.filter((k) => editing || !l.hidden.has(k)).map((k) => panel(k, d, l)).join("")}</div>`;
   wire(l);
   startHud();
+  wireCustomWidgets(() => renderDashboard(host, { go }));
   if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
   if (!editing && !l.hidden.has("server") && isConnected()) loadServer();
 }
@@ -286,4 +290,50 @@ function startHud() {
     rings = hudRings(state, active.some((d) => d.online));
     hud?.setRings(rings); legend(rings);
   }).catch(() => {});
+}
+
+
+// ---------------- Dine kort (lavet i chatten) ----------------
+/** Opgaver der matcher et ord (live). Ren funktion. */
+export function filteredTasks(tasks, filter, limit = 6) {
+  const f = String(filter || "").toLowerCase();
+  return (tasks || []).filter((t) => !t.done && (!f || String(t.title || "").toLowerCase().includes(f))).slice(0, limit);
+}
+
+function widgetBody(w) {
+  if (w.kind === "note") return `<div class="content">${md(w.text || "")}</div>`;
+  if (w.kind === "stat") return `<div class="cw-stat"><b>${esc(w.value || "–")}</b><span>${esc(w.label || "")}</span></div>`;
+  if (w.kind === "checklist") return `<ul class="cw-check">${(w.items || []).map((it, i) => `<li><label><input type="checkbox" data-cw-check="${esc(w.id)}:${i}" ${it.done ? "checked" : ""}/> ${esc(it.t)}</label></li>`).join("")}</ul>`;
+  if (w.kind === "links") return `<div class="cw-links">${(w.items || []).map((x) => {
+    const l = parseLink(x);
+    return l.url ? `<a class="btn sub sm" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`
+      : l.page ? `<button class="btn sub sm" data-go="${esc(l.page)}" type="button">${esc(l.name)}</button>` : `<span class="muted">${esc(l.name)}</span>`;
+  }).join("")}</div>`;
+  if (w.kind === "tasks") {
+    const list = filteredTasks(state.tasks, w.filter);
+    return list.length ? `<ul class="dash-list">${list.map((t) => `<li><span>${esc(t.title)}</span><time>${t.due ? esc(new Date(t.due).toLocaleDateString("da-DK", { day: "numeric", month: "short" })) : ""}</time></li>`).join("")}</ul>`
+      : `<div class="muted">Ingen åbne opgaver${w.filter ? ` med “${esc(w.filter)}”` : ""}.</div>`;
+  }
+  return "";
+}
+
+function customWidgetsHtml() {
+  const ws = state.settings.customWidgets || [];
+  if (!ws.length) return "";
+  return `<section class="cw-grid" aria-label="Dine kort">${ws.map((w) => `
+    <article class="dash-panel cw" data-cw="${esc(w.id)}"><header><h2>${esc(w.title)}</h2>
+      <button class="x" data-cw-del="${esc(w.id)}" aria-label="Fjern kortet ${esc(w.title)}" type="button">×</button></header>${widgetBody(w)}</article>`).join("")}</section>`;
+}
+
+function wireCustomWidgets(redraw) {
+  $$("[data-cw-del]", host).forEach((b) => (b.onclick = () => {
+    if (!confirm("Fjern kortet fra forsiden?")) return;
+    state.settings.customWidgets = (state.settings.customWidgets || []).filter((w) => w.id !== b.dataset.cwDel);
+    save("settings"); redraw();
+  }));
+  $$("[data-cw-check]", host).forEach((c) => (c.onchange = () => {
+    const [id, i] = c.dataset.cwCheck.split(":");
+    const w = (state.settings.customWidgets || []).find((x) => x.id === id);
+    if (w?.items?.[+i]) { w.items[+i].done = c.checked; save("settings"); }
+  }));
 }

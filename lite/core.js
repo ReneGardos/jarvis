@@ -336,7 +336,8 @@ export const AGENTS = {
     system: BASE + " Du læser, sammenfatter og skriver dokumenter: referater, tilbud, breve, beskrivelser og rapporter." },
 };
 
-const TOOL_HELP = "Du kan foreslå handlinger, som brugeren skal bekræfte. Skriv i så fald en JSON-blok:\n" +
+// Handlingerne beskrives nu samlet i chat-actions.js (CONTROL_HELP), som app.js lægger på alle agenter.
+export const TOOL_HELP = "Du kan foreslå handlinger, som brugeren skal bekræfte. Skriv i så fald en JSON-blok:\n" +
   '```json\n{"tool": "task_create", "title": "...", "due": "YYYY-MM-DDTHH:MM"}\n```\n' +
   'eller {"tool": "memory_save", "content": "..."} eller {"tool": "knowledge_save", "title": "...", "text": "..."}. Brug det kun når det er relevant.';
 
@@ -358,7 +359,6 @@ export function buildContext(agentKey, userText, history, extra = "") {
   if (a.tasks) {
     const open = state.tasks.filter((t) => !t.done).slice(0, 15);
     if (open.length) parts.push("Brugerens åbne opgaver:\n" + open.map((t) => `- ${t.title}${t.due ? ` (frist ${new Date(t.due).toLocaleString("da-DK")})` : ""}`).join("\n"));
-    parts.push(TOOL_HELP);
   }
   if (extra) parts.push(extra);
   const messages = [{ role: "system", content: parts.join("\n\n") }, ...history.slice(-12).map((m) => ({ role: m.role, content: m.content })),

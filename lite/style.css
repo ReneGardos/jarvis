@@ -657,3 +657,49 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .mail-read h3 { margin: 6px 0 10px; }
 .mail-text { line-height: 1.5; max-height: 420px; overflow: auto; overflow-wrap: anywhere; }
 #mForm label { display: block; margin-bottom: 10px; }
+
+/* ---- 3.4: chat-handlinger, egne kort, mobil ---- */
+.ctl-res { margin-top: 8px; font-size: 13px; line-height: 1.45; }
+.ctl-res.bad { color: var(--muted); }
+.ctl-res .content { margin-top: 6px; }
+.mail-mini { display: block; width: 100%; text-align: left; margin-top: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: inherit; font-size: 13px; }
+.cw-grid { display: grid; gap: 12px; margin: 0 0 16px; }
+@media (min-width: 768px) { .cw-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1100px) { .cw-grid { grid-template-columns: repeat(3, 1fr); } }
+.cw header { display: flex; justify-content: space-between; align-items: center; }
+.cw .x { background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px 8px; cursor: pointer; }
+.cw-stat b { display: block; font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+.cw-stat span { color: var(--muted); font-size: 13px; }
+.cw-check { list-style: none; padding: 0; margin: 0; }
+.cw-check li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.cw-check input { width: auto; margin-right: 8px; }
+.cw-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.page-body { line-height: 1.6; }
+.content table { display: block; overflow-x: auto; max-width: 100%; }
+.sheet-search { margin: 4px 0 10px; }
+.sheet-panel { transition: transform .18s ease; }
+
+@media (max-width: 767px) {
+  /* iOS zoomer ind på felter under 16px – det undgår vi */
+  input, textarea, select, label > input, label > select, label > textarea { font-size: 16px; }
+  /* Tastaturet er åbent: skjul docken, så chatfeltet sidder lige over tastaturet */
+  body.kb-open .dock { display: none; }
+  body.kb-open .composer { padding-bottom: calc(10px + var(--safe-b)); }
+  /* Større tryk-flader */
+  .btn.sm { padding: 9px 14px; font-size: 14px; }
+  .msg .meta button { padding: 6px 11px; font-size: 12px; }
+  .msg .meta { gap: 8px; }
+  .item { min-height: 48px; }
+  .dash-actions { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .dash-actions::-webkit-scrollbar { display: none; }
+  .dash-actions .btn { flex: none; }
+  .hero-chips { display: flex; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 6px; scrollbar-width: none; }
+  .hero-chips::-webkit-scrollbar { display: none; }
+  .starter { flex: none; }
+  .row { flex-wrap: wrap; }
+  .cmp-form select, .cmp-form input { width: 100%; }
+}
+@media (max-width: 400px) {
+  .dash-hud { width: min(200px, 56vw); }
+  h2 { font-size: 22px; }
+}
