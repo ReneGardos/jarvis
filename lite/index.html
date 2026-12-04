@@ -31,8 +31,10 @@
   <div id="progress" class="progress hidden"><div id="progressBar"></div><span id="progressText"></span></div>
   <main id="view"></main>
   <nav class="dock" id="tabs">
+    <button data-tab="home"><span class="ic" data-ic="home"></span><label>Hjem</label></button>
     <button data-tab="chat"><span class="ic" data-ic="chat"></span><label>Chat</label></button>
     <button class="fab" data-tab="voice" aria-label="Stemme"><span class="ic" data-ic="mic"></span></button>
+    <button data-tab="agents"><span class="ic" data-ic="bot"></span><label>Agenter</label></button>
     <button data-tab="menu"><span class="ic" data-ic="more"></span><label>Mere</label></button>
   </nav>
   <div class="sheet-wrap hidden" id="sheet">
@@ -69,6 +71,8 @@
 
       <div class="sheet-cat">System</div>
       <div class="sheet-grid">
+        <button data-tool="agents"><span data-ic="bot"></span>Agenter<small>Status, grænser, opgaver</small></button>
+        <button data-tool="account"><span data-ic="user"></span>Konto<small>Log ind på serveren</small></button>
         <button data-tool="users"><span data-ic="bot"></span>Brugere<small>Opret & giv adgang</small></button>
         <button data-tool="more"><span data-ic="gear"></span>Indstillinger<small>Model, data, backup</small></button>
       </div>

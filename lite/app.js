@@ -7,6 +7,9 @@ import {
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
+import { renderDashboard } from "./dashboard.js";
+import { renderAgents } from "./agents-ui.js";
+import { renderAccount } from "./account-ui.js";
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
@@ -23,14 +26,14 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return nu
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
 function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEach((el) => { if (!el.dataset.painted) { el.innerHTML = ic(el.dataset.ic, el.classList.contains("ic") ? 22 : 24); el.dataset.painted = "1"; } }); }
-let tab = "chat";
+let tab = "home";
 
 // ---------------- Navigation ----------------
-const RENDER = { chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+const RENDER = { home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   RENDER[t]();
@@ -52,7 +55,7 @@ function applySheetPermissions() {
   const owner = isOwner();
   $$("#sheet [data-tool]").forEach((b) => {
     const id = b.dataset.tool;
-    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project"].includes(id) ? true : canTool(id));
+    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
   $$("#sheet .sheet-grid").forEach((g) => {
@@ -63,13 +66,13 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users"];
+const VIEW_TOOLS = ["home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account"];
 const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   pendingCalc = id; go("chat"); // byggeberegner indsættes i chatten
 }
@@ -911,7 +914,7 @@ async function autoStartModel() {
   try { updateHeader(); } catch (e) { console.warn(e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
   const wantsVoice = /voice/i.test(location.hash + location.search);
-  try { go(wantsVoice ? "voice" : "chat"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  try { go(wantsVoice ? "voice" : "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));

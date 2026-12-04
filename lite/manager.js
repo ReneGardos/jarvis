@@ -24,6 +24,9 @@ export const SPECIALISTS = {
   writer: { name: "Generel assistent", tier: "reasoning", role: "Skriver tekster, mails, forklaringer og opsummeringer. Kan gemme opgaver, hukommelse og viden." },
 };
 
+export const SPECIALIST_SHORT = { research: "Research", business: "Virksomhed", cad: "CAD og ingeniør", developer: "Udvikler",
+  image: "Billeder", video: "Video", browser: "Browser", writer: "Generel assistent" };
+
 export const LIMITS = { maxSteps: 6, maxToolCalls: 4, maxToolErrors: 2, maxParseRetries: 1, repairRounds: 1, resultChars: 6000 };
 
 // ---------------- Politik ----------------

@@ -15,7 +15,7 @@ from app.db.models import Job  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.db.tenant import system_session  # noqa: E402
 from app.orchestration import service  # noqa: E402
-from test_tenant_api import client, run, users  # noqa: E402,F401  (fixture genbruges)
+from test_tenant_api import client, run, users  # noqa: E402,F401,F811  (fixture genbruges)
 
 
 class FakeModels:
