@@ -1,6 +1,17 @@
 # Changelog
 
-## JARVIS 3.0 – trin 1–2 (under udvikling, gren `feat/jarvis3`)
+## JARVIS 3.0 – trin 3–10 (4. december 2026)
+
+- **App (udgivet):** Hjem/kommandocentral, Agenter i docken, Konto mod serveren, interaktiv CAD-plan-editor
+  (snap, lag, fortryd, døre/vinduer, mål), glTF-eksport, iPad med desktop-layout, BR18-kontroldatoer.
+- **Rettet:** 3D-visningen lækkede en WebGL-kontekst ved hver opdatering; hukommelsessøgning i skyen fandt næsten
+  aldrig noget; MissingGreenlet ved læsning af minder efter commit; piper-tts kunne ikke installeres på Python 3.12.
+- **Server (klar, ikke aktiv):** persistente agent-opgaver med QA og genoptagelse, agent-registret med grænser og
+  rigtige metrikker, hukommelse med dubletter og godkendelse, /api/cron/tick til påmindelser og automationer.
+- **Sikkerhed:** pyjwt, cryptography, python-multipart, pypdf, pillow, starlette, fastapi opgraderet; postcss-override;
+  pip-audit, npm audit og gitleaks i CI – alle rene.
+
+## JARVIS 3.0 – trin 1–2
 
 Backup før arbejdet: grenen `backup/pre-jarvis-3.0`. Intet er merget til `main` endnu.
 
