@@ -47,9 +47,10 @@ async def bootstrap() -> None:
                 await udb.commit()
             log.info("Bruger %s oprettet som super-admin. Fjern ADMIN_PASSWORD fra miljøet nu.", s.admin_email)
         await registry.seed(db)
+    from app.memory.vectorstore import vectors
     try:
-        from app.memory.vectorstore import vectors
-        await vectors.ensure_collections()
+        if vectors.available:          # i skyen er der ingen lokal Qdrant – spring ventetiden over
+            await vectors.ensure_collections()
     except Exception as e:
         log.warning("Qdrant/embeddings ikke klar endnu (%s). Hukommelse falder tilbage til tekstsøgning.", e)
 

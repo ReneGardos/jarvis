@@ -349,3 +349,12 @@ class AgentSetting(Owned, Base, TimestampMixin):
     timeout_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
     max_attempts: Mapped[int | None] = mapped_column(Integer, nullable=True)
     qa: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class DocumentChunk(Owned, Base):
+    """Dokumenttekst i stykker. Gør søgning mulig uden vektordatabase (skyen) og resumé uden originalfilen."""
+    __tablename__ = "document_chunks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    idx: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)

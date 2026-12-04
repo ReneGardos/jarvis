@@ -8,10 +8,11 @@ import re
 import uuid
 from pathlib import Path
 
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.db.models import Document
+from app.db.models import Document, DocumentChunk
 from app.documents.parsers import IMAGE_EXT, SUPPORTED, _ext, chunk_text, parse_bytes
 from app.memory.vectorstore import point_id, vectors
 
@@ -47,9 +48,14 @@ async def ingest(db: AsyncSession, filename: str, data: bytes, mime: str, folder
             text = await describe_image(data) or text
         doc.text_preview = text[:3000]
         chunks = chunk_text(text)
-        await vectors.upsert("documents", [
-            (point_id("doc", f"{doc.id}:{i}"), c, {"document_id": doc.id, "chunk": i, "filename": doc.filename})
-            for i, c in enumerate(chunks)], user_id=doc.user_id)
+        db.add_all([DocumentChunk(document_id=doc.id, idx=i, content=c) for i, c in enumerate(chunks)])
+        await db.flush()
+        try:   # vektorindeks er en bonus (selvhostet); teksten i databasen er altid søgbar
+            await vectors.upsert("documents", [
+                (point_id("doc", f"{doc.id}:{i}"), c, {"document_id": doc.id, "chunk": i, "filename": doc.filename})
+                for i, c in enumerate(chunks)], user_id=doc.user_id)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Vektorindeksering sprunget over: %s", e)
         doc.chunk_count = len(chunks)
         doc.status = "ready"
     except Exception as e:
@@ -77,9 +83,39 @@ async def describe_image(data: bytes) -> str:
 
 
 async def search(user_id: int, query: str, limit: int = 6, document_id: int | None = None) -> list[dict]:
-    """Semantisk søgning i ÉN brugers dokumenter."""
+    """Søgning i ÉN brugers dokumenter: semantisk når vektordatabasen kører, ellers nøgleord i den gemte tekst."""
     flt = {"document_id": document_id} if document_id else None
-    return await vectors.search("documents", query, limit=limit, flt=flt, user_id=user_id)
+    if vectors.available:
+        try:
+            return await vectors.search("documents", query, limit=limit, flt=flt, user_id=user_id)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Vektorsøgning fejlede, bruger nøgleord: %s", e)
+    from app.db.session import SessionLocal
+    from app.db.tenant import user_session
+    from app.memory import textsearch
+    terms = textsearch.search_terms(query)
+    if not terms:
+        return []
+    async with user_session(SessionLocal, user_id) as db:
+        q = (select(DocumentChunk, Document.filename).join(Document, Document.id == DocumentChunk.document_id)
+             .where(or_(*[DocumentChunk.content.ilike(f"%{t}%") for t in terms])))
+        if document_id:
+            q = q.where(DocumentChunk.document_id == document_id)
+        rows = (await db.execute(q.limit(400))).all()
+    scored = [(textsearch.similarity(query, ch.content), ch, fn) for ch, fn in rows]
+    scored = sorted((x for x in scored if x[0] >= 0.3), key=lambda x: x[0], reverse=True)[:limit]
+    return [{"id": f"doc:{ch.document_id}:{ch.idx}", "score": round(sc, 3), "document_id": ch.document_id,
+             "chunk": ch.idx, "filename": fn, "text": ch.content[:4000]} for sc, ch, fn in scored]
+
+
+async def full_text(db: AsyncSession, doc: Document, limit: int = 24000) -> str:
+    """Dokumentets tekst – fra originalfilen hvis den findes, ellers fra de gemte tekststykker (skyen)."""
+    p = Path(doc.path)
+    if p.exists():
+        return parse_bytes(p.read_bytes(), doc.mime, doc.filename)[:limit]
+    parts = (await db.scalars(select(DocumentChunk.content).where(DocumentChunk.document_id == doc.id)
+                              .order_by(DocumentChunk.idx))).all()
+    return "\n".join(parts)[:limit]
 
 
 async def remove(db: AsyncSession, doc: Document) -> None:
