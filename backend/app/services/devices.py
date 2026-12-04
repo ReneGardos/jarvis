@@ -48,6 +48,9 @@ ACTIONS: dict[str, ActionSpec] = {
     "hotkey": ActionSpec(3, "Tryk en tastekombination (fx cmd+s)", ("keys",), ("keys",)),
     "run_shortcut": ActionSpec(3, "Kør en genvej fra Genveje-appen", ("name", "input"), ("name",)),
     "generate_image": ActionSpec(2, "Lav et billede lokalt (ComfyUI)", ("prompt", "width", "height"), ("prompt",)),
+    "ha_states": ActionSpec(0, "Se status i Home Assistant (lys, temperatur …)", ("filter",)),
+    "ha_service": ActionSpec(3, "Styr Home Assistant (fx tænd lyset i stuen)", ("domain", "service", "entity_id", "data"),
+                             ("domain", "service")),
     "shell": ActionSpec(4, "Kør en terminalkommando (bekræftes også på computeren)", ("command",), ("command",)),
 }
 
@@ -71,6 +74,13 @@ def validate(action: str, args: dict) -> dict:
         raise ValueError(f"Mangler: {', '.join(missing)}")
     if action == "open_url" and not str(clean["url"]).lower().startswith(("http://", "https://")):
         raise ValueError("Kun http(s)-adresser kan åbnes")
+    if action == "ha_service":
+        import re as _re
+        for k in ("domain", "service"):
+            if not _re.fullmatch(r"[a-z_][a-z0-9_]{0,40}", str(clean[k])):
+                raise ValueError(f"Ugyldig {k}")
+        if clean["domain"] in ("shell_command", "hassio", "homeassistant", "recorder", "backup"):
+            raise ValueError("Den slags handlinger i Home Assistant må Jarvis ikke køre")
     if action == "volume":
         clean["level"] = max(0, min(100, int(float(clean["level"]))))
     if action == "media" and clean["command"] not in ("play", "pause", "playpause", "next", "previous"):

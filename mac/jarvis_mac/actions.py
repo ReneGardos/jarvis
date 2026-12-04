@@ -282,6 +282,66 @@ def shell(a, ctx):
     return {"exit_code": p.returncode, "stdout": (p.stdout or "")[:MAX_OUT], "stderr": (p.stderr or "")[:4000]}
 
 
+HA_BLOCKED = {"shell_command", "hassio", "homeassistant", "recorder", "backup"}
+
+
+def _ha(ctx: Ctx, method: str, path: str, body: dict | None = None):
+    import json
+    import urllib.error
+    import urllib.request
+    url, token = (ctx.cfg.get("ha_url") or "").rstrip("/"), ctx.cfg.get("ha_token") or ""
+    if not url or not token:
+        raise ActionError("Home Assistant er ikke sat op (ha_url og ha_token i ~/.jarvis-mac/config.json)")
+    req = urllib.request.Request(url + path, data=json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 – brugerens egen Home Assistant
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        raise ActionError(f"Home Assistant svarede {e.code}") from None
+    except OSError as e:
+        raise ActionError(f"Kan ikke nå Home Assistant: {e}") from None
+
+
+def ha_brief(states: list[dict], flt: str = "", limit: int = 60) -> list[dict]:
+    """Kort liste over enheder (ren funktion). Filtrer på navn/id; kun nyttige domæner."""
+    keep = ("light.", "switch.", "climate.", "sensor.", "binary_sensor.", "cover.", "lock.", "media_player.", "fan.", "scene.")
+    f = flt.lower().strip()
+    out = []
+    for s_ in states:
+        eid = s_.get("entity_id", "")
+        name = (s_.get("attributes") or {}).get("friendly_name") or eid
+        if not eid.startswith(keep) or (f and f not in eid.lower() and f not in str(name).lower()):
+            continue
+        unit = (s_.get("attributes") or {}).get("unit_of_measurement") or ""
+        out.append({"id": eid, "name": name, "state": f"{s_.get('state')}{(' ' + unit) if unit else ''}"})
+    return out[:limit]
+
+
+def ha_states(a, ctx):
+    return {"entities": ha_brief(_ha(ctx, "GET", "/api/states") or [], str(a.get("filter") or ""))}
+
+
+def ha_service(a, ctx):
+    import json
+    import re
+    domain, service = str(a["domain"]), str(a["service"])
+    if not re.fullmatch(r"[a-z_][a-z0-9_]{0,40}", domain) or not re.fullmatch(r"[a-z_][a-z0-9_]{0,40}", service):
+        raise ActionError("Ugyldig handling")
+    if domain in HA_BLOCKED:
+        raise ActionError("Den slags handlinger i Home Assistant er blokeret")
+    data = a.get("data") or {}
+    if isinstance(data, str):
+        try:
+            data = json.loads(data) if data.strip() else {}
+        except ValueError:
+            raise ActionError("data skal være JSON") from None
+    if a.get("entity_id"):
+        data["entity_id"] = a["entity_id"]
+    changed = _ha(ctx, "POST", f"/api/services/{domain}/{service}", data) or []
+    return {"done": f"{domain}.{service}", "changed": [c.get("entity_id") for c in changed if isinstance(c, dict)][:20]}
+
+
 def generate_image(a, ctx):
     from jarvis_mac import comfy
     return comfy.generate(a, ctx.cfg)
@@ -292,6 +352,7 @@ HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "open_url": open_url, "open_app": open_app, "volume": volume, "media": media, "clipboard_read": clipboard_read,
     "clipboard_write": clipboard_write, "list_dir": list_dir, "read_file": read_file, "type_text": type_text,
     "hotkey": hotkey, "run_shortcut": run_shortcut, "generate_image": generate_image, "shell": shell,
+    "ha_states": ha_states, "ha_service": ha_service,
 }
 
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## Jarvis 3.3 (4. december 2026, app v60, migration 0011)
+
+- **Mail:** forbind Gmail, iCloud, one.com, Simply eller anden udbyder med en app-adgangskode (krypteret, testes før
+  den gemmes). Læs indbakken, søg, og tryk "Svar med Jarvis" for tre svarforslag i din stil; "Send svar" sender som
+  rigtigt svar i tråden efter bekræftelse. Personal Agent kan læse mail og foreslå afsendelse – altid med godkendelse.
+- **Home Assistant** via Jarvis til Mac: se status (uden godkendelse) og styr lys/varme/stik (med godkendelse).
+
+## Jarvis 3.2 (4. december 2026, app v59, migration 0010)
+
+- **Computerstyring:** par en computer med en kode på 8 tegn; computeren får sin egen nøgle. Handlinger har
+  risikoniveauer, agenter skal have godkendelse til at skrive, taste og køre kommandoer, og alt logges.
+- **Jarvis til Mac (`mac/`):** se skærmen (app, vinduer, tekst via Apples Vision, skærmbillede), åbne apps og sider,
+  lyd og musik, filer i tilladte mapper, udklipsholder, indtastning, tastegenveje, Genveje-appen, billeder via
+  ComfyUI, terminal (slået fra som standard, kræver også "Tillad" på Mac'en), "Hey Jarvis" offline.
+- **Computer Agent** på serveren og **Computer**-siden i appen.
+- **Neural kerne** på forsiden med statusringe (opgaver, agent-trin, Mac online).
+- **docs/INTEGRATIONS.md:** hvilke open source-projekter der bruges, og hvorfor/hvorfor ikke.
+
 ## Jarvis 3.1 (4. december 2026, app v58, migration 0009)
 
 - **Egne agenter:** en indbygget agent + faste instruktioner + model-tilstand (fx "Tilbudsskriver").

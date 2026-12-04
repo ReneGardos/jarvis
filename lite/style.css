@@ -649,3 +649,11 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .pair-code { font-size: 22px; letter-spacing: .18em; }
 .steps-mini { padding-left: 20px; margin: 8px 0 12px; }
 .steps-mini li { margin-bottom: 6px; }
+
+/* ---- 3.3: mail ---- */
+.mail-row { width: 100%; text-align: left; background: none; border: 0; color: inherit; display: flex; gap: 10px; align-items: flex-start; }
+.mail-row.unread b { color: var(--text); }
+.mail-row.unread::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 7px; flex: none; }
+.mail-read h3 { margin: 6px 0 10px; }
+.mail-text { line-height: 1.5; max-height: 420px; overflow: auto; overflow-wrap: anywhere; }
+#mForm label { display: block; margin-bottom: 10px; }

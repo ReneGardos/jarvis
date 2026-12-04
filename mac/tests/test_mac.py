@@ -170,3 +170,24 @@ def test_cli_status_without_pairing(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(config, "FILE", Path(tmp_path) / "none.json")
     assert main(["status"]) == 0
     assert "Parret: nej" in capsys.readouterr().out
+
+
+def test_home_assistant(monkeypatch):
+    states = [{"entity_id": "light.stue", "state": "on", "attributes": {"friendly_name": "Stue"}},
+              {"entity_id": "sensor.temp", "state": "21.5", "attributes": {"friendly_name": "Temperatur", "unit_of_measurement": "°C"}},
+              {"entity_id": "automation.x", "state": "on", "attributes": {}}]
+    assert A.ha_brief(states) == [{"id": "light.stue", "name": "Stue", "state": "on"},
+                                  {"id": "sensor.temp", "name": "Temperatur", "state": "21.5 °C"}]
+    assert [e["id"] for e in A.ha_brief(states, "stue")] == ["light.stue"]
+    c, _ = ctx()
+    ok, _, err = A.execute("ha_states", {}, c)
+    assert not ok and "ikke sat op" in err
+    calls = []
+    monkeypatch.setattr(A, "_ha", lambda ctx, m, p, b=None: calls.append((m, p, b)) or [{"entity_id": "light.stue"}])
+    ok, res, _ = A.execute("ha_service", {"domain": "light", "service": "turn_on", "entity_id": "light.stue",
+                                          "data": '{"brightness_pct": 40}'}, c)
+    assert ok and calls[-1] == ("POST", "/api/services/light/turn_on", {"brightness_pct": 40, "entity_id": "light.stue"})
+    ok, _, err = A.execute("ha_service", {"domain": "shell_command", "service": "x"}, c)
+    assert not ok and "blokeret" in err
+    ok, _, err = A.execute("ha_service", {"domain": "light", "service": "turn_on; rm"}, c)
+    assert not ok

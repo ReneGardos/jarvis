@@ -12,7 +12,7 @@ DEFAULT_SERVER = "https://jarvis-backend-gilt-seven.vercel.app"
 # Handlinger der er slået til som standard. "shell" er slået FRA – slå den selv til, hvis du vil.
 DEFAULT_ENABLED = ["look", "frontmost", "list_apps", "battery", "notify", "say", "open_url", "open_app", "volume",
                    "media", "clipboard_read", "clipboard_write", "list_dir", "read_file", "type_text", "hotkey",
-                   "run_shortcut", "generate_image"]
+                   "run_shortcut", "generate_image", "ha_states", "ha_service"]
 
 DEFAULTS = {
     "server": DEFAULT_SERVER,
@@ -27,7 +27,9 @@ DEFAULTS = {
     "comfy_checkpoint": "",
     "image_dir": "~/Pictures/Jarvis",
     "wake_threshold": 0.5,
-    "ollama_model": "llama3.2",      # lokal model til stemmesvar, hvis Ollama kører (offline)
+    "ollama_model": "llama3.2",
+    "ha_url": "",                    # fx http://homeassistant.local:8123
+    "ha_token": "",                  # Home Assistant → din profil → Sikkerhed → Langtidsgyldig adgangstoken      # lokal model til stemmesvar, hvis Ollama kører (offline)
 }
 
 

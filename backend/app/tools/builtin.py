@@ -251,3 +251,48 @@ browser = register_browser_tools(registry)
 from app.tools.computer import register_computer_tools  # noqa: E402
 
 register_computer_tools(registry)
+
+
+# ---------------- Mail (brugerens egen konto) ----------------
+@reg("mail_inbox", "Se de seneste mails i brugerens indbakke (afsender, emne, dato). Kan søge og vise kun ulæste.",
+     {"query": "søgeord i emne/afsender (valgfri)", "unread": "true for kun ulæste (valgfri)"}, Risk.READ, taints=True)
+async def _mail_inbox(ctx: ToolContext, a: dict):
+    from app.services import mail as M
+    cfg = await M.account_cfg(ctx.db)
+    if not cfg:
+        return {"error": "Ingen mailkonto forbundet. Brugeren kan forbinde en under Mere → Mail."}
+    items = await M.inbox(cfg, 15, str(a.get("unread", "")).lower() in ("true", "1", "ja"), str(a.get("query") or ""))
+    wrapped, scan = wrap_untrusted(json.dumps(items, ensure_ascii=False, default=str), "indbakke")
+    return {"mails": wrapped, "injection_warning": scan.suspicious}
+
+
+@reg("mail_read", "Læs en mail fra indbakken (uid fra mail_inbox).", {"uid": "mailens uid"}, Risk.READ, taints=True)
+async def _mail_read(ctx: ToolContext, a: dict):
+    from app.services import mail as M
+    cfg = await M.account_cfg(ctx.db)
+    if not cfg:
+        return {"error": "Ingen mailkonto forbundet"}
+    m = await M.read(cfg, str(a.get("uid", "")))
+    keep = {k: m[k] for k in ("uid", "from_name", "from", "subject", "date", "message", "attachments")}
+    wrapped, scan = wrap_untrusted(json.dumps(keep, ensure_ascii=False, default=str), "mail")
+    return {"mail": wrapped, "injection_warning": scan.suspicious}
+
+
+@reg("mail_send", "Send en mail eller et svar fra brugerens konto. Kræver ALTID brugerens godkendelse.",
+     {"to": "modtager(e), kommasepareret", "subject": "emne (tomt ved svar)", "text": "brødtekst",
+      "reply_to_uid": "uid på mailen der svares på (valgfri)"}, Risk.EXTERNAL,
+     summary=lambda a: f"Send mail til {a.get('to', '')}: {str(a.get('subject') or 'svar')[:80]}")
+async def _mail_send(ctx: ToolContext, a: dict):
+    from app.services import mail as M
+    cfg = await M.account_cfg(ctx.db)
+    if not cfg:
+        return {"error": "Ingen mailkonto forbundet"}
+    in_reply_to = refs = ""
+    subject = str(a.get("subject") or "")
+    if a.get("reply_to_uid"):
+        orig = await M.read(cfg, str(a["reply_to_uid"]))
+        in_reply_to, refs, subject = orig["message_id"], orig["references"], subject or M.reply_subject(orig["subject"])
+    to = [x.strip() for x in str(a.get("to", "")).split(",") if x.strip()]
+    await M.send(cfg, M.build_message(sender=cfg["email"], display_name=cfg["display_name"], to=to, subject=subject,
+                                      text=str(a.get("text", "")), in_reply_to=in_reply_to, references=refs))
+    return {"sent": True, "to": to, "subject": subject}

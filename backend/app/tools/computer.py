@@ -10,8 +10,9 @@ from app.tools.framework import Tool, ToolContext
 _RISK = {0: Risk.READ, 1: Risk.WRITE_LOCAL, 2: Risk.MODIFY, 3: Risk.EXTERNAL, 4: Risk.CONSEQUENTIAL}
 
 GROUPS = {
-    "computer_look": (["look", "frontmost", "list_apps", "battery"],
-                      "Se hvad der er på brugerens computer: aktiv app, vinduer og skærmens tekst (OCR)."),
+    "computer_look": (["look", "frontmost", "list_apps", "battery", "ha_states"],
+                      "Se hvad der er på brugerens computer (aktiv app, vinduer, skærmens tekst) og status i Home Assistant."),
+    "computer_home": (["ha_service"], "Styr brugerens smart home via Home Assistant (lys, varme, stik). Kræver godkendelse."),
     "computer_open": (["open_url", "open_app", "notify", "say", "volume", "media"],
                       "Åbn en app eller hjemmeside, vis en notifikation, læs op, lyd og musik på brugerens computer."),
     "computer_files": (["list_dir", "read_file", "clipboard_read", "clipboard_write", "generate_image"],

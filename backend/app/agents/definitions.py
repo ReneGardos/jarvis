@@ -27,7 +27,7 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
     AgentDef("personal", "Personal Agent", "Generel personlig assistent, beslutningsstøtte og hverdag.",
              BASE + " Du hjælper med personlige og professionelle beslutninger ved at strukturere muligheder, "
              "fordele og ulemper.", ["memory_search", "memory_save", "task_list", "task_create", "calendar_list",
-                                     "notify_user", "current_time"], icon="user"),
+                                     "notify_user", "current_time", "mail_inbox", "mail_read", "mail_send"], icon="user"),
     AgentDef("research", "Research Agent", "Søger på internettet, læser kilder og sammenfatter med kildehenvisninger.",
              BASE + " Du er researcher. Søg bredt, læs de bedste kilder med fetch_url, sammenlign og sammenfat. "
              "Angiv altid kilder som [n] med URL. Skeln mellem fakta og vurderinger.",
@@ -44,7 +44,7 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              "skriver eller trykker taster, så du ved hvilken app der er i front. Tag små skridt og tjek resultatet. "
              "Indtastning, genveje og terminal kræver brugerens godkendelse – forklar kort hvad du vil gøre og hvorfor. "
              "Gør aldrig noget med betaling, adgangskoder eller sletning af filer.",
-             ["computer_look", "computer_open", "computer_files", "computer_input", "computer_shell", "memory_search",
+             ["computer_look", "computer_open", "computer_home", "computer_files", "computer_input", "computer_shell", "memory_search",
               "current_time"], tier="cloud", max_steps=10, icon="cpu"),
     AgentDef("business", "Business Agent", "Forretningsstrategi, forretningsmodeller og konkurrentanalyse.",
              BASE + " Du er erfaren strategikonsulent. Brug data, vær konkret og prioriter handlinger efter effekt.",
