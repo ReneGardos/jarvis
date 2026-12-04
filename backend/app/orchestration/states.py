@@ -1,0 +1,53 @@
+"""Tilstandsmaskine for persistente opgaver (jobs). Ren Python – ingen database – så den kan testes isoleret.
+
+queued ─► running ─► reviewing ─► succeeded
+   ▲         │  │         │  └────► review_failed   (QA fandt fejl, reparationsrunder brugt)
+   │         │  │         └───────► running         (reparationsrunde)
+   │         │  ├────────► waiting_approval ─► running (godkendt) / cancelled
+   │         │  ├────────► retrying ─► running        (fejl/timeout, forsøg tilbage)
+   │         │  └────────► failed / timed_out / cancelled
+   └─────────┴── genoptages efter genstart (running/reviewing/retrying → queued) og ved manuel retry
+"""
+from __future__ import annotations
+
+QUEUED = "queued"
+RUNNING = "running"
+RETRYING = "retrying"
+WAITING_APPROVAL = "waiting_approval"
+REVIEWING = "reviewing"
+SUCCEEDED = "succeeded"
+REVIEW_FAILED = "review_failed"
+FAILED = "failed"
+TIMED_OUT = "timed_out"
+CANCELLED = "cancelled"
+
+ALL = (QUEUED, RUNNING, RETRYING, WAITING_APPROVAL, REVIEWING, SUCCEEDED, REVIEW_FAILED, FAILED, TIMED_OUT, CANCELLED)
+TERMINAL = frozenset({SUCCEEDED, REVIEW_FAILED, FAILED, TIMED_OUT, CANCELLED})
+ACTIVE = frozenset({RUNNING, RETRYING, REVIEWING})          # en proces arbejder på jobbet lige nu
+RETRYABLE = frozenset({FAILED, TIMED_OUT, CANCELLED, REVIEW_FAILED})  # brugeren kan starte forfra
+
+TRANSITIONS: dict[str, frozenset[str]] = {
+    QUEUED: frozenset({RUNNING, CANCELLED}),
+    RUNNING: frozenset({REVIEWING, SUCCEEDED, WAITING_APPROVAL, RETRYING, FAILED, TIMED_OUT, CANCELLED, QUEUED}),
+    RETRYING: frozenset({RUNNING, CANCELLED, QUEUED, FAILED}),
+    WAITING_APPROVAL: frozenset({RUNNING, CANCELLED, QUEUED}),
+    REVIEWING: frozenset({SUCCEEDED, REVIEW_FAILED, RUNNING, FAILED, CANCELLED, QUEUED}),
+    SUCCEEDED: frozenset(),
+    REVIEW_FAILED: frozenset({QUEUED}),
+    FAILED: frozenset({QUEUED}),
+    TIMED_OUT: frozenset({QUEUED}),
+    CANCELLED: frozenset({QUEUED}),
+}
+
+
+class InvalidTransition(ValueError):
+    pass
+
+
+def can_transition(src: str, dst: str) -> bool:
+    return dst in TRANSITIONS.get(src, frozenset())
+
+
+def check_transition(src: str, dst: str) -> None:
+    if not can_transition(src, dst):
+        raise InvalidTransition(f"Ugyldig overgang {src} → {dst}")

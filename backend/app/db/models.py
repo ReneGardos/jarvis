@@ -307,3 +307,42 @@ class Notification(Owned, Base):
     level: Mapped[str] = mapped_column(String(20), default="info")
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     link: Mapped[str] = mapped_column(String(300), default="")
+
+
+# ---------- 3.0: Persistent orkestrering (trin 4) ----------
+class Job(Owned, Base, TimestampMixin):
+    """En opgave til en agent, der overlever genstart. Tilstande: app/orchestration/states.py."""
+    __tablename__ = "jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    goal: Mapped[str] = mapped_column(Text)
+    agent: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=2)
+    timeout_s: Mapped[int] = mapped_column(Integer, default=45)
+    qa: Mapped[bool] = mapped_column(Boolean, default=True)
+    repair_rounds: Mapped[int] = mapped_column(Integer, default=1)
+    repairs_used: Mapped[int] = mapped_column(Integer, default=0)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    result: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    review: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    pending_approvals: Mapped[list] = mapped_column(JSON, default=list)
+    log: Mapped[list] = mapped_column(JSON, default=list)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
+class AgentSetting(Owned, Base, TimestampMixin):
+    """Brugerens egne grænser pr. agent (agent-registret). Mangler en række, gælder standarden fra definitions.py."""
+    __tablename__ = "agent_settings"
+    __table_args__ = (UniqueConstraint("user_id", "agent", name="uq_agent_setting_user_agent"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    agent: Mapped[str] = mapped_column(String(40))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    max_steps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    timeout_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_attempts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    qa: Mapped[bool] = mapped_column(Boolean, default=True)

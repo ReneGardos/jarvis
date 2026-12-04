@@ -1,0 +1,185 @@
+"""Binder job-motoren til databasen, agenterne og modellerne. Alt kører som den bruger der ejer jobbet."""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, fields
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents.definitions import AGENTS
+from app.agents.runtime import run_agent
+from app.db.models import AgentSetting, Approval, Job
+from app.db.session import SessionLocal
+from app.db.tenant import tenant_of, user_session
+from app.orchestration import states as S
+from app.orchestration.engine import JobEngine, JobRecord, RunOutput, recover
+from app.orchestration.qa import review
+
+log = logging.getLogger("jarvis.jobs")
+
+# Hårde lofter: serverless-funktioner har maks. 60 s, og ingen agent må køre i ring.
+CAP_STEPS, CAP_TIMEOUT, CAP_ATTEMPTS = 20, 55, 3
+DEFAULT_TIMEOUT, DEFAULT_ATTEMPTS = 45, 2
+
+
+def _default_llm_factory(db: AsyncSession, agent: str):
+    from app.services.assistant import make_llm
+    return make_llm(db, None, agent)[0]
+
+
+# Kan udskiftes i tests (falsk model) – i drift bruges modelregistret
+llm_factory = _default_llm_factory
+
+_RECORD_FIELDS = [f.name for f in fields(JobRecord) if f.name != "id"]
+
+
+def to_record(job: Job) -> JobRecord:
+    rec = JobRecord(id=job.id, goal=job.goal, agent=job.agent)
+    for f in _RECORD_FIELDS:
+        v = getattr(job, f)
+        if v is not None or f in ("review", "started_at", "finished_at", "heartbeat_at"):
+            setattr(rec, f, list(v) if isinstance(v, list) else v)
+    return rec
+
+
+def apply(rec: JobRecord, job: Job) -> None:
+    for f in _RECORD_FIELDS:
+        v = getattr(rec, f)
+        setattr(job, f, list(v) if isinstance(v, list) else v)
+
+
+@dataclass
+class Limits:
+    enabled: bool
+    max_steps: int
+    timeout_s: int
+    max_attempts: int
+    qa: bool
+
+    def as_dict(self) -> dict:
+        return dict(self.__dict__)
+
+
+async def limits_for(db: AsyncSession, agent: str) -> Limits:
+    d = AGENTS[agent]
+    row = await db.scalar(select(AgentSetting).where(AgentSetting.agent == agent))
+    return Limits(
+        enabled=row.enabled if row else True,
+        max_steps=min(row.max_steps or d.max_steps, CAP_STEPS) if row else min(d.max_steps, CAP_STEPS),
+        timeout_s=min((row.timeout_s if row and row.timeout_s else DEFAULT_TIMEOUT), CAP_TIMEOUT),
+        max_attempts=min((row.max_attempts if row and row.max_attempts else DEFAULT_ATTEMPTS), CAP_ATTEMPTS),
+        qa=row.qa if row else agent != "qa",   # QA-agenten anmelder ikke sig selv
+    )
+
+
+async def recover_stale(db: AsyncSession) -> int:
+    """Genoptag/afslut jobs hvis proces døde (fx en serverless-instans der blev lukket midt i et job)."""
+    n = 0
+    for job in (await db.scalars(select(Job).where(Job.status.in_(S.ACTIVE)))).all():
+        rec = to_record(job)
+        if recover(rec):
+            apply(rec, job)
+            n += 1
+    if n:
+        await db.commit()
+    return n
+
+
+async def approval_feedback(db: AsyncSession, ids: list[int]) -> str:
+    if not ids:
+        return ""
+    rows = (await db.scalars(select(Approval).where(Approval.id.in_(ids)))).all()
+    lines = [f"- #{a.id} {a.summary}: {a.status}" + (f" → {str(a.result)[:300]}" if a.result else "") for a in rows]
+    return "Status for de handlinger du bad om godkendelse til:\n" + "\n".join(lines) + "\nFortsæt opgaven ud fra dette."
+
+
+async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
+    """Kører et job i kø til ende (eller til det venter på godkendelse). Kontrol-sessionen gemmer tilstanden;
+    hvert forsøg får sin egen arbejds-session, så en timeout midt i et databasekald ikke ødelægger jobbets tilstand."""
+    from app.services.assistant import approval_requester, auditor, load_policy
+    from app.tools.framework import ToolContext
+    from app.tools.framework import registry as tools
+
+    async with user_session(SessionLocal, user_id) as ctl:
+        job = await ctl.get(Job, job_id)
+        if job is None:
+            raise LookupError("Jobbet findes ikke")
+        rec = to_record(job)
+
+        async def persist(r: JobRecord) -> None:
+            apply(r, job)
+            await ctl.commit()
+
+        async def cancel_requested() -> bool:
+            return bool(await ctl.scalar(select(Job.cancel_requested).where(Job.id == job_id)))
+
+        async def runner(r: JobRecord, fb: str, should_stop, on_step) -> RunOutput:
+            agent = AGENTS[r.agent]
+            async with user_session(SessionLocal, user_id) as work:
+                lim = await limits_for(work, r.agent)
+                policy = await load_policy(work)
+                ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work,
+                                  request_approval=approval_requester(work), audit=auditor(work))
+                memory_block = ""
+                try:
+                    from app.memory.service import memory_service
+                    memory_block = await memory_service.context_block(work, r.goal)
+                except Exception as e:  # noqa: BLE001
+                    log.info("Hukommelse utilgængelig for job %s: %s", job_id, e)
+                task = r.goal if not fb else f"{r.goal}\n\n{fb}"
+                res = await run_agent(agent, task, [], ctx, tools, llm_factory(work, r.agent), memory_block, None,
+                                      policy.disabled_tools, max_steps=lim.max_steps, should_stop=should_stop,
+                                      on_step=on_step)
+                return RunOutput(res.text, res.steps, res.pending_approvals)
+
+        async def reviewer(goal: str, result: str, steps: list[dict]):
+            async with user_session(SessionLocal, user_id) as work:
+                return await review(llm_factory(work, "qa"), goal, result, steps)
+
+        await JobEngine(runner, reviewer, persist, cancel_requested).run(rec, feedback)
+        await ctl.refresh(job)
+        return job
+
+
+def job_dict(j: Job, full: bool = True) -> dict:
+    d = {"id": j.id, "goal": j.goal, "agent": j.agent, "status": j.status, "attempts": j.attempts,
+         "max_attempts": j.max_attempts, "result": j.result, "error": j.error, "review": j.review,
+         "pending_approvals": j.pending_approvals or [], "cancel_requested": j.cancel_requested,
+         "created_at": j.created_at, "started_at": j.started_at, "finished_at": j.finished_at,
+         "terminal": j.status in S.TERMINAL}
+    if full:
+        d.update(steps=j.steps or [], log=j.log or [], timeout_s=j.timeout_s, qa=j.qa)
+    return d
+
+
+async def metrics(db: AsyncSession) -> dict[str, dict]:
+    """Rigtige tal fra brugerens egne jobs (seneste 1000). Ingen jobs → ingen tal."""
+    rows = (await db.scalars(select(Job).order_by(Job.id.desc()).limit(1000))).all()
+    out: dict[str, dict] = {}
+    for j in rows:
+        m = out.setdefault(j.agent, {"jobs": 0, "succeeded": 0, "failed": 0, "running": 0, "_dur": [], "_att": []})
+        m["jobs"] += 1
+        if j.status == S.SUCCEEDED:
+            m["succeeded"] += 1
+        elif j.status in S.TERMINAL:
+            m["failed"] += 1
+        else:
+            m["running"] += 1
+        if j.started_at and j.finished_at:
+            m["_dur"].append((j.finished_at - j.started_at).total_seconds())
+        m["_att"].append(j.attempts)
+    for m in out.values():
+        dur, att = m.pop("_dur"), m.pop("_att")
+        done = m["succeeded"] + m["failed"]
+        m["success_rate"] = round(m["succeeded"] / done, 3) if done else None
+        m["avg_seconds"] = round(sum(dur) / len(dur), 1) if dur else None
+        m["avg_attempts"] = round(sum(att) / len(att), 2) if att else None
+    return out
+
+
+def current_user_id(db: AsyncSession) -> int:
+    uid = tenant_of(db)
+    if uid is None:
+        raise PermissionError("Ingen bruger")
+    return uid
