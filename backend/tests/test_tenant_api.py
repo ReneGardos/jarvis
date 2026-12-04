@@ -33,6 +33,7 @@ os.environ["JARVIS_MASTER_KEY"] = Fernet.generate_key().decode()
 from app.db.models import Base, Conversation, Project, Task, User  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.db.tenant import TenantViolation, system_session, user_session  # noqa: E402
+from app.core.ratelimit import DEFAULT_WINDOW  # noqa: E402
 from app.main import app, bootstrap  # noqa: E402
 
 if engine.url.get_backend_name() == "sqlite":
@@ -77,6 +78,7 @@ async def make_users():
 
 @pytest.fixture()
 def users():
+    DEFAULT_WINDOW.hits.clear()  # rate limiteren er aktiv i testene; hvert scenarie starter med et tomt vindue
     run(_reset())
     return run(make_users())
 
@@ -269,4 +271,14 @@ def test_ownership_cannot_be_transferred(users):
             p.user_id = b.id
             with pytest.raises(TenantViolation):
                 await sa.flush()
+    run(scenario())
+
+
+def test_login_rate_limit_is_active(users):
+    async def scenario():
+        DEFAULT_WINDOW.hits.clear()
+        async with client() as c:
+            codes = [(await c.post("/api/auth/login", json={"email": "a@jarvis.test", "password": "Forkert-123456"})).status_code
+                     for _ in range(11)]
+            assert codes[:10] == [401] * 10 and codes[10] == 429
     run(scenario())

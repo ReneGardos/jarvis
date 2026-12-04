@@ -21,7 +21,7 @@ def call(mw, path, method="POST", ip="1.1.1.1"):
 
 
 def test_login_is_limited_per_ip():
-    mw = RateLimitMiddleware(ok_app)
+    mw = RateLimitMiddleware(ok_app, window=SlidingWindow())
     for _ in range(10):
         assert call(mw, "/api/auth/login")[0] == 200
     status, headers = call(mw, "/api/auth/login")
