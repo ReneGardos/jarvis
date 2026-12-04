@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
@@ -57,12 +58,15 @@ async def run_agent(agent: AgentDef, user_msg: str, history: list[dict], ctx: To
         if name not in allowed:
             result = {"ok": False, "error": f"Værktøjet {name} er ikke tilgængeligt for denne agent"}
         else:
+            t0 = time.perf_counter()
             result = await tools.execute(ctx, name, args)
+            result.setdefault("_ms", round((time.perf_counter() - t0) * 1000))
         if result.get("pending_approval"):
             approvals.append(result["pending_approval"])
             if emit:
                 await emit(Event("approval", {"id": result["pending_approval"], "tool": name, "args": args}))
-        step = {"tool": name, "args": args, "ok": result.get("ok"), "error": result.get("error")}
+        step = {"tool": name, "args": args, "ok": result.get("ok"), "error": result.get("error"),
+                "ms": result.get("_ms", 0), **({"approval": result["pending_approval"]} if result.get("pending_approval") else {})}
         steps.append(step)
         if on_step:
             await on_step(step)

@@ -537,3 +537,19 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .pe-hint { font-size: 12.5px; margin: 10px 0 0; }
 @media (prefers-reduced-motion: reduce) { .pe-hit { transition: none; } }
 .pe-layers label { text-transform: none; letter-spacing: normal; font-weight: 400; }
+
+/* ---------- Agent-sporing (vandfald) ---------- */
+.trace { display: grid; gap: 3px; margin: 6px 0 12px; }
+.tr { display: grid; grid-template-columns: minmax(90px, 32%) 1fr 58px; gap: 8px; align-items: center; font-size: 12px; }
+.tr-label { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr.llm .tr-label { color: var(--muted); }
+.tr-track { position: relative; height: 10px; background: var(--panel2); border-radius: 3px; }
+.tr-bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); min-width: 2px; }
+.tr.llm .tr-bar { background: color-mix(in srgb, var(--accent) 45%, var(--panel3)); }
+.tr.bad .tr-bar { background: var(--bad); }
+.tr-ms { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tr-err { font-size: 11.5px; color: var(--bad); margin: -1px 0 4px; padding-left: 4px; }
+.job-usage { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin: 4px 0 10px; }
+.job-usage b { color: var(--text); font-variant-numeric: tabular-nums; }
+.appr { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 13px; }
+.ac-metrics { flex-wrap: wrap; }

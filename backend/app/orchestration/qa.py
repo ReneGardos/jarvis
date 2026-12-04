@@ -34,6 +34,7 @@ class Verdict:
 
 
 def steps_digest(steps: list[dict], limit: int = 30) -> str:
+    steps = [s for s in steps if s.get("kind") != "llm"]
     if not steps:
         return "(ingen værktøjer brugt)"
     lines = []

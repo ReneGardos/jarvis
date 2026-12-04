@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.definitions import AGENTS
 from app.agents.runtime import run_agent
-from app.db.models import AgentSetting, Approval, Job
+from app.db.models import AgentSetting, Approval, Job, UsageRecord
 from app.db.session import SessionLocal
 from app.db.tenant import tenant_of, user_session
 from app.orchestration import states as S
@@ -32,6 +32,35 @@ def _default_llm_factory(db: AsyncSession, agent: str):
 llm_factory = _default_llm_factory
 
 _RECORD_FIELDS = [f.name for f in fields(JobRecord) if f.name != "id"]
+
+
+def traced(llm, on_span, label: str):
+    """Pakker et modelkald ind, så varighed og fejl kommer med i jobbets sporing."""
+    import time
+
+    async def call(messages, tier, json_mode):
+        t0 = time.perf_counter()
+        ok, err = True, None
+        try:
+            return await llm(messages, tier, json_mode)
+        except Exception as e:
+            ok, err = False, f"{type(e).__name__}: {str(e)[:200]}"
+            raise
+        finally:
+            await on_span({"kind": "llm", "tool": label, "tier": tier, "ok": ok, "error": err,
+                           "ms": round((time.perf_counter() - t0) * 1000)})
+    return call
+
+
+async def job_usage(db: AsyncSession, job_id: int) -> dict:
+    from sqlalchemy import func
+    row = (await db.execute(select(func.count(), func.coalesce(func.sum(UsageRecord.tokens_in), 0),
+                                   func.coalesce(func.sum(UsageRecord.tokens_out), 0),
+                                   func.coalesce(func.sum(UsageRecord.cost_dkk), 0.0))
+                            .where(UsageRecord.job_id == job_id))).one()
+    models = (await db.scalars(select(UsageRecord.model).where(UsageRecord.job_id == job_id).distinct())).all()
+    return {"calls": row[0], "tokens_in": int(row[1]), "tokens_out": int(row[2]), "cost_dkk": round(float(row[3]), 4),
+            "models": list(models)}
 
 
 def to_record(job: Job) -> JobRecord:
@@ -117,6 +146,7 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
         async def runner(r: JobRecord, fb: str, should_stop, on_step) -> RunOutput:
             agent = AGENTS[r.agent]
             async with user_session(SessionLocal, user_id) as work:
+                work.info["job_id"] = job_id
                 lim = await limits_for(work, r.agent)
                 policy = await load_policy(work)
                 ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work,
@@ -128,14 +158,19 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 except Exception as e:  # noqa: BLE001
                     log.info("Hukommelse utilgængelig for job %s: %s", job_id, e)
                 task = r.goal if not fb else f"{r.goal}\n\n{fb}"
-                res = await run_agent(agent, task, [], ctx, tools, llm_factory(work, r.agent), memory_block, None,
+                res = await run_agent(agent, task, [], ctx, tools, traced(llm_factory(work, r.agent), on_step, r.agent),
+                                      memory_block, None,
                                       policy.disabled_tools, max_steps=lim.max_steps, should_stop=should_stop,
                                       on_step=on_step)
                 return RunOutput(res.text, res.steps, res.pending_approvals)
 
         async def reviewer(goal: str, result: str, steps: list[dict]):
+            async def span(step: dict) -> None:
+                rec.steps.append(step)
+                await persist(rec)
             async with user_session(SessionLocal, user_id) as work:
-                return await review(llm_factory(work, "qa"), goal, result, steps)
+                work.info["job_id"] = job_id
+                return await review(traced(llm_factory(work, "qa"), span, "qa"), goal, result, steps)
 
         await JobEngine(runner, reviewer, persist, cancel_requested).run(rec, feedback)
         await ctl.refresh(job)
@@ -169,12 +204,17 @@ async def metrics(db: AsyncSession) -> dict[str, dict]:
         if j.started_at and j.finished_at:
             m["_dur"].append((j.finished_at - j.started_at).total_seconds())
         m["_att"].append(j.attempts)
-    for m in out.values():
-        dur, att = m.pop("_dur"), m.pop("_att")
+    from sqlalchemy import func
+    costs = dict((await db.execute(select(Job.agent, func.coalesce(func.sum(UsageRecord.cost_dkk), 0.0))
+                                   .join(UsageRecord, UsageRecord.job_id == Job.id).group_by(Job.agent))).all())
+    for agent, m in out.items():
+        dur, att = sorted(m.pop("_dur")), m.pop("_att")
         done = m["succeeded"] + m["failed"]
         m["success_rate"] = round(m["succeeded"] / done, 3) if done else None
         m["avg_seconds"] = round(sum(dur) / len(dur), 1) if dur else None
+        m["p95_seconds"] = round(dur[min(len(dur) - 1, int(0.95 * len(dur)))], 1) if dur else None
         m["avg_attempts"] = round(sum(att) / len(att), 2) if att else None
+        m["cost_dkk"] = round(float(costs.get(agent, 0.0)), 4)
     return out
 
 

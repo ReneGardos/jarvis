@@ -3,7 +3,7 @@
 import { $, $$, AGENTS, allowedAgents, esc, save, state, toast } from "./core.js";
 import { SPECIALISTS } from "./manager.js";
 import { computeDashboard } from "./dashboard.js";
-import { ApiError, isConnected, jobs, JOB_STATUS, registry } from "./account.js";
+import { ApiError, approvals, isConnected, jobs, JOB_STATUS, registry } from "./account.js";
 
 let host, nav, seg = "local", open = null, busy = false;
 
@@ -108,13 +108,44 @@ function actions(j) {
   return b.join("");
 }
 
+/** Sporing som et vandfaldsdiagram: hver række er et modelkald eller værktøjskald, bredden er varigheden. */
+export function traceRows(steps) {
+  const rows = (steps || []).filter((x) => x.ms != null || x.kind === "llm");
+  const total = rows.reduce((a, x) => a + (x.ms || 0), 0) || 1;
+  let acc = 0;
+  return rows.map((x) => {
+    const r = { label: x.kind === "llm" ? `Model · ${x.tool}` : x.tool, kind: x.kind === "llm" ? "llm" : "tool", ok: x.ok !== false,
+      ms: x.ms || 0, left: (acc / total) * 100, width: Math.max(0.8, ((x.ms || 0) / total) * 100), error: x.error, approval: x.approval };
+    acc += x.ms || 0;
+    return r;
+  });
+}
+
 function detail(j) {
   const log = (j.log || []).map((x) => `<li><b>${esc((JOB_STATUS[x.to] || [x.to])[0])}</b>${x.note ? ` – ${esc(x.note)}` : ""}${x.at ? ` <small>${esc(new Date(x.at).toLocaleTimeString("da-DK"))}</small>` : ""}</li>`).join("");
-  const steps = (j.steps || []).map((s) => `<li class="${s.ok ? "" : "bad-t"}">${esc(s.tool)}${s.ok ? "" : " – " + esc(String(s.error || "fejl").slice(0, 160))}</li>`).join("");
+  const rows = traceRows(j.steps);
+  const fmt = (ms) => ms >= 1000 ? (ms / 1000).toFixed(1).replace(".", ",") + " s" : ms + " ms";
+  const trace = rows.length ? `<div class="trace" role="table" aria-label="Sporing">${rows.map((r) => `
+      <div class="tr ${r.kind} ${r.ok ? "" : "bad"}" role="row">
+        <span class="tr-label" role="cell">${esc(r.label)}${r.approval ? ` <span class="badge warn">godkendelse #${r.approval}</span>` : ""}</span>
+        <span class="tr-track" role="cell"><span class="tr-bar" style="left:${r.left.toFixed(2)}%;width:${r.width.toFixed(2)}%"></span></span>
+        <span class="tr-ms" role="cell">${fmt(r.ms)}</span>
+      </div>${r.ok ? "" : `<div class="tr-err">${esc(String(r.error || "fejl").slice(0, 200))}</div>`}`).join("")}</div>` : "";
+  const u = j.usage;
+  const usage = u ? `<div class="job-usage"><span><b>${u.calls}</b> modelkald registreret</span>
+      <span><b>${(u.tokens_in + u.tokens_out).toLocaleString("da-DK")}</b> tokens</span>
+      <span><b>${u.cost_dkk.toLocaleString("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kr.</b></span>
+      ${u.models.length ? `<span>${esc(u.models.join(", "))}</span>` : ""}</div>` : "";
+  const pend = (j.pending_approvals || []);
+  const appr = j.status === "waiting_approval" && pend.length ? `<div class="warnbox"><b>Agenten venter på din godkendelse.</b>
+      <div class="row" style="margin-top:8px">${pend.map((id) => `<span class="appr">#${id}
+        <button class="btn sm" data-appr="approve" data-aid="${id}">Godkend</button>
+        <button class="btn ghost sm" data-appr="reject" data-aid="${id}">Afvis</button></span>`).join("")}</div>
+      <div class="muted" style="font-size:12px;margin-top:6px">Når alle er besluttet, trykker du Fortsæt.</div></div>` : "";
   const rv = j.review ? `<div class="${j.review.ok ? "okbox" : "warnbox"}"><b>Kvalitetstjek:</b> ${j.review.ok ? "godkendt" : "fandt problemer"}${j.review.summary ? " – " + esc(j.review.summary) : ""}
       ${(j.review.issues || []).length ? `<ul>${j.review.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}</div>` : "";
-  return `${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}
-    ${steps ? `<div class="sub">Værktøjer</div><ul class="job-steps">${steps}</ul>` : ""}
+  return `${appr}${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}${usage}
+    ${trace ? `<div class="sub">Sporing</div>${trace}` : ""}
     <div class="sub">Forløb</div><ol class="job-log">${log}</ol>`;
 }
 
@@ -127,7 +158,9 @@ function regCard(a) {
     <div class="ac-metrics">${m ? `
       <div><b>${m.jobs}</b><small>opgaver</small></div>
       <div><b>${m.success_rate == null ? "–" : Math.round(m.success_rate * 100) + " %"}</b><small>lykkedes</small></div>
-      <div><b>${m.avg_seconds == null ? "–" : m.avg_seconds + " s"}</b><small>gns. tid</small></div>` : `<small class="muted">Ingen opgaver endnu</small>`}</div>
+      <div><b>${m.avg_seconds == null ? "–" : m.avg_seconds + " s"}</b><small>gns. tid</small></div>
+      <div><b>${m.p95_seconds == null ? "–" : m.p95_seconds + " s"}</b><small>95 % under</small></div>
+      <div><b>${(m.cost_dkk || 0).toLocaleString("da-DK", { maximumFractionDigits: 2 })} kr.</b><small>forbrug</small></div>` : `<small class="muted">Ingen opgaver endnu</small>`}</div>
     <details><summary>Grænser</summary>
       <form class="limits" data-key="${a.key}">
         <label><input type="checkbox" name="enabled" ${l.enabled ? "checked" : ""} ${a.platform_enabled ? "" : "disabled"}/> Aktiv</label>
@@ -148,6 +181,18 @@ async function act(fn, okMsg) {
   finally { busy = false; }
 }
 
+async function showDetail(id) {
+  const j = await act(() => jobs.get(id));
+  const el = $(`#jd-${id}`);
+  if (!j || !el) return;
+  el.innerHTML = detail(j);
+  el.querySelectorAll("[data-appr]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    const ok = await act(() => approvals[b.dataset.appr](+b.dataset.aid), b.dataset.appr === "approve" ? "Godkendt og udført" : "Afvist");
+    if (ok) b.closest(".appr").innerHTML = `#${b.dataset.aid} ${b.dataset.appr === "approve" ? "godkendt" : "afvist"}`;
+  }));
+}
+
 function wireServer() {
   $("#jobForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -157,18 +202,19 @@ function wireServer() {
     btn.disabled = true; btn.textContent = "Agenten arbejder…";
     const j = await act(() => jobs.create(goal, agent));
     if (j) { open = j.id; toast(`Opgave ${(JOB_STATUS[j.status] || [j.status])[0].toLowerCase()}`); }
-    server();
+    await server();
+    if (j) await showDetail(j.id);
   };
   $$("[data-open]", host).forEach((b) => (b.onclick = async () => {
     const id = +b.dataset.open; open = open === id ? null : id;
     await server();
-    if (open) { const j = await act(() => jobs.get(open)); const el = $(`#jd-${open}`); if (j && el) el.innerHTML = detail(j); }
+    if (open) await showDetail(open);
   }));
   $$("[data-act]", host).forEach((b) => (b.onclick = async () => {
     const id = +b.dataset.id, a = b.dataset.act;
     b.disabled = true; if (a !== "cancel") b.textContent = "Arbejder…";
     await act(() => jobs[a](id));
-    open = id; server();
+    open = id; await server(); await showDetail(id);
   }));
   $$("form.limits", host).forEach((f) => (f.onsubmit = async (e) => {
     e.preventDefault();

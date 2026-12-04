@@ -275,6 +275,8 @@ class UsageRecord(Owned, Base):
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     cost_dkk: Mapped[float] = mapped_column(Float, default=0.0)
     agent: Mapped[str] = mapped_column(String(50), default="")
+    # 3.0: forbrug knyttet til en agent-opgave (sporing af tokens og pris pr. opgave)
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
 
 
 # ---------- Automatisering ----------

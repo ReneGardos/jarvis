@@ -19,6 +19,29 @@ class JobCancelled(Exception):
     pass
 
 
+class LoopDetected(Exception):
+    """Agenten kalder det samme værktøj med de samme argumenter igen og igen – stop i stedet for at brænde tid af."""
+
+
+LOOP_LIMIT = 3
+
+
+def _step_key(step: dict) -> str:
+    import json
+    return step.get("tool", "") + "|" + json.dumps(step.get("args", {}), sort_keys=True, default=str)[:500]
+
+
+def progress_feedback(steps: list[dict]) -> str:
+    """Til et job der blev afbrudt: fortæl agenten hvad der allerede er gjort, så den ikke gentager det
+    (samme idé som 'durable execution' – udført arbejde bevares)."""
+    done = [s for s in steps if s.get("tool") and s.get("kind") != "llm" and s.get("ok")]
+    if not done:
+        return ""
+    lines = [f"- {s['tool']}({', '.join(f'{k}={str(v)[:60]}' for k, v in (s.get('args') or {}).items())})" for s in done[-15:]]
+    return ("Opgaven blev afbrudt og genoptages. Disse trin er allerede udført med succes – gentag dem ikke, "
+            "fortsæt derfra:\n" + "\n".join(lines))
+
+
 @dataclass
 class RunOutput:
     text: str
@@ -81,6 +104,8 @@ class JobEngine:
             return rec
         rec.started_at = rec.started_at or now()
         rec.finished_at = None
+        if not feedback and rec.steps:
+            feedback = progress_feedback(rec.steps)
         await self._to(rec, S.RUNNING)
         while True:
             rec.attempts += 1
@@ -90,14 +115,23 @@ class JobEngine:
                 return await self.cancel_requested()
 
             async def on_step(step: dict) -> None:
+                step.setdefault("at", now().isoformat())
                 rec.steps.append(step)
                 rec.heartbeat_at = now()
                 await self.persist(rec)
+                if step.get("kind") != "llm":
+                    key = _step_key(step)
+                    if sum(1 for s in rec.steps if s.get("kind") != "llm" and _step_key(s) == key) >= LOOP_LIMIT:
+                        raise LoopDetected(f"Agenten gentog {step.get('tool')} med de samme argumenter {LOOP_LIMIT} gange")
 
             try:
                 out = await asyncio.wait_for(self.runner(rec, feedback, should_stop, on_step), timeout=rec.timeout_s)
             except JobCancelled:
                 await self._to(rec, S.CANCELLED, "annulleret af brugeren")
+                return rec
+            except LoopDetected as e:            # et nyt forsøg ville gentage løkken – stop ærligt
+                rec.error = str(e)
+                await self._to(rec, S.FAILED, rec.error)
                 return rec
             except (asyncio.TimeoutError, TimeoutError):
                 rec.error = f"Tidsgrænsen på {rec.timeout_s} s blev overskredet (forsøg {rec.attempts})"
