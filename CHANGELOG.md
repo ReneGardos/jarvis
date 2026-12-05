@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.9 – Plantegninger, boliganalyse, rengøringsdrift og en app du selv indretter
+
+- **Plantegning direkte i chatten:** “tegn et hus på 12×9 m med køkken-alrum, stue, 3 værelser, bad og bryggers” giver en rigtig plantegning i svaret – ingen omvej til en anden side. Ny plan-motor (`lite/floorplan.js`): rum, vægge, døre, vinduer efter BR18's 10 %-regel, møbler, målkæder, nordpil, målestok og rumskema. Sprogmodellen bestemmer aldrig geometrien.
+- **Ret med ord:** “gør stuen større”, “tilføj et kontor”, “fjern toilettet”, “huset skal være 14×9 m”. Rumgenkendelse virker også på håndtegnede planer. SVG/print på Tegning-siden.
+- **Bolig & investering:** adresse → bebyggelsesprocent (lokalplan/kommuneplan), ledig byggeret, tilbygning (pris, merværdi, gevinst), handler, m²-pris og prisudvikling; postnummer → købscases. Kilder: Adressevælger, Plandata.dk, Boligsiden (Boliga som reserve). Endpoints `POST /api/property/analyze`, `GET /api/property/market`.
+- **Rengøring:** faste aftaler med automatisk planlægning og månedsfaktura, stempling og løn med overtid, kvalitetskontrol med fotos og kunderapport, rentabilitet pr. kunde. Også fra chatten.
+- **Tilpas appen:** “Tilpas” i Værktøjer (eller hold på bundmenuen): træk knapper, faner og kort, skjul, og lav egne genveje.
+- **Agenter:** uafhængige trin kører samtidig; fejlede trin genplanlægges automatisk.
+
 ## 3.8 – Som de store AI-assistenter
 
 - **Rigtig websøgning med kilder:** Research-tilstanden og chatten bruger nu serverens websøgning (Groq Compound) med links til kilderne, i stedet for kun Wikipedia. Jarvis kan også selv søge, når svaret kræver aktuelle oplysninger (`web_search`). Wikipedia bruges som reserve. Nyt endpoint: `GET /api/search`.
