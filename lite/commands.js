@@ -75,7 +75,11 @@ function mkDate(now, day, month, year) {
  * Tolker en sætning til en lynkommando. Ren funktion: returnerer { type, ... } eller null (= send til AI).
  * shortcuts: [{ id, trigger, steps:[{cmd}|{tool,args}], learned }]
  */
-export function parse(text, { shortcuts = [], now = new Date() } = {}) {
+const DRAW_RE = /\b(?:plantegning|plan-?tegning|grundplan|planløsning)(?:en|er)?\b|\b(?:tegn|tegne|lav|lave|design|designe)\s+(?:mig\s+|lige\s+)?(?:en\s+|et\s+)?(?:tegning\s+(?:af|over|til)\s+(?:et\s+|en\s+|mit\s+)?)?(?:hus|bolig|villa|parcelhus|sommerhus|anneks|rækkehus|typehus)\b/;
+const PLAN_EDIT_RE = /^(?:gør|lav|tilføj|fjern|slet|udvid|giv)\b|\b(?:større|mindre|bredere|smallere)\b/;
+const PLAN_ROOM_RE = /(stue|køkken|alrum|værelse|soveværelse|bad|toilet|bryggers|entré|entre|kontor|walk-?in|garage|teknikrum|huset)/;
+
+export function parse(text, { shortcuts = [], now = new Date(), hasPlan = false } = {}) {
   const raw = String(text || "").trim();
   const t = norm(raw);
   if (!t || t.length > 300) return null;
@@ -87,6 +91,10 @@ export function parse(text, { shortcuts = [], now = new Date() } = {}) {
     const v = VIEWS[m[1]];
     return v ? { type: "open", view: v } : null;
   }
+  // Tegning direkte i chatten (plan-motoren, ingen AI nødvendig)
+  if (DRAW_RE.test(t) && !/^(?:åbn|vis|gå til)\s+(?:min\s+)?tegning(?:en)?$/.test(t)) return { type: "draw", prompt: raw };
+  if (hasPlan && PLAN_EDIT_RE.test(t) && PLAN_ROOM_RE.test(t)) return { type: "drawEdit", prompt: raw };
+  if (hasPlan && /^(?:huset|tegningen|planen)\s+skal\s+(?:være|vaere)\s+\d/.test(t)) return { type: "drawEdit", prompt: raw };
   if ((m = raw.match(/^(?:ny opgave|opret (?:en )?opgave|tilføj (?:en )?opgave|husk mig på at|mind mig om at|mind mig om)\s*:?\s+(.+)$/i))) {
     const { due, rest } = parseDue(m[1], now);
     const title = rest.replace(/^(at|om)\s+/i, "").trim();
@@ -175,6 +183,11 @@ export async function execute(cmd, deps) {
       const d = computeDashboard(state);
       const h = headline(d, (state.settings.profile?.navn || "").split(" ")[0], new Date().getHours());
       return { reply: `${h.lead} ${h.body}` };
+    }
+    case "draw": case "drawEdit": {
+      const ui = await import("./cad-ui.js");
+      try { const r = cmd.type === "draw" ? await ui.drawFromText(cmd.prompt) : await ui.editPlanFromText(cmd.prompt); return { reply: r.text, html: r.html, openPage: "tegning" }; }
+      catch (e) { return { reply: "Jeg kunne ikke tegne den: " + (e.message || e) }; }
     }
     case "shortcut":
       return runShortcut(cmd.shortcut, deps);

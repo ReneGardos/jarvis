@@ -746,3 +746,11 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .pg-ai { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .pg-ai input { flex: 1; min-width: 200px; }
 @media (max-width: 767px) { .followups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .followups .starter { flex: none; } }
+
+/* Plantegning (plan-motoren) */
+.plan-card svg { width: 100%; height: auto; border: 1px solid var(--line, #2a2f3a); }
+.plan-card .room-table, .room-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; display: table; }
+.room-table th, .room-table td { padding: 4px 6px; border-bottom: 1px solid var(--line, #2a2f3a); text-align: left; }
+.room-table tfoot td { border-bottom: 0; }
+.plan-rooms summary { cursor: pointer; font-size: 13px; margin-top: 8px; color: var(--muted, #9aa); }
+.content.rich { margin-top: 8px; }

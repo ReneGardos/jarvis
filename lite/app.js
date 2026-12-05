@@ -506,13 +506,13 @@ function renderChat() {
     text = text.trim();
     if (!text) return;
     // Lynkommandoer og genveje: udføres med det samme uden AI (gratis, virker også offline)
-    const cmd = parseCommand(text, { shortcuts: state.settings.shortcuts || [] });
+    const cmd = parseCommand(text, { shortcuts: state.settings.shortcuts || [], hasPlan: !!state.settings.cadModel?.meta?.spec });
     if (cmd) {
       input.value = ""; input.style.height = "auto";
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
       if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
       const r = await execCommand(cmd, commandDeps());
-      conv.messages.push({ role: "assistant", content: r.reply, ts: Date.now(), instant: true });
+      conv.messages.push({ role: "assistant", content: r.reply, ts: Date.now(), instant: true, ...(r.html ? { html: r.html, openPage: r.openPage } : {}) });
       save("conversations");
       if (cmd.type !== "open") { draw(); window.scrollTo(0, document.body.scrollHeight); }
       return;
@@ -612,6 +612,7 @@ function bubble(m, i, conv) {
   m.ctl ||= {};
   const isLast = i === conv.messages.length - 1;
   el.innerHTML = `<div class="content">${md(stripActions(m.content)) || "…"}</div>
+    ${m.html ? `<div class="content rich">${m.html}${m.openPage ? `<div class="row" style="margin-top:8px"><button class="btn sub sm" data-gopage="${esc(m.openPage)}" type="button">Åbn i Tegning (redigér, 3D, eksport)</button></div>` : ""}</div>` : ""}
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
         : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}">Udfør</button>`}</div>`).join("")}

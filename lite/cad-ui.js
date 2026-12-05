@@ -4,6 +4,7 @@ import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA,
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
+import { applyEdit, layoutPlan, parseProgram, planFromText, planSVG, planSummary, programFromAI, PROGRAM_PROMPT, roomTableHTML } from "./floorplan.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
 let model = null, view3d = null, editor = null, slowTimer = null;
@@ -20,14 +21,14 @@ function setModel(m) { model = m; state.settings.cadModel = m; save("settings");
 export function renderDrawing(host) {
   host.innerHTML = `<div class="card">
     <h3 style="margin-top:0">Tegn med ord</h3>
-    <textarea id="cadPrompt" rows="2" placeholder="Fx: Enfamiliehus 10×8 m, 2,6 m til loft, hoveddør og to vinduer mod syd, gavltag 35°, stue, køkken, bad og et værelse"></textarea>
+    <textarea id="cadPrompt" rows="2" placeholder="Fx: Hus 14×9 m med køkken-alrum, stue, soveværelse, 2 værelser, bad, toilet og bryggers, saddeltag 30°"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" id="cadGen">Lav tegning</button>
       <button class="btn sub" id="cadPhoto">📷 Foto → tegning</button>
       <button class="btn sub" id="cadDemo">Indsæt demohus</button>
       <button class="btn ghost" id="cadEdit">Redigér mål</button></div>
     <input type="file" id="cadPhotoFile" accept="image/*" style="display:none">
     <div id="cadMsg" class="muted" style="margin-top:6px"></div>
-    <div class="row" style="margin-top:12px"><input id="cadEditReq" class="grow" placeholder="Ret med ord: fx 'flyt væggen 40 cm', 'gør 2 m bredere', 'taghældning 35°', 'tilføj et vindue mod syd'" /><button class="btn sub" id="cadEditGo">Ret</button></div>
+    <div class="row" style="margin-top:12px"><input id="cadEditReq" class="grow" placeholder="Ret med ord: fx 'gør stuen større', 'tilføj et kontor', 'huset skal være 14×9 m', 'taghældning 35°'" /><button class="btn sub" id="cadEditGo">Ret</button></div>
     <div id="cadEditMsg" class="muted" style="margin-top:6px"></div>
   </div>
   <div class="card">
@@ -38,7 +39,10 @@ export function renderDrawing(host) {
     <div id="cadProject" style="margin-top:8px"></div>
   </div>
   <div id="cadEditor"></div>
-  <div class="card"><div class="row"><b class="grow">2D plantegning</b>
+  <div class="card"><div class="row"><b class="grow">Plantegning</b>
+    <button class="btn sub sm" id="planSvgDl">⬇ SVG</button><button class="btn sub sm" id="planPrint">Print / PDF</button></div>
+    <div id="planPresent" style="margin-top:8px"></div></div>
+  <div class="card"><div class="row"><b class="grow">Redigér plan</b>
     <button class="btn sub sm" id="print2d">Print / PDF (A3)</button></div>
     <div id="planEditor"></div></div>
   <div class="card"><div class="row"><b class="grow">3D-model</b><span class="muted">træk for at dreje</span></div>
@@ -69,11 +73,17 @@ export function renderDrawing(host) {
   $("#cadGen").onclick = aiGenerate;
   $("#cadPhoto").onclick = () => $("#cadPhotoFile").click();
   $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) photoToCad(f); e.target.value = ""; };
-  $("#cadEditGo").onclick = aiEdit;
+  $("#cadEditGo").onclick = async () => {
+    const t = $("#cadEditReq").value.trim();
+    if (t && getModel()?.meta?.spec) { const r = await editPlanFromText(t); $("#cadEditMsg").textContent = r.ok ? "✓ " + r.text : r.text; if (r.ok) { model = state.settings.cadModel; refresh(); } return; }
+    aiEdit();
+  };
   $("#projGo").onclick = runProject;
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
-  $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") aiEdit(); });
+  $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#cadEditGo").click(); });
   $("#print2d").onclick = () => printPlan(getModel());
+  $("#planSvgDl").onclick = () => download("plantegning.svg", planSVG(getModel()), "image/svg+xml");
+  $("#planPrint").onclick = () => printSVG(getModel());
   $("#secAxis").onclick = () => { secAxis = (secAxis === "x") ? "y" : (secAxis === "y") ? "x" : (section(getModel()).axis === "x" ? "y" : "x"); renderSection(getModel()); };
   host.addEventListener("click", (e) => {
     const fb = e.target.closest("[data-fac]");
@@ -149,6 +159,7 @@ function refresh(fromEditor = false) {
   const v = validateModel(m);
   if (!fromEditor && editor) editor.external(m);
   drawPlan(m);
+  const pp = $("#planPresent"); if (pp) pp.innerHTML = planCardHTML(m);
   // 3D, facader og snit er tunge: saml hurtige redigeringer til én opdatering
   clearTimeout(slowTimer);
   slowTimer = setTimeout(() => { const cur = getModel(); draw3d(cur); renderFacades(cur); renderSection(cur); }, fromEditor ? 350 : 0);
@@ -171,34 +182,60 @@ function refresh(fromEditor = false) {
 }
 
 // ---------------- AI → model ----------------
-/** Bruges af chatten: tegn ud fra en beskrivelse og gem som aktuel tegning. Returnerer { ok, text }. */
+/** Tegn en plan ud fra en beskrivelse. Geometrien laves deterministisk af plan-motoren; AI'en hjælper kun med at forstå rumprogrammet. */
+export async function planFromPrompt(prompt) {
+  const text = String(prompt || "").slice(0, 2000);
+  let ai = null;
+  if (!parseProgram(text).rooms.length && aiReady()) {
+    try { ai = programFromAI(await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: text }], { temperature: 0.1, max_tokens: 600, json: true })); } catch { ai = null; }
+  }
+  const m = planFromText(text, ai);
+  m.meta.prompt = text;
+  return m;
+}
+
+/** HTML-kort med plantegning, rumskema og noter (bruges i chatten og på Tegning-siden). */
+export function planCardHTML(m, { compact = false } = {}) {
+  const notes = (m.meta?.notes || []).map((n) => `<div class="muted" style="font-size:12px">• ${esc(n)}</div>`).join("");
+  return `<div class="plan-card">${planSVG(m, { title: "Plantegning" })}
+    ${compact ? `<details class="plan-rooms"><summary>Rumskema</summary>${roomTableHTML(m)}</details>` : roomTableHTML(m)}${notes}</div>`;
+}
+
+/** Bruges af chatten: tegn ud fra en beskrivelse, gem som aktuel tegning og returnér tegningen direkte. */
 export async function drawFromText(prompt) {
-  const raw = await generate([{ role: "system", content: SCHEMA }, { role: "user", content: String(prompt).slice(0, 2000) }], { temperature: 0.2, max_tokens: 2500, json: true });
-  const m = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
-  if (!m.walls?.length) throw new Error("Tegningen manglede vægge – beskriv rum og mål tydeligere");
-  m.wallHeight ||= 2600; m.slab ??= true;
+  const m = await planFromPrompt(prompt);
   const v = validateModel(m);
   setModel(m);
-  const e = estimate(m), b = bounds(m);
+  const s = planSummary(m), e = estimate(m);
   const dk = (n) => String(n).replace(".", ",");
-  return { ok: true, text: `Tegningen er klar: ${dk((b.w / 1000).toFixed(1))} × ${dk((b.d / 1000).toFixed(1))} m, bebygget areal ${dk(e.footprintArea)} m², tag ${dk(e.roofArea)} m², ${e.windows} vinduer og ${e.doors} døre.${v.ok ? "" : " Tjek advarslerne i Tegning."}` };
+  return { ok: true, html: planCardHTML(m, { compact: true }),
+    text: `Plantegning: ${dk((s.width / 1000).toFixed(1))} × ${dk((s.depth / 1000).toFixed(1))} m, bebygget ${dk(s.gross)} m², netto ${dk(s.net)} m² fordelt på ${s.rooms.length} rum · ${e.windows} vinduer og ${e.doors} døre.${v.ok ? "" : " Tjek advarslerne i Tegning."} Sig til, hvis noget skal ændres (fx "gør stuen større" eller "tilføj et kontor").` };
+}
+
+/** Ret den aktuelle plan med ord ("gør stuen større", "tilføj et kontor"). */
+export async function editPlanFromText(text) {
+  const cur = getModel();
+  const spec = cur?.meta?.spec;
+  if (!spec) return drawFromText(text);
+  const { program, changes } = applyEdit(spec, text);
+  if (!changes.length) return { ok: false, text: "Jeg forstod ikke ændringen. Prøv fx “gør stuen større”, “tilføj et kontor”, “fjern toilettet” eller “huset skal være 14×9 m”." };
+  const m = layoutPlan(program); m.meta.prompt = (cur.meta.prompt || "") + " · " + text;
+  setModel(m);
+  const s = planSummary(m), dk = (n) => String(n).replace(".", ",");
+  return { ok: true, html: planCardHTML(m, { compact: true }), text: `Rettet (${changes.join(", ")}): ${dk((s.width / 1000).toFixed(1))} × ${dk((s.depth / 1000).toFixed(1))} m, netto ${dk(s.net)} m².` };
 }
 
 async function aiGenerate() {
   const prompt = $("#cadPrompt").value.trim();
   if (!prompt) return;
-  if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
   $("#cadMsg").textContent = "Tegner…";
   try {
-    const raw = await generate([{ role: "system", content: SCHEMA }, { role: "user", content: prompt }], { temperature: 0.2, max_tokens: 2500, json: true });
-    const m = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
-    if (!m.walls?.length) throw new Error("Modellen manglede vægge – prøv at beskrive rummene tydeligere");
-    m.wallHeight ||= 2600; m.slab ??= true;
+    const m = await planFromPrompt(prompt);
     const v = validateModel(m);
     setModel(m); refresh();
-    $("#cadMsg").textContent = v.ok ? "✓ Tegning klar. Tjek mål og ret efter behov." : "Tegning lavet, men tjek fejlene nedenfor.";
+    $("#cadMsg").textContent = v.ok ? "✓ Plantegning klar – ret med ord, eller træk i væggene i editoren." : "Tegning lavet, men tjek fejlene nedenfor.";
   } catch (e) {
-    $("#cadMsg").textContent = "⚠️ " + e.message + " (små modeller kan have svært ved komplekse huse – prøv en simplere beskrivelse eller demohuset)";
+    $("#cadMsg").textContent = "⚠️ " + e.message;
   }
 }
 
@@ -396,6 +433,13 @@ function drawPlan(m, canvas = $("#plan")) {
   for (const d of L.dims) { ctx.beginPath(); ctx.moveTo(X(d.p0[0]), Y(d.p0[1])); ctx.lineTo(X(d.p1[0]), Y(d.p1[1])); ctx.stroke(); ctx.fillText(d.txt, X(d.mid[0]), Y(d.mid[1]) + (d.dir === "h" ? 14 : 0)); }
   ctx.fillStyle = "#222"; ctx.font = "13px system-ui";
   for (const t of L.text) ctx.fillText(t.text, X(t.x), Y(t.y));
+}
+
+function printSVG(m) {
+  const w = window.open("", "_blank");
+  if (!w) return toast("Tillad pop op for at printe");
+  w.document.write(`<!doctype html><title>Plantegning</title><style>@page{size:A4 landscape;margin:10mm}body{margin:0}svg{width:100%;height:auto}table{font:12px system-ui;border-collapse:collapse;margin-top:8px}td,th{padding:2px 10px 2px 0;text-align:left}</style>${planSVG(m)}${roomTableHTML(m)}`);
+  w.document.close(); setTimeout(() => w.print(), 300);
 }
 
 function printPlan(m) {

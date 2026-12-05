@@ -38,7 +38,7 @@ export const ACTIONS = {
   invoice_from_jobs: { label: "Fakturér udførte opgaver", auto: false },
   invoice_status: { label: "Fakturastatus", auto: false },
   firma_overview: { label: "Firma-overblik", auto: true },
-  drawing_create: { label: "Ny tegning", auto: false },
+  drawing_create: { label: "Plantegning", auto: true },
   invoice_send: { label: "Send faktura som PDF", auto: false, server: true },
   company_set: { label: "Firmaoplysninger", auto: false },
   web_search: { label: "Søgning på nettet", auto: true, server: true },
@@ -58,7 +58,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
-{"tool":"drawing_create","beskrivelse":"hus 10×8 m med stue, køkken, 2 værelser og bad, saddeltag 35°"} ·
+{"tool":"drawing_create","beskrivelse":"hus 10×8 m med stue, køkken, 2 værelser og bad, saddeltag 35°"} (tegner plantegningen direkte i chatten – brug den altid når brugeren vil have en tegning/plan af et hus; ved ændringer: gentag HELE beskrivelsen med ændringen) ·
 Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
 {"tool":"job_create","kunde":"…","dato":"YYYY-MM-DD","timer":3,"beskrivelse":"…","medarbejder":"…"} · {"tool":"job_status","beskrivelse":"…","status":"planlagt|udført|faktureret"} ·
 {"tool":"invoice_create","kunde":"…","linjer":[{"tekst":"…","antal":2,"pris":450}]} (pris ekskl. moms – spørg hvis du ikke kender den) ·
