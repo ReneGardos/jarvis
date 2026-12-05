@@ -159,8 +159,21 @@ export const platform = {
   setSecret: (name, value) => api("/api/secrets", { method: "PUT", body: { name, value } }),
   deleteSecret: (name) => api(`/api/secrets/${encodeURIComponent(name)}`, { method: "DELETE" }),
 };
+// Apps: Jarvis bygger rigtige apps i dit GitHub-repo, udgiver dem og retter dem. Kald kan tage op til et par minutter.
+const SLOW = { timeoutMs: 290000 };
+const repoPath = (repo) => String(repo).split("/").map(encodeURIComponent).join("/");
+export const apps = {
+  list: () => api("/api/apps"),
+  create: (name, description, files) => api("/api/apps", { method: "POST", body: { name, description, ...(files ? { files } : {}) }, ...SLOW }),
+  status: (repo) => api(`/api/apps/${repoPath(repo)}`),
+  change: (repo, instruction) => api(`/api/apps/${repoPath(repo)}/change`, { method: "POST", body: { instruction }, ...SLOW }),
+  undo: (repo) => api(`/api/apps/${repoPath(repo)}/undo`, { method: "POST" }),
+  adopt: (repo) => api("/api/apps/adopt", { method: "POST", body: { repo } }),
+};
+
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (valgfri – til spejderen)", "g"],
+  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (til Apps og spejderen)", "g"],
+  ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
 ];
 
 export const JOB_STATUS = {
