@@ -12,6 +12,7 @@ import { openDashMenu, renderDashboard } from "./dashboard.js";
 import { renderAgents } from "./agents-ui.js";
 import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
+import { renderImages, setStudioImage } from "./imgedit-ui.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 import { createTools } from "./tools.js";
@@ -71,7 +72,7 @@ let tab = "home";
 export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
 
 // ---------------- Navigation ----------------
-const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), images: () => renderImages(view()), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -81,7 +82,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "images", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -139,7 +140,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "images", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -494,7 +495,7 @@ function renderChat() {
     const file = e.target.files[0]; if (!file) return;
     if (file.size > 6e6) return toast("Billedet er for stort (maks 6 MB)");
     const rd = new FileReader();
-    rd.onload = () => { pendingImg = rd.result; $("#attach").innerHTML = `<img src="${pendingImg}" style="height:46px;border-radius:8px" /> <button class="btn ghost sm" id="imgClr">Fjern</button>`; $("#imgClr").onclick = () => { pendingImg = null; $("#attach").innerHTML = ""; }; };
+    rd.onload = () => { pendingImg = rd.result; $("#attach").innerHTML = `<img src="${pendingImg}" style="height:46px;border-radius:8px" /> <button class="btn ghost sm" id="imgEdit">Redigér</button> <button class="btn ghost sm" id="imgClr">Fjern</button>`; $("#imgClr").onclick = () => { pendingImg = null; $("#attach").innerHTML = ""; }; $("#imgEdit").onclick = () => { setStudioImage(pendingImg, file.name); pendingImg = null; go("images"); }; };
     rd.readAsDataURL(file);
   };
   const input = $("#input");

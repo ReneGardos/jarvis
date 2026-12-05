@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.9 – Billedredigering (5. december 2026, app v67)
+
+- **Ny side: Billeder** (Værktøjer → Web & kode, eller sig "billeder"). Redigér fotos på telefonen – offline, intet uploades:
+  beskær til 1:1, 4:5, 16:9, 9:16, 3:2 og A4, drej/spejl, auto-forbedring (niveauer + gamma), eksponering, lys, kontrast,
+  mætning, varme, skarphed, slør, vignet, filtre (levende, film, sort-hvid, sepia), tekst/vandmærke (hvid, sort, Success
+  Cleaning-guld), fortryd/gentag og "hold for før".
+- **Ret med ord:** "lysere, kvadratisk og under 300 kb" forstås øjeblikkeligt uden AI. Det den ikke forstår, sendes til
+  AI'en, som kun må vælge indstillinger (aldrig kode). Ønsker der kræver generativ AI, henvises til ComfyUI på Mac'en.
+- **Gem til en bestemt filstørrelse:** JPEG/WebP/PNG, maks bredde (4K, 1920, 1080 …) og maks KB – kvaliteten findes med
+  binær søgning, og billedet skaleres kun ned, hvis det er nødvendigt. Del direkte fra telefonen.
+- **Hurtig:** forhåndsvisningen regnes på en 1080 px-kopi (≈10–20 ms); det fulde billede behandles først ved gem.
+- **Chat:** "Redigér" på et vedhæftet billede åbner det i Billeder.
+- **ComfyUI på Mac'en:** indstillinger efter model (SD 1.5, SDXL, SDXL Turbo/Lightning, SD3, Flux – fx cfg 1 og 4 trin på
+  Flux Schnell), format i modellens egen opløsning, negativ prompt, seed, **redigér seneste billede med ord** (img2img med
+  styrke), **opskalering 2–4×** (med opskaleringsmodel hvis du har en, ellers Lanczos) og tydelige fejl fra ComfyUI.
+  Kun billeder i billedmappen kan bruges som kilde.
+
 ## 3.8 – Som de store AI-assistenter
 
 - **Rigtig websøgning med kilder:** Research-tilstanden og chatten bruger nu serverens websøgning (Groq Compound) med links til kilderne, i stedet for kun Wikipedia. Jarvis kan også selv søge, når svaret kræver aktuelle oplysninger (`web_search`). Wikipedia bruges som reserve. Nyt endpoint: `GET /api/search`.

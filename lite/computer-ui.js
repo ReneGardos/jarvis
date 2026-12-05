@@ -85,7 +85,7 @@ function panel(d) {
         <option value="say">Læs op</option><option value="notify">Vis notifikation</option>
         <option value="type_text">Skriv tekst i aktiv app</option><option value="hotkey">Tryk taster (fx cmd+s)</option>
         <option value="run_shortcut">Kør genvej</option><option value="clipboard_write">Læg i udklipsholder</option>
-        <option value="generate_image">Lav billede (ComfyUI)</option><option value="volume">Lydstyrke (0–100)</option>
+        <option value="generate_image">Lav billede (ComfyUI)</option><option value="edit_last">Redigér seneste billede (ComfyUI)</option><option value="upscale_last">Opskalér seneste billede 2× (ComfyUI)</option><option value="volume">Lydstyrke (0–100)</option>
       </select>
       <input id="cmpArg" maxlength="2000" placeholder="Fx Spotify" required/>
       <button class="btn sm" type="submit" ${d.online ? "" : "disabled"}>Udfør</button>
@@ -97,10 +97,13 @@ function panel(d) {
 }
 
 const ARG_KEY = { open_app: "name", open_url: "url", say: "text", notify: "text", type_text: "text", hotkey: "keys",
-  run_shortcut: "name", clipboard_write: "text", generate_image: "prompt", volume: "level" };
+  run_shortcut: "name", clipboard_write: "text", generate_image: "prompt", edit_last: "prompt", upscale_last: "prompt", volume: "level" };
+// Varianter af generate_image: redigér/opskalér det seneste billede Jarvis lavede på Mac'en
+const VARIANT = { edit_last: { source: "last", strength: 0.5 }, upscale_last: { source: "last", strength: 0.25, upscale: 2 } };
 const PLACE = { open_app: "Fx Spotify", open_url: "https://…", say: "Tekst der skal læses op", notify: "Besked",
   type_text: "Tekst der skrives hvor markøren står", hotkey: "cmd+s", run_shortcut: "Navn på genvejen",
-  clipboard_write: "Tekst", generate_image: "Beskriv billedet", volume: "40" };
+  clipboard_write: "Tekst", generate_image: "Beskriv billedet (tilføj fx 16:9)", edit_last: "Hvad skal ændres, fx 'gør himlen orange'",
+  upscale_last: "Beskriv billedet kort (hjælper detaljerne)", volume: "40" };
 
 function showResult(a) {
   const el = $("#cmpResult");
@@ -147,7 +150,10 @@ function wirePanel(d) {
     if (!v) return;
     const btn = e.target.querySelector("button"); btn.disabled = true;
     $("#cmpResult").innerHTML = `<div class="muted">Venter på ${esc(d.name)}…</div>`;
-    const a = await act(() => devices.run(d.id, action, { [ARG_KEY[action]]: action === "volume" ? +v : v }));
+    const real = VARIANT[action] ? "generate_image" : action;
+    const args = { [ARG_KEY[action]]: action === "volume" ? +v : v, ...(VARIANT[action] || {}) };
+    if (real === "generate_image") { const m = v.match(/\b(1:1|4:5|5:4|3:2|2:3|4:3|3:4|16:9|9:16)\b/); if (m) args.aspect = m[1]; }
+    const a = await act(() => devices.run(d.id, real, args));
     btn.disabled = false; showResult(a); logView(d);
   };
   $("#devDel").onclick = async () => {

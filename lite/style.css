@@ -746,3 +746,17 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .pg-ai { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .pg-ai input { flex: 1; min-width: 200px; }
 @media (max-width: 767px) { .followups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .followups .starter { flex: none; } }
+
+/* ---------------- Billeder (imgedit-ui.js) ---------------- */
+.ie-stage { padding: 10px; }
+.ie-stage canvas { display: block; max-width: 100%; max-height: 62vh; margin: 0 auto; border-radius: 10px; background:
+  repeating-conic-gradient(var(--panel2) 0 25%, var(--panel3) 0 50%) 50% / 18px 18px; touch-action: manipulation; }
+.ie-bar { gap: 6px; margin: 8px 0 4px; flex-wrap: wrap; }
+.ie-bar .btn { min-width: 44px; }
+.ie-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 16px; margin-top: 8px; }
+.ie-sl { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.ie-sl span { color: var(--text); font-variant-numeric: tabular-nums; }
+.ie-sl input[type=range], #ieSize { width: 100%; accent-color: var(--accent); padding: 0; border: 0; background: none; box-shadow: none; height: 30px; }
+.ie-drop { text-align: center; padding: 34px 16px; border-style: dashed; }
+details.card > summary { cursor: pointer; list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
