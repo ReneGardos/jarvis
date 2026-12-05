@@ -114,6 +114,7 @@ class SendIn(BaseModel):
     text: str = Field(min_length=1, max_length=50000)
     reply_to_uid: str = ""
     confirm: bool = False
+    attachments: list[dict] = Field(default_factory=list, max_length=5)
 
 
 @router.post("/send")
@@ -130,9 +131,10 @@ async def send(body: SendIn, db: AsyncSession = Depends(get_db)):
             in_reply_to, refs = orig["message_id"], orig["references"]
             subject = subject or M.reply_subject(orig["subject"])
         msg = M.build_message(sender=cfg["email"], display_name=cfg["display_name"], to=body.to, subject=subject,
-                              text=body.text, in_reply_to=in_reply_to, references=refs)
+                              text=body.text, in_reply_to=in_reply_to, references=refs, attachments=body.attachments)
         await M.send(cfg, msg)
     except M.MailError as e:
         raise HTTPException(400, str(e)) from None
-    await audit(db, "user", "mail.send", ", ".join(body.to)[:200], details={"subject": subject[:200]})
+    await audit(db, "user", "mail.send", ", ".join(body.to)[:200],
+                details={"subject": subject[:200], "attachments": [str(a.get("filename", ""))[:100] for a in body.attachments]})
     return {"ok": True, "subject": subject}
