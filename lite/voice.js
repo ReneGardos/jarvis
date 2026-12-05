@@ -226,7 +226,7 @@ export function renderVoice() {
     const j = $("#jorb");
     if (j && document.documentElement.dataset.theme !== "precision") {
       j.classList.add("has-core");
-      (document.documentElement.dataset.theme === "reactor" ? mountReactor : mountHud)(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 260, nodes: 140, mode: Pulse.pulse.state });
+      (document.documentElement.dataset.theme === "reactor" ? mountReactor : mountHud)(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: document.documentElement.dataset.theme === "reactor" ? 420 : 260, nodes: 140, mode: Pulse.pulse.state });
     }
   } catch (e) { console.warn("kerne:", e); }
 }
