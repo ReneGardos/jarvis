@@ -27,7 +27,26 @@ export const SPECIALISTS = {
 export const SPECIALIST_SHORT = { research: "Research", business: "Virksomhed", cad: "CAD og ingeniør", developer: "Udvikler",
   image: "Billeder", video: "Video", browser: "Browser", writer: "Generel assistent" };
 
-export const LIMITS = { maxSteps: 6, maxToolCalls: 4, maxToolErrors: 2, maxParseRetries: 1, repairRounds: 1, resultChars: 6000 };
+export const LIMITS = { maxSteps: 6, maxToolCalls: 4, maxToolErrors: 2, maxParseRetries: 1, repairRounds: 1, resultChars: 6000, parallel: 3, replanRounds: 1 };
+
+/** Bølger af trin der kan køre samtidig: et trin er klar, når alle dets afhængigheder er færdige. */
+export function waves(steps) {
+  const done = new Set(), out = [], left = [...steps];
+  while (left.length) {
+    const ready = left.filter((s) => s.depends.every((d) => done.has(d)));
+    if (!ready.length) { out.push(left.splice(0)); break; } // bør ikke ske (validatePlan fjerner cykler)
+    out.push(ready);
+    ready.forEach((s) => { done.add(s.id); left.splice(left.indexOf(s), 1); });
+  }
+  return out;
+}
+
+/** Prompt til genplanlægning, når trin fejlede: nye trin der løser det samme på en anden måde. */
+export function replanPrompt(failed) {
+  return `Nogle trin fejlede. Lav en NY, kortere plan (højst 3 trin), der når det samme mål ad en anden vej – fx med et andet værktøj, en anden agent eller ved at bede brugeren om det der mangler.
+Fejlede trin:\n${failed.map((s) => `- [${s.id}] ${s.agent}: ${s.task}\n  Fejl: ${s.error || s.result || "ukendt"}`).join("\n")}
+Brug nye id'er (r1, r2 …). Svar KUN med JSON: {"steps":[{"id":"r1","agent":"…","task":"…","depends":[]}]}`;
+}
 
 // ---------------- Politik ----------------
 /** Samme grundregler som backend/app/core/policy.py. */
@@ -140,10 +159,32 @@ export async function runTask(request, { llm, tools = [], approve = async () => 
   run.steps = plan.steps.map((s) => ({ ...s, status: "pending", result: "", calls: [], tier: SPECIALISTS[s.agent].tier }));
   emit({ type: "plan", goal: run.goal, steps: run.steps.map(({ id, agent, task, depends, tier }) => ({ id, agent, task, depends, tier })) });
 
-  // 2–5) Udfør trinene i rækkefølge
-  for (const step of run.steps) {
-    if (cancelled()) break;
-    await executeStep(step, "");
+  // 2–5) Udfør trinene: uafhængige trin kører samtidig (højst L.parallel ad gangen), afhængige venter
+  const runWaves = async (steps) => {
+    for (const wave of waves(steps)) {
+      if (cancelled()) break;
+      if (!L.parallel || L.parallel <= 1 || wave.length === 1) { for (const st of wave) { if (cancelled()) break; await executeStep(st, ""); } continue; }
+      emit({ type: "parallel", ids: wave.map((x) => x.id) });
+      for (let i = 0; i < wave.length; i += L.parallel) await Promise.all(wave.slice(i, i + L.parallel).map((st) => executeStep(st, "")));
+    }
+  };
+  await runWaves(run.steps);
+
+  // 5b) Genplanlægning: fejlede trin forsøges løst ad en anden vej (afviste handlinger respekteres)
+  for (let r = 0; r < (L.replanRounds || 0) && !cancelled(); r++) {
+    const failed = run.steps.filter((x) => x.status === "failed" && !x.rejected && !x.replanned);
+    if (!failed.length) break;
+    try {
+      const raw = await llm([{ role: "system", content: plannerPrompt(tools) }, { role: "user", content: `Opgave: ${request}\n\n${digest()}\n\n${replanPrompt(failed)}` }], { tier: "reasoning", json: true, temperature: 0.2, max_tokens: 900 });
+      const v = validatePlan(parseJSON(raw), { maxSteps: 3 });
+      if (v.error) break;
+      const used = new Set(run.steps.map((x) => x.id));
+      const extra = v.plan.steps.map((x) => ({ ...x, id: used.has(x.id) ? x.id + "b" : x.id, status: "pending", result: "", calls: [], tier: SPECIALISTS[x.agent].tier }));
+      failed.forEach((x) => { x.replanned = true; });
+      run.steps.push(...extra);
+      emit({ type: "replan", replaces: failed.map((x) => x.id), steps: extra.map(({ id, agent, task, depends, tier }) => ({ id, agent, task, depends, tier })) });
+      await runWaves(extra);
+    } catch { break; }
   }
 
   // 6) Verifikation + højst én reparationsrunde
@@ -173,7 +214,7 @@ Opfind aldrig resultater der ikke står i trinresultaterne. Ingen emojis.${conte
     } catch (e) {
       run.answer = "Jeg kunne ikke skrive det samlede svar (" + (e.message || e) + "). Trinresultater:\n\n" + run.steps.map((s) => `- ${s.task}: ${s.result || s.status}`).join("\n");
     }
-    run.status = run.steps.every((s) => s.status === "done") && (!run.qa || run.qa.ok) ? "done" : run.steps.some((s) => s.status === "done") ? "partial" : "failed";
+    run.status = run.steps.every((s) => s.status === "done" || (s.replanned && run.steps.some((x) => x.status === "done"))) && (!run.qa || run.qa.ok) ? "done" : run.steps.some((s) => s.status === "done") ? "partial" : "failed";
   }
   run.endedAt = Date.now();
   emit({ type: "done", status: run.status });
@@ -236,7 +277,7 @@ Afviser brugeren en handling, så afslut trinnet uden den og skriv det i resulta
         let ok = false;
         try { ok = !!(await approve({ step, tool, args, reason: pol.reason })); } catch { ok = false; }
         emit({ type: "approval:result", id: step.id, tool: tool.name, approved: ok });
-        if (!ok) { call.status = "rejected"; msgs.push({ role: "user", content: "Brugeren afviste handlingen. Brug den ikke igen; afslut trinnet uden den og nævn det i resultatet." }); continue; }
+        if (!ok) { call.status = "rejected"; step.rejected = true; msgs.push({ role: "user", content: "Brugeren afviste handlingen. Brug den ikke igen; afslut trinnet uden den og nævn det i resultatet." }); continue; }
       }
 
       emit({ type: "tool:call", id: step.id, tool: tool.name, args });

@@ -184,8 +184,14 @@ test("artefakter fra værktøjer samles på kørslen", async () => {
 
 test("annullering stopper kørslen mellem trin", async () => {
   let cancel = false;
-  const { llm } = scripted({ plan: [{ steps: [{ agent: "writer", task: "a" }, { agent: "writer", task: "b" }] }], agent: () => { cancel = true; return { done: true, result: "a færdig" }; } });
+  const { llm } = scripted({ plan: [{ steps: [{ id: "s1", agent: "writer", task: "a" }, { id: "s2", agent: "writer", task: "b", depends: ["s1"] }] }], agent: () => { cancel = true; return { done: true, result: "a færdig" }; } });
   const run = await runTask("x", { llm, isCancelled: () => cancel });
   assert.equal(run.status, "cancelled");
   assert.equal(run.steps[1].status, "pending");
+});
+
+test("uafhængige trin kører i samme bølge, afhængige bagefter", async () => {
+  const { waves } = await import("../manager.js");
+  const w = waves([{ id: "a", depends: [] }, { id: "b", depends: [] }, { id: "c", depends: ["a", "b"] }, { id: "d", depends: ["c"] }]);
+  assert.deepEqual(w.map((x) => x.map((s) => s.id)), [["a", "b"], ["c"], ["d"]]);
 });

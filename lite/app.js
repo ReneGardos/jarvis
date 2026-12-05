@@ -13,6 +13,7 @@ import { renderAgents } from "./agents-ui.js";
 import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
 import { renderBolig, propertyApi } from "./bolig-ui.js";
+import { addShortcut, editable, editBar, isEditing, setEditing } from "./editable.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 import { createTools } from "./tools.js";
@@ -86,15 +87,64 @@ export function go(t) {
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
-  RENDER[t]();
+  const r = RENDER[t]();
+  Promise.resolve(r).then(() => { try { editablePage(t); } catch (e) { console.warn("tilpas:", e); } });
   window.scrollTo(0, 0);
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
+  if (e.target.closest("#sheetEdit")) { setEditing(!isEditing()); return; }
+  if (e.target.closest("#myAdd")) { newShortcut(); return; }
+  const my = e.target.closest("button[data-my]");
+  if (my && !isEditing()) { const sc = (state.settings.myShortcuts || []).find((x) => x.id === my.dataset.my); toggleSheet(false); if (sc) runMyShortcut(sc); return; }
   const b = e.target.closest("button[data-tool]");
-  if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
+  if (b && !isEditing()) { toggleSheet(false); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
+// ---------------- Tilpas appen: træk-og-slip, skjul og egne genveje ----------------
+function renderMyGrid() {
+  const list = state.settings.myShortcuts || [];
+  $("#myGrid").innerHTML = list.map((x) => `<button data-my="${esc(x.id)}" data-ed="${esc(x.id)}"><span data-ic="${x.kind === "page" ? "bolt" : "chat"}"></span>${esc(x.label)}<small>${x.kind === "page" ? "Side" : esc(x.value.slice(0, 40))}</small></button>`).join("")
+    + `<button id="myAdd" type="button"><span data-ic="spark"></span>＋ Ny genvej<small>Side eller fast besked</small></button>`;
+  paintIcons($("#myGrid"));
+}
+function newShortcut() {
+  const label = prompt("Navn på genvejen (fx 'Scan Viborg'):"); if (!label) return;
+  const value = prompt("Hvad skal den gøre? Skriv en besked til Jarvis (fx 'find købscases i 8800') eller et sidenavn (fx 'bolig', 'firma', 'tegning'):"); if (!value) return;
+  const page = VIEW_TOOLS.includes(value.trim().toLowerCase());
+  try { state.settings.myShortcuts = addShortcut(state.settings.myShortcuts, { label, kind: page ? "page" : "prompt", value: page ? value.trim().toLowerCase() : value.trim() }); save("settings"); renderMyGrid(); setupEditables(); toast("Genvej tilføjet"); }
+  catch (err) { toast("⚠️ " + err.message); }
+}
+function runMyShortcut(sc) {
+  if (sc.kind === "page") return openTool(sc.value);
+  go("chat"); setTimeout(() => { const i = $("#input"), f = $("#composer"); if (i && f) { i.value = sc.value; f.requestSubmit(); } }, 80);
+}
+function setupEditables() {
+  renderMyGrid();
+  $$("#sheet .sheet-grid").forEach((g, i) => {
+    g.querySelectorAll("button[data-tool]").forEach((b) => (b.dataset.ed = b.dataset.tool));
+    editable(g, { area: g.id === "myGrid" ? "sheet:mine" : "sheet:" + (g.previousElementSibling?.textContent || i), itemSel: "button[data-ed]", state, save });
+  });
+  const dock = $("#tabs");
+  dock.querySelectorAll("button[data-tab]").forEach((b) => (b.dataset.ed = b.dataset.tab));
+  editable(dock, { area: "dock", itemSel: "button[data-ed]", state, save, canHide: true });
+  editBar({ onReset: () => { state.settings.layout = {}; save("settings"); location.reload(); } });
+}
+setupEditables();
+// Hold på dokken (eller tryk "Tilpas") for at redigere
+{ let t; $("#tabs").addEventListener("pointerdown", () => { t = setTimeout(() => { if (!isEditing()) { setEditing(true); toast("Tilpas: træk knapperne, − skjuler"); } }, 650); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => $("#tabs").addEventListener(ev, () => clearTimeout(t))); }
+// Ved skift af side: gør sidens kort redigerbare (Indstillinger, Firma-faner, Bolig, Tegning)
+function editablePage(t) {
+  const host = view();
+  const keyed = (sel, keyFn) => { const els = host.querySelectorAll(sel); els.forEach((el, i) => { el.dataset.ed ||= keyFn(el, i); }); return els.length; };
+  if (["more", "tegning", "bolig", "seo", "routines", "account"].includes(t)) {
+    keyed(":scope > .card", (el, i) => (el.querySelector("h3,b")?.textContent || "kort" + i).trim().slice(0, 40));
+    editable(host, { area: "page:" + t, itemSel: ":scope > .card[data-ed]", state, save });
+  }
+  if (t === "firma") { const tabs = host.querySelector(".biztabs"); if (tabs) { tabs.querySelectorAll("[data-sub]").forEach((b) => (b.dataset.ed = b.dataset.sub)); editable(tabs, { area: "biztabs", itemSel: "[data-ed]", state, save }); } }
+}
+
 // ---------------- Mobil: tastatur, søgning i "Mere" og stryg-for-at-lukke ----------------
 (function mobileUx() {
   const isField = (el) => el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "range"].includes(el.type)) || el.isContentEditable);
@@ -132,7 +182,7 @@ function applySheetPermissions() {
     const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
-  $$("#sheet .sheet-grid").forEach((g) => {
+  $$("#sheet .sheet-grid:not(#myGrid)").forEach((g) => {
     const any = [...g.querySelectorAll("[data-tool]")].some((b) => !b.classList.contains("hidden"));
     g.classList.toggle("hidden", !any);
     const cat = g.previousElementSibling;
