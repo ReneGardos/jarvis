@@ -759,6 +759,14 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
   --accent: #38d4ff; --accent-ink: #a6ecff; --accent2: #8b7bff; --accent-soft: rgba(56, 212, 255, .14); --accent-line: rgba(56, 212, 255, .45);
   --on-accent: #031018; --text: #eaf4ff; --text-dim: #c2d3e6; --muted: #8597b0;
 }
+[data-theme="reactor"] {
+  --bg: #030b1c; --bg2: #061430; --panel: rgba(10, 24, 50, .72); --panel2: rgba(14, 32, 64, .78); --panel3: rgba(22, 44, 84, .82);
+  --line: rgba(79, 195, 255, .12); --line-strong: rgba(79, 195, 255, .26);
+  --accent: #4fc3ff; --accent-ink: #bfe9ff; --accent2: #9678ff; --accent-soft: rgba(79, 195, 255, .14); --accent-line: rgba(79, 195, 255, .45);
+  --on-accent: #02101e; --text: #e6f5ff; --text-dim: #bcd6ec; --muted: #7f9bb8;
+}
+[data-theme="reactor"] body { background: radial-gradient(ellipse at 50% 30%, #0a2a52 0%, #030b1c 55%, #01040b 100%) fixed; }
+[data-theme="reactor"] .msg.user { background: linear-gradient(135deg, var(--accent), #3a7bff); }
 [data-theme="gold"] {
   --bg: #0a0a0a; --bg2: #121212; --panel: #161616; --panel2: #1c1c1c; --panel3: #242424;
   --line: rgba(212, 175, 55, .12); --line-strong: rgba(212, 175, 55, .26);
@@ -992,6 +1000,7 @@ body.chat-drop #view::after { content: "Slip for at vedhæfte"; position: fixed;
 .look-sw { height: 38px; border-radius: 8px; margin-bottom: 4px; }
 .sw-nexus { background: linear-gradient(135deg, #04060b 30%, #38d4ff 70%, #8b7bff); }
 .sw-precision { background: linear-gradient(135deg, #0b0d12 45%, #52c2e8); }
+.sw-reactor { background: radial-gradient(circle at 50% 50%, #fff 0 6%, #4fc3ff 14%, #0a2a52 40%, #030b1c 70%); }
 .sw-gold { background: linear-gradient(135deg, #0a0a0a 45%, #d4af37 80%, #b8962e); }
 
 /* ---------- Bevægelse ---------- */

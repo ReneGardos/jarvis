@@ -2,6 +2,7 @@
 export const THEMES = {
   nexus: { name: "Nexus", desc: "High-tech: levende baggrund, glas og lys der følger Jarvis", color: "#05070c" },
   precision: { name: "Precision", desc: "Roligt og dæmpet – kun orben gløder", color: "#0b0d12" },
+  reactor: { name: "Reaktor", desc: "Blå holografisk kerne i 3D, der lever med din stemme", color: "#030b1c" },
   gold: { name: "Gold", desc: "Sort og guld (Success Cleaning)", color: "#0a0a0a" },
 };
 export const MOTIONS = { calm: "Rolig", standard: "Standard", full: "Fuld" };

@@ -5,6 +5,7 @@
 //  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
 import * as Pulse from "./pulse.js";
 import { mountHud } from "./hud.js";
+import { mountReactor } from "./reactor.js";
 import { $, AGENTS, aiReady, esc, state, STT_API, stripActions, toast } from "./core.js";
 import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
@@ -225,7 +226,7 @@ export function renderVoice() {
     const j = $("#jorb");
     if (j && document.documentElement.dataset.theme !== "precision") {
       j.classList.add("has-core");
-      mountHud(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 260, nodes: 140, mode: Pulse.pulse.state });
+      (document.documentElement.dataset.theme === "reactor" ? mountReactor : mountHud)(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 260, nodes: 140, mode: Pulse.pulse.state });
     }
   } catch (e) { console.warn("kerne:", e); }
 }
