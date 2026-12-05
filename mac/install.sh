@@ -3,6 +3,7 @@
 #   ./install.sh            – kernen (computerstyring) + læsning af skærmens tekst
 #   ./install.sh --voice    – også håndfri "Hey Jarvis" (henter ~1 GB modeller første gang)
 #   ./install.sh --browser  – også AI-styret browser (browser-use 1.0.8 + Chromium; kræver Python 3.11+)
+#   ./install.sh --messages – også SMS/iMessage via Beskeder (læs og svar). Kræver "Fuld diskadgang".
 #   ./install.sh --uninstall
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -44,6 +45,17 @@ if "browser_task" not in c["enabled"]:
     c["enabled"] = c["enabled"] + ["browser_task"]
 config.save(c)
 print("     Browser-opgaver er slået til. Jarvis spørger altid her på Mac'en før start.")
+PY
+fi
+
+if [ "${1:-}" = "--messages" ]; then
+  "$VENV/bin/python" - <<'PY'
+from jarvis_mac import config
+c = config.load()
+c["messages"] = True
+config.save(c)
+print("     SMS/iMessage er slået til. Giv Python 'Fuld diskadgang': Systemindstillinger → Anonymitet og sikkerhed → Fuld diskadgang.")
+print("     Jarvis spørger her på Mac'en før hver SMS – undtagen til numre i 'sms_auto_contacts' i ~/.jarvis-mac/config.json.")
 PY
 fi
 

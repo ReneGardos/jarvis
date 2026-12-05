@@ -17,6 +17,7 @@ from app.orchestration.engine import reset_for_retry
 from app.services.assistant import load_policy
 
 router = APIRouter(prefix="/api", tags=["jobs"], dependencies=[Depends(current_user)])
+MAX_AGENTS = 500          # "uden grænser" i praksis – loftet beskytter kun mod løbske løkker
 
 
 class JobIn(BaseModel):
@@ -219,12 +220,17 @@ class CustomAgentIn(BaseModel):
     reports_to: int | None = None
     budget_dkk: float = Field(default=0, ge=0, le=100000)
     heartbeat: str = Field(default="", max_length=60)
+    # 4.2 agent-virksomhed
+    department: str = Field(default="", max_length=40)
+    autonomy: str = Field(default="assist", pattern="^(suggest|assist|auto)$")
+    proactive: bool = True
 
 
 def _ca(a: CustomAgent) -> dict:
     return {"id": a.id, "name": a.name, "base_agent": a.base_agent, "instructions": a.instructions, "mode": a.mode,
             "icon": a.icon, "created_at": a.created_at, "role": a.role or "", "goal": a.goal or "", "reports_to": a.reports_to,
-            "budget_dkk": a.budget_dkk or 0, "heartbeat": a.heartbeat or ""}
+            "budget_dkk": a.budget_dkk or 0, "heartbeat": a.heartbeat or "", "department": a.department or "",
+            "autonomy": a.autonomy or "assist", "proactive": bool(a.proactive) if a.proactive is not None else True}
 
 
 def _check_custom(body: CustomAgentIn) -> None:
@@ -270,8 +276,8 @@ async def create_custom_agent(body: CustomAgentIn, db: AsyncSession = Depends(ge
     _check_custom(body)
     if await db.scalar(select(CustomAgent).where(CustomAgent.name == body.name.strip())):
         raise HTTPException(409, "Du har allerede en agent med det navn")
-    if len((await db.scalars(select(CustomAgent.id))).all()) >= 50:
-        raise HTTPException(429, "Højst 50 egne agenter")
+    if len((await db.scalars(select(CustomAgent.id))).all()) >= MAX_AGENTS:
+        raise HTTPException(429, f"Højst {MAX_AGENTS} egne agenter")
     if body.reports_to is not None and not await db.get(CustomAgent, body.reports_to):
         raise HTTPException(400, "Lederen findes ikke")
     a = CustomAgent(**{**body.model_dump(), "name": body.name.strip()})

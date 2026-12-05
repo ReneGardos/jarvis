@@ -197,7 +197,12 @@ export function renderCode() {
     drawChat();
     if (!cur.proposals.length && /```/.test(bot.content)) toast("Tip: bed den skrive '### FILE: navn' før koden, så kan den anvendes direkte");
   };
+  if (pendingAsk) { $("#cIn").value = pendingAsk; pendingAsk = ""; setTimeout(() => $("#cSend")?.click(), 50); }
 }
+
+let pendingAsk = "";
+/** Chatten kan sende en opgave direkte til AI-programmøren (code_build). */
+export function prefillCode(text) { pendingAsk = String(text || "").slice(0, 4000); }
 
 function snapshot(p, path) {
   if (p.files[path] == null) return;

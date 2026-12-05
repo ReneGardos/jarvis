@@ -167,6 +167,7 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
 
         custom = await ctl.get(CustomAgent, job.custom_agent_id) if job.custom_agent_id else None
         custom_name, custom_instr, custom_mode = (custom.name, custom.instructions, custom.mode) if custom else ("", "", "")
+        custom_autonomy = (getattr(custom, "autonomy", "") or "assist") if custom else "assist"
 
         async def pending_guidance() -> list[str]:
             row = (await ctl.execute(select(Job.guidance, Job.guidance_applied).where(Job.id == job_id))).one()
@@ -191,6 +192,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                     work.info["mode"] = custom_mode
                 lim = await limits_for(work, r.agent)
                 policy = await load_policy(work)
+                if custom:
+                    from dataclasses import replace as _replace
+                    policy = _replace(policy, autonomy=custom_autonomy)
                 ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work,
                                   request_approval=approval_requester(work), audit=auditor(work))
                 memory_block = ""

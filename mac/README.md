@@ -88,3 +88,10 @@ Video-generering er ikke med. Det er for tungt til en M1 i praksis.
 - Mac'en kontrollerer selv, hvilke handlinger og mapper der er tilladt. Den gør det uanset hvad serveren beder om.
 - Alt logges i appen under Computer.
 - Licenser: "Hey Jarvis"-modellen fra openWakeWord er CC BY-NC-SA 4.0. Den må bruges privat, men ikke sælges videre.
+
+
+## SMS/iMessage og e-Boks (4.2)
+
+- `./install.sh --messages` slår SMS til. Jarvis læser Beskeder-databasen skrivebeskyttet og sender gennem Beskeder-appen. Giv Python **Fuld diskadgang** under Systemindstillinger → Anonymitet og sikkerhed.
+- Hver SMS bekræftes i en dialog på Mac'en. Numre i `"sms_auto_contacts"` i `~/.jarvis-mac/config.json` må få simple svar uden bekræftelse.
+- e-Boks: installér [Postboks](https://github.com/olegam/Postboks) eller [Net-Eboks](https://github.com/dk/Net-Eboks), så dine breve ligger i en mappe (fx `~/Documents/e-Boks`). Sæt evt. `"eboks_folder"`. Jarvis læser kun mappen og betaler aldrig regninger.

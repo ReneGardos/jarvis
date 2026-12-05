@@ -94,6 +94,6 @@ test("motor: to enheder synkroniserer via en falsk server, inkl. 409 og sletning
   await syncAll(deps(ipad, "ipad"));
   await syncAll(deps(phone, "phone"));
   assert.deepEqual(phone.tasks.map((t) => t.id), ["fra-andet"]);
-  assert.equal(Object.keys(COLLECTIONS).length, 14);
+  assert.equal(Object.keys(COLLECTIONS).length, 15);           // 4.2: + regninger
   assert.ok(!server.users && !server.settings);         // lokale profiler og indstillinger sendes ikke
 });

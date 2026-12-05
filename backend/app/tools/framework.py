@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.core.policy import Decision, PolicyConfig, Risk, evaluate
+from app.core.policy import Decision, PolicyConfig, Risk, autonomous_ok, evaluate
 
 
 @dataclass
@@ -33,6 +33,8 @@ class Tool:
     handler: Callable[[ToolContext, dict], Awaitable[Any]]
     taints: bool = False               # resultatet er ubetroet (web, dokumenter)
     summary: Callable[[dict], str] | None = None
+    # 4.2: vagt for autonom udførelse (fx kendt modtager og dagsloft). Returnerer (ok, begrundelse).
+    auto_ok: Callable[[ToolContext, dict], Awaitable[tuple[bool, str]]] | None = None
 
     def describe(self) -> str:
         ps = ", ".join(f'"{k}": {v}' for k, v in self.params.items())
@@ -63,6 +65,13 @@ class ToolRegistry:
                             decision=res.decision, details={"args": args, "reason": res.reason})
         if res.decision == Decision.DENY:
             return {"ok": False, "error": f"Afvist: {res.reason}"}
+        if res.decision == Decision.APPROVE and tool.auto_ok and autonomous_ok(tool.risk, ctx.policy):
+            ok, why = await tool.auto_ok(ctx, args)
+            if ok:
+                res = type(res)("allow_auto", f"autonom inden for grænser: {why}")
+                if ctx.audit:
+                    await ctx.audit(actor=f"{ctx.actor}:{ctx.agent}", action=f"tool.{name}", target=json.dumps(args)[:300],
+                                    decision="allow_auto", details={"args": args, "reason": res.reason})
         if res.decision == Decision.APPROVE:
             if not ctx.request_approval:
                 return {"ok": False, "error": "Kræver godkendelse, men godkendelse er ikke tilgængelig her"}

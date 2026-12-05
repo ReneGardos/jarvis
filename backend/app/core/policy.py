@@ -33,6 +33,9 @@ class PolicyConfig:
     auto_allow_max: Risk = Risk.WRITE_LOCAL
     disabled_agents: set[str] = field(default_factory=set)
     disabled_tools: set[str] = field(default_factory=set)
+    # 4.2: agentens autonomi – "suggest" (alt der skriver kræver godkendelse), "assist" (standard) eller
+    # "auto" (udadrettede handlinger med tool.auto_ok-vagt må ske selv). CONSEQUENTIAL/SECURITY er aldrig autonome.
+    autonomy: str = "assist"
 
 
 @dataclass
@@ -56,8 +59,16 @@ def evaluate(*, actor: str, agent: str | None, tool: str, risk: Risk, tainted: b
         return PolicyResult(Decision.DENY, f"værktøjet '{tool}' er deaktiveret")
     if risk >= Risk.EXTERNAL:
         return PolicyResult(Decision.APPROVE, "ekstern eller væsentlig handling kræver godkendelse")
+    if config.autonomy == "suggest" and risk >= Risk.WRITE_LOCAL:
+        return PolicyResult(Decision.APPROVE, "agenten må kun foreslå – du godkender")
     if tainted and risk >= Risk.WRITE_LOCAL:
         return PolicyResult(Decision.APPROVE, "konteksten indeholder ubetroet indhold – skrivning kræver godkendelse")
     if risk > config.auto_allow_max:
         return PolicyResult(Decision.APPROVE, "over grænsen for automatisk tilladelse")
     return PolicyResult(Decision.ALLOW, "inden for automatisk tilladelse")
+
+
+def autonomous_ok(risk: Risk, config: PolicyConfig) -> bool:
+    """Må en handling, der ellers kræver godkendelse, udføres selvstændigt? Kun EXTERNAL i autonom tilstand –
+    selve vagten (kendt modtager, dagsloft) ligger på værktøjet. Betaling, køb, sletning og sikkerhed: aldrig."""
+    return config.autonomy == "auto" and risk == Risk.EXTERNAL
