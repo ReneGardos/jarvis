@@ -27,16 +27,16 @@ Rækkefølgen af valg i alle tilfælde:
 | Projekt | Licens | Hvad det er | Brug i Jarvis |
 |---|---|---|---|
 | openclaw/openclaw | se repo | Personlig agent-gateway med Mac-app, vækkeord, computer use bag parring og godkendelse | **Mønster brugt**: parret enhed, nøgle pr. enhed, godkendelse. Ingen kode kopieret. |
-| agent0ai/agent-zero | MIT | Generel agent, der skriver og kører egen kode i Docker | Ikke nu. Jarvis' agenter er sikrere med faste værktøjer. Kan køre ved siden af på Mac'en. |
-| paperclipai/paperclip | MIT | "Firma" af agenter: org-diagram, budgetter, godkendelser | **Idé brugt**: budgetter pr. agent og godkendelser. Kan bruges senere til Success Cleaning. |
-| aflowai/aflow | se repo | Automatisk optimering af agent-workflows (forskning) | Ikke nu. For tidligt til daglig brug. |
+| agent0ai/agent-zero | MIT | Generel agent, der skriver og kører egen kode i Docker | ✅ **Mønster brugt (3.10)**: agenterne husker hvordan de løste en opgave ("løsningshukommelse") og får de bedste tidligere løsninger med næste gang. Kodekørsel i Docker er bevidst fravalgt. |
+| paperclipai/paperclip | MIT | "Firma" af agenter: org-diagram, budgetter, godkendelser | ✅ **Mønster brugt (3.10)**: Agenter → Team: roller, mål, leder (træk og slip), månedsbudget der stopper agenten, fast tjek-ind og uddelegering (`team_delegate`). |
+| aflowai/aflow | se repo | Automatisk optimering af agent-workflows (forskning) | ✅ **Mønster brugt (3.10)**: plan → udfør → kvalitetskontrol → reparationsrunde. Planen vises som missionsliste. Selve den automatiske workflow-søgning er stadig forskning. |
 | khoj-ai/khoj | AGPL-3.0 | "Second brain": søgning i dokumenter, agenter, automatiseringer | Kun som separat program. AGPL må ikke blandes ind i Jarvis' kode. Jarvis har selv det vigtigste. |
-| browser-use/browser-use | MIT | AI styrer en browser | **Kandidat** til Jarvis til Mac ("udfyld formularen på …"). Næste skridt. |
+| browser-use/browser-use | MIT | AI styrer en browser | ✅ **Bygget ind (3.10)** i Jarvis til Mac som `browser_task` (version 1.0.8, lokal model via Ollama). Slået fra som standard, spørger altid på Mac'en, afviser køb og adgangskoder. `mac/install.sh --browser`. Ikke testet på en rigtig Mac endnu. |
 | OpenHands/OpenHands | MIT | Kode-agent i sandkasse | Ikke nu. Kræver Docker og er til udvikling, ikke hverdag. |
-| home-assistant/core | Apache-2.0 | Smart home | **Kandidat**: Jarvis til Mac kan kalde Home Assistant lokalt, hvis du får det. |
+| home-assistant/core | Apache-2.0 | Smart home | ✅ Bygget ind (3.4): `ha_states`/`ha_service` via Jarvis til Mac. |
 | rhasspy/wyoming-satellite | MIT | Stemme-satellit (Raspberry Pi) til Home Assistant | Kun hvis du vil have Jarvis i flere rum. |
 | Comfy-Org/ComfyUI | GPL-3.0 | Billed- og video-workflows | ✅ **Brugt som separat program** via dets lokale API (`mac/jarvis_mac/comfy.py`). |
-| n8n-io/n8n | Sustainable Use (fair-code) | Visuelle automatiseringer | Gratis til eget brug og egen virksomhed, ikke som tjeneste for kunder. Jarvis' rutiner dækker det meste. |
+| n8n-io/n8n | Sustainable Use (fair-code) | Visuelle automatiseringer | ✅ **Bygget ind (3.10)**: Rutiner → n8n-workflows. Jarvis starter dine workflows via deres webhook (gemt krypteret), fra chatten eller agenterne (kræver godkendelse). |
 | leon-ai/leon | MIT | Open source personlig assistent | Inspiration til moduler. Intet at hente direkte. |
 | runmira/mira | se repo | Assistent | Ingen fordel frem for det Jarvis har. |
 | open-octo/octo-agent | se repo | Agent | Ingen fordel frem for det Jarvis har. |

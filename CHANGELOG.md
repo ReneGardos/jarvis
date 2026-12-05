@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.9 – Apps: Jarvis bygger, udgiver og retter (app v67)
+## 4.3 – Apps: byg, udgiv og ret rigtige apps (app v75)
 
 - **Byg en rigtig app:** Beskriv den (på Apps-siden eller i chatten: "byg en booking-app til vinduespudsning"). Jarvis skriver alle filer, opretter et nyt repo på din GitHub (emne `jarvis-app`) og udgiver det – på Vercel hvis der er en Vercel-nøgle (privat repo, også React/Next.js), ellers på GitHub Pages (offentligt repo, statisk).
 - **Ret og forbedr:** "Gør knapperne guld og tilføj en kontaktformular" → Jarvis læser repoets kode, ændrer kun de nødvendige filer i ét commit, og ændringen går live af sig selv.
@@ -9,6 +9,74 @@
 - **Kodeværksted → "Udgiv på GitHub":** projektet lægges i et repo og udgives uden AI.
 - **Sikkerhed:** kun ejeren; kun egne repos med emnet `jarvis-app`; ingen skrivning til `.git` eller `.github/workflows`; størrelsesgrænser; alle handlinger i audit-loggen. I chatten kræver byg/ret et tryk på Udfør.
 - **Server:** `/api/apps` (liste, opret, status, ret, fortryd, tilføj); funktionens tidsgrænse hævet til 300 s, så AI'en kan nå at skrive hele appen.
+
+## 4.2 – Ny chat (app v74)
+
+**Færre fejl**
+- **Serveren skifter selv model**, når en model er travl eller har brugt sin minutkvote (429/413) – før gav det fejl, fordi chatten kun havde én model at falde tilbage på.
+- **Tænkende model styres:** gpt-oss får et fast tænkeniveau, så tankerne ikke spiser hele svaret (afkortede eller tomme svar).
+- **Prøver automatisk igen** ved netværksfejl og travl server, før du ser en fejl. Fejl vises som et kort med **Prøv igen** – og fejlbeskeder sendes ikke længere med i samtalen til AI'en.
+- **Stop-knappen** beholder det, der allerede er skrevet (før blev det til en fejlbesked).
+- **Hukommelse og læring kører i baggrunden** og blokerer ikke længere næste besked eller send-knappen (send kunne før blive til "stop").
+
+**Nyt look og mere avanceret**
+- Svar i fuld bredde med afsender, model og tid; rolige brugerbobler; skrivefelt som ét kort med værktøjslinje.
+- **Tankegang** vises live og kan foldes ud. **Fortsæt** når et svar er afkortet eller stoppet.
+- **Tænk grundigt**-knap (dybere svar) og **Søg**-knap (svar med kilder) direkte i skrivefeltet.
+- **Vedhæft filer** (tekst, CSV, kode m.m.) og billeder – også med træk og slip eller indsæt.
+- Kodeblokke med farver, sprog og **Kopiér**; rigtige tabeller, citater og opgavelister; klikbare kilder.
+- Følger kun med ned, når du er i bunden (så du kan læse i ro), og en knap bringer dig tilbage.
+
+## 4.1 – Rengøringsfirma, agent-team, GitHub-funktioner og menu du selv indretter
+
+- **Rengøring (Firma):**
+  - Nye faner: Ugeplan, Faste aftaler, Løn & DB.
+  - Faste aftaler (hver uge, hver 14. dag eller hver måned, timepris eller fast månedspris, nøgle- og adgangsnoter) lægger selv besøgene ind uden dubletter.
+  - Ugeplanen viser besøg pr. medarbejder og advarer om over 8 timer på en dag, over 37 timer på en uge, overlap og besøg uden medarbejder. Den kan fordele besøg automatisk.
+  - Dagens rute med Google Maps.
+  - Start/stop-tidsregistrering på besøg (faktiske timer).
+  - Løn (timer × timeløn + 12,5 % feriepenge) og dækningsbidrag pr. kunde med advarsel under 30 %.
+  - Fakturér hele måneden med ét tryk. Faste aftaler bliver én månedslinje.
+  - Det hele kan også bruges fra chatten.
+- **Agent-team (mønster fra paperclip):** Agenter → Team.
+  - Roller, mål og leder. Træk et kort over på et andet for at ændre leder.
+  - Månedsbudget, der stopper agenten, når det er brugt.
+  - Fast tjek-ind via rutiner og skabeloner (Direktør, Boligjæger, Rengøringsplanlægger, Bogholder, Marketing, Researcher).
+  - Lederen kan uddelegere med `team_delegate`, og serveren kører de uddelegerede opgaver.
+- **Smartere agenter:** De laver en plan før de går i gang, og planen vises som missionsliste (mønster fra AFlow). De husker også, hvordan lignende opgaver blev løst, og bruger det næste gang (mønster fra agent-zero).
+- **n8n:** Rutiner → n8n-workflows. Webhooks gemmes krypteret og vises forkortet. Workflows kan startes fra chatten eller af agenter efter godkendelse.
+- **browser-use på Mac'en:** `browser_task` lader en AI klare en opgave i en separat browser med lokal model. Den er slået fra som standard (`mac/install.sh --browser`), spørger altid på Mac'en og afviser køb og adgangskoder.
+- **Rettet: "Rate limit reached …" fra Groq.**
+  - Hver gratis Groq-model har sit eget loft på 8.000 tokens i minuttet. Chatten skifter nu automatisk mellem GPT-OSS 120B, Qwen 3.8 27B og GPT-OSS 20B og husker, hvilke modeller der lige har travlt.
+  - Er alle travle, venter den op til 8 sekunder og prøver igen. Ellers vises en kort dansk besked med ventetid i stedet for den rå fejl.
+  - Gemini kan sættes ind som gratis reserve (`GEMINI_KEY` på Vercel).
+  - Serverens agenter skifter også model ved 429.
+  - Værktøjsteksten sendes nu kun med for de emner, samtalen handler om. Det sparer op til ca. 840 tokens pr. besked.
+- **Menuen "Mere" og bundlinjen:** Tryk "Tilpas menu". Træk værktøjer rundt og mellem kategorier, skjul og gendan dem, og lav egne genveje (spørg Jarvis, åbn et link eller en af dine sider). Vælg selv de 3 knapper i bundlinjen. Indretningen huskes.
+
+## 4.0 – Levende Jarvis (5. december 2026, app v68)
+
+- **Siden kommer op, mens du skriver:** Bed Jarvis i chatten om en side, et overblik, en plan eller et dashboard. Siden bygger sig op blok for blok i **Studio**, mens svaret streamer: ved siden af chatten på computer og iPad, som et panel der glider op på telefonen. Samme titel opdaterer siden.
+- **Blokke:** nøgletal (tæller op), tabeller, søjle- og linjegrafer (animerede SVG), tjeklister med fremdrift, tidslinjer, fremdriftsbjælker, links og fremhævede bokse. AI'en beskriver kun data; appen tegner det hele, så der aldrig kommer HTML eller script ind udefra.
+- **Træk og slip:** Træk blokke rundt med fingeren eller musen, skift mellem halv og fuld bredde, redigér og slet. Slip en CSV-fil på en side, så bliver den til en tabel og en graf. Slip billeder eller tekstfiler i chatten for at vedhæfte dem.
+- **Bed Jarvis ændre siden** direkte fra Studio, fx "tilføj en graf over omsætning". Siden kan fastgøres til forsiden.
+- **Jarvis' puls:** én fælles tilstand (klar, tænker, skriver, lytter, taler, arbejder, venter på dig), som hele appen følger.
+- **Levende kerne:** Impulser løber gennem netværket, mens Jarvis tænker og skriver. Kernen bølger med stemmen, agenter lyser op som knuder, og succes, fejl og nye sider sender en chokbølge ud. Træk for at dreje den, og hold fingeren på den for at tale. Kernen sidder nu også i stemmekuglen.
+- **Nexus-tema (standard):** levende perspektiv-gitter, glaspaneler med lysende kanter og en statuslinje med ur, agenter og forbindelse. Precision (det rolige tema) og Gold (Success Cleaning) kan vælges under Indstillinger → Udseende.
+- **Bevægelse:** glidende sideskift, og kort der toner ind. Under Udseende kan du vælge Rolig, Standard eller Fuld bevægelse. "Reducer bevægelse" i iOS respekteres altid.
+- Rettet: automatiske handlinger i chatten kunne hænge på "Henter…", hvis AI'en lavede efterarbejde (forslag eller hukommelse), da svaret blev vist.
+- 12 nye tests (161 app-tests i alt) og en browsertest af live-bygning og træk og slip på mobil og computer.
+
+## 3.9 – Tegning i chatten og boliganalyse
+
+- **Ny planmotor:** Bed Jarvis om en plantegning, så vises den direkte i chatten. AI'en beskriver kun rummene. Motoren laver selv planløsningen med lukkede ydervægge, en gang, døre med slagbuer, vinduer (ca. 10 % glas i beboelsesrum), terrassedøre, kædemål, m² pr. rum og møbler. Tryk på tegningen for fuld skærm. Hent den som SVG eller DXF, eller åbn den i Tegning med 3D, facader og IFC.
+- **Tegning:** Ny rumliste, hvor du kan rette navn, type og m², tilføje og slette rum, trække rummene i ny rækkefølge og sætte husets bredde, dybde og tag. "Ret med ord" ændrer rumlisten, og planen tegnes om.
+- **Bolig & marked (ny side + chat):**
+  - Find områder med gode købscases. Kommunerne rangeres efter pris i forhold til regionen, prisudvikling, salgstid, afslag og omsætning. Data kommer fra Finans Danmarks Boligmarkedsstatistik via Danmarks Statistiks åbne API.
+  - Analysér en adresse: lokalplan og kommuneplanramme fra Plandata.dk, bebyggelsesprocent, etager og højde, og hvor mange m² der må bygges til. Uden lokalplan bruges BR18's standardregler. Markedet i kommunen vises også.
+  - Indsæt en boligannonce, så udfylder Jarvis felterne. Indsæt en liste over solgte boliger, så beregnes naboernes kr/m².
+  - Købscase (køb → tilbygning/renovering → salg): tinglysning 2026, lån, renter, ejerudgifter, salgsomkostninger, fortjeneste, afkast, break-even, følsomhed, om tilbygningen betaler sig, og en note om skat.
+- Boliga og Boligsiden blokerer automatisk adgang, så Jarvis henter ikke derfra. Du får i stedet links til solgte og til salg i postnummeret.
 
 ## 3.8 – Som de store AI-assistenter
 

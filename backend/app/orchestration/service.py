@@ -13,6 +13,7 @@ from app.agents.runtime import run_agent
 from app.db.models import AgentSetting, Approval, CustomAgent, Job, UsageRecord
 from app.db.session import SessionLocal
 from app.db.tenant import tenant_of, user_session
+from app.orchestration import learn
 from app.orchestration import states as S
 from app.orchestration.engine import JobEngine, JobRecord, RunOutput, recover
 from app.orchestration.qa import review
@@ -199,6 +200,22 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 except Exception as e:  # noqa: BLE001
                     log.info("Hukommelse utilgængelig for job %s: %s", job_id, e)
                 goal = with_instructions(r.goal, custom_name, custom_instr)
+                # Plan før udførelse + tidligere løsninger (kun første gang – planen gemmes som et trin)
+                plan = next((st.get("plan") for st in r.steps if st.get("kind") == "plan"), None)
+                if plan is None:
+                    sol = ""
+                    try:
+                        from app.memory.service import memory_service
+                        hits = await memory_service.search(work, r.goal, limit=6, kind=learn.SOLUTION_KIND)
+                        sol = learn.solutions_block([m.content for m in hits])
+                    except Exception as e:  # noqa: BLE001
+                        log.info("Ingen løsningshukommelse for job %s: %s", job_id, e)
+                    if sol:
+                        memory_block = (memory_block + "\n\n" + sol).strip()
+                    names = [t for t in (getattr(agent, "tools", None) or []) if t not in policy.disabled_tools]
+                    plan = await learn.make_plan(llm_factory(work, r.agent), goal, list(names), sol)
+                    await on_step({"kind": "plan", "tool": "plan", "ok": bool(plan), "plan": plan})
+                goal = learn.plan_task(goal, plan or [])
                 task = goal if not fb else f"{goal}\n\n{fb}"
                 llm = steerable(traced(llm_factory(work, r.agent), on_step, r.agent), pending_guidance)
                 res = await run_agent(agent, task, [], ctx, tools, llm,
@@ -217,7 +234,39 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
 
         await JobEngine(runner, reviewer, persist, cancel_requested).run(rec, feedback)
         await ctl.refresh(job)
+        if job.status == S.SUCCEEDED and job.result:
+            # Husk fremgangsmåden, så lignende opgaver går hurtigere næste gang
+            try:
+                from app.memory.service import memory_service
+                await memory_service.add(ctl, learn.SOLUTION_KIND, learn.solution_text(job.goal, job.steps or [], job.result), 0.6,
+                                         tags=[learn.SOLUTION_TAG, job.agent])
+                await ctl.commit()
+            except Exception as e:  # noqa: BLE001
+                log.info("Kunne ikke gemme løsning for job %s: %s", job_id, e)
         return job
+
+
+async def agent_spend_month(db: AsyncSession, custom_agent_id: int) -> float:
+    """Hvad har en af brugerens egne agenter brugt i denne måned (kr)?"""
+    from sqlalchemy import func
+    start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    ids = select(Job.id).where(Job.custom_agent_id == custom_agent_id, Job.created_at >= start)
+    return float(await db.scalar(select(func.coalesce(func.sum(UsageRecord.cost_dkk), 0.0)).where(UsageRecord.job_id.in_(ids))) or 0.0)
+
+
+async def check_budget(db: AsyncSession, custom_agent_id: int | None) -> None:
+    """Paperclip-mønstret: en agent med månedsbudget stopper, når budgettet er brugt."""
+    if not custom_agent_id:
+        return
+    ca = await db.get(CustomAgent, custom_agent_id)
+    if ca and (ca.budget_dkk or 0) > 0:
+        spent = await agent_spend_month(db, custom_agent_id)
+        if spent >= ca.budget_dkk:
+            raise BudgetExceeded(f"{ca.name} har brugt sit månedsbudget ({spent:.2f} af {ca.budget_dkk:.0f} kr)")
+
+
+class BudgetExceeded(Exception):
+    pass
 
 
 def job_dict(j: Job, full: bool = True) -> dict:

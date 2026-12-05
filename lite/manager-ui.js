@@ -1,5 +1,6 @@
 // UI for JARVIS-manageren i chatten: et live opgavekort (plan → trin → værktøjer → godkendelser → QA → resultater)
 // efterfulgt af det endelige svar som en almindelig chatboble.
+import * as Pulse from "./pulse.js";
 import { esc, extractMemories, generate, managerContext, save, state, toast, uid, download } from "./core.js";
 import { runTask, SPECIALISTS, RISK_LABEL } from "./manager.js";
 import { createTools } from "./tools.js";
@@ -51,6 +52,7 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
   };
 
   const onEvent = (e) => {
+    try { pulseFrom(e, view); } catch {}
     switch (e.type) {
       case "plan": view.goal = e.goal; view.steps = e.steps.map((s) => ({ ...s, status: "pending", calls: [] })); break;
       case "plan:fallback": view.note = "Kunne ikke lave en plan – løser opgaven direkte."; break;
@@ -165,4 +167,18 @@ const safeName = (t) => String(t || "jarvis").replace(/[^\p{L}\p{N} _.-]/gu, "")
 function storyboardMd(a) {
   return `# ${a.title}\n\nVarighed: ${Math.round(a.seconds)} sek.\n\n| # | Sek. | Billede | Tekst | Lyd |\n|---|---|---|---|---|\n` +
     a.scenes.map((s) => `| ${s.nr} | ${s.sekunder} | ${s.billede} | ${s.tekst} | ${s.lyd} |`).join("\n") + "\n";
+}
+
+/** Oversæt Managerens hændelser til Jarvis' puls (agenter lyser op i kernen, godkendelser gør den ravfarvet). */
+function pulseFrom(e, view) {
+  const agentOf = (id) => (view.steps || []).find((s) => s.id === id)?.agent;
+  switch (e.type) {
+    case "step:start": Pulse.agentStart(e.agent || agentOf(e.id) || "agent"); break;
+    case "step:done": Pulse.agentEnd(agentOf(e.id) || "agent"); break;
+    case "step:failed": Pulse.agentEnd(agentOf(e.id) || "agent"); Pulse.flash("error"); break;
+    case "tool:call": Pulse.flash("agent", { name: e.tool }); break;
+    case "approval:request": Pulse.setWaiting(1); break;
+    case "approval:result": Pulse.setWaiting(0); break;
+    case "done": Pulse.agentsClear(); Pulse.setWaiting(0); Pulse.flash(e.status === "failed" ? "error" : "success"); break;
+  }
 }

@@ -45,19 +45,29 @@ DEFAULT_MODELS = [
     dict(provider="openai_compatible", model="openai/gpt-oss-20b", label="Groq – GPT-OSS 20B (hurtig)", tier="cloud",
          context_window=131072, cost_in_dkk_per_mtok=0.8, cost_out_dkk_per_mtok=3.2, base_url="https://api.groq.com/openai/v1",
          secret_name="groq_api_key", capabilities=["chat", "tools"], enabled=False),
+    # Eget loft på Groqs gratisniveau (8K tokens/min pr. model) → reserve når de andre har travlt
+    dict(provider="openai_compatible", model="qwen/qwen3.8-27b", label="Groq – Qwen 3.8 27B", tier="cloud",
+         context_window=131072, cost_in_dkk_per_mtok=0.8, cost_out_dkk_per_mtok=3.2, base_url="https://api.groq.com/openai/v1",
+         secret_name="groq_api_key", capabilities=["chat", "tools", "code"], enabled=False),
 ]
 
 
 class Registry:
     def __init__(self):
         self._health: dict[str, tuple[float, bool]] = {}
+        self._cool: dict[str, float] = {}          # model → tidspunkt hvor "rate limit" er overstået
+
+    def cool(self, spec: ModelSpec, seconds: float) -> None:
+        self._cool[f"{spec.provider}:{spec.model}"] = time.time() + max(1.0, min(seconds, 120.0))
 
     async def seed(self, db: AsyncSession) -> None:
         # Tilføj standardmodeller der mangler (også i eksisterende installationer), uden at røre brugerens ændringer
         have = {(p, m) for p, m in (await db.execute(select(ModelConfig.provider, ModelConfig.model))).all()}
+        have_secrets = set((await db.scalars(select(Secret.name))).all())
         for m in DEFAULT_MODELS:
             if (m["provider"], m["model"]) not in have:
-                db.add(ModelConfig(**m))
+                # nye standardmodeller slås til med det samme, hvis nøglen allerede findes
+                db.add(ModelConfig(**{**m, "enabled": m.get("enabled", True) or m.get("secret_name") in have_secrets}))
         await db.commit()
         # Nøgler fra .env flyttes krypteret ind i databasen
         vault = SecretVault(_settings.master_key)
@@ -90,7 +100,8 @@ class Registry:
             self._health[k] = (time.time(), ok)
             return k, ok
         results = await asyncio.gather(*(check(s) for s in specs))
-        return {k for k, ok in results if ok}
+        now = time.time()
+        return {k for k, ok in results if ok and self._cool.get(k, 0) <= now}
 
     async def cloud_spent_this_month(self, db: AsyncSession) -> float:
         start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)

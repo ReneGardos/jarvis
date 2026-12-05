@@ -247,7 +247,9 @@ export function plan2d(m) {
       // jambe-linjer (karm) på tværs
       L.openings.push([[a0[0] + g.nx * h, a0[1] + g.ny * h], [a0[0] - g.nx * h, a0[1] - g.ny * h]]);
       L.openings.push([[a1[0] + g.nx * h, a1[1] + g.ny * h], [a1[0] - g.nx * h, a1[1] - g.ny * h]]);
-      if (o.type === "door") {
+      if (o.type === "door" && o.open) {
+        // åben passage (fx gang → stue): kun karmene
+      } else if (o.type === "door") {
         const hinge = a0, open = o.width;
         L.doors.push([hinge, [hinge[0] + g.uy * open, hinge[1] - g.ux * open]]); // dørblad (90°)
         L.doors.push(arc(hinge, open, Math.atan2(-g.ux, g.uy), Math.atan2(g.uy, g.ux)));

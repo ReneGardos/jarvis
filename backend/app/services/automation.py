@@ -121,6 +121,7 @@ async def run_automation(automation_id: int) -> None:
                     if not ca:
                         raise ValueError("Den valgte agent findes ikke længere")
                     agent = ca.base_agent
+                    await jobs.check_budget(db, ca.id)       # stopper med en tydelig fejl, når budgettet er brugt
                 if not agent:
                     raise ValueError("Rutinen mangler en agent")
                 lim = await jobs.limits_for(db, agent)
@@ -267,6 +268,20 @@ def is_due(cron: str, last_run: datetime | None, created: datetime | None, now: 
     return nxt is not None and nxt <= now
 
 
+async def run_one_delegated() -> int | None:
+    """Kør den ældste opgave, som en agent har uddelegeret til en anden (agent-firmaet). Én pr. hjerteslag."""
+    from app.db.models import Job
+    from app.orchestration import service as jobs
+    async with system_session(SessionLocal) as db:
+        rows = (await db.execute(select(Job.id, Job.user_id, Job.log).where(Job.status == "queued", Job.custom_agent_id.is_not(None))
+                                 .order_by(Job.id).limit(20))).all()
+        pick = next((r for r in rows if any("uddelegeret" in str((x or {}).get("note", "")) for x in (r.log or []))), None)
+    if not pick:
+        return None
+    await jobs.run_job(pick.user_id, pick.id)
+    return pick.id
+
+
 async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
     """Ét 'hjerteslag' i serverless-drift: påmindelser, forfaldne automationer og vedligehold.
     Beskyttet mod overlap med en Postgres advisory lock (to samtidige kald → det andet gør intet)."""
@@ -300,6 +315,11 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                     break
                 await run_automation(aid)
                 out["automations_run"] += 1
+            if time.monotonic() - started < budget_s / 2:
+                try:
+                    out["delegated_run"] = await run_one_delegated()
+                except Exception as e:  # noqa: BLE001
+                    out["delegated_run"] = f"fejl: {type(e).__name__}"
             if time.monotonic() - started < budget_s:
                 try:
                     await periodic_maintenance()
