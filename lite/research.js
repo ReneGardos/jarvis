@@ -31,10 +31,28 @@ export async function cvr(query) {
 }
 
 /** Saml en kildeblok, AI'en kan sammenfatte, med tydelig markering af ubetroet indhold. */
-export async function gatherSources(query) {
+export async function gatherSources(query, webSearch = null) {
   const out = [];
-  try { const w = await wikipedia(query); out.push(...w.map((x) => ({ ...x, kilde: "Wikipedia" }))); } catch (e) { out.push({ error: "Wikipedia: " + e.message }); }
+  // Rigtig websøgning via Jarvis-serveren (når du er logget ind), ellers Wikipedia
+  if (webSearch) {
+    try {
+      const r = await webSearch(query);
+      if (r?.answer) out.push({ title: "Søgeresultat (sammenfatning)", text: String(r.answer).slice(0, 2500), url: (r.sources?.[0]?.url) || "", kilde: "Web" });
+      for (const x of (r?.sources || []).slice(0, 6)) out.push({ title: x.title, text: x.snippet || "", url: x.url, kilde: new URL(x.url).hostname.replace(/^www\./, "") });
+    } catch (e) { out.push({ error: "Web: " + e.message }); }
+  }
+  if (out.filter((x) => !x.error).length < 2) {
+    try { const w = await wikipedia(query); out.push(...w.map((x) => ({ ...x, kilde: "Wikipedia" }))); } catch (e) { out.push({ error: "Wikipedia: " + e.message }); }
+  }
   return out;
+}
+
+/** "Forslag: a | b | c" sidst i et svar → { text uden linjen, forslag }. Ren funktion. */
+export function splitSuggestions(text) {
+  const m = String(text || "").match(/\n\s*(?:\*\*)?Forslag:?(?:\*\*)?\s*(.+?)\s*$/i);
+  if (!m) return { text, forslag: [] };
+  const forslag = m[1].split("|").map((x) => x.replace(/^[-•*\s"“]+|["”\s]+$/g, "").trim()).filter((x) => x.length > 2 && x.length < 120).slice(0, 3);
+  return { text: String(text).slice(0, m.index).trimEnd(), forslag };
 }
 
 export function sourcesPrompt(sources) {

@@ -1,9 +1,16 @@
 // Mine sider: sider som Jarvis har lavet i chatten (fx "lav en side med mine faste kunder og priser").
 // Indholdet er markdown og vises med den sikre renderer – AI'en kan ikke indsætte HTML eller script.
-import { $, $$, esc, save, state, toast } from "./core.js";
+import { $, $$, esc, generate, save, state, toast } from "./core.js";
 import { md } from "./md.js";
 
 let openId = null;
+export function openPage(id) { openId = id; }
+
+/** Omskriv kun den markerede del af teksten efter en instruks (som Canvas). Ren funktion til at bygge prompten. */
+export function rewritePrompt(full, selected, instruction) {
+  return [{ role: "system", content: "Du redigerer et dokument på dansk. Omskriv KUN det markerede afsnit efter instruksen, så det passer ind i resten. Svar kun med den nye tekst – ingen forklaring, ingen anførselstegn." },
+    { role: "user", content: `Dokument (til kontekst):\n${String(full).slice(0, 6000)}\n\nMarkeret tekst:\n${selected}\n\nInstruks: ${instruction}` }];
+}
 
 export function renderPages(mount, { go }) {
   const pages = state.settings.customPages || [];
@@ -37,7 +44,23 @@ function page(mount, p, go) {
   $("#pgAsk").onclick = () => askJarvis(go, `Opdatér siden “${p.title}” (brug page_create med samme titel og hele det nye indhold): `);
   $("#pgEdit").onclick = () => {
     $("#pgBody").outerHTML = `<form class="card" id="pgForm"><textarea id="pgText" rows="16" style="width:100%">${esc(p.content)}</textarea>
+      <div class="pg-ai"><input id="pgInstr" placeholder="Markér tekst og skriv hvad Jarvis skal gøre, fx “gør det kortere” eller “mere professionelt”"/>
+        <button class="btn sub sm" type="button" id="pgRewrite">Omskriv markering</button></div>
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" type="submit">Gem</button></div></form>`;
+    $("#pgRewrite").onclick = async () => {
+      const ta = $("#pgText"), a = ta.selectionStart, b = ta.selectionEnd, instr = $("#pgInstr").value.trim();
+      const whole = a === b;                         // intet markeret = hele dokumentet
+      const sel = whole ? ta.value : ta.value.slice(a, b);
+      if (!instr) return toast("Skriv hvad Jarvis skal gøre");
+      const btn = $("#pgRewrite"); btn.disabled = true; btn.textContent = "Skriver…";
+      try {
+        const out = (await generate(rewritePrompt(ta.value, sel, instr), { temperature: 0.4, max_tokens: 1500 })).trim();
+        ta.value = whole ? out : ta.value.slice(0, a) + out + ta.value.slice(b);
+        ta.focus(); if (!whole) ta.setSelectionRange(a, a + out.length);
+        toast("Omskrevet – tryk Gem for at beholde det");
+      } catch (e) { toast(e.message, 5000); }
+      finally { btn.disabled = false; btn.textContent = "Omskriv markering"; }
+    };
     $("#pgForm").onsubmit = (e) => { e.preventDefault(); p.content = $("#pgText").value.slice(0, 20000); p.updatedAt = Date.now(); save("settings"); toast("Gemt"); page(mount, p, go); };
   };
 }

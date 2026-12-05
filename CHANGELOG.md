@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.8 – Som de store AI-assistenter
+
+- **Rigtig websøgning med kilder:** Research-tilstanden og chatten bruger nu serverens websøgning (Groq Compound) med links til kilderne, i stedet for kun Wikipedia. Jarvis kan også selv søge, når svaret kræver aktuelle oplysninger (`web_search`). Wikipedia bruges som reserve. Nyt endpoint: `GET /api/search`.
+- **Forslag til næste spørgsmål:** Efter hvert svar viser Jarvis tre forslag som knapper.
+- **Redigér din besked:** Ret din sidste besked og send den igen.
+- **Åbn som dokument:** Gør et svar til en side, du kan redigere. Markér tekst og bed Jarvis omskrive netop den del (fx "kortere" eller "mere professionelt").
+- **Midlertidig chat:** Gemmes ikke, synkroniseres ikke, og Jarvis husker intet fra den.
+
 ## Jarvis 3.7 (5. december 2026, app v65)
 
 - **Fakturaer som PDF** (egen PDF-generator, virker offline, korrekte æøå): pæn faktura med firmaoplysninger,

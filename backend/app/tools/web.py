@@ -83,8 +83,13 @@ async def search(query: str, limit: int = 8, lang: str = "da") -> list[dict]:
                 for x in r.json().get("web", {}).get("results", [])[:limit]:
                     results.append({"title": x.get("title", ""), "url": x.get("url", ""),
                                     "snippet": re.sub("<[^>]+>", "", x.get("description", "")), "engine": "brave"})
+    if len(results) < 3:
+        try:
+            results += (await groq_search(query, lang))["sources"][:limit]
+        except Exception:  # noqa: BLE001 – næste fallback er ærlig fejl
+            pass
     if not results:
-        raise RuntimeError("Ingen søgeresultater – kører SearXNG? (docker compose ps)")
+        raise RuntimeError("Ingen søgeresultater – kører SearXNG, eller er Groq-nøglen sat?")
     seen, uniq = set(), []
     for x in results:
         if x["url"] not in seen:
@@ -116,3 +121,64 @@ async def fetch(url: str, max_chars: int = 15000) -> dict:
     else:
         title, text = "", content.decode(errors="replace")
     return {"url": url, "title": title, "text": text[:max_chars], "type": "html"}
+
+
+# ---------------- Søgning i skyen via Groq Compound (bruger Groq-nøglen, ingen ekstra tjeneste) ----------------
+GROQ_SEARCH_MODELS = ("groq/compound-mini", "groq/compound")
+
+
+def parse_compound(data: dict) -> dict:
+    """Svar + kilder fra et Groq Compound-svar. Tåler at felterne mangler. Ren funktion (testes)."""
+    msg = ((data.get("choices") or [{}])[0].get("message") or {})
+    answer = (msg.get("content") or "").strip()
+    sources: list[dict] = []
+    for t in msg.get("executed_tools") or []:
+        sr = t.get("search_results") or {}
+        for x in (sr.get("results") if isinstance(sr, dict) else sr) or []:
+            url = x.get("url") or ""
+            if url.startswith(("http://", "https://")):
+                sources.append({"title": (x.get("title") or url)[:200], "url": url,
+                                "snippet": (x.get("content") or x.get("snippet") or "")[:400], "engine": "groq"})
+    if not sources:   # nogle versioner har kun links i selve teksten
+        for m in re.finditer(r"\[([^\]]{2,120})\]\((https?://[^)\s]+)\)|(https?://[^\s)\]]+)", answer):
+            url = m.group(2) or m.group(3)
+            sources.append({"title": m.group(1) or url, "url": url.rstrip(".,"), "snippet": "", "engine": "groq"})
+    seen, uniq = set(), []
+    for x in sources:
+        if x["url"] not in seen:
+            seen.add(x["url"])
+            uniq.append(x)
+    return {"answer": answer, "sources": uniq[:10]}
+
+
+async def groq_search(query: str, lang: str = "da", key: str | None = None) -> dict:
+    """Spørg Groq Compound (har indbygget websøgning). Returnerer {answer, sources}. Kaster ved fejl."""
+    import httpx
+    key = key or _s.groq_api_key
+    if not key:
+        from sqlalchemy import select
+
+        from app.core.security import SecretVault
+        from app.db.models import Secret
+        from app.db.session import SessionLocal
+        from app.db.tenant import system_session
+        async with system_session(SessionLocal) as s:
+            row = await s.scalar(select(Secret).where(Secret.name == "groq_api_key"))
+            key = SecretVault(_s.master_key).decrypt(row.ciphertext) if row else ""
+    if not key:
+        raise RuntimeError("Ingen Groq-nøgle")
+    sys = ("Søg på nettet og svar kort og præcist på dansk. Angiv kilderne som links." if lang == "da"
+           else "Search the web and answer concisely with source links.")
+    last = None
+    async with httpx.AsyncClient(timeout=45) as c:
+        for model in GROQ_SEARCH_MODELS:
+            r = await c.post("https://api.groq.com/openai/v1/chat/completions",
+                             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                             json={"model": model, "messages": [{"role": "system", "content": sys},
+                                                                {"role": "user", "content": query[:1000]}]})
+            if r.status_code == 200:
+                out = parse_compound(r.json())
+                if out["answer"] or out["sources"]:
+                    return out
+            last = f"{model}: HTTP {r.status_code} {r.text[:200]}"
+    raise RuntimeError(f"Websøgning fejlede ({last})")

@@ -142,7 +142,9 @@ export async function syncAll(deps) {
   const touched = new Set();
   try {
     for (const [name, c] of Object.entries(COLLECTIONS)) {
-      const local = (c.get(state) || []).filter(Boolean);
+      const all = (c.get(state) || []).filter(Boolean);
+      const temps = all.filter((x) => x.temp);           // midlertidige chats synkroniseres aldrig
+      const local = all.filter((x) => !x.temp);
       let remote = await api(`/api/sync/${name}`);
       for (let attempt = 0; attempt < 3; attempt++) {
         const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind);
@@ -159,7 +161,7 @@ export async function syncAll(deps) {
             throw e;
           }
         }
-        if (changedLocal) { c.set(state, m.items); touched.add(c.key); }
+        if (changedLocal) { c.set(state, [...temps, ...m.items]); touched.add(c.key); }
         mine.base[name] = m.base;
         break;
       }
