@@ -28,6 +28,9 @@ class FakeModels:
 
     def factory(self, db, agent):
         async def llm(messages, tier, json_mode):
+            if "Du planlægger en opgave" in messages[0]["content"]:       # plan-trinnet (tælles ikke som arbejde)
+                self.plans = getattr(self, "plans", 0) + 1
+                return '{"trin": ["Lav udkast", "Tjek mod målet"]}'
             if agent == "qa" and "kvalitetskontrollant" in messages[-1]["content"]:
                 self.calls["qa"] += 1
                 r = self.qa(messages)
@@ -73,7 +76,8 @@ def test_tool_steps_are_persisted(users, fake):
         async with client() as c:
             j = (await c.post("/api/jobs", json={"goal": "Hvad er klokken?", "agent": "planning", "qa": False},
                               headers=a)).json()
-            tools = [s for s in j["steps"] if s.get("kind") != "llm"]
+            assert j["steps"][0]["kind"] == "plan" and j["steps"][0]["plan"] == ["Lav udkast", "Tjek mod målet"]
+            tools = [s for s in j["steps"] if s.get("kind") not in ("llm", "plan")]
             spans = [s for s in j["steps"] if s.get("kind") == "llm"]
             assert j["status"] == "succeeded" and tools[0]["tool"] == "current_time" and tools[0]["ok"]
             assert "ms" in tools[0] and len(spans) == 2 and all(isinstance(s["ms"], int) for s in spans)

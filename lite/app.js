@@ -81,7 +81,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "bolig", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
+  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -91,6 +91,7 @@ export function go(t) {
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
+  if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
   if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
@@ -127,6 +128,7 @@ function toggleSheet(open) {
 function applySheetPermissions() {
   const owner = isOwner();
   $$("#sheet [data-tool]").forEach((b) => {
+    if (b.dataset.custom) return b.classList.remove("hidden");           // egne genveje
     const id = b.dataset.tool;
     const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
@@ -562,7 +564,8 @@ async function runCtl(m, j, actions, el) {
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
         seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
         search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
-        get: (path) => srvApi(path) } });
+        get: (path) => srvApi(path),
+        post: (path, body) => srvApi(path, { method: "POST", body }) } });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -1135,6 +1138,7 @@ async function autoStartModel() {
       saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
     }
   } catch (e) { console.warn("native:", e); }
+  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); } }); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));

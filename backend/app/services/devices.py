@@ -51,6 +51,8 @@ ACTIONS: dict[str, ActionSpec] = {
     "ha_states": ActionSpec(0, "Se status i Home Assistant (lys, temperatur …)", ("filter",)),
     "ha_service": ActionSpec(3, "Styr Home Assistant (fx tænd lyset i stuen)", ("domain", "service", "entity_id", "data"),
                              ("domain", "service")),
+    "browser_task": ActionSpec(3, "Lad AI'en udføre en opgave i en browser på Mac'en (browser-use, bekræftes på Mac'en)",
+                               ("task", "start_url", "allowed_domains"), ("task",)),
     "shell": ActionSpec(4, "Kør en terminalkommando (bekræftes også på computeren)", ("command",), ("command",)),
 }
 

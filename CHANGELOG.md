@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.10 – Rengøringsfirma, agent-team, GitHub-funktioner og menu du selv indretter
+
+- **Rengøring (Firma):**
+  - Nye faner: Ugeplan, Faste aftaler, Løn & DB.
+  - Faste aftaler (hver uge, hver 14. dag eller hver måned, timepris eller fast månedspris, nøgle- og adgangsnoter) lægger selv besøgene ind uden dubletter.
+  - Ugeplanen viser besøg pr. medarbejder og advarer om over 8 timer på en dag, over 37 timer på en uge, overlap og besøg uden medarbejder. Den kan fordele besøg automatisk.
+  - Dagens rute med Google Maps.
+  - Start/stop-tidsregistrering på besøg (faktiske timer).
+  - Løn (timer × timeløn + 12,5 % feriepenge) og dækningsbidrag pr. kunde med advarsel under 30 %.
+  - Fakturér hele måneden med ét tryk. Faste aftaler bliver én månedslinje.
+  - Det hele kan også bruges fra chatten.
+- **Agent-team (mønster fra paperclip):** Agenter → Team.
+  - Roller, mål og leder. Træk et kort over på et andet for at ændre leder.
+  - Månedsbudget, der stopper agenten, når det er brugt.
+  - Fast tjek-ind via rutiner og skabeloner (Direktør, Boligjæger, Rengøringsplanlægger, Bogholder, Marketing, Researcher).
+  - Lederen kan uddelegere med `team_delegate`, og serveren kører de uddelegerede opgaver.
+- **Smartere agenter:** De laver en plan før de går i gang, og planen vises som missionsliste (mønster fra AFlow). De husker også, hvordan lignende opgaver blev løst, og bruger det næste gang (mønster fra agent-zero).
+- **n8n:** Rutiner → n8n-workflows. Webhooks gemmes krypteret og vises forkortet. Workflows kan startes fra chatten eller af agenter efter godkendelse.
+- **browser-use på Mac'en:** `browser_task` lader en AI klare en opgave i en separat browser med lokal model. Den er slået fra som standard (`mac/install.sh --browser`), spørger altid på Mac'en og afviser køb og adgangskoder.
+- **Menuen "Mere" og bundlinjen:** Tryk "Tilpas menu". Træk værktøjer rundt og mellem kategorier, skjul og gendan dem, og lav egne genveje (spørg Jarvis, åbn et link eller en af dine sider). Vælg selv de 3 knapper i bundlinjen. Indretningen huskes.
+
 ## 3.9 – Tegning i chatten og boliganalyse
 
 - **Ny planmotor:** Bed Jarvis om en plantegning, så vises den direkte i chatten. AI'en beskriver kun rummene. Motoren laver selv planløsningen med lukkede ydervægge, en gang, døre med slagbuer, vinduer (ca. 10 % glas i beboelsesrum), terrassedøre, kædemål, m² pr. rum og møbler. Tryk på tegningen for fuld skærm. Hent den som SVG eller DXF, eller åbn den i Tegning med 3D, facader og IFC.

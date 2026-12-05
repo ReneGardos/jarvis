@@ -50,11 +50,13 @@ export function wireSuggestions(root, list, after) {
 
 export function renderRoutines(mount, { go }) {
   host = mount; nav = go;
+  setTimeout(() => import("./n8n-ui.js").then((N) => N.renderN8n(document.getElementById("n8nCard"))).catch(() => {}), 0);
   const learn = state.settings.learnPatterns !== false;
   const sugg = habitSuggestions();
   const ins = insights(state.activity || []);
   host.innerHTML = `
     <h2>Rutiner</h2>
+    <div id="n8nCard"></div>
     <section>
       <h3>Fra dine vaner</h3>
       <div class="card">

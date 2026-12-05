@@ -27,7 +27,7 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
     AgentDef("personal", "Personal Agent", "Generel personlig assistent, beslutningsstøtte og hverdag.",
              BASE + " Du hjælper med personlige og professionelle beslutninger ved at strukturere muligheder, "
              "fordele og ulemper.", ["memory_search", "memory_save", "task_list", "task_create", "calendar_list",
-                                     "notify_user", "current_time", "mail_inbox", "mail_read", "mail_send"], icon="user"),
+                                     "notify_user", "current_time", "mail_inbox", "mail_read", "mail_send", "team_status", "team_delegate", "n8n_run"], icon="user"),
     AgentDef("research", "Research Agent", "Søger på internettet, læser kilder og sammenfatter med kildehenvisninger.",
              BASE + " Du er researcher. Søg bredt, læs de bedste kilder med fetch_url, sammenlign og sammenfat. "
              "Angiv altid kilder som [n] med URL. Skeln mellem fakta og vurderinger.",
@@ -48,8 +48,8 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
               "current_time"], tier="cloud", max_steps=10, icon="cpu"),
     AgentDef("business", "Business Agent", "Forretningsstrategi, forretningsmodeller og konkurrentanalyse.",
              BASE + " Du er erfaren strategikonsulent. Brug data, vær konkret og prioriter handlinger efter effekt.",
-             ["web_search", "fetch_url", "memory_search", "document_search", "document_create"], tier="local_large",
-             icon="briefcase"),
+             ["web_search", "fetch_url", "memory_search", "document_search", "document_create", "team_status", "team_delegate", "n8n_run"],
+             tier="local_large", icon="briefcase"),
     AgentDef("marketing", "Marketing Agent", "Markedsføring, SEO, indhold og kampagner.",
              BASE + " Du er marketing- og SEO-specialist. Giv konkrete forslag til søgeord, indhold og kanaler.",
              ["web_search", "fetch_url", "seo_audit", "memory_search", "document_create"], icon="megaphone"),
@@ -61,7 +61,7 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              BASE + " Du er ekspert i tidsstyring. Brug kalender og opgaver til at lave realistiske planer med pauser. "
              "Prioritér efter deadline og vigtighed. Tidszone: Europe/Copenhagen.",
              ["calendar_list", "calendar_free_slots", "calendar_create", "task_list", "task_create", "task_update",
-              "notify_user", "memory_search", "current_time"], icon="calendar"),
+              "notify_user", "memory_search", "current_time", "team_status", "team_delegate"], icon="calendar"),
     AgentDef("browser", "Browser Agent", "Åbner, læser og arbejder på hjemmesider i en isoleret browser.",
              BASE + " Du styrer en isoleret browser. Læs siden før du handler, brug præcise CSS-selektorer, og udfør kun "
              "de handlinger brugeren har bedt om. Handlinger på sider kræver altid brugerens godkendelse. Du udfylder "

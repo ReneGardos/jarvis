@@ -2,6 +2,7 @@
 // Alt gemmes lokalt (state.business). Beløb i DKK, moms 25%.
 import { $, download, esc, save, state, toast, uid } from "./core.js";
 import { invoicePdf } from "./pdf.js";
+import { agreementsView, moneyView, weekView } from "./clean-ui.js";
 
 function B() { state.business = state.business || { customers: [], employees: [], jobs: [], invoices: [] }; return state.business; }
 let sub = "dash", bizHost = null;
@@ -11,7 +12,7 @@ let draft = { kunde: "", linjer: [{ tekst: "", antal: 1, pris: 0 }] };
 
 export function renderBusiness(host) {
   bizHost = host; B();
-  const tabs = [["dash", "Overblik"], ["customers", "Kunder"], ["employees", "Medarbejdere"], ["jobs", "Opgaver"], ["invoices", "Fakturaer"]];
+  const tabs = [["dash", "Overblik"], ["week", "Ugeplan"], ["agreements", "Faste aftaler"], ["customers", "Kunder"], ["employees", "Medarbejdere"], ["jobs", "Opgaver"], ["invoices", "Fakturaer"], ["money", "Løn & DB"]];
   host.innerHTML = `<div class="card" style="padding:14px 16px">
       <h2 style="margin:0 0 2px">Success Cleaning</h2>
       <div class="muted" style="font-size:12.5px;margin-bottom:10px">Kunder, medarbejdere, opgaver og fakturaer. Gemmes lokalt på din enhed.</div>
@@ -30,7 +31,8 @@ export function renderBusiness(host) {
   };
   host.querySelectorAll("[data-sub]").forEach((b) => b.onclick = () => { sub = b.dataset.sub; renderBusiness(host); });
   const body = $("#bizbody");
-  ({ dash, customers: () => entity(body, "customers"), employees: () => entity(body, "employees"), jobs: () => jobsView(body), invoices: () => invoicesView(body) }[sub] || dash)(body);
+  const re = () => renderBusiness(host);
+  ({ dash, week: () => weekView(body, re), agreements: () => agreementsView(body, re), money: () => moneyView(body), customers: () => entity(body, "customers"), employees: () => entity(body, "employees"), jobs: () => jobsView(body), invoices: () => invoicesView(body) }[sub] || dash)(body);
 }
 
 function dash(body) {
