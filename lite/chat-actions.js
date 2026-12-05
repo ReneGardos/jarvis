@@ -27,6 +27,7 @@ export const ACTIONS = {
   mail_check: { label: "Tjek mail", auto: true, server: true },
   mail_send: { label: "Send mail", auto: false, server: true },
   mac: { label: "Mac", auto: false, server: true },
+  seo_audit: { label: "SEO-tjek", auto: true, server: true },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -42,6 +43,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
+{"tool":"seo_audit","url":"https://…"} ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
 Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
 
@@ -69,6 +71,7 @@ export function describe(a) {
     case "mode_set": return { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel" }[a.mode] || a.mode;
     case "mail_check": return a.query ? `søg “${a.query}”` : a.unread ? "ulæste" : "seneste";
     case "mail_send": return `til ${a.to}${a.subject ? ` – ${a.subject}` : ""}`;
+    case "seo_audit": return a.url || "";
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
     default: return "";
   }
@@ -160,6 +163,11 @@ export async function runControl(a, deps) {
       if (!deps.confirm(`Send mail til ${to.join(", ")}?\n\n${String(a.text).slice(0, 400)}`)) return { ok: false, text: "Ikke sendt" };
       await api.mail.send({ to, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" });
       return { ok: true, text: "Mailen er sendt" };
+    }
+    case "seo_audit": {
+      const rep = await api.seo(String(a.url || ""));
+      const bad = (rep.checks || []).filter((c) => c.ok === false).slice(0, 6);
+      return { ok: true, text: `Score ${rep.score ?? "–"}/100 for ${rep.url || a.url}${bad.length ? "\nForbedringer:\n" + bad.map((c) => `• ${c.title}: ${c.detail || ""}`).join("\n") : "\nIngen større problemer fundet."}` };
     }
     case "mac": {
       const devs = (await api.devices.list()).filter((d) => d.status === "active");

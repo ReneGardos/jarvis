@@ -1,7 +1,7 @@
 // Funktionsmenu i chatten (ChatGPT-stil) + beregnere som AI-værktøjer.
 // Beregnere kan både vælges fra menuen (inline-kort i chatten) OG kaldes af AI'en i naturligt sprog.
 import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady, canTool, canAgent } from "./core.js";
-import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials } from "./calc.js";
+import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials, cleaningQuote, CLEAN_LISTS, matchKey, uFromNames } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
 import { ic, TOOL_ICON, AGENT_ICON } from "./icons.js";
 
@@ -29,18 +29,84 @@ export const calcTools = {
   },
 };
 
+Object.assign(calcTools, {
+  uvaerdi: {
+    desc: '{"tool":"uvaerdi","type":"vaeg|tag|gulv","krav":"nybyggeri|ombygning|tilbygning|sommerhus","lag":[{"materiale":"gips","tykkelse_mm":13},{"materiale":"mineraluld","tykkelse_mm":195,"traeandel":10}]} – U-værdi og BR18-krav.',
+    run: (a) => { const r = uFromNames(a.lag, a.type, a.krav); const fmt = (v) => String(v).replace(".", ","); return `U = ${fmt(r.U)} W/m²K (${r.lag.join(" + ")}). ${r.limit == null ? "" : r.ok ? `Opfylder ${r.krav} (krav ${fmt(r.limit)}).` : `Opfylder IKKE ${r.krav} (krav ${fmt(r.limit)}) – mere isolering.`}`; },
+  },
+  tag: {
+    desc: '{"tool":"tag","laengde_m":12,"bredde_m":8,"haeldning_grader":35,"udhaeng_m":0.4} – sadeltag: tagflade, spær, lægter.',
+    run: (a) => { const r = roof({ laengde_m: +a.laengde_m, bredde_m: +a.bredde_m, haeldning_grader: +a.haeldning_grader, udhaeng_m: a.udhaeng_m != null ? +a.udhaeng_m : 0.4 }); return `Tagflade ${r.tagflade_m2} m² (inkl. 5% spild), ${r.antalSpaer} spær á ${r.spaerlaengde_m} m, rygningshøjde ${r.rygHoejde_m} m, ca. ${r.laegter_lm} lbm lægter.`; },
+  },
+  rengtilbud: {
+    desc: '{"tool":"rengtilbud","type":"kontor|privat|butik|hovedrengøring|flytterengøring","m2":200,"pris":375,"freq":"engangs|ugentligt|hver 14. dag|månedligt"} – pris på rengøring.',
+    run: (a) => { const r = cleaningQuote(a); const k = (n) => n.toLocaleString("da-DK"); return `${r.type}, ${a.m2} m², ${r.freq.toLowerCase()}: ca. ${String(r.timer).replace(".", ",")} t pr. gang · ${k(r.perGang)} kr. ekskl. moms (${k(r.inklMoms)} kr. inkl.)${r.perMaaned ? ` · ca. ${k(r.perMaaned)} kr./md. ekskl. moms` : ""}.`; },
+  },
+  rengtjek: {
+    desc: '{"tool":"rengtjek","type":"kontor|privat bolig|trappeopgang|flytterengøring|butik"} – tjekliste til rengøring.',
+    run: (a) => { const k = matchKey(CLEAN_LISTS, a.type, { privat: "Privat bolig", bolig: "Privat bolig", trappe: "Trappeopgang", flyt: "Flytterengøring", butik: "Butik/showroom" }) || "Kontor"; return `Tjekliste – ${k}:\n${CLEAN_LISTS[k].map((x) => `- [ ] ${x}`).join("\n")}`; },
+  },
+  adresse: {
+    desc: '{"tool":"adresse","q":"Vestergade 1, Aarhus"} – slår en dansk adresse op (DAWA).',
+    run: async (a) => { const list = await dawa(String(a.q || "")); if (!list?.length) return "Fandt ingen adresse."; return list.slice(0, 3).map((x) => x.tekst || x.betegnelse || JSON.stringify(x)).join("\n"); },
+  },
+  vejr: {
+    desc: '{"tool":"vejr","sted":"Aarhus"} – vejret nu og de næste dage (byggeplads).',
+    run: async (a) => {
+      const hit = (await dawa(String(a.sted || ""))).find((x) => x.lat && x.lon);
+      if (!hit) return "Fandt ikke stedet – angiv en adresse eller by.";
+      return weatherText(await weather(hit.lat, hit.lon), hit.by || hit.tekst);
+    },
+  },
+});
+
+/** Kort dansk vejrtekst ud fra open-meteo-svar. Ren funktion. */
+export function weatherText(w, sted = "") {
+  const c = w?.current || {}, d = w?.daily || {};
+  const days = (d.time || []).map((t, i) => `${new Date(t).toLocaleDateString("da-DK", { weekday: "short" })}: ${WMO[d.weather_code?.[i]] || ""} ${Math.round(d.temperature_2m_min?.[i])}–${Math.round(d.temperature_2m_max?.[i])} °C, ${d.precipitation_sum?.[i] ?? 0} mm, vind op til ${Math.round((d.wind_speed_10m_max?.[i] || 0) / 3.6)} m/s`);
+  return `Vejret${sted ? " i " + sted : ""}: nu ${Math.round(c.temperature_2m)} °C, ${WMO[c.weather_code] || ""}, vind ${Math.round((c.wind_speed_10m || 0) / 3.6)} m/s.\n${days.join("\n")}`;
+}
+
+/** Hvad hver beregner skal bruge – bruges når du trykker på den under Mere, så Jarvis spørger i stedet for en formular. */
+export const GUIDED = {
+  trappe: ["Trappeberegning", "etagehøjden (fra gulv til gulv) og om trappen er fælles adgangsvej"],
+  dagslys: ["Dagslystjek (BR18 10%-reglen)", "rummets gulvareal og glasarealet i vinduerne"],
+  ventilation: ["Ventilation i en bolig", "boligens areal og antal køkkener, bad/wc, wc uden bad og bryggers"],
+  materialer: ["Materialer til en let skillevæg", "væggens længde og højde, og om der skal plader på begge sider"],
+  co2: ["BR18 CO₂-krav", "bygningstypen"],
+  uvaerdi: ["U-værdi", "om det er væg, tag eller gulv, om det er nybyggeri/ombygning/tilbygning/sommerhus, og lagene indefra (materiale og tykkelse, evt. træandel)"],
+  tag: ["Tagberegning (sadeltag)", "husets længde og bredde, taghældningen og udhænget"],
+  rengtilbud: ["Rengøringstilbud", "typen (kontor, privat, butik, hoved- eller flytterengøring), antal m², timepris og hvor ofte"],
+  rengtjek: ["Rengørings-tjekliste", "hvilken type rengøring"],
+  adresse: ["Adresseopslag", "adressen"],
+  vejr: ["Vejret på byggepladsen", "stedet"],
+};
+
+/** Teksten der sendes til Jarvis når du vælger en beregner – Jarvis stiller så spørgsmålene. */
+export function guidedPrompt(id) {
+  const g = GUIDED[id];
+  return g ? `Hjælp mig med: ${g[0]}. Spørg mig om det du mangler (${g[1]}) – ét spørgsmål ad gangen.` : "";
+}
+
 export function calcToolInstructions() {
-  return "Når brugeren beder om en byggeberegning, så brug et VÆRKTØJ i stedet for at regne selv. Svar da KUN med én JSON-blok:\n```json\n" +
+  return "Til beregninger og opslag har du VÆRKTØJER, der regner eksakt – regn aldrig selv. " +
+    "Mangler du en værdi, så SPØRG brugeren om den (kort, ét spørgsmål ad gangen, gerne med et typisk eksempel) og gæt aldrig mål eller priser. " +
+    "Når du har det hele, så svar KUN med én JSON-blok:\n```json\n" +
     Object.values(calcTools).map((t) => t.desc).join("\n") + "\n```\nDu får det eksakte resultat tilbage og forklarer det kort.";
 }
 
 /** Find og udfør værktøjskald i modellens svar. Returnerer {text, results:[...]}. */
-export function runCalcTools(raw) {
+export async function runCalcTools(raw) {
   const results = [];
+  const calls = [];
   const clean = raw.replace(/```json\s*(\{[\s\S]*?\})\s*```/g, (m, j) => {
-    try { const o = JSON.parse(j); const t = calcTools[o.tool]; if (t) { results.push({ tool: o.tool, out: t.run(o) }); return ""; } } catch {}
+    try { const o = JSON.parse(j); if (calcTools[o.tool]) { calls.push(o); return ""; } } catch {}
     return m;
   });
+  for (const o of calls) {
+    try { results.push({ tool: o.tool, out: await calcTools[o.tool].run(o) }); }
+    catch (e) { results.push({ tool: o.tool, out: "Kunne ikke beregne: " + (e.message || e) }); }
+  }
   return { text: clean.trim(), results };
 }
 

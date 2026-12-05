@@ -25,7 +25,7 @@ import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
 import { CONTROL_HELP, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
-import { automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
+import { api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
 import { api as serverApi, cachedUser, isConnected } from "./account.js";
@@ -58,7 +58,7 @@ import { renderVoice, stopVoice } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia } from "./research.js";
-import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions } from "./functions.js";
+import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
 
@@ -143,11 +143,18 @@ const VIEW_TOOLS = ["pages", "mail", "computer", "reply", "routines", "improve",
 const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
+/** Start en samtale hvor Jarvis spørger om det, beregneren skal bruge. Formularen kan stadig vælges i chattens +-menu. */
+function askGuided(id) {
+  go("chat");
+  setTimeout(() => { const i = $("#input"), f = $("#composer"); if (!i || !f) return; i.value = guidedPrompt(id); f.requestSubmit(); }, 60);
+}
+
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
   if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
-  pendingCalc = id; go("chat"); // byggeberegner indsættes i chatten
+  if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
+  pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
 }
 $("#modelBtn").addEventListener("click", () => go("more"));
 $("#dashMenuBtn").addEventListener("click", (e) => { if (tab !== "home") go("home"); openDashMenu(e.currentTarget, go); });
@@ -377,7 +384,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   save("conversations");
   // Research + status (boblen findes nu, så onStatus kan skrive i den)
   let extra = "", webSources = [];
-  if (AGENTS[agent]?.calc) extra = calcToolInstructions();
+  extra = calcToolInstructions();          // alle assistenter kan regne og spørge efter manglende værdier
   if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); if (f?.instructions) extra = [`Projekt "${f.name}": ${f.instructions}`, extra].filter(Boolean).join("\n\n"); }
   if (research || AGENTS[agent]?.research) {
     onStatus?.("Søger på nettet…");
@@ -395,7 +402,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     const hint = image ? " (billedforståelse kræver en vision-model – vælg en under Mere, hvis din enhed er kraftig nok)" : "";
     bot.content = (bot.content ? bot.content + "\n\n" : "") + "⚠️ " + e.message + hint;
   }
-  const tooled = runCalcTools(bot.content);
+  const tooled = await runCalcTools(bot.content);
   if (tooled.results.length) bot.content = [tooled.text, ...tooled.results.map((r) => `**Resultat (${r.tool}):** ${r.out}`)].filter(Boolean).join("\n\n");
   bot.model = llm.model;
   save("conversations");
@@ -541,7 +548,8 @@ async function runCtl(m, j, actions, el) {
   let r;
   try {
     r = await runControl(actions[j], { go, applyAction, isConnected, confirm: (t) => confirm(t),
-      api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices } });
+      api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
+        seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }) } });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen

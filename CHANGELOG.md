@@ -1,5 +1,14 @@
 # Changelog
 
+## Jarvis 3.5 (5. december 2026, app v63)
+
+- **Jarvis spørger – du udfylder ikke:** trykker du på en beregner under Mere (trappe, dagslys, ventilation,
+  materialer, CO₂, U-værdi, tag, rengøringstilbud, tjekliste, adresse, vejr), starter en samtale, hvor Jarvis spørger
+  om det, den mangler – ét spørgsmål ad gangen – og regner så eksakt. Formularerne findes stadig i chattens +-menu.
+- **Alle assistenter kan nu regne** (ikke kun Bygningskonstruktør) og gætter aldrig mål eller priser.
+- **Nye AI-værktøjer:** U-værdi ud fra materialenavne med BR18-krav, sadeltag, rengøringstilbud, tjekliste,
+  adresseopslag, vejr på et sted, og SEO-tjek af en hjemmeside direkte i chatten.
+
 ## Jarvis 3.4 (5. december 2026, app v61)
 
 - **Styr alt fra chatten:** skriv fx “send mig et overblik hver hverdag kl. 7”, “tjek min mail”, “lav en agent der

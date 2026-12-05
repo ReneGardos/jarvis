@@ -125,3 +125,51 @@ export const CO2_LIMITS = {
 };
 
 export function round(v, d = 2) { const p = 10 ** d; return Math.round(v * p) / p; }
+
+// ---------------- Rengøring (Success Cleaning) – samme tal som tilbudsberegneren ----------------
+export const CLEAN_RATES = { // m² pr. time (vejledende produktivitet)
+  "Erhverv – vedligehold": 150, "Privat – vedligehold": 65, "Butik/showroom": 120, "Hovedrengøring": 28, "Flytterengøring": 22,
+};
+export const CLEAN_FREQ = { "Engangs": 1, "Ugentligt": 4.33, "Hver 14. dag": 2.17, "Månedligt": 1 };
+export const CLEAN_LISTS = {
+  "Kontor": ["Tømme skraldespande og skifte poser", "Støvsuge gulve og tæpper", "Vaske hårde gulve", "Aftørre borde og kontaktflader", "Rengøre tekøkken", "Rengøre toiletter og håndvaske", "Fylde sæbe og papir op", "Aftørre dørhåndtag og lyskontakter", "Pudse glasdøre og spejle"],
+  "Privat bolig": ["Støvsuge alle rum", "Vaske gulve", "Aftørre støv på overflader", "Rengøre badeværelse (brus, toilet, håndvask)", "Rengøre køkken (bordplade, vask, kogeplade)", "Tømme skrald", "Skifte håndklæder (hvis aftalt)"],
+  "Trappeopgang": ["Feje/støvsuge trapper og reposer", "Vaske trappetrin", "Aftørre gelænder og håndlister", "Pudse indgangsdøre og ruder", "Aftørre postkasser og dørtelefon", "Fjerne spindelvæv i hjørner"],
+  "Flytterengøring": ["Rengøre alle skabe ind- og udvendigt", "Afkalke og rengøre badeværelse", "Rengøre ovn, komfur og emhætte", "Pudse alle vinduer ind- og udvendigt", "Aftørre paneler, døre og karme", "Vaske alle gulve", "Fjerne kalk på armaturer"],
+  "Butik/showroom": ["Støvsuge og vaske salgsgulv", "Pudse indgangspartier og ruder", "Aftørre diske og hylder (front)", "Rengøre prøverum og spejle", "Rengøre personalerum og toilet", "Tømme skrald"],
+};
+
+/** Find nøglen der bedst matcher brugerens ord ("kontor" → "Erhverv – vedligehold" osv.). */
+export function matchKey(obj, word, aliases = {}) {
+  const w = String(word || "").toLowerCase();
+  for (const [a, k] of Object.entries(aliases)) if (w.includes(a)) return k;
+  return Object.keys(obj).find((k) => k.toLowerCase().includes(w) || w.includes(k.toLowerCase().split(/[ –/]/)[0])) || null;
+}
+
+/** Rengøringstilbud: tid (min. 30 min, kvarter), pris pr. gang og pr. måned. */
+export function cleaningQuote({ type, m2, pris = 375, freq = "Engangs" }) {
+  const t = matchKey(CLEAN_RATES, type, { kontor: "Erhverv – vedligehold", erhverv: "Erhverv – vedligehold", privat: "Privat – vedligehold",
+    bolig: "Privat – vedligehold", butik: "Butik/showroom", hoved: "Hovedrengøring", flyt: "Flytterengøring" }) || "Erhverv – vedligehold";
+  const f = matchKey(CLEAN_FREQ, freq, { uge: "Ugentligt", "14": "Hver 14. dag", "hver anden": "Hver 14. dag", måned: "Månedligt", maaned: "Månedligt", engang: "Engangs", én: "Engangs" }) || "Engangs";
+  if (!(+m2 > 0)) throw new Error("Mangler areal (m²)");
+  const timer = Math.max(0.5, Math.round((+m2 / CLEAN_RATES[t]) * 4) / 4);
+  const perGang = timer * (+pris || 375);
+  return { type: t, freq: f, timer, perGang: round(perGang, 0), inklMoms: round(perGang * 1.25, 0),
+    perMaaned: f === "Engangs" ? null : round(perGang * CLEAN_FREQ[f], 0) };
+}
+
+/** U-værdi ud fra materialenavne ("mineraluld 195 mm, 10 % træ") og BR18-krav. */
+export function uFromNames(lag, type = "vaeg", krav = "nybyggeri") {
+  const rows = (lag || []).map((l) => {
+    const key = matchKey(LAMBDA, l.materiale || l.navn, { mineral: "Mineraluld (klasse 37)", rockwool: "Mineraluld (klasse 37)", glasuld: "Mineraluld (klasse 37)",
+      gips: "Gipsplade", fibergips: "Fibergips", osb: "OSB", krydsfiner: "Krydsfiner", træfiber: "Træfiberisolering", papir: "Papirisolering",
+      pir: "PIR-isolering", eps: "EPS (klasse 34)", flamingo: "EPS (klasse 34)", beton: "Beton", letbeton: "Letbeton", tegl: "Tegl (massiv)", mursten: "Tegl (massiv)" });
+    if (!key) throw new Error(`Kender ikke materialet "${l.materiale || l.navn}"`);
+    return { navn: key, d_mm: +l.tykkelse_mm || +l.d_mm, lambda: LAMBDA[key], traeandel: +l.traeandel || 0 };
+  });
+  const t = ["vaeg", "tag", "gulv"].includes(type) ? type : "vaeg";
+  const r = uValue(rows, t);
+  const k = BR18_U[krav] || BR18_U.nybyggeri;
+  const limit = k[t] ?? null;
+  return { U: round(r.U, 3), lag: rows.map((x) => `${x.navn} ${x.d_mm} mm${x.traeandel ? ` (${x.traeandel}% træ)` : ""}`), krav: k.label, limit, ok: limit == null ? null : r.U <= limit };
+}
