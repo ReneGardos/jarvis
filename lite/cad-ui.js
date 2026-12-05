@@ -4,13 +4,14 @@ import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA,
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
+import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
 let model = null, view3d = null, editor = null, slowTimer = null;
 
 function getModel() {
-  if (model) return model;
-  model = state.settings.cadModel || demoHouse();
+  // Chatten kan have lavet en ny tegning siden sidst – brug altid den gemte
+  model = state.settings.cadModel || model || demoHouse();
   return model;
 }
 function setModel(m) { model = m; state.settings.cadModel = m; save("settings"); }
@@ -37,6 +38,7 @@ export function renderDrawing(host) {
     <div id="projStatus" class="muted" style="margin-top:8px"></div>
     <div id="cadProject" style="margin-top:8px"></div>
   </div>
+  <div id="cadRooms"></div>
   <div id="cadEditor"></div>
   <div class="card"><div class="row"><b class="grow">2D plantegning</b>
     <button class="btn sub sm" id="print2d">Print / PDF (A3)</button></div>
@@ -144,8 +146,53 @@ function renderSection(m) {
   catch { host.innerHTML = `<div class="muted">Snit kunne ikke tegnes for denne model.</div>`; }
 }
 
+/** Rumliste + plantegning med møbler for tegninger lavet ud fra rum (planmotoren). */
+function renderRooms(m) {
+  const host = $("#cadRooms"); if (!host) return;
+  if (!m.program?.rum?.length) { host.innerHTML = ""; return; }
+  const p = m.program;
+  const opts = (t) => Object.entries(ROOM_TYPES).filter(([k]) => k !== "gang").map(([k, v]) => `<option value="${k}" ${k === t ? "selected" : ""}>${v.navn}</option>`).join("");
+  host.innerHTML = `<div class="card"><div class="row"><b class="grow">Plantegning med rum</b>
+      <button class="btn sub sm" id="rmSvg" type="button">Hent SVG</button></div>
+    <div class="plan-box">${planSVG(m)}</div>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 10px">${esc(planText(m)).replace(/\n/g, "<br>")}</p>
+    <div class="rm-list">${p.rum.map((r, i) => `<div class="rm-row" data-i="${i}" draggable="true">
+        <span class="rm-grip" aria-hidden="true">⋮⋮</span>
+        <input data-k="navn" value="${esc(r.navn)}" aria-label="Rummets navn"/>
+        <select data-k="type" aria-label="Rumtype">${opts(r.type)}</select>
+        <input data-k="m2" type="number" min="2" max="120" step="0.5" value="${r.m2}" aria-label="m²"/><span class="muted">m²</span>
+        <button class="btn ghost sm" data-del="${i}" type="button" aria-label="Slet ${esc(r.navn)}">✕</button></div>`).join("")}</div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn sub sm" id="rmAdd" type="button">＋ Tilføj rum</button>
+      <label class="muted" style="font-size:12.5px">Bredde <input id="rmW" type="number" step="0.1" min="0" value="${p.bredde || ""}" placeholder="auto" style="width:72px"/> m</label>
+      <label class="muted" style="font-size:12.5px">Dybde <input id="rmD" type="number" step="0.1" min="0" value="${p.dybde || ""}" placeholder="auto" style="width:72px"/> m</label>
+      <select id="rmRoof" aria-label="Tag"><option value="gable">Saddeltag</option><option value="hip">Valmtag</option><option value="mono">Ensidig</option><option value="flat">Fladt</option></select>
+    </div></div>`;
+  $("#rmRoof").value = p.tag || "gable";
+  const apply = (fn) => { const np = structuredClone(p); fn(np); try { setModel(programToModel(normalizeProgram(np))); refresh(); } catch (e) { toast(e.message); } };
+  host.querySelectorAll(".rm-row input, .rm-row select").forEach((el) => el.addEventListener("change", () => {
+    const i = +el.closest(".rm-row").dataset.i, k = el.dataset.k;
+    apply((np) => { np.rum[i][k] = k === "m2" ? +el.value : el.value; if (k === "type" && !el.closest(".rm-row").querySelector("[data-k=navn]").value) np.rum[i].navn = ROOM_TYPES[el.value].navn; });
+  }));
+  host.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => apply((np) => np.rum.splice(+b.dataset.del, 1)));
+  $("#rmAdd").onclick = () => apply((np) => np.rum.push({ navn: "Værelse", type: "vaerelse", m2: 11 }));
+  $("#rmW").onchange = (e) => apply((np) => { np.bredde = +e.target.value || 0; });
+  $("#rmD").onchange = (e) => apply((np) => { np.dybde = +e.target.value || 0; });
+  $("#rmRoof").onchange = (e) => apply((np) => { np.tag = e.target.value; });
+  $("#rmSvg").onclick = () => download(`${(p.navn || "plantegning").replace(/[^\wæøåÆØÅ -]/g, "")}.svg`, planSVG(m).replace('class="plan-svg"', 'class="plan-svg" style="color:#1d2330;background:#fff"'), "image/svg+xml");
+  // Træk og slip: rækkefølgen bestemmer placeringen inden for zonen
+  let from = null;
+  host.querySelectorAll(".rm-row").forEach((row) => {
+    row.addEventListener("dragstart", () => { from = +row.dataset.i; row.classList.add("dragging"); });
+    row.addEventListener("dragend", () => row.classList.remove("dragging"));
+    row.addEventListener("dragover", (e) => e.preventDefault());
+    row.addEventListener("drop", (e) => { e.preventDefault(); const to = +row.dataset.i; if (from === null || from === to) return; apply((np) => { const [x] = np.rum.splice(from, 1); np.rum.splice(to, 0, x); np.keepOrder = true; }); });
+  });
+}
+
 function refresh(fromEditor = false) {
   const m = getModel();
+  renderRooms(m);
   const v = validateModel(m);
   if (!fromEditor && editor) editor.external(m);
   drawPlan(m);
@@ -190,6 +237,16 @@ async function aiGenerate() {
   if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
   $("#cadMsg").textContent = "Tegner…";
   try {
+    // 1) Bygninger med rum: AI'en laver kun rumlisten – planmotoren laver vægge, døre, vinduer og mål
+    const rawP = await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: prompt }], { temperature: 0.2, max_tokens: 800, json: true });
+    const prog = JSON.parse(rawP.match(/\{[\s\S]*\}/)?.[0] || "{}");
+    if (prog.rum?.length) {
+      const m = programToModel(normalizeProgram(prog));
+      setModel(m); refresh();
+      $("#cadMsg").textContent = "✓ " + planText(m).split("\n")[0] + " Ret rummene herunder.";
+      return;
+    }
+    // 2) Ingen rum (carport, skur, garage …): fri geometri som før
     const raw = await generate([{ role: "system", content: SCHEMA }, { role: "user", content: prompt }], { temperature: 0.2, max_tokens: 2500, json: true });
     const m = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
     if (!m.walls?.length) throw new Error("Modellen manglede vægge – prøv at beskrive rummene tydeligere");
@@ -198,7 +255,7 @@ async function aiGenerate() {
     setModel(m); refresh();
     $("#cadMsg").textContent = v.ok ? "✓ Tegning klar. Tjek mål og ret efter behov." : "Tegning lavet, men tjek fejlene nedenfor.";
   } catch (e) {
-    $("#cadMsg").textContent = "⚠️ " + e.message + " (små modeller kan have svært ved komplekse huse – prøv en simplere beskrivelse eller demohuset)";
+    $("#cadMsg").textContent = "⚠️ " + e.message;
   }
 }
 
@@ -248,6 +305,17 @@ async function aiEdit() {
   if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
   $("#cadEditMsg").textContent = "Retter…";
   const cur = getModel();
+  if (cur.program?.rum?.length) {
+    // Rumbaseret tegning: AI'en retter kun rumlisten – planen tegnes om af motoren
+    try {
+      const raw = await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: `Nuværende rumprogram:\n${JSON.stringify(cur.program)}\n\nÆndring: ${instruction}` }], { temperature: 0.2, max_tokens: 900, json: true });
+      const np = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+      if (!np.rum?.length) throw new Error("Ændringen gav ingen rum – prøv en mere præcis formulering");
+      setModel(programToModel(normalizeProgram(np))); refresh();
+      $("#cadEditReq").value = ""; $("#cadEditMsg").textContent = "✓ Ændring udført.";
+    } catch (e) { $("#cadEditMsg").textContent = "⚠️ " + e.message; }
+    return;
+  }
   const sys = `${SCHEMA}\n\nDu redigerer en EKSISTERENDE model. Her er den nuværende model som JSON:\n${JSON.stringify(cur)}\n\nUdfør brugerens ændring og returnér KUN den KOMPLETTE opdaterede model som JSON i samme skema. Bevar alt der ikke skal ændres (vægge, åbninger, labels). Flyt/skalér i millimeter.`;
   try {
     const raw = await generate([{ role: "system", content: sys }, { role: "user", content: instruction }], { temperature: 0.2, max_tokens: 2500, json: true });
