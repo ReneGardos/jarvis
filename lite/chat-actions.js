@@ -7,6 +7,7 @@ import { cronFrom } from "./cron.js";
 import { upsertPage } from "./pages-ui.js";
 import * as biz from "./biz-ops.js";
 import { invoicePdf, toBase64 } from "./pdf.js";
+import { LIB, WIDGET_SPEC_HELP, cleanCfg } from "./widget-lib.js";
 
 export const PAGES = { home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider" };
@@ -51,7 +52,7 @@ export const CONTROL_HELP = `Du kan styre Jarvis direkte. Skriv en JSON-blok pr.
 {"tool": "open_page", "page": "${Object.keys(PAGES).join("|")}"}
 \`\`\`
 Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":"memory_save","content":"…"} ·
-{"tool":"widget_create","title":"…","kind":"note|checklist|links|tasks|stat","text":"markdown (note)","items":["…"] (checklist/links: "Navn|side-eller-https-url"),"filter":"ord (tasks)","value":"…","label":"…" (stat)} ·
+{"tool":"widget_create","type":"…","title":"…", …felter} – et kort på forsiden til præcis det brugeren beder om. ${WIDGET_SPEC_HELP} ·
 {"tool":"page_create","title":"…","content":"markdown"} ·
 {"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
@@ -83,7 +84,7 @@ export function describe(a) {
     case "memory_save": return a.content || "";
     case "knowledge_save": return a.title || "";
     case "open_page": return PAGES[a.page] || a.page;
-    case "widget_create": return `${a.title || "Kort"} (${a.kind || "note"})`;
+    case "widget_create": return `${a.title || "Kort"} (${LIB[a.type || a.kind]?.title || a.type || a.kind || "note"})`;
     case "page_create": return a.title || "Side";
     case "routine_create": return `${a.name || "Rutine"} – ${KINDS[a.kind] || a.kind}, ${scheduleText(a)}`;
     case "agent_create": return `${a.name} (bygger på ${a.base_agent || "personal"})`;
@@ -131,6 +132,10 @@ export function routineBody(a) {
 
 /** Normaliserer et kort til forsiden. Ren funktion. */
 export function widgetFrom(a) {
+  const type = a.type || a.kind;
+  if (LIB[type]) return { id: uid(), kind: "lib", type, title: String(a.title || LIB[type].title).slice(0, 80),
+    cfg: cleanCfg(type, { ...a, ...(a.cfg || a.config || {}) }), createdAt: Date.now() };
+  a = { ...a, kind: WIDGET_KINDS.includes(type) ? type : a.kind };
   const kind = WIDGET_KINDS.includes(a.kind) ? a.kind : "note";
   const items = (Array.isArray(a.items) ? a.items : String(a.items || "").split("\n")).map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
   return { id: uid(), kind, title: String(a.title || "Mit kort").slice(0, 80), text: String(a.text || "").slice(0, 4000),
@@ -161,7 +166,7 @@ export async function runControl(a, deps) {
       deps.go(a.page); return { ok: true, text: `Åbnede ${PAGES[a.page]}` };
     case "widget_create": {
       const w = widgetFrom(a);
-      state.settings.customWidgets = [...(state.settings.customWidgets || []), w].slice(-20); save("settings");
+      state.settings.customWidgets = [...(state.settings.customWidgets || []), w].slice(-40); save("settings");
       return { ok: true, text: `“${w.title}” er lagt på forsiden` };
     }
     case "page_create": {
