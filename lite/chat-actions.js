@@ -5,6 +5,7 @@ import { esc, save, state, uid } from "./core.js";
 import { md } from "./md.js";
 import { cronFrom } from "./cron.js";
 import { upsertPage } from "./pages-ui.js";
+import { BLOCK_HELP, normalizeBlocks, pageText } from "./blocks.js";
 import * as biz from "./biz-ops.js";
 import { invoicePdf, toBase64 } from "./pdf.js";
 
@@ -21,7 +22,7 @@ export const ACTIONS = {
   knowledge_save: { label: "Tilføj til viden", auto: false },
   open_page: { label: "Åbn side", auto: true },
   widget_create: { label: "Nyt kort på forsiden", auto: false },
-  page_create: { label: "Ny side", auto: false },
+  page_create: { label: "Ny side", auto: true },   // lokal og kan slettes igen → åbner straks i Studio
   routine_create: { label: "Ny rutine", auto: false, server: true },
   agent_create: { label: "Ny agent", auto: false, server: true },
   job_start: { label: "Start agent-opgave", auto: false, server: true },
@@ -52,7 +53,7 @@ export const CONTROL_HELP = `Du kan styre Jarvis direkte. Skriv en JSON-blok pr.
 \`\`\`
 Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":"memory_save","content":"…"} ·
 {"tool":"widget_create","title":"…","kind":"note|checklist|links|tasks|stat","text":"markdown (note)","items":["…"] (checklist/links: "Navn|side-eller-https-url"),"filter":"ord (tasks)","value":"…","label":"…" (stat)} ·
-{"tool":"page_create","title":"…","content":"markdown"} ·
+{"tool":"page_create","title":"…","blocks":[…]} – en visuel side der åbner straks ved siden af chatten. Brug den når brugeren beder om en side, et overblik, en plan, et dashboard eller en oversigt (samme titel = opdatér siden). ${BLOCK_HELP} ·
 {"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
@@ -143,6 +144,7 @@ export function widgetFrom(a) {
 export function parseLink(s) {
   const [name, target = name] = String(s).split("|").map((x) => x.trim());
   if (/^https:\/\//i.test(target)) return { name, url: target };
+  if (/^page:[\w-]{1,40}$/.test(target)) return { name, studio: target.slice(5) };
   return PAGES[target] ? { name, page: target } : { name, page: null };
 }
 
@@ -165,9 +167,12 @@ export async function runControl(a, deps) {
       return { ok: true, text: `“${w.title}” er lagt på forsiden` };
     }
     case "page_create": {
-      const p = { id: uid(), title: String(a.title || "Ny side").slice(0, 80), content: String(a.content || "").slice(0, 20000), createdAt: Date.now() };
+      const blocks = normalizeBlocks(a.blocks, a.content || "");
+      if (!blocks.length) return { ok: false, text: "Siden var tom" };
+      const p = { id: uid(), title: String(a.title || "Ny side").slice(0, 80), blocks, content: pageText(blocks).slice(0, 20000), createdAt: Date.now() };
       state.settings.customPages = upsertPage(state.settings.customPages, p).slice(-30); save("settings");
-      return { ok: true, text: `Siden “${p.title}” er oprettet under Mere → Mine sider`, pageId: p.id };
+      const saved = state.settings.customPages.find((x) => x.title.toLowerCase() === p.title.toLowerCase()) || p;
+      return { ok: true, text: `Siden “${saved.title}” er klar (${blocks.length} blokke)`, pageId: saved.id, studio: true };
     }
     case "routine_create": {
       const r = await api.automations.create(routineBody(a));
@@ -276,5 +281,5 @@ export const isAuto = (a) => !!ACTIONS[a.tool]?.auto || (a.tool === "mac" && MAC
 export function resultHtml(r) {
   if (!r) return "";
   const mails = (r.mails || []).map((m) => `<button class="mail-mini" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}</button>`).join("");
-  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${esc(r.text || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${esc(r.text || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
 }
