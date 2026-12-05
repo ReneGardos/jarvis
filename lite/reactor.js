@@ -34,7 +34,26 @@ const ORBITS = [
   { r: 0.92, tilt: 1.45, spin: -0.12, yaw: 0.05, dash: 90, c: "accent2", w: 1.4 },
 ];
 
-export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, getPulse = null, onHold = null, size: maxSize = 340 } = {}) {
+/** Standard-knuder: dele af Jarvis, som man kan trykke på i kernen. */
+export const REACTOR_NODES = [
+  { label: "Chat", go: "chat" }, { label: "Tal", go: "voice" }, { label: "Opgaver", go: "tasks" },
+  { label: "Mail", go: "mail" }, { label: "Agenter", go: "agents" }, { label: "Sider", go: "pages" },
+  { label: "Møde", go: "meeting" }, { label: "Rutiner", go: "routines" },
+];
+
+/** Placering af knude i af n på knude-ringen (3D, projiceret). Ren funktion. */
+export function nodePos(i, n, R, yaw, tilt = 1.18) {
+  return orbitPoint((i / Math.max(1, n)) * TAU + yaw, R, tilt, 0.12);
+}
+
+/** Nærmeste forreste knude inden for `hit` pixels af (x, y) i forhold til centrum. Ren funktion. */
+export function hitNode(pts, x, y, hit = 26) {
+  let best = -1, bd = hit;
+  pts.forEach((p, i) => { if (p[2] > 0) return; const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+
+export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, getPulse = null, onHold = null, size: maxSize = 340, nodes = [], onNode = null } = {}) {
   const canvas = document.createElement("canvas");
   canvas.className = "hud-canvas reactor-canvas";
   canvas.setAttribute("role", "img");
@@ -52,7 +71,7 @@ export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, ge
   const streams = Array.from({ length: 34 }, () => ({ a: Math.random() * TAU, y: Math.random(), s: 0.3 + Math.random(), l: 0.05 + Math.random() * 0.15 }));
   const sats = ORBITS.slice(2).map((o, i) => ({ o, a: i * 1.7 }));
 
-  let S = 0;
+  let S = 0, yawN = 0, vyaw = 0, nodePts = [], focus = -1, focusT = 0;
   const size = () => {
     const px = Math.min(el.clientWidth || 260, maxSize), dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = canvas.height = px * dpr; canvas.style.width = canvas.style.height = px + "px";
@@ -135,6 +154,23 @@ export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, ge
     cg.addColorStop(0, "rgba(255,255,255,1)"); cg.addColorStop(0.3, col(cur.tone, 0.9)); cg.addColorStop(1, col(cur.tone, 0));
     ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, cr * 0.85, 0, TAU); ctx.fill();
     all.forEach((r) => stroke(r, true));
+    // knuder man kan trykke på
+    if (nodes.length) {
+      yawN += vyaw + (calm() ? 0.02 : 0.06) * dt * spd * 0.5; vyaw *= 0.93;
+      nodePts = nodes.map((_, i) => nodePos(i, nodes.length, R * 1.02, yawN));
+      const order = nodePts.map((p, i) => i).sort((a, b) => nodePts[b][2] - nodePts[a][2]);
+      ctx.font = `600 ${Math.max(11, Math.round(S * 0.034))}px Rajdhani, system-ui, sans-serif`; ctx.textAlign = "center";
+      for (const i of order) {
+        const p = nodePts[i], front = p[2] < 0, x = cx + p[0], y = cy + p[1], f = front ? 1 : 0.45;
+        const hot = i === focus ? focusT : 0, hs = (S * 0.022 + hot * 6) * (front ? 1 : 0.7);
+        ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + s * 0.4; const hx = x + Math.cos(a) * hs, hy = y + Math.sin(a) * hs; k ? ctx.lineTo(hx, hy) : ctx.moveTo(hx, hy); }
+        ctx.closePath(); ctx.fillStyle = col("accent", (0.12 + hot * 0.4) * f * boot); ctx.fill();
+        ctx.strokeStyle = col(hot ? "ice" : "accent", (0.85 * f + hot * 0.15) * boot); ctx.lineWidth = 1.3; ctx.stroke();
+        ctx.fillStyle = col("ice", f * boot); ctx.beginPath(); ctx.arc(x, y, 2, 0, TAU); ctx.fill();
+        if (front) { ctx.fillStyle = col("ice", (0.75 + hot * 0.25) * boot); ctx.fillText(nodes[i].label, x, y - hs - 6); }
+      }
+      focusT = Math.max(0, focusT - dt * 1.5);
+    }
     // lyspunkter på ringene + lyn
     for (const st of sats) {
       st.a += dt * 0.8 * spd * (st.o.spin > 0 ? 1 : -1);
@@ -163,13 +199,23 @@ export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, ge
     if (!reduce() && visible) raf = requestAnimationFrame(frame);
   }
 
-  // langt tryk = onHold (fx start stemme)
+  // træk = drej knuderne · tryk på en knude = åbn den · langt tryk = onHold (fx start stemme)
   let holdT = 0, down = null;
-  canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY };
-    if (onHold) holdT = setTimeout(() => { if (down) { waves.push({ r: 0, tone: "accent" }); onHold(); } down = null; }, 550); });
-  canvas.addEventListener("pointermove", (e) => { if (down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) { clearTimeout(holdT); down = null; } });
-  const up = () => { clearTimeout(holdT); down = null; };
+  const local = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left - S / 2, e.clientY - b.top - S / 2]; };
+  canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, moved: false };
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    if (onHold) holdT = setTimeout(() => { if (down && !down.moved) { waves.push({ r: 0, tone: "accent" }); onHold(); } down = null; }, 550); });
+  canvas.addEventListener("pointermove", (e) => { if (!down) return; const dx = e.clientX - down.x;
+    if (Math.abs(dx) + Math.abs(e.clientY - down.y) > 6) { down.moved = true; clearTimeout(holdT); }
+    if (down.moved && nodes.length) { vyaw = -dx * 0.004; down.x = e.clientX; down.y = e.clientY; } });
+  const up = (e) => { clearTimeout(holdT);
+    if (down && !down.moved && nodes.length && e?.type === "pointerup") {
+      const [x, y] = local(e), i = hitNode(nodePts, x, y, Math.max(22, S * 0.06));
+      if (i >= 0) { focus = i; focusT = 1; bolts = 0.3; waves.push({ r: 0, tone: "accent" }); const n = nodes[i]; setTimeout(() => onNode?.(n), 180); }
+    }
+    down = null; };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  if (nodes.length) canvas.style.touchAction = "pan-y";
 
   const start = () => { cancelAnimationFrame(raf); if (!document.hidden && visible && !reduce()) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const io = "IntersectionObserver" in window ? new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }) : null;
