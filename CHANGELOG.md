@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0 – Levende Jarvis (5. december 2026, app v67)
+## 4.0 – Levende Jarvis (5. december 2026, app v68)
 
 - **Siden kommer op, mens du skriver:** Bed Jarvis i chatten om en side, et overblik, en plan eller et dashboard. Siden bygger sig op blok for blok i **Studio**, mens svaret streamer: ved siden af chatten på computer og iPad, som et panel der glider op på telefonen. Samme titel opdaterer siden.
 - **Blokke:** nøgletal (tæller op), tabeller, søjle- og linjegrafer (animerede SVG), tjeklister med fremdrift, tidslinjer, fremdriftsbjælker, links og fremhævede bokse. AI'en beskriver kun data; appen tegner det hele, så der aldrig kommer HTML eller script ind udefra.
@@ -12,6 +12,17 @@
 - **Bevægelse:** glidende sideskift, og kort der toner ind. Under Udseende kan du vælge Rolig, Standard eller Fuld bevægelse. "Reducer bevægelse" i iOS respekteres altid.
 - Rettet: automatiske handlinger i chatten kunne hænge på "Henter…", hvis AI'en lavede efterarbejde (forslag eller hukommelse), da svaret blev vist.
 - 12 nye tests (161 app-tests i alt) og en browsertest af live-bygning og træk og slip på mobil og computer.
+
+## 3.9 – Tegning i chatten og boliganalyse
+
+- **Ny planmotor:** Bed Jarvis om en plantegning, så vises den direkte i chatten. AI'en beskriver kun rummene. Motoren laver selv planløsningen med lukkede ydervægge, en gang, døre med slagbuer, vinduer (ca. 10 % glas i beboelsesrum), terrassedøre, kædemål, m² pr. rum og møbler. Tryk på tegningen for fuld skærm. Hent den som SVG eller DXF, eller åbn den i Tegning med 3D, facader og IFC.
+- **Tegning:** Ny rumliste, hvor du kan rette navn, type og m², tilføje og slette rum, trække rummene i ny rækkefølge og sætte husets bredde, dybde og tag. "Ret med ord" ændrer rumlisten, og planen tegnes om.
+- **Bolig & marked (ny side + chat):**
+  - Find områder med gode købscases. Kommunerne rangeres efter pris i forhold til regionen, prisudvikling, salgstid, afslag og omsætning. Data kommer fra Finans Danmarks Boligmarkedsstatistik via Danmarks Statistiks åbne API.
+  - Analysér en adresse: lokalplan og kommuneplanramme fra Plandata.dk, bebyggelsesprocent, etager og højde, og hvor mange m² der må bygges til. Uden lokalplan bruges BR18's standardregler. Markedet i kommunen vises også.
+  - Indsæt en boligannonce, så udfylder Jarvis felterne. Indsæt en liste over solgte boliger, så beregnes naboernes kr/m².
+  - Købscase (køb → tilbygning/renovering → salg): tinglysning 2026, lån, renter, ejerudgifter, salgsomkostninger, fortjeneste, afkast, break-even, følsomhed, om tilbygningen betaler sig, og en note om skat.
+- Boliga og Boligsiden blokerer automatisk adgang, så Jarvis henter ikke derfra. Du får i stedet links til solgte og til salg i postnummeret.
 
 ## 3.8 – Som de store AI-assistenter
 

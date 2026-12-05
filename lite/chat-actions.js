@@ -8,8 +8,9 @@ import { upsertPage } from "./pages-ui.js";
 import { BLOCK_HELP, normalizeBlocks, pageText } from "./blocks.js";
 import * as biz from "./biz-ops.js";
 import { invoicePdf, toBase64 } from "./pdf.js";
+import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
 
-export const PAGES = { home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
+export const PAGES = { bolig: "Bolig & marked", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider" };
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
@@ -39,10 +40,14 @@ export const ACTIONS = {
   invoice_from_jobs: { label: "Fakturér udførte opgaver", auto: false },
   invoice_status: { label: "Fakturastatus", auto: false },
   firma_overview: { label: "Firma-overblik", auto: true },
-  drawing_create: { label: "Ny tegning", auto: false },
+  drawing_create: { label: "Plantegning", auto: true },
   invoice_send: { label: "Send faktura som PDF", auto: false, server: true },
   company_set: { label: "Firmaoplysninger", auto: false },
   web_search: { label: "Søgning på nettet", auto: true, server: true },
+  property_screen: { label: "Boligmarked – find områder", auto: true, server: true },
+  property_market: { label: "Boligmarked", auto: true, server: true },
+  property_lookup: { label: "Adresse-analyse", auto: true, server: true },
+  deal_calc: { label: "Købscase", auto: true },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -58,8 +63,11 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
-{"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
-{"tool":"drawing_create","beskrivelse":"hus 10×8 m med stue, køkken, 2 værelser og bad, saddeltag 35°"} ·
+{"tool":"seo_audit","url":"https://…"} ·
+Bolig: {"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
+{"tool":"property_lookup","adresse":"…","grund":800,"areal":140} (lokalplan, bebyggelsesprocent, hvor meget der må bygges til, markedet) ·
+{"tool":"deal_calc","koebspris":2400000,"boligareal":120,"m2pris":21000,"tilbyg_m2":30,"tilbyg_pris_m2":25000,"renovering":200000,"maaneder":12,"rente_pct":4.5,"beboer":false} (regn købscase: køb → byg → sælg; spørg efter tal du mangler) · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
+{"tool":"drawing_create","navn":"Parcelhus","rum":[{"navn":"Entré"},{"navn":"Køkken-alrum","m2":40},{"navn":"Stue","m2":28},{"navn":"Soveværelse","m2":14},{"navn":"Værelse","antal":2},{"navn":"Bad","m2":8},{"navn":"Bryggers"},{"navn":"Toilet"}],"bredde":"(valgfri, m)","dybde":"(valgfri, m)","tag":"gable|hip|mono|flat","haeldning":25} (plantegning: vises direkte i chatten; ved rettelser – send hele rumlisten igen med ændringerne) ·
 Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
 {"tool":"job_create","kunde":"…","dato":"YYYY-MM-DD","timer":3,"beskrivelse":"…","medarbejder":"…"} · {"tool":"job_status","beskrivelse":"…","status":"planlagt|udført|faktureret"} ·
 {"tool":"invoice_create","kunde":"…","linjer":[{"tekst":"…","antal":2,"pris":450}]} (pris ekskl. moms – spørg hvis du ikke kender den) ·
@@ -67,6 +75,8 @@ Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email
 {"tool":"company_set","navn":"Success Cleaning ApS","adresse":"…","cvr":"…","tlf":"…","email":"…","bank":"Reg. … konto …","frist":8} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
 Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
+
+
 
 /** Finder handlinger i et svar (kun kendte værktøjer). Ren funktion. */
 export function parseControl(text) {
@@ -103,8 +113,12 @@ export function describe(a) {
     case "invoice_from_jobs": return `${a.kunde} á ${a.timepris} kr./t`;
     case "invoice_status": return `#${a.nr} → ${a.status}`;
     case "firma_overview": return a.kunde || "hele firmaet";
-    case "drawing_create": return a.beskrivelse || "";
+    case "drawing_create": return a.navn || (a.rum ? `${a.rum.length} rum` : a.beskrivelse || "");
     case "web_search": return a.q || "";
+    case "property_screen": return [a.region || "Hele landet", a.kategori].filter(Boolean).join(" · ");
+    case "property_market": return [a.omraade, a.kategori].filter(Boolean).join(" · ");
+    case "property_lookup": return a.adresse || "";
+    case "deal_calc": return a.koebspris ? `${Number(a.koebspris).toLocaleString("da-DK")} kr` : "";
     case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
     case "company_set": return ["navn", "cvr", "bank"].map((k) => a[k]).filter(Boolean).join(" · ");
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
@@ -225,6 +239,29 @@ export async function runControl(a, deps) {
       return { ok: true, text: (r.answer || "Fandt disse kilder:").slice(0, 1500),
         html: src.length ? `<ol class="src-list">${src.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join("")}</ol>` : "" };
     }
+    case "property_screen": {
+      const B = await import("./bolig.js");
+      const r = await api.get(`/api/property/screen?region=${encodeURIComponent(a.region || "")}&kategori=${encodeURIComponent(a.kategori || "hus")}`);
+      const top = (r.omraader || []).slice(0, 5).map((x, k) => `${k + 1}. ${x.omraade}: ${x.m2_pris} kr/m², ${x.hvorfor}`).join("\n");
+      return { ok: true, text: `${r.region} (${r.kategori}) – bedste områder at kigge på:\n${top}`, html: B.screenHtml(r) };
+    }
+    case "property_market": {
+      const B = await import("./bolig.js");
+      const r = await api.get(`/api/property/market?omraade=${encodeURIComponent(a.omraade || "")}&kategori=${encodeURIComponent(a.kategori || "hus")}`);
+      return { ok: true, text: `${r.omraade}: ${r.m2_pris} kr/m² (${r.kvartal}), ${r.aendring_1aar_pct ?? "?"} % på et år, salgstid ${r.salgstid_dage ?? "?"} dage, afslag ${r.afslag_pct ?? "?"} %.`, html: B.marketHtml(r) };
+    }
+    case "property_lookup": {
+      const B = await import("./bolig.js");
+      const q = new URLSearchParams({ adresse: a.adresse || "" }); if (a.grund) q.set("grund", a.grund); if (a.areal) q.set("areal", a.areal);
+      const r = await api.get(`/api/property/lookup?${q}`);
+      const b = r.byggeret || {};
+      return { ok: true, text: `${r.adresse?.adresse || a.adresse}: bebyggelsesprocent ${b.bebygpct} % (${b.kilde})${b.rest_m2 != null ? `, kan bygge ca. ${b.rest_m2} m² til` : ""}${r.plan?.lokalplan ? `, lokalplan ${r.plan.lokalplan.nr}` : ", ingen lokalplan fundet"}${r.marked?.m2_pris ? `, område ${r.marked.m2_pris} kr/m²` : ""}.`, html: B.lookupHtml(r) };
+    }
+    case "deal_calc": {
+      const B = await import("./bolig.js");
+      const d = B.dealCalc(a);
+      return { ok: true, text: `${d.dom}: fortjeneste ${d.fortjeneste.toLocaleString("da-DK")} kr (${d.margin} %), salgspris ${d.salgspris.toLocaleString("da-DK")} kr, samlede udgifter ${d.total.toLocaleString("da-DK")} kr.`, html: B.dealHtml(d) };
+    }
     case "company_set": {
       const keep = Object.fromEntries(["navn", "adresse", "cvr", "tlf", "email", "bank", "frist"].filter((k) => a[k] != null && a[k] !== "").map((k) => [k, k === "frist" ? (+a[k] || 8) : String(a[k]).slice(0, 200)]));
       state.settings.company = { ...(state.settings.company || {}), ...keep }; save("settings");
@@ -249,9 +286,21 @@ export async function runControl(a, deps) {
       return { ok: true, text: `Faktura ${inv.nr} er sendt som PDF til ${to} og markeret som sendt` };
     }
     case "drawing_create": {
-      const { drawFromText } = await import("./cad-ui.js");
-      const r = await drawFromText(a.beskrivelse || "");
-      return { ...r, openPage: "tegning" };
+      let prog;
+      if (Array.isArray(a.rum) && a.rum.length) prog = normalizeProgram(a);
+      else {
+        // Kun en beskrivelse: lad AI'en lave rumlisten (simpelt skema – geometrien laves af planmotoren)
+        if (!deps.generate) return { ok: false, text: "Skriv hvilke rum huset skal have" };
+        const raw = await deps.generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: String(a.beskrivelse || "").slice(0, 1500) }], { temperature: 0.2, max_tokens: 800, json: true });
+        prog = normalizeProgram(JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}"));
+      }
+      const m = programToModel(prog);
+      // Gem også som aktuel tegning i Tegning (3D, facader, DXF/IFC) – uden at skifte side
+      state.settings.cadModel = m;
+      state.settings.drawings = [{ id: uid(), at: Date.now(), navn: prog.navn || "Plantegning", prog }, ...(state.settings.drawings || [])].slice(0, 20);
+      save("settings");
+      const { _norm, ...lean } = prog;
+      return { ok: true, text: planText(m), plan: lean };
     }
     case "seo_audit": {
       const rep = await api.seo(String(a.url || ""));
@@ -281,5 +330,13 @@ export const isAuto = (a) => !!ACTIONS[a.tool]?.auto || (a.tool === "mac" && MAC
 export function resultHtml(r) {
   if (!r) return "";
   const mails = (r.mails || []).map((m) => `<button class="mail-mini" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}</button>`).join("");
-  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${esc(r.text || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+  let plan = "";
+  if (r.plan) {
+    try {
+      plan = `<div class="plan-box">${planSVG(programToModel(r.plan), { compact: true })}</div>
+        <div class="row plan-acts"><button class="btn sub sm" data-plan="cad" type="button">Åbn i Tegning (3D)</button>
+        <button class="btn sub sm" data-plan="svg" type="button">Hent SVG</button><button class="btn sub sm" data-plan="dxf" type="button">Hent DXF</button></div>`;
+    } catch (e) { plan = `<div class="muted">Kunne ikke tegne planen: ${esc(e.message)}</div>`; }
+  }
+  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${esc(r.text || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
 }

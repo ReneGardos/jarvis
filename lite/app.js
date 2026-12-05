@@ -74,7 +74,7 @@ let tab = "home";
 export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
 
 // ---------------- Navigation ----------------
-const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -84,7 +84,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
+  const dockActive = ["know", "tasks", "more", "tegning", "bolig", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -154,7 +154,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -258,6 +258,7 @@ $("#scrim") && $("#scrim").addEventListener("click", closeDrawer);
 let cmdActs = [];
 const CMD_ACTIONS = [
   { label: "Ny chat", icon: "💬", run: () => newChat(null) },
+  { label: "Bolig & marked", icon: "🏠", run: () => go("bolig") },
   { label: "Tegning (CAD)", icon: "📐", run: () => go("tegning") },
   { label: "Byg projekt (CAD)", icon: "🏗️", run: () => go("tegning") },
   { label: "Viden", icon: "📚", run: () => go("know") },
@@ -589,10 +590,11 @@ async function runCtl(m, j, actions, el) {
   (m._running ||= {})[j] = true;
   let r;
   try {
-    r = await runControl(actions[j], { go, applyAction, isConnected, confirm: (t) => confirm(t),
+    r = await runControl(actions[j], { go, applyAction, isConnected, confirm: (t) => confirm(t), generate,
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
         seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
-        search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) } });
+        search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
+        get: (path) => srvApi(path) } });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -601,6 +603,27 @@ async function runCtl(m, j, actions, el) {
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
   if (actions[j].tool === "page_create") { if (r.ok && r.pageId) openStudio(r.pageId, { fresh: true }); else endStream(false); }
+}
+
+/** Fuld skærm til plantegninger (knib for at zoome på mobil). */
+function openPlanViewer(svg) {
+  const ov = document.createElement("div");
+  ov.className = "plan-viewer"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Plantegning");
+  ov.innerHTML = `<button class="btn sub sm plan-close" type="button">Luk</button><div class="plan-scroll">${svg}</div>`;
+  const close = () => { ov.remove(); document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape") close(); };
+  ov.querySelector(".plan-close").onclick = close; document.addEventListener("keydown", key);
+  document.body.appendChild(ov); ov.querySelector(".plan-close").focus();
+}
+
+/** Knapper under en plantegning i chatten. */
+async function planAction(kind, prog) {
+  if (!prog) return;
+  const { programToModel, planSVG } = await import("./plan.js");
+  const m = programToModel(prog), name = (prog.navn || "plantegning").replace(/[^\wæøåÆØÅ -]/g, "").trim() || "plantegning";
+  if (kind === "cad") { state.settings.cadModel = m; save("settings"); go("tegning"); return; }
+  if (kind === "svg") return download(`${name}.svg`, planSVG(m).replace('class="plan-svg"', 'class="plan-svg" style="color:#1d2330;background:#fff"'), "image/svg+xml");
+  if (kind === "dxf") { const { toDXF } = await import("./cad.js"); return download(`${name}.dxf`, toDXF(m), "application/dxf"); }
 }
 
 /** "Dokument": svaret åbnes som en side, der kan redigeres – og hvor Jarvis kan omskrive markeret tekst (som Canvas). */
@@ -662,7 +685,7 @@ function bubble(m, i, conv) {
   // (forslag, hukommelse), så kortet aldrig hænger på "Henter…".
   const runAutos = (tries = 0) => {
     if (!m.content) return;
-    if (llm.busy && tries < 60) return setTimeout(() => el.isConnected && runAutos(tries + 1), 250);
+    if (llm.busy && !m.done && tries < 60) return setTimeout(() => el.isConnected && runAutos(tries + 1), 250);
     actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
   };
   if (actions.length) runAutos();
@@ -674,6 +697,10 @@ function bubble(m, i, conv) {
     if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
     const gp = e.target.closest("[data-gopage]");
     if (gp) go(gp.dataset.gopage);
+    const box = e.target.closest(".plan-box");
+    if (box && !e.target.closest("button")) openPlanViewer(box.innerHTML);
+    const pb = e.target.closest("[data-plan]");
+    if (pb) planAction(pb.dataset.plan, m.ctl?.[pb.closest("[data-ctl]")?.dataset.ctl]?.plan);
     const mm = e.target.closest("[data-mail]");
     if (mm) openMailReply(mm.dataset.mail);
     if (e.target.closest("[data-good]")) {
