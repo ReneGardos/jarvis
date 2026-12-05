@@ -195,6 +195,8 @@ def test_hire_company_overview_and_proactive_wake():
             assert ov["kpi"]["agents"] == 4 and ov["kpi"]["signals"] >= 3 and ov["vacant"]
             w = (await c.post("/api/company/wake", headers=a)).json()
             assert w["queued"] >= 2
+            # højst 3 pr. runde: direktøren (der kommer til sidst) kan nå med i næste runde – derefter intet nyt
+            assert (await c.post("/api/company/wake", headers=a)).json()["queued"] <= 1
             assert (await c.post("/api/company/wake", headers=a)).json()["queued"] == 0     # cooldown/håndteret
             ov = (await c.get("/api/company", headers=a)).json()
             assert any("proaktiv" in str(x.get("goal", "")) or x["status"] == "queued" for x in ov["activity"])
