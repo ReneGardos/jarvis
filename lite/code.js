@@ -81,6 +81,7 @@ export function renderCode() {
       <button class="btn sub sm" id="pOpen">📂 Åbn mappe</button>
       ${cur.dir ? `<button class="btn sub sm" id="pSaveDir">💾 Gem i mappe</button>` : ""}
       <button class="btn sub sm" id="pZip">⬇️ ZIP</button>
+      <button class="btn sm" id="pPublish">🚀 Udgiv på GitHub</button>
       <button class="btn ghost sm" id="pDel">Slet</button>
     </div>
     <div class="code-layout">
@@ -142,6 +143,7 @@ export function renderCode() {
   };
   $("#pDel").onclick = () => { if (confirm(`Slet projektet "${p.name}" fra appen? (filer i en åbnet mappe røres ikke)`)) { state.projects = state.projects.filter((x) => x.id !== p.id); cur.project = null; save("projects"); renderCode(); } };
   $("#pZip").onclick = zip;
+  $("#pPublish").onclick = publish;
   $("#pOpen").onclick = openFolder;
   $("#pSaveDir")?.addEventListener("click", saveToFolder);
   $("#coder").onclick = async () => {
@@ -203,6 +205,24 @@ function snapshot(p, path) {
   if (p.files[path] == null) return;
   p.versions.push({ path, content: p.files[path], ts: Date.now() });
   if (p.versions.length > 60) p.versions.shift();
+}
+
+/** Lægger projektet i et nyt GitHub-repo og udgiver det (Apps). Derefter kan Jarvis rette det fra Apps eller chatten. */
+async function publish() {
+  const acc = await import("./account.js");
+  if (!acc.isConnected()) return toast("Log ind under Konto for at udgive");
+  const p = cur.project, btn = $("#pPublish");
+  const name = prompt("Navn på appen (bliver repo-navnet):", p.name);
+  if (!name) return;
+  btn.disabled = true; btn.textContent = "Udgiver…";
+  try {
+    const r = await acc.apps.create(name, `Udgivet fra Jarvis' kodeværksted: ${p.name}`, p.files);
+    p.repo = r.repo; save("projects");
+    toast(r.live ? `Udgivet – live om ca. 1 minut: ${r.live}` : `Lagt på GitHub: ${r.url}`, 8000);
+    const { openApp } = await import("./apps-ui.js");
+    openApp(r.repo); (await import("./app.js")).go("apps");
+  } catch (e) { toast("⚠️ " + e.message, 8000); }
+  finally { btn.disabled = false; btn.textContent = "🚀 Udgiv på GitHub"; }
 }
 
 async function zip() {
