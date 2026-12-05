@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.0 – Chat-first: Jarvis gør det selv
+
+Du skal ikke længere udfylde felter. Du skriver eller siger, hvad der skal ske, og Jarvis gør det.
+
+- **Autopilot (mønster fra PersonalClaw/OwnPilot):** Handlinger i chatten udføres selv, fx opret kunde, opgave, fakturakladde, fast aftale, fordel besøg eller rutine. Alt der udføres lokalt kan fortrydes med **Fortryd** på kortet. Mail, fakturaer der sendes ud, n8n og styring af Mac'en kræver stadig dit ja. Jarvis finder selv manglende oplysninger i hukommelsen og firmaets data og spørger højst om én ting. Slå fra under Indstillinger → "Autopilot".
+- **Hukommelse efter Mem0-algoritmen:** Efter hver samtale sammenligner Jarvis nye fakta med det, den allerede ved, og vælger tilføj, opdatér eller glem. Ingen dubletter, og en ny pris erstatter den gamle. Dine egne minder slettes aldrig automatisk.
+- **Proaktiv motor (mønster fra MIRA/Sentient):** Hvert 15. minut, ved opstart og når appen åbnes, kigger Jarvis selv efter:
+  - besøg de næste 3 dage uden medarbejder → fordeler dem
+  - udførte besøg fra sidste måned der ikke er faktureret → laver kladder
+  - fakturaer over forfald → skriver en venlig rykker, du godkender
+  - kladder der ikke er sendt, overskredne opgaver, konflikter i ugeplanen, ruten for i morgen
+  - faste aftaler → lægger besøg ind 4 uger frem
+  Det samles i samtalen "🛰️ Jarvis holder øje", og samme sag meldes kun én gang. Notifikation, når appen er i baggrunden (hvis tilladt).
+- **Dokumenter i chatten (JavaScript-port af microsoft/markitdown):** Vedhæft eller træk Word, Excel, PowerPoint, PDF, CSV, HTML eller JSON ind i chatten. Det laves om til tekst og tabeller på telefonen, uden upload, og Jarvis kan så handle på det.
+- Tests: 9 nye (autopilot, fortryd, Mem0, proaktiv motor, Word/Excel/PowerPoint/CSV/HTML). App v74.
+
 ## 4.1 – Rengøringsfirma, agent-team, GitHub-funktioner og menu du selv indretter
 
 - **Rengøring (Firma):**

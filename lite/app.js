@@ -25,6 +25,9 @@ import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
 import { CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
+import { chatFirstPrompt, shouldAutoRun, snapshot, restore, undoable, mode as autonomyMode, MODES as AUTONOMY } from "./autopilot.js";
+import { scan as proactiveScan, maintain as proactiveMaintain, fresh as proactiveFresh, message as proactiveMessage } from "./proactive.js";
+import { convert as toMarkdown, ACCEPT as DOC_ACCEPT, isDocument } from "./markitdown.js";
 import { api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
@@ -417,7 +420,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); onStatus?.(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   onStatus?.("Skriver svar…");
-  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem)."].filter(Boolean).join("\n\n");
+  extra = [extra, chatFirstPrompt(), controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem)."].filter(Boolean).join("\n\n");
   const { messages, sources } = buildContext(agent, text, history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
@@ -461,7 +464,7 @@ function renderChat() {
         <button class="btn" id="sendBtn" type="submit" aria-label="Send">${ic("send", 20)}</button>
       </div>
       <div id="attach" class="inner" style="margin-top:4px"></div>
-      <input type="file" id="imgIn" accept="image/*" hidden />
+      <input type="file" id="imgIn" accept="image/*,${DOC_ACCEPT}" hidden />
     </form>`;
   const chat = $("#chat");
   if ($("#brief")) { briefDone = true; $("#briefX").onclick = () => $("#brief")?.remove(); }
@@ -515,10 +518,22 @@ function renderChat() {
     rd.onload = () => { pendingImg = rd.result; $("#attach").innerHTML = `<img src="${pendingImg}" style="height:46px;border-radius:8px" /> <button class="btn ghost sm" id="imgClr">Fjern</button>`; $("#imgClr").onclick = () => { pendingImg = null; $("#attach").innerHTML = ""; }; };
     rd.readAsDataURL(file);
   };
-  $("#imgIn").onchange = (e) => takeImage(e.target.files[0]);
+  // Dokumenter (Word, Excel, PowerPoint, PDF, CSV …) laves om til tekst i telefonen (MarkItDown) og lægges i beskeden
+  const takeDoc = async (file) => {
+    const i = $("#input");
+    $("#attach").innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
+    try {
+      if (file.size > 15e6) throw new Error(`${file.name} er for stor (maks 15 MB)`);
+      const mdText = await toMarkdown(file, { pdf: pdfText });
+      i.value = `${i.value ? i.value + "\n\n" : ""}Dokument: ${file.name}\n\`\`\`\n${mdText.slice(0, 20000)}\n\`\`\``;
+      i.dispatchEvent(new Event("input")); i.focus();
+      $("#attach").innerHTML = `<span class="muted">📄 ${esc(file.name)} er læst – skriv hvad jeg skal gøre med det (eller bare send)</span>`;
+    } catch (e) { $("#attach").innerHTML = ""; toast(e.message || String(e)); }
+  };
+  $("#imgIn").onchange = (e) => { for (const f of [...e.target.files].slice(0, 3)) (/^image\//.test(f.type) ? takeImage : takeDoc)(f); e.target.value = ""; };
   // Træk og slip: billeder vedhæftes, tekst/CSV-filer sættes ind i beskeden
   wireChatDrop(view(), {
-    image: takeImage,
+    image: takeImage, doc: takeDoc,
     text: (name, txt) => { const i = $("#input"); i.value = `${i.value ? i.value + "\n\n" : ""}Fil: ${name}\n\`\`\`\n${txt.slice(0, 20000)}\n\`\`\``; i.dispatchEvent(new Event("input")); i.focus(); },
   });
   const input = $("#input");
@@ -587,10 +602,56 @@ function renderChat() {
   }
   window.scrollTo(0, document.body.scrollHeight);
 }
+// ---- Autopilot: handlinger udføres selv og kan fortrydes (øjebliksbilleder holdes i hukommelsen, til appen genstartes) ----
+const UNDO = new Map();
+const undoKey = (m, j) => `${m.ts}:${j}`;
+const autoRun = (a) => shouldAutoRun(a, { readOnly: isAuto(a) });
+function ctlBadge(m, j) {
+  const c = m.ctl[j];
+  if (c.undone) return `<span class="badge">Fortrudt</span>`;
+  return `<span class="badge ${c.ok ? "ok" : "bad"}">${c.ok ? "Udført" : "Ikke udført"}</span>`
+    + (c.ok && c.undo && UNDO.has(undoKey(m, j)) ? ` <button class="btn ghost sm" data-undo="${j}" type="button">Fortryd</button>` : "");
+}
+function undoCtl(m, j, el) {
+  const snap = UNDO.get(undoKey(m, j));
+  if (!snap || !restore(snap)) return toast("Kan ikke fortrydes længere");
+  UNDO.delete(undoKey(m, j)); m.ctl[j] = { ...m.ctl[j], undone: true }; save("conversations");
+  const b = el.querySelector(`[data-ctl="${j}"] .badge`)?.parentElement; if (b) b.querySelector("[data-undo]")?.remove();
+  el.querySelector(`[data-ctl="${j}"] .badge`)?.replaceWith(Object.assign(document.createElement("span"), { className: "badge", textContent: "Fortrudt" }));
+  toast("Fortrudt");
+}
+
+// ---- Proaktiv motor (MIRA/Sentient-mønster): Jarvis holder selv øje med firmaet og opgaverne ----
+const PRO_ID = "jarvis-proaktiv";
+let proBusy = false;
+async function runProactive() {
+  if (proBusy || state.settings.proactive === false || activeUser()) return;   // kun for ejeren
+  proBusy = true;
+  try {
+    if (proactiveMaintain(state)) save("business");
+    const { findings, seen } = proactiveFresh(proactiveScan(state), state.settings.proactiveSeen);
+    state.settings.proactiveSeen = seen; save("settings");
+    if (!findings.length) return;
+    let conv = state.conversations.find((c) => c.id === PRO_ID);
+    if (!conv) { conv = { id: PRO_ID, title: "🛰️ Jarvis holder øje", agent: "personal", messages: [], createdAt: Date.now() }; state.conversations.unshift(conv); }
+    const m = { role: "assistant", content: proactiveMessage(findings), ts: Date.now(), agent: "personal", done: true, proactive: true, ctl: {} };
+    conv.messages.push(m); conv.messages = conv.messages.slice(-60); save("conversations");
+    const acts = parseControl(m.content);
+    let done = 0;
+    for (let j = 0; j < acts.length; j++) if (autoRun(acts[j])) { const r = await runCtl(m, j, acts, null); if (r?.ok) done++; }
+    const asks = findings.filter((f) => f.level === "ask").length;
+    const msg = [done && `Jarvis har ordnet ${done} ting`, asks && `${asks} venter på dit ja`].filter(Boolean).join(" · ") || findings[0].text;
+    toast(`🛰️ ${msg} – se “Jarvis holder øje”`, 6000);
+    try { if (document.visibilityState !== "visible" && Notification?.permission === "granted") (await navigator.serviceWorker.ready).showNotification("Jarvis", { body: msg, tag: "jarvis-proaktiv", icon: "icons/icon-192.png" }); } catch {}
+    if (tab === "chat" && state.settings.currentConv === PRO_ID) renderChatAgain();
+  } finally { proBusy = false; }
+}
+
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el) {
   (m._running ||= {})[j] = true;
   let r;
+  const snap = snapshot(actions[j]);
   try {
     r = await runControl(actions[j], { go, applyAction, isConnected, confirm: (t) => confirm(t), generate,
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
@@ -601,10 +662,12 @@ async function runCtl(m, j, actions, el) {
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
+  if (r.ok && snap) { keep.undo = true; UNDO.set(undoKey(m, j), snap); }
   m.ctl[j] = keep; save("conversations");
-  const card = el.querySelector(`[data-ctl="${j}"]`);
+  const card = el?.querySelector(`[data-ctl="${j}"]`);
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
-    <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
+    ${ctlBadge(m, j)}${resultHtml(r)}`;
+  return r;
   if (actions[j].tool === "page_create") { if (r.ok && r.pageId) openStudio(r.pageId, { fresh: true }); else endStream(false); }
 }
 
@@ -671,8 +734,8 @@ function bubble(m, i, conv) {
   const isLast = i === conv.messages.length - 1;
   el.innerHTML = `<div class="content">${md(stripActions(m.content)) || "…"}</div>
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
-      ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
-        : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}">Udfør</button>`}</div>`).join("")}
+      ${m.ctl[j] ? ctlBadge(m, j) + resultHtml(m.ctl[j])
+        : autoRun(a) ? `<span class="muted">${isAuto(a) ? "Henter…" : "Udfører…"}</span>` : `<button class="btn sm" data-apply="${j}">Udfør</button>`}</div>`).join("")}
     <div class="meta">
       ${m.sources?.length ? `<span>Kilder: ${m.sources.map((s) => esc(s.title.split(" – ")[0])).slice(0, 3).join(" · ")}</span>` : ""}
       <button data-copy>Kopiér</button>
@@ -689,12 +752,14 @@ function bubble(m, i, conv) {
   const runAutos = (tries = 0) => {
     if (!m.content) return;
     if (llm.busy && !m.done && tries < 60) return setTimeout(() => el.isConnected && runAutos(tries + 1), 250);
-    actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
+    actions.forEach((a, j) => { if (autoRun(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
   };
   if (actions.length) runAutos();
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
     if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el); }
+    const un = e.target.closest("[data-undo]");
+    if (un) undoCtl(m, +un.dataset.undo, el);
     const fu = e.target.closest("[data-follow]");
     if (fu) { const inp = $("#input"), form = $("#composer"); if (inp && form) { inp.value = fu.dataset.follow; form.requestSubmit(); } }
     if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
@@ -1003,6 +1068,8 @@ async function renderMore() {
       <p class="muted">Første gang hentes modellen (0,5–5 GB) og gemmes i browseren – derefter kører alt offline. Større model = klogere, men langsommere og kræver mere hukommelse. Til kode: vælg en Coder-model i fanen Kode.</p></div>
     <div class="card"><h3 style="margin-top:0">Hukommelse</h3>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoMem" style="width:auto" ${state.settings.autoMemory ? "checked" : ""}/> Lær automatisk om mig fra samtaler</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoPilot" style="width:auto" ${autonomyMode() === "auto" ? "checked" : ""}/> Autopilot – Jarvis udfører selv det jeg beder om (kan fortrydes; mail og fakturaer ud kræver stadig mit ja)</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="proAct" style="width:auto" ${state.settings.proactive !== false ? "checked" : ""}/> Proaktiv – Jarvis holder selv øje med opgaver, besøg og fakturaer og siger til</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoLearn" style="width:auto" ${state.settings.autoLearn ? "checked" : ""}/> Gem automatisk viden fra research i vidensbasen</label>
       <div class="row" style="margin-top:8px"><input id="memNew" class="grow" placeholder="Tilføj noget Jarvis skal huske om dig…" /><button class="btn" id="memAdd">Gem</button></div>
       <div id="mems"></div></div>
@@ -1072,6 +1139,8 @@ async function renderMore() {
   };
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
+  $("#autoPilot").onchange = (e) => { state.settings.autonomy = e.target.checked ? "auto" : "ask"; save("settings"); toast(e.target.checked ? "Autopilot: Jarvis udfører selv (kan fortrydes)" : "Jarvis spørger før handlinger"); };
+  $("#proAct").onchange = (e) => { state.settings.proactive = e.target.checked; save("settings"); if (e.target.checked) { try { Notification?.requestPermission?.(); } catch {} runProactive().catch(() => {}); } };
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
@@ -1141,9 +1210,9 @@ async function autoStartModel() {
 }
 
 /** Slip filer på chatten. Overlægget viser hvor man kan slippe. */
-function wireChatDrop(el, { image, text }) {
+function wireChatDrop(el, { image, text, doc }) {
   if (!el) return;
-  el._dropH = { image, text };            // nyeste chat-visning modtager filerne
+  el._dropH = { image, text, doc };            // nyeste chat-visning modtager filerne
   if (el._drop) return; el._drop = true;
   let depth = 0;
   const has = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -1155,8 +1224,9 @@ function wireChatDrop(el, { image, text }) {
     e.preventDefault(); depth = 0; document.body.classList.remove("chat-drop");
     for (const f of [...(e.dataTransfer?.files || [])].slice(0, 3)) {
       if (/^image\//.test(f.type)) el._dropH.image(f);
-      else if (/^text\//.test(f.type) || /\.(md|txt|csv|tsv|json)$/i.test(f.name)) { if (f.size > 1e6) toast(`${f.name} er for stor`); else el._dropH.text(f.name, await f.text()); }
-      else toast(`${f.name}: slip billeder eller tekstfiler (PDF lægges under Viden)`);
+      else if (isDocument(f.name) && el._dropH.doc) el._dropH.doc(f);
+      else if (/^text\//.test(f.type)) { if (f.size > 1e6) toast(`${f.name} er for stor`); else el._dropH.text(f.name, await f.text()); }
+      else toast(`${f.name}: den filtype kan jeg ikke læse endnu`);
     }
   });
 }
@@ -1211,5 +1281,9 @@ document.addEventListener("click", (e) => {
   try { paintIcons(); } catch {}
   initManagerUI({ go });
   initStudio({ go });
+  // Proaktiv motor: tjek ved start, hvert 15. minut og når appen åbnes igen
+  setTimeout(() => runProactive().catch((e) => console.warn("proaktiv:", e)), 4000);
+  setInterval(() => runProactive().catch(() => {}), 15 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") runProactive().catch(() => {}); });
   autoStartModel().catch((e) => console.warn("autostart:", e));
 })();
