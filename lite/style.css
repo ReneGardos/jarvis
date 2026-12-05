@@ -760,3 +760,5 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .ie-drop { text-align: center; padding: 34px 16px; border-style: dashed; }
 details.card > summary { cursor: pointer; list-style: none; }
 details.card > summary::-webkit-details-marker { display: none; }
+.ie-check { display: flex !important; gap: 8px; align-items: center; font-size: 13px; color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 400; margin: 2px 0; }
+.ie-check input { width: auto; margin: 0; }

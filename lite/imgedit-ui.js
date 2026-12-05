@@ -1,7 +1,7 @@
 // Billeder: redigér fotos direkte på telefonen – offline, uden upload. Motoren ligger i imgedit.js.
 // Forhåndsvisningen regnes på en lille kopi (maks 1080 px), så skyderne reagerer med det samme;
 // det fulde billede behandles først, når du gemmer eller deler.
-import { $, esc, toast, aiReady, generate } from "./core.js";
+import { $, esc, toast, aiReady, generate, CHAT_API } from "./core.js";
 import * as E from "./imgedit.js";
 
 const PREVIEW = 1080, MAX_SOURCE = 4096;
@@ -10,9 +10,23 @@ const SLIDERS = [
   ["saturation", "Mætning", -100, 100], ["warmth", "Varme", -100, 100], ["sharpen", "Skarphed", 0, 100],
   ["blur", "Slør", 0, 20], ["vignette", "Vignet", 0, 100],
 ];
+// AI-billeder via Jarvis-serveren (Vercel AI Gateway). Priser er cirka pr. billede og trækkes fra Vercel-kreditten.
+export const IMAGE_API = CHAT_API.replace(/\/chat$/, "/image");
+export const AI_TIERS = [
+  ["hurtig", "Hurtig", "Flux · ca. 5 øre"], ["foto", "Foto", "GPT Image · ca. 30 øre"], ["bedst", "Bedst", "Højeste kvalitet · ca. 1–1,50 kr"],
+  ["nano", "Nano Banana 2", "Google · ca. 45 øre"], ["nano-pro", "Nano Banana Pro", "Google · ca. 90 øre"],
+];
+const AI_ASPECTS = ["1:1", "4:5", "3:2", "16:9", "9:16"];
+/** Nærmeste understøttede format for et billede (til redigering). */
+export function nearestAspect(w, h) {
+  const r = w / h; let best = "1:1", d = 9;
+  for (const a of ["1:1", "4:5", "3:4", "2:3", "9:16", "5:4", "4:3", "3:2", "16:9"]) { const [x, y] = a.split(":").map(Number); const dd = Math.abs(Math.log(r / (x / y))); if (dd < d) { d = dd; best = a; } }
+  return best;
+}
 const COLORS = { "#ffffff": "Hvid", "#D4AF37": "Guld", "#0A0A0A": "Sort" };
 
 // Billedet lever kun i hukommelsen (ikke i IndexedDB), så store fotos ikke fylder lageret.
+const AI = { tier: "foto", aspect: "1:1", busy: false, versions: [], last: null };
 const S = { live: false, name: "billede", full: null, preview: null, scale: 1, history: [E.normalize({})], at: 0, levels: null, pending: null };
 const cur = () => S.history[S.at];
 
@@ -123,12 +137,13 @@ export function renderImages(host) {
   const e = cur();
   host.innerHTML = `
     <h2>Billeder</h2>
-    <p class="muted">Redigér fotos på din enhed – intet sendes nogen steder hen. Skriv hvad du vil have, eller brug knapperne.</p>
+    <p class="muted">Lav realistiske billeder med AI, eller redigér dine egne. Justeringer, beskæring og gem sker på din enhed; kun AI-delen bruger serveren.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <button class="btn${S.full ? " ghost" : ""}" id="ieOpen">Vælg billede</button>
       <button class="btn ghost" id="ieCam">Tag foto</button>
       <input type="file" id="ieFile" accept="image/*" hidden><input type="file" id="ieCamIn" accept="image/*" capture="environment" hidden>
     </div>
+    ${aiHTML()}
     ${S.full ? `
     <div class="ie-stage card">
       <canvas id="ieCanvas"></canvas>
@@ -157,6 +172,7 @@ export function renderImages(host) {
   const drop = $("#ieDrop", host) || host;
   drop.ondragover = (ev) => ev.preventDefault();
   drop.ondrop = (ev) => { ev.preventDefault(); pick([...(ev.dataTransfer?.files || [])].find((f) => /^image\//.test(f.type))); };
+  wireAI(host);
   if (!S.full) return;
 
   const refresh = () => { $("#ieCtl", host).innerHTML = controlsHTML(cur()); wire(); $("#ieUndo", host).disabled = !S.at; $("#ieRedo", host).disabled = S.at >= S.history.length - 1; redraw(host); };
@@ -217,7 +233,8 @@ export function renderImages(host) {
           { role: "user", content: [{ type: "text", text: `Nuværende indstillinger: ${JSON.stringify(E.applyPatch(cur(), patch))}\nØnske: ${text}` },
             { type: "image_url", image_url: { url: small.toDataURL("image/jpeg", 0.7) } }] }], { temperature: 0.1, max_tokens: 400 });
         const r = E.parseAIReply(ans);
-        if (r?.unsupported) msg = (msg ? msg + " · " : "") + "Kan ikke her: " + r.unsupported + " Det kræver generativ AI – brug \"Redigér seneste billede\" under Computer (ComfyUI på din Mac).";
+        if (r?.unsupported) msg = (msg ? msg + " · " : "") + "Det kræver generativ AI – tryk \"Redigér med AI\" ovenfor.";
+          const gi = $("#ieGenIn", host); if (gi) { gi.value = text; gi.focus(); }
         else if (r?.patch) { patch = { ...patch, ...r.patch, add: patch.add }; msg = (msg ? msg + " · " : "") + "✓ Jarvis: " + E.describe(E.normalize(r.patch)); }
         else if (!local.done.length) msg = "Jeg forstod det ikke. Prøv fx \"lysere\", \"kvadratisk\", \"sort-hvid\", \"under 500 kb\".";
       } catch (err) { msg = (msg ? msg + " · " : "") + "AI'en svarede ikke: " + (err.message || err); }
@@ -254,4 +271,74 @@ async function exportImage(host, how) {
       (r.over ? ` · kunne ikke komme under ${e.targetKB} KB` : "");
   } catch (err) { out.textContent = "⚠️ " + (err.message || err); }
   finally { btn.disabled = false; }
+}
+
+// ------------------------------------------------------------------ AI-billeder (generér og redigér)
+function aiHTML() {
+  const has = !!S.full;
+  return `<details class="card ie-ai" ${has && !AI.last ? "" : "open"}><summary><b>✨ ${has ? "Redigér med AI eller lav et nyt" : "Lav et realistisk billede med AI"}</b></summary>
+    <textarea id="ieGenIn" rows="2" maxlength="2000" style="margin-top:8px" placeholder="${has ? "fx: gør himlen til solnedgang, fjern bilen, sæt vores logo på bilen" : "fx: vinduespudser i sort uniform pudser en kontorfacade i Aarhus en grå morgen"}"></textarea>
+    <div class="segment ie-tiers" style="margin:8px 0">${AI_TIERS.map(([k, l, d]) => `<button type="button" data-tier="${k}" class="${AI.tier === k ? "on" : ""}" title="${d}">${l}</button>`).join("")}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+      <span class="muted" style="font-size:12.5px" id="ieTierInfo">${esc(AI_TIERS.find((t) => t[0] === AI.tier)[2])}</span>
+    </div>
+    <div class="segment" id="ieAspects" style="margin:8px 0">${AI_ASPECTS.map((a) => `<button type="button" data-aspect="${a}" class="${AI.aspect === a ? "on" : ""}">${a}</button>`).join("")}</div>
+    <label class="ie-check"><input type="checkbox" id="ieEnh" style="width:auto" checked> Gør beskrivelsen fotorealistisk automatisk</label>
+    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+      ${has ? `<button class="btn" id="ieAIEdit" type="button">Redigér med AI</button><button class="btn ghost" id="ieAINew" type="button">Nyt billede</button>` : `<button class="btn" id="ieAINew" type="button">Lav billede</button>`}
+      ${AI.versions.length ? `<button class="btn ghost" id="ieAIBack" type="button">↶ Forrige version</button>` : ""}
+    </div>
+    <p class="muted" id="ieAIOut" style="font-size:12.5px;margin:8px 0 0">${AI.last ? esc(AI.last) : ""}</p></details>`;
+}
+
+/** Det aktuelle billede (med lokale justeringer) som JPEG-data-URL til AI-redigering, maks 1536 px. */
+function currentAsDataUrl() {
+  const img = E.render(S.full, { ...cur(), maxSide: 1536 }, { levels: S.levels });
+  const c = document.createElement("canvas"); paint(c, img, cur().text);
+  let q = 0.9, url = c.toDataURL("image/jpeg", q);
+  while (url.length > 3_000_000 && q > 0.5) { q -= 0.1; url = c.toDataURL("image/jpeg", q); }
+  return { url, w: img.width, h: img.height };
+}
+
+export async function requestImage({ prompt, tier, aspect, image, enhance = true }, fetchImpl = fetch) {
+  const r = await fetchImpl(IMAGE_API, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, tier, aspect, enhance, ...(image ? { image } : {}) }) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok || !j.images?.length) throw new Error(j.error || (r.status === 429 ? "For mange billeder lige nu – vent lidt" : `Billedserveren svarede ${r.status}`));
+  return j;
+}
+
+function wireAI(host) {
+  const out = () => $("#ieAIOut", host);
+  host.querySelectorAll("[data-tier]").forEach((b) => (b.onclick = () => {
+    AI.tier = b.dataset.tier; host.querySelectorAll("[data-tier]").forEach((x) => x.classList.toggle("on", x === b));
+    $("#ieTierInfo", host).textContent = AI_TIERS.find((t) => t[0] === AI.tier)[2];
+  }));
+  host.querySelectorAll("[data-aspect]").forEach((b) => (b.onclick = () => { AI.aspect = b.dataset.aspect; host.querySelectorAll("[data-aspect]").forEach((x) => x.classList.toggle("on", x === b)); }));
+  const run = async (edit) => {
+    if (AI.busy) return;
+    const prompt = $("#ieGenIn", host).value.trim();
+    if (prompt.length < 2) { out().textContent = edit ? "Skriv hvad der skal ændres." : "Beskriv billedet."; return; }
+    if (!navigator.onLine) { out().textContent = "AI-billeder kræver internet. Den lokale redigering virker stadig."; return; }
+    AI.busy = true;
+    const btns = host.querySelectorAll("#ieAIEdit, #ieAINew"); btns.forEach((b) => (b.disabled = true));
+    const t0 = Date.now(); const tick = setInterval(() => { const o = out(); if (o) o.textContent = `${edit ? "Redigerer" : "Laver billede"}… ${Math.round((Date.now() - t0) / 1000)} s (typisk 10–40 s)`; }, 500);
+    try {
+      let image = null, aspect = AI.aspect;
+      if (edit) { const c = currentAsDataUrl(); image = c.url; aspect = nearestAspect(c.w, c.h); }
+      const j = await requestImage({ prompt, tier: AI.tier, aspect, image, enhance: $("#ieEnh", host).checked });
+      if (S.full) { const c = document.createElement("canvas"); paint(c, S.full, null); AI.versions.push(await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92))); if (AI.versions.length > 8) AI.versions.shift(); }
+      const blob = await (await fetch(j.images[0])).blob();
+      await load(blob, edit ? S.name : prompt.slice(0, 40));
+      if (!edit && AI.aspect !== "1:1" && !j.model.startsWith("google/")) push({ ...cur(), crop: { aspect: AI.aspect } });   // præcist format
+      AI.last = `✓ ${Math.round((Date.now() - t0) / 1000)} s · ${j.model.split("/")[1]}${j.note ? " · " + j.note.slice(0, 120) : ""}`;
+      $("#ieGenIn", host).value = "";
+      clearInterval(tick); AI.busy = false; renderImages(host);
+      return;
+    } catch (err) { out().textContent = "⚠️ " + (err.message || err); }
+    clearInterval(tick); AI.busy = false; btns.forEach((b) => (b.disabled = false));
+  };
+  $("#ieAINew", host)?.addEventListener("click", () => run(false));
+  $("#ieAIEdit", host)?.addEventListener("click", () => run(true));
+  $("#ieAIBack", host)?.addEventListener("click", async () => { const b = AI.versions.pop(); if (b) { await load(b, S.name); AI.last = "Forrige version gendannet"; renderImages(host); } });
 }

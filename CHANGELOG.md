@@ -1,6 +1,16 @@
 # Changelog
 
-## 3.9 – Billedredigering (5. december 2026, app v67)
+## 3.9 – Billeder: AI-generering og redigering (5. december 2026, app v68)
+
+- **Realistiske AI-billeder** (nyt endpoint `api/image.js` på Vercel, via Vercel AI Gateway – ingen ny nøgle, bruger
+  projektets OIDC eller `AI_GATEWAY_API_KEY`). Niveauer: *Hurtig* (FLUX 3.1), *Foto* (GPT Image 2.6 Sunburst, nr. 1 på
+  Artificial Analysis' billedliste), *Bedst* (samme i høj kvalitet), *Nano Banana 2* og *Nano Banana Pro* (Google).
+  Hvert niveau har reservemodeller. Klienten kan ikke vælge frie modelnavne.
+- **Prompt-forbedring:** dansk beskrivelse → detaljeret engelsk fotobeskrivelse (kamera, objektiv, lys, materialer)
+  via Groq, før billedet laves. Kan slås fra.
+- **Redigér med AI** som Nano Banana: "gør himlen til solnedgang", "fjern bilen" – det aktuelle billede sendes med, og
+  resultatet kan justeres videre lokalt. "Forrige version" fortryder en AI-ændring.
+- Sikkerhed og pris: kun Jarvis' egne adresser, 15 billeder/time og 60/døgn pr. IP, tydelig besked når kreditten er brugt.
 
 - **Ny side: Billeder** (Værktøjer → Web & kode, eller sig "billeder"). Redigér fotos på telefonen – offline, intet uploades:
   beskær til 1:1, 4:5, 16:9, 9:16, 3:2 og A4, drej/spejl, auto-forbedring (niveauer + gamma), eksponering, lys, kontrast,
