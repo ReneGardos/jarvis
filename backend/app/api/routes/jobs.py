@@ -294,3 +294,22 @@ async def scout_now(topics: str = "", min_stars: int = 200, db: AsyncSession = D
     tl = [t for t in topics.split(",") if t.strip()] or None
     items = await scout.search(tl, token=await _github_token(db), min_stars=max(10, min(min_stars, 100000)), limit=20)
     return {"topics": tl or scout.DEFAULT_TOPICS, "items": items}
+
+
+
+# ------------------------------------------------------------------ websøgning til chatten
+@router.get("/search")
+async def web_search(q: str, lang: str = "da"):
+    """Søg på nettet med kilder (SearXNG/Brave hvis sat op, ellers Groq Compound med Groq-nøglen)."""
+    from app.tools import web
+    q = q.strip()[:500]
+    if len(q) < 2:
+        raise HTTPException(400, "Skriv hvad der skal søges efter")
+    try:
+        return await web.groq_search(q, lang)
+    except Exception as e:  # noqa: BLE001
+        try:
+            hits = await web.search(q, 8, lang)
+            return {"answer": "", "sources": hits}
+        except Exception:  # noqa: BLE001
+            raise HTTPException(502, f"Søgningen virkede ikke lige nu: {str(e)[:200]}") from None

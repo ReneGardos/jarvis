@@ -236,3 +236,17 @@ def test_routine_runs_agent_job_and_web_watch_validates(users, fake):  # noqa: F
             items = (await c.get("/api/automations", headers=a)).json()["items"]
             assert next(x for x in items if x["id"] == wid)["last_status"] == "error"
     run(scenario())
+
+
+def test_groq_compound_parsing():
+    from app.tools.web import parse_compound
+    data = {"choices": [{"message": {"content": "BR18 kræver 0,30 W/m²K for ydervægge [1].",
+                                     "executed_tools": [{"type": "search", "search_results": {"results": [
+                                         {"title": "BR18 §250", "url": "https://bygningsreglementet.dk/x", "content": "U-værdi 0,30"},
+                                         {"title": "dublet", "url": "https://bygningsreglementet.dk/x"},
+                                         {"title": "ond", "url": "javascript:alert(1)"}]}}]}}]}
+    out = parse_compound(data)
+    assert out["answer"].startswith("BR18") and [s["url"] for s in out["sources"]] == ["https://bygningsreglementet.dk/x"]
+    links = parse_compound({"choices": [{"message": {"content": "Se [DR](https://dr.dk/nyheder) og https://tv2.dk."}}]})
+    assert [s["url"] for s in links["sources"]] == ["https://dr.dk/nyheder", "https://tv2.dk"]
+    assert parse_compound({}) == {"answer": "", "sources": []}

@@ -57,7 +57,7 @@ import { renderDrawing } from "./cad-ui.js";
 import { renderVoice, stopVoice } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
-import { gatherSources, sourcesPrompt, cvr, wikipedia } from "./research.js";
+import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
@@ -165,8 +165,14 @@ function closeDrawer() { $("#drawer").classList.add("hidden"); $("#scrim").class
 function convTime(c) { return c.messages?.[c.messages.length - 1]?.ts || c.createdAt || 0; }
 function convGroup(ts) { const d = Date.now() - ts, day = 86400000; return d < day ? "I dag" : d < 2 * day ? "I går" : d < 7 * day ? "Seneste uge" : "Tidligere"; }
 let dwMoving = null; // id på chat der flyttes til projekt
-function openChat(id) { state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); closeDrawer(); go("chat"); }
-function newChat(folder) { const c = { id: uid(), title: "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now() }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); }
+function openChat(id) { dropTempChats(id); state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); closeDrawer(); go("chat"); }
+/** Midlertidige chats gemmes ikke og bruges ikke til hukommelse – de forsvinder når du åbner en anden chat. */
+export function dropTempChats(exceptId = null) {
+  const before = state.conversations.length;
+  state.conversations = state.conversations.filter((c) => !c.temp || c.id === exceptId);
+  if (state.conversations.length !== before) save("conversations");
+}
+function newChat(folder, temp = false) { dropTempChats(); const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
 function assignFolder(convId, folderId) { const c = state.conversations.find((x) => x.id === convId); if (c) { c.folder = folderId || null; save("conversations"); } dwMoving = null; renderDrawer(); }
 const chatRow = (c, cur) => `<div class="dw-item ${c.id === cur ? "active" : ""}" data-id="${c.id}"><span class="dw-title">${esc(c.title || "Ny samtale")}</span><button class="dw-move" data-move="${c.id}" title="Flyt til projekt">📁</button><button class="dw-del" data-del="${c.id}" title="Slet">✕</button></div>`;
 
@@ -197,6 +203,7 @@ function renderDrawer() {
   $("#drawer").innerHTML = `
     <div class="dw-head"><b>Jarvis</b><button class="iconbtn" id="dwClose">✕</button></div>
     <div style="display:flex;gap:8px;margin:0 12px 8px"><button class="btn" id="dwNew" style="flex:1">＋ Ny chat</button><button class="btn sub" id="dwNewFolder">＋ Projekt</button></div>
+    <div style="margin:0 12px 8px"><button class="btn ghost sm" id="dwTemp" style="width:100%" title="Gemmes ikke og huskes ikke">🕶 Midlertidig chat</button></div>
     ${(state.users.length || activeUser()) ? `<div style="margin:0 12px 8px"><label style="font-size:10.5px">Aktiv bruger<select id="dwUser" style="margin-top:4px">
         <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
         ${state.users.map((u) => `<option value="${u.id}" ${state.settings.activeUser === u.id ? "selected" : ""}>${esc(u.name)}${u.admin ? " · admin" : ""}</option>`).join("")}
@@ -215,6 +222,7 @@ function renderDrawer() {
   $("#dwClose").onclick = closeDrawer;
   $("#dwUser") && ($("#dwUser").onchange = (e) => trySwitch(e.target.value || null));
   $("#dwNew").onclick = () => newChat(null);
+  $("#dwTemp").onclick = () => newChat(null, true);
   $("#dwNewFolder").onclick = () => { const name = prompt("Projektnavn:"); if (name && name.trim()) { state.folders = [...(state.folders || []), { id: uid(), name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); renderDrawer(); } };
   $("#dwSearch").oninput = (e) => { const q = e.target.value.toLowerCase(); $$("#dwList .dw-item").forEach((it) => { it.style.display = it.querySelector(".dw-title").textContent.toLowerCase().includes(q) ? "" : "none"; }); };
   $("#dwList").onclick = (e) => {
@@ -270,7 +278,7 @@ document.addEventListener("input", (e) => { if (e.target.id === "cmdkInput") ren
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeCmd(); } });
 
 // ---------------- Projekt-visning (filer + kontekst + chats) ----------------
-function openChatInView(id) { state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); go("chat"); }
+function openChatInView(id) { dropTempChats(id); state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); go("chat"); }
 function imgToDataURL(file, max = 1200) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = () => rej(new Error("kunne ikke læse billede")); img.src = URL.createObjectURL(file); });
 }
@@ -388,10 +396,10 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); if (f?.instructions) extra = [`Projekt "${f.name}": ${f.instructions}`, extra].filter(Boolean).join("\n\n"); }
   if (research || AGENTS[agent]?.research) {
     onStatus?.("Søger på nettet…");
-    try { webSources = await gatherSources(text); onStatus?.(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
+    try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); onStatus?.(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   onStatus?.("Skriver svar…");
-  extra = [extra, CONTROL_HELP].filter(Boolean).join("\n\n");
+  extra = [extra, CONTROL_HELP, "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem)."].filter(Boolean).join("\n\n");
   const { messages, sources } = buildContext(agent, text, history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
@@ -404,9 +412,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   }
   const tooled = await runCalcTools(bot.content);
   if (tooled.results.length) bot.content = [tooled.text, ...tooled.results.map((r) => `**Resultat (${r.tool}):** ${r.out}`)].filter(Boolean).join("\n\n");
+  const sp = splitSuggestions(bot.content);
+  bot.content = sp.text; bot.forslag = sp.forslag; bot.done = true;
   bot.model = llm.model;
   save("conversations");
-  extractMemories(text, bot.content);
+  if (!conv.temp) extractMemories(text, bot.content);
   learnFromResearch(text, bot.content, webSources);
   return bot.content;
 }
@@ -549,7 +559,8 @@ async function runCtl(m, j, actions, el) {
   try {
     r = await runControl(actions[j], { go, applyAction, isConnected, confirm: (t) => confirm(t),
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
-        seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }) } });
+        seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
+        search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) } });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -558,6 +569,16 @@ async function runCtl(m, j, actions, el) {
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
   if (r.ok && actions[j].tool === "page_create" && r.pageId) toast("Åbn den under Mere → Mine sider");
+}
+
+/** "Dokument": svaret åbnes som en side, der kan redigeres – og hvor Jarvis kan omskrive markeret tekst (som Canvas). */
+async function openAsDocument(m, conv) {
+  const { openPage } = await import("./pages-ui.js");
+  const firstLine = stripActions(m.content).split("\n").find((l) => l.trim()) || conv.title || "Dokument";
+  const title = firstLine.replace(/^#+\s*|[*_`]/g, "").slice(0, 60);
+  const p = { id: uid(), title, content: stripActions(m.content), createdAt: Date.now() };
+  state.settings.customPages = [...(state.settings.customPages || []), p].slice(-30); save("settings");
+  openPage(p.id); go("pages");
 }
 
 async function openMailReply(uid) {
@@ -576,9 +597,20 @@ function bubble(m, i, conv) {
   if (m.role === "calc") { const host = document.createElement("div"); inlineCalc(m.calc, host, (t) => { m.result = t; clearTimeout(_saveT); _saveT = setTimeout(() => save("conversations"), 400); }); return host.firstElementChild || host; }
   const el = document.createElement("div");
   el.className = "msg " + (m.role === "user" ? "user" : "bot");
-  if (m.role === "user") { el.innerHTML = (m.image ? `<img src="${m.image}" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px" />` : "") + `<span></span>`; el.querySelector("span").textContent = m.content; return el; }
+  if (m.role === "user") {
+    el.innerHTML = (m.image ? `<img src="${m.image}" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px" />` : "") + `<span></span>`
+      + (i >= conv.messages.length - 2 && (i === conv.messages.length - 1 || conv.messages[i + 1]?.done) ? `<button class="msg-edit" data-uedit type="button" aria-label="Redigér beskeden">Redigér</button>` : "");
+    el.querySelector("span").textContent = m.content;
+    el.querySelector("[data-uedit]")?.addEventListener("click", () => {
+      const inp = $("#input"); if (!inp) return;
+      conv.messages.splice(i); save("conversations"); renderChatAgain();
+      setTimeout(() => { const x = $("#input"); if (x) { x.value = m.content; x.focus(); x.dispatchEvent(new Event("input")); } }, 30);
+    });
+    return el;
+  }
   const actions = parseControl(m.content);
   m.ctl ||= {};
+  const isLast = i === conv.messages.length - 1;
   el.innerHTML = `<div class="content">${md(stripActions(m.content)) || "…"}</div>
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
@@ -591,11 +623,16 @@ function bubble(m, i, conv) {
       <button data-fix>Ret svar</button>
       <button data-good>${m.rating === 1 ? "God ✓" : "God"}</button>
       <button data-pdf>PDF</button>
-    </div>`;
+      <button data-doc>Dokument</button>
+    </div>
+    ${isLast && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
   if (m.content && !llm.busy) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
     if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el); }
+    const fu = e.target.closest("[data-follow]");
+    if (fu) { const inp = $("#input"), form = $("#composer"); if (inp && form) { inp.value = fu.dataset.follow; form.requestSubmit(); } }
+    if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
     const gp = e.target.closest("[data-gopage]");
     if (gp) go(gp.dataset.gopage);
     const mm = e.target.closest("[data-mail]");
@@ -1057,6 +1094,7 @@ async function autoStartModel() {
   const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve)$/) || [])[1];
   if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
   try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  try { dropTempChats(); } catch {}
   try { startSync(); } catch (e) { console.warn("sync:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
   try {

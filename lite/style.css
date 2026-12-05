@@ -740,3 +740,9 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .dash-panel.dragging { transform: none; } .dash-stage { transition: none; } }
 .biz-ask { display: flex; gap: 8px; margin: 0 0 12px; }
 .biz-ask input { flex: 1; min-width: 0; }
+.followups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.msg.user .msg-edit { display: block; margin: 6px 0 0 auto; background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.msg.user .msg-edit:hover, .msg.user .msg-edit:focus-visible { color: var(--text); }
+.pg-ai { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.pg-ai input { flex: 1; min-width: 200px; }
+@media (max-width: 767px) { .followups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .followups .starter { flex: none; } }

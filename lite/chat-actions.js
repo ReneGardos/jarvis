@@ -41,6 +41,7 @@ export const ACTIONS = {
   drawing_create: { label: "Ny tegning", auto: false },
   invoice_send: { label: "Send faktura som PDF", auto: false, server: true },
   company_set: { label: "Firmaoplysninger", auto: false },
+  web_search: { label: "Søgning på nettet", auto: true, server: true },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -56,7 +57,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
-{"tool":"seo_audit","url":"https://…"} ·
+{"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
 {"tool":"drawing_create","beskrivelse":"hus 10×8 m med stue, køkken, 2 værelser og bad, saddeltag 35°"} ·
 Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
 {"tool":"job_create","kunde":"…","dato":"YYYY-MM-DD","timer":3,"beskrivelse":"…","medarbejder":"…"} · {"tool":"job_status","beskrivelse":"…","status":"planlagt|udført|faktureret"} ·
@@ -102,6 +103,7 @@ export function describe(a) {
     case "invoice_status": return `#${a.nr} → ${a.status}`;
     case "firma_overview": return a.kunde || "hele firmaet";
     case "drawing_create": return a.beskrivelse || "";
+    case "web_search": return a.q || "";
     case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
     case "company_set": return ["navn", "cvr", "bank"].map((k) => a[k]).filter(Boolean).join(" · ");
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
@@ -211,6 +213,12 @@ export async function runControl(a, deps) {
       if (a.tool === "invoice_status") { const i = biz.setInvoiceStatus(b, a.nr, a.status); text = `Faktura #${i.nr} er nu ${i.status}`; }
       save("business");
       return { ok: true, text };
+    }
+    case "web_search": {
+      const r = await api.search(String(a.q || ""));
+      const src = (r.sources || []).slice(0, 5);
+      return { ok: true, text: (r.answer || "Fandt disse kilder:").slice(0, 1500),
+        html: src.length ? `<ol class="src-list">${src.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join("")}</ol>` : "" };
     }
     case "company_set": {
       const keep = Object.fromEntries(["navn", "adresse", "cvr", "tlf", "email", "bank", "frist"].filter((k) => a[k] != null && a[k] !== "").map((k) => [k, k === "frist" ? (+a[k] || 8) : String(a[k]).slice(0, 200)]));
