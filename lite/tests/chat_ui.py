@@ -96,7 +96,8 @@ async def run(browser, name, viewport, mobile):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-4-afkortet.png"))
     state["mode"] = "cont"
     await page.click("#chat .contcard [data-continue]")
-    await page.wait_for_function("!document.querySelector('#chat .contcard')")
+    # vent til fortsættelsen er skrevet færdig (kortet forsvinder allerede når den starter)
+    await page.wait_for_function("!document.querySelector('#chat .contcard') && (document.querySelector('#chat .msg.bot:last-of-type .content')?.innerText || '').includes('tagsten.')")
     last = await page.inner_text("#chat .msg.bot:last-of-type .content")
     assert "lægter og tagsten." in last, last
 
