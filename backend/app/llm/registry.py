@@ -67,7 +67,7 @@ class Registry:
         for m in DEFAULT_MODELS:
             if (m["provider"], m["model"]) not in have:
                 # nye standardmodeller slås til med det samme, hvis nøglen allerede findes
-                db.add(ModelConfig(**{**m, "enabled": m["enabled"] or m.get("secret_name") in have_secrets}))
+                db.add(ModelConfig(**{**m, "enabled": m.get("enabled", True) or m.get("secret_name") in have_secrets}))
         await db.commit()
         # Nøgler fra .env flyttes krypteret ind i databasen
         vault = SecretVault(_settings.master_key)
