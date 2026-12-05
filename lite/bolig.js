@@ -1,0 +1,253 @@
+// Bolig & marked: find områder med gode købscases, slå byggeret og lokalplan op på en adresse,
+// sammenlign med solgte boliger og regn en købscase igennem (køb → tilbygning/renovering → salg).
+// Markedstal: Finans Danmark via Danmarks Statistik. Plan: Plandata.dk. Beregningerne er rene funktioner (testes).
+import { $, esc, generate, save, state, toast } from "./core.js";
+import { api, isConnected } from "./account.js";
+
+// Satser (2026). Tinglysning: skat.dk / tinglysningsafgiftsloven.
+export const SATSER = {
+  skoede_fast: 1850, skoede_pct: 0.6,          // ejerskifte: 1.850 kr + 0,6 % af købesum
+  pant_fast: 1825, pant_pct: 1.25,             // pant i fast ejendom fra 1.1.2026: 1.825 kr + 1,25 %
+  realkredit_maks: 80,                          // realkredit op til 80 % af værdien
+  tilbyg_m2: 25000,                             // tilbygning fra ca. 25.000 kr/m² inkl. moms (Danske Boligarkitekter)
+};
+const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
+const pct = (n, d = 1) => (n == null ? "–" : `${Number(n).toFixed(d).replace(".", ",")} %`);
+/** "2.450.000" → 2450000, "4,5" og "4.5" → 4.5. */
+export const num = (v) => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  let t = String(v ?? "").trim().replace(/\s|kr\.?/gi, "");
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, "");    // tusindtalsprikker
+  const n = Number(t.replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Regn en købscase igennem. Alle beløb i kr. Ren funktion.
+ *  in: { koebspris, boligareal, m2pris (områdets realiserede kr/m²), tilbyg_m2, tilbyg_pris_m2, renovering,
+ *        standard (faktor på m²-prisen efter istandsættelse, fx 1.05), maaneder, rente_pct, udbetaling_pct,
+ *        ejerudgift_md, raadgivning, maegler, markedsfoering, beboer (bor selv i den → gevinst normalt skattefri) } */
+export function dealCalc(input = {}) {
+  const i = { tilbyg_pris_m2: SATSER.tilbyg_m2, standard: 1, maaneder: 12, rente_pct: 4.5, udbetaling_pct: 20, ejerudgift_md: 3000,
+    raadgivning: 15000, maegler: 60000, markedsfoering: 15000, renovering: 0, tilbyg_m2: 0, ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== "" && v != null)) };
+  for (const k of Object.keys(i)) if (k !== "beboer") i[k] = num(i[k]);
+  if (!i.koebspris || !i.boligareal || !i.m2pris) throw new Error("Mangler købspris, boligareal eller m²-pris for området");
+  const laan = i.koebspris * (1 - i.udbetaling_pct / 100);
+  const tingSkoede = SATSER.skoede_fast + Math.ceil(i.koebspris * SATSER.skoede_pct / 100 / 100) * 100;
+  const tingPant = laan > 0 ? SATSER.pant_fast + Math.ceil(laan * SATSER.pant_pct / 100 / 100) * 100 : 0;
+  const koebOmk = tingSkoede + tingPant + i.raadgivning;
+  const byggeri = i.tilbyg_m2 * i.tilbyg_pris_m2 + i.renovering;
+  const kapital = (i.koebspris + byggeri / 2) * (i.rente_pct / 100) * (i.maaneder / 12);   // byggeriet betales løbende → halv tid
+  const drift = i.ejerudgift_md * i.maaneder;
+  const salgsAreal = i.boligareal + i.tilbyg_m2;
+  const salgspris = Math.round(salgsAreal * i.m2pris * i.standard / 1000) * 1000;
+  const salgOmk = i.maegler + i.markedsfoering;
+  const total = i.koebspris + koebOmk + byggeri + kapital + drift + salgOmk;
+  const fortjeneste = salgspris - total;
+  const egenkapital = i.koebspris - laan + koebOmk + byggeri;
+  const vaerdiNu = i.boligareal * i.m2pris;
+  const breakEvenM2 = Math.ceil((total / salgsAreal / i.standard) / 100) * 100;
+  const margin = fortjeneste / total * 100;
+  const dom = margin >= 15 ? "God case" : margin >= 5 ? "Måske – kræver skarp styring" : "Dårlig case";
+  // Følsomhed: m²-pris ±10 %, byggepris ±15 %
+  const scen = [];
+  for (const dm of [-10, 0, 10]) for (const db of [15, 0, -15]) {
+    const sp = salgsAreal * i.m2pris * i.standard * (1 + dm / 100), by = byggeri * (1 + db / 100);
+    scen.push({ m2: dm, bygge: db, fortjeneste: Math.round(sp - (total - byggeri + by)) });
+  }
+  // Tilbygningen alene: koster den mere end den tilfører?
+  const tilbygVaerdi = i.tilbyg_m2 * i.m2pris * i.standard, tilbygPris = i.tilbyg_m2 * i.tilbyg_pris_m2;
+  return {
+    input: i, laan: Math.round(laan), tingSkoede, tingPant, koebOmk: Math.round(koebOmk), byggeri: Math.round(byggeri),
+    kapital: Math.round(kapital), drift: Math.round(drift), salgspris, salgOmk, total: Math.round(total),
+    fortjeneste: Math.round(fortjeneste), margin: Math.round(margin * 10) / 10, egenkapital: Math.round(egenkapital),
+    afkast_egenkapital: egenkapital > 0 ? Math.round(fortjeneste / egenkapital * 1000) / 10 : null,
+    vaerdiNu: Math.round(vaerdiNu), rabat_pct: Math.round((1 - i.koebspris / vaerdiNu) * 1000) / 10,
+    breakEvenM2, dom, scenarier: scen,
+    tilbygning: i.tilbyg_m2 ? { m2: i.tilbyg_m2, pris: tilbygPris, vaerdi: Math.round(tilbygVaerdi), giver_mening: tilbygVaerdi > tilbygPris * 1.1 } : null,
+    skat: i.beboer ? "Bor du selv i boligen, er gevinsten normalt skattefri (parcelhusreglen)." : "Bor du ikke selv i boligen, skal gevinsten som udgangspunkt beskattes – tal med en revisor.",
+  };
+}
+
+/** Median kr/m² ud fra en indsat liste af solgte boliger (fx kopieret fra en salgsoversigt). Ren funktion.
+ *  Finder linjer med en pris i kr og et areal i m² og fjerner tydelige afvigere. */
+export function compsFromText(text) {
+  const out = [];
+  for (const line of String(text || "").split(/\n+/)) {
+    const prisM = line.match(/(\d{1,3}(?:[.\s]\d{3})+|\d{6,})\s*(?:kr|,-)/i);
+    const m2M = line.match(/(\d{2,3}(?:,\d)?)\s*(?:m²|m2|kvm)(?![\wæøå])/i);
+    if (!prisM || !m2M) continue;
+    const pris = num(prisM[1].replace(/\s/g, ".")), m2 = num(m2M[1]);
+    if (pris < 200000 || m2 < 20) continue;
+    out.push({ linje: line.trim().slice(0, 120), pris, m2, kr_m2: Math.round(pris / m2) });
+  }
+  if (!out.length) return { antal: 0, handler: [] };
+  const sorted = out.map((x) => x.kr_m2).sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length / 2)];
+  const handler = out.filter((x) => x.kr_m2 > med * 0.5 && x.kr_m2 < med * 1.8);
+  const s2 = handler.map((x) => x.kr_m2).sort((a, b) => a - b);
+  return { antal: handler.length, median_kr_m2: s2[Math.floor(s2.length / 2)], min: s2[0], max: s2[s2.length - 1], handler };
+}
+
+/** Træk nøgletal ud af en indsat boligannonce (AI'en læser teksten, tallene tjekkes bagefter). */
+export async function parseListing(text) {
+  const raw = await generate([{ role: "system", content: `Læs en dansk boligannonce. Svar KUN med JSON: {"adresse":"…","pris":0,"boligareal":0,"grund":0,"opfoert":0,"vaerelser":0,"energimaerke":"","ejerudgift_md":0,"type":"hus|rækkehus|lejlighed|fritidshus"}. Brug 0 eller "" hvis noget ikke står i teksten. Gæt aldrig.` },
+    { role: "user", content: String(text).slice(0, 6000) }], { temperature: 0, max_tokens: 400, json: true });
+  const j = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+  return { ...j, pris: num(j.pris), boligareal: num(j.boligareal), grund: num(j.grund), ejerudgift_md: num(j.ejerudgift_md) };
+}
+
+// ---------------- Visning ----------------
+export function marketHtml(m) {
+  if (!m?.ok) return `<p class="muted">Ingen markedstal for området.</p>`;
+  const h = m.historik || [];
+  const max = Math.max(...h.map((x) => x.m2)), min = Math.min(...h.map((x) => x.m2));
+  const spark = h.length > 1 ? `<svg viewBox="0 0 ${h.length * 20} 40" class="spark" role="img" aria-label="m²-pris de seneste ${h.length} kvartaler">
+    <polyline fill="none" stroke="currentColor" stroke-width="2" points="${h.map((x, k) => `${k * 20 + 5},${35 - ((x.m2 - min) / Math.max(1, max - min)) * 30}`).join(" ")}"/></svg>` : "";
+  return `<div class="bl-kpis">
+    <div><b>${kr(m.m2_pris)}/m²</b><small>Solgt ${esc(m.kvartal)}</small></div>
+    <div><b>${pct(m.aendring_1aar_pct)}</b><small>Pris på 1 år</small></div>
+    <div><b>${m.salgstid_dage ?? "–"} dage</b><small>Salgstid</small></div>
+    <div><b>${pct(m.afslag_pct)}</b><small>Afslag ift. udbud</small></div>
+    <div><b>${m.solgt_seneste_aar ?? "–"}</b><small>Solgt seneste år</small></div>
+    <div><b>${m.til_salg ?? "–"}</b><small>Til salg nu</small></div></div>${spark}
+    <p class="muted bl-src">${esc(m.omraade)} · ${esc(m.kategori || "")} · Kilde: ${esc(m.kilde || "Finans Danmark")}</p>`;
+}
+
+export function screenHtml(r) {
+  const rows = (r.omraader || []).slice(0, 15);
+  if (!rows.length) return `<p class="muted">Ingen data.</p>`;
+  return `<div class="bl-table-wrap"><table class="bl-table"><thead><tr><th>#</th><th>Kommune</th><th>kr/m²</th><th>1 år</th><th>Salgstid</th><th>Score</th></tr></thead><tbody>
+    ${rows.map((s, k) => `<tr data-omr="${esc(s.omraade)}" tabindex="0"><td>${k + 1}</td><td><b>${esc(s.omraade)}</b><small>${esc(s.hvorfor || "")}</small></td><td>${kr(s.m2_pris).replace(" kr", "")}</td><td>${pct(s.aendring_1aar_pct)}</td><td>${s.salgstid_dage ?? "–"} d</td><td>${s.score}</td></tr>`).join("")}
+    </tbody></table></div><p class="muted bl-src">${esc(r.region)} · ${esc(r.kategori)} · ${esc(r.note || "")} Kilde: ${esc(r.kilde)}</p>`;
+}
+
+export function lookupHtml(r) {
+  const p = r.plan, b = r.byggeret || {};
+  const lp = p?.lokalplan ? `<a href="${esc(p.lokalplan.link)}" target="_blank" rel="noopener">Lokalplan ${esc(p.lokalplan.nr)} – ${esc(p.lokalplan.navn)}${p.lokalplan.delomraade ? `, delområde ${esc(p.lokalplan.delomraade)}` : ""}</a>` : "Ingen lokalplan fundet på punktet";
+  const kp = p?.kommuneplanramme ? `<a href="${esc(p.kommuneplanramme.link)}" target="_blank" rel="noopener">Kommuneplanramme ${esc(p.kommuneplanramme.nr)} – ${esc(p.kommuneplanramme.navn)}</a>` : "";
+  return `<p><b>${esc(r.adresse?.adresse || "")}</b></p>
+    <div class="bl-kpis">
+      <div><b>${b.bebygpct ?? "–"} %</b><small>Bebyggelsesprocent (${esc(b.kilde || "")})</small></div>
+      <div><b>${b.maxetager != null ? String(b.maxetager).replace(".", ",") : "–"}</b><small>Maks. etager</small></div>
+      <div><b>${b.maxhoejde != null ? String(b.maxhoejde).replace(".", ",") : "–"} m</b><small>Maks. højde</small></div>
+      ${b.maks_etageareal ? `<div><b>${b.maks_etageareal} m²</b><small>Maks. etageareal på grunden</small></div>` : ""}
+      ${b.rest_m2 != null ? `<div><b>${b.rest_m2} m²</b><small>Kan bygges til (ca.)</small></div>` : ""}
+    </div>
+    <p style="font-size:13px">${lp}${kp ? "<br>" + kp : ""}${p?.anvendelse ? `<br>Anvendelse: ${esc(p.anvendelse)}` : ""}${p?.mingrund ? ` · mindste grund ${p.mingrund} m²` : ""}</p>
+    <p class="muted" style="font-size:12px">${esc(b.br18 || "")} Lokalplanen kan have andre krav (fx facader, tagform, byggefelt) – læs den før du køber.</p>
+    ${r.marked ? `<h4 style="margin:12px 0 6px">Markedet i ${esc(r.marked.omraade)}</h4>${marketHtml(r.marked)}` : ""}
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+      <a class="btn sub sm" href="${esc(r.links?.solgte_boliga)}" target="_blank" rel="noopener">Solgte i ${esc(r.adresse?.postnr || "området")} (Boliga)</a>
+      <a class="btn sub sm" href="${esc(r.links?.til_salg_boligsiden)}" target="_blank" rel="noopener">Til salg (Boligsiden)</a>
+      <a class="btn sub sm" href="${esc(r.links?.bbr)}" target="_blank" rel="noopener">BBR-oplysninger</a></div>
+    ${(r.fejl || []).length ? `<p class="muted" style="font-size:12px">Kunne ikke hente: ${esc(r.fejl.join("; "))}</p>` : ""}`;
+}
+
+export function dealHtml(d) {
+  const row = (k, v, cls = "") => `<tr class="${cls}"><td>${k}</td><td>${v}</td></tr>`;
+  const tone = d.margin >= 15 ? "ok" : d.margin >= 5 ? "warn" : "bad";
+  return `<div class="bl-verdict ${tone}"><b>${esc(d.dom)}</b> · fortjeneste ${kr(d.fortjeneste)} (${pct(d.margin)} af samlede udgifter)${d.afkast_egenkapital != null ? ` · ${pct(d.afkast_egenkapital)} på egenkapitalen` : ""}</div>
+    <table class="bl-calc"><tbody>
+      ${row("Købspris", kr(d.input.koebspris))}
+      ${row(`Værdi i dag (${d.input.boligareal} m² × ${kr(d.input.m2pris)})`, `${kr(d.vaerdiNu)} – ${d.rabat_pct >= 0 ? `${pct(d.rabat_pct)} under` : `${pct(-d.rabat_pct)} over`} områdets pris`)}
+      ${row("Tinglysning skøde + pant, rådgivning", kr(d.koebOmk))}
+      ${row(d.tilbygning ? `Tilbygning ${d.tilbygning.m2} m² + renovering` : "Renovering", kr(d.byggeri))}
+      ${row(`Renter/kapital (${d.input.maaneder} mdr.)`, kr(d.kapital))}
+      ${row("Ejerudgifter i perioden", kr(d.drift))}
+      ${row("Salgsomkostninger (mægler, markedsføring)", kr(d.salgOmk))}
+      ${row("Samlede udgifter", `<b>${kr(d.total)}</b>`, "sum")}
+      ${row(`Forventet salgspris (${d.input.boligareal + d.input.tilbyg_m2} m²)`, `<b>${kr(d.salgspris)}</b>`, "sum")}
+      ${row("Break-even m²-pris", `${kr(d.breakEvenM2)}/m²`)}
+      ${row("Egenkapital bundet", kr(d.egenkapital))}
+    </tbody></table>
+    ${d.tilbygning ? `<p style="font-size:13px">Tilbygningen koster ca. ${kr(d.tilbygning.pris)} og tilfører ca. ${kr(d.tilbygning.vaerdi)} i værdi – ${d.tilbygning.giver_mening ? "<b>den kan betale sig</b>" : "<b>den betaler sig ikke alene</b> (kun hvis du selv skal bo der eller kan bygge billigere)"}.</p>` : ""}
+    <details><summary>Følsomhed (m²-pris ±10 %, byggepris ±15 %)</summary>
+      <table class="bl-calc"><thead><tr><th></th><th>Byggeri +15 %</th><th>Som regnet</th><th>Byggeri −15 %</th></tr></thead><tbody>
+      ${[-10, 0, 10].map((dm) => `<tr><td>m²-pris ${dm > 0 ? "+" : ""}${dm} %</td>${[15, 0, -15].map((db) => { const s = d.scenarier.find((x) => x.m2 === dm && x.bygge === db); return `<td class="${s.fortjeneste >= 0 ? "pos" : "neg"}">${kr(s.fortjeneste)}</td>`; }).join("")}</tr>`).join("")}
+      </tbody></table></details>
+    <p class="muted" style="font-size:12px">${esc(d.skat)} Tinglysning: 1.850 kr + 0,6 % (skøde) og 1.825 kr + 1,25 % (pant). Byggepris fra ca. 25.000 kr/m² inkl. moms for tilbygning – indhent tilbud. Jeg er ikke rådgiver; brug tallene som overslag.</p>`;
+}
+
+// ---------------- Siden ----------------
+const S = () => (state.settings.bolig ||= {});
+
+export function renderBolig(host) {
+  const s = S(), c = s.case || {};
+  const on = isConnected();
+  host.innerHTML = `<div class="card"><h3 style="margin-top:0">Find områder med gode købscases</h3>
+      <p class="muted" style="font-size:12.5px">Rangerer kommunerne efter pris i forhold til regionen, prisudvikling, salgstid, afslag og hvor hurtigt boliger bliver solgt.</p>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><select id="blRegion"><option value="">Hele landet</option>${["Region Hovedstaden", "Region Sjælland", "Region Syddanmark", "Region Midtjylland", "Region Nordjylland"].map((r) => `<option ${s.region === r ? "selected" : ""}>${r}</option>`).join("")}</select>
+        <select id="blKat"><option value="hus">Hus</option><option value="lejlighed">Ejerlejlighed</option><option value="fritidshus">Fritidshus</option></select>
+        <button class="btn sm" id="blScreen" type="button" ${on ? "" : "disabled"}>Find områder</button></div>
+      <div id="blScreenOut" style="margin-top:10px"></div></div>
+    <div class="card"><h3 style="margin-top:0">Analysér en adresse</h3>
+      <div class="grid2"><label>Adresse<input id="blAdr" value="${esc(s.adresse || "")}" placeholder="fx Hjallesevej 100, 5230 Odense M"/></label>
+        <label>Grundareal (m²)<input id="blGrund" type="number" value="${c.grund || ""}" placeholder="fra annoncen/BBR"/></label>
+        <label>Boligareal (m²)<input id="blAreal" type="number" value="${c.boligareal || ""}"/></label>
+        <label>Pris (kr)<input id="blPris" type="number" value="${c.koebspris || ""}"/></label></div>
+      <details style="margin-top:8px"><summary>Indsæt boligannoncen – så udfylder Jarvis felterne</summary>
+        <textarea id="blAd" rows="5" placeholder="Kopiér teksten fra annoncen (pris, m², grund, opført …) og indsæt her"></textarea>
+        <button class="btn sub sm" id="blAdGo" type="button">Læs annoncen</button></details>
+      <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" id="blLookup" type="button" ${on ? "" : "disabled"}>Slå op</button></div>
+      <div id="blLookupOut" style="margin-top:10px"></div></div>
+    <div class="card"><h3 style="margin-top:0">Naboernes salgspriser</h3>
+      <p class="muted" style="font-size:12.5px">Åbn "Solgte i området" ovenfor, kopiér listen og indsæt den her. Jarvis finder kr/m² for de handler, der ligner.</p>
+      <textarea id="blComps" rows="4" placeholder="Fx: Hjallesevej 98 · 2.450.000 kr · 132 m² · solgt 03-2026">${esc(s.comps || "")}</textarea>
+      <button class="btn sub sm" id="blCompsGo" type="button">Beregn kr/m²</button><div id="blCompsOut" style="margin-top:8px"></div></div>
+    <div class="card"><h3 style="margin-top:0">Købscase: køb → byg til/renovér → sælg</h3>
+      <div class="grid2 bl-in">
+        ${[["koebspris", "Købspris (kr)"], ["boligareal", "Boligareal (m²)"], ["m2pris", "Områdets kr/m² (solgte)"], ["tilbyg_m2", "Tilbygning (m²)"], ["tilbyg_pris_m2", "Byggepris (kr/m²)"], ["renovering", "Renovering (kr)"], ["standard", "Standard efter (fx 1,05)"], ["maaneder", "Måneder til salg"], ["rente_pct", "Rente (%)"], ["udbetaling_pct", "Udbetaling (%)"], ["ejerudgift_md", "Ejerudgift pr. md."]].map(([k, l]) => `<label>${l}<input data-c="${k}" value="${c[k] ?? ""}" inputmode="decimal" placeholder="${{ tilbyg_pris_m2: SATSER.tilbyg_m2, standard: 1, maaneder: 12, rente_pct: 4.5, udbetaling_pct: 20, ejerudgift_md: 3000 }[k] ?? ""}"/></label>`).join("")}
+        <label class="row" style="gap:6px;align-items:center"><input type="checkbox" data-c="beboer" ${c.beboer ? "checked" : ""}/> Jeg bor selv i den</label>
+      </div>
+      <button class="btn sm" id="blCalc" type="button" style="margin-top:8px">Regn casen</button>
+      <div id="blCalcOut" style="margin-top:10px"></div></div>
+    ${on ? "" : `<p class="muted">Log ind under Konto for markedstal og lokalplaner. Købscasen virker uden.</p>`}`;
+  $("#blKat").value = s.kat || "hus";
+  const busy = (b, t) => { b.disabled = true; const o = b.textContent; b.textContent = t; return () => { b.disabled = false; b.textContent = o; }; };
+  $("#blScreen").onclick = async (e) => {
+    const done = busy(e.target, "Henter…"); s.region = $("#blRegion").value; s.kat = $("#blKat").value; save("settings");
+    try { const r = await api(`/api/property/screen?region=${encodeURIComponent(s.region)}&kategori=${s.kat}`); $("#blScreenOut").innerHTML = screenHtml(r); bindRows(); }
+    catch (err) { $("#blScreenOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
+  };
+  const bindRows = () => $("#blScreenOut").querySelectorAll("[data-omr]").forEach((tr) => {
+    const open = async () => { try { const m = await api(`/api/property/market?omraade=${encodeURIComponent(tr.dataset.omr)}&kategori=${s.kat || "hus"}`); tr.insertAdjacentHTML("afterend", `<tr class="bl-detail"><td colspan="6">${marketHtml(m)}</td></tr>`); tr.onclick = null; } catch (err) { toast(err.message); } };
+    tr.onclick = open; tr.onkeydown = (ev) => { if (ev.key === "Enter") open(); };
+  });
+  $("#blAdGo").onclick = async (e) => {
+    const t = $("#blAd").value.trim(); if (!t) return;
+    const done = busy(e.target, "Læser…");
+    try {
+      const j = await parseListing(t);
+      if (j.adresse) $("#blAdr").value = j.adresse;
+      if (j.grund) $("#blGrund").value = j.grund; if (j.boligareal) $("#blAreal").value = j.boligareal; if (j.pris) $("#blPris").value = j.pris;
+      Object.assign(s.case ||= {}, { koebspris: j.pris || s.case.koebspris, boligareal: j.boligareal || s.case.boligareal, grund: j.grund || s.case.grund, ...(j.ejerudgift_md ? { ejerudgift_md: j.ejerudgift_md } : {}) });
+      save("settings"); syncCaseInputs(); toast("Felterne er udfyldt – tjek dem");
+    } catch (err) { toast(err.message); } finally { done(); }
+  };
+  $("#blLookup").onclick = async (e) => {
+    const adr = $("#blAdr").value.trim(); if (!adr) return toast("Skriv en adresse");
+    const done = busy(e.target, "Slår op…");
+    s.adresse = adr; Object.assign(s.case ||= {}, { grund: num($("#blGrund").value) || undefined, boligareal: num($("#blAreal").value) || s.case.boligareal, koebspris: num($("#blPris").value) || s.case.koebspris }); save("settings");
+    try {
+      const q = new URLSearchParams({ adresse: adr, kategori: s.kat || "hus" });
+      if (s.case.grund) q.set("grund", s.case.grund); if (s.case.boligareal) q.set("areal", s.case.boligareal);
+      const r = await api(`/api/property/lookup?${q}`);
+      $("#blLookupOut").innerHTML = lookupHtml(r);
+      if (r.marked?.m2_pris && !s.case.m2pris) s.case.m2pris = r.marked.m2_pris;
+      if (r.byggeret?.rest_m2 && !s.case.tilbyg_m2) s.case.tilbyg_m2 = Math.min(r.byggeret.rest_m2, 40);
+      save("settings"); syncCaseInputs();
+    } catch (err) { $("#blLookupOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
+  };
+  $("#blCompsGo").onclick = () => {
+    s.comps = $("#blComps").value; save("settings");
+    const r = compsFromText(s.comps);
+    $("#blCompsOut").innerHTML = r.antal ? `<p><b>${kr(r.median_kr_m2)}/m²</b> (median af ${r.antal} handler, ${kr(r.min)}–${kr(r.max)}/m²) <button class="btn sub sm" id="blUseComp" type="button">Brug i købscasen</button></p>` : `<p class="muted">Fandt ingen linjer med både pris (kr) og m².</p>`;
+    if (r.antal) $("#blUseComp").onclick = () => { (s.case ||= {}).m2pris = r.median_kr_m2; save("settings"); syncCaseInputs(); toast("m²-prisen er sat ind"); };
+  };
+  const syncCaseInputs = () => document.querySelectorAll("[data-c]").forEach((el) => { const v = (s.case || {})[el.dataset.c]; if (el.type === "checkbox") el.checked = !!v; else if (v != null && v !== "") el.value = v; });
+  $("#blCalc").onclick = () => {
+    const c2 = {}; document.querySelectorAll("[data-c]").forEach((el) => { c2[el.dataset.c] = el.type === "checkbox" ? el.checked : el.value; });
+    s.case = { ...s.case, ...c2 }; save("settings");
+    try { $("#blCalcOut").innerHTML = dealHtml(dealCalc(s.case)); } catch (err) { $("#blCalcOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; }
+  };
+}
