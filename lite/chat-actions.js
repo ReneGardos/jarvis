@@ -43,6 +43,12 @@ export const ACTIONS = {
   company_set: { label: "Firmaoplysninger", auto: false },
   web_search: { label: "Søgning på nettet", auto: true, server: true },
   property_analyze: { label: "Boliganalyse", auto: true, server: true },
+  contract_create: { label: "Fast aftale", auto: false },
+  plan_visits: { label: "Planlæg besøg", auto: false },
+  contract_invoice: { label: "Månedsfakturering", auto: false },
+  clock: { label: "Stempel", auto: false },
+  payroll: { label: "Løn", auto: true },
+  profitability: { label: "Rentabilitet", auto: true },
   market_scan: { label: "Markedsscanning", auto: true, server: true },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
@@ -60,6 +66,9 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
+Rengøring: {"tool":"contract_create","kunde":"…","ydelse":"Kontorrengøring","frekvens":"daglig|ugentlig|14dage|maanedlig","ugedag":1,"tid":"07:00","timer":2,"medarbejder":"…","maanedspris":4500} (eller "timepris") ·
+{"tool":"plan_visits","dage":28} · {"tool":"contract_invoice","maaned":"YYYY-MM"} · {"tool":"clock","medarbejder":"…","retning":"ind|ud"} ·
+{"tool":"payroll","fra":"YYYY-MM-DD","til":"YYYY-MM-DD"} · {"tool":"profitability","fra":"YYYY-MM-DD","til":"YYYY-MM-DD"} (hvilke kunder taber penge) ·
 {"tool":"property_analyze","adresse":"Skovvej 4, 8800 Viborg","type":"villa|raekkehus|ejerlejlighed|fritidshus"} (byggeret, bebyggelsesprocent, tilbygning – pris/gevinst, handler i området) ·
 {"tool":"market_scan","postnr":"8800","type":"villa"} (købscases: billige ift. m²-pris, ubrugt byggeret, lang liggetid) ·
 {"tool":"drawing_create","beskrivelse":"hus 10×8 m med stue, køkken, 2 værelser og bad, saddeltag 35°"} (tegner plantegningen direkte i chatten – brug den altid når brugeren vil have en tegning/plan af et hus; ved ændringer: gentag HELE beskrivelsen med ændringen) ·
@@ -109,6 +118,11 @@ export function describe(a) {
     case "drawing_create": return a.beskrivelse || "";
     case "web_search": return a.q || "";
     case "property_analyze": return a.adresse || "";
+    case "contract_create": return `${a.kunde || ""} · ${a.frekvens || "ugentlig"} · ${a.maanedspris ? a.maanedspris + " kr/md" : (a.timepris || "") + " kr/t"}`;
+    case "plan_visits": return `${a.dage || 28} dage frem`;
+    case "contract_invoice": return a.maaned || "sidste måned";
+    case "clock": return `${a.medarbejder || ""} ${a.retning || "ind"}`;
+    case "payroll": case "profitability": return `${a.fra || ""} – ${a.til || ""}`;
     case "market_scan": return `${a.postnr || ""} ${a.type || ""}`;
     case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
     case "company_set": return ["navn", "cvr", "bank"].map((k) => a[k]).filter(Boolean).join(" · ");
@@ -253,6 +267,22 @@ export async function runControl(a, deps) {
       const { drawFromText } = await import("./cad-ui.js");
       const r = await drawFromText(a.beskrivelse || "");
       return { ...r, openPage: "tegning" };
+    }
+    case "contract_create": case "plan_visits": case "contract_invoice": case "clock": case "payroll": case "profitability": {
+      const C = await import("./cleaning.js");
+      state.business = C.ensure(state.business || {});
+      const b = state.business, today = new Date().toISOString().slice(0, 10);
+      const plus = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      const kr = (n) => Math.round(n || 0).toLocaleString("da-DK") + " kr";
+      let text;
+      if (a.tool === "contract_create") { const r = C.upsertContract(b, a); const n = C.planVisits(b, today, plus(28)); text = `Aftale ${r.created ? "oprettet" : "opdateret"} for ${r.customer.navn} · ${n} besøg planlagt de næste 4 uger`; }
+      else if (a.tool === "plan_visits") text = `${C.planVisits(b, today, plus(Math.min(120, +a.dage || 28)))} nye besøg planlagt`;
+      else if (a.tool === "contract_invoice") { const d = new Date(); d.setMonth(d.getMonth() - 1); const m = /^\d{4}-\d{2}$/.test(a.maaned || "") ? a.maaned : d.toISOString().slice(0, 7); const inv = C.invoiceContracts(b, m); text = inv.length ? `${inv.length} fakturakladder for ${m}: ${inv.map((i) => "#" + i.nr).join(", ")}` : `Intet at fakturere for ${m}`; }
+      else if (a.tool === "clock") { const r = a.retning === "ud" ? C.clockOut(b, a.medarbejder) : C.clockIn(b, a.medarbejder); text = a.retning === "ud" ? `${r.employee.navn} stemplet ud (${r.timer.toFixed(2).replace(".", ",")} t)` : `${r.employee.navn} stemplet ind`; }
+      else if (a.tool === "payroll") { const p = C.payroll(b, a.fra || today.slice(0, 8) + "01", a.til || today); text = p.length ? p.map((x) => `${x.navn}: ${String(x.timer).replace(".", ",")} t${x.overtid ? ` (${x.overtid} overtid)` : ""} → ${kr(x.brutto)}`).join("\n") : "Ingen registrerede timer i perioden"; }
+      else { const p = C.profitability(b, a.fra || plus(-90), a.til || today); text = p.length ? p.map((x) => `${x.kunde}: DB ${kr(x.db)}${x.dbPct != null ? ` (${x.dbPct} %)` : ""}${x.timepris ? `, ${x.timepris} kr/t` : ""}${x.status === "taber" ? " ⚠ taber penge" : x.status === "lav" ? " – lav" : ""}`).join("\n") : "Ingen data i perioden"; }
+      if (a.tool !== "payroll" && a.tool !== "profitability") save("business");
+      return { ok: true, text, openPage: "firma" };
     }
     case "property_analyze": {
       const { reportHTML, analyzeProperty } = await import("./property.js");
