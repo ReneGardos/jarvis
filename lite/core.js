@@ -210,43 +210,77 @@ export const STT_API = "https://jarvis-ai-steel-delta.vercel.app/api/stt";
 export const aiMode = () => state.settings.aiMode || "server"; // "server" (standard) | "local"
 export const aiReady = () => (aiMode() === "server" ? true : !!llm.engine);
 
-async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens = 1500, json = false, tier } = {}) {
-  llm.busy = true; $("#orb")?.classList.add("busy"); Pulse.setLlm("thinking");
+/** Gør tekniske fejl til en forståelig besked. err.code bruges af chatten til at vise "Prøv igen". */
+export function friendlyError(e) {
+  const m = String(e?.message || e || "");
+  if (e?.code === "stopped") return "Stoppet";
+  if (e?.code === "timeout") return "Serveren svarede ikke i tide.";
+  if (e?.code === "busy" || /429|travl|rate|for mange/i.test(m)) return "AI'en er travl lige nu.";
+  if (e?.code === "offline" || /Failed to fetch|NetworkError|Load failed|network/i.test(m)) return navigator.onLine === false ? "Du er offline." : "Kunne ikke få forbindelse til serveren.";
+  if (/for lang|too large|context/i.test(m)) return "Samtalen er blevet for lang. Start en ny chat, eller slet nogle beskeder.";
+  return m || "Ukendt fejl";
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mkErr = (message, code, extra = {}) => Object.assign(new Error(message), { code }, extra);
+
+/**
+ * Server-AI med stream. Prøver automatisk igen ved netværksfejl, travl server og 5xx – men kun hvis
+ * intet svar er nået frem endnu (ellers ville teksten blive dobbelt).
+ * opts.onThink(tanker) · opts.onMeta({finish, model}) · opts.background (blokerer ikke chatten, ingen stop-knap)
+ * opts.effort: "low" | "medium" | "high" (tænkeniveau for tænkende modeller)
+ */
+async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature = 0.4, max_tokens = 1500, json = false, tier, effort, background = false } = {}) {
   const ctrl = new AbortController();
-  llm._abort = ctrl;
-  // Vagthund: hvis serveren hænger (ingen data i 45 sek.), afbryd – så chatten aldrig låser fast.
-  let watchdog; const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { try { ctrl.abort(); } catch {} }, 45000); };
+  if (!background) { Pulse.setLlm("thinking"); llm.busy = true; llm._abort = ctrl; $("#orb")?.classList.add("busy"); document.dispatchEvent(new CustomEvent("jarvis-busy", { detail: true })); }
+  let watchdog, timedOut = false;
+  const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { timedOut = true; try { ctrl.abort(); } catch {} }, 45000); };
+  let full = "", think = "";
   try {
-    arm();
-    const res = await fetch(CHAT_API, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, temperature, max_tokens, json, ...(tier ? { tier } : {}) }), signal: ctrl.signal });
-    if (!res.ok || !res.body) {
-      let msg = "Serveren svarede " + res.status;
+    for (let attempt = 0; ; attempt++) {
       try {
-        const e = await res.json();
-        // Vis serverens danske besked – aldrig rå udbyder-JSON (organisations-id, opgraderingslinks osv.)
-        msg = e.error || msg;
-        if (e.detail && !/rate.?limit|org_|upgrade/i.test(e.detail) && res.status !== 429) msg += ` (${String(e.detail).replace(/[{}"]/g, "").slice(0, 120)})`;
-      } catch {}
-      throw new Error(msg);
-    }
-    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "", full = "";
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      arm(); // nulstil vagthunden ved hvert svar fra serveren
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (!line.startsWith("data:")) continue;
-        const d = line.slice(5).trim();
-        if (!d || d === "[DONE]") continue;
-        try { const j = JSON.parse(d); if (j.text) { full += j.text; Pulse.token(); onToken?.(full); } else if (j.error) throw new Error(j.error); } catch (e) { if (e.message && !/JSON/.test(e.message)) throw e; }
+        arm();
+        const res = await fetch(CHAT_API, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages, temperature, max_tokens, json, ...(tier ? { tier } : {}), ...(effort ? { effort } : {}) }), signal: ctrl.signal });
+        if (!res.ok || !res.body) {
+          let e = {}; try { e = await res.json(); } catch {}
+          const code = res.status === 429 ? "busy" : res.status >= 500 ? "upstream" : "bad";
+          throw mkErr(e.error || "Serveren svarede " + res.status, code,   // aldrig rå udbyder-JSON (org-id, opgraderingslinks)
+            { retryAfter: Number(e.retryAfter || res.headers.get("retry-after") || 0) });
+        }
+        const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          arm();
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+            if (!line.startsWith("data:")) continue;
+            const d = line.slice(5).trim();
+            if (!d || d === "[DONE]") continue;
+            let j; try { j = JSON.parse(d); } catch { continue; }
+            if (j.text) { full += j.text; Pulse.token(); onToken?.(full); }
+            else if (j.think) { think += j.think; onThink?.(think); }
+            else if (j.done) onMeta?.({ ...j.done, think });
+            else if (j.error) throw mkErr(j.error, "upstream");
+          }
+        }
+        return full.trim();
+      } catch (e) {
+        if (ctrl.signal.aborted) throw timedOut ? mkErr("Serveren svarede ikke i tide", "timeout", { partial: full }) : mkErr("Stoppet", "stopped", { partial: full });
+        const err = e.code ? e : mkErr(e.message || String(e), "offline");
+        err.partial = full;
+        const retryable = ["busy", "upstream", "offline"].includes(err.code) && !full && attempt < 2;
+        if (!retryable) throw err;
+        await sleep(err.retryAfter ? Math.min(err.retryAfter, 8) * 1000 : 900 * (attempt + 1));
+        if (ctrl.signal.aborted) throw mkErr("Stoppet", "stopped", { partial: full });
       }
     }
-    return full.trim();
-  } finally { clearTimeout(watchdog); llm.busy = false; llm._abort = null; $("#orb")?.classList.remove("busy"); Pulse.setLlm("idle"); }
+  } finally {
+    clearTimeout(watchdog);
+    if (!background) { Pulse.setLlm("idle"); llm.busy = false; llm._abort = null; $("#orb")?.classList.remove("busy"); document.dispatchEvent(new CustomEvent("jarvis-busy", { detail: false })); }
+  }
 }
 
 async function webllmGenerate(messages, { onToken, temperature = 0.5, max_tokens = 1500, json = false } = {}) {
@@ -263,12 +297,14 @@ async function webllmGenerate(messages, { onToken, temperature = 0.5, max_tokens
     }
     return stripThink(raw);
   } finally {
-    llm.busy = false; $("#orb")?.classList.remove("busy"); Pulse.setLlm("idle");
+    llm.busy = false; $("#orb")?.classList.remove("busy"); document.body.classList.remove("busy"); Pulse.setLlm("idle");
   }
 }
 
 /** Kører én forespørgsel ad gangen. Vælger server eller lokal model efter indstilling. */
 export function generate(messages, opts = {}) {
+  // Baggrundskald (hukommelse, læring) på serveren kører ved siden af – de må aldrig få chatten til at vente.
+  if (opts.background && aiMode() === "server") return hostedGenerate(messages, opts);
   const run = () => (aiMode() === "local" ? webllmGenerate : hostedGenerate)(messages, opts);
   const p = llm.queue.then(run, run);
   llm.queue = p.catch(() => {});
@@ -409,7 +445,7 @@ export async function extractMemories(userText, answer) {
     const known = rel.length ? rel.map((m) => `[${m.id}] ${m.content}`).join("\n") : "(ingen)";
     const raw = await generate([{ role: "system", content: MEM0_PROMPT },
       { role: "user", content: `EKSISTERENDE MINDER:\n${known}\n\nSAMTALE:\nBRUGER: ${userText.slice(0, 1500)}\nASSISTENT: ${String(answer).slice(0, 800)}` }],
-      { temperature: 0.1, max_tokens: 300, json: true });
+      { temperature: 0.1, max_tokens: 400, json: true, tier: "fast", background: true });
     const data = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
     // Ældre/mindre modeller svarer med {"memories":[...]} – behandl dem som ADD
     const ops = Array.isArray(data.ops) ? data.ops : (data.memories || []).map((t) => ({ op: "ADD", text: t }));
@@ -429,7 +465,7 @@ export async function learnFromResearch(userText, answer, sources = []) {
   if (!state.settings.autoLearn || !sources.length || (answer || "").length < 120) return;
   try {
     const raw = await generate([{ role: "system", content: LEARN }, { role: "user", content: `SPØRGSMÅL: ${userText}\nSVAR: ${String(answer).slice(0, 1200)}` }],
-      { temperature: 0.1, max_tokens: 320, json: true });
+      { temperature: 0.1, max_tokens: 500, json: true, tier: "fast", background: true });
     const data = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
     const have = new Set(state.knowledge.map((k) => (k.title || "").toLowerCase()));
     const src = sources[0]?.url || sources[0]?.source || "web";

@@ -11,7 +11,7 @@ import { invoicePdf, toBase64 } from "./pdf.js";
 import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
 
 export const PAGES = { bolig: "Bolig & marked", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
-  computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider" };
+  computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps" };
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
 export const WIDGET_KINDS = ["note", "checklist", "links", "tasks", "stat"];
@@ -44,6 +44,9 @@ export const ACTIONS = {
   invoice_send: { label: "Send faktura som PDF", auto: false, server: true },
   company_set: { label: "Firmaoplysninger", auto: false },
   web_search: { label: "Søgning på nettet", auto: true, server: true },
+  app_create: { label: "Byg app", auto: false, server: true },
+  app_change: { label: "Ret app", auto: false, server: true },
+  app_list: { label: "Mine apps", auto: true, server: true },
   property_screen: { label: "Boligmarked – find områder", auto: true, server: true },
   property_market: { label: "Boligmarked", auto: true, server: true },
   property_lookup: { label: "Adresse-analyse", auto: true, server: true },
@@ -84,6 +87,8 @@ Rengøring: {"tool":"agreement_create","kunde":"…","frekvens":"ugentlig|14dage
 {"tool":"payroll","fra":"YYYY-MM-DD","til":"YYYY-MM-DD"} (løn og dækningsbidrag pr. kunde) · {"tool":"invoice_month","maaned":"YYYY-MM"} (fakturér alle udførte besøg) ·
 {"tool":"n8n_run","workflow":"navn","data":{…}} (start et af brugerens n8n-workflows) ·
 {"tool":"company_set","navn":"Success Cleaning ApS","adresse":"…","cvr":"…","tlf":"…","email":"…","bank":"Reg. … konto …","frist":8} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} ·
+Apps (rigtige apps i brugerens GitHub, udgives automatisk – brug dem når brugeren vil have en app/hjemmeside/værktøj bygget eller ændret, i stedet for at vise koden i chatten):
+{"tool":"app_create","name":"…","description":"alt appen skal kunne, målgruppe, stil/farver"} · {"tool":"app_change","repo":"ejer/navn","instruction":"præcis ændring"} · {"tool":"app_list"} (find repo-navnet før app_change hvis du ikke kender det) ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
 Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
 
@@ -153,6 +158,9 @@ export function describe(a) {
     case "firma_overview": return a.kunde || "hele firmaet";
     case "drawing_create": return a.navn || (a.rum ? `${a.rum.length} rum` : a.beskrivelse || "");
     case "web_search": return a.q || "";
+    case "app_create": return `${a.name || "Ny app"}${a.description ? " – " + String(a.description).slice(0, 120) : ""}`;
+    case "app_change": return `${a.repo || "?"}: ${String(a.instruction || "").slice(0, 140)}`;
+    case "app_list": return "dine apps";
     case "agreement_create": return [a.kunde, a.frekvens, a.ugedag, a.tid].filter(Boolean).join(" · ");
     case "week_plan": case "week_assign": case "route_day": return [a.dato, a.medarbejder].filter(Boolean).join(" · ") || "denne uge";
     case "payroll": return [a.fra, a.til].filter(Boolean).join(" – ") || "denne måned";
@@ -360,6 +368,20 @@ export async function runControl(a, deps) {
       save("business");
       return { ok: true, text: `Faktura ${inv.nr} er sendt som PDF til ${to} og markeret som sendt` };
     }
+    case "app_create": {
+      if (!a.name || !a.description) return { ok: false, text: "Mangler navn eller beskrivelse af appen" };
+      const r = await api.apps.create(String(a.name).slice(0, 80), String(a.description).slice(0, 8000));
+      return { ok: true, text: appResult(r), html: appLinks(r), openApp: r.repo };
+    }
+    case "app_change": {
+      if (!a.repo || !a.instruction) return { ok: false, text: "Mangler hvilken app og hvad der skal ændres" };
+      const r = await api.apps.change(String(a.repo), String(a.instruction).slice(0, 8000));
+      return { ok: true, text: appResult(r), html: appLinks(r), openApp: r.repo };
+    }
+    case "app_list": {
+      const { apps } = await api.apps.list();
+      return { ok: true, text: apps.length ? apps.map((x) => `• ${x.repo}${x.homepage ? " – " + x.homepage : ""}`).join("\n") : "Ingen apps endnu" };
+    }
     case "drawing_create": {
       let prog;
       if (Array.isArray(a.rum) && a.rum.length) prog = normalizeProgram(a);
@@ -414,4 +436,15 @@ export function resultHtml(r) {
     } catch (e) { plan = `<div class="muted">Kunne ikke tegne planen: ${esc(e.message)}</div>`; }
   }
   return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${esc(r.text || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+}
+
+/** Resultat af app_create/app_change som tekst. Ren funktion. */
+export function appResult(r) {
+  if (r.changed && !r.commit) return r.summary || "Ingen ændringer var nødvendige";
+  const what = r.changed ? `${r.changed.length} fil(er) ændret${r.deleted?.length ? `, ${r.deleted.length} slettet` : ""}` : `${(r.files || []).length} filer`;
+  return [r.summary, `${what} i ${r.repo}.`, r.live ? `Går live om ${r.ready_in || "ca. 1 minut"}.` : "", r.note].filter(Boolean).join("\n");
+}
+function appLinks(r) {
+  const l = [r.live && ["Åbn appen", r.live], r.url && ["GitHub", r.url], r.commit?.url && ["Ændringen", r.commit.url]].filter(Boolean);
+  return l.length ? `<div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">${l.map(([t, u]) => `<a class="btn sub sm" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join("")}</div>` : "";
 }
