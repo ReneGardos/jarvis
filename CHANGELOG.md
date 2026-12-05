@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.9 – Ny chat (app v67)
+## 3.10 – Ny chat (app v68)
 
 **Færre fejl**
 - **Serveren skifter selv model**, når en model er travl eller har brugt sin minutkvote (429/413) – før gav det fejl, fordi chatten kun havde én model at falde tilbage på.
