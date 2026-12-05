@@ -3,6 +3,9 @@
 //  2) Vi OPTAGER lyd og lader den stoppe AF SIG SELV, når du holder en pause (stilhedsdetektion).
 //  3) Lyden sendes til Groq Whisper på serveren → tekst → svar fra samme AI som chatten.
 //  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
+import * as Pulse from "./pulse.js";
+import { mountHud } from "./hud.js";
+import { mountReactor } from "./reactor.js";
 import { $, AGENTS, aiReady, esc, state, STT_API, stripActions, toast } from "./core.js";
 import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
@@ -39,12 +42,12 @@ const LABEL = {
 };
 
 function setPhase(p) {
-  V.phase = p;
+  V.phase = p; Pulse.setVoice(V.on ? p : "off");
   const o = $("#jorb"); if (o) o.className = "jorb s-" + (V.on ? p : "off");
   const l = $("#vLabel"); if (l) l.textContent = V.on ? (LABEL[p] || "") : LABEL.off;
   const t = $("#vToggle"); if (t) t.textContent = V.on ? "Stop" : "Tal med Jarvis";
 }
-function setAmp(v) { const o = $("#jorb"); if (o) o.style.setProperty("--amp", Math.max(0, Math.min(1, v)).toFixed(3)); }
+function setAmp(v) { Pulse.setAmp(v); const o = $("#jorb"); if (o) o.style.setProperty("--amp", Math.max(0, Math.min(1, v)).toFixed(3)); }
 
 // ---------- Oplæsning ----------
 function speak(text) {
@@ -218,4 +221,12 @@ export function renderVoice() {
     $("#vToggle").onclick = toggle;
     $("#jorb").onclick = toggle;
   }
+  // Den levende kerne inde i kuglen: bølger med stemmen og lyser op når Jarvis tænker
+  try {
+    const j = $("#jorb");
+    if (j && document.documentElement.dataset.theme !== "precision") {
+      j.classList.add("has-core");
+      (document.documentElement.dataset.theme === "reactor" ? mountReactor : mountHud)(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 260, nodes: 140, mode: Pulse.pulse.state });
+    }
+  } catch (e) { console.warn("kerne:", e); }
 }

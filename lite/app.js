@@ -61,6 +61,9 @@ import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
+import { closeStudio, endStream, initStudio, isStreaming, openStudio, streamStudio } from "./studio.js";
+import { partialPage } from "./blocks.js";
+import { applyLook, lookCardHTML, wireLook } from "./look.js";
 
 const view = () => $("#view");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -85,8 +88,20 @@ export function go(t) {
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
+  if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   RENDER[t]();
   window.scrollTo(0, 0);
+  enterView(t);
+}
+// Glidende sideskift: ny side glider ind fra den retning, du bevæger dig i docken.
+const DOCK_ORDER = ["home", "chat", "voice", "agents"];
+let lastTab = "home";
+function enterView(t) {
+  const v = view(); if (!v) return;
+  const a = DOCK_ORDER.indexOf(lastTab), b = DOCK_ORDER.indexOf(t);
+  v.dataset.dir = a >= 0 && b >= 0 && b < a ? "back" : "fwd";
+  v.classList.remove("vt-enter"); void v.offsetWidth; v.classList.add("vt-enter");
+  lastTab = t;
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
@@ -366,7 +381,7 @@ function currentConv() {
 }
 
 // Eksempler på at styre Jarvis direkte fra chatten (vises for alle assistenter)
-const CONTROL_STARTERS = ["Tjek min mail", "Send mig et overblik hver hverdag kl. 7", "Læg et kort på forsiden med mine tilbudsopgaver", "Hvad har jeg åbent på min Mac?"];
+const CONTROL_STARTERS = ["Lav en side med overblik over min uge", "Tjek min mail", "Send mig et overblik hver hverdag kl. 7", "Læg et kort på forsiden med mine tilbudsopgaver", "Hvad har jeg åbent på min Mac?"];
 const STARTERS = {
   manager: ["Opret kunden Byg ApS (CVR-opslag), planlæg hovedrengøring 10/12 på 4 timer og lav en fakturakladde à 375 kr./t", "Tegn en garage 6×8 m med saddeltag og beregn mængder og budget", "Lav en simpel hjemmeside til Success Cleaning med kontaktformular", "Lav et logo til Success Cleaning som SVG"],
   konstruktor: ["Hvad er kravet til U-værdi for ydervægge ved tilbygning?", "Hvor højt skal et værn ved en altan være?", "Lav en materialeliste til en 12 m² skillevæg", "Hvad skal jeg huske ved en tagudskiftning?"],
@@ -493,13 +508,19 @@ function renderChat() {
   $("#loadNow")?.addEventListener("click", quickLoad);
   chat.addEventListener("click", (e) => { const s = e.target.closest("[data-s]"); if (s) submit(s.dataset.s); });
   let pendingImg = null;
-  $("#imgIn").onchange = (e) => {
-    const file = e.target.files[0]; if (!file) return;
+  const takeImage = (file) => {
+    if (!file) return;
     if (file.size > 6e6) return toast("Billedet er for stort (maks 6 MB)");
     const rd = new FileReader();
     rd.onload = () => { pendingImg = rd.result; $("#attach").innerHTML = `<img src="${pendingImg}" style="height:46px;border-radius:8px" /> <button class="btn ghost sm" id="imgClr">Fjern</button>`; $("#imgClr").onclick = () => { pendingImg = null; $("#attach").innerHTML = ""; }; };
     rd.readAsDataURL(file);
   };
+  $("#imgIn").onchange = (e) => takeImage(e.target.files[0]);
+  // Træk og slip: billeder vedhæftes, tekst/CSV-filer sættes ind i beskeden
+  wireChatDrop(view(), {
+    image: takeImage,
+    text: (name, txt) => { const i = $("#input"); i.value = `${i.value ? i.value + "\n\n" : ""}Fil: ${name}\n\`\`\`\n${txt.slice(0, 20000)}\n\`\`\``; i.dispatchEvent(new Event("input")); i.focus(); },
+  });
   const input = $("#input");
   input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !/Mobi/.test(navigator.userAgent)) { e.preventDefault(); submit(input.value); } });
@@ -542,7 +563,15 @@ function renderChat() {
     // Throttle: gentegn (og markdown-parse) højst ~14 gange/sek. under streaming – ellers hakker lange svar.
     let lastPaint = 0, raf = 0;
     const paintToken = () => {
-      const render = () => { raf = 0; lastPaint = performance.now(); const last = conv.messages[conv.messages.length - 1]; setHTML(md(stripActions(last.content)) || `<span class="work">Skriver svar…</span>`); window.scrollTo(0, document.body.scrollHeight); };
+      const render = () => {
+        raf = 0; lastPaint = performance.now(); const last = conv.messages[conv.messages.length - 1];
+        const part = partialPage(last.content);
+        if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
+        // skjul halvskrevne handlinger (JSON) i boblen – siden vises i stedet i Studio
+        const visible = stripActions(last.content).replace(/```json[\s\S]*$/, "");
+        setHTML(md(visible) + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") || `<span class="work">Skriver svar…</span>`);
+        window.scrollTo(0, document.body.scrollHeight);
+      };
       if (performance.now() - lastPaint < 70) { if (!raf) raf = requestAnimationFrame(render); } else render();
     };
     try {
@@ -551,7 +580,10 @@ function renderChat() {
         onToken: paintToken });
       if (raf) cancelAnimationFrame(raf);
     } catch (e) { console.warn("send:", e); toast("⚠️ " + (e.message || e)); }
-    finally { $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20)); draw(); window.scrollTo(0, document.body.scrollHeight); }
+    finally {
+      $("#sendBtn") && ($("#sendBtn").innerHTML = ic("send", 20)); draw(); window.scrollTo(0, document.body.scrollHeight);
+      setTimeout(() => { if (isStreaming()) endStream(false); }, 2500);   // siden blev aldrig færdig → luk forhåndsvisningen
+    }
   }
   window.scrollTo(0, document.body.scrollHeight);
 }
@@ -573,7 +605,7 @@ async function runCtl(m, j, actions, el) {
   const card = el.querySelector(`[data-ctl="${j}"]`);
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
-  if (r.ok && actions[j].tool === "page_create" && r.pageId) toast("Åbn den under Mere → Mine sider");
+  if (actions[j].tool === "page_create") { if (r.ok && r.pageId) openStudio(r.pageId, { fresh: true }); else endStream(false); }
 }
 
 /** Fuld skærm til plantegninger (knib for at zoome på mobil). */
@@ -652,7 +684,14 @@ function bubble(m, i, conv) {
       <button data-doc>Dokument</button>
     </div>
     ${isLast && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
-  if (m.content && (m.done || !llm.busy)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
+  // Automatiske handlinger (læsning, nye sider) kører når AI'en er færdig – også hvis den lige laver efterarbejde
+  // (forslag, hukommelse), så kortet aldrig hænger på "Henter…".
+  const runAutos = (tries = 0) => {
+    if (!m.content) return;
+    if (llm.busy && !m.done && tries < 60) return setTimeout(() => el.isConnected && runAutos(tries + 1), 250);
+    actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
+  };
+  if (actions.length) runAutos();
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
     if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el); }
@@ -938,6 +977,7 @@ async function renderMore() {
         ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis og hurtigt via Groq."
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
+    ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
       <div class="grid2">
@@ -1035,6 +1075,7 @@ async function renderMore() {
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
+  try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
     state.settings.aiMode = b.dataset.mode; save("settings"); updateHeader();
     if (b.dataset.mode === "server") toast("Skiftet til server – klar med det samme");
@@ -1099,6 +1140,33 @@ async function autoStartModel() {
   await quickLoad();
 }
 
+/** Slip filer på chatten. Overlægget viser hvor man kan slippe. */
+function wireChatDrop(el, { image, text }) {
+  if (!el) return;
+  el._dropH = { image, text };            // nyeste chat-visning modtager filerne
+  if (el._drop) return; el._drop = true;
+  let depth = 0;
+  const has = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  el.addEventListener("dragenter", (e) => { if (!has(e) || tab !== "chat") return; depth++; document.body.classList.add("chat-drop"); e.preventDefault(); });
+  el.addEventListener("dragover", (e) => { if (has(e) && tab === "chat") e.preventDefault(); });
+  el.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("chat-drop"); } });
+  el.addEventListener("drop", async (e) => {
+    if (tab !== "chat") return;
+    e.preventDefault(); depth = 0; document.body.classList.remove("chat-drop");
+    for (const f of [...(e.dataTransfer?.files || [])].slice(0, 3)) {
+      if (/^image\//.test(f.type)) el._dropH.image(f);
+      else if (/^text\//.test(f.type) || /\.(md|txt|csv|tsv|json)$/i.test(f.name)) { if (f.size > 1e6) toast(`${f.name} er for stor`); else el._dropH.text(f.name, await f.text()); }
+      else toast(`${f.name}: slip billeder eller tekstfiler (PDF lægges under Viden)`);
+    }
+  });
+}
+
+// Knapper der åbner en side i Studio (kort i chatten, genveje på forsiden, links mellem sider)
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-studio]");
+  if (b) { e.preventDefault(); openStudio(b.dataset.studio, { fresh: true }); }
+});
+
 (async function boot() {
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
@@ -1114,6 +1182,7 @@ async function autoStartModel() {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
@@ -1141,5 +1210,6 @@ async function autoStartModel() {
   try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); } }); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
+  initStudio({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));
 })();
