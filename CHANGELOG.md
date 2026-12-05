@@ -1,5 +1,15 @@
 # Changelog
 
+## Jarvis 3.7 (5. december 2026, app v65)
+
+- **Fakturaer som PDF** (egen PDF-generator, virker offline, korrekte æøå): pæn faktura med firmaoplysninger,
+  linjer, moms, betalingsfrist og bankoplysninger. Hent fra Firma-siden (⬇) eller send (✉).
+- **Send faktura fra chatten:** “send faktura 1003 til kunden” bygger PDF'en, finder kundens e-mail (eller spørger),
+  beder om bekræftelse, sender den fra din egen mailkonto og markerer fakturaen som sendt.
+- **Firmaoplysninger via chatten:** “mit CVR er …, bank reg. … konto …, betalingsfrist 14 dage”.
+- **Server:** vedhæftninger på mail (PDF/billeder/tekst, maks. 8 MB, typer og filnavne kontrolleres).
+- **Drift:** adgangskode-nulstillingen på serveren er slået fra, og server-agenterne har fået AI-nøgle.
+
 ## Jarvis 3.6 (5. december 2026, app v64)
 
 - **Firma fra chatten:** “opret kunden Lone Jensen, tlf …”, “faktura til Byg ApS: 12 timer á 450 kr.”, “fakturér de

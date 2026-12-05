@@ -106,8 +106,12 @@ def full(msg: email.message.Message, uid: str) -> dict:
     return d
 
 
+ATTACH_MIME = {"application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"}
+MAX_ATTACH = 8_000_000
+
+
 def build_message(*, sender: str, display_name: str, to: list[str], subject: str, text: str,
-                  in_reply_to: str = "", references: str = "") -> EmailMessage:
+                  in_reply_to: str = "", references: str = "", attachments: list[dict] | None = None) -> EmailMessage:
     to = [a.strip() for a in to if a and "@" in a]
     if not to:
         raise MailError("Mangler modtager")
@@ -122,6 +126,22 @@ def build_message(*, sender: str, display_name: str, to: list[str], subject: str
         m["In-Reply-To"] = in_reply_to
         m["References"] = f"{references} {in_reply_to}".strip()
     m.set_content(text)
+    total = 0
+    for a in (attachments or [])[:5]:
+        import base64
+        mime = str(a.get("mime") or "application/pdf")
+        if mime not in ATTACH_MIME:
+            raise MailError(f"Vedhæftning af typen {mime} er ikke tilladt")
+        name = re.sub(r"[^\w.\- æøåÆØÅ]", "_", str(a.get("filename") or "bilag"))[:100] or "bilag"
+        try:
+            data = base64.b64decode(str(a.get("content_b64") or ""), validate=True)
+        except Exception:  # noqa: BLE001
+            raise MailError("Vedhæftningen er ødelagt") from None
+        total += len(data)
+        if not data or total > MAX_ATTACH:
+            raise MailError("Vedhæftningerne er tomme eller for store (maks. 8 MB)")
+        main, sub = mime.split("/", 1)
+        m.add_attachment(data, maintype=main, subtype=sub, filename=name)
     return m
 
 

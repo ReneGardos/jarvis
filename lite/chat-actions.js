@@ -6,6 +6,7 @@ import { md } from "./md.js";
 import { cronFrom } from "./cron.js";
 import { upsertPage } from "./pages-ui.js";
 import * as biz from "./biz-ops.js";
+import { invoicePdf, toBase64 } from "./pdf.js";
 
 export const PAGES = { home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider" };
@@ -38,6 +39,8 @@ export const ACTIONS = {
   invoice_status: { label: "Fakturastatus", auto: false },
   firma_overview: { label: "Firma-overblik", auto: true },
   drawing_create: { label: "Ny tegning", auto: false },
+  invoice_send: { label: "Send faktura som PDF", auto: false, server: true },
+  company_set: { label: "Firmaoplysninger", auto: false },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -58,7 +61,8 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
 {"tool":"job_create","kunde":"…","dato":"YYYY-MM-DD","timer":3,"beskrivelse":"…","medarbejder":"…"} · {"tool":"job_status","beskrivelse":"…","status":"planlagt|udført|faktureret"} ·
 {"tool":"invoice_create","kunde":"…","linjer":[{"tekst":"…","antal":2,"pris":450}]} (pris ekskl. moms – spørg hvis du ikke kender den) ·
-{"tool":"invoice_from_jobs","kunde":"…","timepris":450} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} ·
+{"tool":"invoice_from_jobs","kunde":"…","timepris":450} · {"tool":"invoice_send","nr":1003,"to":"(valgfri – ellers kundens e-mail)","text":"(valgfri hilsen)"} ·
+{"tool":"company_set","navn":"Success Cleaning ApS","adresse":"…","cvr":"…","tlf":"…","email":"…","bank":"Reg. … konto …","frist":8} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
 Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
 
@@ -98,6 +102,8 @@ export function describe(a) {
     case "invoice_status": return `#${a.nr} → ${a.status}`;
     case "firma_overview": return a.kunde || "hele firmaet";
     case "drawing_create": return a.beskrivelse || "";
+    case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
+    case "company_set": return ["navn", "cvr", "bank"].map((k) => a[k]).filter(Boolean).join(" · ");
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
     default: return "";
   }
@@ -205,6 +211,29 @@ export async function runControl(a, deps) {
       if (a.tool === "invoice_status") { const i = biz.setInvoiceStatus(b, a.nr, a.status); text = `Faktura #${i.nr} er nu ${i.status}`; }
       save("business");
       return { ok: true, text };
+    }
+    case "company_set": {
+      const keep = Object.fromEntries(["navn", "adresse", "cvr", "tlf", "email", "bank", "frist"].filter((k) => a[k] != null && a[k] !== "").map((k) => [k, k === "frist" ? (+a[k] || 8) : String(a[k]).slice(0, 200)]));
+      state.settings.company = { ...(state.settings.company || {}), ...keep }; save("settings");
+      return { ok: true, text: "Firmaoplysningerne er gemt og bruges på fakturaer" };
+    }
+    case "invoice_send": {
+      state.business = biz.ensure(state.business);
+      const b = state.business, inv = b.invoices.find((i) => String(i.nr) === String(a.nr));
+      if (!inv) return { ok: false, text: `Faktura ${a.nr} findes ikke` };
+      const c = b.customers.find((x) => x.id === inv.kunde) || {};
+      const to = String(a.to || c.email || "").trim();
+      if (!to.includes("@")) return { ok: false, text: `Jeg mangler ${c.navn || "kundens"} e-mail – sig den, så gemmer jeg den på kunden` };
+      const co = state.settings.company || {}, t = biz.invoiceTotals(inv);
+      const pdf = invoicePdf(inv, c, co);
+      const text = String(a.text || `Hej${c.kontakt ? " " + c.kontakt.split(" ")[0] : ""}\n\nHermed faktura nr. ${inv.nr} på ${Math.round(t.total).toLocaleString("da-DK")} kr. inkl. moms.\n\nMed venlig hilsen\n${co.navn || "Success Cleaning ApS"}`);
+      if (!deps.confirm(`Send faktura ${inv.nr} (${Math.round(t.total).toLocaleString("da-DK")} kr. inkl. moms) som PDF til ${to}?\n\n${text.slice(0, 300)}`)) return { ok: false, text: "Ikke sendt" };
+      await api.mail.send({ to: [to], subject: `Faktura ${inv.nr} fra ${co.navn || "Success Cleaning ApS"}`, text,
+        attachments: [{ filename: `faktura-${inv.nr}.pdf`, mime: "application/pdf", content_b64: toBase64(pdf) }] });
+      if (inv.status === "kladde") inv.status = "sendt";
+      if (!c.email && c.id) c.email = to;
+      save("business");
+      return { ok: true, text: `Faktura ${inv.nr} er sendt som PDF til ${to} og markeret som sendt` };
     }
     case "drawing_create": {
       const { drawFromText } = await import("./cad-ui.js");

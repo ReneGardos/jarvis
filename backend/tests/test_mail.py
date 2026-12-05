@@ -36,6 +36,24 @@ def test_reply_message_threads_and_blocks_header_injection():
         M.build_message(sender="a@b.dk", display_name="", to=["ikke-en-adresse"], subject="s", text="t")
 
 
+def test_attachments_are_checked():
+    import base64
+    pdf = base64.b64encode(b"%PDF-1.4 test").decode()
+    m = M.build_message(sender="a@b.dk", display_name="", to=["c@d.dk"], subject="Faktura 1001", text="Hej",
+                        attachments=[{"filename": "faktura-1001.pdf", "mime": "application/pdf", "content_b64": pdf}])
+    parts = [p for p in m.iter_attachments()]
+    assert parts[0].get_filename() == "faktura-1001.pdf" and parts[0].get_content() == b"%PDF-1.4 test"
+    with pytest.raises(M.MailError):
+        M.build_message(sender="a@b.dk", display_name="", to=["c@d.dk"], subject="s", text="t",
+                        attachments=[{"filename": "virus.exe", "mime": "application/x-msdownload", "content_b64": pdf}])
+    with pytest.raises(M.MailError):
+        M.build_message(sender="a@b.dk", display_name="", to=["c@d.dk"], subject="s", text="t",
+                        attachments=[{"filename": "x.pdf", "mime": "application/pdf", "content_b64": "ikke base64!!"}])
+    n = M.build_message(sender="a@b.dk", display_name="", to=["c@d.dk"], subject="s", text="t",
+                        attachments=[{"filename": "../../etc/passwd.pdf", "mime": "application/pdf", "content_b64": pdf}])
+    assert "/" not in next(n.iter_attachments()).get_filename()
+
+
 def test_hosts_must_be_public():
     with pytest.raises(M.MailError):
         M.check_host("localhost")

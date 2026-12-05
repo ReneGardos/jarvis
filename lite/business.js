@@ -1,6 +1,7 @@
 // Success Cleaning – virksomhedsmodul: kunder, medarbejdere, opgaver/vagter, fakturaer, overblik.
 // Alt gemmes lokalt (state.business). Beløb i DKK, moms 25%.
 import { $, download, esc, save, state, toast, uid } from "./core.js";
+import { invoicePdf } from "./pdf.js";
 
 function B() { state.business = state.business || { customers: [], employees: [], jobs: [], invoices: [] }; return state.business; }
 let sub = "dash", bizHost = null;
@@ -93,7 +94,7 @@ function invoicesView(body) {
     <div style="margin-top:8px;text-align:right" id="invTot"></div>
     <button class="btn" id="invSave" style="margin-top:8px">Gem faktura</button></div>
     <div class="card"><h3 style="margin-top:0">Fakturaer (${b.invoices.length})</h3>
-    ${b.invoices.length ? b.invoices.map((inv) => { const c = b.customers.find((x) => x.id === inv.kunde), t = invTotal(inv); return `<div class="item"><div class="body"><b>Faktura ${esc(String(inv.nr))}</b> – ${esc(c?.navn || "—")}<div class="sub">${esc(inv.dato)} · ${money(t.total)} inkl. moms · <span class="badge ${inv.status === "betalt" ? "ok" : inv.status === "sendt" ? "warn" : ""}">${inv.status}</span></div></div><button class="x" data-inv="${inv.id}" title="Skift status">↻</button><button class="x" data-dl="${inv.id}" title="Hent">⬇</button><button class="x" data-del="${inv.id}">✕</button></div>`; }).join("") : `<div class="empty">Ingen fakturaer endnu.</div>`}</div>`;
+    ${b.invoices.length ? b.invoices.map((inv) => { const c = b.customers.find((x) => x.id === inv.kunde), t = invTotal(inv); return `<div class="item"><div class="body"><b>Faktura ${esc(String(inv.nr))}</b> – ${esc(c?.navn || "—")}<div class="sub">${esc(inv.dato)} · ${money(t.total)} inkl. moms · <span class="badge ${inv.status === "betalt" ? "ok" : inv.status === "sendt" ? "warn" : ""}">${inv.status}</span></div></div><button class="x" data-inv="${inv.id}" title="Skift status">↻</button><button class="x" data-dl="${inv.id}" title="Hent som PDF">⬇</button><button class="x" data-send="${inv.nr}" title="Send til kunden">✉</button><button class="x" data-del="${inv.id}">✕</button></div>`; }).join("") : `<div class="empty">Ingen fakturaer endnu.</div>`}</div>`;
   const recalc = () => { const t = invTotal(draft); const el = $("#invTot"); if (el) el.innerHTML = `Netto ${money(t.net)} · moms ${money(t.moms)} · <b>Total ${money(t.total)}</b>`; };
   recalc();
   $("#invKunde").onchange = (e) => draft.kunde = e.target.value;
@@ -102,6 +103,15 @@ function invoicesView(body) {
   body.querySelectorAll("[data-rml]").forEach((x) => x.onclick = () => { draft.linjer.splice(+x.dataset.rml, 1); if (!draft.linjer.length) draft.linjer = [{ tekst: "", antal: 1, pris: 0 }]; renderBusiness(bizHost); });
   $("#invSave").onclick = () => { if (!draft.kunde) return toast("Vælg kunde"); const lines = draft.linjer.filter((l) => l.tekst.trim()); if (!lines.length) return toast("Tilføj mindst én linje"); b.invoices.unshift({ id: uid(), nr: 1000 + b.invoices.length + 1, kunde: draft.kunde, dato: new Date().toISOString().slice(0, 10), linjer: lines, status: "kladde" }); save("business"); draft = { kunde: "", linjer: [{ tekst: "", antal: 1, pris: 0 }] }; renderBusiness(bizHost); toast("Faktura gemt"); };
   body.querySelectorAll("[data-inv]").forEach((x) => x.onclick = () => { const inv = b.invoices.find((i) => i.id === x.dataset.inv); const order = ["kladde", "sendt", "betalt"]; inv.status = order[(order.indexOf(inv.status) + 1) % 3]; save("business"); renderBusiness(bizHost); });
-  body.querySelectorAll("[data-dl]").forEach((x) => x.onclick = () => { const inv = b.invoices.find((i) => i.id === x.dataset.dl); download(`faktura-${inv.nr}.txt`, invoiceText(inv), "text/plain"); });
+  body.querySelectorAll("[data-send]").forEach((x) => x.onclick = async () => {
+    const { go } = await import("./app.js");
+    state.settings.agent = "business"; save("settings"); go("chat");
+    setTimeout(() => { const i = $("#input"), f = $("#composer"); if (i && f) { i.value = `Send faktura ${x.dataset.send} til kunden`; f.requestSubmit(); } }, 60);
+  });
+  body.querySelectorAll("[data-dl]").forEach((x) => x.onclick = () => { const inv = b.invoices.find((i) => i.id === x.dataset.dl); const c = b.customers.find((k) => k.id === inv.kunde) || {};
+    const blob = new Blob([invoicePdf(inv, c, state.settings.company || {})], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob), link = document.createElement("a");
+    link.href = url; link.download = `faktura-${inv.nr}.pdf`; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000); });
   body.querySelectorAll("[data-del]").forEach((x) => x.onclick = () => { b.invoices = b.invoices.filter((i) => i.id !== x.dataset.del); save("business"); renderBusiness(bizHost); });
 }
