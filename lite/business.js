@@ -14,8 +14,19 @@ export function renderBusiness(host) {
   host.innerHTML = `<div class="card" style="padding:14px 16px">
       <h2 style="margin:0 0 2px">Success Cleaning</h2>
       <div class="muted" style="font-size:12.5px;margin-bottom:10px">Kunder, medarbejdere, opgaver og fakturaer. Gemmes lokalt på din enhed.</div>
+      <form class="biz-ask" id="bizAsk"><input id="bizAskIn" placeholder="Sig det til Jarvis, fx “faktura til Byg ApS: 12 timer á 450 kr.”" aria-label="Bed Jarvis"/>
+        <button class="btn sm" type="submit">Send</button></form>
       <div class="biztabs">${tabs.map(([id, l]) => `<button class="biztab ${sub === id ? "on" : ""}" data-sub="${id}">${l}</button>`).join("")}</div>
     </div><div id="bizbody"></div>`;
+  $("#bizAsk").onsubmit = async (e) => {
+    e.preventDefault();
+    const text = $("#bizAskIn").value.trim();
+    if (!text) return;
+    const { go } = await import("./app.js");
+    state.settings.agent = "business"; save("settings");
+    go("chat");
+    setTimeout(() => { const i = $("#input"), f = $("#composer"); if (i && f) { i.value = text; f.requestSubmit(); } }, 60);
+  };
   host.querySelectorAll("[data-sub]").forEach((b) => b.onclick = () => { sub = b.dataset.sub; renderBusiness(host); });
   const body = $("#bizbody");
   ({ dash, customers: () => entity(body, "customers"), employees: () => entity(body, "employees"), jobs: () => jobsView(body), invoices: () => invoicesView(body) }[sub] || dash)(body);

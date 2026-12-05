@@ -1,5 +1,14 @@
 # Changelog
 
+## Jarvis 3.6 (5. december 2026, app v64)
+
+- **Firma fra chatten:** “opret kunden Lone Jensen, tlf …”, “faktura til Byg ApS: 12 timer á 450 kr.”, “fakturér de
+  udførte opgaver for Byg ApS á 400 kr.”, “faktura 1003 er betalt”, “hvem skylder mig penge?”. Moms regnes,
+  fakturanumre kan ikke gå igen, ukendte kunder oprettes, og kunder findes selvom navnet staves lidt anderledes.
+  Firma-siden har fået et felt øverst, hvor du bare skriver til Jarvis.
+- **Tegning fra chatten:** “tegn et hus på 10×8 m med stue, køkken, 2 værelser og bad” laver tegningen og viser
+  mål, bebygget areal og tagflade – med knap til at åbne den.
+
 ## Jarvis 3.5 (5. december 2026, app v63)
 
 - **Jarvis spørger – du udfylder ikke:** trykker du på en beregner under Mere (trappe, dagslys, ventilation,

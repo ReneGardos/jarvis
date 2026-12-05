@@ -5,6 +5,7 @@ import { esc, save, state, uid } from "./core.js";
 import { md } from "./md.js";
 import { cronFrom } from "./cron.js";
 import { upsertPage } from "./pages-ui.js";
+import * as biz from "./biz-ops.js";
 
 export const PAGES = { home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider" };
@@ -28,6 +29,15 @@ export const ACTIONS = {
   mail_send: { label: "Send mail", auto: false, server: true },
   mac: { label: "Mac", auto: false, server: true },
   seo_audit: { label: "SEO-tjek", auto: true, server: true },
+  customer_create: { label: "Kunde", auto: false },
+  employee_create: { label: "Medarbejder", auto: false },
+  job_create: { label: "Ny opgave i Firma", auto: false },
+  job_status: { label: "Opgavestatus", auto: false },
+  invoice_create: { label: "Ny faktura", auto: false },
+  invoice_from_jobs: { label: "Fakturér udførte opgaver", auto: false },
+  invoice_status: { label: "Fakturastatus", auto: false },
+  firma_overview: { label: "Firma-overblik", auto: true },
+  drawing_create: { label: "Ny tegning", auto: false },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -44,6 +54,11 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} ·
+{"tool":"drawing_create","beskrivelse":"hus 10×8 m med stue, køkken, 2 værelser og bad, saddeltag 35°"} ·
+Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
+{"tool":"job_create","kunde":"…","dato":"YYYY-MM-DD","timer":3,"beskrivelse":"…","medarbejder":"…"} · {"tool":"job_status","beskrivelse":"…","status":"planlagt|udført|faktureret"} ·
+{"tool":"invoice_create","kunde":"…","linjer":[{"tekst":"…","antal":2,"pris":450}]} (pris ekskl. moms – spørg hvis du ikke kender den) ·
+{"tool":"invoice_from_jobs","kunde":"…","timepris":450} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
 Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
 
@@ -72,6 +87,17 @@ export function describe(a) {
     case "mail_check": return a.query ? `søg “${a.query}”` : a.unread ? "ulæste" : "seneste";
     case "mail_send": return `til ${a.to}${a.subject ? ` – ${a.subject}` : ""}`;
     case "seo_audit": return a.url || "";
+    case "customer_create": case "employee_create": return a.navn || "";
+    case "job_create": return `${a.beskrivelse || "Opgave"}${a.kunde ? " for " + a.kunde : ""}${a.dato ? ", " + a.dato : ""}${a.timer ? `, ${a.timer} t` : ""}`;
+    case "job_status": return `${a.beskrivelse} → ${a.status}`;
+    case "invoice_create": {
+      const ex = (a.linjer || []).reduce((t, l) => t + (+l.antal || 1) * (+l.pris || 0), 0);
+      return `${a.kunde}: ${(a.linjer || []).length} linje(r), ${Math.round(ex * 1.25).toLocaleString("da-DK")} kr. inkl. moms`;
+    }
+    case "invoice_from_jobs": return `${a.kunde} á ${a.timepris} kr./t`;
+    case "invoice_status": return `#${a.nr} → ${a.status}`;
+    case "firma_overview": return a.kunde || "hele firmaet";
+    case "drawing_create": return a.beskrivelse || "";
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
     default: return "";
   }
@@ -164,6 +190,27 @@ export async function runControl(a, deps) {
       await api.mail.send({ to, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" });
       return { ok: true, text: "Mailen er sendt" };
     }
+    case "customer_create": case "employee_create": case "job_create": case "job_status": case "invoice_create":
+    case "invoice_from_jobs": case "invoice_status": case "firma_overview": {
+      state.business = biz.ensure(state.business);
+      const b = state.business, k = (n) => Math.round(n).toLocaleString("da-DK") + " kr.";
+      let text;
+      if (a.tool === "firma_overview") return { ok: true, text: biz.overview(b, a.kunde || "") };
+      if (a.tool === "customer_create") { const r = biz.upsertCustomer(b, a); text = r.created ? `Kunden ${r.customer.navn} er oprettet` : `${r.customer.navn} er opdateret`; }
+      if (a.tool === "employee_create") { const r = biz.upsertEmployee(b, a); text = r.created ? `${r.employee.navn} er oprettet som medarbejder` : `${r.employee.navn} er opdateret`; }
+      if (a.tool === "job_create") { const r = biz.addJob(b, a); text = `Opgaven er lagt i Firma${r.customer ? " for " + r.customer.navn : ""}${a.medarbejder && !r.employee ? ` (kender ikke medarbejderen ${a.medarbejder})` : ""}`; }
+      if (a.tool === "job_status") { const j = biz.setJobStatus(b, a.beskrivelse, a.status); text = `“${j.beskrivelse}” er nu ${j.status}`; }
+      if (a.tool === "invoice_create") { const r = biz.addInvoice(b, a); text = `Faktura #${r.invoice.nr} til ${r.customer.navn}: ${k(r.totals.ex)} + moms = ${k(r.totals.total)} (kladde)${r.createdCustomer ? ` – ${r.customer.navn} er oprettet som ny kunde` : ""}`; }
+      if (a.tool === "invoice_from_jobs") { const r = biz.invoiceFromJobs(b, a.kunde, a.timepris); text = `Faktura #${r.invoice.nr} til ${r.customer.navn} for ${r.jobs} udførte opgave(r): ${k(r.totals.total)} inkl. moms (kladde)`; }
+      if (a.tool === "invoice_status") { const i = biz.setInvoiceStatus(b, a.nr, a.status); text = `Faktura #${i.nr} er nu ${i.status}`; }
+      save("business");
+      return { ok: true, text };
+    }
+    case "drawing_create": {
+      const { drawFromText } = await import("./cad-ui.js");
+      const r = await drawFromText(a.beskrivelse || "");
+      return { ...r, openPage: "tegning" };
+    }
     case "seo_audit": {
       const rep = await api.seo(String(a.url || ""));
       const bad = (rep.checks || []).filter((c) => c.ok === false).slice(0, 6);
@@ -192,5 +239,5 @@ export const isAuto = (a) => !!ACTIONS[a.tool]?.auto || (a.tool === "mac" && MAC
 export function resultHtml(r) {
   if (!r) return "";
   const mails = (r.mails || []).map((m) => `<button class="mail-mini" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}</button>`).join("");
-  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${esc(r.text || "").replace(/\n/g, "<br>")}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${esc(r.text || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
 }
