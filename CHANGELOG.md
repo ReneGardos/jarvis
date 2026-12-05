@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.0 – Levende Jarvis (5. december 2026, app v68)
+
+- **Siden kommer op, mens du skriver:** Bed Jarvis i chatten om en side, et overblik, en plan eller et dashboard. Siden bygger sig op blok for blok i **Studio**, mens svaret streamer: ved siden af chatten på computer og iPad, som et panel der glider op på telefonen. Samme titel opdaterer siden.
+- **Blokke:** nøgletal (tæller op), tabeller, søjle- og linjegrafer (animerede SVG), tjeklister med fremdrift, tidslinjer, fremdriftsbjælker, links og fremhævede bokse. AI'en beskriver kun data; appen tegner det hele, så der aldrig kommer HTML eller script ind udefra.
+- **Træk og slip:** Træk blokke rundt med fingeren eller musen, skift mellem halv og fuld bredde, redigér og slet. Slip en CSV-fil på en side, så bliver den til en tabel og en graf. Slip billeder eller tekstfiler i chatten for at vedhæfte dem.
+- **Bed Jarvis ændre siden** direkte fra Studio, fx "tilføj en graf over omsætning". Siden kan fastgøres til forsiden.
+- **Jarvis' puls:** én fælles tilstand (klar, tænker, skriver, lytter, taler, arbejder, venter på dig), som hele appen følger.
+- **Levende kerne:** Impulser løber gennem netværket, mens Jarvis tænker og skriver. Kernen bølger med stemmen, agenter lyser op som knuder, og succes, fejl og nye sider sender en chokbølge ud. Træk for at dreje den, og hold fingeren på den for at tale. Kernen sidder nu også i stemmekuglen.
+- **Nexus-tema (standard):** levende perspektiv-gitter, glaspaneler med lysende kanter og en statuslinje med ur, agenter og forbindelse. Precision (det rolige tema) og Gold (Success Cleaning) kan vælges under Indstillinger → Udseende.
+- **Bevægelse:** glidende sideskift, og kort der toner ind. Under Udseende kan du vælge Rolig, Standard eller Fuld bevægelse. "Reducer bevægelse" i iOS respekteres altid.
+- Rettet: automatiske handlinger i chatten kunne hænge på "Henter…", hvis AI'en lavede efterarbejde (forslag eller hukommelse), da svaret blev vist.
+- 12 nye tests (161 app-tests i alt) og en browsertest af live-bygning og træk og slip på mobil og computer.
+
 ## 3.9 – Tegning i chatten og boliganalyse
 
 - **Ny planmotor:** Bed Jarvis om en plantegning, så vises den direkte i chatten. AI'en beskriver kun rummene. Motoren laver selv planløsningen med lukkede ydervægge, en gang, døre med slagbuer, vinduer (ca. 10 % glas i beboelsesrum), terrassedøre, kædemål, m² pr. rum og møbler. Tryk på tegningen for fuld skærm. Hent den som SVG eller DXF, eller åbn den i Tegning med 3D, facader og IFC.

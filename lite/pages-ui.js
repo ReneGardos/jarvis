@@ -17,14 +17,20 @@ export function renderPages(mount, { go }) {
   const p = pages.find((x) => x.id === openId);
   if (p) return page(mount, p, go);
   mount.innerHTML = `<h2>Mine sider</h2>
-    <p class="muted">Bed Jarvis i chatten om en side, fx “lav en side med mine faste kunder, adresser og priser” eller “lav en tjekliste til hovedrengøring”.</p>
+    <p class="muted">Jarvis bygger sider af blokke – nøgletal, tabeller, grafer, tjeklister, tidslinjer. Skriv hvad du vil have, og siden kommer op. Træk blokkene rundt bagefter.</p>
     ${pages.length ? `<div class="card" style="padding:4px 16px">${pages.map((x) => `
-      <button class="item linkrow" data-page="${esc(x.id)}" type="button" style="width:100%;text-align:left">
-        <div class="body"><b>${esc(x.title)}</b><div class="sub">${esc(new Date(x.updatedAt || x.createdAt).toLocaleDateString("da-DK"))}</div></div></button>`).join("")}</div>`
+      <div class="item linkrow pg-row"><button class="pg-open" data-page="${esc(x.id)}" type="button">
+        <div class="body"><b>${esc(x.title)}</b><div class="sub">${x.blocks?.length ? `${x.blocks.length} blokke · ` : ""}${esc(new Date(x.updatedAt || x.createdAt).toLocaleDateString("da-DK"))}</div></div></button>
+        ${x.blocks?.some((b) => b.type !== "text") ? "" : `<button class="btn ghost sm" data-doc="${esc(x.id)}" type="button">Dokument</button>`}</div>`).join("")}</div>`
       : `<div class="empty">Ingen sider endnu.</div>`}
-    <button class="btn" id="pgNew" type="button">Bed Jarvis om en side</button>`;
-  $$("[data-page]", mount).forEach((b) => (b.onclick = () => { openId = b.dataset.page; renderPages(mount, { go }); }));
-  $("#pgNew").onclick = () => askJarvis(go, "Lav en ny side til mig om: ");
+    <form class="studio-ask inline" id="pgBuild" autocomplete="off"><span class="studio-ask-dot" aria-hidden="true"></span>
+      <input id="pgBuildIn" placeholder="Beskriv siden, fx “tilbudsoversigt med status og samlet beløb”" aria-label="Beskriv en ny side"/>
+      <button class="btn sm" type="submit">Byg</button></form>
+    <button class="btn ghost" id="pgNew" type="button" style="margin-top:8px">Eller skriv det i chatten</button>`;
+  $$("[data-page]", mount).forEach((b) => (b.onclick = () => import("./studio.js").then((m) => m.openStudio(b.dataset.page, { fresh: true }))));
+  $$("[data-doc]", mount).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openId = b.dataset.doc; renderPages(mount, { go }); }));
+  $("#pgNew").onclick = () => askJarvis(go, "Lav en side med ");
+  $("#pgBuild").onsubmit = (e) => { e.preventDefault(); const v = $("#pgBuildIn").value.trim(); if (v) import("./studio.js").then((m) => m.buildPage(v)); };
 }
 
 function page(mount, p, go) {
@@ -61,7 +67,7 @@ function page(mount, p, go) {
       } catch (e) { toast(e.message, 5000); }
       finally { btn.disabled = false; btn.textContent = "Omskriv markering"; }
     };
-    $("#pgForm").onsubmit = (e) => { e.preventDefault(); p.content = $("#pgText").value.slice(0, 20000); p.updatedAt = Date.now(); save("settings"); toast("Gemt"); page(mount, p, go); };
+    $("#pgForm").onsubmit = (e) => { e.preventDefault(); p.content = $("#pgText").value.slice(0, 20000); delete p.blocks; p.updatedAt = Date.now(); save("settings"); toast("Gemt"); page(mount, p, go); };
   };
 }
 
@@ -74,6 +80,6 @@ function askJarvis(go, prefix) {
 export function upsertPage(pages, p) {
   const i = (pages || []).findIndex((x) => x.title.toLowerCase() === p.title.toLowerCase());
   if (i < 0) return [...(pages || []), p];
-  const next = [...pages]; next[i] = { ...pages[i], content: p.content, updatedAt: Date.now() };
+  const next = [...pages]; next[i] = { ...pages[i], content: p.content, ...(p.blocks ? { blocks: p.blocks } : {}), updatedAt: Date.now() };
   return next;
 }
