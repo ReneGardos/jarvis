@@ -162,3 +162,60 @@ test("MarkItDown: PowerPoint, CSV med semikolon, HTML og fejl", async () => {
   await assert.rejects(unzip(new Uint8Array(10).buffer), /gyldigt/);
   assert.equal(await convert(fileOf("a.pdf", Buffer.from("x")), { pdf: async () => "PDF-tekst" }), "PDF-tekst");
 });
+
+// ---- Runde 2: videngraf, kalender, læs hjemmeside ----
+import { graphContext, buildGraph, mentioned } from "../graph.js";
+import { runControl, describe as describeCtl, controlHelpFor, isAuto } from "../chat-actions.js";
+
+function graphState() {
+  const st = biz();
+  st.business.customers[0].adresse = "Vestergade 1, Odense";
+  st.business.agreements = [{ id: "a1", kunde: "c1", aktiv: true, frekvens: "ugentlig", ugedag: 1, tid: "08:00", timer: 2, pris_type: "time", pris: 400, medarbejder: "e1", noter: "nøgle under måtten" }];
+  st.memories = [{ id: "m1", content: "Hansen vil have miljøvenlige rengøringsmidler" }, { id: "m2", content: "René kører en Tesla" }];
+  return st;
+}
+
+test("videngraf: nævner man en kunde, får AI'en aftale, pris, besøg, fakturaer og minder", () => {
+  const st = graphState();
+  const ctx = graphContext("fakturér hansen for fredag", st, { now: new Date("2026-12-06T09:00:00Z") });
+  assert.match(ctx, /Kunde: Hansen, kontakt Ole Hansen, e-mail h@x\.dk, adresse Vestergade 1, Odense/);
+  assert.match(ctx, /Fast aftale: hver uge mandag kl\. 08:00, 2 t, 400 kr\.\/time ekskl\. moms, Mette – nøgle under måtten/);
+  assert.match(ctx, /Kommende besøg: 2026-12-07 08:00 \(ingen medarbejder\)/);
+  assert.match(ctx, /Ubetalte fakturaer: #1001 sendt/);
+  assert.match(ctx, /Husker: Hansen vil have miljøvenlige/);
+  assert.doesNotMatch(ctx, /Tesla/);
+  // medarbejder, fakturanummer, "Byg ApS" via markant ord, og intet nævnt
+  assert.match(graphContext("hvad skal mette lave", st), /Medarbejder: Mette/);
+  assert.match(graphContext("er faktura 1002 betalt?", st), /Faktura #1002: Byg ApS/);
+  assert.equal(mentioned("ring til byg", buildGraph(st))[0].name, "Byg ApS");
+  assert.equal(graphContext("hvordan er vejret", st), "");
+  assert.match(graphContext("Byg", { business: { customers: [{ id: "x", navn: "Byg" }], invoices: [{ nr: 7, kunde: "x", linjer: [{ antal: 1, pris: 300 }] }] } }), /Seneste pris brugt: 300 kr\./);
+});
+
+test("kalender og læs hjemmeside fra chatten", async () => {
+  const calls = [];
+  const api = {
+    get: async (p) => { calls.push(["get", p]); return [{ title: "Møde med Hansen", start: "2026-12-08T09:00:00+01:00", location: "Odense" }]; },
+    post: async (p, b) => { calls.push(["post", p, b]); return p.includes("web") ? { url: b.url, title: "Prisliste", text: "Kontor 450 kr" } : { title: b.title }; },
+  };
+  const deps = { api, isConnected: () => true };
+  const r1 = await runControl({ tool: "calendar_events", dage: 3 }, deps);
+  assert.match(r1.text, /Møde med Hansen \(Odense\)/);
+  assert.deepEqual(calls[0], ["get", "/api/calendar/events?days=3"]);
+  const r2 = await runControl({ tool: "calendar_create", titel: "Tilbud hos Byg", start: "2026-12-09T10:00" }, deps);
+  assert.ok(r2.ok);
+  const body = calls[1][2];
+  assert.equal(new Date(body.end) - new Date(body.start), 3600e3);           // standard 1 time
+  assert.equal((await runControl({ tool: "calendar_create", titel: "x" }, deps)).ok, false);
+  const r3 = await runControl({ tool: "web_read", url: "https://x.dk/pris" }, deps);
+  assert.equal(r3.page.title, "Prisliste");
+  assert.equal((await runControl({ tool: "web_read", url: "https://x.dk" }, { api, isConnected: () => false })).ok, false);
+  // læsning kører selv; ny aftale kører selv på autopilot (din egen kalender), men ikke på "spørg først"
+  assert.ok(isAuto({ tool: "web_read" }) && isAuto({ tool: "calendar_events" }));
+  assert.ok(shouldAutoRun({ tool: "calendar_create" }, { m: "auto" }));
+  assert.ok(!shouldAutoRun({ tool: "calendar_create" }, { m: "ask" }));
+  assert.match(describeCtl({ tool: "calendar_create", titel: "Tilbud", start: "2026-12-09T10:00", sted: "Odense" }), /Tilbud · .* · Odense/);
+  assert.match(controlHelpFor("book et møde i morgen kl. 10"), /calendar_create/);
+  assert.match(controlHelpFor("læs https://x.dk"), /web_read/);
+  assert.doesNotMatch(controlHelpFor("hej"), /calendar_create/);
+});

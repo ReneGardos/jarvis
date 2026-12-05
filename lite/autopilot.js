@@ -21,7 +21,7 @@ const TOUCHES = {
   agreement_create: ["business"], week_assign: ["business"], week_plan: ["business"],
 };
 /** Serverhandlinger der er synlige og kan slettes igen (rutiner, agenter) – kører på autopilot uden lokal fortryd. */
-const SERVER_OK = new Set(["routine_create", "agent_create", "job_start", "mode_set", "mail_check", "seo_audit", "web_search",
+const SERVER_OK = new Set(["routine_create", "agent_create", "job_start", "mode_set", "mail_check", "seo_audit", "web_search", "web_read", "calendar_events", "calendar_create",
   "property_screen", "property_market", "property_lookup"]);
 
 /** Skal handlingen køre uden tryk? readOnly = handlingens egen "auto"-markering (læsning). Ren funktion. */

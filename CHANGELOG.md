@@ -14,7 +14,12 @@ Du skal ikke længere udfylde felter. Du skriver eller siger, hvad der skal ske,
   - faste aftaler → lægger besøg ind 4 uger frem
   Det samles i samtalen "🛰️ Jarvis holder øje", og samme sag meldes kun én gang. Notifikation, når appen er i baggrunden (hvis tilladt).
 - **Dokumenter i chatten (JavaScript-port af microsoft/markitdown):** Vedhæft (📎) eller træk Word, Excel, PowerPoint, PDF, CSV, HTML eller JSON ind i chatten. Det laves om til tekst og tabeller på telefonen, uden upload, og Jarvis kan så handle på det.
-- Tests: 9 nye (autopilot, fortryd, Mem0, proaktiv motor, Word/Excel/PowerPoint/CSV/HTML). App v76.
+- **Agent-løkke (mønster fra PersonalClaw/Dash):** Når Jarvis har læst noget, fx en hjemmeside, kalenderen, mailen, firmaets overblik eller boligdata, arbejder den selv videre med resultatet. Den kan svare, eller tage næste skridt, højst 2 runder pr. besked. Svarer AI'en bare "OK", forsvinder runden igen.
+- **Videngraf (mønster fra MIRA):** Kunder, medarbejdere, faste aftaler, besøg, fakturaer og minder er koblet sammen. Nævner du "Hansen", ved Jarvis med det samme kontaktinfo, aftale, timepris, kommende besøg, ubetalte fakturaer og hvad den husker om Hansen. Så den behøver ikke spørge. Fakturanumre slås også op.
+- **Kalender i chatten (mønster fra Dash):** "Hvad har jeg i morgen?" og "Book møde med Hansen torsdag kl. 10" virker via serverens kalender (CalDAV: iCloud/Google). Nye aftaler lægges selv ind på autopilot.
+- **Læs en hjemmeside:** Giv Jarvis et link, så læser den siden eller PDF'en og bruger indholdet (nyt endpoint `POST /api/web/read`, SSRF-sikret).
+- **Serveren holder også øje, når appen er lukket:** Cron-hjerteslaget sender push om de samme sager som appens motor (besøg uden medarbejder, ufakturerede besøg, fakturaer over forfald, ruten for i morgen), én gang pr. sag. Serveren ændrer aldrig dine data. Appen gør arbejdet, når du åbner den. Kræver CRON_SECRET (+ JARVIS_API_URL for hvert 15. min).
+- Tests: 11 nye i appen + `backend/tests/test_watch.py`. App v77.
 ## 4.3 – Apps: byg, udgiv og ret rigtige apps (app v75)
 
 - **Byg en rigtig app:** Beskriv den (på Apps-siden eller i chatten: "byg en booking-app til vinduespudsning"). Jarvis skriver alle filer, opretter et nyt repo på din GitHub (emne `jarvis-app`) og udgiver det – på Vercel hvis der er en Vercel-nøgle (privat repo, også React/Next.js), ellers på GitHub Pages (offentligt repo, statisk).

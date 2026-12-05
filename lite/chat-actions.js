@@ -32,6 +32,9 @@ export const ACTIONS = {
   mail_send: { label: "Send mail", auto: false, server: true },
   mac: { label: "Mac", auto: false, server: true },
   seo_audit: { label: "SEO-tjek", auto: true, server: true },
+  web_read: { label: "Læs hjemmeside", auto: true, server: true },
+  calendar_events: { label: "Kalender", auto: true, server: true },
+  calendar_create: { label: "Ny aftale i kalenderen", auto: false, server: true },
   customer_create: { label: "Kunde", auto: false },
   employee_create: { label: "Medarbejder", auto: false },
   job_create: { label: "Ny opgave i Firma", auto: false },
@@ -74,6 +77,8 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
+{"tool":"web_read","url":"https://…"} (læs en bestemt hjemmeside eller PDF, fx et link brugeren giver, og brug indholdet) ·
+Kalender: {"tool":"calendar_events","dage":7} (se brugerens aftaler) · {"tool":"calendar_create","titel":"…","start":"YYYY-MM-DDTHH:MM","slut":"YYYY-MM-DDTHH:MM (valgfri, ellers 1 time)","sted":"…","note":"…"} (læg en aftale i kalenderen) ·
 Bolig: {"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
 {"tool":"property_lookup","adresse":"…","grund":800,"areal":140} (lokalplan, bebyggelsesprocent, hvor meget der må bygges til, markedet) ·
 {"tool":"deal_calc","koebspris":2400000,"boligareal":120,"m2pris":21000,"tilbyg_m2":30,"tilbyg_pris_m2":25000,"renovering":200000,"maaneder":12,"rente_pct":4.5,"beboer":false} (regn købscase: køb → byg → sælg; spørg efter tal du mangler) ·
@@ -98,7 +103,7 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 const GROUP_OF_LINE = [
   [/property_|deal_calc/, "bolig"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
-  [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
+  [/mail_check|mail_send/, "mail"], [/seo_audit|web_read/, "web"], [/calendar_/, "kalender"],
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|købscase|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
@@ -106,7 +111,8 @@ const GROUP_WORDS = {
   rengoering: /rengør|aftale|ugeplan|rute|løn|besøg|vagt|medarbejder|timer/i,
   firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning/i,
   mail: /mail|e-mail|indbakke|svar på|skriv til/i, mac: /mac\b|computer|skærm|lys|lyden|musik|home assistant|åbn app|genvej/i,
-  n8n: /n8n|workflow/i, web: /seo|hjemmeside|google|søg|nyhed|pris|i dag|aktuel/i,
+  n8n: /n8n|workflow/i, web: /seo|hjemmeside|google|søg|nyhed|pris|i dag|aktuel|https?:\/\/|link|side\b/i,
+  kalender: /kalender|aftale|møde|i morgen|i dag|tid\b|klokken|kl\.|mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|uge|book/i,
 };
 const _helpLines = CONTROL_HELP.split("\n");
 const _lineGroup = (ln) => (GROUP_OF_LINE.find(([re]) => re.test(ln)) || [null, "core"])[1];
@@ -145,7 +151,9 @@ export function describe(a) {
     case "mode_set": return { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel" }[a.mode] || a.mode;
     case "mail_check": return a.query ? `søg “${a.query}”` : a.unread ? "ulæste" : "seneste";
     case "mail_send": return `til ${a.to}${a.subject ? ` – ${a.subject}` : ""}`;
-    case "seo_audit": return a.url || "";
+    case "seo_audit": case "web_read": return a.url || "";
+    case "calendar_events": return `${a.dage || 7} dage frem`;
+    case "calendar_create": return [a.titel, a.start && new Date(a.start).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" }), a.sted].filter(Boolean).join(" · ");
     case "customer_create": case "employee_create": return a.navn || "";
     case "job_create": return `${a.beskrivelse || "Opgave"}${a.kunde ? " for " + a.kunde : ""}${a.dato ? ", " + a.dato : ""}${a.timer ? `, ${a.timer} t` : ""}`;
     case "job_status": return `${a.beskrivelse} → ${a.status}`;
@@ -398,6 +406,23 @@ export async function runControl(a, deps) {
       save("settings");
       const { _norm, ...lean } = prog;
       return { ok: true, text: planText(m), plan: lean };
+    }
+    case "web_read": {
+      const r = await api.post("/api/web/read", { url: String(a.url || "") });
+      return { ok: true, text: `${r.title || r.url}\n${String(r.text || "").slice(0, 1200)}${(r.text || "").length > 1200 ? "…" : ""}`, page: { url: r.url, title: r.title, text: String(r.text || "").slice(0, 6000) } };
+    }
+    case "calendar_events": {
+      const evs = await api.get(`/api/calendar/events?days=${Math.min(62, Math.max(1, +a.dage || 7))}`);
+      const fmt = (d) => new Date(d).toLocaleString("da-DK", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      return { ok: true, text: evs.length ? evs.slice(0, 20).map((e) => `${e.all_day ? new Date(e.start).toLocaleDateString("da-DK", { weekday: "short", day: "numeric", month: "short" }) : fmt(e.start)} – ${e.title}${e.location ? " (" + e.location + ")" : ""}`).join("\n") : "Ingen aftaler i perioden." };
+    }
+    case "calendar_create": {
+      const start = new Date(a.start || "");
+      if (!a.titel || isNaN(start)) return { ok: false, text: "Mangler titel eller starttidspunkt" };
+      const end = a.slut && !isNaN(new Date(a.slut)) ? new Date(a.slut) : new Date(start.getTime() + 3600e3);
+      const e = await api.post("/api/calendar/events", { title: String(a.titel).slice(0, 200), start: start.toISOString(), end: end.toISOString(),
+        location: String(a.sted || "").slice(0, 200), description: String(a.note || "").slice(0, 2000) });
+      return { ok: true, text: `“${e.title}” er lagt i kalenderen ${start.toLocaleString("da-DK", { dateStyle: "full", timeStyle: "short" })}` };
     }
     case "seo_audit": {
       const rep = await api.seo(String(a.url || ""));

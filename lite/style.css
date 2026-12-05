@@ -1272,3 +1272,6 @@ body.chat-drop #view::after { content: "Slip for at vedhæfte"; position: fixed;
 label.chip-check { width: auto; flex: none; display: inline-flex; text-transform: none; letter-spacing: normal; font-weight: 500; margin: 0; color: var(--text); }
 label.chip-check input { width: auto; margin: 0; }
 .menu-hidden .starter { width: auto; flex: none; }
+
+/* 5.0: agent-løkken – diskret linje når Jarvis arbejder videre med et resultat */
+.msg-loop { align-self: center; font-size: 12px; opacity: .7; margin: 2px 0; }

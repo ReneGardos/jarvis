@@ -55,3 +55,45 @@ def due_reminders(tasks: list[dict], already: set[str], now: datetime, window: t
     return out
 
 
+
+
+def _d(v):
+    from datetime import date as _date
+    try:
+        return _date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return None
+
+
+def watch_findings(customers: list[dict], employees: list[dict], jobs: list[dict], invoices: list[dict],
+                   now: datetime, frist: int = 8) -> list[dict]:
+    """Samme 'watchers' som appens proaktive motor (lite/proactive.js), til push når appen er lukket.
+    Serveren ændrer aldrig brugerens data – den siger kun til, og appen gør arbejdet, når den åbnes.
+    Returnerer [{id, text}] med stabile id'er (bruges til at sende hver sag én gang)."""
+    tz = ZoneInfo(get_settings().timezone)
+    today = now.astimezone(tz).date()
+    name = {str(c.get("id")): c.get("navn") or "kunden" for c in customers}
+    total = lambda i: sum(float(l.get("antal") or 0) * float(l.get("pris") or 0) for l in i.get("linjer") or []) * 1.25
+    kr = lambda n: f"{round(n):,}".replace(",", ".") + " kr."
+    out: list[dict] = []
+    soon = [j for j in jobs if j.get("status") == "planlagt" and not j.get("medarbejder")
+            and (d := _d(j.get("dato"))) and today <= d <= today + timedelta(days=3)]
+    if soon and employees:
+        out.append({"id": f"assign:{today}", "text": f"{len(soon)} besøg de næste dage mangler en medarbejder – åbn Jarvis, så fordeler den dem."})
+    first = today.replace(day=1)
+    prev = (first - timedelta(days=1)).strftime("%Y-%m")
+    unbilled = [j for j in jobs if j.get("status") == "udført" and str(j.get("dato", "")).startswith(prev)]
+    if unbilled:
+        out.append({"id": f"invmonth:{prev}", "text": f"{len(unbilled)} udførte besøg i {prev} er ikke faktureret – Jarvis laver kladderne, når du åbner appen."})
+    for i in invoices:
+        if i.get("status") != "sendt" or not (d := _d(i.get("dato"))):
+            continue
+        over = (today - d).days - frist
+        if over >= 3:
+            out.append({"id": f"remind:{i.get('nr')}:{over // 7}",
+                        "text": f"Faktura #{i.get('nr')} til {name.get(str(i.get('kunde')), 'kunden')} ({kr(total(i))}) er {over} dage over forfald. Jarvis har en rykker klar."})
+    tomorrow = today + timedelta(days=1)
+    n = sum(1 for j in jobs if _d(j.get("dato")) == tomorrow and j.get("status") == "planlagt")
+    if n:
+        out.append({"id": f"route:{tomorrow}", "text": f"I morgen: {n} besøg. Ruten er klar i Jarvis."})
+    return out
