@@ -23,7 +23,7 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
-import { CONTROL_HELP, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -61,6 +61,9 @@ import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
+import { closeStudio, endStream, initStudio, isStreaming, openStudio, streamStudio } from "./studio.js";
+import { partialPage } from "./blocks.js";
+import { applyLook, lookCardHTML, wireLook } from "./look.js";
 
 const view = () => $("#view");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -81,16 +84,29 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "bolig", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
+  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
+  if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   RENDER[t]();
   window.scrollTo(0, 0);
+  enterView(t);
+}
+// Glidende sideskift: ny side glider ind fra den retning, du bevæger dig i docken.
+const DOCK_ORDER = ["home", "chat", "voice", "agents"];
+let lastTab = "home";
+function enterView(t) {
+  const v = view(); if (!v) return;
+  const a = DOCK_ORDER.indexOf(lastTab), b = DOCK_ORDER.indexOf(t);
+  v.dataset.dir = a >= 0 && b >= 0 && b < a ? "back" : "fwd";
+  v.classList.remove("vt-enter"); void v.offsetWidth; v.classList.add("vt-enter");
+  lastTab = t;
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
+  if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
   if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
@@ -127,6 +143,7 @@ function toggleSheet(open) {
 function applySheetPermissions() {
   const owner = isOwner();
   $$("#sheet [data-tool]").forEach((b) => {
+    if (b.dataset.custom) return b.classList.remove("hidden");           // egne genveje
     const id = b.dataset.tool;
     const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
@@ -364,7 +381,7 @@ function currentConv() {
 }
 
 // Eksempler på at styre Jarvis direkte fra chatten (vises for alle assistenter)
-const CONTROL_STARTERS = ["Tjek min mail", "Send mig et overblik hver hverdag kl. 7", "Læg et kort på forsiden med mine tilbudsopgaver", "Hvad har jeg åbent på min Mac?"];
+const CONTROL_STARTERS = ["Lav en side med overblik over min uge", "Tjek min mail", "Send mig et overblik hver hverdag kl. 7", "Læg et kort på forsiden med mine tilbudsopgaver", "Hvad har jeg åbent på min Mac?"];
 const STARTERS = {
   manager: ["Opret kunden Byg ApS (CVR-opslag), planlæg hovedrengøring 10/12 på 4 timer og lav en fakturakladde à 375 kr./t", "Tegn en garage 6×8 m med saddeltag og beregn mængder og budget", "Lav en simpel hjemmeside til Success Cleaning med kontaktformular", "Lav et logo til Success Cleaning som SVG"],
   konstruktor: ["Hvad er kravet til U-værdi for ydervægge ved tilbygning?", "Hvor højt skal et værn ved en altan være?", "Lav en materialeliste til en 12 m² skillevæg", "Hvad skal jeg huske ved en tagudskiftning?"],
@@ -431,7 +448,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, CONTROL_HELP, SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), SUGGEST_RULE].filter(Boolean).join("\n\n");
   const { messages, sources } = buildContext(agent, withFiles(user), history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || "Hvad viser billedet?" }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
@@ -633,7 +650,11 @@ function renderChat() {
       raf = 0;
       const bot = liveBot, el = liveNode(); if (!bot || !el) return;
       const c = el.querySelector(".content");
-      if (c) c.innerHTML = bot.content ? md(stripActions(hideForslag(bot.content))) : "";
+      // Studio (4.0): en side, Jarvis er ved at bygge, vises live – den halvskrevne JSON skjules i boblen
+      const part = bot.content ? partialPage(bot.content) : null;
+      if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
+      if (c) c.innerHTML = bot.content ? md(stripActions(hideForslag(bot.content)).replace(/```json[\s\S]*$/, ""))
+        + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
       const st = el.querySelector(".status");
       if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
       if (bot.think) {
@@ -650,7 +671,10 @@ function renderChat() {
     setSending(true); stick = true;
     try { await job({ onStatus: paint, onToken: paint, onThink: paint }); }
     catch (e) { console.warn("chat:", e); toast("⚠️ " + friendlyError(e)); }
-    finally { if (raf) { cancelAnimationFrame(raf); raf = 0; } setSending(false); if (document.body.contains(chat)) { draw(); toBottom(); } }
+    finally {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; } setSending(false); if (document.body.contains(chat)) { draw(); toBottom(); }
+      setTimeout(() => { if (isStreaming()) endStream(false); }, 2500);   // siden blev aldrig færdig → luk forhåndsvisningen
+    }
   };
 
   async function submit(text, again = {}) {
@@ -722,7 +746,8 @@ async function runCtl(m, j, actions, el) {
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
         seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
         search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
-        get: (path) => srvApi(path) } });
+        get: (path) => srvApi(path),
+        post: (path, body) => srvApi(path, { method: "POST", body }) } });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -730,7 +755,7 @@ async function runCtl(m, j, actions, el) {
   const card = el.querySelector(`[data-ctl="${j}"]`);
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
-  if (r.ok && actions[j].tool === "page_create" && r.pageId) toast("Åbn den under Mere → Mine sider");
+  if (actions[j].tool === "page_create") { if (r.ok && r.pageId) openStudio(r.pageId, { fresh: true }); else endStream(false); }
 }
 
 /** Fuld skærm til plantegninger (knib for at zoome på mobil). */
@@ -1121,6 +1146,7 @@ async function renderMore() {
         ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis og hurtigt via Groq."
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
+    ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
       <div class="grid2">
@@ -1218,6 +1244,7 @@ async function renderMore() {
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
+  try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
     state.settings.aiMode = b.dataset.mode; save("settings"); updateHeader();
     if (b.dataset.mode === "server") toast("Skiftet til server – klar med det samme");
@@ -1282,6 +1309,33 @@ async function autoStartModel() {
   await quickLoad();
 }
 
+/** Slip filer på chatten. Overlægget viser hvor man kan slippe. */
+function wireChatDrop(el, { image, text }) {
+  if (!el) return;
+  el._dropH = { image, text };            // nyeste chat-visning modtager filerne
+  if (el._drop) return; el._drop = true;
+  let depth = 0;
+  const has = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  el.addEventListener("dragenter", (e) => { if (!has(e) || tab !== "chat") return; depth++; document.body.classList.add("chat-drop"); e.preventDefault(); });
+  el.addEventListener("dragover", (e) => { if (has(e) && tab === "chat") e.preventDefault(); });
+  el.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("chat-drop"); } });
+  el.addEventListener("drop", async (e) => {
+    if (tab !== "chat") return;
+    e.preventDefault(); depth = 0; document.body.classList.remove("chat-drop");
+    for (const f of [...(e.dataTransfer?.files || [])].slice(0, 3)) {
+      if (/^image\//.test(f.type)) el._dropH.image(f);
+      else if (/^text\//.test(f.type) || /\.(md|txt|csv|tsv|json)$/i.test(f.name)) { if (f.size > 1e6) toast(`${f.name} er for stor`); else el._dropH.text(f.name, await f.text()); }
+      else toast(`${f.name}: slip billeder eller tekstfiler (PDF lægges under Viden)`);
+    }
+  });
+}
+
+// Knapper der åbner en side i Studio (kort i chatten, genveje på forsiden, links mellem sider)
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-studio]");
+  if (b) { e.preventDefault(); openStudio(b.dataset.studio, { fresh: true }); }
+});
+
 (async function boot() {
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
@@ -1297,6 +1351,7 @@ async function autoStartModel() {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
@@ -1321,7 +1376,9 @@ async function autoStartModel() {
       saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
     }
   } catch (e) { console.warn("native:", e); }
+  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); } }); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
+  initStudio({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));
 })();

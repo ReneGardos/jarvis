@@ -1,4 +1,5 @@
 // Kerne: lokal lagring (IndexedDB), lokal AI-motor (WebLLM/WebGPU), vidensøgning og agenter.
+import * as Pulse from "./pulse.js";
 import { buildIndex, chunk, search } from "./search.js";
 import { SEED, SEED_VERSION } from "./knowledge/br18.js";
 
@@ -229,7 +230,7 @@ const mkErr = (message, code, extra = {}) => Object.assign(new Error(message), {
  */
 async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature = 0.4, max_tokens = 1500, json = false, tier, effort, background = false } = {}) {
   const ctrl = new AbortController();
-  if (!background) { llm.busy = true; llm._abort = ctrl; $("#orb")?.classList.add("busy"); document.dispatchEvent(new CustomEvent("jarvis-busy", { detail: true })); }
+  if (!background) { Pulse.setLlm("thinking"); llm.busy = true; llm._abort = ctrl; $("#orb")?.classList.add("busy"); document.dispatchEvent(new CustomEvent("jarvis-busy", { detail: true })); }
   let watchdog, timedOut = false;
   const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { timedOut = true; try { ctrl.abort(); } catch {} }, 45000); };
   let full = "", think = "";
@@ -242,7 +243,8 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
         if (!res.ok || !res.body) {
           let e = {}; try { e = await res.json(); } catch {}
           const code = res.status === 429 ? "busy" : res.status >= 500 ? "upstream" : "bad";
-          throw mkErr(e.error || e.detail || "Serveren svarede " + res.status, code, { retryAfter: Number(e.retryAfter || res.headers.get("retry-after") || 0) });
+          throw mkErr(e.error || "Serveren svarede " + res.status, code,   // aldrig rå udbyder-JSON (org-id, opgraderingslinks)
+            { retryAfter: Number(e.retryAfter || res.headers.get("retry-after") || 0) });
         }
         const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
         while (true) {
@@ -257,7 +259,7 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
             const d = line.slice(5).trim();
             if (!d || d === "[DONE]") continue;
             let j; try { j = JSON.parse(d); } catch { continue; }
-            if (j.text) { full += j.text; onToken?.(full); }
+            if (j.text) { full += j.text; Pulse.token(); onToken?.(full); }
             else if (j.think) { think += j.think; onThink?.(think); }
             else if (j.done) onMeta?.({ ...j.done, think });
             else if (j.error) throw mkErr(j.error, "upstream");
@@ -276,13 +278,13 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
     }
   } finally {
     clearTimeout(watchdog);
-    if (!background) { llm.busy = false; llm._abort = null; $("#orb")?.classList.remove("busy"); document.dispatchEvent(new CustomEvent("jarvis-busy", { detail: false })); }
+    if (!background) { Pulse.setLlm("idle"); llm.busy = false; llm._abort = null; $("#orb")?.classList.remove("busy"); document.dispatchEvent(new CustomEvent("jarvis-busy", { detail: false })); }
   }
 }
 
 async function webllmGenerate(messages, { onToken, temperature = 0.5, max_tokens = 1500, json = false } = {}) {
   if (!llm.engine) throw new Error("Ingen model indlæst. Vælg 'Lokal' under Indstillinger, eller skift til Server.");
-  llm.busy = true; document.body.classList.add("busy"); $("#orb")?.classList.add("busy");
+  llm.busy = true; document.body.classList.add("busy"); $("#orb")?.classList.add("busy"); Pulse.setLlm("thinking");
   try {
     const req = { messages, temperature, max_tokens, stream: true, stream_options: { include_usage: true } };
     if (json) req.response_format = { type: "json_object" };
@@ -290,11 +292,11 @@ async function webllmGenerate(messages, { onToken, temperature = 0.5, max_tokens
     let raw = "";
     for await (const c of chunks) {
       const d = c.choices?.[0]?.delta?.content || "";
-      if (d) { raw += d; onToken?.(stripThink(raw)); }
+      if (d) { raw += d; Pulse.token(); onToken?.(stripThink(raw)); }
     }
     return stripThink(raw);
   } finally {
-    llm.busy = false; $("#orb")?.classList.remove("busy"); document.body.classList.remove("busy");
+    llm.busy = false; $("#orb")?.classList.remove("busy"); document.body.classList.remove("busy"); Pulse.setLlm("idle");
   }
 }
 

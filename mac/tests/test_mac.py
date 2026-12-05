@@ -191,3 +191,38 @@ def test_home_assistant(monkeypatch):
     assert not ok and "blokeret" in err
     ok, _, err = A.execute("ha_service", {"domain": "light", "service": "turn_on; rm"}, c)
     assert not ok
+
+
+def test_browser_task_guards_and_settings(monkeypatch):
+    import builtins
+    import pytest
+    from jarvis_mac import browseruse as bu
+    with pytest.raises(bu.BrowserTaskError, match="køb"):
+        bu.check_task("Køb billigste flybillet til Rom og betal med mit kort")
+    with pytest.raises(bu.BrowserTaskError):
+        bu.check_task("Log ind med min adgangskode på netbank")
+    assert bu.check_task("Find åbningstiderne for genbrugspladsen i Odense").startswith("Find")
+    assert bu.llm_settings({"ollama_model": "qwen2.5:14b"}) == {"model": "qwen2.5:14b", "base_url": "http://localhost:11434/v1", "api_key": "ollama"}
+    assert bu.domains({"allowed_domains": "odense.dk, *.odense.dk, ikke et domæne, javascript:alert(1)"}) == ["odense.dk", "*.odense.dk"]
+    # uden pakken: tydelig besked, og der spørges ikke på Mac'en
+    real = builtins.__import__
+
+    def fake_import(name, *a, **k):
+        if name == "browser_use":
+            raise ImportError("no")
+        return real(name, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    asked = []
+    with pytest.raises(bu.BrowserTaskError, match="install.sh --browser"):
+        bu.run({"task": "Find åbningstider på odense.dk"}, {}, lambda t: asked.append(t) or True)
+    assert asked == []
+    with pytest.raises(bu.BrowserTaskError, match="https"):
+        bu.run({"task": "Find åbningstider", "start_url": "http://x.dk"}, {}, lambda t: True)
+
+
+def test_browser_task_is_off_by_default_and_registered():
+    from jarvis_mac import actions, config
+    assert "browser_task" in actions.HANDLERS
+    assert "browser_task" not in config.DEFAULT_ENABLED
+    ok, _, err = actions.execute("browser_task", {"task": "x"}, actions.Ctx(cfg=config.DEFAULTS) if hasattr(actions, "Ctx") else None)
+    assert not ok and "slået fra" in err

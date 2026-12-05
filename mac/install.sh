@@ -2,6 +2,7 @@
 # Installerer Jarvis til Mac i ~/.jarvis-mac og starter den automatisk ved login.
 #   ./install.sh            – kernen (computerstyring) + læsning af skærmens tekst
 #   ./install.sh --voice    – også håndfri "Hey Jarvis" (henter ~1 GB modeller første gang)
+#   ./install.sh --browser  – også AI-styret browser (browser-use 1.0.8 + Chromium; kræver Python 3.11+)
 #   ./install.sh --uninstall
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,6 +29,23 @@ EXTRAS="screen"
 echo "2/3  Installerer Jarvis til Mac ($EXTRAS)…"
 "$VENV/bin/pip" install --quiet ".[$EXTRAS]"
 ln -sf "$VENV/bin/jarvis-mac" /usr/local/bin/jarvis-mac 2>/dev/null || true
+
+if [ "${1:-}" = "--browser" ]; then
+  if ! "$VENV/bin/python" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+    echo "browser-use kræver Python 3.11 eller nyere. Installér fx: brew install python@3.12, og kør igen."; exit 1
+  fi
+  echo "     Installerer browser-use (AI-styret browser)…"
+  "$VENV/bin/pip" install --quiet 'browser-use==1.0.8'
+  "$VENV/bin/python" -m playwright install chromium >/dev/null 2>&1 || echo "     (Chromium installeres første gang browseren bruges)"
+  "$VENV/bin/python" - <<'PY'
+from jarvis_mac import config
+c = config.load()
+if "browser_task" not in c["enabled"]:
+    c["enabled"] = c["enabled"] + ["browser_task"]
+config.save(c)
+print("     Browser-opgaver er slået til. Jarvis spørger altid her på Mac'en før start.")
+PY
+fi
 
 write_plist() {  # $1 = fil, $2 = label, $3 = kommando
   cat > "$1" <<PL

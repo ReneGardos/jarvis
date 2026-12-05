@@ -15,10 +15,25 @@ export function renderAgents(mount, { go }) {
     <div class="segment" role="tablist">
       <button data-seg="local" class="${seg === "local" ? "on" : ""}">På enheden</button>
       <button data-seg="server" class="${seg === "server" ? "on" : ""}">På serveren</button>
+      <button data-seg="team" class="${seg === "team" ? "on" : ""}">Team</button>
     </div>
     <div id="agBody"></div>`;
   $$("[data-seg]", host).forEach((b) => (b.onclick = () => { seg = b.dataset.seg; renderAgents(host, { go }); }));
+  if (seg === "team") {
+    if (!isConnected()) { $("#agBody").innerHTML = `<div class="card"><p>Teamet kører på serveren. Log ind for at bruge det.</p><button class="btn sm" id="toAcc">Log ind</button></div>`; $("#toAcc").onclick = () => go("account"); return; }
+    import("./team-ui.js").then((T) => T.renderTeam($("#agBody")));
+    return;
+  }
   seg === "local" ? local() : server();
+}
+
+/** Missionsliste: agentens plan med fremdrift (planen laves før udførelsen). Ren funktion. */
+export function missionHtml(j) {
+  const p = (j.steps || []).find((s) => s.kind === "plan");
+  if (!p?.plan?.length) return "";
+  const done = j.status === "succeeded" ? p.plan.length : Math.min(p.plan.length - 1, (j.steps || []).filter((s) => s.kind !== "llm" && s.kind !== "plan" && s.ok !== false).length);
+  const failed = ["failed", "review_failed", "timed_out"].includes(j.status);
+  return `<div class="sub">Plan</div><ol class="mission">${p.plan.map((t, i) => `<li class="${i < done ? "done" : i === done && !j.terminal ? "now" : failed && i === done ? "bad" : ""}">${esc(t)}</li>`).join("")}</ol>`;
 }
 
 const ABOUT = {
@@ -160,7 +175,7 @@ function detail(j) {
       <input maxlength="2000" placeholder="Giv agenten en ny instruks undervejs" aria-label="Ny instruks"/>
       <button class="btn sub sm" type="submit">Send</button></form>
       ${(j.guidance || []).length ? `<div class="sub">Dine instrukser: ${(j.guidance || []).map((g) => esc(g.text)).join(" · ")}</div>` : ""}` : "";
-  return `${steer}${appr}${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}${usage}
+  return `${steer}${appr}${missionHtml(j)}${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}${usage}
     ${trace ? `<div class="sub">Sporing</div>${trace}` : ""}
     <div class="sub">Forløb</div><ol class="job-log">${log}</ol>`;
 }

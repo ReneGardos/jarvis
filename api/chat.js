@@ -9,11 +9,15 @@ import { clamp, clientIp, gate, hit, json, LIMITS, rateLimited, validateMessages
 export const config = { runtime: "edge" };
 
 // Model-niveauer. Hvert niveau er en prioriteret liste – serveren bruger den første, kontoen har adgang til.
+// Groqs gratisniveau giver HVER model sit eget loft (8.000 tokens/min), så flere modeller pr. niveau ≈ flere gange så
+// meget plads, før man rammer "rate limit". Gemini (gratis nøgle fra Google AI Studio) bruges som sidste reserve, hvis
+// GEMINI_KEY er sat på Vercel.
 export const TIERS = {
   // Hver liste slutter med modeller, der har deres EGEN kvote hos Groq – så en travl/opbrugt model ikke giver fejl i chatten.
-  reasoning: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"], // chat, planlægning, QA
-  fast: ["openai/gpt-oss-20b", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],    // korte svar, klassifikation
-  code: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"],  // kode
+  // Modeller kontoen ikke har (fx udfasede) springes automatisk over.
+  reasoning: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"], // chat, planlægning, QA
+  fast: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],                               // korte svar, klassifikation
+  code: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"],                            // kode
   vision: [                                                                      // billeder (foto→CAD m.m.)
     "meta-llama/llama-4-scout-17b-16e-instruct",
     "meta-llama/llama-4-maverick-17b-128e-instruct",
@@ -32,11 +36,31 @@ export function pickCandidates({ tier, model, images }) {
   return TIERS[tier] && tier !== "vision" ? TIERS[tier] : TIERS.reasoning;
 }
 
+// Modeller der lige har ramt loftet, springes over (først) indtil ventetiden er gået. Lever pr. edge-instans.
+const cooldown = new Map();
+export function _resetCooldown() { cooldown.clear(); }
+/** "Please try again in 6.0525s" / "in 1m2.5s" / Retry-After-header → sekunder. Ren funktion. */
+export function retryAfterSeconds(text = "", header = null) {
+  const h = Number(header);
+  if (Number.isFinite(h) && h > 0) return h;
+  const m = String(text).match(/try again in\s+(?:(\d+)m)?\s*([\d.]+)s/i);
+  if (m) return (Number(m[1] || 0) * 60) + Number(m[2]);
+  const ms = String(text).match(/try again in\s+([\d.]+)ms/i);
+  return ms ? Number(ms[1]) / 1000 : 10;
+}
+/** Sortér kandidater, så modeller i "køle-pause" kommer sidst. Ren funktion. */
+export function orderByCooldown(models, now = Date.now()) {
+  const ready = models.filter((m) => !(cooldown.get(m) > now)), cool = models.filter((m) => cooldown.get(m) > now);
+  return [...ready, ...cool.sort((a, b) => cooldown.get(a) - cooldown.get(b))];
+}
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const RETRYABLE = /model_not_found|does not exist|do not have access|decommission|not available|not found|over capacity|rate_limit|tokens per minute|request too large|context_length|reduce the length|reasoning_effort|unsupported|not supported/i;
 const isGptOss = (m) => /gpt-oss/.test(m);
 const EFFORTS = new Set(["low", "medium", "high"]);
 
-/** Bygger forespørgslen til Groq. gpt-oss er "tænkende" modeller: tankerne tæller med i token-loftet,
+/** Bygger forespørgslen. gpt-oss er "tænkende" modeller: tankerne tæller med i token-loftet,
  *  så vi styrer tænkeniveauet (lavt som standard i chatten), ellers kan svaret blive afkortet eller tomt. */
 export function groqPayload(model, { messages, temperature, max_tokens, json, effort }) {
   const p = { model, messages, temperature, max_tokens, stream: true };
@@ -69,25 +93,43 @@ export default async function handler(req) {
   const max_tokens = Math.round(clamp(body.max_tokens, 1, LIMITS.maxTokens, 1500));
 
   const effort = typeof body.effort === "string" ? body.effort : undefined;
-  let up = null, lastErr = "", lastStatus = 502, used = "";
-  for (const model of candidates) {
-    const payload = groqPayload(model, { messages: v.messages, temperature, max_tokens, json: body.json === true, effort });
+  let up = null, lastErr = "", lastStatus = 502, used = "", minWait = Infinity, allLimited = true;
+  const call = (model, provider = "groq") => fetch(provider === "gemini" ? GEMINI_URL : "https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider === "gemini" ? process.env.GEMINI_KEY : process.env.GROQ_KEY}` },
+    body: JSON.stringify(groqPayload(model, { messages: v.messages, temperature, max_tokens, json: body.json === true, effort })),
+  });
+  const attempt = async (model, provider) => {
     let res;
-    try {
-      res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_KEY}` },
-        body: JSON.stringify(payload),
-      });
-    } catch { lastErr = "Kunne ikke nå AI-udbyderen"; lastStatus = 502; continue; }   // prøv næste model
-    if (res.ok && res.body) { up = res; used = model; break; }
+    try { res = await call(model, provider); } catch { allLimited = false; lastErr = "Kunne ikke nå AI-udbyderen"; return false; }
+    if (res.ok && res.body) { up = res; used = provider === "gemini" ? `gemini:${model}` : model; return true; }
     lastErr = await res.text().catch(() => ""); lastStatus = res.status;
-    // 429 (kvote), 413 (for stor til modellens minutkvote) og 5xx løses ofte af en anden model
-    if (!RETRYABLE.test(lastErr) && res.status !== 429 && res.status !== 413 && res.status < 500) break;
+    if (res.status === 413) { allLimited = false; return null; }   // for stor til modellens minutkvote → prøv en anden model
+    if (res.status === 429 || /rate_limit|tokens per minute/i.test(lastErr)) {
+      const w = retryAfterSeconds(lastErr, res.headers.get("retry-after"));
+      cooldown.set(model, Date.now() + w * 1000); minWait = Math.min(minWait, w);
+      return null;                                   // prøv næste model
+    }
+    allLimited = false;
+    if (!RETRYABLE.test(lastErr) && res.status < 500) return "stop";   // fejl der ikke løses af en anden model
+    return null;
+  };
+  const order = orderByCooldown(candidates);
+  for (const model of order) { const r = await attempt(model, "groq"); if (r === true || r === "stop") break; }
+  // Reserve: Gemini (hvis nøglen er sat og ikke billeder)
+  if (!up && process.env.GEMINI_KEY && v.images === 0) await attempt(process.env.GEMINI_MODEL || "gemini-flash-latest", "gemini");
+  // Alle modeller havde travlt: vent kort (højst 8 sek.) og prøv den, der bliver ledig først
+  if (!up && allLimited && minWait <= 8) {
+    await sleep(Math.ceil(minWait * 1000) + 250);
+    await attempt(orderByCooldown(candidates)[0], "groq");
   }
   if (!up) {
-    const busy = lastStatus === 429 || /rate_limit|tokens per minute/i.test(lastErr);
-    return json({ error: busy ? "AI'en er travl lige nu – prøv igen om et øjeblik" : "AI-udbyderen svarede med en fejl", code: busy ? "busy" : "upstream", status: lastStatus, detail: lastErr.slice(0, 300) }, busy ? 429 : 502, cors);
+    if (allLimited && minWait < Infinity) {
+      const sec = Math.ceil(minWait);
+      return json({ error: `Alle gratis AI-modeller er travle lige nu – prøv igen om ${sec} sekunder.`, code: "busy", retryAfter: sec }, 429, { ...cors, "Retry-After": String(sec) });
+    }
+    const busy = lastStatus === 413;
+    return json({ error: busy ? "Beskeden er for lang til AI'en lige nu – prøv en kortere besked eller en ny samtale" : "AI-udbyderen svarede med en fejl", code: busy ? "busy" : "upstream", status: lastStatus, detail: lastErr.slice(0, 300) }, busy ? 429 : 502, cors);
   }
 
   // Groq streamer OpenAI-SSE → simple hændelser til appen:
