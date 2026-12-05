@@ -54,6 +54,8 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
     switch (e.type) {
       case "plan": view.goal = e.goal; view.steps = e.steps.map((s) => ({ ...s, status: "pending", calls: [] })); break;
       case "plan:fallback": view.note = "Kunne ikke lave en plan – løser opgaven direkte."; break;
+      case "replan": view.note = `Trin ${e.replaces.join(", ")} fejlede – prøver en anden vej.`; view.steps.push(...e.steps.map((s) => ({ ...s, status: "pending", calls: [] }))); break;
+      case "parallel": view.note = `Kører ${e.ids.length} trin samtidig.`; break;
       case "step:start": if (step(e.id)) { step(e.id).status = "running"; step(e.id).error = ""; } break;
       case "approval:request": view.pending = { step: e.id, tool: e.tool, args: e.args, reason: e.reason, risk: e.risk }; break;
       case "approval:result": view.pending = null; if (!e.approved) step(e.id)?.calls.push({ tool: e.tool, status: "rejected" }); break;
