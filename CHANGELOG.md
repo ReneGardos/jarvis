@@ -19,6 +19,12 @@
 - **Smartere agenter:** De laver en plan før de går i gang, og planen vises som missionsliste (mønster fra AFlow). De husker også, hvordan lignende opgaver blev løst, og bruger det næste gang (mønster fra agent-zero).
 - **n8n:** Rutiner → n8n-workflows. Webhooks gemmes krypteret og vises forkortet. Workflows kan startes fra chatten eller af agenter efter godkendelse.
 - **browser-use på Mac'en:** `browser_task` lader en AI klare en opgave i en separat browser med lokal model. Den er slået fra som standard (`mac/install.sh --browser`), spørger altid på Mac'en og afviser køb og adgangskoder.
+- **Rettet: "Rate limit reached …" fra Groq.**
+  - Hver gratis Groq-model har sit eget loft på 8.000 tokens i minuttet. Chatten skifter nu automatisk mellem GPT-OSS 120B, Qwen 3.8 27B og GPT-OSS 20B og husker, hvilke modeller der lige har travlt.
+  - Er alle travle, venter den op til 8 sekunder og prøver igen. Ellers vises en kort dansk besked med ventetid i stedet for den rå fejl.
+  - Gemini kan sættes ind som gratis reserve (`GEMINI_KEY` på Vercel).
+  - Serverens agenter skifter også model ved 429.
+  - Værktøjsteksten sendes nu kun med for de emner, samtalen handler om. Det sparer op til ca. 840 tokens pr. besked.
 - **Menuen "Mere" og bundlinjen:** Tryk "Tilpas menu". Træk værktøjer rundt og mellem kategorier, skjul og gendan dem, og lav egne genveje (spørg Jarvis, åbn et link eller en af dine sider). Vælg selv de 3 knapper i bundlinjen. Indretningen huskes.
 
 ## 3.9 – Tegning i chatten og boliganalyse
