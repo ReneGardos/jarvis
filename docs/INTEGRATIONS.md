@@ -15,7 +15,8 @@ Rækkefølgen af valg i alle tilfælde:
 | Lokal hukommelse | Jarvis Local (fx isair/jarvis, Szesnasty/Jarvis) | ✅ | Hukommelse på enheden + i din database. Ingen data hos tredjepart. |
 | Billedgenerering | Slopus / Open Generative AI | ✅ lokalt | ComfyUI på Mac'en via Jarvis til Mac. Open Generative AI er ikke offline: det kører via Muapi og betales pr. billede. |
 | Videogenerering | Slopus / Wan2GP | ❌ | For tungt til en M1 i praksis. Kræver en betalt tjeneste eller en stor GPU. |
-| Kreative workflows | Open Generative AI / ComfyUI | ✅ delvist | ComfyUI-workflow til tekst→billede. Egne ComfyUI-workflows kan tilføjes senere. |
+| Kreative workflows | Open Generative AI / ComfyUI | ✅ | ComfyUI: tekst→billede, redigér seneste billede (img2img), opskalering, presets pr. modelfamilie. |
+| Billedredigering | Open Generative AI (idé: én "studio"-side) | ✅ offline | Siden Billeder i appen (`lite/imgedit.js`): egen motor, ingen kode kopieret. |
 | Offline-styring | Utter Assistant | ✅ på Mac | Utter er kun til Linux (Wayland). Jarvis til Mac gør det samme på macOS: vækkeord, tale og kommandoer uden internet. |
 | Skærmforståelse | Atticus / OpenDex | ✅ | Aktiv app, vinduer, skærmbillede og skærmens tekst via Apples Vision (OCR) på Mac'en. |
 | Godkendelse af handlinger | OpenDex/OpenClaw | ✅ | To lag: godkendelse i appen + Mac'ens egen liste. Terminal kræver også "Tillad" på Mac'en. |
