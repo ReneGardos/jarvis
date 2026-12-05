@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.9 – Ny chat (app v67)
+
+**Færre fejl**
+- **Serveren skifter selv model**, når en model er travl eller har brugt sin minutkvote (429/413) – før gav det fejl, fordi chatten kun havde én model at falde tilbage på.
+- **Tænkende model styres:** gpt-oss får et fast tænkeniveau, så tankerne ikke spiser hele svaret (afkortede eller tomme svar).
+- **Prøver automatisk igen** ved netværksfejl og travl server, før du ser en fejl. Fejl vises som et kort med **Prøv igen** – og fejlbeskeder sendes ikke længere med i samtalen til AI'en.
+- **Stop-knappen** beholder det, der allerede er skrevet (før blev det til en fejlbesked).
+- **Hukommelse og læring kører i baggrunden** og blokerer ikke længere næste besked eller send-knappen (send kunne før blive til "stop").
+
+**Nyt look og mere avanceret**
+- Svar i fuld bredde med afsender, model og tid; rolige brugerbobler; skrivefelt som ét kort med værktøjslinje.
+- **Tankegang** vises live og kan foldes ud. **Fortsæt** når et svar er afkortet eller stoppet.
+- **Tænk grundigt**-knap (dybere svar) og **Søg**-knap (svar med kilder) direkte i skrivefeltet.
+- **Vedhæft filer** (tekst, CSV, kode m.m.) og billeder – også med træk og slip eller indsæt.
+- Kodeblokke med farver, sprog og **Kopiér**; rigtige tabeller, citater og opgavelister; klikbare kilder.
+- Følger kun med ned, når du er i bunden (så du kan læse i ro), og en knap bringer dig tilbage.
+
 ## 3.8 – Som de store AI-assistenter
 
 - **Rigtig websøgning med kilder:** Research-tilstanden og chatten bruger nu serverens websøgning (Groq Compound) med links til kilderne, i stedet for kun Wikipedia. Jarvis kan også selv søge, når svaret kræver aktuelle oplysninger (`web_search`). Wikipedia bruges som reserve. Nyt endpoint: `GET /api/search`.

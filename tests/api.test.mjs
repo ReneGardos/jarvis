@@ -2,7 +2,7 @@
 // Kør: node --test tests/
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import chat, { pickCandidates, TIERS } from "../api/chat.js";
+import chat, { pickCandidates, TIERS, groqPayload } from "../api/chat.js";
 import stt from "../api/stt.js";
 import { allowedOrigin, hit, validateMessages, _resetBuckets, LIMITS } from "../api/_guard.js";
 
@@ -72,6 +72,42 @@ test("chat: niveau 'fast' og fallback når en model mangler", async () => {
   assert.equal(r.status, 200);
   assert.equal(JSON.parse(calls[0].body).model, TIERS.fast[0]);
   assert.equal(JSON.parse(calls[1].body).model, TIERS.fast[1]);
+});
+
+test("chat: travl model (429/413) → næste model med egen kvote", async () => {
+  let n = 0;
+  fakeGroq(() => (++n === 1 ? new Response('{"error":{"message":"Rate limit reached ... tokens per minute (TPM)"}}', { status: 429 })
+    : n === 2 ? new Response('{"error":{"message":"Request too large for model"}}', { status: 413 }) : sse(["ok"])));
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(calls.map((c) => JSON.parse(c.body).model), TIERS.reasoning.slice(0, 3));
+});
+
+test("chat: alle modeller travle → 429 med venlig besked", async () => {
+  fakeGroq(() => new Response('{"error":{"code":"rate_limit_exceeded"}}', { status: 429 }));
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 429);
+  assert.equal((await r.json()).code, "busy");
+});
+
+test("chat: gpt-oss får lavt tænkeniveau som standard; andre modeller får det ikke", () => {
+  const base = { messages: [], temperature: 0.4, max_tokens: 100 };
+  assert.equal(groqPayload("openai/gpt-oss-120b", base).reasoning_effort, "low");
+  assert.equal(groqPayload("openai/gpt-oss-120b", { ...base, effort: "high" }).reasoning_effort, "high");
+  assert.equal(groqPayload("openai/gpt-oss-120b", { ...base, effort: "max" }).reasoning_effort, "low");
+  assert.equal(groqPayload("llama-3.1-8b-instant", base).reasoning_effort, undefined);
+});
+
+test("chat: tankegang og afslutning sendes som egne hændelser", async () => {
+  fakeGroq(() => new Response(new ReadableStream({ start(c) { const e = new TextEncoder();
+    c.enqueue(e.encode(`data: ${JSON.stringify({ choices: [{ delta: { reasoning: "Overvejer" } }] })}\n\n`));
+    c.enqueue(e.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "Svar" } }] })}\n\n`));
+    c.enqueue(e.encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "length" }] })}\n\n`));
+    c.close(); } }), { status: 200 }));
+  const txt = await (await chat(post({ messages: [{ role: "user", content: "hej" }] }))).text();
+  assert.match(txt, /"think":"Overvejer"/);
+  assert.match(txt, /"text":"Svar"/);
+  assert.match(txt, /"finish":"length"/);
 });
 
 test("chat: billeder sendes altid til en vision-model", () => {

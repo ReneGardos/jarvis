@@ -1,38 +1,126 @@
-// Minimal, sikker markdown → HTML. Al tekst escapes først, så modellens output aldrig kan indsætte HTML/script.
+// Sikker markdown → HTML. Al tekst escapes først, så modellens output aldrig kan indsætte HTML/script.
+// Understøtter: overskrifter, lister (også opgavelister), tabeller, citater, skillelinjer, kodeblokke med sprog,
+// farvekodning og kopiér-knap, `kode`, **fed**, *kursiv*, ~~overstreget~~, [links](https://…) og rå https-links.
 export function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// ---------------- Inline ----------------
 function inline(s) {
-  return s
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+  // Kode-stykker tages ud først, så ** og links inde i `kode` ikke bliver formateret.
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+  s = s
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>")
+    .replace(/~~([^~]+)~~/g, "<del>$1</del>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,!?:;])/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+}
+
+// ---------------- Kodeblokke med farver ----------------
+const KW = {
+  js: "const let var function return if else for while do switch case break continue new class extends import export from default async await try catch finally throw typeof instanceof in of null undefined true false this yield",
+  py: "def return if elif else for while in not and or import from as class try except finally raise with lambda None True False self pass break continue yield async await global",
+  sql: "select from where and or insert into values update set delete create table index join left right inner on group by order limit as null not primary key references",
+  sh: "if then else fi for do done case esac function export echo cd sudo npm git",
+};
+const LANG = { javascript: "js", ts: "js", typescript: "js", jsx: "js", tsx: "js", json: "js", mjs: "js", python: "py", py: "py", sql: "sql", bash: "sh", sh: "sh", shell: "sh", zsh: "sh", css: "css", html: "html", xml: "html", svg: "html" };
+const LABEL = { js: "JavaScript", ts: "TypeScript", tsx: "TSX", jsx: "JSX", json: "JSON", py: "Python", python: "Python", html: "HTML", css: "CSS", sql: "SQL", sh: "Shell", bash: "Bash", javascript: "JavaScript", typescript: "TypeScript", svg: "SVG", xml: "XML", yaml: "YAML", yml: "YAML", md: "Markdown", markdown: "Markdown" };
+
+export function highlight(code, lang = "") {
+  const kind = LANG[lang.toLowerCase()] || lang.toLowerCase();
+  if (kind === "html") {
+    return esc(code)
+      .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="hl-c">$1</span>')
+      .replace(/(&lt;\/?)([a-zA-Z][\w-]*)/g, '$1<span class="hl-k">$2</span>')
+      .replace(/([\w-]+)=(&quot;.*?&quot;)/g, '<span class="hl-a">$1</span>=<span class="hl-s">$2</span>');
+  }
+  if (kind === "css") {
+    return esc(code)
+      .replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="hl-c">$1</span>')
+      .replace(/([\w-]+)(\s*:)(?=[^;{}]*;)/g, '<span class="hl-a">$1</span>$2')
+      .replace(/(#[0-9a-fA-F]{3,8}\b|\b\d+(\.\d+)?(px|rem|em|%|vh|vw|s|ms)?\b)/g, '<span class="hl-n">$1</span>');
+  }
+  const words = KW[kind];
+  if (!words) return esc(code);
+  const kw = new Set(words.split(" "));
+  const comment = kind === "py" || kind === "sh" ? "#[^\\n]*" : kind === "sql" ? "--[^\\n]*" : "\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/";
+  const re = new RegExp(`(${comment})|("(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`(?:\\\\.|[^\`\\\\])*\`)|(\\b\\d+(?:\\.\\d+)?\\b)|([A-Za-z_$][\\w$]*)`, "g");
+  let out = "", last = 0, m;
+  while ((m = re.exec(code))) {
+    out += esc(code.slice(last, m.index)); last = re.lastIndex;
+    const [t] = m;
+    if (m[1]) out += `<span class="hl-c">${esc(t)}</span>`;
+    else if (m[2]) out += `<span class="hl-s">${esc(t)}</span>`;
+    else if (m[3]) out += `<span class="hl-n">${esc(t)}</span>`;
+    else if (kw.has(kind === "sql" ? t.toLowerCase() : t)) out += `<span class="hl-k">${esc(t)}</span>`;
+    else if (code[re.lastIndex] === "(") out += `<span class="hl-f">${esc(t)}</span>`;
+    else out += esc(t);
+  }
+  return out + esc(code.slice(last));
+}
+
+function codeBlock(lang, body, open) {
+  const label = LABEL[lang.toLowerCase()] || lang || "Kode";
+  return `<div class="codeblock${open ? " streaming" : ""}"><div class="cb-head"><span>${esc(label)}</span>` +
+    `<button type="button" class="cb-copy" data-copycode aria-label="Kopiér kode">Kopiér</button></div>` +
+    `<pre><code>${highlight(body.replace(/\n$/, ""), lang)}</code></pre></div>`;
+}
+
+// ---------------- Tabeller ----------------
+const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+function table(rows) {
+  const [head, , ...body] = rows;
+  const align = cells(rows[1]).map((c) => (/^:-+:$/.test(c) ? "center" : /-+:$/.test(c) ? "right" : ""));
+  const td = (tag, c, i) => `<${tag}${align[i] ? ` style="text-align:${align[i]}"` : ""}>${inline(c)}</${tag}>`;
+  return `<div class="tablewrap"><table><thead><tr>${cells(head).map((c, i) => td("th", c, i)).join("")}</tr></thead>` +
+    `<tbody>${body.map((r) => `<tr>${cells(r).map((c, i) => td("td", c, i)).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+// ---------------- Blokke ----------------
+function blocks(text) {
+  const lines = esc(text).split("\n");
+  let html = "", list = null, quote = [];
+  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  const flushQuote = () => { if (quote.length) { html += `<blockquote>${quote.map((q) => `<p>${inline(q)}</p>`).join("")}</blockquote>`; quote = []; } };
+  for (let k = 0; k < lines.length; k++) {
+    const line = lines[k];
+    let m;
+    if ((m = line.match(/^\s*&gt;\s?(.*)/))) { close(); quote.push(m[1]); continue; }
+    flushQuote();
+    const t = line.trim();
+    // Tabel: en |…|-linje efterfulgt af en skillelinje |---|---|
+    if (/^\|.*\|$/.test(t) && /^\|[\s:|-]+\|$/.test((lines[k + 1] || "").trim()) && /-/.test(lines[k + 1])) {
+      close();
+      const rows = [line, lines[k + 1]]; k += 2;
+      while (k < lines.length && /^\|.*\|$/.test(lines[k].trim())) rows.push(lines[k++]);
+      k--; html += table(rows); continue;
+    }
+    if ((m = line.match(/^(#{1,4})\s+(.*)/))) { close(); html += `<h${m[1].length + 2}>${inline(m[2])}</h${m[1].length + 2}>`; }
+    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { close(); html += "<hr>"; }
+    else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s+(.*)/))) { if (list !== "ul") { close(); html += '<ul class="tasks">'; list = "ul"; } html += `<li><span class="tick${m[1] === " " ? "" : " on"}"></span>${inline(m[2])}</li>`; }
+    else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); html += "<ul>"; list = "ul"; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = line.match(/^\s*(\d+)[.)]\s+(.*)/))) { if (list !== "ol") { close(); html += `<ol${m[1] !== "1" ? ` start="${+m[1]}"` : ""}>`; list = "ol"; } html += `<li>${inline(m[2])}</li>`; }
+    else if (/^\|.*\|$/.test(t)) { close(); if (!/^\|[\s:|-]+\|$/.test(t)) html += "<div class='tr'>" + cells(line).map((c) => `<span>${inline(c)}</span>`).join("") + "</div>"; }
+    else if (t === "") { close(); }
+    else { close(); html += `<p>${inline(line)}</p>`; }
+  }
+  close(); flushQuote();
+  return html;
 }
 
 export function md(src) {
-  const parts = String(src || "").split(/```[a-zA-Z0-9]*\n?/);
-  let html = "";
-  parts.forEach((part, i) => {
-    if (i % 2 === 1) { html += `<pre><code>${esc(part.replace(/\n$/, ""))}</code></pre>`; return; }
-    const lines = esc(part).split("\n");
-    let list = null;
-    const close = () => { if (list) { html += `</${list}>`; list = null; } };
-    for (const line of lines) {
-      let m;
-      if ((m = line.match(/^(#{1,4})\s+(.*)/))) { close(); html += `<h${m[1].length + 2}>${inline(m[2])}</h${m[1].length + 2}>`; }
-      else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); html += "<ul>"; list = "ul"; } html += `<li>${inline(m[1])}</li>`; }
-      else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { close(); html += "<ol>"; list = "ol"; } html += `<li>${inline(m[1])}</li>`; }
-      else if (/^\|.*\|$/.test(line.trim())) {
-        close();
-        if (/^\|[\s:|-]+\|$/.test(line.trim())) continue;
-        html += "<div class='tr'>" + line.trim().slice(1, -1).split("|").map((c) => `<span>${inline(c.trim())}</span>`).join("") + "</div>";
-      }
-      else if (line.trim() === "") { close(); }
-      else { close(); html += `<p>${inline(line)}</p>`; }
-    }
-    close();
-  });
-  return html;
+  const s = String(src || "");
+  const re = /```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(```|$)/g;
+  let html = "", last = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index === re.lastIndex) { re.lastIndex++; continue; }
+    html += blocks(s.slice(last, m.index));
+    html += codeBlock(m[1], m[2], m[3] !== "```");   // åben blok = svaret streamer stadig
+    last = re.lastIndex;
+  }
+  return html + blocks(s.slice(last));
 }
