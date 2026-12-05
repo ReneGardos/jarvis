@@ -42,6 +42,8 @@ export const ACTIONS = {
   invoice_send: { label: "Send faktura som PDF", auto: false, server: true },
   company_set: { label: "Firmaoplysninger", auto: false },
   web_search: { label: "Søgning på nettet", auto: true, server: true },
+  property_analyze: { label: "Boliganalyse", auto: true, server: true },
+  market_scan: { label: "Markedsscanning", auto: true, server: true },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -58,6 +60,8 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
+{"tool":"property_analyze","adresse":"Skovvej 4, 8800 Viborg","type":"villa|raekkehus|ejerlejlighed|fritidshus"} (byggeret, bebyggelsesprocent, tilbygning – pris/gevinst, handler i området) ·
+{"tool":"market_scan","postnr":"8800","type":"villa"} (købscases: billige ift. m²-pris, ubrugt byggeret, lang liggetid) ·
 {"tool":"drawing_create","beskrivelse":"hus 10×8 m med stue, køkken, 2 værelser og bad, saddeltag 35°"} (tegner plantegningen direkte i chatten – brug den altid når brugeren vil have en tegning/plan af et hus; ved ændringer: gentag HELE beskrivelsen med ændringen) ·
 Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
 {"tool":"job_create","kunde":"…","dato":"YYYY-MM-DD","timer":3,"beskrivelse":"…","medarbejder":"…"} · {"tool":"job_status","beskrivelse":"…","status":"planlagt|udført|faktureret"} ·
@@ -104,6 +108,8 @@ export function describe(a) {
     case "firma_overview": return a.kunde || "hele firmaet";
     case "drawing_create": return a.beskrivelse || "";
     case "web_search": return a.q || "";
+    case "property_analyze": return a.adresse || "";
+    case "market_scan": return `${a.postnr || ""} ${a.type || ""}`;
     case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
     case "company_set": return ["navn", "cvr", "bank"].map((k) => a[k]).filter(Boolean).join(" · ");
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
@@ -247,6 +253,20 @@ export async function runControl(a, deps) {
       const { drawFromText } = await import("./cad-ui.js");
       const r = await drawFromText(a.beskrivelse || "");
       return { ...r, openPage: "tegning" };
+    }
+    case "property_analyze": {
+      const { reportHTML, analyzeProperty } = await import("./property.js");
+      const d = await api.property.analyze(String(a.adresse || ""), a.type || "villa");
+      const x = analyzeProperty(d), dk = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK"));
+      return { ok: true, html: reportHTML(d), openPage: "bolig",
+        text: `${d.adresse?.adresse}: ledig byggeret ca. ${dk(x.rights.ledig)} m², områdets m²-pris ${dk(x.kvmPris)} kr. ${x.ext.note}` };
+    }
+    case "market_scan": {
+      const { marketHTML, rankDeals } = await import("./property.js");
+      const d = await api.property.market(String(a.postnr || ""), a.type || "villa");
+      const top = rankDeals(d.annoncer, d.marked, 3);
+      return { ok: true, html: marketHTML(d), openPage: "bolig",
+        text: `${d.annoncer.length} til salg i ${d.postnr}. ${top.length ? "Bedste case: " + top[0].adresse + " (score " + top[0].score + ")" : "Ingen oplagte cases."}` };
     }
     case "seo_audit": {
       const rep = await api.seo(String(a.url || ""));

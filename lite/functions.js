@@ -113,6 +113,7 @@ export async function runCalcTools(raw) {
 // ---------------- Funktionsmenu (bottom sheet i chatten) ----------------
 const TOOLS = [
   ["tegning", "📐", "Tegning", "Lav CAD-tegning i 2D/3D"],
+  ["bolig", "🏡", "Bolig", "Byggeret, tilbygning og købscases"],
   ["code", "⌨️", "Kode", "Byg hjemmesider og webprojekter"],
   ["research", "🔎", "Undersøg", "Søg på nettet med kilder"],
   ["image", "🖼️", "Billede", "Vedhæft et billede"],

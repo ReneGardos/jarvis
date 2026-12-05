@@ -142,6 +142,37 @@ async def seo_audit(body: SeoIn):
         raise HTTPException(502, f"Siden kunne ikke hentes: {type(e).__name__}") from None
 
 
+class PropertyIn(BaseModel):
+    adresse: str
+    type: str = "villa"
+
+
+@router.post("/property/analyze")
+async def property_analyze(body: PropertyIn):
+    """Boliganalyse: adresse, planregler/byggeret, egne data, handler og annoncer i postnummeret."""
+    from app.services import property as prop
+    if not 3 <= len(body.adresse) <= 200:
+        raise HTTPException(400, "Skriv en adresse, fx 'Vestergade 12, 8800 Viborg'")
+    try:
+        return await prop.analyze(body.adresse, body.type if body.type in prop.TYPES else "villa")
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from None
+    except Exception as e:  # noqa: BLE001 – netværksfejl forklares
+        raise HTTPException(502, f"Boligdata kunne ikke hentes: {type(e).__name__}") from None
+
+
+@router.get("/property/market")
+async def property_market(postnr: str, type: str = "villa"):  # noqa: A002
+    """Markedsscanning af et postnummer: annoncer, handler og m²-priser."""
+    from app.services import property as prop
+    try:
+        return await prop.market(postnr, type if type in prop.TYPES else "villa")
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Markedsdata kunne ikke hentes: {type(e).__name__}") from None
+
+
 @router.post("/research")
 async def research(body: ResearchIn, db: AsyncSession = Depends(get_db)):
     agent = AGENTS["research"]

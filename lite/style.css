@@ -754,3 +754,6 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .room-table tfoot td { border-bottom: 0; }
 .plan-rooms summary { cursor: pointer; font-size: 13px; margin-top: 8px; color: var(--muted, #9aa); }
 .content.rich { margin-top: 8px; }
+.prop-report h3, .prop-report h4 { font-size: 15px; }
+.prop-report .deal { padding: 8px 0; border-bottom: 1px solid var(--line, #2a2f3a); }
+.prop-report a { color: var(--acc, #D4AF37); }
