@@ -738,3 +738,5 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .dm-new { display: flex; flex-wrap: wrap; gap: 6px; }
 .dm-actions { display: grid; gap: 6px; margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .dash-panel.dragging { transform: none; } .dash-stage { transition: none; } }
+.biz-ask { display: flex; gap: 8px; margin: 0 0 12px; }
+.biz-ask input { flex: 1; min-width: 0; }

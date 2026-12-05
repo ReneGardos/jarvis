@@ -596,6 +596,8 @@ function bubble(m, i, conv) {
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
     if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el); }
+    const gp = e.target.closest("[data-gopage]");
+    if (gp) go(gp.dataset.gopage);
     const mm = e.target.closest("[data-mail]");
     if (mm) openMailReply(mm.dataset.mail);
     if (e.target.closest("[data-good]")) {

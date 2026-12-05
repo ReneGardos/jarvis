@@ -171,6 +171,19 @@ function refresh(fromEditor = false) {
 }
 
 // ---------------- AI → model ----------------
+/** Bruges af chatten: tegn ud fra en beskrivelse og gem som aktuel tegning. Returnerer { ok, text }. */
+export async function drawFromText(prompt) {
+  const raw = await generate([{ role: "system", content: SCHEMA }, { role: "user", content: String(prompt).slice(0, 2000) }], { temperature: 0.2, max_tokens: 2500, json: true });
+  const m = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+  if (!m.walls?.length) throw new Error("Tegningen manglede vægge – beskriv rum og mål tydeligere");
+  m.wallHeight ||= 2600; m.slab ??= true;
+  const v = validateModel(m);
+  setModel(m);
+  const e = estimate(m), b = bounds(m);
+  const dk = (n) => String(n).replace(".", ",");
+  return { ok: true, text: `Tegningen er klar: ${dk((b.w / 1000).toFixed(1))} × ${dk((b.d / 1000).toFixed(1))} m, bebygget areal ${dk(e.footprintArea)} m², tag ${dk(e.roofArea)} m², ${e.windows} vinduer og ${e.doors} døre.${v.ok ? "" : " Tjek advarslerne i Tegning."}` };
+}
+
 async function aiGenerate() {
   const prompt = $("#cadPrompt").value.trim();
   if (!prompt) return;
