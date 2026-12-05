@@ -4,7 +4,6 @@
 //  3) Lyden sendes til Groq Whisper på serveren → tekst → svar fra samme AI som chatten.
 //  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
 import * as Pulse from "./pulse.js";
-import { mountHud } from "./hud.js";
 import { mountReactor } from "./reactor.js";
 import { $, AGENTS, aiReady, esc, state, STT_API, stripActions, toast } from "./core.js";
 import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
@@ -226,7 +225,8 @@ export function renderVoice() {
     const j = $("#jorb");
     if (j && document.documentElement.dataset.theme !== "precision") {
       j.classList.add("has-core");
-      (document.documentElement.dataset.theme === "reactor" ? mountReactor : mountHud)(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: document.documentElement.dataset.theme === "reactor" ? 420 : 260, nodes: 140, mode: Pulse.pulse.state });
+      j.classList.add("reactor-core");
+      mountReactor(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 420, nodes: 140, mode: Pulse.pulse.state });
     }
   } catch (e) { console.warn("kerne:", e); }
 }

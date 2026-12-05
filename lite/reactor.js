@@ -71,7 +71,10 @@ export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, ge
     const s = (now - t0) / 1000;
     boot = Math.min(1, boot + 0.015);
     const live = getPulse?.();
-    amp += (((live?.amp) || 0) - amp) * 0.3;
+    // Uden mikrofon-lydstyrke (fx talegenkendelse i iPhone-appen) bølger kernen selv, mens der tales.
+    let a = (live?.amp) || 0;
+    if (a < 0.02 && (state === "listening" || state === "speaking")) a = (state === "speaking" ? 0.35 : 0.2) * (0.5 + 0.5 * Math.abs(Math.sin(s * 7) * Math.sin(s * 2.3 + 1)));
+    amp += (a - amp) * 0.3;
     const target = Math.min(1, cur.energy + amp * 0.9);
     energy += (target - energy) * 0.08;
     const spd = (calm() ? 0.5 : 1) * (1 + energy * 2.2);

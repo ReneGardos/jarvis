@@ -849,9 +849,9 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .jorb.has-core .core, .jorb.has-core .glow, .jorb.has-core .r1, .jorb.has-core .ticks { display: none; }
 .jorb.has-core .hud-canvas { position: relative; z-index: 1; }
 /* Reaktor: kun den nye kerne på tale-skærmen – stor, uden de gamle CSS-ringe og uden gråtone */
-[data-theme="reactor"] .jorb.has-core { width: min(92vw, 420px); height: min(92vw, 420px); }
-[data-theme="reactor"] .jorb.has-core .ring, [data-theme="reactor"] .jorb.has-core .ticks { display: none; }
-[data-theme="reactor"] .jorb.has-core.s-off { filter: brightness(.8) saturate(.8); }
+.jorb.reactor-core { width: min(92vw, 420px); height: min(92vw, 420px); }
+.jorb.reactor-core .ring, .jorb.reactor-core .ticks { display: none; }
+.jorb.reactor-core.s-off { filter: brightness(.8) saturate(.8); }
 
 /* ---------- Studio ---------- */
 .studio { position: fixed; z-index: 40; display: flex; flex-direction: column; inset: 0;
