@@ -1,4 +1,4 @@
-"""4.2 Agent-virksomheden: katalog over poster, ansæt hele firmaet med ét tryk, kommandocentral og proaktiv kørsel."""
+"""4.4 Agent-virksomheden: katalog over poster, ansæt hele firmaet med ét tryk, kommandocentral og proaktiv kørsel."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

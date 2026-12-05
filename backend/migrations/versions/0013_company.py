@@ -1,4 +1,4 @@
-"""4.2: agent-virksomhed – afdeling, autonomi og proaktiv på egne agenter.
+"""4.4: agent-virksomhed – afdeling, autonomi og proaktiv på egne agenter.
 
 Revision ID: 0013
 Idempotent.

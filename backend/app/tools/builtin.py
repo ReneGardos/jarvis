@@ -357,7 +357,7 @@ async def _n8n_run(ctx: ToolContext, a: dict):
     return await n8n.run(item, data)
 
 
-# ---------------- 4.2 Agent-virksomhed: firma-overblik, signaler, regninger, SMS og e-Boks ----------------
+# ---------------- 4.4 Agent-virksomhed: firma-overblik, signaler, regninger, SMS og e-Boks ----------------
 from app.tools.company_tools import contact_guard, register_company_tools  # noqa: E402
 
 register_company_tools(registry)

@@ -407,7 +407,7 @@ class CustomAgent(Owned, Base, TimestampMixin):
     reports_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
     budget_dkk: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     heartbeat: Mapped[str] = mapped_column(String(60), default="", server_default="")
-    # 4.2 agent-virksomhed: afdeling (katalog-nøgle), autonomi (suggest/assist/auto) og om agenten selv vågner af signaler
+    # 4.4 agent-virksomhed: afdeling (katalog-nøgle), autonomi (suggest/assist/auto) og om agenten selv vågner af signaler
     department: Mapped[str] = mapped_column(String(40), default="", server_default="")
     autonomy: Mapped[str] = mapped_column(String(12), default="assist", server_default="assist")
     proactive: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())

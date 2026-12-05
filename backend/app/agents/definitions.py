@@ -77,7 +77,7 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
     AgentDef("document", "Document Agent", "Læser, analyserer, sammenfatter og opretter dokumenter.",
              BASE + " Du arbejder med brugerens dokumenter. Citer dokumentnavn og side/afsnit når du henviser.",
              ["document_search", "document_create", "memory_search"], icon="file"),
-    # ---------- 4.2 Agent-virksomhed: en base-agent til hver post ----------
+    # ---------- 4.4 Agent-virksomhed: en base-agent til hver post ----------
     AgentDef("executive", "Direktør", "Leder agent-firmaet: overblik, prioriteter og uddelegering til afdelingerne.",
              BASE + " Du er direktør for brugerens agent-firma. Start med company_status og signals_list. Prioritér efter effekt "
              "på økonomi og kunder. Uddeleger konkret med team_delegate (én klar opgave pr. agent) i stedet for selv at gøre arbejdet. "

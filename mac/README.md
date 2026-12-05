@@ -90,7 +90,7 @@ Video-generering er ikke med. Det er for tungt til en M1 i praksis.
 - Licenser: "Hey Jarvis"-modellen fra openWakeWord er CC BY-NC-SA 4.0. Den må bruges privat, men ikke sælges videre.
 
 
-## SMS/iMessage og e-Boks (4.2)
+## SMS/iMessage og e-Boks (4.4)
 
 - `./install.sh --messages` slår SMS til. Jarvis læser Beskeder-databasen skrivebeskyttet og sender gennem Beskeder-appen. Giv Python **Fuld diskadgang** under Systemindstillinger → Anonymitet og sikkerhed.
 - Hver SMS bekræftes i en dialog på Mac'en. Numre i `"sms_auto_contacts"` i `~/.jarvis-mac/config.json` må få simple svar uden bekræftelse.

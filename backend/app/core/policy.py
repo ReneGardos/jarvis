@@ -33,7 +33,7 @@ class PolicyConfig:
     auto_allow_max: Risk = Risk.WRITE_LOCAL
     disabled_agents: set[str] = field(default_factory=set)
     disabled_tools: set[str] = field(default_factory=set)
-    # 4.2: agentens autonomi – "suggest" (alt der skriver kræver godkendelse), "assist" (standard) eller
+    # 4.4: agentens autonomi – "suggest" (alt der skriver kræver godkendelse), "assist" (standard) eller
     # "auto" (udadrettede handlinger med tool.auto_ok-vagt må ske selv). CONSEQUENTIAL/SECURITY er aldrig autonome.
     autonomy: str = "assist"
 

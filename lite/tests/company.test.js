@@ -1,4 +1,4 @@
-// 4.2: agent-virksomhed, regninger, e-Boks/SMS og de nye chat-handlinger.
+// 4.4: agent-virksomhed, regninger, e-Boks/SMS og de nye chat-handlinger.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addBill, billSummary, looksLikeBill, makeBill, parseBill, payText } from "../bills.js";

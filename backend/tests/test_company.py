@@ -1,4 +1,4 @@
-"""4.2 agent-virksomhed: katalog, signaler, proaktiv vækning, autonomi og regninger."""
+"""4.4 agent-virksomhed: katalog, signaler, proaktiv vækning, autonomi og regninger."""
 import asyncio
 import os
 from datetime import datetime, timedelta, timezone

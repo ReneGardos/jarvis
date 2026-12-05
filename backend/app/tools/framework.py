@@ -33,7 +33,7 @@ class Tool:
     handler: Callable[[ToolContext, dict], Awaitable[Any]]
     taints: bool = False               # resultatet er ubetroet (web, dokumenter)
     summary: Callable[[dict], str] | None = None
-    # 4.2: vagt for autonom udførelse (fx kendt modtager og dagsloft). Returnerer (ok, begrundelse).
+    # 4.4: vagt for autonom udførelse (fx kendt modtager og dagsloft). Returnerer (ok, begrundelse).
     auto_ok: Callable[[ToolContext, dict], Awaitable[tuple[bool, str]]] | None = None
 
     def describe(self) -> str:

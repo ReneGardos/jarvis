@@ -1,4 +1,4 @@
-"""4.2 værktøjer til agent-virksomheden: overblik over firmaet, signaler, regninger, SMS og e-Boks.
+"""4.4 værktøjer til agent-virksomheden: overblik over firmaet, signaler, regninger, SMS og e-Boks.
 
 Data om kunder, fakturaer og besøg kommer fra appens synkroniserede samlinger (sync_docs), så agenterne ser det
 samme som René. Regninger, agenterne finder (mail/e-Boks), lægges i samlingen "bills" og dukker op i appen ved næste

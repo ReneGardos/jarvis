@@ -1,4 +1,4 @@
-// 4.2: resten af Jarvis' funktioner i chatten – opgaver, hukommelse, svar på beskeder, møder, genveje, kode, udseende,
+// 4.4: resten af Jarvis' funktioner i chatten – opgaver, hukommelse, svar på beskeder, møder, genveje, kode, udseende,
 // GitHub-spejder, backup, agent-virksomheden, godkendelser, rutiner, regninger, e-Boks og SMS.
 // Samme mønster som chat-actions.js: læsning sker automatisk, alt der ændrer eller sender noget kræver et tryk på Udfør.
 import { download, esc, exportAll, save, state } from "./core.js";

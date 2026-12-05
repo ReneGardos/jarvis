@@ -228,7 +228,7 @@ def test_browser_task_is_off_by_default_and_registered():
     assert not ok and "slået fra" in err
 
 
-# ------------------------------------------------------------------ 4.2 SMS og e-Boks
+# ------------------------------------------------------------------ 4.4 SMS og e-Boks
 def test_sms_contacts_and_attributed_body():
     from jarvis_mac.actions import apple_time, norm_contact, text_from_attributed
     assert norm_contact("12 34 56 78") == "+4512345678"

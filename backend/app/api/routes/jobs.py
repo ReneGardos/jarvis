@@ -220,7 +220,7 @@ class CustomAgentIn(BaseModel):
     reports_to: int | None = None
     budget_dkk: float = Field(default=0, ge=0, le=100000)
     heartbeat: str = Field(default="", max_length=60)
-    # 4.2 agent-virksomhed
+    # 4.4 agent-virksomhed
     department: str = Field(default="", max_length=40)
     autonomy: str = Field(default="assist", pattern="^(suggest|assist|auto)$")
     proactive: bool = True
