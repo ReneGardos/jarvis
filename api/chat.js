@@ -10,9 +10,10 @@ export const config = { runtime: "edge" };
 
 // Model-niveauer. Hvert niveau er en prioriteret liste – serveren bruger den første, kontoen har adgang til.
 export const TIERS = {
-  reasoning: ["openai/gpt-oss-120b"],                                            // planlægning, svære opgaver, QA
+  // Hver liste slutter med modeller, der har deres EGEN kvote hos Groq – så en travl/opbrugt model ikke giver fejl i chatten.
+  reasoning: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"], // chat, planlægning, QA
   fast: ["openai/gpt-oss-20b", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],    // korte svar, klassifikation
-  code: ["openai/gpt-oss-120b"],                                                 // kode
+  code: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"],  // kode
   vision: [                                                                      // billeder (foto→CAD m.m.)
     "meta-llama/llama-4-scout-17b-16e-instruct",
     "meta-llama/llama-4-maverick-17b-128e-instruct",
@@ -31,7 +32,18 @@ export function pickCandidates({ tier, model, images }) {
   return TIERS[tier] && tier !== "vision" ? TIERS[tier] : TIERS.reasoning;
 }
 
-const RETRYABLE = /model_not_found|does not exist|do not have access|decommission|not available|not found|over capacity|rate_limit/i;
+const RETRYABLE = /model_not_found|does not exist|do not have access|decommission|not available|not found|over capacity|rate_limit|tokens per minute|request too large|context_length|reduce the length|reasoning_effort|unsupported|not supported/i;
+const isGptOss = (m) => /gpt-oss/.test(m);
+const EFFORTS = new Set(["low", "medium", "high"]);
+
+/** Bygger forespørgslen til Groq. gpt-oss er "tænkende" modeller: tankerne tæller med i token-loftet,
+ *  så vi styrer tænkeniveauet (lavt som standard i chatten), ellers kan svaret blive afkortet eller tomt. */
+export function groqPayload(model, { messages, temperature, max_tokens, json, effort }) {
+  const p = { model, messages, temperature, max_tokens, stream: true };
+  if (json) p.response_format = { type: "json_object" };
+  if (isGptOss(model)) p.reasoning_effort = EFFORTS.has(effort) ? effort : "low";
+  return p;
+}
 
 export default async function handler(req) {
   const g = gate(req);
@@ -56,9 +68,10 @@ export default async function handler(req) {
   const temperature = clamp(body.temperature, 0, 1.5, 0.4);
   const max_tokens = Math.round(clamp(body.max_tokens, 1, LIMITS.maxTokens, 1500));
 
+  const effort = typeof body.effort === "string" ? body.effort : undefined;
   let up = null, lastErr = "", lastStatus = 502, used = "";
   for (const model of candidates) {
-    const payload = { model, messages: v.messages, temperature, max_tokens, stream: true, ...(body.json === true ? { response_format: { type: "json_object" } } : {}) };
+    const payload = groqPayload(model, { messages: v.messages, temperature, max_tokens, json: body.json === true, effort });
     let res;
     try {
       res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -66,17 +79,23 @@ export default async function handler(req) {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_KEY}` },
         body: JSON.stringify(payload),
       });
-    } catch { return json({ error: "Kunne ikke nå AI-udbyderen" }, 502, cors); }
+    } catch { lastErr = "Kunne ikke nå AI-udbyderen"; lastStatus = 502; continue; }   // prøv næste model
     if (res.ok && res.body) { up = res; used = model; break; }
     lastErr = await res.text().catch(() => ""); lastStatus = res.status;
-    if (!RETRYABLE.test(lastErr) && res.status !== 429 && res.status < 500) break; // fejl der ikke løses af en anden model
+    // 429 (kvote), 413 (for stor til modellens minutkvote) og 5xx løses ofte af en anden model
+    if (!RETRYABLE.test(lastErr) && res.status !== 429 && res.status !== 413 && res.status < 500) break;
   }
-  if (!up) return json({ error: "AI-udbyderen svarede med en fejl", status: lastStatus, detail: lastErr.slice(0, 300) }, 502, cors);
+  if (!up) {
+    const busy = lastStatus === 429 || /rate_limit|tokens per minute/i.test(lastErr);
+    return json({ error: busy ? "AI'en er travl lige nu – prøv igen om et øjeblik" : "AI-udbyderen svarede med en fejl", code: busy ? "busy" : "upstream", status: lastStatus, detail: lastErr.slice(0, 300) }, busy ? 429 : 502, cors);
+  }
 
-  // Groq streamer OpenAI-SSE (data: {choices:[{delta:{content}}]}) → simpel {text}-SSE til appen
+  // Groq streamer OpenAI-SSE → simple hændelser til appen:
+  //   {text}  svartekst · {think} modellens tankegang (vises foldet) · {done:{finish,model}} · {error}
+  // Tankerne sender også liv til appen, så dens vagthund ikke afbryder, mens modellen tænker.
   const stream = new ReadableStream({
     async start(controller) {
-      const reader = up.body.getReader(); const dec = new TextDecoder(); const enc = new TextEncoder(); let buf = "";
+      const reader = up.body.getReader(); const dec = new TextDecoder(); const enc = new TextEncoder(); let buf = "", finish = "";
       const send = (o) => controller.enqueue(enc.encode("data: " + JSON.stringify(o) + "\n\n"));
       try {
         while (true) {
@@ -89,12 +108,18 @@ export default async function handler(req) {
             if (!line.startsWith("data:")) continue;
             const d = line.slice(5).trim();
             if (!d || d === "[DONE]") continue;
-            try { const j = JSON.parse(d); const t = j.choices?.[0]?.delta?.content || ""; if (t) send({ text: t }); } catch {}
+            let j; try { j = JSON.parse(d); } catch { continue; }
+            if (j.error) { send({ error: String(j.error.message || j.error).slice(0, 300) }); continue; }
+            const c = j.choices?.[0]; if (!c) continue;
+            const r = c.delta?.reasoning; if (r) send({ think: r });
+            const t = c.delta?.content || ""; if (t) send({ text: t });
+            if (c.finish_reason) finish = c.finish_reason;
           }
         }
+        send({ done: { finish: finish || "stop", model: used } });
       } catch { send({ error: "Forbindelsen til AI-udbyderen blev afbrudt" }); }
       finally { controller.enqueue(enc.encode("data: [DONE]\n\n")); controller.close(); }
     },
   });
-  return new Response(stream, { status: 200, headers: { ...cors, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Jarvis-Model": used } });
+  return new Response(stream, { status: 200, headers: { ...cors, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Jarvis-Model": used, "Access-Control-Expose-Headers": "X-Jarvis-Model" } });
 }

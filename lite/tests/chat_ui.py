@@ -1,0 +1,117 @@
+"""Browsertest af chatten (Playwright). Appen serveres direkte fra disken via page.route – ingen server –
+og AI-serveren er falsk, så testen hverken bruger netværk eller rigtige nøgler.
+
+Kør:  python lite/tests/chat_ui.py [mappe-til-skærmbilleder]
+Tjekker: svar streames og vises med tabel/kode/tankegang/forslag, fejl giver "Prøv igen" (og virker),
+afkortede svar giver "Fortsæt" (og forlænger samme svar), og der er ingen JavaScript-fejl.
+"""
+import asyncio, json, mimetypes, pathlib, sys
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+BASE = "http://jarvis.test/"
+ANSWER = ("Her er en **oversigt** over U-værdier ved tilbygning:\n\n| Bygningsdel | Krav (W/m²K) |\n|---|--:|\n| Ydervæg | 0,18 |\n| Tag | 0,12 |\n\n"
+          "> Kravene står i BR18.\n\n```js\nconst u = 1 / (rsi + d / lambda + rse); // samlet\n```\n\n1. Tjek isoleringstykkelse\n2. Beregn med værktøjet\n\n"
+          "Forslag: Hvad med vinduer? | Beregn U-værdi for min væg | Lav en materialeliste")
+
+
+def sse(events):
+    return "".join("data: " + json.dumps(e) + "\n\n" for e in events) + "data: [DONE]\n\n"
+
+
+async def serve(route):
+    path = route.request.url[len(BASE):].split("?")[0] or "index.html"
+    f = ROOT / path
+    if not f.is_file():
+        return await route.fulfill(status=404, body="")
+    ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
+    if f.suffix in (".js", ".mjs"):
+        ctype = "text/javascript"
+    await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
+
+
+async def run(browser, name, viewport, mobile):
+    ctx = await browser.new_context(viewport=viewport, device_scale_factor=2, service_workers="block",
+                                    user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile" if mobile else None)
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    state = {"mode": "ok", "calls": 0}
+
+    async def chat(route):
+        body = json.loads(route.request.post_data or "{}")
+        h = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
+        if body.get("json"):                       # hukommelse/læring i baggrunden
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
+        state["calls"] += 1
+        if state["mode"] == "busy":
+            return await route.fulfill(status=429, headers={"content-type": "application/json", "access-control-allow-origin": "*"},
+                                       body=json.dumps({"error": "travl", "code": "busy", "retryAfter": 0}))
+        if state["mode"] == "length":
+            return await route.fulfill(status=200, headers=h, body=sse([{"think": "Brugeren vil vide noget om tag."}, {"text": "Et sadeltag består af spær, lægter og"},
+                                                                        {"done": {"finish": "length", "model": "openai/gpt-oss-120b"}}]))
+        if state["mode"] == "cont":
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": "tagsten.\n\nForslag: Mere? | Pris? | Tegn det"}, {"done": {"finish": "stop"}}]))
+        await route.fulfill(status=200, headers=h, body=sse([{"think": "Brugeren spørger om U-værdier. Jeg giver en tabel."}, {"text": ANSWER},
+                                                             {"done": {"finish": "stop", "model": "openai/gpt-oss-120b"}}]))
+
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/chat" not in r.request.url else r.fallback())
+    await page.route(BASE + "**", serve)
+    await page.route("**/api/chat", chat)
+    await page.goto(BASE + "index.html")
+    await page.wait_for_selector("[data-tab=chat]")
+    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
+    await page.wait_for_selector("#composer")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-1-tom.png"))
+
+    async def send(text):
+        await page.fill("#input", text)
+        await page.evaluate("document.querySelector('#composer').requestSubmit()")
+
+    # 1) Normalt svar
+    await send("Hvad er kravene til U-værdi ved tilbygning?")
+    await page.wait_for_selector("#chat .followups .starter")
+    html = await page.inner_html("#chat")
+    for need in ["<table>", "codeblock", "hl-k", "blockquote", "Tankegang", "Beregn U-værdi for min væg"]:
+        assert need in html, f"mangler {need}"
+    assert "Forslag:" not in await page.inner_text("#chat .msg.bot .content")
+    if SHOTS:
+        await page.screenshot(path=str(SHOTS / f"{name}-2-svar.png"))
+        await page.screenshot(path=str(SHOTS / f"{name}-2-svar-hele.png"), full_page=True)
+
+    # 2) Travl server → fejlkort med "Prøv igen", som virker
+    state["mode"] = "busy"
+    await send("Prøv en gang til")
+    await page.wait_for_selector("#chat .errcard [data-retry]", timeout=15000)
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-3-fejl.png"))
+    state["mode"] = "ok"
+    await page.click("#chat .errcard [data-retry]")
+    await page.wait_for_function("document.querySelectorAll('#chat .errcard').length === 0 && document.querySelectorAll('#chat .followups').length === 1")
+
+    # 3) Afkortet svar → "Fortsæt" forlænger samme svar
+    state["mode"] = "length"
+    await send("Hvad består et sadeltag af?")
+    await page.wait_for_selector("#chat .contcard [data-continue]")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-4-afkortet.png"))
+    state["mode"] = "cont"
+    await page.click("#chat .contcard [data-continue]")
+    await page.wait_for_function("!document.querySelector('#chat .contcard')")
+    last = await page.inner_text("#chat .msg.bot:last-of-type .content")
+    assert "lægter og tagsten." in last, last
+
+    assert not errors, errors
+    print(f"{name}: OK ({state['calls']} chatkald)")
+    await ctx.close()
+
+
+async def main():
+    async with async_playwright() as p:
+        import os
+        browser = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        await run(browser, "mobil", {"width": 390, "height": 844}, True)
+        await run(browser, "computer", {"width": 1280, "height": 860}, False)
+        await browser.close()
+
+
+asyncio.run(main())

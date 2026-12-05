@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.10 – Ny chat (app v68)
+
+**Færre fejl**
+- **Serveren skifter selv model**, når en model er travl eller har brugt sin minutkvote (429/413) – før gav det fejl, fordi chatten kun havde én model at falde tilbage på.
+- **Tænkende model styres:** gpt-oss får et fast tænkeniveau, så tankerne ikke spiser hele svaret (afkortede eller tomme svar).
+- **Prøver automatisk igen** ved netværksfejl og travl server, før du ser en fejl. Fejl vises som et kort med **Prøv igen** – og fejlbeskeder sendes ikke længere med i samtalen til AI'en.
+- **Stop-knappen** beholder det, der allerede er skrevet (før blev det til en fejlbesked).
+- **Hukommelse og læring kører i baggrunden** og blokerer ikke længere næste besked eller send-knappen (send kunne før blive til "stop").
+
+**Nyt look og mere avanceret**
+- Svar i fuld bredde med afsender, model og tid; rolige brugerbobler; skrivefelt som ét kort med værktøjslinje.
+- **Tankegang** vises live og kan foldes ud. **Fortsæt** når et svar er afkortet eller stoppet.
+- **Tænk grundigt**-knap (dybere svar) og **Søg**-knap (svar med kilder) direkte i skrivefeltet.
+- **Vedhæft filer** (tekst, CSV, kode m.m.) og billeder – også med træk og slip eller indsæt.
+- Kodeblokke med farver, sprog og **Kopiér**; rigtige tabeller, citater og opgavelister; klikbare kilder.
+- Følger kun med ned, når du er i bunden (så du kan læse i ro), og en knap bringer dig tilbage.
+
 ## 3.9 – Tegning i chatten og boliganalyse
 
 - **Ny planmotor:** Bed Jarvis om en plantegning, så vises den direkte i chatten. AI'en beskriver kun rummene. Motoren laver selv planløsningen med lukkede ydervægge, en gang, døre med slagbuer, vinduer (ca. 10 % glas i beboelsesrum), terrassedøre, kædemål, m² pr. rum og møbler. Tryk på tegningen for fuld skærm. Hent den som SVG eller DXF, eller åbn den i Tegning med 3D, facader og IFC.
