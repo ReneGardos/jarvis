@@ -1,5 +1,32 @@
 # Changelog
 
+## 4.1 – Rengøringsfirma, agent-team, GitHub-funktioner og menu du selv indretter
+
+- **Rengøring (Firma):**
+  - Nye faner: Ugeplan, Faste aftaler, Løn & DB.
+  - Faste aftaler (hver uge, hver 14. dag eller hver måned, timepris eller fast månedspris, nøgle- og adgangsnoter) lægger selv besøgene ind uden dubletter.
+  - Ugeplanen viser besøg pr. medarbejder og advarer om over 8 timer på en dag, over 37 timer på en uge, overlap og besøg uden medarbejder. Den kan fordele besøg automatisk.
+  - Dagens rute med Google Maps.
+  - Start/stop-tidsregistrering på besøg (faktiske timer).
+  - Løn (timer × timeløn + 12,5 % feriepenge) og dækningsbidrag pr. kunde med advarsel under 30 %.
+  - Fakturér hele måneden med ét tryk. Faste aftaler bliver én månedslinje.
+  - Det hele kan også bruges fra chatten.
+- **Agent-team (mønster fra paperclip):** Agenter → Team.
+  - Roller, mål og leder. Træk et kort over på et andet for at ændre leder.
+  - Månedsbudget, der stopper agenten, når det er brugt.
+  - Fast tjek-ind via rutiner og skabeloner (Direktør, Boligjæger, Rengøringsplanlægger, Bogholder, Marketing, Researcher).
+  - Lederen kan uddelegere med `team_delegate`, og serveren kører de uddelegerede opgaver.
+- **Smartere agenter:** De laver en plan før de går i gang, og planen vises som missionsliste (mønster fra AFlow). De husker også, hvordan lignende opgaver blev løst, og bruger det næste gang (mønster fra agent-zero).
+- **n8n:** Rutiner → n8n-workflows. Webhooks gemmes krypteret og vises forkortet. Workflows kan startes fra chatten eller af agenter efter godkendelse.
+- **browser-use på Mac'en:** `browser_task` lader en AI klare en opgave i en separat browser med lokal model. Den er slået fra som standard (`mac/install.sh --browser`), spørger altid på Mac'en og afviser køb og adgangskoder.
+- **Rettet: "Rate limit reached …" fra Groq.**
+  - Hver gratis Groq-model har sit eget loft på 8.000 tokens i minuttet. Chatten skifter nu automatisk mellem GPT-OSS 120B, Qwen 3.8 27B og GPT-OSS 20B og husker, hvilke modeller der lige har travlt.
+  - Er alle travle, venter den op til 8 sekunder og prøver igen. Ellers vises en kort dansk besked med ventetid i stedet for den rå fejl.
+  - Gemini kan sættes ind som gratis reserve (`GEMINI_KEY` på Vercel).
+  - Serverens agenter skifter også model ved 429.
+  - Værktøjsteksten sendes nu kun med for de emner, samtalen handler om. Det sparer op til ca. 840 tokens pr. besked.
+- **Menuen "Mere" og bundlinjen:** Tryk "Tilpas menu". Træk værktøjer rundt og mellem kategorier, skjul og gendan dem, og lav egne genveje (spørg Jarvis, åbn et link eller en af dine sider). Vælg selv de 3 knapper i bundlinjen. Indretningen huskes.
+
 ## 4.0 – Levende Jarvis (5. december 2026, app v68)
 
 - **Siden kommer op, mens du skriver:** Bed Jarvis i chatten om en side, et overblik, en plan eller et dashboard. Siden bygger sig op blok for blok i **Studio**, mens svaret streamer: ved siden af chatten på computer og iPad, som et panel der glider op på telefonen. Samme titel opdaterer siden.

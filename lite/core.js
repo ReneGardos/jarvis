@@ -221,7 +221,12 @@ async function hostedGenerate(messages, { onToken, temperature = 0.4, max_tokens
       body: JSON.stringify({ messages, temperature, max_tokens, json, ...(tier ? { tier } : {}) }), signal: ctrl.signal });
     if (!res.ok || !res.body) {
       let msg = "Serveren svarede " + res.status;
-      try { const e = await res.json(); msg = e.detail || e.error || msg; } catch {}
+      try {
+        const e = await res.json();
+        // Vis serverens danske besked – aldrig rå udbyder-JSON (organisations-id, opgraderingslinks osv.)
+        msg = e.error || msg;
+        if (e.detail && !/rate.?limit|org_|upgrade/i.test(e.detail) && res.status !== 429) msg += ` (${String(e.detail).replace(/[{}"]/g, "").slice(0, 120)})`;
+      } catch {}
       throw new Error(msg);
     }
     const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "", full = "";

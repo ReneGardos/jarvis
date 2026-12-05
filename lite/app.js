@@ -23,7 +23,7 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
-import { CONTROL_HELP, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -84,7 +84,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = ["know", "tasks", "more", "tegning", "bolig", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
+  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -106,6 +106,7 @@ function enterView(t) {
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
+  if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
   if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
@@ -142,6 +143,7 @@ function toggleSheet(open) {
 function applySheetPermissions() {
   const owner = isOwner();
   $$("#sheet [data-tool]").forEach((b) => {
+    if (b.dataset.custom) return b.classList.remove("hidden");           // egne genveje
     const id = b.dataset.tool;
     const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
@@ -415,7 +417,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); onStatus?.(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   onStatus?.("Skriver svar…");
-  extra = [extra, CONTROL_HELP, "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem)."].filter(Boolean).join("\n\n");
+  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem)."].filter(Boolean).join("\n\n");
   const { messages, sources } = buildContext(agent, text, history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
@@ -594,7 +596,8 @@ async function runCtl(m, j, actions, el) {
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
         seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
         search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
-        get: (path) => srvApi(path) } });
+        get: (path) => srvApi(path),
+        post: (path, body) => srvApi(path, { method: "POST", body }) } });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -1204,6 +1207,7 @@ document.addEventListener("click", (e) => {
       saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
     }
   } catch (e) { console.warn("native:", e); }
+  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); } }); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   initManagerUI({ go });
   initStudio({ go });

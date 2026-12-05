@@ -48,6 +48,13 @@ export const ACTIONS = {
   property_market: { label: "Boligmarked", auto: true, server: true },
   property_lookup: { label: "Adresse-analyse", auto: true, server: true },
   deal_calc: { label: "Købscase", auto: true },
+  agreement_create: { label: "Fast aftale", auto: false },
+  week_plan: { label: "Ugeplan", auto: true },
+  week_assign: { label: "Fordel besøg", auto: false },
+  route_day: { label: "Dagens rute", auto: true },
+  payroll: { label: "Løn & dækningsbidrag", auto: true },
+  invoice_month: { label: "Fakturér måneden", auto: false },
+  n8n_run: { label: "Start n8n-workflow", auto: false, server: true },
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -63,20 +70,51 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
-{"tool":"seo_audit","url":"https://…"} ·
+{"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
 Bolig: {"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
 {"tool":"property_lookup","adresse":"…","grund":800,"areal":140} (lokalplan, bebyggelsesprocent, hvor meget der må bygges til, markedet) ·
-{"tool":"deal_calc","koebspris":2400000,"boligareal":120,"m2pris":21000,"tilbyg_m2":30,"tilbyg_pris_m2":25000,"renovering":200000,"maaneder":12,"rente_pct":4.5,"beboer":false} (regn købscase: køb → byg → sælg; spørg efter tal du mangler) · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
+{"tool":"deal_calc","koebspris":2400000,"boligareal":120,"m2pris":21000,"tilbyg_m2":30,"tilbyg_pris_m2":25000,"renovering":200000,"maaneder":12,"rente_pct":4.5,"beboer":false} (regn købscase: køb → byg → sælg; spørg efter tal du mangler) ·
 {"tool":"drawing_create","navn":"Parcelhus","rum":[{"navn":"Entré"},{"navn":"Køkken-alrum","m2":40},{"navn":"Stue","m2":28},{"navn":"Soveværelse","m2":14},{"navn":"Værelse","antal":2},{"navn":"Bad","m2":8},{"navn":"Bryggers"},{"navn":"Toilet"}],"bredde":"(valgfri, m)","dybde":"(valgfri, m)","tag":"gable|hip|mono|flat","haeldning":25} (plantegning: vises direkte i chatten; ved rettelser – send hele rumlisten igen med ændringerne) ·
 Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
 {"tool":"job_create","kunde":"…","dato":"YYYY-MM-DD","timer":3,"beskrivelse":"…","medarbejder":"…"} · {"tool":"job_status","beskrivelse":"…","status":"planlagt|udført|faktureret"} ·
 {"tool":"invoice_create","kunde":"…","linjer":[{"tekst":"…","antal":2,"pris":450}]} (pris ekskl. moms – spørg hvis du ikke kender den) ·
 {"tool":"invoice_from_jobs","kunde":"…","timepris":450} · {"tool":"invoice_send","nr":1003,"to":"(valgfri – ellers kundens e-mail)","text":"(valgfri hilsen)"} ·
+Rengøring: {"tool":"agreement_create","kunde":"…","frekvens":"ugentlig|14dage|maanedlig","ugedag":"mandag","tid":"08:00","timer":2.5,"medarbejder":"(valgfri)","pris_type":"time|fast","pris":400,"noter":"adgang/nøgle"} (fast aftale – laver selv besøgene) ·
+{"tool":"week_plan","dato":"YYYY-MM-DD (valgfri)"} · {"tool":"week_assign","dato":"…"} (fordel ikke-fordelte besøg) · {"tool":"route_day","dato":"YYYY-MM-DD","medarbejder":"(valgfri)"} ·
+{"tool":"payroll","fra":"YYYY-MM-DD","til":"YYYY-MM-DD"} (løn og dækningsbidrag pr. kunde) · {"tool":"invoice_month","maaned":"YYYY-MM"} (fakturér alle udførte besøg) ·
+{"tool":"n8n_run","workflow":"navn","data":{…}} (start et af brugerens n8n-workflows) ·
 {"tool":"company_set","navn":"Success Cleaning ApS","adresse":"…","cvr":"…","tlf":"…","email":"…","bank":"Reg. … konto …","frist":8} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
 Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
 
 
+
+// Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
+const GROUP_OF_LINE = [
+  [/property_|deal_calc/, "bolig"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
+  [/customer_create|job_create|job_status|invoice_|company_set|employee_create/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
+  [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
+];
+const GROUP_WORDS = {
+  bolig: /bolig|hus\b|huse|lejlighed|købscase|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
+  tegning: /tegn|plantegning|grundplan|rum\b|værelse|stue|køkken|cad|skitse|planløsning|dxf/i,
+  rengoering: /rengør|aftale|ugeplan|rute|løn|besøg|vagt|medarbejder|timer/i,
+  firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning/i,
+  mail: /mail|e-mail|indbakke|svar på|skriv til/i, mac: /mac\b|computer|skærm|lys|lyden|musik|home assistant|åbn app|genvej/i,
+  n8n: /n8n|workflow/i, web: /seo|hjemmeside|google|søg|nyhed|pris|i dag|aktuel/i,
+};
+const _helpLines = CONTROL_HELP.split("\n");
+const _lineGroup = (ln) => (GROUP_OF_LINE.find(([re]) => re.test(ln)) || [null, "core"])[1];
+
+/** Værktøjsteksten til netop denne samtale: kerne + de grupper der nævnes i beskeden eller de seneste beskeder. Ren funktion. */
+export function controlHelpFor(text = "", recent = []) {
+  const hay = [text, ...recent.slice(-4)].join("\n");
+  const want = new Set(["core", ...Object.entries(GROUP_WORDS).filter(([, re]) => re.test(hay)).map(([g]) => g)]);
+  if (want.has("rengoering")) want.add("firma");
+  const lines = _helpLines.filter((ln) => want.has(_lineGroup(ln)));
+  const skipped = Object.keys(GROUP_WORDS).filter((g) => !want.has(g));
+  return lines.join("\n") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
+}
 
 /** Finder handlinger i et svar (kun kendte værktøjer). Ren funktion. */
 export function parseControl(text) {
@@ -115,6 +153,11 @@ export function describe(a) {
     case "firma_overview": return a.kunde || "hele firmaet";
     case "drawing_create": return a.navn || (a.rum ? `${a.rum.length} rum` : a.beskrivelse || "");
     case "web_search": return a.q || "";
+    case "agreement_create": return [a.kunde, a.frekvens, a.ugedag, a.tid].filter(Boolean).join(" · ");
+    case "week_plan": case "week_assign": case "route_day": return [a.dato, a.medarbejder].filter(Boolean).join(" · ") || "denne uge";
+    case "payroll": return [a.fra, a.til].filter(Boolean).join(" – ") || "denne måned";
+    case "invoice_month": return a.maaned || "";
+    case "n8n_run": return a.workflow || "";
     case "property_screen": return [a.region || "Hele landet", a.kategori].filter(Boolean).join(" · ");
     case "property_market": return [a.omraade, a.kategori].filter(Boolean).join(" · ");
     case "property_lookup": return a.adresse || "";
@@ -238,6 +281,38 @@ export async function runControl(a, deps) {
       const src = (r.sources || []).slice(0, 5);
       return { ok: true, text: (r.answer || "Fandt disse kilder:").slice(0, 1500),
         html: src.length ? `<ol class="src-list">${src.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join("")}</ol>` : "" };
+    }
+    case "agreement_create": case "week_plan": case "week_assign": case "route_day": case "payroll": case "invoice_month": {
+      const C = await import("./clean-ops.js");
+      const b = C.ensure(state.business ||= { customers: [], employees: [], jobs: [], invoices: [] });
+      const today = C.iso(new Date()), dato = /^\d{4}-\d{2}-\d{2}$/.test(a.dato || "") ? a.dato : today;
+      const kr = (n) => Math.round(n).toLocaleString("da-DK") + " kr";
+      if (a.tool === "agreement_create") {
+        const r = C.addAgreement(b, a); const n = C.generateJobs(b, today, C.addDays(today, 27)); save("business");
+        return { ok: true, text: `Fast aftale med ${r.customer.navn}: ${C.FREKVENS[r.agreement.frekvens].navn.toLowerCase()}, ${C.DAGE[r.agreement.ugedag].toLowerCase()} kl. ${r.agreement.tid}, ${r.agreement.timer} t. ${n} besøg lagt ind de næste 4 uger.`, openPage: "firma" };
+      }
+      if (a.tool === "week_assign") { const n = C.autoAssign(b, dato); save("business"); return { ok: true, text: n ? `${n} besøg fordelt på medarbejderne.` : "Der var ingen besøg at fordele (eller ingen ledig tid).", openPage: "firma" }; }
+      if (a.tool === "week_plan") {
+        C.generateJobs(b, C.monday(dato), C.addDays(C.monday(dato), 6)); save("business");
+        const p = C.weekPlan(b, dato);
+        return { ok: true, text: `Uge fra ${p.start}: ${p.timer_i_alt} timer.\n${p.people.map((x) => `${x.navn}: ${x.uge} t`).join(" · ") || "Ingen medarbejdere"}${p.advarsler.length ? "\n⚠ " + p.advarsler.join("\n⚠ ") : "\nIngen konflikter."}`, openPage: "firma" };
+      }
+      if (a.tool === "route_day") {
+        const r = C.route(b, dato, a.medarbejder || "");
+        return { ok: true, text: r.stops.length ? `${r.dato}: ${r.stops.length} besøg, ${r.timer} t\n${r.stops.map((x) => `${x.tid} ${x.kunde} – ${x.adresse || "ingen adresse"}${x.noter ? " (" + x.noter + ")" : ""}`).join("\n")}` : `Ingen besøg ${r.dato}.`,
+          html: r.maps ? `<a class="btn sub sm" href="${esc(r.maps)}" target="_blank" rel="noopener">Åbn ruten i Google Maps</a>` : "" };
+      }
+      if (a.tool === "payroll") {
+        const fra = a.fra || `${today.slice(0, 7)}-01`, til = a.til || today;
+        const p = C.payroll(b, fra, til), d = C.customerProfit(b, fra, til);
+        return { ok: true, text: `Løn ${fra}–${til}: ${kr(p.i_alt)} (${p.timer} t inkl. ${p.tillaeg_pct} % feriepenge)\n${p.rows.map((r) => `${r.navn}: ${r.timer} t = ${kr(r.i_alt)}`).join("\n")}\nDækningsbidrag: ${kr(d.db)}${d.db_pct != null ? ` (${d.db_pct} %)` : ""}${d.lav.length ? `\n⚠ Lavt DB: ${d.lav.join(", ")}` : ""}`, openPage: "firma" };
+      }
+      const r = C.invoiceMonth(b, a.maaned || today.slice(0, 7)); save("business");
+      return { ok: true, text: r.length ? `${r.length} fakturaer oprettet som kladder:\n${r.map((x) => `#${x.nr} ${x.kunde} ${kr(x.total)} inkl. moms`).join("\n")}` : "Ingen udførte besøg at fakturere i måneden.", openPage: "firma" };
+    }
+    case "n8n_run": {
+      const r = await api.post("/api/n8n/run", { name: String(a.workflow || ""), data: a.data && typeof a.data === "object" ? a.data : {} });
+      return { ok: !!r.ok, text: `n8n "${a.workflow}": ${r.ok ? "kørt" : "fejlede"} (HTTP ${r.status})${r.svar ? "\n" + (typeof r.svar === "string" ? r.svar : JSON.stringify(r.svar)).slice(0, 400) : ""}` };
     }
     case "property_screen": {
       const B = await import("./bolig.js");

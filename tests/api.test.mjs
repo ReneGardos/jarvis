@@ -147,3 +147,62 @@ test("stt: for lidt lyd giver tom tekst uden Groq-kald", async () => {
   assert.deepEqual(await r.json(), { text: "" });
   assert.equal(calls.length, 0);
 });
+
+import { retryAfterSeconds, orderByCooldown, _resetCooldown } from "../api/chat.js";
+const limited = (s = "6.0525") => new Response(`{"error":{"message":"Rate limit reached for model openai/gpt-oss-120b … Please try again in ${s}s.","type":"tokens","code":"rate_limit_exceeded"}}`, { status: 429 });
+
+test("rate limit: ventetid læses fra Groqs besked og Retry-After", () => {
+  assert.equal(retryAfterSeconds("Please try again in 6.0525s."), 6.0525);
+  assert.equal(retryAfterSeconds("Please try again in 1m2.5s."), 62.5);
+  assert.equal(retryAfterSeconds("try again in 450ms"), 0.45);
+  assert.equal(retryAfterSeconds("", "3"), 3);
+});
+
+test("rate limit: skifter til næste model, og husker hvem der har travlt", async () => {
+  _resetCooldown();
+  fakeGroq((url, init) => (JSON.parse(init.body).model === "openai/gpt-oss-120b" ? limited() : sse(["ok"])));
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-jarvis-model"), TIERS.reasoning[1]);
+  // næste kald springer den travle model over fra start
+  calls = [];
+  await chat(post({ messages: [{ role: "user", content: "igen" }] }, { ip: "9.9.9.9" }));
+  assert.equal(JSON.parse(calls[0].body).model, TIERS.reasoning[1]);
+  assert.deepEqual(orderByCooldown(TIERS.reasoning).slice(-1), ["openai/gpt-oss-120b"]);
+  _resetCooldown();
+});
+
+test("rate limit: alle travle → venlig dansk besked med Retry-After (ingen rå Groq-fejl)", async () => {
+  _resetCooldown();
+  fakeGroq(() => limited("30"));
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get("retry-after"), "30");
+  const j = await r.json();
+  assert.match(j.error, /travle lige nu – prøv igen om 30 sekunder/);
+  assert.doesNotMatch(JSON.stringify(j), /org_|Upgrade/);
+  assert.equal(calls.length, TIERS.reasoning.length);       // ingen vente-runde når ventetiden er lang
+  _resetCooldown();
+});
+
+test("rate limit: kort ventetid → venter og prøver igen", async () => {
+  _resetCooldown();
+  let n = 0;
+  fakeGroq(() => (++n <= TIERS.reasoning.length ? limited("0.2") : sse(["efter pause"])));
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /efter pause/);
+  _resetCooldown();
+});
+
+test("rate limit: Gemini bruges som reserve, når nøglen er sat", async () => {
+  _resetCooldown();
+  process.env.GEMINI_KEY = "g-test";
+  fakeGroq((url) => (String(url).includes("generativelanguage") ? sse(["fra gemini"]) : limited("40")));
+  const r = await chat(post({ messages: [{ role: "user", content: "hej" }] }));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-jarvis-model"), "gemini:gemini-flash-latest");
+  const g = calls.find((c) => String(c.url).includes("generativelanguage"));
+  assert.ok(g);
+  delete process.env.GEMINI_KEY; _resetCooldown();
+});

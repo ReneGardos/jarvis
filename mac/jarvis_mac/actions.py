@@ -347,12 +347,20 @@ def generate_image(a, ctx):
     return comfy.generate(a, ctx.cfg)
 
 
+def browser_task(a, ctx):
+    from jarvis_mac import browseruse
+    try:
+        return browseruse.run(a, ctx.cfg, lambda text: confirm_dialog(ctx, text, 90))
+    except browseruse.BrowserTaskError as e:
+        raise ActionError(str(e)) from e
+
+
 HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "look": look, "frontmost": frontmost, "list_apps": list_apps, "battery": battery, "notify": notify, "say": say,
     "open_url": open_url, "open_app": open_app, "volume": volume, "media": media, "clipboard_read": clipboard_read,
     "clipboard_write": clipboard_write, "list_dir": list_dir, "read_file": read_file, "type_text": type_text,
     "hotkey": hotkey, "run_shortcut": run_shortcut, "generate_image": generate_image, "shell": shell,
-    "ha_states": ha_states, "ha_service": ha_service,
+    "ha_states": ha_states, "ha_service": ha_service, "browser_task": browser_task,
 }
 
 
