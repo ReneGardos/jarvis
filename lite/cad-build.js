@@ -77,7 +77,7 @@ export function applyBuild(m, build) {
 
 // ---------------- Lag i plantegningen ----------------
 /** Hvilken side af en ydervæg vender ud? +1 = venstre normal (nx,ny) peger væk fra bygningens midte. */
-function outwardSign(w, m) {
+export function outwardSign(w, m) {
   const b = bounds(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   const g = wallGeom(w), mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
   return (mx - cx) * g.nx + (my - cy) * g.ny >= 0 ? 1 : -1;
@@ -135,9 +135,9 @@ const fmt = (l) => (/\d/.test(l.navn) || l.kind === "membrane" ? esc(l.navn) : `
  * Detaljesnit på tværs af rygningen: fundament, terrændæk, vægge med lag, loft, spær, tagdækning, udhæng,
  * isoleringstykkelser og U-værdier. Returnerer SVG-tekst.
  */
-export function detailSectionSVG(m, { title = "Snit A-A" } = {}) {
+export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.5 } = {}) {
   const build = { ...DEFAULT_BUILD, ...(m.build || {}) };
-  const s = section(m); // vinkelret på rygningen
+  const s = section(m, axis, frac); // standard: vinkelret på rygningen gennem midten
   const H = m.wallHeight || 2600, roof = m.roof || { type: "gable", pitch: 30 };
   const extCuts = s.cuts.filter((c) => c.th >= 200).sort((a, b) => a.u - b.u);
   const intCuts = s.cuts.filter((c) => c.th < 200);
@@ -148,6 +148,8 @@ export function detailSectionSVG(m, { title = "Snit A-A" } = {}) {
   const P = [], defs = [], labels = [];
   const pitch = (roof.pitch ?? 30) * Math.PI / 180, oh = roof.overhang ?? 500;
   const flat = rc.flat || roof.type === "flat" || !roof.type;
+  const along = !flat && !s.slopesAcross; // snittet går på langs af rygningen
+  const bb = bounds(m);
   const mono = roof.type === "mono" || roof.type === "shed";
   const id = "h" + Math.random().toString(36).slice(2, 7);
   defs.push(`<pattern id="${id}m" width="80" height="80" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="80" stroke="#b07a5a" stroke-width="10"/></pattern>`,
@@ -229,6 +231,38 @@ export function detailSectionSVG(m, { title = "Snit A-A" } = {}) {
     top = zz;
     P.push(`<rect x="${(outR + 250).toFixed(0)}" y="${Y(top + 50)}" width="60" height="${(top + 50 - wallTop).toFixed(0)}" fill="#c9a77a" stroke="#333" stroke-width="6"/>`);
     note(outR - 800, top - 150, outR + 600, top + 900, [`Fladt tag ${dk(thicknessOf(roofL))} mm`, ...roofL.map(fmt), `U = ${dk(ru.U, 3)} W/m²K (krav ${dk(ru.krav, 2)})`]);
+  } else if (along) {
+    // Snit på langs: spærene skæres over (tværsnit c/c 900), taget ligger vandret i den højde, snittet rammer
+    const rafter = roofL.find((l) => l.rafter) || { d: 195 }, raftD = rafter.d, cos = Math.cos(pitch), tan = Math.tan(pitch);
+    const coverT = roofL.filter((l) => l.vent && !l.rafter).reduce((t, l) => t + l.d, 0);
+    const z0 = wallTop + 95, perpMin = (s.axis === "x" ? bb.minX : bb.minY) - tExt / 2, perpMax = (s.axis === "x" ? bb.maxX : bb.maxY) + tExt / 2;
+    const dist = mono ? s.pos - perpMin : Math.min(s.pos - perpMin, perpMax - s.pos);
+    const zr = z0 + Math.max(0, dist) * tan, hR = raftD / cos, hC = coverT / cos, eL = outL - oh, eR = outR + oh;
+    const hip = roof.type === "hip";
+    const span = hip ? Math.max(0, (zr - z0) / tan) : 0;            // valm: taget falder mod enderne
+    const zAtU = (u) => (hip ? Math.min(zr, z0 + Math.max(0, Math.min(u - eL, eR - u) - oh) * tan) : zr);
+    const strip = (o0, o1, fill) => {
+      const pts = hip ? [eL, outL + span * 0.999, outR - span * 0.999, eR] : [eL, eR];
+      const top = pts.map((u) => [u, zAtU(u) + o1]), bot = [...pts].reverse().map((u) => [u, zAtU(u) + o0]);
+      poly([...top, ...bot], fill);
+    };
+    strip(0, hR, rc.cold ? "#f8f8f6" : FILL.insulation);
+    if (!rc.cold) zig([hip ? outL + span + 200 : eL + 300, zr + hR / 2], [hip ? outR - span - 200 : eR - 300, zr + hR / 2], hR * 0.85);
+    for (let u = outL + 300; u < outR - 200; u += 900) if (zAtU(u) >= zr - 1) rect(u - 22, zr, u + 23, zr + hR, { kind: "wood" });   // spær i tværsnit
+    strip(hR, hR + 2, "none");
+    strip(hR + 2, hR + 2 + 25 / cos, FILL.wood);
+    strip(hR + hC - 30 / cos, hR + hC, FILL.tile);
+    if (!hip) {                                                     // gavle: ydervæggen fortsætter op under taget
+      for (const [x0, x1] of [[outL, inL], [inR, outR]]) rect(Math.min(x0, x1), wallTop, Math.max(x0, x1), zr, extL[0]);
+      for (const ue of [eL, eR]) P.push(`<rect x="${(ue - 12).toFixed(0)}" y="${Y(zr + hR + hC + 20).toFixed(0)}" width="25" height="${(hR + hC + 40).toFixed(0)}" fill="#c9a77a" stroke="#333" stroke-width="6"/>`);
+    }
+    top = zr + hR + hC;
+    if (rc.cold) {
+      const ceil = roofL.filter((l) => l.ceiling); let zz = H;
+      for (const l of [...ceil].reverse()) { const z1 = zz + l.d; if (l.kind === "membrane") line(inL, zz, inR, zz, "#2563eb", 8, "40 25"); else { rect(inL, zz, inR, z1, l); if (l.kind === "insulation") zig([inL + 60, (zz + z1) / 2], [inR - 60, (zz + z1) / 2], l.d); } zz = z1; }
+      note((inL + inR) / 2, H + 150, inR - 300, H - 800, ["Loft (isoleret)", ...ceil.map(fmt), `U = ${dk(ru.U, 3)} W/m²K (krav ${dk(ru.krav, 2)})`], "end");
+    }
+    note((outL + outR) / 2 + 450, zr + hR / 2, eR, zr + 900, [`${rc.navn}`, `Snit gennem tagfladen i ${dk(zr / 1000, 2)} m højde`, `Spær ${dk(raftD)} mm c/c 900 (skåret over)`, ...roofL.filter((l) => l.vent && !l.rafter).map(fmt)], "start");
   } else {
     const rafter = roofL.find((l) => l.rafter) || { d: 195 }, raftD = rafter.d;
     const coverT = roofL.filter((l) => l.vent && !l.rafter).reduce((s, l) => s + l.d, 0);
@@ -280,6 +314,17 @@ export function detailSectionSVG(m, { title = "Snit A-A" } = {}) {
     note(ridgeU + span * 0.45 * (mono ? -1 : 1), zAt(ridgeU + span * 0.45 * (mono ? -1 : 1)) + (raftD + coverT) / cos, eL - 200, ridgeZ + 900, [`${rc.navn}`, `Taghældning ${roof.pitch ?? 30}° · udhæng ${dk(oh)} mm`, ...roofL.filter((l) => l.vent || l.rafter).map(fmt)], "start");
   }
 
+  // Koter (højdemærker) og rumhøjde
+  const kx = outR + 1150, kotes = [[gz, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
+  for (const [kz, label] of kotes) {
+    const yy = Y(kz), sz = 70;
+    P.push(`<path d="M${kx - sz} ${yy - sz * 1.5} L${kx + sz} ${yy - sz * 1.5} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/>`,
+      `<line x1="${kx - 160}" y1="${yy}" x2="${kx + 600}" y2="${yy}" stroke="#111" stroke-width="6"/>`,
+      `<text x="${kx + 110}" y="${yy - 40}" font-size="120" fill="#111">${kz >= 0 ? "+" : "−"}${dk(Math.abs(kz) / 1000, 3)} ${label}</text>`);
+  }
+  const roomMid = intCuts.length ? (() => { const xs = [inL, ...intCuts.map((c) => c.u).sort((a, b) => a - b), inR]; let best = [inL, inR]; for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > best[1] - best[0]) best = [xs[i - 1], xs[i]]; return (best[0] + best[1]) / 2; })() : (inL + inR) / 2;
+  P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(H / 2).toFixed(0)}" font-size="150" fill="#555" text-anchor="middle">Rumhøjde ${dk(H / 1000, 2)} m</text>`);
+
   // Mål: rumhøjde, isolering, kip
   const dims = [];
   const vdim = (x, z0, z1, txt) => { dims.push(`<line x1="${x}" y1="${Y(z0)}" x2="${x}" y2="${Y(z1)}" stroke="#555" stroke-width="8"/><line x1="${x - 60}" y1="${Y(z0) + 60}" x2="${x + 60}" y2="${Y(z0) - 60}" stroke="#555" stroke-width="10"/><line x1="${x - 60}" y1="${Y(z1) + 60}" x2="${x + 60}" y2="${Y(z1) - 60}" stroke="#555" stroke-width="10"/><text x="${x - 90}" y="${Y((z0 + z1) / 2)}" font-size="150" fill="#333" text-anchor="middle" transform="rotate(-90 ${x - 90} ${Y((z0 + z1) / 2)})">${txt}</text>`); };
@@ -291,7 +336,7 @@ export function detailSectionSVG(m, { title = "Snit A-A" } = {}) {
   if (ins) { const t = (ins.d / totExt) * tExt, x0 = outL + (extL.slice(0, extL.indexOf(ins)).reduce((s, l) => s + l.d, 0) / totExt) * tExt; hdim(x0, x0 + t, H - 350, `${dk(ins.d)}`); }
 
   // Henvisninger: tekster i en kolonne til venstre (væg, fundament, gulv) og til højre (tag, loft), uden overlap
-  const fs = 135, lh = 175, colL = outL - 3300, colR = outR + 1250, colW = 3000;
+  const fs = 135, lh = 175, colL = outL - 3300, colR = outR + 2000, colW = 3000;
   const place = (list, x, anchor) => {
     list.sort((a, b) => b.tz - a.tz);
     let nextTop = Infinity;
