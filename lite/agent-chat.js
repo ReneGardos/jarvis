@@ -84,3 +84,32 @@ export function groupThreads(threads, now = Date.now()) {
   for (const t of [...threads].sort((a, b) => b.at - a.at)) g[t.at >= +start ? "I dag" : t.at >= +start - day ? "I går" : "Tidligere"].push(t);
   return Object.entries(g).filter(([, xs]) => xs.length);
 }
+
+// ---------------- Rum: Assistent, en virksomhed eller en idé ----------------
+export const scopeOf = (t) => t?.scope || "assistant";
+export const threadsFor = (threads, key) => threads.filter((t) => scopeOf(t) === key);
+
+const kr = (n) => `${Math.round(+n || 0).toLocaleString("da-DK")} kr`;
+
+/** Kort om virksomheden til agenten – så den ved, hvilket firma den arbejder for. Ren funktion. */
+export function firmContext(f, s = {}) {
+  const facts = [f.branche && `branche: ${f.branche}`, f.cvr && `CVR ${f.cvr}`, f.adresse && `adresse: ${f.adresse}`].filter(Boolean).join(", ");
+  const nums = [s.kunder != null && `${s.kunder} kunder`, s.medarbejdere != null && `${s.medarbejdere} medarbejdere`, s.aabneOpgaver != null && `${s.aabneOpgaver} åbne opgaver`,
+    s.udestaaende ? `${kr(s.udestaaende)} udestående` : "", s.overForfald ? `${s.overForfald} fakturaer over forfald (${kr(s.overForfaldBeloeb)})` : "",
+    s.maanedOmsaetning != null && `omsætning denne måned ${kr(s.maanedOmsaetning)}`].filter(Boolean).join(", ");
+  return `Du arbejder for virksomheden "${f.navn}"${facts ? ` (${facts})` : ""}. ${nums ? `Status lige nu: ${nums}. ` : ""}`
+    + `Når du henter tal eller kunder, så hold dig til denne virksomhed. Svar kort og konkret, og afslut med hvad du har gjort, og hvad du har brug for fra brugeren.`;
+}
+
+/** Kort om en forretningsidé til agenten. Ren funktion. */
+export function ideaContext(i) {
+  return `Brugeren arbejder på forretningsidéen "${i.navn}"${i.beskrivelse ? `: ${String(i.beskrivelse).slice(0, 800)}` : ""}. `
+    + `Vær en skarp, ærlig sparringspartner: brug fakta fra nettet med kilder, regn på tallene, og sig det tydeligt hvis noget ikke holder.`;
+}
+
+/** Ny idé (gemmes i state.business.ideas, så den synkroniseres som firmaerne). */
+export function makeIdea(navn, beskrivelse = "", now = Date.now()) {
+  const n = String(navn || "").trim().slice(0, 80);
+  if (!n) throw new Error("Idéen mangler et navn");
+  return { id: `i${now.toString(36)}`, navn: n, beskrivelse: String(beskrivelse || "").trim().slice(0, 1000), oprettet: new Date(now).toISOString().slice(0, 10) };
+}

@@ -2184,3 +2184,41 @@ main:has(.dev) { max-width: 1500px; padding-bottom: calc(110px + var(--safe-b));
   body[data-tab="voice"] .talk-fab, body.studio-open .talk-fab { display: none; }
   body[data-tab="chat"] .talk-fab { bottom: calc(110px + var(--safe-b)); }
 }
+
+/* 4.15 Agenter: Virksomhed | Assistent – vælg firma/idé, én samtale med firmaets agenter */
+.vf-card { width: 100%; display: grid; grid-template-columns: 48px 1fr auto; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 20px; cursor: pointer; text-align: left;
+  font: inherit; color: var(--text); border: 1px solid var(--line); background: linear-gradient(135deg, color-mix(in srgb, var(--panel2) 90%, transparent), var(--panel)); -webkit-tap-highlight-color: transparent; }
+.vf-card:active { transform: scale(.99); }
+@media (hover: hover) { .vf-card:hover { border-color: var(--line-strong); } }
+.vf-card:focus-visible, .vf-chip:focus-visible, .vf-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vf-ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; flex: none;
+  background: color-mix(in srgb, var(--c, var(--accent)) 18%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--c, var(--accent)) 40%, transparent); }
+.vf-ic.sm { width: 38px; height: 38px; font-size: 19px; border-radius: 11px; }
+.vf-main { display: grid; gap: 2px; min-width: 0; }
+.vf-main b { font-size: 17px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vf-main small { font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vf-chev { font-size: 20px; color: var(--muted); line-height: 1; padding-bottom: 6px; }
+.vf-strip { display: flex; gap: 8px; overflow-x: auto; margin: -4px -16px 0; padding: 2px 16px 4px; scrollbar-width: none; }
+.vf-strip::-webkit-scrollbar { display: none; }
+.vf-chip { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13.5px; font-weight: 550; cursor: pointer;
+  color: var(--text); background: var(--panel); border: 1px solid var(--line); white-space: nowrap; }
+.vf-chip > i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.vf-chip.live > i { background: var(--accent); animation: hqPulse 1.4s ease-in-out infinite; } .vf-chip.live { border-color: var(--accent-line); }
+.vf-chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 8%, var(--panel)); } .vf-chip.warn > i { background: var(--warn); }
+.vf-faces { display: inline-flex; } .vf-faces i { font-style: normal; width: 24px; height: 24px; margin-left: -6px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: var(--panel2); border: 2px solid var(--panel); }
+.vf-faces i:first-child { margin-left: 0; }
+.vf-chip.vf-icon { width: 36px; padding: 0; justify-content: center; font-size: 16px; }
+.vf-row { width: 100%; display: grid; grid-template-columns: 38px 1fr auto; gap: 12px; align-items: center; padding: 11px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.vf-row.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.vf-row .vf-main b { font-size: 15px; }
+.vf-on { color: var(--accent); font-weight: 700; }
+.vf-add { display: flex; gap: 8px; flex-wrap: wrap; } .vf-add .btn { flex: 1 1 140px; }
+.vf-form { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.vf-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-dim); }
+.vf-small { font-size: 13.5px; margin: 0; }
+.vf-body { gap: 18px; }
+.vf-body .hq-team { display: grid; gap: 16px; }
+.ac-wrap { gap: 12px; }
+.ac-wrap .ac-empty { padding-top: 8px; }
+.ac-wrap .ac-empty h3 { font-size: clamp(20px, 5.4vw, 24px); }
+.vf-form[hidden] { display: none; }

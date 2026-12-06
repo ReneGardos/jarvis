@@ -7,7 +7,10 @@ import { ApiError, approvals, customAgents, isConnected, jobs, JOB_STATUS, mode 
 
 let host, nav, seg = "local", open = null, busy = false, poll = null, forced = false;
 /** Agent-HQ's indstillinger åbner en bestemt avanceret visning. */
-export function openAgentSeg(s) { seg = s; forced = true; }
+export function openAgentSeg(s) { seg = s; forced = true; advanced = true; }
+/** Den gamle side vises kun, når man har valgt "Avanceret" – ellers åbner Agenter altid det nye. */
+let advanced = false;
+export function takeAdvanced() { const a = advanced; advanced = false; return a; }
 
 export function renderAgents(mount, { go }) {
   host = mount; nav = go;

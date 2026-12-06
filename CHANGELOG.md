@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.15 – Agenter: Virksomhed og Assistent, og agenterne virker nu (app v105)
+
+- **Agenterne gjorde ikke noget.** Den eneste opgave, serveren havde kørt, fik et tomt svar og derefter fejlen "400 Bad Request". Årsagen: den gratis model (gpt-oss-120b) tænker, før den svarer. Den brugte hele pladsen på at tænke, så der ikke var noget svar tilbage. Det tomme svar blev så sendt tilbage til Groq, som afviste det.
+  - Nu får tænkningen plads og et fast niveau.
+  - Får agenten alligevel et tomt svar, prøver den igen automatisk.
+  - Tomme beskeder bliver aldrig sendt.
+  - Fejl viser udbyderens egen forklaring.
+- **Agenter har to dele:**
+  - **Virksomhed** (det første, du ser): øverst vælger du virksomhed eller idé. Kortet viser branche, kunder og fakturaer over forfald. Du skriver direkte til direktøren, der fordeler arbejdet. Hver virksomhed og idé har sine egne samtaler. Under kortet ser du kun det vigtige: "venter på dig", "arbejder" og dine agenter. Hver af dem åbner et ark.
+  - **Ny virksomhed** og **ny idé** opretter du direkte her. Til en idé researcher agenterne markedet, regner økonomien og laver en plan.
+  - **Assistent:** én agent til alt andet.
+- **Knappen Agenter åbner altid det nye**, også fra menuen og sidemenuen. Ejer genkendes nu også ud fra din serverkonto, så du ikke afvises, hvis en anden lokal profil er valgt. Den gamle side ligger under ⚙ → Avanceret.
+- Opgaver fra chatten springer kvalitetskontrol-runden over. Den gav før "Kontrol fejlede" uden noget svar.
+
 ## Tale 5.3 – samme stemme overalt, også på computeren (app v101)
 
 - **Rettet:** "Læs op" i chatten og stemmevalget under Mere → Indstillinger brugte stadig enhedens egen robotstemme. Nu bruger hele appen Jarvis' naturlige stemme fra serveren (`sayAloud`).
