@@ -1,20 +1,62 @@
 // Service worker: gør appen installérbar og brugbar offline. AI-modellerne caches af WebLLM/transformers selv.
-const CACHE = "jarvis-lite-v97";
-const SHELL = ["./", "index.html", "style.css", "app.js", "core.js", "build.js", "voice.js", "day-brief.js", "mic.js", "voice-nav.js", "code.js", "cad.js", "cad-ui.js", "cad-edit.js", "cad-editor-ui.js", "orchestrator.js", "research.js", "functions.js", "icons.js", "calc.js", "search.js", "md.js", "selfedit.js", "business.js", "n8n-ui.js", "firms.js", "live-blocks.js", "users.js", "brief.js", "manager.js", "tools.js", "manager-ui.js", "account.js", "account-ui.js", "dashboard.js", "agents-ui.js", "seo-ui.js", "sync.js", "push.js", "commands.js", "shortcuts-ui.js", "meeting.js", "native.js", "patterns.js", "reply.js", "cron.js", "routines-ui.js", "improve-ui.js", "computer-ui.js", "hud.js", "mail-ui.js", "chat-actions.js", "pages-ui.js", "dash-layout.js", "widget-lib.js", "widget-ui.js", "biz-ops.js", "pdf.js", "plan.js", "bolig.js", "clean-ops.js", "clean-ui.js", "team-ui.js", "manager-page.js", "n8n-ui.js", "menu-layout.js", "apps-ui.js", "knowledge/br18.js", "pulse.js", "blocks.js", "dnd.js", "studio.js", "look.js", "orb.js", "company.js", "company-ui.js", "chat-more.js", "bills.js", "shell.js",
-  "llm-worker.js", "asr-worker.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
+const CACHE = "jarvis-lite-v98";
+const SHELL = ["./", "index.html", "style.css", "app.js", "core.js", "build.js", "voice.js", "day-brief.js", "mic.js", "voice-nav.js", "code.js", "cad.js", "cad-ui.js", "cad-edit.js", "cad-editor-ui.js", "orchestrator.js", "research.js", "functions.js", "icons.js", "calc.js", "search.js", "md.js", "selfedit.js", "business.js", "n8n-ui.js", "firms.js", "live-blocks.js", "users.js", "brief.js", "manager.js", "tools.js", "manager-ui.js", "account.js", "account-ui.js", "dashboard.js", "agents-ui.js", "seo-ui.js", "sync.js", "push.js", "commands.js", "shortcuts-ui.js", "meeting.js", "native.js", "patterns.js", "reply.js", "cron.js", "routines-ui.js", "improve-ui.js", "computer-ui.js", "hud.js", "mail-ui.js", "chat-actions.js", "pages-ui.js", "dash-layout.js", "widget-lib.js", "widget-ui.js", "biz-ops.js", "pdf.js", "plan.js", "bolig.js", "clean-ops.js", "clean-ui.js", "team-ui.js", "manager-page.js", "menu-layout.js", "apps-ui.js", "knowledge/br18.js", "pulse.js", "blocks.js", "dnd.js", "studio.js", "look.js", "orb.js", "company.js", "company-ui.js", "chat-more.js", "bills.js", "shell.js",
+  "dev-core.js", "dev-ui.js", "llm-worker.js", "asr-worker.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k.startsWith("jarvis-lite")).map((k) => caches.delete(k)))));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => (k !== CACHE && k.startsWith("jarvis-lite")) || k === PREVIEW_CACHE).map((k) => caches.delete(k)))));
   self.clients.claim();
 });
+// ---------------- Preview af en udviklingsgren ----------------
+// Udviklingsvinduet åbner appen i en iframe på ./__preview__/<ejer>/<repo>/<commit>/index.html. Alle filer under den sti
+// hentes fra den commit i GitHub i stedet for fra den udgivne app – så man ser ændringen, før den udgives.
+// (Egen sti i stedet for ?parameter: så har hver fil sin egen adresse, og browseren kan ikke genbruge appens filer.)
+const PREVIEW_RE = /^__preview__\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})\/([0-9a-f]{7,40}|main)\/(.*)$/;
+const PREVIEW_CACHE = "jarvis-preview";
+const TYPES = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html", json: "application/json",
+  webmanifest: "application/manifest+json", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
+  webp: "image/webp", gif: "image/gif", ico: "image/x-icon", txt: "text/plain", md: "text/plain", wasm: "application/wasm" };
+function previewOf(url) {
+  const scope = new URL(self.registration.scope).pathname;
+  if (!url.pathname.startsWith(scope)) return null;
+  const m = url.pathname.slice(scope.length).match(PREVIEW_RE);
+  return m ? { repo: `${m[1]}/${m[2]}`, ref: m[3], rel: decodeURIComponent(m[4] || "") } : null;
+}
+async function previewFetch(p) {
+  let rel = p.rel;
+  if (!rel || rel.endsWith("/")) rel += "index.html";
+  if (rel.split("/").some((x) => x === ".." || x === ".")) return new Response("Ugyldig sti", { status: 400 });
+  const src = `https://raw.githubusercontent.com/${p.repo}/${p.ref}/lite/${rel}`;
+  const pinned = p.ref !== "main";
+  const cache = await caches.open(PREVIEW_CACHE);
+  let r = pinned ? await cache.match(src) : null;
+  if (!r) {
+    r = await fetch(src, { cache: pinned ? "force-cache" : "no-cache" });
+    if (r.ok && pinned) cache.put(src, r.clone());
+  }
+  if (!r.ok) return new Response(`Preview: ${rel} findes ikke i ${p.ref}`, { status: r.status, headers: { "content-type": "text/plain; charset=utf-8" } });
+  const ext = (rel.split(".").pop() || "").toLowerCase();
+  const type = (TYPES[ext] || "application/octet-stream") + (/^(text|application\/(json|manifest))/.test(TYPES[ext] || "") ? "; charset=utf-8" : "");
+  if (ext === "html") {
+    const flag = `<script>self.__JARVIS_PREVIEW__=${JSON.stringify(p.ref)};</script>`;
+    const html = (await r.text()).replace(/<head([^>]*)>/i, (h) => h + flag);
+    return new Response(html, { headers: { "content-type": type, "cache-control": "no-store" } });
+  }
+  return new Response(await r.arrayBuffer(), { headers: { "content-type": type, "cache-control": "no-store" } });
+}
+async function shellFetch(e) {
+  // Netværk først (nye versioner), cache som fallback offline
+  // cache: "no-cache" = spørg altid serveren (billigt 304), så browserens HTTP-cache aldrig giver en gammel version
+  return fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }).then((r) => { if (!r.ok) return r; const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); return r; })
+    .catch(() => caches.match(e.request));
+}
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
   if (url.origin === location.origin) {
-    // Netværk først (nye versioner), cache som fallback offline
-    // cache: "no-cache" = spørg altid serveren (billigt 304), så browserens HTTP-cache aldrig giver en gammel version
-    e.respondWith(fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }).then((r) => { if (!r.ok) return r; const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); return r; })
-      .catch(() => caches.match(e.request)));
+    const p = previewOf(url);
+    e.respondWith(p ? previewFetch(p).catch((err) => new Response("Preview fejlede: " + err.message, { status: 502 })) : shellFetch(e));
   } else if (/esm\.run|cdn\.jsdelivr\.net/.test(url.host)) {
     // Biblioteker fra CDN caches, så appen virker offline efter første besøg
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {

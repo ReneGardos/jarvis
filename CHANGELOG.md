@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v98)
+
+- **Udviklingsvinduet** (Mere → Web & kode → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
+- **Sådan arbejder Jarvis, som Claude gør:** den ser hele filtræet, planlægger og vælger de filer den skal læse, laver præcise søg/erstat-rettelser (eller nye filer), og retter sig selv, hvis en rettelse ikke passer i koden. Python og JSON syntakstjekkes før commit. Cache-versionen i `sw.js` hæves automatisk, og nye filer kommer med i appen. Med en Claude-nøgle bruges Claude Sonnet til koden, ellers den stærkeste Groq-model.
+- **Sikkert:** hver session er en gren `jarvis/selv-…` med en pull request. main røres aldrig, før du trykker **Udgiv**, og Udgiv er låst, til alle tests i CI er grønne. Fejler en test, læser **Ret fejlene** testens fejl og log og retter koden. Ændringer i sikkerhedsfiler (login, nøgler, roller, migrationer, workflows og selvudviklingen selv) kræver et ekstra ja. `.github/workflows` kan Jarvis slet ikke skrive i.
+- **Funktioner fra GitHub:** indsæt eller træk et github.com-link ind. Jarvis læser projektet og bygger de relevante dele ind, men kun ved en tilladende licens (MIT, Apache-2.0, BSD …). GPL eller manglende licens afvises med en forklaring. Kilden skrives i `THIRD_PARTY_NOTICES.md`.
+- **Træk og slip:** filer, billeder (lægges i `lite/assets/uploads/`) og links ind i chatten. **Peg**: tryk på et element i preview'et, så får Jarvis dets placering, tekst og HTML (på computer kan det også trækkes over i chatten). **Flyt**: træk et element til en ny plads i preview'et; Jarvis laver flytningen i koden.
+- **Preview af grenen:** service workeren henter grenens filer fra commit'en (`__preview__/…`), så du ser ændringen før udgivelse, i mobil-, iPad- eller fuld størrelse. Preview'et kører med sin egen kopi af dine data og kan kun læse fra serveren (intet sendes, oprettes eller slettes), og der er ingen synk og ingen påmindelser.
+- Sessionen huskes i GitHub (pull request og kommentarer), så du kan fortsætte på en anden enhed. Fortryd sidste, Hent nyeste fra main og Luk session.
+- GitHub-nøglen skal have **Contents** og **Pull requests** (læs/skriv) og **Actions** (læs) til Jarvis-repoet.
+- Tests: 15 nye server-tests (rettelser, licenser, links, hele flowet gren → PR → CI-fejl → ret → udgiv mod et simuleret GitHub, spørgsmål, oprydning, sikkerhedsfiler, binære filer), API-adgang kun for ejeren, 5 nye app-tests og to nye browsertests: udviklingsvinduet (Peg, Flyt, vedhæft, test-status, udgiv på mobil og computer) og preview med en rigtig service worker (66 filer fra grenen, egen datakopi, spærrede server-handlinger).
+
 ## Tale 5.2 – naturlig stemme, også på lydløs (app v97)
 
 - **Jarvis' stemme kommer nu fra serveren** (`api/tts.js`, Gemini tekst-til-tale på dansk) og afspilles som almindelig lyd. Det lyder ikke som telefonens robotstemme, og det spiller også, når lydløs-knappen er slået til.
