@@ -35,6 +35,7 @@ export function renderDrawing(host) {
       <input id="cadPrompt" placeholder="Beskriv et hus – eller ret tegningen: “flyt køkkenet mod syd”, “taghældning 40°”" aria-label="Tegn eller ret med ord"/>
       <button class="btn sm" id="cadGen" type="submit">Tegn</button>
       <button class="btn sub sm" id="cadEditGo" type="button">Ret</button>
+      <button class="btn sub sm" id="cadHolo" type="button" title="Se tegningen som hologram og byg den op fase for fase">◈ Hologram</button>
       <details class="cad-more"><summary aria-label="Flere muligheder">•••</summary><div class="cad-menu">
         <button type="button" id="cadNew">Ny tom tegning</button>
         <button type="button" id="cadDemo">Indsæt demohus</button>
@@ -91,6 +92,7 @@ export function renderDrawing(host) {
   $("#cadProjOpen").onclick = () => { closeMenu(); $("#cadProjBox").hidden = !$("#cadProjBox").hidden; };
   $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) photoToCad(f); e.target.value = ""; };
   $("#cadEditGo").onclick = aiEdit;
+  $("#cadHolo").onclick = () => import("./holo-cad.js").then((Hc) => Hc.openHologram({ model }));
   $("#projGo").onclick = runProject;
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#print2d").onclick = () => printSheet(planSheet(getModel()), "Plantegning");
