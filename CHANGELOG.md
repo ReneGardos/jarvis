@@ -1,6 +1,6 @@
 # Changelog
 
-## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v89)
+## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v96)
 
 - **Udviklingsvinduet** (Mere → Web & kode → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
 - **Sådan arbejder Jarvis, som Claude gør:** den ser hele filtræet, planlægger og vælger de filer den skal læse, laver præcise søg/erstat-rettelser (eller nye filer), og retter sig selv, hvis en rettelse ikke passer i koden. Python og JSON syntakstjekkes før commit. Cache-versionen i `sw.js` hæves automatisk, og nye filer kommer med i appen. Med en Claude-nøgle bruges Claude Sonnet til koden, ellers den stærkeste Groq-model.
@@ -11,6 +11,15 @@
 - Sessionen huskes i GitHub (pull request og kommentarer), så du kan fortsætte på en anden enhed. Fortryd sidste, Hent nyeste fra main og Luk session.
 - GitHub-nøglen skal have **Contents** og **Pull requests** (læs/skriv) og **Actions** (læs) til Jarvis-repoet.
 - Tests: 15 nye server-tests (rettelser, licenser, links, hele flowet gren → PR → CI-fejl → ret → udgiv mod et simuleret GitHub, spørgsmål, oprydning, sikkerhedsfiler, binære filer), API-adgang kun for ejeren, 5 nye app-tests og to nye browsertests: udviklingsvinduet (Peg, Flyt, vedhæft, test-status, udgiv på mobil og computer) og preview med en rigtig service worker (66 filer fra grenen, egen datakopi, spærrede server-handlinger).
+
+## Tale 5.1 – virker overalt i appen, lytter med det samme og kan finde ting frem (app v95)
+
+- **Første rigtige fejlrapport fra iPhonen (iOS 18.7, hjemmeskærms-app) viste:** mikrofonen gav ren stilhed (0 KB), og oplæsningen startede aldrig. Årsagen var mine egne ændringer i 4.7.1–4.10: lyd-motoren blev oprettet før mikrofonen, og iPhones lyd-session blev sat i hånden. Begge dele er fjernet. Mikrofonen bedes nu om helt almindeligt, lyd-motoren oprettes bagefter, og optageren leverer lyd i små bidder.
+- **Lytter med det samme:** et tryk åbner mikrofonen i selve trykket. Dagens overblik læses kun op ved første tryk om dagen (eller når du siger "dagens overblik"), ikke hver gang.
+- **Virker overalt i appen:** mikrofon-knappen i menuen starter samtalen på den side, du står på. En lille bjælke over menuen viser, hvad Jarvis hører og svarer. Samtalen fortsætter, når du skifter side.
+- **Find ting frem:** "åbn fakturaer", "vis mine opgaver", "gå til regningerne", "find Byg ApS frem", "find Mette", "find opgaven gips" åbner siden med det samme uden AI. For kunder læses adresse, telefon, åbne fakturaer og næste besøg op.
+- **Handlinger i AI'ens svar:** det sikre (åbn side, find, vis, søg) udføres nu også i talefunktionen. Alt, der ændrer eller sender noget, skal stadig godkendes i chatten.
+- Tests: 241 app-tests. Browsertest: mikrofonen bedes om 5 ms efter trykket fra forsiden, "Find Byg ApS frem" åbner Firma, "åbn opgaver" åbner Opgaver, og samtalen kører videre.
 
 ## 4.12 – Agenter samlet ét sted, bygget til telefonen (app v94)
 

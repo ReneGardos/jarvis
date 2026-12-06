@@ -9,7 +9,8 @@ import { $, AGENTS, aiReady, esc, save, state, STT_API, stripActions, toast } fr
 import { dayBriefing, shortBriefing, sttVocabulary, wantsBriefing } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
 import { api, isConnected, jobs as serverJobs } from "./account.js";
-import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
+import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
+import { voiceFind } from "./voice-nav.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, recordOnce, releaseForSpeech, unlockInGesture, vadStep } from "./mic.js";
 export { LISTEN, speechLevel, vadStep, chunkSpeech, newSentences } from "./mic.js";
@@ -50,6 +51,29 @@ function setPhase(p) {
   const o = $("#jorb"); if (o) { [...o.classList].filter((c) => c.startsWith("s-")).forEach((c) => o.classList.remove(c)); o.classList.add("s-" + (V.on ? (p === "ready" ? "off" : p) : "off")); }
   const l = $("#vLabel"); if (l) { delete l.dataset.dead; l.textContent = V.on ? (LABEL[p] || "") : LABEL.off; }
   const t = $("#vToggle"); if (t) t.hidden = !V.on;
+  try { document.body.dataset.voice = V.on ? p : "off"; } catch {}
+  drawMini();
+}
+
+// ---------- Samtalen følger med rundt i appen: en lille bjælke over menuen, når du ikke står på tale-siden ----------
+function drawMini() {
+  let el = document.getElementById("vMini");
+  const onPage = !!$("#vLog");
+  if (!V.on || onPage) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div"); el.id = "vMini"; el.className = "vmini"; el.setAttribute("role", "status");
+    el.innerHTML = `<button type="button" class="vmini-main" data-vm="tap"><b id="vMiniLabel"></b><span id="vMiniText"></span></button>
+      <button type="button" class="btn ghost sm" data-vm="open">Åbn</button><button type="button" class="btn ghost sm" data-vm="stop" aria-label="Afslut samtalen">✕</button>`;
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-vm]"); if (!b) return;
+      if (b.dataset.vm === "tap") orbTap(); else if (b.dataset.vm === "stop") stopVoice(); else commandDeps().go("voice");
+    });
+    document.body.appendChild(el);
+  }
+  el.dataset.phase = V.phase;
+  el.querySelector("#vMiniLabel").textContent = LABEL[V.phase] || "";
+  const last = [...V.log].reverse().find((m) => m.who !== "info" || V.log.length === 1);
+  el.querySelector("#vMiniText").textContent = last ? (last.who === "du" ? "Du: " : last.who === "jarvis" ? "Jarvis: " : "") + last.text.slice(0, 140) : "";
 }
 
 // ---------- Samtalen på skærmen ----------
@@ -60,6 +84,7 @@ function bubble(who, text) {
   drawLog(); return m;
 }
 function drawLog() {
+  drawMini();
   const el = $("#vLog"); if (!el) return;
   el.innerHTML = V.log.map((m) => `<div class="vmsg ${m.who}">${m.who === "info" ? "" : `<small>${m.who === "du" ? "Du" : "Jarvis"}</small>`}<div>${m.html || esc(m.text)}</div></div>`).join("");
   el.scrollTop = el.scrollHeight;
@@ -70,7 +95,7 @@ const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "5.0 (app v93)";
+export const VOICE_VERSION = "5.1 (app v95)";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -147,9 +172,10 @@ function pickMime() {
 async function listen() {
   if (isNative()) return listenNative();
   if (!V.on || V.speaking) return;
-  try { await openMic(); } catch (e) { trace("mic", { ok: false, err: e.message }); heard(e.message); return stopVoice(); }
+  setPhase("listening");                             // vis "Jeg lytter" med det samme
+  const tOpen = performance.now();
+  try { await openMic(); trace("mic", { ok: true, ms: Math.round(performance.now() - tOpen), ...micState() }); } catch (e) { trace("mic", { ok: false, err: e.message }); heard(e.message); return stopVoice(); }
   if (!V.on) return;
-  setPhase("listening");
   const st = { floor: V.floor };
   let spoke = false, peak = 0;
   V.recording = true; V.sendNow = false;
@@ -225,8 +251,16 @@ function next() { if (!V.on) return; if (handsfree()) listen(); else { closeMic(
 async function handle(text) {
   const turn = ++V.turn;
   if (wantsBriefing(text)) { await briefing(true); return next(); }
+  const found = voiceFind(text, state);
+  if (found) {
+    trace("find", { kind: found.kind, view: found.view });
+    try { commandDeps().go(found.view); } catch {}
+    bubble("jarvis", found.say);
+    await speak(found.say);
+    return next();
+  }
   const cmd = parseCommand(text, { shortcuts: state.settings.shortcuts || [] });
-  if (cmd && cmd.type !== "open") {
+  if (cmd) {
     const go = !CONFIRM.has(cmd.type) || (await confirmCard(text));
     const answer = go ? (await execCommand(cmd, commandDeps({ speak: () => {} }))).reply : "Annulleret.";
     bubble("jarvis", answer);
@@ -243,8 +277,18 @@ async function handle(text) {
     trace("chat", { ok: !bad, chars: answer.length, ms: Math.round(performance.now() - t0), err: bad ? answer.slice(0, 160) : "" });
   } catch (e) { answer = "Beklager, der opstod en fejl: " + (e.message || e); trace("chat", { ok: false, err: String(e.message || e) }); }
   if (turn !== V.turn || !V.on) return;
-  b.text = stripActions(answer); drawLog();
+  b.text = stripActions(answer) || "…"; drawLog();
   await stream.end(answer);
+  // Handlinger i svaret: det sikre (åbn, find, vis, søg) køres nu; resten skal godkendes i chatten.
+  let acts = []; try { acts = await runVoiceActions(answer); } catch {}
+  if (turn !== V.turn || !V.on) return;
+  for (const a of acts) {
+    trace("act", { label: a.label, ok: a.ok !== false, pending: !!a.pending });
+    const line = a.pending ? `${a.label} kræver din godkendelse. Åbn chatten og tryk Udfør.` : (a.text || `${a.label}: ${a.ok ? "gjort" : "lykkedes ikke"}.`);
+    bubble("jarvis", line);
+    await speak(a.pending ? line : line.split(/\n/).slice(0, 4).join(" ").slice(0, 400));
+    if (turn !== V.turn || !V.on) return;
+  }
   if (turn === V.turn) next();
 }
 
@@ -256,17 +300,26 @@ function orbTap() {
   if (V.phase === "ready") { unlockInGesture(); return listen(); }
 }
 
+/** Skal dagens overblik læses op nu? Kun første gang om dagen (og kun hvis det er slået til). */
+const briefDue = () => state.settings.lang !== "en" && state.settings.voiceBrief !== false && state.settings.voiceBriefDay !== iso(new Date());
+
 export async function startVoice() {
   if (V.on) return;
-  V.on = true; V.idle = 0; heard("");
-  if (isNative()) { setPhase("listening"); await briefing(); if (V.on) listen(); return; }
-  // iPhone: lyd og oplæsning SKAL låses op i selve trykket – før vi venter på noget.
+  V.on = true; V.idle = 0; trace("start", { page: !!$("#vLog"), brief: briefDue() });
+  if (isNative()) { setPhase("listening"); if (briefDue()) await briefing(); if (V.on) listen(); return; }
+  if (briefDue()) {
+    // Første gang i dag: overblikket læses op MED DET SAMME i selve trykket (det kræver iPhone), og bagefter lytter Jarvis.
+    await briefing();
+    if (V.on) listen();
+    return;
+  }
+  // Ellers: lyt med det samme. Mikrofonen åbnes i selve trykket; oplæsningen låses op i samme tryk.
   unlockInGesture();
-  setPhase("listening"); trace("start");
-  try { await openMic(); trace("mic", { ok: true, ...micState() }); } catch (e) { trace("mic", { ok: false, err: e.message }); sendDiag("mic"); V.on = false; setPhase("off"); heard(e.message); return; }
-  await briefing();                                 // dagens overblik (eller en kort hilsen)
-  if (V.on) listen();
+  listen();
 }
+export function voiceTap() { return orbTap(); }
+/** Kaldes når man skifter side: vis/skjul den lille samtale-bjælke. */
+export function voicePageChanged() { drawMini(); }
 
 /** Serverens agenter: hvor mange venter på dig / arbejder. Højst 2,5 s – ellers springes det over. */
 async function serverStatus() {
@@ -288,13 +341,13 @@ function showBrief(b) {
 /** Læs dagens overblik op. Fuldt første gang om dagen (eller når du beder om det), ellers en kort velkomst. */
 async function briefing(full = false) {
   const en = state.settings.lang === "en";
-  if (en) return speak("Hi, I'm listening.");
-  if (!full && state.settings.voiceBrief === false) return speak("Hej, jeg lytter.");
+  if (en) return;
+  if (!full && state.settings.voiceBrief === false) return;
   const today = iso(new Date());
   const first = full || state.settings.voiceBriefDay !== today;
   const srv = serverStatus();                      // hentes mens hilsenen læses op
   const local = dayBriefing(state, new Date());
-  if (!first) { showBrief(local); return speak(shortBriefing(local)); }
+  if (!first) return;
   await speak(local.greeting);
   if (!V.on) return;
   setPhase("thinking");
