@@ -14,14 +14,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.models import Device, DeviceAction, User
 from app.db.session import SessionLocal, get_db
 from app.db.tenant import system_session, user_session
 from app.services import devices as dv
 
 router = APIRouter(prefix="/api", tags=["devices"])
-USER = [Depends(current_user)]
+USER = [Depends(require_feature("computer"))]
 
 
 def _dev(d: Device) -> dict:
@@ -77,7 +77,7 @@ class ActionIn(BaseModel):
 
 
 @router.post("/devices/{did}/actions", dependencies=USER)
-async def run_action(did: int, body: ActionIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def run_action(did: int, body: ActionIn, user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
     """Du trykker selv på knappen i appen = du har godkendt. Shell bekræftes stadig på computeren."""
     d = await db.get(Device, did)
     if not d or d.status != "active":

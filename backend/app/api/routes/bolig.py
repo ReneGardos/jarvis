@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.services import property as P
 
-router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(require_feature("bolig"))])
 
 
 async def _safe(coro):

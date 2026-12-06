@@ -14,7 +14,34 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 EMAIL_RX = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[A-Za-z]{2,}$")
-TOKEN_TTL = {"verify_email": timedelta(days=2), "reset_password": timedelta(hours=1)}
+TOKEN_TTL = {"verify_email": timedelta(days=2), "reset_password": timedelta(hours=1), "invite": timedelta(days=7)}
+
+# Funktioner ejeren kan give eller tage fra en bruger. Chat, tale, opgaver, viden og indstillinger har alle altid.
+FEATURES = {
+    "agents": "Agenter",
+    "firma": "Firma og regninger",
+    "byggeri": "Byggeri og tegning",
+    "bolig": "Bolig og marked",
+    "web": "Web og kode",
+    "mail": "Mail og svar",
+    "computer": "Computer (Mac)",
+}
+
+
+def clean_features(value) -> list[str] | None:
+    """None = alle funktioner. Ellers en sorteret liste af kendte nøgler (ukendte afvises)."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or any(k not in FEATURES for k in value):
+        raise ValueError("Ukendt funktion")
+    return sorted(set(value))
+
+
+def has_feature(role: str, features, key: str) -> bool:
+    """Ejer og administratorer har altid alt. En bruger har det, ejeren har givet (None = alt)."""
+    if role in ("super_admin", "org_admin"):
+        return True
+    return features is None or key in features
 ROLE_RANK = {"restricted": 0, "user": 1, "org_admin": 2, "super_admin": 3}
 
 

@@ -54,10 +54,17 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
         await db.commit()
         raise HTTPException(403, "Kontoen er suspenderet" if user.status == "suspended" else
                             "Kontoen afventer godkendelse" + (" eller bekræftelse af e-mail" if smtp_configured() else ""))
+    await audit(db, "user", "auth.login", user.email, "allow", ip=client_ip(request), commit=False)
+    return await _start_session(user, request, response, db)
+
+
+async def _start_session(user: User, request: Request, response: Response, db: AsyncSession) -> dict:
+    s = get_settings()
+    now = datetime.now(timezone.utc)
     sid = secrets.token_urlsafe(32)
     db.add(AuthSession(id=sid, user_id=user.id, user_agent=request.headers.get("user-agent", "")[:300],
                        ip=client_ip(request), expires_at=now + timedelta(minutes=s.jwt_ttl_minutes)))
-    await audit(db, "user", "auth.login", user.email, "allow", ip=client_ip(request))
+    await db.commit()
     token = create_token(user.id, sid, s.jwt_secret, s.jwt_ttl_minutes)
     # App og API på forskellige domæner (github.io → vercel.app) kræver SameSite=None; Secure. Safari blokerer ofte
     # tredjepartscookies, så Lite-appen bruger i stedet det returnerede bearer-token.
@@ -81,7 +88,8 @@ async def logout(request: Request, response: Response, user: User = Depends(curr
 def _me(user: User) -> dict:
     return {"id": user.id, "email": user.email, "name": user.display_name, "language": user.language, "role": user.role,
             "status": user.status, "org_id": user.org_id, "timezone": user.timezone, "avatar_url": user.avatar_url,
-            "email_verified": user.email_verified_at is not None, "preferences": user.preferences or {}}
+            "email_verified": user.email_verified_at is not None, "preferences": user.preferences or {},
+            "features": getattr(user, "features", None)}
 
 
 @router.get("/me")
@@ -226,6 +234,46 @@ async def password_reset_confirm(body: ResetConfirmIn, db: AsyncSession = Depend
     await db.execute(update(AuthSession).where(AuthSession.user_id == user.id).values(revoked=True))
     await audit(db, "user", "auth.password_reset", user.email, user_id=user.id)
     return {"ok": True, "message": "Adgangskoden er ændret – log ind igen"}
+
+
+# ---------- Invitation: ejeren sender et link, brugeren vælger selv adgangskode og er logget ind med det samme ----------
+class InviteAcceptIn(BaseModel):
+    token: str
+    new_password: str
+
+
+async def _invite_user(db: AsyncSession, token: str):
+    row = await db.get(AuthToken, accounts.hash_token(token or ""))
+    if not accounts.token_valid(row, "invite"):
+        raise HTTPException(400, "Linket er ugyldigt, brugt eller udløbet. Bed ejeren om et nyt.")
+    user = await db.get(User, row.user_id)
+    if not user or user.status == "suspended":
+        raise HTTPException(403, "Kontoen er spærret")
+    return row, user
+
+
+@router.post("/invite/check", summary="Hvem er invitationen til? (navn og e-mail til velkomstskærmen)")
+async def invite_check(body: TokenIn, db: AsyncSession = Depends(get_db)):
+    _, user = await _invite_user(db, body.token)
+    return {"email": user.email, "name": user.display_name}
+
+
+@router.post("/invite/accept", summary="Vælg adgangskode via invitationen og log ind")
+async def invite_accept(body: InviteAcceptIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    row, user = await _invite_user(db, body.token)
+    try:
+        user.password_hash = hash_password(body.new_password)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    now = datetime.now(timezone.utc)
+    row.used_at = now
+    user.failed_logins, user.locked_until = 0, None
+    user.email_verified_at = user.email_verified_at or now
+    if user.status == "pending":
+        user.status = "active"
+    await db.execute(update(AuthSession).where(AuthSession.user_id == user.id).values(revoked=True))
+    await audit(db, "user", "auth.invite_accepted", user.email, ip=client_ip(request), user_id=user.id, commit=False)
+    return await _start_session(user, request, response, db)
 
 
 class ProfileIn(BaseModel):
