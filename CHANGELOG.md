@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.11 – Tale: teknisk fejlrapport og første sætning tabes ikke (app v92)
+
+- **Fejlrapport fra talefunktionen:** hver samtale og selvtest sender et teknisk forløb til din egen Jarvis-server (`POST /api/diag/voice` → revisionsloggen): om oplæsningen startede, om mikrofonen åbnede, hvor længe og hvor højt der blev optaget, om talegenkendelsen og AI'en svarede, og hvor lang tid det tog. Ingen lyd og intet af det, der blev sagt. Sendes kun, når du er logget ind.
+- **Rettet:** oplæsningen blev annulleret lige før første sætning (en stille "oplåsning" var stadig i kø), og iPhone taber sætninger, der sendes lige efter en annullering. Talefunktionen lægger nu sætninger i kø i stedet.
+- Tale-siden viser "Tale-version 4.11 (app v92)".
+
+## 4.10.1 – "Agenter" åbner Agent-HQ (app v92)
 ## 5.1 – Sider med træk og slip og chat · Firma med flere firmaer og menu fra venstre (app v91)
 
 - **Ny side = arbejdsflade:** "＋ Ny side" under Mine sider åbner en tom side med en palet af blokke til venstre, siden i midten og en chat med Jarvis til højre (på telefonen: blokke øverst, chat nederst).

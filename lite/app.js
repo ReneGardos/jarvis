@@ -990,7 +990,7 @@ function bestVoice(lang2) {
   return cands.slice().sort((a, b) => score(b) - score(a))[0];
 }
 
-export function speakText(text) {
+export function speakText(text, { queue = false } = {}) {
   const clean = text.replace(/[#*_`>|~]/g, "").replace(/\s+/g, " ").trim().slice(0, 3000);
   if (isNative()) {
     // iOS-appen: brug telefonens bedste danske stemme. Returnerer et objekt med onend/onerror som Web Speech.
@@ -1004,7 +1004,8 @@ export function speakText(text) {
   const v = bestVoice(lang2); if (v) { u.voice = v; u.lang = v.lang; }
   u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;  // naturligt tempo, ingen skinger robot-pitch
   // iPhone taber nogle gange en sætning, der sendes lige efter cancel() – så annullér kun hvis noget faktisk tales.
-  try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch {}
+  // queue = læg i kø efter det, der tales (talefunktionen): cancel() lige før speak() får iPhone til at tabe sætningen.
+  try { if (!queue && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
   speechSynthesis.speak(u);
   return u;
 }
