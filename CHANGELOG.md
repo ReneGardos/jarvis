@@ -1,5 +1,14 @@
 # Changelog
 
+## Tale 5.2 – naturlig stemme, også på lydløs (app v97)
+
+- **Jarvis' stemme kommer nu fra serveren** (`api/tts.js`, Gemini tekst-til-tale på dansk) og afspilles som almindelig lyd. Det lyder ikke som telefonens robotstemme, og det spiller også, når lydløs-knappen er slået til.
+- **Vælg stemme** under "Indstillinger og test" på tale-siden: tre mandlige og tre kvindelige, eller telefonens egen stemme. "Hør stemmen" afspiller en prøve.
+- **Reserve:** kan stemmen ikke hentes (fx hvis den gratis kvote er brugt), bruger Jarvis telefonens egen stemme og prøver serveren igen senere (10 min efter kvote-fejl, ellers 2 min).
+- Med serverens stemme læses hele svaret i ét stykke. Dagens overblik læses også i ét stykke.
+- AI-fejl i en samtale ("AI-udbyderen svarede med en fejl") prøves nu én gang til, før Jarvis giver op.
+- `api/tts.js` skal udgives på `jarvis-ai` med hånden. Tests: 242 app-tests, 29 server-tests (3 nye for stemmen). Browsertest: serverens stemme bruges, og ved kvote-fejl tager telefonens stemme over.
+
 ## 4.13 – Agenter som en rigtig agent-app på telefonen (app v96)
 
 - **Opgaver som tråde.** Hver opgave har agentens ikon og viser live, hvad den laver lige nu, fx "Hentede tal fra Firma…". En lysende streg i bunden viser, at den arbejder. Rækkefølgen er: I gang, Venter på dig, Forslag og Tidligere.

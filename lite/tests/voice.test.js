@@ -144,3 +144,12 @@ test("find ting frem med stemmen: sider, kunder, medarbejdere og opgaver – ell
   assert.match(voiceFind("find opgaven gips", s, n).say, /Bestil gips/);
   for (const t of ["Hvad koster en tilbygning?", "find ud af hvad en carport koster i Odense og lav et tilbud", "vis", "Tak"]) assert.equal(voiceFind(t, s, n), null, t);
 });
+
+test("serverens stemme: pause efter fejl afhænger af årsagen", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../voice.js", import.meta.url), "utf8");
+  const ttsBackoff = Function(`return ${src.match(/export function ttsBackoff\(status\) (\{[^}]*\})/)[0].replace("export ", "")}`)();
+  assert.equal(ttsBackoff(429), 600000);     // kvote brugt: vent 10 min
+  assert.equal(ttsBackoff(501), 3600000);    // ingen nøgle: prøv først igen om en time
+  assert.equal(ttsBackoff(502), 120000);
+  assert.match(src, /TTS_API = STT_API\.replace/);
+});

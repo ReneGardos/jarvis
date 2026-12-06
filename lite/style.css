@@ -2028,3 +2028,4 @@ body.ax-locked { overflow: hidden; }
 body[data-voice="listening"] .fab, body[data-voice="hearing"] .fab { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 26px var(--accent); }
 body[data-voice="thinking"] .fab { opacity: .75; } body[data-voice="speaking"] .fab { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 45%, transparent); }
 @media (min-width: 1100px) { .vmini { bottom: 16px; left: auto; right: 16px; width: 420px; } }
+.vsel { display: grid; gap: 4px; margin: 6px 0; text-transform: none; letter-spacing: normal; font-size: 13px; color: var(--text-dim); font-weight: 500; } .vsel select { max-width: 320px; }
