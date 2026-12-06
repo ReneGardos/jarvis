@@ -1,5 +1,11 @@
 # Changelog
 
+## Roligere svar og tabeller der passer (app v127)
+
+- **Svar i læsbart tempo:** Teksten vises jævnt (ca. 150 tegn/s og hele ord ad gangen) i stedet for i store bidder, der springer frem. Lange svar indhentes hurtigere, så du ikke venter unødigt.
+- **Dit spørgsmål lægges øverst**, og svaret skrives nedad. Siden ruller ikke med under skrivningen, så du kan læse i dit eget tempo – tryk ↓ for at hoppe ned.
+- **Tabeller:** Ord deles ikke længere bogstav for bogstav. Kolonnerne får plads, brede tabeller kan skubbes sidelæns (med hjælpetekst), og en tabel vises først, når dens første række er klar.
+
 ## Chatten løber ikke tør så hurtigt (app v126)
 
 Målt: hver besked, selv "Hej", sendte ca. 2.700 tokens instrukser og bad om plads til 4.096 tokens svar. Den gratis AI tillader 8.000 tokens i minuttet pr. model, så der var reelt plads til én besked i minuttet.
