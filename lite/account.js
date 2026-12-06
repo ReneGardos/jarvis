@@ -101,7 +101,7 @@ export const jobs = {
   steer: (id, text) => api(`/api/jobs/${id}/steer`, { method: "POST", body: { text } }),
   cancel: (id) => api(`/api/jobs/${id}/cancel`, { method: "POST" }),
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
-  run: (id) => api(`/api/jobs/${id}/run`, { method: "POST" }),
+  run: (id) => api(`/api/jobs/${id}/run`, { method: "POST", timeoutMs: 290000 }),   // en opgave må tage op til ca. 4 min
   resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
   assign: (id, customAgentId) => api(`/api/jobs/${id}/assign`, { method: "POST", body: { custom_agent_id: customAgentId } }),
   forAgent: (customAgentId) => api(`/api/jobs?custom_agent_id=${customAgentId}`),

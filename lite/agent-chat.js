@@ -113,3 +113,18 @@ export function makeIdea(navn, beskrivelse = "", now = Date.now()) {
   if (!n) throw new Error("Idéen mangler et navn");
   return { id: `i${now.toString(36)}`, navn: n, beskrivelse: String(beskrivelse || "").trim().slice(0, 1000), oprettet: new Date(now).toISOString().slice(0, 10) };
 }
+
+
+/** Serverens tekniske fejl oversat til noget, man kan handle på. Ren funktion. */
+export function friendlyError(e) {
+  const t = String(e || "").replace(/^[A-Za-z]*(Error|Exception):\s*/, "").trim();
+  if (!t) return "";
+  if (/Tidsgrænsen/i.test(t)) return "Opgaven tog for lang tid og blev stoppet. Prøv igen, eller del den op i mindre bidder.";
+  if (/travle|rate.?limit|429/i.test(t)) return "AI-tjenesten er travl lige nu. Prøv igen om et øjeblik.";
+  if (/Ingen API-nøgle|api.?key/i.test(t)) return "Der mangler en AI-nøgle på serveren (Konto → Nøgler).";
+  if (/brugbart svar|tomt svar/i.test(t)) return "AI-modellen gav ikke et brugbart svar. Tryk Prøv igen.";
+  if (/månedsbudget/i.test(t)) return t;
+  if (/gentog .* gange/i.test(t)) return "Agenten kørte i ring og blev stoppet. Prøv at formulere opgaven mere konkret.";
+  if (/Failed to fetch|NetworkError|Load failed|aborted/i.test(t)) return "Ingen forbindelse til serveren. Tjek nettet og prøv igen.";
+  return t.length > 220 ? t.slice(0, 219) + "…" : t;
+}

@@ -1,7 +1,7 @@
 // Agent-chat: skriv med en agent, der selv søger, læser, skriver og bruger dine apps – og viser hvert trin undervejs.
 import { esc, toast } from "./core.js";
 import { approvals, jobs } from "./account.js";
-import { applyJob, buildGoal, groupThreads, isWorking, load, newThread, pickAgent, save, threadsFor, titleOf, TYPE, TYPES } from "./agent-chat.js";
+import { applyJob, buildGoal, friendlyError, groupThreads, isWorking, load, newThread, pickAgent, save, threadsFor, titleOf, TYPE, TYPES } from "./agent-chat.js";
 import { stepText } from "./company.js";
 import { md } from "./md.js";
 
@@ -119,7 +119,7 @@ function turnHtml(t, i) {
     ${stepsHtml(t, w)}
     ${w && !(t.steps || []).length ? `<p class="ax-think"><span class="ax-dots" aria-hidden="true"><i></i><i></i><i></i></span>${t.jobId ? "Læser opgaven…" : "Går i gang…"}</p>` : ""}
     ${t.result ? `<div class="ac-md">${md(String(t.result))}</div>` : ""}
-    ${t.error ? `<p class="ax-err">${esc(t.error)}</p>` : ""}
+    ${t.error ? `<p class="ax-err">${esc(friendlyError(t.error))}</p>` : ""}
     ${t.status === "waiting_approval" ? `<div class="ax-ap ac-ap"><div class="ax-ap-t"><b>${esc(appr ? stepText(appr).replace(/ – venter på dit ja$/, "") : "Agenten vil gerne gøre noget, der kræver dit ja")}</b></div>
       <div class="ax-ap-row"><small>Kræver dit ja</small><div class="ax-ap-b">${appr ? `<button class="btn ghost sm" data-no="${appr.approval}" type="button">Afvis</button><button class="btn sm" data-ok="${appr.approval}" type="button">Godkend</button>` : ""}</div></div></div>` : ""}
     ${t.terminal ? `<div class="ac-acts">${t.result ? `<button class="linkbtn" data-copy="${i}" type="button">Kopiér</button>` : ""}<button class="linkbtn" data-again="${i}" type="button">Prøv igen</button></div>` : ""}
