@@ -1201,7 +1201,9 @@ body.chat-drop #view::after { content: "Slip for at vedhæfte"; position: fixed;
 .bl-table td small { display: block; color: var(--muted); font-size: 11px; }
 .bl-table tr[data-omr] { cursor: pointer; }
 .bl-table tr[data-omr]:hover, .bl-table tr[data-omr]:focus-visible { background: rgba(127,127,127,.08); }
-.bl-calc td:last-child { text-align: right; white-space: nowrap; }
+.bl-calc td:last-child { text-align: right; white-space: normal; overflow-wrap: anywhere; }
+.bl-calc { table-layout: fixed; } .bl-calc td:first-child { width: 52%; }
+.bl-ask textarea { width: 100%; } .bl-manual > summary { cursor: pointer; padding: 10px 2px; color: var(--muted); font-size: 13px; }
 .bl-calc tr.sum td { font-weight: 600; }
 .bl-calc td.pos { color: var(--ok, #2fb67c); } .bl-calc td.neg { color: var(--bad, #e5484d); }
 .bl-verdict { padding: 10px 12px; border-radius: 10px; margin-bottom: 8px; font-size: 14px; }

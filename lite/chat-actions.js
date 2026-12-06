@@ -59,6 +59,8 @@ export const ACTIONS = {
   property_market: { label: "Boligmarked", auto: true, server: true },
   property_lookup: { label: "Adresse-analyse", auto: true, server: true },
   deal_calc: { label: "Købscase", auto: true },
+  property_analyze: { label: "Boliganalyse", auto: true },
+  property_comps: { label: "Naboernes salgspriser", auto: true },
   agreement_create: { label: "Fast aftale", auto: false },
   week_plan: { label: "Ugeplan", auto: true },
   week_assign: { label: "Fordel besøg", auto: false },
@@ -83,7 +85,9 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
-Bolig: {"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
+Bolig: {"tool":"property_analyze","adresse":"…","annonce":"brugerens besked","koebspris":0,"boligareal":0,"grund":0,"tilbyg_m2":0,"renovering":0,"beboer":false,"maal_margin":15,"ny":false} – FØRSTEVALG når brugeren nævner en konkret bolig, adresse, annonce eller købscase: slår lokalplan/byggeret og marked op, regner casen og maks. bud. Har brugeren indsat en annonce eller et link-tekst, skriv "annonce":"brugerens besked" (kopiér ikke teksten). Udelad felter du ikke kender – den aktive sag huskes, så ved opfølgning ("hvad hvis 40 m²", "byd 2,1 mio") send KUN det der ændres. "ny":true = ny bolig ·
+{"tool":"property_comps","solgte":"brugerens besked"} (brugeren har indsat en liste over solgte boliger → kr/m² bruges i sagen) ·
+{"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
 {"tool":"property_lookup","adresse":"…","grund":800,"areal":140} (lokalplan, bebyggelsesprocent, hvor meget der må bygges til, markedet) ·
 {"tool":"deal_calc","koebspris":2400000,"boligareal":120,"m2pris":21000,"tilbyg_m2":30,"tilbyg_pris_m2":25000,"renovering":200000,"maaneder":12,"rente_pct":4.5,"beboer":false} (regn købscase: køb → byg → sælg; spørg efter tal du mangler) ·
 {"tool":"drawing_create","navn":"Parcelhus","rum":[{"navn":"Entré"},{"navn":"Køkken-alrum","m2":40},{"navn":"Stue","m2":28},{"navn":"Soveværelse","m2":14},{"navn":"Værelse","antal":2},{"navn":"Bad","m2":8},{"navn":"Bryggers"},{"navn":"Toilet"}],"bredde":"(valgfri, m)","dybde":"(valgfri, m)","tag":"gable|hip|mono|flat","haeldning":25} (plantegning: vises direkte i chatten; ved rettelser – send hele rumlisten igen med ændringerne) ·
@@ -107,12 +111,12 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 // Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
 const GROUP_OF_LINE = [
   ...MORE_GROUPS,
-  [/property_|deal_calc/, "bolig"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
+  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
-  bolig: /bolig|hus\b|huse|lejlighed|købscase|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
+  bolig: /bolig|hus\b|huse|lejlighed|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
   tegning: /tegn|plantegning|grundplan|rum\b|værelse|stue|køkken|cad|skitse|planløsning|dxf/i,
   rengoering: /rengør|aftale|ugeplan|rute|løn|besøg|vagt|medarbejder|timer/i,
   firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning|tilbud|udgift/i,
@@ -124,6 +128,14 @@ const _helpLines = CONTROL_HELP.split("\n");
 const _lineGroup = (ln) => (GROUP_OF_LINE.find(([re]) => re.test(ln)) || [null, "core"])[1];
 
 /** Værktøjsteksten til netop denne samtale: kerne + de grupper der nævnes i beskeden eller de seneste beskeder. Ren funktion. */
+/** Den aktive boligsag (samme logik som bolig.caseContext, men uden at hente bolig.js synkront). */
+function boligCtx() {
+  const c = state.settings?.bolig?.case; if (!c || !(c.koebspris || c.adresse)) return "";
+  const f = (k, l, u = "") => (c[k] ? `${l}${typeof c[k] === "number" ? c[k].toLocaleString("da-DK") : c[k]}${u}` : "");
+  const last = state.settings.bolig.last;
+  return `Aktiv boligsag (spørg ikke igen om disse tal; send kun ændringer til property_analyze): ${[f("adresse", ""), f("koebspris", "pris ", " kr"), f("boligareal", "areal ", " m²"), f("grund", "grund ", " m²"), f("m2pris", "område ", " kr/m²"), f("tilbyg_m2", "tilbygning ", " m²"), f("renovering", "renovering ", " kr")].filter(Boolean).join(", ")}.${last ? " Seneste resultat: " + last : ""}`;
+}
+
 export function controlHelpFor(text = "", recent = []) {
   const hay = [text, ...recent.slice(-4)].join("\n");
   const want = new Set(["core", ...Object.entries(GROUP_WORDS).filter(([, re]) => re.test(hay)).map(([g]) => g)]);
@@ -135,7 +147,8 @@ export function controlHelpFor(text = "", recent = []) {
     const act = firms.find((c) => c.id === state.settings?.activeFirm) || firms.find((c) => c.id === "main") || firms[0];
     lines.push(`Brugerens firmaer: ${firms.map((c) => c.navn + (c === act ? " (aktivt)" : "")).join(", ")}. Firma-handlinger lægges i det aktive firma – nævner brugeren et andet firma, så brug firma_skift først.`);
   }
-  return lines.join("\n") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
+  const sag = want.has("bolig") ? boligCtx() : "";
+  return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 
 /** Finder handlinger i et svar (kun kendte værktøjer). Ren funktion. */
@@ -175,6 +188,8 @@ export function describe(a) {
     case "firma_overview": return a.kunde || "hele firmaet";
     case "drawing_create": return a.navn || (a.rum ? `${a.rum.length} rum` : a.beskrivelse || "");
     case "web_search": return a.q || "";
+    case "property_analyze": case "deal_calc": return a.adresse || (a.annonce ? "annoncen" : "") || [a.koebspris && `${Number(a.koebspris).toLocaleString("da-DK")} kr`, a.tilbyg_m2 && `+${a.tilbyg_m2} m²`].filter(Boolean).join(", ") || "den aktive sag";
+    case "property_comps": return "kr/m² fra solgte boliger";
     case "app_create": return `${a.name || "Ny app"}${a.description ? " – " + String(a.description).slice(0, 120) : ""}`;
     case "app_change": return `${a.repo || "?"}: ${String(a.instruction || "").slice(0, 140)}`;
     case "app_list": return "dine apps";
@@ -384,10 +399,19 @@ export async function runControl(a, deps) {
       const b = r.byggeret || {};
       return { ok: true, text: `${r.adresse?.adresse || a.adresse}: bebyggelsesprocent ${b.bebygpct} % (${b.kilde})${b.rest_m2 != null ? `, kan bygge ca. ${b.rest_m2} m² til` : ""}${r.plan?.lokalplan ? `, lokalplan ${r.plan.lokalplan.nr}` : ", ingen lokalplan fundet"}${r.marked?.m2_pris ? `, område ${r.marked.m2_pris} kr/m²` : ""}.`, html: B.lookupHtml(r) };
     }
-    case "deal_calc": {
+    case "deal_calc": case "property_analyze": {
       const B = await import("./bolig.js");
-      const d = B.dealCalc(a);
-      return { ok: true, text: `${d.dom}: fortjeneste ${d.fortjeneste.toLocaleString("da-DK")} kr (${d.margin} %), salgspris ${d.salgspris.toLocaleString("da-DK")} kr, samlede udgifter ${d.total.toLocaleString("da-DK")} kr.`, html: B.dealHtml(d) };
+      return B.analyzeProperty(a, { api, isConnected: deps.isConnected, generate: deps.generate, userText: deps.userText });
+    }
+    case "property_comps": {
+      const B = await import("./bolig.js");
+      const r = B.compsFromText(a.solgte === "brugerens besked" || !a.solgte ? deps.userText : a.solgte);
+      if (!r.antal) return { ok: false, text: "Fandt ingen linjer med både pris (kr) og m²." };
+      const s = (state.settings.bolig ||= {});
+      if (r.antal >= 3) { (s.case ||= {}).m2pris = r.median_kr_m2; (s.kilder ||= {}).m2pris = "naboernes handler"; save("settings"); }
+      const text = `Naboernes handler: ${r.median_kr_m2.toLocaleString("da-DK")} kr/m² (median af ${r.antal}, ${r.min.toLocaleString("da-DK")}–${r.max.toLocaleString("da-DK")}).${r.antal >= 3 ? " Bruges nu i boligsagen." : " For få handler – brug mindst 3."}`;
+      if (r.antal >= 3 && s.case?.koebspris && s.case?.boligareal) { const x = await B.analyzeProperty({ uden_opslag: true }, { isConnected: () => false }); return { ...x, text: text + "\n" + x.text }; }
+      return { ok: true, text };
     }
     case "company_set": {
       const keep = Object.fromEntries(["navn", "adresse", "cvr", "tlf", "email", "bank", "frist"].filter((k) => a[k] != null && a[k] !== "").map((k) => [k, k === "frist" ? (+a[k] || 8) : String(a[k]).slice(0, 200)]));

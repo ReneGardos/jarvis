@@ -34,3 +34,22 @@ def test_bolig_endpoints(users, monkeypatch):  # noqa: F811
             assert r.status_code == 200 and r.json()["byggeret"]["rest_m2"] == 100
             assert (await c.get("/api/property/screen", headers=a)).status_code == 502
     run(scenario())
+
+
+def test_comps_endpoint(users, monkeypatch):  # noqa: F811
+    from app.services import salgsdata as SD
+    _, a, _ = users
+
+    async def needs_setup(db, adresse, radius=250, aar=3):
+        raise SD.SetupNeeded(SD.SETUP_TEXT)
+
+    monkeypatch.setattr(SD, "comps", needs_setup)
+
+    async def scenario():
+        async with client() as c:
+            assert (await c.get("/api/property/comps", params={"adresse": "Hjallesevej 100, Odense"})).status_code == 401
+            r = await c.get("/api/property/comps", params={"adresse": "Hjallesevej 100, Odense"}, headers=a)
+            assert r.status_code == 409 and "Datafordeler" in r.json()["detail"]
+            s = await c.get("/api/property/comps/status", headers=a)
+            assert s.status_code == 200 and s.json()["klar"] is False
+    run(scenario())

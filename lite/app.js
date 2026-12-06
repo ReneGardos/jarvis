@@ -533,6 +533,10 @@ let liveBot = null;          // svaret, der streames lige nu (bruges til at undg
 let sending = false;         // chatten venter på AI'en
 const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|html?|css|py|xml|ya?ml|log|sql|ini|toml|sh|ics)$/i;
 
+// Andre sider kan sende et spørgsmål til chatten: dispatchEvent(new CustomEvent("jarvis:ask", { detail: "…" }))
+let askQueue = null;
+const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|estate\.dk|danbolig\.dk|realmaeglerne\.dk|kontantpris|udbudspris/i;
+addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
   const conv = currentConv();
   let agent = conv.agent || state.settings.agent;
@@ -757,6 +761,7 @@ function renderChat() {
     if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; });
     if (act === "follow") submit(e.detail.text);
   });
+  if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
   requestAnimationFrame(() => { if (stick) toBottom(true); });
@@ -805,11 +810,13 @@ export async function runVoiceActions(answer) {
 }
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
-async function runCtl(m, j, actions, el) {
+async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
   let r;
+  const msgs = conv?.messages || [], at = msgs.indexOf(m);
+  const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
-    r = await runControl(actions[j], ctlDeps());
+    r = await runControl(actions[j], { ...ctlDeps(), userText });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -919,10 +926,10 @@ function bubble(m, i, conv) {
       <button data-pdf type="button" title="Gem som PDF">${ic("file", 15)}<span>PDF</span></button>
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
-  if (m.content && !live && !(m === conv.messages.at(-1) && sending)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
+  if (m.content && !live && !(m === conv.messages.at(-1) && sending)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el, conv); });
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
-    if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el); }
+    if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el, conv); }
     const fu = e.target.closest("[data-follow]");
     if (fu) fire(el, "follow", i, { text: fu.dataset.follow });
     if (e.target.closest("[data-retry]")) fire(el, "retry", i);
@@ -1438,8 +1445,11 @@ document.addEventListener("click", (e) => {
   const wantsVoice = /voice/i.test(location.hash + location.search);
   const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|chat|agents|apps|company)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
-  if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
-  try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
+  const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
+  if (boligTxt) { history.replaceState(null, "", location.pathname); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Analysér denne bolig:\n${boligTxt.slice(0, 7000)}` })); }
+  else if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
+  if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { dropTempChats(); } catch {}
   if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
   else try { startSync(); } catch (e) { console.warn("sync:", e); }
