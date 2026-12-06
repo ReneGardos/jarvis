@@ -226,3 +226,74 @@ def test_browser_task_is_off_by_default_and_registered():
     assert "browser_task" not in config.DEFAULT_ENABLED
     ok, _, err = actions.execute("browser_task", {"task": "x"}, actions.Ctx(cfg=config.DEFAULTS) if hasattr(actions, "Ctx") else None)
     assert not ok and "slået fra" in err
+
+
+# ------------------------------------------------------------------ 4.4 SMS og e-Boks
+def test_sms_contacts_and_attributed_body():
+    from jarvis_mac.actions import apple_time, norm_contact, text_from_attributed
+    assert norm_contact("12 34 56 78") == "+4512345678"
+    assert norm_contact("0045 12345678") == "+4512345678"
+    assert norm_contact("Lone@Mail.dk") == "lone@mail.dk"
+    blob = b"\x04\x0bstreamtyped\x81\xe8\x03\x84\x01@\x84\x84\x84\x12NSAttributedString\x00\x84\x84\x08NSObject\x00\x85\x92\x84\x84\x84\x08NSString\x01\x94\x84\x01+\x05Hej !\x86"
+    assert text_from_attributed(blob) == "Hej !"
+    assert text_from_attributed(None) == ""
+    assert apple_time(0) == "" and apple_time(700000000).startswith("2023")
+
+
+def test_sms_read_from_messages_db(tmp_path):
+    import sqlite3
+    from jarvis_mac.actions import Ctx, execute
+    db = tmp_path / "chat.db"
+    con = sqlite3.connect(db)
+    con.executescript("""CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT);
+      CREATE TABLE message (ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, is_from_me INT, is_read INT, date INT, handle_id INT, item_type INT);
+      INSERT INTO handle VALUES (1, '+4512345678'), (2, '+4587654321');
+      INSERT INTO message VALUES (1, 'Kommer I kl. 8 i morgen?', NULL, 0, 0, 700000000000000000, 1, 0);
+      INSERT INTO message VALUES (2, 'Ja tak', NULL, 1, 1, 700000100000000000, 1, 0);
+      INSERT INTO message VALUES (3, 'Andet', NULL, 0, 1, 700000200000000000, 2, 0);""")
+    con.commit(); con.close()
+    cfg = {"enabled": [], "messages": True, "messages_db": str(db)}
+    ok, res, err = execute("sms_read", {"limit": 10}, Ctx(cfg))
+    assert ok, err
+    assert [m["text"] for m in res["messages"]] == ["Andet", "Ja tak", "Kommer I kl. 8 i morgen?"]
+    ok, res, _ = execute("sms_read", {"unread": "true"}, Ctx(cfg))
+    assert [m["text"] for m in res["messages"]] == ["Kommer I kl. 8 i morgen?"]
+    ok, res, _ = execute("sms_read", {"contact": "87654321"}, Ctx(cfg))
+    assert [m["contact"] for m in res["messages"]] == ["+4587654321"]
+    ok, _, err = execute("sms_read", {}, Ctx({"enabled": []}))
+    assert not ok and "slået fra" in err                      # SMS er slået fra som standard
+
+
+def test_sms_send_confirms_unless_auto_contact():
+    from jarvis_mac.actions import Ctx, execute
+    calls = []
+
+    def run(args, input=None, timeout=30):
+        calls.append(args)
+        import subprocess
+        if "display dialog" in " ".join(args):
+            return subprocess.CompletedProcess(args, 1, "", "User canceled")   # brugeren siger nej
+        return subprocess.CompletedProcess(args, 0, "", "")
+    cfg = {"enabled": [], "messages": True, "sms_auto_contacts": ["12345678"]}
+    ok, res, err = execute("sms_send", {"to": "+45 12 34 56 78", "text": "Det passer fint, vi ses kl. 8"}, Ctx(cfg, run))
+    assert ok and res["auto"] and not any("display dialog" in " ".join(c) for c in calls)
+    assert "Messages" in calls[-1][-1] and 'participant "+4512345678"' in calls[-1][-1]
+    ok, _, err = execute("sms_send", {"to": "87654321", "text": "Hej"}, Ctx(cfg, run))
+    assert not ok and "Afvist" in err
+
+
+def test_eboks_reads_folder(tmp_path):
+    import os
+    from jarvis_mac.actions import Ctx, execute
+    (tmp_path / "Skat").mkdir()
+    (tmp_path / "Skat" / "brev.txt").write_text("Årsopgørelse 2026. Restskat: 1.200 kr.")
+    old = tmp_path / "gammel.txt"
+    old.write_text("gammel")
+    os.utime(old, (0, 0))
+    ok, res, err = execute("eboks_list", {"days": 30}, Ctx({"enabled": [], "eboks_folder": str(tmp_path)}))
+    assert ok, err
+    assert [l["file"] for l in res["letters"]] == ["brev.txt"] and "Restskat" in res["letters"][0]["text"]
+    ok, res, _ = execute("eboks_list", {"query": "faktura"}, Ctx({"enabled": [], "eboks_folder": str(tmp_path)}))
+    assert res["letters"] == []
+    ok, _, err = execute("eboks_list", {}, Ctx({"enabled": [], "eboks_folder": str(tmp_path / "findes-ikke")}))
+    assert not ok and "e-Boks-mappe" in err

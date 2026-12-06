@@ -25,7 +25,7 @@ export function upsertCustomer(b, f) {
   const hit = findByName(b.customers, f.navn);
   const clean = Object.fromEntries(["navn", "kontakt", "tlf", "email", "adresse"].map((k) => [k, String(f[k] ?? "").trim().slice(0, 200)]).filter(([, v]) => v));
   if (hit && norm(hit.navn) === norm(f.navn)) { const { navn, ...rest } = clean; Object.assign(hit, rest); return { customer: hit, created: false }; }
-  const c = { id: newId(), ...clean };
+  const c = { id: newId(), ...clean, oprettet: new Date().toISOString().slice(0, 10) };
   b.customers.unshift(c);
   return { customer: c, created: true };
 }

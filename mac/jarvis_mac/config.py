@@ -29,6 +29,9 @@ DEFAULTS = {
     "wake_threshold": 0.5,
     "ollama_model": "llama3.2",
     "ha_url": "",                    # fx http://homeassistant.local:8123
+    "messages": False,               # SMS/iMessage via Beskeder (slå til med ./install.sh --messages)
+    "sms_auto_contacts": [],         # numre Jarvis må svare automatisk (uden bekræftelse her) – kun simple svar
+    "eboks_folder": "",              # mappe med e-Boks-breve (Postboks/Net-Eboks). Tom = find selv ~/Documents/e-Boks m.fl.
     "ha_token": "",                  # Home Assistant → din profil → Sikkerhed → Langtidsgyldig adgangstoken      # lokal model til stemmesvar, hvis Ollama kører (offline)
 }
 
@@ -54,4 +57,8 @@ def capabilities(cfg: dict) -> list[str]:
     caps = list(cfg.get("enabled") or [])
     if cfg.get("allow_shell") and "shell" not in caps:
         caps.append("shell")
+    if cfg.get("messages"):
+        caps += [x for x in ("sms_read", "sms_send") if x not in caps]
+    if "eboks_list" not in caps:
+        caps.append("eboks_list")      # læser kun din egen e-Boks-mappe; fejler ærligt hvis den ikke findes
     return caps
