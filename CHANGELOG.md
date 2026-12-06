@@ -1,5 +1,14 @@
 # Changelog
 
+## Luftfoto og husets rigtige form (app v134)
+
+- **Bygningsomrids fra kortet:** Ejendomsmappen henter husets og udhusenes præcise omrids (OpenStreetMap, i Danmark mest fra GeoDanmark). Huset er den bygning, adressen ligger i; garager, carporte og skure på grunden matches med BBR på areal.
+- **Luftfoto af grunden** (80 × 80 m) med huset (1), udhuse (2, 3 …) og skel tegnet ovenpå. Ny route `GET /api/property/luftfoto?x=&y=` (UTM32).
+- **AI-analyse af luftfotoet:** tagtype, hældning, rygningens retning og materiale, hvad hver bygning er, terrasse/pool/solceller/træer/indkørsel, fri have og hvilken side en tilbygning passer bedst på. Mangler omridset, tegner AI'en det – eller du trykker selv husets hjørner ind på billedet ("Tegn omrids").
+- **Byg huset bruger den rigtige form:** omridset rettes op (retvinklet, drejet så den lange facade ligger vandret), vægge sættes på vægmidte, L-, T- og U-huse deles i bygningsdele med skillevæg og dør, eget tag pr. del i 3D, rum i hovedhuset og fløjene, vinduer på alle facader. Udhuse og skel vises i planen og i 3D, AI'ens tag og bedste tilbygningsside bruges automatisk.
+- **3D-print af huset** har nu tag pr. bygningsdel og udhusene med.
+- Rettet: ydervæggenes lag vendte forkert i indadgående hjørner på L-formede huse.
+
 ## Ejendomsmappe, tilbygning og 3D-print (app v132)
 
 - **Ejendomsmappe under Bolig:** skriv en adresse → matrikel (matr.nr., ejerlav, BFE, grundareal og grundens omrids), BBR-bygninger (anvendelse, opført, arealer, etager, tag, ydervæg, varme, asbest-flag), lokalplan og byggeret (ledig m²), jordart og funderingsvurdering (GEUS), vejstøj (Miljøstyrelsen), jordforurening V1/V2 (Miljøportalen), handler på adressen, aktuel salgsopstilling, salg og annoncer i området (Boligsiden, uofficielt) – plus links til lokalplan-PDF, jordforureningsattest, BBR-meddelelse, tinglysning, energimærke, LER (kloak og ledninger), kommunens byggesagsarkiv (tegninger og kloaktegninger) og skråfotos. Røde flag og muligheder samles øverst. Ny route `GET /api/property/dossier?adresse=`.

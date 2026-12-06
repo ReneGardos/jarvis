@@ -200,16 +200,17 @@ export function template(key, v = {}) {
 }
 
 /** Husmodel fra CAD-tegningen (cad.js mesh3d) i skala 1:N med bundplade. */
-export function houseMesh(m3, { scale = 100, plate = 2 } = {}) {
+export function houseMesh(m3, { scale = 100, plate = 2, groups = null, base = true } = {}) {
   const out = mesh(), k = 1 / scale;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const f of m3.faces) {
+    if (groups && !groups.includes(f.g)) continue;
     const p = f.v.map((i) => m3.vertices[i]).map(([x, y, z]) => [x * k, y * k, z * k + plate]);
     for (const q of p) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
     T(out, p[0], p[1], p[2]); if (p.length === 4) T(out, p[0], p[2], p[3]);
   }
   if (!out.tris.length) throw new Error("Tegningen er tom");
-  return merge(out, box(x1 - x0 + 6, y1 - y0 + 6, plate, [x0 - 3, y0 - 3, 0]));
+  return base ? merge(out, box(x1 - x0 + 6, y1 - y0 + 6, plate, [x0 - 3, y0 - 3, 0])) : out;
 }
 
 // ---------------- Mål, volumen og STL ----------------

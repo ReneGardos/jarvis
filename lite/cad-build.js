@@ -78,8 +78,16 @@ export function applyBuild(m, build) {
 // ---------------- Lag i plantegningen ----------------
 /** Hvilken side af en ydervæg vender ud? +1 = venstre normal (nx,ny) peger væk fra bygningens midte. */
 export function outwardSign(w, m) {
-  const b = bounds(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   const g = wallGeom(w), mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
+  // Virker også for L-, T- og U-huse: er punktet lige uden for væggen (venstre normal) inde i huset? (stråle-test mod alle ydervægge)
+  const ext = (m.walls || []).filter((x) => x.type !== "int" && x.phase !== "ny");
+  if (ext.length >= 4 && w.phase !== "ny") {
+    const px = mx + g.nx * ((w.thickness || 300) / 2 + 60), py = my + g.ny * ((w.thickness || 300) / 2 + 60);
+    let c = false;
+    for (const e of ext) if ((e.y1 > py) !== (e.y2 > py) && px < ((e.x2 - e.x1) * (py - e.y1)) / (e.y2 - e.y1) + e.x1) c = !c;
+    return c ? -1 : 1;
+  }
+  const b = bounds(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   return (mx - cx) * g.nx + (my - cy) * g.ny >= 0 ? 1 : -1;
 }
 

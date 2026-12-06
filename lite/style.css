@@ -3309,3 +3309,19 @@ body.doc-open { overflow: hidden; }
 .ax-chk { display: flex !important; }
 .p3-modes button[aria-selected="true"] { background: var(--accent, #52c2e8); color: #071018; font-weight: 600; }
 .p3-modes { display: flex; border-radius: 10px; }
+.pe-grund { fill: rgba(92, 184, 92, .05); stroke: #e0574f; }
+.pe-udhus { fill: rgba(168, 161, 150, .25); stroke: #a8a196; }
+.pe-udhus-t { fill: #a8a196; pointer-events: none; }
+
+/* ---------- Luftfoto ---------- */
+.ej-airbox { position: relative; width: 100%; max-width: 560px; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #0d1117; }
+.ej-airbox img, .ej-airbox .ej-o { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ej-airbox.drawing { cursor: crosshair; outline: 2px solid var(--accent, #52c2e8); }
+.ej-o-grund { fill: none; stroke: #ff3b30; stroke-width: 2; stroke-dasharray: 10 6; }
+.ej-o-hus { fill: rgba(42, 167, 255, .18); stroke: #2aa7ff; stroke-width: 3; }
+.ej-o-udhus { fill: rgba(255, 255, 255, .12); stroke: #e6e6e6; stroke-width: 2.5; }
+.ej-o-draft { fill: rgba(255, 214, 10, .15); stroke: #ffd60a; stroke-width: 3; }
+.ej-o-pt { fill: #ffd60a; }
+.ej-o-lbl circle { fill: #0b5cab; } .ej-o-lbl text { fill: #fff; font: 700 18px system-ui, sans-serif; }
+.ej-air-src { position: absolute; right: 6px; bottom: 4px; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; }
+.ej-ai { margin-top: 10px; font-size: 13px; }

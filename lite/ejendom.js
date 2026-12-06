@@ -1,7 +1,8 @@
 // Ejendom → CAD: byg det eksisterende hus ud fra BBR (areal, etager, tag, ydervæg, opførelsesår), tegn en tilbygning
 // på en valgt facade og lav en opførelsesplan med faser, timer, materialer og pris. Rene funktioner (testes i node).
 import { normalizeProgram, programToModel, ROOM_TYPES, roomType } from "./plan.js";
-import { applyBuild } from "./cad-build.js";
+import { applyBuild, layersOf, thicknessOf, DEFAULT_BUILD } from "./cad-build.js";
+import { fitModel, frameOf, insetRect, orthogonalize, rectangles, rectWalls, wallsFromPolygon } from "./footprint.js";
 import { bounds, wallGeom } from "./cad.js";
 
 const r100 = (v) => Math.round(v / 100) * 100;
@@ -47,20 +48,114 @@ export function houseFromDossier(d) {
   if (bolig / etager > 100) rum.push({ navn: "Bryggers" });
   if (bolig / etager > 125) rum.push({ navn: "Toilet" });
   const roof = ROOF(b.tag, year);
+  const build = { ext: WALL(b.ydervaeg), roof: roof.type === "flat" ? "fladt" : "koldtloft", floor: "terraen", ins: {} };
+  const ins = insulationByYear(year); build.ins = { ext: ins.ext, roof: ins.roof, floor: ins.floor };
+  // Omrids fra kortet (eller tegnet på luftfotoet) giver husets rigtige form
+  const ring = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
+  const fp = ring ? footprintPlan(ring, thicknessOf(layersOf({ ...DEFAULT_BUILD, ...build, ins: { ...DEFAULT_BUILD.ins, ...build.ins } }, "ext"))) : null;
+  const share = fp ? fp.mainArea / fp.totalArea : 1;
   // Skalér rummene, så summen passer med BBR-arealet pr. etage (ca. 88 % netto – resten er vægge og gang)
-  const def = rum.map((r) => ROOM_TYPES[roomType(r.navn)]?.m2 || 12), k = (bolig / etager) * 0.88 / def.reduce((a, z) => a + z, 0);
+  const def = rum.map((r) => ROOM_TYPES[roomType(r.navn)]?.m2 || 12), k = (bolig / etager) * 0.88 * share / def.reduce((a, z) => a + z, 0);
   rum.forEach((r, i) => { r.m2 = Math.max(3, Math.round(def[i] * k * 10) / 10); });
   let m = programToModel(normalizeProgram({ navn: d.adresse?.adresse || "Eksisterende hus", rum, bredde: W, dybde: D, tag: roof.type, haeldning: roof.pitch || 25 }));
-  const ins = insulationByYear(year);
-  m = applyBuild(m, { ext: WALL(b.ydervaeg), roof: roof.type === "flat" ? "fladt" : "koldtloft", floor: "terraen", ins: { ext: ins.ext, roof: ins.roof, floor: ins.floor } });
+  m = applyBuild(m, build);
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
+  if (fp) m = applyFootprint(m, fp);
   const notes = [
-    `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
+    fp ? `Husets form er taget fra ${d.omrids_manuelt ? "dit omrids på luftfotoet" : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
+      : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
     ins.note,
     ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
   ];
   m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true };
   m.site = { grund: d.matrikel?.grundareal || bs.grundareal || null, byggeret: d.byggeret || null, adresse: d.adresse?.adresse || "" };
+  if (fp) {
+    m.site.frame = { cx: fp.frame.cx, cy: fp.frame.cy, theta: fp.frame.theta, sx: fp.shift[0], sy: fp.shift[1] };
+    m.site.udhuse = (d.fodaftryk?.udhuse || []).map((u) => ({ type: u.type, areal: u.areal, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [x - fp.shift[0], y - fp.shift[1]]) }));
+    if (d.matrikel?.omrids?.length) m.site.grundPts = d.matrikel.omrids.map(fp.frame.fwd).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]);
+    if (m.site.udhuse.length) notes.push(`${m.site.udhuse.length} udhus/garage på grunden er tegnet med (${m.site.udhuse.map((u) => u.type).join(", ")}).`);
+  }
+  if (d.luftfotoAI) { const r = applyAerialAI(m, d.luftfotoAI); m = r.model; notes.push(...r.notes); }
+  return { model: m, notes };
+}
+
+const dk = (n) => (Math.round(n * 10) / 10).toString().replace(".", ",");
+
+/** Omrids (UTM) → retvinklet plan: ydermål, vægmidte, rektangler (hovedhus + fløje), transformation. Ren funktion. */
+export function footprintPlan(ring, t = 400) {
+  const frame = frameOf(ring), outer0 = orthogonalize(ring.map(frame.fwd));
+  const minX = Math.min(...outer0.map((p) => p[0])), minY = Math.min(...outer0.map((p) => p[1]));
+  const outer = outer0.map(([x, y]) => [x - minX, y - minY]), center = insetRect(outer, Math.round(t / 2));
+  const rects = rectangles(center), A = (r) => (r.x1 - r.x0) * (r.y1 - r.y0);
+  const polyA = Math.abs(outer.reduce((s, a, i) => { const b = outer[(i + 1) % outer.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  return { frame, shift: [minX, minY], outer, center, rects, mainArea: A(rects[0]), totalArea: polyA };
+}
+
+const onSeg = (w, x, y, tol = 60) => {
+  const g = wallGeom(w), d = (x - w.x1) * g.ux + (y - w.y1) * g.uy, off = Math.abs((x - w.x1) * g.nx + (y - w.y1) * g.ny);
+  return off < tol && d > -tol && d < g.len + tol ? d : null;
+};
+
+/** Læg en programmodel (rektangel) ind i husets rigtige form: ydervægge fra omridset, rum i hovedhuset, fløje som ekstra rum. */
+export function applyFootprint(m0, fp) {
+  const t = m0.walls.find((w) => w.type !== "int")?.thickness || 400, tInt = m0.walls.find((w) => w.type === "int")?.thickness || 100;
+  const main = fp.rects[0], fitted = fitModel(m0, main, bounds(m0));
+  const ext = wallsFromPolygon(fp.center, t);
+  // Flyt programmets vinduer og døre over på de rigtige ydervægge (hvor facaden stadig er ydervæg)
+  for (const w of fitted.walls.filter((x) => x.type !== "int")) {
+    const g = wallGeom(w);
+    for (const o of w.openings || []) {
+      const x = w.x1 + g.ux * o.pos, y = w.y1 + g.uy * o.pos;
+      const host = ext.find((e) => onSeg(e, x, y) != null);
+      if (host) host.openings.push({ ...o, pos: Math.round(onSeg(host, x, y)) });
+    }
+  }
+  const walls = [...ext, ...fitted.walls.filter((w) => w.type === "int")], labels = [...(fitted.labels || [])];
+  // Fløje: skillevæg med dør mod hovedhuset/de andre dele, vinduer i de nye facader og et rum-navn
+  fp.rects.slice(1).forEach((r, k) => {
+    for (const q of fp.rects.slice(0, k + 1)) {
+      const shared = (a0, a1, b0, b1) => [Math.max(a0, b0), Math.min(a1, b1)];
+      let seg = null;
+      if (r.x0 === q.x1 || r.x1 === q.x0) { const x = r.x0 === q.x1 ? r.x0 : r.x1, [y0, y1] = shared(r.y0, r.y1, q.y0, q.y1); if (y1 - y0 > 900) seg = { x1: x, y1: y0, x2: x, y2: y1 }; }
+      if (r.y0 === q.y1 || r.y1 === q.y0) { const y = r.y0 === q.y1 ? r.y0 : r.y1, [x0, x1] = shared(r.x0, r.x1, q.x0, q.x1); if (x1 - x0 > 900) seg = { x1: x0, y1: y, x2: x1, y2: y }; }
+      if (seg) { const L = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1); walls.push({ ...seg, thickness: tInt, type: "int", openings: [{ pos: Math.round(L / 2), width: L > 2600 ? 1600 : 900, height: 2100, sill: 0, type: "door", open: L > 2600 }] }); }
+    }
+    const a = ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6;
+    labels.push({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: a > 30 ? "Stue/alrum" : a > 14 ? "Værelse" : a > 6 ? "Bryggers" : "Depot" });
+  });
+  for (const w of ext) {
+    const L = wallGeom(w).len;
+    if (!w.openings.length && L > 2400) w.openings.push({ pos: Math.round(L / 2), width: L > 5000 ? 1800 : 1200, height: 1200, sill: 900, type: "window" });
+    w.openings.sort((a, b) => a.pos - b.pos);
+  }
+  const roofParts = fp.rects.map((r) => ({ ...r, ridgeAxis: r.x1 - r.x0 >= r.y1 - r.y0 ? "x" : "y" }));
+  return { ...fitted, walls, labels, roofParts: roofParts.length > 1 ? roofParts : undefined, roof: { ...m0.roof, ridgeAxis: roofParts[0].ridgeAxis } };
+}
+
+/** Taggrupper til 3D og print: én pr. bygningsdel (L-/T-huse) + evt. tilbygning. */
+export function roofGroups(m) {
+  const t = (m.walls || []).find((w) => w.type !== "int")?.thickness || 400;
+  const base = { units: "mm", wallHeight: m.wallHeight || 2600, slab: false, build: m.build };
+  const parts = m.roofParts?.length ? m.roofParts.map((r) => ({ ...base, roof: { ...(m.roof || {}), ridgeAxis: r.ridgeAxis }, walls: rectWalls(r, t) })) : [mainModel(m)];
+  const a = annexModel(m);
+  return a ? [...parts, a] : parts;
+}
+
+/** Resultatet af AI'ens luftfoto-analyse → tag, rygning og noter på modellen. */
+export function applyAerialAI(m0, ai = {}) {
+  const m = { ...m0 }, notes = [], tag = ai.tag || {};
+  const TYPES = { saddeltag: "gable", gable: "gable", valm: "hip", hip: "hip", valmtag: "hip", fladt: "flat", flat: "flat", ensidigt: "mono", mono: "mono", pulttag: "mono" };
+  const type = TYPES[String(tag.type || "").toLowerCase()];
+  if (type) {
+    const pitch = Math.max(type === "flat" ? 1 : 10, Math.min(60, +tag.haeldning || (type === "flat" ? 2 : 30)));
+    const b = bounds({ walls: (m.walls || []).filter((w) => w.type !== "int") }), longX = b.w >= b.d;
+    const ridgeAxis = tag.ryg === "tværs" ? (longX ? "y" : "x") : (longX ? "x" : "y");
+    m.roof = { ...(m.roof || {}), type, pitch, ridgeAxis: m.roofParts ? m.roof?.ridgeAxis : ridgeAxis, overhang: type === "flat" ? 300 : (m.roof?.overhang ?? 500) };
+    if (m.build) m.build = { ...m.build, roof: type === "flat" ? "fladt" : m.build.roof === "fladt" ? "koldtloft" : m.build.roof };
+    notes.push(`Taget ud fra luftfotoet: ${{ gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" }[type]}, ca. ${pitch}°${tag.materiale ? ", " + tag.materiale : ""}.`);
+  }
+  if (ai.tilbygning?.bedste_side) { const k = String(ai.tilbygning.bedste_side).toLowerCase(); const side = { syd: "S", nord: "N", øst: "E", vest: "W", s: "S", n: "N", e: "E", w: "W" }[k] || { s: "S", n: "N", ø: "E", v: "W" }[k[0]]; if (side) m.site = { ...(m.site || {}), annexSide: side }; }
+  m.site = { ...(m.site || {}), luftfoto: { grund: ai.grund || null, noter: ai.noter || [], tilbygning: ai.tilbygning || null } };
   return { model: m, notes };
 }
 
