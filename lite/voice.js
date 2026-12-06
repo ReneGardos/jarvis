@@ -6,7 +6,7 @@
 import * as Pulse from "./pulse.js";
 import { mountOrb } from "./orb.js";
 import { $, AGENTS, aiReady, esc, save, state, STT_API, stripActions, toast } from "./core.js";
-import { dayBriefing, echoOfPrompt, shortBriefing, sttVocabulary, wantsBriefing } from "./day-brief.js";
+import { dayBriefing, echoOfPrompt, forSpeech, shortBriefing, sttVocabulary, wantsBriefing, wantsEnd } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
 import { api, isConnected, jobs as serverJobs } from "./account.js";
 import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
@@ -95,7 +95,7 @@ const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "7.0 (app v111)";
+export const VOICE_VERSION = "7.1 (app v114)";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -166,6 +166,10 @@ export function prepareLocalVoice(onProgress) {
   });
   return L.loading;
 }
+/** Stemmens tempo og ro. Roligere og mere jævn end modellens standard, så den er rar at høre på. Ren funktion. */
+export const TEMPO = { calm: ["Rolig", 1.14], normal: ["Normal", 1.04], fast: ["Hurtig", 0.94] };
+const localVoiceOpts = () => ({ length_scale: (TEMPO[state.settings.voiceTempo] || TEMPO.calm)[1], noise_scale: 0.5, noise_w: 0.7, pause_ms: state.settings.voiceTempo === "fast" ? 90 : 160 });
+
 /** Lav tale af en sætning på enheden. Løser med en WAV-blob eller null. */
 function localSpeech(text) {
   if (!L.ready || !L.worker) return Promise.resolve(null);
@@ -173,7 +177,7 @@ function localSpeech(text) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => { L.wait.delete(id); trace("local", { ok: false, err: "timeout", len: text.length }); resolve(null); }, 45000);
     L.wait.set(id, (blob) => { clearTimeout(timer); if (blob) trace("local", { ok: true, ms: Math.round(performance.now() - t0), kb: Math.round(blob.size / 1024), len: text.length }); resolve(blob); });
-    L.worker.postMessage({ type: "speak", id, text });
+    L.worker.postMessage({ type: "speak", id, text: forSpeech(text), opts: localVoiceOpts() });
   });
 }
 /** Hvor længe venter vi med at prøve serverens stemme igen efter en fejl? Ren funktion. */
@@ -277,7 +281,7 @@ export async function tryVoice(note) {
     const ok = await prepareLocalVoice((m) => say(`${m.step} … ${m.pct} %`));
     if (!ok) { say(`Stemmen kunne ikke hentes: ${L.err}. Bruger enhedens stemme.`); sendDiag("stemmetest"); }
   } else say("Et øjeblik …");
-  const r = await sayAloud("Hej René. Sådan lyder jeg nu.", { fresh: true });
+  const r = await sayAloud("Hej René. Sådan lyder jeg nu. Sig til, hvis jeg skal tale hurtigere eller langsommere.", { fresh: true });
   say(r.natural ? (voiceEngine() === "local" ? "Det var Jarvis' egen stemme. Den ligger nu på enheden." : "Det var den valgte stemme fra Google.")
     : voiceEngine() === "device" ? "Det var enhedens egen stemme." : `Den valgte stemme virkede ikke (${r.why || "ukendt fejl"}) – du hørte enhedens egen stemme.`);
 }
@@ -419,6 +423,7 @@ function next() { if (!V.on) return; if (handsfree()) listen(); else { closeMic(
 
 async function handle(text) {
   const turn = ++V.turn;
+  if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
   const found = voiceFind(text, state);
   if (found) {
@@ -612,6 +617,8 @@ export function renderVoice() {
         <select id="vVoice">${voiceOptionsHtml()}</select></label>
       <button class="btn ghost sm" id="vVoiceTry" type="button">Hør stemmen</button>
       <p class="muted" id="vVoiceNote" style="font-size:12px;margin:4px 0 8px">Jarvis' egen stemme kører på enheden: ingen nøgle og ingen tjeneste. Første gang hentes den (ca. 63 MB), derefter ligger den på enheden.</p>
+      <label class="vsel">Tale-tempo
+        <select id="vTempo">${Object.entries(TEMPO).map(([k, v]) => `<option value="${k}" ${(state.settings.voiceTempo || "calm") === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label>
       <label class="chip-check"><input type="checkbox" id="vCall" ${callMode() ? "checked" : ""}/> Opkalds-tilstand: hold mikrofonen åben, mens Jarvis taler (anbefales på iPhone)</label>
       <label class="chip-check"><input type="checkbox" id="vBriefOn" ${state.settings.voiceBrief === false ? "" : "checked"}/> Start med dagens overblik</label>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost sm" id="vBriefNow" type="button">Dagens overblik</button>
@@ -630,6 +637,7 @@ export function renderVoice() {
     $("#vClear").onclick = () => { V.log = []; drawLog(); };
     $("#vVoice").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#vVoiceNote")); };
     $("#vVoiceTry").onclick = () => tryVoice($("#vVoiceNote"));
+    $("#vTempo").onchange = (e) => { state.settings.voiceTempo = e.target.value; save("settings"); tryVoice($("#vVoiceNote")); };
     $("#vCall").onchange = (e) => { state.settings.voiceCallMode = e.target.checked; save("settings"); };
     $("#vHands").onchange = (e) => { state.settings.voiceHandsfree = e.target.checked; save("settings"); };
     $("#vBriefOn").onchange = (e) => { state.settings.voiceBrief = e.target.checked; save("settings"); };

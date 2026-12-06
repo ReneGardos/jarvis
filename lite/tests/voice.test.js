@@ -163,3 +163,17 @@ test("talegenkendelse: gentagelse af ordlisten (Whisper ved stilhed) smides væk
   assert.ok(!echoOfPrompt("Hej Jarvis"));          // korte hilsner beholdes
   assert.ok(!echoOfPrompt("Hvad skal jeg nå i dag?"));
 });
+
+import { forSpeech } from "../day-brief.js";
+test("tekst gøres klar til at blive sagt: forkortelser, enheder og tegn skrives ud", () => {
+  assert.equal(forSpeech("Det første besøg er kl. 8.30 hos Byg ApS (ca. 45 m²)."), "Det første besøg er klokken 8 30 hos Byg A P S cirka 45 kvadratmeter.");
+  assert.equal(forSpeech("Fakturaen er på 2.500 kr. inkl. moms – fx 25 % rabat."), "Fakturaen er på 2500 kroner inklusive moms, for eksempel 25 procent rabat.");
+  assert.equal(forSpeech("Mødet er 14:00, tlf. 12345678 osv."), "Mødet er 14, telefon 12345678 og så videre.");
+  assert.equal(forSpeech("Hej René! Hvad vil du starte med?"), "Hej René! Hvad vil du starte med?");
+});
+
+import { wantsEnd } from "../day-brief.js";
+test("samtalen slutter pænt, når man siger farvel – men ikke midt i en sætning", () => {
+  for (const x of ["Tak, det var det.", "Farvel Jarvis", "Tak for nu", "Okay tak, det var alt", "Vi ses", "Stop samtalen"]) assert.ok(wantsEnd(x), x);
+  for (const x of ["Tak", "Det var det jeg mente med fakturaen", "Sig farvel til Mette for mig", "Hvad var det?"]) assert.ok(!wantsEnd(x), x);
+});

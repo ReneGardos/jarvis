@@ -459,7 +459,13 @@ function finishBot(bot, e) {
 }
 
 // Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
-export const VOICE_RULE = "Brugeren TALER med dig, og dit svar bliver læst højt. Svar kort i naturligt talesprog: højst 3-4 sætninger, ingen overskrifter, punktopstillinger, tabeller, emojis eller links. Sig tal og beløb, som man siger dem. Hvis noget kræver en lang forklaring, så giv konklusionen og tilbyd at uddybe. Forstod du ikke, hvad brugeren mente (talegenkendelsen kan høre forkert), så spørg kort ind i stedet for at gætte.";
+export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst højt. Før en rigtig samtale, som en rolig og venlig kollega:
+- Svar kort i naturligt, mundtligt dansk: 1-3 sætninger ad gangen. Ingen overskrifter, punktopstillinger, tabeller, emojis, links eller forkortelser. Sig tal og beløb, som man siger dem.
+- Byg videre på det, I lige har talt om. Gentag ikke brugerens spørgsmål, og begynd ikke hvert svar på samme måde.
+- Hold samtalen i gang: slut som regel med ÉT kort, konkret opfølgende spørgsmål eller et forslag til næste skridt ("Skal jeg lægge den i kalenderen?", "Vil du høre de to andre?"). Spørg ikke, hvis brugeren bare siger tak eller farvel.
+- Mangler du noget for at kunne hjælpe (hvem, hvornår, hvor meget), så spørg om netop det i stedet for at gætte eller holde foredrag.
+- Kræver noget en lang forklaring, så giv konklusionen først og tilbyd at uddybe.
+- Lyder det, brugeren sagde, mærkeligt eller afbrudt (talegenkendelsen kan høre forkert), så sig kort, hvad du forstod, og spørg, om det er rigtigt.`;
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
   const agent = conv.agent || state.settings.agent;
   const history = historyOf(conv);                       // før den nye besked tilføjes

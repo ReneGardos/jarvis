@@ -1,5 +1,13 @@
 # Changelog
 
+## Tale 7.1 – rarere stemme og en rigtig samtale (app v114)
+
+- **Rarere at høre på:** stemmen taler roligere og mere jævnt (nyt standard-tempo "Rolig"), har ens lydstyrke, blød start og slut uden klik og en lille pause mellem sætningerne. Tempoet kan vælges under "Indstillinger og test": Rolig, Normal eller Hurtig.
+- **Siger tingene rigtigt:** forkortelser, enheder og tegn skrives ud, før de siges ("kl. 8.30" → "klokken 8 30", "2.500 kr." → "2500 kroner", "ca.", "fx", "m²", "%", "ApS").
+- **En rigtig samtale:** Jarvis svarer i 1-3 sætninger, bygger videre på det, I lige har talt om, og slutter som regel med ét kort opfølgende spørgsmål eller et forslag til næste skridt. Mangler den noget, spørger den om netop det. Lød det, du sagde, mærkeligt, siger den, hvad den forstod, og spørger, om det er rigtigt.
+- **Farvel:** siger du "tak, det var det", "farvel" eller "tak for nu", siger Jarvis pænt farvel og afslutter samtalen.
+- Tests: 258 app-tests (3 nye).
+
 ## 4.17 – Agenter: nyt design til telefon og computer (app v113)
 
 - **Computer:** Samtalen står i en læsbar kolonne i midten i stedet for at være strakt ud over hele skærmen. Til højre er der et fast overblik: virksomheden, nøgletal, det der venter på dit ja, hvad der er i gang, og dine agenter med status. Under Assistent viser panelet dine samtaler.

@@ -68,9 +68,18 @@ function wav(f32, rate) {
   return buf;
 }
 
-async function speak(text) {
+/** Gør lyden rarere: blød start/slut (ingen klik), ens lydstyrke og en lille pause efter sætningen. */
+function polish(f32, rate, pauseMs = 140) {
+  let peak = 0; for (let i = 0; i < f32.length; i++) { const a = Math.abs(f32[i]); if (a > peak) peak = a; }
+  const gain = peak > 0.01 ? Math.min(2.5, 0.85 / peak) : 1, fade = Math.min(f32.length >> 1, Math.round(rate * 0.012));
+  const out = new Float32Array(f32.length + Math.round(rate * pauseMs / 1000));
+  for (let i = 0; i < f32.length; i++) out[i] = f32[i] * gain * (i < fade ? i / fade : i >= f32.length - fade ? (f32.length - 1 - i) / fade : 1);
+  return out;
+}
+
+async function speak(text, opts = {}) {
   const ids = await phonemize(text);
-  const inf = config.inference || {};
+  const inf = { ...(config.inference || {}), ...opts };
   const feeds = {
     input: new ort.Tensor("int64", BigInt64Array.from(ids.map((x) => BigInt(x))), [1, ids.length]),
     input_lengths: new ort.Tensor("int64", BigInt64Array.from([BigInt(ids.length)])),
@@ -78,7 +87,8 @@ async function speak(text) {
   };
   if (Object.keys(config.speaker_id_map || {}).length) feeds.sid = new ort.Tensor("int64", BigInt64Array.from([0n]));
   const out = await session.run(feeds);
-  return wav(out.output.data, config.audio?.sample_rate || 22050);
+  const rate = config.audio?.sample_rate || 22050;
+  return wav(polish(out.output.data, rate, opts.pause_ms), rate);
 }
 
 let queue = Promise.resolve();
@@ -91,7 +101,7 @@ self.onmessage = (e) => {
   if (m.type === "speak") {
     queue = queue.then(async () => {
       const t0 = performance.now();
-      try { await (loading ||= load().then(() => post({ type: "ready" }))); const buf = await speak(String(m.text || "").slice(0, 600)); post({ type: "audio", id: m.id, wav: buf, ms: Math.round(performance.now() - t0) }, [buf]); }
+      try { await (loading ||= load().then(() => post({ type: "ready" }))); const buf = await speak(String(m.text || "").slice(0, 600), m.opts || {}); post({ type: "audio", id: m.id, wav: buf, ms: Math.round(performance.now() - t0) }, [buf]); }
       catch (err) { post({ type: "error", id: m.id, error: String(err?.message || err) }); }
     });
   }
