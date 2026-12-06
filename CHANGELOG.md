@@ -1,5 +1,14 @@
 # Changelog
 
+## CAD 2.2 – møbler med træk-og-slip, rigtige facader, materialer og pris, gå rundt i 3D (app v123)
+
+- **Møbler og inventar:** nyt værktøj "Møbler" med 20 elementer (senge, sofa, køkken, ø, toilet, bruser, badekar, vaskemaskine, garderobe, skrivebord, trappe …). Træk dem ind fra listen eller tryk og placér; træk for at flytte, R eller "Drej 90°" for at dreje, ret bredde/dybde, Delete sletter. "Møblér automatisk" møblerer alle rum ud fra deres navne. Møblerne kommer med på tegningsarket og i 3D.
+- **Facader som på et projekt:** murværk med skifter (eller træ/puds efter konstruktionen), sokkel, terræn, vinduer med karm, rammer, glas og sålbænk, døre, tag med tagsten, udhæng, tagrende og nedløb, koter og mål. Hent som SVG eller print.
+- **Materialer og pris:** mængder ud fra tegningen og konstruktionen (mursten, isolering, gips, tagsten, lægter, spær, beton, vinduer, døre …) med spild, vejledende priser du selv kan rette, total ekskl./inkl. moms og CSV.
+- **Gå rundt i 3D:** "Gå ind" sætter kameraet i øjenhøjde i et rum; træk for at se dig om, pilene/hjulet/knib for at gå.
+- Rettet: Tegning-siden kunne blive bredere end skærmen på mobil.
+- Tests: 4 nye (møbler, automatisk møblering, facader for alle tagtyper, materialeudtræk).
+
 ## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v122)
 
 Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
