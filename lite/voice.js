@@ -8,7 +8,7 @@ import { mountOrb } from "./orb.js";
 import { $, AGENTS, aiReady, esc, save, state, STT_API, stripActions, toast } from "./core.js";
 import { dayBriefing, shortBriefing, sttVocabulary, wantsBriefing } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
-import { isConnected, jobs as serverJobs } from "./account.js";
+import { api, isConnected, jobs as serverJobs } from "./account.js";
 import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, idleMic, LISTEN, micLog, micState, openMic, recordOnce, unlockInGesture, vadStep } from "./mic.js";
@@ -51,14 +51,34 @@ function setPhase(p) {
 function setAmp(v) { Pulse.setAmp(v); const o = $("#jorb"); if (o) o.style.setProperty("--amp", Math.max(0, Math.min(1, v)).toFixed(3)); }
 const heard = (t) => { const h = $("#vHeard"); if (h) h.textContent = t; };
 
+// ---------- Teknisk forløb (til fejlfinding) ----------
+// Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
+export const VOICE_VERSION = "4.11 (app v90)";
+const D = { events: [], t0: 0, sent: 0 };
+function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
+function sendDiag(why) {
+  if (!D.events.length || !isConnected() || state.settings.voiceDiag === false) { D.events = []; D.t0 = 0; return; }
+  trace("send", { why });
+  const env = { ua: navigator.userAgent, standalone: !!(navigator.standalone || matchMedia("(display-mode: standalone)").matches), native: isNative(),
+    lang: state.settings.lang || "da", voices: (() => { try { return speechSynthesis.getVoices().filter((v) => /^da/i.test(v.lang)).length; } catch { return -1; } })(), ...micState() };
+  const events = D.events; D.events = []; D.t0 = 0;
+  api("/api/diag/voice", { method: "POST", body: { version: VOICE_VERSION, env, events }, timeoutMs: 8000 }).catch(() => {});
+}
+
 // ---------- Oplæsning ----------
 /** Læs én bid højt. Løser når den er færdig (eller efter en sikkerhedsgrænse). */
 function sayOne(text) {
   return new Promise((resolve) => {
     let done = false, started = false;
     const finish = () => { if (done) return; done = true; resolve(started); };
-    let u; try { u = speakText(text); } catch { return finish(); }
-    if (u) { u.onend = finish; u.onerror = finish; u.onstart = () => { started = true; V.ttsOk = true; }; }
+    const t0 = performance.now();
+    let u; try { u = speakText(text, { queue: true }); } catch (e) { trace("tts", { ok: false, err: String(e.message || e) }); return finish(); }
+    if (u) {
+      u.onstart = () => { started = true; V.ttsOk = true; };
+      u.onend = () => { trace("tts", { ok: true, started, len: text.length, ms: Math.round(performance.now() - t0) }); finish(); };
+      u.onerror = (e) => { trace("tts", { ok: false, started, err: String(e?.error || "fejl"), len: text.length }); finish(); };
+    }
+    setTimeout(() => { if (!done) trace("tts", { ok: false, started, err: "timeout", len: text.length }); }, Math.max(3400, Math.min(text.length * 90, 29900)));
     setTimeout(() => {
       if (started || done || isNative() || V.ttsOk) return;
       V.ttsOk = false;
@@ -88,16 +108,16 @@ function pickMime() {
 async function listen() {
   if (isNative()) return listenNative();
   if (!V.on || V.speaking) return;
-  try { await openMic(); } catch (e) { heard(e.message); return stopVoice(); }
+  try { await openMic(); } catch (e) { trace("mic", { ok: false, err: e.message }); heard(e.message); return stopVoice(); }
   if (!V.on) return;
   setPhase("listening");
   const st = { floor: V.floor };
-  let spoke = false;
+  let spoke = false, peak = 0;
   V.recording = true; V.sendNow = false;
   const res = await recordOnce({
     mime: pickMime(),
     onLevel: (lv, alive) => {
-      setAmp(lv * 6);
+      setAmp(lv * 6); if (lv > peak) peak = lv;
       if (!alive && V.phase === "listening") { const l = $("#vLabel"); if (l && !l.dataset.dead) { l.dataset.dead = "1"; l.textContent = "Tal nu – tryk på kuglen, når du er færdig"; } }
     },
     decide: ({ lv, ms, alive }) => {
@@ -109,6 +129,7 @@ async function listen() {
     },
   });
   V.recording = false; V.floor = st.floor;
+  trace("rec", { via: res.via, s: +res.seconds.toFixed(1), kb: Math.round((res.blob?.size || 0) / 1024), peak: +peak.toFixed(3), floor: +st.floor.toFixed(4), spoke, alive: res.alive });
   if (!V.on) return;
   if (!res.blob || res.blob.size < 1200 || !spoke) {
     V.idle++;
@@ -150,7 +171,9 @@ async function stt(blob, type) {
 async function transcribe(blob, type) {
   if (!V.on) return;
   setPhase("thinking");
+  const t0 = performance.now();
   const r = await stt(blob, type);
+  trace("stt", { ok: !r.error, chars: (r.text || "").length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0) });
   if (r.error) { heard("Talegenkendelsen fejlede: " + r.error); if (V.on) listen(); return; }
   if (!r.text) { heard("Jeg hørte ikke noget tydeligt – prøv igen lidt tættere på telefonen"); if (V.on) listen(); return; }
   heard("“" + r.text + "”");
@@ -170,7 +193,11 @@ async function handle(text) {
     return;
   }
   if (!aiReady()) answer = state.settings.lang === "en" ? "The AI is not ready yet." : "AI'en er ikke klar endnu.";
-  else { setPhase("thinking"); try { answer = await sendMessage(text, { voice: true }); } catch (e) { answer = "Beklager, der opstod en fejl: " + (e.message || e); } }
+  else {
+    setPhase("thinking"); const t0 = performance.now();
+    try { answer = await sendMessage(text, { voice: true }); trace("chat", { ok: !/^Beklager – /.test(answer), chars: answer.length, ms: Math.round(performance.now() - t0), err: /^Beklager – /.test(answer) ? answer.slice(0, 160) : "" }); }
+    catch (e) { answer = "Beklager, der opstod en fejl: " + (e.message || e); trace("chat", { ok: false, err: String(e.message || e) }); }
+  }
   const a = $("#vAnswer"); if (a) a.textContent = stripActions(answer).slice(0, 2000);
   await speak(answer);
   if (V.on) listen();                              // videre i samtalen af sig selv
@@ -182,8 +209,8 @@ export async function startVoice() {
   if (isNative()) { setPhase("listening"); await briefing(); if (V.on) listen(); return; }
   // iPhone: lyd og oplæsning SKAL låses op i selve trykket – før vi venter på noget.
   unlockInGesture();
-  setPhase("listening");
-  try { await openMic(); } catch (e) { V.on = false; setPhase("off"); heard(e.message); return; }
+  setPhase("listening"); trace("start");
+  try { await openMic(); trace("mic", { ok: true, ...micState() }); } catch (e) { trace("mic", { ok: false, err: e.message }); sendDiag("mic"); V.on = false; setPhase("off"); heard(e.message); return; }
   await briefing();                                 // dagens overblik (eller en kort hilsen)
   if (V.on) listen();
 }
@@ -223,6 +250,10 @@ async function briefing(full = false) {
   await speak(b.speech.slice(b.greeting.length).trim());
 }
 
+// Send forløbet løbende (hvert 20. sek. mens samtalen kører) og når appen lægges væk – så en rapport når frem, selv hvis noget hænger.
+setInterval(() => { if (V.on && D.events.length) sendDiag("løbende"); }, 20000);
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden && D.events.length) sendDiag("skjult"); });
+
 export function stopVoice() {
   V.on = false; V.speaking = false; V.sendNow = false;
   stopPulse();
@@ -230,6 +261,7 @@ export function stopVoice() {
   stopSpeaking(); if (isNative()) nativeStopListening();
   idleMic();                                        // mikrofonen holdes åben et par minutter, så du ikke skal godkende igen
   setPhase("off");
+  sendDiag("stop");
 }
 
 /** Selvtest: oplæsning, mikrofon, optagelse og talegenkendelse – trin for trin, så man kan se hvad der fejler. */
@@ -250,7 +282,7 @@ async function selfTest() {
   });
   // 2. Mikrofon
   const t2 = row("Mikrofon:");
-  try { await openMic(); t2.txt = "åben (" + micState().ac + ")"; t2.ok = true; } catch (e) { t2.txt = e.message; t2.ok = false; show(); return; }
+  try { await openMic(); t2.txt = "åben (" + micState().ac + ")"; t2.ok = true; } catch (e) { t2.txt = e.message; t2.ok = false; show(); trace("selftest", { tts: t1.txt, mic: t2.txt }); sendDiag("selftest"); return; }
   show();
   // 3. Optag 4 sekunder
   const t3 = row("Optagelse:", "sig noget i 4 sekunder nu …");
@@ -259,10 +291,11 @@ async function selfTest() {
   setAmp(0);
   t3.txt = `${r.via === "wav" ? "virker" : r.via === "recorder" ? "måleren hører intet – bruger reserve-optager" : "ingen lyd optaget"} · højeste niveau ${(peak * 100).toFixed(1)} · ${Math.round((r.blob?.size || 0) / 1024)} KB`;
   t3.ok = r.via === "wav" && peak > LISTEN.minLevel ? true : r.blob?.size > 1200 ? null : false; show();
-  if (!r.blob || r.blob.size < 1200) { idleMic(); return; }
+  if (!r.blob || r.blob.size < 1200) { trace("selftest", { tts: t1.txt, mic: t2.txt, rec: t3.txt }); sendDiag("selftest"); idleMic(); return; }
   // 4. Talegenkendelse
   const t4 = row("Talegenkendelse:", "sender …");
   const s = await stt(r.blob, r.type);
+  trace("selftest", { tts: t1.txt, mic: t2.txt, rec: t3.txt, sttOk: !s.error && !!s.text, sttErr: s.error || "" }); sendDiag("selftest");
   t4.txt = s.error ? "fejl: " + s.error : s.text ? `“${s.text}” (${s.model || "?"})` : "forstod ingen ord"; t4.ok = !s.error && !!s.text; show();
   idleMic();
 }
@@ -281,7 +314,7 @@ export function renderVoice() {
     <p class="muted" style="text-align:center;max-width:470px;margin-top:20px">
       Tryk, og tal. Jarvis sender, når du holder en pause (eller når du trykker på kuglen), svarer dig <b>højt</b> og lytter så videre.
       Mikrofonen holdes åben, mens appen er åben, så du kun skal godkende den én gang pr. opstart.<br>
-      Assistent: ${esc(AGENTS[state.settings.agent]?.name || "")}.<br><small>Tale-version 4.8 (app v89)</small></p>
+      Assistent: ${esc(AGENTS[state.settings.agent]?.name || "")}.<br><small>Tale-version ${VOICE_VERSION}${isConnected() ? " · teknisk fejlrapport sendes til din egen server (ingen lyd, ingen tekst)" : " · log ind for at sende fejlrapporter"}</small></p>
     <div class="row vopts">
       <label class="chip-check"><input type="checkbox" id="vBriefOn" ${state.settings.voiceBrief === false ? "" : "checked"}/> Læs dagens overblik op, når jeg starter</label>
       <button class="btn ghost sm" id="vBriefNow" type="button">Dagens overblik</button>
