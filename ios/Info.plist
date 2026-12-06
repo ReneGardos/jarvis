@@ -6,6 +6,8 @@
 	<string>Jarvis</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>da</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Jarvis bruger kameraet, når du styrer Holo-rummet og hologrammer med hænderne. Billedet behandles kun på telefonen.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Jarvis bruger mikrofonen når du taler til den eller tager mødenoter.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
