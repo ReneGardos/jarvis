@@ -236,6 +236,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                                       memory_block, None,
                                       policy.disabled_tools, max_steps=lim.max_steps, should_stop=should_stop,
                                       on_step=on_step)
+                # Gem alt hvad værktøjerne skrev (uddelegeringer, regninger, tavle …). Før blev kun det gemt, som et
+                # senere audit-kald tilfældigvis committede – den sidste handling i et job kunne gå tabt.
+                await work.commit()
                 return RunOutput(res.text, res.steps, res.pending_approvals)
 
         async def reviewer(goal: str, result: str, steps: list[dict]):
