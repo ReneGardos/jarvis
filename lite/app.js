@@ -517,6 +517,9 @@ let liveBot = null;          // svaret, der streames lige nu (bruges til at undg
 let sending = false;         // chatten venter på AI'en
 const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|html?|css|py|xml|ya?ml|log|sql|ini|toml|sh|ics)$/i;
 
+// Andre sider kan sende et spørgsmål til chatten: dispatchEvent(new CustomEvent("jarvis:ask", { detail: "…" }))
+let askQueue = null;
+addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
   const conv = currentConv();
   let agent = conv.agent || state.settings.agent;
@@ -741,6 +744,7 @@ function renderChat() {
     if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; });
     if (act === "follow") submit(e.detail.text);
   });
+  if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
   requestAnimationFrame(() => { if (stick) toBottom(true); });
@@ -768,11 +772,13 @@ document.addEventListener("click", (e) => {
 });
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
-async function runCtl(m, j, actions, el) {
+async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
   let r;
+  const msgs = conv?.messages || [], at = msgs.indexOf(m);
+  const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
-    r = await runControl(actions[j], { go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
+    r = await runControl(actions[j], { go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate, userText,
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
         seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
         search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
@@ -887,10 +893,10 @@ function bubble(m, i, conv) {
       <button data-pdf type="button" title="Gem som PDF">${ic("file", 15)}<span>PDF</span></button>
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
-  if (m.content && !live && !(m === conv.messages.at(-1) && sending)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el); });
+  if (m.content && !live && !(m === conv.messages.at(-1) && sending)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el, conv); });
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
-    if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el); }
+    if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el, conv); }
     const fu = e.target.closest("[data-follow]");
     if (fu) fire(el, "follow", i, { text: fu.dataset.follow });
     if (e.target.closest("[data-retry]")) fire(el, "retry", i);

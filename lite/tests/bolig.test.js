@@ -58,3 +58,73 @@ test("chatten regner en købscase uden server", async () => {
   assert.match(r.text, /case/);
   assert.match(r.html, /Samlede udgifter/);
 });
+
+import { listingRegex, maxBid, mergeCase, analyzeProperty, dealCalc as dc } from "../bolig.js";
+import { state } from "../core.js";
+import { controlHelpFor } from "../chat-actions.js";
+
+const ANNONCE = `Villa · Hjallesevej 100, 5230 Odense M
+Kontantpris 2.495.000 kr.
+Boligareal 132 m²  Grund 812 m²  5 værelser
+Opført 1972 · Energimærke D
+Ejerudgift 2.450 kr./md`;
+
+test("annonce: nøgletal læses med regler (ingen AI)", () => {
+  const l = listingRegex(ANNONCE);
+  assert.equal(l.adresse, "Hjallesevej 100, 5230 Odense M");
+  assert.equal(l.pris, 2495000); assert.equal(l.boligareal, 132); assert.equal(l.grund, 812);
+  assert.equal(l.opfoert, 1972); assert.equal(l.ejerudgift_md, 2450); assert.equal(l.energimaerke, "D");
+  const f = listingRegex("Vestergade 12, 8800 Viborg, 1,9 mio, 128 m², vil bygge 30 m² til");
+  assert.equal(f.pris, 1900000); assert.equal(f.boligareal, 128); assert.equal(f.tilbyg_m2, 30);
+  assert.equal(listingRegex("Hus 1,9 mio, 128 m², området ligger på 19.500 kr/m²").m2pris_omraade, 19500);
+  assert.equal(l.m2pris_omraade, 0);
+});
+
+test("maks. bud giver præcis målmarginen", () => {
+  const inp = { boligareal: 130, m2pris: 22000, renovering: 150000 };
+  const bud = maxBid(inp, 15);
+  assert.ok(bud > 1000000 && bud < 130 * 22000);
+  assert.ok(dc({ ...inp, koebspris: bud }).margin >= 15);
+  assert.ok(dc({ ...inp, koebspris: bud + 20000 }).margin < 15);
+});
+
+test("boligsag: prioritet for m²-pris og ny adresse nulstiller sagen", () => {
+  const lookup = { marked: { m2_pris: 20000, omraade: "Odense", kvartal: "2026K3" }, byggeret: { rest_m2: 52 } };
+  const m = mergeCase({ listing: listingRegex(ANNONCE), lookup });
+  assert.equal(m.sag.m2pris, 20000); assert.equal(m.sag.tilbyg_m2, 40);         // forslag, maks. 40 m²
+  assert.deepEqual(m.mangler, []);
+  const comps = { antal: 4, median_kr_m2: 23500 };
+  assert.equal(mergeCase({ listing: listingRegex(ANNONCE), lookup, comps }).sag.m2pris, 23500);
+  assert.equal(mergeCase({ input: { m2pris: 25000 }, lookup, comps }).sag.m2pris, 25000);   // brugerens tal vinder
+  const prev = { ...m.sag, kilder: m.kilder };
+  const opf = mergeCase({ prev, input: { tilbyg_m2: 0 } });
+  assert.equal(opf.sag.tilbyg_m2, 0); assert.equal(opf.sag.koebspris, 2495000);          // opfølgning beholder resten
+  const ny = mergeCase({ prev, input: { adresse: "Vestergade 12, 8800 Viborg" } });
+  assert.equal(ny.sag.koebspris, undefined); assert.ok(ny.mangler.length >= 2);
+});
+
+test("chatten: annonce → analyse med opslag, opfølgning husker sagen", async () => {
+  state.settings.bolig = {};
+  const calls = [];
+  const api = { get: async (p) => { calls.push(p); return { adresse: { adresse: "Hjallesevej 100, 5230 Odense M", postnr: "5230" }, byggeret: { bebygpct: 30, kilde: "BR18", rest_m2: 30 }, plan: null, marked: { ok: true, m2_pris: 21000, omraade: "Odense", kvartal: "2026K3", historik: [] }, links: {} }; } };
+  const deps = { api, isConnected: () => true, userText: ANNONCE };
+  const r = await runControl({ tool: "property_analyze", annonce: "brugerens besked" }, deps);
+  assert.ok(r.ok, r.text);
+  assert.match(calls[0], /lookup\?adresse=Hjallesevej/);
+  assert.match(r.text, /Maks\. bud/);
+  assert.match(r.html, /Maks\. bud/);
+  assert.equal(state.settings.bolig.case.tilbyg_m2, 30);
+  assert.match(controlHelpFor("hvad hvis jeg byder lavere på huset"), /Aktiv boligsag.*Hjallesevej/);
+  const r2 = await runControl({ tool: "property_analyze", tilbyg_m2: 0, uden_opslag: true }, deps);
+  assert.equal(state.settings.bolig.case.koebspris, 2495000);
+  assert.doesNotMatch(r2.text, /Uden tilbygning/);
+  const r3 = await runControl({ tool: "property_analyze", ny: true }, { isConnected: () => false });
+  assert.match(r3.text, /Mangler/);
+});
+
+test("chatten: naboernes salgspriser sættes ind i sagen", async () => {
+  state.settings.bolig = { case: { koebspris: 1800000, boligareal: 120 } };
+  const r = await runControl({ tool: "property_comps", solgte: "brugerens besked" }, { isConnected: () => false, userText: `Vej 1 · 2.450.000 kr · 132 m²\nVej 2, 2.100.000 kr., 118 m2\nVej 3 – 1.950.000 kr – 110 m²` });
+  assert.ok(r.ok); assert.equal(state.settings.bolig.case.m2pris, Math.round(2100000 / 118));
+  assert.match(r.text, /fortjeneste/);
+});
