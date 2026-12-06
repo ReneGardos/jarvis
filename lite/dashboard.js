@@ -22,7 +22,7 @@ export function setAgentBadge(n) {
 }
 import { SPECIALISTS, SPECIALIST_SHORT } from "./manager.js";
 import { habitSuggestions, suggestionCards, wireSuggestions } from "./routines-ui.js";
-import { mountHud, ringFill } from "./hud.js";
+import { ringFill } from "./hud.js";
 import { mountReactor, REACTOR_NODES } from "./reactor.js";
 import * as Pulse from "./pulse.js";
 import { devices as serverDevices } from "./account.js";
@@ -499,7 +499,7 @@ function startHud() {
   const el = $("#dashHud");
   if (!el) return;
   let rings = hudRings(state);
-  const mount = ["precision", "gold"].includes(document.documentElement.dataset.theme) ? mountHud : mountReactor;
+  const mount = mountReactor;
   hud = mount(el, { rings, mode: Pulse.pulse.state, onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, onHold: () => nav?.("voice"), nodes: REACTOR_NODES, onNode: (n) => nav?.(n.go) });
   legend(rings);
   _sbOff?.(); _sbOff = Pulse.onPulse(() => { if (!$("#sysbar")) { _sbOff?.(); _sbOff = null; return; } sysbar(); });
