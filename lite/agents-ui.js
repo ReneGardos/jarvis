@@ -16,9 +16,10 @@ export function renderAgents(mount, { go }) {
       <button data-seg="local" class="${seg === "local" ? "on" : ""}">På enheden</button>
       <button data-seg="server" class="${seg === "server" ? "on" : ""}">På serveren</button>
       <button data-seg="team" class="${seg === "team" ? "on" : ""}">Team</button>
+      <button data-seg="hq" type="button">Agent-HQ ↗</button>
     </div>
     <div id="agBody"></div>`;
-  $$("[data-seg]", host).forEach((b) => (b.onclick = () => { seg = b.dataset.seg; renderAgents(host, { go }); }));
+  $$("[data-seg]", host).forEach((b) => (b.onclick = () => { if (b.dataset.seg === "hq") return go("company"); seg = b.dataset.seg; renderAgents(host, { go }); }));
   if (seg === "team") {
     if (!isConnected()) { $("#agBody").innerHTML = `<div class="card"><p>Teamet kører på serveren. Log ind for at bruge det.</p><button class="btn sm" id="toAcc">Log ind</button></div>`; $("#toAcc").onclick = () => go("account"); return; }
     import("./team-ui.js").then((T) => T.renderTeam($("#agBody")));

@@ -53,6 +53,10 @@ ACTIONS: dict[str, ActionSpec] = {
                              ("domain", "service")),
     "browser_task": ActionSpec(3, "Lad AI'en udføre en opgave i en browser på Mac'en (browser-use, bekræftes på Mac'en)",
                                ("task", "start_url", "allowed_domains"), ("task",)),
+    "sms_read": ActionSpec(2, "Læs de seneste SMS/iMessages fra Beskeder", ("limit", "contact", "unread")),
+    "sms_send": ActionSpec(3, "Send en SMS/iMessage via Beskeder (bekræftes på Mac'en, medmindre kontakten er godkendt)", ("to", "text"),
+                           ("to", "text")),
+    "eboks_list": ActionSpec(2, "Se nye e-Boks-breve fra e-Boks-mappen (Postboks/Net-Eboks)", ("days", "query")),
     "shell": ActionSpec(4, "Kør en terminalkommando (bekræftes også på computeren)", ("command",), ("command",)),
 }
 
@@ -83,6 +87,12 @@ def validate(action: str, args: dict) -> dict:
                 raise ValueError(f"Ugyldig {k}")
         if clean["domain"] in ("shell_command", "hassio", "homeassistant", "recorder", "backup"):
             raise ValueError("Den slags handlinger i Home Assistant må Jarvis ikke køre")
+    if action == "sms_send":
+        import re as _re
+        to = str(clean["to"]).replace(" ", "")
+        if not (_re.fullmatch(r"\+?\d{8,15}", to) or _re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", to, _re.I)):
+            raise ValueError("SMS: modtageren skal være et telefonnummer (eller en iMessage-mail)")
+        clean["to"], clean["text"] = to, str(clean["text"])[:1000]
     if action == "volume":
         clean["level"] = max(0, min(100, int(float(clean["level"]))))
     if action == "media" and clean["command"] not in ("play", "pause", "playpause", "next", "previous"):

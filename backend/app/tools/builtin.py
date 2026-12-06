@@ -278,7 +278,8 @@ async def _mail_read(ctx: ToolContext, a: dict):
     return {"mail": wrapped, "injection_warning": scan.suspicious}
 
 
-@reg("mail_send", "Send en mail eller et svar fra brugerens konto. Kræver ALTID brugerens godkendelse.",
+@reg("mail_send", "Send en mail eller et svar fra brugerens konto. Kræver brugerens godkendelse, medmindre agenten er autonom "
+     "og modtageren er en kendt kontakt (kunde/medarbejder/godkendt).",
      {"to": "modtager(e), kommasepareret", "subject": "emne (tomt ved svar)", "text": "brødtekst",
       "reply_to_uid": "uid på mailen der svares på (valgfri)"}, Risk.EXTERNAL,
      summary=lambda a: f"Send mail til {a.get('to', '')}: {str(a.get('subject') or 'svar')[:80]}")
@@ -354,3 +355,10 @@ async def _n8n_run(ctx: ToolContext, a: dict):
         return {"error": f"Intet workflow hedder '{a.get('workflow')}'"}
     data = a.get("data") if isinstance(a.get("data"), dict) else {}
     return await n8n.run(item, data)
+
+
+# ---------------- 4.4 Agent-virksomhed: firma-overblik, signaler, regninger, SMS og e-Boks ----------------
+from app.tools.company_tools import contact_guard, register_company_tools  # noqa: E402
+
+register_company_tools(registry)
+registry.tools["mail_send"].auto_ok = contact_guard("to")

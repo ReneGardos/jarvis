@@ -44,7 +44,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -64,6 +64,7 @@ export const state = {
   cadProjects: [], // CAD "Byg projekt"-resultater (adskilt fra kodeværkstedets hjemmeside-projekter)
   runs: [],        // JARVIS-managerens opgavekørsler (plan, trin, resultat)
   activity: [],    // Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke)
+  bills: [],       // Regninger (mail, e-Boks, indtastet) – betales af dig i bankappen; Jarvis minder dig om dem
   meetings: [],    // Møde-assistent: udskrift, noter, opsummering (lyd gemmes aldrig)
 };
 const timers = {};

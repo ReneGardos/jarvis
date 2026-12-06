@@ -355,12 +355,145 @@ def browser_task(a, ctx):
         raise ActionError(str(e)) from e
 
 
+# ------------------------------------------------------------------ 4.2: SMS/iMessage (Beskeder) og e-Boks
+# Beskeder gemmer alt i ~/Library/Messages/chat.db (SQLite). Kræver "Fuld diskadgang" til Terminal/Python.
+# Vi læser KUN (mode=ro). Afsendelse sker gennem Beskeder-appen med AppleScript og bekræftes her på Mac'en,
+# medmindre kontakten står i "sms_auto_contacts" (kontakter du selv har godkendt til automatiske svar).
+MESSAGES_DB = "~/Library/Messages/chat.db"
+APPLE_EPOCH = 978307200            # 2001-01-01 i Unix-tid
+
+
+def norm_contact(s: str) -> str:
+    """+45 12 34 56 78 / 12345678 → +4512345678 (danske numre uden landekode får +45). Ren funktion."""
+    if "@" in str(s):
+        return str(s).strip().lower()
+    t = "".join(ch for ch in str(s) if ch.isdigit() or ch == "+")
+    if t.startswith("00"):
+        t = "+" + t[2:]
+    if not t.startswith("+") and len(t) == 8:
+        t = "+45" + t
+    return t
+
+
+def text_from_attributed(blob: bytes | None) -> str:
+    """Nyere macOS gemmer teksten i attributedBody (NSAttributedString, typedstream). Træk den læsbare tekst ud. Ren funktion."""
+    if not blob:
+        return ""
+    b = bytes(blob)
+    i = b.find(b"NSString")
+    if i < 0:
+        return ""
+    j = b.find(b"+", i)                # længde-præfiks følger efter '+'
+    if j < 0:
+        return ""
+    n = b[j + 1]
+    start = j + 2
+    if n == 0x81:                      # længde i de næste 2 bytes (little endian)
+        n = int.from_bytes(b[j + 2:j + 4], "little")
+        start = j + 4
+    return b[start:start + n].decode("utf-8", errors="replace")
+
+
+def apple_time(v) -> str:
+    try:
+        x = int(v or 0)
+    except (TypeError, ValueError):
+        return ""
+    if x > 10**12:                      # nanosekunder siden 2001
+        x //= 1_000_000_000
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(x + APPLE_EPOCH)) if x else ""
+
+
+def sms_read(a, ctx):
+    import sqlite3
+    path = Path(os.path.expanduser(ctx.cfg.get("messages_db") or MESSAGES_DB))
+    if not path.exists():
+        raise ActionError("Fandt ikke Beskeder-databasen. Er Beskeder slået til på denne Mac?")
+    limit = max(1, min(int(a.get("limit") or 20), 100))
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    except sqlite3.Error as e:
+        raise ActionError(f"Kan ikke åbne Beskeder: {e}") from e
+    try:
+        sql = ("SELECT m.ROWID, m.text, m.attributedBody, m.is_from_me, m.is_read, m.date, h.id "
+               "FROM message m LEFT JOIN handle h ON h.ROWID = m.handle_id WHERE m.item_type = 0 ")
+        args: list = []
+        if str(a.get("unread", "")).lower() in ("true", "1", "ja"):
+            sql += "AND m.is_from_me = 0 AND m.is_read = 0 "
+        if a.get("contact"):
+            sql += "AND h.id LIKE ? "
+            args.append("%" + norm_contact(a["contact"]).lstrip("+") + "%")
+        rows = con.execute(sql + "ORDER BY m.date DESC LIMIT ?", (*args, limit)).fetchall()
+    except sqlite3.OperationalError as e:
+        msg = str(e)
+        if "unable to open" in msg or "authorization" in msg.lower():
+            raise ActionError("macOS blokerer adgangen. Giv Python/Terminal 'Fuld diskadgang' under Systemindstillinger → "
+                              "Anonymitet og sikkerhed.") from e
+        raise ActionError(f"Beskeder: {msg}") from e
+    finally:
+        con.close()
+    out = [{"id": r[0], "text": (r[1] or text_from_attributed(r[2]))[:1000], "from_me": bool(r[3]), "read": bool(r[4]),
+            "at": apple_time(r[5]), "contact": r[6] or ""} for r in rows]
+    return {"messages": [m for m in out if m["text"]]}
+
+
+def sms_send(a, ctx):
+    to, text = norm_contact(a["to"]), str(a["text"]).strip()
+    if not to or not text:
+        raise ActionError("Mangler modtager eller tekst")
+    auto = {norm_contact(x) for x in ctx.cfg.get("sms_auto_contacts") or []}
+    if to not in auto and not confirm_dialog(ctx, f"Jarvis vil sende en SMS til {to}:\n\n{text[:500]}"):
+        raise ActionError("Afvist på Mac'en")
+    script = (f'tell application "Messages"\n'
+              f'  set s to 1st account whose service type = iMessage\n'
+              f'  try\n    send {q(text)} to participant {q(to)} of s\n'
+              f'  on error\n    set s to 1st account whose service type = SMS\n    send {q(text)} to participant {q(to)} of s\n'
+              f'  end try\nend tell')
+    ctx.osa(script, timeout=30)
+    return {"sent": True, "to": to, "auto": to in auto}
+
+
+EBOKS_DIRS = ["~/Documents/e-Boks", "~/Documents/Postboks", "~/e-Boks", "~/Postboks"]
+
+
+def eboks_list(a, ctx):
+    """Breve fra e-Boks-mappen. e-Boks har ikke et åbent API: mappen holdes opdateret af fx Postboks (Mac-app) eller
+    Net-Eboks (eboks2pop/downloader). Vi læser PDF-teksten med macOS' PDFKit."""
+    dirs = [ctx.cfg.get("eboks_folder")] if ctx.cfg.get("eboks_folder") else EBOKS_DIRS
+    root = next((Path(os.path.expanduser(d)) for d in dirs if d and Path(os.path.expanduser(d)).is_dir()), None)
+    if not root:
+        raise ActionError("Ingen e-Boks-mappe fundet. Installér Postboks eller Net-Eboks, og sæt 'eboks_folder' i config.")
+    days = max(1, min(int(a.get("days") or 14), 365))
+    cutoff = time.time() - days * 86400
+    query = str(a.get("query") or "").lower()
+    files = sorted((p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in (".pdf", ".txt", ".html", ".eml")
+                    and p.stat().st_mtime >= cutoff), key=lambda p: p.stat().st_mtime, reverse=True)[:25]
+    out = []
+    for p in files:
+        text = ""
+        if p.suffix.lower() == ".pdf":
+            js = ("ObjC.import('PDFKit');var d=$.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(" + q(str(p)) + "));"
+                  "d ? d.string.js : ''")
+            try:
+                text = ctx.sh(["osascript", "-l", "JavaScript", "-e", js], timeout=20)
+            except ActionError:
+                text = ""
+        else:
+            text = p.read_text(errors="replace")
+        if query and query not in (p.name + text).lower():
+            continue
+        out.append({"file": p.name, "folder": p.parent.name, "date": time.strftime("%Y-%m-%d", time.localtime(p.stat().st_mtime)),
+                    "text": text[:3000]})
+    return {"folder": str(root), "letters": out[:15]}
+
+
 HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "look": look, "frontmost": frontmost, "list_apps": list_apps, "battery": battery, "notify": notify, "say": say,
     "open_url": open_url, "open_app": open_app, "volume": volume, "media": media, "clipboard_read": clipboard_read,
     "clipboard_write": clipboard_write, "list_dir": list_dir, "read_file": read_file, "type_text": type_text,
     "hotkey": hotkey, "run_shortcut": run_shortcut, "generate_image": generate_image, "shell": shell,
     "ha_states": ha_states, "ha_service": ha_service, "browser_task": browser_task,
+    "sms_read": sms_read, "sms_send": sms_send, "eboks_list": eboks_list,
 }
 
 

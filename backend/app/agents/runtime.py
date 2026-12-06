@@ -118,7 +118,7 @@ class Orchestrator:
                 return
             plan = {"mode": "single", "agent": agent}
         else:
-            agents_txt = "\n".join(f"- {a.key}: {a.description}" for a in AGENTS.values() if a.key in enabled)
+            agents_txt = "\n".join(f"- {a.key}: {a.description}" for a in AGENTS.values() if a.key in enabled and a.routable)
             raw = await self.llm([{"role": "user", "content": ORCHESTRATOR_PROMPT.format(agents=agents_txt,
                                                                                           message=user_msg[:4000])}],
                                  "local_small", True)
