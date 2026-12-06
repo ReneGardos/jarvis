@@ -1787,3 +1787,18 @@ body[data-tab="firma"]:has(.firm.drawer-open) .dock { opacity: 0; pointer-events
 .firm-card { text-align: left; color: var(--text); cursor: pointer; margin: 0; border-top: 3px solid var(--c) !important; display: grid; gap: 10px; }
 .firm-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0; font-size: 13px; } .firm-card dt { color: var(--muted); } .firm-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .ex-month { margin-bottom: 10px; } .ex-mh { display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0 2px; border-bottom: 1px solid var(--line-strong); }
+/* === Tale 5.0: samtale på skærmen + kuglen som knap === */
+.voice.v2 { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 680px; margin: 0 auto; min-height: calc(100dvh - 200px); padding: 0 4px; text-align: left; }
+.vlog { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 4px 2px 8px; min-height: 120px; }
+.vmsg { max-width: 88%; padding: 9px 13px; border-radius: 16px; font-size: 15.5px; line-height: 1.45; background: var(--panel); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vmsg small { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+.vmsg.du { align-self: flex-end; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, transparent); border-bottom-right-radius: 5px; }
+.vmsg.jarvis { align-self: flex-start; border-bottom-left-radius: 5px; }
+.vmsg.info { align-self: center; max-width: 100%; background: none; border: 0; color: var(--muted); font-size: 13px; text-align: center; padding: 2px 8px; }
+.vmsg .vbrief { margin: 8px 0 0; max-width: none; }
+.vdock { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); display: grid; justify-items: center; gap: 6px; padding: 8px 0 4px; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+.voice.v2 .jorb { width: 132px; height: 132px; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.voice.v2 .jorb:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 50%; }
+.vlabel { font-size: 15px; text-align: center; min-height: 22px; }
+.vmore { font-size: 13.5px; color: var(--text-dim); } .vmore summary { cursor: pointer; padding: 6px 0; color: var(--muted); } .vmore .chip-check { display: flex; margin: 6px 0; }
+@media (min-width: 1100px) { .vdock { bottom: 12px; } }

@@ -46,6 +46,20 @@ export function chunkSpeech(text, max = 220) {
 
                  // Whisper arbejder i 16 kHz – mindre fil, hurtigere svar
 
+/**
+ * Hvilke hele sætninger er kommet til, siden vi sidst læste op? Bruges til at tale MENS svaret skrives.
+ * full = hele svaret indtil nu, from = hvor langt vi er nået. final = svaret er færdigt (tag resten med). Ren funktion.
+ */
+export function newSentences(full, from = 0, final = false) {
+  const rest = String(full || "").slice(from);
+  if (final) return { text: rest.trim(), next: String(full || "").length };
+  // sidste sætningsslut (. ! ? eller linjeskift) der efterfølges af mellemrum + stort bogstav eller linjeskift
+  let cut = -1; const re = /[.!?:]["”)]?(?=\s+[A-ZÆØÅ"“])|\n+/g; let m;
+  while ((m = re.exec(rest))) cut = m.index + m[0].length;
+  if (cut < 25) return { text: "", next: from };              // for lidt til en naturlig bid – vent på mere
+  return { text: rest.slice(0, cut).trim(), next: from + cut };
+}
+
 /** Nedsampl Float32-lyd fra inRate til outRate (gennemsnit pr. vindue). Ren funktion. */
 export function downsample(buf, inRate, outRate = RATE) {
   if (outRate >= inRate) return Float32Array.from(buf);
@@ -95,6 +109,7 @@ const live = () => !!M.stream && M.stream.getAudioTracks().some((t) => t.readySt
 /** Åbn mikrofonen (eller genbrug den åbne). Kaster en fejl med dansk besked, hvis det ikke går. */
 export async function openMic() {
   clearTimeout(M.idleT);
+  setSession("play-and-record");
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Denne browser kan ikke bruge mikrofonen");
   if (!live()) {
     try {
@@ -109,7 +124,7 @@ export async function openMic() {
     M.src = null;
   }
   if (!M.ac || M.ac.state === "closed") M.ac = new (window.AudioContext || window.webkitAudioContext)();
-  if (M.ac.state !== "running") { try { await M.ac.resume(); } catch {} }
+  if (M.ac.state !== "running") { try { await Promise.race([M.ac.resume(), new Promise((r) => setTimeout(r, 800))]); } catch {} }
   if (!M.src) {
     try { M.proc?.disconnect(); M.src?.disconnect(); } catch {}
     M.src = M.ac.createMediaStreamSource(M.stream);
@@ -174,6 +189,16 @@ export function closeMic(reason = "") {
   M.stream = null; M.src = null; M.proc = null;
   if (reason) note("mikrofon lukket: " + reason);
 }
+/**
+ * Slip mikrofonen helt, før Jarvis taler. Så længe mikrofonen er åben, står iPhone i "opkalds-tilstand", og oplæsning
+ * kommer meget lavt eller i ørehøjttaleren. Uden mikrofon spiller den i den store højttaler med normal styrke.
+ */
+export function releaseForSpeech() {
+  closeMic();
+  try { M.ac?.suspend?.(); } catch {}
+  setSession("playback");
+}
+
 /** Hold mikrofonen åben lidt efter en samtale, så næste "Tal med Jarvis" ikke spørger igen. */
 export function idleMic(ms = 5 * 60_000) { clearTimeout(M.idleT); M.idleT = setTimeout(() => closeMic("5 min uden brug"), ms); }
 
