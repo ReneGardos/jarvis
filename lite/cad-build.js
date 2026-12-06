@@ -364,3 +364,54 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
     <text x="${minX + 200}" y="${-maxZ + 300}" font-size="220" font-weight="700" fill="#111">${esc(title)}</text>
     <text x="${minX + 200}" y="${-maxZ + 500}" font-size="130" fill="#555">Mål i mm · vejledende opbygning – dimensionér konstruktion og fugt efter gældende regler</text></svg>`;
 }
+
+// ---------------- Mængder og pris ----------------
+/** Vejledende enhedspriser (DKK ekskl. moms, materialer, 2026). Kan rettes af brugeren (m.prices). */
+export const PRICES = {
+  mursten: 9, moertel_m2: 45, mineraluld_m3: 650, eps_m3: 900, letbeton_m2: 320, gips_m2: 55, traeskelet_lbm: 32, vindspaer_m2: 75,
+  dampspaerre_m2: 12, traebeklaedning_m2: 260, puds_m2: 180, tagsten_stk: 14, laegte_lbm: 9, undertag_m2: 38, spaer_stk: 420,
+  tagpap_m2: 210, beton_m3: 1900, kapillar_m3: 420, traegulv_m2: 420, vindue_m2: 4200, doer_stk: 9500, fundament_lbm: 1150,
+};
+const PNAME = {
+  mursten: ["Mursten (formur)", "stk"], moertel_m2: ["Mørtel og murbinder", "m²"], mineraluld_m3: ["Mineraluld", "m³"], eps_m3: ["EPS-isolering", "m³"],
+  letbeton_m2: ["Letbeton/bagmur", "m²"], gips_m2: ["Gipsplader", "m²"], traeskelet_lbm: ["Skelet/stolper 45×95–195", "lbm"], vindspaer_m2: ["Vindspærreplade", "m²"],
+  dampspaerre_m2: ["Dampspærre", "m²"], traebeklaedning_m2: ["Træbeklædning", "m²"], puds_m2: ["Puds/facadesystem", "m²"], tagsten_stk: ["Tagsten", "stk"],
+  laegte_lbm: ["Lægter og afstandslister", "lbm"], undertag_m2: ["Undertag", "m²"], spaer_stk: ["Spær (fabriksspær)", "stk"], tagpap_m2: ["Tagpap 2 lag", "m²"],
+  beton_m3: ["Beton (gulv)", "m³"], kapillar_m3: ["Kapillarbrydende lag", "m³"], traegulv_m2: ["Trægulv", "m²"], vindue_m2: ["Vinduer", "m²"], doer_stk: ["Døre", "stk"],
+  fundament_lbm: ["Fundament og sokkel", "lbm"],
+};
+
+/**
+ * Materialeudtræk ud fra geometri og konstruktion: mængder (inkl. 5–10 % spild), enhedspris og beløb.
+ * q = estimate(m) fra cad.js. Returnerer { rows: [{ key, post, mængde, enhed, pris, beløb }], total }.
+ */
+export function takeoff(m, q, prices = {}) {
+  const P = { ...PRICES, ...(m.prices || {}), ...prices }, b = { ...DEFAULT_BUILD, ...(m.build || {}) };
+  const rows = [], add = (key, qty, waste = 1.07) => { if (!(qty > 0)) return; const mq = PNAME[key][1] === "stk" ? Math.ceil(qty * waste) : Math.ceil(qty * waste * 10) / 10; rows.push({ key, post: PNAME[key][0], mængde: mq, enhed: PNAME[key][1], pris: P[key], beløb: Math.round(mq * P[key]) }); };
+  const ext = q.extWallArea, int = q.intWallArea, foot = q.footprintArea, roofA = q.roofArea;
+  const L = (part) => layersOf(b, part), ins = (part) => (L(part).find((l) => l.ins)?.d || 0) / 1000;
+  // Ydervæg
+  if (b.ext === "hulmur") { add("mursten", ext * 72, 1.05); add("moertel_m2", ext); add("mineraluld_m3", ext * ins("ext")); add("letbeton_m2", ext); }
+  else if (b.ext === "traeskelet") { add("traebeklaedning_m2", ext); add("vindspaer_m2", ext); add("traeskelet_lbm", ext / 0.6 * 1.25); add("mineraluld_m3", ext * (ins("ext") + 0.045)); add("dampspaerre_m2", ext); add("gips_m2", ext * 2); }
+  else { add("puds_m2", ext); add("eps_m3", ext * ins("ext")); add("letbeton_m2", ext); }
+  add("fundament_lbm", q.perimeter, 1.0);
+  // Indervægge
+  add("gips_m2", int * 2); add("traeskelet_lbm", int / 0.6 * 1.25); add("mineraluld_m3", int * 0.07);
+  // Tag og loft
+  if (b.roof === "fladt") { add("tagpap_m2", roofA); add("eps_m3", roofA * ins("roof")); add("dampspaerre_m2", foot); add("gips_m2", foot); }
+  else {
+    add("tagsten_stk", roofA * 10.5, 1.05); add("laegte_lbm", roofA / 0.33); add("undertag_m2", roofA);
+    const bb = bounds(m), along = Math.max(bb.w, bb.d) / 1000; add("spaer_stk", Math.ceil(along / 0.9) + 1, 1.0);
+    add("mineraluld_m3", (b.roof === "koldtloft" ? foot : roofA) * ins("roof")); add("dampspaerre_m2", b.roof === "koldtloft" ? foot : roofA); add("gips_m2", b.roof === "koldtloft" ? foot : roofA);
+  }
+  // Gulv
+  if (b.floor === "terraen") { add("beton_m3", foot * 0.1); add("eps_m3", foot * ins("floor")); add("kapillar_m3", foot * 0.15, 1.0); }
+  else add("mineraluld_m3", foot * ins("floor"));
+  add("traegulv_m2", foot * 0.9);
+  // Vinduer og døre
+  add("vindue_m2", q.windowArea, 1.0); add("doer_stk", q.doors, 1.0);
+  // Saml ens poster
+  const merged = [];
+  for (const r of rows) { const e = merged.find((x) => x.key === r.key); if (e) { e.mængde = Math.round((e.mængde + r.mængde) * 10) / 10; e.beløb += r.beløb; } else merged.push({ ...r }); }
+  return { rows: merged, total: merged.reduce((s, r) => s + r.beløb, 0) };
+}

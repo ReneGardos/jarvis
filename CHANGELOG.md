@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.19 – Agenter: seks faner som i de store agent-apps (app v124)
+
+Efter at have set på, hvad ChatGPT og Manus tilbyder (research, browser/computer, kode og faste opgaver), har Agenter nu seks faner:
+
+- **Virksomhed** og **Assistent** som før.
+- **Research:** en agent, der søger flere steder, læser kilderne og svarer som en kort rapport med konklusion, fund og links.
+- **Kode:** en kode-agent til scripts, formler, fejl og små hjemmesider. Genveje til Studio og Udvikling.
+- **Computer:** en agent, der åbner hjemmesider, læser og klikker for dig. Du kan også vælge din Mac. Den indtaster aldrig adgangskoder eller kort, og køb venter på dit ja.
+- **Automatik:** opgaver, der kører af sig selv. Skriv hvad der skal ske, vælg hvem, hvor tit og klokkeslæt. Tre færdige forslag (Morgenoverblik, Rykkere om mandagen, Ugens tal). Hver opgave kan slås til og fra, køres nu eller slettes, og du kan se det seneste resultat.
+- Hver fane har sine egne samtaler og sin egen historik. På telefonen ruller fanerne vandret.
+
+## CAD 2.2 – møbler med træk-og-slip, rigtige facader, materialer og pris, gå rundt i 3D (app v123)
+
+- **Møbler og inventar:** nyt værktøj "Møbler" med 20 elementer (senge, sofa, køkken, ø, toilet, bruser, badekar, vaskemaskine, garderobe, skrivebord, trappe …). Træk dem ind fra listen eller tryk og placér; træk for at flytte, R eller "Drej 90°" for at dreje, ret bredde/dybde, Delete sletter. "Møblér automatisk" møblerer alle rum ud fra deres navne. Møblerne kommer med på tegningsarket og i 3D.
+- **Facader som på et projekt:** murværk med skifter (eller træ/puds efter konstruktionen), sokkel, terræn, vinduer med karm, rammer, glas og sålbænk, døre, tag med tagsten, udhæng, tagrende og nedløb, koter og mål. Hent som SVG eller print.
+- **Materialer og pris:** mængder ud fra tegningen og konstruktionen (mursten, isolering, gips, tagsten, lægter, spær, beton, vinduer, døre …) med spild, vejledende priser du selv kan rette, total ekskl./inkl. moms og CSV.
+- **Gå rundt i 3D:** "Gå ind" sætter kameraet i øjenhøjde i et rum; træk for at se dig om, pilene/hjulet/knib for at gå.
+- Rettet: Tegning-siden kunne blive bredere end skærmen på mobil.
+- Tests: 4 nye (møbler, automatisk møblering, facader for alle tagtyper, materialeudtræk).
+
 ## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v122)
 
 Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:

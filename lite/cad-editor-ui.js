@@ -6,6 +6,7 @@ import { bounds, plan2d, wallGeom } from "./cad.js";
 import * as E from "./cad-edit.js";
 import { planLayers } from "./cad-build.js";
 import { detectRooms, dimGeometry, sectionLine } from "./cad-plan.js";
+import * as IT from "./cad-items.js";
 
 const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TOOLS = [
@@ -17,6 +18,7 @@ const TOOLS = [
   ["window", "Vindue", I('<path d="M3 12h18M3 9h18M3 15h18"/>'), "VI"],
   ["door", "Dør", I('<path d="M5 20V8m0 0a12 12 0 0112 12M5 20h14"/>'), "D"],
   ["label", "Rumtekst", I('<path d="M6 6h12M12 6v13"/>'), "T"],
+  ["item", "Møbler", I('<rect x="3" y="10" width="18" height="7" rx="2"/><path d="M5 10V7a2 2 0 012-2h10a2 2 0 012 2v3M5 17v2M19 17v2"/>'), "MØ"],
   ["measure", "Mål", I('<path d="M4 16L16 4l4 4L8 20z"/><path d="M9 11l2 2M12 8l2 2"/>'), "M"],
   ["erase", "Slet", I('<path d="M6 6l12 12M18 6L6 18"/>'), "S"],
 ];
@@ -25,13 +27,14 @@ const PROMPT = {
   pan: "Træk for at panorere – knib for at zoome.",
   ext: "Ydervæg – angiv første punkt:", int: "Indervæg – angiv første punkt:", rect: "Rektangel – angiv første hjørne:",
   window: "Tryk på en væg for at indsætte et vindue.", door: "Tryk på en væg for at indsætte en dør.",
-  label: "Tryk hvor rumteksten skal stå.", measure: "Mål – angiv første punkt:", erase: "Tryk på det, der skal slettes.",
+  label: "Tryk hvor rumteksten skal stå.", item: "Vælg et møbel og tryk i planen – eller træk det ind fra listen.", measure: "Mål – angiv første punkt:", erase: "Tryk på det, der skal slettes.",
 };
 
 export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
   let temp = null;                                   // midlertidig model under træk (gemmes først når du slipper)
-  const layers = { dims: true, text: true, openings: true, grid: true, build: true, rooms: true };
+  const layers = { dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true };
+  let placeType = null, placeRot = 0;
   let roomsCache = { key: "", rooms: [] };
   const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
   let snapOn = true, orthoOn = true;
@@ -58,6 +61,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
         <button class="pe-toggle on" data-tg="build" title="Vis konstruktionslag">LAG</button>
         <button class="pe-toggle on" data-tg="dims" title="Vis målkæder">MÅL</button>
         <button class="pe-toggle on" data-tg="rooms" title="Vis rum og areal">RUM</button>
+        <button class="pe-toggle on" data-tg="items" title="Vis møbler">MØBLER</button>
         <button class="pe-toggle on" data-tg="grid" title="Vis gitter">GITTER</button>
         <span class="pe-xy"></span>
       </div>
@@ -214,7 +218,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${grid}
-      ${roomFill}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
+      ${roomFill}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
       ${dims}${secs}${labels}${hits}${opHits}${grips}${preview}${mark}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
@@ -273,6 +277,23 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
         const n = E.removeOpening(mm, i, j); return E.addOpening(n, i, o.pos, o.type, { ...o, [inp.dataset.o]: +inp.value });
       })));
       box.querySelector("[data-p=delopen]").onclick = () => { if (commit((mm) => E.removeOpening(mm, i, j), "Åbning fjernet")) { selected = null; draw(); } };
+    } else if (selected?.item && (m.items || []).some((t) => t.id === selected.item)) {
+      const t = m.items.find((x) => x.id === selected.item), c = IT.CATALOG[t.type] || { navn: t.type };
+      box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">${esc(c.navn)}</b>
+          <button class="btn sub sm" data-p="rot" type="button">Drej 90°</button><button class="btn danger sm" data-p="delitem" type="button">Slet</button></div>
+        <div class="pe-fields"><label>Bredde<input data-i="w" type="number" inputmode="numeric" step="10" value="${t.w}"></label><label>Dybde<input data-i="d" type="number" inputmode="numeric" step="10" value="${t.d}"></label></div>
+        <p class="muted pe-hint">Træk møblet for at flytte det · R drejer · Delete sletter.</p></div>`;
+      box.querySelector("[data-p=rot]").onclick = () => commit((mm) => IT.rotateItem(mm, t.id));
+      box.querySelector("[data-p=delitem]").onclick = () => { if (commit((mm) => IT.removeItem(mm, t.id))) { selected = null; draw(); } };
+      box.querySelectorAll("[data-i]").forEach((inp) => (inp.onchange = () => commit((mm) => IT.updateItem(mm, t.id, { [inp.dataset.i]: +inp.value }))));
+    } else if (tool === "item") {
+      box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">Møbler og inventar</b><button class="btn sub sm" data-p="auto" type="button">Møblér automatisk</button></div>
+        ${IT.KATEGORIER.map((k) => `<div class="pe-sub">${k}</div><div class="pe-palette">${Object.entries(IT.CATALOG).filter(([, c]) => c.kat === k).map(([key, c]) => `<button type="button" class="pe-pal ${placeType === key ? "on" : ""}" data-pal="${key}"><svg viewBox="${-c.w / 2 - 80} ${-c.d / 2 - 80} ${c.w + 160} ${c.d + 160}" aria-hidden="true">${IT.symbolSVG({ id: "p", type: key, x: 0, y: 0, w: c.w, d: c.d, rot: 0 }, { sw: Math.max(c.w, c.d) / 40, cls: "pal-sym" })}</svg><span>${esc(c.navn)}</span></button>`).join("")}</div>`).join("")}</div>`;
+      box.querySelector("[data-p=auto]").onclick = () => commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret – træk møblerne på plads");
+      box.querySelectorAll("[data-pal]").forEach((b) => {
+        b.onclick = () => { placeType = b.dataset.pal; setPrompt(`${IT.CATALOG[placeType].navn}: tryk i planen for at placere (R drejer, Esc stopper)`); draw(); };
+        b.addEventListener("pointerdown", (ev) => palDrag(ev, b.dataset.pal));
+      });
     } else if (selected?.label != null && m.labels?.[selected.label]) {
       const k = selected.label;
       box.innerHTML = `<div class="pe-panel"><div class="row"><label class="grow">Tekst<input data-t value="${esc(m.labels[k].text)}" maxlength="60"></label>
@@ -304,6 +325,11 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       else { measureLine = [start, p]; start = null; }
       setPrompt(); draw(); return;
     }
+    if (tool === "item") {
+      if (!placeType) return toast("Vælg et møbel i listen under planen");
+      commit((mm) => IT.addItem(mm, placeType, p, { rot: placeRot }));
+      return;
+    }
     if (tool === "label") {
       const t = prompt("Rummets navn (fx Stue, Bad, Værelse 1):");
       if (t) commit((mm) => E.addLabel(mm, p, t));
@@ -320,6 +346,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     const m = get(), p = snapped(raw);
     const t = ev.target;
     const wallEl = t.closest?.("[data-wall]"), opEl = t.closest?.("[data-op]"), labelEl = t.closest?.("[data-label]");
+    const itemEl = t.closest?.("[data-item]");
+    if (tool === "select" && itemEl && !opEl) { selected = { item: itemEl.dataset.item }; draw(); return; }
+    if (tool === "erase" && itemEl) return commit((mm) => IT.removeItem(mm, itemEl.dataset.item), "Møbel slettet");
     if (tool === "select") {
       selected = opEl ? { open: { i: +opEl.dataset.op.split(":")[0], j: +opEl.dataset.op.split(":")[1] } } : labelEl ? { label: +labelEl.dataset.label } : wallEl ? { wall: +wallEl.dataset.wall } : null;
       draw(); return;
@@ -351,6 +380,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     if (tool === "select" && grip && selected?.wall != null) drag = { ...base, kind: "grip", which: grip.dataset.grip, i: selected.wall };
     else if (tool === "select" && opEl) { const [i, j] = opEl.dataset.op.split(":").map(Number); drag = { ...base, kind: "open", i, j }; }
     else if (tool === "select" && labelEl) drag = { ...base, kind: "label", k: +labelEl.dataset.label };
+    else if (tool === "select" && t.closest?.("[data-item]") && !wallEl) { const id = t.closest("[data-item]").dataset.item, it = get().items.find((x) => x.id === id); selected = { item: id }; drag = { ...base, kind: "item", id, off: [it.x - raw[0], it.y - raw[1]] }; }
     else if (tool === "select" && wallEl && selected?.wall === +wallEl.dataset.wall) drag = { ...base, kind: "grip", which: "m", i: selected.wall };
     else drag = { ...base, kind: tool === "select" || tool === "pan" || ev.pointerType !== "mouse" ? "pan" : "tap", vb0: { ...vb } };
   });
@@ -391,6 +421,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
           temp = E.moveOpening(m, drag.i, drag.j, pos);
           flash(`Midte ${pos} mm fra vægstart`);
         } else if (drag.kind === "label") temp = E.moveLabel(m, drag.k, p);
+        else if (drag.kind === "item") { const q = [Math.round((raw[0] + drag.off[0]) / 50) * 50, Math.round((raw[1] + drag.off[1]) / 50) * 50]; temp = IT.moveItem(m, drag.id, q); flash(`X ${q[0]}  Y ${q[1]}`); }
       } catch (e) { flash(e.message); }
       draw(); return;
     }
@@ -450,10 +481,16 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   const onKey = (ev) => {
     if (!host.isConnected) return document.removeEventListener("keydown", onKey);
     if (ev.target.closest?.("input,textarea,select")) { if (ev.key === "Escape") { cmd.blur(); start = null; setPrompt(); draw(); } return; }
-    if (ev.key === "Escape") { start = null; chainStart = null; measureLine = null; selected = null; setPrompt(); draw(); return; }
+    if (ev.key === "Escape") { start = null; chainStart = null; measureLine = null; selected = null; placeType = null; setPrompt(); draw(); return; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); act(ev.shiftKey ? "redo" : "undo"); return; }
     if (ev.key === "F3") { ev.preventDefault(); toggle("snap"); return; }
     if (ev.key === "F8") { ev.preventDefault(); toggle("ortho"); return; }
+    if ((ev.key === "r" || ev.key === "R") && !ev.ctrlKey && !ev.metaKey && (selected?.item || (tool === "item" && placeType))) {
+      ev.preventDefault();
+      if (selected?.item) commit((mm) => IT.rotateItem(mm, selected.item)); else { placeRot = (placeRot + 90) % 360; flash(`Drejning ${placeRot}°`); setTimeout(() => flash(""), 700); }
+      return;
+    }
+    if ((ev.key === "Delete" || ev.key === "Backspace") && selected?.item) { ev.preventDefault(); commit((mm) => IT.removeItem(mm, selected.item), "Møbel slettet"); selected = null; draw(); return; }
     if ((ev.key === "Delete" || ev.key === "Backspace") && selected) {
       ev.preventDefault();
       if (selected.wall != null) commit((mm) => E.deleteWall(mm, selected.wall), "Væg slettet");
@@ -465,8 +502,29 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   };
   document.addEventListener("keydown", onKey);
 
+  // Træk et møbel fra listen ind i planen (mus og finger)
+  function palDrag(ev, type) {
+    if (ev.button > 0) return;
+    const c = IT.CATALOG[type], x0 = ev.clientX, y0 = ev.clientY; let ghost = null, moved = false;
+    const move = (e) => {
+      if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return;
+      if (!moved) { moved = true; ghost = document.createElement("div"); ghost.className = "pe-ghost"; ghost.textContent = c.navn; document.body.appendChild(ghost); }
+      e.preventDefault(); ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+    };
+    const upH = (e) => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", upH);
+      if (!moved) return; ghost?.remove();
+      const r = svg.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        const p = toModel(e), q = [Math.round(p[0] / 50) * 50, Math.round(p[1] / 50) * 50];
+        if (commit((mm) => IT.addItem(mm, type, q, { rot: placeRot }), `${c.navn} placeret`)) { const its = get().items; selected = { item: its[its.length - 1].id }; draw(); }
+      }
+    };
+    addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", upH);
+  }
+
   function setTool(t) {
-    tool = t; start = null; chainStart = null; measureLine = null; if (tool !== "select") selected = null;
+    tool = t; start = null; chainStart = null; measureLine = null; if (tool !== "select") selected = null; if (t !== "item") placeType = null;
     host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === t)));
     svg.dataset.tool = t; setPrompt(); draw();
   }
