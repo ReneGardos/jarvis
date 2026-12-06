@@ -111,3 +111,28 @@ export function echoOfPrompt(text, vocab = "") {
   return words.filter((w) => known.has(w)).length / words.length >= 0.8;
 }
 
+
+/**
+ * Gør en tekst klar til at blive SAGT: forkortelser, tegn og enheder skrives ud, så stemmen ikke snubler. Ren funktion.
+ */
+export function forSpeech(text) {
+  return String(text || "")
+    .replace(/\bkl\.\s*(\d{1,2})[.:](\d{2})\b/gi, (_, h, m) => `klokken ${+h}${m === "00" ? "" : " " + m}`)
+    .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => `${+h}${m === "00" ? "" : " " + m}`)
+    .replace(/\bkl\./gi, "klokken").replace(/\bca\./gi, "cirka").replace(/\bf\.?\s?eks\.?(?=\s|,|$)/gi, "for eksempel").replace(/\bfx\b/gi, "for eksempel")
+    .replace(/\bbl\.?\s?a\.?(?=\s|,|$)/gi, "blandt andet").replace(/\bosv\.?(?=\s|,|\.|$)/gi, "og så videre").replace(/\bmfl\.?(?=\s|,|$)/gi, "med flere")
+    .replace(/\bnr\.\s*(?=\d)/gi, "nummer ").replace(/\btlf\.?(?=\s|:)/gi, "telefon").replace(/\binkl\.?(?=\s)/gi, "inklusive").replace(/\bekskl\.?(?=\s)/gi, "eksklusive")
+    .replace(/(\d)\s?kr\.?(?=\s|,|\.|$)/gi, "$1 kroner").replace(/(\d)\s?m²/g, "$1 kvadratmeter").replace(/(\d)\s?m2\b/g, "$1 kvadratmeter").replace(/(\d)\s?%/g, "$1 procent")
+    .replace(/(\d)\s?km\b/g, "$1 kilometer").replace(/(\d)\s?cm\b/g, "$1 centimeter").replace(/(\d)\s?mm\b/g, "$1 millimeter").replace(/(\d)\s?kg\b/g, "$1 kilo")
+    .replace(/\bApS\b/g, "A P S").replace(/\bA\/S\b/g, "A S").replace(/\bBR18\b/gi, "B R 18").replace(/\bCVR\b/g, "C V R")
+    .replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2")                       // 2.500 → 2500 (ellers siges "to punktum fem hundrede")
+    .replace(/\s*[–—]\s*/g, ", ").replace(/\s*&\s*/g, " og ").replace(/[()\[\]"“”«»]/g, "").replace(/\s*\/\s*/g, " eller ")
+    .replace(/\s+/g, " ").replace(/\s+([,.!?])/g, "$1").trim()
+    .replace(/([^.!?])$/, (m, c) => (/[.!?]\s*$/.test(String(text)) ? c + "." : c));
+}
+
+/** Siger brugeren farvel / "det var det"? Så slutter samtalen pænt. Ren funktion. */
+export function wantsEnd(text) {
+  const t = String(text || "").toLowerCase().replace(/[.!?,]+/g, " ").replace(/\s+/g, " ").trim();
+  return /^(?:ok(?:ay)? )?(?:tak )?(?:(?:det var (?:det|alt)(?: for nu)?)|farvel(?: jarvis)?|hej hej|vi ses|vi snakkes(?: ved)?|vi tales(?: ved)?|stop samtalen|afslut samtalen|luk samtalen|tak for (?:nu|i dag|hjælpen)|det er (?:alt|fint) tak|godnat(?: jarvis)?)(?: tak)?(?: jarvis)?$/.test(t);
+}
