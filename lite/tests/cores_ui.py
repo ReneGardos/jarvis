@@ -16,6 +16,7 @@ async def serve(route):
 
 async def open_page(browser, vp):
     ctx = await browser.new_context(viewport=vp, device_scale_factor=1.5, service_workers="block", permissions=["microphone"])
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")  # login-skærmen springes over
     page = await ctx.new_page()
     errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback())

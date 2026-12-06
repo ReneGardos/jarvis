@@ -33,6 +33,7 @@ async def serve(route):
 async def run(browser, name, viewport, mobile):
     ctx = await browser.new_context(viewport=viewport, device_scale_factor=2, service_workers="block", has_touch=mobile,
                                     user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile" if mobile else None)
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")  # login-skærmen springes over
     page = await ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
