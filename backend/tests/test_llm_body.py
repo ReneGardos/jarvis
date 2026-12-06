@@ -27,3 +27,46 @@ def test_fejl_forklares_men_429_kastes_uaendret():
     with pytest.raises(httpx.HTTPStatusError):
         _raise(httpx.Response(429, text="slow down", request=req), "m")
     _raise(httpx.Response(200, json={}, request=req), "m")
+
+
+def test_groq_soegning_bruger_indbygget_browser_paa_gpt_oss():
+    from app.tools.web import GROQ_SEARCH_MODELS, groq_search_body
+    b = groq_search_body("openai/gpt-oss-20b", "s", "q")
+    assert b["tools"] == [{"type": "browser_search"}] and b["tool_choice"] == "required"
+    assert "tools" not in groq_search_body("groq/compound", "s", "q") and GROQ_SEARCH_MODELS[0].startswith("openai/gpt-oss")
+def test_indbyggede_vaerktoejskald_oversaettes_til_tekstprotokol():
+    from app.llm.providers import failed_tool_call, is_tool_error, tool_call_text
+    from app.tools.framework import parse_tool_call
+    msg = {"content": None, "tool_calls": [{"function": {"name": "web_search", "arguments": '{"query": "gips"}'}}]}
+    assert parse_tool_call(tool_call_text(msg)) == ("web_search", {"query": "gips"})
+    assert tool_call_text({"content": "hej"}) == ""
+    err = {"message": "Tool choice is none, but model called a tool", "code": "tool_use_failed",
+           "failed_generation": '{"name": "web_search", "arguments": {"query": "1-2-3-rent"}}'}
+    assert is_tool_error(400, err) and not is_tool_error(429, err) and not is_tool_error(400, {"message": "bad json"})
+    assert parse_tool_call(failed_tool_call(err)) == ("web_search", {"query": "1-2-3-rent"})
+    assert failed_tool_call({"failed_generation": "ikke json"}) == ""
+
+
+def test_vaerktoejer_sendes_med_men_ikke_i_json_mode():
+    tools = [{"type": "function", "function": {"name": "x", "parameters": {"type": "object"}}}]
+    b = openai_body("openai/gpt-oss-120b", [{"role": "user", "content": "hej"}], tools=tools)
+    assert b["tools"] == tools and b["tool_choice"] == "auto"
+    assert "tools" not in openai_body("openai/gpt-oss-120b", [{"role": "user", "content": "hej"}], tools=tools, json_mode=True)
+
+
+def test_skemaer_har_ingen_typer_paa_argumenter():
+    from app.core.policy import Risk
+    from app.tools.framework import Tool, tool_schemas
+
+    async def h(ctx, a):
+        return 1
+    s = tool_schemas([Tool("team_ask", "Spørg kolleger", {"questions": "liste af spørgsmål"}, Risk.READ, h)])[0]["function"]
+    assert s["name"] == "team_ask" and "type" not in s["parameters"]["properties"]["questions"]
+
+
+def test_duckduckgo_resultater_laeses():
+    from app.tools.web import parse_ddg
+    html = ('<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.dst.dk%2Fda%2F&amp;rut=x">Danmarks <b>Statistik</b></a>'
+            '<a class="result__snippet" href="x">Befolkningstal &amp; mere</a>')
+    r = parse_ddg(html)
+    assert r == [{"title": "Danmarks Statistik", "url": "https://www.dst.dk/da/", "snippet": "Befolkningstal & mere", "engine": "duckduckgo"}]
