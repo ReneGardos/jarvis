@@ -81,9 +81,9 @@ test("lytning: grænsen for tale følger baggrundsstøjen inden for faste rammer
 
 test("lytning: tale med en kort pause er ÉN ytring; lang pause sender; ingen tale nulstiller", () => {
   const run = (frames, alive = true) => { const st = { floor: 0.005 }; let r; for (const [ms, lv] of frames) { r = vadStep(st, { lv, ms, alive }); if (r.stop) return { ...r, ms }; } return { ...r, ms: null }; };
-  const talk = []; for (let ms = 0; ms <= 6000; ms += 100) talk.push([ms, (ms >= 1000 && ms < 2500) || (ms >= 3300 && ms < 4200) ? 0.08 : 0.004]);
+  const talk = []; for (let ms = 0; ms <= 7000; ms += 100) talk.push([ms, (ms >= 1000 && ms < 2500) || (ms >= 3300 && ms < 4200) ? 0.08 : 0.004]);
   const r = run(talk);
-  assert.equal(r.ms, 5700);                  // pausen på 0,8 s midt i stoppede ikke; 1,5 s efter sidste ord sendes
+  assert.equal(r.ms, 6000);                  // pausen på 0,8 s midt i stoppede ikke; 1,8 s efter sidste ord sendes
   assert.ok(r.spoke);
   const quiet = []; for (let ms = 0; ms <= 13000; ms += 100) quiet.push([ms, 0.003]);
   const q = run(quiet); assert.equal(q.ms, 12100); assert.equal(q.spoke, false);
@@ -199,4 +199,16 @@ test("Røst fra Mac'en: lyd i en data-URL bliver til en afspillelig fil; Røst k
   assert.equal(dataUrlBlob("ikke lyd"), null); assert.equal(dataUrlBlob(""), null);
   assert.match(src, /devices\.run\(dev\.id, "speak_audio"/);
   assert.match(src, /<option value="mac"/);
+});
+
+import { prepareSpeech } from "../mic.js";
+test("optagelsen gøres tydelig: svag tale skrues op, lang stilhed skæres af", () => {
+  const rate = 1000, buf = new Float32Array(5000);
+  for (let i = 2000; i < 3000; i++) buf[i] = 0.05 * Math.sin(i / 3);      // 1 sek. svag tale midt i 5 sek.
+  const out = prepareSpeech(buf, rate);
+  assert.ok(out.length < 2000 && out.length > 1000, String(out.length));   // stilhed skåret af (0,3 s beholdt i hver ende)
+  const pk = out.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  assert.ok(pk > 0.35 && pk <= 0.9001, String(pk));                          // skruet op (højst 8 gange, top 0,9)
+  assert.equal(prepareSpeech(new Float32Array(0)).length, 0);
+  assert.equal(prepareSpeech(new Float32Array(100)).length, 100);           // ren stilhed: uændret
 });

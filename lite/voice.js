@@ -426,7 +426,7 @@ async function listen() {
   try { await openMic(); trace("mic", { ok: true, ms: Math.round(performance.now() - tOpen), ...micState() }); } catch (e) { trace("mic", { ok: false, err: e.message }); heard(e.message); return stopVoice(); }
   if (!V.on) return;
   const st = { floor: V.floor };
-  let spoke = false, peak = 0;
+  let spoke = false, peak = 0, overlap = false;      // overlap = Jarvis talte selv under optagelsen (så er det hans egen stemme)
   V.recording = true; V.sendNow = false;
   const res = await recordOnce({
     mime: pickMime(),
@@ -436,6 +436,7 @@ async function listen() {
     },
     decide: ({ lv, ms, alive }) => {
       if (!V.on) return true;
+      if (V.speaking) { overlap = true; return true; }   // stop – optagelsen ville indeholde Jarvis' egen stemme
       V.sendNowUsed = V.sendNow;
       const r = vadStep(st, { lv, ms, alive, sendNow: V.sendNow });
       if (r.hearing && V.phase !== "hearing") setPhase("hearing");
@@ -446,6 +447,7 @@ async function listen() {
   V.recording = false; V.floor = st.floor;
   trace("rec", { via: res.via, s: +res.seconds.toFixed(1), kb: Math.round((res.blob?.size || 0) / 1024), peak: +peak.toFixed(3), floor: +st.floor.toFixed(4), spoke, alive: res.alive });
   if (!V.on) return;
+  if (overlap) { trace("rec", { skip: "jarvis-talte" }); while (V.on && V.speaking) await new Promise((r) => setTimeout(r, 150)); return V.on ? listen() : undefined; }
   // Send kun rigtig tale: for kort eller for svag lyd får talegenkendelsen til at finde på ord.
   const weak = res.alive && peak < LISTEN.minLevel, tooShort = res.seconds < 0.7;
   if (!res.blob || res.blob.size < 1200 || !spoke || weak || tooShort) {

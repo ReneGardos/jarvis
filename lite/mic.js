@@ -9,7 +9,7 @@
 export const RATE = 16000;
 
 // Lytte-indstillinger: dansk tale har ofte små pauser midt i en sætning, så vi venter lidt længere før vi stopper.
-export const LISTEN = { pauseMs: 1500, minSpeechMs: 400, maxMs: 30000, idleMs: 12000, deadMs: 6000, minLevel: 0.015, floorFactor: 2.6 };
+export const LISTEN = { pauseMs: 1800, minSpeechMs: 400, maxMs: 30000, idleMs: 12000, deadMs: 6000, minLevel: 0.015, floorFactor: 2.6 };
 /** Lydniveau der tæller som tale: over baggrundsstøjen, men aldrig under minLevel. Ren funktion. */
 export const speechLevel = (floor) => Math.max(LISTEN.minLevel, Math.min(0.12, floor * LISTEN.floorFactor));
 
@@ -69,6 +69,26 @@ export function downsample(buf, inRate, outRate = RATE) {
     let s = 0; for (let j = a; j < b; j++) s += buf[j];
     out[i] = b > a ? s / (b - a) : 0;
   }
+  return out;
+}
+
+/**
+ * Gør optagelsen klar til talegenkendelse: fjern DC-forskydning, skru op til en fast top (højst 8 gange) og skær lang
+ * stilhed af i starten og slutningen (beholder 0,3 s). Svag tale fra en telefon langt væk bliver dermed tydelig. Ren funktion.
+ */
+export function prepareSpeech(buf, rate = RATE) {
+  const n = buf.length; if (!n) return buf;
+  let mean = 0; for (let i = 0; i < n; i++) mean += buf[i]; mean /= n;
+  let peak = 0; for (let i = 0; i < n; i++) { const a = Math.abs(buf[i] - mean); if (a > peak) peak = a; }
+  const gain = peak > 0 ? Math.min(8, 0.9 / peak) : 1;
+  const win = Math.max(1, Math.round(rate * 0.02)), keep = Math.round(rate * 0.3), thr = peak * 0.08;
+  const loud = (i) => { let s = 0; for (let j = i; j < Math.min(n, i + win); j++) s += Math.abs(buf[j] - mean); return s / win > thr; };
+  let a = 0; while (a < n && !loud(a)) a += win;
+  let b = n; while (b > a && !loud(Math.max(0, b - win))) b -= win;
+  if (a >= b) { a = 0; b = n; }
+  a = Math.max(0, a - keep); b = Math.min(n, b + keep);
+  const out = new Float32Array(b - a);
+  for (let i = a; i < b; i++) out[i - a] = Math.max(-1, Math.min(1, (buf[i] - mean) * gain));
   return out;
 }
 
@@ -197,7 +217,7 @@ export function recordOnce({ onLevel = () => {}, decide = () => false, mime = ""
         try { rec?.stop(); } catch {}
         const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
         let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
-        return resolve({ blob: new Blob([encodeWav(downsample(all, M.ac.sampleRate))], { type: "audio/wav" }), type: "audio/wav", via: "wav", seconds, alive: true });
+        return resolve({ blob: new Blob([encodeWav(prepareSpeech(downsample(all, M.ac.sampleRate)))], { type: "audio/wav" }), type: "audio/wav", via: "wav", seconds, alive: true });
       }
       if (!rec) return resolve({ blob: null, via: "ingen", seconds, alive: false });
       rec.onstop = () => resolve({ blob: new Blob(recChunks, { type: rec.mimeType || mime || "audio/mp4" }), type: rec.mimeType || mime || "audio/mp4", via: "recorder", seconds, alive: false });

@@ -196,6 +196,15 @@ test("stt: kendte danske hallucinationer genkendes, almindelig tale gør ikke", 
   for (const t of ["Tak", "Hvad skal jeg i dag?", "Tekst en besked til Mette", "Thank you", "Musikken skal være lavere"]) assert.ok(!isGhost(t), t);
 });
 
+test("stt: prompten er en naturlig dansk sætning, og en gentagelse af den smides væk", async () => {
+  const { buildPrompt, echoesPrompt } = await import("../api/stt.js");
+  const p = buildPrompt("da", "Mette Hansen");
+  assert.match(p, /^Hej Jarvis\. Det er René\./); assert.match(p, /Mette Hansen$/);
+  assert.ok(echoesPrompt("Hej Jarvis, det er René. Vi taler dansk om rengøring.", p));
+  assert.ok(!echoesPrompt("Lav en faktura til Mette Hansen på fire timer", p));
+  assert.ok(!echoesPrompt("Hej Jarvis", p));
+});
+
 test("stt: afviser fremmed origin, ikke-lyd og for store filer", async () => {
   assert.equal((await stt(audio(2000, { origin: "https://evil.example" }))).status, 403);
   assert.equal((await stt(audio(2000, { ct: "text/html" }))).status, 415);
