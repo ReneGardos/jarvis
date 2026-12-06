@@ -31,6 +31,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Chat i browseren (svar, fejl → Prøv igen, afkortet → Fortsæt)
         run: python lite/tests/chat_ui.py
+      - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)
+        run: python lite/tests/docs_ui.py
       - name: Studio (træk og slip + chat) og Firma (flere firmaer + menu) i browseren
         run: python lite/tests/studio_firma_ui.py
       - name: Sidemenu og Jarvis-kernen (skjul menu, tal fra kernen, telefon → Hjem)
