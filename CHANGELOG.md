@@ -1,5 +1,20 @@
 # Changelog
 
+## Dokumenter: guides, opskrifter, bøger, tilbud, salgsopstillinger, oplæg og analyser (app v131)
+
+Bed om det i chatten – "lav en guide til …", "en opskrift på …", "skriv en bog om …", "lav en salgsopstilling", "et tilbud til …", "en analyse af …" – og Jarvis laver et færdigt, opsat dokument i stedet for en lang chatbesked.
+
+- **Rigtig opsætning pr. type:** opskrift med ingredienser, fremgangsmåde og tider; guide med trin; bog med forside, indholdsfortegnelse og kapitler (skrives ét kapitel ad gangen); tilbud med linjer, moms og total; salgsopstilling med nøgletal; oplæg side for side; analyse med fakta, tabeller og kilder.
+- **Kort i chatten + preview:** dokumentet vises som et kort i svaret. Tryk for at åbne det i et lag oven på appen – lukkes med "Luk ✕", Esc eller et tryk udenfor.
+- **Print / PDF:** knappen åbner printdialogen (A4-opsætning). På iPhone åbnes dokumentet som en side, hvor Del → Udskriv bruges.
+- **Billeder:** vedhæfter du selv et billede, bruges det først, og du kan tilføje flere i preview'et. Ellers finder Jarvis gratis fotos på Wikimedia Commons med fotograf og licens under billedet. Jarvis tegner/genererer ikke nye billeder.
+- **Mapper:** ny side "Dokumenter" i menuen med mapper, søgning og alle dokumenter.
+- **Ret og lær:** skriv i preview'et, hvad der skal være anderledes. Med "Husk det til næste gang" gemmes rettelsen som læring og bruges, næste gang samme slags dokument laves. "Godt" gemmer opbygningen som forbillede.
+- **Find en bedre måde:** beder du Jarvis finde en ny eller smartere måde at gøre noget på, finder den selv flere forskellige løsninger, lader en kritisk gennemgang vælge den bedste og laver en plan med afprøvning i det små, måling og plan B. Anbefalingen huskes, og når du fortæller, hvordan det gik, skrives erfaringen ind.
+- **Ingen opfundne tal:** priser, adresser og fakta, du ikke har oplyst, står som "[udfyld: …]", og kildelisten indeholder kun kilder, der faktisk er hentet.
+
+Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og dokumenterne ligger på enheden – de følger ikke med til en anden enhed. Afprøvet i browser på mobil- og computerstørrelse med en test-AI; ikke afprøvet på en rigtig iPhone eller med den rigtige AI's svar.
+
 ## Holo – holografisk HUD-tema (app v127)
 
 - **Nyt standardtema "Holo"** i stil med film-HUD'er: turkis glas med afskårne hjørner og lysende hjørnebeslag, svagt sekskantgitter og scanlinjer i baggrunden, monospace-tal med glød, kort nummereret "01 // I DAG", sekskantede ikoner, statuslinjen (JARVIS · Klar, agenter, online, ur) i toppen og kantede status-mærker. Slås til én gang; de andre temaer findes stadig under Indstillinger → Udseende. Scanlinjen står stille med "Rolig" bevægelse og "Reducer bevægelse".
