@@ -109,7 +109,7 @@ test("net-kort henter og tegner med falsk fetch (vejr, elpris, github, valuta)",
 
   const ff = fake({ "frankfurter.dev": { date: "2026-12-05", rates: { EUR: 0.134 } } });
   assert.match(LIB.fx.render(await LIB.fx.load({ symbols: ["EUR"] }, ctx(ff))), /7,463/);
-  await assert.rejects(LIB.websearch.load({ q: "x" }, { ...ctx(ff), search: null }), /Log ind/);
+  await assert.rejects(LIB.websearch.load({ q: "x" }, { ...ctx(ff), search: null }), /Ingen nyheder/);
 });
 
 test("søjlediagram er tilgængeligt og håndterer nul", () => {
@@ -153,7 +153,8 @@ test("tidszoner, repos, datoer og forslag til dig", () => {
   assert.equal(d[0].label, "Juleaften"); assert.equal(d[0].fill.label, "Juleaften"); assert.equal(d.at(-2).value, "2026-12-12");
   assert.equal(cleanCfg("countdown", { date: "24/12" }).date, "");
   const s = suggestFor({ settings: { wlPlace: { name: "Aarhus", lat: 56.15, lon: 10.21 } }, business: { invoices: [{}] } }, { existing: ["holidays"] });
-  assert.equal(s[0].type, "weather"); assert.equal(s[0].cfg.city.name, "Aarhus");
+  assert.equal(s[0].type, "mynews");
+  assert.equal(s[1].type, "weather"); assert.equal(s[1].cfg.city.name, "Aarhus");
   assert.ok(s.some((x) => x.type === "revenue"));
   assert.equal(s.find((x) => x.type === "elpris").cfg.area, "DK1");
   assert.ok(!s.some((x) => x.type === "holidays"));
@@ -185,4 +186,44 @@ test("resuméer til forslag", () => {
   assert.equal(teaser("weather", { g: { name: "Odense" }, j: { current: { temperature_2m: 3.2, weather_code: 61 } } }), "3° og let regn i Odense");
   assert.equal(teaser("holidays", [{ name: "Juleaften", n: 18 }]), "Juleaften om 18 dage");
   assert.equal(teaser("weather", null), "");
+});
+
+import { profileTopics, mergeNews, timeAgo, NEWS_API } from "../widget-lib.js";
+
+test("Mine nyheder: emner findes selv ud fra profil, firma og hukommelse", () => {
+  const st = { settings: { profile: { firma: "Success Cleaning ApS (erhvervsrengøring)", om: "Bor i Midtjylland. Tømrer. AI-integrerede løsninger og BR18." },
+    newsTopics: ["tagrenovering"], newsMuted: ["byggebranchen"] }, memories: [{ content: "René overvejer at købe en elbil" }] };
+  const t = profileTopics(st, 10);
+  assert.equal(t[0], "tagrenovering");
+  assert.ok(t.includes('"Success Cleaning"')); assert.ok(t.includes("rengøringsbranchen")); assert.ok(t.includes("BR18 bygningsreglement"));
+  assert.ok(t.includes("elbiler")); assert.ok(!t.includes("byggebranchen"));
+  assert.deepEqual(profileTopics({}), []);
+  assert.deepEqual(cleanCfg("mynews", { topics: ["a", "elbiler", "elbiler", "x".repeat(99)] }).topics, ["elbiler", "x".repeat(60)]);
+});
+
+test("Mine nyheder: dubletter samles, flere emner = mere relevant, nyeste først", () => {
+  const now = Date.parse("2026-12-06T20:00:00Z");
+  const m = mergeNews([
+    { topic: "rengøring", items: [{ title: "Ny overenskomst for rengøring", url: "https://a", date: "2026-12-06T18:00:00Z" }, { title: "Gammel nyhed", url: "https://b", date: "2026-12-01T10:00:00Z" }] },
+    { topic: "byggeri", items: [{ title: "Ny overenskomst for rengøring!", url: "https://c", date: "2026-12-06T18:00:00Z" }, { title: "Frisk byggenyhed", url: "https://d", date: "2026-12-06T19:30:00Z" }] },
+  ], now);
+  assert.equal(m.length, 3);
+  assert.deepEqual(m[0].topics, ["rengøring", "byggeri"]);
+  assert.equal(m[1].title, "Frisk byggenyhed");
+  assert.equal(timeAgo("2026-12-06T17:00:00Z", now), "3 t.");
+  assert.equal(timeAgo("2026-12-06T19:58:00Z", now), "2 min.");
+  assert.equal(timeAgo(null, now), "");
+});
+
+test("Mine nyheder: henter pr. emne, viser emne-filtre og falder tilbage til websøgning", async () => {
+  const urls = [];
+  const f = async (u) => { urls.push(u); const q = new URL(u).searchParams.get("q");
+    return { ok: true, json: async () => ({ items: q === "tom" ? [] : [{ title: `Nyt om ${q}`, url: "https://x.dk/" + encodeURIComponent(q), source: "DR", date: "2026-12-06T09:00:00Z" }] }) }; };
+  const d = await LIB.mynews.load({ topics: ["elbiler", "BR18"], count: 8 }, { fetch: f, now: NOW, state: {} });
+  assert.equal(d.items.length, 2); assert.ok(urls.every((u) => u.startsWith(NEWS_API)));
+  const html = LIB.mynews.render(d);
+  assert.match(html, /data-news-filter="elbiler"/); assert.match(html, /Nyt om BR18/); assert.match(html, /Opsummér for mig/);
+  const fb = await LIB.mynews.load({ topics: ["tom"], count: 8 }, { fetch: f, now: NOW, state: {}, search: async () => ({ sources: [{ title: "Fra nettet", url: "https://www.dr.dk/a" }] }) });
+  assert.equal(fb.items[0].source, "dr.dk");
+  await assert.rejects(LIB.mynews.load({ topics: [], count: 8 }, { fetch: f, now: NOW, state: {} }), /interesser/);
 });

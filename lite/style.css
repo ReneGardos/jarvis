@@ -2733,3 +2733,20 @@ p.tm-center { margin: 6px 0 16px; font-size: 14px; }
 .wl-welcome { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 16px; margin: 0 0 16px; border-color: var(--accent-line, var(--line)); }
 .wl-welcome > div:first-child { display: flex; flex-direction: column; gap: 3px; flex: 1 1 280px; } .wl-welcome b { font-size: 15px; } .wl-welcome span { color: var(--muted); font-size: 13.5px; }
 .wl-welcome-act { display: flex; gap: 8px; align-items: center; }
+
+/* ---------- Mine nyheder ---------- */
+.wl-news li { flex-direction: column; align-items: flex-start !important; gap: 2px; }
+.wl-news li a { white-space: normal !important; line-height: 1.35; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.wl-news li small { color: var(--muted); font-size: 12px; }
+.wl-news li[hidden] { display: none; }
+.wl-tag { color: var(--accent-ink, var(--accent)); }
+.wl-news-topics { margin: 0 0 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .wl-news-topics::-webkit-scrollbar { display: none; }
+.wl-news-topics .chip { flex: none; }
+.wl-news-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+.wl-news-sum { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); font-size: 13.5px; }
+.wl-topics { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.wl-topics legend { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.wl-topic-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; align-items: center; }
+.wl-topic { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px !important; }
+.wl-topic .x { background: none; border: 0; color: inherit; cursor: pointer; font-size: 15px; padding: 0 4px; }
+.wl-chips [hidden] { display: none; }

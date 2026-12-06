@@ -1,5 +1,14 @@
 # Changelog
 
+## Kort 4.0 – Mine nyheder (app v120)
+
+- **Mine nyheder (nyt kort):** Nyheder kun til dig. Jarvis finder selv emnerne ud fra din profil, dit firma og det den husker om dig (fx Success Cleaning, rengøringsbranchen, erhvervsrengøring, BR18, byggebranchen, kunstig intelligens). Nyheder fra danske medier de sidste 7 dage. En artikel der rammer flere af dine emner, kommer øverst; dubletter fjernes.
+- Filtrér med ét tryk pr. emne (med antal), **✨ Opsummér for mig**: Jarvis læser overskrifterne og siger, hvad de betyder for dig og dit firma.
+- **Dine egne emner:** Tilføj fx "tagrenovering" eller "Aarhus Kommune", eller tryk på Jarvis' forslag. Uden emner vælger Jarvis selv.
+- "Nyheder" i søgefeltet giver Mine nyheder; "nyheder om rengøring og byggeri" giver et kort med netop de emner; "nyt om elbiler" giver ét emne. "Nyt om et emne" kræver ikke længere login.
+- **Ny nyhedstjeneste `api/news.js`** (Vercel edge): henter Google News RSS på dansk med Bing News som reserve, kun fra Jarvis' egne adresser, rate limiting, 15 min. cache. Uden den falder appen tilbage til serverens websøgning.
+- 5 nye tests (3 app, 2 API).
+
 ## Kort 3.0 – Jarvis finder selv (app v119)
 
 - **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.

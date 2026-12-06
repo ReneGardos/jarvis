@@ -2,7 +2,7 @@
 // og "Beskriv dit kort" – hvor Jarvis selv designer et kort ud fra din beskrivelse.
 import { $$, esc, generate, save, state, toast, uid } from "./core.js";
 import { md } from "./md.js";
-import { CATS, CITY_CHIPS, LIB, TZ_NAME, WIDGET_SPEC_HELP, agentSuccess, cleanCfg, dateChips, normPlace, parseIntent, placeFromCoords, placeName, placeSearch, priceArea, repoSearch, suggestFor, teaser, tzSearch } from "./widget-lib.js";
+import { CATS, CITY_CHIPS, LIB, TZ_NAME, WIDGET_SPEC_HELP, agentSuccess, cleanCfg, dateChips, normPlace, parseIntent, placeFromCoords, placeName, placeSearch, priceArea, repoSearch, suggestFor, teaser, tzSearch, TOPIC_IDEAS, profileTopics } from "./widget-lib.js";
 import { api as srvApi, devices as srvDevices, isConnected, mail as srvMail } from "./account.js";
 import { overview as bizOverview } from "./biz-ops.js";
 import { WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
@@ -169,6 +169,29 @@ function wireInside(el) {
     let deb; t.oninput = () => { clearTimeout(deb); deb = setTimeout(() => { const w = customs().find((x) => x.id === t.dataset.scratch); if (w) { w.cfg = { ...(w.cfg || {}), text: t.value.slice(0, 4000) }; save("settings"); } }, 400); };
   });
   el.querySelectorAll("[data-focus]").forEach((b) => (b.onclick = () => startFocus(b, el)));
+  el.querySelectorAll("[data-news-filter]").forEach((b) => (b.onclick = () => {
+    const t = b.dataset.newsFilter;
+    el.querySelectorAll("[data-news-filter]").forEach((x) => x.classList.toggle("on", x === b));
+    el.querySelectorAll(".wl-news li").forEach((li) => (li.hidden = !!t && !li.dataset.topics.split("|").includes(t)));
+  }));
+  el.querySelectorAll("[data-news-sum]").forEach((b) => (b.onclick = () => summarizeNews(el, b)));
+}
+
+/** Jarvis læser overskrifterne og fortæller, hvad der er vigtigt for netop dig. */
+async function summarizeNews(el, btn) {
+  const out = el.querySelector(".wl-news-sum");
+  const heads = [...el.querySelectorAll(".wl-news li:not([hidden]) a")].slice(0, 12).map((a) => "- " + a.textContent.trim());
+  if (!out || !heads.length) return;
+  out.hidden = false; out.innerHTML = `<span class="muted">Jarvis læser nyhederne…</span>`; btn.disabled = true;
+  const p = state.settings.profile || {};
+  try {
+    const text = await generate([
+      { role: "system", content: "Du er Jarvis. Skriv på dansk. Opsummér nyhederne i 3-5 korte punkter, og sig konkret hvad hvert punkt betyder for brugeren og brugerens firma. Brug kun overskrifterne – opfind ikke detaljer. Hvis intet er relevant, så sig det." },
+      { role: "user", content: `Om mig: ${[p.firma, (p.om || "").slice(0, 400)].filter(Boolean).join(" · ")}\n\nOverskrifter:\n${heads.join("\n")}` },
+    ], { max_tokens: 450, tier: "fast" });
+    out.innerHTML = md(text);
+  } catch (e) { out.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; }
+  finally { btn.disabled = false; }
 }
 
 const focusTimers = new Map();
@@ -214,6 +237,14 @@ function fieldHtml(f, v) {
   const chips = f.chips ? `<div class="wl-chips" data-chips="${f.k}"></div>` : "";
   if (f.type === "select") return `<label for="${id}">${esc(f.label)}</label><div class="wl-row"><select id="${id}" data-f="${f.k}">${f.options.map((o) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(f.labels?.[o] || o)}</option>`).join("")}</select>
     ${f.geoArea ? `<button type="button" class="btn sub sm" data-geo="${f.k}">📍 Find mit område</button>` : ""}</div>`;
+  if (f.type === "topics") {
+    const auto = profileTopics(state);
+    return `<fieldset class="wl-topics" data-topics-f="${f.k}"><legend>${esc(f.label)}</legend>
+      <div class="wl-topic-list" data-f="${f.k}" data-val='${esc(JSON.stringify(v || []))}'></div>
+      <div class="wl-row"><input type="text" class="wl-topic-in" placeholder="Tilføj et emne, fx ‘tagrenovering’ eller ‘Aarhus Kommune’" aria-label="Tilføj emne"/><button type="button" class="btn sub sm" data-topic-add>Tilføj</button></div>
+      <span class="wl-preview-label" style="margin-top:8px">Jarvis foreslår</span>
+      <div class="wl-chips" data-topic-ideas>${[...new Set([...auto, ...TOPIC_IDEAS])].slice(0, 16).map((t) => `<button type="button" class="chip" data-idea="${esc(t)}">+ ${esc(t.replace(/"/g, ""))}</button>`).join("")}</div></fieldset>`;
+  }
   if (f.type === "multi") return `<fieldset class="wl-multi"><legend>${esc(f.label)}</legend>${f.options.map((o) => `<label class="wl-pill"><input type="checkbox" data-f="${f.k}" value="${esc(o)}" ${(v || []).includes(o) ? "checked" : ""}/><span>${esc(o)}</span></label>`).join("")}</fieldset>`;
   if (f.long) return `<label for="${id}">${esc(f.label)}</label><textarea id="${id}" data-f="${f.k}" rows="3" placeholder="${esc(f.placeholder || "")}">${esc(v ?? "")}</textarea>${chips}`;
   if (f.type === "date") return `<label for="${id}">${esc(f.label)}</label><input id="${id}" data-f="${f.k}" type="date" value="${esc(v || "")}"/>${chips}`;
@@ -235,6 +266,7 @@ function readForm(root, spec) {
     const el = root.querySelector(`[data-f="${f.k}"]`);
     if (f.type === "multi") cfg[f.k] = [...root.querySelectorAll(`[data-f="${f.k}"]:checked`)].map((x) => x.value);
     else if (f.type === "place") cfg[f.k] = el?.dataset.place ? JSON.parse(el.dataset.place) : el?.value || "";
+    else if (f.type === "topics") cfg[f.k] = JSON.parse(el?.dataset.val || "[]");
     else if (f.type === "tz") cfg[f.k] = el?.dataset.tz || tzSearch(el?.value || "")[0]?.value || "";
     else cfg[f.k] = el?.value ?? "";
   }
@@ -264,6 +296,24 @@ function wireFields(root, spec, onChange = () => {}) {
   root.addEventListener("change", changed);
   for (const f of spec.fields || []) {
     const el = root.querySelector(`[data-f="${f.k}"]`);
+    if (f.type === "topics" && el) {
+      const fs = root.querySelector(`[data-topics-f="${f.k}"]`), inp = fs.querySelector(".wl-topic-in");
+      const get = () => JSON.parse(el.dataset.val || "[]");
+      const put = (list) => { el.dataset.val = JSON.stringify([...new Set(list)].slice(0, 8)); paintT(); el.dispatchEvent(new Event("change", { bubbles: true })); };
+      const paintT = () => {
+        const list = get();
+        el.innerHTML = list.length ? list.map((t) => `<span class="chip on wl-topic">${esc(t.replace(/"/g, ""))}<button type="button" class="x" data-rm="${esc(t)}" aria-label="Fjern ${esc(t)}">×</button></span>`).join("")
+          : `<span class="muted" style="font-size:12.5px">Ingen valgt – Jarvis vælger selv: ${esc(profileTopics(state).map((x) => x.replace(/"/g, "")).join(", ") || "tilføj et emne")}</span>`;
+        el.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => put(get().filter((x) => x !== b.dataset.rm))));
+        fs.querySelectorAll("[data-idea]").forEach((b) => (b.hidden = list.includes(b.dataset.idea)));
+      };
+      const addIn = () => { const v = inp.value.trim(); if (v.length >= 2) { put([...get(), v.slice(0, 60)]); inp.value = ""; } };
+      fs.querySelector("[data-topic-add]").onclick = addIn;
+      inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addIn(); } };
+      fs.querySelectorAll("[data-idea]").forEach((b) => (b.onclick = () => put([...get(), b.dataset.idea])));
+      paintT();
+      continue;
+    }
     const box = root.querySelector(`[data-chips="${f.k}"]`);
     if (box) chipsFor(f).then((cs) => {
       box.innerHTML = cs.map((c, i) => `<button type="button" class="chip" data-i="${i}">${esc(c.label)}</button>`).join("");

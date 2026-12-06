@@ -186,6 +186,7 @@ export function cleanCfg(type, cfg = {}) {
     else if (f.type === "place") v = normPlace(v) || normPlace(f.def);
     else if (f.type === "date") v = /^\d{4}-\d{2}-\d{2}$/.test(String(v).slice(0, 10)) ? String(v).slice(0, 10) : "";
     else if (f.type === "tz") v = isTz(v) ? String(v) : "";
+    else if (f.type === "topics") v = [...new Set((Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim().slice(0, 60)).filter((x) => x.length >= 2))].slice(0, 8);
     else v = String(v).slice(0, f.long ? 1500 : 200);
     if (f.type === "url" && v && !/^https:\/\//i.test(v)) v = "";
     out[f.k] = v;
@@ -293,6 +294,7 @@ export function suggestFor(st = {}, { connected = false, existing = [] } = {}) {
   const add = (type, why, cfg = {}) => { if (!has.has(type) && out.length < 6) out.push({ type, why, cfg }); };
   const b = st.business || {};
   const place = st.settings?.wlPlace;
+  add("mynews", "Nyheder kun til dig – ud fra dit firma og dine interesser");
   add("weather", place ? `Vejret i ${placeName(place)}` : "Vejret der hvor du er", place ? { city: place } : {});
   if ((b.invoices || []).length) add("revenue", `Du har ${b.invoices.length} fakturaer`);
   if ((b.jobs || []).length) add("week", "Dine kommende vagter");
@@ -304,6 +306,84 @@ export function suggestFor(st = {}, { connected = false, existing = [] } = {}) {
   add("ai", "Jarvis fortæller dig, hvad der haster", { q: "Hvad bør jeg fokusere på i dag?", sources: ["opgaver", "firma"] });
   add("holidays", "De næste fridage");
   return out;
+}
+
+// ---------------- Nyheder kun til dig ----------------
+export const NEWS_API = "https://jarvis-ai-steel-delta.vercel.app/api/news";
+
+// Ord i din profil, dit firma og din hukommelse → nyhedsemner. Rækkefølgen er prioritet.
+const TOPIC_RULES = [
+  [/success cleaning/i, () => "\"Success Cleaning\""],
+  [/rengøring|vinduespolering|ejendomsservice/i, () => "rengøringsbranchen"],
+  [/erhvervsrengøring/i, () => "erhvervsrengøring"],
+  [/br18|bygningsreglement/i, () => "BR18 bygningsreglement"],
+  [/byggeri|bygningskonstrukt|tømrer|tilbygning|konstruktion/i, () => "byggebranchen"],
+  [/boligmarked|bolig|købscase|ejendom/i, () => "boligmarkedet"],
+  [/\bai\b|kunstig intelligens|ai-integr|llm/i, () => "kunstig intelligens"],
+  [/next\.js|react/i, () => "Next.js React"],
+  [/saas|selvstændig|egne virksomheder|iværksæt/i, () => "iværksættere Danmark"],
+  [/midtjylland/i, () => "Midtjylland"],
+  [/iphone|\bmac\b|apple/i, () => "Apple"],
+  [/elbil/i, () => "elbiler"],
+  [/elpris|strøm/i, () => "elpriser"],
+];
+export const TOPIC_IDEAS = ["rengøringsbranchen", "byggebranchen", "BR18 bygningsreglement", "boligmarkedet", "kunstig intelligens", "Next.js React", "Apple", "elbiler", "elpriser",
+  "renter og lån", "SKAT og moms", "iværksættere Danmark", "Midtjylland", "Aarhus", "vejret Danmark", "cybersikkerhed"];
+
+/** Dine nyhedsemner, fundet ud fra profil, firma, kunder og hukommelse + dem du selv har tilføjet. Ren funktion. */
+export function profileTopics(st = {}, max = 6) {
+  const set = st.settings || {};
+  const own = (set.newsTopics || []).map(String);
+  const muted = new Set((set.newsMuted || []).map((x) => String(x).toLowerCase()));
+  const p = set.profile || {}, c = set.company || {};
+  const text = [p.firma, p.om, p.navn && "", c.navn, ...(st.memories || []).slice(-40).map((m) => m.content)].filter(Boolean).join("\n");
+  const found = [];
+  for (const [re, f] of TOPIC_RULES) if (re.test(text)) found.push(f(text));
+  if (c.navn && !/success cleaning/i.test(c.navn)) found.unshift(`"${c.navn.replace(/\s+(ApS|A\/S|IVS)$/i, "")}"`);
+  return [...new Set([...own, ...found])].filter((t) => !muted.has(t.toLowerCase())).slice(0, Math.max(max, own.length));
+}
+
+/** Flere emners nyheder → én liste: dubletter fjernes, en artikel får alle de emner den matcher, nyeste først. Ren funktion. */
+export function mergeNews(lists, now = Date.now()) {
+  const by = new Map();
+  for (const { topic, items } of lists) for (const it of items || []) {
+    const key = String(it.title || "").toLowerCase().replace(/\W+/g, " ").trim().slice(0, 70);
+    if (!key) continue;
+    const e = by.get(key) || { ...it, topics: [] };
+    if (!e.topics.includes(topic)) e.topics.push(topic);
+    by.set(key, e);
+  }
+  const age = (d) => (d ? Math.max(0, now - Date.parse(d)) / 36e5 : 999);
+  return [...by.values()].map((x) => ({ ...x, score: x.topics.length * 6 - Math.min(48, age(x.date)) / 8 }))
+    .sort((a, b) => b.score - a.score || (b.date || "").localeCompare(a.date || ""));
+}
+
+/** "for 3 t. siden". Ren funktion. */
+export function timeAgo(d, now = Date.now()) {
+  if (!d) return "";
+  const m = Math.round((now - Date.parse(d)) / 6e4);
+  if (!Number.isFinite(m)) return "";
+  if (m < 60) return `${Math.max(1, m)} min.`;
+  if (m < 1440) return `${Math.round(m / 60)} t.`;
+  return `${Math.round(m / 1440)} d.`;
+}
+
+/** Nyheder om ét emne: Jarvis' nyhedstjeneste, ellers serverens websøgning. */
+async function newsFor(topic, ctx) {
+  try {
+    const r = await getJson(`${NEWS_API}?${new URLSearchParams({ q: topic, lang: "da", days: "7" })}`, ctx.fetch);
+    if (r.items?.length) return r.items;
+  } catch {}
+  if (ctx.search) {
+    try { const r = await ctx.search(`${topic} nyheder`); return (r.sources || []).map((s) => ({ title: s.title || s.url, url: s.url, source: (() => { try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch { return ""; } })(), date: null })); } catch {}
+  }
+  return [];
+}
+
+function newsList(items, now, { topics = true } = {}) {
+  return `<ul class="dash-list wl-news">${items.map((x) => `<li data-topics="${esc((x.topics || []).join("|"))}">
+    <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
+    <small>${esc(x.source || "")}${x.date ? ` · ${esc(timeAgo(x.date, now))}` : ""}${topics && x.topics?.length ? ` · <span class="wl-tag">${esc(x.topics[0].replace(/"/g, ""))}</span>` : ""}</small></li>`).join("")}</ul>`;
 }
 
 // ---------------- selve biblioteket ----------------
@@ -407,15 +487,40 @@ export const LIB = {
         ${a.content_urls?.mobile?.page ? `<a class="linkbtn" href="${esc(a.content_urls.mobile.page)}" target="_blank" rel="noopener">Læs på Wikipedia</a>` : ""}`;
     },
   },
+  mynews: {
+    title: "Mine nyheder", cat: "net", desc: "Nyheder kun til dig – Jarvis finder selv emnerne ud fra dit firma, dine interesser og det du har fortalt den.", ttl: 20 * MIN,
+    fields: [{ k: "topics", label: "Emner (tom = Jarvis vælger selv)", type: "topics", def: [] },
+      { k: "count", label: "Antal nyheder", type: "number", def: 8, min: 3, max: 20 }],
+    async load(c, ctx) {
+      const auto = !c.topics?.length;
+      const topics = (auto ? profileTopics(ctx.state) : c.topics).slice(0, 8);
+      if (!topics.length) throw new Error("Jarvis kender ikke dine interesser endnu – vælg emner under ✎");
+      const lists = await Promise.all(topics.map(async (topic) => ({ topic, items: await newsFor(topic, ctx) })));
+      const items = mergeNews(lists, ctx.now.getTime()).slice(0, c.count || 8);
+      if (!items.length) throw new Error("Kunne ikke hente nyheder lige nu");
+      return { topics, auto, items, at: ctx.now.getTime() };
+    },
+    render({ topics, auto, items, at }) {
+      return `<div class="wl-chips wl-news-topics" role="group" aria-label="Filtrér efter emne"><button type="button" class="chip on" data-news-filter="">Alle</button>${topics.filter((t) => items.some((x) => x.topics?.includes(t))).map((t) =>
+        `<button type="button" class="chip" data-news-filter="${esc(t)}">${esc(t.replace(/"/g, ""))} <small>${items.filter((x) => x.topics?.includes(t)).length}</small></button>`).join("")}</div>
+        ${newsList(items, at)}
+        <div class="wl-news-foot"><button type="button" class="linkbtn" data-news-sum>✨ Opsummér for mig</button>
+        <span class="muted">${auto ? "Emner valgt ud fra din profil" : "Dine emner"} · ✎ for at ændre</span></div>
+        <div class="wl-news-sum content" hidden></div>`;
+    },
+  },
   websearch: {
-    title: "Nyt om et emne", cat: "net", desc: "Jarvis søger på nettet efter et emne og opsummerer det seneste (kræver serveren).", ttl: 6 * HOUR,
+    title: "Nyt om et emne", cat: "net", desc: "De seneste nyheder om lige præcis det emne, du vælger.", ttl: 30 * MIN,
     fields: [{ k: "q", label: "Emne", def: "rengøringsbranchen Danmark nyheder", placeholder: "Hvad vil du holde øje med?",
       chips: ["rengøringsbranchen Danmark", "byggeri og BR18", "boligmarkedet", "AI-nyheder", "elbiler", "iPhone og Apple"] }],
     async load(c, ctx) {
-      if (!ctx.search) throw new Error("Log ind under Konto for at søge på nettet");
+      const items = await newsFor(c.q, ctx);
+      if (items.length) return { news: mergeNews([{ topic: c.q, items }], ctx.now.getTime()).slice(0, 8), at: ctx.now.getTime() };
+      if (!ctx.search) throw new Error("Ingen nyheder fundet om “" + c.q + "” lige nu");
       return ctx.search(c.q);
     },
     render(r) {
+      if (r.news) return newsList(r.news, r.at, { topics: false }) + `<div class="wl-news-foot"><button type="button" class="linkbtn" data-news-sum>✨ Opsummér for mig</button></div><div class="wl-news-sum content" hidden></div>`;
       const src = (r.sources || []).slice(0, 5);
       return `${r.answer ? `<div class="content">${esc(r.answer.slice(0, 700))}</div>` : ""}
         ${src.length ? `<ul class="dash-list">${src.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a></li>`).join("")}</ul>` : note("Ingen resultater")}`;
@@ -654,7 +759,7 @@ export function parseIntent(text, now = new Date()) {
     const c = after(raw, ["pollen", "luftkvalitet", "luften", "forurening"]);
     add("air", c ? { city: cap(c) } : {}, c ? `Luft og pollen · ${cap(c)}` : undefined);
   }
-  if (has(t, "elpris", "strøm", "el-pris", "elprisen", "kwh", "billig strøm", "vaske", "opvask", "elbil")) {
+  if (has(t, "elpris", "strøm", "el-pris", "elprisen", "kwh", "billig strøm", "vaske", "opvask")) {
     const area = has(t, "dk1", "jylland", "fyn", "vest") ? "DK1" : has(t, "dk2", "sjælland", "københavn", "øst", "bornholm") ? "DK2" : undefined;
     add("elpris", area ? { area } : {}, undefined, "Hvornår strømmen er billigst");
   }
@@ -681,9 +786,13 @@ export function parseIntent(text, now = new Date()) {
   }
   if (has(t, "helligdag", "fridag", "fri dag")) add("holidays");
   const topic = after(raw, ["nyheder om", "nyt om", "nyheder fra", "hold øje med", "seneste om", "følg"]);
-  if (topic || has(t, "nyheder", "news")) {
-    if (!topic && has(t, "tech", "teknologi", "hacker")) add("hn");
-    else add("websearch", { q: topic || raw }, topic ? `Nyt om ${topic}` : "Nyheder", "Jarvis søger og opsummerer det seneste");
+  if (topic) {
+    const many = topic.split(/\s*(?:,| og )\s*/).filter((x) => x.length > 1);
+    if (many.length > 1) add("mynews", { topics: many }, `Nyheder · ${many.slice(0, 3).join(", ")}`, "Nyheder om dine emner, samlet ét sted");
+    else add("websearch", { q: topic }, `Nyt om ${topic}`, "De seneste nyheder om emnet");
+  } else if (has(t, "nyheder", "news", "nyt ")) {
+    if (has(t, "tech", "teknologi", "hacker")) add("hn");
+    else add("mynews", {}, "Mine nyheder", "Nyheder kun til dig, ud fra dit firma og dine interesser");
   }
   if (has(t, "tech-nyheder", "hacker news", "teknologi")) add("hn");
   if (has(t, "omsætning", "salg", "indtjening", "faktureret", "penge ind")) add("revenue");
@@ -715,6 +824,7 @@ export function teaser(type, data) {
     if (type === "github") { const r = data.runs[0]; return `${r ? (r.conclusion === "success" ? "Bygger grønt" : r.status !== "completed" ? "Bygger nu" : "Byg fejlede") : "Ingen byg"} · ${data.info.open_issues_count} åbne`; }
     if (type === "fx") return data.rates.slice(0, 2).map((r) => `${r.code} ${kr(r.dkk, 2)} kr.`).join(" · ");
     if (type === "crypto") return data.slice(0, 1).map((c) => `${COIN_NAMES[c.id]} ${kr(c.price)} kr.`).join("");
+    if (type === "mynews" || type === "websearch") return (data.items || data.news || [])[0]?.title?.slice(0, 70) || "";
     if (type === "holidays") return `${data[0].name} om ${data[0].n} dage`;
     if (type === "revenue") return `${kr(data[data.length - 1].sum)} kr. denne måned`;
   } catch {}
