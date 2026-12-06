@@ -416,13 +416,21 @@ def _history_block(history: list[dict]) -> str:
 
 # ------------------------------------------------------------------ med database
 async def _client(db) -> DevGitHub:
-    return DevGitHub(await secret(db, "github_token"))
+    """Jarvis' egen GitHub-app (forbundet med ét tryk i appen) først, ellers et personligt token."""
+    from app.services import github_app
+    token = await github_app.installation_token(db) or await secret(db, "github_token")
+    if not token:
+        raise AppError("GitHub er ikke forbundet endnu. Tryk 'Forbind GitHub' i Udvikling.")
+    return DevGitHub(token)
 
 
 async def _repo(gh: DevGitHub) -> dict:
     full = repo_name()
-    r = await gh.get_repo(full)
-    if not (r.get("permissions") or {}).get("push"):
+    r = await gh.req("GET", f"/repos/{full}", ok404=True)
+    if not r:
+        raise AppError(f"Jarvis har ikke adgang til {full}. Åbn 'Administrér på GitHub' i Udvikling og giv appen adgang til repoet.")
+    perms = r.get("permissions")
+    if perms is not None and not perms.get("push"):     # GitHub-app-nøgler viser ikke permissions – de afgøres af installationen
         raise AppError(f"GitHub-nøglen har ikke skriveadgang til {full}. Giv den Contents og Pull requests (læs/skriv).")
     return r
 

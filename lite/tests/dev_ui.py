@@ -49,7 +49,7 @@ async def run(browser, name, viewport, mobile):
     errors, calls = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
-    st = {"started": False, "checks": "pending"}
+    st = {"started": False, "checks": "pending", "gh": False}
 
     async def api(route):
         req = route.request
@@ -58,6 +58,11 @@ async def run(browser, name, viewport, mobile):
         calls.append((req.method, path.split("?")[0], body))
         h = {"content-type": "application/json", "access-control-allow-origin": "*"}
         ok = lambda d, s=200: route.fulfill(status=s, headers=h, body=json.dumps(d))  # noqa: E731
+        if path == "/api/github/status":
+            return await ok({"connected": st["gh"], "installed": st["gh"], "app": "jarvis-ab12" if st["gh"] else None, "account": "ReneGardos",
+                             "repos": ["ReneGardos/jarvis"] if st["gh"] else [], "manage_url": "https://github.com/settings/installations/1"})
+        if path == "/api/github/start":
+            return await ok({"action": "https://github.com/settings/apps/new?state=abc", "manifest": json.dumps({"name": "Jarvis ab12"})})
         if path == "/api/selfdev":
             return await ok({"repo": "ReneGardos/jarvis", "sessions": [{"branch": BRANCH, "pr": 51, "title": "Gør Gem-knappen guld", "url": "u"}] if st["started"] else []})
         if path == "/api/selfdev/start":
@@ -71,11 +76,34 @@ async def run(browser, name, viewport, mobile):
             return await ok({"merged": True, "deploy": ["Appen udgives på GitHub Pages om ca. 1-2 minutter"], "files": ["lite/style.css"]})
         return await ok({})
 
-    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) else r.fallback())
+    gh_posts = []
+
+    async def github_com(route):
+        gh_posts.append((route.request.method, route.request.url, route.request.post_data or ""))
+        await route.fulfill(status=200, body="<h1>GitHub</h1>", headers={"content-type": "text/html"})
+    await ctx.route("https://github.com/**", github_com)
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API, "https://github.com/")) else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html#dev")
     await page.wait_for_selector("#dvRoot")
+    # GitHub er ikke forbundet: kortet vises, Send er spærret, og "Forbind GitHub" sender manifestet til GitHub
+    await page.wait_for_selector(".dev-gh [data-gh=connect]")
+    await page.fill("#dvIn", "test")
+    await page.click("#dvSend")
+    assert not any(c[1] == "/api/selfdev/start" for c in calls)
+    async with ctx.expect_page() as popup:
+        await page.click(".dev-gh [data-gh=connect]")
+    gp = await popup.value
+    await gp.wait_for_load_state()
+    assert gh_posts and gh_posts[0][0] == "POST" and gh_posts[0][1].endswith("state=abc") and "manifest=" in gh_posts[0][2], gh_posts
+    await gp.close()
+    await page.wait_for_selector(".dev-gh [data-gh=check]")
+    st["gh"] = True
+    await page.click(".dev-gh [data-gh=check]")
+    await page.wait_for_selector(".dev-gh", state="detached")
+    await page.wait_for_selector("#toast.hidden", state="attached", timeout=8000)   # beskeden må ikke dække preview'et
+    await page.fill("#dvIn", "")
     await page.wait_for_selector(".dev-empty [data-ex]")
     assert await page.locator(".dev-empty [data-ex]").count() == 4
 
