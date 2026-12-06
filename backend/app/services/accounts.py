@@ -19,7 +19,7 @@ TOKEN_TTL = {"verify_email": timedelta(days=2), "reset_password": timedelta(hour
 # Funktioner ejeren kan give eller tage fra en bruger. Chat, tale, opgaver, viden og indstillinger har alle altid.
 FEATURES = {
     "agents": "Agenter",
-    "firma": "Firma og regninger",
+    "firma": "Firma, forretning og regninger",
     "byggeri": "Byggeri og tegning",
     "bolig": "Bolig og marked",
     "web": "Web og kode",

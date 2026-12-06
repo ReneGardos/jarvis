@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v122)
+
+Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
+
+- **Firmalinjen** viser nu hele navnet og det vigtigste lige nu, fx "1 venter på dit ja" eller "2 agenter arbejder". Ét tryk åbner overblikket, hvor du også skifter virksomhed. Før blev navnet klippet af ("Success Cleaning …").
+- **Skrivefeltet står altid helt nede ved menuen**, også når samtalen er kort. Før svævede det midt på skærmen, mens agenten arbejdede.
+- **Når tastaturet er åbent**, ligger skrivefeltet lige over tastaturet uden et tomt felt under sig.
+- **Forslagene er kortere og klarere:** "1 faktura er over forfald · 5.000 kr" med kunden nedenunder i stedet for én lang linje med parenteser.
+- **Kopiér og Prøv igen** er rigtige knapper, der er til at ramme med en finger.
+- **Dine agenter:** mærkerne "Assisteret/Autonom" blev klippet over i kanten, og teksten løb ud. Rettet. Næste tjek-ind står med agentens navn i stedet for en emoji.
+- Agentens plan vises kun, mens den arbejder. Bagefter står der kun de trin, den faktisk udførte.
 ## CAD 2.1 – tegningsark, snit på langs og tværs, 3D med lag (app v118)
 
 - **Plantegning som et rigtigt tegningsark (1:100):** rum findes automatisk ud fra væggene og får navn og areal (også når du flytter en væg), tre målkæder på hver facade (åbninger, indervægge, ydermål), snitlinjer A og B, nordpil, målestok og titelfelt. Print i A3 eller hent som SVG i ægte 1:100. Rumliste som CSV.

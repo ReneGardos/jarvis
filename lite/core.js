@@ -556,7 +556,7 @@ export function activeUser() { const id = state.settings.activeUser; return id ?
 // Ikke logget ind (gammel lokal tilstand): de lokale profiler med PIN bestemmer som før.
 export const FEATURES = {
   agents: { label: "Agenter", tools: ["agents", "company"] },
-  firma: { label: "Firma og regninger", tools: ["firma", "bills", "rengtilbud", "rengtjek"] },
+  firma: { label: "Firma, forretning og regninger", tools: ["firma", "bills", "rengtilbud", "rengtjek"] },
   byggeri: { label: "Byggeri og tegning", tools: ["tegning", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
   bolig: { label: "Bolig og marked", tools: ["bolig"] },
   web: { label: "Web og kode", tools: ["code", "seo", "pages"] },

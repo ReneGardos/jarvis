@@ -3,8 +3,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.api.deps import current_user, require_feature
+from app.db.session import get_db
 from app.services import property as P
+from app.services import salgsdata as SD
 
 router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(require_feature("bolig"))])
 
@@ -33,3 +37,23 @@ async def lookup(adresse: str, grund: float | None = None, areal: float | None =
     if len(adresse.strip()) < 4:
         raise HTTPException(400, "Skriv en adresse")
     return await _safe(P.lookup(adresse, grund, areal, kategori))
+
+
+@router.get("/comps")
+async def comps(adresse: str, radius: float = 250, aar: int = 3, db: AsyncSession = Depends(get_db)):
+    """Naboernes faktiske salgspriser (Datafordeleren). 409 = adgang/nøgler mangler – beskeden siger hvad der skal gøres."""
+    if len(adresse.strip()) < 4:
+        raise HTTPException(400, "Skriv en adresse")
+    try:
+        return await SD.comps(db, adresse, max(50.0, min(radius, 1000.0)), max(1, min(aar, 10)))
+    except SD.SetupNeeded as e:
+        raise HTTPException(409, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Datafordeleren svarede ikke: {e}") from e
+
+
+@router.get("/comps/status")
+async def comps_status(db: AsyncSession = Depends(get_db)):
+    return await SD.status(db)

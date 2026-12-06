@@ -414,3 +414,15 @@ def test_usage_overview_and_logout_everywhere(users):
             assert (await c.post(f"/api/admin/users/{a_id}/logout", headers=admin)).status_code == 200
             assert (await c.get("/api/auth/me", headers=A)).status_code == 401
     run(scenario())
+
+
+def test_business_and_markets_follow_the_firma_feature(users):
+    admin, A, _ = users
+
+    async def scenario():
+        async with client() as c:
+            a_id = (await c.get("/api/auth/me", headers=A)).json()["id"]
+            await c.patch(f"/api/admin/users/{a_id}", json={"features": ["byggeri"]}, headers=admin)
+            assert (await c.post("/api/business/idea", json={"ide": "x"}, headers=A)).status_code == 403
+            assert (await c.get("/api/markets/analyze?symbol=AAPL", headers=A)).status_code == 403
+    run(scenario())
