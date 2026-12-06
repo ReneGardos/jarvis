@@ -1,11 +1,15 @@
 # Changelog
 
-## 4.11 – Tale: teknisk fejlrapport og første sætning tabes ikke (app v90)
+## 4.11 – Tale: teknisk fejlrapport og første sætning tabes ikke (app v92)
 
 - **Fejlrapport fra talefunktionen:** hver samtale og selvtest sender et teknisk forløb til din egen Jarvis-server (`POST /api/diag/voice` → revisionsloggen): om oplæsningen startede, om mikrofonen åbnede, hvor længe og hvor højt der blev optaget, om talegenkendelsen og AI'en svarede, og hvor lang tid det tog. Ingen lyd og intet af det, der blev sagt. Sendes kun, når du er logget ind.
 - **Rettet:** oplæsningen blev annulleret lige før første sætning (en stille "oplåsning" var stadig i kø), og iPhone taber sætninger, der sendes lige efter en annullering. Talefunktionen lægger nu sætninger i kø i stedet.
-- Tale-siden viser "Tale-version 4.11 (app v90)".
+- Tale-siden viser "Tale-version 4.11 (app v92)".
 
+## 4.10.1 – "Agenter" åbner Agent-HQ (app v92)
+
+- Fanen **Agenter** i docken på telefonen åbner nu Agent-HQ med kommandofeltet, "Venter på dit ja", I dag, Team og Tavle. Før gik den til den gamle agentside, så det nye kun kunne findes under "Mere".
+- Team, Manager og de detaljerede agentvisninger ligger under **Avanceret** øverst i Agent-HQ. Der er en knap tilbage til Agent-HQ.
 ## 4.10 – Tale bygget om til iPhone-hjemmeskærms-appen + service worker rettet (app v89)
 
 - **Akut rettelse:** Service workeren manglede en hel linje (listen over appens filer) efter en sammenfletning kl. 10.59. Den var dermed ugyldig, og telefonerne kunne ikke hente nye versioner. Linjen er sat ind igen. En ny test (`tests/sw.test.js`) fejler, hvis service workeren nogensinde bliver ugyldig, eller hvis en fil mangler.

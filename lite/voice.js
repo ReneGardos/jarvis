@@ -53,7 +53,7 @@ const heard = (t) => { const h = $("#vHeard"); if (h) h.textContent = t; };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "4.11 (app v90)";
+export const VOICE_VERSION = "4.11 (app v92)";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
