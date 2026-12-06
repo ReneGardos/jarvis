@@ -498,7 +498,7 @@ export function saveProject(p) {
 // ---------------- Brugere & rettigheder ----------------
 // Alle funktioner/værktøjer der kan tildeles en bruger (id → label).
 export const TOOL_LABELS = {
-  tegning: "Tegning (CAD)", build: "Alle beregnere", code: "Kode & web", know: "Viden", tasks: "Opgaver", firma: "Rengøring (administration)",
+  tegning: "Tegning (CAD)", build: "Alle beregnere", code: "Kode & web", know: "Viden", tasks: "Opgaver", firma: "Firma (administration)",
   uvaerdi: "U-værdi", trappe: "Trappe", materialer: "Materialer", dagslys: "Dagslys", ventilation: "Ventilation", co2: "CO₂-krav",
   rengtilbud: "Tilbud (rengøring)", rengtjek: "Tjekliste (rengøring)", adresse: "Adresse", vejr: "Vejr", research: "Undersøg", image: "Billede",
   seo: "SEO-tjek",
