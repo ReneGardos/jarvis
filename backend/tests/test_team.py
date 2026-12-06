@@ -47,3 +47,20 @@ def test_org_tree_and_budget():
     assert learn.budget_state(5, 0)["stop"] is False and learn.budget_state(5, 0)["pct"] is None
     assert learn.budget_state(50, 100) == {"budget_dkk": 100, "spent_dkk": 50, "pct": 50.0, "stop": False}
     assert learn.budget_state(100, 100)["stop"] is True
+
+
+def test_member_stats_activity_totals():
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace as N
+    t0 = datetime(2026, 12, 5, 10, tzinfo=timezone.utc)
+    jobs = [N(status="succeeded", started_at=t0, finished_at=t0 + timedelta(seconds=40)),
+            N(status="failed", started_at=t0, finished_at=t0 + timedelta(seconds=20)),
+            N(status="waiting_approval", started_at=t0, finished_at=None), N(status="queued", started_at=None, finished_at=None)]
+    s = learn.member_stats(jobs)
+    assert s == {"total": 4, "done": 1, "success_rate": 0.5, "avg_seconds": 30, "active": 2, "waiting": 1}
+    assert learn.member_stats([])["success_rate"] is None
+    act = learn.activity([("Boligjæger", 7, "Find huse", [{"at": "2026-12-05T10:00:00", "to": "running"}, {"at": "2026-12-05T10:05:00", "to": "succeeded"}]),
+                          ("Direktør", 8, "Overblik", [{"at": "2026-12-05T10:03:00", "to": "queued", "note": "uddelegeret"}])])
+    assert [a["to"] for a in act] == ["succeeded", "queued", "running"] and act[1]["member"] == "Direktør"
+    tot = learn.team_totals([{"stats": s, "budget": {"spent_dkk": 1.5}}, {"stats": {"active": 1, "waiting": 0, "done": 3}, "budget": {"spent_dkk": 2}}])
+    assert tot == {"agents": 2, "active": 3, "waiting": 1, "done": 4, "spent_dkk": 3.5}

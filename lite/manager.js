@@ -27,7 +27,15 @@ export const SPECIALISTS = {
 export const SPECIALIST_SHORT = { research: "Research", business: "Virksomhed", cad: "CAD og ingeniør", developer: "Udvikler",
   image: "Billeder", video: "Video", browser: "Browser", writer: "Generel assistent" };
 
-export const LIMITS = { maxSteps: 6, maxToolCalls: 4, maxToolErrors: 2, maxParseRetries: 1, repairRounds: 1, resultChars: 6000 };
+export const LIMITS = { maxSteps: 6, maxToolCalls: 4, maxToolErrors: 2, maxParseRetries: 1, repairRounds: 1, resultChars: 6000, qa: true, autoAllowMax: 1 };
+
+/** Brugerens indstillinger for Manageren (Agenter → Manager) → sikre grænser. Ren funktion. */
+export function managerLimits(s = {}) {
+  const n = (v, lo, hi, d) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
+  return { maxSteps: n(s.maxSteps, 2, 10, LIMITS.maxSteps), maxToolCalls: n(s.maxToolCalls, 1, 8, LIMITS.maxToolCalls),
+    repairRounds: n(s.repairRounds, 0, 2, LIMITS.repairRounds), qa: s.qa !== false,
+    autoAllowMax: n(s.autoAllowMax, 0, 2, LIMITS.autoAllowMax) };   // højst "ændre" – eksterne handlinger kræver altid godkendelse
+}
 
 // ---------------- Politik ----------------
 /** Samme grundregler som backend/app/core/policy.py. */
@@ -147,7 +155,7 @@ export async function runTask(request, { llm, tools = [], approve = async () => 
   }
 
   // 6) Verifikation + højst én reparationsrunde
-  if (!cancelled() && run.steps.some((s) => s.status === "done")) {
+  if (L.qa !== false && !cancelled() && run.steps.some((s) => s.status === "done")) {
     for (let round = 0; round <= L.repairRounds; round++) {
       run.qa = await verify();
       emit({ type: "qa", ...run.qa, round });
@@ -229,7 +237,7 @@ Afviser brugeren en handling, så afslut trinnet uden den og skriv det i resulta
       const call = { tool: tool.name, args, status: "pending" };
       step.calls.push(call);
 
-      const pol = decide(tool, { tainted: ctx.tainted });
+      const pol = decide(tool, { tainted: ctx.tainted, autoAllowMax: Math.min(RISK.MODIFY, L.autoAllowMax ?? RISK.WRITE_LOCAL) });
       if (pol.decision === "deny") { call.status = "denied"; emit({ type: "tool:denied", id: step.id, tool: tool.name, reason: pol.reason }); msgs.push({ role: "user", content: `Afvist af sikkerhedsreglerne: ${pol.reason}.` }); continue; }
       if (pol.decision === "approve") {
         emit({ type: "approval:request", id: step.id, tool: tool.name, args, reason: pol.reason, risk: tool.risk });

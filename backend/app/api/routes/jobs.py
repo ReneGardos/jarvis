@@ -71,12 +71,41 @@ async def create_job(body: JobIn, user: User = Depends(current_user), db: AsyncS
 
 
 @router.get("/jobs")
-async def list_jobs(status: str | None = None, db: AsyncSession = Depends(get_db)):
+async def list_jobs(status: str | None = None, custom_agent_id: int | None = None, team: bool = False,
+                    db: AsyncSession = Depends(get_db)):
     await service.recover_stale(db)
     stmt = select(Job).order_by(Job.id.desc()).limit(100)
     if status:
         stmt = stmt.where(Job.status == status)
+    if custom_agent_id is not None:
+        stmt = stmt.where(Job.custom_agent_id == custom_agent_id)
+    elif team:
+        stmt = stmt.where(Job.custom_agent_id.is_not(None))
     return [service.job_dict(j, full=False) for j in (await db.scalars(stmt)).all()]
+
+
+class AssignIn(BaseModel):
+    custom_agent_id: int
+
+
+@router.post("/jobs/{jid}/assign")
+async def assign_job(jid: int, body: AssignIn, db: AsyncSession = Depends(get_db)):
+    """Flyt en opgave i kø til en anden af dine agenter (træk og slip på opgavetavlen)."""
+    j = await _get(db, jid)
+    if j.status != "queued":
+        raise HTTPException(409, "Kun opgaver i kø kan flyttes")
+    ca = await db.get(CustomAgent, body.custom_agent_id)
+    if not ca:
+        raise HTTPException(404, "Agenten findes ikke")
+    try:
+        await service.check_budget(db, ca.id)
+    except service.BudgetExceeded as e:
+        raise HTTPException(402, str(e)) from e
+    j.custom_agent_id, j.agent = ca.id, ca.base_agent
+    from datetime import datetime, timezone
+    j.log = [*(j.log or []), {"at": datetime.now(timezone.utc).isoformat(), "from": "queued", "to": "queued", "note": f"flyttet til {ca.name}"}]
+    await db.commit()
+    return service.job_dict(j, full=False)
 
 
 @router.get("/jobs/{jid}")
@@ -312,20 +341,28 @@ async def delete_custom_agent(aid: int, db: AsyncSession = Depends(get_db)):
 
 @router.get("/team")
 async def team(db: AsyncSession = Depends(get_db)):
-    """Agent-firmaet: organisationsdiagram med mål, budget og opgavestatus pr. agent (denne måned)."""
+    """Agent-firmaet: organisationsdiagram, nøgletal pr. agent (denne måned), opgavetavle og aktivitet."""
     from datetime import datetime, timezone
     from app.orchestration import learn
+    await service.recover_stale(db)
     start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    agents = (await db.scalars(select(CustomAgent).order_by(CustomAgent.name))).all()
+    names = {a.id: a.name for a in agents}
+    month = (await db.scalars(select(Job).where(Job.custom_agent_id.is_not(None), Job.created_at >= start))).all()
     members = []
-    for a in (await db.scalars(select(CustomAgent).order_by(CustomAgent.name))).all():
-        jobs = (await db.scalars(select(Job).where(Job.custom_agent_id == a.id, Job.created_at >= start).order_by(Job.id.desc()))).all()
+    for a in agents:
+        jobs = sorted((j for j in month if j.custom_agent_id == a.id), key=lambda j: j.id, reverse=True)
         counts: dict[str, int] = {}
         for j in jobs:
             counts[j.status] = counts.get(j.status, 0) + 1
         spent = await service.agent_spend_month(db, a.id)
         members.append({**_ca(a), "budget": learn.budget_state(spent, a.budget_dkk or 0), "jobs": counts,
-                        "last": service.job_dict(jobs[0], full=False) if jobs else None})
-    return {"members": members, "tree": learn.org_tree(members)}
+                        "stats": learn.member_stats(jobs), "last": service.job_dict(jobs[0], full=False) if jobs else None})
+    board = (await db.scalars(select(Job).where(Job.custom_agent_id.is_not(None)).order_by(Job.id.desc()).limit(60))).all()
+    return {"members": members, "tree": learn.org_tree(members),
+            "board": [{**service.job_dict(j, full=False), "member": names.get(j.custom_agent_id, "")} for j in board],
+            "activity": learn.activity([(names.get(j.custom_agent_id, ""), j.id, j.goal, j.log or []) for j in board])[:25],
+            "totals": learn.team_totals(members)}
 
 
 class ModeIn(BaseModel):

@@ -2,7 +2,7 @@
 // efterfulgt af det endelige svar som en almindelig chatboble.
 import * as Pulse from "./pulse.js";
 import { esc, extractMemories, generate, managerContext, save, state, toast, uid, download } from "./core.js";
-import { runTask, SPECIALISTS, RISK_LABEL } from "./manager.js";
+import { runTask, SPECIALISTS, RISK_LABEL, managerLimits } from "./manager.js";
 import { createTools } from "./tools.js";
 import { learnFromRun } from "./commands.js";
 import { buildProject } from "./orchestrator.js";
@@ -82,13 +82,14 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
       context: managerContext(text),
       onEvent,
       isCancelled: () => L.cancel,
+      limits: managerLimits(state.settings.manager || {}),
       approve: () => new Promise((resolve) => { L.resolve = (v) => { L.resolve = null; resolve(v); }; if (L.cancel) resolve(false); }),
     });
   } catch (e) {
     run = { status: "failed", answer: "Opgaven kunne ikke gennemføres: " + (e.message || e), artifacts: [] };
   } finally { L.finished = true; }
 
-  Object.assign(view, { status: run.status, artifacts: run.artifacts || [], pending: null, endedAt: Date.now() });
+  Object.assign(view, { status: run.status, artifacts: run.artifacts || [], pending: null, endedAt: Date.now(), convId: conv.id });
   bot.content = run.status === "cancelled" ? "Opgaven blev stoppet. Det, der nåede at blive gjort, står i opgavekortet ovenfor." : run.answer;
   // Lær opgaven som genvej, hvis alle trin var sikre, lokale handlinger og lykkedes – næste gang uden AI
   try {
@@ -100,6 +101,7 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
     }
   } catch {}
   if (!botShown) { conv.messages.push(bot); botShown = true; }
+  view.answer = String(bot.content || "").slice(0, 4000);
   save("runs"); save("conversations");
   onChange();
   if (run.answer) extractMemories(text, run.answer);

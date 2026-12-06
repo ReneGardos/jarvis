@@ -51,3 +51,32 @@ def test_team_api_heartbeat_budget_and_tree(users):  # noqa: F811
             t = (await c.get("/api/team", headers=a)).json()
             assert t["members"][0]["reports_to"] is None
     run(scenario())
+
+
+def test_team_board_filter_and_assign(users):  # noqa: F811
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            x = (await c.post("/api/custom-agents", json={"name": "Researcher", "base_agent": "research", "role": "Research"}, headers=a)).json()
+            y = (await c.post("/api/custom-agents", json={"name": "Bogholder", "base_agent": "finance", "role": "Økonomi"}, headers=a)).json()
+            j = (await c.post("/api/jobs", json={"goal": "Find tre leverandører", "custom_agent_id": x["id"], "run": False}, headers=a)).json()
+            await c.post("/api/jobs", json={"goal": "Almindelig opgave", "agent": "research", "run": False}, headers=a)
+            only = (await c.get("/api/jobs", params={"custom_agent_id": x["id"]}, headers=a)).json()
+            assert [o["id"] for o in only] == [j["id"]]
+            team = (await c.get("/api/jobs", params={"team": True}, headers=a)).json()
+            assert all(o["custom_agent_id"] for o in team) and len(team) == 1
+            # flyt opgaven i kø til Bogholderen
+            r = await c.post(f"/api/jobs/{j['id']}/assign", json={"custom_agent_id": y["id"]}, headers=a)
+            assert r.status_code == 200 and r.json()["custom_agent_id"] == y["id"] and r.json()["agent"] == "finance"
+            assert (await c.post(f"/api/jobs/{j['id']}/assign", json={"custom_agent_id": 99999}, headers=a)).status_code == 404
+            assert (await c.post(f"/api/jobs/{j['id']}/assign", json={"custom_agent_id": y["id"]}, headers=b)).status_code == 404   # B kan ikke
+            t = (await c.get("/api/team", headers=a)).json()
+            assert t["board"][0]["member"] == "Bogholder" and t["totals"]["agents"] == 2 and t["totals"]["active"] == 1
+            bog = next(m for m in t["members"] if m["name"] == "Bogholder")
+            assert bog["stats"]["active"] == 1 and bog["stats"]["total"] == 1
+            assert any("flyttet til Bogholder" in (e["note"] or "") for e in t["activity"])
+            # kun opgaver i kø kan flyttes
+            await c.post(f"/api/jobs/{j['id']}/cancel", headers=a)
+            assert (await c.post(f"/api/jobs/{j['id']}/assign", json={"custom_agent_id": x["id"]}, headers=a)).status_code == 409
+    run(scenario())
