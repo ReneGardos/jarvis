@@ -1,6 +1,15 @@
 # Changelog
 
-## 4.7 – Agenterne arbejder sammen (app v82)
+## 4.7 – Agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v82)
+
+- **Nyt Agent-HQ:** øverst står ét felt, "Hvad skal firmaet klare?", med forslag, der passer til det, som sker i firmaet. Direktøren tager imod opgaven og fordeler den, og du følger hvert trin lige under feltet.
+  - En almindelig statussætning erstatter feltet med nøgletal ("2 ting venter på dit ja, 1 agent arbejder lige nu …").
+  - "Venter på dit ja" står altid øverst.
+  - Faner: **I dag** (klaret for nylig, det bør tages hånd om, næste tjek-ind og 14-dages graf), **Team** (overskuelig holdliste) og **Tavle**.
+  - "Klar det" på et signal går direkte til den rette afdeling.
+  - Agent-panelet viser opgave, live trin, "Hvor meget må den selv?" og historik.
+- **Klogere agenter:** direktøren, forretningsudvikleren, økonomichefen, jura, data og sekretæren bruger nu den stærkeste model. Med en Claude-nøgle (`ANTHROPIC_API_KEY` på serveren eller i ejerpanelet) bliver det Claude Sonnet. Siden viser, hvilken model de tænker med.
+
 
 - **Kolleger spørger hinanden:** med `team_ask` kan en agent spørge op til 4 kolleger på én gang. De arbejder parallelt, hver med deres egne værktøjer og deres egen frihed, og svarer straks tilbage. Det er samme mønster som Claudes underagenter.
 - **Rapporter går tilbage:** når en uddelegeret opgave er færdig, får den, der gav opgaven, rapporten og arbejder videre. Der er værn mod lange kæder (højst 3 led), og en agent kan ikke uddelegere til sig selv.

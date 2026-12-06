@@ -122,6 +122,9 @@ DEPARTMENTS: list[Department] = [
                "0 7,13,18 * * *", "assist", ("unread_mail", "bill_due", "tasks_overdue", "new_eboks")),
 ]
 BY_KEY = {d.key: d for d in DEPARTMENTS}
+# Poster der skal tænke dybt (planlægning, tal, jura, Renés egne ting) bruger den stærkeste model ("best").
+# Med en Claude-nøgle er det Claude; ellers den stærkeste gratis model. De andre kører "balanced" (hurtigt og billigt).
+SMART = {"direktor", "strategi", "cfo", "jura", "data", "sekretaer"}
 
 
 def catalog() -> list[dict]:

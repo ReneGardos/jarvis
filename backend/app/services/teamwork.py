@@ -152,6 +152,8 @@ async def ask(ctx, questions: list[dict]) -> list[dict]:
             async with user_session(SessionLocal, uid) as work:
                 work.info.update({k: v for k, v in ctx.db.info.items() if k in ("job_id",)})
                 work.info["custom_agent_id"], work.info["delegation_depth"] = m.id, MAX_DEPTH   # ingen videre kæder
+                if m.mode:
+                    work.info["mode"] = m.mode                                                # kloge poster → stærkeste model
                 sub = ToolContext(actor="agent", agent=m.base_agent, policy=replace(ctx.policy, autonomy=m.autonomy or "assist"),
                                   db=work, request_approval=approval_requester(work), audit=auditor(work))
                 goal = jobs.with_instructions(task, m.name, m.instructions)

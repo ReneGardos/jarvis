@@ -1484,3 +1484,61 @@ main:has(> #chat) { padding-bottom: 0; }
 .hq-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--accent-line); border-top-color: var(--accent); border-radius: 50%; animation: hqSpin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
 @keyframes hqSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .hq-drawer-panel, .hq-drawer-bg { transition: none; } .hq-spin { animation: none; } }
+/* 4.8 Agent-HQ – enklere: kommandofelt, faner, holdliste */
+.hq { max-width: 1080px; }
+.hq-head h2 { font-size: 26px; }
+.hq-status { margin: 4px 0 0; color: var(--text-dim); font-size: 15px; max-width: 60ch; }
+.hq-sec h3 { text-transform: none; letter-spacing: -.01em; font-size: 15px; color: var(--text); font-weight: 600; margin: 4px 0 10px; }
+.hq-cmd { position: relative; display: grid; gap: 12px; padding: 18px; border-radius: var(--radius); border: 1px solid var(--accent-line);
+  background: radial-gradient(120% 140% at 0% 0%, var(--accent-soft), transparent 55%), var(--panel); box-shadow: 0 0 0 1px var(--accent-soft) inset, var(--shadow-sm); }
+.hq-cmd h3 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
+.hq-cmd p { margin: 0; color: var(--text-dim); max-width: 64ch; }
+.hq-cmd-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.hq-cmd-row textarea { font-size: 16px; resize: vertical; min-height: 56px; }
+.hq-cmd-row .btn { min-height: 48px; padding-inline: 22px; }
+.hq-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.hq-chips .hq-chip { border-style: solid; background: var(--panel2); font-size: 13px; }
+.hq-brain { color: var(--muted); font-size: 12px; }
+.hq-roster-preview { display: flex; flex-wrap: wrap; gap: 6px; font-size: 22px; }
+.hq-wait { background: var(--panel); border: 1px solid rgba(231, 184, 92, .45); border-radius: var(--radius); padding: 12px 14px; }
+.hq-wait h3 { color: var(--warn); }
+.hq-tabs { width: 100%; }
+.hq-tabs button { flex: 1; padding: 9px 10px; font-size: 14px; }
+.hq-today { display: grid; gap: 14px; }
+@media (min-width: 900px) { .hq-today { grid-template-columns: 1fr 1fr; align-items: start; } }
+.hq-today .hq-sec, .hq-team .hq-sec, .hq-body > .hq-sec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 12px; }
+.hq-done, .hq-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.hq-done p { margin: 2px 0 0; font-size: 13px; color: var(--text-dim); line-height: 1.45; }
+.hq-next li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; }
+.hq-ic.sm { width: 28px; height: 28px; font-size: 15px; border-radius: 8px; }
+.hq-small { font-size: 12.5px; margin: 6px 0 0; }
+.hq-team { display: grid; gap: 0; }
+@media (min-width: 900px) { .hq-team { grid-template-columns: 1fr 1fr; column-gap: 12px; } .hq-team > p { grid-column: 1 / -1; } }
+.hq-roster { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.hq-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; text-align: left;
+  padding: 8px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.hq-row:hover, .hq-row:focus-visible { background: var(--panel2); border-color: var(--line); }
+.hq-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hq-row-main { min-width: 0; display: grid; }
+.hq-row-main b { font-weight: 600; }
+.hq-row-main small { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hq-row-meta { display: flex; gap: 6px; align-items: center; }
+.hq-row.st-busy .hq-dot { background: var(--accent); opacity: 1; animation: hqPulse 1.6s ease-in-out infinite; }
+.hq-row.st-waiting .hq-dot { background: var(--warn); opacity: 1; }
+.hq-cmd #hqLiveMain:empty { display: none; }
+.hq-drawer h4 { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); }
+@media (max-width: 560px) { .hq-cmd-row { grid-template-columns: 1fr; } .hq-cmd-row .btn { width: 100%; } .hq-row-meta .hq-pill.au-assist, .hq-row-meta .hq-pill.au-suggest { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hq-row.st-busy .hq-dot { animation: none; } }
+.hq-cmd label { display: block; text-transform: none; letter-spacing: 0; color: var(--text); font-size: inherit; margin: 0; }
+.hq-cmd label h3 { text-transform: none; letter-spacing: -.02em; color: var(--text); }
+.hq-team { display: block; }
+.hq-roster-card { columns: 1; }
+@media (min-width: 900px) { .hq-roster-card { columns: 2; column-gap: 24px; } }
+.hq-group { break-inside: avoid; margin-bottom: 10px; }
+.hq-group h3 { font-size: 13px; color: var(--muted); font-weight: 500; margin: 6px 0 4px; }
+@media (max-width: 560px) {
+  .hq-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -18px; padding-inline: 18px; scroll-snap-type: x proximity; }
+  .hq-chips::-webkit-scrollbar { display: none; }
+  .hq-chips .hq-chip { flex: none; scroll-snap-align: start; }
+  .hq-cmd-row textarea { min-height: 48px; }
+}

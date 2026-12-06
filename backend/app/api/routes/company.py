@@ -46,7 +46,8 @@ async def hire(body: HireIn, db: AsyncSession = Depends(get_db)):
         name = (body.name if body.name and len(keys) == 1 else d.name).strip()
         if name.lower() in existing:
             continue
-        a = CustomAgent(name=name, base_agent=d.base_agent, instructions=d.instructions, mode="", icon=d.icon, role=d.role,
+        a = CustomAgent(name=name, base_agent=d.base_agent, instructions=d.instructions, mode="best" if k in C.SMART else "",
+                        icon=d.icon, role=d.role,
                         goal=d.goal, reports_to=boss.id if boss and k != "direktor" else None, budget_dkk=0.0, heartbeat=d.heartbeat,
                         department=d.key, autonomy=body.autonomy or d.autonomy, proactive=True)
         db.add(a)
@@ -87,6 +88,7 @@ async def overview(user: User = Depends(current_user), db: AsyncSession = Depend
         agents.append({"id": a.id, "name": a.name, "icon": a.icon or (d.icon if d else "🤖"), "role": a.role or "",
                        "goal": a.goal or "", "department": d.key if d else "", "group": d.group if d else "Egne",
                        "autonomy": a.autonomy or "assist", "proactive": bool(a.proactive), "reports_to": a.reports_to,
+                       "mode": a.mode or "",
                        "heartbeat": a.heartbeat or "", "base_agent": a.base_agent, "budget": learn.budget_state(spent, a.budget_dkk or 0),
                        "jobs": counts, "state": "waiting" if counts.get("waiting_approval") else "busy" if busy else "idle",
                        "signals": sum(1 for s in sigs if d and C.routes_to(s, d.key, d.watches) and "*" not in d.watches),
@@ -120,6 +122,7 @@ async def overview(user: User = Depends(current_user), db: AsyncSession = Depend
         "last_wake": (prefs.get("company") or {}).get("at"),
         "groups": C.GROUPS,
         "board": await T.board_items(db, 30),
+        "brain": await _brain(db),
         "history": history,
     }
 
@@ -190,3 +193,19 @@ async def agent_detail(agent_id: int, db: AsyncSession = Depends(get_db)):
             "heartbeat": a.heartbeat, "base_agent": a.base_agent,
             "jobs": [service.job_dict(j, full=True) for j in js],
             "board": [b for b in await T.board_items(db, 100) if b.get("agent") == a.name][:15]}
+
+
+async def _brain(db) -> dict:
+    """Hvilken model tænker de "kloge" agenter med lige nu? (stærkeste tilgængelige cloudmodel)"""
+    from app.llm.registry import registry
+    try:
+        specs = await registry.specs(db)
+        avail = await registry.available(specs)
+    except Exception:  # noqa: BLE001
+        return {"model": "", "claude": False}
+    cloud = sorted([s for s in specs if not s.is_local and f"{s.provider}:{s.model}" in avail],
+                   key=lambda s: s.cost_in + s.cost_out, reverse=True)
+    top = cloud[0] if cloud else None
+    name = ("Claude Sonnet" if top and top.provider == "anthropic" else
+            (top.model.split("/")[-1] if top else ""))
+    return {"model": name, "claude": bool(top and top.provider == "anthropic")}
