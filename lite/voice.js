@@ -137,7 +137,7 @@ const T = { downUntil: 0, why: "" };
 /** Bruges serverens stemme lige nu? (slået til, ikke i iOS-appen, og ikke midlertidigt nede) */
 const serverVoice = () => !isNative() && state.settings.voiceServer !== false && Date.now() > T.downUntil;
 /** Hvor længe venter vi med at prøve serverens stemme igen efter en fejl? Ren funktion. */
-export function ttsBackoff(status) { return status === 429 ? 10 * 60_000 : status === 501 ? 60 * 60_000 : 2 * 60_000; }
+export function ttsBackoff(status) { return status === 429 ? 10 * 60_000 : status === 501 || status === 403 || status === 401 ? 60 * 60_000 : 2 * 60_000; }
 
 async function fetchSpeech(text) {
   const t0 = performance.now(), ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
@@ -146,7 +146,9 @@ async function fetchSpeech(text) {
       body: JSON.stringify({ text, voice: state.settings.voiceServerName || "Charon", lang: state.settings.lang === "en" ? "en" : "da" }) });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
-      T.downUntil = Date.now() + ttsBackoff(res.status); T.why = d.error || "HTTP " + res.status;
+      const up = +d.status || res.status;            // 403/401 = nøglen hos Google har ikke adgang (fx ingen betaling slået til)
+      T.downUntil = Date.now() + ttsBackoff(up);
+      T.why = up === 403 || up === 401 ? "Gemini-nøglen har ikke adgang til stemmen – Google kræver, at betaling er slået til for nøglen" : d.error || "HTTP " + res.status;
       trace("voice", { ok: false, status: res.status, err: String(d.code || d.error || "").slice(0, 80), detail: String(d.detail || "").slice(0, 120) });
       return null;
     }
