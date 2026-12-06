@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.9 – Jarvis finder selv (app v85)
+
+- **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.
+- **Ét tryk:** Tryk på et kort i galleriet eller et forslag, så finder Jarvis selv det manglende: hvor du er (din placering, et husket sted eller firmaadressen), elområde (DK1/DK2), dit senest aktive GitHub-repo og en titel ("Vejr · Odense C"). "Tilpas først" findes stadig.
+- **✨ Byg min forside:** Jarvis vælger og udfylder op til 6 kort til dig. Vises også som velkomst på en tom forside.
+- **Forslag med levende tal:** "3° og let regn i Odense C", "0,77 kr./kWh lige nu", "Bygger grønt · 1 åbne", "Juleaften om 18 dage".
+- **Fortryd og Tilpas** lige efter et kort er lagt på. Forsiden ruller hen til det nye kort.
+- **Fejl med en løsning:** "Prøv igen", "Ret kortet" eller "Log ind" direkte på kortet.
+- 2 nye tests.
+
+## 4.8 – Kortene er nemmere at sætte op
+
+- **Forslag mens du skriver:** Skriv "Aar" i vejr- eller luftkortet, og Jarvis foreslår Aarhus, Aars m.fl. med region (danske byer først). Piletaster og Enter virker. Skriver du en by uden at vælge, bruges første forslag.
+- **📍 Her:** Brug din placering med ét tryk (bynavn fra Danmarks Adressers Web API). Elpris-kortet finder selv dit område (DK1/DK2) ud fra placeringen. Jarvis husker stedet til næste kort.
+- **Hurtigvalg overalt:** de store byer, dine GitHub-repos, tidszoner med danske bynavne ("Tokyo", "Nuuk"), de næste helligdage og "om 1 uge" til nedtælling, emner til nyhedskortet, spørgsmål til Jarvis-analysen og færdige eksempler til "Data fra en adresse".
+- **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
+- **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
+- Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
+
 ## 4.7.1 – Tale virker på iPhone (app v84)
 
 - **Rettet:** På iPhone startede lydmåleren "sovende", fordi den blev oprettet efter mikrofon-tilladelsen og ikke i selve trykket. Den hørte kun stilhed og vidste aldrig, hvornår du talte færdig. I 4.7 blev lyden så slet ikke sendt. Nu oprettes måleren og oplæsningen i selve trykket.

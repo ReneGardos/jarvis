@@ -28,7 +28,7 @@ import * as Pulse from "./pulse.js";
 import { devices as serverDevices } from "./account.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
-import { dropCache, hydrateLib, libBody, openCatalog } from "./widget-ui.js";
+import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog } from "./widget-ui.js";
 import { LIB } from "./widget-lib.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
 
@@ -152,6 +152,10 @@ export function renderDashboard(mount, { go }) {
       </div>
     </section>
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
+    ${!editing && !state.settings.wlStarted && !(state.settings.customWidgets || []).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
+      <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
+      <div class="wl-welcome-act"><button class="btn sm" id="wlBuild" type="button">✨ Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>
+      <button class="x" id="wlNo" type="button" aria-label="Ikke nu">×</button></div></section>` : ""}
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
       <div class="dash-grid ${l.mode === "free" ? "free" : ""}" id="dashGrid" data-cols="${COLS[curDevice()]}">
@@ -287,6 +291,9 @@ function wire(l) {
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
   $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
   $("#dashAdd").onclick = () => openCatalog(nav);
+  $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
+  $("#wlPick")?.addEventListener("click", () => openCatalog(nav));
+  $("#wlNo")?.addEventListener("click", () => { state.settings.wlStarted = true; save("settings"); redraw(); });
   $$("[data-fold]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); l.collapsed = toggleIn(l.collapsed, b.dataset.fold); saveLayout(l); redraw(); }));
   if (!editing) return;
   $$("[data-move]", host).forEach((b) => (b.onclick = () => { l.order = moveWidget(l.order, b.dataset.move, +b.dataset.dir); saveLayout(l); redraw(); }));
