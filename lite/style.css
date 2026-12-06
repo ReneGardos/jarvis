@@ -1578,3 +1578,50 @@ main:has(> #chat) { padding-bottom: 0; }
   .hq-chips .hq-chip { flex: none; scroll-snap-align: start; }
   .hq-cmd-row textarea { min-height: 48px; }
 }
+
+/* ================= 5.0 Skal: sidemenu på computer, roligere typografi i hele appen =================
+   Inspireret af OwnPilot (alle funktioner på faste sider) og OpenClaw' kontrolpanel (fast navigation + arbejdsflade). */
+:root { --font: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --mono: "Geist Mono", ui-monospace, Menlo, monospace; --rail-w: 248px; }
+html, body { font-family: var(--font); letter-spacing: -0.006em; }
+code, pre, .editor, .files button, kbd { font-family: var(--mono); }
+/* Overskrifter og feltnavne i almindelig skrift (ikke versaler) – én tydelig skala */
+h2 { font-size: 22px; font-weight: 600; letter-spacing: -.022em; }
+h3 { font-size: 15px; text-transform: none; letter-spacing: -.01em; color: var(--text); font-weight: 600; margin: 22px 0 10px; }
+label { font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-dim); }
+.sheet-cat { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus:not(:focus-visible) { outline: none; }
+
+/* Sidemenu */
+.rail { position: fixed; z-index: 32; inset: 0 auto 0 0; width: var(--rail-w); display: flex; flex-direction: column; gap: 6px;
+  padding: calc(14px + var(--safe-t)) 12px 14px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(18px);
+  border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
+.rail-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; font-size: 17px; letter-spacing: -.02em; }
+.rail-orb { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0 8%, var(--accent) 30%, transparent 72%);
+  box-shadow: 0 0 14px var(--accent-line); }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.rail button[data-rail] { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; border: 0;
+  background: transparent; color: var(--text-dim); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.rail button[data-rail] svg, .rail button[data-rail] [data-ic] { width: 18px; height: 18px; flex: none; opacity: .85; }
+.rail button[data-rail] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail button[data-rail]:hover { background: var(--panel2); color: var(--text); }
+.rail button[data-rail].on { background: var(--accent-soft); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+.rail-main { padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px !important; }
+.rail-main button[data-rail] { font-size: 15px; font-weight: 500; padding: 8px 10px; }
+.rail-groups { flex: 1; display: grid; align-content: start; gap: 2px; }
+.rail-gh { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 4px; border: 0; background: none;
+  color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.rail-gh span { transition: transform .15s; transform: rotate(90deg); }
+.rail-group.closed .rail-gh span { transform: none; }
+.rail-group.closed ul { display: none; }
+.rail-foot { display: grid; gap: 1px; padding-top: 8px; border-top: 1px solid var(--line); }
+@media (min-width: 1024px) {
+  body.has-rail { padding-left: var(--rail-w); }
+  body.has-rail .dock, body.has-rail #histBtn ~ .orb, body.has-rail .top .brand { display: none; }
+  body.has-rail .composer { left: var(--rail-w); }
+  body.has-rail .top { padding-left: 24px; }
+  body.has-rail main { max-width: 1120px; padding-bottom: 120px; }
+  body.has-rail .composer { padding-bottom: calc(18px + var(--safe-b)); }
+  body.has-rail .toast { left: calc(50% + var(--rail-w) / 2); }
+}
+@media (prefers-reduced-motion: reduce) { .rail-gh span { transition: none; } }

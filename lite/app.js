@@ -92,6 +92,7 @@ export function go(t) {
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   RENDER[t]();
+  document.dispatchEvent(new CustomEvent("jarvis-nav", { detail: t }));
   if (t !== "chat") window.scrollTo(0, 0);   // chatten ruller selv ned til det seneste svar
   enterView(t);
 }
@@ -103,6 +104,8 @@ function enterView(t) {
   const a = DOCK_ORDER.indexOf(lastTab), b = DOCK_ORDER.indexOf(t);
   v.dataset.dir = a >= 0 && b >= 0 && b < a ? "back" : "fwd";
   v.classList.remove("vt-enter"); void v.offsetWidth; v.classList.add("vt-enter");
+  // Fjern animationen bagefter: ellers bliver #view "indeholdende blok" for faste elementer (chatfeltet sad skævt)
+  v.addEventListener("animationend", (e) => { if (e.target === v) v.classList.remove("vt-enter"); }, { once: true });
   lastTab = t;
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
@@ -1404,8 +1407,9 @@ document.addEventListener("click", (e) => {
       saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
     }
   } catch (e) { console.warn("native:", e); }
-  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); } }); } catch (e) { console.warn("menu:", e); }
+  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
+  try { const S = await import("./shell.js"); S.initShell({ go, openTool, icon: (n) => ic(n, 18) }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
   initManagerUI({ go });
   initStudio({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));
