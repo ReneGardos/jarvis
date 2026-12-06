@@ -2725,6 +2725,75 @@ body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, tr
 @media (max-width: 640px) { .cad-secbar .seg { width: 100%; } .cad-secbar .seg button { flex: 1; } }
 @media (max-width: 640px) { .cad-secbar .grow { display: none; } .cad-secbar > .btn { flex: 1; } .cad-secpos { flex: 1; } .cad-secpos input { flex: 1; width: auto; } }
 
+/* 4.19 Agenter: seks faner (Virksomhed, Assistent, Research, Kode, Computer, Automatik) */
+.ag2-top { gap: 6px; }
+.ag2 .ac-switch { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; gap: 2px; border-radius: 999px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding-right: 22px; }
+.ag2 .ac-switch::-webkit-scrollbar { display: none; }
+.ag2 .ac-switch button { flex: none; scroll-snap-align: center; padding: 8px 14px; white-space: nowrap; }
+.ag2 .ac-tools { flex: none; gap: 0; }
+@media (min-width: 1100px) { .ag2 .ac-switch { flex: 0 1 auto; -webkit-mask-image: none; mask-image: none; padding-right: 3px; } .ag2 .ac-switch button { padding: 8px 15px; } }
+
+.au { display: grid; gap: 18px; padding-bottom: 28px; }
+.au * { min-width: 0; }
+.au-head { padding: 14px 0 0 !important; margin: 0 !important; }
+.au-new { display: grid; gap: 12px; padding: 14px; border-radius: 20px; background: var(--panel2); border: 1px solid var(--line-strong); box-shadow: 0 8px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.04); }
+.au-new:focus-within { border-color: var(--accent-line); }
+.au-new textarea { width: 100%; resize: none; border: 0; outline: 0; background: none; box-shadow: none; padding: 2px 2px 0; margin: 0; font: inherit; font-size: 16px; line-height: 1.45; color: var(--text); min-height: 50px; }
+.au-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.au-pick label { display: grid; gap: 3px; margin: 0; padding: 7px 11px 8px; border-radius: 13px; background: var(--panel); border: 1px solid var(--line); }
+.au-pick label[hidden] { display: none; }
+.au-pick span { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.au-pick select, .au-pick input { width: 100%; border: 0; outline: 0; background: none; box-shadow: none; padding: 0; margin: 0; min-height: 0; font: inherit; font-size: 14.5px; font-weight: 550; color: var(--text); text-overflow: ellipsis; }
+.au-pick label:focus-within { border-color: var(--accent-line); }
+.au-foot { display: flex; align-items: center; gap: 10px; }
+.au-presets { flex: 1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-right: -4px; } .au-presets::-webkit-scrollbar { display: none; }
+.au-foot .btn { flex: none; }
+.au-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.au-row { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.au-row.off { opacity: .62; }
+.au-top { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+.au-main { display: grid; gap: 2px; } .au-main b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .au-main small { font-size: 12.5px; color: var(--muted); }
+.au-goal { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-dim); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.au-never, .au-fine { margin: 0; font-size: 12.5px; color: var(--muted); }
+.au-last { border-radius: 12px; background: var(--panel2); } .au-last summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 13px; color: var(--text-dim); }
+.au-last summary::-webkit-details-marker { display: none; } .au-last summary i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); } .au-last summary i.s-ok { background: var(--ok); } .au-last summary i.s-bad { background: var(--bad); }
+.au-last .ac-md { padding: 2px 12px 12px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.au-acts { display: flex; gap: 8px; }
+.au-sw { position: relative; display: inline-block; width: 46px; height: 28px; margin: 0; cursor: pointer; }
+.au-sw input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.au-sw i { position: absolute; inset: 0; border-radius: 999px; background: var(--panel3); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background .15s; }
+.au-sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text-dim); transition: transform .15s, background .15s; }
+.au-sw input:checked + i { background: linear-gradient(140deg, var(--accent), var(--accent2)); box-shadow: none; } .au-sw input:checked + i::after { transform: translateX(18px); background: #fff; }
+.au-sw input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 700px) { .au-pick { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .au-sw i, .au-sw i::after { transition: none; } }
+@media (max-width: 1099px) { .au { padding-bottom: calc(132px + var(--safe-b)); } }
+@media (max-width: 560px) { .au-foot { flex-direction: column; align-items: stretch; } .au-presets { margin-right: 0; } }
+.pe-item rect, .pe-item ellipse, .pe-item circle, .pe-item path, .pe-item line { fill: none; stroke: #8f98a6; }
+.pe-item .soft { fill: rgba(255,255,255,.04); }
+.pe-item { cursor: move; }
+.pe-item.sel rect, .pe-item.sel ellipse, .pe-item.sel circle, .pe-item.sel path, .pe-item.sel line { stroke: #52c2e8; }
+.pe-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.pe-pal { display: grid; gap: 4px; justify-items: center; padding: 8px 6px; background: #232932; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; color: #c6ccd6; font: 500 11.5px Inter, system-ui, sans-serif; cursor: grab; touch-action: none; }
+.pe-pal.on { border-color: rgba(82,194,232,.6); background: rgba(82,194,232,.12); }
+.pe-pal svg { width: 58px; height: 46px; }
+.pal-sym rect, .pal-sym ellipse, .pal-sym circle, .pal-sym path, .pal-sym line { fill: none; stroke: #c6ccd6; }
+.pe-ghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; background: #52c2e8; color: #06121a; font: 600 12px Inter, system-ui, sans-serif; padding: 6px 10px; border-radius: 8px; margin: -16px 0 0 12px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.pe-item * { pointer-events: all; }
+.cad-facades { display: grid; gap: 10px; }
+.cad-fac svg { width: 100%; min-width: 560px; height: auto; display: block; }
+.cad-take { overflow-x: auto; margin-top: 8px; }
+.cad-take table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 480px; }
+.cad-take th, .cad-take td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.cad-take .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cad-take input { width: 84px; text-align: right; padding: 4px 6px; }
+.cad-take tfoot td { border-bottom: 0; }
+.v3d-pad { display: none; position: absolute; right: 12px; bottom: 64px; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 4px; }
+.v3d.walking .v3d-pad { display: grid; }
+.v3d-pad button { background: rgba(20,24,30,.78); color: #fff; border: 1px solid rgba(255,255,255,.15); border-radius: 10px; font-size: 16px; cursor: pointer; }
+.v3d-pad [data-v="fw"] { grid-column: 2; grid-row: 1; } .v3d-pad [data-v="tl"] { grid-column: 1; grid-row: 2; } .v3d-pad [data-v="bw"] { grid-column: 2; grid-row: 2; } .v3d-pad [data-v="tr"] { grid-column: 3; grid-row: 2; }
+.cad-app, .cad-pane, .cad-pane > *, .cad-app > * { min-width: 0; max-width: 100%; }
 /* ---- Funktioner i chatten (+): søgning, kategorier og alle Jarvis' funktioner ---- */
 .fn-panel { display: flex; flex-direction: column; max-height: min(86vh, 760px); }
 .fn-search { margin: 4px 0 10px; border-radius: 12px; }

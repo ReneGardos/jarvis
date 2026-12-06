@@ -74,3 +74,16 @@ test("tekniske fejl bliver til forståelige beskeder", async () => {
   assert.equal(friendlyError("ValueError: Mail er ikke forbundet"), "Mail er ikke forbundet");
   assert.equal(friendlyError(""), "");
 });
+
+test("Automatik: en fast opgave bygges rigtigt til serveren", async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { buildAutomation, whoOf, PRESETS } = await import("../agent-auto.js");
+  const a = buildAutomation({ goal: "Gennemgå ubetalte fakturaer og skriv rykkere", who: "c7", freq: "weekly", time: "08:00", weekday: 1 });
+  assert.deepEqual(a.config, { goal: "Gennemgå ubetalte fakturaer og skriv rykkere", custom_agent_id: 7 });
+  assert.equal(a.kind, "agent_job"); assert.equal(a.cron, "0 8 * * 1"); assert.ok(a.enabled && a.name.length <= 60);
+  const b = buildAutomation({ goal: "Giv mig et overblik", who: "research", freq: "weekdays", time: "07:30", name: "Morgen" });
+  assert.equal(b.config.agent, "research"); assert.equal(b.cron, "30 7 * * 1-5"); assert.equal(b.name, "Morgen");
+  assert.throws(() => buildAutomation({ goal: "  ", who: "assistant" }));
+  assert.equal(whoOf({ config: { custom_agent_id: 7 } }, [{ id: 7, name: "Bogholder", department: "bogholder" }]).name, "Bogholder");
+  assert.equal(PRESETS.length, 3);
+});
