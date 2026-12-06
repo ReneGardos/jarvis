@@ -2104,3 +2104,39 @@ main:has(.dev) { max-width: 1500px; padding-bottom: calc(110px + var(--safe-b));
 .dev-fit .dev-device { position: absolute; left: 0; top: 0; }
 .dev-pnote.dev-hint { color: var(--accent-ink); font-weight: 600; }
 .dev-changes > * { flex: none; }
+
+/* ---------- Kernen i toppen og sidemenuen (partikler) + tale-kerne på computer ---------- */
+.orb.pcore { background: none; box-shadow: none; width: 34px; height: 34px; cursor: pointer; display: grid; place-items: center; border-radius: 50%; }
+.orb.pcore::before, .orb.pcore::after { display: none; }
+.orb.pcore.busy { animation: none; }
+.orb.pcore:hover, .orb.pcore:focus-visible { background: radial-gradient(circle, var(--accent-soft), transparent 70%); }
+.pcore canvas { display: block; pointer-events: none; }
+.rail-brand { position: relative; }
+.rail-core { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; display: grid; place-items: center; flex: none; margin: -6px 0 -6px -6px; }
+.rail-core:hover, .rail-core:focus-visible { background: radial-gradient(circle, var(--accent-soft), transparent 70%); }
+.rail-brand b { flex: 1; }
+.rail-hide { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+.rail-hide:hover { color: var(--text); background: var(--panel2); }
+.rail-show { display: none; font-size: 20px; color: var(--accent-ink); }
+.talk-fab { display: none; }
+@media (min-width: 1024px) {
+  .rail { transition: transform .28s var(--ease); }
+  body.has-rail { transition: padding-left .28s var(--ease); }
+  body.has-rail.rail-hidden { padding-left: 0; }
+  body.has-rail.rail-hidden .rail { transform: translateX(-102%); }
+  body.has-rail.rail-hidden .composer { left: 0; }
+  body.has-rail.rail-hidden .toast { left: 50%; }
+  body.has-rail.rail-hidden #histBtn ~ .orb, body.has-rail.rail-hidden .top .brand { display: grid; }
+  body.has-rail.rail-hidden .top .brand { display: block; }
+  body.has-rail.rail-hidden .rail-show { display: inline-flex; }
+  body.has-rail .top .orb.pcore { display: none; }
+  body.has-rail.rail-hidden .top .orb.pcore { display: grid; }
+  .talk-fab { display: flex; align-items: center; gap: 4px; position: fixed; right: 24px; bottom: calc(24px + var(--safe-b)); z-index: 30;
+    padding: 4px 16px 4px 4px; border-radius: 999px; border: 1px solid var(--accent-line); cursor: pointer; color: var(--text);
+    background: color-mix(in srgb, var(--panel) 85%, transparent); backdrop-filter: blur(14px); box-shadow: 0 12px 34px rgba(0, 0, 0, .45), 0 0 24px var(--accent-soft);
+    font: inherit; font-size: 14px; font-weight: 600; transition: transform .15s, box-shadow .2s; }
+  .talk-fab:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(0, 0, 0, .5), 0 0 34px var(--accent-soft); }
+  .talk-core { width: 46px; height: 46px; display: grid; place-items: center; }
+  body[data-tab="voice"] .talk-fab, body.studio-open .talk-fab { display: none; }
+  body[data-tab="chat"] .talk-fab { bottom: calc(110px + var(--safe-b)); }
+}
