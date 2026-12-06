@@ -114,7 +114,7 @@ export function planLayers(m) {
       for (const [a, b] of spans) {
         if (i < ls.length - 1 && t > 0.5) out.lines.push([pt(a, s1), pt(b, s1)]);
         const mid = (s0 + s1) / 2;
-        if (l.kind === "insulation" && t >= 25) out.zig.push(zigzag(pt(a + 20, mid), pt(b - 20, mid), Math.abs(t)));
+        if (l.kind === "insulation" && t >= 25 && part === "ext") out.zig.push(zigzag(pt(a + 20, mid), pt(b - 20, mid), Math.abs(t)));
         if (l.kind === "masonry" || l.kind === "concrete") {
           const step = l.kind === "masonry" ? 120 : 200;
           for (let d = a + step / 2; d < b - 20; d += step) out.hatch.push([pt(d, s0), pt(Math.min(b, d + Math.abs(t) * 0.8), s1)]);

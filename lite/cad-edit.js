@@ -6,8 +6,8 @@ const clone = (m) => JSON.parse(JSON.stringify(m));
 const DEFAULT_T = { ext: 300, int: 108 };
 export const MIN_WALL = 100;
 
-/** Snap til nærmeste vægende (inden for tol) ellers til gitteret. Returnerer {x, y, kind}. */
-export function snap([x, y], m, { grid = 100, tol = 250 } = {}) {
+/** Snap (som AutoCAD OSNAP): vægende, så midtpunkt, så nærmeste punkt på en væg, ellers gitter. Returnerer {x, y, kind}. */
+export function snap([x, y], m, { grid = 100, tol = 250, mid = true, near = false } = {}) {
   let best = null, bd = tol;
   for (const w of m?.walls || []) {
     for (const [px, py] of [[w.x1, w.y1], [w.x2, w.y2]]) {
@@ -16,6 +16,12 @@ export function snap([x, y], m, { grid = 100, tol = 250 } = {}) {
     }
   }
   if (best) return best;
+  if (mid) for (const w of m?.walls || []) {
+    const px = (w.x1 + w.x2) / 2, py = (w.y1 + w.y2) / 2, d = Math.hypot(px - x, py - y);
+    if (d <= bd * 0.8) { bd = d; best = { x: px, y: py, kind: "midpoint" }; }
+  }
+  if (best) return best;
+  if (near) { const h = nearestWall(m, [x, y], tol * 0.6); if (h) { const w = m.walls[h.index], g = wallGeom(w); return { x: r3(w.x1 + g.ux * Math.round(h.pos / 10) * 10), y: r3(w.y1 + g.uy * Math.round(h.pos / 10) * 10), kind: "nearest" }; } }
   if (!grid) return { x, y, kind: "free" };
   return { x: Math.round(x / grid) * grid, y: Math.round(y / grid) * grid, kind: "grid" };
 }
@@ -115,6 +121,144 @@ export function removeLabel(m, k) {
   n.labels.splice(k, 1);
   return n;
 }
+
+// ---------------- Flyt og stræk (greb) ----------------
+const same = (ax, ay, bx, by) => Math.abs(ax - bx) < 1 && Math.abs(ay - by) < 1;
+
+/**
+ * Flyt væg i med (dx, dy). Vægge der er forbundet til den, strækkes med (deres fælles endepunkt flyttes),
+ * så planen hænger sammen – som STRETCH i AutoCAD. Åbninger bevarer deres plads målt fra vægstart.
+ */
+export function moveWall(m, i, dx, dy) {
+  const w0 = m.walls?.[i]; if (!w0) throw new Error("Væggen findes ikke");
+  if (!dx && !dy) return m;
+  const n = clone(m), w = n.walls[i];
+  const ends = [[w0.x1, w0.y1], [w0.x2, w0.y2]];
+  n.walls.forEach((v, k) => {
+    if (k === i) return;
+    for (const [ex, ey] of ends) {
+      if (same(v.x1, v.y1, ex, ey)) { v.x1 = r3(v.x1 + dx); v.y1 = r3(v.y1 + dy); }
+      if (same(v.x2, v.y2, ex, ey)) { v.x2 = r3(v.x2 + dx); v.y2 = r3(v.y2 + dy); }
+    }
+  });
+  w.x1 = r3(w.x1 + dx); w.y1 = r3(w.y1 + dy); w.x2 = r3(w.x2 + dx); w.y2 = r3(w.y2 + dy);
+  return fixOpenings(n);
+}
+
+/** Flyt et endepunkt (end = 1 eller 2). Med ortho flyttes forbundne vinkelrette vægge parallelt, så alt forbliver retvinklet. */
+export function moveEndpoint(m, i, end, [nx, ny], { orthoLock = true } = {}) {
+  const w0 = m.walls?.[i]; if (!w0) throw new Error("Væggen findes ikke");
+  const ox = end === 1 ? w0.x1 : w0.x2, oy = end === 1 ? w0.y1 : w0.y2;
+  let dx = nx - ox, dy = ny - oy;
+  if (orthoLock) { const g = wallGeom(w0); const d = dx * g.ux + dy * g.uy; dx = g.ux * d; dy = g.uy * d; } // kun langs væggen
+  if (Math.hypot(dx, dy) < 0.5) return m;
+  const linked = m.walls.map((v, k) => k).filter((k) => k !== i && (same(m.walls[k].x1, m.walls[k].y1, ox, oy) || same(m.walls[k].x2, m.walls[k].y2, ox, oy)));
+  const isAlong = (k) => { const g = wallGeom(m.walls[k]); return Math.abs(dx * g.ux + dy * g.uy) > Math.hypot(dx, dy) * 0.99; };
+  const perp = orthoLock ? linked.filter((k) => !isAlong(k)) : [];
+  let n;
+  if (perp.length) {
+    // Retvinklet stræk: den første vinkelrette væg flyttes parallelt (og trækker alt forbundet med), de øvrige forlænges
+    n = moveWall(m, perp[0], dx, dy);
+    for (const k of perp.slice(1)) {
+      const v = n.walls[k], far1 = !same(m.walls[k].x1, m.walls[k].y1, ox, oy);
+      if (far1) { v.x1 = r3(v.x1 + dx); v.y1 = r3(v.y1 + dy); } else { v.x2 = r3(v.x2 + dx); v.y2 = r3(v.y2 + dy); }
+    }
+  } else {
+    n = clone(m);
+    for (const k of linked) { const v = n.walls[k]; if (same(v.x1, v.y1, ox, oy)) { v.x1 = r3(v.x1 + dx); v.y1 = r3(v.y1 + dy); } if (same(v.x2, v.y2, ox, oy)) { v.x2 = r3(v.x2 + dx); v.y2 = r3(v.y2 + dy); } }
+    const w = n.walls[i];
+    if (end === 1) { w.x1 = r3(w.x1 + dx); w.y1 = r3(w.y1 + dy); } else { w.x2 = r3(w.x2 + dx); w.y2 = r3(w.y2 + dy); }
+  }
+  for (const w of n.walls) if (Math.hypot(w.x2 - w.x1, w.y2 - w.y1) < MIN_WALL) throw new Error(`En væg skal være mindst ${MIN_WALL} mm`);
+  return fixOpenings(n);
+}
+
+/** Hold åbninger inde i væggene efter en flytning; fjern dem der ikke kan være der. */
+function fixOpenings(n) {
+  let removed = 0;
+  for (const w of n.walls) {
+    let len; try { len = wallGeom(w).len; } catch { continue; }
+    w.openings = (w.openings || []).filter((o) => { if (o.width + 100 > len) { removed++; return false; } o.pos = r3(Math.min(Math.max(o.pos, o.width / 2 + 50), len - o.width / 2 - 50)); return true; });
+  }
+  n._removed = removed;
+  return n;
+}
+
+/** Skub en åbning langs sin væg. */
+export function moveOpening(m, i, j, pos) {
+  const w0 = m.walls?.[i], o0 = w0?.openings?.[j]; if (!o0) throw new Error("Åbningen findes ikke");
+  const len = wallGeom(w0).len, p = Math.min(Math.max(pos, o0.width / 2 + 50), len - o0.width / 2 - 50);
+  for (const [k, e] of (w0.openings || []).entries()) if (k !== j && Math.abs(e.pos - p) < (e.width + o0.width) / 2 + 50) throw new Error("Åbningen ville overlappe en anden");
+  const n = clone(m); n.walls[i].openings[j].pos = r3(p); n.walls[i].openings.sort((a, b) => a.pos - b.pos);
+  return n;
+}
+
+export function moveLabel(m, k, [x, y]) {
+  if (!m.labels?.[k]) throw new Error("Teksten findes ikke");
+  const n = clone(m); n.labels[k].x = r3(x); n.labels[k].y = r3(y); return n;
+}
+
+/** Rektangel af fire vægge (fx et skur eller et rum). Hjørnerne deles, så strækning virker. */
+export function addRect(m, [x0, y0], [x1, y1], type = "ext", thickness) {
+  if (Math.abs(x1 - x0) < MIN_WALL || Math.abs(y1 - y0) < MIN_WALL) throw new Error("Rektanglet er for lille");
+  let n = m;
+  const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  for (let k = 0; k < 4; k++) n = addWall(n, pts[k], pts[(k + 1) % 4], type, thickness);
+  return n;
+}
+
+/** Kopiér en væg med forskydning (dx, dy). */
+export function copyWall(m, i, dx, dy) {
+  const w = m.walls?.[i]; if (!w) throw new Error("Væggen findes ikke");
+  const n = clone(m);
+  n.walls.push({ ...clone(w), x1: r3(w.x1 + dx), y1: r3(w.y1 + dy), x2: r3(w.x2 + dx), y2: r3(w.y2 + dy) });
+  return n;
+}
+
+/**
+ * Kommandolinje som i AutoCAD. Tolker en indtastning ud fra situationen.
+ * Returnerer { kind: "tool"|"point"|"length"|"close"|"undo"|"redo"|"fit"|"cancel"|"move"|"set"|"error", ... }.
+ *   "V"/"VÆG" → ydervæg · "I" → indervæg · "R" → rektangel · "VI" → vindue · "D" → dør · "T" → tekst · "M" → mål · "S"/"SLET" → slet
+ *   "4500" → længde i musens retning · "@3000,0" → relativt punkt · "@4000<90" → længde og vinkel · "1200,3400" → absolut punkt
+ *   "C"/"LUK" → luk polylinjen · "F 500" → flyt valgt væg 500 mm vinkelret · "L 4200" → sæt længde på valgt væg
+ */
+export function parseCommand(input, { start = null, dir = [1, 0] } = {}) {
+  const t = String(input || "").trim().toLowerCase().replace(",", ",");
+  if (!t) return { kind: "none" };
+  const TOOLS = { v: "ext", "væg": "ext", w: "ext", wall: "ext", l: "ext", i: "int", iv: "int", "indervæg": "int", r: "rect", rek: "rect", rec: "rect", "rektangel": "rect",
+    vi: "window", vindue: "window", win: "window", d: "door", "dør": "door", door: "door", t: "label", tekst: "label", m: "measure", "mål": "measure", di: "measure",
+    s: "erase", slet: "erase", e: "erase", erase: "erase", "vælg": "select", sel: "select", flyt: "select", p: "pan", pan: "pan" };
+  if (t in TOOLS && TOOLS[t]) return { kind: "tool", tool: TOOLS[t] };
+  if (["u", "undo", "fortryd"].includes(t)) return { kind: "undo" };
+  if (["redo", "gentag"].includes(t)) return { kind: "redo" };
+  if (["z", "zoom", "fit", "tilpas", "ze"].includes(t)) return { kind: "fit" };
+  if (["esc", "stop", "annuller"].includes(t)) return { kind: "cancel" };
+  if (["c", "luk", "close"].includes(t)) return { kind: "close" };
+  let mm, t2 = null;
+  if ((mm = t.match(/^(?:f|flyt|move)\s+(-?\d+(?:[.,]\d+)?)$/))) return { kind: "move", d: num(mm[1]) };
+  if ((mm = t.match(/^(?:l|længde|len)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "set", key: "len", value: num(mm[1]) };
+  if ((mm = t.match(/^(?:tyk|t)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "set", key: "thickness", value: num(mm[1]) };
+  if ((mm = t.match(/^@(-?\d+(?:\.\d+)?)\s*<\s*(-?\d+(?:\.\d+)?)$/))) {
+    if (!start) return { kind: "error", text: "Angiv først et startpunkt" };
+    const a = num(mm[2]) * Math.PI / 180, L2 = num(mm[1]);
+    return { kind: "point", p: [r3(start[0] + Math.cos(a) * L2), r3(start[1] + Math.sin(a) * L2)] };
+  }
+  if ((mm = t.match(/^(\d{1,2}),(\d{1,3})\s*(m)?$/)) && (mm[3] || +mm[1] < 50)) t2 = mm[1] + "." + mm[2] + "m"; // "4,5" = 4,5 m (dansk decimalkomma)
+  if (t2) return parseCommand(t2, { start, dir });
+  if ((mm = t.match(/^(@)?(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)$/))) {
+    const x = num(mm[2]), y = num(mm[3]);
+    if (mm[1]) { if (!start) return { kind: "error", text: "Angiv først et startpunkt" }; return { kind: "point", p: [r3(start[0] + x), r3(start[1] + y)], rel: [x, y] }; }
+    return { kind: "point", p: [x, y] };
+  }
+  if ((mm = t.match(/^(\d+(?:[.,]\d+)?)\s*(m|cm|mm)?$/))) {
+    let L2 = num(mm[1]); if (mm[2] === "m" || (!mm[2] && L2 < 50)) L2 *= 1000; else if (mm[2] === "cm") L2 *= 10;
+    if (!start) return { kind: "length", value: L2 };
+    const d = Math.hypot(dir[0], dir[1]) || 1;
+    return { kind: "point", p: [r3(start[0] + dir[0] / d * L2), r3(start[1] + dir[1] / d * L2)], length: L2 };
+  }
+  return { kind: "error", text: `Ukendt kommando: ${input}` };
+}
+const num = (s) => Number(String(s).replace(",", "."));
 
 export function measure([x0, y0], [x1, y1]) {
   const dx = x1 - x0, dy = y1 - y0;
