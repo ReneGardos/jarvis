@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.11 – Agenter samlet ét sted, bygget til telefonen (app v93)
+## 4.11 – Agenter samlet ét sted, bygget til telefonen (app v94)
 
 - **Ét sted til agenterne.** Fanen Agenter åbner Agent-HQ med fire faste faner: **I dag · Team · Opgaver · Tavle**. Fanerne bliver hængende øverst, når du scroller. Før var agenterne spredt på fem steder (Agent-HQ, På enheden, På serveren, Team og Manager), og Team fandtes to gange.
 - **Opgaver:** alt hvad agenterne laver, delt i "Arbejder nu", "Venter på dig" og "Færdige og stoppede". Tryk for at se trin og resultat, ret kursen undervejs, eller tryk Stop eller Prøv igen. Fanen viser, hvor mange der arbejder lige nu.
@@ -8,6 +8,14 @@
 - Den gamle agentside hedder nu "Avancerede agent-indstillinger" og har en knap tilbage til Agent-HQ.
 - **Telefon:** strammere afstande, kortere overskrift og signaler, der ikke klemmes sammen.
 - Rettet: en afvist opdatering af offline-delen gav en fejl i konsollen.
+## Tale 5.0 – ny opbygning: en rigtig samtale (app v93)
+
+- **Mikrofonen slippes helt, før Jarvis taler.** Så længe mikrofonen er åben, står iPhone i "opkalds-tilstand", hvor oplæsning kommer meget lavt eller i ørehøjttaleren. Nu åbnes mikrofonen kun, mens Jarvis lytter, og oplæsningen bruger den store højttaler.
+- **Jarvis taler, mens svaret bliver skrevet:** første sætning læses op, så snart den er klar, i stedet for at vente på hele svaret.
+- **Samtalen står på skærmen** som bobler (Du / Jarvis), så du kan se, hvad den hørte og svarede, også hvis lyden driller. Dagens overblik står som første boble.
+- **Kuglen er knappen:** tryk for at starte, tryk mens du taler for at sende nu, tryk mens Jarvis taler for at afbryde og sige noget nyt. "Afslut samtalen" stopper.
+- **Håndfri kan slås fra** (Indstillinger og test): så venter Jarvis på et tryk efter hvert svar i stedet for selv at lytte videre.
+- Tests: 240 app-tests. Browsertest: mikrofonen er lukket hver gang Jarvis taler, samtalen vises, uden håndfri sendes intet før næste tryk.
 
 ## 4.11 – Tale: teknisk fejlrapport og første sætning tabes ikke (app v92)
 

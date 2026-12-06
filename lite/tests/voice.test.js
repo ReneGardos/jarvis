@@ -116,3 +116,16 @@ test("egen optagelse: nedsampling til 16 kHz og gyldig WAV-fil", () => {
   const v = new DataView(w.buffer); assert.equal(v.getUint32(24, true), 16000); assert.equal(v.getUint16(22, true), 1); assert.equal(v.getUint16(34, true), 16);
   assert.equal(level(new Float32Array(10)), 0);
 });
+
+import { newSentences } from "../mic.js";
+test("tale mens svaret skrives: kun hele sætninger, intet siges to gange, resten til sidst", () => {
+  const full = "Du har to besøg i dag. Det første er kl. 8.30 hos Byg ApS. Vil du høre ruten?";
+  let from = 0; const said = [];
+  for (let i = 5; i <= full.length; i += 7) { const r = newSentences(full.slice(0, i), from); if (r.text) { said.push(r.text); from = r.next; } }
+  const end = newSentences(full, from, true); if (end.text) said.push(end.text);
+  assert.equal(said.join(" "), full);
+  assert.ok(said.length >= 2);
+  assert.ok(!said.some((p) => /kl\.$/.test(p)));                     // "kl. 8.30" deles ikke
+  assert.deepEqual(newSentences("Ja.", 0), { text: "", next: 0 });   // for kort – vent
+  assert.deepEqual(newSentences("Ja.", 0, true), { text: "Ja.", next: 3 });
+});
