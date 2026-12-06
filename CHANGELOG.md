@@ -1,5 +1,10 @@
 # Changelog
 
+## Tale 6.1 – Jarvis' egen stemme kan høres i samtalen (app v109)
+
+- Rapporten fra iPhonen viste, at Jarvis' egen stemme virker (en sætning laves på ca. 0,7 sekund og afspilles), men at der i en samtale ikke kom lyd ud: lige efter mikrofonen er lukket, spiller iPhone stadig i "opkalds-tilstand". Nu sættes lyden til ren afspilning, når mikrofonen er lukket, og tilbage til automatisk, før mikrofonen åbnes igen. Der ventes et kvart sekund, så lyd-vejen når at skifte.
+- Talegenkendelsen sender nu kvalitetstal med i fejlrapporten (varighed, antal ord, hvor sikker den var, og hvor meget der blev sorteret fra), stadig uden selve teksten. Kræver ny `api/stt.js` på `jarvis-ai`.
+
 ## Tale 6.0 – Jarvis' egen stemme på enheden (app v106)
 
 - **Egen stemme uden nøgle og uden tjeneste:** Jarvis kan nu selv lave sin stemme på enheden med en åben dansk stemmemodel (Piper "talesyntese", `lite/tts-worker.js`). Første gang hentes modellen (ca. 63 MB) og tale-motoren. Derefter ligger de på enheden. Ingen kvote, ingen betaling, og den afspilles som almindelig lyd (også på lydløs).

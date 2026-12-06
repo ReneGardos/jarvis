@@ -166,7 +166,7 @@ test("stt: transskriberer gyldig lyd og validerer sprog", async () => {
   fakeGroq(() => new Response(JSON.stringify({ text: " Hej Jarvis " }), { status: 200 }));
   const r = await stt(audio(2000, { lang: "klingon" }));
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { text: "Hej Jarvis", model: "whisper-large-v3" });
+  const j0 = await r.json(); assert.equal(j0.text, "Hej Jarvis"); assert.equal(j0.model, "whisper-large-v3"); assert.equal(j0.q.kept, 10);
   const fd = calls[0].body;
   assert.equal(fd.get("language"), "da"); // ukendt sprog → dansk
   assert.equal(fd.get("model"), "whisper-large-v3");   // fuld model: langt bedre til dansk end turbo
@@ -183,7 +183,8 @@ test("stt: ordliste fra appen, reservemodel ved hastighedsgrænse og filter mod 
   const req = new Request("https://x/api/stt?lang=da&prompt=" + encodeURIComponent("Mette Hansen, Byg ApS <script>"),
     { method: "POST", headers: { "Content-Type": "audio/webm", origin: ORIGIN, "x-forwarded-for": "5.5.5.6" }, body: new Uint8Array(3000) });
   const r = await stt(req);
-  assert.deepEqual(await r.json(), { text: "Opret en opgave til Mette", model: "whisper-large-v3-turbo" });
+  const j1 = await r.json(); assert.equal(j1.text, "Opret en opgave til Mette"); assert.equal(j1.model, "whisper-large-v3-turbo");
+  assert.deepEqual(j1.q, { sec: 0, segs: 3, raw: 1, kept: 25, logprob: -0.5, nospeech: 0.37 });   // kun tal – aldrig selve teksten
   assert.equal(calls.length, 2);
   assert.match(calls[1].body.get("prompt"), /Mette Hansen, Byg ApS  ?script/);
   assert.doesNotMatch(calls[1].body.get("prompt"), /</);
