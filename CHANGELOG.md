@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.10 – Tale bygget om til iPhone-hjemmeskærms-appen + service worker rettet (app v89)
+
+- **Akut rettelse:** Service workeren manglede en hel linje (listen over appens filer) efter en sammenfletning kl. 10.59. Den var dermed ugyldig, og telefonerne kunne ikke hente nye versioner. Linjen er sat ind igen. En ny test (`tests/sw.test.js`) fejler, hvis service workeren nogensinde bliver ugyldig, eller hvis en fil mangler.
+- **Ny lyddel (`lite/mic.js`), bygget til iPhone-hjemmeskærms-appen:**
+  - Optager selv den rå lyd gennem Web Audio og laver en WAV-fil (16 kHz). `MediaRecorder` virker ofte kun én gang i hjemmeskærms-apps og kører nu kun som reserve.
+  - Mikrofonen holdes åben, mens appen er åben (lukkes efter 5 min uden brug, eller når appen lægges væk). Så skal den kun godkendes én gang pr. opstart. iPhone husker ikke mikrofon-tilladelsen mellem opstarter for hjemmeskærms-apps, kun for Safari.
+  - Ingen ekko-dæmpning: Jarvis lytter aldrig, mens den taler, og dæmpningen gjorde højttaleren meget lavere.
+  - `navigator.audioSession = "play-and-record"`, så oplæsningen kan høres, selv om lydløs-knappen er slået til (Safari 16.4+).
+- **Oplæsning:**
+  - Læses i korte sætninger, fordi iPhone ofte stopper midt i lange tekster.
+  - Annullerer ikke længere lige før hver sætning, fordi iPhone så taber sætningen.
+  - Hvis telefonen ikke siger noget, står der et tip om lydløs-knappen, og svaret står på skærmen.
+- **"Test mikrofon og lyd"** på tale-siden: tester oplæsning, mikrofon, optagelse (med niveau) og talegenkendelse trin for trin. Den viser præcis, hvad der fejler, og har detaljer til fejlfinding.
+- Stopper selv efter 3 runder uden tale. Tale-siden viser "Tale-version 4.8 (app v89)".
+- Tests: 226 app-tests (VAD-forløb med pause, klik og død måler, sætningsdeling, nedsampling/WAV, service worker). Browsertest med falsk mikrofon: egen WAV-optagelse sendes, reserve-optager når lyd-motoren intet hører, selvtesten kører alle 4 trin.
+
 ## 4.9 – Nyt design, agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v87)
 
 - **Ny app-skal på computer** (inspireret af OwnPilot og OpenClaw' kontrolpanel): en fast sidemenu med Hjem, Chat, Tale, Agent-HQ og Agenter øverst, og alle værktøjer grupperet nedenunder. Grupperne kan foldes sammen, og dit valg huskes. Menuen følger din egen opsætning. Docken bruges stadig på telefon.

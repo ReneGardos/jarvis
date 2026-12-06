@@ -989,7 +989,9 @@ export function speakText(text) {
   u.lang = state.settings.lang === "en" ? "en-GB" : "da-DK";
   const v = bestVoice(lang2); if (v) { u.voice = v; u.lang = v.lang; }
   u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;  // naturligt tempo, ingen skinger robot-pitch
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  // iPhone taber nogle gange en sætning, der sendes lige efter cancel() – så annullér kun hvis noget faktisk tales.
+  try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch {}
+  speechSynthesis.speak(u);
   return u;
 }
 
