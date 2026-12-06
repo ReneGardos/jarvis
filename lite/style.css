@@ -1400,3 +1400,46 @@ button.hq-pill { cursor: pointer; }
 @media (max-width: 999px) { .hq-grid { display: flex; flex-direction: column; } .hq-side { order: -1; } }
 .ag-seg { overflow-x: auto; scrollbar-width: none; } .ag-seg::-webkit-scrollbar { display: none; } .ag-seg button { white-space: nowrap; flex: 1 0 auto; }
 .tb-top .badge, .tm-job .badge { white-space: nowrap; flex: none; }
+/* ---------- Kortbiblioteket (widget-lib / widget-ui) ---------- */
+.wl-big { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; }
+.wl-big b { font-size: 30px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.wl-big span { color: var(--muted); font-size: 12.5px; }
+.wl-clock b { font-size: 38px; }
+.wl-note { font-size: 11.5px; margin: 8px 0 0; }
+.wl-up { color: var(--ok, #4caf7a); font-size: 12px; } .wl-down { color: var(--bad, #e05a5a); font-size: 12px; }
+.wl-bars svg { width: 100%; height: 64px; display: block; }
+.wl-bars rect { fill: var(--accent, #52c2e8); opacity: .85; }
+.wl-bars rect:hover { opacity: 1; }
+.wl-bar-labels { display: flex; font-size: 10.5px; color: var(--muted); } .wl-bar-labels span { flex: 1; text-align: center; overflow: hidden; white-space: nowrap; }
+.wl-spark { width: 100%; height: 48px; } .wl-spark polyline { fill: none; stroke: var(--accent, #52c2e8); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.wl-meters { display: grid; gap: 8px; }
+.wl-meter { display: grid; grid-template-columns: 90px 1fr 44px; gap: 8px; align-items: center; font-size: 13px; }
+.wl-meter i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent, #52c2e8) var(--v), var(--panel2) var(--v)); }
+.wl-meter b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.wl-scratch { width: 100%; box-sizing: border-box; resize: vertical; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; color: var(--text); padding: 10px; font: inherit; }
+.wl-busy { opacity: .6; transition: opacity .2s; }
+.wl-err { margin-top: 8px; font-size: 12.5px; }
+.dash-list a { color: var(--text); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-list a:hover { color: var(--accent-ink, var(--accent)); }
+.wl-sheet-wrap { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+@media (min-width: 768px) { .wl-sheet-wrap { align-items: center; } }
+.wl-sheet { width: min(720px, 100%); max-height: min(88vh, 860px); overflow: auto; padding: 16px; box-sizing: border-box; }
+.wl-sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 16px; }
+.wl-ai { padding: 12px; margin-bottom: 12px; }
+.wl-ai label { display: block; font-size: 13.5px; margin-bottom: 8px; }
+.wl-ai-row { display: flex; gap: 8px; } .wl-ai-row input { flex: 1; min-width: 0; }
+.wl-ai-out { font-size: 12.5px; margin-top: 6px; }
+.wl-search { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+.wl-cats { margin-bottom: 12px; overflow-x: auto; flex-wrap: nowrap; }
+.wl-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.wl-item { text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; transition: border-color .15s, transform .15s; }
+.wl-item:hover, .wl-item:focus-visible { border-color: var(--accent-line, var(--line-strong)); transform: translateY(-1px); }
+.wl-item b { font-size: 14px; } .wl-item span { font-size: 12.5px; color: var(--muted); }
+.wl-item .wl-item-cat { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
+.wl-form { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; }
+.wl-form label, .wl-multi legend { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.wl-form input, .wl-form select, .wl-form textarea { width: 100%; box-sizing: border-box; }
+.wl-multi { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; } .wl-multi label { color: var(--text); margin: 0; }
+.wl-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* I chatten styrer chatten selv pladsen under sidste svar (= skrivefeltets højde), så siden ikke får ekstra tomrum i bunden */
+main:has(> #chat) { padding-bottom: 0; }

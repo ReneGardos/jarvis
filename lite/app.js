@@ -740,6 +740,14 @@ function renderChat() {
   toBottom(true);
   requestAnimationFrame(() => { if (stick) toBottom(true); });
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
+  // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),
+  // så det seneste svar aldrig gemmer sig bag skrivefeltet.
+  const comp = $("#composer");
+  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
+  pad();
+  const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp);
+  const onResize = () => { if (!document.body.contains(chat)) { rc?.disconnect(); return removeEventListener("resize", onResize); } pad(); };
+  addEventListener("resize", onResize);
   // iPhone: hold fast i bunden, mens chatten vokser de første sekunder (billeder, skrift, beregnerkort, sideskift-animation)
   if ("ResizeObserver" in window) {
     const ro = new ResizeObserver(() => { if (stick && document.body.contains(chat)) toBottom(true); });

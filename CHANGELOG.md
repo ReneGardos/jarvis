@@ -1,9 +1,18 @@
 # Changelog
 
-## 4.5.1 – Chatten åbner ved det seneste svar (app v80)
+## 4.6.1 – Chatten åbner ved det seneste svar (app v81)
 
 - Når du går ind i chatten, står den nu ved det seneste svar i stedet for i toppen. Sideskiftet rullede før op til toppen, efter chatten havde rullet ned. Chatten ruller også ned igen, når billeder og kodeblokke først får deres højde lidt senere.
-- Browsertesten tjekker det nu (Hjem → Chat skal åbne ved bunden).
+- Ikke mere stort tomrum under sidste svar: siden lagde både chattens og menulinjens plads i bunden (ca. 200 px ekstra). Nu svarer pladsen præcis til skrivefeltets højde, også når feltet vokser eller tastaturet åbner.
+- Browsertesten tjekker det nu (Hjem → Chat skal åbne ved bunden, med sidste svar lige over skrivefeltet).
+
+## 4.6 – Kortbibliotek på forsiden (app v80)
+
+- **+ Tilføj kort:** Et galleri med 29 korttyper i fem kategorier, med søgning: *Fra nettet* (vejr, luftkvalitet og pollen, elpris time for time, valutakurser, krypto, tech-nyheder, dagens Wikipedia-artikel, nyt om et emne), *Dine projekter* (GitHub-repo med byggestatus, commits og issues; Mac-status; ulæst mail; kode- og CAD-projekter), *Analyser* (omsætning pr. måned, største kunder, ugens vagter, løste opgaver, agenternes træfsikkerhed, Jarvis-analyse), *Værktøjer* (ur, nedtælling, helligdage, hurtig note, fokus-timer) og *Byg selv* (data fra et åbent JSON-API som tal, liste eller graf).
+- **Beskriv dit eget kort:** Skriv hvad du vil se, og Jarvis vælger og udfylder den rigtige korttype. Passer ingen type, laves et analysekort, der svarer på præcis det, du bad om.
+- **Chatten laver kort:** `widget_create` kan nu lave alle korttyper med opsætning (fx et GitHub-kort for et bestemt repo eller et analysekort over opgaver, firma, agenter, hukommelse, GitHub og nettet).
+- Net-kort caches og opdaterer sig selv (hver korttype har sin egen friskhed), har en ↻-knap og viser seneste data med en besked, hvis kilden fejler. Kort kan redigeres (✎) og slettes (🗑) under Tilpas.
+- Nye moduler: `lite/widget-lib.js` (kortene, rene parsere) og `lite/widget-ui.js` (hentning, galleri, AI-designer). 10 nye tests.
 
 ## 4.5 – Team og Manager på niveau med server-agenterne (app v79)
 

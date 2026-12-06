@@ -89,6 +89,11 @@ async def run(browser, name, viewport, mobile):
     gap = await page.evaluate("document.documentElement.scrollHeight - (window.scrollY + window.innerHeight)")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-2b-genaabnet.png"))
     assert gap < 40, f"chatten åbnede ikke ved bunden (mangler {gap}px)"
+    # og det seneste svar står over skrivefeltet – ikke gemt bag det
+    hidden = await page.evaluate("""(() => { const last = [...document.querySelectorAll('#chat > *')].pop().getBoundingClientRect();
+      const comp = document.querySelector('#composer .composer-box').getBoundingClientRect(); return last.bottom - comp.top; })()""")
+    assert hidden <= 0, f"sidste svar er {hidden}px gemt bag skrivefeltet"
+    assert hidden > -60, f"for stort tomrum ({-hidden}px) mellem sidste svar og skrivefeltet"
 
     # 2) Travl server → fejlkort med "Prøv igen", som virker
     state["mode"] = "busy"
