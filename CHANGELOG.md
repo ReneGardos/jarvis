@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v119)
+## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v122)
 
 Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
 
@@ -11,6 +11,13 @@ Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
 - **Kopiér og Prøv igen** er rigtige knapper, der er til at ramme med en finger.
 - **Dine agenter:** mærkerne "Assisteret/Autonom" blev klippet over i kanten, og teksten løb ud. Rettet. Næste tjek-ind står med agentens navn i stedet for en emoji.
 - Agentens plan vises kun, mens den arbejder. Bagefter står der kun de trin, den faktisk udførte.
+## CAD 2.1 – tegningsark, snit på langs og tværs, 3D med lag (app v118)
+
+- **Plantegning som et rigtigt tegningsark (1:100):** rum findes automatisk ud fra væggene og får navn og areal (også når du flytter en væg), tre målkæder på hver facade (åbninger, indervægge, ydermål), snitlinjer A og B, nordpil, målestok og titelfelt. Print i A3 eller hent som SVG i ægte 1:100. Rumliste som CSV.
+- **I tegnefladen:** rumarealer, målkæder og snitlinjer vises live; knapperne RUM og MÅL slår dem til og fra.
+- **Snit A-A (på tværs) og B-B (på langs):** vælg snit og træk i placeringen. På langs skæres spærene over (c/c 900), gavlene går op under taget, og valmtage falder mod enderne. Koter (terræn, gulv, rem, kip) og rumhøjde på alle snit.
+- **3D:** ydervæggene bygges lag for lag (tegl, isolering, bagmur), så du ser isoleringen, når du skærer. Nyt "Snit A" skærer huset lodret langs snitlinjen. Taget har tykkelse med underside og sternbræt, sokkel, gulve pr. rum (træ/fliser), vinduer med karm, glas og sålbænk, døre med karm. Gem 3D som billede (PNG).
+- Tests: 4 nye (rum, målkæder der summer til ydermålet, tegningsark, snit på langs inkl. valm).
 
 ## CAD 2.0 – isolering, tag, rigtig tegneflade og bedre 3D (app v115)
 
