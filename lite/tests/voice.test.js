@@ -151,5 +151,6 @@ test("serverens stemme: pause efter fejl afhænger af årsagen", async () => {
   assert.equal(ttsBackoff(429), 600000);     // kvote brugt: vent 10 min
   assert.equal(ttsBackoff(501), 3600000);    // ingen nøgle: prøv først igen om en time
   assert.equal(ttsBackoff(502), 120000);
+  assert.equal(ttsBackoff(403), 3600000);    // nøglen har ikke adgang: det ændrer sig ikke af sig selv
   assert.match(src, /TTS_API = STT_API\.replace/);
 });

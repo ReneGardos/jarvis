@@ -55,7 +55,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
-import { renderVoice, stopVoice, voicePageChanged, voiceTap } from "./voice.js";
+import { renderVoice, sayAloud, SERVER_VOICES, stopVoice, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -72,7 +72,8 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
 function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEach((el) => { if (!el.dataset.painted) { el.innerHTML = ic(el.dataset.ic, el.classList.contains("ic") ? 22 : 24); el.dataset.painted = "1"; } }); }
 let tab = "home";
-export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
+export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} try { stopPlayer(); } catch {} nativeStopSpeaking(); };
+import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
 const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()),
@@ -946,7 +947,7 @@ function bubble(m, i, conv) {
     const cp = e.target.closest("[data-copy]");
     if (cp) { const t = stripActions(m.content); (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => { cp.classList.add("on"); toast("Kopieret"); setTimeout(() => cp.classList.remove("on"), 1500); }).catch(() => toast("Kunne ikke kopiere")); }
     if (e.target.closest("[data-fix]")) correct(conv, i);
-    if (e.target.closest("[data-speak]")) speakText(stripActions(m.content));
+    if (e.target.closest("[data-speak]")) sayAloud(stripActions(m.content));
     if (e.target.closest("[data-pdf]")) exportPdf(conv.messages[i - 1]?.content || "", stripActions(m.content));
   });
   return el;
@@ -1242,7 +1243,8 @@ async function renderMore() {
       <div id="mems"></div></div>
     <div class="card"><h3 style="margin-top:0">Stemme</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
-      <label style="margin-top:8px">Oplæsningsstemme (enhedens egne)<select id="voiceSel"></select></label>
+      <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
+      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">De naturlige stemmer kommer fra serveren og bruges overalt: i samtaler og når du trykker "læs op" i chatten.</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
@@ -1326,10 +1328,20 @@ async function renderMore() {
   $("#whisper").onchange = (e) => { state.settings.whisper = e.target.value; save("settings"); };
   const fillVoices = () => {
     const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
-    $("#voiceSel").innerHTML = `<option value="">Standard</option>` + vs.map((v) => `<option ${v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+    const srv = state.settings.voiceServer !== false, cur = state.settings.voiceServerName || "Charon";
+    $("#voiceSel").innerHTML = `<optgroup label="Naturlige stemmer (anbefales)">${Object.entries(SERVER_VOICES).map(([k, v]) => `<option value="srv:${k}" ${srv && cur === k ? "selected" : ""}>${v} (${k})</option>`).join("")}</optgroup>
+      <optgroup label="Enhedens egne stemmer (robotagtige)"><option value="" ${!srv && !state.settings.voiceName ? "selected" : ""}>Enhedens standardstemme</option>${vs.map((v) => `<option value="${esc(v.name)}" ${!srv && v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`;
   };
   fillVoices(); speechSynthesis.onvoiceschanged = fillVoices;
-  $("#voiceSel").onchange = (e) => { state.settings.voiceName = e.target.value; save("settings"); speakText(state.settings.lang === "da" ? "Hej, jeg er Jarvis." : "Hello, I am Jarvis."); };
+  $("#voiceSel").onchange = async (e) => {
+    const v = e.target.value;
+    if (v.startsWith("srv:")) { state.settings.voiceServer = true; state.settings.voiceServerName = v.slice(4); }
+    else { state.settings.voiceServer = false; state.settings.voiceName = v; }
+    save("settings");
+    const n = $("#voiceNote"); if (n) n.textContent = "Henter stemmen …";
+    const r = await sayAloud(state.settings.lang === "da" ? "Hej, jeg er Jarvis. Sådan lyder jeg nu." : "Hello, I am Jarvis.", { fresh: true });
+    if (n) n.textContent = r.server ? "Det var den naturlige stemme fra serveren." : v.startsWith("srv:") ? `Den naturlige stemme kunne ikke hentes (${r.why || "ukendt fejl"}) – du hørte enhedens egen stemme.` : "Det var enhedens egen stemme.";
+  };
 
   // Backup
   $("#exp").onclick = async () => download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");

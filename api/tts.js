@@ -25,7 +25,34 @@ export function cleanText(t) {
 }
 const rateOf = (mime) => +(/rate=(\d+)/.exec(String(mime || ""))?.[1] || 24000);
 
+/** Kald Gemini og returnér { ok, status, pcm, rate, detail }. */
+async function synth(text, voice, lang) {
+  let up;
+  try {
+    up = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_KEY },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `Læs følgende op på ${lang} i et roligt, venligt og naturligt tonefald, som en hjælpsom assistent: ${text}` }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+      }),
+    });
+  } catch { return { ok: false, status: 0, detail: "netværk" }; }
+  if (!up.ok) return { ok: false, status: up.status, detail: (await up.text().catch(() => "")).slice(0, 300) };
+  const data = await up.json().catch(() => ({}));
+  const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data);
+  if (!part) return { ok: false, status: 200, detail: "ingen lyd i svaret: " + JSON.stringify(data).slice(0, 200) };
+  try { return { ok: true, status: 200, pcm: Uint8Array.from(atob(part.inlineData.data), (c) => c.charCodeAt(0)), rate: rateOf(part.inlineData.mimeType) }; }
+  catch { return { ok: false, status: 200, detail: "ugyldig lyd" }; }
+}
+
 export default async function handler(req) {
+  // Selvtest (GET): virker stemmen? Giver kun status tilbage – ingen lyd, ingen nøgle. Højst 4 gange i timen.
+  if (req.method === "GET") {
+    if (!hit("tts-probe", [{ n: 4, ms: 3_600_000 }]).ok) return json({ ok: false, error: "Selvtesten er brugt for denne time" }, 429);
+    if (!process.env.GEMINI_KEY) return json({ ok: false, error: "GEMINI_KEY mangler" }, 200);
+    const r = await synth("Hej", "Charon", "dansk");
+    return json({ ok: r.ok, status: r.status, model: MODEL(), bytes: r.pcm?.length || 0, rate: r.rate || 0, detail: r.ok ? "" : r.detail }, 200);
+  }
   const g = gate(req);
   if (g.res) return g.res;
   const { cors } = g;
@@ -39,25 +66,11 @@ export default async function handler(req) {
   const voice = VOICES[body?.voice] ? body.voice : "Charon";
   const lang = body?.lang === "en" ? "engelsk" : "dansk";
 
-  let up;
-  try {
-    up = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_KEY },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `Læs følgende op på ${lang} i et roligt, venligt og naturligt tonefald, som en hjælpsom assistent: ${text}` }] }],
-        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
-      }),
-    });
-  } catch { return json({ error: "Kunne ikke nå stemme-tjenesten", code: "network" }, 502, cors); }
-  if (!up.ok) {
-    const t = await up.text().catch(() => "");
-    const limited = up.status === 429;
-    return json({ error: limited ? "Stemmens gratis kvote er brugt lige nu" : "Stemme-tjenesten svarede med en fejl", code: limited ? "quota" : "upstream", status: up.status, detail: t.slice(0, 200) },
+  const r = await synth(text, voice, lang);
+  if (!r.ok) {
+    const limited = r.status === 429;
+    return json({ error: limited ? "Stemmens gratis kvote er brugt lige nu" : r.status === 0 ? "Kunne ikke nå stemme-tjenesten" : "Stemme-tjenesten svarede med en fejl", code: limited ? "quota" : r.status === 0 ? "network" : r.status === 200 ? "empty" : "upstream", status: r.status, detail: String(r.detail || "").slice(0, 200) },
       limited ? 429 : 502, cors);
   }
-  const data = await up.json().catch(() => ({}));
-  const part = (data?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data);
-  if (!part) return json({ error: "Stemme-tjenesten sendte ingen lyd", code: "empty" }, 502, cors);
-  let pcm; try { pcm = Uint8Array.from(atob(part.inlineData.data), (c) => c.charCodeAt(0)); } catch { return json({ error: "Ugyldig lyd fra stemme-tjenesten", code: "empty" }, 502, cors); }
-  return new Response(pcmToWav(pcm, rateOf(part.inlineData.mimeType)), { status: 200, headers: { ...cors, "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Voice": voice } });
+  return new Response(pcmToWav(r.pcm, r.rate), { status: 200, headers: { ...cors, "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Voice": voice } });
 }
