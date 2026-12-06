@@ -1,11 +1,11 @@
 """Browsertest: Jarvis læser og analyserer dokumenter i chatten (Playwright, ingen netværk, falsk AI-server).
 
 Kør:  python lite/tests/docs_ui.py [mappe-til-skærmbilleder]   (PDF: JARVIS_PDF_CDN=1 JARVIS_PDF=sti.pdf [JARVIS_PDFJS_DIR=lokal pdfjs-dist/build])
-Tjekker: Word og Excel kan vedhæftes, vises som kort med størrelse og overlever at chatten tegnes om, teksten (og præcise nøgletal) sendes til AI'en
+Tjekker: Word og Excel kan vedhæftes og Word-filen kan redigeres (ny .docx til download), vises som kort med størrelse og overlever at chatten tegnes om, teksten (og præcise nøgletal) sendes til AI'en
 sammen med analyse-instruksen; et opfølgende spørgsmål sender de relevante dele igen uden ny vedhæftning;
-gamle .doc-filer giver en forståelig besked; ingen JavaScript-fejl.
+gamle .doc-filer giver en forståelig besked; video bliver til et kontaktark + lydudskrift; ingen JavaScript-fejl.
 """
-import asyncio, io, json, mimetypes, os, pathlib, sys, zipfile
+import asyncio, io, json, mimetypes, os, pathlib, shutil, subprocess, sys, tempfile, zipfile
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -73,13 +73,24 @@ async def run(browser, name, viewport, mobile):
         if body.get("json"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
         sent.append(body)
+        if "Du redigerer et dokument" in str(body["messages"][0]["content"]):     # redigering: send delen tilbage med en rettelse
+            part = body["messages"][-1]["content"].split("<<<DEL\n", 1)[1].rsplit("\nDEL>>>", 1)[0]
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": part.replace("René Gardos", "René Gardos (bygherre)").replace("fagligt korrekt", "fagligt forsvarligt")},
+                                                                         {"done": {"finish": "stop", "model": "openai/gpt-oss-120b"}}]))
         await route.fulfill(status=200, headers=h, body=sse([{"text": "**Hvad det er:** En entreprisekontrakt (s. 1).\n\nForslag: Hvad er dagboden? | Opsummer risici | Lav en tjekliste"},
                                                              {"done": {"finish": "stop", "model": "openai/gpt-oss-120b"}}]))
 
-    allow = lambda u: u.startswith(BASE) or "/api/chat" in u or (PDF_CDN and "cdn.jsdelivr.net/npm/pdfjs-dist" in u)
+    stt = []
+
+    async def stt_route(route):
+        stt.append(route.request.headers.get("content-type"))
+        await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body=json.dumps({"text": "Hej, er der nogen hjemme?"}))
+
+    allow = lambda u: u.startswith(BASE) or "/api/chat" in u or "/api/stt" in u or (PDF_CDN and "cdn.jsdelivr.net/npm/pdfjs-dist" in u)
     await page.route("**/*", lambda r: r.fallback() if allow(r.request.url) else r.abort())
     await page.route(BASE + "**", serve)
     await page.route("**/api/chat", chat)
+    await page.route("**/api/stt**", stt_route)
     if PDF_CDN and os.environ.get("JARVIS_PDFJS_DIR"):          # lokal kopi af pdf.js i stedet for CDN'en
         local = pathlib.Path(os.environ["JARVIS_PDFJS_DIR"])
         await page.route("https://cdn.jsdelivr.net/npm/pdfjs-dist@*/build/*", lambda r: r.fulfill(
@@ -132,6 +143,31 @@ async def run(browser, name, viewport, mobile):
     hist = json.dumps(sent[-1]["messages"][1:-1], ensure_ascii=False)
     assert "(Vedhæftet: kontrakt.docx" in hist and FILLER[:60] not in hist, "historikken gentager hele dokumentet"
 
+    # 3b) Redigering: Jarvis ændrer hele kontrakten (i flere dele) og giver en Word-fil
+    n = len(sent)
+    await page.fill("#input", "Ret sproget i kontrakten, så det er mere formelt")
+    await page.evaluate("document.querySelector('#composer').requestSubmit()")
+    await page.wait_for_selector("#chat .made-file [data-dlfile]", timeout=30000)
+    edits = [b for b in sent[n:] if "Du redigerer et dokument" in str(b["messages"][0]["content"])]
+    assert len(edits) >= 2, f"kontrakten burde redigeres i flere dele, fik {len(edits)}"
+    assert all(len(b["messages"][-1]["content"]) < 6500 for b in edits), "en del er for stor til minut-loftet"
+    card = await page.inner_text("#chat .made-file")
+    assert "kontrakt (redigeret).docx" in card, card
+    reply = await page.inner_text("#chat .msg.bot:last-of-type .content")
+    assert "afsnit ændret" in reply and "Word-fil" in reply, reply[:300]
+    async with page.expect_download() as dl:
+        await page.click("#chat .made-file [data-dlfile]")
+    path = await (await dl.value).path()
+    with zipfile.ZipFile(path) as z:
+        xml = z.read("word/document.xml").decode()
+    assert "René Gardos (bygherre)" in xml and "fagligt forsvarligt" in xml and "§ 30. Dagbod" in xml, "den downloadede Word-fil mangler rettelserne"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"docs-{name}-3b-redigeret.png"))
+    # næste spørgsmål bruger den nye version
+    await page.fill("#input", "Hvem er bygherre?")
+    await page.evaluate("document.querySelector('#composer').requestSubmit()")
+    await page.wait_for_function(f"document.querySelectorAll('#chat .msg.bot').length === 4 && document.querySelectorAll('#chat .followups').length === 1")
+    assert "René Gardos (bygherre)" in sent[-1]["messages"][-1]["content"], "opfølgning brugte ikke den redigerede version"
+
     # 4) Gammelt Word-format → forståelig besked, intet vedhæftes
     await page.set_input_files("#imgIn", [{"name": "gammel.doc", "mimeType": "application/msword", "buffer": b"\xd0\xcf\x11\xe0xxxx"}])
     await page.wait_for_selector(".toast, #toast", timeout=3000)
@@ -145,9 +181,9 @@ async def run(browser, name, viewport, mobile):
         assert "2 sider" in await page.inner_text("#attach")
         await page.fill("#input", "Hvad står der på side to?")
         await page.evaluate("document.querySelector('#composer').requestSubmit()")
-        await page.wait_for_function("document.querySelectorAll('#chat .msg.bot').length === 3")
+        await page.wait_for_function("document.querySelectorAll('#chat .msg.bot').length === 5")
         u3 = sent[-1]["messages"][-1]["content"]
-        assert u3.index("Dokument: rapport.pdf") < u3.index("Dokument: kontrakt.docx") and "Side to: Konklusion" in u3, json.dumps([(m["role"], str(m["content"])[:300]) for m in sent[-1]["messages"]], ensure_ascii=False)
+        assert u3.index("Dokument: rapport.pdf") < u3.index("Dokument: kontrakt (redigeret).docx") and "Side to: Konklusion" in u3, json.dumps([(m["role"], str(m["content"])[:300]) for m in sent[-1]["messages"]], ensure_ascii=False)
         if SHOTS: await page.screenshot(path=str(SHOTS / f"docs-{name}-3-pdf.png"))
 
     # 6) Scannet PDF (kun lokalt): siden sendes som billede til billed-AI'en, og svaret bliver dokumentets tekst
@@ -158,13 +194,55 @@ async def run(browser, name, viewport, mobile):
         ocr = sent[n]["messages"][-1]["content"]
         assert isinstance(ocr, list) and ocr[1]["type"] == "image_url" and ocr[1]["image_url"]["url"].startswith("data:image/jpeg"), str(ocr)[:200]
         if SHOTS: await page.screenshot(path=str(SHOTS / f"docs-{name}-4-scannet.png"))
+        await page.click("#attach [data-rm='0']")                    # fjern den igen (kladden følger ellers med til næste samtale)
+
+    # 7) Video: kontaktark med stillbilleder + lydudskrift sendes til billed-AI'en (kræver ffmpeg til at lave testvideoen)
+    if VIDEO:
+        await page.click("#newConv")
+        await page.wait_for_selector("#composer")
+        await page.set_input_files("#imgIn", [{"name": "klip.webm", "mimeType": "video/webm", "buffer": VIDEO["klip"]}])
+        await page.wait_for_function("document.querySelectorAll('#attach .att.file:not(.loading)').length === 1 && document.querySelector('#attach img')", timeout=30000)
+        assert "video" in await page.inner_text("#attach")
+        assert stt == ["audio/wav"], stt
+        if SHOTS: await page.screenshot(path=str(SHOTS / f"docs-{name}-5-video.png"))
+        n = len(sent)
+        await page.evaluate("document.querySelector('#composer').requestSubmit()")
+        await page.wait_for_function("document.querySelectorAll('#chat .followups').length === 1")
+        last = sent[n]["messages"][-1]["content"]
+        assert isinstance(last, list) and last[1]["image_url"]["url"].startswith("data:image/jpeg"), str(last)[:200]
+        txt = last[0]["text"]
+        assert txt.startswith("Analysér videoen") and "kontaktark med 9 stillbilleder" in txt and "Hej, er der nogen hjemme?" in txt and "0:06 lang" in txt, txt[:600]
+        await page.set_input_files("#imgIn", [{"name": "stum.webm", "mimeType": "video/webm", "buffer": VIDEO["stum"]}])
+        await page.wait_for_function("document.querySelectorAll('#attach .att.file:not(.loading)').length === 1", timeout=30000)
+        await page.fill("#input", "Hvad sker der?")
+        await page.evaluate("document.querySelector('#composer').requestSubmit()")
+        await page.wait_for_function("document.querySelectorAll('#chat .msg.bot').length === 2 && document.querySelectorAll('#chat .followups').length === 1")
+        assert "Lyd: ingen lyd i videoen" in sent[-1]["messages"][-1]["content"][0]["text"]
+        assert len(stt) == 1, "stum video burde ikke sendes til talegenkendelsen"
 
     assert not errors, errors
     await ctx.close()
     print(f"OK {name}")
 
 
+def make_videos():
+    """Små testvideoer (VP8/Opus – Chromium i Playwright har ikke H.264). Springes over uden ffmpeg."""
+    if not shutil.which("ffmpeg"):
+        print("(ffmpeg mangler – videotrinnet springes over)")
+        return None
+    d = pathlib.Path(tempfile.mkdtemp())
+    run = lambda *a: subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *a], check=True)
+    run("-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=6", "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-c:v", "libvpx", "-b:v", "300k", "-c:a", "libopus", "-shortest", str(d / "klip.webm"))
+    run("-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=3", "-c:v", "libvpx", "-an", str(d / "stum.webm"))
+    return {"klip": (d / "klip.webm").read_bytes(), "stum": (d / "stum.webm").read_bytes()}
+
+
+VIDEO = None
+
+
 async def main():
+    global VIDEO
+    VIDEO = make_videos()
     if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
         browser = await p.chromium.launch()

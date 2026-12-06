@@ -297,3 +297,47 @@ def test_eboks_reads_folder(tmp_path):
     assert res["letters"] == []
     ok, _, err = execute("eboks_list", {}, Ctx({"enabled": [], "eboks_folder": str(tmp_path / "findes-ikke")}))
     assert not ok and "e-Boks-mappe" in err
+
+
+def test_home_overview_camera_and_security(monkeypatch):
+    states = [
+        {"entity_id": "camera.hoveddor", "state": "idle", "attributes": {"friendly_name": "Hoveddør"}},
+        {"entity_id": "camera.have", "state": "recording", "attributes": {"friendly_name": "Have"}},
+        {"entity_id": "alarm_control_panel.hus", "state": "disarmed", "attributes": {"friendly_name": "Alarm"}},
+        {"entity_id": "binary_sensor.fordor", "state": "off", "attributes": {"friendly_name": "Fordør", "device_class": "door"}},
+        {"entity_id": "binary_sensor.gang", "state": "on", "attributes": {"friendly_name": "Gang", "device_class": "motion"}},
+        {"entity_id": "media_player.stue_tv", "state": "playing", "attributes": {"friendly_name": "Stue TV"}},
+        {"entity_id": "sensor.ude", "state": "3.5", "attributes": {"friendly_name": "Ude", "device_class": "temperature", "unit_of_measurement": "°C"}},
+        {"entity_id": "sensor.batteri", "state": "80", "attributes": {"device_class": "battery"}},
+    ]
+    g = {x["group"]: x for x in A.ha_groups(states)}
+    assert list(g) == ["Kameraer", "Alarm", "Døre og vinduer", "Bevægelse", "TV og højttalere", "Temperatur"]
+    assert g["Kameraer"]["count"] == 2 and g["Temperatur"]["items"][0]["state"] == "3.5 °C"
+    assert A.pick_camera(states, "have")["entity_id"] == "camera.have"
+    assert A.pick_camera(states)["entity_id"] == "camera.hoveddor"
+    assert A.pick_camera(states, "garage") is None
+
+    c, r = ctx()
+    assert "ha_overview" in config.capabilities(c.cfg) and "ha_camera" in config.capabilities(c.cfg)
+    assert "ha_camera" in config.capabilities({"enabled": ["ha_states"]})      # gamle indstillinger får dem også
+    jpeg = b"\xff\xd8\xff fake"
+    monkeypatch.setattr(A, "_ha", lambda ctx, m, p, b=None, raw=False: jpeg if raw else states)
+    ok, res, _ = A.execute("ha_overview", {}, c)
+    assert ok and res["total"] == 7
+    ok, res, err = A.execute("ha_camera", {"name": "have"}, c)
+    assert ok, err
+    assert res["camera"] == "Have" and res["image"].startswith("data:image/jpeg;base64,")
+    assert any(a[0] == "sips" for a, _ in r.calls)
+    ok, _, err = A.execute("ha_camera", {"name": "garage"}, c)
+    assert not ok and "Hoveddør, Have" in err
+
+    # alarmen må slås TIL, men aldrig FRA; døre må låses, men aldrig låses op
+    calls = []
+    monkeypatch.setattr(A, "_ha", lambda ctx, m, p, b=None, raw=False: calls.append(p) or [])
+    for svc in ("alarm_control_panel/alarm_disarm", "lock/unlock", "lock/open"):
+        d, s_ = svc.split("/")
+        ok, _, err = A.execute("ha_service", {"domain": d, "service": s_, "entity_id": "x.y"}, c)
+        assert not ok and "aldrig" in err, svc
+    assert calls == []
+    ok, _, _ = A.execute("ha_service", {"domain": "alarm_control_panel", "service": "alarm_arm_away", "entity_id": "alarm_control_panel.hus"}, c)
+    assert ok and calls == ["/api/services/alarm_control_panel/alarm_arm_away"]

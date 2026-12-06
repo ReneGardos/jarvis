@@ -5,7 +5,9 @@ import { isSmallTalk, needsActions, pickMaxTokens, trimHistory, clip, estTokens,
 test("småsnak genkendes – men ikke noget, der kræver værktøjer eller er et svar på et forslag", () => {
   for (const t of ["Hej", "Hej Jarvis", "Tak", "Godmorgen", "Hvad så?", "Kan du høre mig?", "Super"]) assert.ok(isSmallTalk(t), t);
   for (const t of ["Lav en faktura", "Find Byg ApS", "Hvad koster en carport?", "Hvad er 25 gange 48?", "Tegn et hus", "Hvem er Danmarks statsminister og hvad mener han om boligskatten?"]) assert.ok(!isSmallTalk(t), t);
-  assert.ok(!isSmallTalk("Ja", [{ role: "assistant", content: "Skal jeg lægge den i kalenderen?" }]));   // svar på et forslag → værktøjer med
+  assert.ok(!isSmallTalk("Ja", [{ role: "assistant", content: "Skal jeg lægge den i kalenderen?" }]));
+  assert.ok(isSmallTalk("Hvem er bygherre?") && !isSmallTalk("Hvem er bygherre?", [], { strict: true }));   // med dokument: et rigtigt spørgsmål
+  assert.ok(isSmallTalk("Tak", [], { strict: true }));   // svar på et forslag → værktøjer med
 });
 
 test("svar-budget: lille til snak og tale, stort kun til skriveopgaver", () => {

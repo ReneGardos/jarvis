@@ -75,7 +75,7 @@ export const ACTIONS = {
   n8n_run: { label: "Start n8n-workflow", auto: false, server: true },
   ...MORE_ACTIONS,
 };
-const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
+const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states", "ha_overview", "ha_camera"]);
 
 /** Beskrivelse af værktøjerne til systemprompten. Kort, så små modeller også kan følge den. */
 export const CONTROL_HELP = `Du kan styre Jarvis direkte. Skriv en JSON-blok pr. handling (brugeren trykker Udfør; læsning sker automatisk):
@@ -111,6 +111,7 @@ Rengøring: {"tool":"agreement_create","kunde":"…","frekvens":"ugentlig|14dage
 Apps (rigtige apps i brugerens GitHub, udgives automatisk – brug dem når brugeren vil have en app/hjemmeside/værktøj bygget eller ændret, i stedet for at vise koden i chatten):
 {"tool":"app_create","name":"…","description":"alt appen skal kunne, målgruppe, stil/farver"} · {"tool":"app_change","repo":"ejer/navn","instruction":"præcis ændring"} · {"tool":"app_list"} (find repo-navnet før app_change hvis du ikke kender det) ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
+Hjemmet (alle mærker via Home Assistant): {"tool":"mac","action":"ha_overview"} (kameraer, alarm, døre, TV, højttalere, lys …) · {"tool":"mac","action":"ha_camera","args":{"name":"hoveddør"}} (se kameraet nu – Jarvis beskriver billedet) · ha_service fx {"domain":"media_player","service":"volume_set","entity_id":"media_player.stue","data":{"volume_level":0.3}}, media_play_pause, turn_off, {"domain":"alarm_control_panel","service":"alarm_arm_away"}. Jarvis slår ALDRIG alarmen fra og låser ALDRIG op – sig at brugeren selv gør det i appen.
 ${MORE_HELP}
 Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser, telefonnumre, beløb eller uid'er.`;
 
@@ -131,7 +132,7 @@ const GROUP_WORDS = {
   tegning: /tegn|plantegning|grundplan|rum\b|værelse|stue|køkken|cad|skitse|planløsning|dxf/i,
   rengoering: /rengør|aftale|ugeplan|rute|løn|besøg|vagt|medarbejder|timer/i,
   firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning|tilbud|udgift/i,
-  mail: /mail|e-mail|indbakke|svar på|skriv til/i, mac: /mac\b|computer|skærm|lys|lyden|musik|home assistant|åbn app|genvej/i,
+  mail: /mail|e-mail|indbakke|svar på|skriv til/i, mac: /mac\b|computer|skærm|lys|lyden|musik|home assistant|åbn app|genvej|kamera|overvåg|alarm|\bdør|lås|\btv\b|fjernsyn|højttaler|sonos|smart ?home|smarthjem|hjemme|huset|støvsuger/i,
   n8n: /n8n|workflow/i, web: /seo|hjemmeside|google|søg|nyhed|pris|i dag|aktuel/i,
   ...MORE_WORDS,
 };
@@ -512,7 +513,14 @@ export async function runControl(a, deps) {
       if (!d) return { ok: false, text: "Ingen Mac er forbundet – se Mere → Computer" };
       const r = await api.devices.run(d.id, a.action, a.args || {});
       const res = r.result || {};
-      const lines = [res.app && `Aktiv app: ${res.app}`, res.windows?.length && `Vinduer: ${res.windows.slice(0, 4).join(", ")}`,
+      if (a.action === "ha_camera" && res.image && r.status === "done") {
+        // Kig på billedet med det samme og svar på det, brugeren spurgte om
+        let seen = "";
+        try { seen = deps.see ? await deps.see(res.image, deps.userText || "", res.camera) : ""; } catch (e) { seen = `(billedet kunne ikke beskrives: ${e.message || e})`; }
+        return { ok: true, text: `${res.camera} kl. ${res.at}${seen ? "\n" + seen : ""}`, image: res.image };
+      }
+      const lines = [res.app && `Aktiv app: ${res.app}`,
+        res.groups && `Hjemmet (${res.total} enheder):\n` + res.groups.map((g) => `• ${g.group} (${g.count}): ${g.items.slice(0, 5).map((e) => `${e.name} ${e.state}`).join(", ")}${g.count > 5 ? " …" : ""}`).join("\n"), res.windows?.length && `Vinduer: ${res.windows.slice(0, 4).join(", ")}`,
         res.apps && `Åbne apps: ${res.apps.join(", ")}`, res.text && `Tekst på skærmen: ${String(res.text).slice(0, 300)}…`,
         res.entities && res.entities.slice(0, 10).map((e) => `${e.name}: ${e.state}`).join(" · ")].filter(Boolean);
       return { ok: r.status === "done", text: r.status === "done" ? (lines.join("\n") || "Udført på " + d.name) : `${r.status}: ${r.error || ""}`,
