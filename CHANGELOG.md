@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.12 – Agenter samlet ét sted, bygget til telefonen (app v94)
+
+- **Ét sted til agenterne.** Fanen Agenter åbner Agent-HQ med fire faste faner: **I dag · Team · Opgaver · Tavle**. Fanerne bliver hængende øverst, når du scroller. Før var agenterne spredt på fem steder (Agent-HQ, På enheden, På serveren, Team og Manager), og Team fandtes to gange.
+- **Opgaver:** alt hvad agenterne laver, delt i "Arbejder nu", "Venter på dig" og "Færdige og stoppede". Tryk for at se trin og resultat, ret kursen undervejs, eller tryk Stop eller Prøv igen. Fanen viser, hvor mange der arbejder lige nu.
+- **⚙ Indstillinger** samler alt andet i ét ark: hvor klog Jarvis skal være (Billigst/Balanceret/Mest kapabel), pause, kendte kontakter og betalingsfrist. Under Avanceret ligger organisationsdiagram og budgetter, serverens grænser, Manager og assistenter i chatten.
+- Den gamle agentside hedder nu "Avancerede agent-indstillinger" og har en knap tilbage til Agent-HQ.
+- **Telefon:** strammere afstande, kortere overskrift og signaler, der ikke klemmes sammen.
+- Rettet: en afvist opdatering af offline-delen gav en fejl i konsollen.
 ## Tale 5.0 – ny opbygning: en rigtig samtale (app v93)
 
 - **Mikrofonen slippes helt, før Jarvis taler.** Så længe mikrofonen er åben, står iPhone i "opkalds-tilstand", hvor oplæsning kommer meget lavt eller i ørehøjttaleren. Nu åbnes mikrofonen kun, mens Jarvis lytter, og oplæsningen bruger den store højttaler.

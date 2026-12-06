@@ -1390,7 +1390,7 @@ document.addEventListener("click", (e) => {
   try {
     if ("serviceWorker" in navigator) {
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update(); } catch {} }).catch(() => {});
+      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update()?.catch?.(() => {}); } catch {} }).catch(() => {});
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
