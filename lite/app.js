@@ -92,7 +92,7 @@ export function go(t) {
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   RENDER[t]();
-  window.scrollTo(0, 0);
+  if (t !== "chat") window.scrollTo(0, 0);   // chatten ruller selv ned til det seneste svar
   enterView(t);
 }
 // Glidende sideskift: ny side glider ind fra den retning, du bevæger dig i docken.
@@ -736,7 +736,11 @@ function renderChat() {
     if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; });
     if (act === "follow") submit(e.detail.text);
   });
+  // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
+  requestAnimationFrame(() => { if (stick) toBottom(true); });
+  [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
+  chat.querySelectorAll("img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }); });
 }
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
 document.addEventListener("click", (e) => {

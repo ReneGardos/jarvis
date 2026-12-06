@@ -80,6 +80,16 @@ async def run(browser, name, viewport, mobile):
         await page.screenshot(path=str(SHOTS / f"{name}-2-svar.png"))
         await page.screenshot(path=str(SHOTS / f"{name}-2-svar-hele.png"), full_page=True)
 
+    # 1b) Åbnes chatten igen fra en anden side, står den ved det seneste svar (ikke i toppen)
+    await page.evaluate("document.querySelector('[data-tab=home]').click()")
+    await page.wait_for_timeout(300)
+    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
+    await page.wait_for_selector("#input")
+    await page.wait_for_timeout(1200)
+    gap = await page.evaluate("document.documentElement.scrollHeight - (window.scrollY + window.innerHeight)")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-2b-genaabnet.png"))
+    assert gap < 40, f"chatten åbnede ikke ved bunden (mangler {gap}px)"
+
     # 2) Travl server → fejlkort med "Prøv igen", som virker
     state["mode"] = "busy"
     await send("Prøv en gang til")

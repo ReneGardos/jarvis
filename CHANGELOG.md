@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.5.1 – Chatten åbner ved det seneste svar (app v80)
+
+- Når du går ind i chatten, står den nu ved det seneste svar i stedet for i toppen. Sideskiftet rullede før op til toppen, efter chatten havde rullet ned. Chatten ruller også ned igen, når billeder og kodeblokke først får deres højde lidt senere.
+- Browsertesten tjekker det nu (Hjem → Chat skal åbne ved bunden).
+
 ## 4.5 – Team og Manager på niveau med server-agenterne (app v79)
 
 - **Team (Agenter → Team):** nøgletal øverst (agenter, i gang, venter på dig, løst og forbrug denne måned) og tre visninger:
