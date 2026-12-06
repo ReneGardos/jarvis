@@ -20,6 +20,9 @@
 - **Chatten kender dine firmaer:** firma-handlinger lægges i det aktive firma. Nye værktøjer `firma_skift` og `firma_create` ("skift til Rasmus Byg", "opret et firma til webopgaver").
 - Synkronisering: firmaer, tilbud og udgifter følger med mellem enheder.
 - Rettet: sideskift-animationen efterlod en transform på siden, så faste paneler blev placeret forkert.
+- **Rettet: Firma/Administration åbnede ikke** (tom side), hvis firmadata havde en uventet form, fx en liste der manglede eller var et objekt, tomme poster eller fakturaer uden linjer/dato. Data renses nu, når siden åbner, uden at noget slettes.
+- Fejler en side alligevel, vises fejlen med en "Prøv igen"-knap i stedet for en tom skærm.
+- Rettet: `sw.js` på main manglede `SHELL`-linjen efter en fletning (syntaksfejl → appen kunne ikke opdatere sin offline-kopi), og `style.css` havde en løs `=======`. SW v89.
 - Tests: 12 nye app-tests (firmaer, udsnit/tilbageskrivning, tilbud, udgifter, nøgletal, live-blokke, Studio-chat, nye blokke) og en ny browsertest (`studio_firma_ui.py`) på telefon og computer.
 ## 4.10.1 – "Agenter" åbner Agent-HQ (app v90)
 

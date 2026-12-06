@@ -108,3 +108,16 @@ test("samlet overblik over alle firmaer", () => {
   assert.deepEqual(sum.map((x) => x.navn), [b.companies[0].navn, "Web"]);
   assert.equal(sum.find((x) => x.id === c.id).kunder, 0);
 });
+
+test("firmadata i mærkelige former (synk, ældre versioner) giver altid lister af objekter", () => {
+  const b = F.ensureFirms({ customers: { a: { id: "a", navn: "A" }, b: null }, jobs: null, invoices: [null, "x", { id: "i", nr: 1 }], employees: { items: [{ id: "e" }] }, companies: [{ navn: "uden id" }] });
+  assert.deepEqual(b.customers.map((c) => c.id), ["a"]);
+  assert.deepEqual(b.jobs, []);
+  assert.deepEqual(b.invoices.map((i) => i.id), ["i"]);
+  assert.deepEqual(b.employees.map((e) => e.id), ["e"]);
+  assert.deepEqual(b.companies.map((c) => c.id), [F.MAIN]);
+  const fine = [{ id: "x" }]; const b2 = F.ensureFirms({ customers: fine });
+  assert.equal(b2.customers, fine, "en fin liste beholdes (samme objekt)");
+  const s = F.firmStats(F.scope(b, F.MAIN), new Date("2026-12-06T10:00:00Z"));
+  assert.equal(s.kunder, 1);
+});

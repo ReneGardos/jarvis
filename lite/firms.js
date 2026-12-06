@@ -31,8 +31,8 @@ const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀
 /** Sørger for at alle lister findes, og at der er mindst ét firma (hovedfirmaet laves ud fra de gamle oplysninger). */
 export function ensureFirms(b, settings = {}) {
   b ||= {};
-  for (const k of FIRM_KEYS) if (!Array.isArray(b[k])) b[k] = [];
-  if (!Array.isArray(b.companies)) b.companies = [];
+  for (const k of FIRM_KEYS) b[k] = cleanList(b[k]);
+  b.companies = cleanList(b.companies).filter((c) => c.id != null);
   if (!b.companies.some((c) => c.id === MAIN)) {
     const co = settings.company || {};
     const prof = String(settings.profile?.firma || "");
@@ -41,6 +41,12 @@ export function ensureFirms(b, settings = {}) {
     b.companies.unshift({ id: MAIN, navn, branche, farve: COLORS[0], ikon: branche ? "🧽" : "🏢", moduler: modulesFor(branche), oprettet: new Date().toISOString().slice(0, 10) });
   }
   return b;
+}
+
+/** Tåler data i alle former (fx fra synk eller ældre versioner): altid en liste af objekter. Beholder listen, hvis den er fin. */
+export function cleanList(v) {
+  const arr = Array.isArray(v) ? v : v && typeof v === "object" ? (Array.isArray(v.items) ? v.items : Array.isArray(v.data) ? v.data : Object.values(v)) : [];
+  return arr.every((x) => x && typeof x === "object" && !Array.isArray(x)) ? arr : arr.filter((x) => x && typeof x === "object" && !Array.isArray(x));
 }
 
 export const firmOf = (rec) => rec?.firma || MAIN;

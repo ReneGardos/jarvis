@@ -27,6 +27,19 @@ const SECTIONS = [
 const sections = (f) => SECTIONS.filter(([, , , mod]) => !mod || (f.moduler || []).includes(mod));
 
 export function renderBusiness(host) {
+  try { draw(host); }
+  catch (e) {
+    console.error("Firma:", e);
+    host.innerHTML = `<div class="card"><h2 style="margin-top:0">Firma kunne ikke åbne</h2>
+      <p class="muted">Der er noget i dine firmadata, siden ikke kunne læse. Dine data er ikke ændret.</p>
+      <pre class="warnbox" style="white-space:pre-wrap;font-size:12px">${esc(String(e?.stack || e?.message || e).slice(0, 600))}</pre>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="fmRetry" type="button">Prøv igen</button><button class="btn ghost" id="fmReset" type="button">Gå til overblik</button></div></div>`;
+    $("#fmRetry", host).onclick = () => renderBusiness(host);
+    $("#fmReset", host).onclick = () => { sub = "dash"; editing = null; renderBusiness(host); };
+  }
+}
+
+function draw(host) {
   bizHost = host;
   if (drawer === null) drawer = wide();   // stor skærm: menuen står fremme; telefon: glider ind
   const b = biz(), f = firm();
@@ -235,7 +248,7 @@ function downloadPdf(doc, kind) {
   link.href = url; link.download = `${kind}-${doc.nr}.pdf`; document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-const custOpts = (sel) => cur.customers.map((c) => `<option value="${c.id}" ${sel === c.id ? "selected" : ""}>${esc(c.navn)}</option>`).join("");
+const custOpts = (sel) => cur.customers.map((c) => `<option value="${esc(c.id)}" ${sel === c.id ? "selected" : ""}>${esc(c.navn)}</option>`).join("");
 
 function invoicesView(body) {
   const b = cur, f = firm(), frist = f.frist || 8, today = new Date().toISOString().slice(0, 10);
@@ -282,7 +295,7 @@ function quotesView(body) {
 function expensesView(body) {
   const b = cur, month = new Date().toISOString().slice(0, 7);
   const byMonth = new Map();
-  for (const e of b.expenses) { const m = e.dato.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) || []), e]); }
+  for (const e of b.expenses) { const m = String(e.dato || "").slice(0, 7) || "uden dato"; byMonth.set(m, [...(byMonth.get(m) || []), e]); }
   const sumEx = (xs) => xs.reduce((s, e) => s + F.expenseParts(e).ex, 0), sumMoms = (xs) => xs.reduce((s, e) => s + F.expenseParts(e).moms, 0);
   const thisM = byMonth.get(month) || [];
   body.innerHTML = `<div class="card"><h3 style="margin-top:0">Ny udgift</h3>
