@@ -1,5 +1,16 @@
 # Changelog
 
+## CAD 2.0 – isolering, tag, rigtig tegneflade og bedre 3D (app v115)
+
+- **Konstruktioner med isolering:** ydervæg (hulmur, let træskelet, letbeton), tag (koldt loft, isoleret tag, fladt tag), terrændæk og indervæg med alle lag. Vælg opbygning og træk i isoleringstykkelsen – U-værdien regnes med det samme (DS/EN ISO 6946, forenklet) og holdes op mod BR18's mindstekrav. Ydervæggenes tykkelse i planen følger opbygningen.
+- **Detaljesnit:** fundament med kantisolering, terrændæk, vægge med lag og isoleringssignatur, loft, spær, lægter, undertag, tagsten, udhæng og sternbræt – med henvisninger, isoleringstykkelser, højder og U-værdier. Hent som SVG/DXF eller print i A3.
+- **Tegn selv som i AutoCAD:** værktøjslinje, kommandolinje (`4500`, `4,5`, `@3000,0`, `@4000<90`, `R`, `C` for luk, `F 300` flyt, `L 4200` længde), objektsnap (ende, midte, nærmeste), ORTHO, rektangel, kopiér, fuld skærm.
+- **Ret tegningerne med træk:** vælg en væg og træk i grebene – midtgrebet flytter væggen, endegrebene strækker den, og forbundne vægge følger med, så planen forbliver lukket og retvinklet. Træk døre og vinduer langs væggen, og flyt rumtekster.
+- **Mobil:** knib for at zoome, to fingre panorerer, store trykflader, fuld skærm.
+- **3D:** tegl/træ/puds efter konstruktionen, glas i vinduerne, gavle, skygger, kanter, terræn; drej/zoom/panorér med fingrene, faste visninger (3D, top, syd, øst), skjul taget og en vandret snit-skive.
+- **Tegning-siden** er samlet i faner (Plan, 3D, Snit, Konstruktion, Facader, Rum, Eksport) i stedet for én lang side.
+- Tests: 6 nye (opbygning og U-værdier, lag i plan, snit for alle tagtyper, stræk og kommandolinje). Browsertest på mobil og computer uden fejl.
+
 ## Tale 7.1 – rarere stemme og en rigtig samtale (app v114)
 
 - **Rarere at høre på:** stemmen taler roligere og mere jævnt (nyt standard-tempo "Rolig"), har ens lydstyrke, blød start og slut uden klik og en lille pause mellem sætningerne. Tempoet kan vælges under "Indstillinger og test": Rolig, Normal eller Hurtig.
