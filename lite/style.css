@@ -2379,3 +2379,18 @@ main:has(.ag2) { padding-bottom: 0; }
 @media (min-width: 1100px) { .ag2-side.sd { display: flex; } }
 @media (max-width: 1099px) { .ac-dock::before { background: linear-gradient(to top, var(--bg) 0, var(--bg) 118px, color-mix(in srgb, var(--bg) 70%, transparent) 170px); } }
 @media (max-width: 380px) { .ag2-badge .w { display: none; } .ag2-badge { padding: 0 14px; } }
+
+/* Login før brug (login-gate.js) */
+#loginGate { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); background: var(--bg); }
+#loginGate .lg-card { width: 100%; max-width: 380px; text-align: center; }
+#loginGate .lg-orb { width: 72px; height: 72px; margin: 0 auto 14px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--accent), transparent 70%), var(--panel2);
+  box-shadow: 0 0 40px var(--accent-soft), inset 0 0 0 1px var(--accent-line); }
+#loginGate h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.02em; }
+#loginGate form { text-align: left; margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+#loginGate form .btn { width: 100%; margin-top: 4px; padding-top: 12px; padding-bottom: 12px; }
+#loginGate .lg-note { font-size: 12.5px; margin-top: 18px; line-height: 1.5; }
+#loginGate .lg-adv { text-align: left; margin-top: 10px; font-size: 13px; }
+#loginGate .lg-adv summary { cursor: pointer; }
+html.gated body > :not(#loginGate):not(script) { visibility: hidden; }

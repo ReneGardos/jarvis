@@ -2,7 +2,7 @@
 
 Kør:  python lite/tests/users_ui.py [mappe-til-skærmbilleder]
 Tjekker: ejeren ser alle brugere, kan oprette en bruger (loginoplysninger vises én gang), rette navn/rolle, spærre,
-lave ny adgangskode og slette; og at en anden konto ikke kan logge ind oven på enhedens data. Ingen JavaScript-fejl.
+lave ny adgangskode, se en brugers data og slette; login-skærmen før brug; og at en anden konto ikke kan logge ind oven på enhedens data. Ingen JavaScript-fejl.
 """
 import asyncio, json, mimetypes, pathlib, sys
 from playwright.async_api import async_playwright
@@ -23,9 +23,9 @@ async def serve(route):
     await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
 
 
-async def run(browser, name, viewport, logged_in=True):
+async def run(browser, name, viewport, logged_in=True, bound=True):
     ctx = await browser.new_context(viewport=viewport, device_scale_factor=2, service_workers="block")
-    init = f"localStorage.setItem('jarvis_device_account', '1');"
+    init = "localStorage.setItem('jarvis_device_account', '1');" if bound else ""
     if logged_in:
         init += f"localStorage.setItem('jarvis_backend_token', 't'); localStorage.setItem('jarvis_backend_user', '{json.dumps(ME)}');"
     await ctx.add_init_script(init)
@@ -49,6 +49,15 @@ async def run(browser, name, viewport, logged_in=True):
             return await ok(ME)
         if path == "/api/auth/login":
             return await ok({"access_token": "t2", "user": {"id": 2, "email": "mor@x.dk", "role": "user"}})
+        if path.endswith("/data") and req.method == "GET":
+            return await ok({"account": {"email": "mor@x.dk"}, "data": {
+                "sync_docs": [{"collection": "conversations", "data": [{"id": "c1", "title": "Opskrift på lasagne", "createdAt": 1765000000000,
+                    "messages": [{"role": "user", "content": "Hvordan laver jeg lasagne?", "ts": 1765000000000},
+                                 {"role": "assistant", "content": "Start med kødsovsen …", "ts": 1765000001000}]}]},
+                              {"collection": "tasks", "data": [{"id": "t1", "title": "Køb ind", "done": False}]}],
+                "tasks": [], "memories": [{"id": 1}]}})
+        if path == "/api/auth/data-access":
+            return await ok([])
         if path == "/api/admin/users" and req.method == "GET":
             return await ok(users)
         if path == "/api/admin/users" and req.method == "POST":
@@ -79,30 +88,51 @@ async def run(browser, name, viewport, logged_in=True):
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html")
     await page.wait_for_function("document.querySelector('#view') !== null", timeout=15000)
-    await page.wait_for_load_state("networkidle")   # appen åbner selv forsiden ved start – vent på den først
-    await page.evaluate("import('./app.js').then((m) => m.go('account'))")
-    await page.wait_for_selector("#view h2:text('Konto')")
-
     async def shot(n):
         if SHOTS:
             await page.screenshot(path=str(SHOTS / f"{name}-{n}.png"), full_page=False)
 
-    if not logged_in:  # en anden konto prøver at logge ind på René's enhed
-        await page.fill("#accForm input[name=email]", "mor@x.dk")
-        await page.fill("#accForm input[name=password]", "x")
-        await page.click("#accForm button[type=submit]")
-        await page.wait_for_selector("#accWipe")
-        await page.locator("#accWipe").scroll_into_view_if_needed()
-        await shot("enhed-optaget")
-        assert await page.evaluate("localStorage.getItem('jarvis_backend_token')") is None
-        assert ("POST", "/api/auth/logout", {}) in calls or any(c[1] == "/api/auth/logout" for c in calls)
+    if not logged_in:  # login-skærmen står foran alt
+        await page.wait_for_selector("#loginGate #lgForm")
+        assert await page.evaluate("getComputedStyle(document.querySelector('#view')).visibility") == "hidden"
+        await shot("login")
+        await page.fill("#lgForm input[name=email]", "mor@x.dk")
+        await page.fill("#lgForm input[name=password]", "x")
+        await page.click("#lgForm button[type=submit]")
+        if bound:  # en anden konto prøver at logge ind på René's telefon
+            await page.wait_for_selector("#lgWipe")
+            await shot("enhed-optaget")
+            assert await page.evaluate("localStorage.getItem('jarvis_backend_token')") is None
+            assert any(c[1] == "/api/auth/logout" for c in calls)
+        else:      # ny telefon: login lykkes, appen kommer frem, og René's profil følger ikke med
+            await page.wait_for_selector("#loginGate", state="detached")
+            assert await page.evaluate("getComputedStyle(document.querySelector('#view')).visibility") == "visible"
+            assert await page.evaluate("localStorage.getItem('jarvis_device_account')") == "2"
+            await page.wait_for_timeout(800)
+            await shot("efter-login")
         await ctx.close()
         return errors
+
+    await page.wait_for_load_state("networkidle")   # appen åbner selv forsiden ved start – vent på den først
+    await page.evaluate("import('./app.js').then((m) => m.go('account'))")
+    await page.wait_for_selector("#view h2:text('Konto')")
 
     await page.wait_for_selector("#accUsers .item")
     await page.locator("#accUsers").scroll_into_view_if_needed()
     await shot("liste")
     assert await page.locator("#accUsers .item").count() == 3
+    # se en brugers data (kun læsning)
+    await page.click("[data-edit='2']")
+    await page.click("#auData")
+    await page.wait_for_selector("#accUsers details summary:has-text('Samtaler')")
+    await page.click("#accUsers details summary:has-text('Samtaler')")
+    await page.click("#accUsers summary:has-text('Vis samtalen')")
+    await page.locator("#accUsers").scroll_into_view_if_needed()
+    await shot("data")
+    assert "Hvordan laver jeg lasagne?" in await page.inner_text("#accUsers")
+    assert any(c[1] == "/api/admin/users/2/data" for c in calls)
+    await page.click("#auBack")
+    await page.click("#auBack")
     # godkend den ventende
     await page.click("[data-ok='3']")
     await page.wait_for_function("!document.querySelector(\"[data-ok='3']\")")
@@ -154,6 +184,8 @@ async def main():
         errs += await run(browser, "telefon", {"width": 390, "height": 844})
         errs += await run(browser, "computer", {"width": 1440, "height": 900})
         errs += await run(browser, "fremmed", {"width": 390, "height": 844}, logged_in=False)
+        errs += await run(browser, "ny", {"width": 390, "height": 844}, logged_in=False, bound=False)
+        errs += await run(browser, "login-computer", {"width": 1440, "height": 900}, logged_in=False, bound=False)
         await browser.close()
     assert not errs, errs
     print("OK: brugeradministration og enhedsbinding")

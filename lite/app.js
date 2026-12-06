@@ -1427,6 +1427,8 @@ document.addEventListener("click", (e) => {
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
+  // Login før brug: uden konto vises kun login-skærmen (ejeren opretter konti under Konto → Brugere)
+  try { const G = await import("./login-gate.js"); if (G.needsLogin()) await G.showLoginGate(); } catch (e) { console.warn("login:", e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
   // Del-menu (Android/Chrome: share_target) og genveje: ?share_text=… → Svar, #reply/#tasks → den side
   const qs = new URLSearchParams(location.search);

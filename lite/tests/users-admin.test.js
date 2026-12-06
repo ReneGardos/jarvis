@@ -83,3 +83,22 @@ test("admin-kald rammer de rigtige ruter", async () => {
   assert.equal(calls[0].body.assistant_name, "Nova");
   assert.deepEqual(calls[2].body, { new_password: "q".repeat(12) });
 });
+
+test("brugerens data samles læsbart: samtaler først, tomme samlinger skjult, serverens tabeller talt", () => {
+  const s = acc.summarizeUserData({ account: { email: "m@x.dk" }, data: {
+    sync_docs: [{ collection: "tasks", data: [{ id: 1, title: "Køb ind" }] }, { collection: "bills", data: [] },
+      { collection: "conversations", data: [{ id: "c", title: "Lasagne", messages: [] }, null] }],
+    tasks: [], memories: [{ id: 1 }, { id: 2 }] } });
+  assert.deepEqual(s.sections.map((x) => [x.label, x.items.length]), [["Samtaler", 1], ["Opgaver", 1]]);
+  assert.deepEqual(s.server, [{ table: "memories", count: 2 }]);
+  assert.equal(s.account.email, "m@x.dk");
+});
+
+test("udlogning giver besked, så login-skærmen kan vises igen", () => {
+  let fired = 0;
+  const h = () => fired++;
+  globalThis.addEventListener?.("jarvis:loggedout", h);
+  acc.forget();
+  globalThis.removeEventListener?.("jarvis:loggedout", h);
+  assert.equal(fired, typeof globalThis.addEventListener === "function" ? 1 : 0);
+});

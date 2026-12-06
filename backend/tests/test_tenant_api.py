@@ -308,3 +308,30 @@ def test_super_admin_manages_users_and_each_gets_own_assistant(users):
         async with system_session(SessionLocal) as db:
             assert not (await db.scalars(select(Task).where(Task.title == "Lises opgave"))).all()
     run(scenario())
+
+
+def test_owner_can_read_user_data_and_user_sees_it_was_read(users):
+    admin, A, B = users
+
+    async def scenario():
+        async with client() as c:
+            await c.put("/api/sync/conversations", json={"base_rev": 0, "data": [{"id": "k1", "title": "A's samtale"}]}, headers=A)
+            await c.post("/api/tasks", json={"title": "A's opgave"}, headers=A)
+            await c.post("/api/tasks", json={"title": "B's opgave"}, headers=B)
+            a_id = (await c.get("/api/auth/me", headers=A)).json()["id"]
+            assert (await c.get("/api/auth/data-access", headers=A)).json() == []
+            # kun ejeren – ikke andre brugere
+            assert (await c.get(f"/api/admin/users/{a_id}/data", headers=B)).status_code == 403
+            r = await c.get(f"/api/admin/users/{a_id}/data", headers=admin)
+            assert r.status_code == 200, r.text
+            d = r.json()
+            assert d["account"]["email"] == "a@jarvis.test"
+            titles = [t["title"] for t in d["data"]["tasks"]]
+            assert "A's opgave" in titles and "B's opgave" not in titles
+            assert any(x["collection"] == "conversations" and x["data"][0]["title"] == "A's samtale" for x in d["data"]["sync_docs"])
+            assert "password_hash" not in str(d)
+            seen = (await c.get("/api/auth/data-access", headers=A)).json()
+            assert len(seen) == 1 and seen[0]["by"].startswith("admin:")
+            assert (await c.get("/api/auth/data-access", headers=B)).json() == []
+            assert (await c.get("/api/admin/users/999999/data", headers=admin)).status_code == 404
+    run(scenario())

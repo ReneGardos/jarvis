@@ -1,6 +1,7 @@
 // Konto: log ind / opret konto på Jarvis-serveren. Appen virker fuldt uden konto (alt gemmes på enheden);
 // kontoen giver server-agenter og senere synkronisering mellem enheder.
-import { $, $$, esc, save, state, toast } from "./core.js";
+import { $, $$, esc, toast } from "./core.js";
+import { freshProfile } from "./login-gate.js";
 import * as acc from "./account.js";
 import { onStatus, status as syncStatus } from "./sync.js";
 
@@ -71,13 +72,6 @@ export function renderAccount(mount, { go }) {
   };
 }
 
-/** Appen starter med ejerens profil som standard. En ny bruger på en ny enhed skal ikke "være" ejeren over for AI'en. */
-function freshProfile(user) {
-  const p = state.settings.profile || {};
-  if (user.role === "super_admin" || !String(p.om || "").includes("Success Cleaning")) return;
-  state.settings.profile = { navn: user.name || "", firma: "", om: "" };
-  save("settings");
-}
 
 async function signedIn(u) {
   host.innerHTML = `
@@ -93,6 +87,7 @@ async function signedIn(u) {
     <div class="card" id="accPush"><div class="muted">Henter…</div></div>
     <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button>
       <button class="btn ghost sm" id="accExport">Hent alle mine data</button></div>
+    ${u.role !== "super_admin" ? `<div class="card" id="accSeen"><b>Hvem kan se dine data</b><div class="sub muted" style="margin-top:4px">Ejeren af denne Jarvis kan læse det, du gemmer. Hver gang det sker, står det her.</div><div class="sub" id="accSeenList" style="margin-top:6px">Henter…</div></div>` : ""}
     ${acc.isAdmin(u) ? `<h3>Brugere</h3><div class="card" style="padding:12px 16px" id="accUsers"><div class="muted">Henter…</div></div>` : ""}
     ${u.role === "super_admin" ? `<h3>Server og modeller</h3><div class="card" id="accPlatform"><div class="muted">Henter…</div></div>` : ""}
     <h3>Adgangskode</h3>
@@ -145,6 +140,10 @@ async function signedIn(u) {
   catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); return renderAccount(host, { go: nav }); } }
   if (acc.isAdmin(u)) import("./admin-users.js").then((m) => $("#accUsers") && m.mountUsers($("#accUsers"), fresh || u));
   if (u.role === "super_admin") loadPlatform();
+  else acc.dataAccess().then((rows) => {
+    const el = $("#accSeenList"); if (!el) return;
+    el.textContent = rows.length ? "Set af ejeren: " + rows.slice(0, 10).map((r) => new Date(r.at).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })).join(", ") : "Ejeren har ikke set dine data.";
+  }).catch(() => { const el = $("#accSeenList"); if (el) el.textContent = ""; });
 }
 
 async function loadPlatform() {

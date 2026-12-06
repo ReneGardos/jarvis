@@ -5,7 +5,7 @@ import { $, $$, esc, toast } from "./core.js";
 import * as acc from "./account.js";
 
 const STATUS = { active: ["Aktiv", "ok"], pending: ["Afventer", "warn"], suspended: ["Spærret", "bad"] };
-let el, me, list = [], view = null; // view: null (liste) | "new" | bruger-id | { created/reset-info }
+let el, me, list = [], view = null; // view: null (liste) | "new" | bruger-id | { created/reset-info } | { data }
 
 export function mountUsers(target, user) {
   el = target; me = user; view = null;
@@ -26,7 +26,7 @@ const appUrl = () => location.origin + location.pathname.replace(/index\.html$/,
 function draw() {
   if (!el?.isConnected) return;
   if (view === "new") return drawNew();
-  if (view && typeof view === "object") return drawCredentials(view);
+  if (view && typeof view === "object") return view.data ? drawData(view) : drawCredentials(view);
   if (view) { const u = list.find((x) => x.id === view); if (u) return drawEdit(u); view = null; }
   const order = { pending: 0, active: 1, suspended: 2 };
   const rows = [...list].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || String(a.name).localeCompare(String(b.name), "da"));
@@ -98,6 +98,7 @@ function drawEdit(u) {
       <div class="bad-t" id="auErr" role="alert"></div>
     </form>
     <div class="row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+      ${isOwner ? `<button class="btn sm" id="auData">Se data</button>` : ""}
       <button class="btn sub sm" id="auReset">Ny adgangskode</button>
       ${isOwner ? `<button class="btn ghost sm bad-t" id="auDel">Slet bruger</button>` : ""}
     </div>`;
@@ -113,6 +114,11 @@ function drawEdit(u) {
     try { await acc.admin.update(u.id, patch); toast("Gemt"); view = null; load(); }
     catch (x) { $("#auErr", el).textContent = x.message; }
   };
+  $("#auData", el) && ($("#auData", el).onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = "Henter…";
+    try { view = { data: acc.summarizeUserData(await acc.admin.data(u.id)), user: u }; draw(); }
+    catch (x) { toast(x.message, 5000); e.target.disabled = false; e.target.textContent = "Se data"; }
+  });
   $("#auReset", el).onclick = async () => {
     if (!confirm(`Lav en ny adgangskode til ${u.name || u.email}? Brugeren logges ud på alle enheder.`)) return;
     const pw = acc.tempPassword();
@@ -128,8 +134,42 @@ function drawEdit(u) {
   });
 }
 
+const when = (t) => t ? new Date(typeof t === "number" ? t : Date.parse(t)).toLocaleString("da-DK", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+const short = (v, n = 160) => { const t = typeof v === "string" ? v : JSON.stringify(v); return t.length > n ? t.slice(0, n) + "…" : t; };
+
+function itemTitle(key, it) {
+  if (key === "conversations") return it.title || "Samtale";
+  if (key === "memories") return it.content || "";
+  if (key === "profile") return [it.navn, it.firma].filter(Boolean).join(" · ") || "Profil";
+  return it.title || it.name || it.navn || it.content || it.text || it.id || "";
+}
+function itemSub(key, it) {
+  if (key === "conversations") return `${(it.messages || []).filter((m) => m.role === "user" || m.role === "assistant").length} beskeder · ${when(it.createdAt)}`;
+  if (key === "tasks") return [it.done ? "Færdig" : "Åben", it.due ? "frist " + when(it.due) : ""].filter(Boolean).join(" · ");
+  if (key === "profile") return it.om || "";
+  return when(it.createdAt || it.updatedAt);
+}
+
+function drawData({ data, user }) {
+  const { sections, server } = data;
+  el.innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div><b>${esc(user.name || user.email)}s data</b><div class="sub muted" style="font-size:12px">Kun til læsning. Visningen er logget, og brugeren kan se, at du har kigget.</div></div>
+      <button class="btn ghost sm" id="auBack">Tilbage</button></div>
+    ${sections.length ? sections.map((s) => `<details class="au-sec" style="border-top:1px solid var(--line);padding:10px 0">
+      <summary style="cursor:pointer"><b>${esc(s.label)}</b> <span class="badge">${s.items.length}</span></summary>
+      ${s.items.slice(0, 200).map((it, i) => `<div class="item" style="padding:9px 0">
+        <div class="body"><div>${esc(short(itemTitle(s.key, it), 200))}</div><div class="sub">${esc(short(itemSub(s.key, it), 200))}</div>
+        ${s.key === "conversations" ? `<details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Vis samtalen</summary>
+          ${(it.messages || []).filter((m) => (m.role === "user" || m.role === "assistant") && m.content).map((m) => `<div style="margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--panel2);font-size:13.5px"><div class="sub">${m.role === "user" ? esc(user.name || "Bruger") : "Assistent"} · ${esc(when(m.ts))}</div><div style="white-space:pre-wrap">${esc(short(m.content, 4000))}</div></div>`).join("")}</details>` : ""}</div></div>`).join("")}
+      ${s.items.length > 200 ? `<div class="muted" style="font-size:12px">… og ${s.items.length - 200} flere</div>` : ""}
+    </details>`).join("") : `<div class="empty">Brugeren har ikke synkroniseret noget endnu. Data kommer hertil, når brugeren er logget ind i appen.</div>`}
+    ${server.length ? `<div class="sub muted" style="margin-top:10px;font-size:12px">På serveren: ${server.map((x) => `${esc(x.table)} (${x.count})`).join(", ")}</div>` : ""}`;
+  $("#auBack", el).onclick = () => { view = user.id; draw(); };
+}
+
 function drawCredentials(info) {
-  const text = `Din Jarvis er klar.\n\nÅbn: ${appUrl()}\nGå til Konto og log ind.\nE-mail: ${info.email}\nAdgangskode: ${info.password}\n\nSkift adgangskoden, når du er logget ind.`;
+  const text = `Din Jarvis er klar.\n\nÅbn: ${appUrl()}\nLog ind med\nE-mail: ${info.email}\nAdgangskode: ${info.password}\n\nSkift adgangskoden under Konto, når du er logget ind. Bemærk: ejeren af denne Jarvis kan se dine data.`;
   el.innerHTML = `
     <div class="okbox"><b>${esc(info.title)}</b>
       <div style="margin-top:6px">Adgangskoden vises kun nu. Send loginoplysningerne til brugeren:</div>

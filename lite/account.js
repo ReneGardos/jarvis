@@ -40,7 +40,10 @@ function remember(tok, user) {
 export const deviceAccount = () => ls.get(DEVICE_KEY);
 /** Er enheden fri til denne konto? (Ingen ejer endnu, eller samme konto.) Ren funktion – testes i node. */
 export const deviceFreeFor = (userId, bound = deviceAccount()) => !bound || String(bound) === String(userId);
-export function forget() { ls.del(TOKEN_KEY); ls.del(USER_KEY); }
+export function forget() {
+  ls.del(TOKEN_KEY); ls.del(USER_KEY);
+  try { globalThis.dispatchEvent?.(new Event("jarvis:loggedout")); } catch {}
+}
 
 /** Oversætter et fejlsvar til en ærlig, forståelig dansk besked. */
 export function friendlyError(status, body) {
@@ -184,7 +187,26 @@ export const admin = {
   update: (id, patch) => api(`/api/admin/users/${id}`, { method: "PATCH", body: patch }),
   resetPassword: (id, newPassword) => api(`/api/admin/users/${id}/reset-password`, { method: "POST", body: { new_password: newPassword } }),
   remove: (id) => api(`/api/admin/users/${id}`, { method: "DELETE" }),
+  data: (id) => api(`/api/admin/users/${id}/data`, { timeoutMs: 60000 }),   // kun ejeren; logges og kan ses af brugeren
 };
+/** Hvornår ejeren har set mine data (åbenhed over for brugeren). */
+export const dataAccess = () => api("/api/auth/data-access");
+
+/** Gør en brugers dataeksport læsbar: samlinger fra appen (synkroniseret) + serverens egne tabeller. Ren funktion. */
+export const DATA_LABEL = { conversations: "Samtaler", tasks: "Opgaver", memories: "Minder", knowledge: "Viden", projects: "Kodeprojekter",
+  folders: "Mapper", cadProjects: "Tegninger", runs: "Manager-kørsler", meetings: "Møder", bills: "Regninger", profile: "Profil",
+  "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Firma-opgaver", "business.invoices": "Fakturaer",
+  "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
+export function summarizeUserData(exp) {
+  const d = exp?.data || {};
+  const app = {};
+  for (const doc of d.sync_docs || []) app[doc.collection] = (doc.data || []).filter(Boolean);
+  const server = Object.entries(d).filter(([t, rows]) => t !== "sync_docs" && rows?.length).map(([t, rows]) => ({ table: t, count: rows.length }));
+  const sections = Object.entries(app).filter(([, items]) => items.length)
+    .sort(([a], [b]) => (a === "conversations" ? -1 : b === "conversations" ? 1 : 0))
+    .map(([key, items]) => ({ key, label: DATA_LABEL[key] || key, items }));
+  return { account: exp?.account || {}, sections, server };
+}
 
 /** Midlertidig adgangskode til nye brugere: 16 tegn uden forvekslelige tegn (0/O, 1/l/I), grupperet for at kunne læses op. */
 export function tempPassword(rand = (n) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }) {

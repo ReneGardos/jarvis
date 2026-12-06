@@ -1,8 +1,10 @@
 """Brugeradministration (super-admin: alle; org-admin: egen organisation).
 
 Reglerne håndhæves af app/services/accounts.check_admin_change. Admin-ruter arbejder på tværs af brugere og bruger
-derfor system_session – men kun til tabeller uden brugerdata (users, organizations, auth_sessions). Admins kan
-ALDRIG læse andre brugeres samtaler, hukommelse eller dokumenter via disse ruter.
+derfor system_session – men kun til tabeller uden brugerdata (users, organizations, auth_sessions).
+Undtagelse: ejeren (super_admin) kan LÆSE en brugers data via GET /users/{id}/data. Det sker gennem brugerens egen
+tenant-session (kun læsning), hver visning logges som `admin.data_viewed`, og brugeren kan se loggen
+(GET /api/auth/data-access). Org-admins kan aldrig læse andres data.
 """
 from __future__ import annotations
 
@@ -146,6 +148,20 @@ async def admin_reset_password(uid: int, body: ResetPasswordIn, me: User = Depen
         await db.execute(update(AuthSession).where(AuthSession.user_id == u.id).values(revoked=True))
         await audit(db, f"admin:{me.id}", "admin.password_reset", u.email, user_id=me.id)
         return {"ok": True}
+
+
+@router.get("/users/{uid}/data", summary="Læs en brugers data (kun ejeren; logges og kan ses af brugeren)")
+async def admin_view_user_data(uid: int, me: User = Depends(require_role("super_admin"))):
+    from app.api.routes.auth import collect_user_data
+    async with system_session(SessionLocal) as db:
+        u = await db.get(User, uid)
+        if not u:
+            raise HTTPException(404, "Brugeren findes ikke")
+        await audit(db, f"admin:{me.id}", "admin.data_viewed", u.email, details={"user_id": uid}, user_id=me.id)
+    async with user_session(SessionLocal, uid) as udb:
+        data = await collect_user_data(udb, u)
+        await udb.rollback()   # kun læsning
+    return data
 
 
 @router.delete("/users/{uid}", summary="Slet en bruger og ALLE brugerens data permanent (kun ejeren)")
