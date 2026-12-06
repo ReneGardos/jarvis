@@ -126,3 +126,15 @@ test("chat: agent-handlinger går til serveren", async () => {
   r = await runControl({ tool: "approval_decide", id: 3, svar: "nej" }, deps);
   assert.ok(r.ok && /afvist/.test(r.text)); assert.ok(calls.some((c) => c[1] === "/api/approvals/3/reject"));
 });
+
+test("Agent-HQ: graf over 14 dage og trin i klart sprog", async () => {
+  const { sparkBars, stepText } = await import("../company.js");
+  const h = Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, "0")}`, jobs: i % 4, done: i % 2 }));
+  const svg = sparkBars(h);
+  assert.equal((svg.match(/class="sb-all"/g) || []).length, 14);
+  assert.match(svg, /2026-12-04: 3 opgaver, 1 færdige/);
+  assert.equal(sparkBars([]), "");
+  assert.equal(stepText({ tool: "team_ask", args: { spørgsmål: [{ agent: "bogholder" }, { agent: "salg" }] }, ok: true }), "Spurgte kolleger: bogholder, salg");
+  assert.equal(stepText({ tool: "mail_send", ok: true, approval: 4 }), "Sendte mail – venter på dit ja");
+  assert.equal(stepText({ kind: "plan", plan: ["A", "B"] }), "Plan: A → B");
+});

@@ -88,3 +88,32 @@ export function suggestHires(vacant = [], signals = []) {
   const want = new Set(signals.map((s) => s.dept));
   return [...vacant].sort((a, b) => (want.has(b.key) ? 1 : 0) - (want.has(a.key) ? 1 : 0) || (a.key === "direktor" ? -1 : 0));
 }
+
+/** Søjlegraf (SVG) over opgaver pr. dag – færdige i fuld farve, resten dæmpet. Ren funktion. */
+export function sparkBars(history = [], w = 600, h = 70) {
+  if (!history.length) return "";
+  const max = Math.max(1, ...history.map((d) => d.jobs || 0)), bw = w / history.length;
+  const bar = (d, i) => {
+    const all = Math.round(((d.jobs || 0) / max) * (h - 14)), done = Math.round(((d.done || 0) / max) * (h - 14));
+    const x = (i * bw + 2).toFixed(1), wd = Math.max(2, bw - 4).toFixed(1);
+    return `<g><title>${d.date}: ${d.jobs || 0} opgaver, ${d.done || 0} færdige</title>`
+      + `<rect x="${x}" y="${h - 12 - all}" width="${wd}" height="${Math.max(all, 1)}" rx="2" class="sb-all"/>`
+      + `<rect x="${x}" y="${h - 12 - done}" width="${wd}" height="${done}" rx="2" class="sb-done"/></g>`;
+  };
+  const label = (i) => `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${h - 1}" text-anchor="middle" class="sb-lbl">${history[i].date.slice(8)}</text>`;
+  return `<svg class="sparkbars" viewBox="0 0 ${w} ${h}" role="img" aria-label="Opgaver de sidste ${history.length} dage">${history.map(bar).join("")}${[0, Math.floor(history.length / 2), history.length - 1].map(label).join("")}</svg>`;
+}
+
+/** Kort, menneskelig tekst for et trin i et agent-job. Ren funktion. */
+export function stepText(s) {
+  if (s.kind === "plan") return `Plan: ${(s.plan || []).join(" → ")}`;
+  if (s.kind === "steer") return `Du styrede: ${s.note || ""}`;
+  const names = { team_ask: "Spurgte kolleger", team_delegate: "Uddelegerede", board_post: "Skrev på tavlen", board_read: "Læste tavlen",
+    business_overview: "Hentede tal fra Firma", signals_list: "Tjekkede signaler", bills_list: "Så regninger", bill_add: "Lagde regning ind",
+    mail_inbox: "Læste indbakke", mail_read: "Læste mail", mail_send: "Sendte mail", sms_read: "Læste SMS", sms_send: "Sendte SMS",
+    eboks_list: "Tjekkede e-Boks", web_search: "Søgte på nettet", fetch_url: "Læste side", task_create: "Oprettede opgave", task_list: "Så opgaver",
+    calendar_list: "Så kalender", calendar_create: "Lavede aftale", document_create: "Skrev dokument", notify_user: "Gav dig besked",
+    company_status: "Så firmaet", memory_search: "Søgte i hukommelsen", current_time: "Tjekkede tiden" };
+  const who = s.tool === "team_ask" ? (s.args?.spørgsmål || []).map((q) => q.agent).join(", ") : s.tool === "team_delegate" ? s.args?.agent : "";
+  return `${names[s.tool] || s.tool}${who ? `: ${who}` : ""}${s.approval ? " – venter på dit ja" : s.ok === false ? " – fejlede" : ""}`;
+}

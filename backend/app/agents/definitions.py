@@ -136,6 +136,12 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
               "calendar_create", "task_list", "task_create", "notify_user", "memory_search", "current_time"], icon="calendar", max_steps=10, routable=False),
 ]}
 
+TEAM_TOOLS = ["team_ask", "team_delegate", "board_read", "board_post", "team_status"]
+for _a in AGENTS.values():
+    if not _a.routable:                     # firma-agenterne: samarbejde + flere trin
+        _a.tools = list(dict.fromkeys([*_a.tools, *TEAM_TOOLS]))
+        _a.max_steps = max(_a.max_steps, 10)
+
 ORCHESTRATOR_PROMPT = """Du er hovedassistenten Jarvis og fordeler opgaver til specialiserede agenter.
 Agenter:
 {agents}

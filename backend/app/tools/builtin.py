@@ -331,10 +331,16 @@ async def _team_delegate(ctx: ToolContext, a: dict):
     open_n = len((await ctx.db.scalars(select(Job.id).where(Job.custom_agent_id == m.id, Job.status == "queued"))).all())
     if open_n >= 5:
         return {"error": f"{m.name} har allerede {open_n} opgaver i kø"}
+    depth = int(ctx.db.info.get("delegation_depth") or 0) + 1
+    if depth > 3:
+        return {"error": "Uddelegeringskæden er for lang – løs det selv eller spørg René"}
+    me = ctx.db.info.get("custom_agent_id")
+    if me and me == m.id:
+        return {"error": "Du kan ikke uddelegere til dig selv"}
     lim = await jobs.limits_for(ctx.db, m.base_agent)
+    entry = {"to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}", "depth": depth, **({"from_agent": me} if me else {})}
     j = Job(goal=goal[:8000], agent=m.base_agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts, qa=lim.qa, steps=[],
-            log=[{"to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}"}], pending_approvals=[], custom_agent_id=m.id,
-            guidance=[], guidance_applied=0)
+            log=[entry], pending_approvals=[], custom_agent_id=m.id, guidance=[], guidance_applied=0)
     ctx.db.add(j)
     await ctx.db.flush()
     return {"queued": True, "job_id": j.id, "agent": m.name}
