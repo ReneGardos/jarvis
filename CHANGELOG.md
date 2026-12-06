@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.7.1 – Tale virker på iPhone (app v84)
+
+- **Rettet:** På iPhone startede lydmåleren "sovende", fordi den blev oprettet efter mikrofon-tilladelsen og ikke i selve trykket. Den hørte kun stilhed og vidste aldrig, hvornår du talte færdig. I 4.7 blev lyden så slet ikke sendt. Nu oprettes måleren og oplæsningen i selve trykket.
+- Hvis måleren alligevel ikke virker, sender Jarvis efter højst 8 sekunder, og siden siger "Tal nu – tryk på kuglen, når du er færdig".
+- **Tryk på kuglen, mens Jarvis lytter = send nu.** Stop-knappen stopper samtalen.
+- Fejl fra talegenkendelsen står nu på skærmen, fx "Talegenkendelsen fejlede: …" eller "Jeg hørte ikke noget", i stedet for at forsvinde.
+- Tale-siden viser versionen (4.7.1 / app v84), så du kan se, om telefonen har den nye version.
+
 ## 4.7 – Tale: forstår dansk langt bedre og starter med dagens overblik (app v82)
 
 - **Dagens overblik, når du starter talefunktionen:** Jarvis læser op, hvad du skal forholde dig til i dag:
