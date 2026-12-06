@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.2.1 – Forbind GitHub med ét tryk fra appen (app v111)
+
+- Udvikling viser nu **Forbind GitHub** i stedet for en vejledning om tokens. Jarvis opretter sin egen GitHub-app (GitHubs manifest-flow): du trykker på knappen og godkender to gange på GitHub ("Create GitHub App" og "Install" på `ReneGardos/jarvis`). Så kan Jarvis gemme ændringer i sin egen kode.
+- Serveren gemmer appens nøgle krypteret og laver selv adgangsnøgler, der kun gælder 1 time. Appen har adgang til kode, pull requests, kommentarer og testresultater, men **ikke** til workflows eller indstillinger. Et personligt token virker stadig som reserve.
+- `GET/POST /api/github/{start,status,disconnect}` (kun ejeren). GitHubs tilbagekald `/api/github/created` (engangskode, udløber efter 1 time) og `/api/github/installed` (installationen tjekkes mod appens egen nøgle).
+- Tests: 5 nye servertests (manifest, JWT, hele flowet, genbrug af engangskode, fremmed installation, udløb). Browsertesten af Udvikling dækker nu Forbind GitHub, og Send er spærret, indtil GitHub er forbundet.
+
 ## Tale 7.0 – opkalds-tilstand som ChatGPT's stemmesamtale (app v111)
 
 - **Mikrofonen holdes åben under hele samtalen**, og Jarvis' svar spilles som lyd imens, på samme måde som stemmesamtaler i browseren normalt virker. Før blev mikrofonen lukket og åbnet for hvert svar, og iPhone nåede ikke at skifte lyd-tilstand, så svaret "blev afspillet" uden at kunne høres. Kan slås fra under "Indstillinger og test" (Opkalds-tilstand).
@@ -72,7 +79,7 @@ Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og ret
 - **"Tal"-knap nederst til højre på computer**, så du altid kan trykke og snakke. Den er skjult på tale-siden og når en side er åben i Studio, og på chatsiden ligger den over skrivefeltet.
 - Ny browsertest `cores_ui.py` (computer og telefon) og ny app-test.
 
-## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v98)
+## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v112)
 
 - **Udviklingsvinduet** (Mere → System → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
 - **Sådan arbejder Jarvis, som Claude gør:** den ser hele filtræet, planlægger og vælger de filer den skal læse, laver præcise søg/erstat-rettelser (eller nye filer), og retter sig selv, hvis en rettelse ikke passer i koden. Python og JSON syntakstjekkes før commit. Cache-versionen i `sw.js` hæves automatisk, og nye filer kommer med i appen. Med en Claude-nøgle bruges Claude Sonnet til koden, ellers den stærkeste Groq-model.

@@ -4,8 +4,13 @@ import json
 
 import pytest
 
+from app.services import github_app as gha
 from app.services import selfdev as sd
 from app.services.appbuilder import AppError
+
+
+async def no_app(db):
+    return ""
 
 
 # ------------------------------------------------------------------ rene funktioner
@@ -257,6 +262,7 @@ def fake(monkeypatch):
     async def secret(db, name):
         return {"github_token": "ghp_test"}.get(name, "")
     monkeypatch.setattr(sd, "secret", secret)
+    monkeypatch.setattr(gha, "installation_token", no_app)
 
     async def model(db):
         return Spec()
@@ -396,5 +402,22 @@ async def test_missing_token_is_friendly(monkeypatch):
     async def secret(db, name):
         return ""
     monkeypatch.setattr(sd, "secret", secret)
-    with pytest.raises(AppError, match="GitHub-nøgle"):
+    monkeypatch.setattr(gha, "installation_token", no_app)
+    with pytest.raises(AppError, match="Forbind GitHub"):
         await sd.list_sessions(None)
+
+
+@pytest.mark.asyncio
+async def test_github_app_token_is_preferred(fake, monkeypatch):
+    seen = []
+
+    def init(self, token, transport=None):
+        seen.append(token)
+        self._login = None
+    monkeypatch.setattr(sd.DevGitHub, "__init__", init)
+
+    async def app_token(db):
+        return "ghs_app"
+    monkeypatch.setattr(gha, "installation_token", app_token)
+    fake.repos[J]["meta"].pop("permissions")          # app-nøgler viser ikke permissions
+    assert (await sd.list_sessions(None))["sessions"] == [] and seen == ["ghs_app"]

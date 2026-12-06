@@ -190,6 +190,13 @@ export const selfdev = {
   close: (branch) => api("/api/selfdev/close", { method: "POST", body: { branch } }),
 };
 
+// Jarvis' egen GitHub-app: forbindes med ét tryk fra Udvikling (ingen tokens at kopiere)
+export const github = {
+  start: () => api("/api/github/start", { method: "POST", body: {} }),
+  status: () => api("/api/github/status"),
+  disconnect: () => api("/api/github/disconnect", { method: "POST", body: {} }),
+};
+
 export const KEY_PROVIDERS = [
   ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
   ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
