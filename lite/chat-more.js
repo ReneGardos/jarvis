@@ -35,11 +35,15 @@ export const MORE_ACTIONS = {
   bill_list: { label: "Regninger", auto: true },
   bill_paid: { label: "Regning betalt", auto: false },
   eboks_check: { label: "e-Boks", auto: true, server: true },
+  doc_create: { label: "Lav dokument", auto: true },
+  doc_list: { label: "Dokumenter", auto: true },
+  improve_method: { label: "Find en bedre måde", auto: true },
+  lesson_save: { label: "Lær af feedback", auto: true },
   sms_read: { label: "Læs SMS", auto: true, server: true },
   sms_send: { label: "Send SMS", auto: false, server: true },
 };
 
-export const MORE_PAGES = { dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
+export const MORE_PAGES = { docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
   company: "Agent-HQ", bills: "Regninger" };
 
 export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
@@ -53,12 +57,15 @@ Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"to
 {"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
 Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
+Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
+Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)`;
 
 export const MORE_GROUPS = [
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
   [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
+  [/doc_create|doc_list/, "dok"], [/improve_method|lesson_save/, "laering"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
 ];
 export const MORE_WORDS = {
@@ -71,6 +78,8 @@ export const MORE_WORDS = {
   system: /tema|udseende|mørk|farve|guld|bevægelse|github|forbedring|backup|eksport|mine sider/i,
   agenter: /agent|afdeling|ansæt|direktør|bogholder|sælger|salgschef|marketing|kundeservice|hr\b|jura|sekretær|team|godkend|venter på|rutine|autonom|hq|firmaet selv|proaktiv/i,
   regninger: /regning|betal|e-?boks|forfald|opkrævning|indbetalingskort|fi-kode|\+71/i,
+  dok: /guide|vejledning|manual|tjekliste|opskrift|\bbog\b|e-?bog|kapitl|salgsopstilling|annonce|oplæg|præsentation|pitch|tilbud|rapport|analyse|notat|dokument|pdf|print|udskriv|brochure|folder|mappe/i,
+  laering: /bedre måde|ny måde|nye måder|smartere|hurtigere måde|nemmere måde|optimer|effektivis|forbedr|i stedet for|det virkede|virkede ikke|gik (godt|skidt|galt)|fremover|næste gang|lær af|feedback|erfaring/i,
   sms: /sms|imessage|beskeder|tekstbesked/i,
 };
 
@@ -88,6 +97,10 @@ export function describeMore(a) {
     case "shortcut_create": return `“${a.trigger}” → ${(a.trin || []).join(" · ")}`;
     case "code_build": return String(a.opgave || "").slice(0, 80);
     case "self_improve": return String(a.opgave || "").slice(0, 120);
+    case "doc_create": return `${a.type || "dokument"}: ${String(a.titel || a.title || "").slice(0, 80)}`;
+    case "doc_list": return a.q || "alle";
+    case "improve_method": return String(a.emne || "").slice(0, 100);
+    case "lesson_save": return String(a.laering || "").slice(0, 100);
     case "look_set": return [a.tema, a.bevaegelse].filter(Boolean).join(" · ");
     case "github_scout": return a.emner || "AI-assistenter";
     case "company_hire": return a.poster === "alle" || !a.poster ? "hele firmaet" : [].concat(a.poster).map((k) => BY_KEY[k]?.name || k).join(", ");
@@ -315,6 +328,31 @@ export async function runMore(a, deps) {
       const r = await onMac(deps, "sms_read", { limit: +a.antal || 15, ...(a.kontakt ? { contact: String(a.kontakt) } : {}), ...(a.ulaest ? { unread: "true" } : {}) });
       const ms = r.messages || [];
       return { ok: true, text: ms.length ? ms.map((m) => `${m.at} ${m.from_me ? "Dig" : m.contact}: ${String(m.text).slice(0, 200)}`).join("\n") : "Ingen beskeder." };
+    }
+    case "doc_create": {
+      if (!deps.generate) return { ok: false, text: "Ingen AI-model tilgængelig" };
+      if (!String(a.titel || a.title || a.brief || "").trim()) return { ok: false, text: "Hvad skal dokumentet handle om?" };
+      const D = await import("./docs-ui.js");
+      const doc = await D.createDoc(a, { photos: deps.photos ? deps.photos() : [] });
+      const missing = JSON.stringify(doc.sections).match(/\[udfyld[^\]]*\]/g) || [];
+      return { ok: true, doc: doc.id, text: `${doc.title} er klar.${missing.length ? ` ${missing.length} sted${missing.length > 1 ? "er" : ""} mangler oplysninger fra dig (markeret med [udfyld …]).` : ""}` };
+    }
+    case "doc_list": {
+      const q = norm(a.q);
+      const list = (state.docs || []).filter((d) => !q || norm(`${d.title} ${d.type} ${d.folder}`).includes(q)).slice(0, 12);
+      return { ok: true, docs: list.map((d) => d.id), text: list.length ? `${list.length} dokument${list.length > 1 ? "er" : ""}:` : "Ingen dokumenter endnu.", openPage: "docs" };
+    }
+    case "improve_method": {
+      if (!deps.generate) return { ok: false, text: "Ingen AI-model tilgængelig" };
+      if (!String(a.emne || "").trim()) return { ok: false, text: "Hvad vil du gerne gøre på en bedre måde?" };
+      const D = await import("./docs-ui.js");
+      const doc = await D.createMethod(a);
+      return { ok: true, doc: doc.id, text: `Jeg har sammenlignet ${doc.sections.filter((x) => x.kind === "text").length - 3} løsninger. Anbefaling: ${doc.method.valgt}. Prøv det i det små, og fortæl mig, hvordan det gik – så lærer jeg af det.` };
+    }
+    case "lesson_save": {
+      const D = await import("./docs-ui.js");
+      const k = D.saveLesson({ emne: a.emne, laering: a.laering });
+      return k ? { ok: true, text: "Det har jeg lært – jeg bruger det næste gang." } : { ok: false, text: "Hvad skal jeg lære af?" };
     }
     case "sms_send": {
       const to = String(a.to || "").trim(), text = String(a.text || "").trim();
