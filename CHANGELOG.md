@@ -1,5 +1,13 @@
 # Changelog
 
+## Ejendomsmappe, tilbygning og 3D-print (app v128)
+
+- **Ejendomsmappe under Bolig:** skriv en adresse → matrikel (matr.nr., ejerlav, BFE, grundareal og grundens omrids), BBR-bygninger (anvendelse, opført, arealer, etager, tag, ydervæg, varme, asbest-flag), lokalplan og byggeret (ledig m²), jordart og funderingsvurdering (GEUS), vejstøj (Miljøstyrelsen), jordforurening V1/V2 (Miljøportalen), handler på adressen, aktuel salgsopstilling, salg og annoncer i området (Boligsiden, uofficielt) – plus links til lokalplan-PDF, jordforureningsattest, BBR-meddelelse, tinglysning, energimærke, LER (kloak og ledninger), kommunens byggesagsarkiv (tegninger og kloaktegninger) og skråfotos. Røde flag og muligheder samles øverst. Ny route `GET /api/property/dossier?adresse=`.
+- **Byg huset i Tegning** ud fra BBR: grundplan med rumprogram skaleret til boligarealet, tagtype og hældning fra tagmaterialet, ydervæg fra facadematerialet og isoleringstykkelser efter opførelsesår (BR61 → BR18).
+- **Tilbygning (ny fane i Tegning):** vælg facade, bredde, dybde, placering og tag. Nye vægge tegnes røde, der laves gennembrydning med dør ind til huset, vinduer efter 10 %-reglen og eget tag i 3D. Tjek mod ledig byggeret, materialer og pris kun for tilbygningen.
+- **Opførelse:** ni faser fra byggetilladelse til færdigmelding med materialer pr. fase, arbejdstimer, dage, timepris og antal håndværkere, total ekskl./inkl. moms, tjeklister der kan krydses af, CSV og print.
+- **3D-print (ny side):** foto → relief eller lithophane, foto → silhuet (logo/tegning ekstruderes), foto → AI-model af genstanden (primitiver i mm), skabeloner (æske med låg, vinkelbeslag med skruehul, afstandsstykke, vægkrog, skilt) og huset fra Tegning i skala 1:N med bundplade. Binær STL, mål, volumen, gram, printtid og 3D-forhåndsvisning. Alle meshes testes for vandtæthed.
+
 ## Holo – holografisk HUD-tema (app v127)
 
 - **Nyt standardtema "Holo"** i stil med film-HUD'er: turkis glas med afskårne hjørner og lysende hjørnebeslag, svagt sekskantgitter og scanlinjer i baggrunden, monospace-tal med glød, kort nummereret "01 // I DAG", sekskantede ikoner, statuslinjen (JARVIS · Klar, agenter, online, ur) i toppen og kantede status-mærker. Slås til én gang; de andre temaer findes stadig under Indstillinger → Udseende. Scanlinjen står stille med "Rolig" bevægelse og "Reducer bevægelse".

@@ -333,7 +333,7 @@ export function renderBolig(host) {
   const s = S(), c = s.case || {};
   const on = isConnected();
   const sagTxt = c.adresse || s.adresse || (c.koebspris ? `${kr(c.koebspris)}, ${c.boligareal || "?"} m²` : "");
-  host.innerHTML = `<div class="card bl-ask"><h3 style="margin-top:0">Analysér en bolig</h3>
+  host.innerHTML = `<div id="blDossier"></div><div class="card bl-ask"><h3 style="margin-top:0">Analysér en bolig</h3>
       <p class="muted" style="font-size:12.5px">Indsæt annoncen, en adresse – eller skriv frit (“Vestergade 12, 8800 Viborg, 1,9 mio, 128 m², vil bygge 30 m² til”). Jarvis slår lokalplan og marked op, regner casen og finder dit maks. bud. Du kan også bare skrive det i chatten.</p>
       <textarea id="blAsk" rows="4" placeholder="Annonce, adresse eller spørgsmål…"></textarea>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" id="blAskGo" type="button">Analysér</button>
@@ -393,6 +393,7 @@ export function renderBolig(host) {
       syncCaseInputs();
     } catch (err) { $("#blAskOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
   };
+  import("./ejendom-ui.js").then((E) => { const h = $("#blDossier"); if (h) E.mountDossier(h); }).catch(() => {});
   $("#blAskGo").onclick = (e) => askGo(e.target);
   if (on) api("/api/property/comps/status").then((st) => { const el = $("#blDf"); if (!el) return;
     el.innerHTML = st.klar ? "✓ Naboernes faktiske salgspriser hentes automatisk fra Datafordeleren." : `Naboernes faktiske salgspriser: ikke sat op endnu. ${esc(st.vejledning)}`; }).catch(() => {});
