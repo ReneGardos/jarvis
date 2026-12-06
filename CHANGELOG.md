@@ -1,5 +1,11 @@
 # Changelog
 
+## Holo – holografisk HUD-tema (app v127)
+
+- **Nyt standardtema "Holo"** i stil med film-HUD'er: turkis glas med afskårne hjørner og lysende hjørnebeslag, svagt sekskantgitter og scanlinjer i baggrunden, monospace-tal med glød, kort nummereret "01 // I DAG", sekskantede ikoner, statuslinjen (JARVIS · Klar, agenter, online, ur) i toppen og kantede status-mærker. Slås til én gang; de andre temaer findes stadig under Indstillinger → Udseende. Scanlinjen står stille med "Rolig" bevægelse og "Reducer bevægelse".
+- **Tryk på et korts titel eller ikon** åbner menuen (redigér, bredde, flyt, slet med Fortryd) – ingen grund til at ramme den lille ⋯.
+- Telefon: status-mærker og statuslinje på én linje, man kan swipe i; "Tilføj kort/Tilpas" er flyttet til "+"-feltet og langt tryk.
+
 ## Overblik 4 – nyt, roligt design (app v127)
 
 - **Søgefelt øverst:** "Spørg Jarvis – eller skriv fx 'læg vejret på forsiden'". Kort-bestillinger udføres direkte på forsiden; alt andet går til chatten. Mikrofon-knap ved siden af.

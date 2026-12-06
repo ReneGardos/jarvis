@@ -436,6 +436,10 @@ function wire(l) {
   $("#dashAddTile")?.addEventListener("click", () => openCatalog(nav));
   $("#dashDone")?.addEventListener("click", () => { editing = false; redraw(); });
   $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
+  if (!editing) $$(".dash-panel > header", host).forEach((h) => {
+    const key = h.closest(".dash-panel")?.dataset.w, btn = h.querySelector("[data-menu]");
+    h.querySelectorAll("h2, .card-ic").forEach((el) => { el.style.cursor = "pointer"; el.title = "Tryk for at redigere, flytte eller slette"; el.onclick = (e) => { e.stopPropagation(); cardMenu(btn || h, key, l); }; });
+  });
   if (!editing) wireLongPress();
   $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
   $("#wlPick")?.addEventListener("click", () => openCatalog(nav));
