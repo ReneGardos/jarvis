@@ -128,3 +128,32 @@ test("chatten: naboernes salgspriser sættes ind i sagen", async () => {
   assert.ok(r.ok); assert.equal(state.settings.bolig.case.m2pris, Math.round(2100000 / 118));
   assert.match(r.text, /fortjeneste/);
 });
+
+import { bookmarklet, shortcutJs } from "../bolig.js";
+
+test("ét tryk fra boligportalen: bogmærket sender sidens tekst til ?bolig=", () => {
+  const b = bookmarklet("https://x.io/jarvis/");
+  let opened = "";
+  const fn = new Function("document", "location", "window", b.replace(/^javascript:/, ""));
+  fn({ querySelector: () => ({ innerText: "Kontantpris 2.495.000 kr\n\n\n\nBoligareal 132 m²" }), body: {} }, { href: "https://www.boligsiden.dk/adresse/x" }, { open: (u) => { opened = u; } });
+  assert.match(opened, /^https:\/\/x\.io\/jarvis\/\?bolig=/);
+  const txt = decodeURIComponent(opened.split("?bolig=")[1]);
+  assert.match(txt, /boligsiden\.dk[\s\S]*Kontantpris 2\.495\.000 kr\n\nBoligareal/);
+  assert.match(shortcutJs("https://x.io/"), /completion\('https:\/\/x\.io\/\?bolig='/);
+});
+
+test("boliganalyse bruger naboernes handler fra Datafordeleren", async () => {
+  state.settings.bolig = {};
+  const api = { get: async (p) => p.startsWith("/api/property/comps") ? { antal: 4, median_kr_m2: 24000, radius_m: 300, aar: 3, handler: [{ dato: "2026-05-01", pris: 2900000, m2: 120, kr_m2: 24167 }], kilde: "EJF" }
+    : { adresse: { adresse: "Hjallesevej 100, 5230 Odense M" }, byggeret: {}, marked: { ok: true, m2_pris: 21000, omraade: "Odense", kvartal: "2026K3", historik: [] }, links: {} } };
+  const r = await runControl({ tool: "property_analyze", annonce: "brugerens besked" }, { api, isConnected: () => true, userText: ANNONCE });
+  assert.equal(state.settings.bolig.case.m2pris, 24000);
+  assert.equal(state.settings.bolig.kilder.m2pris, "naboernes handler");
+  assert.match(r.text, /Naboernes handler \(300 m/);
+  assert.match(r.html, /handler i nærheden/);
+  const api409 = { get: async (p) => { if (p.startsWith("/api/property/comps")) throw new Error("Naboernes salgspriser kræver adgang til Datafordeleren"); return api.get("/x"); } };
+  state.settings.bolig = {};
+  const r2 = await runControl({ tool: "property_analyze", annonce: "brugerens besked" }, { api: api409, isConnected: () => true, userText: ANNONCE });
+  assert.match(r2.text, /Datafordeler-adgang mangler/);
+  assert.equal(state.settings.bolig.case.m2pris, 21000);
+});

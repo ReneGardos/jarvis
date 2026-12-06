@@ -533,6 +533,7 @@ const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|html?|css|p
 
 // Andre sider kan sende et spørgsmål til chatten: dispatchEvent(new CustomEvent("jarvis:ask", { detail: "…" }))
 let askQueue = null;
+const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|estate\.dk|danbolig\.dk|realmaeglerne\.dk|kontantpris|udbudspris/i;
 addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
   const conv = currentConv();
@@ -1430,8 +1431,11 @@ document.addEventListener("click", (e) => {
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = /voice/i.test(location.hash + location.search);
   const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve)$/) || [])[1];
-  if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
-  try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
+  const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
+  if (boligTxt) { history.replaceState(null, "", location.pathname); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Analysér denne bolig:\n${boligTxt.slice(0, 7000)}` })); }
+  else if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
+  if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { dropTempChats(); } catch {}
   try { startSync(); } catch (e) { console.warn("sync:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser

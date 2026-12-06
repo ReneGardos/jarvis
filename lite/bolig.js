@@ -189,7 +189,17 @@ export async function analyzeProperty(a = {}, deps = {}) {
     const omr = a.omraade || (adresse.match(/\d{4}\s+([^,]+)$/) || [])[1]?.replace(/\s+[NSVØC]$/, "") || "";
     if (omr) try { market = await deps.api.get(`/api/property/market?omraade=${encodeURIComponent(omr)}&kategori=${encodeURIComponent(kat)}`); } catch (e) { fejl.push("markedstal: " + e.message); }
   }
-  const m = mergeCase({ prev, input: a, listing, lookup, market, comps });
+  // Naboernes faktiske handler fra Datafordeleren (kun hvis brugeren ikke selv har givet en liste)
+  let dfComps = null;
+  if (online && adresse && !comps && !a.uden_opslag && !(first.kilder?.m2pris === "dig")) {
+    try { dfComps = await deps.api.get(`/api/property/comps?${new URLSearchParams({ adresse, radius: a.radius || 300 })}`); }
+    catch (e) {
+      const setup = /Datafordeler/i.test(e.message || "");
+      if (!setup) fejl.push("naboernes salgspriser: " + e.message);
+      else if (!s.dfNoted) { fejl.push("naboernes salgspriser – Datafordeler-adgang mangler (vejledning på Bolig-siden)"); s.dfNoted = true; }
+    }
+  }
+  const m = mergeCase({ prev, input: a, listing, lookup, market, comps: comps || (dfComps?.antal >= 3 ? dfComps : null) });
   if (!online && !m.sag.m2pris) fejl.push("log ind under Konto for markedstal og lokalplan");
   let deal = null, bud = null, udenTilbyg = null;
   if (!m.mangler.length) {
@@ -213,7 +223,16 @@ export async function analyzeProperty(a = {}, deps = {}) {
   if (lookup?.byggeret?.bebygpct != null) lines.push(`Byggeret: ${lookup.byggeret.bebygpct} % (${lookup.byggeret.kilde})${lookup.byggeret.rest_m2 != null ? `, ca. ${lookup.byggeret.rest_m2} m² kan bygges til` : ""}${lookup.plan?.lokalplan ? `, lokalplan ${lookup.plan.lokalplan.nr}` : ""}.`);
   if (m.antagelser.length) lines.push("Antaget: " + m.antagelser.join("; ") + ".");
   if (fejl.length) lines.push("Kunne ikke: " + fejl.join("; ") + ".");
-  return { ok: true, text: lines.join("\n"), html: analysisHtml({ m, deal, bud, udenTilbyg, lookup, market, comps, maal: a.maal_margin || 15 }), openPage: "bolig" };
+  if (dfComps?.antal) lines.splice(1, 0, `Naboernes handler (${dfComps.radius_m} m, ${dfComps.aar} år): ${dfComps.median_kr_m2.toLocaleString("da-DK")} kr/m², median af ${dfComps.antal}.`);
+  return { ok: true, text: lines.join("\n"), html: analysisHtml({ m, deal, bud, udenTilbyg, lookup, market, comps: comps || dfComps, maal: a.maal_margin || 15 }), openPage: "bolig" };
+}
+
+export function compsTable(c) {
+  const rows = (c?.handler || []).filter((h) => h.dato).slice(0, 10);
+  if (!rows.length) return "";
+  return `<details><summary>${rows.length} handler i nærheden</summary><div class="bl-table-wrap"><table class="bl-table"><thead><tr><th>Solgt</th><th>Pris</th><th>m²</th><th>kr/m²</th></tr></thead><tbody>
+    ${rows.map((h) => `<tr><td>${esc(h.dato)}${h.adresse ? `<small>${esc(h.adresse)}</small>` : ""}</td><td>${kr(h.pris).replace(" kr", "")}</td><td>${h.m2 || "–"}</td><td>${h.kr_m2 ? kr(h.kr_m2).replace(" kr", "") : "–"}</td></tr>`).join("")}
+    </tbody></table></div><p class="muted bl-src">${esc(c.kilde || "")}</p></details>`;
 }
 
 export function analysisHtml({ m, deal, bud, udenTilbyg, lookup, market, comps, maal = 15 }) {
@@ -223,7 +242,7 @@ export function analysisHtml({ m, deal, bud, udenTilbyg, lookup, market, comps, 
       ${m.sag.koebspris ? `<div><b>${kr(m.sag.koebspris)}</b><small>Udbudspris</small></div>` : ""}
       ${udenTilbyg ? `<div><b>${kr(udenTilbyg.fortjeneste)}</b><small>Uden tilbygning</small></div>` : ""}</div>` : ""}
     ${deal ? dealHtml(deal) : `<p class="muted">Mangler ${esc(m.mangler.join(", "))}.</p>`}
-    ${comps?.antal ? `<p style="font-size:13px">Naboernes handler: <b>${kr(comps.median_kr_m2)}/m²</b> (median af ${comps.antal})</p>` : ""}
+    ${comps?.antal ? `<p style="font-size:13px">Naboernes handler: <b>${kr(comps.median_kr_m2)}/m²</b> (median af ${comps.antal})</p>${compsTable(comps)}` : ""}
     ${lookup ? `<details><summary>Byggeret, lokalplan og marked</summary>${lookupHtml(lookup)}</details>` : market ? `<details><summary>Markedet i ${esc(market.omraade)}</summary>${marketHtml(market)}</details>` : ""}
     ${src ? `<p class="muted" style="font-size:11.5px">Tal fra – ${src}</p>` : ""}`;
 }
@@ -300,6 +319,13 @@ export function dealHtml(d) {
     <p class="muted" style="font-size:12px">${esc(d.skat)} Tinglysning: 1.850 kr + 0,6 % (skøde) og 1.825 kr + 1,25 % (pant). Byggepris fra ca. 25.000 kr/m² inkl. moms for tilbygning – indhent tilbud. Jeg er ikke rådgiver; brug tallene som overslag.</p>`;
 }
 
+// ---------------- Ét tryk fra boligportalen ----------------
+const appUrl = () => (typeof location !== "undefined" ? location.origin + location.pathname.replace(/[^/]*$/, "") : "https://renegardos.github.io/jarvis/");
+/** JavaScript der læser den side brugeren ser (kun tekst, max ~6.500 tegn). Ren funktion. */
+export const PAGE_GRAB = `var m=document.querySelector('main')||document.body;var t=(m.innerText||'').replace(/\\n{3,}/g,'\\n\\n').slice(0,6500);`;
+export const bookmarklet = (url = appUrl()) => `javascript:(()=>{${PAGE_GRAB}window.open('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t))})()`;
+export const shortcutJs = (url = appUrl()) => `${PAGE_GRAB}completion('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t));`;
+
 // ---------------- Siden ----------------
 const S = () => (state.settings.bolig ||= {});
 
@@ -314,7 +340,18 @@ export function renderBolig(host) {
         <button class="btn sub sm" id="blAskChat" type="button">Spørg Jarvis i chatten</button>
         ${sagTxt ? `<button class="btn ghost sm" id="blNew" type="button">Ny bolig</button>` : ""}</div>
       ${sagTxt ? `<p class="muted" style="font-size:12px;margin:8px 0 0">Aktiv sag: <b>${esc(sagTxt)}</b>${s.last ? ` – ${esc(s.last)}` : ""}</p>` : ""}
-      <div id="blAskOut" style="margin-top:10px"></div></div>
+      <div id="blAskOut" style="margin-top:10px"></div>
+      <p id="blDf" class="muted" style="font-size:12px;margin:8px 0 0"></p>
+      <details class="bl-send"><summary>Send en bolig fra Boligsiden, Boliga m.fl. med ét tryk</summary>
+        <p style="font-size:13px">Boligportalerne må ikke hentes automatisk af Jarvis' server. I stedet sender <b>din egen browser</b> den side, du kigger på, til Jarvis – lige så lovligt som at kopiere teksten, bare med ét tryk.</p>
+        <p style="font-size:13px"><b>Computer (Safari/Chrome):</b> Lav et bogmærke, og indsæt koden herunder som adresse. Tryk på bogmærket, når du står på en bolig.</p>
+        <textarea id="blBm" rows="3" readonly style="font:12px var(--mono, monospace)">${esc(bookmarklet())}</textarea>
+        <button class="btn sub sm" id="blBmCopy" type="button">Kopiér bogmærke-koden</button>
+        <p style="font-size:13px;margin-top:10px"><b>iPhone:</b> Åbn Genveje → ny genvej → <i>Vis i delingsark</i> (input: Safari-websider) → handlingen <i>Kør JavaScript på webside</i> med koden herunder → <i>Åbn URL'er</i> med resultatet. Navngiv den "Send til Jarvis". Del derefter en bolig fra Safari og vælg genvejen.</p>
+        <textarea id="blSc" rows="3" readonly style="font:12px var(--mono, monospace)">${esc(shortcutJs())}</textarea>
+        <button class="btn sub sm" id="blScCopy" type="button">Kopiér genvejs-koden</button>
+        <p class="muted" style="font-size:12px">Deler du fra Boligsiden-appen på Android, eller deler du en tekst med "kontantpris", går den også direkte til boliganalysen.</p>
+      </details></div>
     <details class="bl-manual"><summary>Manuelle værktøjer (områder, adresse, naboernes priser, købscase)</summary>
     <div class="card"><h3 style="margin-top:0">Find områder med gode købscases</h3>
       <p class="muted" style="font-size:12.5px">Rangerer kommunerne efter pris i forhold til regionen, prisudvikling, salgstid, afslag og hvor hurtigt boliger bliver solgt.</p>
@@ -357,6 +394,10 @@ export function renderBolig(host) {
     } catch (err) { $("#blAskOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
   };
   $("#blAskGo").onclick = (e) => askGo(e.target);
+  if (on) api("/api/property/comps/status").then((st) => { const el = $("#blDf"); if (!el) return;
+    el.innerHTML = st.klar ? "✓ Naboernes faktiske salgspriser hentes automatisk fra Datafordeleren." : `Naboernes faktiske salgspriser: ikke sat op endnu. ${esc(st.vejledning)}`; }).catch(() => {});
+  const copy = (id) => { const t = $(id).value; (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Kopieret")).catch(() => { $(id).select(); toast("Markeret – kopiér med ⌘C"); }); };
+  $("#blBmCopy").onclick = () => copy("#blBm"); $("#blScCopy").onclick = () => copy("#blSc");
   $("#blAskChat").onclick = () => { const t = $("#blAsk").value.trim(); dispatchEvent(new CustomEvent("jarvis:ask", { detail: t ? `Analysér denne bolig:\n${t}` : "Analysér min aktive boligsag og sig hvad jeg skal byde" })); };
   if ($("#blNew")) $("#blNew").onclick = () => { s.case = {}; s.kilder = {}; s.last = ""; s.adresse = ""; s.lastLookup = null; save("settings"); renderBolig(host); };
   $("#blKat").value = s.kat || "hus";
