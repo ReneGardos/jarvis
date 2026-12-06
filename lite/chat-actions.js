@@ -15,7 +15,7 @@ import { describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WO
 export const PAGES = { bolig: "Bolig & marked", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
 /** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
-export const OWNER_TOOLS = new Set(["bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "company_hire", "agent_task",
+export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "company_hire", "agent_task",
   "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_read", "mac"]);
 const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
@@ -63,6 +63,7 @@ export const ACTIONS = {
   idea_test: { label: "Idétest", auto: true, server: true },
   business_update: { label: "Hvad hvis – forretningsplan", auto: true, server: true },
   market_analyze: { label: "Markedsanalyse", auto: true, server: true },
+  cloud_pc: { label: "Skycomputer", auto: true, server: true },
   property_analyze: { label: "Boliganalyse", auto: true },
   property_comps: { label: "Naboernes salgspriser", auto: true },
   agreement_create: { label: "Fast aftale", auto: false },
@@ -90,6 +91,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
+Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
 Marked: {"tool":"market_analyze","symbol":"AAPL|novo|btc|eth","type":"aktie|krypto"} – kurs, nøgletal, nyheder og et signal testet på historikken. Lov aldrig at noget stiger; gengiv resultatets sandsynlighed, træfprocent og forbehold, og sig at det ikke er rådgivning ·
 Bolig: {"tool":"property_analyze","adresse":"…","annonce":"brugerens besked","koebspris":0,"boligareal":0,"grund":0,"tilbyg_m2":0,"renovering":0,"beboer":false,"maal_margin":15,"ny":false} – FØRSTEVALG når brugeren nævner en konkret bolig, adresse, annonce eller købscase: slår lokalplan/byggeret og marked op, regner casen og maks. bud. Har brugeren indsat en annonce eller et link-tekst, skriv "annonce":"brugerens besked" (kopiér ikke teksten). Udelad felter du ikke kender – den aktive sag huskes, så ved opfølgning ("hvad hvis 40 m²", "byd 2,1 mio") send KUN det der ændres. "ny":true = ny bolig ·
 {"tool":"property_comps","solgte":"brugerens besked"} (brugeren har indsat en liste over solgte boliger → kr/m² bruges i sagen) ·
@@ -117,13 +119,14 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 // Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
 const GROUP_OF_LINE = [
   ...MORE_GROUPS,
-  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/market_analyze/, "marked"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
+  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/market_analyze/, "marked"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
   forretning: /forretningsplan|business ?plan|forretnings|idé|\bide\b|startup|virksomhed|iværksæt|pitch|investor|markedsanalyse|konkurrent|budget|hvad hvis|abonnement|kunder/i,
+  skypc: /skycomputer|virtuel|cloud ?pc|desktop|computer|browser|hjemmeside|på nettet|klik|udfyld|formular|book|bestil|find .* (på|hos)|sammenlign priser|log ind|fortsæt|godkend|\bja\b|sluk/i,
   marked: /aktie|krypto|bitcoin|\bbtc\b|ethereum|\beth\b|solana|kurs|børs|nasdaq|s&p|novo|mærsk|vestas|invest|portefølje|stige|falde|tesla|nvidia|apple/i,
   tegning: /tegn|plantegning|grundplan|rum\b|værelse|stue|køkken|cad|skitse|planløsning|dxf/i,
   rengoering: /rengør|aftale|ugeplan|rute|løn|besøg|vagt|medarbejder|timer/i,
@@ -208,6 +211,7 @@ export function describe(a) {
     case "business_plan": case "idea_test": return String(a.ide || a.idé || "").slice(0, 120);
     case "business_update": return Object.entries(a.aendringer || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "den aktive plan";
     case "market_analyze": return String(a.symbol || "").toUpperCase();
+    case "cloud_pc": return a.stop ? "sluk" : typeof a.godkend === "boolean" ? (a.godkend ? "godkendt" : "afvist") : String(a.opgave || "fortsæt").slice(0, 120);
     case "app_create": return `${a.name || "Ny app"}${a.description ? " – " + String(a.description).slice(0, 120) : ""}`;
     case "app_change": return `${a.repo || "?"}: ${String(a.instruction || "").slice(0, 140)}`;
     case "app_list": return "dine apps";
@@ -420,6 +424,10 @@ export async function runControl(a, deps) {
     case "business_plan": case "idea_test": case "business_update": case "market_analyze": {
       const F = await import("./forretning.js");
       return { business_plan: F.businessPlan, idea_test: F.ideaTest, business_update: F.businessUpdate, market_analyze: F.marketAnalyze }[a.tool](a, api);
+    }
+    case "cloud_pc": {
+      const S = await import("./skycomputer.js");
+      return S.runCloudPc(a, api);
     }
     case "deal_calc": case "property_analyze": {
       const B = await import("./bolig.js");
