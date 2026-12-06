@@ -4,7 +4,7 @@ import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, friendlyError,
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks,
-  isStale,
+  isStale, PREVIEW,
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
@@ -76,7 +76,8 @@ export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} n
 
 // ---------------- Navigation ----------------
 const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()),
-  company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())) };
+  company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
+  dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -86,7 +87,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "company", "bills"].includes(t) ? "menu" : t;
+  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "company", "bills", "dev"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -161,7 +162,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["company", "bills", "apps", "bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["dev", "company", "bills", "apps", "bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -173,7 +174,7 @@ function askGuided(id) {
 
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -1060,8 +1061,8 @@ function ics(t) {
     "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
 }
 
-// Påmindelser mens appen er åben
-setInterval(() => {
+// Påmindelser mens appen er åben (ikke i preview af en udviklingsgren – så kommer de ikke dobbelt)
+if (!PREVIEW) setInterval(() => {
   const now = Date.now();
   for (const t of state.tasks) {
     if (!t.done && t.due && !t.reminded && new Date(t.due).getTime() <= now) {
@@ -1371,7 +1372,7 @@ document.addEventListener("click", (e) => {
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
   try {
-    if ("serviceWorker" in navigator) {
+    if ("serviceWorker" in navigator && !PREVIEW) {
       const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update(); } catch {} }).catch(() => {});
       let reloaded = false;
@@ -1390,11 +1391,13 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve)$/) || [])[1];
+  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|chat|agents|apps|company)$/) || [])[1]
+    || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
   try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { dropTempChats(); } catch {}
-  try { startSync(); } catch (e) { console.warn("sync:", e); }
+  if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
+  else try { startSync(); } catch (e) { console.warn("sync:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
   try {
     installNativeInbox({

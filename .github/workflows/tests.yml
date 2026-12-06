@@ -31,6 +31,10 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Chat i browseren (svar, fejl → Prøv igen, afkortet → Fortsæt)
         run: python lite/tests/chat_ui.py
+      - name: Udviklingsvinduet (chat, Peg, Flyt, vedhæft, test-status, udgiv)
+        run: python lite/tests/dev_ui.py
+      - name: Preview af en gren via service workeren (egne filer, egen datakopi, ingen server-handlinger)
+        run: python lite/tests/preview_sw.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

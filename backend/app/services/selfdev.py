@@ -1,0 +1,777 @@
+"""Selvudvikling: Jarvis ændrer sin egen kode og bygger funktioner ind fra GitHub – på samme måde som Claude gør.
+
+Flow pr. udviklingssession (én gren + én pull request i Jarvis-repoet):
+  1. plan   → AI'en ser hele filtræet (+ evt. kilde-repoer fra GitHub) og vælger de filer den skal læse
+  2. ret    → AI'en læser filerne og svarer med præcise søg/erstat-rettelser eller hele nye filer
+  3. tjek   → rettelserne lægges på deterministisk (præcis ét match), Python/JSON syntakstjekkes, SW-versionen hæves
+  4. commit → på grenen jarvis/selv-…, aldrig på main. Første gang åbnes en pull request, så CI kører alle tests
+  5. preview→ appen kan vise grenens version af lite/ (service worker henter filerne fra commit'en)
+  6. merge  → kun når René trykker, alle tests er grønne, og ekstra bekræftelse hvis sikkerhedsfiler er rørt
+
+Import fra GitHub: links i beskeden (github.com/ejer/repo[/tree|blob/gren/sti]) læses med. Kode kopieres kun fra
+repoer med en tilladende licens (MIT, Apache-2.0, BSD …), og kilden skrives i THIRD_PARTY_NOTICES.md.
+
+Rene hjælpefunktioner (apply_edits, parse_change, parse_github_urls, license_ok, bump_sw …) testes uden netværk.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import os
+import re
+import time
+from app.services.appbuilder import AppError, GitHub, _json_from, is_text_path, safe_path, secret, slugify
+
+BRANCH_PREFIX = "jarvis/selv-"
+MARK_USER = "<!-- jarvis-dev:user -->"
+MARK_BOT = "<!-- jarvis-dev:bot -->"
+MAX_EDIT_FILES = 40
+MAX_FILE = 400_000
+MAX_ATTACH = 8
+MAX_BINARY = 3_000_000
+TREE_LIST_CHARS = 45_000
+SOURCE_LIST_FILES = 1200
+SOURCE_CHARS = 90_000
+
+# Licenser hvor kode må bygges ind i Jarvis (SPDX-id, små bogstaver)
+PERMISSIVE = {"mit", "mit-0", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "isc", "0bsd", "unlicense", "cc0-1.0",
+              "zlib", "bsl-1.0", "mpl-2.0", "wtfpl", "python-2.0", "blueoak-1.0.0"}
+
+# Filer der styrer sikkerhed, login, opdatering af appen eller selve selvudviklingen. Ændringer her kræver et ekstra ja.
+SENSITIVE = ("backend/app/core/security.py", "backend/app/core/policy", "backend/app/core/config.py", "backend/app/api/deps.py",
+             "backend/app/api/routes/auth.py", "backend/app/api/routes/secrets", "backend/app/services/selfdev.py",
+             "backend/app/api/routes/selfdev.py", "backend/app/services/appbuilder.py", "api/_guard.js", "lite/account.js",
+             "backend/migrations/", ".github/", "vercel.json", "backend/vercel.json")
+
+ARCH = """Jarvis-repoet (monorepo):
+- lite/ – appen René bruger (PWA, vanilla ES-moduler, intet build-trin). Udgives på GitHub Pages fra main.
+  index.html → app.js (router: RENDER-objektet og go(side); menuen er knapper med data-tool i index.html).
+  core.js (state, save(nøgle), generate(), toast, $, esc), account.js (api-klient til serveren: api(sti, {method, body})),
+  style.css (CSS-variabler i :root: --accent, --bg, --text, --line …). Nye sider: egen fil + RENDER i app.js + knap i
+  index.html + filnavnet i SHELL i sw.js. Tests: lite/tests/*.test.js (node --test, kun rene funktioner uden DOM).
+- backend/ – FastAPI på Vercel (app/main.py inkluderer routere fra app/api/routes). Tjenester i app/services, modeller i
+  app/db/models.py, Alembic-migrationer i backend/migrations/versions, tests i backend/tests (pytest).
+- api/ – Vercel edge-funktioner (chat.js, stt.js) bag _guard.js. mac/ – Python-agent til Mac. ios/ – Swift-app.
+Regler: dansk tekst i brugerfladen, mobilvenligt, ingen emojis i UI, fjern aldrig eksisterende funktioner uden at blive
+bedt om det, ingen hemmeligheder i koden, svæk aldrig login/roller/sikkerhed, rør aldrig .github/workflows.
+Skriv/udvid en test, når du laver ny logik."""
+
+PLAN_RULES = """Svar KUN med ét JSON-objekt:
+{"plan": "kort plan på dansk (2-6 punkter)", "read": ["stier i Jarvis-repoet du skal læse eller ændre"],
+ "read_source": {"ejer/repo": ["stier i kilde-repoet"]}, "question": ""}
+- Vælg de filer der skal ændres PLUS dem du skal forstå (fx hvor en funktion kaldes). Typisk 2-15 filer.
+- Nye filer skal ikke stå i "read". Brug kun stier fra listerne.
+- Er ønsket så uklart at du ikke kan gætte fornuftigt, så stil ÉT kort spørgsmål i "question" og lad "read" være tom."""
+
+EDIT_RULES = """Svar KUN med ét JSON-objekt:
+{"edits": [{"path": "sti", "find": "præcis eksisterende tekst", "replace": "ny tekst"}],
+ "files": [{"path": "ny/fil.js", "content": "HELE filens indhold"}],
+ "delete": ["sti"], "summary": "hvad du har ændret og hvordan René bruger det (dansk, kort)",
+ "commit": "kort commit-besked", "question": ""}
+Regler:
+- Ændringer i eksisterende filer laves med "edits": "find" skal stå PRÆCIST sådan i filen (med mellemrum og
+  indrykning) og må kun forekomme ÉN gang – tag nok linjer med til at gøre det entydigt. Små, præcise rettelser.
+- "files" bruges til nye filer (eller hvis en fil skal skrives helt om). Skriv altid komplette filer, aldrig "...".
+- Du må ikke skrive i .github/workflows. Ingen hemmeligheder/nøgler i koden.
+- Hvis koden kommer fra et kilde-repo: tilpas den til Jarvis' stil og struktur, og nævn kilden i en kommentar øverst.
+- Kan opgaven ikke løses uden svar fra René, så stil ÉT spørgsmål i "question" og lad edits/files være tomme."""
+
+
+# ------------------------------------------------------------------ rene hjælpefunktioner
+def repo_name() -> str:
+    return os.environ.get("JARVIS_REPO", "ReneGardos/jarvis").strip().strip("/")
+
+
+def is_dev_branch(branch: str) -> bool:
+    return isinstance(branch, str) and branch.startswith(BRANCH_PREFIX) and bool(re.fullmatch(r"[a-z0-9/._-]{1,100}", branch))
+
+
+def new_branch(title: str, now: float | None = None) -> str:
+    stamp = format(int((now if now is not None else time.time()) * 1000) % (36 ** 6), "x")[-6:]
+    return f"{BRANCH_PREFIX}{slugify(title)[:40].strip('-') or 'aendring'}-{stamp}"
+
+
+def is_sensitive(path: str) -> bool:
+    return any(path == s or path.startswith(s) for s in SENSITIVE)
+
+
+def license_ok(spdx: str | None) -> bool:
+    return bool(spdx) and spdx.lower() in PERMISSIVE
+
+
+_GH = re.compile(r"https?://(?:www\.)?github\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100})"
+                 r"(?:/(?:tree|blob)/([^/\s)#?]+)(/[^\s)#?]*)?)?", re.I)
+
+
+def parse_github_urls(text: str, limit: int = 3) -> list[dict]:
+    """github.com-links i en tekst → [{repo, ref, path}]. Dubletter fjernes; kun de første `limit`."""
+    out, seen = [], set()
+    for m in _GH.finditer(text or ""):
+        owner, name = m.group(1), re.sub(r"\.git$", "", m.group(2))
+        if name.lower() in {"settings", "orgs"} or owner.lower() in {"settings", "orgs", "topics", "search", "marketplace"}:
+            continue
+        key = f"{owner}/{name}".lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        path = (m.group(4) or "").strip("/")
+        out.append({"repo": f"{owner}/{name}", "ref": m.group(3) or None, "path": path})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def apply_edits(files: dict[str, str], edits: list[dict]) -> tuple[dict[str, str], list[str]]:
+    """Søg/erstat på kendte filer. Hver "find" skal matche præcis én gang. → (nye indhold pr. ændret fil, fejl)."""
+    out: dict[str, str] = {}
+    errors: list[str] = []
+    for i, e in enumerate(edits or []):
+        if not isinstance(e, dict):
+            errors.append(f"Rettelse {i + 1} er ikke et objekt")
+            continue
+        try:
+            path = safe_path(e.get("path"))
+        except AppError as x:
+            errors.append(str(x))
+            continue
+        find, rep = e.get("find"), e.get("replace", "")
+        if not isinstance(find, str) or not find or not isinstance(rep, str):
+            errors.append(f"Rettelse {i + 1} ({path}) mangler 'find' eller 'replace'")
+            continue
+        cur = out.get(path, files.get(path))
+        if cur is None:
+            errors.append(f"{path}: filen er ikke læst eller findes ikke – brug 'files' for nye filer")
+            continue
+        n = cur.count(find)
+        if n == 0 and find.strip("\n") and cur.count(find.strip("\n")) == 1:   # tolerér kun ekstra tomme linjer yderst
+            find, n = find.strip("\n"), 1
+            rep = rep.strip("\n")
+        if n != 1:
+            hint = "findes ikke" if n == 0 else f"findes {n} gange – tag flere linjer med"
+            errors.append(f"{path}: teksten i rettelse {i + 1} {hint}: {find[:120]!r}")
+            continue
+        out[path] = cur.replace(find, rep, 1)
+    return out, errors
+
+
+def parse_change(text: str) -> dict:
+    """AI-svar → {edits, files, delete, summary, commit, question}. Validerer stier og størrelser."""
+    d = _json_from(text)
+    files: dict[str, str] = {}
+    raw = d.get("files") or []
+    if isinstance(raw, dict):
+        raw = [{"path": k, "content": v} for k, v in raw.items()]
+    if not isinstance(raw, list):
+        raise AppError("'files' skal være en liste")
+    for f in raw:
+        if not isinstance(f, dict) or not isinstance(f.get("content"), str):
+            raise AppError("Hver fil skal have 'path' og 'content'")
+        p = safe_path(f.get("path"))
+        if len(f["content"]) > MAX_FILE:
+            raise AppError(f"{p} er for stor")
+        files[p] = f["content"]
+    edits = d.get("edits") or []
+    if not isinstance(edits, list):
+        raise AppError("'edits' skal være en liste")
+    deletes = [safe_path(p) for p in (d.get("delete") or []) if isinstance(p, str)]
+    touched = set(files) | {e.get("path") for e in edits if isinstance(e, dict)} | set(deletes)
+    if len(touched) > MAX_EDIT_FILES:
+        raise AppError(f"For mange filer på én gang ({len(touched)}) – del opgaven op")
+    summary = str(d.get("summary") or "").strip()[:3000]
+    return {"edits": edits, "files": files, "delete": [p for p in deletes if p not in files], "summary": summary,
+            "commit": str(d.get("commit") or summary.split("\n")[0] or "Ændret af Jarvis").strip()[:120],
+            "question": str(d.get("question") or "").strip()[:1000]}
+
+
+def parse_plan(text: str) -> dict:
+    d = _json_from(text)
+    read = [p for p in (d.get("read") or []) if isinstance(p, str)][:40]
+    src = d.get("read_source") or {}
+    src = {k: [p for p in v if isinstance(p, str)][:30] for k, v in src.items() if isinstance(k, str) and isinstance(v, list)}
+    return {"plan": str(d.get("plan") or "").strip()[:2000], "read": read, "read_source": src,
+            "question": str(d.get("question") or "").strip()[:1000]}
+
+
+def syntax_errors(files: dict[str, str]) -> list[str]:
+    """Hurtigt tjek før commit: Python skal kunne kompileres og JSON skal kunne læses."""
+    errs = []
+    for p, c in files.items():
+        if p.endswith(".py"):
+            try:
+                compile(c, p, "exec")
+            except SyntaxError as e:
+                errs.append(f"{p} linje {e.lineno}: {e.msg}")
+        elif p.endswith(".json") or p.endswith(".webmanifest"):
+            try:
+                json.loads(c)
+            except json.JSONDecodeError as e:
+                errs.append(f"{p}: ugyldig JSON ({e.msg}, linje {e.lineno})")
+    return errs
+
+
+_SW_VER = re.compile(r'(const CACHE = "jarvis-lite-v)(\d+)(")')
+
+
+def bump_sw(sw: str, new_lite_files: list[str]) -> str:
+    """Hæv cache-versionen og føj nye lite-filer til SHELL, så telefonen henter den nye version."""
+    out = _SW_VER.sub(lambda m: f"{m.group(1)}{int(m.group(2)) + 1}{m.group(3)}", sw, count=1)
+    for p in new_lite_files:
+        rel = p.removeprefix("lite/")
+        if not rel.endswith((".js", ".css", ".html", ".svg", ".png", ".webp", ".json")) or f'"{rel}"' in out:
+            continue
+        out = out.replace('"llm-worker.js"', f'"{rel}", "llm-worker.js"', 1)
+    return out
+
+
+def tree_listing(tree: list[dict], max_chars: int = TREE_LIST_CHARS) -> str:
+    """Filtræet som kompakt liste (sti + størrelse) til AI'en. Store/irrelevante mapper udelades."""
+    skip = ("node_modules/", ".git/", "ios/Resources/", "lite/icons/", "frontend/public/")
+    rows, used = [], 0
+    for t in sorted((t for t in tree if t.get("type") == "blob"), key=lambda t: t["path"]):
+        p = t["path"]
+        if p.startswith(skip) or not is_text_path(p):
+            continue
+        row = f"{p} ({int(t.get('size') or 0) // 1000 or '<1'} kB)"
+        if used + len(row) > max_chars:
+            rows.append("… (flere filer udeladt)")
+            break
+        rows.append(row)
+        used += len(row) + 1
+    return "\n".join(rows)
+
+
+def pick_files(wanted: list[str], sizes: dict[str, int], budget: int) -> list[str]:
+    """De ønskede filer der findes og kan være i budgettet (i AI'ens rækkefølge)."""
+    picked, used = [], 0
+    for p in wanted:
+        if p in picked or p not in sizes or not is_text_path(p):
+            continue
+        s = sizes[p]
+        if s > MAX_FILE or used + s > budget:
+            continue
+        picked.append(p)
+        used += s
+    return picked
+
+
+def history_from_comments(comments: list[dict], limit: int = 10) -> list[dict]:
+    """PR-kommentarer → samtale [{role, text, at}]. Kun kommentarer med Jarvis' markører."""
+    out = []
+    for c in comments:
+        body = c.get("body") or ""
+        if MARK_USER in body:
+            role = "user"
+        elif MARK_BOT in body:
+            role = "assistant"
+        else:
+            continue
+        text = body.replace(MARK_USER, "").replace(MARK_BOT, "").strip()
+        text = re.sub(r"^\*\*(René|Jarvis):\*\*\s*", "", text)
+        out.append({"role": role, "text": text, "at": c.get("created_at")})
+    return out[-limit:]
+
+
+def checks_summary(runs: list[dict]) -> dict:
+    """Check-runs → {state: pending|success|failure|none, runs:[…]}."""
+    items = [{"id": r.get("id"), "name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion"),
+              "url": r.get("html_url")} for r in runs]
+    if not items:
+        return {"state": "none", "runs": []}
+    if any(i["status"] != "completed" for i in items):
+        state = "pending"
+    elif all(i["conclusion"] in ("success", "skipped", "neutral") for i in items):
+        state = "success"
+    else:
+        state = "failure"
+    return {"state": state, "runs": items}
+
+
+def attachment_notes(attachments: list[dict]) -> tuple[str, dict[str, bytes]]:
+    """Vedhæftninger fra udviklingsvinduet → (tekst til AI'en, binære filer der skal lægges i repoet)."""
+    notes, binaries = [], {}
+    for a in (attachments or [])[:MAX_ATTACH]:
+        if not isinstance(a, dict):
+            continue
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(a.get("name") or "fil")).strip("-")[:80] or "fil"
+        kind = str(a.get("kind") or "file")
+        if kind in ("element", "move", "note"):
+            notes.append(f"[{kind}] {str(a.get('text') or '')[:4000]}")
+        elif isinstance(a.get("data_url"), str) and a["data_url"].startswith("data:"):
+            try:
+                raw = base64.b64decode(a["data_url"].split(",", 1)[1], validate=False)
+            except Exception:  # noqa: BLE001
+                continue
+            if len(raw) > MAX_BINARY:
+                raise AppError(f"{name} er for stor (maks. 3 MB)")
+            path = f"lite/assets/uploads/{name}"
+            binaries[path] = raw
+            notes.append(f"[fil] René har uploadet {name} – den ligger i {path} (i appen: ./assets/uploads/{name})")
+        elif isinstance(a.get("text"), str):
+            notes.append(f"[fil {name}]\n{a['text'][:60_000]}")
+    return "\n\n".join(notes), binaries
+
+
+# ------------------------------------------------------------------ GitHub (udvidet med grene, PR'er og checks)
+class DevGitHub(GitHub):
+    async def create_branch(self, full: str, branch: str, from_branch: str) -> str:
+        sha = await self.head(full, from_branch)
+        await self.req("POST", f"/repos/{full}/git/refs", json={"ref": f"refs/heads/{branch}", "sha": sha})
+        return sha
+
+    async def delete_branch(self, full: str, branch: str) -> None:
+        await self.req("DELETE", f"/repos/{full}/git/refs/heads/{branch}", ok404=True)
+
+    async def commit_files(self, full: str, branch: str, files: dict[str, str], deletes: list[str], message: str,
+                           binaries: dict[str, bytes] | None = None) -> dict:
+        head = await self.head(full, branch)
+        base = await self.req("GET", f"/repos/{full}/git/commits/{head}")
+        entries = [{"path": p, "mode": "100644", "type": "blob", "content": c} for p, c in files.items()]
+        for p, raw in (binaries or {}).items():
+            blob = await self.req("POST", f"/repos/{full}/git/blobs",
+                                  json={"content": base64.b64encode(raw).decode(), "encoding": "base64"})
+            entries.append({"path": p, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+        entries += [{"path": p, "mode": "100644", "type": "blob", "sha": None} for p in deletes]
+        tree = await self.req("POST", f"/repos/{full}/git/trees", json={"base_tree": base["tree"]["sha"], "tree": entries})
+        c = await self.req("POST", f"/repos/{full}/git/commits",
+                           json={"message": message + "\n\nLavet af Jarvis (selvudvikling)", "tree": tree["sha"], "parents": [head]})
+        await self.req("PATCH", f"/repos/{full}/git/refs/heads/{branch}", json={"sha": c["sha"]})
+        return {"sha": c["sha"], "url": f"https://github.com/{full}/commit/{c['sha']}"}
+
+    async def pulls(self, full: str, state: str = "open") -> list[dict]:
+        return await self.req("GET", f"/repos/{full}/pulls", params={"state": state, "per_page": 50})
+
+    async def pull_for(self, full: str, branch: str, state: str = "all") -> dict | None:
+        owner = full.split("/")[0]
+        rs = await self.req("GET", f"/repos/{full}/pulls", params={"head": f"{owner}:{branch}", "state": state, "per_page": 5})
+        return rs[0] if rs else None
+
+    async def open_pull(self, full: str, branch: str, base: str, title: str, body: str) -> dict:
+        return await self.req("POST", f"/repos/{full}/pulls", json={"title": title, "head": branch, "base": base, "body": body})
+
+    async def pull_files(self, full: str, number: int) -> list[dict]:
+        return await self.req("GET", f"/repos/{full}/pulls/{number}/files", params={"per_page": 100})
+
+    async def comments(self, full: str, number: int) -> list[dict]:
+        return await self.req("GET", f"/repos/{full}/issues/{number}/comments", params={"per_page": 100})
+
+    async def comment(self, full: str, number: int, body: str) -> None:
+        await self.req("POST", f"/repos/{full}/issues/{number}/comments", json={"body": body[:60_000]})
+
+    async def check_runs(self, full: str, sha: str) -> list[dict]:
+        r = await self.req("GET", f"/repos/{full}/commits/{sha}/check-runs", params={"per_page": 100})
+        return r.get("check_runs", [])
+
+    async def annotations(self, full: str, run_id: int) -> list[dict]:
+        return await self.req("GET", f"/repos/{full}/check-runs/{run_id}/annotations", ok404=True) or []
+
+    async def job_log(self, full: str, job_id: int) -> str:
+        try:
+            return await self.req("GET", f"/repos/{full}/actions/jobs/{job_id}/logs", raw=True, follow_redirects=True) or ""
+        except AppError:
+            return ""
+
+    async def merge(self, full: str, number: int, title: str) -> dict:
+        return await self.req("PUT", f"/repos/{full}/pulls/{number}/merge", json={"merge_method": "squash", "commit_title": title[:200]})
+
+    async def merge_main(self, full: str, branch: str, base: str) -> dict | None:
+        """Flet main ind i grenen (GitHubs egen fletning). None = allerede opdateret. Konflikt → AppError."""
+        r = await self._c.post(f"/repos/{full}/merges", json={"base": branch, "head": base,
+                                                               "commit_message": f"Flet {base} ind i {branch}"})
+        if r.status_code == 204:
+            return None
+        if r.status_code == 409:
+            raise AppError("CONFLICT")
+        if r.status_code >= 400:
+            raise AppError(f"GitHub {r.status_code}: kunne ikke flette {base} ind")
+        return r.json()
+
+    async def close_pull(self, full: str, number: int) -> None:
+        await self.req("PATCH", f"/repos/{full}/pulls/{number}", json={"state": "closed"})
+
+
+# ------------------------------------------------------------------ AI
+async def _model(db):
+    from app.services import appbuilder as ab
+    return await ab._model(db)
+
+
+async def _ai_json(db, spec, messages: list[dict], max_tokens: int) -> str:
+    from app.llm.registry import registry
+    res = await registry.chat(db, spec, messages, agent="selfdev", temperature=0.15, max_tokens=max_tokens, json_mode=True)
+    return res.text
+
+
+def _budget(spec) -> int:
+    ctx = int(getattr(spec, "context_window", 0) or 32_000)
+    return max(40_000, min(320_000, int(ctx * 1.6)))       # tegn (≈ 2,5-3,5 tegn pr. token) – plads til svaret
+
+
+def _history_block(history: list[dict]) -> str:
+    if not history:
+        return ""
+    rows = [f"{'René' if h.get('role') == 'user' else 'Jarvis'}: {str(h.get('text') or '')[:1500]}" for h in history[-10:]]
+    return "Samtalen indtil nu i denne udviklingssession:\n" + "\n".join(rows) + "\n\n"
+
+
+# ------------------------------------------------------------------ med database
+async def _client(db) -> DevGitHub:
+    return DevGitHub(await secret(db, "github_token"))
+
+
+async def _repo(gh: DevGitHub) -> dict:
+    full = repo_name()
+    r = await gh.get_repo(full)
+    if not (r.get("permissions") or {}).get("push"):
+        raise AppError(f"GitHub-nøglen har ikke skriveadgang til {full}. Giv den Contents og Pull requests (læs/skriv).")
+    return r
+
+
+async def _sources(gh: DevGitHub, refs: list[dict]) -> list[dict]:
+    """Kilde-repoer fra GitHub: metadata, licens og filtræ. Ikke-tilladende licens stopper importen med en forklaring."""
+    out = []
+    for s in refs:
+        meta = await gh.req("GET", f"/repos/{s['repo']}", ok404=True)
+        if not meta:
+            raise AppError(f"Kunne ikke finde {s['repo']} på GitHub")
+        spdx = ((meta.get("license") or {}).get("spdx_id") or "").strip()
+        if not license_ok(spdx):
+            why = f"licensen {spdx}" if spdx and spdx != "NOASSERTION" else "ingen tydelig licens"
+            raise AppError(f"{meta['full_name']} har {why}, så Jarvis må ikke kopiere kode derfra. "
+                           "Jeg kan i stedet bygge funktionen selv ud fra en beskrivelse – skriv hvad den skal kunne.")
+        ref = s.get("ref") or meta.get("default_branch") or "main"
+        commit = await gh.req("GET", f"/repos/{meta['full_name']}/commits/{ref}", ok404=True)   # gren, tag eller sha
+        if not commit:
+            raise AppError(f"Kunne ikke finde {ref} i {meta['full_name']}")
+        sha = commit["sha"]
+        tree = (await gh.req("GET", f"/repos/{meta['full_name']}/git/trees/{commit['commit']['tree']['sha']}",
+                             params={"recursive": "1"})).get("tree", [])
+        if s.get("path"):
+            tree = [t for t in tree if t.get("path", "").startswith(s["path"])]
+        blobs = [t for t in tree if t.get("type") == "blob" and is_text_path(t.get("path", ""))]
+        blobs.sort(key=lambda t: (t["path"].count("/"), t["path"]))
+        out.append({"repo": meta["full_name"], "license": spdx, "sha": sha, "ref": ref, "url": meta.get("html_url"),
+                    "stars": meta.get("stargazers_count"), "description": meta.get("description") or "",
+                    "sizes": {t["path"]: int(t.get("size") or 0) for t in blobs[:SOURCE_LIST_FILES]}})
+    return out
+
+
+def _notice(existing: str | None, sources: list[dict], what: str) -> str:
+    head = existing or "# Tredjepartskode i Jarvis\n\nKode der er bygget ind fra andre open source-projekter (licens og kilde).\n"
+    lines = [f"- [{s['repo']}]({s['url']}) – {s['license']} – commit {s['sha'][:7]} – brugt til: {what[:160]}"
+             for s in sources if s["repo"] not in head]
+    return head.rstrip("\n") + "\n" + "\n".join(lines) + "\n" if lines else head
+
+
+async def _develop(db, gh: DevGitHub, full: str, branch: str, instruction: str, history: list[dict],
+                   attachments: list[dict]) -> dict:
+    """Kernen: planlæg → læs → ret → tjek → commit på grenen. Returnerer resultat eller et spørgsmål."""
+    spec = await _model(db)
+    budget = _budget(spec)
+    att_text, binaries = attachment_notes(attachments)
+    refs = parse_github_urls(instruction + "\n" + att_text)
+    sources = await _sources(gh, refs) if refs else []
+
+    tree = await gh.tree(full, branch)
+    sizes = {t["path"]: int(t.get("size") or 0) for t in tree if t.get("type") == "blob"}
+    ask = f"{_history_block(history)}Opgave fra René:\n{instruction}" + (f"\n\nVedhæftet:\n{att_text}" if att_text else "")
+
+    # 1) plan og valg af filer
+    src_lists = "".join(f"\n\nKilde-repo {s['repo']} ({s['license']}, ★{s['stars']}): {s['description']}\n"
+                        + "\n".join(list(s["sizes"])[:SOURCE_LIST_FILES]) for s in sources)
+    plan_msgs = [{"role": "system", "content": "Du er Jarvis' egen senior-udvikler og planlægger en ændring af Jarvis selv.\n"
+                                               + ARCH + "\n\n" + PLAN_RULES},
+                 {"role": "user", "content": f"{ask}\n\nFiler i Jarvis-repoet:\n{tree_listing(tree)}{src_lists}"}]
+    try:
+        plan = parse_plan(await _ai_json(db, spec, plan_msgs, 2500))
+    except AppError:
+        plan = parse_plan(await _ai_json(db, spec, plan_msgs + [{"role": "user", "content": "Svar kun med gyldig JSON efter reglerne."}], 2500))
+    if plan["question"] and not plan["read"]:
+        return {"question": plan["question"], "plan": plan["plan"]}
+
+    src_budget = min(SOURCE_CHARS, budget // 3) if sources else 0
+    paths = pick_files(plan["read"], sizes, budget - src_budget)
+    texts = await asyncio.gather(*(gh.read(full, p, branch) for p in paths))
+    files = dict(zip(paths, texts))
+    src_files: dict[str, str] = {}
+    for s in sources:
+        want = plan["read_source"].get(s["repo"]) or plan["read_source"].get(s["repo"].lower()) or []
+        if not want:   # AI'en valgte intet: README + de øverste kildefiler
+            want = [p for p in s["sizes"] if p.lower().endswith("readme.md")][:1] + list(s["sizes"])[:6]
+        sp = pick_files(want, s["sizes"], src_budget // max(1, len(sources)))
+        for p, c in zip(sp, await asyncio.gather(*(gh.read(s["repo"], p, s["sha"]) for p in sp))):
+            src_files[f"{s['repo']}:{p}"] = c
+
+    # 2) rettelserne
+    blocks = "\n\n".join(f"=== {p} ===\n{c}" for p, c in files.items())
+    src_block = ("\n\nKildekode fra GitHub (må bruges – licensen tillader det):\n"
+                 + "\n\n".join(f"=== {p} ===\n{c}" for p, c in src_files.items())) if src_files else ""
+    edit_msgs = [{"role": "system", "content": "Du er Jarvis' egen senior-udvikler. Du ændrer Jarvis' kildekode præcist, "
+                                               "sikkert og i projektets stil – som en erfaren udvikler i et pull request.\n"
+                                               + ARCH + "\n\n" + EDIT_RULES},
+                 {"role": "user", "content": f"{ask}\n\nDin plan:\n{plan['plan']}\n\nAndre filer i repoet findes (se ikke "
+                                             f"indholdet): {len(sizes)} filer.\n\nNuværende filer:\n{blocks}{src_block}"}]
+    change, new, errors = None, {}, []
+    for attempt in range(3):
+        msgs = edit_msgs if attempt == 0 else edit_msgs + [
+            {"role": "assistant", "content": raw[:6000]},
+            {"role": "user", "content": "Rettelserne kunne ikke lægges på:\n- " + "\n- ".join(errors[:12])
+                                        + "\nSend HELE svaret igen som gyldig JSON. Kopiér 'find' tegn for tegn fra filerne."}]
+        raw = await _ai_json(db, spec, msgs, 32000)
+        try:
+            change = parse_change(raw)
+        except AppError as e:
+            errors = [str(e)]
+            continue
+        if change["question"] and not change["edits"] and not change["files"]:
+            return {"question": change["question"], "plan": plan["plan"]}
+        new, errors = apply_edits(files, change["edits"])
+        new.update({p: c for p, c in change["files"].items()})
+        errors += syntax_errors(new)
+        if not errors:
+            break
+    if errors:
+        raise AppError("Jarvis kunne ikke lave en ændring der passer i koden: " + "; ".join(errors[:4]))
+
+    changed = {p: c for p, c in new.items() if files.get(p) != c}
+    deletes = [p for p in change["delete"] if p in sizes and p not in changed]
+    if not changed and not deletes and not binaries:
+        return {"question": change["summary"] or "Jeg fandt ikke noget der skulle ændres. Prøv at beskrive det mere præcist.",
+                "plan": plan["plan"]}
+
+    # 3) deterministiske efterarbejder: SW-version, nye filer i SHELL, kildeangivelse
+    lite_touched = any(p.startswith("lite/") for p in [*changed, *deletes, *binaries])
+    if lite_touched and "lite/sw.js" not in changed and "lite/sw.js" in sizes:
+        sw = await gh.read(full, "lite/sw.js", branch)
+        changed["lite/sw.js"] = bump_sw(sw, [p for p in changed if p.startswith("lite/") and p not in sizes])
+    if sources:
+        cur = await gh.read(full, "THIRD_PARTY_NOTICES.md", branch) if "THIRD_PARTY_NOTICES.md" in sizes else None
+        changed["THIRD_PARTY_NOTICES.md"] = _notice(cur, sources, change["commit"])
+
+    commit = await gh.commit_files(full, branch, changed, deletes, change["commit"], binaries)
+    files_out = sorted({*changed, *binaries})
+    return {"summary": change["summary"], "plan": plan["plan"], "commit": commit, "changed": files_out, "deleted": deletes,
+            "sources": [{"repo": s["repo"], "license": s["license"]} for s in sources],
+            "sensitive": [p for p in [*files_out, *deletes] if is_sensitive(p)], "model": getattr(spec, "label", "")}
+
+
+def _bot_comment(r: dict) -> str:
+    lines = [MARK_BOT, f"**Jarvis:** {r.get('summary') or r.get('question') or ''}"]
+    if r.get("changed"):
+        lines.append("\nFiler: " + ", ".join(f"`{p}`" for p in r["changed"]))
+    if r.get("sources"):
+        lines.append("Kilder: " + ", ".join(f"{s['repo']} ({s['license']})" for s in r["sources"]))
+    if r.get("sensitive"):
+        lines.append("Bemærk – sikkerhedsfiler ændret: " + ", ".join(f"`{p}`" for p in r["sensitive"]))
+    return "\n".join(lines)
+
+
+async def start(db, instruction: str, history: list[dict] | None = None, attachments: list[dict] | None = None) -> dict:
+    """Ny udviklingssession: gren fra main, første ændring, pull request. Stiller AI'en et spørgsmål, oprettes intet."""
+    gh = await _client(db)
+    branch, pr = None, None
+    try:
+        repo = await _repo(gh)
+        full, base = repo["full_name"], repo.get("default_branch") or "main"
+        branch = new_branch(instruction)
+        await gh.create_branch(full, branch, base)
+        r = await _develop(db, gh, full, branch, instruction, history or [], attachments or [])
+        if "question" in r:
+            await gh.delete_branch(full, branch)
+            return {"branch": None, **r}
+        title = instruction.strip().split("\n")[0][:90] or "Ændring"
+        body = (f"Udviklingssession startet af René i Jarvis.\n\n**Ønske:** {instruction[:3000]}\n\n**Plan:**\n{r['plan']}\n\n"
+                "Testene kører automatisk. René godkender og udgiver fra udviklingsvinduet i appen.")
+        pr = await gh.open_pull(full, branch, base, f"Selvudvikling: {title}", body)
+        for h in (history or [])[-6:]:
+            mark = MARK_USER if h.get("role") == "user" else MARK_BOT
+            await gh.comment(full, pr["number"], f"{mark}\n**{'René' if mark == MARK_USER else 'Jarvis'}:** {str(h.get('text') or '')[:4000]}")
+        await gh.comment(full, pr["number"], f"{MARK_USER}\n**René:** {instruction}")
+        await gh.comment(full, pr["number"], _bot_comment(r))
+        return {"branch": branch, "pr": pr["number"], "pr_url": pr.get("html_url"), **r}
+    except BaseException:
+        if branch and not pr:      # ryd op, så der ikke ligger halve grene
+            try:
+                await gh.delete_branch(repo_name(), branch)
+            except Exception:  # noqa: BLE001
+                pass
+        raise
+    finally:
+        await gh.aclose()
+
+
+async def message(db, branch: str, instruction: str, attachments: list[dict] | None = None) -> dict:
+    """Næste besked i en session: ny ændring oven på grenen (eller et spørgsmål tilbage)."""
+    if not is_dev_branch(branch):
+        raise AppError("Ukendt udviklingssession")
+    gh = await _client(db)
+    try:
+        repo = await _repo(gh)
+        full = repo["full_name"]
+        pr = await gh.pull_for(full, branch, "open")
+        if not pr:
+            raise AppError("Sessionen er lukket eller udgivet. Start en ny.")
+        history = history_from_comments(await gh.comments(full, pr["number"]))
+        r = await _develop(db, gh, full, branch, instruction, history, attachments or [])
+        await gh.comment(full, pr["number"], f"{MARK_USER}\n**René:** {instruction}")
+        await gh.comment(full, pr["number"], _bot_comment(r))
+        return {"branch": branch, "pr": pr["number"], "pr_url": pr.get("html_url"), **r}
+    finally:
+        await gh.aclose()
+
+
+async def fix_checks(db, branch: str) -> dict:
+    """Læs de fejlede tests/byg fra CI og bed AI'en rette dem på grenen."""
+    if not is_dev_branch(branch):
+        raise AppError("Ukendt udviklingssession")
+    gh = await _client(db)
+    try:
+        full = (await _repo(gh))["full_name"]
+        sha = await gh.head(full, branch)
+        failed = [r for r in await gh.check_runs(full, sha) if r.get("status") == "completed"
+                  and r.get("conclusion") not in ("success", "skipped", "neutral")]
+        if not failed:
+            raise AppError("Der er ingen fejlede tests at rette lige nu")
+        parts = []
+        for r in failed[:4]:
+            notes = [f"{a.get('path')}:{a.get('start_line')}: {a.get('message')}" for a in (await gh.annotations(full, r["id"]))[:20]]
+            log = (await gh.job_log(full, r["id"]))[-6000:]
+            parts.append(f"## {r.get('name')} ({r.get('conclusion')})\n" + "\n".join(notes) + (f"\n--- log (slut) ---\n{log}" if log else ""))
+    finally:
+        await gh.aclose()
+    report = "\n\n".join(parts)[:24_000]
+    return await message(db, branch, "Testene i CI fejlede. Find årsagen og ret fejlene (ret koden, ikke testene, "
+                                     "medmindre testen selv er forkert):\n\n" + report)
+
+
+async def list_sessions(db) -> dict:
+    gh = await _client(db)
+    try:
+        repo = await _repo(gh)
+        prs = [p for p in await gh.pulls(repo["full_name"]) if (p.get("head") or {}).get("ref", "").startswith(BRANCH_PREFIX)]
+        return {"repo": repo["full_name"], "sessions": [
+            {"branch": p["head"]["ref"], "pr": p["number"], "title": p["title"].removeprefix("Selvudvikling: "),
+             "url": p["html_url"], "updated_at": p.get("updated_at")} for p in prs]}
+    finally:
+        await gh.aclose()
+
+
+async def session(db, branch: str) -> dict:
+    if not is_dev_branch(branch):
+        raise AppError("Ukendt udviklingssession")
+    gh = await _client(db)
+    try:
+        full = (await _repo(gh))["full_name"]
+        pr = await gh.pull_for(full, branch)
+        if not pr:
+            raise AppError("Sessionen findes ikke")
+        pr = await gh.req("GET", f"/repos/{full}/pulls/{pr['number']}")     # fuld PR med mergeable
+        sha = pr["head"]["sha"]
+        files, comments, runs = await asyncio.gather(gh.pull_files(full, pr["number"]), gh.comments(full, pr["number"]),
+                                                     gh.check_runs(full, sha))
+        flist = [{"path": f["filename"], "status": f.get("status"), "additions": f.get("additions", 0),
+                  "deletions": f.get("deletions", 0), "patch": (f.get("patch") or "")[:6000]} for f in files]
+        paths = [f["path"] for f in flist]
+        return {"branch": branch, "pr": pr["number"], "url": pr["html_url"], "title": pr["title"].removeprefix("Selvudvikling: "),
+                "state": "merged" if pr.get("merged") else pr.get("state"), "mergeable": pr.get("mergeable"), "sha": sha,
+                "files": flist, "messages": history_from_comments(comments, 60), "checks": checks_summary(runs),
+                "sensitive": [p for p in paths if is_sensitive(p)],
+                "preview": {"sha": sha, "repo": full, "lite": any(p.startswith("lite/") for p in paths),
+                            "server": any(p.startswith(("backend/", "api/")) for p in paths)}}
+    finally:
+        await gh.aclose()
+
+
+async def undo(db, branch: str) -> dict:
+    if not is_dev_branch(branch):
+        raise AppError("Ukendt udviklingssession")
+    gh = await _client(db)
+    try:
+        full = (await _repo(gh))["full_name"]
+        pr = await gh.pull_for(full, branch, "open")
+        if not pr:
+            raise AppError("Sessionen er lukket")
+        pr = await gh.req("GET", f"/repos/{full}/pulls/{pr['number']}")
+        if pr.get("commits", 2) <= 1:
+            raise AppError("Det er den første ændring – luk sessionen i stedet")
+        r = await gh.undo(full, branch)
+        await gh.comment(full, pr["number"], f"{MARK_BOT}\n**Jarvis:** Fortrudt: {r['undone']}")
+        return r
+    finally:
+        await gh.aclose()
+
+
+async def merge(db, branch: str, confirm_sensitive: bool = False) -> dict:
+    """Udgiv: kun når alle tests er grønne. Sikkerhedsfiler kræver et ekstra ja. Grenen slettes bagefter."""
+    if not is_dev_branch(branch):
+        raise AppError("Ukendt udviklingssession")
+    gh = await _client(db)
+    try:
+        full = (await _repo(gh))["full_name"]
+        pr = await gh.pull_for(full, branch, "open")
+        if not pr:
+            raise AppError("Sessionen er allerede lukket eller udgivet")
+        pr = await gh.req("GET", f"/repos/{full}/pulls/{pr['number']}")
+        checks = checks_summary(await gh.check_runs(full, pr["head"]["sha"]))
+        if checks["state"] == "pending":
+            raise AppError("Testene kører stadig – vent til de er færdige")
+        if checks["state"] == "failure":
+            raise AppError("Nogle tests fejler. Tryk 'Ret fejlene', så retter Jarvis dem først")
+        if checks["state"] == "none":
+            raise AppError("Testene er ikke startet endnu – vent et øjeblik og prøv igen")
+        if pr.get("mergeable") is False:
+            raise AppError("Grenen kan ikke flettes automatisk (konflikt med main). Tryk 'Hent nyeste fra main' først")
+        paths = [f["filename"] for f in await gh.pull_files(full, pr["number"])]
+        sens = [p for p in paths if is_sensitive(p)]
+        if sens and not confirm_sensitive:
+            raise AppError("SENSITIVE: Ændringen rører sikkerhedsfiler (" + ", ".join(sens) + "). Bekræft særskilt for at udgive")
+        m = await gh.merge(full, pr["number"], pr["title"])
+        await gh.delete_branch(full, branch)
+        deploy = []
+        if any(p.startswith("lite/") for p in paths):
+            deploy.append("Appen udgives på GitHub Pages om ca. 1-2 minutter")
+        if any(p.startswith("backend/") for p in paths):
+            deploy.append("Serveren bygges af Vercel fra main")
+        if any(p.startswith("api/") for p in paths):
+            deploy.append("api/ (chat-proxyen) skal udgives med hånden på Vercel")
+        if any(p.startswith(("mac/", "ios/")) for p in paths):
+            deploy.append("Mac/iOS skal opdateres med install-scriptet")
+        return {"merged": bool(m.get("merged", True)), "sha": m.get("sha"), "deploy": deploy, "files": paths}
+    finally:
+        await gh.aclose()
+
+
+async def update_from_main(db, branch: str) -> dict:
+    """Hent det nyeste fra main ind i sessionen (fx når andre ændringer er udgivet imens)."""
+    if not is_dev_branch(branch):
+        raise AppError("Ukendt udviklingssession")
+    gh = await _client(db)
+    try:
+        repo = await _repo(gh)
+        full, base = repo["full_name"], repo.get("default_branch") or "main"
+        try:
+            r = await gh.merge_main(full, branch, base)
+        except AppError as e:
+            if str(e) != "CONFLICT":
+                raise
+            raise AppError("Ændringerne på main kolliderer med sessionens ændringer i de samme linjer. Luk sessionen og "
+                           "start en ny med samme ønske – så bygger Jarvis den oven på den nyeste version.") from e
+        return {"updated": r is not None, "sha": (r or {}).get("sha")}
+    finally:
+        await gh.aclose()
+
+
+async def close(db, branch: str) -> dict:
+    if not is_dev_branch(branch):
+        raise AppError("Ukendt udviklingssession")
+    gh = await _client(db)
+    try:
+        full = (await _repo(gh))["full_name"]
+        pr = await gh.pull_for(full, branch, "open")
+        if pr:
+            await gh.close_pull(full, pr["number"])
+        await gh.delete_branch(full, branch)
+        return {"closed": True}
+    finally:
+        await gh.aclose()
+

@@ -54,9 +54,13 @@ export class ApiError extends Error {
   constructor(status, body) { super(friendlyError(status, body)); this.status = status; this.body = body; }
 }
 
+// I preview af en udviklingsgren (udviklingsvinduet) må appen kun læse fra serveren – intet sendes, oprettes eller slettes.
+const IN_PREVIEW = (() => { try { return typeof self.__JARVIS_PREVIEW__ === "string"; } catch { return false; } })();
+
 /** Kald serveren. fetchImpl kan udskiftes i tests. */
 export async function api(path, { method = "GET", body, base = backendUrl(), tok = token(), fetchImpl = globalThis.fetch, timeoutMs = 70000 } = {}) {
   if (!base) throw new ApiError(0, { detail: "Ingen server valgt" });
+  if (IN_PREVIEW && method !== "GET") throw new ApiError(423, { detail: "Preview: handlinger på serveren er slået fra her – udgiv ændringen for at bruge dem." });
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (tok) headers.Authorization = "Bearer " + tok;
@@ -173,8 +177,21 @@ export const apps = {
   adopt: (repo) => api("/api/apps/adopt", { method: "POST", body: { repo } }),
 };
 
+// Selvudvikling: Jarvis ændrer sin egen kode på en gren med en pull request. Kald kan tage et par minutter.
+export const selfdev = {
+  list: () => api("/api/selfdev"),
+  start: (instruction, history = [], attachments = []) => api("/api/selfdev/start", { method: "POST", body: { instruction, history, attachments }, ...SLOW }),
+  message: (branch, instruction, attachments = []) => api("/api/selfdev/message", { method: "POST", body: { branch, instruction, attachments }, ...SLOW }),
+  session: (branch) => api(`/api/selfdev/session?branch=${encodeURIComponent(branch)}`),
+  fix: (branch) => api("/api/selfdev/fix", { method: "POST", body: { branch }, ...SLOW }),
+  update: (branch) => api("/api/selfdev/update", { method: "POST", body: { branch } }),
+  undo: (branch) => api("/api/selfdev/undo", { method: "POST", body: { branch } }),
+  merge: (branch, confirm_sensitive = false) => api("/api/selfdev/merge", { method: "POST", body: { branch, confirm_sensitive } }),
+  close: (branch) => api("/api/selfdev/close", { method: "POST", body: { branch } }),
+};
+
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (til Apps og spejderen)", "g"],
+  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
   ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
 ];
 
