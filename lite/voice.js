@@ -49,7 +49,7 @@ const LABEL = {
 
 function setPhase(p) {
   V.phase = p; Pulse.setVoice(V.on ? p : "off");
-  const o = $("#jorb"); if (o) o.className = "jorb s-" + (V.on ? p : "off");
+  const o = $("#jorb"); if (o) { [...o.classList].filter((c) => c.startsWith("s-")).forEach((c) => o.classList.remove(c)); o.classList.add("s-" + (V.on ? p : "off")); }
   const l = $("#vLabel"); if (l) { delete l.dataset.dead; l.textContent = V.on ? (LABEL[p] || "") : LABEL.off; }
   const t = $("#vToggle"); if (t) t.textContent = V.on ? "Stop" : "Tal med Jarvis";
 }
