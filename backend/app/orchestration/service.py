@@ -20,9 +20,10 @@ from app.orchestration.qa import review
 
 log = logging.getLogger("jarvis.jobs")
 
-# Hårde lofter: serverless-funktioner har maks. 60 s, og ingen agent må køre i ring.
-CAP_STEPS, CAP_TIMEOUT, CAP_ATTEMPTS = 20, 55, 3
-DEFAULT_TIMEOUT, DEFAULT_ATTEMPTS = 45, 2
+# Hårde lofter: ingen agent må køre i ring eller længere end serveren tillader.
+# Tid: et research-trin (websøgning) tager 10-15 s, så 45 s rakte kun til 2-3 trin. Serverens grænse er 300 s pr. kald.
+CAP_STEPS, CAP_TIMEOUT, CAP_ATTEMPTS = 20, 240, 3
+DEFAULT_TIMEOUT, DEFAULT_ATTEMPTS = 210, 2
 
 
 def _default_llm_factory(db: AsyncSession, agent: str):

@@ -118,6 +118,19 @@ async def selftest(authorization: str | None = Header(default=None)):
             out["llm"] = spans
             out["answer"] = res.text[:700]
             out["ok"] = bool(res.text.strip()) and any(x.get("tool") == "web_search" and x.get("ok") for x in res.steps)
+            # Firma-agent med HELE sin værktøjskasse (prøver at alle værktøjsskemaer accepteres). Kun læsning er tilladt.
+            try:
+                from app.core.policy import PolicyConfig, Risk
+                boss = replace(AGENTS["executive"], max_steps=3)
+                fctx = ToolContext(actor="agent", agent="executive", db=db, policy=PolicyConfig(auto_allow_max=Risk.READ))
+                n0 = len(spans)
+                fres = await run_agent(boss, "Brug værktøjet company_status én gang, og svar med én sætning om, hvor mange "
+                                             "agenter firmaet har. Brug ingen andre værktøjer.", [], fctx, tools, llm)
+                out["firm"] = {"ok": bool(fres.text.strip()) and any(x.get("ok") for x in fres.steps), "tools": len(boss.tools),
+                               "steps": [{"tool": x.get("tool"), "ok": x.get("ok"), "error": (x.get("error") or "")[:200]} for x in fres.steps],
+                               "llm": spans[n0:], "answer": fres.text[:300]}
+            except Exception as e:  # noqa: BLE001
+                out["firm"] = {"ok": False, "error": f"{type(e).__name__}: {e}"[:400]}
     except Exception as e:  # noqa: BLE001
         out["error"] = f"{type(e).__name__}: {e}"[:500]
         out["llm"] = locals().get("spans", [])

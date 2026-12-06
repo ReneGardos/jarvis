@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.16 – Agenterne virker nu, prøvet mod den rigtige AI (app v110)
+
+Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og rettet indtil en selvtest på den rigtige server gik igennem:
+
+- **Agenten gik i stå, når den ville bruge et værktøj.** AI-tjenesten afviste svaret ("Tool choice is none, but model called a tool"). Nu får modellen værktøjerne på den måde, den selv forventer, og agentens trin kører.
+- **Websøgning gav aldrig noget.** Den søgetjeneste, agenterne brugte, har kontoen ikke adgang til. Nu bruges den søgning, der følger med den model, kontoen allerede bruger. Selvtesten fandt Danmarks indbyggertal med kilde fra dst.dk.
+- **Opgaver blev afbrudt efter 45 sekunder.** En enkelt søgning tager 10–15 sekunder, så der var kun tid til to–tre trin. Nu har en opgave ca. 3½ minut.
+- **Fejl står på almindeligt dansk** i stedet for tekniske fejlkoder.
+- **Selvtest:** serveren kan prøve en agent med værktøjer, websøgning og en firma-agent med hele sin værktøjskasse mod de rigtige tjenester. Den læser kun og gemmer ingen brugerdata.
+
 ## Tale 6.1 – Jarvis' egen stemme kan høres i samtalen (app v109)
 
 - Rapporten fra iPhonen viste, at Jarvis' egen stemme virker (en sætning laves på ca. 0,7 sekund og afspilles), men at der i en samtale ikke kom lyd ud: lige efter mikrofonen er lukket, spiller iPhone stadig i "opkalds-tilstand". Nu sættes lyden til ren afspilning, når mikrofonen er lukket, og tilbage til automatisk, før mikrofonen åbnes igen. Der ventes et kvart sekund, så lyd-vejen når at skifte.
