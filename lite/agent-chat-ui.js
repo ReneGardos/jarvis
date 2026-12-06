@@ -95,7 +95,7 @@ function emptyHtml() {
   return `<div class="ac-empty">${scope.kind ? "" : `<span class="ac-orb" aria-hidden="true"></span>`}<h3>${esc(scope.emptyTitle || "Hvad skal jeg klare for dig?")}</h3>
     <p>${esc(scope.emptyText || "Agenten søger, læser, skriver og bruger dine apps. Du ser hvert trin undervejs.")}</p>
     ${scope.heroHtml || ""}
-    <ul class="ac-starts">${starts.map(([q, d, i]) => `<li><button type="button" data-start="${esc(q)}">${tile(i || "spark", 2, "sm")}<span><b>${esc(q)}</b>${d ? `<small>${esc(d)}</small>` : ""}</span><i class="ac-go" aria-hidden="true">${ARROW}</i></button></li>`).join("")}</ul></div>`;
+    <ul class="ac-starts">${starts.map(([q, d, i, send]) => `<li><button type="button" data-start="${esc(send || q)}">${tile(i || "spark", 2, "sm")}<span><b>${esc(q)}</b>${d ? `<small>${esc(d)}</small>` : ""}</span><i class="ac-go" aria-hidden="true">${ARROW}</i></button></li>`).join("")}</ul></div>`;
 }
 
 const pickDesc = (v) => (scope.picks || []).find((p) => p[0] === v)?.[3] || (v.startsWith("c") ? "Firma-agent med egne regler" : TYPE[v]?.desc || "");
@@ -120,7 +120,7 @@ function stepsHtml(t, open) {
   const n = steps.length;
   return `<details class="ac-work" ${open ? "open" : ""}><summary>${isWorking(t) ? `<span class="ax-dots" aria-hidden="true"><i></i><i></i><i></i></span>` : `<span class="ac-chk" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`}
       ${isWorking(t) ? (n ? esc(stepText(steps[n - 1])) + "…" : "Lægger en plan…") : `Arbejdede i ${n} trin`}</summary>
-    ${plan.length ? `<ol class="ac-plan">${plan.map((p, i) => `<li class="${i < done ? "done" : i === done && isWorking(t) ? "now" : ""}"><i aria-hidden="true"></i>${esc(p)}</li>`).join("")}</ol>` : ""}
+    ${plan.length && isWorking(t) ? `<ol class="ac-plan">${plan.map((p, i) => `<li class="${i < done ? "done" : i === done && isWorking(t) ? "now" : ""}"><i aria-hidden="true"></i>${esc(p)}</li>`).join("")}</ol>` : ""}
     ${n ? `<ol class="ax-steps">${steps.map((s) => `<li class="${s.kind === "steer" ? "you" : s.ok === false ? "bad" : s.approval ? "warn" : "ok"}"><i aria-hidden="true"></i><span>${esc(stepText(s))}</span></li>`).join("")}</ol>` : ""}
   </details>`;
 }
@@ -136,7 +136,7 @@ function turnHtml(t, i) {
     ${t.error ? `<p class="ax-err">${esc(friendlyError(t.error))}</p>` : ""}
     ${t.status === "waiting_approval" ? `<div class="ax-ap ac-ap"><div class="ax-ap-t"><b>${esc(appr ? stepText(appr).replace(/ – venter på dit ja$/, "") : "Agenten vil gerne gøre noget, der kræver dit ja")}</b></div>
       <div class="ax-ap-row"><small>Kræver dit ja</small><div class="ax-ap-b">${appr ? `<button class="btn ghost sm" data-no="${appr.approval}" type="button">Afvis</button><button class="btn sm" data-ok="${appr.approval}" type="button">Godkend</button>` : ""}</div></div></div>` : ""}
-    ${t.terminal ? `<div class="ac-acts">${t.result ? `<button class="linkbtn" data-copy="${i}" type="button">Kopiér</button>` : ""}<button class="linkbtn" data-again="${i}" type="button">Prøv igen</button></div>` : ""}
+    ${t.terminal ? `<div class="ac-acts">${t.result ? `<button class="ac-act" data-copy="${i}" type="button">${ic("copy", 16)}Kopiér</button>` : ""}<button class="ac-act" data-again="${i}" type="button">${ic("refresh", 16)}Prøv igen</button></div>` : ""}
   </div>`;
 }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v119)
+
+Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
+
+- **Firmalinjen** viser nu hele navnet og det vigtigste lige nu, fx "1 venter på dit ja" eller "2 agenter arbejder". Ét tryk åbner overblikket, hvor du også skifter virksomhed. Før blev navnet klippet af ("Success Cleaning …").
+- **Skrivefeltet står altid helt nede ved menuen**, også når samtalen er kort. Før svævede det midt på skærmen, mens agenten arbejdede.
+- **Når tastaturet er åbent**, ligger skrivefeltet lige over tastaturet uden et tomt felt under sig.
+- **Forslagene er kortere og klarere:** "1 faktura er over forfald · 5.000 kr" med kunden nedenunder i stedet for én lang linje med parenteser.
+- **Kopiér og Prøv igen** er rigtige knapper, der er til at ramme med en finger.
+- **Dine agenter:** mærkerne "Assisteret/Autonom" blev klippet over i kanten, og teksten løb ud. Rettet. Næste tjek-ind står med agentens navn i stedet for en emoji.
+- Agentens plan vises kun, mens den arbejder. Bagefter står der kun de trin, den faktisk udførte.
+
 ## CAD 2.0 – isolering, tag, rigtig tegneflade og bedre 3D (app v115)
 
 - **Konstruktioner med isolering:** ydervæg (hulmur, let træskelet, letbeton), tag (koldt loft, isoleret tag, fladt tag), terrændæk og indervæg med alle lag. Vælg opbygning og træk i isoleringstykkelsen – U-værdien regnes med det samme (DS/EN ISO 6946, forenklet) og holdes op mod BR18's mindstekrav. Ydervæggenes tykkelse i planen følger opbygningen.
