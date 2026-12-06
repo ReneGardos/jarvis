@@ -291,7 +291,7 @@ async def list_secrets(db: AsyncSession = Depends(get_db)):
             for s in (await db.scalars(select(Secret))).all() if s.name not in INTERNAL_SECRETS]
 
 
-INTERNAL_SECRETS = {"vapid_private_key"}
+INTERNAL_SECRETS = {"vapid_private_key", "github_app", "github_app_state"}
 
 
 @router.put("/secrets", dependencies=[SUPER_ADMIN])
