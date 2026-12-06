@@ -115,7 +115,7 @@ const TOOLS = [
   ["tegning", "📐", "Tegning", "Lav CAD-tegning i 2D/3D"],
   ["code", "⌨️", "Kode", "Byg hjemmesider og webprojekter"],
   ["research", "🔎", "Undersøg", "Søg på nettet med kilder"],
-  ["image", "🖼️", "Billede", "Vedhæft et billede"],
+  ["image", "📎", "Billede eller fil", "Vedhæft et billede eller dokument (Word, Excel, PDF …)"],
   ["adresse", "📍", "Adresse", "Slå en dansk adresse op"],
   ["vejr", "🌤️", "Vejr", "Vejr på byggepladsen"],
   ["uvaerdi", "📏", "U-værdi", "Isolering og varmetab"],

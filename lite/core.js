@@ -8,6 +8,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export { esc } from "./md.js";
+import { MEM0_PROMPT, applyMemoryOps } from "./mem0.js";
 
 // ---------------- Lagring ----------------
 const DB_NAME = "jarvis-lite";
@@ -437,23 +438,24 @@ export function applyAction(a) {
   return "";
 }
 
-// ---------------- Automatisk hukommelse ----------------
-const EXTRACT = `Udtræk varige, nyttige oplysninger om BRUGEREN fra samtalen (præferencer, fakta om brugerens arbejde/firma/liv, projekter, beslutninger, planer, personer).
-Ignorer småsnak og ting assistenten sagde. Svar KUN med JSON: {"memories": ["kort selvstændig sætning", ...]} – tom liste hvis intet.`;
+// ---------------- Automatisk hukommelse (Mem0: ADD/UPDATE/DELETE) ----------------
 export async function extractMemories(userText, answer) {
   if (!state.settings.autoMemory || userText.length < 15) return;
   try {
-    const raw = await generate([{ role: "system", content: EXTRACT }, { role: "user", content: `BRUGER: ${userText}\nASSISTENT: ${answer.slice(0, 800)}` }],
+    const rel = searchMemories(userText + " " + String(answer).slice(0, 300), 12);
+    const known = rel.length ? rel.map((m) => `[${m.id}] ${m.content}`).join("\n") : "(ingen)";
+    const raw = await generate([{ role: "system", content: MEM0_PROMPT },
+      { role: "user", content: `EKSISTERENDE MINDER:\n${known}\n\nSAMTALE:\nBRUGER: ${userText.slice(0, 1500)}\nASSISTENT: ${String(answer).slice(0, 800)}` }],
       { temperature: 0.1, max_tokens: 400, json: true, tier: "fast", background: true });
     const data = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
-    const existing = new Set(state.memories.map((m) => m.content.toLowerCase()));
-    let n = 0;
-    for (const c of (data.memories || []).slice(0, 3)) {
-      if (typeof c === "string" && c.length > 8 && c.length < 300 && !existing.has(c.toLowerCase())) {
-        state.memories.unshift({ id: uid(), content: c, importance: 0.5, auto: true, createdAt: Date.now() }); n++;
-      }
+    // Ældre/mindre modeller svarer med {"memories":[...]} – behandl dem som ADD
+    const ops = Array.isArray(data.ops) ? data.ops : (data.memories || []).map((t) => ({ op: "ADD", text: t }));
+    const r = applyMemoryOps(state.memories, ops, { uid });
+    const n = r.added + r.updated + r.deleted;
+    if (n) {
+      state.memories = r.memories; save("memories"); invalidateIndex();
+      toast(`🧠 ${[r.added && `husker ${r.added} ny${r.added > 1 ? "e" : ""}`, r.updated && `opdaterede ${r.updated}`, r.deleted && `glemte ${r.deleted}`].filter(Boolean).join(", ")}`);
     }
-    if (n) { save("memories"); toast(`🧠 Husker ${n} ny${n > 1 ? "e" : ""} ting`); }
   } catch { /* hukommelse er best effort */ }
 }
 

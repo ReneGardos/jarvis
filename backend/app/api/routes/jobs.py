@@ -370,6 +370,26 @@ async def scout_now(topics: str = "", min_stars: int = 200, db: AsyncSession = D
 
 
 # ------------------------------------------------------------------ websøgning til chatten
+class WebReadIn(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+
+
+@router.post("/web/read")
+async def web_read(body: WebReadIn):
+    """Læs en offentlig hjemmeside (eller PDF) som tekst, så chatten kan handle på den. SSRF-sikret i web.fetch."""
+    from app.tools import web
+    url = body.url.strip()
+    if not url.startswith("https://"):
+        raise HTTPException(400, "Kun https-adresser")
+    try:
+        r = await web.fetch(url, 12000)
+    except (PermissionError, ValueError) as e:
+        raise HTTPException(400, str(e)[:200]) from None
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kunne ikke hente siden: {str(e)[:200]}") from None
+    return {"url": r["url"], "title": r.get("title") or "", "text": r.get("text") or "", "type": r.get("type")}
+
+
 @router.get("/search")
 async def web_search(q: str, lang: str = "da"):
     """Søg på nettet med kilder (SearXNG/Brave hvis sat op, ellers Groq Compound med Groq-nøglen)."""

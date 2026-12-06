@@ -1,5 +1,26 @@
 # Changelog
 
+## 5.0 – Chat-first: Jarvis gør det selv
+
+Du skal ikke længere udfylde felter. Du skriver eller siger, hvad der skal ske, og Jarvis gør det.
+
+- **Autopilot (mønster fra PersonalClaw/OwnPilot):** Handlinger i chatten udføres selv, fx opret kunde, opgave, fakturakladde, fast aftale, fordel besøg eller rutine. Alt der udføres lokalt kan fortrydes med **Fortryd** på kortet. Mail, fakturaer der sendes ud, n8n og styring af Mac'en kræver stadig dit ja. Jarvis finder selv manglende oplysninger i hukommelsen og firmaets data og spørger højst om én ting. Slå fra under Indstillinger → "Autopilot".
+- **Hukommelse efter Mem0-algoritmen:** Efter hver samtale sammenligner Jarvis nye fakta med det, den allerede ved, og vælger tilføj, opdatér eller glem. Ingen dubletter, og en ny pris erstatter den gamle. Dine egne minder slettes aldrig automatisk.
+- **Proaktiv motor (mønster fra MIRA/Sentient):** Hvert 15. minut, ved opstart og når appen åbnes, kigger Jarvis selv efter:
+  - besøg de næste 3 dage uden medarbejder → fordeler dem
+  - udførte besøg fra sidste måned der ikke er faktureret → laver kladder
+  - fakturaer over forfald → skriver en venlig rykker, du godkender
+  - kladder der ikke er sendt, overskredne opgaver, konflikter i ugeplanen, ruten for i morgen
+  - faste aftaler → lægger besøg ind 4 uger frem
+  Det samles i samtalen "🛰️ Jarvis holder øje", og samme sag meldes kun én gang. Notifikation, når appen er i baggrunden (hvis tilladt).
+- **Dokumenter i chatten (JavaScript-port af microsoft/markitdown):** Vedhæft (📎) eller træk Word, Excel, PowerPoint, PDF, CSV, HTML eller JSON ind i chatten. Det laves om til tekst og tabeller på telefonen, uden upload, og Jarvis kan så handle på det.
+- **Agent-løkke (mønster fra PersonalClaw/Dash):** Når Jarvis har læst noget, fx en hjemmeside, kalenderen, mailen, firmaets overblik eller boligdata, arbejder den selv videre med resultatet. Den kan svare, eller tage næste skridt, højst 2 runder pr. besked. Svarer AI'en bare "OK", forsvinder runden igen.
+- **Videngraf (mønster fra MIRA):** Kunder, medarbejdere, faste aftaler, besøg, fakturaer og minder er koblet sammen. Nævner du "Hansen", ved Jarvis med det samme kontaktinfo, aftale, timepris, kommende besøg, ubetalte fakturaer og hvad den husker om Hansen. Så den behøver ikke spørge. Fakturanumre slås også op.
+- **Kalender i chatten (mønster fra Dash):** "Hvad har jeg i morgen?" og "Book møde med Hansen torsdag kl. 10" virker via serverens kalender (CalDAV: iCloud/Google). Nye aftaler lægges selv ind på autopilot.
+- **Læs en hjemmeside:** Giv Jarvis et link, så læser den siden eller PDF'en og bruger indholdet (nyt endpoint `POST /api/web/read`, SSRF-sikret).
+- **Serveren holder også øje, når appen er lukket:** Cron-hjerteslaget sender push om de samme sager som appens motor (besøg uden medarbejder, ufakturerede besøg, fakturaer over forfald, ruten for i morgen), én gang pr. sag. Serveren ændrer aldrig dine data. Appen gør arbejdet, når du åbner den. Kræver CRON_SECRET (+ JARVIS_API_URL for hvert 15. min).
+- Tests: 11 nye i appen + `backend/tests/test_watch.py`. App v78.
+
 ## 4.4 – Agent-virksomhed, regninger, e-Boks og SMS (app v77)
 
 - **Agent-HQ (Mere → Virksomhed):** en kommandocentral for hele agent-firmaet.
