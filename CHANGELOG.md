@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.7 – Kortene er nemmere at sætte op (app v81)
+
+- **Forslag mens du skriver:** Skriv "Aar" i vejr- eller luftkortet, og Jarvis foreslår Aarhus, Aars m.fl. med region (danske byer først). Piletaster og Enter virker. Skriver du en by uden at vælge, bruges første forslag.
+- **📍 Her:** Brug din placering med ét tryk (bynavn fra Danmarks Adressers Web API). Elpris-kortet finder selv dit område (DK1/DK2) ud fra placeringen. Jarvis husker stedet til næste kort.
+- **Hurtigvalg overalt:** de store byer, dine GitHub-repos, tidszoner med danske bynavne ("Tokyo", "Nuuk"), de næste helligdage og "om 1 uge" til nedtælling, emner til nyhedskortet, spørgsmål til Jarvis-analysen og færdige eksempler til "Data fra en adresse".
+- **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
+- **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
+- Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
+
 ## 4.6 – Kortbibliotek på forsiden (app v80)
 
 - **+ Tilføj kort:** Et galleri med 29 korttyper i fem kategorier, med søgning: *Fra nettet* (vejr, luftkvalitet og pollen, elpris time for time, valutakurser, krypto, tech-nyheder, dagens Wikipedia-artikel, nyt om et emne), *Dine projekter* (GitHub-repo med byggestatus, commits og issues; Mac-status; ulæst mail; kode- og CAD-projekter), *Analyser* (omsætning pr. måned, største kunder, ugens vagter, løste opgaver, agenternes træfsikkerhed, Jarvis-analyse), *Værktøjer* (ur, nedtælling, helligdage, hurtig note, fokus-timer) og *Byg selv* (data fra et åbent JSON-API som tal, liste eller graf).

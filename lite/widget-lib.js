@@ -183,6 +183,9 @@ export function cleanCfg(type, cfg = {}) {
     if (f.type === "number") v = Math.min(f.max ?? 1e9, Math.max(f.min ?? 0, +v || +f.def || 0));
     else if (f.type === "multi") v = (Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim()).filter((x) => f.options ? f.options.includes(x) : x).slice(0, 12);
     else if (f.type === "select") v = f.options.includes(String(v)) ? String(v) : f.def;
+    else if (f.type === "place") v = normPlace(v) || normPlace(f.def);
+    else if (f.type === "date") v = /^\d{4}-\d{2}-\d{2}$/.test(String(v).slice(0, 10)) ? String(v).slice(0, 10) : "";
+    else if (f.type === "tz") v = isTz(v) ? String(v) : "";
     else v = String(v).slice(0, f.long ? 1500 : 200);
     if (f.type === "url" && v && !/^https:\/\//i.test(v)) v = "";
     out[f.k] = v;
@@ -192,7 +195,10 @@ export function cleanCfg(type, cfg = {}) {
 
 // ---------------- byer → koordinater (open-meteo geokodning) ----------------
 const geoCache = new Map();
-async function geocode(city, f) {
+async function geocode(place, f) {
+  const p = normPlace(place);
+  if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon)) return { lat: p.lat, lon: p.lon, name: p.name };
+  const city = p?.name || "København";
   const k = String(city || "København").trim().toLowerCase();
   if (geoCache.has(k)) return geoCache.get(k);
   const j = await getJson("https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({ name: city || "København", count: "1", language: "da" }), f);
@@ -207,12 +213,105 @@ const WMO = { 0: "Klart", 1: "Næsten klart", 2: "Let skyet", 3: "Overskyet", 45
   61: "Let regn", 63: "Regn", 65: "Kraftig regn", 71: "Let sne", 73: "Sne", 75: "Kraftig sne", 80: "Byger", 81: "Kraftige byger", 82: "Voldsomme byger", 95: "Torden", 96: "Torden m. hagl" };
 const COIN_NAMES = { bitcoin: "Bitcoin", ethereum: "Ethereum", solana: "Solana", cardano: "Cardano", ripple: "XRP", dogecoin: "Dogecoin" };
 
+// ---------------- steder, repos og tidszoner: forslag mens man skriver ----------------
+
+/** Et sted er { name, lat?, lon? }. Tekst ("Aarhus") accepteres også. Ren funktion. */
+export function normPlace(v) {
+  if (!v) return null;
+  if (typeof v === "string") return v.trim() ? { name: v.trim().slice(0, 80) } : null;
+  const name = String(v.name || "").trim().slice(0, 80);
+  const lat = +v.lat, lon = +v.lon;
+  if (!name && !Number.isFinite(lat)) return null;
+  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    ? { name: name || "Din placering", lat: +lat.toFixed(4), lon: +lon.toFixed(4) } : { name };
+}
+export const placeName = (v) => normPlace(v)?.name || "";
+
+/** Byer der matcher det man skriver (Open-Meteo, danske navne først). */
+export async function placeSearch(q, f = globalThis.fetch) {
+  if (String(q).trim().length < 2) return [];
+  const j = await getJson("https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({ name: q.trim(), count: "8", language: "da" }), f);
+  return parsePlaces(j);
+}
+/** Open-Meteo geokodning → forslag. Danske steder sorteres først. Ren funktion. */
+export function parsePlaces(j) {
+  return (j?.results || []).map((r) => ({
+    label: r.name, sub: [r.admin2 && r.admin2 !== r.name ? r.admin2 : r.admin1, r.country].filter(Boolean).join(", "),
+    value: { name: r.name, lat: r.latitude, lon: r.longitude }, dk: r.country_code === "DK",
+  })).sort((a, b) => b.dk - a.dk).map(({ dk, ...x }) => x);
+}
+/** Navn på et punkt i Danmark (DAWA) – til "Brug min placering". */
+export async function placeFromCoords(lat, lon, f = globalThis.fetch) {
+  try { const j = await getJson(`https://api.dataforsyningen.dk/postnumre/reverse?x=${lon}&y=${lat}`, f); if (j?.navn) return { name: j.navn, lat, lon }; } catch {}
+  return { name: "Din placering", lat, lon };
+}
+/** DK1 = vest for Storebælt (Jylland og Fyn), DK2 = øst (Sjælland, øerne, Bornholm). Ren funktion. */
+export const priceArea = (lon) => (Number.isFinite(+lon) && +lon < 11.0 ? "DK1" : "DK2");
+
+export const CITY_CHIPS = [["København", 55.6761, 12.5683], ["Aarhus", 56.1567, 10.2108], ["Odense", 55.3959, 10.3883], ["Aalborg", 57.048, 9.9187], ["Esbjerg", 55.4703, 8.4519], ["Roskilde", 55.6415, 12.0803]]
+  .map(([name, lat, lon]) => ({ label: name, value: { name, lat, lon } }));
+
+const TZ = [["Europe/Copenhagen", "Danmark"], ["Europe/London", "London"], ["Europe/Paris", "Paris"], ["Europe/Berlin", "Berlin"], ["Europe/Stockholm", "Stockholm"], ["Europe/Oslo", "Oslo"],
+  ["Europe/Helsinki", "Helsinki"], ["Europe/Madrid", "Madrid"], ["Europe/Rome", "Rom"], ["Europe/Athens", "Athen"], ["Europe/Istanbul", "Istanbul"], ["Europe/Warsaw", "Warszawa"],
+  ["Atlantic/Reykjavik", "Reykjavik"], ["America/Nuuk", "Nuuk (Grønland)"], ["Atlantic/Faroe", "Tórshavn (Færøerne)"], ["America/New_York", "New York"], ["America/Chicago", "Chicago"],
+  ["America/Denver", "Denver"], ["America/Los_Angeles", "Los Angeles"], ["America/Toronto", "Toronto"], ["America/Mexico_City", "Mexico City"], ["America/Sao_Paulo", "São Paulo"],
+  ["Asia/Dubai", "Dubai"], ["Asia/Kolkata", "Indien"], ["Asia/Bangkok", "Bangkok"], ["Asia/Singapore", "Singapore"], ["Asia/Shanghai", "Kina"], ["Asia/Hong_Kong", "Hongkong"],
+  ["Asia/Tokyo", "Tokyo"], ["Asia/Seoul", "Seoul"], ["Australia/Sydney", "Sydney"], ["Pacific/Auckland", "Auckland"], ["Africa/Cairo", "Kairo"], ["Africa/Johannesburg", "Johannesburg"]];
+export const TZ_NAME = Object.fromEntries(TZ);
+export function isTz(v) {
+  if (!v) return false;
+  try { new Intl.DateTimeFormat("da-DK", { timeZone: String(v) }); return true; } catch { return false; }
+}
+/** Tidszoner der matcher by- eller zonenavn. Ren funktion. */
+export function tzSearch(q) {
+  const t = String(q || "").toLowerCase().trim();
+  return TZ.filter(([z, n]) => !t || n.toLowerCase().includes(t) || z.toLowerCase().includes(t)).slice(0, 8).map(([z, n]) => ({ label: n, sub: z, value: z }));
+}
+
+/** Repos for en ejer (offentlige), nyeste først. */
+export async function repoSearch(q, f = globalThis.fetch, owner = "ReneGardos") {
+  const [o, name = ""] = String(q || "").includes("/") ? String(q).split("/") : [owner, String(q || "")];
+  const j = await getJson(`https://api.github.com/users/${encodeURIComponent(o || owner)}/repos?sort=pushed&per_page=30`, f);
+  return parseRepos(j, name);
+}
+export function parseRepos(j, filter = "") {
+  const t = filter.toLowerCase();
+  return (Array.isArray(j) ? j : []).filter((r) => !t || r.name.toLowerCase().includes(t)).slice(0, 8)
+    .map((r) => ({ label: r.full_name, sub: [r.description, r.language].filter(Boolean).join(" · ").slice(0, 80), value: r.full_name }));
+}
+
+/** Hurtigvalg til nedtælling: de næste helligdage og faste spring frem. Ren funktion. */
+export function dateChips(now = new Date()) {
+  const plus = (d) => dayKey(new Date(now.getTime() + d * 864e5));
+  return [...nextHolidays(now, 3).map((h) => ({ label: h.name, value: h.date, fill: { label: h.name } })),
+    { label: "Om 1 uge", value: plus(7) }, { label: "Om 1 måned", value: plus(30) }];
+}
+
+/** "Forslag til dig": kort der giver mening ud fra de data du allerede har. Ren funktion. */
+export function suggestFor(st = {}, { connected = false, existing = [] } = {}) {
+  const has = new Set(existing), out = [];
+  const add = (type, why, cfg = {}) => { if (!has.has(type) && out.length < 6) out.push({ type, why, cfg }); };
+  const b = st.business || {};
+  const place = st.settings?.wlPlace;
+  add("weather", place ? `Vejret i ${placeName(place)}` : "Vejret der hvor du er", place ? { city: place } : {});
+  if ((b.invoices || []).length) add("revenue", `Du har ${b.invoices.length} fakturaer`);
+  if ((b.jobs || []).length) add("week", "Dine kommende vagter");
+  if ((st.tasks || []).some((t) => t.done)) add("taskstrend", "Se hvor meget du får løst");
+  add("elpris", "Hvornår strømmen er billigst", place?.lon != null ? { area: priceArea(place.lon) } : {});
+  add("github", "Følg dit Jarvis-projekt", { repo: "ReneGardos/jarvis" });
+  if (connected) add("mail", "Dine ulæste mails");
+  if ((st.runs || []).length) add("agentrate", "Hvordan agenterne klarer sig");
+  add("ai", "Jarvis fortæller dig, hvad der haster", { q: "Hvad bør jeg fokusere på i dag?", sources: ["opgaver", "firma"] });
+  add("holidays", "De næste fridage");
+  return out;
+}
+
 // ---------------- selve biblioteket ----------------
 export const LIB = {
   // ===== Fra nettet =====
   weather: {
     title: "Vejr", cat: "net", desc: "Vejret nu og de næste dage for en by.", ttl: 30 * MIN,
-    fields: [{ k: "city", label: "By", def: "København" }],
+    fields: [{ k: "city", label: "By", type: "place", suggest: "place", chips: "cities", geo: true, def: "København", placeholder: "Skriv en by…" }],
     async load(c, { fetch: f }) {
       const g = await geocode(c.city, f);
       const j = await getJson("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: g.lat, longitude: g.lon, timezone: "Europe/Copenhagen",
@@ -228,7 +327,7 @@ export const LIB = {
   },
   air: {
     title: "Luftkvalitet og pollen", cat: "net", desc: "Europæisk luftkvalitetsindeks, partikler og pollen.", ttl: HOUR,
-    fields: [{ k: "city", label: "By", def: "København" }],
+    fields: [{ k: "city", label: "By", type: "place", suggest: "place", chips: "cities", geo: true, def: "København", placeholder: "Skriv en by…" }],
     async load(c, { fetch: f }) {
       const g = await geocode(c.city, f);
       const j = await getJson("https://air-quality-api.open-meteo.com/v1/air-quality?" + new URLSearchParams({ latitude: g.lat, longitude: g.lon,
@@ -244,7 +343,7 @@ export const LIB = {
   },
   elpris: {
     title: "Elpris", cat: "net", desc: "Spotprisen på strøm time for time – og hvornår den er billigst.", ttl: 30 * MIN,
-    fields: [{ k: "area", label: "Område", type: "select", options: ["DK1", "DK2"], def: "DK2" }],
+    fields: [{ k: "area", label: "Område", type: "select", options: ["DK1", "DK2"], labels: { DK1: "Vest for Storebælt (Jylland og Fyn)", DK2: "Øst for Storebælt (Sjælland og øerne)" }, def: "DK2", geoArea: true }],
     async load(c, { fetch: f, now }) {
       const start = dayKey(now), end = dayKey(new Date(now.getTime() + 2 * 864e5));
       const q = (ds) => `https://api.energidataservice.dk/dataset/${ds}?` + new URLSearchParams({ start, end, filter: JSON.stringify({ PriceArea: [c.area] }), sort: "TimeDK asc", limit: "400" });
@@ -310,7 +409,8 @@ export const LIB = {
   },
   websearch: {
     title: "Nyt om et emne", cat: "net", desc: "Jarvis søger på nettet efter et emne og opsummerer det seneste (kræver serveren).", ttl: 6 * HOUR,
-    fields: [{ k: "q", label: "Emne", def: "rengøringsbranchen Danmark nyheder" }],
+    fields: [{ k: "q", label: "Emne", def: "rengøringsbranchen Danmark nyheder", placeholder: "Hvad vil du holde øje med?",
+      chips: ["rengøringsbranchen Danmark", "byggeri og BR18", "boligmarkedet", "AI-nyheder", "elbiler", "iPhone og Apple"] }],
     async load(c, ctx) {
       if (!ctx.search) throw new Error("Log ind under Konto for at søge på nettet");
       return ctx.search(c.q);
@@ -325,7 +425,7 @@ export const LIB = {
   // ===== Dine projekter =====
   github: {
     title: "GitHub-projekt", cat: "proj", desc: "Seneste commits, byggestatus og åbne issues/PR'er for et repo.", ttl: 10 * MIN,
-    fields: [{ k: "repo", label: "Repo (ejer/navn)", def: "ReneGardos/jarvis" },
+    fields: [{ k: "repo", label: "Repo", def: "ReneGardos/jarvis", suggest: "repo", chips: "repos", placeholder: "Søg i dine repos eller skriv ejer/navn" },
       { k: "show", label: "Vis", type: "select", options: ["overblik", "commits", "issues"], def: "overblik" }],
     async load(c, { fetch: f }) {
       if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) throw new Error("Skriv repoet som ejer/navn");
@@ -359,7 +459,7 @@ export const LIB = {
   },
   mail: {
     title: "Ulæst mail", cat: "proj", desc: "De nyeste ulæste mails i din indbakke (kræver serveren).", ttl: 5 * MIN,
-    fields: [{ k: "q", label: "Kun mails med (valgfri)", def: "" }],
+    fields: [{ k: "q", label: "Kun mails med (valgfri)", def: "", placeholder: "Fx et navn eller emne", chips: ["faktura", "tilbud", "kunde", "ordre"] }],
     async load(c, ctx) { if (!ctx.server) throw new Error("Log ind under Konto for at se din mail"); return ctx.server.mail(c.q); },
     render(r) {
       const m = (r.messages || r.items || r || []).slice?.(0, 6) || [];
@@ -422,7 +522,8 @@ export const LIB = {
   },
   ai: {
     title: "Jarvis-analyse", cat: "ana", desc: "Stil et fast spørgsmål – Jarvis svarer ud fra de data du vælger og opdaterer selv svaret.", ttl: 6 * HOUR,
-    fields: [{ k: "q", label: "Spørgsmål", long: true, def: "Hvad bør jeg fokusere på i dag?" },
+    fields: [{ k: "q", label: "Spørgsmål", long: true, def: "Hvad bør jeg fokusere på i dag?",
+      chips: ["Hvad bør jeg fokusere på i dag?", "Hvilke kunder skylder penge, og hvad skal jeg gøre?", "Hvordan går ugen i forhold til sidste uge?", "Hvad er der sket i mit GitHub-projekt?", "Hvad er nyt i min branche?"] },
       { k: "sources", label: "Brug data fra", type: "multi", def: ["opgaver", "firma"], options: ["opgaver", "firma", "agenter", "hukommelse", "github", "nettet"] },
       { k: "repo", label: "GitHub-repo (hvis valgt)", def: "" },
       { k: "hours", label: "Opdatér hver (timer)", type: "number", def: 6, min: 1, max: 168 }],
@@ -434,18 +535,19 @@ export const LIB = {
   // ===== Værktøjer =====
   clock: {
     title: "Ur", cat: "tool", desc: "Klokken, datoen og ugenummer – også i en anden by.", ttl: 0, local: true, live: true,
-    fields: [{ k: "tz", label: "Tidszone (valgfri, fx America/New_York)", def: "" }],
+    fields: [{ k: "tz", label: "By eller tidszone (tom = her)", type: "tz", suggest: "tz", def: "", placeholder: "Fx New York, Tokyo…", chips: "tzs" }],
     load(c, { now }) { return { now, tz: c.tz }; },
     render({ now, tz }) {
+      const city = TZ_NAME[tz] || (tz ? tz.split("/").pop().replace(/_/g, " ") : "");
       let t, dt;
       try { t = now.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) }); dt = now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long", ...(tz ? { timeZone: tz } : {}) }); }
       catch { return note("Ukendt tidszone"); }
-      return `<div class="wl-big wl-clock"><b>${esc(t)}</b><span>${esc(dt)} · uge ${isoWeek(now)}${tz ? ` · ${esc(tz.split("/").pop().replace("_", " "))}` : ""}</span></div>`;
+      return `<div class="wl-big wl-clock"><b>${esc(t)}</b><span>${esc(dt)} · uge ${isoWeek(now)}${city ? ` · ${esc(city)}` : ""}</span></div>`;
     },
   },
   countdown: {
     title: "Nedtælling", cat: "tool", desc: "Dage til en vigtig dato (deadline, ferie, møde).", ttl: 0, local: true,
-    fields: [{ k: "label", label: "Hvad", def: "Ferie" }, { k: "date", label: "Dato (ÅÅÅÅ-MM-DD)", def: "" }],
+    fields: [{ k: "label", label: "Hvad", def: "Ferie", chips: ["Ferie", "Deadline", "Fødselsdag", "Møde", "Aflevering"] }, { k: "date", label: "Dato", type: "date", def: "", chips: "dates" }],
     load(c, { now }) { return { n: daysUntil(c.date, now), c }; },
     render({ n, c }) {
       if (n == null) return note("Vælg en dato under Tilpas → ✎.");
@@ -472,6 +574,11 @@ export const LIB = {
   // ===== Byg selv =====
   source: {
     title: "Data fra en adresse", cat: "custom", desc: "Hent JSON fra et åbent API og vis et tal, en liste eller en graf.", ttl: 30 * MIN,
+    presets: [
+      { label: "Danske helligdage (Nager)", cfg: { url: "https://date.nager.at/api/v3/NextPublicHolidays/DK", path: "", show: "liste", label: "localName", value: "date" } },
+      { label: "Rumstationens position", cfg: { url: "https://api.wheretheiss.at/v1/satellites/25544", path: "", show: "liste", label: "key", value: "value" } },
+      { label: "Bitcoin i USD (Coinbase)", cfg: { url: "https://api.coinbase.com/v2/prices/BTC-USD/spot", path: "data.amount", show: "tal", label: "BTC i USD", unit: "$" } },
+    ],
     fields: [{ k: "url", label: "Adresse (https, JSON)", type: "url", def: "" },
       { k: "path", label: "Sti til data (fx data.items)", def: "" },
       { k: "show", label: "Vis som", type: "select", options: ["tal", "liste", "graf"], def: "liste" },
