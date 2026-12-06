@@ -29,7 +29,7 @@ import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
-import { api as serverApi, cachedUser, isConnected } from "./account.js";
+import { api as serverApi, cachedUser, isConnected, isAdmin as isAdminAcc } from "./account.js";
 
 // ---------------- Synkronisering mellem enheder ----------------
 // Kun ejerens data synkroniseres (ikke lokale familieprofiler), og kun når der er logget ind på serveren.
@@ -55,7 +55,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
-import { renderVoice, sayAloud, SERVER_VOICES, stopVoice, voicePageChanged, voiceTap } from "./voice.js";
+import { renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -76,7 +76,7 @@ export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} t
 import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
-const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()),
+const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
   dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
@@ -459,7 +459,13 @@ function finishBot(bot, e) {
 }
 
 // Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
-export const VOICE_RULE = "Brugeren TALER med dig, og dit svar bliver læst højt. Svar kort i naturligt talesprog: højst 3-4 sætninger, ingen overskrifter, punktopstillinger, tabeller, emojis eller links. Sig tal og beløb, som man siger dem. Hvis noget kræver en lang forklaring, så giv konklusionen og tilbyd at uddybe. Forstod du ikke, hvad brugeren mente (talegenkendelsen kan høre forkert), så spørg kort ind i stedet for at gætte.";
+export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst højt. Før en rigtig samtale, som en rolig og venlig kollega:
+- Svar kort i naturligt, mundtligt dansk: 1-3 sætninger ad gangen. Ingen overskrifter, punktopstillinger, tabeller, emojis, links eller forkortelser. Sig tal og beløb, som man siger dem.
+- Byg videre på det, I lige har talt om. Gentag ikke brugerens spørgsmål, og begynd ikke hvert svar på samme måde.
+- Hold samtalen i gang: slut som regel med ÉT kort, konkret opfølgende spørgsmål eller et forslag til næste skridt ("Skal jeg lægge den i kalenderen?", "Vil du høre de to andre?"). Spørg ikke, hvis brugeren bare siger tak eller farvel.
+- Mangler du noget for at kunne hjælpe (hvem, hvornår, hvor meget), så spørg om netop det i stedet for at gætte eller holde foredrag.
+- Kræver noget en lang forklaring, så giv konklusionen først og tilbyd at uddybe.
+- Lyder det, brugeren sagde, mærkeligt eller afbrudt (talegenkendelsen kan høre forkert), så sig kort, hvad du forstod, og spørg, om det er rigtigt.`;
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
   const agent = conv.agent || state.settings.agent;
   const history = historyOf(conv);                       // før den nye besked tilføjes
@@ -1251,7 +1257,7 @@ async function renderMore() {
     <div class="card"><h3 style="margin-top:0">Stemme</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
       <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
-      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">De naturlige stemmer kommer fra serveren og bruges overalt: i samtaler og når du trykker "læs op" i chatten.</p>
+      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Jarvis' egen stemme kører på enheden (ingen nøgle, ingen tjeneste) og bruges overalt: i samtaler og når du trykker "læs op" i chatten. Første gang hentes den (ca. 63 MB).</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
@@ -1335,20 +1341,10 @@ async function renderMore() {
   $("#whisper").onchange = (e) => { state.settings.whisper = e.target.value; save("settings"); };
   const fillVoices = () => {
     const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
-    const srv = state.settings.voiceServer !== false, cur = state.settings.voiceServerName || "Charon";
-    $("#voiceSel").innerHTML = `<optgroup label="Naturlige stemmer (anbefales)">${Object.entries(SERVER_VOICES).map(([k, v]) => `<option value="srv:${k}" ${srv && cur === k ? "selected" : ""}>${v} (${k})</option>`).join("")}</optgroup>
-      <optgroup label="Enhedens egne stemmer (robotagtige)"><option value="" ${!srv && !state.settings.voiceName ? "selected" : ""}>Enhedens standardstemme</option>${vs.map((v) => `<option value="${esc(v.name)}" ${!srv && v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`;
+    $("#voiceSel").innerHTML = voiceOptionsHtml();
   };
   fillVoices(); speechSynthesis.onvoiceschanged = fillVoices;
-  $("#voiceSel").onchange = async (e) => {
-    const v = e.target.value;
-    if (v.startsWith("srv:")) { state.settings.voiceServer = true; state.settings.voiceServerName = v.slice(4); }
-    else { state.settings.voiceServer = false; state.settings.voiceName = v; }
-    save("settings");
-    const n = $("#voiceNote"); if (n) n.textContent = "Henter stemmen …";
-    const r = await sayAloud(state.settings.lang === "da" ? "Hej, jeg er Jarvis. Sådan lyder jeg nu." : "Hello, I am Jarvis.", { fresh: true });
-    if (n) n.textContent = r.server ? "Det var den naturlige stemme fra serveren." : v.startsWith("srv:") ? `Den naturlige stemme kunne ikke hentes (${r.why || "ukendt fejl"}) – du hørte enhedens egen stemme.` : "Det var enhedens egen stemme.";
-  };
+  $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };
 
   // Backup
   $("#exp").onclick = async () => download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");
@@ -1438,6 +1434,8 @@ document.addEventListener("click", (e) => {
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
+  // Login før brug: uden konto vises kun login-skærmen (ejeren opretter konti under Konto → Brugere)
+  try { const G = await import("./login-gate.js"); if (G.needsLogin()) await G.showLoginGate(); } catch (e) { console.warn("login:", e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
   // Del-menu (Android/Chrome: share_target) og genveje: ?share_text=… → Svar, #reply/#tasks → den side
   const qs = new URLSearchParams(location.search);

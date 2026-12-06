@@ -95,6 +95,8 @@ export const micState = () => ({ ac: M.ac?.state || "ingen", stream: M.stream ? 
 // Rapporten fra Renés iPhone (iOS 18.7, hjemmeskærms-app) viste: med audioSession sat i hånden og lyd-motoren oprettet FØR
 // mikrofonen gav mikrofonen ren stilhed (0 KB), og oplæsningen startede aldrig. Derfor: rør ikke audioSession, bed om
 // mikrofonen helt almindeligt, og opret lyd-motoren EFTER at mikrofonen er åben (ellers hører den kun nuller på iOS).
+// audioSession røres ikke (se ovenfor). Fra Tale 7.0 holdes mikrofonen i stedet åben under hele samtalen ("opkalds-tilstand"),
+// ligesom ChatGPT's stemmesamtale i browseren: så bliver iPhone i én og samme lyd-tilstand, og svaret spilles i højttaleren.
 function setSession() {}
 
 /** Kald SYNKRONT i brugerens tryk (før noget await): låser lyd-motor og oplæsning op. */
@@ -138,6 +140,7 @@ const live = () => !!M.stream && M.stream.getAudioTracks().some((t) => t.readySt
 /** Åbn mikrofonen (eller genbrug den åbne). Kaster en fejl med dansk besked, hvis det ikke går. */
 export async function openMic() {
   clearTimeout(M.idleT);
+  if (!live()) setSession("auto");                 // lad iPhone selv vælge optage-tilstand, før mikrofonen åbnes
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Denne browser kan ikke bruge mikrofonen");
   if (!live()) {
     try {
@@ -224,7 +227,12 @@ export function closeMic(reason = "") {
  * Slip mikrofonen helt, før Jarvis taler. Så længe mikrofonen er åben, står iPhone i "opkalds-tilstand", og oplæsning
  * kommer meget lavt eller i ørehøjttaleren. Uden mikrofon spiller den i den store højttaler med normal styrke.
  */
-export function releaseForSpeech() { closeMic(); }
+export function releaseForSpeech() {
+  const was = !!M.stream;
+  closeMic();
+  setSession("playback");
+  return was;                                       // true = mikrofonen var åben lige før (så skal lyd-vejen lige nå at skifte)
+}
 
 /** Hold mikrofonen åben lidt efter en samtale, så næste "Tal med Jarvis" ikke spørger igen. */
 export function idleMic(ms = 5 * 60_000) { clearTimeout(M.idleT); M.idleT = setTimeout(() => closeMic("5 min uden brug"), ms); }

@@ -33,6 +33,18 @@ export const DEPARTMENTS = [
 ].map(([key, name, icon, group, desc]) => ({ key, name, icon, group, desc }));
 export const BY_KEY = Object.fromEntries(DEPARTMENTS.map((d) => [d.key, d]));
 
+/** Streg-ikon og farvetone pr. post (tonen følger afdelingen), så agenterne ikke vises som emojis. */
+const DEPT_IC = { direktor: "briefcase", strategi: "compass", salg: "tag", marketing: "megaphone", pr: "spark", kundeservice: "headset", bogholder: "book",
+  cfo: "chart", drift: "calendar", indkob: "box", projekt: "layers", kvalitet: "check", hr: "people", lon: "card", jura: "scale", it: "shield",
+  udvikler: "code", data: "trend", research: "search", ejendom: "home", sekretaer: "file" };
+const GROUP_TONE = { "Ledelse": 0, "Salg & marketing": 1, "Kunder": 2, "Økonomi": 3, "Drift": 4, "Mennesker": 5, "Jura & compliance": 0, "Teknologi": 2, "Analyse": 1, "Assistent": 3 };
+export function deptLook(key) { return { icon: DEPT_IC[key] || "bot", tone: GROUP_TONE[BY_KEY[key]?.group] ?? 0 }; }
+/** Forbogstaver til et firma- eller idé-mærke: "Success Cleaning ApS" → "SC". */
+export function monogram(name) {
+  const w = String(name || "").replace(/\b(aps|a\/s|ivs|i\/s|k\/s)\b\.?/gi, "").trim().split(/[\s\-&]+/).filter(Boolean);
+  return ((w[0]?.[0] || "") + (w[1]?.[0] || w[0]?.[1] || "")).toUpperCase() || "?";
+}
+
 const day = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || "")) ? String(s).slice(0, 10) : null);
 const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const amount = (inv) => (inv.linjer || []).reduce((s, l) => s + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25;

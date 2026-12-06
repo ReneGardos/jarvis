@@ -135,7 +135,9 @@ class JobEngine:
                 return rec
             except (asyncio.TimeoutError, TimeoutError):
                 rec.error = f"Tidsgrænsen på {rec.timeout_s} s blev overskredet (forsøg {rec.attempts})"
-                if await self._retry(rec):
+                # Lange opgaver prøves ikke forfra efter en timeout: to forsøg ville overskride serverens grænse
+                # pr. kald og efterlade opgaven som "arbejder" for evigt. Brugeren kan trykke Prøv igen.
+                if rec.timeout_s < 120 and await self._retry(rec):
                     continue
                 await self._to(rec, S.TIMED_OUT, rec.error)
                 return rec
