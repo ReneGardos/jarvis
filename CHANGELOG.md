@@ -1,5 +1,21 @@
 # Changelog
 
+## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v133)
+
+Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:
+
+1. **Ser Jarvis på billedet** og finder ud af, hvad det er: mærke og model (kun hvis det kan læses), tekst og fejlkoder, og om noget ser ødelagt ud.
+2. **Slår det op:** er du logget ind, søger den efter brugsanvisning eller reparationsvejledning til netop den ting og bruger kilderne i svaret.
+3. **Svarer i en fast rækkefølge:** *Det er* → *Sådan bruger du den* eller *Hvad er der galt* → *Sådan fikser du det* (først hvad der skal slukkes, så værktøj, reservedele og trin) → *Stop og få en fagmand, hvis …*.
+
+- Er den ikke sikker, siger den det og fortæller, hvilket billede der afgør det (fx typeskiltet).
+- Fast el, gas, kloak og bærende dele: den følger de danske regler og giver ikke trin-for-trin-vejledning til arbejde, der kræver en autoriseret fagmand. Den fortæller i stedet, hvad du selv sikkert kan tjekke.
+- Opfølgende spørgsmål ("hvor køber jeg delen?") ved stadig, hvad billedet viste.
+- "Lav det som en guide" giver et færdigt dokument med dit billede som forside.
+- Billeder til andet (salgsopstilling, plantegning, "læs teksten") går den almindelige vej som før.
+
+Afprøvet i browser med en test-AI. Ikke afprøvet med den rigtige billed-AI eller på iPhone, så hvor god genkendelsen er, er ikke målt.
+
 ## Dokumenter: guides, opskrifter, bøger, tilbud, salgsopstillinger, oplæg og analyser (app v131)
 
 Bed om det i chatten – "lav en guide til …", "en opskrift på …", "skriv en bog om …", "lav en salgsopstilling", "et tilbud til …", "en analyse af …" – og Jarvis laver et færdigt, opsat dokument i stedet for en lang chatbesked.
