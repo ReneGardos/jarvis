@@ -88,7 +88,7 @@ async function signedIn(u) {
     <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button>
       <button class="btn ghost sm" id="accExport">Hent alle mine data</button></div>
     ${u.role !== "super_admin" ? `<div class="card" id="accSeen"><b>Hvem kan se dine data</b><div class="sub muted" style="margin-top:4px">Ejeren af denne Jarvis kan læse det, du gemmer. Hver gang det sker, står det her.</div><div class="sub" id="accSeenList" style="margin-top:6px">Henter…</div></div>` : ""}
-    ${acc.isAdmin(u) ? `<h3>Brugere</h3><div class="card" style="padding:12px 16px" id="accUsers"><div class="muted">Henter…</div></div>` : ""}
+    ${acc.isAdmin(u) ? `<div class="card tm-linkcard" id="accUsers"><div class="muted">Henter brugere…</div></div>` : ""}
     ${u.role === "super_admin" ? `<h3>Server og modeller</h3><div class="card" id="accPlatform"><div class="muted">Henter…</div></div>` : ""}
     <h3>Adgangskode</h3>
     <form class="card" id="accPw" autocomplete="on">
@@ -138,7 +138,7 @@ async function signedIn(u) {
   let fresh = null;
   try { fresh = await acc.refreshMe(); if (fresh.role !== u.role) return renderAccount(host, { go: nav }); }
   catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); return renderAccount(host, { go: nav }); } }
-  if (acc.isAdmin(u)) import("./admin-users.js").then((m) => $("#accUsers") && m.mountUsers($("#accUsers"), fresh || u));
+  if (acc.isAdmin(u)) import("./admin-users.js").then((m) => $("#accUsers") && m.usersCard($("#accUsers"), nav));
   if (u.role === "super_admin") loadPlatform();
   else acc.dataAccess().then((rows) => {
     const el = $("#accSeenList"); if (!el) return;

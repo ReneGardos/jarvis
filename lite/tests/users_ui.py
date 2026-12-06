@@ -32,7 +32,7 @@ async def run(browser, name, viewport, logged_in=True, bound=True):
     page = await ctx.new_page()
     errors, calls = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    prompts = iter(["lise@x.dk"])
+    prompts = iter([])
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept(next(prompts, "")) if d.type == "prompt" else d.accept()))
     users = [dict(ME, created_at="2026-11-01T10:00:00Z", last_login="2026-12-06T18:00:00Z"),
              {"id": 2, "email": "mor@x.dk", "name": "Mor", "role": "user", "status": "active", "created_at": "2026-12-01T10:00:00Z", "last_login": None},
@@ -95,6 +95,7 @@ async def run(browser, name, viewport, logged_in=True, bound=True):
     if not logged_in:  # login-skærmen står foran alt
         await page.wait_for_selector("#loginGate #lgForm")
         assert await page.evaluate("getComputedStyle(document.querySelector('#view')).visibility") == "hidden"
+        await page.wait_for_timeout(450)
         await shot("login")
         await page.fill("#lgForm input[name=email]", "mor@x.dk")
         await page.fill("#lgForm input[name=password]", "x")
@@ -114,65 +115,88 @@ async def run(browser, name, viewport, logged_in=True, bound=True):
         return errors
 
     await page.wait_for_load_state("networkidle")   # appen åbner selv forsiden ved start – vent på den først
+    # Konto viser et kort med vej til Brugere
     await page.evaluate("import('./app.js').then((m) => m.go('account'))")
-    await page.wait_for_selector("#view h2:text('Konto')")
-
-    await page.wait_for_selector("#accUsers .item")
-    await page.locator("#accUsers").scroll_into_view_if_needed()
+    await page.wait_for_selector("#tmGo")
+    await page.click("#tmGo")
+    await page.wait_for_selector(".tm-card")
     await shot("liste")
-    assert await page.locator("#accUsers .item").count() == 3
+    assert await page.locator(".tm-card").count() == 3
+    assert await page.locator(".tm-card.pending [data-ok='3']").count() == 1
+    # søg
+    await page.fill("#tmQ", "mor")
+    assert await page.locator(".tm-card").count() == 1
+    await page.fill("#tmQ", "")
     # se en brugers data (kun læsning)
-    await page.click("[data-edit='2']")
-    await page.click("#auData")
-    await page.wait_for_selector("#accUsers details summary:has-text('Samtaler')")
-    await page.click("#accUsers details summary:has-text('Samtaler')")
-    await page.click("#accUsers summary:has-text('Vis samtalen')")
-    await page.locator("#accUsers").scroll_into_view_if_needed()
+    await page.click("[data-open='2']")
+    await page.wait_for_selector("#tmSheet .tm-hero")
+    await shot("detalje")
+    await page.click("[data-act='data']")
+    await page.wait_for_selector("#tmSheet [data-conv='0']")
     await shot("data")
-    assert "Hvordan laver jeg lasagne?" in await page.inner_text("#accUsers")
+    await page.click("[data-conv='0']")
+    await page.wait_for_selector("#tmSheet .tm-bub.me")
+    await shot("samtale")
+    assert "Hvordan laver jeg lasagne?" in await page.inner_text("#tmSheet")
     assert any(c[1] == "/api/admin/users/2/data" for c in calls)
-    await page.click("#auBack")
-    await page.click("#auBack")
-    # godkend den ventende
+    await page.click("#tmSheet [data-back]")                  # tilbage til listen over data
+    await page.click("#tmSheet [data-tab='tasks']")
+    assert "Køb ind" in await page.inner_text("#tmSheet")
+    await page.click("#tmSheet [data-close]")
+    # godkend den ventende direkte fra listen
     await page.click("[data-ok='3']")
     await page.wait_for_function("!document.querySelector(\"[data-ok='3']\")")
     # opret
-    await page.click("#auNew")
-    await page.fill("#auForm input[name=name]", "Lise")
-    await page.fill("#auForm input[name=email]", "lise@x.dk")
-    await page.fill("#auForm input[name=assistant]", "Nova")
-    await page.locator("#auForm").scroll_into_view_if_needed()
+    await page.click("#tmNew")
+    await page.fill("#tmForm input[name=name]", "Lise")
+    await page.fill("#tmForm input[name=email]", "ikke-en-mail")
+    await page.click("#tmForm button[type=submit]")
+    assert "gyldig e-mail" in await page.inner_text("#tmErr")  # fejl vises i formularen, intet sendt
+    assert not any(c[0] == "POST" and c[1] == "/api/admin/users" for c in calls)
+    await page.fill("#tmForm input[name=email]", "lise@x.dk")
+    await page.fill("#tmForm input[name=assistant]", "Nova")
     await shot("ny")
-    await page.click("#auForm button[type=submit]")
-    await page.wait_for_selector("#auCopy")
-    await page.locator("#accUsers").scroll_into_view_if_needed()
+    await page.click("#tmForm button[type=submit]")
+    await page.wait_for_selector("#tmSheet .tm-cred")
     await shot("oprettet")
-    text = await page.inner_text("#accUsers pre")
-    assert "lise@x.dk" in text and "Adgangskode:" in text
+    text = await page.inner_text("#tmSheet .tm-cred")
+    assert "lise@x.dk" in text
     created = next(c for c in calls if c[0] == "POST" and c[1] == "/api/admin/users")[2]
     assert created["assistant_name"] == "Nova" and created["role"] == "user" and len(created["password"]) >= 12
-    await page.click("#auDone")
-    # ret: navn, rolle, spær
-    await page.click("[data-edit='4']")
-    await page.fill("#auEdit input[name=name]", "Lise H")
-    await page.select_option("#auEdit select[name=role]", "org_admin")
-    await page.select_option("#auEdit select[name=status]", "suspended")
-    await page.locator("#auEdit").scroll_into_view_if_needed()
+    assert created["password"] in text
+    await page.click("#tmSheet [data-close]")
+    # ret navn og rolle
+    await page.click("[data-open='4']")
+    await page.fill("#tmEdit input[name=name]", "Lise H")
+    await page.click("#tmEdit [data-role='org_admin']")
     await shot("ret")
-    await page.click("#auEdit button[type=submit]")
-    await page.wait_for_selector("[data-edit='4']")
+    await page.click("#tmEdit button[type=submit]")
+    await page.wait_for_function("document.querySelector('#tmSheet .tm-hero h3')?.textContent === 'Lise H'")
     patch = [c for c in calls if c[0] == "PATCH" and c[1] == "/api/admin/users/4"][-1][2]
-    assert patch == {"display_name": "Lise H", "role": "org_admin", "status": "suspended"}, patch
-    # ny adgangskode + slet
-    await page.click("[data-edit='4']")
-    await page.click("#auReset")
-    await page.wait_for_selector("#auCopy")
-    await page.click("#auDone")
-    await page.click("[data-edit='4']")
-    await page.click("#auDel")
-    await page.wait_for_function("!document.querySelector(\"[data-edit='4']\")")
+    assert patch == {"display_name": "Lise H", "role": "org_admin"}, patch
+    # spær (bekræftes i arket)
+    await page.click("[data-act='block']")
+    await page.click("#tmConfirm [data-yes]")
+    await page.wait_for_selector("[data-act='open']")
+    assert [c for c in calls if c[0] == "PATCH" and c[1] == "/api/admin/users/4"][-1][2] == {"status": "suspended"}
+    # ny adgangskode
+    await page.click("[data-act='reset']")
+    await page.click("#tmConfirm [data-yes]")
+    await page.wait_for_selector("#tmSheet .tm-cred")
+    await page.click("#tmSheet [data-back]")
+    # slet: knappen er låst, til e-mailen er skrevet
+    await page.click("[data-act='delete']")
+    assert await page.is_disabled("#tmConfirm [data-yes]")
+    await page.fill("#tmConfirm input", "lise@x.dk")
+    await shot("slet")
+    await page.click("#tmConfirm [data-yes]")
+    await page.wait_for_selector("#tmSheet", state="detached")
     assert ("DELETE", "/api/admin/users/4", {}) in calls
-    assert not await page.locator("[data-edit='1']").count()   # man kan ikke rette sig selv
+    assert await page.locator("[data-open='4']").count() == 0
+    # sig selv: ingen handlinger, kun vej til Konto
+    await page.click("[data-open='1']")
+    await page.wait_for_selector("#tmToAcc")
+    assert await page.locator("#tmSheet [data-act]").count() == 0
     await ctx.close()
     return errors
 
