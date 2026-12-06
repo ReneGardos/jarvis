@@ -70,7 +70,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -90,6 +90,7 @@ export const state = {
   cadProjects: [], // CAD "Byg projekt"-resultater (adskilt fra kodeværkstedets hjemmeside-projekter)
   runs: [],        // JARVIS-managerens opgavekørsler (plan, trin, resultat)
   activity: [],    // Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke)
+  docs: [],        // Dokumenter Jarvis har lavet (guides, opskrifter, bøger, tilbud, analyser …) – se docs.js
   bills: [],       // Regninger (mail, e-Boks, indtastet) – betales af dig i bankappen; Jarvis minder dig om dem
   meetings: [],    // Møde-assistent: udskrift, noter, opsummering (lyd gemmes aldrig)
 };
@@ -350,7 +351,7 @@ function getIndex() {
   const docs = [];
   for (const k of state.knowledge) {
     if (k.disabled) continue;
-    const boost = k.kind === "correction" ? 1.8 : k.kind === "fact" ? 1.4 : 1;
+    const boost = k.kind === "correction" ? 1.8 : k.kind === "lesson" ? 1.7 : k.kind === "fact" || k.kind === "method" ? 1.4 : 1;
     chunk(k.text, 900, 150).forEach((c, i) => docs.push({ id: `${k.id}:${i}`, kid: k.id, title: k.title, source: k.source, kind: k.kind, checked: k.checked,
       text: `${k.title}\n${c}`, boost }));
   }
