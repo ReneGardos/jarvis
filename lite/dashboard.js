@@ -28,12 +28,17 @@ import * as Pulse from "./pulse.js";
 import { devices as serverDevices } from "./account.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
+import { areaChart, computeKpis, donut, fitCharts, inboxList, kpiStrip, monthly } from "./dash-pro.js";
+import { mail as srvMail } from "./account.js";
 import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog } from "./widget-ui.js";
 import { LIB } from "./widget-lib.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
 
 export const WIDGETS = {
   today: "I dag",
+  inbox: "Indbakke",
+  money: "Omsætning",
+  invoices: "Fakturaer",
   agents: "Agenter",
   runs: "Seneste kørsler",
   business: "Firma",
@@ -93,6 +98,25 @@ export function headline(d, name, hour) {
   return { lead, body: body.charAt(0).toUpperCase() + body.slice(1) + "." };
 }
 
+/** Det der kræver opmærksomhed, som små knapper under hilsenen. Ren funktion. */
+export function attentionPills(d) {
+  const p = [];
+  if (d.overdue.length) p.push({ text: `${d.overdue.length} overskredet`, go: "tasks", tone: "bad" });
+  if (d.dueToday.length) p.push({ text: `${d.dueToday.length} forfalder i dag`, go: "tasks", tone: "warn" });
+  if (d.jobsToday.length) p.push({ text: `${d.jobsToday.length} ${d.jobsToday.length === 1 ? "vagt" : "vagter"} i dag`, go: "firma", tone: "acc" });
+  if (d.unpaid.length) p.push({ text: `${d.unpaid.length} ubetalt${d.unpaid.length === 1 ? "" : "e"}`, go: "firma", tone: "warn" });
+  return p;
+}
+
+/** Nye standardkort lægges lige efter "I dag" én gang, i stedet for nederst. Ren funktion. */
+export function placeNewCards(order, fresh = ["inbox", "money", "invoices"], seen = []) {
+  const add = fresh.filter((k) => !seen.includes(k) && order.includes(k));
+  if (!add.length) return order;
+  const rest = order.filter((k) => !add.includes(k));
+  const at = Math.max(0, rest.indexOf("today") + 1);
+  return [...rest.slice(0, at), ...add, ...rest.slice(at)];
+}
+
 // ---------------- tilpasning pr. bruger og skærmtype ----------------
 const layoutKey = () => activeUser()?.id || "owner";
 export const cwKey = (w) => "cw:" + w.id;
@@ -103,7 +127,15 @@ let editDevice = null;                       // hvilken skærmtype der redigeres
 const screenDevice = () => deviceOf(typeof window !== "undefined" ? window.innerWidth : 1200);
 const curDevice = () => editDevice || screenDevice();
 export function layout(device = curDevice()) {
-  return normalize((state.settings.dashboard || {})[layoutKey()], allKeys(), device);
+  const l = normalize((state.settings.dashboard || {})[layoutKey()], allKeys(), device);
+  const seen = state.settings.dashCardsSeen?.[device] || [];
+  const order = placeNewCards(l.order, ["inbox", "money", "invoices"], seen);
+  if (order !== l.order) {
+    l.order = order;
+    state.settings.dashCardsSeen = { ...(state.settings.dashCardsSeen || {}), [device]: [...new Set([...seen, "inbox", "money", "invoices"])] };
+    saveLayout(l, device);
+  }
+  return l;
 }
 function saveLayout(l, device = curDevice()) {
   const all = state.settings.dashboard || {};
@@ -128,17 +160,20 @@ export function renderDashboard(mount, { go }) {
   const name = (state.settings.profile?.navn || "").split(" ")[0];
   const h = headline(d, activeUser() ? userLabel() : name, now.getHours());
   const l = layout();
+  const pills = attentionPills(d);
+  const kpis = computeKpis(state, now);
   if (!editing) editDevice = null;
   const raw = now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
   const date = raw.charAt(0).toUpperCase() + raw.slice(1);
   let sugg = [];
   try { sugg = habitSuggestions(); } catch {}
   host.innerHTML = `
-    <section class="dash-head has-hud">
+    <section class="dash-head has-hud pro">
       <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
       <div class="dash-text">
       <div class="dash-date">${esc(date)}</div>
-      <h1 class="dash-lead">${esc(h.lead)} <span>${esc(h.body)}</span></h1>
+      <h1 class="dash-lead">${esc(h.lead)} <span class="dash-body">${esc(h.body)}</span></h1>
+      ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
       <div class="hud-legend" id="hudLegend"></div>
       <div class="sysbar" id="sysbar" aria-live="off"></div>
       <div class="dash-actions">
@@ -151,6 +186,7 @@ export function renderDashboard(mount, { go }) {
       </div>
       </div>
     </section>
+    ${!editing ? kpiStrip(kpis, { mailUnread: isConnected() ? null : "off" }) : ""}
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
     ${!editing && !state.settings.wlStarted && !(state.settings.customWidgets || []).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
       <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
@@ -167,12 +203,16 @@ export function renderDashboard(mount, { go }) {
   hydrateLib(host, go);
   if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
   if (!editing && !l.hidden.includes("server") && isConnected()) loadServer();
+  if (!editing && isConnected()) loadInbox(!l.hidden.includes("inbox"));
+  requestAnimationFrame(() => fitCharts(host));
+  if (!chartObs && typeof ResizeObserver !== "undefined") { let t; chartObs = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => host?.isConnected && fitCharts(host), 120); }); }
+  chartObs?.disconnect(); chartObs?.observe(host);
   if (l.mode === "free") requestAnimationFrame(() => fitFree(l));
 }
 
 function panel(key, d, l) {
   const collapsed = l.collapsed.includes(key);
-  const size = clampSize(l.size[key] || (key === "agents" || key === "runs" ? 2 : 1), COLS[curDevice()]);
+  const size = clampSize(l.size[key] || (key === "agents" || key === "runs" || key === "money" ? 2 : 1), COLS[curDevice()]);
   const free = l.mode === "free" && l.pos[key];
   const style = free ? `style="left:${l.pos[key].x}%;top:${l.pos[key].y}px;width:${l.pos[key].w}%"` : `style="grid-column:span ${size}"`;
   const cw = WIDGETS[key] ? null : customOf(key);
@@ -217,6 +257,15 @@ const BODY = {
       <button class="linkbtn" data-go="tasks">Alle ${d.openCount} åbne opgaver</button>`;
   },
   agents(d) {
+    const used = Object.keys(SPECIALISTS).filter((k) => d.runStats[k]), idle = Object.keys(SPECIALISTS).filter((k) => !d.runStats[k]);
+    if (used.length) return `<div class="roster">${used.map((k) => {
+      const m = d.runStats[k], a = SPECIALISTS[k], rate = Math.round((m.done / m.steps) * 100);
+      return `<div class="station used"><span class="st-light ${m.failed ? "bad" : "ok"}"></span>
+        <span class="st-name">${esc(SPECIALIST_SHORT[k] || a.name)}</span><span class="st-meta">${m.done}/${m.steps} trin · ${rate} %</span>
+        <span class="st-bar"><i style="width:${rate}%"></i></span></div>`;
+    }).join("")}</div>
+      ${idle.length ? `<p class="muted st-idle">Klar: ${idle.map((k) => esc(SPECIALIST_SHORT[k] || SPECIALISTS[k].name)).join(", ")}</p>` : ""}
+      <button class="linkbtn" data-go="agents">Agent-oversigt</button>`;
     return `<div class="roster">${Object.entries(SPECIALISTS).map(([k, a]) => {
       const m = d.runStats[k];
       const act = m ? `${m.done} af ${m.steps} trin løst` : "ikke brugt endnu";
@@ -244,6 +293,35 @@ const BODY = {
       <div><dt>Kunder</dt><dd>${d.customers}</dd></div></dl>
       <button class="linkbtn" data-go="firma">Åbn Firma</button>`;
   },
+  inbox() {
+    if (!isConnected()) return empty("Se dine nyeste mails her. Kræver at du er logget ind og har forbundet din mail.", "Forbind mail", "mail");
+    return `<div id="dashInbox"><ul class="inbox skel">${"<li><span class=\"av\"></span><span class=\"ib-main\"><span class=\"sk w60\"></span><span class=\"sk w90\"></span></span></li>".repeat(3)}</ul></div>`;
+  },
+  money() {
+    const m = monthly(state.business, new Date(), 6);
+    const total = m.reduce((a, x) => a + x.sum, 0);
+    if (!total) return empty("Når du sender fakturaer, ser du omsætningen måned for måned her.", "Åbn Firma", "firma");
+    const paid = m.reduce((a, x) => a + x.paid, 0), cur = m[m.length - 1];
+    return `<div class="money-head"><div><span class="kpi-label">Denne måned</span><b>${Math.round(cur.sum).toLocaleString("da-DK")} kr.</b></div>
+      <div><span class="kpi-label">6 måneder</span><b>${Math.round(total).toLocaleString("da-DK")} kr.</b></div>
+      <div><span class="kpi-label">Betalt</span><b>${Math.round((paid / total) * 100)} %</b></div></div>
+      ${areaChart([{ name: "Faktureret", values: m.map((x) => x.sum), cls: "s0" }, { name: "Betalt", values: m.map((x) => x.paid), cls: "s1" }], m.map((x) => x.label))}`;
+  },
+  invoices() {
+    const inv = state.business?.invoices || [];
+    if (!inv.length) return empty("Ingen fakturaer endnu.", "Lav en faktura", "firma");
+    const tot = (i) => (i.linjer || []).reduce((a, l) => a + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25;
+    const by = (st) => inv.filter((i) => i.status === st).reduce((a, i) => a + tot(i), 0);
+    const unpaid = inv.filter((i) => i.status === "sendt").sort((a, b) => (a.dato || "").localeCompare(b.dato || ""));
+    const frist = state.settings.company?.frist || 8;
+    const name = (id) => (state.business.customers || []).find((c) => c.id === id)?.navn || "Kunde";
+    return donut([{ label: "Betalt", value: by("betalt"), cls: "ok" }, { label: "Sendt", value: by("sendt"), cls: "warn" }, { label: "Kladde", value: by("kladde"), cls: "mute" }],
+      { center: String(unpaid.length), sub: unpaid.length === 1 ? "ubetalt" : "ubetalte" }) +
+      (unpaid.length ? `<ul class="dash-list inv-list">${unpaid.slice(0, 3).map((i) => {
+        const days = Math.max(0, Math.floor((Date.now() - new Date(i.dato)) / 864e5)), over = days > frist;
+        return `<li><span>#${esc(i.nr)} ${esc(name(i.kunde))}</span><time class="${over ? "bad" : ""}">${Math.round(tot(i)).toLocaleString("da-DK")} kr. · ${over ? `${days - frist} d. over frist` : days ? `sendt for ${days} d.` : "sendt i dag"}</time></li>`;
+      }).join("")}</ul>` : "") + `<button class="linkbtn" data-go="firma">Alle fakturaer</button>`;
+  },
   chats(d) {
     if (!d.chats.length) return empty("Ingen samtaler endnu.", "Start en samtale", "chat");
     return `<ul class="dash-list chats">${d.chats.map((c) => `<li><button class="linkrow" data-chat="${esc(c.id)}">
@@ -259,7 +337,28 @@ const BODY = {
 };
 
 function empty(text, cta, target) {
-  return `<div class="dash-empty"><p>${esc(text)}</p><button class="btn sub sm" data-go="${target}">${esc(cta)}</button></div>`;
+  return `<div class="dash-empty compact"><p>${esc(text)}</p><button class="btn sub sm" data-go="${target}">${esc(cta)}</button></div>`;
+}
+
+let inboxCache = null, chartObs = null;
+async function loadInbox(showCard) {
+  const kpi = host.querySelector(".kpi-mail .kpi-value"), kpiSub = host.querySelector(".kpi-mail .kpi-sub");
+  const el = $("#dashInbox");
+  if (inboxCache && el) el.innerHTML = inboxList(inboxCache);
+  try {
+    const list = await srvMail.inbox("", false);
+    inboxCache = Array.isArray(list) ? list : list?.messages || [];
+    const unread = inboxCache.filter((m) => m.unread).length;
+    if (kpi) kpi.textContent = String(unread);
+    if (kpiSub) kpiSub.textContent = unread ? "i indbakken" : "Alt er læst";
+    if (showCard && el?.isConnected) { el.innerHTML = inboxList(inboxCache); el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
+  } catch (e) {
+    const off = /forbind|ikke forbundet|not connected|404/i.test(e.message || "");
+    if (kpi) kpi.textContent = "–";
+    if (kpiSub) kpiSub.textContent = off ? "Mail ikke forbundet" : "Kunne ikke hente";
+    if (el?.isConnected) { el.innerHTML = empty(off ? "Forbind din mail, så ser du de nyeste her." : "Kunne ikke hente mail: " + e.message, off ? "Forbind mail" : "Åbn mail", "mail");
+      el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
+  }
 }
 
 async function loadServer() {

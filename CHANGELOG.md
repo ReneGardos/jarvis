@@ -1,5 +1,14 @@
 # Changelog
 
+## Overblik 2.0 – professionel forside med grafer og mail (app v125)
+
+- **Kompakt top på telefonen:** Hilsen og en lille kerne ved siden af i stedet for en kugle, der fyldte hele skærmen. Det der haster, vises som farvede knapper ("1 overskredet", "3 ubetalte"), der åbner den rigtige side.
+- **Nøgletal øverst** med små grafer: omsætning denne måned (med ændring i forhold til sidste måned), udestående (og hvor mange er over betalingsfristen), åbne opgaver (løste pr. dag de sidste 14 dage) og ulæst mail – eller ugens vagter, hvis mail ikke er forbundet. 2×2 på telefon, 4 på række på computer.
+- **Nye kort:** *Indbakke* (afsender med initialer, emne, uddrag, tid, ulæst-prik), *Omsætning* (graf over 6 måneder, faktureret og betalt, med akser) og *Fakturaer* (donut betalt/sendt/kladde + de ubetalte med dage over frist). De lægges lige efter "I dag" én gang; flyt dem som alle andre kort.
+- Graferne tegnes i deres rigtige bredde, så tekst og streger har samme størrelse på telefon og computer.
+- Agentkortet viser kun de agenter, der har arbejdet (med træfsikkerhed), og resten på én linje. Tomme kort er lave.
+- Ny fil `lite/dash-pro.js`. 5 nye tests.
+
 ## Kort 4.0 – Mine nyheder (app v125)
 
 - **Mine nyheder (nyt kort):** Nyheder kun til dig. Jarvis finder selv emnerne ud fra din profil, dit firma og det den husker om dig (fx Success Cleaning, rengøringsbranchen, erhvervsrengøring, BR18, byggebranchen, kunstig intelligens). Nyheder fra danske medier de sidste 7 dage. En artikel der rammer flere af dine emner, kommer øverst; dubletter fjernes.
