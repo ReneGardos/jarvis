@@ -1579,8 +1579,7 @@ main:has(> #chat) { padding-bottom: 0; }
   .hq-cmd-row textarea { min-height: 48px; }
 }
 
-/* ================= 5.0 Skal: sidemenu på computer, roligere typografi i hele appen =================
-   Inspireret af OwnPilot (alle funktioner på faste sider) og OpenClaw' kontrolpanel (fast navigation + arbejdsflade). */
+/* ================= 5.0 Skal: sidemenu på computer, roligere typografi i hele appen ==========   Inspireret af OwnPilot (alle funktioner på faste sider) og OpenClaw' kontrolpanel (fast navigation + arbejdsflade). */
 :root { --font: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --mono: "Geist Mono", ui-monospace, Menlo, monospace; --rail-w: 248px; }
 html, body { font-family: var(--font); letter-spacing: -0.006em; }
 code, pre, .editor, .files button, kbd { font-family: var(--mono); }
@@ -1625,3 +1624,7 @@ button:focus:not(:focus-visible) { outline: none; }
   body.has-rail .toast { left: calc(50% + var(--rail-w) / 2); }
 }
 @media (prefers-reduced-motion: reduce) { .rail-gh span { transition: none; } }
+=======
+/* Partikel-kernen på tale-skærmen: de gamle CSS-dele vises aldrig */
+.jorb.reactor-core > .ring, .jorb.reactor-core > .ticks, .jorb.reactor-core > .core, .jorb.reactor-core > .glow { display: none !important; }
+.jorb.reactor-core { filter: none !important; }
