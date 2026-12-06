@@ -32,6 +32,15 @@ async def screen(region: str = "", kategori: str = "hus"):
     return await _safe(P.screen(region, kategori))
 
 
+@router.get("/dossier")
+async def dossier(adresse: str, db: AsyncSession = Depends(get_db)):
+    """Ejendomsmappe: matrikel, BBR, planer og byggeret, jord/støj/forurening, salg og dokumenter for én adresse."""
+    from app.services import dossier as D
+    if len(adresse.strip()) < 4:
+        raise HTTPException(400, "Skriv en adresse")
+    return await _safe(D.dossier(db, adresse.strip()[:200]))
+
+
 @router.get("/lookup")
 async def lookup(adresse: str, grund: float | None = None, areal: float | None = None, kategori: str = "hus"):
     if len(adresse.strip()) < 4:

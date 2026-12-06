@@ -119,7 +119,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       const pt = (d, o) => `${(w.x1 + g.ux * d + g.nx * o).toFixed(1)},${(-(w.y1 + g.uy * d + g.ny * o)).toFixed(1)}`;
       const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
       let cur = -t;
-      const add = (a, b) => { if (b - a > 1) out.push({ i, ext: w.type !== "int", pts: [pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].join(" ") }); };
+      const add = (a, b) => { if (b - a > 1) out.push({ i, ext: w.type !== "int", ny: w.phase === "ny", pts: [pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].join(" ") }); };
       for (const o of ops) { add(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
       add(cur, g.len + t);
     }
@@ -139,7 +139,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       for (let y = Math.ceil(vb.y / minor) * minor; y < vb.y + vb.h; y += minor) grid += `<line class="pe-grid ${y % major === 0 ? "maj" : ""}" x1="${vb.x}" y1="${y}" x2="${vb.x + vb.w}" y2="${y}"/>`;
     }
     const showBuild = layers.build && m.build;
-    const walls = wallPolys(m).map((p) => `<polygon class="pe-wallfill ${p.ext ? "ext" : "int"} ${showBuild ? "layered" : ""} ${selected?.wall === p.i ? "sel" : ""}" points="${p.pts}"/>`).join("");
+    const walls = wallPolys(m).map((p) => `<polygon class="pe-wallfill ${p.ext ? "ext" : "int"}${p.ny ? " ny" : ""} ${showBuild ? "layered" : ""} ${selected?.wall === p.i ? "sel" : ""}" points="${p.pts}"/>`).join("");
     let lay = "";
     if (showBuild) {
       const B = planLayers(m);
