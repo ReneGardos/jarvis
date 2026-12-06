@@ -1165,10 +1165,6 @@ body.chat-drop #view::after { content: "Slip for at vedhæfte"; position: fixed;
 .look-opt small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
 .look-opt.on { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 .look-sw { height: 38px; border-radius: 8px; margin-bottom: 4px; }
-.sw-nexus { background: linear-gradient(135deg, #04060b 30%, #38d4ff 70%, #8b7bff); }
-.sw-precision { background: linear-gradient(135deg, #0b0d12 45%, #52c2e8); }
-.sw-reactor { background: radial-gradient(circle at 50% 50%, #fff 0 6%, #4fc3ff 14%, #0a2a52 40%, #030b1c 70%); }
-.sw-gold { background: linear-gradient(135deg, #0a0a0a 45%, #d4af37 80%, #b8962e); }
 
 /* ---------- Bevægelse ---------- */
 [data-motion="calm"] body::after, [data-motion="calm"] .dash-panel, [data-motion="calm"] .blk, [data-motion="calm"] #view.vt-enter,
@@ -1448,3 +1444,38 @@ button.hq-pill { cursor: pointer; }
 .vopts { justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 /* I chatten styrer chatten selv pladsen under sidste svar (= skrivefeltets højde), så siden ikke får ekstra tomrum i bunden */
 main:has(> #chat) { padding-bottom: 0; }
+
+/* ---------- 4 nye temaer (6/12): alle bruger Reaktor-kernen på forsiden og ved tale ---------- */
+[data-theme="azur"], [data-theme="guld"], [data-theme="arktis"], [data-theme="nova"] { --on-accent: #02101e; }
+[data-theme="azur"] {
+  --bg: #030b1c; --bg2: #061430; --panel: rgba(10, 24, 50, .74); --panel2: rgba(14, 32, 64, .8); --panel3: rgba(22, 44, 84, .84);
+  --line: rgba(79, 195, 255, .12); --line-strong: rgba(79, 195, 255, .26);
+  --accent: #4fc3ff; --accent-ink: #bfe9ff; --accent2: #9678ff; --accent-soft: rgba(79, 195, 255, .14); --accent-line: rgba(79, 195, 255, .45);
+  --text: #e6f5ff; --text-dim: #bcd6ec; --muted: #7f9bb8; --core-ice: #dcf5ff; --glow-a: #0a2a52;
+}
+[data-theme="guld"] {
+  --bg: #0a0805; --bg2: #14100a; --panel: rgba(26, 21, 12, .8); --panel2: rgba(34, 28, 16, .84); --panel3: rgba(44, 36, 20, .88);
+  --line: rgba(212, 175, 55, .13); --line-strong: rgba(212, 175, 55, .28);
+  --accent: #d4af37; --accent-ink: #f0d77f; --accent2: #fff1c2; --accent-soft: rgba(212, 175, 55, .14); --accent-line: rgba(212, 175, 55, .45);
+  --on-accent: #0a0805; --text: #f6f1e4; --text-dim: #ddd3bb; --muted: #a39778; --core-ice: #fff6dc; --glow-a: #3a2c0c;
+}
+[data-theme="arktis"] {
+  --bg: #06121a; --bg2: #0a1c27; --panel: rgba(16, 34, 46, .76); --panel2: rgba(22, 44, 58, .8); --panel3: rgba(30, 56, 72, .84);
+  --line: rgba(200, 235, 255, .12); --line-strong: rgba(200, 235, 255, .26);
+  --accent: #bfe8ff; --accent-ink: #ffffff; --accent2: #5fd0ff; --accent-soft: rgba(191, 232, 255, .14); --accent-line: rgba(191, 232, 255, .45);
+  --text: #f2faff; --text-dim: #cfe3ee; --muted: #8aa6b6; --core-ice: #ffffff; --glow-a: #17384a;
+}
+[data-theme="nova"] {
+  --bg: #0b0618; --bg2: #140a28; --panel: rgba(28, 16, 50, .76); --panel2: rgba(36, 22, 64, .8); --panel3: rgba(48, 30, 82, .84);
+  --line: rgba(170, 130, 255, .13); --line-strong: rgba(170, 130, 255, .28);
+  --accent: #a77bff; --accent-ink: #dccbff; --accent2: #ff6bd6; --accent-soft: rgba(167, 123, 255, .15); --accent-line: rgba(167, 123, 255, .45);
+  --text: #f3edff; --text-dim: #d6c9ef; --muted: #9a8bb8; --core-ice: #f4e8ff; --glow-a: #2e1658;
+}
+:is([data-theme="azur"], [data-theme="guld"], [data-theme="arktis"], [data-theme="nova"]) body {
+  background: radial-gradient(ellipse at 50% 28%, var(--glow-a) 0%, var(--bg) 58%, #000 100%) fixed; }
+:is([data-theme="azur"], [data-theme="guld"], [data-theme="arktis"], [data-theme="nova"]) .msg.user { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--on-accent); }
+:is([data-theme="azur"], [data-theme="guld"], [data-theme="arktis"], [data-theme="nova"]) .btn:not(.ghost):not(.sub):not(.danger) { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--on-accent); }
+.sw-azur { background: radial-gradient(circle, #fff 0 6%, #4fc3ff 14%, #0a2a52 42%, #030b1c 72%); }
+.sw-guld { background: radial-gradient(circle, #fff 0 6%, #d4af37 14%, #3a2c0c 42%, #0a0805 72%); }
+.sw-arktis { background: radial-gradient(circle, #fff 0 8%, #bfe8ff 16%, #17384a 42%, #06121a 72%); }
+.sw-nova { background: radial-gradient(circle, #fff 0 6%, #a77bff 14%, #ff6bd6 26%, #2e1658 46%, #0b0618 72%); }
