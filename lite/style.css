@@ -3228,7 +3228,6 @@ body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, tr
   .dash-v4 .dash-actions { display: none !important; }
 }
 
-/* =====================================================================
    Holo-rum og hologram (fuldskærm, HUD-stil uanset tema)
    ===================================================================== */
 .holo-open, .holo-open body { overflow: hidden; }
@@ -3302,3 +3301,44 @@ body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, tr
   .hr-top .hr-title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
   .hc-facts { top: 70px; right: 16px; font-size: 11px; line-height: 1.5; }
 }
+=======
+/* ---------- Dokumenter: kort, preview-lag, mapper ---------- */
+.doc-card { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: stretch; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin-top: 8px; text-align: left; }
+.doc-card.gone { display: block; padding: 10px 12px; }
+.doc-thumb { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; width: 100%; align-self: start; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: #f6f4ef; color: #2a2f3a; box-shadow: 0 1px 0 rgba(255, 255, 255, .06), 0 6px 16px rgba(0, 0, 0, .28); }
+.doc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.doc-thumb:focus-visible, .doc-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.doc-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.doc-title { all: unset; cursor: pointer; font-weight: 650; font-size: 15.5px; line-height: 1.25; color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.doc-body small { color: var(--muted); font-size: 12.5px; }
+.doc-acts { gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.doc-card.compact { grid-template-columns: 64px 1fr; }
+.doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.doc-grid .doc-card { margin-top: 0; }
+.doc-folders { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; scrollbar-width: none; }
+.doc-folders button { flex: none; background: var(--panel3); border: 1px solid var(--line); color: var(--text-dim); border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.doc-folders button.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.doc-folders button span { color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+.doc-overlay { position: fixed; inset: 0; z-index: 400; background: rgba(4, 6, 10, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; place-items: center; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); animation: docIn .18s ease-out; }
+@keyframes docIn { from { opacity: 0; } }
+.doc-sheet { width: min(900px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+.doc-bar { display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 14px; border-bottom: 1px solid var(--line); }
+.doc-bar-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.doc-x { min-height: 36px; }
+.doc-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.doc-tools { border-top: 1px solid var(--line); padding: 9px 10px; display: grid; gap: 8px; }
+.doc-fix { display: flex; gap: 6px; }
+.doc-fix input { flex: 1; min-width: 0; }
+.doc-more { gap: 6px; flex-wrap: wrap; align-items: center; }
+.doc-more select { max-width: 170px; padding: 6px 8px; font-size: 13px; }
+.doc-more .chip-check { font-size: 13px; color: var(--text-dim); display: inline-flex; gap: 5px; align-items: center; margin-right: auto; }
+.doc-file { cursor: pointer; }
+.doc-more .btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+body.doc-open { overflow: hidden; }
+.doc-printframe { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; visibility: hidden; }
+.doc-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 450; display: flex; gap: 9px; align-items: center; max-width: min(92vw, 460px); background: var(--panel3); border: 1px solid var(--accent-line); color: var(--text); padding: 9px 14px; border-radius: 999px; font-size: 13.5px; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
+.doc-pill .spin { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@media (max-width: 560px) { .doc-overlay { padding: max(6px, env(safe-area-inset-top)) 0 0; } .doc-sheet { border-radius: 16px 16px 0 0; border-bottom: 0; } .doc-tools { padding-bottom: max(9px, env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .doc-overlay { animation: none; } }
+/* ==============================================================

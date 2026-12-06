@@ -1,12 +1,27 @@
 # Changelog
 
-## Holo-rum, hologram og håndstyring (app v128)
+## Holo-rum, hologram og håndstyring (app v132)
 
 - **Holo-rum (◈ i søgefeltet, eller skriv "holo-rum"):** Forsidens kort svæver i en 3D-ring. Træk for at dreje (med inerti og fang-ind), knib for at zoome, tryk for at hente et kort frem, tryk igen for at åbne det, **swipe op for at kaste det væk** (tages af forsiden med Fortryd). Piletaster og Delete virker også.
 - **Tal eller skriv i rummet:** hold 🎙 og sig fx "vis fakturaer", "fjern vejret", "læg bitcoin på forsiden", "næste", "vis huset i 3D" eller "luk". Alt andet sendes til Jarvis i chatten.
 - **Hologram af tegninger (◈ Hologram på Tegning, eller "vis huset i 3D"):** Bygningen som turkis lys-model med kanter, lysende vinduer/døre og en scanner-ring. Drej med fingeren, knib for at zoome. **Tidslinje (4D):** "Byg op" viser fundament → vægge → tag → vinduer og døre, eller vælg en fase. Mål, areal, vægge og åbninger i hjørnet. Uden tegning vises et eksempelhus.
 - **✋ Hænder (i rummet og hologrammet):** styr med hånden foran kameraet – knib og flyt = drej, to hænder = zoom, hurtigt knib = vælg, åben hånd der svipper op = kast væk/luk. Kører på enheden (MediaPipe); billedet forlader aldrig telefonen/computeren. Første gang hentes ca. 8 MB.
 - Nye moduler `holo-room.js`, `holo-cad.js`, `holo-hands.js`. 6 nye tests (ring, kommandoer, gestus, faser).
+
+## Dokumenter: guides, opskrifter, bøger, tilbud, salgsopstillinger, oplæg og analyser (app v131)
+
+Bed om det i chatten – "lav en guide til …", "en opskrift på …", "skriv en bog om …", "lav en salgsopstilling", "et tilbud til …", "en analyse af …" – og Jarvis laver et færdigt, opsat dokument i stedet for en lang chatbesked.
+
+- **Rigtig opsætning pr. type:** opskrift med ingredienser, fremgangsmåde og tider; guide med trin; bog med forside, indholdsfortegnelse og kapitler (skrives ét kapitel ad gangen); tilbud med linjer, moms og total; salgsopstilling med nøgletal; oplæg side for side; analyse med fakta, tabeller og kilder.
+- **Kort i chatten + preview:** dokumentet vises som et kort i svaret. Tryk for at åbne det i et lag oven på appen – lukkes med "Luk ✕", Esc eller et tryk udenfor.
+- **Print / PDF:** knappen åbner printdialogen (A4-opsætning). På iPhone åbnes dokumentet som en side, hvor Del → Udskriv bruges.
+- **Billeder:** vedhæfter du selv et billede, bruges det først, og du kan tilføje flere i preview'et. Ellers finder Jarvis gratis fotos på Wikimedia Commons med fotograf og licens under billedet. Jarvis tegner/genererer ikke nye billeder.
+- **Mapper:** ny side "Dokumenter" i menuen med mapper, søgning og alle dokumenter.
+- **Ret og lær:** skriv i preview'et, hvad der skal være anderledes. Med "Husk det til næste gang" gemmes rettelsen som læring og bruges, næste gang samme slags dokument laves. "Godt" gemmer opbygningen som forbillede.
+- **Find en bedre måde:** beder du Jarvis finde en ny eller smartere måde at gøre noget på, finder den selv flere forskellige løsninger, lader en kritisk gennemgang vælge den bedste og laver en plan med afprøvning i det små, måling og plan B. Anbefalingen huskes, og når du fortæller, hvordan det gik, skrives erfaringen ind.
+- **Ingen opfundne tal:** priser, adresser og fakta, du ikke har oplyst, står som "[udfyld: …]", og kildelisten indeholder kun kilder, der faktisk er hentet.
+
+Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og dokumenterne ligger på enheden – de følger ikke med til en anden enhed. Afprøvet i browser på mobil- og computerstørrelse med en test-AI; ikke afprøvet på en rigtig iPhone eller med den rigtige AI's svar.
 
 ## Holo – holografisk HUD-tema (app v127)
 
