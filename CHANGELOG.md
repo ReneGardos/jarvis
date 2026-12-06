@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.9 – Nyt design, agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v87)
+
+- **Ny app-skal på computer** (inspireret af OwnPilot og OpenClaw' kontrolpanel): en fast sidemenu med Hjem, Chat, Tale, Agent-HQ og Agenter øverst, og alle værktøjer grupperet nedenunder. Grupperne kan foldes sammen, og dit valg huskes. Menuen følger din egen opsætning. Docken bruges stadig på telefon.
+- **Roligere typografi i hele appen:** skrifttypen er nu Geist (Geist Mono til kode). Overskrifter og feltnavne står ikke længere med versaler, og der er tydeligt fokus til tastatur.
+- **Rettet:** chatfeltet sad skævt efter et sideskift, fordi animationen blev hængende på siden.
+
+- **Nyt Agent-HQ:** øverst står ét felt, "Hvad skal firmaet klare?", med forslag, der passer til det, som sker i firmaet. Direktøren tager imod opgaven og fordeler den, og du følger hvert trin lige under feltet.
+  - En almindelig statussætning erstatter feltet med nøgletal ("2 ting venter på dit ja, 1 agent arbejder lige nu …").
+  - "Venter på dit ja" står altid øverst.
+  - Faner: **I dag** (klaret for nylig, det bør tages hånd om, næste tjek-ind og 14-dages graf), **Team** (overskuelig holdliste) og **Tavle**.
+  - "Klar det" på et signal går direkte til den rette afdeling.
+  - Agent-panelet viser opgave, live trin, "Hvor meget må den selv?" og historik.
+- **Klogere agenter:** direktøren, forretningsudvikleren, økonomichefen, jura, data og sekretæren bruger nu den stærkeste model. Med en Claude-nøgle (`ANTHROPIC_API_KEY` på serveren eller i ejerpanelet) bliver det Claude Sonnet. Siden viser, hvilken model de tænker med.
+
+
+- **Kolleger spørger hinanden:** med `team_ask` kan en agent spørge op til 4 kolleger på én gang. De arbejder parallelt, hver med deres egne værktøjer og deres egen frihed, og svarer straks tilbage. Det er samme mønster som Claudes underagenter.
+- **Rapporter går tilbage:** når en uddelegeret opgave er færdig, får den, der gav opgaven, rapporten og arbejder videre. Der er værn mod lange kæder (højst 3 led), og en agent kan ikke uddelegere til sig selv.
+- **Fælles tavle:** alle afdelinger skriver resultater, beslutninger, problemer og spørgsmål på tavlen, og den synkroniseres til appen. Du kan selv skrive beslutninger på den.
+- **Agenterne kender firmaet:** hver agent får at vide, hvem den er, hvem dens leder og kolleger er, og hvad der står på tavlen. Den får også en fast arbejdsmetode: forstå målet, hent fakta, gør arbejdet færdigt, spørg kolleger, tjek resultatet og rapportér. Firma-agenterne kan tage op til 10 trin.
+- **Agent-HQ:** grafen "Firmaets puls" viser opgaver pr. dag i 14 dage, og "▶ Start morgenmøde" lader direktøren samle status, beslutte og uddelegere. Tryk på en agent for at åbne dens panel med profil og autonomi, give en opgave og følge hvert trin live, styre undervejs og se historik og tavle-indlæg.
+- **Tests:** en ny end-to-end-test mod Postgres viser hele kæden: direktøren spørger bogholderen, der henter rigtige tal fra Firma, skriver en beslutning på tavlen og uddelegerer. Bogholderen løser opgaven, og rapporten går tilbage til direktøren. Der er også nye app-tests og en browsertest af morgenmøde og agent-panel.
 ## 4.7.1 – Tale virker på iPhone (app v84)
 
 - **Rettet:** På iPhone startede lydmåleren "sovende", fordi den blev oprettet efter mikrofon-tilladelsen og ikke i selve trykket. Den hørte kun stilhed og vidste aldrig, hvornår du talte færdig. I 4.7 blev lyden så slet ikke sendt. Nu oprettes måleren og oplæsningen i selve trykket.

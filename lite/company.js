@@ -88,3 +88,85 @@ export function suggestHires(vacant = [], signals = []) {
   const want = new Set(signals.map((s) => s.dept));
   return [...vacant].sort((a, b) => (want.has(b.key) ? 1 : 0) - (want.has(a.key) ? 1 : 0) || (a.key === "direktor" ? -1 : 0));
 }
+
+/** Søjlegraf (SVG) over opgaver pr. dag – færdige i fuld farve, resten dæmpet. Ren funktion. */
+export function sparkBars(history = [], w = 600, h = 70) {
+  if (!history.length) return "";
+  const max = Math.max(1, ...history.map((d) => d.jobs || 0)), bw = w / history.length;
+  const bar = (d, i) => {
+    const all = Math.round(((d.jobs || 0) / max) * (h - 14)), done = Math.round(((d.done || 0) / max) * (h - 14));
+    const x = (i * bw + 2).toFixed(1), wd = Math.max(2, bw - 4).toFixed(1);
+    return `<g><title>${d.date}: ${d.jobs || 0} opgaver, ${d.done || 0} færdige</title>`
+      + `<rect x="${x}" y="${h - 12 - all}" width="${wd}" height="${Math.max(all, 1)}" rx="2" class="sb-all"/>`
+      + `<rect x="${x}" y="${h - 12 - done}" width="${wd}" height="${done}" rx="2" class="sb-done"/></g>`;
+  };
+  const label = (i) => `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${h - 1}" text-anchor="middle" class="sb-lbl">${history[i].date.slice(8)}</text>`;
+  return `<svg class="sparkbars" viewBox="0 0 ${w} ${h}" role="img" aria-label="Opgaver de sidste ${history.length} dage">${history.map(bar).join("")}${[0, Math.floor(history.length / 2), history.length - 1].map(label).join("")}</svg>`;
+}
+
+/** Kort, menneskelig tekst for et trin i et agent-job. Ren funktion. */
+export function stepText(s) {
+  if (s.kind === "plan") return `Plan: ${(s.plan || []).join(" → ")}`;
+  if (s.kind === "steer") return `Du styrede: ${s.note || ""}`;
+  const names = { team_ask: "Spurgte kolleger", team_delegate: "Uddelegerede", board_post: "Skrev på tavlen", board_read: "Læste tavlen",
+    business_overview: "Hentede tal fra Firma", signals_list: "Tjekkede signaler", bills_list: "Så regninger", bill_add: "Lagde regning ind",
+    mail_inbox: "Læste indbakke", mail_read: "Læste mail", mail_send: "Sendte mail", sms_read: "Læste SMS", sms_send: "Sendte SMS",
+    eboks_list: "Tjekkede e-Boks", web_search: "Søgte på nettet", fetch_url: "Læste side", task_create: "Oprettede opgave", task_list: "Så opgaver",
+    calendar_list: "Så kalender", calendar_create: "Lavede aftale", document_create: "Skrev dokument", notify_user: "Gav dig besked",
+    company_status: "Så firmaet", memory_search: "Søgte i hukommelsen", current_time: "Tjekkede tiden" };
+  const who = s.tool === "team_ask" ? (s.args?.spørgsmål || []).map((q) => q.agent).join(", ") : s.tool === "team_delegate" ? s.args?.agent : "";
+  return `${names[s.tool] || s.tool}${who ? `: ${who}` : ""}${s.approval ? " – venter på dit ja" : s.ok === false ? " – fejlede" : ""}`;
+}
+
+/** Næste tidspunkt et cron-udtryk (min time dag måned ugedag) rammer efter `from` (lokal tid). Ren funktion. */
+export function nextRun(expr, from = new Date()) {
+  const p = String(expr || "").trim().split(/\s+/);
+  if (p.length !== 5) return null;
+  const field = (s, lo, hi) => {
+    const set = new Set();
+    for (const part of s.split(",")) {
+      const [range, step] = part.split("/"); const st = +step || 1;
+      let [a, b] = range === "*" ? [lo, hi] : range.split("-").map(Number); if (b === undefined) b = step ? hi : a;
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+      for (let x = a; x <= b; x += st) set.add(x === 7 && hi === 6 ? 0 : x);
+    }
+    return set;
+  };
+  const [mi, ho, dm, mo, dw] = [field(p[0], 0, 59), field(p[1], 0, 23), field(p[2], 1, 31), field(p[3], 1, 12), field(p[4], 0, 6)];
+  if (![mi, ho, dm, mo, dw].every(Boolean)) return null;
+  const d = new Date(from.getTime()); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() + 1);
+  for (let i = 0; i < 60 * 24 * 32; i++) {
+    if (mo.has(d.getMonth() + 1) && dm.has(d.getDate()) && dw.has(d.getDay()) && ho.has(d.getHours()) && mi.has(d.getMinutes())) return d;
+    d.setMinutes(d.getMinutes() + 1);
+  }
+  return null;
+}
+
+/** De næste n tjek-ind på tværs af agenterne. Ren funktion. */
+export function upcoming(agents = [], from = new Date(), n = 4) {
+  return agents.map((a) => ({ a, at: a.heartbeat ? nextRun(a.heartbeat, from) : null })).filter((x) => x.at)
+    .sort((x, y) => x.at - y.at).slice(0, n);
+}
+
+/** Én menneskelig statussætning til toppen af Agent-HQ. Ren funktion. */
+export function statusLine(d, hour = new Date().getHours()) {
+  const hi = hour < 10 ? "Godmorgen" : hour < 18 ? "Hej" : "Godaften";
+  const k = d.kpi || {}, parts = [];
+  if (k.waiting) parts.push(k.waiting === 1 ? "1 ting venter på dit ja" : `${k.waiting} ting venter på dit ja`);
+  if (k.busy) parts.push(k.busy === 1 ? "1 agent arbejder lige nu" : `${k.busy} agenter arbejder lige nu`);
+  const done = (d.history || []).at(-1)?.done || 0;
+  if (done) parts.push(`${done} opgave${done > 1 ? "r" : ""} er klaret i dag`);
+  if (!parts.length) parts.push((d.signals || []).length ? `Jarvis har fundet ${(d.signals || []).length} ting, der bør tages hånd om` : "Alt er roligt");
+  return `${hi}. ${parts.join(", ").replace(/, ([^,]*)$/, " og $1")}.`;
+}
+
+/** Forslag til kommandofeltet ud fra hvad der sker i firmaet. Ren funktion. */
+export function suggestions(d) {
+  const kinds = new Set((d.signals || []).map((s) => s.kind));
+  const out = ["Hold morgenmøde og fordel dagens opgaver"];
+  if (kinds.has("invoice_overdue")) out.push("Følg op på ubetalte fakturaer");
+  if (kinds.has("jobs_unassigned")) out.push("Find medarbejdere til ugens besøg uden nogen");
+  if (kinds.has("bill_due")) out.push("Gør regningerne klar til betaling");
+  out.push("Planlæg næste uge", "Find 5 nye kunder i nærheden", "Hvordan går økonomien denne måned?");
+  return [...new Set(out)].slice(0, 5);
+}

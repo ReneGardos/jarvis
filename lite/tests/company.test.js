@@ -126,3 +126,31 @@ test("chat: agent-handlinger går til serveren", async () => {
   r = await runControl({ tool: "approval_decide", id: 3, svar: "nej" }, deps);
   assert.ok(r.ok && /afvist/.test(r.text)); assert.ok(calls.some((c) => c[1] === "/api/approvals/3/reject"));
 });
+
+test("Agent-HQ: graf over 14 dage og trin i klart sprog", async () => {
+  const { sparkBars, stepText } = await import("../company.js");
+  const h = Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, "0")}`, jobs: i % 4, done: i % 2 }));
+  const svg = sparkBars(h);
+  assert.equal((svg.match(/class="sb-all"/g) || []).length, 14);
+  assert.match(svg, /2026-12-04: 3 opgaver, 1 færdige/);
+  assert.equal(sparkBars([]), "");
+  assert.equal(stepText({ tool: "team_ask", args: { spørgsmål: [{ agent: "bogholder" }, { agent: "salg" }] }, ok: true }), "Spurgte kolleger: bogholder, salg");
+  assert.equal(stepText({ tool: "mail_send", ok: true, approval: 4 }), "Sendte mail – venter på dit ja");
+  assert.equal(stepText({ kind: "plan", plan: ["A", "B"] }), "Plan: A → B");
+});
+
+test("Agent-HQ: næste tjek-ind, statussætning og forslag", async () => {
+  const { nextRun, upcoming, statusLine, suggestions } = await import("../company.js");
+  const from = new Date(2026, 11, 7, 6, 50);             // mandag 06:50 lokal tid
+  assert.equal(nextRun("0 7 * * 1-5", from).toString(), new Date(2026, 11, 7, 7, 0).toString());
+  assert.equal(nextRun("0 7,13,18 * * *", new Date(2026, 11, 7, 7, 30)).getHours(), 13);
+  assert.equal(nextRun("0 9 * * 1-5", new Date(2026, 11, 5, 10, 0)).getDay(), 1);    // lørdag → mandag
+  assert.equal(nextRun("0 8 25 * *", from).getDate(), 25);
+  assert.equal(nextRun("forkert"), null);
+  const up = upcoming([{ name: "A", heartbeat: "0 9 * * *" }, { name: "B", heartbeat: "30 6 * * *" }, { name: "C", heartbeat: "" }], from);
+  assert.deepEqual(up.map((x) => x.a.name), ["A", "B"]);
+  assert.equal(statusLine({ kpi: { waiting: 2, busy: 1 }, history: [{ done: 3 }] }, 8),
+    "Godmorgen. 2 ting venter på dit ja, 1 agent arbejder lige nu og 3 opgaver er klaret i dag.");
+  assert.equal(statusLine({ kpi: {}, history: [], signals: [] }, 20), "Godaften. Alt er roligt.");
+  assert.ok(suggestions({ signals: [{ kind: "invoice_overdue" }] }).includes("Følg op på ubetalte fakturaer"));
+});
