@@ -215,6 +215,7 @@ const P = {
   home: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  cube: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
 };
 const KEY_ICON = { today: "check", inbox: "mail", money: "trend", invoices: "receipt", agents: "bot", runs: "pulse", business: "brief", chats: "chat", server: "server",
   weather: "sun", air: "wind", elpris: "bolt", fx: "coins", crypto: "coins", hn: "news", wiki: "book", mynews: "news", websearch: "news", github: "branch", devices: "laptop",

@@ -1,6 +1,6 @@
 # Changelog
 
-## Luftfoto og husets rigtige form (app v134)
+## Luftfoto og husets rigtige form (app v135)
 
 - **Bygningsomrids fra kortet:** Ejendomsmappen henter husets og udhusenes præcise omrids (OpenStreetMap, i Danmark mest fra GeoDanmark). Huset er den bygning, adressen ligger i; garager, carporte og skure på grunden matches med BBR på areal.
 - **Luftfoto af grunden** (80 × 80 m) med huset (1), udhuse (2, 3 …) og skel tegnet ovenpå. Ny route `GET /api/property/luftfoto?x=&y=` (UTM32).
@@ -8,6 +8,14 @@
 - **Byg huset bruger den rigtige form:** omridset rettes op (retvinklet, drejet så den lange facade ligger vandret), vægge sættes på vægmidte, L-, T- og U-huse deles i bygningsdele med skillevæg og dør, eget tag pr. del i 3D, rum i hovedhuset og fløjene, vinduer på alle facader. Udhuse og skel vises i planen og i 3D, AI'ens tag og bedste tilbygningsside bruges automatisk.
 - **3D-print af huset** har nu tag pr. bygningsdel og udhusene med.
 - Rettet: ydervæggenes lag vendte forkert i indadgående hjørner på L-formede huse.
+
+## Holo-rum, hologram og håndstyring (app v133)
+
+- **Holo-rum (◈ i søgefeltet, eller skriv "holo-rum"):** Forsidens kort svæver i en 3D-ring. Træk for at dreje (med inerti og fang-ind), knib for at zoome, tryk for at hente et kort frem, tryk igen for at åbne det, **swipe op for at kaste det væk** (tages af forsiden med Fortryd). Piletaster og Delete virker også.
+- **Tal eller skriv i rummet:** hold 🎙 og sig fx "vis fakturaer", "fjern vejret", "læg bitcoin på forsiden", "næste", "vis huset i 3D" eller "luk". Alt andet sendes til Jarvis i chatten.
+- **Hologram af tegninger (◈ Hologram på Tegning, eller "vis huset i 3D"):** Bygningen som turkis lys-model med kanter, lysende vinduer/døre og en scanner-ring. Drej med fingeren, knib for at zoome. **Tidslinje (4D):** "Byg op" viser fundament → vægge → tag → vinduer og døre, eller vælg en fase. Mål, areal, vægge og åbninger i hjørnet. Uden tegning vises et eksempelhus.
+- **✋ Hænder (i rummet og hologrammet):** styr med hånden foran kameraet – knib og flyt = drej, to hænder = zoom, hurtigt knib = vælg, åben hånd der svipper op = kast væk/luk. Kører på enheden (MediaPipe); billedet forlader aldrig telefonen/computeren. Første gang hentes ca. 8 MB.
+- Nye moduler `holo-room.js`, `holo-cad.js`, `holo-hands.js`. 6 nye tests (ring, kommandoer, gestus, faser).
 
 ## Ejendomsmappe, tilbygning og 3D-print (app v132)
 

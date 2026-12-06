@@ -150,3 +150,32 @@ def test_agent_typing_requires_approval(users, fake):  # noqa: F811
             j = (await c.post("/api/jobs", json={"goal": "Skriv hej", "agent": "computer", "qa": False}, headers=a)).json()
             assert j["status"] == "waiting_approval" and j["pending_approvals"], j
     run(scenario())
+
+
+def test_roest_audio_is_delivered_once_and_not_kept(users):  # noqa: F811
+    """Røst: Mac'en sender lyd; appen får den én gang; derefter ligger lyden ikke i databasen."""
+    _, a, _ = users
+    assert dv.ACTIONS["speak_audio"].risk == 0
+    assert dv.validate("speak_audio", {"text": "Hej"}) == {"text": "Hej"}
+
+    async def scenario():
+        async with client() as c:
+            dev = await _pair(c, a)
+            tok = {"X-Device-Token": dev["token"]}
+            wav = "data:audio/wav;base64," + "UklGR" * 10
+
+            async def mac():
+                for _ in range(20):
+                    got = (await c.get("/api/device/next?wait=1", headers=tok)).json()
+                    if got:
+                        assert got[0]["action"] == "speak_audio"
+                        await c.post(f"/api/device/actions/{got[0]['id']}/result",
+                                     json={"ok": True, "result": {"audio": wav, "rate": 24000}}, headers=tok)
+                        return
+            req = c.post(f"/api/devices/{dev['device_id']}/actions", json={"action": "speak_audio", "args": {"text": "Hej René"}}, headers=a)
+            res, _ = await asyncio.gather(req, mac())
+            j = res.json()
+            assert j["status"] == "done" and j["result"]["audio"] == wav
+            again = (await c.get(f"/api/device-actions/{j['id']}", headers=a)).json()
+            assert "audio" not in again["result"] and again["result"]["audio_sent"] is True
+    run(scenario())
