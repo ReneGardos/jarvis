@@ -5,6 +5,7 @@ import { $, esc, toast } from "./core.js";
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import * as E from "./cad-edit.js";
 import { planLayers } from "./cad-build.js";
+import { detectRooms, dimGeometry, sectionLine } from "./cad-plan.js";
 
 const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TOOLS = [
@@ -27,10 +28,12 @@ const PROMPT = {
   label: "Tryk hvor rumteksten skal stå.", measure: "Mål – angiv første punkt:", erase: "Tryk på det, der skal slettes.",
 };
 
-export function mountPlanEditor(host, { get, set }) {
+export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
   let temp = null;                                   // midlertidig model under træk (gemmes først når du slipper)
-  const layers = { dims: true, text: true, openings: true, grid: true, build: true };
+  const layers = { dims: true, text: true, openings: true, grid: true, build: true, rooms: true };
+  let roomsCache = { key: "", rooms: [] };
+  const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
   let snapOn = true, orthoOn = true;
   const hist = new E.History(get());
   const model = () => temp || get();
@@ -53,7 +56,8 @@ export function mountPlanEditor(host, { get, set }) {
         <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)">SNAP</button>
         <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)">ORTHO</button>
         <button class="pe-toggle on" data-tg="build" title="Vis konstruktionslag">LAG</button>
-        <button class="pe-toggle on" data-tg="dims" title="Vis mål">MÅL</button>
+        <button class="pe-toggle on" data-tg="dims" title="Vis målkæder">MÅL</button>
+        <button class="pe-toggle on" data-tg="rooms" title="Vis rum og areal">RUM</button>
         <button class="pe-toggle on" data-tg="grid" title="Vis gitter">GITTER</button>
         <span class="pe-xy"></span>
       </div>
@@ -144,8 +148,27 @@ export function mountPlanEditor(host, { get, set }) {
     const opHits = (m.walls || []).flatMap((w, i) => { let g; try { g = wallGeom(w); } catch { return []; } return (w.openings || []).map((o, j) => {
       const c = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], sel = selected?.open && selected.open.i === i && selected.open.j === j;
       return `<line class="pe-ophit ${sel ? "sel" : ""}" data-op="${i}:${j}" x1="${c[0] - g.ux * o.width / 2}" y1="${-(c[1] - g.uy * o.width / 2)}" x2="${c[0] + g.ux * o.width / 2}" y2="${-(c[1] + g.uy * o.width / 2)}" stroke-width="${Math.max((w.thickness || 300) + 120, 26 * s)}"/>`; }); }).join("");
-    const labels = layers.text ? (m.labels || []).map((l, k) => `<text class="pe-label ${selected?.label === k ? "sel" : ""}" data-label="${k}" x="${l.x}" y="${-l.y}" font-size="${13 * s}" text-anchor="middle">${esc(l.text)}</text>`).join("") : "";
-    const dims = layers.dims ? L.dims.map((d) => `<line class="pe-dim" x1="${d.p0[0]}" y1="${-d.p0[1]}" x2="${d.p1[0]}" y2="${-d.p1[1]}"/><text class="pe-dimtxt" x="${d.mid[0]}" y="${-d.mid[1] + (d.dir === "h" ? 16 * s : 0)}" font-size="${12 * s}" text-anchor="middle">${d.txt}</text>`).join("") : "";
+    // Rum: flade, navn og areal (fundet ud fra væggene – opdateres når du flytter en væg)
+    const rooms = layers.rooms && m.walls?.length >= 3 ? roomsOf(m) : [];
+    const roomFill = rooms.map((r) => `<rect class="pe-room" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`).join("");
+    const labeled = new Set();
+    const labels = layers.text ? (m.labels || []).map((l, k) => {
+      const r = rooms.find((q) => q.name === l.text && !labeled.has(q)); if (r) labeled.add(r);
+      return `<text class="pe-label ${selected?.label === k ? "sel" : ""}" data-label="${k}" x="${l.x}" y="${-l.y}" font-size="${13 * s}" text-anchor="middle">${esc(l.text)}</text>${r ? `<text class="pe-area" x="${l.x}" y="${-l.y + 15 * s}" font-size="${11 * s}" text-anchor="middle">${r.area.toFixed(1).replace(".", ",")} m²</text>` : ""}`;
+    }).join("") + rooms.filter((r) => !labeled.has(r)).map((r) => `<text class="pe-area" x="${r.lx}" y="${-r.ly}" font-size="${11 * s}" text-anchor="middle">${esc(r.name)} · ${r.area.toFixed(1).replace(".", ",")} m²</text>`).join("") : "";
+    // Målkæder (åbninger, indervægge, ydermål) på alle facader
+    let dims = "";
+    if (layers.dims && m.walls?.length >= 3) {
+      const D = dimGeometry(m, { gap: 26 * s, first: 34 * s }), tk = 5 * s;
+      dims = D.lines.map(([a, b]) => `<line class="pe-dim" x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}"/>`).join("")
+        + D.ticks.map((p) => `<line class="pe-tick" x1="${p[0] - tk}" y1="${-p[1] + tk}" x2="${p[0] + tk}" y2="${-p[1] - tk}"/>`).join("")
+        + D.texts.filter((t) => t.len > 28 * s).map((t) => t.vertical
+          ? `<text class="pe-dimtxt" x="${t.x - 4 * s}" y="${-t.y}" font-size="${10 * s}" text-anchor="middle" transform="rotate(-90 ${t.x - 4 * s} ${-t.y})">${t.text}</text>`
+          : `<text class="pe-dimtxt" x="${t.x}" y="${-t.y - 4 * s}" font-size="${10 * s}" text-anchor="middle">${t.text}</text>`).join("");
+    }
+    // Snitlinjer
+    const secs = (sections() || []).map((sec, i) => { const [a, b] = sectionLine(m, sec), Lt = "AB"[i] || "S";
+      return `<line class="pe-secline" x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}"/>` + [a, b].map((p) => `<circle class="pe-secdot" cx="${p[0]}" cy="${-p[1]}" r="${10 * s}"/><text class="pe-sectxt" x="${p[0]}" y="${-p[1] + 4 * s}" font-size="${11 * s}" text-anchor="middle">${Lt}</text>`).join(""); }).join("");
     // Greb for den valgte væg / åbning
     let grips = "";
     const gs = 9 * s;
@@ -191,8 +214,8 @@ export function mountPlanEditor(host, { get, set }) {
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${grid}
-      ${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
-      ${dims}${labels}${hits}${opHits}${grips}${preview}${mark}`;
+      ${roomFill}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
+      ${dims}${secs}${labels}${hits}${opHits}${grips}${preview}${mark}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
     props();
