@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.9 – Nyt design, agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v85)
+## 4.9 – Nyt design, agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v87)
 
 - **Ny app-skal på computer** (inspireret af OwnPilot og OpenClaw' kontrolpanel): en fast sidemenu med Hjem, Chat, Tale, Agent-HQ og Agenter øverst, og alle værktøjer grupperet nedenunder. Grupperne kan foldes sammen, og dit valg huskes. Menuen følger din egen opsætning. Docken bruges stadig på telefon.
 - **Roligere typografi i hele appen:** skrifttypen er nu Geist (Geist Mono til kode). Overskrifter og feltnavne står ikke længere med versaler, og der er tydeligt fokus til tastatur.
