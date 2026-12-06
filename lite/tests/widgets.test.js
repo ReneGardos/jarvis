@@ -239,3 +239,22 @@ test("chatten: kort-bestillinger genkendes – og almindelige beskeder gør ikke
   for (const q of ["hvad er vejret i dag", "lav en faktura til Nordic", "lav en side om mit firma", "tilføj en opgave: ring til Ole", "vis mig nyheder"]) assert.equal(widgetAsk(q), null, q);
   assert.equal(builtinFor("mine fakturaer"), "invoices"); assert.equal(builtinFor("min indbakke"), "inbox"); assert.equal(builtinFor("vejret"), null);
 });
+
+import { goalProgress, pingUrl } from "../widget-lib.js";
+test("mål: fremdrift og prognose for omsætning, opgaver og vagter", () => {
+  const now = new Date("2026-12-10T12:00:00");
+  const st = { business: { invoices: [{ dato: "2026-12-02", status: "sendt", linjer: [{ antal: 40, pris: 400 }] }, { dato: "2026-12-03", status: "kladde", linjer: [{ antal: 99, pris: 999 }] }],
+    jobs: [{ dato: "2026-12-08" }, { dato: "2026-12-11" }, { dato: "2026-12-20" }] },
+    tasks: [{ done: true, doneAt: new Date("2026-12-09T10:00:00").getTime() }, { done: true, doneAt: new Date("2026-12-01T10:00:00").getTime() }] };
+  const g = goalProgress(st, { metric: "omsaetning", target: 50000 }, now);
+  assert.equal(g.value, 20000); assert.equal(Math.round(g.forecast), 62000); assert.equal(g.onTrack, true); assert.equal(g.money, true);
+  assert.equal(goalProgress(st, { metric: "opgaver", target: 10 }, now).value, 1);
+  assert.equal(goalProgress(st, { metric: "vagter", target: 5 }, now).value, 2);
+  assert.match(LIB.goal.render(g), /40%/);
+  assert.equal(parseIntent("mål på 60.000 i omsætning")[0].cfg.target, 60000);
+});
+test("hjemmeside-status: oppe med svartid, nede ved fejl", async () => {
+  assert.equal((await pingUrl("https://a.dk", async () => ({}))).up, true);
+  assert.equal((await pingUrl("https://b.dk", async () => { throw new Error("x"); })).up, false);
+  await assert.rejects(LIB.uptime.load({ urls: "http://usikker.dk" }, { fetch: async () => ({}) }), /https/);
+});

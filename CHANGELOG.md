@@ -1,5 +1,14 @@
 # Changelog
 
+## Overblik 3.0 – redigér direkte på kortene, og kort fra chatten virker (app v127)
+
+- **Rettet: "lav et kort / læg … på forsiden" i chatten gjorde ingenting.** Ordene tilføj, læg, sæt, kort, widget, dashboard og forside manglede i listen, der giver AI'en værktøjerne, og AI'en blev bedt om at lave en *side* når man sagde "dashboard". Nu genkender Jarvis selv bestillingen ("læg vejret i Aarhus på forsiden", "lav et kort med mine fakturaer", "kan du sætte bitcoin på min forside?", "fjern elpris fra forsiden") og udfører den med det samme uden AI – med Vis/Fortryd. Det AI'en selv laver, kræver ikke længere et tryk på Udfør.
+- **⋯ på hvert kort:** redigér, bredde (S/M/L), flyt øverst/op/ned, opdatér, fold, træk og slip, slet/tag af – uden at gå i redigering. Slet sker med det samme med **Fortryd** i stedet for "er du sikker?".
+- **Hold fingeren på et kort** (½ sekund) → redigering med træk og slip, som på iPhone; kortene vipper let, og en stor **✓ Færdig** står nederst.
+- **"+ Tilføj kort"** sidst i gitteret. Nye kort lægges øverst.
+- **Nye korttyper (34 i alt):** *Mål* (fremdrift og prognose, fx 60.000 kr. i omsætning denne måned, løste opgaver, nye kunder, vagter), *Hurtige handlinger*, *Mine sider*, *Hjemmeside-status* (oppe/nede + svartid).
+- Analyse af de bedste dashboards (Apple, Home Assistant, Notion, Linear, Stripe) ligger som dokument. 4 nye tests.
+
 ## Overblik 2.0 – professionel forside med grafer og mail (app v125)
 
 - **Kompakt top på telefonen:** Hilsen og en lille kerne ved siden af i stedet for en kugle, der fyldte hele skærmen. Det der haster, vises som farvede knapper ("1 overskredet", "3 ubetalte"), der åbner den rigtige side.

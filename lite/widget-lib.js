@@ -386,6 +386,34 @@ function newsList(items, now, { topics = true } = {}) {
     <small>${esc(x.source || "")}${x.date ? ` · ${esc(timeAgo(x.date, now))}` : ""}${topics && x.topics?.length ? ` · <span class="wl-tag">${esc(x.topics[0].replace(/"/g, ""))}</span>` : ""}</small></li>`).join("")}</ul>`;
 }
 
+const QUICK = { "Tal med Jarvis": ["voice", "🎙"], "Spørg Jarvis": ["chat", "💬"], "Ny opgave": ["tasks", "✓"], "Ny faktura": ["firma", "🧾"], "Ny kunde": ["firma", "👤"],
+  "Svar på besked": ["reply", "↩"], "Ny tegning": ["tegning", "📐"], "Mail": ["mail", "✉"], "Møde": ["meeting", "🗓"], "Bolig & marked": ["bolig", "🏠"], "Byg en side": ["pages", "▦"], "Agenter": ["agents", "🤖"] };
+
+/** Fremdrift mod et mål + prognose ud fra hvor langt man er i perioden. Ren funktion. */
+export function goalProgress(st = {}, c = {}, now = new Date()) {
+  const b = st.business || {}, target = Math.max(1, +c.target || 1);
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const dow = (now.getDay() + 6) % 7, weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow), weekKey = dayKey(weekStart);
+  const weekEnd = dayKey(new Date(weekStart.getTime() + 6 * 864e5));
+  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  let value = 0, label = "", frac = 1, money = false;
+  if (c.metric === "opgaver") { value = (st.tasks || []).filter((t) => t.done && t.doneAt && dayKey(t.doneAt) >= weekKey).length; label = "løste opgaver denne uge"; frac = (dow + 1) / 7; }
+  else if (c.metric === "kunder") { value = (b.customers || []).filter((x) => String(x.oprettet || x.createdAt || "").slice(0, 7) === month || (x.createdAt && new Date(x.createdAt).toISOString().slice(0, 7) === month)).length; label = "nye kunder denne måned"; frac = now.getDate() / dim; }
+  else if (c.metric === "vagter") { value = (b.jobs || []).filter((j) => j.dato >= weekKey && j.dato <= weekEnd).length; label = "vagter denne uge"; frac = 1; }
+  else { value = (b.invoices || []).filter((i) => (i.dato || "").startsWith(month) && i.status !== "kladde").reduce((a, i) => a + (i.linjer || []).reduce((s2, l) => s2 + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25, 0); label = "omsætning denne måned"; frac = now.getDate() / dim; money = true; }
+  const forecast = frac > 0 ? value / frac : value;
+  return { value, target, label, money, forecast, onTrack: forecast >= target };
+}
+
+/** Er en adresse oppe? (no-cors: vi kan se at den svarer, ikke statuskoden). */
+export async function pingUrl(url, f = globalThis.fetch, timeout = 8000) {
+  const t0 = Date.now(), ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = setTimeout(() => ctl?.abort(), timeout);
+  try { await f(url, { mode: "no-cors", cache: "no-store", signal: ctl?.signal }); return { url, up: true, ms: Date.now() - t0 }; }
+  catch { return { url, up: false, ms: null }; }
+  finally { clearTimeout(timer); }
+}
+
 // ---------------- selve biblioteket ----------------
 export const LIB = {
   // ===== Fra nettet =====
@@ -676,6 +704,45 @@ export const LIB = {
     render({ c, id }) { return `<div class="wl-big wl-clock"><b data-focus-out="${esc(id)}">${String(c.min).padStart(2, "0")}:00</b><span>fokus</span></div><button class="btn sub sm" data-focus="${esc(id)}" data-min="${c.min}" type="button">Start</button>`; },
   },
 
+  goal: {
+    title: "Mål", cat: "ana", desc: "Et mål med fremdrift og prognose – fx 60.000 kr. i omsætning denne måned.", ttl: 0, local: true,
+    fields: [{ k: "metric", label: "Hvad måles", type: "select", options: ["omsaetning", "opgaver", "kunder", "vagter"],
+        labels: { omsaetning: "Omsætning denne måned (kr.)", opgaver: "Løste opgaver denne uge", kunder: "Nye kunder denne måned", vagter: "Vagter denne uge" }, def: "omsaetning" },
+      { k: "target", label: "Mål", type: "number", def: 50000, min: 1, max: 1e9 }],
+    load(c, { state, now }) { return goalProgress(state, c, now); },
+    render(g) {
+      const pctv = Math.min(100, Math.round((g.value / g.target) * 100) || 0), R = 34, C = 2 * Math.PI * R;
+      const fmtv = (v) => (g.money ? `${kr(v)} kr.` : kr(v));
+      return `<div class="goal"><svg class="goal-ring" viewBox="0 0 84 84" role="img" aria-label="${pctv} % af målet"><circle class="track" cx="42" cy="42" r="${R}"/>
+        <circle class="bar ${g.onTrack ? "ok" : "warn"}" cx="42" cy="42" r="${R}" stroke-dasharray="${(C * pctv / 100).toFixed(1)} ${C.toFixed(1)}"/><text x="42" y="47" text-anchor="middle">${pctv}%</text></svg>
+        <div class="goal-txt"><b>${esc(fmtv(g.value))}</b><span>af ${esc(fmtv(g.target))} · ${esc(g.label)}</span>
+        <span class="${g.onTrack ? "wl-up" : "wl-down"}">${g.value >= g.target ? "Målet er nået 🎉" : `Prognose: ${esc(fmtv(Math.round(g.forecast)))} ${g.onTrack ? "– på sporet" : "– bagud"}`}</span></div></div>`;
+    },
+  },
+  actions: {
+    title: "Hurtige handlinger", cat: "tool", desc: "Dine mest brugte handlinger som store knapper.", ttl: 0, local: true,
+    fields: [{ k: "items", label: "Knapper", type: "multi", options: Object.keys(QUICK), def: ["Tal med Jarvis", "Ny opgave", "Ny faktura", "Svar på besked", "Ny tegning", "Mail"] }],
+    load(c) { return c.items; },
+    render(items) { return `<div class="qa-grid">${items.filter((k) => QUICK[k]).map((k) => `<button type="button" class="qa" data-go="${QUICK[k][0]}"><span aria-hidden="true">${QUICK[k][1]}</span>${esc(k)}</button>`).join("")}</div>`; },
+  },
+  pages: {
+    title: "Mine sider", cat: "proj", desc: "Siderne du har bygget med Jarvis – ét tryk åbner dem.", ttl: 0, local: true, fields: [],
+    load(_c, { state }) { return (state.settings?.customPages || []).slice().reverse().slice(0, 6); },
+    render(ps) { return ps.length ? list(ps.map((p) => row(`<button type="button" class="linkrow" data-go="pages">${esc(p.title)}</button>`, p.createdAt ? esc(new Date(p.createdAt).toLocaleDateString("da-DK", { day: "numeric", month: "short" })) : ""))) : note("Ingen sider endnu – bed Jarvis lave en side i chatten."); },
+  },
+  uptime: {
+    title: "Hjemmeside-status", cat: "proj", desc: "Er din hjemmeside oppe, og hvor hurtigt svarer den?", ttl: 5 * MIN,
+    fields: [{ k: "urls", label: "Adresser (én pr. linje)", long: true, def: "https://successcleaning.dk" }],
+    async load(c, { fetch: f }) {
+      const urls = String(c.urls || "").split(/[\s,]+/).filter((u) => /^https:\/\//.test(u)).slice(0, 6);
+      if (!urls.length) throw new Error("Skriv en https-adresse under ✎");
+      return Promise.all(urls.map((u) => pingUrl(u, f)));
+    },
+    render(rs) {
+      return list(rs.map((r) => row(`<span class="st-dot ${r.up ? "ok" : "bad"}"></span>${esc(r.url.replace(/^https:\/\//, ""))}`, r.up ? `${r.ms} ms` : "Svarer ikke"))) + note("Tjekkes hvert 5. minut, mens forsiden er åben");
+    },
+  },
+
   // ===== Byg selv =====
   source: {
     title: "Data fra en adresse", cat: "custom", desc: "Hent JSON fra et åbent API og vis et tal, en liste eller en graf.", ttl: 30 * MIN,
@@ -751,6 +818,7 @@ export function parseIntent(text, now = new Date()) {
   const out = [], seen = new Set();
   const add = (type, cfg = {}, title, why) => { if (seen.has(type) || !LIB[type]) return; seen.add(type); out.push({ type, cfg, title: title || LIB[type].title, why: why || LIB[type].desc }); };
 
+  if (/\bmål(et)?\b|\btarget\b/.test(t)) { const n = +(raw.match(/(\d[\d.]*)/)?.[1] || "").replace(/\./g, ""); add("goal", { metric: has(t, "opgave") ? "opgaver" : has(t, "kunde") ? "kunder" : has(t, "vagt") ? "vagter" : "omsaetning", ...(n ? { target: n } : {}) }, n ? `Mål · ${n.toLocaleString("da-DK")}${has(t, "opgave", "kunde", "vagt") ? "" : " kr."}` : "Mål", "Fremdrift og prognose mod dit mål"); }
   if (has(t, "vejr", "regn", "temperatur", "grader", "blæs", "sne", "solopgang", "solnedgang")) {
     const c = after(raw, ["vejret", "vejr", "regn", "temperaturen", "temperatur", "grader"]);
     add("weather", c ? { city: cap(c) } : {}, c ? `Vejr · ${cap(c)}` : "Vejr", c ? `Vejret i ${cap(c)}` : "Vejret der hvor du er");
@@ -805,6 +873,10 @@ export function parseIntent(text, now = new Date()) {
   if (has(t, "kodeprojekt", "projekter", "tegninger", "cad")) add("code");
   if (has(t, "wikipedia", "viden", "lær noget", "fun fact")) add("wiki");
   if (has(t, "fokus", "pomodoro", "timer")) add("focus");
+  if (false) { const n = +(raw.match(/(\d[\d.]*)/)?.[1] || "").replace(/\./g, ""); add("goal", { metric: has(t, "opgave") ? "opgaver" : has(t, "kunde") ? "kunder" : has(t, "vagt") ? "vagter" : "omsaetning", ...(n ? { target: n } : {}) }); }
+  if (has(t, "genvej", "hurtige handlinger", "knapper")) add("actions");
+  if (has(t, "mine sider", "sider jeg har")) add("pages");
+  if (has(t, "oppe", "nede", "uptime", "hjemmeside-status", "status på min hjemmeside", "status på hjemmeside")) { const u = raw.match(/https:\/\/\S+/)?.[0]; add("uptime", u ? { urls: u } : {}); }
   if (has(t, "note", "notat", "kladde", "huskeseddel")) add("scratch", {}, "Hurtig note");
   if (/^https:\/\//i.test(raw)) add("source", { url: raw });
   // Spørgsmål eller analyser → Jarvis-analyse, der svarer på præcis det.

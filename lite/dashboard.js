@@ -30,7 +30,7 @@ import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
 import { areaChart, computeKpis, donut, fitCharts, inboxList, kpiStrip, monthly } from "./dash-pro.js";
 import { mail as srvMail } from "./account.js";
-import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog } from "./widget-ui.js";
+import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, snack } from "./widget-ui.js";
 import { LIB } from "./widget-lib.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
 
@@ -127,7 +127,14 @@ let editDevice = null;                       // hvilken skærmtype der redigeres
 const screenDevice = () => deviceOf(typeof window !== "undefined" ? window.innerWidth : 1200);
 const curDevice = () => editDevice || screenDevice();
 export function layout(device = curDevice()) {
-  const l = normalize((state.settings.dashboard || {})[layoutKey()], allKeys(), device);
+  const raw = (state.settings.dashboard || {})[layoutKey()];
+  const l = normalize(raw, allKeys(), device);
+  // Nye egne kort lægges øverst (som på iPhone), så man ser dem med det samme.
+  const saved = raw?.[device]?.order || (raw?.order ? raw.order : null);
+  if (saved) {
+    const fresh = l.order.filter((k) => k.startsWith("cw:") && !saved.includes(k));
+    if (fresh.length) { l.order = [...fresh.reverse(), ...l.order.filter((k) => !fresh.includes(k))]; saveLayout(l, device); }
+  }
   const seen = state.settings.dashCardsSeen?.[device] || [];
   const order = placeNewCards(l.order, ["inbox", "money", "invoices"], seen);
   if (order !== l.order) {
@@ -206,7 +213,10 @@ export function renderDashboard(mount, { go }) {
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
       <div class="dash-grid ${l.mode === "free" ? "free" : ""}" id="dashGrid" data-cols="${COLS[curDevice()]}">
-        ${l.order.filter((k) => !l.hidden.includes(k)).map((k) => panel(k, d, l)).join("")}</div></div>`;
+        ${l.order.filter((k) => !l.hidden.includes(k)).map((k) => panel(k, d, l)).join("")}
+        ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
+      ${editing ? `<button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button>` : ""}
+      ${editing ? "" : `<p class="dash-hint muted">Tip: hold fingeren på et kort for at flytte det, eller tryk ⋯ for at ændre og slette.</p>`}`;
   wire(l);
   $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));
   startHud();
@@ -235,7 +245,8 @@ function panel(key, d, l) {
       ${cw && LIB[cw.type]?.fields?.length ? `<button class="x" data-lib-edit="${esc(cw.id)}" aria-label="Redigér ${esc(titleOf(key))}" type="button">✎</button>` : ""}
       <button class="x" data-hide="${esc(key)}" aria-label="Tag ${esc(titleOf(key))} af forsiden" type="button">×</button>
       ${cw ? `<button class="x" data-del="${esc(cw.id)}" aria-label="Slet ${esc(titleOf(key))}" type="button">🗑</button>` : ""}</div>`
-    : cw?.kind === "lib" && !LIB[cw.type]?.local ? `<div class="dash-tools"><button class="x" data-lib-refresh="${esc(cw.id)}" aria-label="Opdatér ${esc(titleOf(key))}" title="Opdatér" type="button">↻</button></div>` : "";
+    : `<div class="dash-tools">${cw?.kind === "lib" && !LIB[cw.type]?.local ? `<button class="x" data-lib-refresh="${esc(cw.id)}" aria-label="Opdatér ${esc(titleOf(key))}" title="Opdatér" type="button">↻</button>` : ""}
+      <button class="x card-menu" data-menu="${esc(key)}" aria-haspopup="menu" aria-label="Muligheder for ${esc(titleOf(key))}" title="Redigér, flyt, slet" type="button">⋯</button></div>`;
   return `<section class="dash-panel p-${esc(key.replace(":", "-"))} ${collapsed ? "is-collapsed" : ""} ${free ? "is-free" : ""}" data-w="${esc(key)}" ${style}>
     <header ${editing ? `class="grip" data-grip="${esc(key)}" title="Træk for at flytte"` : ""}>
       <button class="fold" data-fold="${esc(key)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Fold ud" : "Fold sammen"}: ${esc(titleOf(key))}" type="button">${collapsed ? "▸" : "▾"}</button>
@@ -401,6 +412,10 @@ function wire(l) {
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
   $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
   $("#dashAdd").onclick = () => openCatalog(nav);
+  $("#dashAddTile")?.addEventListener("click", () => openCatalog(nav));
+  $("#dashDone")?.addEventListener("click", () => { editing = false; redraw(); });
+  $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
+  if (!editing) wireLongPress();
   $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
   $("#wlPick")?.addEventListener("click", () => openCatalog(nav));
   $("#wlNo")?.addEventListener("click", () => { state.settings.wlStarted = true; save("settings"); redraw(); });
@@ -413,8 +428,10 @@ function wire(l) {
   }));
   $$("[data-del]", host).forEach((b) => (b.onclick = () => {
     const w = (state.settings.customWidgets || []).find((x) => x.id === b.dataset.del);
-    if (!w || !confirm(`Slet kortet “${w.title}”?`)) return;
+    if (!w) return;
+    const at = state.settings.customWidgets.indexOf(w);
     state.settings.customWidgets = state.settings.customWidgets.filter((x) => x !== w); dropCache(w.id); save("settings"); redraw();
+    snack(`“${w.title}” er slettet`, [["Fortryd", () => { const a2 = [...(state.settings.customWidgets || [])]; a2.splice(at, 0, w); state.settings.customWidgets = a2; save("settings"); redraw(); }]]);
   }));
   $$("[data-hide]", host).forEach((b) => (b.onclick = () => { l.hidden = toggleIn(l.hidden, b.dataset.hide); saveLayout(l); redraw(); toast("Taget af – tilføj det igen fra menuen ▦ øverst"); }));
   $$("[data-dev]", host).forEach((b) => (b.onclick = () => { editDevice = b.dataset.dev === screenDevice() ? null : b.dataset.dev; redraw(); }));
@@ -426,6 +443,75 @@ function wire(l) {
     l.mode === "free" ? dragFreeStart(e, l, h.dataset.grip, grid) : dragGridStart(e, l, h.dataset.grip, grid);
   }));
   $$("[data-resize]", host).forEach((r) => r.addEventListener("pointerdown", (e) => resizeStart(e, l, r.dataset.resize, grid)));
+}
+
+/** ⋯-menuen på et kort: redigér, størrelse, flyt, fold, opdatér, fjern – uden at gå i redigering. */
+function cardMenu(anchor, key, l) {
+  document.getElementById("cardMenu")?.remove();
+  const cw = WIDGETS[key] ? null : customOf(key);
+  const spec = cw?.kind === "lib" ? LIB[cw.type] : null;
+  const cols = COLS[curDevice()], size = clampSize(l.size[key] || (["agents", "runs", "money"].includes(key) ? 2 : 1), cols);
+  const i = l.order.indexOf(key);
+  const m = document.createElement("div");
+  m.id = "cardMenu"; m.className = "card-pop"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", titleOf(key));
+  m.innerHTML = `<div class="cp-title">${esc(titleOf(key))}</div>
+    ${spec?.fields?.length ? `<button role="menuitem" type="button" data-a="edit">✎ Redigér kortet</button>` : ""}
+    ${cw && !spec ? `<button role="menuitem" type="button" data-a="rename">✎ Omdøb</button>` : ""}
+    ${l.mode === "grid" && cols > 1 ? `<div class="cp-row" role="group" aria-label="Bredde"><span>Bredde</span>${[1, 2, 3].slice(0, cols).map((n) => `<button type="button" data-size="${n}" class="${n === size ? "on" : ""}">${["", "S", "M", "L"][n]}</button>`).join("")}</div>` : ""}
+    <div class="cp-row" role="group" aria-label="Flyt"><span>Flyt</span><button type="button" data-a="first" ${i <= 0 ? "disabled" : ""}>Øverst</button><button type="button" data-a="up" ${i <= 0 ? "disabled" : ""}>↑</button><button type="button" data-a="down" ${i >= l.order.length - 1 ? "disabled" : ""}>↓</button></div>
+    ${spec && !spec.local ? `<button role="menuitem" type="button" data-a="refresh">↻ Opdatér nu</button>` : ""}
+    <button role="menuitem" type="button" data-a="fold">${l.collapsed.includes(key) ? "▸ Fold ud" : "▾ Fold sammen"}</button>
+    <button role="menuitem" type="button" data-a="arrange">⇅ Træk og slip alle kort</button>
+    <button role="menuitem" type="button" data-a="remove" class="danger">${cw ? "🗑 Slet kortet" : "× Tag af forsiden"}</button>`;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), mw = Math.min(260, innerWidth - 16);
+  m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 12) + "px";
+  m.style.left = Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8)) + "px";
+  m.querySelector("button:not([disabled])")?.focus();
+  const close = () => { m.remove(); removeEventListener("pointerdown", outside, true); removeEventListener("keydown", onKey); };
+  const outside = (e) => { if (!m.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === "Escape") { close(); anchor.focus(); } };
+  setTimeout(() => { addEventListener("pointerdown", outside, true); addEventListener("keydown", onKey); }, 0);
+  m.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => { l.size[key] = +b.dataset.size; saveLayout(l); close(); redraw(); }));
+  m.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => {
+    const a = b.dataset.a; close();
+    if (a === "edit") return openConfig(cw, () => redraw());
+    if (a === "rename") { const t = prompt("Nyt navn:", cw.title); if (t) { cw.title = t.slice(0, 80); save("settings"); redraw(); } return; }
+    if (a === "refresh") return host.querySelector(`[data-lib-refresh="${CSS.escape(cw.id)}"]`)?.click();
+    if (a === "fold") { l.collapsed = toggleIn(l.collapsed, key); saveLayout(l); return redraw(); }
+    if (a === "arrange") { editing = true; return redraw(); }
+    if (a === "first" || a === "up" || a === "down") {
+      l.order = a === "first" ? [key, ...l.order.filter((k) => k !== key)] : moveWidget(l.order, key, a === "up" ? -1 : 1);
+      saveLayout(l); redraw();
+      return requestAnimationFrame(() => host.querySelector(`[data-w="${CSS.escape(key)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+    if (a === "remove") {
+      if (cw) {
+        const all = state.settings.customWidgets || [], at = all.indexOf(cw);
+        state.settings.customWidgets = all.filter((x) => x !== cw); dropCache(cw.id); save("settings"); redraw();
+        snack(`“${cw.title}” er slettet`, [["Fortryd", () => { const a2 = [...(state.settings.customWidgets || [])]; a2.splice(at, 0, cw); state.settings.customWidgets = a2; save("settings"); redraw(); }]]);
+      } else {
+        l.hidden = [...new Set([...l.hidden, key])]; saveLayout(l); redraw();
+        snack(`“${titleOf(key)}” er taget af forsiden`, [["Fortryd", () => { const c = layout(); c.hidden = c.hidden.filter((k) => k !== key); saveLayout(c); redraw(); }]]);
+      }
+    }
+  }));
+}
+
+/** Hold fingeren (eller musen) på et kort i ½ sekund → redigering med træk og slip, som på iPhone. */
+function wireLongPress() {
+  $$(".dash-panel", host).forEach((p) => {
+    let t = null, x0 = 0, y0 = 0;
+    const cancel = () => { clearTimeout(t); t = null; p.classList.remove("pressing"); };
+    p.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || e.target.closest("button, a, input, textarea, select, label, .chart")) return;
+      x0 = e.clientX; y0 = e.clientY; p.classList.add("pressing");
+      t = setTimeout(() => { t = null; p.classList.remove("pressing"); try { navigator.vibrate?.(12); } catch {} editing = true; redraw(); }, 550);
+    });
+    p.addEventListener("pointermove", (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => p.addEventListener(ev, cancel));
+    p.addEventListener("contextmenu", (e) => { if (p.classList.contains("pressing") || t) e.preventDefault(); });
+  });
 }
 
 function setMode(l, mode) {
