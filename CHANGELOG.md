@@ -1,5 +1,13 @@
 # Changelog
 
+## Overblik 4 – nyt, roligt design (app v127)
+
+- **Søgefelt øverst:** "Spørg Jarvis – eller skriv fx 'læg vejret på forsiden'". Kort-bestillinger udføres direkte på forsiden; alt andet går til chatten. Mikrofon-knap ved siden af.
+- **Ikon på hvert kort** (stregtegnet, følger temaet) i stedet for fold-pile; fold findes i ⋯-menuen og i redigering.
+- **Roligere kort:** større runding, hårfine rammer, let lys kant, større titler og tal, mere luft. Firma-kortet uden kasser i kasserne; agenter som rene rækker; Hurtige handlinger med rigtige ikoner i stedet for emojis.
+- **Toppen:** stor hilsen, knapper for det der haster, søgefeltet – småtekst (status, ur, agent-linjer) og de fire knapper er væk.
+- Tomme faste kort (Samtaler, Seneste kørsler, Server-opgaver uden login) skjules, til der er noget i dem.
+
 ## Overblik 3.0 – redigér direkte på kortene, og kort fra chatten virker (app v127)
 
 - **Rettet: "lav et kort / læg … på forsiden" i chatten gjorde ingenting.** Ordene tilføj, læg, sæt, kort, widget, dashboard og forside manglede i listen, der giver AI'en værktøjerne, og AI'en blev bedt om at lave en *side* når man sagde "dashboard". Nu genkender Jarvis selv bestillingen ("læg vejret i Aarhus på forsiden", "lav et kort med mine fakturaer", "kan du sætte bitcoin på min forside?", "fjern elpris fra forsiden") og udfører den med det samme uden AI – med Vis/Fortryd. Det AI'en selv laver, kræver ikke længere et tryk på Udfør.

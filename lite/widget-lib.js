@@ -3,6 +3,7 @@
 // load(cfg, ctx) → data (må hente fra nettet, dine projekter eller appens data) og render(data, cfg) → html.
 // Al parsing er rene funktioner, så de kan testes uden net. Ingen tal opfindes: fejler en kilde, siger kortet det.
 import { esc } from "./md.js";
+import { icon } from "./dash-pro.js";
 
 export const CATS = { net: "Fra nettet", proj: "Dine projekter", ana: "Analyser", tool: "Værktøjer", custom: "Byg selv" };
 const MIN = 60e3, HOUR = 60 * MIN;
@@ -386,8 +387,8 @@ function newsList(items, now, { topics = true } = {}) {
     <small>${esc(x.source || "")}${x.date ? ` · ${esc(timeAgo(x.date, now))}` : ""}${topics && x.topics?.length ? ` · <span class="wl-tag">${esc(x.topics[0].replace(/"/g, ""))}</span>` : ""}</small></li>`).join("")}</ul>`;
 }
 
-const QUICK = { "Tal med Jarvis": ["voice", "🎙"], "Spørg Jarvis": ["chat", "💬"], "Ny opgave": ["tasks", "✓"], "Ny faktura": ["firma", "🧾"], "Ny kunde": ["firma", "👤"],
-  "Svar på besked": ["reply", "↩"], "Ny tegning": ["tegning", "📐"], "Mail": ["mail", "✉"], "Møde": ["meeting", "🗓"], "Bolig & marked": ["bolig", "🏠"], "Byg en side": ["pages", "▦"], "Agenter": ["agents", "🤖"] };
+const QUICK = { "Tal med Jarvis": ["voice", "mic"], "Spørg Jarvis": ["chat", "chat"], "Ny opgave": ["tasks", "check"], "Ny faktura": ["firma", "receipt"], "Ny kunde": ["firma", "users"],
+  "Svar på besked": ["reply", "reply"], "Ny tegning": ["tegning", "ruler"], "Mail": ["mail", "mail"], "Møde": ["meeting", "calendar"], "Bolig & marked": ["bolig", "home"], "Byg en side": ["pages", "pages"], "Agenter": ["agents", "bot"] };
 
 /** Fremdrift mod et mål + prognose ud fra hvor langt man er i perioden. Ren funktion. */
 export function goalProgress(st = {}, c = {}, now = new Date()) {
@@ -723,7 +724,7 @@ export const LIB = {
     title: "Hurtige handlinger", cat: "tool", desc: "Dine mest brugte handlinger som store knapper.", ttl: 0, local: true,
     fields: [{ k: "items", label: "Knapper", type: "multi", options: Object.keys(QUICK), def: ["Tal med Jarvis", "Ny opgave", "Ny faktura", "Svar på besked", "Ny tegning", "Mail"] }],
     load(c) { return c.items; },
-    render(items) { return `<div class="qa-grid">${items.filter((k) => QUICK[k]).map((k) => `<button type="button" class="qa" data-go="${QUICK[k][0]}"><span aria-hidden="true">${QUICK[k][1]}</span>${esc(k)}</button>`).join("")}</div>`; },
+    render(items) { return `<div class="qa-grid">${items.filter((k) => QUICK[k]).map((k) => `<button type="button" class="qa" data-go="${QUICK[k][0]}">${icon(QUICK[k][1], "ic qa-ic")}${esc(k)}</button>`).join("")}</div>`; },
   },
   pages: {
     title: "Mine sider", cat: "proj", desc: "Siderne du har bygget med Jarvis – ét tryk åbner dem.", ttl: 0, local: true, fields: [],

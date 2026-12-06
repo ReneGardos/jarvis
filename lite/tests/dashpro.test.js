@@ -59,3 +59,12 @@ test("forsiden: knapper for det der haster, og nye kort lægges efter I dag én 
   assert.deepEqual(placeNewCards(["today", "agents", "runs", "inbox", "money"]), ["today", "inbox", "money", "agents", "runs"]);
   assert.deepEqual(placeNewCards(["agents", "today", "inbox"], ["inbox"], ["inbox"]), ["agents", "today", "inbox"]);
 });
+
+import { icon } from "../dash-pro.js";
+import { isEmptyCard } from "../dashboard.js";
+test("design: ikoner til alle kort og tomme faste kort skjules", () => {
+  assert.match(icon("weather"), /<svg[^>]*aria-hidden="true"/); assert.match(icon("ukendt"), /<rect/);
+  assert.equal(isEmptyCard("chats", { chats: [], runs: [] }), true);
+  assert.equal(isEmptyCard("runs", { chats: [], runs: [{}] }), false);
+  assert.equal(isEmptyCard("today", { chats: [], runs: [] }), false);
+});

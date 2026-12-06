@@ -3018,3 +3018,103 @@ body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, tr
 .qa { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; min-height: 72px; }
 .qa span { font-size: 20px; } .qa:hover { border-color: var(--line-strong); }
 .st-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; } .st-dot.ok { background: #4caf7a; } .st-dot.bad { background: var(--bad, #e05a5a); }
+
+/* =====================================================================
+   Overblik 4 – roligt "bento"-design (Linear/Stripe/Apple-inspireret)
+   Alt bygger på temaets variabler, så det virker i alle temaer.
+   ===================================================================== */
+.dash-v4 { --card-r: 20px; --card-pad: 18px; --hair: color-mix(in srgb, var(--line) 75%, transparent); }
+.dash-v4 .dash-head.pro { padding: 8px 0 18px; }
+.dash-v4 .dash-head.pro .hud-legend, .dash-v4 .dash-head.pro .sysbar { display: none !important; }
+.dash-v4 .dash-date { font-size: 13px; letter-spacing: .01em; color: var(--muted); text-transform: none; font-family: inherit; }
+.dash-v4 .dash-lead { font-size: clamp(28px, 4vw, 40px); font-weight: 700; letter-spacing: -.035em; margin: 2px 0 12px; }
+.dash-v4 .dash-pills { margin: 0 0 16px; }
+.dash-v4 .pill { background: transparent; border-color: var(--hair); padding: 6px 12px; font-weight: 600; }
+.dash-v4 .pill:hover { background: var(--panel2); }
+
+/* Søgefeltet øverst – det vigtigste sted at starte */
+.cmdbar { display: flex; align-items: center; gap: 10px; max-width: 640px; height: 52px; padding: 0 8px 0 16px; margin: 0 0 12px;
+  background: color-mix(in srgb, var(--panel) 92%, white 4%); border: 1px solid var(--hair); border-radius: 16px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.18); transition: border-color .15s, box-shadow .15s; }
+.cmdbar:focus-within { border-color: var(--accent-line, var(--accent)); box-shadow: 0 0 0 4px var(--accent-soft, transparent), 0 10px 30px rgba(0,0,0,.2); }
+.cmdbar input { flex: 1; min-width: 0; height: 100%; border: 0 !important; background: transparent !important; color: var(--text); font: inherit; font-size: 15.5px; outline: none; box-shadow: none !important; padding: 0; }
+.cmdbar input::placeholder { color: var(--muted); }
+.cmdbar .cmd-ic { width: 19px; height: 19px; color: var(--muted); flex: none; }
+.cmd-mic { width: 38px; height: 38px; border-radius: 11px; border: 0; background: var(--accent-soft, var(--panel2)); color: var(--accent-ink, var(--accent)); display: grid; place-items: center; cursor: pointer; flex: none; }
+.cmd-mic .ic { width: 18px; height: 18px; }
+.dash-v4 .dash-actions { gap: 6px; }
+.dash-v4 .dash-actions .btn { background: transparent; border: 1px solid var(--hair); color: var(--text-dim, var(--text)); font-weight: 550; }
+.dash-v4 .dash-actions .btn:hover { background: var(--panel2); color: var(--text); }
+
+/* Nøgletal */
+.dash-v4 ~ * .kpis, .dash-v4 .kpis { gap: 14px; margin-bottom: 18px; }
+.dash-v4 .kpi { border-radius: var(--card-r); border-color: var(--hair); padding: 16px 16px 40px; min-height: 124px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 90%, white 5%), var(--panel)); box-shadow: 0 1px 0 rgba(255,255,255,.05) inset; }
+.dash-v4 .kpi-label { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 550; color: var(--muted); }
+.dash-v4 .kpi-value { font-size: 32px; font-weight: 700; letter-spacing: -.035em; margin-top: 4px; }
+.dash-v4 .kpi-value small { font-size: 14px; font-weight: 600; }
+.dash-v4 .kpi-sub { font-size: 12.5px; }
+.dash-v4 .kpi-spark { height: 36px; }
+.dash-v4 .kpi-spark .fill { opacity: .16; }
+.dash-v4 .kpi:first-child { background: linear-gradient(160deg, color-mix(in srgb, var(--accent, #52c2e8) 16%, var(--panel)), var(--panel) 70%); border-color: var(--accent-line, var(--hair)); }
+
+/* Kortene */
+.dash-v4 .dash-grid { gap: 16px; }
+.dash-v4 .dash-panel { border-radius: var(--card-r); padding: var(--card-pad) var(--card-pad) 14px; border: 1px solid var(--hair);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, white 4%), var(--panel)); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 12px 32px rgba(0,0,0,.14); }
+.dash-v4 .dash-panel > header { gap: 10px; margin-bottom: 14px; min-height: 32px; }
+.dash-v4 .dash-panel h2 { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.card-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none;
+  background: color-mix(in srgb, var(--accent, #52c2e8) 14%, transparent); color: var(--accent-ink, var(--accent)); }
+.card-ic .ic { width: 17px; height: 17px; }
+.dash-v4 .dash-tools .card-menu { opacity: .55; } .dash-v4 .dash-panel:hover .dash-tools .card-menu, .dash-v4 .dash-tools .card-menu:focus-visible { opacity: 1; }
+.dash-v4 .dash-panel .fold { width: 26px; height: 26px; }
+
+/* Lister: luft og hårfine streger */
+.dash-v4 .dash-list li { padding: 11px 0; border-bottom-color: var(--hair); font-size: 14.5px; }
+.dash-v4 .dash-list li:first-child { padding-top: 2px; }
+.dash-v4 .linkbtn { margin-top: 10px; font-weight: 600; font-size: 13.5px; }
+
+/* Firma: tal uden kasser i kasserne */
+.dash-v4 .readouts { background: none; gap: 16px 12px; border-radius: 0; }
+.dash-v4 .readouts > div { background: none; padding: 0; }
+.dash-v4 .readouts dt { font-size: 12px; }
+.dash-v4 .readouts dd { font-size: 22px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; }
+
+/* Agenter: rene rækker i stedet for små kasser */
+.dash-v4 .roster { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.dash-v4 .station { background: none; border: 0; border-radius: 0; padding: 0; }
+.dash-v4 .st-idle { font-size: 12.5px; }
+
+/* Tomme kort: stille og små */
+.dash-v4 .dash-empty.compact p { color: var(--muted); font-size: 14px; }
+.dash-v4 .dash-empty.compact .btn { background: transparent; border: 1px solid var(--hair); }
+
+/* Hurtige handlinger med rigtige ikoner */
+.dash-v4 .qa-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.dash-v4 .qa { background: color-mix(in srgb, var(--panel2) 70%, transparent); border-color: var(--hair); border-radius: 14px; min-height: 84px; font-weight: 550; gap: 8px; }
+.qa .qa-ic { width: 22px; height: 22px; color: var(--accent-ink, var(--accent)); }
+.dash-v4 .qa:hover { border-color: var(--accent-line, var(--line-strong)); transform: translateY(-1px); }
+
+/* Indbakke, grafer og donut finpudset */
+.dash-v4 .inbox-row { padding: 10px 6px; }
+.dash-v4 .av { width: 36px; height: 36px; }
+.dash-v4 .money-head b { font-size: 20px; letter-spacing: -.02em; }
+.dash-v4 .chart .ax line { stroke: var(--hair); stroke-dasharray: 2 4; }
+.dash-v4 .add-tile, .dash-v4 .dash-add-tile { border-radius: var(--card-r); min-height: 124px; }
+.dash-v4 .dash-hint { opacity: .8; }
+
+@media (max-width: 767px) {
+  .dash-v4 { --card-r: 18px; --card-pad: 16px; }
+  .dash-v4 .dash-grid { gap: 12px; }
+  .dash-v4 .dash-lead { font-size: 28px; }
+  .cmdbar { height: 50px; margin-top: 4px; }
+  .dash-v4 .dash-head.pro .cmdbar, .dash-v4 .dash-head.pro .dash-actions { grid-column: 1 / -1; }
+  .dash-v4 .kpis { gap: 10px; }
+  .dash-v4 .kpi { min-height: 112px; padding: 14px 14px 38px; }
+  .dash-v4 .kpi-value { font-size: 26px; }
+}
+@media (max-width: 767px) {
+  .dash-v4 .money-head { grid-template-columns: 1fr 1fr 0.7fr; }
+  .dash-v4 .money-head b { font-size: 16px; white-space: nowrap; }
+}

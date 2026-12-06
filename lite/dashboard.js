@@ -28,7 +28,8 @@ import * as Pulse from "./pulse.js";
 import { devices as serverDevices } from "./account.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
-import { areaChart, computeKpis, donut, fitCharts, inboxList, kpiStrip, monthly } from "./dash-pro.js";
+import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, monthly } from "./dash-pro.js";
+import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { mail as srvMail } from "./account.js";
 import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, snack } from "./widget-ui.js";
 import { LIB } from "./widget-lib.js";
@@ -96,6 +97,14 @@ export function headline(d, name, hour) {
   if (!parts.length) return { lead, body: "Intet presserende lige nu." };
   const body = parts.length === 1 ? parts[0] : parts.slice(0, -1).join(", ") + " og " + parts[parts.length - 1];
   return { lead, body: body.charAt(0).toUpperCase() + body.slice(1) + "." };
+}
+
+/** Faste kort uden indhold skjules, indtil der er noget i dem (vises stadig i redigering). Ren funktion. */
+export function isEmptyCard(key, d) {
+  if (key === "chats") return !d.chats.length;
+  if (key === "runs") return !d.runs.length;
+  if (key === "server") return !isConnected();
+  return false;
 }
 
 /** Det der kræver opmærksomhed, som små knapper under hilsenen. Ren funktion. */
@@ -172,7 +181,7 @@ let host, nav, editing = false, serverCache = null;
 
 
 export function renderDashboard(mount, { go }) {
-  host = mount; nav = go;
+  host = mount; nav = go; host.classList.add("dash-v4");
   const now = new Date();
   const d = computeDashboard(state, now);
   const name = (state.settings.profile?.navn || "").split(" ")[0];
@@ -194,11 +203,13 @@ export function renderDashboard(mount, { go }) {
       ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
       <div class="hud-legend" id="hudLegend"></div>
       <div class="sysbar" id="sysbar" aria-live="off"></div>
+      <form class="cmdbar" id="cmdbar" role="search">
+        ${icon("search", "ic cmd-ic")}
+        <input id="cmdIn" type="text" autocomplete="off" enterkeyhint="send" aria-label="Spørg Jarvis eller skriv hvad du vil se på forsiden"
+          placeholder="Spørg Jarvis – eller skriv fx “læg vejret på forsiden”"/>
+        <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
+      </form>
       <div class="dash-actions">
-        <button class="btn sm" data-go="chat">Spørg Jarvis</button>
-        <button class="btn sub sm" data-go="voice">Tal</button>
-        <button class="btn sub sm" data-go="pages">Byg en side</button>
-        <button class="btn sub sm" data-go="reply">Svar på besked</button>
         <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
         <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
       </div>
@@ -213,7 +224,7 @@ export function renderDashboard(mount, { go }) {
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
       <div class="dash-grid ${l.mode === "free" ? "free" : ""}" id="dashGrid" data-cols="${COLS[curDevice()]}">
-        ${l.order.filter((k) => !l.hidden.includes(k)).map((k) => panel(k, d, l)).join("")}
+        ${l.order.filter((k) => !l.hidden.includes(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
         ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
       ${editing ? `<button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button>` : ""}
       ${editing ? "" : `<p class="dash-hint muted">Tip: hold fingeren på et kort for at flytte det, eller tryk ⋯ for at ændre og slette.</p>`}`;
@@ -249,7 +260,8 @@ function panel(key, d, l) {
       <button class="x card-menu" data-menu="${esc(key)}" aria-haspopup="menu" aria-label="Muligheder for ${esc(titleOf(key))}" title="Redigér, flyt, slet" type="button">⋯</button></div>`;
   return `<section class="dash-panel p-${esc(key.replace(":", "-"))} ${collapsed ? "is-collapsed" : ""} ${free ? "is-free" : ""}" data-w="${esc(key)}" ${style}>
     <header ${editing ? `class="grip" data-grip="${esc(key)}" title="Træk for at flytte"` : ""}>
-      <button class="fold" data-fold="${esc(key)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Fold ud" : "Fold sammen"}: ${esc(titleOf(key))}" type="button">${collapsed ? "▸" : "▾"}</button>
+      ${editing || collapsed ? `<button class="fold" data-fold="${esc(key)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Fold ud" : "Fold sammen"}: ${esc(titleOf(key))}" type="button">${collapsed ? "▸" : "▾"}</button>` : ""}
+      <span class="card-ic">${icon(cw ? (cw.type || cw.kind) : key)}</span>
       <h2>${esc(titleOf(key))}</h2>${tools}</header>
     ${collapsed ? "" : `<div class="dash-body">${body}</div>`}
     ${editing && l.mode === "free" ? `<span class="resize" data-resize="${esc(key)}" aria-hidden="true"></span>` : ""}</section>`;
@@ -412,6 +424,15 @@ function wire(l) {
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
   $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
   $("#dashAdd").onclick = () => openCatalog(nav);
+  $("#cmdbar")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const inp = $("#cmdIn"), text = inp.value.trim();
+    if (!text) return;
+    const ask = widgetAsk(text);
+    if (ask) { inp.value = ""; await runWidgetAsk(ask, { go: nav }); return redraw(); }
+    nav("chat");
+    setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
+  });
   $("#dashAddTile")?.addEventListener("click", () => openCatalog(nav));
   $("#dashDone")?.addEventListener("click", () => { editing = false; redraw(); });
   $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
