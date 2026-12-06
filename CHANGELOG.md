@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.14 – Agenter: Chat og Firma hver for sig (app v100)
+## 4.14 – Agenter: Chat og Firma hver for sig (app v102)
 
 - **Agenter er delt i to:** **Chat** og **Firma**. Du skifter øverst, og appen husker dit valg.
 - **Chat:** Skriv med en agent, ligesom du skriver med Claude. Agenten søger på nettet, læser mails, kalender og dokumenter, spørger firmaets agenter og skriver udkast. Mens den arbejder, ser du planen og hvert trin. Når den er færdig, foldes trinene sammen til "Arbejdede i 4 trin", og svaret står tydeligt med tabeller og overskrifter.
@@ -11,6 +11,15 @@
   - Tidligere samtaler (I dag / I går / Tidligere) og Ny samtale øverst til højre. Samtalerne gemmes på enheden.
 - **Ny server-agent "Jarvis-agent"** til chatten. Den har den bredeste værktøjskasse: nettet, browser, hukommelse, dokumenter, mail, kalender, opgaver, firmaets tal, regninger, e-Boks, SMS og kollegerne. Den har op til 12 trin. Alt der sendes, købes eller slettes følger stadig dine regler for godkendelse.
 - **Firma:** virksomhedens agenter med Opgaver · Team · Tavle som i 4.13.
+## 5.1.1 – Sidemenuen kan skjules, og du kan tale med Jarvis fra kernen overalt (app v101)
+
+- **Ét Agent-HQ i sidemenuen:** "Agenter" og "Agent-HQ" var to punkter til samme side. Nu er der kun Agent-HQ.
+- **Skjul sidemenuen** på computer med « øverst i menuen. » i toppen viser den igen, og appen husker dit valg.
+- **Jarvis-kernen** i toppen og i sidemenuen er nu den nye partikel-kerne (ikke den gamle kugle), og den reagerer, når Jarvis lytter og taler.
+  - **Computer:** tryk på kernen, så taler du med Jarvis, uanset hvilken side du er på.
+  - **Telefon:** tryk på kernen eller "Jarvis" i toppen, så kommer du hjem.
+- **"Tal"-knap nederst til højre på computer**, så du altid kan trykke og snakke. Den er skjult på tale-siden og når en side er åben i Studio, og på chatsiden ligger den over skrivefeltet.
+- Ny browsertest `cores_ui.py` (computer og telefon) og ny app-test.
 
 ## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v98)
 
