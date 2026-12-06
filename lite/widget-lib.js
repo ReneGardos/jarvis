@@ -764,9 +764,9 @@ export function parseIntent(text, now = new Date()) {
     add("elpris", area ? { area } : {}, undefined, "Hvornår strømmen er billigst");
   }
   const fx = [...new Set(Object.entries(FX_WORDS).filter(([w]) => new RegExp(`\\b${w}\\b`).test(t)).map(([, c]) => c))];
-  if (fx.length || has(t, "valuta", "kurs", "veksel")) add("fx", fx.length ? { symbols: fx } : {}, undefined, fx.length ? `${fx.join(", ")} i danske kroner` : undefined);
+  if (fx.length || has(t, "valuta", "kurs", "veksel")) add("fx", fx.length ? { symbols: fx } : {}, fx.length ? `Kurs · ${fx.join(", ")}` : undefined, fx.length ? `${fx.join(", ")} i danske kroner` : undefined);
   const coins = [...new Set(Object.entries(COIN_WORDS).filter(([w]) => new RegExp(`\\b${w}\\b`).test(t)).map(([, c]) => c))];
-  if (coins.length || has(t, "krypto", "crypto", "coin")) add("crypto", coins.length ? { coins } : {});
+  if (coins.length || has(t, "krypto", "crypto", "coin")) add("crypto", coins.length ? { coins } : {}, coins.length ? coins.map((c) => COIN_NAMES[c]).join(" og ") : undefined);
   const repo = raw.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
   if (repo || has(t, "github", "repo", "commit", "pull request", "issues", "byggestatus", "deploy")) {
     const show = has(t, "issue", "pull request", " pr") ? "issues" : has(t, "commit") ? "commits" : "overblik";
@@ -829,4 +829,37 @@ export function teaser(type, data) {
     if (type === "revenue") return `${kr(data[data.length - 1].sum)} kr. denne måned`;
   } catch {}
   return "";
+}
+
+// ---------------- Kort fra chatten: "læg vejret på forsiden", "lav et kort med mine fakturaer", "fjern elpris fra forsiden" ----------------
+const PLACE_RE = /\s*\b(?:på|til|ind på|op på|i|fra|af)\s+(?:min(?:e)?\s+|mit\s+)?(?:forside(?:n)?|dashboard(?:et)?|overblik(?:ket)?|start(?:siden)?|hjem(?:mesiden)?|hjemskærm(?:en)?)\b\s*/i;
+const ADD_RE = /^(?:jarvis,?\s+)?(?:(?:kan|vil|gider|må) du(?: ikke)?\s+(?:lige\s+)?)?(?:(?:læg(?:ge)?|lav(?:e)?|tilføj(?:e)?|sæt(?:te)?|opret(?:te)?|byg(?:ge)?|put(?:te)?|vis(?:e)?|indsæt(?:te)?)(?:\s+mig)?|jeg vil (?:gerne |godt )?have|jeg ønsker|giv mig)\b\s*/i;
+const CARD_RE = /^(?:(?:et|en|nyt|ny|lille|nogle|flere)\s+)?(?:kort|widget(?:s)?|felt|boks|panel|graf|oversigt)\s*(?:(?:med|til|om|over|der viser|som viser|for|af)\s+)?/i;
+const DEL_RE = /^(?:kan du\s+)?(?:fjern|slet|tag|skjul)\b\s*(?:kortet\s+|widget(?:en)?\s+)?(.+?)\s*(?:\b(?:fra|af|på)\s+(?:min\s+)?(?:forside(?:n)?|dashboard(?:et)?|overblik(?:ket)?))?\s*[.!]?$/i;
+
+/** Er beskeden en bestilling af (eller fjernelse af) et kort? → { action: "add"|"remove", subject } eller null. Ren funktion. */
+export function widgetAsk(text) {
+  const raw = String(text || "").trim().replace(/[?!.]+$/, "");
+  if (!raw || raw.length > 200) return null;
+  const onDash = PLACE_RE.test(raw);
+  const del = raw.match(DEL_RE);
+  if (del && (onDash || /\bkort(et)?\b|widget/i.test(raw))) return { action: "remove", subject: del[1].replace(PLACE_RE, " ").replace(/^(kortet|widgeten|kort)\s+/i, "").trim() };
+  const verb = ADD_RE.test(raw);
+  const afterVerb = raw.replace(ADD_RE, "");
+  const card = CARD_RE.test(afterVerb) && /\b(kort|widget|felt|boks|panel)\b/i.test(afterVerb.slice(0, 24));
+  if (!(verb && (onDash || card)) && !(/^(?:et|en|nyt)?\s*(?:kort|widget)\s+(?:med|til|om|der viser)\b/i.test(raw))) return null;
+  const subject = afterVerb.replace(CARD_RE, "").replace(PLACE_RE, " ").replace(/\s{2,}/g, " ").trim();
+  return subject.length >= 2 ? { action: "add", subject } : null;
+}
+
+/** De faste kort på forsiden og de ord, der peger på dem. */
+export const BUILTIN_WORDS = [
+  ["inbox", /\b(indbakke|mails?|e-?mails?)\b(?!.*\b(om|fra)\b)/i], ["money", /\b(omsætning|salg|indtjening)\b/i], ["invoices", /\b(faktura|fakturaer|ubetalt\w*)\b/i],
+  ["today", /\b(opgaver|to-?do|i dag)\b/i], ["agents", /\bagent(er|erne)?\b/i], ["runs", /\bkørsler\b/i], ["business", /\bfirma(et)?\b/i], ["chats", /\bsamtaler\b/i], ["server", /\bserver-?opgaver\b/i],
+];
+/** Hvilket fast kort peger teksten på (kun hvis intet biblioteks-kort passer bedre)? Ren funktion. */
+export function builtinFor(subject) {
+  const t = String(subject || "");
+  if (/nyhed|vejr|elpris|strøm|github|repo|valuta|krypto|pollen|nedtælling|klokken|ur\b|helligdag/i.test(t)) return null;
+  return BUILTIN_WORDS.find(([, re]) => re.test(t))?.[0] || null;
 }

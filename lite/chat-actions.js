@@ -28,7 +28,7 @@ export const ACTIONS = {
   memory_save: { label: "Husk", auto: false },
   knowledge_save: { label: "Tilføj til viden", auto: false },
   open_page: { label: "Åbn side", auto: true },
-  widget_create: { label: "Nyt kort på forsiden", auto: false },
+  widget_create: { label: "Nyt kort på forsiden", auto: true },
   page_create: { label: "Ny side", auto: true },   // lokal og kan slettes igen → åbner straks i Studio
   routine_create: { label: "Ny rutine", auto: false, server: true },
   agent_create: { label: "Ny agent", auto: false, server: true },
@@ -84,7 +84,7 @@ export const CONTROL_HELP = `Du kan styre Jarvis direkte. Skriv en JSON-blok pr.
 \`\`\`
 Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":"memory_save","content":"…"} ·
 {"tool":"widget_create","type":"…","title":"…", …felter} – et kort på forsiden til præcis det brugeren beder om. ${WIDGET_SPEC_HELP} ·
-{"tool":"page_create","title":"…","blocks":[…]} – en visuel side der åbner straks ved siden af chatten. Brug den når brugeren beder om en side, et overblik, en plan, et dashboard eller en oversigt (samme titel = opdatér siden). ${BLOCK_HELP} ·
+{"tool":"page_create","title":"…","blocks":[…]} – en visuel side der åbner straks ved siden af chatten. Brug den når brugeren beder om en side, en plan eller en rapport (samme titel = opdatér siden). Et kort/en widget på forsiden eller dashboardet er IKKE en side – brug widget_create. ${BLOCK_HELP} ·
 {"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·

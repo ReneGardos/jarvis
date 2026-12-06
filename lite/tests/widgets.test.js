@@ -227,3 +227,15 @@ test("Mine nyheder: henter pr. emne, viser emne-filtre og falder tilbage til web
   assert.equal(fb.items[0].source, "dr.dk");
   await assert.rejects(LIB.mynews.load({ topics: [], count: 8 }, { fetch: f, now: NOW, state: {} }), /interesser/);
 });
+
+import { widgetAsk, builtinFor } from "../widget-lib.js";
+test("chatten: kort-bestillinger genkendes – og almindelige beskeder gør ikke", () => {
+  assert.deepEqual(widgetAsk("læg vejret i Aarhus på forsiden"), { action: "add", subject: "vejret i Aarhus" });
+  assert.deepEqual(widgetAsk("tilføj nyheder til dashboardet"), { action: "add", subject: "nyheder" });
+  assert.deepEqual(widgetAsk("Lav et kort med mine fakturaer"), { action: "add", subject: "mine fakturaer" });
+  assert.deepEqual(widgetAsk("kan du sætte bitcoin på min forside?"), { action: "add", subject: "bitcoin" });
+  assert.deepEqual(widgetAsk("Jeg vil gerne have et kort med nyt om robotstøvsugere på forsiden"), { action: "add", subject: "nyt om robotstøvsugere" });
+  assert.deepEqual(widgetAsk("fjern elpris fra forsiden"), { action: "remove", subject: "elpris" });
+  for (const q of ["hvad er vejret i dag", "lav en faktura til Nordic", "lav en side om mit firma", "tilføj en opgave: ring til Ole", "vis mig nyheder"]) assert.equal(widgetAsk(q), null, q);
+  assert.equal(builtinFor("mine fakturaer"), "invoices"); assert.equal(builtinFor("min indbakke"), "inbox"); assert.equal(builtinFor("vejret"), null);
+});

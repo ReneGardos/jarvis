@@ -38,6 +38,22 @@
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
 
 
+## Chatten løber ikke tør så hurtigt (app v126)
+
+Målt: hver besked, selv "Hej", sendte ca. 2.700 tokens instrukser og bad om plads til 4.096 tokens svar. Den gratis AI tillader 8.000 tokens i minuttet pr. model, så der var reelt plads til én besked i minuttet.
+
+- **Småsnak** ("hej", "tak", "kan du høre mig?") sender ikke længere værktøjskassen med og beder om et lille svar: ca. 6.800 → 1.350 tokens.
+- **Almindelige spørgsmål** uden handlinger sender ikke beskrivelsen af appens handlinger: ca. 6.800 → 3.000 tokens. Handlingerne kommer med, så snart du beder om noget (opret, find, vis, send …), eller I er midt i en handling.
+- **Svar-budget efter opgave:** 500 til småsnak, 700 i tale, 1.600 til spørgsmål, 4.096 kun til skriveopgaver, filer og "tænk grundigt". Bliver et svar tomt, fordi budgettet var for lille, prøves én gang med mere plads. Afkortede svar har stadig "Fortsæt".
+- **Historik:** de seneste to beskeder sendes fuldt ud, ældre forkortes, og der er et samlet loft (`lite/budget.js`).
+- Tests: 298 app-tests (4 nye).
+## 4.20 – Alle funktioner i chattens +-menu (app v125)
+
+- **+ i chatten** viser nu alt, Jarvis kan – ikke kun byggeri: Mail og beskeder, Planlægning, Firma og økonomi, Forretning og marked, Byggeri, Rengøring, Web/apps/kode og Agenter og Jarvis (ca. 55 funktioner).
+- **Søg** i funktionerne (fx "faktura"), og hop mellem kategorierne.
+- Funktioner, der mangler oplysninger, skriver **starten på beskeden** (fx "Lav en faktura til "), så du bare skriver resten. Andre sendes med det samme (fx "Tjek min mail") eller åbner beregneren/siden.
+- Brugere ser kun de funktioner, de har adgang til.
+
 ## 4.19 – Agenter: seks faner som i de store agent-apps (app v124)
 
 Efter at have set på, hvad ChatGPT og Manus tilbyder (research, browser/computer, kode og faste opgaver), har Agenter nu seks faner:

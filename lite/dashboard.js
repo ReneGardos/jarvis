@@ -142,6 +142,17 @@ function saveLayout(l, device = curDevice()) {
   state.settings.dashboard = { ...all, [layoutKey()]: store(all[layoutKey()], device, l) };
   save("settings");
 }
+/** Vis eller skjul et kort på forsiden på alle skærmtyper (bruges af chatten: "læg min indbakke på forsiden"). */
+export function setCardShown(key, shown) {
+  for (const dev of Object.keys(DEVICES)) {
+    const l = layout(dev);
+    l.hidden = shown ? l.hidden.filter((k) => k !== key) : [...new Set([...l.hidden, key])];
+    if (shown) l.collapsed = l.collapsed.filter((k) => k !== key);
+    saveLayout(l, dev);
+  }
+}
+export const cardTitle = (k) => titleOf(k);
+
 export function moveWidget(order, key, dir) {
   const o = order.slice(), i = o.indexOf(key), j = i + dir;
   if (i < 0 || j < 0 || j >= o.length) return o;
