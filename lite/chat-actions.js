@@ -59,6 +59,10 @@ export const ACTIONS = {
   property_market: { label: "Boligmarked", auto: true, server: true },
   property_lookup: { label: "Adresse-analyse", auto: true, server: true },
   deal_calc: { label: "Købscase", auto: true },
+  business_plan: { label: "Forretningsplan", auto: true, server: true },
+  idea_test: { label: "Idétest", auto: true, server: true },
+  business_update: { label: "Hvad hvis – forretningsplan", auto: true, server: true },
+  market_analyze: { label: "Markedsanalyse", auto: true, server: true },
   property_analyze: { label: "Boliganalyse", auto: true },
   property_comps: { label: "Naboernes salgspriser", auto: true },
   agreement_create: { label: "Fast aftale", auto: false },
@@ -85,6 +89,8 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
 {"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
+Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
+Marked: {"tool":"market_analyze","symbol":"AAPL|novo|btc|eth","type":"aktie|krypto"} – kurs, nøgletal, nyheder og et signal testet på historikken. Lov aldrig at noget stiger; gengiv resultatets sandsynlighed, træfprocent og forbehold, og sig at det ikke er rådgivning ·
 Bolig: {"tool":"property_analyze","adresse":"…","annonce":"brugerens besked","koebspris":0,"boligareal":0,"grund":0,"tilbyg_m2":0,"renovering":0,"beboer":false,"maal_margin":15,"ny":false} – FØRSTEVALG når brugeren nævner en konkret bolig, adresse, annonce eller købscase: slår lokalplan/byggeret og marked op, regner casen og maks. bud. Har brugeren indsat en annonce eller et link-tekst, skriv "annonce":"brugerens besked" (kopiér ikke teksten). Udelad felter du ikke kender – den aktive sag huskes, så ved opfølgning ("hvad hvis 40 m²", "byd 2,1 mio") send KUN det der ændres. "ny":true = ny bolig ·
 {"tool":"property_comps","solgte":"brugerens besked"} (brugeren har indsat en liste over solgte boliger → kr/m² bruges i sagen) ·
 {"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
@@ -111,12 +117,14 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 // Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
 const GROUP_OF_LINE = [
   ...MORE_GROUPS,
-  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
+  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/market_analyze/, "marked"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
+  forretning: /forretningsplan|business ?plan|forretnings|idé|\bide\b|startup|virksomhed|iværksæt|pitch|investor|markedsanalyse|konkurrent|budget|hvad hvis|abonnement|kunder/i,
+  marked: /aktie|krypto|bitcoin|\bbtc\b|ethereum|\beth\b|solana|kurs|børs|nasdaq|s&p|novo|mærsk|vestas|invest|portefølje|stige|falde|tesla|nvidia|apple/i,
   tegning: /tegn|plantegning|grundplan|rum\b|værelse|stue|køkken|cad|skitse|planløsning|dxf/i,
   rengoering: /rengør|aftale|ugeplan|rute|løn|besøg|vagt|medarbejder|timer/i,
   firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning|tilbud|udgift/i,
@@ -136,6 +144,13 @@ function boligCtx() {
   return `Aktiv boligsag (spørg ikke igen om disse tal; send kun ændringer til property_analyze): ${[f("adresse", ""), f("koebspris", "pris ", " kr"), f("boligareal", "areal ", " m²"), f("grund", "grund ", " m²"), f("m2pris", "område ", " kr/m²"), f("tilbyg_m2", "tilbygning ", " m²"), f("renovering", "renovering ", " kr")].filter(Boolean).join(", ")}.${last ? " Seneste resultat: " + last : ""}`;
 }
 
+function bizCtx() {
+  const ps = state.settings?.bizPlans || []; const p = ps.find((x) => x.id === state.settings.bizActive) || ps.at(-1);
+  if (!p) return "";
+  const a = p.antagelser || {}, r = p.resume || {};
+  return `Aktiv forretningsplan: ${p.navn} (idé-score ${p.idetest?.total ?? "?"}/100; pris ${a.pris} kr, ${a.nye_kunder_md} nye kunder i md. 1, vækst ${a.vaekst_pct_md} %/md, churn ${a.churn_pct_md} %/md, CAC ${a.cac} kr; omsætning år 3 ${Math.round(r.aar?.[2]?.omsaetning || 0).toLocaleString("da-DK")} kr, break-even md. ${r.break_even_maaned ?? "> 36"}). Ved "hvad hvis": business_update med kun ændringerne.`;
+}
+
 export function controlHelpFor(text = "", recent = []) {
   const hay = [text, ...recent.slice(-4)].join("\n");
   const want = new Set(["core", ...Object.entries(GROUP_WORDS).filter(([, re]) => re.test(hay)).map(([g]) => g)]);
@@ -147,7 +162,7 @@ export function controlHelpFor(text = "", recent = []) {
     const act = firms.find((c) => c.id === state.settings?.activeFirm) || firms.find((c) => c.id === "main") || firms[0];
     lines.push(`Brugerens firmaer: ${firms.map((c) => c.navn + (c === act ? " (aktivt)" : "")).join(", ")}. Firma-handlinger lægges i det aktive firma – nævner brugeren et andet firma, så brug firma_skift først.`);
   }
-  const sag = want.has("bolig") ? boligCtx() : "";
+  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? bizCtx() : ""].filter(Boolean).join("\n");
   return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 
@@ -190,6 +205,9 @@ export function describe(a) {
     case "web_search": return a.q || "";
     case "property_analyze": case "deal_calc": return a.adresse || (a.annonce ? "annoncen" : "") || [a.koebspris && `${Number(a.koebspris).toLocaleString("da-DK")} kr`, a.tilbyg_m2 && `+${a.tilbyg_m2} m²`].filter(Boolean).join(", ") || "den aktive sag";
     case "property_comps": return "kr/m² fra solgte boliger";
+    case "business_plan": case "idea_test": return String(a.ide || a.idé || "").slice(0, 120);
+    case "business_update": return Object.entries(a.aendringer || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "den aktive plan";
+    case "market_analyze": return String(a.symbol || "").toUpperCase();
     case "app_create": return `${a.name || "Ny app"}${a.description ? " – " + String(a.description).slice(0, 120) : ""}`;
     case "app_change": return `${a.repo || "?"}: ${String(a.instruction || "").slice(0, 140)}`;
     case "app_list": return "dine apps";
@@ -398,6 +416,10 @@ export async function runControl(a, deps) {
       const r = await api.get(`/api/property/lookup?${q}`);
       const b = r.byggeret || {};
       return { ok: true, text: `${r.adresse?.adresse || a.adresse}: bebyggelsesprocent ${b.bebygpct} % (${b.kilde})${b.rest_m2 != null ? `, kan bygge ca. ${b.rest_m2} m² til` : ""}${r.plan?.lokalplan ? `, lokalplan ${r.plan.lokalplan.nr}` : ", ingen lokalplan fundet"}${r.marked?.m2_pris ? `, område ${r.marked.m2_pris} kr/m²` : ""}.`, html: B.lookupHtml(r) };
+    }
+    case "business_plan": case "idea_test": case "business_update": case "market_analyze": {
+      const F = await import("./forretning.js");
+      return { business_plan: F.businessPlan, idea_test: F.ideaTest, business_update: F.businessUpdate, market_analyze: F.marketAnalyze }[a.tool](a, api);
     }
     case "deal_calc": case "property_analyze": {
       const B = await import("./bolig.js");

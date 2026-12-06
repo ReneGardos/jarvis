@@ -791,7 +791,7 @@ const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => 
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
     get: (path) => srvApi(path),
-    post: (path, body) => srvApi(path, { method: "POST", body }), apps: srvApps } });
+    post: (path, body, opts = {}) => srvApi(path, { method: "POST", body, ...opts }), apps: srvApps } });
 
 /**
  * Talefunktionen: udfør de handlinger i et svar, som er sikre at køre af sig selv (åbn side, find, vis, søg).
