@@ -113,9 +113,12 @@ export function stepText(s) {
     mail_inbox: "Læste indbakke", mail_read: "Læste mail", mail_send: "Sendte mail", sms_read: "Læste SMS", sms_send: "Sendte SMS",
     eboks_list: "Tjekkede e-Boks", web_search: "Søgte på nettet", fetch_url: "Læste side", task_create: "Oprettede opgave", task_list: "Så opgaver",
     calendar_list: "Så kalender", calendar_create: "Lavede aftale", document_create: "Skrev dokument", notify_user: "Gav dig besked",
-    company_status: "Så firmaet", memory_search: "Søgte i hukommelsen", current_time: "Tjekkede tiden" };
+    company_status: "Så firmaet", memory_search: "Søgte i hukommelsen", current_time: "Tjekkede tiden",
+    mail_draft: "Skrev udkast til mail", mail_search: "Søgte i mails", sms_draft: "Skrev udkast til SMS", note_create: "Skrev en note", contact_search: "Slog kontakt op",
+    invoice_create: "Lavede faktura", invoice_list: "Så fakturaer", customer_list: "Så kunder", document_read: "Læste dokument", web_fetch: "Læste side", remember: "Huskede det" };
+  const human = (t) => { const x = String(t || "Arbejdede").replace(/_/g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
   const who = s.tool === "team_ask" ? (s.args?.spørgsmål || []).map((q) => q.agent).join(", ") : s.tool === "team_delegate" ? s.args?.agent : "";
-  return `${names[s.tool] || s.tool}${who ? `: ${who}` : ""}${s.approval ? " – venter på dit ja" : s.ok === false ? " – fejlede" : ""}`;
+  return `${names[s.tool] || human(s.tool)}${who ? `: ${who}` : ""}${s.approval ? " – venter på dit ja" : s.ok === false ? " – fejlede" : ""}`;
 }
 
 /** Næste tidspunkt et cron-udtryk (min time dag måned ugedag) rammer efter `from` (lokal tid). Ren funktion. */
