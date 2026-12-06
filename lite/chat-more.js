@@ -46,7 +46,7 @@ Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valg
 Møde: {"tool":"meeting_find","q":"søgeord"} (find møder, opsummering og handlingspunkter)
 Genvej: {"tool":"shortcut_create","trigger":"sætning","trin":["lynkommando", "…"]} (lynkommandoer uden AI, fx "åbn opgaver", "timer 25 min")
 Kode: {"tool":"code_build","opgave":"hvad der skal bygges"} (åbner kodeværkstedet og går i gang)
-System: {"tool":"look_set","tema":"nexus|precision|reactor|gold","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
+System: {"tool":"look_set","tema":"azur|guld|arktis|nova","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
 Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"tool":"company_hire","poster":["bogholder","salg"] eller "alle","autonomi":"suggest|assist|auto"} (poster: ${DEPARTMENTS.map((d) => d.key).join(", ")}) ·
 {"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
 Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
