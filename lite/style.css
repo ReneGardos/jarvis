@@ -2102,3 +2102,50 @@ main:has(.dev) { max-width: 1500px; padding-bottom: calc(110px + var(--safe-b));
 .dev-fit .dev-device { position: absolute; left: 0; top: 0; }
 .dev-pnote.dev-hint { color: var(--accent-ink); font-weight: 600; }
 .dev-changes > * { flex: none; }
+
+/* 4.14 Agenter: Chat | Firma – agent-chat som at skrive med Claude */
+.ac-switch { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--panel2) 75%, transparent); border: 1px solid var(--line); }
+.ac-switch button { font: inherit; font-size: 15px; font-weight: 600; padding: 7px 18px; border: 0; border-radius: 999px; background: none; color: var(--text-dim); cursor: pointer; min-width: 84px; }
+.ac-switch button.on { background: var(--text); color: var(--bg); }
+.ac-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ac-tools { display: flex; align-items: center; gap: 4px; }
+.ac-tools .iconbtn { width: 40px; height: 40px; display: grid; place-items: center; }
+.ac-tools .ax-pill { margin-right: 2px; }
+@media (max-width: 380px) { .ac-tools .ax-pill { display: none; } .ac-switch button { padding: 7px 14px; min-width: 72px; } }
+.ac { display: flex; flex-direction: column; gap: 14px; min-height: calc(100dvh - 300px); }
+.ac-log { display: flex; flex-direction: column; gap: 18px; padding-bottom: 6px; }
+.ac-me { align-self: flex-end; max-width: 86%; padding: 10px 14px; border-radius: 20px 20px 6px 20px; font-size: 15.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--panel2); border: 1px solid var(--line); }
+.ac-ag { display: grid; gap: 8px; font-size: 15.5px; line-height: 1.55; }
+.ac-who { display: flex; align-items: center; gap: 8px; } .ac-who b { font-size: 14px; } .ac-who small { font-size: 12px; }
+.ac-md { overflow-wrap: anywhere; } .ac-md > :first-child { margin-top: 0; } .ac-md > :last-child { margin-bottom: 0; }
+.ac-md table { display: block; overflow-x: auto; max-width: 100%; } .ac-md pre { overflow-x: auto; max-width: 100%; }
+.ac-work { border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.ac-work summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: 13.5px; color: var(--text-dim); }
+.ac-work summary::-webkit-details-marker { display: none; }
+.ac-work summary::after { content: "›"; margin-left: auto; font-size: 18px; line-height: 1; transition: transform .15s; color: var(--muted); }
+.ac-work[open] summary::after { transform: rotate(90deg); }
+.ac-work > ol { margin: 0 12px 10px 14px; }
+.ac-chk { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: var(--bg); background: var(--ok); flex: none; }
+.ac-plan { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 8px !important; }
+.ac-plan li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; font-size: 13.5px; color: var(--text-dim); }
+.ac-plan li i { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; border: 1.5px solid var(--line-strong); }
+.ac-plan li.done { color: var(--text); } .ac-plan li.done i { background: var(--ok); border-color: var(--ok); box-shadow: inset 0 0 0 3px var(--panel); }
+.ac-plan li.now { color: var(--text); font-weight: 550; } .ac-plan li.now i { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
+.ac-acts { display: flex; gap: 14px; } .ac-acts .linkbtn { font-size: 13px; color: var(--muted); }
+.ac-ap { margin-top: 2px; }
+.ac-empty { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 18px 4px 8px; }
+.ac-empty h3 { margin: 6px 0 0; font-size: clamp(21px, 5.6vw, 26px); letter-spacing: -.02em; }
+.ac-empty p { margin: 0; max-width: 34em; color: var(--text-dim); font-size: 14px; line-height: 1.5; }
+.ac-orb { width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, var(--accent) 30%, transparent 72%), radial-gradient(circle, var(--accent-soft), transparent 70%);
+  box-shadow: 0 0 40px var(--accent-soft); }
+.ac-starts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; width: 100%; text-align: left; }
+.ac-starts button { width: 100%; height: 100%; display: grid; gap: 3px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ac-starts button b { font-size: 14px; font-weight: 550; line-height: 1.35; } .ac-starts button small { font-size: 12.5px; color: var(--muted); }
+@media (hover: hover) { .ac-starts button:hover { border-color: var(--line-strong); } }
+.ac-crow { justify-content: flex-start; gap: 10px; } .ac-hint { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-stop { background: var(--text); color: var(--bg); }
+.ac-composer .ax-to select { max-width: 52vw; }
+.ac-hrow { display: flex; align-items: center; } .ac-hopen { flex: 1; display: grid; gap: 2px; padding: 12px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ac-hopen b { font-size: 14.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ac-hopen small { font-size: 12px; color: var(--muted); }
+.ac-hdel { flex: none; margin-right: 6px; color: var(--muted); }
