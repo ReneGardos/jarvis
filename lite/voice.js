@@ -6,7 +6,7 @@
 import * as Pulse from "./pulse.js";
 import { mountOrb } from "./orb.js";
 import { $, AGENTS, aiReady, esc, save, state, STT_API, stripActions, toast } from "./core.js";
-import { dayBriefing, shortBriefing, sttVocabulary, wantsBriefing } from "./day-brief.js";
+import { dayBriefing, echoOfPrompt, shortBriefing, sttVocabulary, wantsBriefing } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
 import { api, isConnected, jobs as serverJobs } from "./account.js";
 import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
@@ -95,7 +95,7 @@ const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "6.1 (app v109)";
+export const VOICE_VERSION = "7.0 (app v111)";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -203,45 +203,56 @@ async function fetchSpeech(text) {
 }
 
 /** Læs højt. Først med Jarvis' stemme fra serveren; virker den ikke, med telefonens egen stemme. Mikrofonen slippes først. */
+/** "Opkalds-tilstand": mikrofonen bliver åben, mens Jarvis taler (som ChatGPT's stemmesamtale). Kan slås fra under Indstillinger og test. */
+const callMode = () => state.settings.voiceCallMode !== false;
+/** Afspil bid for bid; næste bid laves, mens den nuværende spilles. Returnerer det, der IKKE blev sagt. */
+async function playParts(parts, make, onFail) {
+  let next = make(parts[0]);
+  for (let i = 0; i < parts.length && V.speaking; i++) {
+    const blob = await next;
+    if (!blob || !V.speaking) return parts.slice(i).join(" ");
+    next = i + 1 < parts.length ? make(parts[i + 1]) : null;
+    const ok = await playBlob(blob);
+    trace("play", { ok, part: i, mic: micState().stream, call: callMode() });
+    if (!ok) { if (V.speaking) onFail?.(); return parts.slice(i + 1).join(" "); }
+  }
+  return "";
+}
+/** Vent på at Jarvis' egen stemme er klar (den ligger på enheden, men skal læses ind ved hver opstart – et par sekunder). */
+async function localReady(maxMs = 9000) {
+  if (L.ready) return true;
+  if (L.err && !L.loading) return false;
+  const l = $("#vLabel"); if (l && V.on) l.textContent = L.pct > 0 && L.pct < 100 ? `Gør stemmen klar … ${L.pct} %` : "Gør stemmen klar …";
+  const ok = await Promise.race([prepareLocalVoice((m) => { const x = $("#vLabel"); if (x && V.on && V.speaking) x.textContent = `${m.step} … ${m.pct} %`; }), new Promise((r) => setTimeout(() => r(false), maxMs))]);
+  return ok && L.ready;
+}
+
+/** Læs højt. Jarvis' egen stemme (eller Googles) spilles som lyd; kun hvis det ikke kan lade sig gøre, bruges enhedens stemme. */
 async function speak(text) {
   const clean = stripActions(text || "").replace(/[#*_`>|~]/g, "").trim();
   if (!clean) return;
-  const hadMic = !isNative() && releaseForSpeech();
+  const eng = voiceEngine();
   setPhase("speaking"); V.speaking = true; startPulse();
   try {
-    if (hadMic) await new Promise((r) => setTimeout(r, 250));   // giv iPhone tid til at skifte fra opkalds-lyd til højttaler
     let rest = clean;
-    // Afspil bid for bid; næste bid laves, mens den nuværende spilles. Returnerer det, der IKKE blev sagt.
-    const playParts = async (parts, make, onFail) => {
-      let next = make(parts[0]);
-      for (let i = 0; i < parts.length && V.speaking; i++) {
-        const blob = await next;
-        if (!blob || !V.speaking) return parts.slice(i).join(" ");
-        next = i + 1 < parts.length ? make(parts[i + 1]) : null;
-        const ok = await playBlob(blob);
-        trace("play", { ok, part: i, session: micState().session, vol: (() => { try { return navigator.audioSession ? 1 : -1; } catch { return -1; } })() });
-        if (!ok) { if (V.speaking) onFail?.(); return parts.slice(i + 1).join(" "); }
-      }
-      return "";
-    };
-    const eng = voiceEngine();
     if (eng === "local") {
-      if (L.ready) rest = await playParts(chunkSpeech(clean, 200), localSpeech);
-      else {
-        prepareLocalVoice();                             // hentes i baggrunden; imens bruges enhedens stemme
-        if (!L.told) { L.told = true; const msg = L.err ? `Jarvis' egen stemme kunne ikke hentes (${L.err}) – bruger enhedens stemme.` : "Henter Jarvis' egen stemme første gang (ca. 63 MB). Imens bruger jeg enhedens stemme."; if (V.on) bubble("info", msg); else toast(msg); }
-      }
+      if (await localReady(L.loading || state.settings.voiceLocalOnce ? 12000 : 1500)) {
+        if (!state.settings.voiceLocalOnce) { state.settings.voiceLocalOnce = true; save("settings"); }
+        if (!callMode() && !isNative()) { if (releaseForSpeech()) await new Promise((r) => setTimeout(r, 250)); }
+        rest = V.speaking ? await playParts(chunkSpeech(clean, 200), localSpeech) : "";
+      } else if (!L.told) { L.told = true; const msg = L.err ? `Jarvis' egen stemme kunne ikke hentes (${L.err}) – bruger enhedens stemme.` : `Henter Jarvis' egen stemme første gang (ca. 63 MB${L.pct ? `, ${L.pct} %` : ""}). Imens bruger jeg enhedens stemme.`; if (V.on) bubble("info", msg); else toast(msg); }
     } else if (serverVoice()) {
+      if (!callMode() && !isNative()) { if (releaseForSpeech()) await new Promise((r) => setTimeout(r, 250)); }
       rest = await playParts(chunkSpeech(clean, 900), fetchSpeech, () => { T.downUntil = Date.now() + ttsBackoff(0); T.why = "enheden ville ikke afspille lyden"; });
     }
     if (rest && V.speaking && eng === "server" && T.why && !T.told) { T.told = true; bubble("info", `Den valgte stemme kunne ikke hentes (${T.why}) – bruger enhedens egen stemme lige nu.`); }
-    if (rest && V.speaking) for (const part of chunkSpeech(rest)) { if (!V.speaking) break; await sayOne(part); }
+    if (rest && V.speaking) {
+      if (!isNative()) releaseForSpeech();             // enhedens egen oplæsning virker kun, når mikrofonen er lukket
+      for (const part of chunkSpeech(rest)) { if (!V.speaking) break; await sayOne(part); }
+    }
   } finally { V.speaking = false; stopPulse(); }
 }
-/**
- * Læs en tekst højt hvor som helst i appen (chattens "læs op", indstillinger) med Jarvis' stemme. Kald den i et tryk.
- * fresh = prøv serverens stemme igen, selv om den fejlede for nylig. Returnerer { server, why }.
- */
+
 /** Valgmuligheder til stemmevælgerne (tale-siden og Indstillinger). */
 export function voiceOptionsHtml() {
   const eng = voiceEngine(), cur = state.settings.voiceServerName || "Charon";
@@ -289,16 +300,21 @@ function hush() { V.speaking = false; stopPlayer(); stopSpeaking(); stopPulse();
 
 /** Tal MENS svaret skrives (kun telefonens stemme). Med serverens stemme læses hele svaret i ét stykke – det lyder mest naturligt. */
 function speakStream() {
-  const live = !(serverVoice() || (voiceEngine() === "local" && L.ready));
-  let from = 0, chain = Promise.resolve(), begun = false;
+  const eng = voiceEngine();
+  const mode = eng === "local" && (L.ready || L.loading || state.settings.voiceLocalOnce) ? "local" : eng === "device" ? "device" : serverVoice() ? "whole" : eng === "local" ? "whole" : "device";
+  let from = 0, chain = Promise.resolve(), begun = false, seen = "";
   const say = (t) => {
     const clean = stripActions(t).replace(/[#*_`>|~]/g, "").trim(); if (!clean) return;
-    if (!begun) { begun = true; if (!isNative()) releaseForSpeech(); setPhase("speaking"); V.speaking = true; startPulse(); }
-    chain = chain.then(async () => { for (const part of chunkSpeech(clean)) { if (!V.speaking) return; await sayOne(part); } });
+    if (!begun) { begun = true; setPhase("speaking"); V.speaking = true; startPulse(); if (mode === "device" && !isNative()) releaseForSpeech(); }
+    chain = chain.then(async () => {
+      if (!V.speaking) return;
+      if (mode === "local" && (await localReady(12000))) { const rest = await playParts(chunkSpeech(clean, 200), localSpeech); if (!rest) return; if (!isNative()) releaseForSpeech(); for (const part of chunkSpeech(rest)) { if (!V.speaking) return; await sayOne(part); } return; }
+      if (mode === "local" && !isNative()) releaseForSpeech();
+      for (const part of chunkSpeech(clean)) { if (!V.speaking) return; await sayOne(part); }
+    });
   };
-  let seen = "";
   return {
-    push(full) { if (!live) return; seen = full; if (/```|\{\s*"tool"/.test(full.slice(from))) return; const r = newSentences(full, from); if (r.text) { from = r.next; say(r.text); } },
+    push(full) { if (mode === "whole") return; seen = full; if (/```|\{\s*"tool"/.test(full.slice(from))) return; const r = newSentences(full, from); if (r.text) { from = r.next; say(r.text); } },
     /** final = det endelige svar. Er intet sagt endnu, læses det hele; ellers resten efter det, der allerede er sagt. */
     async end(final) {
       if (!begun) { await speak(final); return; }
@@ -335,6 +351,7 @@ async function listen() {
     },
     decide: ({ lv, ms, alive }) => {
       if (!V.on) return true;
+      V.sendNowUsed = V.sendNow;
       const r = vadStep(st, { lv, ms, alive, sendNow: V.sendNow });
       if (r.hearing && V.phase !== "hearing") setPhase("hearing");
       spoke = r.spoke;
@@ -344,7 +361,10 @@ async function listen() {
   V.recording = false; V.floor = st.floor;
   trace("rec", { via: res.via, s: +res.seconds.toFixed(1), kb: Math.round((res.blob?.size || 0) / 1024), peak: +peak.toFixed(3), floor: +st.floor.toFixed(4), spoke, alive: res.alive });
   if (!V.on) return;
-  if (!res.blob || res.blob.size < 1200 || !spoke) {
+  // Send kun rigtig tale: for kort eller for svag lyd får talegenkendelsen til at finde på ord.
+  const weak = res.alive && peak < LISTEN.minLevel, tooShort = res.seconds < 0.7;
+  if (!res.blob || res.blob.size < 1200 || !spoke || weak || tooShort) {
+    if (spoke && (weak || tooShort) && V.sendNowUsed) heard("Jeg hørte ikke noget – tal lidt højere eller tættere på.");
     V.idle++;
     if (V.idle >= 3) { heard("Jeg hørte ikke noget i et stykke tid, så jeg stopper. Tryk igen, når du vil tale."); return stopVoice(); }
     return listen();
@@ -388,6 +408,7 @@ async function transcribe(blob, type) {
   const r = await stt(blob, type);
   trace("stt", { ok: !r.error, chars: (r.text || "").length, words: (r.text || "").split(/\s+/).filter(Boolean).length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0), ...(r.q || {}) });
   if (r.error) { heard("Talegenkendelsen fejlede: " + r.error); if (V.on) listen(); return; }
+  if (r.text && (r.q?.sec > 0 && r.q.sec < 0.6 || echoOfPrompt(r.text, sttVocabulary(state)))) { trace("stt", { ok: true, dropped: true, chars: r.text.length }); r.text = ""; }
   if (!r.text) { heard("Jeg hørte ikke noget tydeligt – prøv igen lidt tættere på telefonen"); if (V.on) listen(); return; }
   bubble("du", r.text);
   await handle(r.text);
@@ -459,7 +480,8 @@ const briefDue = () => state.settings.lang !== "en" && state.settings.voiceBrief
 
 export async function startVoice() {
   if (V.on) return;
-  V.on = true; V.idle = 0; trace("start", { page: !!$("#vLog"), brief: briefDue() });
+  V.on = true; V.idle = 0; trace("start", { page: !!$("#vLog"), brief: briefDue(), eng: voiceEngine(), call: callMode(), localReady: L.ready });
+  if (voiceEngine() === "local") prepareLocalVoice();   // læs stemmen ind med det samme, så første svar kan høres
   if (isNative()) { setPhase("listening"); if (briefDue()) await briefing(); if (V.on) listen(); return; }
   if (briefDue()) {
     // Første gang i dag: overblikket læses op MED DET SAMME i selve trykket (det kræver iPhone), og bagefter lytter Jarvis.
@@ -590,6 +612,7 @@ export function renderVoice() {
         <select id="vVoice">${voiceOptionsHtml()}</select></label>
       <button class="btn ghost sm" id="vVoiceTry" type="button">Hør stemmen</button>
       <p class="muted" id="vVoiceNote" style="font-size:12px;margin:4px 0 8px">Jarvis' egen stemme kører på enheden: ingen nøgle og ingen tjeneste. Første gang hentes den (ca. 63 MB), derefter ligger den på enheden.</p>
+      <label class="chip-check"><input type="checkbox" id="vCall" ${callMode() ? "checked" : ""}/> Opkalds-tilstand: hold mikrofonen åben, mens Jarvis taler (anbefales på iPhone)</label>
       <label class="chip-check"><input type="checkbox" id="vBriefOn" ${state.settings.voiceBrief === false ? "" : "checked"}/> Start med dagens overblik</label>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost sm" id="vBriefNow" type="button">Dagens overblik</button>
         <button class="btn ghost sm" id="vTestBtn" type="button">Test mikrofon og lyd</button><button class="btn ghost sm" id="vClear" type="button">Ryd samtalen</button></div>
@@ -607,6 +630,7 @@ export function renderVoice() {
     $("#vClear").onclick = () => { V.log = []; drawLog(); };
     $("#vVoice").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#vVoiceNote")); };
     $("#vVoiceTry").onclick = () => tryVoice($("#vVoiceNote"));
+    $("#vCall").onchange = (e) => { state.settings.voiceCallMode = e.target.checked; save("settings"); };
     $("#vHands").onchange = (e) => { state.settings.voiceHandsfree = e.target.checked; save("settings"); };
     $("#vBriefOn").onchange = (e) => { state.settings.voiceBrief = e.target.checked; save("settings"); };
     $("#vBriefNow").onclick = async () => {
