@@ -10,7 +10,7 @@ const ORIGIN = "https://renegardos.github.io";
 let calls = [];
 function fakeGroq(responder) {
   globalThis.fetch = async (url, init) => {
-    calls.push({ url, body: init.body });
+    calls.push({ url, body: init.body, headers: init.headers });
     return responder(url, init);
   };
 }
@@ -265,4 +265,39 @@ test("rate limit: Gemini bruges som reserve, når nøglen er sat", async () => {
   const g = calls.find((c) => String(c.url).includes("generativelanguage"));
   assert.ok(g);
   delete process.env.GEMINI_KEY; _resetCooldown();
+});
+
+// ---------------- TTS ----------------
+import tts, { cleanText, pcmToWav, MAX_TEXT } from "../api/tts.js";
+const say = (body, { origin = ORIGIN, ip = "7.7.7.7" } = {}) => new Request("https://x/api/tts", { method: "POST", headers: { "Content-Type": "application/json", origin, "x-forwarded-for": ip }, body: JSON.stringify(body) });
+
+test("tts: tekst renses, PCM pakkes som gyldig WAV", () => {
+  assert.equal(cleanText("**Hej** René! Se https://x.dk/a og ```js\nkode()```  nu."), "Hej René! Se og nu.");
+  assert.equal(cleanText("a".repeat(5000)).length, MAX_TEXT);
+  const w = pcmToWav(new Uint8Array([1, 2, 3, 4]), 24000);
+  assert.equal(String.fromCharCode(...w.slice(0, 4)), "RIFF"); assert.equal(w.length, 48);
+  assert.equal(new DataView(w.buffer).getUint32(24, true), 24000);
+});
+
+test("tts: Gemini-lyd bliver til WAV; nøglen sendes kun til Google; ukendt stemme → standard", async () => {
+  process.env.GEMINI_KEY = "test-gemini";
+  const pcm = btoa(String.fromCharCode(0, 1, 2, 3, 4, 5));
+  fakeGroq(() => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: pcm } }] } }] }), { status: 200 }));
+  const r = await tts(say({ text: "Hej **René**", voice: "Ukendt" }));
+  assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "audio/wav"); assert.equal(r.headers.get("x-voice"), "Charon");
+  const bytes = new Uint8Array(await r.arrayBuffer()); assert.equal(bytes.length, 50);
+  assert.match(String(calls[0].url), /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-2\.5-flash-preview-tts:generateContent$/);
+  assert.equal(calls[0].headers["x-goog-api-key"], "test-gemini");
+  const sent = JSON.parse(calls[0].body); assert.match(sent.contents[0].parts[0].text, /på dansk .*: Hej René$/);
+  assert.equal(sent.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Charon");
+});
+
+test("tts: kvote, manglende nøgle, tom tekst og fremmed origin", async () => {
+  process.env.GEMINI_KEY = "test-gemini";
+  fakeGroq(() => new Response("{}", { status: 429 }));
+  const q = await tts(say({ text: "Hej" }, { ip: "7.7.7.8" })); assert.equal(q.status, 429); assert.equal((await q.json()).code, "quota");
+  assert.equal((await tts(say({ text: "  " }, { ip: "7.7.7.9" }))).status, 400);
+  assert.equal((await tts(say({ text: "Hej" }, { origin: "https://evil.example" }))).status, 403);
+  delete process.env.GEMINI_KEY;
+  assert.equal((await tts(say({ text: "Hej" }, { ip: "7.7.7.10" }))).status, 501);
 });
