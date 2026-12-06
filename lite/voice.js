@@ -5,7 +5,10 @@
 //  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
 import * as Pulse from "./pulse.js";
 import { mountReactor } from "./reactor.js";
-import { $, AGENTS, aiReady, esc, state, STT_API, stripActions, toast } from "./core.js";
+import { $, AGENTS, aiReady, esc, save, state, STT_API, stripActions, toast } from "./core.js";
+import { dayBriefing, shortBriefing, sttVocabulary, wantsBriefing } from "./day-brief.js";
+import { iso } from "./clean-ops.js";
+import { isConnected, jobs as serverJobs } from "./account.js";
 import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
@@ -30,8 +33,12 @@ function confirmCard(text) {
 
 const V = {
   on: false, phase: "off", stream: null, ac: null, analyser: null, data: null,
-  rec: null, chunks: [], mime: "", speaking: false, ampRAF: 0, pulse: null, watch: null,
+  rec: null, chunks: [], mime: "", speaking: false, ampRAF: 0, pulse: null, watch: null, floor: 0.01,
 };
+// Lytte-indstillinger: dansk tale har ofte små pauser midt i en sætning, så vi venter lidt længere før vi stopper.
+export const LISTEN = { pauseMs: 1500, minSpeechMs: 400, maxMs: 30000, idleMs: 10000, minLevel: 0.018, floorFactor: 2.6 };
+/** Lydniveau der tæller som tale: over baggrundsstøjen, men aldrig under minLevel. Ren funktion. */
+export const speechLevel = (floor) => Math.max(LISTEN.minLevel, Math.min(0.12, floor * LISTEN.floorFactor));
 const LABEL = {
   off: "Tryk på kuglen for at tale",
   listening: "Lytter – sig noget…",
@@ -89,19 +96,28 @@ function listen() {
   rec.onstop = () => { const blob = new Blob(V.chunks, { type: V.mime || "audio/webm" }); transcribe(blob); };
   try { rec.start(); } catch { return stopVoice(); }
 
-  // Stilhedsdetektion
-  const t0 = performance.now(); let spokeAt = 0, lastLoud = 0;
+  // Stilhedsdetektion med baggrundsstøj: grænsen følger støjen i rummet (bil, kontor, vind), så den ikke
+  // klipper dig af i et stille rum eller aldrig stopper i et larmende.
+  const t0 = performance.now(); let spokeAt = 0, lastLoud = 0, loudMs = 0, prev = t0;
   const tick = () => {
     if (!V.on || V.rec !== rec || rec.state !== "recording") return;
     const level = rms();
     setAmp(level * 6);                         // kuglen reagerer på din stemme
-    const now = performance.now();
-    if (level > 0.03) { if (!spokeAt) spokeAt = now; lastLoud = now; if (V.phase !== "hearing") setPhase("hearing"); }
+    const now = performance.now(), dt = now - prev; prev = now;
+    const thr = speechLevel(V.floor);
+    if (level > thr) {
+      loudMs += dt; lastLoud = now;
+      if (!spokeAt && loudMs > 120) spokeAt = now;               // korte klik og bump tæller ikke som tale
+      if (spokeAt && V.phase !== "hearing") setPhase("hearing");
+    } else if (!spokeAt) {
+      loudMs = Math.max(0, loudMs - dt / 2);
+      V.floor = V.floor * 0.97 + level * 0.03;                   // lær baggrundsstøjen mens der er stille
+    }
     const dur = now - t0;
-    const stop = (spokeAt && now - lastLoud > 1100 && now - spokeAt > 500) // pause efter tale
-      || dur > 15000                                                        // maks 15s
-      || (!spokeAt && dur > 9000);                                          // intet sagt på 9s → nulstil
-    if (stop) { try { rec.stop(); } catch {} return; }
+    const stop = (spokeAt && now - lastLoud > LISTEN.pauseMs && now - spokeAt > LISTEN.minSpeechMs) // pause efter tale
+      || dur > LISTEN.maxMs                                                                       // maks 30 s
+      || (!spokeAt && dur > LISTEN.idleMs);                                                       // intet sagt → nulstil
+    if (stop) { V.spoke = !!spokeAt; try { rec.stop(); } catch {} return; }
     V.ampRAF = requestAnimationFrame(tick);
   };
   V.ampRAF = requestAnimationFrame(tick);
@@ -125,12 +141,14 @@ async function listenNative() {
 
 async function transcribe(blob) {
   if (!V.on) return;
-  if (!blob || blob.size < 1200) { if (V.on) listen(); return; } // for lidt lyd → lyt igen
+  if (!blob || blob.size < 1200 || !V.spoke) { if (V.on) listen(); return; } // ingen tale → lyt igen (spar et serverkald)
   setPhase("thinking");
   try {
     const lang = state.settings.lang === "en" ? "en" : "da";
-    const res = await fetch(STT_API + "?lang=" + lang, { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+    const vocab = sttVocabulary(state);
+    const res = await fetch(STT_API + "?lang=" + lang + (vocab ? "&prompt=" + encodeURIComponent(vocab) : ""), { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
     const data = await res.json().catch(() => ({}));
+    if (!res.ok && data.error) { toast("Tale: " + data.error); if (V.on) listen(); return; }
     const text = (data.text || "").trim();
     const h = $("#vHeard"); if (h) h.textContent = text ? "“" + text + "”" : "";
     if (!text) { if (V.on) listen(); return; }     // hørte ingenting → lyt videre
@@ -140,6 +158,7 @@ async function transcribe(blob) {
 
 async function handle(text) {
   let answer = "";
+  if (wantsBriefing(text)) { await briefing(true); if (V.on) listen(); return; }
   const cmd = parseCommand(text, { shortcuts: state.settings.shortcuts || [] });
   if (cmd && cmd.type !== "open") {
     const go = !CONFIRM.has(cmd.type) || (await confirmCard(text));
@@ -150,7 +169,7 @@ async function handle(text) {
     return;
   }
   if (!aiReady()) answer = state.settings.lang === "en" ? "The AI is not ready yet." : "AI'en er ikke klar endnu.";
-  else { try { answer = await sendMessage(text); } catch (e) { answer = "Beklager, der opstod en fejl."; } }
+  else { try { answer = await sendMessage(text, { voice: true }); } catch (e) { answer = "Beklager, der opstod en fejl."; } }
   const a = $("#vAnswer"); if (a) a.textContent = stripActions(answer).slice(0, 2000);
   await speak(answer);
   if (V.on) listen();                              // videre i samtalen af sig selv
@@ -160,14 +179,14 @@ export async function startVoice() {
   if (V.on) return;
   if (isNative()) {
     V.on = true; V.idle = 0; setPhase("listening");
-    await speak(state.settings.lang === "en" ? "Hi, I'm listening." : "Hej, jeg lytter.");
+    await briefing();
     if (V.on) listen();
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     return toast("Denne browser understøtter ikke optagelse. Opdatér iOS/Chrome.");
   }
-  V.on = true; setPhase("listening");
+  V.on = true; V.floor = 0.01; setPhase("listening");
   try {
     V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch { V.on = false; setPhase("off"); return toast("Giv Jarvis adgang til mikrofonen"); }
@@ -179,10 +198,44 @@ export async function startVoice() {
     src.connect(V.analyser);
   } catch {}
   V.mime = pickMime();
-  // Kort hilsen i selve trykket låser oplæsning op på iOS – derefter lytter vi.
-  const hi = state.settings.lang === "en" ? "Hi, I'm listening." : "Hej, jeg lytter.";
-  await speak(hi);
+  // Oplæsning i selve trykket låser oplæsning op på iOS: dagens overblik (eller en kort hilsen) – derefter lytter vi.
+  await briefing();
   if (V.on) listen();
+}
+
+/** Serverens agenter: hvor mange venter på dig / arbejder. Højst 2,5 s – ellers springes det over. */
+async function serverStatus() {
+  if (!isConnected()) return null;
+  try {
+    const list = await Promise.race([serverJobs.list(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500))]);
+    return { waiting: list.filter((j) => j.status === "waiting_approval").length, active: list.filter((j) => ["queued", "running", "retrying", "reviewing"].includes(j.status)).length };
+  } catch { return null; }
+}
+
+function showBrief(b) {
+  const a = $("#vAnswer"); if (!a) return;
+  a.innerHTML = b.items.length
+    ? `<ul class="vbrief">${b.items.map((i) => `<li class="${i.t}">${esc(i.txt)}</li>`).join("")}</ul>`
+    : `<p class="muted">Intet der kræver noget i dag.</p>`;
+}
+
+/** Læs dagens overblik op. Fuldt første gang om dagen (eller når du beder om det), ellers en kort velkomst. */
+async function briefing(full = false) {
+  const en = state.settings.lang === "en";
+  if (en) return speak("Hi, I'm listening.");
+  if (!full && state.settings.voiceBrief === false) return speak("Hej, jeg lytter.");
+  const today = iso(new Date());
+  const first = full || state.settings.voiceBriefDay !== today;
+  const srv = serverStatus();                      // hentes mens hilsenen læses op
+  const local = dayBriefing(state, new Date());
+  if (!first) { showBrief(local); return speak(shortBriefing(local)); }
+  await speak(local.greeting);
+  if (!V.on) return;
+  setPhase("thinking");
+  const b = dayBriefing(state, new Date(), await srv);
+  showBrief(b);
+  state.settings.voiceBriefDay = today; save("settings");
+  await speak(b.speech.slice(b.greeting.length).trim());
 }
 
 export function stopVoice() {
@@ -212,6 +265,10 @@ export function renderVoice() {
       Tryk, og tal. Jarvis optager, svarer dig <b>højt</b>, og lytter så videre af sig selv – som en samtale.
       Du giver kun mikrofon-adgang <b>én gang</b>, og den stopper selv, når du holder en pause.<br>
       Assistent: ${esc(AGENTS[state.settings.agent]?.name || "")}.</p>
+    <div class="row vopts">
+      <label class="chip-check"><input type="checkbox" id="vBriefOn" ${state.settings.voiceBrief === false ? "" : "checked"}/> Læs dagens overblik op, når jeg starter</label>
+      <button class="btn ghost sm" id="vBriefNow" type="button">Dagens overblik</button>
+    </div>
     <p id="vHeard" class="muted" style="text-align:center;min-height:22px"></p>
     <div id="vAnswer" style="max-width:640px;white-space:pre-wrap;text-align:center;margin-top:6px"></div>
   </div>`;
@@ -219,6 +276,13 @@ export function renderVoice() {
     const toggle = () => (V.on ? stopVoice() : startVoice());
     $("#vToggle").onclick = toggle;
     $("#jorb").onclick = toggle;
+    $("#vBriefOn").onchange = (e) => { state.settings.voiceBrief = e.target.checked; save("settings"); };
+    $("#vBriefNow").onclick = async () => {
+      if (V.on && (V.speaking || V.phase === "thinking")) return;
+      if (!V.on) { const b = dayBriefing(state, new Date()); showBrief(b); return speakText(b.speech); }   // oplæs straks (iOS kræver det i trykket)
+      try { if (V.rec && V.rec.state !== "inactive") { V.rec.onstop = null; V.rec.stop(); } } catch {}
+      await briefing(true); if (V.on) listen();
+    };
   }
   // Den levende kerne inde i kuglen: bølger med stemmen og lyser op når Jarvis tænker
   try {
