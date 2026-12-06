@@ -6,17 +6,17 @@ export const MAX_THREADS = 30, MAX_TURNS = 60;
 
 /** Agenttyper man kan vælge i chatten. "auto" vælger selv ud fra beskeden. */
 export const TYPES = [
-  ["auto", "Auto", "✨", "Vælger selv den bedste agent"],
-  ["assistant", "Jarvis-agent", "🧠", "Kan det hele: nettet, mail, kalender, dokumenter og firmaet"],
-  ["research", "Research", "🔎", "Søger grundigt og svarer med kilder"],
-  ["developer", "Kode", "💻", "Skriver og retter kode i dine projekter"],
-  ["browser", "Browser", "🌐", "Åbner og arbejder på hjemmesider"],
-  ["computer", "Din Mac", "🖥️", "Styrer apps og filer på din Mac"],
-  ["document", "Dokumenter", "📄", "Læser, opsummerer og skriver dokumenter"],
-  ["planning", "Planlægning", "🗓️", "Kalender, dagsplan og deadlines"],
-  ["finance", "Økonomi", "📊", "Budgetter og beregninger"],
-  ["marketing", "Marketing", "📣", "SEO, indhold og kampagner"],
-  ["business", "Forretning", "💼", "Strategi og konkurrenter"],
+  ["auto", "Auto", "spark", "Vælger selv den bedste agent"],
+  ["assistant", "Jarvis-agent", "brain", "Kan det hele: nettet, mail, kalender, dokumenter og firmaet"],
+  ["research", "Research", "search", "Søger grundigt og svarer med kilder"],
+  ["developer", "Kode", "code", "Skriver og retter kode i dine projekter"],
+  ["browser", "Browser", "globe", "Åbner og arbejder på hjemmesider"],
+  ["computer", "Din Mac", "cpu", "Styrer apps og filer på din Mac"],
+  ["document", "Dokumenter", "file", "Læser, opsummerer og skriver dokumenter"],
+  ["planning", "Planlægning", "calendar", "Kalender, dagsplan og deadlines"],
+  ["finance", "Økonomi", "chart", "Budgetter og beregninger"],
+  ["marketing", "Marketing", "megaphone", "SEO, indhold og kampagner"],
+  ["business", "Forretning", "briefcase", "Strategi og konkurrenter"],
 ];
 export const TYPE = Object.fromEntries(TYPES.map(([k, n, i, d]) => [k, { key: k, name: n, icon: i, desc: d }]));
 

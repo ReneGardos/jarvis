@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.17 – Agenter: nyt design til telefon og computer (app v113)
+
+- **Computer:** Samtalen står i en læsbar kolonne i midten i stedet for at være strakt ud over hele skærmen. Til højre er der et fast overblik: virksomheden, nøgletal, det der venter på dit ja, hvad der er i gang, og dine agenter med status. Under Assistent viser panelet dine samtaler.
+- **Telefon:** Mindre fyld øverst. Én linje med virksomheden og et mærke, der viser "1 venter" eller "2 arbejder". Tryk på mærket for hele overblikket.
+- **Ingen emojis.** Agenterne har streg-ikoner på farvede fliser, hvor farven følger afdelingen. Virksomheder og idéer har et mærke med forbogstaver.
+- **Svarene ser ordentlige ud:** tabeller med rammer og tal på linje, tydelige overskrifter og lister.
+- **Skrivefeltet** ligger på en sløret flade, så teksten ikke skinner igennem bag det eller bag menuen. Send-knappen lyser først op, når du har skrevet noget.
+- Forslagene er rækker med ikon og pil (to kolonner på computer).
+- Menupunktet hedder nu **Agenter** (før "Agent-HQ"). Tal-knappen dækker ikke længere skrivefeltet på computer.
+- Rettet: godkendelser viste agentens tekniske navn ("operations") – nu "Driftsleder".
 ## 5.2.1 – Forbind GitHub med ét tryk fra appen (app v111)
 
 - Udvikling viser nu **Forbind GitHub** i stedet for en vejledning om tokens. Jarvis opretter sin egen GitHub-app (GitHubs manifest-flow): du trykker på knappen og godkender to gange på GitHub ("Create GitHub App" og "Install" på `ReneGardos/jarvis`). Så kan Jarvis gemme ændringer i sin egen kode.
