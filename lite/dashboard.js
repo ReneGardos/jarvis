@@ -207,6 +207,7 @@ export function renderDashboard(mount, { go }) {
         ${icon("search", "ic cmd-ic")}
         <input id="cmdIn" type="text" autocomplete="off" enterkeyhint="send" aria-label="Spørg Jarvis eller skriv hvad du vil se på forsiden"
           placeholder="Spørg Jarvis – eller skriv fx “læg vejret på forsiden”"/>
+        <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
         <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
       </form>
       <div class="dash-actions">
@@ -428,12 +429,15 @@ function wire(l) {
     e.preventDefault();
     const inp = $("#cmdIn"), text = inp.value.trim();
     if (!text) return;
+    if (/^(åbn |vis )?(holo-?rum(met)?|3d-?rum(met)?|3d|holo)$/i.test(text)) { inp.value = ""; return openRoom(); }
+    if (/hologram|i 3d|vis (huset|tegningen|bygningen)/i.test(text)) { inp.value = ""; return import("./holo-cad.js").then((Hc) => Hc.openHologram()); }
     const ask = widgetAsk(text);
     if (ask) { inp.value = ""; await runWidgetAsk(ask, { go: nav }); return redraw(); }
     nav("chat");
     setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
   });
   $("#dashAddTile")?.addEventListener("click", () => openCatalog(nav));
+  $("#holoGo")?.addEventListener("click", openRoom);
   $("#dashDone")?.addEventListener("click", () => { editing = false; redraw(); });
   $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
   if (!editing) $$(".dash-panel > header", host).forEach((h) => {
@@ -468,6 +472,26 @@ function wire(l) {
     l.mode === "free" ? dragFreeStart(e, l, h.dataset.grip, grid) : dragGridStart(e, l, h.dataset.grip, grid);
   }));
   $$("[data-resize]", host).forEach((r) => r.addEventListener("pointerdown", (e) => resizeStart(e, l, r.dataset.resize, grid)));
+}
+
+/** Holo-rummet: forsidens kort i en 3D-ring. Fjern = tag af forsiden (med Fortryd), tryk to gange = åbn kortet. */
+export async function openRoom() {
+  const { openHoloRoom } = await import("./holo-room.js");
+  const cardsFromDom = () => $$(".dash-panel", host).map((p) => ({ key: p.dataset.w, title: p.querySelector("h2")?.textContent.trim() || "", html: p.querySelector(".dash-body")?.innerHTML || "" }));
+  openHoloRoom(cardsFromDom(), {
+    onRemove: (key) => {
+      const l = layout(); l.hidden = [...new Set([...l.hidden, key])]; saveLayout(l); redraw();
+      snack(`“${titleOf(key)}” er taget af forsiden`, [["Fortryd", () => { const c = layout(); c.hidden = c.hidden.filter((k) => k !== key); saveLayout(c); redraw(); }]]);
+    },
+    onOpen: (key) => { redraw(); requestAnimationFrame(() => { const p = host.querySelector(`[data-w="${CSS.escape(key)}"]`); p?.scrollIntoView({ behavior: "smooth", block: "center" }); p?.classList.add("pressing"); setTimeout(() => p?.classList.remove("pressing"), 900); }); },
+    onAdd: async (ask) => {
+      const r = await runWidgetAsk(ask, { go: nav }); redraw();
+      const key = r.widget ? cwKey(r.widget) : null, p = key && host.querySelector(`[data-w="${CSS.escape(key)}"]`);
+      return p ? { key, title: p.querySelector("h2")?.textContent.trim(), html: p.querySelector(".dash-body")?.innerHTML || "" } : null;
+    },
+    onChat: (text) => { nav("chat"); setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150); },
+    onHologram: () => import("./holo-cad.js").then((Hc) => Hc.openHologram()),
+  });
 }
 
 /** ⋯-menuen på et kort: redigér, størrelse, flyt, fold, opdatér, fjern – uden at gå i redigering. */
