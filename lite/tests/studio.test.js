@@ -132,9 +132,9 @@ test("chat: page_create laver en blokside, åbner selv og opdaterer ved samme ti
 });
 
 test("udseende og statuslinje", () => {
-  assert.deepEqual(lookOf({}), { theme: "azur", motion: "standard" });
+  assert.deepEqual(lookOf({}), { theme: "holo", motion: "standard" });
   assert.deepEqual(lookOf({ theme: "gold", motion: "calm" }), { theme: "guld", motion: "calm" });
-  assert.equal(lookOf({ theme: "x" }).theme, "azur");
+  assert.equal(lookOf({ theme: "x" }).theme, "holo");
   const it = sysbarItems({ state: "acting", agents: ["cad"] }, { online: true, now: new Date(2026, 0, 1, 7, 5, 9) });
   assert.equal(it.find((x) => x.k === "clock").text, "07:05:09");
   assert.equal(it.find((x) => x.k === "agents").text, "1 agent aktiv");

@@ -16,6 +16,7 @@ import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
+import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { createTools } from "./tools.js";
 import { buildProject } from "./orchestrator.js";
 import { renderShortcuts } from "./shortcuts-ui.js";
@@ -746,6 +747,19 @@ function renderChat() {
       if (cmd.type !== "open") { draw(); toBottom(true); }
       return;
     }
+    // Kort på forsiden ("læg vejret på forsiden", "fjern elpris fra forsiden"): udføres med det samme.
+    const wAsk = !img && !files.length ? widgetAsk(text) : null;
+    if (wAsk) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() });
+      if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      const bot = { role: "assistant", content: "Lægger det på forsiden…", ts: Date.now(), instant: true, done: true };
+      conv.messages.push(bot); draw(); toBottom(true);
+      try { bot.content = (await runWidgetAsk(wAsk, { go })).reply; }
+      catch (e) { bot.content = "Kunne ikke lave kortet: " + friendlyError(e); }
+      save("conversations"); draw(); toBottom(true);
+      return;
+    }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
@@ -1444,6 +1458,8 @@ document.addEventListener("click", (e) => {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
+  if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }

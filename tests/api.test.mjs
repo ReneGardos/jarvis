@@ -311,3 +311,29 @@ test("tts: selvtest (GET) giver kun status – ingen lyd og ingen nøgle", async
   assert.equal(r.status, 200); assert.equal(j.ok, false); assert.equal(j.status, 404); assert.match(j.detail, /model not found/);
   assert.doesNotMatch(JSON.stringify(j), /test-gemini/);
 });
+
+import news, { cleanQuery, parseRss, feedUrls } from "../api/news.js";
+const RSS = `<?xml version="1.0"?><rss><channel><item><title>Ny BR18-regel om tagterrasser - DR</title><link>https://news.google.com/a</link><pubDate>Sun, 06 Dec 2026 08:00:00 GMT</pubDate><source url="https://dr.dk">DR</source></item>
+<item><title><![CDATA[Rengøring &amp; service vokser - Finans]]></title><link>https://news.google.com/b</link><pubDate>Sun, 06 Dec 2026 09:00:00 GMT</pubDate><source url="https://finans.dk">Finans</source></item>
+<item><title>Rengøring &amp; service vokser - Finans</title><link>https://news.google.com/c</link><source>Finans</source></item>
+<item><title>Usikker</title><link>http://ikke-https</link></item></channel></rss>`;
+const newsReq = (q, origin = "https://renegardos.github.io") => new Request(`https://x/api/news?q=${encodeURIComponent(q)}`, { method: "GET", headers: { origin, "x-forwarded-for": "7.7.7.7" } });
+
+test("news: RSS parses til rene overskrifter uden dubletter, nyeste først", () => {
+  const items = parseRss(RSS);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, "Rengøring & service vokser"); assert.equal(items[0].source, "Finans");
+  assert.equal(items[1].title, "Ny BR18-regel om tagterrasser");
+  assert.equal(cleanQuery("x"), ""); assert.equal(cleanQuery("  BR18 <script> "), "BR18 script");
+  assert.match(feedUrls("elbiler")[0], /hl=da&gl=DK/);
+});
+
+test("news: kun egne adresser, gyldigt emne, og reserve-kilde når den første fejler", async () => {
+  assert.equal((await news(newsReq("elbiler", "https://evil.example"))).status, 403);
+  assert.equal((await news(newsReq("x"))).status, 400);
+  const calls = [];
+  const r = await news(newsReq("BR18"), { fetchImpl: async (u) => { calls.push(u); return u.includes("google") ? new Response("nej", { status: 503 }) : new Response(RSS, { status: 200 }); } });
+  const j = await r.json();
+  assert.equal(r.status, 200); assert.equal(j.items.length, 2); assert.equal(j.source, "www.bing.com"); assert.equal(calls.length, 2);
+  assert.equal(r.headers.get("access-control-allow-origin"), "https://renegardos.github.io");
+});

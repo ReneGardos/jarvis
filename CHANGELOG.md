@@ -1,5 +1,66 @@
 # Changelog
 
+## Holo – holografisk HUD-tema (app v127)
+
+- **Nyt standardtema "Holo"** i stil med film-HUD'er: turkis glas med afskårne hjørner og lysende hjørnebeslag, svagt sekskantgitter og scanlinjer i baggrunden, monospace-tal med glød, kort nummereret "01 // I DAG", sekskantede ikoner, statuslinjen (JARVIS · Klar, agenter, online, ur) i toppen og kantede status-mærker. Slås til én gang; de andre temaer findes stadig under Indstillinger → Udseende. Scanlinjen står stille med "Rolig" bevægelse og "Reducer bevægelse".
+- **Tryk på et korts titel eller ikon** åbner menuen (redigér, bredde, flyt, slet med Fortryd) – ingen grund til at ramme den lille ⋯.
+- Telefon: status-mærker og statuslinje på én linje, man kan swipe i; "Tilføj kort/Tilpas" er flyttet til "+"-feltet og langt tryk.
+
+## Overblik 4 – nyt, roligt design (app v127)
+
+- **Søgefelt øverst:** "Spørg Jarvis – eller skriv fx 'læg vejret på forsiden'". Kort-bestillinger udføres direkte på forsiden; alt andet går til chatten. Mikrofon-knap ved siden af.
+- **Ikon på hvert kort** (stregtegnet, følger temaet) i stedet for fold-pile; fold findes i ⋯-menuen og i redigering.
+- **Roligere kort:** større runding, hårfine rammer, let lys kant, større titler og tal, mere luft. Firma-kortet uden kasser i kasserne; agenter som rene rækker; Hurtige handlinger med rigtige ikoner i stedet for emojis.
+- **Toppen:** stor hilsen, knapper for det der haster, søgefeltet – småtekst (status, ur, agent-linjer) og de fire knapper er væk.
+- Tomme faste kort (Samtaler, Seneste kørsler, Server-opgaver uden login) skjules, til der er noget i dem.
+
+## Overblik 3.0 – redigér direkte på kortene, og kort fra chatten virker (app v127)
+
+- **Rettet: "lav et kort / læg … på forsiden" i chatten gjorde ingenting.** Ordene tilføj, læg, sæt, kort, widget, dashboard og forside manglede i listen, der giver AI'en værktøjerne, og AI'en blev bedt om at lave en *side* når man sagde "dashboard". Nu genkender Jarvis selv bestillingen ("læg vejret i Aarhus på forsiden", "lav et kort med mine fakturaer", "kan du sætte bitcoin på min forside?", "fjern elpris fra forsiden") og udfører den med det samme uden AI – med Vis/Fortryd. Det AI'en selv laver, kræver ikke længere et tryk på Udfør.
+- **⋯ på hvert kort:** redigér, bredde (S/M/L), flyt øverst/op/ned, opdatér, fold, træk og slip, slet/tag af – uden at gå i redigering. Slet sker med det samme med **Fortryd** i stedet for "er du sikker?".
+- **Hold fingeren på et kort** (½ sekund) → redigering med træk og slip, som på iPhone; kortene vipper let, og en stor **✓ Færdig** står nederst.
+- **"+ Tilføj kort"** sidst i gitteret. Nye kort lægges øverst.
+- **Nye korttyper (34 i alt):** *Mål* (fremdrift og prognose, fx 60.000 kr. i omsætning denne måned, løste opgaver, nye kunder, vagter), *Hurtige handlinger*, *Mine sider*, *Hjemmeside-status* (oppe/nede + svartid).
+- Analyse af de bedste dashboards (Apple, Home Assistant, Notion, Linear, Stripe) ligger som dokument. 4 nye tests.
+
+## Overblik 2.0 – professionel forside med grafer og mail (app v125)
+
+- **Kompakt top på telefonen:** Hilsen og en lille kerne ved siden af i stedet for en kugle, der fyldte hele skærmen. Det der haster, vises som farvede knapper ("1 overskredet", "3 ubetalte"), der åbner den rigtige side.
+- **Nøgletal øverst** med små grafer: omsætning denne måned (med ændring i forhold til sidste måned), udestående (og hvor mange er over betalingsfristen), åbne opgaver (løste pr. dag de sidste 14 dage) og ulæst mail – eller ugens vagter, hvis mail ikke er forbundet. 2×2 på telefon, 4 på række på computer.
+- **Nye kort:** *Indbakke* (afsender med initialer, emne, uddrag, tid, ulæst-prik), *Omsætning* (graf over 6 måneder, faktureret og betalt, med akser) og *Fakturaer* (donut betalt/sendt/kladde + de ubetalte med dage over frist). De lægges lige efter "I dag" én gang; flyt dem som alle andre kort.
+- Graferne tegnes i deres rigtige bredde, så tekst og streger har samme størrelse på telefon og computer.
+- Agentkortet viser kun de agenter, der har arbejdet (med træfsikkerhed), og resten på én linje. Tomme kort er lave.
+- Ny fil `lite/dash-pro.js`. 5 nye tests.
+
+## Kort 4.0 – Mine nyheder (app v125)
+
+- **Mine nyheder (nyt kort):** Nyheder kun til dig. Jarvis finder selv emnerne ud fra din profil, dit firma og det den husker om dig (fx Success Cleaning, rengøringsbranchen, erhvervsrengøring, BR18, byggebranchen, kunstig intelligens). Nyheder fra danske medier de sidste 7 dage. En artikel der rammer flere af dine emner, kommer øverst; dubletter fjernes.
+- Filtrér med ét tryk pr. emne (med antal), **✨ Opsummér for mig**: Jarvis læser overskrifterne og siger, hvad de betyder for dig og dit firma.
+- **Dine egne emner:** Tilføj fx "tagrenovering" eller "Aarhus Kommune", eller tryk på Jarvis' forslag. Uden emner vælger Jarvis selv.
+- "Nyheder" i søgefeltet giver Mine nyheder; "nyheder om rengøring og byggeri" giver et kort med netop de emner; "nyt om elbiler" giver ét emne. "Nyt om et emne" kræver ikke længere login.
+- **Ny nyhedstjeneste `api/news.js`** (Vercel edge): henter Google News RSS på dansk med Bing News som reserve, kun fra Jarvis' egne adresser, rate limiting, 15 min. cache. Uden den falder appen tilbage til serverens websøgning.
+- 5 nye tests (3 app, 2 API).
+
+## Kort 3.0 – Jarvis finder selv
+
+- **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.
+- **Ét tryk:** Tryk på et kort i galleriet eller et forslag, så finder Jarvis selv det manglende: hvor du er (din placering, et husket sted eller firmaadressen), elområde (DK1/DK2), dit senest aktive GitHub-repo og en titel ("Vejr · Odense C"). "Tilpas først" findes stadig.
+- **✨ Byg min forside:** Jarvis vælger og udfylder op til 6 kort til dig. Vises også som velkomst på en tom forside.
+- **Forslag med levende tal:** "3° og let regn i Odense C", "0,77 kr./kWh lige nu", "Bygger grønt · 1 åbne", "Juleaften om 18 dage".
+- **Fortryd og Tilpas** lige efter et kort er lagt på. Forsiden ruller hen til det nye kort.
+- **Fejl med en løsning:** "Prøv igen", "Ret kortet" eller "Log ind" direkte på kortet.
+- 2 nye tests.
+
+## Kort 2.0 – kortene er nemmere at sætte op
+
+- **Forslag mens du skriver:** Skriv "Aar" i vejr- eller luftkortet, og Jarvis foreslår Aarhus, Aars m.fl. med region (danske byer først). Piletaster og Enter virker. Skriver du en by uden at vælge, bruges første forslag.
+- **📍 Her:** Brug din placering med ét tryk (bynavn fra Danmarks Adressers Web API). Elpris-kortet finder selv dit område (DK1/DK2) ud fra placeringen. Jarvis husker stedet til næste kort.
+- **Hurtigvalg overalt:** de store byer, dine GitHub-repos, tidszoner med danske bynavne ("Tokyo", "Nuuk"), de næste helligdage og "om 1 uge" til nedtælling, emner til nyhedskortet, spørgsmål til Jarvis-analysen og færdige eksempler til "Data fra en adresse".
+- **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
+- **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
+- Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
+
+
 ## Chatten løber ikke tør så hurtigt (app v126)
 
 Målt: hver besked, selv "Hej", sendte ca. 2.700 tokens instrukser og bad om plads til 4.096 tokens svar. Den gratis AI tillader 8.000 tokens i minuttet pr. model, så der var reelt plads til én besked i minuttet.
