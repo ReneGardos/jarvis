@@ -96,8 +96,8 @@ export async function health(base = backendUrl()) { return api("/api/health", { 
 export const jobs = {
   list: () => api("/api/jobs"),
   get: (id) => api(`/api/jobs/${id}`),
-  create: (goal, agent, run = true, customAgentId = null) =>
-    api("/api/jobs", { method: "POST", body: { goal, agent, run, ...(customAgentId ? { custom_agent_id: customAgentId } : {}) } }),
+  create: (goal, agent, run = true, customAgentId = null, qa = undefined) =>
+    api("/api/jobs", { method: "POST", body: { goal, agent, run, ...(customAgentId ? { custom_agent_id: customAgentId } : {}), ...(qa === undefined ? {} : { qa }) } }),
   steer: (id, text) => api(`/api/jobs/${id}/steer`, { method: "POST", body: { text } }),
   cancel: (id) => api(`/api/jobs/${id}/cancel`, { method: "POST" }),
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),

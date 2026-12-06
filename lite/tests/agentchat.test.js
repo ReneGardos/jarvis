@@ -54,3 +54,14 @@ test("historik grupperes i I dag / I går / Tidligere og titler forkortes", () =
   assert.deepEqual(g.map(([k]) => k), ["I dag", "I går", "Tidligere"]);
   assert.ok(titleOf("a".repeat(200)).length <= 60);
 });
+
+test("rum: virksomhed og idé giver agenten konteksten, tråde holdes adskilt", async () => {
+  const { firmContext, ideaContext, makeIdea, threadsFor } = await import("../agent-chat.js");
+  const c = firmContext({ navn: "Success Cleaning ApS", branche: "Rengøring", cvr: "12345678" }, { kunder: 12, udestaaende: 5000, overForfald: 1, overForfaldBeloeb: 5000, maanedOmsaetning: 42000 });
+  assert.match(c, /Success Cleaning ApS/); assert.match(c, /12 kunder/); assert.match(c, /1 fakturaer over forfald/);
+  const i = makeIdea("Vinduespudsning med drone", "Abonnement for erhverv");
+  assert.match(ideaContext(i), /drone/);
+  assert.throws(() => makeIdea("  "));
+  const ts = [{ scope: "firm:main", turns: [] }, { turns: [] }, { scope: "idea:x", turns: [] }];
+  assert.equal(threadsFor(ts, "assistant").length, 1); assert.equal(threadsFor(ts, "firm:main").length, 1);
+});
