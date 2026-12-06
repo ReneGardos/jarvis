@@ -1,5 +1,12 @@
 # Changelog
 
+## Tale 5.3 – samme stemme overalt, også på computeren (app v101)
+
+- **Rettet:** "Læs op" i chatten og stemmevalget under Mere → Indstillinger brugte stadig enhedens egen robotstemme. Nu bruger hele appen Jarvis' naturlige stemme fra serveren (`sayAloud`).
+- **Stemmevalget i Indstillinger** viser nu de naturlige stemmer øverst og enhedens egne (robotagtige) nedenunder. Når du vælger en, afspilles en prøve, og der står, om det var den naturlige stemme eller hvorfor den ikke kunne hentes.
+- Kan den naturlige stemme ikke hentes, siger appen det nu tydeligt (besked på skærmen) i stedet for stille at skifte til robotstemmen.
+- Stop-knappen stopper også serverens stemme.
+- Server: `GET /api/tts` er en selvtest, der kun svarer med status (ingen lyd, ingen nøgle, højst 4 gange i timen).
 ## 4.14 – Agenter: Chat og Firma hver for sig (app v102)
 
 - **Agenter er delt i to:** **Chat** og **Firma**. Du skifter øverst, og appen husker dit valg.
