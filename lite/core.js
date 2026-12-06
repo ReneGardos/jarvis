@@ -10,8 +10,33 @@ export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export { esc } from "./md.js";
 
 // ---------------- Lagring ----------------
-const DB_NAME = "jarvis-lite";
+// Preview af en udviklingsgren (udviklingsvinduet): appen kører i en iframe med sin egen kopi af dataene,
+// så intet der sker i preview'et rører de rigtige data. Flaget sættes af service workeren.
+export const PREVIEW = (() => { try { return typeof self.__JARVIS_PREVIEW__ === "string" ? self.__JARVIS_PREVIEW__ : ""; } catch { return ""; } })();
+const DB_NAME = PREVIEW ? "jarvis-lite-preview" : "jarvis-lite";
 let dbp;
+/** Kopiér alle nøgler fra de rigtige data ind i preview-databasen (kun læsning af originalen). */
+function copyFromMain(target) {
+  return new Promise((res) => {
+    let src;
+    try { src = indexedDB.open("jarvis-lite", 1); } catch { return res(); }
+    src.onupgradeneeded = () => src.result.createObjectStore("kv");
+    src.onerror = () => res();
+    src.onsuccess = () => {
+      const d = src.result;
+      try {
+        const st = d.transaction("kv").objectStore("kv"), keys = st.getAllKeys(), vals = st.getAll();
+        vals.onsuccess = () => {
+          const w = target.transaction("kv", "readwrite").objectStore("kv");
+          keys.result.forEach((k, i) => w.put(vals.result[i], k));
+          w.transaction.oncomplete = () => { d.close(); res(); };
+          w.transaction.onerror = () => { d.close(); res(); };
+        };
+        vals.onerror = () => { d.close(); res(); };
+      } catch { d.close(); res(); }
+    };
+  });
+}
 // Reserve-lager i hukommelsen, hvis IndexedDB er utilgængelig (sker fx på iOS i private mode / lige efter installation).
 // Så kan appen altid starte og bruges – data gemmes bare ikke på disk i den situation.
 const memStore = {};
@@ -20,9 +45,10 @@ function db() {
   if (dbFailed || typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB utilgængelig"));
   dbp ||= new Promise((res, rej) => {
     let r;
+    let fresh = false;
     try { r = indexedDB.open(DB_NAME, 1); } catch (e) { return rej(e); }
-    r.onupgradeneeded = () => r.result.createObjectStore("kv");
-    r.onsuccess = () => res(r.result);
+    r.onupgradeneeded = () => { fresh = true; r.result.createObjectStore("kv"); };
+    r.onsuccess = () => (PREVIEW && fresh ? copyFromMain(r.result).then(() => res(r.result)) : res(r.result));
     r.onerror = () => rej(r.error);
     r.onblocked = () => rej(new Error("IndexedDB blokeret"));
     setTimeout(() => rej(new Error("IndexedDB timeout")), 3000); // iOS kan hænge – giv aldrig opstarten dødvande
