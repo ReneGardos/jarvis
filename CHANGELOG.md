@@ -1,6 +1,6 @@
 # Changelog
 
-## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v96)
+## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v97)
 
 - **Udviklingsvinduet** (Mere → Web & kode → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
 - **Sådan arbejder Jarvis, som Claude gør:** den ser hele filtræet, planlægger og vælger de filer den skal læse, laver præcise søg/erstat-rettelser (eller nye filer), og retter sig selv, hvis en rettelse ikke passer i koden. Python og JSON syntakstjekkes før commit. Cache-versionen i `sw.js` hæves automatisk, og nye filer kommer med i appen. Med en Claude-nøgle bruges Claude Sonnet til koden, ellers den stærkeste Groq-model.
@@ -11,6 +11,16 @@
 - Sessionen huskes i GitHub (pull request og kommentarer), så du kan fortsætte på en anden enhed. Fortryd sidste, Hent nyeste fra main og Luk session.
 - GitHub-nøglen skal have **Contents** og **Pull requests** (læs/skriv) og **Actions** (læs) til Jarvis-repoet.
 - Tests: 15 nye server-tests (rettelser, licenser, links, hele flowet gren → PR → CI-fejl → ret → udgiv mod et simuleret GitHub, spørgsmål, oprydning, sikkerhedsfiler, binære filer), API-adgang kun for ejeren, 5 nye app-tests og to nye browsertests: udviklingsvinduet (Peg, Flyt, vedhæft, test-status, udgiv på mobil og computer) og preview med en rigtig service worker (66 filer fra grenen, egen datakopi, spærrede server-handlinger).
+
+## 4.13 – Agenter som en rigtig agent-app på telefonen (app v96)
+
+- **Opgaver som tråde.** Hver opgave har agentens ikon og viser live, hvad den laver lige nu, fx "Hentede tal fra Firma…". En lysende streg i bunden viser, at den arbejder. Rækkefølgen er: I gang, Venter på dig, Forslag og Tidligere.
+- **Opgaven i fuld skærm** som en samtale. Din opgave står øverst. Derunder kommer agentens plan som en tjekliste, der bliver krydset af, og hvert trin på en tidslinje. Til sidst kommer resultatet. Du kan godkende direkte i tråden.
+- Nederst kan du **rette kursen**, mens agenten arbejder, eller **følge op**, når den er færdig. Det sidste starter en ny opgave, der kender den forrige.
+- **Skrivefelt i bunden** som i ChatGPT og Claude. I hvile er det én linje. Trykker du i det, kommer forslag frem og en "Til"-vælger, så du kan sende til direktøren eller direkte til en agent.
+- Tre faner: **Opgaver · Team · Tavle**. "Venter på dit ja" ligger øverst under Opgaver, og mærket ved overskriften fører derhen. Under Team kan du se rytmen: grafen og næste tjek-ind.
+- **Responsivt:** Toplinjen gjorde siden bredere end skærmen på smalle telefoner, så knappen til højre blev skåret af. Det er rettet i hele appen. Forslagene ligger i en vandret karrusel, der ikke flyder ud. Testet ved 360, 390, 412 og 1280 px.
+- Værktøjsnavne uden dansk tekst vises ikke længere rå, fx "mail_draft" → "Skrev udkast til mail".
 
 ## Tale 5.1 – virker overalt i appen, lytter med det samme og kan finde ting frem (app v95)
 
