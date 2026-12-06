@@ -55,7 +55,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
-import { renderVoice, sayAloud, SERVER_VOICES, stopVoice, voicePageChanged, voiceTap } from "./voice.js";
+import { renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -1244,7 +1244,7 @@ async function renderMore() {
     <div class="card"><h3 style="margin-top:0">Stemme</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
       <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
-      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">De naturlige stemmer kommer fra serveren og bruges overalt: i samtaler og når du trykker "læs op" i chatten.</p>
+      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Jarvis' egen stemme kører på enheden (ingen nøgle, ingen tjeneste) og bruges overalt: i samtaler og når du trykker "læs op" i chatten. Første gang hentes den (ca. 63 MB).</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
@@ -1328,20 +1328,10 @@ async function renderMore() {
   $("#whisper").onchange = (e) => { state.settings.whisper = e.target.value; save("settings"); };
   const fillVoices = () => {
     const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
-    const srv = state.settings.voiceServer !== false, cur = state.settings.voiceServerName || "Charon";
-    $("#voiceSel").innerHTML = `<optgroup label="Naturlige stemmer (anbefales)">${Object.entries(SERVER_VOICES).map(([k, v]) => `<option value="srv:${k}" ${srv && cur === k ? "selected" : ""}>${v} (${k})</option>`).join("")}</optgroup>
-      <optgroup label="Enhedens egne stemmer (robotagtige)"><option value="" ${!srv && !state.settings.voiceName ? "selected" : ""}>Enhedens standardstemme</option>${vs.map((v) => `<option value="${esc(v.name)}" ${!srv && v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`;
+    $("#voiceSel").innerHTML = voiceOptionsHtml();
   };
   fillVoices(); speechSynthesis.onvoiceschanged = fillVoices;
-  $("#voiceSel").onchange = async (e) => {
-    const v = e.target.value;
-    if (v.startsWith("srv:")) { state.settings.voiceServer = true; state.settings.voiceServerName = v.slice(4); }
-    else { state.settings.voiceServer = false; state.settings.voiceName = v; }
-    save("settings");
-    const n = $("#voiceNote"); if (n) n.textContent = "Henter stemmen …";
-    const r = await sayAloud(state.settings.lang === "da" ? "Hej, jeg er Jarvis. Sådan lyder jeg nu." : "Hello, I am Jarvis.", { fresh: true });
-    if (n) n.textContent = r.server ? "Det var den naturlige stemme fra serveren." : v.startsWith("srv:") ? `Den naturlige stemme kunne ikke hentes (${r.why || "ukendt fejl"}) – du hørte enhedens egen stemme.` : "Det var enhedens egen stemme.";
-  };
+  $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };
 
   // Backup
   $("#exp").onclick = async () => download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");
