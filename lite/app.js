@@ -86,6 +86,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
+  document.body.dataset.tab = t;
   const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";

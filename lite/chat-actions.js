@@ -1,7 +1,7 @@
 // Chatten som kontrolpanel: AI'en foreslår handlinger som JSON-blokke, og her bliver de til kort i chatten.
 // Læsning (fx "tjek min mail", "hvad har jeg åbent på Mac'en") udføres automatisk; alt der ændrer eller sender
 // noget, kræver et tryk på "Udfør" (og afsendelse af mail kræver også bekræftelse).
-import { esc, save, state, uid } from "./core.js";
+import { esc, save, save as saveState, state, uid } from "./core.js";
 import { md } from "./md.js";
 import { cronFrom } from "./cron.js";
 import { upsertPage } from "./pages-ui.js";
@@ -49,6 +49,8 @@ export const ACTIONS = {
   drawing_create: { label: "Plantegning", auto: true },
   invoice_send: { label: "Send faktura som PDF", auto: false, server: true },
   company_set: { label: "Firmaoplysninger", auto: false },
+  firma_skift: { label: "Skift firma", auto: true },
+  firma_create: { label: "Nyt firma", auto: false },
   web_search: { label: "Søgning på nettet", auto: true, server: true },
   app_create: { label: "Byg app", auto: false, server: true },
   app_change: { label: "Ret app", auto: false, server: true },
@@ -93,7 +95,7 @@ Rengøring: {"tool":"agreement_create","kunde":"…","frekvens":"ugentlig|14dage
 {"tool":"week_plan","dato":"YYYY-MM-DD (valgfri)"} · {"tool":"week_assign","dato":"…"} (fordel ikke-fordelte besøg) · {"tool":"route_day","dato":"YYYY-MM-DD","medarbejder":"(valgfri)"} ·
 {"tool":"payroll","fra":"YYYY-MM-DD","til":"YYYY-MM-DD"} (løn og dækningsbidrag pr. kunde) · {"tool":"invoice_month","maaned":"YYYY-MM"} (fakturér alle udførte besøg) ·
 {"tool":"n8n_run","workflow":"navn","data":{…}} (start et af brugerens n8n-workflows) ·
-{"tool":"company_set","navn":"Success Cleaning ApS","adresse":"…","cvr":"…","tlf":"…","email":"…","bank":"Reg. … konto …","frist":8} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} ·
+{"tool":"company_set","navn":"Success Cleaning ApS","adresse":"…","cvr":"…","tlf":"…","email":"…","bank":"Reg. … konto …","frist":8} · {"tool":"invoice_status","nr":1003,"status":"kladde|sendt|betalt"} · {"tool":"firma_overview","kunde":"(valgfri)"} · {"tool":"firma_skift","navn":"firmanavn"} · {"tool":"firma_create","navn":"…","branche":"…"} ·
 Apps (rigtige apps i brugerens GitHub, udgives automatisk – brug dem når brugeren vil have en app/hjemmeside/værktøj bygget eller ændret, i stedet for at vise koden i chatten):
 {"tool":"app_create","name":"…","description":"alt appen skal kunne, målgruppe, stil/farver"} · {"tool":"app_change","repo":"ejer/navn","instruction":"præcis ændring"} · {"tool":"app_list"} (find repo-navnet før app_change hvis du ikke kender det) ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
@@ -106,14 +108,14 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 const GROUP_OF_LINE = [
   ...MORE_GROUPS,
   [/property_|deal_calc/, "bolig"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
-  [/customer_create|job_create|job_status|invoice_|company_set|employee_create/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
+  [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|købscase|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
   tegning: /tegn|plantegning|grundplan|rum\b|værelse|stue|køkken|cad|skitse|planløsning|dxf/i,
   rengoering: /rengør|aftale|ugeplan|rute|løn|besøg|vagt|medarbejder|timer/i,
-  firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning/i,
+  firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning|tilbud|udgift/i,
   mail: /mail|e-mail|indbakke|svar på|skriv til/i, mac: /mac\b|computer|skærm|lys|lyden|musik|home assistant|åbn app|genvej/i,
   n8n: /n8n|workflow/i, web: /seo|hjemmeside|google|søg|nyhed|pris|i dag|aktuel/i,
   ...MORE_WORDS,
@@ -128,6 +130,11 @@ export function controlHelpFor(text = "", recent = []) {
   if (want.has("rengoering")) want.add("firma");
   const lines = _helpLines.filter((ln) => want.has(_lineGroup(ln)));
   const skipped = Object.keys(GROUP_WORDS).filter((g) => !want.has(g));
+  const firms = state.business?.companies || [];
+  if (want.has("firma") && firms.length > 1) {
+    const act = firms.find((c) => c.id === state.settings?.activeFirm) || firms.find((c) => c.id === "main") || firms[0];
+    lines.push(`Brugerens firmaer: ${firms.map((c) => c.navn + (c === act ? " (aktivt)" : "")).join(", ")}. Firma-handlinger lægges i det aktive firma – nævner brugeren et andet firma, så brug firma_skift først.`);
+  }
   return lines.join("\n") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 
@@ -181,6 +188,8 @@ export function describe(a) {
     case "property_lookup": return a.adresse || "";
     case "deal_calc": return a.koebspris ? `${Number(a.koebspris).toLocaleString("da-DK")} kr` : "";
     case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
+    case "firma_skift": return a.navn || "";
+    case "firma_create": return [a.navn, a.branche].filter(Boolean).join(" · ");
     case "company_set": return ["navn", "cvr", "bank"].map((k) => a[k]).filter(Boolean).join(" · ");
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
     default: return describeMore(a);
@@ -285,19 +294,37 @@ export async function runControl(a, deps) {
     }
     case "customer_create": case "employee_create": case "job_create": case "job_status": case "invoice_create":
     case "invoice_from_jobs": case "invoice_status": case "firma_overview": {
-      state.business = biz.ensure(state.business);
-      const b = state.business, k = (n) => Math.round(n).toLocaleString("da-DK") + " kr.";
-      let text;
-      if (a.tool === "firma_overview") return { ok: true, text: biz.overview(b, a.kunde || "") };
-      if (a.tool === "customer_create") { const r = biz.upsertCustomer(b, a); text = r.created ? `Kunden ${r.customer.navn} er oprettet` : `${r.customer.navn} er opdateret`; }
-      if (a.tool === "employee_create") { const r = biz.upsertEmployee(b, a); text = r.created ? `${r.employee.navn} er oprettet som medarbejder` : `${r.employee.navn} er opdateret`; }
-      if (a.tool === "job_create") { const r = biz.addJob(b, a); text = `Opgaven er lagt i Firma${r.customer ? " for " + r.customer.navn : ""}${a.medarbejder && !r.employee ? ` (kender ikke medarbejderen ${a.medarbejder})` : ""}`; }
-      if (a.tool === "job_status") { const j = biz.setJobStatus(b, a.beskrivelse, a.status); text = `“${j.beskrivelse}” er nu ${j.status}`; }
-      if (a.tool === "invoice_create") { const r = biz.addInvoice(b, a); text = `Faktura #${r.invoice.nr} til ${r.customer.navn}: ${k(r.totals.ex)} + moms = ${k(r.totals.total)} (kladde)${r.createdCustomer ? ` – ${r.customer.navn} er oprettet som ny kunde` : ""}`; }
-      if (a.tool === "invoice_from_jobs") { const r = biz.invoiceFromJobs(b, a.kunde, a.timepris); text = `Faktura #${r.invoice.nr} til ${r.customer.navn} for ${r.jobs} udførte opgave(r): ${k(r.totals.total)} inkl. moms (kladde)`; }
-      if (a.tool === "invoice_status") { const i = biz.setInvoiceStatus(b, a.nr, a.status); text = `Faktura #${i.nr} er nu ${i.status}`; }
-      save("business");
+      const F = await import("./firms.js");
+      const all = F.ensureFirms(state.business ||= {}, state.settings), fm = F.activeFirm(all, state.settings);
+      const tagF = all.companies.length > 1 ? ` (${fm.navn})` : "";
+      const k = (n) => Math.round(n).toLocaleString("da-DK") + " kr.";
+      const text = F.withFirm(all, fm.id, (b) => {
+        biz.ensure(b);
+        if (a.tool === "firma_overview") return (tagF ? `**${fm.navn}**\n` : "") + biz.overview(b, a.kunde || "");
+        if (a.tool === "customer_create") { const r = biz.upsertCustomer(b, a); return (r.created ? `Kunden ${r.customer.navn} er oprettet` : `${r.customer.navn} er opdateret`) + tagF; }
+        if (a.tool === "employee_create") { const r = biz.upsertEmployee(b, a); return (r.created ? `${r.employee.navn} er oprettet som medarbejder` : `${r.employee.navn} er opdateret`) + tagF; }
+        if (a.tool === "job_create") { const r = biz.addJob(b, a); return `Opgaven er lagt i Firma${tagF}${r.customer ? " for " + r.customer.navn : ""}${a.medarbejder && !r.employee ? ` (kender ikke medarbejderen ${a.medarbejder})` : ""}`; }
+        if (a.tool === "job_status") { const j = biz.setJobStatus(b, a.beskrivelse, a.status); return `“${j.beskrivelse}” er nu ${j.status}`; }
+        if (a.tool === "invoice_create") { const r = biz.addInvoice(b, a); return `Faktura #${r.invoice.nr}${tagF} til ${r.customer.navn}: ${k(r.totals.ex)} + moms = ${k(r.totals.total)} (kladde)${r.createdCustomer ? ` – ${r.customer.navn} er oprettet som ny kunde` : ""}`; }
+        if (a.tool === "invoice_from_jobs") { const r = biz.invoiceFromJobs(b, a.kunde, a.timepris); return `Faktura #${r.invoice.nr}${tagF} til ${r.customer.navn} for ${r.jobs} udførte opgave(r): ${k(r.totals.total)} inkl. moms (kladde)`; }
+        if (a.tool === "invoice_status") { const i = biz.setInvoiceStatus(b, a.nr, a.status); return `Faktura #${i.nr} er nu ${i.status}`; }
+        return "";
+      });
+      if (a.tool !== "firma_overview") save("business");
       return { ok: true, text };
+    }
+    case "firma_skift": case "firma_create": {
+      const F = await import("./firms.js");
+      const all = F.ensureFirms(state.business ||= {}, state.settings);
+      if (a.tool === "firma_create") {
+        const c = F.addFirm(all, a); save("business");
+        state.settings.activeFirm = c.id; save("settings");
+        return { ok: true, text: `Firmaet ${c.navn} er oprettet, og du arbejder nu i det. Nye kunder, opgaver og fakturaer lægges her.`, openPage: "firma" };
+      }
+      const c = F.findFirm(all, a.navn);
+      if (!c) return { ok: false, text: `Kender intet firma der hedder "${a.navn}". Dine firmaer: ${all.companies.map((x) => x.navn).join(", ")}` };
+      state.settings.activeFirm = c.id; save("settings");
+      return { ok: true, text: `Du arbejder nu i ${c.navn}`, openPage: "firma" };
     }
     case "web_search": {
       const r = await api.search(String(a.q || ""));
@@ -306,8 +333,10 @@ export async function runControl(a, deps) {
         html: src.length ? `<ol class="src-list">${src.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join("")}</ol>` : "" };
     }
     case "agreement_create": case "week_plan": case "week_assign": case "route_day": case "payroll": case "invoice_month": {
-      const C = await import("./clean-ops.js");
-      const b = C.ensure(state.business ||= { customers: [], employees: [], jobs: [], invoices: [] });
+      const C = await import("./clean-ops.js"), F = await import("./firms.js");
+      const all = F.ensureFirms(state.business ||= {}, state.settings), fm = F.activeFirm(all, state.settings);
+      const b = C.ensure(F.scope(all, fm.id));
+      const save = (key) => { F.commit(all, b); return saveState(key); };
       const today = C.iso(new Date()), dato = /^\d{4}-\d{2}-\d{2}$/.test(a.dato || "") ? a.dato : today;
       const kr = (n) => Math.round(n).toLocaleString("da-DK") + " kr";
       if (a.tool === "agreement_create") {
@@ -362,17 +391,21 @@ export async function runControl(a, deps) {
     }
     case "company_set": {
       const keep = Object.fromEntries(["navn", "adresse", "cvr", "tlf", "email", "bank", "frist"].filter((k) => a[k] != null && a[k] !== "").map((k) => [k, k === "frist" ? (+a[k] || 8) : String(a[k]).slice(0, 200)]));
-      state.settings.company = { ...(state.settings.company || {}), ...keep }; save("settings");
-      return { ok: true, text: "Firmaoplysningerne er gemt og bruges på fakturaer" };
+      const F = await import("./firms.js");
+      const all = F.ensureFirms(state.business ||= {}, state.settings), fm = F.activeFirm(all, state.settings);
+      F.updateFirm(all, fm.id, keep); save("business");
+      if (fm.id === F.MAIN) { state.settings.company = { ...(state.settings.company || {}), ...keep }; save("settings"); }
+      return { ok: true, text: `Firmaoplysningerne for ${fm.navn} er gemt og bruges på fakturaer` };
     }
     case "invoice_send": {
-      state.business = biz.ensure(state.business);
-      const b = state.business, inv = b.invoices.find((i) => String(i.nr) === String(a.nr));
+      const F = await import("./firms.js");
+      const all = F.ensureFirms(state.business ||= {}, state.settings), fm = F.activeFirm(all, state.settings);
+      const b = biz.ensure(F.scope(all, fm.id)), inv = b.invoices.find((i) => String(i.nr) === String(a.nr));
       if (!inv) return { ok: false, text: `Faktura ${a.nr} findes ikke` };
       const c = b.customers.find((x) => x.id === inv.kunde) || {};
       const to = String(a.to || c.email || "").trim();
       if (!to.includes("@")) return { ok: false, text: `Jeg mangler ${c.navn || "kundens"} e-mail – sig den, så gemmer jeg den på kunden` };
-      const co = state.settings.company || {}, t = biz.invoiceTotals(inv);
+      const co = F.firmInfo(all, fm.id, state.settings), t = biz.invoiceTotals(inv);
       const pdf = invoicePdf(inv, c, co);
       const text = String(a.text || `Hej${c.kontakt ? " " + c.kontakt.split(" ")[0] : ""}\n\nHermed faktura nr. ${inv.nr} på ${Math.round(t.total).toLocaleString("da-DK")} kr. inkl. moms.\n\nMed venlig hilsen\n${co.navn || "Success Cleaning ApS"}`);
       if (!deps.confirm(`Send faktura ${inv.nr} (${Math.round(t.total).toLocaleString("da-DK")} kr. inkl. moms) som PDF til ${to}?\n\n${text.slice(0, 300)}`)) return { ok: false, text: "Ikke sendt" };

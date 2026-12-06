@@ -60,21 +60,23 @@ export function buildPdf(ops) {
 const kr = (n) => (Math.round(n * 100) / 100).toLocaleString("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr.";
 const dkDate = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" }); };
 
-/** Faktura som PDF. company: { navn, adresse, cvr, tlf, email, bank, frist } – manglende felter udelades. */
-export function invoicePdf(inv, customer = {}, company = {}) {
+/** Faktura (eller tilbud med opts.kind = "tilbud") som PDF. company: { navn, adresse, cvr, tlf, email, bank, frist } – manglende felter udelades. */
+export function invoicePdf(inv, customer = {}, company = {}, opts = {}) {
+  const quote = opts.kind === "tilbud";
   const ops = [], L = 56, R = 539;
   const T = (x, y, s, o = {}) => s != null && s !== "" && ops.push({ t: "text", x, y, s: String(s), ...o });
   T(L, 70, company.navn || "Success Cleaning ApS", { size: 18, bold: true });
   let y = 88;
   for (const s of [company.adresse, company.cvr && `CVR ${company.cvr}`, company.tlf && `Tlf. ${company.tlf}`, company.email]) if (s) { T(L, y, s, { size: 9 }); y += 12; }
-  T(R, 70, "FAKTURA", { size: 18, bold: true, right: true });
+  T(R, 70, quote ? "TILBUD" : "FAKTURA", { size: 18, bold: true, right: true });
   T(R, 90, `Nr. ${inv.nr}`, { size: 10, right: true });
   T(R, 103, `Dato: ${dkDate(inv.dato)}`, { size: 10, right: true });
   const frist = +company.frist || 8;
   const due = new Date(new Date(inv.dato + "T12:00:00").getTime() + frist * 86400000).toISOString().slice(0, 10);
-  T(R, 116, `Betales senest: ${dkDate(due)}`, { size: 10, right: true });
+  T(R, 116, quote ? `Gyldigt til: ${dkDate(inv.gyldig || due)}` : `Betales senest: ${dkDate(due)}`, { size: 10, right: true });
   y = Math.max(y, 130) + 20;
-  T(L, y, "Faktureres til", { size: 8, bold: true }); y += 14;
+  if (quote && inv.titel) { T(L, y, inv.titel, { size: 12, bold: true }); y += 20; }
+  T(L, y, quote ? "Tilbud til" : "Faktureres til", { size: 8, bold: true }); y += 14;
   for (const s of [customer.navn, customer.kontakt && `Att. ${customer.kontakt}`, customer.adresse, customer.email]) if (s) { T(L, y, s, { size: 10 }); y += 13; }
   y += 18;
   ops.push({ t: "rect", x: L - 6, y: y - 12, w: R - L + 12, h: 18, fill: "0.94" });
@@ -95,8 +97,9 @@ export function invoicePdf(inv, customer = {}, company = {}) {
   T(450, y, "Moms 25 %", { size: 10, right: true }); T(R, y, kr(ex * 0.25), { size: 10, right: true }); y += 18;
   T(450, y, "I alt", { size: 12, bold: true, right: true }); T(R, y, kr(ex * 1.25), { size: 12, bold: true, right: true });
   y += 40;
-  T(L, y, `Betalingsbetingelser: netto ${frist} dage.`, { size: 9 }); y += 13;
-  if (company.bank) { T(L, y, `Betales til ${company.bank}. Angiv fakturanr. ${inv.nr}.`, { size: 9 }); y += 13; }
+  if (quote) { T(L, y, "Alle priser er ekskl. moms, medmindre andet er angivet. Tilbuddet accepteres ved skriftlig bekræftelse.", { size: 9 }); y += 13; }
+  else T(L, y, `Betalingsbetingelser: netto ${frist} dage.`, { size: 9 }); y += 13;
+  if (company.bank && !quote) { T(L, y, `Betales til ${company.bank}. Angiv fakturanr. ${inv.nr}.`, { size: 9 }); y += 13; }
   T(L, 800, `${company.navn || "Success Cleaning ApS"}${company.cvr ? " · CVR " + company.cvr : ""}`, { size: 8 });
   return buildPdf(ops);
 }

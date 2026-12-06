@@ -16,8 +16,9 @@ export function renderPages(mount, { go }) {
   const pages = state.settings.customPages || [];
   const p = pages.find((x) => x.id === openId);
   if (p) return page(mount, p, go);
-  mount.innerHTML = `<h2>Mine sider</h2>
-    <p class="muted">Jarvis bygger sider af blokke – nøgletal, tabeller, grafer, tjeklister, tidslinjer. Skriv hvad du vil have, og siden kommer op. Træk blokkene rundt bagefter.</p>
+  mount.innerHTML = `<div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Mine sider</h2>
+      <button class="btn" id="pgBlank" type="button">＋ Ny side</button></div>
+    <p class="muted">Træk blokke ind på siden – overskrifter, nøgletal, tabeller, grafer, billeder, tjeklister og live-tal fra dit firma – eller skriv til Jarvis i chatten ved siden af, så bygger han siden, mens du ser på.</p>
     ${pages.length ? `<div class="card" style="padding:4px 16px">${pages.map((x) => `
       <div class="item linkrow pg-row"><button class="pg-open" data-page="${esc(x.id)}" type="button">
         <div class="body"><b>${esc(x.title)}</b><div class="sub">${x.blocks?.length ? `${x.blocks.length} blokke · ` : ""}${esc(new Date(x.updatedAt || x.createdAt).toLocaleDateString("da-DK"))}</div></div></button>
@@ -27,7 +28,8 @@ export function renderPages(mount, { go }) {
       <input id="pgBuildIn" placeholder="Beskriv siden, fx “tilbudsoversigt med status og samlet beløb”" aria-label="Beskriv en ny side"/>
       <button class="btn sm" type="submit">Byg</button></form>
     <button class="btn ghost" id="pgNew" type="button" style="margin-top:8px">Eller skriv det i chatten</button>`;
-  $$("[data-page]", mount).forEach((b) => (b.onclick = () => import("./studio.js").then((m) => m.openStudio(b.dataset.page, { fresh: true }))));
+  $$("[data-page]", mount).forEach((b) => (b.onclick = () => import("./studio.js").then((m) => m.openStudio(b.dataset.page, { fresh: true, workspace: true }))));
+  $("#pgBlank").onclick = () => import("./studio.js").then((m) => m.newPage());
   $$("[data-doc]", mount).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openId = b.dataset.doc; renderPages(mount, { go }); }));
   $("#pgNew").onclick = () => askJarvis(go, "Lav en side med ");
   $("#pgBuild").onsubmit = (e) => { e.preventDefault(); const v = $("#pgBuildIn").value.trim(); if (v) import("./studio.js").then((m) => m.buildPage(v)); };
