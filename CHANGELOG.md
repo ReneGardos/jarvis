@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.1.1 – Sidemenuen kan skjules, og du kan tale med Jarvis fra kernen overalt (app v101)
+
+- **Ét Agent-HQ i sidemenuen:** "Agenter" og "Agent-HQ" var to punkter til samme side. Nu er der kun Agent-HQ.
+- **Skjul sidemenuen** på computer med « øverst i menuen. » i toppen viser den igen, og appen husker dit valg.
+- **Jarvis-kernen** i toppen og i sidemenuen er nu den nye partikel-kerne (ikke den gamle kugle), og den reagerer, når Jarvis lytter og taler.
+  - **Computer:** tryk på kernen, så taler du med Jarvis, uanset hvilken side du er på.
+  - **Telefon:** tryk på kernen eller "Jarvis" i toppen, så kommer du hjem.
+- **"Tal"-knap nederst til højre på computer**, så du altid kan trykke og snakke. Den er skjult på tale-siden og når en side er åben i Studio, og på chatsiden ligger den over skrivefeltet.
+- Ny browsertest `cores_ui.py` (computer og telefon) og ny app-test.
+
 ## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v98)
 
 - **Udviklingsvinduet** (Mere → System → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
