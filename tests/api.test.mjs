@@ -301,3 +301,12 @@ test("tts: kvote, manglende nøgle, tom tekst og fremmed origin", async () => {
   delete process.env.GEMINI_KEY;
   assert.equal((await tts(say({ text: "Hej" }, { ip: "7.7.7.10" }))).status, 501);
 });
+
+test("tts: selvtest (GET) giver kun status – ingen lyd og ingen nøgle", async () => {
+  process.env.GEMINI_KEY = "test-gemini";
+  fakeGroq(() => new Response(JSON.stringify({ error: { message: "model not found" } }), { status: 404 }));
+  const r = await tts(new Request("https://x/api/tts"));
+  const j = await r.json();
+  assert.equal(r.status, 200); assert.equal(j.ok, false); assert.equal(j.status, 404); assert.match(j.detail, /model not found/);
+  assert.doesNotMatch(JSON.stringify(j), /test-gemini/);
+});
