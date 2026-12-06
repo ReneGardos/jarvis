@@ -4,8 +4,9 @@ import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA,
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
-import { applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, thicknessOf } from "./cad-build.js";
-import { detectRooms, sheetSVG } from "./cad-plan.js";
+import { applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, takeoff, thicknessOf } from "./cad-build.js";
+import { detectRooms, facadeProSVG, sheetSVG } from "./cad-plan.js";
+import { CATALOG as ITEMS } from "./cad-items.js";
 import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -53,9 +54,10 @@ export function renderDrawing(host) {
       <div id="cadSheet" class="cad-sheet" hidden></div></section>
     <section class="cad-pane" data-p="3d"><div class="v3d" id="v3dWrap">
         <div id="view3d" class="v3d-canvas"></div>
+        <div class="v3d-pad" aria-label="Gå"><button data-v="fw" type="button" aria-label="Frem">▲</button><button data-v="tl" type="button" aria-label="Drej til venstre">◀</button><button data-v="bw" type="button" aria-label="Tilbage">▼</button><button data-v="tr" type="button" aria-label="Drej til højre">▶</button></div>
         <div class="v3d-bar">
           <button data-v="iso" type="button">3D</button><button data-v="top" type="button">Top</button><button data-v="front" type="button">Syd</button><button data-v="side" type="button">Øst</button>
-          <button data-v="roof" type="button" aria-pressed="true">Tag</button><button data-v="sec" type="button" aria-pressed="false">Snit A</button><button data-v="full" type="button">Fuld</button>
+          <button data-v="roof" type="button" aria-pressed="true">Tag</button><button data-v="sec" type="button" aria-pressed="false">Snit A</button><button data-v="walk" type="button" aria-pressed="false">Gå ind</button><button data-v="full" type="button">Fuld</button>
           <label class="v3d-cut">Snit <input id="v3dCut" type="range" min="0" max="100" value="100" aria-label="Snithøjde"></label>
         </div></div>
       <p class="muted cad-note">Drej med én finger, zoom med to (eller hjulet), panorér med to fingre eller højreklik. "Snit" skærer bygningen vandret, så du kan se ind.</p></section>
@@ -66,7 +68,7 @@ export function renderDrawing(host) {
       <div id="cadSection" class="cad-sheet"></div>
       <p class="muted cad-note">Snitlinjerne A og B vises i planen (Plan-fanen). Træk i "Placering" for at flytte snittet.</p></section>
     <section class="cad-pane" data-p="build"><div id="cadBuild"></div></section>
-    <section class="cad-pane" data-p="facader"><div id="cadFacades" class="grid2"></div>
+    <section class="cad-pane" data-p="facader"><div class="row cad-row"><b class="grow">Facader</b><button class="btn sub sm" id="facSvg" type="button">⬇ SVG</button><button class="btn sub sm" id="facPrint" type="button">Print</button></div><div id="cadFacades" class="cad-facades"></div>
       <div class="row" style="margin-top:8px"><button class="btn sub sm" data-fac="south">⬇ Syd</button><button class="btn sub sm" data-fac="north">⬇ Nord</button><button class="btn sub sm" data-fac="east">⬇ Øst</button><button class="btn sub sm" data-fac="west">⬇ Vest</button></div></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
     <section class="cad-pane" data-p="eksport"><div class="card"><h3 style="margin-top:0">Eksportér</h3>
@@ -78,7 +80,7 @@ export function renderDrawing(host) {
         <button class="btn sub" data-exp="rooms">⬇ Rumliste (CSV)</button><button class="btn sub" data-exp="png">⬇ 3D-billede (PNG)</button>
       </div>
       <p class="muted" style="font-size:12px">DXF og IFC åbnes i AutoCAD, Revit, BricsCAD og ArchiCAD. Kontrollér mål, bærende konstruktioner og BR18 før projektering.</p></div>
-      <div id="cadCheck"></div></section>
+      <div id="cadTake"></div><div id="cadCheck"></div></section>
   </div>`;
 
   $("#cadAsk").onsubmit = (e) => { e.preventDefault(); aiGenerate(); };
@@ -95,6 +97,8 @@ export function renderDrawing(host) {
   $("#secSvg").onclick = () => download(`snit-${"AB"[secView]}.svg`, currentSectionSVG(getModel()), "image/svg+xml");
   $("#secPrint").onclick = () => printSheet(currentSectionSVG(getModel()), "Snit");
   $("#sheetOpen").onclick = () => { const box = $("#cadSheet"); box.hidden = !box.hidden; if (!box.hidden) box.innerHTML = planSheet(getModel()); };
+  $("#facSvg").onclick = () => ["south", "east", "north", "west"].forEach((sd, i) => setTimeout(() => download(`facade-${sd}.svg`, facadeProSVG(getModel(), sd), "image/svg+xml"), i * 300));
+  $("#facPrint").onclick = () => printSheet(["south", "east", "north", "west"].map((sd) => facadeProSVG(getModel(), sd)).join('<div style="height:8mm"></div>'), "Facader");
   $("#sheetSvg").onclick = () => download("plantegning-1-100.svg", planSheet(getModel()), "image/svg+xml");
   host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); renderSection(getModel()); }));
   $("#secPos").oninput = (e) => { const m = getModel(), secs = sectionsOf(m).map((x) => ({ ...x })); secs[secView].frac = +e.target.value / 100; clearTimeout(secTimer); secTimer = setTimeout(() => { setModel({ ...getModel(), sections: secs }); renderSection(getModel()); editor?.redraw(); }, 60); };
@@ -135,7 +139,20 @@ function setPane(p, silent = false) {
   if (p === "plan") editor?.fit();
   if (!silent) renderPane(getModel());
 }
+function renderTakeoff(m) {
+  const host = $("#cadTake"); if (!host || !m.walls?.length) { if (host) host.innerHTML = ""; return; }
+  const q = estimate(m), t = takeoff(m, q), kr = (n) => Math.round(n).toLocaleString("da-DK") + " kr";
+  host.innerHTML = `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Materialer og pris</h3><button class="btn sub sm" id="takeCsv" type="button">⬇ CSV</button><button class="btn ghost sm" id="takeReset" type="button">Standardpriser</button></div>
+    <div class="cad-take"><table><thead><tr><th>Post</th><th class="n">Mængde</th><th class="n">Pris/enhed</th><th class="n">Beløb</th></tr></thead><tbody>
+    ${t.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde).replace(".", ",")} ${r.enhed}</td><td class="n"><input data-price="${r.key}" type="number" inputmode="decimal" step="1" value="${r.pris}"></td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}
+    </tbody><tfoot><tr><td colspan="3">Materialer ekskl. moms</td><td class="n"><b>${kr(t.total)}</b></td></tr><tr><td colspan="3">Inkl. moms</td><td class="n">${kr(t.total * 1.25)}</td></tr></tfoot></table></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Mængder beregnes ud fra tegningen og konstruktionen (inkl. 5–7 % spild). Priser er vejledende materialepriser – ret dem, så gemmes de på tegningen. Arbejdsløn er ikke med.</p></div>`;
+  host.querySelectorAll("[data-price]").forEach((inp) => (inp.onchange = () => { setModel({ ...getModel(), prices: { ...(getModel().prices || {}), [inp.dataset.price]: +inp.value || 0 } }); renderTakeoff(getModel()); }));
+  $("#takeReset").onclick = () => { const n = { ...getModel() }; delete n.prices; setModel(n); renderTakeoff(getModel()); };
+  $("#takeCsv").onclick = () => download("materialer-og-pris.csv", [["Post", "Mængde", "Enhed", "Pris pr. enhed", "Beløb"], ...t.rows.map((r) => [r.post, String(r.mængde).replace(".", ","), r.enhed, r.pris, r.beløb]), ["I alt ekskl. moms", "", "", "", t.total]].map((r) => r.join(";")).join("\n"), "text/csv");
+}
 function renderPane(m) {
+  if (pane === "eksport") renderTakeoff(m);
   if (pane === "3d") draw3d(m);
   else if (pane === "snit") renderSection(m);
   else if (pane === "build") renderBuild(m);
@@ -188,7 +205,8 @@ function facadeSVG(f) {
 }
 function renderFacades(m) {
   const host = $("#cadFacades"); if (!host) return;
-  try { host.innerHTML = ["south", "east", "north", "west"].map((s) => facadeSVG(facade(m, s))).join(""); }
+  if (!m.walls?.length) { host.innerHTML = `<div class="muted">Ingen vægge endnu.</div>`; return; }
+  try { host.innerHTML = ["south", "east", "north", "west"].map((s) => `<div class="cad-sheet cad-fac">${facadeProSVG(m, s)}</div>`).join(""); }
   catch { host.innerHTML = `<div class="muted">Facader kunne ikke tegnes for denne model.</div>`; }
 }
 
@@ -653,6 +671,15 @@ async function draw3d(m) {
       fl.rotation.x = -Math.PI / 2; fl.position.set((r.bbox.x0 + r.bbox.x1) / 2, 6, -(r.bbox.y0 + r.bbox.y1) / 2); fl.receiveShadow = true; scene.add(fl);
     }
   } catch { addMesh(geomFrom(facesToPos(meshExt, "slab")), mat(MAT.slab), false); }
+  // Møbler og inventar som enkle klodser (højde fra kataloget)
+  for (const t of m.items || []) {
+    const c = ITEMS[t.type]; if (!c) continue;
+    const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : c.h;
+    const o = new THREE.Mesh(new THREE.BoxGeometry(t.w, h, t.d), mat(c.color, { roughness: 0.8 }));
+    o.position.set(t.x, h / 2 + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; o.castShadow = true; o.receiveShadow = true; if (t.type !== "trappe") scene.add(o);
+    if (t.type === "trappe") { const n = 10; for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(t.w, 40, t.d / n), mat(0xb08a5e)); const along = -t.d / 2 + (i + 0.5) * t.d / n; st.position.set(t.x + (q ? along : 0), 260 * (i + 1), -t.y - (q ? 0 : along)); st.rotation.y = o.rotation.y; scene.add(st); } }
+    void q;
+  }
   // Tag med tykkelse: tagflade, underside (udhæng) og sternbræt rundt om
   const roofParts = [];
   {
@@ -719,7 +746,17 @@ async function draw3d(m) {
   const fitD = R * 1.9 * Math.max(1, (H / W) * 0.95);
   let az = -0.75, el = 0.55, dist = fitD, tx = cx, ty = (m.wallHeight || 2600) * 0.6, tz = cz;
   const render = () => renderer.render(scene, cam);
+  // Loft (kun synligt når du går rundt indenfor)
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1 }));
+  ceiling.rotation.x = Math.PI / 2; ceiling.position.set(cx, (m.wallHeight || 2600) - 5, cz); ceiling.visible = false; scene.add(ceiling);
+  // Gå-rundt: kamera i øjenhøjde (1,65 m), træk for at se dig om, pile/hjul/knib for at gå
+  let walk = false, wx = cx, wz = cz, yaw = 0, pitch = 0;
   const update = () => {
+    if (walk) {
+      pitch = Math.max(-1.2, Math.min(1.2, pitch));
+      cam.position.set(wx, 1650, wz); cam.lookAt(wx + Math.cos(yaw) * Math.cos(pitch), 1650 + Math.sin(pitch), wz + Math.sin(yaw) * Math.cos(pitch));
+      render(); return;
+    }
     el = Math.max(0.03, Math.min(Math.PI / 2 - 0.001, el));
     cam.position.set(tx + Math.cos(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, tz + Math.sin(az) * Math.cos(el) * dist);
     cam.lookAt(tx, ty, tz); render();
@@ -734,11 +771,13 @@ async function draw3d(m) {
     const pts = [...ptrs.values()];
     if (pts.length === 1) {
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
-      if (prev.b === 2 || e.shiftKey) pan(dx, dy); else { az += dx * 0.008; el += dy * 0.008; }
+      if (walk) { yaw += dx * 0.006; pitch -= dy * 0.006; }
+      else if (prev.b === 2 || e.shiftKey) pan(dx, dy); else { az += dx * 0.008; el += dy * 0.008; }
       update();
     } else if (pts.length === 2) {
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), c = [(pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2];
-      if (last) { dist = Math.max(R * 0.25, Math.min(R * 8, dist * last.d / Math.max(10, d))); pan(c[0] - last.c[0], c[1] - last.c[1]); }
+      if (last && walk) step((d - last.d) * 12, 0);
+      else if (last) { dist = Math.max(R * 0.25, Math.min(R * 8, dist * last.d / Math.max(10, d))); pan(c[0] - last.c[0], c[1] - last.c[1]); }
       last = { d, c }; update();
     }
   });
@@ -748,7 +787,8 @@ async function draw3d(m) {
   };
   const end = (e) => { ptrs.delete(e.pointerId); last = null; };
   cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
-  cv.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.max(R * 0.25, Math.min(R * 8, dist * (1 + e.deltaY * 0.0012))); update(); }, { passive: false });
+  const step = (fw, side) => { wx += Math.cos(yaw) * fw - Math.sin(yaw) * side; wz += Math.sin(yaw) * fw + Math.cos(yaw) * side; update(); };
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); if (walk) return step(-e.deltaY * 4, 0); dist = Math.max(R * 0.25, Math.min(R * 8, dist * (1 + e.deltaY * 0.0012))); update(); }, { passive: false });
   const ro = new ResizeObserver(() => { const w2 = host.clientWidth, h2 = host.clientHeight; if (!w2 || !h2) return; renderer.setSize(w2, h2); cam.aspect = w2 / h2; cam.updateProjectionMatrix(); render(); });
   ro.observe(host);
   const top = (m.wallHeight || 2600) + Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180) * Math.min(b.w, b.d) / 2 + 600;
@@ -757,6 +797,7 @@ async function draw3d(m) {
     renderer,
     cut(f) { clip.constant = f >= 0.999 ? 1e9 : Math.max(200, f * top); render(); },
     action(v, btn) {
+      if (["iso", "top", "front", "side"].includes(v) && walk) { walk = false; ceiling.visible = false; $("#v3dWrap").classList.remove("walking"); document.querySelector('[data-v="walk"]')?.setAttribute("aria-pressed", "false"); }
       if (v === "iso") { az = -0.75; el = 0.55; dist = fitD; tx = cx; tz = cz; }
       if (v === "top") { el = Math.PI / 2 - 0.002; az = -Math.PI / 2; dist = R * 2.2; tx = cx; tz = cz; }
       if (v === "front") { az = Math.PI / 2; el = 0.08; dist = fitD; tx = cx; tz = cz; }
@@ -769,6 +810,11 @@ async function draw3d(m) {
         else if (sec.axis === "x") { vclip.normal.set(-1, 0, 0); vclip.constant = b.minX + b.w * f; az = 0; el = 0.25; }
         else { vclip.normal.set(0, 0, -1); vclip.constant = -(b.minY + b.d * f); az = -Math.PI / 2; el = 0.25; }
       }
+      if (v === "walk") {
+        walk = !walk; btn.setAttribute("aria-pressed", String(walk)); $("#v3dWrap").classList.toggle("walking", walk); ceiling.visible = walk;
+        if (walk) { const rs = (() => { try { return detectRooms(m, 100); } catch { return []; } })(), r = rs[0]; wx = r ? (r.bbox.x0 + r.bbox.x1) / 2 : cx; wz = r ? -(r.bbox.y0 + r.bbox.y1) / 2 : cz; yaw = 0; pitch = 0; }
+      }
+      if (v === "fw") step(600, 0); if (v === "bw") step(-600, 0); if (v === "tl") { yaw -= 0.35; } if (v === "tr") { yaw += 0.35; }
       if (v === "full") { const wrap = $("#v3dWrap"); const on = !wrap.classList.contains("v3d-full"); wrap.classList.toggle("v3d-full", on); document.body.classList.toggle("pe-lock", on); }
       update();
     },

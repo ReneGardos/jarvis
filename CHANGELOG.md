@@ -1,5 +1,14 @@
 # Changelog
 
+## CAD 2.2 – møbler med træk-og-slip, rigtige facader, materialer og pris, gå rundt i 3D (app v119)
+
+- **Møbler og inventar:** nyt værktøj "Møbler" med 20 elementer (senge, sofa, køkken, ø, toilet, bruser, badekar, vaskemaskine, garderobe, skrivebord, trappe …). Træk dem ind fra listen eller tryk og placér; træk for at flytte, R eller "Drej 90°" for at dreje, ret bredde/dybde, Delete sletter. "Møblér automatisk" møblerer alle rum ud fra deres navne. Møblerne kommer med på tegningsarket og i 3D.
+- **Facader som på et projekt:** murværk med skifter (eller træ/puds efter konstruktionen), sokkel, terræn, vinduer med karm, rammer, glas og sålbænk, døre, tag med tagsten, udhæng, tagrende og nedløb, koter og mål. Hent som SVG eller print.
+- **Materialer og pris:** mængder ud fra tegningen og konstruktionen (mursten, isolering, gips, tagsten, lægter, spær, beton, vinduer, døre …) med spild, vejledende priser du selv kan rette, total ekskl./inkl. moms og CSV.
+- **Gå rundt i 3D:** "Gå ind" sætter kameraet i øjenhøjde i et rum; træk for at se dig om, pilene/hjulet/knib for at gå.
+- Rettet: Tegning-siden kunne blive bredere end skærmen på mobil.
+- Tests: 4 nye (møbler, automatisk møblering, facader for alle tagtyper, materialeudtræk).
+
 ## CAD 2.1 – tegningsark, snit på langs og tværs, 3D med lag (app v118)
 
 - **Plantegning som et rigtigt tegningsark (1:100):** rum findes automatisk ud fra væggene og får navn og areal (også når du flytter en væg), tre målkæder på hver facade (åbninger, indervægge, ydermål), snitlinjer A og B, nordpil, målestok og titelfelt. Print i A3 eller hent som SVG i ægte 1:100. Rumliste som CSV.
