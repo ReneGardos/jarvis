@@ -99,6 +99,8 @@ export const jobs = {
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
   run: (id) => api(`/api/jobs/${id}/run`, { method: "POST" }),
   resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
+  assign: (id, customAgentId) => api(`/api/jobs/${id}/assign`, { method: "POST", body: { custom_agent_id: customAgentId } }),
+  forAgent: (customAgentId) => api(`/api/jobs?custom_agent_id=${customAgentId}`),
 };
 export const customAgents = {
   list: () => api("/api/custom-agents"),

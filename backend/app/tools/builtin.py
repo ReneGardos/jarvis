@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -338,7 +338,7 @@ async def _team_delegate(ctx: ToolContext, a: dict):
     if me and me == m.id:
         return {"error": "Du kan ikke uddelegere til dig selv"}
     lim = await jobs.limits_for(ctx.db, m.base_agent)
-    entry = {"to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}", "depth": depth, **({"from_agent": me} if me else {})}
+    entry = {"at": datetime.now(timezone.utc).isoformat(), "to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}", "depth": depth, **({"from_agent": me} if me else {})}
     j = Job(goal=goal[:8000], agent=m.base_agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts, qa=lim.qa, steps=[],
             log=[entry], pending_approvals=[], custom_agent_id=m.id, guidance=[], guidance_applied=0)
     ctx.db.add(j)

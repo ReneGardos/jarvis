@@ -108,3 +108,33 @@ def budget_state(spent: float, budget: float) -> dict:
         return {"budget_dkk": 0, "spent_dkk": round(spent, 2), "pct": None, "stop": False}
     pct = round(spent / budget * 100, 1)
     return {"budget_dkk": budget, "spent_dkk": round(spent, 2), "pct": pct, "stop": spent >= budget}
+
+
+def member_stats(jobs: list) -> dict:
+    """Nøgletal for én agent ud fra dens opgaver (objekter med status, started_at, finished_at). Ren funktion."""
+    done = [j for j in jobs if j.status == "succeeded"]
+    ended = [j for j in jobs if j.status in ("succeeded", "failed", "review_failed", "timed_out", "cancelled")]
+    durs = [(j.finished_at - j.started_at).total_seconds() for j in ended if j.started_at and j.finished_at]
+    return {"total": len(jobs), "done": len(done),
+            "success_rate": round(len(done) / len(ended), 2) if ended else None,
+            "avg_seconds": round(sum(durs) / len(durs)) if durs else None,
+            "active": sum(1 for j in jobs if j.status in ("queued", "running", "reviewing", "waiting_approval")),
+            "waiting": sum(1 for j in jobs if j.status == "waiting_approval")}
+
+
+def activity(rows: list[tuple]) -> list[dict]:
+    """Seneste hændelser på tværs af teamet: (agentnavn, job-id, mål, log) → nyeste først. Ren funktion."""
+    out = []
+    for name, jid, goal, log in rows:
+        for e in log or []:
+            out.append({"member": name, "job": jid, "goal": (goal or "")[:100], "to": e.get("to"), "note": e.get("note", ""), "at": e.get("at")})
+    return sorted(out, key=lambda e: (e["at"] or "", e["job"]), reverse=True)
+
+
+def team_totals(members: list[dict]) -> dict:
+    t = {"agents": len(members), "active": 0, "waiting": 0, "done": 0, "spent_dkk": 0.0}
+    for m in members:
+        s = m.get("stats") or {}
+        t["active"] += s.get("active", 0); t["waiting"] += s.get("waiting", 0); t["done"] += s.get("done", 0)
+        t["spent_dkk"] = round(t["spent_dkk"] + (m.get("budget") or {}).get("spent_dkk", 0), 2)
+    return t

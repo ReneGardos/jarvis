@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.5 – Agenterne arbejder sammen (app v79)
+## 4.7 – Agenterne arbejder sammen (app v81)
 
 - **Kolleger spørger hinanden:** med `team_ask` kan en agent spørge op til 4 kolleger på én gang. De arbejder parallelt, hver med deres egne værktøjer og deres egen frihed, og svarer straks tilbage. Det er samme mønster som Claudes underagenter.
 - **Rapporter går tilbage:** når en uddelegeret opgave er færdig, får den, der gav opgaven, rapporten og arbejder videre. Der er værn mod lange kæder (højst 3 led), og en agent kan ikke uddelegere til sig selv.
@@ -8,6 +8,27 @@
 - **Agenterne kender firmaet:** hver agent får at vide, hvem den er, hvem dens leder og kolleger er, og hvad der står på tavlen. Den får også en fast arbejdsmetode: forstå målet, hent fakta, gør arbejdet færdigt, spørg kolleger, tjek resultatet og rapportér. Firma-agenterne kan tage op til 10 trin.
 - **Agent-HQ:** grafen "Firmaets puls" viser opgaver pr. dag i 14 dage, og "▶ Start morgenmøde" lader direktøren samle status, beslutte og uddelegere. Tryk på en agent for at åbne dens panel med profil og autonomi, give en opgave og følge hvert trin live, styre undervejs og se historik og tavle-indlæg.
 - **Tests:** en ny end-to-end-test mod Postgres viser hele kæden: direktøren spørger bogholderen, der henter rigtige tal fra Firma, skriver en beslutning på tavlen og uddelegerer. Bogholderen løser opgaven, og rapporten går tilbage til direktøren. Der er også nye app-tests og en browsertest af morgenmøde og agent-panel.
+## 4.6 – Kortbibliotek på forsiden (app v80)
+
+- **+ Tilføj kort:** Et galleri med 29 korttyper i fem kategorier, med søgning: *Fra nettet* (vejr, luftkvalitet og pollen, elpris time for time, valutakurser, krypto, tech-nyheder, dagens Wikipedia-artikel, nyt om et emne), *Dine projekter* (GitHub-repo med byggestatus, commits og issues; Mac-status; ulæst mail; kode- og CAD-projekter), *Analyser* (omsætning pr. måned, største kunder, ugens vagter, løste opgaver, agenternes træfsikkerhed, Jarvis-analyse), *Værktøjer* (ur, nedtælling, helligdage, hurtig note, fokus-timer) og *Byg selv* (data fra et åbent JSON-API som tal, liste eller graf).
+- **Beskriv dit eget kort:** Skriv hvad du vil se, og Jarvis vælger og udfylder den rigtige korttype. Passer ingen type, laves et analysekort, der svarer på præcis det, du bad om.
+- **Chatten laver kort:** `widget_create` kan nu lave alle korttyper med opsætning (fx et GitHub-kort for et bestemt repo eller et analysekort over opgaver, firma, agenter, hukommelse, GitHub og nettet).
+- Net-kort caches og opdaterer sig selv (hver korttype har sin egen friskhed), har en ↻-knap og viser seneste data med en besked, hvis kilden fejler. Kort kan redigeres (✎) og slettes (🗑) under Tilpas.
+- Nye moduler: `lite/widget-lib.js` (kortene, rene parsere) og `lite/widget-ui.js` (hentning, galleri, AI-designer). 10 nye tests.
+
+## 4.5 – Team og Manager på niveau med server-agenterne (app v79)
+
+- **Team (Agenter → Team):** nøgletal øverst (agenter, i gang, venter på dig, løst og forbrug denne måned) og tre visninger:
+  - **Organisation:** organisationsdiagrammet med succesrate, aktive opgaver og budget pr. agent. Træk et kort over på et andet for at skifte leder (som før).
+  - **Opgavetavle:** kanban med I kø, Arbejder, Venter på dig, Færdig og Fejlet. Træk en opgave fra "I kø" over på en anden agent for at flytte den (`POST /api/jobs/{id}/assign`, kun opgaver i kø, budgettet tjekkes).
+  - **Aktivitet:** hvad hver agent har gjort, nyeste først.
+- **Agentpanel:** klik "Åbn" for nøgletal (opgaver, succes, gns. tid, budget), en opgaveformular med "Start nu" og "Sæt i kø" (i stedet for en pop-up) og "Tjek ind nu", der kører præcis det samme som det faste tjek-ind. Agentens opgaver kan foldes ud med hele forløbet fra server-agenterne: plan, sporing, styring undervejs, godkendelser, kvalitetstjek, forbrug, Annullér/Prøv igen/Fortsæt.
+- Teamet opdaterer sig selv hvert 5. sekund, mens noget arbejder (pause mens du skriver eller har en opgave åben). Godkendelser, der venter, vises som badge.
+- **Manager (Agenter → Manager):** ny side. Start opgaver direkte (de gemmes også i samtalen "Manager-opgaver"), følg dem live, og se historik med svar, "Kør igen", "Åbn i chat" og "Fjern". Nøgletal: antal, andel løst helt, gns. tid og specialister brugt, samt mest brugte værktøjer.
+- **Manager-indstillinger:** højst antal trin (2–10), værktøjskald pr. trin (1–8), rettelsesrunder (0–2), kvalitetstjek til/fra og hvad den må uden at spørge (læse / oprette / ændre). Eksterne handlinger kræver altid godkendelse – det kan ikke slås fra.
+- Server: `GET /api/jobs?custom_agent_id=…&team=1`, `/api/team` giver nu nøgletal pr. agent, opgavetavle, aktivitet og totaler. Tidsstempler på log-linjer fra uddelegering.
+- Rettet: en løs `=======` i style.css slog `.plan-box`-reglen fra. Agent-fanerne kan rulles på smal skærm.
+- Tests: 202 app-tests (8 nye), nye backend-tests for nøgletal og flyt opgave. Browsertest af Team (organisation, panel, tavle med træk-og-slip, aktivitet) og Manager-siden på mobil og computer.
 
 ## 4.4 – Agent-virksomhed, regninger, e-Boks og SMS (app v77)
 
