@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.13 – Agenter som en rigtig agent-app på telefonen (app v96)
+
+- **Opgaver som tråde.** Hver opgave har agentens ikon og viser live, hvad den laver lige nu, fx "Hentede tal fra Firma…". En lysende streg i bunden viser, at den arbejder. Rækkefølgen er: I gang, Venter på dig, Forslag og Tidligere.
+- **Opgaven i fuld skærm** som en samtale. Din opgave står øverst. Derunder kommer agentens plan som en tjekliste, der bliver krydset af, og hvert trin på en tidslinje. Til sidst kommer resultatet. Du kan godkende direkte i tråden.
+- Nederst kan du **rette kursen**, mens agenten arbejder, eller **følge op**, når den er færdig. Det sidste starter en ny opgave, der kender den forrige.
+- **Skrivefelt i bunden** som i ChatGPT og Claude. I hvile er det én linje. Trykker du i det, kommer forslag frem og en "Til"-vælger, så du kan sende til direktøren eller direkte til en agent.
+- Tre faner: **Opgaver · Team · Tavle**. "Venter på dit ja" ligger øverst under Opgaver, og mærket ved overskriften fører derhen. Under Team kan du se rytmen: grafen og næste tjek-ind.
+- **Responsivt:** Toplinjen gjorde siden bredere end skærmen på smalle telefoner, så knappen til højre blev skåret af. Det er rettet i hele appen. Forslagene ligger i en vandret karrusel, der ikke flyder ud. Testet ved 360, 390, 412 og 1280 px.
+- Værktøjsnavne uden dansk tekst vises ikke længere rå, fx "mail_draft" → "Skrev udkast til mail".
+
+## Tale 5.1 – virker overalt i appen, lytter med det samme og kan finde ting frem (app v95)
+
+- **Første rigtige fejlrapport fra iPhonen (iOS 18.7, hjemmeskærms-app) viste:** mikrofonen gav ren stilhed (0 KB), og oplæsningen startede aldrig. Årsagen var mine egne ændringer i 4.7.1–4.10: lyd-motoren blev oprettet før mikrofonen, og iPhones lyd-session blev sat i hånden. Begge dele er fjernet. Mikrofonen bedes nu om helt almindeligt, lyd-motoren oprettes bagefter, og optageren leverer lyd i små bidder.
+- **Lytter med det samme:** et tryk åbner mikrofonen i selve trykket. Dagens overblik læses kun op ved første tryk om dagen (eller når du siger "dagens overblik"), ikke hver gang.
+- **Virker overalt i appen:** mikrofon-knappen i menuen starter samtalen på den side, du står på. En lille bjælke over menuen viser, hvad Jarvis hører og svarer. Samtalen fortsætter, når du skifter side.
+- **Find ting frem:** "åbn fakturaer", "vis mine opgaver", "gå til regningerne", "find Byg ApS frem", "find Mette", "find opgaven gips" åbner siden med det samme uden AI. For kunder læses adresse, telefon, åbne fakturaer og næste besøg op.
+- **Handlinger i AI'ens svar:** det sikre (åbn side, find, vis, søg) udføres nu også i talefunktionen. Alt, der ændrer eller sender noget, skal stadig godkendes i chatten.
+- Tests: 241 app-tests. Browsertest: mikrofonen bedes om 5 ms efter trykket fra forsiden, "Find Byg ApS frem" åbner Firma, "åbn opgaver" åbner Opgaver, og samtalen kører videre.
+
 ## 4.12 – Agenter samlet ét sted, bygget til telefonen (app v94)
 
 - **Ét sted til agenterne.** Fanen Agenter åbner Agent-HQ med fire faste faner: **I dag · Team · Opgaver · Tavle**. Fanerne bliver hængende øverst, når du scroller. Før var agenterne spredt på fem steder (Agent-HQ, På enheden, På serveren, Team og Manager), og Team fandtes to gange.
