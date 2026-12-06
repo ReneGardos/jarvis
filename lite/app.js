@@ -740,6 +740,11 @@ function renderChat() {
   toBottom(true);
   requestAnimationFrame(() => { if (stick) toBottom(true); });
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
+  // iPhone: hold fast i bunden, mens chatten vokser de første sekunder (billeder, skrift, beregnerkort, sideskift-animation)
+  if ("ResizeObserver" in window) {
+    const ro = new ResizeObserver(() => { if (stick && document.body.contains(chat)) toBottom(true); });
+    ro.observe(chat); setTimeout(() => ro.disconnect(), 2500);
+  }
   chat.querySelectorAll("img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }); });
 }
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
