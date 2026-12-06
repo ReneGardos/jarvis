@@ -7,6 +7,17 @@
 - Kan den naturlige stemme ikke hentes, siger appen det nu tydeligt (besked på skærmen) i stedet for stille at skifte til robotstemmen.
 - Stop-knappen stopper også serverens stemme.
 - Server: `GET /api/tts` er en selvtest, der kun svarer med status (ingen lyd, ingen nøgle, højst 4 gange i timen).
+## 4.14 – Agenter: Chat og Firma hver for sig (app v102)
+
+- **Agenter er delt i to:** **Chat** og **Firma**. Du skifter øverst, og appen husker dit valg.
+- **Chat:** Skriv med en agent, ligesom du skriver med Claude. Agenten søger på nettet, læser mails, kalender og dokumenter, spørger firmaets agenter og skriver udkast. Mens den arbejder, ser du planen og hvert trin. Når den er færdig, foldes trinene sammen til "Arbejdede i 4 trin", og svaret står tydeligt med tabeller og overskrifter.
+  - Agenten husker samtalen, så du kan svare: "send den til nr. 2".
+  - Stop-knap, mens den arbejder. Skriver du imens, retter du kursen.
+  - Godkend og Afvis direkte i svaret. Kopiér og Prøv igen under hvert svar.
+  - Vælg agent: **Auto** (vælger selv), Jarvis-agent, Research, Kode, Browser, Din Mac, Dokumenter, Planlægning, Økonomi, Marketing, Forretning – eller en af firmaets agenter.
+  - Tidligere samtaler (I dag / I går / Tidligere) og Ny samtale øverst til højre. Samtalerne gemmes på enheden.
+- **Ny server-agent "Jarvis-agent"** til chatten. Den har den bredeste værktøjskasse: nettet, browser, hukommelse, dokumenter, mail, kalender, opgaver, firmaets tal, regninger, e-Boks, SMS og kollegerne. Den har op til 12 trin. Alt der sendes, købes eller slettes følger stadig dine regler for godkendelse.
+- **Firma:** virksomhedens agenter med Opgaver · Team · Tavle som i 4.13.
 ## 5.1.1 – Sidemenuen kan skjules, og du kan tale med Jarvis fra kernen overalt (app v101)
 
 - **Ét Agent-HQ i sidemenuen:** "Agenter" og "Agent-HQ" var to punkter til samme side. Nu er der kun Agent-HQ.

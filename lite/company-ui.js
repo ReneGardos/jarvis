@@ -4,7 +4,9 @@ import { $, $$, esc, state, toast } from "./core.js";
 import { api, approvals, customAgents, isConnected, jobs, mode as modeApi, MODES } from "./account.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, groupAgents, lastLine, localSignals, sparkBars, statusLine, stepText, suggestHires, suggestions, upcoming } from "./company.js";
 import { md } from "./md.js";
+import { mountAgentChat, newChat, openHistory } from "./agent-chat-ui.js";
 
+let area = (() => { try { return localStorage.getItem("jarvis_agent_area") || "chat"; } catch { return "chat"; } })();
 let host = null, nav = null, data = null, tab = "tasks", timer = null, drawer = null, sheet = null, jobList = null;
 const ago = (t) => { if (!t) return ""; const s = (Date.now() - new Date(t).getTime()) / 1000; return s < 60 ? "nu" : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} t` : `${Math.round(s / 86400)} d`; };
 const since = (t) => { const a = ago(t); return a === "nu" ? "lige nu" : `for ${a} siden`; };
@@ -28,10 +30,10 @@ export async function renderCompany(mount, { go } = {}) {
     if (e.status === 404) return offline("Serveren er ikke opdateret til Agent-HQ endnu.");
     host.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return;
   }
-  draw(); loadJobs();
+  draw(); if (area === "firma") loadJobs();
   timer = setInterval(async () => {
     if (!host?.isConnected || !document.querySelector(".hq")) return clearInterval(timer);
-    if (document.hidden || host.querySelector("input:focus, textarea:focus, select:focus")) return;
+    if (area === "chat" || document.hidden || host.querySelector("input:focus, textarea:focus, select:focus")) return;
     try { data = await api("/api/company"); jobList = await jobs.list(); draw(); } catch {}
   }, 15000);
 }
@@ -52,15 +54,33 @@ const agentById = (id) => data?.agents.find((a) => a.id === id);
 const agentOf = (j) => agentById(j.custom_agent_id) || { name: j.agent_name || j.agent || "Agent", icon: "🤖" };
 const boss = () => data?.agents.find((x) => x.department === "direktor") || data?.agents[0];
 
+const SW = () => `<div class="ac-switch" role="tablist" aria-label="Agenter">${[["chat", "Chat", "Skriv med en agent"], ["firma", "Firma", "Virksomhedens agenter"]].map(([k, n, d]) =>
+  `<button role="tab" aria-selected="${area === k}" class="${area === k ? "on" : ""}" data-area="${k}" type="button" title="${d}">${n}</button>`).join("")}</div>`;
+function wireSwitch() {
+  host.querySelectorAll("[data-area]").forEach((b) => b.onclick = () => { if (area === b.dataset.area) return; area = b.dataset.area; try { localStorage.setItem("jarvis_agent_area", area); } catch {} draw(); if (area === "firma") loadJobs(); });
+}
+
+function drawChat() {
+  host.innerHTML = `<section class="hq ax ac-wrap"><h2 class="visually-hidden">Agenter</h2>
+    <header class="ax-head">${SW()}<div class="ac-tools"><button class="iconbtn" id="acHist" type="button" aria-label="Tidligere samtaler" title="Tidligere samtaler"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="iconbtn" id="acNew" type="button" aria-label="Ny samtale" title="Ny samtale"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20h8M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></header>
+    <div id="acMount"></div></section>`;
+  wireSwitch();
+  host.querySelector("#acHist").onclick = openHistory;
+  host.querySelector("#acNew").onclick = newChat;
+  mountAgentChat(host.querySelector("#acMount"), { agents: data?.agents || [] });
+}
+
 function draw() {
   const d = data;
+  if (area === "chat") return drawChat();
   if (!d.agents.length) return drawEmpty(d);
   const busy = d.kpi?.busy || 0, wait = d.approvals.length;
   const pill = wait ? `<button class="ax-pill warn" id="axWait" type="button"><i></i>${wait} venter på dig</button>` : busy ? `<span class="ax-pill live"><i></i>${busy} arbejder</span>` : `<span class="ax-pill"><i></i>${d.agents.length} agenter klar</span>`;
   const keep = host.querySelector("#hqCmdIn")?.value || "";
   host.innerHTML = `<section class="hq ax">
-    <header class="ax-head"><div class="ax-title"><h2>Agenter</h2>${pill}</div>
-      <button class="iconbtn ax-gear" id="hqSet" type="button" aria-label="Indstillinger">⚙︎</button></header>
+    <h2 class="visually-hidden">Agenter – firmaet</h2>
+    <header class="ax-head">${SW()}<div class="ac-tools">${pill}<button class="iconbtn ax-gear" id="hqSet" type="button" aria-label="Indstillinger">⚙︎</button></div></header>
     <div class="ax-tabs" role="tablist">${[["tasks", "Opgaver"], ["team", "Team"], ["board", "Tavle"]].map(([k, n]) =>
       `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}" data-tab2="${k}" type="button">${n}</button>`).join("")}</div>
     <div class="hq-body">${tab === "tasks" && wait ? `<section class="ax-appr" id="axAppr" aria-label="Venter på dit ja">${d.approvals.slice(0, 5).map(apprItem).join("")}</section>` : ""}${tab === "team" ? teamHtml(d) : tab === "board" ? boardHtml(d) : tasksHtml(d)}</div>
@@ -82,12 +102,13 @@ function composer(val = "") {
 }
 
 function drawEmpty() {
-  host.innerHTML = `<section class="hq ax"><header class="ax-head"><h2>Agenter</h2></header>
+  host.innerHTML = `<section class="hq ax"><header class="ax-head">${SW()}</header>
     <div class="ax-hero"><h3>Ansæt dit agent-firma</h3>
       <p>${DEPARTMENTS.length} poster fra direktør og bogholder til kundeservice og din personlige sekretær. De starter forsigtigt: de foreslår, og du godkender. Du kan give dem mere frihed, når du stoler på dem.</p>
       <div class="hq-roster-preview">${DEPARTMENTS.map((x) => `<span title="${esc(x.name)}">${x.icon}</span>`).join("")}</div>
       <button class="btn" id="hqHireAll" type="button">Ansæt alle ${DEPARTMENTS.length}</button></div></section>`;
   $("#hqHireAll", host).onclick = () => hire([]);
+  wireSwitch();
 }
 
 function tasksHtml(d) {
@@ -162,7 +183,7 @@ function boardItem(p) {
 
 async function loadJobs() {
   try { jobList = await jobs.list(); } catch (e) { jobList = jobList || []; }
-  if (tab === "tasks" && host?.isConnected && document.querySelector(".hq") && !host.querySelector("input:focus, textarea:focus, select:focus")) draw();
+  if (area === "firma" && tab === "tasks" && host?.isConnected && document.querySelector(".hq") && !host.querySelector("input:focus, textarea:focus, select:focus")) draw();
 }
 
 /** Indstillinger som ark: firma, AI-model og de avancerede visninger – samlet ét sted. */
@@ -237,6 +258,7 @@ async function decide(id, ok, btn) {
 function grow(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 150) + "px"; }
 
 function wire() {
+  wireSwitch();
   wireSignals(data.signals || []);
   $$("[data-tab2]", host).forEach((b) => b.onclick = () => { tab = b.dataset.tab2; draw(); });
   $("#hqSet", host)?.addEventListener("click", openSettings);

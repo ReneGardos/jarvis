@@ -44,6 +44,8 @@ def test_catalog_covers_every_post_and_uses_real_agents_and_tools():
     for k in ("direktor", "salg", "marketing", "kundeservice", "bogholder", "drift", "hr", "jura", "it", "sekretaer"):
         assert k in C.BY_KEY
     assert not AGENTS["secretary"].routable and AGENTS["personal"].routable
+    a = AGENTS["assistant"]                 # chattens generelle agent: bred værktøjskasse + team
+    assert not a.routable and a.max_steps >= 12 and {"web_search", "mail_send", "team_ask", "business_overview"} <= set(a.tools)
 
 
 def test_contacts_are_normalized_for_the_autonomy_guard():
