@@ -1,0 +1,325 @@
+// Plantegning som et rigtigt tegningsark: rum med navn og areal (fundet ud fra væggene), målkæder på alle facader
+// (åbninger, indervægge, samlet mål), snitlinjer, nordpil, målestok og titelfelt – til skærm og print i 1:100.
+// Rene funktioner (testes i node). Mål i mm, y opad.
+import { bounds, plan2d, wallGeom } from "./cad.js";
+import { planLayers } from "./cad-build.js";
+import { symbolSVG } from "./cad-items.js";
+
+export function detectRooms(m, cell = 50) {
+  const ws = (m.walls || []).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 1);
+  if (!ws.length) return [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const w of ws) { minX = Math.min(minX, w.x1, w.x2); minY = Math.min(minY, w.y1, w.y2); maxX = Math.max(maxX, w.x1, w.x2); maxY = Math.max(maxY, w.y1, w.y2); }
+  const pad = 600; minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+  let c = cell; while (((maxX - minX) / c) * ((maxY - minY) / c) > 600000) c *= 2;
+  const nx = Math.ceil((maxX - minX) / c), ny = Math.ceil((maxY - minY) / c);
+  const grid = new Uint8Array(nx * ny); // 0 fri, 1 væg, 2 ude, 3+ rum
+  for (const w of ws) {
+    const t = (w.thickness || (w.type === "ext" ? 300 : 108)) / 2;
+    const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), ux = (w.x2 - w.x1) / len, uy = (w.y2 - w.y1) / len;
+    const ax = Math.min(w.x1, w.x2) - t, bx = Math.max(w.x1, w.x2) + t, ay = Math.min(w.y1, w.y2) - t, by = Math.max(w.y1, w.y2) + t;
+    for (let j = Math.max(0, Math.floor((ay - minY) / c)); j <= Math.min(ny - 1, Math.ceil((by - minY) / c)); j++)
+      for (let i = Math.max(0, Math.floor((ax - minX) / c)); i <= Math.min(nx - 1, Math.ceil((bx - minX) / c)); i++) {
+        const px = minX + (i + 0.5) * c - w.x1, py = minY + (j + 0.5) * c - w.y1;
+        const along = px * ux + py * uy, across = -px * uy + py * ux;
+        if (along >= -t && along <= len + t && Math.abs(across) <= t + c * 0.5) grid[j * nx + i] = 1;
+      }
+  }
+  const fill = (start, val) => {
+    const stack = [start]; let n = 0, sx = 0, sy = 0, bx0 = nx, by0 = ny, bx1 = 0, by1 = 0;
+    grid[start] = val;
+    while (stack.length) {
+      const k = stack.pop(), i = k % nx, j = (k - i) / nx; n++; sx += i; sy += j;
+      if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j;
+      for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1])
+        if (q >= 0 && grid[q] === 0) { grid[q] = val; stack.push(q); }
+    }
+    return { n, sx, sy, bx0, by0, bx1, by1 };
+  };
+  fill(0, 2);
+  const rooms = [];
+  let id = 3;
+  for (let k = 0; k < grid.length; k++) if (grid[k] === 0) {
+    const f = fill(k, Math.min(255, id++));
+    const area = (f.n * c * c) / 1e6;
+    if (area < 0.6) continue;
+    const toX = (i) => minX + (i + 0.5) * c, toY = (j) => minY + (j + 0.5) * c;
+    rooms.push({ area: Math.round(area * 10) / 10, x: toX(f.sx / f.n), y: toY(f.sy / f.n), cells: f.n, val: grid[k],
+      bbox: { x0: toX(f.bx0), y0: toY(f.by0), x1: toX(f.bx1), y1: toY(f.by1) }, _at: (x, y) => { const i = Math.floor((x - minX) / c), j = Math.floor((y - minY) / c); return i >= 0 && j >= 0 && i < nx && j < ny && grid[j * nx + i] === grid[k]; } });
+  }
+  // Navngiv rum ud fra tekster/rum i modellen
+  const named = [...(m.labels || []).map((l) => ({ x: l.x, y: l.y, text: l.text })), ...(m.rooms || []).map((r) => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: r.name, type: r.type }))];
+  for (const r of rooms) {
+    const hit = named.find((l) => r._at(l.x, l.y));
+    const bw = r.bbox.x1 - r.bbox.x0, bh = r.bbox.y1 - r.bbox.y0;
+    r.name = hit?.text || (Math.max(bw, bh) / Math.max(1, Math.min(bw, bh)) > 3 ? "Gang" : "Rum");
+    r.type = hit?.type || (m.rooms || []).find((q) => q.name === r.name)?.type || null;
+    if (hit) { r.lx = hit.x; r.ly = hit.y; }
+    else if (r._at(r.x, r.y)) { r.lx = r.x; r.ly = r.y; }
+    else { r.lx = (r.bbox.x0 + r.bbox.x1) / 2; r.ly = (r.bbox.y0 + r.bbox.y1) / 2; }
+    delete r._at; delete r.val;
+  }
+  return rooms.sort((a, b) => b.area - a.area);
+}
+
+// ---------------- Målkæder ----------------
+/** Ydre facadelinjer (ydersiden af ydervæggene). */
+export function outerBox(m) {
+  const ws = (m.walls || []).filter((w) => w.type !== "int");
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const w of ws.length ? ws : m.walls || []) {
+    const t = (w.thickness || 300) / 2;
+    minX = Math.min(minX, Math.min(w.x1, w.x2) - t); maxX = Math.max(maxX, Math.max(w.x1, w.x2) + t);
+    minY = Math.min(minY, Math.min(w.y1, w.y2) - t); maxY = Math.max(maxY, Math.max(w.y1, w.y2) + t);
+  }
+  return { minX, minY, maxX, maxY, w: maxX - minX, d: maxY - minY };
+}
+
+/**
+ * Tre målkæder pr. facade, som på en arkitekttegning: 1) åbninger (hulmål), 2) indervægge/rum, 3) samlet ydermål.
+ * Returnerer [{ side: "S"|"N"|"W"|"E", level: 1..3, pts: [koordinater langs facaden] }]. Akseparallelle vægge.
+ */
+export function dimChains(m) {
+  const ob = outerBox(m);
+  if (!isFinite(ob.w)) return [];
+  const out = [], tol = 50;
+  const sides = [
+    { side: "S", horiz: true, line: (w) => Math.abs(w.y1 - w.y2) < 1 && Math.abs(Math.min(w.y1, w.y2) - (ob.minY + (w.thickness || 300) / 2)) < tol },
+    { side: "N", horiz: true, line: (w) => Math.abs(w.y1 - w.y2) < 1 && Math.abs(w.y1 - (ob.maxY - (w.thickness || 300) / 2)) < tol },
+    { side: "W", horiz: false, line: (w) => Math.abs(w.x1 - w.x2) < 1 && Math.abs(w.x1 - (ob.minX + (w.thickness || 300) / 2)) < tol },
+    { side: "E", horiz: false, line: (w) => Math.abs(w.x1 - w.x2) < 1 && Math.abs(w.x1 - (ob.maxX - (w.thickness || 300) / 2)) < tol },
+  ];
+  const uniq = (a) => [...new Set(a.map((v) => Math.round(v)))].sort((x, y) => x - y);
+  for (const S of sides) {
+    const lo = S.horiz ? ob.minX : ob.minY, hi = S.horiz ? ob.maxX : ob.maxY;
+    const ext = (m.walls || []).filter((w) => w.type !== "int" && S.line(w));
+    if (!ext.length) continue;
+    // 1) åbninger
+    const op = [lo, hi];
+    for (const w of ext) {
+      let g; try { g = wallGeom(w); } catch { continue; }
+      for (const o of w.openings || []) {
+        const c = S.horiz ? w.x1 + g.ux * o.pos : w.y1 + g.uy * o.pos;
+        op.push(c - o.width / 2, c + o.width / 2);
+      }
+    }
+    if (op.length > 2) out.push({ side: S.side, level: 1, pts: uniq(op) });
+    // 2) indervægge der rammer facaden (begge sider af væggen)
+    const near = S.side === "S" ? ob.minY : S.side === "N" ? ob.maxY : S.side === "W" ? ob.minX : ob.maxX;
+    const inner = [lo, hi];
+    for (const w of m.walls || []) {
+      if (w.type !== "int") continue;
+      const vert = Math.abs(w.x1 - w.x2) < 1, hor = Math.abs(w.y1 - w.y2) < 1;
+      if (S.horiz && vert) { const end = Math.abs(Math.min(w.y1, w.y2) - near) < 900 || Math.abs(Math.max(w.y1, w.y2) - near) < 900; if (end) { const t = (w.thickness || 100) / 2; inner.push(w.x1 - t, w.x1 + t); } }
+      if (!S.horiz && hor) { const end = Math.abs(Math.min(w.x1, w.x2) - near) < 900 || Math.abs(Math.max(w.x1, w.x2) - near) < 900; if (end) { const t = (w.thickness || 100) / 2; inner.push(w.y1 - t, w.y1 + t); } }
+    }
+    // ydervæggens inderside
+    const tExt = (ext[0].thickness || 300);
+    inner.push(lo + tExt, hi - tExt);
+    if (inner.length > 2) out.push({ side: S.side, level: 2, pts: uniq(inner) });
+    out.push({ side: S.side, level: 3, pts: [Math.round(lo), Math.round(hi)] });
+  }
+  return out;
+}
+
+/** Linjer, flueben og tekster for målkæderne i modelkoordinater (bruges af editor og tegningsark). */
+export function dimGeometry(m, { gap = 450, first = 700 } = {}) {
+  const ob = outerBox(m), lines = [], ticks = [], texts = [];
+  for (const c of dimChains(m)) {
+    const off = first + (c.level - 1) * gap;
+    const at = c.side === "S" ? ob.minY - off : c.side === "N" ? ob.maxY + off : c.side === "W" ? ob.minX - off : ob.maxX + off;
+    const P = (v) => (c.side === "S" || c.side === "N" ? [v, at] : [at, v]);
+    lines.push([P(c.pts[0]), P(c.pts[c.pts.length - 1])]);
+    for (const v of c.pts) ticks.push(P(v));
+    for (let i = 1; i < c.pts.length; i++) {
+      const len = c.pts[i] - c.pts[i - 1];
+      if (len < 60) continue;
+      const mid = P((c.pts[i] + c.pts[i - 1]) / 2);
+      texts.push({ x: mid[0], y: mid[1], text: String(Math.round(len)), vertical: c.side === "W" || c.side === "E", side: c.side, len });
+    }
+  }
+  return { lines, ticks, texts };
+}
+
+// ---------------- Snitlinjer ----------------
+/** Snitlinjens to endepunkter i planen (ud over bygningen). sec = { axis: "x"|"y", frac }. */
+export function sectionLine(m, sec = {}) {
+  const b = bounds(m), ob = outerBox(m), f = Math.min(0.98, Math.max(0.02, sec.frac ?? 0.5)), ext = 1600;
+  if ((sec.axis || "x") === "x") { const x = b.minX + b.w * f; return [[x, ob.minY - ext], [x, ob.maxY + ext]]; }
+  const y = b.minY + b.d * f; return [[ob.minX - ext, y], [ob.maxX + ext, y]];
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const dk = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
+const roomTint = (n = "") => (/bad|toilet|wc|bryggers|vask/i.test(n) ? "#e7f0f7" : /stue|køkken|koekken|alrum|spise|ophold|kontor/i.test(n) ? "#fbf4e4" : /gang|entr|hall|depot|teknik|walk/i.test(n) ? "#f3f3f1" : "#f6f3ee");
+
+/**
+ * Tegningsark (SVG) i målestok 1:100 på papir: vægge med konstruktionslag, døre med slag, vinduer, rum med navn og m²,
+ * målkæder, snitlinjer, nordpil, målestok og titelfelt. width/height sættes i mm, så print i 100 % giver ægte 1:100.
+ */
+export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt", scale = 100, sections = [], date = new Date() } = {}) {
+  if (!m.walls?.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="4" y="20" font-size="6">Ingen vægge</text></svg>`;
+  const ob = outerBox(m), k = Math.max(1, Math.max(ob.w, ob.d) / 12000);
+  const fs = 190 * Math.max(0.9, k), lw = 12 * Math.max(0.9, k);
+  const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
+  const parts = [];
+  // Rum
+  const rooms = detectRooms(m, 50);
+  for (const r of rooms) parts.push(`<rect x="${(r.bbox.x0 - 25).toFixed(0)}" y="${Y(r.bbox.y1 + 25).toFixed(0)}" width="${(r.bbox.x1 - r.bbox.x0 + 50).toFixed(0)}" height="${(r.bbox.y1 - r.bbox.y0 + 50).toFixed(0)}" fill="${roomTint(r.name)}"/>`);
+  // Møbler og inventar
+  if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${m.items.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
+  // Vægge (massive stykker mellem åbninger)
+  for (const w of m.walls) {
+    let g; try { g = wallGeom(w); } catch { continue; }
+    const t = (w.thickness || 300) / 2, pt = (d, o) => [w.x1 + g.ux * d + g.nx * o, w.y1 + g.uy * d + g.ny * o];
+    const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
+    let cur = -t;
+    const seg = (a, b) => { if (b - a > 1) parts.push(`<polygon points="${[pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ")}" fill="${m.build ? "#fff" : w.type === "int" ? "#6b6f76" : "#1b1d21"}" stroke="#1b1d21" stroke-width="${lw * (w.type === "int" ? 0.9 : 1.4)}"/>`); };
+    for (const o of ops) { seg(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
+    seg(cur, g.len + t);
+  }
+  if (m.build) {
+    const L = planLayers(m);
+    for (const [a, b] of L.hatch) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#b07a5a" stroke-width="${lw * 0.6}"/>`);
+    for (const [a, b] of L.lines) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#1b1d21" stroke-width="${lw * 0.55}"/>`);
+    for (const z of L.zig) parts.push(`<polyline points="${z.map(P).join(" ")}" fill="none" stroke="#8a7a2a" stroke-width="${lw * 0.6}"/>`);
+  }
+  // Åbninger: karme, vinduesglas og dørslag
+  const L2 = plan2d(m);
+  for (const g of L2.openings) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1b1d21" stroke-width="${lw * 0.8}"/>`);
+  for (const g of L2.windows) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1f5f99" stroke-width="${lw * 0.9}"/>`);
+  for (const g of L2.doors) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1b1d21" stroke-width="${lw * 0.8}" ${g.length > 2 ? `stroke-dasharray="${lw * 3} ${lw * 2}"` : ""}/>`);
+  // Rumtekster
+  for (const r of rooms) {
+    const small = r.area < 4.5;
+    parts.push(`<text x="${r.lx.toFixed(0)}" y="${Y(r.ly).toFixed(0)}" text-anchor="middle" font-size="${(small ? fs * 0.8 : fs).toFixed(0)}" font-weight="600" fill="#1b1d21">${esc(r.name)}</text>`,
+      `<text x="${r.lx.toFixed(0)}" y="${(Y(r.ly) + fs * 1.15).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.78).toFixed(0)}" fill="#555">${dk(r.area)} m²</text>`);
+  }
+  // Målkæder
+  const D = dimGeometry(m, { gap: 520 * Math.max(0.9, k), first: 800 * Math.max(0.9, k) });
+  for (const [a, b] of D.lines) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>`);
+  const tk = 90 * Math.max(0.9, k);
+  for (const p of D.ticks) parts.push(`<line x1="${(p[0] - tk).toFixed(0)}" y1="${(Y(p[1]) + tk).toFixed(0)}" x2="${(p[0] + tk).toFixed(0)}" y2="${(Y(p[1]) - tk).toFixed(0)}" stroke="#222" stroke-width="${lw}"/>`);
+  for (const t of D.texts) {
+    const f2 = Math.min(fs * 0.62, Math.max(fs * 0.35, t.len / 4.2));
+    parts.push(t.vertical
+      ? `<text x="${(t.x - f2 * 0.35).toFixed(0)}" y="${Y(t.y).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(-90 ${(t.x - f2 * 0.35).toFixed(0)} ${Y(t.y).toFixed(0)})">${t.text}</text>`
+      : `<text x="${t.x.toFixed(0)}" y="${(Y(t.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle">${t.text}</text>`);
+  }
+  // Snitlinjer
+  const letters = ["A", "B", "C", "D"];
+  sections.forEach((sec, i) => {
+    const [a, b] = sectionLine(m, sec), L = letters[i] || "S";
+    parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#c2410c" stroke-width="${lw}" stroke-dasharray="${lw * 14} ${lw * 4} ${lw * 2} ${lw * 4}"/>`);
+    for (const p of [a, b]) parts.push(`<circle cx="${p[0].toFixed(0)}" cy="${Y(p[1]).toFixed(0)}" r="${(fs * 0.9).toFixed(0)}" fill="#fff" stroke="#c2410c" stroke-width="${lw * 1.2}"/><text x="${p[0].toFixed(0)}" y="${(Y(p[1]) + fs * 0.35).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700" fill="#c2410c">${L}</text>`);
+  });
+  // Ramme, nordpil, målestok og titelfelt
+  const mL = 3400 * Math.max(0.9, k), mR = 3000 * Math.max(0.9, k), mT = 3000 * Math.max(0.9, k), mB = 4300 * Math.max(0.9, k);
+  const vx = ob.minX - mL, vy = -(ob.maxY + mT), vw = ob.w + mL + mR, vh = ob.d + mT + mB;
+  const na = 450 * Math.max(0.9, k), nx = ob.maxX + mR * 0.55, ny = Y(ob.maxY + mT * 0.45);
+  const north = `<g transform="translate(${nx.toFixed(0)} ${ny.toFixed(0)})"><circle r="${na.toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw}"/><path d="M0 ${(-na * 0.85).toFixed(0)} L${(na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} L0 ${(na * 0.25).toFixed(0)} L${(-na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} Z" fill="#222"/><text y="${(-na * 1.15).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700">N</text></g>`;
+  const sbY = Y(ob.minY - mB * 0.55), sb = [];
+  for (let i = 0; i < 5; i++) sb.push(`<rect x="${(ob.minX + i * 1000).toFixed(0)}" y="${(sbY - 60).toFixed(0)}" width="1000" height="120" fill="${i % 2 ? "#fff" : "#222"}" stroke="#222" stroke-width="${lw * 0.6}"/>`);
+  sb.push(`<text x="${ob.minX.toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}">0</text><text x="${(ob.minX + 5000).toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}" text-anchor="middle">5 m</text>`);
+  const tbW = Math.min(vw * 0.46, 9000 * Math.max(0.9, k)), tbH = fs * 5.2, tbX = vx + vw - tbW - 200, tbY = vy + vh - tbH - 200;
+  const net = rooms.reduce((s, r) => s + r.area, 0);
+  const tb = `<g font-size="${(fs * 0.7).toFixed(0)}" fill="#222"><rect x="${tbX.toFixed(0)}" y="${tbY.toFixed(0)}" width="${tbW.toFixed(0)}" height="${tbH.toFixed(0)}" fill="#fff" stroke="#222" stroke-width="${lw}"/>
+    <line x1="${tbX.toFixed(0)}" y1="${(tbY + tbH * 0.42).toFixed(0)}" x2="${(tbX + tbW).toFixed(0)}" y2="${(tbY + tbH * 0.42).toFixed(0)}" stroke="#222" stroke-width="${lw * 0.6}"/>
+    <rect x="${tbX.toFixed(0)}" y="${tbY.toFixed(0)}" width="${(lw * 6).toFixed(0)}" height="${tbH.toFixed(0)}" fill="#D4AF37"/>
+    <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + fs * 1.05).toFixed(0)}" font-size="${(fs * 1.05).toFixed(0)}" font-weight="700">${esc(title)}</text>
+    <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + fs * 1.85).toFixed(0)}">${esc(project)}</text>
+    <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 0.95).toFixed(0)}">Mål 1:${scale} · mm · ${date.toLocaleDateString("da-DK")}</text>
+    <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 1.85).toFixed(0)}">Ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m · bebygget ${dk((ob.w * ob.d) / 1e6)} m² · netto ${dk(net)} m²</text>
+    <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 2.75).toFixed(0)}" fill="#666">Tegnet med Jarvis · kontrollér mål og konstruktion før udførelse</text></g>`;
+  const paperW = vw / scale, paperH = vh / scale;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" width="${paperW.toFixed(1)}mm" height="${paperH.toFixed(1)}mm" viewBox="${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(title)}">
+    <rect x="${vx.toFixed(0)}" y="${vy.toFixed(0)}" width="${vw.toFixed(0)}" height="${vh.toFixed(0)}" fill="#fff"/>
+    <rect x="${(vx + 150).toFixed(0)}" y="${(vy + 150).toFixed(0)}" width="${(vw - 300).toFixed(0)}" height="${(vh - 300).toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw * 1.2}"/>
+    ${parts.join("")}${north}${sb.join("")}${tb}</svg>`;
+}
+
+// ---------------- Facader ----------------
+import { facade } from "./cad.js";
+const SIDE_NAME = { south: "syd", north: "nord", east: "øst", west: "vest" };
+
+/**
+ * Facadetegning som på et projekt: murværk med skifter, sokkel, terræn, vinduer med karm/ramme/glas og sålbænk,
+ * døre, tag med tagsten/udhæng, tagrende og nedløb, koter og titel.
+ */
+export function facadeProSVG(m, side, { title } = {}) {
+  const f = facade(m, side), H = m.wallHeight || 2600, roof = m.roof || { type: "flat" };
+  const t = (m.walls?.find((w) => w.type !== "int")?.thickness || 300) / 2, oh = roof.overhang ?? 400;
+  const W = f.width + 2 * t, X = (u) => u + t, Y = (z) => -z;   // u fra væggens yderside
+  const flat = !roof.type || roof.type === "flat", mono = roof.type === "mono" || roof.type === "shed";
+  const hip = roof.type === "hip", top = f.top;
+  const eaveSide = f.outline.length === 4 && Math.abs(f.outline[1][1] - f.outline[2][1]) < 1 && f.outline[1][1] > H + 1; // rektangel op til ryg
+  const gableEnd = !flat && !hip && !mono && f.outline.length === 5;
+  const id = "f" + Math.random().toString(36).slice(2, 7), brick = (m.build?.ext || "hulmur") === "hulmur";
+  const P = [], defs = [];
+  defs.push(`<pattern id="${id}b" width="230" height="67" patternUnits="userSpaceOnUse"><rect width="230" height="67" fill="#c8735a"/><path d="M0 66.5H230M115 0V33.5M0 33.5H230M0 33.5V67M230 33.5V67" stroke="#e9d8cc" stroke-width="7"/></pattern>`,
+    `<pattern id="${id}w" width="120" height="400" patternUnits="userSpaceOnUse"><rect width="120" height="400" fill="#a7835a"/><path d="M0 0V400" stroke="#7a5d3c" stroke-width="8"/></pattern>`,
+    `<pattern id="${id}t" width="300" height="340" patternUnits="userSpaceOnUse"><rect width="300" height="340" fill="#4f4743"/><path d="M0 338H300" stroke="#2f2a28" stroke-width="12"/><path d="M150 0V340" stroke="#3a3431" stroke-width="5"/></pattern>`);
+  const wallFill = (m.build?.ext === "traeskelet") ? `url(#${id}w)` : brick ? `url(#${id}b)` : "#ece8e0";
+  const pts = (arr) => arr.map(([u, z]) => `${u.toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
+  // Terræn
+  P.push(`<rect x="${-2000}" y="${Y(-150)}" width="${W + 4000}" height="900" fill="#e9e3d4"/><line x1="-2000" y1="${Y(-150)}" x2="${W + 2000}" y2="${Y(-150)}" stroke="#5b4b33" stroke-width="22"/>`);
+  // Væg (gavl som trekant/rampe, ellers til remmen)
+  let wallPoly;
+  if (gableEnd || mono) wallPoly = [[0, 0], ...f.outline.slice(1, -1).map(([u, z], i, a) => [i === 0 ? 0 : i === a.length - 1 ? W : X(u), z]), [W, 0]];
+  else wallPoly = [[0, 0], [0, H], [W, H], [W, 0]];
+  P.push(`<polygon points="${pts(wallPoly)}" fill="${wallFill}" stroke="#1d1d1d" stroke-width="22"/>`);
+  // Sokkel
+  P.push(`<rect x="-20" y="${Y(150)}" width="${W + 40}" height="300" fill="#8c8e90" stroke="#1d1d1d" stroke-width="14"/>`);
+  // Åbninger
+  for (const o of f.openings) {
+    const x = X(o.u), z0 = o.sill, w = o.w, h = o.h, fr = 70;
+    P.push(`<rect x="${x.toFixed(0)}" y="${Y(z0 + h).toFixed(0)}" width="${w}" height="${h}" fill="#f7f7f5" stroke="#1d1d1d" stroke-width="16"/>`);
+    if (o.type === "door") {
+      P.push(`<rect x="${(x + fr).toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${w - 2 * fr}" height="${h - fr}" fill="#5a4632" stroke="#1d1d1d" stroke-width="10"/>`,
+        `<rect x="${(x + fr + 120).toFixed(0)}" y="${Y(z0 + h - fr - 200).toFixed(0)}" width="${w - 2 * fr - 240}" height="${Math.max(200, h * 0.35)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="8"/>`,
+        `<rect x="${(x + w - fr - 140).toFixed(0)}" y="${Y(z0 + 1050).toFixed(0)}" width="30" height="160" fill="#ddd" stroke="#333" stroke-width="6"/>`);
+    } else {
+      const panes = w > 1100 ? 2 : 1, pw = (w - 2 * fr - (panes - 1) * 50) / panes;
+      for (let i = 0; i < panes; i++) {
+        const px = x + fr + i * (pw + 50);
+        P.push(`<rect x="${px.toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${pw.toFixed(0)}" height="${h - 2 * fr}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="10"/>`,
+          `<path d="M${(px + pw * 0.15).toFixed(0)} ${Y(z0 + h - fr - 150).toFixed(0)} L${(px + pw * 0.45).toFixed(0)} ${Y(z0 + h - fr - 450).toFixed(0)}" stroke="#fff" stroke-width="14" opacity=".7"/>`);
+      }
+      P.push(`<rect x="${(x - 40).toFixed(0)}" y="${Y(z0).toFixed(0)}" width="${w + 80}" height="45" fill="#6d7075" stroke="#1d1d1d" stroke-width="8"/>`);
+    }
+  }
+  // Tag
+  const tR = 260, tan = Math.tan(((roof.pitch ?? 30) * Math.PI) / 180), zEave = H - Math.max(0, tan * (oh - t)) * 0;
+  if (flat) {
+    P.push(`<rect x="${-300}" y="${Y(H + 400)}" width="${W + 600}" height="400" fill="#3a3f47" stroke="#1d1d1d" stroke-width="18"/>`);
+  } else if (gableEnd) {
+    // Gavl: tagfladerne ses fra enden som skrå bånd med udhæng
+    const apex = [W / 2, top], run = W / 2 + oh, drop = tan * oh;
+    const L0 = [-oh, H - drop], R0 = [W + oh, H - drop];
+    P.push(`<polygon points="${pts([L0, apex, R0, [R0[0], R0[1] + tR], [apex[0], apex[1] + tR], [L0[0], L0[1] + tR]])}" fill="url(#${id}t)" stroke="#1d1d1d" stroke-width="18"/>`,
+      `<polygon points="${pts([L0, apex, R0, [R0[0] - 60, R0[1] + 25], [apex[0], apex[1] - 60], [L0[0] + 60, L0[1] + 25]])}" fill="#f4f1ea" stroke="#1d1d1d" stroke-width="10"/>`);
+    void run;
+  } else {
+    // Langside (tagfod) eller valm/pult: tagfladen set forfra
+    const roofPts = (eaveSide || hip) ? f.outline.slice(1, -1).map(([u, z], i, a) => [i === 0 ? -oh : i === a.length - 1 ? W + oh : X(u) + (i < a.length / 2 ? -oh * 0.2 : oh * 0.2), z]) : [[-oh, H], [W + oh, H]];
+    const base = [[W + oh, H - tan * oh * 0.4], [-oh, H - tan * oh * 0.4]];
+    const roofPoly = eaveSide ? [[-oh, H - 80], [-oh, top], [W + oh, top], [W + oh, H - 80]] : [...roofPts.map(([u, z], i, a) => [u, i === 0 || i === a.length - 1 ? H - 80 : z])];
+    P.push(`<polygon points="${pts(roofPoly)}" fill="url(#${id}t)" stroke="#1d1d1d" stroke-width="18"/>`);
+    // Tagrende og nedløb
+    P.push(`<rect x="${-oh - 40}" y="${Y(H - 40)}" width="${W + 2 * oh + 80}" height="140" rx="60" fill="#9aa0a6" stroke="#1d1d1d" stroke-width="10"/>`);
+    for (const u of [-oh + 120, W + oh - 220]) P.push(`<rect x="${u.toFixed(0)}" y="${Y(H - 100)}" width="100" height="${H - 100 + 150}" fill="#9aa0a6" stroke="#1d1d1d" stroke-width="8"/>`);
+    void base; void zEave;
+  }
+  // Koter
+  const kx = W + oh + 900, kotes = [[-150, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 50 ? [[top, flat ? "Tag" : "Kip"]] : [])];
+  for (const [kz, label] of kotes) {
+    const yy = Y(kz);
+    P.push(`<path d="M${kx - 70} ${yy - 105} L${kx + 70} ${yy - 105} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/><line x1="${kx - 160}" y1="${yy}" x2="${kx + 700}" y2="${yy}" stroke="#111" stroke-width="6"/><text x="${kx + 110}" y="${yy - 35}" font-size="120" fill="#111">${kz >= 0 ? "+" : "−"}${dk(Math.abs(kz) / 1000, 3)} ${label}</text>`);
+  }
+  // Mål under facaden
+  P.push(`<line x1="0" y1="${Y(-700)}" x2="${W}" y2="${Y(-700)}" stroke="#333" stroke-width="8"/>${[0, W].map((u) => `<line x1="${u - 60}" y1="${Y(-700) + 60}" x2="${u + 60}" y2="${Y(-700) - 60}" stroke="#333" stroke-width="12"/>`).join("")}<text x="${W / 2}" y="${Y(-700) - 50}" font-size="150" text-anchor="middle" fill="#222">${Math.round(W)}</text>`);
+  const minX = -oh - 1200, maxX = kx + 1600, maxZ = top + 1100, minZ = -1300;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-facade" viewBox="${minX} ${-maxZ} ${maxX - minX} ${maxZ - minZ}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Facade ${SIDE_NAME[side]}">
+    <defs>${defs.join("")}</defs><rect x="${minX}" y="${-maxZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#fff"/>${P.join("")}
+    <text x="${minX + 200}" y="${-maxZ + 280}" font-size="210" font-weight="700" fill="#111">${esc(title || `Facade mod ${SIDE_NAME[side]}`)}</text></svg>`;
+}

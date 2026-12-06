@@ -1,6 +1,6 @@
 # Changelog
 
-## Kort 4.0 – Mine nyheder (app v120)
+## Kort 4.0 – Mine nyheder (app v125)
 
 - **Mine nyheder (nyt kort):** Nyheder kun til dig. Jarvis finder selv emnerne ud fra din profil, dit firma og det den husker om dig (fx Success Cleaning, rengøringsbranchen, erhvervsrengøring, BR18, byggebranchen, kunstig intelligens). Nyheder fra danske medier de sidste 7 dage. En artikel der rammer flere af dine emner, kommer øverst; dubletter fjernes.
 - Filtrér med ét tryk pr. emne (med antal), **✨ Opsummér for mig**: Jarvis læser overskrifterne og siger, hvad de betyder for dig og dit firma.
@@ -9,7 +9,7 @@
 - **Ny nyhedstjeneste `api/news.js`** (Vercel edge): henter Google News RSS på dansk med Bing News som reserve, kun fra Jarvis' egne adresser, rate limiting, 15 min. cache. Uden den falder appen tilbage til serverens websøgning.
 - 5 nye tests (3 app, 2 API).
 
-## Kort 3.0 – Jarvis finder selv (app v119)
+## Kort 3.0 – Jarvis finder selv
 
 - **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.
 - **Ét tryk:** Tryk på et kort i galleriet eller et forslag, så finder Jarvis selv det manglende: hvor du er (din placering, et husket sted eller firmaadressen), elområde (DK1/DK2), dit senest aktive GitHub-repo og en titel ("Vejr · Odense C"). "Tilpas først" findes stadig.
@@ -28,6 +28,45 @@
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
 
+
+## 4.19 – Agenter: seks faner som i de store agent-apps (app v124)
+
+Efter at have set på, hvad ChatGPT og Manus tilbyder (research, browser/computer, kode og faste opgaver), har Agenter nu seks faner:
+
+- **Virksomhed** og **Assistent** som før.
+- **Research:** en agent, der søger flere steder, læser kilderne og svarer som en kort rapport med konklusion, fund og links.
+- **Kode:** en kode-agent til scripts, formler, fejl og små hjemmesider. Genveje til Studio og Udvikling.
+- **Computer:** en agent, der åbner hjemmesider, læser og klikker for dig. Du kan også vælge din Mac. Den indtaster aldrig adgangskoder eller kort, og køb venter på dit ja.
+- **Automatik:** opgaver, der kører af sig selv. Skriv hvad der skal ske, vælg hvem, hvor tit og klokkeslæt. Tre færdige forslag (Morgenoverblik, Rykkere om mandagen, Ugens tal). Hver opgave kan slås til og fra, køres nu eller slettes, og du kan se det seneste resultat.
+- Hver fane har sine egne samtaler og sin egen historik. På telefonen ruller fanerne vandret.
+
+## CAD 2.2 – møbler med træk-og-slip, rigtige facader, materialer og pris, gå rundt i 3D (app v123)
+
+- **Møbler og inventar:** nyt værktøj "Møbler" med 20 elementer (senge, sofa, køkken, ø, toilet, bruser, badekar, vaskemaskine, garderobe, skrivebord, trappe …). Træk dem ind fra listen eller tryk og placér; træk for at flytte, R eller "Drej 90°" for at dreje, ret bredde/dybde, Delete sletter. "Møblér automatisk" møblerer alle rum ud fra deres navne. Møblerne kommer med på tegningsarket og i 3D.
+- **Facader som på et projekt:** murværk med skifter (eller træ/puds efter konstruktionen), sokkel, terræn, vinduer med karm, rammer, glas og sålbænk, døre, tag med tagsten, udhæng, tagrende og nedløb, koter og mål. Hent som SVG eller print.
+- **Materialer og pris:** mængder ud fra tegningen og konstruktionen (mursten, isolering, gips, tagsten, lægter, spær, beton, vinduer, døre …) med spild, vejledende priser du selv kan rette, total ekskl./inkl. moms og CSV.
+- **Gå rundt i 3D:** "Gå ind" sætter kameraet i øjenhøjde i et rum; træk for at se dig om, pilene/hjulet/knib for at gå.
+- Rettet: Tegning-siden kunne blive bredere end skærmen på mobil.
+- Tests: 4 nye (møbler, automatisk møblering, facader for alle tagtyper, materialeudtræk).
+
+## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v122)
+
+Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
+
+- **Firmalinjen** viser nu hele navnet og det vigtigste lige nu, fx "1 venter på dit ja" eller "2 agenter arbejder". Ét tryk åbner overblikket, hvor du også skifter virksomhed. Før blev navnet klippet af ("Success Cleaning …").
+- **Skrivefeltet står altid helt nede ved menuen**, også når samtalen er kort. Før svævede det midt på skærmen, mens agenten arbejdede.
+- **Når tastaturet er åbent**, ligger skrivefeltet lige over tastaturet uden et tomt felt under sig.
+- **Forslagene er kortere og klarere:** "1 faktura er over forfald · 5.000 kr" med kunden nedenunder i stedet for én lang linje med parenteser.
+- **Kopiér og Prøv igen** er rigtige knapper, der er til at ramme med en finger.
+- **Dine agenter:** mærkerne "Assisteret/Autonom" blev klippet over i kanten, og teksten løb ud. Rettet. Næste tjek-ind står med agentens navn i stedet for en emoji.
+- Agentens plan vises kun, mens den arbejder. Bagefter står der kun de trin, den faktisk udførte.
+## CAD 2.1 – tegningsark, snit på langs og tværs, 3D med lag (app v118)
+
+- **Plantegning som et rigtigt tegningsark (1:100):** rum findes automatisk ud fra væggene og får navn og areal (også når du flytter en væg), tre målkæder på hver facade (åbninger, indervægge, ydermål), snitlinjer A og B, nordpil, målestok og titelfelt. Print i A3 eller hent som SVG i ægte 1:100. Rumliste som CSV.
+- **I tegnefladen:** rumarealer, målkæder og snitlinjer vises live; knapperne RUM og MÅL slår dem til og fra.
+- **Snit A-A (på tværs) og B-B (på langs):** vælg snit og træk i placeringen. På langs skæres spærene over (c/c 900), gavlene går op under taget, og valmtage falder mod enderne. Koter (terræn, gulv, rem, kip) og rumhøjde på alle snit.
+- **3D:** ydervæggene bygges lag for lag (tegl, isolering, bagmur), så du ser isoleringen, når du skærer. Nyt "Snit A" skærer huset lodret langs snitlinjen. Taget har tykkelse med underside og sternbræt, sokkel, gulve pr. rum (træ/fliser), vinduer med karm, glas og sålbænk, døre med karm. Gem 3D som billede (PNG).
+- Tests: 4 nye (rum, målkæder der summer til ydermålet, tegningsark, snit på langs inkl. valm).
 
 ## CAD 2.0 – isolering, tag, rigtig tegneflade og bedre 3D (app v115)
 
