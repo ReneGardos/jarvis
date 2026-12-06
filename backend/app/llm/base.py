@@ -3,7 +3,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
+from contextvars import ContextVar
 from dataclasses import dataclass, field
+
+# Værktøjer for det igangværende agent-trin (OpenAI-format). Sættes af agent-loopet og læses af make_llm,
+# så de mellemliggende lag (sporing, styring) ikke skal kende til dem.
+NATIVE_TOOLS: ContextVar[list | None] = ContextVar("native_tools", default=None)
 
 
 @dataclass

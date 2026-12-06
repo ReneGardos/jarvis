@@ -65,3 +65,12 @@ test("rum: virksomhed og idé giver agenten konteksten, tråde holdes adskilt", 
   const ts = [{ scope: "firm:main", turns: [] }, { turns: [] }, { scope: "idea:x", turns: [] }];
   assert.equal(threadsFor(ts, "assistant").length, 1); assert.equal(threadsFor(ts, "firm:main").length, 1);
 });
+
+test("tekniske fejl bliver til forståelige beskeder", async () => {
+  const { friendlyError } = await import("../agent-chat.js");
+  assert.match(friendlyError("Tidsgrænsen på 45 s blev overskredet (forsøg 2)"), /for lang tid/);
+  assert.match(friendlyError("RuntimeError: openai/gpt-oss-120b gav ikke noget brugbart svar (x)"), /Prøv igen/);
+  assert.match(friendlyError("RuntimeError: Alle AI-modeller er travle lige nu"), /travl/);
+  assert.equal(friendlyError("ValueError: Mail er ikke forbundet"), "Mail er ikke forbundet");
+  assert.equal(friendlyError(""), "");
+});

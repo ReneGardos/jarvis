@@ -4,7 +4,7 @@
 // Hver session er en gren + pull request i GitHub. Intet går live, før testene er grønne og du trykker Udgiv.
 import { $, esc, toast } from "./core.js";
 import { md } from "./md.js";
-import { cachedUser, isConnected, selfdev } from "./account.js";
+import { cachedUser, github, isConnected, selfdev } from "./account.js";
 import {
   canMerge, checksLabel, chipLabel, DEFAULT_REPO, describeElement, describeMove, elapsed, fileKind, githubLinks, guessPage,
   MAX_ATTACH, parsePatch, previewUrl, selectorFrom,
@@ -17,7 +17,7 @@ const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { retur
 const S = {
   branch: ls.get(LS_BRANCH), session: null, sessions: [], repo: DEFAULT_REPO, draft: [], att: [], pane: "chat",
   busy: false, busySince: 0, pending: null, error: "", size: "mobil", mode: null, prefill: "", autoStart: false,
-  previewRef: null, previewPage: "home", pollT: null, tickT: null,
+  previewRef: null, previewPage: "home", pollT: null, tickT: null, gh: null, ghWaiting: false,
 };
 let host = null, nav = null;
 
@@ -28,13 +28,52 @@ const EXAMPLES = [
   "Lav en ny side der viser dagens opgaver og vejret som kort",
   "Ret fejlen, når jeg trykker Gem på en faktura uden linjer",
 ];
-const TOKEN_HELP = `<ol class="muted" style="padding-left:18px;margin:8px 0">
-  <li>Åbn <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → nyt fine-grained token</a> (eller ret det du har til Apps).</li>
-  <li>Repository access: <b>All repositories</b> (eller mindst <b>${esc(DEFAULT_REPO)}</b>).</li>
-  <li>Permissions: <b>Contents</b> og <b>Pull requests</b> = Read and write, <b>Actions</b> = Read (så Jarvis kan læse testfejl).</li>
-  <li>Indsæt tokenet under Konto → Nøgler → GitHub.</li>
-  <li>Anbefalet: en <b>Claude-nøgle</b> (Anthropic) under Konto → Nøgler. Så bruger Jarvis Claude til koden – markant bedre end de gratis modeller.</li>
-</ol>`;
+const NEEDS_GITHUB = /GitHub er ikke forbundet|GitHub-nøgle|rettigheder|skriveadgang|afviste nøglen|ikke adgang til|afinstalleret/;
+
+/** Kortet der forbinder GitHub med ét tryk (Jarvis opretter sin egen GitHub-app). */
+function ghCard() {
+  const g = S.gh;
+  if (g?.connected && g.repos?.includes(S.repo)) return "";
+  if (g?.installed && g.connected) {
+    return `<div class="card dev-gh"><b>Giv Jarvis adgang til ${esc(S.repo)}</b>
+      <p class="muted">GitHub-appen er forbundet, men har ikke adgang til Jarvis' eget repo.</p>
+      <a class="btn" href="${esc(g.manage_url)}" target="_blank" rel="noopener">Vælg repo på GitHub</a></div>`;
+  }
+  return `<div class="card dev-gh"><b>Forbind GitHub</b>
+    <p class="muted">Jarvis skal kunne gemme ændringer i sin egen kode. Tryk herunder, og godkend to gange på GitHub:
+    <b>Create GitHub App</b> og derefter <b>Install</b> (vælg repoet <b>${esc(S.repo)}</b>). Kom så tilbage hertil.</p>
+    ${S.ghWaiting ? `<p class="muted"><span class="dev-spin" style="display:inline-block;vertical-align:middle;width:14px;height:14px"></span> Venter på GitHub …</p>` : ""}
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" data-gh="connect">${g?.app ? "Fortsæt på GitHub" : "Forbind GitHub"}</button>
+    ${S.ghWaiting ? `<button class="btn ghost sm" type="button" data-gh="check">Jeg er færdig</button>` : ""}</div>
+    <p class="muted" style="font-size:12px">Jarvis får kun adgang til kode, pull requests og testresultater – ikke til workflows eller andre indstillinger. Intet går live, før du trykker Udgiv.</p></div>`;
+}
+function wireGh(root) {
+  root?.querySelectorAll("[data-gh]").forEach((b) => (b.onclick = () => (b.dataset.gh === "check" ? checkGh(true) : connectGh(b))));
+}
+async function connectGh(btn) {
+  btn.disabled = true;
+  try {
+    if (S.gh?.app && !S.gh.installed && S.gh.manage_url) { window.open(S.gh.manage_url, "_blank", "noopener"); }
+    else {
+      const r = await github.start();
+      const f = document.createElement("form");
+      f.method = "POST"; f.action = r.action; f.target = "_blank"; f.style.display = "none";
+      const i = document.createElement("input"); i.type = "hidden"; i.name = "manifest"; i.value = r.manifest;
+      f.appendChild(i); document.body.appendChild(f); f.submit(); f.remove();
+    }
+    S.ghWaiting = true; paintMsgs(); paintChanges();
+  } catch (e) { toast(e.message || "Kunne ikke starte forbindelsen", 6000); }
+  finally { if (btn.isConnected) btn.disabled = false; }
+}
+async function checkGh(loud = false) {
+  try { S.gh = await github.status(); } catch { return; }
+  const ok = S.gh.connected && S.gh.repos?.includes(S.repo);
+  if (ok && (S.ghWaiting || loud)) { toast("GitHub er forbundet – Jarvis kan nu ændre sig selv"); S.error = ""; }
+  else if (loud) toast(S.gh.installed ? "Appen er installeret, men mangler adgang til " + S.repo : "GitHub er ikke forbundet endnu");
+  if (ok) S.ghWaiting = false;
+  if (mounted()) { paintMsgs(); paintChanges(); if (ok) loadSessions(); }
+}
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.ghWaiting && mounted()) checkGh(); });
 
 /** Fra chatten: åbn udviklingsvinduet med en opgave (og start en ny session med det samme). */
 export function prefillDev(text, { autoStart = true } = {}) { S.prefill = String(text || ""); S.autoStart = autoStart; }
@@ -91,7 +130,7 @@ export function renderDev(mount, { go }) {
     $("#dvIn").value = S.prefill; S.prefill = "";
     if (S.autoStart && !S.busy) { S.autoStart = false; S.branch = null; S.session = null; S.draft = []; ls.set(LS_BRANCH, null); $("#dvForm").requestSubmit(); }
   }
-  loadSessions();
+  checkGh().then(() => { if (S.gh?.connected) loadSessions(); });
   if (S.branch) refresh(); else loadPreview();
   if (S.busy) tick();
 }
@@ -120,6 +159,7 @@ function wire() {
     const text = inp.value.trim();
     if (!text && !S.att.length) return;
     if (S.busy) return toast("Jarvis arbejder stadig på det forrige");
+    if (S.gh && !(S.gh.connected && S.gh.repos?.includes(S.repo))) { S.pane = "chat"; paintTabs(); return toast("Forbind GitHub først (knappen øverst)", 4000); }
     inp.value = "";
     send(text || "Se vedhæftningerne og lav ændringen");
   };
@@ -282,8 +322,11 @@ function paintMsgs() {
     html += `<div class="msg bot dev-msg dev-work"><span class="dev-spin" aria-hidden="true"></span><div><b>Jarvis arbejder</b> · <span id="dvTimer">${elapsed(Date.now() - S.busySince)}</span>
       <div class="muted">Planlægger, læser koden, laver ændringen og gemmer den på grenen. Typisk ½–2 minutter – du kan godt gå fra siden imens.</div></div></div>`;
   }
-  if (S.error) html += `<div class="warnbox dev-err">${esc(S.error)}${/GitHub-nøgle|rettigheder|skriveadgang|afviste nøglen/.test(S.error) ? TOKEN_HELP : ""}</div>`;
+  const gh = S.gh && !(S.gh.connected && S.gh.repos?.includes(S.repo)) ? ghCard() : "";
+  if (gh) html = gh + html;
+  if (S.error && !(gh && NEEDS_GITHUB.test(S.error))) html += `<div class="warnbox dev-err">${esc(S.error)}</div>`;
   el.innerHTML = html;
+  wireGh(el);
   el.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => { const i = $("#dvIn"); i.value = b.dataset.ex; i.focus(); }));
   el.scrollTop = el.scrollHeight;
   const sub = $("#dvSub"); if (sub) sub.textContent = S.session ? S.session.title : S.branch ? "Henter session…" : "Ny session";
@@ -304,7 +347,8 @@ function paintChanges() {
         <li>Du afprøver ændringen i preview'et og trykker <b>Udgiv</b>.</li>
       </ol>
       <p class="muted" style="font-size:12px">Kode fra GitHub bygges kun ind, hvis licensen tillader det (MIT, Apache, BSD …). Kilden skrives i THIRD_PARTY_NOTICES.md. Ændringer i sikkerhedsfiler kræver et ekstra ja.</p></div>
-      ${S.error && !S.branch ? `<div class="warnbox">${esc(S.error)}${/GitHub-nøgle|rettigheder|skriveadgang|afviste nøglen/.test(S.error) ? TOKEN_HELP : ""}</div>` : ""}`;
+      ${S.error && !S.branch && !NEEDS_GITHUB.test(S.error) ? `<div class="warnbox">${esc(S.error)}</div>` : ""}
+      ${S.gh?.connected ? `<p class="muted" style="font-size:12px">GitHub forbundet (${esc(S.gh.account || "")}). <a href="${esc(S.gh.manage_url || "#")}" target="_blank" rel="noopener">Administrér på GitHub</a></p>` : ""}`;
     return;
   }
   const [lbl, cls] = checksLabel(s.checks);

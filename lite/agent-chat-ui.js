@@ -1,8 +1,9 @@
 // Agent-chat: skriv med en agent, der selv søger, læser, skriver og bruger dine apps – og viser hvert trin undervejs.
 import { esc, toast } from "./core.js";
 import { approvals, jobs } from "./account.js";
-import { applyJob, buildGoal, groupThreads, isWorking, load, newThread, pickAgent, save, threadsFor, titleOf, TYPE, TYPES } from "./agent-chat.js";
-import { stepText } from "./company.js";
+import { applyJob, buildGoal, friendlyError, groupThreads, isWorking, load, newThread, pickAgent, save, threadsFor, titleOf, TYPE, TYPES } from "./agent-chat.js";
+import { deptLook, stepText } from "./company.js";
+import { ic } from "./icons.js";
 import { md } from "./md.js";
 
 let root = null, threads = [], cur = null, firm = [], polls = new Map(), pick = "auto", scope = { key: "assistant" };
@@ -10,14 +11,17 @@ const curBy = new Map(), pickBy = new Map();
 const SEND = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const STOP = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>`;
 const STARTS = [
-  ["Hvad skal jeg tage mig af i dag?", "Overblik over mails, kalender, fakturaer og regninger"],
-  ["Hvilke fakturaer er ikke betalt endnu? Skriv udkast til venlige rykkere.", "Spørger bogholderen og skriver udkast"],
-  ["Find de tre bedste leverandører af gipsplader i Østjylland med priser og kilder.", "Søger på nettet og sammenligner"],
-  ["Planlæg min uge ud fra kalenderen og mine opgaver.", "Kigger i kalender og opgaver"],
+  ["Hvad skal jeg tage mig af i dag?", "Overblik over mails, kalender, fakturaer og regninger", "check"],
+  ["Hvilke fakturaer er ikke betalt endnu? Skriv udkast til venlige rykkere.", "Spørger bogholderen og skriver udkast", "book"],
+  ["Find de tre bedste leverandører af gipsplader i Østjylland med priser og kilder.", "Søger på nettet og sammenligner", "search"],
+  ["Planlæg min uge ud fra kalenderen og mine opgaver.", "Kigger i kalender og opgaver", "calendar"],
 ];
+/** Agent-mærke: streg-ikon på en tonet flise (ingen emojis). */
+export const tile = (icon, tone = 2, cls = "") => `<span class="gl t${tone} ${cls}" aria-hidden="true">${ic(icon, cls.includes("lg") ? 24 : cls.includes("sm") ? 16 : 20)}</span>`;
+const ARROW = ic("arrow", 16);
 const pref = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 const fine = () => matchMedia("(pointer: fine)").matches;
-const saveAll = () => { const list = threads.filter((t) => t.id !== cur?.id); if (cur?.turns.length) list.push(cur); threads = save(list); };
+const saveAll = () => { const list = threads.filter((t) => t.id !== cur?.id); if (cur?.turns.length) list.push(cur); threads = save(list); scope.onThreads?.(); };
 
 /** Monter chatten. agents = firmaets agenter, som også kan vælges. */
 export function mountAgentChat(el, { agents = [], scope: sc = null } = {}) {
@@ -62,9 +66,17 @@ export function openHistory() {
   });
 }
 
+/** Samtaler i det aktuelle rum (til sidepanelet på computer). */
+export function listThreads() { return threadsFor(load(), scope.key).sort((a, b) => b.at - a.at).map((t) => ({ id: t.id, title: t.title, at: t.at, on: t.id === cur?.id, busy: t.turns.some(isWorking) })); }
+export function openThread(id) {
+  const t = load().find((x) => x.id === id); if (!t) return;
+  cur = t; curBy.set(scope.key, cur); paint();
+  cur.turns.filter((x) => x.role === "agent" && x.jobId && !x.terminal).forEach((x) => poll(x));
+}
+
 function agentLabel(t) {
-  if (t.custom) { const a = firm.find((x) => x.id === t.custom); return { name: a?.name || "Firma-agent", icon: a?.icon || "🤖" }; }
-  return TYPE[t.agent] || { name: "Agent", icon: "🤖" };
+  if (t.custom) { const a = firm.find((x) => x.id === t.custom); return { name: a?.name || "Firma-agent", ...deptLook(a?.department) }; }
+  const x = TYPE[t.agent]; return { name: x?.name || "Agent", icon: x?.icon || "bot", tone: 2 };
 }
 
 function paint() {
@@ -72,7 +84,8 @@ function paint() {
   const busy = cur.turns.some(isWorking);
   root.innerHTML = `<div class="ac">
     <div class="ac-log" id="acLog" aria-live="polite">${cur.turns.length ? cur.turns.map(turnHtml).join("") : emptyHtml()}</div>
-    ${composer(busy)}</div>`;
+    <div class="ac-dock">${composer(busy)}<p class="ac-fine">Intet sendes, købes eller slettes uden dit ja.</p></div></div>`;
+  scope.onThreads?.();
   wire();
   requestAnimationFrame(() => { if (cur.turns.length) root.querySelector("#acLog")?.lastElementChild?.scrollIntoView({ block: "end", behavior: "auto" }); });
 }
@@ -80,13 +93,14 @@ function paint() {
 function emptyHtml() {
   const starts = scope.starters || STARTS;
   return `<div class="ac-empty">${scope.kind ? "" : `<span class="ac-orb" aria-hidden="true"></span>`}<h3>${esc(scope.emptyTitle || "Hvad skal jeg klare for dig?")}</h3>
-    <p>${esc(scope.emptyText || "Agenten søger, læser, skriver og bruger dine apps og firmaets agenter. Du ser hvert trin, og intet sendes eller betales uden dit ja.")}</p>
-    <ul class="ac-starts">${starts.map(([q, d]) => `<li><button type="button" data-start="${esc(q)}"><b>${esc(q)}</b>${d ? `<small>${esc(d)}</small>` : ""}</button></li>`).join("")}</ul></div>`;
+    <p>${esc(scope.emptyText || "Agenten søger, læser, skriver og bruger dine apps. Du ser hvert trin undervejs.")}</p>
+    ${scope.heroHtml || ""}
+    <ul class="ac-starts">${starts.map(([q, d, i]) => `<li><button type="button" data-start="${esc(q)}">${tile(i || "spark", 2, "sm")}<span><b>${esc(q)}</b>${d ? `<small>${esc(d)}</small>` : ""}</span><i class="ac-go" aria-hidden="true">${ARROW}</i></button></li>`).join("")}</ul></div>`;
 }
 
 const pickDesc = (v) => (scope.picks || []).find((p) => p[0] === v)?.[3] || (v.startsWith("c") ? "Firma-agent med egne regler" : TYPE[v]?.desc || "");
 function composer(busy) {
-  const opt = (k, n, i) => `<option value="${k}" ${pick === k ? "selected" : ""}>${i} ${esc(n)}</option>`;
+  const opt = (k, n) => `<option value="${k}" ${pick === k ? "selected" : ""}>${esc(n)}</option>`;
   const opts = scope.picks ? scope.picks.map(([k, n, i]) => opt(k, n, i)).join("")
     : TYPES.map(([k, n, i]) => opt(k, n, i)).join("") + (firm.length ? `<optgroup label="Firmaets agenter">${firm.map((a) => opt(`c${a.id}`, a.name, a.icon || "🤖")).join("")}</optgroup>` : "");
   return `<form class="ax-composer ac-composer is-empty" id="acForm">
@@ -104,7 +118,7 @@ function stepsHtml(t, open) {
   if (!plan.length && !steps.length) return "";
   const done = t.status === "succeeded" ? plan.length : Math.min(plan.length, steps.filter((s) => s.tool && s.ok !== false).length);
   const n = steps.length;
-  return `<details class="ac-work" ${open ? "open" : ""}><summary>${isWorking(t) ? `<span class="ax-dots" aria-hidden="true"><i></i><i></i><i></i></span>` : `<span class="ac-chk" aria-hidden="true">✓</span>`}
+  return `<details class="ac-work" ${open ? "open" : ""}><summary>${isWorking(t) ? `<span class="ax-dots" aria-hidden="true"><i></i><i></i><i></i></span>` : `<span class="ac-chk" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`}
       ${isWorking(t) ? (n ? esc(stepText(steps[n - 1])) + "…" : "Lægger en plan…") : `Arbejdede i ${n} trin`}</summary>
     ${plan.length ? `<ol class="ac-plan">${plan.map((p, i) => `<li class="${i < done ? "done" : i === done && isWorking(t) ? "now" : ""}"><i aria-hidden="true"></i>${esc(p)}</li>`).join("")}</ol>` : ""}
     ${n ? `<ol class="ax-steps">${steps.map((s) => `<li class="${s.kind === "steer" ? "you" : s.ok === false ? "bad" : s.approval ? "warn" : "ok"}"><i aria-hidden="true"></i><span>${esc(stepText(s))}</span></li>`).join("")}</ol>` : ""}
@@ -115,11 +129,11 @@ function turnHtml(t, i) {
   if (t.role === "user") return `<div class="ac-me" data-i="${i}">${esc(t.text)}</div>`;
   const a = agentLabel(t), w = isWorking(t);
   const appr = (t.steps || []).filter((s) => s.approval).pop();
-  return `<div class="ac-ag" data-i="${i}"><div class="ac-who"><span class="ax-av sm">${esc(a.icon)}</span><b>${esc(a.name)}</b>${t.auto ? `<small class="muted">valgt af Auto</small>` : ""}</div>
+  return `<div class="ac-ag" data-i="${i}"><div class="ac-who">${tile(a.icon, a.tone, "sm")}<b>${esc(a.name)}</b>${t.auto ? `<small class="muted">valgt af Auto</small>` : ""}</div>
     ${stepsHtml(t, w)}
     ${w && !(t.steps || []).length ? `<p class="ax-think"><span class="ax-dots" aria-hidden="true"><i></i><i></i><i></i></span>${t.jobId ? "Læser opgaven…" : "Går i gang…"}</p>` : ""}
     ${t.result ? `<div class="ac-md">${md(String(t.result))}</div>` : ""}
-    ${t.error ? `<p class="ax-err">${esc(t.error)}</p>` : ""}
+    ${t.error ? `<p class="ax-err">${esc(friendlyError(t.error))}</p>` : ""}
     ${t.status === "waiting_approval" ? `<div class="ax-ap ac-ap"><div class="ax-ap-t"><b>${esc(appr ? stepText(appr).replace(/ – venter på dit ja$/, "") : "Agenten vil gerne gøre noget, der kræver dit ja")}</b></div>
       <div class="ax-ap-row"><small>Kræver dit ja</small><div class="ax-ap-b">${appr ? `<button class="btn ghost sm" data-no="${appr.approval}" type="button">Afvis</button><button class="btn sm" data-ok="${appr.approval}" type="button">Godkend</button>` : ""}</div></div></div>` : ""}
     ${t.terminal ? `<div class="ac-acts">${t.result ? `<button class="linkbtn" data-copy="${i}" type="button">Kopiér</button>` : ""}<button class="linkbtn" data-again="${i}" type="button">Prøv igen</button></div>` : ""}

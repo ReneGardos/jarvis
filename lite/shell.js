@@ -3,7 +3,7 @@
 // På telefon bruges docken som før.
 const WIDE = "(min-width: 1024px)";
 // "Agenter" er en del af Agent-HQ (samme side) – derfor kun ét punkt.
-const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agent-HQ"]];
+const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agenter"]];
 import { mountRailCore } from "./cores.js";
 
 // Sidemenuen kan skjules (« i menuen, ☰ i toppen viser den igen). Valget huskes.

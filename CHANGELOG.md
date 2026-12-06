@@ -1,5 +1,71 @@
 # Changelog
 
+## CAD 2.0 – isolering, tag, rigtig tegneflade og bedre 3D (app v115)
+
+- **Konstruktioner med isolering:** ydervæg (hulmur, let træskelet, letbeton), tag (koldt loft, isoleret tag, fladt tag), terrændæk og indervæg med alle lag. Vælg opbygning og træk i isoleringstykkelsen – U-værdien regnes med det samme (DS/EN ISO 6946, forenklet) og holdes op mod BR18's mindstekrav. Ydervæggenes tykkelse i planen følger opbygningen.
+- **Detaljesnit:** fundament med kantisolering, terrændæk, vægge med lag og isoleringssignatur, loft, spær, lægter, undertag, tagsten, udhæng og sternbræt – med henvisninger, isoleringstykkelser, højder og U-værdier. Hent som SVG/DXF eller print i A3.
+- **Tegn selv som i AutoCAD:** værktøjslinje, kommandolinje (`4500`, `4,5`, `@3000,0`, `@4000<90`, `R`, `C` for luk, `F 300` flyt, `L 4200` længde), objektsnap (ende, midte, nærmeste), ORTHO, rektangel, kopiér, fuld skærm.
+- **Ret tegningerne med træk:** vælg en væg og træk i grebene – midtgrebet flytter væggen, endegrebene strækker den, og forbundne vægge følger med, så planen forbliver lukket og retvinklet. Træk døre og vinduer langs væggen, og flyt rumtekster.
+- **Mobil:** knib for at zoome, to fingre panorerer, store trykflader, fuld skærm.
+- **3D:** tegl/træ/puds efter konstruktionen, glas i vinduerne, gavle, skygger, kanter, terræn; drej/zoom/panorér med fingrene, faste visninger (3D, top, syd, øst), skjul taget og en vandret snit-skive.
+- **Tegning-siden** er samlet i faner (Plan, 3D, Snit, Konstruktion, Facader, Rum, Eksport) i stedet for én lang side.
+- Tests: 6 nye (opbygning og U-værdier, lag i plan, snit for alle tagtyper, stræk og kommandolinje). Browsertest på mobil og computer uden fejl.
+
+## Tale 7.1 – rarere stemme og en rigtig samtale (app v114)
+
+- **Rarere at høre på:** stemmen taler roligere og mere jævnt (nyt standard-tempo "Rolig"), har ens lydstyrke, blød start og slut uden klik og en lille pause mellem sætningerne. Tempoet kan vælges under "Indstillinger og test": Rolig, Normal eller Hurtig.
+- **Siger tingene rigtigt:** forkortelser, enheder og tegn skrives ud, før de siges ("kl. 8.30" → "klokken 8 30", "2.500 kr." → "2500 kroner", "ca.", "fx", "m²", "%", "ApS").
+- **En rigtig samtale:** Jarvis svarer i 1-3 sætninger, bygger videre på det, I lige har talt om, og slutter som regel med ét kort opfølgende spørgsmål eller et forslag til næste skridt. Mangler den noget, spørger den om netop det. Lød det, du sagde, mærkeligt, siger den, hvad den forstod, og spørger, om det er rigtigt.
+- **Farvel:** siger du "tak, det var det", "farvel" eller "tak for nu", siger Jarvis pænt farvel og afslutter samtalen.
+- Tests: 258 app-tests (3 nye).
+
+## 4.17 – Agenter: nyt design til telefon og computer (app v113)
+
+- **Computer:** Samtalen står i en læsbar kolonne i midten i stedet for at være strakt ud over hele skærmen. Til højre er der et fast overblik: virksomheden, nøgletal, det der venter på dit ja, hvad der er i gang, og dine agenter med status. Under Assistent viser panelet dine samtaler.
+- **Telefon:** Mindre fyld øverst. Én linje med virksomheden og et mærke, der viser "1 venter" eller "2 arbejder". Tryk på mærket for hele overblikket.
+- **Ingen emojis.** Agenterne har streg-ikoner på farvede fliser, hvor farven følger afdelingen. Virksomheder og idéer har et mærke med forbogstaver.
+- **Svarene ser ordentlige ud:** tabeller med rammer og tal på linje, tydelige overskrifter og lister.
+- **Skrivefeltet** ligger på en sløret flade, så teksten ikke skinner igennem bag det eller bag menuen. Send-knappen lyser først op, når du har skrevet noget.
+- Forslagene er rækker med ikon og pil (to kolonner på computer).
+- Menupunktet hedder nu **Agenter** (før "Agent-HQ"). Tal-knappen dækker ikke længere skrivefeltet på computer.
+- Rettet: godkendelser viste agentens tekniske navn ("operations") – nu "Driftsleder".
+## 5.2.1 – Forbind GitHub med ét tryk fra appen (app v111)
+
+- Udvikling viser nu **Forbind GitHub** i stedet for en vejledning om tokens. Jarvis opretter sin egen GitHub-app (GitHubs manifest-flow): du trykker på knappen og godkender to gange på GitHub ("Create GitHub App" og "Install" på `ReneGardos/jarvis`). Så kan Jarvis gemme ændringer i sin egen kode.
+- Serveren gemmer appens nøgle krypteret og laver selv adgangsnøgler, der kun gælder 1 time. Appen har adgang til kode, pull requests, kommentarer og testresultater, men **ikke** til workflows eller indstillinger. Et personligt token virker stadig som reserve.
+- `GET/POST /api/github/{start,status,disconnect}` (kun ejeren). GitHubs tilbagekald `/api/github/created` (engangskode, udløber efter 1 time) og `/api/github/installed` (installationen tjekkes mod appens egen nøgle).
+- Tests: 5 nye servertests (manifest, JWT, hele flowet, genbrug af engangskode, fremmed installation, udløb). Browsertesten af Udvikling dækker nu Forbind GitHub, og Send er spærret, indtil GitHub er forbundet.
+
+## Tale 7.0 – opkalds-tilstand som ChatGPT's stemmesamtale (app v111)
+
+- **Mikrofonen holdes åben under hele samtalen**, og Jarvis' svar spilles som lyd imens, på samme måde som stemmesamtaler i browseren normalt virker. Før blev mikrofonen lukket og åbnet for hvert svar, og iPhone nåede ikke at skifte lyd-tilstand, så svaret "blev afspillet" uden at kunne høres. Kan slås fra under "Indstillinger og test" (Opkalds-tilstand).
+- **Første svar var altid stumt:** Jarvis' egen stemme ligger på enheden, men skal læses ind ved hver opstart (ca. 3 sekunder). Den blev først læst ind ved det første svar, som derfor faldt tilbage til iPhones egen oplæsning, der ikke virker i hjemmeskærms-appen. Nu læses stemmen ind, så snart du trykker på mikrofonen, og Jarvis venter på den i stedet for at bruge den døde reserve.
+- **Jarvis taler, mens svaret skrives**, også med sin egen stemme: første sætning siges, så snart den er klar.
+- **Talegenkendelsen finder ikke længere på ord:** meget korte eller meget svage optagelser sendes ikke. Svar, der kun gentager ordlisten (det gør Whisper ved stilhed), smides væk.
+- Tests: 256 app-tests. Browsertest med efterlignet tale-motor og fejl-forløb.
+
+## 4.16 – Agenterne virker nu, prøvet mod den rigtige AI (app v110)
+
+Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og rettet indtil en selvtest på den rigtige server gik igennem:
+
+- **Agenten gik i stå, når den ville bruge et værktøj.** AI-tjenesten afviste svaret ("Tool choice is none, but model called a tool"). Nu får modellen værktøjerne på den måde, den selv forventer, og agentens trin kører.
+- **Websøgning gav aldrig noget.** Den søgetjeneste, agenterne brugte, har kontoen ikke adgang til. Nu bruges den søgning, der følger med den model, kontoen allerede bruger. Selvtesten fandt Danmarks indbyggertal med kilde fra dst.dk.
+- **Opgaver blev afbrudt efter 45 sekunder.** En enkelt søgning tager 10–15 sekunder, så der var kun tid til to–tre trin. Nu har en opgave ca. 3½ minut.
+- **Fejl står på almindeligt dansk** i stedet for tekniske fejlkoder.
+- **Selvtest:** serveren kan prøve en agent med værktøjer, websøgning og en firma-agent med hele sin værktøjskasse mod de rigtige tjenester. Den læser kun og gemmer ingen brugerdata.
+
+## Tale 6.1 – Jarvis' egen stemme kan høres i samtalen (app v109)
+
+- Rapporten fra iPhonen viste, at Jarvis' egen stemme virker (en sætning laves på ca. 0,7 sekund og afspilles), men at der i en samtale ikke kom lyd ud: lige efter mikrofonen er lukket, spiller iPhone stadig i "opkalds-tilstand". Nu sættes lyden til ren afspilning, når mikrofonen er lukket, og tilbage til automatisk, før mikrofonen åbnes igen. Der ventes et kvart sekund, så lyd-vejen når at skifte.
+- Talegenkendelsen sender nu kvalitetstal med i fejlrapporten (varighed, antal ord, hvor sikker den var, og hvor meget der blev sorteret fra), stadig uden selve teksten. Kræver ny `api/stt.js` på `jarvis-ai`.
+
+## Tale 6.0 – Jarvis' egen stemme på enheden (app v106)
+
+- **Egen stemme uden nøgle og uden tjeneste:** Jarvis kan nu selv lave sin stemme på enheden med en åben dansk stemmemodel (Piper "talesyntese", `lite/tts-worker.js`). Første gang hentes modellen (ca. 63 MB) og tale-motoren. Derefter ligger de på enheden. Ingen kvote, ingen betaling, og den afspilles som almindelig lyd (også på lydløs).
+- Den er nu standard. Mens den hentes første gang, bruger Jarvis enhedens stemme og siger det på skærmen.
+- **Én stemmevælger** på tale-siden og under Mere → Indstillinger: Jarvis' egen stemme, Googles stemmer (kræver betalt Gemini-nøgle) og enhedens egne. "Hør stemmen" viser fremdrift under hentning og siger bagefter, hvilken stemme du hørte.
+- Fejl og tider for den lokale stemme kommer med i den tekniske fejlrapport.
+- Ikke afprøvet med den rigtige model fra byggemiljøet (ingen adgang til CDN/Hugging Face derfra). Afprøvet med en efterlignet tale-motor og med fejl-forløbet.
 ## 4.15 – Agenter: Virksomhed og Assistent, og agenterne virker nu (app v105)
 
 - **Agenterne gjorde ikke noget.** Den eneste opgave, serveren havde kørt, fik et tomt svar og derefter fejlen "400 Bad Request". Årsagen: den gratis model (gpt-oss-120b) tænker, før den svarer. Den brugte hele pladsen på at tænke, så der ikke var noget svar tilbage. Det tomme svar blev så sendt tilbage til Groq, som afviste det.
@@ -42,7 +108,7 @@
 - **"Tal"-knap nederst til højre på computer**, så du altid kan trykke og snakke. Den er skjult på tale-siden og når en side er åben i Studio, og på chatsiden ligger den over skrivefeltet.
 - Ny browsertest `cores_ui.py` (computer og telefon) og ny app-test.
 
-## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v98)
+## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v112)
 
 - **Udviklingsvinduet** (Mere → System → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
 - **Sådan arbejder Jarvis, som Claude gør:** den ser hele filtræet, planlægger og vælger de filer den skal læse, laver præcise søg/erstat-rettelser (eller nye filer), og retter sig selv, hvis en rettelse ikke passer i koden. Python og JSON syntakstjekkes før commit. Cache-versionen i `sw.js` hæves automatisk, og nye filer kommer med i appen. Med en Claude-nøgle bruges Claude Sonnet til koden, ellers den stærkeste Groq-model.

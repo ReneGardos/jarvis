@@ -2,9 +2,10 @@
 // Mønstre: paperclip (organisation, budget, bestyrelse), agencycli (agenter vågner selv), Claude-subagenter (team_ask).
 import { $, $$, esc, save, state, toast } from "./core.js";
 import { api, approvals, customAgents, isConnected, jobs, mode as modeApi, MODES } from "./account.js";
-import { AUTONOMY, BY_KEY, DEPARTMENTS, groupAgents, lastLine, localSignals, sparkBars, statusLine, stepText, suggestHires, suggestions, upcoming } from "./company.js";
+import { AUTONOMY, BY_KEY, DEPARTMENTS, deptLook, monogram, groupAgents, lastLine, localSignals, sparkBars, statusLine, stepText, suggestHires, suggestions, upcoming } from "./company.js";
 import { md } from "./md.js";
-import { mountAgentChat, newChat, openHistory } from "./agent-chat-ui.js";
+import { listThreads, mountAgentChat, newChat, openHistory, openThread, tile } from "./agent-chat-ui.js";
+import { ic, ic as icon } from "./icons.js";
 import { firmContext, ideaContext, makeIdea } from "./agent-chat.js";
 import * as F from "./firms.js";
 
@@ -53,10 +54,18 @@ const agentById = (id) => data?.agents.find((a) => a.id === id);
 const agentOf = (j) => agentById(j.custom_agent_id) || { name: j.agent_name || j.agent || "Agent", icon: "🤖" };
 const boss = () => data?.agents.find((x) => x.department === "direktor") || data?.agents[0];
 
+/** Agentens mærke: streg-ikon på tonet flise ud fra dens post. */
+const BASE_NAME = { executive: "Direktør", sales: "Salg", support: "Kundeservice", bookkeeping: "Bogholder", hr: "HR", operations: "Driftsleder", procurement: "Indkøb", legal: "Jura", it: "IT",
+  data: "Data", secretary: "Sekretær", assistant: "Jarvis-agent", research: "Research", developer: "Kode", finance: "Økonomi", marketing: "Marketing", business: "Forretning", planning: "Planlægning", document: "Dokumenter" };
+const glyph = (a, cls = "") => { const l = a?.department ? deptLook(a.department) : { icon: "bot", tone: 2 }; return tile(l.icon, l.tone, cls); };
+const mark = (name, color, cls = "") => `<span class="mk ${cls}" style="--c:${esc(color || "var(--accent)")}" aria-hidden="true">${esc(monogram(name))}</span>`;
+const kr = (n) => `${Math.round(+n || 0).toLocaleString("da-DK")} kr`;
+const wide = () => matchMedia("(min-width: 1100px)").matches;
+
 const SW = () => `<div class="ac-switch" role="tablist" aria-label="Agenter">${[["firma", "Virksomhed", "Agenterne der driver dine virksomheder og idéer"], ["chat", "Assistent", "En agent til alt andet"]].map(([k, n, d]) =>
   `<button role="tab" aria-selected="${area === k}" class="${area === k ? "on" : ""}" data-area="${k}" type="button" title="${d}">${n}</button>`).join("")}</div>`;
-const TOOLS = `<div class="ac-tools"><button class="iconbtn" id="acHist" type="button" aria-label="Tidligere samtaler" title="Tidligere samtaler"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-  <button class="iconbtn" id="acNew" type="button" aria-label="Ny samtale" title="Ny samtale"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20h8M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
+const TOOLS = () => `<div class="ac-tools"><button class="iconbtn" id="acHist" type="button" aria-label="Tidligere samtaler" title="Tidligere samtaler">${ic("clock", 20)}</button>
+  <button class="iconbtn" id="acNew" type="button" aria-label="Ny samtale" title="Ny samtale">${ic("edit", 20)}</button></div>`;
 function wireSwitch() {
   host.querySelectorAll("[data-area]").forEach((b) => b.onclick = () => { if (area === b.dataset.area) return; area = b.dataset.area; try { localStorage.setItem("jarvis_agent_area", area); } catch {} draw(); });
   host.querySelector("#acHist")?.addEventListener("click", openHistory);
@@ -74,77 +83,132 @@ function selected() {
   return { kind: "firm", key: `firm:${f.id}`, firm: f };
 }
 function choose(key) { state.settings.agentScope = key; if (key.startsWith("firm:")) state.settings.activeFirm = key.slice(5); save("settings"); draw(); }
+const statsOf = (f) => F.firmStats(F.scope(biz(), f.id), new Date(), f.frist || 8);
+const hasData = (s) => !!(s.kunder || s.udestaaende || s.maanedOmsaetning || s.aabneOpgaver);
+const statsHtml = (s) => `<dl class="sd-stats"><div><dt>Omsætning denne måned</dt><dd>${kr(s.maanedOmsaetning)}</dd></div><div><dt>Udestående</dt><dd>${kr(s.udestaaende)}</dd></div>
+  <div class="${s.overForfald ? "warn" : ""}"><dt>Over forfald</dt><dd>${s.overForfald ? `${s.overForfald} · ${kr(s.overForfaldBeloeb)}` : "Ingen"}</dd></div></dl>`;
 
 function businessScope(sel, d) {
   const agents = d?.agents || [];
+  const onThreads = () => {};
   if (sel.kind === "idea") {
     const i = sel.idea;
-    return { key: sel.key, kind: "idea", title: i.navn, context: ideaContext(i), defaultPick: "assistant",
-      emptyTitle: `Hvad skal vi finde ud af om ${i.navn}?`, emptyText: "Agenterne researcher markedet, regner på økonomien og laver planer – med kilder, og ærligt hvis noget ikke holder.",
+    return { key: sel.key, kind: "idea", title: i.navn, context: ideaContext(i), defaultPick: "assistant", onThreads,
+      emptyTitle: `Hvad skal vi finde ud af om ${i.navn}?`, emptyText: "Agenterne undersøger markedet, regner på økonomien og lægger en plan – med kilder, og ærligt hvis noget ikke holder.",
       placeholder: `Spørg om ${i.navn}…`,
-      starters: [["Lav en kort forretningsplan for idéen", "Målgruppe, pris, kanaler og de første skridt"], ["Undersøg markedet og de største konkurrenter", "Med kilder og priser"],
-        ["Regn på økonomien det første år", "Omsætning, udgifter og hvornår den tjener penge"], ["Hvad er de største risici, og hvordan tester jeg idéen billigt?", ""]],
-      picks: [["assistant", "Jarvis-agent", "🧠", "Kan det hele"], ["research", "Research", "🔎", "Grundig research med kilder"], ["business", "Forretning", "💼", "Strategi og konkurrenter"],
-        ["finance", "Økonomi", "📊", "Budgetter og beregninger"], ["marketing", "Marketing", "📣", "Kunder, SEO og kampagner"]] };
+      starters: [["Lav en kort forretningsplan for idéen", "Målgruppe, pris, kanaler og de første skridt", "file"], ["Undersøg markedet og de største konkurrenter", "Med kilder og priser", "search"],
+        ["Regn på økonomien det første år", "Omsætning, udgifter og hvornår den tjener penge", "chart"], ["Hvad er de største risici, og hvordan tester jeg idéen billigt?", "", "shield"]],
+      picks: [["assistant", "Jarvis-agent", "", "Kan det hele"], ["research", "Research", "", "Grundig research med kilder"], ["business", "Forretning", "", "Strategi og konkurrenter"],
+        ["finance", "Økonomi", "", "Budgetter og beregninger"], ["marketing", "Marketing", "", "Kunder, SEO og kampagner"]] };
   }
-  const f = sel.firm, stats = F.firmStats(F.scope(biz(), f.id), new Date(), f.frist || 8);
+  const f = sel.firm, stats = statsOf(f);
   const boss = agents.find((x) => x.department === "direktor");
-  const sigs = (d?.signals || []).slice(0, 2).map((x) => [`${x.title}${x.detail ? ` (${x.detail})` : ""} – tag dig af det`, "Agenterne har opdaget det"]);
-  return { key: sel.key, kind: "firm", title: f.navn, context: firmContext(f, stats), defaultPick: boss ? `c${boss.id}` : "assistant",
-    emptyTitle: `Hvad skal ${f.navn} have klaret?`, emptyText: boss ? "Direktøren fordeler opgaven til bogholderen, kundeservice, salg og de andre – du ser hvert trin og godkender det vigtige." : "Skriv en opgave. Ansæt agent-firmaet for at få en direktør, bogholder, kundeservice og flere.",
+  const sigs = (d?.signals || []).slice(0, 2).map((x) => [`${x.title}${x.detail ? ` (${x.detail})` : ""} – tag dig af det`, "Opdaget af agenterne", "bolt"]);
+  return { key: sel.key, kind: "firm", title: f.navn, context: firmContext(f, stats), defaultPick: boss ? `c${boss.id}` : "assistant", onThreads,
+    emptyTitle: `Hvad skal ${f.navn} have klaret?`, emptyText: boss ? "Skriv til direktøren. Han fordeler opgaven til de rette agenter, og du godkender det vigtige." : "Skriv en opgave. Ansæt agent-firmaet for at få direktør, bogholder, kundeservice og flere.",
     placeholder: boss ? "Skriv til direktøren…" : "Skriv en opgave…",
-    starters: [...sigs, ["Hvordan går det med forretningen lige nu?", "Tal, tendenser og hvad du bør gøre"], ["Få styr på ubetalte fakturaer og skriv venlige rykkere", "Bogholderen tager den"],
-      ["Lav en plan for at få fem nye kunder denne måned", "Salg og marketing"], ["Planlæg næste uge for medarbejderne", "Driftslederen tager den"]].slice(0, 4),
-    picks: [...(boss ? [[`c${boss.id}`, "Direktør", boss.icon || "👔", "Fordeler opgaven til de rette agenter"]] : []),
-      ...agents.filter((x) => x !== boss).map((x) => [`c${x.id}`, x.name, x.icon || "🤖", BY_KEY[x.department]?.desc || "Firma-agent"]),
-      ["assistant", "Jarvis-agent", "🧠", "Generel agent – kan det hele"]] };
+    heroHtml: hasData(stats) ? `<div class="ac-hero-stats">${statsHtml(stats)}</div>` : "",
+    starters: [...sigs, ["Hvordan går det med forretningen lige nu?", "Tal, tendenser og hvad du bør gøre", "trend"], ["Få styr på ubetalte fakturaer og skriv venlige rykkere", "Bogholderen tager den", "book"],
+      ["Lav en plan for at få fem nye kunder denne måned", "Salg og marketing", "tag"], ["Planlæg næste uge for medarbejderne", "Driftslederen tager den", "calendar"]].slice(0, 4),
+    picks: [...(boss ? [[`c${boss.id}`, "Direktøren (fordeler)", "", "Fordeler opgaven til de rette agenter"]] : []),
+      ...agents.filter((x) => x !== boss).map((x) => [`c${x.id}`, x.name, "", BY_KEY[x.department]?.desc || "Firma-agent"]),
+      ["assistant", "Jarvis-agent", "", "Generel agent – kan det hele"]] };
+}
+
+/** Overblikket: på computer en fast kolonne til højre, på telefon et ark. */
+function sideHtml(sel, d, { withFirm = true } = {}) {
+  const agents = d?.agents || [], appr = d?.approvals || [], run = (jobList || []).filter(working).slice(0, 5);
+  let top = "";
+  if (withFirm) {
+    top = sel.kind === "idea"
+      ? `<button class="sd-firm" id="sdPick" type="button">${mark(sel.idea.navn, "var(--warn)", "lg")}<span class="vf-main"><b>${esc(sel.idea.navn)}</b><small>Idé${sel.idea.beskrivelse ? ` · ${esc(sel.idea.beskrivelse.slice(0, 60))}` : ""}</small></span><span class="sd-swap">Skift</span></button>`
+      : `<button class="sd-firm" id="sdPick" type="button">${mark(sel.firm.navn, sel.firm.farve, "lg")}<span class="vf-main"><b>${esc(sel.firm.navn)}</b><small>${esc(sel.firm.branche || "Virksomhed")}</small></span><span class="sd-swap">Skift</span></button>`;
+  }
+  if (sel.kind === "idea") return top + `<p class="sd-note">${esc(sel.idea.beskrivelse || "Beskriv idéen i chatten, så undersøger agenterne markedet og regner på den.")}</p>`;
+  const s = statsOf(sel.firm);
+  return `${top}
+    ${hasData(s) ? statsHtml(s) : `<p class="sd-note">Der er ingen kunder eller fakturaer i ${esc(sel.firm.navn)} endnu. <button class="linkbtn" id="sdFirma" type="button">Læg dem ind under Firma</button>, så har agenterne noget at arbejde med.</p>`}
+    ${appr.length ? `<section class="sd-sec"><h3>Venter på dit ja<span class="sd-n warn">${appr.length}</span></h3><div class="ax-appr">${appr.slice(0, 4).map(apprItem).join("")}</div></section>` : ""}
+    ${run.length ? `<section class="sd-sec"><h3>I gang<span class="sd-n live">${run.length}</span></h3><ul class="ax-tasks">${run.map(taskRow).join("")}</ul></section>` : ""}
+    ${agents.length ? `<section class="sd-sec"><h3>Agenter<span class="sd-n">${agents.length}</span><button class="linkbtn" id="sdTeam" type="button">Se alle</button></h3>
+      <ul class="sd-agents">${agents.slice(0, 8).map((a) => `<li><button class="sd-agent st-${a.state}" data-open="${a.id}" type="button">${glyph(a, "sm")}<b>${esc(a.name)}</b><span class="sd-st">${a.state === "busy" ? "Arbejder" : a.state === "waiting" ? "Venter på dig" : "Klar"}</span></button></li>`).join("")}</ul></section>`
+      : isConnected() ? `<section class="sd-sec"><h3>Agenter</h3><p class="sd-note">Ansæt et helt firma: direktør, bogholder, kundeservice, salg og ${DEPARTMENTS.length - 4} poster mere.</p><button class="btn" id="vfHire" type="button">Ansæt alle ${DEPARTMENTS.length}</button></section>`
+      : `<section class="sd-sec"><p class="sd-note">Log ind under Konto for at ansætte firmaets agenter.</p></section>`}
+    <div class="sd-foot"><button class="btn ghost sm" id="sdJobs" type="button">Alle opgaver</button>${agents.length ? `<button class="btn ghost sm" id="hqSet" type="button">Indstillinger</button>` : ""}</div>`;
+}
+
+function assistantSide() {
+  const ts = listThreads().slice(0, 12);
+  const can = [["search", "Søger på nettet og læser sider"], ["file", "Læser og skriver dokumenter"], ["calendar", "Bruger mail, kalender og opgaver"], ["briefcase", "Spørger firmaets agenter"]];
+  return `<section class="sd-sec"><h3>Samtaler<button class="linkbtn" id="sdNew" type="button">Ny</button></h3>
+      ${ts.length ? `<ul class="sd-threads">${ts.map((t) => `<li><button class="${t.on ? "on" : ""}" data-thread="${esc(t.id)}" type="button"><b>${esc(t.title)}</b><small>${t.busy ? "Arbejder…" : ago(t.at) === "nu" ? "lige nu" : `${ago(t.at)} siden`}</small></button></li>`).join("")}</ul>`
+        : `<p class="sd-note">Dine samtaler med assistenten samles her.</p>`}</section>
+    <section class="sd-sec"><h3>Det kan assistenten</h3><ul class="sd-can">${can.map(([i, t]) => `<li>${tile(i, 2, "sm")}<span>${t}</span></li>`).join("")}</ul></section>`;
+}
+
+function wireSide(box, close = () => {}) {
+  const on = (sel, fn) => box.querySelectorAll(sel).forEach((x) => x.addEventListener("click", (e) => fn(x, e)));
+  on("#sdPick", () => { close(); openPicker(); });
+  on("#sdFirma", () => { close(); nav?.("firma"); });
+  on("#sdTeam", () => { close(); openTeam(); });
+  on("#sdJobs", () => { close(); openJobs(); });
+  on("#hqSet", () => { close(); openSettings(); });
+  on("#vfHire", () => { close(); hire([]); });
+  on("#sdNew", () => { close(); newChat(); });
+  on("[data-thread]", (x) => { close(); openThread(x.dataset.thread); });
+  on("[data-open]", (x) => { close(); openDrawer(+x.dataset.open); });
+  on("[data-task]", (x) => { close(); openTask(+x.dataset.task); });
+  on("[data-ok]", (x) => decide(+x.dataset.ok, true, x));
+  on("[data-no]", (x) => decide(+x.dataset.no, false, x));
+}
+
+function paintSide() {
+  const el = host?.querySelector("#agSide"); if (!el) return;
+  el.innerHTML = area === "chat" ? assistantSide() : sideHtml(selected(), data);
+  wireSide(el);
+  const badge = host.querySelector("#agBadge");
+  if (badge) badge.outerHTML = badgeHtml();
+  host.querySelector("#agBadge")?.addEventListener("click", openOverview);
+}
+
+function badgeHtml() {
+  const wait = data?.approvals?.length || 0, busy = data?.kpi?.busy || 0;
+  return `<button class="ag2-badge ${wait ? "warn" : busy ? "live" : ""}" id="agBadge" type="button" aria-label="Overblik over agenterne"><i aria-hidden="true"></i>${wait ? `${wait}<span class="w">&nbsp;venter</span>` : busy ? `${busy}<span class="w">&nbsp;arbejder</span>` : "Overblik"}</button>`;
+}
+
+function openOverview() {
+  const sel = selected();
+  panel("Overblik", sel.kind === "idea" ? sel.idea.navn : sel.firm.navn, `<div class="sd in-sheet">${sideHtml(sel, data, { withFirm: false })}</div>`, (box, close) => wireSide(box, close));
+}
+
+function shell(firmBar, title) {
+  return `<section class="hq ag2"><h2 class="visually-hidden">${title}</h2>
+    <div class="ag2-main"><header class="ag2-top">${SW()}${TOOLS()}</header>${firmBar}<div id="acMount"></div></div>
+    <aside class="ag2-side sd" id="agSide" aria-label="Overblik"></aside></section>`;
 }
 
 function drawBusiness() {
-  const d = data, sel = selected(), agents = d?.agents || [];
-  const wait = d?.approvals?.length || 0, busy = d?.kpi?.busy || 0;
-  let card;
-  if (sel.kind === "idea") card = `<span class="vf-ic">💡</span><span class="vf-main"><b>${esc(sel.idea.navn)}</b><small>Idé${sel.idea.beskrivelse ? ` · ${esc(sel.idea.beskrivelse.slice(0, 80))}` : ""}</small></span>`;
-  else {
-    const f = sel.firm, s = F.firmStats(F.scope(biz(), f.id), new Date(), f.frist || 8);
-    const line = [f.branche, `${s.kunder} kunder`, s.overForfald ? `${s.overForfald} over forfald` : s.udestaaende ? `${Math.round(s.udestaaende).toLocaleString("da-DK")} kr udestående` : ""].filter(Boolean).join(" · ");
-    card = `<span class="vf-ic" style="--c:${esc(f.farve || "var(--accent)")}">${esc(f.ikon || "🏢")}</span><span class="vf-main"><b>${esc(f.navn)}</b><small>${esc(line)}</small></span>`;
-  }
-  host.innerHTML = `<section class="hq ax ac-wrap"><h2 class="visually-hidden">Agenter – virksomhed</h2>
-    <header class="ax-head">${SW()}${TOOLS}</header>
-    <button class="vf-card" id="vfPick" type="button" aria-label="Skift virksomhed eller idé">${card}<span class="vf-chev" aria-hidden="true">⌄</span></button>
-    ${sel.kind === "firm" ? stripHtml(d) : ""}
-    <div id="acMount"></div></section>`;
+  const sel = selected();
+  const name = sel.kind === "idea" ? sel.idea.navn : sel.firm.navn;
+  const sub = sel.kind === "idea" ? "Idé" : sel.firm.branche || "Virksomhed";
+  host.innerHTML = shell(`<div class="ag2-firm"><button class="ag2-firmbtn" id="vfPick" type="button" aria-label="Skift virksomhed eller idé">
+      ${mark(name, sel.kind === "idea" ? "var(--warn)" : sel.firm.farve)}<span class="vf-main"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="vf-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+      ${sel.kind === "firm" ? badgeHtml() : ""}</div>`, "Agenter – virksomhed");
   wireSwitch();
   host.querySelector("#vfPick").onclick = openPicker;
-  wireStrip();
-  mountAgentChat(host.querySelector("#acMount"), { agents, scope: businessScope(sel, d) });
+  const scope = businessScope(sel, data); scope.onThreads = paintSide;
+  mountAgentChat(host.querySelector("#acMount"), { agents: data?.agents || [], scope });
+  paintSide();
 }
 
-function stripHtml(d) {
-  const agents = d?.agents || [], wait = d?.approvals?.length || 0, busy = d?.kpi?.busy || 0;
-  const face = agents.slice(0, 4).map((a) => `<i>${esc(a.icon || "🤖")}</i>`).join("");
-  return `<div class="vf-strip">
-      ${wait ? `<button class="vf-chip warn" id="vfWait" type="button"><i></i>${wait} venter på dig</button>` : ""}
-      <button class="vf-chip ${busy ? "live" : ""}" id="vfJobs" type="button"><i></i>${busy ? `${busy} arbejder` : "Opgaver"}</button>
-      ${agents.length ? `<button class="vf-chip vf-team" id="vfTeam" type="button"><span class="vf-faces">${face}</span>${agents.length} agenter</button>` : isConnected() ? `<button class="vf-chip" id="vfHire" type="button">＋ Ansæt agent-firmaet</button>` : ""}
-      ${agents.length ? `<button class="vf-chip vf-icon" id="hqSet" type="button" aria-label="Indstillinger">⚙︎</button>` : ""}</div>`;
-}
-function wireStrip() {
-  host.querySelector("#vfWait")?.addEventListener("click", openWaiting);
-  host.querySelector("#vfJobs")?.addEventListener("click", openJobs);
-  host.querySelector("#vfTeam")?.addEventListener("click", openTeam);
-  host.querySelector("#vfHire")?.addEventListener("click", () => hire([]));
-  host.querySelector("#hqSet")?.addEventListener("click", openSettings);
-}
-/** Opdatér kun linjen med "venter på dig/arbejder" – chatten røres ikke. */
-function updateStrip() { const el = host?.querySelector(".vf-strip"); if (!el) return; el.outerHTML = stripHtml(data); wireStrip(); }
+/** Opdatér kun overblikket (venter på dig / arbejder / agenter) – samtalen røres ikke. */
+function updateStrip() { paintSide(); }
 
 function drawChat() {
-  host.innerHTML = `<section class="hq ax ac-wrap"><h2 class="visually-hidden">Agenter – assistent</h2>
-    <header class="ax-head">${SW()}${TOOLS}</header><div id="acMount"></div></section>`;
+  host.innerHTML = shell("", "Agenter – assistent");
   wireSwitch();
-  mountAgentChat(host.querySelector("#acMount"), { agents: data?.agents || [], scope: { key: "assistant" } });
+  mountAgentChat(host.querySelector("#acMount"), { agents: data?.agents || [], scope: { key: "assistant", onThreads: paintSide } });
+  paintSide();
 }
 
 function draw() { return area === "chat" ? drawChat() : drawBusiness(); }
@@ -167,10 +231,10 @@ function panel(title, sub, body, onWire) {
 
 function openPicker() {
   const b = biz(), cur = selected().key;
-  const row = (key, ic, name, sub) => `<li><button class="vf-row ${cur === key ? "on" : ""}" data-scope="${esc(key)}" type="button"><span class="vf-ic sm">${esc(ic)}</span><span class="vf-main"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${cur === key ? `<span class="vf-on" aria-label="Valgt">✓</span>` : ""}</button></li>`;
+  const row = (key, ic, name, sub) => `<li><button class="vf-row ${cur === key ? "on" : ""}" data-scope="${esc(key)}" type="button">${ic}<span class="vf-main"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${cur === key ? `<span class="vf-on" aria-label="Valgt">${icon("check", 18)}</span>` : ""}</button></li>`;
   panel("Hvad skal agenterne arbejde på?", "", `
-    <section class="ax-block"><h3 class="ax-h">Virksomheder</h3><ul class="ax-tasks">${b.companies.map((c) => row(`firm:${c.id}`, c.ikon || "🏢", c.navn, c.branche || "")).join("")}</ul></section>
-    <section class="ax-block"><h3 class="ax-h">Idéer</h3>${ideas().length ? `<ul class="ax-tasks">${ideas().map((i) => row(`idea:${i.id}`, "💡", i.navn, i.beskrivelse.slice(0, 70))).join("")}</ul>` : `<p class="muted vf-small">Har du en idé til en ny forretning? Tilføj den, så kan agenterne researche, regne og planlægge den.</p>`}</section>
+    <section class="ax-block"><h3 class="ax-h">Virksomheder</h3><ul class="ax-tasks">${b.companies.map((c) => row(`firm:${c.id}`, mark(c.navn, c.farve), c.navn, c.branche || "")).join("")}</ul></section>
+    <section class="ax-block"><h3 class="ax-h">Idéer</h3>${ideas().length ? `<ul class="ax-tasks">${ideas().map((i) => row(`idea:${i.id}`, mark(i.navn, "var(--warn)"), i.navn, i.beskrivelse.slice(0, 70))).join("")}</ul>` : `<p class="muted vf-small">Har du en idé til en ny forretning? Tilføj den, så kan agenterne researche, regne og planlægge den.</p>`}</section>
     <div class="vf-add"><button class="btn ghost" data-add="firm" type="button">＋ Ny virksomhed</button><button class="btn ghost" data-add="idea" type="button">＋ Ny idé</button></div>
     <form class="vf-form" hidden><label><span data-l>Navn</span><input name="navn" required maxlength="80" autocomplete="off"/></label><label><span data-l2>Branche</span><input name="extra" maxlength="400" autocomplete="off"/></label><button class="btn" type="submit">Opret</button></form>`,
   (box, close) => {
@@ -238,7 +302,7 @@ function taskRow(j) {
   const sub = j.status === "waiting_approval" ? "Venter på dit ja" : working(j) ? (last ? stepText(last) + "…" : "Lægger en plan…")
     : j.status === "succeeded" ? oneLine(j.result) || "Færdig" : `${t}${j.error ? `: ${oneLine(j.error, 90)}` : ""}`;
   return `<li><button class="ax-task s-${c}" data-task="${j.id}" type="button">
-    <span class="ax-av">${esc(a.icon || "🤖")}</span>
+    ${glyph(a)}
     <span class="ax-tmain"><span class="ax-ttop"><b>${esc(a.name)}</b><time>${ago(j.created_at)}</time></span>
       <span class="ax-tgoal">${esc(oneLine(j.goal, 160))}</span>
       <span class="ax-tsub"><i aria-hidden="true"></i><span>${esc(sub)}</span></span></span>
@@ -267,7 +331,7 @@ function teamHtml(d) {
 function rosterItem(a) {
   const au = AUTONOMY[a.autonomy] || AUTONOMY.assist;
   return `<li><button class="ax-agent st-${a.state}" data-open="${a.id}" type="button">
-    <span class="ax-av">${esc(a.icon || "🤖")}<i class="ax-dot" aria-hidden="true"></i></span>
+    <span class="gl-wrap">${glyph(a)}<i class="ax-dot" aria-hidden="true"></i></span>
     <span class="ax-tmain"><span class="ax-ttop"><b>${esc(a.name)}</b><span class="ax-au au-${esc(a.autonomy)}">${esc(au[0])}</span></span>
       <span class="ax-tsub plain"><span>${esc(lastLine(a))}</span></span></span>
     ${a.signals ? `<span class="ax-badge" title="Ting at tage hånd om">${a.signals}</span>` : ""}
@@ -280,7 +344,7 @@ function boardHtml(d) {
 }
 
 const apprItem = (x) => `<article class="ax-ap"><div class="ax-ap-t"><b>${esc(x.summary || x.tool)}</b></div>
-  <div class="ax-ap-row"><small>${esc(x.agent)} · ${since(x.created_at)}</small><div class="ax-ap-b"><button class="btn ghost sm" data-no="${x.id}" type="button">Afvis</button><button class="btn sm" data-ok="${x.id}" type="button">Godkend</button></div></div></article>`;
+  <div class="ax-ap-row"><small>${esc(BASE_NAME[x.agent] || x.agent)} · ${since(x.created_at)}</small><div class="ax-ap-b"><button class="btn ghost sm" data-no="${x.id}" type="button">Afvis</button><button class="btn sm" data-ok="${x.id}" type="button">Godkend</button></div></div></article>`;
 
 function boardItem(p) {
   const [k, c] = KIND[p.kind] || KIND.note;
@@ -290,6 +354,7 @@ function boardItem(p) {
 
 async function loadJobs() {
   try { jobList = await jobs.list(); } catch (e) { jobList = jobList || []; }
+  if (host?.isConnected && document.querySelector(".ag2")) paintSide();
 
 }
 
@@ -427,14 +492,14 @@ function paintSheet(first = false) {
   const j = sheet.job, el = sheet.el;
   if (!j) { el.querySelector(".ax-thread").innerHTML = `<div class="hq-skel"><div></div><div></div></div>`; return; }
   const a = agentOf(j), [t, c] = JOBST[j.status] || [j.status, "idle"];
-  el.querySelector(".ax-swho").innerHTML = `<span class="ax-av sm">${esc(a.icon || "🤖")}</span><div><b>${esc(a.name)}</b><small class="ax-st s-${c}"><i aria-hidden="true"></i>${esc(t)}</small></div>`;
+  el.querySelector(".ax-swho").innerHTML = `${glyph(a, "sm")}<div><b>${esc(a.name)}</b><small class="ax-st s-${c}"><i aria-hidden="true"></i>${esc(t)}</small></div>`;
   el.querySelector(".ax-sacts").innerHTML = j.id && !j.terminal ? `<button class="btn ghost sm" data-stop type="button">Stop</button>` : "";
   const steps = (j.steps || []).filter((s) => s.kind !== "llm" && s.kind !== "plan");
   const plan = planState(j);
   const thread = el.querySelector(".ax-thread");
   const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
   thread.innerHTML = `<div class="ax-msg me">${esc(j.goal)}<time>${ago(j.created_at)}</time></div>
-    <div class="ax-reply"><span class="ax-av sm">${esc(a.icon || "🤖")}</span><div class="ax-rbody">
+    <div class="ax-reply">${glyph(a, "sm")}<div class="ax-rbody">
       ${plan.length ? `<div class="ax-plan"><h4>Plan</h4><ol>${plan.map((x) => `<li class="${x.st}"><i aria-hidden="true"></i>${esc(x.p)}</li>`).join("")}</ol></div>` : ""}
       ${steps.length ? `<ol class="ax-steps">${steps.map((s) => `<li class="${s.kind === "steer" ? "you" : s.ok === false ? "bad" : s.approval ? "warn" : "ok"}"><i aria-hidden="true"></i><span>${esc(stepText(s))}</span>
         ${s.approval && j.status === "waiting_approval" ? `<span class="ax-ap-b"><button class="btn ghost sm" data-no="${s.approval}" type="button">Afvis</button><button class="btn sm" data-ok="${s.approval}" type="button">Godkend</button></span>` : ""}</li>`).join("")}</ol>` : ""}
@@ -496,7 +561,7 @@ function closeDrawer() {
 function drawPanel(a, autoGoal) {
   if (!drawer) return;
   const panel = drawer.el.querySelector(".hq-drawer-panel");
-  panel.innerHTML = `<header class="hq-dhead"><span class="hq-ic lg">${esc(a.icon)}</span><div><h3>${esc(a.name)}</h3><small class="muted">${esc(BY_KEY[a.department]?.desc || a.role || "")}</small></div>
+  panel.innerHTML = `<header class="hq-dhead">${glyph(a, "lg")}<div><h3>${esc(a.name)}</h3><small class="muted">${esc(BY_KEY[a.department]?.desc || a.role || "")}</small></div>
       <button class="iconbtn" data-close aria-label="Luk">✕</button></header>
     <p class="hq-goal">${esc(a.goal || "")}</p>
     <form class="ax-composer in-panel" id="hqAsk"><label class="visually-hidden" for="hqAskIn">Opgave</label><textarea id="hqAskIn" name="g" rows="2" placeholder="Hvad skal ${esc(a.name.toLowerCase())} gøre?">${esc(autoGoal)}</textarea>
