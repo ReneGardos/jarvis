@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.8 – Agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v83)
+## 4.9 – Agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v85)
 
 - **Nyt Agent-HQ:** øverst står ét felt, "Hvad skal firmaet klare?", med forslag, der passer til det, som sker i firmaet. Direktøren tager imod opgaven og fordeler den, og du følger hvert trin lige under feltet.
   - En almindelig statussætning erstatter feltet med nøgletal ("2 ting venter på dit ja, 1 agent arbejder lige nu …").
@@ -17,6 +17,14 @@
 - **Agenterne kender firmaet:** hver agent får at vide, hvem den er, hvem dens leder og kolleger er, og hvad der står på tavlen. Den får også en fast arbejdsmetode: forstå målet, hent fakta, gør arbejdet færdigt, spørg kolleger, tjek resultatet og rapportér. Firma-agenterne kan tage op til 10 trin.
 - **Agent-HQ:** grafen "Firmaets puls" viser opgaver pr. dag i 14 dage, og "▶ Start morgenmøde" lader direktøren samle status, beslutte og uddelegere. Tryk på en agent for at åbne dens panel med profil og autonomi, give en opgave og følge hvert trin live, styre undervejs og se historik og tavle-indlæg.
 - **Tests:** en ny end-to-end-test mod Postgres viser hele kæden: direktøren spørger bogholderen, der henter rigtige tal fra Firma, skriver en beslutning på tavlen og uddelegerer. Bogholderen løser opgaven, og rapporten går tilbage til direktøren. Der er også nye app-tests og en browsertest af morgenmøde og agent-panel.
+## 4.7.1 – Tale virker på iPhone (app v84)
+
+- **Rettet:** På iPhone startede lydmåleren "sovende", fordi den blev oprettet efter mikrofon-tilladelsen og ikke i selve trykket. Den hørte kun stilhed og vidste aldrig, hvornår du talte færdig. I 4.7 blev lyden så slet ikke sendt. Nu oprettes måleren og oplæsningen i selve trykket.
+- Hvis måleren alligevel ikke virker, sender Jarvis efter højst 8 sekunder, og siden siger "Tal nu – tryk på kuglen, når du er færdig".
+- **Tryk på kuglen, mens Jarvis lytter = send nu.** Stop-knappen stopper samtalen.
+- Fejl fra talegenkendelsen står nu på skærmen, fx "Talegenkendelsen fejlede: …" eller "Jeg hørte ikke noget", i stedet for at forsvinde.
+- Tale-siden viser versionen (4.7.1 / app v84), så du kan se, om telefonen har den nye version.
+
 ## 4.7 – Tale: forstår dansk langt bedre og starter med dagens overblik (app v82)
 
 - **Dagens overblik, når du starter talefunktionen:** Jarvis læser op, hvad du skal forholde dig til i dag:

@@ -61,7 +61,7 @@ export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, ge
   el.appendChild(canvas);
   const ctx = canvas.getContext("2d");
   const css = () => { const g = getComputedStyle(document.documentElement); const v = (k, d) => g.getPropertyValue(k).trim() || d;
-    return { accent: v("--accent", "#4fc3ff"), accent2: v("--accent2", "#9678ff"), warn: v("--warn", "#e7b85c"), bad: v("--bad", "#f06b7e"), ok: v("--ok", "#4fd1a1"), ice: "#dcf5ff" }; };
+    return { accent: v("--accent", "#4fc3ff"), accent2: v("--accent2", "#9678ff"), warn: v("--warn", "#e7b85c"), bad: v("--bad", "#f06b7e"), ok: v("--ok", "#4fd1a1"), ice: v("--core-ice", "#dcf5ff") }; };
   let C = css();
   const col = (k, a) => hexA(C[k] || C.accent, a);
   const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -157,7 +157,7 @@ export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, ge
     // knuder man kan trykke på
     if (nodes.length) {
       yawN += vyaw + (calm() ? 0.02 : 0.06) * dt * spd * 0.5; vyaw *= 0.93;
-      nodePts = nodes.map((_, i) => nodePos(i, nodes.length, R * 1.02, yawN));
+      nodePts = nodes.map((_, i) => nodePos(i, nodes.length, R * 0.92, yawN));
       const order = nodePts.map((p, i) => i).sort((a, b) => nodePts[b][2] - nodePts[a][2]);
       ctx.font = `600 ${Math.max(11, Math.round(S * 0.034))}px Rajdhani, system-ui, sans-serif`; ctx.textAlign = "center";
       for (const i of order) {
@@ -167,7 +167,7 @@ export function mountReactor(el, { rings = [], mode = "idle", onPulse = null, ge
         ctx.closePath(); ctx.fillStyle = col("accent", (0.12 + hot * 0.4) * f * boot); ctx.fill();
         ctx.strokeStyle = col(hot ? "ice" : "accent", (0.85 * f + hot * 0.15) * boot); ctx.lineWidth = 1.3; ctx.stroke();
         ctx.fillStyle = col("ice", f * boot); ctx.beginPath(); ctx.arc(x, y, 2, 0, TAU); ctx.fill();
-        if (front) { ctx.fillStyle = col("ice", (0.75 + hot * 0.25) * boot); ctx.fillText(nodes[i].label, x, y - hs - 6); }
+        if (front) { const tw = ctx.measureText(nodes[i].label).width / 2 + 4; ctx.fillStyle = col("ice", (0.75 + hot * 0.25) * boot); ctx.fillText(nodes[i].label, Math.max(tw, Math.min(S - tw, x)), Math.max(14, y - hs - 6)); }
       }
       focusT = Math.max(0, focusT - dt * 1.5);
     }
