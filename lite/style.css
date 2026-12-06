@@ -1201,7 +1201,9 @@ body.chat-drop #view::after { content: "Slip for at vedhæfte"; position: fixed;
 .bl-table td small { display: block; color: var(--muted); font-size: 11px; }
 .bl-table tr[data-omr] { cursor: pointer; }
 .bl-table tr[data-omr]:hover, .bl-table tr[data-omr]:focus-visible { background: rgba(127,127,127,.08); }
-.bl-calc td:last-child { text-align: right; white-space: nowrap; }
+.bl-calc td:last-child { text-align: right; white-space: normal; overflow-wrap: anywhere; }
+.bl-calc { table-layout: fixed; } .bl-calc td:first-child { width: 52%; }
+.bl-ask textarea { width: 100%; } .bl-manual > summary { cursor: pointer; padding: 10px 2px; color: var(--muted); font-size: 13px; }
 .bl-calc tr.sum td { font-weight: 600; }
 .bl-calc td.pos { color: var(--ok, #2fb67c); } .bl-calc td.neg { color: var(--bad, #e5484d); }
 .bl-verdict { padding: 10px 12px; border-radius: 10px; margin-bottom: 8px; font-size: 14px; }
@@ -2675,6 +2677,38 @@ p.tm-center { margin: 6px 0 16px; font-size: 14px; }
 @media (max-width: 380px) { .tm-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .tm-act { padding: 12px; min-height: 88px; } .tm-ask { padding-left: 16px; } }
 @media (prefers-reduced-motion: reduce) { #loginGate .lg-orb, #loginGate .lg-orb i, #loginGate form.shake { animation: none; } }
 .sheet-wrap.tm-wrap { z-index: 500; }
+
+/* 4.18 Agenter på telefonen: finpudsning efter gennemgang af alle skærme */
+.ag2-firmbtn { padding: 9px 12px 9px 9px; gap: 12px; }
+.ag2-firmbtn .vf-main { gap: 3px; }
+.ag2-firmbtn .vf-main b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag2-firmbtn .vf-main small { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+.ag2-firmbtn small i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.ag2-firmbtn small.warn { color: var(--warn); font-weight: 550; } .ag2-firmbtn small.warn i { background: var(--warn); }
+.ag2-firmbtn small.live { color: var(--accent-ink); font-weight: 550; } .ag2-firmbtn small.live i { background: var(--accent); animation: hqPulse 1.4s ease-in-out infinite; }
+.ag2-firmbtn:active { background: var(--panel2); }
+/* tastatur åbent: menuen er skjult, så skrivefeltet skal helt ned til tastaturet */
+body.kb-open .ac-dock { padding-bottom: calc(8px + var(--safe-b)); }
+body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+/* knapper under et svar: til at ramme med en finger */
+.ag2 .ac-acts { gap: 8px; margin-top: 2px; }
+.ac-act { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text-dim); font: inherit; font-size: 13px; font-weight: 550; cursor: pointer; }
+.ac-act:active { background: var(--panel2); } .ac-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ark: intet må blive bredere end skærmen eller klippes */
+.ax-sheet *, .hq-drawer * { min-width: 0; }
+.ax-agent { grid-template-columns: auto minmax(0, 1fr) auto; }
+.ax-agent .ax-ttop { gap: 8px; } .ax-agent .ax-ttop b { flex: 1 1 auto; }
+.ax-agent .ax-tsub.plain span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vf-body .hq-team .ax-roster { border-radius: 16px; }
+/* startforslag: kortere rækker på telefonen */
+@media (max-width: 1099px) {
+  .ag2 .ac-empty { padding-top: 18px; }
+  .ag2 .ac-starts button { padding: 12px 13px; }
+  .ag2 .ac-starts b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ag2 .ac-starts small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 1099px) { .ag2-main { min-height: calc(100dvh - var(--ag-top, 62px)); } }
 .pe-room { fill: rgba(255,255,255,.035); }
 .pe-area { fill: #9aa3b1; font-family: Inter, system-ui, sans-serif; pointer-events: none; }
 .pe-tick { stroke: #c6ccd6; stroke-width: calc(var(--s) * 1.2px); }

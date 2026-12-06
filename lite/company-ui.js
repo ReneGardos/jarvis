@@ -103,7 +103,9 @@ function businessScope(sel, d) {
   }
   const f = sel.firm, stats = statsOf(f);
   const boss = agents.find((x) => x.department === "direktor");
-  const sigs = (d?.signals || []).slice(0, 2).map((x) => [`${x.title}${x.detail ? ` (${x.detail})` : ""} – tag dig af det`, "Opdaget af agenterne", "bolt"]);
+  const tidy = (t) => String(t).replace(/^1 (\S+)\(er\)/, "1 $1").replace(/\(er\)/g, "er").replace(/\s*\((\d[\d. ]* kr)\.?\)/, " · $1");
+  const sigs = (d?.signals || []).slice(0, 2).map((x) => [tidy(x.title), x.detail || "Opdaget af agenterne", "bolt",
+    `${x.title}${x.detail ? ` (${x.detail})` : ""}. Tag hånd om det, og fortæl mig hvad du har gjort, og hvad du har brug for fra mig.`]);
   return { key: sel.key, kind: "firm", title: f.navn, context: firmContext(f, stats), defaultPick: boss ? `c${boss.id}` : "assistant", onThreads,
     emptyTitle: `Hvad skal ${f.navn} have klaret?`, emptyText: boss ? "Skriv til direktøren. Han fordeler opgaven til de rette agenter, og du godkender det vigtige." : "Skriv en opgave. Ansæt agent-firmaet for at få direktør, bogholder, kundeservice og flere.",
     placeholder: boss ? "Skriv til direktøren…" : "Skriv en opgave…",
@@ -166,9 +168,17 @@ function paintSide() {
   const el = host?.querySelector("#agSide"); if (!el) return;
   el.innerHTML = area === "chat" ? assistantSide() : sideHtml(selected(), data);
   wireSide(el);
-  const badge = host.querySelector("#agBadge");
-  if (badge) badge.outerHTML = badgeHtml();
-  host.querySelector("#agBadge")?.addEventListener("click", openOverview);
+  const line = host.querySelector("#agLine");
+  if (line && area !== "chat") { const sel = selected(); line.outerHTML = statusLineHtml(sel, sel.kind === "idea" ? "Idé" : sel.firm.branche || "Virksomhed"); }
+}
+
+/** Linjen under firmanavnet på telefonen: det vigtigste lige nu. */
+function statusLineHtml(sel, sub) {
+  const wait = data?.approvals?.length || 0, busy = data?.kpi?.busy || 0, n = data?.agents?.length || 0;
+  if (sel.kind === "idea") return `<small id="agLine">Idé · tryk for at skifte</small>`;
+  if (wait) return `<small id="agLine" class="warn"><i></i>${wait} venter på dit ja</small>`;
+  if (busy) return `<small id="agLine" class="live"><i></i>${busy} ${busy === 1 ? "agent" : "agenter"} arbejder</small>`;
+  return `<small id="agLine">${esc(sub)}${n ? ` · ${n} agenter klar` : ""}</small>`;
 }
 
 function badgeHtml() {
@@ -178,7 +188,7 @@ function badgeHtml() {
 
 function openOverview() {
   const sel = selected();
-  panel("Overblik", sel.kind === "idea" ? sel.idea.navn : sel.firm.navn, `<div class="sd in-sheet">${sideHtml(sel, data, { withFirm: false })}</div>`, (box, close) => wireSide(box, close));
+  panel("Overblik", sel.kind === "idea" ? sel.idea.navn : sel.firm.navn, `<div class="sd in-sheet">${sideHtml(sel, data)}</div>`, (box, close) => wireSide(box, close));
 }
 
 function shell(firmBar, title) {
@@ -191,11 +201,11 @@ function drawBusiness() {
   const sel = selected();
   const name = sel.kind === "idea" ? sel.idea.navn : sel.firm.navn;
   const sub = sel.kind === "idea" ? "Idé" : sel.firm.branche || "Virksomhed";
-  host.innerHTML = shell(`<div class="ag2-firm"><button class="ag2-firmbtn" id="vfPick" type="button" aria-label="Skift virksomhed eller idé">
-      ${mark(name, sel.kind === "idea" ? "var(--warn)" : sel.firm.farve)}<span class="vf-main"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="vf-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-      ${sel.kind === "firm" ? badgeHtml() : ""}</div>`, "Agenter – virksomhed");
+  host.innerHTML = shell(`<div class="ag2-firm"><button class="ag2-firmbtn" id="agBadge" type="button" aria-label="Overblik over ${esc(name)}">
+      ${mark(name, sel.kind === "idea" ? "var(--warn)" : sel.firm.farve)}<span class="vf-main"><b>${esc(name)}</b>${statusLineHtml(sel, sub)}</span>
+      <span class="vf-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button></div>`, "Agenter – virksomhed");
   wireSwitch();
-  host.querySelector("#vfPick").onclick = openPicker;
+  host.querySelector("#agBadge").onclick = openOverview;
   const scope = businessScope(sel, data); scope.onThreads = paintSide;
   mountAgentChat(host.querySelector("#acMount"), { agents: data?.agents || [], scope });
   paintSide();
@@ -211,7 +221,11 @@ function drawChat() {
   paintSide();
 }
 
-function draw() { return area === "chat" ? drawChat() : drawBusiness(); }
+function draw() {
+  area === "chat" ? drawChat() : drawBusiness();
+  // skrivefeltet skal stå helt i bund, også når samtalen er kort: mål hvor siden begynder
+  const m = host.querySelector(".ag2-main"); if (m) m.style.setProperty("--ag-top", `${Math.round(m.getBoundingClientRect().top + scrollY)}px`);
+}
 
 // ---------------- ark: vælg virksomhed/idé, venter på dig, opgaver, team ----------------
 function panel(title, sub, body, onWire) {
@@ -231,7 +245,7 @@ function panel(title, sub, body, onWire) {
 
 function openPicker() {
   const b = biz(), cur = selected().key;
-  const row = (key, ic, name, sub) => `<li><button class="vf-row ${cur === key ? "on" : ""}" data-scope="${esc(key)}" type="button">${ic}<span class="vf-main"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${cur === key ? `<span class="vf-on" aria-label="Valgt">${icon("check", 18)}</span>` : ""}</button></li>`;
+  const row = (key, ic, name, sub) => `<li><button class="vf-row ${cur === key ? "on" : ""}" data-scope="${esc(key)}" type="button">${ic}<span class="vf-main"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${cur === key ? `<span class="vf-on" aria-label="Valgt"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>` : ""}</button></li>`;
   panel("Hvad skal agenterne arbejde på?", "", `
     <section class="ax-block"><h3 class="ax-h">Virksomheder</h3><ul class="ax-tasks">${b.companies.map((c) => row(`firm:${c.id}`, mark(c.navn, c.farve), c.navn, c.branche || "")).join("")}</ul></section>
     <section class="ax-block"><h3 class="ax-h">Idéer</h3>${ideas().length ? `<ul class="ax-tasks">${ideas().map((i) => row(`idea:${i.id}`, mark(i.navn, "var(--warn)"), i.navn, i.beskrivelse.slice(0, 70))).join("")}</ul>` : `<p class="muted vf-small">Har du en idé til en ny forretning? Tilføj den, så kan agenterne researche, regne og planlægge den.</p>`}</section>
@@ -322,7 +336,7 @@ function teamHtml(d) {
   return `<div class="hq-team">
     <section class="ax-block ax-rhythm"><div class="ax-hrow"><h3 class="ax-h">Rytme</h3><button class="linkbtn" id="hqOrg" type="button">Organisation</button></div>
       ${sparkBars(d.history || [])}
-      ${next.length ? `<p class="ax-next">Næste tjek-ind: ${next.map(({ a, at }) => `${esc(a.icon)} ${esc(clock(at))}`).join(" · ")}</p>` : ""}</section>
+      ${next.length ? `<p class="ax-next">Næste tjek-ind: ${next.slice(0, 2).map(({ a, at }) => `${esc(a.name)} ${esc(clock(at))}`).join(" · ")}</p>` : ""}</section>
     ${groupAgents(d.agents).map((g) => `<section class="ax-block"><h3 class="ax-h">${esc(g.group)}</h3><ul class="ax-roster">${g.items.map(rosterItem).join("")}</ul></section>`).join("")}
     ${order.length ? `<section class="ax-block"><h3 class="ax-h">Ledige poster</h3><div class="hq-vacant">${order.map((v) => `<button class="hq-chip" data-hire="${esc(v.key)}" type="button">${v.icon} ${esc(v.name)}</button>`).join("")}</div></section>` : ""}
     <p class="ax-foot">Brug for flere af samme slags, fx en ekstra sælger? <button class="linkbtn" id="hqCustom" type="button">Ansæt en til</button></p></div>`;
