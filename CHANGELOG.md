@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.8 – Jarvis finder selv (app v82)
+## 4.9 – Jarvis finder selv (app v83)
 
 - **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.
 - **Ét tryk:** Tryk på et kort i galleriet eller et forslag, så finder Jarvis selv det manglende: hvor du er (din placering, et husket sted eller firmaadressen), elområde (DK1/DK2), dit senest aktive GitHub-repo og en titel ("Vejr · Odense C"). "Tilpas først" findes stadig.
@@ -10,7 +10,7 @@
 - **Fejl med en løsning:** "Prøv igen", "Ret kortet" eller "Log ind" direkte på kortet.
 - 2 nye tests.
 
-## 4.7 – Kortene er nemmere at sætte op (app v81)
+## 4.8 – Kortene er nemmere at sætte op
 
 - **Forslag mens du skriver:** Skriv "Aar" i vejr- eller luftkortet, og Jarvis foreslår Aarhus, Aars m.fl. med region (danske byer først). Piletaster og Enter virker. Skriver du en by uden at vælge, bruges første forslag.
 - **📍 Her:** Brug din placering med ét tryk (bynavn fra Danmarks Adressers Web API). Elpris-kortet finder selv dit område (DK1/DK2) ud fra placeringen. Jarvis husker stedet til næste kort.
@@ -18,6 +18,30 @@
 - **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
+
+## 4.7 – Tale: forstår dansk langt bedre og starter med dagens overblik (app v82)
+
+- **Dagens overblik, når du starter talefunktionen:** Jarvis læser op, hvad du skal forholde dig til i dag:
+  - dagens besøg (første tid, kunde og hvem der er på) og besøg uden medarbejder i dag og i morgen
+  - udførte opgaver, der ikke er faktureret, opgaver over tid og opgaver der skal klares i dag
+  - fakturaer over forfald og kladder der ikke er sendt
+  - regninger der forfalder inden for 3 dage
+  - agent-opgaver der venter på din godkendelse, og et kig på i morgen
+  - Overblikket bygges kun af appens egne data, ingen AI og intet gæt, så det er øjeblikkeligt. Det vises også som en liste på skærmen.
+- Fuldt overblik første gang om dagen, derefter en kort velkomst ("du har stadig 3 ting i dag"). Sig "dagens overblik" eller "hvad skal jeg i dag?" for at høre det igen, eller tryk på knappen. Kan slås fra på tale-siden.
+- **Bedre talegenkendelse på dansk:**
+  - Den fulde `whisper-large-v3` i stedet for turbo-modellen, som er markant dårligere til dansk. Turbo bruges kun som reserve ved hastighedsgrænse.
+  - En ordliste med dine kunders og medarbejderes navne, firmanavnet og fagord (BR18, faktura, tilbygning …), så navne staves rigtigt.
+  - Filter mod Whispers kendte danske "spøgelsestekster" ved stilhed ("Undertekster af …", "Tak fordi du så med").
+  - Venter 1,5 sekund i stedet for 1,1 før den stopper. Små pauser midt i en sætning klipper dig ikke længere af. Lange beskeder op til 30 sekunder.
+  - Grænsen for tale følger baggrundsstøjen i rummet, og korte klik tæller ikke som tale (sparer serverkald).
+- **Svar, der lyder som tale:** I talefunktionen svarer Jarvis kort (3-4 sætninger), uden lister og overskrifter, og spørger ind, hvis den ikke forstod dig, i stedet for at gætte.
+- Tests: 5 nye app-tests (overblik, kort velkomst, genkendelse af "dagens overblik", ordliste, lyttegrænser) og 2 nye server-tests (reservemodel, ordliste, filter). Browsertest med falsk mikrofon: oplæsning ved start, tale med pause sendes som ét klip, og "dagens overblik" virker.
+## 4.6.1 – Chatten åbner ved det seneste svar (app v81)
+
+- Når du går ind i chatten, står den nu ved det seneste svar i stedet for i toppen. Sideskiftet rullede før op til toppen, efter chatten havde rullet ned. Chatten ruller også ned igen, når billeder og kodeblokke først får deres højde lidt senere.
+- Ikke mere stort tomrum under sidste svar: siden lagde både chattens og menulinjens plads i bunden (ca. 200 px ekstra). Nu svarer pladsen præcis til skrivefeltets højde, også når feltet vokser eller tastaturet åbner.
+- Browsertesten tjekker det nu (Hjem → Chat skal åbne ved bunden, med sidste svar lige over skrivefeltet).
 
 ## 4.6 – Kortbibliotek på forsiden (app v80)
 

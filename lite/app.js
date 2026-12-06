@@ -92,7 +92,7 @@ export function go(t) {
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   RENDER[t]();
-  window.scrollTo(0, 0);
+  if (t !== "chat") window.scrollTo(0, 0);   // chatten ruller selv ned til det seneste svar
   enterView(t);
 }
 // Glidende sideskift: ny side glider ind fra den retning, du bevæger dig i docken.
@@ -439,7 +439,9 @@ function finishBot(bot, e) {
   bot.done = true; delete bot.status;
 }
 
-export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files } = {}) {
+// Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
+export const VOICE_RULE = "Brugeren TALER med dig, og dit svar bliver læst højt. Svar kort i naturligt talesprog: højst 3-4 sætninger, ingen overskrifter, punktopstillinger, tabeller, emojis eller links. Sig tal og beløb, som man siger dem. Hvis noget kræver en lang forklaring, så giv konklusionen og tilbyd at uddybe. Forstod du ikke, hvad brugeren mente (talegenkendelsen kan høre forkert), så spørg kort ind i stedet for at gætte.";
+export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
   const agent = conv.agent || state.settings.agent;
   const history = historyOf(conv);                       // før den nye besked tilføjes
   const user = { role: "user", content: text, ts: Date.now(), ...(image ? { image } : {}), ...(files?.length ? { files } : {}) };
@@ -456,7 +458,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const { messages, sources } = buildContext(agent, withFiles(user), history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || "Hvad viser billedet?" }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
@@ -736,7 +738,24 @@ function renderChat() {
     if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; });
     if (act === "follow") submit(e.detail.text);
   });
+  // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
+  requestAnimationFrame(() => { if (stick) toBottom(true); });
+  [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
+  // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),
+  // så det seneste svar aldrig gemmer sig bag skrivefeltet.
+  const comp = $("#composer");
+  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
+  pad();
+  const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp);
+  const onResize = () => { if (!document.body.contains(chat)) { rc?.disconnect(); return removeEventListener("resize", onResize); } pad(); };
+  addEventListener("resize", onResize);
+  // iPhone: hold fast i bunden, mens chatten vokser de første sekunder (billeder, skrift, beregnerkort, sideskift-animation)
+  if ("ResizeObserver" in window) {
+    const ro = new ResizeObserver(() => { if (stick && document.body.contains(chat)) toBottom(true); });
+    ro.observe(chat); setTimeout(() => ro.disconnect(), 2500);
+  }
+  chat.querySelectorAll("img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }); });
 }
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
 document.addEventListener("click", (e) => {
