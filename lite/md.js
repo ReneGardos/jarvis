@@ -124,3 +124,24 @@ export function md(src) {
   }
   return html + blocks(s.slice(last));
 }
+
+// ---------------- Til live-visning af svar ----------------
+/** Under streaming: vis ikke en tabel, før dens skillelinje (|---|) er kommet, og ikke en halv tabelrække. */
+export function hidePartialTable(t) {
+  const lines = String(t || "").split("\n");
+  if (lines.length && /^\s*\|/.test(lines.at(-1)) && !/\|\s*$/.test(lines.at(-1))) lines.pop();   // halv række
+  let k = lines.length;
+  while (k > 0 && /^\s*\|.*\|\s*$/.test(lines[k - 1])) k--;
+  const block = lines.slice(k);
+  if (block.length && !block.some((l) => /^\s*\|[\s:|-]+\|\s*$/.test(l) && /-/.test(l))) lines.length = k;   // kun overskrift endnu
+  return lines.join("\n");
+}
+/** Hvor meget af svaret der vises nu: jævnt tempo (~150 tegn/s), hurtigere hvis der er meget at indhente; slutter ved et ord. */
+export function nextReveal(shown, full) {
+  if (shown >= full.length) return full.length;
+  const backlog = full.length - shown;
+  let n = Math.min(full.length, shown + Math.max(3, Math.ceil(backlog / 40)));
+  const sp = full.slice(n).search(/\s/);
+  if (sp >= 0 && sp < 24) n += sp;
+  return Math.min(full.length, n);
+}

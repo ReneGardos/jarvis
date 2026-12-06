@@ -1,5 +1,5 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
-import { md } from "./md.js";
+import { md, hidePartialTable, nextReveal } from "./md.js";
 import { isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
@@ -542,6 +542,10 @@ const joinCont = (a, b) => !b ? a : /[\s\n]$/.test(a) || /^[\s.,;:!?)]/.test(b) 
 /** Under streaming skjules "Forslag:"-linjen (den bliver til knapper bagefter). */
 const hideForslag = (t) => String(t || "").replace(/\n\s*(?:\*\*)?Forslag:?[\s\S]*$/i, "");
 
+/** Tabeller, der er bredere end skærmen, får en lille hjælpetekst om at skubbe sidelæns. */
+function markWideTables(root) {
+  requestAnimationFrame(() => root.querySelectorAll(".tablewrap").forEach((w) => w.classList.toggle("wide", w.scrollWidth > w.clientWidth + 4)));
+}
 let liveBot = null;          // svaret, der streames lige nu (bruges til at undgå dobbelte handlinger)
 let sending = false;         // chatten venter på AI'en
 const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|html?|css|py|xml|ya?ml|log|sql|ini|toml|sh|ics)$/i;
@@ -613,6 +617,7 @@ function renderChat() {
       </div>`;
     }
     conv.messages.forEach((m, i) => chat.appendChild(bubble(m, i, conv)));
+    markWideTables(chat);
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
   draw();
@@ -695,36 +700,62 @@ function renderChat() {
 
   // ---- Live-opdatering af det svar, der streames (uden at tegne hele chatten om) ----
   const liveNode = () => chat.querySelector(".msg.bot.live");
-  let raf = 0;
-  const paint = () => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      const bot = liveBot, el = liveNode(); if (!bot || !el) return;
-      const c = el.querySelector(".content");
-      // Studio (4.0): en side, Jarvis er ved at bygge, vises live – den halvskrevne JSON skjules i boblen
-      const part = bot.content ? partialPage(bot.content) : null;
-      if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
-      if (c) c.innerHTML = bot.content ? md(stripActions(hideForslag(bot.content)).replace(/```json[\s\S]*$/, ""))
-        + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
-      const st = el.querySelector(".status");
-      if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
-      if (bot.think) {
-        let d = el.querySelector(".think");
-        if (!d) { el.querySelector(".msg-head").insertAdjacentHTML("afterend", thinkHTML(bot, true)); d = el.querySelector(".think"); }
-        d.querySelector(".think-body").textContent = bot.think;
-        d.querySelector("summary .tl").textContent = bot.content ? "Tankegang" : "Tænker…";
-        d.classList.toggle("active", !bot.content);
-      }
-      toBottom();
-    });
+  // Svaret vises i et jævnt, læsbart tempo – også når serveren sender store bidder på én gang.
+  let raf = 0, shown = 0, revealDone = null, lastLive = null;
+  const slow = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const paint = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  const frame = () => {
+    raf = 0;
+    if (liveBot) lastLive = liveBot;
+    const bot = liveBot || lastLive, el = liveNode();
+    if (!bot || !el) { revealDone?.(); revealDone = null; return; }
+    const c = el.querySelector(".content");
+    const full = bot.content || "";
+    if (shown > full.length) shown = full.length;           // fx "Fortsæt" eller rettet tekst
+    shown = slow ? nextReveal(shown, full) : full.length;
+    const text = full.slice(0, shown);
+    // Studio (4.0): en side, Jarvis er ved at bygge, vises live – den halvskrevne JSON skjules i boblen
+    const part = full ? partialPage(full) : null;
+    if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
+    if (c) c.innerHTML = text ? md(hidePartialTable(stripActions(hideForslag(text)).replace(/```json[\s\S]*$/, "")))
+      + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
+    const st = el.querySelector(".status");
+    if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
+    if (bot.think) {
+      let d = el.querySelector(".think");
+      if (!d) { el.querySelector(".msg-head").insertAdjacentHTML("afterend", thinkHTML(bot, true)); d = el.querySelector(".think"); }
+      d.querySelector(".think-body").textContent = bot.think;
+      d.querySelector("summary .tl").textContent = full ? "Tankegang" : "Tænker…";
+      d.classList.toggle("active", !full);
+    }
+    $("#toBottom")?.classList.toggle("hidden", atBottom());
+    if (shown < full.length) paint();                        // mere at vise
+    else if (revealDone && !sending) { revealDone(); revealDone = null; }
+  };
+  // Når et svar starter: læg dit spørgsmål øverst, så svaret skrives nedad og du læser i dit eget tempo
+  // (siden ruller ikke med under skrivningen – tryk ↓ for at hoppe ned).
+  const pinQuestion = () => {
+    const users = chat.querySelectorAll(".msg.user"); const q = users[users.length - 1]; if (!q) return;
+    const head = document.querySelector(".top")?.getBoundingClientRect().bottom || 0;
+    const live = liveNode();
+    const box = $("#composer .composer-box")?.getBoundingClientRect().top || innerHeight;
+    if (live) live.style.minHeight = Math.max(0, Math.round(box - head - q.offsetHeight - 40)) + "px";
+    stick = false;
+    window.scrollTo({ top: scrollY + q.getBoundingClientRect().top - head - 12, behavior: slow ? "smooth" : "auto" });
   };
   const runLive = async (job) => {
-    setSending(true); stick = true;
+    setSending(true); shown = 0; lastLive = null;
     try { await job({ onStatus: paint, onToken: paint, onThink: paint }); }
     catch (e) { console.warn("chat:", e); toast("⚠️ " + friendlyError(e)); }
     finally {
-      if (raf) { cancelAnimationFrame(raf); raf = 0; } setSending(false); if (document.body.contains(chat)) { draw(); toBottom(); }
+      setSending(false);
+      // Lad resten af svaret blive vist i roligt tempo, før kortet tegnes færdigt (højst 6 sek.)
+      const lb = liveBot || lastLive;
+      if (lb && shown < (lb.content || "").length && document.body.contains(chat)) {
+        await new Promise((r) => { revealDone = r; paint(); setTimeout(r, 6000); });
+      }
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (document.body.contains(chat)) { const y = scrollY; draw(); window.scrollTo(0, y); onScroll(); }
       setTimeout(() => { if (isStreaming()) endStream(false); }, 2500);   // siden blev aldrig færdig → luk forhåndsvisningen
     }
   };
@@ -762,7 +793,7 @@ function renderChat() {
     draw();                                   // viser bruger-boblen med det samme
     await runLive(async (h) => {
       const p = sendMessage(text, { conv, image: img, files: files.length ? files : undefined, research: useResearch, ...h });
-      draw(); toBottom(true);                 // nu findes svar-boblen – vis den
+      draw(); pinQuestion();                  // nu findes svar-boblen – læg spørgsmålet øverst
       await p;
     });
   }

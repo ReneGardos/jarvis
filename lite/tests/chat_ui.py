@@ -52,6 +52,12 @@ async def run(browser, name, viewport, mobile):
         if state["mode"] == "length":
             return await route.fulfill(status=200, headers=h, body=sse([{"think": "Brugeren vil vide noget om tag."}, {"text": "Et sadeltag består af spær, lægter og"},
                                                                         {"done": {"finish": "length", "model": "openai/gpt-oss-120b"}}]))
+        if state["mode"] == "wide":
+            t = ("Sammenligning af isoleringsmaterialer:\n\n| Materiale | Lambdaværdi | Brandklasse | Pris pr. m² | Bemærkninger |\n|---|---|---|---|---|\n"
+                 "| Mineraluld | 0,034 | A1 (ubrændbar) | 45 kr. | Standardløsning til vægge og tag |\n"
+                 "| Træfiberisolering | 0,038 | E | 85 kr. | Diffusionsåben, god varmekapacitet |\n"
+                 "| Polyurethanskum | 0,022 | E | 140 kr. | Tyndere konstruktion, højere pris |\n\nForslag: Mere? | Pris? | Andet?")
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": t}, {"done": {"finish": "stop"}}]))
         if state["mode"] == "cont":
             return await route.fulfill(status=200, headers=h, body=sse([{"text": "tagsten.\n\nForslag: Mere? | Pris? | Tegn det"}, {"done": {"finish": "stop"}}]))
         await route.fulfill(status=200, headers=h, body=sse([{"think": "Brugeren spørger om U-værdier. Jeg giver en tabel."}, {"text": ANSWER},
@@ -130,6 +136,22 @@ async def run(browser, name, viewport, mobile):
     await page.wait_for_function("!document.querySelector('#chat .contcard') && (document.querySelector('#chat .msg.bot:last-of-type .content')?.innerText || '').includes('tagsten.')")
     last = await page.inner_text("#chat .msg.bot:last-of-type .content")
     assert "lægter og tagsten." in last, last
+
+    # 4) Bred tabel: ord deles ikke bogstav for bogstav, og spørgsmålet lægges øverst, mens svaret skrives
+    state["mode"] = "wide"
+    await send("Sammenlign isoleringsmaterialer i en tabel")
+    await page.wait_for_selector("#chat .msg.bot.live")
+    early = await page.evaluate("(document.querySelector('#chat .msg.bot.live .content')?.textContent || '').length")
+    await page.wait_for_selector("#chat .followups .starter", timeout=20000)
+    full = await page.evaluate("document.querySelector('#chat .msg.bot:last-of-type .content').textContent.length")
+    assert early < full, f"svaret kom ikke i jævnt tempo ({early} af {full} tegn med det samme)"
+    wb = await page.evaluate("getComputedStyle(document.querySelector('#chat .content td')).wordBreak + '/' + getComputedStyle(document.querySelector('#chat .content td')).overflowWrap")
+    assert wb == "normal/normal", wb
+    broken = await page.evaluate("""[...document.querySelectorAll('#chat .content td, #chat .content th')].filter(td => {
+        const r = document.createRange(); r.selectNodeContents(td); const rects = [...r.getClientRects()];
+        return td.textContent.trim().split(/\s+/).length === 1 && new Set(rects.map(x => Math.round(x.top))).size > 1; }).map(td => td.textContent)""")
+    assert not broken, f"ord delt over flere linjer: {broken}"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-5-tabel.png"))
 
     assert not errors, errors
     print(f"{name}: OK ({state['calls']} chatkald)")
