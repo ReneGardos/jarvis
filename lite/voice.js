@@ -11,8 +11,8 @@ import { iso } from "./clean-ops.js";
 import { api, isConnected, jobs as serverJobs } from "./account.js";
 import { commandDeps, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
-import { chunkSpeech, idleMic, LISTEN, micLog, micState, openMic, recordOnce, unlockInGesture, vadStep } from "./mic.js";
-export { LISTEN, speechLevel, vadStep, chunkSpeech } from "./mic.js";
+import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, recordOnce, releaseForSpeech, unlockInGesture, vadStep } from "./mic.js";
+export { LISTEN, speechLevel, vadStep, chunkSpeech, newSentences } from "./mic.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 
 // Handlinger der ændrer noget, bekræftes kort før de udføres (som Atticus) – læsning udføres med det samme.
@@ -22,38 +22,55 @@ const CONFIRM_MS = 2500;
 /** Viser den forståede kommando med nedtælling. Løser til true (udfør) eller false (annulleret). */
 function confirmCard(text) {
   return new Promise((resolve) => {
-    const h = $("#vHeard"); if (!h) return resolve(true);
+    const h = $("#vConfirm"); if (!h) return resolve(true);
     h.innerHTML = `<span class="vconfirm"><b>“${esc(text)}”</b><span class="vbar"><i style="animation-duration:${CONFIRM_MS}ms"></i></span>
       <button class="btn ghost sm" id="vCancel" type="button">Annullér</button><button class="btn sm" id="vGo" type="button">Udfør nu</button></span>`;
     let done = false;
-    const end = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v); };
+    const end = (v) => { if (done) return; done = true; clearTimeout(t); h.innerHTML = ""; resolve(v); };
     const t = setTimeout(() => end(true), CONFIRM_MS);
     $("#vCancel").onclick = () => end(false);
     $("#vGo").onclick = () => end(true);
   });
 }
 
-const V = { on: false, phase: "off", speaking: false, pulse: null, floor: 0.008, recording: false, sendNow: false, idle: 0, ttsOk: null };
+// Tilstande: off → listening/hearing → thinking → speaking → (håndfri: listening igen | ellers: ready)
+const V = { on: false, phase: "off", speaking: false, pulse: null, floor: 0.008, recording: false, sendNow: false, idle: 0, ttsOk: null, log: [], turn: 0 };
 const LABEL = {
-  off: "Tryk på kuglen for at tale",
-  listening: "Lytter – sig noget (tryk på kuglen, når du er færdig)",
-  hearing: "Jeg hører dig…",
-  thinking: "Tænker…",
-  speaking: "Jarvis taler…",
+  off: "Tryk for at tale med Jarvis",
+  ready: "Tryk, når du vil sige noget",
+  listening: "Jeg lytter – tal bare",
+  hearing: "Jeg hører dig … (tryk for at sende nu)",
+  thinking: "Tænker …",
+  speaking: "Jarvis taler (tryk for at afbryde)",
 };
+const handsfree = () => state.settings.voiceHandsfree !== false;
 
 function setPhase(p) {
-  V.phase = p; Pulse.setVoice(V.on ? p : "off");
-  const o = $("#jorb"); if (o) { [...o.classList].filter((c) => c.startsWith("s-")).forEach((c) => o.classList.remove(c)); o.classList.add("s-" + (V.on ? p : "off")); }
+  V.phase = p; Pulse.setVoice(V.on ? (p === "ready" ? "listening" : p) : "off");
+  const o = $("#jorb"); if (o) { [...o.classList].filter((c) => c.startsWith("s-")).forEach((c) => o.classList.remove(c)); o.classList.add("s-" + (V.on ? (p === "ready" ? "off" : p) : "off")); }
   const l = $("#vLabel"); if (l) { delete l.dataset.dead; l.textContent = V.on ? (LABEL[p] || "") : LABEL.off; }
-  const t = $("#vToggle"); if (t) t.textContent = V.on ? "Stop" : "Tal med Jarvis";
+  const t = $("#vToggle"); if (t) t.hidden = !V.on;
+}
+
+// ---------- Samtalen på skærmen ----------
+/** Tilføj eller opdatér en boble. who: "du" | "jarvis" | "info". Returnerer boblen, så den kan opdateres mens svaret skrives. */
+function bubble(who, text) {
+  const m = { who, text: String(text || "") };
+  V.log.push(m); if (V.log.length > 40) V.log.shift();
+  drawLog(); return m;
+}
+function drawLog() {
+  const el = $("#vLog"); if (!el) return;
+  el.innerHTML = V.log.map((m) => `<div class="vmsg ${m.who}">${m.who === "info" ? "" : `<small>${m.who === "du" ? "Du" : "Jarvis"}</small>`}<div>${m.html || esc(m.text)}</div></div>`).join("");
+  el.scrollTop = el.scrollHeight;
+  const last = el.lastElementChild; if (last && V.on) last.scrollIntoView({ block: "nearest" });
 }
 function setAmp(v) { Pulse.setAmp(v); const o = $("#jorb"); if (o) o.style.setProperty("--amp", Math.max(0, Math.min(1, v)).toFixed(3)); }
-const heard = (t) => { const h = $("#vHeard"); if (h) h.textContent = t; };
+const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "4.11 (app v92)";
+export const VOICE_VERSION = "5.0 (app v93)";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -88,13 +105,35 @@ function sayOne(text) {
   });
 }
 
-/** Læs højt i sætninger. Opdager hvis telefonen ikke siger noget (fx lydløs) og viser så et tip. */
+/** Læs højt i sætninger. Mikrofonen slippes først, så iPhone bruger den store højttaler. */
 async function speak(text) {
   const clean = stripActions(text || "").replace(/[#*_`>|~]/g, "").trim();
   if (!clean) return;
+  if (!isNative()) releaseForSpeech();
   setPhase("speaking"); V.speaking = true; startPulse();
   try { for (const part of chunkSpeech(clean)) { if (!V.speaking) break; await sayOne(part); } }
   finally { V.speaking = false; stopPulse(); }
+}
+
+/** Tal MENS svaret skrives: push(heleTekstenIndtilNu) for hver bid, end(heleTeksten) til sidst. Løser når alt er sagt. */
+function speakStream() {
+  let from = 0, chain = Promise.resolve(), begun = false;
+  const say = (t) => {
+    const clean = stripActions(t).replace(/[#*_`>|~]/g, "").trim(); if (!clean) return;
+    if (!begun) { begun = true; if (!isNative()) releaseForSpeech(); setPhase("speaking"); V.speaking = true; startPulse(); }
+    chain = chain.then(async () => { for (const part of chunkSpeech(clean)) { if (!V.speaking) return; await sayOne(part); } });
+  };
+  let seen = "";
+  return {
+    push(full) { seen = full; if (/```|\{\s*"tool"/.test(full.slice(from))) return; const r = newSentences(full, from); if (r.text) { from = r.next; say(r.text); } },
+    /** final = det endelige svar. Er intet sagt endnu, læses det hele; ellers resten efter det, der allerede er sagt. */
+    async end(final) {
+      if (!begun) { await speak(final); return; }
+      const rest = final.startsWith(seen.slice(0, from)) ? final.slice(from) : "";
+      if (rest.trim()) say(rest);
+      await chain; V.speaking = false; stopPulse();
+    },
+  };
 }
 function startPulse() { stopPulse(); V.pulse = setInterval(() => setAmp(0.3 + Math.random() * 0.7), 130); }
 function stopPulse() { if (V.pulse) { clearInterval(V.pulse); V.pulse = null; } setAmp(0); }
@@ -149,7 +188,7 @@ async function listenNative() {
   catch (e) { stopPulse(); heard(e.message || "Talegenkendelse fejlede"); return stopVoice(); }
   stopPulse();
   if (!V.on) return;
-  heard(text ? "“" + text + "”" : "");
+  if (text.trim()) bubble("du", text.trim());
   if (!text.trim()) { V.idle++; if (V.idle >= 3) return stopVoice(); return listen(); }   // 3× stilhed → stop
   V.idle = 0;
   setPhase("thinking");
@@ -176,31 +215,45 @@ async function transcribe(blob, type) {
   trace("stt", { ok: !r.error, chars: (r.text || "").length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0) });
   if (r.error) { heard("Talegenkendelsen fejlede: " + r.error); if (V.on) listen(); return; }
   if (!r.text) { heard("Jeg hørte ikke noget tydeligt – prøv igen lidt tættere på telefonen"); if (V.on) listen(); return; }
-  heard("“" + r.text + "”");
+  bubble("du", r.text);
   await handle(r.text);
 }
 
+/** Efter et svar: lyt videre af sig selv (håndfri) eller vent på et tryk. */
+function next() { if (!V.on) return; if (handsfree()) listen(); else { closeMic(); setPhase("ready"); } }
+
 async function handle(text) {
-  let answer = "";
-  if (wantsBriefing(text)) { await briefing(true); if (V.on) listen(); return; }
+  const turn = ++V.turn;
+  if (wantsBriefing(text)) { await briefing(true); return next(); }
   const cmd = parseCommand(text, { shortcuts: state.settings.shortcuts || [] });
   if (cmd && cmd.type !== "open") {
     const go = !CONFIRM.has(cmd.type) || (await confirmCard(text));
-    answer = go ? (await execCommand(cmd, commandDeps({ speak: speakText }))).reply : "Annulleret.";
-    const a = $("#vAnswer"); if (a) a.textContent = answer;
+    const answer = go ? (await execCommand(cmd, commandDeps({ speak: () => {} }))).reply : "Annulleret.";
+    bubble("jarvis", answer);
     await speak(answer);
-    if (V.on) listen();
-    return;
+    return next();
   }
-  if (!aiReady()) answer = state.settings.lang === "en" ? "The AI is not ready yet." : "AI'en er ikke klar endnu.";
-  else {
-    setPhase("thinking"); const t0 = performance.now();
-    try { answer = await sendMessage(text, { voice: true }); trace("chat", { ok: !/^Beklager – /.test(answer), chars: answer.length, ms: Math.round(performance.now() - t0), err: /^Beklager – /.test(answer) ? answer.slice(0, 160) : "" }); }
-    catch (e) { answer = "Beklager, der opstod en fejl: " + (e.message || e); trace("chat", { ok: false, err: String(e.message || e) }); }
-  }
-  const a = $("#vAnswer"); if (a) a.textContent = stripActions(answer).slice(0, 2000);
-  await speak(answer);
-  if (V.on) listen();                              // videre i samtalen af sig selv
+  if (!aiReady()) { const m = "AI'en er ikke klar endnu. Tjek forbindelsen under Konto."; bubble("jarvis", m); await speak(m); return next(); }
+  setPhase("thinking");
+  const b = bubble("jarvis", "…"), stream = speakStream(), t0 = performance.now();
+  let answer = "";
+  try {
+    answer = await sendMessage(text, { voice: true, onToken: (t) => { if (turn !== V.turn || !V.on) return; b.text = stripActions(t) || "…"; drawLog(); stream.push(t); } });
+    const bad = /^Beklager – /.test(answer);
+    trace("chat", { ok: !bad, chars: answer.length, ms: Math.round(performance.now() - t0), err: bad ? answer.slice(0, 160) : "" });
+  } catch (e) { answer = "Beklager, der opstod en fejl: " + (e.message || e); trace("chat", { ok: false, err: String(e.message || e) }); }
+  if (turn !== V.turn || !V.on) return;
+  b.text = stripActions(answer); drawLog();
+  await stream.end(answer);
+  if (turn === V.turn) next();
+}
+
+/** Tryk på kuglen: start, send nu, afbryd Jarvis eller tal igen – alt efter hvad der sker lige nu. */
+function orbTap() {
+  if (!V.on) return startVoice();
+  if (V.recording) { V.sendNow = true; return; }
+  if (V.phase === "speaking") { V.turn++; V.speaking = false; stopSpeaking(); stopPulse(); unlockInGesture(); return listen(); }
+  if (V.phase === "ready") { unlockInGesture(); return listen(); }
 }
 
 export async function startVoice() {
@@ -225,10 +278,11 @@ async function serverStatus() {
 }
 
 function showBrief(b) {
-  const a = $("#vAnswer"); if (!a) return;
-  a.innerHTML = b.items.length
+  const m = bubble("jarvis", b.speech);
+  m.html = `<b>${esc(b.greeting)}</b>` + (b.items.length
     ? `<ul class="vbrief">${b.items.map((i) => `<li class="${i.t}">${esc(i.txt)}</li>`).join("")}</ul>`
-    : `<p class="muted">Intet der kræver noget i dag.</p>`;
+    : `<p class="muted">Intet der kræver noget i dag.</p>`);
+  drawLog();
 }
 
 /** Læs dagens overblik op. Fuldt første gang om dagen (eller når du beder om det), ellers en kort velkomst. */
@@ -257,9 +311,10 @@ if (typeof document !== "undefined") document.addEventListener("visibilitychange
 export function stopVoice() {
   V.on = false; V.speaking = false; V.sendNow = false;
   stopPulse();
+  V.turn++;
   try { recordOnce.stop?.(); } catch {}
   stopSpeaking(); if (isNative()) nativeStopListening();
-  idleMic();                                        // mikrofonen holdes åben et par minutter, så du ikke skal godkende igen
+  closeMic();                                        // mikrofonen holdes åben et par minutter, så du ikke skal godkende igen
   setPhase("off");
   sendDiag("stop");
 }
@@ -291,60 +346,58 @@ async function selfTest() {
   setAmp(0);
   t3.txt = `${r.via === "wav" ? "virker" : r.via === "recorder" ? "måleren hører intet – bruger reserve-optager" : "ingen lyd optaget"} · højeste niveau ${(peak * 100).toFixed(1)} · ${Math.round((r.blob?.size || 0) / 1024)} KB`;
   t3.ok = r.via === "wav" && peak > LISTEN.minLevel ? true : r.blob?.size > 1200 ? null : false; show();
-  if (!r.blob || r.blob.size < 1200) { trace("selftest", { tts: t1.txt, mic: t2.txt, rec: t3.txt }); sendDiag("selftest"); idleMic(); return; }
+  if (!r.blob || r.blob.size < 1200) { trace("selftest", { tts: t1.txt, mic: t2.txt, rec: t3.txt }); sendDiag("selftest"); closeMic(); return; }
   // 4. Talegenkendelse
   const t4 = row("Talegenkendelse:", "sender …");
   const s = await stt(r.blob, r.type);
   trace("selftest", { tts: t1.txt, mic: t2.txt, rec: t3.txt, sttOk: !s.error && !!s.text, sttErr: s.error || "" }); sendDiag("selftest");
   t4.txt = s.error ? "fejl: " + s.error : s.text ? `“${s.text}” (${s.model || "?"})` : "forstod ingen ord"; t4.ok = !s.error && !!s.text; show();
-  idleMic();
+  closeMic();
 }
 
 export function renderVoice() {
   const ok = isNative() || !!(navigator.mediaDevices?.getUserMedia && (window.AudioContext || window.webkitAudioContext));
-  $("#view").innerHTML = `<div class="voice">
-    <div class="jorb ${V.on ? "s-" + V.phase : "s-off"}" id="jorb" role="button" aria-label="Tal med Jarvis">
-      <div class="ring r3"></div><div class="ring r2"></div><div class="ticks"></div><div class="ring r1"></div>
-      <div class="glow"></div><div class="core"></div>
+  $("#view").innerHTML = `<div class="voice v2">
+    <div id="vLog" class="vlog" aria-live="polite"></div>
+    <div class="vdock">
+      <div class="jorb ${V.on ? "s-" + V.phase : "s-off"}" id="jorb" role="button" tabindex="0" aria-label="Tal med Jarvis">
+        <div class="ring r3"></div><div class="ring r2"></div><div class="ticks"></div><div class="ring r1"></div>
+        <div class="glow"></div><div class="core"></div>
+      </div>
+      <div id="vConfirm"></div>
+      <div id="vLabel" class="vlabel">${V.on ? (LABEL[V.phase] || "") : LABEL.off}</div>
+      ${ok ? `<button class="btn ghost sm" id="vToggle" type="button" ${V.on ? "" : "hidden"}>Afslut samtalen</button>`
+        : `<div class="warnbox" style="max-width:440px">Din browser kan ikke bruge mikrofonen. Opdatér iOS eller brug Safari/Chrome – du kan stadig skrive i chatten.</div>`}
     </div>
-    <div id="vLabel" style="font-size:18px;margin-bottom:16px">${V.on ? (LABEL[V.phase] || "") : LABEL.off}</div>
-    ${ok
-      ? `<button class="btn" id="vToggle" type="button">${V.on ? "Stop" : "Tal med Jarvis"}</button>`
-      : `<div class="warnbox" style="max-width:440px">Din browser understøtter ikke optagelse. Opdatér iOS eller brug Chrome – du kan stadig skrive i chatten.</div>`}
-    <p class="muted" style="text-align:center;max-width:470px;margin-top:20px">
-      Tryk, og tal. Jarvis sender, når du holder en pause (eller når du trykker på kuglen), svarer dig <b>højt</b> og lytter så videre.
-      Mikrofonen holdes åben, mens appen er åben, så du kun skal godkende den én gang pr. opstart.<br>
-      Assistent: ${esc(AGENTS[state.settings.agent]?.name || "")}.<br><small>Tale-version ${VOICE_VERSION}${isConnected() ? " · teknisk fejlrapport sendes til din egen server (ingen lyd, ingen tekst)" : " · log ind for at sende fejlrapporter"}</small></p>
-    <div class="row vopts">
-      <label class="chip-check"><input type="checkbox" id="vBriefOn" ${state.settings.voiceBrief === false ? "" : "checked"}/> Læs dagens overblik op, når jeg starter</label>
-      <button class="btn ghost sm" id="vBriefNow" type="button">Dagens overblik</button>
-      <button class="btn ghost sm" id="vTestBtn" type="button">Test mikrofon og lyd</button>
-    </div>
-    <div id="vTest"></div>
-    <p id="vHeard" class="muted" style="text-align:center;min-height:22px"></p>
-    <div id="vAnswer" style="max-width:640px;white-space:pre-wrap;text-align:center;margin-top:6px"></div>
+    <details class="vmore"><summary>Indstillinger og test</summary>
+      <label class="chip-check"><input type="checkbox" id="vHands" ${handsfree() ? "checked" : ""}/> Håndfri: lyt videre af sig selv efter hvert svar</label>
+      <label class="chip-check"><input type="checkbox" id="vBriefOn" ${state.settings.voiceBrief === false ? "" : "checked"}/> Start med dagens overblik</label>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost sm" id="vBriefNow" type="button">Dagens overblik</button>
+        <button class="btn ghost sm" id="vTestBtn" type="button">Test mikrofon og lyd</button><button class="btn ghost sm" id="vClear" type="button">Ryd samtalen</button></div>
+      <div id="vTest"></div>
+      <p class="muted" style="font-size:12px;margin-top:8px">Assistent: ${esc(AGENTS[state.settings.agent]?.name || "")}. Tale-version ${VOICE_VERSION}.${isConnected() ? " Teknisk fejlrapport sendes til din egen server (ingen lyd, ingen tekst)." : " Log ind for at sende fejlrapporter."}</p>
+    </details>
   </div>`;
+  if (!V.log.length) bubble("info", "Tryk på kuglen og tal. Jarvis sender, når du holder en pause, og svarer højt. Tryk igen for at sende med det samme eller for at afbryde.");
+  else drawLog();
   if (ok) {
-    const toggle = () => (V.on ? stopVoice() : startVoice());
-    $("#vToggle").onclick = toggle;
-    // Tryk på kuglen mens Jarvis lytter = "jeg er færdig, send nu". Stop-knappen stopper samtalen.
-    $("#jorb").onclick = () => { if (V.on && V.recording) { V.sendNow = true; return; } toggle(); };
+    $("#vToggle").onclick = () => stopVoice();
+    $("#jorb").onclick = orbTap;
+    $("#jorb").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); orbTap(); } };
     $("#vTestBtn").onclick = () => selfTest();
+    $("#vClear").onclick = () => { V.log = []; drawLog(); };
+    $("#vHands").onchange = (e) => { state.settings.voiceHandsfree = e.target.checked; save("settings"); };
     $("#vBriefOn").onchange = (e) => { state.settings.voiceBrief = e.target.checked; save("settings"); };
     $("#vBriefNow").onclick = async () => {
       if (V.on && (V.speaking || V.phase === "thinking")) return;
       if (!V.on) { const b = dayBriefing(state, new Date()); showBrief(b); return speakText(b.speech); }   // oplæs straks (iOS kræver det i trykket)
       if (V.recording) { V.on = false; try { recordOnce.stop?.(); } catch {} await new Promise((r) => setTimeout(r, 150)); V.on = true; }
-      await briefing(true); if (V.on) listen();
+      await briefing(true); next();
     };
   }
   // Den levende kerne inde i kuglen: bølger med stemmen og lyser op når Jarvis tænker
   try {
     const j = $("#jorb");
-    if (j) {
-      j.classList.add("has-core");
-      j.classList.add("reactor-core");
-      mountOrb(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 420, mode: Pulse.pulse.state });
-    }
+    if (j) { j.classList.add("has-core"); j.classList.add("reactor-core"); mountOrb(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 220, mode: Pulse.pulse.state }); }
   } catch (e) { console.warn("kerne:", e); }
 }

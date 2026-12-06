@@ -1,5 +1,14 @@
 # Changelog
 
+## Tale 5.0 – ny opbygning: en rigtig samtale (app v93)
+
+- **Mikrofonen slippes helt, før Jarvis taler.** Så længe mikrofonen er åben, står iPhone i "opkalds-tilstand", hvor oplæsning kommer meget lavt eller i ørehøjttaleren. Nu åbnes mikrofonen kun, mens Jarvis lytter, og oplæsningen bruger den store højttaler.
+- **Jarvis taler, mens svaret bliver skrevet:** første sætning læses op, så snart den er klar, i stedet for at vente på hele svaret.
+- **Samtalen står på skærmen** som bobler (Du / Jarvis), så du kan se, hvad den hørte og svarede, også hvis lyden driller. Dagens overblik står som første boble.
+- **Kuglen er knappen:** tryk for at starte, tryk mens du taler for at sende nu, tryk mens Jarvis taler for at afbryde og sige noget nyt. "Afslut samtalen" stopper.
+- **Håndfri kan slås fra** (Indstillinger og test): så venter Jarvis på et tryk efter hvert svar i stedet for selv at lytte videre.
+- Tests: 240 app-tests. Browsertest: mikrofonen er lukket hver gang Jarvis taler, samtalen vises, uden håndfri sendes intet før næste tryk.
+
 ## 4.11 – Tale: teknisk fejlrapport og første sætning tabes ikke (app v92)
 
 - **Fejlrapport fra talefunktionen:** hver samtale og selvtest sender et teknisk forløb til din egen Jarvis-server (`POST /api/diag/voice` → revisionsloggen): om oplæsningen startede, om mikrofonen åbnede, hvor længe og hvor højt der blev optaget, om talegenkendelsen og AI'en svarede, og hvor lang tid det tog. Ingen lyd og intet af det, der blev sagt. Sendes kun, når du er logget ind.
