@@ -22,6 +22,10 @@ export const COLLECTIONS = {
   "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
   "business.jobs": { get: (s) => s.business?.jobs, set: (s, v) => { s.business.jobs = v; }, key: "business" },
   "business.invoices": { get: (s) => s.business?.invoices, set: (s, v) => { s.business.invoices = v; }, key: "business" },
+  // Flere firmaer: firmalisten, tilbud og udgifter (posterne har et firma-felt)
+  "business.companies": { get: (s) => s.business?.companies, set: (s, v) => { s.business.companies = v; }, key: "business" },
+  "business.quotes": { get: (s) => s.business?.quotes, set: (s, v) => { s.business.quotes = v; }, key: "business" },
+  "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
     set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
 };

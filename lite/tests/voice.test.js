@@ -90,7 +90,7 @@ test("lytning: tale med en kort pause er ÉN ytring; lang pause sender; ingen ta
   const click = []; for (let ms = 0; ms <= 13000; ms += 100) click.push([ms, ms === 500 ? 0.3 : 0.003]);
   assert.equal(run(click).spoke, false);    // et enkelt klik er ikke tale
   const dead = []; for (let ms = 0; ms <= 9000; ms += 100) dead.push([ms, 0]);
-  const d = run(dead, false); assert.equal(d.ms, 8100); assert.ok(d.spoke);   // uden måler: send efter 8 s alligevel
+  const d = run(dead, false); assert.equal(d.ms, 6100); assert.ok(d.spoke);   // uden måler: send efter 6 s alligevel
   const st = { floor: 0.005 }; assert.ok(vadStep(st, { lv: 0, ms: 100, alive: true, sendNow: true }).stop);
 });
 
@@ -115,4 +115,32 @@ test("egen optagelse: nedsampling til 16 kHz og gyldig WAV-fil", () => {
   assert.equal(txt(0, 4), "RIFF"); assert.equal(txt(8, 4), "WAVE"); assert.equal(txt(36, 4), "data");
   const v = new DataView(w.buffer); assert.equal(v.getUint32(24, true), 16000); assert.equal(v.getUint16(22, true), 1); assert.equal(v.getUint16(34, true), 16);
   assert.equal(level(new Float32Array(10)), 0);
+});
+
+import { newSentences } from "../mic.js";
+test("tale mens svaret skrives: kun hele sætninger, intet siges to gange, resten til sidst", () => {
+  const full = "Du har to besøg i dag. Det første er kl. 8.30 hos Byg ApS. Vil du høre ruten?";
+  let from = 0; const said = [];
+  for (let i = 5; i <= full.length; i += 7) { const r = newSentences(full.slice(0, i), from); if (r.text) { said.push(r.text); from = r.next; } }
+  const end = newSentences(full, from, true); if (end.text) said.push(end.text);
+  assert.equal(said.join(" "), full);
+  assert.ok(said.length >= 2);
+  assert.ok(!said.some((p) => /kl\.$/.test(p)));                     // "kl. 8.30" deles ikke
+  assert.deepEqual(newSentences("Ja.", 0), { text: "", next: 0 });   // for kort – vent
+  assert.deepEqual(newSentences("Ja.", 0, true), { text: "Ja.", next: 3 });
+});
+
+import { voiceFind } from "../voice-nav.js";
+test("find ting frem med stemmen: sider, kunder, medarbejdere og opgaver – ellers AI", () => {
+  const s = state(), n = new Date(2026, 11, 7, 7, 30);
+  assert.equal(voiceFind("Åbn fakturaer", s, n).view, "firma");
+  assert.equal(voiceFind("Vis mig mine opgaver", s, n).view, "tasks");
+  assert.equal(voiceFind("Gå til regningerne.", s, n).view, "bills");
+  assert.equal(voiceFind("find boligmarkedet frem", s, n).view, "bolig");
+  const c = voiceFind("Find Byg ApS frem", s, n);
+  assert.equal(c.kind, "kunde"); assert.match(c.say, /Her er Byg ApS\. .*1 åbne fakturaer på i alt 2\.500 kroner\. Næste besøg er 2026-12-07 kl\. 08:30\./);
+  assert.equal(voiceFind("vis kunden hansen", s, n).kind, "kunde");
+  assert.match(voiceFind("Find Mette", s, n).say, /Her er Mette Holm\. 2 besøg i dag\./);
+  assert.match(voiceFind("find opgaven gips", s, n).say, /Bestil gips/);
+  for (const t of ["Hvad koster en tilbygning?", "find ud af hvad en carport koster i Odense og lav et tilbud", "vis", "Tak"]) assert.equal(voiceFind(t, s, n), null, t);
 });

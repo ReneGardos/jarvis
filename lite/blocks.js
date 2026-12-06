@@ -7,7 +7,27 @@ import { md } from "./md.js";
 export const BLOCK_TYPES = {
   text: "Tekst", stats: "Nøgletal", checklist: "Tjekliste", table: "Tabel", chart: "Graf",
   links: "Links", callout: "Fremhævet", timeline: "Tidslinje", progress: "Fremdrift",
+  heading: "Overskrift", divider: "Skillelinje", image: "Billede", live: "Live data",
 };
+
+/** Live-kilder: data der hentes fra appen, hver gang siden vises (ikke en kopi). */
+export const LIVE_SOURCES = {
+  firma_kpi: ["Firma-nøgletal", "Omsætning, udestående, forfald og opgaver"],
+  firma_omsaetning: ["Omsætning pr. måned", "Graf over de seneste 6 måneder"],
+  firma_ubetalte: ["Ubetalte fakturaer", "Sendt og ikke betalt"],
+  firma_kunder: ["Største kunder", "Kunder efter omsætning"],
+  firma_opgaver: ["Kommende besøg", "Planlagte opgaver de næste 14 dage"],
+  firma_tilbud: ["Åbne tilbud", "Sendte tilbud der venter på svar"],
+  opgaver: ["Mine opgaver", "Åbne opgaver fra Opgaver"],
+};
+
+/** Paletten i Studio: grupper af blokke, der kan trækkes ind på siden. */
+export const PALETTE = [
+  ["Indhold", [["heading", "H", "Stor overskrift til en sektion"], ["text", "¶", "Tekst med markdown"], ["callout", "!", "Fremhævet besked"], ["image", "▣", "Billede fra nettet eller din enhed"], ["divider", "—", "Luft mellem sektioner"], ["links", "↗", "Knapper til sider og links"]]],
+  ["Tal og data", [["stats", "#", "Store nøgletal"], ["table", "▦", "Tabel med kolonner"], ["chart", "▮", "Søjle- eller linjegraf"], ["progress", "▰", "Fremdriftsbjælker"]]],
+  ["Planlægning", [["checklist", "☑", "Tjekliste med fremdrift"], ["timeline", "⋮", "Tidslinje"]]],
+  ["Live fra appen", Object.entries(LIVE_SOURCES).map(([k, [n, d]]) => ["live:" + k, "●", d, n])],
+];
 const TONES = ["info", "ok", "warn", "bad"];
 const LIMIT = { blocks: 40, items: 60, rows: 120, cols: 8, points: 24, text: 12000, cell: 200 };
 
@@ -21,6 +41,14 @@ export function safeUrl(u) {
   if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return s;
   if (/^page:[\w-]{1,40}$/.test(s)) return s;
   if (/^[a-z]{2,20}$/.test(s)) return "go:" + s;
+  return "";
+}
+
+/** Sikre billeder: https eller et lille billede fra enheden (data-URL, maks ~400 kB). Ren funktion. */
+export function safeImage(u) {
+  const s = String(u || "").trim();
+  if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return s;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length < 560000) return s;
   return "";
 }
 
@@ -64,6 +92,10 @@ export function normalizeBlock(b) {
       out.rows = rows.map((r) => out.columns.map((_, i) => r[i] ?? ""));
       break;
     }
+    case "heading": out.text = str(b.text ?? b.title, 120); out.sub = str(b.sub, 200); delete out.title; out.w = "full"; if (!out.text) return null; break;
+    case "divider": delete out.title; out.w = "full"; break;
+    case "image": out.src = safeImage(b.src ?? b.url); out.caption = str(b.caption, 200); if (!out.src) return null; break;
+    case "live": out.source = LIVE_SOURCES[b.source] ? b.source : null; if (!out.source) return null; if (/^[\w-]{1,40}$/.test(b.firm || "")) out.firm = b.firm; break;
     case "chart": out.kind = b.kind === "line" ? "line" : "bar"; out.unit = str(b.unit, 12);
       out.items = items(b.items ?? (Array.isArray(b.labels) ? b.labels.map((l, i) => ({ label: l, value: b.values?.[i] })) : []), LIMIT.points);
       if (!out.items.length) return null; break;
@@ -88,6 +120,10 @@ export function pageText(blocks) {
     const h = b.title ? `## ${b.title}\n` : "";
     switch (b.type) {
       case "text": return h + b.md;
+      case "heading": return `# ${b.text}${b.sub ? "\n" + b.sub : ""}`;
+      case "divider": return "---";
+      case "image": return h + `![${b.caption || "billede"}](${b.src.startsWith("data:") ? "billede" : b.src})`;
+      case "live": return h + `(live: ${(LIVE_SOURCES[b.source] || [b.source])[0]})`;
       case "callout": return h + "> " + b.text;
       case "table": return h + [b.columns.join(" | "), b.columns.map(() => "---").join(" | "), ...b.rows.map((r) => r.join(" | "))].map((l) => `| ${l} |`).join("\n");
       default: return h + toLines(b).split("\n").map((l) => "- " + l).join("\n");
@@ -99,6 +135,10 @@ export function pageText(blocks) {
 export function toLines(b) {
   switch (b.type) {
     case "text": return b.md;
+    case "heading": return b.sub ? `${b.text} | ${b.sub}` : b.text;
+    case "divider": return "";
+    case "image": return b.src.startsWith("data:") ? (b.caption || "") : [b.src, b.caption].filter(Boolean).join(" | ");
+    case "live": return b.source;
     case "callout": return b.text;
     case "stats": return b.items.map((i) => [i.label, i.value, i.delta].filter((x, k) => k < 2 || x).join(" | ")).join("\n");
     case "checklist": return b.items.map((i) => `[${i.done ? "x" : " "}] ${i.text}`).join("\n");
@@ -116,6 +156,9 @@ export function fromLines(b, text) {
   const t = String(text || "");
   const base = { id: b.id, type: b.type, w: b.w, title: b.title };
   if (b.type === "text") return normalizeBlock({ ...base, md: t });
+  if (b.type === "heading") { const [a, ...rest] = split(t.replace(/\n/g, " ")); return normalizeBlock({ ...base, text: a, sub: rest.join(" | ") }); }
+  if (b.type === "divider" || b.type === "live") return normalizeBlock({ ...b, title: b.title });
+  if (b.type === "image") { if (b.src.startsWith("data:")) return normalizeBlock({ ...base, src: b.src, caption: t.trim() }); const [u, ...c] = split(t.replace(/\n/g, " ")); return normalizeBlock({ ...base, src: u, caption: c.join(" | ") }); }
   if (b.type === "callout") return normalizeBlock({ ...base, tone: b.tone, text: t });
   const lines = t.split("\n").map((l) => l.trim()).filter(Boolean);
   if (b.type === "table") return normalizeBlock({ ...base, rows: lines.map(split) });
@@ -129,7 +172,10 @@ export function blankBlock(type) {
     stats: { items: ["Omsætning | 0 kr", "Kunder | 0"] }, checklist: { items: ["[ ] Første punkt"] },
     table: { columns: ["Navn", "Pris"], rows: [["", ""]] }, chart: { kind: "bar", items: ["Jan | 10", "Feb | 14", "Mar | 12"] },
     links: { items: ["Chat | chat"] }, timeline: { items: ["I dag | Start"] }, progress: { items: ["Projekt | 25"] },
+    heading: { text: "Ny sektion", sub: "" }, divider: {}, image: { src: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=1200", caption: "Skift billedet med ✎ eller slip dit eget" },
   };
+  if (type === "live") type = "live:opgaver";
+  if (String(type).startsWith("live:")) return normalizeBlock({ type: "live", source: type.slice(5), title: (LIVE_SOURCES[type.slice(5)] || [""])[0] });
   return normalizeBlock({ type, ...(ex[type] || ex.text) }) || normalizeBlock({ type: "text", md: "…" });
 }
 
@@ -183,9 +229,21 @@ function linkHtml(i) {
   return `<button type="button" class="blk-link" data-go="${esc(i.url.slice(3))}">${esc(i.name)} →</button>`;
 }
 
-/** Selve indholdet af en blok som HTML (escapet). Ren funktion. */
+// Live-blokke tegnes af appen (studio.js registrerer en funktion, der laver live-data om til en almindelig blok).
+let liveResolver = null;
+export function setLiveResolver(fn) { liveResolver = fn; }
+
+/** Selve indholdet af en blok som HTML (escapet). Ren funktion (live-blokke bruger den registrerede kilde). */
 export function blockBody(b) {
   switch (b.type) {
+    case "heading": return `<div class="hd"><div class="hd-t">${esc(b.text)}</div>${b.sub ? `<div class="hd-s">${esc(b.sub)}</div>` : ""}</div>`;
+    case "divider": return `<hr class="blk-hr"/>`;
+    case "image": return `<figure class="blk-img"><img src="${esc(b.src)}" alt="${esc(b.caption || b.title || "Billede")}" loading="lazy" referrerpolicy="no-referrer"/>${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ""}</figure>`;
+    case "live": {
+      let inner = null;
+      try { inner = liveResolver ? normalizeBlock(liveResolver(b)) : null; } catch { inner = null; }
+      return `<div class="live-tag"><i></i>LIVE · ${esc((LIVE_SOURCES[b.source] || [b.source])[0])}</div>` + (inner ? blockBody(inner) : `<p class="muted">Ingen data endnu.</p>`);
+    }
     case "text": return `<div class="content">${md(b.md)}</div>`;
     case "callout": return `<div class="callout ${b.tone}"><div class="content">${md(b.text)}</div></div>`;
     case "stats": return `<div class="stats">${b.items.map((i, k) => `<div class="stat" style="--i:${k}"><div class="sv" data-count="${esc(i.value)}">${esc(i.value)}</div><div class="sl">${esc(i.label)}</div>${i.delta ? `<div class="sd ${/^[-−]/.test(i.delta) ? "neg" : "pos"}">${esc(i.delta)}</div>` : ""}</div>`).join("")}</div>`;
@@ -207,7 +265,9 @@ export const BLOCK_HELP = `Blokke (vælg dem der passer; "w":"half" = halv bredd
 {"type":"text","md":"markdown"} · {"type":"stats","items":["Label|værdi|+5%"]} · {"type":"checklist","items":["[ ] punkt"]} ·
 {"type":"table","columns":["A","B"],"rows":[["…","…"]]} · {"type":"chart","kind":"bar|line","unit":"kr","items":["Jan|120"]} ·
 {"type":"links","items":["Navn|https://… eller chat/tasks/mail"]} · {"type":"callout","tone":"info|ok|warn|bad","text":"…"} ·
-{"type":"timeline","items":["Uge 1|Hvad sker"]} · {"type":"progress","items":["Label|0-100"]}. Alle blokke kan have "title".`;
+{"type":"timeline","items":["Uge 1|Hvad sker"]} · {"type":"progress","items":["Label|0-100"]} ·
+{"type":"heading","text":"Sektion","sub":"undertekst"} · {"type":"divider"} · {"type":"image","src":"https://…","caption":"…"} (kun billeder brugeren har givet) ·
+{"type":"live","source":"${Object.keys(LIVE_SOURCES).join("|")}"} (rigtige data fra appen, opdateres selv – brug dem når siden skal vise firmaets eller brugerens egne tal). Alle blokke kan have "title".`;
 
 /** Prompt til at bygge eller ændre en side. Ren funktion. */
 export function pagePrompt(page, instruction, profile = "") {
@@ -243,8 +303,39 @@ export function partialPage(text) {
   const s = String(text || "");
   const at = s.search(/"tool"\s*:\s*"page_create"/);
   if (at < 0) return null;
-  const from = s.lastIndexOf("{", at);
-  const seg = s.slice(from);
+  return scanPage(s.slice(s.lastIndexOf("{", at)));
+}
+
+/** Som partialPage, men for Studio-chattens svar ({"reply","title","blocks"}) uden "tool". Ren funktion. */
+export function partialStudio(text) {
+  const s = String(text || "");
+  const a = s.indexOf("{"); if (a < 0) return { reply: "", title: "", blocks: [], hasBlocks: false };
+  const seg = s.slice(a);
+  const out = scanPage(seg);
+  const m = seg.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)/);
+  let reply = "";
+  if (m) { const raw = m[1].replace(/\\$/, ""); try { reply = JSON.parse(`"${raw}"`); } catch { reply = raw.replace(/\\n/g, "\n").replace(/\\"/g, '"'); } }
+  return { ...out, reply, hasBlocks: /"blocks"\s*:\s*\[/.test(seg) };
+}
+
+/** Læs Studio-chattens færdige svar. Svar uden blokke = kun et svar (siden ændres ikke). Ren funktion. */
+export function parseStudioReply(text) {
+  const s = String(text || "");
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b <= a) return s.trim() ? { reply: s.trim().slice(0, 1500), page: null } : null;
+  try {
+    const j = JSON.parse(s.slice(a, b + 1));
+    const reply = String(j.reply || "").slice(0, 1500);
+    if (!Array.isArray(j.blocks)) return { reply: reply || "OK", page: null };
+    const blocks = normalizeBlocks(j.blocks);
+    return { reply: reply || "Siden er opdateret.", page: { title: str(j.title || "", 80), blocks } };
+  } catch {
+    const p = partialStudio(s);
+    return p.blocks.length ? { reply: p.reply || "Siden er opdateret.", page: { title: p.title, blocks: p.blocks } } : null;
+  }
+}
+
+function scanPage(seg) {
   const title = (seg.match(/"title"\s*:\s*"((?:[^"\\]|\\.)*)"/) || [])[1];
   const bi = seg.search(/"blocks"\s*:\s*\[/);
   const blocks = [];
@@ -262,4 +353,18 @@ export function partialPage(text) {
   let t = "";
   try { t = title ? JSON.parse(`"${title}"`) : ""; } catch { t = title || ""; }
   return { title: str(t, 80), blocks };
+}
+
+/** Prompt til Studio-chatten: samtale om siden. Jarvis svarer kort og returnerer hele siden, når den skal ændres. Ren funktion. */
+export function studioChatPrompt(page, history, message, profile = "", context = "") {
+  const cur = JSON.stringify({ title: page.title, blocks: blocksOf(page).map(({ id, ...b }) => b) }).slice(0, 9000);
+  return [
+    { role: "system", content: `Du er Jarvis' side-designer og arbejder sammen med brugeren på en side lige nu. Brugeren ser siden ved siden af chatten og kan selv trække blokke rundt.
+${BLOCK_HELP}
+Regler: Brug KUN rigtige tal fra brugeren, siden eller live-blokke – opfind aldrig data. Lav overskuelige, flotte sider: overskrift, nøgletal, så detaljer. "w":"half" sætter to blokke side om side.
+${profile ? "Om brugeren: " + profile + "\n" : ""}${context ? context + "\n" : ""}Svar KUN med JSON i denne rækkefølge: {"reply":"kort svar på dansk (1-2 sætninger om hvad du gjorde)","title":"…","blocks":[…HELE siden…]}.
+Er det kun et spørgsmål, eller skal siden ikke ændres, så svar {"reply":"…"} uden blocks.` },
+    ...history.slice(-8).map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: String(m.text || "").slice(0, 800) })),
+    { role: "user", content: `Siden nu:\n${cur}\n\n${message}` },
+  ];
 }

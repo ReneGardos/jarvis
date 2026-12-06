@@ -66,7 +66,7 @@ test("blokke: gamle sider bliver én tekstblok; tekst er altid escapet", () => {
   assert.equal(b.length, 1); assert.equal(b[0].type, "text");
   for (const t of Object.keys(BLOCK_TYPES)) {
     const html = blockBody({ ...blankBlock(t), title: "<b>" });
-    assert.ok(!/<script|onerror=|<img/i.test(html), t);
+    assert.ok(!/<script|onerror=/i.test(html) && (t === "image" || !/<img/i.test(html)), t);
   }
   const tbl = blockBody(normalizeBlock({ type: "table", columns: ["<x>"], rows: [["<script>"]] }));
   assert.ok(tbl.includes("&lt;script&gt;") && !tbl.includes("<script>"));

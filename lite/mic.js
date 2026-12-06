@@ -9,7 +9,7 @@
 export const RATE = 16000;
 
 // Lytte-indstillinger: dansk tale har ofte små pauser midt i en sætning, så vi venter lidt længere før vi stopper.
-export const LISTEN = { pauseMs: 1500, minSpeechMs: 400, maxMs: 30000, idleMs: 12000, deadMs: 8000, minLevel: 0.015, floorFactor: 2.6 };
+export const LISTEN = { pauseMs: 1500, minSpeechMs: 400, maxMs: 30000, idleMs: 12000, deadMs: 6000, minLevel: 0.015, floorFactor: 2.6 };
 /** Lydniveau der tæller som tale: over baggrundsstøjen, men aldrig under minLevel. Ren funktion. */
 export const speechLevel = (floor) => Math.max(LISTEN.minLevel, Math.min(0.12, floor * LISTEN.floorFactor));
 
@@ -46,6 +46,20 @@ export function chunkSpeech(text, max = 220) {
 
                  // Whisper arbejder i 16 kHz – mindre fil, hurtigere svar
 
+/**
+ * Hvilke hele sætninger er kommet til, siden vi sidst læste op? Bruges til at tale MENS svaret skrives.
+ * full = hele svaret indtil nu, from = hvor langt vi er nået. final = svaret er færdigt (tag resten med). Ren funktion.
+ */
+export function newSentences(full, from = 0, final = false) {
+  const rest = String(full || "").slice(from);
+  if (final) return { text: rest.trim(), next: String(full || "").length };
+  // sidste sætningsslut (. ! ? eller linjeskift) der efterfølges af mellemrum + stort bogstav eller linjeskift
+  let cut = -1; const re = /[.!?:]["”)]?(?=\s+[A-ZÆØÅ"“])|\n+/g; let m;
+  while ((m = re.exec(rest))) cut = m.index + m[0].length;
+  if (cut < 25) return { text: "", next: from };              // for lidt til en naturlig bid – vent på mere
+  return { text: rest.slice(0, cut).trim(), next: from + cut };
+}
+
 /** Nedsampl Float32-lyd fra inRate til outRate (gennemsnit pr. vindue). Ren funktion. */
 export function downsample(buf, inRate, outRate = RATE) {
   if (outRate >= inRate) return Float32Array.from(buf);
@@ -75,19 +89,18 @@ export function level(buf) { let s = 0; for (let i = 0; i < buf.length; i++) s +
 const M = { ac: null, stream: null, src: null, proc: null, sink: null, chunks: null, alive: false, onFrame: null, idleT: 0, log: [] };
 const note = (s) => { M.log.push(`${new Date().toLocaleTimeString("da-DK")} ${s}`); if (M.log.length > 30) M.log.shift(); };
 export const micLog = () => M.log.slice();
-export const micState = () => ({ ac: M.ac?.state || "ingen", stream: M.stream ? (M.stream.getAudioTracks()[0]?.readyState || "?") : "ingen", alive: M.alive,
+export const micState = () => ({ ac: M.ac?.state || "ingen", stream: M.stream ? (M.stream.getAudioTracks()[0]?.readyState || "?") : "ingen", alive: M.alive, muted: M.stream ? !!M.stream.getAudioTracks()[0]?.muted : null,
   session: (typeof navigator !== "undefined" && navigator.audioSession?.type) || "ukendt" });
 
-function setSession(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
+// Rapporten fra Renés iPhone (iOS 18.7, hjemmeskærms-app) viste: med audioSession sat i hånden og lyd-motoren oprettet FØR
+// mikrofonen gav mikrofonen ren stilhed (0 KB), og oplæsningen startede aldrig. Derfor: rør ikke audioSession, bed om
+// mikrofonen helt almindeligt, og opret lyd-motoren EFTER at mikrofonen er åben (ellers hører den kun nuller på iOS).
+function setSession() {}
 
 /** Kald SYNKRONT i brugerens tryk (før noget await): låser lyd-motor og oplæsning op. */
 export function unlockInGesture() {
-  setSession("play-and-record");
-  try {
-    if (!M.ac || M.ac.state === "closed") M.ac = new (window.AudioContext || window.webkitAudioContext)();
-    M.ac.resume().catch(() => {});
-  } catch (e) { note("AudioContext fejl: " + e.message); }
-  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {}
+  // Kun oplæsningen låses op her (iPhone kræver første speak() i et tryk). Lyd-motoren oprettes først når mikrofonen er åben.
+  try { if (!speechSynthesis.speaking && !speechSynthesis.pending) { const u = new SpeechSynthesisUtterance("hm"); u.volume = 0; u.rate = 2; u.lang = "da-DK"; speechSynthesis.speak(u); } } catch {}
 }
 
 const live = () => !!M.stream && M.stream.getAudioTracks().some((t) => t.readyState === "live");
@@ -98,33 +111,35 @@ export async function openMic() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Denne browser kan ikke bruge mikrofonen");
   if (!live()) {
     try {
-      // Ingen ekko-dæmpning: vi lytter aldrig mens Jarvis taler, og dæmpningen gør iPhone-højttaleren meget lavere.
-      M.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      M.stream = await navigator.mediaDevices.getUserMedia({ audio: true });      // helt almindelig forespørgsel – mest robust på iPhone
       note("mikrofon åbnet");
     } catch (e) {
       note("mikrofon afvist: " + (e.name || e.message));
       throw new Error(e.name === "NotAllowedError" ? "Jarvis fik ikke lov til at bruge mikrofonen. Tryk igen og vælg Tillad." : "Mikrofonen kunne ikke åbnes: " + (e.message || e.name));
     }
-    M.stream.getAudioTracks().forEach((t) => (t.onended = () => { note("mikrofonen blev lukket af systemet"); M.src = null; }));
+    M.stream.getAudioTracks().forEach((t) => { t.onended = () => { note("mikrofonen blev lukket af systemet"); M.src = null; }; t.onmute = () => note("mikrofonen blev gjort stum af systemet"); t.onunmute = () => note("mikrofonen er aktiv igen"); });
     M.src = null;
+    try { M.ac?.close?.(); } catch {}
+    M.ac = null;
   }
-  if (!M.ac || M.ac.state === "closed") M.ac = new (window.AudioContext || window.webkitAudioContext)();
-  if (M.ac.state !== "running") { try { await M.ac.resume(); } catch {} }
-  if (!M.src) {
-    try { M.proc?.disconnect(); M.src?.disconnect(); } catch {}
-    M.src = M.ac.createMediaStreamSource(M.stream);
-    // ScriptProcessor er forældet men virker overalt (også ældre iOS) og kræver ingen ekstra fil.
-    M.proc = M.ac.createScriptProcessor(4096, 1, 1);
-    M.sink = M.ac.createGain(); M.sink.gain.value = 0;          // skal være forbundet til output for at køre – men lydløst
-    M.proc.onaudioprocess = (e) => {
-      const d = e.inputBuffer.getChannelData(0);
-      const lv = level(d);
-      if (lv > 0.0005) M.alive = true;                            // rigtig lyd – ikke digital stilhed
-      if (M.chunks) M.chunks.push(new Float32Array(d));
-      M.onFrame?.(lv);
-    };
-    M.src.connect(M.proc); M.proc.connect(M.sink); M.sink.connect(M.ac.destination);
-  }
+  // Lyd-motoren (til niveau-måling og egen WAV-optagelse) oprettes EFTER mikrofonen. Virker den ikke, optager MediaRecorder alligevel.
+  try {
+    if (!M.ac || M.ac.state === "closed") { M.ac = new (window.AudioContext || window.webkitAudioContext)(); M.src = null; }
+    if (M.ac.state !== "running") { try { await Promise.race([M.ac.resume(), new Promise((r) => setTimeout(r, 400))]); } catch {} }
+    if (!M.src) {
+      M.src = M.ac.createMediaStreamSource(M.stream);
+      M.proc = M.ac.createScriptProcessor(4096, 1, 1);
+      M.sink = M.ac.createGain(); M.sink.gain.value = 0;          // skal være forbundet til output for at køre – men lydløst
+      M.proc.onaudioprocess = (e) => {
+        const d = e.inputBuffer.getChannelData(0);
+        const lv = level(d);
+        if (lv > 0.0005) M.alive = true;                            // rigtig lyd – ikke digital stilhed
+        if (M.chunks) M.chunks.push(new Float32Array(d));
+        M.onFrame?.(lv);
+      };
+      M.src.connect(M.proc); M.proc.connect(M.sink); M.sink.connect(M.ac.destination);
+    }
+  } catch (e) { note("lyd-motor fejl: " + (e.message || e)); }
   return M;
 }
 
@@ -138,7 +153,7 @@ export function recordOnce({ onLevel = () => {}, decide = () => false, mime = ""
     const t0 = performance.now();
     // Reserve: MediaRecorder på samme mikrofon, hvis den egne optagelse ikke får lyd.
     let rec = null, recChunks = [];
-    try { rec = new MediaRecorder(M.stream, mime ? { mimeType: mime } : undefined); rec.ondataavailable = (e) => e.data?.size && recChunks.push(e.data); rec.start(); } catch { rec = null; }
+    try { rec = new MediaRecorder(M.stream, mime ? { mimeType: mime } : undefined); rec.ondataavailable = (e) => e.data?.size && recChunks.push(e.data); rec.start(250); } catch (e) { note("MediaRecorder fejl: " + (e.message || e)); rec = null; }
     let done = false;
     const finish = () => {
       if (done) return; done = true;
@@ -171,9 +186,16 @@ export function closeMic(reason = "") {
   clearTimeout(M.idleT);
   try { M.proc?.disconnect(); M.src?.disconnect(); M.sink?.disconnect(); } catch {}
   try { M.stream?.getTracks().forEach((t) => t.stop()); } catch {}
-  M.stream = null; M.src = null; M.proc = null;
+  try { M.ac?.close?.(); } catch {}
+  M.stream = null; M.src = null; M.proc = null; M.ac = null;
   if (reason) note("mikrofon lukket: " + reason);
 }
+/**
+ * Slip mikrofonen helt, før Jarvis taler. Så længe mikrofonen er åben, står iPhone i "opkalds-tilstand", og oplæsning
+ * kommer meget lavt eller i ørehøjttaleren. Uden mikrofon spiller den i den store højttaler med normal styrke.
+ */
+export function releaseForSpeech() { closeMic(); }
+
 /** Hold mikrofonen åben lidt efter en samtale, så næste "Tal med Jarvis" ikke spørger igen. */
 export function idleMic(ms = 5 * 60_000) { clearTimeout(M.idleT); M.idleT = setTimeout(() => closeMic("5 min uden brug"), ms); }
 
