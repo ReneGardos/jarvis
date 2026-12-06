@@ -1446,3 +1446,5 @@ button.hq-pill { cursor: pointer; }
 .vbrief li { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
 .vbrief li.warn { border-left-color: var(--warn); } .vbrief li.ok { border-left-color: var(--ok); }
 .vopts { justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+/* I chatten styrer chatten selv pladsen under sidste svar (= skrivefeltets højde), så siden ikke får ekstra tomrum i bunden */
+main:has(> #chat) { padding-bottom: 0; }

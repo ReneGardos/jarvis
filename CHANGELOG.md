@@ -18,6 +18,11 @@
   - Grænsen for tale følger baggrundsstøjen i rummet, og korte klik tæller ikke som tale (sparer serverkald).
 - **Svar, der lyder som tale:** I talefunktionen svarer Jarvis kort (3-4 sætninger), uden lister og overskrifter, og spørger ind, hvis den ikke forstod dig, i stedet for at gætte.
 - Tests: 5 nye app-tests (overblik, kort velkomst, genkendelse af "dagens overblik", ordliste, lyttegrænser) og 2 nye server-tests (reservemodel, ordliste, filter). Browsertest med falsk mikrofon: oplæsning ved start, tale med pause sendes som ét klip, og "dagens overblik" virker.
+## 4.6.1 – Chatten åbner ved det seneste svar (app v81)
+
+- Når du går ind i chatten, står den nu ved det seneste svar i stedet for i toppen. Sideskiftet rullede før op til toppen, efter chatten havde rullet ned. Chatten ruller også ned igen, når billeder og kodeblokke først får deres højde lidt senere.
+- Ikke mere stort tomrum under sidste svar: siden lagde både chattens og menulinjens plads i bunden (ca. 200 px ekstra). Nu svarer pladsen præcis til skrivefeltets højde, også når feltet vokser eller tastaturet åbner.
+- Browsertesten tjekker det nu (Hjem → Chat skal åbne ved bunden, med sidste svar lige over skrivefeltet).
 
 ## 4.6 – Kortbibliotek på forsiden (app v80)
 
