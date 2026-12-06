@@ -23,8 +23,9 @@ export function setAgentBadge(n) {
 import { SPECIALISTS, SPECIALIST_SHORT } from "./manager.js";
 import { habitSuggestions, suggestionCards, wireSuggestions } from "./routines-ui.js";
 import { mountHud, ringFill } from "./hud.js";
+import { mountReactor, REACTOR_NODES } from "./reactor.js";
+import * as Pulse from "./pulse.js";
 import { devices as serverDevices } from "./account.js";
-import { llm } from "./core.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
 import { dropCache, hydrateLib, libBody, openCatalog } from "./widget-ui.js";
@@ -139,9 +140,11 @@ export function renderDashboard(mount, { go }) {
       <div class="dash-date">${esc(date)}</div>
       <h1 class="dash-lead">${esc(h.lead)} <span>${esc(h.body)}</span></h1>
       <div class="hud-legend" id="hudLegend"></div>
+      <div class="sysbar" id="sysbar" aria-live="off"></div>
       <div class="dash-actions">
         <button class="btn sm" data-go="chat">Spørg Jarvis</button>
         <button class="btn sub sm" data-go="voice">Tal</button>
+        <button class="btn sub sm" data-go="pages">Byg en side</button>
         <button class="btn sub sm" data-go="reply">Svar på besked</button>
         <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
         <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
@@ -154,6 +157,7 @@ export function renderDashboard(mount, { go }) {
       <div class="dash-grid ${l.mode === "free" ? "free" : ""}" id="dashGrid" data-cols="${COLS[curDevice()]}">
         ${l.order.filter((k) => !l.hidden.includes(k)).map((k) => panel(k, d, l)).join("")}</div></div>`;
   wire(l);
+  $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));
   startHud();
   wireCustomWidgets(() => renderDashboard(host, { go }));
   hydrateLib(host, go);
@@ -462,6 +466,22 @@ export function hudRings(st, macOnline = null) {
   return rings;
 }
 
+/** Live statuslinje: Jarvis' tilstand, aktive agenter, forbindelse og ur. Ren funktion (til test). */
+export function sysbarItems(p, { online = true, server = false, now = new Date() } = {}) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return [
+    { k: "state", tone: p.state === "waiting" ? "warn" : p.state === "idle" ? "ok" : "acc", text: `JARVIS · ${Pulse.LABELS[p.state] || "Klar"}` },
+    { k: "agents", tone: p.agents.length ? "acc" : "", text: `${p.agents.length} agent${p.agents.length === 1 ? "" : "er"} aktiv${p.agents.length === 1 ? "" : "e"}` },
+    { k: "net", tone: online ? "ok" : "bad", text: online ? (server ? "Online · server" : "Online") : "Offline" },
+    { k: "clock", tone: "", text: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}` },
+  ];
+}
+function sysbar() {
+  const el = $("#sysbar"); if (!el) return;
+  const items = sysbarItems(Pulse.pulse, { online: navigator.onLine !== false, server: isConnected() });
+  el.innerHTML = items.map((i) => `<span class="sb ${i.tone}" data-k="${i.k}">${esc(i.text)}</span>`).join("");
+}
+let _sbOff = null;
 function legend(rings) {
   const el = $("#hudLegend");
   if (el) el.innerHTML = rings.map((r) => `<span>${esc(r.text)}</span>`).join("");
@@ -472,12 +492,15 @@ function startHud() {
   const el = $("#dashHud");
   if (!el) return;
   let rings = hudRings(state);
-  hud = mountHud(el, { rings });
+  const mount = ["precision", "gold"].includes(document.documentElement.dataset.theme) ? mountHud : mountReactor;
+  hud = mount(el, { rings, mode: Pulse.pulse.state, onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, onHold: () => nav?.("voice"), nodes: REACTOR_NODES, onNode: (n) => nav?.(n.go) });
   legend(rings);
+  _sbOff?.(); _sbOff = Pulse.onPulse(() => { if (!$("#sysbar")) { _sbOff?.(); _sbOff = null; return; } sysbar(); });
+  sysbar();
   hudTick = setInterval(() => {
     if (!el.isConnected) { hud?.destroy(); hud = null; return clearInterval(hudTick); }
-    hud.setMode(llm.busy ? "busy" : "idle");
-  }, 400);
+    sysbar();
+  }, 1000);
   if (isConnected()) serverDevices.list().then((ds) => {
     const active = ds.filter((d) => d.status === "active");
     if (!active.length || !el.isConnected) return;
@@ -502,6 +525,7 @@ function widgetBody(w) {
   if (w.kind === "links") return `<div class="cw-links">${(w.items || []).map((x) => {
     const l = parseLink(x);
     return l.url ? `<a class="btn sub sm" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`
+      : l.studio ? `<button class="btn sub sm" data-studio="${esc(l.studio)}" type="button">${esc(l.name)} →</button>`
       : l.page ? `<button class="btn sub sm" data-go="${esc(l.page)}" type="button">${esc(l.name)}</button>` : `<span class="muted">${esc(l.name)}</span>`;
   }).join("")}</div>`;
   if (w.kind === "tasks") {

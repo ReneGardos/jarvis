@@ -28,7 +28,7 @@ def test_secret_lifecycle_enables_models_and_never_leaks(users, monkeypatch):
             assert (await c.put("/api/secrets", json=body, headers=a)).status_code == 403
             assert (await c.put("/api/secrets", json={"name": "X; drop", "value": KEY}, headers=admin)).status_code == 422
             r = (await c.put("/api/secrets", json=body, headers=admin)).json()
-            assert r["models_enabled"] == 2 and KEY not in r["masked"]
+            assert r["models_enabled"] == 3 and KEY not in r["masked"]          # GPT-OSS 120B, 20B og Qwen
             listed = (await c.get("/api/secrets", headers=admin)).text
             assert KEY not in listed and "groq_api_key" in listed
             models = (await c.get("/api/models", headers=admin)).json()["models"]

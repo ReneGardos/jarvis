@@ -31,24 +31,47 @@ async def load_policy(db: AsyncSession) -> PolicyConfig:
                         disabled_tools=set(v.get("disabled_tools", [])))
 
 
+from app.llm.ratelimit import rate_limit_wait  # noqa: E402
+
+
 def make_llm(db: AsyncSession, forced_model: str | None, agent_name: str = ""):
     async def llm(messages: list[dict], tier: str | None, json_mode: bool) -> str:
         text = messages[-1]["content"]
-        decision = await registry.route(db, text, forced=forced_model if not json_mode else None,
-                                        history_len=len(messages), tier=tier)
-        res = await registry.chat(db, decision.spec, messages, agent=agent_name, json_mode=json_mode,
-                                  temperature=0.1 if json_mode else 0.4, max_tokens=3000)
-        return res.text
+        last: Exception | None = None
+        for _ in range(3):                         # ved "rate limit": prøv en anden model (hver har sit eget loft)
+            decision = await registry.route(db, text, forced=forced_model if not json_mode else None,
+                                            history_len=len(messages), tier=tier)
+            try:
+                res = await registry.chat(db, decision.spec, messages, agent=agent_name, json_mode=json_mode,
+                                          temperature=0.1 if json_mode else 0.4, max_tokens=3000)
+                return res.text
+            except Exception as e:  # noqa: BLE001
+                wait = rate_limit_wait(e)
+                if wait is None or forced_model:
+                    raise
+                registry.cool(decision.spec, wait)
+                last = e
+        raise RuntimeError("Alle AI-modeller er travle lige nu – prøv igen om lidt") from last
 
     async def stream(messages: list[dict], tier: str | None) -> AsyncIterator[str]:
-        decision = await registry.route(db, messages[-1]["content"], forced=forced_model, history_len=len(messages),
-                                        tier=tier)
-        stream.last_model = f"{decision.spec.provider}:{decision.spec.model}"  # type: ignore[attr-defined]
-        async for ch in PROVIDERS[decision.spec.provider].stream(decision.spec, messages):
-            if ch.done:
-                await registry.record_usage(db, decision.spec, ch.tokens_in, ch.tokens_out, agent_name)
-            elif ch.delta:
-                yield ch.delta
+        for attempt in range(3):
+            decision = await registry.route(db, messages[-1]["content"], forced=forced_model, history_len=len(messages),
+                                            tier=tier)
+            stream.last_model = f"{decision.spec.provider}:{decision.spec.model}"  # type: ignore[attr-defined]
+            started = False
+            try:
+                async for ch in PROVIDERS[decision.spec.provider].stream(decision.spec, messages):
+                    if ch.done:
+                        await registry.record_usage(db, decision.spec, ch.tokens_in, ch.tokens_out, agent_name)
+                    elif ch.delta:
+                        started = True
+                        yield ch.delta
+                return
+            except Exception as e:  # noqa: BLE001
+                wait = rate_limit_wait(e)
+                if started or wait is None or forced_model or attempt == 2:
+                    raise
+                registry.cool(decision.spec, wait)
     return llm, stream
 
 

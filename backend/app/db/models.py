@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text,
-                        UniqueConstraint, func)
+                        UniqueConstraint, func, true as sa_true)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.db.tenant import Owned
@@ -401,6 +401,16 @@ class CustomAgent(Owned, Base, TimestampMixin):
     instructions: Mapped[str] = mapped_column(Text, default="")
     mode: Mapped[str] = mapped_column(String(20), default="")     # "" = brug brugerens standard
     icon: Mapped[str] = mapped_column(String(16), default="")
+    # 3.10 agent-firma: rolle, mål, leder (anden agent), månedsbudget (0 = intet loft) og fast tjek-ind (cron)
+    role: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    goal: Mapped[str] = mapped_column(Text, default="", server_default="")
+    reports_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    budget_dkk: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    heartbeat: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # 4.4 agent-virksomhed: afdeling (katalog-nøgle), autonomi (suggest/assist/auto) og om agenten selv vågner af signaler
+    department: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    autonomy: Mapped[str] = mapped_column(String(12), default="assist", server_default="assist")
+    proactive: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
 
 
 # ---------- 3.2: Computerstyring (Jarvis til Mac m.fl.) ----------

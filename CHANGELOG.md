@@ -1,12 +1,107 @@
 # Changelog
 
-## 3.10 – Kortbibliotek på forsiden (app v68)
+## 4.6 – Kortbibliotek på forsiden (app v80)
 
 - **+ Tilføj kort:** Et galleri med 29 korttyper i fem kategorier, med søgning: *Fra nettet* (vejr, luftkvalitet og pollen, elpris time for time, valutakurser, krypto, tech-nyheder, dagens Wikipedia-artikel, nyt om et emne), *Dine projekter* (GitHub-repo med byggestatus, commits og issues; Mac-status; ulæst mail; kode- og CAD-projekter), *Analyser* (omsætning pr. måned, største kunder, ugens vagter, løste opgaver, agenternes træfsikkerhed, Jarvis-analyse), *Værktøjer* (ur, nedtælling, helligdage, hurtig note, fokus-timer) og *Byg selv* (data fra et åbent JSON-API som tal, liste eller graf).
 - **Beskriv dit eget kort:** Skriv hvad du vil se, og Jarvis vælger og udfylder den rigtige korttype. Passer ingen type, laves et analysekort, der svarer på præcis det, du bad om.
 - **Chatten laver kort:** `widget_create` kan nu lave alle korttyper med opsætning (fx et GitHub-kort for et bestemt repo eller et analysekort over opgaver, firma, agenter, hukommelse, GitHub og nettet).
 - Net-kort caches og opdaterer sig selv (hver korttype har sin egen friskhed), har en ↻-knap og viser seneste data med en besked, hvis kilden fejler. Kort kan redigeres (✎) og slettes (🗑) under Tilpas.
 - Nye moduler: `lite/widget-lib.js` (kortene, rene parsere) og `lite/widget-ui.js` (hentning, galleri, AI-designer). 10 nye tests.
+
+## 4.5 – Team og Manager på niveau med server-agenterne (app v79)
+
+- **Team (Agenter → Team):** nøgletal øverst (agenter, i gang, venter på dig, løst og forbrug denne måned) og tre visninger:
+  - **Organisation:** organisationsdiagrammet med succesrate, aktive opgaver og budget pr. agent. Træk et kort over på et andet for at skifte leder (som før).
+  - **Opgavetavle:** kanban med I kø, Arbejder, Venter på dig, Færdig og Fejlet. Træk en opgave fra "I kø" over på en anden agent for at flytte den (`POST /api/jobs/{id}/assign`, kun opgaver i kø, budgettet tjekkes).
+  - **Aktivitet:** hvad hver agent har gjort, nyeste først.
+- **Agentpanel:** klik "Åbn" for nøgletal (opgaver, succes, gns. tid, budget), en opgaveformular med "Start nu" og "Sæt i kø" (i stedet for en pop-up) og "Tjek ind nu", der kører præcis det samme som det faste tjek-ind. Agentens opgaver kan foldes ud med hele forløbet fra server-agenterne: plan, sporing, styring undervejs, godkendelser, kvalitetstjek, forbrug, Annullér/Prøv igen/Fortsæt.
+- Teamet opdaterer sig selv hvert 5. sekund, mens noget arbejder (pause mens du skriver eller har en opgave åben). Godkendelser, der venter, vises som badge.
+- **Manager (Agenter → Manager):** ny side. Start opgaver direkte (de gemmes også i samtalen "Manager-opgaver"), følg dem live, og se historik med svar, "Kør igen", "Åbn i chat" og "Fjern". Nøgletal: antal, andel løst helt, gns. tid og specialister brugt, samt mest brugte værktøjer.
+- **Manager-indstillinger:** højst antal trin (2–10), værktøjskald pr. trin (1–8), rettelsesrunder (0–2), kvalitetstjek til/fra og hvad den må uden at spørge (læse / oprette / ændre). Eksterne handlinger kræver altid godkendelse – det kan ikke slås fra.
+- Server: `GET /api/jobs?custom_agent_id=…&team=1`, `/api/team` giver nu nøgletal pr. agent, opgavetavle, aktivitet og totaler. Tidsstempler på log-linjer fra uddelegering.
+- Rettet: en løs `=======` i style.css slog `.plan-box`-reglen fra. Agent-fanerne kan rulles på smal skærm.
+- Tests: 202 app-tests (8 nye), nye backend-tests for nøgletal og flyt opgave. Browsertest af Team (organisation, panel, tavle med træk-og-slip, aktivitet) og Manager-siden på mobil og computer.
+
+## 4.4 – Agent-virksomhed, regninger, e-Boks og SMS (app v77)
+
+- **Agent-HQ (Mere → Virksomhed):** en kommandocentral for hele agent-firmaet.
+  - 21 poster: direktør, forretningsudvikler, salg, marketing, PR, kundeservice, bogholder, økonomichef, driftsleder, indkøb, projektleder, kvalitet, HR, løn, jura, IT, web, data, research, ejendomme og personlig sekretær. Ansæt alle med ét tryk eller én ad gangen. Der kan ansættes flere af samme slags (fx "Sælger Nord") – op til 500 agenter.
+  - Live status pr. agent, nøgletal (arbejder nu, venter på dig, opgaver i dag, forbrug), "Venter på dig" med Godkend/Afvis, "Opdaget af Jarvis" og en løbende aktivitetsstrøm. Organisationsdiagrammet (træk og slip) ligger under fanen Organisation.
+- **Proaktive agenter:** Jarvis læser appens data (fakturaer, besøg, opgaver, regninger, kunder, medarbejdere) og finder ting, der kræver handling: fakturaer over forfald, gamle kladder, udført arbejde der ikke er faktureret, besøg uden medarbejder, opgaver over tid, regninger der forfalder, kunder uden e-mail, medarbejdere uden timeløn og ingen nye kunder i 30 dage. Den rigtige afdeling vågner selv og tager fat. Direktøren ser kun det alvorlige. Hver agent vækkes højst hver 6. time, og samme signal tages først op igen efter 3 dage. Budgetter respekteres. Det kører i serverens hjerteslag, eller med "⚡ Kør runde".
+- **Autonomi pr. agent:** Foreslår (du godkender alt), Assisteret (standard: interne ting sker selv, mails/SMS kræver dit ja) og Autonom (sender selv mails og SMS, men kun til kendte kontakter – dine kunder, medarbejdere og dem du selv tilføjer – og højst 20 om dagen). Betalinger, køb, sletning og sikkerhed kræver altid dit ja.
+- **Regninger (Mere → Virksomhed):** indsæt en regning, så finder Jarvis kreditor, beløb, FI-kode og forfald. Du får overblik over forfaldne og kommende regninger og kan kopiere betalingen til bankappen. Agenterne kan selv lægge regninger ind fra mail og e-Boks. **Jarvis betaler aldrig selv.** Danske banker kræver MitID ved hver betaling.
+- **e-Boks:** e-Boks har ikke et åbent API. Jarvis til Mac læser i stedet e-Boks-mappen, som holdes opdateret af [Postboks](https://github.com/olegam/Postboks) eller [Net-Eboks](https://github.com/dk/Net-Eboks) (PDF-tekst læses med macOS' PDFKit).
+- **SMS/iMessage via Mac'en:** læs og send beskeder gennem Beskeder (`./install.sh --messages`, kræver Fuld diskadgang). Hver SMS bekræftes på Mac'en, undtagen til numre i `sms_auto_contacts`.
+- **Alle funktioner i chatten:** opgaver (vis, udfør, slet), hukommelse (vis, glem), svarforslag i din stil, møder, genveje, kodeværkstedet, udseende, GitHub-spejder, backup, Mine sider, agent-firmaet (status, ansæt, giv opgave, autonomi), godkendelser, rutiner, agent-opgaver, læs mail, regninger, e-Boks og SMS. Private ting (regninger, SMS, mail, agent-firmaet) kan kun bruges af ejeren.
+- **Server:** 11 nye grundagenter, som ikke indgår i chattens fordeling, så den ikke bruger flere tokens. Nye værktøjer: `company_status`, `signals_list`, `business_overview`, `bills_list`, `bill_add`, `sms_read`, `sms_send` og `eboks_list`. Nye endpoints: `/api/company` (katalog, ansæt, overblik, indstillinger, kør runde, kør næste). Migration 0013 (afdeling, autonomi, proaktiv). Hjerteslaget kører op til 3 agent-opgaver ad gangen.
+- Mønstre fra GitHub: paperclip (organisation, budgetter, bestyrelse), agencycli (agenter vågner selv, når køen er tom) og SynthOrg (autonomi-spektrum).
+- Tests: 194 app, 8 nye backend-tests (+1 Postgres-test i CI) og 4 nye Mac-tests. Browsertest af Agent-HQ og Regninger på mobil og computer.
+## 4.3 – Apps: byg, udgiv og ret rigtige apps (app v75)
+
+- **Byg en rigtig app:** Beskriv den (på Apps-siden eller i chatten: "byg en booking-app til vinduespudsning"). Jarvis skriver alle filer, opretter et nyt repo på din GitHub (emne `jarvis-app`) og udgiver det – på Vercel hvis der er en Vercel-nøgle (privat repo, også React/Next.js), ellers på GitHub Pages (offentligt repo, statisk).
+- **Ret og forbedr:** "Gør knapperne guld og tilføj en kontaktformular" → Jarvis læser repoets kode, ændrer kun de nødvendige filer i ét commit, og ændringen går live af sig selv.
+- **Fortryd:** genskaber forrige version som et nyt commit (historikken bevares).
+- **Eksisterende repos:** Tilføj fx din hjemmeside, så Jarvis også kan rette i den.
+- **Kodeværksted → "Udgiv på GitHub":** projektet lægges i et repo og udgives uden AI.
+- **Sikkerhed:** kun ejeren; kun egne repos med emnet `jarvis-app`; ingen skrivning til `.git` eller `.github/workflows`; størrelsesgrænser; alle handlinger i audit-loggen. I chatten kræver byg/ret et tryk på Udfør.
+- **Server:** `/api/apps` (liste, opret, status, ret, fortryd, tilføj); funktionens tidsgrænse hævet til 300 s, så AI'en kan nå at skrive hele appen.
+
+## 4.2 – Ny chat (app v74)
+
+**Færre fejl**
+- **Serveren skifter selv model**, når en model er travl eller har brugt sin minutkvote (429/413) – før gav det fejl, fordi chatten kun havde én model at falde tilbage på.
+- **Tænkende model styres:** gpt-oss får et fast tænkeniveau, så tankerne ikke spiser hele svaret (afkortede eller tomme svar).
+- **Prøver automatisk igen** ved netværksfejl og travl server, før du ser en fejl. Fejl vises som et kort med **Prøv igen** – og fejlbeskeder sendes ikke længere med i samtalen til AI'en.
+- **Stop-knappen** beholder det, der allerede er skrevet (før blev det til en fejlbesked).
+- **Hukommelse og læring kører i baggrunden** og blokerer ikke længere næste besked eller send-knappen (send kunne før blive til "stop").
+
+**Nyt look og mere avanceret**
+- Svar i fuld bredde med afsender, model og tid; rolige brugerbobler; skrivefelt som ét kort med værktøjslinje.
+- **Tankegang** vises live og kan foldes ud. **Fortsæt** når et svar er afkortet eller stoppet.
+- **Tænk grundigt**-knap (dybere svar) og **Søg**-knap (svar med kilder) direkte i skrivefeltet.
+- **Vedhæft filer** (tekst, CSV, kode m.m.) og billeder – også med træk og slip eller indsæt.
+- Kodeblokke med farver, sprog og **Kopiér**; rigtige tabeller, citater og opgavelister; klikbare kilder.
+- Følger kun med ned, når du er i bunden (så du kan læse i ro), og en knap bringer dig tilbage.
+
+## 4.1 – Rengøringsfirma, agent-team, GitHub-funktioner og menu du selv indretter
+
+- **Rengøring (Firma):**
+  - Nye faner: Ugeplan, Faste aftaler, Løn & DB.
+  - Faste aftaler (hver uge, hver 14. dag eller hver måned, timepris eller fast månedspris, nøgle- og adgangsnoter) lægger selv besøgene ind uden dubletter.
+  - Ugeplanen viser besøg pr. medarbejder og advarer om over 8 timer på en dag, over 37 timer på en uge, overlap og besøg uden medarbejder. Den kan fordele besøg automatisk.
+  - Dagens rute med Google Maps.
+  - Start/stop-tidsregistrering på besøg (faktiske timer).
+  - Løn (timer × timeløn + 12,5 % feriepenge) og dækningsbidrag pr. kunde med advarsel under 30 %.
+  - Fakturér hele måneden med ét tryk. Faste aftaler bliver én månedslinje.
+  - Det hele kan også bruges fra chatten.
+- **Agent-team (mønster fra paperclip):** Agenter → Team.
+  - Roller, mål og leder. Træk et kort over på et andet for at ændre leder.
+  - Månedsbudget, der stopper agenten, når det er brugt.
+  - Fast tjek-ind via rutiner og skabeloner (Direktør, Boligjæger, Rengøringsplanlægger, Bogholder, Marketing, Researcher).
+  - Lederen kan uddelegere med `team_delegate`, og serveren kører de uddelegerede opgaver.
+- **Smartere agenter:** De laver en plan før de går i gang, og planen vises som missionsliste (mønster fra AFlow). De husker også, hvordan lignende opgaver blev løst, og bruger det næste gang (mønster fra agent-zero).
+- **n8n:** Rutiner → n8n-workflows. Webhooks gemmes krypteret og vises forkortet. Workflows kan startes fra chatten eller af agenter efter godkendelse.
+- **browser-use på Mac'en:** `browser_task` lader en AI klare en opgave i en separat browser med lokal model. Den er slået fra som standard (`mac/install.sh --browser`), spørger altid på Mac'en og afviser køb og adgangskoder.
+- **Rettet: "Rate limit reached …" fra Groq.**
+  - Hver gratis Groq-model har sit eget loft på 8.000 tokens i minuttet. Chatten skifter nu automatisk mellem GPT-OSS 120B, Qwen 3.8 27B og GPT-OSS 20B og husker, hvilke modeller der lige har travlt.
+  - Er alle travle, venter den op til 8 sekunder og prøver igen. Ellers vises en kort dansk besked med ventetid i stedet for den rå fejl.
+  - Gemini kan sættes ind som gratis reserve (`GEMINI_KEY` på Vercel).
+  - Serverens agenter skifter også model ved 429.
+  - Værktøjsteksten sendes nu kun med for de emner, samtalen handler om. Det sparer op til ca. 840 tokens pr. besked.
+- **Menuen "Mere" og bundlinjen:** Tryk "Tilpas menu". Træk værktøjer rundt og mellem kategorier, skjul og gendan dem, og lav egne genveje (spørg Jarvis, åbn et link eller en af dine sider). Vælg selv de 3 knapper i bundlinjen. Indretningen huskes.
+
+## 4.0 – Levende Jarvis (5. december 2026, app v68)
+
+- **Siden kommer op, mens du skriver:** Bed Jarvis i chatten om en side, et overblik, en plan eller et dashboard. Siden bygger sig op blok for blok i **Studio**, mens svaret streamer: ved siden af chatten på computer og iPad, som et panel der glider op på telefonen. Samme titel opdaterer siden.
+- **Blokke:** nøgletal (tæller op), tabeller, søjle- og linjegrafer (animerede SVG), tjeklister med fremdrift, tidslinjer, fremdriftsbjælker, links og fremhævede bokse. AI'en beskriver kun data; appen tegner det hele, så der aldrig kommer HTML eller script ind udefra.
+- **Træk og slip:** Træk blokke rundt med fingeren eller musen, skift mellem halv og fuld bredde, redigér og slet. Slip en CSV-fil på en side, så bliver den til en tabel og en graf. Slip billeder eller tekstfiler i chatten for at vedhæfte dem.
+- **Bed Jarvis ændre siden** direkte fra Studio, fx "tilføj en graf over omsætning". Siden kan fastgøres til forsiden.
+- **Jarvis' puls:** én fælles tilstand (klar, tænker, skriver, lytter, taler, arbejder, venter på dig), som hele appen følger.
+- **Levende kerne:** Impulser løber gennem netværket, mens Jarvis tænker og skriver. Kernen bølger med stemmen, agenter lyser op som knuder, og succes, fejl og nye sider sender en chokbølge ud. Træk for at dreje den, og hold fingeren på den for at tale. Kernen sidder nu også i stemmekuglen.
+- **Nexus-tema (standard):** levende perspektiv-gitter, glaspaneler med lysende kanter og en statuslinje med ur, agenter og forbindelse. Precision (det rolige tema) og Gold (Success Cleaning) kan vælges under Indstillinger → Udseende.
+- **Bevægelse:** glidende sideskift, og kort der toner ind. Under Udseende kan du vælge Rolig, Standard eller Fuld bevægelse. "Reducer bevægelse" i iOS respekteres altid.
+- Rettet: automatiske handlinger i chatten kunne hænge på "Henter…", hvis AI'en lavede efterarbejde (forslag eller hukommelse), da svaret blev vist.
+- 12 nye tests (161 app-tests i alt) og en browsertest af live-bygning og træk og slip på mobil og computer.
 
 ## 3.9 – Tegning i chatten og boliganalyse
 

@@ -1,7 +1,8 @@
 // UI for JARVIS-manageren i chatten: et live opgavekort (plan → trin → værktøjer → godkendelser → QA → resultater)
 // efterfulgt af det endelige svar som en almindelig chatboble.
+import * as Pulse from "./pulse.js";
 import { esc, extractMemories, generate, managerContext, save, state, toast, uid, download } from "./core.js";
-import { runTask, SPECIALISTS, RISK_LABEL } from "./manager.js";
+import { runTask, SPECIALISTS, RISK_LABEL, managerLimits } from "./manager.js";
 import { createTools } from "./tools.js";
 import { learnFromRun } from "./commands.js";
 import { buildProject } from "./orchestrator.js";
@@ -51,6 +52,7 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
   };
 
   const onEvent = (e) => {
+    try { pulseFrom(e, view); } catch {}
     switch (e.type) {
       case "plan": view.goal = e.goal; view.steps = e.steps.map((s) => ({ ...s, status: "pending", calls: [] })); break;
       case "plan:fallback": view.note = "Kunne ikke lave en plan – løser opgaven direkte."; break;
@@ -80,13 +82,14 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
       context: managerContext(text),
       onEvent,
       isCancelled: () => L.cancel,
+      limits: managerLimits(state.settings.manager || {}),
       approve: () => new Promise((resolve) => { L.resolve = (v) => { L.resolve = null; resolve(v); }; if (L.cancel) resolve(false); }),
     });
   } catch (e) {
     run = { status: "failed", answer: "Opgaven kunne ikke gennemføres: " + (e.message || e), artifacts: [] };
   } finally { L.finished = true; }
 
-  Object.assign(view, { status: run.status, artifacts: run.artifacts || [], pending: null, endedAt: Date.now() });
+  Object.assign(view, { status: run.status, artifacts: run.artifacts || [], pending: null, endedAt: Date.now(), convId: conv.id });
   bot.content = run.status === "cancelled" ? "Opgaven blev stoppet. Det, der nåede at blive gjort, står i opgavekortet ovenfor." : run.answer;
   // Lær opgaven som genvej, hvis alle trin var sikre, lokale handlinger og lykkedes – næste gang uden AI
   try {
@@ -98,6 +101,7 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
     }
   } catch {}
   if (!botShown) { conv.messages.push(bot); botShown = true; }
+  view.answer = String(bot.content || "").slice(0, 4000);
   save("runs"); save("conversations");
   onChange();
   if (run.answer) extractMemories(text, run.answer);
@@ -165,4 +169,18 @@ const safeName = (t) => String(t || "jarvis").replace(/[^\p{L}\p{N} _.-]/gu, "")
 function storyboardMd(a) {
   return `# ${a.title}\n\nVarighed: ${Math.round(a.seconds)} sek.\n\n| # | Sek. | Billede | Tekst | Lyd |\n|---|---|---|---|---|\n` +
     a.scenes.map((s) => `| ${s.nr} | ${s.sekunder} | ${s.billede} | ${s.tekst} | ${s.lyd} |`).join("\n") + "\n";
+}
+
+/** Oversæt Managerens hændelser til Jarvis' puls (agenter lyser op i kernen, godkendelser gør den ravfarvet). */
+function pulseFrom(e, view) {
+  const agentOf = (id) => (view.steps || []).find((s) => s.id === id)?.agent;
+  switch (e.type) {
+    case "step:start": Pulse.agentStart(e.agent || agentOf(e.id) || "agent"); break;
+    case "step:done": Pulse.agentEnd(agentOf(e.id) || "agent"); break;
+    case "step:failed": Pulse.agentEnd(agentOf(e.id) || "agent"); Pulse.flash("error"); break;
+    case "tool:call": Pulse.flash("agent", { name: e.tool }); break;
+    case "approval:request": Pulse.setWaiting(1); break;
+    case "approval:result": Pulse.setWaiting(0); break;
+    case "done": Pulse.agentsClear(); Pulse.setWaiting(0); Pulse.flash(e.status === "failed" ? "error" : "success"); break;
+  }
 }

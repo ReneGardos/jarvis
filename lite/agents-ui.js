@@ -12,13 +12,31 @@ export function renderAgents(mount, { go }) {
   if (seg === "local" && isConnected()) seg = "server";   // med konto er serverens opgaver det vigtigste
   host.innerHTML = `
     <h2>Agenter</h2>
-    <div class="segment" role="tablist">
+    <div class="segment ag-seg" role="tablist">
       <button data-seg="local" class="${seg === "local" ? "on" : ""}">På enheden</button>
       <button data-seg="server" class="${seg === "server" ? "on" : ""}">På serveren</button>
+      <button data-seg="team" class="${seg === "team" ? "on" : ""}">Team</button>
+      <button data-seg="manager" class="${seg === "manager" ? "on" : ""}">Manager</button>
+      <button data-seg="hq" type="button">Agent-HQ ↗</button>
     </div>
     <div id="agBody"></div>`;
-  $$("[data-seg]", host).forEach((b) => (b.onclick = () => { seg = b.dataset.seg; renderAgents(host, { go }); }));
+  $$("[data-seg]", host).forEach((b) => (b.onclick = () => { if (b.dataset.seg === "hq") return go("company"); seg = b.dataset.seg; renderAgents(host, { go }); }));
+  if (seg === "manager") { import("./manager-page.js").then((M) => M.renderManagerPage($("#agBody"), { go })); return; }
+  if (seg === "team") {
+    if (!isConnected()) { $("#agBody").innerHTML = `<div class="card"><p>Teamet kører på serveren. Log ind for at bruge det.</p><button class="btn sm" id="toAcc">Log ind</button></div>`; $("#toAcc").onclick = () => go("account"); return; }
+    import("./team-ui.js").then((T) => T.renderTeam($("#agBody")));
+    return;
+  }
   seg === "local" ? local() : server();
+}
+
+/** Missionsliste: agentens plan med fremdrift (planen laves før udførelsen). Ren funktion. */
+export function missionHtml(j) {
+  const p = (j.steps || []).find((s) => s.kind === "plan");
+  if (!p?.plan?.length) return "";
+  const done = j.status === "succeeded" ? p.plan.length : Math.min(p.plan.length - 1, (j.steps || []).filter((s) => s.kind !== "llm" && s.kind !== "plan" && s.ok !== false).length);
+  const failed = ["failed", "review_failed", "timed_out"].includes(j.status);
+  return `<div class="sub">Plan</div><ol class="mission">${p.plan.map((t, i) => `<li class="${i < done ? "done" : i === done && !j.terminal ? "now" : failed && i === done ? "bad" : ""}">${esc(t)}</li>`).join("")}</ol>`;
 }
 
 const ABOUT = {
@@ -111,6 +129,35 @@ function jobRow(j) {
     <div class="job-side"><span class="badge ${c}">${t}</span>${actions(j)}</div></div>`;
 }
 
+export function jobActionsHtml(j) { return actions(j); }
+export function jobDetailHtml(j) { return detail(j); }
+
+/** Hent én opgave og vis hele forløbet (plan, sporing, styring, godkendelser, kvalitetstjek, forbrug) i el. Bruges også af Team. */
+export async function loadJobDetail(el, id, { onChange = () => {} } = {}) {
+  let j;
+  try { j = await jobs.get(id); } catch (e) { el.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return null; }
+  el.innerHTML = `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${actions(j)}</div>${detail(j)}`;
+  el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true; if (b.dataset.act !== "cancel") b.textContent = "Arbejder…";
+    const p = jobs[b.dataset.act](+b.dataset.id);
+    if (b.dataset.act === "run" || b.dataset.act === "retry" || b.dataset.act === "resume") { setTimeout(() => { loadJobDetail(el, id, { onChange }); onChange(); }, 900); p.catch((e) => toast(e.message)); return; }
+    try { await p; } catch (e) { toast(e.message); }
+    loadJobDetail(el, id, { onChange }); onChange();
+  }));
+  el.querySelectorAll("[data-steer]").forEach((f) => (f.onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = f.querySelector("input"), text = inp.value.trim();
+    if (!text) return;
+    try { await jobs.steer(id, text); toast("Instruksen er sendt – agenten får den før næste trin"); loadJobDetail(el, id, { onChange }); } catch (err) { toast(err.message); }
+  }));
+  el.querySelectorAll("[data-appr]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await approvals[b.dataset.appr](+b.dataset.aid); toast(b.dataset.appr === "approve" ? "Godkendt og udført" : "Afvist"); b.closest(".appr").innerHTML = `#${b.dataset.aid} ${b.dataset.appr === "approve" ? "godkendt" : "afvist"}`; onChange(); }
+    catch (err) { toast(err.message); b.disabled = false; }
+  }));
+  return j;
+}
+
 function actions(j) {
   const b = [];
   if (!j.terminal) b.push(`<button class="btn ghost sm" data-act="cancel" data-id="${j.id}">Annullér</button>`);
@@ -160,7 +207,7 @@ function detail(j) {
       <input maxlength="2000" placeholder="Giv agenten en ny instruks undervejs" aria-label="Ny instruks"/>
       <button class="btn sub sm" type="submit">Send</button></form>
       ${(j.guidance || []).length ? `<div class="sub">Dine instrukser: ${(j.guidance || []).map((g) => esc(g.text)).join(" · ")}</div>` : ""}` : "";
-  return `${steer}${appr}${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}${usage}
+  return `${steer}${appr}${missionHtml(j)}${j.result ? `<div class="job-result">${esc(j.result)}</div>` : ""}${rv}${usage}
     ${trace ? `<div class="sub">Sporing</div>${trace}` : ""}
     <div class="sub">Forløb</div><ol class="job-log">${log}</ol>`;
 }

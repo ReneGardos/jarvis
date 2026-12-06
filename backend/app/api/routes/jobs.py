@@ -17,6 +17,7 @@ from app.orchestration.engine import reset_for_retry
 from app.services.assistant import load_policy
 
 router = APIRouter(prefix="/api", tags=["jobs"], dependencies=[Depends(current_user)])
+MAX_AGENTS = 500          # "uden grænser" i praksis – loftet beskytter kun mod løbske løkker
 
 
 class JobIn(BaseModel):
@@ -53,6 +54,10 @@ async def create_job(body: JobIn, user: User = Depends(current_user), db: AsyncS
         if not ca:
             raise HTTPException(404, "Agenten findes ikke")
         agent = ca.base_agent
+        try:
+            await service.check_budget(db, ca.id)
+        except service.BudgetExceeded as e:
+            raise HTTPException(402, str(e)) from e
     if not agent:
         raise HTTPException(400, "Vælg en agent")
     lim = await _check_agent(db, agent)
@@ -67,12 +72,41 @@ async def create_job(body: JobIn, user: User = Depends(current_user), db: AsyncS
 
 
 @router.get("/jobs")
-async def list_jobs(status: str | None = None, db: AsyncSession = Depends(get_db)):
+async def list_jobs(status: str | None = None, custom_agent_id: int | None = None, team: bool = False,
+                    db: AsyncSession = Depends(get_db)):
     await service.recover_stale(db)
     stmt = select(Job).order_by(Job.id.desc()).limit(100)
     if status:
         stmt = stmt.where(Job.status == status)
+    if custom_agent_id is not None:
+        stmt = stmt.where(Job.custom_agent_id == custom_agent_id)
+    elif team:
+        stmt = stmt.where(Job.custom_agent_id.is_not(None))
     return [service.job_dict(j, full=False) for j in (await db.scalars(stmt)).all()]
+
+
+class AssignIn(BaseModel):
+    custom_agent_id: int
+
+
+@router.post("/jobs/{jid}/assign")
+async def assign_job(jid: int, body: AssignIn, db: AsyncSession = Depends(get_db)):
+    """Flyt en opgave i kø til en anden af dine agenter (træk og slip på opgavetavlen)."""
+    j = await _get(db, jid)
+    if j.status != "queued":
+        raise HTTPException(409, "Kun opgaver i kø kan flyttes")
+    ca = await db.get(CustomAgent, body.custom_agent_id)
+    if not ca:
+        raise HTTPException(404, "Agenten findes ikke")
+    try:
+        await service.check_budget(db, ca.id)
+    except service.BudgetExceeded as e:
+        raise HTTPException(402, str(e)) from e
+    j.custom_agent_id, j.agent = ca.id, ca.base_agent
+    from datetime import datetime, timezone
+    j.log = [*(j.log or []), {"at": datetime.now(timezone.utc).isoformat(), "from": "queued", "to": "queued", "note": f"flyttet til {ca.name}"}]
+    await db.commit()
+    return service.job_dict(j, full=False)
 
 
 @router.get("/jobs/{jid}")
@@ -209,11 +243,23 @@ class CustomAgentIn(BaseModel):
     instructions: str = Field(default="", max_length=6000)
     mode: str = ""
     icon: str = Field(default="", max_length=16)
+    # agent-firma (paperclip-mønstret)
+    role: str = Field(default="", max_length=80)
+    goal: str = Field(default="", max_length=2000)
+    reports_to: int | None = None
+    budget_dkk: float = Field(default=0, ge=0, le=100000)
+    heartbeat: str = Field(default="", max_length=60)
+    # 4.4 agent-virksomhed
+    department: str = Field(default="", max_length=40)
+    autonomy: str = Field(default="assist", pattern="^(suggest|assist|auto)$")
+    proactive: bool = True
 
 
 def _ca(a: CustomAgent) -> dict:
     return {"id": a.id, "name": a.name, "base_agent": a.base_agent, "instructions": a.instructions, "mode": a.mode,
-            "icon": a.icon, "created_at": a.created_at}
+            "icon": a.icon, "created_at": a.created_at, "role": a.role or "", "goal": a.goal or "", "reports_to": a.reports_to,
+            "budget_dkk": a.budget_dkk or 0, "heartbeat": a.heartbeat or "", "department": a.department or "",
+            "autonomy": a.autonomy or "assist", "proactive": bool(a.proactive) if a.proactive is not None else True}
 
 
 def _check_custom(body: CustomAgentIn) -> None:
@@ -221,6 +267,32 @@ def _check_custom(body: CustomAgentIn) -> None:
         raise HTTPException(400, f"Ukendt agent: {body.base_agent}")
     if body.mode and body.mode not in MODES:
         raise HTTPException(400, "Ukendt tilstand")
+    if body.heartbeat:
+        from app.services.automation import validate_cron
+        try:
+            validate_cron(body.heartbeat)
+        except ValueError as e:
+            raise HTTPException(400, f"Tjek-ind: {e}") from e
+
+
+async def _sync_heartbeat(db: AsyncSession, a: CustomAgent) -> None:
+    """Fast tjek-ind = en rutine der kører agenten med dens mål. Fjernes når tjek-ind slås fra."""
+    from app.db.models import Automation
+    rows = [x for x in (await db.scalars(select(Automation).where(Automation.kind == "agent_job"))).all()
+            if (x.config or {}).get("team_member") == a.id]
+    if not a.heartbeat:
+        for x in rows:
+            await db.delete(x)
+        return
+    goal = (f"Tjek-ind som {a.role or a.name}. Dit mål: {a.goal or a.instructions[:300]}\n"
+            "Se på hvad der er sket siden sidst, gør det vigtigste næste skridt, og skriv kort hvad du gjorde og hvad du foreslår.")
+    cfg = {"team_member": a.id, "custom_agent_id": a.id, "goal": goal}
+    if rows:
+        rows[0].cron, rows[0].config, rows[0].name, rows[0].enabled = a.heartbeat, cfg, f"Tjek-ind: {a.name}", True
+        for x in rows[1:]:
+            await db.delete(x)
+    else:
+        db.add(Automation(name=f"Tjek-ind: {a.name}", kind="agent_job", cron=a.heartbeat, config=cfg, enabled=True))
 
 
 @router.get("/custom-agents")
@@ -233,10 +305,14 @@ async def create_custom_agent(body: CustomAgentIn, db: AsyncSession = Depends(ge
     _check_custom(body)
     if await db.scalar(select(CustomAgent).where(CustomAgent.name == body.name.strip())):
         raise HTTPException(409, "Du har allerede en agent med det navn")
-    if len((await db.scalars(select(CustomAgent.id))).all()) >= 50:
-        raise HTTPException(429, "Højst 50 egne agenter")
+    if len((await db.scalars(select(CustomAgent.id))).all()) >= MAX_AGENTS:
+        raise HTTPException(429, f"Højst {MAX_AGENTS} egne agenter")
+    if body.reports_to is not None and not await db.get(CustomAgent, body.reports_to):
+        raise HTTPException(400, "Lederen findes ikke")
     a = CustomAgent(**{**body.model_dump(), "name": body.name.strip()})
     db.add(a)
+    await db.flush()
+    await _sync_heartbeat(db, a)
     await db.commit()
     return _ca(a)
 
@@ -247,8 +323,11 @@ async def update_custom_agent(aid: int, body: CustomAgentIn, db: AsyncSession = 
     a = await db.get(CustomAgent, aid)
     if not a:
         raise HTTPException(404, "Agenten findes ikke")
+    if body.reports_to is not None and (body.reports_to == aid or not await db.get(CustomAgent, body.reports_to)):
+        raise HTTPException(400, "Ugyldig leder")
     for k, v in body.model_dump().items():
         setattr(a, k, v.strip() if k == "name" else v)
+    await _sync_heartbeat(db, a)
     await db.commit()
     return _ca(a)
 
@@ -257,9 +336,39 @@ async def update_custom_agent(aid: int, body: CustomAgentIn, db: AsyncSession = 
 async def delete_custom_agent(aid: int, db: AsyncSession = Depends(get_db)):
     a = await db.get(CustomAgent, aid)
     if a:
+        a.heartbeat = ""
+        await _sync_heartbeat(db, a)
+        for sub in (await db.scalars(select(CustomAgent).where(CustomAgent.reports_to == aid))).all():
+            sub.reports_to = a.reports_to                 # medarbejderne rykker op til næste leder
         await db.delete(a)
         await db.commit()
     return {"ok": True}
+
+
+@router.get("/team")
+async def team(db: AsyncSession = Depends(get_db)):
+    """Agent-firmaet: organisationsdiagram, nøgletal pr. agent (denne måned), opgavetavle og aktivitet."""
+    from datetime import datetime, timezone
+    from app.orchestration import learn
+    await service.recover_stale(db)
+    start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    agents = (await db.scalars(select(CustomAgent).order_by(CustomAgent.name))).all()
+    names = {a.id: a.name for a in agents}
+    month = (await db.scalars(select(Job).where(Job.custom_agent_id.is_not(None), Job.created_at >= start))).all()
+    members = []
+    for a in agents:
+        jobs = sorted((j for j in month if j.custom_agent_id == a.id), key=lambda j: j.id, reverse=True)
+        counts: dict[str, int] = {}
+        for j in jobs:
+            counts[j.status] = counts.get(j.status, 0) + 1
+        spent = await service.agent_spend_month(db, a.id)
+        members.append({**_ca(a), "budget": learn.budget_state(spent, a.budget_dkk or 0), "jobs": counts,
+                        "stats": learn.member_stats(jobs), "last": service.job_dict(jobs[0], full=False) if jobs else None})
+    board = (await db.scalars(select(Job).where(Job.custom_agent_id.is_not(None)).order_by(Job.id.desc()).limit(60))).all()
+    return {"members": members, "tree": learn.org_tree(members),
+            "board": [{**service.job_dict(j, full=False), "member": names.get(j.custom_agent_id, "")} for j in board],
+            "activity": learn.activity([(names.get(j.custom_agent_id, ""), j.id, j.goal, j.log or []) for j in board])[:25],
+            "totals": learn.team_totals(members)}
 
 
 class ModeIn(BaseModel):

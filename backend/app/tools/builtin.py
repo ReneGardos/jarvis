@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -278,7 +278,8 @@ async def _mail_read(ctx: ToolContext, a: dict):
     return {"mail": wrapped, "injection_warning": scan.suspicious}
 
 
-@reg("mail_send", "Send en mail eller et svar fra brugerens konto. Kræver ALTID brugerens godkendelse.",
+@reg("mail_send", "Send en mail eller et svar fra brugerens konto. Kræver brugerens godkendelse, medmindre agenten er autonom "
+     "og modtageren er en kendt kontakt (kunde/medarbejder/godkendt).",
      {"to": "modtager(e), kommasepareret", "subject": "emne (tomt ved svar)", "text": "brødtekst",
       "reply_to_uid": "uid på mailen der svares på (valgfri)"}, Risk.EXTERNAL,
      summary=lambda a: f"Send mail til {a.get('to', '')}: {str(a.get('subject') or 'svar')[:80]}")
@@ -296,3 +297,68 @@ async def _mail_send(ctx: ToolContext, a: dict):
     await M.send(cfg, M.build_message(sender=cfg["email"], display_name=cfg["display_name"], to=to, subject=subject,
                                       text=str(a.get("text", "")), in_reply_to=in_reply_to, references=refs))
     return {"sent": True, "to": to, "subject": subject}
+
+
+# ---------------- Agent-firma (paperclip-mønstret): uddeleger til teamet ----------------
+@reg("team_status", "Se dit agent-team: roller, mål, budget og åbne opgaver.", {}, Risk.READ)
+async def _team_status(ctx: ToolContext, a: dict):
+    from app.db.models import CustomAgent, Job
+    out = []
+    for m in (await ctx.db.scalars(select(CustomAgent).order_by(CustomAgent.name))).all():
+        open_jobs = (await ctx.db.scalars(select(Job.goal).where(Job.custom_agent_id == m.id, Job.status.in_(("queued", "running", "waiting_approval"))))).all()
+        out.append({"navn": m.name, "rolle": m.role, "mål": m.goal[:200], "åbne_opgaver": [g[:120] for g in open_jobs][:5]})
+    return {"team": out}
+
+
+@reg("team_delegate", "Giv en opgave videre til en af dine egne agenter (teamet). Den sættes i kø og køres af serveren.",
+     {"agent": "agentens navn", "opgave": "hvad agenten skal gøre – konkret og selvstændigt formuleret"}, Risk.WRITE_LOCAL,
+     summary=lambda a: f"Uddeleger til {a.get('agent')}: {str(a.get('opgave', ''))[:100]}")
+async def _team_delegate(ctx: ToolContext, a: dict):
+    from app.db.models import CustomAgent, Job
+    from app.orchestration import service as jobs
+    name = str(a.get("agent", "")).strip().lower()
+    goal = str(a.get("opgave", "")).strip()
+    if not goal:
+        return {"error": "Opgaven er tom"}
+    members = (await ctx.db.scalars(select(CustomAgent))).all()
+    m = next((x for x in members if x.name.lower() == name), None) or next((x for x in members if name and name in x.name.lower()), None)
+    if not m:
+        return {"error": f"Ingen agent hedder '{a.get('agent')}'", "team": [x.name for x in members]}
+    try:
+        await jobs.check_budget(ctx.db, m.id)
+    except jobs.BudgetExceeded as e:
+        return {"error": str(e)}
+    open_n = len((await ctx.db.scalars(select(Job.id).where(Job.custom_agent_id == m.id, Job.status == "queued"))).all())
+    if open_n >= 5:
+        return {"error": f"{m.name} har allerede {open_n} opgaver i kø"}
+    lim = await jobs.limits_for(ctx.db, m.base_agent)
+    j = Job(goal=goal[:8000], agent=m.base_agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts, qa=lim.qa, steps=[],
+            log=[{"at": datetime.now(timezone.utc).isoformat(), "to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}"}], pending_approvals=[], custom_agent_id=m.id,
+            guidance=[], guidance_applied=0)
+    ctx.db.add(j)
+    await ctx.db.flush()
+    return {"queued": True, "job_id": j.id, "agent": m.name}
+
+
+# ---------------- n8n: dine egne workflows ----------------
+@reg("n8n_run", "Start et af brugerens n8n-workflows (via dets webhook) med data. Kræver brugerens godkendelse.",
+     {"workflow": "workflowets navn", "data": "objekt med de felter workflowet forventer"}, Risk.EXTERNAL,
+     summary=lambda a: f"Start n8n-workflow '{a.get('workflow')}'")
+async def _n8n_run(ctx: ToolContext, a: dict):
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session, tenant_of
+    from app.services import n8n
+    uid = tenant_of(ctx.db)
+    async with system_session(SessionLocal) as sdb:
+        item = n8n.find(await n8n.load(sdb, uid), str(a.get("workflow", "")))
+    if not item:
+        return {"error": f"Intet workflow hedder '{a.get('workflow')}'"}
+    data = a.get("data") if isinstance(a.get("data"), dict) else {}
+    return await n8n.run(item, data)
+
+
+# ---------------- 4.4 Agent-virksomhed: firma-overblik, signaler, regninger, SMS og e-Boks ----------------
+from app.tools.company_tools import contact_guard, register_company_tools  # noqa: E402
+
+register_company_tools(registry)
+registry.tools["mail_send"].auto_ok = contact_guard("to")
