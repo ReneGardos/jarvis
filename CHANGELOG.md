@@ -1,6 +1,6 @@
 # Changelog
 
-## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v97)
+## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v98)
 
 - **Udviklingsvinduet** (Mere → Web & kode → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
 - **Sådan arbejder Jarvis, som Claude gør:** den ser hele filtræet, planlægger og vælger de filer den skal læse, laver præcise søg/erstat-rettelser (eller nye filer), og retter sig selv, hvis en rettelse ikke passer i koden. Python og JSON syntakstjekkes før commit. Cache-versionen i `sw.js` hæves automatisk, og nye filer kommer med i appen. Med en Claude-nøgle bruges Claude Sonnet til koden, ellers den stærkeste Groq-model.
@@ -11,6 +11,15 @@
 - Sessionen huskes i GitHub (pull request og kommentarer), så du kan fortsætte på en anden enhed. Fortryd sidste, Hent nyeste fra main og Luk session.
 - GitHub-nøglen skal have **Contents** og **Pull requests** (læs/skriv) og **Actions** (læs) til Jarvis-repoet.
 - Tests: 15 nye server-tests (rettelser, licenser, links, hele flowet gren → PR → CI-fejl → ret → udgiv mod et simuleret GitHub, spørgsmål, oprydning, sikkerhedsfiler, binære filer), API-adgang kun for ejeren, 5 nye app-tests og to nye browsertests: udviklingsvinduet (Peg, Flyt, vedhæft, test-status, udgiv på mobil og computer) og preview med en rigtig service worker (66 filer fra grenen, egen datakopi, spærrede server-handlinger).
+
+## Tale 5.2 – naturlig stemme, også på lydløs (app v97)
+
+- **Jarvis' stemme kommer nu fra serveren** (`api/tts.js`, Gemini tekst-til-tale på dansk) og afspilles som almindelig lyd. Det lyder ikke som telefonens robotstemme, og det spiller også, når lydløs-knappen er slået til.
+- **Vælg stemme** under "Indstillinger og test" på tale-siden: tre mandlige og tre kvindelige, eller telefonens egen stemme. "Hør stemmen" afspiller en prøve.
+- **Reserve:** kan stemmen ikke hentes (fx hvis den gratis kvote er brugt), bruger Jarvis telefonens egen stemme og prøver serveren igen senere (10 min efter kvote-fejl, ellers 2 min).
+- Med serverens stemme læses hele svaret i ét stykke. Dagens overblik læses også i ét stykke.
+- AI-fejl i en samtale ("AI-udbyderen svarede med en fejl") prøves nu én gang til, før Jarvis giver op.
+- `api/tts.js` skal udgives på `jarvis-ai` med hånden. Tests: 242 app-tests, 29 server-tests (3 nye for stemmen). Browsertest: serverens stemme bruges, og ved kvote-fejl tager telefonens stemme over.
 
 ## 4.13 – Agenter som en rigtig agent-app på telefonen (app v96)
 
