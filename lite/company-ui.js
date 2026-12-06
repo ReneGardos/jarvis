@@ -1,11 +1,11 @@
 // Agent-HQ: sig hvad firmaet skal klare – direktøren fordeler det, afdelingerne løser det, du godkender det vigtige.
 // Mønstre: paperclip (organisation, budget, bestyrelse), agencycli (agenter vågner selv), Claude-subagenter (team_ask).
 import { $, $$, esc, state, toast } from "./core.js";
-import { api, approvals, customAgents, isConnected, jobs } from "./account.js";
+import { api, approvals, customAgents, isConnected, jobs, mode as modeApi, MODES } from "./account.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, groupAgents, lastLine, localSignals, sparkBars, statusLine, stepText, suggestHires, suggestions, upcoming } from "./company.js";
 import { md } from "./md.js";
 
-let host = null, nav = null, data = null, tab = "today", timer = null, showSettings = false, drawer = null, live = null, lastRun = null;
+let host = null, nav = null, data = null, tab = "today", timer = null, drawer = null, live = null, lastRun = null, jobList = null;
 const ago = (t) => { if (!t) return ""; const s = (Date.now() - new Date(t).getTime()) / 1000; return s < 60 ? "lige nu" : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} t` : `${Math.round(s / 86400)} d`; };
 const since = (t) => { const a = ago(t); return a === "lige nu" ? a : `for ${a} siden`; };
 const clock = (d) => d.toLocaleString("da-DK", { weekday: d.toDateString() === new Date().toDateString() ? undefined : "short", hour: "2-digit", minute: "2-digit" });
@@ -50,9 +50,7 @@ function draw() {
   const brain = d.brain || {};
   host.innerHTML = `<section class="hq">
     <header class="hq-head"><div><h2>Agent-HQ</h2><p class="hq-status">${esc(statusLine(d))}</p></div>
-      <div class="row hq-tools"><button class="btn sub sm" id="hqWake" type="button" title="Lad agenterne kigge efter arbejde nu">Kig efter arbejde</button>
-        <button class="iconbtn" id="hqSet" type="button" aria-label="Indstillinger">⚙︎</button></div></header>
-    ${showSettings ? settingsHtml(d.settings) : ""}
+      <button class="iconbtn hq-gear" id="hqSet" type="button" aria-label="Indstillinger">⚙︎</button></header>
     <form class="hq-cmd" id="hqCmd">
       <label for="hqCmdIn"><h3>Hvad skal firmaet klare?</h3></label>
       <div class="hq-cmd-row"><textarea id="hqCmdIn" name="g" rows="2" placeholder="Fx: få styr på ubetalte fakturaer"></textarea>
@@ -62,9 +60,9 @@ function draw() {
       <small class="hq-brain">${brain.claude ? "Direktøren og de tænkende poster bruger Claude." : `De tænkende poster bruger ${esc(brain.model || "den stærkeste gratis model")}. Med en Claude-nøgle bliver de markant klogere.`}</small>
     </form>
     ${d.approvals.length ? `<section class="hq-sec hq-wait"><h3>Venter på dit ja</h3><ul class="hq-appr">${d.approvals.slice(0, 8).map(apprItem).join("")}</ul></section>` : ""}
-    <div class="segment hq-tabs" role="tablist">${[["today", "I dag"], ["team", `Team (${d.agents.length})`], ["board", "Tavle"]].map(([k, n]) =>
-      `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}" data-tab2="${k}" type="button">${n}</button>`).join("")}</div>
-    <div class="hq-body">${tab === "team" ? teamHtml(d) : tab === "board" ? boardHtml(d) : todayHtml(d)}</div>
+    <div class="segment hq-tabs" role="tablist">${[["today", "I dag"], ["team", "Team"], ["jobs", "Opgaver"], ["board", "Tavle"]].map(([k, n]) =>
+      `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}" data-tab2="${k}" type="button">${n}${k === "jobs" && d.kpi.busy ? ` <i class="hq-count">${d.kpi.busy}</i>` : ""}</button>`).join("")}</div>
+    <div class="hq-body">${tab === "team" ? teamHtml(d) : tab === "board" ? boardHtml(d) : tab === "jobs" ? `<div id="hqJobs">${jobsHtml()}</div>` : todayHtml(d)}</div>
   </section>`;
   wire();
 }
@@ -83,7 +81,7 @@ function todayHtml(d) {
   const next = upcoming(d.agents);
   return `<div class="hq-today">
     <section class="hq-sec"><h3>Klaret for nylig</h3>${done.length ? `<ul class="hq-done">${done.map((j) => `<li><b>${esc(j.agent_name)}</b><small class="muted"> ${ago(j.created_at)}</small><p>${esc(String(j.result || j.goal).replace(/\s+/g, " ").slice(0, 180))}</p></li>`).join("")}</ul>` : `<p class="muted">Intet endnu i dag. Giv firmaet en opgave ovenfor, eller tryk “Kig efter arbejde”.</p>`}</section>
-    <section class="hq-sec"><h3>Det bør tages hånd om</h3>${d.signals.length ? signalList(d.signals) : `<p class="muted">Ingen ubetalte fakturaer, huller i ugeplanen eller regninger på vej. Godt.</p>`}</section>
+    <section class="hq-sec"><div class="hq-sec-h"><h3>Det bør tages hånd om</h3><button class="btn ghost sm" id="hqWake" type="button">Kig efter arbejde</button></div>${d.signals.length ? signalList(d.signals) : `<p class="muted">Ingen ubetalte fakturaer, huller i ugeplanen eller regninger på vej. Godt.</p>`}</section>
     <section class="hq-sec"><h3>Næste tjek-ind</h3>${next.length ? `<ul class="hq-next">${next.map(({ a, at }) => `<li><span class="hq-ic sm">${esc(a.icon)}</span><b>${esc(a.name)}</b><span class="muted">ca. ${esc(clock(at))}</span></li>`).join("")}</ul>` : `<p class="muted">Ingen faste tjek-ind.</p>`}</section>
     <section class="hq-sec"><h3>Opgaver de sidste 14 dage</h3>${sparkBars(d.history || [])}<p class="muted hq-small">${d.kpi.done_month} klaret denne måned · ${String(d.kpi.spent_month_dkk).replace(".", ",")} kr brugt på AI</p></section>
   </div>`;
@@ -91,7 +89,7 @@ function todayHtml(d) {
 
 function teamHtml(d) {
   const order = suggestHires(d.vacant || [], d.signals || []);
-  return `<div class="hq-team"><section class="hq-sec hq-roster-card">${groupAgents(d.agents).map((g) => `<div class="hq-group"><h3>${esc(g.group)}</h3><ul class="hq-roster">${g.items.map(rosterItem).join("")}</ul></div>`).join("")}</section>
+  return `<div class="hq-team"><div class="hq-sec-h hq-team-h"><span class="muted">${d.agents.length} agenter · tryk på en for at give den en opgave</span><button class="btn ghost sm" id="hqOrg" type="button">Organisation</button></div><section class="hq-sec hq-roster-card">${groupAgents(d.agents).map((g) => `<div class="hq-group"><h3>${esc(g.group)}</h3><ul class="hq-roster">${g.items.map(rosterItem).join("")}</ul></div>`).join("")}</section>
     ${order.length ? `<section class="hq-sec"><h3>Ledige poster – tryk for at ansætte</h3><div class="hq-vacant">${order.map((v) => `<button class="hq-chip" data-hire="${esc(v.key)}" type="button">${v.icon} ${esc(v.name)}</button>`).join("")}</div></section>` : ""}
     <p class="muted hq-small">Vil du have flere af samme slags, fx en ekstra sælger? <button class="linkbtn" id="hqCustom" type="button">Ansæt en til</button></p></div>`;
 }
@@ -125,15 +123,71 @@ function signalList(sigs) {
     <button class="btn ghost sm" data-sig="${i}" type="button">Klar det</button></li>`).join("")}</ul>`;
 }
 
-function settingsHtml(s = {}) {
-  return `<form class="card hq-settings" id="hqSettings"><h3 style="margin-top:0">Indstillinger</h3>
-    <label class="row" style="gap:8px"><input type="checkbox" name="paused" ${s.paused ? "checked" : ""} style="width:auto"/> Sæt firmaet på pause (agenterne vågner ikke selv)</label>
-    <label>Kontakter som autonome agenter må skrive til, ud over dine kunder og medarbejdere (én pr. linje)
-      <textarea name="trusted" rows="3" placeholder="kontor@firma.dk&#10;+4512345678">${esc((s.trusted || []).join("\n"))}</textarea></label>
-    <label>Betalingsfrist på fakturaer (dage)<input name="invoice_frist" type="number" min="1" max="90" value="${+s.invoice_frist || 8}"/></label>
-    <p class="muted" style="font-size:12px">Autonome agenter sender højst ${s.auto_cap || 20} mails og SMS om dagen og kun til kendte kontakter. Betalinger, køb og sletning kræver altid dit ja.</p>
-    <div class="row"><button class="btn" type="submit">Gem</button><button class="btn ghost" type="button" id="hqSetClose">Luk</button></div>
-    <p class="muted" style="font-size:12px;margin-bottom:0">Organisationsdiagram og detaljerede indstillinger pr. agent finder du under Agenter → Team.</p></form>`;
+function jobsHtml() {
+  if (!jobList) return `<div class="hq-skel"><div></div><div></div></div>`;
+  const names = Object.fromEntries((data?.agents || []).map((a) => [a.id, a.name]));
+  const who = (j) => names[j.custom_agent_id] || j.agent;
+  const groups = [["Arbejder nu", (j) => ["queued", "running", "retrying", "reviewing"].includes(j.status)],
+    ["Venter på dig", (j) => j.status === "waiting_approval"], ["Færdige og stoppede", (j) => j.terminal]];
+  const used = new Set();
+  const html = groups.map(([t, f]) => {
+    const xs = jobList.filter((j) => !used.has(j.id) && f(j)).slice(0, 25); xs.forEach((j) => used.add(j.id));
+    return xs.length ? `<section class="hq-sec"><h3>${t} <small class="muted">${xs.length}</small></h3><div class="hq-jobs">${xs.map((j) => `<div class="hq-jobwrap">${jobHtml(j, false, who(j))}
+      <div class="row hq-jobacts">${!j.terminal ? `<button class="btn ghost sm" data-stop="${j.id}" type="button">Stop</button>` : ""}${["failed", "review_failed", "timed_out", "cancelled"].includes(j.status) ? `<button class="btn ghost sm" data-retry="${j.id}" type="button">Prøv igen</button>` : ""}</div></div>`).join("")}</div></section>` : "";
+  }).join("");
+  return html || `<p class="muted">Ingen opgaver endnu. Skriv en opgave i feltet ovenfor.</p>`;
+}
+
+async function loadJobs() {
+  try { jobList = await jobs.list(); } catch (e) { jobList = []; toast(e.message); }
+  const box = $("#hqJobs", host); if (!box) return;
+  box.innerHTML = jobsHtml(); wireSteer(box);
+  $$("[data-stop]", box).forEach((b) => b.onclick = async () => { try { await jobs.cancel(+b.dataset.stop); toast("Stoppet"); loadJobs(); } catch (e) { toast(e.message); } });
+  $$("[data-retry]", box).forEach((b) => b.onclick = async () => { try { await jobs.retry(+b.dataset.retry); toast("Prøver igen"); loadJobs(); } catch (e) { toast(e.message); } });
+}
+
+/** Indstillinger som ark: firma, AI-model og de avancerede visninger – samlet ét sted. */
+async function openSettings() {
+  closeDrawer();
+  const s = data?.settings || {};
+  const el = document.createElement("aside");
+  el.className = "hq-drawer"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Indstillinger");
+  el.innerHTML = `<div class="hq-drawer-bg"></div><div class="hq-drawer-panel">
+    <header class="hq-dhead"><div><h3>Indstillinger</h3><small class="muted">Agent-firmaet</small></div><button class="iconbtn" data-close aria-label="Luk">✕</button></header>
+    <section><h4>Hvor klog skal Jarvis være?</h4><div class="segment sm" id="hqMode">${Object.entries(MODES).map(([k, n]) => `<button data-mode="${k}" type="button">${n}</button>`).join("")}</div>
+      <p class="muted hq-small">${data?.brain?.claude ? "De tænkende poster bruger Claude." : "Tilføj en Claude-nøgle i ejerpanelet for at gøre de tænkende poster markant klogere."}</p></section>
+    <form id="hqSettings" class="hq-settings-form">
+      <label class="hq-check"><input type="checkbox" name="paused" ${s.paused ? "checked" : ""}/> <span>Sæt firmaet på pause<small class="muted">Agenterne vågner ikke selv</small></span></label>
+      <label>Kontakter som autonome agenter må skrive til (én pr. linje)<textarea name="trusted" rows="3" placeholder="kontor@firma.dk&#10;+4512345678">${esc((s.trusted || []).join("\n"))}</textarea></label>
+      <label>Betalingsfrist på fakturaer (dage)<input name="invoice_frist" type="number" min="1" max="90" value="${+s.invoice_frist || 8}"/></label>
+      <p class="muted hq-small">Autonome agenter sender højst ${s.auto_cap || 20} mails og SMS om dagen og kun til kendte kontakter. Betalinger, køb og sletning kræver altid dit ja.</p>
+      <button class="btn" type="submit">Gem</button></form>
+    <section><h4>Avanceret</h4><ul class="hq-links">
+      <li><button data-adv="team" type="button">Organisationsdiagram og budgetter<small>Hvem rapporterer til hvem, månedsbudget pr. agent</small></button></li>
+      <li><button data-adv="server" type="button">Serverens agenter og grænser<small>Trin, tidsgrænser og kvalitetstjek pr. agenttype</small></button></li>
+      <li><button data-adv="manager" type="button">Manager på enheden<small>Store opgaver delt i trin, uden server</small></button></li>
+      <li><button data-adv="local" type="button">Assistenter i chatten<small>Hvilke roller chatten kan skifte mellem</small></button></li>
+    </ul></section></div>`;
+  document.body.appendChild(el); drawer = { el };
+  requestAnimationFrame(() => el.classList.add("open"));
+  el.querySelector(".hq-drawer-bg").onclick = closeDrawer;
+  el.querySelector("[data-close]").onclick = closeDrawer;
+  document.addEventListener("keydown", escClose);
+  try { const m = await modeApi.get(); el.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === (m.mode || "balanced"))); } catch {}
+  el.querySelectorAll("[data-mode]").forEach((b) => b.onclick = async () => {
+    try { await modeApi.set(b.dataset.mode); el.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("on", x === b)); toast(`Model: ${MODES[b.dataset.mode]}`); } catch (e) { toast(e.message); }
+  });
+  el.querySelector("#hqSettings").onsubmit = async (e) => {
+    e.preventDefault(); const fd = new FormData(e.target);
+    try {
+      await api("/api/company/settings", { method: "PUT", body: { paused: fd.get("paused") === "on", invoice_frist: +fd.get("invoice_frist") || 8,
+        trusted: String(fd.get("trusted") || "").split(/[\n,]/).map((x) => x.trim()).filter(Boolean) } });
+      toast("Indstillingerne er gemt"); closeDrawer(); refresh();
+    } catch (err) { toast(err.message); }
+  };
+  el.querySelectorAll("[data-adv]").forEach((b) => b.onclick = async () => {
+    const A = await import("./agents-ui.js"); A.openAgentSeg(b.dataset.adv); closeDrawer(); nav?.("agents");
+  });
 }
 
 // ---------------- handlinger ----------------
@@ -156,17 +210,10 @@ function wireSignals(sigs) {
 
 function wire() {
   wireSignals(data.signals || []);
-  $$("[data-tab2]", host).forEach((b) => b.onclick = () => { tab = b.dataset.tab2; draw(); });
-  $("#hqSet", host)?.addEventListener("click", () => { showSettings = !showSettings; draw(); });
-  $("#hqSetClose", host)?.addEventListener("click", () => { showSettings = false; draw(); });
-  $("#hqSettings", host)?.addEventListener("submit", async (e) => {
-    e.preventDefault(); const fd = new FormData(e.target);
-    try {
-      await api("/api/company/settings", { method: "PUT", body: { paused: fd.get("paused") === "on", invoice_frist: +fd.get("invoice_frist") || 8,
-        trusted: String(fd.get("trusted") || "").split(/[\n,]/).map((x) => x.trim()).filter(Boolean) } });
-      showSettings = false; toast("Indstillingerne er gemt"); refresh();
-    } catch (err) { toast(err.message); }
-  });
+  $$("[data-tab2]", host).forEach((b) => b.onclick = () => { tab = b.dataset.tab2; draw(); $(".hq-tabs", host)?.scrollIntoView({ block: "start", behavior: "auto" }); });
+  $("#hqSet", host)?.addEventListener("click", openSettings);
+  $("#hqOrg", host)?.addEventListener("click", async () => { const A = await import("./agents-ui.js"); A.openAgentSeg("team"); nav?.("agents"); });
+  if (tab === "jobs") loadJobs();
   $("#hqWake", host)?.addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {

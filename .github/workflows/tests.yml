@@ -31,6 +31,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Chat i browseren (svar, fejl → Prøv igen, afkortet → Fortsæt)
         run: python lite/tests/chat_ui.py
+      - name: Studio (træk og slip + chat) og Firma (flere firmaer + menu) i browseren
+        run: python lite/tests/studio_firma_ui.py
       - name: Udviklingsvinduet (chat, Peg, Flyt, vedhæft, test-status, udgiv)
         run: python lite/tests/dev_ui.py
       - name: Preview af en gren via service workeren (egne filer, egen datakopi, ingen server-handlinger)

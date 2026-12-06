@@ -79,6 +79,7 @@ test("service worker: fillisten findes og peger kun på filer der findes", async
   const m = src.match(/const SHELL = (\[[\s\S]*?\]);/);
   assert.ok(m, "SHELL mangler i sw.js – så kan service workeren ikke installere sig");
   const list = JSON.parse(m[1]);
+  assert.deepEqual(list.filter((f, i) => list.indexOf(f) !== i), [], "dubletter i SHELL får cache.addAll til at fejle, så service workeren ikke installeres");
   const missing = list.filter((f) => f !== "./" && !fs.existsSync(new URL("../" + f, import.meta.url)));
   assert.deepEqual(missing, []);
   const js = fs.readdirSync(new URL("..", import.meta.url)).filter((f) => f.endsWith(".js") && f !== "sw.js");

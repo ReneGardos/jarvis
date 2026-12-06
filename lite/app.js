@@ -87,15 +87,28 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "company", "bills", "dev"].includes(t) ? "menu" : t;
+  document.body.dataset.tab = t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
-  RENDER[t]();
+  try {
+    const r = RENDER[t]();
+    if (r && typeof r.catch === "function") r.catch((e) => pageError(t, e));
+  } catch (e) { pageError(t, e); }
   document.dispatchEvent(new CustomEvent("jarvis-nav", { detail: t }));
   if (t !== "chat") window.scrollTo(0, 0);   // chatten ruller selv ned til det seneste svar
   enterView(t);
+}
+/** En side der fejler, viser fejlen (i stedet for en tom skærm), så den kan rettes. */
+function pageError(t, e) {
+  console.error("side " + t + ":", e);
+  const v = view(); if (!v) return;
+  const safe = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  v.insertAdjacentHTML("afterbegin", `<div class="warnbox" role="alert"><b>Siden “${safe(t)}” kunne ikke åbne.</b><br><small>${safe(String(e?.message || e).slice(0, 300))}</small>
+    <div style="margin-top:8px"><button class="btn sm" type="button" data-retry-page>Prøv igen</button></div></div>`);
+  v.querySelector("[data-retry-page]")?.addEventListener("click", () => go(t));
 }
 // Glidende sideskift: ny side glider ind fra den retning, du bevæger dig i docken.
 const DOCK_ORDER = ["home", "chat", "voice", "agents"];
@@ -109,7 +122,8 @@ function enterView(t) {
   v.addEventListener("animationend", (e) => { if (e.target === v) v.classList.remove("vt-enter"); }, { once: true });
   lastTab = t;
 }
-$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
+// "Agenter" i docken åbner Agent-HQ (agent-firmaet) for ejeren; de detaljerede visninger (Team, Manager …) ligger derinde
+$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else if (b.dataset.tab === "agents" && isOwner()) go("company"); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
@@ -977,7 +991,7 @@ function bestVoice(lang2) {
   return cands.slice().sort((a, b) => score(b) - score(a))[0];
 }
 
-export function speakText(text) {
+export function speakText(text, { queue = false } = {}) {
   const clean = text.replace(/[#*_`>|~]/g, "").replace(/\s+/g, " ").trim().slice(0, 3000);
   if (isNative()) {
     // iOS-appen: brug telefonens bedste danske stemme. Returnerer et objekt med onend/onerror som Web Speech.
@@ -990,7 +1004,10 @@ export function speakText(text) {
   u.lang = state.settings.lang === "en" ? "en-GB" : "da-DK";
   const v = bestVoice(lang2); if (v) { u.voice = v; u.lang = v.lang; }
   u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;  // naturligt tempo, ingen skinger robot-pitch
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  // iPhone taber nogle gange en sætning, der sendes lige efter cancel() – så annullér kun hvis noget faktisk tales.
+  // queue = læg i kø efter det, der tales (talefunktionen): cancel() lige før speak() får iPhone til at tabe sætningen.
+  try { if (!queue && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
+  speechSynthesis.speak(u);
   return u;
 }
 
@@ -1374,7 +1391,7 @@ document.addEventListener("click", (e) => {
   try {
     if ("serviceWorker" in navigator && !PREVIEW) {
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update(); } catch {} }).catch(() => {});
+      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update()?.catch?.(() => {}); } catch {} }).catch(() => {});
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)

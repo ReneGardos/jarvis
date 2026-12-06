@@ -12,6 +12,74 @@
 - GitHub-nøglen skal have **Contents** og **Pull requests** (læs/skriv) og **Actions** (læs) til Jarvis-repoet.
 - Tests: 15 nye server-tests (rettelser, licenser, links, hele flowet gren → PR → CI-fejl → ret → udgiv mod et simuleret GitHub, spørgsmål, oprydning, sikkerhedsfiler, binære filer), API-adgang kun for ejeren, 5 nye app-tests og to nye browsertests: udviklingsvinduet (Peg, Flyt, vedhæft, test-status, udgiv på mobil og computer) og preview med en rigtig service worker (66 filer fra grenen, egen datakopi, spærrede server-handlinger).
 
+## 4.12 – Agenter samlet ét sted, bygget til telefonen (app v94)
+
+- **Ét sted til agenterne.** Fanen Agenter åbner Agent-HQ med fire faste faner: **I dag · Team · Opgaver · Tavle**. Fanerne bliver hængende øverst, når du scroller. Før var agenterne spredt på fem steder (Agent-HQ, På enheden, På serveren, Team og Manager), og Team fandtes to gange.
+- **Opgaver:** alt hvad agenterne laver, delt i "Arbejder nu", "Venter på dig" og "Færdige og stoppede". Tryk for at se trin og resultat, ret kursen undervejs, eller tryk Stop eller Prøv igen. Fanen viser, hvor mange der arbejder lige nu.
+- **⚙ Indstillinger** samler alt andet i ét ark: hvor klog Jarvis skal være (Billigst/Balanceret/Mest kapabel), pause, kendte kontakter og betalingsfrist. Under Avanceret ligger organisationsdiagram og budgetter, serverens grænser, Manager og assistenter i chatten.
+- Den gamle agentside hedder nu "Avancerede agent-indstillinger" og har en knap tilbage til Agent-HQ.
+- **Telefon:** strammere afstande, kortere overskrift og signaler, der ikke klemmes sammen.
+- Rettet: en afvist opdatering af offline-delen gav en fejl i konsollen.
+## Tale 5.0 – ny opbygning: en rigtig samtale (app v93)
+
+- **Mikrofonen slippes helt, før Jarvis taler.** Så længe mikrofonen er åben, står iPhone i "opkalds-tilstand", hvor oplæsning kommer meget lavt eller i ørehøjttaleren. Nu åbnes mikrofonen kun, mens Jarvis lytter, og oplæsningen bruger den store højttaler.
+- **Jarvis taler, mens svaret bliver skrevet:** første sætning læses op, så snart den er klar, i stedet for at vente på hele svaret.
+- **Samtalen står på skærmen** som bobler (Du / Jarvis), så du kan se, hvad den hørte og svarede, også hvis lyden driller. Dagens overblik står som første boble.
+- **Kuglen er knappen:** tryk for at starte, tryk mens du taler for at sende nu, tryk mens Jarvis taler for at afbryde og sige noget nyt. "Afslut samtalen" stopper.
+- **Håndfri kan slås fra** (Indstillinger og test): så venter Jarvis på et tryk efter hvert svar i stedet for selv at lytte videre.
+- Tests: 240 app-tests. Browsertest: mikrofonen er lukket hver gang Jarvis taler, samtalen vises, uden håndfri sendes intet før næste tryk.
+
+## 4.11 – Tale: teknisk fejlrapport og første sætning tabes ikke (app v92)
+
+- **Fejlrapport fra talefunktionen:** hver samtale og selvtest sender et teknisk forløb til din egen Jarvis-server (`POST /api/diag/voice` → revisionsloggen): om oplæsningen startede, om mikrofonen åbnede, hvor længe og hvor højt der blev optaget, om talegenkendelsen og AI'en svarede, og hvor lang tid det tog. Ingen lyd og intet af det, der blev sagt. Sendes kun, når du er logget ind.
+- **Rettet:** oplæsningen blev annulleret lige før første sætning (en stille "oplåsning" var stadig i kø), og iPhone taber sætninger, der sendes lige efter en annullering. Talefunktionen lægger nu sætninger i kø i stedet.
+- Tale-siden viser "Tale-version 4.11 (app v92)".
+
+## 4.10.1 – "Agenter" åbner Agent-HQ (app v92)
+## 5.1 – Sider med træk og slip og chat · Firma med flere firmaer og menu fra venstre (app v91)
+
+- **Ny side = arbejdsflade:** "＋ Ny side" under Mine sider åbner en tom side med en palet af blokke til venstre, siden i midten og en chat med Jarvis til højre (på telefonen: blokke øverst, chat nederst).
+  - **Træk og slip:** træk overskrift, tekst, fremhævet, billede, skillelinje, links, nøgletal, tabel, graf, fremdrift, tjekliste, tidslinje og live-blokke ind præcis hvor de skal stå. Et tryk lægger blokken nederst. Blokke kan flyttes, kopieres, gøres halv/fuld bredde, redigeres og slettes.
+  - **Fortryd** (↶ eller Cmd/Ctrl+Z) for flytninger, sletninger, redigeringer og Jarvis' ændringer.
+  - **Slip billeder** fra enheden på siden (skaleres ned automatisk) ud over CSV- og tekstfiler.
+- **Chat på siden:** skriv hvad siden skal vise, og Jarvis svarer og bygger den live, blok for blok, mens du ser på. Samtalen gemmes med siden, så du kan fortsætte senere ("gør tabellen kortere", "tilføj en graf").
+- **Live-blokke:** firma-nøgletal, omsætning pr. måned, ubetalte fakturaer, største kunder, kommende besøg, åbne tilbud og dine åbne opgaver. Tallene hentes fra appen, hver gang siden vises. Hak en opgave af på siden, og den bliver klaret i Opgaver.
+- **Firma – flere firmaer:** opret så mange firmaer du vil, hver med egne kunder, medarbejdere, opgaver, tilbud, fakturaer (egen nummerering), udgifter og aftaler. Success Cleaning bliver automatisk hovedfirmaet med alle dine nuværende data.
+- **Menu fra venstre:** ☰ eller stryg fra venstre kant. Her skifter du firma, ser udestående og forfald pr. firma, åbner alle funktioner og har hurtige knapper (＋ faktura, tilbud, kunde, udgift, "lav en side over firmaet"). På store skærme står menuen fast i siden.
+- **Nyt i Firma:**
+  - **Tilbud** med PDF og ét tryk til faktura.
+  - **Udgifter** med moms og kategori. Overblik viser resultat pr. måned.
+  - **Overblik** med nøgletal, omsætning og resultat for 6 måneder, "kræver handling" og største kunder.
+  - **Redigér** kunder og medarbejdere, søg, filtrér opgaver efter status.
+  - **Firmaindstillinger** pr. firma: navn, CVR, adresse, bank, betalingsfrist, farve, ikon og hvilke funktioner menuen viser (ugeplan og faste aftaler kun for rengøring som standard).
+  - **Alle firmaer:** samlet overblik.
+- **Chatten kender dine firmaer:** firma-handlinger lægges i det aktive firma. Nye værktøjer `firma_skift` og `firma_create` ("skift til Rasmus Byg", "opret et firma til webopgaver").
+- Synkronisering: firmaer, tilbud og udgifter følger med mellem enheder.
+- Rettet: sideskift-animationen efterlod en transform på siden, så faste paneler blev placeret forkert.
+- **Rettet: Firma/Administration åbnede ikke** (tom side), hvis firmadata havde en uventet form, fx en liste der manglede eller var et objekt, tomme poster eller fakturaer uden linjer/dato. Data renses nu, når siden åbner, uden at noget slettes.
+- Fejler en side alligevel, vises fejlen med en "Prøv igen"-knap i stedet for en tom skærm.
+- Rettet: en løs `=======` i style.css. `n8n-ui.js` kom med i offline-kopien. SW v91.
+- Tests: 12 nye app-tests (firmaer, udsnit/tilbageskrivning, tilbud, udgifter, nøgletal, live-blokke, Studio-chat, nye blokke) og en ny browsertest (`studio_firma_ui.py`) på telefon og computer.
+## 4.10.1 – "Agenter" åbner Agent-HQ (app v90)
+
+- Fanen **Agenter** i docken på telefonen åbner nu Agent-HQ med kommandofeltet, "Venter på dit ja", I dag, Team og Tavle. Før gik den til den gamle agentside, så det nye kun kunne findes under "Mere".
+- Team, Manager og de detaljerede agentvisninger ligger under **Avanceret** øverst i Agent-HQ. Der er en knap tilbage til Agent-HQ.
+## 4.10 – Tale bygget om til iPhone-hjemmeskærms-appen + service worker rettet (app v89)
+
+- **Akut rettelse:** Service workeren manglede en hel linje (listen over appens filer) efter en sammenfletning kl. 10.59. Den var dermed ugyldig, og telefonerne kunne ikke hente nye versioner. Linjen er sat ind igen. En ny test (`tests/sw.test.js`) fejler, hvis service workeren nogensinde bliver ugyldig, eller hvis en fil mangler.
+- **Ny lyddel (`lite/mic.js`), bygget til iPhone-hjemmeskærms-appen:**
+  - Optager selv den rå lyd gennem Web Audio og laver en WAV-fil (16 kHz). `MediaRecorder` virker ofte kun én gang i hjemmeskærms-apps og kører nu kun som reserve.
+  - Mikrofonen holdes åben, mens appen er åben (lukkes efter 5 min uden brug, eller når appen lægges væk). Så skal den kun godkendes én gang pr. opstart. iPhone husker ikke mikrofon-tilladelsen mellem opstarter for hjemmeskærms-apps, kun for Safari.
+  - Ingen ekko-dæmpning: Jarvis lytter aldrig, mens den taler, og dæmpningen gjorde højttaleren meget lavere.
+  - `navigator.audioSession = "play-and-record"`, så oplæsningen kan høres, selv om lydløs-knappen er slået til (Safari 16.4+).
+- **Oplæsning:**
+  - Læses i korte sætninger, fordi iPhone ofte stopper midt i lange tekster.
+  - Annullerer ikke længere lige før hver sætning, fordi iPhone så taber sætningen.
+  - Hvis telefonen ikke siger noget, står der et tip om lydløs-knappen, og svaret står på skærmen.
+- **"Test mikrofon og lyd"** på tale-siden: tester oplæsning, mikrofon, optagelse (med niveau) og talegenkendelse trin for trin. Den viser præcis, hvad der fejler, og har detaljer til fejlfinding.
+- Stopper selv efter 3 runder uden tale. Tale-siden viser "Tale-version 4.8 (app v89)".
+- Tests: 226 app-tests (VAD-forløb med pause, klik og død måler, sætningsdeling, nedsampling/WAV, service worker). Browsertest med falsk mikrofon: egen WAV-optagelse sendes, reserve-optager når lyd-motoren intet hører, selvtesten kører alle 4 trin.
+
 ## 4.9 – Nyt design, agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v87)
 
 - **Ny app-skal på computer** (inspireret af OwnPilot og OpenClaw' kontrolpanel): en fast sidemenu med Hjem, Chat, Tale, Agent-HQ og Agenter øverst, og alle værktøjer grupperet nedenunder. Grupperne kan foldes sammen, og dit valg huskes. Menuen følger din egen opsætning. Docken bruges stadig på telefon.
