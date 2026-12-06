@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## CAD 2.2 – møbler med træk-og-slip, rigtige facader, materialer og pris, gå rundt i 3D (app v123)
 
 - **Møbler og inventar:** nyt værktøj "Møbler" med 20 elementer (senge, sofa, køkken, ø, toilet, bruser, badekar, vaskemaskine, garderobe, skrivebord, trappe …). Træk dem ind fra listen eller tryk og placér; træk for at flytte, R eller "Drej 90°" for at dreje, ret bredde/dybde, Delete sletter. "Møblér automatisk" møblerer alle rum ud fra deres navne. Møblerne kommer med på tegningsarket og i 3D.
@@ -10,7 +9,6 @@
 - Rettet: Tegning-siden kunne blive bredere end skærmen på mobil.
 - Tests: 4 nye (møbler, automatisk møblering, facader for alle tagtyper, materialeudtræk).
 
-=======
 ## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v122)
 
 Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
@@ -22,7 +20,6 @@ Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:
 - **Kopiér og Prøv igen** er rigtige knapper, der er til at ramme med en finger.
 - **Dine agenter:** mærkerne "Assisteret/Autonom" blev klippet over i kanten, og teksten løb ud. Rettet. Næste tjek-ind står med agentens navn i stedet for en emoji.
 - Agentens plan vises kun, mens den arbejder. Bagefter står der kun de trin, den faktisk udførte.
->>>>>>> origin/main
 ## CAD 2.1 – tegningsark, snit på langs og tværs, 3D med lag (app v118)
 
 - **Plantegning som et rigtigt tegningsark (1:100):** rum findes automatisk ud fra væggene og får navn og areal (også når du flytter en væg), tre målkæder på hver facade (åbninger, indervægge, ydermål), snitlinjer A og B, nordpil, målestok og titelfelt. Print i A3 eller hent som SVG i ægte 1:100. Rumliste som CSV.
