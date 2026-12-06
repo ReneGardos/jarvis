@@ -136,12 +136,17 @@ export function hidePartialTable(t) {
   if (block.length && !block.some((l) => /^\s*\|[\s:|-]+\|\s*$/.test(l) && /-/.test(l))) lines.length = k;   // kun overskrift endnu
   return lines.join("\n");
 }
-/** Hvor meget af svaret der vises nu: jævnt tempo (~150 tegn/s), hurtigere hvis der er meget at indhente; slutter ved et ord. */
-export function nextReveal(shown, full) {
+/** Hvor meget af svaret der vises nu. Tidsbaseret (samme tempo på 60 og 120 Hz-skærme): ca. 55 tegn/s
+ *  – et roligt læsetempo – og kun hurtigere, når der er meget at indhente (højst ~8 sek. bagud). Slutter ved et helt ord. */
+export function nextReveal(shown, full, dtMs = 16.7, carry = { v: 0 }) {
   if (shown >= full.length) return full.length;
   const backlog = full.length - shown;
-  let n = Math.min(full.length, shown + Math.max(3, Math.ceil(backlog / 40)));
-  const sp = full.slice(n).search(/\s/);
-  if (sp >= 0 && sp < 24) n += sp;
+  const rate = Math.max(55, backlog / 8);                  // tegn pr. sekund
+  carry.v += rate * Math.min(dtMs, 100) / 1000;
+  if (carry.v < 1) return shown;
+  let n = Math.min(full.length, shown + Math.floor(carry.v));
+  carry.v -= Math.floor(carry.v);
+  const sp = full.slice(n).search(/\s/);                   // vis hele ord
+  if (sp > 0 && sp < 20) { n += sp; carry.v -= sp; }       // ordet "lånes" af de næste billeder, så tempoet holdes
   return Math.min(full.length, n);
 }

@@ -701,7 +701,7 @@ function renderChat() {
   // ---- Live-opdatering af det svar, der streames (uden at tegne hele chatten om) ----
   const liveNode = () => chat.querySelector(".msg.bot.live");
   // Svaret vises i et jævnt, læsbart tempo – også når serveren sender store bidder på én gang.
-  let raf = 0, shown = 0, revealDone = null, lastLive = null;
+  let raf = 0, shown = 0, revealDone = null, lastLive = null, lastT = 0; const carry = { v: 0 };
   const slow = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const paint = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const frame = () => {
@@ -712,7 +712,10 @@ function renderChat() {
     const c = el.querySelector(".content");
     const full = bot.content || "";
     if (shown > full.length) shown = full.length;           // fx "Fortsæt" eller rettet tekst
-    shown = slow ? nextReveal(shown, full) : full.length;
+    const now = performance.now(), dt = lastT ? now - lastT : 16.7; lastT = now;
+    const before = shown;
+    shown = slow ? nextReveal(shown, full, dt, carry) : full.length;
+    if (shown === before && c?.innerHTML && !bot.think && !bot.status) { if (shown < full.length) paint(); return; }   // intet nyt at tegne
     const text = full.slice(0, shown);
     // Studio (4.0): en side, Jarvis er ved at bygge, vises live – den halvskrevne JSON skjules i boblen
     const part = full ? partialPage(full) : null;
@@ -744,7 +747,7 @@ function renderChat() {
     window.scrollTo({ top: scrollY + q.getBoundingClientRect().top - head - 12, behavior: slow ? "smooth" : "auto" });
   };
   const runLive = async (job) => {
-    setSending(true); shown = 0; lastLive = null;
+    setSending(true); shown = 0; lastLive = null; lastT = 0; carry.v = 0;
     try { await job({ onStatus: paint, onToken: paint, onThink: paint }); }
     catch (e) { console.warn("chat:", e); toast("⚠️ " + friendlyError(e)); }
     finally {
@@ -752,7 +755,7 @@ function renderChat() {
       // Lad resten af svaret blive vist i roligt tempo, før kortet tegnes færdigt (højst 6 sek.)
       const lb = liveBot || lastLive;
       if (lb && shown < (lb.content || "").length && document.body.contains(chat)) {
-        await new Promise((r) => { revealDone = r; paint(); setTimeout(r, 6000); });
+        await new Promise((r) => { revealDone = r; paint(); setTimeout(r, 12000); });
       }
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (document.body.contains(chat)) { const y = scrollY; draw(); window.scrollTo(0, y); onScroll(); }
