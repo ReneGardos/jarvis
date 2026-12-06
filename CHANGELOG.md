@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.9 – Jarvis finder selv (app v84)
+## 4.9 – Jarvis finder selv (app v85)
 
 - **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.
 - **Ét tryk:** Tryk på et kort i galleriet eller et forslag, så finder Jarvis selv det manglende: hvor du er (din placering, et husket sted eller firmaadressen), elområde (DK1/DK2), dit senest aktive GitHub-repo og en titel ("Vejr · Odense C"). "Tilpas først" findes stadig.
@@ -18,6 +18,14 @@
 - **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
+
+## 4.7.1 – Tale virker på iPhone (app v84)
+
+- **Rettet:** På iPhone startede lydmåleren "sovende", fordi den blev oprettet efter mikrofon-tilladelsen og ikke i selve trykket. Den hørte kun stilhed og vidste aldrig, hvornår du talte færdig. I 4.7 blev lyden så slet ikke sendt. Nu oprettes måleren og oplæsningen i selve trykket.
+- Hvis måleren alligevel ikke virker, sender Jarvis efter højst 8 sekunder, og siden siger "Tal nu – tryk på kuglen, når du er færdig".
+- **Tryk på kuglen, mens Jarvis lytter = send nu.** Stop-knappen stopper samtalen.
+- Fejl fra talegenkendelsen står nu på skærmen, fx "Talegenkendelsen fejlede: …" eller "Jeg hørte ikke noget", i stedet for at forsvinde.
+- Tale-siden viser versionen (4.7.1 / app v84), så du kan se, om telefonen har den nye version.
 
 ## 4.7 – Tale: forstår dansk langt bedre og starter med dagens overblik (app v82)
 
