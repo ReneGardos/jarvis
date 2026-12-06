@@ -188,5 +188,15 @@ test("naturlig stemme: første bid er kort, så stemmen starter hurtigt", async 
   assert.deepEqual(firstShort(["Kort."]), ["Kort."]); assert.deepEqual(firstShort([]), []);
   // standard: naturlig serverstemme, når serveren har ElevenLabs eller Azure – ellers stemmen på enheden
   assert.match(src, /state\.settings\.voiceEngine \|\| \(hasNaturalServerVoice\(\) \? "server" : "local"\)/);
-  assert.match(src, /mode === "server" && serverVoice\(\)/);
+  assert.match(src, /mode === "remote" && remote\(\)/);
+});
+
+test("Røst fra Mac'en: lyd i en data-URL bliver til en afspillelig fil; Røst kan vælges", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../voice.js", import.meta.url), "utf8");
+  const dataUrlBlob = Function(`return ${src.match(/export function dataUrlBlob[\s\S]*?\n\}/)[0].replace("export ", "")}`)();
+  const b = dataUrlBlob("data:audio/wav;base64," + btoa("RIFF1234"));
+  assert.equal(b.type, "audio/wav"); assert.equal(b.size, 8);
+  assert.equal(dataUrlBlob("ikke lyd"), null); assert.equal(dataUrlBlob(""), null);
+  assert.match(src, /devices\.run\(dev\.id, "speak_audio"/);
+  assert.match(src, /<option value="mac"/);
 });

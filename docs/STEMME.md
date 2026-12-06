@@ -6,6 +6,7 @@ Jarvis kan tale med tre slags stemmer:
 |---|---|---|
 | **Naturlig stemme – ElevenLabs** | Det mest menneskelige: vejrtrækning, tonefald, betoning | `ELEVENLABS_API_KEY` (gratis: ca. 10.000 tegn/md, betalt fra ca. 5 $/md) |
 | **Naturlig stemme – Microsoft Azure** | Rigtige danske neurale stemmer (Jeppe, Christel) + flersprogede (Andrew, Ava) | `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` (gratis F0: 500.000 tegn/md) |
+| **Røst på din Mac (gratis, open source)** | Dansk menneskestemme fra Alexandra Instituttet; kan lyde som en stemme, du vælger | Jarvis til Mac + `./install.sh --roest` (se `mac/README.md`) |
 | Google Gemini | Naturlig, men kræver betaling slået til | `GEMINI_KEY` med betaling |
 | Jarvis' egen stemme | Piper "talesyntese" på enheden – tydelig, men syntetisk | Intet (virker uden net) |
 

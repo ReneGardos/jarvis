@@ -8,7 +8,7 @@ import { mountOrb } from "./orb.js";
 import { $, AGENTS, aiReady, esc, save, state, STT_API, stripActions, toast } from "./core.js";
 import { dayBriefing, echoOfPrompt, forSpeech, shortBriefing, sttVocabulary, wantsBriefing, wantsEnd } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
-import { api, isConnected, jobs as serverJobs } from "./account.js";
+import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
 import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { voiceFind } from "./voice-nav.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
@@ -151,6 +151,49 @@ export const hasNaturalServerVoice = (list = T.list) => !!list?.some((v) => v.pr
 export const voiceEngine = () => (isNative() ? "device" : state.settings.voiceEngine || (hasNaturalServerVoice() ? "server" : "local"));
 const serverVoice = () => voiceEngine() === "server" && Date.now() > T.downUntil;
 
+// ---------- Røst: naturlig dansk stemme, der laves på René's Mac (Jarvis til Mac + ./install.sh --roest) ----------
+const R = { dev: null, at: 0, downUntil: 0, why: "", told: false };
+const macVoice = () => voiceEngine() === "mac" && Date.now() > R.downUntil && isConnected();
+/** Den Mac, der er online lige nu (huskes et minut). */
+async function macDevice() {
+  if (R.dev && Date.now() - R.at < 60_000) return R.dev;
+  try { R.dev = (await devices.list()).find((d) => d.status === "active" && d.online) || null; } catch { R.dev = null; }
+  R.at = Date.now();
+  return R.dev;
+}
+/** data:-URL → Blob. Ren funktion. */
+export function dataUrlBlob(url) {
+  const m = /^data:([^;,]+);base64,(.*)$/.exec(String(url || ""));
+  if (!m) return null;
+  const bin = atob(m[2]), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return new Blob([out], { type: m[1] });
+}
+/** Lav tale med Røst på Mac'en. Løser med en WAV-blob eller null (så bruges reserven). */
+async function macSpeech(text) {
+  const t0 = performance.now();
+  const dev = await macDevice();
+  if (!dev) { R.downUntil = Date.now() + 60_000; R.why = "din Mac er ikke online (Jarvis til Mac skal køre)"; trace("roest", { ok: false, err: "offline" }); return null; }
+  try {
+    const a = await devices.run(dev.id, "speak_audio", { text: forSpeech(text) }, true);
+    const blob = a?.status === "done" ? dataUrlBlob(a.result?.audio) : null;
+    if (!blob) {
+      R.downUntil = Date.now() + (a?.status === "failed" ? 10 * 60_000 : 60_000);
+      R.why = a?.error || (a?.status === "running" || a?.status === "queued" ? "Mac'en var for længe om at svare" : "Mac'en sendte ingen lyd");
+      R.at = 0; trace("roest", { ok: false, status: a?.status, err: String(R.why).slice(0, 120) });
+      return null;
+    }
+    trace("roest", { ok: true, ms: Math.round(performance.now() - t0), mac: a.result?.ms, kb: Math.round(blob.size / 1024), len: text.length });
+    return blob;
+  } catch (e) {
+    R.downUntil = Date.now() + 60_000; R.why = e.message || "kunne ikke nå serveren"; R.at = 0;
+    trace("roest", { ok: false, err: String(R.why).slice(0, 120) });
+    return null;
+  }
+}
+/** Stemme der laves et andet sted (serveren eller Mac'en): hvilken funktion laver lyden, og virker den lige nu? */
+const remote = () => (voiceEngine() === "mac" ? (macVoice() ? macSpeech : null) : serverVoice() ? fetchSpeech : null);
+
 // ---------- Jarvis' egen stemme: kører på enheden i en baggrundstråd (tts-worker.js) ----------
 const L = { worker: null, ready: false, loading: null, pct: 0, step: "", err: "", wait: new Map(), n: 0, told: false, listeners: new Set() };
 export const localVoice = () => ({ ready: L.ready, pct: L.pct, step: L.step, err: L.err, loading: !!L.loading && !L.ready });
@@ -257,11 +300,13 @@ async function speak(text) {
         if (!callMode() && !isNative()) { if (releaseForSpeech()) await new Promise((r) => setTimeout(r, 250)); }
         rest = V.speaking ? await playParts(chunkSpeech(clean, 200), localSpeech) : "";
       } else if (!L.told) { L.told = true; const msg = L.err ? `Jarvis' egen stemme kunne ikke hentes (${L.err}) – bruger enhedens stemme.` : `Henter Jarvis' egen stemme første gang (ca. 63 MB${L.pct ? `, ${L.pct} %` : ""}). Imens bruger jeg enhedens stemme.`; if (V.on) bubble("info", msg); else toast(msg); }
-    } else if (serverVoice()) {
+    } else if (remote()) {
+      const make = remote();
       if (!callMode() && !isNative()) { if (releaseForSpeech()) await new Promise((r) => setTimeout(r, 250)); }
-      rest = await playParts(firstShort(chunkSpeech(clean, 400)), fetchSpeech, () => { T.downUntil = Date.now() + ttsBackoff(0); T.why = "enheden ville ikke afspille lyden"; });
+      rest = await playParts(firstShort(chunkSpeech(clean, eng === "mac" ? 240 : 400)), make, () => { T.downUntil = Date.now() + ttsBackoff(0); T.why = "enheden ville ikke afspille lyden"; });
     }
-    if (rest && V.speaking && eng === "server" && L.ready) rest = await playParts(chunkSpeech(rest, 200), localSpeech);   // serveren svarer ikke: Jarvis' egen stemme i stedet for robotstemmen
+    if (rest && V.speaking && eng === "mac" && R.why && !R.told) { R.told = true; bubble("info", `Røst på din Mac svarede ikke (${R.why}) – bruger reservestemmen lige nu.`); }
+    if (rest && V.speaking && (eng === "server" || eng === "mac") && L.ready) rest = await playParts(chunkSpeech(rest, 200), localSpeech);   // serveren svarer ikke: Jarvis' egen stemme i stedet for robotstemmen
     if (rest && V.speaking && eng === "server" && T.why && !T.told) { T.told = true; bubble("info", `Den valgte stemme kunne ikke hentes (${T.why}) – bruger enhedens egen stemme lige nu.`); }
     if (rest && V.speaking) {
       if (!isNative()) releaseForSpeech();             // enhedens egen oplæsning virker kun, når mikrofonen er lukket
@@ -288,11 +333,13 @@ export function voiceOptionsHtml() {
       groups.map(([p, l]) => `<optgroup label="${label[p]}">${l.map((v) => `<option value="srv:${esc(v.id)}" ${eng === "server" && cur === v.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`).join("")
     : `<option value="srv:" disabled>Naturlig menneskestemme – kræver en stemme-nøgle på serveren</option>`;
   return `${natural}
+    <option value="mac" ${eng === "mac" ? "selected" : ""}>Røst – naturlig dansk stemme fra din Mac (gratis)</option>
     <option value="local" ${eng === "local" ? "selected" : ""}>Jarvis' egen stemme (på enheden, uden net)</option>
     <optgroup label="Enhedens egne stemmer (robotagtige)"><option value="dev:" ${eng === "device" && !state.settings.voiceName ? "selected" : ""}>Enhedens standardstemme</option>${dev.map((v) => `<option value="dev:${esc(v.name)}" ${eng === "device" && v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`;
 }
 export function setVoiceChoice(v) {
   if (v === "local") state.settings.voiceEngine = "local";
+  else if (v === "mac") { state.settings.voiceEngine = "mac"; R.downUntil = 0; R.told = false; R.at = 0; }
   else if (v.startsWith("srv:")) { state.settings.voiceEngine = "server"; state.settings.voiceServerName = v.slice(4); T.downUntil = 0; T.told = false; }
   else { state.settings.voiceEngine = "device"; state.settings.voiceName = v.replace(/^dev:/, ""); }
   save("settings");
@@ -308,7 +355,8 @@ export async function tryVoice(note) {
     if (!ok) { say(`Stemmen kunne ikke hentes: ${L.err}. Bruger enhedens stemme.`); sendDiag("stemmetest"); }
   } else say("Et øjeblik …");
   const r = await sayAloud("Hej René. Sådan lyder jeg nu. Sig til, hvis jeg skal tale hurtigere eller langsommere.", { fresh: true });
-  say(r.natural ? (voiceEngine() === "local" ? "Det var Jarvis' egen stemme. Den ligger nu på enheden." : "Det var den naturlige stemme fra serveren.")
+  if (voiceEngine() === "mac" && !isConnected()) return say("Røst bruger din Mac – log ind i Jarvis først (Konto).");
+  say(r.natural ? (voiceEngine() === "local" ? "Det var Jarvis' egen stemme. Den ligger nu på enheden." : voiceEngine() === "mac" ? "Det var Røst fra din Mac." : "Det var den naturlige stemme fra serveren.")
     : voiceEngine() === "device" ? "Det var enhedens egen stemme." : `Den valgte stemme virkede ikke (${r.why || "ukendt fejl"}) – du hørte enhedens egen stemme.`);
 }
 
@@ -317,12 +365,13 @@ export async function sayAloud(text, { fresh = false } = {}) {
   hush(); unlockInGesture();
   if (fresh) T.downUntil = 0;
   const eng = voiceEngine(), before = T.downUntil;
-  const natural0 = eng === "local" ? L.ready : eng === "server" ? serverVoice() : false;
+  if (fresh) { R.downUntil = 0; R.at = 0; }
+  const natural0 = eng === "local" ? L.ready : eng === "server" ? serverVoice() : eng === "mac" ? macVoice() : false;
   await speak(text);
   setPhase("off");
-  const natural = natural0 && (eng === "local" ? L.ready : T.downUntil === before);
+  const natural = natural0 && (eng === "local" ? L.ready : eng === "mac" ? !R.downUntil || Date.now() > R.downUntil : T.downUntil === before);
   sendDiag("oplæsning");
-  return { natural, why: natural ? "" : eng === "local" ? (L.err || (L.ready ? "" : `stemmen hentes stadig (${L.pct} %)`)) : eng === "server" ? T.why : "" };
+  return { natural, why: natural ? "" : eng === "local" ? (L.err || (L.ready ? "" : `stemmen hentes stadig (${L.pct} %)`)) : eng === "server" ? T.why : eng === "mac" ? R.why : "" };
 }
 
 /** Stop al oplæsning nu (begge stemmer). */
@@ -331,7 +380,7 @@ function hush() { V.speaking = false; stopPlayer(); stopSpeaking(); stopPulse();
 /** Tal MENS svaret skrives (kun telefonens stemme). Med serverens stemme læses hele svaret i ét stykke – det lyder mest naturligt. */
 function speakStream() {
   const eng = voiceEngine();
-  const mode = eng === "local" && (L.ready || L.loading || state.settings.voiceLocalOnce) ? "local" : eng === "device" ? "device" : serverVoice() ? "server" : eng === "local" ? "whole" : "device";
+  const mode = eng === "local" && (L.ready || L.loading || state.settings.voiceLocalOnce) ? "local" : eng === "device" ? "device" : remote() ? "remote" : eng === "local" ? "whole" : "device";
   let from = 0, chain = Promise.resolve(), begun = false, seen = "";
   const say = (t) => {
     const clean = stripActions(t).replace(/[#*_`>|~]/g, "").trim(); if (!clean) return;
@@ -339,12 +388,13 @@ function speakStream() {
     chain = chain.then(async () => {
       if (!V.speaking) return;
       if (mode === "local" && (await localReady(12000))) { const rest = await playParts(chunkSpeech(clean, 200), localSpeech); if (!rest) return; if (!isNative()) releaseForSpeech(); for (const part of chunkSpeech(rest)) { if (!V.speaking) return; await sayOne(part); } return; }
-      if (mode === "server" && serverVoice()) {          // naturlig stemme MENS svaret skrives: næste bid hentes, mens den forrige spilles
+      if (mode === "remote" && remote()) {               // naturlig stemme MENS svaret skrives: næste bid hentes, mens den forrige spilles
         if (!callMode() && !isNative() && releaseForSpeech()) await new Promise((r) => setTimeout(r, 200));
-        const rest = await playParts(firstShort(chunkSpeech(clean, 400)), fetchSpeech); if (!rest || !V.speaking) return;
+        const rest = await playParts(firstShort(chunkSpeech(clean, eng === "mac" ? 240 : 400)), remote()); if (!rest || !V.speaking) return;
+        if (L.ready) { const r2 = await playParts(chunkSpeech(rest, 200), localSpeech); if (!r2 || !V.speaking) return; }
         if (!isNative()) releaseForSpeech(); for (const part of chunkSpeech(rest)) { if (!V.speaking) return; await sayOne(part); } return;
       }
-      if ((mode === "local" || mode === "server") && !isNative()) releaseForSpeech();
+      if ((mode === "local" || mode === "remote") && !isNative()) releaseForSpeech();
       for (const part of chunkSpeech(clean)) { if (!V.speaking) return; await sayOne(part); }
     });
   };
