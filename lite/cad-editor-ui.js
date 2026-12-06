@@ -1,137 +1,255 @@
-// Interaktiv 2D-plan-editor (SVG): tegn vægge med snap og ortho, sæt døre/vinduer, rumtekster, mål,
-// vælg og redigér, slet, lag, fortryd/gentag. Al geometri ligger i cad-edit.js (testet).
+// Tegneflade som i AutoCAD: værktøjer, kommandolinje (længder, @dx,dy, @L<vinkel), objektsnap (ende, midte, nærmeste),
+// ortho, greb til at flytte og strække vægge, træk døre/vinduer langs væggen, flyt tekster, knib-zoom og panorering
+// med fingrene, fuld skærm og konstruktionslag (isolering, mur). Al geometri ligger i cad-edit.js (testet).
 import { $, esc, toast } from "./core.js";
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import * as E from "./cad-edit.js";
+import { planLayers } from "./cad-build.js";
+import { detectRooms, dimGeometry, sectionLine } from "./cad-plan.js";
 
+const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TOOLS = [
-  ["select", "Vælg"], ["ext", "Ydervæg"], ["int", "Indervæg"], ["window", "Vindue"], ["door", "Dør"],
-  ["label", "Tekst"], ["measure", "Mål"], ["erase", "Slet"],
+  ["select", "Vælg og flyt", I('<path d="M5 3l14 8-6 1.5L10 19z"/>'), "V"],
+  ["pan", "Panorér", I('<path d="M8 13V5.5a1.5 1.5 0 013 0V12m0-1V4.5a1.5 1.5 0 013 0V12m0-6.5a1.5 1.5 0 013 0V14a6 6 0 01-6 6h-1a6 6 0 01-5-2.7L4.6 14a1.5 1.5 0 012.4-1.8L8 13"/>'), "P"],
+  ["ext", "Ydervæg", I('<path d="M3 17h18M3 13h18" stroke-width="2.6"/>'), "VÆG"],
+  ["int", "Indervæg", I('<path d="M3 15h18"/>'), "I"],
+  ["rect", "Rektangel (4 vægge)", I('<rect x="4" y="6" width="16" height="12" rx="1"/>'), "R"],
+  ["window", "Vindue", I('<path d="M3 12h18M3 9h18M3 15h18"/>'), "VI"],
+  ["door", "Dør", I('<path d="M5 20V8m0 0a12 12 0 0112 12M5 20h14"/>'), "D"],
+  ["label", "Rumtekst", I('<path d="M6 6h12M12 6v13"/>'), "T"],
+  ["measure", "Mål", I('<path d="M4 16L16 4l4 4L8 20z"/><path d="M9 11l2 2M12 8l2 2"/>'), "M"],
+  ["erase", "Slet", I('<path d="M6 6l12 12M18 6L6 18"/>'), "S"],
 ];
+const PROMPT = {
+  select: "Tryk på en væg, dør, vindue eller tekst. Træk i greb for at flytte/strække. Træk i tom flade for at panorere.",
+  pan: "Træk for at panorere – knib for at zoome.",
+  ext: "Ydervæg – angiv første punkt:", int: "Indervæg – angiv første punkt:", rect: "Rektangel – angiv første hjørne:",
+  window: "Tryk på en væg for at indsætte et vindue.", door: "Tryk på en væg for at indsætte en dør.",
+  label: "Tryk hvor rumteksten skal stå.", measure: "Mål – angiv første punkt:", erase: "Tryk på det, der skal slettes.",
+};
 
-export function mountPlanEditor(host, { get, set }) {
-  let tool = "select", start = null, cursor = null, selected = null, measureLine = null, vb = null;
-  const layers = { dims: true, text: true, openings: true, grid: true };
-  let snapOn = true;
+export function mountPlanEditor(host, { get, set, sections = () => [] }) {
+  let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
+  let temp = null;                                   // midlertidig model under træk (gemmes først når du slipper)
+  const layers = { dims: true, text: true, openings: true, grid: true, build: true, rooms: true };
+  let roomsCache = { key: "", rooms: [] };
+  const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
+  let snapOn = true, orthoOn = true;
   const hist = new E.History(get());
+  const model = () => temp || get();
 
   host.innerHTML = `
-    <div class="pe-bar" role="toolbar" aria-label="Tegneværktøjer">
-      <div class="pe-tools">${TOOLS.map(([k, n]) => `<button data-tool="${k}" aria-pressed="${k === tool}">${n}</button>`).join("")}</div>
-      <div class="pe-tools">
-        <button data-act="undo" title="Fortryd (Ctrl+Z)">Fortryd</button><button data-act="redo" title="Gentag (Ctrl+Shift+Z)">Gentag</button>
-        <button data-act="fit">Tilpas</button>
+    <div class="pe-wrap">
+      <div class="pe-toolbar" role="toolbar" aria-label="Tegneværktøjer">
+        ${TOOLS.map(([k, n, ic, sc]) => `<button class="pe-tb" data-tool="${k}" aria-pressed="${k === tool}" title="${n} (${sc})" aria-label="${n}">${ic}<span>${n.split(" ")[0]}</span></button>`).join("")}
+        <span class="pe-sep"></span>
+        <button class="pe-tb" data-act="undo" title="Fortryd (Ctrl+Z)" aria-label="Fortryd">${I('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>')}<span>Fortryd</span></button>
+        <button class="pe-tb" data-act="redo" title="Gentag (Ctrl+Shift+Z)" aria-label="Gentag">${I('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>')}<span>Gentag</span></button>
+        <button class="pe-tb" data-act="fit" title="Zoom til alt (Z)" aria-label="Zoom til alt">${I('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}<span>Tilpas</span></button>
+        <button class="pe-tb" data-act="full" title="Fuld skærm" aria-label="Fuld skærm">${I('<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>')}<span>Fuld</span></button>
       </div>
-    </div>
-    <div class="pe-layers">
-      <label><input type="checkbox" data-layer="grid" checked> Gitter</label>
-      <label><input type="checkbox" data-layer="openings" checked> Åbninger</label>
-      <label><input type="checkbox" data-layer="dims" checked> Mål</label>
-      <label><input type="checkbox" data-layer="text" checked> Tekster</label>
-      <label><input type="checkbox" id="peSnap" checked> Snap</label>
-      <span id="peReadout" class="pe-readout" aria-live="polite"></span>
-    </div>
-    <svg id="peSvg" class="pe-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plantegning"></svg>
-    <div id="peProps"></div>`;
-  const svg = $("#peSvg", host);
+      <div class="pe-canvas">
+        <svg class="pe-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plantegning – tegneflade"></svg>
+        <div class="pe-hud" aria-live="polite"></div>
+      </div>
+      <div class="pe-status">
+        <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)">SNAP</button>
+        <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)">ORTHO</button>
+        <button class="pe-toggle on" data-tg="build" title="Vis konstruktionslag">LAG</button>
+        <button class="pe-toggle on" data-tg="dims" title="Vis målkæder">MÅL</button>
+        <button class="pe-toggle on" data-tg="rooms" title="Vis rum og areal">RUM</button>
+        <button class="pe-toggle on" data-tg="grid" title="Vis gitter">GITTER</button>
+        <span class="pe-xy"></span>
+      </div>
+      <form class="pe-cmdline" autocomplete="off">
+        <span class="pe-prompt"></span>
+        <input class="pe-cmd" enterkeyhint="send" inputmode="text" aria-label="Kommando" placeholder="Skriv kommando eller mål, fx 4500 · @3000,0 · @4000<90 · R · C">
+      </form>
+      <div class="pe-props"></div>
+    </div>`;
+  const svg = $(".pe-svg", host), hud = $(".pe-hud", host), cmd = $(".pe-cmd", host), promptEl = $(".pe-prompt", host);
 
   const fit = () => {
     const m = get();
     const b = m.walls?.length ? bounds(m) : { minX: 0, minY: 0, w: 10000, d: 8000 };
-    const pad = 1600;
-    vb = { x: b.minX - pad, y: -(b.minY + b.d) - pad, w: b.w + pad * 2, h: b.d + pad * 2 };
+    const r = svg.getBoundingClientRect(), aspect = r.width && r.height ? r.height / r.width : 0.75;
+    const pad = Math.max(b.w, b.d) * 0.18 + 800;
+    let w = b.w + pad * 2, h = b.d + pad * 2;
+    if (h / w > aspect) w = h / aspect; else h = w * aspect;
+    vb = { x: b.minX + b.w / 2 - w / 2, y: -(b.minY + b.d / 2) - h / 2, w, h };
   };
   fit();
 
-  // Skærm → model (mm). Modellen har y opad; SVG har y nedad, så vi tegner med y spejlet.
   const toModel = (ev) => {
     const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
     const p = pt.matrixTransform(svg.getScreenCTM().inverse());
     return [p.x, -p.y];
   };
+  const pxToMm = () => vb.w / Math.max(1, svg.getBoundingClientRect().width || 900);
   const snapped = (p) => {
-    const s = E.snap(p, get(), { grid: snapOn ? 100 : 0, tol: snapOn ? 250 : 0 });
-    return [s.x, s.y, s.kind];
+    if (!snapOn) { snapKind = null; return p; }
+    const s = E.snap(p, model(), { grid: 50, tol: 14 * pxToMm(), mid: true, near: tool === "window" || tool === "door" || tool === "measure" });
+    snapKind = s.kind === "grid" ? null : s.kind;
+    return [s.x, s.y];
   };
+  const constrain = (p) => (start && orthoOn && (tool === "ext" || tool === "int") ? E.ortho(start, p) : p);
+  const setPrompt = (t) => { promptEl.textContent = t || (start ? nextPrompt() : PROMPT[tool]); };
+  const nextPrompt = () => tool === "rect" ? "Modsat hjørne, eller bredde,højde (fx 6000,4000):" : tool === "measure" ? "Andet punkt:" : "Næste punkt, længde (fx 4500) eller C for at lukke:";
   const commit = (fn, msg) => {
     try {
       const n = fn(get());
-      hist.push(n); set(n); draw();
+      if (n === get()) return true;
+      hist.push(n); set(n); temp = null; draw();
       if (n._removed) toast(`${n._removed} åbning(er) passede ikke længere og blev fjernet`);
       else if (msg) toast(msg);
       return true;
-    } catch (e) { toast(e.message); return false; }
+    } catch (e) { toast(e.message); temp = null; draw(); return false; }
   };
 
+  // Massive vægflader mellem åbninger (forlænget ½ tykkelse i enderne, så hjørner lukkes)
+  function wallPolys(m) {
+    const out = [];
+    for (const [i, w] of (m.walls || []).entries()) {
+      let g; try { g = wallGeom(w); } catch { continue; }
+      const t = (w.thickness || (w.type === "int" ? 108 : 300)) / 2;
+      const pt = (d, o) => `${(w.x1 + g.ux * d + g.nx * o).toFixed(1)},${(-(w.y1 + g.uy * d + g.ny * o)).toFixed(1)}`;
+      const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
+      let cur = -t;
+      const add = (a, b) => { if (b - a > 1) out.push({ i, ext: w.type !== "int", pts: [pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].join(" ") }); };
+      for (const o of ops) { add(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
+      add(cur, g.len + t);
+    }
+    return out;
+  }
+
   function draw() {
-    const m = get();
+    const m = model();
     const L = m.walls?.length ? plan2d(m) : { walls: [], openings: [], doors: [], windows: [], dims: [], text: [] };
-    const s = vb.w / 900;                                  // ~1 px på en 900 px bred flade
+    const s = pxToMm();
     const P = (p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`;
     const poly = (arr, cls) => arr.map((g) => `<polyline class="${cls}" points="${g.map(P).join(" ")}"/>`).join("");
     let grid = "";
     if (layers.grid) {
-      const step = vb.w > 30000 ? 5000 : 1000;
-      for (let x = Math.ceil(vb.x / step) * step; x < vb.x + vb.w; x += step) grid += `<line class="pe-grid" x1="${x}" y1="${vb.y}" x2="${x}" y2="${vb.y + vb.h}"/>`;
-      for (let y = Math.ceil(vb.y / step) * step; y < vb.y + vb.h; y += step) grid += `<line class="pe-grid" x1="${vb.x}" y1="${y}" x2="${vb.x + vb.w}" y2="${y}"/>`;
+      const minor = vb.w > 40000 ? 5000 : vb.w > 12000 ? 1000 : 500, major = minor * 5;
+      for (let x = Math.ceil(vb.x / minor) * minor; x < vb.x + vb.w; x += minor) grid += `<line class="pe-grid ${x % major === 0 ? "maj" : ""}" x1="${x}" y1="${vb.y}" x2="${x}" y2="${vb.y + vb.h}"/>`;
+      for (let y = Math.ceil(vb.y / minor) * minor; y < vb.y + vb.h; y += minor) grid += `<line class="pe-grid ${y % major === 0 ? "maj" : ""}" x1="${vb.x}" y1="${y}" x2="${vb.x + vb.w}" y2="${y}"/>`;
     }
-    // Usynlige "fang"-linjer pr. væg, så de er lette at ramme på en touchskærm
-    const hits = (m.walls || []).map((w, i) => `<line class="pe-hit ${selected?.wall === i ? "sel" : ""}" data-wall="${i}" x1="${w.x1}" y1="${-w.y1}" x2="${w.x2}" y2="${-w.y2}" stroke-width="${Math.max(w.thickness || 300, 14 * s)}"/>`).join("");
-    const labels = layers.text ? (m.labels || []).map((l, k) => `<text class="pe-label ${selected?.label === k ? "sel" : ""}" data-label="${k}" x="${l.x}" y="${-l.y}" font-size="${13 * s}" text-anchor="middle">${esc(l.text)}</text>`).join("") : "";
-    const dims = layers.dims ? L.dims.map((d) => `<line class="pe-dim" x1="${d.p0[0]}" y1="${-d.p0[1]}" x2="${d.p1[0]}" y2="${-d.p1[1]}"/><text class="pe-dimtxt" x="${d.mid[0]}" y="${-d.mid[1] + (d.dir === "h" ? 16 * s : 0)}" font-size="${12 * s}" text-anchor="middle">${d.txt}</text>`).join("") : "";
+    const showBuild = layers.build && m.build;
+    const walls = wallPolys(m).map((p) => `<polygon class="pe-wallfill ${p.ext ? "ext" : "int"} ${showBuild ? "layered" : ""} ${selected?.wall === p.i ? "sel" : ""}" points="${p.pts}"/>`).join("");
+    let lay = "";
+    if (showBuild) {
+      const B = planLayers(m);
+      lay = B.hatch.map(([a, b]) => `<line class="pe-hatch" x1="${a[0].toFixed(1)}" y1="${(-a[1]).toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${(-b[1]).toFixed(1)}"/>`).join("")
+        + B.lines.map(([a, b]) => `<line class="pe-lay" x1="${a[0].toFixed(1)}" y1="${(-a[1]).toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${(-b[1]).toFixed(1)}"/>`).join("")
+        + B.zig.map((z) => `<polyline class="pe-zig" points="${z.map(P).join(" ")}"/>`).join("");
+    }
+    // Fang-flader: vægge, åbninger, tekster
+    const hits = (m.walls || []).map((w, i) => `<line class="pe-hit" data-wall="${i}" x1="${w.x1}" y1="${-w.y1}" x2="${w.x2}" y2="${-w.y2}" stroke-width="${Math.max(w.thickness || 300, 22 * s)}"/>`).join("");
+    const opHits = (m.walls || []).flatMap((w, i) => { let g; try { g = wallGeom(w); } catch { return []; } return (w.openings || []).map((o, j) => {
+      const c = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], sel = selected?.open && selected.open.i === i && selected.open.j === j;
+      return `<line class="pe-ophit ${sel ? "sel" : ""}" data-op="${i}:${j}" x1="${c[0] - g.ux * o.width / 2}" y1="${-(c[1] - g.uy * o.width / 2)}" x2="${c[0] + g.ux * o.width / 2}" y2="${-(c[1] + g.uy * o.width / 2)}" stroke-width="${Math.max((w.thickness || 300) + 120, 26 * s)}"/>`; }); }).join("");
+    // Rum: flade, navn og areal (fundet ud fra væggene – opdateres når du flytter en væg)
+    const rooms = layers.rooms && m.walls?.length >= 3 ? roomsOf(m) : [];
+    const roomFill = rooms.map((r) => `<rect class="pe-room" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`).join("");
+    const labeled = new Set();
+    const labels = layers.text ? (m.labels || []).map((l, k) => {
+      const r = rooms.find((q) => q.name === l.text && !labeled.has(q)); if (r) labeled.add(r);
+      return `<text class="pe-label ${selected?.label === k ? "sel" : ""}" data-label="${k}" x="${l.x}" y="${-l.y}" font-size="${13 * s}" text-anchor="middle">${esc(l.text)}</text>${r ? `<text class="pe-area" x="${l.x}" y="${-l.y + 15 * s}" font-size="${11 * s}" text-anchor="middle">${r.area.toFixed(1).replace(".", ",")} m²</text>` : ""}`;
+    }).join("") + rooms.filter((r) => !labeled.has(r)).map((r) => `<text class="pe-area" x="${r.lx}" y="${-r.ly}" font-size="${11 * s}" text-anchor="middle">${esc(r.name)} · ${r.area.toFixed(1).replace(".", ",")} m²</text>`).join("") : "";
+    // Målkæder (åbninger, indervægge, ydermål) på alle facader
+    let dims = "";
+    if (layers.dims && m.walls?.length >= 3) {
+      const D = dimGeometry(m, { gap: 26 * s, first: 34 * s }), tk = 5 * s;
+      dims = D.lines.map(([a, b]) => `<line class="pe-dim" x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}"/>`).join("")
+        + D.ticks.map((p) => `<line class="pe-tick" x1="${p[0] - tk}" y1="${-p[1] + tk}" x2="${p[0] + tk}" y2="${-p[1] - tk}"/>`).join("")
+        + D.texts.filter((t) => t.len > 28 * s).map((t) => t.vertical
+          ? `<text class="pe-dimtxt" x="${t.x - 4 * s}" y="${-t.y}" font-size="${10 * s}" text-anchor="middle" transform="rotate(-90 ${t.x - 4 * s} ${-t.y})">${t.text}</text>`
+          : `<text class="pe-dimtxt" x="${t.x}" y="${-t.y - 4 * s}" font-size="${10 * s}" text-anchor="middle">${t.text}</text>`).join("");
+    }
+    // Snitlinjer
+    const secs = (sections() || []).map((sec, i) => { const [a, b] = sectionLine(m, sec), Lt = "AB"[i] || "S";
+      return `<line class="pe-secline" x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}"/>` + [a, b].map((p) => `<circle class="pe-secdot" cx="${p[0]}" cy="${-p[1]}" r="${10 * s}"/><text class="pe-sectxt" x="${p[0]}" y="${-p[1] + 4 * s}" font-size="${11 * s}" text-anchor="middle">${Lt}</text>`).join(""); }).join("");
+    // Greb for den valgte væg / åbning
+    let grips = "";
+    const gs = 9 * s;
+    if (selected?.wall != null && m.walls[selected.wall]) {
+      const w = m.walls[selected.wall];
+      let g; try { g = wallGeom(w); } catch {}
+      grips = [[w.x1, w.y1, "1"], [w.x2, w.y2, "2"]].map(([x, y, k]) => `<rect class="pe-grip" data-grip="${k}" x="${x - gs}" y="${-y - gs}" width="${gs * 2}" height="${gs * 2}"/>`).join("")
+        + `<rect class="pe-grip mid" data-grip="m" x="${(w.x1 + w.x2) / 2 - gs}" y="${-(w.y1 + w.y2) / 2 - gs}" width="${gs * 2}" height="${gs * 2}" transform="rotate(45 ${(w.x1 + w.x2) / 2} ${-(w.y1 + w.y2) / 2})"/>`;
+      if (g) {
+        const o = (w.thickness || 300) / 2 + 28 * s, a = [w.x1 + g.nx * o, w.y1 + g.ny * o], b = [w.x2 + g.nx * o, w.y2 + g.ny * o];
+        grips += `<line class="pe-seldim" x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}"/><text class="pe-seltxt" x="${(a[0] + b[0]) / 2 + g.nx * 14 * s}" y="${-((a[1] + b[1]) / 2 + g.ny * 14 * s)}" font-size="${13 * s}" text-anchor="middle">${Math.round(g.len)}</text>`;
+      }
+    }
+    // Forhåndsvisning (gummibånd med dynamisk mål)
     let preview = "";
-    if (start && cursor && (tool === "ext" || tool === "int")) {
-      const [x2, y2] = E.ortho(start, cursor);
-      const len = Math.hypot(x2 - start[0], y2 - start[1]);
-      preview = `<line class="pe-preview" x1="${start[0]}" y1="${-start[1]}" x2="${x2}" y2="${-y2}" stroke-width="${tool === "ext" ? 300 : 108}"/>`;
-      readout(`${(len / 1000).toFixed(2).replace(".", ",")} m`);
-    }
-    if (start && cursor && tool === "measure") {
-      const r = E.measure(start, cursor);
-      preview = `<line class="pe-measure" x1="${start[0]}" y1="${-start[1]}" x2="${cursor[0]}" y2="${-cursor[1]}"/>`;
-      readout(`${(r.length / 1000).toFixed(3).replace(".", ",")} m  (Δx ${r.dx} · Δy ${r.dy} mm)`);
+    if (start && cursor) {
+      const c = constrain(cursor);
+      if (tool === "ext" || tool === "int") {
+        const len = Math.hypot(c[0] - start[0], c[1] - start[1]);
+        preview = `<line class="pe-preview" x1="${start[0]}" y1="${-start[1]}" x2="${c[0]}" y2="${-c[1]}" stroke-width="${tool === "ext" ? (m.walls?.find((w) => w.type !== "int")?.thickness || 300) : 108}"/>`
+          + `<text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2 - 18 * s}" font-size="${14 * s}" text-anchor="middle">${Math.round(len)}</text>`;
+      } else if (tool === "rect") {
+        const x = Math.min(start[0], c[0]), y = Math.max(start[1], c[1]);
+        preview = `<rect class="pe-rectprev" x="${x}" y="${-y}" width="${Math.abs(c[0] - start[0])}" height="${Math.abs(c[1] - start[1])}"/><text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2}" font-size="${14 * s}" text-anchor="middle">${Math.round(Math.abs(c[0] - start[0]))} × ${Math.round(Math.abs(c[1] - start[1]))}</text>`;
+      } else if (tool === "measure") {
+        const r = E.measure(start, c);
+        preview = `<line class="pe-measure" x1="${start[0]}" y1="${-start[1]}" x2="${c[0]}" y2="${-c[1]}"/><text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2 - 16 * s}" font-size="${14 * s}" text-anchor="middle">${Math.round(r.length)}</text>`;
+      }
     }
     if (measureLine && tool === "measure" && !start) {
-      preview = `<line class="pe-measure" x1="${measureLine[0][0]}" y1="${-measureLine[0][1]}" x2="${measureLine[1][0]}" y2="${-measureLine[1][1]}"/>`;
+      const [a, b] = measureLine, r = E.measure(a, b);
+      preview = `<line class="pe-measure" x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}"/><text class="pe-dyn" x="${(a[0] + b[0]) / 2}" y="${-(a[1] + b[1]) / 2 - 16 * s}" font-size="${14 * s}" text-anchor="middle">${Math.round(r.length)} mm</text>`;
     }
-    const cur = cursor && tool !== "select" ? `<circle class="pe-cursor" cx="${cursor[0]}" cy="${-cursor[1]}" r="${5 * s}"/>` : "";
+    // Snapmarkør og trådkors
+    let mark = "";
+    if (cursor && tool !== "select" && tool !== "pan") {
+      const c = start ? constrain(cursor) : cursor, k = 8 * s;
+      mark = `<g class="pe-cross"><line x1="${c[0] - 22 * s}" y1="${-c[1]}" x2="${c[0] + 22 * s}" y2="${-c[1]}"/><line x1="${c[0]}" y1="${-c[1] - 22 * s}" x2="${c[0]}" y2="${-c[1] + 22 * s}"/></g>`;
+      if (snapKind === "endpoint") mark += `<rect class="pe-snap" x="${c[0] - k}" y="${-c[1] - k}" width="${k * 2}" height="${k * 2}"/>`;
+      if (snapKind === "midpoint") mark += `<polygon class="pe-snap" points="${c[0]},${-c[1] - k} ${c[0] + k},${-c[1] + k} ${c[0] - k},${-c[1] + k}"/>`;
+      if (snapKind === "nearest") mark += `<path class="pe-snap" d="M${c[0] - k} ${-c[1] - k}L${c[0] + k} ${-c[1] + k}M${c[0] + k} ${-c[1] - k}L${c[0] - k} ${-c[1] + k}"/>`;
+    }
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${grid}
-      ${poly(L.walls, "pe-wall")}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
-      ${dims}${labels}${hits}${preview}${cur}`;
+      ${roomFill}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
+      ${dims}${secs}${labels}${hits}${opHits}${grips}${preview}${mark}`;
+    const xy = $(".pe-xy", host);
+    if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
     props();
     host.querySelectorAll("[data-act=undo]").forEach((b) => (b.disabled = !hist.canUndo));
     host.querySelectorAll("[data-act=redo]").forEach((b) => (b.disabled = !hist.canRedo));
   }
-  const readout = (t) => { const el = $("#peReadout", host); if (el) el.textContent = t; };
+  const flash = (t) => { hud.textContent = t; hud.classList.toggle("on", !!t); };
 
   function props() {
-    const box = $("#peProps", host), m = get();
+    const box = $(".pe-props", host), m = get();
     if (selected?.wall != null && m.walls[selected.wall]) {
       const i = selected.wall, w = m.walls[i];
       let len = 0; try { len = wallGeom(w).len; } catch {}
-      box.innerHTML = `<div class="pe-props">
-        <div class="row"><b class="grow">Væg ${i + 1}</b><button class="btn danger sm" data-p="del">Slet væg</button></div>
-        <div class="grid2">
-          <label>Type<select data-f="type"><option value="ext"${w.type === "ext" ? " selected" : ""}>Ydervæg</option><option value="int"${w.type === "int" ? " selected" : ""}>Indervæg</option></select></label>
-          <label>Tykkelse (mm)<input data-f="thickness" type="number" min="50" max="1000" value="${w.thickness}"></label>
-          <label>Længde (mm)<input data-f="len" type="number" min="${E.MIN_WALL}" step="10" value="${Math.round(len)}"></label>
+      box.innerHTML = `<div class="pe-panel">
+        <div class="row"><b class="grow">${w.type === "int" ? "Indervæg" : "Ydervæg"} ${i + 1}</b>
+          <button class="btn ghost sm" data-p="copy" type="button">Kopiér</button><button class="btn danger sm" data-p="del" type="button">Slet</button></div>
+        <div class="pe-fields">
+          <label>Type<select data-f="type"><option value="ext"${w.type !== "int" ? " selected" : ""}>Ydervæg</option><option value="int"${w.type === "int" ? " selected" : ""}>Indervæg</option></select></label>
+          <label>Tykkelse<input data-f="thickness" type="number" inputmode="numeric" min="50" max="1000" value="${Math.round(w.thickness)}"></label>
+          <label>Længde<input data-f="len" type="number" inputmode="numeric" min="${E.MIN_WALL}" step="10" value="${Math.round(len)}"></label>
+          <label>Flyt (mm)<input data-f="move" type="number" inputmode="numeric" step="10" placeholder="± vinkelret"></label>
         </div>
-        ${(w.openings || []).length ? `<div class="sub" style="margin-top:10px">Åbninger</div>${w.openings.map((o, j) => `
+        ${(w.openings || []).length ? `<div class="pe-sub">Åbninger</div>${w.openings.map((o, j) => `
           <div class="pe-open-row" data-j="${j}"><span>${o.type === "door" ? "Dør" : "Vindue"}</span>
             <label>Midte<input data-o="pos" type="number" step="10" value="${Math.round(o.pos)}"></label>
             <label>Bredde<input data-o="width" type="number" step="10" value="${o.width}"></label>
             <label>Højde<input data-o="height" type="number" step="10" value="${o.height}"></label>
-            <button class="x" data-p="delopen" aria-label="Fjern åbning">✕</button></div>`).join("")}` : ""}
+            <button class="x" data-p="delopen" type="button" aria-label="Fjern åbning">✕</button></div>`).join("")}` : ""}
       </div>`;
       box.querySelectorAll("[data-f]").forEach((inp) => (inp.onchange = () => {
         const f = inp.dataset.f;
         commit((mm) => {
-          if (f === "len") {
-            const g = wallGeom(mm.walls[i]), L2 = +inp.value;
-            return E.updateWall(mm, i, { x2: mm.walls[i].x1 + g.ux * L2, y2: mm.walls[i].y1 + g.uy * L2 });
-          }
+          if (f === "move") { const g = wallGeom(mm.walls[i]), d = +inp.value || 0; return E.moveWall(mm, i, g.nx * d, g.ny * d); }
+          if (f === "len") { const g = wallGeom(mm.walls[i]); return E.moveEndpoint(mm, i, 2, [mm.walls[i].x1 + g.ux * +inp.value, mm.walls[i].y1 + g.uy * +inp.value], { orthoLock: orthoOn }); }
           return E.updateWall(mm, i, { [f]: f === "type" ? inp.value : +inp.value });
         });
       }));
@@ -143,115 +261,243 @@ export function mountPlanEditor(host, { get, set }) {
         });
       }));
       box.querySelector("[data-p=del]").onclick = () => { if (commit((mm) => E.deleteWall(mm, i), "Væg slettet")) { selected = null; draw(); } };
+      box.querySelector("[data-p=copy]").onclick = () => { const g = wallGeom(w), d = 1000; if (commit((mm) => E.copyWall(mm, i, g.nx * d, g.ny * d), "Kopieret 1 m til siden – træk den på plads")) { selected = { wall: get().walls.length - 1 }; draw(); } };
       box.querySelectorAll("[data-p=delopen]").forEach((b) => (b.onclick = () => commit((mm) => E.removeOpening(mm, i, +b.closest("[data-j]").dataset.j))));
+    } else if (selected?.open && m.walls[selected.open.i]?.openings?.[selected.open.j]) {
+      const { i, j } = selected.open, o = m.walls[i].openings[j];
+      box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">${o.type === "door" ? "Dør" : "Vindue"}</b><button class="btn danger sm" data-p="delopen" type="button">Slet</button></div>
+        <div class="pe-fields">${[["pos", "Placering"], ["width", "Bredde"], ["height", "Højde"], ["sill", "Brystning"]].map(([k, l]) => `<label>${l}<input data-o="${k}" type="number" inputmode="numeric" step="10" value="${Math.round(o[k] || 0)}"></label>`).join("")}</div>
+        <p class="muted pe-hint">Træk døren/vinduet langs væggen for at flytte det.</p></div>`;
+      box.querySelectorAll("[data-o]").forEach((inp) => (inp.onchange = () => commit((mm) => {
+        if (inp.dataset.o === "pos") return E.moveOpening(mm, i, j, +inp.value);
+        const n = E.removeOpening(mm, i, j); return E.addOpening(n, i, o.pos, o.type, { ...o, [inp.dataset.o]: +inp.value });
+      })));
+      box.querySelector("[data-p=delopen]").onclick = () => { if (commit((mm) => E.removeOpening(mm, i, j), "Åbning fjernet")) { selected = null; draw(); } };
     } else if (selected?.label != null && m.labels?.[selected.label]) {
       const k = selected.label;
-      box.innerHTML = `<div class="pe-props"><div class="row"><label class="grow">Tekst<input data-t value="${esc(m.labels[k].text)}" maxlength="60"></label>
-        <button class="btn danger sm" data-p="dellabel">Slet</button></div></div>`;
+      box.innerHTML = `<div class="pe-panel"><div class="row"><label class="grow">Tekst<input data-t value="${esc(m.labels[k].text)}" maxlength="60"></label>
+        <button class="btn danger sm" data-p="dellabel" type="button">Slet</button></div><p class="muted pe-hint">Træk teksten for at flytte den.</p></div>`;
       box.querySelector("[data-t]").onchange = (e) => commit((mm) => E.addLabel(E.removeLabel(mm, k), [mm.labels[k].x, mm.labels[k].y], e.target.value));
       box.querySelector("[data-p=dellabel]").onclick = () => { if (commit((mm) => E.removeLabel(mm, k))) { selected = null; draw(); } };
-    } else {
-      box.innerHTML = `<p class="muted pe-hint">${HINT[tool]}</p>`;
-    }
+    } else box.innerHTML = "";
   }
 
-  const HINT = {
-    select: "Tryk på en væg eller tekst for at redigere den.",
-    ext: "Tryk for at starte væggen, tryk igen for at afslutte. Næste væg fortsætter fra slutpunktet. Esc eller dobbelttryk stopper.",
-    int: "Tryk for at starte indervæggen, tryk igen for at afslutte. Esc stopper.",
-    window: "Tryk på en væg for at indsætte et vindue (1,2 × 1,2 m, brystning 0,9 m).",
-    door: "Tryk på en væg for at indsætte en dør (1,0 × 2,1 m).",
-    label: "Tryk hvor rummet skal have en tekst.",
-    measure: "Tryk på to punkter for at måle afstanden.",
-    erase: "Tryk på en væg, åbning eller tekst for at slette den.",
-  };
-
-  // ---------------- input ----------------
-  svg.addEventListener("pointermove", (ev) => {
-    const [x, y] = snapped(toModel(ev));
-    cursor = start && (tool === "ext" || tool === "int") ? E.ortho(start, [x, y]) : [x, y];
-    if (tool !== "select") draw();
-  });
-  svg.addEventListener("pointerleave", () => { cursor = null; if (tool !== "select") draw(); });
-  svg.addEventListener("click", (ev) => {
-    const raw = toModel(ev), [x, y] = snapped(raw), m = get();
-    const wallEl = ev.target.closest?.("[data-wall]"), labelEl = ev.target.closest?.("[data-label]");
-    if (tool === "select") {
-      selected = wallEl ? { wall: +wallEl.dataset.wall } : labelEl ? { label: +labelEl.dataset.label } : null;
-      draw(); return;
-    }
+  // ---------------- handlinger ----------------
+  function placePoint(p) {
+    const m = get();
     if (tool === "ext" || tool === "int") {
-      if (!start) { start = [x, y]; draw(); return; }
-      const end = E.ortho(start, [x, y]);
-      if (commit((mm) => E.addWall(mm, start, end, tool))) start = end;
-      return;
+      if (!start) { start = p; chainStart = p; setPrompt(); draw(); return; }
+      const end = orthoOn ? E.ortho(start, p) : p;
+      if (commit((mm) => E.addWall(mm, start, end, tool, tool === "ext" ? m.walls?.find((w) => w.type !== "int")?.thickness : undefined))) {
+        start = end;
+        if (chainStart && Math.hypot(end[0] - chainStart[0], end[1] - chainStart[1]) < 1) { start = null; chainStart = null; toast("Lukket"); }
+      }
+      setPrompt(); return;
     }
-    if (tool === "window" || tool === "door") {
-      const hit = E.nearestWall(m, raw, vb.w / 40);
-      if (!hit) return toast("Tryk tættere på en væg");
-      commit((mm) => E.addOpening(mm, hit.index, hit.pos, tool), tool === "door" ? "Dør indsat" : "Vindue indsat");
-      return;
+    if (tool === "rect") {
+      if (!start) { start = p; setPrompt(); draw(); return; }
+      if (commit((mm) => E.addRect(mm, start, p, "ext", m.walls?.find((w) => w.type !== "int")?.thickness), "Rektangel tegnet")) start = null;
+      setPrompt(); return;
+    }
+    if (tool === "measure") {
+      if (!start) { start = p; measureLine = null; }
+      else { measureLine = [start, p]; start = null; }
+      setPrompt(); draw(); return;
     }
     if (tool === "label") {
       const t = prompt("Rummets navn (fx Stue, Bad, Værelse 1):");
-      if (t) commit((mm) => E.addLabel(mm, [x, y], t));
+      if (t) commit((mm) => E.addLabel(mm, p, t));
       return;
     }
-    if (tool === "measure") {
-      if (!start) { start = [x, y]; measureLine = null; }
-      else { measureLine = [start, [x, y]]; start = null; }
+    if (tool === "window" || tool === "door") {
+      const hit = E.nearestWall(m, p, 40 * pxToMm());
+      if (!hit) return toast("Tryk tættere på en væg");
+      commit((mm) => E.addOpening(mm, hit.index, hit.pos, tool), tool === "door" ? "Dør indsat" : "Vindue indsat");
+    }
+  }
+
+  function tap(ev, raw) {
+    const m = get(), p = snapped(raw);
+    const t = ev.target;
+    const wallEl = t.closest?.("[data-wall]"), opEl = t.closest?.("[data-op]"), labelEl = t.closest?.("[data-label]");
+    if (tool === "select") {
+      selected = opEl ? { open: { i: +opEl.dataset.op.split(":")[0], j: +opEl.dataset.op.split(":")[1] } } : labelEl ? { label: +labelEl.dataset.label } : wallEl ? { wall: +wallEl.dataset.wall } : null;
       draw(); return;
     }
     if (tool === "erase") {
+      if (opEl) { const [i, j] = opEl.dataset.op.split(":").map(Number); return commit((mm) => E.removeOpening(mm, i, j), "Åbning fjernet"); }
       if (labelEl) return commit((mm) => E.removeLabel(mm, +labelEl.dataset.label), "Tekst slettet");
-      const hit = E.nearestWall(m, raw, vb.w / 40);
-      if (!hit) return;
-      const w = m.walls[hit.index];
-      const j = (w.openings || []).findIndex((o) => Math.abs(o.pos - hit.pos) <= o.width / 2);
-      if (j >= 0) return commit((mm) => E.removeOpening(mm, hit.index, j), "Åbning fjernet");
-      commit((mm) => E.deleteWall(mm, hit.index), "Væg slettet");
+      const hit = E.nearestWall(m, raw, 30 * pxToMm());
+      if (hit) commit((mm) => E.deleteWall(mm, hit.index), "Væg slettet");
+      return;
     }
+    if (tool !== "pan") placePoint(start ? (orthoOn && (tool === "ext" || tool === "int") ? E.ortho(start, p) : p) : p);
+  }
+
+  // ---------------- pointer: tryk, træk, panorér, knib ----------------
+  const ptrs = new Map();
+  let drag = null;
+  svg.addEventListener("pointerdown", (ev) => {
+    svg.setPointerCapture(ev.pointerId);
+    ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (ptrs.size === 2) { // knib/panorér med to fingre
+      const [a, b] = [...ptrs.values()];
+      drag = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), c0: [(a.x + b.x) / 2, (a.y + b.y) / 2], vb0: { ...vb } };
+      temp = null; return;
+    }
+    const raw = toModel(ev), t = ev.target;
+    const base = { x0: ev.clientX, y0: ev.clientY, raw0: raw, moved: false, target: t };
+    const grip = t.closest?.("[data-grip]"), opEl = t.closest?.("[data-op]"), labelEl = t.closest?.("[data-label]"), wallEl = t.closest?.("[data-wall]");
+    if (tool === "select" && grip && selected?.wall != null) drag = { ...base, kind: "grip", which: grip.dataset.grip, i: selected.wall };
+    else if (tool === "select" && opEl) { const [i, j] = opEl.dataset.op.split(":").map(Number); drag = { ...base, kind: "open", i, j }; }
+    else if (tool === "select" && labelEl) drag = { ...base, kind: "label", k: +labelEl.dataset.label };
+    else if (tool === "select" && wallEl && selected?.wall === +wallEl.dataset.wall) drag = { ...base, kind: "grip", which: "m", i: selected.wall };
+    else drag = { ...base, kind: tool === "select" || tool === "pan" || ev.pointerType !== "mouse" ? "pan" : "tap", vb0: { ...vb } };
   });
-  svg.addEventListener("dblclick", () => { start = null; draw(); });
-  // Zoom med hjul / knib (trackpad)
+  svg.addEventListener("pointermove", (ev) => {
+    if (ptrs.has(ev.pointerId)) ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const raw = toModel(ev);
+    if (drag?.kind === "pinch" && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()], r = svg.getBoundingClientRect();
+      const k = drag.d0 / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
+      const c = [(a.x + b.x) / 2, (a.y + b.y) / 2], v0 = drag.vb0, sc = v0.w / r.width;
+      const w = Math.min(Math.max(v0.w * k, 1500), 250000), h = v0.h * (w / v0.w);
+      const mx = v0.x + (drag.c0[0] - r.left) * sc, my = v0.y + (drag.c0[1] - r.top) * sc;
+      vb = { x: mx - (c[0] - r.left) * (w / r.width), y: my - (c[1] - r.top) * (h / r.height), w, h };
+      draw(); return;
+    }
+    if (drag && !drag.moved && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) > 6) drag.moved = true;
+    if (drag?.moved) {
+      if (drag.kind === "pan") {
+        const sc = drag.vb0.w / svg.getBoundingClientRect().width;
+        vb = { ...drag.vb0, x: drag.vb0.x - (ev.clientX - drag.x0) * sc, y: drag.vb0.y - (ev.clientY - drag.y0) * sc };
+        draw(); return;
+      }
+      const m = get(), p = snapped(raw);
+      try {
+        if (drag.kind === "grip") {
+          const w = m.walls[drag.i], g = wallGeom(w);
+          if (drag.which === "m") {
+            let dx = p[0] - drag.raw0[0], dy = p[1] - drag.raw0[1];
+            if (orthoOn) { const d = Math.round((dx * g.nx + dy * g.ny) / 10) * 10; dx = g.nx * d; dy = g.ny * d; }
+            temp = E.moveWall(m, drag.i, dx, dy);
+            flash(`Flyt ${Math.round(Math.hypot(dx, dy))} mm`);
+          } else {
+            temp = E.moveEndpoint(m, drag.i, +drag.which, p, { orthoLock: orthoOn });
+            try { flash(`Længde ${Math.round(wallGeom(temp.walls[drag.i]).len)} mm`); } catch {}
+          }
+        } else if (drag.kind === "open") {
+          const w = m.walls[drag.i], g = wallGeom(w), pos = Math.round(((raw[0] - w.x1) * g.ux + (raw[1] - w.y1) * g.uy) / 10) * 10;
+          temp = E.moveOpening(m, drag.i, drag.j, pos);
+          flash(`Midte ${pos} mm fra vægstart`);
+        } else if (drag.kind === "label") temp = E.moveLabel(m, drag.k, p);
+      } catch (e) { flash(e.message); }
+      draw(); return;
+    }
+    cursor = snapped(raw);
+    if (tool !== "select" || drag) draw();
+    else { const xy = $(".pe-xy", host); if (xy) xy.textContent = `X ${Math.round(raw[0])}  Y ${Math.round(raw[1])}`; }
+  });
+  const up = (ev) => {
+    ptrs.delete(ev.pointerId);
+    if (!drag) return;
+    if (drag.kind === "pinch") { if (ptrs.size === 0) drag = null; return; }
+    const d = drag; drag = null; flash("");
+    if (d.moved) {
+      if (d.kind === "pan") return;
+      if (temp) { const n = temp; temp = null; commit(() => n); if (d.kind === "grip") selected = { wall: d.i }; draw(); }
+      return;
+    }
+    tap({ target: d.target }, toModel(ev));
+  };
+  svg.addEventListener("pointerup", up);
+  svg.addEventListener("pointercancel", (ev) => { ptrs.delete(ev.pointerId); drag = null; temp = null; flash(""); draw(); });
+  svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !drag) { cursor = null; draw(); } });
+  svg.addEventListener("dblclick", () => { start = null; chainStart = null; setPrompt(); draw(); });
   svg.addEventListener("wheel", (ev) => {
     ev.preventDefault();
     const [mx, my] = toModel(ev), k = Math.exp(ev.deltaY * 0.0015);
-    const nw = Math.min(Math.max(vb.w * k, 2000), 200000), f = nw / vb.w;
+    const nw = Math.min(Math.max(vb.w * k, 1500), 250000), f = nw / vb.w;
     vb = { x: mx - (mx - vb.x) * f, y: -my - (-my - vb.y) * f, w: nw, h: vb.h * f };
     draw();
   }, { passive: false });
 
+  // ---------------- kommandolinje ----------------
+  $(".pe-cmdline", host).addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const text = cmd.value; cmd.value = "";
+    const dir = start && cursor ? [cursor[0] - start[0], cursor[1] - start[1]] : [1, 0];
+    const orthoDir = start && orthoOn ? (Math.abs(dir[0]) >= Math.abs(dir[1]) ? [Math.sign(dir[0]) || 1, 0] : [0, Math.sign(dir[1]) || 1]) : dir;
+    const r = E.parseCommand(text, { start, dir: orthoDir });
+    if (r.kind === "tool") return setTool(r.tool);
+    if (r.kind === "undo" || r.kind === "redo" || r.kind === "fit") return act(r.kind);
+    if (r.kind === "cancel") { start = null; chainStart = null; selected = null; setPrompt(); return draw(); }
+    if (r.kind === "close") { if (start && chainStart && (tool === "ext" || tool === "int")) placePoint(chainStart); return; }
+    if (r.kind === "point") {
+      if (tool === "rect" && start) {
+        if (r.length) return placePoint([start[0] + r.length, start[1] + r.length]);           // kun ét tal → kvadrat
+        if (!r.rel) return placePoint([start[0] + r.p[0], start[1] + r.p[1]]);                 // "6000,4000" = bredde,højde
+      }
+      if (tool === "select" || tool === "pan" || tool === "erase") setTool("ext");
+      return placePoint(r.p);
+    }
+    if (r.kind === "length" && selected?.wall != null) { const m = get(), w = m.walls[selected.wall], g = wallGeom(w); return commit((mm) => E.moveEndpoint(mm, selected.wall, 2, [w.x1 + g.ux * r.value, w.y1 + g.uy * r.value], { orthoLock: orthoOn })); }
+    if (r.kind === "move" && selected?.wall != null) { const g = wallGeom(get().walls[selected.wall]); return commit((mm) => E.moveWall(mm, selected.wall, g.nx * r.d, g.ny * r.d)); }
+    if (r.kind === "set" && selected?.wall != null) { if (r.key === "len") { const w = get().walls[selected.wall], g = wallGeom(w); return commit((mm) => E.moveEndpoint(mm, selected.wall, 2, [w.x1 + g.ux * r.value, w.y1 + g.uy * r.value], { orthoLock: orthoOn })); } return commit((mm) => E.updateWall(mm, selected.wall, { thickness: r.value })); }
+    if (r.kind === "error") toast(r.text);
+  });
+  // Tryk på et bogstav eller tal hvor som helst (uden fokus i et felt) → kommandolinjen, som i AutoCAD
   const onKey = (ev) => {
     if (!host.isConnected) return document.removeEventListener("keydown", onKey);
-    if (ev.target.closest?.("input,textarea,select")) return;
-    if (ev.key === "Escape") { start = null; measureLine = null; selected = null; draw(); }
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); act(ev.shiftKey ? "redo" : "undo"); }
-    if ((ev.key === "Delete" || ev.key === "Backspace") && selected?.wall != null) {
-      if (commit((mm) => E.deleteWall(mm, selected.wall), "Væg slettet")) { selected = null; draw(); }
+    if (ev.target.closest?.("input,textarea,select")) { if (ev.key === "Escape") { cmd.blur(); start = null; setPrompt(); draw(); } return; }
+    if (ev.key === "Escape") { start = null; chainStart = null; measureLine = null; selected = null; setPrompt(); draw(); return; }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); act(ev.shiftKey ? "redo" : "undo"); return; }
+    if (ev.key === "F3") { ev.preventDefault(); toggle("snap"); return; }
+    if (ev.key === "F8") { ev.preventDefault(); toggle("ortho"); return; }
+    if ((ev.key === "Delete" || ev.key === "Backspace") && selected) {
+      ev.preventDefault();
+      if (selected.wall != null) commit((mm) => E.deleteWall(mm, selected.wall), "Væg slettet");
+      else if (selected.open) commit((mm) => E.removeOpening(mm, selected.open.i, selected.open.j), "Åbning fjernet");
+      else if (selected.label != null) commit((mm) => E.removeLabel(mm, selected.label));
+      selected = null; draw(); return;
     }
+    if (ev.key.length === 1 && /[\wæøå@<,.\-+]/i.test(ev.key) && !ev.ctrlKey && !ev.metaKey && host.getBoundingClientRect().height) { cmd.focus(); }
   };
   document.addEventListener("keydown", onKey);
 
+  function setTool(t) {
+    tool = t; start = null; chainStart = null; measureLine = null; if (tool !== "select") selected = null;
+    host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === t)));
+    svg.dataset.tool = t; setPrompt(); draw();
+  }
+  function toggle(k) {
+    if (k === "snap") snapOn = !snapOn; else if (k === "ortho") orthoOn = !orthoOn; else layers[k] = !layers[k];
+    const on = k === "snap" ? snapOn : k === "ortho" ? orthoOn : layers[k];
+    host.querySelector(`[data-tg="${k}"]`)?.classList.toggle("on", on);
+    flash(`${k.toUpperCase()} ${on ? "til" : "fra"}`); setTimeout(() => flash(""), 900);
+    draw();
+  }
   function act(a) {
     if (a === "fit") { fit(); return draw(); }
+    if (a === "full") {
+      const on = !host.classList.contains("pe-full");
+      host.classList.toggle("pe-full", on); document.body.classList.toggle("pe-lock", on);
+      setTimeout(() => { fit(); draw(); }, 30); return;
+    }
     const m = a === "undo" ? hist.undo() : hist.redo();
     if (!m) return;
-    set(m); selected = null; start = null; draw();
+    set(m); selected = null; start = null; temp = null; draw();
   }
-  host.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => {
-    tool = b.dataset.tool; start = null; measureLine = null; if (tool !== "select") selected = null;
-    host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    readout(""); draw();
-  }));
+  host.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   host.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(b.dataset.act)));
-  host.querySelectorAll("[data-layer]").forEach((c) => (c.onchange = () => { layers[c.dataset.layer] = c.checked; draw(); }));
-  $("#peSnap", host).onchange = (e) => { snapOn = e.target.checked; };
+  host.querySelectorAll("[data-tg]").forEach((b) => (b.onclick = () => toggle(b.dataset.tg)));
+  new ResizeObserver(() => { if (host.isConnected) draw(); }).observe(svg);
 
-  draw();
+  setTool("select");
   return {
     /** Kaldes når modellen ændres udefra (AI, demohus, JSON): bliver et fortrydeligt trin. */
-    external(m) { if (m !== hist.present) hist.push(m); fit(); selected = null; draw(); },
+    external(m) { if (m !== hist.present) hist.push(m); fit(); selected = null; temp = null; draw(); },
     redraw: draw,
+    fit() { fit(); draw(); },
   };
 }
