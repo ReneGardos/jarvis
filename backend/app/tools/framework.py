@@ -110,6 +110,15 @@ def parse_tool_call(text: str) -> tuple[str, dict] | None:
     return None
 
 
+def tool_schemas(tools: list[Tool]) -> list[dict]:
+    """Værktøjerne i OpenAI-format. Argumenterne har bevidst ingen type: udbyderen validerer kaldet mod skemaet,
+    og et forkert gæt på typen (tal, liste) ville få gyldige kald afvist."""
+    return [{"type": "function", "function": {
+        "name": t.name, "description": t.description[:900],
+        "parameters": {"type": "object", "properties": {k: {"description": str(v)[:300]} for k, v in t.params.items()},
+                       "additionalProperties": True}}} for t in tools]
+
+
 def tool_instructions(tools: list[Tool]) -> str:
     if not tools:
         return ""
