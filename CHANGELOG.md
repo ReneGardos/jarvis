@@ -1,5 +1,12 @@
 # Changelog
 
+## Tale 6.0 – Jarvis' egen stemme på enheden (app v106)
+
+- **Egen stemme uden nøgle og uden tjeneste:** Jarvis kan nu selv lave sin stemme på enheden med en åben dansk stemmemodel (Piper "talesyntese", `lite/tts-worker.js`). Første gang hentes modellen (ca. 63 MB) og tale-motoren. Derefter ligger de på enheden. Ingen kvote, ingen betaling, og den afspilles som almindelig lyd (også på lydløs).
+- Den er nu standard. Mens den hentes første gang, bruger Jarvis enhedens stemme og siger det på skærmen.
+- **Én stemmevælger** på tale-siden og under Mere → Indstillinger: Jarvis' egen stemme, Googles stemmer (kræver betalt Gemini-nøgle) og enhedens egne. "Hør stemmen" viser fremdrift under hentning og siger bagefter, hvilken stemme du hørte.
+- Fejl og tider for den lokale stemme kommer med i den tekniske fejlrapport.
+- Ikke afprøvet med den rigtige model fra byggemiljøet (ingen adgang til CDN/Hugging Face derfra). Afprøvet med en efterlignet tale-motor og med fejl-forløbet.
 ## 4.15 – Agenter: Virksomhed og Assistent, og agenterne virker nu (app v105)
 
 - **Agenterne gjorde ikke noget.** Den eneste opgave, serveren havde kørt, fik et tomt svar og derefter fejlen "400 Bad Request". Årsagen: den gratis model (gpt-oss-120b) tænker, før den svarer. Den brugte hele pladsen på at tænke, så der ikke var noget svar tilbage. Det tomme svar blev så sendt tilbage til Groq, som afviste det.

@@ -95,7 +95,7 @@ const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "5.3 (app v104)";
+export const VOICE_VERSION = "6.0 (app v107)";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -135,7 +135,47 @@ const TTS_API = STT_API.replace(/\/stt$/, "/tts");
 export const SERVER_VOICES = { Charon: "Rolig mand", Orus: "Fast mand", Puck: "Frisk mand", Kore: "Klar kvinde", Aoede: "Varm kvinde", Sulafat: "Blød kvinde" };
 const T = { downUntil: 0, why: "" };
 /** Bruges serverens stemme lige nu? (slået til, ikke i iOS-appen, og ikke midlertidigt nede) */
-const serverVoice = () => !isNative() && state.settings.voiceServer !== false && Date.now() > T.downUntil;
+/** Hvilken stemme er valgt? "local" = Jarvis' egen stemme på enheden (standard), "server" = Gemini, "device" = enhedens egen. */
+export const voiceEngine = () => (isNative() ? "device" : state.settings.voiceEngine || "local");
+const serverVoice = () => voiceEngine() === "server" && Date.now() > T.downUntil;
+
+// ---------- Jarvis' egen stemme: kører på enheden i en baggrundstråd (tts-worker.js) ----------
+const L = { worker: null, ready: false, loading: null, pct: 0, step: "", err: "", wait: new Map(), n: 0, told: false, listeners: new Set() };
+export const localVoice = () => ({ ready: L.ready, pct: L.pct, step: L.step, err: L.err, loading: !!L.loading && !L.ready });
+/** Start (eller fortsæt) hentning af stemmen. onProgress({ pct, step }) kaldes undervejs. Løser med true, når den er klar. */
+export function prepareLocalVoice(onProgress) {
+  if (onProgress) L.listeners.add(onProgress);
+  if (L.ready) { onProgress?.({ pct: 100, step: "Klar" }); return Promise.resolve(true); }
+  if (L.loading) return L.loading;
+  L.err = "";
+  L.loading = new Promise((resolve) => {
+    const t0 = performance.now();
+    try {
+      L.worker = new Worker(new URL("./tts-worker.js", import.meta.url), { type: "module" });
+    } catch (e) { L.err = "baggrundstråd kunne ikke startes: " + (e.message || e); L.loading = null; trace("local", { ok: false, load: true, err: L.err }); return resolve(false); }
+    const fail = (msg) => { L.err = msg; L.ready = false; L.loading = null; try { L.worker?.terminate(); } catch {} L.worker = null; for (const r of L.wait.values()) r(null); L.wait.clear(); trace("local", { ok: false, load: true, err: msg.slice(0, 160) }); resolve(false); };
+    L.worker.onerror = (e) => fail("fejl i tale-motoren: " + (e.message || "ukendt"));
+    L.worker.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.type === "progress") { L.pct = m.pct; L.step = m.step; for (const f of L.listeners) { try { f(m); } catch {} } }
+      else if (m.type === "ready") { L.ready = true; L.pct = 100; trace("local", { ok: true, load: true, ms: Math.round(performance.now() - t0) }); resolve(true); }
+      else if (m.type === "audio") { L.wait.get(m.id)?.(new Blob([m.wav], { type: "audio/wav" })); L.wait.delete(m.id); }
+      else if (m.type === "error") { if (m.id != null) { trace("local", { ok: false, err: String(m.error).slice(0, 160) }); L.wait.get(m.id)?.(null); L.wait.delete(m.id); } else fail(String(m.error)); }
+    };
+    L.worker.postMessage({ type: "load" });
+  });
+  return L.loading;
+}
+/** Lav tale af en sætning på enheden. Løser med en WAV-blob eller null. */
+function localSpeech(text) {
+  if (!L.ready || !L.worker) return Promise.resolve(null);
+  const id = ++L.n, t0 = performance.now();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { L.wait.delete(id); trace("local", { ok: false, err: "timeout", len: text.length }); resolve(null); }, 45000);
+    L.wait.set(id, (blob) => { clearTimeout(timer); if (blob) trace("local", { ok: true, ms: Math.round(performance.now() - t0), kb: Math.round(blob.size / 1024), len: text.length }); resolve(blob); });
+    L.worker.postMessage({ type: "speak", id, text });
+  });
+}
 /** Hvor længe venter vi med at prøve serverens stemme igen efter en fejl? Ren funktion. */
 export function ttsBackoff(status) { return status === 429 ? 10 * 60_000 : status === 501 || status === 403 || status === 401 ? 60 * 60_000 : 2 * 60_000; }
 
@@ -170,20 +210,30 @@ async function speak(text) {
   setPhase("speaking"); V.speaking = true; startPulse();
   try {
     let rest = clean;
-    if (serverVoice()) {
-      const parts = chunkSpeech(clean, 900);
-      let next = fetchSpeech(parts[0]);
+    // Afspil bid for bid; næste bid laves, mens den nuværende spilles. Returnerer det, der IKKE blev sagt.
+    const playParts = async (parts, make, onFail) => {
+      let next = make(parts[0]);
       for (let i = 0; i < parts.length && V.speaking; i++) {
         const blob = await next;
-        if (!blob || !V.speaking) break;
-        next = i + 1 < parts.length ? fetchSpeech(parts[i + 1]) : null;      // hent næste bid, mens denne spilles
+        if (!blob || !V.speaking) return parts.slice(i).join(" ");
+        next = i + 1 < parts.length ? make(parts[i + 1]) : null;
         const ok = await playBlob(blob);
         trace("play", { ok, part: i });
-        if (!ok) { if (V.speaking) { T.downUntil = Date.now() + ttsBackoff(0); T.why = "telefonen ville ikke afspille lyden"; } break; }
-        rest = parts.slice(i + 1).join(" ");
+        if (!ok) { if (V.speaking) onFail?.(); return parts.slice(i + 1).join(" "); }
       }
+      return "";
+    };
+    const eng = voiceEngine();
+    if (eng === "local") {
+      if (L.ready) rest = await playParts(chunkSpeech(clean, 200), localSpeech);
+      else {
+        prepareLocalVoice();                             // hentes i baggrunden; imens bruges enhedens stemme
+        if (!L.told) { L.told = true; const msg = L.err ? `Jarvis' egen stemme kunne ikke hentes (${L.err}) – bruger enhedens stemme.` : "Henter Jarvis' egen stemme første gang (ca. 63 MB). Imens bruger jeg enhedens stemme."; if (V.on) bubble("info", msg); else toast(msg); }
+      }
+    } else if (serverVoice()) {
+      rest = await playParts(chunkSpeech(clean, 900), fetchSpeech, () => { T.downUntil = Date.now() + ttsBackoff(0); T.why = "enheden ville ikke afspille lyden"; });
     }
-    if (rest && V.speaking && state.settings.voiceServer !== false && !isNative() && T.why && !T.told) { T.told = true; bubble("info", `Jarvis' stemme kunne ikke hentes (${T.why}) – bruger enhedens egen stemme lige nu.`); }
+    if (rest && V.speaking && eng === "server" && T.why && !T.told) { T.told = true; bubble("info", `Den valgte stemme kunne ikke hentes (${T.why}) – bruger enhedens egen stemme lige nu.`); }
     if (rest && V.speaking) for (const part of chunkSpeech(rest)) { if (!V.speaking) break; await sayOne(part); }
   } finally { V.speaking = false; stopPulse(); }
 }
@@ -191,17 +241,46 @@ async function speak(text) {
  * Læs en tekst højt hvor som helst i appen (chattens "læs op", indstillinger) med Jarvis' stemme. Kald den i et tryk.
  * fresh = prøv serverens stemme igen, selv om den fejlede for nylig. Returnerer { server, why }.
  */
+/** Valgmuligheder til stemmevælgerne (tale-siden og Indstillinger). */
+export function voiceOptionsHtml() {
+  const eng = voiceEngine(), cur = state.settings.voiceServerName || "Charon";
+  let dev = []; try { dev = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang || "da")); } catch {}
+  return `<option value="local" ${eng === "local" ? "selected" : ""}>Jarvis' egen stemme (på enheden – anbefales)</option>
+    <optgroup label="Googles stemmer (kræver betalt Gemini-nøgle)">${Object.entries(SERVER_VOICES).map(([k, v]) => `<option value="srv:${k}" ${eng === "server" && cur === k ? "selected" : ""}>${v} (${k})</option>`).join("")}</optgroup>
+    <optgroup label="Enhedens egne stemmer (robotagtige)"><option value="dev:" ${eng === "device" && !state.settings.voiceName ? "selected" : ""}>Enhedens standardstemme</option>${dev.map((v) => `<option value="dev:${esc(v.name)}" ${eng === "device" && v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`;
+}
+export function setVoiceChoice(v) {
+  if (v === "local") state.settings.voiceEngine = "local";
+  else if (v.startsWith("srv:")) { state.settings.voiceEngine = "server"; state.settings.voiceServerName = v.slice(4); T.downUntil = 0; }
+  else { state.settings.voiceEngine = "device"; state.settings.voiceName = v.replace(/^dev:/, ""); }
+  save("settings");
+}
+/** Afspil en prøve med den valgte stemme og skriv i note-elementet, hvad der skete. Kald i et tryk. */
+export async function tryVoice(note) {
+  if (V.on) return;
+  unlockInGesture();
+  const say = (t) => { if (note) note.textContent = t; };
+  if (voiceEngine() === "local" && !L.ready) {
+    say("Henter Jarvis' egen stemme …");
+    const ok = await prepareLocalVoice((m) => say(`${m.step} … ${m.pct} %`));
+    if (!ok) { say(`Stemmen kunne ikke hentes: ${L.err}. Bruger enhedens stemme.`); sendDiag("stemmetest"); }
+  } else say("Et øjeblik …");
+  const r = await sayAloud("Hej René. Sådan lyder jeg nu.", { fresh: true });
+  say(r.natural ? (voiceEngine() === "local" ? "Det var Jarvis' egen stemme. Den ligger nu på enheden." : "Det var den valgte stemme fra Google.")
+    : voiceEngine() === "device" ? "Det var enhedens egen stemme." : `Den valgte stemme virkede ikke (${r.why || "ukendt fejl"}) – du hørte enhedens egen stemme.`);
+}
+
 export async function sayAloud(text, { fresh = false } = {}) {
-  if (V.on) return { server: false, why: "en samtale er i gang" };
+  if (V.on) return { natural: false, why: "en samtale er i gang" };
   hush(); unlockInGesture();
   if (fresh) T.downUntil = 0;
-  const before = T.downUntil, used = serverVoice();
+  const eng = voiceEngine(), before = T.downUntil;
+  const natural0 = eng === "local" ? L.ready : eng === "server" ? serverVoice() : false;
   await speak(text);
   setPhase("off");
-  const server = used && T.downUntil === before;
-  if (used && !server) toast(`Jarvis' stemme kunne ikke hentes (${T.why}) – bruger enhedens egen stemme`);
+  const natural = natural0 && (eng === "local" ? L.ready : T.downUntil === before);
   sendDiag("oplæsning");
-  return { server, why: server ? "" : T.why };
+  return { natural, why: natural ? "" : eng === "local" ? (L.err || (L.ready ? "" : `stemmen hentes stadig (${L.pct} %)`)) : eng === "server" ? T.why : "" };
 }
 
 /** Stop al oplæsning nu (begge stemmer). */
@@ -209,7 +288,7 @@ function hush() { V.speaking = false; stopPlayer(); stopSpeaking(); stopPulse();
 
 /** Tal MENS svaret skrives (kun telefonens stemme). Med serverens stemme læses hele svaret i ét stykke – det lyder mest naturligt. */
 function speakStream() {
-  const live = !serverVoice();
+  const live = !(serverVoice() || (voiceEngine() === "local" && L.ready));
   let from = 0, chain = Promise.resolve(), begun = false;
   const say = (t) => {
     const clean = stripActions(t).replace(/[#*_`>|~]/g, "").trim(); if (!clean) return;
@@ -423,7 +502,7 @@ async function briefing(full = false) {
   const srv = serverStatus();                      // hentes mens hilsenen læses op
   const local = dayBriefing(state, new Date());
   if (!first) return;
-  if (serverVoice()) {                               // Jarvis' stemme: hele overblikket i ét stykke
+  if (serverVoice() || (voiceEngine() === "local" && L.ready)) {   // naturlig stemme: hele overblikket i ét forløb
     setPhase("thinking");
     const b = dayBriefing(state, new Date(), await srv);
     showBrief(b);
@@ -507,10 +586,9 @@ export function renderVoice() {
     <details class="vmore"><summary>Indstillinger og test</summary>
       <label class="chip-check"><input type="checkbox" id="vHands" ${handsfree() ? "checked" : ""}/> Håndfri: lyt videre af sig selv efter hvert svar</label>
       <label class="vsel">Jarvis' stemme
-        <select id="vVoice">${Object.entries(SERVER_VOICES).map(([k, v]) => `<option value="${k}" ${state.settings.voiceServer !== false && (state.settings.voiceServerName || "Charon") === k ? "selected" : ""}>${v} (${k})</option>`).join("")}
-          <option value="" ${state.settings.voiceServer === false ? "selected" : ""}>Telefonens egen stemme</option></select></label>
+        <select id="vVoice">${voiceOptionsHtml()}</select></label>
       <button class="btn ghost sm" id="vVoiceTry" type="button">Hør stemmen</button>
-      <p class="muted" id="vVoiceNote" style="font-size:12px;margin:4px 0 8px">Jarvis' stemme kommer fra serveren og virker også, når telefonen er på lydløs. Kan den ikke hentes, bruges telefonens egen stemme.</p>
+      <p class="muted" id="vVoiceNote" style="font-size:12px;margin:4px 0 8px">Jarvis' egen stemme kører på enheden: ingen nøgle og ingen tjeneste. Første gang hentes den (ca. 63 MB), derefter ligger den på enheden.</p>
       <label class="chip-check"><input type="checkbox" id="vBriefOn" ${state.settings.voiceBrief === false ? "" : "checked"}/> Start med dagens overblik</label>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost sm" id="vBriefNow" type="button">Dagens overblik</button>
         <button class="btn ghost sm" id="vTestBtn" type="button">Test mikrofon og lyd</button><button class="btn ghost sm" id="vClear" type="button">Ryd samtalen</button></div>
@@ -526,16 +604,8 @@ export function renderVoice() {
     $("#jorb").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); orbTap(); } };
     $("#vTestBtn").onclick = () => selfTest();
     $("#vClear").onclick = () => { V.log = []; drawLog(); };
-    $("#vVoice").onchange = (e) => { state.settings.voiceServer = !!e.target.value; if (e.target.value) state.settings.voiceServerName = e.target.value; T.downUntil = 0; save("settings"); };
-    $("#vVoiceTry").onclick = async () => {
-      if (V.on) return;
-      unlockInGesture(); T.downUntil = 0;
-      const n = $("#vVoiceNote"); if (n) n.textContent = "Henter stemmen …";
-      V.speaking = true;
-      await speak("Hej René. Sådan lyder jeg nu. Sig til, hvis du vil have en anden stemme.");
-      if (n) n.textContent = Date.now() > T.downUntil ? "Det var Jarvis' stemme fra serveren." : `Serverens stemme virkede ikke (${T.why}) – det var telefonens egen stemme.`;
-      setPhase("off"); sendDiag("stemmetest");
-    };
+    $("#vVoice").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#vVoiceNote")); };
+    $("#vVoiceTry").onclick = () => tryVoice($("#vVoiceNote"));
     $("#vHands").onchange = (e) => { state.settings.voiceHandsfree = e.target.checked; save("settings"); };
     $("#vBriefOn").onchange = (e) => { state.settings.voiceBrief = e.target.checked; save("settings"); };
     $("#vBriefNow").onclick = async () => {
