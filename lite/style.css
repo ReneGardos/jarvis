@@ -1787,3 +1787,37 @@ body[data-tab="firma"]:has(.firm.drawer-open) .dock { opacity: 0; pointer-events
 .firm-card { text-align: left; color: var(--text); cursor: pointer; margin: 0; border-top: 3px solid var(--c) !important; display: grid; gap: 10px; }
 .firm-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin: 0; font-size: 13px; } .firm-card dt { color: var(--muted); } .firm-card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .ex-month { margin-bottom: 10px; } .ex-mh { display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0 2px; border-bottom: 1px solid var(--line-strong); }
+/* 4.11 Agenter samlet ét sted (telefon først) */
+.hq-head { align-items: flex-start; flex-wrap: nowrap; }
+.hq-gear { flex: none; font-size: 20px; }
+.hq-tabs { position: sticky; top: calc(56px + var(--safe-t)); z-index: 6; margin: 0; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(12px); }
+body.has-rail .hq-tabs { top: 57px; }
+.hq-count { font-style: normal; font-size: 11px; background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+.hq-sec-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.hq-sec-h h3 { margin: 0; }
+.hq-team-h { margin: 0 2px 10px; font-size: 13px; }
+.hq-jobwrap { display: grid; gap: 6px; }
+.hq-jobacts:empty { display: none; }
+.hq-jobacts { justify-content: flex-end; gap: 6px; }
+.hq-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hq-links button { width: 100%; text-align: left; display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+.hq-links button small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.hq-links button:hover { border-color: var(--line-strong); }
+.hq-settings-form { display: grid; gap: 12px; }
+.hq-check { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 14px; }
+.hq-check input { width: auto; margin-top: 3px; }
+.hq-check small { display: block; font-size: 12px; }
+.ag-back { padding: 0 0 6px; }
+#hqMode button.on { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 560px) {
+  .hq { gap: 12px; }
+  .hq-head h2 { font-size: 22px; margin-bottom: 2px; }
+  .hq-status { font-size: 14px; }
+  .hq-cmd { padding: 14px; gap: 10px; }
+  .hq-cmd h3 { font-size: 17px; }
+  .hq-tabs button { padding: 8px 4px; font-size: 13.5px; }
+  .hq-today .hq-sec, .hq-team .hq-sec, .hq-body > .hq-sec, .hq-body .hq-sec { padding: 12px; }
+  .hq-signals li { grid-template-columns: 1fr auto; }
+  .hq-signals .hq-sev { grid-column: 1 / -1; justify-self: start; }
+}

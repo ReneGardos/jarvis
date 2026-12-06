@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.11 – Agenter samlet ét sted, bygget til telefonen (app v93)
+
+- **Ét sted til agenterne.** Fanen Agenter åbner Agent-HQ med fire faste faner: **I dag · Team · Opgaver · Tavle**. Fanerne bliver hængende øverst, når du scroller. Før var agenterne spredt på fem steder (Agent-HQ, På enheden, På serveren, Team og Manager), og Team fandtes to gange.
+- **Opgaver:** alt hvad agenterne laver, delt i "Arbejder nu", "Venter på dig" og "Færdige og stoppede". Tryk for at se trin og resultat, ret kursen undervejs, eller tryk Stop eller Prøv igen. Fanen viser, hvor mange der arbejder lige nu.
+- **⚙ Indstillinger** samler alt andet i ét ark: hvor klog Jarvis skal være (Billigst/Balanceret/Mest kapabel), pause, kendte kontakter og betalingsfrist. Under Avanceret ligger organisationsdiagram og budgetter, serverens grænser, Manager og assistenter i chatten.
+- Den gamle agentside hedder nu "Avancerede agent-indstillinger" og har en knap tilbage til Agent-HQ.
+- **Telefon:** strammere afstande, kortere overskrift og signaler, der ikke klemmes sammen.
+- Rettet: en afvist opdatering af offline-delen gav en fejl i konsollen.
+
 ## 4.11 – Tale: teknisk fejlrapport og første sætning tabes ikke (app v92)
 
 - **Fejlrapport fra talefunktionen:** hver samtale og selvtest sender et teknisk forløb til din egen Jarvis-server (`POST /api/diag/voice` → revisionsloggen): om oplæsningen startede, om mikrofonen åbnede, hvor længe og hvor højt der blev optaget, om talegenkendelsen og AI'en svarede, og hvor lang tid det tog. Ingen lyd og intet af det, der blev sagt. Sendes kun, når du er logget ind.
