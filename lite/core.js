@@ -543,7 +543,11 @@ export function isStale(checked, now = new Date(), months = 6) {
 
 export function activeUser() { const id = state.settings.activeUser; return id ? (state.users || []).find((u) => u.id === id) || null : null; }
 /** Ejeren (null) eller en bruger med admin-flag har fuld adgang. */
-export function isOwner() { const u = activeUser(); return !u || !!u.admin; }
+export function isOwner() {
+  const u = activeUser(); if (!u || u.admin) return true;
+  // Logget ind som ejer/administrator på serveren = ejerens enhed (ellers blev ejeren afvist, hvis en anden lokal profil var valgt)
+  try { return ["super_admin", "admin", "owner"].includes(JSON.parse(localStorage.getItem("jarvis_backend_user") || "null")?.role); } catch { return false; }
+}
 export function canTool(id) { if (isOwner()) return true; const u = activeUser(); return !!u && (u.tools || []).includes(id); }
 export function canAgent(key) { if (isOwner()) return true; const u = activeUser(); return !!u && (u.agents || []).includes(key); }
 export function allowedAgents() { if (isOwner()) return Object.keys(AGENTS); const u = activeUser(); return (u?.agents || []).filter((k) => AGENTS[k]); }

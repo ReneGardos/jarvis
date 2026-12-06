@@ -1,5 +1,37 @@
 # Changelog
 
+## 4.15 – Agenter: Virksomhed og Assistent, og agenterne virker nu (app v105)
+
+- **Agenterne gjorde ikke noget.** Den eneste opgave, serveren havde kørt, fik et tomt svar og derefter fejlen "400 Bad Request". Årsagen: den gratis model (gpt-oss-120b) tænker, før den svarer. Den brugte hele pladsen på at tænke, så der ikke var noget svar tilbage. Det tomme svar blev så sendt tilbage til Groq, som afviste det.
+  - Nu får tænkningen plads og et fast niveau.
+  - Får agenten alligevel et tomt svar, prøver den igen automatisk.
+  - Tomme beskeder bliver aldrig sendt.
+  - Fejl viser udbyderens egen forklaring.
+- **Agenter har to dele:**
+  - **Virksomhed** (det første, du ser): øverst vælger du virksomhed eller idé. Kortet viser branche, kunder og fakturaer over forfald. Du skriver direkte til direktøren, der fordeler arbejdet. Hver virksomhed og idé har sine egne samtaler. Under kortet ser du kun det vigtige: "venter på dig", "arbejder" og dine agenter. Hver af dem åbner et ark.
+  - **Ny virksomhed** og **ny idé** opretter du direkte her. Til en idé researcher agenterne markedet, regner økonomien og laver en plan.
+  - **Assistent:** én agent til alt andet.
+- **Knappen Agenter åbner altid det nye**, også fra menuen og sidemenuen. Ejer genkendes nu også ud fra din serverkonto, så du ikke afvises, hvis en anden lokal profil er valgt. Den gamle side ligger under ⚙ → Avanceret.
+- Opgaver fra chatten springer kvalitetskontrol-runden over. Den gav før "Kontrol fejlede" uden noget svar.
+
+## Tale 5.3 – samme stemme overalt, også på computeren (app v101)
+
+- **Rettet:** "Læs op" i chatten og stemmevalget under Mere → Indstillinger brugte stadig enhedens egen robotstemme. Nu bruger hele appen Jarvis' naturlige stemme fra serveren (`sayAloud`).
+- **Stemmevalget i Indstillinger** viser nu de naturlige stemmer øverst og enhedens egne (robotagtige) nedenunder. Når du vælger en, afspilles en prøve, og der står, om det var den naturlige stemme eller hvorfor den ikke kunne hentes.
+- Kan den naturlige stemme ikke hentes, siger appen det nu tydeligt (besked på skærmen) i stedet for stille at skifte til robotstemmen.
+- Stop-knappen stopper også serverens stemme.
+- Server: `GET /api/tts` er en selvtest, der kun svarer med status (ingen lyd, ingen nøgle, højst 4 gange i timen).
+## 4.14 – Agenter: Chat og Firma hver for sig (app v102)
+
+- **Agenter er delt i to:** **Chat** og **Firma**. Du skifter øverst, og appen husker dit valg.
+- **Chat:** Skriv med en agent, ligesom du skriver med Claude. Agenten søger på nettet, læser mails, kalender og dokumenter, spørger firmaets agenter og skriver udkast. Mens den arbejder, ser du planen og hvert trin. Når den er færdig, foldes trinene sammen til "Arbejdede i 4 trin", og svaret står tydeligt med tabeller og overskrifter.
+  - Agenten husker samtalen, så du kan svare: "send den til nr. 2".
+  - Stop-knap, mens den arbejder. Skriver du imens, retter du kursen.
+  - Godkend og Afvis direkte i svaret. Kopiér og Prøv igen under hvert svar.
+  - Vælg agent: **Auto** (vælger selv), Jarvis-agent, Research, Kode, Browser, Din Mac, Dokumenter, Planlægning, Økonomi, Marketing, Forretning – eller en af firmaets agenter.
+  - Tidligere samtaler (I dag / I går / Tidligere) og Ny samtale øverst til højre. Samtalerne gemmes på enheden.
+- **Ny server-agent "Jarvis-agent"** til chatten. Den har den bredeste værktøjskasse: nettet, browser, hukommelse, dokumenter, mail, kalender, opgaver, firmaets tal, regninger, e-Boks, SMS og kollegerne. Den har op til 12 trin. Alt der sendes, købes eller slettes følger stadig dine regler for godkendelse.
+- **Firma:** virksomhedens agenter med Opgaver · Team · Tavle som i 4.13.
 ## 5.1.1 – Sidemenuen kan skjules, og du kan tale med Jarvis fra kernen overalt (app v101)
 
 - **Ét Agent-HQ i sidemenuen:** "Agenter" og "Agent-HQ" var to punkter til samme side. Nu er der kun Agent-HQ.
