@@ -11,7 +11,57 @@ from app.llm.base import ChatResult, LLMProvider, StreamChunk
 TIMEOUT = httpx.Timeout(300.0, connect=10.0)
 
 
+def clean_messages(messages: list[dict]) -> list[dict]:
+    """Ingen tomme beskeder: Groq/OpenAI/Anthropic afviser dem med 400 (det skete når et svar kom tomt tilbage)."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if not isinstance(c, str):
+            c = "" if c is None else str(c)
+        out.append({"role": m.get("role") or "user", "content": c if c.strip() else "(tomt svar)"})
+    return out
+
+
+def is_reasoning(model: str) -> bool:
+    """Modeller der tænker før de svarer – tænkningen tæller med i max_completion_tokens."""
+    m = (model or "").lower()
+    return "gpt-oss" in m or m.startswith(("o1", "o3", "o4")) or "/o3" in m or "/o4" in m
+
+
+def openai_body(model: str, messages: list[dict], *, temperature=0.4, max_tokens=2048, json_mode=False,
+                effort: str | None = None, stream: bool = False) -> dict:
+    """Byg forespørgslen. Ren funktion (testes). Tænkende modeller får mere plads og lav/middel tænkning,
+    så tænkningen ikke æder hele svaret (gav tomme svar før)."""
+    body = {"model": model, "messages": clean_messages(messages), "max_completion_tokens": max_tokens}
+    if is_reasoning(model):
+        body["max_completion_tokens"] = max(max_tokens, 8000)
+        if "gpt-oss" in model.lower():
+            body["reasoning_effort"] = effort or ("low" if json_mode else "medium")
+            body["temperature"] = temperature
+    else:
+        body["temperature"] = temperature
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    if stream:
+        body["stream"] = True
+        body["stream_options"] = {"include_usage": True}
+    return body
+
+
+def _raise(r: httpx.Response, model: str) -> None:
+    """429 kastes uændret (så der kan skiftes model); andre fejl får udbyderens egen forklaring med."""
+    if r.status_code == 429 or r.is_success:
+        r.raise_for_status()
+        return
+    try:
+        msg = r.json().get("error", {}).get("message") or r.text
+    except Exception:  # noqa: BLE001
+        msg = r.text
+    raise RuntimeError(f"{model} svarede {r.status_code}: {str(msg)[:300]}")
+
+
 def _split_system(messages: list[dict]) -> tuple[str, list[dict]]:
+    messages = clean_messages(messages)
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     rest = [{"role": m["role"] if m["role"] in ("user", "assistant") else "user", "content": m["content"]}
             for m in messages if m["role"] != "system"]
@@ -103,22 +153,33 @@ class OpenAIProvider(LLMProvider):
         return {"Authorization": f"Bearer {spec.api_key}"}
 
     async def chat(self, spec, messages, *, temperature=0.4, max_tokens=2048, json_mode=False):
-        body = {"model": spec.model, "messages": messages, "temperature": temperature, "max_completion_tokens": max_tokens}
-        if json_mode:
-            body["response_format"] = {"type": "json_object"}
-        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
-            r = await c.post(self._url(spec), json=body, headers=self._headers(spec))
-            r.raise_for_status()
-            d = r.json()
-        u = d.get("usage", {})
-        return ChatResult(d["choices"][0]["message"]["content"] or "", u.get("prompt_tokens", 0),
-                          u.get("completion_tokens", 0), spec.model, self.name)
+        effort = None
+        tin = tout = 0
+        for attempt in range(2):
+            body = openai_body(spec.model, messages, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode,
+                               effort=effort)
+            async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+                r = await c.post(self._url(spec), json=body, headers=self._headers(spec))
+                _raise(r, spec.model)
+                d = r.json()
+            u = d.get("usage", {})
+            tin += u.get("prompt_tokens", 0)
+            tout += u.get("completion_tokens", 0)
+            ch = (d.get("choices") or [{}])[0]
+            text = (ch.get("message") or {}).get("content") or ""
+            if text.strip():
+                return ChatResult(text, tin, tout, spec.model, self.name)
+            # Tomt svar: typisk brugte modellen hele pladsen på at tænke → prøv igen med mindre tænkning og mere plads
+            effort, max_tokens = "low", max(max_tokens, 8000) * 2
+        raise RuntimeError(f"{spec.model} gav et tomt svar (to forsøg)")
 
     async def stream(self, spec, messages, *, temperature=0.4, max_tokens=2048):
-        body = {"model": spec.model, "messages": messages, "temperature": temperature,
-                "max_completion_tokens": max_tokens, "stream": True, "stream_options": {"include_usage": True}}
+        body = openai_body(spec.model, messages, temperature=temperature, max_tokens=max_tokens, stream=True)
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             async with c.stream("POST", self._url(spec), json=body, headers=self._headers(spec)) as r:
+                if not r.is_success and r.status_code != 429:
+                    await r.aread()
+                    _raise(r, spec.model)
                 r.raise_for_status()
                 tin = tout = 0
                 async for line in r.aiter_lines():
