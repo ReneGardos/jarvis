@@ -57,7 +57,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
-import { renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
+import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -1284,7 +1284,7 @@ async function renderMore() {
     <div class="card"><h3 style="margin-top:0">Stemme</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
       <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
-      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Jarvis' egen stemme kører på enheden (ingen nøgle, ingen tjeneste) og bruges overalt: i samtaler og når du trykker "læs op" i chatten. Første gang hentes den (ca. 63 MB).</p>
+      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Stemmen bruges overalt: i samtaler og når du trykker "læs op" i chatten. "Naturlig stemme" lyder som et menneske og laves på serveren (kræver en stemme-nøgle – se docs/STEMME.md). Jarvis' egen stemme kører på enheden uden net.</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
@@ -1370,7 +1370,7 @@ async function renderMore() {
     const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
     $("#voiceSel").innerHTML = voiceOptionsHtml();
   };
-  fillVoices(); speechSynthesis.onvoiceschanged = fillVoices;
+  fillVoices(); speechSynthesis.onvoiceschanged = fillVoices; loadServerVoices().then(() => { if ($("#voiceSel")) fillVoices(); });
   $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };
 
   // Backup

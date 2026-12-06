@@ -269,8 +269,10 @@ test("rate limit: Gemini bruges som reserve, når nøglen er sat", async () => {
 });
 
 // ---------------- TTS ----------------
-import tts, { cleanText, pcmToWav, MAX_TEXT } from "../api/tts.js";
+import tts, { cleanText, pcmToWav, MAX_TEXT, plan, providers, ssml, VOICES } from "../api/tts.js";
 const say = (body, { origin = ORIGIN, ip = "7.7.7.7" } = {}) => new Request("https://x/api/tts", { method: "POST", headers: { "Content-Type": "application/json", origin, "x-forwarded-for": ip }, body: JSON.stringify(body) });
+const TTS_KEYS = ["GEMINI_KEY", "ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION"];
+const noVoiceKeys = () => { for (const k of TTS_KEYS) delete process.env[k]; };
 
 test("tts: tekst renses, PCM pakkes som gyldig WAV", () => {
   assert.equal(cleanText("**Hej** René! Se https://x.dk/a og ```js\nkode()```  nu."), "Hej René! Se og nu.");
@@ -280,8 +282,51 @@ test("tts: tekst renses, PCM pakkes som gyldig WAV", () => {
   assert.equal(new DataView(w.buffer).getUint32(24, true), 24000);
 });
 
+test("tts: rækkefølge – ønsket stemme først, derefter ElevenLabs → Azure → Gemini; kun udbydere med nøgle", () => {
+  noVoiceKeys();
+  assert.deepEqual(plan("az:jeppe", providers()), []);
+  process.env.GEMINI_KEY = "g"; process.env.AZURE_SPEECH_KEY = "a"; process.env.AZURE_SPEECH_REGION = "northeurope";
+  assert.deepEqual(plan("", providers()), ["az:jeppe", "Charon"]);
+  assert.deepEqual(plan("Kore", providers()), ["Kore", "az:jeppe"]);
+  assert.deepEqual(plan("el:brian", providers()), ["az:jeppe", "Charon"]);   // ingen ElevenLabs-nøgle
+  process.env.ELEVENLABS_API_KEY = "e";
+  assert.deepEqual(plan("az:christel", providers()), ["az:christel", "el:brian", "Charon"]);
+  process.env.ELEVENLABS_VOICE_ID = "minstemme";
+  assert.deepEqual(plan("", providers()), ["el:custom", "az:jeppe", "Charon"]);
+  noVoiceKeys();
+});
+
+test("tts: Azure-SSML er gyldig, escaper tekst og beder flersprogede stemmer tale dansk", () => {
+  const x = ssml("Tom & Jerry <3", VOICES["az:jeppe"], "da", "calm");
+  assert.match(x, /<voice name="da-DK-JeppeNeural">/); assert.match(x, /Tom &amp; Jerry &lt;3/); assert.match(x, /prosody rate="-4%"/);
+  assert.doesNotMatch(x, /<lang /);
+  assert.match(ssml("Hej", VOICES["az:andrew"], "da", "fast"), /<lang xml:lang="da-DK">Hej<\/lang>.*rate="\+6%"|rate="\+6%".*<lang xml:lang="da-DK">Hej<\/lang>/);
+});
+
+test("tts: Azure giver MP3; nøglen sendes kun til Microsoft", async () => {
+  noVoiceKeys(); process.env.AZURE_SPEECH_KEY = "test-az"; process.env.AZURE_SPEECH_REGION = "northeurope";
+  fakeGroq(() => new Response(new Uint8Array([0xff, 0xfb, 1, 2]), { status: 200, headers: { "Content-Type": "audio/mpeg" } }));
+  const r = await tts(say({ text: "Hej **René**", voice: "az:christel", tempo: "normal" }));
+  assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "audio/mpeg"); assert.equal(r.headers.get("x-voice"), "az:christel");
+  assert.equal(calls.length, 1); assert.equal(String(calls[0].url), "https://northeurope.tts.speech.microsoft.com/cognitiveservices/v1");
+  assert.equal(calls[0].headers["Ocp-Apim-Subscription-Key"], "test-az");
+  assert.match(calls[0].body, /da-DK-ChristelNeural.*Hej René/);
+  noVoiceKeys();
+});
+
+test("tts: ElevenLabs fejler (kvote) → Azure tager over", async () => {
+  noVoiceKeys(); process.env.ELEVENLABS_API_KEY = "test-el"; process.env.AZURE_SPEECH_KEY = "test-az"; process.env.AZURE_SPEECH_REGION = "westeurope";
+  fakeGroq((url) => (/elevenlabs/.test(String(url)) ? new Response('{"detail":"quota_exceeded"}', { status: 401 }) : new Response(new Uint8Array([1, 2, 3]), { status: 200 })));
+  const r = await tts(say({ text: "Hej", voice: "el:george" }, { ip: "7.7.7.11" }));
+  assert.equal(r.status, 200); assert.equal(r.headers.get("x-voice-provider"), "azure");
+  assert.match(String(calls[0].url), /api\.elevenlabs\.io\/v1\/text-to-speech\/JBFqnCBsd6RMkjVDRZzb\?output_format=mp3/);
+  assert.equal(calls[0].headers["xi-api-key"], "test-el");
+  const sent = JSON.parse(calls[0].body); assert.equal(sent.model_id, "eleven_multilingual_v2"); assert.equal(sent.text, "Hej");
+  noVoiceKeys();
+});
+
 test("tts: Gemini-lyd bliver til WAV; nøglen sendes kun til Google; ukendt stemme → standard", async () => {
-  process.env.GEMINI_KEY = "test-gemini";
+  noVoiceKeys(); process.env.GEMINI_KEY = "test-gemini";
   const pcm = btoa(String.fromCharCode(0, 1, 2, 3, 4, 5));
   fakeGroq(() => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: pcm } }] } }] }), { status: 200 }));
   const r = await tts(say({ text: "Hej **René**", voice: "Ukendt" }));
@@ -294,7 +339,7 @@ test("tts: Gemini-lyd bliver til WAV; nøglen sendes kun til Google; ukendt stem
 });
 
 test("tts: kvote, manglende nøgle, tom tekst og fremmed origin", async () => {
-  process.env.GEMINI_KEY = "test-gemini";
+  noVoiceKeys(); process.env.GEMINI_KEY = "test-gemini";
   fakeGroq(() => new Response("{}", { status: 429 }));
   const q = await tts(say({ text: "Hej" }, { ip: "7.7.7.8" })); assert.equal(q.status, 429); assert.equal((await q.json()).code, "quota");
   assert.equal((await tts(say({ text: "  " }, { ip: "7.7.7.9" }))).status, 400);
@@ -303,13 +348,25 @@ test("tts: kvote, manglende nøgle, tom tekst og fremmed origin", async () => {
   assert.equal((await tts(say({ text: "Hej" }, { ip: "7.7.7.10" }))).status, 501);
 });
 
-test("tts: selvtest (GET) giver kun status – ingen lyd og ingen nøgle", async () => {
-  process.env.GEMINI_KEY = "test-gemini";
-  fakeGroq(() => new Response(JSON.stringify({ error: { message: "model not found" } }), { status: 404 }));
+test("tts: GET viser hvilke stemmer der findes – uden nøgler og uden lyd", async () => {
+  noVoiceKeys(); process.env.AZURE_SPEECH_KEY = "test-az"; process.env.AZURE_SPEECH_REGION = "northeurope";
   const r = await tts(new Request("https://x/api/tts"));
+  const j = await r.json();
+  assert.equal(r.status, 200); assert.equal(j.ok, true); assert.equal(calls.length, 0);
+  assert.deepEqual(j.providers, { elevenlabs: false, azure: true, gemini: false });
+  assert.ok(j.voices.some((v) => v.id === "az:jeppe")); assert.ok(!j.voices.some((v) => v.provider !== "azure"));
+  assert.doesNotMatch(JSON.stringify(j), /test-az/);
+  noVoiceKeys();
+});
+
+test("tts: selvtest (GET ?probe) giver kun status – ingen lyd og ingen nøgle", async () => {
+  noVoiceKeys(); process.env.GEMINI_KEY = "test-gemini";
+  fakeGroq(() => new Response(JSON.stringify({ error: { message: "model not found" } }), { status: 404 }));
+  const r = await tts(new Request("https://x/api/tts?probe"));
   const j = await r.json();
   assert.equal(r.status, 200); assert.equal(j.ok, false); assert.equal(j.status, 404); assert.match(j.detail, /model not found/);
   assert.doesNotMatch(JSON.stringify(j), /test-gemini/);
+  noVoiceKeys();
 });
 
 import news, { cleanQuery, parseRss, feedUrls } from "../api/news.js";

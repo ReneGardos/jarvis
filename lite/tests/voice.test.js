@@ -177,3 +177,16 @@ test("samtalen slutter pænt, når man siger farvel – men ikke midt i en sætn
   for (const x of ["Tak, det var det.", "Farvel Jarvis", "Tak for nu", "Okay tak, det var alt", "Vi ses", "Stop samtalen"]) assert.ok(wantsEnd(x), x);
   for (const x of ["Tak", "Det var det jeg mente med fakturaen", "Sig farvel til Mette for mig", "Hvad var det?"]) assert.ok(!wantsEnd(x), x);
 });
+
+test("naturlig stemme: første bid er kort, så stemmen starter hurtigt", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../voice.js", import.meta.url), "utf8");
+  const firstShort = Function(`return ${src.match(/export function firstShort[\s\S]*?\n\}/)[0].replace("export ", "")}`)();
+  const long = "Jeg har kigget på dine opgaver for i dag, og der er tre ting som haster mest, nemlig fakturaen til Byg ApS og to tilbud der skal sendes inden frokost.";
+  const out = firstShort([long, "Næste."]);
+  assert.ok(out[0].length <= 140 && out[0].endsWith(","), out[0]);
+  assert.equal(out.slice(0, 2).join(" "), long); assert.equal(out[2], "Næste.");
+  assert.deepEqual(firstShort(["Kort."]), ["Kort."]); assert.deepEqual(firstShort([]), []);
+  // standard: naturlig serverstemme, når serveren har ElevenLabs eller Azure – ellers stemmen på enheden
+  assert.match(src, /state\.settings\.voiceEngine \|\| \(hasNaturalServerVoice\(\) \? "server" : "local"\)/);
+  assert.match(src, /mode === "server" && serverVoice\(\)/);
+});

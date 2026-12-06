@@ -95,7 +95,7 @@ const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "7.1 (app v114)";
+export const VOICE_VERSION = "7.2";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -132,11 +132,23 @@ function sayOne(text) {
 
 // ---------- Jarvis' stemme fra serveren (naturlig stemme, virker også på lydløs) ----------
 const TTS_API = STT_API.replace(/\/stt$/, "/tts");
-export const SERVER_VOICES = { Charon: "Rolig mand", Orus: "Fast mand", Puck: "Frisk mand", Kore: "Klar kvinde", Aoede: "Varm kvinde", Sulafat: "Blød kvinde" };
-const T = { downUntil: 0, why: "" };
-/** Bruges serverens stemme lige nu? (slået til, ikke i iOS-appen, og ikke midlertidigt nede) */
-/** Hvilken stemme er valgt? "local" = Jarvis' egen stemme på enheden (standard), "server" = Gemini, "device" = enhedens egen. */
-export const voiceEngine = () => (isNative() ? "device" : state.settings.voiceEngine || "local");
+const T = { downUntil: 0, why: "", list: null, listing: null };
+/** Naturlige stemmer på serveren (ElevenLabs / Microsoft Azure / Google). Hentes én gang; listen indeholder ingen nøgler. */
+export function loadServerVoices() {
+  if (T.list && T.fresh) return Promise.resolve(T.list);
+  if (T.listing) return T.listing;
+  T.listing = fetch(TTS_API, { method: "GET" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((j) => { T.listing = null; if (!j) return T.list || []; T.fresh = true; T.list = Array.isArray(j.voices) ? j.voices : []; try { localStorage.setItem("jarvis-voices", JSON.stringify(T.list)); } catch {} return T.list; });
+  return T.listing;
+}
+try { T.list = JSON.parse(localStorage.getItem("jarvis-voices") || "null"); } catch {}
+/** Findes der en menneskelig stemme (ElevenLabs eller Azure) på serveren? Ren funktion. */
+export const hasNaturalServerVoice = (list = T.list) => !!list?.some((v) => v.provider === "elevenlabs" || v.provider === "azure");
+/**
+ * Hvilken stemme er valgt? "server" = naturlig stemme fra serveren, "local" = Jarvis' egen stemme på enheden, "device" = enhedens egen.
+ * Ikke valgt endnu: den naturlige serverstemme, hvis serveren har en – ellers stemmen på enheden.
+ */
+export const voiceEngine = () => (isNative() ? "device" : state.settings.voiceEngine || (hasNaturalServerVoice() ? "server" : "local"));
 const serverVoice = () => voiceEngine() === "server" && Date.now() > T.downUntil;
 
 // ---------- Jarvis' egen stemme: kører på enheden i en baggrundstråd (tts-worker.js) ----------
@@ -187,12 +199,12 @@ async function fetchSpeech(text) {
   const t0 = performance.now(), ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
   try {
     const res = await fetch(TTS_API, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
-      body: JSON.stringify({ text, voice: state.settings.voiceServerName || "Charon", lang: state.settings.lang === "en" ? "en" : "da" }) });
+      body: JSON.stringify({ text: forSpeech(text), voice: state.settings.voiceServerName || "", tempo: state.settings.voiceTempo || "calm", lang: state.settings.lang === "en" ? "en" : "da" }) });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
-      const up = +d.status || res.status;            // 403/401 = nøglen hos Google har ikke adgang (fx ingen betaling slået til)
+      const up = +d.status || res.status;            // 403/401 = nøglen har ikke adgang (fx Gemini uden betaling, ElevenLabs-kvote brugt)
       T.downUntil = Date.now() + ttsBackoff(up);
-      T.why = up === 403 || up === 401 ? "Gemini-nøglen har ikke adgang til stemmen – Google kræver, at betaling er slået til for nøglen" : d.error || "HTTP " + res.status;
+      T.why = up === 403 || up === 401 ? `nøglen til stemmen${d.provider ? ` (${d.provider})` : ""} har ikke adgang, eller kvoten er brugt` : up === 501 ? "serveren har ingen stemme-nøgle endnu" : d.error || "HTTP " + res.status;
       trace("voice", { ok: false, status: res.status, err: String(d.code || d.error || "").slice(0, 80), detail: String(d.detail || "").slice(0, 120) });
       return null;
     }
@@ -247,8 +259,9 @@ async function speak(text) {
       } else if (!L.told) { L.told = true; const msg = L.err ? `Jarvis' egen stemme kunne ikke hentes (${L.err}) – bruger enhedens stemme.` : `Henter Jarvis' egen stemme første gang (ca. 63 MB${L.pct ? `, ${L.pct} %` : ""}). Imens bruger jeg enhedens stemme.`; if (V.on) bubble("info", msg); else toast(msg); }
     } else if (serverVoice()) {
       if (!callMode() && !isNative()) { if (releaseForSpeech()) await new Promise((r) => setTimeout(r, 250)); }
-      rest = await playParts(chunkSpeech(clean, 900), fetchSpeech, () => { T.downUntil = Date.now() + ttsBackoff(0); T.why = "enheden ville ikke afspille lyden"; });
+      rest = await playParts(firstShort(chunkSpeech(clean, 400)), fetchSpeech, () => { T.downUntil = Date.now() + ttsBackoff(0); T.why = "enheden ville ikke afspille lyden"; });
     }
+    if (rest && V.speaking && eng === "server" && L.ready) rest = await playParts(chunkSpeech(rest, 200), localSpeech);   // serveren svarer ikke: Jarvis' egen stemme i stedet for robotstemmen
     if (rest && V.speaking && eng === "server" && T.why && !T.told) { T.told = true; bubble("info", `Den valgte stemme kunne ikke hentes (${T.why}) – bruger enhedens egen stemme lige nu.`); }
     if (rest && V.speaking) {
       if (!isNative()) releaseForSpeech();             // enhedens egen oplæsning virker kun, når mikrofonen er lukket
@@ -257,17 +270,30 @@ async function speak(text) {
   } finally { V.speaking = false; stopPulse(); }
 }
 
+/** Første bid kort, så stemmen starter hurtigt; resten i længere, naturlige bidder. Ren funktion. */
+export function firstShort(parts, max = 140) {
+  if (!parts.length || parts[0].length <= max) return parts;
+  const p = parts[0], head = p.slice(0, max), cut = Math.max(head.lastIndexOf(", "), head.lastIndexOf("; "), head.lastIndexOf(": "));
+  return cut > 30 ? [p.slice(0, cut + 1).trim(), p.slice(cut + 1).trim(), ...parts.slice(1)] : parts;
+}
+
 /** Valgmuligheder til stemmevælgerne (tale-siden og Indstillinger). */
 export function voiceOptionsHtml() {
-  const eng = voiceEngine(), cur = state.settings.voiceServerName || "Charon";
+  const eng = voiceEngine(), cur = state.settings.voiceServerName || "";
   let dev = []; try { dev = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang || "da")); } catch {}
-  return `<option value="local" ${eng === "local" ? "selected" : ""}>Jarvis' egen stemme (på enheden – anbefales)</option>
-    <optgroup label="Googles stemmer (kræver betalt Gemini-nøgle)">${Object.entries(SERVER_VOICES).map(([k, v]) => `<option value="srv:${k}" ${eng === "server" && cur === k ? "selected" : ""}>${v} (${k})</option>`).join("")}</optgroup>
+  const list = T.list || [], label = { elevenlabs: "ElevenLabs – mest menneskelig", azure: "Microsoft – naturlig dansk", gemini: "Google Gemini" };
+  const groups = ["elevenlabs", "azure", "gemini"].map((p) => [p, list.filter((v) => v.provider === p)]).filter(([, l]) => l.length);
+  const natural = groups.length
+    ? `<option value="srv:" ${eng === "server" && !cur ? "selected" : ""}>Naturlig stemme – bedste tilgængelige (anbefales)</option>` +
+      groups.map(([p, l]) => `<optgroup label="${label[p]}">${l.map((v) => `<option value="srv:${esc(v.id)}" ${eng === "server" && cur === v.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`).join("")
+    : `<option value="srv:" disabled>Naturlig menneskestemme – kræver en stemme-nøgle på serveren</option>`;
+  return `${natural}
+    <option value="local" ${eng === "local" ? "selected" : ""}>Jarvis' egen stemme (på enheden, uden net)</option>
     <optgroup label="Enhedens egne stemmer (robotagtige)"><option value="dev:" ${eng === "device" && !state.settings.voiceName ? "selected" : ""}>Enhedens standardstemme</option>${dev.map((v) => `<option value="dev:${esc(v.name)}" ${eng === "device" && v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>`;
 }
 export function setVoiceChoice(v) {
   if (v === "local") state.settings.voiceEngine = "local";
-  else if (v.startsWith("srv:")) { state.settings.voiceEngine = "server"; state.settings.voiceServerName = v.slice(4); T.downUntil = 0; }
+  else if (v.startsWith("srv:")) { state.settings.voiceEngine = "server"; state.settings.voiceServerName = v.slice(4); T.downUntil = 0; T.told = false; }
   else { state.settings.voiceEngine = "device"; state.settings.voiceName = v.replace(/^dev:/, ""); }
   save("settings");
 }
@@ -282,7 +308,7 @@ export async function tryVoice(note) {
     if (!ok) { say(`Stemmen kunne ikke hentes: ${L.err}. Bruger enhedens stemme.`); sendDiag("stemmetest"); }
   } else say("Et øjeblik …");
   const r = await sayAloud("Hej René. Sådan lyder jeg nu. Sig til, hvis jeg skal tale hurtigere eller langsommere.", { fresh: true });
-  say(r.natural ? (voiceEngine() === "local" ? "Det var Jarvis' egen stemme. Den ligger nu på enheden." : "Det var den valgte stemme fra Google.")
+  say(r.natural ? (voiceEngine() === "local" ? "Det var Jarvis' egen stemme. Den ligger nu på enheden." : "Det var den naturlige stemme fra serveren.")
     : voiceEngine() === "device" ? "Det var enhedens egen stemme." : `Den valgte stemme virkede ikke (${r.why || "ukendt fejl"}) – du hørte enhedens egen stemme.`);
 }
 
@@ -305,7 +331,7 @@ function hush() { V.speaking = false; stopPlayer(); stopSpeaking(); stopPulse();
 /** Tal MENS svaret skrives (kun telefonens stemme). Med serverens stemme læses hele svaret i ét stykke – det lyder mest naturligt. */
 function speakStream() {
   const eng = voiceEngine();
-  const mode = eng === "local" && (L.ready || L.loading || state.settings.voiceLocalOnce) ? "local" : eng === "device" ? "device" : serverVoice() ? "whole" : eng === "local" ? "whole" : "device";
+  const mode = eng === "local" && (L.ready || L.loading || state.settings.voiceLocalOnce) ? "local" : eng === "device" ? "device" : serverVoice() ? "server" : eng === "local" ? "whole" : "device";
   let from = 0, chain = Promise.resolve(), begun = false, seen = "";
   const say = (t) => {
     const clean = stripActions(t).replace(/[#*_`>|~]/g, "").trim(); if (!clean) return;
@@ -313,7 +339,12 @@ function speakStream() {
     chain = chain.then(async () => {
       if (!V.speaking) return;
       if (mode === "local" && (await localReady(12000))) { const rest = await playParts(chunkSpeech(clean, 200), localSpeech); if (!rest) return; if (!isNative()) releaseForSpeech(); for (const part of chunkSpeech(rest)) { if (!V.speaking) return; await sayOne(part); } return; }
-      if (mode === "local" && !isNative()) releaseForSpeech();
+      if (mode === "server" && serverVoice()) {          // naturlig stemme MENS svaret skrives: næste bid hentes, mens den forrige spilles
+        if (!callMode() && !isNative() && releaseForSpeech()) await new Promise((r) => setTimeout(r, 200));
+        const rest = await playParts(firstShort(chunkSpeech(clean, 400)), fetchSpeech); if (!rest || !V.speaking) return;
+        if (!isNative()) releaseForSpeech(); for (const part of chunkSpeech(rest)) { if (!V.speaking) return; await sayOne(part); } return;
+      }
+      if ((mode === "local" || mode === "server") && !isNative()) releaseForSpeech();
       for (const part of chunkSpeech(clean)) { if (!V.speaking) return; await sayOne(part); }
     });
   };
@@ -486,7 +517,8 @@ const briefDue = () => state.settings.lang !== "en" && state.settings.voiceBrief
 export async function startVoice() {
   if (V.on) return;
   V.on = true; V.idle = 0; trace("start", { page: !!$("#vLog"), brief: briefDue(), eng: voiceEngine(), call: callMode(), localReady: L.ready });
-  if (voiceEngine() === "local") prepareLocalVoice();   // læs stemmen ind med det samme, så første svar kan høres
+  loadServerVoices();
+  if (voiceEngine() === "local" || state.settings.voiceLocalOnce) prepareLocalVoice();   // læs stemmen ind med det samme, så første svar kan høres
   if (isNative()) { setPhase("listening"); if (briefDue()) await briefing(); if (V.on) listen(); return; }
   if (briefDue()) {
     // Første gang i dag: overblikket læses op MED DET SAMME i selve trykket (det kræver iPhone), og bagefter lytter Jarvis.
@@ -616,7 +648,7 @@ export function renderVoice() {
       <label class="vsel">Jarvis' stemme
         <select id="vVoice">${voiceOptionsHtml()}</select></label>
       <button class="btn ghost sm" id="vVoiceTry" type="button">Hør stemmen</button>
-      <p class="muted" id="vVoiceNote" style="font-size:12px;margin:4px 0 8px">Jarvis' egen stemme kører på enheden: ingen nøgle og ingen tjeneste. Første gang hentes den (ca. 63 MB), derefter ligger den på enheden.</p>
+      <p class="muted" id="vVoiceNote" style="font-size:12px;margin:4px 0 8px">${hasNaturalServerVoice() ? "Den naturlige stemme laves på serveren og lyder som et menneske. Uden net bruges Jarvis' egen stemme på enheden." : "En naturlig menneskestemme kræver en stemme-nøgle på serveren (Microsoft Azure: 500.000 tegn gratis om måneden, eller ElevenLabs). Indtil da bruges Jarvis' egen stemme på enheden."}</p>
       <label class="vsel">Tale-tempo
         <select id="vTempo">${Object.entries(TEMPO).map(([k, v]) => `<option value="${k}" ${(state.settings.voiceTempo || "calm") === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label>
       <label class="chip-check"><input type="checkbox" id="vCall" ${callMode() ? "checked" : ""}/> Opkalds-tilstand: hold mikrofonen åben, mens Jarvis taler (anbefales på iPhone)</label>
@@ -637,6 +669,8 @@ export function renderVoice() {
     $("#vClear").onclick = () => { V.log = []; drawLog(); };
     $("#vVoice").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#vVoiceNote")); };
     $("#vVoiceTry").onclick = () => tryVoice($("#vVoiceNote"));
+    const had = JSON.stringify(T.list || []);
+    loadServerVoices().then((l) => { const sel = $("#vVoice"); if (sel && JSON.stringify(l) !== had) sel.innerHTML = voiceOptionsHtml(); });
     $("#vTempo").onchange = (e) => { state.settings.voiceTempo = e.target.value; save("settings"); tryVoice($("#vVoiceNote")); };
     $("#vCall").onchange = (e) => { state.settings.voiceCallMode = e.target.checked; save("settings"); };
     $("#vHands").onchange = (e) => { state.settings.voiceHandsfree = e.target.checked; save("settings"); };
