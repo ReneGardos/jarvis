@@ -148,12 +148,13 @@ export function facadeDXF(m, side) {
 
 /** Snittegning (vertikalt snit). axis "x" = snitplan vinkelret på X (vandret akse = Y); "y" omvendt.
  *  Default: snit vinkelret på rygningen gennem midten, så tagets form ses. Koordinater i mm (u vandret, z op). */
-export function section(m, axis) {
+export function section(m, axis, frac = 0.5) {
   const b = bounds(m), H = m.wallHeight || 2600;
   const roof = m.roof || { type: "flat" };
   const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
   axis = axis || (ridgeX ? "x" : "y");
-  const pos = axis === "x" ? (b.minX + b.maxX) / 2 : (b.minY + b.maxY) / 2;
+  const f = Math.min(0.98, Math.max(0.02, Number.isFinite(+frac) ? +frac : 0.5));
+  const pos = axis === "x" ? b.minX + b.w * f : b.minY + b.d * f;
   const h0 = axis === "x" ? b.minY : b.minX, width = axis === "x" ? b.d : b.w;
   const slopesAcross = axis === "x" ? ridgeX : !ridgeX;
   const mono = roof.type === "mono" || roof.type === "shed" || roof.type === "pult";
@@ -183,7 +184,7 @@ export function section(m, axis) {
     for (const o of w.openings || []) if (Math.abs(o.pos - along) <= o.width / 2) { gap = { sill: o.sill || 0, h: o.height, type: o.type }; break; }
     cuts.push({ u: hx - h0, th, height: H, gap });
   }
-  return { axis, pos, width, top, eave: H, outline, cuts };
+  return { axis, pos, frac: f, h0, width, top, eave: H, outline, cuts, slopesAcross, ridgeX };
 }
 
 /** Snit som DXF. */
