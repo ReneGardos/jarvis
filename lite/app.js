@@ -654,10 +654,16 @@ function renderChat() {
 
   const openFunctions = () => renderFunctionSheet((pick) => {
     if (pick.type === "agent") { conv.agent = pick.id; state.settings.agent = pick.id; save("settings"); save("conversations"); updateHeader(); renderChatAgain(); return; }
-    const id = pick.id;
-    if (id === "tegning" || id === "code") return go(id);
-    if (id === "research") { setResearch(true); return; }
-    if (id === "image") return $("#imgIn").click();
+    const { id, kind, text } = pick;
+    if (kind === "view") return go(id);
+    if (kind === "research") { setResearch(true); input.focus(); return; }
+    if (kind === "attach") return $("#imgIn").click();
+    if (kind === "send") return submit(text);
+    if (kind === "ask") {                      // skriv starten – du gør beskeden færdig
+      input.value = text; grow(); input.focus();
+      try { input.setSelectionRange(text.length, text.length); } catch {}
+      return;
+    }
     conv.messages.push({ role: "calc", calc: id, ts: Date.now() }); save("conversations"); draw(); toBottom(true);
   });
   $("#fnBtn").onclick = openFunctions;

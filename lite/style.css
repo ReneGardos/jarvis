@@ -2724,3 +2724,23 @@ body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, tr
 .cad-sheet .cad-sheet-svg { width: 100%; height: auto; min-width: 640px; display: block; }
 @media (max-width: 640px) { .cad-secbar .seg { width: 100%; } .cad-secbar .seg button { flex: 1; } }
 @media (max-width: 640px) { .cad-secbar .grow { display: none; } .cad-secbar > .btn { flex: 1; } .cad-secpos { flex: 1; } .cad-secpos input { flex: 1; width: auto; } }
+
+/* ---- Funktioner i chatten (+): søgning, kategorier og alle Jarvis' funktioner ---- */
+.fn-panel { display: flex; flex-direction: column; max-height: min(86vh, 760px); }
+.fn-search { margin: 4px 0 10px; border-radius: 12px; }
+.fn-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; flex: none; }
+.fn-cats::-webkit-scrollbar { display: none; }
+.fn-cats button { flex: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }
+.fn-cats button:hover { color: var(--text); border-color: var(--line-strong); }
+.fn-body { overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(10px + var(--safe-b)); }
+.fn-body section { scroll-margin-top: 4px; }
+.fn-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.fn-list button { display: flex; align-items: center; gap: 12px; text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 13px;
+  padding: 10px 12px; color: var(--text); cursor: pointer; transition: border-color .15s, background .15s; min-height: 54px; }
+.fn-list button:hover, .fn-list button:focus-visible { border-color: var(--accent-line); background: var(--panel3); }
+.fn-list .fn-ic { width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--accent-line); }
+.fn-txt { display: flex; flex-direction: column; min-width: 0; }
+.fn-txt b { font-weight: 550; font-size: 14px; line-height: 1.25; }
+.fn-txt small { color: var(--muted); font-size: 12px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-none { padding: 18px 4px; text-align: center; }
+@media (max-width: 767px) { .fn-list { grid-template-columns: 1fr 1fr; } .fn-list button { padding: 9px 10px; gap: 9px; } .fn-list .fn-ic { width: 30px; height: 30px; } .fn-txt small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }

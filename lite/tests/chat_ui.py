@@ -66,6 +66,20 @@ async def run(browser, name, viewport, mobile):
     await page.wait_for_selector("#composer")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-1-tom.png"))
 
+    # 0) +-menuen viser alle Jarvis' funktioner (ikke kun byggeri), kan søges i og skriver starten på beskeden
+    await page.click("#fnBtn")
+    await page.wait_for_selector("#fnSheet .fn-list")
+    secs = await page.eval_on_selector_all("#fnSheet section .sheet-cat", "els => els.map(e => e.textContent)")
+    for need in ["Mail og beskeder", "Firma og økonomi", "Byggeri", "Web, apps og kode"]:
+        assert need in secs, f"mangler kategori {need}: {secs}"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-0-funktioner.png"))
+    await page.fill("#fnSheet .fn-search", "faktura")
+    visible = await page.eval_on_selector_all("#fnSheet [data-fn]:not(.hidden) b", "els => els.map(e => e.textContent)")
+    assert "Ny faktura" in visible and "U-værdi" not in visible, visible
+    await page.click("#fnSheet [data-fn=invoice_new]")
+    assert await page.input_value("#input") == "Lav en faktura til "
+    await page.fill("#input", "")
+
     async def send(text):
         await page.fill("#input", text)
         await page.evaluate("document.querySelector('#composer').requestSubmit()")
