@@ -1441,6 +1441,9 @@ button.hq-pill { cursor: pointer; }
 .wl-form input, .wl-form select, .wl-form textarea { width: 100%; box-sizing: border-box; }
 .wl-multi { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; } .wl-multi label { color: var(--text); margin: 0; }
 .wl-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* I chatten styrer chatten selv pladsen under sidste svar (= skrivefeltets højde), så siden ikke får ekstra tomrum i bunden */
+main:has(> #chat) { padding-bottom: 0; }
+
 
 /* 4.7 Agent-HQ: puls, tavle og agent-panel */
 .hq-pulse { display: grid; gap: 14px; align-items: center; }
