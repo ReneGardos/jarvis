@@ -1,5 +1,6 @@
 # Changelog
 
+<<<<<<< HEAD
 ## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v133)
 
 Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:
@@ -15,6 +16,15 @@ Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan br
 - Billeder til andet (salgsopstilling, plantegning, "læs teksten") går den almindelige vej som før.
 
 Afprøvet i browser med en test-AI. Ikke afprøvet med den rigtige billed-AI eller på iPhone, så hvor god genkendelsen er, er ikke målt.
+=======
+## Holo-rum, hologram og håndstyring (app v133)
+
+- **Holo-rum (◈ i søgefeltet, eller skriv "holo-rum"):** Forsidens kort svæver i en 3D-ring. Træk for at dreje (med inerti og fang-ind), knib for at zoome, tryk for at hente et kort frem, tryk igen for at åbne det, **swipe op for at kaste det væk** (tages af forsiden med Fortryd). Piletaster og Delete virker også.
+- **Tal eller skriv i rummet:** hold 🎙 og sig fx "vis fakturaer", "fjern vejret", "læg bitcoin på forsiden", "næste", "vis huset i 3D" eller "luk". Alt andet sendes til Jarvis i chatten.
+- **Hologram af tegninger (◈ Hologram på Tegning, eller "vis huset i 3D"):** Bygningen som turkis lys-model med kanter, lysende vinduer/døre og en scanner-ring. Drej med fingeren, knib for at zoome. **Tidslinje (4D):** "Byg op" viser fundament → vægge → tag → vinduer og døre, eller vælg en fase. Mål, areal, vægge og åbninger i hjørnet. Uden tegning vises et eksempelhus.
+- **✋ Hænder (i rummet og hologrammet):** styr med hånden foran kameraet – knib og flyt = drej, to hænder = zoom, hurtigt knib = vælg, åben hånd der svipper op = kast væk/luk. Kører på enheden (MediaPipe); billedet forlader aldrig telefonen/computeren. Første gang hentes ca. 8 MB.
+- Nye moduler `holo-room.js`, `holo-cad.js`, `holo-hands.js`. 6 nye tests (ring, kommandoer, gestus, faser).
+>>>>>>> origin/main
 
 ## Ejendomsmappe, tilbygning og 3D-print (app v132)
 
