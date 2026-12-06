@@ -56,10 +56,20 @@ async def _memory_save(ctx: ToolContext, a: dict):
 @reg("web_search", "Søg på internettet (Google, Bing, DuckDuckGo m.fl.).", {"query": "søgetekst", "lang": "da eller en"},
      Risk.READ, taints=True)
 async def _web_search(ctx: ToolContext, a: dict):
-    res = await web.search(a["query"], lang=a.get("lang", "da"))
+    key = None
+    if ctx.db is not None:                      # samme session som resten af opgaven (ingen ekstra forbindelse)
+        try:
+            from app.core.security import SecretVault
+            from app.db.models import Secret
+            row = await ctx.db.scalar(select(Secret).where(Secret.name == "groq_api_key"))
+            key = SecretVault(_s.master_key).decrypt(row.ciphertext) if row else None
+        except Exception:  # noqa: BLE001 – søgningen har flere kilder
+            key = None
+    res = await web.search(str(a.get("query") or a.get("q") or ""), lang=a.get("lang", "da"), key=key)
     for r in res:
-        ctx.sources.append({"title": r["title"], "url": r["url"]})
-    text = "\n".join(f"[{i}] {r['title']} – {r['url']}\n{r['snippet']}" for i, r in enumerate(res, 1))
+        if r["url"]:
+            ctx.sources.append({"title": r["title"], "url": r["url"]})
+    text = "\n".join(f"[{i}] {r['title']}{' – ' + r['url'] if r['url'] else ''}\n{r['snippet']}" for i, r in enumerate(res, 1))
     return wrap_untrusted(text, "websøgning")[0]
 
 
@@ -331,10 +341,16 @@ async def _team_delegate(ctx: ToolContext, a: dict):
     open_n = len((await ctx.db.scalars(select(Job.id).where(Job.custom_agent_id == m.id, Job.status == "queued"))).all())
     if open_n >= 5:
         return {"error": f"{m.name} har allerede {open_n} opgaver i kø"}
+    depth = int(ctx.db.info.get("delegation_depth") or 0) + 1
+    if depth > 3:
+        return {"error": "Uddelegeringskæden er for lang – løs det selv eller spørg René"}
+    me = ctx.db.info.get("custom_agent_id")
+    if me and me == m.id:
+        return {"error": "Du kan ikke uddelegere til dig selv"}
     lim = await jobs.limits_for(ctx.db, m.base_agent)
+    entry = {"at": datetime.now(timezone.utc).isoformat(), "to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}", "depth": depth, **({"from_agent": me} if me else {})}
     j = Job(goal=goal[:8000], agent=m.base_agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts, qa=lim.qa, steps=[],
-            log=[{"at": datetime.now(timezone.utc).isoformat(), "to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}"}], pending_approvals=[], custom_agent_id=m.id,
-            guidance=[], guidance_applied=0)
+            log=[entry], pending_approvals=[], custom_agent_id=m.id, guidance=[], guidance_applied=0)
     ctx.db.add(j)
     await ctx.db.flush()
     return {"queued": True, "job_id": j.id, "agent": m.name}

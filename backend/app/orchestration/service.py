@@ -20,9 +20,10 @@ from app.orchestration.qa import review
 
 log = logging.getLogger("jarvis.jobs")
 
-# Hårde lofter: serverless-funktioner har maks. 60 s, og ingen agent må køre i ring.
-CAP_STEPS, CAP_TIMEOUT, CAP_ATTEMPTS = 20, 55, 3
-DEFAULT_TIMEOUT, DEFAULT_ATTEMPTS = 45, 2
+# Hårde lofter: ingen agent må køre i ring eller længere end serveren tillader.
+# Tid: et research-trin (websøgning) tager 10-15 s, så 45 s rakte kun til 2-3 trin. Serverens grænse er 300 s pr. kald.
+CAP_STEPS, CAP_TIMEOUT, CAP_ATTEMPTS = 20, 240, 3
+DEFAULT_TIMEOUT, DEFAULT_ATTEMPTS = 210, 2
 
 
 def _default_llm_factory(db: AsyncSession, agent: str):
@@ -190,6 +191,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 work.info["job_id"] = job_id
                 if custom_mode:
                     work.info["mode"] = custom_mode
+                if custom:
+                    work.info["custom_agent_id"] = custom.id
+                    work.info["delegation_depth"] = max([int(x.get("depth") or 0) for x in (r.log or []) if isinstance(x, dict)] or [0])
                 lim = await limits_for(work, r.agent)
                 policy = await load_policy(work)
                 if custom:
@@ -203,6 +207,13 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                     memory_block = await memory_service.context_block(work, r.goal)
                 except Exception as e:  # noqa: BLE001
                     log.info("Hukommelse utilgængelig for job %s: %s", job_id, e)
+                if custom:
+                    try:
+                        from app.services.teamwork import context_block
+                        me = await work.get(CustomAgent, custom.id)
+                        memory_block = (await context_block(work, me) + "\n\n" + memory_block).strip()
+                    except Exception as e:  # noqa: BLE001
+                        log.info("Ingen firma-kontekst for job %s: %s", job_id, e)
                 goal = with_instructions(r.goal, custom_name, custom_instr)
                 # Plan før udførelse + tidligere løsninger (kun første gang – planen gemmes som et trin)
                 plan = next((st.get("plan") for st in r.steps if st.get("kind") == "plan"), None)
@@ -226,6 +237,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                                       memory_block, None,
                                       policy.disabled_tools, max_steps=lim.max_steps, should_stop=should_stop,
                                       on_step=on_step)
+                # Gem alt hvad værktøjerne skrev (uddelegeringer, regninger, tavle …). Før blev kun det gemt, som et
+                # senere audit-kald tilfældigvis committede – den sidste handling i et job kunne gå tabt.
+                await work.commit()
                 return RunOutput(res.text, res.steps, res.pending_approvals)
 
         async def reviewer(goal: str, result: str, steps: list[dict]):
@@ -238,6 +252,12 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
 
         await JobEngine(runner, reviewer, persist, cancel_requested).run(rec, feedback)
         await ctl.refresh(job)
+        if job.custom_agent_id:
+            try:
+                from app.services.teamwork import after_job
+                await after_job(ctl, job)
+            except Exception as e:  # noqa: BLE001 – tavle/rapport må aldrig vælte selve jobbet
+                log.info("Efterbehandling af firma-job %s fejlede: %s", job_id, e)
         if job.status == S.SUCCEEDED and job.result:
             # Husk fremgangsmåden, så lignende opgaver går hurtigere næste gang
             try:

@@ -42,8 +42,11 @@ def make_llm(db: AsyncSession, forced_model: str | None, agent_name: str = ""):
             decision = await registry.route(db, text, forced=forced_model if not json_mode else None,
                                             history_len=len(messages), tier=tier)
             try:
+                from app.llm.base import NATIVE_TOOLS
+                native = NATIVE_TOOLS.get() if decision.spec.provider in ("openai", "openai_compatible") and not json_mode else None
                 res = await registry.chat(db, decision.spec, messages, agent=agent_name, json_mode=json_mode,
-                                          temperature=0.1 if json_mode else 0.4, max_tokens=3000)
+                                          temperature=0.1 if json_mode else 0.4, max_tokens=3000,
+                                          **({"tools": native} if native else {}))
                 return res.text
             except Exception as e:  # noqa: BLE001
                 wait = rate_limit_wait(e)

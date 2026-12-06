@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 
 import httpx
@@ -11,7 +12,109 @@ from app.llm.base import ChatResult, LLMProvider, StreamChunk
 TIMEOUT = httpx.Timeout(300.0, connect=10.0)
 
 
+def clean_messages(messages: list[dict]) -> list[dict]:
+    """Ingen tomme beskeder: Groq/OpenAI/Anthropic afviser dem med 400 (det skete når et svar kom tomt tilbage)."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if not isinstance(c, str):
+            c = "" if c is None else str(c)
+        out.append({"role": m.get("role") or "user", "content": c if c.strip() else "(tomt svar)"})
+    return out
+
+
+def is_reasoning(model: str) -> bool:
+    """Modeller der tænker før de svarer – tænkningen tæller med i max_completion_tokens."""
+    m = (model or "").lower()
+    return "gpt-oss" in m or m.startswith(("o1", "o3", "o4")) or "/o3" in m or "/o4" in m
+
+
+NO_TOOLS_NUDGE = ("Brug ikke indbyggede funktionskald i dette svar. Skal du bruge et værktøj, så svar KUN med JSON-blokken "
+                  "beskrevet ovenfor; ellers svar med almindelig tekst.")
+
+
+def tool_call_text(msg: dict) -> str:
+    """Et indbygget funktionskald oversat til agent-loopets tekstprotokol ({"tool": ..., "args": ...})."""
+    for tc in msg.get("tool_calls") or []:
+        f = tc.get("function") or {}
+        if not f.get("name"):
+            continue
+        try:
+            args = json.loads(f.get("arguments") or "{}") if isinstance(f.get("arguments"), str) else f.get("arguments")
+        except json.JSONDecodeError:
+            args = {}
+        return "```json\n" + json.dumps({"tool": f["name"], "args": args if isinstance(args, dict) else {}},
+                                         ensure_ascii=False) + "\n```"
+    return ""
+
+
+def failed_tool_call(err: dict) -> str:
+    """Groq afviser nogle gyldige forsøg på værktøjskald, men sender forsøget med (failed_generation). Red det."""
+    raw = err.get("failed_generation")
+    if not isinstance(raw, str):
+        return ""
+    m = re.search(r"\{.*\}", raw, re.S)
+    try:
+        d = json.loads(m.group(0)) if m else {}
+    except json.JSONDecodeError:
+        return ""
+    name = d.get("name") or d.get("tool")
+    args = d.get("arguments") or d.get("args") or d.get("parameters") or {}
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except json.JSONDecodeError:
+            args = {}
+    if not isinstance(name, str) or not name:
+        return ""
+    return tool_call_text({"tool_calls": [{"function": {"name": name, "arguments": json.dumps(args)}}]})
+
+
+def is_tool_error(status: int, err: dict) -> bool:
+    """400 fordi modellen kaldte et værktøj forkert – eller kaldte et, selv om ingen var tilbudt."""
+    if status != 400:
+        return False
+    blob = f"{err.get('code', '')} {err.get('type', '')} {err.get('message', '')}".lower()
+    return "tool" in blob or "function" in blob
+
+
+def openai_body(model: str, messages: list[dict], *, temperature=0.4, max_tokens=2048, json_mode=False,
+                effort: str | None = None, stream: bool = False, tools: list | None = None) -> dict:
+    """Byg forespørgslen. Ren funktion (testes). Tænkende modeller får mere plads og lav/middel tænkning,
+    så tænkningen ikke æder hele svaret (gav tomme svar før)."""
+    body = {"model": model, "messages": clean_messages(messages), "max_completion_tokens": max_tokens}
+    if is_reasoning(model):
+        body["max_completion_tokens"] = max(max_tokens, 8000)
+        if "gpt-oss" in model.lower():
+            body["reasoning_effort"] = effort or ("low" if json_mode else "medium")
+            body["temperature"] = temperature
+    else:
+        body["temperature"] = temperature
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    elif tools:
+        body["tools"] = tools
+        body["tool_choice"] = "auto"
+    if stream:
+        body["stream"] = True
+        body["stream_options"] = {"include_usage": True}
+    return body
+
+
+def _raise(r: httpx.Response, model: str) -> None:
+    """429 kastes uændret (så der kan skiftes model); andre fejl får udbyderens egen forklaring med."""
+    if r.status_code == 429 or r.is_success:
+        r.raise_for_status()
+        return
+    try:
+        msg = r.json().get("error", {}).get("message") or r.text
+    except Exception:  # noqa: BLE001
+        msg = r.text
+    raise RuntimeError(f"{model} svarede {r.status_code}: {str(msg)[:300]}")
+
+
 def _split_system(messages: list[dict]) -> tuple[str, list[dict]]:
+    messages = clean_messages(messages)
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     rest = [{"role": m["role"] if m["role"] in ("user", "assistant") else "user", "content": m["content"]}
             for m in messages if m["role"] != "system"]
@@ -102,23 +205,52 @@ class OpenAIProvider(LLMProvider):
             raise RuntimeError(f"Ingen API-nøgle konfigureret for {spec.model}")
         return {"Authorization": f"Bearer {spec.api_key}"}
 
-    async def chat(self, spec, messages, *, temperature=0.4, max_tokens=2048, json_mode=False):
-        body = {"model": spec.model, "messages": messages, "temperature": temperature, "max_completion_tokens": max_tokens}
-        if json_mode:
-            body["response_format"] = {"type": "json_object"}
-        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
-            r = await c.post(self._url(spec), json=body, headers=self._headers(spec))
-            r.raise_for_status()
+    async def chat(self, spec, messages, *, temperature=0.4, max_tokens=2048, json_mode=False, tools=None):
+        """tools: værktøjer i OpenAI-format. Kalder modellen et, returneres det som tekstprotokol-JSON, så
+        agent-loopet er ens for alle udbydere. Modeller som gpt-oss kalder værktøjer "indbygget", uanset hvad
+        prompten siger – uden tools-listen afviste Groq svaret (400: Tool choice is none, but model called a tool)."""
+        effort = None
+        nudge = False
+        tin = tout = 0
+        last = "tomt svar"
+        for _attempt in range(3):
+            msgs = [*messages, {"role": "system", "content": NO_TOOLS_NUDGE}] if nudge else messages
+            body = openai_body(spec.model, msgs, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode,
+                               effort=effort, tools=None if nudge else tools)
+            async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+                r = await c.post(self._url(spec), json=body, headers=self._headers(spec))
+            if r.status_code == 400:
+                try:
+                    err = r.json().get("error") or {}
+                except Exception:  # noqa: BLE001
+                    err = {}
+                if is_tool_error(400, err if isinstance(err, dict) else {}):
+                    saved = failed_tool_call(err) if tools and not nudge else ""
+                    if saved:
+                        return ChatResult(saved, tin, tout, spec.model, self.name)
+                    last = str(err.get("message") or "værktøjskald afvist")[:200]
+                    nudge = True                       # prøv igen uden indbyggede funktionskald
+                    continue
+            _raise(r, spec.model)
             d = r.json()
-        u = d.get("usage", {})
-        return ChatResult(d["choices"][0]["message"]["content"] or "", u.get("prompt_tokens", 0),
-                          u.get("completion_tokens", 0), spec.model, self.name)
+            u = d.get("usage", {})
+            tin += u.get("prompt_tokens", 0)
+            tout += u.get("completion_tokens", 0)
+            msg = (d.get("choices") or [{}])[0].get("message") or {}
+            text = tool_call_text(msg) or msg.get("content") or ""
+            if text.strip():
+                return ChatResult(text, tin, tout, spec.model, self.name)
+            # Tomt svar: typisk brugte modellen hele pladsen på at tænke → prøv igen med mindre tænkning og mere plads
+            effort, max_tokens = "low", max(max_tokens, 8000) * 2
+        raise RuntimeError(f"{spec.model} gav ikke noget brugbart svar ({last})")
 
     async def stream(self, spec, messages, *, temperature=0.4, max_tokens=2048):
-        body = {"model": spec.model, "messages": messages, "temperature": temperature,
-                "max_completion_tokens": max_tokens, "stream": True, "stream_options": {"include_usage": True}}
+        body = openai_body(spec.model, messages, temperature=temperature, max_tokens=max_tokens, stream=True)
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             async with c.stream("POST", self._url(spec), json=body, headers=self._headers(spec)) as r:
+                if not r.is_success and r.status_code != 429:
+                    await r.aread()
+                    _raise(r, spec.model)
                 r.raise_for_status()
                 tin = tout = 0
                 async for line in r.aiter_lines():

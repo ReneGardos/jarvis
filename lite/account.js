@@ -3,6 +3,9 @@
 const TOKEN_KEY = "jarvis_backend_token";
 const URL_KEY = "jarvis_backend_url";
 const USER_KEY = "jarvis_backend_user";
+// Enheden bindes til den første konto, der logger ind på den. Synkroniseringen fletter enhedens data ind i den konto,
+// der er logget ind – så en anden person må aldrig logge ind oven på andres data (det ville kopiere dem over).
+const DEVICE_KEY = "jarvis_device_account";
 
 const ls = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -31,9 +34,16 @@ export const isAdmin = (u = cachedUser()) => !!u && (u.role === "super_admin" ||
 
 function remember(tok, user) {
   if (tok) ls.set(TOKEN_KEY, tok);
-  if (user) ls.set(USER_KEY, JSON.stringify(user));
+  if (user) { ls.set(USER_KEY, JSON.stringify(user)); if (!ls.get(DEVICE_KEY)) ls.set(DEVICE_KEY, String(user.id)); }
 }
-export function forget() { ls.del(TOKEN_KEY); ls.del(USER_KEY); }
+/** Konto-id'et enheden tilhører (null = ingen endnu). */
+export const deviceAccount = () => ls.get(DEVICE_KEY);
+/** Er enheden fri til denne konto? (Ingen ejer endnu, eller samme konto.) Ren funktion – testes i node. */
+export const deviceFreeFor = (userId, bound = deviceAccount()) => !bound || String(bound) === String(userId);
+export function forget() {
+  ls.del(TOKEN_KEY); ls.del(USER_KEY);
+  try { globalThis.dispatchEvent?.(new Event("jarvis:loggedout")); } catch {}
+}
 
 /** Oversætter et fejlsvar til en ærlig, forståelig dansk besked. */
 export function friendlyError(status, body) {
@@ -54,9 +64,13 @@ export class ApiError extends Error {
   constructor(status, body) { super(friendlyError(status, body)); this.status = status; this.body = body; }
 }
 
+// I preview af en udviklingsgren (udviklingsvinduet) må appen kun læse fra serveren – intet sendes, oprettes eller slettes.
+const IN_PREVIEW = (() => { try { return typeof self.__JARVIS_PREVIEW__ === "string"; } catch { return false; } })();
+
 /** Kald serveren. fetchImpl kan udskiftes i tests. */
 export async function api(path, { method = "GET", body, base = backendUrl(), tok = token(), fetchImpl = globalThis.fetch, timeoutMs = 70000 } = {}) {
   if (!base) throw new ApiError(0, { detail: "Ingen server valgt" });
+  if (IN_PREVIEW && method !== "GET") throw new ApiError(423, { detail: "Preview: handlinger på serveren er slået fra her – udgiv ændringen for at bruge dem." });
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (tok) headers.Authorization = "Bearer " + tok;
@@ -78,8 +92,26 @@ export async function api(path, { method = "GET", body, base = backendUrl(), tok
 
 export async function login(email, password, opts = {}) {
   const r = await api("/api/auth/login", { method: "POST", body: { email, password }, tok: null, ...opts });
+  if (!deviceFreeFor(r.user.id)) {
+    // Log den nye session ud igen på serveren – intet gemmes på enheden
+    try { await api("/api/auth/logout", { method: "POST", tok: r.access_token, ...opts }); } catch {}
+    const e = new ApiError(409, { detail: "Denne enhed bruges af en anden konto. Dine data og den andens må ikke blandes." });
+    e.code = "device_owned"; e.user = r.user;
+    throw e;
+  }
   remember(r.access_token, r.user);
   return r.user;
+}
+
+/** Sletter ALT lokalt på enheden (samtaler, minder, opgaver, indstillinger, login) – så en ny person kan bruge den.
+ *  Det, der allerede er synkroniseret, ligger stadig på serveren under den gamle konto. */
+export async function wipeDevice() {
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+    keys.filter((k) => k && k.startsWith("jarvis")).forEach((k) => localStorage.removeItem(k));
+  } catch {}
+  await new Promise((res) => { try { const r = indexedDB.deleteDatabase("jarvis-lite"); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });
 }
 export async function register(email, password, displayName, opts = {}) {
   return api("/api/auth/register", { method: "POST", body: { email, password, display_name: displayName || "" }, tok: null, ...opts });
@@ -92,12 +124,12 @@ export async function health(base = backendUrl()) { return api("/api/health", { 
 export const jobs = {
   list: () => api("/api/jobs"),
   get: (id) => api(`/api/jobs/${id}`),
-  create: (goal, agent, run = true, customAgentId = null) =>
-    api("/api/jobs", { method: "POST", body: { goal, agent, run, ...(customAgentId ? { custom_agent_id: customAgentId } : {}) } }),
+  create: (goal, agent, run = true, customAgentId = null, qa = undefined) =>
+    api("/api/jobs", { method: "POST", body: { goal, agent, run, ...(customAgentId ? { custom_agent_id: customAgentId } : {}), ...(qa === undefined ? {} : { qa }) } }),
   steer: (id, text) => api(`/api/jobs/${id}/steer`, { method: "POST", body: { text } }),
   cancel: (id) => api(`/api/jobs/${id}/cancel`, { method: "POST" }),
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
-  run: (id) => api(`/api/jobs/${id}/run`, { method: "POST" }),
+  run: (id) => api(`/api/jobs/${id}/run`, { method: "POST", timeoutMs: 290000 }),   // en opgave må tage op til ca. 4 min
   resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
   assign: (id, customAgentId) => api(`/api/jobs/${id}/assign`, { method: "POST", body: { custom_agent_id: customAgentId } }),
   forAgent: (customAgentId) => api(`/api/jobs?custom_agent_id=${customAgentId}`),
@@ -151,7 +183,38 @@ export const registry = {
 export const admin = {
   users: (status) => api("/api/admin/users" + (status ? `?status=${encodeURIComponent(status)}` : "")),
   setStatus: (id, status) => api(`/api/admin/users/${id}`, { method: "PATCH", body: { status } }),
+  create: (u) => api("/api/admin/users", { method: "POST", body: u }),
+  update: (id, patch) => api(`/api/admin/users/${id}`, { method: "PATCH", body: patch }),
+  resetPassword: (id, newPassword) => api(`/api/admin/users/${id}/reset-password`, { method: "POST", body: { new_password: newPassword } }),
+  remove: (id) => api(`/api/admin/users/${id}`, { method: "DELETE" }),
+  data: (id) => api(`/api/admin/users/${id}/data`, { timeoutMs: 60000 }),   // kun ejeren; logges og kan ses af brugeren
 };
+/** Hvornår ejeren har set mine data (åbenhed over for brugeren). */
+export const dataAccess = () => api("/api/auth/data-access");
+
+/** Gør en brugers dataeksport læsbar: samlinger fra appen (synkroniseret) + serverens egne tabeller. Ren funktion. */
+export const DATA_LABEL = { conversations: "Samtaler", tasks: "Opgaver", memories: "Minder", knowledge: "Viden", projects: "Kodeprojekter",
+  folders: "Mapper", cadProjects: "Tegninger", runs: "Manager-kørsler", meetings: "Møder", bills: "Regninger", profile: "Profil",
+  "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Firma-opgaver", "business.invoices": "Fakturaer",
+  "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
+export function summarizeUserData(exp) {
+  const d = exp?.data || {};
+  const app = {};
+  for (const doc of d.sync_docs || []) app[doc.collection] = (doc.data || []).filter(Boolean);
+  const server = Object.entries(d).filter(([t, rows]) => t !== "sync_docs" && rows?.length).map(([t, rows]) => ({ table: t, count: rows.length }));
+  const sections = Object.entries(app).filter(([, items]) => items.length)
+    .sort(([a], [b]) => (a === "conversations" ? -1 : b === "conversations" ? 1 : 0))
+    .map(([key, items]) => ({ key, label: DATA_LABEL[key] || key, items }));
+  return { account: exp?.account || {}, sections, server };
+}
+
+/** Midlertidig adgangskode til nye brugere: 16 tegn uden forvekslelige tegn (0/O, 1/l/I), grupperet for at kunne læses op. */
+export function tempPassword(rand = (n) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }) {
+  const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < 16; i++) s += abc[rand(abc.length)];
+  return s.match(/.{4}/g).join("-");
+}
 
 // Kun for platformens ejer (super_admin): modeller og nøgler. Nøgler sendes krypteret til serveren og vises aldrig igen.
 export const platform = {
@@ -173,8 +236,28 @@ export const apps = {
   adopt: (repo) => api("/api/apps/adopt", { method: "POST", body: { repo } }),
 };
 
+// Selvudvikling: Jarvis ændrer sin egen kode på en gren med en pull request. Kald kan tage et par minutter.
+export const selfdev = {
+  list: () => api("/api/selfdev"),
+  start: (instruction, history = [], attachments = []) => api("/api/selfdev/start", { method: "POST", body: { instruction, history, attachments }, ...SLOW }),
+  message: (branch, instruction, attachments = []) => api("/api/selfdev/message", { method: "POST", body: { branch, instruction, attachments }, ...SLOW }),
+  session: (branch) => api(`/api/selfdev/session?branch=${encodeURIComponent(branch)}`),
+  fix: (branch) => api("/api/selfdev/fix", { method: "POST", body: { branch }, ...SLOW }),
+  update: (branch) => api("/api/selfdev/update", { method: "POST", body: { branch } }),
+  undo: (branch) => api("/api/selfdev/undo", { method: "POST", body: { branch } }),
+  merge: (branch, confirm_sensitive = false) => api("/api/selfdev/merge", { method: "POST", body: { branch, confirm_sensitive } }),
+  close: (branch) => api("/api/selfdev/close", { method: "POST", body: { branch } }),
+};
+
+// Jarvis' egen GitHub-app: forbindes med ét tryk fra Udvikling (ingen tokens at kopiere)
+export const github = {
+  start: () => api("/api/github/start", { method: "POST", body: {} }),
+  status: () => api("/api/github/status"),
+  disconnect: () => api("/api/github/disconnect", { method: "POST", body: {} }),
+};
+
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (til Apps og spejderen)", "g"],
+  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
   ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
 ];
 

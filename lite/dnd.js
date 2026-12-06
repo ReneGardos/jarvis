@@ -76,3 +76,62 @@ export function sortable(root, { item, handle, onDrop }) {
   root.addEventListener("pointerdown", down);
   return () => root.removeEventListener("pointerdown", down);
 }
+
+/**
+ * Træk nye elementer ind fra en palet. Et kort tryk kalder onTap(tile); træk over `target()` viser en plads,
+ * og slip kalder onDrop(tile, plads). Virker med mus, finger og pen. Returnerer afmeld.
+ */
+export function paletteDrag(palette, { tile, target, item, onDrop, onTap }) {
+  let st = null;
+  const tg = () => target();
+  function down(e) {
+    const t = e.target.closest(tile);
+    if (!t || !palette.contains(t) || e.button > 0) return;
+    st = { t, x: e.clientX, y: e.clientY, id: e.pointerId, drag: false };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up); window.addEventListener("pointercancel", cancel);
+  }
+  function begin(e) {
+    const r = st.t.getBoundingClientRect();
+    const g = st.t.cloneNode(true);
+    g.classList.add("pal-ghost"); g.removeAttribute("id");
+    Object.assign(g.style, { position: "fixed", left: r.left + "px", top: r.top + "px", width: Math.min(r.width, 240) + "px", zIndex: 90, pointerEvents: "none" });
+    document.body.appendChild(g);
+    const slot = document.createElement("div"); slot.className = "dnd-slot pal-slot"; slot.style.height = "72px";
+    Object.assign(st, { drag: true, ghost: g, slot, dx: Math.min(e.clientX - r.left, 60), dy: e.clientY - r.top });
+    document.body.classList.add("is-dragging");
+    try { navigator.vibrate?.(8); } catch {}
+  }
+  function move(e) {
+    if (!st || e.pointerId !== st.id) return;
+    if (!st.drag) { if (Math.hypot(e.clientX - st.x, e.clientY - st.y) < 7) return; begin(e); }
+    e.preventDefault();
+    st.ghost.style.left = e.clientX - st.dx + "px"; st.ghost.style.top = e.clientY - st.dy + "px";
+    const grid = tg(); if (!grid) return;
+    const area = grid.closest(".studio-body") || grid, rr = area.getBoundingClientRect();
+    const inside = e.clientX >= rr.left && e.clientX <= rr.right && e.clientY >= rr.top && e.clientY <= rr.bottom;
+    if (inside) {
+      const others = [...grid.querySelectorAll(":scope > " + item)];
+      const to = indexAt(others.map((x) => x.getBoundingClientRect()), e.clientX, e.clientY);
+      const ref = others[to];
+      if (ref) { if (ref.previousElementSibling !== st.slot) ref.before(st.slot); } else if (grid.lastElementChild !== st.slot) grid.appendChild(st.slot);
+      grid.classList.add("pal-over"); st.ghost.classList.add("over");
+      if (e.clientY < rr.top + 60) area.scrollTop -= 12; else if (e.clientY > rr.bottom - 60) area.scrollTop += 12;
+    } else { st.slot.remove(); grid.classList.remove("pal-over"); st.ghost.classList.remove("over"); }
+  }
+  function off() { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel); }
+  function cleanup() { st?.ghost?.remove(); st?.slot?.remove(); tg()?.classList.remove("pal-over"); document.body.classList.remove("is-dragging"); }
+  function cancel() { off(); cleanup(); st = null; }
+  function up(e) {
+    if (!st) return;
+    off();
+    const s = st; st = null;
+    if (!s.drag) { if (e.type === "pointerup") onTap?.(s.t); return; }
+    const grid = tg(); let at = -1;
+    if (grid && s.slot.isConnected) at = [...grid.children].filter((x) => x.matches(item) || x === s.slot).indexOf(s.slot);
+    st = s; cleanup(); st = null;
+    if (at >= 0) onDrop(s.t, at);
+  }
+  palette.addEventListener("pointerdown", down);
+  return () => palette.removeEventListener("pointerdown", down);
+}

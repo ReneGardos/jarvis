@@ -4,7 +4,7 @@ import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, friendlyError,
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks,
-  isStale,
+  isStale, PREVIEW,
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
@@ -29,7 +29,7 @@ import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
-import { api as serverApi, cachedUser, isConnected } from "./account.js";
+import { api as serverApi, cachedUser, isConnected, isAdmin as isAdminAcc } from "./account.js";
 
 // ---------------- Synkronisering mellem enheder ----------------
 // Kun ejerens data synkroniseres (ikke lokale familieprofiler), og kun når der er logget ind på serveren.
@@ -55,7 +55,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
-import { renderVoice, stopVoice } from "./voice.js";
+import { renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -72,11 +72,13 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
 function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEach((el) => { if (!el.dataset.painted) { el.innerHTML = ic(el.dataset.ic, el.classList.contains("ic") ? 22 : 24); el.dataset.painted = "1"; } }); }
 let tab = "home";
-export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
+export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} try { stopPlayer(); } catch {} nativeStopSpeaking(); };
+import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
-const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()),
-  company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())) };
+const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
+  company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
+  dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -84,16 +86,30 @@ export function logActivity(kind, key) {
 }
 
 export function go(t) {
-  if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "company", "bills"].includes(t) ? "menu" : t;
+  document.body.dataset.tab = t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
-  RENDER[t]();
+  try {
+    const r = RENDER[t]();
+    if (r && typeof r.catch === "function") r.catch((e) => pageError(t, e));
+  } catch (e) { pageError(t, e); }
+  document.dispatchEvent(new CustomEvent("jarvis-nav", { detail: t }));
   if (t !== "chat") window.scrollTo(0, 0);   // chatten ruller selv ned til det seneste svar
   enterView(t);
+  try { voicePageChanged(); } catch {}
+}
+/** En side der fejler, viser fejlen (i stedet for en tom skærm), så den kan rettes. */
+function pageError(t, e) {
+  console.error("side " + t + ":", e);
+  const v = view(); if (!v) return;
+  const safe = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  v.insertAdjacentHTML("afterbegin", `<div class="warnbox" role="alert"><b>Siden “${safe(t)}” kunne ikke åbne.</b><br><small>${safe(String(e?.message || e).slice(0, 300))}</small>
+    <div style="margin-top:8px"><button class="btn sm" type="button" data-retry-page>Prøv igen</button></div></div>`);
+  v.querySelector("[data-retry-page]")?.addEventListener("click", () => go(t));
 }
 // Glidende sideskift: ny side glider ind fra den retning, du bevæger dig i docken.
 const DOCK_ORDER = ["home", "chat", "voice", "agents"];
@@ -103,9 +119,12 @@ function enterView(t) {
   const a = DOCK_ORDER.indexOf(lastTab), b = DOCK_ORDER.indexOf(t);
   v.dataset.dir = a >= 0 && b >= 0 && b < a ? "back" : "fwd";
   v.classList.remove("vt-enter"); void v.offsetWidth; v.classList.add("vt-enter");
+  // Fjern animationen bagefter: ellers bliver #view "indeholdende blok" for faste elementer (chatfeltet sad skævt)
+  v.addEventListener("animationend", (e) => { if (e.target === v) v.classList.remove("vt-enter"); }, { once: true });
   lastTab = t;
 }
-$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else go(b.dataset.tab); });
+// "Agenter" i docken åbner Agent-HQ (agent-firmaet) for ejeren; de detaljerede visninger (Team, Manager …) ligger derinde
+$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "voice") voiceTap(); else if (b.dataset.tab === "menu") toggleSheet(); else if (b.dataset.tab === "agents") go("company"); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
@@ -158,7 +177,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["company", "bills", "apps", "bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["dev", "company", "bills", "apps", "bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -170,7 +189,7 @@ function askGuided(id) {
 
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -440,7 +459,13 @@ function finishBot(bot, e) {
 }
 
 // Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
-export const VOICE_RULE = "Brugeren TALER med dig, og dit svar bliver læst højt. Svar kort i naturligt talesprog: højst 3-4 sætninger, ingen overskrifter, punktopstillinger, tabeller, emojis eller links. Sig tal og beløb, som man siger dem. Hvis noget kræver en lang forklaring, så giv konklusionen og tilbyd at uddybe. Forstod du ikke, hvad brugeren mente (talegenkendelsen kan høre forkert), så spørg kort ind i stedet for at gætte.";
+export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst højt. Før en rigtig samtale, som en rolig og venlig kollega:
+- Svar kort i naturligt, mundtligt dansk: 1-3 sætninger ad gangen. Ingen overskrifter, punktopstillinger, tabeller, emojis, links eller forkortelser. Sig tal og beløb, som man siger dem.
+- Byg videre på det, I lige har talt om. Gentag ikke brugerens spørgsmål, og begynd ikke hvert svar på samme måde.
+- Hold samtalen i gang: slut som regel med ÉT kort, konkret opfølgende spørgsmål eller et forslag til næste skridt ("Skal jeg lægge den i kalenderen?", "Vil du høre de to andre?"). Spørg ikke, hvis brugeren bare siger tak eller farvel.
+- Mangler du noget for at kunne hjælpe (hvem, hvornår, hvor meget), så spørg om netop det i stedet for at gætte eller holde foredrag.
+- Kræver noget en lang forklaring, så giv konklusionen først og tilbyd at uddybe.
+- Lyder det, brugeren sagde, mærkeligt eller afbrudt (talegenkendelsen kan høre forkert), så sig kort, hvad du forstod, og spørg, om det er rigtigt.`;
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
   const agent = conv.agent || state.settings.agent;
   const history = historyOf(conv);                       // før den nye besked tilføjes
@@ -764,17 +789,33 @@ document.addEventListener("click", (e) => {
   (navigator.clipboard?.writeText(code) || Promise.reject()).then(() => { b.textContent = "Kopieret ✓"; setTimeout(() => (b.textContent = "Kopiér"), 1600); }).catch(() => toast("Kunne ikke kopiere"));
 });
 
+const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
+  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
+    seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
+    search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
+    get: (path) => srvApi(path),
+    post: (path, body) => srvApi(path, { method: "POST", body }), apps: srvApps } });
+
+/**
+ * Talefunktionen: udfør de handlinger i et svar, som er sikre at køre af sig selv (åbn side, find, vis, søg).
+ * Alt, der ændrer eller sender noget, køres IKKE her – det skal godkendes i chatten. Returnerer [{ label, ok, text, pending }].
+ */
+export async function runVoiceActions(answer) {
+  const out = [];
+  for (const a of parseControl(answer).slice(0, 3)) {
+    if (!isAuto(a)) { out.push({ label: CTL[a.tool].label, pending: true, text: describeCtl(a) }); continue; }
+    let r; try { r = await runControl(a, ctlDeps()); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
+    out.push({ label: CTL[a.tool].label, ok: r?.ok !== false, text: String(r?.text || "").slice(0, 600) });
+  }
+  return out;
+}
+
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el) {
   (m._running ||= {})[j] = true;
   let r;
   try {
-    r = await runControl(actions[j], { go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
-      api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
-        seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
-        search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
-        get: (path) => srvApi(path),
-        post: (path, body) => srvApi(path, { method: "POST", body }), apps: srvApps } });
+    r = await runControl(actions[j], ctlDeps());
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -912,7 +953,7 @@ function bubble(m, i, conv) {
     const cp = e.target.closest("[data-copy]");
     if (cp) { const t = stripActions(m.content); (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => { cp.classList.add("on"); toast("Kopieret"); setTimeout(() => cp.classList.remove("on"), 1500); }).catch(() => toast("Kunne ikke kopiere")); }
     if (e.target.closest("[data-fix]")) correct(conv, i);
-    if (e.target.closest("[data-speak]")) speakText(stripActions(m.content));
+    if (e.target.closest("[data-speak]")) sayAloud(stripActions(m.content));
     if (e.target.closest("[data-pdf]")) exportPdf(conv.messages[i - 1]?.content || "", stripActions(m.content));
   });
   return el;
@@ -973,7 +1014,7 @@ function bestVoice(lang2) {
   return cands.slice().sort((a, b) => score(b) - score(a))[0];
 }
 
-export function speakText(text) {
+export function speakText(text, { queue = false } = {}) {
   const clean = text.replace(/[#*_`>|~]/g, "").replace(/\s+/g, " ").trim().slice(0, 3000);
   if (isNative()) {
     // iOS-appen: brug telefonens bedste danske stemme. Returnerer et objekt med onend/onerror som Web Speech.
@@ -986,7 +1027,10 @@ export function speakText(text) {
   u.lang = state.settings.lang === "en" ? "en-GB" : "da-DK";
   const v = bestVoice(lang2); if (v) { u.voice = v; u.lang = v.lang; }
   u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;  // naturligt tempo, ingen skinger robot-pitch
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  // iPhone taber nogle gange en sætning, der sendes lige efter cancel() – så annullér kun hvis noget faktisk tales.
+  // queue = læg i kø efter det, der tales (talefunktionen): cancel() lige før speak() får iPhone til at tabe sætningen.
+  try { if (!queue && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch {}
+  speechSynthesis.speak(u);
   return u;
 }
 
@@ -1057,8 +1101,8 @@ function ics(t) {
     "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
 }
 
-// Påmindelser mens appen er åben
-setInterval(() => {
+// Påmindelser mens appen er åben (ikke i preview af en udviklingsgren – så kommer de ikke dobbelt)
+if (!PREVIEW) setInterval(() => {
   const now = Date.now();
   for (const t of state.tasks) {
     if (!t.done && t.due && !t.reminded && new Date(t.due).getTime() <= now) {
@@ -1205,7 +1249,8 @@ async function renderMore() {
       <div id="mems"></div></div>
     <div class="card"><h3 style="margin-top:0">Stemme</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
-      <label style="margin-top:8px">Oplæsningsstemme (enhedens egne)<select id="voiceSel"></select></label>
+      <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
+      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Jarvis' egen stemme kører på enheden (ingen nøgle, ingen tjeneste) og bruges overalt: i samtaler og når du trykker "læs op" i chatten. Første gang hentes den (ca. 63 MB).</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
@@ -1289,10 +1334,10 @@ async function renderMore() {
   $("#whisper").onchange = (e) => { state.settings.whisper = e.target.value; save("settings"); };
   const fillVoices = () => {
     const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
-    $("#voiceSel").innerHTML = `<option value="">Standard</option>` + vs.map((v) => `<option ${v.name === state.settings.voiceName ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+    $("#voiceSel").innerHTML = voiceOptionsHtml();
   };
   fillVoices(); speechSynthesis.onvoiceschanged = fillVoices;
-  $("#voiceSel").onchange = (e) => { state.settings.voiceName = e.target.value; save("settings"); speakText(state.settings.lang === "da" ? "Hej, jeg er Jarvis." : "Hello, I am Jarvis."); };
+  $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };
 
   // Backup
   $("#exp").onclick = async () => download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");
@@ -1368,9 +1413,9 @@ document.addEventListener("click", (e) => {
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
   try {
-    if ("serviceWorker" in navigator) {
+    if ("serviceWorker" in navigator && !PREVIEW) {
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update(); } catch {} }).catch(() => {});
+      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update()?.catch?.(() => {}); } catch {} }).catch(() => {});
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
@@ -1382,16 +1427,20 @@ document.addEventListener("click", (e) => {
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
+  // Login før brug: uden konto vises kun login-skærmen (ejeren opretter konti under Konto → Brugere)
+  try { const G = await import("./login-gate.js"); if (G.needsLogin()) await G.showLoginGate(); } catch (e) { console.warn("login:", e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
   // Del-menu (Android/Chrome: share_target) og genveje: ?share_text=… → Svar, #reply/#tasks → den side
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve)$/) || [])[1];
+  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|chat|agents|apps|company)$/) || [])[1]
+    || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
   try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { dropTempChats(); } catch {}
-  try { startSync(); } catch (e) { console.warn("sync:", e); }
+  if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
+  else try { startSync(); } catch (e) { console.warn("sync:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
   try {
     installNativeInbox({
@@ -1404,8 +1453,10 @@ document.addEventListener("click", (e) => {
       saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
     }
   } catch (e) { console.warn("native:", e); }
-  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); } }); } catch (e) { console.warn("menu:", e); }
+  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
+  try { const K = await import("./cores.js"); K.initCores({ go, voiceTap }); } catch (e) { console.warn("kerne:", e); }
+  try { const S = await import("./shell.js"); S.initShell({ go, openTool, icon: (n) => ic(n, 18) }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
   initManagerUI({ go });
   initStudio({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));

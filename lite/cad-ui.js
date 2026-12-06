@@ -4,6 +4,7 @@ import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA,
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
+import { applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, thicknessOf } from "./cad-build.js";
 import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -12,71 +13,83 @@ let model = null, view3d = null, editor = null, slowTimer = null;
 function getModel() {
   // Chatten kan have lavet en ny tegning siden sidst – brug altid den gemte
   model = state.settings.cadModel || model || demoHouse();
+  if (!model.build && model.walls?.length) { model = applyBuild(model, {}); state.settings.cadModel = model; save("settings"); }
   return model;
 }
-function setModel(m) { model = m; state.settings.cadModel = m; save("settings"); }
+function setModel(m) {
+  // Bevar den valgte konstruktion, når tegningen laves om (rumliste, AI, demohus)
+  if (m && !m.build && m.walls?.length) m = applyBuild(m, model?.build || state.settings.cadModel?.build || {});
+  model = m; state.settings.cadModel = m; save("settings");
+}
 
 // SCHEMA deles nu fra cad.js (bruges også af projekt-orkestratoren)
 
-export function renderDrawing(host) {
-  host.innerHTML = `<div class="card">
-    <h3 style="margin-top:0">Tegn med ord</h3>
-    <textarea id="cadPrompt" rows="2" placeholder="Fx: Enfamiliehus 10×8 m, 2,6 m til loft, hoveddør og to vinduer mod syd, gavltag 35°, stue, køkken, bad og et værelse"></textarea>
-    <div class="row" style="margin-top:8px"><button class="btn" id="cadGen">Lav tegning</button>
-      <button class="btn sub" id="cadPhoto">📷 Foto → tegning</button>
-      <button class="btn sub" id="cadDemo">Indsæt demohus</button>
-      <button class="btn ghost" id="cadEdit">Redigér mål</button></div>
-    <input type="file" id="cadPhotoFile" accept="image/*" style="display:none">
-    <div id="cadMsg" class="muted" style="margin-top:6px"></div>
-    <div class="row" style="margin-top:12px"><input id="cadEditReq" class="grow" placeholder="Ret med ord: fx 'flyt væggen 40 cm', 'gør 2 m bredere', 'taghældning 35°', 'tilføj et vindue mod syd'" /><button class="btn sub" id="cadEditGo">Ret</button></div>
-    <div id="cadEditMsg" class="muted" style="margin-top:6px"></div>
-  </div>
-  <div class="card">
-    <h3 style="margin-top:0">Byg komplet projekt <span class="badge acc">agenter</span></h3>
-    <p class="muted" style="font-size:12.5px">Beskriv projektet, så kører Jarvis flere trin automatisk: planlægger → tegner → beregner mængder → vejledende budget → kvalitetstjek, og samler det hele.</p>
-    <div class="row"><input id="projReq" class="grow" placeholder="fx 'en garage på 6×6 m med saddeltag, en port og en dør – med materialeliste og budget'" /><button class="btn" id="projGo">Byg projekt</button></div>
-    <div id="projStatus" class="muted" style="margin-top:8px"></div>
-    <div id="cadProject" style="margin-top:8px"></div>
-  </div>
-  <div id="cadRooms"></div>
-  <div id="cadEditor"></div>
-  <div class="card"><div class="row"><b class="grow">2D plantegning</b>
-    <button class="btn sub sm" id="print2d">Print / PDF (A3)</button></div>
-    <div id="planEditor"></div></div>
-  <div class="card"><div class="row"><b class="grow">3D-model</b><span class="muted">træk for at dreje</span></div>
-    <div id="view3d" style="width:100%;height:360px;border-radius:10px;overflow:hidden;background:#0f1218"></div></div>
-  <div class="card"><h3 style="margin-top:0">Facader</h3>
-    <div id="cadFacades" class="grid2"></div>
-    <div class="row" style="margin-top:8px"><button class="btn sub" data-fac="south">⬇ Syd</button><button class="btn sub" data-fac="north">⬇ Nord</button><button class="btn sub" data-fac="east">⬇ Øst</button><button class="btn sub" data-fac="west">⬇ Vest</button></div>
-    <p class="muted" style="font-size:12px">Facaderne er genereret ud fra modellen (silhuet + åbninger). Hent hver som DXF til AutoCAD/BricsCAD/Revit.</p></div>
-  <div class="card"><div class="row"><b class="grow">Snit</b>
-    <button class="btn sub sm" id="secAxis">Vend snit</button><button class="btn sub sm" data-sec="1">⬇ DXF</button></div>
-    <div id="cadSection" style="margin-top:6px"></div>
-    <p class="muted" style="font-size:12px">Lodret snit gennem bygningen med væg- og taghøjder. "Vend snit" skifter retning (på langs/på tværs).</p></div>
-  <div id="cadCheck"></div>
-  <div class="card"><h3 style="margin-top:0">Eksportér til CAD</h3>
-    <div class="grid2">
-      <button class="btn sub" data-exp="dxf2">⬇ Plan (DXF 2D)</button>
-      <button class="btn sub" data-exp="dxf3">⬇ 3D (DXF)</button>
-      <button class="btn sub" data-exp="ifc">⬇ IFC4 (Revit/BricsCAD BIM)</button>
-      <button class="btn sub" data-exp="obj">⬇ OBJ (3D generelt)</button>
-      <button class="btn sub" data-exp="stl">⬇ STL (3D-print)</button>
-      <button class="btn sub" data-exp="gltf">⬇ glTF (web, Blender, SketchUp)</button>
-      <button class="btn sub" data-exp="mat">⬇ Materialeliste (CSV)</button>
-    </div>
-    <p class="muted" style="font-size:12px">DXF og IFC importeres i AutoCAD, Revit, BricsCAD og ArchiCAD. Modellen er et præcist udgangspunkt – kontrollér mål, bærende konstruktioner og BR18-krav før projektering.</p></div>`;
+let pane = "plan";
+const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["build", "Konstruktion"], ["facader", "Facader"], ["rum", "Rum"], ["eksport", "Eksport"]];
 
-  $("#cadDemo").onclick = () => { setModel(demoHouse()); refresh(); toast("Demohus indsat"); };
-  $("#cadEdit").onclick = toggleEditor;
-  $("#cadGen").onclick = aiGenerate;
-  $("#cadPhoto").onclick = () => $("#cadPhotoFile").click();
+export function renderDrawing(host) {
+  host.innerHTML = `<div class="cad-app">
+    <form class="cad-ask" id="cadAsk" autocomplete="off">
+      <input id="cadPrompt" placeholder="Beskriv et hus – eller ret tegningen: “flyt køkkenet mod syd”, “taghældning 40°”" aria-label="Tegn eller ret med ord"/>
+      <button class="btn sm" id="cadGen" type="submit">Tegn</button>
+      <button class="btn sub sm" id="cadEditGo" type="button">Ret</button>
+      <details class="cad-more"><summary aria-label="Flere muligheder">•••</summary><div class="cad-menu">
+        <button type="button" id="cadNew">Ny tom tegning</button>
+        <button type="button" id="cadDemo">Indsæt demohus</button>
+        <button type="button" id="cadPhoto">Foto af skitse → tegning</button>
+        <button type="button" id="cadEdit">Skalér mål og tag</button>
+        <button type="button" id="cadProjOpen">Byg komplet projekt (agenter)</button>
+      </div></details>
+    </form>
+    <input type="file" id="cadPhotoFile" accept="image/*" style="display:none">
+    <div id="cadMsg" class="cad-msg muted" aria-live="polite"></div>
+    <div id="cadEditor"></div>
+    <div id="cadProjBox" hidden><div class="card"><div class="row"><input id="projReq" class="grow" placeholder="fx 'garage 6×6 m med saddeltag, port og dør – med materialeliste og budget'" /><button class="btn sm" id="projGo">Byg projekt</button></div>
+      <div id="projStatus" class="muted" style="margin-top:8px"></div><div id="cadProject" style="margin-top:8px"></div></div></div>
+    <nav class="cad-tabs" role="tablist">${PANES.map(([k, l]) => `<button role="tab" data-pane="${k}" aria-selected="${k === pane}">${l}</button>`).join("")}</nav>
+    <section class="cad-pane" data-p="plan"><div id="planEditor"></div><div id="cadKpi" class="cad-kpi"></div></section>
+    <section class="cad-pane" data-p="3d"><div class="v3d" id="v3dWrap">
+        <div id="view3d" class="v3d-canvas"></div>
+        <div class="v3d-bar">
+          <button data-v="iso" type="button">3D</button><button data-v="top" type="button">Top</button><button data-v="front" type="button">Syd</button><button data-v="side" type="button">Øst</button>
+          <button data-v="roof" type="button" aria-pressed="true">Tag</button><button data-v="full" type="button">Fuld</button>
+          <label class="v3d-cut">Snit <input id="v3dCut" type="range" min="0" max="100" value="100" aria-label="Snithøjde"></label>
+        </div></div>
+      <p class="muted cad-note">Drej med én finger, zoom med to (eller hjulet), panorér med to fingre eller højreklik. "Snit" skærer bygningen vandret, så du kan se ind.</p></section>
+    <section class="cad-pane" data-p="snit"><div class="row cad-row"><b class="grow">Detaljesnit på tværs af rygningen</b>
+        <button class="btn sub sm" id="secSvg" type="button">⬇ SVG</button><button class="btn sub sm" data-sec="1" type="button">⬇ DXF</button><button class="btn sub sm" id="secPrint" type="button">Print</button></div>
+      <div id="cadSection" class="cad-sheet"></div></section>
+    <section class="cad-pane" data-p="build"><div id="cadBuild"></div></section>
+    <section class="cad-pane" data-p="facader"><div id="cadFacades" class="grid2"></div>
+      <div class="row" style="margin-top:8px"><button class="btn sub sm" data-fac="south">⬇ Syd</button><button class="btn sub sm" data-fac="north">⬇ Nord</button><button class="btn sub sm" data-fac="east">⬇ Øst</button><button class="btn sub sm" data-fac="west">⬇ Vest</button></div></section>
+    <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
+    <section class="cad-pane" data-p="eksport"><div class="card"><h3 style="margin-top:0">Eksportér</h3>
+      <div class="grid2">
+        <button class="btn sub" data-exp="dxf2">⬇ Plan (DXF 2D)</button><button class="btn sub" data-exp="dxf3">⬇ 3D (DXF)</button>
+        <button class="btn sub" data-exp="ifc">⬇ IFC4 (Revit/ArchiCAD)</button><button class="btn sub" data-exp="gltf">⬇ glTF (Blender, SketchUp)</button>
+        <button class="btn sub" data-exp="obj">⬇ OBJ</button><button class="btn sub" data-exp="stl">⬇ STL (3D-print)</button>
+        <button class="btn sub" data-exp="mat">⬇ Materialeliste (CSV)</button><button class="btn sub" id="print2d" type="button">Print plan (A3)</button>
+      </div>
+      <p class="muted" style="font-size:12px">DXF og IFC åbnes i AutoCAD, Revit, BricsCAD og ArchiCAD. Kontrollér mål, bærende konstruktioner og BR18 før projektering.</p></div>
+      <div id="cadCheck"></div></section>
+  </div>`;
+
+  $("#cadAsk").onsubmit = (e) => { e.preventDefault(); aiGenerate(); };
+  $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
+  $("#cadNew").onclick = () => { closeMenu(); setModel({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 500 }, walls: [], labels: [], build: getModel().build }); refresh(); setPane("plan"); toast("Tom tegning – vælg Ydervæg eller Rektangel og tegn"); };
+  $("#cadEdit").onclick = () => { closeMenu(); toggleEditor(); };
+  $("#cadPhoto").onclick = () => { closeMenu(); $("#cadPhotoFile").click(); };
+  $("#cadProjOpen").onclick = () => { closeMenu(); $("#cadProjBox").hidden = !$("#cadProjBox").hidden; };
   $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) photoToCad(f); e.target.value = ""; };
   $("#cadEditGo").onclick = aiEdit;
   $("#projGo").onclick = runProject;
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
-  $("#cadEditReq").addEventListener("keydown", (e) => { if (e.key === "Enter") aiEdit(); });
   $("#print2d").onclick = () => printPlan(getModel());
-  $("#secAxis").onclick = () => { secAxis = (secAxis === "x") ? "y" : (secAxis === "y") ? "x" : (section(getModel()).axis === "x" ? "y" : "x"); renderSection(getModel()); };
+  $("#secSvg").onclick = () => download("snit.svg", detailSectionSVG(getModel()), "image/svg+xml");
+  $("#secPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Snit</title><style>@page{size:A3 landscape;margin:10mm}body{margin:0}svg{width:100%;height:auto}</style>${detailSectionSVG(getModel())}`); w.document.close(); setTimeout(() => w.print(), 300); };
+  host.querySelectorAll("[data-pane]").forEach((b) => (b.onclick = () => setPane(b.dataset.pane)));
+  host.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => view3d?.action(b.dataset.v, b)));
+  $("#v3dCut").oninput = (e) => view3d?.cut(+e.target.value / 100);
   host.addEventListener("click", (e) => {
     const fb = e.target.closest("[data-fac]");
     if (fb) { try { download("facade-" + fb.dataset.fac + ".dxf", facadeDXF(getModel(), fb.dataset.fac), "image/vnd.dxf"); toast("Facade hentet ✓"); } catch (err) { toast("⚠️ " + err.message); } return; }
@@ -91,12 +104,54 @@ export function renderDrawing(host) {
       if (b.dataset.exp === "obj") download(name + ".obj", toOBJ(m), "text/plain");
       if (b.dataset.exp === "stl") download(name + ".stl", toSTL(m), "model/stl");
       if (b.dataset.exp === "gltf") download(name + ".gltf", toGLTF(m), "model/gltf+json");
-      if (b.dataset.exp === "mat") { const q = estimate(m); const rows = [["Post", "Mængde", "Enhed"], ["Gulvareal", q.footprintArea, "m2"], ["Tagareal", q.roofArea, "m2"], ["Ydervaeg netto", q.extWallArea, "m2"], ["Indervaeg netto", q.intWallArea, "m2"], ["Omkreds ydervaeg", q.perimeter, "m"], ["Vaegvolumen", q.wallVolume, "m3"], ["Slabareal", q.slabArea, "m2"], ["Vinduer", q.windows, "stk"], ["Vinduesareal", q.windowArea, "m2"], ["Dore", q.doors, "stk"], ["Dorareal", q.doorArea, "m2"]]; download(name + "-materialeliste.csv", rows.map((r) => r.join(";")).join("\n"), "text/csv"); }
+      if (b.dataset.exp === "mat") { const q = estimate(m); const rows = [["Post", "Mængde", "Enhed"], ["Gulvareal", q.footprintArea, "m2"], ["Tagareal", q.roofArea, "m2"], ["Ydervaeg netto", q.extWallArea, "m2"], ["Indervaeg netto", q.intWallArea, "m2"], ["Omkreds ydervaeg", q.perimeter, "m"], ["Vaegvolumen", q.wallVolume, "m3"], ["Slabareal", q.slabArea, "m2"], ["Vinduer", q.windows, "stk"], ["Vinduesareal", q.windowArea, "m2"], ["Dore", q.doors, "stk"], ["Dorareal", q.doorArea, "m2"],
+        ...buildSummary(m.build).filter((x) => x.part !== "int").map((x) => [`Isolering ${x.part === "ext" ? "ydervaeg" : x.part === "roof" ? "tag/loft" : "gulv"}`, x.isolering, "mm"])]; download(name + "-materialeliste.csv", rows.map((r) => r.join(";")).join("\n"), "text/csv"); }
       toast("Fil hentet ✓");
     } catch (err) { toast("⚠️ " + err.message); }
   });
   editor = mountPlanEditor($("#planEditor"), { get: getModel, set: (m) => { setModel(m); refresh(true); } });
+  setPane(pane, true);
   refresh();
+}
+const closeMenu = () => { const d = document.querySelector(".cad-more"); if (d) d.open = false; };
+
+function setPane(p, silent = false) {
+  pane = p;
+  document.querySelectorAll(".cad-tabs [data-pane]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.pane === p)));
+  document.querySelectorAll(".cad-pane").forEach((s) => (s.hidden = s.dataset.p !== p));
+  if (p === "plan") editor?.fit();
+  if (!silent) renderPane(getModel());
+}
+function renderPane(m) {
+  if (pane === "3d") draw3d(m);
+  else if (pane === "snit") renderSection(m);
+  else if (pane === "build") renderBuild(m);
+  else if (pane === "facader") renderFacades(m);
+  else if (pane === "rum") { renderRooms(m); const e = $("#cadRoomsEmpty"); if (e) e.textContent = m.program?.rum?.length ? "" : "Rumlisten findes for tegninger lavet ud fra rum (fx fra chatten). Håndtegnede planer redigeres under Plan."; }
+}
+
+// ---------------- Konstruktion: opbygning, isolering og U-værdier ----------------
+const PART_NAME = { ext: "Ydervæg", roof: "Tag og loft", floor: "Gulv (terrændæk)", int: "Indervæg" };
+function renderBuild(m) {
+  const host = $("#cadBuild"); if (!host) return;
+  const sum = buildSummary(m.build);
+  const dk = (v, d = 0) => Number(v).toFixed(d).replace(".", ",");
+  host.innerHTML = sum.map((x) => {
+    const main = x.layers.find((l) => l.ins);
+    return `<div class="card cad-build" data-part="${x.part}">
+      <div class="row"><b class="grow">${PART_NAME[x.part]}</b>${x.krav ? `<span class="badge ${x.ok ? "ok" : "bad"}">U ${dk(x.U, 3)} ${x.ok ? "≤" : ">"} ${dk(x.krav, 2)}</span>` : `<span class="badge">U ${dk(x.U, 2)}</span>`}</div>
+      <select data-c="${x.part}" aria-label="Opbygning">${Object.entries(CONSTRUCTIONS[x.part]).map(([k, c]) => `<option value="${k}" ${m.build?.[x.part] === k ? "selected" : ""}>${c.navn}</option>`).join("")}</select>
+      ${main ? `<label class="cad-ins">Isolering <b>${main.d} mm</b><input type="range" data-ins="${x.part}" min="${x.part === "int" ? 45 : 50}" max="${x.part === "roof" ? 600 : x.part === "int" ? 145 : 450}" step="5" value="${main.d}"></label>` : ""}
+      <div class="cad-layers">${x.layers.map((l) => `<div class="cad-layer k-${l.kind}"><span class="sw"></span><span class="grow">${esc(l.navn)}</span><span class="mm">${l.d < 1 ? "–" : dk(l.d)} mm</span></div>`).join("")}
+        <div class="cad-layer tot"><span class="sw"></span><span class="grow">I alt</span><span class="mm">${dk(x.tykkelse)} mm</span></div></div>
+    </div>`;
+  }).join("") + `<p class="muted cad-note">U-værdier regnes efter DS/EN ISO 6946 (forenklet; træandel vægtet, lag uden for ventileret hulrum tæller ikke). Krav: BR18 bilag 2, tabel 1 (mindstekrav for nybyggeri). Energirammen kræver typisk bedre værdier. Ydervæggenes tykkelse i planen følger opbygningen.</p>`;
+  const apply = (b) => { setModel(applyBuild(getModel(), b)); refresh(); renderBuild(getModel()); };
+  host.querySelectorAll("[data-c]").forEach((sel) => (sel.onchange = () => { const ins = { ...(getModel().build?.ins || {}) }; delete ins[sel.dataset.c]; apply({ [sel.dataset.c]: sel.value, ins }); }));
+  host.querySelectorAll("[data-ins]").forEach((r) => {
+    r.oninput = () => { r.closest("label").querySelector("b").textContent = r.value + " mm"; };
+    r.onchange = () => apply({ ins: { ...(getModel().build?.ins || {}), [r.dataset.ins]: +r.value } });
+  });
 }
 
 const FAC_NAME = { south: "Syd", north: "Nord", east: "Øst", west: "Vest" };
@@ -142,8 +197,9 @@ function sectionSVG(s) {
 }
 function renderSection(m) {
   const host = $("#cadSection"); if (!host) return;
-  try { host.innerHTML = sectionSVG(section(m, secAxis)); }
-  catch { host.innerHTML = `<div class="muted">Snit kunne ikke tegnes for denne model.</div>`; }
+  if (!m.walls?.length) { host.innerHTML = `<div class="muted">Tegn mindst fire ydervægge for at få et snit.</div>`; return; }
+  try { host.innerHTML = detailSectionSVG(m); }
+  catch (e) { try { host.innerHTML = sectionSVG(section(m, secAxis)); } catch { host.innerHTML = `<div class="muted">Snit kunne ikke tegnes for denne model.</div>`; } }
 }
 
 /** Rumliste + plantegning med møbler for tegninger lavet ud fra rum (planmotoren). */
@@ -192,29 +248,29 @@ function renderRooms(m) {
 
 function refresh(fromEditor = false) {
   const m = getModel();
-  renderRooms(m);
   const v = validateModel(m);
   if (!fromEditor && editor) editor.external(m);
-  drawPlan(m);
-  // 3D, facader og snit er tunge: saml hurtige redigeringer til én opdatering
+  // Den aktive fane tegnes; tunge visninger samles efter hurtige redigeringer
   clearTimeout(slowTimer);
-  slowTimer = setTimeout(() => { const cur = getModel(); draw3d(cur); renderFacades(cur); renderSection(cur); }, fromEditor ? 350 : 0);
-  const b = bounds(m);
-  const area = Math.round((b.w / 1000) * (b.d / 1000));
-  const q = estimate(m);
-  $("#cadCheck").innerHTML = `<div class="card"><h3 style="margin-top:0">Tjek</h3>
-    <div>Ydermål ca. <b>${(b.w / 1000).toFixed(2)} × ${(b.d / 1000).toFixed(2)} m</b> · bruttoareal ca. ${area} m² · ${m.walls.length} vægge · ${m.walls.reduce((s, w) => s + (w.openings?.length || 0), 0)} åbninger</div>
+  slowTimer = setTimeout(() => renderPane(getModel()), fromEditor ? 300 : 0);
+  if (!m.walls?.length) { $("#cadKpi").innerHTML = ""; $("#cadCheck").innerHTML = ""; return; }
+  const b = bounds(m), q = estimate(m), t = (m.walls.find((w) => w.type !== "int")?.thickness || 0);
+  const ow = (b.w + t) / 1000, od = (b.d + t) / 1000, dk = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
+  const bs = m.build ? buildSummary(m.build) : [];
+  const u = (p) => bs.find((x) => x.part === p);
+  $("#cadKpi").innerHTML = `<div><span>Ydermål</span><b>${dk(ow, 2)} × ${dk(od, 2)} m</b></div><div><span>Bebygget</span><b>${dk(ow * od)} m²</b></div>
+    <div><span>Vinduer/døre</span><b>${q.windows} / ${q.doors}</b></div>${u("ext") ? `<div><span>Isolering væg/loft</span><b>${u("ext").isolering} / ${u("roof").isolering} mm</b></div>` : ""}
+    ${v.errors.length || v.warnings.length ? `<div class="warn"><span>Tjek</span><b>${v.errors.length + v.warnings.length} bemærkning(er)</b></div>` : ""}`;
+  $("#cadCheck").innerHTML = `<div class="card"><h3 style="margin-top:0">Mængder og tjek</h3>
     ${v.errors.map((e) => `<div class="badge bad" style="display:block;margin-top:6px;white-space:normal">✕ ${esc(e)}</div>`).join("")}
     ${v.warnings.map((w) => `<div class="badge warn" style="display:block;margin-top:6px;white-space:normal">⚠ ${esc(w)}</div>`).join("")}
-    ${v.ok && !v.warnings.length ? `<div class="badge ok" style="margin-top:6px">Geometrien er gyldig</div>` : ""}
-    <h3 style="margin:14px 0 6px">Mængder (beregnet)</h3>
-    <div class="grid2" style="font-size:13px">
+    <div class="grid2" style="font-size:13px;margin-top:8px">
       <div>Gulvareal: <b>${q.footprintArea} m²</b></div><div>Tagareal: <b>${q.roofArea} m²</b></div>
       <div>Ydervæg (netto): <b>${q.extWallArea} m²</b></div><div>Indervæg (netto): <b>${q.intWallArea} m²</b></div>
       <div>Omkreds (ydervæg): <b>${q.perimeter} m</b></div><div>Vægvolumen: <b>${q.wallVolume} m³</b></div>
       <div>Vinduer: <b>${q.windows}</b> (${q.windowArea} m²)</div><div>Døre: <b>${q.doors}</b> (${q.doorArea} m²)</div>
     </div>
-    <p class="muted" style="font-size:12px;margin-top:8px">Mængder er beregnet deterministisk ud fra geometrien – et udgangspunkt til tilbud/indkøb. Kontrollér bærende konstruktioner, spær og BR18-krav før projektering. Brug beregnerne (U-værdi, dagslys, ventilation) til at eftervise BR18.</p></div>`;
+    <p class="muted" style="font-size:12px;margin-top:8px">Mængder er beregnet ud fra geometrien – et udgangspunkt til tilbud og indkøb.</p></div>`;
 }
 
 // ---------------- AI → model ----------------
@@ -300,10 +356,10 @@ async function photoToCad(file) {
 
 // ---------------- AI: redigér modellen med ord ----------------
 async function aiEdit() {
-  const instruction = $("#cadEditReq").value.trim();
+  const instruction = $("#cadPrompt").value.trim();
   if (!instruction) return;
   if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
-  $("#cadEditMsg").textContent = "Retter…";
+  $("#cadMsg").textContent = "Retter…";
   const cur = getModel();
   if (cur.program?.rum?.length) {
     // Rumbaseret tegning: AI'en retter kun rumlisten – planen tegnes om af motoren
@@ -312,8 +368,8 @@ async function aiEdit() {
       const np = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
       if (!np.rum?.length) throw new Error("Ændringen gav ingen rum – prøv en mere præcis formulering");
       setModel(programToModel(normalizeProgram(np))); refresh();
-      $("#cadEditReq").value = ""; $("#cadEditMsg").textContent = "✓ Ændring udført.";
-    } catch (e) { $("#cadEditMsg").textContent = "⚠️ " + e.message; }
+      $("#cadPrompt").value = ""; $("#cadMsg").textContent = "✓ Ændring udført.";
+    } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
     return;
   }
   const sys = `${SCHEMA}\n\nDu redigerer en EKSISTERENDE model. Her er den nuværende model som JSON:\n${JSON.stringify(cur)}\n\nUdfør brugerens ændring og returnér KUN den KOMPLETTE opdaterede model som JSON i samme skema. Bevar alt der ikke skal ændres (vægge, åbninger, labels). Flyt/skalér i millimeter.`;
@@ -324,9 +380,9 @@ async function aiEdit() {
     m.wallHeight ||= cur.wallHeight || 2600; m.slab ??= cur.slab ?? true;
     const v = validateModel(m);
     setModel(m); refresh();
-    $("#cadEditReq").value = "";
-    $("#cadEditMsg").textContent = v.ok ? "✓ Ændring udført." : "Ændring udført – tjek fejlene nedenfor.";
-  } catch (e) { $("#cadEditMsg").textContent = "⚠️ " + e.message; }
+    $("#cadPrompt").value = "";
+    $("#cadMsg").textContent = v.ok ? "✓ Ændring udført." : "Ændring udført – tjek fejlene nedenfor.";
+  } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
 }
 
 // ---------------- Byg komplet projekt (orkestrering) ----------------
@@ -483,47 +539,144 @@ function printPlan(m) {
 }
 
 // ---------------- 3D (three.js) ----------------
+// Materialer følger konstruktionen (tegl, træ, puds), glas i vinduerne, skygger, kanter, snit-skive og egen
+// bane-styring med touch: én finger drejer, to fingre zoomer og panorerer.
+const MAT = { hulmur: 0xb85a3e, letbeton: 0xeeeae2, traeskelet: 0x9a7a55, int: 0xf2f0ec, roofTile: 0x5a524e, roofFlat: 0x3a3f47, slab: 0xc9c6be, ground: 0xc8d4bb };
 async function draw3d(m) {
   const host = $("#view3d");
   if (!host) return;
+  if (!m.walls?.length) { host.innerHTML = `<div class="empty">Ingen vægge endnu.</div>`; return; }
   let THREE;
   try { THREE = await import(THREE_URL); } catch { host.innerHTML = `<div class="empty">3D kræver internet første gang.</div>`; return; }
-  const { vertices: V, faces: F, groups, bounds: b } = mesh3d(m);
-  // Frigiv forrige visning: browsere tillader kun ~16 WebGL-kontekster ad gangen
   if (view3d) { try { view3d.cleanup?.(); view3d.renderer.dispose(); view3d.renderer.forceContextLoss?.(); } catch {} view3d = null; }
   host.innerHTML = "";
-  const w = host.clientWidth, h = 360;
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f1218);
-  const cam = new THREE.PerspectiveCamera(45, w / h, 100, 200000);
-  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, R = Math.max(b.w, b.d);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(w, h); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const W = host.clientWidth || 600, H = host.clientHeight || 420;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(W, H);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.localClippingEnabled = true;
+  if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   host.appendChild(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.1));
-  const dir = new THREE.DirectionalLight(0xffffff, 1.2); dir.position.set(1, 2, 1.5); scene.add(dir);
-  const colors = { wall: 0xcdd6e3, slab: 0x9aa3b2, roof: 0xb5654a, default: 0xcccccc };
-  // three bruger Y op; vores model har Z op → map (x, z, -y)
-  for (const [g, idxs] of Object.entries(groups)) {
-    const geom = new THREE.BufferGeometry(); const pos = [];
-    for (const fi of idxs) {
-      const p = F[fi].v.map((i) => V[i]);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xe6edf4); scene.fog = new THREE.Fog(0xe6edf4, 80000, 220000);
+  const b = bounds(m), cx = (b.minX + b.maxX) / 2, cz = -(b.minY + b.maxY) / 2, R = Math.max(b.w, b.d, 4000);
+  const cam = new THREE.PerspectiveCamera(40, W / H, 50, 400000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa38a, 1.7));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+  sun.position.set(cx + R * 0.9, R * 1.7, cz + R * 1.3); sun.target.position.set(cx, 0, cz); scene.add(sun, sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -R * 1.5, right: R * 1.5, top: R * 1.5, bottom: -R * 1.5, near: 100, far: R * 6 }); sun.shadow.bias = -0.0005;
+  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e9);
+  const toGeom = (mesh, group) => {
+    const pos = [];
+    for (const fi of mesh.groups[group] || []) {
+      const p = mesh.faces[fi].v.map((i) => mesh.vertices[i]);
       const tri = (a, c, d) => { for (const q of [a, c, d]) pos.push(q[0], q[2], -q[1]); };
-      tri(p[0], p[1], p[2]); if (p.length === 4) tri(p[0], p[2], p[3]);
+      tri(p[0], p[1], p[2]); if (p.length === 4 && p[2] !== p[3]) tri(p[0], p[2], p[3]);
     }
-    geom.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geom.computeVertexNormals();
-    scene.add(new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color: colors[g] || colors.default, side: THREE.DoubleSide, roughness: 0.85, flatShading: true })));
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+  };
+  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, clippingPlanes: [clip], ...o });
+  const addMesh = (geom, material, edges = true) => {
+    const mesh = new THREE.Mesh(geom, material); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+    if (edges) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), new THREE.LineBasicMaterial({ color: 0x1d2026, transparent: true, opacity: 0.35, clippingPlanes: [clip] })); scene.add(e); return [mesh, e]; }
+    return [mesh];
+  };
+  const ext = m.walls.filter((w) => w.type !== "int"), int = m.walls.filter((w) => w.type === "int");
+  const meshExt = mesh3d({ ...m, walls: ext.length ? ext : m.walls });
+  const meshInt = int.length ? mesh3d({ ...m, walls: int, slab: false }) : null;
+  const facade = MAT[m.build?.ext] ?? MAT.hulmur, flat = !m.roof || m.roof.type === "flat";
+  addMesh(toGeom(meshExt, "wall"), mat(facade, { roughness: 0.95 }));
+  if (meshInt) addMesh(toGeom(meshInt, "wall"), mat(MAT.int));
+  addMesh(toGeom(meshExt, "slab"), mat(MAT.slab), false);
+  const roofParts = addMesh(toGeom(meshExt, "roof"), mat(flat ? MAT.roofFlat : MAT.roofTile, { roughness: 0.8 }));
+  // Gavltrekanter (væggen op under taget) for sadel- og pulttag
+  const rf = m.roof || {}, t2 = (ext[0]?.thickness || 300) / 2, H0 = m.wallHeight || 2600, tanP = Math.tan(((rf.pitch ?? 30) * Math.PI) / 180);
+  const ridgeX = rf.ridgeAxis === "x" || (!rf.ridgeAxis && b.w >= b.d), gpos = [];
+  const tri = (a, c, d) => { for (const q of [a, c, d]) gpos.push(q[0], q[2], -q[1]); };
+  if (rf.type === "gable" || !rf.type) {
+    const oh = rf.overhang ?? 400, e = Math.max(0, tanP * (oh - t2));
+    const gable = (P0, P1, apex) => { const [a, c] = [P0, P1], a2 = [a[0], a[1], H0 + e], c2 = [c[0], c[1], H0 + e]; tri(a, c, c2); tri(a, c2, a2); tri(a2, c2, apex); };
+    if (ridgeX) { const yc = (b.minY + b.maxY) / 2, zr = H0 + tanP * (b.d / 2 + oh);
+      for (const x of [b.minX - t2, b.maxX + t2]) gable([x, b.minY - t2, H0], [x, b.maxY + t2, H0], [x, yc, zr]); }
+    else { const xc = (b.minX + b.maxX) / 2, zr = H0 + tanP * (b.w / 2 + oh);
+      for (const y of [b.minY - t2, b.maxY + t2]) gable([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [xc, y, zr]); }
+  } else if (rf.type === "mono" || rf.type === "shed") {
+    const oh = rf.overhang ?? 400;
+    if (ridgeX) { const span = b.d + 2 * oh, hi = H0 + tanP * span; for (const x of [b.minX - t2, b.maxX + t2]) tri([x, b.minY - t2, H0], [x, b.maxY + t2, H0], [x, b.maxY + t2, H0 + tanP * (b.d + oh + t2)]); void hi; }
+    else { for (const y of [b.minY - t2, b.maxY + t2]) tri([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [b.maxX + t2, y, H0 + tanP * (b.w + (rf.overhang ?? 400) + t2)]); }
   }
-  // enkel bane-kontrol (drag)
-  let az = -0.7, el = 0.5, dist = R * 1.8, drag = false, px = 0, py = 0;
-  const update = () => { cam.position.set(cx + Math.cos(az) * Math.cos(el) * dist, Math.sin(el) * dist + m.wallHeight, -cy + Math.sin(az) * Math.cos(el) * dist); cam.lookAt(cx, m.wallHeight / 2, -cy); renderer.render(scene, cam); };
-  renderer.domElement.addEventListener("pointerdown", (e) => { drag = true; px = e.clientX; py = e.clientY; });
-  const onUp = () => { drag = false; };
-  const onMove = (e) => { if (!drag) return; az -= (e.clientX - px) * 0.01; el = Math.max(0.05, Math.min(1.5, el + (e.clientY - py) * 0.01)); px = e.clientX; py = e.clientY; update(); };
-  addEventListener("pointerup", onUp);
-  addEventListener("pointermove", onMove);
-  renderer.domElement.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.max(R * 0.6, Math.min(R * 5, dist * (1 + e.deltaY * 0.001))); update(); }, { passive: false });
+  if (gpos.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.Float32BufferAttribute(gpos, 3)); gg.computeVertexNormals(); addMesh(gg, mat(facade, { roughness: 0.95 })); }
+  // Vinduer (glas) og døre (træ) i åbningerne
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, clippingPlanes: [clip] });
+  const doorM = mat(0x5a4632), frameM = mat(0xf4f4f2);
+  for (const w of m.walls) {
+    let g; try { g = wallGeom(w); } catch { continue; }
+    for (const o of w.openings || []) {
+      const c = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], ang = Math.atan2(g.uy, g.ux);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(o.width, o.height, o.type === "door" ? 45 : 12), o.type === "door" ? doorM : glass);
+      pane.position.set(c[0], (o.sill || 0) + o.height / 2, -c[1]); pane.rotation.y = ang; pane.castShadow = o.type === "door"; scene.add(pane);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(o.width + 60, 60, (w.thickness || 300) * 0.5), frameM);
+      fr.position.set(c[0], (o.sill || 0) + 30, -c[1]); fr.rotation.y = ang; if (o.type !== "door") scene.add(fr);
+    }
+  }
+  // Terræn
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(R * 6, 64), new THREE.MeshStandardMaterial({ color: MAT.ground, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -160, cz); ground.receiveShadow = true; scene.add(ground);
+  const grid = new THREE.GridHelper(R * 6, Math.round(R * 6 / 1000), 0xb9c1b0, 0xc9cfbf); grid.position.set(cx, -155, cz); scene.add(grid);
+
+  // Bane-styring (mus + touch)
+  const fitD = R * 1.9 * Math.max(1, (H / W) * 0.95);
+  let az = -0.75, el = 0.55, dist = fitD, tx = cx, ty = (m.wallHeight || 2600) * 0.6, tz = cz;
+  const render = () => renderer.render(scene, cam);
+  const update = () => {
+    el = Math.max(0.03, Math.min(Math.PI / 2 - 0.001, el));
+    cam.position.set(tx + Math.cos(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, tz + Math.sin(az) * Math.cos(el) * dist);
+    cam.lookAt(tx, ty, tz); render();
+  };
+  const ptrs = new Map(); let last = null;
+  const cv = renderer.domElement; cv.style.touchAction = "none";
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());
+  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); last = null; });
+  cv.addEventListener("pointermove", (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, { ...prev, x: e.clientX, y: e.clientY });
+    const pts = [...ptrs.values()];
+    if (pts.length === 1) {
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if (prev.b === 2 || e.shiftKey) pan(dx, dy); else { az += dx * 0.008; el += dy * 0.008; }
+      update();
+    } else if (pts.length === 2) {
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), c = [(pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2];
+      if (last) { dist = Math.max(R * 0.25, Math.min(R * 8, dist * last.d / Math.max(10, d))); pan(c[0] - last.c[0], c[1] - last.c[1]); }
+      last = { d, c }; update();
+    }
+  });
+  const pan = (dx, dy) => {
+    const k = dist / 900, rx = -Math.sin(az), rz = Math.cos(az);
+    tx -= rx * dx * k; tz -= rz * dx * k; ty += dy * k * Math.cos(el);
+  };
+  const end = (e) => { ptrs.delete(e.pointerId); last = null; };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.max(R * 0.25, Math.min(R * 8, dist * (1 + e.deltaY * 0.0012))); update(); }, { passive: false });
+  const ro = new ResizeObserver(() => { const w2 = host.clientWidth, h2 = host.clientHeight; if (!w2 || !h2) return; renderer.setSize(w2, h2); cam.aspect = w2 / h2; cam.updateProjectionMatrix(); render(); });
+  ro.observe(host);
+  const top = (m.wallHeight || 2600) + Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180) * Math.min(b.w, b.d) / 2 + 600;
   update();
-  view3d = { renderer, cleanup: () => { removeEventListener("pointerup", onUp); removeEventListener("pointermove", onMove);
-    scene.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); } };
+  view3d = {
+    renderer,
+    cut(f) { clip.constant = f >= 0.999 ? 1e9 : Math.max(200, f * top); render(); },
+    action(v, btn) {
+      if (v === "iso") { az = -0.75; el = 0.55; dist = fitD; tx = cx; tz = cz; }
+      if (v === "top") { el = Math.PI / 2 - 0.002; az = -Math.PI / 2; dist = R * 2.2; tx = cx; tz = cz; }
+      if (v === "front") { az = Math.PI / 2; el = 0.08; dist = fitD; tx = cx; tz = cz; }
+      if (v === "side") { az = 0; el = 0.08; dist = fitD; tx = cx; tz = cz; }
+      if (v === "roof") { const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on)); roofParts.forEach((o) => (o.visible = on)); }
+      if (v === "full") { const wrap = $("#v3dWrap"); const on = !wrap.classList.contains("v3d-full"); wrap.classList.toggle("v3d-full", on); document.body.classList.toggle("pe-lock", on); }
+      update();
+    },
+    cleanup: () => { ro.disconnect(); scene.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); },
+  };
+  const cutEl = $("#v3dCut"); if (cutEl && +cutEl.value < 100) view3d.cut(+cutEl.value / 100);
 }

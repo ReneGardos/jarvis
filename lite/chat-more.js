@@ -16,6 +16,7 @@ export const MORE_ACTIONS = {
   meeting_find: { label: "Møder", auto: true },
   shortcut_create: { label: "Ny genvej", auto: false },
   code_build: { label: "Kodeværksted", auto: false },
+  self_improve: { label: "Jarvis ændrer sig selv", auto: false, server: true },
   look_set: { label: "Udseende", auto: false },
   github_scout: { label: "GitHub-spejder", auto: true, server: true },
   data_export: { label: "Backup", auto: false },
@@ -38,7 +39,7 @@ export const MORE_ACTIONS = {
   sms_send: { label: "Send SMS", auto: false, server: true },
 };
 
-export const MORE_PAGES = { firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
+export const MORE_PAGES = { dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
   company: "Agent-HQ", bills: "Regninger" };
 
 export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
@@ -46,7 +47,8 @@ Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valg
 Møde: {"tool":"meeting_find","q":"søgeord"} (find møder, opsummering og handlingspunkter)
 Genvej: {"tool":"shortcut_create","trigger":"sætning","trin":["lynkommando", "…"]} (lynkommandoer uden AI, fx "åbn opgaver", "timer 25 min")
 Kode: {"tool":"code_build","opgave":"hvad der skal bygges"} (åbner kodeværkstedet og går i gang)
-System: {"tool":"look_set","tema":"nexus|precision|reactor|gold","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
+Selvudvikling: {"tool":"self_improve","opgave":"præcis hvad Jarvis skal ændre/bygge ved sig selv – med GitHub-links hvis René nævner et projekt"} (når René vil have Jarvis til at ændre sin egen kode, få en ny funktion eller bygge noget fra GitHub ind i sig selv – åbner udviklingsvinduet med chat og preview)
+System: {"tool":"look_set","tema":"azur|guld|arktis|nova","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
 Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"tool":"company_hire","poster":["bogholder","salg"] eller "alle","autonomi":"suggest|assist|auto"} (poster: ${DEPARTMENTS.map((d) => d.key).join(", ")}) ·
 {"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
 Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
@@ -55,7 +57,7 @@ SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"too
 
 export const MORE_GROUPS = [
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
-  [/code_build/, "kode"], [/look_set|github_scout|data_export|pages_list/, "system"],
+  [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
 ];
@@ -65,6 +67,7 @@ export const MORE_WORDS = {
   moede: /møde|referat|udskrift|handlingspunkt/i,
   genveje: /genvej|lynkommando|makro/i,
   kode: /kode|program|html|css|javascript|hjemmeside|landingsside|webapp/i,
+  selv: /dig selv|selv(udvikl|redig|forbedr)|din (egen )?kode|egen kode|ny funktion|byg.{0,20}ind|github\.com|implementér|ændr (på )?dig|opdater dig|udviklingsvindue/i,
   system: /tema|udseende|mørk|farve|guld|bevægelse|github|forbedring|backup|eksport|mine sider/i,
   agenter: /agent|afdeling|ansæt|direktør|bogholder|sælger|salgschef|marketing|kundeservice|hr\b|jura|sekretær|team|godkend|venter på|rutine|autonom|hq|firmaet selv|proaktiv/i,
   regninger: /regning|betal|e-?boks|forfald|opkrævning|indbetalingskort|fi-kode|\+71/i,
@@ -84,6 +87,7 @@ export function describeMore(a) {
     case "meeting_find": return a.q || "seneste";
     case "shortcut_create": return `“${a.trigger}” → ${(a.trin || []).join(" · ")}`;
     case "code_build": return String(a.opgave || "").slice(0, 80);
+    case "self_improve": return String(a.opgave || "").slice(0, 120);
     case "look_set": return [a.tema, a.bevaegelse].filter(Boolean).join(" · ");
     case "github_scout": return a.emner || "AI-assistenter";
     case "company_hire": return a.poster === "alle" || !a.poster ? "hele firmaet" : [].concat(a.poster).map((k) => BY_KEY[k]?.name || k).join(", ");
@@ -192,6 +196,14 @@ export async function runMore(a, deps) {
       K.prefillCode(String(a.opgave || ""));
       deps.go("code");
       return { ok: true, text: "Kodeværkstedet er gået i gang" };
+    }
+    case "self_improve": {
+      const opg = String(a.opgave || "").trim();
+      if (!opg) return { ok: false, text: "Skriv hvad Jarvis skal ændre ved sig selv" };
+      const D = await import("./dev-ui.js");
+      D.prefillDev(opg.slice(0, 12000));
+      deps.go("dev");
+      return { ok: true, text: "Udviklingsvinduet er åbent – Jarvis laver ændringen på en separat gren, og du ser den i preview'et før den udgives." };
     }
     case "look_set": {
       const L = await import("./look.js");

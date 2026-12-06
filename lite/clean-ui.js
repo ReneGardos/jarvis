@@ -2,7 +2,11 @@
 import { $, esc, save, state, toast } from "./core.js";
 import * as C from "./clean-ops.js";
 
-const B = () => C.ensure(state.business ||= { customers: [], employees: [], jobs: [], invoices: [] });
+// Firma-siden kan give et udsnit af det aktive firma (flere firmaer); ellers bruges hele state.business.
+let src = null, store = null;
+export function useBiz(get, persist) { src = get; store = persist; }
+const B = () => C.ensure(src ? src() : (state.business ||= { customers: [], employees: [], jobs: [], invoices: [] }));
+const persist = () => (store ? store() : save("business"));
 const money = (n) => Math.round(+n || 0).toLocaleString("da-DK") + " kr";
 const today = () => C.iso(new Date());
 let week = null;
@@ -31,11 +35,11 @@ export function agreementsView(body, rerender) {
     <button class="btn sub sm" id="agGen" style="margin-top:8px">Læg besøg ind for de næste 4 uger</button></div>`;
   $("#agAdd").onclick = () => {
     const f = {}; body.querySelectorAll("[data-f]").forEach((el) => f[el.dataset.f] = el.value.trim());
-    try { C.addAgreement(b, f); C.generateJobs(b, today(), C.addDays(today(), 27)); save("business"); toast("Aftalen er oprettet, og besøgene er lagt ind"); rerender(); } catch (e) { toast(e.message); }
+    try { C.addAgreement(b, f); C.generateJobs(b, today(), C.addDays(today(), 27)); persist(); toast("Aftalen er oprettet, og besøgene er lagt ind"); rerender(); } catch (e) { toast(e.message); }
   };
-  $("#agGen").onclick = () => { const n = C.generateJobs(b, today(), C.addDays(today(), 27)); save("business"); toast(n ? `${n} besøg lagt ind` : "Alle besøg ligger der allerede"); };
-  body.querySelectorAll("[data-pause]").forEach((x) => x.onclick = () => { const a = b.agreements.find((y) => y.id === x.dataset.pause); a.aktiv = !a.aktiv; save("business"); rerender(); });
-  body.querySelectorAll("[data-del]").forEach((x) => x.onclick = () => { if (!confirm("Slet aftalen? Besøg der allerede er lagt ind, bliver liggende.")) return; b.agreements = b.agreements.filter((y) => y.id !== x.dataset.del); save("business"); rerender(); });
+  $("#agGen").onclick = () => { const n = C.generateJobs(b, today(), C.addDays(today(), 27)); persist(); toast(n ? `${n} besøg lagt ind` : "Alle besøg ligger der allerede"); };
+  body.querySelectorAll("[data-pause]").forEach((x) => x.onclick = () => { const a = b.agreements.find((y) => y.id === x.dataset.pause); a.aktiv = !a.aktiv; persist(); rerender(); });
+  body.querySelectorAll("[data-del]").forEach((x) => x.onclick = () => { if (!confirm("Slet aftalen? Besøg der allerede er lagt ind, bliver liggende.")) return; b.agreements = b.agreements.filter((y) => y.id !== x.dataset.del); persist(); rerender(); });
 }
 
 export function weekView(body, rerender) {
@@ -57,7 +61,7 @@ export function weekView(body, rerender) {
     </div></div><div id="wkDetail"></div>`;
   $("#wkPrev").onclick = () => { week = C.addDays(week, -7); rerender(); };
   $("#wkNext").onclick = () => { week = C.addDays(week, 7); rerender(); };
-  $("#wkAuto").onclick = () => { try { const n = C.autoAssign(b, week); save("business"); toast(n ? `${n} besøg fordelt` : "Intet at fordele"); rerender(); } catch (e) { toast(e.message); } };
+  $("#wkAuto").onclick = () => { try { const n = C.autoAssign(b, week); persist(); toast(n ? `${n} besøg fordelt` : "Intet at fordele"); rerender(); } catch (e) { toast(e.message); } };
   body.querySelectorAll("[data-route]").forEach((x) => x.onclick = () => showRoute(x.dataset.route));
   body.querySelectorAll("[data-job]").forEach((x) => x.onclick = () => showJob(x.dataset.job, rerender));
 }
@@ -80,9 +84,9 @@ function showJob(id, rerender) {
       ${j.status === "i gang" ? `<button class="btn sm" data-clk="stop">Stop – færdig</button>` : j.status === "planlagt" ? `<button class="btn sm" data-clk="start">Start besøg</button>` : ""}
       <select id="jobEmp" aria-label="Medarbejder"><option value="">Ikke fordelt</option>${b.employees.map((e) => `<option value="${e.id}" ${e.id === j.medarbejder ? "selected" : ""}>${esc(e.navn)}</option>`).join("")}</select>
       ${j.status === "planlagt" ? `<button class="btn ghost sm" data-cancel>Aflys</button>` : ""}</div></div>`;
-  $("#wkDetail").querySelectorAll("[data-clk]").forEach((x) => x.onclick = () => { try { C.clock(b, id, x.dataset.clk); save("business"); rerender(); } catch (e) { toast(e.message); } });
-  $("#jobEmp").onchange = (e) => { j.medarbejder = e.target.value; save("business"); rerender(); };
-  $("#wkDetail").querySelector("[data-cancel]")?.addEventListener("click", () => { j.status = "aflyst"; save("business"); rerender(); });
+  $("#wkDetail").querySelectorAll("[data-clk]").forEach((x) => x.onclick = () => { try { C.clock(b, id, x.dataset.clk); persist(); rerender(); } catch (e) { toast(e.message); } });
+  $("#jobEmp").onchange = (e) => { j.medarbejder = e.target.value; persist(); rerender(); };
+  $("#wkDetail").querySelector("[data-cancel]")?.addEventListener("click", () => { j.status = "aflyst"; persist(); rerender(); });
 }
 
 export function moneyView(body) {
@@ -107,6 +111,6 @@ export function moneyView(body) {
   const upd = () => { s.from = $("#mFrom").value || s.from; s.to = $("#mTo").value || s.to; save("settings"); moneyView(body); };
   $("#mFrom").onchange = upd; $("#mTo").onchange = upd;
   $("#mInv").onclick = () => {
-    try { const r = C.invoiceMonth(b, s.from.slice(0, 7)); save("business"); toast(r.length ? `${r.length} fakturaer oprettet som kladder – se Fakturaer` : "Ingen udførte besøg at fakturere"); moneyView(body); } catch (e) { toast(e.message); }
+    try { const r = C.invoiceMonth(b, s.from.slice(0, 7)); persist(); toast(r.length ? `${r.length} fakturaer oprettet som kladder – se Fakturaer` : "Ingen udførte besøg at fakturere"); moneyView(body); } catch (e) { toast(e.message); }
   };
 }

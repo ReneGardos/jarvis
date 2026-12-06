@@ -1,22 +1,33 @@
-# Hyppigere hjerteslag end Vercel Hobby tillader (1×/døgn): påmindelser og automationer ca. hvert 15. minut.
-# Kræver repository-hemmelighederne JARVIS_API_URL og CRON_SECRET. Mangler de, gør jobbet intet.
+# Hyppigere hjerteslag end Vercel Hobby tillader (1×/døgn): agenter, påmindelser og automationer ca. hvert 15. minut.
+# Ingen hemmeligheder nødvendige: workflowet beviser over for serveren med et GitHub OIDC-token, at kaldet kommer
+# fra cron-tick.yml på main i dette repo. (Repository-hemmelighederne JARVIS_API_URL/CRON_SECRET bruges, hvis de er sat.)
 name: cron-tick
 on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
-permissions: {}
+    inputs:
+      selftest:
+        description: "Prøv agent-motoren mod de rigtige tjenester (i stedet for et hjerteslag)"
+        type: boolean
+        default: false
+permissions:
+  id-token: write      # kun til at bede GitHub om et kortlivet, signeret token (audience: jarvis-cron)
 jobs:
   tick:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Kald /api/cron/tick
+      - name: Kald serveren (hjerteslag eller selvtest)
         env:
-          URL: ${{ secrets.JARVIS_API_URL }}
+          URL: ${{ secrets.JARVIS_API_URL || 'https://jarvis-backend-gilt-seven.vercel.app' }}
           SECRET: ${{ secrets.CRON_SECRET }}
+          WHAT: ${{ inputs.selftest && 'selftest' || 'tick' }}
         run: |
-          if [ -z "$URL" ] || [ -z "$SECRET" ]; then echo "Ikke sat op endnu – springer over"; exit 0; fi
-          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 70 -H "Authorization: Bearer $SECRET" "$URL/api/cron/tick")
-          cat /tmp/out.json; echo
+          if [ -z "$SECRET" ]; then
+            SECRET=$(curl -sS --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=jarvis-cron" | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')
+          fi
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 100 -H "Authorization: Bearer $SECRET" "$URL/api/cron/$WHAT")
+          head -c 4000 /tmp/out.json; echo
           test "$code" = "200"

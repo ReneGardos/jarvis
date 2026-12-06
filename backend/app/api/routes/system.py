@@ -122,6 +122,30 @@ async def audit_log(limit: int = 200, action: str = "", db: AsyncSession = Depen
              "details": a.details, "ip": a.ip} for a in (await db.scalars(q.limit(min(limit, 1000)))).all()]
 
 
+# ---------------- Fejlrapport fra talefunktionen ----------------
+class VoiceDiagIn(BaseModel):
+    version: str = Field("", max_length=40)
+    events: list[dict] = Field(default_factory=list, max_length=80)
+    env: dict = Field(default_factory=dict)
+
+
+def clip_diag(body: "VoiceDiagIn") -> dict:
+    """Hold rapporten lille: korte strenge, få nøgler. Ren funktion."""
+    def small(d: dict) -> dict:
+        out = {}
+        for k, v in list(d.items())[:14]:
+            out[str(k)[:24]] = v[:200] if isinstance(v, str) else v if isinstance(v, (int, float, bool)) or v is None else str(v)[:200]
+        return out
+    return {"version": body.version, "env": small(body.env), "events": [small(e) for e in body.events[:80] if isinstance(e, dict)]}
+
+
+@router.post("/diag/voice")
+async def voice_diag(body: VoiceDiagIn, db: AsyncSession = Depends(get_db)):
+    """Appen sender et teknisk forløb (ingen lyd, ingen tekst fra samtalen), så fejl på telefonen kan findes."""
+    await audit(db, "user", "voice.diag", target=body.version, details=clip_diag(body))
+    return {"ok": True}
+
+
 # ---------------- Godkendelser ----------------
 @router.get("/approvals")
 async def list_approvals(status: str = "pending", db: AsyncSession = Depends(get_db)):
@@ -267,7 +291,7 @@ async def list_secrets(db: AsyncSession = Depends(get_db)):
             for s in (await db.scalars(select(Secret))).all() if s.name not in INTERNAL_SECRETS]
 
 
-INTERNAL_SECRETS = {"vapid_private_key"}
+INTERNAL_SECRETS = {"vapid_private_key", "github_app", "github_app_state"}
 
 
 @router.put("/secrets", dependencies=[SUPER_ADMIN])

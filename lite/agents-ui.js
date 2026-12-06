@@ -5,19 +5,25 @@ import { SPECIALISTS } from "./manager.js";
 import { attention, computeDashboard, setAgentBadge } from "./dashboard.js";
 import { ApiError, approvals, customAgents, isConnected, jobs, JOB_STATUS, mode as modeApi, MODES, registry } from "./account.js";
 
-let host, nav, seg = "local", open = null, busy = false, poll = null;
+let host, nav, seg = "local", open = null, busy = false, poll = null, forced = false;
+/** Agent-HQ's indstillinger åbner en bestemt avanceret visning. */
+export function openAgentSeg(s) { seg = s; forced = true; advanced = true; }
+/** Den gamle side vises kun, når man har valgt "Avanceret" – ellers åbner Agenter altid det nye. */
+let advanced = false;
+export function takeAdvanced() { const a = advanced; advanced = false; return a; }
 
 export function renderAgents(mount, { go }) {
   host = mount; nav = go;
-  if (seg === "local" && isConnected()) seg = "server";   // med konto er serverens opgaver det vigtigste
+  if (seg === "local" && isConnected() && !forced) seg = "server";   // med konto er serverens opgaver det vigtigste
+  forced = false;
   host.innerHTML = `
-    <h2>Agenter</h2>
+    <button class="linkbtn ag-back" data-seg="hq" type="button">← Agent-HQ</button>
+    <h2>Avancerede agent-indstillinger</h2>
     <div class="segment ag-seg" role="tablist">
       <button data-seg="local" class="${seg === "local" ? "on" : ""}">På enheden</button>
       <button data-seg="server" class="${seg === "server" ? "on" : ""}">På serveren</button>
       <button data-seg="team" class="${seg === "team" ? "on" : ""}">Team</button>
       <button data-seg="manager" class="${seg === "manager" ? "on" : ""}">Manager</button>
-      <button data-seg="hq" type="button">Agent-HQ ↗</button>
     </div>
     <div id="agBody"></div>`;
   $$("[data-seg]", host).forEach((b) => (b.onclick = () => { if (b.dataset.seg === "hq") return go("company"); seg = b.dataset.seg; renderAgents(host, { go }); }));

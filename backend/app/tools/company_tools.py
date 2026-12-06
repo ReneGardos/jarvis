@@ -132,10 +132,46 @@ def _device_tool(action: str):
     return run
 
 
+async def _team_ask(ctx: ToolContext, a: dict):
+    from app.services import teamwork as T
+    qs = a.get("spørgsmål") or a.get("questions")
+    if not qs and a.get("agent"):
+        qs = [{"agent": a.get("agent"), "opgave": a.get("opgave") or a.get("spørgsmål_tekst") or a.get("question")}]
+    if not isinstance(qs, list) or not qs:
+        return {"error": 'Brug {"spørgsmål":[{"agent":"bogholder","opgave":"…"}]}'}
+    if int(ctx.db.info.get("delegation_depth") or 0) >= T.MAX_DEPTH:
+        return {"error": "Kæden er for lang – svar selv med det du ved"}
+    return {"svar": await T.ask(ctx, [q for q in qs if isinstance(q, dict)])}
+
+
+async def _board_post(ctx: ToolContext, a: dict):
+    from app.db.models import CustomAgent
+    from app.services import teamwork as T
+    me = await ctx.db.get(CustomAgent, ctx.db.info.get("custom_agent_id")) if ctx.db.info.get("custom_agent_id") else None
+    return await T.post(ctx.db, me.name if me else (ctx.agent or "Jarvis"), str(a.get("tekst") or a.get("text") or ""),
+                        str(a.get("type") or "note"), ctx.db.info.get("job_id"), (me.icon if me else "") or "")
+
+
+async def _board_read(ctx: ToolContext, a: dict):
+    from app.services import teamwork as T
+    items = await T.board_items(ctx.db, max(1, min(int(a.get("antal") or 15), 50)))
+    q = str(a.get("søg") or "").lower()
+    rows = [x for x in items if not q or q in (x.get("text", "") + x.get("agent", "")).lower()]
+    wrapped, scan = wrap_untrusted(json.dumps(rows, ensure_ascii=False), "tavlen")
+    return {"tavle": wrapped, "injection_warning": scan.suspicious}
+
+
 def register_company_tools(registry) -> None:
     def add(name, desc, params, risk, fn, taints=False, summary=None, auto_ok=None):
         registry.register(Tool(name, desc, params, risk, fn, taints, summary, auto_ok))
 
+    add("team_ask", "Spørg en eller flere kolleger i agent-firmaet på én gang. De arbejder parallelt med deres egne værktøjer og svarer "
+        "tilbage med det samme – brug det når en anden afdeling ved mere (fx bogholderen om tal, kundeservice om en kunde).",
+        {"spørgsmål": '[{"agent":"navn eller post","opgave":"hvad de skal finde ud af/gøre"}] (højst 4)'}, Risk.READ, _team_ask)
+    add("board_post", "Skriv på firmaets fælles tavle: resultater, beslutninger, problemer eller spørgsmål til René. Alle agenter og René ser den.",
+        {"tekst": "kort og konkret", "type": "result|decision|question|problem|note"}, Risk.WRITE_LOCAL, _board_post)
+    add("board_read", "Læs firmaets fælles tavle (hvad kollegerne har gjort og besluttet).", {"antal": "standard 15", "søg": "valgfrit ord"},
+        Risk.READ, _board_read, taints=True)
     add("company_status", "Se hele agent-virksomheden: afdelinger, autonomi, åbne opgaver og ubesatte poster.", {}, Risk.READ, _company_status)
     add("signals_list", "Se hvad Jarvis har opdaget, der kræver handling (ubetalte fakturaer, besøg uden medarbejder, regninger …).",
         {"afdeling": "fx bogholder, drift, salg (valgfri)"}, Risk.READ, _signals_list)

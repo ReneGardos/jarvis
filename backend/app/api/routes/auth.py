@@ -313,10 +313,10 @@ class DeleteAccountIn(BaseModel):
     password: str
 
 
-@router.get("/export", summary="Alle dine data som JSON (dataportabilitet, GDPR art. 20)")
-async def export_my_data(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    """Alt der ejes af brugeren – på tværs af alle tabeller med ejerskab. Tenant-laget sikrer at kun egne rækker
-    kommer med. Adgangskode-hash, tokens og systemhemmeligheder kommer aldrig med."""
+async def collect_user_data(db: AsyncSession, user: User) -> dict:
+    """Alt der ejes af brugeren – på tværs af alle tabeller med ejerskab. `db` SKAL være en session for netop denne
+    bruger (tenant-laget sikrer så, at kun dennes rækker kommer med). Adgangskode-hash, tokens og systemhemmeligheder
+    kommer aldrig med. Bruges af brugerens egen eksport og af ejerens (super_admin) læseadgang."""
     from datetime import date, datetime
     from decimal import Decimal
 
@@ -344,6 +344,20 @@ async def export_my_data(user: User = Depends(current_user), db: AsyncSession = 
         cols = [c.key for c in mapper.column_attrs if not any(x in c.key for x in ("hash", "cipher", "secret", "token"))]
         out["data"][cls.__tablename__] = [{k: val(getattr(r, k)) for k in cols} for r in rows]
     return out
+
+
+@router.get("/export", summary="Alle dine data som JSON (dataportabilitet, GDPR art. 20)")
+async def export_my_data(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await collect_user_data(db, user)
+
+
+@router.get("/data-access", summary="Hvornår ejeren har set dine data")
+async def my_data_access(user: User = Depends(current_user)):
+    from app.db.models import AuditLog
+    async with system_session(SessionLocal) as sdb:
+        rows = (await sdb.scalars(select(AuditLog).where(AuditLog.action == "admin.data_viewed", AuditLog.target == user.email)
+                                  .order_by(AuditLog.id.desc()).limit(50))).all()
+    return [{"at": r.ts, "by": r.actor} for r in rows]
 
 
 @router.delete("/me", summary="Slet kontoen og ALLE dens data permanent")

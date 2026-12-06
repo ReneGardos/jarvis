@@ -70,13 +70,110 @@ test("ordliste til talegenkendelsen: navne fra appen, uden dubletter og kort", (
   assert.equal(kroner(1234.5), "1.235 kroner");
 });
 
-test("lytning: grænsen for tale følger baggrundsstøjen inden for faste rammer", async () => {
-  globalThis.document ||= undefined;
-  const src = (await import("node:fs")).readFileSync(new URL("../voice.js", import.meta.url), "utf8");
-  const LISTEN = Function(`return ${src.match(/export const LISTEN = (\{[^}]*\})/)[1]}`)();
-  const speechLevel = (floor) => Math.max(LISTEN.minLevel, Math.min(0.12, floor * LISTEN.floorFactor));
+import { LISTEN, speechLevel, vadStep, chunkSpeech, downsample, encodeWav, level } from "../mic.js";
+
+test("lytning: grænsen for tale følger baggrundsstøjen inden for faste rammer", () => {
   assert.ok(LISTEN.pauseMs >= 1400 && LISTEN.maxMs >= 30000);   // dansk tale har pauser; lange beskeder klippes ikke
   assert.equal(speechLevel(0), LISTEN.minLevel);
   assert.ok(speechLevel(0.03) > speechLevel(0.01));
   assert.equal(speechLevel(1), 0.12);
+});
+
+test("lytning: tale med en kort pause er ÉN ytring; lang pause sender; ingen tale nulstiller", () => {
+  const run = (frames, alive = true) => { const st = { floor: 0.005 }; let r; for (const [ms, lv] of frames) { r = vadStep(st, { lv, ms, alive }); if (r.stop) return { ...r, ms }; } return { ...r, ms: null }; };
+  const talk = []; for (let ms = 0; ms <= 6000; ms += 100) talk.push([ms, (ms >= 1000 && ms < 2500) || (ms >= 3300 && ms < 4200) ? 0.08 : 0.004]);
+  const r = run(talk);
+  assert.equal(r.ms, 5700);                  // pausen på 0,8 s midt i stoppede ikke; 1,5 s efter sidste ord sendes
+  assert.ok(r.spoke);
+  const quiet = []; for (let ms = 0; ms <= 13000; ms += 100) quiet.push([ms, 0.003]);
+  const q = run(quiet); assert.equal(q.ms, 12100); assert.equal(q.spoke, false);
+  const click = []; for (let ms = 0; ms <= 13000; ms += 100) click.push([ms, ms === 500 ? 0.3 : 0.003]);
+  assert.equal(run(click).spoke, false);    // et enkelt klik er ikke tale
+  const dead = []; for (let ms = 0; ms <= 9000; ms += 100) dead.push([ms, 0]);
+  const d = run(dead, false); assert.equal(d.ms, 6100); assert.ok(d.spoke);   // uden måler: send efter 6 s alligevel
+  const st = { floor: 0.005 }; assert.ok(vadStep(st, { lv: 0, ms: 100, alive: true, sendNow: true }).stop);
+});
+
+test("oplæsning deles i korte sætninger, så iPhone ikke stopper midt i", () => {
+  const long = "Godmorgen René. " + "Du har mange ting i dag, og det første er et besøg hos Byg ApS klokken halv ni om morgenen. ".repeat(6) + "Hvad vil du starte med?";
+  const parts = chunkSpeech(long);
+  assert.ok(parts.length > 2 && parts.every((p) => p.length <= 220 && p.length > 0));
+  assert.equal(parts.join(" ").replace(/\s+/g, " "), long.replace(/\s+/g, " ").trim());
+  assert.deepEqual(chunkSpeech("Hej. Jeg lytter."), ["Hej. Jeg lytter."]);
+  assert.deepEqual(chunkSpeech(""), []);
+  assert.deepEqual(chunkSpeech("Det første er kl. 8.30 hos Byg ApS. Mette er på."), ["Det første er kl. 8.30 hos Byg ApS. Mette er på."]);
+  assert.ok(!chunkSpeech("Første besøg er kl. 8.30. ".repeat(12)).some((p) => /kl\.$|^30/.test(p)));
+});
+
+test("egen optagelse: nedsampling til 16 kHz og gyldig WAV-fil", () => {
+  const sr = 48000, sec = 0.5, x = new Float32Array(sr * sec);
+  for (let i = 0; i < x.length; i++) x[i] = 0.5 * Math.sin(2 * Math.PI * 300 * i / sr);
+  const d = downsample(x, sr); assert.equal(d.length, 8000);
+  assert.ok(Math.abs(level(d) - level(x)) < 0.02);
+  const w = encodeWav(d); assert.equal(w.length, 44 + 8000 * 2);
+  const txt = (o, n) => String.fromCharCode(...w.slice(o, o + n));
+  assert.equal(txt(0, 4), "RIFF"); assert.equal(txt(8, 4), "WAVE"); assert.equal(txt(36, 4), "data");
+  const v = new DataView(w.buffer); assert.equal(v.getUint32(24, true), 16000); assert.equal(v.getUint16(22, true), 1); assert.equal(v.getUint16(34, true), 16);
+  assert.equal(level(new Float32Array(10)), 0);
+});
+
+import { newSentences } from "../mic.js";
+test("tale mens svaret skrives: kun hele sætninger, intet siges to gange, resten til sidst", () => {
+  const full = "Du har to besøg i dag. Det første er kl. 8.30 hos Byg ApS. Vil du høre ruten?";
+  let from = 0; const said = [];
+  for (let i = 5; i <= full.length; i += 7) { const r = newSentences(full.slice(0, i), from); if (r.text) { said.push(r.text); from = r.next; } }
+  const end = newSentences(full, from, true); if (end.text) said.push(end.text);
+  assert.equal(said.join(" "), full);
+  assert.ok(said.length >= 2);
+  assert.ok(!said.some((p) => /kl\.$/.test(p)));                     // "kl. 8.30" deles ikke
+  assert.deepEqual(newSentences("Ja.", 0), { text: "", next: 0 });   // for kort – vent
+  assert.deepEqual(newSentences("Ja.", 0, true), { text: "Ja.", next: 3 });
+});
+
+import { voiceFind } from "../voice-nav.js";
+test("find ting frem med stemmen: sider, kunder, medarbejdere og opgaver – ellers AI", () => {
+  const s = state(), n = new Date(2026, 11, 7, 7, 30);
+  assert.equal(voiceFind("Åbn fakturaer", s, n).view, "firma");
+  assert.equal(voiceFind("Vis mig mine opgaver", s, n).view, "tasks");
+  assert.equal(voiceFind("Gå til regningerne.", s, n).view, "bills");
+  assert.equal(voiceFind("find boligmarkedet frem", s, n).view, "bolig");
+  const c = voiceFind("Find Byg ApS frem", s, n);
+  assert.equal(c.kind, "kunde"); assert.match(c.say, /Her er Byg ApS\. .*1 åbne fakturaer på i alt 2\.500 kroner\. Næste besøg er 2026-12-07 kl\. 08:30\./);
+  assert.equal(voiceFind("vis kunden hansen", s, n).kind, "kunde");
+  assert.match(voiceFind("Find Mette", s, n).say, /Her er Mette Holm\. 2 besøg i dag\./);
+  assert.match(voiceFind("find opgaven gips", s, n).say, /Bestil gips/);
+  for (const t of ["Hvad koster en tilbygning?", "find ud af hvad en carport koster i Odense og lav et tilbud", "vis", "Tak"]) assert.equal(voiceFind(t, s, n), null, t);
+});
+
+test("serverens stemme: pause efter fejl afhænger af årsagen", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../voice.js", import.meta.url), "utf8");
+  const ttsBackoff = Function(`return ${src.match(/export function ttsBackoff\(status\) (\{[^}]*\})/)[0].replace("export ", "")}`)();
+  assert.equal(ttsBackoff(429), 600000);     // kvote brugt: vent 10 min
+  assert.equal(ttsBackoff(501), 3600000);    // ingen nøgle: prøv først igen om en time
+  assert.equal(ttsBackoff(502), 120000);
+  assert.equal(ttsBackoff(403), 3600000);    // nøglen har ikke adgang: det ændrer sig ikke af sig selv
+  assert.match(src, /TTS_API = STT_API\.replace/);
+});
+
+import { echoOfPrompt } from "../day-brief.js";
+test("talegenkendelse: gentagelse af ordlisten (Whisper ved stilhed) smides væk – rigtig tale gør ikke", () => {
+  assert.ok(echoOfPrompt("Jarvis, René, Success Cleaning, rengøring."));
+  assert.ok(echoOfPrompt("Mette Holm, Byg ApS, faktura", "Mette Holm, Byg ApS"));
+  assert.ok(!echoOfPrompt("Lav en faktura til Byg ApS på fire timer", "Byg ApS"));
+  assert.ok(!echoOfPrompt("Hej Jarvis"));          // korte hilsner beholdes
+  assert.ok(!echoOfPrompt("Hvad skal jeg nå i dag?"));
+});
+
+import { forSpeech } from "../day-brief.js";
+test("tekst gøres klar til at blive sagt: forkortelser, enheder og tegn skrives ud", () => {
+  assert.equal(forSpeech("Det første besøg er kl. 8.30 hos Byg ApS (ca. 45 m²)."), "Det første besøg er klokken 8 30 hos Byg A P S cirka 45 kvadratmeter.");
+  assert.equal(forSpeech("Fakturaen er på 2.500 kr. inkl. moms – fx 25 % rabat."), "Fakturaen er på 2500 kroner inklusive moms, for eksempel 25 procent rabat.");
+  assert.equal(forSpeech("Mødet er 14:00, tlf. 12345678 osv."), "Mødet er 14, telefon 12345678 og så videre.");
+  assert.equal(forSpeech("Hej René! Hvad vil du starte med?"), "Hej René! Hvad vil du starte med?");
+});
+
+import { wantsEnd } from "../day-brief.js";
+test("samtalen slutter pænt, når man siger farvel – men ikke midt i en sætning", () => {
+  for (const x of ["Tak, det var det.", "Farvel Jarvis", "Tak for nu", "Okay tak, det var alt", "Vi ses", "Stop samtalen"]) assert.ok(wantsEnd(x), x);
+  for (const x of ["Tak", "Det var det jeg mente med fakturaen", "Sig farvel til Mette for mig", "Hvad var det?"]) assert.ok(!wantsEnd(x), x);
 });
