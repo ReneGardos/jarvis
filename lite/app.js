@@ -55,7 +55,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
-import { renderVoice, stopVoice } from "./voice.js";
+import { renderVoice, stopVoice, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -84,7 +84,6 @@ export function logActivity(kind, key) {
 }
 
 export function go(t) {
-  if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
   document.body.dataset.tab = t;
   const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills"].includes(t) ? "menu" : t;
@@ -99,6 +98,7 @@ export function go(t) {
   document.dispatchEvent(new CustomEvent("jarvis-nav", { detail: t }));
   if (t !== "chat") window.scrollTo(0, 0);   // chatten ruller selv ned til det seneste svar
   enterView(t);
+  try { voicePageChanged(); } catch {}
 }
 /** En side der fejler, viser fejlen (i stedet for en tom skærm), så den kan rettes. */
 function pageError(t, e) {
@@ -122,7 +122,7 @@ function enterView(t) {
   lastTab = t;
 }
 // "Agenter" i docken åbner Agent-HQ (agent-firmaet) for ejeren; de detaljerede visninger (Team, Manager …) ligger derinde
-$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "menu") toggleSheet(); else if (b.dataset.tab === "agents" && isOwner()) go("company"); else go(b.dataset.tab); });
+$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "voice") voiceTap(); else if (b.dataset.tab === "menu") toggleSheet(); else if (b.dataset.tab === "agents" && isOwner()) go("company"); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
@@ -781,17 +781,33 @@ document.addEventListener("click", (e) => {
   (navigator.clipboard?.writeText(code) || Promise.reject()).then(() => { b.textContent = "Kopieret ✓"; setTimeout(() => (b.textContent = "Kopiér"), 1600); }).catch(() => toast("Kunne ikke kopiere"));
 });
 
+const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
+  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
+    seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
+    search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
+    get: (path) => srvApi(path),
+    post: (path, body) => srvApi(path, { method: "POST", body }), apps: srvApps } });
+
+/**
+ * Talefunktionen: udfør de handlinger i et svar, som er sikre at køre af sig selv (åbn side, find, vis, søg).
+ * Alt, der ændrer eller sender noget, køres IKKE her – det skal godkendes i chatten. Returnerer [{ label, ok, text, pending }].
+ */
+export async function runVoiceActions(answer) {
+  const out = [];
+  for (const a of parseControl(answer).slice(0, 3)) {
+    if (!isAuto(a)) { out.push({ label: CTL[a.tool].label, pending: true, text: describeCtl(a) }); continue; }
+    let r; try { r = await runControl(a, ctlDeps()); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
+    out.push({ label: CTL[a.tool].label, ok: r?.ok !== false, text: String(r?.text || "").slice(0, 600) });
+  }
+  return out;
+}
+
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el) {
   (m._running ||= {})[j] = true;
   let r;
   try {
-    r = await runControl(actions[j], { go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
-      api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
-        seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
-        search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
-        get: (path) => srvApi(path),
-        post: (path, body) => srvApi(path, { method: "POST", body }), apps: srvApps } });
+    r = await runControl(actions[j], ctlDeps());
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
