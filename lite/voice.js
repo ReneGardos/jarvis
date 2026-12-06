@@ -95,7 +95,7 @@ const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "6.0 (app v107)";
+export const VOICE_VERSION = "6.1 (app v109)";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -206,9 +206,10 @@ async function fetchSpeech(text) {
 async function speak(text) {
   const clean = stripActions(text || "").replace(/[#*_`>|~]/g, "").trim();
   if (!clean) return;
-  if (!isNative()) releaseForSpeech();
+  const hadMic = !isNative() && releaseForSpeech();
   setPhase("speaking"); V.speaking = true; startPulse();
   try {
+    if (hadMic) await new Promise((r) => setTimeout(r, 250));   // giv iPhone tid til at skifte fra opkalds-lyd til højttaler
     let rest = clean;
     // Afspil bid for bid; næste bid laves, mens den nuværende spilles. Returnerer det, der IKKE blev sagt.
     const playParts = async (parts, make, onFail) => {
@@ -218,7 +219,7 @@ async function speak(text) {
         if (!blob || !V.speaking) return parts.slice(i).join(" ");
         next = i + 1 < parts.length ? make(parts[i + 1]) : null;
         const ok = await playBlob(blob);
-        trace("play", { ok, part: i });
+        trace("play", { ok, part: i, session: micState().session, vol: (() => { try { return navigator.audioSession ? 1 : -1; } catch { return -1; } })() });
         if (!ok) { if (V.speaking) onFail?.(); return parts.slice(i + 1).join(" "); }
       }
       return "";
@@ -376,7 +377,7 @@ async function stt(blob, type) {
     const res = await fetch(STT_API + "?lang=" + lang + (vocab ? "&prompt=" + encodeURIComponent(vocab) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: (data.error || "HTTP " + res.status) + (data.detail ? ` (${String(data.detail).slice(0, 80)})` : "") };
-    return { text: String(data.text || "").trim(), model: data.model };
+    return { text: String(data.text || "").trim(), model: data.model, q: data.q || null };
   } catch (e) { return { error: "kunne ikke nå serveren: " + (e.message || e) }; }
 }
 
@@ -385,7 +386,7 @@ async function transcribe(blob, type) {
   setPhase("thinking");
   const t0 = performance.now();
   const r = await stt(blob, type);
-  trace("stt", { ok: !r.error, chars: (r.text || "").length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0) });
+  trace("stt", { ok: !r.error, chars: (r.text || "").length, words: (r.text || "").split(/\s+/).filter(Boolean).length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0), ...(r.q || {}) });
   if (r.error) { heard("Talegenkendelsen fejlede: " + r.error); if (V.on) listen(); return; }
   if (!r.text) { heard("Jeg hørte ikke noget tydeligt – prøv igen lidt tættere på telefonen"); if (V.on) listen(); return; }
   bubble("du", r.text);

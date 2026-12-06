@@ -31,6 +31,13 @@ export function keepSpeech(data) {
   const kept = segs.filter((s) => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.7) && !(s.avg_logprob < -1.2) && !isGhost(s.text));
   return kept.map((s) => String(s.text || "").trim()).join(" ").replace(/\s+/g, " ").trim();
 }
+/** Tal til fejlfinding – UDEN selve teksten: hvor meget hørte Whisper, hvor sikker var den, og hvor meget sorterede vi fra? Ren funktion. */
+export function quality(data, kept) {
+  const segs = Array.isArray(data?.segments) ? data.segments : [];
+  const avg = (k) => (segs.length ? +(segs.reduce((a, s) => a + (+s[k] || 0), 0) / segs.length).toFixed(2) : null);
+  return { sec: +(+data?.duration || 0).toFixed(1), segs: segs.length, raw: String(data?.text || "").trim().length, kept: String(kept || "").length, logprob: avg("avg_logprob"), nospeech: avg("no_speech_prob") };
+}
+
 /** Ordlisten til Whisper: faste fagord + navne fra appen. Kort, fordi Whisper kun læser de sidste ~224 tokens. Ren funktion. */
 export function buildPrompt(lang, extra = "") {
   const clean = String(extra || "").replace(/[\u0000-\u001f<>{}]/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
@@ -84,5 +91,6 @@ export default async function handler(req) {
   if (!up) return json({ error: "Kunne ikke nå tale-tjenesten" }, 502, cors);
   if (!up.ok) { const t = await up.text().catch(() => ""); return json({ error: "Tale-tjenesten svarede med en fejl", status: up.status, detail: t.slice(0, 200) }, 502, cors); }
   const data = await up.json().catch(() => ({}));
-  return json({ text: keepSpeech(data).slice(0, 20000), model }, 200, cors);
+  const text = keepSpeech(data).slice(0, 20000);
+  return json({ text, model, q: quality(data, text) }, 200, cors);
 }
