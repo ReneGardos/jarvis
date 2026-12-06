@@ -100,8 +100,38 @@ function setSession() {}
 /** Kald SYNKRONT i brugerens tryk (før noget await): låser lyd-motor og oplæsning op. */
 export function unlockInGesture() {
   // Kun oplæsningen låses op her (iPhone kræver første speak() i et tryk). Lyd-motoren oprettes først når mikrofonen er åben.
+  unlockPlayer();
   try { if (!speechSynthesis.speaking && !speechSynthesis.pending) { const u = new SpeechSynthesisUtterance("hm"); u.volume = 0; u.rate = 2; u.lang = "da-DK"; speechSynthesis.speak(u); } } catch {}
 }
+
+// ---------- Afspilning af stemmen fra serveren ----------
+// Et almindeligt <audio>-element: spiller også når iPhonens lydløs-knap er slået til (det gør browserens egen oplæsning ikke altid).
+// iPhone kræver, at elementet har spillet én gang i et tryk – derefter må det spille af sig selv resten af tiden.
+const P = { el: null, done: null, url: "" };
+function playerEl() { if (!P.el) { P.el = new Audio(); P.el.setAttribute("playsinline", ""); P.el.preload = "auto"; } return P.el; }
+export function unlockPlayer() {
+  try {
+    const el = playerEl(); if (!el.paused && !el.ended) return;
+    let b = ""; for (const x of encodeWav(new Float32Array(400))) b += String.fromCharCode(x);
+    el.src = "data:audio/wav;base64," + btoa(b); el.volume = 1;
+    el.play()?.catch?.(() => {});
+  } catch (e) { note("afspiller kunne ikke låses op: " + (e.message || e)); }
+}
+/** Afspil en lydfil. Løser med true når den er spillet færdig, false hvis den ikke kunne spilles eller blev stoppet. */
+export function playBlob(blob) {
+  return new Promise((resolve) => {
+    const el = playerEl();
+    try { if (P.url) URL.revokeObjectURL(P.url); } catch {}
+    P.url = URL.createObjectURL(blob);
+    let fin = false;
+    const end = (ok) => { if (fin) return; fin = true; el.onended = el.onerror = null; P.done = null; clearTimeout(t); resolve(ok); };
+    const t = setTimeout(() => end(false), 90_000);
+    P.done = end; el.onended = () => end(true); el.onerror = () => { note("afspilning fejlede"); end(false); };
+    el.src = P.url; el.currentTime = 0;
+    const p = el.play(); if (p?.catch) p.catch((e) => { note("afspilning afvist: " + (e.name || e.message)); end(false); });
+  });
+}
+export function stopPlayer() { try { P.el?.pause(); } catch {} P.done?.(false); }
 
 const live = () => !!M.stream && M.stream.getAudioTracks().some((t) => t.readyState === "live");
 
