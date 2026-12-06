@@ -232,13 +232,13 @@ const BODY = {
     }).join("")}</ol>`;
   },
   business(d) {
-    if (!d.customers && !d.jobsToday.length && !d.unpaid.length) return empty("Ingen kunder eller fakturaer endnu.", "Åbn administration", "firma");
+    if (!d.customers && !d.jobsToday.length && !d.unpaid.length) return empty("Ingen kunder eller fakturaer endnu.", "Åbn Firma", "firma");
     return `<dl class="readouts">
       <div><dt>Vagter i dag</dt><dd>${d.jobsToday.length}</dd></div>
       <div><dt>Ubetalte fakturaer</dt><dd>${d.unpaid.length}</dd></div>
       <div><dt>Udestående inkl. moms</dt><dd>${d.unpaidSum ? money(d.unpaidSum) : "0 kr."}</dd></div>
       <div><dt>Kunder</dt><dd>${d.customers}</dd></div></dl>
-      <button class="linkbtn" data-go="firma">Åbn administration</button>`;
+      <button class="linkbtn" data-go="firma">Åbn Firma</button>`;
   },
   chats(d) {
     if (!d.chats.length) return empty("Ingen samtaler endnu.", "Start en samtale", "chat");

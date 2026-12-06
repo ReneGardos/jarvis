@@ -1,5 +1,29 @@
 # Changelog
 
+## 5.1 – Sider med træk og slip og chat · Firma med flere firmaer og menu fra venstre (app v91)
+
+- **Ny side = arbejdsflade:** "＋ Ny side" under Mine sider åbner en tom side med en palet af blokke til venstre, siden i midten og en chat med Jarvis til højre (på telefonen: blokke øverst, chat nederst).
+  - **Træk og slip:** træk overskrift, tekst, fremhævet, billede, skillelinje, links, nøgletal, tabel, graf, fremdrift, tjekliste, tidslinje og live-blokke ind præcis hvor de skal stå. Et tryk lægger blokken nederst. Blokke kan flyttes, kopieres, gøres halv/fuld bredde, redigeres og slettes.
+  - **Fortryd** (↶ eller Cmd/Ctrl+Z) for flytninger, sletninger, redigeringer og Jarvis' ændringer.
+  - **Slip billeder** fra enheden på siden (skaleres ned automatisk) ud over CSV- og tekstfiler.
+- **Chat på siden:** skriv hvad siden skal vise, og Jarvis svarer og bygger den live, blok for blok, mens du ser på. Samtalen gemmes med siden, så du kan fortsætte senere ("gør tabellen kortere", "tilføj en graf").
+- **Live-blokke:** firma-nøgletal, omsætning pr. måned, ubetalte fakturaer, største kunder, kommende besøg, åbne tilbud og dine åbne opgaver. Tallene hentes fra appen, hver gang siden vises. Hak en opgave af på siden, og den bliver klaret i Opgaver.
+- **Firma – flere firmaer:** opret så mange firmaer du vil, hver med egne kunder, medarbejdere, opgaver, tilbud, fakturaer (egen nummerering), udgifter og aftaler. Success Cleaning bliver automatisk hovedfirmaet med alle dine nuværende data.
+- **Menu fra venstre:** ☰ eller stryg fra venstre kant. Her skifter du firma, ser udestående og forfald pr. firma, åbner alle funktioner og har hurtige knapper (＋ faktura, tilbud, kunde, udgift, "lav en side over firmaet"). På store skærme står menuen fast i siden.
+- **Nyt i Firma:**
+  - **Tilbud** med PDF og ét tryk til faktura.
+  - **Udgifter** med moms og kategori. Overblik viser resultat pr. måned.
+  - **Overblik** med nøgletal, omsætning og resultat for 6 måneder, "kræver handling" og største kunder.
+  - **Redigér** kunder og medarbejdere, søg, filtrér opgaver efter status.
+  - **Firmaindstillinger** pr. firma: navn, CVR, adresse, bank, betalingsfrist, farve, ikon og hvilke funktioner menuen viser (ugeplan og faste aftaler kun for rengøring som standard).
+  - **Alle firmaer:** samlet overblik.
+- **Chatten kender dine firmaer:** firma-handlinger lægges i det aktive firma. Nye værktøjer `firma_skift` og `firma_create` ("skift til Rasmus Byg", "opret et firma til webopgaver").
+- Synkronisering: firmaer, tilbud og udgifter følger med mellem enheder.
+- Rettet: sideskift-animationen efterlod en transform på siden, så faste paneler blev placeret forkert.
+- **Rettet: Firma/Administration åbnede ikke** (tom side), hvis firmadata havde en uventet form, fx en liste der manglede eller var et objekt, tomme poster eller fakturaer uden linjer/dato. Data renses nu, når siden åbner, uden at noget slettes.
+- Fejler en side alligevel, vises fejlen med en "Prøv igen"-knap i stedet for en tom skærm.
+- Rettet: en løs `=======` i style.css. `n8n-ui.js` kom med i offline-kopien. SW v91.
+- Tests: 12 nye app-tests (firmaer, udsnit/tilbageskrivning, tilbud, udgifter, nøgletal, live-blokke, Studio-chat, nye blokke) og en ny browsertest (`studio_firma_ui.py`) på telefon og computer.
 ## 4.10.1 – "Agenter" åbner Agent-HQ (app v90)
 
 - Fanen **Agenter** i docken på telefonen åbner nu Agent-HQ med kommandofeltet, "Venter på dit ja", I dag, Team og Tavle. Før gik den til den gamle agentside, så det nye kun kunne findes under "Mere".
