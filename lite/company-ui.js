@@ -34,12 +34,13 @@ export async function renderCompany(mount, { go } = {}) {
 
 function offline(note = "") {
   const sigs = localSignals(state);
-  host.innerHTML = `<section class="hq"><header class="hq-head"><h2>Agent-HQ</h2></header>
+  host.innerHTML = `<section class="hq"><header class="hq-head"><h2>Agent-HQ</h2><button class="btn ghost sm" id="hqAdv" type="button">Avanceret</button></header>
     <div class="hq-cmd hq-cmd-off"><h3>${note ? esc(note) : "Dit firma, drevet af agenter"}</h3>
       <p>Log ind, så får du en agent til hver post i firmaet. De holder selv øje med fakturaer, besøg og regninger, klarer det de må, og spørger dig om resten.</p>
       ${note ? "" : `<button class="btn" id="hqLogin" type="button">Log ind</button>`}</div>
     ${sigs.length ? `<section class="hq-sec"><h3>Det bør tages hånd om</h3>${signalList(sigs)}</section>` : ""}</section>`;
   $("#hqLogin", host)?.addEventListener("click", () => nav?.("account"));
+  $("#hqAdv", host)?.addEventListener("click", () => nav?.("agents"));
   wireSignals(sigs);
 }
 
@@ -50,7 +51,8 @@ function draw() {
   const brain = d.brain || {};
   host.innerHTML = `<section class="hq">
     <header class="hq-head"><div><h2>Agent-HQ</h2><p class="hq-status">${esc(statusLine(d))}</p></div>
-      <div class="row hq-tools"><button class="btn sub sm" id="hqWake" type="button" title="Lad agenterne kigge efter arbejde nu">Kig efter arbejde</button>
+      <div class="row hq-tools"><button class="btn ghost sm" id="hqAdv" type="button" title="Team, Manager, opgaver og alle agenter">Avanceret</button>
+        <button class="btn sub sm" id="hqWake" type="button" title="Lad agenterne kigge efter arbejde nu">Kig efter arbejde</button>
         <button class="iconbtn" id="hqSet" type="button" aria-label="Indstillinger">⚙︎</button></div></header>
     ${showSettings ? settingsHtml(d.settings) : ""}
     <form class="hq-cmd" id="hqCmd">
@@ -70,12 +72,13 @@ function draw() {
 }
 
 function drawEmpty() {
-  host.innerHTML = `<section class="hq"><header class="hq-head"><h2>Agent-HQ</h2></header>
+  host.innerHTML = `<section class="hq"><header class="hq-head"><h2>Agent-HQ</h2><button class="btn ghost sm" id="hqAdv" type="button">Avanceret</button></header>
     <div class="hq-cmd"><h3>Ansæt dit agent-firma</h3>
       <p>${DEPARTMENTS.length} poster fra direktør og bogholder til kundeservice og din personlige sekretær. De starter forsigtigt: de foreslår, og du godkender. Du kan give dem mere frihed, når du stoler på dem.</p>
       <div class="hq-roster-preview">${DEPARTMENTS.map((x) => `<span title="${esc(x.name)}">${x.icon}</span>`).join("")}</div>
       <button class="btn" id="hqHireAll" type="button">Ansæt alle ${DEPARTMENTS.length}</button></div></section>`;
   $("#hqHireAll", host).onclick = () => hire([]);
+  $("#hqAdv", host)?.addEventListener("click", () => nav?.("agents"));
 }
 
 function todayHtml(d) {
@@ -158,6 +161,7 @@ function wire() {
   wireSignals(data.signals || []);
   $$("[data-tab2]", host).forEach((b) => b.onclick = () => { tab = b.dataset.tab2; draw(); });
   $("#hqSet", host)?.addEventListener("click", () => { showSettings = !showSettings; draw(); });
+  $("#hqAdv", host)?.addEventListener("click", () => nav?.("agents"));
   $("#hqSetClose", host)?.addEventListener("click", () => { showSettings = false; draw(); });
   $("#hqSettings", host)?.addEventListener("submit", async (e) => {
     e.preventDefault(); const fd = new FormData(e.target);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.9.1 – "Agenter" åbner Agent-HQ (app v89)
+
+- Fanen **Agenter** i docken på telefonen åbner nu Agent-HQ med kommandofeltet, "Venter på dit ja", I dag, Team og Tavle. Før gik den til den gamle agentside, så det nye kun kunne findes under "Mere".
+- Team, Manager og de detaljerede agentvisninger ligger under **Avanceret** øverst i Agent-HQ. Der er en knap tilbage til Agent-HQ.
+
 ## 4.9 – Nyt design, agenterne arbejder sammen, og Agent-HQ er gjort enkelt (app v87)
 
 - **Ny app-skal på computer** (inspireret af OwnPilot og OpenClaw' kontrolpanel): en fast sidemenu med Hjem, Chat, Tale, Agent-HQ og Agenter øverst, og alle værktøjer grupperet nedenunder. Grupperne kan foldes sammen, og dit valg huskes. Menuen følger din egen opsætning. Docken bruges stadig på telefon.

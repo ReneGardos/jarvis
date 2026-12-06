@@ -17,7 +17,7 @@ export function renderAgents(mount, { go }) {
       <button data-seg="server" class="${seg === "server" ? "on" : ""}">På serveren</button>
       <button data-seg="team" class="${seg === "team" ? "on" : ""}">Team</button>
       <button data-seg="manager" class="${seg === "manager" ? "on" : ""}">Manager</button>
-      <button data-seg="hq" type="button">Agent-HQ ↗</button>
+      <button data-seg="hq" type="button">← Agent-HQ</button>
     </div>
     <div id="agBody"></div>`;
   $$("[data-seg]", host).forEach((b) => (b.onclick = () => { if (b.dataset.seg === "hq") return go("company"); seg = b.dataset.seg; renderAgents(host, { go }); }));
