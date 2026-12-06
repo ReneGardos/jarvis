@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.0 – JARVIS Intelligence Engine (app v127, server-migration 0014)
+
+- **Intelligence Center** (Mere → Web & kode): én søgning på tværs af web, Wikipedia/Wikidata, arkiver (Wayback, Internet Archive, Common Crawl), forskning (OpenAlex, Crossref, Semantic Scholar, arXiv, PubMed, Europe PMC, DOAJ, CORE, Zenodo), OSINT (GDELT, NVD, CISA, MITRE ATT&CK, OpenStreetMap, CVR, data.gov, data.europa.eu, RSS), GitHub og – kun når du vælger det – Ahmias indeks over onion-tjenester.
+- **Jarvis vælger selv kilderne** ud fra spørgsmålet, søger parallelt, fjerner dubletter og viser live, hvilke kilder der svarer.
+- **Fire dybder** (hurtig, standard, dyb, avanceret) med lofter for tid, kilder og kald. Dyb deler spørgsmålet op; avanceret følger også artiklernes referencer.
+- **Kildekontrol:** hver kilde får URL, udgivelses- og hentedato, kategori, status (primær, bekræftet, enkelt, ubekræftet) og tillid. Rapporten adskiller fakta, antagelser og spekulation, og hver påstand tjekkes mod kilderne.
+- **Vidensbase og vidensgraf:** rapporter og kilder gemmes (dubletter opdateres), kan søges i senere og eksporteres (Markdown/JSON). Grafen skelner bekræftede relationer fra udledte. Du bestemmer opbevaringstiden.
+- **GitHub-analyse:** opbygning, afhængigheder, licens og forslag til brug i Jarvis – uden at køre kode.
+- **Chatten:** "undersøg …" bruger værktøjet `intel_research`.
+- Se [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md). Tests: 13 nye server-tests, 3 nye API-tests (Postgres), 5 nye app-tests.
+
 ## Chatten løber ikke tør så hurtigt (app v126)
 
 Målt: hver besked, selv "Hej", sendte ca. 2.700 tokens instrukser og bad om plads til 4.096 tokens svar. Den gratis AI tillader 8.000 tokens i minuttet pr. model, så der var reelt plads til én besked i minuttet.

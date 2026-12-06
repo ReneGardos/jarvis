@@ -263,6 +263,9 @@ export const KEY_PROVIDERS = [
   ["datafordeler_client_secret", "Datafordeler client secret (EJF salgspriser)", ""],
   ["finnhub_api_key", "Finnhub (valgfri – aktienyheder og kurser)", ""], ["coingecko_api_key", "CoinGecko demo-nøgle (valgfri – krypto)", "CG-"],
   ["e2b_api_key", "E2B (Skycomputer – Jarvis' egen virtuelle computer)", "e2b_"],
+  ["brave_api_key", "Brave Search (Intelligence – websøgning)", "BSA"], ["core_api_key", "CORE (Intelligence – forskningsartikler, gratis)", ""],
+  ["semantic_scholar_api_key", "Semantic Scholar (valgfri – højere loft)", ""], ["ncbi_api_key", "NCBI/PubMed (valgfri – højere loft)", ""],
+  ["nvd_api_key", "NIST NVD (valgfri – sårbarheder, højere loft)", ""], ["marginalia_api_key", "Marginalia Search (valgfri)", ""],
 ];
 
 export const JOB_STATUS = {

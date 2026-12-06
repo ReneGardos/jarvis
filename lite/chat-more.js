@@ -37,10 +37,11 @@ export const MORE_ACTIONS = {
   eboks_check: { label: "e-Boks", auto: true, server: true },
   sms_read: { label: "Læs SMS", auto: true, server: true },
   sms_send: { label: "Send SMS", auto: false, server: true },
+  intel_research: { label: "Intelligence-research", auto: true, server: true },
 };
 
 export const MORE_PAGES = { dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger" };
+  company: "Agent-HQ", bills: "Regninger", intel: "Intelligence Center" };
 
 export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
 Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
@@ -53,13 +54,14 @@ Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"to
 {"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
 Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
+Research: {"tool":"intel_research","q":"spørgsmålet","dybde":"quick|standard|deep","kategorier":["web","knowledge","archive","academic","osint","github"]} (valgfri; udelad = Jarvis vælger) – grundig research med kildekontrol på tværs af web, Wikipedia/Wikidata, forskning (OpenAlex, PubMed, arXiv …), arkiver (Wayback), OSINT (NVD, CISA, GDELT, CVR) og GitHub. Brug den til research, sammenligninger, "undersøg …", fakta der skal kunne tjekkes. Citér kun kildernes [n], og kald "Ubekræftet" aldrig fakta. "darkweb" kun hvis brugeren udtrykkeligt beder om Tor/onion
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)`;
 
 export const MORE_GROUPS = [
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
   [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
-  [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
+  [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"], [/intel_research/, "intel"],
 ];
 export const MORE_WORDS = {
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
@@ -72,6 +74,7 @@ export const MORE_WORDS = {
   agenter: /agent|afdeling|ansæt|direktør|bogholder|sælger|salgschef|marketing|kundeservice|hr\b|jura|sekretær|team|godkend|venter på|rutine|autonom|hq|firmaet selv|proaktiv/i,
   regninger: /regning|betal|e-?boks|forfald|opkrævning|indbetalingskort|fi-kode|\+71/i,
   sms: /sms|imessage|beskeder|tekstbesked/i,
+  intel: /research|undersøg|efterforsk|investig|kilde|kilder|studie|forskning|videnskab|artikel|paper|arkiv|wayback|historik|osint|cve|sårbarhed|github|framework|open.?source|sammenlign|fakta|tjek om|er det sandt|dark ?web|onion|tor\b/i,
 };
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
@@ -96,6 +99,7 @@ export function describeMore(a) {
     case "approval_decide": return `#${a.id} → ${/^(ja|yes|godkend)/i.test(a.svar) ? "godkend" : "afvis"}`;
     case "routine_toggle": return `${a.navn} → ${a.til === false || a.til === "false" ? "fra" : "til"}`;
     case "mail_read": return a.uid || "";
+    case "intel_research": return `${String(a.q || a.query || "").slice(0, 120)}${a.dybde ? ` (${a.dybde})` : ""}`;
     case "bill_add": return [a.kreditor, a.beloeb ? kr(a.beloeb) : "", a.forfald].filter(Boolean).join(" · ") || String(a.tekst || "").slice(0, 60);
     case "bill_paid": return a.kreditor || a.id || "";
     case "eboks_check": return a.q || `seneste ${a.dage || 14} dage`;
@@ -214,6 +218,10 @@ export async function runMore(a, deps) {
       save("settings"); L.applyLook(state.settings);
       const l = L.lookOf(state.settings);
       return { ok: true, text: `Udseende: ${L.THEMES[l.theme].name}, ${L.MOTIONS[l.motion].toLowerCase()} bevægelse` };
+    }
+    case "intel_research": {
+      const I = await import("./intel.js");
+      return I.runIntel(a, api);
     }
     case "github_scout": {
       const r = await api.get("/api/scout" + (a.emner ? `?topics=${encodeURIComponent(a.emner)}` : ""));

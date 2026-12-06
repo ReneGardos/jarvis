@@ -310,6 +310,18 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                 out["company"] = await company_wake()       # agenterne vågner selv af signaler (proaktivt)
             except Exception as e:  # noqa: BLE001
                 out["company"] = f"fejl: {type(e).__name__}"
+            try:   # Intelligence Engine: slet rapporter/kilder, hvis opbevaringstid er udløbet (alle brugere)
+                from sqlalchemy import delete as _del
+
+                from app.db.models import IntelDocument, IntelReport
+                _now = datetime.now(timezone.utc)
+                n1 = (await lock_db.execute(_del(IntelReport).where(IntelReport.expires_at.is_not(None), IntelReport.expires_at < _now))).rowcount
+                n2 = (await lock_db.execute(_del(IntelDocument).where(IntelDocument.expires_at.is_not(None), IntelDocument.expires_at < _now))).rowcount
+                await lock_db.commit()
+                out["intel_purged"] = (n1 or 0) + (n2 or 0)
+            except Exception as e:  # noqa: BLE001
+                await lock_db.rollback()
+                out["intel_purged"] = f"fejl: {type(e).__name__}"
             now = datetime.now(timezone.utc)
             rows = (await lock_db.execute(select(Automation.id, Automation.cron, Automation.last_run_at,
                                                  Automation.created_at).where(Automation.enabled.is_(True)))).all()

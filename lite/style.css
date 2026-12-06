@@ -2813,3 +2813,42 @@ body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, tr
 .fn-txt small { color: var(--muted); font-size: 12px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fn-none { padding: 18px 4px; text-align: center; }
 @media (max-width: 767px) { .fn-list { grid-template-columns: 1fr 1fr; } .fn-list button { padding: 9px 10px; gap: 9px; } .fn-list .fn-ic { width: 30px; height: 30px; } .fn-txt small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
+
+/* ---------------- 6.0 Intelligence Center ---------------- */
+.intel-hero { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.intel-hero h2 { margin: 0 0 2px; letter-spacing: .04em; }
+.intel-scan { flex: 0 0 54px; height: 54px; border-radius: 50%; border: 1px solid var(--accent-line); position: relative; overflow: hidden;
+  background: radial-gradient(circle, var(--accent-soft) 0 30%, transparent 31%), repeating-radial-gradient(circle, transparent 0 8px, rgba(82, 194, 232, .12) 8px 9px); }
+.intel-scan::after, .intel-radar i { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 300deg, rgba(82, 194, 232, .55) 360deg); animation: spin 3.2s linear infinite; }
+.intel-tabs, .intel-presets, .intel-cats { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.intel-tabs .chip.on, .intel-presets .chip.on, .intel-cats .chip.on { border-color: var(--accent-line); color: var(--accent-ink); background: var(--accent-soft); }
+.intel-opts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
+.intel-opts .intel-cats { margin: 0; flex-basis: 100%; align-items: center; }
+.intel-live { display: flex; gap: 14px; align-items: flex-start; }
+.intel-radar { flex: 0 0 64px; height: 64px; border-radius: 50%; position: relative; border: 1px solid var(--accent-line);
+  background: repeating-radial-gradient(circle, transparent 0 10px, rgba(82, 194, 232, .14) 10px 11px); }
+.intel-radar i { animation-duration: 1.6s; }
+.intel-prov { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 12px; font-size: 12.5px; }
+.intel-prov li span { display: inline-block; width: 16px; color: var(--muted); }
+.intel-prov li.run span { color: var(--accent); animation: intelblink 1s ease-in-out infinite; }
+@keyframes intelblink { 50% { opacity: .3; } }
+.intel-prov li.done span { color: var(--ok); } .intel-prov li.err span, .intel-prov .bad { color: var(--bad); }
+.intel-report h2 { font-size: 1.05rem; margin: 14px 0 6px; color: var(--accent-ink); } .intel-report h2:first-child { margin-top: 0; }
+.intel-report .cite { font-size: .78em; vertical-align: super; padding: 0 1px; } .intel-report .cite.bad { color: var(--bad); }
+.isrc-list { display: grid; gap: 8px; }
+.isrc { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; scroll-margin-top: 80px; }
+.isrc:target { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.isrc-head { display: flex; gap: 8px; align-items: baseline; } .isrc-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.isrc-n { color: var(--accent-ink); font-variant-numeric: tabular-nums; font-size: 12px; }
+.isrc-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; } .isrc-snip { font-size: 12.5px; margin: 6px 0 0; }
+.isrc-warn { font-size: 12px; color: var(--warn); margin: 6px 0 0; overflow-wrap: anywhere; }
+.intel-claims { padding-left: 18px; font-size: 12.5px; } .intel-claims li { margin: 4px 0; }
+.intel-export { gap: 6px; align-items: center; margin: 10px 0; }
+.intel-table { width: 100%; border-collapse: collapse; font-size: 12.5px; } .intel-table td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.intel-table td:first-child { width: 55%; } .intel-table small { display: block; }
+.intel-graph { width: 100%; max-width: 560px; display: block; margin: 8px auto; }
+.intel-graph line { stroke: var(--accent-line); stroke-width: 1; } .intel-graph line.inf { stroke-dasharray: 4 3; stroke: var(--warn); opacity: .7; }
+.intel-graph circle { fill: var(--accent); } .intel-graph text { font-size: 9px; fill: var(--muted); text-anchor: middle; }
+.intel-graph .k-person circle { fill: var(--ok); } .intel-graph .k-company circle { fill: var(--accent2); } .intel-graph .k-event circle { fill: var(--bad); }
+@media (prefers-reduced-motion: reduce) { .intel-scan::after, .intel-radar i, .intel-prov li.run span { animation: none; } }

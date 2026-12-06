@@ -461,3 +461,65 @@ class MailAccount(Owned, Base, TimestampMixin):
     username: Mapped[str] = mapped_column(String(200))
     password_cipher: Mapped[str] = mapped_column(Text)
     display_name: Mapped[str] = mapped_column(String(120), default="")
+
+
+# ---------- 6.0: JARVIS Intelligence Engine (vidensbase + vidensgraf) ----------
+class IntelReport(Owned, Base, TimestampMixin):
+    """En research-rapport. source_ids peger på IntelDocument-rækker (vidensbasen), i rapportens kilderækkefølge."""
+    __tablename__ = "intel_reports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    query: Mapped[str] = mapped_column(Text)
+    depth: Mapped[str] = mapped_column(String(20), default="standard")
+    categories: Mapped[list] = mapped_column(JSON, default=list)
+    report: Mapped[str] = mapped_column(Text, default="")
+    claims: Mapped[list] = mapped_column(JSON, default=list)
+    source_ids: Mapped[list] = mapped_column(JSON, default=list)
+    stats: Mapped[dict] = mapped_column(JSON, default=dict)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
+class IntelDocument(Owned, Base, TimestampMixin):
+    """Én kilde i vidensbasen. Samme kilde (DOI/URL) gemmes kun én gang pr. bruger og opdateres ved nye fund."""
+    __tablename__ = "intel_documents"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_intel_doc_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64))
+    url: Mapped[str] = mapped_column(Text, default="")
+    title: Mapped[str] = mapped_column(Text, default="")
+    provider: Mapped[str] = mapped_column(String(40), default="")
+    source_name: Mapped[str] = mapped_column(String(300), default="")
+    category: Mapped[str] = mapped_column(String(20), default="web", index=True)
+    kind: Mapped[str] = mapped_column(String(40), default="page")
+    published: Mapped[str] = mapped_column(String(40), default="")
+    retrieved_at: Mapped[str] = mapped_column(String(40), default="")
+    snippet: Mapped[str] = mapped_column(Text, default="")
+    content: Mapped[str] = mapped_column(Text, default="")
+    verification: Mapped[str] = mapped_column(String(20), default="single")
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    seen_count: Mapped[int] = mapped_column(Integer, default=1)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
+class IntelEntity(Owned, Base):
+    __tablename__ = "intel_entities"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_intel_entity_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(260))
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(20), default="concept")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class IntelEdge(Owned, Base):
+    """Relation i vidensgrafen. confirmed=False betyder udledt (fx af AI) – vises altid som udledt."""
+    __tablename__ = "intel_edges"
+    __table_args__ = (UniqueConstraint("user_id", "src_id", "dst_id", "relation", name="uq_intel_edge"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    src_id: Mapped[int] = mapped_column(ForeignKey("intel_entities.id", ondelete="CASCADE"), index=True)
+    dst_id: Mapped[int] = mapped_column(ForeignKey("intel_entities.id", ondelete="CASCADE"), index=True)
+    relation: Mapped[str] = mapped_column(String(60))
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)        # IntelDocument-id'er
+    report_id: Mapped[int | None] = mapped_column(ForeignKey("intel_reports.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
