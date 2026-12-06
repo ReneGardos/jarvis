@@ -1,0 +1,316 @@
+// 4.4: resten af Jarvis' funktioner i chatten – opgaver, hukommelse, svar på beskeder, møder, genveje, kode, udseende,
+// GitHub-spejder, backup, agent-virksomheden, godkendelser, rutiner, regninger, e-Boks og SMS.
+// Samme mønster som chat-actions.js: læsning sker automatisk, alt der ændrer eller sender noget kræver et tryk på Udfør.
+import { download, esc, exportAll, save, state } from "./core.js";
+import { md } from "./md.js";
+import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
+import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
+
+export const MORE_ACTIONS = {
+  task_list: { label: "Opgaver", auto: true },
+  task_done: { label: "Opgave udført", auto: false },
+  task_delete: { label: "Slet opgave", auto: false },
+  memory_list: { label: "Det husker jeg", auto: true },
+  memory_forget: { label: "Glem", auto: false },
+  reply_draft: { label: "Svarforslag", auto: true },
+  meeting_find: { label: "Møder", auto: true },
+  shortcut_create: { label: "Ny genvej", auto: false },
+  code_build: { label: "Kodeværksted", auto: false },
+  look_set: { label: "Udseende", auto: false },
+  github_scout: { label: "GitHub-spejder", auto: true, server: true },
+  data_export: { label: "Backup", auto: false },
+  pages_list: { label: "Mine sider", auto: true },
+  company_status: { label: "Agent-virksomheden", auto: true },
+  company_hire: { label: "Ansæt agenter", auto: false, server: true },
+  agent_task: { label: "Giv agent en opgave", auto: false, server: true },
+  agent_autonomy: { label: "Agentens frihed", auto: false, server: true },
+  approvals_list: { label: "Venter på dig", auto: true, server: true },
+  approval_decide: { label: "Godkendelse", auto: false, server: true },
+  routine_list: { label: "Rutiner", auto: true, server: true },
+  routine_toggle: { label: "Rutine til/fra", auto: false, server: true },
+  job_list: { label: "Agent-opgaver", auto: true, server: true },
+  mail_read: { label: "Læs mail", auto: true, server: true },
+  bill_add: { label: "Ny regning", auto: false },
+  bill_list: { label: "Regninger", auto: true },
+  bill_paid: { label: "Regning betalt", auto: false },
+  eboks_check: { label: "e-Boks", auto: true, server: true },
+  sms_read: { label: "Læs SMS", auto: true, server: true },
+  sms_send: { label: "Send SMS", auto: false, server: true },
+};
+
+export const MORE_PAGES = { firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
+  company: "Agent-HQ", bills: "Regninger" };
+
+export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
+Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
+Møde: {"tool":"meeting_find","q":"søgeord"} (find møder, opsummering og handlingspunkter)
+Genvej: {"tool":"shortcut_create","trigger":"sætning","trin":["lynkommando", "…"]} (lynkommandoer uden AI, fx "åbn opgaver", "timer 25 min")
+Kode: {"tool":"code_build","opgave":"hvad der skal bygges"} (åbner kodeværkstedet og går i gang)
+System: {"tool":"look_set","tema":"nexus|precision|reactor|gold","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
+Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"tool":"company_hire","poster":["bogholder","salg"] eller "alle","autonomi":"suggest|assist|auto"} (poster: ${DEPARTMENTS.map((d) => d.key).join(", ")}) ·
+{"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
+Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
+Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
+SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)`;
+
+export const MORE_GROUPS = [
+  [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
+  [/code_build/, "kode"], [/look_set|github_scout|data_export|pages_list/, "system"],
+  [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
+  [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
+];
+export const MORE_WORDS = {
+  opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
+  svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
+  moede: /møde|referat|udskrift|handlingspunkt/i,
+  genveje: /genvej|lynkommando|makro/i,
+  kode: /kode|program|html|css|javascript|hjemmeside|landingsside|webapp/i,
+  system: /tema|udseende|mørk|farve|guld|bevægelse|github|forbedring|backup|eksport|mine sider/i,
+  agenter: /agent|afdeling|ansæt|direktør|bogholder|sælger|salgschef|marketing|kundeservice|hr\b|jura|sekretær|team|godkend|venter på|rutine|autonom|hq|firmaet selv|proaktiv/i,
+  regninger: /regning|betal|e-?boks|forfald|opkrævning|indbetalingskort|fi-kode|\+71/i,
+  sms: /sms|imessage|beskeder|tekstbesked/i,
+};
+
+const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
+const findBy = (list, q, key) => { const n = norm(q); return list.find((x) => norm(x[key]) === n) || list.find((x) => norm(x[key]).includes(n)) || null; };
+
+export function describeMore(a) {
+  switch (a.tool) {
+    case "task_list": return a.filter || "åbne";
+    case "task_done": case "task_delete": return a.title || "";
+    case "memory_list": return a.q || "alt";
+    case "memory_forget": return a.content || "";
+    case "reply_draft": return `${a.fra ? a.fra + ": " : ""}${String(a.besked || "").slice(0, 60)}`;
+    case "meeting_find": return a.q || "seneste";
+    case "shortcut_create": return `“${a.trigger}” → ${(a.trin || []).join(" · ")}`;
+    case "code_build": return String(a.opgave || "").slice(0, 80);
+    case "look_set": return [a.tema, a.bevaegelse].filter(Boolean).join(" · ");
+    case "github_scout": return a.emner || "AI-assistenter";
+    case "company_hire": return a.poster === "alle" || !a.poster ? "hele firmaet" : [].concat(a.poster).map((k) => BY_KEY[k]?.name || k).join(", ");
+    case "agent_task": return `${a.agent}: ${String(a.opgave || "").slice(0, 80)}`;
+    case "agent_autonomy": return `${a.agent} → ${AUTONOMY[a.niveau]?.[0] || a.niveau}`;
+    case "approval_decide": return `#${a.id} → ${/^(ja|yes|godkend)/i.test(a.svar) ? "godkend" : "afvis"}`;
+    case "routine_toggle": return `${a.navn} → ${a.til === false || a.til === "false" ? "fra" : "til"}`;
+    case "mail_read": return a.uid || "";
+    case "bill_add": return [a.kreditor, a.beloeb ? kr(a.beloeb) : "", a.forfald].filter(Boolean).join(" · ") || String(a.tekst || "").slice(0, 60);
+    case "bill_paid": return a.kreditor || a.id || "";
+    case "eboks_check": return a.q || `seneste ${a.dage || 14} dage`;
+    case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
+    case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
+    default: return "";
+  }
+}
+
+/** Opgaver efter filter. Ren funktion. */
+export function filterTasks(tasks = [], filter = "åbne", now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  const f = norm(filter);
+  if (f.startsWith("alle")) return tasks;
+  const open = tasks.filter((t) => !t.done);
+  if (f.includes("over")) return open.filter((t) => t.due && new Date(t.due) < now);
+  if (f.includes("dag")) return open.filter((t) => t.due && String(t.due).slice(0, 10) <= today);
+  if (f.includes("udf") || f.includes("faerdig")) return tasks.filter((t) => t.done);
+  return open;
+}
+
+async function onMac(deps, action, args) {
+  const devs = (await deps.api.devices.list()).filter((d) => d.status === "active");
+  const d = devs.find((x) => x.online) || devs[0];
+  if (!d) throw new Error("Ingen Mac er forbundet – installér Jarvis til Mac (Mere → Computer)");
+  const r = await deps.api.devices.run(d.id, action, args);
+  if (r.status !== "done") throw new Error(r.error || `Mac'en svarede: ${r.status}`);
+  return r.result || {};
+}
+
+async function customByName(deps, q) {
+  const list = await deps.api.customAgents.list();
+  const n = norm(q);
+  return list.find((x) => norm(x.name) === n) || list.find((x) => (x.department || "") === n) || list.find((x) => norm(x.name).includes(n) || norm(x.role).includes(n)) || null;
+}
+
+/** Udfør en af de nye handlinger. Returnerer { ok, text, html?, openPage? } eller null hvis ukendt. */
+export async function runMore(a, deps) {
+  const api = deps.api;
+  switch (a.tool) {
+    case "task_list": {
+      const list = filterTasks(state.tasks, a.filter).slice(0, 15);
+      const when = (t) => (t.due ? " – " + new Date(t.due).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" }) : "");
+      return { ok: true, text: list.length ? list.map((t) => `${t.done ? "✓" : "○"} ${t.title}${when(t)}`).join("\n") : "Ingen opgaver her.", openPage: "tasks" };
+    }
+    case "task_done": case "task_delete": {
+      const t = findBy(state.tasks, a.title, "title");
+      if (!t) return { ok: false, text: `Fandt ingen opgave “${a.title}”` };
+      if (a.tool === "task_done") t.done = true; else state.tasks = state.tasks.filter((x) => x !== t);
+      save("tasks");
+      return { ok: true, text: a.tool === "task_done" ? `“${t.title}” er markeret som udført` : `“${t.title}” er slettet` };
+    }
+    case "memory_list": {
+      const q = norm(a.q);
+      const list = state.memories.filter((m) => !q || norm(m.content).includes(q)).slice(0, 15);
+      return { ok: true, text: list.length ? list.map((m) => "• " + m.content).join("\n") : "Jeg husker ikke noget om det." };
+    }
+    case "memory_forget": {
+      const m = findBy(state.memories, a.content, "content");
+      if (!m) return { ok: false, text: "Fandt ikke det i hukommelsen" };
+      state.memories = state.memories.filter((x) => x !== m); save("memories");
+      return { ok: true, text: `Glemt: “${m.content}”` };
+    }
+    case "reply_draft": {
+      if (!a.besked) return { ok: false, text: "Indsæt beskeden, der skal svares på" };
+      if (!deps.generate) return { ok: false, text: "Ingen AI-model tilgængelig" };
+      const R = await import("./reply.js");
+      const s = state.settings;
+      const raw = await deps.generate(R.buildReplyPrompt({ message: a.besked, from: a.fra || "", intent: a.indhold || "", tone: a.tone || "venlig",
+        channel: a.kanal || "sms", examples: s.replyExamples || [], name: s.profile?.navn || "" }), { temperature: 0.6, max_tokens: 500, json: true });
+      const list = R.parseReplies(raw);
+      if (!list.length) return { ok: false, text: "Kunne ikke lave forslag" };
+      const link = (t) => (a.kanal === "mail" ? R.mailLink(t) : R.smsLink(t));
+      return { ok: true, text: "Tre forslag – tryk for at sende:", html: `<ol class="reply-opts">${list.map((t) => `<li><p>${esc(t)}</p><a class="btn sub sm" href="${esc(link(t))}">${a.kanal === "mail" ? "Åbn i Mail" : "Åbn i Beskeder"}</a></li>`).join("")}</ol>` };
+    }
+    case "meeting_find": {
+      const M = await import("./meeting.js");
+      const list = M.searchMeetings(state.meetings || [], a.q || "").slice(0, 5);
+      if (!list.length) return { ok: true, text: "Ingen møder fundet.", openPage: "meeting" };
+      return { ok: true, text: `${list.length} møde(r)`, html: list.map((m) => `<details><summary><b>${esc(m.title || "Møde")}</b> · ${esc(new Date(m.startedAt).toLocaleDateString("da-DK"))}</summary>${m.summary ? md(m.summary) : "<p class='muted'>Ingen opsummering.</p>"}${M.actionItems(m.summary).length ? `<p><b>Handlingspunkter:</b> ${M.actionItems(m.summary).map(esc).join(" · ")}</p>` : ""}</details>`).join(""), openPage: "meeting" };
+    }
+    case "shortcut_create": {
+      const S = await import("./shortcuts-ui.js"), C = await import("./commands.js");
+      const trigger = String(a.trigger || "").trim();
+      if (!trigger) return { ok: false, text: "Genvejen mangler en udløser-sætning" };
+      const { steps, errors } = S.validateSteps([].concat(a.trin || []).map(String));
+      if (errors.length) return { ok: false, text: `Ikke lynkommandoer: ${errors.join(", ")}` };
+      if (!steps.length) return { ok: false, text: "Genvejen mangler trin" };
+      if (C.parse(trigger, { shortcuts: [] })) return { ok: false, text: "Udløseren er allerede en lynkommando – vælg en anden sætning" };
+      const lst = (state.settings.shortcuts ||= []), key = C.norm(trigger), i = lst.findIndex((x) => x.trigger === key);
+      const sc = { id: i >= 0 ? lst[i].id : Math.random().toString(36).slice(2, 10), trigger: key, title: trigger, steps, learned: false, uses: 0, createdAt: Date.now() };
+      if (i >= 0) lst[i] = sc; else lst.push(sc);
+      save("settings");
+      return { ok: true, text: `Genvejen “${trigger}” er gemt (${steps.length} trin). Skriv eller sig den, så kører den uden AI.` };
+    }
+    case "code_build": {
+      const K = await import("./code.js");
+      K.prefillCode(String(a.opgave || ""));
+      deps.go("code");
+      return { ok: true, text: "Kodeværkstedet er gået i gang" };
+    }
+    case "look_set": {
+      const L = await import("./look.js");
+      if (a.tema && !L.THEMES[a.tema]) return { ok: false, text: `Temaer: ${Object.keys(L.THEMES).join(", ")}` };
+      if (a.bevaegelse && !L.MOTIONS[a.bevaegelse]) return { ok: false, text: "Bevægelse: calm, standard eller full" };
+      if (a.tema) state.settings.theme = a.tema;
+      if (a.bevaegelse) state.settings.motion = a.bevaegelse;
+      save("settings"); L.applyLook(state.settings);
+      const l = L.lookOf(state.settings);
+      return { ok: true, text: `Udseende: ${L.THEMES[l.theme].name}, ${L.MOTIONS[l.motion].toLowerCase()} bevægelse` };
+    }
+    case "github_scout": {
+      const r = await api.get("/api/scout" + (a.emner ? `?topics=${encodeURIComponent(a.emner)}` : ""));
+      const items = (r.items || r || []).slice(0, 6);
+      return { ok: true, text: items.length ? `${items.length} projekter på GitHub:` : "Intet nyt fundet.",
+        html: items.length ? `<ol class="src-list">${items.map((x) => `<li><a href="${esc(x.url || `https://github.com/${x.name}`)}" target="_blank" rel="noopener">${esc(x.name)}</a> ★${esc(String(x.stars ?? ""))} – ${esc(String(x.description || x.why || "").slice(0, 140))}</li>`).join("")}</ol>` : "" };
+    }
+    case "data_export": {
+      download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");
+      return { ok: true, text: "Backup er hentet som fil" };
+    }
+    case "pages_list": {
+      const p = state.settings.customPages || [];
+      return { ok: true, text: p.length ? `${p.length} side(r):` : "Ingen sider endnu – bed mig lave en.", html: p.length ? `<div class="row" style="flex-wrap:wrap;gap:6px">${p.slice(-15).reverse().map((x) => `<button class="btn sub sm" data-studio="${esc(x.id)}" type="button">${esc(x.title)}</button>`).join("")}</div>` : "" };
+    }
+    case "company_status": {
+      if (!deps.isConnected()) {
+        const sigs = localSignals(state);
+        return { ok: true, text: `Agent-virksomheden kører på serveren (log ind under Konto).${sigs.length ? `\nDet kræver handling:\n${sigs.slice(0, 6).map((s) => `• ${s.title}`).join("\n")}` : ""}`, openPage: "company" };
+      }
+      const d = await api.get("/api/company");
+      const by = (st) => d.agents.filter((x) => x.state === st).map((x) => x.name);
+      return { ok: true, openPage: "company", text: [
+        `${d.kpi.agents} agenter · ${d.kpi.busy} arbejder · ${d.kpi.waiting} venter på dig · ${d.kpi.jobs_today} opgaver i dag · ${String(d.kpi.spent_month_dkk).replace(".", ",")} kr denne måned`,
+        by("busy").length ? `Arbejder: ${by("busy").join(", ")}` : "", by("waiting").length ? `Venter på dig: ${by("waiting").join(", ")}` : "",
+        d.signals.length ? "Opdaget:\n" + d.signals.slice(0, 6).map((s) => `• ${s.title} → ${BY_KEY[s.dept]?.name || s.dept}`).join("\n") : "Intet kræver handling lige nu.",
+        d.vacant.length ? `Ledige poster: ${d.vacant.slice(0, 8).map((v) => v.name).join(", ")}${d.vacant.length > 8 ? " …" : ""}` : ""].filter(Boolean).join("\n") };
+    }
+    case "company_hire": {
+      const keys = !a.poster || a.poster === "alle" ? [] : [].concat(a.poster).map(String);
+      const bad = keys.filter((k) => !BY_KEY[k]);
+      if (bad.length) return { ok: false, text: `Ukendte poster: ${bad.join(", ")}` };
+      const r = await api.post("/api/company/hire", { keys, ...(AUTONOMY[a.autonomi] ? { autonomy: a.autonomi } : {}), ...(a.navn && keys.length === 1 ? { name: String(a.navn) } : {}) });
+      return { ok: true, text: r.count ? `${r.count} agent(er) ansat: ${r.created.map((x) => x.name).join(", ")}` : "De poster er allerede besat", openPage: "company" };
+    }
+    case "agent_task": {
+      const m = await customByName(deps, a.agent);
+      if (!m) return { ok: false, text: `Ingen agent hedder “${a.agent}” – ansæt den i Agent-HQ` };
+      const j = await api.jobs.create(String(a.opgave || ""), m.base_agent, false, m.id);
+      api.post(`/api/jobs/${j.id}/run`, {}).catch(() => {});
+      return { ok: true, text: `${m.name} er gået i gang (opgave #${j.id}). Du kan følge den i Agent-HQ.`, openPage: "company" };
+    }
+    case "agent_autonomy": {
+      if (!AUTONOMY[a.niveau]) return { ok: false, text: "Niveau: suggest, assist eller auto" };
+      const m = await customByName(deps, a.agent);
+      if (!m) return { ok: false, text: `Ingen agent hedder “${a.agent}”` };
+      await api.customAgents.update(m.id, { ...m, autonomy: a.niveau, reports_to: m.reports_to ?? null });
+      return { ok: true, text: `${m.name}: ${AUTONOMY[a.niveau][0]} – ${AUTONOMY[a.niveau][1]}` };
+    }
+    case "approvals_list": {
+      const list = (await api.get("/api/approvals")).slice(0, 10);
+      return { ok: true, text: list.length ? list.map((x) => `#${x.id} ${x.summary || x.tool} (${x.agent})`).join("\n") : "Intet venter på dig." };
+    }
+    case "approval_decide": {
+      const yes = /^(ja|yes|godkend|ok)/i.test(String(a.svar || ""));
+      const r = await api.post(`/api/approvals/${+a.id}/${yes ? "approve" : "reject"}`, {});
+      return { ok: true, text: yes ? (r?.ok === false ? `Godkendt, men fejlede: ${r.error || ""}` : `#${a.id} er godkendt og udført`) : `#${a.id} er afvist` };
+    }
+    case "routine_list": {
+      const list = await api.automations.list();
+      return { ok: true, text: list.length ? list.map((r) => `${r.enabled ? "●" : "○"} ${r.name}${r.last_status ? ` – sidst: ${r.last_status}` : ""}`).join("\n") : "Ingen rutiner endnu.", openPage: "routines" };
+    }
+    case "routine_toggle": {
+      const list = await api.automations.list(), r = findBy(list, a.navn, "name");
+      if (!r) return { ok: false, text: `Ingen rutine hedder “${a.navn}”` };
+      const on = !(a.til === false || a.til === "false");
+      await api.automations.update(r.id, { name: r.name, kind: r.kind, cron: r.cron, config: r.config || {}, enabled: on });
+      return { ok: true, text: `“${r.name}” er slået ${on ? "til" : "fra"}` };
+    }
+    case "job_list": {
+      const list = (await api.jobs.list()).slice(0, 10);
+      return { ok: true, text: list.length ? list.map((j) => `#${j.id} ${j.status}: ${String(j.goal).slice(0, 80)}`).join("\n") : "Ingen agent-opgaver.", openPage: "agents" };
+    }
+    case "mail_read": {
+      const m = await api.mail.message(String(a.uid || ""));
+      return { ok: true, text: `${m.from_name || m.from} · ${m.subject}`, html: `<div class="mail-body">${esc(String(m.text || m.message || "").slice(0, 4000)).replace(/\n/g, "<br>")}</div>` };
+    }
+    case "bill_add": {
+      const r = addBill(state.bills ||= [], makeBill(a));
+      state.bills = r.list; save("bills");
+      return { ok: true, text: r.duplicate ? `Regningen fra ${r.bill.kreditor} findes allerede` : `${r.bill.kreditor}: ${kr(r.bill.beloeb)}${r.bill.forfald ? `, forfald ${r.bill.forfald}` : ""} er lagt i Regninger.\n${payText(r.bill)}`, openPage: "bills" };
+    }
+    case "bill_list": {
+      const s = billSummary(state.bills || []);
+      return { ok: true, openPage: "bills", text: s.open.length ? `${s.open.length} ubetalte (${kr(s.total)})${s.late.length ? ` – ${s.late.length} er forfaldne!` : ""}\n${s.open.slice(0, 10).map((b) => `• ${b.kreditor}: ${kr(b.beloeb)}${b.forfald ? ` (${b.forfald})` : ""}`).join("\n")}` : "Ingen ubetalte regninger." };
+    }
+    case "bill_paid": {
+      const b = (state.bills || []).find((x) => x.id === a.id) || findBy((state.bills || []).filter((x) => x.status !== "betalt"), a.kreditor, "kreditor");
+      if (!b) return { ok: false, text: `Fandt ingen ubetalt regning fra “${a.kreditor || a.id}”` };
+      b.status = "betalt"; b.paidAt = Date.now(); save("bills");
+      return { ok: true, text: `${b.kreditor} (${kr(b.beloeb)}) er markeret som betalt` };
+    }
+    case "eboks_check": {
+      const r = await onMac(deps, "eboks_list", { days: +a.dage || 14, ...(a.q ? { query: String(a.q) } : {}) });
+      const L = r.letters || [];
+      return { ok: true, text: L.length ? `${L.length} brev(e) i e-Boks:\n${L.map((l) => `• ${l.date} ${l.folder}/${l.file}: ${String(l.text).replace(/\s+/g, " ").slice(0, 140)}`).join("\n")}` : "Ingen nye breve i e-Boks-mappen." };
+    }
+    case "sms_read": {
+      const r = await onMac(deps, "sms_read", { limit: +a.antal || 15, ...(a.kontakt ? { contact: String(a.kontakt) } : {}), ...(a.ulaest ? { unread: "true" } : {}) });
+      const ms = r.messages || [];
+      return { ok: true, text: ms.length ? ms.map((m) => `${m.at} ${m.from_me ? "Dig" : m.contact}: ${String(m.text).slice(0, 200)}`).join("\n") : "Ingen beskeder." };
+    }
+    case "sms_send": {
+      const to = String(a.to || "").trim(), text = String(a.text || "").trim();
+      if (!to || !text) return { ok: false, text: "Mangler modtager eller tekst" };
+      if (!deps.confirm(`Send SMS til ${to}?\n\n${text.slice(0, 400)}`)) return { ok: false, text: "Ikke sendt" };
+      await onMac(deps, "sms_send", { to, text });
+      return { ok: true, text: `SMS sendt til ${to}` };
+    }
+  }
+  return null;
+}

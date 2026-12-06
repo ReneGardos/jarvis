@@ -1,5 +1,33 @@
 # Changelog
 
+## 4.5 – Team og Manager på niveau med server-agenterne (app v79)
+
+- **Team (Agenter → Team):** nøgletal øverst (agenter, i gang, venter på dig, løst og forbrug denne måned) og tre visninger:
+  - **Organisation:** organisationsdiagrammet med succesrate, aktive opgaver og budget pr. agent. Træk et kort over på et andet for at skifte leder (som før).
+  - **Opgavetavle:** kanban med I kø, Arbejder, Venter på dig, Færdig og Fejlet. Træk en opgave fra "I kø" over på en anden agent for at flytte den (`POST /api/jobs/{id}/assign`, kun opgaver i kø, budgettet tjekkes).
+  - **Aktivitet:** hvad hver agent har gjort, nyeste først.
+- **Agentpanel:** klik "Åbn" for nøgletal (opgaver, succes, gns. tid, budget), en opgaveformular med "Start nu" og "Sæt i kø" (i stedet for en pop-up) og "Tjek ind nu", der kører præcis det samme som det faste tjek-ind. Agentens opgaver kan foldes ud med hele forløbet fra server-agenterne: plan, sporing, styring undervejs, godkendelser, kvalitetstjek, forbrug, Annullér/Prøv igen/Fortsæt.
+- Teamet opdaterer sig selv hvert 5. sekund, mens noget arbejder (pause mens du skriver eller har en opgave åben). Godkendelser, der venter, vises som badge.
+- **Manager (Agenter → Manager):** ny side. Start opgaver direkte (de gemmes også i samtalen "Manager-opgaver"), følg dem live, og se historik med svar, "Kør igen", "Åbn i chat" og "Fjern". Nøgletal: antal, andel løst helt, gns. tid og specialister brugt, samt mest brugte værktøjer.
+- **Manager-indstillinger:** højst antal trin (2–10), værktøjskald pr. trin (1–8), rettelsesrunder (0–2), kvalitetstjek til/fra og hvad den må uden at spørge (læse / oprette / ændre). Eksterne handlinger kræver altid godkendelse – det kan ikke slås fra.
+- Server: `GET /api/jobs?custom_agent_id=…&team=1`, `/api/team` giver nu nøgletal pr. agent, opgavetavle, aktivitet og totaler. Tidsstempler på log-linjer fra uddelegering.
+- Rettet: en løs `=======` i style.css slog `.plan-box`-reglen fra. Agent-fanerne kan rulles på smal skærm.
+- Tests: 202 app-tests (8 nye), nye backend-tests for nøgletal og flyt opgave. Browsertest af Team (organisation, panel, tavle med træk-og-slip, aktivitet) og Manager-siden på mobil og computer.
+
+## 4.4 – Agent-virksomhed, regninger, e-Boks og SMS (app v77)
+
+- **Agent-HQ (Mere → Virksomhed):** en kommandocentral for hele agent-firmaet.
+  - 21 poster: direktør, forretningsudvikler, salg, marketing, PR, kundeservice, bogholder, økonomichef, driftsleder, indkøb, projektleder, kvalitet, HR, løn, jura, IT, web, data, research, ejendomme og personlig sekretær. Ansæt alle med ét tryk eller én ad gangen. Der kan ansættes flere af samme slags (fx "Sælger Nord") – op til 500 agenter.
+  - Live status pr. agent, nøgletal (arbejder nu, venter på dig, opgaver i dag, forbrug), "Venter på dig" med Godkend/Afvis, "Opdaget af Jarvis" og en løbende aktivitetsstrøm. Organisationsdiagrammet (træk og slip) ligger under fanen Organisation.
+- **Proaktive agenter:** Jarvis læser appens data (fakturaer, besøg, opgaver, regninger, kunder, medarbejdere) og finder ting, der kræver handling: fakturaer over forfald, gamle kladder, udført arbejde der ikke er faktureret, besøg uden medarbejder, opgaver over tid, regninger der forfalder, kunder uden e-mail, medarbejdere uden timeløn og ingen nye kunder i 30 dage. Den rigtige afdeling vågner selv og tager fat. Direktøren ser kun det alvorlige. Hver agent vækkes højst hver 6. time, og samme signal tages først op igen efter 3 dage. Budgetter respekteres. Det kører i serverens hjerteslag, eller med "⚡ Kør runde".
+- **Autonomi pr. agent:** Foreslår (du godkender alt), Assisteret (standard: interne ting sker selv, mails/SMS kræver dit ja) og Autonom (sender selv mails og SMS, men kun til kendte kontakter – dine kunder, medarbejdere og dem du selv tilføjer – og højst 20 om dagen). Betalinger, køb, sletning og sikkerhed kræver altid dit ja.
+- **Regninger (Mere → Virksomhed):** indsæt en regning, så finder Jarvis kreditor, beløb, FI-kode og forfald. Du får overblik over forfaldne og kommende regninger og kan kopiere betalingen til bankappen. Agenterne kan selv lægge regninger ind fra mail og e-Boks. **Jarvis betaler aldrig selv.** Danske banker kræver MitID ved hver betaling.
+- **e-Boks:** e-Boks har ikke et åbent API. Jarvis til Mac læser i stedet e-Boks-mappen, som holdes opdateret af [Postboks](https://github.com/olegam/Postboks) eller [Net-Eboks](https://github.com/dk/Net-Eboks) (PDF-tekst læses med macOS' PDFKit).
+- **SMS/iMessage via Mac'en:** læs og send beskeder gennem Beskeder (`./install.sh --messages`, kræver Fuld diskadgang). Hver SMS bekræftes på Mac'en, undtagen til numre i `sms_auto_contacts`.
+- **Alle funktioner i chatten:** opgaver (vis, udfør, slet), hukommelse (vis, glem), svarforslag i din stil, møder, genveje, kodeværkstedet, udseende, GitHub-spejder, backup, Mine sider, agent-firmaet (status, ansæt, giv opgave, autonomi), godkendelser, rutiner, agent-opgaver, læs mail, regninger, e-Boks og SMS. Private ting (regninger, SMS, mail, agent-firmaet) kan kun bruges af ejeren.
+- **Server:** 11 nye grundagenter, som ikke indgår i chattens fordeling, så den ikke bruger flere tokens. Nye værktøjer: `company_status`, `signals_list`, `business_overview`, `bills_list`, `bill_add`, `sms_read`, `sms_send` og `eboks_list`. Nye endpoints: `/api/company` (katalog, ansæt, overblik, indstillinger, kør runde, kør næste). Migration 0013 (afdeling, autonomi, proaktiv). Hjerteslaget kører op til 3 agent-opgaver ad gangen.
+- Mønstre fra GitHub: paperclip (organisation, budgetter, bestyrelse), agencycli (agenter vågner selv, når køen er tom) og SynthOrg (autonomi-spektrum).
+- Tests: 194 app, 8 nye backend-tests (+1 Postgres-test i CI) og 4 nye Mac-tests. Browsertest af Agent-HQ og Regninger på mobil og computer.
 ## 4.3 – Apps: byg, udgiv og ret rigtige apps (app v75)
 
 - **Byg en rigtig app:** Beskriv den (på Apps-siden eller i chatten: "byg en booking-app til vinduespudsning"). Jarvis skriver alle filer, opretter et nyt repo på din GitHub (emne `jarvis-app`) og udgiver det – på Vercel hvis der er en Vercel-nøgle (privat repo, også React/Next.js), ellers på GitHub Pages (offentligt repo, statisk).

@@ -75,7 +75,8 @@ let tab = "home";
 export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} nativeStopSpeaking(); };
 
 // ---------------- Navigation ----------------
-const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()) };
+const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => renderAgents(view(), { go }), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => renderUsers(view()),
+  company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -85,7 +86,7 @@ export function logActivity(kind, key) {
 export function go(t) {
   if (tab === "voice" && t !== "voice") stopVoice();
   tab = t;
-  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages"].includes(t) ? "menu" : t;
+  const dockActive = $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "company", "bills"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -146,7 +147,7 @@ function applySheetPermissions() {
   $$("#sheet [data-tool]").forEach((b) => {
     if (b.dataset.custom) return b.classList.remove("hidden");           // egne genveje
     const id = b.dataset.tool;
-    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) ? true : canTool(id));
+    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
   $$("#sheet .sheet-grid").forEach((g) => {
@@ -157,8 +158,8 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["apps", "bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
-const OWNER_ONLY = ["more", "users"]; // kun ejer/admin
+const VIEW_TOOLS = ["company", "bills", "apps", "bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
 /** Start en samtale hvor Jarvis spørger om det, beregneren skal bruge. Formularen kan stadig vælges i chattens +-menu. */
@@ -169,12 +170,18 @@ function askGuided(id) {
 
 function openTool(id) {
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
 }
 $("#modelBtn").addEventListener("click", () => go("more"));
+// Andre sider (Agent-HQ, Regninger …) kan sende en besked til Jarvis i chatten
+document.addEventListener("jarvis-ask", (e) => {
+  const text = String(e.detail || "").trim(); if (!text) return;
+  go("chat");
+  setTimeout(() => { const i = $("#input"), f = $("#composer"); if (!i || !f) return; i.value = text; if (/[:]\s*$/.test(text)) i.focus(); else f.requestSubmit(); }, 60);
+});
 $("#dashMenuBtn").addEventListener("click", (e) => { if (tab !== "home") go("home"); openDashMenu(e.currentTarget, go); });
 
 // ---------------- Samtale-drawer ----------------
@@ -743,7 +750,7 @@ async function runCtl(m, j, actions, el) {
   (m._running ||= {})[j] = true;
   let r;
   try {
-    r = await runControl(actions[j], { go, applyAction, isConnected, confirm: (t) => confirm(t), generate,
+    r = await runControl(actions[j], { go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
       api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
         seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
         search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),

@@ -179,7 +179,8 @@ export function isBelow(id, boss, members) {
   return false;
 }
 const pick = (m) => ({ name: m.name, base_agent: m.base_agent, instructions: m.instructions || "", mode: m.mode || "", icon: m.icon || "",
-  role: m.role || "", goal: m.goal || "", reports_to: m.reports_to ?? null, budget_dkk: +m.budget_dkk || 0, heartbeat: m.heartbeat || "" });
+  role: m.role || "", goal: m.goal || "", reports_to: m.reports_to ?? null, budget_dkk: +m.budget_dkk || 0, heartbeat: m.heartbeat || "",
+  department: m.department || "", autonomy: m.autonomy || "assist", proactive: m.proactive !== false && m.proactive !== "false" });
 
 // ---------------- Opgavetavle ----------------
 function boardCard(j) {
@@ -308,7 +309,8 @@ async function drawPanel(m) {
 // ---------------- Formular ----------------
 function form(m) {
   const members = data.members || [];
-  const bases = ["personal", "planning", "research", "business", "marketing", "finance", "document", "computer"];
+  const bases = ["personal", "planning", "research", "business", "marketing", "finance", "document", "computer", "executive", "sales", "support",
+    "bookkeeping", "hr", "operations", "procurement", "legal", "it", "data", "secretary", "developer"];
   $("#tmForm", host).innerHTML = `<form class="card tm-edit" id="tmEdit"><h3 style="margin-top:0">${m.id ? "Redigér" : "Ny"} agent</h3>
     <div class="grid2">
       <label>Navn<input name="name" value="${esc(m.name || "")}" required maxlength="60"/></label>
@@ -317,6 +319,8 @@ function form(m) {
       <label>Grundagent<select name="base_agent">${bases.map((b) => `<option ${b === m.base_agent ? "selected" : ""}>${b}</option>`).join("")}</select></label>
       <label>Refererer til<select name="reports_to"><option value="">Ingen (øverst)</option>${members.filter((x) => x.id !== m.id && !(m.id && isBelow(x.id, m.id, members))).map((x) => `<option value="${x.id}" ${x.id === m.reports_to ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
       <label>Månedsbudget (kr, 0 = intet loft)<input name="budget_dkk" type="number" min="0" step="1" value="${+m.budget_dkk || 0}"/></label>
+      <label>Autonomi<select name="autonomy">${[["suggest", "Foreslår kun"], ["assist", "Assisteret"], ["auto", "Autonom"]].map(([k, v]) => `<option value="${k}" ${k === (m.autonomy || "assist") ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label>Proaktiv<select name="proactive"><option value="true">Ja – vågner selv af signaler</option><option value="false" ${m.proactive === false ? "selected" : ""}>Nej – kun tjek-ind og opgaver</option></select></label>
       <label>Fast tjek-ind<select name="heartbeat">${Object.entries(BEATS).map(([k, v]) => `<option value="${k}" ${k === (m.heartbeat || "") ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     </div>
     <label>Mål<textarea name="goal" rows="2" maxlength="2000">${esc(m.goal || "")}</textarea></label>

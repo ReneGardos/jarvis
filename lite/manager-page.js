@@ -15,7 +15,7 @@ const EXAMPLES = [
 export function runSummary(runs = []) {
   const ended = runs.filter((r) => r.status && r.status !== "running");
   const ok = ended.filter((r) => r.status === "done").length;
-  const durs = ended.filter((r) => r.startedAt && r.endedAt && r.endedAt >= r.startedAt).map((r) => (r.endedAt - r.startedAt) / 1000);
+  const durs = ended.filter((r) => r.startedAt != null && r.endedAt != null && r.endedAt >= r.startedAt).map((r) => (r.endedAt - r.startedAt) / 1000);
   const spec = {};
   for (const r of runs) for (const s of r.steps || []) {
     if (!s.agent) continue;

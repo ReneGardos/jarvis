@@ -9,9 +9,14 @@ import { BLOCK_HELP, normalizeBlocks, pageText } from "./blocks.js";
 import * as biz from "./biz-ops.js";
 import { invoicePdf, toBase64 } from "./pdf.js";
 import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
+import { describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
 
 export const PAGES = { bolig: "Bolig & marked", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
-  computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps" };
+  computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
+/** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
+export const OWNER_TOOLS = new Set(["bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "company_hire", "agent_task",
+  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_read", "mac"]);
+const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
 export const WIDGET_KINDS = ["note", "checklist", "links", "tasks", "stat"];
@@ -58,6 +63,7 @@ export const ACTIONS = {
   payroll: { label: "Løn & dækningsbidrag", auto: true },
   invoice_month: { label: "Fakturér måneden", auto: false },
   n8n_run: { label: "Start n8n-workflow", auto: false, server: true },
+  ...MORE_ACTIONS,
 };
 const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_states"]);
 
@@ -90,12 +96,14 @@ Rengøring: {"tool":"agreement_create","kunde":"…","frekvens":"ugentlig|14dage
 Apps (rigtige apps i brugerens GitHub, udgives automatisk – brug dem når brugeren vil have en app/hjemmeside/værktøj bygget eller ændret, i stedet for at vise koden i chatten):
 {"tool":"app_create","name":"…","description":"alt appen skal kunne, målgruppe, stil/farver"} · {"tool":"app_change","repo":"ejer/navn","instruction":"præcis ændring"} · {"tool":"app_list"} (find repo-navnet før app_change hvis du ikke kender det) ·
 {"tool":"mac","action":"look|frontmost|open_app|open_url|say|notify|volume|media|type_text|hotkey|run_shortcut|ha_states|ha_service","args":{…}}
-Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser eller uid'er.`;
+${MORE_HELP}
+Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig mailadresser, telefonnumre, beløb eller uid'er.`;
 
 
 
 // Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
 const GROUP_OF_LINE = [
+  ...MORE_GROUPS,
   [/property_|deal_calc/, "bolig"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
@@ -107,6 +115,7 @@ const GROUP_WORDS = {
   firma: /faktura|kunde|medarbejder|firma|cvr|fakturer|opgave til|betalt|regning/i,
   mail: /mail|e-mail|indbakke|svar på|skriv til/i, mac: /mac\b|computer|skærm|lys|lyden|musik|home assistant|åbn app|genvej/i,
   n8n: /n8n|workflow/i, web: /seo|hjemmeside|google|søg|nyhed|pris|i dag|aktuel/i,
+  ...MORE_WORDS,
 };
 const _helpLines = CONTROL_HELP.split("\n");
 const _lineGroup = (ln) => (GROUP_OF_LINE.find(([re]) => re.test(ln)) || [null, "core"])[1];
@@ -173,7 +182,7 @@ export function describe(a) {
     case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
     case "company_set": return ["navn", "cvr", "bank"].map((k) => a[k]).filter(Boolean).join(" · ");
     case "mac": return `${a.action}${a.args ? " " + Object.values(a.args).join(" ").slice(0, 80) : ""}`;
-    default: return "";
+    default: return describeMore(a);
   }
 }
 
@@ -218,6 +227,7 @@ export function parseLink(s) {
 export async function runControl(a, deps) {
   const spec = ACTIONS[a.tool];
   if (!spec) return { ok: false, text: "Ukendt handling" };
+  if (deps.isOwner && !deps.isOwner() && (OWNER_TOOLS.has(a.tool) || (a.tool === "open_page" && OWNER_PAGES.has(a.page)))) return { ok: false, text: "Kun ejeren har adgang til dette" };
   if (spec.server && !deps.isConnected()) return { ok: false, text: "Log ind under Konto for at bruge dette" };
   const api = deps.api;
   switch (a.tool) {
@@ -417,7 +427,8 @@ export async function runControl(a, deps) {
         image: res.image || null };
     }
   }
-  return { ok: false, text: "Ikke understøttet" };
+  const more = await runMore(a, deps);
+  return more || { ok: false, text: "Ikke understøttet" };
 }
 
 /** Skal handlingen køre automatisk (kun læsning)? */

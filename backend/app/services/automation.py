@@ -305,6 +305,11 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                 out["proactive"] = await proactive()
             except Exception as e:  # noqa: BLE001
                 out["proactive"] = f"fejl: {type(e).__name__}"
+            try:
+                from app.services.company import run_all as company_wake
+                out["company"] = await company_wake()       # agenterne vågner selv af signaler (proaktivt)
+            except Exception as e:  # noqa: BLE001
+                out["company"] = f"fejl: {type(e).__name__}"
             now = datetime.now(timezone.utc)
             rows = (await lock_db.execute(select(Automation.id, Automation.cron, Automation.last_run_at,
                                                  Automation.created_at).where(Automation.enabled.is_(True)))).all()
@@ -315,11 +320,17 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                     break
                 await run_automation(aid)
                 out["automations_run"] += 1
-            if time.monotonic() - started < budget_s / 2:
+            ran = []
+            while time.monotonic() - started < budget_s / 2 and len(ran) < 3:     # op til 3 agent-opgaver pr. hjerteslag
                 try:
-                    out["delegated_run"] = await run_one_delegated()
+                    jid = await run_one_delegated()
                 except Exception as e:  # noqa: BLE001
-                    out["delegated_run"] = f"fejl: {type(e).__name__}"
+                    ran.append(f"fejl: {type(e).__name__}")
+                    break
+                if jid is None or jid in ran:
+                    break
+                ran.append(jid)
+            out["delegated_run"] = ran[0] if len(ran) == 1 else (ran or None)
             if time.monotonic() - started < budget_s:
                 try:
                     await periodic_maintenance()
