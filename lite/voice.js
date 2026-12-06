@@ -287,10 +287,10 @@ export function renderVoice() {
   // Den levende kerne inde i kuglen: bølger med stemmen og lyser op når Jarvis tænker
   try {
     const j = $("#jorb");
-    if (j && document.documentElement.dataset.theme !== "precision") {
+    if (j) {
       j.classList.add("has-core");
       j.classList.add("reactor-core");
-      mountReactor(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 420, nodes: 140, mode: Pulse.pulse.state });
+      mountReactor(j, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: 420, mode: Pulse.pulse.state });
     }
   } catch (e) { console.warn("kerne:", e); }
 }

@@ -1,15 +1,18 @@
 // Udseende: tema og bevægelse. Temaerne er sæt af CSS-variabler i style.css ([data-theme=…]).
 export const THEMES = {
-  nexus: { name: "Nexus", desc: "High-tech: levende baggrund, glas og lys der følger Jarvis", color: "#05070c" },
-  precision: { name: "Precision", desc: "Roligt og dæmpet – kun orben gløder", color: "#0b0d12" },
-  reactor: { name: "Reaktor", desc: "Blå holografisk kerne i 3D, der lever med din stemme", color: "#030b1c" },
-  gold: { name: "Gold", desc: "Sort og guld (Success Cleaning)", color: "#0a0a0a" },
+  azur: { name: "Azur", desc: "Elektrisk blå kerne på dyb nat", color: "#030b1c" },
+  guld: { name: "Guld", desc: "Sort og guld – Success Cleaning", color: "#0a0805" },
+  arktis: { name: "Arktis", desc: "Iskold hvid og lyseblå, roligt og skarpt", color: "#06121a" },
+  nova: { name: "Nova", desc: "Violet og pink energi", color: "#0b0618" },
 };
+/** Gamle temaer flyttes til det nye, der ligner mest. */
+const OLD = { nexus: "azur", reactor: "azur", gold: "guld", precision: "arktis" };
 export const MOTIONS = { calm: "Rolig", standard: "Standard", full: "Fuld" };
 
 /** Gyldigt tema og bevægelse ud fra indstillingerne. Ren funktion. */
 export function lookOf(settings = {}) {
-  return { theme: THEMES[settings.theme] ? settings.theme : "nexus", motion: MOTIONS[settings.motion] ? settings.motion : "standard" };
+  const t = OLD[settings.theme] || settings.theme;
+  return { theme: THEMES[t] ? t : "azur", motion: MOTIONS[settings.motion] ? settings.motion : "standard" };
 }
 
 export function applyLook(settings = {}) {

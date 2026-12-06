@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import { reactorStyle, orbitPoint, REACTOR_STYLE } from "../reactor.js";
 import { lookOf, THEMES } from "../look.js";
 
-test("Reaktor-temaet kan vælges", () => {
-  assert.ok(THEMES.reactor);
-  assert.equal(lookOf({ theme: "reactor" }).theme, "reactor");
+test("4 nye temaer, og de gamle flyttes med", () => {
+  assert.deepEqual(Object.keys(THEMES), ["azur", "guld", "arktis", "nova"]);
+  for (const k of Object.keys(THEMES)) assert.equal(lookOf({ theme: k }).theme, k);
+  assert.equal(lookOf({ theme: "reactor" }).theme, "azur");
+  assert.equal(lookOf({ theme: "nexus" }).theme, "azur");
+  assert.equal(lookOf({ theme: "precision" }).theme, "arktis");
+  assert.equal(lookOf({ theme: "gold" }).theme, "guld");
 });
 
 test("tilstande giver energi, ukendte falder tilbage til idle", () => {
