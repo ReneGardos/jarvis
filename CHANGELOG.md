@@ -7,10 +7,19 @@
 - Kan den naturlige stemme ikke hentes, siger appen det nu tydeligt (besked på skærmen) i stedet for stille at skifte til robotstemmen.
 - Stop-knappen stopper også serverens stemme.
 - Server: `GET /api/tts` er en selvtest, der kun svarer med status (ingen lyd, ingen nøgle, højst 4 gange i timen).
+## 5.1.1 – Sidemenuen kan skjules, og du kan tale med Jarvis fra kernen overalt (app v101)
+
+- **Ét Agent-HQ i sidemenuen:** "Agenter" og "Agent-HQ" var to punkter til samme side. Nu er der kun Agent-HQ.
+- **Skjul sidemenuen** på computer med « øverst i menuen. » i toppen viser den igen, og appen husker dit valg.
+- **Jarvis-kernen** i toppen og i sidemenuen er nu den nye partikel-kerne (ikke den gamle kugle), og den reagerer, når Jarvis lytter og taler.
+  - **Computer:** tryk på kernen, så taler du med Jarvis, uanset hvilken side du er på.
+  - **Telefon:** tryk på kernen eller "Jarvis" i toppen, så kommer du hjem.
+- **"Tal"-knap nederst til højre på computer**, så du altid kan trykke og snakke. Den er skjult på tale-siden og når en side er åben i Studio, og på chatsiden ligger den over skrivefeltet.
+- Ny browsertest `cores_ui.py` (computer og telefon) og ny app-test.
 
 ## 5.2 – Selvudvikling: Jarvis ændrer sin egen kode, med chat, træk-og-slip og preview (app v98)
 
-- **Udviklingsvinduet** (Mere → Web & kode → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
+- **Udviklingsvinduet** (Mere → System → Udvikling, eller sig "ændr dig selv …" i chatten): chat med Jarvis om ændringer i Jarvis selv. På computer/iPad står chat og preview side om side; på telefonen som faner (Chat · Preview · Ændringer).
 - **Sådan arbejder Jarvis, som Claude gør:** den ser hele filtræet, planlægger og vælger de filer den skal læse, laver præcise søg/erstat-rettelser (eller nye filer), og retter sig selv, hvis en rettelse ikke passer i koden. Python og JSON syntakstjekkes før commit. Cache-versionen i `sw.js` hæves automatisk, og nye filer kommer med i appen. Med en Claude-nøgle bruges Claude Sonnet til koden, ellers den stærkeste Groq-model.
 - **Sikkert:** hver session er en gren `jarvis/selv-…` med en pull request. main røres aldrig, før du trykker **Udgiv**, og Udgiv er låst, til alle tests i CI er grønne. Fejler en test, læser **Ret fejlene** testens fejl og log og retter koden. Ændringer i sikkerhedsfiler (login, nøgler, roller, migrationer, workflows og selvudviklingen selv) kræver et ekstra ja. `.github/workflows` kan Jarvis slet ikke skrive i.
 - **Funktioner fra GitHub:** indsæt eller træk et github.com-link ind. Jarvis læser projektet og bygger de relevante dele ind, men kun ved en tilladende licens (MIT, Apache-2.0, BSD …). GPL eller manglende licens afvises med en forklaring. Kilden skrives i `THIRD_PARTY_NOTICES.md`.

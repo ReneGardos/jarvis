@@ -1457,6 +1457,7 @@ document.addEventListener("click", (e) => {
   } catch (e) { console.warn("native:", e); }
   try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
+  try { const K = await import("./cores.js"); K.initCores({ go, voiceTap }); } catch (e) { console.warn("kerne:", e); }
   try { const S = await import("./shell.js"); S.initShell({ go, openTool, icon: (n) => ic(n, 18) }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
   initManagerUI({ go });
   initStudio({ go });

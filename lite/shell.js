@@ -2,7 +2,18 @@
 // Bygges ud fra menuens egne knapper, så din egen opsætning af menuen (menu-layout) følges automatisk.
 // På telefon bruges docken som før.
 const WIDE = "(min-width: 1024px)";
-const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agent-HQ"], ["agents", "bot", "Agenter"]];
+// "Agenter" er en del af Agent-HQ (samme side) – derfor kun ét punkt.
+const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agent-HQ"]];
+import { mountRailCore } from "./cores.js";
+
+// Sidemenuen kan skjules (« i menuen, ☰ i toppen viser den igen). Valget huskes.
+const HIDE_KEY = "jarvis_rail_hidden";
+export const railHidden = () => { try { return localStorage.getItem(HIDE_KEY) === "1"; } catch { return false; } };
+export function setRailHidden(on) {
+  try { localStorage.setItem(HIDE_KEY, on ? "1" : "0"); } catch {}
+  document.body.classList.toggle("rail-hidden", !!on);
+  document.getElementById("railShow")?.setAttribute("aria-expanded", String(!on));
+}
 
 /** Grupper fra menu-arket: [{ title, items: [{ id, label, hint, icon(html) }] }]. Ren funktion over DOM-noder. */
 export function readSheet(root) {
@@ -36,7 +47,8 @@ export function buildRail({ go, openTool, icon }) {
   rail.className = "rail"; rail.setAttribute("aria-label", "Hovedmenu");
   const closed = new Set(collapsed());
   const groups = readSheet(sheet).filter((g) => g.items.some((i) => !PRIMARY.some(([p]) => p === i.id)));
-  rail.innerHTML = `<div class="rail-brand"><span class="rail-orb" aria-hidden="true"></span><b>Jarvis</b></div>
+  rail.innerHTML = `<div class="rail-brand"><button class="rail-core" type="button" aria-label="Tal med Jarvis" title="Tryk og tal med Jarvis"></button><b>Jarvis</b>
+      <button class="rail-hide" type="button" aria-label="Skjul menuen" title="Skjul menuen">«</button></div>
     <ul class="rail-main">${PRIMARY.map(([id, ic, label]) => `<li><button data-rail="${id}" data-primary type="button">${icon(ic)}<span>${label}</span></button></li>`).join("")}</ul>
     <div class="rail-groups">${groups.map((g) => `<section class="rail-group ${closed.has(g.title) ? "closed" : ""}">
       <button class="rail-gh" type="button" aria-expanded="${!closed.has(g.title)}" data-group="${g.title}">${g.title}<span aria-hidden="true">›</span></button>
@@ -44,6 +56,16 @@ export function buildRail({ go, openTool, icon }) {
     <div class="rail-foot"><button data-rail="account" type="button">${icon("user")}<span>Konto</span></button><button data-rail="more" type="button">${icon("gear")}<span>Indstillinger</span></button></div>`;
   document.body.appendChild(rail);
   document.body.classList.add("has-rail");
+  mountRailCore(rail.querySelector(".rail-core"));
+  rail.querySelector(".rail-hide").addEventListener("click", () => setRailHidden(true));
+  if (!document.getElementById("railShow")) {
+    const b = document.createElement("button");
+    b.id = "railShow"; b.type = "button"; b.className = "iconbtn rail-show"; b.setAttribute("aria-label", "Vis menuen"); b.title = "Vis menuen";
+    b.innerHTML = `<span aria-hidden="true">»</span>`;
+    b.addEventListener("click", () => setRailHidden(!railHidden()));
+    document.querySelector(".top")?.prepend(b);
+  }
+  setRailHidden(railHidden());
   rail.addEventListener("click", (e) => {
     const g = e.target.closest("[data-group]");
     if (g) {
@@ -53,13 +75,14 @@ export function buildRail({ go, openTool, icon }) {
     }
     const b = e.target.closest("[data-rail]"); if (!b) return;
     const id = b.dataset.rail;
-    if (["home", "chat", "voice", "agents", "account"].includes(id)) go(id); else openTool(id);   // openTool tjekker adgang
+    if (["home", "chat", "voice", "account"].includes(id)) go(id); else openTool(id);   // openTool tjekker adgang
   });
 }
 
 export function markRail(id) {
   if (!rail) return;
-  rail.querySelectorAll("[data-rail]").forEach((b) => b.classList.toggle("on", b.dataset.rail === id));
+  const want = id === "agents" ? "company" : id;
+  rail.querySelectorAll("[data-rail]").forEach((b) => b.classList.toggle("on", b.dataset.rail === want));
   rail.querySelector(".on")?.closest(".rail-group")?.classList.remove("closed");
 }
 
