@@ -64,38 +64,91 @@ async def assert_public_url(url: str) -> None:
     await _assert_public_url(url)
 
 
-async def search(query: str, limit: int = 8, lang: str = "da") -> list[dict]:
+def parse_ddg(html: str, limit: int = 8) -> list[dict]:
+    """Resultater fra DuckDuckGos HTML-side (kræver ingen nøgle). Ren funktion (testes)."""
+    from urllib.parse import parse_qs, unquote, urlparse
+    out: list[dict] = []
+    snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</a>', html, re.S)
+    for i, m in enumerate(re.finditer(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html, re.S)):
+        href, title = m.group(1).replace("&amp;", "&"), re.sub("<[^>]+>", "", m.group(2))
+        if "duckduckgo.com/l/" in href:
+            href = unquote((parse_qs(urlparse(href if href.startswith("http") else "https:" + href).query).get("uddg") or [""])[0])
+        if not href.startswith(("http://", "https://")) or "duckduckgo.com/y.js" in href:
+            continue
+        snip = re.sub("<[^>]+>", "", snippets[i]) if i < len(snippets) else ""
+        out.append({"title": _unescape(title).strip()[:200], "url": href, "snippet": _unescape(snip).strip()[:400], "engine": "duckduckgo"})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _unescape(t: str) -> str:
+    import html as _h
+    return _h.unescape(t)
+
+
+def _local(url: str) -> bool:
+    return any(h in url for h in ("localhost", "127.0.0.1", "0.0.0.0"))
+
+
+async def search(query: str, limit: int = 8, lang: str = "da", key: str | None = None) -> list[dict]:
+    """Websøgning med flere kilder i rækkefølge: SearXNG (egen server) → Brave → Groq Compound → DuckDuckGo.
+    key: Groq-nøgle hentet af kalderen (værktøjet har allerede en databasesession)."""
+    import os
+
     import httpx
     results: list[dict] = []
+    why: list[str] = []
     async with httpx.AsyncClient(timeout=20, headers={"User-Agent": UA}) as c:
-        try:
-            r = await c.get(f"{_s.searxng_url}/search", params={"q": query, "format": "json", "language": lang})
-            r.raise_for_status()
-            for x in r.json().get("results", [])[:limit]:
-                results.append({"title": x.get("title", ""), "url": x.get("url", ""),
-                                "snippet": x.get("content", ""), "engine": x.get("engine", "searxng")})
-        except Exception:
-            pass
-        if len(results) < 3 and _s.brave_api_key:
-            r = await c.get("https://api.search.brave.com/res/v1/web/search", params={"q": query, "count": limit},
-                            headers={"X-Subscription-Token": _s.brave_api_key, "Accept": "application/json"})
-            if r.status_code == 200:
-                for x in r.json().get("web", {}).get("results", [])[:limit]:
+        if not (_local(_s.searxng_url) and os.environ.get("VERCEL")):      # i skyen findes der ingen lokal SearXNG
+            try:
+                r = await c.get(f"{_s.searxng_url}/search", params={"q": query, "format": "json", "language": lang})
+                r.raise_for_status()
+                for x in r.json().get("results", [])[:limit]:
                     results.append({"title": x.get("title", ""), "url": x.get("url", ""),
-                                    "snippet": re.sub("<[^>]+>", "", x.get("description", "")), "engine": "brave"})
+                                    "snippet": x.get("content", ""), "engine": x.get("engine", "searxng")})
+            except Exception as e:  # noqa: BLE001
+                why.append(f"SearXNG: {type(e).__name__}")
+        if len(results) < 3 and _s.brave_api_key:
+            try:
+                r = await c.get("https://api.search.brave.com/res/v1/web/search", params={"q": query, "count": limit},
+                                headers={"X-Subscription-Token": _s.brave_api_key, "Accept": "application/json"})
+                if r.status_code == 200:
+                    for x in r.json().get("web", {}).get("results", [])[:limit]:
+                        results.append({"title": x.get("title", ""), "url": x.get("url", ""),
+                                        "snippet": re.sub("<[^>]+>", "", x.get("description", "")), "engine": "brave"})
+                else:
+                    why.append(f"Brave: HTTP {r.status_code}")
+            except Exception as e:  # noqa: BLE001
+                why.append(f"Brave: {type(e).__name__}")
     if len(results) < 3:
         try:
-            results += (await groq_search(query, lang))["sources"][:limit]
-        except Exception:  # noqa: BLE001 – næste fallback er ærlig fejl
-            pass
+            g = await groq_search(query, lang, key=key)
+            results += g["sources"][:limit]
+            if g["answer"]:        # Compound svarer ofte uden strukturerede kilder – svaret er stadig resultatet
+                results.insert(0, {"title": "Sammenfatning fra websøgning", "url": "", "snippet": g["answer"][:1800], "engine": "groq"})
+        except Exception as e:  # noqa: BLE001
+            why.append(f"Groq: {str(e)[:160]}")
+    if len(results) < 3:
+        try:
+            async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                                                                            "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"}) as c:
+                r = await c.post("https://html.duckduckgo.com/html/", data={"q": query, "kl": "dk-da" if lang == "da" else "us-en"})
+                if r.status_code == 200:
+                    results += parse_ddg(r.text, limit)
+                else:
+                    why.append(f"DuckDuckGo: HTTP {r.status_code}")
+        except Exception as e:  # noqa: BLE001
+            why.append(f"DuckDuckGo: {type(e).__name__}")
     if not results:
-        raise RuntimeError("Ingen søgeresultater – kører SearXNG, eller er Groq-nøglen sat?")
+        raise RuntimeError("Websøgning gav intet (" + "; ".join(why or ["ingen kilder svarede"]) + ")")
     seen, uniq = set(), []
     for x in results:
-        if x["url"] not in seen:
-            seen.add(x["url"])
+        k = x["url"] or x["snippet"][:80]
+        if k not in seen:
+            seen.add(k)
             uniq.append(x)
-    return uniq[:limit]
+    return uniq[:limit + 1]
 
 
 async def fetch(url: str, max_chars: int = 15000) -> dict:

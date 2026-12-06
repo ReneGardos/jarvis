@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      selftest:
+        description: "Prøv agent-motoren mod de rigtige tjenester (i stedet for et hjerteslag)"
+        type: boolean
+        default: false
 permissions:
   id-token: write      # kun til at bede GitHub om et kortlivet, signeret token (audience: jarvis-cron)
 jobs:
@@ -13,15 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Kald /api/cron/tick
+      - name: Kald serveren (hjerteslag eller selvtest)
         env:
           URL: ${{ secrets.JARVIS_API_URL || 'https://jarvis-backend-gilt-seven.vercel.app' }}
           SECRET: ${{ secrets.CRON_SECRET }}
+          WHAT: ${{ inputs.selftest && 'selftest' || 'tick' }}
         run: |
           if [ -z "$SECRET" ]; then
             SECRET=$(curl -sS --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=jarvis-cron" | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')
           fi
-          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 70 -H "Authorization: Bearer $SECRET" "$URL/api/cron/tick")
-          head -c 2000 /tmp/out.json; echo
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 100 -H "Authorization: Bearer $SECRET" "$URL/api/cron/$WHAT")
+          head -c 4000 /tmp/out.json; echo
           test "$code" = "200"
