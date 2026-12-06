@@ -1,5 +1,13 @@
 # Changelog
 
+## Ejendomsmappe, tilbygning og 3D-print (app v132)
+
+- **Ejendomsmappe under Bolig:** skriv en adresse → matrikel (matr.nr., ejerlav, BFE, grundareal og grundens omrids), BBR-bygninger (anvendelse, opført, arealer, etager, tag, ydervæg, varme, asbest-flag), lokalplan og byggeret (ledig m²), jordart og funderingsvurdering (GEUS), vejstøj (Miljøstyrelsen), jordforurening V1/V2 (Miljøportalen), handler på adressen, aktuel salgsopstilling, salg og annoncer i området (Boligsiden, uofficielt) – plus links til lokalplan-PDF, jordforureningsattest, BBR-meddelelse, tinglysning, energimærke, LER (kloak og ledninger), kommunens byggesagsarkiv (tegninger og kloaktegninger) og skråfotos. Røde flag og muligheder samles øverst. Ny route `GET /api/property/dossier?adresse=`.
+- **Byg huset i Tegning** ud fra BBR: grundplan med rumprogram skaleret til boligarealet, tagtype og hældning fra tagmaterialet, ydervæg fra facadematerialet og isoleringstykkelser efter opførelsesår (BR61 → BR18).
+- **Tilbygning (ny fane i Tegning):** vælg facade, bredde, dybde, placering og tag. Nye vægge tegnes røde, der laves gennembrydning med dør ind til huset, vinduer efter 10 %-reglen og eget tag i 3D. Tjek mod ledig byggeret, materialer og pris kun for tilbygningen.
+- **Opførelse:** ni faser fra byggetilladelse til færdigmelding med materialer pr. fase, arbejdstimer, dage, timepris og antal håndværkere, total ekskl./inkl. moms, tjeklister der kan krydses af, CSV og print.
+- **3D-print (ny side):** foto → relief eller lithophane, foto → silhuet (logo/tegning ekstruderes), foto → AI-model af genstanden (primitiver i mm), skabeloner (æske med låg, vinkelbeslag med skruehul, afstandsstykke, vægkrog, skilt) og huset fra Tegning i skala 1:N med bundplade. Binær STL, mål, volumen, gram, printtid og 3D-forhåndsvisning. Alle meshes testes for vandtæthed.
+
 ## Dokumenter: guides, opskrifter, bøger, tilbud, salgsopstillinger, oplæg og analyser (app v131)
 
 Bed om det i chatten – "lav en guide til …", "en opskrift på …", "skriv en bog om …", "lav en salgsopstilling", "et tilbud til …", "en analyse af …" – og Jarvis laver et færdigt, opsat dokument i stedet for en lang chatbesked.
