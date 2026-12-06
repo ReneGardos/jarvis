@@ -4,6 +4,7 @@
 #   ./install.sh --voice    – også håndfri "Hey Jarvis" (henter ~1 GB modeller første gang)
 #   ./install.sh --browser  – også AI-styret browser (browser-use 1.0.8 + Chromium; kræver Python 3.11+)
 #   ./install.sh --messages – også SMS/iMessage via Beskeder (læs og svar). Kræver "Fuld diskadgang".
+#   ./install.sh --roest    – Røst: naturlig dansk menneskestemme på Mac'en (gratis, ~2–3 GB; kræver Python 3.10–3.12)
 #   ./install.sh --uninstall
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,9 +22,20 @@ if [ "${1:-}" = "--uninstall" ]; then
 fi
 
 command -v python3 >/dev/null || { echo "Python 3 mangler. Kør: xcode-select --install"; exit 1; }
+PY=python3
+if [ "${1:-}" = "--roest" ]; then          # Røst (Chatterbox/PyTorch) kræver en nyere Python end den, macOS har med
+  PY=""
+  for c in python3.12 python3.11 python3.10 /opt/homebrew/bin/python3.12 /opt/homebrew/bin/python3.11; do
+    command -v "$c" >/dev/null 2>&1 && { PY="$c"; break; }
+  done
+  [ -n "$PY" ] || { echo "Røst kræver Python 3.10–3.12. Installér den med:  brew install python@3.12   og kør igen."; exit 1; }
+  if [ -x "$VENV/bin/python" ] && ! "$VENV/bin/python" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
+    echo "     Laver Python-miljøet om med $PY (det gamle var for gammelt til Røst)…"; rm -rf "$VENV"
+  fi
+fi
 mkdir -p "$HOME_DIR"; chmod 700 "$HOME_DIR"
 echo "1/3  Laver et isoleret Python-miljø…"
-python3 -m venv "$VENV"
+[ -x "$VENV/bin/python" ] || "$PY" -m venv "$VENV"
 "$VENV/bin/pip" install --quiet --upgrade pip
 EXTRAS="screen"
 [ "${1:-}" = "--voice" ] && EXTRAS="screen,voice"
@@ -46,6 +58,24 @@ if "browser_task" not in c["enabled"]:
 config.save(c)
 print("     Browser-opgaver er slået til. Jarvis spørger altid her på Mac'en før start.")
 PY
+fi
+
+if [ "${1:-}" = "--roest" ]; then
+  echo "     Installerer Røst – naturlig dansk stemme (PyTorch + Chatterbox, et par minutter)…"
+  "$VENV/bin/pip" install --quiet chatterbox-tts huggingface_hub torchaudio
+  "$VENV/bin/python" - <<'PY'
+from jarvis_mac import config
+c = config.load()
+c["roest"] = True
+config.save(c)
+print("     Henter stemmen første gang (ca. 1–2 GB) og prøver den …")
+from jarvis_mac import roest
+wav, rate, secs = roest.engine(c).speak("Hej René. Det her er Røst, min nye danske stemme.")
+open(config.HOME / "roest-test.wav", "wb").write(wav)
+print(f"     ✓ Røst virker ({secs:.1f} s). Hør prøven:  afplay {config.HOME / 'roest-test.wav'}")
+print("     Vælg 'Røst' under Tale → Jarvis' stemme i appen. Vil du have din egen stemme: sæt roest_voice i ~/.jarvis-mac/config.json")
+PY
+  afplay "$HOME_DIR/roest-test.wav" 2>/dev/null || true
 fi
 
 if [ "${1:-}" = "--messages" ]; then
