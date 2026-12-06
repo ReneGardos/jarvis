@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.20 – Alle funktioner i chattens +-menu (app v125)
+
+- **+ i chatten** viser nu alt, Jarvis kan – ikke kun byggeri: Mail og beskeder, Planlægning, Firma og økonomi, Forretning og marked, Byggeri, Rengøring, Web/apps/kode og Agenter og Jarvis (ca. 55 funktioner).
+- **Søg** i funktionerne (fx "faktura"), og hop mellem kategorierne.
+- Funktioner, der mangler oplysninger, skriver **starten på beskeden** (fx "Lav en faktura til "), så du bare skriver resten. Andre sendes med det samme (fx "Tjek min mail") eller åbner beregneren/siden.
+- Brugere ser kun de funktioner, de har adgang til.
+
 ## 4.19 – Agenter: seks faner som i de store agent-apps (app v124)
 
 Efter at have set på, hvad ChatGPT og Manus tilbyder (research, browser/computer, kode og faste opgaver), har Agenter nu seks faner:
