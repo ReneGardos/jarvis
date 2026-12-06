@@ -1,0 +1,52 @@
+"""Aktier/krypto: nøgletal, backtest og parsere (ingen net)."""
+import math
+import random
+
+from app.services import markets as M
+
+
+def test_sma_rsi_og_drawdown():
+    xs = [float(i) for i in range(1, 31)]
+    assert M.sma(xs, 5)[4] == 3 and M.sma(xs, 5)[3] is None
+    assert M.rsi(xs)[-1] == 100.0                       # kun stigninger
+    assert M.rsi(list(reversed(xs)))[-1] == 0.0
+    assert round(M.max_drawdown([100, 120, 60, 130]), 2) == -0.5
+
+
+def test_summary_trend():
+    xs = [100 * 1.002 ** i for i in range(300)]
+    t = M.summary([f"d{i}" for i in range(300)], xs)
+    assert t["trend"] == "optrend" and t["afkast"]["1m"] > 0 and t["rsi_tekst"] == "overkøbt (>70)"
+
+
+def test_backtest_finder_moenster_og_er_aerlig_om_tilfaeldighed():
+    rnd = random.Random(1)
+    # Ren støj: signalet må ikke kalde sig pålideligt
+    noise = [100.0]
+    for _ in range(700):
+        noise.append(noise[-1] * math.exp(rnd.gauss(0, 0.02)))
+    bt = M.backtest(noise)
+    assert bt["ok"] and bt["test_punkter"] >= 25 and 0 <= bt["sandsynlighed_op"] <= 100
+    assert bt["paalidelig"] is False and bt["fordel_pp"] < 3
+    # Kort historik
+    assert M.backtest(noise[:150])["ok"] is False
+
+
+def test_verdict_siger_fra_naar_der_ingen_fordel_er():
+    v = M.verdict({"rsi14": 75, "volatilitet_pct": 80}, {"ok": True, "paalidelig": False, "traeffer_pct": 52, "naivt_pct": 55, "sandsynlighed_op": 61}, {"score": -0.5})
+    assert v["retning"] == "neutral (usikker)"
+    assert any("ingen dokumenteret fordel" in n for n in v["noter"]) and any("RSI over 70" in n for n in v["noter"])
+    assert "Ikke investeringsrådgivning" in v["forbehold"]
+
+
+def test_resolve_og_parsere():
+    assert M.resolve("btc")["id"] == "bitcoin" and M.resolve("BTC")["type"] == "krypto"
+    assert M.resolve("novo")["yahoo"] == "NOVO-B.CO"
+    assert M.resolve("aapl")["stooq"] == "aapl.us"
+    d, c = M.parse_stooq("Date,Open,High,Low,Close,Volume\n2026-12-01,1,1,1,190.5,10\n2026-12-02,1,1,1,191,10\n")
+    assert d == ["2026-12-01", "2026-12-02"] and c == [190.5, 191.0]
+    d, c = M.parse_coingecko({"prices": [[1764547200000, 90000.0], [1764590000000, 91000.0], [1764633600000, 92000.0]]})
+    assert len(d) == 2 and c[0] == 91000.0
+    d, c = M.parse_yahoo({"chart": {"result": [{"timestamp": [1764547200, 1764633600], "indicators": {"quote": [{"close": [700.0, None]}]}}]}})
+    assert c == [700.0]
+    assert M.lexical_sentiment("Novo shares surge after FDA approval") > 0 and M.lexical_sentiment("Bitcoin falls after exchange hack") < 0
