@@ -29,6 +29,11 @@ def test_fejl_forklares_men_429_kastes_uaendret():
     _raise(httpx.Response(200, json={}, request=req), "m")
 
 
+def test_groq_soegning_bruger_indbygget_browser_paa_gpt_oss():
+    from app.tools.web import GROQ_SEARCH_MODELS, groq_search_body
+    b = groq_search_body("openai/gpt-oss-20b", "s", "q")
+    assert b["tools"] == [{"type": "browser_search"}] and b["tool_choice"] == "required"
+    assert "tools" not in groq_search_body("groq/compound", "s", "q") and GROQ_SEARCH_MODELS[0].startswith("openai/gpt-oss")
 def test_indbyggede_vaerktoejskald_oversaettes_til_tekstprotokol():
     from app.llm.providers import failed_tool_call, is_tool_error, tool_call_text
     from app.tools.framework import parse_tool_call
