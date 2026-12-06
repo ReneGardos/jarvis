@@ -8,8 +8,41 @@ import { listThreads, mountAgentChat, newChat, openHistory, openThread, tile } f
 import { ic, ic as icon } from "./icons.js";
 import { firmContext, ideaContext, makeIdea } from "./agent-chat.js";
 import * as F from "./firms.js";
+import { mountAuto } from "./agent-auto.js";
 
-let area = (() => { try { return localStorage.getItem("jarvis_agent_area") || "firma"; } catch { return "firma"; } })();
+/** Fanerne under Agenter. De fire sidste svarer til det, de store agent-apps har: research, kode, computer og faste opgaver. */
+const AREAS = [["firma", "Virksomhed", "Agenterne der driver dine virksomheder og idéer"], ["chat", "Assistent", "En agent til alt andet"], ["research", "Research", "Grundig undersøgelse med kilder"],
+  ["code", "Kode", "Skriver og retter kode"], ["computer", "Computer", "Arbejder på hjemmesider og din Mac"], ["auto", "Automatik", "Opgaver der kører af sig selv"]];
+let area = (() => { try { const a = localStorage.getItem("jarvis_agent_area"); return AREAS.some((x) => x[0] === a) ? a : "firma"; } catch { return "firma"; } })();
+
+/** Agent-fanerne (ud over Virksomhed og Automatik): hver er en samtale med en fast agent og sine egne samtaler. */
+const MODES_CFG = {
+  chat: { key: "assistant", title: "Assistent", can: [["search", "Søger på nettet og læser sider"], ["file", "Læser og skriver dokumenter"], ["calendar", "Bruger mail, kalender og opgaver"], ["briefcase", "Spørger firmaets agenter"]] },
+  research: { key: "research", kind: "mode", title: "Research", defaultPick: "research",
+    picks: [["research", "Grundig research", "", "Søger flere steder og læser kilderne"], ["assistant", "Hurtigt svar", "", "Jarvis-agenten – kortere og hurtigere"]],
+    emptyTitle: "Hvad skal jeg undersøge?", emptyText: "Jeg søger flere steder, læser kilderne og skriver en rapport med konklusion, fund og links, så du selv kan tjekke det.",
+    placeholder: "Hvad vil du vide?",
+    context: "Du laver grundig research. Søg flere gange med forskellige ord, læs de bedste kilder, og sammenlign dem. Svar som en kort rapport: 1) konklusion i to-tre sætninger, 2) de vigtigste fund som punkter eller en tabel, hver med kilde som link, 3) hvad der er usikkert eller mangler. Opfind aldrig tal eller kilder.",
+    starters: [["Sammenlign de tre bedste regnskabsprogrammer til et lille firma", "Pris, funktioner og hvad brugerne siger", "chart"], ["Hvad koster det at ansætte en medarbejder i Danmark i 2026?", "Løn, pension, forsikring og feriepenge", "people"],
+      ["Find mine største konkurrenter og deres priser", "Skriv branche og by i beskeden", "search"], ["Hvilke tilskud og fradrag kan en lille virksomhed få?", "Med links til de officielle sider", "scale"]],
+    can: [["search", "Søger flere gange og læser kilderne"], ["file", "Skriver en rapport med links"], ["shield", "Siger til, når noget er usikkert"]] },
+  code: { key: "code", kind: "mode", title: "Kode", defaultPick: "developer",
+    picks: [["developer", "Kode-agent", "", "Skriver, forklarer og retter kode"], ["assistant", "Jarvis-agent", "", "Generel agent"]],
+    emptyTitle: "Hvad skal vi bygge?", emptyText: "Jeg skriver, forklarer og retter kode: scripts, formler, hjemmesider og fejl. Vil du have en færdig side, så brug Studio. Skal Jarvis selv ændres, så brug Udvikling.",
+    placeholder: "Beskriv hvad koden skal kunne…",
+    context: "Du er en dygtig udvikler. Skriv komplet, kørbar kode i kodeblokke med sprog angivet, forklar kort hvordan den bruges, og nævn antagelser. Ret fejl ved at finde årsagen først.",
+    starters: [["Skriv en Excel-formel der regner moms og total ud", "Forklar hvor den skal stå", "grid"], ["Lav et script der omdøber alle filer i en mappe efter dato", "Til Mac", "code"],
+      ["Forklar denne fejl og ret den", "Indsæt fejlen og koden i beskeden", "shield"], ["Lav en simpel prisberegner til min hjemmeside", "HTML, CSS og JavaScript i én fil", "globe"]],
+    can: [["code", "Skriver og retter kode"], ["search", "Slår dokumentation op på nettet"]], links: [["pages", "Studio", "Byg en færdig side ved at beskrive den"], ["dev", "Udvikling", "Lad Jarvis ændre sin egen app"]] },
+  computer: { key: "computer", kind: "mode", title: "Computer", defaultPick: "browser",
+    picks: [["browser", "Browser", "", "Åbner hjemmesider, læser og klikker"], ["computer", "Din Mac", "", "Kræver Jarvis-agenten på din Mac"]],
+    emptyTitle: "Hvad skal jeg gøre på nettet?", emptyText: "Jeg åbner hjemmesider, læser dem og klikker mig frem for dig. Jeg indtaster aldrig adgangskoder eller kortoplysninger, og køb og bestillinger venter på dit ja.",
+    placeholder: "Fx: find åbningstider og priser på …",
+    context: "Du arbejder i en browser for brugeren. Åbn de relevante sider, læs dem, og klik dig frem. Fortæl kort hvad du gjorde på hver side, og giv resultatet med links. Indtast aldrig adgangskoder, kortoplysninger, CPR eller MitID. Køb, bestillinger, tilmeldinger og beskeder kræver brugerens godkendelse først.",
+    starters: [["Find den billigste pris på en vare, og vis de tre bedste tilbud", "Skriv varen i beskeden", "tag"], ["Tjek om der er ledige tider hos en behandler eller et værksted", "Skriv hvem og hvornår", "calendar"],
+      ["Læs en hjemmeside og giv mig det vigtigste", "Indsæt linket", "file"], ["Find kontaktoplysninger på en virksomhed", "Navn, telefon, mail og CVR", "search"]],
+    can: [["globe", "Åbner og læser hjemmesider"], ["check", "Klikker og udfylder formularer"], ["shield", "Spørger før køb og bestillinger"]], links: [["computer", "Din Mac", "Forbind og styr din egen computer"]] },
+};
 let host = null, nav = null, data = null, tab = "tasks", timer = null, drawer = null, sheet = null, jobList = null;
 const ago = (t) => { if (!t) return ""; const s = (Date.now() - new Date(t).getTime()) / 1000; return s < 60 ? "nu" : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} t` : `${Math.round(s / 86400)} d`; };
 const since = (t) => { const a = ago(t); return a === "nu" ? "lige nu" : `for ${a} siden`; };
@@ -28,12 +61,12 @@ export async function renderCompany(mount, { go } = {}) {
   clearInterval(timer);
   if (!isConnected()) return offline();
   draw();                                   // vis med det samme (også uden svar fra serveren endnu)
-  try { data = await api("/api/company"); if (area === "firma") draw(); }
+  try { data = await api("/api/company"); if (area === "firma" || (area === "auto" && !host.querySelector("#auGoal")?.value)) draw(); }
   catch (e) { if (e.status !== 404) toast(`Kunne ikke hente firmaets agenter: ${e.message}`); }
   loadJobs();
   timer = setInterval(async () => {
     if (!host?.isConnected || !document.querySelector(".hq")) return clearInterval(timer);
-    if (area === "chat" || document.hidden) return;
+    if (area !== "firma" || document.hidden) return;
     try { data = await api("/api/company"); updateStrip(); } catch {}
   }, 15000);
 }
@@ -62,11 +95,12 @@ const mark = (name, color, cls = "") => `<span class="mk ${cls}" style="--c:${es
 const kr = (n) => `${Math.round(+n || 0).toLocaleString("da-DK")} kr`;
 const wide = () => matchMedia("(min-width: 1100px)").matches;
 
-const SW = () => `<div class="ac-switch" role="tablist" aria-label="Agenter">${[["firma", "Virksomhed", "Agenterne der driver dine virksomheder og idéer"], ["chat", "Assistent", "En agent til alt andet"]].map(([k, n, d]) =>
+const SW = () => `<div class="ac-switch" role="tablist" aria-label="Agenter">${AREAS.map(([k, n, d]) =>
   `<button role="tab" aria-selected="${area === k}" class="${area === k ? "on" : ""}" data-area="${k}" type="button" title="${d}">${n}</button>`).join("")}</div>`;
 const TOOLS = () => `<div class="ac-tools"><button class="iconbtn" id="acHist" type="button" aria-label="Tidligere samtaler" title="Tidligere samtaler">${ic("clock", 20)}</button>
   <button class="iconbtn" id="acNew" type="button" aria-label="Ny samtale" title="Ny samtale">${ic("edit", 20)}</button></div>`;
 function wireSwitch() {
+  host.querySelector(".ac-switch .on")?.scrollIntoView({ block: "nearest", inline: "center" });
   host.querySelectorAll("[data-area]").forEach((b) => b.onclick = () => { if (area === b.dataset.area) return; area = b.dataset.area; try { localStorage.setItem("jarvis_agent_area", area); } catch {} draw(); });
   host.querySelector("#acHist")?.addEventListener("click", openHistory);
   host.querySelector("#acNew")?.addEventListener("click", newChat);
@@ -140,13 +174,16 @@ function sideHtml(sel, d, { withFirm = true } = {}) {
 }
 
 function assistantSide() {
+  const cfg = MODES_CFG[area] || MODES_CFG.chat;
   const ts = listThreads().slice(0, 12);
-  const can = [["search", "Søger på nettet og læser sider"], ["file", "Læser og skriver dokumenter"], ["calendar", "Bruger mail, kalender og opgaver"], ["briefcase", "Spørger firmaets agenter"]];
   return `<section class="sd-sec"><h3>Samtaler<button class="linkbtn" id="sdNew" type="button">Ny</button></h3>
       ${ts.length ? `<ul class="sd-threads">${ts.map((t) => `<li><button class="${t.on ? "on" : ""}" data-thread="${esc(t.id)}" type="button"><b>${esc(t.title)}</b><small>${t.busy ? "Arbejder…" : ago(t.at) === "nu" ? "lige nu" : `${ago(t.at)} siden`}</small></button></li>`).join("")}</ul>`
-        : `<p class="sd-note">Dine samtaler med assistenten samles her.</p>`}</section>
-    <section class="sd-sec"><h3>Det kan assistenten</h3><ul class="sd-can">${can.map(([i, t]) => `<li>${tile(i, 2, "sm")}<span>${t}</span></li>`).join("")}</ul></section>`;
+        : `<p class="sd-note">Dine samtaler under ${esc(cfg.title)} samles her.</p>`}</section>
+    <section class="sd-sec"><h3>Det kan den</h3><ul class="sd-can">${cfg.can.map(([i, t]) => `<li>${tile(i, 2, "sm")}<span>${t}</span></li>`).join("")}</ul></section>
+    ${cfg.links ? `<section class="sd-sec"><h3>Værktøjer</h3><ul class="sd-threads">${cfg.links.map(([go, n, d]) => `<li><button data-go="${go}" type="button"><b>${esc(n)}</b><small>${esc(d)}</small></button></li>`).join("")}</ul></section>` : ""}`;
 }
+const autoSide = () => `<section class="sd-sec"><h3>Sådan virker det</h3><ul class="sd-can">${[["clock", "Kører på faste tidspunkter, også når appen er lukket"], ["briefcase", "Udføres af den agent, du vælger"], ["shield", "Sender og betaler aldrig uden dit ja"]].map(([i, t]) => `<li>${tile(i, 2, "sm")}<span>${t}</span></li>`).join("")}</ul></section>
+  <section class="sd-sec"><h3>Værktøjer</h3><ul class="sd-threads"><li><button data-go="routines" type="button"><b>Alle rutiner</b><small>Overvåg en webside, påmindelser og mere</small></button></li></ul></section>`;
 
 function wireSide(box, close = () => {}) {
   const on = (sel, fn) => box.querySelectorAll(sel).forEach((x) => x.addEventListener("click", (e) => fn(x, e)));
@@ -157,6 +194,7 @@ function wireSide(box, close = () => {}) {
   on("#hqSet", () => { close(); openSettings(); });
   on("#vfHire", () => { close(); hire([]); });
   on("#sdNew", () => { close(); newChat(); });
+  on("[data-go]", (x) => { close(); nav?.(x.dataset.go); });
   on("[data-thread]", (x) => { close(); openThread(x.dataset.thread); });
   on("[data-open]", (x) => { close(); openDrawer(+x.dataset.open); });
   on("[data-task]", (x) => { close(); openTask(+x.dataset.task); });
@@ -166,10 +204,10 @@ function wireSide(box, close = () => {}) {
 
 function paintSide() {
   const el = host?.querySelector("#agSide"); if (!el) return;
-  el.innerHTML = area === "chat" ? assistantSide() : sideHtml(selected(), data);
+  el.innerHTML = area === "firma" ? sideHtml(selected(), data) : area === "auto" ? autoSide() : assistantSide();
   wireSide(el);
   const line = host.querySelector("#agLine");
-  if (line && area !== "chat") { const sel = selected(); line.outerHTML = statusLineHtml(sel, sel.kind === "idea" ? "Idé" : sel.firm.branche || "Virksomhed"); }
+  if (line && area === "firma") { const sel = selected(); line.outerHTML = statusLineHtml(sel, sel.kind === "idea" ? "Idé" : sel.firm.branche || "Virksomhed"); }
 }
 
 /** Linjen under firmanavnet på telefonen: det vigtigste lige nu. */
@@ -215,14 +253,23 @@ function drawBusiness() {
 function updateStrip() { paintSide(); }
 
 function drawChat() {
-  host.innerHTML = shell("", "Agenter – assistent");
+  const cfg = MODES_CFG[area] || MODES_CFG.chat;
+  host.innerHTML = shell("", `Agenter – ${cfg.title}`);
   wireSwitch();
-  mountAgentChat(host.querySelector("#acMount"), { agents: data?.agents || [], scope: { key: "assistant", onThreads: paintSide } });
+  mountAgentChat(host.querySelector("#acMount"), { agents: data?.agents || [], scope: { ...cfg, onThreads: paintSide } });
+  paintSide();
+}
+
+function drawAuto() {
+  host.innerHTML = shell("", "Agenter – automatik");
+  host.querySelector(".ac-tools")?.remove();
+  wireSwitch();
+  mountAuto(host.querySelector("#acMount"), { agents: data?.agents || [], nav });
   paintSide();
 }
 
 function draw() {
-  area === "chat" ? drawChat() : drawBusiness();
+  area === "firma" ? drawBusiness() : area === "auto" ? drawAuto() : drawChat();
   // skrivefeltet skal stå helt i bund, også når samtalen er kort: mål hvor siden begynder
   const m = host.querySelector(".ag2-main"); if (m) m.style.setProperty("--ag-top", `${Math.round(m.getBoundingClientRect().top + scrollY)}px`);
 }
