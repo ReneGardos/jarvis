@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.8 – Jarvis finder selv (app v82)
+
+- **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.
+- **Ét tryk:** Tryk på et kort i galleriet eller et forslag, så finder Jarvis selv det manglende: hvor du er (din placering, et husket sted eller firmaadressen), elområde (DK1/DK2), dit senest aktive GitHub-repo og en titel ("Vejr · Odense C"). "Tilpas først" findes stadig.
+- **✨ Byg min forside:** Jarvis vælger og udfylder op til 6 kort til dig. Vises også som velkomst på en tom forside.
+- **Forslag med levende tal:** "3° og let regn i Odense C", "0,77 kr./kWh lige nu", "Bygger grønt · 1 åbne", "Juleaften om 18 dage".
+- **Fortryd og Tilpas** lige efter et kort er lagt på. Forsiden ruller hen til det nye kort.
+- **Fejl med en løsning:** "Prøv igen", "Ret kortet" eller "Log ind" direkte på kortet.
+- 2 nye tests.
+
 ## 4.7 – Kortene er nemmere at sætte op (app v81)
 
 - **Forslag mens du skriver:** Skriv "Aar" i vejr- eller luftkortet, og Jarvis foreslår Aarhus, Aars m.fl. med region (danske byer først). Piletaster og Enter virker. Skriver du en by uden at vælge, bruges første forslag.

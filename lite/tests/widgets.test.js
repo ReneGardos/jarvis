@@ -158,3 +158,31 @@ test("tidszoner, repos, datoer og forslag til dig", () => {
   assert.equal(s.find((x) => x.type === "elpris").cfg.area, "DK1");
   assert.ok(!s.some((x) => x.type === "holidays"));
 });
+
+import { parseIntent, teaser } from "../widget-lib.js";
+
+test("Jarvis forstår hvad du skriver og vælger selv kort og opsætning", () => {
+  const D = new Date("2026-12-06T10:00:00");
+  const top = (q) => parseIntent(q, D)[0];
+  assert.deepEqual(top("vejret i Aarhus").cfg, { city: "Aarhus" });
+  assert.equal(top("vejret i Aarhus").title, "Vejr · Aarhus");
+  assert.deepEqual(top("hvad koster strøm i jylland").cfg, { area: "DK1" });
+  assert.deepEqual(top("euro og dollar").cfg, { symbols: ["EUR", "USD"] });
+  assert.deepEqual(top("dage til jul").cfg, { label: "Juleaften", date: "2026-12-24" });
+  assert.equal(top("klokken i New York").cfg.tz, "America/New_York");
+  assert.deepEqual(top("nyheder om robotstøvsugere").cfg, { q: "robotstøvsugere" });
+  assert.equal(top("ReneGardos/jarvis commits").cfg.show, "commits");
+  assert.equal(top("pollen i odense").type, "air");
+  assert.equal(top("bitcoin og eth").cfg.coins.length, 2);
+  assert.equal(top("min omsætning").type, "revenue");
+  const q = top("Hvilke kunder skylder penge?");
+  assert.equal(q.type, "ai"); assert.equal(q.title, "Hvilke kunder skylder penge");
+  assert.deepEqual(parseIntent("asdf qwerty", D), []);
+  assert.deepEqual(parseIntent("", D), []);
+});
+
+test("resuméer til forslag", () => {
+  assert.equal(teaser("weather", { g: { name: "Odense" }, j: { current: { temperature_2m: 3.2, weather_code: 61 } } }), "3° og let regn i Odense");
+  assert.equal(teaser("holidays", [{ name: "Juleaften", n: 18 }]), "Juleaften om 18 dage");
+  assert.equal(teaser("weather", null), "");
+});

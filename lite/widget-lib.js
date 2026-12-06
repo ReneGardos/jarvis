@@ -624,3 +624,99 @@ export function libHelp() {
 
 export const WIDGET_SPEC_HELP = `Korttyper ("type") og felter: ${libHelp()} · Simple: note(text), checklist(items), links(items "Navn|side-eller-https"), tasks(filter), stat(value,label).
 Regler: Brug den mest specifikke type. "source" kun til åbne JSON-API'er der tillader browser-adgang (https). Brug "ai" (sources: opgaver|firma|agenter|hukommelse|github|nettet) når kortet skal analysere, sammenligne eller vurdere noget, eller når ingen anden type passer. Brug "websearch" til nyheder om et emne og "github" til repos.`;
+
+// ---------------- Forstå hvad brugeren skriver ("vejret i Aarhus", "dage til jul") ----------------
+const has = (t, ...ws) => ws.some((w) => t.includes(w));
+const after = (raw, words) => {
+  for (const w of words) {
+    const m = raw.match(new RegExp(`\\b${w}\\s+(?:i|for|på|om|til|ved)?\\s*([^,.?!]+)`, "i"));
+    if (m && m[1].trim()) return m[1].trim();
+  }
+  return "";
+};
+const cap = (s) => s.replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+const FX_WORDS = { euro: "EUR", eur: "EUR", dollar: "USD", usd: "USD", kroner: "SEK", svenske: "SEK", sek: "SEK", norske: "NOK", nok: "NOK", pund: "GBP", gbp: "GBP", franc: "CHF", zloty: "PLN", yen: "JPY", yuan: "CNY" };
+const COIN_WORDS = { bitcoin: "bitcoin", btc: "bitcoin", ethereum: "ethereum", eth: "ethereum", solana: "solana", cardano: "cardano", xrp: "ripple", ripple: "ripple", doge: "dogecoin", dogecoin: "dogecoin" };
+const DAY_WORDS = { jul: "Juleaften", juleaften: "Juleaften", nytår: "Nytårsaften", nytårsaften: "Nytårsaften", påske: "Påskedag", pinse: "Pinsedag", grundlovsdag: "Grundlovsdag", "kristi himmelfart": "Kristi himmelfartsdag" };
+
+/** Tekst → de bedste kort-bud [{ type, title, cfg, why }], bedste først. Ren funktion (ingen net). */
+export function parseIntent(text, now = new Date()) {
+  const raw = String(text || "").trim(), t = raw.toLowerCase();
+  if (raw.length < 2) return [];
+  const out = [], seen = new Set();
+  const add = (type, cfg = {}, title, why) => { if (seen.has(type) || !LIB[type]) return; seen.add(type); out.push({ type, cfg, title: title || LIB[type].title, why: why || LIB[type].desc }); };
+
+  if (has(t, "vejr", "regn", "temperatur", "grader", "blæs", "sne", "solopgang", "solnedgang")) {
+    const c = after(raw, ["vejret", "vejr", "regn", "temperaturen", "temperatur", "grader"]);
+    add("weather", c ? { city: cap(c) } : {}, c ? `Vejr · ${cap(c)}` : "Vejr", c ? `Vejret i ${cap(c)}` : "Vejret der hvor du er");
+  }
+  if (has(t, "pollen", "luftkvalitet", "luften", "forurening", "partikler", "høfeber")) {
+    const c = after(raw, ["pollen", "luftkvalitet", "luften", "forurening"]);
+    add("air", c ? { city: cap(c) } : {}, c ? `Luft og pollen · ${cap(c)}` : undefined);
+  }
+  if (has(t, "elpris", "strøm", "el-pris", "elprisen", "kwh", "billig strøm", "vaske", "opvask", "elbil")) {
+    const area = has(t, "dk1", "jylland", "fyn", "vest") ? "DK1" : has(t, "dk2", "sjælland", "københavn", "øst", "bornholm") ? "DK2" : undefined;
+    add("elpris", area ? { area } : {}, undefined, "Hvornår strømmen er billigst");
+  }
+  const fx = [...new Set(Object.entries(FX_WORDS).filter(([w]) => new RegExp(`\\b${w}\\b`).test(t)).map(([, c]) => c))];
+  if (fx.length || has(t, "valuta", "kurs", "veksel")) add("fx", fx.length ? { symbols: fx } : {}, undefined, fx.length ? `${fx.join(", ")} i danske kroner` : undefined);
+  const coins = [...new Set(Object.entries(COIN_WORDS).filter(([w]) => new RegExp(`\\b${w}\\b`).test(t)).map(([, c]) => c))];
+  if (coins.length || has(t, "krypto", "crypto", "coin")) add("crypto", coins.length ? { coins } : {});
+  const repo = raw.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
+  if (repo || has(t, "github", "repo", "commit", "pull request", "issues", "byggestatus", "deploy")) {
+    const show = has(t, "issue", "pull request", " pr") ? "issues" : has(t, "commit") ? "commits" : "overblik";
+    add("github", { ...(repo && !/^https?:/.test(repo) ? { repo } : {}), show }, repo ? `GitHub · ${repo.split("/")[1]}` : undefined);
+  }
+  if (has(t, "klokken", "ur ", "tidszone", "hvad er klokken", "tid i") || /^ur\b/.test(t)) {
+    const c = after(raw, ["klokken", "tiden", "tid", "ur"]);
+    const z = c ? tzSearch(c)[0] : null;
+    add("clock", z ? { tz: z.value } : {}, z ? `Klokken i ${z.label}` : "Ur");
+  }
+  const dayKeyW = Object.keys(DAY_WORDS).find((w) => t.includes(w));
+  const iso = raw.match(/\b(\d{4}-\d{2}-\d{2})\b/)?.[1];
+  if (has(t, "nedtælling", "dage til", "hvor længe til", "tæl ned", "deadline") || (iso && has(t, "til"))) {
+    const name = dayKeyW ? DAY_WORDS[dayKeyW] : cap(after(raw, ["dage til", "nedtælling til", "tæl ned til", "længe til"]) || "Deadline");
+    const h = dayKeyW ? [...danishHolidays(now.getFullYear()), ...danishHolidays(now.getFullYear() + 1)].find((x) => x.name === name && x.date >= dayKey(now)) : null;
+    add("countdown", { label: name, date: iso || h?.date || "" }, `Nedtælling · ${name}`);
+  }
+  if (has(t, "helligdag", "fridag", "fri dag")) add("holidays");
+  const topic = after(raw, ["nyheder om", "nyt om", "nyheder fra", "hold øje med", "seneste om", "følg"]);
+  if (topic || has(t, "nyheder", "news")) {
+    if (!topic && has(t, "tech", "teknologi", "hacker")) add("hn");
+    else add("websearch", { q: topic || raw }, topic ? `Nyt om ${topic}` : "Nyheder", "Jarvis søger og opsummerer det seneste");
+  }
+  if (has(t, "tech-nyheder", "hacker news", "teknologi")) add("hn");
+  if (has(t, "omsætning", "salg", "indtjening", "faktureret", "penge ind")) add("revenue");
+  if (has(t, "største kunder", "bedste kunder", "top kunder", "topkunder")) add("topcustomers");
+  if (has(t, "vagt", "ugens opgaver", "ugeplan", "kalender", "denne uge")) add("week");
+  if (has(t, "løste opgaver", "produktivitet", "hvor meget jeg når")) add("taskstrend");
+  if (has(t, "agent")) add("agentrate");
+  if (has(t, "mail", "indbakke", "e-mail")) add("mail", {}, undefined);
+  if (has(t, "mac", "computer", "enhed")) add("devices");
+  if (has(t, "kodeprojekt", "projekter", "tegninger", "cad")) add("code");
+  if (has(t, "wikipedia", "viden", "lær noget", "fun fact")) add("wiki");
+  if (has(t, "fokus", "pomodoro", "timer")) add("focus");
+  if (has(t, "note", "notat", "kladde", "huskeseddel")) add("scratch", {}, "Hurtig note");
+  if (/^https:\/\//i.test(raw)) add("source", { url: raw });
+  // Spørgsmål eller analyser → Jarvis-analyse, der svarer på præcis det.
+  if (/\?$/.test(raw) || has(t, "analys", "hvad bør", "hvordan går", "hvilke", "sammenlign", "vurder", "skylder", "hvad haster", "overblik")) {
+    const sources = ["opgaver", "firma", ...(has(t, "github", "repo", "kode") ? ["github"] : []), ...(has(t, "nyt", "marked", "branche", "nettet", "nyheder") ? ["nettet"] : []), ...(has(t, "agent") ? ["agenter"] : [])];
+    add("ai", { q: raw.replace(/^(lav|vis|giv mig)( et kort( med| der viser)?)?\s*/i, ""), sources, ...(repo ? { repo } : {}) }, raw.length <= 40 ? raw.charAt(0).toUpperCase() + raw.slice(1).replace(/\?$/, "") : "Jarvis-analyse", "Jarvis svarer ud fra dine data og opdaterer selv");
+  }
+  return out.slice(0, 4);
+}
+
+/** Et lille, menneskeligt resumé af et korts data – til forslag ("3° og let regn i Odense"). Ren funktion. */
+export function teaser(type, data) {
+  try {
+    if (type === "weather") return `${kr(data.j.current.temperature_2m)}° og ${(WMO[data.j.current.weather_code] || "").toLowerCase()} i ${data.g.name}`;
+    if (type === "air") return `Luftkvalitet ${kr(data.cur.european_aqi)} i ${data.g.name}`;
+    if (type === "elpris") { const c = data.hours.find((h) => h.hour === data.nowH) || data.hours[0]; return `${kr(c.kwh, 2)} kr./kWh lige nu`; }
+    if (type === "github") { const r = data.runs[0]; return `${r ? (r.conclusion === "success" ? "Bygger grønt" : r.status !== "completed" ? "Bygger nu" : "Byg fejlede") : "Ingen byg"} · ${data.info.open_issues_count} åbne`; }
+    if (type === "fx") return data.rates.slice(0, 2).map((r) => `${r.code} ${kr(r.dkk, 2)} kr.`).join(" · ");
+    if (type === "crypto") return data.slice(0, 1).map((c) => `${COIN_NAMES[c.id]} ${kr(c.price)} kr.`).join("");
+    if (type === "holidays") return `${data[0].name} om ${data[0].n} dage`;
+    if (type === "revenue") return `${kr(data[data.length - 1].sum)} kr. denne måned`;
+  } catch {}
+  return "";
+}
