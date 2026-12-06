@@ -124,7 +124,18 @@ async def fetch(url: str, max_chars: int = 15000) -> dict:
 
 
 # ---------------- Søgning i skyen via Groq Compound (bruger Groq-nøglen, ingen ekstra tjeneste) ----------------
-GROQ_SEARCH_MODELS = ("groq/compound-mini", "groq/compound")
+# Rækkefølge: GPT-OSS med Groqs indbyggede browser-søgning (følger med de modeller, kontoen allerede bruger),
+# derefter Compound (kræver særskilt adgang – gav 404 på Renés konto).
+GROQ_SEARCH_MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "groq/compound-mini", "groq/compound")
+
+
+def groq_search_body(model: str, system: str, query: str) -> dict:
+    """Forespørgsel til Groq-søgning. Ren funktion (testes)."""
+    body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": query[:1000]}]}
+    if "gpt-oss" in model:
+        body.update(tools=[{"type": "browser_search"}], tool_choice="required", max_completion_tokens=6000,
+                    reasoning_effort="low")
+    return body
 
 
 def parse_compound(data: dict) -> dict:
@@ -167,18 +178,18 @@ async def groq_search(query: str, lang: str = "da", key: str | None = None) -> d
             key = SecretVault(_s.master_key).decrypt(row.ciphertext) if row else ""
     if not key:
         raise RuntimeError("Ingen Groq-nøgle")
-    sys = ("Søg på nettet og svar kort og præcist på dansk. Angiv kilderne som links." if lang == "da"
-           else "Search the web and answer concisely with source links.")
+    sys = ("Søg på nettet og svar præcist på dansk med de konkrete fakta (navne, tal, priser, datoer). "
+           "Angiv kilderne som fulde links (https://…) efter hvert punkt." if lang == "da"
+           else "Search the web and answer precisely with concrete facts. Give sources as full https links.")
     last = None
     async with httpx.AsyncClient(timeout=45) as c:
         for model in GROQ_SEARCH_MODELS:
             r = await c.post("https://api.groq.com/openai/v1/chat/completions",
                              headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                             json={"model": model, "messages": [{"role": "system", "content": sys},
-                                                                {"role": "user", "content": query[:1000]}]})
+                             json=groq_search_body(model, sys, query))
             if r.status_code == 200:
                 out = parse_compound(r.json())
                 if out["answer"] or out["sources"]:
                     return out
-            last = f"{model}: HTTP {r.status_code} {r.text[:200]}"
+            last = f"{model}: HTTP {r.status_code} {r.text[:160]}" if r.status_code != 200 else f"{model}: tomt svar"
     raise RuntimeError(f"Websøgning fejlede ({last})")

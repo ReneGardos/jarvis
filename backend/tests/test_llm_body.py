@@ -27,3 +27,10 @@ def test_fejl_forklares_men_429_kastes_uaendret():
     with pytest.raises(httpx.HTTPStatusError):
         _raise(httpx.Response(429, text="slow down", request=req), "m")
     _raise(httpx.Response(200, json={}, request=req), "m")
+
+
+def test_groq_soegning_bruger_indbygget_browser_paa_gpt_oss():
+    from app.tools.web import GROQ_SEARCH_MODELS, groq_search_body
+    b = groq_search_body("openai/gpt-oss-20b", "s", "q")
+    assert b["tools"] == [{"type": "browser_search"}] and b["tool_choice"] == "required"
+    assert "tools" not in groq_search_body("groq/compound", "s", "q") and GROQ_SEARCH_MODELS[0].startswith("openai/gpt-oss")
