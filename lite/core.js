@@ -1,5 +1,6 @@
 // Kerne: lokal lagring (IndexedDB), lokal AI-motor (WebLLM/WebGPU), vidensøgning og agenter.
 import * as Pulse from "./pulse.js";
+import { trimHistory } from "./budget.js";
 import { buildIndex, chunk, search } from "./search.js";
 import { SEED, SEED_VERSION } from "./knowledge/br18.js";
 
@@ -430,7 +431,7 @@ export function buildContext(agentKey, userText, history, extra = "") {
     if (open.length) parts.push("Brugerens åbne opgaver:\n" + open.map((t) => `- ${t.title}${t.due ? ` (frist ${new Date(t.due).toLocaleString("da-DK")})` : ""}`).join("\n"));
   }
   if (extra) parts.push(extra);
-  const messages = [{ role: "system", content: parts.join("\n\n") }, ...history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
+  const messages = [{ role: "system", content: parts.join("\n\n") }, ...trimHistory(history),
     { role: "user", content: userText }];
   return { messages, sources };
 }

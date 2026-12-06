@@ -1,0 +1,50 @@
+// Token-budget: den gratis AI har et loft pr. minut og pr. døgn. Hver besked "koster" det, vi sender (instrukser + historik)
+// PLUS det, vi beder om lov til at få tilbage (max_tokens). Før: ca. 2.700 + 4.096 pr. "Hej" – altså én besked i minuttet.
+// Her skæres der ned på alt det, en besked ikke har brug for. Rene funktioner.
+
+const ACTION_WORDS = /\b(opret|lav|tegn|skriv|send|find|vis|åbn|søg|beregn|udregn|regn|husk|gem|slet|ret|ændr|flyt|planlæg|book|bestil|fakt|tilbud|mail|kunde|opgave|regning|bolig|aktie|firma|agent|rutine|kalender|plan|rapport|analys|undersøg|sammenlign|oversæt|kode|program|hvor meget|hvad koster|pris)\w*/i;
+
+/** Er det bare småsnak (hilsen, tak, kort ja/nej) uden noget, der kræver værktøjer? */
+export function isSmallTalk(text, recent = []) {
+  const t = String(text || "").trim();
+  if (!t || t.length > 60 || ACTION_WORDS.test(t)) return false;
+  if (/[0-9]{2,}/.test(t)) return false;
+  // "ja", "gør det", "den første" er svar på noget, Jarvis lige har foreslået – så skal værktøjerne med
+  if (/^(ja|jo|nej|ok|okay|gør det|den|det|de|første|anden|sidste)\b/i.test(t) && recent.length) return false;
+  return /^(hej|hejsa|hallo|goddag|godmorgen|godaften|godnat|dav|davs|tak|mange tak|super|fedt|perfekt|fint|godt|nå|nåh|hvordan går det|hvad så|er du der|kan du høre mig|test|haha|lol|farvel|vi ses)\b/i.test(t) || t.split(/\s+/).length <= 3;
+}
+
+/** Skal appens handlinger (opret, find, åbn …) beskrives for modellen? Kun når beskeden – eller det, I lige talte om – lægger op til det. */
+export function needsActions(text, recent = []) {
+  const t = String(text || "");
+  if (ACTION_WORDS.test(t)) return true;
+  const last = recent.slice(-2).map((m) => String(m.content || "")).join(" ");
+  return /```json|\{\s*"tool"/.test(last) || (t.length < 40 && ACTION_WORDS.test(last.slice(-400)));   // korte svar som "ja, gør det" fortsætter en handling
+}
+
+/** Hvor langt et svar skal der være plads til? Korte svar kræver et lille budget; kun rigtige skriveopgaver får det store. */
+export function pickMaxTokens(text, { voice = false, deep = false, files = 0 } = {}) {
+  const t = String(text || "");
+  if (voice) return 700;
+  if (deep || files) return 4096;
+  if (/\b(skriv|udkast|rapport|artikel|tekst til|beskrivelse|referat|kontrakt|brev|plan(?:tegning)?|tegn|kode|program|script|html|tabel|analys|forretningsplan|tilbud|detaljeret|grundigt|udførligt|trin for trin|oversæt)\w*/i.test(t) || t.length > 600) return 4096;
+  if (isSmallTalk(t)) return 500;
+  return 1600;
+}
+
+/** Forkort én gammel besked: begyndelsen og slutningen bærer meningen. */
+export function clip(content, max = 900) {
+  const s = String(content || "");
+  return s.length <= max ? s : s.slice(0, Math.round(max * 0.65)) + " […] " + s.slice(-Math.round(max * 0.3));
+}
+
+/** Historikken, der sendes med: de seneste beskeder fuldt ud, ældre forkortet, og et samlet loft. */
+export function trimHistory(history = [], { keep = 10, full = 2, maxEach = 900, budget = 7000 } = {}) {
+  const last = history.slice(-keep).map((m, i, a) => ({ role: m.role, content: i >= a.length - full ? clip(m.content, 3000) : clip(m.content, maxEach) }));
+  let total = last.reduce((n, m) => n + m.content.length, 0);
+  while (last.length > full && total > budget) total -= last.shift().content.length;
+  return last;
+}
+
+/** Groft skøn over tokens (dansk: ca. 3 tegn pr. token). */
+export const estTokens = (messages) => Math.ceil(messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 400), 0) / 3);

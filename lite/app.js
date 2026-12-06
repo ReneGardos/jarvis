@@ -1,5 +1,6 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { md } from "./md.js";
+import { isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, friendlyError,
@@ -442,8 +443,8 @@ function chatExtras(conv) {
   if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); if (f?.instructions) extra = [`Projekt "${f.name}": ${f.instructions}`, extra].filter(Boolean).join("\n\n"); }
   return extra;
 }
-const genOpts = (bot, { onToken, onThink }) => ({
-  max_tokens: 4096, effort: state.settings.deepThink ? "medium" : "low",
+const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
+  max_tokens, effort: state.settings.deepThink ? "medium" : "low",
   onToken, onThink: (t) => { bot.think = t.slice(-6000); onThink?.(bot.think); },
   onMeta: (meta) => { bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
 });
@@ -477,20 +478,26 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   liveBot = bot;
   save("conversations");
   const status = (s) => { bot.status = s; onStatus?.(s); };
-  let extra = chatExtras(conv), webSources = [];
+  // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
+  const small = !image && !files?.length && !research && isSmallTalk(text, history);
+  let extra = small ? "" : chatExtras(conv), webSources = [];
   if (research || AGENTS[agent]?.research) {
     status("Søger på nettet…");
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  const max_tokens = pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) });
   const { messages, sources } = buildContext(agent, withFiles(user), history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || "Hvad viser billedet?" }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
     ...webSources.filter((w) => !w.error).map((w) => ({ title: w.title, source: w.url, kind: "web" }))];
   let err = null;
   try {
-    bot.content = await generate(messages, genOpts(bot, { onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; onToken?.(t); } }));
+    bot.content = await generate(messages, genOpts(bot, { max_tokens, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; onToken?.(t); } }));
+    // Det lille budget kan blive brugt op på modellens egen tænkning → tomt svar. Så prøves én gang med mere plads.
+    if (!String(bot.content || "").trim() && max_tokens < 2400)
+      bot.content = await generate(messages, genOpts(bot, { max_tokens: 2400, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; onToken?.(t); } }));
   } catch (e) {
     err = e;
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
