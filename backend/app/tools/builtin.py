@@ -56,10 +56,20 @@ async def _memory_save(ctx: ToolContext, a: dict):
 @reg("web_search", "Søg på internettet (Google, Bing, DuckDuckGo m.fl.).", {"query": "søgetekst", "lang": "da eller en"},
      Risk.READ, taints=True)
 async def _web_search(ctx: ToolContext, a: dict):
-    res = await web.search(a["query"], lang=a.get("lang", "da"))
+    key = None
+    if ctx.db is not None:                      # samme session som resten af opgaven (ingen ekstra forbindelse)
+        try:
+            from app.core.security import SecretVault
+            from app.db.models import Secret
+            row = await ctx.db.scalar(select(Secret).where(Secret.name == "groq_api_key"))
+            key = SecretVault(_s.master_key).decrypt(row.ciphertext) if row else None
+        except Exception:  # noqa: BLE001 – søgningen har flere kilder
+            key = None
+    res = await web.search(str(a.get("query") or a.get("q") or ""), lang=a.get("lang", "da"), key=key)
     for r in res:
-        ctx.sources.append({"title": r["title"], "url": r["url"]})
-    text = "\n".join(f"[{i}] {r['title']} – {r['url']}\n{r['snippet']}" for i, r in enumerate(res, 1))
+        if r["url"]:
+            ctx.sources.append({"title": r["title"], "url": r["url"]})
+    text = "\n".join(f"[{i}] {r['title']}{' – ' + r['url'] if r['url'] else ''}\n{r['snippet']}" for i, r in enumerate(res, 1))
     return wrap_untrusted(text, "websøgning")[0]
 
 

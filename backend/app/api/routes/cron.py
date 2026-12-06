@@ -67,3 +67,59 @@ async def tick(authorization: str | None = Header(default=None)):
         raise HTTPException(401, "Ikke tilladt")
     from app.services.automation import tick as run_tick
     return await run_tick()
+
+
+@router.api_route("/selftest", methods=["GET", "POST"])
+async def selftest(authorization: str | None = Header(default=None)):
+    """Prøver agent-motoren mod de rigtige tjenester: modelkald med værktøjer, websøgning og et endeligt svar.
+    Kun læse-værktøjer, ingen brugerdata, intet gemmes ud over forbrugstal. Samme adgangskontrol som /tick."""
+    if not _authorized(authorization) and not await _github_ok((authorization or "").removeprefix("Bearer ").strip()):
+        raise HTTPException(401, "Ikke tilladt")
+    import time
+    from dataclasses import replace
+
+    from sqlalchemy import select
+
+    from app.agents.definitions import AGENTS
+    from app.agents.runtime import run_agent
+    from app.db.models import User
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session, user_session
+    from app.services.assistant import make_llm
+    from app.tools.framework import ToolContext
+    from app.tools.framework import registry as tools
+
+    out: dict = {"ok": False, "steps": []}
+    t0 = time.monotonic()
+    try:
+        async with system_session(SessionLocal) as s:
+            uid = await s.scalar(select(User.id).order_by(User.id).limit(1))
+        async with user_session(SessionLocal, uid) as db:
+            db.info["mode"] = "best"
+            agent = replace(AGENTS["assistant"], tools=["current_time", "web_search"], max_steps=4)
+            spans: list[dict] = []
+            base = make_llm(db, None, "selftest")[0]
+
+            async def llm(messages, tier, json_mode):
+                try:
+                    r = await base(messages, tier, json_mode)
+                    spans.append({"llm": "ok", "tegn": len(r)})
+                    return r
+                except Exception as e:  # noqa: BLE001
+                    spans.append({"llm": "fejl", "error": f"{type(e).__name__}: {e}"[:300]})
+                    raise
+
+            ctx = ToolContext(actor="agent", agent="assistant", db=db)
+            res = await run_agent(agent, "Hvilken ugedag er det i dag (brug current_time)? Søg derefter på nettet efter "
+                                         "Danmarks indbyggertal ifølge Danmarks Statistik, og svar kort med tallet og kilden.",
+                                  [], ctx, tools, llm)
+            out["steps"] = [{"tool": x.get("tool"), "ok": x.get("ok"), "error": (x.get("error") or "")[:300], "ms": x.get("ms")}
+                            for x in res.steps]
+            out["llm"] = spans
+            out["answer"] = res.text[:700]
+            out["ok"] = bool(res.text.strip()) and any(x.get("tool") == "web_search" and x.get("ok") for x in res.steps)
+    except Exception as e:  # noqa: BLE001
+        out["error"] = f"{type(e).__name__}: {e}"[:500]
+        out["llm"] = locals().get("spans", [])
+    out["s"] = round(time.monotonic() - t0, 1)
+    return out

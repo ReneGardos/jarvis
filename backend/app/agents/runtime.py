@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 
 from app.agents.definitions import AGENTS, ORCHESTRATOR_PROMPT, AgentDef
 from app.core.injection import SYSTEM_GUARD
-from app.tools.framework import ToolContext, ToolRegistry, parse_tool_call, tool_instructions
+from app.llm.base import NATIVE_TOOLS
+from app.tools.framework import ToolContext, ToolRegistry, parse_tool_call, tool_instructions, tool_schemas
 
 # llm(messages, tier, json_mode) -> tekst ; stream(messages, tier) -> async iterator af tekst
 LLMCall = Callable[[list[dict], str | None, bool], Awaitable[str]]
@@ -44,11 +45,20 @@ async def run_agent(agent: AgentDef, user_msg: str, history: list[dict], ctx: To
     steps, approvals = [], []
     ctx.agent = agent.key
     allowed = {t.name for t in available}
+    schemas = tool_schemas(available)
+
+    async def ask(with_tools: bool) -> str:
+        token = NATIVE_TOOLS.set(schemas if with_tools and schemas else None)
+        try:
+            return await llm(messages, agent.tier, False)
+        finally:
+            NATIVE_TOOLS.reset(token)
+
     for _step in range(max_steps or agent.max_steps):
         if should_stop and await should_stop():
             from app.orchestration.engine import JobCancelled
             raise JobCancelled()
-        reply = await llm(messages, agent.tier, False)
+        reply = await ask(True)
         call = parse_tool_call(reply)
         if not call:
             return AgentResult(agent.key, reply.strip(), steps, approvals)
@@ -77,7 +87,11 @@ async def run_agent(agent: AgentDef, user_msg: str, history: list[dict], ctx: To
         messages += [{"role": "assistant", "content": reply},
                      {"role": "user", "content": f"Værktøjsresultat for {name}:\n{payload}"}]
     messages.append({"role": "user", "content": "Du har brugt alle trin. Giv nu dit bedste endelige svar uden værktøjer."})
-    final = await llm(messages, agent.tier, False)
+    final = await ask(False)
+    if parse_tool_call(final):          # modellen bad om endnu et værktøj – vis aldrig rå JSON som svar
+        done = ", ".join(dict.fromkeys(s["tool"] for s in steps if s.get("ok"))) or "ingen"
+        final = ("Jeg nåede ikke helt i mål inden for de trin, jeg har til rådighed. "
+                 f"Det jeg nåede: {done}. Skriv \"fortsæt\", så arbejder jeg videre herfra.")
     return AgentResult(agent.key, final.strip(), steps, approvals)
 
 
