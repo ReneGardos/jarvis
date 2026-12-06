@@ -1,6 +1,6 @@
 # Changelog
 
-## 6.0 – JARVIS Intelligence Engine (app v127, server-migration 0014)
+## 6.0 – JARVIS Intelligence Engine (app v129, server-migration 0014)
 
 - **Intelligence Center** (Mere → Web & kode): én søgning på tværs af web, Wikipedia/Wikidata, arkiver (Wayback, Internet Archive, Common Crawl), forskning (OpenAlex, Crossref, Semantic Scholar, arXiv, PubMed, Europe PMC, DOAJ, CORE, Zenodo), OSINT (GDELT, NVD, CISA, MITRE ATT&CK, OpenStreetMap, CVR, data.gov, data.europa.eu, RSS), GitHub og – kun når du vælger det – Ahmias indeks over onion-tjenester.
 - **Jarvis vælger selv kilderne** ud fra spørgsmålet, søger parallelt, fjerner dubletter og viser live, hvilke kilder der svarer.
