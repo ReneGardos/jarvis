@@ -1,10 +1,10 @@
 // Konto: log ind / opret konto på Jarvis-serveren. Appen virker fuldt uden konto (alt gemmes på enheden);
 // kontoen giver server-agenter og senere synkronisering mellem enheder.
-import { $, $$, esc, toast } from "./core.js";
+import { $, $$, esc, save, state, toast } from "./core.js";
 import * as acc from "./account.js";
 import { onStatus, status as syncStatus } from "./sync.js";
 
-let host, nav, mode = "login", pending = null;
+let host, nav, mode = "login", pending = null, owned = null;
 
 export function renderAccount(mount, { go }) {
   host = mount; nav = go;
@@ -20,6 +20,9 @@ export function renderAccount(mount, { go }) {
     </div>
     <div class="segment"><button data-mode="login" class="${mode === "login" ? "on" : ""}">Log ind</button><button data-mode="register" class="${mode === "register" ? "on" : ""}">Opret konto</button></div>
     ${pending ? `<div class="okbox">${esc(pending)}</div>` : ""}
+    ${owned ? `<div class="warnbox"><b>Enheden bruges af en anden konto</b>
+      <div style="margin-top:6px">Du loggede ind som ${esc(owned.name || owned.email)}, men data på denne enhed hører til en anden konto. For at holde jeres Jarvis adskilt skal enheden ryddes først. Det, den anden har synkroniseret, ligger stadig sikkert på serveren.</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="accWipe" type="button">Ryd enheden</button><button class="btn ghost sm" id="accWipeNo" type="button">Annullér</button></div></div>` : ""}
     <form class="card" id="accForm" autocomplete="on">
       ${mode === "register" ? `<label>Navn<input name="name" autocomplete="name" maxlength="120"/></label>` : ""}
       <label>E-mail<input name="email" type="email" autocomplete="${mode === "login" ? "username" : "email"}" required/></label>
@@ -28,7 +31,14 @@ export function renderAccount(mount, { go }) {
       <button class="btn" type="submit" style="margin-top:10px">${mode === "login" ? "Log ind" : "Opret konto"}</button>
       <div id="accErr" class="bad-t" role="alert"></div>
     </form>`;
-  $$("[data-mode]", host).forEach((b) => (b.onclick = () => { mode = b.dataset.mode; pending = null; renderAccount(host, { go }); }));
+  $$("[data-mode]", host).forEach((b) => (b.onclick = () => { mode = b.dataset.mode; pending = null; owned = null; renderAccount(host, { go }); }));
+  $("#accWipeNo") && ($("#accWipeNo").onclick = () => { owned = null; renderAccount(host, { go }); });
+  $("#accWipe") && ($("#accWipe").onclick = async () => {
+    if (!confirm("Slet ALT på denne enhed (samtaler, minder, opgaver, indstillinger)? Det kan ikke fortrydes. Data, der allerede er synkroniseret, ligger stadig på serveren under den anden konto.")) return;
+    await acc.wipeDevice();
+    toast("Enheden er ryddet – log ind igen");
+    setTimeout(() => location.reload(), 600);
+  });
   $("#accTest").onclick = async () => {
     const el = $("#accHealth");
     try { const base = acc.setBackendUrl($("#accUrl").value); el.textContent = "Tjekker…"; await acc.health(base); el.textContent = "Serveren svarer"; el.className = "ok-t"; }
@@ -44,6 +54,8 @@ export function renderAccount(mount, { go }) {
     try {
       if (mode === "login") {
         const user = await acc.login(String(f.get("email")).trim(), String(f.get("password")));
+        owned = null;
+        freshProfile(user);
         toast(`Logget ind som ${user.email}`);
         import("./app.js").then((m) => m.syncNow()).catch(() => {});
         renderAccount(host, { go });
@@ -51,9 +63,20 @@ export function renderAccount(mount, { go }) {
         const r = await acc.register(String(f.get("email")).trim(), String(f.get("password")), String(f.get("name") || "").trim());
         pending = r.message; mode = "login"; renderAccount(host, { go });
       }
-    } catch (x) { err.textContent = x.message; }
+    } catch (x) {
+      if (x.code === "device_owned") { owned = x.user; return renderAccount(host, { go }); }
+      err.textContent = x.message;
+    }
     finally { btn.disabled = false; }
   };
+}
+
+/** Appen starter med ejerens profil som standard. En ny bruger på en ny enhed skal ikke "være" ejeren over for AI'en. */
+function freshProfile(user) {
+  const p = state.settings.profile || {};
+  if (user.role === "super_admin" || !String(p.om || "").includes("Success Cleaning")) return;
+  state.settings.profile = { navn: user.name || "", firma: "", om: "" };
+  save("settings");
 }
 
 async function signedIn(u) {
@@ -70,8 +93,26 @@ async function signedIn(u) {
     <div class="card" id="accPush"><div class="muted">Henter…</div></div>
     <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button>
       <button class="btn ghost sm" id="accExport">Hent alle mine data</button></div>
+    ${acc.isAdmin(u) ? `<h3>Brugere</h3><div class="card" style="padding:12px 16px" id="accUsers"><div class="muted">Henter…</div></div>` : ""}
     ${u.role === "super_admin" ? `<h3>Server og modeller</h3><div class="card" id="accPlatform"><div class="muted">Henter…</div></div>` : ""}
-    ${acc.isAdmin(u) ? `<h3>Konti der venter på godkendelse</h3><div class="card" style="padding:4px 16px" id="accPending"><div class="muted" style="padding:12px 0">Henter…</div></div>` : ""}`;
+    <h3>Adgangskode</h3>
+    <form class="card" id="accPw" autocomplete="on">
+      <input type="email" name="username" value="${esc(u.email)}" autocomplete="username" hidden/>
+      <label>Nuværende adgangskode<input name="cur" type="password" autocomplete="current-password" required/></label>
+      <label>Ny adgangskode<input name="new" type="password" autocomplete="new-password" minlength="12" required/></label>
+      <div class="muted" style="font-size:12px">Mindst 12 tegn. Du bliver logget ud på alle enheder og skal logge ind igen.</div>
+      <button class="btn sub sm" type="submit" style="margin-top:10px">Skift adgangskode</button>
+      <div class="bad-t" id="accPwErr" role="alert"></div>
+    </form>`;
+  $("#accPw").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = e.target.querySelector("[type=submit]");
+    btn.disabled = true;
+    try {
+      await acc.api("/api/auth/password", { method: "POST", body: { current_password: String(f.get("cur")), new_password: String(f.get("new")) } });
+      acc.forget(); toast("Adgangskoden er skiftet – log ind igen", 4000); mode = "login"; renderAccount(host, { go: nav });
+    } catch (x) { $("#accPwErr").textContent = x.message; btn.disabled = false; }
+  };
   $("#accOut").onclick = async () => { await acc.logout(); toast("Logget ud"); renderAccount(host, { go: nav }); };
   $("#toAgents").onclick = () => nav("agents");
   $("#accExport").onclick = async (e) => {
@@ -99,9 +140,10 @@ async function signedIn(u) {
   drawSync(syncStatus);
   drawPush();
   const off = onStatus((st) => { if (!$("#accSync")) return off(); drawSync(st); });
-  try { const fresh = await acc.refreshMe(); if (fresh.role !== u.role) return renderAccount(host, { go: nav }); }
+  let fresh = null;
+  try { fresh = await acc.refreshMe(); if (fresh.role !== u.role) return renderAccount(host, { go: nav }); }
   catch (e) { if (e.status === 401 || e.status === 403) { toast(e.message); return renderAccount(host, { go: nav }); } }
-  if (acc.isAdmin(u)) loadPending();
+  if (acc.isAdmin(u)) import("./admin-users.js").then((m) => $("#accUsers") && m.mountUsers($("#accUsers"), fresh || u));
   if (u.role === "super_admin") loadPlatform();
 }
 
@@ -149,25 +191,6 @@ async function loadPlatform() {
     b.disabled = false;
   }));
 }
-
-async function loadPending() {
-  const el = $("#accPending");
-  if (!el) return;
-  try {
-    const list = await acc.admin.users("pending");
-    el.innerHTML = list.length ? list.map((p) => `<div class="item"><div class="body"><b>${esc(p.name || p.email)}</b><div class="sub">${esc(p.email)}</div></div>
-      <button class="btn sm" data-ok="${p.id}">Godkend</button><button class="btn ghost sm" data-no="${p.id}">Afvis</button></div>`).join("")
-      : `<div class="empty">Ingen venter.</div>`;
-    $$("[data-ok]", el).forEach((b) => (b.onclick = () => decide(+b.dataset.ok, "active")));
-    $$("[data-no]", el).forEach((b) => (b.onclick = () => decide(+b.dataset.no, "suspended")));
-  } catch (e) { el.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; }
-}
-
-async function decide(id, status) {
-  try { await acc.admin.setStatus(id, status); toast(status === "active" ? "Konto godkendt" : "Konto afvist"); loadPending(); }
-  catch (e) { toast(e.message, 5000); }
-}
-
 
 async function drawPush() {
   const el = $("#accPush");

@@ -276,3 +276,35 @@ def test_login_rate_limit_is_active(users):
                      for i in range(11)]
             assert codes[:10] == [401] * 10 and codes[10] == 429
     run(scenario())
+
+
+def test_super_admin_manages_users_and_each_gets_own_assistant(users):
+    admin, A, B = users
+
+    async def scenario():
+        async with client() as c:
+            r = await c.post("/api/admin/users", json={"email": "lise@jarvis.test", "password": PW, "display_name": "Lise",
+                                                       "assistant_name": "Nova"}, headers=admin)
+            assert r.status_code == 200 and r.json()["status"] == "active"
+            uid = r.json()["id"]
+            lise = await login(c, "lise@jarvis.test")
+            assert (await c.get("/api/auth/assistant", headers=lise)).json()["name"] == "Nova"
+            assert (await c.get("/api/auth/assistant", headers=A)).json()["name"] == "Jarvis"
+            # navn og rolle kan ændres; listen viser sidste login
+            r = await c.patch(f"/api/admin/users/{uid}", json={"display_name": "  Lise H. ", "role": "org_admin"}, headers=admin)
+            assert r.status_code == 200 and r.json()["name"] == "Lise H." and r.json()["role"] == "org_admin"
+            assert (await c.patch(f"/api/admin/users/{uid}", json={"display_name": " "}, headers=admin)).status_code == 400
+            row = next(u for u in (await c.get("/api/admin/users", headers=admin)).json() if u["id"] == uid)
+            assert row["last_login"]
+            # kun ejeren kan slette – ikke en almindelig bruger, ikke sig selv
+            assert (await c.delete(f"/api/admin/users/{uid}", headers=A)).status_code == 403
+            me = (await c.get("/api/auth/me", headers=admin)).json()
+            assert (await c.delete(f"/api/admin/users/{me['id']}", headers=admin)).status_code == 403
+            await c.post("/api/tasks", json={"title": "Lises opgave"}, headers=lise)
+            assert (await c.delete(f"/api/admin/users/{uid}", headers=admin)).status_code == 200
+            assert (await c.get("/api/auth/me", headers=lise)).status_code in (401, 403)
+            assert (await c.post("/api/auth/login", json={"email": "lise@jarvis.test", "password": PW})).status_code == 401
+            assert (await c.delete(f"/api/admin/users/{uid}", headers=admin)).status_code == 404
+        async with system_session(SessionLocal) as db:
+            assert not (await db.scalars(select(Task).where(Task.title == "Lises opgave"))).all()
+    run(scenario())
