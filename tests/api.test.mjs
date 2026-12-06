@@ -166,9 +166,33 @@ test("stt: transskriberer gyldig lyd og validerer sprog", async () => {
   fakeGroq(() => new Response(JSON.stringify({ text: " Hej Jarvis " }), { status: 200 }));
   const r = await stt(audio(2000, { lang: "klingon" }));
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { text: "Hej Jarvis" });
+  assert.deepEqual(await r.json(), { text: "Hej Jarvis", model: "whisper-large-v3" });
   const fd = calls[0].body;
   assert.equal(fd.get("language"), "da"); // ukendt sprog → dansk
+  assert.equal(fd.get("model"), "whisper-large-v3");   // fuld model: langt bedre til dansk end turbo
+  assert.match(fd.get("prompt"), /Success Cleaning/);
+});
+
+test("stt: ordliste fra appen, reservemodel ved hastighedsgrænse og filter mod spøgelsestekster", async () => {
+  let n = 0;
+  fakeGroq(() => (++n === 1 ? new Response("{}", { status: 429 })
+    : new Response(JSON.stringify({ text: "x", segments: [
+      { text: " Opret en opgave til Mette", no_speech_prob: 0.01, avg_logprob: -0.2 },
+      { text: " Undertekster af Ib Thomsen", no_speech_prob: 0.2, avg_logprob: -0.3 },
+      { text: " øh", no_speech_prob: 0.9, avg_logprob: -1.0 }] }), { status: 200 })));
+  const req = new Request("https://x/api/stt?lang=da&prompt=" + encodeURIComponent("Mette Hansen, Byg ApS <script>"),
+    { method: "POST", headers: { "Content-Type": "audio/webm", origin: ORIGIN, "x-forwarded-for": "5.5.5.6" }, body: new Uint8Array(3000) });
+  const r = await stt(req);
+  assert.deepEqual(await r.json(), { text: "Opret en opgave til Mette", model: "whisper-large-v3-turbo" });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].body.get("prompt"), /Mette Hansen, Byg ApS  ?script/);
+  assert.doesNotMatch(calls[1].body.get("prompt"), /</);
+});
+
+test("stt: kendte danske hallucinationer genkendes, almindelig tale gør ikke", async () => {
+  const { isGhost } = await import("../api/stt.js");
+  for (const g of ["Undertekster af Ib Thomsen", "Danske tekster af Amara.org", "Tekstning af Nordisk Film", "Tak fordi du så med.", "♪", "...", "Thanks for watching!"]) assert.ok(isGhost(g), g);
+  for (const t of ["Tak", "Hvad skal jeg i dag?", "Tekst en besked til Mette", "Thank you", "Musikken skal være lavere"]) assert.ok(!isGhost(t), t);
 });
 
 test("stt: afviser fremmed origin, ikke-lyd og for store filer", async () => {

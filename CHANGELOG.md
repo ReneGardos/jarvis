@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.7 – Tale: forstår dansk langt bedre og starter med dagens overblik (app v82)
+
+- **Dagens overblik, når du starter talefunktionen:** Jarvis læser op, hvad du skal forholde dig til i dag:
+  - dagens besøg (første tid, kunde og hvem der er på) og besøg uden medarbejder i dag og i morgen
+  - udførte opgaver, der ikke er faktureret, opgaver over tid og opgaver der skal klares i dag
+  - fakturaer over forfald og kladder der ikke er sendt
+  - regninger der forfalder inden for 3 dage
+  - agent-opgaver der venter på din godkendelse, og et kig på i morgen
+  - Overblikket bygges kun af appens egne data, ingen AI og intet gæt, så det er øjeblikkeligt. Det vises også som en liste på skærmen.
+- Fuldt overblik første gang om dagen, derefter en kort velkomst ("du har stadig 3 ting i dag"). Sig "dagens overblik" eller "hvad skal jeg i dag?" for at høre det igen, eller tryk på knappen. Kan slås fra på tale-siden.
+- **Bedre talegenkendelse på dansk:**
+  - Den fulde `whisper-large-v3` i stedet for turbo-modellen, som er markant dårligere til dansk. Turbo bruges kun som reserve ved hastighedsgrænse.
+  - En ordliste med dine kunders og medarbejderes navne, firmanavnet og fagord (BR18, faktura, tilbygning …), så navne staves rigtigt.
+  - Filter mod Whispers kendte danske "spøgelsestekster" ved stilhed ("Undertekster af …", "Tak fordi du så med").
+  - Venter 1,5 sekund i stedet for 1,1 før den stopper. Små pauser midt i en sætning klipper dig ikke længere af. Lange beskeder op til 30 sekunder.
+  - Grænsen for tale følger baggrundsstøjen i rummet, og korte klik tæller ikke som tale (sparer serverkald).
+- **Svar, der lyder som tale:** I talefunktionen svarer Jarvis kort (3-4 sætninger), uden lister og overskrifter, og spørger ind, hvis den ikke forstod dig, i stedet for at gætte.
+- Tests: 5 nye app-tests (overblik, kort velkomst, genkendelse af "dagens overblik", ordliste, lyttegrænser) og 2 nye server-tests (reservemodel, ordliste, filter). Browsertest med falsk mikrofon: oplæsning ved start, tale med pause sendes som ét klip, og "dagens overblik" virker.
 ## 4.6.1 – Chatten åbner ved det seneste svar (app v81)
 
 - Når du går ind i chatten, står den nu ved det seneste svar i stedet for i toppen. Sideskiftet rullede før op til toppen, efter chatten havde rullet ned. Chatten ruller også ned igen, når billeder og kodeblokke først får deres højde lidt senere.

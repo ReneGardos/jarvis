@@ -439,7 +439,9 @@ function finishBot(bot, e) {
   bot.done = true; delete bot.status;
 }
 
-export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files } = {}) {
+// Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
+export const VOICE_RULE = "Brugeren TALER med dig, og dit svar bliver læst højt. Svar kort i naturligt talesprog: højst 3-4 sætninger, ingen overskrifter, punktopstillinger, tabeller, emojis eller links. Sig tal og beløb, som man siger dem. Hvis noget kræver en lang forklaring, så giv konklusionen og tilbyd at uddybe. Forstod du ikke, hvad brugeren mente (talegenkendelsen kan høre forkert), så spørg kort ind i stedet for at gætte.";
+export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
   const agent = conv.agent || state.settings.agent;
   const history = historyOf(conv);                       // før den nye besked tilføjes
   const user = { role: "user", content: text, ts: Date.now(), ...(image ? { image } : {}), ...(files?.length ? { files } : {}) };
@@ -456,7 +458,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const { messages, sources } = buildContext(agent, withFiles(user), history, extra);
   if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || "Hvad viser billedet?" }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
