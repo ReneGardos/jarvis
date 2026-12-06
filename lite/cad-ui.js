@@ -7,6 +7,7 @@ import { toGLTF } from "./cad-edit.js";
 import { applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, takeoff, thicknessOf } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
+import { addExtension, annexModel, buildGuide, mainModel, removeExtension } from "./ejendom.js";
 import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -27,9 +28,10 @@ function setModel(m) {
 // SCHEMA deles nu fra cad.js (bruges også af projekt-orkestratoren)
 
 let pane = "plan";
-const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["build", "Konstruktion"], ["facader", "Facader"], ["rum", "Rum"], ["eksport", "Eksport"]];
+const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["build", "Konstruktion"], ["facader", "Facader"], ["rum", "Rum"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
+  if (state.settings.cadPane) { pane = state.settings.cadPane; delete state.settings.cadPane; model = null; save("settings"); }
   host.innerHTML = `<div class="cad-app">
     <form class="cad-ask" id="cadAsk" autocomplete="off">
       <input id="cadPrompt" placeholder="Beskriv et hus – eller ret tegningen: “flyt køkkenet mod syd”, “taghældning 40°”" aria-label="Tegn eller ret med ord"/>
@@ -72,6 +74,7 @@ export function renderDrawing(host) {
     <section class="cad-pane" data-p="facader"><div class="row cad-row"><b class="grow">Facader</b><button class="btn sub sm" id="facSvg" type="button">⬇ SVG</button><button class="btn sub sm" id="facPrint" type="button">Print</button></div><div id="cadFacades" class="cad-facades"></div>
       <div class="row" style="margin-top:8px"><button class="btn sub sm" data-fac="south">⬇ Syd</button><button class="btn sub sm" data-fac="north">⬇ Nord</button><button class="btn sub sm" data-fac="east">⬇ Øst</button><button class="btn sub sm" data-fac="west">⬇ Vest</button></div></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
+    <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
     <section class="cad-pane" data-p="eksport"><div class="card"><h3 style="margin-top:0">Eksportér</h3>
       <div class="grid2">
         <button class="btn sub" data-exp="dxf2">⬇ Plan (DXF 2D)</button><button class="btn sub" data-exp="dxf3">⬇ 3D (DXF)</button>
@@ -159,8 +162,72 @@ function renderPane(m) {
   else if (pane === "snit") renderSection(m);
   else if (pane === "build") renderBuild(m);
   else if (pane === "facader") renderFacades(m);
+  else if (pane === "tilbyg") renderAnnex(m);
   else if (pane === "rum") { renderRooms(m); const e = $("#cadRoomsEmpty"); if (e) e.textContent = m.program?.rum?.length ? "" : "Rumlisten findes for tegninger lavet ud fra rum (fx fra chatten). Håndtegnede planer redigeres under Plan."; }
 }
+
+// ---------------- Tilbygning og opførelse ----------------
+const SIDE_NAME = { S: "Syd", N: "Nord", E: "Øst", W: "Vest" };
+function renderAnnex(m) {
+  const host = $("#cadAnnex"); if (!host) return;
+  const a = m.annex, o = { side: "S", width: 4000, depth: 3500, offset: 0.5, roof: "flat", pitch: 15, ...(a ? { side: a.side, width: a.width, depth: a.depth, roof: a.roof.type, pitch: a.roof.pitch, offset: a.offset ?? 0.5 } : {}) };
+  const opt = (v, l, cur) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${l}</option>`;
+  const site = m.site || {}, br = site.byggeret || {};
+  let body = "";
+  if (a) {
+    const am = annexModel(m), q = estimate(am), t = takeoff(am, q), g = buildGuide(t, m.annexWork || {});
+    const area = Math.round((a.width * a.depth) / 1e5) / 10, done = m.annexDone || {};
+    const brTxt = br.rest_m2 != null ? (area <= br.rest_m2 ? `<span class="badge ok">✓ ${dk1(area)} m² er inden for den ledige byggeret (${br.rest_m2} m²)</span>` : `<span class="badge bad">✕ ${dk1(area)} m² overskrider den ledige byggeret (${br.rest_m2} m²) – kræver dispensation</span>`) : "";
+    body = `<div class="cad-kpi"><div><span>Tilbygning</span><b>${dk1(a.width / 1000)} × ${dk1(a.depth / 1000)} m</b></div><div><span>Areal</span><b>${dk1(area)} m²</b></div>
+        <div><span>Byggetid</span><b>${g.dage} arbejdsdage</b></div><div><span>Pris inkl. moms</span><b>${kr(g.inklMoms)}</b></div></div>
+      ${brTxt ? `<p style="margin:8px 0">${brTxt}</p>` : ""}
+      <div class="card"><div class="row"><h3 class="grow" style="margin:0">Økonomi</h3><button class="btn sub sm" id="axCsv" type="button">⬇ Plan (CSV)</button><button class="btn sub sm" id="axPrint" type="button">Print</button></div>
+        <div class="grid2 ax-form" style="margin:8px 0"><label>Timepris (kr ekskl. moms) <input id="axRate" type="number" value="${g.timepris}" ></label><label>Håndværkere <input id="axMen" type="number" min="1" max="8" value="${g.mand}"></label></div>
+        <div class="cad-take ax-eco"><table><tbody>
+          <tr><td>Materialer (${t.rows.length} poster)</td><td class="n">${kr(g.materialer)}</td></tr>
+          <tr><td>Arbejde (${g.timer} timer)</td><td class="n">${kr(g.arbejde)}</td></tr>
+          <tr><td>Ekskl. moms</td><td class="n"><b>${kr(g.total)}</b></td></tr><tr><td>Inkl. moms</td><td class="n"><b>${kr(g.inklMoms)}</b></td></tr>
+          <tr><td class="muted">Til sammenligning: 25.000 kr/m² (nøgletal)</td><td class="n muted">${kr(area * 25000)}</td></tr>
+        </tbody></table></div>
+        <p class="muted" style="font-size:12px;margin:6px 0 0">Uden el/VVS-materialer, statiker, arkitekt og uforudsete udgifter (læg 10–15 % til). Arbejdstimer er erfaringstal – få altid 2–3 tilbud.</p></div>
+      <div class="card"><h3 style="margin-top:0">Opførelse – trin for trin</h3>
+        ${g.phases.map((p, i) => `<details class="ax-phase"${i < 2 ? " open" : ""}><summary><b>${i + 1}. ${esc(p.navn)}</b> <span class="muted">· ${p.timer} t · ${p.dage} d${p.materialepris ? " · " + kr(p.materialepris) : ""}</span></summary>
+          ${p.materialer.length ? `<ul class="ax-mat">${p.materialer.map((r) => `<li>${esc(r.post)}: <b>${String(r.mængde).replace(".", ",")} ${r.enhed}</b></li>`).join("")}</ul>` : ""}
+          ${p.tjek.map((c, j) => `<label class="ax-chk"><input type="checkbox" data-chk="${p.key}:${j}"${done[p.key + ":" + j] ? " checked" : ""}> ${esc(c)}</label>`).join("")}</details>`).join("")}
+      </div>`;
+  }
+  host.innerHTML = `<div class="card"><h3 style="margin-top:0">${a ? "Ret tilbygningen" : "Byg til"}</h3>
+      <p class="muted" style="font-size:12.5px;margin-top:0">Vælg facade og mål. Nye vægge tegnes røde (som på myndighedstegninger), der laves en åbning ind til huset, vinduer efter 10 %-reglen og et separat tag. Bagefter får du materialer, pris og en opførelsesplan.</p>
+      <div class="grid2 ax-form">
+        <label>Facade<select id="axSide">${["S", "N", "E", "W"].map((k) => opt(k, SIDE_NAME[k], o.side)).join("")}</select></label>
+        <label>Tag<select id="axRoof">${opt("flat", "Fladt tag (tagpap)", o.roof)}${opt("mono", "Ensidigt", o.roof)}${opt("gable", "Saddeltag", o.roof)}</select></label>
+        <label>Bredde langs facaden (m)<input id="axW" type="number" step="0.1" value="${o.width / 1000}"></label>
+        <label>Dybde ud fra huset (m)<input id="axD" type="number" step="0.1" value="${o.depth / 1000}"></label>
+        <label>Placering langs facaden<input id="axOff" type="range" min="0" max="100" value="${Math.round(o.offset * 100)}"></label>
+        <label>Taghældning (°)<input id="axPitch" type="number" value="${o.pitch}"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="axGo" type="button">${a ? "Opdatér tilbygning" : "Tegn tilbygning"}</button>${a ? `<button class="btn ghost sm" id="axDel" type="button">Fjern tilbygning</button>` : ""}</div>
+      <div id="axNote" class="muted" style="font-size:12.5px;margin-top:6px"></div></div>${body}`;
+  const make = () => {
+    try {
+      const off = +$("#axOff").value / 100;
+      const r = addExtension(getModel(), { side: $("#axSide").value, width: +$("#axW").value * 1000, depth: +$("#axD").value * 1000, offset: off, roof: $("#axRoof").value, pitch: +$("#axPitch").value || 15 });
+      r.model.annex.offset = off; setModel(r.model); refresh(); renderAnnex(getModel());
+      $("#axNote").textContent = r.notes.join(" "); toast("Tilbygning tegnet – se den i Plan og 3D");
+    } catch (e) { toast("⚠️ " + e.message); }
+  };
+  $("#axGo").onclick = make;
+  if (a) {
+    $("#axDel").onclick = () => { setModel(removeExtension(getModel())); refresh(); renderAnnex(getModel()); toast("Tilbygning fjernet"); };
+    const work = () => { setModel({ ...getModel(), annexWork: { timepris: +$("#axRate").value || 480, mand: Math.max(1, +$("#axMen").value || 2) } }); renderAnnex(getModel()); };
+    $("#axRate").onchange = work; $("#axMen").onchange = work;
+    host.querySelectorAll("[data-chk]").forEach((c) => (c.onchange = () => setModel({ ...getModel(), annexDone: { ...(getModel().annexDone || {}), [c.dataset.chk]: c.checked } })));
+    const am = annexModel(m), t = takeoff(am, estimate(am)), g = buildGuide(t, m.annexWork || {});
+    $("#axCsv").onclick = () => download("tilbygning-opfoerelse.csv", [["Fase", "Post", "Mængde", "Enhed", "Timer", "Beløb"], ...g.phases.flatMap((p) => [[p.navn, "Arbejde", "", "", p.timer, p.arbejde], ...p.materialer.map((r) => [p.navn, r.post, String(r.mængde).replace(".", ","), r.enhed, "", r.beløb])]), ["I alt ekskl. moms", "", "", "", g.timer, g.total]].map((r) => r.join(";")).join("\n"), "text/csv");
+    $("#axPrint").onclick = () => printSheet(`<div style="font:13px system-ui;max-width:180mm"><h2>Tilbygning ${dk1(m.annex.width / 1000)} × ${dk1(m.annex.depth / 1000)} m${m.site?.adresse ? " – " + esc(m.site.adresse) : ""}</h2><p>Pris ekskl. moms ${kr(g.total)} · inkl. moms ${kr(g.inklMoms)} · ${g.timer} timer · ${g.dage} arbejdsdage</p>${g.phases.map((p, i) => `<h3>${i + 1}. ${esc(p.navn)} (${p.timer} t)</h3><ul>${p.materialer.map((r) => `<li>${esc(r.post)}: ${String(r.mængde).replace(".", ",")} ${r.enhed}</li>`).join("")}${p.tjek.map((c) => `<li>☐ ${esc(c)}</li>`).join("")}</ul>`).join("")}</div>`, "Opførelsesplan");
+  }
+}
+const dk1 = (n) => (Math.round(n * 10) / 10).toString().replace(".", ",");
 
 // ---------------- Konstruktion: opbygning, isolering og U-værdier ----------------
 const PART_NAME = { ext: "Ydervæg", roof: "Tag og loft", floor: "Gulv (terrændæk)", int: "Indervæg" };
@@ -664,8 +731,9 @@ async function draw3d(m) {
   } else addMesh(geomFrom(facesToPos(meshExt, "wall")), mat(facade, { roughness: 0.95 }));
   if (int.length) addMesh(geomFrom(facesToPos(mesh3d({ ...m, walls: int, slab: false }), "wall")), mat(MAT.int));
   // Sokkel og gulve pr. rum
-  { const t2 = (ext[0]?.thickness || 300) / 2, w0 = b.w + 2 * t2 + 40, d0 = b.d + 2 * t2 + 40;
-    const sok = new THREE.Mesh(new THREE.BoxGeometry(w0, 260, d0), mat(0x7b7d80, { roughness: 1 })); sok.position.set(cx, -140, cz); sok.receiveShadow = true; scene.add(sok); }
+  for (const part of m.annex ? [mainModel(m), annexModel(m)] : [m]) {
+    const pb = bounds({ walls: part.walls.filter((w) => w.type !== "int") }), t2 = (ext[0]?.thickness || 300) / 2, w0 = pb.w + 2 * t2 + 40, d0 = pb.d + 2 * t2 + 40;
+    const sok = new THREE.Mesh(new THREE.BoxGeometry(w0, 260, d0), mat(0x7b7d80, { roughness: 1 })); sok.position.set((pb.minX + pb.maxX) / 2, -140, -(pb.minY + pb.maxY) / 2); sok.receiveShadow = true; scene.add(sok); }
   try {
     for (const r of detectRooms(m, 100)) {
       const wet = /bad|toilet|bryggers|wc/i.test(r.name);
@@ -682,41 +750,47 @@ async function draw3d(m) {
     if (t.type === "trappe") { const n = 10; for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(t.w, 40, t.d / n), mat(0xb08a5e)); const along = -t.d / 2 + (i + 0.5) * t.d / n; st.position.set(t.x + (q ? along : 0), 260 * (i + 1), -t.y - (q ? 0 : along)); st.rotation.y = o.rotation.y; scene.add(st); } }
     void q;
   }
-  // Tag med tykkelse: tagflade, underside (udhæng) og sternbræt rundt om
-  const roofParts = [];
-  {
-    const rl = m.build ? layersOf(m.build, "roof") : [];
-    const tR = flat ? Math.max(250, thicknessOf(rl) - 13) : Math.max(220, rl.filter((l) => l.vent || l.rafter).reduce((t, l) => t + l.d, 0));
-    const top = [], under = [], side = [];
-    for (const fi of meshExt.groups.roof || []) {
-      let p = meshExt.faces[fi].v.map((i) => meshExt.vertices[i]);
-      p = p.filter((q, k) => p.findIndex((z) => z[0] === q[0] && z[1] === q[1] && z[2] === q[2]) === k);
-      if (p.length < 3) continue;
-      const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
-      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const L = Math.hypot(...n) || 1; n = n.map((x) => x / L); if (n[2] < 0) n = n.map((x) => -x);
-      const q = p.map((a) => [a[0] + n[0] * tR, a[1] + n[1] * tR, a[2] + n[2] * tR]);
-      const push = (arr, A, B, C) => { for (const z of [A, B, C]) arr.push(z[0], z[2], -z[1]); };
-      for (let k = 1; k < p.length - 1; k++) { push(top, q[0], q[k], q[k + 1]); push(under, p[0], p[k], p[k + 1]); }
-      for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length]; push(side, a1, a2, b2); push(side, a1, b2, b1); }
-    }
-    roofParts.push(...addMesh(geomFrom(top), mat(flat ? MAT.roofFlat : MAT.roofTile, { roughness: 0.8 })));
-    roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
-    roofParts.push(...addMesh(geomFrom(side), mat(0xf4f1ea), false));
-  }
-  // Gavltrekanter (væggen op under taget) for sadel- og pulttag
-  const rf = m.roof || {}, t2 = (ext[0]?.thickness || 300) / 2, tanP = Math.tan(((rf.pitch ?? 30) * Math.PI) / 180);
-  const ridgeX = rf.ridgeAxis === "x" || (!rf.ridgeAxis && b.w >= b.d), gpos = [];
+  // Tag med tykkelse – ét tag for huset og ét for en evt. tilbygning
+  const roofParts = [], gpos = [];
   const tri = (a, c, d) => { for (const q of [a, c, d]) gpos.push(q[0], q[2], -q[1]); };
-  if (rf.type === "gable" || !rf.type) {
-    const oh = rf.overhang ?? 400, e = Math.max(0, tanP * (oh - t2));
-    const gable = (P0, P1, apex) => { const [a, c] = [P0, P1], a2 = [a[0], a[1], H0 + e], c2 = [c[0], c[1], H0 + e]; tri(a, c, c2); tri(a, c2, a2); tri(a2, c2, apex); };
-    if (ridgeX) { const yc = (b.minY + b.maxY) / 2, zr = H0 + tanP * (b.d / 2 + oh);
-      for (const x of [b.minX - t2, b.maxX + t2]) gable([x, b.minY - t2, H0], [x, b.maxY + t2, H0], [x, yc, zr]); }
-    else { const xc = (b.minX + b.maxX) / 2, zr = H0 + tanP * (b.w / 2 + oh);
-      for (const y of [b.minY - t2, b.maxY + t2]) gable([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [xc, y, zr]); }
-  } else if (rf.type === "mono" || rf.type === "shed") {
-    if (ridgeX) { for (const x of [b.minX - t2, b.maxX + t2]) tri([x, b.minY - t2, H0], [x, b.maxY + t2, H0], [x, b.maxY + t2, H0 + tanP * (b.d + (rf.overhang ?? 400) + t2)]); }
-    else { for (const y of [b.minY - t2, b.maxY + t2]) tri([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [b.maxX + t2, y, H0 + tanP * (b.w + (rf.overhang ?? 400) + t2)]); }
+  const roofModels = m.annex ? [mainModel(m), annexModel(m)].filter((x) => x?.walls?.length) : [m];
+  for (const rmod of roofModels) {
+    const rext = rmod.walls.filter((w) => w.type !== "int"), me = rmod === m ? meshExt : mesh3d({ ...rmod, walls: rext });
+    const rflat = !rmod.roof || rmod.roof.type === "flat", bR = bounds({ walls: rext });
+    // Tag med tykkelse: tagflade, underside (udhæng) og sternbræt rundt om
+    {
+      const rl = m.build ? layersOf(m.build, "roof") : [];
+      const tR = rflat ? Math.max(250, thicknessOf(rl) - 13) : Math.max(220, rl.filter((l) => l.vent || l.rafter).reduce((t, l) => t + l.d, 0));
+      const top = [], under = [], side = [];
+      for (const fi of me.groups.roof || []) {
+        let p = me.faces[fi].v.map((i) => me.vertices[i]);
+        p = p.filter((q, k) => p.findIndex((z) => z[0] === q[0] && z[1] === q[1] && z[2] === q[2]) === k);
+        if (p.length < 3) continue;
+        const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const L = Math.hypot(...n) || 1; n = n.map((x) => x / L); if (n[2] < 0) n = n.map((x) => -x);
+        const q = p.map((a) => [a[0] + n[0] * tR, a[1] + n[1] * tR, a[2] + n[2] * tR]);
+        const push = (arr, A, B, C) => { for (const z of [A, B, C]) arr.push(z[0], z[2], -z[1]); };
+        for (let k = 1; k < p.length - 1; k++) { push(top, q[0], q[k], q[k + 1]); push(under, p[0], p[k], p[k + 1]); }
+        for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length]; push(side, a1, a2, b2); push(side, a1, b2, b1); }
+      }
+      roofParts.push(...addMesh(geomFrom(top), mat(rflat ? MAT.roofFlat : MAT.roofTile, { roughness: 0.8 })));
+      roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
+      roofParts.push(...addMesh(geomFrom(side), mat(0xf4f1ea), false));
+    }
+    // Gavltrekanter (væggen op under taget) for sadel- og pulttag
+    const rf = rmod.roof || {}, t2 = (ext[0]?.thickness || 300) / 2, tanP = Math.tan(((rf.pitch ?? 30) * Math.PI) / 180);
+    const b = bR, ridgeX = rf.ridgeAxis === "x" || (!rf.ridgeAxis && b.w >= b.d);
+    if (rf.type === "gable" || !rf.type) {
+      const oh = rf.overhang ?? 400, e = Math.max(0, tanP * (oh - t2));
+      const gable = (P0, P1, apex) => { const [a, c] = [P0, P1], a2 = [a[0], a[1], H0 + e], c2 = [c[0], c[1], H0 + e]; tri(a, c, c2); tri(a, c2, a2); tri(a2, c2, apex); };
+      if (ridgeX) { const yc = (b.minY + b.maxY) / 2, zr = H0 + tanP * (b.d / 2 + oh);
+        for (const x of [b.minX - t2, b.maxX + t2]) gable([x, b.minY - t2, H0], [x, b.maxY + t2, H0], [x, yc, zr]); }
+      else { const xc = (b.minX + b.maxX) / 2, zr = H0 + tanP * (b.w / 2 + oh);
+        for (const y of [b.minY - t2, b.maxY + t2]) gable([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [xc, y, zr]); }
+    } else if (rf.type === "mono" || rf.type === "shed") {
+      if (ridgeX) { for (const x of [b.minX - t2, b.maxX + t2]) tri([x, b.minY - t2, H0], [x, b.maxY + t2, H0], [x, b.maxY + t2, H0 + tanP * (b.d + (rf.overhang ?? 400) + t2)]); }
+      else { for (const y of [b.minY - t2, b.maxY + t2]) tri([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [b.maxX + t2, y, H0 + tanP * (b.w + (rf.overhang ?? 400) + t2)]); }
+    }
   }
   if (gpos.length) addMesh(geomFrom(gpos), mat(facade, { roughness: 0.95 }));
   // Vinduer med karm, glas og sålbænk; døre med karm og dørblad

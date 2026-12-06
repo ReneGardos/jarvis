@@ -1,0 +1,455 @@
+"""Ejendomsmappe: alt offentligt om én adresse samlet ét sted.
+
+Kilder (hver hentes for sig; fejler én, kommer resten stadig med, og fejlen står i svaret):
+- Adresse og koordinat: property.geocode (OpenStreetMap/Photon).
+- Planer og byggeret: Plandata.dk (lokalplan, kommuneplanramme) via property.plan_at.
+- Matrikel og BBR (Datafordeleren, kræver API-nøgle under Konto → Nøgler): jordstykke, matrikelnr., ejerlav,
+  grundareal, grundens omrids, bygninger med anvendelse, opførelsesår, arealer, etager, tag, ydervæg og varme.
+- Geo: jordart (GEUS via Klimadatastyrelsen), vejstøj (Miljøstyrelsens støjkort), jordforurening V1/V2 (Miljøportalen).
+- Salg og annoncer: Boligsiden (offentlige, men uofficielle JSON-svar – kan ændre sig) og Boliga som reserve.
+- Dokumenter: direkte links til lokalplan-PDF'er, BBR-meddelelse, jordforureningsattest, tinglysning (servitutter),
+  energimærke, LER (ledninger/kloak), kommunens byggesagsarkiv (tegninger og kloaktegninger) og Danmarks Arealinformation.
+Parserne er rene funktioner (testes uden net).
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+import statistics
+from datetime import date, datetime, timezone
+from typing import Any
+from urllib.parse import quote, urlencode
+
+UA = "Mozilla/5.0 (compatible; JarvisEjendom/1.0; +https://renegardos.github.io/jarvis/)"
+GEUS = "https://kort.vd.dk/server/rest/services/Grunddata/Jordartskort_GEUS/MapServer/1/query"
+STOEJ = "https://wfs2-miljoegis.mim.dk/stoej/ows"
+DKJORD = "https://jord.miljoeportal.dk/geo/wfs"
+BOLIGSIDEN = "https://api.boligsiden.dk"
+STOEJ_LAYERS = [("stoej:b1_dk_aggroad_lden1_5_test", "Vejstøj i byer"), ("stoej:a1_mroad_lden_1_5", "Større veje")]
+NOISE_IN_TO_DB = {1: 55, 2: 60, 3: 65, 4: 70, 5: 75}
+
+# BBR-kodelister (teknik.bbr.dk/kodelister) – de mest brugte værdier
+ANVENDELSE = {"110": "Stuehus til landbrug", "120": "Fritliggende enfamiliehus", "121": "Sammenbygget enfamiliehus", "122": "Fritliggende enfamiliehus i tæt-lav",
+              "130": "Række-, kæde- eller dobbelthus", "131": "Række-, kæde- og klyngehus", "132": "Dobbelthus", "140": "Etagebolig", "510": "Sommerhus",
+              "585": "Anneks", "910": "Garage", "920": "Carport", "930": "Udhus", "940": "Drivhus", "950": "Fritliggende overdækning", "960": "Fritliggende udestue", "970": "Tiloversbleven landbrugsbygning"}
+YDERVAEG = {"1": "Mursten", "2": "Letbeton", "3": "Fibercement (asbest)", "4": "Bindingsværk", "5": "Træ", "6": "Betonelementer", "8": "Metal",
+            "10": "Fibercement (asbestfri)", "11": "Plast", "12": "Glas", "80": "Ingen", "90": "Andet"}
+TAG = {"1": "Fladt tag (built-up)", "2": "Tagpap med hældning", "3": "Fibercement (asbest)", "4": "Betontagsten", "5": "Tegl", "6": "Metal",
+       "7": "Strå", "10": "Fibercement (asbestfri)", "11": "PVC", "12": "Glas", "20": "Grønt tag", "80": "Ingen", "90": "Andet"}
+VARME = {"1": "Fjernvarme", "2": "Centralvarme (én fyringsenhed)", "3": "Ovne", "5": "Varmepumpe", "6": "Centralvarme (to fyringsenheder)",
+         "7": "Elvarme", "8": "Gasradiator", "9": "Ingen varme", "99": "Blandet"}
+BRAENDSEL = {"1": "El", "2": "Gas", "3": "Olie", "4": "Fast brændsel", "6": "Halm", "7": "Naturgas", "9": "Andet"}
+
+# ---------------- små hjælpere ----------------
+def _num(v: Any) -> float | None:
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = re.sub(r"[^\d,.\-]", "", str(v)).replace(".", "").replace(",", ".")
+    try:
+        return float(s) if s not in ("", "-", ".") else None
+    except ValueError:
+        return None
+
+
+def _first(d: dict | None, *keys: str) -> Any:
+    """Første ikke-tomme værdi blandt flere mulige feltnavne; understøtter "a.b"-stier."""
+    if not isinstance(d, dict):
+        return None
+    for k in keys:
+        cur: Any = d
+        for part in k.split("."):
+            cur = cur.get(part) if isinstance(cur, dict) else None
+        if cur not in (None, "", [], {}):
+            return cur
+    return None
+
+
+def _date(v: Any) -> str | None:
+    if not v:
+        return None
+    s = str(v)
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", s)
+    if m:
+        return m.group(1)
+    m = re.match(r"(\d{1,2})[-./](\d{1,2})[-./](\d{4})", s)
+    return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}" if m else None
+
+
+
+# ---------------- handler og annoncer ----------------
+def _addr_text(a: dict) -> str:
+    road = _first(a, "roadName", "road", "streetName", "vejnavn") or ""
+    no = _first(a, "houseNumber", "husnr", "number") or ""
+    floor = _first(a, "floor")
+    door = _first(a, "door")
+    zip_ = _first(a, "zipCode", "zip_code", "postnr") or ""
+    city = _first(a, "cityName", "city", "zipCodeName", "postalName") or ""
+    extra = f", {floor}. {door}".rstrip(". ") if floor else ""
+    t = f"{road} {no}{extra}".strip()
+    return f"{t}, {zip_} {city}".strip(", ") if t else str(_first(a, "addressText", "address", "title") or "")
+
+
+def parse_boligsiden_cases(body: Any) -> list[dict]:
+    """Boligsiden /search/cases → annoncer til salg."""
+    cases = _first(body, "cases", "results", "items") if isinstance(body, dict) else body
+    out = []
+    for c in cases or []:
+        if not isinstance(c, dict):
+            continue
+        a = c.get("address") if isinstance(c.get("address"), dict) else c
+        price = _num(_first(c, "priceCash", "price", "cashPrice"))
+        area = _num(_first(c, "housingArea", "livingArea", "size", "weightedArea"))
+        coords = _first(c, "coordinates", "address.coordinates") or {}
+        slug = _first(c, "slugAddress", "slug", "caseUrl", "url")
+        out.append({
+            "id": str(_first(c, "caseID", "caseId", "id") or ""), "adresse": _addr_text(a),
+            "postnr": str(_first(a, "zipCode", "zip_code") or ""), "pris": price, "boligareal": area,
+            "grundareal": _num(_first(c, "lotArea", "plotArea", "lotSize")), "vaerelser": _num(_first(c, "numberOfRooms", "rooms")),
+            "byggeaar": _num(_first(c, "yearBuilt", "buildYear", "constructionYear")),
+            "kvm_pris": _num(_first(c, "perAreaPrice", "squareMeterPrice")) or (round(price / area) if price and area else None),
+            "dage_til_salg": _num(_first(c, "timeOnMarket.current.days", "daysOnMarket", "timeOnMarket")),
+            "prisfald_pct": _num(_first(c, "priceChangePercentage", "priceChangePercent")),
+            "type": _first(c, "addressType", "propertyType") or "",
+            "energimaerke": _first(c, "energyLabel", "energyClass") or "",
+            "lat": _num(_first(coords, "lat", "latitude")), "lon": _num(_first(coords, "lon", "lng", "longitude")),
+            "url": slug if isinstance(slug, str) and slug.startswith("http") else (f"https://www.boligsiden.dk/adresse/{slug}" if slug else None),
+        })
+    return [x for x in out if x["pris"]]
+
+
+def parse_boligsiden_sales(body: Any) -> list[dict]:
+    """Boligsiden /search/addresses → tinglyste handler (seneste handel pr. adresse)."""
+    rows = _first(body, "addresses", "results", "items") if isinstance(body, dict) else body
+    out = []
+    for a in rows or []:
+        if not isinstance(a, dict):
+            continue
+        regs = [r for r in (a.get("registrations") or []) if isinstance(r, dict)]
+        regs.sort(key=lambda r: str(_first(r, "date", "soldDate") or ""), reverse=True)
+        r = regs[0] if regs else a
+        price = _num(_first(r, "amount", "price", "soldPrice", "purchasePrice"))
+        area = _num(_first(a, "livingArea", "housingArea", "buildings.0.housingArea", "size"))
+        typ = str(_first(r, "type", "registrationType") or "").lower()
+        coords = _first(a, "coordinates") or {}
+        out.append({
+            "adresse": _addr_text(a), "postnr": str(_first(a, "zipCode", "zip_code") or ""), "pris": price,
+            "dato": _date(_first(r, "date", "soldDate", "registrationDate")), "boligareal": area,
+            "grundareal": _num(_first(a, "lotArea", "plotArea")), "byggeaar": _num(_first(a, "yearBuilt", "buildYear")),
+            "kvm_pris": _num(_first(r, "perAreaPrice")) or (round(price / area) if price and area else None),
+            "handelstype": "fri handel" if typ in ("", "normal", "free", "almindelig", "alm. salg") else typ,
+            "type": _first(a, "addressType", "propertyType") or "",
+            "lat": _num(_first(coords, "lat", "latitude")), "lon": _num(_first(coords, "lon", "lng", "longitude")),
+        })
+    return [x for x in out if x["pris"] and x["dato"]]
+
+
+def parse_boliga_sold(body: Any) -> list[dict]:
+    rows = _first(body, "results", "items") if isinstance(body, dict) else body
+    out = []
+    for r in rows or []:
+        if not isinstance(r, dict):
+            continue
+        price, area = _num(_first(r, "price", "soldPrice")), _num(_first(r, "size", "livingArea"))
+        out.append({"adresse": f"{r.get('address', '')}, {r.get('zipCode', '')} {r.get('city', '')}".strip(", "),
+                    "postnr": str(r.get("zipCode") or ""), "pris": price, "dato": _date(_first(r, "soldDate", "date")),
+                    "boligareal": area, "grundareal": None, "byggeaar": _num(r.get("buildYear")),
+                    "kvm_pris": _num(r.get("sqmPrice")) or (round(price / area) if price and area else None),
+                    "handelstype": str(r.get("saleType") or "fri handel").lower(), "type": r.get("propertyType") or "",
+                    "lat": _num(r.get("latitude")), "lon": _num(r.get("longitude"))})
+    return [x for x in out if x["pris"] and x["dato"]]
+
+
+def market_stats(sales: list[dict], *, since_months: int = 24, today: date | None = None) -> dict:
+    """Median-m²-pris, antal handler og udvikling (seneste 12 mdr. mod de 12 før) for frie handler."""
+    today = today or date.today()
+    def age_m(d: str) -> float:
+        y, m, dd = (int(x) for x in d.split("-"))
+        return (today - date(y, m, dd)).days / 30.44
+    free = [s for s in sales if s.get("kvm_pris") and s.get("dato") and "fri" in s.get("handelstype", "fri") and age_m(s["dato"]) <= since_months]
+    kv = [s["kvm_pris"] for s in free if 3000 <= s["kvm_pris"] <= 150000]
+    recent = [s["kvm_pris"] for s in free if age_m(s["dato"]) <= 12 and 3000 <= s["kvm_pris"] <= 150000]
+    older = [s["kvm_pris"] for s in free if 12 < age_m(s["dato"]) <= 24 and 3000 <= s["kvm_pris"] <= 150000]
+    trend = round((statistics.median(recent) / statistics.median(older) - 1) * 100, 1) if len(recent) >= 3 and len(older) >= 3 else None
+    return {"antal": len(kv), "median_kvm_pris": round(statistics.median(kv)) if kv else None,
+            "p25": round(statistics.quantiles(kv, n=4)[0]) if len(kv) >= 4 else None,
+            "p75": round(statistics.quantiles(kv, n=4)[2]) if len(kv) >= 4 else None,
+            "udvikling_pct_12m": trend}
+
+
+
+# ---------------- rene parsere ----------------
+def code(v: Any) -> str:
+    """BBR-koder kommer som tal, tekst eller {"kode": …}. Returnér koden som tekst."""
+    if isinstance(v, dict):
+        v = v.get("kode") or v.get("value")
+    return str(v).strip() if v not in (None, "") else ""
+
+
+def parse_buildings(nodes: list[dict]) -> list[dict]:
+    out = []
+    for b in nodes or []:
+        a = code(b.get("byg021BygningensAnvendelse"))
+        out.append({
+            "anvendelse_kode": a, "anvendelse": ANVENDELSE.get(a, f"Kode {a}" if a else "Ukendt"),
+            "opfoert": _num(b.get("byg026Opfoerelsesaar")), "ombygget": _num(b.get("byg027OmTilbygningsaar")),
+            "bebygget_m2": _num(b.get("byg041BebyggetAreal")), "samlet_m2": _num(b.get("byg038SamletBygningsareal")),
+            "bolig_m2": _num(b.get("byg039BygningensSamledeBoligAreal")), "erhverv_m2": _num(b.get("byg040BygningensSamledeErhvervsAreal")),
+            "etager": _num(b.get("byg054AntalEtager")),
+            "ydervaeg": YDERVAEG.get(code(b.get("byg032YdervaeggensMateriale")), "") or None,
+            "tag": TAG.get(code(b.get("byg033Tagdaekningsmateriale")), "") or None,
+            "varme": VARME.get(code(b.get("byg056Varmeinstallation")), "") or None,
+            "braendsel": BRAENDSEL.get(code(b.get("byg057Opvarmningsmiddel")), "") or None,
+            "asbest": code(b.get("byg036AsbestholdigtMateriale")) not in ("", "0", "1") or "asbest" in (TAG.get(code(b.get("byg033Tagdaekningsmateriale")), "") + YDERVAEG.get(code(b.get("byg032YdervaeggensMateriale")), "")).lower(),
+        })
+    # Største boligbygning først
+    return sorted(out, key=lambda x: -((x["bolig_m2"] or 0) * 10 + (x["bebygget_m2"] or 0)))
+
+
+def parse_wkt_polygon(w: Any) -> list[list[float]] | None:
+    """WKT POLYGON/MULTIPOLYGON eller GeoJSON → ydre ring som [[x,y], …] (UTM32). Ren funktion."""
+    if isinstance(w, dict) and w.get("coordinates"):
+        c = w["coordinates"]
+        ring = c[0][0] if w.get("type") == "MultiPolygon" else c[0]
+        return [[float(x), float(y)] for x, y, *_ in ring]
+    if not isinstance(w, str) or "POLYGON" not in w.upper():
+        return None
+    m = re.search(r"\(\(+([^()]+)\)", w)
+    if not m:
+        return None
+    pts = []
+    for pair in m.group(1).split(","):
+        xs = pair.strip().split()
+        if len(xs) >= 2:
+            pts.append([float(xs[0]), float(xs[1])])
+    return pts if len(pts) >= 3 else None
+
+
+def polygon_area(pts: list[list[float]]) -> float:
+    return abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))) / 2
+
+
+def parse_jordart(body: Any) -> str | None:
+    feats = (body or {}).get("features") or []
+    a = (feats[0].get("attributes") if feats else None) or {}
+    return a.get("jordart") or a.get("TSYM") or None
+
+
+def jordart_vurdering(j: str | None) -> dict:
+    """Groft skøn over funderingsforhold ud fra overfladens jordart (GEUS 1:25.000/200.000). Ikke en geoteknisk rapport."""
+    t = (j or "").lower()
+    if not t:
+        return {"niveau": "ukendt", "tekst": "Jordart ikke fundet – få lavet en jordbundsundersøgelse før byggeri."}
+    if any(k in t for k in ("tørv", "gytje", "organisk", "marsk", "strandeng", "ferskvand")):
+        return {"niveau": "høj", "tekst": f"{j}: blød/organisk jord – risiko for sætninger. Geoteknisk undersøgelse og evt. pæle eller dybere fundament."}
+    if "ler" in t or "moræne" in t:
+        return {"niveau": "lav", "tekst": f"{j}: normalt gode funderingsforhold for et parcelhus (frostfri dybde 0,9 m)."}
+    if "sand" in t or "grus" in t:
+        return {"niveau": "lav", "tekst": f"{j}: normalt gode funderingsforhold; god dræning."}
+    return {"niveau": "middel", "tekst": f"{j}: tjek funderingsforholdene lokalt."}
+
+
+def parse_noise(body: Any) -> int | None:
+    best = None
+    for f in (body or {}).get("features") or []:
+        p = f.get("properties") or {}
+        lo = _num(p.get("db_low")) or NOISE_IN_TO_DB.get(int(_num(p.get("noise_in")) or 0))
+        if lo and (best is None or lo > best):
+            best = int(lo)
+    return best
+
+
+def parse_dkjord(body: Any) -> list[dict]:
+    out = []
+    for f in (body or {}).get("features") or []:
+        p = f.get("properties") or {}
+        out.append({"nr": p.get("Lokalitetsnr"), "navn": p.get("Lokalitetsnavn"), "attest": p.get("Jordforureningsattester")})
+    return out
+
+
+def documents(adr: dict, mat: dict | None, plan: dict | None, kommune: str) -> list[dict]:
+    """Direkte links til dokumenter og registre for adressen. Ren funktion."""
+    a = adr.get("adresse") or ""
+    q = quote(a)
+    docs = []
+    if plan and (plan.get("lokalplan") or {}).get("link"):
+        lp = plan["lokalplan"]; docs.append({"titel": f"Lokalplan {lp.get('nr') or ''} {lp.get('navn') or ''}".strip(), "url": lp["link"], "hvad": "Lokalplanens PDF med bestemmelser (bebyggelse, højde, materialer)", "type": "plan"})
+    if plan and (plan.get("kommuneplanramme") or {}).get("link"):
+        kp = plan["kommuneplanramme"]; docs.append({"titel": f"Kommuneplanramme {kp.get('nr') or ''}".strip(), "url": kp["link"], "hvad": "Kommuneplanens rammer for området", "type": "plan"})
+    if mat and mat.get("ejerlavskode") and mat.get("matrikelnr"):
+        docs.append({"titel": "Jordforureningsattest", "url": "https://jord.miljoeportal.dk/report/?" + urlencode({"elav": mat["ejerlavskode"], "matrnr": mat["matrikelnr"]}), "hvad": "Officiel attest om kortlagt forurening (PDF)", "type": "miljø"})
+    docs += [
+        {"titel": "BBR-meddelelse", "url": "https://bbr.dk/se-bbr-oplysninger", "hvad": "Bygningens registrerede data – søg på adressen", "type": "register"},
+        {"titel": "Byggesagsarkiv: tegninger og kloaktegninger", "url": f"https://www.google.com/search?q={quote(kommune + ' kommune byggesagsarkiv weblager')}" if kommune else "https://weblager.dk/", "hvad": f"{kommune or 'Kommunens'} arkiv med godkendte tegninger, byggetilladelser og kloaktegninger (søg på adressen)", "type": "tegninger"},
+        {"titel": "LER – ledninger og kloak i jorden", "url": "https://ler.dk/", "hvad": "Gratis graveforespørgsel: placering af kloak, el, vand, fjernvarme og fiber før du graver", "type": "tegninger"},
+        {"titel": "Servitutter og skøde (Tinglysning)", "url": "https://www.tinglysning.dk/", "hvad": "Tinglyste servitutter, pantehæftelser og skøder – søg på adressen", "type": "jura"},
+        {"titel": "Energimærke", "url": "https://sparenergi.dk/forbruger/vaerktoejer/find-dit-energimaerke", "hvad": "Gældende energimærke og forslag til forbedringer", "type": "register"},
+        {"titel": "Danmarks Arealinformation", "url": "https://arealinformation.miljoeportal.dk/", "hvad": "Kort over beskyttet natur, fredninger, drikkevand, jordforurening og zoner", "type": "miljø"},
+        {"titel": "Plandata-kort", "url": "https://kort.plandata.dk/", "hvad": "Alle planer på kortet (lokalplaner, zoner, kommuneplan)", "type": "plan"},
+        {"titel": "Salgsopstilling og tidligere salg (Boligsiden)", "url": f"https://www.google.com/search?q={quote('site:boligsiden.dk ' + a)}", "hvad": "Annonce/salgsopstilling og handelshistorik for adressen", "type": "salg"},
+        {"titel": "Solgte boliger i området (Boliga)", "url": f"https://www.boliga.dk/salg/resultater?zipcodeFrom={adr.get('postnr')}&zipcodeTo={adr.get('postnr')}" if adr.get("postnr") else "https://www.boliga.dk/salg", "hvad": "Handelspriser i postnummeret", "type": "salg"},
+        {"titel": "Skråfoto og kort (Dataforsyningen)", "url": f"https://skraafoto.dataforsyningen.dk/?search={q}", "hvad": "Skråfotos af huset fra alle fire sider", "type": "kort"},
+    ]
+    return docs
+
+
+def summarize(d: dict) -> list[dict]:
+    """Vurderinger og røde flag ud fra de hentede data. Ren funktion."""
+    out = []
+    plan, br, geo, b = d.get("plan") or {}, d.get("byggeret") or {}, d.get("geo") or {}, (d.get("bygninger") or [None])[0]
+    if br.get("rest_m2") is not None:
+        out.append({"type": "mulighed" if br["rest_m2"] >= 15 else "info", "tekst": f"Ledig byggeret ca. {br['rest_m2']} m² ({br.get('bebygpct')} % efter {br.get('kilde')})."})
+    if plan.get("lokalplan"):
+        out.append({"type": "info", "tekst": f"Lokalplan {plan['lokalplan'].get('nr') or ''} gælder – læs bestemmelserne om udseende og placering før en tilbygning."})
+    if (plan.get("zone") or "").lower().startswith("land"):
+        out.append({"type": "advarsel", "tekst": "Landzone: tilbygning kræver ofte landzonetilladelse (over 250 m² samlet boligareal)."})
+    if geo.get("forurening"):
+        out.append({"type": "advarsel", "tekst": "Grunden er kortlagt for jordforurening (V1/V2) – jordflytning skal anmeldes, og lån/forsikring kan påvirkes."})
+    if (geo.get("stoej_db") or 0) >= 58:
+        out.append({"type": "advarsel", "tekst": f"Vejstøj ca. {geo['stoej_db']} dB (Lden) – over Miljøstyrelsens vejledende grænse på 58 dB for boliger."})
+    if (geo.get("jord") or {}).get("niveau") == "høj":
+        out.append({"type": "advarsel", "tekst": geo["jord"]["tekst"]})
+    if b:
+        if b.get("asbest"):
+            out.append({"type": "advarsel", "tekst": "Materialer der kan indeholde asbest (tag eller facade) – tjek før renovering."})
+        if b.get("braendsel") == "Olie":
+            out.append({"type": "advarsel", "tekst": "Oliefyr registreret – tjek olietank (kan være nedgravet) og overvej varmepumpe."})
+        if (b.get("opfoert") or 3000) < 1979:
+            out.append({"type": "mulighed", "tekst": f"Opført {int(b['opfoert'])}: typisk lidt isolering – efterisolering af loft og hulmur giver ofte god besparelse."})
+    s = (d.get("salg") or {}).get("marked") or {}
+    if s.get("median_kvm_pris"):
+        out.append({"type": "info", "tekst": f"Områdets m²-pris (median) ca. {int(s['median_kvm_pris']):,} kr. ({s.get('antal')} handler)".replace(",", ".")})
+    return out
+
+
+# ---------------- hentning ----------------
+async def _get(client, url: str, params: dict | None = None) -> Any:
+    r = await client.get(url, params=params, headers={"User-Agent": UA, "Accept": "application/json"})
+    r.raise_for_status()
+    return r.json()
+
+
+async def geo_at(client, lat: float, lon: float, x: float, y: float) -> dict:
+    pt = f"POINT({x:.2f} {y:.2f})"
+    async def jord():
+        return parse_jordart(await _get(client, GEUS, {"geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326", "outFields": "jordart,TSYM", "f": "json"}))
+    async def stoej():
+        best = None
+        for layer, _ in STOEJ_LAYERS:
+            v = parse_noise(await _get(client, STOEJ, {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": layer, "outputFormat": "application/json",
+                                                      "count": "5", "propertyName": "db_low,db_high,noise_in", "CQL_FILTER": f"INTERSECTS(wkb_geometry,SRID=25832;{pt})"}))
+            if v and (best is None or v > best):
+                best = v
+        return best
+    async def forurening():
+        hits = []
+        for layer in ("DKJord:View_V1Flader", "DKJord:View_V2Flader"):
+            for h in parse_dkjord(await _get(client, DKJORD, {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": layer, "outputFormat": "application/json",
+                                                              "count": "5", "propertyName": "Lokalitetsnr,Lokalitetsnavn,Jordforureningsattester", "CQL_FILTER": f"INTERSECTS(Fladegeometri,SRID=25832;{pt})"})):
+                hits.append({**h, "niveau": layer[-8:-6]})
+        return hits
+    res = await asyncio.gather(jord(), stoej(), forurening(), return_exceptions=True)
+    j, s, f = (None if isinstance(r, Exception) else r for r in res)
+    return {"jordart": j, "jord": jordart_vurdering(j) if not isinstance(res[0], Exception) else None, "stoej_db": s, "forurening": f or [],
+            "fejl": [n for n, r in zip(("jordart", "støj", "jordforurening"), res) if isinstance(r, Exception)]}
+
+
+async def matrikel_bbr(db, x: float, y: float) -> dict:
+    """Jordstykke (matrikelnr., ejerlav, areal, omrids) og bygninger fra Datafordeleren. Kræver API-nøgle."""
+    from app.services import salgsdata as SD
+    t = SD.now_iso()
+    lod = SD.nodes(await SD.gql(db, "MAT", f'''{{ MAT_Lodflade(first: 3, virkningstid: "{t}",
+        where: {{ geometri: {{ intersects: {{ wkt: "{SD.circle_wkt(x, y, 0.5, 8)}", crs: 25832 }} }} }}) {{ nodes {{ jordstykkeLokalId geometri }} }} }}'''), "MAT_Lodflade")
+    if not lod:
+        return {"matrikel": None, "bygninger": []}
+    jid = lod[0].get("jordstykkeLokalId")
+    poly = parse_wkt_polygon(lod[0].get("geometri"))
+    js = SD.nodes(await SD.gql(db, "MAT", f'''{{ MAT_Jordstykke(first: 1, virkningstid: "{t}", where: {{ id_lokalId: {{ eq: "{jid}" }} }})
+        {{ nodes {{ id_lokalId matrikelnummer registreretAreal samletFastEjendomLokalId ejerlavLokalId }} }} }}'''), "MAT_Jordstykke")
+    j = js[0] if js else {}
+    mat = {"matrikelnr": j.get("matrikelnummer"), "grundareal": _num(j.get("registreretAreal")), "omrids": poly,
+           "omrids_areal": round(polygon_area(poly)) if poly else None, "ejerlav": None, "ejerlavskode": None, "bfe": None}
+    try:
+        if j.get("ejerlavLokalId"):
+            el = SD.nodes(await SD.gql(db, "MAT", f'''{{ MAT_Ejerlav(first: 1, virkningstid: "{t}", where: {{ id_lokalId: {{ eq: "{j['ejerlavLokalId']}" }} }}) {{ nodes {{ ejerlavsnavn ejerlavskode }} }} }}'''), "MAT_Ejerlav")
+            if el:
+                mat["ejerlav"], mat["ejerlavskode"] = el[0].get("ejerlavsnavn"), str(el[0].get("ejerlavskode") or "") or None
+        if j.get("samletFastEjendomLokalId"):
+            sfe = SD.nodes(await SD.gql(db, "MAT", f'''{{ MAT_SamletFastEjendom(first: 1, virkningstid: "{t}", where: {{ id_lokalId: {{ eq: "{j['samletFastEjendomLokalId']}" }} }}) {{ nodes {{ BFEnummer }} }} }}'''), "MAT_SamletFastEjendom")
+            if sfe:
+                mat["bfe"] = int(sfe[0]["BFEnummer"])
+    except Exception:  # noqa: BLE001 – ejerlav/BFE er rart, ikke nødvendigt
+        pass
+    byg = []
+    if mat["bfe"]:
+        rel = SD.nodes(await SD.gql(db, "BBR", f'''{{ BBR_Ejendomsrelation(first: 5, virkningstid: "{t}", where: {{ bfeNummer: {{ eq: {mat['bfe']} }} }}) {{ nodes {{ id_lokalId }} }} }}'''), "BBR_Ejendomsrelation")
+        rid = [r["id_lokalId"] for r in rel if r.get("id_lokalId")]
+        if rid:
+            gr = SD.nodes(await SD.gql(db, "BBR", f'''{{ BBR_Grund(first: 10, virkningstid: "{t}", where: {{ bestemtFastEjendom: {{ in: [{SD._ids(rid)}] }} }}) {{ nodes {{ id_lokalId }} }} }}'''), "BBR_Grund")
+            gid = [g["id_lokalId"] for g in gr if g.get("id_lokalId")]
+            if gid:
+                fields = "byg021BygningensAnvendelse byg026Opfoerelsesaar byg027OmTilbygningsaar byg032YdervaeggensMateriale byg033Tagdaekningsmateriale byg038SamletBygningsareal byg039BygningensSamledeBoligAreal byg040BygningensSamledeErhvervsAreal byg041BebyggetAreal byg054AntalEtager byg056Varmeinstallation byg057Opvarmningsmiddel status"
+                bn = SD.nodes(await SD.gql(db, "BBR", f'''{{ BBR_Bygning(first: 20, virkningstid: "{t}", where: {{ grund: {{ in: [{SD._ids(gid)}] }} }}) {{ nodes {{ {fields} }} }} }}'''), "BBR_Bygning")
+                byg = parse_buildings([b for b in bn if str(b.get("status") or "6") in ("6", "Opført", "")] or bn)
+    return {"matrikel": mat, "bygninger": byg}
+
+
+async def boligsiden(client, adr: dict) -> dict:
+    """Bedste forsøg: adressens egen side (handler, evt. annonce) og annoncer/handler i postnummeret."""
+    out = {"adresse": None, "handler": [], "annoncer": [], "marked": {}}
+    pn = (adr.get("postnr") or "").strip()
+    street = re.sub(r",.*", "", adr.get("adresse") or "").strip()
+    if street:
+        body = await _get(client, f"{BOLIGSIDEN}/search/addresses", {"text": street, "zipCodes": pn, "per_page": "5"})
+        rows = _first(body, "addresses", "results") or []
+        if rows:
+            a = rows[0]
+            regs = sorted([r for r in (a.get("registrations") or []) if isinstance(r, dict)], key=lambda r: str(r.get("date") or ""), reverse=True)
+            case = a.get("cases")[0] if isinstance(a.get("cases"), list) and a.get("cases") else None
+            out["adresse"] = {"boligareal": _num(_first(a, "livingArea", "housingArea")), "grundareal": _num(_first(a, "lotArea", "plotArea")),
+                              "vaerelser": _num(_first(a, "numberOfRooms", "rooms")), "byggeaar": _num(_first(a, "yearBuilt", "buildYear")),
+                              "energimaerke": _first(a, "energyLabel") or None,
+                              "handler": [{"dato": _date(r.get("date")), "pris": _num(r.get("amount")), "type": r.get("type")} for r in regs[:8]],
+                              "til_salg": ({"pris": _num(_first(case, "priceCash", "price")), "url": _first(case, "caseUrl", "url")} if case else None)}
+    if re.fullmatch(r"\d{4}", pn):
+        lst, sal = await asyncio.gather(_get(client, f"{BOLIGSIDEN}/search/cases", {"zipCodes": pn, "addressTypes": "villa", "per_page": "50"}),
+                                        _get(client, f"{BOLIGSIDEN}/search/addresses", {"zipCodes": pn, "addressTypes": "villa", "per_page": "100", "sortBy": "soldDate", "sortAscending": "false"}),
+                                        return_exceptions=True)
+        if not isinstance(lst, Exception):
+            out["annoncer"] = parse_boligsiden_cases(lst)[:30]
+        if not isinstance(sal, Exception):
+            out["handler"] = parse_boligsiden_sales(sal)[:60]
+            out["marked"] = market_stats(out["handler"])
+    return out
+
+
+async def dossier(db, adresse: str) -> dict:
+    import httpx
+    from app.services import property as P
+    g = await P.geocode(adresse)
+    x, y = P.wgs84_to_utm32(g["lat"], g["lon"])
+    fejl: dict[str, str] = {}
+    async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
+        tasks = {"plan": P.plan_at(g["lat"], g["lon"]), "geo": geo_at(c, g["lat"], g["lon"], x, y), "mat": matrikel_bbr(db, x, y), "salg": boligsiden(c, g)}
+        res = dict(zip(tasks, await asyncio.gather(*tasks.values(), return_exceptions=True)))
+    for k, v in res.items():
+        if isinstance(v, Exception):
+            fejl[k] = (str(v) or type(v).__name__)[:300]
+    plan = None if isinstance(res["plan"], Exception) else res["plan"]
+    mb = {"matrikel": None, "bygninger": []} if isinstance(res["mat"], Exception) else res["mat"]
+    salg = {} if isinstance(res["salg"], Exception) else res["salg"]
+    mat, byg = mb["matrikel"], mb["bygninger"]
+    grund = (mat or {}).get("grundareal") or ((salg.get("adresse") or {}).get("grundareal"))
+    # Etageareal til bebyggelsesprocenten: beboelse og erhverv (garager, carporte og udhuse under 50 m² tæller ikke med)
+    eksist = sum((b.get("samlet_m2") or b.get("bolig_m2") or b.get("bebygget_m2") or 0) for b in byg if not str(b.get("anvendelse_kode") or "").startswith("9")) \
+        or ((salg.get("adresse") or {}).get("boligareal"))
+    d = {
+        "adresse": {**g, "x": x, "y": y}, "plan": plan, "byggeret": P.build_right(plan or {}, grund, eksist),
+        "matrikel": mat, "bygninger": byg, "geo": None if isinstance(res["geo"], Exception) else res["geo"], "salg": salg,
+        "dokumenter": documents(g, mat, plan, g.get("kommune") or ""), "fejl": fejl,
+        "kilder": ["OpenStreetMap (adresse)", "Plandata.dk", "Datafordeleren: Matriklen og BBR", "GEUS jordartskort", "Miljøstyrelsens støjkort", "Miljøportalen (jordforurening)", "Boligsiden (uofficiel)"],
+        "hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    d["vurdering"] = summarize(d)
+    return d
