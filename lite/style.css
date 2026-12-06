@@ -1441,11 +1441,16 @@ button.hq-pill { cursor: pointer; }
 .wl-form input, .wl-form select, .wl-form textarea { width: 100%; box-sizing: border-box; }
 .wl-multi { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; } .wl-multi label { color: var(--text); margin: 0; }
 .wl-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* === Tale: dagens overblik === */
+.vbrief { list-style: none; margin: 8px auto 0; padding: 0; display: grid; gap: 6px; text-align: left; max-width: 520px; }
+.vbrief li { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.vbrief li.warn { border-left-color: var(--warn); } .vbrief li.ok { border-left-color: var(--ok); }
+.vopts { justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 /* I chatten styrer chatten selv pladsen under sidste svar (= skrivefeltets højde), så siden ikke får ekstra tomrum i bunden */
 main:has(> #chat) { padding-bottom: 0; }
 
 
-/* 4.7 Agent-HQ: puls, tavle og agent-panel */
+/* 4.8 Agent-HQ: puls, tavle og agent-panel */
 .hq-pulse { display: grid; gap: 14px; align-items: center; }
 @media (min-width: 720px) { .hq-pulse { grid-template-columns: minmax(0, 1fr) 260px; } }
 .hq-pulse small { display: block; }
