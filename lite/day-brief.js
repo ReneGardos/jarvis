@@ -101,3 +101,13 @@ export function sttVocabulary(s) {
     ...(b.employees || []).map((e) => e.navn), ...(b.customers || []).map((c) => c.navn)].filter(Boolean).map((x) => String(x).trim());
   return [...new Set(names)].join(", ").slice(0, 400);
 }
+
+const PROMPT_WORDS = "jarvis rené success cleaning rengøring faktura tilbud kunde medarbejder opgave br18 tegning tilbygning odense";
+/** Har talegenkendelsen bare gentaget ordlisten (det gør Whisper ved stilhed)? Ren funktion. */
+export function echoOfPrompt(text, vocab = "") {
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-zæøå0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  const words = norm(text), known = new Set(norm(PROMPT_WORDS + " " + vocab));
+  if (words.length < 3) return false;
+  return words.filter((w) => known.has(w)).length / words.length >= 0.8;
+}
+

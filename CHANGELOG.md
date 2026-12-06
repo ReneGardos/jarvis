@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.17 – Agenter: nyt design til telefon og computer (app v111)
+## 4.17 – Agenter: nyt design til telefon og computer (app v112)
 
 - **Computer:** Samtalen står i en læsbar kolonne i midten i stedet for at være strakt ud over hele skærmen. Til højre er der et fast overblik: virksomheden, nøgletal, det der venter på dit ja, hvad der er i gang, og dine agenter med status. Under Assistent viser panelet dine samtaler.
 - **Telefon:** Mindre fyld øverst. Én linje med virksomheden og et mærke, der viser "1 venter" eller "2 arbejder". Tryk på mærket for hele overblikket.
@@ -10,6 +10,13 @@
 - Forslagene er rækker med ikon og pil (to kolonner på computer).
 - Menupunktet hedder nu **Agenter** (før "Agent-HQ"). Tal-knappen dækker ikke længere skrivefeltet på computer.
 - Rettet: godkendelser viste agentens tekniske navn ("operations") – nu "Driftsleder".
+## Tale 7.0 – opkalds-tilstand som ChatGPT's stemmesamtale (app v111)
+
+- **Mikrofonen holdes åben under hele samtalen**, og Jarvis' svar spilles som lyd imens, på samme måde som stemmesamtaler i browseren normalt virker. Før blev mikrofonen lukket og åbnet for hvert svar, og iPhone nåede ikke at skifte lyd-tilstand, så svaret "blev afspillet" uden at kunne høres. Kan slås fra under "Indstillinger og test" (Opkalds-tilstand).
+- **Første svar var altid stumt:** Jarvis' egen stemme ligger på enheden, men skal læses ind ved hver opstart (ca. 3 sekunder). Den blev først læst ind ved det første svar, som derfor faldt tilbage til iPhones egen oplæsning, der ikke virker i hjemmeskærms-appen. Nu læses stemmen ind, så snart du trykker på mikrofonen, og Jarvis venter på den i stedet for at bruge den døde reserve.
+- **Jarvis taler, mens svaret skrives**, også med sin egen stemme: første sætning siges, så snart den er klar.
+- **Talegenkendelsen finder ikke længere på ord:** meget korte eller meget svage optagelser sendes ikke. Svar, der kun gentager ordlisten (det gør Whisper ved stilhed), smides væk.
+- Tests: 256 app-tests. Browsertest med efterlignet tale-motor og fejl-forløb.
 
 ## 4.16 – Agenterne virker nu, prøvet mod den rigtige AI (app v110)
 

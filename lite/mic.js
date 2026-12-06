@@ -95,10 +95,9 @@ export const micState = () => ({ ac: M.ac?.state || "ingen", stream: M.stream ? 
 // Rapporten fra Renés iPhone (iOS 18.7, hjemmeskærms-app) viste: med audioSession sat i hånden og lyd-motoren oprettet FØR
 // mikrofonen gav mikrofonen ren stilhed (0 KB), og oplæsningen startede aldrig. Derfor: rør ikke audioSession, bed om
 // mikrofonen helt almindeligt, og opret lyd-motoren EFTER at mikrofonen er åben (ellers hører den kun nuller på iOS).
-// Undtagelse (målt på Renés iPhone 6/12): lige efter mikrofonen er lukket, spiller iPhone stadig lyd i "opkalds-tilstand"
-// (ørehøjttaler/meget lavt) – afspilningen "lykkes", men man hører intet. Derfor sættes sessionen til ren afspilning,
-// EFTER mikrofonen er lukket, og tilbage til automatisk, FØR den åbnes igen. Den røres aldrig, mens mikrofonen er åben.
-function setSession(type) { try { if (navigator.audioSession && navigator.audioSession.type !== type) { navigator.audioSession.type = type; note("lyd-session: " + type); } } catch (e) { note("lyd-session fejl: " + (e.message || e)); } }
+// audioSession røres ikke (se ovenfor). Fra Tale 7.0 holdes mikrofonen i stedet åben under hele samtalen ("opkalds-tilstand"),
+// ligesom ChatGPT's stemmesamtale i browseren: så bliver iPhone i én og samme lyd-tilstand, og svaret spilles i højttaleren.
+function setSession() {}
 
 /** Kald SYNKRONT i brugerens tryk (før noget await): låser lyd-motor og oplæsning op. */
 export function unlockInGesture() {

@@ -154,3 +154,12 @@ test("serverens stemme: pause efter fejl afhænger af årsagen", async () => {
   assert.equal(ttsBackoff(403), 3600000);    // nøglen har ikke adgang: det ændrer sig ikke af sig selv
   assert.match(src, /TTS_API = STT_API\.replace/);
 });
+
+import { echoOfPrompt } from "../day-brief.js";
+test("talegenkendelse: gentagelse af ordlisten (Whisper ved stilhed) smides væk – rigtig tale gør ikke", () => {
+  assert.ok(echoOfPrompt("Jarvis, René, Success Cleaning, rengøring."));
+  assert.ok(echoOfPrompt("Mette Holm, Byg ApS, faktura", "Mette Holm, Byg ApS"));
+  assert.ok(!echoOfPrompt("Lav en faktura til Byg ApS på fire timer", "Byg ApS"));
+  assert.ok(!echoOfPrompt("Hej Jarvis"));          // korte hilsner beholdes
+  assert.ok(!echoOfPrompt("Hvad skal jeg nå i dag?"));
+});
