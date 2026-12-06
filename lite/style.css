@@ -2675,3 +2675,18 @@ p.tm-center { margin: 6px 0 16px; font-size: 14px; }
 @media (max-width: 380px) { .tm-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .tm-act { padding: 12px; min-height: 88px; } .tm-ask { padding-left: 16px; } }
 @media (prefers-reduced-motion: reduce) { #loginGate .lg-orb, #loginGate .lg-orb i, #loginGate form.shake { animation: none; } }
 .sheet-wrap.tm-wrap { z-index: 500; }
+.pe-room { fill: rgba(255,255,255,.035); }
+.pe-area { fill: #9aa3b1; font-family: Inter, system-ui, sans-serif; pointer-events: none; }
+.pe-tick { stroke: #c6ccd6; stroke-width: calc(var(--s) * 1.2px); }
+.pe-secline { stroke: #f08a4b; stroke-width: calc(var(--s) * 1.4px); stroke-dasharray: calc(var(--s) * 14px) calc(var(--s) * 4px) calc(var(--s) * 2px) calc(var(--s) * 4px); }
+.pe-secdot { fill: #1c2129; stroke: #f08a4b; stroke-width: calc(var(--s) * 1.4px); }
+.pe-sectxt { fill: #f08a4b; font-weight: 700; font-family: Inter, system-ui, sans-serif; }
+.cad-secbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cad-secbar .seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.cad-secbar .seg button { background: none; border: 0; color: var(--muted); padding: 7px 10px; border-radius: 8px; font: 600 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
+.cad-secbar .seg button[aria-selected="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.cad-secpos { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.cad-secpos input { width: 140px; padding: 0; }
+.cad-sheet .cad-sheet-svg { width: 100%; height: auto; min-width: 640px; display: block; }
+@media (max-width: 640px) { .cad-secbar .seg { width: 100%; } .cad-secbar .seg button { flex: 1; } }
+@media (max-width: 640px) { .cad-secbar .grow { display: none; } .cad-secbar > .btn { flex: 1; } .cad-secpos { flex: 1; } .cad-secpos input { flex: 1; width: auto; } }
