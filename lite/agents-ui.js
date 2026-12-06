@@ -12,14 +12,16 @@ export function renderAgents(mount, { go }) {
   if (seg === "local" && isConnected()) seg = "server";   // med konto er serverens opgaver det vigtigste
   host.innerHTML = `
     <h2>Agenter</h2>
-    <div class="segment" role="tablist">
+    <div class="segment ag-seg" role="tablist">
       <button data-seg="local" class="${seg === "local" ? "on" : ""}">På enheden</button>
       <button data-seg="server" class="${seg === "server" ? "on" : ""}">På serveren</button>
       <button data-seg="team" class="${seg === "team" ? "on" : ""}">Team</button>
+      <button data-seg="manager" class="${seg === "manager" ? "on" : ""}">Manager</button>
       <button data-seg="hq" type="button">Agent-HQ ↗</button>
     </div>
     <div id="agBody"></div>`;
   $$("[data-seg]", host).forEach((b) => (b.onclick = () => { if (b.dataset.seg === "hq") return go("company"); seg = b.dataset.seg; renderAgents(host, { go }); }));
+  if (seg === "manager") { import("./manager-page.js").then((M) => M.renderManagerPage($("#agBody"), { go })); return; }
   if (seg === "team") {
     if (!isConnected()) { $("#agBody").innerHTML = `<div class="card"><p>Teamet kører på serveren. Log ind for at bruge det.</p><button class="btn sm" id="toAcc">Log ind</button></div>`; $("#toAcc").onclick = () => go("account"); return; }
     import("./team-ui.js").then((T) => T.renderTeam($("#agBody")));
@@ -125,6 +127,35 @@ function jobRow(j) {
       <div class="sub">${esc(j.agent)} · forsøg ${j.attempts}/${j.max_attempts}${j.error ? ` · <span class="bad-t">${esc(j.error.slice(0, 120))}</span>` : ""}</div>
       ${isOpen ? `<div class="job-detail" id="jd-${j.id}"><div class="muted">Henter…</div></div>` : ""}</div>
     <div class="job-side"><span class="badge ${c}">${t}</span>${actions(j)}</div></div>`;
+}
+
+export function jobActionsHtml(j) { return actions(j); }
+export function jobDetailHtml(j) { return detail(j); }
+
+/** Hent én opgave og vis hele forløbet (plan, sporing, styring, godkendelser, kvalitetstjek, forbrug) i el. Bruges også af Team. */
+export async function loadJobDetail(el, id, { onChange = () => {} } = {}) {
+  let j;
+  try { j = await jobs.get(id); } catch (e) { el.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return null; }
+  el.innerHTML = `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${actions(j)}</div>${detail(j)}`;
+  el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true; if (b.dataset.act !== "cancel") b.textContent = "Arbejder…";
+    const p = jobs[b.dataset.act](+b.dataset.id);
+    if (b.dataset.act === "run" || b.dataset.act === "retry" || b.dataset.act === "resume") { setTimeout(() => { loadJobDetail(el, id, { onChange }); onChange(); }, 900); p.catch((e) => toast(e.message)); return; }
+    try { await p; } catch (e) { toast(e.message); }
+    loadJobDetail(el, id, { onChange }); onChange();
+  }));
+  el.querySelectorAll("[data-steer]").forEach((f) => (f.onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = f.querySelector("input"), text = inp.value.trim();
+    if (!text) return;
+    try { await jobs.steer(id, text); toast("Instruksen er sendt – agenten får den før næste trin"); loadJobDetail(el, id, { onChange }); } catch (err) { toast(err.message); }
+  }));
+  el.querySelectorAll("[data-appr]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await approvals[b.dataset.appr](+b.dataset.aid); toast(b.dataset.appr === "approve" ? "Godkendt og udført" : "Afvist"); b.closest(".appr").innerHTML = `#${b.dataset.aid} ${b.dataset.appr === "approve" ? "godkendt" : "afvist"}`; onChange(); }
+    catch (err) { toast(err.message); b.disabled = false; }
+  }));
+  return j;
 }
 
 function actions(j) {
