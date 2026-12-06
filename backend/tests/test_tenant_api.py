@@ -276,3 +276,62 @@ def test_login_rate_limit_is_active(users):
                      for i in range(11)]
             assert codes[:10] == [401] * 10 and codes[10] == 429
     run(scenario())
+
+
+def test_super_admin_manages_users_and_each_gets_own_assistant(users):
+    admin, A, B = users
+
+    async def scenario():
+        async with client() as c:
+            r = await c.post("/api/admin/users", json={"email": "lise@jarvis.test", "password": PW, "display_name": "Lise",
+                                                       "assistant_name": "Nova"}, headers=admin)
+            assert r.status_code == 200 and r.json()["status"] == "active"
+            uid = r.json()["id"]
+            lise = await login(c, "lise@jarvis.test")
+            assert (await c.get("/api/auth/assistant", headers=lise)).json()["name"] == "Nova"
+            assert (await c.get("/api/auth/assistant", headers=A)).json()["name"] == "Jarvis"
+            # navn og rolle kan ændres; listen viser sidste login
+            r = await c.patch(f"/api/admin/users/{uid}", json={"display_name": "  Lise H. ", "role": "org_admin"}, headers=admin)
+            assert r.status_code == 200 and r.json()["name"] == "Lise H." and r.json()["role"] == "org_admin"
+            assert (await c.patch(f"/api/admin/users/{uid}", json={"display_name": " "}, headers=admin)).status_code == 400
+            row = next(u for u in (await c.get("/api/admin/users", headers=admin)).json() if u["id"] == uid)
+            assert row["last_login"]
+            # kun ejeren kan slette – ikke en almindelig bruger, ikke sig selv
+            assert (await c.delete(f"/api/admin/users/{uid}", headers=A)).status_code == 403
+            me = (await c.get("/api/auth/me", headers=admin)).json()
+            assert (await c.delete(f"/api/admin/users/{me['id']}", headers=admin)).status_code == 403
+            await c.post("/api/tasks", json={"title": "Lises opgave"}, headers=lise)
+            assert (await c.delete(f"/api/admin/users/{uid}", headers=admin)).status_code == 200
+            assert (await c.get("/api/auth/me", headers=lise)).status_code in (401, 403)
+            assert (await c.post("/api/auth/login", json={"email": "lise@jarvis.test", "password": PW})).status_code == 401
+            assert (await c.delete(f"/api/admin/users/{uid}", headers=admin)).status_code == 404
+        async with system_session(SessionLocal) as db:
+            assert not (await db.scalars(select(Task).where(Task.title == "Lises opgave"))).all()
+    run(scenario())
+
+
+def test_owner_can_read_user_data_and_user_sees_it_was_read(users):
+    admin, A, B = users
+
+    async def scenario():
+        async with client() as c:
+            await c.put("/api/sync/conversations", json={"base_rev": 0, "data": [{"id": "k1", "title": "A's samtale"}]}, headers=A)
+            await c.post("/api/tasks", json={"title": "A's opgave"}, headers=A)
+            await c.post("/api/tasks", json={"title": "B's opgave"}, headers=B)
+            a_id = (await c.get("/api/auth/me", headers=A)).json()["id"]
+            assert (await c.get("/api/auth/data-access", headers=A)).json() == []
+            # kun ejeren – ikke andre brugere
+            assert (await c.get(f"/api/admin/users/{a_id}/data", headers=B)).status_code == 403
+            r = await c.get(f"/api/admin/users/{a_id}/data", headers=admin)
+            assert r.status_code == 200, r.text
+            d = r.json()
+            assert d["account"]["email"] == "a@jarvis.test"
+            titles = [t["title"] for t in d["data"]["tasks"]]
+            assert "A's opgave" in titles and "B's opgave" not in titles
+            assert any(x["collection"] == "conversations" and x["data"][0]["title"] == "A's samtale" for x in d["data"]["sync_docs"])
+            assert "password_hash" not in str(d)
+            seen = (await c.get("/api/auth/data-access", headers=A)).json()
+            assert len(seen) == 1 and seen[0]["by"].startswith("admin:")
+            assert (await c.get("/api/auth/data-access", headers=B)).json() == []
+            assert (await c.get("/api/admin/users/999999/data", headers=admin)).status_code == 404
+    run(scenario())
