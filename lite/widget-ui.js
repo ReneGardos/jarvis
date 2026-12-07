@@ -2,6 +2,7 @@
 // og "Beskriv dit kort" – hvor Jarvis selv designer et kort ud fra din beskrivelse.
 import { $$, esc, generate, save, state, toast, uid } from "./core.js";
 import { md } from "./md.js";
+import { myWidgets } from "./who.js";
 import { CATS, CITY_CHIPS, LIB, TZ_NAME, WIDGET_SPEC_HELP, agentSuccess, cleanCfg, dateChips, normPlace, parseIntent, placeFromCoords, placeName, placeSearch, priceArea, repoSearch, suggestFor, teaser, tzSearch, TOPIC_IDEAS, profileTopics } from "./widget-lib.js";
 import { api as srvApi, devices as srvDevices, isConnected, mail as srvMail } from "./account.js";
 import { overview as bizOverview } from "./biz-ops.js";
@@ -133,7 +134,7 @@ export async function refreshWidget(w, el, force = false) {
   return p;
 }
 
-const customs = () => state.settings.customWidgets || [];
+const customs = () => myWidgets(state.settings.customWidgets);
 let timer = null, goFn = null;
 
 /** Kaldes efter forsiden er tegnet: henter data til kortene, kobler knapper og starter løbende opdatering. */
@@ -484,7 +485,7 @@ export async function quickAdd(type, cfg = {}, title, go, opts = {}) {
   setTimeout(() => document.querySelector(`[data-w="cw:${CSS.escape(w.id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
   snack(`“${w.title}” er lagt på forsiden`, [
     ...(LIB[type].fields?.length ? [["Tilpas", () => openConfig(w, () => go?.("home"))]] : []),
-    ["Fortryd", () => { state.settings.customWidgets = customs().filter((x) => x.id !== w.id); dropCache(w.id); save("settings"); go?.("home"); }],
+    ["Fortryd", () => { state.settings.customWidgets = (state.settings.customWidgets || []).filter((x) => x.id !== w.id); dropCache(w.id); save("settings"); go?.("home"); }],
   ]);
   return w;
 }
@@ -512,7 +513,7 @@ export async function buildMyDashboard(go) {
   state.settings.wlStarted = true; save("settings");
   go?.("home");
   snack(added.length ? `${added.length} kort er lagt på forsiden` : "Du har allerede de foreslåede kort", added.length ? [["Fortryd", () => {
-    const ids = new Set(added.map((w) => w.id)); state.settings.customWidgets = customs().filter((w) => !ids.has(w.id)); save("settings"); go?.("home");
+    const ids = new Set(added.map((w) => w.id)); state.settings.customWidgets = (state.settings.customWidgets || []).filter((w) => !ids.has(w.id)); save("settings"); go?.("home");
   }]] : []);
   return added;
 }

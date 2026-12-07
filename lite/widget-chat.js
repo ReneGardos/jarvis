@@ -1,12 +1,13 @@
 // Kort fra chatten uden om AI'en: "læg vejret i Aarhus på forsiden", "lav et kort med mine fakturaer", "fjern elpris fra forsiden".
 // Forstår Jarvis selv beskeden, lægges kortet på med det samme (gratis, hurtigt, virker altid). Ellers designer AI'en kortet.
 import { save, state } from "./core.js";
+import { myWidgets } from "./who.js";
 import { LIB, builtinFor, parseIntent, widgetAsk } from "./widget-lib.js";
 import { addWidget, autoFill, designWidget, dropCache, libWidget, snack } from "./widget-ui.js";
 import { WIDGETS, cardTitle, cwKey, setCardShown } from "./dashboard.js";
 
 export { widgetAsk };
-const customs = () => state.settings.customWidgets || [];
+const customs = () => myWidgets(state.settings.customWidgets);
 
 /** Udfører en kort-bestilling. Returnerer { reply, widget? }. go bruges til knappen "Vis". */
 export async function runWidgetAsk(ask, { go } = {}) {
@@ -27,7 +28,7 @@ export async function runWidgetAsk(ask, { go } = {}) {
     if (w.kind === "lib") w = libWidget(w.type, w.title, await autoFill(w.type, w.cfg));
     addWidget(w);
   }
-  done(`“${w.title}” er lagt på forsiden`, go, () => { state.settings.customWidgets = customs().filter((x) => x.id !== w.id); dropCache(w.id); save("settings"); });
+  done(`“${w.title}” er lagt på forsiden`, go, () => { state.settings.customWidgets = (state.settings.customWidgets || []).filter((x) => x.id !== w.id); dropCache(w.id); save("settings"); });
   return { reply: `✅ **${w.title}** er lagt på forsiden${w.kind === "lib" && LIB[w.type]?.fields?.length ? " – tryk på kortet for at ændre det" : ""}.`, widget: w };
 }
 
@@ -41,8 +42,8 @@ function remove(subject, go) {
   const type = parseIntent(subject)[0]?.type;
   const hit = [...customs()].reverse().find((w) => w.title.toLowerCase().includes(t) || (type && w.type === type));
   if (hit) {
-    state.settings.customWidgets = customs().filter((x) => x !== hit); dropCache(hit.id); save("settings");
-    done(`“${hit.title}” er fjernet`, go, () => { state.settings.customWidgets = [...customs(), hit]; save("settings"); });
+    state.settings.customWidgets = (state.settings.customWidgets || []).filter((x) => x !== hit); dropCache(hit.id); save("settings");
+    done(`“${hit.title}” er fjernet`, go, () => { state.settings.customWidgets = [...(state.settings.customWidgets || []), hit]; save("settings"); });
     return { reply: `🗑 **${hit.title}** er fjernet fra forsiden.` };
   }
   const b = builtinFor(subject) || Object.keys(WIDGETS).find((k) => WIDGETS[k].toLowerCase() === t);

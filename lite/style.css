@@ -3704,3 +3704,28 @@ body.doc-open { overflow: hidden; }
 .holo-cad.editing .hc-rail { top: 38%; }
 @media (max-width: 600px) { .hc-rail { right: 8px; gap: 6px; } .hc-rail .hr-btn { width: 48px; height: 48px; font-size: 16px; } }
 .hc-edit[hidden] { display: none !important; }
+
+/* ---------- Dynamisk forside: tæt pakning, højder, halv bredde, håndtag ---------- */
+.dash-grid.packed { grid-auto-rows: 4px; align-items: start; }
+.dash-grid.packed > .dash-panel, .dash-grid.packed > .dash-add-tile { align-self: start; }
+.dash-panel.h-compact .dash-body { max-height: 230px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.dash-panel.h-tall .dash-body { min-height: 440px; }
+.dash-panel.h-tall .chart svg { min-height: 260px; }
+.dash-panel.is-narrow { --card-pad: 14px; }
+.dash-panel.is-narrow h2 { font-size: 13.5px; }
+.dash-panel.is-narrow .wl-big b { font-size: 24px; }
+.dash-panel.is-narrow .dash-list li { font-size: 13px; }
+.gresize { position: absolute; right: 0; bottom: 0; width: 34px; height: 34px; cursor: nwse-resize; touch-action: none; z-index: 2;
+  background: linear-gradient(135deg, transparent 50%, var(--accent, #52c2e8) 50% 56%, transparent 56% 66%, var(--accent, #52c2e8) 66% 72%, transparent 72%); opacity: .9; }
+.dash-panel { position: relative; }
+.dash-panel.resizing { outline: 2px solid var(--accent, #52c2e8); outline-offset: 2px; animation: none !important; }
+.dash-panel.resizing::after { content: attr(data-size-hint); position: absolute; right: 40px; bottom: 8px; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px;
+  background: var(--accent, #52c2e8); color: var(--on-accent, #001018); }
+.dash-ph { min-height: 80px; }
+.dash-stage.editing .dash-panel { touch-action: none; }
+@media (max-width: 767px) {
+  .dash-grid[data-cols="2"] { gap: 10px !important; }
+  .dash-panel.is-narrow { padding: 12px 12px 10px !important; }
+  .dash-panel.is-narrow > header { margin-bottom: 8px !important; }
+  .dash-panel.is-narrow .card-ic { width: 28px; height: 28px; }
+}
