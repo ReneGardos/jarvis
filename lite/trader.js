@@ -219,7 +219,16 @@ async function quote(sym, api) {
 }
 export const _clearCache = () => cache.clear();
 
+/** Husk de seneste kurser (til forsidens kort, der ikke selv henter fra nettet). */
+function remember(prices) {
+  const t = T(), keys = Object.keys(prices || {});
+  if (!keys.length) return;
+  t.last = { ...(t.last || {}), ...prices }; t.lastAt = new Date().toISOString();
+  save("settings");
+}
+
 function fireAlerts(prices) {
+  remember(prices);
   const t = T(), hits = checkAlerts(t.alerts, prices);
   for (const a of hits) { a.ramt = new Date().toISOString().slice(0, 10); a.kurs = prices[a.key]; }
   if (hits.length) save("settings");
@@ -315,6 +324,7 @@ export async function tradePaper(a, api) {
     besked = `${side === "koeb" ? "Købt" : "Solgt"} ${Math.floor(antal)} stk. ${q.navn} til ${da(q.kurs)} på PAPIR${r.gevinst != null ? ` – ${r.gevinst >= 0 ? "gevinst" : "tab"} ${da(Math.abs(r.gevinst), 0)}` : ""}. `;
   }
   for (const [key, p] of Object.entries(t.paper.pos)) if (prices[key] == null) { try { prices[key] = (await quote(p.symbol || key, api)).kurs; } catch { /* bruger snitkurs */ } }
+  remember(prices);
   const v = paperValue(t.paper, prices);
   return { ok: true, html: paperHtml(v),
     text: `${besked}Papirkonto: ${da(v.total, 0)} (${v.afkast_pct >= 0 ? "+" : ""}${pc(v.afkast_pct)}), kontant ${da(v.kontant, 0)}, ${v.rows.length} åbne positioner${v.lukkede ? `, ${v.vundne} af ${v.lukkede} lukkede handler vundet` : ""}. Legepenge – ingen rigtige ordrer.` };

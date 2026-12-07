@@ -223,9 +223,13 @@ function askGuided(id) {
   setTimeout(run, 80);
 }
 
+/** Værktøjer der bare stiller Jarvis et spørgsmål i chatten. Tekst der slutter på ": " venter på, at du skriver resten. */
+export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: ", mineleads: "Vis mine leads", annoncer: "Undersøg annoncerne fra konkurrenten: ", annonceom: "Skriv min annonce om: ",
+  konvertering: "Hvor mange tilbud blev til ordrer", traderscan: "Scan mine aktier for udbrud", tidsmaskine: "Simulér en handel i: ", papirkonto: "Vis min papirkonto", kursalarm: "Tjek mine kursalarmer" };
 function openTool(id) {
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
   if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
+  if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
   if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "forbind", "status", "indbakke"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");

@@ -165,6 +165,7 @@ export function hydrateLib(host, go) {
 
 function wireInside(el) {
   el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => goFn?.(b.dataset.go)));
+  el.querySelectorAll("[data-wask]").forEach((b) => (b.onclick = () => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: b.dataset.wask }))));
   el.querySelectorAll("[data-scratch]").forEach((t) => {
     let deb; t.oninput = () => { clearTimeout(deb); deb = setTimeout(() => { const w = customs().find((x) => x.id === t.dataset.scratch); if (w) { w.cfg = { ...(w.cfg || {}), text: t.value.slice(0, 4000) }; save("settings"); } }, 400); };
   });
