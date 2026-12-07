@@ -39,6 +39,13 @@ export const MORE_ACTIONS = {
   doc_list: { label: "Dokumenter", auto: true },
   improve_method: { label: "Find en bedre måde", auto: true },
   lesson_save: { label: "Lær af feedback", auto: true },
+  law_lookup: { label: "Slå op i loven", auto: true },
+  case_analyze: { label: "Juridisk vurdering", auto: true },
+  contract_review: { label: "Gennemgå aftale", auto: true },
+  legal_letter: { label: "Juridisk brev", auto: true },
+  case_list: { label: "Mine sager", auto: true },
+  scam_check: { label: "Svindeltjek", auto: true },
+  company_check: { label: "Tjek firma", auto: true },
   sms_read: { label: "Læs SMS", auto: true, server: true },
   sms_send: { label: "Send SMS", auto: false, server: true },
 };
@@ -59,9 +66,12 @@ Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
+Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)"} (mine juridiske sager og frister). Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
+Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)`;
 
 export const MORE_GROUPS = [
+  [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
   [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
@@ -81,6 +91,8 @@ export const MORE_WORDS = {
   dok: /guide|vejledning|manual|tjekliste|opskrift|\bbog\b|e-?bog|kapitl|salgsopstilling|annonce|oplæg|præsentation|pitch|tilbud|rapport|analyse|notat|dokument|pdf|print|udskriv|brochure|folder|mappe/i,
   laering: /bedre måde|ny måde|nye måder|smartere|hurtigere måde|nemmere måde|optimer|effektivis|forbedr|i stedet for|det virkede|virkede ikke|gik (godt|skidt|galt)|fremover|næste gang|lær af|feedback|erfaring/i,
   sms: /sms|imessage|beskeder|tekstbesked/i,
+  jura: /\blov\b|loven|lovlig|ulovlig|lovgivning|paragraf|§|\bret til\b|rettighed|\bjura|juridisk|jurist|advokat|klage|\banke|indsigelse|\bfrist|bøde|p-?afgift|parkeringsafgift|udlejer|lejer\b|depositum|husleje|opsig|fyret|afsked|bortvis|kontrakt|aftalen|vilkår|underskriv|inkasso|rykker|gæld|retten\b|retssag|\bdom\b|\bsag\b|sagen|politi|anmeld|erstatning|reklamation|fortryd|garanti|gdpr|persondata|indsigt|skattestyrelsen|ankestyrelsen|afgørelse|kommunen|skilsmisse|samvær|arv|testamente|påkrav|nævn/i,
+  tjek: /svindel|svindl|scam|snyd|phishing|\bfup|falsk|mistænkelig|ægte\b|troværdig|seriøs|cvr|anmeldelser|trustpilot|håndværker|webshop|ukendt nummer|ringede|link i|mitid|pakke/i,
 };
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
@@ -112,6 +124,13 @@ export function describeMore(a) {
     case "bill_add": return [a.kreditor, a.beloeb ? kr(a.beloeb) : "", a.forfald].filter(Boolean).join(" · ") || String(a.tekst || "").slice(0, 60);
     case "bill_paid": return a.kreditor || a.id || "";
     case "eboks_check": return a.q || `seneste ${a.dage || 14} dage`;
+    case "law_lookup": return String(a.q || "").slice(0, 100);
+    case "case_analyze": return String(a.situation || "").slice(0, 100);
+    case "contract_review": return a.fokus || "vedhæftet aftale";
+    case "legal_letter": return `${a.type || "brev"}: ${String(a.titel || a.brief || "").slice(0, 80)}`;
+    case "case_list": return a.q || "alle";
+    case "scam_check": return String(a.url || a.nummer || a.firma || a.tekst || "").slice(0, 80);
+    case "company_check": return String(a.navn || a.cvr || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
     default: return "";
@@ -353,6 +372,10 @@ export async function runMore(a, deps) {
       const D = await import("./docs-ui.js");
       const k = D.saveLesson({ emne: a.emne, laering: a.laering });
       return k ? { ok: true, text: "Det har jeg lært – jeg bruger det næste gang." } : { ok: false, text: "Hvad skal jeg lære af?" };
+    }
+    case "law_lookup": case "case_analyze": case "contract_review": case "legal_letter": case "case_list": case "scam_check": case "company_check": {
+      const J = await import("./jura-run.js");
+      return J.runLegal(a, deps);
     }
     case "sms_send": {
       const to = String(a.to || "").trim(), text = String(a.text || "").trim();
