@@ -1,6 +1,6 @@
 # Changelog
 
-## Egen AI-server: din egen sprogmodel uden tokenloft (app v144)
+## Egen AI-server: din egen sprogmodel uden tokenloft (app v145)
 
 Jarvis kan nu bruge din egen sprogmodel (Gemma 4 via Ollama) på din Mac eller en server i stedet for gratis-AI'en med loft.
 
@@ -12,6 +12,15 @@ Jarvis kan nu bruge din egen sprogmodel (Gemma 4 via Ollama) på din Mac eller e
 - Vejledning: `docs/EGEN-AI-SERVER.md`.
 
 Afprøvet: adgangsvagten mod en falsk Ollama (7 tests), app-delen (8 tests) og hele vejen i browseren (forbind → svar fra egen model → server slukket → gratis-AI svarer). Install-scriptet er prøvet i prøvekørsel. **Ikke afprøvet:** en rigtig Ollama/Gemma 4, Docker-opstarten, Tailscale/Cloudflare-adresserne og Renés Mac. Agenterne på serveren bruger stadig deres egne AI-nøgler.
+
+## Hologram i 3D (app v144)
+
+- **Mere dybde:** fladerne får lys og skygge (kan slås fra med "Dybde"), det fjerne toner ud i tåge, og huset spejler sig i gulvet.
+- **Projektor-look:** en svag lyskegle fra gulvet og svævende lyspartikler omkring huset.
+- **Rum i 3D:** rumnavn og areal svæver inde i huset, og rektangulære rum får farvet gulv ("Rum" slår det til/fra).
+- **Adskil:** tag, vægge og fundament glider fra hinanden, så du kan se ind i huset – og samles igen.
+- **Vip telefonen:** med "Vip" kigger du rundt om huset ved at vippe telefonen (på computer følger huset musen lidt).
+- **Redigering:** den valgte væg viser sin længde over sig.
 
 ## Rediger i hologrammet (app v143)
 
