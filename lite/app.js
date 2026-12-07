@@ -1,11 +1,11 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
-import { md } from "./md.js";
+import { md, hidePartialTable, nextReveal } from "./md.js";
 import { isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { ownAiConfig } from "./own-ai.js";
 import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
-  aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, friendlyError,
+  aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, STT_API, friendlyError,
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks, serverAccess,
   isStale, PREVIEW,
 } from "./core.js";
@@ -519,7 +519,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const status = (s) => { bot.status = s; onStatus?.(s); };
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
   const small = !image && !files?.length && !research && isSmallTalk(text, history);
-  let extra = small ? "" : chatExtras(conv), webSources = [];
+  let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
   if (research || AGENTS[agent]?.research) {
     status("Søger på nettet…");
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
@@ -570,9 +570,46 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   save("conversations");
   if (!bot.error && !bot.stopped) {
     if (!conv.temp) extractMemories(text, bot.content);
+    autoTitle(conv, text, bot.content);
+    refreshSummary(conv);
     learnFromResearch(text, bot.content, webSources);
   }
   return bot.error ? "Beklager – " + bot.error.msg : bot.content;
+}
+
+// ---------------- Lange samtaler og titler ----------------
+// AI'en ser kun de seneste ~10 beskeder. Det ældre samles i et løbende resumé, så Jarvis husker beslutninger,
+// tal og navne fra tidligere i samtalen. Laves i baggrunden med den hurtige model og blokerer aldrig chatten.
+const SUMMARY_KEEP = 10;
+const _summarizing = new Set();
+export function summaryPrompt(prev, msgs) {
+  return [{ role: "system", content: "Du vedligeholder et kort resumé af en samtale mellem en bruger og assistenten Jarvis. Skriv på dansk i højst 12 korte punkter: beslutninger, fakta, tal, mål, navne, aftaler og åbne spørgsmål. Udelad småsnak. Svar KUN med punkterne." },
+    { role: "user", content: (prev ? `Hidtidigt resumé:\n${prev}\n\n` : "") + "Nye beskeder:\n" + msgs.map((m) => `${m.role === "user" ? "BRUGER" : "JARVIS"}: ${String(m.content).slice(0, 1500)}`).join("\n") }];
+}
+async function refreshSummary(conv) {
+  if (conv.temp || _summarizing.has(conv.id)) return;
+  const older = historyOf(conv).slice(0, -SUMMARY_KEEP);
+  const done = conv.summary?.upto || 0;
+  if (older.length < 2 || older.length <= done) return;
+  _summarizing.add(conv.id);
+  try {
+    const text = (await generate(summaryPrompt(conv.summary?.text, older.slice(done)), { tier: "fast", background: true, temperature: 0.2, max_tokens: 700 })).trim();
+    if (text) { conv.summary = { upto: older.length, text: text.slice(0, 3000) }; save("conversations"); }
+  } catch { /* best effort */ } finally { _summarizing.delete(conv.id); }
+}
+const summaryExtra = (conv, history) => conv.summary?.text && history.length > SUMMARY_KEEP
+  ? "Tidligere i samtalen (resumé – brug det som kontekst, men nævn ikke resuméet):\n" + conv.summary.text : "";
+
+/** Giver en ny samtale en kort, rigtig titel efter første svar (i stedet for de første 50 tegn af spørgsmålet). */
+async function autoTitle(conv, question, answer) {
+  if (conv.temp || conv.titled || conv.messages.length > 3) return;
+  conv.titled = true;
+  try {
+    let t = await generate([{ role: "system", content: "Giv samtalen en kort dansk titel på 2-6 ord. Svar KUN med titlen, uden anførselstegn og punktum." },
+      { role: "user", content: `Spørgsmål: ${String(question).slice(0, 500)}\nSvar: ${String(answer).slice(0, 500)}` }], { tier: "fast", background: true, temperature: 0.3, max_tokens: 40 });
+    t = String(t || "").split("\n")[0].replace(/^["'“”«»\s]+|["'“”«».\s]+$/g, "").slice(0, 60);
+    if (t.length >= 3) { conv.title = t; save("conversations"); document.dispatchEvent(new CustomEvent("conv-title", { detail: conv.id })); }
+  } catch { /* behold den simple titel */ }
 }
 
 /** Fortsæt et svar, der blev afkortet eller stoppet – teksten lægges i forlængelse af samme svar. */
@@ -598,6 +635,10 @@ const joinCont = (a, b) => !b ? a : /[\s\n]$/.test(a) || /^[\s.,;:!?)]/.test(b) 
 /** Under streaming skjules "Forslag:"-linjen (den bliver til knapper bagefter). */
 const hideForslag = (t) => String(t || "").replace(/\n\s*(?:\*\*)?Forslag:?[\s\S]*$/i, "");
 
+/** Tabeller, der er bredere end skærmen, får en lille hjælpetekst om at skubbe sidelæns. */
+function markWideTables(root) {
+  requestAnimationFrame(() => root.querySelectorAll(".tablewrap").forEach((w) => w.classList.toggle("wide", w.scrollWidth > w.clientWidth + 4)));
+}
 let liveBot = null;          // svaret, der streames lige nu (bruges til at undgå dobbelte handlinger)
 let sending = false;         // chatten venter på AI'en
 const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|html?|css|py|xml|ya?ml|log|sql|ini|toml|sh|ics)$/i;
@@ -635,6 +676,7 @@ function renderChat() {
           <button class="ctoggle" id="researchBtn" type="button" aria-pressed="false" title="Søg på nettet før svaret">${ic("globe", 16)}<span>Søg</span></button>
           <button class="ctoggle" id="deepBtn" type="button" aria-pressed="${state.settings.deepThink ? "true" : "false"}" title="Tænk grundigere (langsommere, bedre til svære spørgsmål)">${ic("brain", 16)}<span>Tænk grundigt</span></button>
           <span class="cspacer"></span>
+          <button class="cbtn mic" id="micBtn" type="button" title="Indtal din besked" aria-label="Indtal besked" aria-pressed="false">${ic("mic", 18)}</button>
           <button class="csend" id="sendBtn" type="submit" aria-label="Send">${ic("send", 18)}</button>
         </div>
       </div>
@@ -672,6 +714,7 @@ function renderChat() {
       </div>`;
     }
     conv.messages.forEach((m, i) => chat.appendChild(bubble(m, i, conv)));
+    markWideTables(chat);
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
   draw();
@@ -741,49 +784,120 @@ function renderChat() {
   $("#delConv") && ($("#delConv").onclick = () => { if (confirm("Slet denne samtale?")) { state.conversations = state.conversations.filter((c) => c.id !== conv.id); state.settings.currentConv = null; save("conversations"); save("settings"); renderChatAgain(); } });
   $("#loadNow")?.addEventListener("click", quickLoad);
   chat.addEventListener("click", (e) => { const s = e.target.closest("[data-s]"); if (s) submit(s.dataset.s); });
-  const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; updateSend(); };
+  const onTitle = (e) => { if (!document.body.contains(chat)) return document.removeEventListener("conv-title", onTitle); if (e.detail === conv.id) { const o = $("#convSel")?.querySelector(`option[value="${conv.id}"]`); if (o) o.textContent = conv.title; } };
+  document.addEventListener("conv-title", onTitle);
+  // Kladden gemmes pr. samtale, så en halvskrevet besked ikke forsvinder, når du skifter side
+  const draftKey = "jarvis_draft_" + conv.id;
+  const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; updateSend(); input.value.trim() ? lsSet(draftKey, input.value) : lsDel(draftKey); };
   input.addEventListener("input", grow);
+  if (!input.value) { const d = lsGet(draftKey); if (d) { input.value = d; setTimeout(grow, 0); } }
+
+  // ---- Diktering: tryk på mikrofonen, tal, tryk igen – teksten lægges i feltet, så du kan rette før du sender ----
+  let rec = null;
+  const micUI = (state2) => { const b = $("#micBtn"); if (!b) return; b.classList.toggle("rec", state2 === "rec"); b.classList.toggle("wait", state2 === "wait"); b.setAttribute("aria-pressed", state2 === "rec" ? "true" : "false"); b.title = state2 === "rec" ? "Stop og skriv teksten" : state2 === "wait" ? "Skriver det du sagde…" : "Indtal din besked"; };
+  $("#micBtn").onclick = async () => {
+    if (rec) { if (rec.state === "recording") rec.stop(); return; }
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast("Diktering virker ikke i denne browser – brug Stemme i docken");
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch { return toast("Giv Jarvis adgang til mikrofonen for at diktere"); }
+    const chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const type = (rec.mimeType || chunks[0]?.type || "audio/webm").split(";")[0];
+      rec = null; micUI("wait");
+      try {
+        const blob = new Blob(chunks, { type });
+        if (blob.size < 1500) { toast("Hørte ikke noget – hold knappen lidt længere"); return; }
+        const r = await fetch(STT_API + "?lang=" + (state.settings.lang === "en" ? "en" : "da"), { method: "POST", headers: { "Content-Type": type }, body: blob });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "serveren svarede " + r.status);
+        const t = String(j.text || "").trim();
+        if (!t) return toast("Hørte ikke noget");
+        if (!document.body.contains(input)) return;
+        input.value = (input.value.trim() ? input.value.trimEnd() + " " : "") + t; grow(); input.focus();
+      } catch (e) { toast("Kunne ikke skrive talen: " + (e.message || e)); }
+      finally { micUI(""); }
+    };
+    rec.start(); micUI("rec");
+    setTimeout(() => { if (rec?.state === "recording") rec.stop(); }, 120000);   // højst 2 minutter
+  };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !/Mobi|iPhone|iPad|Android/.test(navigator.userAgent)) { e.preventDefault(); $("#composer").requestSubmit(); } });
   $("#composer").onsubmit = (e) => {
     e.preventDefault();
     if (isManagerActive()) { cancelManager(); toast("Stopper efter det aktuelle trin…"); return; }
-    if (sending) { stopGenerating(); return; }
+    if (sending) { if (!liveBot && revealDone) { skipReveal = true; paint(); } else stopGenerating(); return; }
     submit(input.value);
   };
   setSending(sending);
 
   // ---- Live-opdatering af det svar, der streames (uden at tegne hele chatten om) ----
   const liveNode = () => chat.querySelector(".msg.bot.live");
-  let raf = 0;
-  const paint = () => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      const bot = liveBot, el = liveNode(); if (!bot || !el) return;
-      const c = el.querySelector(".content");
-      // Studio (4.0): en side, Jarvis er ved at bygge, vises live – den halvskrevne JSON skjules i boblen
-      const part = bot.content ? partialPage(bot.content) : null;
-      if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
-      if (c) c.innerHTML = bot.content ? md(stripActions(hideForslag(bot.content)).replace(/```json[\s\S]*$/, ""))
-        + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
-      const st = el.querySelector(".status");
-      if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
-      if (bot.think) {
-        let d = el.querySelector(".think");
-        if (!d) { el.querySelector(".msg-head").insertAdjacentHTML("afterend", thinkHTML(bot, true)); d = el.querySelector(".think"); }
-        d.querySelector(".think-body").textContent = bot.think;
-        d.querySelector("summary .tl").textContent = bot.content ? "Tankegang" : "Tænker…";
-        d.classList.toggle("active", !bot.content);
-      }
-      toBottom();
-    });
+  // Svaret vises i et jævnt, læsbart tempo – også når serveren sender store bidder på én gang.
+  let raf = 0, shown = 0, revealDone = null, lastLive = null, lastT = 0, skipReveal = false; const carry = { v: 0 };
+  const slow = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const paint = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  const frame = () => {
+    raf = 0;
+    if (liveBot) lastLive = liveBot;
+    const bot = liveBot || lastLive, el = liveNode();
+    if (!bot || !el) { revealDone?.(); revealDone = null; return; }
+    const c = el.querySelector(".content");
+    const full = bot.content || "";
+    if (shown > full.length) shown = full.length;           // fx "Fortsæt" eller rettet tekst
+    const now = performance.now(), dt = lastT ? now - lastT : 16.7; lastT = now;
+    const before = shown;
+    shown = slow && !skipReveal ? nextReveal(shown, full, dt, carry) : full.length;
+    if (shown === before && c?.innerHTML && !bot.think && !bot.status) {   // intet nyt at tegne
+      if (shown < full.length) paint(); else if (revealDone && !liveBot) { revealDone(); revealDone = null; }
+      return;
+    }
+    const text = full.slice(0, shown);
+    // Studio (4.0): en side, Jarvis er ved at bygge, vises live – den halvskrevne JSON skjules i boblen
+    const part = full ? partialPage(full) : null;
+    if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
+    if (c) c.innerHTML = text ? md(hidePartialTable(stripActions(hideForslag(text)).replace(/```json[\s\S]*$/, "")))
+      + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
+    const st = el.querySelector(".status");
+    if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
+    if (bot.think) {
+      let d = el.querySelector(".think");
+      if (!d) { el.querySelector(".msg-head").insertAdjacentHTML("afterend", thinkHTML(bot, true)); d = el.querySelector(".think"); }
+      d.querySelector(".think-body").textContent = bot.think;
+      d.querySelector("summary .tl").textContent = full ? "Tankegang" : "Tænker…";
+      d.classList.toggle("active", !full);
+    }
+    $("#toBottom")?.classList.toggle("hidden", atBottom());
+    if (shown < full.length) paint();                        // mere at vise
+    else if (revealDone && !liveBot) { revealDone(); revealDone = null; }
+  };
+  // Når et svar starter: læg dit spørgsmål øverst, så svaret skrives nedad og du læser i dit eget tempo
+  // (siden ruller ikke med under skrivningen – tryk ↓ for at hoppe ned).
+  const pinQuestion = () => {
+    const users = chat.querySelectorAll(".msg.user"); const q = users[users.length - 1]; if (!q) return;
+    const head = document.querySelector(".top")?.getBoundingClientRect().bottom || 0;
+    const live = liveNode();
+    const box = $("#composer .composer-box")?.getBoundingClientRect().top || innerHeight;
+    if (live) live.style.minHeight = Math.max(0, Math.round(box - head - q.offsetHeight - 40)) + "px";
+    stick = false;
+    window.scrollTo({ top: scrollY + q.getBoundingClientRect().top - head - 12, behavior: slow ? "smooth" : "auto" });
   };
   const runLive = async (job) => {
-    setSending(true); stick = true;
+    setSending(true); shown = 0; lastLive = null; lastT = 0; carry.v = 0;
     try { await job({ onStatus: paint, onToken: paint, onThink: paint }); }
     catch (e) { console.warn("chat:", e); toast("⚠️ " + friendlyError(e)); }
     finally {
-      if (raf) { cancelAnimationFrame(raf); raf = 0; } setSending(false); if (document.body.contains(chat)) { draw(); toBottom(); }
+      // Lad resten af svaret blive vist i roligt tempo, før kortet tegnes færdigt. Imens kan stop-knappen vise alt med det samme.
+      const lb = liveBot || lastLive;
+      if (lb && shown < (lb.content || "").length && document.body.contains(chat)) {
+        await new Promise((r) => { revealDone = r; paint(); setTimeout(r, 15000); });
+      }
+      revealDone = null; skipReveal = false;
+      setSending(false);
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (document.body.contains(chat)) { const y = scrollY; draw(); window.scrollTo(0, y); onScroll(); }
       setTimeout(() => { if (isStreaming()) endStream(false); }, 2500);   // siden blev aldrig færdig → luk forhåndsvisningen
     }
   };
@@ -859,7 +973,7 @@ function renderChat() {
     draw();                                   // viser bruger-boblen med det samme
     await runLive(async (h) => {
       const p = sendMessage(text, { conv, image: img, files: files.length ? files : undefined, research: useResearch, ...h });
-      draw(); toBottom(true);                 // nu findes svar-boblen – vis den
+      draw(); pinQuestion();                  // nu findes svar-boblen – læg spørgsmålet øverst
       await p;
     });
   }
@@ -887,7 +1001,9 @@ function renderChat() {
   const comp = $("#composer");
   const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
   pad();
-  const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp);
+  const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp, { box: "border-box" });
+  const mo = new MutationObserver(() => { if (!document.body.contains(chat)) return mo.disconnect(); pad(); });   // fx tastatur åbent (kb-open)
+  mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
   const onResize = () => { if (!document.body.contains(chat)) { rc?.disconnect(); return removeEventListener("resize", onResize); } pad(); };
   addEventListener("resize", onResize);
   // iPhone: hold fast i bunden, mens chatten vokser de første sekunder (billeder, skrift, beregnerkort, sideskift-animation)
@@ -1004,7 +1120,7 @@ function bubble(m, i, conv) {
   const last = i === conv.messages.length - 1;
   if (m.role === "user") {
     el.className = "msg user";
-    const canEdit = i >= conv.messages.length - 2 && (last || conv.messages[i + 1]?.done || conv.messages[i + 1]?.instant) && !sending;
+    const canEdit = !sending && (last || conv.messages[i + 1]?.done || conv.messages[i + 1]?.instant || conv.messages[i + 1]?.error || i < conv.messages.length - 2);
     el.innerHTML = (m.image ? `<img class="msg-img" src="${m.image}" alt="Vedhæftet billede" />` : "")
       + (m.files?.length ? `<div class="msg-files">${m.files.map((f) => `<span class="att file">${ic("file", 14)}<span>${esc(f.name)}</span></span>`).join("")}</div>` : "")
       + `<span class="utext"></span>`
@@ -1012,7 +1128,9 @@ function bubble(m, i, conv) {
     el.querySelector(".utext").textContent = guidedLabel(m.content) || m.content;
     el.querySelector("[data-uedit]")?.addEventListener("click", () => {
       if (!$("#input")) return;
-      conv.messages.splice(i); save("conversations"); renderChatAgain();
+      const after = conv.messages.length - i - 1;
+      if (after > 1 && !confirm(`Redigér beskeden? De ${after} beskeder efter den fjernes, og Jarvis svarer på ny.`)) return;
+      conv.messages.splice(i); if (conv.summary && conv.summary.upto > i) conv.summary = null; save("conversations"); renderChatAgain();
       setTimeout(() => { const x = $("#input"); if (x) { x.value = m.content; x.focus(); x.dispatchEvent(new Event("input")); } }, 30);
     });
     return el;
@@ -1042,6 +1160,7 @@ function bubble(m, i, conv) {
       <button data-fix type="button" title="Ret svaret – Jarvis lærer af det" aria-label="Ret svar">${ic("edit", 15)}</button>
       <button data-doc type="button" title="Åbn som dokument">${ic("book", 15)}<span>Dokument</span></button>
       <button data-pdf type="button" title="Gem som PDF">${ic("file", 15)}<span>PDF</span></button>
+      ${navigator.share ? `<button data-share type="button" title="Del svaret" aria-label="Del">${ic("send", 15)}<span>Del</span></button>` : ""}
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
   if (m.card) {
@@ -1077,6 +1196,7 @@ function bubble(m, i, conv) {
     }
     const cp = e.target.closest("[data-copy]");
     if (cp) { const t = stripActions(m.content); (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => { cp.classList.add("on"); toast("Kopieret"); setTimeout(() => cp.classList.remove("on"), 1500); }).catch(() => toast("Kunne ikke kopiere")); }
+    if (e.target.closest("[data-share]")) navigator.share?.({ title: conv.title || "Jarvis", text: stripActions(m.content) }).catch(() => {});
     if (e.target.closest("[data-fix]")) correct(conv, i);
     if (e.target.closest("[data-speak]")) sayAloud(stripActions(m.content));
     if (e.target.closest("[data-pdf]")) exportPdf(conv.messages[i - 1]?.content || "", stripActions(m.content));
