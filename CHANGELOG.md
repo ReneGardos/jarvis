@@ -1,6 +1,6 @@
 # Changelog
 
-## 6.3.3 – Forbindelser samlet i Indstillinger (app v152)
+## 6.3.3 – Forbindelser samlet i Indstillinger (app v153)
 
 - Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
 - **Forbind GitHub** virker direkte fra Indstillinger (samme ét-tryks-flow som i Udvikling: Create GitHub App → Install). Kortet opdaterer sig selv, når man kommer tilbage fra GitHub, eller med "Jeg er færdig". Når GitHub er forbundet, åbner knappen Udvikling. Kun ejeren ser GitHub-rækken.

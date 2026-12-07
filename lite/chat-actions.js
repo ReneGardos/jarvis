@@ -69,6 +69,8 @@ export const ACTIONS = {
   estate_add: { label: "Ny ejendom", auto: true },
   estate_update: { label: "Opdatér ejendom", auto: true },
   estate_overview: { label: "Mine ejendomme", auto: true },
+  estate_report: { label: "Årsregnskab for ejendom", auto: true },
+  estate_sale: { label: "Hvis du sælger", auto: true },
   property_comps: { label: "Naboernes salgspriser", auto: true },
   agreement_create: { label: "Fast aftale", auto: false },
   week_plan: { label: "Ugeplan", auto: true },
@@ -97,7 +99,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
 Marked: {"tool":"market_analyze","symbol":"AAPL|novo|btc|eth","type":"aktie|krypto"} – kurs, nøgletal, nyheder og et signal testet på historikken. Lov aldrig at noget stiger; gengiv resultatets sandsynlighed, træfprocent og forbehold, og sig at det ikke er rådgivning ·
-Mine ejendomme (ejede ejendomme, drift og økonomi): {"tool":"estate_add","navn":"…","adresse":"…","type":"bolig|udlejning|erhverv|sommerhus|grund|projekt","koebspris":0,"koebsdato":"ÅÅÅÅ-MM-DD","vaerdi":0,"boligareal":0,"husleje":0,"restgaeld":0,"rente_pct":0,"ydelse":0} · {"tool":"estate_update","ejendom":"navn/adresse","udgift":{"kategori":"skat|forsikring|renovation|vand|el|varme|forening|vedligehold|service|admin|skorsten|internet|andet","navn":"…","beloeb":0,"frekvens":"md|kvartal|halvaar|aar|engang","dato":"næste betaling ÅÅÅÅ-MM-DD"},"laan":{"navn":"…","restgaeld":0,"rente_pct":0,"ydelse":0,"frekvens":"md"},"indtaegt":{"navn":"Husleje","beloeb":0,"frekvens":"md","lejer":"…","til":"ÅÅÅÅ-MM-DD"},"opgave":{"tekst":"…","forfald":"ÅÅÅÅ-MM-DD","pris":0},"felter":{"vaerdi":0,"status":"ejet|koeb|salg|solgt"},"undersoegelse":{"titel":"…","tekst":"resultatet"}} (lister er tilladt; send kun det nye) · {"tool":"estate_overview","ejendom":"(valgfri)"}. Brug dem når brugeren nævner sine egne ejendomme, udgifter, lån, lejere eller vedligehold – gem resultatet af en undersøgelse med "undersoegelse" ·
+Mine ejendomme (ejede ejendomme, drift og økonomi): {"tool":"estate_add","navn":"…","adresse":"…","type":"bolig|udlejning|erhverv|sommerhus|grund|projekt","koebspris":0,"koebsdato":"ÅÅÅÅ-MM-DD","vaerdi":0,"boligareal":0,"husleje":0,"restgaeld":0,"rente_pct":0,"ydelse":0} · {"tool":"estate_update","ejendom":"navn/adresse","udgift":{"kategori":"skat|forsikring|renovation|vand|el|varme|forening|vedligehold|service|admin|skorsten|internet|andet","navn":"…","beloeb":0,"frekvens":"md|kvartal|halvaar|aar|engang","dato":"næste betaling ÅÅÅÅ-MM-DD"},"laan":{"navn":"…","restgaeld":0,"rente_pct":0,"ydelse":0,"frekvens":"md"},"indtaegt":{"navn":"Husleje","beloeb":0,"frekvens":"md","lejer":"…","til":"ÅÅÅÅ-MM-DD"},"opgave":{"tekst":"…","forfald":"ÅÅÅÅ-MM-DD","pris":0},"betaling":{"lejer":"…","maaned":"ÅÅÅÅ-MM","status":"betalt|mangler"},"felter":{"vaerdi":0,"status":"ejet|koeb|salg|solgt"},"undersoegelse":{"titel":"…","tekst":"resultatet"}} (lister er tilladt; send kun det nye; lejer kan have "fra","til","depositum","telefon","email") · {"tool":"estate_overview","ejendom":"(valgfri)"} · {"tool":"estate_report","ejendom":"…","aar":2026} (årsregnskab) · {"tool":"estate_sale","ejendom":"…","pris":0} (hvad får jeg ved salg). Brug dem når brugeren nævner sine egne ejendomme, udgifter, lån, lejere eller vedligehold – gem resultatet af en undersøgelse med "undersoegelse" ·
 Boligkort: {"tool":"property_area","omraade":"8800 Viborg","radius_km":3,"annoncer":"brugerens besked","max_pris":0,"kategori":"hus","maal_margin":15} – viser et KORT over området og gennemgår boligerne (lokalplan, byggeret, markedspris, renovering, maks. bud) og rangerer de bedste cases. Brug når brugeren vil finde/sammenligne boliger i et område, eller har indsat en søgeside/liste med flere boliger (så "annoncer":"brugerens besked"). Uden omraade bruges det område, brugeren har tegnet på kortet ·
 Bolig: {"tool":"property_analyze","adresse":"…","annonce":"brugerens besked","koebspris":0,"boligareal":0,"grund":0,"tilbyg_m2":0,"renovering":0,"beboer":false,"maal_margin":15,"ny":false} – FØRSTEVALG når brugeren nævner en konkret bolig, adresse, annonce eller købscase: slår lokalplan/byggeret og marked op, regner casen og maks. bud. Har brugeren indsat en annonce eller et link-tekst, skriv "annonce":"brugerens besked" (kopiér ikke teksten). Udelad felter du ikke kender – den aktive sag huskes, så ved opfølgning ("hvad hvis 40 m²", "byd 2,1 mio") send KUN det der ændres. "ny":true = ny bolig ·
 {"tool":"property_comps","solgte":"brugerens besked"} (brugeren har indsat en liste over solgte boliger → kr/m² bruges i sagen) ·
@@ -131,7 +133,7 @@ const GROUP_OF_LINE = [
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|område|kort\b|cases?\b|til salg|postnummer|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
-  ejendom: /ejendom|udlejning|udlejer|lejer\b|husleje|ejendomsskat|grundskyld|realkredit|restgæld|forsikring|renovation|vedligehold|friværdi|cashflow|sommerhus|min bolig|mit hus|mine huse/i,
+  ejendom: /ejendom|udlejning|udlejer|lejer\b|husleje|restance|depositum|regnskab|sælge|salg af|ejendomsskat|grundskyld|realkredit|restgæld|forsikring|renovation|vedligehold|friværdi|cashflow|sommerhus|min bolig|mit hus|mine huse/i,
   forretning: /forretningsplan|business ?plan|forretnings|idé|\bide\b|startup|virksomhed|iværksæt|pitch|investor|markedsanalyse|konkurrent|budget|hvad hvis|abonnement|kunder/i,
   skypc: /skycomputer|virtuel|cloud ?pc|desktop|computer|browser|hjemmeside|på nettet|klik|udfyld|formular|book|bestil|find .* (på|hos)|sammenlign priser|log ind|fortsæt|godkend|\bja\b|sluk/i,
   marked: /aktie|krypto|bitcoin|\bbtc\b|ethereum|\beth\b|solana|kurs|børs|nasdaq|s&p|novo|mærsk|vestas|invest|portefølje|stige|falde|tesla|nvidia|apple/i,
@@ -223,6 +225,8 @@ export function describe(a) {
     case "estate_add": return String(a.navn || a.adresse || "");
     case "estate_update": return [a.ejendom, a.udgift && "udgift", a.laan && "lån", a.indtaegt && "leje", a.opgave && "opgave", a.felter && Object.keys(a.felter).join(", "), a.undersoegelse && "undersøgelse"].filter(Boolean).join(" · ");
     case "estate_overview": return String(a.ejendom || "alle ejendomme");
+    case "estate_report": return `${a.ejendom || ""} ${a.aar || ""}`.trim();
+    case "estate_sale": return String(a.ejendom || "");
     case "property_area": return [typeof a.omraade === "string" ? a.omraade : a.omraade ? "tegnet område" : "dit område", a.annoncer ? "boliger fra søgesiden" : ""].filter(Boolean).join(" · ");
     case "business_plan": case "idea_test": return String(a.ide || a.idé || "").slice(0, 120);
     case "business_update": return Object.entries(a.aendringer || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "den aktive plan";
@@ -445,9 +449,9 @@ export async function runControl(a, deps) {
       const S = await import("./skycomputer.js");
       return S.runCloudPc(a, api);
     }
-    case "estate_add": case "estate_update": case "estate_overview": {
+    case "estate_add": case "estate_update": case "estate_overview": case "estate_report": case "estate_sale": {
       const E = await import("./estates-chat.js");
-      return { estate_add: E.estateAdd, estate_update: E.estateUpdate, estate_overview: E.estateOverview }[a.tool](a);
+      return { estate_add: E.estateAdd, estate_update: E.estateUpdate, estate_overview: E.estateOverview, estate_report: E.estateReport, estate_sale: E.estateSale }[a.tool](a);
     }
     case "property_area": {
       const K = await import("./bolig-kort.js");
