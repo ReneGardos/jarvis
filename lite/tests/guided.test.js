@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleaningQuote, matchKey, uFromNames, CLEAN_RATES } from "../calc.js";
-import { calcTools, calcToolInstructions, GUIDED, guidedPrompt, runCalcTools, weatherText } from "../functions.js";
+import { calcTools, calcToolInstructions, GUIDED, guidedPrompt, runCalcTools, weatherText, GUIDED_HELP } from "../functions.js";
 
 test("rengøringstilbud: samme regler som formularen", () => {
   const r = cleaningQuote({ type: "kontor", m2: 300, pris: 375, freq: "ugentligt" });
@@ -39,7 +39,7 @@ test("AI-værktøjer: alle beregnere findes og fejler pænt", async () => {
 test("Mere → Jarvis spørger i stedet for en formular", () => {
   assert.match(guidedPrompt("rengtilbud"), /Rengøringstilbud.*ét spørgsmål ad gangen/);
   assert.equal(guidedPrompt("findes-ikke"), "");
-  for (const id of Object.keys(GUIDED)) assert.ok(calcTools[id], `${id} skal kunne beregnes af AI'en`);
+  for (const id of Object.keys(GUIDED)) if (!GUIDED_HELP.has(id)) assert.ok(calcTools[id], `${id} skal kunne beregnes af AI'en`);
 });
 
 test("vejrtekst", () => {

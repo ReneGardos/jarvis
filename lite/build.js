@@ -2,8 +2,10 @@
 import { $, esc, state, save, uid, toast } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials } from "./calc.js";
 import { renderDrawing } from "./cad-ui.js";
+import { calcTools, CALC_FORMS } from "./functions.js";
 
-const TOOLS = [["tegning", "📐 Tegning"], ["u", "U-værdi"], ["trappe", "Trappe"], ["vaeg", "Skillevæg"], ["tag", "Tag"], ["dagslys", "Dagslys"], ["vent", "Ventilation"], ["co2", "CO₂-krav"]];
+const TOOLS = [["tegning", "📐 Tegning"], ["u", "U-værdi"], ["trappe", "Trappe"], ["vaeg", "Skillevæg"], ["tag", "Tag"], ["dagslys", "Dagslys"], ["vent", "Ventilation"], ["co2", "CO₂-krav"],
+  ...Object.entries(CALC_FORMS).map(([k, v]) => [k, v.title])];
 let current = "tegning";
 let layers = null;
 
@@ -12,12 +14,13 @@ const f = (v, d = 2) => Number(v).toLocaleString("da-DK", { maximumFractionDigit
 
 export function renderBuild() {
   const v = $("#view");
-  v.innerHTML = `<h2>Byggeberegnere</h2>
+  v.innerHTML = `<h2>Beregnere</h2>
     <div class="segment" id="seg">${TOOLS.map(([k, l]) => `<button data-k="${k}" class="${k === current ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="tool"></div>
     <p class="muted">Beregnerne er til overslag og kontrol. Kravene er hentet fra BR18 (se fanen Viden for kilder) – kontrollér altid den aktuelle udgave på bygningsreglementet.dk, og lad en statiker eftervise bærende konstruktioner.</p>`;
   $("#seg").onclick = (e) => { const b = e.target.closest("[data-k]"); if (b) { current = b.dataset.k; renderBuild(); } };
   if (current === "tegning") return renderDrawing($("#tool"));
+  if (CALC_FORMS[current]) return formTool(current);
   ({ u: uTool, trappe: stairTool, vaeg: wallTool, tag: roofTool, dagslys: dayTool, vent: ventTool, co2: co2Tool })[current]();
 }
 
@@ -178,4 +181,26 @@ function co2Tool() {
     <div class="tr" style="display:flex;font-weight:600;font-size:13px;border-bottom:1px solid var(--line);padding:4px 0"><span style="flex:3">Bygningstype</span><span style="flex:1">2025</span><span style="flex:1">2027</span><span style="flex:1">2029</span></div>
     ${Object.entries(CO2_LIMITS).map(([k, v]) => `<div style="display:flex;font-size:13px;border-bottom:1px solid var(--line);padding:5px 0"><span style="flex:3">${esc(k)}</span><span style="flex:1">${f(v[2025], 1)}</span><span style="flex:1">${f(v[2027], 1)}</span><span style="flex:1">${f(v[2029], 1)}</span></div>`).join("")}
     <p class="muted" style="font-size:12.5px">kg CO₂e pr. m² pr. år for ansøgninger om byggetilladelse fra 1. juli 2025. Værdierne for 2027 og 2029 er de politisk aftalte skærpelser – tjek om de er trådt i kraft. Byggeprocessen (A4–A5) højst 1,5 kg CO₂e/m²/år. Tilbygninger til småhuse under 250 m² og uopvarmede bygninger under 50 m² er undtaget.</p>`);
+}
+
+// ---------- Formular-beregnere (beton, gulv, maling, terrasse, fald, varmetab, moms, timepris, lån) ----------
+function formTool(id) {
+  const spec = CALC_FORMS[id];
+  const field = ([k, label, dflt, type]) => Array.isArray(type)
+    ? `<label>${esc(label)}<select data-k="${k}">${type.map((o) => `<option ${o === dflt ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`
+    : type === "check" ? `<label class="pick"><input type="checkbox" data-k="${k}" ${dflt ? "checked" : ""} /> ${esc(label)}</label>`
+    : `<label>${esc(label)}<input data-k="${k}" type="text" inputmode="decimal" value="${esc(String(dflt))}" /></label>`;
+  card(`<h3 style="margin-top:0">${esc(spec.title)}</h3><div class="grid2">${spec.fields.map(field).join("")}</div>
+    <div id="fRes" class="result"></div><button class="btn sub sm" id="fSave" type="button">Gem i Viden</button>`);
+  let last = "";
+  const calc = async () => {
+    const a = {};
+    $("#tool").querySelectorAll("[data-k]").forEach((el) => { const v = el.type === "checkbox" ? el.checked : el.value.trim(); if (v !== "") a[el.dataset.k] = v; });
+    try { last = await calcTools[id].run(a); $("#fRes").innerHTML = `<b>${esc(last)}</b>`; }
+    catch (e) { last = ""; $("#fRes").innerHTML = `<span class="muted">${esc(e.message || e)}</span>`; }
+  };
+  $("#tool").addEventListener("input", calc);
+  $("#tool").addEventListener("change", calc);
+  $("#fSave").onclick = () => { if (last) saveToKnowledge(spec.title, last); };
+  calc();
 }

@@ -767,6 +767,7 @@ function renderChat() {
     if (kind === "research") { setResearch(true); input.focus(); return; }
     if (kind === "attach") return $("#imgIn").click();
     if (kind === "send") return submit(text);
+    if (kind === "guided") return submit(guidedPrompt(id));   // Jarvis spørger om det, der mangler, og regner eksakt
     if (kind === "ask") {                      // skriv starten – du gør beskeden færdig
       input.value = text; grow(); input.focus();
       try { input.setSelectionRange(text.length, text.length); } catch {}

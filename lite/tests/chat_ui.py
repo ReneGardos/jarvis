@@ -198,6 +198,19 @@ async def run(browser, name, viewport, mobile):
     assert not broken, f"ord delt over flere linjer: {broken}"
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-5-tabel.png"))
 
+    # 5) Nye beregnere: formular på "Alle beregnere" regner med det samme
+    await page.wait_for_selector("#sendBtn:not(.stop)", timeout=30000)
+    await page.evaluate("document.querySelector('[data-tab=menu]')?.click()")
+    await page.evaluate("document.querySelector('#sheet [data-tool=build]')?.click() || document.querySelector('[data-tool=build]')?.click()")
+    await page.wait_for_selector("#seg [data-k=beton]", timeout=10000)
+    await page.click("#seg [data-k=beton]")
+    await page.wait_for_function("document.querySelector('#fRes')?.textContent.includes('m³')")
+    await page.fill("#tool [data-k=tykkelse_m]", "0,2")
+    await page.wait_for_function("document.querySelector('#fRes').textContent.includes('4,8 m³')")
+    await page.click("#seg [data-k=laan]")
+    await page.wait_for_function("document.querySelector('#fRes')?.textContent.includes('4.774')")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-6-beregner.png"))
+
     assert not errors, errors
     print(f"{name}: OK ({state['calls']} chatkald)")
     await ctx.close()
