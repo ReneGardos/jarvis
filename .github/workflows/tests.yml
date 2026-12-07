@@ -15,6 +15,8 @@ jobs:
         with: { node-version: 22 }
       - name: API (sikkerhed, rate limiting, validering)
         run: node --test tests/api.test.mjs
+      - name: Egen AI-server (adgangsvagt)
+        run: node --test selfhost/gate/server.test.mjs
       - name: Lite (beregnere, CAD, manager, værktøjer)
         working-directory: lite
         run: node --test tests/*.test.js

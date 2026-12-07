@@ -1,6 +1,7 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { md } from "./md.js";
 import { isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
+import { ownAiConfig } from "./own-ai.js";
 import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
@@ -398,7 +399,7 @@ function renderProjectView() {
 function openProject(id) { state.settings.openFolder = id; save("settings"); closeDrawer(); go("project"); }
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
-  $("#modelBtn").textContent = aiMode() === "server" ? "Server · klar" : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
+  $("#modelBtn").textContent = aiMode() === "server" ? (ownAiConfig()?.mode === "first" ? "Egen AI · klar" : "Server · klar") : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
   const u = activeUser();
   $("#agentLabel").textContent = (u ? `· ${u.name} ` : "") + "· " + (AGENTS[state.settings.agent]?.name || "");
 }
@@ -1277,6 +1278,7 @@ async function renderMore() {
         ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis og hurtigt via Groq."
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
+    <div id="ownAiSlot"></div>
     ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
@@ -1376,6 +1378,7 @@ async function renderMore() {
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
+  import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
     state.settings.aiMode = b.dataset.mode; save("settings"); updateHeader();

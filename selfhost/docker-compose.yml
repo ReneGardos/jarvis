@@ -1,0 +1,51 @@
+# Jarvis AI-server: din egen sprogmodel, som Jarvis-appen kan bruge i stedet for gratis-AI'ens tokenloft.
+# Startes af install.sh – kør den i stedet for at starte compose direkte.
+#
+#   ollama  – selve modellen (Linux; på Mac bruges Ollama-appen direkte, fordi Docker på Mac ikke kan bruge grafikchippen)
+#   gate    – adgangsvagt: kun med din nøgle og kun fra Jarvis' adresser
+#   tunnel  – gratis HTTPS-adresse via Cloudflare (midlertidig adresse, skifter ved genstart)
+#   caddy   – HTTPS på dit eget domæne (lejet server med DNS peget hertil)
+name: jarvis-ai
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}   # holder modellen i hukommelsen, så svar starter hurtigt
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
+
+  gate:
+    build: ./gate
+    profiles: ["gate"]
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:${GATE_PORT:-8080}:8080"     # kun lokalt – udefra går trafikken gennem tunnel/Tailscale/Caddy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://gate:8080
+
+  caddy:
+    image: caddy:2
+    profiles: ["domain"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  ollama: {}
+  caddy: {}

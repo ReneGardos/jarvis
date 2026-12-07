@@ -1,0 +1,7 @@
+# Tilføjes automatisk af install.sh, når der er et NVIDIA-grafikkort (kræver nvidia-container-toolkit).
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
