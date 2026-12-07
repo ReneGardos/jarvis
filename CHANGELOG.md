@@ -1,6 +1,6 @@
 # Changelog
 
-## Flere og bedre værktøjer (app v161)
+## Flere og bedre værktøjer (app v162)
 
 - **9 nye beregnere**, der regner eksakt: Beton (m³ og sække), Maling (liter og spande), Gulv og fliser, Træterrasse (brædder, strøer, skruer), Fald (‰, %, mm/m), Varmetab og besparelse ved efterisolering (kWh og kr.), Moms, Timepris og Lån og ydelse. Tag-beregneren er også kommet i menuerne.
 - **Jarvis kan selv bruge dem i chatten**: spørg fx "hvor meget beton til en plade på 6×4 m?" – Jarvis spørger om det, der mangler, og regner aldrig selv.
@@ -16,6 +16,15 @@
 - **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
 - **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
 
+
+## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
+
+- **Plan (som i BricsCAD):** modullinjer 1-2-3 / A-B-C, dør- og vinduesmærker (V1, D1 …), lag-menu med farver, signatur for eksisterende/ny. Tegningsarket har rumstempler (nr., areal, rumhøjde), dør- og vinduesliste og signaturforklaring; nye vægge er røde.
+- **Snit:** Snit C-C går gennem tilbygningen og viser den med fundament, gulv, ny ydervæg, tag og gennembrydning i rød signatur. Detalje 1 (fundament og sokkel) og Detalje 2 (tagfod) i 1:20 med opbygningsliste; detaljerne er markeret i snittet.
+- **3D:** Lag-menu med røntgen (gennemsigtige vægge), løft tag, møbler og ny (rød); mål mellem to punkter direkte i modellen.
+- **Hologram:** snit-plan der skærer huset over (skyder), ydermål og højde, og tilbygningen pulserer i rødt med areal.
+- **Tilbygning:** vælg antal vinduer, bredde på gennembruddet og terrassedør i gavlen. Nyt regeltjek: bebyggelsesprocent, afstand til skel, højdegrænseplan, bygningshøjde, dagslys og byggetilladelse. Genveje til plan, 3D, snit C-C og hologram.
+- Rettet: grundens skel blev tegnet som en sort flade i planen.
 
 ## 5.6 – Jarvis læser og analyserer dokumenter (app v127)
 
