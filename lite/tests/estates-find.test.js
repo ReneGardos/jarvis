@@ -139,3 +139,21 @@ test("chatten: lån med bidrag og rentetype", async () => {
   const l = state.estates[0].laan[0];
   assert.deepEqual([l.navn, l.bidrag_pct, l.rentetype], ["Nykredit", 0.8, "fast"]);
 });
+
+import { bankTransactions } from "../estates-find.js";
+
+test("banken direkte: posteringer fra Forbindelser → faste betalinger og lån", async () => {
+  const rows = [
+    { dato: "2026-01-02", beloeb: -1450, tekst: "Husforsikring", modpart: "Tryg" }, { dato: "2026-04-02", beloeb: -1450, tekst: "Husforsikring", modpart: "Tryg" },
+    { dato: "2026-07-01", beloeb: -1450, tekst: "Husforsikring", modpart: "Tryg" }, { dato: "2026-01-01", beloeb: -14820, tekst: "Terminsydelse", modpart: "Totalkredit" },
+    { dato: "2026-04-01", beloeb: -14820, tekst: "Terminsydelse", modpart: "Totalkredit" }];
+  const calls = [];
+  const api = async (p, o) => { calls.push([p, o]); return p === "/api/connect" ? [{ id: "c1", kind: "bank", status: "ok" }] : { text: JSON.stringify(rows) }; };
+  const tx = await bankTransactions({ api });
+  assert.equal(calls[1][1].body.conn, "c1"); assert.equal(calls[1][1].body.tool, "bank_transactions");
+  assert.equal(tx[0].tekst, "Tryg Husforsikring");
+  assert.equal(recurringFromTransactions(tx).find((x) => x.kategori === "forsikring").frekvens, "kvartal");
+  assert.equal(loansFromTransactions(tx)[0].laangiver, "Totalkredit");
+  await assert.rejects(bankTransactions({ api: async () => [] }), /Banken er ikke forbundet/);
+  await assert.rejects(bankTransactions({ api: async () => { throw new Error("404 Not Found"); } }), /kender ikke bankforbindelser/);
+});
