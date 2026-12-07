@@ -161,7 +161,8 @@ function dash(body) {
       ${(f.moduler || []).includes("quotes") ? kpi("Tilbud ude", s.aabneTilbud ? `${s.aabneTilbud} · ${money(s.tilbudVaerdi)}` : "0", "", "quotes") : kpi("Kunder", s.kunder, "", "customers")}
     </div>
     <div class="firm-cols">
-      <div class="card"><h3 style="margin-top:0">Omsætning – seneste 6 måneder</h3>${chart ? blockBody(chart) : ""}
+      <div class="card"><h3 style="margin-top:0">Omsætning – seneste 6 måneder</h3>${s.revenue.some((r) => r.value) ? (chart ? blockBody(chart) : "") : `<div class="firm-start"><p class="muted" style="margin:0 0 10px">Grafen fyldes ud, når du laver fakturaer. Kom i gang:</p>
+          <button class="btn sub sm" type="button" data-sub="customers">＋ Tilføj første kunde</button> <button class="btn sub sm" type="button" data-sub="invoices">＋ Lav en faktura</button>${(f.moduler || []).includes("quotes") ? ` <button class="btn sub sm" type="button" data-sub="quotes">＋ Giv et tilbud</button>` : ""}</div>`}
         ${hasCost && res ? `<h3>Resultat</h3>${blockBody(res)}` : ""}</div>
       <div class="card"><h3 style="margin-top:0">Kræver handling</h3>
         ${sigs.length ? `<ul class="firm-todo">${sigs.slice(0, 6).map((x, i) => `<li class="sev-${x.severity}"><div><b>${esc(x.title)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ""}</div><button class="btn ghost sm" data-fix="${i}" type="button">Klar det</button></li>`).join("")}</ul>` : `<p class="muted">Alt er på plads. 👌</p>`}

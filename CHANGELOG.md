@@ -1,6 +1,6 @@
 # Changelog
 
-## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v146)
+## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v150)
 
 - **Svar i læsbart tempo:** Teksten vises jævnt (ca. 55 tegn/s, hele ord ad gangen, samme tempo på 60 og 120 Hz-skærme) i stedet for i store bidder, der springer frem. Lange svar indhentes hurtigere, så du ikke venter unødigt.
 - **Dit spørgsmål lægges øverst**, og svaret skrives nedad. Siden ruller ikke med under skrivningen, så du kan læse i dit eget tempo – tryk ↓ for at hoppe ned.
@@ -11,6 +11,22 @@
 - **Redigér ældre beskeder** (svarene efter fjernes, efter bekræftelse) og **Del** et svar direkte fra telefonen.
 - Stop-knappen viser resten af svaret med det samme, mens det skrives frem. Pladsen under sidste svar følger nu også tastaturet.
 - **Tabeller:** Ord deles ikke længere bogstav for bogstav. Kolonnerne får plads, brede tabeller kan skubbes sidelæns (med hjælpetekst), og en tabel vises først, når dens første række er klar.
+
+## 6.3.2 – Jarvis kan igen ændre sig selv fra chatten (app v148)
+
+- Fejl: "rediger dig selv", "ændr dig selv …", "kan du opdatere dig selv" fik Jarvis til at svare, at den ikke kan ændre sin kode. Sparefunktionen fra 6/12 (`needsActions`/`isSmallTalk` i `lite/budget.js`) afgør, om værktøjerne sendes med, og (a) `\b` som ordgrænse virker ikke foran æ/ø/å i JavaScript, så "ændr", "åbn", "ønsk" … blev aldrig genkendt, og (b) "rediger", "opdater dig", "dig selv", "github", "ny funktion" stod ikke på listen. "rediger dig selv" blev endda regnet som småsnak.
+- Nu: Unicode-ordgrænse (`(?<![\p{L}\p{N}])` med `u`-flaget) + ordene for selvudvikling. Jarvis viser kortet "Jarvis ændrer sig selv – Udfør", og et tryk åbner Udvikling og går i gang.
+- Tests: ny regressionstest i `budget.test.js` og browsertest `selfedit_chat.py` (tre formuleringer: chat → værktøj i prompten → Udfør → udviklingsvinduet starter med opgaven) i CI.
+
+## Hologram: tilbage til det skarpe, mørke look (app v147)
+
+- Standardudseendet er igen de skarpe, lysende linjer på mørk baggrund. Lys og skygge på fladerne er nu noget man slår til med "Dybde".
+- Projektorstråle, partikler, rumgulve og spejling er gjort meget svagere, og tågen ligger længere væk, så linjerne står klart.
+- Alle funktioner er bevaret: Adskil, Rum, Vip, mål på valgt væg og redigering.
+
+- **Beregnere (U-værdi, trappe, CO₂ …):** hver får sin egen samtale med et kort navn, din besked vises som "🧮 U-værdi" i stedet for hele instruksen, og åbner du en ny, mens Jarvis svarer, bliver den ikke hængende i tekstfeltet.
+- **Links til beregnere** åbner dem korrekt i chatten i stedet for en fejlside.
+- **Rutiner:** afkrydsningsfeltet sad forkert på mobil. **Firma:** tom omsætningsgraf er erstattet af knapper til at komme i gang (første kunde, faktura, tilbud).
 
 ## Egen AI-server i skyen – uden Terminal (app v146)
 

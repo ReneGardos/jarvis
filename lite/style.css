@@ -3708,6 +3708,48 @@ body.doc-open { overflow: hidden; }
 .own-ai .own-cloud summary { cursor: pointer; }
 .own-ai .own-steps { margin: 10px 0 2px; padding-left: 20px; display: grid; gap: 12px; font-size: 13.5px; line-height: 1.45; }
 .own-ai .own-steps textarea { width: 100%; margin: 6px 0; font-size: 11.5px; word-break: break-all; }
+.switch input[type="checkbox"] { width: 20px !important; height: 20px; flex: none; margin: 0; }
+.row .switch { flex: 1 1 220px; line-height: 1.35; }
+
+/* Mine ejendomme */
+.es-wrap { display: grid; gap: 12px; max-width: 1100px; }
+.es-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.es-head h2, .es-title h2 { margin: 0; }
+.es-title p { margin: 2px 0 0; }
+.es-type { font-size: 12px; color: var(--muted); text-transform: none; }
+.es-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.es-tile { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm, 10px); background: var(--panel); display: grid; gap: 4px; }
+.es-tile b { font-size: 18px; } .es-tile small { font-size: 12px; color: var(--muted); }
+.es-tile.neg b, .neg { color: var(--err, #e5484d); } .es-tile.pos b { color: var(--ok, #2fb67c); }
+.es-warn { display: grid; gap: 6px; }
+.es-warn > * { text-align: left; font: inherit; font-size: 13px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn, #f0b429) 45%, transparent); background: color-mix(in srgb, var(--warn, #f0b429) 10%, transparent); color: var(--text); cursor: default; }
+.es-warn button { cursor: pointer; }
+.es-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.es-card { text-align: left; font: inherit; color: var(--text); display: grid; gap: 4px; padding: 14px; border-radius: var(--radius-sm, 12px); border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.es-card:hover { border-color: var(--line-strong); } .es-card small { color: var(--muted); font-size: 12.5px; }
+.es-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-top: 4px; }
+.es-flag { font-size: 12px; color: var(--warn, #f0b429); }
+.es-empty p { font-size: 14px; }
+.es-due h3, .es-wrap .card h3 { margin-top: 0; }
+.es-due-row { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--line); }
+.es-due-row.late { color: var(--err, #e5484d); }
+.es-tabs { overflow-x: auto; }
+.es-bar { display: grid; grid-template-columns: minmax(110px, 34%) 1fr auto; align-items: center; gap: 8px; font-size: 13px; margin: 6px 0; }
+.es-bar i { display: block; height: 8px; border-radius: 4px; background: var(--accent); min-width: 2px; }
+.es-total { font-size: 13px; margin: 10px 0 0; }
+.es-rows { display: grid; gap: 6px; }
+.es-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13.5px; }
+.es-row small { display: block; color: var(--muted); font-size: 12px; } .es-row .n { text-align: right; white-space: nowrap; }
+.es-del { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 4px; }
+.es-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.es-add > * { flex: 1 1 120px; min-width: 0; } .es-add .btn { flex: 0 0 auto; }
+.es-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 8px 0; }
+.es-form label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); } .es-form .wide { grid-column: 1 / -1; }
+.es-chk { display: flex; gap: 8px; align-items: center; } .es-chk input:checked + span { text-decoration: line-through; color: var(--muted); }
+.es-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.es-tool { text-align: left; font: inherit; color: var(--text); display: grid; gap: 4px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.es-tool small { color: var(--muted); font-size: 12.5px; }
+@media (max-width: 560px) { .es-row { grid-template-columns: 1fr auto; } .es-row > span:nth-child(3) { display: none; } .es-due-row { grid-template-columns: 74px 1fr; } .es-due-row b { grid-column: 2; } }
 
 /* ---- Tabeller der passer på skærmen ----
    Chatten må gerne bryde lange ord i almindelig tekst, men i tabeller gav det ord delt bogstav for bogstav.

@@ -90,7 +90,7 @@ export async function openHologram({ model, hands = false, edit = false, onChang
     <div class="hc-rail" role="toolbar" aria-label="Visning">
       <button type="button" class="hr-btn" id="hcExplode" aria-pressed="false" title="Adskil tag, vægge og fundament">⇕<span>Adskil</span></button>
       <button type="button" class="hr-btn" id="hcRooms" aria-pressed="true" title="Rumnavne">▦<span>Rum</span></button>
-      <button type="button" class="hr-btn" id="hcSolid" aria-pressed="true" title="Lys og skygge på fladerne">◐<span>Dybde</span></button>
+      <button type="button" class="hr-btn" id="hcSolid" aria-pressed="false" title="Lys og skygge på fladerne">◐<span>Dybde</span></button>
       <button type="button" class="hr-btn" id="hcGyro" aria-pressed="false" title="Vip telefonen for at se rundt">📱<span>Vip</span></button>
     </div>
     <div class="hc-edit" id="hcEditBar" hidden>
@@ -103,7 +103,7 @@ export async function openHologram({ model, hands = false, edit = false, onChang
   document.documentElement.classList.add("holo-open");
   requestAnimationFrame(() => el.classList.add("on"));
   H = { el, m, t: PHASES.length, rot: -0.6, tilt: 0.5, dist: 1, raf: 0, hands: null, alive: true, edit: false, sel: null, undo: [], onChange, aiEdit, demo: pick.demo,
-    explode: 0, explodeTo: 0, showRooms: true, solid: true, par: { rot: 0, tilt: 0 }, parTo: { rot: 0, tilt: 0 } };
+    explode: 0, explodeTo: 0, showRooms: true, solid: false, par: { rot: 0, tilt: 0 }, parTo: { rot: 0, tilt: 0 } };
   el.querySelector("#hcClose").onclick = closeHologram;
   addEventListener("keydown", onKey);
   let THREE;
@@ -145,8 +145,8 @@ function build3d(THREE) {
   const CY = "#3ee8ff";
   Object.assign(H, { renderer, scene, cam, root, cx, cy, span, THREE });
   // Lys giver fladerne skygge og dybde; tåge gør det fjerne svagere
-  scene.add(new THREE.HemisphereLight(0x9ff6ff, 0x001820, 1.3));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(span * 0.8, span * 2, span * 0.5); scene.add(sun);
+  scene.add(new THREE.HemisphereLight(0x9ff6ff, 0x001820, 0.8));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.0); sun.position.set(span * 0.8, span * 2, span * 0.5); scene.add(sun);
   scene.fog = new THREE.Fog(0x021219, span * 1.4, span * 5.2);
   buildGeometry();
   const wallH = (H.m.wallHeight || 2600) / 1000;
@@ -157,10 +157,10 @@ function build3d(THREE) {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(span * 0.7, span * 0.6, hgt, 64, 1, true), new THREE.MeshBasicMaterial({ color: CY, alphaMap: tex, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     beam.position.y = hgt / 2 - 0.05; scene.add(beam); H.beam = beam; }
   // Svævende lyspartikler
-  { const n = 260, pos = new Float32Array(n * 3), sp = new Float32Array(n);
+  { const n = 120, pos = new Float32Array(n * 3), sp = new Float32Array(n);
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * span * 0.68; pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = Math.random() * (wallH + 3); pos[i * 3 + 2] = Math.sin(a) * r; sp[i] = 0.002 + Math.random() * 0.006; }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: "#bff8ff", size: Math.max(0.035, span * 0.006), transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: "#bff8ff", size: Math.max(0.035, span * 0.006), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
     scene.add(pts); H.parts = { pts, sp, top: wallH + 3 }; }
   // gulvring og gitter
   const ring = new THREE.PolarGridHelper(span * 0.9, 12, 6, 64, CY, CY);
@@ -184,8 +184,8 @@ function build3d(THREE) {
     const r = span * 1.95 * H.dist * Math.max(1, 1.25 / Math.max(cam.aspect, 0.3)), h = span * 0.55 + Math.sin(tilt) * span;
     cam.position.set(Math.sin(rot) * r, h + H.explode * 0.8, Math.cos(rot) * r); cam.lookAt(0, 0.9 + H.explode * 0.5, 0);
     if (H.parts && !reduce) { const a = H.parts.pts.geometry.attributes.position; for (let i = 0; i < H.parts.sp.length; i++) { let y = a.array[i * 3 + 1] + H.parts.sp[i]; if (y > H.parts.top) y = 0; a.array[i * 3 + 1] = y; } a.needsUpdate = true; }
-    if (H.beam) H.beam.material.opacity = H.edit ? 0.03 : 0.07;
-    scene.fog.near = r * 0.9; scene.fog.far = r * 2.6;
+    if (H.beam) H.beam.material.opacity = H.edit ? 0.012 : 0.028;
+    scene.fog.near = r * 1.15; scene.fog.far = r * 3.4;
     for (const sp of H.tags || []) sp.quaternion.copy(cam.quaternion);
     scan.visible = !H.edit;
     scan.position.y = reduce ? -1 : ((now / 2600) % 1) * ((H.m.wallHeight || 2500) / 1000 + 2);
@@ -205,7 +205,7 @@ function buildGeometry() {
     for (const fi of idx) { const [a, bq, c, d] = mesh.faces[fi].v.map((k) => mesh.vertices[k]).map(P); pos.push(...a, ...bq, ...c, ...a, ...c, ...d); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
     const fill = new THREE.Mesh(geo, H.solid
-      ? new THREE.MeshLambertMaterial({ color: g === "roof" ? "#5fc8ff" : CY, emissive: "#06303c", transparent: true, opacity: g === "slab" ? 0.22 : g === "roof" ? 0.2 : 0.17, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      ? new THREE.MeshLambertMaterial({ color: g === "roof" ? "#5fc8ff" : CY, emissive: "#06303c", transparent: true, opacity: g === "slab" ? 0.12 : g === "roof" ? 0.1 : 0.09, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
       : new THREE.MeshBasicMaterial({ color: CY, transparent: true, opacity: g === "slab" ? 0.16 : 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     fill.userData.base = fill.material.opacity;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({ color: g === "roof" ? "#7fd6ff" : "#9ff6ff", transparent: true, opacity: 0.85 }));
@@ -236,7 +236,7 @@ function buildGeometry() {
   roomTags(H.m).forEach((r, k) => {
     const bw = (r.bbox.x1 - r.bbox.x0) / 1000, bd = (r.bbox.y1 - r.bbox.y0) / 1000;
     if (r.rect) {   // farvet gulv kun for rektangulære rum (L-formede ville dække naborum)
-      const fl = new THREE.Mesh(new THREE.PlaneGeometry(bw * 0.96, bd * 0.96), new THREE.MeshBasicMaterial({ color: tints[k % tints.length], transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(bw * 0.96, bd * 0.96), new THREE.MeshBasicMaterial({ color: tints[k % tints.length], transparent: true, opacity: 0.06, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       fl.rotation.x = -Math.PI / 2; fl.position.set((r.bbox.x0 + r.bbox.x1) / 2000 - cx, 0.03, (r.bbox.y0 + r.bbox.y1) / 2000 - cy); rooms.add(fl);
     }
     const tag = textSprite(r.text, tints[k % tints.length]); tag.position.set(r.x / 1000 - cx, 1.25, r.y / 1000 - cy); rooms.add(tag); H.tags.push(tag);
@@ -246,7 +246,7 @@ function buildGeometry() {
   const refl = new THREE.Group();
   for (const k of ["slab", "wall", "roof", "openings"]) {
     const src = groups[k]; if (!src) continue;
-    const c = src.clone(true); c.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.opacity = (o.material.opacity || 1) * 0.22; } });
+    const c = src.clone(true); c.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.opacity = (o.material.opacity || 1) * 0.12; } });
     c.userData.src = src; refl.add(c);
   }
   root.add(refl); H.refl = refl;
@@ -266,12 +266,12 @@ function textSprite(text, color = "#bff8ff", scale = 1) {
   const { THREE } = H, c = document.createElement("canvas"), x = c.getContext("2d"), fs = 44;
   x.font = `600 ${fs}px Inter, system-ui, sans-serif`; const w = Math.ceil(x.measureText(text).width) + 40;
   c.width = w; c.height = fs + 30; x.font = `600 ${fs}px Inter, system-ui, sans-serif`;
-  x.fillStyle = "rgba(2,18,26,.72)"; x.strokeStyle = color; x.lineWidth = 3;
+  x.fillStyle = "rgba(2,14,20,.85)"; x.strokeStyle = color; x.lineWidth = 3;
   x.beginPath(); x.roundRect?.(2, 2, w - 4, c.height - 4, 14); x.fill(); x.stroke();
   x.fillStyle = color; x.textBaseline = "middle"; x.fillText(text, 20, c.height / 2 + 2);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
-  const k = 0.0085 * scale * Math.max(1, H.span / 12); sp.scale.set(w * k, c.height * k, 1); sp.renderOrder = 10;
+  const k = 0.0068 * scale * Math.max(1, H.span / 12); sp.scale.set(w * k, c.height * k, 1); sp.renderOrder = 10;
   return sp;
 }
 

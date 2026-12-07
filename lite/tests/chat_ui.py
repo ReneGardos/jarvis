@@ -73,6 +73,8 @@ async def run(browser, name, viewport, mobile):
     await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab=chat]")
+    await page.wait_for_selector("#view > *")          # opstarten er færdig og har vist forsiden
+    await page.wait_for_timeout(800)
     # Appen gør noget arbejde ved opstart (sync, forside, velkomst); vent til chatten faktisk står der
     for attempt in range(6):
         await page.evaluate("document.querySelector('.sheet-wrap:not(.hidden) [data-close], #sheetClose')?.click(); document.querySelector('[data-tab=chat]').click()")
