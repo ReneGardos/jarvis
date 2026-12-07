@@ -10,6 +10,7 @@ import { CATALOG as ITEMS } from "./cad-items.js";
 import { duplicateProject, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
 import { annexChecks } from "./cad-annot.js";
+import { designOf, facadeOf, coverOf, windowPanes, FRAME_COLORS, WINDOWS } from "./design.js";
 import { footArea } from "./case-folder.js";
 import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
@@ -92,7 +93,7 @@ const allSheets = (m) => {
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
-const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["rum", "Rum"], ["build", "Konstruktion"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
+const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
   if (state.settings.cadPane) { pane = state.settings.cadPane; delete state.settings.cadPane; model = null; save("settings"); }
@@ -377,7 +378,7 @@ function renderBuild(m) {
       <div class="cad-kpi" style="margin:8px 0"><div><span>Varmebehov (transmission)</span><b>${hl.kwh.toLocaleString("da-DK")} kWh/år</b></div><div><span>Pr. m²</span><b>${hl.pr_m2} kWh</b></div><div><span>Ca. pris (1 kr/kWh)</span><b>${hl.kr.toLocaleString("da-DK")} kr/år</b></div></div>
       <div class="cad-heatbars">${hl.parts.filter((p) => p.H > 0).sort((a, b) => b.H - a.H).map((p) => `<div class="hb"><span class="hb-n">${p.navn}</span><span class="hb-bar"><i style="width:${Math.max(2, p.andel * 100).toFixed(1)}%"></i></span><span class="hb-v">${Math.round(p.andel * 100)} %</span></div>`).join("")}</div>
       <p class="muted cad-note" style="margin-top:6px">Groft efter DS 418 med 2.906 graddage. Vinduer regnet med U 0,9 og døre 1,2. Ventilation, solvarme og varmt brugsvand er ikke med. Prøv at ændre isoleringen herunder – tallet følger med.</p></div>` : "";
-  host.innerHTML = top + `<div class="cad-buildgrid">` + sum.map((x) => {
+  host.innerHTML = `<div id="cadDesign"></div><details class="ds-sec ds-tech"><summary>Opbygning lag for lag, U-værdier og varmetab</summary><div class="ds-body">` + top + `<div class="cad-buildgrid">` + sum.map((x) => {
     const main = x.layers.find((l) => l.ins);
     return `<div class="card cad-build" data-part="${x.part}">
       <div class="row"><b class="grow">${PART_NAME[x.part]}</b>${x.krav ? `<span class="badge ${x.ok ? "ok" : "bad"}">U ${dk(x.U, 3)} ${x.ok ? "≤" : ">"} ${dk(x.krav, 2)}</span>` : `<span class="badge">U ${dk(x.U, 2)}</span>`}</div>
@@ -386,7 +387,9 @@ function renderBuild(m) {
       <div class="cad-layers">${x.layers.map((l) => `<div class="cad-layer k-${l.kind}"><span class="sw"></span><span class="grow">${esc(l.navn)}</span><span class="mm">${l.d < 1 ? "–" : dk(l.d)} mm</span></div>`).join("")}
         <div class="cad-layer tot"><span class="sw"></span><span class="grow">I alt</span><span class="mm">${dk(x.tykkelse)} mm</span></div></div>
     </div>`;
-  }).join("") + `</div><p class="muted cad-note">U-værdier regnes efter DS/EN ISO 6946 (forenklet; træandel vægtet, lag uden for ventileret hulrum tæller ikke). Krav: BR18 bilag 2, tabel 1 (mindstekrav for nybyggeri). Energirammen kræver typisk bedre værdier. Ydervæggenes tykkelse i planen følger opbygningen.</p>`;
+  }).join("") + `</div><p class="muted cad-note">U-værdier regnes efter DS/EN ISO 6946 (forenklet; træandel vægtet, lag uden for ventileret hulrum tæller ikke). Krav: BR18 bilag 2, tabel 1 (mindstekrav for nybyggeri). Energirammen kræver typisk bedre værdier. Ydervæggenes tykkelse i planen følger opbygningen.</p></div></details>`;
+  const tech = host.querySelector(".ds-tech"); if (renderBuild.techOpen) tech.open = true; tech.ontoggle = () => { renderBuild.techOpen = tech.open; };
+  import("./design-ui.js").then((DU) => DU.mountDesign($("#cadDesign"), { get: getModel, set: setModel, after: () => { refresh(); const t2 = host.querySelector(".ds-tech"); if (t2?.open) { renderBuild.techOpen = true; } } }));
   const apply = (b) => { setModel(applyBuild(getModel(), b)); refresh(); renderBuild(getModel()); };
   host.querySelectorAll("[data-c]").forEach((sel) => (sel.onchange = () => { const ins = { ...(getModel().build?.ins || {}) }; delete ins[sel.dataset.c]; apply({ [sel.dataset.c]: sel.value, ins }); }));
   host.querySelectorAll("[data-ins]").forEach((r) => {
@@ -904,9 +907,10 @@ async function draw3d(m) {
     return out;
   };
   const meshExt = mesh3d({ ...m, walls: ext.length ? ext : m.walls });
-  const facade = MAT[m.build?.ext] ?? MAT.hulmur, flat = !m.roof || m.roof.type === "flat";
+  const DZ = designOf(m), hexN = (h) => parseInt(String(h).slice(1), 16), facade = hexN(facadeOf(m).color), coverC = hexN(coverOf(m).color), frameC = hexN(FRAME_COLORS[DZ.window.color]?.color || "#f4f4f2"), flat = !m.roof || m.roof.type === "flat";
   // Ydervægge lag for lag (formur, isolering, bagmur …) – synlige når du skærer med snit-skiven
-  const KIND = { masonry: facade, insulation: 0xf2d15c, concrete: 0xbdbab3, board: 0xf4f4f2, wood: 0xc9a77a, clad: 0x9a7a55 };
+  const KIND = { masonry: facade, insulation: 0xf2d15c, concrete: 0xbdbab3, board: 0xf4f4f2, wood: 0xc9a77a, clad: facade };
+  { const outer = m.build ? layersOf(m.build, "ext").find((l) => KIND[l.kind] && l.d >= 1)?.kind : null; if (outer) KIND[outer] = facade; }
   const byKind = {};
   const H0 = m.wallHeight || 2600;
   if (m.build && ext.length) {
@@ -977,7 +981,7 @@ async function draw3d(m) {
         for (let k = 1; k < p.length - 1; k++) { push(top, q[0], q[k], q[k + 1]); push(under, p[0], p[k], p[k + 1]); }
         for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length]; push(side, a1, a2, b2); push(side, a1, b2, b1); }
       }
-      roofParts.push(...addMesh(geomFrom(top), mat(rflat ? MAT.roofFlat : MAT.roofTile, { roughness: 0.8 })));
+      roofParts.push(...addMesh(geomFrom(top), mat(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })));
       roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
       roofParts.push(...addMesh(geomFrom(side), mat(0xf4f1ea), false));
     }
@@ -999,7 +1003,7 @@ async function draw3d(m) {
   if (gpos.length) wallObjs.push(...addMesh(geomFrom(gpos), mat(facade, { roughness: 0.95 })));
   // Vinduer med karm, glas og sålbænk; døre med karm og dørblad
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, clippingPlanes: clips });
-  const doorM = mat(0x4a3a2a), frameM = mat(0xf7f7f5), sillM = mat(0x6d7075);
+  const doorM = mat(0x4a3a2a), frameM = mat(frameC), sillM = mat(0x6d7075);
   const box = (w, h, d, material, x, y, z, ang) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); o.position.set(x, y, z); o.rotation.y = ang; o.castShadow = true; scene.add(o); return o; };
   for (const w of m.walls) {
     let g; try { g = wallGeom(w); } catch { continue; }
@@ -1008,7 +1012,15 @@ async function draw3d(m) {
       const c = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], ang = Math.atan2(g.uy, g.ux), sill = o.sill || 0, fw = 60;
       const off = sg * T * 0.12, X = c[0] + g.nx * off, Z = -(c[1] + g.ny * off);
       const at = (du, z) => [X + g.ux * du, z, Z - g.uy * du];
-      if (o.type !== "door") box(o.width - 2 * fw, o.height - 2 * fw, 10, glass, ...at(0, sill + o.height / 2), ang);
+      if (o.type !== "door") {
+        box(o.width - 2 * fw, o.height - 2 * fw, 10, glass, ...at(0, sill + o.height / 2), ang);
+        // sprosser/poster mellem felterne efter vinduestypen
+        const ps = windowPanes(o.style || DZ.window.style, -o.width / 2, sill, o.width, o.height, fw, 50);
+        const xs = [...new Set(ps.map((p) => Math.round(p.x + p.w)))].filter((x) => x < o.width / 2 - fw - 1), zs = [...new Set(ps.map((p) => Math.round(p.z)))].filter((z) => z > sill + fw + 1);
+        for (const x of xs) box(50, o.height - 2 * fw, 70, frameM, ...at(x + 25, sill + o.height / 2), ang);
+        for (const z of zs) box(o.width - 2 * fw, 50, 70, frameM, ...at(0, z - 25), ang);
+        if (WINDOWS[o.style || DZ.window.style]?.bars) for (const p of ps) box(26, p.h, 40, frameM, ...at(p.x + p.w / 2, p.z + p.h / 2), ang);
+      }
       else box(o.width - 2 * fw, o.height - fw, 45, doorM, ...at(0, sill + (o.height - fw) / 2), ang);
       box(o.width, fw, 110, frameM, ...at(0, sill + o.height - fw / 2), ang);
       if (o.type !== "door") box(o.width, fw, 110, frameM, ...at(0, sill + fw / 2), ang);

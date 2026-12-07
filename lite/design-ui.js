@@ -1,0 +1,104 @@
+// Design-fanen: vælg stil, tagform, tagdækning, facade, vægtype, isolering, vinduer, døre og gulv med ét tryk.
+// Alt opdaterer tegning, 3D, facader, snit, U-værdier og pris med det samme.
+import { esc } from "./core.js";
+import { estimate } from "./cad.js";
+import { applyBuild, buildSummary, CONSTRUCTIONS } from "./cad-build.js";
+import { facadeProSVG } from "./cad-plan.js";
+import * as D from "./design.js";
+
+const kr = (n) => Math.round(n).toLocaleString("da-DK") + " kr";
+const dk = (v, d = 2) => Number(v).toFixed(d).replace(".", ",");
+let n = 0;
+const OPEN = {}; // hvilke sektioner er foldet ud (huskes mellem genopbygninger)
+const sw = (inner, w = 64, h = 44) => `<svg viewBox="0 0 ${w * 20} ${h * 20}" width="${w}" height="${h}" aria-hidden="true">${inner}</svg>`;
+
+function facadeSwatch(f) { const id = "dsf" + n++; return sw(`<defs>${D.facadePattern(id, f)}</defs><rect width="1280" height="880" fill="url(#${id})"/>`); }
+function coverSwatch(c) { const id = "dsc" + n++; return sw(`<defs>${D.coverPattern(id, c)}</defs><rect width="1280" height="880" fill="url(#${id})"/>`); }
+function roofIcon(t) {
+  const p = { flat: "M8 30h48v4H8z M12 34h40v18H12z", mono: "M8 34 56 18v4L12 36z M12 36h40v16H12z", gable: "M6 32 32 12l26 20-3 3L32 17 9 35z M12 33h40v19H12z", hip: "M6 32l14-16h24l14 16-3 3H9z M12 33h40v19H12z" }[t];
+  return `<svg viewBox="0 0 64 56" width="58" height="50" aria-hidden="true"><path d="${p}" fill="currentColor" fill-rule="evenodd"/></svg>`;
+}
+function windowIcon(k, color = "#f4f4f2") {
+  const s = D.WINDOWS[k], w = s.tall ? 1100 : s.high ? 2400 : k === "fag3" ? 2000 : k === "fag1" || k === "tophaengt" ? 800 : 1300, h = s.tall ? 2200 : s.high ? 700 : 1300;
+  const panes = D.windowPanes(k, 0, 0, w, h, 90, 60), sc = 52 / Math.max(w, h);
+  const r = (x, y, ww, hh, f) => `<rect x="${(x * sc + 4).toFixed(1)}" y="${((h - y - hh) * sc + 4).toFixed(1)}" width="${(ww * sc).toFixed(1)}" height="${(hh * sc).toFixed(1)}" fill="${f}" stroke="#1d1d1d" stroke-width=".8"/>`;
+  let o = r(0, 0, w, h, color) + panes.map((p) => r(p.x, p.z, p.w, p.h, "#bcd7ea")).join("");
+  if (s.bars) o += panes.map((p) => `<line x1="${((p.x + p.w / 2) * sc + 4).toFixed(1)}" y1="${((h - p.z - p.h) * sc + 4).toFixed(1)}" x2="${((p.x + p.w / 2) * sc + 4).toFixed(1)}" y2="${((h - p.z) * sc + 4).toFixed(1)}" stroke="${color}" stroke-width="1.6"/>`).join("");
+  return `<svg viewBox="0 0 60 60" width="52" height="52" aria-hidden="true">${o}</svg>`;
+}
+function doorIcon(k) {
+  const s = D.DOORS[k], leaves = s.leaves, lw = 36 / leaves; let o = "";
+  for (let i = 0; i < leaves; i++) { const x = 12 + i * lw; o += `<rect x="${x}" y="6" width="${lw}" height="46" fill="${s.glass > 0.6 ? "#f4f4f2" : "#6b5139"}" stroke="#1d1d1d" stroke-width="1"/>`; if (s.glass) o += `<rect x="${x + 3}" y="${s.glass > 0.6 ? 9 : 11}" width="${lw - 6}" height="${46 * s.glass}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width=".7"/>`; if (s.panels) for (let k2 = 1; k2 < 5; k2++) o += `<line x1="${x}" x2="${x + lw}" y1="${6 + k2 * 9.2}" y2="${6 + k2 * 9.2}" stroke="#1d1d1d" stroke-width=".8"/>`; }
+  return `<svg viewBox="0 0 60 58" width="52" height="50" aria-hidden="true">${o}</svg>`;
+}
+
+const opt = (attr, key, sel, label, extra = "", icon = "") => `<button type="button" class="ds-opt${sel ? " on" : ""}" ${attr}="${esc(key)}" aria-pressed="${sel}">${icon}<span class="ds-l">${esc(label)}</span>${extra ? `<small>${extra}</small>` : ""}</button>`;
+
+export function designHTML(m) {
+  const d = D.designOf(m), roof = m.roof || { type: "flat", pitch: 2 }, b = m.build || {}, q = (() => { try { return estimate(m); } catch { return null; } })();
+  const cost = q ? D.designCost(m, q) : null, sum = buildSummary(m.build), checks = D.designChecks(m), uw = D.windowU(m);
+  const pitch = roof.type === "flat" ? (roof.pitch ?? 2) : roof.pitch ?? 30;
+  let prev = ""; try { prev = m.walls?.length ? facadeProSVG(m, "south", { title: "Facade mod syd" }) : ""; } catch {}
+  const groups = (cat, attr, cur, swatch) => { const g = {}; for (const [k, v] of Object.entries(cat)) (g[v.group || ""] ||= []).push([k, v]); return Object.entries(g).map(([gn, items]) => `${gn ? `<div class="ds-gl">${esc(gn)}</div>` : ""}<div class="ds-grid sw">${items.map(([k, v]) => opt(attr, k, cur === k, v.navn, v.kr ? `${v.kr} kr/m²` : "", swatch(v))).join("")}</div>`).join(""); };
+  const sec = (t, body, open = true) => `<details class="ds-sec"${open ? " open" : ""}><summary>${t}</summary><div class="ds-body">${body}</div></details>`;
+  return `<div class="ds-wrap">
+    <div class="ds-head card"><div class="ds-prev">${prev}</div>
+      <div class="ds-sum"><h3>Design</h3><p class="muted">Tryk for at vælge – tegning, 3D, facader, snit, U-værdier og pris følger med.</p>
+        <div class="ds-kpis">${sum.filter((x) => x.krav).map((x) => `<span class="badge ${x.ok ? "ok" : "bad"}">${{ ext: "Væg", roof: "Tag", floor: "Gulv" }[x.part]} U ${dk(x.U, 3)}</span>`).join("")}<span class="badge">Vindue U ${dk(uw)}</span></div>
+        ${cost ? `<div class="ds-cost"><b>${kr(cost.total)}</b><span class="muted"> for facade, tag, vinduer og døre (ekskl. moms)</span></div>` : ""}
+        ${checks.length ? `<ul class="ds-checks">${checks.map((c) => `<li class="${c.level}">${esc(c.text)}</li>`).join("")}</ul>` : ""}</div></div>
+    ${sec("Stil – alt på én gang", `<div class="ds-grid styles">${Object.entries(D.STYLES).map(([k, s]) => `<button type="button" class="ds-style${d.style === k ? " on" : ""}" data-style="${k}"><span class="ds-chips"><i style="background:${D.FACADES[s.design.facade].color}"></i><i style="background:${D.COVERS[s.design.cover].color}"></i><i style="background:${D.FRAME_COLORS[s.design.window.color].color}"></i></span><b>${esc(s.navn)}</b><small>${esc(s.tekst)}</small></button>`).join("")}</div>`)}
+    ${sec("Tag", `<div class="ds-grid">${Object.entries(D.ROOFS).map(([k, r]) => opt("data-roof", k, (roof.type || "flat") === k, r.navn, "", roofIcon(k))).join("")}</div>
+      <div class="ds-sliders"><label>Hældning <b>${pitch}°</b><input type="range" data-pitch min="${roof.type === "flat" ? 1 : 5}" max="${roof.type === "flat" ? 5 : 60}" value="${pitch}"></label>
+        <label>Udhæng <b>${roof.overhang ?? 400} mm</b><input type="range" data-oh min="0" max="900" step="50" value="${roof.overhang ?? 400}"></label></div>
+      <div class="ds-gl">Tagdækning</div><div class="ds-grid sw">${Object.entries(D.COVERS).map(([k, c]) => opt("data-cover", k, d.cover === k, c.navn, pitch < c.pitch[0] || pitch > c.pitch[1] ? `⚠ ${c.pitch[0]}–${c.pitch[1]}°` : `${c.kr} kr/m²`, coverSwatch(c))).join("")}</div>
+      <div class="ds-gl">Tagopbygning</div><div class="ds-grid chips">${Object.entries(CONSTRUCTIONS.roof).map(([k, c]) => opt("data-part-roof", k, (b.roof || "koldtloft") === k, c.navn)).join("")}</div>`)}
+    ${sec("Facade og vægge", `${groups(D.FACADES, "data-facade", d.facade, facadeSwatch)}
+      <div class="ds-gl">Ydervæg (opbygning)</div><div class="ds-grid chips">${Object.entries(CONSTRUCTIONS.ext).map(([k, c]) => opt("data-part-ext", k, (b.ext || "hulmur") === k, c.navn)).join("")}</div>
+      <div class="ds-gl">Indervægge</div><div class="ds-grid chips">${Object.entries(CONSTRUCTIONS.int).map(([k, c]) => opt("data-part-int", k, (b.int || "let") === k, c.navn)).join("")}</div>`)}
+    ${sec("Isolering", `<div class="ds-grid chips">${Object.entries(D.INSULATION).map(([k, v]) => opt("data-ins", k, d.insMat === k, v.navn, `λ ${String(v.lambda).replace(".", ",")} · ${v.co2 < 0 ? "lagrer CO₂" : v.co2 + " kg CO₂/m³"}`)).join("")}</div>
+      <div class="ds-sliders">${sum.filter((x) => x.part !== "int" && x.layers.some((l) => l.ins)).map((x) => { const main = x.layers.find((l) => l.ins); return `<label>${{ ext: "Ydervæg", roof: "Tag/loft", floor: "Gulv" }[x.part]} <b>${main.d} mm</b> <span class="badge ${x.ok ? "ok" : "bad"}">U ${dk(x.U, 3)}</span><input type="range" data-thick="${x.part}" min="50" max="${x.part === "roof" ? 600 : 450}" step="10" value="${main.d}"></label>`; }).join("")}</div>`)}
+    ${sec("Vinduer", `<div class="ds-grid">${Object.entries(D.WINDOWS).map(([k, w]) => opt("data-win", k, d.window.style === k, w.navn, "", windowIcon(k, D.FRAME_COLORS[d.window.color]?.color))).join("")}</div>
+      <div class="ds-gl">Ramme</div><div class="ds-grid chips">${Object.entries(D.FRAMES).map(([k, f]) => opt("data-frame", k, d.window.frame === k, f.navn)).join("")}</div>
+      <div class="ds-gl">Farve</div><div class="ds-grid chips">${Object.entries(D.FRAME_COLORS).map(([k, c]) => opt("data-wcol", k, d.window.color === k, c.navn, "", `<i class="ds-dot" style="background:${c.color}"></i>`)).join("")}</div>
+      <div class="ds-gl">Glas</div><div class="ds-grid chips">${Object.entries(D.GLASS).map(([k, g]) => opt("data-glass", k, d.window.glass === k, g.navn, `U ${dk(g.u)}`)).join("")}</div>`, false)}
+    ${sec("Døre", `<div class="ds-grid">${Object.entries(D.DOORS).map(([k, x]) => opt("data-door", k, d.door === k, x.navn, "", doorIcon(k))).join("")}</div>`, false)}
+    ${sec("Gulv", `<div class="ds-grid chips">${Object.entries(CONSTRUCTIONS.floor).map(([k, c]) => opt("data-part-floor", k, (b.floor || "terraen") === k, c.navn)).join("")}</div>`, false)}
+    ${cost ? sec("Pris for valgene", `<div class="cad-take"><table><tbody>${cost.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde ?? "").replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(cost.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Vejledende priser inkl. montage – få altid tilbud.</p>`, false) : ""}
+  </div>`;
+}
+
+/** Tegn Design-fanen i host og håndtér klik. get/set = model; after() kaldes efter hver ændring (opdater tegning/3D). */
+export function mountDesign(host, { get, set, after = () => {} }) {
+  const paint = () => {
+    if (!host.isConnected) return;
+    host.innerHTML = designHTML(get());
+    host.querySelectorAll(".ds-sec").forEach((x) => { const k = x.querySelector("summary")?.textContent; if (OPEN[k] != null) x.open = OPEN[k]; x.ontoggle = () => { OPEN[k] = x.open; }; });
+  };
+  const apply = (patch) => { set(D.applyDesign(get(), patch, { buildFn: applyBuild })); after(); paint(); };
+  const build = (part, key) => { const m = get(), ins = { ...(m.build?.ins || {}) }; delete ins[part]; set(applyBuild(m, { [part]: key, ins })); after(); paint(); };
+  host.onclick = (e) => {
+    const t = e.target.closest("button"); if (!t || !host.contains(t)) return;
+    const ds = t.dataset;
+    if (ds.style) return apply({ style: ds.style });
+    if (ds.roof) return apply({ roof: { type: ds.roof } });
+    if (ds.cover) return apply({ cover: ds.cover });
+    if (ds.facade) return apply({ facade: ds.facade });
+    if (ds.ins) return apply({ insMat: ds.ins });
+    if (ds.win) return apply({ window: { style: ds.win } });
+    if (ds.frame) return apply({ window: { frame: ds.frame } });
+    if (ds.wcol) return apply({ window: { color: ds.wcol } });
+    if (ds.glass) return apply({ window: { glass: ds.glass } });
+    if (ds.door) return apply({ door: ds.door });
+    for (const part of ["roof", "ext", "int", "floor"]) if (ds["part" + part[0].toUpperCase() + part.slice(1)]) return build(part, ds["part" + part[0].toUpperCase() + part.slice(1)]);
+  };
+  host.oninput = (e) => { const r = e.target; if (r.type === "range") { const b = r.closest("label")?.querySelector("b"); if (b) b.textContent = r.value + (r.dataset.pitch != null ? "°" : " mm"); } };
+  host.onchange = (e) => {
+    const r = e.target; if (r.type !== "range") return;
+    if (r.dataset.pitch != null) return apply({ roof: { pitch: +r.value } });
+    if (r.dataset.oh != null) return apply({ roof: { overhang: +r.value } });
+    if (r.dataset.thick) { const m = get(); set(applyBuild(m, { ins: { ...(m.build?.ins || {}), [r.dataset.thick]: +r.value } })); after(); paint(); }
+  };
+  paint();
+  return { paint };
+}

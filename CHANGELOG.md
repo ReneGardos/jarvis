@@ -1,5 +1,18 @@
 # Changelog
 
+## Design-fanen: design huset med ét tryk (app v164)
+
+- **Ny fane "Design"** (erstatter Konstruktion) med en levende facade øverst, U-værdier, pris og advarsler.
+- **Stilpakker:** murermestervilla, funkis, nordisk træhus, bæredygtigt, sommerhus, moderne tegl og landhus med stråtag – sætter tag, facade, vinduer, døre, opbygning og isolering på én gang.
+- **Tag:** fladt, ensidigt, saddel og valm med hældning og udhæng; 11 tagdækninger (tegl, beton, fibercement, skifer, zink, stål, strå, tagpap, sedum, solceller) med tjek af hældning.
+- **Facade og vægge:** 16 facader (tegl i 5 farver, puds, vandskuret, træ lodret/vandret/brændt, fibercement, zink, corten, skifer); nye vægtyper (betonsandwich, CLT/massivtræ) og indervægge.
+- **Isolering:** 8 materialer (mineraluld, stenuld, glasuld 32, EPS, PIR, træfiber, papiruld, hamp) med λ og CO₂; tykkelse pr. bygningsdel – U-værdien følger med.
+- **Vinduer og døre:** 9 vinduestyper (1/2/3-fag, dannebrog, sprosser, tophængt, fast, gulv-til-loft, vinduesbånd), ramme, farve og glas; 6 dørtyper. Typen kan også sættes pr. vindue/dør i planen.
+- **Gulv:** også terrændæk med gulvvarme og klinker.
+- Facadetegninger og 3D viser de valgte materialer, farver, sprosser og poster.
+- **Plan (BricsCAD-kommandoer):** Parallel (O), Kopiér (CO), Række (AR 4x600), Drej (RO), Spejl (MI), Del i to (BR), Saml (J) og Forlæng (EX) – i egenskabspanelet og på kommandolinjen.
+- Appen tjekker nu for ny version, hver gang den kommer frem igen.
+
 ## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
 
 - **Plan (som i BricsCAD):** modullinjer 1-2-3 / A-B-C, dør- og vinduesmærker (V1, D1 …), lag-menu med farver, signatur for eksisterende/ny. Tegningsarket har rumstempler (nr., areal, rumhøjde), dør- og vinduesliste og signaturforklaring; nye vægge er røde.

@@ -1684,7 +1684,12 @@ document.addEventListener("click", (e) => {
   try {
     if ("serviceWorker" in navigator && !PREVIEW) {
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update()?.catch?.(() => {}); } catch {} }).catch(() => {});
+      navigator.serviceWorker.register("sw.js").then((reg) => {
+        try { reg.update()?.catch?.(() => {}); } catch {}
+        // Tjek for ny version hver gang appen kommer frem igen (en installeret app på telefonen genstarter sjældent)
+        let lastCheck = Date.now();
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); try { reg.update()?.catch?.(() => {}); } catch {} } });
+      }).catch(() => {});
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
