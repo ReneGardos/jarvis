@@ -8,13 +8,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.models import Approval, CustomAgent, Job, User
 from app.db.session import get_db
 from app.orchestration import learn, service
 from app.services import company as C
 
-router = APIRouter(prefix="/api/company", tags=["company"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/company", tags=["company"], dependencies=[Depends(require_feature("agents"))])
 
 
 @router.get("/catalog")

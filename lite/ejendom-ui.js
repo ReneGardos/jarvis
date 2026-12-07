@@ -1,0 +1,202 @@
+// Ejendomsmappe i Bolig-siden: skriv en adresse → matrikel, BBR, planer, byggeret, jord/støj/forurening, salg,
+// annoncer og dokumenter (lokalplan-PDF, jordforureningsattest, kloak/byggesager …). Herfra bygges huset i Tegning,
+// og en tilbygning planlægges med materialer, pris og opførelse.
+import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
+import { api, isConnected } from "./account.js";
+import { addExtension, houseFromDossier } from "./ejendom.js";
+import { archiveCardHTML, caseFolderCardHTML, modelFor, wireArchive, wireCaseFolder } from "./case-ui.js";
+
+const kr = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK") + " kr");
+const n0 = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK"));
+const goto = (t) => dispatchEvent(new CustomEvent("jarvis:go", { detail: t }));
+const FLAG = { advarsel: "⚠️", mulighed: "💡", info: "ℹ️" };
+const DOC_ICON = { plan: "📄", miljø: "🌱", register: "🗂️", tegninger: "📐", jura: "⚖️", salg: "🏷️", kort: "🗺️" };
+
+/** Grundens omrids og husets placering som lille SVG (UTM-koordinater, nord op). Ren funktion. */
+export function plotSVG(d) {
+  const ring = d.matrikel?.omrids;
+  if (!ring?.length) return "";
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0 || 1, h = y1 - y0 || 1, pad = Math.max(w, h) * 0.08;
+  const pts = ring.map((p) => `${(p[0] - x0).toFixed(1)},${(y1 - p[1]).toFixed(1)}`).join(" ");
+  const ax = d.adresse?.x, ay = d.adresse?.y, dot = ax && ay ? `<circle cx="${(ax - x0).toFixed(1)}" cy="${(y1 - ay).toFixed(1)}" r="${(Math.max(w, h) * 0.02).toFixed(1)}" fill="#e0574f"/>` : "";
+  const fs = (Math.max(w, h) * 0.05).toFixed(1);
+  return `<svg class="ej-plot" viewBox="${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}" role="img" aria-label="Grundens omrids"><polygon points="${pts}" fill="rgba(82,194,232,.15)" stroke="#52c2e8" stroke-width="${(Math.max(w, h) * 0.008).toFixed(2)}"/>${dot}
+    <text x="${(w / 2).toFixed(1)}" y="${(h + pad * 0.8).toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="currentColor">${n0(w)} × ${n0(h)} m · ${n0(d.matrikel.omrids_areal)} m²</text><text x="${(w + pad * 0.5).toFixed(1)}" y="${(-pad * 0.2).toFixed(1)}" font-size="${fs}" fill="currentColor" text-anchor="end">N↑</text></svg>`;
+}
+
+/** Luftfoto med omrids ovenpå (SVG i billedets pixels). Ren funktion. */
+export function airOverlay(d, air, draft = null) {
+  const [x0, y0, x1, y1] = air.bbox, S = air.size || 768;
+  const px = ([x, y]) => `${(((x - x0) / (x1 - x0)) * S).toFixed(1)},${(((y1 - y) / (y1 - y0)) * S).toFixed(1)}`;
+  const poly = (ring, cls) => `<polygon class="${cls}" points="${ring.map(px).join(" ")}"/>`;
+  let out = "";
+  if (d.matrikel?.omrids?.length) out += poly(d.matrikel.omrids, "ej-o-grund");
+  const hus = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
+  if (hus) out += poly(hus, "ej-o-hus") + label(hus, "1", px);
+  (d.fodaftryk?.udhuse || []).forEach((u, i) => { out += poly(u.ring, "ej-o-udhus") + label(u.ring, String(i + 2), px); });
+  if (draft?.length) out += `<polyline class="ej-o-draft" points="${draft.map(px).join(" ")}"/>` + draft.map((p) => `<circle class="ej-o-pt" cx="${px(p).split(",")[0]}" cy="${px(p).split(",")[1]}" r="7"/>`).join("");
+  return `<svg viewBox="0 0 ${S} ${S}" class="ej-o" preserveAspectRatio="none">${out}</svg>`;
+}
+const label = (ring, t, px) => { const c = [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length], [x, y] = px(c).split(","); return `<g class="ej-o-lbl"><circle cx="${x}" cy="${y}" r="15"/><text x="${x}" y="${+y + 6}" text-anchor="middle">${t}</text></g>`; };
+
+const ROOF_DK = { saddeltag: "Saddeltag", valm: "Valmtag", valmtag: "Valmtag", fladt: "Fladt tag", ensidigt: "Ensidigt tag" };
+export function aiHTML(a) {
+  const t = a.tag || {}, g = a.grund || {}, yes = (v) => (v ? "ja" : "nej");
+  return `<div class="ej-ai"><b>AI-analyse af luftfotoet</b><table class="ej-kv">
+    ${t.type ? `<tr><th>Tag</th><td>${esc(ROOF_DK[String(t.type).toLowerCase()] || t.type)}${t.haeldning ? `, ca. ${esc(String(t.haeldning))}°` : ""}${t.materiale ? `, ${esc(t.materiale)}` : ""}${t.ryg ? ` – rygning på ${esc(t.ryg)}` : ""}</td></tr>` : ""}
+    ${(a.bygninger || []).map((b) => `<tr><th>Bygning ${esc(String(b.nr ?? ""))}</th><td>${esc(b.type || "")}${b.note ? ` – ${esc(b.note)}` : ""}</td></tr>`).join("")}
+    ${Object.keys(g).length ? `<tr><th>Grunden</th><td>${[g.terrasse != null && "terrasse: " + yes(g.terrasse), g.pool != null && "pool: " + yes(g.pool), g.solceller != null && "solceller: " + yes(g.solceller), g.traeer && "træer: " + g.traeer, g.indkoersel && "indkørsel: " + g.indkoersel, g.fri_have_m2 && "fri have ca. " + g.fri_have_m2 + " m²"].filter(Boolean).map(esc).join(" · ")}</td></tr>` : ""}
+    ${a.tilbygning?.bedste_side ? `<tr><th>Tilbygning</th><td>Bedst mod <b>${esc(a.tilbygning.bedste_side)}</b>${a.tilbygning.begrundelse ? ` – ${esc(a.tilbygning.begrundelse)}` : ""}</td></tr>` : ""}
+    ${(a.noter || []).length ? `<tr><th>Noter</th><td>${a.noter.map(esc).join("<br>")}</td></tr>` : ""}</table>
+    <p class="muted" style="font-size:11.5px;margin:4px 0 0">Vurderet af AI ud fra billedet – tag og mål bør tjekkes på stedet.</p></div>`;
+}
+
+export const AIR_PROMPT = `Du er bygningskonstruktør og analyserer et lodret luftfoto (ortofoto) af en dansk ejendom. Nord er op. Billedet er {S}×{S} pixels og dækker {M}×{M} meter ({R} m pr. pixel).
+Bygningerne er markeret med nummererede omrids: 1 = huset (blå), 2, 3 … = andre bygninger (grå). Den røde stiplede linje er skellet.
+Svar KUN med JSON:
+{"tag":{"type":"saddeltag|valm|fladt|ensidigt","haeldning":grader,"ryg":"langs|tværs","materiale":"fx røde tegl, sort eternit, tagpap","solceller":true/false},
+ "bygninger":[{"nr":1,"type":"hus|garage|carport|udhus|drivhus|anneks|overdækning","note":"kort"}],
+ "grund":{"terrasse":true/false,"pool":true/false,"solceller":true/false,"traeer":"få|nogle|mange","indkoersel":"fx grus mod vest","fri_have_m2":tal},
+ "tilbygning":{"bedste_side":"syd|nord|øst|vest","begrundelse":"plads, sol, afstand til skel"},
+ "omrids_px":[[x,y],…] (KUN hvis der ikke er et blåt omrids: husets hjørner i pixels, med uret),
+ "noter":["maks 4 korte observationer – fx tilbygninger, skure der ikke står i BBR, skygge fra træer"]}
+"ryg":"langs" betyder at rygningen løber langs husets længste side.`;
+
+/** HTML for hele mappen. Ren funktion (ingen DOM-afhængigheder). */
+export function dossierHTML(d) {
+  const b = d.bygninger || [], mat = d.matrikel, br = d.byggeret || {}, g = d.geo, s = d.salg || {}, adr = s.adresse;
+  const row = (k, v) => (v == null || v === "" ? "" : `<tr><th>${k}</th><td>${v}</td></tr>`);
+  const plan = d.plan || {};
+  const flags = (d.vurdering || []).map((v) => `<li class="ej-${v.type}">${FLAG[v.type] || "•"} ${esc(v.tekst)}</li>`).join("");
+  const fejl = Object.entries(d.fejl || {});
+  const byg = b.length ? `<table class="ej-tab"><thead><tr><th>Bygning</th><th class="n">Opført</th><th class="n">Bolig m²</th><th class="n">Bebygget</th><th>Tag / væg</th><th>Varme</th></tr></thead><tbody>
+      ${b.map((x) => `<tr><td>${esc(x.anvendelse)}${x.asbest ? " ⚠️" : ""}</td><td class="n">${x.opfoert || "–"}${x.ombygget ? ` (omb. ${x.ombygget})` : ""}</td><td class="n">${n0(x.bolig_m2)}</td><td class="n">${n0(x.bebygget_m2)}</td><td>${esc([x.tag, x.ydervaeg].filter(Boolean).join(" / ") || "–")}</td><td>${esc([x.varme, x.braendsel].filter(Boolean).join(", ") || "–")}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="muted" style="font-size:12.5px">BBR-bygninger kræver Datafordeler-nøglen (Konto → Nøgler).${adr?.boligareal ? ` Boligsiden: ${n0(adr.boligareal)} m² bolig, opført ${adr.byggeaar || "?"}.` : ""}</p>`;
+  const handler = adr?.handler?.length ? `<table class="ej-tab"><thead><tr><th>Dato</th><th>Type</th><th class="n">Pris</th></tr></thead><tbody>${adr.handler.map((h) => `<tr><td>${esc(h.dato || "–")}</td><td>${esc(h.type || "")}</td><td class="n">${kr(h.pris)}</td></tr>`).join("")}</tbody></table>` : "";
+  const m = s.marked || {};
+  const naboer = (s.handler || []).slice(0, 12);
+  const annoncer = (s.annoncer || []).slice(0, 8);
+  return `<div class="ej-head"><div><b>${esc(d.adresse?.adresse || "")}</b><div class="muted" style="font-size:12px">${esc([d.adresse?.kommune && d.adresse.kommune + " Kommune", mat?.matrikelnr && `matr. ${mat.matrikelnr}${mat.ejerlav ? ", " + mat.ejerlav : ""}`, mat?.bfe && "BFE " + mat.bfe].filter(Boolean).join(" · "))}</div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-ej="house" type="button">📐 Byg huset i Tegning</button><button class="btn sub sm" data-ej="annex" type="button">➕ Planlæg tilbygning</button><button class="btn ghost sm" data-ej="json" type="button">⬇ Data</button></div></div>
+    ${flags ? `<ul class="ej-flags">${flags}</ul>` : ""}
+    <section class="card ej-air"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><h4 class="grow" style="margin:0">Luftfoto og bygninger</h4>
+        <button class="btn sub sm" data-air="ai" type="button">🤖 Analysér med AI</button><button class="btn ghost sm" data-air="draw" type="button">✏️ Tegn omrids</button></div>
+      <p class="muted" style="font-size:12px;margin:4px 0 8px">${d.fodaftryk?.hus ? `Fundet: huset (${n0(d.fodaftryk.hus.areal)} m²)${d.fodaftryk.udhuse?.length ? " og " + d.fodaftryk.udhuse.map((u) => `${esc(u.type)} (${n0(u.areal)} m²)`).join(", ") : ""} – bruges til husets form i Tegning.` : "Ingen bygningsomrids i kortdata – tryk Tegn omrids og sæt husets hjørner på billedet, eller lad AI'en prøve."}</p>
+      <div class="ej-airbox" id="ejAir"><div class="muted" style="padding:20px">Henter luftfoto …</div></div>
+      <div id="ejAirAI">${d.luftfotoAI ? aiHTML(d.luftfotoAI) : ""}</div></section>
+    ${archiveCardHTML(d)}
+    ${caseFolderCardHTML()}
+    <div class="ej-grid">
+      <section class="card"><h4>Grund og byggeret</h4>${plotSVG(d)}<table class="ej-kv">
+        ${row("Grundareal", mat?.grundareal ? n0(mat.grundareal) + " m²" : adr?.grundareal ? n0(adr.grundareal) + " m² (Boligsiden)" : null)}
+        ${row("Anvendelse", esc(plan.anvendelse || ""))}${row("Lokalplan", plan.lokalplan ? `<a href="${esc(plan.lokalplan.link || "#")}" target="_blank" rel="noopener">${esc((plan.lokalplan.nr || "") + " " + (plan.lokalplan.navn || ""))}</a>` : "Ingen fundet")}
+        ${row("Bebyggelsesprocent", br.bebygpct != null ? `${br.bebygpct} % (${esc(br.kilde || "")})` : null)}${row("Må bygges i alt", br.maks_etageareal != null ? n0(br.maks_etageareal) + " m² etageareal" : null)}
+        ${row("Ledig byggeret", br.rest_m2 != null ? `<b>${n0(br.rest_m2)} m²</b>` : null)}</table></section>
+      <section class="card"><h4>Jord, støj og miljø</h4>${g ? `<table class="ej-kv">${row("Jordart", esc(g.jordart || "Ukendt"))}${row("Fundering", g.jord ? esc(g.jord.tekst) : null)}
+        ${row("Vejstøj", g.stoej_db ? `${g.stoej_db} dB (Lden)${g.stoej_db >= 58 ? " ⚠️" : ""}` : "Under 55 dB / ikke kortlagt")}
+        ${row("Jordforurening", g.forurening?.length ? g.forurening.map((f) => `${esc(f.niveau)}: ${esc(f.navn || f.nr || "")}`).join("<br>") : "Ikke kortlagt ✓")}</table>` : `<p class="muted">Geodata kunne ikke hentes.</p>`}</section>
+    </div>
+    <section class="card"><h4>Bygninger (BBR)</h4>${byg}</section>
+    <section class="card"><h4>Salg og marked</h4>
+      ${adr?.til_salg ? `<p>🏷️ <b>Til salg nu</b>: ${kr(adr.til_salg.pris)}${adr.til_salg.url ? ` · <a href="${esc(adr.til_salg.url)}" target="_blank" rel="noopener">Se salgsopstillingen</a>` : ""}</p>` : ""}
+      ${handler ? `<p style="margin:6px 0 2px"><b>Handler på adressen</b></p>${handler}` : ""}
+      ${m.median_kvm_pris ? `<p style="margin:10px 0 2px"><b>Området (${esc(d.adresse?.postnr || "")})</b>: median ${n0(m.median_kvm_pris)} kr/m² · ${m.antal} handler${adr?.boligareal ? ` · ca. ${kr(m.median_kvm_pris * adr.boligareal)} for ${n0(adr.boligareal)} m²` : ""}</p>` : ""}
+      ${naboer.length ? `<details><summary>Seneste salg i området (${s.handler.length})</summary><table class="ej-tab"><tbody>${naboer.map((h) => `<tr><td>${esc(h.adresse || "")}</td><td>${esc(h.dato || "")}</td><td class="n">${kr(h.pris)}</td><td class="n">${h.kvm_pris ? n0(h.kvm_pris) + " kr/m²" : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}
+      ${annoncer.length ? `<details><summary>Til salg i området (${s.annoncer.length})</summary><table class="ej-tab"><tbody>${annoncer.map((a) => `<tr><td>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.adresse || "Bolig")}</a>` : esc(a.adresse || "")}</td><td class="n">${kr(a.pris)}</td><td class="n">${a.boligareal ? n0(a.boligareal) + " m²" : ""}</td></tr>`).join("")}</tbody></table></details>` : ""}
+      ${!adr && !naboer.length ? `<p class="muted" style="font-size:12.5px">Boligsiden svarede ikke – brug linket under Dokumenter.</p>` : ""}</section>
+    <section class="card"><h4>Dokumenter og registre</h4><ul class="ej-docs">${(d.dokumenter || []).map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${DOC_ICON[x.type] || "📄"} ${esc(x.titel)}</a><span class="muted">${esc(x.hvad || "")}</span></li>`).join("")}</ul>
+      <p class="muted" style="font-size:12px">Kloaktegninger og gamle byggetegninger ligger i kommunens byggesagsarkiv (ofte Weblager) – nogle kommuner kræver, at du bestiller dem. LER viser ledninger i jorden.</p></section>
+    <p class="muted" style="font-size:11.5px">Kilder: ${esc((d.kilder || []).join(", "))}. Hentet ${esc((d.hentet || "").slice(0, 16).replace("T", " "))}.${fejl.length ? ` Ikke hentet: ${fejl.map(([k, v]) => `${esc(k)} (${esc(v.slice(0, 80))})`).join("; ")}.` : ""}</p>`;
+}
+
+export function mountDossier(host) {
+  const st = (state.settings.ejendom ||= {});
+  host.innerHTML = `<div class="card ej-card"><h3 style="margin-top:0">Ejendomsmappe</h3>
+    <p class="muted" style="font-size:12.5px;margin-top:0">Skriv en adresse – Jarvis samler matrikel, BBR, lokalplan og byggeret, jordart, støj, jordforurening, salg og annoncer samt links til lokalplan, attester, kloak- og byggesagstegninger. Derefter kan huset bygges i Tegning, og du kan planlægge en tilbygning.</p>
+    <form class="row" id="ejForm" style="gap:6px" autocomplete="off"><input id="ejAdr" class="grow" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(st.adresse || "")}"/><button class="btn sm" id="ejGo" type="submit">Hent alt</button></form>
+    ${(st.hist || []).length ? `<div class="ej-recent" aria-label="Seneste adresser">${st.hist.map((h) => `<button type="button" data-ejh="${esc(h)}">🕘 ${esc(h.split(",")[0])}</button>`).join("")}</div>` : ""}
+    <div id="ejOut" style="margin-top:10px"></div></div>`;
+  host.querySelectorAll("[data-ejh]").forEach((b) => (b.onclick = () => { $("#ejAdr").value = b.dataset.ejh; if (st.last?.adresse?.adresse && st.adresse === b.dataset.ejh) show(st.last); else $("#ejForm").requestSubmit(); }));
+  // Åbnet fra "Mine ejendomme": slå adressen op med det samme
+  if (st.autoGo && st.adresse) { st.autoGo = false; setTimeout(() => $("#ejForm")?.requestSubmit(), 0); }
+  const out = $("#ejOut");
+  const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); wireArchive(out, d); wireCaseFolder(out, () => ({ d, m: modelFor(d) })); };
+  let air = null, draft = null;
+  const paintAir = (d) => { const box = $("#ejAir"); if (!box || !air) return; box.innerHTML = `<img src="${air.data}" alt="Luftfoto af grunden">${airOverlay(d, air, draft)}<span class="ej-air-src">${esc(air.kilde)}</span>`; };
+  const loadAir = async (d) => {
+    const box = $("#ejAir"); if (!box) return;
+    if (!isConnected() || !d.adresse?.x) { box.innerHTML = `<p class="muted" style="padding:12px">Log ind for at hente luftfoto.</p>`; return; }
+    try { air = d._air && d._air.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); paintAir(d); }
+    catch (e) { box.innerHTML = `<p class="muted" style="padding:12px">⚠️ Luftfoto: ${esc(e.message)}</p>`; }
+  };
+  const persist = (d) => { st.last = d; save("settings"); };
+  const analyse = async (d, btn) => {
+    if (!air) return toast("Luftfotoet er ikke hentet endnu");
+    if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
+    btn.disabled = true; btn.textContent = "Analyserer…";
+    try {
+      // Billede + omrids brændt ind, så AI'en ved hvilken bygning der er hvilken
+      const S = air.size || 768, c = document.createElement("canvas"); c.width = S; c.height = S; const ctx = c.getContext("2d");
+      const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = air.data; }); ctx.drawImage(im, 0, 0, S, S);
+      const svg = airOverlay(d, air).replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" `).replace(/class="ej-o-hus"/g, 'fill="none" stroke="#2aa7ff" stroke-width="3"').replace(/class="ej-o-udhus"/g, 'fill="none" stroke="#dddddd" stroke-width="3"').replace(/class="ej-o-grund"/g, 'fill="none" stroke="#ff3b30" stroke-width="2" stroke-dasharray="10 6"').replace(/<g class="ej-o-lbl">/g, '<g fill="#fff" font-size="18" font-weight="700" font-family="sans-serif">').replace(/<circle cx="([\d.]+)" cy="([\d.]+)" r="15"\/>/g, '<circle cx="$1" cy="$2" r="15" fill="#0b5cab"/>');
+      const ov = new Image(); await new Promise((ok, no) => { ov.onload = ok; ov.onerror = no; ov.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); }); ctx.drawImage(ov, 0, 0);
+      const M = Math.round(air.bbox[2] - air.bbox[0]);
+      const sys = AIR_PROMPT.replace(/\{S\}/g, S).replace(/\{M\}/g, M).replace("{R}", String(air.m_pr_px).replace(".", ","));
+      const ctxTxt = `Adresse: ${d.adresse?.adresse || ""}. BBR: ${(d.bygninger || []).map((b) => `${b.anvendelse} ${b.bebygget_m2 || "?"} m² (tag: ${b.tag || "?"})`).join("; ") || "ukendt"}.`;
+      const raw = await generate([{ role: "system", content: sys }, { role: "user", content: [{ type: "text", text: ctxTxt }, { type: "image_url", image_url: { url: c.toDataURL("image/jpeg", 0.88) } }] }], { temperature: 0.2, max_tokens: 1500 });
+      const a = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+      if (!a.tag && !a.bygninger) throw new Error("AI'en gav ikke et brugbart svar – prøv igen");
+      const hasRing = d.omrids_manuelt?.length >= 3 || d.fodaftryk?.hus?.ring;
+      if (!hasRing && Array.isArray(a.omrids_px) && a.omrids_px.length >= 4) {
+        const [x0, , x1, y1] = air.bbox, k = (x1 - x0) / S;
+        d.omrids_manuelt = a.omrids_px.map(([px, py]) => [x0 + px * k, y1 - py * k]); d.omrids_kilde = "AI";
+        toast("AI'en har tegnet husets omrids – tjek det på billedet");
+      }
+      delete a.omrids_px; d.luftfotoAI = a; persist(d);
+      $("#ejAirAI").innerHTML = aiHTML(a); paintAir(d);
+    } catch (e) { toast("⚠️ " + e.message); } finally { btn.disabled = false; btn.textContent = "🤖 Analysér med AI"; }
+  };
+  const drawMode = (d, btn) => {
+    const box = $("#ejAir"); if (!air || !box) return toast("Luftfotoet er ikke hentet endnu");
+    if (draft) { // færdig
+      if (draft.length >= 3) { d.omrids_manuelt = draft; d.omrids_kilde = "manuelt"; persist(d); toast("Omrids gemt – bruges når du bygger huset"); }
+      draft = null; box.classList.remove("drawing"); btn.textContent = "✏️ Tegn omrids"; paintAir(d); box.onclick = null; return;
+    }
+    draft = []; box.classList.add("drawing"); btn.textContent = "✓ Færdig"; toast("Tryk på husets hjørner én efter én – tryk Færdig bagefter");
+    box.onclick = (e) => {
+      const r = box.getBoundingClientRect(), [x0, y0, x1, y1] = air.bbox;
+      draft.push([x0 + ((e.clientX - r.left) / r.width) * (x1 - x0), y1 - ((e.clientY - r.top) / r.height) * (y1 - y0)]); paintAir(d);
+    };
+  };
+  const bind = (d) => {
+    out.querySelector('[data-ej="house"]').onclick = () => toCad(d, false);
+    out.querySelector('[data-ej="annex"]').onclick = () => toCad(d, true);
+    out.querySelector('[data-air="ai"]').onclick = (e) => analyse(d, e.currentTarget);
+    out.querySelector('[data-air="draw"]').onclick = (e) => drawMode(d, e.currentTarget);
+    out.querySelector('[data-ej="json"]').onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" })); a.download = "ejendomsmappe.json"; a.click(); };
+  };
+  const toCad = (d, annex) => {
+    try {
+      let { model, notes } = houseFromDossier(d);
+      if (annex) {
+        const rest = d.byggeret?.rest_m2, area = rest != null ? Math.max(10, Math.min(30, rest)) : 20, depth = 4000;
+        model = addExtension(model, { side: model.site?.annexSide || "S", width: Math.round((area / 4) * 10) * 100, depth, roof: "flat" }).model;
+      }
+      state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.cadPane = annex ? "tilbyg" : "3d"; save("settings");
+      toast(notes[0].slice(0, 120)); goto("tegning");
+    } catch (e) { toast("⚠️ " + e.message); }
+  };
+  if (st.last && st.last.adresse?.adresse) show(st.last);
+  $("#ejForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const a = $("#ejAdr").value.trim(); if (a.length < 4) return toast("Skriv en adresse");
+    if (!isConnected()) return toast("Log ind under Konto for at hente offentlige data");
+    const btn = $("#ejGo"); btn.disabled = true; btn.textContent = "Henter…";
+    out.innerHTML = `<p class="muted">Henter matrikel, BBR, planer, geodata, salg og dokumenter …</p>`;
+    try {
+      const d = await api(`/api/property/dossier?adresse=${encodeURIComponent(a)}`);
+      st.adresse = a; st.last = d; st.hist = [a, ...(st.hist || []).filter((x) => x.toLowerCase() !== a.toLowerCase())].slice(0, 6); save("settings"); show(d);
+    } catch (err) { out.innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { btn.disabled = false; btn.textContent = "Hent alt"; }
+  };
+}

@@ -45,3 +45,16 @@ def test_normalize_og_beskrivelse():
 def test_hjaelpe_scriptet_er_gyldig_python():
     compile(C.HELPER_CODE, "jarvis_pc.py", "exec")
     assert "connect_over_cdp" in C.HELPER_CODE and "9222" in C.CHROME_CMD
+
+
+def test_arkiv_goal_and_hent_action():
+    from app.services import cloudpc as C
+    g = C.arkiv_goal("Skovvej 4, 8800 Viborg", "Viborg")
+    assert "Skovvej 4" in g and "Viborg Kommune" in g and '"hent"' in g
+    assert "weblager.dk" in C.arkiv_goal("Vej 1", "", "https://weblager.dk/x")
+    a = C.normalize({"handling": "hent", "url": "weblager.dk/doc.pdf"})
+    assert a["handling"] == "hent" and a["url"].startswith("https://")
+    assert C.assess(a, {})[0] == "ok"
+    assert C.assess({"handling": "hent", "url": "ftp:x"}, {})[0] == "deny"
+    assert "henter filen" in C.describe(a, {})
+    assert "fitz" in C.PAGES_CODE and "/home/user/arkiv" in C.HELPER_CODE

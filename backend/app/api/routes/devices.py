@@ -14,14 +14,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.models import Device, DeviceAction, User
 from app.db.session import SessionLocal, get_db
 from app.db.tenant import system_session, user_session
 from app.services import devices as dv
 
 router = APIRouter(prefix="/api", tags=["devices"])
-USER = [Depends(current_user)]
+USER = [Depends(require_feature("computer"))]
 
 
 def _dev(d: Device) -> dict:
@@ -77,7 +77,7 @@ class ActionIn(BaseModel):
 
 
 @router.post("/devices/{did}/actions", dependencies=USER)
-async def run_action(did: int, body: ActionIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def run_action(did: int, body: ActionIn, user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
     """Du trykker selv på knappen i appen = du har godkendt. Shell bekræftes stadig på computeren."""
     d = await db.get(Device, did)
     if not d or d.status != "active":
@@ -89,7 +89,18 @@ async def run_action(did: int, body: ActionIn, user: User = Depends(current_user
     if not body.wait:
         return dv.action_dict(a)
     done = await dv.wait_for(user.id, a.id, 25)
-    return dv.action_dict(done or a)
+    out = dv.action_dict(done or a)
+    if done is not None and done.action == "speak_audio" and (done.result or {}).get("audio"):
+        await forget_audio(user.id, done.id)     # lyden er afleveret – den skal ikke ligge i databasen
+    return out
+
+
+async def forget_audio(user_id: int, aid: int) -> None:
+    async with user_session(SessionLocal, user_id) as s:
+        x = await s.get(DeviceAction, aid)
+        if x is not None and (x.result or {}).get("audio"):
+            x.result = {k: v for k, v in x.result.items() if k != "audio"} | {"audio_sent": True}
+            await s.commit()
 
 
 @router.get("/devices/{did}/actions", dependencies=USER)
@@ -100,11 +111,14 @@ async def action_log(did: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/device-actions/{aid}", dependencies=USER)
-async def get_action(aid: int, db: AsyncSession = Depends(get_db)):
+async def get_action(aid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     a = await db.get(DeviceAction, aid)
     if not a:
         raise HTTPException(404, "Handlingen findes ikke")
-    return dv.action_dict(a)
+    out = dv.action_dict(a)
+    if a.action == "speak_audio" and (a.result or {}).get("audio"):
+        await forget_audio(user.id, a.id)
+    return out
 
 
 # ------------------------------------------------------------------ computeren

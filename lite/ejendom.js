@@ -1,0 +1,254 @@
+// Ejendom → CAD: byg det eksisterende hus ud fra BBR (areal, etager, tag, ydervæg, opførelsesår), tegn en tilbygning
+// på en valgt facade og lav en opførelsesplan med faser, timer, materialer og pris. Rene funktioner (testes i node).
+import { normalizeProgram, programToModel, ROOM_TYPES, roomType } from "./plan.js";
+import { applyBuild, layersOf, thicknessOf, DEFAULT_BUILD } from "./cad-build.js";
+import { fitModel, frameOf, insetRect, orthogonalize, rectangles, rectWalls, wallsFromPolygon } from "./footprint.js";
+import { bounds, wallGeom } from "./cad.js";
+
+const r100 = (v) => Math.round(v / 100) * 100;
+
+/** Typisk isolering i mm efter opførelsesår (BR61, BR77, BR95, BR08, BR10/BR15/BR18) – et kvalificeret gæt. */
+export function insulationByYear(year) {
+  const y = +year || 1975;
+  if (y < 1961) return { ext: 50, roof: 50, floor: 50, note: "Huse fra før 1961 har ofte uisoleret hulmur og meget lidt loftisolering – tjek med et hul i muren og på loftet." };
+  if (y < 1979) return { ext: 75, roof: 100, floor: 75, note: "BR61/BR77-niveau: typisk 75 mm i hulmuren og 100 mm på loftet." };
+  if (y < 1998) return { ext: 100, roof: 150, floor: 100, note: "BR77/BR82-niveau: typisk 100 mm i væggen og 150 mm på loftet." };
+  if (y < 2008) return { ext: 125, roof: 200, floor: 150, note: "BR95-niveau: typisk 125 mm i væggen og 200 mm på loftet." };
+  if (y < 2015) return { ext: 150, roof: 250, floor: 250, note: "BR08/BR10-niveau." };
+  return { ext: 190, roof: 300, floor: 300, note: "BR15/BR18-niveau." };
+}
+
+const ROOF = (tag = "", year = 1975) => {
+  const t = String(tag).toLowerCase();
+  if (/fladt|built/.test(t)) return { type: "flat" };
+  if (/tagpap/.test(t)) return { type: "mono", pitch: 12 };
+  if (/tegl/.test(t)) return { type: "gable", pitch: 40 };
+  if (/beton/.test(t)) return { type: "gable", pitch: 30 };
+  if (/strå/.test(t)) return { type: "gable", pitch: 50 };
+  if (/fibercement|eternit/.test(t)) return { type: "gable", pitch: year < 1985 ? 20 : 25 };
+  return { type: "gable", pitch: 25 };
+};
+const WALL = (v = "") => (/træ|bindingsværk/i.test(v) ? "traeskelet" : /letbeton|beton|pudset/i.test(v) ? "letbeton" : "hulmur");
+
+/**
+ * Det eksisterende hus som CAD-model ud fra ejendomsmappen. Grundplanen er et kvalificeret gæt (BBR har areal, ikke
+ * omrids): et rektangel i forholdet ca. 1,7:1 og et rumprogram ud fra boligareal og antal værelser.
+ */
+export function houseFromDossier(d) {
+  const b = (d.bygninger || []).find((x) => (x.bolig_m2 || 0) > 0) || d.bygninger?.[0] || {};
+  const bs = d.salg?.adresse || {};
+  const etager = Math.max(1, Math.round(b.etager || 1));
+  const bolig = b.bolig_m2 || bs.boligareal || 130;
+  const foot = b.bebygget_m2 || bolig / etager;
+  const year = b.opfoert || bs.byggeaar || 1975;
+  const W = Math.max(6, Math.round(Math.sqrt(foot * 1.7) * 10) / 10), D = Math.max(5, Math.round((foot / W) * 10) / 10);
+  const rooms = Math.max(2, Math.round(bs.vaerelser || bolig / 26));
+  const rum = [{ navn: "Entré" }, { navn: year >= 2000 ? "Køkken-alrum" : "Køkken" }, { navn: "Stue" }, { navn: "Bad" }, { navn: "Soveværelse" }];
+  for (let i = 0; i < Math.max(0, rooms - 2); i++) rum.push({ navn: "Værelse" });
+  if (bolig / etager > 100) rum.push({ navn: "Bryggers" });
+  if (bolig / etager > 125) rum.push({ navn: "Toilet" });
+  const roof = ROOF(b.tag, year);
+  const build = { ext: WALL(b.ydervaeg), roof: roof.type === "flat" ? "fladt" : "koldtloft", floor: "terraen", ins: {} };
+  const ins = insulationByYear(year); build.ins = { ext: ins.ext, roof: ins.roof, floor: ins.floor };
+  // Omrids fra kortet (eller tegnet på luftfotoet) giver husets rigtige form
+  const ring = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
+  const fp = ring ? footprintPlan(ring, thicknessOf(layersOf({ ...DEFAULT_BUILD, ...build, ins: { ...DEFAULT_BUILD.ins, ...build.ins } }, "ext"))) : null;
+  const share = fp ? fp.mainArea / fp.totalArea : 1;
+  // Skalér rummene, så summen passer med BBR-arealet pr. etage (ca. 88 % netto – resten er vægge og gang)
+  const def = rum.map((r) => ROOM_TYPES[roomType(r.navn)]?.m2 || 12), k = (bolig / etager) * 0.88 * share / def.reduce((a, z) => a + z, 0);
+  rum.forEach((r, i) => { r.m2 = Math.max(3, Math.round(def[i] * k * 10) / 10); });
+  let m = programToModel(normalizeProgram({ navn: d.adresse?.adresse || "Eksisterende hus", rum, bredde: W, dybde: D, tag: roof.type, haeldning: roof.pitch || 25 }));
+  m = applyBuild(m, build);
+  m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
+  if (fp) m = applyFootprint(m, fp);
+  const notes = [
+    fp ? `Husets form er taget fra ${d.omrids_manuelt ? "dit omrids på luftfotoet" : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
+      : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
+    ins.note,
+    ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
+  ];
+  m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true };
+  m.site = { grund: d.matrikel?.grundareal || bs.grundareal || null, byggeret: d.byggeret || null, adresse: d.adresse?.adresse || "" };
+  if (fp) {
+    m.site.frame = { cx: fp.frame.cx, cy: fp.frame.cy, theta: fp.frame.theta, sx: fp.shift[0], sy: fp.shift[1] };
+    m.site.udhuse = (d.fodaftryk?.udhuse || []).map((u) => ({ type: u.type, areal: u.areal, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [x - fp.shift[0], y - fp.shift[1]]) }));
+    if (d.matrikel?.omrids?.length) m.site.grundPts = d.matrikel.omrids.map(fp.frame.fwd).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]);
+    if (m.site.udhuse.length) notes.push(`${m.site.udhuse.length} udhus/garage på grunden er tegnet med (${m.site.udhuse.map((u) => u.type).join(", ")}).`);
+  }
+  if (d.luftfotoAI) { const r = applyAerialAI(m, d.luftfotoAI); m = r.model; notes.push(...r.notes); }
+  return { model: m, notes };
+}
+
+const dk = (n) => (Math.round(n * 10) / 10).toString().replace(".", ",");
+
+/** Omrids (UTM) → retvinklet plan: ydermål, vægmidte, rektangler (hovedhus + fløje), transformation. Ren funktion. */
+export function footprintPlan(ring, t = 400) {
+  const frame = frameOf(ring), outer0 = orthogonalize(ring.map(frame.fwd));
+  const minX = Math.min(...outer0.map((p) => p[0])), minY = Math.min(...outer0.map((p) => p[1]));
+  const outer = outer0.map(([x, y]) => [x - minX, y - minY]), center = insetRect(outer, Math.round(t / 2));
+  const rects = rectangles(center), A = (r) => (r.x1 - r.x0) * (r.y1 - r.y0);
+  const polyA = Math.abs(outer.reduce((s, a, i) => { const b = outer[(i + 1) % outer.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  return { frame, shift: [minX, minY], outer, center, rects, mainArea: A(rects[0]), totalArea: polyA };
+}
+
+const onSeg = (w, x, y, tol = 60) => {
+  const g = wallGeom(w), d = (x - w.x1) * g.ux + (y - w.y1) * g.uy, off = Math.abs((x - w.x1) * g.nx + (y - w.y1) * g.ny);
+  return off < tol && d > -tol && d < g.len + tol ? d : null;
+};
+
+/** Læg en programmodel (rektangel) ind i husets rigtige form: ydervægge fra omridset, rum i hovedhuset, fløje som ekstra rum. */
+export function applyFootprint(m0, fp) {
+  const t = m0.walls.find((w) => w.type !== "int")?.thickness || 400, tInt = m0.walls.find((w) => w.type === "int")?.thickness || 100;
+  const main = fp.rects[0], fitted = fitModel(m0, main, bounds(m0));
+  const ext = wallsFromPolygon(fp.center, t);
+  // Flyt programmets vinduer og døre over på de rigtige ydervægge (hvor facaden stadig er ydervæg)
+  for (const w of fitted.walls.filter((x) => x.type !== "int")) {
+    const g = wallGeom(w);
+    for (const o of w.openings || []) {
+      const x = w.x1 + g.ux * o.pos, y = w.y1 + g.uy * o.pos;
+      const host = ext.find((e) => onSeg(e, x, y) != null);
+      if (host) host.openings.push({ ...o, pos: Math.round(onSeg(host, x, y)) });
+    }
+  }
+  const walls = [...ext, ...fitted.walls.filter((w) => w.type === "int")], labels = [...(fitted.labels || [])];
+  // Fløje: skillevæg med dør mod hovedhuset/de andre dele, vinduer i de nye facader og et rum-navn
+  fp.rects.slice(1).forEach((r, k) => {
+    for (const q of fp.rects.slice(0, k + 1)) {
+      const shared = (a0, a1, b0, b1) => [Math.max(a0, b0), Math.min(a1, b1)];
+      let seg = null;
+      if (r.x0 === q.x1 || r.x1 === q.x0) { const x = r.x0 === q.x1 ? r.x0 : r.x1, [y0, y1] = shared(r.y0, r.y1, q.y0, q.y1); if (y1 - y0 > 900) seg = { x1: x, y1: y0, x2: x, y2: y1 }; }
+      if (r.y0 === q.y1 || r.y1 === q.y0) { const y = r.y0 === q.y1 ? r.y0 : r.y1, [x0, x1] = shared(r.x0, r.x1, q.x0, q.x1); if (x1 - x0 > 900) seg = { x1: x0, y1: y, x2: x1, y2: y }; }
+      if (seg) { const L = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1); walls.push({ ...seg, thickness: tInt, type: "int", openings: [{ pos: Math.round(L / 2), width: L > 2600 ? 1600 : 900, height: 2100, sill: 0, type: "door", open: L > 2600 }] }); }
+    }
+    const a = ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6;
+    labels.push({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: a > 30 ? "Stue/alrum" : a > 14 ? "Værelse" : a > 6 ? "Bryggers" : "Depot" });
+  });
+  for (const w of ext) {
+    const L = wallGeom(w).len;
+    if (!w.openings.length && L > 2400) w.openings.push({ pos: Math.round(L / 2), width: L > 5000 ? 1800 : 1200, height: 1200, sill: 900, type: "window" });
+    w.openings.sort((a, b) => a.pos - b.pos);
+  }
+  const roofParts = fp.rects.map((r) => ({ ...r, ridgeAxis: r.x1 - r.x0 >= r.y1 - r.y0 ? "x" : "y" }));
+  return { ...fitted, walls, labels, roofParts: roofParts.length > 1 ? roofParts : undefined, roof: { ...m0.roof, ridgeAxis: roofParts[0].ridgeAxis } };
+}
+
+/** Taggrupper til 3D og print: én pr. bygningsdel (L-/T-huse) + evt. tilbygning. */
+export function roofGroups(m) {
+  const t = (m.walls || []).find((w) => w.type !== "int")?.thickness || 400;
+  const base = { units: "mm", wallHeight: m.wallHeight || 2600, slab: false, build: m.build };
+  const parts = m.roofParts?.length ? m.roofParts.map((r) => ({ ...base, roof: { ...(m.roof || {}), ridgeAxis: r.ridgeAxis }, walls: rectWalls(r, t) })) : [mainModel(m)];
+  const a = annexModel(m);
+  return a ? [...parts, a] : parts;
+}
+
+/** Resultatet af AI'ens luftfoto-analyse → tag, rygning og noter på modellen. */
+export function applyAerialAI(m0, ai = {}) {
+  const m = { ...m0 }, notes = [], tag = ai.tag || {};
+  const TYPES = { saddeltag: "gable", gable: "gable", valm: "hip", hip: "hip", valmtag: "hip", fladt: "flat", flat: "flat", ensidigt: "mono", mono: "mono", pulttag: "mono" };
+  const type = TYPES[String(tag.type || "").toLowerCase()];
+  if (type) {
+    const pitch = Math.max(type === "flat" ? 1 : 10, Math.min(60, +tag.haeldning || (type === "flat" ? 2 : 30)));
+    const b = bounds({ walls: (m.walls || []).filter((w) => w.type !== "int") }), longX = b.w >= b.d;
+    const ridgeAxis = tag.ryg === "tværs" ? (longX ? "y" : "x") : (longX ? "x" : "y");
+    m.roof = { ...(m.roof || {}), type, pitch, ridgeAxis: m.roofParts ? m.roof?.ridgeAxis : ridgeAxis, overhang: type === "flat" ? 300 : (m.roof?.overhang ?? 500) };
+    if (m.build) m.build = { ...m.build, roof: type === "flat" ? "fladt" : m.build.roof === "fladt" ? "koldtloft" : m.build.roof };
+    notes.push(`Taget ud fra luftfotoet: ${{ gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" }[type]}, ca. ${pitch}°${tag.materiale ? ", " + tag.materiale : ""}.`);
+  }
+  if (ai.tilbygning?.bedste_side) { const k = String(ai.tilbygning.bedste_side).toLowerCase(); const side = { syd: "S", nord: "N", øst: "E", vest: "W", s: "S", n: "N", e: "E", w: "W" }[k] || { s: "S", n: "N", ø: "E", v: "W" }[k[0]]; if (side) m.site = { ...(m.site || {}), annexSide: side }; }
+  m.site = { ...(m.site || {}), luftfoto: { grund: ai.grund || null, noter: ai.noter || [], tilbygning: ai.tilbygning || null } };
+  return { model: m, notes };
+}
+
+// ---------------- Tilbygning ----------------
+const isNew = (w) => w.phase === "ny";
+const extWalls = (m) => (m.walls || []).filter((w) => w.type !== "int" && !isNew(w));
+
+/**
+ * Tilbygning på en facade. side: "N"|"S"|"E"|"W" (syd = laveste y, som i facader og 3D). width/depth i mm, offset 0..1 langs facaden.
+ * Laver tre nye ydervægge (phase "ny"), en åbning i den eksisterende væg, vinduer efter 10 %-reglen og m.annex med tag.
+ */
+export function addExtension(m0, { side = "S", width = 4000, depth = 3500, offset = 0.5, roof = "flat", pitch = 15, opening = 1200, name = "Tilbygning" } = {}) {
+  let m = removeExtension(m0);
+  const ext = extWalls(m);
+  if (!ext.length) throw new Error("Tegn eller hent huset først");
+  const b = bounds({ walls: ext }), t = ext[0].thickness || 400, vert = side === "E" || side === "W";
+  const facadeLen = vert ? b.d : b.w;
+  width = Math.min(Math.max(1500, r100(width)), facadeLen); depth = Math.max(1500, r100(depth));
+  const start = (vert ? b.minY : b.minX) + Math.round(((facadeLen - width) * Math.min(1, Math.max(0, offset))) / 100) * 100, end = start + width;
+  const at = side === "S" ? b.minY : side === "N" ? b.maxY : side === "W" ? b.minX : b.maxX, out = side === "S" || side === "W" ? -1 : 1;
+  const far = at + out * depth;
+  const P = (u, v) => (vert ? [v, u] : [u, v]);                  // u langs facaden, v vinkelret
+  const mk = (p0, p1) => ({ x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], thickness: t, type: "ext", phase: "ny", openings: [] });
+  const wA = mk(P(start, at), P(start, far)), wB = mk(P(start, far), P(end, far)), wC = mk(P(end, far), P(end, at));
+  m = { ...m, walls: [...m.walls, wA, wB, wC] };
+  const notes = [];
+  // Gennembrydning i den eksisterende facade (dør/åbning)
+  const host = m.walls.findIndex((w) => !isNew(w) && w.type !== "int" && (vert ? Math.abs(w.x1 - at) < 1 && Math.abs(w.x2 - at) < 1 : Math.abs(w.y1 - at) < 1 && Math.abs(w.y2 - at) < 1)
+    && Math.min(vert ? w.y1 : w.x1, vert ? w.y2 : w.x2) <= (start + end) / 2 && Math.max(vert ? w.y1 : w.x1, vert ? w.y2 : w.x2) >= (start + end) / 2);
+  if (host >= 0) {
+    const w = m.walls[host], g = wallGeom(w), c = (start + end) / 2, pos = vert ? (c - w.y1) * g.uy : (c - w.x1) * g.ux;
+    const ow = Math.min(opening, width - 600);
+    const clash = (w.openings || []).filter((o) => Math.abs(o.pos - pos) < (o.width + ow) / 2 + 50);
+    const walls = m.walls.map((x, i) => (i === host ? { ...x, openings: [...(x.openings || []).filter((o) => !clash.includes(o)), { pos: Math.round(pos), width: ow, height: 2100, sill: 0, type: "door", phase: "ny", open: ow > 1000 }].sort((a, z) => a.pos - z.pos) } : x));
+    m = { ...m, walls };
+    if (clash.length) notes.push(`${clash.length} eksisterende vindue/dør i facaden blev fjernet for gennembrydningen.`);
+  } else notes.push("Fandt ikke den eksisterende facadevæg – tilføj selv en dør/åbning.");
+  // Vinduer i den nye ydervæg (glas ≥ 10 % af gulvarealet)
+  const area = (width * depth) / 1e6, need = (area * 0.1) / 0.75 * 1e6, wl = Math.hypot(wB.x2 - wB.x1, wB.y2 - wB.y1);
+  const n = need > 2.2e6 && wl > 4200 ? 2 : 1, ww = Math.min(2400, Math.max(900, r100(need / 1300 / n)));
+  const newB = m.walls.length - 2;
+  m.walls[newB] = { ...m.walls[newB], openings: Array.from({ length: n }, (_, k) => ({ pos: Math.round((wl * (k + 1)) / (n + 1)), width: Math.min(ww, wl / n - 400), height: roof === "flat" ? 1300 : 1500, sill: roof === "flat" ? 900 : 700, type: "window", phase: "ny" })) };
+  const x0 = Math.min(wA.x1, wA.x2, wC.x1, wC.x2), x1 = Math.max(wA.x1, wA.x2, wC.x1, wC.x2), y0 = Math.min(wA.y1, wA.y2, wC.y1, wC.y2), y1 = Math.max(wA.y1, wA.y2, wC.y1, wC.y2);
+  m.annex = { name, side, x0, y0, x1, y1, width, depth, roof: { type: roof, pitch: roof === "flat" ? 2 : pitch, overhang: roof === "flat" ? 200 : 400, ridgeAxis: roof === "gable" ? (vert ? "x" : "y") : (vert ? "y" : "x") } };
+  m.labels = [...(m.labels || []), { x: (x0 + x1) / 2, y: (y0 + y1) / 2, text: name, phase: "ny" }];
+  if (roof === "mono" && side === "N") notes.push("Ensidigt tag hælder mod huset på denne side – overvej fladt tag eller saddeltag.");
+  return { model: m, notes };
+}
+
+export function removeExtension(m) {
+  if (!m.annex && !(m.walls || []).some(isNew)) return m;
+  return { ...m, annex: undefined, walls: m.walls.filter((w) => !isNew(w)).map((w) => ({ ...w, openings: (w.openings || []).filter((o) => o.phase !== "ny") })), labels: (m.labels || []).filter((l) => l.phase !== "ny") };
+}
+
+/** Tilbygningen som selvstændig model (til tag i 3D, mængder og pris). Den fælles væg er ikke med. */
+export function annexModel(m) {
+  if (!m.annex) return null;
+  return { units: "mm", wallHeight: m.wallHeight || 2600, slab: true, build: m.build, prices: m.prices, roof: m.annex.roof, walls: m.walls.filter(isNew) };
+}
+export const mainModel = (m) => ({ ...m, walls: (m.walls || []).filter((w) => !isNew(w)), labels: (m.labels || []).filter((l) => l.phase !== "ny") });
+
+// ---------------- Opførelse ----------------
+/** Arbejdsnormer (timer pr. enhed) – grove erfaringstal for håndværkere i Danmark. */
+export const NORMS = { mursten: 0.0125, fundament_lbm: 2.2, beton_m3: 3.5, eps_m3: 1.2, kapillar_m3: 1.0, traeskelet_lbm: 0.25, gips_m2: 0.45, mineraluld_m3: 1.6,
+  tagsten_stk: 0.02, laegte_lbm: 0.06, undertag_m2: 0.15, spaer_stk: 1.5, tagpap_m2: 0.5, vindue_m2: 2.5, doer_stk: 4, traegulv_m2: 0.7, letbeton_m2: 0.9,
+  dampspaerre_m2: 0.08, traebeklaedning_m2: 0.9, vindspaer_m2: 0.25, puds_m2: 1.2, moertel_m2: 0 };
+
+const PHASES = [
+  { key: "myndighed", navn: "Forberedelse og byggetilladelse", keys: [], fast: 16, tjek: ["Søg byggetilladelse på bygogmiljoe.dk (tegninger, situationsplan, snit, energiramme)", "Tjek lokalplan, bebyggelsesprocent, 2,5 m til skel og højdegrænseplan (BR18 §§ 170–180)", "LER-graveforespørgsel før der graves (kloak, el, vand, fiber)", "Orientér naboerne; bestil container og byggestrøm"] },
+  { key: "fundament", navn: "Udgravning og fundament", keys: ["fundament_lbm"], fast: 8, tjek: ["Udgrav til frostfri dybde (min. 0,9 m) og bæredygtig bund", "Støb stribefundament, sokkelblokke og kantisolering", "Afsæt vinkel og højde efter eksisterende sokkel"] },
+  { key: "gulv", navn: "Terrændæk", keys: ["kapillar_m3", "eps_m3", "beton_m3"], fast: 4, tjek: ["Kapillarbrydende lag komprimeret", "EPS i to lag med forskudte samlinger; radonsikring", "Gulvniveau = eksisterende gulv (niveaufrit)"] },
+  { key: "vaegge", navn: "Vægge (råhus)", keys: ["mursten", "moertel_m2", "letbeton_m2", "mineraluld_m3", "traeskelet_lbm", "vindspaer_m2", "traebeklaedning_m2", "puds_m2"], fast: 6, tjek: ["Mur/rejs vægge i lod; bindere i hulmur", "Isolering uden huller; murpap/fugtspærre over sokkel", "Forbind til eksisterende hus med glidende forbindelse"] },
+  { key: "tag", navn: "Tag og tagdækning", keys: ["spaer_stk", "undertag_m2", "laegte_lbm", "tagsten_stk", "tagpap_m2"], fast: 8, tjek: ["Spær/bjælker efter statik; vindafstivning", "Inddækning mod eksisterende hus (zink/bly)", "Tagrender og nedløb til regnvandsafløb"] },
+  { key: "lukning", navn: "Vinduer, døre og gennembrydning", keys: ["vindue_m2", "doer_stk"], fast: 10, tjek: ["Gennembrydning af eksisterende ydervæg: overligger/stålbjælke efter ingeniørens beregning", "Montér vinduer med fugebånd; lufttæthed", "Midlertidig afdækning mod vejr"] },
+  { key: "installationer", navn: "El, vand, varme og ventilation", keys: [], fast: 24, tjek: ["Autoriseret elinstallatør og VVS'er", "Gulvvarme/radiator tilkobles eksisterende anlæg", "Ventilation i vådrum"] },
+  { key: "indvendig", navn: "Indvendig færdiggørelse", keys: ["dampspaerre_m2", "gips_m2", "traegulv_m2"], fast: 12, tjek: ["Dampspærre tæt (tapede samlinger)", "Gips 2 lag, spartel og maling", "Gulv og lister"] },
+  { key: "aflevering", navn: "Aflevering og færdigmelding", keys: [], fast: 4, tjek: ["Færdigmeld til kommunen (bygogmiljoe.dk) – BBR opdateres", "Mangelgennemgang og oprydning"] },
+];
+
+/**
+ * Opførelsesplan: faser med materialer (fra mængdeudtrækket), timer, dage og pris. take = takeoff(...) fra cad-build.
+ * timepris i kr. ekskl. moms; mand = antal håndværkere på pladsen.
+ */
+export function buildGuide(take, { timepris = 480, mand = 2 } = {}) {
+  const rows = take?.rows || [];
+  const phases = PHASES.map((p) => {
+    const mats = rows.filter((r) => p.keys.includes(r.key));
+    const timer = Math.round(p.fast + mats.reduce((s, r) => s + (NORMS[r.key] || 0) * r.mængde, 0));
+    const mat = mats.reduce((s, r) => s + r.beløb, 0);
+    return { ...p, materialer: mats, timer, dage: Math.max(1, Math.ceil(timer / (mand * 7.4))), arbejde: timer * timepris, materialepris: mat };
+  });
+  const sum = (k) => phases.reduce((s, p) => s + p[k], 0);
+  const andet = rows.filter((r) => !PHASES.some((p) => p.keys.includes(r.key))).reduce((s, r) => s + r.beløb, 0);
+  const total = sum("arbejde") + sum("materialepris") + andet;
+  return { phases, timer: sum("timer"), dage: sum("dage"), arbejde: sum("arbejde"), materialer: sum("materialepris") + andet, total, inklMoms: Math.round(total * 1.25), timepris, mand };
+}

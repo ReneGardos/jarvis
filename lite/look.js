@@ -1,5 +1,6 @@
 // Udseende: tema og bevægelse. Temaerne er sæt af CSS-variabler i style.css ([data-theme=…]).
 export const THEMES = {
+  holo: { name: "Holo", desc: "Holografisk HUD – turkis glas, skarpe hjørner, scanlinjer", color: "#01060d" },
   azur: { name: "Azur", desc: "Elektrisk blå kerne på dyb nat", color: "#030b1c" },
   guld: { name: "Guld", desc: "Sort og guld – Success Cleaning", color: "#0a0805" },
   arktis: { name: "Arktis", desc: "Iskold hvid og lyseblå, roligt og skarpt", color: "#06121a" },
@@ -12,7 +13,7 @@ export const MOTIONS = { calm: "Rolig", standard: "Standard", full: "Fuld" };
 /** Gyldigt tema og bevægelse ud fra indstillingerne. Ren funktion. */
 export function lookOf(settings = {}) {
   const t = OLD[settings.theme] || settings.theme;
-  return { theme: THEMES[t] ? t : "azur", motion: MOTIONS[settings.motion] ? settings.motion : "standard" };
+  return { theme: THEMES[t] ? t : "holo", motion: MOTIONS[settings.motion] ? settings.motion : "standard" };
 }
 
 export function applyLook(settings = {}) {

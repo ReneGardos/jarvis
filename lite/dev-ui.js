@@ -53,14 +53,8 @@ function wireGh(root) {
 async function connectGh(btn) {
   btn.disabled = true;
   try {
-    if (S.gh?.app && !S.gh.installed && S.gh.manage_url) { window.open(S.gh.manage_url, "_blank", "noopener"); }
-    else {
-      const r = await github.start();
-      const f = document.createElement("form");
-      f.method = "POST"; f.action = r.action; f.target = "_blank"; f.style.display = "none";
-      const i = document.createElement("input"); i.type = "hidden"; i.name = "manifest"; i.value = r.manifest;
-      f.appendChild(i); document.body.appendChild(f); f.submit(); f.remove();
-    }
+    const { startGithubConnect } = await import("./github-connect.js");
+    await startGithubConnect(S.gh);
     S.ghWaiting = true; paintMsgs(); paintChanges();
   } catch (e) { toast(e.message || "Kunne ikke starte forbindelsen", 6000); }
   finally { if (btn.isConnected) btn.disabled = false; }

@@ -15,6 +15,8 @@ jobs:
         with: { node-version: 22 }
       - name: API (sikkerhed, rate limiting, validering)
         run: node --test tests/api.test.mjs
+      - name: Egen AI-server (adgangsvagt)
+        run: node --test selfhost/gate/server.test.mjs
       - name: Lite (beregnere, CAD, manager, værktøjer)
         working-directory: lite
         run: node --test tests/*.test.js
@@ -39,6 +41,12 @@ jobs:
         run: python lite/tests/cores_ui.py
       - name: Udviklingsvinduet (chat, Peg, Flyt, vedhæft, test-status, udgiv)
         run: python lite/tests/dev_ui.py
+      - name: 'Rediger dig selv i chatten → værktøjet sendes med → udviklingsvinduet går i gang'
+        run: python lite/tests/selfedit_chat.py
+      - name: 'Forbindelser i Indstillinger (mail, GitHub, Mac; Forbind GitHub med ét tryk)'
+        run: python lite/tests/settings_conn.py
+      - name: Jura i chatten (sag, frister, ikke verificerede paragraffer, svindeltjek)
+        run: python lite/tests/jura_ui.py
       - name: Brugeradministration (browser)
         run: python lite/tests/users_ui.py
       - name: Preview af en gren via service workeren (egne filer, egen datakopi, ingen server-handlinger)

@@ -46,3 +46,13 @@ test("dokument-budget: holder hele beskeden under minut-loftet, men aldrig absur
   assert.equal(docBudget({ used: 0, maxTokens: 0, fresh: true }), 22800);
   assert.equal(docBudget({ local: true }), 3000);
 });
+
+test("selvudvikling: Jarvis får sine værktøjer, når man beder den ændre sig selv (også med æ/ø/å forrest)", async () => {
+  const { needsActions, isSmallTalk } = await import("../budget.js");
+  for (const q of ["rediger dig selv", "Kan du redigere dig selv?", "ændr dig selv så knapperne bliver guld", "kan du opdatere dig selv",
+    "du skal selv kunne redigere dig selv", "Byg https://github.com/a/b ind i dig", "åbn kalenderen", "ønsker en ny funktion"]) {
+    assert.equal(needsActions(q, []), true, q);
+    assert.equal(isSmallTalk(q), false, q);
+  }
+  for (const q of ["hej", "tak", "godmorgen Jarvis", "hvordan går det"]) assert.equal(isSmallTalk(q), true, q);
+});

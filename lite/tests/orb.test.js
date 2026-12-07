@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { spherePoints, shapePoints, shapeForRoute, orbStyle, ORB_STYLE, _toRgb } from "../orb.js";
 import { lookOf, THEMES } from "../look.js";
 
-test("4 temaer, og de gamle flyttes med", () => {
-  assert.deepEqual(Object.keys(THEMES), ["azur", "guld", "arktis", "nova"]);
+test("5 temaer (Holo er standard), og de gamle flyttes med", () => {
+  assert.deepEqual(Object.keys(THEMES), ["holo", "azur", "guld", "arktis", "nova"]);
+  assert.equal(lookOf({}).theme, "holo");
   assert.equal(lookOf({ theme: "reactor" }).theme, "azur");
   assert.equal(lookOf({ theme: "gold" }).theme, "guld");
   assert.equal(lookOf({ theme: "precision" }).theme, "arktis");

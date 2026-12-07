@@ -47,6 +47,8 @@ class User(Base, TimestampMixin):
     timezone: Mapped[str] = mapped_column(String(64), default="Europe/Copenhagen", server_default="Europe/Copenhagen")
     avatar_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
     preferences: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Adgang pr. bruger: funktioner ejeren har givet (NULL = alle). Kan ikke ændres af brugeren selv.
+    features: Mapped[list | None] = mapped_column(JSON, nullable=True, default=None)
 
 
 class AuthToken(Base):

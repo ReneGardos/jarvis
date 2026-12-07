@@ -3,6 +3,7 @@
 // load(cfg, ctx) → data (må hente fra nettet, dine projekter eller appens data) og render(data, cfg) → html.
 // Al parsing er rene funktioner, så de kan testes uden net. Ingen tal opfindes: fejler en kilde, siger kortet det.
 import { esc } from "./md.js";
+import { icon } from "./dash-pro.js";
 
 export const CATS = { net: "Fra nettet", proj: "Dine projekter", ana: "Analyser", tool: "Værktøjer", custom: "Byg selv" };
 const MIN = 60e3, HOUR = 60 * MIN;
@@ -183,6 +184,10 @@ export function cleanCfg(type, cfg = {}) {
     if (f.type === "number") v = Math.min(f.max ?? 1e9, Math.max(f.min ?? 0, +v || +f.def || 0));
     else if (f.type === "multi") v = (Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim()).filter((x) => f.options ? f.options.includes(x) : x).slice(0, 12);
     else if (f.type === "select") v = f.options.includes(String(v)) ? String(v) : f.def;
+    else if (f.type === "place") v = normPlace(v) || normPlace(f.def);
+    else if (f.type === "date") v = /^\d{4}-\d{2}-\d{2}$/.test(String(v).slice(0, 10)) ? String(v).slice(0, 10) : "";
+    else if (f.type === "tz") v = isTz(v) ? String(v) : "";
+    else if (f.type === "topics") v = [...new Set((Array.isArray(v) ? v : String(v).split(",")).map((x) => String(x).trim().slice(0, 60)).filter((x) => x.length >= 2))].slice(0, 8);
     else v = String(v).slice(0, f.long ? 1500 : 200);
     if (f.type === "url" && v && !/^https:\/\//i.test(v)) v = "";
     out[f.k] = v;
@@ -192,7 +197,10 @@ export function cleanCfg(type, cfg = {}) {
 
 // ---------------- byer → koordinater (open-meteo geokodning) ----------------
 const geoCache = new Map();
-async function geocode(city, f) {
+async function geocode(place, f) {
+  const p = normPlace(place);
+  if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon)) return { lat: p.lat, lon: p.lon, name: p.name };
+  const city = p?.name || "København";
   const k = String(city || "København").trim().toLowerCase();
   if (geoCache.has(k)) return geoCache.get(k);
   const j = await getJson("https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({ name: city || "København", count: "1", language: "da" }), f);
@@ -207,12 +215,212 @@ const WMO = { 0: "Klart", 1: "Næsten klart", 2: "Let skyet", 3: "Overskyet", 45
   61: "Let regn", 63: "Regn", 65: "Kraftig regn", 71: "Let sne", 73: "Sne", 75: "Kraftig sne", 80: "Byger", 81: "Kraftige byger", 82: "Voldsomme byger", 95: "Torden", 96: "Torden m. hagl" };
 const COIN_NAMES = { bitcoin: "Bitcoin", ethereum: "Ethereum", solana: "Solana", cardano: "Cardano", ripple: "XRP", dogecoin: "Dogecoin" };
 
+// ---------------- steder, repos og tidszoner: forslag mens man skriver ----------------
+
+/** Et sted er { name, lat?, lon? }. Tekst ("Aarhus") accepteres også. Ren funktion. */
+export function normPlace(v) {
+  if (!v) return null;
+  if (typeof v === "string") return v.trim() ? { name: v.trim().slice(0, 80) } : null;
+  const name = String(v.name || "").trim().slice(0, 80);
+  const lat = +v.lat, lon = +v.lon;
+  if (!name && !Number.isFinite(lat)) return null;
+  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    ? { name: name || "Din placering", lat: +lat.toFixed(4), lon: +lon.toFixed(4) } : { name };
+}
+export const placeName = (v) => normPlace(v)?.name || "";
+
+/** Byer der matcher det man skriver (Open-Meteo, danske navne først). */
+export async function placeSearch(q, f = globalThis.fetch) {
+  if (String(q).trim().length < 2) return [];
+  const j = await getJson("https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({ name: q.trim(), count: "8", language: "da" }), f);
+  return parsePlaces(j);
+}
+/** Open-Meteo geokodning → forslag. Danske steder sorteres først. Ren funktion. */
+export function parsePlaces(j) {
+  return (j?.results || []).map((r) => ({
+    label: r.name, sub: [r.admin2 && r.admin2 !== r.name ? r.admin2 : r.admin1, r.country].filter(Boolean).join(", "),
+    value: { name: r.name, lat: r.latitude, lon: r.longitude }, dk: r.country_code === "DK",
+  })).sort((a, b) => b.dk - a.dk).map(({ dk, ...x }) => x);
+}
+/** Navn på et punkt i Danmark (DAWA) – til "Brug min placering". */
+export async function placeFromCoords(lat, lon, f = globalThis.fetch) {
+  try { const j = await getJson(`https://api.dataforsyningen.dk/postnumre/reverse?x=${lon}&y=${lat}`, f); if (j?.navn) return { name: j.navn, lat, lon }; } catch {}
+  return { name: "Din placering", lat, lon };
+}
+/** DK1 = vest for Storebælt (Jylland og Fyn), DK2 = øst (Sjælland, øerne, Bornholm). Ren funktion. */
+export const priceArea = (lon) => (Number.isFinite(+lon) && +lon < 11.0 ? "DK1" : "DK2");
+
+export const CITY_CHIPS = [["København", 55.6761, 12.5683], ["Aarhus", 56.1567, 10.2108], ["Odense", 55.3959, 10.3883], ["Aalborg", 57.048, 9.9187], ["Esbjerg", 55.4703, 8.4519], ["Roskilde", 55.6415, 12.0803]]
+  .map(([name, lat, lon]) => ({ label: name, value: { name, lat, lon } }));
+
+const TZ = [["Europe/Copenhagen", "Danmark"], ["Europe/London", "London"], ["Europe/Paris", "Paris"], ["Europe/Berlin", "Berlin"], ["Europe/Stockholm", "Stockholm"], ["Europe/Oslo", "Oslo"],
+  ["Europe/Helsinki", "Helsinki"], ["Europe/Madrid", "Madrid"], ["Europe/Rome", "Rom"], ["Europe/Athens", "Athen"], ["Europe/Istanbul", "Istanbul"], ["Europe/Warsaw", "Warszawa"],
+  ["Atlantic/Reykjavik", "Reykjavik"], ["America/Nuuk", "Nuuk (Grønland)"], ["Atlantic/Faroe", "Tórshavn (Færøerne)"], ["America/New_York", "New York"], ["America/Chicago", "Chicago"],
+  ["America/Denver", "Denver"], ["America/Los_Angeles", "Los Angeles"], ["America/Toronto", "Toronto"], ["America/Mexico_City", "Mexico City"], ["America/Sao_Paulo", "São Paulo"],
+  ["Asia/Dubai", "Dubai"], ["Asia/Kolkata", "Indien"], ["Asia/Bangkok", "Bangkok"], ["Asia/Singapore", "Singapore"], ["Asia/Shanghai", "Kina"], ["Asia/Hong_Kong", "Hongkong"],
+  ["Asia/Tokyo", "Tokyo"], ["Asia/Seoul", "Seoul"], ["Australia/Sydney", "Sydney"], ["Pacific/Auckland", "Auckland"], ["Africa/Cairo", "Kairo"], ["Africa/Johannesburg", "Johannesburg"]];
+export const TZ_NAME = Object.fromEntries(TZ);
+export function isTz(v) {
+  if (!v) return false;
+  try { new Intl.DateTimeFormat("da-DK", { timeZone: String(v) }); return true; } catch { return false; }
+}
+/** Tidszoner der matcher by- eller zonenavn. Ren funktion. */
+export function tzSearch(q) {
+  const t = String(q || "").toLowerCase().trim();
+  return TZ.filter(([z, n]) => !t || n.toLowerCase().includes(t) || z.toLowerCase().includes(t)).slice(0, 8).map(([z, n]) => ({ label: n, sub: z, value: z }));
+}
+
+/** Repos for en ejer (offentlige), nyeste først. */
+export async function repoSearch(q, f = globalThis.fetch, owner = "ReneGardos") {
+  const [o, name = ""] = String(q || "").includes("/") ? String(q).split("/") : [owner, String(q || "")];
+  const j = await getJson(`https://api.github.com/users/${encodeURIComponent(o || owner)}/repos?sort=pushed&per_page=30`, f);
+  return parseRepos(j, name);
+}
+export function parseRepos(j, filter = "") {
+  const t = filter.toLowerCase();
+  return (Array.isArray(j) ? j : []).filter((r) => !t || r.name.toLowerCase().includes(t)).slice(0, 8)
+    .map((r) => ({ label: r.full_name, sub: [r.description, r.language].filter(Boolean).join(" · ").slice(0, 80), value: r.full_name }));
+}
+
+/** Hurtigvalg til nedtælling: de næste helligdage og faste spring frem. Ren funktion. */
+export function dateChips(now = new Date()) {
+  const plus = (d) => dayKey(new Date(now.getTime() + d * 864e5));
+  return [...nextHolidays(now, 3).map((h) => ({ label: h.name, value: h.date, fill: { label: h.name } })),
+    { label: "Om 1 uge", value: plus(7) }, { label: "Om 1 måned", value: plus(30) }];
+}
+
+/** "Forslag til dig": kort der giver mening ud fra de data du allerede har. Ren funktion. */
+export function suggestFor(st = {}, { connected = false, existing = [] } = {}) {
+  const has = new Set(existing), out = [];
+  const add = (type, why, cfg = {}) => { if (!has.has(type) && out.length < 6) out.push({ type, why, cfg }); };
+  const b = st.business || {};
+  const place = st.settings?.wlPlace;
+  add("mynews", "Nyheder kun til dig – ud fra dit firma og dine interesser");
+  add("weather", place ? `Vejret i ${placeName(place)}` : "Vejret der hvor du er", place ? { city: place } : {});
+  if ((b.invoices || []).length) add("revenue", `Du har ${b.invoices.length} fakturaer`);
+  if ((b.jobs || []).length) add("week", "Dine kommende vagter");
+  if ((st.tasks || []).some((t) => t.done)) add("taskstrend", "Se hvor meget du får løst");
+  add("elpris", "Hvornår strømmen er billigst", place?.lon != null ? { area: priceArea(place.lon) } : {});
+  add("github", "Følg dit Jarvis-projekt", { repo: "ReneGardos/jarvis" });
+  if (connected) add("mail", "Dine ulæste mails");
+  if ((st.runs || []).length) add("agentrate", "Hvordan agenterne klarer sig");
+  add("ai", "Jarvis fortæller dig, hvad der haster", { q: "Hvad bør jeg fokusere på i dag?", sources: ["opgaver", "firma"] });
+  add("holidays", "De næste fridage");
+  return out;
+}
+
+// ---------------- Nyheder kun til dig ----------------
+export const NEWS_API = "https://jarvis-ai-steel-delta.vercel.app/api/news";
+
+// Ord i din profil, dit firma og din hukommelse → nyhedsemner. Rækkefølgen er prioritet.
+const TOPIC_RULES = [
+  [/success cleaning/i, () => "\"Success Cleaning\""],
+  [/rengøring|vinduespolering|ejendomsservice/i, () => "rengøringsbranchen"],
+  [/erhvervsrengøring/i, () => "erhvervsrengøring"],
+  [/br18|bygningsreglement/i, () => "BR18 bygningsreglement"],
+  [/byggeri|bygningskonstrukt|tømrer|tilbygning|konstruktion/i, () => "byggebranchen"],
+  [/boligmarked|bolig|købscase|ejendom/i, () => "boligmarkedet"],
+  [/\bai\b|kunstig intelligens|ai-integr|llm/i, () => "kunstig intelligens"],
+  [/next\.js|react/i, () => "Next.js React"],
+  [/saas|selvstændig|egne virksomheder|iværksæt/i, () => "iværksættere Danmark"],
+  [/midtjylland/i, () => "Midtjylland"],
+  [/iphone|\bmac\b|apple/i, () => "Apple"],
+  [/elbil/i, () => "elbiler"],
+  [/elpris|strøm/i, () => "elpriser"],
+];
+export const TOPIC_IDEAS = ["rengøringsbranchen", "byggebranchen", "BR18 bygningsreglement", "boligmarkedet", "kunstig intelligens", "Next.js React", "Apple", "elbiler", "elpriser",
+  "renter og lån", "SKAT og moms", "iværksættere Danmark", "Midtjylland", "Aarhus", "vejret Danmark", "cybersikkerhed"];
+
+/** Dine nyhedsemner, fundet ud fra profil, firma, kunder og hukommelse + dem du selv har tilføjet. Ren funktion. */
+export function profileTopics(st = {}, max = 6) {
+  const set = st.settings || {};
+  const own = (set.newsTopics || []).map(String);
+  const muted = new Set((set.newsMuted || []).map((x) => String(x).toLowerCase()));
+  const p = set.profile || {}, c = set.company || {};
+  const text = [p.firma, p.om, p.navn && "", c.navn, ...(st.memories || []).slice(-40).map((m) => m.content)].filter(Boolean).join("\n");
+  const found = [];
+  for (const [re, f] of TOPIC_RULES) if (re.test(text)) found.push(f(text));
+  if (c.navn && !/success cleaning/i.test(c.navn)) found.unshift(`"${c.navn.replace(/\s+(ApS|A\/S|IVS)$/i, "")}"`);
+  return [...new Set([...own, ...found])].filter((t) => !muted.has(t.toLowerCase())).slice(0, Math.max(max, own.length));
+}
+
+/** Flere emners nyheder → én liste: dubletter fjernes, en artikel får alle de emner den matcher, nyeste først. Ren funktion. */
+export function mergeNews(lists, now = Date.now()) {
+  const by = new Map();
+  for (const { topic, items } of lists) for (const it of items || []) {
+    const key = String(it.title || "").toLowerCase().replace(/\W+/g, " ").trim().slice(0, 70);
+    if (!key) continue;
+    const e = by.get(key) || { ...it, topics: [] };
+    if (!e.topics.includes(topic)) e.topics.push(topic);
+    by.set(key, e);
+  }
+  const age = (d) => (d ? Math.max(0, now - Date.parse(d)) / 36e5 : 999);
+  return [...by.values()].map((x) => ({ ...x, score: x.topics.length * 6 - Math.min(48, age(x.date)) / 8 }))
+    .sort((a, b) => b.score - a.score || (b.date || "").localeCompare(a.date || ""));
+}
+
+/** "for 3 t. siden". Ren funktion. */
+export function timeAgo(d, now = Date.now()) {
+  if (!d) return "";
+  const m = Math.round((now - Date.parse(d)) / 6e4);
+  if (!Number.isFinite(m)) return "";
+  if (m < 60) return `${Math.max(1, m)} min.`;
+  if (m < 1440) return `${Math.round(m / 60)} t.`;
+  return `${Math.round(m / 1440)} d.`;
+}
+
+/** Nyheder om ét emne: Jarvis' nyhedstjeneste, ellers serverens websøgning. */
+async function newsFor(topic, ctx) {
+  try {
+    const r = await getJson(`${NEWS_API}?${new URLSearchParams({ q: topic, lang: "da", days: "7" })}`, ctx.fetch);
+    if (r.items?.length) return r.items;
+  } catch {}
+  if (ctx.search) {
+    try { const r = await ctx.search(`${topic} nyheder`); return (r.sources || []).map((s) => ({ title: s.title || s.url, url: s.url, source: (() => { try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch { return ""; } })(), date: null })); } catch {}
+  }
+  return [];
+}
+
+function newsList(items, now, { topics = true } = {}) {
+  return `<ul class="dash-list wl-news">${items.map((x) => `<li data-topics="${esc((x.topics || []).join("|"))}">
+    <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
+    <small>${esc(x.source || "")}${x.date ? ` · ${esc(timeAgo(x.date, now))}` : ""}${topics && x.topics?.length ? ` · <span class="wl-tag">${esc(x.topics[0].replace(/"/g, ""))}</span>` : ""}</small></li>`).join("")}</ul>`;
+}
+
+const QUICK = { "Tal med Jarvis": ["voice", "mic"], "Spørg Jarvis": ["chat", "chat"], "Ny opgave": ["tasks", "check"], "Ny faktura": ["firma", "receipt"], "Ny kunde": ["firma", "users"],
+  "Svar på besked": ["reply", "reply"], "Ny tegning": ["tegning", "ruler"], "Mail": ["mail", "mail"], "Møde": ["meeting", "calendar"], "Bolig & marked": ["bolig", "home"], "Byg en side": ["pages", "pages"], "Agenter": ["agents", "bot"] };
+
+/** Fremdrift mod et mål + prognose ud fra hvor langt man er i perioden. Ren funktion. */
+export function goalProgress(st = {}, c = {}, now = new Date()) {
+  const b = st.business || {}, target = Math.max(1, +c.target || 1);
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const dow = (now.getDay() + 6) % 7, weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow), weekKey = dayKey(weekStart);
+  const weekEnd = dayKey(new Date(weekStart.getTime() + 6 * 864e5));
+  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  let value = 0, label = "", frac = 1, money = false;
+  if (c.metric === "opgaver") { value = (st.tasks || []).filter((t) => t.done && t.doneAt && dayKey(t.doneAt) >= weekKey).length; label = "løste opgaver denne uge"; frac = (dow + 1) / 7; }
+  else if (c.metric === "kunder") { value = (b.customers || []).filter((x) => String(x.oprettet || x.createdAt || "").slice(0, 7) === month || (x.createdAt && new Date(x.createdAt).toISOString().slice(0, 7) === month)).length; label = "nye kunder denne måned"; frac = now.getDate() / dim; }
+  else if (c.metric === "vagter") { value = (b.jobs || []).filter((j) => j.dato >= weekKey && j.dato <= weekEnd).length; label = "vagter denne uge"; frac = 1; }
+  else { value = (b.invoices || []).filter((i) => (i.dato || "").startsWith(month) && i.status !== "kladde").reduce((a, i) => a + (i.linjer || []).reduce((s2, l) => s2 + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25, 0); label = "omsætning denne måned"; frac = now.getDate() / dim; money = true; }
+  const forecast = frac > 0 ? value / frac : value;
+  return { value, target, label, money, forecast, onTrack: forecast >= target };
+}
+
+/** Er en adresse oppe? (no-cors: vi kan se at den svarer, ikke statuskoden). */
+export async function pingUrl(url, f = globalThis.fetch, timeout = 8000) {
+  const t0 = Date.now(), ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = setTimeout(() => ctl?.abort(), timeout);
+  try { await f(url, { mode: "no-cors", cache: "no-store", signal: ctl?.signal }); return { url, up: true, ms: Date.now() - t0 }; }
+  catch { return { url, up: false, ms: null }; }
+  finally { clearTimeout(timer); }
+}
+
 // ---------------- selve biblioteket ----------------
 export const LIB = {
   // ===== Fra nettet =====
   weather: {
     title: "Vejr", cat: "net", desc: "Vejret nu og de næste dage for en by.", ttl: 30 * MIN,
-    fields: [{ k: "city", label: "By", def: "København" }],
+    fields: [{ k: "city", label: "By", type: "place", suggest: "place", chips: "cities", geo: true, def: "København", placeholder: "Skriv en by…" }],
     async load(c, { fetch: f }) {
       const g = await geocode(c.city, f);
       const j = await getJson("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: g.lat, longitude: g.lon, timezone: "Europe/Copenhagen",
@@ -228,7 +436,7 @@ export const LIB = {
   },
   air: {
     title: "Luftkvalitet og pollen", cat: "net", desc: "Europæisk luftkvalitetsindeks, partikler og pollen.", ttl: HOUR,
-    fields: [{ k: "city", label: "By", def: "København" }],
+    fields: [{ k: "city", label: "By", type: "place", suggest: "place", chips: "cities", geo: true, def: "København", placeholder: "Skriv en by…" }],
     async load(c, { fetch: f }) {
       const g = await geocode(c.city, f);
       const j = await getJson("https://air-quality-api.open-meteo.com/v1/air-quality?" + new URLSearchParams({ latitude: g.lat, longitude: g.lon,
@@ -244,7 +452,7 @@ export const LIB = {
   },
   elpris: {
     title: "Elpris", cat: "net", desc: "Spotprisen på strøm time for time – og hvornår den er billigst.", ttl: 30 * MIN,
-    fields: [{ k: "area", label: "Område", type: "select", options: ["DK1", "DK2"], def: "DK2" }],
+    fields: [{ k: "area", label: "Område", type: "select", options: ["DK1", "DK2"], labels: { DK1: "Vest for Storebælt (Jylland og Fyn)", DK2: "Øst for Storebælt (Sjælland og øerne)" }, def: "DK2", geoArea: true }],
     async load(c, { fetch: f, now }) {
       const start = dayKey(now), end = dayKey(new Date(now.getTime() + 2 * 864e5));
       const q = (ds) => `https://api.energidataservice.dk/dataset/${ds}?` + new URLSearchParams({ start, end, filter: JSON.stringify({ PriceArea: [c.area] }), sort: "TimeDK asc", limit: "400" });
@@ -308,14 +516,40 @@ export const LIB = {
         ${a.content_urls?.mobile?.page ? `<a class="linkbtn" href="${esc(a.content_urls.mobile.page)}" target="_blank" rel="noopener">Læs på Wikipedia</a>` : ""}`;
     },
   },
-  websearch: {
-    title: "Nyt om et emne", cat: "net", desc: "Jarvis søger på nettet efter et emne og opsummerer det seneste (kræver serveren).", ttl: 6 * HOUR,
-    fields: [{ k: "q", label: "Emne", def: "rengøringsbranchen Danmark nyheder" }],
+  mynews: {
+    title: "Mine nyheder", cat: "net", desc: "Nyheder kun til dig – Jarvis finder selv emnerne ud fra dit firma, dine interesser og det du har fortalt den.", ttl: 20 * MIN,
+    fields: [{ k: "topics", label: "Emner (tom = Jarvis vælger selv)", type: "topics", def: [] },
+      { k: "count", label: "Antal nyheder", type: "number", def: 8, min: 3, max: 20 }],
     async load(c, ctx) {
-      if (!ctx.search) throw new Error("Log ind under Konto for at søge på nettet");
+      const auto = !c.topics?.length;
+      const topics = (auto ? profileTopics(ctx.state) : c.topics).slice(0, 8);
+      if (!topics.length) throw new Error("Jarvis kender ikke dine interesser endnu – vælg emner under ✎");
+      const lists = await Promise.all(topics.map(async (topic) => ({ topic, items: await newsFor(topic, ctx) })));
+      const items = mergeNews(lists, ctx.now.getTime()).slice(0, c.count || 8);
+      if (!items.length) throw new Error("Kunne ikke hente nyheder lige nu");
+      return { topics, auto, items, at: ctx.now.getTime() };
+    },
+    render({ topics, auto, items, at }) {
+      return `<div class="wl-chips wl-news-topics" role="group" aria-label="Filtrér efter emne"><button type="button" class="chip on" data-news-filter="">Alle</button>${topics.filter((t) => items.some((x) => x.topics?.includes(t))).map((t) =>
+        `<button type="button" class="chip" data-news-filter="${esc(t)}">${esc(t.replace(/"/g, ""))} <small>${items.filter((x) => x.topics?.includes(t)).length}</small></button>`).join("")}</div>
+        ${newsList(items, at)}
+        <div class="wl-news-foot"><button type="button" class="linkbtn" data-news-sum>✨ Opsummér for mig</button>
+        <span class="muted">${auto ? "Emner valgt ud fra din profil" : "Dine emner"} · ✎ for at ændre</span></div>
+        <div class="wl-news-sum content" hidden></div>`;
+    },
+  },
+  websearch: {
+    title: "Nyt om et emne", cat: "net", desc: "De seneste nyheder om lige præcis det emne, du vælger.", ttl: 30 * MIN,
+    fields: [{ k: "q", label: "Emne", def: "rengøringsbranchen Danmark nyheder", placeholder: "Hvad vil du holde øje med?",
+      chips: ["rengøringsbranchen Danmark", "byggeri og BR18", "boligmarkedet", "AI-nyheder", "elbiler", "iPhone og Apple"] }],
+    async load(c, ctx) {
+      const items = await newsFor(c.q, ctx);
+      if (items.length) return { news: mergeNews([{ topic: c.q, items }], ctx.now.getTime()).slice(0, 8), at: ctx.now.getTime() };
+      if (!ctx.search) throw new Error("Ingen nyheder fundet om “" + c.q + "” lige nu");
       return ctx.search(c.q);
     },
     render(r) {
+      if (r.news) return newsList(r.news, r.at, { topics: false }) + `<div class="wl-news-foot"><button type="button" class="linkbtn" data-news-sum>✨ Opsummér for mig</button></div><div class="wl-news-sum content" hidden></div>`;
       const src = (r.sources || []).slice(0, 5);
       return `${r.answer ? `<div class="content">${esc(r.answer.slice(0, 700))}</div>` : ""}
         ${src.length ? `<ul class="dash-list">${src.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a></li>`).join("")}</ul>` : note("Ingen resultater")}`;
@@ -325,7 +559,7 @@ export const LIB = {
   // ===== Dine projekter =====
   github: {
     title: "GitHub-projekt", cat: "proj", desc: "Seneste commits, byggestatus og åbne issues/PR'er for et repo.", ttl: 10 * MIN,
-    fields: [{ k: "repo", label: "Repo (ejer/navn)", def: "ReneGardos/jarvis" },
+    fields: [{ k: "repo", label: "Repo", def: "ReneGardos/jarvis", suggest: "repo", chips: "repos", placeholder: "Søg i dine repos eller skriv ejer/navn" },
       { k: "show", label: "Vis", type: "select", options: ["overblik", "commits", "issues"], def: "overblik" }],
     async load(c, { fetch: f }) {
       if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) throw new Error("Skriv repoet som ejer/navn");
@@ -359,7 +593,7 @@ export const LIB = {
   },
   mail: {
     title: "Ulæst mail", cat: "proj", desc: "De nyeste ulæste mails i din indbakke (kræver serveren).", ttl: 5 * MIN,
-    fields: [{ k: "q", label: "Kun mails med (valgfri)", def: "" }],
+    fields: [{ k: "q", label: "Kun mails med (valgfri)", def: "", placeholder: "Fx et navn eller emne", chips: ["faktura", "tilbud", "kunde", "ordre"] }],
     async load(c, ctx) { if (!ctx.server) throw new Error("Log ind under Konto for at se din mail"); return ctx.server.mail(c.q); },
     render(r) {
       const m = (r.messages || r.items || r || []).slice?.(0, 6) || [];
@@ -422,7 +656,8 @@ export const LIB = {
   },
   ai: {
     title: "Jarvis-analyse", cat: "ana", desc: "Stil et fast spørgsmål – Jarvis svarer ud fra de data du vælger og opdaterer selv svaret.", ttl: 6 * HOUR,
-    fields: [{ k: "q", label: "Spørgsmål", long: true, def: "Hvad bør jeg fokusere på i dag?" },
+    fields: [{ k: "q", label: "Spørgsmål", long: true, def: "Hvad bør jeg fokusere på i dag?",
+      chips: ["Hvad bør jeg fokusere på i dag?", "Hvilke kunder skylder penge, og hvad skal jeg gøre?", "Hvordan går ugen i forhold til sidste uge?", "Hvad er der sket i mit GitHub-projekt?", "Hvad er nyt i min branche?"] },
       { k: "sources", label: "Brug data fra", type: "multi", def: ["opgaver", "firma"], options: ["opgaver", "firma", "agenter", "hukommelse", "github", "nettet"] },
       { k: "repo", label: "GitHub-repo (hvis valgt)", def: "" },
       { k: "hours", label: "Opdatér hver (timer)", type: "number", def: 6, min: 1, max: 168 }],
@@ -434,18 +669,19 @@ export const LIB = {
   // ===== Værktøjer =====
   clock: {
     title: "Ur", cat: "tool", desc: "Klokken, datoen og ugenummer – også i en anden by.", ttl: 0, local: true, live: true,
-    fields: [{ k: "tz", label: "Tidszone (valgfri, fx America/New_York)", def: "" }],
+    fields: [{ k: "tz", label: "By eller tidszone (tom = her)", type: "tz", suggest: "tz", def: "", placeholder: "Fx New York, Tokyo…", chips: "tzs" }],
     load(c, { now }) { return { now, tz: c.tz }; },
     render({ now, tz }) {
+      const city = TZ_NAME[tz] || (tz ? tz.split("/").pop().replace(/_/g, " ") : "");
       let t, dt;
       try { t = now.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) }); dt = now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long", ...(tz ? { timeZone: tz } : {}) }); }
       catch { return note("Ukendt tidszone"); }
-      return `<div class="wl-big wl-clock"><b>${esc(t)}</b><span>${esc(dt)} · uge ${isoWeek(now)}${tz ? ` · ${esc(tz.split("/").pop().replace("_", " "))}` : ""}</span></div>`;
+      return `<div class="wl-big wl-clock"><b>${esc(t)}</b><span>${esc(dt)} · uge ${isoWeek(now)}${city ? ` · ${esc(city)}` : ""}</span></div>`;
     },
   },
   countdown: {
     title: "Nedtælling", cat: "tool", desc: "Dage til en vigtig dato (deadline, ferie, møde).", ttl: 0, local: true,
-    fields: [{ k: "label", label: "Hvad", def: "Ferie" }, { k: "date", label: "Dato (ÅÅÅÅ-MM-DD)", def: "" }],
+    fields: [{ k: "label", label: "Hvad", def: "Ferie", chips: ["Ferie", "Deadline", "Fødselsdag", "Møde", "Aflevering"] }, { k: "date", label: "Dato", type: "date", def: "", chips: "dates" }],
     load(c, { now }) { return { n: daysUntil(c.date, now), c }; },
     render({ n, c }) {
       if (n == null) return note("Vælg en dato under Tilpas → ✎.");
@@ -469,9 +705,53 @@ export const LIB = {
     render({ c, id }) { return `<div class="wl-big wl-clock"><b data-focus-out="${esc(id)}">${String(c.min).padStart(2, "0")}:00</b><span>fokus</span></div><button class="btn sub sm" data-focus="${esc(id)}" data-min="${c.min}" type="button">Start</button>`; },
   },
 
+  goal: {
+    title: "Mål", cat: "ana", desc: "Et mål med fremdrift og prognose – fx 60.000 kr. i omsætning denne måned.", ttl: 0, local: true,
+    fields: [{ k: "metric", label: "Hvad måles", type: "select", options: ["omsaetning", "opgaver", "kunder", "vagter"],
+        labels: { omsaetning: "Omsætning denne måned (kr.)", opgaver: "Løste opgaver denne uge", kunder: "Nye kunder denne måned", vagter: "Vagter denne uge" }, def: "omsaetning" },
+      { k: "target", label: "Mål", type: "number", def: 50000, min: 1, max: 1e9 }],
+    load(c, { state, now }) { return goalProgress(state, c, now); },
+    render(g) {
+      const pctv = Math.min(100, Math.round((g.value / g.target) * 100) || 0), R = 34, C = 2 * Math.PI * R;
+      const fmtv = (v) => (g.money ? `${kr(v)} kr.` : kr(v));
+      return `<div class="goal"><svg class="goal-ring" viewBox="0 0 84 84" role="img" aria-label="${pctv} % af målet"><circle class="track" cx="42" cy="42" r="${R}"/>
+        <circle class="bar ${g.onTrack ? "ok" : "warn"}" cx="42" cy="42" r="${R}" stroke-dasharray="${(C * pctv / 100).toFixed(1)} ${C.toFixed(1)}"/><text x="42" y="47" text-anchor="middle">${pctv}%</text></svg>
+        <div class="goal-txt"><b>${esc(fmtv(g.value))}</b><span>af ${esc(fmtv(g.target))} · ${esc(g.label)}</span>
+        <span class="${g.onTrack ? "wl-up" : "wl-down"}">${g.value >= g.target ? "Målet er nået 🎉" : `Prognose: ${esc(fmtv(Math.round(g.forecast)))} ${g.onTrack ? "– på sporet" : "– bagud"}`}</span></div></div>`;
+    },
+  },
+  actions: {
+    title: "Hurtige handlinger", cat: "tool", desc: "Dine mest brugte handlinger som store knapper.", ttl: 0, local: true,
+    fields: [{ k: "items", label: "Knapper", type: "multi", options: Object.keys(QUICK), def: ["Tal med Jarvis", "Ny opgave", "Ny faktura", "Svar på besked", "Ny tegning", "Mail"] }],
+    load(c) { return c.items; },
+    render(items) { return `<div class="qa-grid">${items.filter((k) => QUICK[k]).map((k) => `<button type="button" class="qa" data-go="${QUICK[k][0]}">${icon(QUICK[k][1], "ic qa-ic")}${esc(k)}</button>`).join("")}</div>`; },
+  },
+  pages: {
+    title: "Mine sider", cat: "proj", desc: "Siderne du har bygget med Jarvis – ét tryk åbner dem.", ttl: 0, local: true, fields: [],
+    load(_c, { state }) { return (state.settings?.customPages || []).slice().reverse().slice(0, 6); },
+    render(ps) { return ps.length ? list(ps.map((p) => row(`<button type="button" class="linkrow" data-go="pages">${esc(p.title)}</button>`, p.createdAt ? esc(new Date(p.createdAt).toLocaleDateString("da-DK", { day: "numeric", month: "short" })) : ""))) : note("Ingen sider endnu – bed Jarvis lave en side i chatten."); },
+  },
+  uptime: {
+    title: "Hjemmeside-status", cat: "proj", desc: "Er din hjemmeside oppe, og hvor hurtigt svarer den?", ttl: 5 * MIN,
+    fields: [{ k: "urls", label: "Adresser (én pr. linje)", long: true, def: "https://successcleaning.dk" }],
+    async load(c, { fetch: f }) {
+      const urls = String(c.urls || "").split(/[\s,]+/).filter((u) => /^https:\/\//.test(u)).slice(0, 6);
+      if (!urls.length) throw new Error("Skriv en https-adresse under ✎");
+      return Promise.all(urls.map((u) => pingUrl(u, f)));
+    },
+    render(rs) {
+      return list(rs.map((r) => row(`<span class="st-dot ${r.up ? "ok" : "bad"}"></span>${esc(r.url.replace(/^https:\/\//, ""))}`, r.up ? `${r.ms} ms` : "Svarer ikke"))) + note("Tjekkes hvert 5. minut, mens forsiden er åben");
+    },
+  },
+
   // ===== Byg selv =====
   source: {
     title: "Data fra en adresse", cat: "custom", desc: "Hent JSON fra et åbent API og vis et tal, en liste eller en graf.", ttl: 30 * MIN,
+    presets: [
+      { label: "Danske helligdage (Nager)", cfg: { url: "https://date.nager.at/api/v3/NextPublicHolidays/DK", path: "", show: "liste", label: "localName", value: "date" } },
+      { label: "Rumstationens position", cfg: { url: "https://api.wheretheiss.at/v1/satellites/25544", path: "", show: "liste", label: "key", value: "value" } },
+      { label: "Bitcoin i USD (Coinbase)", cfg: { url: "https://api.coinbase.com/v2/prices/BTC-USD/spot", path: "data.amount", show: "tal", label: "BTC i USD", unit: "$" } },
+    ],
     fields: [{ k: "url", label: "Adresse (https, JSON)", type: "url", def: "" },
       { k: "path", label: "Sti til data (fx data.items)", def: "" },
       { k: "show", label: "Vis som", type: "select", options: ["tal", "liste", "graf"], def: "liste" },
@@ -517,3 +797,142 @@ export function libHelp() {
 
 export const WIDGET_SPEC_HELP = `Korttyper ("type") og felter: ${libHelp()} · Simple: note(text), checklist(items), links(items "Navn|side-eller-https"), tasks(filter), stat(value,label).
 Regler: Brug den mest specifikke type. "source" kun til åbne JSON-API'er der tillader browser-adgang (https). Brug "ai" (sources: opgaver|firma|agenter|hukommelse|github|nettet) når kortet skal analysere, sammenligne eller vurdere noget, eller når ingen anden type passer. Brug "websearch" til nyheder om et emne og "github" til repos.`;
+
+// ---------------- Forstå hvad brugeren skriver ("vejret i Aarhus", "dage til jul") ----------------
+const has = (t, ...ws) => ws.some((w) => t.includes(w));
+const after = (raw, words) => {
+  for (const w of words) {
+    const m = raw.match(new RegExp(`\\b${w}\\s+(?:i|for|på|om|til|ved)?\\s*([^,.?!]+)`, "i"));
+    if (m && m[1].trim()) return m[1].trim();
+  }
+  return "";
+};
+const cap = (s) => s.replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+const FX_WORDS = { euro: "EUR", eur: "EUR", dollar: "USD", usd: "USD", kroner: "SEK", svenske: "SEK", sek: "SEK", norske: "NOK", nok: "NOK", pund: "GBP", gbp: "GBP", franc: "CHF", zloty: "PLN", yen: "JPY", yuan: "CNY" };
+const COIN_WORDS = { bitcoin: "bitcoin", btc: "bitcoin", ethereum: "ethereum", eth: "ethereum", solana: "solana", cardano: "cardano", xrp: "ripple", ripple: "ripple", doge: "dogecoin", dogecoin: "dogecoin" };
+const DAY_WORDS = { jul: "Juleaften", juleaften: "Juleaften", nytår: "Nytårsaften", nytårsaften: "Nytårsaften", påske: "Påskedag", pinse: "Pinsedag", grundlovsdag: "Grundlovsdag", "kristi himmelfart": "Kristi himmelfartsdag" };
+
+/** Tekst → de bedste kort-bud [{ type, title, cfg, why }], bedste først. Ren funktion (ingen net). */
+export function parseIntent(text, now = new Date()) {
+  const raw = String(text || "").trim(), t = raw.toLowerCase();
+  if (raw.length < 2) return [];
+  const out = [], seen = new Set();
+  const add = (type, cfg = {}, title, why) => { if (seen.has(type) || !LIB[type]) return; seen.add(type); out.push({ type, cfg, title: title || LIB[type].title, why: why || LIB[type].desc }); };
+
+  if (/\bmål(et)?\b|\btarget\b/.test(t)) { const n = +(raw.match(/(\d[\d.]*)/)?.[1] || "").replace(/\./g, ""); add("goal", { metric: has(t, "opgave") ? "opgaver" : has(t, "kunde") ? "kunder" : has(t, "vagt") ? "vagter" : "omsaetning", ...(n ? { target: n } : {}) }, n ? `Mål · ${n.toLocaleString("da-DK")}${has(t, "opgave", "kunde", "vagt") ? "" : " kr."}` : "Mål", "Fremdrift og prognose mod dit mål"); }
+  if (has(t, "vejr", "regn", "temperatur", "grader", "blæs", "sne", "solopgang", "solnedgang")) {
+    const c = after(raw, ["vejret", "vejr", "regn", "temperaturen", "temperatur", "grader"]);
+    add("weather", c ? { city: cap(c) } : {}, c ? `Vejr · ${cap(c)}` : "Vejr", c ? `Vejret i ${cap(c)}` : "Vejret der hvor du er");
+  }
+  if (has(t, "pollen", "luftkvalitet", "luften", "forurening", "partikler", "høfeber")) {
+    const c = after(raw, ["pollen", "luftkvalitet", "luften", "forurening"]);
+    add("air", c ? { city: cap(c) } : {}, c ? `Luft og pollen · ${cap(c)}` : undefined);
+  }
+  if (has(t, "elpris", "strøm", "el-pris", "elprisen", "kwh", "billig strøm", "vaske", "opvask")) {
+    const area = has(t, "dk1", "jylland", "fyn", "vest") ? "DK1" : has(t, "dk2", "sjælland", "københavn", "øst", "bornholm") ? "DK2" : undefined;
+    add("elpris", area ? { area } : {}, undefined, "Hvornår strømmen er billigst");
+  }
+  const fx = [...new Set(Object.entries(FX_WORDS).filter(([w]) => new RegExp(`\\b${w}\\b`).test(t)).map(([, c]) => c))];
+  if (fx.length || has(t, "valuta", "kurs", "veksel")) add("fx", fx.length ? { symbols: fx } : {}, fx.length ? `Kurs · ${fx.join(", ")}` : undefined, fx.length ? `${fx.join(", ")} i danske kroner` : undefined);
+  const coins = [...new Set(Object.entries(COIN_WORDS).filter(([w]) => new RegExp(`\\b${w}\\b`).test(t)).map(([, c]) => c))];
+  if (coins.length || has(t, "krypto", "crypto", "coin")) add("crypto", coins.length ? { coins } : {}, coins.length ? coins.map((c) => COIN_NAMES[c]).join(" og ") : undefined);
+  const repo = raw.match(/\b([\w.-]+\/[\w.-]+)\b/)?.[1];
+  if (repo || has(t, "github", "repo", "commit", "pull request", "issues", "byggestatus", "deploy")) {
+    const show = has(t, "issue", "pull request", " pr") ? "issues" : has(t, "commit") ? "commits" : "overblik";
+    add("github", { ...(repo && !/^https?:/.test(repo) ? { repo } : {}), show }, repo ? `GitHub · ${repo.split("/")[1]}` : undefined);
+  }
+  if (has(t, "klokken", "ur ", "tidszone", "hvad er klokken", "tid i") || /^ur\b/.test(t)) {
+    const c = after(raw, ["klokken", "tiden", "tid", "ur"]);
+    const z = c ? tzSearch(c)[0] : null;
+    add("clock", z ? { tz: z.value } : {}, z ? `Klokken i ${z.label}` : "Ur");
+  }
+  const dayKeyW = Object.keys(DAY_WORDS).find((w) => t.includes(w));
+  const iso = raw.match(/\b(\d{4}-\d{2}-\d{2})\b/)?.[1];
+  if (has(t, "nedtælling", "dage til", "hvor længe til", "tæl ned", "deadline") || (iso && has(t, "til"))) {
+    const name = dayKeyW ? DAY_WORDS[dayKeyW] : cap(after(raw, ["dage til", "nedtælling til", "tæl ned til", "længe til"]) || "Deadline");
+    const h = dayKeyW ? [...danishHolidays(now.getFullYear()), ...danishHolidays(now.getFullYear() + 1)].find((x) => x.name === name && x.date >= dayKey(now)) : null;
+    add("countdown", { label: name, date: iso || h?.date || "" }, `Nedtælling · ${name}`);
+  }
+  if (has(t, "helligdag", "fridag", "fri dag")) add("holidays");
+  const topic = after(raw, ["nyheder om", "nyt om", "nyheder fra", "hold øje med", "seneste om", "følg"]);
+  if (topic) {
+    const many = topic.split(/\s*(?:,| og )\s*/).filter((x) => x.length > 1);
+    if (many.length > 1) add("mynews", { topics: many }, `Nyheder · ${many.slice(0, 3).join(", ")}`, "Nyheder om dine emner, samlet ét sted");
+    else add("websearch", { q: topic }, `Nyt om ${topic}`, "De seneste nyheder om emnet");
+  } else if (has(t, "nyheder", "news", "nyt ")) {
+    if (has(t, "tech", "teknologi", "hacker")) add("hn");
+    else add("mynews", {}, "Mine nyheder", "Nyheder kun til dig, ud fra dit firma og dine interesser");
+  }
+  if (has(t, "tech-nyheder", "hacker news", "teknologi")) add("hn");
+  if (has(t, "omsætning", "salg", "indtjening", "faktureret", "penge ind")) add("revenue");
+  if (has(t, "største kunder", "bedste kunder", "top kunder", "topkunder")) add("topcustomers");
+  if (has(t, "vagt", "ugens opgaver", "ugeplan", "kalender", "denne uge")) add("week");
+  if (has(t, "løste opgaver", "produktivitet", "hvor meget jeg når")) add("taskstrend");
+  if (has(t, "agent")) add("agentrate");
+  if (has(t, "mail", "indbakke", "e-mail")) add("mail", {}, undefined);
+  if (has(t, "mac", "computer", "enhed")) add("devices");
+  if (has(t, "kodeprojekt", "projekter", "tegninger", "cad")) add("code");
+  if (has(t, "wikipedia", "viden", "lær noget", "fun fact")) add("wiki");
+  if (has(t, "fokus", "pomodoro", "timer")) add("focus");
+  if (false) { const n = +(raw.match(/(\d[\d.]*)/)?.[1] || "").replace(/\./g, ""); add("goal", { metric: has(t, "opgave") ? "opgaver" : has(t, "kunde") ? "kunder" : has(t, "vagt") ? "vagter" : "omsaetning", ...(n ? { target: n } : {}) }); }
+  if (has(t, "genvej", "hurtige handlinger", "knapper")) add("actions");
+  if (has(t, "mine sider", "sider jeg har")) add("pages");
+  if (has(t, "oppe", "nede", "uptime", "hjemmeside-status", "status på min hjemmeside", "status på hjemmeside")) { const u = raw.match(/https:\/\/\S+/)?.[0]; add("uptime", u ? { urls: u } : {}); }
+  if (has(t, "note", "notat", "kladde", "huskeseddel")) add("scratch", {}, "Hurtig note");
+  if (/^https:\/\//i.test(raw)) add("source", { url: raw });
+  // Spørgsmål eller analyser → Jarvis-analyse, der svarer på præcis det.
+  if (/\?$/.test(raw) || has(t, "analys", "hvad bør", "hvordan går", "hvilke", "sammenlign", "vurder", "skylder", "hvad haster", "overblik")) {
+    const sources = ["opgaver", "firma", ...(has(t, "github", "repo", "kode") ? ["github"] : []), ...(has(t, "nyt", "marked", "branche", "nettet", "nyheder") ? ["nettet"] : []), ...(has(t, "agent") ? ["agenter"] : [])];
+    add("ai", { q: raw.replace(/^(lav|vis|giv mig)( et kort( med| der viser)?)?\s*/i, ""), sources, ...(repo ? { repo } : {}) }, raw.length <= 40 ? raw.charAt(0).toUpperCase() + raw.slice(1).replace(/\?$/, "") : "Jarvis-analyse", "Jarvis svarer ud fra dine data og opdaterer selv");
+  }
+  return out.slice(0, 4);
+}
+
+/** Et lille, menneskeligt resumé af et korts data – til forslag ("3° og let regn i Odense"). Ren funktion. */
+export function teaser(type, data) {
+  try {
+    if (type === "weather") return `${kr(data.j.current.temperature_2m)}° og ${(WMO[data.j.current.weather_code] || "").toLowerCase()} i ${data.g.name}`;
+    if (type === "air") return `Luftkvalitet ${kr(data.cur.european_aqi)} i ${data.g.name}`;
+    if (type === "elpris") { const c = data.hours.find((h) => h.hour === data.nowH) || data.hours[0]; return `${kr(c.kwh, 2)} kr./kWh lige nu`; }
+    if (type === "github") { const r = data.runs[0]; return `${r ? (r.conclusion === "success" ? "Bygger grønt" : r.status !== "completed" ? "Bygger nu" : "Byg fejlede") : "Ingen byg"} · ${data.info.open_issues_count} åbne`; }
+    if (type === "fx") return data.rates.slice(0, 2).map((r) => `${r.code} ${kr(r.dkk, 2)} kr.`).join(" · ");
+    if (type === "crypto") return data.slice(0, 1).map((c) => `${COIN_NAMES[c.id]} ${kr(c.price)} kr.`).join("");
+    if (type === "mynews" || type === "websearch") return (data.items || data.news || [])[0]?.title?.slice(0, 70) || "";
+    if (type === "holidays") return `${data[0].name} om ${data[0].n} dage`;
+    if (type === "revenue") return `${kr(data[data.length - 1].sum)} kr. denne måned`;
+  } catch {}
+  return "";
+}
+
+// ---------------- Kort fra chatten: "læg vejret på forsiden", "lav et kort med mine fakturaer", "fjern elpris fra forsiden" ----------------
+const PLACE_RE = /\s*\b(?:på|til|ind på|op på|i|fra|af)\s+(?:min(?:e)?\s+|mit\s+)?(?:forside(?:n)?|dashboard(?:et)?|overblik(?:ket)?|start(?:siden)?|hjem(?:mesiden)?|hjemskærm(?:en)?)\b\s*/i;
+const ADD_RE = /^(?:jarvis,?\s+)?(?:(?:kan|vil|gider|må) du(?: ikke)?\s+(?:lige\s+)?)?(?:(?:læg(?:ge)?|lav(?:e)?|tilføj(?:e)?|sæt(?:te)?|opret(?:te)?|byg(?:ge)?|put(?:te)?|vis(?:e)?|indsæt(?:te)?)(?:\s+mig)?|jeg vil (?:gerne |godt )?have|jeg ønsker|giv mig)\b\s*/i;
+const CARD_RE = /^(?:(?:et|en|nyt|ny|lille|nogle|flere)\s+)?(?:kort|widget(?:s)?|felt|boks|panel|graf|oversigt)\s*(?:(?:med|til|om|over|der viser|som viser|for|af)\s+)?/i;
+const DEL_RE = /^(?:kan du\s+)?(?:fjern|slet|tag|skjul)\b\s*(?:kortet\s+|widget(?:en)?\s+)?(.+?)\s*(?:\b(?:fra|af|på)\s+(?:min\s+)?(?:forside(?:n)?|dashboard(?:et)?|overblik(?:ket)?))?\s*[.!]?$/i;
+
+/** Er beskeden en bestilling af (eller fjernelse af) et kort? → { action: "add"|"remove", subject } eller null. Ren funktion. */
+export function widgetAsk(text) {
+  const raw = String(text || "").trim().replace(/[?!.]+$/, "");
+  if (!raw || raw.length > 200) return null;
+  const onDash = PLACE_RE.test(raw);
+  const del = raw.match(DEL_RE);
+  if (del && (onDash || /\bkort(et)?\b|widget/i.test(raw))) return { action: "remove", subject: del[1].replace(PLACE_RE, " ").replace(/^(kortet|widgeten|kort)\s+/i, "").trim() };
+  const verb = ADD_RE.test(raw);
+  const afterVerb = raw.replace(ADD_RE, "");
+  const card = CARD_RE.test(afterVerb) && /\b(kort|widget|felt|boks|panel)\b/i.test(afterVerb.slice(0, 24));
+  if (!(verb && (onDash || card)) && !(/^(?:et|en|nyt)?\s*(?:kort|widget)\s+(?:med|til|om|der viser)\b/i.test(raw))) return null;
+  const subject = afterVerb.replace(CARD_RE, "").replace(PLACE_RE, " ").replace(/\s{2,}/g, " ").trim();
+  return subject.length >= 2 ? { action: "add", subject } : null;
+}
+
+/** De faste kort på forsiden og de ord, der peger på dem. */
+export const BUILTIN_WORDS = [
+  ["inbox", /\b(indbakke|mails?|e-?mails?)\b(?!.*\b(om|fra)\b)/i], ["money", /\b(omsætning|salg|indtjening)\b/i], ["invoices", /\b(faktura|fakturaer|ubetalt\w*)\b/i],
+  ["today", /\b(opgaver|to-?do|i dag)\b/i], ["agents", /\bagent(er|erne)?\b/i], ["runs", /\bkørsler\b/i], ["business", /\bfirma(et)?\b/i], ["chats", /\bsamtaler\b/i], ["server", /\bserver-?opgaver\b/i],
+];
+/** Hvilket fast kort peger teksten på (kun hvis intet biblioteks-kort passer bedre)? Ren funktion. */
+export function builtinFor(subject) {
+  const t = String(subject || "");
+  if (/nyhed|vejr|elpris|strøm|github|repo|valuta|krypto|pollen|nedtælling|klokken|ur\b|helligdag/i.test(t)) return null;
+  return BUILTIN_WORDS.find(([, re]) => re.test(t))?.[0] || null;
+}

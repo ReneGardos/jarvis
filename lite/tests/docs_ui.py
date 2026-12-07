@@ -72,7 +72,8 @@ async def run(browser, name, viewport, mobile):
         h = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
         if body.get("json"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
-        sent.append(body)
+        if "Giv samtalen en kort dansk titel" not in str(body["messages"][0].get("content", "")):   # titlen på samtalen (main) tæller ikke
+            sent.append(body)
         await route.fulfill(status=200, headers=h, body=sse([{"text": "**Hvad det er:** En entreprisekontrakt (s. 1).\n\nForslag: Hvad er dagboden? | Opsummer risici | Lav en tjekliste"},
                                                              {"done": {"finish": "stop", "model": "openai/gpt-oss-120b"}}]))
 
@@ -86,8 +87,15 @@ async def run(browser, name, viewport, mobile):
             status=200, body=(local / r.request.url.rsplit("/", 1)[1]).read_bytes(), headers={"content-type": "text/javascript", "access-control-allow-origin": "*"}))
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab=chat]")
-    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
-    await page.wait_for_selector("#composer")
+    await page.wait_for_selector("#view > *")          # opstarten er færdig og har vist forsiden
+    await page.wait_for_timeout(800)
+    for attempt in range(6):                            # opstarten kan tegne forsiden om – vent til chatten står der
+        await page.evaluate("document.querySelector('.sheet-wrap:not(.hidden) [data-close], #sheetClose')?.click(); document.querySelector('[data-tab=chat]').click()")
+        try:
+            await page.wait_for_selector("#composer #imgIn", state="attached", timeout=5000)
+            break
+        except Exception:
+            if attempt == 5: raise
     assert ".docx" in await page.get_attribute("#imgIn", "accept")
 
     # 1) Word + Excel vedhæftes og vises som kort med størrelse
@@ -167,7 +175,7 @@ async def run(browser, name, viewport, mobile):
 async def main():
     if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
-        browser = await p.chromium.launch()
+        browser = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
         await run(browser, "mobil", {"width": 390, "height": 844}, True)
         await run(browser, "computer", {"width": 1280, "height": 860}, False)
         await browser.close()

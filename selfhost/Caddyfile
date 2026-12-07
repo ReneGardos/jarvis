@@ -1,0 +1,8 @@
+# HTTPS på dit eget domæne (bruges kun med: ./install.sh --domain ai.ditdomæne.dk)
+# Caddy henter selv et gratis certifikat. Nøgle-tjek og CORS klares af gate.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy gate:8080 {
+		flush_interval -1
+	}
+}
