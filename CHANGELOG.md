@@ -1,6 +1,6 @@
 # Changelog
 
-## Konti med ét login: Google, GitHub og flere konti ad gangen (app v158)
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v159)
 
 Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
 
