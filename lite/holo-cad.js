@@ -242,6 +242,20 @@ function buildGeometry() {
     const tag = textSprite(r.text, tints[k % tints.length]); tag.position.set(r.x / 1000 - cx, 1.25, r.y / 1000 - cy); rooms.add(tag); H.tags.push(tag);
   });
   rooms.visible = H.showRooms; root.add(rooms); groups.rooms = rooms;
+  // Kloak under huset (fra kloaktegningen): farvede rør 0,6 m under terræn og brønde som lodrette ringe
+  const kl = H.m.site?.kloak;
+  if (kl?.ledninger?.length) {
+    const KC = { spildevand: "#d39257", regnvand: "#59b4ff", faelles: "#b48cff", draen: "#5fe0a0" }, kg = new THREE.Group();
+    for (const l of kl.ledninger) {
+      const pts = l.pts.map(([x, y]) => new THREE.Vector3(x / 1000 - cx, -0.6, y / 1000 - cy));
+      kg.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: KC[l.type] || KC.spildevand, transparent: true, opacity: 0.95 })));
+    }
+    for (const b of kl.broende || []) {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.7, 20, 1, true), new THREE.MeshBasicMaterial({ color: "#e9f6ff", wireframe: true, transparent: true, opacity: 0.6 }));
+      ring.position.set(b.x / 1000 - cx, -0.3, b.y / 1000 - cy); kg.add(ring);
+    }
+    root.add(kg); groups.kloak = kg;
+  }
   // Spejling i gulvet: svag, omvendt kopi af huset
   const refl = new THREE.Group();
   for (const k of ["slab", "wall", "roof", "openings"]) {
@@ -382,6 +396,7 @@ function applyPhase() {
   const ex = explodeOffsets(H.explode, (H.m.wallHeight || 2600) / 1000);
   if (g.slab) g.slab.position.y = ex.slab;
   if (g.roof) g.roof.position.y += ex.roof;
+  if (g.kloak) g.kloak.position.y = ex.slab * 1.4;
   if (g.rooms) { g.rooms.position.y = ex.rooms; g.rooms.visible = H.showRooms && H.t >= PHASES.length - 0.01; }
   for (const c of H.refl?.children || []) { const s0 = c.userData.src; c.visible = s0.visible; c.position.set(s0.position.x, -s0.position.y - 0.04 + Math.min(0, ex.slab) * 2, s0.position.z); c.scale.set(s0.scale.x, -s0.scale.y, s0.scale.z); }
   H.el.querySelectorAll("[data-ph]").forEach((b, i) => b.classList.toggle("on", p[i] >= 1 || (p[i] > 0 && p[i] < 1)));

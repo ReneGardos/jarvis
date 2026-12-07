@@ -29,7 +29,7 @@ async def serve(route):
 
 async def one(browser, ask):
     ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
-    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
     page = await ctx.new_page()
     errors, seen, calls = [], {"tool": False}, []
     page.on("pageerror", lambda e: errors.append(str(e)))

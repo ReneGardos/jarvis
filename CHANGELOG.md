@@ -1,6 +1,6 @@
 # Changelog
 
-## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v151)
+## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v154)
 
 - **Svar i læsbart tempo:** Teksten vises jævnt (ca. 55 tegn/s, hele ord ad gangen, samme tempo på 60 og 120 Hz-skærme) i stedet for i store bidder, der springer frem. Lange svar indhentes hurtigere, så du ikke venter unødigt.
 - **Dit spørgsmål lægges øverst**, og svaret skrives nedad. Siden ruller ikke med under skrivningen, så du kan læse i dit eget tempo – tryk ↓ for at hoppe ned.
@@ -11,6 +11,20 @@
 - **Redigér ældre beskeder** (svarene efter fjernes, efter bekræftelse) og **Del** et svar direkte fra telefonen.
 - Stop-knappen viser resten af svaret med det samme, mens det skrives frem. Pladsen under sidste svar følger nu også tastaturet.
 - **Tabeller:** Ord deles ikke længere bogstav for bogstav. Kolonnerne får plads, brede tabeller kan skubbes sidelæns (med hjælpetekst), og en tabel vises først, når dens første række er klar.
+
+## 6.3.3 – Forbindelser samlet i Indstillinger (app v153)
+
+- Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
+- **Forbind GitHub** virker direkte fra Indstillinger (samme ét-tryks-flow som i Udvikling: Create GitHub App → Install). Kortet opdaterer sig selv, når man kommer tilbage fra GitHub, eller med "Jeg er færdig". Når GitHub er forbundet, åbner knappen Udvikling. Kun ejeren ser GitHub-rækken.
+- Nye filer: `lite/connections.js` (rene funktioner, `tests/connections.test.js`), `lite/connections-ui.js`, `lite/github-connect.js` (deles med Udvikling). Browsertest `settings_conn.py` (telefon, computer, almindelig bruger) i CI.
+
+## Byggesag fra en adresse – i chatten, Ejendomsmappen og Tegning (app v151)
+
+- **Skriv en adresse i chatten** ("lav en byggesag / ansøgning / et tilbud for Skovvej 4, 8800 Viborg"): Jarvis henter matrikel, BBR, lokalplan, byggeret, jord, støj, forurening, omrids, salg og dokumenter, tegner huset som det er og viser et sagskort med nøgletal, advarsler og knapper (tegning, hologram, ejendomsmappe, arkivtegninger, sagsmappe).
+- **Ret sagen med ord:** "lav en tilbygning på 25 m² mod syd", "gør stuen 1 meter længere" – tegning, pris og kort opdateres.
+- **Tegninger og kloak fra byggesagsarkivet:** Jarvis finder kommunens arkiv (Weblager, Filarkiv eller kommunens eget). Læg PDF'er eller fotos af arkivtegningerne ind – Jarvis genkender plantegning og kloaktegning, tegner huset efter plantegningen (skaleret til det rigtige omrids) og lægger kloakledninger og brønde ind på situationsplanen, i planen og under huset i hologrammet.
+- **Sagsmappe (ZIP)** til tre formål – eget projekt, ansøgning til kommunen eller tilbud: rapport klar til PDF (forside, ejendom, rum, konstruktion og energi, alle tegninger, økonomi, tidsplan, BR18-tjek), situationsplan, plan, snit og facader som SVG, DXF og IFC, materialer og tidsplan som CSV, projektfil og ejendomsdata, ansøgningstekst til Byg og Miljø, og de originale arkivtegninger.
+- **Situationsplanen** viser kloakken (spildevand, regnvand, dræn, brønde, stik). Bebygget areal regnes nu med ydermål pr. bygningsdel.
 
 ## 6.3.2 – Jarvis kan igen ændre sig selv fra chatten (app v148)
 

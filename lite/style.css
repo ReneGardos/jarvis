@@ -3824,6 +3824,97 @@ body.doc-open { overflow: hidden; }
 .es-tool { text-align: left; font: inherit; color: var(--text); display: grid; gap: 4px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
 .es-tool small { color: var(--muted); font-size: 12.5px; }
 @media (max-width: 560px) { .es-row { grid-template-columns: 1fr auto; } .es-row > span:nth-child(3) { display: none; } .es-due-row { grid-template-columns: 74px 1fr; } .es-due-row b { grid-column: 2; } }
+.pe-kloak { fill: none; stroke-linejoin: round; opacity: .9; pointer-events: none; }
+.pe-well { fill: #1b222b; stroke: #e9ecf1; pointer-events: none; }
+
+/* ---------- Byggesag: arkiv, sagsmappe og chat-kort ---------- */
+.cs-h { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+.cs-h h4 { margin: 0 0 2px; font-size: 15px; } .cs-h p { margin: 0; font-size: 12.5px; line-height: 1.45; }
+.cs-ic { flex: 0 0 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 19px; background: linear-gradient(135deg, rgba(82,194,232,.22), rgba(82,194,232,.06)); border: 1px solid rgba(82,194,232,.35); }
+.cs-steps { display: grid; gap: 8px; margin: 4px 0 12px; counter-reset: s; }
+.cs-step { display: grid; grid-template-columns: 24px 1fr; gap: 4px 10px; align-items: center; font-size: 13px; }
+.cs-step > b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--panel2); border: 1px solid var(--line-strong); }
+.cs-links { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; }
+.cs-drop { display: flex; gap: 14px; align-items: center; padding: 16px; border: 1.5px dashed var(--line-strong); border-radius: 14px; background: var(--panel2); cursor: pointer; transition: border-color .15s, background .15s; }
+.cs-drop:hover, .cs-drop.over { border-color: var(--accent); background: rgba(82,194,232,.07); }
+.cs-drop > span:last-child { display: grid; gap: 2px; } .cs-drop small { color: var(--muted); font-size: 12px; }
+.cs-drop-ic { font-size: 24px; color: var(--accent); }
+.cs-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.cs-pages:empty { display: none; }
+.cs-page { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel2); display: flex; flex-direction: column; }
+.cs-page img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: top; background: #fff; }
+.cs-page figcaption { padding: 8px; display: grid; gap: 6px; }
+.cs-page select { width: 100%; padding: 6px 8px; font-size: 12.5px; }
+.cs-page small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-kloak { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(63,185,80,.08); border: 1px solid rgba(63,185,80,.3); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.cs-kloak small { flex-basis: 100%; }
+.cs-pipe { display: inline-flex; align-items: center; gap: 6px; } .cs-pipe::before { content: ""; width: 16px; height: 3px; border-radius: 2px; background: var(--c); }
+.cs-msg { font-size: 12.5px; margin-top: 8px; min-height: 1em; }
+.cs-purp { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; margin: 4px 0 10px; }
+.cs-purp button { text-align: left; display: grid; gap: 3px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; }
+.cs-purp button b { font-size: 13.5px; } .cs-purp button small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.cs-purp button[aria-checked="true"] { border-color: var(--accent); background: rgba(82,194,232,.1); box-shadow: 0 0 0 1px var(--accent) inset; }
+.cs-who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .cs-who label { display: grid; gap: 3px; font-size: 12.5px; }
+.cs-act { display: flex; gap: 8px; flex-wrap: wrap; } .cs-note { font-size: 12.5px; margin: 8px 0 0; min-height: 1em; }
+.cs-sheet .card { margin: 0; }
+@media (max-width: 560px) { .cs-who { grid-template-columns: 1fr; } .cs-act .btn { flex: 1; } }
+
+/* Chat-kortet */
+.case-slot { margin-top: 6px; }
+.cc { border: 1px solid var(--line-strong); border-radius: 16px; padding: 14px; background: linear-gradient(160deg, rgba(82,194,232,.08), rgba(82,194,232,0) 55%), var(--panel); max-width: 560px; }
+.cc-head { display: flex; gap: 12px; align-items: center; }
+.cc-head b { display: block; font-size: 15px; } .cc-head small { color: var(--muted); font-size: 12px; }
+.cc-thumb { flex: 0 0 72px; height: 72px; border-radius: 12px; background: var(--panel2); display: grid; place-items: center; color: var(--text); border: 1px solid var(--line); }
+.cc-orb { flex: 0 0 36px; height: 36px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #9ff6ff, #2aa7d8 55%, #0b3c52); box-shadow: 0 0 18px rgba(82,194,232,.55); animation: ccpulse 1.4s ease-in-out infinite; }
+@keyframes ccpulse { 50% { transform: scale(.88); opacity: .75; } }
+.cc-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.cc-steps li { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.cc-steps li::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-strong); flex: none; }
+.cc-steps li.now { color: var(--text); } .cc-steps li.now::before { border-color: var(--accent); border-top-color: transparent; animation: ccspin .8s linear infinite; }
+.cc-steps li.done { color: var(--text); } .cc-steps li.done::before { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
+@keyframes ccspin { to { transform: rotate(360deg); } }
+.cc-err { color: #ffb4a8; font-size: 13px; margin: 10px 0 6px; }
+.cc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 8px; }
+.cc-kpis div { padding: 8px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); min-width: 0; }
+.cc-kpis span { display: block; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-kpis b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.cc-flags { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; font-size: 12.5px; }
+.cc-flags li { padding: 6px 9px; border-radius: 8px; background: rgba(82,194,232,.07); }
+.cc-flags li.advarsel { background: rgba(224,87,79,.12); } .cc-flags li.mulighed { background: rgba(63,185,80,.1); }
+.cc-acts { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 8px; }
+.cc-folder { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.cc-chip { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 6px 11px; font: 600 12px Inter, system-ui, sans-serif; cursor: pointer; }
+.cc-chip.on { border-color: var(--accent); background: rgba(82,194,232,.15); }
+.cc-hint { font-size: 12px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
+@media (max-width: 560px) { .cc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-acts .btn { flex: 1 1 calc(50% - 6px); } }
+/* Mine ejendomme 2 */
+.es-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.es-two .card { margin: 0; }
+.es-small { font-size: 12px; }
+.es-kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 13.5px; padding: 4px 0; }
+.es-kv b { text-align: right; }
+.es-spark { width: 100%; height: 70px; color: var(--accent); display: block; }
+.es-spark-lab { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.es-rent { margin: 0 0 8px; } .es-rent-h { display: flex; justify-content: space-between; gap: 8px; } .es-rent-h small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.es-pay { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.es-chip { display: grid; gap: 2px; min-width: 58px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 600 12.5px/1.2 inherit; cursor: pointer; text-align: center; }
+.es-chip small { font-weight: 500; font-size: 10.5px; color: var(--muted); }
+.es-chip.betalt { border-color: color-mix(in srgb, var(--ok) 55%, transparent); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.es-chip.mangler { border-color: color-mix(in srgb, var(--err, #e5484d) 55%, transparent); background: color-mix(in srgb, var(--err, #e5484d) 12%, transparent); }
+.es-bill { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.es-bill small { display: block; color: var(--muted); }
+.es-wrap .es-add label { display: flex; align-items: center; gap: 6px; }
+.es-wrap .es-add .es-dl { display: grid; gap: 2px; font-size: 11.5px; color: var(--muted); flex: 1 1 140px; min-width: 0; } .es-wrap .es-add .es-dl input { width: 100%; min-width: 0; }
+
+/* Forbindelser i Indstillinger */
+.conn-card .conn-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.conn-card .conn-row:first-child { border-top: 0; padding-top: 2px; }
+.conn-card .conn-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.conn-card .conn-body small { overflow-wrap: anywhere; }
+.conn-card .conn-sub { font-size: 11.5px; opacity: .75; }
+.conn-card .conn-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.conn-card .st-light { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.conn-card .st-light.ok { background: var(--ok); } .conn-card .st-light.warn { background: var(--warn); }
 
 /* ---- Tabeller der passer på skærmen ----
    Chatten må gerne bryde lange ord i almindelig tekst, men i tabeller gav det ord delt bogstav for bogstav.
