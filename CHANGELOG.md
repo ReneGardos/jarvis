@@ -1,5 +1,10 @@
 # Changelog
 
+## Adresseforslag mens du skriver (app v173)
+
+- Ejendomsmappen, boligkortet, købscasen og firmaets adresse foreslår nu adresser, mens du skriver (Danmarks Adresseregister, med OpenStreetMap som reserve). Pil op/ned og Enter virker; vælger du en hel adresse i Ejendomsmappen, hentes alt med det samme.
+- I chatten dukker adresse-chips op over feltet, når du skriver et vejnavn – tryk for at sætte den fulde adresse ind.
+
 ## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v172)
 
 - **Outlook / Microsoft direkte:** log ind hos Microsoft → mail og kalender hentes direkte fra Microsoft Graph med din egen adgang (fornyes automatisk). Ingen mellemmand.

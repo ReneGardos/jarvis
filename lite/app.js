@@ -740,6 +740,7 @@ function renderChat() {
   let researchNext = false, pendingImg = draft.img, pendingFiles = draft.files;
   const input = $("#input");
   if (draft.text && !input.value) input.value = draft.text;
+  import("./addr-suggest.js").then((A) => A.attachChatAddress(input, $("#composerBox") || input.parentElement)).catch(() => {});
   const setResearch = (on) => { researchNext = on; $("#researchBtn").setAttribute("aria-pressed", on ? "true" : "false"); };
   const setSending = (on) => {
     sending = on;
