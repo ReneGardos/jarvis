@@ -95,9 +95,11 @@ export function renderDrawing(host) {
   host.innerHTML = `<div class="cad-app">
     <div class="cad-top">
       <button class="cad-proj" id="cadProjChip" type="button" title="Skift projekt"><span aria-hidden="true">📁</span><b></b><span class="muted" aria-hidden="true">▾</span></button>
+      <button class="cad-holo-btn" id="cadHoloTop" type="button" title="Se og ret huset som hologram">◈ <span>Hologram</span></button>
       <details class="cad-more"><summary aria-label="Flere muligheder">•••</summary><div class="cad-menu">
         <button type="button" id="cadProjects">📁 Alle projekter</button>
         <button type="button" id="cadNew">＋ Ny tom tegning</button>
+        <button type="button" id="cadHoloEdit">◈ Rediger som hologram</button>
         <button type="button" id="cadHolo">◈ Hologram – byg huset op fase for fase</button>
         <button type="button" id="cadDemo">Indsæt demohus</button>
         <button type="button" id="cadPhoto">Foto af skitse → tegning</button>
@@ -176,7 +178,10 @@ export function renderDrawing(host) {
   $("#cadProjOpen").onclick = () => { closeMenu(); $("#cadProjBox").hidden = !$("#cadProjBox").hidden; };
   $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) photoToCad(f); e.target.value = ""; };
 
-  $("#cadHolo").onclick = () => closeMenu() || import("./holo-cad.js").then((Hc) => Hc.openHologram({ model }));
+  const holo = (edit) => import("./holo-cad.js").then((Hc) => Hc.openHologram({ model: getModel(), edit, onChange: (m) => { setModel(m); refresh(); }, aiEdit: aiEditModel }));
+  $("#cadHolo").onclick = () => closeMenu() || holo(false);
+  $("#cadHoloEdit").onclick = () => closeMenu() || holo(true);
+  $("#cadHoloTop").onclick = () => holo(true);
   $("#projGo").onclick = runProject;
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#print2dB").onclick = () => { closeDl(); printSheet(planSheet(getModel()), "Plantegning"); };
@@ -605,6 +610,23 @@ async function photoToCad(file) {
 }
 
 // ---------------- AI: redigér modellen med ord ----------------
+/** Ret en model med ord via AI – bruges af hologrammet. Returnerer den nye model (kaster ved fejl). */
+async function aiEditModel(cur, instruction) {
+  if (!aiReady()) throw new Error("AI'en er ikke klar – vælg Server under Indstillinger");
+  if (cur.program?.rum?.length) {
+    const raw = await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: `Nuværende rumprogram:\n${JSON.stringify(cur.program)}\n\nÆndring: ${instruction}` }], { temperature: 0.2, max_tokens: 900, json: true });
+    const np = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+    if (!np.rum?.length) throw new Error("Ændringen gav ingen rum – prøv en mere præcis formulering");
+    return applyBuild(programToModel(normalizeProgram(np)), cur.build || {});
+  }
+  const sys = `${SCHEMA}\n\nDu redigerer en EKSISTERENDE model. Her er den nuværende model som JSON:\n${JSON.stringify(cur)}\n\nUdfør brugerens ændring og returnér KUN den KOMPLETTE opdaterede model som JSON i samme skema. Bevar alt der ikke skal ændres (vægge, åbninger, labels). Flyt/skalér i millimeter.`;
+  const raw = await generate([{ role: "system", content: sys }, { role: "user", content: instruction }], { temperature: 0.2, max_tokens: 2500, json: true });
+  const m = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
+  if (!m.walls?.length) throw new Error("Ændringen gav ingen gyldig model – prøv en mere præcis formulering");
+  m.wallHeight ||= cur.wallHeight || 2600; m.slab ??= cur.slab ?? true;
+  return { ...cur, ...m, build: m.build || cur.build };
+}
+
 async function aiEdit() {
   const instruction = $("#cadPrompt").value.trim();
   if (!instruction) return;

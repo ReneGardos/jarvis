@@ -3,6 +3,7 @@
 // Rene funktioner øverst (testes i node); three.js hentes først, når hologrammet åbnes.
 import { esc, state } from "./core.js";
 import { bounds, demoHouse, mesh3d, wallGeom, along } from "./cad.js";
+import * as E from "./holo-edit.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
 export const PHASES = [["slab", "Fundament"], ["wall", "Vægge"], ["roof", "Tag"], ["openings", "Vinduer og døre"]];
@@ -45,7 +46,7 @@ export function holoFacts(m) {
 // ---------------- visning ----------------
 let H = null;
 
-export async function openHologram({ model, hands = false } = {}) {
+export async function openHologram({ model, hands = false, edit = false, onChange = null, aiEdit = null } = {}) {
   closeHologram();
   const pick = model ? { model, demo: false } : holoModel(state);
   const m = pick.model, f = holoFacts(m);
@@ -56,6 +57,7 @@ export async function openHologram({ model, hands = false } = {}) {
     <div class="hc-view" id="hcView"><div class="hr-say show" id="hcLoad">Tænder hologrammet …</div></div>
     <div class="hr-top"><span class="hr-title">HOLOGRAM${pick.demo ? " · EKSEMPEL" : ""}</span>
       <span class="hr-hint">Træk for at dreje · knib for at zoome</span>
+      <button type="button" class="hr-btn" id="hcEdit" aria-pressed="false">✎ Rediger</button>
       <button type="button" class="hr-btn" id="hcHands" aria-pressed="false">✋ Hænder</button>
       <button type="button" class="hr-btn" id="hcClose" aria-label="Luk hologrammet">✕</button></div>
     <div class="hc-facts">${f.w} × ${f.d} m · ${f.area} m² · ${f.walls} vægge · ${f.openings} åbninger · højde ${f.h} m${pick.demo ? "<br><span>Lav en tegning under Tegning for at se din egen</span>" : ""}</div>
@@ -64,11 +66,16 @@ export async function openHologram({ model, hands = false } = {}) {
       <input type="range" id="hcT" min="0" max="${PHASES.length}" step="0.01" value="${PHASES.length}" aria-label="Byggefase"/>
       <div class="hc-phases">${PHASES.map(([, n], i) => `<button type="button" data-ph="${i + 1}">${String(i + 1).padStart(2, "0")} ${esc(n)}</button>`).join("")}</div>
     </div>
+    <div class="hc-edit" id="hcEditBar" hidden>
+      <form class="hc-ask" id="hcAsk" autocomplete="off"><input id="hcAskIn" placeholder="Sig eller skriv: “gør stuen 1 meter længere”" aria-label="Ret med ord"/><button type="button" class="hr-btn" id="hcMic" aria-label="Tal">🎙</button><button class="hr-btn" type="submit" aria-label="Udfør">➤</button></form>
+      <div class="hc-sel" id="hcSel"><span class="hc-sel-t">Tryk på en væg, et vindue eller taget</span></div>
+      <div class="hc-tools" id="hcTools"></div>
+    </div>
     <div class="hr-say" id="hrSay"></div>`;
   document.body.appendChild(el);
   document.documentElement.classList.add("holo-open");
   requestAnimationFrame(() => el.classList.add("on"));
-  H = { el, m, t: PHASES.length, rot: -0.6, tilt: 0.5, dist: 1, raf: 0, hands: null, alive: true };
+  H = { el, m, t: PHASES.length, rot: -0.6, tilt: 0.5, dist: 1, raf: 0, hands: null, alive: true, edit: false, sel: null, undo: [], onChange, aiEdit, demo: pick.demo };
   el.querySelector("#hcClose").onclick = closeHologram;
   addEventListener("keydown", onKey);
   let THREE;
@@ -78,7 +85,10 @@ export async function openHologram({ model, hands = false } = {}) {
   build3d(THREE);
   wireTime();
   el.querySelector("#hcHands").onclick = toggleHands;
+  el.querySelector("#hcEdit").onclick = () => setEdit(!H.edit);
+  wireEdit();
   if (hands) toggleHands();
+  if (edit) setEdit(true);
 }
 
 export function closeHologram() {
@@ -100,41 +110,18 @@ function build3d(THREE) {
   view.appendChild(renderer.domElement);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
   const root = new THREE.Group(); scene.add(root);
-  const mesh = mesh3d(H.m), b = bounds(H.m), cx = (b.minX + b.maxX) / 2000, cy = (b.minY + b.maxY) / 2000;
+  const b = bounds(H.m), cx = (b.minX + b.maxX) / 2000, cy = (b.minY + b.maxY) / 2000;
   const span = Math.max(b.maxX - b.minX, b.maxY - b.minY, 4000) / 1000;
   const CY = "#3ee8ff";
-  const groups = {};
-  for (const [g, idx] of Object.entries(mesh.groups)) {
-    const pos = [];
-    for (const fi of idx) {
-      const v = mesh.faces[fi].v.map((k) => mesh.vertices[k]);
-      const P = (p) => [p[0] / 1000 - cx, p[2] / 1000, p[1] / 1000 - cy];   // mm → m, z op
-      const [a, bq, c, d] = v.map(P);
-      pos.push(...a, ...bq, ...c, ...a, ...c, ...d);
-    }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: CY, transparent: true, opacity: g === "slab" ? 0.16 : 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({ color: g === "roof" ? "#7fd6ff" : "#9ff6ff", transparent: true, opacity: 0.85 }));
-    const grp = new THREE.Group(); grp.add(fill, edges); root.add(grp); groups[g] = grp;
-  }
-  // vinduer og døre som lysende rammer
-  const op = new THREE.Group(), lp = [];
-  for (const fr of openingFrames(H.m)) {
-    const pts = fr.pts.map((p) => [p[0] / 1000 - cx, p[2] / 1000, p[1] / 1000 - cy]);
-    for (let i = 0; i < 4; i++) lp.push(...pts[i], ...pts[(i + 1) % 4]);
-  }
-  if (lp.length) {
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
-    op.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#ffd36e", transparent: true, opacity: 0.95 })));
-  }
-  root.add(op); groups.openings = op;
+  Object.assign(H, { renderer, scene, cam, root, cx, cy, span, THREE });
+  buildGeometry();
   // gulvring og gitter
   const ring = new THREE.PolarGridHelper(span * 0.9, 12, 6, 64, CY, CY);
   ring.material.transparent = true; ring.material.opacity = 0.18; ring.position.y = -0.02; scene.add(ring);
   // scanner-skive der glider op og ned
   const scan = new THREE.Mesh(new THREE.RingGeometry(span * 0.62, span * 0.64, 96), new THREE.MeshBasicMaterial({ color: CY, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
   scan.rotation.x = -Math.PI / 2; scene.add(scan);
-  Object.assign(H, { renderer, scene, cam, root, groups, span, scan, THREE });
+  H.scan = scan;
   const fit = () => { const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
   H.ro = new ResizeObserver(fit); H.ro.observe(view); fit();
   wireOrbit(view);
@@ -142,14 +129,140 @@ function build3d(THREE) {
   const tick = (now) => {
     if (!H?.alive) return;
     H.raf = requestAnimationFrame(tick);
-    if (!H.dragging && !reduce) H.rot += 0.0016;
+    if (!H.dragging && !reduce && !H.edit) H.rot += 0.0016;
     applyPhase();
     const r = span * 1.95 * H.dist * Math.max(1, 1.25 / Math.max(cam.aspect, 0.3)), h = span * 0.55 + Math.sin(H.tilt) * span;
     cam.position.set(Math.sin(H.rot) * r, h, Math.cos(H.rot) * r); cam.lookAt(0, 0.9, 0);
+    scan.visible = !H.edit;
     scan.position.y = reduce ? -1 : ((now / 2600) % 1) * ((H.m.wallHeight || 2500) / 1000 + 2);
     renderer.render(scene, cam);
   };
   H.raf = requestAnimationFrame(tick);
+}
+
+// ---------------- geometri (bygges om efter hver ændring) ----------------
+function buildGeometry() {
+  const { THREE, root, cx, cy } = H, CY = "#3ee8ff";
+  for (const c of [...root.children]) { root.remove(c); c.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
+  const P = (p) => [p[0] / 1000 - cx, p[2] / 1000, p[1] / 1000 - cy];   // mm → m, z op
+  const mesh = mesh3d(H.m), groups = {};
+  for (const [g, idx] of Object.entries(mesh.groups)) {
+    const pos = [];
+    for (const fi of idx) { const [a, bq, c, d] = mesh.faces[fi].v.map((k) => mesh.vertices[k]).map(P); pos.push(...a, ...bq, ...c, ...a, ...c, ...d); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: CY, transparent: true, opacity: g === "slab" ? 0.16 : 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({ color: g === "roof" ? "#7fd6ff" : "#9ff6ff", transparent: true, opacity: 0.85 }));
+    const grp = new THREE.Group(); grp.add(fill, edges); root.add(grp); groups[g] = grp;
+    if (g === "roof") fill.userData.pick = { kind: "roof" };
+  }
+  const op = new THREE.Group(), lp = [];
+  for (const fr of openingFrames(H.m)) { const pts = fr.pts.map(P); for (let i = 0; i < 4; i++) lp.push(...pts[i], ...pts[(i + 1) % 4]); }
+  if (lp.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); op.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#ffd36e", transparent: true, opacity: 0.95 }))); }
+  root.add(op); groups.openings = op;
+  // Usynlige "greb" til at trykke på: én kasse pr. væg og pr. åbning
+  const picks = new THREE.Group(), Hh = (H.m.wallHeight || 2600) / 1000, inv = new THREE.MeshBasicMaterial({ visible: false });
+  (H.m.walls || []).forEach((w, i) => {
+    const g = wallGeom(w), t = Math.max(0.25, (w.thickness || 300) / 1000);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(g.len / 1000, Hh, t), inv);
+    box.position.set((w.x1 + w.x2) / 2000 - cx, Hh / 2, (w.y1 + w.y2) / 2000 - cy); box.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+    box.userData.pick = { kind: "wall", i }; picks.add(box);
+    (w.openings || []).forEach((o, j) => {
+      const [x, y] = along(w, o.pos, g), ob = new THREE.Mesh(new THREE.BoxGeometry(o.width / 1000, o.height / 1000, t + 0.08), inv);
+      ob.position.set(x / 1000 - cx, ((o.sill || 0) + o.height / 2) / 1000, y / 1000 - cy); ob.rotation.y = box.rotation.y;
+      ob.userData.pick = { kind: "opening", i, j }; picks.add(ob);
+    });
+  });
+  root.add(picks); H.picks = picks; H.groups = groups;
+  // Markering af det valgte (orange)
+  if (H.sel) {
+    const target = H.sel.kind === "roof" ? groups.roof?.children[0] : picks.children.find((c) => c.userData.pick.kind === H.sel.kind && c.userData.pick.i === H.sel.i && c.userData.pick.j === H.sel.j);
+    if (target) {
+      const hl = new THREE.LineSegments(new THREE.EdgesGeometry(target.geometry, 20), new THREE.LineBasicMaterial({ color: "#ff9f43", transparent: true, opacity: 1 }));
+      hl.position.copy(target.position); hl.rotation.copy(target.rotation); hl.renderOrder = 5; root.add(hl);
+      if (H.sel.kind !== "roof") { const glow = new THREE.Mesh(target.geometry.clone(), new THREE.MeshBasicMaterial({ color: "#ff9f43", transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending })); glow.position.copy(target.position); glow.rotation.copy(target.rotation); root.add(glow); }
+    } else H.sel = null;
+  }
+}
+
+// ---------------- redigering ----------------
+const say = (t) => { const s = H?.el.querySelector("#hrSay"); if (s) { s.textContent = t; s.classList.remove("show"); void s.offsetWidth; s.classList.add("show"); } };
+function setEdit(on) {
+  H.edit = on; const b = H.el.querySelector("#hcEdit");
+  b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+  H.el.classList.toggle("editing", on);
+  H.el.querySelector("#hcEditBar").hidden = !on;
+  if (on) { H.dist = Math.min(H.dist, 0.86); H.tilt = Math.min(H.tilt, 0.42); H.t = PHASES.length; const r = H.el.querySelector("#hcT"); if (r) r.value = H.t; say(H.demo ? "Redigerer eksempelhuset – det gemmes som ny tegning" : "Tryk på en væg, et vindue eller taget"); }
+  else { H.sel = null; buildGeometry(); }
+  paintTools();
+}
+function commit(m, msg) {
+  if (!m || m === H.m) return;
+  H.undo.push(H.m); if (H.undo.length > 40) H.undo.shift();
+  H.m = m; buildGeometry(); paintTools(); paintFacts();
+  try { if (H.onChange) H.onChange(m); else { state.settings.cadModel = m; import("./core.js").then((c) => c.save("settings")); } } catch {}
+  if (msg) say(msg);
+}
+function paintFacts() { const f = holoFacts(H.m), el = H.el.querySelector(".hc-facts"); if (el) el.innerHTML = `${f.w} × ${f.d} m · ${f.area} m² · ${f.walls} vægge · ${f.openings} åbninger · højde ${f.h} m`; }
+function tryDo(fn, msg) { try { commit(fn(H.m), msg); } catch (e) { say(e.message); } }
+function paintTools() {
+  const sel = H.sel, box = H.el.querySelector("#hcTools"), head = H.el.querySelector("#hcSel");
+  if (!box) return;
+  head.innerHTML = sel ? `<b>${esc(E.describe(H.m, sel))}</b><button type="button" class="hc-x" data-a="desel" aria-label="Fravælg">✕</button>` : `<span class="hc-sel-t">Tryk på en væg, et vindue eller taget · træk i en valgt væg for at flytte den</span>`;
+  const B = (a, l, cls = "") => `<button type="button" class="hc-b ${cls}" data-a="${a}">${l}</button>`;
+  let h = "";
+  if (!sel) h = B("undo", "↶ Fortryd", H.undo.length ? "" : "off") + B("hup", "Vægge +10 cm") + B("hdn", "Vægge −10 cm");
+  else if (sel.kind === "wall") h = B("out1", "◀ Ind 10 cm") + B("in1", "Ud 10 cm ▶") + B("out5", "Ind 50 cm") + B("in5", "Ud 50 cm") + B("win", "+ Vindue") + B("door", "+ Dør") + B("del", "Slet væg", "warn") + B("undo", "↶", H.undo.length ? "" : "off");
+  else if (sel.kind === "opening") h = B("ol", "◀ Flyt") + B("or", "Flyt ▶") + B("ow", "Bredere") + B("on", "Smallere") + B("del", "Fjern", "warn") + B("undo", "↶", H.undo.length ? "" : "off");
+  else h = B("roofn", "Skift tagtype") + B("pu", "Stejlere") + B("pd", "Fladere") + B("hup", "Vægge +10 cm") + B("hdn", "Vægge −10 cm") + B("undo", "↶", H.undo.length ? "" : "off");
+  box.innerHTML = h;
+}
+function wireEdit() {
+  const bar = H.el.querySelector("#hcEditBar");
+  bar.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+    const s = H.sel;
+    const acts = {
+      desel: () => { H.sel = null; buildGeometry(); paintTools(); },
+      undo: () => { if (!H.undo.length) return; H.m = H.undo.pop(); H.sel = null; buildGeometry(); paintTools(); paintFacts(); try { H.onChange ? H.onChange(H.m) : (state.settings.cadModel = H.m); } catch {} say("Fortrudt"); },
+      in1: () => tryDo((m) => E.nudgeWall(m, s.i, 100)), out1: () => tryDo((m) => E.nudgeWall(m, s.i, -100)),
+      in5: () => tryDo((m) => E.nudgeWall(m, s.i, 500)), out5: () => tryDo((m) => E.nudgeWall(m, s.i, -500)),
+      win: () => tryDo((m) => E.insertOpening(m, s.i, "window"), "Vindue sat i"), door: () => tryDo((m) => E.insertOpening(m, s.i, "door"), "Dør sat i"),
+      del: () => { tryDo((m) => E.removeSelected(m, s), s.kind === "wall" ? "Væg slettet" : "Åbning fjernet"); H.sel = null; buildGeometry(); paintTools(); },
+      ol: () => tryDo((m) => E.shiftOpening(m, s.i, s.j, -200)), or: () => tryDo((m) => E.shiftOpening(m, s.i, s.j, 200)),
+      ow: () => tryDo((m) => E.resizeOpening(m, s.i, s.j, 200)), on: () => tryDo((m) => E.resizeOpening(m, s.i, s.j, -200)),
+      roofn: () => tryDo((m) => E.nextRoof(m)), pu: () => tryDo((m) => E.setRoof(m, { pitch: Math.min(60, (m.roof?.pitch ?? 30) + 5) })), pd: () => tryDo((m) => E.setRoof(m, { pitch: Math.max(5, (m.roof?.pitch ?? 30) - 5) })),
+      hup: () => tryDo((m) => E.setWallHeight(m, (m.wallHeight || 2600) + 100)), hdn: () => tryDo((m) => E.setWallHeight(m, (m.wallHeight || 2600) - 100)),
+    };
+    acts[a]?.();
+  });
+  // Ret med ord (AI) – også med stemmen
+  const form = H.el.querySelector("#hcAsk"), inp = H.el.querySelector("#hcAskIn");
+  form.onsubmit = async (e) => {
+    e.preventDefault(); const t = inp.value.trim(); if (!t) return;
+    if (!H.aiEdit) return say("Åbn hologrammet fra Tegning for at rette med ord");
+    say("Retter …"); inp.disabled = true;
+    try { const m = await H.aiEdit(H.m, t); H.sel = null; commit(m, "✓ " + t); inp.value = ""; } catch (err) { say("⚠️ " + err.message); } finally { inp.disabled = false; }
+  };
+  H.el.querySelector("#hcMic").onclick = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return say("Talegenkendelse findes ikke i denne browser");
+    const r = new SR(); r.lang = "da-DK"; r.interimResults = false;
+    r.onresult = (ev) => { inp.value = ev.results[0][0].transcript; form.requestSubmit(); };
+    r.onerror = () => say("Hørte ikke noget – prøv igen"); r.start(); say("Lytter …");
+  };
+}
+function pickAt(clientX, clientY) {
+  const { THREE, cam, renderer } = H, r = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), cam);
+  const objs = [...H.picks.children]; if (H.groups.roof?.children[0]) objs.push(H.groups.roof.children[0]);
+  const hits = ray.intersectObjects(objs, false);
+  // Åbninger går forud for væggen de sidder i
+  const op = hits.find((h) => h.object.userData.pick?.kind === "opening" && h.distance - hits[0].distance < 0.4);
+  return (op || hits[0])?.object.userData.pick || null;
+}
+function planPoint(clientX, clientY) {
+  const { THREE, cam, renderer } = H, r = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), cam);
+  const p = new THREE.Vector3(); return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -((H.m.wallHeight || 2600) / 2000)), p) ? [p.x * 1000, p.z * 1000] : null;
 }
 
 function applyPhase() {
@@ -177,15 +290,36 @@ function wireTime() {
 
 function wireOrbit(view) {
   const pts = new Map(); let last = null, pinch = 0;
-  view.addEventListener("pointerdown", (e) => { view.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); H.dragging = true; last = { x: e.clientX, y: e.clientY };
+  let drag = null, down = null;
+  view.addEventListener("pointerdown", (e) => {
+    if (H.edit && pts.size === 0) {
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+      const hit = pickAt(e.clientX, e.clientY);
+      if (hit?.kind === "wall" && H.sel?.kind === "wall" && H.sel.i === hit.i) { const p0 = planPoint(e.clientX, e.clientY); if (p0) { drag = { p0, m0: H.m, i: hit.i }; view.setPointerCapture?.(e.pointerId); return; } }
+    }
+    view.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); H.dragging = true; last = { x: e.clientX, y: e.clientY };
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
   view.addEventListener("pointermove", (e) => {
+    if (drag) {
+      const p = planPoint(e.clientX, e.clientY); if (!p) return;
+      const m = E.dragWall(drag.m0, drag.i, p[0] - drag.p0[0], p[1] - drag.p0[1]);
+      if (m !== H.m) { H.m = m; if (!H.rb) H.rb = requestAnimationFrame(() => { H.rb = 0; buildGeometry(); paintFacts(); }); }
+      return;
+    }
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); H.dist = Math.max(0.35, Math.min(2.5, H.dist * (pinch / Math.max(d, 1)))); pinch = d; return; }
     H.rot -= (e.clientX - last.x) * 0.008; H.tilt = Math.max(-0.4, Math.min(1.3, H.tilt + (e.clientY - last.y) * 0.006)); last = { x: e.clientX, y: e.clientY };
   });
-  const up = (e) => { pts.delete(e.pointerId); if (!pts.size) H.dragging = false; };
+  const up = (e) => {
+    if (drag) { const m = H.m; H.m = drag.m0; drag = null; commit(m, "Væg flyttet"); return; }
+    pts.delete(e.pointerId); if (!pts.size) H.dragging = false;
+    // Kort tryk uden bevægelse = vælg
+    if (H.edit && down && !pts.size && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 400) {
+      H.sel = pickAt(e.clientX, e.clientY); buildGeometry(); paintTools(); if (navigator.vibrate) navigator.vibrate(8);
+    }
+    down = null;
+  };
   view.addEventListener("pointerup", up); view.addEventListener("pointercancel", up);
   view.addEventListener("wheel", (e) => { e.preventDefault(); H.dist = Math.max(0.35, Math.min(2.5, H.dist * (1 + e.deltaY * 0.0012))); }, { passive: false });
 }
@@ -196,9 +330,17 @@ async function toggleHands() {
   try {
     const { startHands } = await import("./holo-hands.js");
     H.hands = await startHands(H.el, {
-      rotate: (dx, dy) => { H.dragging = true; H.rot -= dx * 6; H.tilt = Math.max(-0.4, Math.min(1.3, H.tilt + dy * 4)); },
-      release: () => { H.dragging = false; }, zoom: (d) => { H.dist = Math.max(0.35, Math.min(2.5, H.dist * (1 - d * 2))); },
-      select: () => H.el.querySelector("#hcPlay")?.click(), flick: closeHologram, status: say,
+      rotate: (dx, dy) => {
+        if (H.edit && H.sel?.kind === "wall") {      // greb om den valgte væg: hånden flytter den
+          H.handDrag ||= { m0: H.m, acc: [0, 0] };
+          const c = Math.cos(H.rot), s = Math.sin(H.rot); H.handDrag.acc[0] += (-dx * c + dy * s) * 9000; H.handDrag.acc[1] += (dx * s + dy * c) * 9000;
+          const m = E.dragWall(H.handDrag.m0, H.sel.i, H.handDrag.acc[0], H.handDrag.acc[1]); if (m !== H.m) { H.m = m; buildGeometry(); }
+          return;
+        }
+        H.dragging = true; H.rot -= dx * 6; H.tilt = Math.max(-0.4, Math.min(1.3, H.tilt + dy * 4));
+      },
+      release: () => { H.dragging = false; if (H.handDrag) { const m = H.m; H.m = H.handDrag.m0; H.handDrag = null; commit(m, "Væg flyttet med hånden"); } }, zoom: (d) => { H.dist = Math.max(0.35, Math.min(2.5, H.dist * (1 - d * 2))); },
+      select: () => { if (H.edit) { const r = H.renderer.domElement.getBoundingClientRect(); H.sel = pickAt(r.left + r.width / 2, r.top + r.height / 2); buildGeometry(); paintTools(); say(H.sel ? E.describe(H.m, H.sel) : "Sigt midt på en væg og knib"); } else H.el.querySelector("#hcPlay")?.click(); }, flick: closeHologram, status: say,
     });
     b.classList.add("on"); b.setAttribute("aria-pressed", "true");
   } catch (e) { say(e.message); }
