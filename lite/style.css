@@ -3704,3 +3704,7 @@ body.doc-open { overflow: hidden; }
 .holo-cad.editing .hc-rail { top: 38%; }
 @media (max-width: 600px) { .hc-rail { right: 8px; gap: 6px; } .hc-rail .hr-btn { width: 48px; height: 48px; font-size: 16px; } }
 .hc-edit[hidden] { display: none !important; }
+.own-ai .own-cloud { border: 1px solid var(--accent-line); border-radius: 12px; padding: 10px 12px; background: var(--accent-soft); }
+.own-ai .own-cloud summary { cursor: pointer; }
+.own-ai .own-steps { margin: 10px 0 2px; padding-left: 20px; display: grid; gap: 12px; font-size: 13.5px; line-height: 1.45; }
+.own-ai .own-steps textarea { width: 100%; margin: 6px 0; font-size: 11.5px; word-break: break-all; }

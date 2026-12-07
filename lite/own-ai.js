@@ -145,3 +145,40 @@ export async function testOwnAi(cfg, fetchFn = fetch) {
     return { ok: false, error: e.message || String(e) };
   }
 }
+
+// ---------- Sky-server uden Terminal ----------
+const LS_PENDING = "jarvis_own_ai_pending";
+export const CLOUD_SCRIPT_URL = "https://raw.githubusercontent.com/ReneGardos/jarvis/main/selfhost/cloud.sh";
+
+/** Ny tilfældig nøgle (64 hex-tegn). */
+export function newKey(cryptoObj = globalThis.crypto) {
+  const b = new Uint8Array(32); cryptoObj.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+/** Nøglen til den server, der er ved at blive oprettet – gemmes, så man kan lukke appen og komme tilbage. */
+export function pendingKey(store = globalThis.localStorage, make = newKey) {
+  let k = store?.getItem(LS_PENDING);
+  if (!/^[0-9a-f]{64}$/.test(k || "")) { k = make(); store?.setItem(LS_PENDING, k); }
+  return k;
+}
+export function clearPending(store = globalThis.localStorage) { store?.removeItem(LS_PENDING); }
+
+/** Teksten til feltet "Cloud config" / "User data", når serveren oprettes. Ren funktion. */
+export function cloudInitText(key, { model = "" } = {}) {
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new Error("Ugyldig nøgle");
+  if (model && !/^[a-z0-9._:-]{2,40}$/i.test(model)) throw new Error("Ugyldigt modelnavn");
+  return `#!/bin/bash\nexport JARVIS_AI_KEY=${key}\n${model ? `export JARVIS_MODEL=${model}\n` : ""}curl -fsSL ${CLOUD_SCRIPT_URL} | bash\n`;
+}
+/** Serverens adresse ud fra dens IP: https://1-2-3-4.sslip.io (gratis navn → rigtigt HTTPS). "" hvis ikke en offentlig IPv4. */
+export function sslipUrl(ip) {
+  const m = /^\s*(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\s*$/.exec(String(ip || ""));
+  if (!m) return "";
+  const p = m.slice(1).map(Number);
+  if (p.some((n) => n > 255) || p[0] === 0 || p[0] === 10 || p[0] === 127 || (p[0] === 192 && p[1] === 168) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 169 && p[1] === 254)) return "";
+  return `https://${p.join("-")}.sslip.io`;
+}
+/** Forbindelseskode til en anden enhed (samme format som install.sh). */
+export function connectionCode(cfg) {
+  const txt = `${cfg.url}\n${cfg.key}`;
+  return "jarvis-ai:" + (typeof btoa === "function" ? btoa(txt) : Buffer.from(txt).toString("base64"));
+}
