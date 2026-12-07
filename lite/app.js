@@ -63,7 +63,7 @@ import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, try
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
-import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt } from "./functions.js";
+import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt, guidedLabel } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
 import { closeStudio, endStream, initStudio, isStreaming, openStudio, streamStudio } from "./studio.js";
@@ -93,6 +93,8 @@ export function logActivity(kind, key) {
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 export function go(t) {
   if (serverAccess(t) === false) { toast("Du har ikke adgang til denne del. Spørg ejeren."); t = "home"; }
+  // Beregnere og guidede værktøjer er ikke sider – åbn dem som i menuen (fx fra et link eller en genvej)
+  if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
   const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev"].includes(t) ? "menu" : t;
@@ -205,8 +207,15 @@ let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
 /** Start en samtale hvor Jarvis spørger om det, beregneren skal bruge. Formularen kan stadig vælges i chattens +-menu. */
 function askGuided(id) {
+  // Hver beregner får sin egen samtale med et kort navn – og stopper aldrig et svar, der er i gang
+  if (sending) { stopGenerating(); }
+  const cur = state.conversations.find((c) => c.id === state.settings.currentConv);
+  if (cur?.messages?.length) newChat(cur.folder);
+  const c = state.conversations.find((x) => x.id === state.settings.currentConv);
+  if (c && c.title === "Ny samtale") { c.title = (guidedLabel(guidedPrompt(id)) || "Beregning").replace(/^🧮 /, ""); save("conversations"); }
   go("chat");
-  setTimeout(() => { const i = $("#input"), f = $("#composer"); if (!i || !f) return; i.value = guidedPrompt(id); f.requestSubmit(); }, 60);
+  const run = (tries = 0) => { const i = $("#input"), f = $("#composer"); if (!i || !f || sending) { if (tries < 40) setTimeout(() => run(tries + 1), 100); return; } i.value = guidedPrompt(id); f.requestSubmit(); };
+  setTimeout(run, 80);
 }
 
 function openTool(id) {
@@ -969,7 +978,7 @@ function bubble(m, i, conv) {
       + (m.files?.length ? `<div class="msg-files">${m.files.map((f) => `<span class="att file">${ic("file", 14)}<span>${esc(f.name)}</span></span>`).join("")}</div>` : "")
       + `<span class="utext"></span>`
       + (canEdit ? `<button class="msg-edit" data-uedit type="button" aria-label="Redigér beskeden">${ic("edit", 13)} Redigér</button>` : "");
-    el.querySelector(".utext").textContent = m.content;
+    el.querySelector(".utext").textContent = guidedLabel(m.content) || m.content;
     el.querySelector("[data-uedit]")?.addEventListener("click", () => {
       if (!$("#input")) return;
       conv.messages.splice(i); save("conversations"); renderChatAgain();
