@@ -1,9 +1,15 @@
 # Changelog
 
-## Roligere svar og tabeller der passer (app v127)
+## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v146)
 
 - **Svar i læsbart tempo:** Teksten vises jævnt (ca. 55 tegn/s, hele ord ad gangen, samme tempo på 60 og 120 Hz-skærme) i stedet for i store bidder, der springer frem. Lange svar indhentes hurtigere, så du ikke venter unødigt.
 - **Dit spørgsmål lægges øverst**, og svaret skrives nedad. Siden ruller ikke med under skrivningen, så du kan læse i dit eget tempo – tryk ↓ for at hoppe ned.
+- **Husker hele samtalen:** Lange samtaler får et løbende resumé i baggrunden, så Jarvis husker beslutninger, tal og navne fra tidligere – ikke kun de seneste ~10 beskeder.
+- **Rigtige titler:** Nye samtaler får automatisk en kort titel (fx "U-værdier ved tilbygning") i stedet for de første ord af spørgsmålet.
+- **Indtal din besked:** Mikrofon i skrivefeltet – tal, tryk igen, og teksten står klar til at rette, før du sender.
+- **Kladder gemmes:** En halvskrevet besked forsvinder ikke, når du skifter side.
+- **Redigér ældre beskeder** (svarene efter fjernes, efter bekræftelse) og **Del** et svar direkte fra telefonen.
+- Stop-knappen viser resten af svaret med det samme, mens det skrives frem. Pladsen under sidste svar følger nu også tastaturet.
 - **Tabeller:** Ord deles ikke længere bogstav for bogstav. Kolonnerne får plads, brede tabeller kan skubbes sidelæns (med hjælpetekst), og en tabel vises først, når dens første række er klar.
 
 ## Egen AI-server i skyen – uden Terminal (app v146)

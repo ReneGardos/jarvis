@@ -45,6 +45,11 @@ async def run(browser, name, viewport, mobile):
         h = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
         if body.get("json"):                       # hukommelse/læring i baggrunden
             return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
+        if body.get("tier") == "fast" and body.get("max_tokens", 0) <= 60:   # automatisk titel
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": "U-værdier ved tilbygning"}]))
+        if body.get("tier") == "fast":                                          # resumé af lang samtale
+            state["summaries"] = state.get("summaries", 0) + 1
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": "- Brugeren spørger om isolering"}]))
         state["calls"] += 1
         if state["mode"] == "busy":
             return await route.fulfill(status=429, headers={"content-type": "application/json", "access-control-allow-origin": "*"},
@@ -68,12 +73,25 @@ async def run(browser, name, viewport, mobile):
     await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab=chat]")
-    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
-    await page.wait_for_selector("#composer")
+    # Appen gør noget arbejde ved opstart (sync, forside, velkomst); vent til chatten faktisk står der
+    for attempt in range(6):
+        await page.evaluate("document.querySelector('.sheet-wrap:not(.hidden) [data-close], #sheetClose')?.click(); document.querySelector('[data-tab=chat]').click()")
+        try:
+            await page.wait_for_selector("#composer #fnBtn", timeout=5000)
+            break
+        except Exception:
+            if attempt == 5:
+                if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-fejl-start.png"))
+                raise
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-1-tom.png"))
 
     # 0) +-menuen viser alle Jarvis' funktioner (ikke kun byggeri), kan søges i og skriver starten på beskeden
-    await page.click("#fnBtn")
+    try:
+        await page.click("#fnBtn", timeout=8000)
+    except Exception:
+        if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-fejl-fn.png"))
+        print("VIEW:", await page.evaluate("document.querySelector('#view')?.firstElementChild?.className + ' | ' + document.querySelector('#tabs .on')?.dataset.tab"))
+        raise
     await page.wait_for_selector("#fnSheet .fn-list")
     secs = await page.eval_on_selector_all("#fnSheet section .sheet-cat", "els => els.map(e => e.textContent)")
     for need in ["Mail og beskeder", "Firma og økonomi", "Byggeri", "Web, apps og kode"]:
@@ -101,12 +119,20 @@ async def run(browser, name, viewport, mobile):
         await page.screenshot(path=str(SHOTS / f"{name}-2-svar.png"))
         await page.screenshot(path=str(SHOTS / f"{name}-2-svar-hele.png"), full_page=True)
 
+    # 1a) Samtalen får en rigtig titel, og en halvskrevet besked (kladde) overlever et sideskift
+    await page.wait_for_function("[...document.querySelectorAll('#convSel option')].some(o => o.textContent === 'U-værdier ved tilbygning')")
+    await page.fill("#input", "Halvskrevet besked")
+    await page.evaluate("document.querySelector('#input').dispatchEvent(new Event('input'))")
+
     # 1b) Åbnes chatten igen fra en anden side, står den ved det seneste svar (ikke i toppen)
     await page.evaluate("document.querySelector('[data-tab=home]').click()")
     await page.wait_for_timeout(300)
     await page.evaluate("document.querySelector('[data-tab=chat]').click()")
     await page.wait_for_selector("#input")
     await page.wait_for_timeout(1200)
+    assert await page.input_value("#input") == "Halvskrevet besked", "kladden forsvandt"
+    await page.fill("#input", "")
+    await page.evaluate("document.querySelector('#input').dispatchEvent(new Event('input'))")
     gap = await page.evaluate("document.documentElement.scrollHeight - (window.scrollY + window.innerHeight)")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-2b-genaabnet.png"))
     assert gap < 40, f"chatten åbnede ikke ved bunden (mangler {gap}px)"
@@ -149,7 +175,7 @@ async def run(browser, name, viewport, mobile):
     assert wb == "normal/normal", wb
     broken = await page.evaluate("""[...document.querySelectorAll('#chat .content td, #chat .content th')].filter(td => {
         const r = document.createRange(); r.selectNodeContents(td); const rects = [...r.getClientRects()];
-        return td.textContent.trim().split(/\s+/).length === 1 && new Set(rects.map(x => Math.round(x.top))).size > 1; }).map(td => td.textContent)""")
+        return td.textContent.trim().split(/\\s+/).length === 1 && new Set(rects.map(x => Math.round(x.top))).size > 1; }).map(td => td.textContent)""")
     assert not broken, f"ord delt over flere linjer: {broken}"
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-5-tabel.png"))
 

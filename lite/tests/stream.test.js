@@ -25,3 +25,4 @@ test("svaret vises i roligt, tidsbaseret tempo og slutter ved et ord", () => {
   while (s < long.length) { s = nextReveal(s, long, 16.7, c); ms += 16.7; }
   assert.ok(ms < 40000, `langt svar tager ${ms} ms`);
 });
+

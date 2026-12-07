@@ -3728,3 +3728,10 @@ body.doc-open { overflow: hidden; }
 .content .tablewrap.wide + * { margin-top: 0; }
 .content .tablewrap.wide::after { content: "Skub sidelæns for flere kolonner →"; position: sticky; left: 0; display: block; width: max-content;
   font-size: 11.5px; color: var(--muted); padding: 6px 10px 0; }
+
+/* Diktering i skrivefeltet */
+.cbtn.mic.rec { background: var(--bad); border-color: var(--bad); color: #fff; animation: micpulse 1.2s ease-in-out infinite; }
+.cbtn.mic.wait { opacity: .6; pointer-events: none; animation: micpulse 1s ease-in-out infinite; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(240, 107, 126, .18); } }
+@media (prefers-reduced-motion: reduce) { .cbtn.mic.rec, .cbtn.mic.wait { animation: none; } }
+@media (max-width: 380px) { .composer-bar { gap: 2px; } .cbtn, .ctoggle { width: 34px; height: 34px; } }
