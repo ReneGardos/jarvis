@@ -173,14 +173,18 @@ def result_text(res: dict) -> str:
 
 
 # Konti der ikke er MCP-servere, men gemmes samme sted (krypteret pr. bruger)
-OTHER_KINDS = {"imap": {"name": "Mail", "icon": "mail", "group": "Konti"}}
+OTHER_KINDS = {"imap": {"name": "Mail", "icon": "mail", "group": "Konti"},
+               "outlook": {"name": "Outlook", "icon": "mail", "group": "Konti"},
+               "notion": {"name": "Notion", "icon": "doc", "group": "Arbejde"},
+               "slack": {"name": "Slack", "icon": "chat", "group": "Arbejde"},
+               "dropbox": {"name": "Dropbox", "icon": "folder", "group": "Arbejde"}}
 
 
 def public(conn: dict) -> dict:
     """Det appen må se: aldrig tokens eller adgangskoder."""
     c = CATALOG.get(conn.get("kind")) or OTHER_KINDS.get(conn.get("kind"), {})
     return {"id": conn["id"], "kind": conn.get("kind"), "name": conn.get("name") or c.get("name", ""), "icon": c.get("icon", "plus"),
-            "host": urlparse(conn.get("url") or "").hostname or ("Enable Banking" if conn.get("kind") == "bank" else (conn.get("auth") or {}).get("cfg", {}).get("imap_host", "") if conn.get("kind") == "imap" else ""),
+            "via": conn.get("via", ""), "host": urlparse(conn.get("url") or "").hostname or ("via Composio" if conn.get("via") == "composio" else "") or ("Enable Banking" if conn.get("kind") == "bank" else (conn.get("auth") or {}).get("cfg", {}).get("imap_host", "") if conn.get("kind") == "imap" else ""),
             "tools": len(conn.get("tools") or []), "status": conn.get("status", "ok"), "error": conn.get("error", ""),
             "since": conn.get("since"), "detail": conn.get("detail", ""), "account": conn.get("account", "")}
 
@@ -533,6 +537,11 @@ async def call(db, user_id: int, conn: dict, tool: str, args: dict, confirmed: b
         return {"needs_confirm": True, "tool": tool, "about": t.get("description", "")[:200]}
     if conn.get("kind") == "bank":
         return {"ok": True, "text": await bank_call(db, conn, tool, args or {})}
+    if conn.get("via") == "composio":
+        from app.services import composio as CP
+        from app.services.appbuilder import secret
+        data = await CP.execute(await secret(db, CP.SECRET), conn["cid"], user_id, tool, args or {})
+        return {"ok": True, "text": json.dumps(data, ensure_ascii=False)[:12000]}
     token = await fresh_token(db, user_id, conn)
     res = await mcp(conn["url"], token, "tools/call", {"name": tool, "arguments": args or {}})
     return {"ok": not res.get("isError"), "text": result_text(res)}

@@ -115,6 +115,23 @@ def gcal_events(data: dict, account: str, source: str) -> list[dict]:
     return out
 
 
+def _local_iso(v, tzname: str | None = None) -> str | None:
+    """Microsoft Graph-tid ("2026-12-08T08:00:00.0000000" + timeZone "UTC") → ISO med tidszone."""
+    if not v:
+        return None
+    s = re.sub(r"(\.\d{6})\d+", r"\1", str(v))
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if not d.tzinfo:
+        try:
+            d = d.replace(tzinfo=ZoneInfo(tzname) if tzname and tzname not in ("UTC", "tzone://Microsoft/Utc") else timezone.utc)
+        except Exception:  # noqa: BLE001 – Windows-zonenavne o.l.
+            d = d.replace(tzinfo=timezone.utc)
+    return d.isoformat()
+
+
 def _sort_key(x: dict) -> str:
     return str(x.get("date") or x.get("start") or "")
 
@@ -167,6 +184,15 @@ async def _timed(name: str, coro):
         return name, [], (str(getattr(e, "detail", "") or e) or type(e).__name__)[:160]
 
 
+async def _composio_key() -> str:
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session
+    from app.services import composio as CP
+    from app.services.appbuilder import secret
+    async with system_session(SessionLocal) as db:
+        return await secret(db, CP.SECRET)
+
+
 async def _conns(user_id: int) -> list[dict]:
     from app.db.session import SessionLocal
     from app.db.tenant import system_session
@@ -203,8 +229,17 @@ async def inbox(db, user_id: int, *, limit: int = 30, unread: bool = False, q: s
             rows = await M.inbox(primary, min(limit, 30), unread, q)
             return [{**r, "source": "main", "account": acct, "kind": "imap"} for r in rows]
         jobs.append(_timed("main", main_box()))
+    cp_key = None
     for c in await _conns(user_id):
         if c.get("status") not in (None, "ok"):
+            continue
+        if c.get("via") == "composio" and c.get("kind") in ("gmail", "outlook"):
+            from app.services import composio as CP
+            if cp_key is None:
+                cp_key = await _composio_key()
+            accounts.append({"source": c["id"], "account": c.get("account", "") or c.get("name", ""), "kind": c["kind"]})
+            fn = CP.gmail_inbox if c["kind"] == "gmail" else CP.outlook_inbox
+            jobs.append(_timed(c["id"], fn(cp_key, c, limit=limit, unread=unread, q=q)))
             continue
         if c.get("kind") == "imap":
             cfg = imap_cfg(c)
@@ -241,6 +276,13 @@ async def read(db, user_id: int, source: str, uid: str) -> dict:
         raise ValueError("Kontoen findes ikke længere")
     if conn.get("kind") == "imap":
         return {**await M.read(imap_cfg(conn), uid), "source": source, "account": conn.get("account", "")}
+    if conn.get("via") == "composio":
+        from app.services import composio as CP
+        key = await _composio_key()
+        if conn.get("kind") == "gmail":
+            return await CP.gmail_read(key, conn, uid)
+        if conn.get("kind") == "outlook":
+            return await CP.outlook_read(key, conn, uid)
     if conn.get("kind") == "gmail":
         data = await _mcp_call(user_id, conn, "get_thread", {"id": uid})
         msgs = _first_list(data, "messages")
@@ -279,8 +321,19 @@ async def agenda(db, user_id: int, *, start: datetime | None = None, days: int =
                  "all_day": bool(e.all_day), "location": e.location or ""} for e in rows]
     jobs.append(_timed("caldav", local()))
     s, en, tzname = local_window(start, days)
+    cp_key = None
     for c in await _conns(user_id):
-        if c.get("kind") != "gcal" or c.get("status") not in (None, "ok"):
+        if c.get("status") not in (None, "ok"):
+            continue
+        if c.get("via") == "composio" and c.get("kind") in ("gcal", "outlook"):
+            from app.services import composio as CP
+            if cp_key is None:
+                cp_key = await _composio_key()
+            cals.append({"source": c["id"], "account": c.get("account", "") or c.get("name", ""), "kind": c["kind"]})
+            fn = CP.gcal_events if c["kind"] == "gcal" else CP.outlook_events
+            jobs.append(_timed(c["id"], fn(cp_key, c, s, en, tzname)))
+            continue
+        if c.get("kind") != "gcal":
             continue
         cals.append({"source": c["id"], "account": c.get("account", "") or c.get("name", "Google Kalender"), "kind": "gcal"})
 

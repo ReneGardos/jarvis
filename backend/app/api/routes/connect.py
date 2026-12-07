@@ -32,18 +32,26 @@ async def _ready(db) -> dict:
     from app.services.appbuilder import secret
     g = bool(await secret(db, "google_oauth_client_id")) and bool(await secret(db, "google_oauth_client_secret"))
     b = bool(await secret(db, "enablebanking_app_id")) and bool(await secret(db, "enablebanking_private_key"))
+    from app.services import composio as CP
     from app.services import github_app
     gh = all(await github_app.oauth_client(db))
-    return {"google": g, "enablebanking": b, "github": gh, "token": True, "auto": True}
+    cp = bool(await secret(db, CP.SECRET))
+    return {"google": g, "enablebanking": b, "github": gh, "token": True, "auto": True, "composio": cp}
 
 
 @router.get("/catalog")
 async def catalog(request: Request):
     async with system_session(SessionLocal) as db:
         ready = await _ready(db)
-    return {"redirect_uri": _redirect(request), "items": [
-        {"kind": k, "name": v["name"], "icon": v["icon"], "group": v["group"], "about": v["about"], "auth": v["auth"],
-         "ready": ready.get(v["auth"], False), "key_help": v.get("key_help", ""), "bundle": v.get("bundle", [])} for k, v in C.CATALOG.items()]}
+    from app.services import composio as CP
+    cp = ready.get("composio", False)
+    items = [{"kind": k, "name": v["name"], "icon": v["icon"], "group": v["group"], "about": v["about"], "auth": v["auth"],
+              "ready": ready.get(v["auth"], False) or (cp and k in CP.PROVIDERS), "key_help": v.get("key_help", ""), "bundle": v.get("bundle", []),
+              "via": "composio" if cp and k in CP.PROVIDERS else ""} for k, v in C.CATALOG.items()]
+    have = {i["kind"] for i in items}
+    items += [{"kind": k, "name": v["name"], "icon": "plus", "group": "Konti" if k == "microsoft" else "Arbejde", "about": v["about"], "auth": "composio",
+               "ready": cp, "key_help": "", "bundle": [], "via": "composio"} for k, v in CP.PROVIDERS.items() if k not in have]
+    return {"redirect_uri": _redirect(request), "composio": cp, "items": items}
 
 
 @router.get("")
@@ -93,7 +101,8 @@ async def _github_login(token: str) -> str:
 
 @router.post("/start")
 async def start(body: StartIn, request: Request, user: User = Depends(current_user)):
-    cat = C.CATALOG.get(body.kind)
+    from app.services import composio as CP
+    cat = C.CATALOG.get(body.kind) or ({"auth": "composio", **CP.PROVIDERS[body.kind]} if body.kind in CP.PROVIDERS else None)
     if not cat:
         raise HTTPException(400, "Ukendt forbindelse")
     redirect = _redirect(request)
@@ -102,6 +111,12 @@ async def start(body: StartIn, request: Request, user: User = Depends(current_us
             raise HTTPException(400, f"Højst {C.MAX_CONNS} forbindelser")
         state = C.pysecrets.token_urlsafe(32)
         try:
+            from app.services import composio as CP
+            from app.services.appbuilder import secret as _secret
+            cp_key = await _secret(db, CP.SECRET) if body.kind in CP.PROVIDERS and not body.token else ""
+            if cp_key:
+                steps = [k for k, _ in CP.PROVIDERS[body.kind]["toolkits"]]
+                return {"auth_url": await _composio_step(db, cp_key, user.id, body.kind, steps, request)}
             if cat["auth"] == "google":
                 from app.services.appbuilder import secret
                 cid, csec = await secret(db, "google_oauth_client_id"), await secret(db, "google_oauth_client_secret")
@@ -207,6 +222,62 @@ async def banks():
     return sorted({a["name"] for a in j.get("aspsps") or [] if a.get("name")})
 
 
+async def _composio_step(db, key: str, user_id: int, provider: str, steps: list[str], request: Request) -> str:
+    """Login-link til næste tjeneste i rækken (fx Gmail, så Kalender). Tilstanden gemmes, så tilbagekaldet kan tjekkes."""
+    from app.services import composio as CP
+    state = C.pysecrets.token_urlsafe(32)
+    cb = _redirect(request).replace("/api/connect/callback", "/api/connect/composio/callback") + f"?st={state}"
+    try:
+        ln = await CP.link(key, user_id, steps[0], cb)
+    except CP.ComposioError as e:
+        raise HTTPException(502, str(e)) from None
+    await C.put_state(db, state, {"user_id": user_id, "kind": provider, "steps": steps, "cid": ln["connected_account_id"],
+                                  "via": "composio", "base": cb.split("?")[0]})
+    return ln["redirect_url"]
+
+
+@public_router.get("/composio/callback")
+async def composio_callback(request: Request, st: str = "", status: str = "", connected_account_id: str = ""):
+    """Tilbage fra Composio (efter login hos Google/Microsoft/GitHub …). Gem forbindelsen, og gå videre til næste tjeneste."""
+    from app.services import composio as CP
+    from app.services.appbuilder import secret as _secret
+    app = get_settings().public_app_url.rstrip("/") + "/"
+    back = lambda kind, err="", extra="": RedirectResponse(app + (f"?forbind_fejl={quote(err[:160])}" if err else f"?forbundet={quote(kind)}{extra}") + "#forbindelser", 302)  # noqa: E731
+    async with system_session(SessionLocal) as db:
+        stt = await C.take_state(db, st) if st else None
+        if not stt or stt.get("via") != "composio":
+            return back("", "Login-forsøget er udløbet – prøv igen")
+        if status and status.lower() != "success":
+            return back(stt["kind"], "Login blev afbrudt eller afvist")
+        key = await _secret(db, CP.SECRET)
+        cid = connected_account_id or stt.get("cid", "")
+        try:
+            acc = await CP.account(key, cid)
+        except CP.ComposioError as e:
+            return back(stt["kind"], str(e))
+        # Kontoen skal tilhøre netop denne Jarvis-bruger og være aktiv (så ingen kan binde en andens konto til sig)
+        if acc.get("user_id") not in (None, CP.user_key(stt["user_id"])) or str(acc.get("status") or "").upper() not in ("ACTIVE", ""):
+            return back(stt["kind"], "Forbindelsen blev ikke godkendt")
+        steps = list(stt.get("steps") or [])
+        toolkit = steps.pop(0) if steps else ((acc.get("toolkit") or {}).get("slug") or "")
+        kind = dict(sum((p["toolkits"] for p in CP.PROVIDERS.values()), [])).get(toolkit, toolkit)
+        who = await CP.who(key, cid, kind)
+        conn = CP.conn_from(kind, cid, who)
+        if kind not in ("gmail", "gcal", "outlook"):
+            try:
+                conn["tools"] = await CP.tools_for(key, toolkit)
+            except CP.ComposioError:
+                conn["tools"] = []
+        await C.replace_account(db, stt["user_id"], conn)
+        await audit(db, "user", "connect.add", f"composio:{kind}", user_id=stt["user_id"])
+        if steps:                                    # næste tjeneste (fx Kalender efter Gmail) – samme konto vælges hos Google
+            try:
+                return RedirectResponse(await _composio_step(db, key, stt["user_id"], stt["kind"], steps, request), 302)
+            except HTTPException as e:
+                return back(stt["kind"], extra=(f"&konto={quote(who)}" if who else "") + f"&mangler={quote(CP.KIND_NAMES.get(steps[0], steps[0]))}")
+    return back(stt["kind"], extra=f"&konto={quote(who)}" if who else "")
+
+
 @public_router.get("/callback")
 async def callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
     app = get_settings().public_app_url.rstrip("/") + "/"
@@ -264,6 +335,11 @@ async def callback(state: str = "", code: str = "", error: str = "", error_descr
 @router.delete("/{conn_id}")
 async def delete(conn_id: str, user: User = Depends(current_user)):
     async with system_session(SessionLocal) as db:
+        conn = next((c for c in await C.load(db, user.id) if c["id"] == conn_id), None)
+        if conn and conn.get("via") == "composio":
+            from app.services import composio as CP
+            from app.services.appbuilder import secret as _secret
+            await CP.delete(await _secret(db, CP.SECRET), conn["cid"])
         if not await C.remove(db, user.id, conn_id):
             raise HTTPException(404, "Findes ikke")
         await audit(db, "user", "connect.remove", conn_id, user_id=user.id)

@@ -39,9 +39,11 @@ async def run(p, name, viewport, role="super_admin"):
             return await route.fulfill(status=204, headers=h)
         out = {}
         if path == "/api/connect/catalog":
-            out = {"redirect_uri": API + "/api/connect/callback", "items": [
-                {"kind": "google", "name": "Google-konto", "ready": st["google"], "bundle": G},
-                {"kind": "github", "name": "GitHub", "ready": st["gh"]}, {"kind": "bank", "name": "Bank", "ready": False}]}
+            cp = st["google"]
+            out = {"redirect_uri": API + "/api/connect/callback", "composio": cp, "items": [
+                {"kind": "google", "name": "Google-konto", "ready": cp, "bundle": G, "via": "composio" if cp else ""},
+                {"kind": "github", "name": "GitHub", "ready": st["gh"] or cp}, {"kind": "bank", "name": "Bank", "ready": False},
+                {"kind": "microsoft", "name": "Outlook / Microsoft", "ready": cp}, {"kind": "notion", "name": "Notion", "about": "Sider og databaser", "ready": cp}]}
         elif path == "/api/connect" and req.method == "GET":
             out = st["conns"]
         elif path == "/api/connect/start":
@@ -58,7 +60,7 @@ async def run(p, name, viewport, role="super_admin"):
             st["deleted"].append(cid); st["conns"] = [c for c in st["conns"] if c["id"] != cid]
         elif path == "/api/secrets" and req.method == "PUT":
             b = json.loads(req.post_data); st["secrets"][b["name"]] = b["value"]
-            st["google"] = {"google_oauth_client_id", "google_oauth_client_secret"} <= set(st["secrets"])
+            st["google"] = "composio_api_key" in st["secrets"]
         elif path == "/api/mail/account":
             out = {"connected": False}
         elif path == "/api/devices":
@@ -75,21 +77,24 @@ async def run(p, name, viewport, role="super_admin"):
 
     if role != "super_admin":
         # almindelig bruger: ingen opsætning, kun besked om at ejeren skal slå det til
-        assert await page.locator("#acctGoogleSetup").count() == 0
+        assert await page.locator("#acctGoogleSetup").count() == 0 and await page.locator("#acctOneClick").count() == 0
         assert "Ejeren" in await page.inner_text("[data-acct-add=google]")
         await browser.close(); assert not errors, errors
         return print(f"OK {name}")
 
-    # 1) Ejeren slår Google-login til én gang
+    # 1) Ejeren slår ét-tryks-login til én gang (én Composio-nøgle) – ingen Google Cloud-opsætning
+    assert "Slå ét-tryks-login til" in await page.inner_text("[data-acct-add=google]")
+    assert not await page.locator("#acctImap").is_visible()                  # "anden mail"-formularen er lukket, til man trykker
     await page.click("[data-acct-add=google]")
-    await page.wait_for_selector("#acctGoogleSetup[open]")
-    assert (await page.input_value("#acctRedirect")).endswith("/api/connect/callback")
-    await page.click("[data-acct-gsave]")                                   # tomme felter → intet gemmes
+    await page.wait_for_function("document.activeElement && document.activeElement.id === 'acctCpKey'")
+    await page.click("[data-acct-cpsave]")                                   # tom nøgle → intet gemmes
     assert not st["secrets"]
-    await page.fill("#acctGid", "123-abc.apps.googleusercontent.com"); await page.fill("#acctGsec", "GOCSPX-hemmelig-123")
-    await page.click("[data-acct-gsave]")
+    await page.fill("#acctCpKey", "ak_test_1234567890abcdef")
+    await page.click("[data-acct-cpsave]")
     await page.wait_for_selector("[data-acct-add=google]:not([data-acct-setup])")
-    assert st["secrets"]["google_oauth_client_id"].endswith(".apps.googleusercontent.com")
+    assert st["secrets"]["composio_api_key"] == "ak_test_1234567890abcdef"
+    assert await page.locator("#acctOneClick").count() == 0 and await page.locator("[data-acct-add=microsoft]").count() == 1
+    assert "Log ind hos Google" in await page.inner_text("[data-acct-add=google]")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"acct-{name}-1.png"))
 
     # 2) Ét tryk → Google-login (simuleret) → tilbage: én konto med fire tjenester

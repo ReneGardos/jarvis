@@ -1,5 +1,17 @@
 # Changelog
 
+## Ét tryk = log ind på tjenestens egen side = forbundet (Google, Outlook, GitHub, Notion, Slack, Dropbox)
+
+- **Tilføj Google-konto / Tilføj Outlook / Log ind med GitHub:** tryk, log ind på Googles, Microsofts eller GitHubs egen side, og så er der forbindelse. Ingen Google Cloud-opsætning, ingen koder at kopiere. Google-kontoen viser først Gmail-samtykke og derefter Kalender-samtykke.
+- Forbindelserne kommer straks med i **Indbakke**, **Kalender**, **Status**, påmindelserne og chatten. Outlook giver både mail og kalender.
+- **Notion, Slack og Dropbox** kan forbindes på samme måde, og chatten kan bruge dem (alt der ændrer noget kræver dit ja).
+- **Ejeren slår det til én gang:** opret en gratis konto hos Composio og indsæt én API-nøgle under Forbindelser. Composio har de godkendte login-apps hos Google, Microsoft og GitHub og holder adgangen; **Composio kan derfor se de data, Jarvis henter**. Vil du undgå det, kan du stadig bruge din egen Google-app (Avanceret).
+- Fjerner du en konto i Jarvis, slettes adgangen også hos Composio.
+- Rettet: formularen "Tilføj anden mail" stod åben hele tiden, og konto-knapperne var svære at læse.
+
+Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kalender → indbakke og kalender, en andens konto kan ikke bindes til dig, sletning) og i browseren. **Ikke afprøvet mod den rigtige Composio, Google eller Microsoft.**
+
+
 ## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v164)
 
 - **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).

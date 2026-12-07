@@ -101,21 +101,21 @@ export function wireVersion(root) {
 
 
 // ---------- Konti: Google, GitHub, bank … med ét login (flere konti af samme slags er fint) ----------
-const ICON = { google: "G", github: "GH", bank: "kr", mail: "@", imap: "@", other: "＋" };
+const ICON = { google: "G", github: "GH", bank: "kr", mail: "@", imap: "@", microsoft: "M", notion: "N", slack: "#", dropbox: "D", other: "＋" };
 let acctNote = "";
 
-function accountsHTML({ conns, catalog, owner, redirect }) {
-  const groups = groupAccounts(conns), adds = addButtons(catalog, { owner });
-  const setup = adds.find((a) => a.setup === "google");
+function accountsHTML({ conns, catalog, owner, redirect, composio }) {
+  const groups = groupAccounts(conns), adds = addButtons(catalog, { owner, composio });
+  const setup = owner && !composio;
   return `<div class="acct">
     ${acctNote}
     ${groups.length ? `<div class="acct-list">${groups.map((g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
         <span class="acct-ic acct-${g.provider}" aria-hidden="true">${ICON[g.provider]}</span>
         <div class="conn-body"><b>${esc(g.title)}</b><small class="muted">${esc(g.status === "error" ? g.error : g.services.join(" · "))}</small></div>
         <button class="btn ghost sm" type="button" data-acct-del="${esc(g.ids.join(","))}" data-acct-name="${esc(g.title)}">Fjern</button></div>`).join("")}</div>` : ""}
-    <div class="acct-add">${adds.map((a) => `<button class="btn acct-btn" type="button" data-acct-add="${a.kind}" ${a.go ? `data-acct-go="${a.go}"` : ""} ${a.ready ? "" : "data-acct-setup=\"" + a.setup + "\""}>
-        <span class="acct-ic acct-${a.kind === "google" ? "google" : a.kind === "github" ? "github" : a.kind === "imap" ? "mail" : "bank"}" aria-hidden="true">${ICON[a.kind] || "＋"}</span>
-        <span><b>${esc(a.label)}</b><small>${esc(a.ready ? a.sub : a.setup === "ask" ? "Ejeren af Jarvis skal slå det til først" : "Skal slås til én gang – tryk for at se hvordan")}</small></span></button>`).join("")}
+    <div class="acct-add">${adds.map((a) => `<button class="btn sub acct-btn" type="button" data-acct-add="${a.kind}" ${a.go ? `data-acct-go="${a.go}"` : ""} ${a.ready ? "" : "data-acct-setup=\"" + a.setup + "\""}>
+        <span class="acct-ic acct-${["google", "github", "microsoft"].includes(a.kind) ? a.kind : a.kind === "imap" ? "mail" : "bank"}" aria-hidden="true">${ICON[a.kind] || "＋"}</span>
+        <span><b>${esc(a.label)}</b><small>${esc(a.ready ? a.sub : a.setup === "ask" ? "Ejeren af Jarvis skal slå det til først" : "Slå ét-tryks-login til først (herunder)")}</small></span></button>`).join("")}
       <button class="btn ghost sm" type="button" data-acct-more>Flere tjenester (Notion, egen server …)</button></div>
     <form class="acct-imap" id="acctImap" hidden autocomplete="off">
       <h4>Tilføj anden mailkonto</h4>
@@ -127,7 +127,14 @@ function accountsHTML({ conns, catalog, owner, redirect }) {
       <div class="row"><button class="btn sm" type="submit">Forbind</button><button class="btn ghost sm" type="button" id="imCancel">Annullér</button></div>
       <p class="muted" style="font-size:12px;margin:6px 0 0">Jarvis tjekker, at login virker, før noget gemmes. Adgangskoden gemmes krypteret på din Jarvis-server og vises aldrig igen.</p>
     </form>
-    ${setup && owner ? `<details class="acct-setup" id="acctGoogleSetup"><summary>Slå Google-login til (kun første gang, ca. 5 minutter)</summary>
+    ${setup ? `<div class="acct-oneclick" id="acctOneClick">
+      <b>Slå ét-tryks-login til (kun ejeren, én gang)</b>
+      <p class="muted">Så kan alle forbinde Google, Outlook, GitHub, Notion m.fl. ved bare at logge ind på tjenestens egen side. Jarvis bruger <a href="https://composio.dev" target="_blank" rel="noopener">Composio</a>, som har de godkendte login-apps og holder adgangen – Composio kan derfor se de data, Jarvis henter.</p>
+      <ol><li>Opret en gratis konto på <a href="https://platform.composio.dev" target="_blank" rel="noopener">platform.composio.dev</a>.</li>
+        <li>Kopiér din API-nøgle (Settings → API Keys) og indsæt den her:</li></ol>
+      <div class="row"><input id="acctCpKey" type="password" placeholder="Composio API-nøgle" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:180px"/>
+        <button class="btn sm" type="button" data-acct-cpsave>Slå til</button></div></div>` : ""}
+    ${setup ? `<details class="acct-setup" id="acctGoogleSetup"><summary>Avanceret: egen Google-app i stedet (data går kun mellem Google og Jarvis)</summary>
       <ol>
         <li>Åbn <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Cloud → Google Auth Platform</a>, opret et projekt, og udfyld appens navn. Vælg <b>External</b>, og tilføj dig selv (og andre brugere) som testbrugere.</li>
         <li>Slå disse til under <a href="https://console.cloud.google.com/apis/library" target="_blank" rel="noopener">API'er</a>: Gmail, Calendar, Drive og People – samt deres <b>MCP API</b>-udgaver.</li>
@@ -155,12 +162,11 @@ async function wireAccounts(slot, { go, owner }) {
   const [conns, cat] = await Promise.all([safe(api("/api/connect")), safe(api("/api/connect/catalog"))]);
   if (!box.isConnected) return;
   if (!Array.isArray(cat?.items) || !cat.items.length) { box.innerHTML = ""; return; }   // ældre server uden Forbindelser – vis kun de gamle rækker
-  box.innerHTML = accountsHTML({ conns: Array.isArray(conns) ? conns : [], catalog: cat.items, owner, redirect: cat.redirect_uri });
+  box.innerHTML = accountsHTML({ conns: Array.isArray(conns) ? conns : [], catalog: cat.items, owner, redirect: cat.redirect_uri, composio: !!cat.composio });
   const redraw = () => wireAccounts(slot, { go, owner });
   box.querySelectorAll("[data-acct-add]").forEach((b) => (b.onclick = async () => {
     const kind = b.dataset.acctAdd, setup = b.dataset.acctSetup;
-    if (setup === "google") { const d = box.querySelector("#acctGoogleSetup"); if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "center" }); } return; }
-    if (setup === "github") return toast("Tryk først \"Forbind GitHub\" herunder – så kan du logge ind med ét tryk bagefter", 7000);
+    if (setup === "oneclick") { const d = box.querySelector("#acctOneClick"); if (d) { d.scrollIntoView({ behavior: "smooth", block: "center" }); box.querySelector("#acctCpKey")?.focus(); } return; }
     if (setup === "ask") return toast("Ejeren af Jarvis skal slå denne tjeneste til først", 6000);
     if (setup === "bank" || b.dataset.acctGo) return go(b.dataset.acctGo || "forbind");
     if (kind === "imap") { const f = box.querySelector("#acctImap"); f.hidden = false; showHelp(); f.scrollIntoView({ behavior: "smooth", block: "center" }); box.querySelector("#imMail").focus(); return; }
@@ -201,6 +207,14 @@ async function wireAccounts(slot, { go, owner }) {
   }
   const copy = box.querySelector("[data-acct-copy]");
   if (copy) copy.onclick = async () => { const i = box.querySelector("#acctRedirect"); try { await navigator.clipboard.writeText(i.value); toast("Kopieret"); } catch { i.select(); } };
+  const cps = box.querySelector("[data-acct-cpsave]");
+  if (cps) cps.onclick = async () => {
+    const k = box.querySelector("#acctCpKey").value.trim();
+    if (k.length < 16) return toast("Indsæt hele API-nøglen fra Composio", 6000);
+    cps.disabled = true;
+    try { await platform.setSecret("composio_api_key", k); toast("Ét-tryks-login er slået til – tryk Tilføj Google-konto", 6000); redraw(); }
+    catch (e) { toast(e.message || "Kunne ikke gemme", 7000); cps.disabled = false; }
+  };
   const gsave = box.querySelector("[data-acct-gsave]");
   if (gsave) gsave.onclick = async () => {
     const id = box.querySelector("#acctGid").value.trim(), sec = box.querySelector("#acctGsec").value.trim();
