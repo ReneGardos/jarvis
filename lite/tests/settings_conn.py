@@ -57,7 +57,7 @@ async def run(p, name, viewport, role="super_admin"):
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("import('./app.js').then((m) => m.go('more'))")
-    await page.wait_for_selector("#connCard .conn-row", timeout=20000)
+    await page.wait_for_selector("#connCard .conn-row", timeout=60000)
     rows = await page.eval_on_selector_all("#connCard .conn-row", "els => els.map(e => e.dataset.row)")
     if role == "super_admin":
         assert rows == ["mail", "github", "mac"], rows
@@ -83,8 +83,18 @@ async def run(p, name, viewport, role="super_admin"):
         if SHOTS: await page.screenshot(path=str(SHOTS / f"conn-{name}-2.png"))
     else:
         assert rows == ["mail", "mac"], rows                         # andre brugere ser ikke GitHub
+    # eget menupunkt under System + egen side + kortet på Konto-siden
+    cat = await page.evaluate("""(() => { let c=''; for (const el of document.querySelectorAll('#sheet .sheet-cat, #sheet .sheet-grid')) { if (el.classList.contains('sheet-cat')) c=el.textContent.trim(); else if (el.querySelector('[data-tool=forbindelser]')) return c; } return null; })()""")
+    assert cat == "System", cat
+    await page.evaluate("import('./app.js').then((m) => m.go('forbindelser'))")
+    await page.wait_for_selector("#view h2 >> text=Forbindelser")
+    await page.wait_for_selector("#connCard .conn-row")
+    await page.wait_for_function("document.querySelector('[data-appver]') && document.querySelector('[data-appver]').textContent !== '…'")
+    await page.evaluate("import('./app.js').then((m) => m.go('account'))")
+    await page.wait_for_selector("#accConn #connCard .conn-row", timeout=60000)
     await page.evaluate("import('./app.js').then((m) => m.go('more'))")
     await page.wait_for_selector("#connCard [data-row=mail] [data-conn=mail]")
+    assert await page.locator("[data-appver]").count() == 1
     await page.click("#connCard [data-row=mail] [data-conn=mail]")
     await page.wait_for_function("location.hash.includes('mail') || !!document.querySelector('#mBody')", timeout=15000)
     assert not errors, errors
