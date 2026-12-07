@@ -1,6 +1,8 @@
 // Siden "Mine ejendomme": overblik over alle ejendomme og én side pr. ejendom med udgifter, lån, leje,
 // vedligehold og undersøgelser. Alt kan også gøres fra chatten (estate_add / estate_update / estate_overview).
 import { $, $$, esc, save, state, toast } from "./core.js";
+let FIND = null;
+import("./estates-find.js").then((m) => { FIND = m; }).catch(() => {});
 import { CATS, FREQ_TXT, STATUS, TYPES, addItem, estateSummary, matchBills, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
@@ -8,6 +10,7 @@ const kk = (n) => { const v = Math.round(Number(n) || 0); return Math.abs(v) >= 
 const pct = (n) => (n == null ? "–" : `${String(n).replace(".", ",")} %`);
 const list = () => (state.estates ||= []);
 const persist = () => save("estates");
+let cands = { id: null, items: [], msg: "" };
 let openId = null, tab = "overblik", repYear = new Date().getFullYear(), shock = 2;
 
 function sparkSVG(vals) {
@@ -45,6 +48,30 @@ function rowsHTML(items, cols, kind) {
   return `<div class="es-rows">${items.map((x) => `<div class="es-row">${cols.map((c) => `<span class="${c[2] || ""}">${c[1](x)}</span>`).join("")}<button type="button" class="es-del" data-es-del="${kind}:${x.id}" aria-label="Slet">✕</button></div>`).join("")}</div>`;
 }
 
+function findHTML(e) {
+  const C = FIND ? FIND.expenseChecklist(e) : null;
+  const items = cands.id === e.id ? cands.items : [];
+  const icon = { ok: "✓", mangler: "✕", tjek: "?", lav: "↓", hoej: "↑" };
+  return `<div class="card es-find"><h3>Find udgifterne automatisk</h3>
+      <p class="muted es-small">Jarvis leder selv – du vælger bagefter, hvad der lægges ind.</p>
+      <div class="es-find-btns">
+        <button type="button" class="es-tool" data-find="mail"><b>Søg i mail</b><small>Regninger, policer, acontoopkrævninger</small></button>
+        <label class="es-tool"><b>Bankudtog (CSV)</b><small>Hent fra netbanken → Jarvis finder faste betalinger</small><input type="file" accept=".csv,text/csv" data-find-file hidden></label>
+        <label class="es-tool"><b>PDF eller foto</b><small>Police, skattebillet, regning</small><input type="file" accept=".pdf,application/pdf,image/*,.txt" data-find-file multiple hidden></label>
+        <button type="button" class="es-tool" data-find="eboks"><b>e-Boks</b><small>Via Jarvis på din Mac (Postboks)</small></button>
+        <button type="button" class="es-tool" data-find="tekst"><b>Skriv eller indsæt</b><small>"Forsikring 1.450 i kvartalet …"</small></button></div>
+      ${cands.id === e.id && cands.msg ? `<p class="es-small">${esc(cands.msg)}</p>` : ""}
+      ${items.length ? `<div class="es-cands">${items.map((c, i) => `<div class="es-cand"><input type="checkbox" data-cand="${i}" checked aria-label="Vælg">
+          <input data-cf="${i}:navn" value="${esc(c.navn)}"><select data-cf="${i}:kategori">${opts(CATS, c.kategori)}</select>
+          <input data-cf="${i}:beloeb" inputmode="numeric" value="${Math.round(c.beloeb)}"><select data-cf="${i}:frekvens">${opts(FREQ_TXT, c.frekvens)}</select>
+          <small>${esc(c.kilde || "")}${c.antal ? ` · ${c.antal} betalinger` : ""}</small></div>`).join("")}</div>
+        <div class="row" style="gap:6px"><button class="btn sm" type="button" id="esCandAdd">Læg valgte ind</button><button class="btn ghost sm" type="button" id="esCandClear">Ryd forslag</button></div>` : ""}
+    </div>
+    ${C ? `<details class="card es-check" ${C.mangler ? "open" : ""}><summary><b>Udgiftstjek</b> – ${C.mangler ? `${C.mangler} mangler` : "alle faste udgifter er med"}${C.afvigelser ? ` · ${C.afvigelser} afviger` : ""}${C.tjek ? ` · ${C.tjek} at tjekke` : ""}</summary>
+      ${C.rows.map((r) => `<div class="es-chk-row ${r.status}"><span class="es-ic">${icon[r.status]}</span><div><b>${esc(r.tekst)}</b><small>${r.aar ? `Registreret ${kr(r.aar)}/år · ` : ""}${r.typisk ? `typisk ${kr(r.typisk[0])}–${kr(r.typisk[1])}/år` : ""}${r.note ? ` · ${esc(r.note)}` : ""}</small><small class="muted">Findes: ${esc(r.hvor)}</small></div></div>`).join("")}
+      <p class="muted es-small">Typiske beløb er grove tal for et dansk hus og skal kun fange huller – din egen regning er altid facit.</p></details>` : ""}`;
+}
+
 function detailHTML(e) {
   const r = estateSummary(e);
   const tabs = [["overblik", "Overblik"], ["udgifter", "Udgifter"], ["laan", "Lån"], ["indtaegter", "Leje"], ["opgaver", "Vedligehold"], ["regnskab", "Regnskab"], ["undersoeg", "Undersøg"]];
@@ -78,7 +105,7 @@ function detailHTML(e) {
         <label>Boligareal m²<input data-f="boligareal" inputmode="numeric" value="${e.boligareal || ""}"></label><label>Grund m²<input data-f="grund" inputmode="numeric" value="${e.grund || ""}"></label>
         <label class="wide">Noter<textarea data-f="noter" rows="3">${esc(e.noter)}</textarea></label></div>
         <div class="row" style="gap:6px"><button class="btn sm" id="esSave" type="button">Gem</button><button class="btn ghost sm" id="esRemove" type="button">Slet ejendom</button></div></details>`,
-    udgifter: `${rowsHTML(e.udgifter, [["", (x) => `<b>${esc(x.navn)}</b><small>${esc(CATS[x.kategori]?.split(" (")[0] || "")}</small>`], ["", (x) => `${kr(x.beloeb)} <small>${FREQ_TXT[x.frekvens] || ""}</small>`, "n"], ["", (x) => x.frekvens === "engang" ? "" : `<small>${kr(perYear(x.beloeb, x.frekvens))}/år</small>`, "n"]], "udgift")}
+    udgifter: `${findHTML(e)}${rowsHTML(e.udgifter, [["", (x) => `<b>${esc(x.navn)}</b><small>${esc(CATS[x.kategori]?.split(" (")[0] || "")}</small>`], ["", (x) => `${kr(x.beloeb)} <small>${FREQ_TXT[x.frekvens] || ""}</small>`, "n"], ["", (x) => x.frekvens === "engang" ? "" : `<small>${kr(perYear(x.beloeb, x.frekvens))}/år</small>`, "n"]], "udgift")}
       <form class="es-add" data-add="udgift"><select name="kategori">${opts(CATS, "skat")}</select><input name="navn" placeholder="Navn (valgfri)"><input name="beloeb" inputmode="numeric" placeholder="Beløb" required>
         <select name="frekvens">${opts(FREQ_TXT, "aar")}</select><label class="es-dl">Næste betaling<input name="dato" type="date"></label><button class="btn sm">Tilføj</button></form>
       ${bills.length ? `<div class="card"><h3>Regninger der kan høre til</h3>${bills.map((b) => `<div class="es-bill"><span><b>${esc(b.kreditor)}</b><small>${kr(b.beloeb)}${b.forfald ? ` · forfald ${esc(b.forfald)}` : ""}</small></span>
@@ -183,6 +210,39 @@ export function renderEstates(host) {
       const freq = $(`[data-bill-freq="${bill.id}"]`, host)?.value || "aar";
       try { update(e, (x) => addItem(x, "udgift", { navn: bill.kreditor, beloeb: bill.beloeb, frekvens: freq, dato: bill.forfald || "", kategori: "" })); toast("Lagt ind som udgift"); } catch (err) { toast(err.message); }
     }));
+    const setCands = (items, msg) => {
+      const kept = FIND ? FIND.dedupe(items, e) : items, skipped = items.length - kept.length;
+      cands = { id: e.id, items: kept, msg: items.length ? `${kept.length} forslag fra ${msg}${skipped ? ` (${skipped} står der allerede)` : ""}` : `Fandt ingen udgifter i ${msg}` }; draw();
+    };
+    $$("[data-find]", host).forEach((b) => (b.onclick = async () => {
+      const k = b.dataset.find;
+      if (k === "eboks") return dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Søg i e-Boks (eboks_list, 90 dage) efter regninger og opkrævninger for ejendommen ${e.navn}${e.adresse ? ` (${e.adresse})` : ""} – ejendomsskat, forsikring, renovation, vand, varme, el, forening – og læg dem ind med estate_update (rigtig kategori og frekvens).` }));
+      if (k === "tekst") { const t = prompt("Skriv eller indsæt udgifterne (fx \"Forsikring 1.450 kr pr. kvartal, vand 400 kr/md\")"); if (!t) return;
+        const items = FIND.extractFromText(t, "indtastet"); if (items.length) return setCands(items, "teksten");
+        try { const { generate } = await import("./core.js"); setCands(await FIND.extractWithAI(t, generate, "indtastet"), "teksten (læst af AI'en)"); } catch (err) { toast(err.message); } return; }
+      if (k === "mail") {
+        b.disabled = true; b.querySelector("small").textContent = "Søger…";
+        try { const { api } = await import("./account.js"); const { generate } = await import("./core.js");
+          const items = await FIND.fromMail(e, { api, generate }); setCands(items, "mailen (vedhæftede PDF'er læses ikke – gem dem og brug PDF eller foto)"); }
+        catch (err) { toast(err.message); b.disabled = false; b.querySelector("small").textContent = "Regninger, policer, acontoopkrævninger"; }
+      }
+    }));
+    $$("[data-find-file]", host).forEach((inp) => (inp.onchange = async () => {
+      const files = [...inp.files]; if (!files.length || !FIND) return;
+      const { generate } = await import("./core.js");
+      const all = []; let kind = "";
+      for (const f of files) { try { const r = await FIND.fromFile(f, e, { generate }); kind = r.kind; all.push(...r.items); } catch (err) { toast(`${f.name}: ${err.message}`); } }
+      setCands(all, kind === "bank" ? "bankudtoget (faste betalinger)" : files.map((f) => f.name).join(", "));
+    }));
+    $$("[data-cf]", host).forEach((f) => (f.onchange = () => { const [i, k] = f.dataset.cf.split(":"); cands.items[+i][k] = k === "beloeb" ? num(f.value) : f.value; }));
+    const ca = $("#esCandAdd", host);
+    if (ca) ca.onclick = () => {
+      const pick = cands.items.filter((_, i) => $(`[data-cand="${i}"]`, host)?.checked);
+      if (!pick.length) return toast("Vælg mindst én");
+      cands = { id: null, items: [], msg: "" };
+      try { update(e, (x) => pick.reduce((acc, c) => addItem(acc, "udgift", { navn: c.navn, kategori: c.kategori, beloeb: c.beloeb, frekvens: c.frekvens }), x)); toast(`${pick.length} udgift(er) lagt ind`); } catch (err) { toast(err.message); }
+    };
+    const cc = $("#esCandClear", host); if (cc) cc.onclick = () => { cands = { id: null, items: [], msg: "" }; draw(); };
     const tg = $("#esTxtGo", host);
     if (tg) tg.onclick = () => { const t = $("#esTxt", host).value.trim(); if (!t) return toast("Indsæt en tekst"); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Læg udgifterne fra denne tekst ind på ejendommen ${e.navn} (estate_update, brug rigtige kategorier og frekvenser):\n${t.slice(0, 6000)}` })); };
     const ys = $("#esYear", host); if (ys) ys.onchange = () => { repYear = +ys.value; draw(); };
