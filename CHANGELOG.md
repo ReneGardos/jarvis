@@ -147,6 +147,23 @@ Afprøvet: adgangsvagten mod en falsk Ollama (7 tests), app-delen (8 tests) og h
 - **Bolig:** vælg Ejendomsmappe eller Købscase og marked – kun ét værktøj ad gangen; seneste adresser som genveje.
 - **3D-print:** metoderne på én linje, billedfelt man kan trykke på eller trække et billede ind i, rettet afkrydsningsfelt, mindre tom forhåndsvisning.
 
+## Forbindelser med ét tryk (MCP): Gmail, Google Kalender, Drive, Kontakter, bank og egne MCP-servere (app v139)
+
+- **Ét tryk:** Kom i gang har nu "Forbind Gmail", "Forbind Google Kalender" og "Forbind banken – log ind med MitID". Man logger ind hos Google/banken og lander tilbage i guiden med trinnet klaret.
+- **MCP-hub (`/api/connect`, `backend/app/services/connect.py`):** Jarvis er MCP-klient (Streamable HTTP: initialize → tools/list → tools/call, JSON og SSE). Googles egne MCP-servere til Gmail, Kalender, Drive og Kontakter; GitHub med token; **enhver MCP-server** via adresse (nøgle, ingen nøgle, eller OAuth med automatisk klientregistrering + PKCE). Ny tjeneste = én post i `CATALOG` eller en adresse – ingen ny kode.
+- **Bank:** Enable Banking (PSD2) – vælg din bank, log ind med MitID i banken, kun læsning (konti, saldo, posteringer). Gratis "restricted mode" til egne konti.
+- **Chatten** får værktøjerne fra de forbundne tjenester (kun når man taler om dem): `connect_read` kører straks og koger data ned til et svar; `connect_do` (opretter/ændrer noget) kræver Udfør. Data fra tjenesterne behandles som utroværdig tekst.
+- **Sikkerhed:** tokens krypteres pr. bruger og forlader aldrig serveren; kun offentlige https-adresser; login-state udløber efter 15 min og kan kun bruges én gang; skrive-værktøjer kræver ja også på serveren.
+- **Til ejeren (én gang):** `google_oauth_client_id` + `google_oauth_client_secret` (Google Cloud → Personal mode onboarding) og `enablebanking_app_id` + `enablebanking_private_key` under Konto → Nøgler. Redirect-adressen står i Kom i gang → Flere forbindelser.
+
+## Telefonen først: Kom i gang, Status og hele samtaler (app v139)
+
+- **Kom i gang (første start på telefonen, og Menu → Dig → Kom i gang):** syv trin med fremdrift – Dig, E-mail, Digital Post og e-Boks, Bank og regninger, Kalender, SMS og beskeder, iPhone. Man kan springe over og komme tilbage; forsiden viser et kort med "Næste: …", indtil alt er forbundet.
+- **Find mig:** navn + firma/CVR + adresse slås op i CVR og Danmarks Adresseregister. Man fjerner det, der ikke er en selv, og kun det bekræftede gemmes i profilen. CPR og MitID bruges aldrig.
+- **Mail** forbindes inde i guiden (samme formular som Mail-siden). **Digital Post:** besked på mail (anbefalet) – Jarvis genkender mails fra Digital Post, e-Boks og mit.dk – eller Postboks på Mac'en (test-knap) eller del selv. **Bank:** regninger fra mail/e-Boks nu; kontoudtog som fil; direkte PSD2-forbindelse kræver en aftale med en godkendt udbyder. **Kalender:** viser dagens og morgendagens aftaler, når iCloud/Google er sat op på serveren. **iPhone:** hjemmeskærm, notifikationer, genveje.
+- **Status (Menu → Dig → Status):** ét overblik – aftaler i dag, opgaver, ulæste mails, ny Digital Post, ubetalte og forfaldne regninger – samlet i én sætning øverst og "Jarvis, giv mig overblikket" til chatten.
+- **Svar → Hele samtalen:** indsæt en hel samtale (eller en WhatsApp-eksport som .txt), vælg hvem der er dig, og få resumé, hvad der mangler svar på, stemning og tre svar i din stil. Med Jarvis til Mac hentes samtalen direkte fra Beskeder. Dine egne beskeder i samtalen bruges som stil-eksempler. En delt tekst med flere afsendere åbner automatisk samtale-visningen.
+- Nye moduler `forbind.js` (rene funktioner, 13 tests) og `forbind-ui.js`; browsertest `forbind_ui.py` (telefon + computer) i CI.
 ## Jura: retsbog, jurist og advokat-hjælp i chatten (app v138)
 
 - **Lovopslag** (`law_lookup`): Jarvis finder den gældende lov i Retsinformation (LexDania-XML), plukker de paragraffer der passer til spørgsmålet og forklarer dem i almindeligt dansk – med paragrafferne ordret og links til kilden. Ny route `GET /api/legal/lookup?q=&love=` + `GET /api/legal/laws` (23 kerne-love: leje, køb, forbrugeraftaler, aftaler, funktionærer, ferie, inkasso, renter, forvaltning, aktindsigt, persondata, straf, færdsel, retspleje, erstatning, familie, arv, skat, selskaber).
