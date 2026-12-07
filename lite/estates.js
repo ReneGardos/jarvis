@@ -67,7 +67,7 @@ export function estateSummary(e0, today = new Date().toISOString().slice(0, 10))
   const engang = e.udgifter.filter((u) => u.frekvens === "engang").reduce((a, u) => a + num(u.beloeb), 0);
   const gaeld = e.laan.reduce((a, l) => a + num(l.restgaeld), 0);
   const ydelseAar = e.laan.reduce((a, l) => a + perYear(l.ydelse, l.frekvens || "md"), 0);
-  const renterAar = e.laan.reduce((a, l) => a + num(l.restgaeld) * num(l.rente_pct) / 100, 0);
+  const renterAar = e.laan.reduce((a, l) => a + num(l.restgaeld) * (num(l.rente_pct) + num(l.bidrag_pct)) / 100, 0);   // renter + bidrag
   const afdragAar = Math.max(0, ydelseAar - renterAar);
   const lejeAar = e.indtaegter.filter((i) => !i.til || i.til >= today).reduce((a, i) => a + perYear(i.beloeb, i.frekvens || "md"), 0);
   const vaerdi = e.vaerdi || e.koebspris;
@@ -90,6 +90,8 @@ export function estateSummary(e0, today = new Date().toISOString().slice(0, 10))
     const mangler = EXPECTED.filter((k) => !e.udgifter.some((u) => u.kategori === k));
     if (mangler.length) adv.push(`Mangler udgifter til ${mangler.map((k) => CATS[k].split(" (")[0].toLowerCase()).join(", ")} – tallene er derfor for pæne`);
   }
+  for (const l of e.laan) if (l.rentetilpasning && l.rentetilpasning >= today && l.rentetilpasning <= addDays(today, 120)) frister.push({ dato: l.rentetilpasning, tekst: `Rentetilpasning: ${l.navn}`, beloeb: 0, slags: "laan" });
+  if (e.laan.some((l) => num(l.restgaeld) > 0 && !num(l.rente_pct))) adv.push("Et lån mangler rentesats – renterne er derfor for lave");
   if (ltv != null && ltv > 80) adv.push(`Belåning ${Math.round(ltv)} % – over 80 % giver dyrere lån og lille buffer`);
   if (e.type === "udlejning" && !e.indtaegter.length) adv.push("Udlejning uden registreret leje");
   if (e.indtaegter.length && cashflowAar < 0) adv.push(`Negativt cashflow: ${Math.round(cashflowAar / 12).toLocaleString("da-DK")} kr/md`);
@@ -133,9 +135,11 @@ export function addItem(e0, type, x = {}) {
     if (!(item.beloeb > 0)) throw new Error("Udgiften skal have et beløb");
   }
   if (type === "laan") {
-    item.navn = String(x.navn || "Lån").slice(0, 80); item.restgaeld = num(x.restgaeld); item.rente_pct = num(x.rente_pct);
-    item.ydelse = num(x.ydelse); item.frekvens = FREQ[x.frekvens] ? x.frekvens : "md";
-    if (!(item.restgaeld > 0)) throw new Error("Lånet skal have en restgæld");
+    item.navn = String(x.navn || x.laangiver || "Lån").slice(0, 80); item.restgaeld = num(x.restgaeld); item.rente_pct = num(x.rente_pct);
+    item.bidrag_pct = num(x.bidrag_pct); item.ydelse = num(x.ydelse); item.frekvens = FREQ[x.frekvens] ? x.frekvens : "md";
+    item.laangiver = String(x.laangiver || "").slice(0, 60); item.rentetype = LOAN_TYPES[x.rentetype] ? x.rentetype : guessLoanType(`${x.navn || ""} ${x.rentetype || ""}`);
+    item.afdragsfri = !!x.afdragsfri; item.rentetilpasning = /^\d{4}-\d{2}-\d{2}$/.test(x.rentetilpasning || "") ? x.rentetilpasning : "";
+    if (!(item.restgaeld > 0) && !(item.ydelse > 0)) throw new Error("Lånet skal have en restgæld eller en ydelse");
   }
   if (type === "indtaegt") {
     item.navn = String(x.navn || "Husleje").slice(0, 80); item.beloeb = num(x.beloeb); item.frekvens = FREQ[x.frekvens] != null ? x.frekvens : "md";
@@ -213,7 +217,8 @@ export function saleCalc(e0, { pris, maegler_pct = 1.5, maegler_fast = 25000, oe
 export function rateShock(e0, delta_pct = 2, today) {
   const e = normalizeEstate(e0);
   const r0 = estateSummary(e, today);
-  const extra = e.laan.reduce((a, l) => a + num(l.restgaeld) * num(delta_pct) / 100, 0);
+  // Fastforrentede lån påvirkes ikke, før de omlægges
+  const extra = e.laan.filter((l) => l.rentetype !== "fast").reduce((a, l) => a + num(l.restgaeld) * num(delta_pct) / 100, 0);
   return { ekstra_aar: Math.round(extra), ekstra_md: Math.round(extra / 12), cashflowMd: Math.round((r0.cashflowAar - extra) / 12) };
 }
 
@@ -261,4 +266,14 @@ export function matchBills(e0, bills = []) {
     const ok = words.some((w) => t.includes(w)) || (cat !== "andet" && ["skat", "forsikring", "renovation", "vand", "forening"].includes(cat) && /ejendom|grundskyld|bolig|hus|forsikring|renovation|vand|forening/.test(t));
     return ok && !known.has(`${b.kreditor}|${num(b.beloeb)}`.toLowerCase());
   }).map((b) => ({ ...b, kategori: guessCategory(`${b.kreditor} ${b.note || ""}`) }));
+}
+
+
+// ---------------- Lån ----------------
+export const LOAN_TYPES = { fast: "Fast rente", f1: "F1", f3: "F3", f5: "F5", fkort: "F-kort/variabel", rentemax: "Renteloft", bank: "Banklån", andet: "Andet" };
+export const LENDERS = ["Totalkredit", "Nykredit", "Realkredit Danmark", "Jyske Realkredit", "BRFkredit", "DLR Kredit", "Nordea Kredit", "LR Realkredit", "Danske Bank", "Nordea", "Jyske Bank", "Sydbank", "Arbejdernes Landsbank", "Spar Nord", "Lån & Spar"];
+export function guessLoanType(t) {
+  const s = String(t).toLowerCase();
+  return /f-?kort|cibor|cita|kort rente|variabel/.test(s) ? "fkort" : /\bf1\b|1-årig|1 år/.test(s) ? "f1" : /\bf3\b|3-årig/.test(s) ? "f3" : /\bf5\b|5-årig/.test(s) ? "f5"
+    : /renteloft|rentemax|cap/.test(s) ? "rentemax" : /fast rente|fastforrentet|obligationslån|\d,\d+\s*%\s*(?:20[3-5]\d)/.test(s) ? "fast" : /banklån|boliglån|privatlån|bank/.test(s) ? "bank" : "andet";
 }

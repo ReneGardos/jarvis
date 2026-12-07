@@ -1,5 +1,18 @@
 # Changelog
 
+## Chatten: blødere tekst, renere svar og spørgsmål videre (app v160)
+
+- **Teksten toner blødt frem** ord for ord (som i ChatGPT og Claude) i stedet for at dukke op i hak. Tabeller bygges op én række ad gangen.
+- **Rettet:** Når serveren var hurtig, kunne hele svaret komme på én gang – nu vises det altid i roligt tempo.
+- **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
+- **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
+- **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
+
+## Arkivknappen er nemmere at finde (app v159)
+
+- "🤖 Hent og læs tegningerne automatisk" står nu øverst i arkivkortet i Ejendomsmappen; den manuelle vej er foldet ind under "Eller hent dem selv".
+- Sagskortet i chatten har sin egen knap "🤖 Hent tegninger fra arkivet".
+
 ## 6.3.4 – Forbindelser kan ikke overses (app v157)
 
 - René: "Kan ikke se det". Kortet lå i Indstillinger, men serveren fik aldrig et kald fra det. Telefonen kørte sandsynligvis en ældre version, eller René kiggede under en anden "Indstillinger" (agenternes ⚙ eller Konto).

@@ -81,3 +81,61 @@ test("chatten: estate_check viser huller og hvor de findes", async () => {
   const r = await runControl({ tool: "estate_check", ejendom: "vestergade" }, { isConnected: () => false });
   assert.ok(r.ok); assert.match(r.text, /4 faste udgifter mangler/); assert.match(r.text, /Ejendomsskat: mangler/);
 });
+
+import { extractLoans, extractLoansWithAI, loansFromTransactions, loansFromMail, dedupeLoans } from "../estates-find.js";
+import { estateSummary, rateShock, guessLoanType } from "../estates.js";
+
+const TERMIN = `Totalkredit
+Terminsopkrævning 1. kvartal 2027
+Lån nr. 1234-5678 F5
+Obligationsrestgæld 1.182.000 kr
+Kuponrente 3,5 %
+Bidragssats 0,75 %
+Terminsydelse 14.820,00 kr
+Rentetilpasning 01.01.2029
+Lån nr. 9999 Fastforrentet 4% 2053 afdragsfrit
+Restgæld 450.000 kr
+Rente 4,00 %
+Bidrag 0,95 %
+Ydelse 6.150 kr pr. kvartal`;
+
+test("lån: terminsopkrævning med to lån → rente, bidrag, restgæld, ydelse, type, rentetilpasning", () => {
+  const l = extractLoans(TERMIN, "termin.pdf");
+  assert.equal(l.length, 2);
+  assert.deepEqual([l[0].laangiver, l[0].restgaeld, l[0].rente_pct, l[0].bidrag_pct, l[0].ydelse, l[0].frekvens, l[0].rentetype, l[0].rentetilpasning], ["Totalkredit", 1182000, 3.5, 0.75, 14820, "kvartal", "f5", "2029-01-01"]);
+  assert.equal(l[1].rentetype, "fast"); assert.equal(l[1].afdragsfri, true);
+  assert.equal(extractLoans("Hej, vi ses på fredag").length, 0);
+  assert.equal(guessLoanType("F-kort med renteloft"), "fkort");
+});
+
+test("lån: bidrag tæller med i renterne, og rentestigning rammer kun variable lån", () => {
+  let e = normalizeEstate({ navn: "X", vaerdi: 3000000 });
+  for (const x of extractLoans(TERMIN)) e = addItem(e, "laan", x);
+  const r = estateSummary(e, "2026-12-07");
+  assert.equal(r.renterAar, Math.round(1182000 * 0.0425 + 450000 * 0.0495));
+  assert.equal(rateShock(e, 1, "2026-12-07").ekstra_aar, 11820);                    // kun F5-lånet
+  const e2 = addItem(normalizeEstate({ navn: "Y" }), "laan", { navn: "Bank", restgaeld: 200000 });
+  assert.ok(estateSummary(e2).advarsler.some((a) => /mangler rentesats/.test(a)));
+  assert.throws(() => addItem(e2, "laan", { navn: "tom" }), /restgæld eller en ydelse/);
+});
+
+test("lån: bankudtog finder ydelser til realkredit; dubletter fjernes", async () => {
+  const tx = parseBankCsv(`Dato;Tekst;Beløb\n01.01.2026;Totalkredit terminsydelse;-14.820,00\n01.04.2026;Totalkredit terminsydelse;-14.820,00\n01.07.2026;Totalkredit terminsydelse;-14.810,00\n03.03.2026;Netto;-200,00`);
+  const l = loansFromTransactions(tx);
+  assert.deepEqual([l.length, l[0].laangiver, l[0].ydelse, l[0].frekvens], [1, "Totalkredit", 14820, "kvartal"]);
+  let e = addItem(normalizeEstate({ navn: "X" }), "laan", { navn: "Totalkredit F5", restgaeld: 1182000, rente_pct: 3.5, ydelse: 14820, frekvens: "kvartal" });
+  assert.equal(dedupeLoans([...extractLoans(TERMIN), ...l], e).length, 1);         // F5 og ydelsen står der allerede
+  const ai = await extractLoansWithAI("…", async () => '{"laan":[{"laangiver":"Nykredit","restgaeld":"900.000","rente_pct":"4,5","ydelse":5200,"frekvens":"md","rentetype":"fast"}]}');
+  assert.deepEqual([ai[0].restgaeld, ai[0].rente_pct], [900000, 4.5]);
+  const api = async (p) => (p.startsWith("/api/mail/inbox") ? (p.includes("q=terminsopkr") ? [{ uid: "3", subject: "Terminsopkrævning" }] : []) : { subject: "Terminsopkrævning", text: TERMIN });
+  const m = await loansFromMail(normalizeEstate({ navn: "X" }), { api });
+  assert.equal(m.length, 2);
+});
+
+test("chatten: lån med bidrag og rentetype", async () => {
+  state.estates = [E()];
+  const r = await runControl({ tool: "estate_update", ejendom: "vestergade", laan: { laangiver: "Nykredit", restgaeld: 900000, rente_pct: 4.5, bidrag_pct: 0.8, ydelse: 5200, rentetype: "fast" } }, { isConnected: () => false });
+  assert.ok(r.ok, r.text);
+  const l = state.estates[0].laan[0];
+  assert.deepEqual([l.navn, l.bidrag_pct, l.rentetype], ["Nykredit", 0.8, "fast"]);
+});
