@@ -1,5 +1,15 @@
 # Changelog
 
+## Rediger i hologrammet (app v143)
+
+- **Ret huset direkte i hologrammet:** tryk "✎ Rediger" (eller "◈ Hologram" øverst i Tegning), tryk på en væg, et vindue, en dør eller taget – det lyser orange – og ret det:
+  - **Væg:** træk den ud eller ind med fingeren (snapper til 5 cm, tilstødende vægge strækkes med), eller brug Ud/Ind 10 og 50 cm, sæt vindue eller dør i, slet væggen.
+  - **Vindue/dør:** flyt til siden, gør bredere/smallere, fjern.
+  - **Tag:** skift mellem saddeltag, valmtag, ensidigt og fladt, gør det stejlere/fladere, hæv eller sænk væggene.
+  - **Med ord eller stemme:** "gør stuen en meter længere" – AI'en retter modellen.
+  - **Med hænderne (kamera):** knib midt på en væg for at vælge den, og knib-og-træk for at flytte den.
+- Fortryd (op til 40 trin), og alle ændringer gemmes straks i tegningen og projektet.
+
 ## Mobil 2.1 – roligere forside (app v141)
 
 - **"Fortsæt hvor du slap"** på forsiden: seneste tegning (med miniature), seneste ejendomsadresse og seneste samtale – ét tryk åbner dem.
