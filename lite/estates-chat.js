@@ -1,0 +1,65 @@
+// Chatten → Mine ejendomme: tilføj ejendomme og poster, og giv overblik. Alt gemmes lokalt og synkroniseres.
+import { esc, save, state } from "./core.js";
+import { CATS, TYPES, addItem, estateSummary, findEstate, normalizeEstate, num, portfolio } from "./estates.js";
+
+const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
+const list = () => (state.estates ||= []);
+const put = (e) => { const i = list().findIndex((x) => x.id === e.id); if (i < 0) state.estates = [...list(), e]; else state.estates[i] = e; save("estates"); };
+const goBtn = `<button type="button" class="btn sub sm" data-go-page="ejendomme">Åbn Mine ejendomme</button>`;
+
+export function overviewHtml(e) {
+  if (e) {
+    const r = estateSummary(e);
+    return `<div class="bl-kpis"><div><b>${kr(r.vaerdi)}</b><small>Værdi</small></div><div><b>${kr(r.gaeld)}</b><small>Gæld</small></div>
+      <div><b>${kr(r.udgiftMd)}</b><small>Udgifter pr. md</small></div>${r.lejeAar ? `<div><b>${kr(r.cashflowMd)}</b><small>Cashflow pr. md</small></div>` : ""}</div>
+      ${r.advarsler.length ? `<ul style="font-size:13px">${r.advarsler.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}${goBtn}`;
+  }
+  const P = portfolio(list());
+  return `<div class="bl-kpis"><div><b>${P.antal}</b><small>ejendomme</small></div><div><b>${kr(P.vaerdi)}</b><small>Samlet værdi</small></div>
+      <div><b>${kr(P.friv)}</b><small>Friværdi</small></div><div><b>${kr(P.udgiftMd)}</b><small>Udgifter pr. md</small></div><div><b>${kr(P.cashflowMd)}</b><small>Cashflow pr. md</small></div></div>
+    ${P.frister.length ? `<p style="font-size:13px"><b>Næste frister:</b> ${P.frister.slice(0, 4).map((f) => `${esc(f.dato)} ${esc(f.ejendom)} – ${esc(f.tekst)}`).join(" · ")}</p>` : ""}
+    ${P.advarsler.length ? `<ul style="font-size:13px">${P.advarsler.slice(0, 5).map((a) => `<li><b>${esc(a.ejendom)}:</b> ${esc(a.tekst)}</li>`).join("")}</ul>` : ""}${goBtn}`;
+}
+
+export function estateAdd(a) {
+  const navn = String(a.navn || a.adresse || "").trim();
+  if (!navn) return { ok: false, text: "Hvad hedder ejendommen, eller hvad er adressen?" };
+  if (findEstate(list(), a.adresse || navn) && !a.ny) return { ok: false, text: `${navn} findes allerede – brug estate_update til at ændre den.` };
+  let e = normalizeEstate({ ...a, navn, vaerdi_dato: a.vaerdi ? new Date().toISOString().slice(0, 10) : "" });
+  if (a.husleje) e = addItem(e, "indtaegt", { navn: "Husleje", beloeb: a.husleje, frekvens: "md", lejer: a.lejer || "" });
+  if (a.restgaeld) e = addItem(e, "laan", { navn: a.laan_navn || "Realkreditlån", restgaeld: a.restgaeld, rente_pct: a.rente_pct, ydelse: a.ydelse, frekvens: "md" });
+  put(e);
+  const r = estateSummary(e);
+  return { ok: true, text: `${e.navn} er tilføjet (${TYPES[e.type]}). ${r.advarsler[0] || ""} Fortæl mig udgifterne (ejendomsskat, forsikring, renovation, vand, el, varme …), så regner jeg den rigtige pris.`, html: overviewHtml(e) };
+}
+
+export function estateUpdate(a) {
+  const e0 = findEstate(list(), a.ejendom || a.navn || a.adresse);
+  if (!e0) return { ok: false, text: list().length ? `Hvilken ejendom? Du har: ${list().map((e) => e.navn).join(", ")}.` : "Du har ingen ejendomme endnu – tilføj en først." };
+  let e = normalizeEstate(e0);
+  const done = [];
+  try {
+    for (const [type, key] of [["udgift", "udgifter"], ["laan", "laan"], ["indtaegt", "indtaegter"], ["opgave", "opgaver"]]) {
+      const v = a[type] || a[key];
+      for (const x of Array.isArray(v) ? v : v ? [v] : []) { e = addItem(e, type, x); done.push(type === "udgift" ? `${x.navn || CATS[e.udgifter.at(-1).kategori].split(" (")[0]} ${kr(num(x.beloeb))}` : type); }
+    }
+    if (a.undersoegelse) { e = addItem(e, "undersoegelse", { titel: String(a.undersoegelse.titel || "Undersøgelse").slice(0, 100), tekst: String(a.undersoegelse.tekst || "").slice(0, 8000), dato: new Date().toISOString().slice(0, 10) }); done.push("undersøgelse gemt"); }
+  } catch (err) { return { ok: false, text: err.message }; }
+  const f = a.felter || {};
+  for (const k of ["navn", "adresse", "type", "status", "koebspris", "koebsdato", "vaerdi", "boligareal", "grund", "noter"]) if (f[k] != null && f[k] !== "") { e[k] = f[k]; done.push(k); }
+  if (f.vaerdi) e.vaerdi_dato = new Date().toISOString().slice(0, 10);
+  e = normalizeEstate({ ...e, updated: Date.now() });
+  put(e);
+  const r = estateSummary(e);
+  return { ok: true, text: `${e.navn}: ${done.join(", ") || "intet ændret"}. Udgifter nu ${kr(r.udgiftMd)}/md${r.lejeAar ? `, cashflow ${kr(r.cashflowMd)}/md` : ""}.`, html: overviewHtml(e) };
+}
+
+export function estateOverview(a) {
+  const e = a.ejendom ? findEstate(list(), a.ejendom) : null;
+  if (a.ejendom && !e) return { ok: false, text: `Fandt ikke ${a.ejendom}.` };
+  if (!list().length) return { ok: true, text: "Du har ingen ejendomme registreret endnu.", html: goBtn };
+  const P = portfolio(list());
+  const text = e ? `${e.navn}: ${(() => { const r = estateSummary(e); return `værdi ${kr(r.vaerdi)}, gæld ${kr(r.gaeld)}, udgifter ${kr(r.udgiftMd)}/md, drift ${kr(r.driftAar)}/år${r.lejeAar ? `, cashflow ${kr(r.cashflowMd)}/md` : ""}. ${r.advarsler.join(" ")}`; })()}`
+    : `${P.antal} ejendomme: værdi ${kr(P.vaerdi)}, gæld ${kr(P.gaeld)}, friværdi ${kr(P.friv)}, udgifter ${kr(P.udgiftMd)}/md, cashflow ${kr(P.cashflowMd)}/md. ${P.advarsler.slice(0, 3).map((x) => `${x.ejendom}: ${x.tekst}`).join(" ")}`;
+  return { ok: true, text, html: overviewHtml(e) };
+}

@@ -115,6 +115,8 @@ export function mountDossier(host) {
     ${(st.hist || []).length ? `<div class="ej-recent" aria-label="Seneste adresser">${st.hist.map((h) => `<button type="button" data-ejh="${esc(h)}">🕘 ${esc(h.split(",")[0])}</button>`).join("")}</div>` : ""}
     <div id="ejOut" style="margin-top:10px"></div></div>`;
   host.querySelectorAll("[data-ejh]").forEach((b) => (b.onclick = () => { $("#ejAdr").value = b.dataset.ejh; if (st.last?.adresse?.adresse && st.adresse === b.dataset.ejh) show(st.last); else $("#ejForm").requestSubmit(); }));
+  // Åbnet fra "Mine ejendomme": slå adressen op med det samme
+  if (st.autoGo && st.adresse) { st.autoGo = false; setTimeout(() => $("#ejForm")?.requestSubmit(), 0); }
   const out = $("#ejOut");
   const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); };
   let air = null, draft = null;
