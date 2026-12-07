@@ -89,7 +89,18 @@ async def run_action(did: int, body: ActionIn, user: User = Depends(current_user
     if not body.wait:
         return dv.action_dict(a)
     done = await dv.wait_for(user.id, a.id, 25)
-    return dv.action_dict(done or a)
+    out = dv.action_dict(done or a)
+    if done is not None and done.action == "speak_audio" and (done.result or {}).get("audio"):
+        await forget_audio(user.id, done.id)     # lyden er afleveret – den skal ikke ligge i databasen
+    return out
+
+
+async def forget_audio(user_id: int, aid: int) -> None:
+    async with user_session(SessionLocal, user_id) as s:
+        x = await s.get(DeviceAction, aid)
+        if x is not None and (x.result or {}).get("audio"):
+            x.result = {k: v for k, v in x.result.items() if k != "audio"} | {"audio_sent": True}
+            await s.commit()
 
 
 @router.get("/devices/{did}/actions", dependencies=USER)
@@ -100,11 +111,14 @@ async def action_log(did: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/device-actions/{aid}", dependencies=USER)
-async def get_action(aid: int, db: AsyncSession = Depends(get_db)):
+async def get_action(aid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     a = await db.get(DeviceAction, aid)
     if not a:
         raise HTTPException(404, "Handlingen findes ikke")
-    return dv.action_dict(a)
+    out = dv.action_dict(a)
+    if a.action == "speak_audio" and (a.result or {}).get("audio"):
+        await forget_audio(user.id, a.id)
+    return out
 
 
 # ------------------------------------------------------------------ computeren

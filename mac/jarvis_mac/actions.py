@@ -173,6 +173,10 @@ def notify(a, ctx):
 
 
 def say(a, ctx):
+    if ctx.cfg.get("roest_say", True):          # Røst (naturlig dansk stemme) hvis den er installeret
+        from jarvis_mac.roest import play_local
+        if play_local(a["text"], ctx.cfg):
+            return {"said": True, "voice": "roest"}
     voice = ctx.cfg.get("voice") or ""
     try:
         ctx.sh(["say", "-v", voice, a["text"]] if voice else ["say", a["text"]], timeout=120)
@@ -487,13 +491,24 @@ def eboks_list(a, ctx):
     return {"folder": str(root), "letters": out[:15]}
 
 
+def speak_audio(a, ctx):
+    """Lav naturlig tale med Røst og send lyden til appen (spilles på telefonen). Læser kun – ændrer intet."""
+    from jarvis_mac import roest
+    if not roest.installed():
+        raise ActionError("Røst er ikke installeret på Mac'en. Kør:  cd ~/jarvis/mac && ./install.sh --roest")
+    try:
+        return roest.speak_audio(a, ctx)
+    except RuntimeError as e:
+        raise ActionError(str(e)) from None
+
+
 HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "look": look, "frontmost": frontmost, "list_apps": list_apps, "battery": battery, "notify": notify, "say": say,
     "open_url": open_url, "open_app": open_app, "volume": volume, "media": media, "clipboard_read": clipboard_read,
     "clipboard_write": clipboard_write, "list_dir": list_dir, "read_file": read_file, "type_text": type_text,
     "hotkey": hotkey, "run_shortcut": run_shortcut, "generate_image": generate_image, "shell": shell,
     "ha_states": ha_states, "ha_service": ha_service, "browser_task": browser_task,
-    "sms_read": sms_read, "sms_send": sms_send, "eboks_list": eboks_list,
+    "sms_read": sms_read, "sms_send": sms_send, "eboks_list": eboks_list, "speak_audio": speak_audio,
 }
 
 

@@ -12,6 +12,7 @@ Et lille program til din Mac, der lader Jarvis se og styre den, fra appen, fra i
 | Billeder | Lav et billede lokalt med ComfyUI | Ja |
 | Smart home | "Hvad er temperaturen i stuen?", "Tænd lyset i køkkenet" (Home Assistant) | Læse: nej · Styre: ja |
 | "Hey Jarvis" | Håndfri tale på Mac'en, også offline | – |
+| **Røst – naturlig stemme** | Jarvis taler med en menneskelig dansk stemme (også på iPhonen) | – |
 
 ## Installation (ca. 5 minutter)
 
@@ -36,6 +37,20 @@ Et lille program til din Mac, der lader Jarvis se og styre den, fra appen, fra i
    - **Mikrofon:** kun til "Hey Jarvis".
 
 Herefter starter Jarvis til Mac automatisk, når du logger ind. Appen viser Mac'en som **online**.
+
+## Røst – naturlig dansk stemme (gratis)
+
+Røst er en åben dansk tale-model fra Alexandra Instituttet (CoRal-projektet). Den kører her på Mac'en og lyder som et menneske – uden nøgle og uden abonnement.
+
+```bash
+brew install python@3.12        # kun hvis du ikke har Python 3.10–3.12
+cd ~/jarvis && git pull && cd mac && ./install.sh --roest
+```
+Første gang hentes stemmen (ca. 1–2 GB), og du hører en prøve. Vælg derefter **Tale → Jarvis' stemme → Røst** i appen.
+
+- Mac'en skal være tændt med Jarvis til Mac kørende. Ellers taler Jarvis med sin reservestemme.
+- Hurtigst på Apple Silicon (M1 eller nyere). `roest_model`: `"350m"` (hurtig, standard) eller `"500m"` (lidt bedre klang).
+- **Din egen stemme (eller en anden):** optag 10–20 sekunders tydelig tale som WAV og sæt `"roest_voice": "~/Documents/min-stemme.wav"` i `~/.jarvis-mac/config.json`. Brug kun stemmer, du har lov til at bruge.
 
 ## Brug
 - **I appen:** Mere → Computer har knapper til skærmbillede, åbn app, åbn side, læs op, skriv tekst og kør genvej, og viser loggen over alt, der er sket.

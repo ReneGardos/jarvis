@@ -1,6 +1,6 @@
 # Changelog
 
-## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v134)
+## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v135)
 
 Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:
 
