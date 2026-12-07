@@ -1,5 +1,13 @@
 # Changelog
 
+## Lead-maskinen: find kunder, score dem og skriv korte udkast (app v169)
+
+- **Find kunder:** "find 6 tømrere i Viborg" søger, slår firmaerne op i CVR og giver hver en score 0-10 med begrundelse.
+- **Udkast under 75 ord** i din egen skrivestil – uden opdigtede fakta. Opfølgning efter 5 dage uden svar.
+- **Du sender selv:** ét firma ad gangen, kun efter Udfør og et ja. Ingen masseudsendelse.
+- **Reklamebeskyttede firmaer** (CVR) markeres og kan ikke få en mail fra Jarvis.
+- Overblik: nye, udkast, sendt, svar, møder og svarprocent.
+
 ## Trader-pakken: scan, tidsmaskine, risiko, kursalarmer og papirhandel (app v168)
 
 - **Scan** overvågningslisten for udbrud over 20-dages toppen og oversolgte papirer – med forslag til stop og mål.
