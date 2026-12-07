@@ -18,6 +18,7 @@ export const COLLECTIONS = {
   runs: { get: (s) => s.runs, set: (s, v) => { s.runs = v; }, key: "runs" },
   meetings: { get: (s) => s.meetings, set: (s, v) => { s.meetings = v; }, key: "meetings" },
   bills: { get: (s) => s.bills, set: (s, v) => { s.bills = v; }, key: "bills" },
+  cases: { get: (s) => s.cases, set: (s, v) => { s.cases = v; }, key: "cases" },
   "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
   "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
   "business.jobs": { get: (s) => s.business?.jobs, set: (s, v) => { s.business.jobs = v; }, key: "business" },

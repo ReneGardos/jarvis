@@ -1,5 +1,13 @@
 # Changelog
 
+## Jura: retsbog, jurist og advokat-hjælp i chatten (app v138)
+
+- **Lovopslag** (`law_lookup`): Jarvis finder den gældende lov i Retsinformation (LexDania-XML), plukker de paragraffer der passer til spørgsmålet og forklarer dem i almindeligt dansk – med paragrafferne ordret og links til kilden. Ny route `GET /api/legal/lookup?q=&love=` + `GET /api/legal/laws` (23 kerne-love: leje, køb, forbrugeraftaler, aftaler, funktionærer, ferie, inkasso, renter, forvaltning, aktindsigt, persondata, straf, færdsel, retspleje, erstatning, familie, arv, skat, selskaber).
+- **Sagsvurdering** (`case_analyze`): rettigheder, frister (med dato og dage tilbage), muligheder med fordele/ulemper, hvad modparten sandsynligvis gør, beviser, næste skridt og hvornår man skal have en advokat (med gratis hjælp). Frister med dato lægges i Opgaver med påmindelse; sagen gemmes under "Mine sager" (`case_list`) og synkes mellem enheder.
+- **Kontraktgennemgang** (`contract_review`): læser den vedhæftede aftale og markerer urimelige vilkår (høj/middel/lav), frister, hvad der mangler og hvad man skal spørge om før underskrift.
+- **Juridiske breve** (`legal_letter`): klage, indsigelse, anke, brev til modparten og GDPR-indsigt som færdige dokumenter i mappen "Jura" – kun med paragraffer fra opslaget.
+- **Svindeltjek** (`scam_check`) og **firmatjek** (`company_check`): SMS, mail, annoncer, webshops og håndværkere – CVR, alder, status og omtale.
+- **Ingen opfundne paragraffer:** en henvisning, der ikke findes i de hentede kilder, vises som "ikke verificeret". Jarvis hjælper med alle lovlige mål, aldrig med at bryde loven. Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 ## Tegning: nyt design og manglende funktioner (app v137)
 
 - **Eksport gjort om:** grupperet i Tegningssæt, CAD og BIM, Lister og billeder og Projektfil – hver med formatmærke og forklaring i stedet for en mur af knapper. Nøgletal øverst (bebygget, materialepris, antal ark, afstand til skel).

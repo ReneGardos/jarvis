@@ -40,6 +40,7 @@ function appFacts(type, textIn) {
   }
   const p = state.settings.profile || {};
   if (type === "bog" && p.navn) out.push(`Forfatter: ${p.navn}`);
+  if (["klage", "indsigelse", "anke", "juridisk_brev", "gdpr_indsigt"].includes(type) && (p.navn || p.adresse || p.email)) out.push(`Afsender: ${[p.navn, p.adresse, p.email, p.tlf].filter(Boolean).join(", ")}`);
   return out.join("\n");
 }
 
@@ -48,7 +49,8 @@ export async function createDoc(a, { photos = [] } = {}) {
   const type = DOC_TYPES[a.type] ? a.type : "rapport";
   try {
     const doc = await makeDoc({ type, title: a.titel || a.title || "", brief: a.brief || "", folder: a.mappe || "", photos, images: a.billeder !== false,
-      research: a.research === true || type === "analyse", chapters: a.kapitler, facts: appFacts(type, `${a.titel} ${a.brief}`) }, deps());
+      research: a.research === true || type === "analyse", chapters: a.kapitler, facts: [appFacts(type, `${a.titel} ${a.brief}`), a.facts].filter(Boolean).join("\n\n") }, deps());
+    if (a.sources?.length) doc.sources = a.sources.slice(0, 12);
     return saveDoc(doc);
   } finally { pill(""); }
 }

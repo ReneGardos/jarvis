@@ -3463,3 +3463,20 @@ body.doc-open { overflow: hidden; }
 }
 .take-sum { margin: 8px 0 4px; font-size: 15px; } .take-sum .muted { font-size: 12.5px; }
 .take-d > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 6px 0; }
+/* ---------- Jura: sagskort, frister, kontraktgennemgang, svindeltjek ---------- */
+.jura-card { margin-top: 6px; line-height: 1.5; }
+.jura-card p { margin: 6px 0; }
+.jura-card ul, .jura-card ol { margin: 4px 0 8px; padding-left: 20px; }
+.jura-card li { margin: 3px 0; }
+.jura-kort { font-size: 1.02em; }
+.jura-frister { border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.jura-frister ul { margin: 4px 0 0; }
+.jura-frister li.haster { color: var(--warn); }
+.jura-advokat { border-left: 3px solid var(--warn); padding-left: 10px; }
+.jura-card details { margin: 6px 0; }
+.jura-card summary { cursor: pointer; color: var(--accent-ink); }
+.jura-paras p { font-size: .92em; }
+.jura-fakta { border-collapse: collapse; margin: 4px 0 8px; font-size: .94em; }
+.jura-fakta th { text-align: left; font-weight: 600; padding: 3px 12px 3px 0; color: var(--accent-ink); vertical-align: top; }
+.jura-fakta td { padding: 3px 0; }
+.jura-fod { font-size: .85em; margin-top: 10px !important; }
