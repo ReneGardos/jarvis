@@ -1,5 +1,49 @@
 # Changelog
 
+## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v172)
+
+- **Outlook / Microsoft direkte:** log ind hos Microsoft → mail og kalender hentes direkte fra Microsoft Graph med din egen adgang (fornyes automatisk). Ingen mellemmand.
+- **Egne apps først:** når ejeren har sat Google-, Microsoft- eller GitHub-login op, bruges det altid. Composio er kun et valgfrit alternativ.
+- **Nemmere opsætning (én gang, kun ejeren):** Google – vælg den hentede JSON-fil, så udfyldes og gemmes resten. Microsoft – trin-for-trin med kopiérbar omdirigerings-adresse. GitHub – ét tryk opretter Jarvis' egen GitHub-app automatisk.
+- **Ikke testet mod de rigtige tjenester endnu** – kun mod simulerede Google/Microsoft/GitHub.
+
+## Ét tryk = log ind på tjenestens egen side = forbundet (Google, Outlook, GitHub, Notion, Slack, Dropbox) (app v168)
+
+- **Tilføj Google-konto / Tilføj Outlook / Log ind med GitHub:** tryk, log ind på Googles, Microsofts eller GitHubs egen side, og så er der forbindelse. Ingen Google Cloud-opsætning, ingen koder at kopiere. Google-kontoen viser først Gmail-samtykke og derefter Kalender-samtykke.
+- Forbindelserne kommer straks med i **Indbakke**, **Kalender**, **Status**, påmindelserne og chatten. Outlook giver både mail og kalender.
+- **Notion, Slack og Dropbox** kan forbindes på samme måde, og chatten kan bruge dem (alt der ændrer noget kræver dit ja).
+- **Ejeren slår det til én gang:** opret en gratis konto hos Composio og indsæt én API-nøgle under Forbindelser. Composio har de godkendte login-apps hos Google, Microsoft og GitHub og holder adgangen; **Composio kan derfor se de data, Jarvis henter**. Vil du undgå det, kan du stadig bruge din egen Google-app (Avanceret).
+- Fjerner du en konto i Jarvis, slettes adgangen også hos Composio.
+- Rettet: formularen "Tilføj anden mail" stod åben hele tiden, og konto-knapperne var svære at læse.
+
+Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kalender → indbakke og kalender, en andens konto kan ikke bindes til dig, sletning) og i browseren. **Ikke afprøvet mod den rigtige Composio, Google eller Microsoft.**
+
+
+## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v168)
+
+- **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
+- **Kalender**-fanen: aftaler fra alle Google-kalendere og din iCloud/CalDAV-kalender samlet pr. dag. **Planlæg min dag** spørger Jarvis.
+- **Flere mailkonti:** Forbindelser → **Tilføj anden mail** (iCloud, Outlook/Hotmail, one.com, Simply eller anden udbyder). Login testes, før noget gemmes; adgangskoden gemmes krypteret. Outlook virker kun, hvis Microsoft tillader adgangskode-login på kontoen.
+- **Påmindelser (notifikationer på telefonen):** ca. 45 minutter før en aftale i en hvilken som helst af dine kalendere, og når en ubetalt regning forfalder i morgen, i dag eller er forfalden (én gang om dagen pr. regning). Morgenbriefen nævner nu dagens aftaler og regninger, der skal betales. Kræver at notifikationer er slået til på telefonen.
+- **Chatten** kan nu svare på "hvad skal jeg i dag?", "har jeg nye mails?" og "er jeg ledig i morgen?" ud fra alle konti.
+- **Status** bruger den samlede indbakke og kalender.
+
+Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
+
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v168)
+
+Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
+
+- **Tilføj Google-konto:** ét tryk → log ind hos Google → Gmail, Kalender, Drive og Kontakter er forbundet på én gang. Tryk igen for at tilføje endnu en Google-konto (fx privat og firma) – de står hver for sig med deres mailadresse.
+- **Log ind med GitHub:** ét tryk → godkend hos GitHub → forbundet med dit brugernavn.
+- **Fjern** en konto med ét tryk – Jarvis mister adgangen til alle kontoens tjenester med det samme.
+- Chatten kender dine konti ved navn ("Gmail – rene@gmail.com") og kan læse i dem; alt, der ændrer noget, kræver dit ja. Jarvis sender ikke mails – den laver kladder.
+- Logger du ind på en konto, der allerede er forbundet, fornyes den i stedet for at blive dobbelt.
+- **Første gang (kun ejeren):** Google kræver, at Jarvis er registreret hos dem. Forbindelser viser en kort vejledning med adressen, der skal kopieres, og to felter til klient-id og hemmelighed. GitHub-login virker, når "Forbind GitHub" er gjort én gang.
+- Med i samme udgivelse: **Kom i gang**, **Status** og **Hele samtalen** (telefonen først) samt bank via MitID (kræver Enable Banking-nøgler).
+- Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
+
+Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
 ## Resten fra reelsene: overblik, annoncer, tilbud, tæller og nye forbindelser (app v171)
 
 - **Venter på dig:** "hvad venter på mig" samler udkast, opfølgninger, tilbud, forfaldne fakturaer og kursalarmer – plus ugens tal.
@@ -357,7 +401,6 @@ Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og d
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
 
-
 ## Chatten løber ikke tør så hurtigt (app v126)
 
 Målt: hver besked, selv "Hej", sendte ca. 2.700 tokens instrukser og bad om plads til 4.096 tokens svar. Den gratis AI tillader 8.000 tokens i minuttet pr. model, så der var reelt plads til én besked i minuttet.
@@ -642,7 +685,6 @@ Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og ret
   - "Klar det" på et signal går direkte til den rette afdeling.
   - Agent-panelet viser opgave, live trin, "Hvor meget må den selv?" og historik.
 - **Klogere agenter:** direktøren, forretningsudvikleren, økonomichefen, jura, data og sekretæren bruger nu den stærkeste model. Med en Claude-nøgle (`ANTHROPIC_API_KEY` på serveren eller i ejerpanelet) bliver det Claude Sonnet. Siden viser, hvilken model de tænker med.
-
 
 - **Kolleger spørger hinanden:** med `team_ask` kan en agent spørge op til 4 kolleger på én gang. De arbejder parallelt, hver med deres egne værktøjer og deres egen frihed, og svarer straks tilbage. Det er samme mønster som Claudes underagenter.
 - **Rapporter går tilbage:** når en uddelegeret opgave er færdig, får den, der gav opgaven, rapporten og arbejder videre. Der er værn mod lange kæder (højst 3 led), og en agent kan ikke uddelegere til sig selv.

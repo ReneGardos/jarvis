@@ -34,7 +34,20 @@ PROTOCOL = "2025-06-18"
 MAX_CONNS = 30
 MAX_RESULT = 12_000          # tegn fra et værktøjssvar, der sendes videre til chatten
 
+GOOGLE_BUNDLE = ["gmail", "gcal", "gdrive", "gpeople"]
+GOOGLE_ID_SCOPES = ["openid", "email"]            # så vi ved, hvilken konto der blev forbundet (flere konti kan skelnes)
+GITHUB_AUTH = "https://github.com/login/oauth/authorize"
+# Microsoft (Outlook/Hotmail/Live og arbejdskonti) – direkte, uden mellemmand. "common" = både private og arbejdskonti.
+MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
+MS_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+MS_SCOPES = ["openid", "email", "profile", "offline_access", "User.Read", "Mail.Read", "Calendars.Read"]
+GITHUB_TOKEN = "https://github.com/login/oauth/access_token"
+
 CATALOG: dict[str, dict] = {
+    "microsoft": {"name": "Outlook / Microsoft", "icon": "mail", "group": "Konti", "auth": "microsoft",
+                  "about": "Outlook-mail og -kalender (Hotmail, Live, Office 365) – log ind hos Microsoft"},
+    "google": {"name": "Google-konto", "icon": "mail", "group": "Konti", "auth": "google", "bundle": GOOGLE_BUNDLE,
+               "about": "Ét login giver Gmail, Kalender, Drive og Kontakter. Tilføj lige så mange Google-konti, du vil."},
     "gmail": {"name": "Gmail", "icon": "mail", "group": "Mail og kalender", "auth": "google",
               "url": "https://gmailmcp.googleapis.com/mcp/v1",
               "scopes": [G + "gmail.readonly", G + "gmail.compose"],
@@ -53,7 +66,7 @@ CATALOG: dict[str, dict] = {
                 "about": "Slå navne, numre og mails op, når du skriver til nogen."},
     "bank": {"name": "Bank (alle danske banker)", "icon": "tag", "group": "Penge", "auth": "enablebanking",
              "about": "Saldo og posteringer via PSD2 – du godkender med MitID i din egen bank. Kun læsning: Jarvis kan aldrig flytte penge."},
-    "github": {"name": "GitHub", "icon": "code", "group": "Arbejde", "auth": "token",
+    "github": {"name": "GitHub", "icon": "code", "group": "Konti", "auth": "github",
                "url": "https://api.githubcopilot.com/mcp/", "key_help": "Personligt adgangstoken fra github.com/settings/tokens",
                "about": "Issues, pull requests og kode."},
     "openart": {"name": "OpenArt (video og billeder)", "icon": "play", "group": "Indhold", "auth": "auto",
@@ -110,8 +123,11 @@ def auth_url(endpoint: str, *, client_id: str, redirect: str, state: str, challe
         q["scope"] = " ".join(scopes)
     if resource:
         q["resource"] = resource
+    if "login.microsoftonline.com" in endpoint:
+        q.update({"prompt": "select_account", "response_mode": "query"})
     if google:
-        q.update({"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"})
+        # select_account: man kan vælge/tilføje en anden Google-konto hver gang (flere konti)
+        q.update({"access_type": "offline", "prompt": "consent select_account"})
     return endpoint + ("&" if "?" in endpoint else "?") + urlencode(q)
 
 
@@ -173,13 +189,21 @@ def result_text(res: dict) -> str:
     return txt
 
 
+# Konti der ikke er MCP-servere, men gemmes samme sted (krypteret pr. bruger)
+OTHER_KINDS = {"imap": {"name": "Mail", "icon": "mail", "group": "Konti"},
+               "outlook": {"name": "Outlook", "icon": "mail", "group": "Konti"},
+               "notion": {"name": "Notion", "icon": "doc", "group": "Arbejde"},
+               "slack": {"name": "Slack", "icon": "chat", "group": "Arbejde"},
+               "dropbox": {"name": "Dropbox", "icon": "folder", "group": "Arbejde"}}
+
+
 def public(conn: dict) -> dict:
-    """Det appen må se: aldrig tokens."""
-    c = CATALOG.get(conn.get("kind"), {})
+    """Det appen må se: aldrig tokens eller adgangskoder."""
+    c = CATALOG.get(conn.get("kind")) or OTHER_KINDS.get(conn.get("kind"), {})
     return {"id": conn["id"], "kind": conn.get("kind"), "name": conn.get("name") or c.get("name", ""), "icon": c.get("icon", "plus"),
-            "host": urlparse(conn.get("url") or "").hostname or ("Enable Banking" if conn.get("kind") == "bank" else ""),
+            "via": conn.get("via", ""), "host": urlparse(conn.get("url") or "").hostname or ("via Composio" if conn.get("via") == "composio" else "") or ("Enable Banking" if conn.get("kind") == "bank" else (conn.get("auth") or {}).get("cfg", {}).get("imap_host", "") if conn.get("kind") == "imap" else ""),
             "tools": len(conn.get("tools") or []), "status": conn.get("status", "ok"), "error": conn.get("error", ""),
-            "since": conn.get("since"), "detail": conn.get("detail", "")}
+            "since": conn.get("since"), "detail": conn.get("detail", ""), "account": conn.get("account", "")}
 
 
 # ---------------------------------------------------------------- lager (krypteret pr. bruger)
@@ -254,6 +278,45 @@ async def take_state(db, state: str) -> dict | None:
     if not d or time.time() - d.get("at", 0) > 900:      # 15 minutter til at logge ind
         return None
     return d
+
+
+def google_scopes(kind: str) -> list[str]:
+    """Scopes til én Google-tjeneste eller hele pakken ("google") – plus e-mail, så kontoen kan navngives."""
+    kinds = CATALOG[kind].get("bundle") or [kind]
+    out: list[str] = []
+    for k in kinds:
+        for sc in CATALOG[k]["scopes"]:
+            if sc not in out:
+                out.append(sc)
+    return out + [x for x in GOOGLE_ID_SCOPES if x not in out]
+
+
+def id_email(id_token: str) -> str:
+    """E-mailen i Googles/Microsofts id_token (læses uden signaturtjek – tokenet kommer direkte fra Googles token-endpoint over TLS)."""
+    try:
+        part = (id_token or "").split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        e = str(claims.get("email") or claims.get("preferred_username") or claims.get("upn") or "").strip().lower()
+        return e if re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,255}", e) else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def conn_name(kind: str, account: str = "") -> str:
+    base = CATALOG.get(kind, {}).get("name", kind)
+    return f"{base} – {account}"[:60] if account else base
+
+
+async def replace_account(db, user_id: int, conn: dict) -> dict:
+    """Gem forbindelsen. Samme tjeneste + samme konto afløser den gamle (nyt login = ingen dubletter); andre konti bliver."""
+    conns = await load(db, user_id)
+    acct = conn.get("account")
+    if acct:
+        conns = [c for c in conns if not (c.get("kind") == conn["kind"] and c.get("account") == acct)]
+    conns = [c for c in conns if c["id"] != conn["id"]]
+    conns.append(conn)
+    await save(db, user_id, conns)
+    return conn
 
 
 def new_id(kind: str) -> str:
@@ -372,8 +435,11 @@ async def exchange(token_endpoint: str, data: dict) -> dict:
         j = r.json()
         if not j.get("access_token"):
             raise ValueError("Intet adgangstoken i svaret")
-        return {"access_token": j["access_token"], "refresh_token": j.get("refresh_token", ""),
-                "expires_at": time.time() + float(j.get("expires_in") or 3600) - 60}
+        out = {"access_token": j["access_token"], "refresh_token": j.get("refresh_token", ""),
+               "expires_at": time.time() + float(j.get("expires_in") or 3600) - 60}
+        if j.get("id_token"):
+            out["id_token"] = j["id_token"]
+        return out
 
 
 async def fresh_token(db, user_id: int, conn: dict) -> str:
@@ -391,7 +457,7 @@ async def fresh_token(db, user_id: int, conn: dict) -> str:
     if a.get("resource"):
         data["resource"] = a["resource"]
     t = await exchange(a["token_endpoint"], data)
-    a.update({k: v for k, v in t.items() if v})
+    a.update({k: v for k, v in t.items() if v and k != "id_token"})
     conn["auth"] = a
     await upsert(db, user_id, conn)
     return a["access_token"]
@@ -488,6 +554,11 @@ async def call(db, user_id: int, conn: dict, tool: str, args: dict, confirmed: b
         return {"needs_confirm": True, "tool": tool, "about": t.get("description", "")[:200]}
     if conn.get("kind") == "bank":
         return {"ok": True, "text": await bank_call(db, conn, tool, args or {})}
+    if conn.get("via") == "composio":
+        from app.services import composio as CP
+        from app.services.appbuilder import secret
+        data = await CP.execute(await secret(db, CP.SECRET), conn["cid"], user_id, tool, args or {})
+        return {"ok": True, "text": json.dumps(data, ensure_ascii=False)[:12000]}
     token = await fresh_token(db, user_id, conn)
     res = await mcp(conn["url"], token, "tools/call", {"name": tool, "arguments": args or {}})
     return {"ok": not res.get("isError"), "text": result_text(res)}

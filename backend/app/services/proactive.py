@@ -15,7 +15,7 @@ from app.db.models import PushSubscription, SyncDoc, User
 from app.db.session import SessionLocal
 from app.db.tenant import system_session, user_session
 from app.services import webpush
-from app.services.brief import brief_text, due_reminders  # noqa: F401  (genbruges af tests)
+from app.services.brief import bill_reminders, brief_text, due_reminders, event_reminders  # noqa: F401  (genbruges af tests)
 
 log = logging.getLogger("jarvis.proactive")
 BRIEF_HOUR = 6           # tidligst kl. 6 lokal tid
@@ -34,7 +34,7 @@ async def run_for_user(uid: int, now: datetime) -> dict:
             return out
         u = await db.get(User, uid)
         prefs = dict(u.preferences or {})
-        docs = await _docs(db, "tasks", "business.jobs", "business.invoices")
+        docs = await _docs(db, "tasks", "business.jobs", "business.invoices", "bills")
         tasks = docs.get("tasks", [])
         # Påmindelser
         if prefs.get("push_reminders", True):
@@ -45,10 +45,40 @@ async def run_for_user(uid: int, now: datetime) -> dict:
                 already.add(str(t["id"]))
                 out["reminders"] += 1
             prefs["pushed_tasks"] = list(already)[-MAX_PUSHED:]
+        # Regninger: i morgen, i dag og forfaldne – én gang pr. regning pr. dag
+        if prefs.get("push_bills", True):
+            already = set(prefs.get("pushed_bills", []))
+            for r in bill_reminders(docs.get("bills", []), already, now):
+                await webpush.send_to_user(db, r["title"], r["body"], "/jarvis/#bills", tag=f"bill-{r['id']}")
+                already.add(r["key"])
+                out["reminders"] += 1
+            prefs["pushed_bills"] = list(already)[-MAX_PUSHED:]
+        # Aftaler fra alle kalendere (CalDAV + Google) – påmindelse ca. 45 min før
+        events: list[dict] = []
+        if prefs.get("push_events", True) or prefs.get("push_brief", True):
+            try:
+                from app.services import hub
+                events = (await hub.agenda(db, uid, start=now, days=1))["events"]
+            except Exception as e:  # noqa: BLE001 – en kalender, der ikke svarer, må ikke stoppe påmindelserne
+                log.info("Kalender kunne ikke hentes for bruger %s: %s", uid, e)
+        if prefs.get("push_events", True):
+            already = set(prefs.get("pushed_events", []))
+            for r in event_reminders(events, already, now):
+                await webpush.send_to_user(db, r["title"], r["body"], "/jarvis/#status", tag="event")
+                already.add(r["key"])
+                out["reminders"] += 1
+            prefs["pushed_events"] = list(already)[-MAX_PUSHED:]
         # Morgenbrief én gang om dagen
         local = now.astimezone(ZoneInfo(get_settings().timezone))
         if prefs.get("push_brief", True) and local.hour >= BRIEF_HOUR and prefs.get("last_brief") != local.date().isoformat():
-            text = brief_text(tasks, docs.get("business.jobs", []), docs.get("business.invoices", []), now)
+            if events and local.hour >= BRIEF_HOUR:
+                try:                                  # dagens aftaler (fra kl. 0, ikke kun fra nu)
+                    from app.services import hub
+                    events = (await hub.agenda(db, uid, days=1))["events"]
+                except Exception:  # noqa: BLE001
+                    pass
+            text = brief_text(tasks, docs.get("business.jobs", []), docs.get("business.invoices", []), now,
+                              events=events, bills=docs.get("bills", []))
             prefs["last_brief"] = local.date().isoformat()
             if text:
                 await webpush.send_to_user(db, "Godmorgen", text, "/jarvis/", tag="brief")
