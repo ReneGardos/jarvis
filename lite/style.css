@@ -3708,6 +3708,8 @@ body.doc-open { overflow: hidden; }
 .own-ai .own-cloud summary { cursor: pointer; }
 .own-ai .own-steps { margin: 10px 0 2px; padding-left: 20px; display: grid; gap: 12px; font-size: 13.5px; line-height: 1.45; }
 .own-ai .own-steps textarea { width: 100%; margin: 6px 0; font-size: 11.5px; word-break: break-all; }
+.switch input[type="checkbox"] { width: 20px !important; height: 20px; flex: none; margin: 0; }
+.row .switch { flex: 1 1 220px; line-height: 1.35; }
 
 /* ---------- Dynamisk forside: tæt pakning, højder, halv bredde, håndtag ---------- */
 .dash-grid.packed { grid-auto-rows: 4px; align-items: start; }

@@ -1,6 +1,6 @@
 # Changelog
 
-## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v148)
+## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v149)
 
 - **Én menu til forsiden:** ▦ i topbjælken og "+ Tilføj kort" åbner nu den samme menu med to faner.
 - **På forsiden:** Alle dine kort med ikon og en tænd/sluk-knap. Du kan flytte dem op og ned med ↑↓, og dine egne kort kan redigeres og slettes (med Fortryd). Tælleren viser fx 8/9 kort vist. I bunden finder du Redigér forsiden, Symmetrisk/Fri, Fold og Nulstil.
@@ -9,7 +9,7 @@
 - **På telefonen:** Menuen er et bundark, der fylder skærmen og har et greb øverst. Søgefeltet og kategorierne står fast, mens listen ruller. Tastaturet springer ikke op af sig selv.
 - 2 nye tests.
 
-## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v147)
+## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v149)
 
 - **Hold og træk i ét greb:** Hold fingeren (eller musen) på et kort i ½ sekund, så løftes det, og du trækker det direkte hen, hvor det skal stå – uden først at trykke Tilpas. Slipper du, står forsiden i redigering med ✓ Færdig.
 - **Fylder skærmen:** Kortene pakkes tæt som murværk (hvert kort fylder præcis sin egen højde), så der ikke er store huller mellem kortene.
@@ -18,7 +18,18 @@
 - **Halv bredde på telefonen:** To små kort kan stå side om side (fx vejr og ur). Kort er i fuld bredde som standard.
 - **Én forside pr. bruger:** Layout og egne kort følger den, der er logget ind. Nye brugere starter med standardforsiden; René beholder sin forside fra før. Slet og Fortryd rører kun ens egne kort. Nye kort lægges øverst – også for en ny bruger.
 - Ny fil `who.js`. 3 nye tests.
-## Egen AI-server i skyen – uden Terminal (app v147)
+## Egen AI-server i skyen – uden Terminal (app v149)
+## Hologram: tilbage til det skarpe, mørke look (app v149)
+
+- Standardudseendet er igen de skarpe, lysende linjer på mørk baggrund. Lys og skygge på fladerne er nu noget man slår til med "Dybde".
+- Projektorstråle, partikler, rumgulve og spejling er gjort meget svagere, og tågen ligger længere væk, så linjerne står klart.
+- Alle funktioner er bevaret: Adskil, Rum, Vip, mål på valgt væg og redigering.
+
+- **Beregnere (U-værdi, trappe, CO₂ …):** hver får sin egen samtale med et kort navn, din besked vises som "🧮 U-værdi" i stedet for hele instruksen, og åbner du en ny, mens Jarvis svarer, bliver den ikke hængende i tekstfeltet.
+- **Links til beregnere** åbner dem korrekt i chatten i stedet for en fejlside.
+- **Rutiner:** afkrydsningsfeltet sad forkert på mobil. **Firma:** tom omsætningsgraf er erstattet af knapper til at komme i gang (første kunde, faktura, tilbud).
+
+## Egen AI-server i skyen – uden Terminal (app v146)
 
 Har du ikke en computer, der kan køre modellen? Nu kan en lejet server sætte sig selv op.
 
