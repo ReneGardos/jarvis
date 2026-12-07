@@ -1,5 +1,13 @@
 # Changelog
 
+## Resten fra reelsene: overblik, annoncer, tilbud, tæller og nye forbindelser (app v171)
+
+- **Venter på dig:** "hvad venter på mig" samler udkast, opfølgninger, tilbud, forfaldne fakturaer og kursalarmer – plus ugens tal.
+- **Annoncer:** "undersøg annoncerne fra konkurrenten X" (hvad de siger, hvad de ikke taler om, link til Metas annoncebibliotek) og "skriv min annonce om" (3 varianter med længde- og påstandstjek). Jarvis opretter aldrig annoncer.
+- **Tilbud:** konverteringsoverblik (tilbud → ordre, følg op) og knappen "skjul tal", så kunden kun ser linjerne og den samlede pris i PDF'en.
+- **Egen AI-server:** tæller for svar og tokens uden om gratis-loftet, og en besked når Jarvis skifter til din egen server.
+- **Nye forbindelser i kataloget:** OpenArt (video), Composio (1.000+ apps) og Bland (telefonopkald). Kræver egne konti; alt der ændrer noget, kræver dit ja.
+
 ## Husets form, luftfoto og kloak (app v170)
 
 - **Finder det rigtige hus:** adressen slås nu op i DAWA (officielt adgangspunkt) før OpenStreetMap, bygningsomrids hentes fra flere Overpass-servere, og huset med samme vej og husnummer vælges først.

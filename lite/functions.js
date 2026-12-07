@@ -162,6 +162,9 @@ export const CHAT_FUNCTIONS = [
   // Forretning og marked
   { cat: "Forretning og marked", id: "business_plan", kind: "ask", icon: "spark", label: "Forretningsplan", sub: "Fra idé til plan", text: "Lav en forretningsplan for " },
   { cat: "Forretning og marked", id: "idea_test", kind: "ask", icon: "spark", label: "Test en idé", sub: "Styrker og risici", text: "Test min idé: " },
+  { cat: "Forretning og marked", id: "waiting", kind: "ask", icon: "check", label: "Venter på dig", sub: "Alt der mangler dit ja + ugens tal", text: "Hvad venter på mig " },
+  { cat: "Forretning og marked", id: "ads_research", kind: "ask", icon: "megaphone", label: "Konkurrentens annoncer", sub: "Hvad siger de – og hvad mangler", text: "Undersøg annoncerne fra konkurrenten " },
+  { cat: "Forretning og marked", id: "ads_rewrite", kind: "ask", icon: "edit", label: "Skriv min annonce om", sub: "3 varianter til Facebook/Instagram", text: "Skriv min annonce om: " },
   { cat: "Forretning og marked", id: "lead_find", kind: "ask", icon: "search", label: "Find kunder", sub: "Firmaer der passer, med score", text: "Find kunder: " },
   { cat: "Forretning og marked", id: "lead_list", kind: "ask", icon: "book", label: "Mine leads", sub: "Udkast, svar og opfølgning", text: "Vis mine leads " },
   { cat: "Forretning og marked", id: "trade_scan", kind: "ask", icon: "trend", label: "Trader: scan", sub: "Udbrud og oversolgte papirer", text: "Scan for udbrud i " },

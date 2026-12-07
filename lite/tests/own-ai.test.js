@@ -81,3 +81,15 @@ test("sky-server: nøgle, opstartstekst, adresse fra IP og kode til anden enhed"
   const cfg = { url: "https://65-108-12-34.sslip.io", key: k };
   assert.deepEqual(parseConnectionCode(connectionCode(cfg)), cfg);
 });
+
+test("tælleren: svar, tokens og reddede svar lægges sammen og overlever i lageret", async () => {
+  const { localStats, noteLocal, statsLine } = await import("../own-ai.js");
+  const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.equal(localStats(store).svar, 0); assert.equal(statsLine(localStats(store)), "");
+  noteLocal([{ role: "user", content: "x".repeat(300) }], "y".repeat(300), { store, now: new Date("2026-12-07T10:00:00Z") });
+  noteLocal([{ role: "user", content: [{ type: "text", text: "z".repeat(300) }, { type: "image_url" }] }], "", { store, backup: true });
+  const s = localStats(store);
+  assert.equal(s.svar, 2); assert.equal(s.reddet, 1); assert.equal(s.tokens, 300); assert.equal(s.siden, "2026-12-07");
+  assert.match(statsLine(s), /0 kr\. pr\. svar · 2 svar .* reddede 1 svar/);
+  mem.set("jarvis_own_ai_stats", "ødelagt"); assert.equal(localStats(store).svar, 0);
+});

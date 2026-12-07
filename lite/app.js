@@ -489,7 +489,7 @@ function chatExtras(conv) {
 const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
   max_tokens, effort: state.settings.deepThink ? "medium" : "low",
   onToken, onThink: (t) => { bot.think = t.slice(-6000); onThink?.(bot.think); },
-  onMeta: (meta) => { bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
+  onMeta: (meta) => { if (meta.switched === "local") { toast("Gratis-AI'en er optaget – skifter til din egen server"); return; } bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
 });
 function finishBot(bot, e) {
   if (e) {

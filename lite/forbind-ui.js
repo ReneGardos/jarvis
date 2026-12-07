@@ -164,7 +164,7 @@ const choice = (name, cur, opts) => `<div class="fb-choices" role="radiogroup">$
     <span><span class="fb-ct"><b>${esc(o.t)}</b>${o.badge ? `<em class="fb-badge">${esc(o.badge)}</em>` : ""}</span><small>${o.d}</small></span></label>`).join("")}</div>`;
 const wireChoice = (el, name, fn) => $$(`input[name="${name}"]`, el).forEach((r) => (r.onchange = () => fn(r.value)));
 
-const KIND_NAMES = { gmail: "Gmail", gcal: "Google Kalender", gdrive: "Google Drive", gpeople: "Google Kontakter", bank: "Banken", github: "GitHub", custom: "Forbindelsen" };
+const KIND_NAMES = { gmail: "Gmail", gcal: "Google Kalender", gdrive: "Google Drive", gpeople: "Google Kontakter", bank: "Banken", github: "GitHub", openart: "OpenArt", composio: "Composio", bland: "Bland", custom: "Forbindelsen" };
 const catItem = (kind) => (ctx.catalog || []).find((c) => c.kind === kind);
 const connOf = (kind) => (ctx.conns || []).find((c) => c.kind === kind);
 
