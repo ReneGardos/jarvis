@@ -7,6 +7,7 @@ import * as E from "./cad-edit.js";
 import { planLayers } from "./cad-build.js";
 import { detectRooms, dimGeometry, sectionLine } from "./cad-plan.js";
 import * as IT from "./cad-items.js";
+import { axesOf, openingSchedule } from "./cad-annot.js";
 
 const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TOOLS = [
@@ -33,7 +34,7 @@ const PROMPT = {
 export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
   let temp = null;                                   // midlertidig model under træk (gemmes først når du slipper)
-  const layers = { dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true };
+  const layers = { dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true };
   let placeType = null, placeRot = 0;
   let roomsCache = { key: "", rooms: [] };
   const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
@@ -59,12 +60,14 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       <div class="pe-status">
         <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)">SNAP</button>
         <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)">ORTHO</button>
-        <details class="pe-show"><summary class="pe-toggle">VIS ▾</summary><div class="pe-showmenu">
-          <button class="pe-toggle on" data-tg="build" title="Vis konstruktionslag">Lag og isolering</button>
-          <button class="pe-toggle on" data-tg="dims" title="Vis målkæder">Målkæder</button>
-          <button class="pe-toggle on" data-tg="rooms" title="Vis rum og areal">Rum og areal</button>
-          <button class="pe-toggle on" data-tg="items" title="Vis møbler">Møbler</button>
-          <button class="pe-toggle on" data-tg="grid" title="Vis gitter">Gitter</button></div></details>
+        <details class="pe-show"><summary class="pe-toggle">LAG ▾</summary><div class="pe-showmenu">
+          <button class="pe-toggle on" data-tg="axes" title="Modullinjer 1-2-3 / A-B-C"><i class="pe-sw" style="--c:#8fa3b8"></i>Akser</button>
+          <button class="pe-toggle on" data-tg="tags" title="Dør- og vinduesmærker"><i class="pe-sw" style="--c:#5cc8ff"></i>Mærker V1/D1</button>
+          <button class="pe-toggle on" data-tg="build" data-c="#d8b24a" title="Vis konstruktionslag"><i class="pe-sw" style="--c:#d8b24a"></i>Lag og isolering</button>
+          <button class="pe-toggle on" data-tg="dims" data-c="#c9ced6" title="Vis målkæder"><i class="pe-sw" style="--c:#c9ced6"></i>Målkæder</button>
+          <button class="pe-toggle on" data-tg="rooms" data-c="#6fd3a8" title="Vis rum og areal"><i class="pe-sw" style="--c:#6fd3a8"></i>Rum og areal</button>
+          <button class="pe-toggle on" data-tg="items" data-c="#9aa1ab" title="Vis møbler"><i class="pe-sw" style="--c:#9aa1ab"></i>Møbler</button>
+          <button class="pe-toggle on" data-tg="grid" data-c="#3a4654" title="Vis gitter"><i class="pe-sw" style="--c:#3a4654"></i>Gitter</button></div></details>
         <button class="pe-toggle pe-kbd" type="button" data-cmdtg title="Vis kommandolinjen">⌨ KOMMANDO</button>
         <span class="pe-xy"></span>
       </div>
@@ -72,6 +75,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
         <span class="pe-prompt"></span>
         <input class="pe-cmd" enterkeyhint="send" inputmode="text" aria-label="Kommando" placeholder="Skriv kommando eller mål, fx 4500 · @3000,0 · @4000<90 · R · C">
       </form>
+      <div class="pe-legend" hidden><span><i class="ex"></i>Eksisterende</span><span><i class="ny"></i>Ny</span><span><i class="sec"></i>Snit</span></div>
       <div class="pe-props"></div>
     </div>`;
   const svg = $(".pe-svg", host), hud = $(".pe-hud", host), cmd = $(".pe-cmd", host), promptEl = $(".pe-prompt", host);
@@ -188,8 +192,21 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
           ? `<text class="pe-dimtxt" x="${t.x - 4 * s}" y="${-t.y}" font-size="${10 * s}" text-anchor="middle" transform="rotate(-90 ${t.x - 4 * s} ${-t.y})">${t.text}</text>`
           : `<text class="pe-dimtxt" x="${t.x}" y="${-t.y - 4 * s}" font-size="${10 * s}" text-anchor="middle">${t.text}</text>`).join("");
     }
+    // Modullinjer (akser) med bobler uden for målkæderne
+    let axes = "";
+    if (layers.axes && m.walls?.length >= 3) {
+      const A = axesOf(m), bb = bounds(m), far = 118 * s, r = 9 * s;
+      const bub = (x, y, t) => `<circle class="pe-axb" cx="${x}" cy="${y}" r="${r}"/><text class="pe-axt" x="${x}" y="${y + 3.6 * s}" font-size="${10 * s}" text-anchor="middle">${t}</text>`;
+      for (const a of A.xs) { const y0 = -(bb.maxY + far), y1 = -(bb.minY - far); axes += `<line class="pe-axis" x1="${a.v}" y1="${y0 + r}" x2="${a.v}" y2="${y1 - r}"/>` + bub(a.v, y0, a.label) + bub(a.v, y1, a.label); }
+      for (const a of A.ys) { const x0 = bb.minX - far, x1 = bb.maxX + far; axes += `<line class="pe-axis" x1="${x0 + r}" y1="${-a.v}" x2="${x1 - r}" y2="${-a.v}"/>` + bub(x0, -a.v, a.label) + bub(x1, -a.v, a.label); }
+    }
+    // Dør- og vinduesmærker
+    const tagsSvg = layers.tags && layers.openings ? openingSchedule(m).tags.map((t) => t.door
+      ? `<g class="pe-tag door${t.ny ? " ny" : ""}"><circle cx="${t.x}" cy="${-t.y}" r="${8.5 * s}"/><text x="${t.x}" y="${-t.y + 3.3 * s}" font-size="${8.5 * s}" text-anchor="middle">${t.code}</text></g>`
+      : `<g class="pe-tag${t.ny ? " ny" : ""}"><rect x="${t.x - 10 * s}" y="${-t.y - 6.5 * s}" width="${20 * s}" height="${13 * s}" rx="${2 * s}"/><text x="${t.x}" y="${-t.y + 3.3 * s}" font-size="${8.5 * s}" text-anchor="middle">${t.code}</text></g>`).join("") : "";
+    const leg = $(".pe-legend", host); if (leg) leg.hidden = !(m.walls || []).some((w) => w.phase === "ny");
     // Snitlinjer
-    const secs = (sections() || []).map((sec, i) => { const [a, b] = sectionLine(m, sec), Lt = "AB"[i] || "S";
+    const secs = (sections() || []).map((sec, i) => { const [a, b] = sectionLine(m, sec), Lt = "ABC"[i] || "S";
       return `<line class="pe-secline" x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}"/>` + [a, b].map((p) => `<circle class="pe-secdot" cx="${p[0]}" cy="${-p[1]}" r="${10 * s}"/><text class="pe-sectxt" x="${p[0]}" y="${-p[1] + 4 * s}" font-size="${11 * s}" text-anchor="middle">${Lt}</text>`).join(""); }).join("");
     // Greb for den valgte væg / åbning
     let grips = "";
@@ -237,7 +254,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${grid}
       ${siteSVG(m, s)}${roomFill}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
-      ${dims}${secs}${labels}${hits}${opHits}${grips}${preview}${mark}`;
+      ${axes}${dims}${secs}${tagsSvg}${labels}${hits}${opHits}${grips}${preview}${mark}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
     props();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isSmallTalk, needsActions, pickMaxTokens, trimHistory, clip, estTokens } from "../budget.js";
+import { isSmallTalk, needsActions, pickMaxTokens, trimHistory, clip, estTokens, docBudget } from "../budget.js";
 
 test("småsnak genkendes – men ikke noget, der kræver værktøjer eller er et svar på et forslag", () => {
   for (const t of ["Hej", "Hej Jarvis", "Tak", "Godmorgen", "Hvad så?", "Kan du høre mig?", "Super"]) assert.ok(isSmallTalk(t), t);
@@ -13,7 +13,8 @@ test("svar-budget: lille til snak og tale, stort kun til skriveopgaver", () => {
   assert.equal(pickMaxTokens("Hvad er forskellen på BR18 og BR15?"), 1600);
   assert.equal(pickMaxTokens("Skriv et tilbud på en tilbygning"), 4096);
   assert.equal(pickMaxTokens("Skriv et tilbud på en tilbygning", { voice: true }), 700);
-  assert.equal(pickMaxTokens("Hvad står der?", { files: 1 }), 4096);
+  assert.equal(pickMaxTokens("Hvad står der?", { files: 1 }), 2400);
+  assert.equal(pickMaxTokens("Analysér grundigt", { files: 1, deep: true }), 4096);
   assert.equal(pickMaxTokens("Hvorfor?", { deep: true }), 4096);
 });
 
@@ -36,6 +37,14 @@ test("handlinger beskrives kun, når beskeden eller samtalen lægger op til det"
   assert.ok(!needsActions("Hvad er forskellen på en hanebåndsspær og en gitterspær?"));
   assert.ok(needsActions("Ja, gør det", [{ role: "assistant", content: "Skal jeg oprette opgaven til i morgen?" }]));
   assert.ok(needsActions("Hvad med den anden?", [{ role: "assistant", content: 'Her:\n```json\n{"tool":"task_create"}\n```' }]));
+});
+
+test("dokument-budget: holder hele beskeden under minut-loftet, men aldrig absurd lille", () => {
+  assert.equal(docBudget({ used: 1500, maxTokens: 2400, fresh: true }), (7600 - 1500 - 2400) * 3);   // 11.100 tegn
+  assert.equal(docBudget({ used: 1500, maxTokens: 2400 }), 9000);                                       // opfølgning: mindre
+  assert.equal(docBudget({ used: 5000, maxTokens: 4096, fresh: true }), 4500);                         // altid lidt plads
+  assert.equal(docBudget({ used: 0, maxTokens: 0, fresh: true }), 22800);
+  assert.equal(docBudget({ local: true }), 3000);
 });
 
 test("selvudvikling: Jarvis får sine værktøjer, når man beder den ændre sig selv (også med æ/ø/å forrest)", async () => {

@@ -1,6 +1,6 @@
 # Changelog
 
-## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v160)
+## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v163)
 
 - **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
 - **Kalender**-fanen: aftaler fra alle Google-kalendere og din iCloud/CalDAV-kalender samlet pr. dag. **Planlæg min dag** spørger Jarvis.
@@ -11,8 +11,7 @@
 
 Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
 
-
-## Konti med ét login: Google, GitHub og flere konti ad gangen (app v160)
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v163)
 
 Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
 
@@ -27,6 +26,26 @@ Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Ko
 
 Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
 
+## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
+
+- **Plan (som i BricsCAD):** modullinjer 1-2-3 / A-B-C, dør- og vinduesmærker (V1, D1 …), lag-menu med farver, signatur for eksisterende/ny. Tegningsarket har rumstempler (nr., areal, rumhøjde), dør- og vinduesliste og signaturforklaring; nye vægge er røde.
+- **Snit:** Snit C-C går gennem tilbygningen og viser den med fundament, gulv, ny ydervæg, tag og gennembrydning i rød signatur. Detalje 1 (fundament og sokkel) og Detalje 2 (tagfod) i 1:20 med opbygningsliste; detaljerne er markeret i snittet.
+- **3D:** Lag-menu med røntgen (gennemsigtige vægge), løft tag, møbler og ny (rød); mål mellem to punkter direkte i modellen.
+- **Hologram:** snit-plan der skærer huset over (skyder), ydermål og højde, og tilbygningen pulserer i rødt med areal.
+- **Tilbygning:** vælg antal vinduer, bredde på gennembruddet og terrassedør i gavlen. Nyt regeltjek: bebyggelsesprocent, afstand til skel, højdegrænseplan, bygningshøjde, dagslys og byggetilladelse. Genveje til plan, 3D, snit C-C og hologram.
+- Rettet: grundens skel blev tegnet som en sort flade i planen.
+
+## 5.6 – Jarvis læser og analyserer dokumenter (app v127)
+
+- **Vedhæft PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), OpenDocument (.odt/.ods/.odp) og RTF** i chatten – med knappen, træk og slip eller indsæt. Office-filer pakkes ud direkte på enheden (`lite/docread.js`, ingen nye biblioteker); PDF bruger pdf.js som før.
+- **Send uden tekst = analyse:** hvad det er · hovedpunkter · vigtige tal, datoer, frister og beløb · risici og uklarheder · næste skridt. Svaret henviser til side/dias, fx (s. 4). Kontrakter, tilbud og regninger: pris, betaling, frister, bindinger, ansvar og forbehold fremhæves.
+- **Regneark:** sum, gennemsnit, min og maks for talkolonner regnes præcist i kode og gives til AI'en (også for .csv), så den ikke skal regne selv. Excel-datoer vises som datoer, skjulte ark springes over.
+- **Lange dokumenter** (op til ca. 150.000 tegn gemmes): korte sendes helt; lange får begyndelsen + de afsnit, der passer til spørgsmålet – eller dele fra hele dokumentet ved en analyse. "Hvad står der på side 17?" / "dias tre" går direkte til siden. Beskeden holdes under den gratis AI's minut-loft (`docBudget` i `lite/budget.js`).
+- **Spørg videre:** dokumentet huskes i samtalen – hvert nyt spørgsmål henter de relevante dele igen, uden at hele teksten sendes i historikken hver gang.
+- **Scannede PDF-sider** (uden tekst) læses af billed-AI'en (højst 4 sider pr. fil).
+- Gamle formater (.doc/.xls/.ppt) og kodeordsbeskyttede filer giver en forståelig besked. Viden og projekter bruger samme læser (nu også Excel/PowerPoint).
+- Rettet: vedhæftninger og halvskrevet tekst forsvandt, hvis chatten blev tegnet om (fx når AI'en blev klar lige efter opstart).
+- Tests: 314 app-tests (13 nye) + browsertest `lite/tests/docs_ui.py` (mobil og computer).
 ## Arkivknappen er nemmere at finde (app v159)
 
 - "🤖 Hent og læs tegningerne automatisk" står nu øverst i arkivkortet i Ejendomsmappen; den manuelle vej er foldet ind under "Eller hent dem selv".
@@ -153,7 +172,6 @@ Afprøvet: adgangsvagten mod en falsk Ollama (7 tests), app-delen (8 tests) og h
 - **Tilbygning:** hurtigvalg (soveværelse, bad, udestue, køkken-alrum, stue), forhåndsvisning af placeringen mens du retter, og mål med dansk komma.
 - **Bolig:** vælg Ejendomsmappe eller Købscase og marked – kun ét værktøj ad gangen; seneste adresser som genveje.
 - **3D-print:** metoderne på én linje, billedfelt man kan trykke på eller trække et billede ind i, rettet afkrydsningsfelt, mindre tom forhåndsvisning.
-
 
 ## Forbindelser med ét tryk (MCP): Gmail, Google Kalender, Drive, Kontakter, bank og egne MCP-servere (app v139)
 
@@ -307,7 +325,6 @@ Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og d
 - **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
-
 
 ## Chatten løber ikke tør så hurtigt (app v126)
 
@@ -593,7 +610,6 @@ Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og ret
   - "Klar det" på et signal går direkte til den rette afdeling.
   - Agent-panelet viser opgave, live trin, "Hvor meget må den selv?" og historik.
 - **Klogere agenter:** direktøren, forretningsudvikleren, økonomichefen, jura, data og sekretæren bruger nu den stærkeste model. Med en Claude-nøgle (`ANTHROPIC_API_KEY` på serveren eller i ejerpanelet) bliver det Claude Sonnet. Siden viser, hvilken model de tænker med.
-
 
 - **Kolleger spørger hinanden:** med `team_ask` kan en agent spørge op til 4 kolleger på én gang. De arbejder parallelt, hver med deres egne værktøjer og deres egen frihed, og svarer straks tilbage. Det er samme mønster som Claudes underagenter.
 - **Rapporter går tilbage:** når en uddelegeret opgave er færdig, får den, der gav opgaven, rapporten og arbejder videre. Der er værn mod lange kæder (højst 3 led), og en agent kan ikke uddelegere til sig selv.
