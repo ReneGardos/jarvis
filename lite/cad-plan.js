@@ -4,6 +4,7 @@
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import { planLayers } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
+import { axesOf, openingSchedule } from "./cad-annot.js";
 
 export function detectRooms(m, cell = 50) {
   const ws = (m.walls || []).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 1);
@@ -174,7 +175,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     const t = (w.thickness || 300) / 2, pt = (d, o) => [w.x1 + g.ux * d + g.nx * o, w.y1 + g.uy * d + g.ny * o];
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
     let cur = -t;
-    const seg = (a, b) => { if (b - a > 1) parts.push(`<polygon points="${[pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ")}" fill="${m.build ? "#fff" : w.type === "int" ? "#6b6f76" : "#1b1d21"}" stroke="#1b1d21" stroke-width="${lw * (w.type === "int" ? 0.9 : 1.4)}"/>`); };
+    const seg = (a, b) => { if (b - a > 1) parts.push(`<polygon points="${[pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ")}" fill="${w.phase === "ny" ? "#d9483b" : m.build ? "#fff" : w.type === "int" ? "#6b6f76" : "#1b1d21"}" stroke="${w.phase === "ny" ? "#9b1c12" : "#1b1d21"}" stroke-width="${lw * (w.type === "int" ? 0.9 : 1.4)}"/>`); };
     for (const o of ops) { seg(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
     seg(cur, g.len + t);
   }
@@ -190,11 +191,14 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   for (const g of L2.windows) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1f5f99" stroke-width="${lw * 0.9}"/>`);
   for (const g of L2.doors) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1b1d21" stroke-width="${lw * 0.8}" ${g.length > 2 ? `stroke-dasharray="${lw * 3} ${lw * 2}"` : ""}/>`);
   // Rumtekster
-  for (const r of rooms) {
-    const small = r.area < 4.5;
-    parts.push(`<text x="${r.lx.toFixed(0)}" y="${Y(r.ly).toFixed(0)}" text-anchor="middle" font-size="${(small ? fs * 0.8 : fs).toFixed(0)}" font-weight="600" fill="#1b1d21">${esc(r.name)}</text>`,
-      `<text x="${r.lx.toFixed(0)}" y="${(Y(r.ly) + fs * 1.15).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.78).toFixed(0)}" fill="#555">${dk(r.area)} m²</text>`);
-  }
+  // Rumstempler: nummer, navn, areal og rumhøjde i en ramme
+  rooms.forEach((r, k) => {
+    const small = r.area < 4.5, f1 = small ? fs * 0.8 : fs, bw = Math.max(esc(r.name).length * f1 * 0.62, fs * 0.7 * 0.56 * (14 + String(Math.round(r.area * 10) / 10).length)) + fs * 0.6, bh = f1 * 2.75, x0 = r.lx - bw / 2, y0 = Y(r.ly) - f1 * 1.05;
+    parts.push(`<rect x="${x0.toFixed(0)}" y="${y0.toFixed(0)}" width="${bw.toFixed(0)}" height="${bh.toFixed(0)}" fill="#fff" fill-opacity=".82" stroke="#1b1d21" stroke-width="${(lw * 0.45).toFixed(1)}" rx="${(fs * 0.15).toFixed(0)}"/>`,
+      `<text x="${r.lx.toFixed(0)}" y="${Y(r.ly).toFixed(0)}" text-anchor="middle" font-size="${f1.toFixed(0)}" font-weight="600" fill="#1b1d21">${esc(r.name)}</text>`,
+      `<line x1="${(x0 + fs * 0.3).toFixed(0)}" y1="${(Y(r.ly) + f1 * 0.38).toFixed(0)}" x2="${(x0 + bw - fs * 0.3).toFixed(0)}" y2="${(Y(r.ly) + f1 * 0.38).toFixed(0)}" stroke="#1b1d21" stroke-width="${(lw * 0.3).toFixed(1)}"/>`,
+      `<text x="${r.lx.toFixed(0)}" y="${(Y(r.ly) + f1 * 1.3).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.7).toFixed(0)}" fill="#333">${String(k + 1).padStart(2, "0")} · ${dk(r.area)} m² · RH ${dk((m.wallHeight || 2600) / 1000, 2)}</text>`);
+  });
   // Målkæder
   const D = dimGeometry(m, { gap: 520 * Math.max(0.9, k), first: 800 * Math.max(0.9, k) });
   for (const [a, b] of D.lines) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>`);
@@ -206,6 +210,19 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
       ? `<text x="${(t.x - f2 * 0.35).toFixed(0)}" y="${Y(t.y).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(-90 ${(t.x - f2 * 0.35).toFixed(0)} ${Y(t.y).toFixed(0)})">${t.text}</text>`
       : `<text x="${t.x.toFixed(0)}" y="${(Y(t.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle">${t.text}</text>`);
   }
+  // Modullinjer (akser) med bobler uden for målkæderne
+  const AX = axesOf(m), axFar = (800 + 520 * 3.2) * Math.max(0.9, k), axR = fs * 0.85;
+  const bub = (x, y, t) => `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${axR.toFixed(0)}" fill="#fff" stroke="#556" stroke-width="${(lw * 0.7).toFixed(1)}"/><text x="${x.toFixed(0)}" y="${(y + fs * 0.33).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.85).toFixed(0)}" font-weight="700" fill="#334">${t}</text>`;
+  for (const a of AX.xs) { const y0 = Y(ob.maxY + axFar), y1 = Y(ob.minY - axFar); parts.push(`<line x1="${a.v}" y1="${(y0 + axR).toFixed(0)}" x2="${a.v}" y2="${(y1 - axR).toFixed(0)}" stroke="#778" stroke-width="${(lw * 0.45).toFixed(1)}" stroke-dasharray="${lw * 16} ${lw * 4} ${lw * 3} ${lw * 4}" opacity=".7"/>` + bub(a.v, y0, a.label) + bub(a.v, y1, a.label)); }
+  for (const a of AX.ys) { const x0 = ob.minX - axFar, x1 = ob.maxX + axFar; parts.push(`<line x1="${(x0 + axR).toFixed(0)}" y1="${Y(a.v)}" x2="${(x1 - axR).toFixed(0)}" y2="${Y(a.v)}" stroke="#778" stroke-width="${(lw * 0.45).toFixed(1)}" stroke-dasharray="${lw * 16} ${lw * 4} ${lw * 3} ${lw * 4}" opacity=".7"/>` + bub(x0, Y(a.v), a.label) + bub(x1, Y(a.v), a.label)); }
+  // Dør- og vinduesmærker
+  const OS = openingSchedule(m), tf = fs * 0.62;
+  for (const t of OS.tags) {
+    const col = t.ny ? "#b42318" : t.door ? "#8a5a00" : "#1f5f99";
+    parts.push(t.door
+      ? `<circle cx="${t.x.toFixed(0)}" cy="${Y(t.y).toFixed(0)}" r="${(tf * 1.05).toFixed(0)}" fill="#fff" stroke="${col}" stroke-width="${(lw * 0.6).toFixed(1)}"/><text x="${t.x.toFixed(0)}" y="${(Y(t.y) + tf * 0.36).toFixed(0)}" text-anchor="middle" font-size="${tf.toFixed(0)}" font-weight="700" fill="${col}">${t.code}</text>`
+      : `<rect x="${(t.x - tf * 1.25).toFixed(0)}" y="${(Y(t.y) - tf * 0.8).toFixed(0)}" width="${(tf * 2.5).toFixed(0)}" height="${(tf * 1.6).toFixed(0)}" rx="${(tf * 0.25).toFixed(0)}" fill="#fff" stroke="${col}" stroke-width="${(lw * 0.6).toFixed(1)}"/><text x="${t.x.toFixed(0)}" y="${(Y(t.y) + tf * 0.36).toFixed(0)}" text-anchor="middle" font-size="${tf.toFixed(0)}" font-weight="700" fill="${col}">${t.code}</text>`);
+  }
   // Snitlinjer
   const letters = ["A", "B", "C", "D"];
   sections.forEach((sec, i) => {
@@ -214,11 +231,13 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     for (const p of [a, b]) parts.push(`<circle cx="${p[0].toFixed(0)}" cy="${Y(p[1]).toFixed(0)}" r="${(fs * 0.9).toFixed(0)}" fill="#fff" stroke="#c2410c" stroke-width="${lw * 1.2}"/><text x="${p[0].toFixed(0)}" y="${(Y(p[1]) + fs * 0.35).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700" fill="#c2410c">${L}</text>`);
   });
   // Ramme, nordpil, målestok og titelfelt
-  const mL = 3400 * Math.max(0.9, k), mR = 3000 * Math.max(0.9, k), mT = 3000 * Math.max(0.9, k), mB = 4300 * Math.max(0.9, k);
+  const rowH = fs * 0.95, schRows = Math.min(OS.schedule.length, 10), hasNy = (m.walls || []).some((w) => w.phase === "ny");
+  const schH = schRows ? (schRows + 2.6) * rowH + (hasNy ? rowH * 1.6 : 0) : hasNy ? rowH * 2 : 0;
+  const mL = 3800 * Math.max(0.9, k), mR = 3600 * Math.max(0.9, k), mT = 3600 * Math.max(0.9, k), mB0 = Math.max(4300 * Math.max(0.9, k), axFar + fs * 5.5), mB = mB0 + (schH ? schH + 400 : 0);
   const vx = ob.minX - mL, vy = -(ob.maxY + mT), vw = ob.w + mL + mR, vh = ob.d + mT + mB;
   const na = 450 * Math.max(0.9, k), nx = ob.maxX + mR * 0.55, ny = Y(ob.maxY + mT * 0.45);
   const north = `<g transform="translate(${nx.toFixed(0)} ${ny.toFixed(0)})"><circle r="${na.toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw}"/><path d="M0 ${(-na * 0.85).toFixed(0)} L${(na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} L0 ${(na * 0.25).toFixed(0)} L${(-na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} Z" fill="#222"/><text y="${(-na * 1.15).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700">N</text></g>`;
-  const sbY = Y(ob.minY - mB * 0.55), sb = [];
+  const sbY = Y(ob.minY - axFar - fs * 2.6), sb = [];
   for (let i = 0; i < 5; i++) sb.push(`<rect x="${(ob.minX + i * 1000).toFixed(0)}" y="${(sbY - 60).toFixed(0)}" width="1000" height="120" fill="${i % 2 ? "#fff" : "#222"}" stroke="#222" stroke-width="${lw * 0.6}"/>`);
   sb.push(`<text x="${ob.minX.toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}">0</text><text x="${(ob.minX + 5000).toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}" text-anchor="middle">5 m</text>`);
   const tbW = Math.min(vw * 0.46, 9000 * Math.max(0.9, k)), tbH = fs * 5.2, tbX = vx + vw - tbW - 200, tbY = vy + vh - tbH - 200;
@@ -231,11 +250,29 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 0.95).toFixed(0)}">Mål 1:${scale} · mm · ${date.toLocaleDateString("da-DK")}</text>
     <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 1.85).toFixed(0)}">Ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m · bebygget ${dk((ob.w * ob.d) / 1e6)} m² · netto ${dk(net)} m²</text>
     <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 2.75).toFixed(0)}" fill="#666">Tegnet med Jarvis · kontrollér mål og konstruktion før udførelse</text></g>`;
+  // Dør- og vinduesliste + signaturforklaring
+  let sch = "";
+  if (schH) {
+    const sx = vx + 400, sy0 = sbY + fs * 2.4, cw = [fs * 2.2, fs * 3.4, fs * 5.6, fs * 3.2, fs * 2.4], tw = cw.reduce((a, b) => a + b, 0);
+    let y = sy0;
+    if (schRows) {
+      sch += `<text x="${sx.toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.8).toFixed(0)}" font-weight="700" fill="#222">Dør- og vinduesliste</text>`; y += rowH;
+      const row = (cells, bold, fill) => { let x = sx; sch += `<rect x="${sx.toFixed(0)}" y="${y.toFixed(0)}" width="${tw.toFixed(0)}" height="${rowH.toFixed(0)}" fill="${fill || "#fff"}" stroke="#222" stroke-width="${(lw * 0.4).toFixed(1)}"/>`; cells.forEach((c, i) => { sch += `<text x="${(x + fs * 0.25).toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" ${bold ? 'font-weight="700"' : ""} fill="${c.col || "#222"}">${esc(c.t ?? c)}</text>`; x += cw[i]; }); y += rowH; };
+      row(["Kode", "Type", "B × H (mm)", "Brystning", "Antal"], true, "#f1f1ee");
+      for (const r of OS.schedule.slice(0, schRows)) row([{ t: r.code, col: r.ny === r.count ? "#b42318" : "#222" }, r.type, `${r.w} × ${r.h}`, r.type === "Dør" ? "–" : `${r.sill}`, `${r.count}${r.ny && r.ny < r.count ? ` (${r.ny} ny)` : r.ny ? " ny" : ""}`]);
+    }
+    if (hasNy) {
+      y += rowH * 0.4; const sw = fs * 1.4, sh = fs * 0.55;
+      sch += `<text x="${sx.toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" font-weight="700" fill="#222">Signatur:</text>
+        <rect x="${(sx + fs * 4).toFixed(0)}" y="${(y + rowH * 0.3).toFixed(0)}" width="${sw.toFixed(0)}" height="${sh.toFixed(0)}" fill="#1b1d21"/><text x="${(sx + fs * 4 + sw + fs * 0.3).toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222">Eksisterende</text>
+        <rect x="${(sx + fs * 10.5).toFixed(0)}" y="${(y + rowH * 0.3).toFixed(0)}" width="${sw.toFixed(0)}" height="${sh.toFixed(0)}" fill="#d9483b" stroke="#9b1c12" stroke-width="${(lw * 0.4).toFixed(1)}"/><text x="${(sx + fs * 10.5 + sw + fs * 0.3).toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222">Ny (tilbygning)</text>`;
+    }
+  }
   const paperW = vw / scale, paperH = vh / scale;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" width="${paperW.toFixed(1)}mm" height="${paperH.toFixed(1)}mm" viewBox="${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(title)}">
     <rect x="${vx.toFixed(0)}" y="${vy.toFixed(0)}" width="${vw.toFixed(0)}" height="${vh.toFixed(0)}" fill="#fff"/>
     <rect x="${(vx + 150).toFixed(0)}" y="${(vy + 150).toFixed(0)}" width="${(vw - 300).toFixed(0)}" height="${(vh - 300).toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw * 1.2}"/>
-    ${parts.join("")}${north}${sb.join("")}${tb}</svg>`;
+    ${parts.join("")}${north}${sb.join("")}${sch}${tb}</svg>`;
 }
 
 // ---------------- Facader ----------------
