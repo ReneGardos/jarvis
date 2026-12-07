@@ -3,6 +3,7 @@
 // Rene funktioner (ingen DOM) – alt kan testes i node. Mål i mm, y/z opad.
 import { bounds, estimate, section, wallGeom } from "./cad.js";
 import { uValue, BR18_U } from "./calc.js";
+import { INSULATION } from "./design.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
 const L = (navn, d, lambda, kind, extra = {}) => ({ navn, d, lambda, kind, ...extra });
@@ -14,10 +15,13 @@ export const CONSTRUCTIONS = {
     traeskelet: { navn: "Let ydervæg i træ (skeletkonstruktion)", layers: [L("Træbeklædning", 22, 0, "clad", { vent: true }), L("Ventileret hulrum / afstandslister", 25, 0, "air", { vent: true }),
       L("Vindspærreplade", 9, 0.25, "board"), L("Stolper 45×195 + mineraluld", 195, 0.037, "insulation", { ins: true, traeandel: 12 }), L("Dampspærre", 0.2, 0, "membrane"),
       L("Installationslag + mineraluld", 45, 0.037, "insulation", { traeandel: 12 }), L("Gips 2×13", 26, 0.25, "board")] },
+    betonsandwich: { navn: "Betonsandwich-element", layers: [L("Forplade, beton", 70, 1.7, "concrete"), L("Mineraluld", 250, 0.034, "insulation", { ins: true }), L("Bagplade, beton", 150, 1.7, "concrete")] },
+    clt: { navn: "Massivtræ (CLT) med træfiber", layers: [L("Træbeklædning", 22, 0, "clad", { vent: true }), L("Ventileret hulrum", 25, 0, "air", { vent: true }), L("Træfiberplade", 60, 0.043, "insulation"), L("Træfiber-isolering", 200, 0.038, "insulation", { ins: true }), L("CLT-element", 100, 0.13, "wood")] },
     letbeton: { navn: "Massiv letbeton med facadeisolering", layers: [L("Puds", 10, 1.0, "board"), L("EPS facadeisolering", 200, 0.031, "insulation", { ins: true }), L("Letbeton", 150, 0.2, "concrete"), L("Spartel", 5, 0.5, "board")] },
   },
   int: {
     let: { navn: "Let skillevæg (stål/træ + gips)", layers: [L("Gips 13", 13, 0.25, "board"), L("Skelet 70 + mineraluld", 70, 0.037, "insulation", { ins: true, traeandel: 10 }), L("Gips 13", 13, 0.25, "board")] },
+    letbetonv: { navn: "Letbeton-skillevæg (lyd)", layers: [L("Spartel", 5, 0.5, "board"), L("Letbeton", 100, 0.2, "concrete"), L("Spartel", 5, 0.5, "board")] },
     murvaeg: { navn: "Muret skillevæg", layers: [L("Puds", 5, 1, "board"), L("Mursten", 108, 0.6, "masonry"), L("Puds", 5, 1, "board")] },
   },
   roof: {
@@ -33,6 +37,7 @@ export const CONSTRUCTIONS = {
   },
   floor: {
     terraen: { navn: "Terrændæk (beton på isolering)", layers: [L("Trægulv på strøer", 40, 0.13, "wood"), L("Beton", 100, 1.7, "concrete"), L("EPS isolering", 300, 0.036, "insulation", { ins: true }), L("Kapillarbrydende lag (leca/sten)", 150, 0.6, "concrete", { coarse: true })] },
+    gulvvarme: { navn: "Terrændæk med gulvvarme og klinker", layers: [L("Klinker i flexlim", 15, 1.3, "board"), L("Beton med gulvvarmerør", 100, 1.7, "concrete"), L("EPS isolering", 350, 0.036, "insulation", { ins: true }), L("Kapillarbrydende lag (leca/sten)", 150, 0.6, "concrete", { coarse: true })] },
     traebjaelke: { navn: "Trædæk over krybekælder", layers: [L("Gulvbrædder", 22, 0.13, "wood"), L("Bjælker 45×245 + mineraluld", 245, 0.037, "insulation", { ins: true, traeandel: 10 }), L("Vindspærreplade", 9, 0.25, "board")] },
   },
 };
@@ -45,7 +50,13 @@ export function layersOf(build = DEFAULT_BUILD, part) {
   const b = { ...DEFAULT_BUILD, ...(build || {}) };
   const c = CONSTRUCTIONS[part]?.[b[part]] || Object.values(CONSTRUCTIONS[part])[0];
   const ins = b.ins?.[part];
-  return c.layers.map((l) => (l.ins && ins > 0 ? { ...l, d: Math.round(ins), navn: l.navn.replace(/\d+(?=\s|$)/, String(Math.round(ins))) } : { ...l }));
+  const im = INSULATION[b.insMat];
+  return c.layers.map((l) => {
+    let x = l.ins && ins > 0 ? { ...l, d: Math.round(ins), navn: l.navn.replace(/\d+(?=\s|$)/, String(Math.round(ins))) } : { ...l };
+    // valgt isoleringsmateriale på hovedisoleringen (ikke facade-EPS i letbeton eller træfiber i CLT, hvis brugeren ikke har valgt)
+    if (im && x.ins) x = { ...x, lambda: im.lambda, navn: /\+/.test(x.navn) ? x.navn.replace(/mineraluld|træfiber-isolering|eps( isolering)?/i, im.navn.toLowerCase()) : `${im.navn} ${x.d} mm`, insMat: b.insMat };
+    return x;
+  });
 }
 export const constructionOf = (build, part) => CONSTRUCTIONS[part]?.[{ ...DEFAULT_BUILD, ...(build || {}) }[part]] || Object.values(CONSTRUCTIONS[part])[0];
 

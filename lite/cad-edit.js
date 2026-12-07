@@ -236,6 +236,15 @@ export function parseCommand(input, { start = null, dir = [1, 0] } = {}) {
   if (["c", "luk", "close"].includes(t)) return { kind: "close" };
   let mm, t2 = null;
   if ((mm = t.match(/^(?:f|flyt|move)\s+(-?\d+(?:[.,]\d+)?)$/))) return { kind: "move", d: num(mm[1]) };
+  // BricsCAD-ændringskommandoer på den valgte væg
+  if ((mm = t.match(/^(?:o|offset|parallel)\s+(-?\d+(?:[.,]\d+)?)$/))) return { kind: "edit", op: "offset", d: num(mm[1]) };
+  if ((mm = t.match(/^(?:co|cp|copy|kopi|kopiér)\s+(-?\d+(?:[.,]\d+)?)$/))) return { kind: "edit", op: "copy", d: num(mm[1]) };
+  if ((mm = t.match(/^(?:ro|rotate|drej)(?:\s+(-?\d+))?$/))) return { kind: "edit", op: "rotate", d: mm[1] ? num(mm[1]) : 90 };
+  if ((mm = t.match(/^(?:mi|mirror|spejl)(?:\s+(x|y))?$/))) return { kind: "edit", op: "mirror", axis: mm[1] || "x" };
+  if ((mm = t.match(/^(?:br|break|del)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "edit", op: "break", d: num(mm[1]) };
+  if (["j", "join", "saml"].includes(t)) return { kind: "edit", op: "join" };
+  if ((mm = t.match(/^(?:ex|extend|forlæng)(?:\s+(1|2))?$/))) return { kind: "edit", op: "extend", end: mm[1] ? +mm[1] : 2 };
+  if ((mm = t.match(/^(?:ar|array|række)\s+(\d+)\s*[x×*,;]\s*(-?\d+(?:[.,]\d+)?)$/))) return { kind: "edit", op: "array", count: +mm[1], d: num(mm[2]) };
   if ((mm = t.match(/^(?:l|længde|len)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "set", key: "len", value: num(mm[1]) };
   if ((mm = t.match(/^(?:tyk|t)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "set", key: "thickness", value: num(mm[1]) };
   if ((mm = t.match(/^@(-?\d+(?:\.\d+)?)\s*<\s*(-?\d+(?:\.\d+)?)$/))) {
@@ -336,4 +345,92 @@ export function toGLTF(m) {
     meshes: [{ name: "Bygning", primitives }], materials, accessors, bufferViews,
     buffers: [{ byteLength: offset, uri: "data:application/octet-stream;base64," + b64 }],
   });
+}
+
+// ---------------- Rediger som i BricsCAD: OFFSET, ROTATE, MIRROR, BREAK, JOIN, EXTEND, ARRAY ----------------
+const along2 = (w) => { const g = wallGeom(w); return g; };
+
+/** OFFSET: parallel kopi af en væg i afstanden d (mm, + = venstre normal). */
+export function offsetWall(m, i, d) {
+  const w = m.walls?.[i]; if (!w) throw new Error("Væggen findes ikke");
+  if (!d) throw new Error("Angiv en afstand");
+  const g = along2(w), n = clone(m);
+  n.walls.push({ ...clone(w), openings: [], x1: r3(w.x1 + g.nx * d), y1: r3(w.y1 + g.ny * d), x2: r3(w.x2 + g.nx * d), y2: r3(w.y2 + g.ny * d) });
+  return n;
+}
+
+/** ROTATE: drej en væg 90° (eller -90°) om sit midtpunkt. */
+export function rotateWall(m, i, deg = 90) {
+  const w = m.walls?.[i]; if (!w) throw new Error("Væggen findes ikke");
+  const cx = (w.x1 + w.x2) / 2, cy = (w.y1 + w.y2) / 2, a = (deg * Math.PI) / 180, c = Math.round(Math.cos(a) * 1e6) / 1e6, s = Math.round(Math.sin(a) * 1e6) / 1e6;
+  const R = (x, y) => [r3(cx + (x - cx) * c - (y - cy) * s), r3(cy + (x - cx) * s + (y - cy) * c)];
+  const n = clone(m), [x1, y1] = R(w.x1, w.y1), [x2, y2] = R(w.x2, w.y2);
+  Object.assign(n.walls[i], { x1, y1, x2, y2 });
+  return n;
+}
+
+/** MIRROR: spejl vægge (alle hvis idx mangler) om en lodret (axis "x", værdi = x) eller vandret linje. copy = behold originalen. */
+export function mirrorWalls(m, { axis = "x", at = 0, idx = null, copy = true } = {}) {
+  const pick = idx ?? (m.walls || []).map((_, k) => k), n = clone(m);
+  const F = (x, y) => (axis === "x" ? [r3(2 * at - x), y] : [x, r3(2 * at - y)]);
+  const made = pick.map((k) => { const w = clone(m.walls[k]); const [x1, y1] = F(w.x1, w.y1), [x2, y2] = F(w.x2, w.y2); const g0 = wallGeom(m.walls[k]); return { ...w, x1: x2, y1: y2, x2: x1, y2: y1, openings: (w.openings || []).map((o) => ({ ...o, pos: r3(g0.len - o.pos) })) }; });
+  if (copy) n.walls.push(...made); else pick.forEach((k, j) => (n.walls[k] = made[j]));
+  return n;
+}
+
+/** BREAK: del en væg i to ved afstanden pos (mm fra start). Åbninger fordeles; en åbning over bruddet giver fejl. */
+export function breakWall(m, i, pos) {
+  const w = m.walls?.[i]; if (!w) throw new Error("Væggen findes ikke");
+  const g = wallGeom(w);
+  if (pos < MIN_WALL || pos > g.len - MIN_WALL) throw new Error("Bruddet skal ligge mindst 10 cm fra enderne");
+  if ((w.openings || []).some((o) => Math.abs(o.pos - pos) < o.width / 2)) throw new Error("Der sidder en åbning, hvor væggen skal deles");
+  const p = [r3(w.x1 + g.ux * pos), r3(w.y1 + g.uy * pos)], n = clone(m);
+  n.walls[i] = { ...clone(w), x2: p[0], y2: p[1], openings: (w.openings || []).filter((o) => o.pos < pos).map(clone) };
+  n.walls.splice(i + 1, 0, { ...clone(w), x1: p[0], y1: p[1], openings: (w.openings || []).filter((o) => o.pos > pos).map((o) => ({ ...clone(o), pos: r3(o.pos - pos) })) });
+  return n;
+}
+
+/** JOIN: sæt to vægge på linje (samme type, mødes i ét punkt) sammen til én. */
+export function joinWalls(m, i, k) {
+  const a = m.walls?.[i], b = m.walls?.[k]; if (!a || !b || i === k) throw new Error("Vælg to vægge");
+  const ga = wallGeom(a), gb = wallGeom(b);
+  if (Math.abs(ga.ux * gb.uy - ga.uy * gb.ux) > 1e-6) throw new Error("Væggene ligger ikke på linje");
+  const pts = [[a.x1, a.y1], [a.x2, a.y2], [b.x1, b.y1], [b.x2, b.y2]];
+  const proj = (p) => (p[0] - a.x1) * ga.ux + (p[1] - a.y1) * ga.uy, off = (p) => Math.abs((p[0] - a.x1) * ga.nx + (p[1] - a.y1) * ga.ny);
+  if (off([b.x1, b.y1]) > 5) throw new Error("Væggene ligger ikke på samme linje");
+  const s = pts.reduce((q, p) => (proj(p) < proj(q) ? p : q)), e = pts.reduce((q, p) => (proj(p) > proj(q) ? p : q));
+  const gap = Math.max(proj([b.x1, b.y1]), proj([b.x2, b.y2])) < 0 ? -Math.max(proj([b.x1, b.y1]), proj([b.x2, b.y2])) : Math.min(proj([b.x1, b.y1]), proj([b.x2, b.y2])) - ga.len;
+  if (gap > 5) throw new Error("Væggene mødes ikke – brug Forlæng først");
+  const shiftA = proj([a.x1, a.y1]) - proj(s), shiftB = proj(gb.ux * ga.ux + gb.uy * ga.uy > 0 ? [b.x1, b.y1] : [b.x2, b.y2]) - proj(s);
+  const flipB = gb.ux * ga.ux + gb.uy * ga.uy < 0;
+  const ops = [...(a.openings || []).map((o) => ({ ...clone(o), pos: r3(o.pos + shiftA) })), ...(b.openings || []).map((o) => ({ ...clone(o), pos: r3((flipB ? gb.len - o.pos : o.pos) + shiftB) }))];
+  const n = clone(m); n.walls[i] = { ...clone(a), x1: r3(s[0]), y1: r3(s[1]), x2: r3(e[0]), y2: r3(e[1]), openings: ops.sort((p, q) => p.pos - q.pos) };
+  n.walls.splice(k, 1);
+  return n;
+}
+
+/** EXTEND: forlæng en vægs nærmeste ende til den første væg, den rammer (op til maxLen mm). end = 1 | 2. */
+export function extendWall(m, i, end = 2, maxLen = 20000) {
+  const w = m.walls?.[i]; if (!w) throw new Error("Væggen findes ikke");
+  const g = wallGeom(w), dir = end === 2 ? [g.ux, g.uy] : [-g.ux, -g.uy], p = end === 2 ? [w.x2, w.y2] : [w.x1, w.y1];
+  let best = null;
+  (m.walls || []).forEach((v, k) => {
+    if (k === i) return;
+    const ex = v.x2 - v.x1, ey = v.y2 - v.y1, den = dir[0] * ey - dir[1] * ex; if (Math.abs(den) < 1e-9) return;
+    const t = ((v.x1 - p[0]) * ey - (v.y1 - p[1]) * ex) / den, u = ((v.x1 - p[0]) * dir[1] - (v.y1 - p[1]) * dir[0]) / den;
+    if (t > 1 && t <= maxLen && u >= -1e-6 && u <= 1 + 1e-6 && (!best || t < best.t)) best = { t, k };
+  });
+  if (!best) throw new Error("Ingen væg at forlænge til");
+  const q = [r3(p[0] + dir[0] * best.t), r3(p[1] + dir[1] * best.t)], n = clone(m);
+  if (end === 2) Object.assign(n.walls[i], { x2: q[0], y2: q[1] });
+  else { Object.assign(n.walls[i], { x1: q[0], y1: q[1] }); n.walls[i].openings = (w.openings || []).map((o) => ({ ...clone(o), pos: r3(o.pos + best.t) })); }
+  return n;
+}
+
+/** ARRAY: kopiér en væg count gange med afstanden d vinkelret (fx spær, skillevægge, stolper). */
+export function arrayWall(m, i, count, d) {
+  if (!(count >= 1 && count <= 50)) throw new Error("Antal skal være 1–50");
+  const g = wallGeom(m.walls[i]); let n = m;
+  for (let k = 1; k <= count; k++) n = copyWall(n, i, g.nx * d * k, g.ny * d * k);
+  return n;
 }

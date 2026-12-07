@@ -124,7 +124,7 @@ export function facade(m, side) {
     for (const o of w.openings || []) {
       const cx = w.x1 + (w.x2 - w.x1) * (o.pos / g.len), cy = w.y1 + (w.y2 - w.y1) * (o.pos / g.len);
       const u = (horiz ? cx - b.minX : cy - b.minY) - o.width / 2;
-      openings.push({ u, sill: o.sill || 0, w: o.width, h: o.height, type: o.type });
+      openings.push({ u, sill: o.sill || 0, w: o.width, h: o.height, type: o.type, style: o.style, ny: o.phase === "ny" || w.phase === "ny" });
     }
   }
   return { side, width, top, eave: H, outline, openings };

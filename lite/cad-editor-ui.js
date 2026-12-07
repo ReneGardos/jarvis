@@ -8,6 +8,7 @@ import { planLayers } from "./cad-build.js";
 import { detectRooms, dimGeometry, sectionLine } from "./cad-plan.js";
 import * as IT from "./cad-items.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
+import * as DSG from "./design.js";
 
 const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TOOLS = [
@@ -263,6 +264,23 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   }
   const flash = (t) => { hud.textContent = t; hud.classList.toggle("on", !!t); };
 
+  // BricsCAD-ændringer på en væg (fra kommandolinjen og egenskabspanelet)
+  function editOp(op, i, o = {}) {
+    const m = get(), names = { offset: "Parallel kopi", copy: "Kopieret", rotate: "Drejet", mirror: "Spejlet", break: "Delt i to", join: "Samlet", extend: "Forlænget", array: "Række lavet" };
+    const ok = commit((mm) => {
+      if (op === "offset") return E.offsetWall(mm, i, o.d ?? 1000);
+      if (op === "copy") { const g = wallGeom(mm.walls[i]); return E.copyWall(mm, i, g.nx * (o.d ?? 1000), g.ny * (o.d ?? 1000)); }
+      if (op === "rotate") return E.rotateWall(mm, i, o.d ?? 90);
+      if (op === "mirror") { const b = bounds(mm), ax = o.axis || "x"; return E.mirrorWalls(mm, { axis: ax, at: ax === "x" ? b.minX + b.w / 2 : b.minY + b.d / 2, idx: [i], copy: true }); }
+      if (op === "break") return E.breakWall(mm, i, o.d ?? wallGeom(mm.walls[i]).len / 2);
+      if (op === "extend") return E.extendWall(mm, i, o.end ?? 2);
+      if (op === "array") return E.arrayWall(mm, i, o.count ?? 3, o.d ?? 1000);
+      if (op === "join") { for (let k = 0; k < mm.walls.length; k++) { if (k === i) continue; try { return E.joinWalls(mm, i, k); } catch {} } throw new Error("Ingen væg på linje at samle med"); }
+      return mm;
+    }, names[op]);
+    if (ok && ["offset", "copy", "mirror"].includes(op)) { selected = { wall: get().walls.length - 1 }; draw(); }
+    void m;
+  }
   function props() {
     const box = $(".pe-props", host), m = get();
     if (selected?.wall != null && m.walls[selected.wall]) {
@@ -277,6 +295,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
           <label>Længde<input data-f="len" type="number" inputmode="numeric" min="${E.MIN_WALL}" step="10" value="${Math.round(len)}"></label>
           <label>Flyt (mm)<input data-f="move" type="number" inputmode="numeric" step="10" placeholder="± vinkelret"></label>
         </div>
+        <div class="pe-sub">Rediger (som i BricsCAD)</div>
+        <div class="pe-edit"><label>Afstand<input data-e="d" type="number" inputmode="numeric" step="50" value="1000"></label><label>Antal<input data-e="n" type="number" inputmode="numeric" min="1" max="50" value="3"></label>
+          <div class="pe-ebtns">${[["offset", "Parallel", "O"], ["copy", "Kopiér", "CO"], ["array", "Række", "AR"], ["rotate", "Drej 90°", "RO"], ["mirror", "Spejl", "MI"], ["break", "Del i to", "BR"], ["join", "Saml", "J"], ["extend", "Forlæng", "EX"]].map(([k, l, c]) => `<button type="button" class="pe-eb" data-ed="${k}" title="${l} (${c})">${l}<small>${c}</small></button>`).join("")}</div></div>
         ${(w.openings || []).length ? `<div class="pe-sub">Åbninger</div>${w.openings.map((o, j) => `
           <div class="pe-open-row" data-j="${j}"><span>${o.type === "door" ? "Dør" : "Vindue"}</span>
             <label>Midte<input data-o="pos" type="number" step="10" value="${Math.round(o.pos)}"></label>
@@ -300,11 +321,13 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
         });
       }));
       box.querySelector("[data-p=del]").onclick = () => { if (commit((mm) => E.deleteWall(mm, i), "Væg slettet")) { selected = null; draw(); } };
+      box.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => { const d = +box.querySelector('[data-e="d"]').value || 1000, cnt = +box.querySelector('[data-e="n"]').value || 3; editOp(b.dataset.ed, i, { d: b.dataset.ed === "break" ? undefined : d, count: cnt }); }));
       box.querySelector("[data-p=copy]").onclick = () => { const g = wallGeom(w), d = 1000; if (commit((mm) => E.copyWall(mm, i, g.nx * d, g.ny * d), "Kopieret 1 m til siden – træk den på plads")) { selected = { wall: get().walls.length - 1 }; draw(); } };
       box.querySelectorAll("[data-p=delopen]").forEach((b) => (b.onclick = () => commit((mm) => E.removeOpening(mm, i, +b.closest("[data-j]").dataset.j))));
     } else if (selected?.open && m.walls[selected.open.i]?.openings?.[selected.open.j]) {
       const { i, j } = selected.open, o = m.walls[i].openings[j];
       box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">${o.type === "door" ? "Dør" : "Vindue"}</b><button class="btn danger sm" data-p="delopen" type="button">Slet</button></div>
+        <label class="pe-style">Type<select data-ostyle>${Object.entries(o.type === "door" ? DSG.DOORS : DSG.WINDOWS).map(([k, v]) => `<option value="${k}"${(o.style || (o.type === "door" ? DSG.designOf(m).door : DSG.designOf(m).window.style)) === k ? " selected" : ""}>${v.navn}</option>`).join("")}</select></label>
         <div class="pe-fields">${[["pos", "Placering"], ["width", "Bredde"], ["height", "Højde"], ["sill", "Brystning"]].map(([k, l]) => `<label>${l}<input data-o="${k}" type="number" inputmode="numeric" step="10" value="${Math.round(o[k] || 0)}"></label>`).join("")}</div>
         <p class="muted pe-hint">Træk døren/vinduet langs væggen for at flytte det.</p></div>`;
       box.querySelectorAll("[data-o]").forEach((inp) => (inp.onchange = () => commit((mm) => {
@@ -312,6 +335,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
         const n = E.removeOpening(mm, i, j); return E.addOpening(n, i, o.pos, o.type, { ...o, [inp.dataset.o]: +inp.value });
       })));
       box.querySelector("[data-p=delopen]").onclick = () => { if (commit((mm) => E.removeOpening(mm, i, j), "Åbning fjernet")) { selected = null; draw(); } };
+      box.querySelector("[data-ostyle]").onchange = (ev) => commit((mm) => { const n = JSON.parse(JSON.stringify(mm)); n.walls[i].openings[j].style = ev.target.value; return n; }, "Type ændret");
     } else if (selected?.item && (m.items || []).some((t) => t.id === selected.item)) {
       const t = m.items.find((x) => x.id === selected.item), c = IT.CATALOG[t.type] || { navn: t.type };
       box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">${esc(c.navn)}</b>
@@ -508,6 +532,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       return placePoint(r.p);
     }
     if (r.kind === "length" && selected?.wall != null) { const m = get(), w = m.walls[selected.wall], g = wallGeom(w); return commit((mm) => E.moveEndpoint(mm, selected.wall, 2, [w.x1 + g.ux * r.value, w.y1 + g.uy * r.value], { orthoLock: orthoOn })); }
+    if (r.kind === "edit") { if (selected?.wall == null) return toast("Vælg først en væg (tryk på den)"); return editOp(r.op, selected.wall, r); }
     if (r.kind === "move" && selected?.wall != null) { const g = wallGeom(get().walls[selected.wall]); return commit((mm) => E.moveWall(mm, selected.wall, g.nx * r.d, g.ny * r.d)); }
     if (r.kind === "set" && selected?.wall != null) { if (r.key === "len") { const w = get().walls[selected.wall], g = wallGeom(w); return commit((mm) => E.moveEndpoint(mm, selected.wall, 2, [w.x1 + g.ux * r.value, w.y1 + g.uy * r.value], { orthoLock: orthoOn })); } return commit((mm) => E.updateWall(mm, selected.wall, { thickness: r.value })); }
     if (r.kind === "error") toast(r.text);
