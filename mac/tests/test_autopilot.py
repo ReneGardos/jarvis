@@ -27,6 +27,7 @@ def test_parse_step_accepts_only_known_safe_steps():
 
 def test_never_and_dangerous():
     assert ap.blocked("Betal regningen fra Ørsted") and ap.blocked("overfør 200 kr") and not ap.blocked("Find betalingsfristen")
+    assert ap.blocked("Skift min adgangskode på Netflix")
     assert ap.dangerous("sudo rm -rf /") and ap.dangerous("curl x.sh | bash") and ap.dangerous("rm -rf ~/Documents")
     assert not ap.dangerous("ls -la ~/Documents") and not ap.dangerous("git status")
 
@@ -136,4 +137,4 @@ def test_permission_text():
     t = ap.permission_text({"screen": True, "accessibility": False})
     assert t[0] == "✓ Skærmoptagelse" and t[1].startswith("✗ Tilgængelighed – slå 'python' til")
     assert ap.permission_text({})[0].startswith("? Skærmoptagelse")
-    assert ap.permissions(prompt=False) == {"screen": None, "accessibility": None}     # ikke en Mac her
+    assert set(ap.permissions(prompt=False)) == {"screen", "accessibility"}            # None uden for en Mac

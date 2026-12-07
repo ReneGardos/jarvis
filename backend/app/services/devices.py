@@ -70,7 +70,7 @@ ACTIONS: dict[str, ActionSpec] = {
 
 # Opgaver, Jarvis ALDRIG løser selv – de kræver dig (MitID/bankapp). Tjekkes også på Mac'en.
 NEVER = re.compile(r"(?<![\w])(betal|betale|betaler|overfør\w*|overfor\w*|mobilepay|kreditkort\w*|kortnummer|cvv|pin-?kode|"
-                   r"skift\w* (adgangskode|kodeord)|slet (min|mine|hele) (konto|disk)|formatér|formater)(?![\w])", re.I)
+                   r"skift\w* (min |mit |din )?(adgangskode|kodeord)|slet (min|mine|hele) (konto|disk)|formatér|formater)(?![\w])", re.I)
 
 STATUSES = ("queued", "running", "done", "failed", "expired", "cancelled")
 

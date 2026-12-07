@@ -22,7 +22,7 @@ import time
 from jarvis_mac.actions import ActionError, Ctx, confirm_dialog, hotkey_script, q, screenshot
 
 NEVER = re.compile(r"(?<![\w])(betal|betale|betaler|overfør\w*|overfor\w*|mobilepay|kreditkort\w*|kortnummer|cvv|pin-?kode|"
-                   r"skift\w* (adgangskode|kodeord)|slet (min|mine|hele) (konto|disk)|formatér|formater)(?![\w])", re.I)
+                   r"skift\w* (min |mit |din )?(adgangskode|kodeord)|slet (min|mine|hele) (konto|disk)|formatér|formater)(?![\w])", re.I)
 DANGEROUS = re.compile(r"(\bsudo\b|\brm\s+-\w*[rf]|\bmkfs|\bdiskutil\s+(erase|partition|apfs\s+delete)|\bdd\s+if=|>\s*/dev/disk|"
                        r"\bcsrutil\b|\bshutdown\b|\breboot\b|\bhalt\b|:\(\)\s*\{|\bchmod\s+-R\s+777\s+/|\blaunchctl\s+unload|"
                        r"\bsecurity\s+(delete|dump)|\bkillall\s+Finder|curl[^|]*\|\s*(ba|z)?sh)", re.I)
