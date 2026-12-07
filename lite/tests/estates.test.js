@@ -75,3 +75,55 @@ test("chatten: tilføj ejendom, udgifter og lån, overblik og kontekst", async (
   const g = await runControl({ tool: "estate_update", ejendom: "Vestergade 12", undersoegelse: { titel: "Besparelser", tekst: "Skift forsikring: spar 2.000 kr/år" } }, { isConnected: () => false });
   assert.ok(g.ok); assert.equal(state.estates[0].undersoegelser.length, 1);
 });
+
+import { matchBills, monthsBetween, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "../estates.js";
+
+test("lejere: betalinger måned for måned og restance", () => {
+  assert.deepEqual(monthsBetween("2026-10-15", "2026-12-07"), ["2026-10", "2026-11", "2026-12"]);
+  let e = addItem(normalizeEstate({ navn: "X", type: "udlejning" }), "indtaegt", { navn: "Husleje", beloeb: 9000, frekvens: "md", fra: "2026-09-01", lejer: "Hansen" });
+  const id = e.indtaegter[0].id;
+  e = setPayment(e, id, "2026-09"); e = setPayment(e, id, "2026-10");
+  const st = rentStatus(e.indtaegter[0], T);
+  assert.deepEqual(st.ubetalt, ["2026-11", "2026-12"]); assert.equal(st.restance, 18000);
+  assert.ok(estateSummary(e, T).advarsler.some((a) => /Restance: 18\.000 kr/.test(a)));
+  assert.equal(rentStatus(e.indtaegter[0], "2026-12-03").ubetalt.length, 1);       // december ikke forfalden før d. 5.
+  assert.throws(() => setPayment(e, id, "dec"), /ÅÅÅÅ-MM/);
+});
+
+test("værdi over tid, salg, rentestigning, årsregnskab og regninger", () => {
+  let e = setValue(base(), 2500000, "dig", "2026-12-07");
+  assert.deepEqual(e.vaerdier.map((v) => v.dato), ["2019-05-01", "2026-12-07"]);
+  e = setValue(e, 2550000, "dig", "2026-12-07");
+  assert.equal(e.vaerdier.length, 2); assert.equal(e.vaerdi, 2550000);
+  const s = saleCalc(e);
+  assert.equal(s.maegler, Math.round(2550000 * 0.015 + 25000)); assert.equal(s.provenu, 2550000 - s.maegler - 15000 - 1200000);
+  assert.match(s.skat, /skattepligtig/);
+  assert.match(saleCalc({ ...e, type: "bolig" }).skat, /skattefri/);
+  const rs = rateShock(e, 2, T); assert.equal(rs.ekstra_aar, 24000); assert.equal(rs.ekstra_md, 2000);
+  const r = yearReport(e, 2026);
+  assert.equal(r.indtaegter, 114000);                                               // uden "fra"-dato regnes hele året
+  let e2 = addItem(e, "indtaegt", { navn: "Ny lejer", beloeb: 10000, frekvens: "md", fra: "2026-07-01" });
+  const r2 = yearReport(e2, 2026);
+  assert.equal(r2.leje.find((l) => l.navn === "Ny lejer").beloeb, 60000);
+  assert.equal(r2.udgifter.vedligehold, undefined);                                // "Nyt tag" uden dato tælles ikke i 2026
+  assert.equal(r2.renter, 48000); assert.equal(r2.resultat, r2.indtaegter - r2.udgifter_i_alt - r2.renter);
+  assert.match(reportCsv(r2, "Vestergade 12"), /"Resultat";"-?\d+"/);
+  const bills = [{ id: "b1", kreditor: "Viborg Kommune – ejendomsskat Vestergade 12", beloeb: 7200 }, { id: "b2", kreditor: "Netflix", beloeb: 129 }, { id: "b3", kreditor: "Tryg forsikring", beloeb: 1500 }];
+  const m = matchBills(e, bills);
+  assert.deepEqual(m.map((b) => b.id), ["b1", "b3"]); assert.equal(m[0].kategori, "skat");
+});
+
+test("chatten: husleje betalt, ny værdi, årsregnskab og salg", async () => {
+  state.estates = [];
+  await runControl({ tool: "estate_add", navn: "Vestergade 12", type: "udlejning", koebspris: 1800000, koebsdato: "2019-05-01", vaerdi: 2400000 }, { isConnected: () => false });
+  await runControl({ tool: "estate_update", ejendom: "Vestergade 12", indtaegt: { navn: "Husleje", lejer: "Hansen", beloeb: 9500, fra: "2026-11-01", depositum: 28500 } }, { isConnected: () => false });
+  const p = await runControl({ tool: "estate_update", ejendom: "Vestergade 12", betaling: { lejer: "hansen", maaned: "2026-11" }, felter: { vaerdi: 2600000 } }, { isConnected: () => false });
+  assert.ok(p.ok, p.text); assert.match(p.text, /husleje 2026-11 betalt/);
+  const e = state.estates[0];
+  assert.equal(e.indtaegter[0].betalinger["2026-11"], "betalt"); assert.equal(e.indtaegter[0].depositum, 28500);
+  assert.equal(e.vaerdi, 2600000); assert.ok(e.vaerdier.length >= 2);
+  const r = await runControl({ tool: "estate_report", ejendom: "vestergade", aar: 2026 }, { isConnected: () => false });
+  assert.match(r.text, /indtægter 19\.000 kr/);
+  const s = await runControl({ tool: "estate_sale", ejendom: "vestergade" }, { isConnected: () => false });
+  assert.match(s.text, /Sælger du Vestergade 12 for 2\.600\.000 kr/);
+});
