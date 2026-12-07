@@ -3579,3 +3579,40 @@ body.doc-open { overflow: hidden; }
 .p3-canvas.empty-state { height: 150px; }
 .p3-canvas .empty { padding: 0 20px; text-align: center; font-size: 13.5px; }
 .p3-canvas.empty-state .empty { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; height: 100%; }
+
+/* ---------- Mobil 2.0 ---------- */
+.dash-quick { display: flex; gap: 8px; margin: 12px 0 4px; overflow-x: auto; scrollbar-width: none; }
+.dash-quick::-webkit-scrollbar { display: none; }
+.dash-quick button { flex: 1 0 auto; min-width: 68px; display: grid; justify-items: center; gap: 5px; padding: 10px 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 600 11.5px Inter, system-ui, sans-serif; cursor: pointer; }
+.dash-quick button:active { transform: scale(.97); }
+.dash-quick .ic, .dash-quick svg { width: 22px; height: 22px; color: var(--accent); }
+@media (max-width: 560px) {
+  /* Topbjælke: kun en lille statusprik i stedet for "Server · klar" */
+  #modelBtn { font-size: 0 !important; width: 34px; height: 34px; padding: 0 !important; display: grid; place-items: center; border-radius: 50%; }
+  #modelBtn::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #3fb950; box-shadow: 0 0 0 4px rgba(63,185,80,.18); }
+  .top { gap: 6px; }
+  /* Forside: tættere og mere at se på én skærm */
+  .kpis { gap: 8px !important; }
+  .kpi { min-height: 0 !important; padding: 11px 12px !important; }
+  .kpi .kpi-value { font-size: 24px !important; line-height: 1.1; }
+  .kpi .kpi-sub { font-size: 11.5px; }
+  .kpi svg { max-height: 22px; }
+  .dash-pills, .sysbar { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .cmdbar input, .cmdbar input::placeholder { font-family: Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; font-size: 15px !important; }
+  .dash-lead { font-size: 30px; }
+  /* Chat: værktøjslinjen bliver under topbjælken */
+  .chat-toolbar { position: sticky; top: calc(var(--top-h, 62px) - 2px); z-index: 20; padding: 6px 0; background: linear-gradient(var(--bg, #05090e) 70%, transparent); }
+  /* Mere-menu: tættere fliser */
+  .sheet .tile, .tools-grid .tile, .menu-grid button { padding: 12px 8px !important; min-height: 0 !important; }
+  .sheet .tile small, .menu-grid button small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px !important; }
+}
+@media (max-width: 560px) {
+  .sheet-grid { gap: 8px; }
+  .sheet-grid button { padding: 11px 6px 10px !important; border-radius: 13px; font-size: 13px; gap: 3px; }
+  .sheet-grid button small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+  .sheet-grid [data-ic] .ic-svg { width: 22px; height: 22px; }
+  .sheet-cat { margin-top: 14px; }
+}
+.dash-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-column: 1 / -1; overflow: visible; }
+.dash-quick button { min-width: 0; padding: 10px 2px; }
+.dash-quick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

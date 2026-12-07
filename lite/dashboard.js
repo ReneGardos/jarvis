@@ -210,6 +210,9 @@ export function renderDashboard(mount, { go }) {
         <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
         <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
       </form>
+      <nav class="dash-quick" aria-label="Genveje">
+        ${[["chat", "chat", "Ny chat"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]].map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}
+      </nav>
       <div class="dash-actions">
         <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
         <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>

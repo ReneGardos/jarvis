@@ -1,5 +1,12 @@
 # Changelog
 
+## Mobil 2.0 (app v140)
+
+- **Forsiden:** nye genveje under søgefeltet (Ny chat, Tegning, Ejendom, 3D-print, Opgaver), mindre nøgletal-kort, statuslinjerne ruller vandret i stedet for at blive skåret af, og søgefeltet bruger almindelig skrift, så mere af teksten kan ses.
+- **Topbjælken:** "Server · klar" er erstattet af en lille grøn statusprik på telefonen (tryk på den for at skifte AI).
+- **Chat:** linjen med agent, samtale og "+ Ny" bliver liggende under topbjælken, når du ruller.
+- **Mere-menuen:** tættere fliser med højst to linjers forklaring, så flere værktøjer kan ses ad gangen; 3D-print har sit eget ikon.
+
 ## Overhaling af alle faner i Tegning + Bolig og 3D-print (app v139)
 
 - **Projekter:** Tegning har nu flere projekter. Tegningen gemmes automatisk i det åbne projekt; tryk på projektnavnet øverst for at åbne, omdøbe, kopiere eller slette (miniature, dato, antal vægge). Huse fra Ejendomsmappen og chatten bliver automatisk til nye projekter.
