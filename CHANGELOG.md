@@ -1,5 +1,15 @@
 # Changelog
 
+## Trader-pakken: scan, tidsmaskine, risiko, kursalarmer og papirhandel (app v168)
+
+- **Scan** overvågningslisten for udbrud over 20-dages toppen og oversolgte papirer – med forslag til stop og mål.
+- **Tidsmaskinen:** afspiller en handel 10.000 gange ud fra papirets egne dagsudsving og viser, hvor tit den rammer mål, stop eller ingen af delene.
+- **Risiko:** hvor mange stk. du højst kan købe, når du vil risikere fx 1 % af kontoen (loft på 25 % i én position).
+- **Kursalarmer** (tjekkes, når du beder om scan eller "tjek alarmer") og **papirkonto** med 100.000 i legepenge.
+- Jarvis lægger aldrig rigtige ordrer. Alt regnes på enheden ud fra dagskurser. Ikke rådgivning.
+
+
+
 ## Adresser i chatten virker bedre (app v167)
 
 - "Find plantegning over Danmarksgade 31 i Ikast og byg huset" starter nu byggesagen (også uden postnummer og med "i <by>").

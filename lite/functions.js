@@ -162,6 +162,9 @@ export const CHAT_FUNCTIONS = [
   // Forretning og marked
   { cat: "Forretning og marked", id: "business_plan", kind: "ask", icon: "spark", label: "Forretningsplan", sub: "Fra idé til plan", text: "Lav en forretningsplan for " },
   { cat: "Forretning og marked", id: "idea_test", kind: "ask", icon: "spark", label: "Test en idé", sub: "Styrker og risici", text: "Test min idé: " },
+  { cat: "Forretning og marked", id: "trade_scan", kind: "ask", icon: "trend", label: "Trader: scan", sub: "Udbrud og oversolgte papirer", text: "Scan for udbrud i " },
+  { cat: "Forretning og marked", id: "trade_sim", kind: "ask", icon: "spark", label: "Trader: tidsmaskine", sub: "Afspil handlen 10.000 gange", text: "Simulér en handel i " },
+  { cat: "Forretning og marked", id: "trade_paper", kind: "ask", icon: "book", label: "Trader: papirkonto", sub: "Øv dig med legepenge", text: "Køb på papirkontoen: " },
   { cat: "Forretning og marked", id: "market", kind: "ask", icon: "globe", label: "Markedsanalyse", sub: "Konkurrenter og priser", text: "Lav en markedsanalyse af " },
   { cat: "Forretning og marked", id: "property", kind: "ask", icon: "home", label: "Analysér adresse", sub: "Lokalplan og byggeret", text: "Analysér adressen " },
   { cat: "Forretning og marked", id: "property_screen", kind: "send", icon: "home", label: "Gode købscases", sub: "Find områder", text: "Find områder med gode købscases" },
