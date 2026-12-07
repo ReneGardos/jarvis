@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.definitions import AGENTS
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.models import AgentSetting, Approval, Assistant, CustomAgent, Job, User
 from app.llm.router import MODES, normalize_mode
 from app.db.session import get_db
@@ -16,7 +16,7 @@ from app.orchestration import states as S
 from app.orchestration.engine import reset_for_retry
 from app.services.assistant import load_policy
 
-router = APIRouter(prefix="/api", tags=["jobs"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api", tags=["jobs"], dependencies=[Depends(require_feature("agents"))])
 MAX_AGENTS = 500          # "uden grænser" i praksis – loftet beskytter kun mod løbske løkker
 
 

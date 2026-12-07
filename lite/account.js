@@ -90,8 +90,8 @@ export async function api(path, { method = "GET", body, base = backendUrl(), tok
   return data;
 }
 
-export async function login(email, password, opts = {}) {
-  const r = await api("/api/auth/login", { method: "POST", body: { email, password }, tok: null, ...opts });
+/** Fælles for login og invitation: en anden konto må ikke tage over på en enhed med andres data. */
+async function adopt(r, opts) {
   if (!deviceFreeFor(r.user.id)) {
     // Log den nye session ud igen på serveren – intet gemmes på enheden
     try { await api("/api/auth/logout", { method: "POST", tok: r.access_token, ...opts }); } catch {}
@@ -102,6 +102,17 @@ export async function login(email, password, opts = {}) {
   remember(r.access_token, r.user);
   return r.user;
 }
+export async function login(email, password, opts = {}) {
+  return adopt(await api("/api/auth/login", { method: "POST", body: { email, password }, tok: null, ...opts }), opts);
+}
+/** Invitation: hvem er den til? og: vælg adgangskode + log ind. */
+export const inviteCheck = (token, opts = {}) => api("/api/auth/invite/check", { method: "POST", body: { token }, tok: null, ...opts });
+export async function acceptInvite(token, newPassword, opts = {}) {
+  return adopt(await api("/api/auth/invite/accept", { method: "POST", body: { token, new_password: newPassword }, tok: null, ...opts }), opts);
+}
+/** Invitationslink til appen. */
+export const inviteUrl = (token, base = (typeof location !== "undefined" ? location.origin + location.pathname.replace(/index\.html$/, "") : "")) => `${base}#invite=${token}`;
+export const inviteFromHash = (hash = (typeof location !== "undefined" ? location.hash : "")) => (String(hash).match(/^#invite=([A-Za-z0-9_-]{20,200})$/) || [])[1] || null;
 
 /** Sletter ALT lokalt på enheden (samtaler, minder, opgaver, indstillinger, login) – så en ny person kan bruge den.
  *  Det, der allerede er synkroniseret, ligger stadig på serveren under den gamle konto. */
@@ -117,6 +128,13 @@ export async function register(email, password, displayName, opts = {}) {
   return api("/api/auth/register", { method: "POST", body: { email, password, display_name: displayName || "" }, tok: null, ...opts });
 }
 export async function refreshMe() { const u = await api("/api/auth/me"); remember(null, u); return u; }
+/** Gemmer egne præferencer på serveren (fx at velkomsten er set). Fletter med de eksisterende. */
+export async function savePrefs(patch) {
+  const cur = cachedUser()?.preferences || {};
+  const u = await api("/api/auth/me", { method: "PATCH", body: { preferences: { ...cur, ...patch } } });
+  remember(null, u); return u;
+}
+export const assistant = { get: () => api("/api/auth/assistant"), set: (a) => api("/api/auth/assistant", { method: "PUT", body: a }) };
 export async function logout() { try { await api("/api/auth/logout", { method: "POST" }); } catch {} forget(); }
 export async function health(base = backendUrl()) { return api("/api/health", { base, tok: null, timeoutMs: 15000 }); }
 
@@ -188,6 +206,10 @@ export const admin = {
   resetPassword: (id, newPassword) => api(`/api/admin/users/${id}/reset-password`, { method: "POST", body: { new_password: newPassword } }),
   remove: (id) => api(`/api/admin/users/${id}`, { method: "DELETE" }),
   data: (id) => api(`/api/admin/users/${id}/data`, { timeoutMs: 60000 }),   // kun ejeren; logges og kan ses af brugeren
+  invite: (id) => api(`/api/admin/users/${id}/invite`, { method: "POST" }),
+  logoutUser: (id) => api(`/api/admin/users/${id}/logout`, { method: "POST" }),
+  usage: (id) => api(`/api/admin/users/${id}/usage`),
+  features: () => api("/api/admin/features"),
 };
 /** Hvornår ejeren har set mine data (åbenhed over for brugeren). */
 export const dataAccess = () => api("/api/auth/data-access");
