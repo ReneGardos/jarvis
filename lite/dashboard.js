@@ -28,6 +28,7 @@ import * as Pulse from "./pulse.js";
 import { devices as serverDevices } from "./account.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
+import { thumbSVG } from "./cad-projects.js";
 import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, monthly } from "./dash-pro.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { mail as srvMail } from "./account.js";
@@ -180,6 +181,30 @@ export function moveWidget(order, key, dir) {
 let host, nav, editing = false, serverCache = null;
 
 
+/** Nøgletal kun når der er noget at vise – fire nuller er bare støj. */
+export function kpisWorthShowing(k) {
+  try { return !!(k.hasBusiness || k.unpaid?.count || k.tasks?.open || k.tasks?.done14 || k.week?.count || isConnected()); } catch { return true; }
+}
+/** "Fortsæt hvor du slap": seneste tegning, ejendom og samtale. */
+function resumeHTML() {
+  const items = [];
+  const p = (state.settings.cadProjects || [])[0];
+  if (p?.model?.walls?.length) items.push(`<button type="button" class="rs-item" data-resume="cad" data-id="${esc(p.id)}"><span class="rs-thumb">${thumbSVG(p.model, 44)}</span><span class="rs-txt"><small>Tegning</small><b>${esc(p.name)}</b></span></button>`);
+  const adr = state.settings.ejendom?.hist?.[0] || state.settings.ejendom?.adresse;
+  if (adr) items.push(`<button type="button" class="rs-item" data-resume="bolig"><span class="rs-thumb rs-ic">${icon("home")}</span><span class="rs-txt"><small>Ejendomsmappe</small><b>${esc(String(adr).split(",")[0])}</b></span></button>`);
+  const c = (state.conversations || []).find((x) => (x.messages || []).length && !x.temp);
+  if (c) items.push(`<button type="button" class="rs-item" data-resume="chat" data-id="${esc(c.id)}"><span class="rs-thumb rs-ic">${icon("chat")}</span><span class="rs-txt"><small>Samtale</small><b>${esc(c.title || "Samtale")}</b></span></button>`);
+  return items.length ? `<section class="dash-resume" aria-label="Fortsæt hvor du slap"><h2>Fortsæt hvor du slap</h2><div class="rs-list">${items.join("")}</div></section>` : "";
+}
+function wireResume() {
+  $$("[data-resume]", host).forEach((b) => (b.onclick = () => {
+    const k = b.dataset.resume;
+    if (k === "cad") { const p = (state.settings.cadProjects || []).find((x) => x.id === b.dataset.id); if (p) { state.settings.cadProjectId = p.id; state.settings.cadModel = p.model; save("settings"); } nav("tegning"); }
+    else if (k === "chat") { state.settings.currentConv = b.dataset.id; save("settings"); nav("chat"); }
+    else nav(k);
+  }));
+}
+
 export function renderDashboard(mount, { go }) {
   host = mount; nav = go; host.classList.add("dash-v4");
   const now = new Date();
@@ -219,7 +244,8 @@ export function renderDashboard(mount, { go }) {
       </div>
       </div>
     </section>
-    ${!editing ? kpiStrip(kpis, { mailUnread: isConnected() ? null : "off" }) : ""}
+    ${!editing ? resumeHTML() : ""}
+    ${!editing && kpisWorthShowing(kpis) ? kpiStrip(kpis, { mailUnread: isConnected() ? null : "off" }) : ""}
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
     ${!editing && !state.settings.wlStarted && !(state.settings.customWidgets || []).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
       <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
@@ -425,6 +451,7 @@ function redraw() { renderDashboard(host, { go: nav }); }
 
 function wire(l) {
   $$("[data-go]", host).forEach((b) => (b.onclick = () => nav(b.dataset.go)));
+  wireResume();
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
   $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
   $("#dashAdd").onclick = () => openCatalog(nav);
