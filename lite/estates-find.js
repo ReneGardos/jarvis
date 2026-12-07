@@ -304,3 +304,17 @@ export async function loansFromFile(file, deps = {}) {
   if (!items.length && deps.generate) items = await extractLoansWithAI(text, deps.generate, file.name);
   return items;
 }
+
+
+// ---------------- Banken direkte (Enable Banking via Forbindelser) ----------------
+/** Bankposteringer fra den forbundne bank (kun læsning). deps.api = account.api. Kaster med en forståelig besked. */
+export async function bankTransactions(deps, dage = 400) {
+  let conns = [];
+  try { conns = await deps.api("/api/connect"); } catch (err) { throw new Error(/404/.test(err.message || "") ? "Serveren kender ikke bankforbindelser endnu – prøv igen senere" : err.message); }
+  const bank = (conns || []).find((c) => c.kind === "bank" && c.status !== "login");
+  if (!bank) throw new Error("Banken er ikke forbundet – forbind den under Kom i gang → Bank (MitID, kun læseadgang)");
+  const r = await deps.api("/api/connect/call", { method: "POST", body: { conn: bank.id, tool: "bank_transactions", args: { dage } } });
+  let rows = [];
+  try { rows = JSON.parse(r.text || "[]"); } catch { throw new Error("Banken svarede ikke med posteringer"); }
+  return rows.map((x) => ({ dato: String(x.dato || "").slice(0, 10), tekst: `${x.modpart || ""} ${x.tekst || ""}`.trim().slice(0, 120), beloeb: Number(x.beloeb) || 0 })).filter((x) => x.dato && x.beloeb);
+}

@@ -75,15 +75,17 @@ export async function autoArchive(d, api, { onProgress = () => {} } = {}) {
 export function archiveCardHTML(d) {
   const links = d?.arkiv?.length ? d.arkiv : (d?.dokumenter || []).filter((x) => x.type === "tegninger" && /byggesag/i.test(x.titel)).map((x) => ({ titel: x.titel, url: x.url, system: "Søg" }));
   const kl = state.settings.cadModel?.site?.kloak && sameAddr(state.settings.cadModel.site.adresse, d?.adresse?.adresse) ? state.settings.cadModel.site.kloak : null;
-  return `<section class="card cs-arch"><div class="cs-h"><span class="cs-ic">📐</span><div><h4>Tegninger og kloak fra byggesagsarkivet</h4><p class="muted">Kommunens arkiv har de godkendte plan- og kloaktegninger. Hent dem, og læg dem herind – så tegner Jarvis huset som det er og lægger kloakken på grunden.</p></div></div>
+  return `<section class="card cs-arch"><div class="cs-h"><span class="cs-ic">📐</span><div><h4>Tegninger og kloak fra byggesagsarkivet</h4><p class="muted">Kommunens arkiv har de godkendte plan- og kloaktegninger. Jarvis kan hente og læse dem selv – så tegnes huset som det er, og kloakken lægges på grunden.</p></div></div>
+    <div class="cs-auto"><button class="btn" type="button" data-cs="auto">🤖 Hent og læs tegningerne automatisk</button><small class="muted">Jarvis' skycomputer søger adressen i arkivet, henter plan- og kloaktegninger og bygger huset efter dem.</small></div>
+    <details class="cs-manual"><summary>Eller hent dem selv</summary>
     <div class="cs-steps"><div class="cs-step"><b>1</b><span>Åbn arkivet${links.length ? "" : " (søg på kommunen)"}</span>
         <div class="cs-links">${links.length ? links.map((l) => `<a class="btn sub sm" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.system === "Kommunen" ? "Kommunens arkiv" : l.system)} ↗</a>`).join("") : `<a class="btn sub sm" href="https://www.google.com/search?q=${encodeURIComponent((d?.adresse?.kommune || "") + " kommune byggesagsarkiv")}" target="_blank" rel="noopener">Find arkivet ↗</a>`}
         <button class="btn ghost sm" type="button" data-cs="copy">Kopiér adressen</button></div></div>
       <div class="cs-step"><b>2</b><span>Hent plan- og kloaktegningen som PDF (eller tag et foto)</span></div>
       <div class="cs-step"><b>3</b><span>Læg dem herind</span></div></div>
-    <div class="cs-auto"><button class="btn" type="button" data-cs="auto">🤖 Hent og læs tegningerne automatisk</button><small class="muted">Jarvis' skycomputer søger adressen i arkivet, henter plan- og kloaktegninger og bygger huset efter dem.</small></div>
-    <div class="cs-live" data-cs="live" hidden></div>
     <label class="cs-drop"><input type="file" accept="application/pdf,image/*" multiple hidden data-cs="files"><span class="cs-drop-ic">⇪</span><span><b>Vælg eller træk tegninger herind</b><small>PDF eller billeder · Jarvis finder selv plantegningen og kloaktegningen</small></span></label>
+    </details>
+    <div class="cs-live" data-cs="live" hidden></div>
     <div class="cs-pages" data-cs="pages">${pagesHTML()}</div>
     ${kl ? `<div class="cs-kloak">${kloakSummary(kl)}</div>` : ""}
     <div class="cs-msg muted" data-cs="msg" aria-live="polite"></div></section>`;
@@ -243,9 +245,17 @@ export function caseCardHTML(card) {
     ${f ? `<div class="cc-kpis"><div><span>Bebygget</span><b>${dk(f.bebygget_efter)} m²</b></div><div><span>Grund</span><b>${f.grund ? dk(f.grund, 0) + " m²" : "–"}</b></div><div><span>Byggeret ledig</span><b>${f.rest_m2 != null ? dk(f.rest_m2, 0) + " m²" : "–"}</b></div>${m?.annex ? `<div><span>Tilbygning</span><b>${dk(f.tilbygning)} m² · ${kr(f.guide.inklMoms)}</b></div>` : `<div><span>Skel</span><b>${f.skel_m != null ? dk(f.skel_m) + " m" : "–"}</b></div>`}</div>` : ""}
     ${flags.length ? `<ul class="cc-flags">${flags.map((x) => `<li class="${x.type}">${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
     ${card.arkiv ? `<div class="cc-arkiv${card.arkiv.run ? " run" : card.arkiv.fejl ? " err" : " ok"}"><span>${card.arkiv.run ? "⏳" : card.arkiv.fejl ? "ℹ️" : "📄"}</span><span>${esc(card.arkiv.tekst)}${card.arkiv.live ? ` <a href="${esc(card.arkiv.live)}" target="_blank" rel="noopener">Se skycomputeren ↗</a>` : ""}</span></div>` : ""}
-    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button><button class="btn sub sm" type="button" data-cc="arch">📄 Tegninger fra arkivet</button></div>
+    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
     <div class="cc-folder"><span>Sagsmappe:</span>${Object.entries(PURPOSES).map(([k, p]) => `<button type="button" class="cc-chip${k === card.purpose ? " on" : ""}" data-ccp="${k}">${esc(p.kort)}</button>`).join("")}<button class="btn sm" type="button" data-cc="zip">⬇ ZIP</button></div>
     <p class="cc-hint">Skriv fx <i>“lav en tilbygning på 25 m² mod syd”</i>, <i>“gør stuen 1 meter længere”</i> eller <i>“lav et tilbud til Hansen”</i> – så retter jeg sagen. ${esc(P.navn)} er valgt.</p></div>`;
+}
+
+/** Kør den automatiske arkivhentning og vis fremdriften i sagskortet. */
+function cardArchive(card, d, onStep) {
+  card.arkiv = { tekst: "Henter tegninger fra kommunens byggesagsarkiv …", run: true }; onStep?.();
+  return autoArchive(d, api, { onProgress: (p) => { card.arkiv = { tekst: p.tekst, run: true, live: p.live || card.arkiv?.live }; onStep?.(); } })
+    .then((r) => { card.arkiv = { tekst: r.tekst, done: true }; onStep?.(); })
+    .catch((e) => { card.arkiv = { tekst: e.message, fejl: true, live: e.live }; onStep?.(); });
 }
 
 export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
@@ -256,6 +266,7 @@ export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
     const d = state.settings.ejendom?.last, act = b.dataset.cc;
     if (b.dataset.ccp) { msg.card.purpose = b.dataset.ccp; state.settings.casePurpose = b.dataset.ccp; save("settings"); onChange?.(); paint(); return; }
     if (act === "retry") return rerun?.();
+    if (act === "auto") { if (!d) return toast("Slå adressen op først"); return cardArchive(msg.card, d, () => { onChange?.(); paint(); }); }
     if (act === "cad") { state.settings.cadPane = "plan"; save("settings"); return goto("tegning"); }
     if (act === "holo") { const m = modelFor(d); return import("./holo-cad.js").then((H) => H.openHologram({ model: m, edit: true, onChange: (x) => { setModel(x); paint(); } })); }
     if (act === "map" || act === "arch") { state.settings.boligMode = "mappe"; save("settings"); goto("bolig"); if (act === "arch") setTimeout(() => document.querySelector(".cs-arch")?.scrollIntoView({ behavior: "smooth", block: "start" }), 700); return; }
@@ -281,12 +292,7 @@ export async function runCase(card, api, { onStep } = {}) {
     state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.casePurpose = card.purpose; save("settings");
     card.adresse = st.adresse; card.status = "done"; card.steps = 7; onStep?.();
     // Tegninger fra arkivet hentes automatisk i baggrunden (kræver skycomputeren); kortet viser fremdriften
-    if (card.auto !== false) {
-      card.arkiv = { tekst: "Henter tegninger fra kommunens byggesagsarkiv …", run: true }; onStep?.();
-      autoArchive(d, api, { onProgress: (p) => { card.arkiv = { tekst: p.tekst, run: true, live: p.live || card.arkiv?.live }; onStep?.(); } })
-        .then((r) => { card.arkiv = { tekst: r.tekst, done: true }; onStep?.(); })
-        .catch((e) => { card.arkiv = { tekst: e.message, fejl: true, live: e.live }; onStep?.(); });
-    }
+    if (card.auto !== false) cardArchive(card, d, onStep);
     return { d, model };
   } catch (e) { clearInterval(tick); card.status = "err"; card.err = e.message || String(e); onStep?.(); throw e; }
 }

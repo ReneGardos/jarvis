@@ -9,6 +9,8 @@ import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from 
 import { CATALOG as ITEMS } from "./cad-items.js";
 import { duplicateProject, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
+import { annexChecks } from "./cad-annot.js";
+import { footArea } from "./case-folder.js";
 import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -85,6 +87,8 @@ const allSheets = (m) => {
   if (m.site?.grundPts?.length) out.push(sitePlanSVG(m, { project: state.settings.company?.navn || "Jarvis-projekt" }));
   out.push(planSheet(m));
   sectionsOf(m).forEach((sec, i) => { try { out.push(detailSectionSVG(m, { title: i ? "Snit B-B" : "Snit A-A", axis: sec.axis, frac: sec.frac })); } catch {} });
+  { const c = annexSection(m); if (c) try { out.push(detailSectionSVG(m, { title: "Snit C-C", axis: c.axis, frac: c.frac })); } catch {} }
+  for (const d of [1, 2]) try { const sec = sectionsOf(m)[0]; out.push(detailSectionSVG(m, { title: "Snit A-A", axis: sec.axis, frac: sec.frac, detail: d })); } catch {}
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
@@ -126,12 +130,12 @@ export function renderDrawing(host) {
         <div class="v3d-pad" aria-label="Gå"><button data-v="fw" type="button" aria-label="Frem">▲</button><button data-v="tl" type="button" aria-label="Drej til venstre">◀</button><button data-v="bw" type="button" aria-label="Tilbage">▼</button><button data-v="tr" type="button" aria-label="Drej til højre">▶</button></div>
         <div class="v3d-bar">
           <button data-v="iso" type="button">3D</button><button data-v="top" type="button">Top</button><button data-v="front" type="button">Syd</button><button data-v="side" type="button">Øst</button>
-          <span class="v3d-gap"></span><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="sec" class="tg" type="button" aria-pressed="false">Snit A</button><button data-v="walk" class="tg" type="button" aria-pressed="false">Gå ind</button><button data-v="full" type="button">Fuld</button>
+          <span class="v3d-gap"></span><details class="v3d-lay"><summary>Lag ▾</summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="xray" class="tg" type="button" aria-pressed="false" title="Gennemsigtige vægge">Røntgen</button><button data-v="explode" class="tg" type="button" aria-pressed="false" title="Løft taget">Løft tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="phase" class="tg" type="button" aria-pressed="true" title="Nye bygningsdele i rødt">Ny (rød)</button></div></details><button data-v="sec" class="tg" type="button" aria-pressed="false">Snit A</button><button data-v="walk" class="tg" type="button" aria-pressed="false">Gå ind</button><button data-v="measure" class="tg" type="button" aria-pressed="false" title="Mål mellem to punkter">📏 Mål</button><button data-v="full" type="button">Fuld</button>
           <label class="v3d-cut">Højde <input id="v3dCut" type="range" min="0" max="100" value="100" aria-label="Snithøjde"></label>
         </div></div>
       <p class="muted cad-note">Drej med én finger · zoom med to fingre eller hjulet · panorér med to fingre eller højreklik. "Højde" skærer huset vandret, "Snit A" skærer det lodret, og "Gå ind" lader dig gå rundt indenfor.</p></section>
     <section class="cad-pane" data-p="snit"><div class="cad-secbar">
-        <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button></div>
+        <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button><button type="button" data-secv="2" aria-selected="false" hidden>Snit C-C · tilbygning</button><button type="button" data-secv="3" aria-selected="false">① Fundament 1:20</button><button type="button" data-secv="4" aria-selected="false">② Tagfod 1:20</button></div>
         <label class="cad-secpos">Placering <input id="secPos" type="range" min="5" max="95" value="50" aria-label="Snittets placering"></label>
         ${dl([["secSvg", "SVG (tegning)"], ["secDxf", "DXF (AutoCAD)"], ["secPrint", "Print / PDF"]])}</div>
       <div id="cadSection" class="cad-sheet"></div>
@@ -195,13 +199,13 @@ export function renderDrawing(host) {
   host.querySelectorAll("[data-facv]").forEach((b) => (b.onclick = () => { facView = b.dataset.facv; host.querySelectorAll("[data-facv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); renderFacades(getModel()); }));
   host.addEventListener("click", (e) => { const sh = e.target.closest(".cad-sheet"); if (sh && !e.target.closest("a,button,input")) { const svg = sh.querySelector("svg"); if (svg) openViewer(svg.outerHTML, sh.dataset.title || "Tegning"); } });
   $("#cadOpenFile").onchange = async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { const j = JSON.parse(await f.text()), m = j.model || j; if (!Array.isArray(m.walls)) throw new Error("Det er ikke en Jarvis-projektfil"); setModel(m); refresh(); setPane("plan"); toast("Projekt åbnet ✓"); } catch (err) { toast("⚠️ " + err.message); } };
-  $("#secSvg").onclick = () => closeDl() || download(`snit-${"AB"[secView]}.svg`, currentSectionSVG(getModel()), "image/svg+xml");
+  $("#secSvg").onclick = () => closeDl() || download(`${["snit-A", "snit-B", "snit-C-tilbygning", "detalje-1-fundament", "detalje-2-tagfod"][secView]}.svg`, currentSectionSVG(getModel()), "image/svg+xml");
   $("#secPrint").onclick = () => closeDl() || printSheet(currentSectionSVG(getModel()), "Snit");
   $("#sheetOpen").onclick = () => openViewer(planSheet(getModel()), "Plantegning 1:100");
   $("#facSvg").onclick = () => closeDl() || (facView === "all" ? ["south", "east", "north", "west"] : [facView]).forEach((sd, i) => setTimeout(() => download(`facade-${sd}.svg`, facadeProSVG(getModel(), sd), "image/svg+xml"), i * 300));
   $("#facPrint").onclick = () => closeDl() || printSheet(["south", "east", "north", "west"].map((sd) => facadeProSVG(getModel(), sd)).join('<div style="height:8mm"></div>'), "Facader");
   $("#sheetSvg").onclick = () => closeDl() || download("plantegning-1-100.svg", planSheet(getModel()), "image/svg+xml");
-  host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); renderSection(getModel()); }));
+  host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); if (secView < 2) $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); $("#secPos").disabled = secView >= 2; renderSection(getModel()); }));
   $("#secPos").oninput = (e) => { const m = getModel(), secs = sectionsOf(m).map((x) => ({ ...x })); secs[secView].frac = +e.target.value / 100; clearTimeout(secTimer); secTimer = setTimeout(() => { setModel({ ...getModel(), sections: secs }); renderSection(getModel()); editor?.redraw(); }, 60); };
   host.querySelectorAll("[data-pane]").forEach((b) => (b.onclick = () => setPane(b.dataset.pane)));
   host.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => view3d?.action(b.dataset.v, b)));
@@ -234,7 +238,7 @@ export function renderDrawing(host) {
       toast("Fil hentet ✓");
     } catch (err) { toast("⚠️ " + err.message); }
   });
-  editor = mountPlanEditor($("#planEditor"), { get: getModel, set: (m) => { setModel(m); refresh(true); }, sections: () => sectionsOf(getModel()) });
+  editor = mountPlanEditor($("#planEditor"), { get: getModel, set: (m) => { setModel(m); refresh(true); }, sections: () => planSections(getModel()) });
   setPane(pane, true);
   refresh();
 }
@@ -281,7 +285,7 @@ const AX_PRESETS = [
 ];
 function renderAnnex(m) {
   const host = $("#cadAnnex"); if (!host) return;
-  const a = m.annex, o = { side: "S", width: 4000, depth: 3500, offset: 0.5, roof: "flat", pitch: 15, ...(a ? { side: a.side, width: a.width, depth: a.depth, roof: a.roof.type, pitch: a.roof.pitch, offset: a.offset ?? 0.5 } : {}) };
+  const a = m.annex, o = { side: "S", width: 4000, depth: 3500, offset: 0.5, roof: "flat", pitch: 15, windows: 0, gardenDoor: false, opening: 1200, ...(a ? { side: a.side, width: a.width, depth: a.depth, roof: a.roof.type, pitch: a.roof.pitch, offset: a.offset ?? 0.5, windows: a.windows || 0, gardenDoor: !!a.gardenDoor, opening: a.opening || 1200 } : {}) };
   const opt = (v, l, cur) => `<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${l}</option>`;
   const site = m.site || {}, br = site.byggeret || {};
   let body = "";
@@ -289,7 +293,13 @@ function renderAnnex(m) {
     const am = annexModel(m), q = estimate(am), t = takeoff(am, q), g = buildGuide(t, m.annexWork || {});
     const area = Math.round((a.width * a.depth) / 1e5) / 10, done = m.annexDone || {};
     const brTxt = br.rest_m2 != null ? (area <= br.rest_m2 ? `<span class="badge ok">✓ ${dk1(area)} m² er inden for den ledige byggeret (${br.rest_m2} m²)</span>` : `<span class="badge bad">✕ ${dk1(area)} m² overskrider den ledige byggeret (${br.rest_m2} m²) – kræver dispensation</span>`) : "";
-    body = `<div class="cad-kpi"><div><span>Tilbygning</span><b>${dk1(a.width / 1000)} × ${dk1(a.depth / 1000)} m</b></div><div><span>Areal</span><b>${dk1(area)} m²</b></div>
+    const checks = annexChecks(m, { baseArea: footArea(m) });
+    const ICON = { ok: "✓", bad: "✕", warn: "!", info: "i" };
+    body = `<div class="ax-acts"><button class="btn sub sm" type="button" data-axgo="plan">📐 Plan</button><button class="btn sub sm" type="button" data-axgo="3d">◳ 3D</button><button class="btn sub sm" type="button" data-axgo="snit">✂ Snit C-C</button><button class="btn sub sm" type="button" data-axgo="holo">◈ Hologram</button></div>
+      <div class="card ax-rules"><div class="row"><h3 class="grow" style="margin:0">Regler og krav</h3><span class="muted" style="font-size:12px">${checks.filter((c) => c.level === "ok").length}/${checks.filter((c) => c.level !== "info").length} opfyldt</span></div>
+        <ul class="ax-checks">${checks.map((c) => `<li class="${c.level}"><b class="ax-ic">${ICON[c.level]}</b><div><b>${esc(c.title)}</b><span>${esc(c.text)}</span></div></li>`).join("")}</ul>
+        <p class="muted" style="font-size:11.5px;margin:6px 0 0">Vejledende tjek efter BR18 og lokalplanen – kommunen afgør sagen.</p></div>
+      <div class="cad-kpi"><div><span>Tilbygning</span><b>${dk1(a.width / 1000)} × ${dk1(a.depth / 1000)} m</b></div><div><span>Areal</span><b>${dk1(area)} m²</b></div>
         <div><span>Byggetid</span><b>${g.dage} arbejdsdage</b></div><div><span>Pris inkl. moms</span><b>${kr(g.inklMoms)}</b></div></div>
       ${brTxt ? `<p style="margin:8px 0">${brTxt}</p>` : ""}
       <div class="card"><div class="row"><h3 class="grow" style="margin:0">Økonomi</h3><button class="btn sub sm" id="axCsv" type="button">⬇ Plan (CSV)</button><button class="btn sub sm" id="axPrint" type="button">Print</button></div>
@@ -317,6 +327,9 @@ function renderAnnex(m) {
         <label>Dybde ud fra huset (m)<input id="axD" type="text" inputmode="decimal" value="${dk1(o.depth / 1000)}"></label>
         <label>Placering langs facaden<input id="axOff" type="range" min="0" max="100" value="${Math.round(o.offset * 100)}"></label>
         <label>Taghældning (°)<input id="axPitch" type="number" value="${o.pitch}"></label>
+        <label>Vinduer i facaden<select id="axWin">${opt(0, "Automatisk (10 %-reglen)", o.windows)}${opt(1, "1 vindue", o.windows)}${opt(2, "2 vinduer", o.windows)}${opt(3, "3 vinduer", o.windows)}</select></label>
+        <label>Gennembrud ind til huset (m)<input id="axOpen" type="text" inputmode="decimal" value="${dk1(o.opening / 1000)}"></label>
+        <label class="ax-chk2"><input id="axDoor" type="checkbox"${o.gardenDoor ? " checked" : ""}> Terrassedør i gavlen</label>
       </div></div>
       <div class="row" style="margin-top:10px"><button class="btn sm" id="axGo" type="button">${a ? "Opdatér tilbygning" : "Tegn tilbygning"}</button>${a ? `<button class="btn ghost sm" id="axDel" type="button">Fjern tilbygning</button>` : ""}</div>
       <div id="axNote" class="muted" style="font-size:12.5px;margin-top:6px"></div></div>${body}`;
@@ -330,11 +343,17 @@ function renderAnnex(m) {
   };
   $("#axGo").onclick = make;
   // Forhåndsvisning mens du retter – tegningen ændres først, når du trykker
-  const opts = () => ({ side: $("#axSide").value, width: +String($("#axW").value).replace(",", ".") * 1000, depth: +String($("#axD").value).replace(",", ".") * 1000, offset: +$("#axOff").value / 100, roof: $("#axRoof").value, pitch: +$("#axPitch").value || 15 });
+  const opts = () => ({ side: $("#axSide").value, width: +String($("#axW").value).replace(",", ".") * 1000, depth: +String($("#axD").value).replace(",", ".") * 1000, offset: +$("#axOff").value / 100, roof: $("#axRoof").value, pitch: +$("#axPitch").value || 15, windows: +$("#axWin").value || 0, gardenDoor: $("#axDoor").checked, opening: Math.max(700, Math.min(4000, (+String($("#axOpen").value).replace(",", ".") || 1.2) * 1000)) });
   const prev = () => { try { const r = addExtension(getModel(), opts()); $("#axPrev").innerHTML = thumbSVG(r.model, 150) + `<small>${dk1(r.model.annex.width / 1000)} × ${dk1(r.model.annex.depth / 1000)} m · ${dk1((r.model.annex.width * r.model.annex.depth) / 1e6)} m²</small>`; } catch (e) { $("#axPrev").innerHTML = `<small class="muted">${esc(e.message)}</small>`; } };
   host.querySelectorAll(".ax-form input, .ax-form select").forEach((el) => el.addEventListener("input", prev));
   host.querySelectorAll("[data-axp]").forEach((b) => (b.onclick = () => { const p = AX_PRESETS[+b.dataset.axp]; $("#axW").value = p.w; $("#axD").value = p.d; $("#axRoof").value = p.roof; $("#axPitch").value = p.pitch; prev(); make(); }));
   prev();
+  host.querySelectorAll("[data-axgo]").forEach((b) => (b.onclick = () => {
+    const k = b.dataset.axgo;
+    if (k === "holo") return import("./holo-cad.js").then((Hc) => Hc.openHologram({ model: getModel(), onChange: (x) => { setModel(x); refresh(); }, aiEdit: aiEditModel }));
+    if (k === "snit") { secView = 2; setPane("snit"); document.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.secv === "2"))); renderSection(getModel()); return; }
+    setPane(k);
+  }));
   if (a) {
     $("#axDel").onclick = () => { setModel(removeExtension(getModel())); refresh(); renderAnnex(getModel()); toast("Tilbygning fjernet"); };
     const work = () => { setModel({ ...getModel(), annexWork: { timepris: +$("#axRate").value || 480, mand: Math.max(1, +$("#axMen").value || 2) } }); renderAnnex(getModel()); };
@@ -426,8 +445,20 @@ function sectionsOf(m) {
   let across = "x"; try { across = section(m).axis; } catch {}
   return [{ axis: across, frac: 0.5 }, { axis: across === "x" ? "y" : "x", frac: 0.4 }];
 }
-const currentSectionSVG = (m) => { const sec = sectionsOf(m)[secView]; return detailSectionSVG(m, { title: secView ? "Snit B-B" : "Snit A-A", axis: sec.axis, frac: sec.frac }); };
-const planSheet = (m) => sheetSVG(m, { title: m.program?.navn || "Plantegning", project: state.settings.company?.navn || "Jarvis-projekt", sections: sectionsOf(m) });
+/** Snit C-C gennem tilbygningen (vinkelret på facaden, midt gennem den). */
+function annexSection(m) {
+  const a = m.annex; if (!a) return null;
+  const b = bounds(m), vert = a.side === "E" || a.side === "W";
+  return vert ? { axis: "y", frac: ((a.y0 + a.y1) / 2 - b.minY) / Math.max(1, b.d), annex: true } : { axis: "x", frac: ((a.x0 + a.x1) / 2 - b.minX) / Math.max(1, b.w), annex: true };
+}
+const planSections = (m) => { const c = annexSection(m); return c ? [...sectionsOf(m), c] : sectionsOf(m); };
+const currentSectionSVG = (m) => {
+  const v = secView === 2 && !m.annex ? 0 : secView, c = annexSection(m);
+  if (v === 2) return detailSectionSVG(m, { title: "Snit C-C", axis: c.axis, frac: c.frac });
+  const sec = sectionsOf(m)[v >= 3 ? 0 : v];
+  return detailSectionSVG(m, { title: v === 1 ? "Snit B-B" : "Snit A-A", axis: sec.axis, frac: sec.frac, detail: v >= 3 ? v - 2 : 0 });
+};
+const planSheet = (m) => sheetSVG(m, { title: m.program?.navn || "Plantegning", project: state.settings.company?.navn || "Jarvis-projekt", sections: planSections(m) });
 function printSheet(svg, title) {
   const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op");
   w.document.write(`<!doctype html><title>${esc(title)}</title><style>@page{size:A3 landscape;margin:8mm}body{margin:0}svg{max-width:100%;max-height:270mm;height:auto;display:block;margin:auto}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto}</style>${svg}`);
@@ -436,6 +467,7 @@ function printSheet(svg, title) {
 function renderSection(m) {
   const host = $("#cadSection"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="muted">Tegn mindst fire ydervægge for at få et snit.</div>`; return; }
+  const cb = document.querySelector('[data-secv="2"]'); if (cb) { cb.hidden = !m.annex; if (!m.annex && secView === 2) { secView = 0; document.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.secv === "0"))); } }
   try { host.innerHTML = currentSectionSVG(m); }
   catch (e) { try { host.innerHTML = sectionSVG(section(m, secAxis)); } catch { host.innerHTML = `<div class="muted">Snit kunne ikke tegnes for denne model.</div>`; } }
 }
@@ -861,7 +893,7 @@ async function draw3d(m) {
     if (edges) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), new THREE.LineBasicMaterial({ color: 0x1d2026, transparent: true, opacity: 0.3, clippingPlanes: clips })); scene.add(e); return [mesh, e]; }
     return [mesh];
   };
-  const ext = m.walls.filter((w) => w.type !== "int"), int = m.walls.filter((w) => w.type === "int");
+  const ext = m.walls.filter((w) => w.type !== "int"), int = m.walls.filter((w) => w.type === "int"), wallObjs = [], itemObjs = [];
   const geomFrom = (pos) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
   const facesToPos = (mesh, group, out = []) => {
     for (const fi of mesh.groups[group] || []) {
@@ -891,9 +923,17 @@ async function draw3d(m) {
         try { facesToPos(mesh3d({ walls: [lw], wallHeight: H0, slab: false, roof: { type: "flat", overhang: 0 } }), "wall", byKind[l.kind] ||= []); } catch {}
       }
     }
-    for (const [k, pos] of Object.entries(byKind)) addMesh(geomFrom(pos), mat(KIND[k], { roughness: k === "insulation" ? 1 : 0.92 }), k === "masonry" || k === "clad");
-  } else addMesh(geomFrom(facesToPos(meshExt, "wall")), mat(facade, { roughness: 0.95 }));
-  if (int.length) addMesh(geomFrom(facesToPos(mesh3d({ ...m, walls: int, slab: false }), "wall")), mat(MAT.int));
+    for (const [k, pos] of Object.entries(byKind)) wallObjs.push(...addMesh(geomFrom(pos), mat(KIND[k], { roughness: k === "insulation" ? 1 : 0.92 }), k === "masonry" || k === "clad"));
+  } else wallObjs.push(...addMesh(geomFrom(facesToPos(meshExt, "wall")), mat(facade, { roughness: 0.95 })));
+  if (int.length) wallObjs.push(...addMesh(geomFrom(facesToPos(mesh3d({ ...m, walls: int, slab: false }), "wall")), mat(MAT.int)));
+  // Nye vægge (tilbygning) med rød fase-signatur ovenpå
+  const nyW = m.walls.filter((w) => w.phase === "ny"), phaseObjs = [];
+  if (nyW.length) try {
+    const g = geomFrom(facesToPos(mesh3d({ walls: nyW, wallHeight: H0, slab: false, roof: { type: "flat", overhang: 0 } }), "wall"));
+    const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xe0574f, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, clippingPlanes: clips }));
+    o.renderOrder = 3; scene.add(o); phaseObjs.push(o);
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({ color: 0xb42318, clippingPlanes: clips })); scene.add(e); phaseObjs.push(e);
+  } catch {}
   // Sokkel og gulve pr. rum
   for (const part of m.annex || m.roofParts ? roofGroups(m) : [m]) {
     const pb = bounds({ walls: part.walls.filter((w) => w.type !== "int") }), t2 = (ext[0]?.thickness || 300) / 2, w0 = pb.w + 2 * t2 + 40, d0 = pb.d + 2 * t2 + 40;
@@ -910,7 +950,7 @@ async function draw3d(m) {
     const c = ITEMS[t.type]; if (!c) continue;
     const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : c.h;
     const o = new THREE.Mesh(new THREE.BoxGeometry(t.w, h, t.d), mat(c.color, { roughness: 0.8 }));
-    o.position.set(t.x, h / 2 + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; o.castShadow = true; o.receiveShadow = true; if (t.type !== "trappe") scene.add(o);
+    o.position.set(t.x, h / 2 + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; o.castShadow = true; o.receiveShadow = true; if (t.type !== "trappe") { scene.add(o); itemObjs.push(o); }
     if (t.type === "trappe") { const n = 10; for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(t.w, 40, t.d / n), mat(0xb08a5e)); const along = -t.d / 2 + (i + 0.5) * t.d / n; st.position.set(t.x + (q ? along : 0), 260 * (i + 1), -t.y - (q ? 0 : along)); st.rotation.y = o.rotation.y; scene.add(st); } }
     void q;
   }
@@ -956,7 +996,7 @@ async function draw3d(m) {
       else { for (const y of [b.minY - t2, b.maxY + t2]) tri([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [b.maxX + t2, y, H0 + tanP * (b.w + (rf.overhang ?? 400) + t2)]); }
     }
   }
-  if (gpos.length) addMesh(geomFrom(gpos), mat(facade, { roughness: 0.95 }));
+  if (gpos.length) wallObjs.push(...addMesh(geomFrom(gpos), mat(facade, { roughness: 0.95 })));
   // Vinduer med karm, glas og sålbænk; døre med karm og dørblad
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, clippingPlanes: clips });
   const doorM = mat(0x4a3a2a), frameM = mat(0xf7f7f5), sillM = mat(0x6d7075);
@@ -1045,6 +1085,32 @@ async function draw3d(m) {
     tx -= rx * dx * k; tz -= rz * dx * k; ty += dy * k * Math.cos(el);
   };
   const end = (e) => { ptrs.delete(e.pointerId); last = null; };
+  // Mål i 3D: tryk på to punkter (fanger flader); afstanden vises som en etiket
+  let measuring = false, mPts = [], downAt = null;
+  const measG = new THREE.Group(); scene.add(measG);
+  const ray = new THREE.Raycaster();
+  const label = (text, at) => {
+    const c = document.createElement("canvas"), x = c.getContext("2d"), fs = 40; x.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+    const w = Math.ceil(x.measureText(text).width) + 36; c.width = w; c.height = fs + 24; x.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+    x.fillStyle = "#0e1116"; x.beginPath(); x.roundRect?.(0, 0, w, c.height, 12); x.fill(); x.fillStyle = "#ffd36e"; x.textBaseline = "middle"; x.fillText(text, 18, c.height / 2 + 2);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); const k = dist / 2600; sp.scale.set(w * k, c.height * k, 1); sp.position.copy(at); sp.renderOrder = 20; return sp;
+  };
+  cv.addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; });
+  cv.addEventListener("click", (e) => {
+    if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+    const r = cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
+    const hit = ray.intersectObjects(scene.children.filter((o) => o.isMesh && o.visible && o !== ground), false)[0] || ray.intersectObject(ground)[0]; if (!hit) return;
+    if (mPts.length >= 2) { mPts = []; measG.clear(); }
+    mPts.push(hit.point.clone());
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(dist / 260, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffb020, depthTest: false })); dot.position.copy(hit.point); dot.renderOrder = 19; measG.add(dot);
+    if (mPts.length === 2) {
+      const [a, c] = mPts, d = a.distanceTo(c);
+      const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, c]), new THREE.LineBasicMaterial({ color: 0xffb020, depthTest: false })); ln.renderOrder = 19; measG.add(ln);
+      const dz = Math.abs(a.y - c.y), dh = Math.hypot(a.x - c.x, a.z - c.z);
+      measG.add(label(`${(d / 1000).toFixed(2).replace(".", ",")} m${dz > 50 && dh > 50 ? `  (vandret ${(dh / 1000).toFixed(2).replace(".", ",")} · lodret ${(dz / 1000).toFixed(2).replace(".", ",")})` : ""}`, a.clone().add(c).multiplyScalar(0.5).add(new THREE.Vector3(0, dist / 60, 0))));
+    }
+    render();
+  });
   cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
   const step = (fw, side) => { wx += Math.cos(yaw) * fw - Math.sin(yaw) * side; wz += Math.sin(yaw) * fw + Math.cos(yaw) * side; update(); };
   cv.addEventListener("wheel", (e) => { e.preventDefault(); if (walk) return step(-e.deltaY * 4, 0); dist = Math.max(R * 0.25, Math.min(R * 8, dist * (1 + e.deltaY * 0.0012))); update(); }, { passive: false });
@@ -1062,6 +1128,12 @@ async function draw3d(m) {
       if (v === "front") { az = Math.PI / 2; el = 0.08; dist = fitD; tx = cx; tz = cz; }
       if (v === "side") { az = 0; el = 0.08; dist = fitD; tx = cx; tz = cz; }
       if (v === "roof") { const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on)); roofParts.forEach((o) => (o.visible = on)); }
+      const tgl = () => { const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on)); return on; };
+      if (v === "xray") { const on = tgl(); wallObjs.forEach((o) => { if (!o.material) return; o.material.transparent = on || !!o.isLineSegments; o.material.opacity = on ? (o.isLineSegments ? 0.15 : 0.22) : o.isLineSegments ? 0.3 : 1; o.material.depthWrite = !on; o.material.needsUpdate = true; }); }
+      if (v === "phase") { const on = tgl(); phaseObjs.forEach((o) => (o.visible = on)); }
+      if (v === "items") { const on = tgl(); itemObjs.forEach((o) => (o.visible = on)); }
+      if (v === "explode") { const on = tgl(); roofParts.forEach((o) => (o.position.y = on ? (m.wallHeight || 2600) * 0.9 : 0)); }
+      if (v === "measure") { measuring = tgl(); if (!measuring) { mPts = []; measG.clear(); } cv.style.cursor = measuring ? "crosshair" : ""; toast(measuring ? "Tryk på to punkter for at måle" : "Måling slået fra"); }
       if (v === "sec") {
         const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on));
         const sec = sectionsOf(m)[0], f = sec.frac ?? 0.5;
@@ -1080,4 +1152,5 @@ async function draw3d(m) {
     cleanup: () => { ro.disconnect(); scene.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); },
   };
   const cutEl = $("#v3dCut"); if (cutEl && +cutEl.value < 100) view3d.cut(+cutEl.value / 100);
+  document.querySelector('[data-v="phase"]')?.toggleAttribute("hidden", !nyW.length);
 }

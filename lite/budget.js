@@ -27,7 +27,8 @@ export function needsActions(text, recent = []) {
 export function pickMaxTokens(text, { voice = false, deep = false, files = 0 } = {}) {
   const t = String(text || "");
   if (voice) return 700;
-  if (deep || files) return 4096;
+  if (deep) return 4096;
+  if (files) return 2400;                 // dokumenter fylder selv meget – plads til en grundig analyse, men under minut-loftet
   if (/\b(skriv|udkast|rapport|artikel|tekst til|beskrivelse|referat|kontrakt|brev|plan(?:tegning)?|tegn|kode|program|script|html|tabel|analys|forretningsplan|tilbud|detaljeret|grundigt|udførligt|trin for trin|oversæt)\w*/i.test(t) || t.length > 600) return 4096;
   if (isSmallTalk(t)) return 500;
   return 1600;
@@ -49,3 +50,10 @@ export function trimHistory(history = [], { keep = 10, full = 2, maxEach = 900, 
 
 /** Groft skøn over tokens (dansk: ca. 3 tegn pr. token). */
 export const estTokens = (messages) => Math.ceil(messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 400), 0) / 3);
+
+/** Hvor mange tegn dokumenttekst der er plads til i beskeden. Den gratis AI tager ca. 8.000 tokens i minuttet –
+ *  instrukser + historik (used) + svaret (maxTokens) + dokumentet skal tilsammen holde sig under. Ca. 3 tegn pr. token. */
+export function docBudget({ used = 0, maxTokens = 2400, fresh = false, local = false } = {}) {
+  if (local) return 3000;                                  // lille model på enheden: lille kontekst
+  return Math.max(4500, Math.min(fresh ? 24000 : 9000, (7600 - used - maxTokens) * 3));
+}
