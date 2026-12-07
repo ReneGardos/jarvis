@@ -1,11 +1,23 @@
 # Changelog
 
-## Jarvis henter selv tegningerne fra byggesagsarkivet (app v155)
+## Jarvis henter selv tegningerne fra byggesagsarkivet (app v156)
 
 - **Helt automatisk:** Når du skriver en adresse i chatten, starter Jarvis sin skycomputer (en Chrome i skyen), åbner kommunens byggesagsarkiv, søger adressen, åbner byggesagerne og henter plantegninger, kloaktegninger, situationsplaner, snit og facader.
 - **Læser og bygger:** Siderne laves om til billeder, AI'en genkender hvad de viser, huset tegnes efter den nyeste plantegning (skaleret til det rigtige omrids), og kloakken lægges ind. Sagskortet viser fremdriften og et link, så du kan se skycomputeren arbejde.
 - **Knap i Ejendomsmappen:** "🤖 Hent og læs tegningerne automatisk" i arkivkortet. De hentede tegninger kommer med i sagsmappen (ZIP).
 - Kræver skycomputeren (ejer + E2B-nøgle under Konto → Nøgler). Kræver arkivet login, eller er sagen lukket, siger Jarvis det og linker til skycomputeren, så du kan hjælpe den videre. Upload virker stadig som før.
+## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v155)
+
+- **Svar i læsbart tempo:** Teksten vises jævnt (ca. 55 tegn/s, hele ord ad gangen, samme tempo på 60 og 120 Hz-skærme) i stedet for i store bidder, der springer frem. Lange svar indhentes hurtigere, så du ikke venter unødigt.
+- **Dit spørgsmål lægges øverst**, og svaret skrives nedad. Siden ruller ikke med under skrivningen, så du kan læse i dit eget tempo – tryk ↓ for at hoppe ned.
+- **Husker hele samtalen:** Lange samtaler får et løbende resumé i baggrunden, så Jarvis husker beslutninger, tal og navne fra tidligere – ikke kun de seneste ~10 beskeder.
+- **Rigtige titler:** Nye samtaler får automatisk en kort titel (fx "U-værdier ved tilbygning") i stedet for de første ord af spørgsmålet.
+- **Indtal din besked:** Mikrofon i skrivefeltet – tal, tryk igen, og teksten står klar til at rette, før du sender.
+- **Kladder gemmes:** En halvskrevet besked forsvinder ikke, når du skifter side.
+- **Redigér ældre beskeder** (svarene efter fjernes, efter bekræftelse) og **Del** et svar direkte fra telefonen.
+- Stop-knappen viser resten af svaret med det samme, mens det skrives frem. Pladsen under sidste svar følger nu også tastaturet.
+- **Tabeller:** Ord deles ikke længere bogstav for bogstav. Kolonnerne får plads, brede tabeller kan skubbes sidelæns (med hjælpetekst), og en tabel vises først, når dens første række er klar.
+
 ## 6.3.3 – Forbindelser samlet i Indstillinger (app v153)
 
 - Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
