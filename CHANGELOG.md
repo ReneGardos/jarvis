@@ -1,5 +1,21 @@
 # Changelog
 
+## 6.3.2 – Jarvis kan igen ændre sig selv fra chatten (app v148)
+
+- Fejl: "rediger dig selv", "ændr dig selv …", "kan du opdatere dig selv" fik Jarvis til at svare, at den ikke kan ændre sin kode. Sparefunktionen fra 6/12 (`needsActions`/`isSmallTalk` i `lite/budget.js`) afgør, om værktøjerne sendes med, og (a) `\b` som ordgrænse virker ikke foran æ/ø/å i JavaScript, så "ændr", "åbn", "ønsk" … blev aldrig genkendt, og (b) "rediger", "opdater dig", "dig selv", "github", "ny funktion" stod ikke på listen. "rediger dig selv" blev endda regnet som småsnak.
+- Nu: Unicode-ordgrænse (`(?<![\p{L}\p{N}])` med `u`-flaget) + ordene for selvudvikling. Jarvis viser kortet "Jarvis ændrer sig selv – Udfør", og et tryk åbner Udvikling og går i gang.
+- Tests: ny regressionstest i `budget.test.js` og browsertest `selfedit_chat.py` (tre formuleringer: chat → værktøj i prompten → Udfør → udviklingsvinduet starter med opgaven) i CI.
+
+## Hologram: tilbage til det skarpe, mørke look (app v147)
+
+- Standardudseendet er igen de skarpe, lysende linjer på mørk baggrund. Lys og skygge på fladerne er nu noget man slår til med "Dybde".
+- Projektorstråle, partikler, rumgulve og spejling er gjort meget svagere, og tågen ligger længere væk, så linjerne står klart.
+- Alle funktioner er bevaret: Adskil, Rum, Vip, mål på valgt væg og redigering.
+
+- **Beregnere (U-værdi, trappe, CO₂ …):** hver får sin egen samtale med et kort navn, din besked vises som "🧮 U-værdi" i stedet for hele instruksen, og åbner du en ny, mens Jarvis svarer, bliver den ikke hængende i tekstfeltet.
+- **Links til beregnere** åbner dem korrekt i chatten i stedet for en fejlside.
+- **Rutiner:** afkrydsningsfeltet sad forkert på mobil. **Firma:** tom omsætningsgraf er erstattet af knapper til at komme i gang (første kunde, faktura, tilbud).
+
 ## Egen AI-server i skyen – uden Terminal (app v146)
 
 Har du ikke en computer, der kan køre modellen? Nu kan en lejet server sætte sig selv op.
