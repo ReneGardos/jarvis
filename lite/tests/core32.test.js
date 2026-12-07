@@ -38,7 +38,7 @@ test("kerne: ringe ud fra opgaver, agent-trin og Mac", () => {
 
 test("computer: parringskommando og tid siden", () => {
   assert.equal(pairCommand("ABCD2345"),
-    "~/.jarvis-mac/venv/bin/jarvis-mac pair ABCD2345 && launchctl load ~/Library/LaunchAgents/dk.jarvis.mac.plist");
+    "curl -fsSL https://raw.githubusercontent.com/ReneGardos/jarvis/main/mac/get.sh | bash -s -- ABCD2345");
   const now = Date.parse("2026-12-04T22:00:00Z");
   assert.equal(ago("2026-12-04T21:59:30Z", now), "lige nu");
   assert.equal(ago("2026-12-04T21:50:00Z", now), "for 10 min. siden");

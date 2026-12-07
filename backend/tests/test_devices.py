@@ -37,6 +37,23 @@ def test_codes_tokens_and_online():
     assert "image" not in big and big["text"] == "ok"
 
 
+def test_full_control_actions_and_step_prompt():
+    assert dv.validate("computer_task", {"task": "Find åbningstider", "max_steps": "500"})["max_steps"] == 60
+    assert dv.validate("scroll", {}) == {"amount": -5}
+    for t in ("Betal min regning", "overfør 500 kr til Ole", "Skift min adgangskode"):
+        with pytest.raises(ValueError, match="selv"):
+            dv.validate("computer_task", {"task": t})
+    assert dv.validate("computer_task", {"task": "Vis min betalingsservice-oversigt"})["task"]
+    with pytest.raises(ValueError):
+        dv.validate("computer_task", {"task": "Åbn siden", "start_url": "http://x.dk"})
+    with pytest.raises(ValueError):
+        dv.validate("click", {})
+    assert dv.ACTIONS["eboks_fetch"].risk == 2
+    m = dv.step_messages("Find posten", "Safari", [{"id": 3, "text": "Log på", "x": 10, "y": 20}, {"bad": 1}], ["åbnede e-boks.dk"], 2, 30)
+    assert m[0]["role"] == "system" and "MitID" in m[0]["content"]
+    assert "[3] Log på (10,20)" in m[1]["content"] and "Skridt 2 af højst 30" in m[1]["content"]
+
+
 # ------------------------------------------------------------------ HTTP mod Postgres
 if not os.environ.get("TEST_DATABASE_URL"):
     pytest.skip("Resten kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
@@ -178,4 +195,32 @@ def test_roest_audio_is_delivered_once_and_not_kept(users):  # noqa: F811
             assert j["status"] == "done" and j["result"]["audio"] == wav
             again = (await c.get(f"/api/device-actions/{j['id']}", headers=a)).json()
             assert "audio" not in again["result"] and again["result"]["audio_sent"] is True
+    run(scenario())
+
+
+def test_autopilot_step_and_tell(users, monkeypatch):  # noqa: F811
+    _, a, _ = users
+    seen = {}
+
+    def fake_make_llm(db, forced, agent=""):
+        async def llm(messages, tier, json_mode):
+            seen["msgs"], seen["json"] = messages, json_mode
+            return '{"do":"click","id":3}'
+        return (llm,)
+    import app.services.assistant as assistant
+    monkeypatch.setattr(assistant, "make_llm", fake_make_llm)
+
+    async def scenario():
+        async with client() as c:
+            dev = await _pair(c, a)
+            tok = {"X-Device-Token": dev["token"]}
+            body = {"goal": "Hent posten i e-Boks", "app": "Safari", "elements": [{"id": 3, "text": "Log på", "x": 5, "y": 9}],
+                    "history": [], "step": 1}
+            r = await c.post("/api/device/step", json=body, headers=tok)
+            assert r.status_code == 200 and r.json()["text"] == '{"do":"click","id":3}'
+            assert seen["json"] is True and "[3] Log på" in seen["msgs"][1]["content"]
+            assert (await c.post("/api/device/step", json=body)).status_code == 401
+            t = await c.post("/api/device/tell", json={"text": "Godkend i MitID-appen"}, headers=tok)
+            assert t.status_code == 200 and t.json()["ok"] in (True, False)
+            assert (await c.post("/api/device/tell", json={"text": "x"})).status_code == 401
     run(scenario())

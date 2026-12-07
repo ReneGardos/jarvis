@@ -1686,7 +1686,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|forbindelser|chat|agents|apps|company)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|forbindelser|computer|chat|agents|apps|company)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();

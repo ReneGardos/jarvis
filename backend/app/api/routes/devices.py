@@ -246,3 +246,45 @@ async def device_ask(body: AskIn, x_device_token: str | None = Header(default=No
         except Exception as e:  # noqa: BLE001 – fx ingen AI-nøgle sat
             raise HTTPException(503, f"AI'en er ikke klar: {str(e)[:200]}") from None
     return {"text": text}
+
+
+class StepIn(BaseModel):
+    goal: str = Field(min_length=3, max_length=2000)
+    app: str = Field(default="", max_length=200)
+    elements: list[dict] = []
+    history: list[str] = []
+    step: int = 1
+    max_steps: int = 30
+
+
+@router.post("/device/step")
+async def device_step(body: StepIn, x_device_token: str | None = Header(default=None)):
+    """Autopiloten på Mac'en spørger: hvad er næste skridt? Svarer med AI'ens rå JSON-linje (Mac'en tjekker den selv)."""
+    d = await _device(x_device_token)
+    from app.services.assistant import make_llm
+    msgs = dv.step_messages(body.goal, body.app, body.elements, body.history, body.step, body.max_steps)
+    async with user_session(SessionLocal, d.user_id) as s:
+        llm = make_llm(s, None, "personal")[0]
+        try:
+            text = await llm(msgs, None, True)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(503, f"AI'en er ikke klar: {str(e)[:200]}") from None
+    return {"text": text}
+
+
+class TellIn(BaseModel):
+    title: str = Field(default="Jarvis", max_length=80)
+    text: str = Field(min_length=1, max_length=400)
+
+
+@router.post("/device/tell")
+async def device_tell(body: TellIn, x_device_token: str | None = Header(default=None)):
+    """Mac'en giver dig besked på telefonen (fx "Godkend i MitID-appen" eller "Opgaven er færdig")."""
+    d = await _device(x_device_token)
+    from app.services import webpush
+    async with user_session(SessionLocal, d.user_id) as s:
+        try:
+            r = await webpush.send_to_user(s, body.title, body.text, "/jarvis/#computer", tag="mac")
+        except Exception as e:  # noqa: BLE001 – push er en bonus; Mac'en viser også beskeden selv
+            return {"ok": False, "error": str(e)[:200]}
+    return {"ok": True, **r}
