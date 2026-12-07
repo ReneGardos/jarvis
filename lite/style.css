@@ -3637,3 +3637,31 @@ body.doc-open { overflow: hidden; }
 .dash-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-column: 1 / -1; overflow: visible; }
 .dash-quick button { min-width: 0; padding: 10px 2px; }
 .dash-quick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* ---------- Mobil 2.1 ---------- */
+.dash-resume { margin: 4px 0 16px; }
+.dash-resume h2 { font: 600 13px Inter, system-ui, sans-serif; color: var(--muted); margin: 0 0 8px; letter-spacing: 0; text-transform: none; }
+.rs-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.rs-item { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); text-align: left; cursor: pointer; min-width: 0; }
+.rs-item:active { transform: scale(.99); }
+.rs-thumb { flex: 0 0 44px; height: 44px; border-radius: 10px; background: var(--panel3, rgba(255,255,255,.05)); display: grid; place-items: center; color: var(--text); overflow: hidden; }
+.rs-ic svg, .rs-ic .ic { width: 22px; height: 22px; color: var(--accent); }
+.rs-txt { display: grid; gap: 1px; min-width: 0; }
+.rs-txt small { font-size: 11.5px; color: var(--muted); }
+.rs-txt b { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) {
+  /* Mindre støj øverst: ingen statusrække (prikken i topbjælken viser status), mindre kugle og dato */
+  .dash-v4 .sysbar, .dash-v4 .hud-legend { display: none !important; }
+  .dash-v4 .dash-head.pro .dash-hud { transform: scale(.72); transform-origin: top right; }
+  .dash-v4 .dash-date { letter-spacing: .12em !important; font-size: 11.5px !important; }
+  .dash-v4 .dash-lead { font-size: 27px !important; margin-bottom: 6px; }
+  .dash-v4 .dash-pills { margin-bottom: 10px !important; }
+  body:not([data-tab="home"]) #dashMenuBtn { display: none; }
+  .dash-v4 .dash-actions { justify-content: flex-start; }
+  .wl-welcome { padding: 14px !important; }
+  .wl-welcome span { font-size: 13.5px; }
+}
+@media (max-width: 560px) {
+  body #view .sysbar, body #view #sysbar { display: none !important; }
+  .dash-pills:has(> .pill.ok:only-child) { display: none !important; }
+}

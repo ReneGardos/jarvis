@@ -1,5 +1,11 @@
 # Changelog
 
+## Mobil 2.1 – roligere forside (app v141)
+
+- **"Fortsæt hvor du slap"** på forsiden: seneste tegning (med miniature), seneste ejendomsadresse og seneste samtale – ét tryk åbner dem.
+- **Nøgletal vises kun, når der er noget at vise** – ikke fire nuller, hvis du ikke bruger firma-delen.
+- **Mindre støj på telefonen:** statusrækken ("Jarvis · Klar", "0 agenter", "Online") er skjult (den grønne prik viser status), "Intet presserende" vises ikke, kuglen og overskriften er mindre, og "Tilpas forsiden"-knappen vises kun på forsiden.
+
 ## Mobil 2.0 (app v140)
 
 - **Forsiden:** nye genveje under søgefeltet (Ny chat, Tegning, Ejendom, 3D-print, Opgaver), mindre nøgletal-kort, statuslinjerne ruller vandret i stedet for at blive skåret af, og søgefeltet bruger almindelig skrift, så mere af teksten kan ses.
