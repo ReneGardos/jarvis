@@ -1,6 +1,7 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { md } from "./md.js";
 import { isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
+import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, friendlyError,
@@ -431,8 +432,8 @@ const STARTERS = {
 // ---------------- Svar fra AI'en ----------------
 const SUGGEST_RULE = "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
 const MAX_FILE_CHARS = 30000, MAX_FILES_CHARS = 45000;
-const withFiles = (m) => !m.files?.length ? m.content
-  : [m.content, ...m.files.map((f) => `Vedhæftet fil: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+const withFiles = (m) => !m.files?.length ? [m.content, m.seen].filter(Boolean).join("\n")
+  : [m.content, m.seen, ...m.files.map((f) => `Vedhæftet fil: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
 /** Historik til AI'en: fejlbeskeder sendes aldrig med (ellers "lærer" modellen af sine egne fejl). */
 function historyOf(conv, upto = conv.messages.length) {
   return conv.messages.slice(0, upto)
@@ -489,11 +490,28 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     status("Søger på nettet…");
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
+  // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
+  const helpIntent = image ? IH.imageIntent(text) : null;
+  if (helpIntent) {
+    let id = null;
+    status("Ser på billedet…");
+    try {
+      id = IH.parseIdentity(await generate([{ role: "system", content: IH.IDENTIFY_PROMPT },
+        { role: "user", content: [{ type: "text", text: text || "Hvad er det her?" }, { type: "image_url", image_url: { url: image } }] }], { temperature: 0.1, max_tokens: 700 }));
+    } catch (e) { if (e?.code === "stopped") { finishBot(bot, e); liveBot = null; save("conversations"); return bot.content; } }
+    if (id) { user.seen = IH.seenText(id); save("conversations"); }
+    const q = IH.helpQuery(id, helpIntent);
+    if (q && isConnected() && !webSources.length) {
+      status(helpIntent === "fix" || id?.tilstand === "skadet" ? "Finder reparationsvejledning…" : "Finder brugsanvisning…");
+      try { const seenUrl = new Set(); webSources = (await gatherSources(q, (x) => srvApi(`/api/search?q=${encodeURIComponent(x)}`))).filter((w) => !w.error && !(w.url && seenUrl.has(w.url)) && seenUrl.add(w.url || Math.random())).slice(0, 5); } catch {}
+    }
+    extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
+  }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
   extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
-  const max_tokens = pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) });
+  const max_tokens = Math.max(helpIntent ? 2400 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const { messages, sources } = buildContext(agent, withFiles(user), history, extra);
-  if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || "Hvad viser billedet?" }, { type: "image_url", image_url: { url: image } }];
+  if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || (helpIntent ? "Hvad er det her, og hvordan bruger jeg den? Hvis noget ser ødelagt ud: hvordan fikser jeg det?" : "Hvad viser billedet?") }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
     ...webSources.filter((w) => !w.error).map((w) => ({ title: w.title, source: w.url, kind: "web" }))];
   let err = null;
@@ -852,7 +870,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   const msgs = conv?.messages || [], at = msgs.indexOf(m);
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
-    const prevUser = at > 0 ? msgs.slice(0, at).reverse().find((x) => x.role === "user") : null;
+    const prevUser = at > 0 ? msgs.slice(Math.max(0, at - 8), at).reverse().find((x) => x.role === "user" && typeof x.image === "string") : null;
     r = await runControl(actions[j], { ...ctlDeps(), userText, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }

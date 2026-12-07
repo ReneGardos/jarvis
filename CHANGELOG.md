@@ -1,6 +1,6 @@
 # Changelog
 
-## Jura: retsbog, jurist og advokat-hjælp i chatten (app v136)
+## Jura: retsbog, jurist og advokat-hjælp i chatten (app v138)
 
 - **Lovopslag** (`law_lookup`): Jarvis finder den gældende lov i Retsinformation (LexDania-XML), plukker de paragraffer der passer til spørgsmålet og forklarer dem i almindeligt dansk – med paragrafferne ordret og links til kilden. Ny route `GET /api/legal/lookup?q=&love=` + `GET /api/legal/laws` (23 kerne-love: leje, køb, forbrugeraftaler, aftaler, funktionærer, ferie, inkasso, renter, forvaltning, aktindsigt, persondata, straf, færdsel, retspleje, erstatning, familie, arv, skat, selskaber).
 - **Sagsvurdering** (`case_analyze`): rettigheder, frister (med dato og dage tilbage), muligheder med fordele/ulemper, hvad modparten sandsynligvis gør, beviser, næste skridt og hvornår man skal have en advokat (med gratis hjælp). Frister med dato lægges i Opgaver med påmindelse; sagen gemmes under "Mine sager" (`case_list`) og synkes mellem enheder.
@@ -8,6 +8,33 @@
 - **Juridiske breve** (`legal_letter`): klage, indsigelse, anke, brev til modparten og GDPR-indsigt som færdige dokumenter i mappen "Jura" – kun med paragraffer fra opslaget.
 - **Svindeltjek** (`scam_check`) og **firmatjek** (`company_check`): SMS, mail, annoncer, webshops og håndværkere – CVR, alder, status og omtale.
 - **Ingen opfundne paragraffer:** en henvisning, der ikke findes i de hentede kilder, vises som "ikke verificeret". Jarvis hjælper med alle lovlige mål, aldrig med at bryde loven. Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
+## Tegning: nyt design og manglende funktioner (app v137)
+
+- **Eksport gjort om:** grupperet i Tegningssæt, CAD og BIM, Lister og billeder og Projektfil – hver med formatmærke og forklaring i stedet for en mur af knapper. Nøgletal øverst (bebygget, materialepris, antal ark, afstand til skel).
+- **Nyt: komplet tegningssæt** (situationsplan, plan 1:100, snit A og B, fire facader) som ét print/PDF – én side pr. ark.
+- **Nyt: situationsplan 1:200** med grund, hus, tilbygning (rød), udhuse, de tre korteste afstande til skel (rød under 2,5 m), nordpil drejet efter husets retning og bebyggelsesprocent.
+- **Nyt: gem og åbn projekt** (.jarvis.json) med alt – konstruktion, priser, tilbygning og grund.
+- **Materialer og pris** virker på mobil: hver post som kort (navn, mængde, pris, beløb) og samlet pris øverst; listen foldes ud efter behov.
+- **Fuld skærm med zoom** på alle tegninger (tryk på arket; knib eller +/−).
+- **Facader:** vælg Alle/Syd/Øst/Nord/Vest, to kolonner på computer, ingen afskårne tegninger. **Snit og facader:** én "Hent"-menu (SVG, DXF, print).
+- **Rum-fanen** viser altid rummene fundet ud fra væggene med areal, glasareal og dagslys-tjek (10 %), og rum kan omdøbes direkte.
+- Fanerne følger arbejdsgangen (Plan → 3D → Snit → Facader → Rum → Konstruktion → Tilbygning → Eksport), den valgte fane rulles frem, og kanterne toner ud, så man kan se der er flere. Mindre topfelt; tal med dansk komma.
+
+## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v136)
+
+Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:
+
+1. **Ser Jarvis på billedet** og finder ud af, hvad det er: mærke og model (kun hvis det kan læses), tekst og fejlkoder, og om noget ser ødelagt ud.
+2. **Slår det op:** er du logget ind, søger den efter brugsanvisning eller reparationsvejledning til netop den ting og bruger kilderne i svaret.
+3. **Svarer i en fast rækkefølge:** *Det er* → *Sådan bruger du den* eller *Hvad er der galt* → *Sådan fikser du det* (først hvad der skal slukkes, så værktøj, reservedele og trin) → *Stop og få en fagmand, hvis …*.
+
+- Er den ikke sikker, siger den det og fortæller, hvilket billede der afgør det (fx typeskiltet).
+- Fast el, gas, kloak og bærende dele: den følger de danske regler og giver ikke trin-for-trin-vejledning til arbejde, der kræver en autoriseret fagmand. Den fortæller i stedet, hvad du selv sikkert kan tjekke.
+- Opfølgende spørgsmål ("hvor køber jeg delen?") ved stadig, hvad billedet viste.
+- "Lav det som en guide" giver et færdigt dokument med dit billede som forside.
+- Billeder til andet (salgsopstilling, plantegning, "læs teksten") går den almindelige vej som før.
+
+Afprøvet i browser med en test-AI. Ikke afprøvet med den rigtige billed-AI eller på iPhone, så hvor god genkendelsen er, er ikke målt.
 
 ## Luftfoto og husets rigtige form (app v135)
 
