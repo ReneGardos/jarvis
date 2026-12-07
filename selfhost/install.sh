@@ -115,7 +115,8 @@ if ! has_docker; then
 fi
 
 # ---------- 2. Nøgle og indstillinger (.env) ----------
-KEY="$(envget JARVIS_AI_KEY)"
+KEY="${JARVIS_AI_KEY:-}"                      # sky-opsætning (cloud.sh) giver nøglen med, så appen kender den på forhånd
+[ -n "$KEY" ] || KEY="$(envget JARVIS_AI_KEY)"
 [ -n "$KEY" ] || KEY="$(new_key)"
 if [ "$OS" = "Darwin" ]; then OLLAMA_URL="http://host.docker.internal:11434"; else OLLAMA_URL="http://ollama:11434"; fi
 [ "$VISION" = "-" ] && VISION="" || VISION="${VISION:-$MODEL}"     # Gemma 4 forstår også billeder

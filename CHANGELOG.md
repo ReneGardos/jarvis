@@ -1,5 +1,16 @@
 # Changelog
 
+## Egen AI-server i skyen – uden Terminal (app v146)
+
+Har du ikke en computer, der kan køre modellen? Nu kan en lejet server sætte sig selv op.
+
+- **Indstillinger → Egen AI-server → Opret sky-server:** Jarvis laver en hemmelig nøgle og en kort tekst. Du indsætter teksten i feltet "Cloud config", når du opretter serveren hos udbyderen (fx Hetzner), og skriver bagefter serverens IP-adresse i Jarvis. Færdig.
+- **`selfhost/cloud.sh`:** kører ved serverens første start – installerer Docker, henter Jarvis, finder IP'en og starter AI-serveren på `https://<ip>.sslip.io` med rigtigt HTTPS.
+- **Kopiér kode til anden enhed:** forbind telefon og computer til samme server uden at skrive noget.
+- Private IP-adresser afvises, og opstartsteksten kan kun indeholde en gyldig nøgle.
+
+Afprøvet: hele serveropsætningen med efterlignet Docker og rigtig adgangsvagt, guiden i browseren (tekst → IP → forbundet → svar fra egen model) og 391 tests. **Ikke afprøvet:** en rigtig lejet server, certifikatet på sslip.io-adressen og den rigtige model. Serveren koster penge hos udbyderen, og uden grafikkort er svarene langsomme.
+
 ## Egen AI-server: din egen sprogmodel uden tokenloft (app v145)
 
 Jarvis kan nu bruge din egen sprogmodel (Gemma 4 via Ollama) på din Mac eller en server i stedet for gratis-AI'en med loft.

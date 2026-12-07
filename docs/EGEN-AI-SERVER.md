@@ -20,6 +20,25 @@ Install-scriptet vælger selv modellen ud fra maskinens hukommelse. Du kan vælg
 
 Den gratis AI (gpt-oss-120b) er en større model end dem, de fleste kan køre selv. Din egen model er derfor ikke altid lige så klog. Til gengæld har den intet loft og sender intet ud af huset.
 
+## Sky-server uden Terminal (hvis du ikke har en maskine, der kan klare det)
+
+Du lejer en server hos en udbyder, og den sætter sig selv op. Det eneste, du gør, er at indsætte én tekst.
+
+1. Åbn Jarvis → Mere → Indstillinger → **Egen AI-server** → **Opret sky-server**.
+2. Opret en konto hos fx [Hetzner Cloud](https://www.hetzner.com/cloud) og tryk **Add Server**: Ubuntu 24.04, mindst 16 GB RAM (helst 32 GB).
+3. Tryk **Kopiér teksten** i Jarvis, og indsæt den i feltet **Cloud config** (User data) hos udbyderen. Tryk Create.
+4. Skriv serverens **IP-adresse** i Jarvis og tryk **Forbind**. Første gang henter serveren modellen (10-30 minutter) – prøv igen, hvis den ikke svarer endnu.
+5. På dine andre enheder: tryk **Kopiér kode til anden enhed**, og indsæt koden under Egen AI-server dér.
+
+Det, der sker på serveren (`selfhost/cloud.sh`): Docker installeres, Jarvis hentes til `/opt/jarvis`, og AI-serveren startes på `https://<ip-med-bindestreger>.sslip.io` med et rigtigt HTTPS-certifikat. Nøglen laves i appen og står i teksten, du indsætter. Log: `/var/log/jarvis-ai.log`.
+
+**Pris og fart – det skal du vide, før du lejer:**
+
+- En server **uden grafikkort** er den billige løsning, men svarene er langsomme (ofte 20-60 sekunder), og modellen er den lille `gemma4:e4b`.
+- En server **med grafikkort** svarer hurtigt og kan køre en større model, men koster meget mere. Den oprettes ikke via "Cloud config" hos Hetzner (dedikeret server): log ind på den og kør `curl -fsSL https://raw.githubusercontent.com/ReneGardos/jarvis/main/selfhost/cloud.sh | JARVIS_AI_KEY=<nøglen fra Jarvis> bash`.
+- Serveren koster det samme, uanset hvor meget du bruger den. Slet den hos udbyderen, hvis du ikke vil betale længere.
+- Vil du bare undgå loftet billigst muligt, er betaling pr. forbrug hos AI-udbyderen (fx Groq) som regel langt billigere end en lejet server – men så er det ikke din egen model.
+
 ## Opsætning på din Mac (anbefalet start)
 
 1. **Installér** (én gang):
