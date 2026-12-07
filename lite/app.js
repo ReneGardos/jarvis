@@ -67,6 +67,8 @@ import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt, guidedLabel } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
+import { ARTIFACT_RULE, addVersion, compactArtifacts, latestArtifactCtx, priorVersions, showVersion, wantsArtifact } from "./artifacts.js";
+import { autoOpenLatest, closeArtifact, decorateBubble, decorateLive, syncPanel, wireChatArtifacts } from "./artifacts-ui.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
 import { closeStudio, endStream, initStudio, isStreaming, openStudio, streamStudio } from "./studio.js";
 import { partialPage } from "./blocks.js";
@@ -107,6 +109,7 @@ export function go(t) {
   view().innerHTML = "";
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
+  if (t !== "chat") { try { closeArtifact(); } catch {} }
   try {
     const r = RENDER[t]();
     if (r && typeof r.catch === "function") r.catch((e) => pageError(t, e));
@@ -522,7 +525,9 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   save("conversations");
   const status = (s) => { bot.status = s; onStatus?.(s); };
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
-  const small = !image && !files?.length && !research && isSmallTalk(text, history);
+  // Artefakter (sider/apps/SVG/diagrammer i et live-panel): "gør den grøn" er kort, men er IKKE småsnak, når der lige er bygget noget
+  const art = !voice && wantsArtifact(text, history);
+  const small = !image && !files?.length && !research && !art && isSmallTalk(text, history);
   const docs = small ? [] : convDocs(conv), ask = String(text || "").trim() || (files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
   if (research || AGENTS[agent]?.research) {
@@ -547,11 +552,14 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
-  const max_tokens = Math.max(helpIntent ? 2400 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
+  // Artefakter: hele sider/apps/SVG/diagrammer vises live i et panel – reglen sendes kun med, når der bedes om noget at bygge
+  const artCtx = small ? "" : latestArtifactCtx(history, text, { force: art });
+  extra = [extra, art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  const max_tokens = Math.max(helpIntent ? 2400 : 0, art ? 4096 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
-  const { messages, sources } = buildContext(agent, files?.length && !String(text || "").trim() ? "" : askFull, history, extra);
+  const hist = history.map((h) => (h.role === "assistant" ? { ...h, content: compactArtifacts(h.content) } : h));
+  const { messages, sources } = buildContext(agent, files?.length && !String(text || "").trim() ? "" : askFull, hist, extra);
   if (messages[messages.length - 1].content !== askFull) messages[messages.length - 1].content = askFull;
   if (docs.length) {
     // Korte dokumenter sendes helt; lange: begyndelsen + de dele, der passer til spørgsmålet
@@ -698,6 +706,7 @@ function renderChat() {
       <input type="file" id="imgIn" accept="image/*,application/pdf,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.doc,.xls,.ppt,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
     </form>`;
   const chat = $("#chat");
+  try { syncPanel(conv); wireChatArtifacts(chat, () => conv); } catch (e) { console.warn("artefakt:", e); }
   if ($("#brief")) { briefDone = true; $("#briefX").onclick = () => $("#brief")?.remove(); }
 
   // ---- Rulning: følg kun med, når man allerede er nede i bunden (så man kan læse i ro under streaming) ----
@@ -891,6 +900,7 @@ function renderChat() {
     if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
     if (c) c.innerHTML = text ? md(hidePartialTable(stripActions(hideForslag(text)).replace(/```json[\s\S]*$/, "")))
       + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
+    if (c && text) { try { decorateLive(c, text); } catch (e) { console.warn("artefakt:", e); } }
     const st = el.querySelector(".status");
     if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
     if (bot.think) {
@@ -1008,6 +1018,7 @@ function renderChat() {
       draw(); pinQuestion();                  // nu findes svar-boblen – læg spørgsmålet øverst
       await p;
     });
+    try { autoOpenLatest(conv); } catch (e) { console.warn("artefakt:", e); }
   }
 
   // Handlinger fra svar-boblerne (prøv igen, fortsæt, ny version, forslag, redigér)
@@ -1017,10 +1028,16 @@ function renderChat() {
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (act === "retry" || act === "regen") {
       const prev = conv.messages[i - 1]; if (prev?.role !== "user") return;
+      // "Nyt svar" gemmer det gamle svar som en version (‹ 1/2 ›) – som hos Claude. "Prøv igen" efter en fejl gør ikke.
+      const prior = act === "regen" ? priorVersions(m) : (m?.versions?.length ? priorVersions(m).filter((v) => !v.error) : []);
       conv.messages.splice(i - 1, 2); save("conversations"); draw();
-      submit(prev.content, { image: prev.image || null, files: prev.files || [] });
+      submit(prev.content, { image: prev.image || null, files: prev.files || [] }).then(() => {
+        const b = conv.messages.at(-1);
+        if (prior.length && b?.role === "assistant" && b !== m) { addVersion(b, prior); save("conversations"); draw(); }
+      });
     }
-    if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; });
+    if (act === "version" && m?.versions) { showVersion(m, e.detail.k); save("conversations"); draw(); }
+    if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; }).then(() => { try { autoOpenLatest(conv); } catch {} });
     if (act === "follow") submit(e.detail.text);
   });
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
@@ -1173,6 +1190,8 @@ function bubble(m, i, conv) {
   const agentKey = m.agent || conv.agent;
   const cut = !live && (m.finish === "length" || m.stopped) && m.content && !m.error;
   el.className = "msg bot" + (live ? " live streaming" : "") + (m.error ? " has-error" : "");
+  el.dataset.i = i;
+  const nv = !live && Array.isArray(m.versions) && m.versions.length > 1 ? m.versions.length : 0, vi = Math.min(m.vi ?? nv - 1, nv - 1);
   el.innerHTML = `<div class="msg-head"><span class="av">${ic(AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(AGENTS[agentKey]?.name || "Jarvis")}</b>
       <span class="muted">${[m.instant ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
     ${m.think ? thinkHTML(m, live) : ""}
@@ -1185,6 +1204,7 @@ function bubble(m, i, conv) {
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
     ${!live && m.content && m.sources?.length ? `<div class="srcs">${uniqSources(m.sources).slice(0, 6).map((s, k) => { const t = esc(String(s.title || s.source || "Kilde").split(" – ")[0].slice(0, 48)); return isUrl(s.source) ? `<a class="src" href="${esc(s.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${t}</a>` : `<span class="src"><b>${k + 1}</b>${t}</span>`; }).join("")}</div>` : ""}
     ${!live && m.content ? `<div class="meta">
+      ${nv ? `<span class="vnav" role="group" aria-label="Svarversioner"><button data-vk="${vi - 1}" type="button" aria-label="Forrige svar" ${vi <= 0 ? "disabled" : ""}>‹</button><span>${vi + 1}/${nv}</span><button data-vk="${vi + 1}" type="button" aria-label="Næste svar" ${vi >= nv - 1 ? "disabled" : ""}>›</button></span>` : ""}
       <button data-copy type="button" title="Kopiér" aria-label="Kopiér">${ic("copy", 15)}</button>
       ${last && !m.instant ? `<button data-regen type="button" title="Nyt svar" aria-label="Nyt svar">${ic("refresh", 15)}</button>` : ""}
       <button data-speak type="button" title="Læs op" aria-label="Læs op">${ic("volume", 15)}</button>
@@ -1195,6 +1215,7 @@ function bubble(m, i, conv) {
       ${navigator.share ? `<button data-share type="button" title="Del svaret" aria-label="Del">${ic("send", 15)}<span>Del</span></button>` : ""}
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
+  if (!live && m.content) { try { decorateBubble(el, m, i, conv); } catch (e) { console.warn("artefakt:", e); } }
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());
@@ -1209,6 +1230,8 @@ function bubble(m, i, conv) {
     if (fu) fire(el, "follow", i, { text: fu.dataset.follow });
     if (e.target.closest("[data-retry]")) fire(el, "retry", i);
     if (e.target.closest("[data-regen]")) fire(el, "regen", i);
+    const vk = e.target.closest("[data-vk]");
+    if (vk && !vk.disabled) fire(el, "version", i, { k: +vk.dataset.vk });
     if (e.target.closest("[data-continue]")) fire(el, "continue", i);
     if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
     const gp = e.target.closest("[data-gopage]");
