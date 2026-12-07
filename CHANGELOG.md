@@ -8,6 +8,23 @@
 - **Kloak altid med:** nyt kloakforslag (separatsystem) ud fra de våde rum og grunden: spildevand med rensebrønd, skelbrønd og stik mod vejen, regnvand fra 4 tagbrønde til faskine eller vej. Ny fane **Tegning → Kloak** med kloakplan 1:100 (dimension, fald, længder, brøndliste), mængder og pris. Kommunens kloaktegning erstatter forslaget, når den er hentet.
 - Uden bygningsomrids placeres huset alligevel på grunden (matrikel og adressepunkt), så skel og afstande kommer med.
 - Sagsmappen (ZIP) har nu også kloakplan og detaljerne 1:20.
+## Lead-maskinen: find kunder, score dem og skriv korte udkast (app v169)
+
+- **Find kunder:** "find 6 tømrere i Viborg" søger, slår firmaerne op i CVR og giver hver en score 0-10 med begrundelse.
+- **Udkast under 75 ord** i din egen skrivestil – uden opdigtede fakta. Opfølgning efter 5 dage uden svar.
+- **Du sender selv:** ét firma ad gangen, kun efter Udfør og et ja. Ingen masseudsendelse.
+- **Reklamebeskyttede firmaer** (CVR) markeres og kan ikke få en mail fra Jarvis.
+- Overblik: nye, udkast, sendt, svar, møder og svarprocent.
+
+## Trader-pakken: scan, tidsmaskine, risiko, kursalarmer og papirhandel (app v168)
+
+- **Scan** overvågningslisten for udbrud over 20-dages toppen og oversolgte papirer – med forslag til stop og mål.
+- **Tidsmaskinen:** afspiller en handel 10.000 gange ud fra papirets egne dagsudsving og viser, hvor tit den rammer mål, stop eller ingen af delene.
+- **Risiko:** hvor mange stk. du højst kan købe, når du vil risikere fx 1 % af kontoen (loft på 25 % i én position).
+- **Kursalarmer** (tjekkes, når du beder om scan eller "tjek alarmer") og **papirkonto** med 100.000 i legepenge.
+- Jarvis lægger aldrig rigtige ordrer. Alt regnes på enheden ud fra dagskurser. Ikke rådgivning.
+
+
 
 ## Adresser i chatten virker bedre (app v167)
 
