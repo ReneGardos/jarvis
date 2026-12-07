@@ -1,5 +1,10 @@
 # Changelog
 
+## Arkivknappen er nemmere at finde (app v159)
+
+- "🤖 Hent og læs tegningerne automatisk" står nu øverst i arkivkortet i Ejendomsmappen; den manuelle vej er foldet ind under "Eller hent dem selv".
+- Sagskortet i chatten har sin egen knap "🤖 Hent tegninger fra arkivet".
+
 ## 6.3.4 – Forbindelser kan ikke overses (app v157)
 
 - René: "Kan ikke se det". Kortet lå i Indstillinger, men serveren fik aldrig et kald fra det. Telefonen kørte sandsynligvis en ældre version, eller René kiggede under en anden "Indstillinger" (agenternes ⚙ eller Konto).
