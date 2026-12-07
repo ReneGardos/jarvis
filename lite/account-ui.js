@@ -83,6 +83,7 @@ async function signedIn(u) {
       </div>
       <div class="muted" style="font-size:12px;margin-top:8px">Server: ${esc(acc.backendUrl())}</div>
     </div>
+    <div id="accConn"></div>
     <div class="card sync-card" id="accSync"></div>
     <div class="card" id="accPush"><div class="muted">Henter…</div></div>
     <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button>
@@ -110,6 +111,7 @@ async function signedIn(u) {
   };
   $("#accOut").onclick = async () => { await acc.logout(); toast("Logget ud"); renderAccount(host, { go: nav }); };
   $("#toAgents").onclick = () => nav("agents");
+  import("./connections-ui.js").then((C) => { const slot = $("#accConn"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go: nav }); }).catch(() => {});
   $("#accExport").onclick = async (e) => {
     e.target.disabled = true;
     try {

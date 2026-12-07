@@ -29,7 +29,8 @@ HELPER = "/home/user/jarvis_pc.py"
 RISKY = re.compile(r"\b(køb|kob|betal|bestil|gennemfør|bekræft|tilmeld|opret konto|send|slet|fjern|afmeld|opsig|accepter|godkend|indsend|"
                    r"buy|pay|purchase|order|checkout|place order|confirm|subscribe|sign up|register|submit|delete|remove|unsubscribe|transfer|book)\b", re.I)
 SENSITIVE = re.compile(r"password|passwd|kodeord|adgangskode|cc-|card|kort(nummer)?|cvc|cvv|iban|kontonummer|cpr|mitid", re.I)
-ACTIONS = {"goto", "click", "type", "press", "scroll", "back", "wait", "done", "ask", "run"}
+ACTIONS = {"goto", "click", "type", "press", "scroll", "back", "wait", "done", "ask", "run", "hent"}
+ARKIV_DIR = "/home/user/arkiv"
 
 
 class SetupNeeded(RuntimeError):
@@ -80,6 +81,18 @@ with sync_playwright() as p:
             pg.mouse.wheel(0, -700 if cmd.get("op") else 700)
         elif a == "back":
             pg.go_back(timeout=15000)
+        elif a == "hent":
+            # Hent en fil (PDF/billede) med browserens egne cookies og gem den – til byggesagsarkiver o.l.
+            import os, time as _t
+            os.makedirs("/home/user/arkiv", exist_ok=True)
+            r = ctx.request.get(cmd["url"], timeout=90000)
+            ct = (r.headers.get("content-type") or "").lower(); body = r.body()
+            ext = "pdf" if ("pdf" in ct or body[:4] == b"%PDF") else "jpg" if "jpeg" in ct else "png" if "png" in ct else "tif" if "tif" in ct else "bin"
+            path = "/home/user/arkiv/%d.%s" % (int(_t.time() * 1000), ext)
+            if r.ok and len(body) > 500 and ext != "bin":
+                open(path, "wb").write(body); out["fil"] = path; out["bytes"] = len(body)
+            else:
+                out = {"ok": False, "fejl": "Filen kunne ikke hentes (%s, %s, %d bytes)" % (r.status, ct[:40], len(body))}
         if a not in ("snapshot", None):
             pg.wait_for_timeout(1500)
     except Exception as e:
@@ -136,7 +149,7 @@ def assess(a: dict, snap: dict) -> tuple[str, str]:
         if RISKY.search(label):
             return "approve", f"Jarvis vil trykke på »{el.get('text') or el.get('meta')}« på {(snap or {}).get('titel') or (snap or {}).get('url', '')}"
         return "ok", ""
-    if h == "goto":
+    if h in ("goto", "hent"):
         if not re.match(r"^https?://[^\s/]+\.[^\s]+", str(a.get("url") or "")):
             return "deny", "Ugyldig adresse"
         return "ok", ""
@@ -159,7 +172,8 @@ Du får sidens adresse, titel, tekst og en liste over klikbare elementer med num
  "svar":"(ved done: resultatet til brugeren på dansk, med de konkrete fund/tal/links)","spoergsmaal":"(ved ask: hvad du mangler)"}
 Regler: Brug én handling ad gangen. Søg via https://duckduckgo.com/?q=… når du ikke kender adressen. Accepter/afvis cookie-bannere med det
 mindst tilladende valg. Skriv aldrig adgangskoder, kortdata, CPR eller MitID – brug "ask" og bed brugeren tage over i live-visningen.
-Køb, betal, send, slet og tilmeld kræver brugerens ja (systemet spørger selv). Stop med "done", så snart opgaven er løst."""
+Køb, betal, send, slet og tilmeld kræver brugerens ja (systemet spørger selv). Stop med "done", så snart opgaven er løst.
+Skal du hente et dokument (PDF, tegning), så brug "hent" med dokumentets url (fra elementets → link) – det gemmes i maskinen."""
 
 
 def agent_messages(goal: str, history: list[dict], snap: dict) -> list[dict]:
@@ -181,6 +195,8 @@ def describe(a: dict, snap: dict) -> str:
         return f"skriver »{str(a.get('tekst', ''))[:60]}« i {(el or {}).get('text') or (el or {}).get('meta') or 'feltet'}"
     if h == "press":
         return f"trykker {a.get('taste')}"
+    if h == "hent":
+        return f"henter filen {str(a.get('url', ''))[:90]}"
     if h == "run":
         return f"kører `{str(a.get('kommando', ''))[:80]}`"
     return {"scroll": "scroller", "back": "går tilbage", "wait": "venter"}.get(h, h or "")
@@ -301,6 +317,71 @@ async def _think(db, goal: str, history: list[dict], snap: dict) -> dict:
     from app.services.businessplan import ask_json
     raw = await ask_json(db, AGENT_PROMPT, agent_messages(goal, history, snap)[1]["content"], max_tokens=700)
     return normalize(raw)
+
+
+# ---------------- Byggesagsarkiv: find og hent tegninger ----------------
+ARKIV_GOAL = ("Find de godkendte tegninger for ejendommen {adresse} i kommunens digitale byggesagsarkiv{arkiv}. "
+              "Søg på adressen, åbn byggesagerne (nyeste opførelse/tilbygning først) og HENT med \"hent\" de dokumenter, der er "
+              "plantegninger, kloak-/afløbstegninger, situationsplaner, snit og facader (højst 8 filer). Spring breve og skemaer over. "
+              "Kræver arkivet login eller er sagerne lukkede, så stop med done og forklar det. Svar ved done med en kort liste over de hentede filer.")
+
+
+def arkiv_goal(adresse: str, kommune: str = "", url: str = "") -> str:
+    """Opgaven til agenten. Ren funktion."""
+    where = f" ({url})" if url else f" for {kommune} Kommune (Weblager, Filarkiv eller kommunens eget)" if kommune else ""
+    return ARKIV_GOAL.format(adresse=adresse.strip()[:200], arkiv=where)
+
+
+# Kører i maskinen: PDF'er og billeder i arkiv-mappen → JPEG-sider (bredde 1400), højst N sider og ca. 3,5 MB i alt.
+PAGES_CODE = r'''
+import base64, glob, io, json, os, sys
+mx = int(sys.argv[1]) if len(sys.argv) > 1 else 12
+out, total = [], 0
+try:
+    import fitz
+except ImportError:
+    os.system("pip install --quiet --disable-pip-version-check pymupdf >/dev/null 2>&1"); import fitz
+for path in sorted(glob.glob("/home/user/arkiv/*")):
+    try:
+        doc = fitz.open(path)
+    except Exception:
+        continue
+    for i, page in enumerate(doc):
+        if len(out) >= mx or total > 3_500_000:
+            break
+        z = 1400 / max(page.rect.width, 1)
+        pix = page.get_pixmap(matrix=fitz.Matrix(z, z), colorspace=fitz.csRGB)
+        try:
+            jpg = pix.tobytes("jpeg", jpg_quality=72)
+        except TypeError:
+            jpg = pix.tobytes("jpeg")
+        total += len(jpg)
+        out.append({"fil": os.path.basename(path), "side": i + 1, "af": doc.page_count, "w": pix.width, "h": pix.height, "url": "data:image/jpeg;base64," + base64.b64encode(jpg).decode()})
+print(json.dumps(out))
+'''
+
+
+def _pages(box, mx: int = 12) -> list[dict]:
+    box.files.write("/home/user/jarvis_pages.py", PAGES_CODE)
+    try:
+        r = box.commands.run(f"python3 /home/user/jarvis_pages.py {int(mx)}", timeout=180)
+        return json.loads((r.stdout or "[]").strip().splitlines()[-1] or "[]")
+    except Exception:  # noqa: BLE001
+        return []
+
+
+async def arkiv(db, user_id: int, *, adresse: str = "", kommune: str = "", url: str = "", godkend: bool | None = None, fortsaet: bool = False) -> dict:
+    """Agenten finder byggesagen og henter tegningerne; når den er færdig, returneres siderne som billeder til appen."""
+    if not fortsaet:
+        res = await run(db, user_id, opgave=arkiv_goal(adresse, kommune, url), ny=True)
+    else:
+        res = await run(db, user_id, godkend=godkend)
+    if res.get("status") == "faerdig":
+        key = await _api_key(db)
+        st = await _load(db, user_id)
+        box = await asyncio.to_thread(_connect, key, st["sandbox_id"])
+        res["sider"] = await asyncio.to_thread(_pages, box, 12)
+    return res
 
 
 # ---------------- Offentlige funktioner ----------------

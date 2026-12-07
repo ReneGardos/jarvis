@@ -66,3 +66,30 @@ if (typeof document !== "undefined") {
     }
   });
 }
+
+/** Hvilken version kører telefonen? (navnet på service workerens cache, fx jarvis-lite-v154) + knap til at hente den nyeste. */
+export function versionHTML() {
+  return `<p class="muted conn-ver" style="font-size:12px;margin:6px 2px 14px">App-version: <b data-appver>…</b>
+    <button class="btn ghost sm" type="button" data-update style="margin-left:6px">Søg efter ny version</button></p>`;
+}
+export async function appVersion() {
+  try {
+    const ks = (await caches.keys()).filter((k) => /^jarvis-lite-v\d+$/.test(k)).map((k) => +k.split("-v")[1]);
+    return ks.length ? Math.max(...ks) : null;
+  } catch { return null; }
+}
+export function wireVersion(root) {
+  const el = root?.querySelector("[data-appver]");
+  if (el) appVersion().then((v) => { el.textContent = v ? "v" + v : "ukendt"; });
+  const b = root?.querySelector("[data-update]");
+  if (b) b.onclick = async () => {
+    b.disabled = true; b.textContent = "Søger…";
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.();
+      await reg?.update?.();
+      if (reg?.waiting || reg?.installing) { toast("Ny version hentes – appen genstarter"); setTimeout(() => location.reload(), 1500); return; }
+      toast("Du har den nyeste version");
+    } catch { toast("Kunne ikke søge – genindlæs siden"); }
+    b.disabled = false; b.textContent = "Søg efter ny version";
+  };
+}
