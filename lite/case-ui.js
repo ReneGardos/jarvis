@@ -2,6 +2,7 @@
 // arkivtegninger (plan + kloak) → huset som det er → ændringer → sagsmappe (projekt, ansøgning eller tilbud) som ZIP.
 import { esc, generate, aiReady, save, state, toast } from "./core.js";
 import { api } from "./account.js";
+import { traceFromAerial } from "./aerial.js";
 import { houseFromDossier, addExtension } from "./ejendom.js";
 import { thumbSVG } from "./cad-projects.js";
 import { PURPOSES, downloadZip, caseFacts, reportHTML } from "./case-folder.js";
@@ -100,7 +101,7 @@ function pagesHTML() {
 }
 function kloakSummary(kl) {
   const L = sewerLengths(kl);
-  return `<b>Kloak lagt ind ✓</b> ${Object.entries(L).map(([t, v]) => `<span class="cs-pipe" style="--c:${SEWER_STYLE[t]?.c}">${SEWER_STYLE[t]?.navn || t} ${dk(v)} m</span>`).join("")}${(kl.broende || []).length ? ` · ${kl.broende.length} brønde (${[...new Set(kl.broende.map((b) => WELL_NAME[b.type] || b.type))].join(", ")})` : ""}<small class="muted">Vises på situationsplanen, i planen og under huset i hologrammet.</small>`;
+  return `<b>${kl.forslag ? "Kloakforslag (separatsystem)" : "Kloak fra kommunens tegning ✓"}</b> ${Object.entries(L).map(([t, v]) => `<span class="cs-pipe" style="--c:${SEWER_STYLE[t]?.c}">${SEWER_STYLE[t]?.navn || t} ${dk(v)} m</span>`).join("")}${(kl.broende || []).length ? ` · ${kl.broende.length} brønde (${[...new Set(kl.broende.map((b) => WELL_NAME[b.type] || b.type))].join(", ")})` : ""}<small class="muted">Vises på situationsplanen, i planen og under huset i hologrammet.</small>`;
 }
 
 export function wireArchive(root, d, { onModel } = {}) {
@@ -241,7 +242,7 @@ export function caseCardHTML(card) {
   const d = card.adresse && sameAddr(state.settings.ejendom?.last?.adresse?.adresse, card.adresse) ? state.settings.ejendom.last : null;
   const m = d ? modelFor(d, { create: false }) : null;
   if (card.status !== "done") {
-    return `<div class="cc"><div class="cc-head"><span class="cc-orb" aria-hidden="true"></span><div><b>${esc(card.adresse)}</b><small>${card.err ? "Kunne ikke hente alt" : "Henter alt om ejendommen …"}</small></div></div>
+    return `<div class="cc"><div class="cc-head"><span class="cc-orb" aria-hidden="true"></span><div><b>${esc(card.adresse)}</b><small>${card.err ? "Kunne ikke hente alt" : esc(card.stepText || "Henter alt om ejendommen …")}</small></div></div>
       <ol class="cc-steps">${["Adresse og kort", "Matrikel og BBR", "Lokalplan og byggeret", "Jord, støj og forurening", "Bygningsomrids og luftfoto", "Salg og dokumenter", "Tegner huset"].map((s, i) => `<li class="${(card.steps || 0) > i ? "done" : (card.steps || 0) === i && !card.err ? "now" : ""}">${s}</li>`).join("")}</ol>
       ${card.err ? `<p class="cc-err">⚠️ ${esc(card.err)}</p><button class="btn sm" type="button" data-cc="retry">Prøv igen</button>` : ""}</div>`;
   }
@@ -251,8 +252,10 @@ export function caseCardHTML(card) {
       <small>${esc([d?.adresse?.kommune && d.adresse.kommune + " Kommune", d?.matrikel?.matrikelnr && "matr. " + d.matrikel.matrikelnr, d?.bygninger?.[0]?.opfoert && "opført " + d.bygninger[0].opfoert].filter(Boolean).join(" · "))}</small></div></div>
     ${f ? `<div class="cc-kpis"><div><span>Bebygget</span><b>${dk(f.bebygget_efter)} m²</b></div><div><span>Grund</span><b>${f.grund ? dk(f.grund, 0) + " m²" : "–"}</b></div><div><span>Byggeret ledig</span><b>${f.rest_m2 != null ? dk(f.rest_m2, 0) + " m²" : "–"}</b></div>${m?.annex ? `<div><span>Tilbygning</span><b>${dk(f.tilbygning)} m² · ${kr(f.guide.inklMoms)}</b></div>` : `<div><span>Skel</span><b>${f.skel_m != null ? dk(f.skel_m) + " m" : "–"}</b></div>`}</div>` : ""}
     ${flags.length ? `<ul class="cc-flags">${flags.map((x) => `<li class="${x.type}">${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
+    <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
+      const kl = m?.site?.kloak; return `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
     ${card.arkiv ? `<div class="cc-arkiv${card.arkiv.run ? " run" : card.arkiv.fejl ? " err" : " ok"}"><span>${card.arkiv.run ? "⏳" : card.arkiv.fejl ? "ℹ️" : "📄"}</span><span>${esc(card.arkiv.tekst)}${card.arkiv.live ? ` <a href="${esc(card.arkiv.live)}" target="_blank" rel="noopener">Se skycomputeren ↗</a>` : ""}</span></div>` : ""}
-    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
+    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
     <div class="cc-folder"><span>Sagsmappe:</span>${Object.entries(PURPOSES).map(([k, p]) => `<button type="button" class="cc-chip${k === card.purpose ? " on" : ""}" data-ccp="${k}">${esc(p.kort)}</button>`).join("")}<button class="btn sm" type="button" data-cc="zip">⬇ ZIP</button></div>
     <p class="cc-hint">Skriv fx <i>“lav en tilbygning på 25 m² mod syd”</i>, <i>“gør stuen 1 meter længere”</i> eller <i>“lav et tilbud til Hansen”</i> – så retter jeg sagen. ${esc(P.navn)} er valgt.</p></div>`;
 }
@@ -275,6 +278,7 @@ export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
     if (act === "retry") return rerun?.();
     if (act === "auto") { if (!d) return toast("Slå adressen op først"); return cardArchive(msg.card, d, () => { onChange?.(); paint(); }); }
     if (act === "cad") { state.settings.cadPane = "plan"; save("settings"); return goto("tegning"); }
+    if (act === "kloak") { state.settings.cadPane = "kloak"; save("settings"); return goto("tegning"); }
     if (act === "holo") { const m = modelFor(d); return import("./holo-cad.js").then((H) => H.openHologram({ model: m, edit: true, onChange: (x) => { setModel(x); paint(); } })); }
     if (act === "map" || act === "arch") { state.settings.boligMode = "mappe"; save("settings"); goto("bolig"); if (act === "arch") setTimeout(() => document.querySelector(".cs-arch")?.scrollIntoView({ behavior: "smooth", block: "start" }), 700); return; }
     if (act === "zip") {
@@ -294,6 +298,13 @@ export async function runCase(card, api, { onStep } = {}) {
     clearInterval(tick); card.steps = 6; onStep?.();
     const st = (state.settings.ejendom ||= {});
     st.adresse = d.adresse?.adresse || card.adresse; st.last = d; st.hist = [st.adresse, ...(st.hist || []).filter((x) => x.toLowerCase() !== st.adresse.toLowerCase())].slice(0, 6);
+    // Intet bygningsomrids på kortet → AI'en tegner det ud fra luftfotoet (vision-model)
+    if (!d.fodaftryk?.hus && !(d.omrids_manuelt?.length >= 3) && aiReady()) {
+      card.stepText = "Tegner husets omrids fra luftfotoet …"; onStep?.();
+      try { await traceFromAerial(d, { api, generate }); card.omrids = "AI-luftfoto"; }
+      catch (e) { card.omrids = "gæt"; card.omridsErr = e.message; }
+      card.stepText = null;
+    } else card.omrids = d.omrids_manuelt?.length >= 3 ? (d.omrids_kilde || "manuelt") : d.fodaftryk?.hus ? "kort" : "gæt";
     let { model } = houseFromDossier(d);
     if (card.annex) model = annexFromIntent(model, card.annex).model;
     state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.casePurpose = card.purpose; save("settings");
