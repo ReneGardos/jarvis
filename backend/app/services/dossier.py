@@ -25,6 +25,10 @@ GEUS = "https://kort.vd.dk/server/rest/services/Grunddata/Jordartskort_GEUS/MapS
 STOEJ = "https://wfs2-miljoegis.mim.dk/stoej/ows"
 DKJORD = "https://jord.miljoeportal.dk/geo/wfs"
 BOLIGSIDEN = "https://api.boligsiden.dk"
+OVERPASS = "https://overpass-api.de/api/interpreter"
+ESRI_EXPORT = "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/export"
+BYG_TYPE = {"garage": "Garage", "carport": "Carport", "shed": "Udhus", "greenhouse": "Drivhus", "hut": "Udhus", "garages": "Garage", "roof": "Overdækning",
+            "house": "Hus", "detached": "Hus", "residential": "Bolig", "semidetached_house": "Dobbelthus", "terrace": "Rækkehus", "apartments": "Etagebolig", "farm": "Stuehus", "barn": "Lade"}
 STOEJ_LAYERS = [("stoej:b1_dk_aggroad_lden1_5_test", "Vejstøj i byer"), ("stoej:a1_mroad_lden_1_5", "Større veje")]
 NOISE_IN_TO_DB = {1: 55, 2: 60, 3: 65, 4: 70, 5: 75}
 
@@ -323,6 +327,62 @@ def summarize(d: dict) -> list[dict]:
     return out
 
 
+def point_in_poly(x: float, y: float, ring: list[list[float]]) -> bool:
+    inside = False
+    for i in range(len(ring)):
+        (x1, y1), (x2, y2) = ring[i][:2], ring[(i + 1) % len(ring)][:2]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / ((y2 - y1) or 1e-12) + x1:
+            inside = not inside
+    return inside
+
+
+def centroid(ring: list[list[float]]) -> tuple[float, float]:
+    return sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+
+
+def parse_overpass(body: Any, to_utm) -> list[dict]:
+    """Overpass "out geom" → bygningspolygoner i UTM32 (ydre ring, uden lukkepunkt). to_utm(lat, lon) → (x, y). Ren funktion."""
+    out = []
+    for el in (body or {}).get("elements") or []:
+        geom = el.get("geometry") or []
+        if el.get("type") != "way" or len(geom) < 4:
+            continue
+        ring = [list(to_utm(g["lat"], g["lon"])) for g in geom]
+        if ring[0] == ring[-1]:
+            ring = ring[:-1]
+        if len(ring) < 3:
+            continue
+        tags = el.get("tags") or {}
+        out.append({"id": el.get("id"), "ring": [[round(x, 2), round(y, 2)] for x, y in ring], "areal": round(polygon_area(ring), 1),
+                    "osm_type": tags.get("building") or "yes", "etager": _num(tags.get("building:levels")), "tagform": tags.get("roof:shape")})
+    return out
+
+
+def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[float]] | None, bbr: list[dict]) -> dict:
+    """Hvilken bygning er huset, og hvilke er udhuse på samme grund? Matcher udhuse med BBR (garage/carport/udhus) på areal. Ren funktion."""
+    if not blds:
+        return {"hus": None, "udhuse": []}
+    def dist(b):
+        cx, cy = centroid(b["ring"])
+        return 0 if point_in_poly(x, y, b["ring"]) else ((cx - x) ** 2 + (cy - y) ** 2) ** 0.5
+    on = [b for b in blds if grund and point_in_poly(*centroid(b["ring"]), grund)] if grund else [b for b in blds if dist(b) < 45]
+    if not on:
+        on = [min(blds, key=dist)]
+    # Huset: bygningen der indeholder adressepunktet, ellers den største boligbygning tæt på
+    hus = next((b for b in on if point_in_poly(x, y, b["ring"])), None) or max(on, key=lambda b: b["areal"] - dist(b) * 3)
+    rest = [b for b in on if b is not hus]
+    small = [b for b in (bbr or []) if str(b.get("anvendelse_kode") or "").startswith(("9", "585"))]
+    udhuse = []
+    for b in sorted(rest, key=lambda b: -b["areal"]):
+        typ = BYG_TYPE.get(b["osm_type"])
+        if small:
+            best = min(small, key=lambda s: abs((s.get("bebygget_m2") or 0) - b["areal"]))
+            if abs((best.get("bebygget_m2") or 0) - b["areal"]) < max(8, b["areal"] * 0.35):
+                typ = best["anvendelse"]; small.remove(best)
+        udhuse.append({**b, "type": typ or ("Udhus" if b["areal"] < 25 else "Garage/udhus" if b["areal"] < 60 else "Bygning")})
+    return {"hus": {**hus, "type": BYG_TYPE.get(hus["osm_type"], "Hus")}, "udhuse": udhuse[:8]}
+
+
 # ---------------- hentning ----------------
 async def _get(client, url: str, params: dict | None = None) -> Any:
     r = await client.get(url, params=params, headers={"User-Agent": UA, "Accept": "application/json"})
@@ -395,6 +455,34 @@ async def matrikel_bbr(db, x: float, y: float) -> dict:
     return {"matrikel": mat, "bygninger": byg}
 
 
+async def footprints(client, lat: float, lon: float) -> list[dict]:
+    """Bygningsomrids fra OpenStreetMap (i Danmark for det meste importeret fra GeoDanmark) inden for 90 m."""
+    from app.services import property as P
+    q = f"[out:json][timeout:20];way[building](around:90,{lat:.6f},{lon:.6f});out tags geom;"
+    r = await client.post(OVERPASS, data={"data": q}, headers={"User-Agent": UA})
+    r.raise_for_status()
+    return parse_overpass(r.json(), P.wgs84_to_utm32)
+
+
+def aerial_bbox(x: float, y: float, r: float = 40) -> list[float]:
+    return [round(x - r, 2), round(y - r, 2), round(x + r, 2), round(y + r, 2)]
+
+
+async def aerial(x: float, y: float, r: float = 40, size: int = 768) -> dict:
+    """Luftfoto (ortofoto) over grunden i UTM32, så bygningsomrids kan lægges præcist ovenpå. Returnerer data-URL og bbox."""
+    import base64
+    import httpx
+    bb = aerial_bbox(x, y, r)
+    params = {"bbox": ",".join(map(str, bb)), "bboxSR": "25832", "imageSR": "25832", "size": f"{size},{size}", "format": "jpg", "f": "image"}
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
+        res = await c.get(ESRI_EXPORT, params=params, headers={"User-Agent": UA})
+        res.raise_for_status()
+        if not res.headers.get("content-type", "").startswith("image"):
+            raise RuntimeError("Luftfoto-tjenesten svarede ikke med et billede")
+    return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(res.content).decode(),
+            "kilde": "Luftfoto: Esri World Imagery (Maxar, Earthstar Geographics, SDFI)"}
+
+
 async def boligsiden(client, adr: dict) -> dict:
     """Bedste forsøg: adressens egen side (handler, evt. annonce) og annoncer/handler i postnummeret."""
     out = {"adresse": None, "handler": [], "annoncer": [], "marked": {}}
@@ -431,7 +519,8 @@ async def dossier(db, adresse: str) -> dict:
     x, y = P.wgs84_to_utm32(g["lat"], g["lon"])
     fejl: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
-        tasks = {"plan": P.plan_at(g["lat"], g["lon"]), "geo": geo_at(c, g["lat"], g["lon"], x, y), "mat": matrikel_bbr(db, x, y), "salg": boligsiden(c, g)}
+        tasks = {"plan": P.plan_at(g["lat"], g["lon"]), "geo": geo_at(c, g["lat"], g["lon"], x, y), "mat": matrikel_bbr(db, x, y), "salg": boligsiden(c, g),
+                 "byg": footprints(c, g["lat"], g["lon"])}
         res = dict(zip(tasks, await asyncio.gather(*tasks.values(), return_exceptions=True)))
     for k, v in res.items():
         if isinstance(v, Exception):
@@ -440,15 +529,16 @@ async def dossier(db, adresse: str) -> dict:
     mb = {"matrikel": None, "bygninger": []} if isinstance(res["mat"], Exception) else res["mat"]
     salg = {} if isinstance(res["salg"], Exception) else res["salg"]
     mat, byg = mb["matrikel"], mb["bygninger"]
+    fp = classify_footprints([] if isinstance(res["byg"], Exception) else res["byg"], x, y, (mat or {}).get("omrids"), byg)
     grund = (mat or {}).get("grundareal") or ((salg.get("adresse") or {}).get("grundareal"))
     # Etageareal til bebyggelsesprocenten: beboelse og erhverv (garager, carporte og udhuse under 50 m² tæller ikke med)
     eksist = sum((b.get("samlet_m2") or b.get("bolig_m2") or b.get("bebygget_m2") or 0) for b in byg if not str(b.get("anvendelse_kode") or "").startswith("9")) \
         or ((salg.get("adresse") or {}).get("boligareal"))
     d = {
         "adresse": {**g, "x": x, "y": y}, "plan": plan, "byggeret": P.build_right(plan or {}, grund, eksist),
-        "matrikel": mat, "bygninger": byg, "geo": None if isinstance(res["geo"], Exception) else res["geo"], "salg": salg,
+        "matrikel": mat, "bygninger": byg, "fodaftryk": fp, "geo": None if isinstance(res["geo"], Exception) else res["geo"], "salg": salg,
         "dokumenter": documents(g, mat, plan, g.get("kommune") or ""), "fejl": fejl,
-        "kilder": ["OpenStreetMap (adresse)", "Plandata.dk", "Datafordeleren: Matriklen og BBR", "GEUS jordartskort", "Miljøstyrelsens støjkort", "Miljøportalen (jordforurening)", "Boligsiden (uofficiel)"],
+        "kilder": ["OpenStreetMap (adresse)", "Plandata.dk", "Datafordeleren: Matriklen og BBR", "GEUS jordartskort", "Miljøstyrelsens støjkort", "Miljøportalen (jordforurening)", "Boligsiden (uofficiel)", "OpenStreetMap/GeoDanmark (bygningsomrids)"],
         "hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     d["vurdering"] = summarize(d)

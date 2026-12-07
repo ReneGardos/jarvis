@@ -3,7 +3,7 @@
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
 import * as G from "./print3d-geo.js";
 import { mesh3d } from "./cad.js";
-import { annexModel, mainModel } from "./ejendom.js";
+import { roofGroups } from "./ejendom.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
 const MODES = [["relief", "Relief"], ["litho", "Lithophane"], ["silhuet", "Silhuet"], ["ai", "AI-model"], ["skabelon", "Skabeloner"], ["hus", "Hus fra Tegning"]];
@@ -94,8 +94,13 @@ async function make() {
     } else if (s.mode === "skabelon") { m = G.template(s.tpl, s.tplv[s.tpl] || {}); name = G.TEMPLATES[s.tpl].navn; }
     else {
       const cm = state.settings.cadModel; if (!cm?.walls?.length) throw new Error("Ingen tegning – lav et hus i Tegning først");
-      const parts = cm.annex ? [mainModel(cm), annexModel(cm)] : [cm];
-      m = G.merge(...parts.map((x) => G.houseMesh(mesh3d(x), { scale: s.scale || 100 }))); name = `hus-1-${s.scale || 100}`;
+      const k = s.scale || 100, roofs = roofGroups(cm);
+      // Vægge og gulv for hele huset + ét tag pr. bygningsdel + udhuse som klodser; bundplade under det hele
+      const parts = [G.houseMesh(mesh3d({ ...cm, roof: { type: "flat", overhang: 0 } }), { scale: k, groups: ["wall", "slab"], base: false }),
+        ...roofs.map((g) => G.houseMesh(mesh3d(g), { scale: k, groups: ["roof"], base: false }))];
+      for (const u of cm.site?.udhuse || []) { const xs = u.pts.map((p) => p[0] / k), ys = u.pts.map((p) => p[1] / k); parts.push(G.box(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), (/carport/i.test(u.type) ? 2300 : 2400) / k, [Math.min(...xs), Math.min(...ys), 2])); }
+      const all = G.merge(...parts), bb = G.bbox(all);
+      m = G.merge(all, G.box(bb.size[0] + 6, bb.size[1] + 6, 2, [bb.min[0] - 3, bb.min[1] - 3, 0])); name = `hus-1-${s.scale || 100}`;
     }
     cur = { mesh: G.placeOnBed(m), name };
     $("#p3Stl").disabled = false; msg.textContent = "";

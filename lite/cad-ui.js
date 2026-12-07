@@ -7,7 +7,7 @@ import { toGLTF } from "./cad-edit.js";
 import { applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, takeoff, thicknessOf } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
-import { addExtension, annexModel, buildGuide, mainModel, removeExtension } from "./ejendom.js";
+import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
 import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
 const THREE_URL = "https://esm.sh/three@0.160.0";
@@ -731,7 +731,7 @@ async function draw3d(m) {
   } else addMesh(geomFrom(facesToPos(meshExt, "wall")), mat(facade, { roughness: 0.95 }));
   if (int.length) addMesh(geomFrom(facesToPos(mesh3d({ ...m, walls: int, slab: false }), "wall")), mat(MAT.int));
   // Sokkel og gulve pr. rum
-  for (const part of m.annex ? [mainModel(m), annexModel(m)] : [m]) {
+  for (const part of m.annex || m.roofParts ? roofGroups(m) : [m]) {
     const pb = bounds({ walls: part.walls.filter((w) => w.type !== "int") }), t2 = (ext[0]?.thickness || 300) / 2, w0 = pb.w + 2 * t2 + 40, d0 = pb.d + 2 * t2 + 40;
     const sok = new THREE.Mesh(new THREE.BoxGeometry(w0, 260, d0), mat(0x7b7d80, { roughness: 1 })); sok.position.set((pb.minX + pb.maxX) / 2, -140, -(pb.minY + pb.maxY) / 2); sok.receiveShadow = true; scene.add(sok); }
   try {
@@ -753,7 +753,7 @@ async function draw3d(m) {
   // Tag med tykkelse – ét tag for huset og ét for en evt. tilbygning
   const roofParts = [], gpos = [];
   const tri = (a, c, d) => { for (const q of [a, c, d]) gpos.push(q[0], q[2], -q[1]); };
-  const roofModels = m.annex ? [mainModel(m), annexModel(m)].filter((x) => x?.walls?.length) : [m];
+  const roofModels = m.annex || m.roofParts ? roofGroups(m).filter((x) => x?.walls?.length) : [m];
   for (const rmod of roofModels) {
     const rext = rmod.walls.filter((w) => w.type !== "int"), me = rmod === m ? meshExt : mesh3d({ ...rmod, walls: rext });
     const rflat = !rmod.roof || rmod.roof.type === "flat", bR = bounds({ walls: rext });
@@ -812,6 +812,23 @@ async function draw3d(m) {
       box(fw, o.height, 110, frameM, ...at(o.width / 2 - fw / 2, sill + o.height / 2), ang);
       if (o.type !== "door" && sg) { const so = sg * (T / 2 + 30); box(o.width + 80, 30, 160, sillM, c[0] + g.nx * so, sill - 15, -(c[1] + g.ny * so), ang); }
     }
+  }
+  // Udhuse, garager og carporte fra luftfoto/kort – enkle klodser med fladt tag
+  for (const u of m.site?.udhuse || []) {
+    try {
+      const shape = new THREE.Shape(u.pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      const open = /carport|overdækning/i.test(u.type), hh = /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
+      const g = new THREE.ExtrudeGeometry(shape, { depth: open ? 150 : hh, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2);
+      const o = new THREE.Mesh(g, mat(open ? 0x6d6a66 : /drivhus/i.test(u.type) ? 0xbfe3ee : 0xa8a196, { roughness: 0.9, transparent: /drivhus/i.test(u.type), opacity: 0.6 }));
+      o.position.y = open ? hh - 150 : 0; o.castShadow = true; o.receiveShadow = true; scene.add(o);
+      if (open) for (const [x, y] of u.pts) { const post = new THREE.Mesh(new THREE.BoxGeometry(100, hh, 100), mat(0x6d6a66)); post.position.set(x, hh / 2, -y); scene.add(post); }
+    } catch {}
+  }
+  // Grundens skel som linje på terrænet
+  if (m.site?.grundPts?.length > 2) {
+    const g = new THREE.BufferGeometry().setFromPoints([...m.site.grundPts, m.site.grundPts[0]].map(([x, y]) => new THREE.Vector3(x, -140, -y)));
+    const ln = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xc0392b, dashSize: 600, gapSize: 300 })); ln.computeLineDistances(); scene.add(ln);
   }
   // Terræn
   const ground = new THREE.Mesh(new THREE.CircleGeometry(R * 6, 64), new THREE.MeshStandardMaterial({ color: MAT.ground, roughness: 1 }));

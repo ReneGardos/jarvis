@@ -1,6 +1,6 @@
 # Changelog
 
-## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v135)
+## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v136)
 
 Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:
 
@@ -15,6 +15,15 @@ Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan br
 - Billeder til andet (salgsopstilling, plantegning, "læs teksten") går den almindelige vej som før.
 
 Afprøvet i browser med en test-AI. Ikke afprøvet med den rigtige billed-AI eller på iPhone, så hvor god genkendelsen er, er ikke målt.
+
+## Luftfoto og husets rigtige form (app v135)
+
+- **Bygningsomrids fra kortet:** Ejendomsmappen henter husets og udhusenes præcise omrids (OpenStreetMap, i Danmark mest fra GeoDanmark). Huset er den bygning, adressen ligger i; garager, carporte og skure på grunden matches med BBR på areal.
+- **Luftfoto af grunden** (80 × 80 m) med huset (1), udhuse (2, 3 …) og skel tegnet ovenpå. Ny route `GET /api/property/luftfoto?x=&y=` (UTM32).
+- **AI-analyse af luftfotoet:** tagtype, hældning, rygningens retning og materiale, hvad hver bygning er, terrasse/pool/solceller/træer/indkørsel, fri have og hvilken side en tilbygning passer bedst på. Mangler omridset, tegner AI'en det – eller du trykker selv husets hjørner ind på billedet ("Tegn omrids").
+- **Byg huset bruger den rigtige form:** omridset rettes op (retvinklet, drejet så den lange facade ligger vandret), vægge sættes på vægmidte, L-, T- og U-huse deles i bygningsdele med skillevæg og dør, eget tag pr. del i 3D, rum i hovedhuset og fløjene, vinduer på alle facader. Udhuse og skel vises i planen og i 3D, AI'ens tag og bedste tilbygningsside bruges automatisk.
+- **3D-print af huset** har nu tag pr. bygningsdel og udhusene med.
+- Rettet: ydervæggenes lag vendte forkert i indadgående hjørner på L-formede huse.
 
 ## Holo-rum, hologram og håndstyring (app v133)
 

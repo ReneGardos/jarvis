@@ -35,3 +35,20 @@ def test_documents_and_summary():
                      "bygninger": [{"opfoert": 1965, "asbest": False, "braendsel": "Olie"}], "plan": {}, "salg": {"marked": {"median_kvm_pris": 21000, "antal": 30}}})
     txt = " ".join(x["tekst"] for x in v)
     assert "60 m²" in txt and "forurening" in txt and "63 dB" in txt and "olietank" in txt and "21.000" in txt
+
+
+def test_overpass_and_classify():
+    to_utm = lambda lat, lon: (lon * 1000, lat * 1000)   # noqa: E731 – simpel test-projektion
+    body = {"elements": [
+        {"type": "way", "id": 1, "tags": {"building": "house"}, "geometry": [{"lat": 0, "lon": 0}, {"lat": 0, "lon": 0.012}, {"lat": 0.008, "lon": 0.012}, {"lat": 0.008, "lon": 0}, {"lat": 0, "lon": 0}]},
+        {"type": "way", "id": 2, "tags": {"building": "yes"}, "geometry": [{"lat": 0.012, "lon": 0}, {"lat": 0.012, "lon": 0.006}, {"lat": 0.016, "lon": 0.006}, {"lat": 0.016, "lon": 0}, {"lat": 0.012, "lon": 0}]},
+        {"type": "way", "id": 3, "tags": {"building": "shed"}, "geometry": [{"lat": 0.2, "lon": 0.2}, {"lat": 0.2, "lon": 0.203}, {"lat": 0.203, "lon": 0.203}, {"lat": 0.2, "lon": 0.2}]},
+    ]}
+    b = D.parse_overpass(body, to_utm)
+    assert len(b) == 3 and b[0]["areal"] == 96 and len(b[0]["ring"]) == 4
+    grund = [[-5, -5], [20, -5], [20, 20], [-5, 20]]
+    fp = D.classify_footprints(b, 5, 4, grund, [{"anvendelse": "Garage", "anvendelse_kode": "910", "bebygget_m2": 22}])
+    assert fp["hus"]["id"] == 1 and fp["hus"]["type"] == "Hus"
+    assert [u["id"] for u in fp["udhuse"]] == [2] and fp["udhuse"][0]["type"] == "Garage"
+    assert D.point_in_poly(1, 1, grund) and not D.point_in_poly(30, 1, grund)
+    assert D.aerial_bbox(100, 200, 40) == [60, 160, 140, 240]
