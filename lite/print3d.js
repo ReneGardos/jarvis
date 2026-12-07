@@ -19,7 +19,7 @@ export function renderPrint3d(host) {
       <div id="p3Opts" style="margin-top:10px"></div>
       <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="p3Make" type="button">Byg model</button><button class="btn sub sm" id="p3Stl" type="button" disabled>⬇ STL</button><span id="p3Msg" class="muted" style="font-size:12.5px" aria-live="polite"></span></div>
     </div>
-    <div class="p3-view card"><div id="p3View" class="p3-canvas"><div class="empty">Modellen vises her.</div></div><div id="p3Stats" class="cad-kpi"></div></div>
+    <div class="p3-view card"><div id="p3View" class="p3-canvas empty-state"><div class="empty">🧊 Vælg en metode og tryk <b>Byg model</b> – modellen vises her.</div></div><div id="p3Stats" class="cad-kpi"></div></div>
     <input type="file" id="p3File" accept="image/*" capture="environment" hidden>
   </div>`;
   host.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { s.mode = b.dataset.m; save("settings"); host.querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); opts(); }));
@@ -32,14 +32,14 @@ export function renderPrint3d(host) {
 function opts() {
   const s = S(), box = $("#p3Opts"); if (!box) return;
   const num = (k, label, step = 1, min = 0, max = 1000) => `<label>${label}<input type="number" data-k="${k}" step="${step}" min="${min}" max="${max}" value="${s[k]}"></label>`;
-  const photo = `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sub sm" id="p3Pick" type="button">📷 Tag/vælg billede</button>${img ? `<img class="p3-thumb" src="${img.url}" alt="Valgt billede">` : `<span class="muted" style="font-size:12px">Intet billede valgt</span>`}</div>`;
+  const photo = `<button class="p3-drop${img ? " has" : ""}" id="p3Pick" type="button">${img ? `<img class="p3-thumb" src="${img.url}" alt="Valgt billede"><span><b>${esc(img.name)}</b><small>Tryk for at vælge et andet billede</small></span>` : `<span class="p3-drop-ic" aria-hidden="true">📷</span><span><b>Tag eller vælg et billede</b><small>Eller træk et billede herind</small></span>`}</button>`;
   const common = `${num("width", "Bredde (mm)", 1, 10, 300)}`;
   let html = "";
   if (s.mode === "relief" || s.mode === "litho") html = `${photo}<div class="grid2" style="margin-top:8px">${common}${num("depth", s.mode === "litho" ? "Tykkelse-forskel (mm)" : "Relief-højde (mm)", 0.1, 0.2, 20)}${num("base", s.mode === "litho" ? "Mindste tykkelse (mm)" : "Bundplade (mm)", 0.1, 0.4, 10)}${num("res", "Opløsning (punkter)", 10, 40, 400)}
-      ${s.mode === "litho" ? num("frame", "Ramme (punkter)", 1, 0, 20) : ""}<label class="row" style="gap:6px;align-items:center"><input type="checkbox" data-k="invert"${s.invert ? " checked" : ""}> Byt om på lys/mørk</label></div>
+      ${s.mode === "litho" ? num("frame", "Ramme (punkter)", 1, 0, 20) : ""}<label class="p3-chk"><input type="checkbox" data-k="invert"${s.invert ? " checked" : ""}> Byt om på lys/mørk</label></div>
       <p class="muted" style="font-size:12px">${s.mode === "litho" ? "Lithophane: print stående i hvid PLA med 100 % fyld – hold den op mod lyset, så ses billedet. Typisk 0,8 mm + 2,4 mm." : "Relief: mørke områder bliver høje. Godt til portrætter, kort og logoer."}</p>`;
   else if (s.mode === "silhuet") html = `${photo}<div class="grid2" style="margin-top:8px">${common}${num("height", "Højde (mm)", 0.5, 0.5, 100)}<label>Tærskel (%)<input type="range" data-k="thr" min="5" max="95" value="${s.thr}"></label>${num("res", "Opløsning (punkter)", 10, 40, 400)}
-      <label class="row" style="gap:6px;align-items:center"><input type="checkbox" data-k="invert"${s.invert ? " checked" : ""}> Lys figur på mørk baggrund</label></div><p class="muted" style="font-size:12px">Godt til logoer, børnetegninger, cookie-forme og skilte: den største mørke figur stanses ud og ekstruderes.</p>`;
+      <label class="p3-chk"><input type="checkbox" data-k="invert"${s.invert ? " checked" : ""}> Lys figur på mørk baggrund</label></div><p class="muted" style="font-size:12px">Godt til logoer, børnetegninger, cookie-forme og skilte: den største mørke figur stanses ud og ekstruderes.</p>`;
   else if (s.mode === "ai") html = `${photo}<p class="muted" style="font-size:12px;margin:8px 0 0">AI'en genkender genstanden og genskaber den af kasser, cylindre, kegler, rør og kugler i realistiske mål. Skriv evt. mål eller ønsker:</p><input id="p3Hint" placeholder="fx 'knage til badeværelset, 6 cm høj'" value="${esc(s.hint || "")}" style="width:100%;margin-top:4px">`;
   else if (s.mode === "skabelon") { const t = G.TEMPLATES[s.tpl] || G.TEMPLATES.aeske, v = (s.tplv[s.tpl] ||= {});
     html = `<label>Skabelon<select id="p3Tpl">${Object.entries(G.TEMPLATES).map(([k, x]) => `<option value="${k}"${k === s.tpl ? " selected" : ""}>${esc(x.navn)}</option>`).join("")}</select></label>
@@ -49,6 +49,9 @@ function opts() {
   html += `<div class="grid2" style="margin-top:8px"><label>Materiale<select data-k="material">${Object.keys(G.MATERIALS).map((k) => `<option${k === s.material ? " selected" : ""}>${k}</option>`).join("")}</select></label>${num("infill", "Fyld (%)", 5, 0, 100)}</div>`;
   box.innerHTML = html;
   $("#p3Pick")?.addEventListener("click", () => $("#p3File").click());
+  const drop = $("#p3Pick");
+  if (drop) { drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); }); drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", async (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer?.files?.[0]; if (f?.type.startsWith("image/")) { try { img = await loadImage(f); opts(); } catch (err) { toast("⚠️ " + err.message); } } }); }
   box.querySelectorAll("[data-k]").forEach((el) => (el.onchange = () => { s[el.dataset.k] = el.type === "checkbox" ? el.checked : el.tagName === "SELECT" ? el.value : +el.value; save("settings"); if (cur && el.dataset.k !== "material" && el.dataset.k !== "infill") make(); else if (cur) stats(); }));
   box.querySelectorAll("[data-tv]").forEach((el) => (el.onchange = () => { (s.tplv[s.tpl] ||= {})[el.dataset.tv] = +el.value; save("settings"); make(); }));
   $("#p3Tpl")?.addEventListener("change", (e) => { s.tpl = e.target.value; save("settings"); opts(); make(); });
@@ -119,7 +122,7 @@ async function preview() {
   const host = $("#p3View"); if (!host || !cur) return;
   let THREE; try { THREE = await import(THREE_URL); } catch { host.innerHTML = `<div class="empty">Forhåndsvisning kræver internet første gang – STL'en virker stadig.</div>`; return; }
   if (view) { try { view.ro.disconnect(); view.renderer.dispose(); } catch {} view = null; }
-  host.innerHTML = "";
+  host.innerHTML = ""; host.classList.remove("empty-state");
   const W = host.clientWidth || 600, H = host.clientHeight || 380;
   const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(W, H); host.appendChild(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b1f27);

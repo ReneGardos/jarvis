@@ -1,5 +1,132 @@
 # Changelog
 
+## Arkivknappen er nemmere at finde (app v159)
+
+- "🤖 Hent og læs tegningerne automatisk" står nu øverst i arkivkortet i Ejendomsmappen; den manuelle vej er foldet ind under "Eller hent dem selv".
+- Sagskortet i chatten har sin egen knap "🤖 Hent tegninger fra arkivet".
+
+## 6.3.4 – Forbindelser kan ikke overses (app v157)
+
+- René: "Kan ikke se det". Kortet lå i Indstillinger, men serveren fik aldrig et kald fra det. Telefonen kørte sandsynligvis en ældre version, eller René kiggede under en anden "Indstillinger" (agenternes ⚙ eller Konto).
+- Nu: eget menupunkt **Forbindelser** (Mere → System, øverst), egen side `#forbindelser`, kortet også øverst på **Konto**-siden og i kommandopaletten.
+- **App-version** vises i Indstillinger og på Forbindelser (navnet på service workerens cache, fx v155) + knappen **Søg efter ny version** (`reg.update()` → genstart).
+- `settings_conn.py` tester menupunktet, siden, Konto-kortet og versionsvisningen.
+
+## Jarvis henter selv tegningerne fra byggesagsarkivet (app v156)
+
+- **Helt automatisk:** Når du skriver en adresse i chatten, starter Jarvis sin skycomputer (en Chrome i skyen), åbner kommunens byggesagsarkiv, søger adressen, åbner byggesagerne og henter plantegninger, kloaktegninger, situationsplaner, snit og facader.
+- **Læser og bygger:** Siderne laves om til billeder, AI'en genkender hvad de viser, huset tegnes efter den nyeste plantegning (skaleret til det rigtige omrids), og kloakken lægges ind. Sagskortet viser fremdriften og et link, så du kan se skycomputeren arbejde.
+- **Knap i Ejendomsmappen:** "🤖 Hent og læs tegningerne automatisk" i arkivkortet. De hentede tegninger kommer med i sagsmappen (ZIP).
+- Kræver skycomputeren (ejer + E2B-nøgle under Konto → Nøgler). Kræver arkivet login, eller er sagen lukket, siger Jarvis det og linker til skycomputeren, så du kan hjælpe den videre. Upload virker stadig som før.
+## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v155)
+
+- **Svar i læsbart tempo:** Teksten vises jævnt (ca. 55 tegn/s, hele ord ad gangen, samme tempo på 60 og 120 Hz-skærme) i stedet for i store bidder, der springer frem. Lange svar indhentes hurtigere, så du ikke venter unødigt.
+- **Dit spørgsmål lægges øverst**, og svaret skrives nedad. Siden ruller ikke med under skrivningen, så du kan læse i dit eget tempo – tryk ↓ for at hoppe ned.
+- **Husker hele samtalen:** Lange samtaler får et løbende resumé i baggrunden, så Jarvis husker beslutninger, tal og navne fra tidligere – ikke kun de seneste ~10 beskeder.
+- **Rigtige titler:** Nye samtaler får automatisk en kort titel (fx "U-værdier ved tilbygning") i stedet for de første ord af spørgsmålet.
+- **Indtal din besked:** Mikrofon i skrivefeltet – tal, tryk igen, og teksten står klar til at rette, før du sender.
+- **Kladder gemmes:** En halvskrevet besked forsvinder ikke, når du skifter side.
+- **Redigér ældre beskeder** (svarene efter fjernes, efter bekræftelse) og **Del** et svar direkte fra telefonen.
+- Stop-knappen viser resten af svaret med det samme, mens det skrives frem. Pladsen under sidste svar følger nu også tastaturet.
+- **Tabeller:** Ord deles ikke længere bogstav for bogstav. Kolonnerne får plads, brede tabeller kan skubbes sidelæns (med hjælpetekst), og en tabel vises først, når dens første række er klar.
+
+## 6.3.3 – Forbindelser samlet i Indstillinger (app v153)
+
+- Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
+- **Forbind GitHub** virker direkte fra Indstillinger (samme ét-tryks-flow som i Udvikling: Create GitHub App → Install). Kortet opdaterer sig selv, når man kommer tilbage fra GitHub, eller med "Jeg er færdig". Når GitHub er forbundet, åbner knappen Udvikling. Kun ejeren ser GitHub-rækken.
+- Nye filer: `lite/connections.js` (rene funktioner, `tests/connections.test.js`), `lite/connections-ui.js`, `lite/github-connect.js` (deles med Udvikling). Browsertest `settings_conn.py` (telefon, computer, almindelig bruger) i CI.
+
+## Byggesag fra en adresse – i chatten, Ejendomsmappen og Tegning (app v151)
+
+- **Skriv en adresse i chatten** ("lav en byggesag / ansøgning / et tilbud for Skovvej 4, 8800 Viborg"): Jarvis henter matrikel, BBR, lokalplan, byggeret, jord, støj, forurening, omrids, salg og dokumenter, tegner huset som det er og viser et sagskort med nøgletal, advarsler og knapper (tegning, hologram, ejendomsmappe, arkivtegninger, sagsmappe).
+- **Ret sagen med ord:** "lav en tilbygning på 25 m² mod syd", "gør stuen 1 meter længere" – tegning, pris og kort opdateres.
+- **Tegninger og kloak fra byggesagsarkivet:** Jarvis finder kommunens arkiv (Weblager, Filarkiv eller kommunens eget). Læg PDF'er eller fotos af arkivtegningerne ind – Jarvis genkender plantegning og kloaktegning, tegner huset efter plantegningen (skaleret til det rigtige omrids) og lægger kloakledninger og brønde ind på situationsplanen, i planen og under huset i hologrammet.
+- **Sagsmappe (ZIP)** til tre formål – eget projekt, ansøgning til kommunen eller tilbud: rapport klar til PDF (forside, ejendom, rum, konstruktion og energi, alle tegninger, økonomi, tidsplan, BR18-tjek), situationsplan, plan, snit og facader som SVG, DXF og IFC, materialer og tidsplan som CSV, projektfil og ejendomsdata, ansøgningstekst til Byg og Miljø, og de originale arkivtegninger.
+- **Situationsplanen** viser kloakken (spildevand, regnvand, dræn, brønde, stik). Bebygget areal regnes nu med ydermål pr. bygningsdel.
+
+## 6.3.2 – Jarvis kan igen ændre sig selv fra chatten (app v148)
+
+- Fejl: "rediger dig selv", "ændr dig selv …", "kan du opdatere dig selv" fik Jarvis til at svare, at den ikke kan ændre sin kode. Sparefunktionen fra 6/12 (`needsActions`/`isSmallTalk` i `lite/budget.js`) afgør, om værktøjerne sendes med, og (a) `\b` som ordgrænse virker ikke foran æ/ø/å i JavaScript, så "ændr", "åbn", "ønsk" … blev aldrig genkendt, og (b) "rediger", "opdater dig", "dig selv", "github", "ny funktion" stod ikke på listen. "rediger dig selv" blev endda regnet som småsnak.
+- Nu: Unicode-ordgrænse (`(?<![\p{L}\p{N}])` med `u`-flaget) + ordene for selvudvikling. Jarvis viser kortet "Jarvis ændrer sig selv – Udfør", og et tryk åbner Udvikling og går i gang.
+- Tests: ny regressionstest i `budget.test.js` og browsertest `selfedit_chat.py` (tre formuleringer: chat → værktøj i prompten → Udfør → udviklingsvinduet starter med opgaven) i CI.
+
+## Hologram: tilbage til det skarpe, mørke look (app v147)
+
+- Standardudseendet er igen de skarpe, lysende linjer på mørk baggrund. Lys og skygge på fladerne er nu noget man slår til med "Dybde".
+- Projektorstråle, partikler, rumgulve og spejling er gjort meget svagere, og tågen ligger længere væk, så linjerne står klart.
+- Alle funktioner er bevaret: Adskil, Rum, Vip, mål på valgt væg og redigering.
+
+- **Beregnere (U-værdi, trappe, CO₂ …):** hver får sin egen samtale med et kort navn, din besked vises som "🧮 U-værdi" i stedet for hele instruksen, og åbner du en ny, mens Jarvis svarer, bliver den ikke hængende i tekstfeltet.
+- **Links til beregnere** åbner dem korrekt i chatten i stedet for en fejlside.
+- **Rutiner:** afkrydsningsfeltet sad forkert på mobil. **Firma:** tom omsætningsgraf er erstattet af knapper til at komme i gang (første kunde, faktura, tilbud).
+
+## Egen AI-server i skyen – uden Terminal (app v146)
+
+Har du ikke en computer, der kan køre modellen? Nu kan en lejet server sætte sig selv op.
+
+- **Indstillinger → Egen AI-server → Opret sky-server:** Jarvis laver en hemmelig nøgle og en kort tekst. Du indsætter teksten i feltet "Cloud config", når du opretter serveren hos udbyderen (fx Hetzner), og skriver bagefter serverens IP-adresse i Jarvis. Færdig.
+- **`selfhost/cloud.sh`:** kører ved serverens første start – installerer Docker, henter Jarvis, finder IP'en og starter AI-serveren på `https://<ip>.sslip.io` med rigtigt HTTPS.
+- **Kopiér kode til anden enhed:** forbind telefon og computer til samme server uden at skrive noget.
+- Private IP-adresser afvises, og opstartsteksten kan kun indeholde en gyldig nøgle.
+
+Afprøvet: hele serveropsætningen med efterlignet Docker og rigtig adgangsvagt, guiden i browseren (tekst → IP → forbundet → svar fra egen model) og 391 tests. **Ikke afprøvet:** en rigtig lejet server, certifikatet på sslip.io-adressen og den rigtige model. Serveren koster penge hos udbyderen, og uden grafikkort er svarene langsomme.
+
+## Egen AI-server: din egen sprogmodel uden tokenloft (app v145)
+
+Jarvis kan nu bruge din egen sprogmodel (Gemma 4 via Ollama) på din Mac eller en server i stedet for gratis-AI'en med loft.
+
+- **`selfhost/`** – "Jarvis AI-server" i én mappe: `./install.sh` vælger model efter maskinens hukommelse, laver en hemmelig nøgle, starter Ollama + adgangsvagt og giver en sikker HTTPS-adresse (Tailscale Funnel, Cloudflare-tunnel eller eget domæne med Caddy). Til sidst får du en forbindelseskode.
+- **Flytning:** kør samme kommando på den nye maskine og indsæt den nye kode. Virker på Mac (Ollama-appen bruger Apple-chippen), Linux og lejede servere (NVIDIA-kort bruges automatisk).
+- **Adgangsvagt** (`selfhost/gate/server.mjs`, ingen afhængigheder): kun med nøglen, kun fra Jarvis' adresser, kun chat og modelliste, hastighedsgrænse, stop-knappen stopper modellen.
+- **I appen:** Indstillinger → *Egen AI-server* – indsæt koden, test, og vælg "Brug først", "Kun reserve" eller "Fra". Er din maskine slukket, bruges gratis-AI'en automatisk (din server prøves igen efter 3 minutter). Billeder går kun til din model, hvis den kan se billeder.
+- Adresse og nøgle gemmes kun på enheden og synkroniseres ikke.
+- Vejledning: `docs/EGEN-AI-SERVER.md`.
+
+Afprøvet: adgangsvagten mod en falsk Ollama (7 tests), app-delen (8 tests) og hele vejen i browseren (forbind → svar fra egen model → server slukket → gratis-AI svarer). Install-scriptet er prøvet i prøvekørsel. **Ikke afprøvet:** en rigtig Ollama/Gemma 4, Docker-opstarten, Tailscale/Cloudflare-adresserne og Renés Mac. Agenterne på serveren bruger stadig deres egne AI-nøgler.
+
+## Hologram i 3D (app v144)
+
+- **Mere dybde:** fladerne får lys og skygge (kan slås fra med "Dybde"), det fjerne toner ud i tåge, og huset spejler sig i gulvet.
+- **Projektor-look:** en svag lyskegle fra gulvet og svævende lyspartikler omkring huset.
+- **Rum i 3D:** rumnavn og areal svæver inde i huset, og rektangulære rum får farvet gulv ("Rum" slår det til/fra).
+- **Adskil:** tag, vægge og fundament glider fra hinanden, så du kan se ind i huset – og samles igen.
+- **Vip telefonen:** med "Vip" kigger du rundt om huset ved at vippe telefonen (på computer følger huset musen lidt).
+- **Redigering:** den valgte væg viser sin længde over sig.
+
+## Rediger i hologrammet (app v143)
+
+- **Ret huset direkte i hologrammet:** tryk "✎ Rediger" (eller "◈ Hologram" øverst i Tegning), tryk på en væg, et vindue, en dør eller taget – det lyser orange – og ret det:
+  - **Væg:** træk den ud eller ind med fingeren (snapper til 5 cm, tilstødende vægge strækkes med), eller brug Ud/Ind 10 og 50 cm, sæt vindue eller dør i, slet væggen.
+  - **Vindue/dør:** flyt til siden, gør bredere/smallere, fjern.
+  - **Tag:** skift mellem saddeltag, valmtag, ensidigt og fladt, gør det stejlere/fladere, hæv eller sænk væggene.
+  - **Med ord eller stemme:** "gør stuen en meter længere" – AI'en retter modellen.
+  - **Med hænderne (kamera):** knib midt på en væg for at vælge den, og knib-og-træk for at flytte den.
+- Fortryd (op til 40 trin), og alle ændringer gemmes straks i tegningen og projektet.
+
+## Mobil 2.1 – roligere forside (app v141)
+
+- **"Fortsæt hvor du slap"** på forsiden: seneste tegning (med miniature), seneste ejendomsadresse og seneste samtale – ét tryk åbner dem.
+- **Nøgletal vises kun, når der er noget at vise** – ikke fire nuller, hvis du ikke bruger firma-delen.
+- **Mindre støj på telefonen:** statusrækken ("Jarvis · Klar", "0 agenter", "Online") er skjult (den grønne prik viser status), "Intet presserende" vises ikke, kuglen og overskriften er mindre, og "Tilpas forsiden"-knappen vises kun på forsiden.
+
+## Mobil 2.0 (app v140)
+
+- **Forsiden:** nye genveje under søgefeltet (Ny chat, Tegning, Ejendom, 3D-print, Opgaver), mindre nøgletal-kort, statuslinjerne ruller vandret i stedet for at blive skåret af, og søgefeltet bruger almindelig skrift, så mere af teksten kan ses.
+- **Topbjælken:** "Server · klar" er erstattet af en lille grøn statusprik på telefonen (tryk på den for at skifte AI).
+- **Chat:** linjen med agent, samtale og "+ Ny" bliver liggende under topbjælken, når du ruller.
+- **Mere-menuen:** tættere fliser med højst to linjers forklaring, så flere værktøjer kan ses ad gangen; 3D-print har sit eget ikon.
+
+## Overhaling af alle faner i Tegning + Bolig og 3D-print (app v139)
+
+- **Projekter:** Tegning har nu flere projekter. Tegningen gemmes automatisk i det åbne projekt; tryk på projektnavnet øverst for at åbne, omdøbe, kopiere eller slette (miniature, dato, antal vægge). Huse fra Ejendomsmappen og chatten bliver automatisk til nye projekter.
+- **Topfeltet:** ét inputfelt med et "Ret/Ny"-mærke (vælges automatisk) og en send-knap i stedet for fire knapper; Hologram ligger i •••-menuen.
+- **Plan:** fortryd, gentag, zoom og fuld skærm flyder på tegnefladen; værktøjerne har navne på mobil; LAG/MÅL/RUM/MØBLER/GITTER er samlet i én "VIS"-menu; kommandolinjen kan slås til på mobil (altid på computer).
+- **3D:** kameraet passer huset ind på smalle skærme, knapperne ligger under billedet på mobil, og til/fra-knapper (Tag, Snit A, Gå ind) ser tydeligt tændt/slukket ud i stedet for grå. "Snit" hedder nu "Højde".
+- **Konstruktion:** nyt varmetab for klimaskærmen (W/K, kWh/år, kWh/m², kr/år) med fordeling på vægge, loft, gulv, vinduer, døre og fundament – følger isoleringen live. Opbygningerne står i to kolonner på computer.
+- **Tilbygning:** hurtigvalg (soveværelse, bad, udestue, køkken-alrum, stue), forhåndsvisning af placeringen mens du retter, og mål med dansk komma.
+- **Bolig:** vælg Ejendomsmappe eller Købscase og marked – kun ét værktøj ad gangen; seneste adresser som genveje.
+- **3D-print:** metoderne på én linje, billedfelt man kan trykke på eller trække et billede ind i, rettet afkrydsningsfelt, mindre tom forhåndsvisning.
+
 ## Forbindelser med ét tryk (MCP): Gmail, Google Kalender, Drive, Kontakter, bank og egne MCP-servere (app v139)
 
 - **Ét tryk:** Kom i gang har nu "Forbind Gmail", "Forbind Google Kalender" og "Forbind banken – log ind med MitID". Man logger ind hos Google/banken og lander tilbage i guiden med trinnet klaret.

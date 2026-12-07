@@ -45,24 +45,27 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     <div class="pe-wrap">
       <div class="pe-toolbar" role="toolbar" aria-label="Tegneværktøjer">
         ${TOOLS.map(([k, n, ic, sc]) => `<button class="pe-tb" data-tool="${k}" aria-pressed="${k === tool}" title="${n} (${sc})" aria-label="${n}">${ic}<span>${n.split(" ")[0]}</span></button>`).join("")}
-        <span class="pe-sep"></span>
-        <button class="pe-tb" data-act="undo" title="Fortryd (Ctrl+Z)" aria-label="Fortryd">${I('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>')}<span>Fortryd</span></button>
-        <button class="pe-tb" data-act="redo" title="Gentag (Ctrl+Shift+Z)" aria-label="Gentag">${I('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>')}<span>Gentag</span></button>
-        <button class="pe-tb" data-act="fit" title="Zoom til alt (Z)" aria-label="Zoom til alt">${I('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}<span>Tilpas</span></button>
-        <button class="pe-tb" data-act="full" title="Fuld skærm" aria-label="Fuld skærm">${I('<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>')}<span>Fuld</span></button>
       </div>
       <div class="pe-canvas">
         <svg class="pe-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plantegning – tegneflade"></svg>
         <div class="pe-hud" aria-live="polite"></div>
+        <div class="pe-float" role="toolbar" aria-label="Visning">
+          <button type="button" data-act="undo" title="Fortryd (Ctrl+Z)" aria-label="Fortryd">${I('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>')}</button>
+          <button type="button" data-act="redo" title="Gentag (Ctrl+Shift+Z)" aria-label="Gentag">${I('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>')}</button>
+          <button type="button" data-act="fit" title="Zoom til alt (Z)" aria-label="Zoom til alt">${I('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 11h5"/>')}</button>
+          <button type="button" data-act="full" title="Fuld skærm" aria-label="Fuld skærm">${I('<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>')}</button>
+        </div>
       </div>
       <div class="pe-status">
         <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)">SNAP</button>
         <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)">ORTHO</button>
-        <button class="pe-toggle on" data-tg="build" title="Vis konstruktionslag">LAG</button>
-        <button class="pe-toggle on" data-tg="dims" title="Vis målkæder">MÅL</button>
-        <button class="pe-toggle on" data-tg="rooms" title="Vis rum og areal">RUM</button>
-        <button class="pe-toggle on" data-tg="items" title="Vis møbler">MØBLER</button>
-        <button class="pe-toggle on" data-tg="grid" title="Vis gitter">GITTER</button>
+        <details class="pe-show"><summary class="pe-toggle">VIS ▾</summary><div class="pe-showmenu">
+          <button class="pe-toggle on" data-tg="build" title="Vis konstruktionslag">Lag og isolering</button>
+          <button class="pe-toggle on" data-tg="dims" title="Vis målkæder">Målkæder</button>
+          <button class="pe-toggle on" data-tg="rooms" title="Vis rum og areal">Rum og areal</button>
+          <button class="pe-toggle on" data-tg="items" title="Vis møbler">Møbler</button>
+          <button class="pe-toggle on" data-tg="grid" title="Vis gitter">Gitter</button></div></details>
+        <button class="pe-toggle pe-kbd" type="button" data-cmdtg title="Vis kommandolinjen">⌨ KOMMANDO</button>
         <span class="pe-xy"></span>
       </div>
       <form class="pe-cmdline" autocomplete="off">
@@ -117,6 +120,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   function siteSVG(m, s) {
     const pts = (p) => p.map(([x, y]) => `${x},${-y}`).join(" ");
     let out = m.site?.grundPts?.length > 2 ? `<polygon class="pe-grund" points="${pts(m.site.grundPts)}" stroke-width="${1.4 * s}" stroke-dasharray="${8 * s} ${5 * s}"/>` : "";
+    const KC = { spildevand: "#c08850", regnvand: "#4fa3e0", faelles: "#a57bd8", draen: "#4fc08a" };
+    for (const l of m.site?.kloak?.ledninger || []) out += `<polyline class="pe-kloak" points="${pts(l.pts)}" stroke="${KC[l.type] || KC.spildevand}" stroke-width="${2.2 * s}"${l.type === "regnvand" ? ` stroke-dasharray="${8 * s} ${5 * s}"` : l.type === "draen" ? ` stroke-dasharray="${2 * s} ${4 * s}"` : ""}/>`;
+    for (const b of m.site?.kloak?.broende || []) out += `<circle class="pe-well" cx="${b.x}" cy="${-b.y}" r="${6 * s}" stroke-width="${1.6 * s}"/>`;
     for (const u of m.site?.udhuse || []) {
       const cx = u.pts.reduce((a, p) => a + p[0], 0) / u.pts.length, cy = u.pts.reduce((a, p) => a + p[1], 0) / u.pts.length;
       out += `<polygon class="pe-udhus" points="${pts(u.pts)}" stroke-width="${1.6 * s}"/><text class="pe-udhus-t" x="${cx}" y="${-cy}" font-size="${11 * s}" text-anchor="middle">${String(u.type).replace(/[<&>]/g, "")}</text>`;
@@ -561,6 +567,11 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   host.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   host.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(b.dataset.act)));
   host.querySelectorAll("[data-tg]").forEach((b) => (b.onclick = () => toggle(b.dataset.tg)));
+  // Kommandolinjen: altid synlig på computer, slås til på mobil (sparer plads og undgår tastaturet)
+  const wrap = $(".pe-wrap", host), kb = $("[data-cmdtg]", host);
+  try { if (localStorage.getItem("jarvis_pe_cmd") === "1") wrap.classList.add("cmd-on"); } catch {}
+  kb.classList.toggle("on", wrap.classList.contains("cmd-on"));
+  kb.onclick = () => { const on = wrap.classList.toggle("cmd-on"); kb.classList.toggle("on", on); try { localStorage.setItem("jarvis_pe_cmd", on ? "1" : "0"); } catch {} if (on) $(".pe-cmd", host)?.focus(); };
   new ResizeObserver(() => { if (host.isConnected) draw(); }).observe(svg);
 
   setTool("select");

@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { detectCaseIntent, annexFromIntent } from "../case-ui.js";
+import { demoHouse } from "../cad.js";
+
+test("chat: adresse + ønske bliver til en sag", () => {
+  const a = detectCaseIntent("Lav en byggesag for Skovvej 4, 8800 Viborg");
+  assert.equal(a.adresse, "Skovvej 4, 8800 Viborg"); assert.equal(a.purpose, "projekt"); assert.equal(a.annex, null);
+  const b = detectCaseIntent("Jeg skal søge byggetilladelse til en tilbygning på 25 m² mod syd på H.C. Andersens Vej 12, 5000 Odense C");
+  assert.equal(b.purpose, "ansoegning"); assert.deepEqual(b.annex, { m2: 25, side: "S" }); assert.match(b.adresse, /Vej 12, 5000 Odense C/);
+  assert.equal(detectCaseIntent("lav et tilbud på Nørregade 7 2100 København Ø").purpose, "tilbud");
+  assert.ok(detectCaseIntent("Skovvej 4, 8800 Viborg"), "bare en adresse");
+  assert.equal(detectCaseIntent("hvad er U-værdien for en væg?"), null);
+  assert.equal(detectCaseIntent("Jeg mødte Peter 4 gange i 2020 og vi talte om mange forskellige ting i lang tid"), null);
+});
+
+test("chat: tilbygning ud fra m² og retning", () => {
+  const r = annexFromIntent(demoHouse(), { m2: 25, side: "E" });
+  assert.equal(r.model.annex.side, "E"); const a = (r.model.annex.width * r.model.annex.depth) / 1e6; assert.ok(a > 20 && a < 30, String(a));
+});

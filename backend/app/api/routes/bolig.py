@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.session import get_db
 from app.services import property as P
 from app.services import salgsdata as SD
+from app.services import boligkort as BK
 
-router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(require_feature("bolig"))])
 
 
 async def _safe(coro):
@@ -75,3 +77,17 @@ async def comps(adresse: str, radius: float = 250, aar: int = 3, db: AsyncSessio
 @router.get("/comps/status")
 async def comps_status(db: AsyncSession = Depends(get_db)):
     return await SD.status(db)
+
+
+class ScanIn(BaseModel):
+    omraade: dict = Field(default_factory=dict)
+    boliger: list[dict] = Field(default_factory=list, max_length=BK.MAX_LISTINGS)
+    kategori: str = "hus"
+    maal_margin: float = Field(default=15, ge=0, le=60)
+    max_pris: float = Field(default=0, ge=0)
+
+
+@router.post("/area-scan")
+async def area_scan(body: ScanIn):
+    """Gennemgå boligerne i et område (tegnet på kortet, cirkel eller postnummer/by) og rangér købscases."""
+    return await _safe(BK.scan(body.omraade, body.boliger, body.kategori, body.maal_margin, body.max_pris))

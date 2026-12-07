@@ -4,6 +4,7 @@
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { addExtension, houseFromDossier } from "./ejendom.js";
+import { archiveCardHTML, caseFolderCardHTML, modelFor, wireArchive, wireCaseFolder } from "./case-ui.js";
 
 const kr = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK") + " kr");
 const n0 = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK"));
@@ -84,6 +85,8 @@ export function dossierHTML(d) {
       <p class="muted" style="font-size:12px;margin:4px 0 8px">${d.fodaftryk?.hus ? `Fundet: huset (${n0(d.fodaftryk.hus.areal)} m²)${d.fodaftryk.udhuse?.length ? " og " + d.fodaftryk.udhuse.map((u) => `${esc(u.type)} (${n0(u.areal)} m²)`).join(", ") : ""} – bruges til husets form i Tegning.` : "Ingen bygningsomrids i kortdata – tryk Tegn omrids og sæt husets hjørner på billedet, eller lad AI'en prøve."}</p>
       <div class="ej-airbox" id="ejAir"><div class="muted" style="padding:20px">Henter luftfoto …</div></div>
       <div id="ejAirAI">${d.luftfotoAI ? aiHTML(d.luftfotoAI) : ""}</div></section>
+    ${archiveCardHTML(d)}
+    ${caseFolderCardHTML()}
     <div class="ej-grid">
       <section class="card"><h4>Grund og byggeret</h4>${plotSVG(d)}<table class="ej-kv">
         ${row("Grundareal", mat?.grundareal ? n0(mat.grundareal) + " m²" : adr?.grundareal ? n0(adr.grundareal) + " m² (Boligsiden)" : null)}
@@ -112,9 +115,13 @@ export function mountDossier(host) {
   host.innerHTML = `<div class="card ej-card"><h3 style="margin-top:0">Ejendomsmappe</h3>
     <p class="muted" style="font-size:12.5px;margin-top:0">Skriv en adresse – Jarvis samler matrikel, BBR, lokalplan og byggeret, jordart, støj, jordforurening, salg og annoncer samt links til lokalplan, attester, kloak- og byggesagstegninger. Derefter kan huset bygges i Tegning, og du kan planlægge en tilbygning.</p>
     <form class="row" id="ejForm" style="gap:6px" autocomplete="off"><input id="ejAdr" class="grow" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(st.adresse || "")}"/><button class="btn sm" id="ejGo" type="submit">Hent alt</button></form>
+    ${(st.hist || []).length ? `<div class="ej-recent" aria-label="Seneste adresser">${st.hist.map((h) => `<button type="button" data-ejh="${esc(h)}">🕘 ${esc(h.split(",")[0])}</button>`).join("")}</div>` : ""}
     <div id="ejOut" style="margin-top:10px"></div></div>`;
+  host.querySelectorAll("[data-ejh]").forEach((b) => (b.onclick = () => { $("#ejAdr").value = b.dataset.ejh; if (st.last?.adresse?.adresse && st.adresse === b.dataset.ejh) show(st.last); else $("#ejForm").requestSubmit(); }));
+  // Åbnet fra "Mine ejendomme": slå adressen op med det samme
+  if (st.autoGo && st.adresse) { st.autoGo = false; setTimeout(() => $("#ejForm")?.requestSubmit(), 0); }
   const out = $("#ejOut");
-  const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); };
+  const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); wireArchive(out, d); wireCaseFolder(out, () => ({ d, m: modelFor(d) })); };
   let air = null, draft = null;
   const paintAir = (d) => { const box = $("#ejAir"); if (!box || !air) return; box.innerHTML = `<img src="${air.data}" alt="Luftfoto af grunden">${airOverlay(d, air, draft)}<span class="ej-air-src">${esc(air.kilde)}</span>`; };
   const loadAir = async (d) => {
@@ -176,7 +183,7 @@ export function mountDossier(host) {
         const rest = d.byggeret?.rest_m2, area = rest != null ? Math.max(10, Math.min(30, rest)) : 20, depth = 4000;
         model = addExtension(model, { side: model.site?.annexSide || "S", width: Math.round((area / 4) * 10) * 100, depth, roof: "flat" }).model;
       }
-      state.settings.cadModel = model; state.settings.cadPane = annex ? "tilbyg" : "3d"; save("settings");
+      state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.cadPane = annex ? "tilbyg" : "3d"; save("settings");
       toast(notes[0].slice(0, 120)); goto("tegning");
     } catch (e) { toast("⚠️ " + e.message); }
   };
@@ -189,7 +196,7 @@ export function mountDossier(host) {
     out.innerHTML = `<p class="muted">Henter matrikel, BBR, planer, geodata, salg og dokumenter …</p>`;
     try {
       const d = await api(`/api/property/dossier?adresse=${encodeURIComponent(a)}`);
-      st.adresse = a; st.last = d; save("settings"); show(d);
+      st.adresse = a; st.last = d; st.hist = [a, ...(st.hist || []).filter((x) => x.toLowerCase() !== a.toLowerCase())].slice(0, 6); save("settings"); show(d);
     } catch (err) { out.innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { btn.disabled = false; btn.textContent = "Hent alt"; }
   };
 }

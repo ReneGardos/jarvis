@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { createServer, keyOk, originAllowed, prepare, config } from "./server.mjs";
+
+const KEY = "k".repeat(40);
+let fake, gate, base, lastBody;
+test.before(async () => {
+  fake = http.createServer(async (req, res) => {
+    let b = ""; for await (const c of req) b += c;
+    if (req.url === "/api/tags") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ models: [{ name: "gemma4:e4b", size: 1 }] })); }
+    if (req.url === "/v1/models") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ data: [{ id: "gemma4:e4b" }] })); }
+    lastBody = { ...JSON.parse(b), origin: req.headers.origin };
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write('data: {"choices":[{"delta":{"content":"Hej"}}]}\n\n');
+    setTimeout(() => { res.write('data: {"choices":[{"delta":{"content":" René"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'); res.end(); }, 30);
+  }).listen(0);
+  const op = fake.address().port;
+  gate = createServer(config({ JARVIS_AI_KEY: KEY, OLLAMA_URL: `http://127.0.0.1:${op}`, JARVIS_MODEL: "gemma4:e4b", JARVIS_VISION_MODEL: "gemma4:e4b" })).listen(0);
+  base = `http://127.0.0.1:${gate.address().port}`;
+});
+test.after(() => { fake.close(); gate.close(); });
+const auth = { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+
+test("nøglen tjekkes, og en svag nøgle lukker alt", () => {
+  assert.equal(keyOk(`Bearer ${KEY}`, KEY), true); assert.equal(keyOk("Bearer forkert", KEY), false);
+  assert.equal(keyOk(undefined, KEY), false); assert.equal(keyOk("Bearer kort", "kort"), false);
+});
+test("kun Jarvis' adresser må kalde fra en browser", () => {
+  const l = config({}).origins;
+  assert.ok(originAllowed("https://renegardos.github.io", l)); assert.ok(originAllowed("http://localhost:8791", l));
+  assert.equal(originAllowed("https://ond.example", l), false); assert.equal(originAllowed("http://localhost.ond.dk", l), false);
+});
+test("prepare vælger model og fjerner ukendte felter", () => {
+  const cfg = { model: "m", vision: "v" };
+  assert.equal(prepare({ messages: [{ role: "user", content: "x" }], tier: "fast", reasoning_effort: "low" }, cfg).body.model, "m");
+  assert.equal(prepare({ messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:" } }] }] }, cfg).body.model, "v");
+  assert.equal(prepare({ messages: [] }, { model: "" }).error.includes("standardmodel"), true);
+  assert.equal(prepare({ messages: [{ role: "user", content: "x" }], tier: "fast" }, cfg).body.tier, undefined);
+});
+test("/health svarer uden nøgle, alt andet kræver nøgle", async () => {
+  assert.equal((await fetch(base + "/health")).status, 200);
+  assert.equal((await fetch(base + "/v1/info")).status, 401);
+  const info = await (await fetch(base + "/v1/info", { headers: auth })).json();
+  assert.equal(info.model, "gemma4:e4b"); assert.equal(info.ollama, true);
+});
+test("chat streames igennem, Origin fjernes før Ollama, og CORS sættes for Jarvis", async () => {
+  const r = await fetch(base + "/v1/chat/completions", { method: "POST", headers: { ...auth, Origin: "https://renegardos.github.io" }, body: JSON.stringify({ model: "auto", stream: true, messages: [{ role: "user", content: "hej" }] }) });
+  assert.equal(r.status, 200); assert.equal(r.headers.get("access-control-allow-origin"), "https://renegardos.github.io");
+  const t = await r.text(); assert.match(t, /Hej/); assert.match(t, /René/); assert.match(t, /\[DONE\]/);
+  assert.equal(lastBody.model, "gemma4:e4b"); assert.equal(lastBody.origin, undefined);
+});
+test("fremmede browseradresser afvises, også med nøgle", async () => {
+  const r = await fetch(base + "/v1/chat/completions", { method: "POST", headers: { ...auth, Origin: "https://ond.example" }, body: "{}" });
+  assert.equal(r.status, 403);
+  const p = await fetch(base + "/v1/chat/completions", { method: "OPTIONS", headers: { Origin: "https://renegardos.github.io", "Access-Control-Request-Method": "POST" } });
+  assert.equal(p.status, 204); assert.match(p.headers.get("access-control-allow-headers"), /Authorization/);
+});
+test("ugyldig forespørgsel og for stor krop", async () => {
+  assert.equal((await fetch(base + "/v1/chat/completions", { method: "POST", headers: auth, body: "ikke json" })).status, 400);
+  assert.equal((await fetch(base + "/v1/chat/completions", { method: "POST", headers: auth, body: JSON.stringify({ messages: [] }) })).status, 400);
+  assert.equal((await fetch(base + "/hemmelig", { headers: auth })).status, 404);
+});
