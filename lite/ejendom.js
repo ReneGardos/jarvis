@@ -167,7 +167,7 @@ const extWalls = (m) => (m.walls || []).filter((w) => w.type !== "int" && !isNew
  * Tilbygning på en facade. side: "N"|"S"|"E"|"W" (syd = laveste y, som i facader og 3D). width/depth i mm, offset 0..1 langs facaden.
  * Laver tre nye ydervægge (phase "ny"), en åbning i den eksisterende væg, vinduer efter 10 %-reglen og m.annex med tag.
  */
-export function addExtension(m0, { side = "S", width = 4000, depth = 3500, offset = 0.5, roof = "flat", pitch = 15, opening = 1200, name = "Tilbygning" } = {}) {
+export function addExtension(m0, { side = "S", width = 4000, depth = 3500, offset = 0.5, roof = "flat", pitch = 15, opening = 1200, name = "Tilbygning", windows = 0, gardenDoor = false } = {}) {
   let m = removeExtension(m0);
   const ext = extWalls(m);
   if (!ext.length) throw new Error("Tegn eller hent huset først");
@@ -195,11 +195,16 @@ export function addExtension(m0, { side = "S", width = 4000, depth = 3500, offse
   } else notes.push("Fandt ikke den eksisterende facadevæg – tilføj selv en dør/åbning.");
   // Vinduer i den nye ydervæg (glas ≥ 10 % af gulvarealet)
   const area = (width * depth) / 1e6, need = (area * 0.1) / 0.75 * 1e6, wl = Math.hypot(wB.x2 - wB.x1, wB.y2 - wB.y1);
-  const n = need > 2.2e6 && wl > 4200 ? 2 : 1, ww = Math.min(2400, Math.max(900, r100(need / 1300 / n)));
+  const n = windows > 0 ? Math.min(windows, Math.max(1, Math.floor(wl / 1300))) : need > 2.2e6 && wl > 4200 ? 2 : 1, ww = Math.min(2400, Math.max(900, r100(need / 1300 / n)));
   const newB = m.walls.length - 2;
   m.walls[newB] = { ...m.walls[newB], openings: Array.from({ length: n }, (_, k) => ({ pos: Math.round((wl * (k + 1)) / (n + 1)), width: Math.min(ww, wl / n - 400), height: roof === "flat" ? 1300 : 1500, sill: roof === "flat" ? 900 : 700, type: "window", phase: "ny" })) };
+  if (gardenDoor) { // terrassedør i den ene gavl (siden af tilbygningen)
+    const iA = m.walls.length - 3, la = Math.hypot(wA.x2 - wA.x1, wA.y2 - wA.y1);
+    if (la >= 1800) m.walls[iA] = { ...m.walls[iA], openings: [{ pos: Math.round(la * 0.55), width: Math.min(1000, la - 800), height: 2100, sill: 0, type: "door", phase: "ny" }] };
+    else notes.push("Gavlen er for kort til en terrassedør.");
+  }
   const x0 = Math.min(wA.x1, wA.x2, wC.x1, wC.x2), x1 = Math.max(wA.x1, wA.x2, wC.x1, wC.x2), y0 = Math.min(wA.y1, wA.y2, wC.y1, wC.y2), y1 = Math.max(wA.y1, wA.y2, wC.y1, wC.y2);
-  m.annex = { name, side, x0, y0, x1, y1, width, depth, roof: { type: roof, pitch: roof === "flat" ? 2 : pitch, overhang: roof === "flat" ? 200 : 400, ridgeAxis: roof === "gable" ? (vert ? "x" : "y") : (vert ? "y" : "x") } };
+  m.annex = { name, side, x0, y0, x1, y1, width, depth, windows, gardenDoor, opening, roof: { type: roof, pitch: roof === "flat" ? 2 : pitch, overhang: roof === "flat" ? 200 : 400, ridgeAxis: roof === "gable" ? (vert ? "x" : "y") : (vert ? "y" : "x") } };
   m.labels = [...(m.labels || []), { x: (x0 + x1) / 2, y: (y0 + y1) / 2, text: name, phase: "ny" }];
   if (roof === "mono" && side === "N") notes.push("Ensidigt tag hælder mod huset på denne side – overvej fladt tag eller saddeltag.");
   return { model: m, notes };
