@@ -57,6 +57,8 @@ jobs:
         run: python lite/tests/preview_sw.py
       - name: Browsertest – artefakter (live forhåndsvisning) og svarversioner
         run: python lite/tests/artifacts_ui.py
+      - name: Browsertest – selv-søgning, analyse-værktøj og React-artefakter
+        run: python lite/tests/smart_ui.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

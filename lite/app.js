@@ -68,6 +68,8 @@ import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt, guidedLabel } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
 import { ARTIFACT_RULE, addVersion, compactArtifacts, latestArtifactCtx, priorVersions, showVersion, wantsArtifact } from "./artifacts.js";
+import { needsWeb, webQuery, wantsAnalysis, RUN_RULE, findRun, runMarkdown, resultPrompt } from "./smart.js";
+import { runCode, decorateAnalysis } from "./analysis-ui.js";
 import { autoOpenLatest, closeArtifact, decorateBubble, decorateLive, syncPanel, wireChatArtifacts } from "./artifacts-ui.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
 import { closeStudio, endStream, initStudio, isStreaming, openStudio, streamStudio } from "./studio.js";
@@ -530,9 +532,12 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const small = !image && !files?.length && !research && !art && isSmallTalk(text, history);
   const docs = small ? [] : convDocs(conv), ask = String(text || "").trim() || (files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
-  if (research || AGENTS[agent]?.research) {
+  // Som Claude: søg selv på nettet, når spørgsmålet handler om noget, der ændrer sig (priser, nyheder, regler nu, hvem der har en post …)
+  const autoWeb = !research && !AGENTS[agent]?.research && !small && !image && !files?.length && !art && state.settings.autoWeb !== false && isConnected() && needsWeb(text);
+  if (research || AGENTS[agent]?.research || autoWeb) {
     status("Søger på nettet…");
-    try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
+    if (autoWeb) bot.autoWeb = true;
+    try { webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
   const helpIntent = image ? IH.imageIntent(text) : null;
@@ -554,7 +559,9 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
   // Artefakter: hele sider/apps/SVG/diagrammer vises live i et panel – reglen sendes kun med, når der bedes om noget at bygge
   const artCtx = small ? "" : latestArtifactCtx(history, text, { force: art });
-  extra = [extra, art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  // Analyse-værktøj: modellen må skrive ```js-kør, som køres i en sandkasse – resultatet sendes tilbage, før det endelige svar
+  const anal = !small && !voice && state.settings.analysis !== false && wantsAnalysis(text, docs);
+  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const max_tokens = Math.max(helpIntent ? 2400 : 0, art ? 4096 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
@@ -576,6 +583,20 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     // Det lille budget kan blive brugt op på modellens egen tænkning → tomt svar. Så prøves én gang med mere plads.
     if (!String(bot.content || "").trim() && max_tokens < 2400)
       bot.content = await generate(messages, genOpts(bot, { max_tokens: 2400, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; onToken?.(t); } }));
+    // Analyse: kør koden, giv modellen resultatet, og lad den skrive det endelige svar (højst 2 kørsler)
+    for (let round = 1, ROUNDS = 2; anal && !bot.stopped && round <= ROUNDS; round++) {
+      const run = findRun(bot.content); if (!run) break;
+      const shownBefore = [run.before].filter(Boolean);
+      bot.content = [...shownBefore, "```analyse\n" + run.code + "\n```"].join("\n\n"); onToken?.(bot.content);
+      status(round === 1 ? "Kører analysen…" : "Kører den rettede analyse…");
+      const res = await runCode(run.code, docs.map((d) => ({ name: d.name, text: d.text })));
+      const base = [...shownBefore, runMarkdown(run.code, res)].join("\n\n");
+      bot.content = base; onToken?.(base);
+      messages.push({ role: "assistant", content: [run.before, run.raw].filter(Boolean).join("\n\n") }, { role: "user", content: resultPrompt(res, round, ROUNDS) });
+      status("Skriver svaret…");
+      const more = await generate(messages, genOpts(bot, { max_tokens: Math.max(max_tokens, 1600), onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = base + "\n\n" + t; onToken?.(bot.content); } }));
+      bot.content = base + "\n\n" + more;
+    }
   } catch (e) {
     err = e;
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
@@ -1215,7 +1236,7 @@ function bubble(m, i, conv) {
       ${navigator.share ? `<button data-share type="button" title="Del svaret" aria-label="Del">${ic("send", 15)}<span>Del</span></button>` : ""}
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
-  if (!live && m.content) { try { decorateBubble(el, m, i, conv); } catch (e) { console.warn("artefakt:", e); } }
+  if (!live && m.content) { try { decorateBubble(el, m, i, conv); decorateAnalysis(el.querySelector(".content")); } catch (e) { console.warn("artefakt:", e); } }
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());

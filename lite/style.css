@@ -4225,3 +4225,13 @@ body.art-open { overflow: hidden; }
 .vnav { display: inline-flex; align-items: center; gap: 1px; font: 600 11.5px/1 var(--mono); color: var(--muted); margin-right: 2px; }
 #chat .msg .meta .vnav button { padding: 4px 7px; font-size: 15px; line-height: 1; }
 #chat .msg .meta .vnav button:disabled { opacity: .3; cursor: default; }
+
+/* Analyse-værktøjet (kode, der er kørt) – foldes sammen til én linje som hos Claude */
+details.anl { margin: 10px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); max-width: 640px; overflow: hidden; }
+details.anl > summary { list-style: none; display: flex; align-items: center; gap: 9px; padding: 9px 12px; cursor: pointer; font-size: 13.5px; color: var(--text-dim); }
+details.anl > summary::-webkit-details-marker { display: none; }
+details.anl > summary small { margin-left: auto; color: var(--muted); font-size: 12px; }
+details.anl[open] > summary small { visibility: hidden; }
+.anl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok, #3ccf91); flex: none; }
+details.anl.fail .anl-dot { background: var(--bad, #f06b7e); }
+details.anl > .codeblock { margin: 0 10px 10px; }

@@ -3,9 +3,9 @@
 // Retter man noget ("gør knappen grøn"), skriver Jarvis hele filen igen med samme titel → ny version (‹ v1 · v2 ›).
 // Alt her er rene funktioner uden DOM, så de kan testes i node. Visningen ligger i artifacts-ui.js.
 
-const KIND_OF = { html: "html", htm: "html", xhtml: "html", svg: "svg", mermaid: "mermaid", mmd: "mermaid" };
-export const KIND_LABEL = { html: "HTML", svg: "SVG", mermaid: "Diagram" };
-const DEFAULT_TITLE = { html: "Webside", svg: "Tegning", mermaid: "Diagram" };
+const KIND_OF = { html: "html", htm: "html", xhtml: "html", svg: "svg", mermaid: "mermaid", mmd: "mermaid", jsx: "react", tsx: "react", react: "react" };
+export const KIND_LABEL = { html: "HTML", svg: "SVG", mermaid: "Diagram", react: "React" };
+const DEFAULT_TITLE = { html: "Webside", svg: "Tegning", mermaid: "Diagram", react: "App" };
 
 // Samme kodeblok-mønster som md.js, så blok nr. n her er kodeblok nr. n i den viste boble.
 const FENCE = /```([\w+#.-]*)([^\n]*)\n?([\s\S]*?)(```|$)/g;
@@ -15,7 +15,7 @@ const clean = (s) => String(s || "").replace(/[`*_#<>[\]{}"]/g, "").replace(/\s+
 function titleOf(kind, info, code) {
   const t = clean(info.replace(/^[:\s-]+/, "").replace(/^title\s*=\s*/i, ""));
   if (t) return t;
-  if (kind !== "mermaid") {
+  if (kind === "html" || kind === "svg") {
     const m = code.match(/<title[^>]*>([^<]{1,80})<\/title>/i) || code.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i);
     if (m && clean(m[1])) return clean(m[1]);
   }
@@ -40,6 +40,7 @@ function qualifies(kind, code, open) {
   if (!c) return false;
   if (kind === "mermaid") return /^\s*(%%.*\n\s*)*(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|journey|mindmap|timeline|gitGraph|quadrantChart|xychart|sankey|block)/i.test(c) || open;
   if (kind === "svg") return /<svg[\s>]/i.test(c);
+  if (kind === "react") return /export\s+default|function\s+App\b|const\s+App\s*=/.test(c) && /<[A-Za-z]/.test(c);
   // HTML: en hel side eller et brugbart stykke – ikke "<b>fed</b>" i en forklaring
   if (/^\s*<!doctype html|<html[\s>]|<body[\s>]/i.test(c)) return true;
   return c.length >= 160 && /<(div|canvas|svg|script|style|main|section|button|table|form|header|input)\b/i.test(c);
@@ -116,18 +117,48 @@ export function artifactDoc(a, { dark = false } = {}) {
       `mermaid.initialize({startOnLoad:false,securityLevel:"strict",theme:${dark ? '"dark"' : '"default"'}});` +
       `try{await mermaid.run()}catch(e){parent.postMessage({jarvisArt:1,err:"Diagrammet kunne ikke tegnes: "+String(e&&e.message||e).slice(0,300)},"*")}<\/script></body></html>`;
   }
+  if (a?.kind === "react") {
+    const body = reactBody(code);
+    return `<!doctype html><html><head>${BASE_META}${HOOK}<script src="https://cdn.tailwindcss.com"><\/script>` +
+      `<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin><\/script>` +
+      `<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin><\/script>` +
+      `<script src="https://unpkg.com/@babel/standalone@7/babel.min.js" crossorigin><\/script>` +
+      `<style>body{margin:0;font-family:system-ui,-apple-system,sans-serif}</style></head><body><div id="root"></div><script>(function(){` +
+      `if(!window.React||!window.Babel){parent.postMessage({jarvisArt:1,err:"React kunne ikke hentes (kræver internet)"},"*");return}` +
+      `try{var out=Babel.transform(${JSON.stringify(body).replace(/<\//g, "<\\/")},{presets:[["react",{runtime:"classic"}],["typescript",{isTSX:true,allExtensions:true}]],filename:"app.tsx"}).code;` +
+      `var App=new Function("React","ReactDOM",out+"\\n;return __App;")(React,ReactDOM);` +
+      `if(typeof App!=="function"&&typeof App!=="object")throw new Error("Fandt ingen komponent – brug export default");` +
+      `ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App))}` +
+      `catch(e){parent.postMessage({jarvisArt:1,err:String(e&&e.message||e).slice(0,400)},"*")}})();<\/script></body></html>`;
+  }
   // HTML: læg fejl-krogen ind så tidligt som muligt
   if (/<head[^>]*>/i.test(code)) return code.replace(/<head[^>]*>/i, (h) => h + HOOK);
   if (/<html[^>]*>/i.test(code)) return code.replace(/<html[^>]*>/i, (h) => `${h}<head>${HOOK}</head>`);
   return `<!doctype html><html><head>${BASE_META}${HOOK}<style>body{font-family:system-ui,-apple-system,sans-serif;margin:16px}</style></head><body>${code}</body></html>`;
 }
 
+// React-hooks og -hjælpere, der kan bruges uden import (de fleste komponenter skriver `import { useState } from "react"`)
+const REACT_NAMES = "useState,useEffect,useRef,useMemo,useCallback,useReducer,useContext,useLayoutEffect,useId,useTransition,useDeferredValue,createContext,Fragment,memo,forwardRef,lazy,Suspense";
+/** Gør en React-komponent (ES-modul) klar til at køre med React fra CDN: imports væk, export default → __App. */
+export function reactBody(code) {
+  let c = String(code || "").replace(/^\s*import\s+[^;\n]*?from\s+["'][^"']+["'];?\s*$/gm, "").replace(/^\s*import\s+["'][^"']+["'];?\s*$/gm, "");
+  let name = null;
+  c = c.replace(/export\s+default\s+function\s*\(/, () => { name = "__Default"; return "function __Default("; })
+    .replace(/export\s+default\s+(async\s+)?function\s+([A-Za-z_$][\w$]*)/, (_, as, n) => { name = n; return `${as || ""}function ${n}`; })
+    .replace(/export\s+default\s+class\s+([A-Za-z_$][\w$]*)/, (_, n) => { name = n; return `class ${n}`; })
+    .replace(/export\s+default\s+(?=\(|async\s*\()/, () => { name = "__Default"; return "const __Default = "; })
+    .replace(/^\s*export\s+default\s+([A-Za-z_$][\w$]*)\s*;?\s*$/m, (_, n) => { name = n; return ""; })
+    .replace(/^(\s*)export\s+(?=const|let|var|function|class|async)/gm, "$1");
+  if (!name) name = /\b(function|const|let|class)\s+App\b/.test(c) ? "App" : (c.match(/\bfunction\s+([A-Z][\w$]*)\s*\(/) || [])[1] || "App";
+  return `var {${REACT_NAMES}} = React;\nvar __App;\n{\n${c}\n__App = ${name};\n}`;
+}
+
 export function fileName(a) {
   const base = String(a?.title || "artefakt").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
     .replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "artefakt";
-  return base + (a?.kind === "svg" ? ".svg" : a?.kind === "mermaid" ? ".mmd" : ".html");
+  return base + (a?.kind === "svg" ? ".svg" : a?.kind === "mermaid" ? ".mmd" : a?.kind === "react" ? ".jsx" : ".html");
 }
-export const mimeOf = (a) => (a?.kind === "svg" ? "image/svg+xml" : a?.kind === "mermaid" ? "text/plain" : "text/html");
+export const mimeOf = (a) => (a?.kind === "svg" ? "image/svg+xml" : a?.kind === "html" ? "text/html" : "text/plain");
 
 /** Beskeden, der sendes, når man trykker "Bed Jarvis rette fejlen". */
 export function fixPrompt(a, err) {
@@ -145,7 +176,7 @@ const EDIT = new RegExp(`${B}(ret|rette|ændr|ændre|tilføj|fjern|gør|lav den|
 export function wantsArtifact(text, recent = []) {
   const t = String(text || "");
   if (!t.trim()) return false;
-  if (/```(html|svg|mermaid)/i.test(t)) return true;
+  if (/```(html|svg|mermaid|jsx|tsx)/i.test(t)) return true;
   if (MAKE.test(t) && THING.test(t)) return true;
   // Opfølgning på et artefakt, der lige er lavet: "gør baggrunden mørk", "tilføj en nulstil-knap"
   const lastArt = recent.slice(-4).some((m) => m?.role === "assistant" && findArtifacts(m.content || "").some((a) => a.done));
@@ -154,6 +185,7 @@ export function wantsArtifact(text, recent = []) {
 
 export const ARTIFACT_RULE = `ARTEFAKTER: Når du laver en hel webside, app, spil, lommeregner/værktøj, SVG-tegning eller et diagram, så skriv det som ÉN komplet kodeblok, som brugeren ser live ved siden af chatten:
 - \`\`\`html Kort titel  → én selvstændig fil: CSS i <style>, JavaScript i <script>, ingen andre filer. Biblioteker kun fra https://cdn.jsdelivr.net eller https://unpkg.com. Pænt, moderne og mobilvenligt design. Data i localStorage gemmes kun, mens forhåndsvisningen er åben.
+- \`\`\`jsx Kort titel  → React-komponent med \`export default\` (hooks fra "react" er ok, Tailwind-klasser virker). Ingen andre biblioteker. Godt til interaktive værktøjer med tilstand.
 - \`\`\`svg Kort titel  → ren SVG med viewBox.
 - \`\`\`mermaid Kort titel  → flowchart, sekvens, gantt, mindmap osv.
 Skriv titlen lige efter sproget på samme linje. Ved rettelser: skriv HELE filen igen med PRÆCIS samme titel (så bliver det en ny version). Skriv højst 2-3 korte sætninger uden for kodeblokken – ikke koden forklaret linje for linje.`;
