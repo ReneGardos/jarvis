@@ -187,12 +187,28 @@ export function controlHelpFor(text = "", recent = []) {
   return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 
+/** Rå JSON-objekter med "tool" i en tekst (uden kodeblok). Ren funktion. */
+export function bareToolJSON(text) {
+  const t = String(text || ""), out = [];
+  for (const m of t.matchAll(/\{\s*"tool"\s*:/g)) {
+    let depth = 0, inStr = false, esc2 = false;
+    for (let i = m.index; i < t.length; i++) {
+      const c = t[i];
+      if (inStr) { if (esc2) esc2 = false; else if (c === "\\") esc2 = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true; else if (c === "{") depth++; else if (c === "}") { if (--depth === 0) { out.push(t.slice(m.index, i + 1)); break; } }
+    }
+  }
+  return out;
+}
+
 /** Finder handlinger i et svar (kun kendte værktøjer). Ren funktion. */
 export function parseControl(text) {
   const out = [];
   for (const m of String(text || "").matchAll(/```json\s*(\{[\s\S]*?\})\s*```/g)) {
     try { const o = JSON.parse(m[1]); if (o && ACTIONS[o.tool]) out.push(o); } catch {}
   }
+  // Nogle modeller skriver handlingen uden ```json – find også rå {"tool": …}-objekter
+  if (!out.length) for (const raw of bareToolJSON(text)) { try { const o = JSON.parse(raw); if (o && ACTIONS[o.tool]) out.push(o); } catch {} }
   return out;
 }
 
