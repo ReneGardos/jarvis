@@ -83,6 +83,12 @@ export const GUIDED = {
 };
 
 /** Teksten der sendes til Jarvis når du vælger en beregner – Jarvis stiller så spørgsmålene. */
+/** Kort visning af en guidet forespørgsel i chatten: "🧮 U-værdi" i stedet for hele instruksen til Jarvis. */
+export function guidedLabel(text) {
+  const m = /^Hjælp mig med: (.+?)\. Spørg mig om det du mangler/.exec(String(text || ""));
+  return m ? `🧮 ${m[1]}` : null;
+}
+
 export function guidedPrompt(id) {
   const g = GUIDED[id];
   return g ? `Hjælp mig med: ${g[0]}. Spørg mig om det du mangler (${g[1]}) – ét spørgsmål ad gangen.` : "";
