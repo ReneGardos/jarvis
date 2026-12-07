@@ -58,7 +58,8 @@ export function commandDeps(extra = {}) {
 }
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
-import { renderDrawing } from "./cad-ui.js";
+import { renderDrawing, aiEditModel } from "./cad-ui.js";
+import { detectCaseIntent, runCase, mountCaseCard, followUp } from "./case-ui.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
@@ -780,6 +781,31 @@ function renderChat() {
       if (cmd.type !== "open") { draw(); toBottom(true); }
       return;
     }
+    // Byggesag fra en adresse: "lav en byggesag/ansøgning/tilbud for Skovvej 4, 8800 Viborg" → alt hentes, huset tegnes, sagsmappe klar
+    const caseAsk = !img && !files.length ? detectCaseIntent(text) : null;
+    if (caseAsk) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() });
+      if (conv.title === "Ny samtale") conv.title = "Byggesag – " + caseAsk.adresse.split(",")[0];
+      if (!isConnected()) { conv.messages.push({ role: "assistant", content: "Log ind under **Konto** først – så kan jeg hente matrikel, BBR, lokalplan, omrids og salg for adressen.", ts: Date.now(), instant: true, done: true }); save("conversations"); draw(); toBottom(true); return; }
+      const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: caseAsk.adresse, purpose: caseAsk.purpose, annex: caseAsk.annex, status: "run", steps: 0 } };
+      conv.messages.push(bot); conv.caseAddr = caseAsk.adresse; save("conversations"); draw(); toBottom(true);
+      const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
+      const run = async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); };
+      bot.card._rerun = run; run();
+      return;
+    }
+    // Opfølgning på en åben byggesag i samtalen: "lav en tilbygning på 25 m² mod syd", "gør stuen 1 m længere"
+    if (conv.caseAddr && !img && !files.length && /^(gør|flyt|tilføj|fjern|lav|byg|udvid|ændr|forlæng|forkort|skift|sæt|del|hæv|sænk)\b/i.test(text) && !/\?$/.test(text)) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() });
+      const bot = { role: "assistant", content: "Retter sagen …", ts: Date.now(), instant: true, done: true };
+      conv.messages.push(bot); draw(); toBottom(true);
+      try { bot.content = await followUp(text, { aiEdit: aiEditModel }); bot.content += " Kortet herover og Tegning er opdateret."; }
+      catch (e) { bot.content = "Kunne ikke rette sagen: " + friendlyError(e); }
+      save("conversations"); draw(); toBottom(true);
+      return;
+    }
     // Kort på forsiden ("læg vejret på forsiden", "fjern elpris fra forsiden"): udføres med det samme.
     const wAsk = !img && !files.length ? widgetAsk(text) : null;
     if (wAsk) {
@@ -976,7 +1002,7 @@ function bubble(m, i, conv) {
   el.innerHTML = `<div class="msg-head"><span class="av">${ic(AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(AGENTS[agentKey]?.name || "Jarvis")}</b>
       <span class="muted">${[m.instant ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
     ${m.think ? thinkHTML(m, live) : ""}
-    <div class="content">${m.content ? md(stripActions(live ? hideForslag(m.content) : m.content)) : ""}</div>
+    <div class="content">${m.content ? md(stripActions(live ? hideForslag(m.content) : m.content)) : ""}</div>${m.card ? `<div class="case-slot"></div>` : ""}
     ${live ? `<div class="status${m.status ? "" : " hidden"}">${esc(m.status || "")}</div>` : ""}
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
@@ -994,6 +1020,12 @@ function bubble(m, i, conv) {
       <button data-pdf type="button" title="Gem som PDF">${ic("file", 15)}<span>PDF</span></button>
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
+  if (m.card) {
+    const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
+    slot.addEventListener("case-repaint", () => cc.paint());
+    if (m.card.status === "run" && !m.card._rerun) { m.card.status = "err"; m.card.err = "Afbrudt – prøv igen"; cc.paint(); }
+    if (!m.card._rerun) m.card._rerun = async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); };
+  }
   if (m.content && !live && !(m === conv.messages.at(-1) && sending)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el, conv); });
   el.addEventListener("click", (e) => {
     const ap = e.target.closest("[data-apply]");
