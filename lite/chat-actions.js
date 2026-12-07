@@ -10,7 +10,7 @@ import * as biz from "./biz-ops.js";
 import { invoicePdf, toBase64 } from "./pdf.js";
 import { LIB, WIDGET_SPEC_HELP, cleanCfg } from "./widget-lib.js";
 import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
-import { describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
+import { connectCtx, describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
 
 export const PAGES = { bolig: "Bolig & marked", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
@@ -158,6 +158,9 @@ export function controlHelpFor(text = "", recent = []) {
   const hay = [text, ...recent.slice(-4)].join("\n");
   const want = new Set(["core", ...Object.entries(GROUP_WORDS).filter(([, re]) => re.test(hay)).map(([g]) => g)]);
   if (want.has("rengoering")) want.add("firma");
+  // Nævner brugeren en af sine forbundne tjenester ved navn ("Notion", "Bank – Lunar"), får AI'en værktøjerne med.
+  const conns = state.settings?.connectTools || [];
+  if (conns.some((c) => c.name && hay.toLowerCase().includes(String(c.name).toLowerCase().split(/[ –-]/)[0]))) want.add("forbind");
   const lines = _helpLines.filter((ln) => want.has(_lineGroup(ln)));
   const skipped = Object.keys(GROUP_WORDS).filter((g) => !want.has(g));
   const firms = state.business?.companies || [];
@@ -165,7 +168,7 @@ export function controlHelpFor(text = "", recent = []) {
     const act = firms.find((c) => c.id === state.settings?.activeFirm) || firms.find((c) => c.id === "main") || firms[0];
     lines.push(`Brugerens firmaer: ${firms.map((c) => c.navn + (c === act ? " (aktivt)" : "")).join(", ")}. Firma-handlinger lægges i det aktive firma – nævner brugeren et andet firma, så brug firma_skift først.`);
   }
-  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? bizCtx() : ""].filter(Boolean).join("\n");
+  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? bizCtx() : "", want.has("forbind") ? connectCtx(conns) : ""].filter(Boolean).join("\n");
   return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 

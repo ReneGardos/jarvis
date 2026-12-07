@@ -1,0 +1,240 @@
+"""Forbindelser (MCP): katalog, forbind med ét tryk (OAuth/nøgle), liste, fjern og kald værktøjer. Tokens forlader aldrig serveren."""
+from __future__ import annotations
+
+import time
+from datetime import date, timedelta
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+
+from app.api.deps import current_user
+from app.core.config import get_settings
+from app.db.models import User
+from app.db.session import SessionLocal
+from app.db.tenant import system_session
+from app.services import connect as C
+from app.services.audit import audit
+
+router = APIRouter(prefix="/api/connect", tags=["connect"], dependencies=[Depends(current_user)])
+public_router = APIRouter(prefix="/api/connect", tags=["connect"])     # OAuth-tilbagekald: brugeren kommer fra Google/banken uden token
+
+
+def _redirect(request: Request) -> str:
+    base = str(request.base_url).rstrip("/")
+    if base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base and "testserver" not in base:
+        base = "https://" + base[len("http://"):]
+    return base + "/api/connect/callback"
+
+
+async def _ready(db) -> dict:
+    from app.services.appbuilder import secret
+    g = bool(await secret(db, "google_oauth_client_id")) and bool(await secret(db, "google_oauth_client_secret"))
+    b = bool(await secret(db, "enablebanking_app_id")) and bool(await secret(db, "enablebanking_private_key"))
+    return {"google": g, "enablebanking": b, "token": True, "auto": True}
+
+
+@router.get("/catalog")
+async def catalog(request: Request):
+    async with system_session(SessionLocal) as db:
+        ready = await _ready(db)
+    return {"redirect_uri": _redirect(request), "items": [
+        {"kind": k, "name": v["name"], "icon": v["icon"], "group": v["group"], "about": v["about"], "auth": v["auth"],
+         "ready": ready.get(v["auth"], False), "key_help": v.get("key_help", "")} for k, v in C.CATALOG.items()]}
+
+
+@router.get("")
+async def mine(user: User = Depends(current_user)):
+    async with system_session(SessionLocal) as db:
+        return [C.public(c) for c in await C.load(db, user.id)]
+
+
+@router.get("/tools")
+async def tools(user: User = Depends(current_user)):
+    """Alle forbundne værktøjer i kort form – det chatten slår op i."""
+    async with system_session(SessionLocal) as db:
+        return [{"id": c["id"], "name": c.get("name"), "tools": C.slim_tools(c.get("tools") or [])} for c in await C.load(db, user.id)]
+
+
+class StartIn(BaseModel):
+    kind: str = Field(max_length=20)
+    url: str = Field(default="", max_length=500)
+    token: str = Field(default="", max_length=4000)
+    name: str = Field(default="", max_length=60)
+    bank: str = Field(default="", max_length=120)
+
+
+async def _finish(db, user_id: int, kind: str, url: str, auth: dict, name: str = "") -> dict:
+    token = auth.get("token") or auth.get("access_token") or ""
+    try:
+        listed = await C.mcp(url, token, "tools/list")
+    except C.AuthNeeded as e:
+        raise HTTPException(401, "Serveren afviste nøglen") from e
+    conn = {"id": C.new_id(kind), "kind": kind, "name": name or C.CATALOG.get(kind, {}).get("name") or (url.split("/")[2]),
+            "url": url, "auth": auth, "tools": listed.get("tools") or [], "since": int(time.time()), "status": "ok"}
+    return await C.upsert(db, user_id, conn)
+
+
+@router.post("/start")
+async def start(body: StartIn, request: Request, user: User = Depends(current_user)):
+    cat = C.CATALOG.get(body.kind)
+    if not cat:
+        raise HTTPException(400, "Ukendt forbindelse")
+    redirect = _redirect(request)
+    async with system_session(SessionLocal) as db:
+        if len(await C.load(db, user.id)) >= C.MAX_CONNS:
+            raise HTTPException(400, f"Højst {C.MAX_CONNS} forbindelser")
+        state = C.pysecrets.token_urlsafe(32)
+        try:
+            if cat["auth"] == "google":
+                from app.services.appbuilder import secret
+                cid, csec = await secret(db, "google_oauth_client_id"), await secret(db, "google_oauth_client_secret")
+                if not cid or not csec:
+                    raise HTTPException(409, "Google er ikke sat op endnu: ejeren laver ét OAuth-klient-id i Google Cloud "
+                                             "(Personal mode onboarding) og lægger google_oauth_client_id og google_oauth_client_secret under Konto → Nøgler. "
+                                             f"Godkendt redirect-adresse: {redirect}")
+                verifier, challenge = C.pkce()
+                await C.put_state(db, state, {"user_id": user.id, "kind": body.kind, "verifier": verifier, "redirect": redirect,
+                                              "client_id": cid, "client_secret": csec, "token_endpoint": C.GOOGLE_TOKEN, "url": cat["url"]})
+                return {"auth_url": C.auth_url(C.GOOGLE_AUTH, client_id=cid, redirect=redirect, state=state, challenge=challenge,
+                                               scopes=cat["scopes"], google=True)}
+            if cat["auth"] == "enablebanking":
+                if not body.bank:
+                    raise HTTPException(400, "Vælg din bank")
+                until = (date.today() + timedelta(days=180)).isoformat() + "T00:00:00Z"
+                j = await C.eb(db, "POST", "/auth", json={"access": {"valid_until": until}, "aspsp": {"name": body.bank, "country": "DK"},
+                                                          "state": state, "redirect_url": redirect, "psu_type": "personal", "language": "da"})
+                await C.put_state(db, state, {"user_id": user.id, "kind": "bank", "bank": body.bank})
+                return {"auth_url": j["url"]}
+            url = C.safe_url(body.url or cat.get("url", ""))
+            if body.token:
+                conn = await _finish(db, user.id, body.kind, url, {"type": "token", "token": body.token.strip()}, body.name)
+                await audit(db, "user", "connect.add", conn["kind"], user_id=user.id)
+                return {"done": True, "conn": C.public(conn)}
+            try:
+                conn = await _finish(db, user.id, body.kind, url, {"type": "none"}, body.name)
+                return {"done": True, "conn": C.public(conn)}
+            except HTTPException as e:
+                if e.status_code != 401:
+                    raise
+            try:
+                await C.mcp(url, "", "initialize")
+                www = ""
+            except C.AuthNeeded as e:
+                www = e.www_auth
+            meta = await C.discover(www, url)
+            if not meta.get("registration_endpoint"):
+                raise HTTPException(409, "Serveren kræver login, men lader ikke Jarvis registrere sig selv. Indsæt en nøgle/et token i stedet.")
+            client = await C.register_client(meta["registration_endpoint"], redirect)
+            verifier, challenge = C.pkce()
+            await C.put_state(db, state, {"user_id": user.id, "kind": body.kind, "verifier": verifier, "redirect": redirect, "url": url,
+                                          "name": body.name, "token_endpoint": meta["token_endpoint"], "resource": url, **client})
+            return {"auth_url": C.auth_url(meta["authorization_endpoint"], client_id=client["client_id"], redirect=redirect, state=state,
+                                           challenge=challenge, scopes=meta.get("scopes", [])[:10], resource=url)}
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+
+@router.get("/banks")
+async def banks():
+    async with system_session(SessionLocal) as db:
+        try:
+            j = await C.eb(db, "GET", "/aspsps", params={"country": "DK", "psu_type": "personal"})
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+    return sorted({a["name"] for a in j.get("aspsps") or [] if a.get("name")})
+
+
+@public_router.get("/callback")
+async def callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
+    app = get_settings().public_app_url.rstrip("/") + "/"
+    back = lambda kind, err="": RedirectResponse(app + (f"?forbind_fejl={quote(err[:160])}" if err else f"?forbundet={quote(kind)}") + "#forbind", 302)  # noqa: E731
+    async with system_session(SessionLocal) as db:
+        st = await C.take_state(db, state)
+        if not st:
+            return back("", "Login udløb eller blev afbrudt – prøv igen")
+        if error or not code:
+            return back(st["kind"], error_description or error or "Afbrudt")
+        try:
+            if st["kind"] == "bank":
+                s = await C.eb(db, "POST", "/sessions", json={"code": code})
+                accounts = [{"uid": a["uid"], "name": a.get("name") or a.get("product") or "", "iban": (a.get("account_id") or {}).get("iban", ""),
+                             "currency": a.get("currency", "")} for a in s.get("accounts") or [] if a.get("uid")]
+                conn = {"id": C.new_id("bank"), "kind": "bank", "name": f"Bank – {st['bank']}", "session_id": s.get("session_id"),
+                        "accounts": accounts, "tools": C.BANK_TOOLS, "since": int(time.time()), "status": "ok",
+                        "detail": f"{len(accounts)} konti · gyldig til {(s.get('access') or {}).get('valid_until', '')[:10]}"}
+                await C.upsert(db, st["user_id"], conn)
+            else:
+                data = {"grant_type": "authorization_code", "code": code, "redirect_uri": st["redirect"], "client_id": st["client_id"],
+                        "code_verifier": st["verifier"]}
+                if st.get("client_secret"):
+                    data["client_secret"] = st["client_secret"]
+                if st.get("resource"):
+                    data["resource"] = st["resource"]
+                tok = await C.exchange(st["token_endpoint"], data)
+                auth = {"type": "oauth", **tok, "client_id": st["client_id"], "client_secret": st.get("client_secret", ""),
+                        "token_endpoint": st["token_endpoint"], "resource": st.get("resource", "")}
+                await _finish(db, st["user_id"], st["kind"], st["url"], auth, st.get("name", ""))
+            await audit(db, "user", "connect.add", st["kind"], user_id=st["user_id"])
+        except HTTPException as e:
+            return back(st["kind"], str(e.detail))
+        except Exception as e:  # noqa: BLE001
+            return back(st["kind"], str(e) or type(e).__name__)
+    return back(st["kind"])
+
+
+@router.delete("/{conn_id}")
+async def delete(conn_id: str, user: User = Depends(current_user)):
+    async with system_session(SessionLocal) as db:
+        if not await C.remove(db, user.id, conn_id):
+            raise HTTPException(404, "Findes ikke")
+        await audit(db, "user", "connect.remove", conn_id, user_id=user.id)
+    return {"ok": True}
+
+
+@router.post("/{conn_id}/refresh")
+async def refresh(conn_id: str, user: User = Depends(current_user)):
+    """Hent værktøjslisten igen (fx når en tjeneste har fået nye værktøjer)."""
+    async with system_session(SessionLocal) as db:
+        conn = next((c for c in await C.load(db, user.id) if c["id"] == conn_id), None)
+        if not conn:
+            raise HTTPException(404, "Findes ikke")
+        if conn.get("kind") == "bank":
+            return C.public(conn)
+        try:
+            conn["tools"] = (await C.mcp(conn["url"], await C.fresh_token(db, user.id, conn), "tools/list")).get("tools") or []
+            conn["status"], conn["error"] = "ok", ""
+        except Exception as e:  # noqa: BLE001
+            conn["status"], conn["error"] = "error", (str(e) or type(e).__name__)[:200]
+        await C.upsert(db, user.id, conn)
+        return C.public(conn)
+
+
+class CallIn(BaseModel):
+    conn: str = Field(max_length=80)                  # id eller navn ("Gmail")
+    tool: str = Field(max_length=120)
+    args: dict = Field(default_factory=dict)
+    confirm: bool = False
+
+
+@router.post("/call")
+async def call(body: CallIn, user: User = Depends(current_user)):
+    async with system_session(SessionLocal) as db:
+        conns = await C.load(db, user.id)
+        n = body.conn.strip().lower()
+        conn = next((c for c in conns if c["id"] == body.conn), None) or next((c for c in conns if (c.get("name") or "").lower() == n), None) \
+            or next((c for c in conns if n and (n in (c.get("name") or "").lower() or n == c.get("kind"))), None)
+        if not conn:
+            raise HTTPException(404, f"Ingen forbindelse der hedder '{body.conn}' – forbind den under Kom i gang → Forbindelser")
+        try:
+            res = await C.call(db, user.id, conn, body.tool, body.args, body.confirm)
+        except C.AuthNeeded as e:
+            conn["status"], conn["error"] = "login", "Log ind igen"
+            await C.upsert(db, user.id, conn)
+            raise HTTPException(401, f"{conn.get('name')}: log ind igen under Forbindelser") from e
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        if not res.get("needs_confirm"):
+            await audit(db, "user", "connect.call", f"{conn['id']}:{body.tool}", decision="confirmed" if body.confirm else "read", user_id=user.id)
+        return {"conn": conn.get("name"), **res}

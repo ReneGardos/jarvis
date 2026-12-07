@@ -7,7 +7,7 @@ const NOW = new Date("2026-12-07T09:30:00+01:00");
 
 test("progress: intet forbundet → 0, næste er Dig", () => {
   const p = progress({ settings: {} });
-  assert.equal(p.done, 0); assert.equal(p.total, 7); assert.equal(p.next.id, "dig"); assert.equal(p.complete, false);
+  assert.equal(p.done, 0); assert.equal(p.total, 8); assert.equal(p.next.id, "dig"); assert.equal(p.complete, false);
 });
 
 test("progress: sprunget over flytter 'næste', men tæller ikke som klaret", () => {
@@ -134,4 +134,38 @@ test("parseThreadAnswer: JSON, ellers hele teksten som ét forslag", () => {
   const a = parseThreadAnswer('Her: {"resume":"Aftale torsdag","aabent":["Hvor mødes I?"],"stemning":"glad","replies":["Ja!","Ja, kl. 14","Ja – hvor?"]}');
   assert.equal(a.resume, "Aftale torsdag"); assert.equal(a.replies.length, 3); assert.deepEqual(a.aabent, ["Hvor mødes I?"]);
   assert.deepEqual(parseThreadAnswer("Bare svar ja").replies, ["Bare svar ja"]);
+});
+
+import { catalogView, returnNote, stepOfKind } from "../forbind.js";
+import { connectCtx } from "../chat-more.js";
+
+test("forbindelser: Gmail/Google Kalender/bank klarer trinnene; Flere kræver noget andet end de tre", () => {
+  const conns = [{ kind: "gmail", status: "ok" }, { kind: "gcal", status: "ok" }, { kind: "bank", status: "ok" }];
+  assert.ok(stepDone("mail", { settings: {}, conns }));
+  assert.ok(stepDone("kalender", { settings: {}, conns }));
+  assert.ok(stepDone("bank", { settings: {}, conns }));
+  assert.ok(stepDone("post", { settings: { forbind: { post: "mail" } }, conns }), "Digital Post på mail virker også med Gmail");
+  assert.ok(!stepDone("flere", { settings: {}, conns }));
+  assert.ok(stepDone("flere", { settings: {}, conns: [...conns, { kind: "custom", status: "ok" }] }));
+  assert.ok(!stepDone("mail", { settings: {}, conns: [{ kind: "gmail", status: "error" }] }), "fejlet forbindelse tæller ikke");
+  assert.ok(!stepDone("bank", { settings: { forbind: { bank: "psd2" } } }), "gammelt valg uden forbindelse tæller ikke");
+});
+
+test("catalogView grupperer og markerer forbundne; returnNote læser login-svaret", () => {
+  const v = catalogView([{ kind: "gmail", group: "Mail" }, { kind: "gcal", group: "Mail" }, { kind: "custom", group: "Andet" }],
+    [{ kind: "gmail", id: "g1" }, { kind: "custom", id: "c1" }]);
+  assert.deepEqual(v.map((g) => g.group), ["Mail", "Andet"]);
+  assert.equal(v[0].list[0].connected, true); assert.equal(v[0].list[1].connected, false);
+  assert.equal(v[1].list[0].connected, false, "egen server kan tilføjes flere gange");
+  assert.deepEqual(returnNote("?forbundet=gmail", { gmail: "Gmail" }), { ok: true, text: "Gmail er forbundet", kind: "gmail" });
+  assert.equal(returnNote("?forbind_fejl=access_denied").ok, false);
+  assert.equal(returnNote(""), null);
+  assert.equal(stepOfKind("bank"), "bank"); assert.equal(stepOfKind("gdrive"), "flere");
+});
+
+test("connectCtx: kort værktøjsliste til AI'en med påkrævede argumenter og skrive-markering", () => {
+  const t = connectCtx([{ name: "Gmail", tools: [{ name: "search_threads", args: { query: "*string", max: "integer" }, read: true }, { name: "create_draft", args: {}, read: false }] }, { name: "Tom", tools: [] }]);
+  assert.match(t, /Gmail: search_threads\(query\*,max\), create_draft\(\)!/);
+  assert.doesNotMatch(t, /Tom/);
+  assert.match(connectCtx([]), /Ingen tjenester er forbundet/);
 });

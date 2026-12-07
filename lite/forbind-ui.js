@@ -4,7 +4,7 @@ import { $, $$, esc, save, state, toast } from "./core.js";
 import * as acc from "./account.js";
 import { ic } from "./icons.js";
 import { isNative } from "./native.js";
-import { STEPS, agenda, identityCards, identityLookups, mergeIdentity, prefs, progress, statusCards, statusLine } from "./forbind.js";
+import { STEPS, agenda, catalogView, identityCards, identityLookups, mergeIdentity, prefs, progress, returnNote, statusCards, statusLine, stepOfKind } from "./forbind.js";
 
 const F = () => (state.settings.forbind ||= {});
 const setF = (patch) => { Object.assign(F(), patch); save("settings"); };
@@ -25,12 +25,16 @@ async function onMac(action, args) {
 export async function gatherCtx() {
   const f = F(), on = acc.isConnected();
   const safe = (p) => p.then((x) => x, () => null);
-  const [mailAcc, cal, devs, sub] = await Promise.all([
+  const [mailAcc, cal, devs, sub, conns, cat, tools] = await Promise.all([
     on ? safe(acc.mail.account()) : null,
     on ? safe(acc.api("/api/calendar/status")) : null,
     on ? safe(acc.devices.list()) : null,
     safe(import("./push.js").then((P) => P.currentSubscription())),
+    on ? safe(acc.api("/api/connect")) : null,
+    on ? safe(acc.api("/api/connect/catalog")) : null,
+    on ? safe(acc.api("/api/connect/tools")) : null,
   ]);
+  if (Array.isArray(tools)) state.settings.connectTools = tools;      // chatten slår op her (connectCtx)
   const mac = (devs || []).filter((d) => d.status === "active");
   const ctx = {
     settings: state.settings,
@@ -38,9 +42,11 @@ export async function gatherCtx() {
     calendar: { connected: !!cal?.caldav_configured },
     mac: { online: mac.some((d) => d.online), any: mac.length > 0, sms: !!f.macSms, eboks: !!f.macEboks },
     phone: { standalone: standalone(), push: !!sub, native: isNative() },
+    conns: Array.isArray(conns) ? conns : [],
+    catalog: cat?.items || [], redirect: cat?.redirect_uri || "",
   };
   // Gem det sidste svar, så forsiden kan vise fremdriften uden at spørge serveren.
-  f.cache = { mail: ctx.mail.connected, calendar: ctx.calendar.connected, mac: ctx.mac, phone: ctx.phone, at: Date.now() };
+  f.cache = { mail: ctx.mail.connected, calendar: ctx.calendar.connected, mac: ctx.mac, phone: ctx.phone, conns: ctx.conns.map((c) => ({ kind: c.kind, status: c.status })), at: Date.now() };
   save("settings");
   return ctx;
 }
@@ -48,7 +54,7 @@ export async function gatherCtx() {
 /** Fremdrift uden netværk (forsiden) – bygger på det sidst gemte. */
 export function cachedProgress() {
   const c = F().cache || {};
-  return progress({ settings: state.settings, mail: { connected: !!c.mail }, calendar: { connected: !!c.calendar }, mac: c.mac || {}, phone: { ...(c.phone || {}), standalone: standalone() } });
+  return progress({ settings: state.settings, mail: { connected: !!c.mail }, calendar: { connected: !!c.calendar }, mac: c.mac || {}, phone: { ...(c.phone || {}), standalone: standalone() }, conns: c.conns || [] });
 }
 
 /** Kortet på forsiden, indtil alt er forbundet eller kortet er lukket. */
@@ -79,9 +85,19 @@ const sig = (c) => progress(c).rows.map((r) => +r.done).join("");
 let drawnSig = "";   // hvad siden viser lige nu
 
 export async function renderForbind(mount, { go }) {
+  // Modulet hentes først nu – har brugeren allerede trykket videre til en anden side, tegner vi ikke.
+  if (document.body.dataset.tab && document.body.dataset.tab !== "forbind") return;
   host = mount; nav = go;
   F().seen = true; save("settings");
   ctx = { settings: state.settings };
+  // Tilbage fra Google/banken: ?forbundet=gmail eller ?forbind_fejl=… → besked, åbn trinnet, ryd adressen.
+  const back = returnNote(location.search, Object.fromEntries(Object.entries(KIND_NAMES)));
+  if (back) {
+    toast(back.text, back.ok ? 3500 : 8000);
+    if (back.kind) openId = stepOfKind(back.kind);
+    if (!back.ok) notes[openId || "flere"] = `<div class="warnbox">${esc(back.text)}</div>`;
+    try { history.replaceState(null, "", location.pathname + "#forbind"); } catch {}
+  }
   draw();
   try { ctx = await gatherCtx(); } catch {}
   if (onPage()) draw();
@@ -148,6 +164,34 @@ const choice = (name, cur, opts) => `<div class="fb-choices" role="radiogroup">$
     <span><span class="fb-ct"><b>${esc(o.t)}</b>${o.badge ? `<em class="fb-badge">${esc(o.badge)}</em>` : ""}</span><small>${o.d}</small></span></label>`).join("")}</div>`;
 const wireChoice = (el, name, fn) => $$(`input[name="${name}"]`, el).forEach((r) => (r.onchange = () => fn(r.value)));
 
+const KIND_NAMES = { gmail: "Gmail", gcal: "Google Kalender", gdrive: "Google Drive", gpeople: "Google Kontakter", bank: "Banken", github: "GitHub", custom: "Forbindelsen" };
+const catItem = (kind) => (ctx.catalog || []).find((c) => c.kind === kind);
+const connOf = (kind) => (ctx.conns || []).find((c) => c.kind === kind);
+
+/** Ét tryk: spørg serveren, og gå til login (Google/banken), eller færdig med det samme (nøgle/åben server). */
+async function connectKind(kind, extra = {}, btn = null) {
+  if (btn) { btn.disabled = true; btn.dataset.t = btn.innerHTML; btn.textContent = "Forbinder…"; }
+  try {
+    const r = await acc.api("/api/connect/start", { method: "POST", body: { kind, ...extra } });
+    if (r.auth_url) { location.href = r.auth_url; return; }
+    toast(`${r.conn?.name || KIND_NAMES[kind]} er forbundet`);
+    refresh(true);
+  } catch (e) {
+    toast(e.message, 9000);
+    if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.t; }
+  }
+}
+
+/** Knap "Forbind X med ét tryk" – eller en forklaring, hvis ejeren ikke har lagt nøglen ind endnu. */
+function oneTap(kind, label) {
+  const it = catItem(kind), c = connOf(kind);
+  if (c) return `<div class="okbox fb-conn">${ic("check", 15)} <b>${esc(c.name)}</b> er forbundet${c.detail ? ` · ${esc(c.detail)}` : ""}${c.tools ? ` · ${c.tools} værktøjer` : ""}</div>`;
+  if (!it) return "";
+  return `<div class="fb-onetap"><button class="btn fb-big" type="button" data-connect="${kind}" ${it.ready ? "" : "disabled"}>${ic(it.icon || "link", 18)} ${esc(label || "Forbind " + it.name)}</button>
+    <small class="muted">${it.ready ? esc(it.about) : "Ejeren af Jarvis skal lægge nøglen ind én gang (Konto → Nøgler) – se Flere forbindelser."}</small></div>`;
+}
+const wireOneTap = (el) => $$("[data-connect]", el).forEach((b) => (b.onclick = () => connectKind(b.dataset.connect, {}, b)));
+
 const BODY = {
   // ---------- Dig ----------
   dig(el) {
@@ -211,9 +255,12 @@ const BODY = {
       el.querySelector("#fbInbox").onclick = () => nav("mail");
       return;
     }
-    el.innerHTML = `<p class="muted"><b>iCloud-mail på iPhone:</b> lav en app-specifik adgangskode på account.apple.com → Log ind og sikkerhed. <b>Gmail:</b> myaccount.google.com/apppasswords. Brug den – ikke din normale adgangskode.</p><div id="fbMail"></div>`;
-    const M = await import("./mail-ui.js");
-    M.mailSetupForm(el.querySelector("#fbMail"), () => refresh());
+    const g = connOf("gmail");
+    el.innerHTML = `${oneTap("gmail", "Forbind Gmail – ét tryk")}
+      ${g ? "" : `<details class="fb-more"${catItem("gmail")?.ready ? "" : " open"}><summary>iCloud, Outlook eller anden mail</summary>
+        <p class="muted"><b>iCloud-mail:</b> lav en app-specifik adgangskode på account.apple.com → Log ind og sikkerhed, og brug den her – ikke din normale adgangskode.</p><div id="fbMail"></div></details>`}`;
+    wireOneTap(el);
+    if (!g) { const M = await import("./mail-ui.js"); M.mailSetupForm(el.querySelector("#fbMail"), () => refresh()); }
   },
 
   // ---------- Digital Post / e-Boks ----------
@@ -234,7 +281,7 @@ const BODY = {
           <li>Menu → Indstillinger → <b>Besked om ny post</b> → skriv din mail → Gem.</li>
           <li>I <b>e-Boks</b>- og <b>mit.dk</b>-appen: Indstillinger → Notifikationer → slå mail til (post fra bank, forsikring m.fl. ligger der).</li>
           <li>Vigtigt brev? Tryk <b>Videresend</b> → din egen mail. Så kan Jarvis læse selve brevet.</li></ol>
-          ${ctx.mail?.connected ? `<div class="okbox">Din mail er forbundet – Jarvis holder øje.</div>` : `<div class="warnbox">Forbind din mail i trinnet ovenfor, ellers ser Jarvis ikke beskederne.</div>`}`;
+          ${ctx.mail?.connected || connOf("gmail") ? `<div class="okbox">Din mail er forbundet – Jarvis holder øje.</div>` : `<div class="warnbox">Forbind din mail i trinnet ovenfor, ellers ser Jarvis ikke beskederne.</div>`}`;
       else if (v === "mac") {
         box.innerHTML = `<ol class="fb-how"><li>Installér <b>Postboks</b> (Mac App Store) og log ind med MitID.</li><li>Installér Jarvis til Mac (Menu → Computer).</li><li>Tryk Test.</li></ol>
           <button class="btn sub sm" type="button" id="fbEboks">Test – hent breve fra Mac'en</button><div id="fbEboksOut"></div>`;
@@ -253,15 +300,27 @@ const BODY = {
 
   // ---------- Bank ----------
   bank(el) {
-    const cur = F().bank || "";
+    const cur = F().bank || "", it = catItem("bank"), c = connOf("bank");
     el.innerHTML = `
-      <p class="muted">Banker åbner kun for kontodata gennem godkendte udbydere (PSD2) og altid med dit MitID. Indtil det er sat op, får Jarvis overblikket sådan:</p>
+      ${c ? oneTap("bank") : it ? `<div class="fb-onetap">
+        <label>Din bank<select id="fbBankPick" ${it.ready ? "" : "disabled"}><option value="">${it.ready ? "Henter banker…" : "Ikke sat op endnu"}</option></select></label>
+        <button class="btn fb-big" type="button" id="fbBankGo" disabled>${ic("tag", 18)} Forbind banken – log ind med MitID</button>
+        <small class="muted">${it.ready ? "Kun læsning: saldo og posteringer. Jarvis kan aldrig flytte penge. Adgangen gælder 180 dage." : "Ejeren af Jarvis lægger Enable Banking-nøglen ind én gang – se Flere forbindelser."}</small></div>` : ""}
+      <p class="muted">${c ? "Derudover:" : "Uden bankforbindelse får Jarvis overblikket sådan:"}</p>
       ${choice("fbBank", cur, [
         { v: "regninger", t: "Regninger fra mail og e-Boks", badge: "Virker nu", d: "Jarvis finder faktura, opkrævninger og rykkere, lægger dem i Regninger og minder dig om forfald. Du betaler selv i bankappen." },
         { v: "udtog", t: "Kontoudtog som fil", d: "Hent udtoget som CSV/Excel/PDF i netbank → Del → Jarvis. Jarvis lægger tallene sammen i kode og viser, hvad pengene går til." },
-        { v: "psd2", t: "Direkte bankforbindelse", badge: "Kræver aftale", d: "Saldo og posteringer automatisk via en godkendt udbyder (fx Enable Banking). Kræver en aftale og nøgle på serveren – sig til, så bygges det." },
       ])}
       <div class="fb-row"><button class="btn sub sm" type="button" id="fbBills">${ic("tag", 15)} Åbn Regninger</button></div>`;
+    const pick = el.querySelector("#fbBankPick"), go = el.querySelector("#fbBankGo");
+    if (pick && it?.ready) {
+      acc.api("/api/connect/banks").then((list) => {
+        pick.innerHTML = `<option value="">Vælg din bank</option>` + list.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
+        const mine = F().bankName; if (mine && list.includes(mine)) { pick.value = mine; go.disabled = false; }
+      }, (e) => { pick.innerHTML = `<option value="">${esc(e.message)}</option>`; });
+      pick.onchange = () => { go.disabled = !pick.value; };
+      go.onclick = () => { setF({ bankName: pick.value }); connectKind("bank", { bank: pick.value }, go); };
+    }
     wireChoice(el, "fbBank", (v) => { setF({ bank: v }); el.querySelectorAll(".fb-choice").forEach((c) => c.classList.toggle("on", c.querySelector("input").checked)); refresh(); });
     el.querySelector("#fbBills").onclick = () => nav("bills");
   },
@@ -277,12 +336,13 @@ const BODY = {
       } catch (e) { el.querySelector("#fbAg").textContent = e.message; }
       return;
     }
-    el.innerHTML = `
-      <p class="muted">Jarvis kan læse og oprette aftaler i din iPhone-kalender gennem iCloud (eller Google) – så kommer de med i dit overblik og morgenbriefen.</p>
+    el.innerHTML = `${oneTap("gcal", "Forbind Google Kalender – ét tryk")}
+      <p class="muted">Bruger du iCloud-kalenderen på iPhonen? Så går det gennem serveren:</p>
       <ol class="fb-how"><li>Lav en app-specifik adgangskode på <b>account.apple.com</b> → Log ind og sikkerhed.</li>
         <li>Ejeren af Jarvis lægger den på serveren (CALDAV_URL = https://caldav.icloud.com, CALDAV_USERNAME, CALDAV_PASSWORD).</li></ol>
       ${choice("fbKal", F().kalender || "", [{ v: "jarvis", t: "Brug Jarvis' egen kalender indtil da", d: "Aftaler og frister, du giver Jarvis, ligger under Opgaver og kommer som påmindelser på telefonen." }])}`;
     wireChoice(el, "fbKal", (v) => { setF({ kalender: v }); refresh(true); });
+    wireOneTap(el);
   },
 
   // ---------- Beskeder ----------
@@ -319,6 +379,57 @@ const BODY = {
     };
   },
 
+  // ---------- Flere forbindelser (MCP) ----------
+  flere(el) {
+    if (!acc.isConnected()) return needLogin(el);
+    const view = catalogView(ctx.catalog || [], ctx.conns || []);
+    const mine = ctx.conns || [];
+    el.innerHTML = `
+      <p class="muted">Alt her er <b>MCP</b> – den åbne standard, som Google, GitHub, Notion og mange andre udgiver deres værktøjer i. Forbind en gang, så kan du bare spørge Jarvis: “hvad står der i min kalender i morgen?”, “find kontrakten i Drive”, “hvad har jeg brugt på benzin i november?”.</p>
+      ${mine.length ? `<h4>Forbundet</h4><ul class="fb-conns">${mine.map((c) => `<li class="${c.status !== "ok" ? "bad" : ""}">
+          ${ic(c.icon || "link", 16)}<span><b>${esc(c.name)}</b><small>${esc([c.host, c.tools ? c.tools + " værktøjer" : "", c.detail, c.error].filter(Boolean).join(" · "))}</small></span>
+          <button class="iconbtn" type="button" data-cref="${esc(c.id)}" aria-label="Opdatér ${esc(c.name)}">${ic("refresh", 16)}</button>
+          <button class="iconbtn" type="button" data-cdel="${esc(c.id)}" aria-label="Fjern ${esc(c.name)}">${ic("trash", 16)}</button></li>`).join("")}</ul>` : ""}
+      ${view.map((g) => `<h4>${esc(g.group)}</h4><div class="fb-cat">${g.list.filter((it) => it.kind !== "custom").map((it) => `
+        <div class="fb-cat-item ${it.connected ? "on" : ""}">${ic(it.icon || "link", 18)}<span><b>${esc(it.name)}</b><small>${esc(it.about)}</small></span>
+          ${it.connected ? `<em class="fb-badge">Forbundet</em>` : it.auth === "token" ? `<button class="btn sub sm" type="button" data-tokfor="${it.kind}">Tilføj</button>`
+            : it.kind === "bank" ? `<button class="btn sub sm" type="button" data-gostep="bank">Vælg bank</button>`
+            : `<button class="btn sm" type="button" data-connect="${it.kind}" ${it.ready ? "" : "disabled"}>Forbind</button>`}</div>`).join("")}</div>`).join("")}
+      <h4>Egen MCP-server</h4>
+      <form class="fb-form" id="fbCustom">
+        <label>Adresse<input name="url" type="url" inputmode="url" required placeholder="https://…/mcp" autocomplete="off" autocapitalize="off" spellcheck="false"/></label>
+        <label>Navn <small class="muted">(valgfrit)</small><input name="name" placeholder="Fx Notion" autocomplete="off"/></label>
+        <label>Nøgle/token <small class="muted">(hvis tjenesten giver dig én – ellers logger du ind bagefter)</small><input name="token" type="password" autocomplete="off"/></label>
+        <button class="btn" type="submit">${ic("link", 16)} Forbind</button>
+      </form>
+      ${(ctx.catalog || []).some((it) => !it.ready) ? `<details class="fb-more"><summary>Til ejeren: nøgler der gør ét tryk muligt</summary>
+        <ol class="fb-how">
+          <li><b>Google</b> (Gmail, Kalender, Drive, Kontakter): Google Cloud → <i>Personal mode onboarding</i> (ingen app-gennemgang) → kopiér klient-id og hemmelighed til <code>google_oauth_client_id</code> og <code>google_oauth_client_secret</code>. Godkendt redirect: <code>${esc(ctx.redirect)}</code></li>
+          <li><b>Bank</b>: gratis konto hos Enable Banking → ny produktions-app (redirect som ovenfor) → link dine egne konti → læg app-id og privatnøgle i <code>enablebanking_app_id</code> og <code>enablebanking_private_key</code>.</li>
+        </ol><button class="btn sub sm" type="button" data-gostep="keys">Åbn Konto → Nøgler</button></details>` : ""}`;
+    wireOneTap(el);
+    $$("[data-gostep]", el).forEach((b) => (b.onclick = () => { if (b.dataset.gostep === "keys") return nav("account"); openId = b.dataset.gostep; draw(); }));
+    $$("[data-tokfor]", el).forEach((b) => (b.onclick = () => {
+      const it = catItem(b.dataset.tokfor);
+      const t = prompt(`${it.name}: indsæt ${it.key_help || "nøgle/token"}`);
+      if (t && t.trim()) connectKind(b.dataset.tokfor, { token: t.trim() }, b);
+    }));
+    $$("[data-cdel]", el).forEach((b) => (b.onclick = async () => {
+      if (!confirm("Fjern forbindelsen? Jarvis glemmer adgangen.")) return;
+      try { await acc.api(`/api/connect/${encodeURIComponent(b.dataset.cdel)}`, { method: "DELETE" }); toast("Fjernet"); refresh(true); } catch (e) { toast(e.message, 6000); }
+    }));
+    $$("[data-cref]", el).forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      try { const c = await acc.api(`/api/connect/${encodeURIComponent(b.dataset.cref)}/refresh`, { method: "POST" }); toast(c.status === "ok" ? `${c.name}: ${c.tools} værktøjer` : c.error, 6000); refresh(true); }
+      catch (e) { toast(e.message, 6000); b.disabled = false; }
+    }));
+    el.querySelector("#fbCustom").onsubmit = (e) => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(e.target));
+      connectKind("custom", { url: fd.url.trim(), name: fd.name.trim(), token: fd.token.trim() }, e.target.querySelector("[type=submit]"));
+    };
+  },
+
   // ---------- iPhone ----------
   async telefon(el) {
     const P = await import("./push.js");
@@ -343,6 +454,7 @@ const BODY = {
 // Status – dit overblik
 // =====================================================================================
 export async function renderStatus(mount, { go }) {
+  if (document.body.dataset.tab && document.body.dataset.tab !== "status") return;
   const draw = (mailState, events, prog) => {
     const cards = statusCards({ tasks: state.tasks, bills: state.bills, mail: mailState, events, now: new Date(), prog });
     const name = (state.settings.profile?.navn || "").split(" ")[0];

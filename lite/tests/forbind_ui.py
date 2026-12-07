@@ -36,7 +36,11 @@ async def run(browser, name, viewport, mobile):
     page = await ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    srv = {"mail": False, "mac_args": None}
+    srv = {"mail": False, "mac_args": None, "conns": [], "calls": []}
+    CAT = [{"kind": k, "name": n, "icon": i, "group": g, "about": "…", "auth": a, "ready": True, "key_help": ""} for k, n, i, g, a in [
+        ("gmail", "Gmail", "mail", "Mail og kalender", "google"), ("gcal", "Google Kalender", "calendar", "Mail og kalender", "google"),
+        ("gdrive", "Google Drive", "folder", "Filer", "google"), ("bank", "Bank (alle danske banker)", "tag", "Penge", "enablebanking"),
+        ("github", "GitHub", "code", "Arbejde", "token"), ("custom", "Egen MCP-server", "plus", "Andet", "auto")]]
 
     async def api(route):
         req = route.request
@@ -58,6 +62,30 @@ async def run(browser, name, viewport, mobile):
             from datetime import datetime, timedelta
             t = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
             return await route.fulfill(status=200, headers=J, body=json.dumps([{"title": "Kundebesøg", "start": t.isoformat(), "end": (t + timedelta(hours=1)).isoformat(), "location": "Aarhus"}]))
+        if path == "/api/connect/catalog":
+            return await route.fulfill(status=200, headers=J, body=json.dumps({"redirect_uri": API + "/api/connect/callback", "items": CAT}))
+        if path == "/api/connect" and req.method == "GET":
+            return await route.fulfill(status=200, headers=J, body=json.dumps(srv["conns"]))
+        if path == "/api/connect/tools":
+            return await route.fulfill(status=200, headers=J, body=json.dumps([{"id": c["id"], "name": c["name"], "tools": [
+                {"name": "list_events", "about": "Aftaler", "args": {"date": "string"}, "read": True}]} for c in srv["conns"]]))
+        if path == "/api/connect/banks":
+            return await route.fulfill(status=200, headers=J, body=json.dumps(["Danske Bank", "Lunar", "Nordea"]))
+        if path == "/api/connect/start":
+            body = json.loads(req.post_data or "{}")
+            k = body["kind"]
+            if k in ("gmail", "gcal", "bank"):    # login hos Google/banken → tilbage til appen
+                name = {"gmail": "Gmail", "gcal": "Google Kalender"}.get(k) or f"Bank – {body.get('bank')}"
+                srv["conns"].append({"id": k + "-1", "kind": k, "name": name, "icon": "mail", "host": "x", "tools": 5, "status": "ok", "detail": "2 konti" if k == "bank" else ""})
+                return await route.fulfill(status=200, headers=J, body=json.dumps({"auth_url": BASE + f"index.html?forbundet={k}#forbind"}))
+            c = {"id": "custom-1", "kind": "custom", "name": body.get("name") or "mcp.notion.com", "icon": "plus", "host": "mcp.notion.com", "tools": 12, "status": "ok"}
+            srv["conns"].append(c)
+            return await route.fulfill(status=200, headers=J, body=json.dumps({"done": True, "conn": c}))
+        if path == "/api/connect/call":
+            body = json.loads(req.post_data or "{}")
+            srv["calls"].append(body)
+            return await route.fulfill(status=200, headers=J, body=json.dumps({"conn": "Google Kalender", "ok": True,
+                "text": json.dumps([{"summary": "Tandlæge", "start": "2026-12-08T09:00"}] * 12)}))
         if path == "/api/devices":
             return await route.fulfill(status=200, headers=J, body=json.dumps([{"id": 7, "name": "Mac", "status": "active", "online": True}]))
         if path == "/api/devices/7/actions" and req.method == "POST":
@@ -82,6 +110,14 @@ async def run(browser, name, viewport, mobile):
         body = json.loads(route.request.post_data or "{}")
         h = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
         sysmsg = (body.get("messages") or [{}])[0].get("content", "")
+        if "Svar kort på dansk ud fra DATA" in sysmsg:
+            return await route.fulfill(status=200, headers=h, body=sse("I morgen kl. 9 skal du til tandlæge."))
+        last = (body.get("messages") or [{}])[-1].get("content", "")
+        if isinstance(last, str) and "kalender i morgen" in last:
+            allsys = " ".join(m.get("content", "") for m in body["messages"] if m.get("role") == "system" and isinstance(m.get("content"), str))
+            if "Google Kalender: list_events(date)" in allsys and "connect_read" in allsys:
+                return await route.fulfill(status=200, headers=h, body=sse('Jeg kigger i din kalender.\n\n```json\n{"tool":"connect_read","forbindelse":"Google Kalender","vaerktoej":"list_events","args":{"date":"2026-12-08"}}\n```'))
+            return await route.fulfill(status=200, headers=h, body=sse("INGEN VÆRKTØJER"))
         if "MIG er brugerens egne" in sysmsg:
             return await route.fulfill(status=200, headers=h, body=sse(json.dumps({"resume": "Anne vil mødes torsdag, og I har aftalt efter kl. 14.",
                 "aabent": ["Hvor mødes I?"], "stemning": "glad", "replies": ["Ved caféen? 😊", "Skal vi sige caféen kl. 14.30?", "Super! Jeg foreslår caféen på hjørnet kl. 14.30 – passer det?"]})))
@@ -111,10 +147,9 @@ async def run(browser, name, viewport, mobile):
         await page.wait_for_selector("[data-tab=home]")
         await page.wait_for_timeout(600)
         assert not await page.query_selector(".fb-page"), "computeren skal ikke tvinges ind i guiden"
-        await open_tool("forbind")
-        await open_tool("tasks")                     # videre, før serveren har svaret
+        await page.evaluate("document.querySelector('[data-tool=forbind]').click(); document.querySelector('[data-tool=tasks]').click()")   # videre med det samme
         await page.wait_for_timeout(1200)
-        assert not await page.query_selector(".fb-page"), "Kom i gang tegnede oven i en anden side"
+        assert not await page.query_selector(".fb-page"), "Kom i gang tegnede oven i en anden side: " + await page.evaluate("location.href + ' ' + (document.querySelector('#view').firstElementChild||{}).className + ' ' + document.querySelectorAll('.fb-page').length + ' ' + (document.querySelector('.fb-page')?.parentElement?.id)")
         await open_tool("forbind")
         await page.wait_for_selector(".fb-page .fb-step.open[data-step=dig]")
     await page.wait_for_selector(".fb-step[data-step=kalender].done")    # kalender = forbundet på serveren
@@ -136,13 +171,22 @@ async def run(browser, name, viewport, mobile):
     assert prof["navn"] == "René Nielsen" and prof["cvr"] == "12345678", prof
     assert not prof.get("by"), "fravalgt adresse må ikke gemmes"
 
-    # 3) Mail forbindes inde i guiden
+    # 3) Mail. Telefon: ét tryk på Gmail (Google-login simuleret – serveren sender os tilbage med ?forbundet=gmail).
+    #    Computer: iCloud/IMAP-formularen under "iCloud, Outlook eller anden mail".
     await page.click("[data-toggle=mail]")
-    await page.wait_for_selector("#fbMail #mForm")
-    await page.select_option("#fbMail [name=provider]", "icloud")
-    await page.fill("#fbMail [name=email]", "rene@icloud.com")
-    await page.fill("#fbMail [name=password]", "abcd-efgh-ijkl-mnop")
-    await page.click("#fbMail [type=submit]")
+    if mobile:
+        await page.wait_for_selector("[data-connect=gmail]:not([disabled])")
+        if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-2b-mail-et-tryk.png"))
+        async with page.expect_navigation():
+            await page.click("[data-connect=gmail]")          # ?forbundet=… er ryddet væk
+        await page.wait_for_selector(".fb-step[data-step=mail].open .fb-conn")
+        srv["mail"] = True                                                       # (Status læser indbakken via serveren)
+    else:
+        await page.click(".fb-step[data-step=mail] .fb-more > summary")
+        await page.select_option("#fbMail [name=provider]", "icloud")
+        await page.fill("#fbMail [name=email]", "rene@icloud.com")
+        await page.fill("#fbMail [name=password]", "abcd-efgh-ijkl-mnop")
+        await page.click("#fbMail [type=submit]")
     await page.wait_for_selector(".fb-step[data-step=mail].done")
 
     # 4) Digital Post: besked på mail
@@ -160,6 +204,39 @@ async def run(browser, name, viewport, mobile):
     await page.click("#fbSms")
     await page.wait_for_selector(".fb-step[data-step=beskeder] .okbox")
     await page.wait_for_selector(".fb-step[data-step=beskeder].done")
+
+    # 5b) Bank: vælg bank → MitID hos banken (simuleret) → tilbage, forbundet
+    await page.click("[data-toggle=bank]")
+    await page.wait_for_selector("#fbBankPick option[value='Lunar']", state="attached")
+    await page.select_option("#fbBankPick", "Lunar")
+    async with page.expect_navigation():
+        await page.click("#fbBankGo")
+    await page.wait_for_selector(".fb-step[data-step=bank].done.open .fb-conn")
+    assert "Bank – Lunar" in await page.inner_text(".fb-step[data-step=bank] .fb-conn")
+
+    # 5c) Flere forbindelser: Google Kalender med ét tryk + egen MCP-server
+    await page.click("[data-toggle=flere]")
+    async with page.expect_navigation():
+        await page.click(".fb-step[data-step=flere] [data-connect=gcal]")
+    await page.wait_for_selector(".fb-step[data-step=kalender].open.done")   # efter login åbner guiden kalender-trinnet
+    await page.click("[data-toggle=flere]")
+    await page.wait_for_selector(".fb-step[data-step=flere].open #fbCustom")
+    await page.fill("#fbCustom [name=url]", "https://mcp.notion.com/mcp")
+    await page.fill("#fbCustom [name=name]", "Notion")
+    await page.click("#fbCustom [type=submit]")
+    await page.wait_for_selector(".fb-step[data-step=flere].done")
+    await page.wait_for_selector(".fb-conns li >> text=Notion")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-3b-forbindelser.png"), full_page=True)
+    await no_hscroll("forbindelser")
+
+    # 5d) Chatten bruger forbindelsen: værktøjslisten følger med, data hentes og koges ned til et svar
+    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
+    await page.wait_for_selector("#input")
+    await page.fill("#input", "Hvad står der i min kalender i morgen?")
+    await page.evaluate("document.querySelector('#composer').requestSubmit()")
+    await page.wait_for_function("document.querySelector('#chat') && document.querySelector('#chat').innerText.includes('tandlæge')", timeout=15000)
+    assert srv["calls"] and srv["calls"][0]["tool"] == "list_events" and srv["calls"][0]["confirm"] is False, srv["calls"]
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-3c-chat.png"))
 
     # 6) Status: dagen, Digital Post, regninger
     await page.evaluate("""(async () => { const C = await import('./core.js');

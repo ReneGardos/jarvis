@@ -15,6 +15,7 @@ export const STEPS = [
   { id: "kalender", title: "Kalender", icon: "calendar", sub: "Dagens aftaler i overblikket" },
   { id: "beskeder", title: "SMS og beskeder", icon: "reply", sub: "Svarforslag og hele samtaler i din stil" },
   { id: "telefon", title: "iPhone", icon: "bolt", sub: "Hjemmeskærm, notifikationer og Siri" },
+  { id: "flere", title: "Flere forbindelser", icon: "link", sub: "Drive, kontakter, GitHub, Notion – alt med MCP" },
 ];
 export const STEP_IDS = STEPS.map((s) => s.id);
 
@@ -30,12 +31,15 @@ export function prefs(settings = {}) {
  */
 export function stepDone(id, ctx = {}) {
   const s = ctx.settings || {}, f = prefs(s), p = s.profile || {};
+  const has = (kind) => (ctx.conns || []).some((c) => c.kind === kind && c.status !== "error");
+  const mailOk = !!ctx.mail?.connected || has("gmail");
   switch (id) {
     case "dig": return !!(String(p.navn || "").trim() && f.identity);
-    case "mail": return !!ctx.mail?.connected;
-    case "post": return f.post === "mac" ? !!ctx.mac?.eboks || !!ctx.mac?.online : f.post === "mail" ? !!ctx.mail?.connected : f.post === "del";
-    case "bank": return !!f.bank;
-    case "kalender": return !!ctx.calendar?.connected || f.kalender === "jarvis";
+    case "mail": return mailOk;
+    case "post": return f.post === "mac" ? !!ctx.mac?.eboks || !!ctx.mac?.online : f.post === "mail" ? mailOk : f.post === "del";
+    case "bank": return has("bank") || (!!f.bank && f.bank !== "psd2");
+    case "kalender": return !!ctx.calendar?.connected || has("gcal") || f.kalender === "jarvis";
+    case "flere": return (ctx.conns || []).some((c) => !["gmail", "gcal", "bank"].includes(c.kind));
     case "beskeder": return !!ctx.mac?.sms || (s.replyExamples || []).length >= 3;
     case "telefon": return !!ctx.phone?.native || !!(ctx.phone?.standalone && ctx.phone?.push);
     default: return false;
@@ -268,3 +272,27 @@ export function parseThreadAnswer(text = "") {
   }
   return { resume: "", aabent: [], stemning: "", replies: String(text).trim() ? [String(text).trim()] : [] };
 }
+
+// ---------------- Forbindelser (MCP) ----------------
+
+/** Katalogets punkter grupperet, med det der allerede er forbundet markeret. Ren funktion. */
+export function catalogView(items = [], conns = []) {
+  const groups = {};
+  for (const it of items) {
+    const mine = conns.filter((c) => c.kind === it.kind);
+    (groups[it.group] ||= []).push({ ...it, connected: mine.length > 0 && it.kind !== "custom", conns: mine });
+  }
+  return Object.entries(groups).map(([group, list]) => ({ group, list }));
+}
+
+/** Læs svaret fra login-turen (?forbundet=gmail eller ?forbind_fejl=…) og lav en besked. Ren funktion. */
+export function returnNote(search = "", names = {}) {
+  const q = new URLSearchParams(search || "");
+  if (q.get("forbind_fejl")) return { ok: false, text: `Forbindelsen lykkedes ikke: ${q.get("forbind_fejl")}`, kind: q.get("forbundet") || "" };
+  const k = q.get("forbundet");
+  if (k) return { ok: true, text: `${names[k] || k} er forbundet`, kind: k };
+  return null;
+}
+
+/** Trinnet en forbindelse hører til (så guiden åbner det rigtige sted efter login). Ren funktion. */
+export const stepOfKind = (kind) => ({ gmail: "mail", gcal: "kalender", bank: "bank" }[kind] || "flere");

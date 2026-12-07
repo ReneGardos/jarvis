@@ -1,5 +1,14 @@
 # Changelog
 
+## Forbindelser med ét tryk (MCP): Gmail, Google Kalender, Drive, Kontakter, bank og egne MCP-servere (app v139)
+
+- **Ét tryk:** Kom i gang har nu "Forbind Gmail", "Forbind Google Kalender" og "Forbind banken – log ind med MitID". Man logger ind hos Google/banken og lander tilbage i guiden med trinnet klaret.
+- **MCP-hub (`/api/connect`, `backend/app/services/connect.py`):** Jarvis er MCP-klient (Streamable HTTP: initialize → tools/list → tools/call, JSON og SSE). Googles egne MCP-servere til Gmail, Kalender, Drive og Kontakter; GitHub med token; **enhver MCP-server** via adresse (nøgle, ingen nøgle, eller OAuth med automatisk klientregistrering + PKCE). Ny tjeneste = én post i `CATALOG` eller en adresse – ingen ny kode.
+- **Bank:** Enable Banking (PSD2) – vælg din bank, log ind med MitID i banken, kun læsning (konti, saldo, posteringer). Gratis "restricted mode" til egne konti.
+- **Chatten** får værktøjerne fra de forbundne tjenester (kun når man taler om dem): `connect_read` kører straks og koger data ned til et svar; `connect_do` (opretter/ændrer noget) kræver Udfør. Data fra tjenesterne behandles som utroværdig tekst.
+- **Sikkerhed:** tokens krypteres pr. bruger og forlader aldrig serveren; kun offentlige https-adresser; login-state udløber efter 15 min og kan kun bruges én gang; skrive-værktøjer kræver ja også på serveren.
+- **Til ejeren (én gang):** `google_oauth_client_id` + `google_oauth_client_secret` (Google Cloud → Personal mode onboarding) og `enablebanking_app_id` + `enablebanking_private_key` under Konto → Nøgler. Redirect-adressen står i Kom i gang → Flere forbindelser.
+
 ## Telefonen først: Kom i gang, Status og hele samtaler (app v139)
 
 - **Kom i gang (første start på telefonen, og Menu → Dig → Kom i gang):** syv trin med fremdrift – Dig, E-mail, Digital Post og e-Boks, Bank og regninger, Kalender, SMS og beskeder, iPhone. Man kan springe over og komme tilbage; forsiden viser et kort med "Næste: …", indtil alt er forbundet.
