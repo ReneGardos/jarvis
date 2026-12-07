@@ -5,6 +5,7 @@ import { bounds, plan2d, wallGeom } from "./cad.js";
 import { planLayers } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
+import { designOf, facadeOf, coverOf, facadePattern, coverPattern, windowPanes, FRAME_COLORS, DOORS, WINDOWS } from "./design.js";
 
 export function detectRooms(m, cell = 50) {
   const ws = (m.walls || []).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 1);
@@ -293,10 +294,9 @@ export function facadeProSVG(m, side, { title } = {}) {
   const gableEnd = !flat && !hip && !mono && f.outline.length === 5;
   const id = "f" + Math.random().toString(36).slice(2, 7), brick = (m.build?.ext || "hulmur") === "hulmur";
   const P = [], defs = [];
-  defs.push(`<pattern id="${id}b" width="230" height="67" patternUnits="userSpaceOnUse"><rect width="230" height="67" fill="#c8735a"/><path d="M0 66.5H230M115 0V33.5M0 33.5H230M0 33.5V67M230 33.5V67" stroke="#e9d8cc" stroke-width="7"/></pattern>`,
-    `<pattern id="${id}w" width="120" height="400" patternUnits="userSpaceOnUse"><rect width="120" height="400" fill="#a7835a"/><path d="M0 0V400" stroke="#7a5d3c" stroke-width="8"/></pattern>`,
-    `<pattern id="${id}t" width="300" height="340" patternUnits="userSpaceOnUse"><rect width="300" height="340" fill="#4f4743"/><path d="M0 338H300" stroke="#2f2a28" stroke-width="12"/><path d="M150 0V340" stroke="#3a3431" stroke-width="5"/></pattern>`);
-  const wallFill = (m.build?.ext === "traeskelet") ? `url(#${id}w)` : brick ? `url(#${id}b)` : "#ece8e0";
+  const D = designOf(m), FC = facadeOf(m), CV = coverOf(m), frameC = FRAME_COLORS[D.window.color]?.color || "#f4f4f2";
+  defs.push(facadePattern(`${id}b`, FC), coverPattern(`${id}t`, CV));
+  const wallFill = `url(#${id}b)`; void brick;
   const pts = (arr) => arr.map(([u, z]) => `${u.toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
   // Terræn
   P.push(`<rect x="${-2000}" y="${Y(-150)}" width="${W + 4000}" height="900" fill="#e9e3d4"/><line x1="-2000" y1="${Y(-150)}" x2="${W + 2000}" y2="${Y(-150)}" stroke="#5b4b33" stroke-width="22"/>`);
@@ -310,25 +310,33 @@ export function facadeProSVG(m, side, { title } = {}) {
   // Åbninger
   for (const o of f.openings) {
     const x = X(o.u), z0 = o.sill, w = o.w, h = o.h, fr = 70;
-    P.push(`<rect x="${x.toFixed(0)}" y="${Y(z0 + h).toFixed(0)}" width="${w}" height="${h}" fill="#f7f7f5" stroke="#1d1d1d" stroke-width="16"/>`);
+    P.push(`<rect x="${x.toFixed(0)}" y="${Y(z0 + h).toFixed(0)}" width="${w}" height="${h}" fill="${frameC}" stroke="#1d1d1d" stroke-width="16"/>`);
+    const glass = (gx, gz, gw, gh) => P.push(`<rect x="${gx.toFixed(0)}" y="${Y(gz + gh).toFixed(0)}" width="${Math.max(0, gw).toFixed(0)}" height="${Math.max(0, gh).toFixed(0)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="9"/>`,
+      `<path d="M${(gx + gw * 0.15).toFixed(0)} ${Y(gz + gh - 150).toFixed(0)} L${(gx + gw * 0.45).toFixed(0)} ${Y(gz + gh - 450).toFixed(0)}" stroke="#fff" stroke-width="14" opacity=".7"/>`);
     if (o.type === "door") {
-      P.push(`<rect x="${(x + fr).toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${w - 2 * fr}" height="${h - fr}" fill="#5a4632" stroke="#1d1d1d" stroke-width="10"/>`,
-        `<rect x="${(x + fr + 120).toFixed(0)}" y="${Y(z0 + h - fr - 200).toFixed(0)}" width="${w - 2 * fr - 240}" height="${Math.max(200, h * 0.35)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="8"/>`,
-        `<rect x="${(x + w - fr - 140).toFixed(0)}" y="${Y(z0 + 1050).toFixed(0)}" width="30" height="160" fill="#ddd" stroke="#333" stroke-width="6"/>`);
-    } else {
-      const panes = w > 1100 ? 2 : 1, pw = (w - 2 * fr - (panes - 1) * 50) / panes;
-      for (let i = 0; i < panes; i++) {
-        const px = x + fr + i * (pw + 50);
-        P.push(`<rect x="${px.toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${pw.toFixed(0)}" height="${h - 2 * fr}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="10"/>`,
-          `<path d="M${(px + pw * 0.15).toFixed(0)} ${Y(z0 + h - fr - 150).toFixed(0)} L${(px + pw * 0.45).toFixed(0)} ${Y(z0 + h - fr - 450).toFixed(0)}" stroke="#fff" stroke-width="14" opacity=".7"/>`);
+      const ds = DOORS[o.style || D.door] || DOORS.glas, leaves = ds.leaves || 1, lw2 = (w - 2 * fr) / leaves, leafC = ds.glass > 0.6 ? frameC : "#5a4632";
+      for (let i = 0; i < leaves; i++) {
+        const lx = x + fr + i * lw2;
+        P.push(`<rect x="${lx.toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${lw2.toFixed(0)}" height="${h - fr}" fill="${leafC}" stroke="#1d1d1d" stroke-width="10"/>`);
+        if (ds.panels) for (let k = 1; k < 5; k++) P.push(`<line x1="${lx.toFixed(0)}" y1="${Y(z0 + (h - fr) * k / 5).toFixed(0)}" x2="${(lx + lw2).toFixed(0)}" y2="${Y(z0 + (h - fr) * k / 5).toFixed(0)}" stroke="#1d1d1d" stroke-width="8"/>`);
+        if (ds.glass > 0) { const gh = (h - fr) * ds.glass, inset = ds.glass > 0.6 ? 90 : 160; glass(lx + inset, z0 + h - fr - gh - (ds.glass > 0.6 ? 60 : 200), lw2 - 2 * inset, gh); }
       }
+      if (ds.slide) P.push(`<path d="M${(x + w * 0.3).toFixed(0)} ${Y(z0 + 1100)} h${(w * 0.4).toFixed(0)} m-90 -60 l90 60 l-90 60" fill="none" stroke="#1d1d1d" stroke-width="12"/>`);
+      else if (!ds.panels) P.push(`<rect x="${(x + w - fr - 140).toFixed(0)}" y="${Y(z0 + 1050).toFixed(0)}" width="30" height="160" fill="#ddd" stroke="#333" stroke-width="6"/>`);
+    } else {
+      const st = o.style || D.window.style, ws = WINDOWS[st] || WINDOWS.fag2, panes = windowPanes(st, x, z0, w, h, fr, 50);
+      for (const p of panes) glass(p.x, p.z, p.w, p.h);
+      if (ws.bars) for (const p of panes) P.push(`<line x1="${(p.x + p.w / 2).toFixed(0)}" y1="${Y(p.z).toFixed(0)}" x2="${(p.x + p.w / 2).toFixed(0)}" y2="${Y(p.z + p.h).toFixed(0)}" stroke="${frameC}" stroke-width="26"/>`);
+      if (ws.opening === "top") P.push(`<path d="M${(x + fr).toFixed(0)} ${Y(z0 + fr).toFixed(0)} L${(x + w / 2).toFixed(0)} ${Y(z0 + h - fr).toFixed(0)} L${(x + w - fr).toFixed(0)} ${Y(z0 + fr).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="6" stroke-dasharray="40 30"/>`);
+      else if (ws.opening === "side") for (const p of panes.filter((q, i) => i % Math.max(1, ws.rows) === ws.rows - 1 || ws.rows === 1)) P.push(`<path d="M${p.x.toFixed(0)} ${Y(p.z + p.h).toFixed(0)} L${(p.x + p.w).toFixed(0)} ${Y(p.z + p.h / 2).toFixed(0)} L${p.x.toFixed(0)} ${Y(p.z).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="5" stroke-dasharray="40 30" opacity=".55"/>`);
       P.push(`<rect x="${(x - 40).toFixed(0)}" y="${Y(z0).toFixed(0)}" width="${w + 80}" height="45" fill="#6d7075" stroke="#1d1d1d" stroke-width="8"/>`);
     }
   }
   // Tag
   const tR = 260, tan = Math.tan(((roof.pitch ?? 30) * Math.PI) / 180), zEave = H - Math.max(0, tan * (oh - t)) * 0;
   if (flat) {
-    P.push(`<rect x="${-300}" y="${Y(H + 400)}" width="${W + 600}" height="400" fill="#3a3f47" stroke="#1d1d1d" stroke-width="18"/>`);
+    P.push(`<rect x="${-300}" y="${Y(H + 400)}" width="${W + 600}" height="400" fill="${CV.pattern === "green" ? "#6b6f74" : "#3a3f47"}" stroke="#1d1d1d" stroke-width="18"/>`);
+    if (CV.pattern === "green") P.push(`<rect x="-300" y="${Y(H + 520)}" width="${W + 600}" height="130" fill="url(#${id}t)" stroke="#1d1d1d" stroke-width="10"/>`);
   } else if (gableEnd) {
     // Gavl: tagfladerne ses fra enden som skrå bånd med udhæng
     const apex = [W / 2, top], run = W / 2 + oh, drop = tan * oh;

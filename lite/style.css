@@ -4119,3 +4119,37 @@ body.doc-open { overflow: hidden; }
 .fb-cat-item .btn { flex: none; min-height: 40px; }
 .cn-raw { margin-top: 6px; }
 .cn-raw pre { max-height: 220px; overflow: auto; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+/* Design-fanen */
+.ds-wrap { display: grid; gap: 10px; }
+.ds-head { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ds-prev svg { width: 100%; height: auto; display: block; border-radius: 10px; background: #fff; }
+.ds-sum h3 { margin: 0 0 4px; } .ds-sum p { margin: 0 0 8px; font-size: 12.5px; }
+.ds-kpis { display: flex; flex-wrap: wrap; gap: 6px; } .ds-cost { margin-top: 10px; font-size: 13px; } .ds-cost b { font-size: 20px; }
+.ds-checks { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; }
+.ds-checks li { padding: 6px 9px; border-radius: 8px; background: var(--panel2); border-left: 3px solid #79c0ff; } .ds-checks li.bad { border-color: #ff7b72; } .ds-checks li.warn { border-color: #f0b35c; }
+.ds-sec { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.ds-sec > summary { cursor: pointer; list-style: none; padding: 12px 14px; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.ds-sec > summary::-webkit-details-marker { display: none; } .ds-sec > summary::after { content: "▾"; margin-left: auto; opacity: .6; transition: transform .2s; } .ds-sec:not([open]) > summary::after { transform: rotate(-90deg); }
+.ds-body { padding: 0 14px 14px; display: grid; gap: 8px; }
+.ds-gl { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.ds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.ds-grid.chips { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.ds-grid.styles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.ds-opt, .ds-style { display: grid; justify-items: center; gap: 4px; padding: 9px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; font: 600 12px Inter, system-ui, sans-serif; text-align: center; transition: border-color .15s, transform .1s, background .15s; }
+.ds-opt:hover, .ds-style:hover { border-color: rgba(82,194,232,.5); } .ds-opt:active, .ds-style:active { transform: scale(.97); }
+.ds-opt.on, .ds-style.on { border-color: #52c2e8; background: rgba(82,194,232,.12); box-shadow: 0 0 0 1px #52c2e8 inset; }
+.ds-opt small, .ds-style small { font-weight: 500; font-size: 10.5px; color: var(--muted); }
+.ds-grid.chips .ds-opt { justify-items: start; text-align: left; grid-template-columns: auto 1fr; align-items: center; } .ds-grid.chips .ds-opt small { grid-column: 1 / -1; }
+.ds-opt svg { border-radius: 6px; } .ds-grid.sw .ds-opt svg { box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.ds-dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 1px rgba(255,255,255,.3); }
+.ds-style { justify-items: start; text-align: left; } .ds-style b { font-size: 13px; }
+.ds-chips { display: flex; gap: 4px; } .ds-chips i { width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
+.ds-sliders { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.ds-sliders label { display: grid; gap: 4px; font-size: 12.5px; } .ds-sliders input { width: 100%; }
+@media (max-width: 720px) { .ds-head { grid-template-columns: 1fr; } .ds-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } .ds-grid.chips { grid-template-columns: 1fr 1fr; } .ds-grid.styles { grid-template-columns: 1fr; } }
+.pe-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .pe-edit label { display: grid; gap: 2px; font-size: 11.5px; }
+.pe-ebtns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.pe-eb { display: grid; gap: 1px; padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: #232932; color: #e9ecf1; font: 600 11.5px Inter, system-ui, sans-serif; cursor: pointer; }
+.pe-eb small { font: 700 9.5px ui-monospace, monospace; color: #8fa3b8; } .pe-eb:hover { border-color: #52c2e8; }
+.pe-style { display: grid; gap: 3px; font-size: 11.5px; margin: 6px 0; }
+.pe-legend[hidden] { display: none; }
