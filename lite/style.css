@@ -4075,3 +4075,21 @@ body.doc-open { overflow: hidden; }
 .fb-cat-item .btn { flex: none; min-height: 40px; }
 .cn-raw { margin-top: 6px; }
 .cn-raw pre { max-height: 220px; overflow: auto; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+
+/* Konti under Forbindelser */
+.acct { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.acct-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.acct-row { display: flex; align-items: center; gap: 10px; }
+.acct-row.bad small { color: #f0a020; }
+.acct-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--panel3); border: 1px solid var(--line); color: var(--text); }
+.acct-google { background: #fff; color: #4285f4; border-color: #fff; font-size: 17px; }
+.acct-github { background: #24292f; color: #fff; border-color: #444c56; font-size: 11.5px; }
+.acct-add { display: grid; gap: 8px; }
+.acct-btn { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 10px 12px; min-height: 56px; background: var(--panel2); border: 1px solid var(--line-strong); color: var(--text); }
+.acct-btn b { display: block; font-size: 15px; }
+.acct-btn small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.acct-btn[data-acct-setup] { opacity: .78; }
+.acct-setup { margin-top: 10px; font-size: 13.5px; }
+.acct-setup summary { cursor: pointer; color: var(--text-dim); }
+.acct-setup ol { padding-left: 20px; display: grid; gap: 10px; line-height: 1.45; }
+@media (min-width: 720px) { .acct-add { grid-template-columns: 1fr 1fr; } .acct-add [data-acct-more] { grid-column: 1 / -1; justify-self: start; } }

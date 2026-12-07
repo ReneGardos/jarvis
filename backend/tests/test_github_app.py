@@ -20,6 +20,7 @@ def _pem():
 def test_manifest_and_https_base():
     m = gha.manifest("https://srv.example/", "https://rene.github.io/jarvis/", "ab12")
     assert m["redirect_url"] == "https://srv.example/api/github/created"
+    assert m["callback_urls"] == ["https://srv.example/api/connect/callback"]
     assert m["setup_url"] == "https://srv.example/api/github/installed" and m["public"] is False
     assert m["default_permissions"]["contents"] == "write" and "workflows" not in m["default_permissions"]
     assert "administration" not in m["default_permissions"]

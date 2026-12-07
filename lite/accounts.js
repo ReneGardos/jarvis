@@ -1,0 +1,52 @@
+// Konti: Google, GitHub, bank og andre tjenester forbundet med ét login. Rene funktioner (ingen DOM) – UI i connections-ui.js.
+// Serveren (backend/app/services/connect.py) holder tokens krypteret; appen ser kun navn, konto og antal værktøjer.
+
+export const SERVICE_SHORT = { gmail: "Gmail", gcal: "Kalender", gdrive: "Drive", gpeople: "Kontakter", github: "GitHub", bank: "Bank" };
+const GOOGLE = ["gmail", "gcal", "gdrive", "gpeople"];
+
+/**
+ * Saml forbindelserne pr. konto: én Google-konto = én linje med sine tjenester. Returnerer
+ * [{ key, provider: "google"|"github"|"bank"|"other", title, services: [..], ids: [..], status: "ok"|"error", error }].
+ */
+export function groupAccounts(conns = []) {
+  const out = new Map();
+  for (const c of conns || []) {
+    const provider = GOOGLE.includes(c.kind) ? "google" : c.kind === "github" ? "github" : c.kind === "bank" ? "bank" : "other";
+    const key = provider === "google" ? `google:${c.account || c.id}` : `${provider}:${c.account || c.id}`;
+    const g = out.get(key) || { key, provider, title: "", services: [], ids: [], status: "ok", error: "" };
+    g.title = provider === "google" ? (c.account || "Google-konto") : provider === "github" ? (c.account ? `GitHub – ${c.account}` : "GitHub") : c.name || c.kind;
+    g.services.push(provider === "other" ? (c.tools ? `${c.tools} værktøjer` : c.host || "") : provider === "bank" ? (c.detail || "Bank") : SERVICE_SHORT[c.kind] || c.kind);
+    g.ids.push(c.id);
+    if (c.status && c.status !== "ok") { g.status = "error"; g.error = c.error || "Forbindelsen virker ikke – log ind igen"; }
+    out.set(key, g);
+  }
+  const order = { google: 0, github: 1, bank: 2, other: 3 };
+  return [...out.values()].map((g) => ({ ...g, services: g.services.filter(Boolean) })).sort((a, b) => order[a.provider] - order[b.provider] || a.title.localeCompare(b.title, "da"));
+}
+
+/** Knapperne "Tilføj …" ud fra serverens katalog. ready=false → ejeren skal slå tjenesten til først. */
+export function addButtons(catalog = [], { owner = false } = {}) {
+  const by = Object.fromEntries((catalog || []).map((c) => [c.kind, c]));
+  const out = [];
+  if (by.google) out.push({ kind: "google", label: "Tilføj Google-konto", sub: "Gmail, Kalender, Drive og Kontakter med ét login", ready: !!by.google.ready, setup: !by.google.ready ? (owner ? "google" : "ask") : "" });
+  if (by.github) out.push({ kind: "github", label: "Log ind med GitHub", sub: "Issues, pull requests og kode", ready: !!by.github.ready, setup: !by.github.ready ? (owner ? "github" : "ask") : "" });
+  if (by.bank) out.push({ kind: "bank", label: "Tilføj bank", sub: "Saldo og posteringer – du godkender med MitID", ready: !!by.bank.ready, setup: !by.bank.ready ? (owner ? "bank" : "ask") : "", go: "forbind" });
+  return out;
+}
+
+/** Beskeden, når man kommer tilbage fra login: ?forbundet=google&konto=…&mangler=… eller ?forbind_fejl=… Ren funktion. */
+export function accountReturn(search = "") {
+  const q = new URLSearchParams(search || "");
+  const err = q.get("forbind_fejl");
+  if (err) return { ok: false, text: `Forbindelsen lykkedes ikke: ${err}` };
+  const k = q.get("forbundet");
+  if (!k) return null;
+  const who = q.get("konto"), miss = q.get("mangler");
+  const name = k === "google" ? "Google-kontoen" : SERVICE_SHORT[k] || k;
+  return { ok: true, kind: k, text: `${name}${who ? ` ${who}` : ""} er forbundet${miss ? ` – men ${miss} svarede ikke (er den slået til i Google Cloud?)` : ""}`, partial: !!miss };
+}
+
+/** Det, chatten får at vide om kontiene (kort): "Google rene@gmail.com (Gmail, Kalender …); GitHub ReneGardos". */
+export function accountsLine(conns = []) {
+  return groupAccounts(conns).filter((g) => g.status === "ok").map((g) => `${g.title}${g.provider === "google" ? ` (${g.services.join(", ")})` : ""}`).join("; ");
+}

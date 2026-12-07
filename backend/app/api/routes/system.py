@@ -288,15 +288,20 @@ async def list_secrets(db: AsyncSession = Depends(get_db)):
     vault = SecretVault(get_settings().master_key)
     # Interne nøgler (fx serverens VAPID-nøgle til notifikationer) vises og redigeres ikke herfra
     return [{"name": s.name, "masked": vault.mask(vault.decrypt(s.ciphertext)), "updated_at": s.updated_at}
-            for s in (await db.scalars(select(Secret))).all() if s.name not in INTERNAL_SECRETS]
+            for s in (await db.scalars(select(Secret))).all() if not _internal(s.name)]
 
 
 INTERNAL_SECRETS = {"vapid_private_key", "github_app", "github_app_state"}
+INTERNAL_PREFIXES = ("connect:", "cstate:")      # brugernes forbindelser (tokens) og login-tilstande – aldrig i nøglelisten
+
+
+def _internal(name: str) -> bool:
+    return name in INTERNAL_SECRETS or name.startswith(INTERNAL_PREFIXES)
 
 
 @router.put("/secrets", dependencies=[SUPER_ADMIN])
 async def put_secret(body: SecretIn, db: AsyncSession = Depends(get_db)):
-    if body.name in INTERNAL_SECRETS:
+    if _internal(body.name):
         raise HTTPException(400, "Denne nøgle styres af serveren selv")
     vault = SecretVault(get_settings().master_key)
     s = await db.scalar(select(Secret).where(Secret.name == body.name))
@@ -314,7 +319,7 @@ async def put_secret(body: SecretIn, db: AsyncSession = Depends(get_db)):
 
 @router.delete("/secrets/{name}", dependencies=[SUPER_ADMIN])
 async def delete_secret(name: str, db: AsyncSession = Depends(get_db)):
-    if name in INTERNAL_SECRETS:
+    if _internal(name):
         raise HTTPException(400, "Denne nøgle styres af serveren selv")
     s = await db.scalar(select(Secret).where(Secret.name == name))
     if s:

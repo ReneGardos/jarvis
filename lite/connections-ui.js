@@ -3,6 +3,8 @@ import { $, esc, toast } from "./core.js";
 import { cachedUser, devices, isConnected, mail } from "./account.js";
 import { connectionRows } from "./connections.js";
 import { githubStatus, startGithubConnect } from "./github-connect.js";
+import { api, platform } from "./account.js";
+import { accountReturn, addButtons, groupAccounts } from "./accounts.js";
 
 let waitingGh = false;
 let lastGh = null;
@@ -10,6 +12,7 @@ let lastGo = () => {};
 
 export function connectionsCardHTML() {
   return `<div class="card conn-card" id="connCard"><h3 style="margin-top:0">Forbindelser</h3>
+    <div id="connAccounts"></div>
     <div id="connRows"><div class="muted">Henter…</div></div></div>`;
 }
 
@@ -39,6 +42,7 @@ export async function wireConnections(slot, { go }) {
   }
   const owner = cachedUser()?.role === "super_admin";
   const safe = (p) => p.then((x) => x, () => null);
+  wireAccounts(slot, { go, owner });
   const [m, gh, devs] = await Promise.all([safe(mail.account()), owner ? safe(githubStatus()) : null, safe(devices.list())]);
   lastGh = gh;
   if (gh?.connected && waitingGh) { waitingGh = false; toast("GitHub er forbundet – Jarvis kan nu ændre sig selv"); }
@@ -91,5 +95,85 @@ export function wireVersion(root) {
       toast("Du har den nyeste version");
     } catch { toast("Kunne ikke søge – genindlæs siden"); }
     b.disabled = false; b.textContent = "Søg efter ny version";
+  };
+}
+
+
+// ---------- Konti: Google, GitHub, bank … med ét login (flere konti af samme slags er fint) ----------
+const ICON = { google: "G", github: "GH", bank: "kr", other: "＋" };
+let acctNote = "";
+
+function accountsHTML({ conns, catalog, owner, redirect }) {
+  const groups = groupAccounts(conns), adds = addButtons(catalog, { owner });
+  const setup = adds.find((a) => a.setup === "google");
+  return `<div class="acct">
+    ${acctNote}
+    ${groups.length ? `<div class="acct-list">${groups.map((g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
+        <span class="acct-ic acct-${g.provider}" aria-hidden="true">${ICON[g.provider]}</span>
+        <div class="conn-body"><b>${esc(g.title)}</b><small class="muted">${esc(g.status === "error" ? g.error : g.services.join(" · "))}</small></div>
+        <button class="btn ghost sm" type="button" data-acct-del="${esc(g.ids.join(","))}" data-acct-name="${esc(g.title)}">Fjern</button></div>`).join("")}</div>` : ""}
+    <div class="acct-add">${adds.map((a) => `<button class="btn acct-btn" type="button" data-acct-add="${a.kind}" ${a.go ? `data-acct-go="${a.go}"` : ""} ${a.ready ? "" : "data-acct-setup=\"" + a.setup + "\""}>
+        <span class="acct-ic acct-${a.kind === "google" ? "google" : a.kind === "github" ? "github" : "bank"}" aria-hidden="true">${ICON[a.kind] || "＋"}</span>
+        <span><b>${esc(a.label)}</b><small>${esc(a.ready ? a.sub : a.setup === "ask" ? "Ejeren af Jarvis skal slå det til først" : "Skal slås til én gang – tryk for at se hvordan")}</small></span></button>`).join("")}
+      <button class="btn ghost sm" type="button" data-acct-more>Flere tjenester (Notion, egen server …)</button></div>
+    ${setup && owner ? `<details class="acct-setup" id="acctGoogleSetup"><summary>Slå Google-login til (kun første gang, ca. 5 minutter)</summary>
+      <ol>
+        <li>Åbn <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Cloud → Google Auth Platform</a>, opret et projekt, og udfyld appens navn. Vælg <b>External</b>, og tilføj dig selv (og andre brugere) som testbrugere.</li>
+        <li>Slå disse til under <a href="https://console.cloud.google.com/apis/library" target="_blank" rel="noopener">API'er</a>: Gmail, Calendar, Drive og People – samt deres <b>MCP API</b>-udgaver.</li>
+        <li>Opret en <b>OAuth-klient</b> af typen "Webapplikation", og indsæt denne adresse under "Autoriserede omdirigerings-URI'er":
+          <div class="row" style="margin:6px 0"><input readonly value="${esc(redirect || "")}" id="acctRedirect" style="font-size:12px"/><button class="btn sub sm" type="button" data-acct-copy>Kopiér</button></div></li>
+        <li>Indsæt klient-id og klienthemmelighed her (gemmes krypteret på din Jarvis-server):
+          <div class="grid2" style="margin-top:6px"><input id="acctGid" placeholder="Klient-id (…apps.googleusercontent.com)" autocomplete="off" autocapitalize="off" spellcheck="false"/>
+          <input id="acctGsec" type="password" placeholder="Klienthemmelighed" autocomplete="off"/></div>
+          <button class="btn sm" type="button" data-acct-gsave style="margin-top:8px">Gem og slå Google-login til</button></li>
+      </ol></details>` : ""}
+  </div>`;
+}
+
+async function wireAccounts(slot, { go, owner }) {
+  const box = slot?.querySelector("#connAccounts") || $("#connAccounts");
+  if (!box) return;
+  // Tilbage fra Google/GitHub/banken
+  const back = accountReturn(location.search);
+  if (back) {
+    toast(back.text, back.ok && !back.partial ? 4000 : 9000);
+    acctNote = back.ok && !back.partial ? "" : `<div class="warnbox" style="margin-bottom:8px">${esc(back.text)}</div>`;
+    try { history.replaceState(null, "", location.pathname + "#forbindelser"); } catch {}
+  }
+  const safe = (p) => p.then((x) => x, () => null);
+  const [conns, cat] = await Promise.all([safe(api("/api/connect")), safe(api("/api/connect/catalog"))]);
+  if (!box.isConnected) return;
+  if (!Array.isArray(cat?.items) || !cat.items.length) { box.innerHTML = ""; return; }   // ældre server uden Forbindelser – vis kun de gamle rækker
+  box.innerHTML = accountsHTML({ conns: Array.isArray(conns) ? conns : [], catalog: cat.items, owner, redirect: cat.redirect_uri });
+  const redraw = () => wireAccounts(slot, { go, owner });
+  box.querySelectorAll("[data-acct-add]").forEach((b) => (b.onclick = async () => {
+    const kind = b.dataset.acctAdd, setup = b.dataset.acctSetup;
+    if (setup === "google") { const d = box.querySelector("#acctGoogleSetup"); if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "center" }); } return; }
+    if (setup === "github") return toast("Tryk først \"Forbind GitHub\" herunder – så kan du logge ind med ét tryk bagefter", 7000);
+    if (setup === "ask") return toast("Ejeren af Jarvis skal slå denne tjeneste til først", 6000);
+    if (setup === "bank" || b.dataset.acctGo) return go(b.dataset.acctGo || "forbind");
+    b.disabled = true;
+    try {
+      const r = await api("/api/connect/start", { method: "POST", body: { kind } });
+      if (r.auth_url) { location.href = r.auth_url; return; }
+      redraw();
+    } catch (e) { toast(e.message || "Kunne ikke starte login", 9000); b.disabled = false; }
+  }));
+  box.querySelectorAll("[data-acct-del]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Fjern ${b.dataset.acctName} fra Jarvis? Jarvis mister adgangen med det samme.`)) return;
+    b.disabled = true;
+    for (const id of b.dataset.acctDel.split(",")) { try { await api(`/api/connect/${encodeURIComponent(id)}`, { method: "DELETE" }); } catch {} }
+    acctNote = ""; toast("Fjernet"); redraw();
+  }));
+  const more = box.querySelector("[data-acct-more]"); if (more) more.onclick = () => go("forbind");
+  const copy = box.querySelector("[data-acct-copy]");
+  if (copy) copy.onclick = async () => { const i = box.querySelector("#acctRedirect"); try { await navigator.clipboard.writeText(i.value); toast("Kopieret"); } catch { i.select(); } };
+  const gsave = box.querySelector("[data-acct-gsave]");
+  if (gsave) gsave.onclick = async () => {
+    const id = box.querySelector("#acctGid").value.trim(), sec = box.querySelector("#acctGsec").value.trim();
+    if (!/\.apps\.googleusercontent\.com$/.test(id) || sec.length < 10) return toast("Indsæt både klient-id (slutter på .apps.googleusercontent.com) og klienthemmelighed", 7000);
+    gsave.disabled = true;
+    try { await platform.setSecret("google_oauth_client_id", id); await platform.setSecret("google_oauth_client_secret", sec); toast("Google-login er slået til – tryk Tilføj Google-konto"); redraw(); }
+    catch (e) { toast(e.message || "Kunne ikke gemme", 7000); gsave.disabled = false; }
   };
 }

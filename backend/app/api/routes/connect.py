@@ -32,7 +32,9 @@ async def _ready(db) -> dict:
     from app.services.appbuilder import secret
     g = bool(await secret(db, "google_oauth_client_id")) and bool(await secret(db, "google_oauth_client_secret"))
     b = bool(await secret(db, "enablebanking_app_id")) and bool(await secret(db, "enablebanking_private_key"))
-    return {"google": g, "enablebanking": b, "token": True, "auto": True}
+    from app.services import github_app
+    gh = all(await github_app.oauth_client(db))
+    return {"google": g, "enablebanking": b, "github": gh, "token": True, "auto": True}
 
 
 @router.get("/catalog")
@@ -41,7 +43,7 @@ async def catalog(request: Request):
         ready = await _ready(db)
     return {"redirect_uri": _redirect(request), "items": [
         {"kind": k, "name": v["name"], "icon": v["icon"], "group": v["group"], "about": v["about"], "auth": v["auth"],
-         "ready": ready.get(v["auth"], False), "key_help": v.get("key_help", "")} for k, v in C.CATALOG.items()]}
+         "ready": ready.get(v["auth"], False), "key_help": v.get("key_help", ""), "bundle": v.get("bundle", [])} for k, v in C.CATALOG.items()]}
 
 
 @router.get("")
@@ -65,15 +67,28 @@ class StartIn(BaseModel):
     bank: str = Field(default="", max_length=120)
 
 
-async def _finish(db, user_id: int, kind: str, url: str, auth: dict, name: str = "") -> dict:
+async def _finish(db, user_id: int, kind: str, url: str, auth: dict, name: str = "", account: str = "") -> dict:
     token = auth.get("token") or auth.get("access_token") or ""
     try:
         listed = await C.mcp(url, token, "tools/list")
     except C.AuthNeeded as e:
         raise HTTPException(401, "Serveren afviste nøglen") from e
-    conn = {"id": C.new_id(kind), "kind": kind, "name": name or C.CATALOG.get(kind, {}).get("name") or (url.split("/")[2]),
+    conn = {"id": C.new_id(kind), "kind": kind, "name": name or (C.conn_name(kind, account) if kind in C.CATALOG and kind != "custom" else "") or (url.split("/")[2]),
             "url": url, "auth": auth, "tools": listed.get("tools") or [], "since": int(time.time()), "status": "ok"}
-    return await C.upsert(db, user_id, conn)
+    if account:
+        conn["account"] = account
+    return await C.replace_account(db, user_id, conn)
+
+
+async def _github_login(token: str) -> str:
+    """GitHub-brugernavnet til kontoens navn ("" hvis det ikke kan hentes)."""
+    try:
+        async with await C._http() as client:
+            r = await client.get("https://api.github.com/user", headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+            login = str((r.json() or {}).get("login") or "") if r.status_code == 200 else ""
+            return login if C.re.fullmatch(r"[A-Za-z0-9-]{1,39}", login) else ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 @router.post("/start")
@@ -96,9 +111,19 @@ async def start(body: StartIn, request: Request, user: User = Depends(current_us
                                              f"Godkendt redirect-adresse: {redirect}")
                 verifier, challenge = C.pkce()
                 await C.put_state(db, state, {"user_id": user.id, "kind": body.kind, "verifier": verifier, "redirect": redirect,
-                                              "client_id": cid, "client_secret": csec, "token_endpoint": C.GOOGLE_TOKEN, "url": cat["url"]})
+                                              "client_id": cid, "client_secret": csec, "token_endpoint": C.GOOGLE_TOKEN, "url": cat.get("url", "")})
                 return {"auth_url": C.auth_url(C.GOOGLE_AUTH, client_id=cid, redirect=redirect, state=state, challenge=challenge,
-                                               scopes=cat["scopes"], google=True)}
+                                               scopes=C.google_scopes(body.kind), google=True)}
+            if cat["auth"] == "github" and not body.token:
+                from app.services import github_app
+                cid, csec = await github_app.oauth_client(db)
+                if not cid or not csec:
+                    raise HTTPException(409, "GitHub er ikke sat op endnu: ejeren trykker først \"Forbind GitHub\" under Forbindelser "
+                                             "(opretter Jarvis' egen GitHub-app). Derefter kan alle logge ind med ét tryk.")
+                verifier, challenge = C.pkce()
+                await C.put_state(db, state, {"user_id": user.id, "kind": "github", "verifier": verifier, "redirect": redirect,
+                                              "client_id": cid, "client_secret": csec, "token_endpoint": C.GITHUB_TOKEN, "url": cat["url"]})
+                return {"auth_url": C.auth_url(C.GITHUB_AUTH, client_id=cid, redirect=redirect, state=state, challenge=challenge, scopes=[])}
             if cat["auth"] == "enablebanking":
                 if not body.bank:
                     raise HTTPException(400, "Vælg din bank")
@@ -149,7 +174,7 @@ async def banks():
 @public_router.get("/callback")
 async def callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
     app = get_settings().public_app_url.rstrip("/") + "/"
-    back = lambda kind, err="": RedirectResponse(app + (f"?forbind_fejl={quote(err[:160])}" if err else f"?forbundet={quote(kind)}") + "#forbind", 302)  # noqa: E731
+    back = lambda kind, err="", extra="": RedirectResponse(app + (f"?forbind_fejl={quote(err[:160])}" if err else f"?forbundet={quote(kind)}{extra}") + "#forbindelser", 302)  # noqa: E731
     async with system_session(SessionLocal) as db:
         st = await C.take_state(db, state)
         if not st:
@@ -173,9 +198,25 @@ async def callback(state: str = "", code: str = "", error: str = "", error_descr
                 if st.get("resource"):
                     data["resource"] = st["resource"]
                 tok = await C.exchange(st["token_endpoint"], data)
+                account = C.id_email(tok.pop("id_token", ""))
                 auth = {"type": "oauth", **tok, "client_id": st["client_id"], "client_secret": st.get("client_secret", ""),
                         "token_endpoint": st["token_endpoint"], "resource": st.get("resource", "")}
-                await _finish(db, st["user_id"], st["kind"], st["url"], auth, st.get("name", ""))
+                if st["kind"] == "github":
+                    account = await _github_login(tok["access_token"])
+                bundle = C.CATALOG.get(st["kind"], {}).get("bundle")
+                if bundle:                                   # Google-konto: én godkendelse → alle tjenesterne
+                    ok, errors = [], []
+                    for k in bundle:
+                        try:
+                            await _finish(db, st["user_id"], k, C.CATALOG[k]["url"], dict(auth), account=account)
+                            ok.append(k)
+                        except Exception as e:  # noqa: BLE001 – én tjeneste, der ikke er slået til, må ikke vælte resten
+                            errors.append(f"{C.CATALOG[k]['name']}: {getattr(e, 'detail', None) or e}")
+                    if not ok:
+                        return back(st["kind"], "Google-login lykkedes, men ingen tjenester svarede. " + "; ".join(errors)[:120])
+                    await audit(db, "user", "connect.add", f"google:{','.join(ok)}", user_id=st["user_id"])
+                    return back(st["kind"], extra=(f"&konto={quote(account)}" if account else "") + (f"&mangler={quote(', '.join(e.split(':')[0] for e in errors))}" if errors else ""))
+                await _finish(db, st["user_id"], st["kind"], st["url"], auth, st.get("name", ""), account=account)
             await audit(db, "user", "connect.add", st["kind"], user_id=st["user_id"])
         except HTTPException as e:
             return back(st["kind"], str(e.detail))

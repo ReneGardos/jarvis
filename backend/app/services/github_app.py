@@ -39,6 +39,7 @@ def manifest(api_base: str, app_url: str, suffix: str) -> dict:
         "redirect_url": f"{api_base}/api/github/created",
         "setup_url": f"{api_base}/api/github/installed",
         "setup_on_update": True,
+        "callback_urls": [f"{api_base}/api/connect/callback"],      # "Log ind med GitHub" under Forbindelser
         "public": False,
         "default_permissions": dict(PERMISSIONS),
         "default_events": [],
@@ -139,7 +140,7 @@ async def created(db, code: str, state: str) -> str:
     status, d = await _http("POST", f"{API}/app-manifests/{code}/conversions")
     if status >= 300 or not isinstance(d, dict) or not d.get("pem"):
         raise AppError(f"GitHub kunne ikke oprette appen ({status})")
-    await _put(db, SECRET_APP, {"id": d["id"], "slug": d.get("slug"), "pem": d["pem"], "html_url": d.get("html_url"),
+    await _put(db, SECRET_APP, {"id": d["id"], "slug": d.get("slug"), "pem": d["pem"], "html_url": d.get("html_url"), "client_id": d.get("client_id", ""), "client_secret": d.get("client_secret", ""),
                                 "owner": (d.get("owner") or {}).get("login"), "installation_id": None})
     await _put(db, SECRET_STATE, None)
     return f"{d.get('html_url') or 'https://github.com/apps/' + str(d.get('slug'))}/installations/new"
@@ -207,3 +208,9 @@ async def disconnect(db) -> None:
     await _put(db, SECRET_APP, None)
     await _put(db, SECRET_STATE, None)
     _token_cache.clear()
+
+
+async def oauth_client(db) -> tuple[str, str]:
+    """Jarvis-appens OAuth-klient til "Log ind med GitHub" ("" hvis appen ikke er oprettet endnu)."""
+    app = await _get(db, SECRET_APP) or {}
+    return app.get("client_id") or "", app.get("client_secret") or ""
