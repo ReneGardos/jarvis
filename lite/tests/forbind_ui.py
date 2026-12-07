@@ -52,6 +52,7 @@ async def run(browser, name, viewport, mobile):
                 {"uid": "2", "from": "faktura@ewii.dk", "from_name": "EWII", "subject": "Din faktura for november", "unread": True},
                 {"uid": "3", "from": "ven@gmail.com", "from_name": "Ole", "subject": "Fredag?", "unread": False}]))
         if path == "/api/calendar/status":
+            await asyncio.sleep(0.4)     # langsom server: siden må ikke tegne oven i en anden side bagefter
             return await route.fulfill(status=200, headers=J, body=json.dumps({"caldav_configured": True}))
         if path == "/api/calendar/events":
             from datetime import datetime, timedelta
@@ -110,6 +111,10 @@ async def run(browser, name, viewport, mobile):
         await page.wait_for_selector("[data-tab=home]")
         await page.wait_for_timeout(600)
         assert not await page.query_selector(".fb-page"), "computeren skal ikke tvinges ind i guiden"
+        await open_tool("forbind")
+        await open_tool("tasks")                     # videre, før serveren har svaret
+        await page.wait_for_timeout(1200)
+        assert not await page.query_selector(".fb-page"), "Kom i gang tegnede oven i en anden side"
         await open_tool("forbind")
         await page.wait_for_selector(".fb-page .fb-step.open[data-step=dig]")
     await page.wait_for_selector(".fb-step[data-step=kalender].done")    # kalender = forbundet på serveren

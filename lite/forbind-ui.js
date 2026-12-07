@@ -84,8 +84,10 @@ export async function renderForbind(mount, { go }) {
   ctx = { settings: state.settings };
   draw();
   try { ctx = await gatherCtx(); } catch {}
-  if (host === mount && mount.isConnected) draw();
+  if (onPage()) draw();
 }
+/** Er Kom i gang stadig siden, der vises? (#view genbruges af alle sider – tegn aldrig oven i en anden side.) */
+const onPage = () => !!host?.isConnected && !!host.querySelector(":scope > .fb-page");
 
 function draw() {
   const p = progress(ctx);
@@ -117,7 +119,7 @@ function draw() {
   if (body) {
     const id = openId;
     Promise.resolve(BODY[id]?.(body)).then(() => {
-      if (openId !== id || !body.isConnected) return;
+      if (openId !== id || !body.isConnected || !onPage()) return;
       if (notes[id]) body.insertAdjacentHTML("beforeend", notes[id]);
       body.insertAdjacentHTML("beforeend", stepNav(id)); wireNav(body, id);
     });
@@ -137,7 +139,7 @@ function wireNav(body, id) {
 /** Hent status igen. Tegn kun om, hvis et trin skiftede – ellers mister man det, man er i gang med at skrive. */
 const refresh = async (force = false) => {
   try { ctx = await gatherCtx(); } catch {}
-  if (!host?.isConnected) return;
+  if (!onPage()) return;
   if (force || sig(ctx) !== drawnSig) draw();
 };
 const needLogin = (el) => { el.innerHTML = `<p>Det her går gennem din Jarvis-konto.</p><button class="btn sm" type="button" id="fbAcc">Log ind</button>`; el.querySelector("#fbAcc").onclick = () => nav("account"); };
@@ -370,6 +372,6 @@ export async function renderStatus(mount, { go }) {
     safe(acc.mail.account().then((a) => (a.connected ? acc.mail.inbox("", false).then((list) => ({ connected: true, list })) : { connected: false }))),
     safe(acc.api("/api/calendar/events?days=2")),
   ]);
-  if (mount.isConnected) draw(m || { connected: false }, ev || [], cachedProgress());
+  if (mount.querySelector(":scope > .st-page")) draw(m || { connected: false }, ev || [], cachedProgress());   // brugeren kan være gået videre
   gatherCtx().catch(() => {});
 }
