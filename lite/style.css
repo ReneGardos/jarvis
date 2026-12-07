@@ -2678,6 +2678,80 @@ p.tm-center { margin: 6px 0 16px; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { #loginGate .lg-orb, #loginGate .lg-orb i, #loginGate form.shake { animation: none; } }
 .sheet-wrap.tm-wrap { z-index: 500; }
 
+/* ===== Brugere 2: adgang, brug, invitation (admin-users.js) ===== */
+.tm-feats { display: flex; flex-direction: column; border-radius: 15px; border: 1px solid var(--line); background: var(--panel2); overflow: hidden; }
+.tm-feats .tm-hint { padding: 10px 14px 12px; }
+.tm-sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; margin: 0; border-bottom: 1px solid var(--line);
+  cursor: pointer; font-size: 15px; color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 500; }
+.tm-sw span { display: flex; flex-direction: column; gap: 1px; } .tm-sw small { font-size: 12px; color: var(--muted); font-weight: 400; }
+.tm-sw-all { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.tm-sw input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.tm-sw i { flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--panel3); border: 1px solid var(--line-strong); position: relative; transition: background .18s, border-color .18s; }
+.tm-sw i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); opacity: .75; transition: transform .2s cubic-bezier(.3, .9, .3, 1), opacity .2s; }
+.tm-sw input:checked + i { background: var(--accent); border-color: var(--accent); }
+.tm-sw input:checked + i::after { transform: translateX(18px); opacity: 1; background: #fff; }
+.tm-sw input:disabled + i { opacity: .45; } .tm-sw:has(input:disabled) { cursor: default; color: var(--muted); }
+.tm-sw input:focus-visible + i { box-shadow: 0 0 0 3px var(--accent-soft); }
+.tm-more { border-top: 1px solid var(--line); padding-top: 12px; }
+.tm-more summary { cursor: pointer; color: var(--accent); font-size: 14.5px; padding: 4px 0; }
+.tm-more[open] summary { margin-bottom: 14px; } .tm-more .tm-field + .tm-field { margin-top: 16px; }
+.tm-usage { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.tm-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tm-stats > div { background: var(--panel2); border: 1px solid var(--line); border-radius: 13px; padding: 10px 8px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.tm-stats b { font-size: 19px; font-weight: 650; letter-spacing: -.02em; } .tm-stats span { font-size: 11.5px; color: var(--muted); }
+.tm-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; border-radius: 13px; overflow: hidden; background: var(--line); }
+.tm-kv > div { background: var(--panel2); padding: 9px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tm-kv span { font-size: 11.5px; color: var(--muted); } .tm-kv b { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.tm-devs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tm-sheet .tm-sec { margin-top: 18px; margin-bottom: 10px; }
+.tm-safe { display: flex; flex-direction: column; gap: 8px; }
+.tm-link-code { font-size: 12.5px !important; }
+a.btn.tm-big { text-decoration: none; }
+@media (max-width: 380px) { .tm-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* Invitation: styrkemåler (login-gate.js) */
+#loginGate .lg-meter { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+#loginGate .lg-meter span { display: flex; gap: 4px; flex: 1; }
+#loginGate .lg-meter i { flex: 1; height: 4px; border-radius: 4px; background: var(--panel3); transition: background .2s; }
+#loginGate .lg-meter small { font-size: 12.5px; color: var(--muted); min-width: 92px; text-align: right; }
+#loginGate .lg-meter[data-s="0"] i:nth-child(1) { background: var(--bad); }
+#loginGate .lg-meter[data-s="1"] i:nth-child(-n+1) { background: var(--warn); }
+#loginGate .lg-meter[data-s="2"] i:nth-child(-n+2) { background: var(--ok); }
+#loginGate .lg-meter[data-s="3"] i { background: var(--ok); }
+#loginGate input[readonly] { color: var(--muted); }
+
+/* ===== Velkomst ved første login (onboarding.js) ===== */
+.wl { position: fixed; inset: 0; z-index: 9000; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px);
+  overflow-y: auto; display: flex; justify-content: center; align-items: flex-start;
+  padding: calc(max(14px, env(safe-area-inset-top)) + 2vh) 20px calc(24px + var(--safe-b)); animation: fadeIn .3s; }
+.wl.out { opacity: 0; transition: opacity .25s; }
+.wl-card { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; animation: rise .3s; min-height: calc(100dvh - 60px); }
+.wl-top { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+.wl-dots { display: flex; gap: 6px; } .wl-dots i { width: 22px; height: 5px; border-radius: 5px; background: var(--panel3); transition: background .2s, width .2s; }
+.wl-dots i.on { background: var(--accent); width: 34px; } .wl-dots i.done { background: color-mix(in srgb, var(--accent) 45%, var(--panel3)); }
+.wl-skip { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14.5px; cursor: pointer; padding: 8px; }
+.wl-orb { width: 76px; height: 76px; border-radius: 50%; margin: 10px 0 2px;
+  background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--accent) 85%, #fff), var(--accent) 38%, color-mix(in srgb, var(--accent2) 70%, #05070c) 78%);
+  box-shadow: 0 10px 50px color-mix(in srgb, var(--accent) 45%, transparent); animation: lgBreathe 4.5s ease-in-out infinite; }
+.wl h1 { margin: 0; font-size: 28px; letter-spacing: -.03em; line-height: 1.15; }
+.wl-lead { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.5; }
+.wl-field { display: flex; flex-direction: column; gap: 7px; margin: 4px 0 0; }
+.wl-field > span { font-size: 13.5px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.wl-field input { margin: 0; height: 52px; border-radius: 14px; font-size: 17px; } .wl-field textarea { margin: 0; border-radius: 14px; }
+.wl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wl-tour { display: flex; flex-direction: column; gap: 10px; }
+.wl-tip { display: flex; gap: 14px; align-items: flex-start; padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.wl-tip b { font-size: 15.5px; } .wl-tip p { margin: 3px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.wl-nav { margin-top: auto; padding-top: 14px; display: flex; gap: 10px; }
+.wl-nav .btn { flex: 1; min-height: 54px; border-radius: 15px; font-size: 16.5px; font-weight: 600; }
+.wl-nav .btn.ghost { flex: 0 0 auto; padding-left: 22px; padding-right: 22px; }
+@media (min-width: 768px) {
+  .wl { align-items: center; }
+  .wl-card { min-height: 0; padding: 30px 32px; border-radius: 26px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 30px 90px rgba(0, 0, 0, .45); }
+}
+@media (prefers-reduced-motion: reduce) { .wl-orb { animation: none; } }
+.tm-pw[hidden], .tm-field[hidden] { display: none; }
+
 /* 4.18 Agenter på telefonen: finpudsning efter gennemgang af alle skærme */
 .ag2-firmbtn { padding: 9px 12px 9px 9px; gap: 12px; }
 .ag2-firmbtn .vf-main { gap: 3px; }

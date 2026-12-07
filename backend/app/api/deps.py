@@ -64,3 +64,14 @@ def require_role(minimum: str):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Du har ikke adgang til dette")
         return user
     return dep
+
+
+def require_feature(key: str):
+    """Dependency: brugeren skal have fået funktionen af ejeren (Konto → Brugere → Adgang)."""
+    from app.services.accounts import FEATURES, has_feature
+
+    async def dep(user: User = Depends(current_user)) -> User:
+        if not has_feature(user.role or "user", getattr(user, "features", None), key):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"Du har ikke adgang til {FEATURES[key].lower()}. Spørg ejeren.")
+        return user
+    return dep

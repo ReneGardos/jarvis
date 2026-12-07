@@ -6,7 +6,7 @@ import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, friendlyError,
-  canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks,
+  canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks, serverAccess,
   isStale, PREVIEW,
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
@@ -93,6 +93,7 @@ export function logActivity(kind, key) {
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-go-page]"); if (b) go(b.dataset.goPage); });
 export function go(t) {
+  if (serverAccess(t) === false) { toast("Du har ikke adgang til denne del. Spørg ejeren."); t = "home"; }
   // Beregnere og guidede værktøjer er ikke sider – åbn dem som i menuen (fx fra et link eller en genvej)
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
@@ -169,13 +170,28 @@ function toggleSheet(open) {
   if (show) applySheetPermissions();
   s.classList.toggle("hidden", !show);
 }
+/** Adgang ændret (login, ejeren har rettet brugerens funktioner): menu, sidemenu, dock og hilsen opdateres. */
+export function refreshAccess() {
+  applySheetPermissions();
+  const dockAgents = $('#tabs [data-tab="agents"], #tabs [data-tab="tasks"][data-swap]');
+  if (dockAgents) {
+    const swap = serverAccess("agents") === false;   // ingen agenter: docken viser Opgaver i stedet
+    dockAgents.dataset.tab = swap ? "tasks" : "agents";
+    if (swap) dockAgents.dataset.swap = "1"; else delete dockAgents.dataset.swap;
+    dockAgents.innerHTML = `<span class="ic">${ic(swap ? "check" : "bot")}</span><label>${swap ? "Opgaver" : "Agenter"}</label>`;
+  }
+  const brand = $(".top .brand");
+  if (brand?.firstChild?.nodeType === 3) brand.firstChild.textContent = (state.settings.assistantName || "Jarvis") + " ";
+  document.dispatchEvent(new Event("jarvis-menu-changed"));
+}
 // Vis kun de værktøjer den aktive bruger må bruge; skjul tomme kategorier.
 function applySheetPermissions() {
   const owner = isOwner();
   $$("#sheet [data-tool]").forEach((b) => {
     if (b.dataset.custom) return b.classList.remove("hidden");           // egne genveje
     const id = b.dataset.tool;
-    const allow = OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
+    const sa = serverAccess(id);
+    const allow = sa !== undefined ? sa : OWNER_ONLY.includes(id) ? owner : (["chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
   $$("#sheet .sheet-grid").forEach((g) => {
@@ -204,6 +220,9 @@ function askGuided(id) {
 }
 
 function openTool(id) {
+  const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
+  if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
+  if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
   if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
@@ -606,7 +625,7 @@ function renderChat() {
     <form class="composer" id="composer">
       <div class="composer-box" id="composerBox">
         <div id="attach" class="attach-row"></div>
-        <textarea id="input" rows="1" placeholder="Spørg Jarvis om hvad som helst…" enterkeyhint="send"></textarea>
+        <textarea id="input" rows="1" placeholder="Spørg ${esc(state.settings.assistantName || "Jarvis")} om hvad som helst…" enterkeyhint="send"></textarea>
         <div class="composer-bar">
           <button class="cbtn" id="fnBtn" type="button" title="Funktioner" aria-label="Funktioner">${ic("plus", 20)}</button>
           <button class="cbtn" id="fileBtn" type="button" title="Vedhæft billede eller fil" aria-label="Vedhæft">${ic("file", 18)}</button>
@@ -1505,7 +1524,7 @@ document.addEventListener("click", (e) => {
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
   // Login før brug: uden konto vises kun login-skærmen (ejeren opretter konti under Konto → Brugere)
-  try { const G = await import("./login-gate.js"); if (G.needsLogin()) await G.showLoginGate(); } catch (e) { console.warn("login:", e); }
+  try { const G = await import("./login-gate.js"); if (G.needsLogin() || G.pendingInvite()) await G.showLoginGate(); } catch (e) { console.warn("login:", e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice
   // Del-menu (Android/Chrome: share_target) og genveje: ?share_text=… → Svar, #reply/#tasks → den side
   const qs = new URLSearchParams(location.search);
@@ -1544,6 +1563,17 @@ document.addEventListener("click", (e) => {
   try { paintIcons(); } catch {}
   try { const K = await import("./cores.js"); K.initCores({ go, voiceTap }); } catch (e) { console.warn("kerne:", e); }
   try { const S = await import("./shell.js"); S.initShell({ go, openTool, icon: (n) => ic(n, 18) }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
+  try { refreshAccess(); } catch (e) { console.warn("adgang:", e); }
+  // Hent de seneste rettigheder fra serveren (ejeren kan have ændret dem) og vis velkomsten til nye brugere
+  if (!PREVIEW && isConnected()) {
+    serverApi("/api/auth/me").then((u) => {
+      if (!u?.id || !u.role) return;          // uventet svar: behold det, vi har
+      try { localStorage.setItem("jarvis_backend_user", JSON.stringify(u)); } catch {}
+      refreshAccess();
+      if (serverAccess(tab) === false) go("home");
+      import("./onboarding.js").then((O) => O.maybeWelcome(u, { go, refreshAccess })).catch((e) => console.warn("velkomst:", e));
+    }).catch(() => {});
+  }
   initManagerUI({ go });
   initStudio({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));
