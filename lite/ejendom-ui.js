@@ -127,7 +127,7 @@ export function mountDossier(host) {
   const loadAir = async (d) => {
     const box = $("#ejAir"); if (!box) return;
     if (!isConnected() || !d.adresse?.x) { box.innerHTML = `<p class="muted" style="padding:12px">Log ind for at hente luftfoto.</p>`; return; }
-    try { air = d._air && d._air.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); paintAir(d); }
+    try { air = d._air && d._air.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); d._air = air; persist(d); paintAir(d); }
     catch (e) { box.innerHTML = `<p class="muted" style="padding:12px">⚠️ Luftfoto: ${esc(e.message)}</p>`; }
   };
   const persist = (d) => { st.last = d; save("settings"); };

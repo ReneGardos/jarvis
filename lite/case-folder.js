@@ -1,6 +1,7 @@
 // Sagsmappe: hele projektet samlet i én ZIP – til dit eget fremtidige projekt, en ansøgning til kommunen eller et tilbud.
 // Rapport (HTML, klar til print/PDF), tegninger (SVG), CAD/BIM (DXF, IFC), lister (CSV), data (JSON) og originale arkivtegninger.
 // Rene funktioner; kun download() rører DOM'en.
+import { kloakPlanSVG } from "./kloak.js";
 import { bounds, estimate, section, toDXF, toIFC, sectionDXF, facadeDXF } from "./cad.js";
 import { detailSectionSVG, takeoff, heatLoss, buildSummary } from "./cad-build.js";
 import { facadeProSVG, sheetSVG, sitePlanSVG, skelDistances, detectRooms } from "./cad-plan.js";
@@ -169,6 +170,8 @@ export function caseFiles({ d = null, m, purpose = "projekt", company = {}, kund
     ...(d ? [{ name: `${base}/data/ejendomsdata.json`, data: JSON.stringify(d, null, 1) }] : []),
     ...extras.map((x) => ({ name: `${base}/arkiv/${x.name}`, data: x.data })),
   ].filter((x) => x && x.data !== "");
+  if (m.site?.kloak) try { files.push({ name: `${base}/tegninger/05 Kloakplan 1-100${m.site.kloak.forslag ? " (forslag)" : ""}.svg`, data: kloakPlanSVG(m, { project: f.adresse }) }); } catch {}
+  for (const d2 of [1, 2]) try { const s0 = sections(m)[0]; files.push({ name: `${base}/tegninger/06 Detalje ${d2} ${d2 === 1 ? "fundament" : "tagfod"} 1-20.svg`, data: detailSectionSVG(m, { title: "Snit A-A", axis: s0.axis, frac: s0.frac, detail: d2 }) }); } catch {}
   if (m.site?.grundPts?.length) files.splice(2, 0, { name: `${base}/tegninger/01 Situationsplan 1-200.svg`, data: sitePlanSVG(m, { project: company.navn || "Jarvis" }) });
   if (purpose === "ansoegning") files.splice(1, 0, { name: `${base}/05 Ansøgningstekst til Byg og Miljø.txt`, data: applicationText(f, m, d) });
   return { files, base, facts: f };

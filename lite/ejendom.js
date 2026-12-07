@@ -4,6 +4,7 @@ import { normalizeProgram, programToModel, ROOM_TYPES, roomType } from "./plan.j
 import { applyBuild, layersOf, thicknessOf, DEFAULT_BUILD } from "./cad-build.js";
 import { fitModel, frameOf, insetRect, orthogonalize, rectangles, rectWalls, wallsFromPolygon } from "./footprint.js";
 import { bounds, wallGeom } from "./cad.js";
+import { sewerProposal } from "./kloak.js";
 
 const r100 = (v) => Math.round(v / 100) * 100;
 
@@ -75,7 +76,22 @@ export function houseFromDossier(d) {
     if (d.matrikel?.omrids?.length) m.site.grundPts = d.matrikel.omrids.map(fp.frame.fwd).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]);
     if (m.site.udhuse.length) notes.push(`${m.site.udhuse.length} udhus/garage på grunden er tegnet med (${m.site.udhuse.map((u) => u.type).join(", ")}).`);
   }
+  // Adressepunktet (vejsiden) og – uden bygningsomrids – skellet fra matriklen, så grund og afstande stadig kommer med
+  const addr = d.adresse?.x ? [d.adresse.x, d.adresse.y] : null;
+  if (fp && addr) { const q = fp.frame.fwd(addr); m.site.addrPt = [Math.round(q[0] - fp.shift[0]), Math.round(q[1] - fp.shift[1])]; }
+  if (!fp && d.matrikel?.omrids?.length >= 3) {
+    const ring2 = d.matrikel.omrids, fr = frameOf(ring2), b0 = bounds(m);
+    const ctr = ring2.reduce((a, p) => [a[0] + p[0] / ring2.length, a[1] + p[1] / ring2.length], [0, 0]), c = fr.fwd(addr || ctr);
+    const shift = [c[0] - (b0.minX + b0.w / 2), c[1] - (b0.minY + b0.d / 2)];
+    m.site.frame = { cx: fr.cx, cy: fr.cy, theta: fr.theta, sx: shift[0], sy: shift[1] };
+    m.site.grundPts = ring2.map(fr.fwd).map(([x, y]) => [Math.round(x - shift[0]), Math.round(y - shift[1])]);
+    if (addr) { const q = fr.fwd(addr); m.site.addrPt = [Math.round(q[0] - shift[0]), Math.round(q[1] - shift[1])]; }
+    notes.push("Husets placering på grunden er sat ved adressepunktet – bygningsomridset blev ikke fundet.");
+  }
   if (d.luftfotoAI) { const r = applyAerialAI(m, d.luftfotoAI); m = r.model; notes.push(...r.notes); }
+  // Kloak: kommunens tegning, hvis den er aflæst – ellers et forslag (separatsystem), så kloakplanen altid findes
+  if (d.kloak?.ledninger?.length) m.site.kloak = d.kloak;
+  else { try { m.site.kloak = sewerProposal(m); if (m.site.kloak) notes.push("Kloakken er et forslag (separatsystem) – hent kommunens kloaktegning for den rigtige."); } catch {} }
   return { model: m, notes };
 }
 

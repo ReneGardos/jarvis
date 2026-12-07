@@ -93,7 +93,7 @@ const allSheets = (m) => {
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
-const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
+const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
   if (state.settings.cadPane) { pane = state.settings.cadPane; delete state.settings.cadPane; model = null; save("settings"); }
@@ -148,6 +148,7 @@ export function renderDrawing(host) {
       <div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
     <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
+    <section class="cad-pane" data-p="kloak"><div id="cadKloak"></div></section>
     <section class="cad-pane" data-p="eksport"><div id="cadExpKpi" class="cad-kpi"></div>
       <div class="cad-exp">
         <section class="card"><h3>Tegningssæt</h3>
@@ -274,7 +275,26 @@ function renderPane(m) {
   else if (pane === "build") renderBuild(m);
   else if (pane === "facader") renderFacades(m);
   else if (pane === "tilbyg") renderAnnex(m);
+  else if (pane === "kloak") renderKloak(m);
   else if (pane === "rum") renderRooms(m);
+}
+
+// ---------------- Kloak: kloakplan 1:100, forslag eller kommunens tegning ----------------
+let kloakRegn = "faskine";
+function renderKloak(m) {
+  const host = $("#cadKloak"); if (!host) return;
+  import("./kloak.js").then((K) => {
+    const kl = m.site?.kloak, q = kl ? K.sewerQuantities(kl) : null;
+    host.innerHTML = `<div class="kl-bar"><div class="seg" role="tablist"><button type="button" data-klr="faskine" aria-selected="${kloakRegn === "faskine"}">Regnvand i faskine</button><button type="button" data-klr="vej" aria-selected="${kloakRegn === "vej"}">Regnvand til vejen</button></div>
+        <button class="btn sm" type="button" id="klNew">🧩 ${kl ? "Lav nyt kloakforslag" : "Lav kloakforslag"}</button><button class="btn sub sm" type="button" id="klSvg">⬇ Kloakplan (SVG)</button>${kl ? `<button class="btn sub sm" type="button" id="klDel">Fjern kloak</button>` : ""}</div>
+      ${kl?.forslag ? `<p class="kl-note">🧩 Dette er et <b>forslag</b> ud fra husets våde rum og grunden – ikke kommunens registrerede kloak. Hent kommunens kloaktegning under Ejendomsmappe → Tegninger fra arkivet, så erstattes forslaget.</p>` : kl ? `<p class="kl-note ok">✓ Kloakken er aflæst fra kommunens kloaktegning.</p>` : ""}
+      <div class="kl-sheet">${K.kloakPlanSVG(m, { project: m.site?.adresse || m.program?.navn || "" })}</div>
+      ${q ? `<div class="cad-take"><table><thead><tr><th>Post</th><th class="n">Mængde</th><th class="n">Pris (vejl.)</th></tr></thead><tbody>${q.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde).replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(q.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Inkl. gravearbejde og retablering, vejledende. Kloakarbejde skal udføres af autoriseret kloakmester og anmeldes til kommunen.</p>` : ""}`;
+    host.querySelectorAll("[data-klr]").forEach((b) => (b.onclick = () => { kloakRegn = b.dataset.klr; const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); }));
+    $("#klNew").onclick = () => { const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); toast("Kloakforslag lavet"); };
+    $("#klSvg").onclick = () => download("kloakplan.svg", K.kloakPlanSVG(getModel()), "image/svg+xml");
+    const del = $("#klDel"); if (del) del.onclick = () => { const mm = getModel(), site = { ...(mm.site || {}) }; delete site.kloak; setModel({ ...mm, site }); renderKloak(getModel()); };
+  });
 }
 
 // ---------------- Tilbygning og opførelse ----------------

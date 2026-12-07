@@ -62,3 +62,17 @@ def test_pick_archive():
     a = D.pick_archive(res, "Viborg")
     assert [x["system"] for x in a] == ["Weblager", "Kommunen"]
     assert D.pick_archive([], "Viborg") == []
+
+
+def test_dawa_and_housenumber_match():
+    from app.services import property as P, dossier as D
+    g = P.parse_dawa([{"betegnelse": "Danmarksgade 31, 7430 Ikast", "x": 9.16, "y": 56.14, "postnr": "7430", "postnrnavn": "Ikast", "kommunekode": "0756"}])
+    assert g["kommune"] == "Ikast-Brande" and g["praecis"] and g["lat"] == 56.14
+    assert P.parse_dawa([]) is None
+    assert D.split_address("Danmarksgade 31, 7430 Ikast") == ("danmarksgade", "31")
+    assert D.split_address("H.C. Andersens Vej 12 B, Odense") == ("h.c. andersens vej", "12b")
+    sq = lambda x0, y0, s: [[x0, y0], [x0 + s, y0], [x0 + s, y0 + s], [x0, y0 + s]]
+    blds = [{"ring": sq(0, 0, 14), "areal": 196, "osm_type": "house", "husnr": "33", "vej": "danmarksgade"},
+            {"ring": sq(30, 0, 10), "areal": 100, "osm_type": "house", "husnr": "31", "vej": "danmarksgade"}]
+    fp = D.classify_footprints(blds, 7, 7, None, [], "Danmarksgade 31, 7430 Ikast")
+    assert fp["hus"]["husnr"] == "31"

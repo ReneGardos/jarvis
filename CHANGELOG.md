@@ -1,6 +1,6 @@
 # Changelog
 
-## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v170)
+## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v171)
 
 - **Outlook / Microsoft direkte:** log ind hos Microsoft → mail og kalender hentes direkte fra Microsoft Graph med din egen adgang (fornyes automatisk). Ingen mellemmand.
 - **Egne apps først:** når ejeren har sat Google-, Microsoft- eller GitHub-login op, bruges det altid. Composio er kun et valgfrit alternativ.
@@ -44,6 +44,14 @@ Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Ko
 - Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
 
 Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
+## Husets form, luftfoto og kloak (app v170)
+
+- **Finder det rigtige hus:** adressen slås nu op i DAWA (officielt adgangspunkt) før OpenStreetMap, bygningsomrids hentes fra flere Overpass-servere, og huset med samme vej og husnummer vælges først.
+- **Omrids fra luftfoto med AI:** finder kortet ikke omridset, tegner AI'en (billedmodel) husets form ud fra luftfotoet – med sigtekorn på adressen og areal-tjek mod BBR. Sagskortet viser, hvor formen kommer fra.
+- **Luftfoto under tegningen:** planen viser luftfotoet som underlægning (lag "Luftfoto"), så du kan se og rette husets form.
+- **Kloak altid med:** nyt kloakforslag (separatsystem) ud fra de våde rum og grunden: spildevand med rensebrønd, skelbrønd og stik mod vejen, regnvand fra 4 tagbrønde til faskine eller vej. Ny fane **Tegning → Kloak** med kloakplan 1:100 (dimension, fald, længder, brøndliste), mængder og pris. Kommunens kloaktegning erstatter forslaget, når den er hentet.
+- Uden bygningsomrids placeres huset alligevel på grunden (matrikel og adressepunkt), så skel og afstande kommer med.
+- Sagsmappen (ZIP) har nu også kloakplan og detaljerne 1:20.
 ## Lead-maskinen: find kunder, score dem og skriv korte udkast (app v169)
 
 - **Find kunder:** "find 6 tømrere i Viborg" søger, slår firmaerne op i CVR og giver hver en score 0-10 med begrundelse.
