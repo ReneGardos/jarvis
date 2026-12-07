@@ -26,6 +26,10 @@ def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep)
     client, ctx = Client(cfg["server"], cfg["token"]), Ctx(cfg)
     backoff, started = 2.0, time.monotonic()
     log.info("Jarvis til Mac kører – venter på opgaver fra %s", cfg["server"])
+    if cfg.get("roest"):
+        from jarvis_mac import roest
+        if roest.installed():
+            roest.engine(ctx.cfg).warm()       # indlæs stemmen nu, så første svar kommer hurtigt
     while stop_after is None or time.monotonic() - started < stop_after:
         try:
             handle_batch(client, client.next(wait=20), ctx)

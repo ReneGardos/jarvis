@@ -115,11 +115,11 @@ struct JarvisWebView: UIViewRepresentable {
             return nil
         }
 
-        // Mikrofon kun til Jarvis' egen side
+        // Mikrofon (tale) og kamera (håndstyring i Holo-rummet) kun til Jarvis' egen side
         func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                      initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                      decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-            decisionHandler(JarvisWebView.allowedHosts.contains(origin.host) && type == .microphone ? .grant : .deny)
+            decisionHandler(JarvisWebView.allowedHosts.contains(origin.host) ? .grant : .deny)
         }
 
         // alert/confirm/prompt fra web-appen som native dialoger

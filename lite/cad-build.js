@@ -1,7 +1,7 @@
 // Konstruktioner: lagopbygning af ydervæg, indervæg, tag/loft og terrændæk med isoleringstykkelse og U-værdi,
 // lag i plantegningen og et detaljeret snit med fundament, gulv, vægge, loft, spær, tagdækning og udhæng.
 // Rene funktioner (ingen DOM) – alt kan testes i node. Mål i mm, y/z opad.
-import { bounds, section, wallGeom } from "./cad.js";
+import { bounds, estimate, section, wallGeom } from "./cad.js";
 import { uValue, BR18_U } from "./calc.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
@@ -68,6 +68,24 @@ export function buildSummary(build) {
   });
 }
 
+/**
+ * Varmetab gennem klimaskærmen (transmission) – groft efter DS 418: H = Σ U·A + Ψ·L. Graddage 2906 (dansk referenceår).
+ * Vinduer/døre antages U 0,9/1,2 (nye energiruder), fundament Ψ 0,12 W/mK. Ventilation og solindfald er ikke med.
+ */
+export function heatLoss(m, { uWin = 0.9, uDoor = 1.2, psi = 0.12, gd = 2906, krPrKwh = 1.0 } = {}) {
+  const q = estimate(m), s = Object.fromEntries(buildSummary(m.build).map((x) => [x.part, x]));
+  const parts = [
+    { key: "ext", navn: "Ydervægge", A: q.extWallArea, U: s.ext?.U || 0 },
+    { key: "roof", navn: "Loft/tag", A: q.footprintArea, U: s.roof?.U || 0 },
+    { key: "floor", navn: "Gulv", A: q.footprintArea, U: s.floor?.U || 0 },
+    { key: "win", navn: "Vinduer", A: q.windowArea, U: uWin },
+    { key: "door", navn: "Døre", A: q.doorArea, U: uDoor },
+    { key: "fund", navn: "Fundament (linjetab)", A: q.perimeter, U: psi, linje: true },
+  ].map((p) => ({ ...p, H: Math.round(p.A * p.U * 10) / 10 }));
+  const H = parts.reduce((a, p) => a + p.H, 0), kwh = Math.round((H * gd * 24) / 1000);
+  return { parts: parts.map((p) => ({ ...p, andel: H ? p.H / H : 0 })), H: Math.round(H * 10) / 10, kwh, kr: Math.round(kwh * krPrKwh), pr_m2: q.footprintArea ? Math.round(kwh / q.footprintArea) : 0 };
+}
+
 /** Sæt opbygning på modellen: ydervæggenes tykkelse = opbygningens tykkelse (centerlinjen bevares). Ny model. */
 export function applyBuild(m, build) {
   const b = { ...DEFAULT_BUILD, ...(m.build || {}), ...(build || {}), ins: { ...(m.build?.ins || {}), ...(build?.ins || {}) } };
@@ -78,8 +96,16 @@ export function applyBuild(m, build) {
 // ---------------- Lag i plantegningen ----------------
 /** Hvilken side af en ydervæg vender ud? +1 = venstre normal (nx,ny) peger væk fra bygningens midte. */
 export function outwardSign(w, m) {
-  const b = bounds(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   const g = wallGeom(w), mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
+  // Virker også for L-, T- og U-huse: er punktet lige uden for væggen (venstre normal) inde i huset? (stråle-test mod alle ydervægge)
+  const ext = (m.walls || []).filter((x) => x.type !== "int" && x.phase !== "ny");
+  if (ext.length >= 4 && w.phase !== "ny") {
+    const px = mx + g.nx * ((w.thickness || 300) / 2 + 60), py = my + g.ny * ((w.thickness || 300) / 2 + 60);
+    let c = false;
+    for (const e of ext) if ((e.y1 > py) !== (e.y2 > py) && px < ((e.x2 - e.x1) * (py - e.y1)) / (e.y2 - e.y1) + e.x1) c = !c;
+    return c ? -1 : 1;
+  }
+  const b = bounds(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   return (mx - cx) * g.nx + (my - cy) * g.ny >= 0 ? 1 : -1;
 }
 

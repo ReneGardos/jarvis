@@ -1,6 +1,8 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
+import { ownAiConfig } from "./own-ai.js";
+import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, friendlyError,
@@ -16,6 +18,7 @@ import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
+import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { createTools } from "./tools.js";
 import { buildProject } from "./orchestrator.js";
 import { renderShortcuts } from "./shortcuts-ui.js";
@@ -56,7 +59,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing } from "./cad-ui.js";
-import { renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
+import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -77,8 +80,9 @@ export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} t
 import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
-const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
+const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
+  docs: () => import("./docs-ui.js").then((D) => D.renderDocs(view())),
   dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
@@ -86,10 +90,11 @@ export function logActivity(kind, key) {
   try { state.activity = recordActivity(state.activity || [], kind, key); save("activity"); } catch {}
 }
 
+addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 export function go(t) {
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "tasks", "more", "tegning", "bolig", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -178,7 +183,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["dev", "company", "bills", "apps", "bolig", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["dev", "company", "bills", "docs", "apps", "bolig", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -289,6 +294,7 @@ let cmdActs = [];
 const CMD_ACTIONS = [
   { label: "Ny chat", icon: "💬", run: () => newChat(null) },
   { label: "Bolig & marked", icon: "🏠", run: () => go("bolig") },
+  { label: "3D-print (foto → model)", icon: "🧊", run: () => go("print3d") },
   { label: "Tegning (CAD)", icon: "📐", run: () => go("tegning") },
   { label: "Byg projekt (CAD)", icon: "🏗️", run: () => go("tegning") },
   { label: "Viden", icon: "📚", run: () => go("know") },
@@ -393,7 +399,7 @@ function renderProjectView() {
 function openProject(id) { state.settings.openFolder = id; save("settings"); closeDrawer(); go("project"); }
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
-  $("#modelBtn").textContent = aiMode() === "server" ? "Server · klar" : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
+  $("#modelBtn").textContent = aiMode() === "server" ? (ownAiConfig()?.mode === "first" ? "Egen AI · klar" : "Server · klar") : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
   const u = activeUser();
   $("#agentLabel").textContent = (u ? `· ${u.name} ` : "") + "· " + (AGENTS[state.settings.agent]?.name || "");
 }
@@ -427,8 +433,8 @@ const STARTERS = {
 // ---------------- Svar fra AI'en ----------------
 const SUGGEST_RULE = "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
 const MAX_FILE_CHARS = 30000, MAX_FILES_CHARS = 45000;
-const withFiles = (m) => !m.files?.length ? m.content
-  : [m.content, ...m.files.map((f) => `Vedhæftet fil: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+const withFiles = (m) => !m.files?.length ? [m.content, m.seen].filter(Boolean).join("\n")
+  : [m.content, m.seen, ...m.files.map((f) => `Vedhæftet fil: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
 /** Historik til AI'en: fejlbeskeder sendes aldrig med (ellers "lærer" modellen af sine egne fejl). */
 function historyOf(conv, upto = conv.messages.length) {
   return conv.messages.slice(0, upto)
@@ -485,11 +491,28 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     status("Søger på nettet…");
     try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
+  // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
+  const helpIntent = image ? IH.imageIntent(text) : null;
+  if (helpIntent) {
+    let id = null;
+    status("Ser på billedet…");
+    try {
+      id = IH.parseIdentity(await generate([{ role: "system", content: IH.IDENTIFY_PROMPT },
+        { role: "user", content: [{ type: "text", text: text || "Hvad er det her?" }, { type: "image_url", image_url: { url: image } }] }], { temperature: 0.1, max_tokens: 700 }));
+    } catch (e) { if (e?.code === "stopped") { finishBot(bot, e); liveBot = null; save("conversations"); return bot.content; } }
+    if (id) { user.seen = IH.seenText(id); save("conversations"); }
+    const q = IH.helpQuery(id, helpIntent);
+    if (q && isConnected() && !webSources.length) {
+      status(helpIntent === "fix" || id?.tilstand === "skadet" ? "Finder reparationsvejledning…" : "Finder brugsanvisning…");
+      try { const seenUrl = new Set(); webSources = (await gatherSources(q, (x) => srvApi(`/api/search?q=${encodeURIComponent(x)}`))).filter((w) => !w.error && !(w.url && seenUrl.has(w.url)) && seenUrl.add(w.url || Math.random())).slice(0, 5); } catch {}
+    }
+    extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
+  }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
   extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
-  const max_tokens = pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) });
+  const max_tokens = Math.max(helpIntent ? 2400 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const { messages, sources } = buildContext(agent, withFiles(user), history, extra);
-  if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || "Hvad viser billedet?" }, { type: "image_url", image_url: { url: image } }];
+  if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || (helpIntent ? "Hvad er det her, og hvordan bruger jeg den? Hvis noget ser ødelagt ud: hvordan fikser jeg det?" : "Hvad viser billedet?") }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
     ...webSources.filter((w) => !w.error).map((w) => ({ title: w.title, source: w.url, kind: "web" }))];
   let err = null;
@@ -552,6 +575,8 @@ const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|html?|css|p
 
 // Andre sider kan sende et spørgsmål til chatten: dispatchEvent(new CustomEvent("jarvis:ask", { detail: "…" }))
 let askQueue = null;
+// Boligkort i chatten (også efter genindlæsning): hent kort-modulet, første gang et .bl-map dukker op
+if (typeof MutationObserver !== "undefined") { const mo = new MutationObserver(() => { if (document.querySelector(".bl-map[data-map]")) { mo.disconnect(); import("./bolig-kort.js").catch(() => {}); } }); mo.observe(document.documentElement, { childList: true, subtree: true }); }
 const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|estate\.dk|danbolig\.dk|realmaeglerne\.dk|kontantpris|udbudspris/i;
 addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
@@ -780,6 +805,19 @@ function renderChat() {
       if (cmd.type !== "open") { draw(); toBottom(true); }
       return;
     }
+    // Kort på forsiden ("læg vejret på forsiden", "fjern elpris fra forsiden"): udføres med det samme.
+    const wAsk = !img && !files.length ? widgetAsk(text) : null;
+    if (wAsk) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() });
+      if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      const bot = { role: "assistant", content: "Lægger det på forsiden…", ts: Date.now(), instant: true, done: true };
+      conv.messages.push(bot); draw(); toBottom(true);
+      try { bot.content = (await runWidgetAsk(wAsk, { go })).reply; }
+      catch (e) { bot.content = "Kunne ikke lave kortet: " + friendlyError(e); }
+      save("conversations"); draw(); toBottom(true);
+      return;
+    }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
@@ -869,7 +907,9 @@ async function runCtl(m, j, actions, el, conv = null) {
   const msgs = conv?.messages || [], at = msgs.indexOf(m);
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
-    r = await runControl(actions[j], { ...ctlDeps(), userText });
+    const prevUser = at > 0 ? msgs.slice(Math.max(0, at - 8), at).reverse().find((x) => x.role === "user" && typeof x.image === "string") : null;
+    r = await runControl(actions[j], { ...ctlDeps(), userText, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
+      files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
@@ -1188,7 +1228,7 @@ function renderKnow() {
       <div class="segment"><button data-f="" class="${!filter ? "on" : ""}">Alle (${state.knowledge.length})</button>
         ${cats.map((c) => `<button data-f="${esc(c)}" class="${filter === c ? "on" : ""}">${esc(c)}</button>`).join("")}</div>
       <div class="card">${list.map((k) => `<div class="item" data-id="${k.id}"><div class="body">
-        <div><span class="badge ${k.kind === "correction" ? "warn" : k.kind === "seed" ? "acc" : "ok"}">${{ seed: "Startviden", fact: "Egen viden", doc: "Dokument", correction: "Rettelse" }[k.kind] || k.kind}</span>
+        <div><span class="badge ${k.kind === "correction" ? "warn" : k.kind === "seed" ? "acc" : "ok"}">${{ seed: "Startviden", fact: "Egen viden", doc: "Dokument", correction: "Rettelse", lesson: "Læring", method: "Metode" }[k.kind] || k.kind}</span>
           <b>${esc(k.title)}</b>${k.disabled ? ` <span class="badge bad">slået fra</span>` : ""}</div>
         <div class="sub">${esc(k.text.slice(0, 220))}${k.text.length > 220 ? "…" : ""}</div>
         ${k.source ? `<div class="sub">Kilde: ${/^https?:/.test(k.source) ? `<a href="${esc(k.source)}" target="_blank" rel="noopener">${esc(k.source)}</a>` : esc(k.source)}</div>` : ""}
@@ -1272,6 +1312,7 @@ async function renderMore() {
         ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis og hurtigt via Groq."
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
+    <div id="ownAiSlot"></div>
     ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
@@ -1304,7 +1345,7 @@ async function renderMore() {
     <div class="card"><h3 style="margin-top:0">Stemme</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
       <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
-      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Jarvis' egen stemme kører på enheden (ingen nøgle, ingen tjeneste) og bruges overalt: i samtaler og når du trykker "læs op" i chatten. Første gang hentes den (ca. 63 MB).</p>
+      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Stemmen bruges overalt: i samtaler og når du trykker "læs op" i chatten. "Naturlig stemme" lyder som et menneske og laves på serveren (kræver en stemme-nøgle – se docs/STEMME.md). Jarvis' egen stemme kører på enheden uden net.</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
@@ -1371,6 +1412,7 @@ async function renderMore() {
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
+  import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
     state.settings.aiMode = b.dataset.mode; save("settings"); updateHeader();
@@ -1390,7 +1432,7 @@ async function renderMore() {
     const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
     $("#voiceSel").innerHTML = voiceOptionsHtml();
   };
-  fillVoices(); speechSynthesis.onvoiceschanged = fillVoices;
+  fillVoices(); speechSynthesis.onvoiceschanged = fillVoices; loadServerVoices().then(() => { if ($("#voiceSel")) fillVoices(); });
   $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };
 
   // Backup
@@ -1464,6 +1506,7 @@ document.addEventListener("click", (e) => {
 });
 
 (async function boot() {
+  import("./docs-ui.js").then((D) => D.initDocs()).catch(() => {});      // dokument-kort i chatten + preview-lag
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
   try {
@@ -1478,6 +1521,8 @@ document.addEventListener("click", (e) => {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
+  if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
@@ -1492,7 +1537,14 @@ document.addEventListener("click", (e) => {
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
-  if (boligTxt) { history.replaceState(null, "", location.pathname); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Analysér denne bolig:\n${boligTxt.slice(0, 7000)}` })); }
+  if (boligTxt) { history.replaceState(null, "", location.pathname); const mange = (boligTxt.match(/\d{1,2}[.\s]\d{3}[.\s]\d{3}\s*kr/gi) || []).length >= 3;
+    if (mange) import("./bolig-kort.js").then((K) => {
+      // Søgeside med mange boliger: læs dem lokalt og send kun en kort besked (sparer AI-kvoten)
+      const list = K.parseListings(boligTxt), b = (state.settings.bolig ||= {});
+      b.boliger = list; b.pendingListText = list.length >= 2 ? "" : boligTxt.slice(0, 15000); save("settings");
+      dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Gennemgå ${list.length >= 2 ? `de ${list.length} boliger` : "boligerne"} fra søgesiden på kortet og find de bedste cases.` }));
+    });
+    else dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Analysér denne bolig:\n${boligTxt.slice(0, 7000)}` })); }
   else if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
   if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { dropTempChats(); } catch {}

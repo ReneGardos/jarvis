@@ -10,8 +10,16 @@ const MAX_AUDIO = 4 * 1024 * 1024; // 4 MB opus ≈ 15+ min tale (Vercel tillade
 const LANGS = new Set(["da", "en", "sv", "no", "nb", "de", "auto"]);
 const AUDIO_CT = /^audio\/(webm|ogg|mp4|m4a|x-m4a|mpeg|mp3|wav|x-wav)(;.*)?$/i;
 export const MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"];
-const BASE_PROMPT = { da: "Jarvis, René, Success Cleaning, rengøring, faktura, tilbud, kunde, medarbejder, opgave, BR18, tegning, tilbygning, Odense.",
-  en: "Jarvis, René, Success Cleaning, cleaning, invoice, quote, customer, employee, task." };
+// Whisper bruger prompten som "teksten lige før" – en naturlig dansk sætning med tegnsætning giver bedre dansk
+// (rigtig stavning, æ/ø/å, punktum) end en ordliste, som den ellers kan begynde at gentage.
+const BASE_PROMPT = { da: "Hej Jarvis. Det er René. Vi taler dansk om rengøring hos Success Cleaning, fakturaer, tilbud, kunder, medarbejdere, opgaver og byggeri efter BR18 i Odense.",
+  en: "Hi Jarvis, it's René. We talk about Success Cleaning, invoices, quotes, customers, employees and tasks." };
+/** Har Whisper bare gentaget prompten (sker ved stilhed)? Ren funktion. */
+export function echoesPrompt(text, prompt) {
+  const w = (x) => String(x || "").toLowerCase().replace(/[^a-zæøå0-9 ]+/g, " ").split(/\s+/).filter((y) => y.length > 1);
+  const t = w(text), known = new Set(w(prompt));
+  return t.length >= 3 && t.filter((x) => known.has(x)).length / t.length >= 0.85;
+}
 
 // Hvad Whisper finder på, når der kun er stilhed eller støj (lært af undertekster i træningsdata).
 const GHOSTS = [
@@ -91,6 +99,7 @@ export default async function handler(req) {
   if (!up) return json({ error: "Kunne ikke nå tale-tjenesten" }, 502, cors);
   if (!up.ok) { const t = await up.text().catch(() => ""); return json({ error: "Tale-tjenesten svarede med en fejl", status: up.status, detail: t.slice(0, 200) }, 502, cors); }
   const data = await up.json().catch(() => ({}));
-  const text = keepSpeech(data).slice(0, 20000);
+  let text = keepSpeech(data).slice(0, 20000);
+  if (echoesPrompt(text, prompt)) text = "";
   return json({ text, model, q: quality(data, text) }, 200, cors);
 }

@@ -2,7 +2,7 @@
 // PLUS det, vi beder om lov til at få tilbage (max_tokens). Før: ca. 2.700 + 4.096 pr. "Hej" – altså én besked i minuttet.
 // Her skæres der ned på alt det, en besked ikke har brug for. Rene funktioner.
 
-const ACTION_WORDS = /\b(opret|lav|tegn|skriv|send|find|vis|åbn|søg|beregn|udregn|regn|husk|gem|slet|ret|ændr|flyt|planlæg|book|bestil|fakt|tilbud|mail|kunde|opgave|regning|bolig|aktie|firma|agent|rutine|kalender|plan|rapport|analys|undersøg|sammenlign|oversæt|kode|program|hvor meget|hvad koster|pris)\w*/i;
+const ACTION_WORDS = /\b(tilføj|læg|sæt|fjern|kort|widget|dashboard|forside|opret|lav|tegn|skriv|send|find|vis|åbn|søg|beregn|udregn|regn|husk|gem|slet|ret|ændr|flyt|planlæg|book|bestil|fakt|tilbud|mail|kunde|opgave|regning|bolig|aktie|firma|agent|rutine|kalender|plan|rapport|analys|undersøg|sammenlign|oversæt|kode|program|hvor meget|hvad koster|pris|guide|vejledning|opskrift|bog|salgsopstilling|oplæg|præsentation|dokument|print|udskriv|bedre måde|ny måde|smartere|optimer|forbedr|fremover|næste gang|virkede|lov|paragraf|jura|juridisk|advokat|ret til|rettighed|klag|indsigelse|ank|frist|bøde|afgift|udlejer|depositum|husleje|opsag|opsig|fyret|afsked|kontrakt|aftale|vilkår|inkasso|rykker|gæld|erstatning|reklamation|fortryd|gdpr|persondata|afgørelse|svindel|snyd|phishing|fup|cvr|seriøs)\w*/i;
 
 /** Er det bare småsnak (hilsen, tak, kort ja/nej) uden noget, der kræver værktøjer? */
 export function isSmallTalk(text, recent = []) {
