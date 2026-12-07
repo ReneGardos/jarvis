@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.3.3 – Forbindelser samlet i Indstillinger (app v150)
+
+- Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
+- **Forbind GitHub** virker direkte fra Indstillinger (samme ét-tryks-flow som i Udvikling: Create GitHub App → Install). Kortet opdaterer sig selv, når man kommer tilbage fra GitHub, eller med "Jeg er færdig". Når GitHub er forbundet, åbner knappen Udvikling. Kun ejeren ser GitHub-rækken.
+- Nye filer: `lite/connections.js` (rene funktioner, `tests/connections.test.js`), `lite/connections-ui.js`, `lite/github-connect.js` (deles med Udvikling). Browsertest `settings_conn.py` (telefon, computer, almindelig bruger) i CI.
+
 ## 6.3.2 – Jarvis kan igen ændre sig selv fra chatten (app v148)
 
 - Fejl: "rediger dig selv", "ændr dig selv …", "kan du opdatere dig selv" fik Jarvis til at svare, at den ikke kan ændre sin kode. Sparefunktionen fra 6/12 (`needsActions`/`isSmallTalk` i `lite/budget.js`) afgør, om værktøjerne sendes med, og (a) `\b` som ordgrænse virker ikke foran æ/ø/å i JavaScript, så "ændr", "åbn", "ønsk" … blev aldrig genkendt, og (b) "rediger", "opdater dig", "dig selv", "github", "ny funktion" stod ikke på listen. "rediger dig selv" blev endda regnet som småsnak.
