@@ -210,13 +210,20 @@ export function openCaseSheet(getCtx) {
 
 // ---------------- Chat: "lav en byggesag for Skovvej 4, 8800 Viborg" ----------------
 const ADDR = /([A-ZÆØÅ][\wæøåéü.'-]+(?:\s+[A-ZÆØÅa-zæøåéü][\wæøåéü.'-]+){0,3}\s+\d{1,4}[A-Za-z]?(?:,?\s*(?:\d+\.?\s*(?:sal|th|tv|mf)\.?\s*)?)?,?\s*\d{4}(?:\s+[A-ZÆØÅ][\wæøå-]+(?:\s+(?:[A-ZÆØÅ]{1,2}|Strand|By|Sogn)(?=[\s,.!?]|$))?)?)/;
-const CASE_WORDS = /\b(byggesag|sag|sagsmappe|mappe|projekt|ansøgning|byggetilladelse|tilbud|tilbygning|tegn(?:ing)?\s+huset|hent\s+(?:alt|tegninger|info)|find\s+alt|ejendom|plantegning|kloak)/i;
+// Adresse uden postnummer: "Danmarksgade 31 i Ikast" / "Danmarksgade 31, Ikast"
+const ADDR2 = /([A-ZÆØÅ][\wæøåéü.'-]+(?:\s+(?:[A-ZÆØÅ][\wæøåéü.'-]+|vej|gade|allé|alle|plads|stræde|park|vænge|have|torv)){0,3}\s+\d{1,4}[A-Za-z]?)(?:\s*,\s*|\s+i\s+)([A-ZÆØÅa-zæøå][\wæøå-]{2,}(?:\s+[A-ZÆØÅ][\wæøå-]+)?)/;
+const CASE_WORDS = /\b(byggesag|plantegninger|tegninger|tegning|byg(?:ge)?\s+(?:hele\s+)?huset|huset|hus|sag|sagsmappe|mappe|projekt|ansøgning|byggetilladelse|tilbud|tilbygning|tegn(?:ing)?\s+huset|hent\s+(?:alt|tegninger|info)|find\s+alt|ejendom|plantegning|kloak)/i;
 
 /** Er beskeden en adresse + et ønske om en sag? → { adresse, purpose, annex } eller null. Ren funktion. */
 export function detectCaseIntent(text) {
   const t = String(text || "").trim(); if (t.length > 400) return null;
-  const a = ADDR.exec(t); if (!a) return null;
-  if (!CASE_WORDS.test(t) && t.replace(a[0], "").trim().length > 25) return null;
+  let a = ADDR.exec(t);
+  if (!a) {
+    const b = ADDR2.exec(t); if (!b || !CASE_WORDS.test(t)) return null;
+    const by = b[2].replace(/^./, (c) => c.toUpperCase()), gade = b[1].replace(/^./, (c) => c.toUpperCase());
+    if (/^(?:og|at|det|der|en|et|for|med|til)$/i.test(b[2])) return null;
+    a = [b[0], `${gade}, ${by}`];
+  } else if (!CASE_WORDS.test(t) && t.replace(a[0], "").trim().length > 25) return null;
   const purpose = /ansøg|byggetilladelse|kommunen|godkend/i.test(t) ? "ansoegning" : /tilbud|pris\s+på|kunde/i.test(t) ? "tilbud" : "projekt";
   const m2 = /tilbygning[^.\d]{0,40}?(\d{1,3})\s*(?:m2|m²|kvm)/i.exec(t) || /(\d{1,3})\s*(?:m2|m²|kvm)[^.]{0,30}tilbygning/i.exec(t);
   const side = /\bsyd/i.test(t) ? "S" : /\bnord/i.test(t) ? "N" : /\bøst/i.test(t) ? "E" : /\bvest/i.test(t) ? "W" : null;

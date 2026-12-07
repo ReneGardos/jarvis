@@ -482,7 +482,17 @@ export function parseActions(text) {
   }
   return out;
 }
-export function stripActions(text) { return text.replace(/```json\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/g, "").trim(); }
+export function stripActions(text) {
+  let t = text.replace(/```json\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/g, "");
+  // rå {"tool": …} uden kodeblok (balancerede klammer)
+  for (let k = 0, i; k < 5 && (i = t.search(/\{\s*"tool"\s*:/)) >= 0; k++) {
+    let d = 0, s2 = false, e = false, j = i;
+    for (; j < t.length; j++) { const c = t[j]; if (s2) { if (e) e = false; else if (c === "\\") e = true; else if (c === '"') s2 = false; continue; } if (c === '"') s2 = true; else if (c === "{") d++; else if (c === "}" && --d === 0) break; }
+    if (j >= t.length) { t = t.slice(0, i); break; }
+    t = t.slice(0, i) + t.slice(j + 1);
+  }
+  return t.trim();
+}
 
 export function applyAction(a) {
   if (a.tool === "task_create") {
