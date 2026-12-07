@@ -1,5 +1,18 @@
 # Changelog
 
+## Egen AI-server: din egen sprogmodel uden tokenloft (app v145)
+
+Jarvis kan nu bruge din egen sprogmodel (Gemma 4 via Ollama) på din Mac eller en server i stedet for gratis-AI'en med loft.
+
+- **`selfhost/`** – "Jarvis AI-server" i én mappe: `./install.sh` vælger model efter maskinens hukommelse, laver en hemmelig nøgle, starter Ollama + adgangsvagt og giver en sikker HTTPS-adresse (Tailscale Funnel, Cloudflare-tunnel eller eget domæne med Caddy). Til sidst får du en forbindelseskode.
+- **Flytning:** kør samme kommando på den nye maskine og indsæt den nye kode. Virker på Mac (Ollama-appen bruger Apple-chippen), Linux og lejede servere (NVIDIA-kort bruges automatisk).
+- **Adgangsvagt** (`selfhost/gate/server.mjs`, ingen afhængigheder): kun med nøglen, kun fra Jarvis' adresser, kun chat og modelliste, hastighedsgrænse, stop-knappen stopper modellen.
+- **I appen:** Indstillinger → *Egen AI-server* – indsæt koden, test, og vælg "Brug først", "Kun reserve" eller "Fra". Er din maskine slukket, bruges gratis-AI'en automatisk (din server prøves igen efter 3 minutter). Billeder går kun til din model, hvis den kan se billeder.
+- Adresse og nøgle gemmes kun på enheden og synkroniseres ikke.
+- Vejledning: `docs/EGEN-AI-SERVER.md`.
+
+Afprøvet: adgangsvagten mod en falsk Ollama (7 tests), app-delen (8 tests) og hele vejen i browseren (forbind → svar fra egen model → server slukket → gratis-AI svarer). Install-scriptet er prøvet i prøvekørsel. **Ikke afprøvet:** en rigtig Ollama/Gemma 4, Docker-opstarten, Tailscale/Cloudflare-adresserne og Renés Mac. Agenterne på serveren bruger stadig deres egne AI-nøgler.
+
 ## Hologram i 3D (app v144)
 
 - **Mere dybde:** fladerne får lys og skygge (kan slås fra med "Dybde"), det fjerne toner ud i tåge, og huset spejler sig i gulvet.

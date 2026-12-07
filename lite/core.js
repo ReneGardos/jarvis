@@ -3,6 +3,7 @@ import * as Pulse from "./pulse.js";
 import { trimHistory } from "./budget.js";
 import { buildIndex, chunk, search } from "./search.js";
 import { SEED, SEED_VERSION } from "./knowledge/br18.js";
+import * as Own from "./own-ai.js";
 
 export const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2";
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -264,7 +265,28 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
   let watchdog, timedOut = false;
   const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { timedOut = true; try { ctrl.abort(); } catch {} }, 45000); };
   let full = "", think = "";
+  // Egen AI-server (se own-ai.js): bruges først eller som reserve. Er den slukket/langsom, går vi videre til gratis-AI'en.
+  const ownCfg = Own.ownAiConfig(), images = Own.hasImages(messages);
+  const ownTry = async (c) => {
+    const oc = new AbortController(); let slow = false, t;
+    const link = () => oc.abort(); ctrl.signal.addEventListener("abort", link);
+    const armOwn = (ms) => { clearTimeout(t); t = setTimeout(() => { slow = true; oc.abort(); }, ms); };
+    armOwn(120000);                                   // første svar kan tage op til et par minutter, mens modellen lægges i hukommelsen
+    try {
+      return await Own.ownGenerate(c, messages, { temperature, max_tokens, json, signal: oc.signal, onMeta,
+        onToken: (x) => { full = x; armOwn(60000); Pulse.token(); onToken?.(x); },
+        onThink: (x) => { think = x; armOwn(60000); onThink?.(x); } });
+    } catch (e) {
+      if (ctrl.signal.aborted) throw mkErr("Stoppet", "stopped", { partial: full });
+      if (full) throw mkErr(slow ? "Din AI-server gik i stå midt i svaret" : e.message, "upstream", { partial: full });   // undgå dobbelt tekst
+      if (e.code === "no_vision") { try { Own.saveOwnAi({ ...c, vision: false }); } catch {} }
+      else Own.markDown(slow ? "svarede ikke i tide" : e.message);
+      return null;
+    } finally { clearTimeout(t); ctrl.signal.removeEventListener("abort", link); }
+  };
   try {
+    const own1 = Own.pickOwn(ownCfg, { images, phase: "first" });
+    if (own1) { const r = await ownTry(own1); if (r !== null) return r; }
     for (let attempt = 0; ; attempt++) {
       try {
         arm();
@@ -301,7 +323,11 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
         const err = e.code ? e : mkErr(e.message || String(e), "offline");
         err.partial = full;
         const retryable = ["busy", "upstream", "offline"].includes(err.code) && !full && attempt < 2;
-        if (!retryable) throw err;
+        if (!retryable) {
+          const own2 = !full && Own.pickOwn(ownCfg, { images, phase: "backup" });   // gratis-AI'en kunne ikke → prøv din egen server
+          if (own2) { const r = await ownTry(own2); if (r !== null) return r; }
+          throw err;
+        }
         await sleep(err.retryAfter ? Math.min(err.retryAfter, 8) * 1000 : 900 * (attempt + 1));
         if (ctrl.signal.aborted) throw mkErr("Stoppet", "stopped", { partial: full });
       }

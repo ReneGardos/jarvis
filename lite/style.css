@@ -3301,7 +3301,6 @@ body.kb-open .ac-dock::before { background: color-mix(in srgb, var(--bg) 88%, tr
   .hr-top .hr-title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
   .hc-facts { top: 70px; right: 16px; font-size: 11px; line-height: 1.5; }
 }
-=======
 /* ---------- Dokumenter: kort, preview-lag, mapper ---------- */
 .doc-card { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: stretch; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin-top: 8px; text-align: left; }
 .doc-card.gone { display: block; padding: 10px 12px; }
@@ -3341,7 +3340,6 @@ body.doc-open { overflow: hidden; }
 .doc-pill .spin { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @media (max-width: 560px) { .doc-overlay { padding: max(6px, env(safe-area-inset-top)) 0 0; } .doc-sheet { border-radius: 16px 16px 0 0; border-bottom: 0; } .doc-tools { padding-bottom: max(9px, env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .doc-overlay { animation: none; } }
-=======
 /* ---------- Tilbygning (ny = rød som på myndighedstegninger) ---------- */
 .pe-wallfill.ny, .pe-wallfill.ny.layered { fill: #e0574f; stroke: #ff8a80; }
 .pe-wallfill.ny.sel { fill: #52c2e8; }
@@ -3688,6 +3686,15 @@ body.doc-open { overflow: hidden; }
 @media (max-width: 600px) { .holo-cad.editing .hc-facts { display: none; } .hr-top .hr-btn { padding: 6px 9px; font-size: 12px; } }
 .cad-holo-btn { flex: 0 0 auto; display: inline-flex; gap: 6px; align-items: center; border: 1px solid rgba(62,232,255,.45); background: rgba(62,232,255,.1); color: #9ff6ff; border-radius: 10px; padding: 8px 11px; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; box-shadow: 0 0 14px rgba(62,232,255,.15) inset; }
 @media (max-width: 380px) { .cad-holo-btn span { display: none; } }
+
+/* Egen AI-server */
+.own-ai .own-state { margin: 0; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.own-ai .own-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.own-ai .own-state.ok::before { background: #3ecf8e; }
+.own-ai .own-state.bad::before { background: #f0a020; }
+.own-ai .own-result.ok { color: #3ecf8e; }
+.own-ai .own-result.bad { color: #f0a020; }
+.own-ai textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 
 /* ---------- Hologram 3D: værktøjsskinne ---------- */
 .hc-rail { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 4; display: grid; gap: 8px; }
