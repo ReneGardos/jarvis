@@ -1,6 +1,6 @@
 # Changelog
 
-## Design-fanen: design huset med ét tryk (app v162)
+## Design-fanen: design huset med ét tryk (app v164)
 
 - **Ny fane "Design"** (erstatter Konstruktion) med en levende facade øverst, U-værdier, pris og advarsler.
 - **Stilpakker:** murermestervilla, funkis, nordisk træhus, bæredygtigt, sommerhus, moderne tegl og landhus med stråtag – sætter tag, facade, vinduer, døre, opbygning og isolering på én gang.
