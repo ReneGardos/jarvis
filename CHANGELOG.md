@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.3.3 – Forbindelser samlet i Indstillinger (app v153)
+
+- Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
+- **Forbind GitHub** virker direkte fra Indstillinger (samme ét-tryks-flow som i Udvikling: Create GitHub App → Install). Kortet opdaterer sig selv, når man kommer tilbage fra GitHub, eller med "Jeg er færdig". Når GitHub er forbundet, åbner knappen Udvikling. Kun ejeren ser GitHub-rækken.
+- Nye filer: `lite/connections.js` (rene funktioner, `tests/connections.test.js`), `lite/connections-ui.js`, `lite/github-connect.js` (deles med Udvikling). Browsertest `settings_conn.py` (telefon, computer, almindelig bruger) i CI.
+
 ## Byggesag fra en adresse – i chatten, Ejendomsmappen og Tegning (app v151)
 
 - **Skriv en adresse i chatten** ("lav en byggesag / ansøgning / et tilbud for Skovvej 4, 8800 Viborg"): Jarvis henter matrikel, BBR, lokalplan, byggeret, jord, støj, forurening, omrids, salg og dokumenter, tegner huset som det er og viser et sagskort med nøgletal, advarsler og knapper (tegning, hologram, ejendomsmappe, arkivtegninger, sagsmappe).
