@@ -1,14 +1,22 @@
 // Siden "Mine ejendomme": overblik over alle ejendomme og én side pr. ejendom med udgifter, lån, leje,
 // vedligehold og undersøgelser. Alt kan også gøres fra chatten (estate_add / estate_update / estate_overview).
 import { $, $$, esc, save, state, toast } from "./core.js";
-import { CATS, FREQ_TXT, STATUS, TYPES, addItem, estateSummary, normalizeEstate, perYear, portfolio, num } from "./estates.js";
+import { CATS, FREQ_TXT, STATUS, TYPES, addItem, estateSummary, matchBills, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
 const kk = (n) => { const v = Math.round(Number(n) || 0); return Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2).replace(".", ",")} mio` : v.toLocaleString("da-DK") + " kr"; };
 const pct = (n) => (n == null ? "–" : `${String(n).replace(".", ",")} %`);
 const list = () => (state.estates ||= []);
 const persist = () => save("estates");
-let openId = null, tab = "overblik";
+let openId = null, tab = "overblik", repYear = new Date().getFullYear(), shock = 2;
+
+function sparkSVG(vals) {
+  if (vals.length < 2) return "";
+  const v = vals.map((x) => x.vaerdi), mn = Math.min(...v), mx = Math.max(...v), w = 320, h = 70;
+  const pts = v.map((y, i) => `${(i / (v.length - 1) * w).toFixed(1)},${(h - 6 - (y - mn) / Math.max(1, mx - mn) * (h - 12)).toFixed(1)}`).join(" ");
+  return `<svg class="es-spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="Værdiudvikling"><polyline fill="none" stroke="currentColor" stroke-width="2.5" points="${pts}"/></svg>
+    <div class="es-spark-lab"><span>${esc(vals[0].dato)}: ${kk(vals[0].vaerdi)}</span><span>${esc(vals.at(-1).dato)}: ${kk(vals.at(-1).vaerdi)}</span></div>`;
+}
 
 const opts = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
 const tile = (v, l, tone = "") => `<div class="es-tile ${tone}"><b>${v}</b><small>${l}</small></div>`;
@@ -39,7 +47,9 @@ function rowsHTML(items, cols, kind) {
 
 function detailHTML(e) {
   const r = estateSummary(e);
-  const tabs = [["overblik", "Overblik"], ["udgifter", "Udgifter"], ["laan", "Lån"], ["indtaegter", "Leje"], ["opgaver", "Vedligehold"], ["undersoeg", "Undersøg"]];
+  const tabs = [["overblik", "Overblik"], ["udgifter", "Udgifter"], ["laan", "Lån"], ["indtaegter", "Leje"], ["opgaver", "Vedligehold"], ["regnskab", "Regnskab"], ["undersoeg", "Undersøg"]];
+  const sale = saleCalc(e), rs = rateShock(e, shock), rep = yearReport(e, repYear);
+  const bills = matchBills(e, state.bills || []).slice(0, 6);
   const max = Math.max(1, ...Object.values(r.drift));
   const body = {
     overblik: `<div class="es-tiles">${tile(kk(r.vaerdi), "Værdi" + (e.vaerdi_dato ? ` (${e.vaerdi_dato})` : ""))}${tile(kk(r.gaeld), `Gæld · belåning ${pct(r.ltv)}`)}${tile(kk(r.friv), "Friværdi")}
@@ -50,6 +60,15 @@ function detailHTML(e) {
         ${Object.entries(r.drift).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="es-bar"><span>${esc(CATS[k].split(" (")[0])}</span><i style="width:${(v / max * 100).toFixed(0)}%"></i><b>${kr(v)}</b></div>`).join("") || `<p class="muted">Ingen driftsudgifter endnu.</p>`}
         ${r.renterAar ? `<div class="es-bar"><span>Renter</span><i style="width:${Math.min(100, r.renterAar / max * 100).toFixed(0)}%"></i><b>${kr(r.renterAar)}</b></div>` : ""}
         <p class="es-total">Drift ${kr(r.driftAar)} + lån ${kr(r.ydelseAar)} (heraf afdrag ${kr(r.afdragAar)}) = <b>${kr(r.driftAar + r.ydelseAar)} om året</b>${r.kr_m2_aar ? ` · ${kr(r.kr_m2_aar)}/m² i drift` : ""}${r.engang ? ` · engangsudgifter i alt ${kr(r.engang)}` : ""}</p></div>
+      <div class="es-two"><div class="card"><h3>Værdi</h3>${sparkSVG(e.vaerdier)}
+          <div class="es-add"><input id="esVal" inputmode="numeric" placeholder="Ny værdi, fx 2.450.000" value=""><button class="btn sm" id="esValSave" type="button">Gem værdi</button>
+          ${e.adresse && e.boligareal ? `<button class="btn sub sm" id="esValMarket" type="button">Hent markedsværdi</button>` : ""}</div>
+          <p class="muted es-small">${e.adresse && e.boligareal ? "Markedsværdi = kommunens m²-pris for solgte boliger × boligareal (et groft overslag)." : "Udfyld adresse og boligareal under Stamdata for at hente en markedsværdi."}</p></div>
+        <div class="card"><h3>Hvis du sælger nu</h3>
+          <div class="es-kv"><span>Salgspris</span><b>${kr(sale.pris)}</b><span>Mægler og salg</span><b>−${kr(sale.maegler + sale.oevrige)}</b><span>Indfrielse af lån</span><b>−${kr(sale.gaeld)}</b><span>Til dig</span><b class="${sale.provenu < 0 ? "neg" : "pos"}">${kr(sale.provenu)}</b>
+          ${e.koebspris ? `<span>Avance</span><b>${kr(sale.avance)}</b>` : ""}</div><p class="muted es-small">${esc(sale.skat)}. ${esc(sale.note)}</p></div></div>
+      ${e.laan.length ? `<div class="card"><h3>Hvis renten stiger</h3><div class="es-add"><label class="es-small">Rente +<input id="esShock" type="number" step="0.5" min="-5" max="10" value="${shock}" style="width:70px"> %-point</label></div>
+        <p style="font-size:13.5px">Koster <b>${kr(rs.ekstra_md)}</b> mere pr. md (${kr(rs.ekstra_aar)} om året) → cashflow <b class="${rs.cashflowMd < 0 ? "neg" : "pos"}">${kr(rs.cashflowMd)}/md</b>. Gælder variabelt forrentede lån; fastforrentede lån påvirkes først ved omlægning.</p></div>` : ""}
       ${r.frister.length ? `<div class="card es-due"><h3>Næste 60 dage</h3>${r.frister.map((f) => `<div class="es-due-row ${f.forsinket ? "late" : ""}"><span>${esc(f.dato.split("-").reverse().join("/"))}</span><span>${esc(f.tekst)}</span><b>${f.beloeb ? kr(f.beloeb) : ""}</b></div>`).join("")}</div>` : ""}
       <details class="card"><summary>Stamdata</summary><div class="es-form">
         <label>Navn<input data-f="navn" value="${esc(e.navn)}"></label><label>Adresse<input data-f="adresse" value="${esc(e.adresse)}"></label>
@@ -61,15 +80,31 @@ function detailHTML(e) {
         <div class="row" style="gap:6px"><button class="btn sm" id="esSave" type="button">Gem</button><button class="btn ghost sm" id="esRemove" type="button">Slet ejendom</button></div></details>`,
     udgifter: `${rowsHTML(e.udgifter, [["", (x) => `<b>${esc(x.navn)}</b><small>${esc(CATS[x.kategori]?.split(" (")[0] || "")}</small>`], ["", (x) => `${kr(x.beloeb)} <small>${FREQ_TXT[x.frekvens] || ""}</small>`, "n"], ["", (x) => x.frekvens === "engang" ? "" : `<small>${kr(perYear(x.beloeb, x.frekvens))}/år</small>`, "n"]], "udgift")}
       <form class="es-add" data-add="udgift"><select name="kategori">${opts(CATS, "skat")}</select><input name="navn" placeholder="Navn (valgfri)"><input name="beloeb" inputmode="numeric" placeholder="Beløb" required>
-        <select name="frekvens">${opts(FREQ_TXT, "aar")}</select><input name="dato" type="date" title="Næste betaling"><button class="btn sm">Tilføj</button></form>`,
+        <select name="frekvens">${opts(FREQ_TXT, "aar")}</select><label class="es-dl">Næste betaling<input name="dato" type="date"></label><button class="btn sm">Tilføj</button></form>
+      ${bills.length ? `<div class="card"><h3>Regninger der kan høre til</h3>${bills.map((b) => `<div class="es-bill"><span><b>${esc(b.kreditor)}</b><small>${kr(b.beloeb)}${b.forfald ? ` · forfald ${esc(b.forfald)}` : ""}</small></span>
+        <select data-bill-freq="${b.id}">${opts(FREQ_TXT, b.kategori === "forsikring" ? "kvartal" : b.kategori === "skat" ? "halvaar" : "aar")}</select><button class="btn sub sm" type="button" data-bill-add="${b.id}">Læg ind</button></div>`).join("")}</div>` : ""}
+      <details class="card"><summary>Læs udgifter fra en tekst</summary><p class="muted es-small">Indsæt teksten fra en forsikringspolice, ejendomsskattebillet, forbrugsregning eller budget – Jarvis lægger posterne ind.</p>
+        <textarea id="esTxt" rows="4" placeholder="Indsæt tekst"></textarea><button class="btn sub sm" type="button" id="esTxtGo">Læg ind via Jarvis</button></details>`,
     laan: `${rowsHTML(e.laan, [["", (x) => `<b>${esc(x.navn)}</b>`], ["", (x) => `Restgæld ${kr(x.restgaeld)}`, "n"], ["", (x) => `${pct(x.rente_pct)} · ydelse ${kr(x.ydelse)} ${FREQ_TXT[x.frekvens] || ""}`, "n"]], "laan")}
       <form class="es-add" data-add="laan"><input name="navn" placeholder="Fx Totalkredit F5"><input name="restgaeld" inputmode="numeric" placeholder="Restgæld" required><input name="rente_pct" inputmode="decimal" placeholder="Rente %">
         <input name="ydelse" inputmode="numeric" placeholder="Ydelse"><select name="frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal" }, "md")}</select><button class="btn sm">Tilføj</button></form>`,
-    indtaegter: `${rowsHTML(e.indtaegter, [["", (x) => `<b>${esc(x.navn)}</b><small>${esc(x.lejer || "")}${x.til ? ` · til ${esc(x.til)}` : ""}</small>`], ["", (x) => `${kr(x.beloeb)} <small>${FREQ_TXT[x.frekvens] || ""}</small>`, "n"]], "indtaegt")}
-      <form class="es-add" data-add="indtaegt"><input name="navn" placeholder="Fx Husleje 1. sal"><input name="lejer" placeholder="Lejer"><input name="beloeb" inputmode="numeric" placeholder="Beløb" required>
-        <select name="frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal", aar: "pr. år" }, "md")}</select><input name="til" type="date" title="Kontrakt udløber"><button class="btn sm">Tilføj</button></form>`,
+    indtaegter: `${e.indtaegter.map((x) => { const st = rentStatus(x); return `<div class="card es-rent"><div class="es-rent-h"><div><b>${esc(x.navn)}</b>${x.lejer ? ` · ${esc(x.lejer)}` : ""}
+          <small>${kr(x.beloeb)} ${FREQ_TXT[x.frekvens] || ""}${x.fra ? ` · fra ${esc(x.fra)}` : ""}${x.til ? ` · til ${esc(x.til)}` : ""}${x.depositum ? ` · depositum ${kr(x.depositum)}` : ""}${x.telefon ? ` · ${esc(x.telefon)}` : ""}${x.email ? ` · ${esc(x.email)}` : ""}</small></div>
+          <button type="button" class="es-del" data-es-del="indtaegt:${x.id}" aria-label="Slet">✕</button></div>
+        ${st.maaneder.length ? `<div class="es-pay">${st.maaneder.slice(-8).map((m) => `<button type="button" class="es-chip ${m.status}" data-pay="${x.id}:${m.maaned}" title="${m.status}">${m.maaned.slice(5)}/${m.maaned.slice(2, 4)}<small>${m.status === "betalt" ? "betalt" : m.status === "mangler" ? "mangler" : "–"}</small></button>`).join("")}</div>
+          ${st.restance ? `<p class="neg es-small">Restance ${kr(st.restance)} (${st.ubetalt.length} md)</p>` : `<p class="pos es-small">Ingen restance</p>`}` : `<p class="muted es-small">Udfyld "fra"-dato for at følge betalingerne måned for måned.</p>`}</div>`; }).join("") || `<p class="muted" style="font-size:13px">Ingen lejere endnu.</p>`}
+      <form class="es-add" data-add="indtaegt"><input name="navn" placeholder="Fx Husleje 1. sal"><input name="lejer" placeholder="Lejer"><input name="beloeb" inputmode="numeric" placeholder="Leje" required>
+        <select name="frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal", aar: "pr. år" }, "md")}</select><label class="es-dl">Fra<input name="fra" type="date"></label><label class="es-dl">Udløber<input name="til" type="date"></label>
+        <input name="depositum" inputmode="numeric" placeholder="Depositum"><input name="telefon" placeholder="Telefon"><input name="email" placeholder="E-mail"><button class="btn sm">Tilføj lejer</button></form>`,
+    regnskab: `<div class="es-add"><label class="es-small">År <select id="esYear">${[0, 1, 2, 3].map((k) => new Date().getFullYear() - k).map((y) => `<option ${y === repYear ? "selected" : ""}>${y}</option>`).join("")}</select></label>
+        <button class="btn sub sm" type="button" id="esCsv">Hent som CSV (Excel)</button><button class="btn ghost sm" type="button" id="esRepAsk">Få Jarvis til at gennemgå det</button></div>
+      <div class="card"><h3>Indtægter ${rep.aar}</h3>${rep.leje.map((l) => `<div class="es-kv"><span>${esc(l.navn)}${l.lejer ? ` (${esc(l.lejer)})` : ""}</span><b>${kr(l.beloeb)}${l.betalt != null ? ` <small class="muted">(betalt ${kr(l.betalt)})</small>` : ""}</b></div>`).join("") || `<p class="muted">Ingen.</p>`}
+        <p class="es-total">I alt <b>${kr(rep.indtaegter)}</b></p></div>
+      <div class="card"><h3>Udgifter ${rep.aar}</h3>${Object.entries(rep.udgifter).map(([k, v]) => `<div class="es-kv"><span>${esc(CATS[k]?.split(" (")[0] || k)}</span><b>${kr(v)}</b></div>`).join("")}
+        <div class="es-kv"><span>Renter (anslået)</span><b>${kr(rep.renter)}</b></div><p class="es-total">I alt <b>${kr(rep.udgifter_i_alt + rep.renter)}</b> · Resultat <b class="${rep.resultat < 0 ? "neg" : "pos"}">${kr(rep.resultat)}</b></p>
+        <p class="muted es-small">${esc(rep.note)}</p></div>`,
     opgaver: `${rowsHTML(e.opgaver, [["", (x) => `<label class="es-chk"><input type="checkbox" data-es-done="${x.id}" ${x.status === "faerdig" ? "checked" : ""}> <span>${esc(x.tekst)}</span></label>`], ["", (x) => `${x.forfald ? esc(x.forfald) : ""}${x.pris ? ` · ${kr(x.pris)}` : ""}`, "n"]], "opgave")}
-      <form class="es-add" data-add="opgave"><input name="tekst" placeholder="Fx Rens tagrender" required><input name="forfald" type="date"><input name="pris" inputmode="numeric" placeholder="Pris (valgfri)"><button class="btn sm">Tilføj</button></form>`,
+      <form class="es-add" data-add="opgave"><input name="tekst" placeholder="Fx Rens tagrender" required><label class="es-dl">Senest<input name="forfald" type="date"></label><input name="pris" inputmode="numeric" placeholder="Pris (valgfri)"><button class="btn sm">Tilføj</button></form>`,
     undersoeg: `<div class="es-tools">
         <button type="button" class="es-tool" data-es-do="mappe"><b>Ejendomsmappe</b><small>BBR, lokalplan, byggeret, luftfoto, 3D</small></button>
         <button type="button" class="es-tool" data-es-do="vaerdi"><b>Hvad er den værd?</b><small>Marked, naboernes salg, vurdering</small></button>
@@ -113,7 +148,7 @@ export function renderEstates(host) {
     $("#esBack", host).onclick = () => { openId = null; draw(); };
     $$("[data-es-tab]", host).forEach((b) => (b.onclick = () => { tab = b.dataset.esTab; draw(); }));
     const sv = $("#esSave", host);
-    if (sv) sv.onclick = () => update(e, (x) => { $$("[data-f]", host).forEach((f) => { const k = f.dataset.f; x[k] = ["koebspris", "vaerdi", "boligareal", "grund"].includes(k) ? num(f.value) : f.value; }); if (x.vaerdi && !x.vaerdi_dato) x.vaerdi_dato = new Date().toISOString().slice(0, 10); toast("Gemt"); return x; });
+    if (sv) sv.onclick = () => update(e, (x) => { $$("[data-f]", host).forEach((f) => { const k = f.dataset.f; x[k] = ["koebspris", "vaerdi", "boligareal", "grund"].includes(k) ? num(f.value) : f.value; }); const before = e.vaerdi; if (x.vaerdi && x.vaerdi !== before) x = setValue(x, x.vaerdi, "dig"); if (x.vaerdi && !x.vaerdi_dato) x.vaerdi_dato = new Date().toISOString().slice(0, 10); toast("Gemt"); return x; });
     const rm = $("#esRemove", host);
     if (rm) rm.onclick = () => { if (!confirm(`Slet ${e.navn} og alle dens tal?`)) return; state.estates = list().filter((x) => x.id !== e.id); persist(); openId = null; draw(); };
     $$("form.es-add", host).forEach((f) => (f.onsubmit = (ev) => {
@@ -127,6 +162,34 @@ export function renderEstates(host) {
       update(e, (x) => ({ ...x, [key]: x[key].filter((y) => y.id !== id) }));
     }));
     $$("[data-es-done]", host).forEach((c) => (c.onchange = () => update(e, (x) => ({ ...x, opgaver: x.opgaver.map((o) => (o.id === c.dataset.esDone ? { ...o, status: c.checked ? "faerdig" : "aaben" } : o)) }))));
+    const today = () => new Date().toISOString().slice(0, 10);
+    const vs = $("#esValSave", host);
+    if (vs) vs.onclick = () => { try { update(e, (x) => setValue(x, $("#esVal", host).value, "dig", today())); toast("Værdi gemt"); } catch (err) { toast(err.message); } };
+    const vm = $("#esValMarket", host);
+    if (vm) vm.onclick = async () => {
+      vm.disabled = true; vm.textContent = "Henter…";
+      try {
+        const { api } = await import("./account.js");
+        const r = await api(`/api/property/lookup?${new URLSearchParams({ adresse: e.adresse, kategori: e.type === "sommerhus" ? "fritidshus" : "hus", areal: e.boligareal })}`);
+        const m2 = r?.marked?.m2_pris; if (!m2) throw new Error("Ingen markedstal for området");
+        update(e, (x) => setValue(x, Math.round(m2 * x.boligareal / 5000) * 5000, `${r.marked.omraade} ${m2.toLocaleString("da-DK")} kr/m²`, today()));
+        toast(`Markedsværdi: ${kk(m2 * e.boligareal)}`);
+      } catch (err) { toast(err.message || "Log ind under Konto for markedstal"); vm.disabled = false; vm.textContent = "Hent markedsværdi"; }
+    };
+    const sh = $("#esShock", host); if (sh) sh.onchange = () => { shock = num(sh.value); draw(); };
+    $$("[data-pay]", host).forEach((b) => (b.onclick = () => { const [id, m] = b.dataset.pay.split(":"); update(e, (x) => setPayment(x, id, m, b.classList.contains("betalt") ? "mangler" : "betalt")); }));
+    $$("[data-bill-add]", host).forEach((b) => (b.onclick = () => {
+      const bill = (state.bills || []).find((x) => x.id === b.dataset.billAdd); if (!bill) return;
+      const freq = $(`[data-bill-freq="${bill.id}"]`, host)?.value || "aar";
+      try { update(e, (x) => addItem(x, "udgift", { navn: bill.kreditor, beloeb: bill.beloeb, frekvens: freq, dato: bill.forfald || "", kategori: "" })); toast("Lagt ind som udgift"); } catch (err) { toast(err.message); }
+    }));
+    const tg = $("#esTxtGo", host);
+    if (tg) tg.onclick = () => { const t = $("#esTxt", host).value.trim(); if (!t) return toast("Indsæt en tekst"); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Læg udgifterne fra denne tekst ind på ejendommen ${e.navn} (estate_update, brug rigtige kategorier og frekvenser):\n${t.slice(0, 6000)}` })); };
+    const ys = $("#esYear", host); if (ys) ys.onchange = () => { repYear = +ys.value; draw(); };
+    const cv = $("#esCsv", host);
+    if (cv) cv.onclick = () => { const url = URL.createObjectURL(new Blob([reportCsv(yearReport(e, repYear), e.navn)], { type: "text/csv" })); const a = document.createElement("a"); a.href = url; a.download = `${e.navn.replace(/[^\wæøåÆØÅ -]/g, "")} ${repYear}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000); };
+    const ra = $("#esRepAsk", host);
+    if (ra) ra.onclick = () => dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Gennemgå årsregnskabet ${repYear} for min ejendom ${e.navn} (estate_overview): hvad ser forkert eller dyrt ud, hvad mangler, og hvilke fradrag/regler skal jeg være opmærksom på som udlejer i Danmark?` }));
     $$("[data-es-do]", host).forEach((b) => (b.onclick = () => {
       const k = b.dataset.esDo;
       if (k === "mappe") {

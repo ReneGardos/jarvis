@@ -1332,6 +1332,7 @@ async function renderMore() {
   const prof = state.settings.profile || {};
   const mode = aiMode();
   view().innerHTML = `<h2>Indstillinger</h2>
+    <div id="connSlot"></div>
     <div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
       <div class="segment" style="margin-bottom:8px">
         <button data-mode="server" class="${mode === "server" ? "on" : ""}">Server · klar nu</button>
@@ -1441,6 +1442,7 @@ async function renderMore() {
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
+  import("./connections-ui.js").then((C) => { const slot = $("#connSlot"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); }).catch((e) => console.warn("forbindelser:", e));
   import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
