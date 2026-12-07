@@ -96,6 +96,7 @@ async def run(browser, name, viewport, mobile):
     await page.goto(BASE + "index.html")
 
     async def no_hscroll(where):
+        await page.wait_for_function("!document.querySelector('main.vt-enter')", timeout=5000)   # sideskift-animationen glider ind fra siden
         over = await page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         assert over <= 1, f"{name}/{where}: siden kan scrolles vandret ({over}px)"
 
