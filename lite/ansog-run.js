@@ -1,0 +1,228 @@
+// Jobsøgning i chatten og på siden "Jobsøgning": udfører værktøjerne job_settings, job_market, job_find, job_apply,
+// jobagent_run, ansog_write og job_log. Søgning og hentning af sider går gennem Jarvis-serveren (/api/search og
+// /api/ansog/side), mails sendes med brugerens egen mailkonto (/api/mail/send) – kun inden for brugerens indstillinger.
+// Logik, prompter og sikkerhedsregler ligger i ansog.js (rene funktioner).
+import { esc, generate as coreGenerate, save, state, uid } from "./core.js";
+import { api as srvApi, isConnected as srvConnected, mail as srvMail } from "./account.js";
+import { md } from "./md.js";
+import { textPdf, toBase64 } from "./pdf.js";
+import * as A from "./ansog.js";
+
+const OFFLINE = "Log ind på Jarvis-serveren (Konto), så kan jeg søge på nettet og sende ansøgninger.";
+
+export const jobSettings = () => A.settingsOf(state.settings.jobsoeg, state.settings.profile || {});
+export const jobLog = () => (state.ansog ||= []);
+function addLog(e) {
+  const log = jobLog(), i = log.findIndex((x) => x.id === e.id);
+  if (i >= 0) log[i] = e; else log.unshift(e);
+  if (log.length > 500) log.length = 500;
+  save("ansog");
+  try { dispatchEvent(new CustomEvent("jarvis:ansog")); } catch {}
+  return e;
+}
+
+// Lille statusboble, mens Jarvis arbejder (samme stil som dokumenterne)
+function pill(t) {
+  if (typeof document === "undefined") return;
+  let el = document.getElementById("jobPill");
+  if (!t) { el?.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "jobPill"; el.className = "doc-pill"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.innerHTML = `<span class="spin" aria-hidden="true"></span><span>${esc(t)}</span>`;
+  try { dispatchEvent(new CustomEvent("jarvis:ansog-status", { detail: t })); } catch {}
+}
+function env(deps = {}) {
+  const connected = deps.isConnected || srvConnected;
+  const get = deps.api?.get || ((p) => srvApi(p));
+  const post = deps.api?.post || ((p, body) => srvApi(p, { method: "POST", body }));
+  return {
+    connected, generate: deps.generate || coreGenerate,
+    search: deps.api?.search || ((q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`)),
+    page: (url, kontakt = false) => post("/api/ansog/side", { url, kontakt }),
+    mail: deps.api?.mail || srvMail, get,
+    status: deps.onStatus || pill,
+  };
+}
+
+async function searchMany(E, queries) {
+  const all = [], answers = [];
+  for (const q of queries) {
+    try { const r = await E.search(q); if (r?.answer) answers.push(r.answer); all.push(...(r?.sources || [])); } catch {}
+  }
+  return { sources: all, answers };
+}
+async function askJson(E, messages, max_tokens) {
+  const raw = await E.generate(messages, { temperature: 0.4, max_tokens, json: true });
+  const j = A.parseJson(raw);
+  if (!j) throw new Error("AI'ens svar kunne ikke læses");
+  return j;
+}
+async function mailReady(E) { try { const a = await E.mail.account(); return !!a?.connected; } catch { return false; } }
+
+/** PDF-bilag: ansøgningen + CV (uploadet PDF, ellers CV-teksten sat op som PDF). */
+export function attachments(s, r) {
+  const files = state.ansogFiles || {};
+  const footer = [s.navn, s.tlf, s.email].filter(Boolean).join(" · ");
+  const letter = textPdf({ title: r.titel ? `${r.sprog === "en" ? "Application" : "Ansøgning"}: ${r.titel}` : r.sprog === "en" ? "Application" : "Ansøgning", sub: [r.virksomhed, A.today()].filter(Boolean).join(" · "), body: r.tekst, footer });
+  const out = [{ filename: A.fileName(r.sprog === "en" ? "Application" : "Ansøgning", s.navn), mime: "application/pdf", content_b64: toBase64(letter) }];
+  if (files.cvPdf) out.push({ filename: files.cvName || A.fileName("CV", s.navn), mime: "application/pdf", content_b64: files.cvPdf });
+  else if (s.cv) out.push({ filename: A.fileName("CV", s.navn), mime: "application/pdf", content_b64: toBase64(textPdf({ title: `CV – ${s.navn}`, sub: [s.tlf, s.email, s.adresse, s.linkedin].filter(Boolean).join(" · "), body: s.cv, footer: s.navn })) });
+  return out;
+}
+
+/** Send en færdig ansøgning (fra loggen eller lige skrevet). Opdaterer loggen. */
+export async function sendEntry(entry, deps = {}) {
+  const E = env(deps), s = jobSettings();
+  if (!entry.email) throw new Error("Der er ingen mailadresse til denne ansøgning");
+  const r = { ...entry, tekst: entry.tekst };
+  await E.mail.send({ to: [entry.email], subject: entry.emne || A.subjectOf(s, r, entry.type), text: A.mailBody(s, r), attachments: attachments(s, r) });
+  return addLog({ ...entry, status: "sendt", grund: "", dato: A.today(), at: Date.now() });
+}
+
+/** Læs ét opslag/én virksomhed, skriv den personlige ansøgning, og send den, hvis reglerne tillader det. */
+async function applyOne(E, s, cand, kind, ctx) {
+  let page;
+  try { page = await E.page(cand.url, kind === "uopfordret"); } catch (e) { return addLog(A.logEntry({ id: uid(), kind, page: { url: cand.url, title: cand.title }, status: "sprunget", grund: `Siden kunne ikke hentes (${String(e.message || e).slice(0, 80)})` })); }
+  if (!page?.text || page.text.length < 150) return addLog(A.logEntry({ id: uid(), kind, page: { url: cand.url, title: cand.title }, status: "sprunget", grund: "Siden havde ingen brugbar tekst" }));
+  if (!page.emails?.length) page.emails = A.findEmails(page.text);
+  let r;
+  try { r = A.normalizeApply(await askJson(E, A.applyMessages({ s, page, kind }), 1700), { page }); }
+  catch (e) { return addLog(A.logEntry({ id: uid(), kind, page, status: "kraever", grund: `AI'en svarede ikke (${String(e.message || e).slice(0, 80)}) – prøv igen om lidt` })); }
+  if (!r.email && kind === "uopfordret") r.email = A.bestEmail(page.emails || []);
+  if (A.alreadyApplied(jobLog(), { url: page.url, virksomhed: r.virksomhed, titel: r.titel, type: kind })) return null;
+  const d = A.decide(s, r, { mailOk: ctx.mailOk, left: ctx.left });
+  const entry = A.logEntry({ id: uid(), kind, page, r, status: d.status === "send" ? "klar" : d.status, grund: d.grund });
+  if (d.status !== "send") return addLog(entry);
+  try { const sent = await sendEntry(entry, ctx.deps); ctx.left--; return sent; }
+  catch (e) { return addLog({ ...entry, status: "klar", grund: `Mailen kunne ikke sendes: ${String(e.message || e).slice(0, 120)}` }); }
+}
+
+/** Hele turen: find stillinger (og evt. virksomheder), skriv og send – højst så mange som dagens maksimum tillader. */
+export async function runAgent(deps = {}, { antal = 0, q = "" } = {}) {
+  const E = env(deps), s = jobSettings();
+  if (q) s.stillinger = [String(q).slice(0, 80), ...s.stillinger.filter((x) => A.norm(x) !== A.norm(q))];
+  const miss = A.missing(s);
+  if (miss.length) return { ok: false, openPage: "job", text: `Udfyld først ${miss.join(", ")} under Jobsøgning – så går jeg i gang.` };
+  if (!s.aktiv) return { ok: false, openPage: "job", text: "Jobagenten er sat på pause under Jobsøgning." };
+  if (!E.connected()) return { ok: false, text: OFFLINE };
+  const ctx = { mailOk: await mailReady(E), left: A.remaining(s, jobLog()), deps };
+  const want = Math.max(1, Math.min(+antal || s.max, s.max));
+  const results = [];
+  E.status("Søger efter stillinger …");
+  const jobs = A.candidates((await searchMany(E, A.jobQueries(s))).sources, { s, log: jobLog() });
+  for (const c of jobs) {
+    if (results.filter((x) => x && x.status !== "sprunget").length >= want) break;
+    E.status(`Læser ${c.title || c.url} …`);
+    results.push(await applyOne(E, s, c, "job", ctx));
+  }
+  if (s.uopfordret && results.filter((x) => x && x.status !== "sprunget").length < want) {
+    E.status("Finder virksomheder til uopfordrede ansøgninger …");
+    const comps = A.candidates((await searchMany(E, A.companyQueries(s))).sources, { s, log: jobLog(), kind: "uopfordret" });
+    for (const c of comps) {
+      if (results.filter((x) => x && x.status !== "sprunget").length >= want) break;
+      E.status(`Skriver til ${c.title || c.url} …`);
+      results.push(await applyOne(E, s, c, "uopfordret", ctx));
+    }
+  }
+  E.status("");
+  const done = results.filter(Boolean);
+  const n = (st) => done.filter((x) => x.status === st).length;
+  if (!done.length) return { ok: true, openPage: "job", text: jobs.length ? "Jeg fandt kun stillinger, du allerede har søgt eller har fravalgt. Prøv flere stillinger eller byer under Jobsøgning." : "Jeg fandt ingen nye opslag lige nu. Prøv flere stillinger eller et større område under Jobsøgning." };
+  const parts = [n("sendt") && `${n("sendt")} sendt`, n("klar") && `${n("klar")} klar til at sende`, n("kraever") && `${n("kraever")} kræver dig`, n("sprunget") && `${n("sprunget")} sprunget over`].filter(Boolean);
+  return { ok: true, openPage: undefined, text: `Jobagenten: ${parts.join(", ")}.${!ctx.mailOk ? " Forbind din mail (Indstillinger → Forbindelser), så sender jeg selv." : ""}`, html: logHtml(done) };
+}
+
+/** Én bestemt stilling eller virksomhed (link). */
+export async function applyUrl(deps = {}, { url = "", type = "job" } = {}) {
+  const E = env(deps), s = jobSettings();
+  const u = A.safeUrl(String(url).trim());
+  if (!u) return { ok: false, text: "Send mig linket (https://…) til opslaget eller virksomhedens hjemmeside." };
+  const miss = A.missing(s).filter((m) => m !== "stillinger");
+  if (miss.length) return { ok: false, openPage: "job", text: `Udfyld først ${miss.join(", ")} under Jobsøgning.` };
+  if (!E.connected()) return { ok: false, text: OFFLINE };
+  const ctx = { mailOk: await mailReady(E), left: A.remaining(s, jobLog()), deps };
+  E.status("Læser opslaget og skriver ansøgningen …");
+  const e = await applyOne(E, { ...s, minMatch: 0 }, { url: u, title: "" }, type === "uopfordret" ? "uopfordret" : "job", ctx);
+  E.status("");
+  if (!e) return { ok: true, text: "Den har du allerede søgt.", openPage: "job" };
+  const head = { sendt: `Sendt til ${e.email}`, klar: "Ansøgningen er klar", kraever: "Ansøgningen er klar – men kræver dig", sprunget: "Ikke søgt" }[e.status];
+  return { ok: e.status !== "sprunget", text: `${head}${e.grund ? ": " + e.grund : ""}`, html: logHtml([e], { open: true }) };
+}
+
+export async function market(deps = {}, { q = "" } = {}) {
+  const E = env(deps), s = jobSettings();
+  if (!q && !s.stillinger.length) return { ok: false, text: "Hvilket fag eller hvilken stilling skal jeg undersøge?" };
+  if (!E.connected()) return { ok: false, text: OFFLINE };
+  E.status("Undersøger jobmarkedet …");
+  const { sources, answers } = await searchMany(E, A.marketQueries(q, s));
+  const list = [...answers.map((a) => ({ title: "Sammenfatning fra websøgning", url: "", snippet: a })), ...A.candidates(sources, { s: { fravalg: [] }, kind: "marked" })].slice(0, 14);
+  if (!list.length) { E.status(""); return { ok: false, text: "Søgningen gav ingen resultater lige nu – prøv igen om lidt." }; }
+  const answer = await E.generate(A.marketMessages({ q, s, sources: list }), { temperature: 0.3, max_tokens: 1100 });
+  E.status("");
+  const links = list.filter((x) => x.url).slice(0, 8);
+  return { ok: true, text: `Jobmarkedet for ${q || s.stillinger.join(", ")}`, html: `<div class="jura-card">${md(String(answer || "").trim())}${links.length ? `<details class="jura-kilder"><summary>Kilder</summary><ol>${links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a></li>`).join("")}</ol></details>` : ""}</div>` };
+}
+
+export async function find(deps = {}, { q = "", uopfordret = false } = {}) {
+  const E = env(deps), s = jobSettings();
+  if (q) s.stillinger = [String(q).slice(0, 80)];
+  if (!s.stillinger.length) return { ok: false, openPage: "job", text: "Hvilke stillinger skal jeg finde? Skriv dem her eller under Jobsøgning." };
+  if (!E.connected()) return { ok: false, text: OFFLINE };
+  E.status("Søger …");
+  const kind = uopfordret ? "uopfordret" : "job";
+  const list = A.candidates((await searchMany(E, uopfordret ? A.companyQueries(s, 4) : A.jobQueries(s, 8))).sources, { s, log: jobLog(), kind }).slice(0, 12);
+  E.status("");
+  if (!list.length) return { ok: true, text: "Ingen nye fund lige nu." };
+  return { ok: true, text: `${list.length} ${uopfordret ? "virksomheder" : "opslag"} – skriv "søg dem" eller "send ansøgning til nr. 2", så skriver jeg personlige ansøgninger.`,
+    html: `<div class="jura-card"><ol class="job-list">${list.map((c) => `<li><a href="${esc(c.url)}" target="_blank" rel="noopener"><b>${esc(c.title || c.url)}</b></a><br><span class="muted">${esc(c.snippet.slice(0, 180))}</span><br><small class="muted">${esc(c.url)}</small></li>`).join("")}</ol></div>` };
+}
+
+/** Ansøgning til alt muligt andet (fond, uddannelse, bolig, kommune …) – gemmes som dokument, brugeren sender selv. */
+export async function writeAny(deps = {}, a = {}) {
+  const E = env(deps), s = jobSettings();
+  const type = A.APP_TYPES[a.type] ? a.type : "andet";
+  const brief = String(a.brief || deps.userText || "").trim();
+  if (brief.length < 8 && !a.url) return { ok: false, text: "Hvad skal du søge, og hvem skal ansøgningen til?" };
+  let page = null;
+  const u = A.safeUrl(a.url);
+  if (u && E.connected()) { try { page = await E.page(u, false); } catch {} }
+  E.status("Skriver ansøgningen …");
+  const j = await askJson(E, A.generalMessages({ type, modtager: a.modtager || "", brief, s, page }), 1800);
+  E.status("");
+  const tekst = String(j.ansoegning || "").trim();
+  if (tekst.length < 120) return { ok: false, text: "Ansøgningen blev ikke færdig – prøv igen om lidt." };
+  const { normalizeDoc } = await import("./docs.js");
+  const D = await import("./docs-ui.js");
+  const tjek = A.APP_TYPES[type] && Array.isArray(j.tjekliste) ? j.tjekliste.map(String).filter(Boolean).slice(0, 8) : [];
+  const doc = D.saveDoc(normalizeDoc({ title: j.titel || `${A.APP_TYPES[type]}${a.modtager ? " – " + a.modtager : ""}`, subtitle: a.modtager || "", folder: "Ansøgninger",
+    meta: { Type: A.APP_TYPES[type], ...(a.modtager ? { Modtager: a.modtager } : {}), ...(j.emne ? { Emne: j.emne } : {}) },
+    sections: [{ kind: "text", title: "", md: tekst }, ...(tjek.length ? [{ kind: "list", title: "Husk", items: tjek }] : [])] }, { type: "ansoegning" }));
+  const missing = (tekst.match(/\[udfyld[^\]]*\]/g) || []).length;
+  return { ok: true, doc: doc.id, text: `${doc.title} er klar i mappen “Ansøgninger”.${missing ? ` Udfyld ${missing} sted${missing > 1 ? "er" : ""} markeret [udfyld …], før du sender.` : ""}` };
+}
+
+export function logHtml(list, { open = false, link = true } = {}) {
+  if (!list.length) return "";
+  const badge = (st) => `<span class="job-st job-${esc(st)}">${esc(A.STATUS[st] || st)}</span>`;
+  return `<div class="jura-card job-log">${list.map((e) => `<details${open ? " open" : ""}><summary>${badge(e.status)} <b>${esc(e.titel || "Stilling")}</b>${e.virksomhed ? ` · ${esc(e.virksomhed)}` : ""}${e.match != null ? ` · <span class="muted">${e.match}/100</span>` : ""}</summary>
+    ${e.grund ? `<p class="muted">${esc(e.grund)}</p>` : ""}${e.email ? `<p>Til: ${esc(e.email)}</p>` : ""}${e.url ? `<p><a href="${esc(e.url)}" target="_blank" rel="noopener">Åbn ${e.type === "uopfordret" ? "virksomheden" : "opslaget"}</a></p>` : ""}
+    ${e.tekst ? `<div class="job-text">${esc(e.tekst).replace(/\n/g, "<br>")}</div>` : ""}</details>`).join("")}${link ? `<p><button class="btn ghost" data-go-page="job">Se alle under Jobsøgning</button></p>` : ""}</div>`;
+}
+
+/** Chat-værktøjerne. */
+export async function runJob(a, deps = {}) {
+  switch (a.tool) {
+    case "job_settings": return { ok: true, openPage: "job", text: "Her styrer du jobsøgningen: stillinger, områder, antal pr. dag, fravalg, CV og om jeg må sende selv." };
+    case "job_market": return market(deps, { q: a.q || a.fag || "" });
+    case "job_find": return find(deps, { q: a.q || "", uopfordret: a.uopfordret === true });
+    case "job_apply": return applyUrl(deps, { url: a.url || "", type: a.type });
+    case "jobagent_run": return runAgent(deps, { antal: +a.antal || 0, q: a.q || "" });
+    case "ansog_write": return writeAny(deps, a);
+    case "job_log": {
+      const st = A.STATUS[a.status] ? a.status : "";
+      const list = jobLog().filter((x) => !st || x.status === st).slice(0, 15);
+      const sum = A.logSummary(jobLog());
+      return { ok: true, openPage: list.length ? undefined : "job", text: `${sum.sendt} sendt (${sum.idag} i dag) · ${sum.klar} klar · ${sum.kraever} kræver dig`, html: logHtml(list) };
+    }
+  }
+  return null;
+}

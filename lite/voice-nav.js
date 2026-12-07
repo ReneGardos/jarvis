@@ -3,7 +3,7 @@
 const PAGES = [
   ["home", "forsiden|forside|hjem|overblikket|overblik|dashboard"], ["chat", "chatten|chat|samtalen|samtaler"],
   ["tasks", "opgaverne|opgaver|opgavelisten|to do|todo"], ["firma", "firmaet|firma|fakturaerne|fakturaer|faktura|kunderne|kunder|kundelisten|medarbejderne|medarbejdere|tilbud|udgifter|administration"],
-  ["bills", "regningerne|regninger|regning"], ["company", "agent hq|agent-hq|agenterne|agenter|agentfirmaet"],
+  ["bills", "regningerne|regninger|regning"], ["job", "jobsøgningen|jobsøgning|mine ansøgninger"], ["company", "agent hq|agent-hq|agenterne|agenter|agentfirmaet"],
   ["tegning", "tegningerne|tegninger|tegning|plantegning|cad"], ["ejendomme", "mine ejendomme|ejendommene|ejendomme|portefølje"], ["bolig", "boligmarkedet|bolig|boliger|boligsager"],
   ["mail", "mailen|mails|mail|indbakken|indbakke"], ["know", "vidensbasen|vidensbase|viden|dokumenterne|dokumenter"],
   ["routines", "rutinerne|rutiner"], ["meeting", "mødet|møder|møde|referat"], ["pages", "mine sider|siderne"], ["apps", "mine apps|apps"],

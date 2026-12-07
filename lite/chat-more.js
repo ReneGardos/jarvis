@@ -46,12 +46,19 @@ export const MORE_ACTIONS = {
   case_list: { label: "Mine sager", auto: true },
   scam_check: { label: "Svindeltjek", auto: true },
   company_check: { label: "Tjek firma", auto: true },
+  job_settings: { label: "Jobsøgning", auto: true },
+  job_market: { label: "Jobmarkedet", auto: true, server: true },
+  job_find: { label: "Find job", auto: true, server: true },
+  job_apply: { label: "Søg stilling", auto: true, server: true },
+  jobagent_run: { label: "Jobagent", auto: true, server: true },
+  ansog_write: { label: "Skriv ansøgning", auto: true },
+  job_log: { label: "Mine ansøgninger", auto: true },
   sms_read: { label: "Læs SMS", auto: true, server: true },
   sms_send: { label: "Send SMS", auto: false, server: true },
 };
 
 export const MORE_PAGES = { docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger" };
+  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning" };
 
 export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
 Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
@@ -68,9 +75,12 @@ Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilb
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
 Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)"} (mine juridiske sager og frister). Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
 Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
+Job (Jarvis søger job for brugeren og sender selv personlige ansøgninger inden for brugerens indstillinger på siden Jobsøgning – skriv kun én kort sætning + blokken, aldrig selve ansøgningen i chatten): {"tool":"jobagent_run","antal":5,"q":"(valgfri) stilling"} (find stillinger og virksomheder, skriv en personlig ansøgning til hver og send dem – brug den når brugeren vil have søgt job/sendt ansøgninger) · {"tool":"job_apply","url":"https://…","type":"job|uopfordret"} (søg ét bestemt opslag eller én virksomhed fra et link) · {"tool":"job_find","q":"stilling (valgfri)","uopfordret":false} (vis fund uden at søge) · {"tool":"job_market","q":"fag/stilling"} (undersøg jobmarkedet: efterspørgsel, løn, hvor jobbene er) · {"tool":"job_log","status":"sendt|klar|kraever|sprunget (valgfri)"} · {"tool":"job_settings"} (åbn indstillingerne: stillinger, områder, antal pr. dag, CV, send selv) ·
+Ansøgninger af alle andre slags, som brugeren selv sender: {"tool":"ansog_write","type":"job|uopfordret|praktik|uddannelse|fond|bolig|kommune|andet","modtager":"…","brief":"ALT brugeren har fortalt: hvad der søges, hvorfor, fakta og ønsker","url":"(valgfri) modtagerens side"}
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)`;
 
 export const MORE_GROUPS = [
+  [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
   [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
@@ -91,6 +101,7 @@ export const MORE_WORDS = {
   dok: /guide|vejledning|manual|tjekliste|opskrift|\bbog\b|e-?bog|kapitl|salgsopstilling|annonce|oplæg|præsentation|pitch|tilbud|rapport|analyse|notat|dokument|pdf|print|udskriv|brochure|folder|mappe/i,
   laering: /bedre måde|ny måde|nye måder|smartere|hurtigere måde|nemmere måde|optimer|effektivis|forbedr|i stedet for|det virkede|virkede ikke|gik (godt|skidt|galt)|fremover|næste gang|lær af|feedback|erfaring/i,
   sms: /sms|imessage|beskeder|tekstbesked/i,
+  job: /(?<![\p{L}\p{N}])(job|stilling|ansøg|ansog|cv(?![\p{L}])|arbejdsmarked|jobmarked|ledige|karriere|uopfordret|praktikplads|elevplads|legat|fondsansøg|arbejdsgiver|rekrutter|headhunt|ansættelse|fuldtid|deltid|studiejob)/iu,
   jura: /\blov\b|loven|lovlig|ulovlig|lovgivning|paragraf|§|\bret til\b|rettighed|\bjura|juridisk|jurist|advokat|klage|\banke|indsigelse|\bfrist|bøde|p-?afgift|parkeringsafgift|udlejer|lejer\b|depositum|husleje|opsig|fyret|afsked|bortvis|kontrakt|aftalen|vilkår|underskriv|inkasso|rykker|gæld|retten\b|retssag|\bdom\b|\bsag\b|sagen|politi|anmeld|erstatning|reklamation|fortryd|garanti|gdpr|persondata|indsigt|skattestyrelsen|ankestyrelsen|afgørelse|kommunen|skilsmisse|samvær|arv|testamente|påkrav|nævn/i,
   tjek: /svindel|svindl|scam|snyd|phishing|\bfup|falsk|mistænkelig|ægte\b|troværdig|seriøs|cvr|anmeldelser|trustpilot|håndværker|webshop|ukendt nummer|ringede|link i|mitid|pakke/i,
 };
@@ -133,6 +144,13 @@ export function describeMore(a) {
     case "company_check": return String(a.navn || a.cvr || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
+    case "jobagent_run": return a.q ? `${a.q}${a.antal ? ` · højst ${a.antal}` : ""}` : "efter dine indstillinger";
+    case "job_apply": return String(a.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 80);
+    case "job_find": return `${a.q || "dine stillinger"}${a.uopfordret ? " (virksomheder)" : ""}`;
+    case "job_market": return a.q || "dit fag";
+    case "job_log": return a.status || "alle";
+    case "job_settings": return "indstillinger";
+    case "ansog_write": return `${a.type || "ansøgning"}${a.modtager ? " til " + a.modtager : ""}`;
     default: return "";
   }
 }
@@ -376,6 +394,10 @@ export async function runMore(a, deps) {
     case "law_lookup": case "case_analyze": case "contract_review": case "legal_letter": case "case_list": case "scam_check": case "company_check": {
       const J = await import("./jura-run.js");
       return J.runLegal(a, deps);
+    }
+    case "job_settings": case "job_market": case "job_find": case "job_apply": case "jobagent_run": case "ansog_write": case "job_log": {
+      const J = await import("./ansog-run.js");
+      return J.runJob(a, deps);
     }
     case "sms_send": {
       const to = String(a.to || "").trim(), text = String(a.text || "").trim();
