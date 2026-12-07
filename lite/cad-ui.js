@@ -10,7 +10,7 @@ import { CATALOG as ITEMS } from "./cad-items.js";
 import { duplicateProject, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
 import { annexChecks } from "./cad-annot.js";
-import { designOf, facadeOf, coverOf, windowPanes, FRAME_COLORS, WINDOWS } from "./design.js";
+import { designOf, facadeOf, coverOf, windowPanes, addonPlacements, FRAME_COLORS, WINDOWS } from "./design.js";
 import { footArea } from "./case-folder.js";
 import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
@@ -1041,6 +1041,27 @@ async function draw3d(m) {
       if (open) for (const [x, y] of u.pts) { const post = new THREE.Mesh(new THREE.BoxGeometry(100, hh, 100), mat(0x6d6a66)); post.position.set(x, hh / 2, -y); scene.add(post); }
     } catch {}
   }
+  // Tilvalg: solceller, ovenlys, skorsten, terrasse, overdækning, carport m.m.
+  try {
+    const ao = new THREE.Group(), hexC = (h) => parseInt(h.slice(1), 16);
+    const blk = (p, color, o2 = {}) => {
+      const g = p.axis === "y" ? new THREE.BoxGeometry(p.d, p.h, p.w) : new THREE.BoxGeometry(p.w, p.h, p.d);
+      const me = new THREE.Mesh(g, mat(color, o2)); me.position.set(p.x, p.z + p.h / 2, -p.y);
+      if (p.tilt) { if (p.axis === "y") me.rotation.z = p.tilt; else me.rotation.x = p.tilt; }
+      me.castShadow = true; me.receiveShadow = true; ao.add(me); return me;
+    };
+    const post = (x, y, h, c = 0x6d6a66) => { const o = new THREE.Mesh(new THREE.BoxGeometry(110, h, 110), mat(c)); o.position.set(x, h / 2, -y); o.castShadow = true; ao.add(o); };
+    for (const p of addonPlacements(m, b, (ext[0]?.thickness || 300) / 2)) {
+      if (p.kind === "pv") blk(p, 0x1c2b3d, { roughness: 0.25, metalness: 0.5 });
+      else if (p.kind === "skylight") { blk(p, 0x33373c); blk({ ...p, w: p.w - 120, d: p.d - 120, h: p.h + 10 }, 0x8fb8d8, { roughness: 0.05, metalness: 0.3 }); }
+      else if (p.kind === "chimney") blk(p, 0x2d3238, { roughness: 0.6, metalness: 0.4 });
+      else if (p.kind === "deck") { blk(p, 0x8b6a45, { roughness: 0.85 }); }
+      else if (p.kind === "canopy") { blk(p, 0xbfe3ee, { transparent: true, opacity: 0.45, roughness: 0.1 }); for (const [dx, dy] of [[-1, -1], [1, -1]]) post(p.x + dx * (p.w / 2 - 80), p.y + dy * (p.d / 2 - 80), p.z, 0x3a3f45); }
+      else if (p.kind === "carport") { blk({ ...p, z: p.h, h: 180 }, 0x3a3f47); for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) post(p.x + dx * (p.w / 2 - 100), p.y + dy * (p.d / 2 - 100), p.h); }
+      else blk(p, hexC(p.color || "#cccccc"));
+    }
+    scene.add(ao); roofParts.push(...ao.children.filter((o) => o.position.y > (m.wallHeight || 2600)));
+  } catch (e) { console.warn("tilvalg:", e); }
   // Grundens skel som linje på terrænet
   if (m.site?.grundPts?.length > 2) {
     const g = new THREE.BufferGeometry().setFromPoints([...m.site.grundPts, m.site.grundPts[0]].map(([x, y]) => new THREE.Vector3(x, -140, -y)));
@@ -1144,7 +1165,7 @@ async function draw3d(m) {
       if (v === "xray") { const on = tgl(); wallObjs.forEach((o) => { if (!o.material) return; o.material.transparent = on || !!o.isLineSegments; o.material.opacity = on ? (o.isLineSegments ? 0.15 : 0.22) : o.isLineSegments ? 0.3 : 1; o.material.depthWrite = !on; o.material.needsUpdate = true; }); }
       if (v === "phase") { const on = tgl(); phaseObjs.forEach((o) => (o.visible = on)); }
       if (v === "items") { const on = tgl(); itemObjs.forEach((o) => (o.visible = on)); }
-      if (v === "explode") { const on = tgl(); roofParts.forEach((o) => (o.position.y = on ? (m.wallHeight || 2600) * 0.9 : 0)); }
+      if (v === "explode") { const on = tgl(); roofParts.forEach((o) => { o.userData.y0 ??= o.position.y; o.position.y = o.userData.y0 + (on ? (m.wallHeight || 2600) * 0.9 : 0); }); }
       if (v === "measure") { measuring = tgl(); if (!measuring) { mPts = []; measG.clear(); } cv.style.cursor = measuring ? "crosshair" : ""; toast(measuring ? "Tryk på to punkter for at måle" : "Måling slået fra"); }
       if (v === "sec") {
         const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on));

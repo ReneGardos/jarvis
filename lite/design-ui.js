@@ -63,6 +63,7 @@ export function designHTML(m) {
       <div class="ds-gl">Farve</div><div class="ds-grid chips">${Object.entries(D.FRAME_COLORS).map(([k, c]) => opt("data-wcol", k, d.window.color === k, c.navn, "", `<i class="ds-dot" style="background:${c.color}"></i>`)).join("")}</div>
       <div class="ds-gl">Glas</div><div class="ds-grid chips">${Object.entries(D.GLASS).map(([k, g]) => opt("data-glass", k, d.window.glass === k, g.navn, `U ${dk(g.u)}`)).join("")}</div>`, false)}
     ${sec("Døre", `<div class="ds-grid">${Object.entries(D.DOORS).map(([k, x]) => opt("data-door", k, d.door === k, x.navn, "", doorIcon(k))).join("")}</div>`, false)}
+    ${sec("Tilvalg – sæt på huset", `<div class="ds-grid addons">${Object.entries(D.ADDONS).map(([k, a]) => { const cur = D.addonsOf(m).find((x) => x.type === k); return `<div class="ds-addon${cur ? " on" : ""}"><button type="button" class="ds-opt${cur ? " on" : ""}" data-addon="${k}" aria-pressed="${!!cur}"><span class="ds-aic">${a.ikon}</span><span class="ds-l">${esc(a.navn)}</span><small>${esc(a.tekst)}</small></button>${cur && a.max > a.min ? `<label class="ds-an">${cur.n} ${a.unit}<input type="range" data-addn="${k}" min="${a.min}" max="${a.max}" value="${cur.n}"></label>` : ""}</div>`; }).join("")}</div>`)}
     ${sec("Gulv", `<div class="ds-grid chips">${Object.entries(CONSTRUCTIONS.floor).map(([k, c]) => opt("data-part-floor", k, (b.floor || "terraen") === k, c.navn)).join("")}</div>`, false)}
     ${cost ? sec("Pris for valgene", `<div class="cad-take"><table><tbody>${cost.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde ?? "").replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(cost.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Vejledende priser inkl. montage – få altid tilbud.</p>`, false) : ""}
   </div>`;
@@ -90,11 +91,13 @@ export function mountDesign(host, { get, set, after = () => {} }) {
     if (ds.wcol) return apply({ window: { color: ds.wcol } });
     if (ds.glass) return apply({ window: { glass: ds.glass } });
     if (ds.door) return apply({ door: ds.door });
+    if (ds.addon) { set(D.toggleAddon(get(), ds.addon)); after(); paint(); return; }
     for (const part of ["roof", "ext", "int", "floor"]) if (ds["part" + part[0].toUpperCase() + part.slice(1)]) return build(part, ds["part" + part[0].toUpperCase() + part.slice(1)]);
   };
-  host.oninput = (e) => { const r = e.target; if (r.type === "range") { const b = r.closest("label")?.querySelector("b"); if (b) b.textContent = r.value + (r.dataset.pitch != null ? "°" : " mm"); } };
+  host.oninput = (e) => { const r = e.target; if (r.type === "range") { const b = r.closest("label")?.querySelector("b"); if (b) b.textContent = r.value + (r.dataset.pitch != null ? "°" : " mm"); if (r.dataset.addn) r.parentElement.firstChild.textContent = r.value + " " + D.ADDONS[r.dataset.addn].unit; } };
   host.onchange = (e) => {
     const r = e.target; if (r.type !== "range") return;
+    if (r.dataset.addn) { set(D.setAddon(get(), r.dataset.addn, +r.value)); after(); paint(); return; }
     if (r.dataset.pitch != null) return apply({ roof: { pitch: +r.value } });
     if (r.dataset.oh != null) return apply({ roof: { overhang: +r.value } });
     if (r.dataset.thick) { const m = get(); set(applyBuild(m, { ins: { ...(m.build?.ins || {}), [r.dataset.thick]: +r.value } })); after(); paint(); }

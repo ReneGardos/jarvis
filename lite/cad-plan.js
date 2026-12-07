@@ -211,6 +211,16 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
       ? `<text x="${(t.x - f2 * 0.35).toFixed(0)}" y="${Y(t.y).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(-90 ${(t.x - f2 * 0.35).toFixed(0)} ${Y(t.y).toFixed(0)})">${t.text}</text>`
       : `<text x="${t.x.toFixed(0)}" y="${(Y(t.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle">${t.text}</text>`);
   }
+  // Brugerens faste mållinjer
+  for (const d of m.dims || []) {
+    const L0 = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1, nx = -(d.b[1] - d.a[1]) / L0, ny = (d.b[0] - d.a[0]) / L0, off = d.off ?? 600;
+    const A = [d.a[0] + nx * off, d.a[1] + ny * off], B = [d.b[0] + nx * off, d.b[1] + ny * off], ang = (Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]) * 180) / Math.PI, rot = ((ang % 180) + 180) % 180 > 90 ? ang - 180 : ang;
+    const mid = [(A[0] + B[0]) / 2 + nx * fs * 0.45, (A[1] + B[1]) / 2 + ny * fs * 0.45];
+    parts.push(`<line x1="${A[0].toFixed(0)}" y1="${Y(A[1]).toFixed(0)}" x2="${B[0].toFixed(0)}" y2="${Y(B[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>`,
+      ...[[d.a, A], [d.b, B]].map(([p0, p1]) => `<line x1="${p0[0].toFixed(0)}" y1="${Y(p0[1]).toFixed(0)}" x2="${(p1[0] + nx * 120).toFixed(0)}" y2="${Y(p1[1] + ny * 120).toFixed(0)}" stroke="#666" stroke-width="${lw * 0.4}"/>`),
+      ...[A, B].map((q) => `<line x1="${(q[0] - 90).toFixed(0)}" y1="${(Y(q[1]) + 90).toFixed(0)}" x2="${(q[0] + 90).toFixed(0)}" y2="${(Y(q[1]) - 90).toFixed(0)}" stroke="#222" stroke-width="${lw}"/>`),
+      `<text x="${mid[0].toFixed(0)}" y="${Y(mid[1]).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(${(-rot).toFixed(1)} ${mid[0].toFixed(0)} ${Y(mid[1]).toFixed(0)})">${Math.round(L0)}</text>`);
+  }
   // Modullinjer (akser) med bobler uden for målkæderne
   const AX = axesOf(m), axFar = (800 + 520 * 3.2) * Math.max(0.9, k), axR = fs * 0.85;
   const bub = (x, y, t) => `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${axR.toFixed(0)}" fill="#fff" stroke="#556" stroke-width="${(lw * 0.7).toFixed(1)}"/><text x="${x.toFixed(0)}" y="${(y + fs * 0.33).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.85).toFixed(0)}" font-weight="700" fill="#334">${t}</text>`;
