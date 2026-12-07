@@ -1,6 +1,6 @@
 # Changelog
 
-## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v163)
+## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v164)
 
 - **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
 - **Kalender**-fanen: aftaler fra alle Google-kalendere og din iCloud/CalDAV-kalender samlet pr. dag. **Planlæg min dag** spørger Jarvis.
@@ -11,7 +11,7 @@
 
 Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
 
-## Konti med ét login: Google, GitHub og flere konti ad gangen (app v163)
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v164)
 
 Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
 
