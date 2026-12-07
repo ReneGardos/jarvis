@@ -39,7 +39,7 @@ jobs:
         run: python lite/tests/cores_ui.py
       - name: Udviklingsvinduet (chat, Peg, Flyt, vedhæft, test-status, udgiv)
         run: python lite/tests/dev_ui.py
-      - name: "Rediger dig selv" i chatten → værktøjet sendes med → udviklingsvinduet går i gang
+      - name: 'Rediger dig selv i chatten → værktøjet sendes med → udviklingsvinduet går i gang'
         run: python lite/tests/selfedit_chat.py
       - name: Jura i chatten (sag, frister, ikke verificerede paragraffer, svindeltjek)
         run: python lite/tests/jura_ui.py
