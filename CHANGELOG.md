@@ -1,6 +1,6 @@
 # Changelog
 
-## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v171)
+## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v172)
 
 - **Outlook / Microsoft direkte:** log ind hos Microsoft → mail og kalender hentes direkte fra Microsoft Graph med din egen adgang (fornyes automatisk). Ingen mellemmand.
 - **Egne apps først:** når ejeren har sat Google-, Microsoft- eller GitHub-login op, bruges det altid. Composio er kun et valgfrit alternativ.
@@ -44,6 +44,14 @@ Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Ko
 - Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
 
 Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
+## Resten fra reelsene: overblik, annoncer, tilbud, tæller og nye forbindelser (app v171)
+
+- **Venter på dig:** "hvad venter på mig" samler udkast, opfølgninger, tilbud, forfaldne fakturaer og kursalarmer – plus ugens tal.
+- **Annoncer:** "undersøg annoncerne fra konkurrenten X" (hvad de siger, hvad de ikke taler om, link til Metas annoncebibliotek) og "skriv min annonce om" (3 varianter med længde- og påstandstjek). Jarvis opretter aldrig annoncer.
+- **Tilbud:** konverteringsoverblik (tilbud → ordre, følg op) og knappen "skjul tal", så kunden kun ser linjerne og den samlede pris i PDF'en.
+- **Egen AI-server:** tæller for svar og tokens uden om gratis-loftet, og en besked når Jarvis skifter til din egen server.
+- **Nye forbindelser i kataloget:** OpenArt (video), Composio (1.000+ apps) og Bland (telefonopkald). Kræver egne konti; alt der ændrer noget, kræver dit ja.
+
 ## Husets form, luftfoto og kloak (app v170)
 
 - **Finder det rigtige hus:** adressen slås nu op i DAWA (officielt adgangspunkt) før OpenStreetMap, bygningsomrids hentes fra flere Overpass-servere, og huset med samme vej og husnummer vælges først.

@@ -268,15 +268,18 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
   let full = "", think = "";
   // Egen AI-server (se own-ai.js): bruges først eller som reserve. Er den slukket/langsom, går vi videre til gratis-AI'en.
   const ownCfg = Own.ownAiConfig(), images = Own.hasImages(messages);
-  const ownTry = async (c) => {
+  const ownTry = async (c, backup = false) => {
     const oc = new AbortController(); let slow = false, t;
     const link = () => oc.abort(); ctrl.signal.addEventListener("abort", link);
     const armOwn = (ms) => { clearTimeout(t); t = setTimeout(() => { slow = true; oc.abort(); }, ms); };
     armOwn(120000);                                   // første svar kan tage op til et par minutter, mens modellen lægges i hukommelsen
     try {
-      return await Own.ownGenerate(c, messages, { temperature, max_tokens, json, signal: oc.signal, onMeta,
+      if (backup) onMeta?.({ switched: "local" });   // gratis-AI'en gav op → "skifter til din egen server"
+      const out = await Own.ownGenerate(c, messages, { temperature, max_tokens, json, signal: oc.signal, onMeta,
         onToken: (x) => { full = x; armOwn(60000); Pulse.token(); onToken?.(x); },
         onThink: (x) => { think = x; armOwn(60000); onThink?.(x); } });
+      try { Own.noteLocal(messages, out, { backup }); } catch { /* tælleren må aldrig vælte et svar */ }
+      return out;
     } catch (e) {
       if (ctrl.signal.aborted) throw mkErr("Stoppet", "stopped", { partial: full });
       if (full) throw mkErr(slow ? "Din AI-server gik i stå midt i svaret" : e.message, "upstream", { partial: full });   // undgå dobbelt tekst
@@ -326,7 +329,7 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
         const retryable = ["busy", "upstream", "offline"].includes(err.code) && !full && attempt < 2;
         if (!retryable) {
           const own2 = !full && Own.pickOwn(ownCfg, { images, phase: "backup" });   // gratis-AI'en kunne ikke → prøv din egen server
-          if (own2) { const r = await ownTry(own2); if (r !== null) return r; }
+          if (own2) { const r = await ownTry(own2, true); if (r !== null) return r; }
           throw err;
         }
         await sleep(err.retryAfter ? Math.min(err.retryAfter, 8) * 1000 : 900 * (attempt + 1));
