@@ -1,7 +1,7 @@
 // Find ejendommens udgifter automatisk: tjekliste over alle typiske udgifter, og forslag fundet i mail, bankudtog (CSV),
 // PDF/foto og indsat tekst. Brugeren vælger, hvad der lægges ind – intet gemmes uden et tryk.
 // Rene funktioner øverst (testes i node); net/AI kommer ind som deps.
-import { CATS, FREQ, guessCategory, normalizeEstate, num, perYear } from "./estates.js";
+import { CATS, FREQ, LENDERS, LOAN_TYPES, guessCategory, guessLoanType, normalizeEstate, num, perYear } from "./estates.js";
 
 // ---------------- Tjekliste ----------------
 /** Typiske årlige beløb for et dansk enfamiliehus (2026, groft). [min, max] eller funktion af m²/værdi. */
@@ -191,15 +191,116 @@ function imgDataUrl(file, max = 1400) {
 export async function fromFile(file, e, deps = {}) {
   const name = file.name || "fil";
   if (/\.csv$/i.test(name) || file.type === "text/csv") return { kind: "bank", items: recurringFromTransactions(parseBankCsv(await file.text()), e) };
+  const text = await fileText(file, deps);
+  let items = extractFromText(text, name);
+  if (deps.generate && items.length < 2) { const ai = await extractWithAI(text, deps.generate, name); items = [...items, ...ai]; }
+  return { kind: "dokument", items };
+}
+
+async function fileText(file, deps = {}) {
+  const name = file.name || "fil";
   let text = "";
   if (/^image\//.test(file.type)) {
     if (!deps.generate) throw new Error("AI'en er ikke klar til at læse billeder");
-    text = await deps.generate([{ role: "system", content: "Skriv al tekst på billedet af regningen/policen af præcist – især beløb, perioder og afsender. Kun teksten." },
+    text = await deps.generate([{ role: "system", content: "Skriv al tekst på billedet af dokumentet (regning, police, låneopgørelse) af præcist – især beløb, procentsatser, perioder og afsender. Kun teksten." },
       { role: "user", content: [{ type: "text", text: "Læs dokumentet." }, { type: "image_url", image_url: { url: await imgDataUrl(file) } }] }], { max_tokens: 1200, temperature: 0 });
   } else if (/\.pdf$/i.test(name) || file.type === "application/pdf") text = await pdfText(file);
   else text = await file.text();
   if (!String(text).trim()) throw new Error("Ingen tekst i filen (scannet PDF? Tag et foto i stedet)");
-  let items = extractFromText(text, name);
-  if (deps.generate && items.length < 2) { const ai = await extractWithAI(text, deps.generate, name); items = [...items, ...ai]; }
-  return { kind: "dokument", items };
+  return text;
+}
+
+
+// ---------------- Lån: rente, bidrag, restgæld, ydelse ----------------
+const PCT = (re, t) => { const m = t.match(re); return m ? num(m[1]) : 0; };
+const KR = (re, t) => { const m = t.match(re); return m ? num(m[1]) : 0; };
+const NUM = "(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:,\\d{1,2})?)";
+const lenderIn = (t) => LENDERS.find((l) => new RegExp(l.replace(/ /g, "\\s*"), "i").test(t)) || "";
+
+/** Find lån i en terminsopkrævning, årsopgørelse, lånetilbud eller indtastet tekst. Ren funktion. */
+export function extractLoans(text, kilde = "tekst") {
+  const t = String(text || "").replace(/\u00a0/g, " ");
+  // Del op pr. lån, hvis dokumentet har flere ("Lån nr." / "Lånenummer")
+  const parts = t.split(/(?=\blån(?:e)?\s*(?:nr\.?|nummer)\b)/i).filter((p) => /rente|restgæld|ydelse|hovedstol/i.test(p));
+  const out = [];
+  for (const p of parts.length ? parts : [t]) {
+    const rente = PCT(new RegExp(`(?:kuponrente|nominel\\s*rente|rentesats|lånerente|rente)\\D{0,25}?${NUM}\\s*%`, "i"), p);
+    const bidrag = PCT(new RegExp(`bidrag\\w*\\D{0,25}?${NUM}\\s*%`, "i"), p);
+    const rest = KR(new RegExp(`(?:obligationsrestgæld|kontantrestgæld|restgæld|hovedstol|lånebeløb|restskyld)\\D{0,30}?${NUM}\\s*(?:kr|dkk)?`, "i"), p);
+    const ydelse = KR(new RegExp(`(?:terminsydelse|ydelse|at betale|månedlig betaling|kvartalsvis betaling)[^\\d%]{0,30}?${NUM}\\s*(?:kr|dkk)`, "i"), p);
+    if (!(rest > 1000 || ydelse > 100) || !(rente || bidrag || rest)) continue;
+    const fq = /pr\.?\s*md|måned/i.test(p) ? "md" : /kvartal|termin/i.test(p) ? "kvartal" : "md";
+    const tp = guessLoanType(p);
+    const laangiver = lenderIn(p) || lenderIn(t);
+    const tilp = (p.match(/rentetilpasning\D{0,20}(\d{1,2})[./-](\d{1,2})[./-](\d{4})/i) || []);
+    out.push({ type: "laan", navn: `${laangiver || "Lån"}${tp !== "andet" ? " " + LOAN_TYPES[tp] : ""}`.trim(), laangiver, restgaeld: rest, rente_pct: rente, bidrag_pct: bidrag,
+      ydelse, frekvens: fq, rentetype: tp, afdragsfri: /afdragsfri(?!hed\s*ophør)/i.test(p) && !/afdragsfrihed\s*(?:er\s*)?ophørt/i.test(p),
+      rentetilpasning: tilp[3] ? `${tilp[3]}-${tilp[2].padStart(2, "0")}-${tilp[1].padStart(2, "0")}` : "", kilde });
+  }
+  return out;
+}
+
+export async function extractLoansWithAI(text, generate, kilde = "tekst") {
+  const raw = await generate([{ role: "system", content: `Find boliglån i teksten (terminsopkrævning, årsopgørelse, lånetilbud). Svar KUN med JSON: {"laan":[{"laangiver":"…","navn":"…","restgaeld":0,"rente_pct":0,"bidrag_pct":0,"ydelse":0,"frekvens":"md|kvartal","rentetype":"${Object.keys(LOAN_TYPES).join("|")}","afdragsfri":false,"rentetilpasning":"ÅÅÅÅ-MM-DD eller tom"}]}. Procent som tal (4,5 % = 4.5). Opfind intet.` },
+    { role: "user", content: String(text).slice(0, 9000) }], { max_tokens: 900, temperature: 0, json: true });
+  const m = String(raw).match(/\{[\s\S]*\}/); if (!m) return [];
+  try { return (JSON.parse(m[0]).laan || []).filter((l) => num(l.restgaeld) > 0 || num(l.ydelse) > 0).map((l) => ({ type: "laan", ...l, restgaeld: num(l.restgaeld), rente_pct: num(l.rente_pct), bidrag_pct: num(l.bidrag_pct), ydelse: num(l.ydelse), frekvens: l.frekvens === "kvartal" ? "kvartal" : "md", kilde })); }
+  catch { return []; }
+}
+
+/** Faste betalinger til realkredit/bank i et bankudtog → lån (ydelse og frekvens; restgæld skal udfyldes). Ren funktion. */
+export function loansFromTransactions(txs) {
+  const lend = /realkredit|totalkredit|nykredit|dlr|brf|nordea kredit|lr realkredit|boliglån|terminsydelse|lån\s*\d|ydelse/i;
+  const groups = {};
+  for (const t of txs) if (t.beloeb < 0 && lend.test(t.tekst)) (groups[norm(t.tekst)] ||= []).push(t);
+  return Object.values(groups).filter((g) => g.length >= 2).map((g) => {
+    const ds = g.map((t) => t.dato).sort();
+    const gaps = ds.slice(1).map((d, i) => (Date.parse(d) - Date.parse(ds[i])) / 86400000).sort((a, b) => a - b);
+    const amts = g.map((t) => Math.abs(t.beloeb)).sort((a, b) => a - b);
+    const laangiver = lenderIn(g[0].tekst);
+    return { type: "laan", navn: laangiver || g[0].tekst.slice(0, 40), laangiver, restgaeld: 0, rente_pct: 0, bidrag_pct: 0, ydelse: Math.round(amts[Math.floor(amts.length / 2)]),
+      frekvens: FREQ_BY_DAYS(gaps[Math.floor(gaps.length / 2)]) === "kvartal" ? "kvartal" : "md", rentetype: guessLoanType(g[0].tekst), antal: g.length, kilde: "bank" };
+  });
+}
+
+/** Fjern lån, ejendommen allerede har (samme långiver eller ca. samme restgæld/ydelse). Ren funktion. */
+export function dedupeLoans(cands, e0) {
+  const e = normalizeEstate(e0);
+  const same = (a, b) => (num(a) && num(b) && Math.abs(num(a) - num(b)) <= Math.max(500, num(b) * 0.03));
+  const seen = [];
+  return cands.filter((c) => {
+    if (seen.some((x) => same(x.restgaeld, c.restgaeld) || (same(x.ydelse, c.ydelse) && !c.restgaeld))) return false;
+    seen.push(c);
+    return !e.laan.some((l) => same(l.restgaeld, c.restgaeld) || (!c.restgaeld && same(l.ydelse, c.ydelse)));
+  });
+}
+
+export const LOAN_QUERIES = ["terminsopkrævning", "realkredit", "restgæld", "rentetilpasning", "årsopgørelse lån", "Totalkredit", "Nykredit", "Realkredit Danmark", "boliglån"];
+
+/** Søg i mailen efter lånene. */
+export async function loansFromMail(e, deps, { max = 8 } = {}) {
+  const seen = new Map();
+  for (const q of LOAN_QUERIES) {
+    try { for (const m of await deps.api(`/api/mail/inbox?${new URLSearchParams({ q, limit: 4 })}`)) if (!seen.has(m.uid)) seen.set(m.uid, m); } catch (err) { if (/404|Ingen mailkonto/i.test(err.message || "")) throw new Error("Ingen mail forbundet – forbind den under Mail"); }
+  }
+  const out = [];
+  for (const m of [...seen.values()].sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, max)) {
+    try {
+      const full = await deps.api(`/api/mail/message/${encodeURIComponent(m.uid)}`);
+      const text = `${full.subject || ""}\n${full.from_name || ""}\n${full.text || ""}`;
+      let found = extractLoans(text, `mail: ${(m.subject || "").slice(0, 40)}`);
+      if (!found.length && deps.generate && /rente|restgæld|ydelse/i.test(text)) found = await extractLoansWithAI(text, deps.generate, `mail: ${(m.subject || "").slice(0, 40)}`);
+      out.push(...found);
+    } catch { /* spring over */ }
+  }
+  return out;
+}
+
+/** Læs fil for lån: CSV = bankudtog, PDF/foto/tekst = låneopgørelse. */
+export async function loansFromFile(file, deps = {}) {
+  if (/\.csv$/i.test(file.name || "") || file.type === "text/csv") return loansFromTransactions(parseBankCsv(await file.text()));
+  const text = await fileText(file, deps);
+  let items = extractLoans(text, file.name);
+  if (!items.length && deps.generate) items = await extractLoansWithAI(text, deps.generate, file.name);
+  return items;
 }

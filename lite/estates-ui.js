@@ -3,14 +3,14 @@
 import { $, $$, esc, save, state, toast } from "./core.js";
 let FIND = null;
 import("./estates-find.js").then((m) => { FIND = m; }).catch(() => {});
-import { CATS, FREQ_TXT, STATUS, TYPES, addItem, estateSummary, matchBills, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
+import { CATS, FREQ_TXT, LOAN_TYPES, STATUS, TYPES, addItem, estateSummary, matchBills, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
 const kk = (n) => { const v = Math.round(Number(n) || 0); return Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2).replace(".", ",")} mio` : v.toLocaleString("da-DK") + " kr"; };
 const pct = (n) => (n == null ? "–" : `${String(n).replace(".", ",")} %`);
 const list = () => (state.estates ||= []);
 const persist = () => save("estates");
-let cands = { id: null, items: [], msg: "" };
+let cands = { id: null, items: [], msg: "" }, lcands = { id: null, items: [], msg: "" };
 let openId = null, tab = "overblik", repYear = new Date().getFullYear(), shock = 2;
 
 function sparkSVG(vals) {
@@ -72,6 +72,27 @@ function findHTML(e) {
       <p class="muted es-small">Typiske beløb er grove tal for et dansk hus og skal kun fange huller – din egen regning er altid facit.</p></details>` : ""}`;
 }
 
+function loanFindHTML(e) {
+  const items = lcands.id === e.id ? lcands.items : [];
+  return `<div class="card es-find"><h3>Find lånene automatisk</h3>
+      <p class="muted es-small">Rente, bidrag, restgæld, ydelse og rentetype – fra terminsopkrævninger, årsopgørelser og lånetilbud. Du vælger, hvad der lægges ind.</p>
+      <div class="es-find-btns">
+        <button type="button" class="es-tool" data-lfind="mail"><b>Søg i mail</b><small>Terminsopkrævning, årsopgørelse, realkredit</small></button>
+        <label class="es-tool"><b>PDF eller foto</b><small>Låneoversigt, terminsopkrævning</small><input type="file" accept=".pdf,application/pdf,image/*,.txt" data-lfind-file multiple hidden></label>
+        <label class="es-tool"><b>Bankudtog (CSV)</b><small>Finder ydelserne til realkredit/bank</small><input type="file" accept=".csv,text/csv" data-lfind-file hidden></label>
+        <button type="button" class="es-tool" data-lfind="eboks"><b>e-Boks</b><small>Via Jarvis på din Mac</small></button>
+        <button type="button" class="es-tool" data-lfind="tekst"><b>Skriv eller indsæt</b><small>"Totalkredit F5, 1,18 mio, 3,5 % + 0,75 % bidrag"</small></button>
+        <button type="button" class="es-tool" data-lfind="renter"><b>Tjek dagens renter</b><small>Sammenlign med markedet – kan omlægning betale sig?</small></button></div>
+      ${lcands.id === e.id && lcands.msg ? `<p class="es-small">${esc(lcands.msg)}</p>` : ""}
+      ${items.length ? `<div class="es-cands">${items.map((c, i) => `<div class="es-lcand"><input type="checkbox" data-lcand="${i}" checked aria-label="Vælg">
+          <label class="es-dl">Navn<input data-lf="${i}:navn" value="${esc(c.navn)}"></label><label class="es-dl">Restgæld<input data-lf="${i}:restgaeld" inputmode="numeric" value="${c.restgaeld || ""}" placeholder="udfyld"></label>
+          <label class="es-dl">Rente %<input data-lf="${i}:rente_pct" inputmode="decimal" value="${c.rente_pct || ""}"></label><label class="es-dl">Bidrag %<input data-lf="${i}:bidrag_pct" inputmode="decimal" value="${c.bidrag_pct || ""}"></label>
+          <label class="es-dl">Ydelse<input data-lf="${i}:ydelse" inputmode="numeric" value="${c.ydelse || ""}"></label><label class="es-dl">Hvor ofte<select data-lf="${i}:frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal" }, c.frekvens)}</select></label>
+          <label class="es-dl">Type<select data-lf="${i}:rentetype">${opts(LOAN_TYPES, c.rentetype || "andet")}</select></label>
+          <small>${esc(c.kilde || "")}${c.antal ? ` · ${c.antal} betalinger` : ""}${c.rentetilpasning ? ` · rentetilpasning ${esc(c.rentetilpasning)}` : ""}${c.afdragsfri ? " · afdragsfrit" : ""}</small></div>`).join("")}</div>
+        <div class="row" style="gap:6px"><button class="btn sm" type="button" id="esLAdd">Læg valgte ind</button><button class="btn ghost sm" type="button" id="esLClear">Ryd forslag</button></div>` : ""}</div>`;
+}
+
 function detailHTML(e) {
   const r = estateSummary(e);
   const tabs = [["overblik", "Overblik"], ["udgifter", "Udgifter"], ["laan", "Lån"], ["indtaegter", "Leje"], ["opgaver", "Vedligehold"], ["regnskab", "Regnskab"], ["undersoeg", "Undersøg"]];
@@ -95,7 +116,7 @@ function detailHTML(e) {
           <div class="es-kv"><span>Salgspris</span><b>${kr(sale.pris)}</b><span>Mægler og salg</span><b>−${kr(sale.maegler + sale.oevrige)}</b><span>Indfrielse af lån</span><b>−${kr(sale.gaeld)}</b><span>Til dig</span><b class="${sale.provenu < 0 ? "neg" : "pos"}">${kr(sale.provenu)}</b>
           ${e.koebspris ? `<span>Avance</span><b>${kr(sale.avance)}</b>` : ""}</div><p class="muted es-small">${esc(sale.skat)}. ${esc(sale.note)}</p></div></div>
       ${e.laan.length ? `<div class="card"><h3>Hvis renten stiger</h3><div class="es-add"><label class="es-small">Rente +<input id="esShock" type="number" step="0.5" min="-5" max="10" value="${shock}" style="width:70px"> %-point</label></div>
-        <p style="font-size:13.5px">Koster <b>${kr(rs.ekstra_md)}</b> mere pr. md (${kr(rs.ekstra_aar)} om året) → cashflow <b class="${rs.cashflowMd < 0 ? "neg" : "pos"}">${kr(rs.cashflowMd)}/md</b>. Gælder variabelt forrentede lån; fastforrentede lån påvirkes først ved omlægning.</p></div>` : ""}
+        <p style="font-size:13.5px">Koster <b>${kr(rs.ekstra_md)}</b> mere pr. md (${kr(rs.ekstra_aar)} om året) → cashflow <b class="${rs.cashflowMd < 0 ? "neg" : "pos"}">${kr(rs.cashflowMd)}/md</b>. Regnet på lån med variabel/tilpasset rente; fastforrentede lån påvirkes først ved omlægning.</p></div>` : ""}
       ${r.frister.length ? `<div class="card es-due"><h3>Næste 60 dage</h3>${r.frister.map((f) => `<div class="es-due-row ${f.forsinket ? "late" : ""}"><span>${esc(f.dato.split("-").reverse().join("/"))}</span><span>${esc(f.tekst)}</span><b>${f.beloeb ? kr(f.beloeb) : ""}</b></div>`).join("")}</div>` : ""}
       <details class="card"><summary>Stamdata</summary><div class="es-form">
         <label>Navn<input data-f="navn" value="${esc(e.navn)}"></label><label>Adresse<input data-f="adresse" value="${esc(e.adresse)}"></label>
@@ -112,9 +133,10 @@ function detailHTML(e) {
         <select data-bill-freq="${b.id}">${opts(FREQ_TXT, b.kategori === "forsikring" ? "kvartal" : b.kategori === "skat" ? "halvaar" : "aar")}</select><button class="btn sub sm" type="button" data-bill-add="${b.id}">Læg ind</button></div>`).join("")}</div>` : ""}
       <details class="card"><summary>Læs udgifter fra en tekst</summary><p class="muted es-small">Indsæt teksten fra en forsikringspolice, ejendomsskattebillet, forbrugsregning eller budget – Jarvis lægger posterne ind.</p>
         <textarea id="esTxt" rows="4" placeholder="Indsæt tekst"></textarea><button class="btn sub sm" type="button" id="esTxtGo">Læg ind via Jarvis</button></details>`,
-    laan: `${rowsHTML(e.laan, [["", (x) => `<b>${esc(x.navn)}</b>`], ["", (x) => `Restgæld ${kr(x.restgaeld)}`, "n"], ["", (x) => `${pct(x.rente_pct)} · ydelse ${kr(x.ydelse)} ${FREQ_TXT[x.frekvens] || ""}`, "n"]], "laan")}
-      <form class="es-add" data-add="laan"><input name="navn" placeholder="Fx Totalkredit F5"><input name="restgaeld" inputmode="numeric" placeholder="Restgæld" required><input name="rente_pct" inputmode="decimal" placeholder="Rente %">
-        <input name="ydelse" inputmode="numeric" placeholder="Ydelse"><select name="frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal" }, "md")}</select><button class="btn sm">Tilføj</button></form>`,
+    laan: `${loanFindHTML(e)}${rowsHTML(e.laan, [["", (x) => `<b>${esc(x.navn)}</b><small>${esc([LOAN_TYPES[x.rentetype], x.afdragsfri && "afdragsfrit", x.rentetilpasning && `rentetilpasning ${x.rentetilpasning}`].filter((v) => v && v !== "Andet").join(" · "))}</small>`], ["", (x) => `Restgæld ${x.restgaeld ? kr(x.restgaeld) : "?"}`, "n"], ["", (x) => `${pct(x.rente_pct)}${x.bidrag_pct ? ` + bidrag ${pct(x.bidrag_pct)}` : ""} · ydelse ${kr(x.ydelse)} ${FREQ_TXT[x.frekvens] || ""}`, "n"]], "laan")}
+      <form class="es-add" data-add="laan"><input name="navn" placeholder="Fx Totalkredit F5"><input name="restgaeld" inputmode="numeric" placeholder="Restgæld"><input name="rente_pct" inputmode="decimal" placeholder="Rente %">
+        <input name="bidrag_pct" inputmode="decimal" placeholder="Bidrag %"><input name="ydelse" inputmode="numeric" placeholder="Ydelse"><select name="frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal" }, "md")}</select>
+        <select name="rentetype">${opts(LOAN_TYPES, "fast")}</select><label class="es-dl">Rentetilpasning<input name="rentetilpasning" type="date"></label><button class="btn sm">Tilføj</button></form>`,
     indtaegter: `${e.indtaegter.map((x) => { const st = rentStatus(x); return `<div class="card es-rent"><div class="es-rent-h"><div><b>${esc(x.navn)}</b>${x.lejer ? ` · ${esc(x.lejer)}` : ""}
           <small>${kr(x.beloeb)} ${FREQ_TXT[x.frekvens] || ""}${x.fra ? ` · fra ${esc(x.fra)}` : ""}${x.til ? ` · til ${esc(x.til)}` : ""}${x.depositum ? ` · depositum ${kr(x.depositum)}` : ""}${x.telefon ? ` · ${esc(x.telefon)}` : ""}${x.email ? ` · ${esc(x.email)}` : ""}</small></div>
           <button type="button" class="es-del" data-es-del="indtaegt:${x.id}" aria-label="Slet">✕</button></div>
@@ -243,6 +265,41 @@ export function renderEstates(host) {
       try { update(e, (x) => pick.reduce((acc, c) => addItem(acc, "udgift", { navn: c.navn, kategori: c.kategori, beloeb: c.beloeb, frekvens: c.frekvens }), x)); toast(`${pick.length} udgift(er) lagt ind`); } catch (err) { toast(err.message); }
     };
     const cc = $("#esCandClear", host); if (cc) cc.onclick = () => { cands = { id: null, items: [], msg: "" }; draw(); };
+    const setL = (items, msg) => {
+      const kept = FIND ? FIND.dedupeLoans(items, e) : items, skipped = items.length - kept.length;
+      lcands = { id: e.id, items: kept, msg: items.length ? `${kept.length} lån fundet i ${msg}${skipped ? ` (${skipped} står der allerede)` : ""}` : `Fandt ingen lån i ${msg}` }; draw();
+    };
+    $$("[data-lfind]", host).forEach((b) => (b.onclick = async () => {
+      const k = b.dataset.lfind;
+      const mine = e.laan.map((l) => `${l.navn}: restgæld ${kr(l.restgaeld)}, ${l.rente_pct} % + bidrag ${l.bidrag_pct || "?"} %, ${LOAN_TYPES[l.rentetype] || ""}${l.rentetilpasning ? `, rentetilpasning ${l.rentetilpasning}` : ""}`).join("; ");
+      if (k === "renter") return dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Find dagens realkreditrenter i Danmark (fast rente 30 år, F5, F3, F-kort/variabel, og bidragssatser hos de store realkreditinstitutter) med kilder, og sammenlign med mine lån på ${e.navn}: ${mine || "(ingen lån registreret endnu)"}. Kan det betale sig at omlægge op eller ned? Regn ydelse før/efter, kursgevinst/-tab og omkostninger, og sig hvornår det typisk betaler sig. Ikke rådgivning – sig hvad jeg skal spørge banken om.` }));
+      if (k === "eboks") return dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Søg i e-Boks (eboks_list, 365 dage) efter terminsopkrævninger, årsopgørelser og låneoversigter fra realkredit/bank for ejendommen ${e.navn}, og læg lånene ind med estate_update laan (restgaeld, rente_pct, bidrag_pct, ydelse, frekvens, rentetype, laangiver, rentetilpasning).` }));
+      if (k === "tekst") { const t = prompt("Skriv eller indsæt låneoplysningerne (fx fra netbanken eller en terminsopkrævning)"); if (!t) return;
+        let items = FIND.extractLoans(t, "indtastet");
+        if (!items.length) { try { const { generate } = await import("./core.js"); items = await FIND.extractLoansWithAI(t, generate, "indtastet"); } catch (err) { toast(err.message); } }
+        return setL(items, "teksten"); }
+      if (k === "mail") {
+        b.disabled = true; b.querySelector("small").textContent = "Søger…";
+        try { const { api } = await import("./account.js"); const { generate } = await import("./core.js"); setL(await FIND.loansFromMail(e, { api, generate }), "mailen"); }
+        catch (err) { toast(err.message); b.disabled = false; b.querySelector("small").textContent = "Terminsopkrævning, årsopgørelse, realkredit"; }
+      }
+    }));
+    $$("[data-lfind-file]", host).forEach((inp) => (inp.onchange = async () => {
+      const files = [...inp.files]; if (!files.length || !FIND) return;
+      const { generate } = await import("./core.js");
+      const all = [];
+      for (const f of files) { try { all.push(...await FIND.loansFromFile(f, { generate })); } catch (err) { toast(`${f.name}: ${err.message}`); } }
+      setL(all, files.map((f) => f.name).join(", "));
+    }));
+    $$("[data-lf]", host).forEach((f) => (f.onchange = () => { const [i, k] = f.dataset.lf.split(":"); lcands.items[+i][k] = ["restgaeld", "rente_pct", "bidrag_pct", "ydelse"].includes(k) ? num(f.value) : f.value; }));
+    const la = $("#esLAdd", host);
+    if (la) la.onclick = () => {
+      const pick = lcands.items.filter((_, i) => $(`[data-lcand="${i}"]`, host)?.checked);
+      if (!pick.length) return toast("Vælg mindst ét lån");
+      lcands = { id: null, items: [], msg: "" };
+      try { update(e, (x) => pick.reduce((acc, c) => addItem(acc, "laan", c), x)); toast(`${pick.length} lån lagt ind${pick.some((c) => !c.restgaeld) ? " – udfyld restgælden, hvor den mangler" : ""}`); } catch (err) { toast(err.message); }
+    };
+    const lc = $("#esLClear", host); if (lc) lc.onclick = () => { lcands = { id: null, items: [], msg: "" }; draw(); };
     const tg = $("#esTxtGo", host);
     if (tg) tg.onclick = () => { const t = $("#esTxt", host).value.trim(); if (!t) return toast("Indsæt en tekst"); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Læg udgifterne fra denne tekst ind på ejendommen ${e.navn} (estate_update, brug rigtige kategorier og frekvenser):\n${t.slice(0, 6000)}` })); };
     const ys = $("#esYear", host); if (ys) ys.onchange = () => { repYear = +ys.value; draw(); };
