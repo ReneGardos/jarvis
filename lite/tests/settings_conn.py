@@ -23,7 +23,7 @@ async def serve(route):
 async def run(p, name, viewport, role="super_admin"):
     browser = await p.chromium.launch()
     ctx = await browser.new_context(viewport=viewport, service_workers="block")
-    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'%s',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');" % role)
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'%s',email:'r@x'}));" % role)
     page = await ctx.new_page()
     errors, posts = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))

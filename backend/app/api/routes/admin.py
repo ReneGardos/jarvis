@@ -8,6 +8,7 @@ tenant-session (kun læsning), hver visning logges som `admin.data_viewed`, og b
 """
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,7 +17,7 @@ from sqlalchemy import delete, func, select, update
 
 from app.api.deps import require_role
 from app.core.security import hash_password
-from app.db.models import Assistant, AuthSession, Organization, User
+from app.db.models import Assistant, AuthSession, AuthToken, Organization, SyncDoc, UsageRecord, User
 from app.db.session import SessionLocal
 from app.db.tenant import system_session, user_session
 from app.services import accounts
@@ -36,7 +37,18 @@ def _target(u: User) -> accounts.Target:
 
 def _row(u: User, last_login=None) -> dict:
     return {"id": u.id, "email": u.email, "name": u.display_name, "role": u.role, "status": u.status, "org_id": u.org_id,
-            "email_verified": u.email_verified_at is not None, "created_at": u.created_at, "last_login": last_login}
+            "email_verified": u.email_verified_at is not None, "created_at": u.created_at, "last_login": last_login,
+            "features": getattr(u, "features", None)}
+
+
+async def _invite(db, u: User) -> str:
+    """Nyt invitationslink (7 dage). Gamle ubrugte invitationer til samme bruger annulleres."""
+    await db.execute(update(AuthToken).where(AuthToken.user_id == u.id, AuthToken.purpose == "invite",
+                                             AuthToken.used_at.is_(None)).values(used_at=datetime.now(timezone.utc)))
+    raw, hashed = accounts.new_token()
+    db.add(AuthToken(id=hashed, user_id=u.id, purpose="invite", expires_at=accounts.token_expiry("invite")))
+    await db.commit()
+    return raw
 
 
 @router.get("/users")
@@ -58,18 +70,20 @@ async def list_users(status: str | None = None, me: User = Depends(ADMIN)):
 
 class CreateUserIn(BaseModel):
     email: str
-    password: str
+    password: str | None = None       # uden adgangskode: brugeren får et invitationslink og vælger selv
     display_name: str = ""
     role: str = "user"
     org_id: int | None = None
     assistant_name: str = "Jarvis"
+    features: list[str] | None = None
 
 
 @router.post("/users")
 async def create_user(body: CreateUserIn, me: User = Depends(ADMIN)):
     try:
         email = accounts.normalize_email(body.email)
-        pw = hash_password(body.password)
+        pw = hash_password(body.password or secrets.token_urlsafe(32))   # tilfældig = ubrugelig, til invitationen er brugt
+        features = accounts.clean_features(body.features)
     except ValueError as e:
         raise HTTPException(400, str(e))
     org_id = body.org_id if me.role == "super_admin" else me.org_id
@@ -84,14 +98,15 @@ async def create_user(body: CreateUserIn, me: User = Depends(ADMIN)):
         if org_id is not None and not await db.get(Organization, org_id):
             raise HTTPException(400, "Organisationen findes ikke")
         u = User(email=email, password_hash=pw, display_name=(body.display_name or email.split("@")[0])[:100],
-                 role=body.role, status="active", org_id=org_id, email_verified_at=datetime.now(timezone.utc))
+                 role=body.role, status="active", org_id=org_id, email_verified_at=datetime.now(timezone.utc), features=features)
         db.add(u)
         await db.commit()
         await audit(db, f"admin:{me.id}", "admin.user_created", email, user_id=me.id)
+        token = None if body.password else await _invite(db, u)
     async with user_session(SessionLocal, u.id) as udb:
         udb.add(Assistant(name=(body.assistant_name or "Jarvis")[:60]))
         await udb.commit()
-    return _row(u)
+    return {**_row(u), **({"invite_token": token} if token else {})}
 
 
 class UpdateUserIn(BaseModel):
@@ -99,6 +114,8 @@ class UpdateUserIn(BaseModel):
     role: str | None = None
     status: str | None = None
     org_id: int | None = None
+    features: list[str] | None = None
+    all_features: bool | None = None     # True = giv alle funktioner (features = NULL)
 
 
 @router.patch("/users/{uid}")
@@ -116,6 +133,14 @@ async def update_user(uid: int, body: UpdateUserIn, me: User = Depends(ADMIN)):
         except (PermissionError, ValueError) as e:
             raise HTTPException(403 if isinstance(e, PermissionError) else 400, str(e))
         changes = body.model_dump(exclude_none=True)
+        if changes.pop("all_features", None):
+            changes["features"] = None
+            u.features = None
+        elif "features" in changes:
+            try:
+                changes["features"] = accounts.clean_features(changes["features"])
+            except ValueError as e:
+                raise HTTPException(400, str(e))
         if "display_name" in changes:
             changes["display_name"] = changes["display_name"].strip()[:100]
             if not changes["display_name"]:
@@ -148,6 +173,66 @@ async def admin_reset_password(uid: int, body: ResetPasswordIn, me: User = Depen
         await db.execute(update(AuthSession).where(AuthSession.user_id == u.id).values(revoked=True))
         await audit(db, f"admin:{me.id}", "admin.password_reset", u.email, user_id=me.id)
         return {"ok": True}
+
+
+@router.post("/users/{uid}/invite", summary="Nyt invitationslink: brugeren vælger selv adgangskode (7 dage)")
+async def admin_invite(uid: int, me: User = Depends(ADMIN)):
+    async with system_session(SessionLocal) as db:
+        u = await db.get(User, uid)
+        if not u or not accounts.can_view_user(_actor(me), _target(u)):
+            raise HTTPException(404, "Brugeren findes ikke")
+        try:
+            accounts.check_admin_change(_actor(me), _target(u))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        token = await _invite(db, u)
+        await audit(db, f"admin:{me.id}", "admin.invite", u.email, user_id=me.id)
+        return {"invite_token": token, "expires_in_days": accounts.TOKEN_TTL["invite"].days}
+
+
+@router.post("/users/{uid}/logout", summary="Log brugeren ud på alle enheder")
+async def admin_logout_user(uid: int, me: User = Depends(ADMIN)):
+    async with system_session(SessionLocal) as db:
+        u = await db.get(User, uid)
+        if not u or not accounts.can_view_user(_actor(me), _target(u)):
+            raise HTTPException(404, "Brugeren findes ikke")
+        try:
+            accounts.check_admin_change(_actor(me), _target(u))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        await db.execute(update(AuthSession).where(AuthSession.user_id == uid).values(revoked=True))
+        await audit(db, f"admin:{me.id}", "admin.user_logout", u.email, user_id=me.id)
+        return {"ok": True}
+
+
+@router.get("/users/{uid}/usage", summary="Brug pr. bruger: aktivitet, enheder, mængder og AI-forbrug (ingen indhold)")
+async def admin_user_usage(uid: int, me: User = Depends(ADMIN)):
+    from datetime import timedelta
+    async with system_session(SessionLocal) as db:
+        u = await db.get(User, uid)
+        if not u or not accounts.can_view_user(_actor(me), _target(u)):
+            raise HTTPException(404, "Brugeren findes ikke")
+        now = datetime.now(timezone.utc)
+        sess = (await db.scalars(select(AuthSession).where(AuthSession.user_id == uid).order_by(AuthSession.created_at.desc()).limit(200))).all()
+        active = [x for x in sess if not x.revoked and (x.expires_at if x.expires_at.tzinfo else x.expires_at.replace(tzinfo=timezone.utc)) > now]
+        docs = (await db.scalars(select(SyncDoc).where(SyncDoc.user_id == uid))).all()
+        counts = {d.collection: len(d.data or []) for d in docs}
+        msgs = sum(len([m for m in (c or {}).get("messages", []) if m.get("role") == "user"])
+                   for d in docs if d.collection == "conversations" for c in (d.data or []) if isinstance(c, dict))
+        synced = max((d.updated_at for d in docs if d.updated_at), default=None)
+        since = now - timedelta(days=30)
+        agg = (await db.execute(select(func.count(), func.coalesce(func.sum(UsageRecord.tokens_in + UsageRecord.tokens_out), 0),
+                                       func.coalesce(func.sum(UsageRecord.cost_dkk), 0.0))
+                                .where(UsageRecord.user_id == uid, UsageRecord.ts >= since))).one()
+    def dev(ua: str) -> str:
+        ua = ua or ""
+        return ("iPhone" if "iPhone" in ua else "iPad" if "iPad" in ua else "Android" if "Android" in ua else
+                "Mac" if "Macintosh" in ua else "Windows" if "Windows" in ua else "Enhed")
+    return {"last_login": sess[0].created_at if sess else None, "last_sync": synced, "logins_30d": sum(1 for x in sess if x.created_at and
+            (x.created_at if x.created_at.tzinfo else x.created_at.replace(tzinfo=timezone.utc)) >= since),
+            "devices": [{"device": dev(x.user_agent), "since": x.created_at} for x in active[:10]],
+            "counts": counts, "messages": msgs, "data_kb": round(sum(d.bytes or 0 for d in docs) / 1024),
+            "ai_30d": {"calls": int(agg[0] or 0), "tokens": int(agg[1] or 0), "cost_dkk": round(float(agg[2] or 0), 2)}}
 
 
 @router.get("/users/{uid}/data", summary="Læs en brugers data (kun ejeren; logges og kan ses af brugeren)")
@@ -192,6 +277,11 @@ async def admin_delete_user(uid: int, me: User = Depends(require_role("super_adm
 
 class OrgIn(BaseModel):
     name: str
+
+
+@router.get("/features", summary="Funktioner ejeren kan give pr. bruger")
+async def list_features(me: User = Depends(ADMIN)):
+    return [{"key": k, "label": v} for k, v in accounts.FEATURES.items()]
 
 
 @router.get("/organizations", dependencies=[Depends(require_role("super_admin"))])

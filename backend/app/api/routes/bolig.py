@@ -6,13 +6,13 @@ from pydantic import BaseModel, Field
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.session import get_db
 from app.services import property as P
 from app.services import salgsdata as SD
 from app.services import boligkort as BK
 
-router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(require_feature("bolig"))])
 
 
 async def _safe(coro):

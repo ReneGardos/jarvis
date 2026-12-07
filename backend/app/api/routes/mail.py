@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.core.config import get_settings
 from app.core.security import SecretVault
 from app.db.models import MailAccount
@@ -14,7 +14,7 @@ from app.db.session import get_db
 from app.services import mail as M
 from app.services.audit import audit
 
-router = APIRouter(prefix="/api/mail", tags=["mail"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/mail", tags=["mail"], dependencies=[Depends(require_feature("mail"))])
 
 
 def _pub(a: MailAccount) -> dict:

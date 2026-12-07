@@ -21,6 +21,7 @@ class Rule:
 
 DEFAULT_RULES: tuple[Rule, ...] = (
     Rule("/api/auth/login", ((10, 60), (50, 3600)), frozenset({"POST"})),
+    Rule("/api/auth/invite", ((20, 60), (100, 3600)), frozenset({"POST"})),
     Rule("/api/chat", ((60, 60), (1500, 86400))),
     Rule("/api/documents", ((60, 60),)),
     Rule("/api/", ((300, 60),)),

@@ -14,6 +14,7 @@ import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGR
 const THREE_URL = "https://esm.sh/three@0.160.0";
 let model = null, view3d = null, editor = null, slowTimer = null;
 
+addEventListener("jarvis:model", (e) => { if (e.detail) model = e.detail; });
 function getModel() {
   // Chatten kan have lavet en ny tegning siden sidst – brug altid den gemte
   model = state.settings.cadModel || model || demoHouse();
@@ -155,6 +156,8 @@ export function renderDrawing(host) {
         <section class="card"><h3>Lister og billeder</h3>
           ${row("mat", "CSV", "Materialeliste", "Mængder og isolering – åbner i Excel/Numbers")}${row("price", "CSV", "Materialer med priser", "Til tilbud og indkøb")}
           ${row("rooms", "CSV", "Rumliste", "Rum og arealer")}${row("png", "PNG", "3D-billede", "Det du ser i 3D-fanen")}</section>
+        <section class="card"><h3>Sagsmappe</h3>
+          ${row("case", "ZIP", "Komplet sagsmappe", "Rapport, tegninger, CAD/BIM, mængder, pris og tidsplan – til eget projekt, byggeansøgning eller tilbud")}</section>
         <section class="card"><h3>Projektfil</h3>
           ${row("json", "JSON", "Gem projekt", "Hele tegningen med konstruktion, priser, tilbygning og grund – kan åbnes igen")}
           ${row("open", "⤒", "Åbn projekt", "Indlæs en gemt Jarvis-projektfil")}
@@ -220,6 +223,7 @@ export function renderDrawing(host) {
       if (b.dataset.exp === "mat") { const q = estimate(m); const rows = [["Post", "Mængde", "Enhed"], ["Gulvareal", q.footprintArea, "m2"], ["Tagareal", q.roofArea, "m2"], ["Ydervaeg netto", q.extWallArea, "m2"], ["Indervaeg netto", q.intWallArea, "m2"], ["Omkreds ydervaeg", q.perimeter, "m"], ["Vaegvolumen", q.wallVolume, "m3"], ["Slabareal", q.slabArea, "m2"], ["Vinduer", q.windows, "stk"], ["Vinduesareal", q.windowArea, "m2"], ["Dore", q.doors, "stk"], ["Dorareal", q.doorArea, "m2"],
         ...buildSummary(m.build).filter((x) => x.part !== "int").map((x) => [`Isolering ${x.part === "ext" ? "ydervaeg" : x.part === "roof" ? "tag/loft" : "gulv"}`, x.isolering, "mm"])]; download(name + "-materialeliste.csv", rows.map((r) => r.join(";")).join("\n"), "text/csv"); }
       if (b.dataset.exp === "rooms") { const rs = detectRooms(m); download(name + "-rumliste.csv", [["Rum", "Areal m2"], ...rs.map((r) => [r.name, String(r.area).replace(".", ",")]), ["I alt", String(Math.round(rs.reduce((t, r) => t + r.area, 0) * 10) / 10).replace(".", ",")]].map((r) => r.join(";")).join("\n"), "text/csv"); }
+      if (b.dataset.exp === "case") { const d = state.settings.ejendom?.last; import("./case-ui.js").then((C) => C.openCaseSheet(() => ({ d: d && String(m.site?.adresse || "").split(",")[0] === String(d.adresse?.adresse || "").split(",")[0] ? d : null, m: getModel() }))); return; }
       if (b.dataset.exp === "set") { printSheet(allSheets(m).map((x) => `<div class="pg">${x}</div>`).join(""), "Tegningssæt"); return; }
       if (b.dataset.exp === "site") download(name + "-situationsplan.svg", sitePlanSVG(m), "image/svg+xml");
       if (b.dataset.exp === "sheet") download(name + "-plan-1-100.svg", planSheet(m), "image/svg+xml");
@@ -626,6 +630,8 @@ async function aiEditModel(cur, instruction) {
   m.wallHeight ||= cur.wallHeight || 2600; m.slab ??= cur.slab ?? true;
   return { ...cur, ...m, build: m.build || cur.build };
 }
+
+export { aiEditModel };
 
 async function aiEdit() {
   const instruction = $("#cadPrompt").value.trim();

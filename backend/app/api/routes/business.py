@@ -7,11 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.session import get_db
 from app.services import businessplan as BP
 
-router = APIRouter(prefix="/api/business", tags=["business"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/business", tags=["business"], dependencies=[Depends(require_feature("firma"))])
 
 
 class PlanIn(BaseModel):
