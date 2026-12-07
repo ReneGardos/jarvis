@@ -1,6 +1,6 @@
 # Changelog
 
-## Telefonen først: Kom i gang, Status og hele samtaler (app v137)
+## Telefonen først: Kom i gang, Status og hele samtaler (app v139)
 
 - **Kom i gang (første start på telefonen, og Menu → Dig → Kom i gang):** syv trin med fremdrift – Dig, E-mail, Digital Post og e-Boks, Bank og regninger, Kalender, SMS og beskeder, iPhone. Man kan springe over og komme tilbage; forsiden viser et kort med "Næste: …", indtil alt er forbundet.
 - **Find mig:** navn + firma/CVR + adresse slås op i CVR og Danmarks Adresseregister. Man fjerner det, der ikke er en selv, og kun det bekræftede gemmes i profilen. CPR og MitID bruges aldrig.
@@ -8,6 +8,26 @@
 - **Status (Menu → Dig → Status):** ét overblik – aftaler i dag, opgaver, ulæste mails, ny Digital Post, ubetalte og forfaldne regninger – samlet i én sætning øverst og "Jarvis, giv mig overblikket" til chatten.
 - **Svar → Hele samtalen:** indsæt en hel samtale (eller en WhatsApp-eksport som .txt), vælg hvem der er dig, og få resumé, hvad der mangler svar på, stemning og tre svar i din stil. Med Jarvis til Mac hentes samtalen direkte fra Beskeder. Dine egne beskeder i samtalen bruges som stil-eksempler. En delt tekst med flere afsendere åbner automatisk samtale-visningen.
 - Nye moduler `forbind.js` (rene funktioner, 13 tests) og `forbind-ui.js`; browsertest `forbind_ui.py` (telefon + computer) i CI.
+## Jura: retsbog, jurist og advokat-hjælp i chatten (app v138)
+
+- **Lovopslag** (`law_lookup`): Jarvis finder den gældende lov i Retsinformation (LexDania-XML), plukker de paragraffer der passer til spørgsmålet og forklarer dem i almindeligt dansk – med paragrafferne ordret og links til kilden. Ny route `GET /api/legal/lookup?q=&love=` + `GET /api/legal/laws` (23 kerne-love: leje, køb, forbrugeraftaler, aftaler, funktionærer, ferie, inkasso, renter, forvaltning, aktindsigt, persondata, straf, færdsel, retspleje, erstatning, familie, arv, skat, selskaber).
+- **Sagsvurdering** (`case_analyze`): rettigheder, frister (med dato og dage tilbage), muligheder med fordele/ulemper, hvad modparten sandsynligvis gør, beviser, næste skridt og hvornår man skal have en advokat (med gratis hjælp). Frister med dato lægges i Opgaver med påmindelse; sagen gemmes under "Mine sager" (`case_list`) og synkes mellem enheder.
+- **Kontraktgennemgang** (`contract_review`): læser den vedhæftede aftale og markerer urimelige vilkår (høj/middel/lav), frister, hvad der mangler og hvad man skal spørge om før underskrift.
+- **Juridiske breve** (`legal_letter`): klage, indsigelse, anke, brev til modparten og GDPR-indsigt som færdige dokumenter i mappen "Jura" – kun med paragraffer fra opslaget.
+- **Svindeltjek** (`scam_check`) og **firmatjek** (`company_check`): SMS, mail, annoncer, webshops og håndværkere – CVR, alder, status og omtale.
+- **Ingen opfundne paragraffer:** en henvisning, der ikke findes i de hentede kilder, vises som "ikke verificeret". Jarvis hjælper med alle lovlige mål, aldrig med at bryde loven. Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
+## Tegning: nyt design og manglende funktioner (app v137)
+
+- **Eksport gjort om:** grupperet i Tegningssæt, CAD og BIM, Lister og billeder og Projektfil – hver med formatmærke og forklaring i stedet for en mur af knapper. Nøgletal øverst (bebygget, materialepris, antal ark, afstand til skel).
+- **Nyt: komplet tegningssæt** (situationsplan, plan 1:100, snit A og B, fire facader) som ét print/PDF – én side pr. ark.
+- **Nyt: situationsplan 1:200** med grund, hus, tilbygning (rød), udhuse, de tre korteste afstande til skel (rød under 2,5 m), nordpil drejet efter husets retning og bebyggelsesprocent.
+- **Nyt: gem og åbn projekt** (.jarvis.json) med alt – konstruktion, priser, tilbygning og grund.
+- **Materialer og pris** virker på mobil: hver post som kort (navn, mængde, pris, beløb) og samlet pris øverst; listen foldes ud efter behov.
+- **Fuld skærm med zoom** på alle tegninger (tryk på arket; knib eller +/−).
+- **Facader:** vælg Alle/Syd/Øst/Nord/Vest, to kolonner på computer, ingen afskårne tegninger. **Snit og facader:** én "Hent"-menu (SVG, DXF, print).
+- **Rum-fanen** viser altid rummene fundet ud fra væggene med areal, glasareal og dagslys-tjek (10 %), og rum kan omdøbes direkte.
+- Fanerne følger arbejdsgangen (Plan → 3D → Snit → Facader → Rum → Konstruktion → Tilbygning → Eksport), den valgte fane rulles frem, og kanterne toner ud, så man kan se der er flere. Mindre topfelt; tal med dansk komma.
+
 ## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v136)
 
 Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:

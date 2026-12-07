@@ -13,6 +13,11 @@ export const DOC_TYPES = {
   analyse: { label: "Analyse", plural: "Analyser", icon: "chart", hint: "fakta, tal, vurdering og kilder" },
   rapport: { label: "Rapport", plural: "Rapporter", icon: "file", hint: "sammenfatning og afsnit" },
   metode: { label: "Bedre metode", plural: "Bedre metoder", icon: "bulb", hint: "nye måder at gøre tingene på" },
+  klage: { label: "Klage", plural: "Klager", icon: "file", hint: "til nævn, myndighed eller firma" },
+  indsigelse: { label: "Indsigelse", plural: "Indsigelser", icon: "file", hint: "mod krav, regning, bøde eller afgørelse" },
+  anke: { label: "Anke", plural: "Anker", icon: "file", hint: "af en afgørelse eller dom" },
+  juridisk_brev: { label: "Brev til modparten", plural: "Breve til modparten", icon: "file", hint: "krav, påkrav eller svar" },
+  gdpr_indsigt: { label: "GDPR-indsigt", plural: "GDPR-indsigter", icon: "file", hint: "se hvad et firma har om dig" },
 };
 export const SECTION_KINDS = ["text", "steps", "list", "facts", "table", "quote", "image"];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -162,6 +167,11 @@ export function guessDocType(textIn) {
   if (/\bopskrift/.test(t)) return "opskrift";
   if (/\b(e-?bog|bog|kapitler)\b/.test(t)) return "bog";
   if (/salgsopstilling|boligannonce|salgsannonce/.test(t)) return "salgsopstilling";
+  if (/\bindsigelse/.test(t)) return "indsigelse";
+  if (/\b(anke|anker|ankeskrift)\b/.test(t)) return "anke";
+  if (/\bklage\b|\bklagen\b/.test(t)) return "klage";
+  if (/indsigtsanmodning|gdpr.?indsigt|indsigt i (mine|hvad)/.test(t)) return "gdpr_indsigt";
+  if (/påkrav|brev til (udlejer|arbejdsgiver|modpart|sælger|firma)/.test(t)) return "juridisk_brev";
   if (/\btilbud\b/.test(t) && !/tilbudsavis/.test(t)) return "tilbud";
   if (/\b(oplæg|præsentation|pitch|slides)\b/.test(t)) return "oplaeg";
   if (/\b(guide|vejledning|manual|sådan gør|trin for trin|tjekliste)\b/.test(t)) return "guide";
