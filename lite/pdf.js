@@ -80,15 +80,16 @@ export function invoicePdf(inv, customer = {}, company = {}, opts = {}) {
   for (const s of [customer.navn, customer.kontakt && `Att. ${customer.kontakt}`, customer.adresse, customer.email]) if (s) { T(L, y, s, { size: 10 }); y += 13; }
   y += 18;
   ops.push({ t: "rect", x: L - 6, y: y - 12, w: R - L + 12, h: 18, fill: "0.94" });
-  T(L, y, "Beskrivelse", { size: 9, bold: true }); T(370, y, "Antal", { size: 9, bold: true, right: true });
-  T(450, y, "Pris", { size: 9, bold: true, right: true }); T(R, y, "Beløb", { size: 9, bold: true, right: true });
+  const hide = !!(opts.hideLines ?? inv.skjulTal);     // "skjul tal": kunden ser kun hvad der er med – og den samlede pris
+  T(L, y, "Beskrivelse", { size: 9, bold: true });
+  if (!hide) { T(370, y, "Antal", { size: 9, bold: true, right: true }); T(450, y, "Pris", { size: 9, bold: true, right: true }); T(R, y, "Beløb", { size: 9, bold: true, right: true }); }
   y += 20;
   let ex = 0;
   for (const l of inv.linjer || []) {
     const amount = (+l.antal || 0) * (+l.pris || 0); ex += amount;
     const text = String(l.tekst || ""), cut = text.length > 58 ? text.slice(0, 57) + "…" : text;
-    T(L, y, cut, { size: 10 }); T(370, y, String(l.antal).replace(".", ","), { size: 10, right: true });
-    T(450, y, kr(+l.pris || 0), { size: 10, right: true }); T(R, y, kr(amount), { size: 10, right: true });
+    T(L, y, cut, { size: 10 });
+    if (!hide) { T(370, y, String(l.antal).replace(".", ","), { size: 10, right: true }); T(450, y, kr(+l.pris || 0), { size: 10, right: true }); T(R, y, kr(amount), { size: 10, right: true }); }
     y += 16;
     if (y > 700) { T(L, y, "(flere linjer – se vedhæftet specifikation)", { size: 9 }); break; }
   }

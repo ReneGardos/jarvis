@@ -1,6 +1,6 @@
 // Indstillinger → "Egen AI-server": indsæt forbindelseskoden fra install.sh, test, og vælg hvornår den bruges.
 import { esc, toast } from "./core.js";
-import { clearPending, cloudInitText, connectionCode, ownAiConfig, ownStatus, parseConnectionCode, pendingKey, saveOwnAi, sslipUrl, testOwnAi, normalizeUrl } from "./own-ai.js";
+import { clearPending, cloudInitText, connectionCode, localStats, statsLine, ownAiConfig, ownStatus, parseConnectionCode, pendingKey, saveOwnAi, sslipUrl, testOwnAi, normalizeUrl } from "./own-ai.js";
 
 const GUIDE = "https://github.com/ReneGardos/jarvis/blob/main/docs/EGEN-AI-SERVER.md";
 const MODE_TEXT = { first: "Bruges først – gratis-AI'en er reserve", backup: "Kun som reserve, når gratis-AI'en er travl", off: "Slået fra" };
@@ -11,6 +11,7 @@ export function ownAiCardHTML() {
   return `<div class="card own-ai" id="ownAiCard"><h3 style="margin-top:0">Egen AI-server</h3>
     <p class="muted" style="font-size:12.5px;margin-top:0">Din egen sprogmodel på din Mac eller server – intet tokenloft. Er maskinen slukket, bruger Jarvis gratis-AI'en som reserve.</p>
     ${c ? `<p class="own-state ${st.down ? "bad" : c.mode === "off" ? "" : "ok"}">${state}</p>
+      ${statsLine(localStats()) ? `<p class="muted own-stats" style="font-size:12px;margin:4px 0 0">${esc(statsLine(localStats()))}</p>` : ""}
       <div class="segment" style="margin:8px 0">${["first", "backup", "off"].map((m) => `<button data-ownmode="${m}" class="${c.mode === m ? "on" : ""}">${m === "first" ? "Brug først" : m === "backup" ? "Kun reserve" : "Fra"}</button>`).join("")}</div>
       <p class="muted" style="font-size:12px;margin:0 0 8px">${MODE_TEXT[c.mode]}. Adresse: ${esc(c.url)}${c.vision === false ? " · billeder går til gratis-AI'en" : ""}</p>
       <div class="row"><button class="btn sub sm" id="ownTest" type="button">Test forbindelsen</button><button class="btn ghost sm" id="ownCopyCode" type="button" title="Til at forbinde en anden enhed">Kopiér kode til anden enhed</button><button class="btn ghost sm" id="ownRemove" type="button">Fjern</button></div>`
