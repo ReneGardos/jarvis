@@ -120,6 +120,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   function siteSVG(m, s) {
     const pts = (p) => p.map(([x, y]) => `${x},${-y}`).join(" ");
     let out = m.site?.grundPts?.length > 2 ? `<polygon class="pe-grund" points="${pts(m.site.grundPts)}" stroke-width="${1.4 * s}" stroke-dasharray="${8 * s} ${5 * s}"/>` : "";
+    const KC = { spildevand: "#c08850", regnvand: "#4fa3e0", faelles: "#a57bd8", draen: "#4fc08a" };
+    for (const l of m.site?.kloak?.ledninger || []) out += `<polyline class="pe-kloak" points="${pts(l.pts)}" stroke="${KC[l.type] || KC.spildevand}" stroke-width="${2.2 * s}"${l.type === "regnvand" ? ` stroke-dasharray="${8 * s} ${5 * s}"` : l.type === "draen" ? ` stroke-dasharray="${2 * s} ${4 * s}"` : ""}/>`;
+    for (const b of m.site?.kloak?.broende || []) out += `<circle class="pe-well" cx="${b.x}" cy="${-b.y}" r="${6 * s}" stroke-width="${1.6 * s}"/>`;
     for (const u of m.site?.udhuse || []) {
       const cx = u.pts.reduce((a, p) => a + p[0], 0) / u.pts.length, cy = u.pts.reduce((a, p) => a + p[1], 0) / u.pts.length;
       out += `<polygon class="pe-udhus" points="${pts(u.pts)}" stroke-width="${1.6 * s}"/><text class="pe-udhus-t" x="${cx}" y="${-cy}" font-size="${11 * s}" text-anchor="middle">${String(u.type).replace(/[<&>]/g, "")}</text>`;
