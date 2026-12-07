@@ -37,3 +37,13 @@ test("handlinger beskrives kun, når beskeden eller samtalen lægger op til det"
   assert.ok(needsActions("Ja, gør det", [{ role: "assistant", content: "Skal jeg oprette opgaven til i morgen?" }]));
   assert.ok(needsActions("Hvad med den anden?", [{ role: "assistant", content: 'Her:\n```json\n{"tool":"task_create"}\n```' }]));
 });
+
+test("selvudvikling: Jarvis får sine værktøjer, når man beder den ændre sig selv (også med æ/ø/å forrest)", async () => {
+  const { needsActions, isSmallTalk } = await import("../budget.js");
+  for (const q of ["rediger dig selv", "Kan du redigere dig selv?", "ændr dig selv så knapperne bliver guld", "kan du opdatere dig selv",
+    "du skal selv kunne redigere dig selv", "Byg https://github.com/a/b ind i dig", "åbn kalenderen", "ønsker en ny funktion"]) {
+    assert.equal(needsActions(q, []), true, q);
+    assert.equal(isSmallTalk(q), false, q);
+  }
+  for (const q of ["hej", "tak", "godmorgen Jarvis", "hvordan går det"]) assert.equal(isSmallTalk(q), true, q);
+});

@@ -52,3 +52,13 @@ def test_overpass_and_classify():
     assert [u["id"] for u in fp["udhuse"]] == [2] and fp["udhuse"][0]["type"] == "Garage"
     assert D.point_in_poly(1, 1, grund) and not D.point_in_poly(30, 1, grund)
     assert D.aerial_bbox(100, 200, 40) == [60, 160, 140, 240]
+
+
+def test_pick_archive():
+    res = [{"title": "Bolius: find tegninger", "url": "https://www.bolius.dk/byggesag-x"},
+           {"title": "WebLager – Viborg Kommune", "url": "https://weblager.dk/public/municipality/791/45/search/all"},
+           {"title": "Byggesagsarkiv", "url": "https://viborg.dk/borger/byggesagsarkiv"},
+           {"title": "WebLager igen", "url": "https://weblager.dk/public/other"}]
+    a = D.pick_archive(res, "Viborg")
+    assert [x["system"] for x in a] == ["Weblager", "Kommunen"]
+    assert D.pick_archive([], "Viborg") == []
