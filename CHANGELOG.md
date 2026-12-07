@@ -1,5 +1,17 @@
 # Changelog
 
+## Tegning: nyt design og manglende funktioner (app v137)
+
+- **Eksport gjort om:** grupperet i Tegningssæt, CAD og BIM, Lister og billeder og Projektfil – hver med formatmærke og forklaring i stedet for en mur af knapper. Nøgletal øverst (bebygget, materialepris, antal ark, afstand til skel).
+- **Nyt: komplet tegningssæt** (situationsplan, plan 1:100, snit A og B, fire facader) som ét print/PDF – én side pr. ark.
+- **Nyt: situationsplan 1:200** med grund, hus, tilbygning (rød), udhuse, de tre korteste afstande til skel (rød under 2,5 m), nordpil drejet efter husets retning og bebyggelsesprocent.
+- **Nyt: gem og åbn projekt** (.jarvis.json) med alt – konstruktion, priser, tilbygning og grund.
+- **Materialer og pris** virker på mobil: hver post som kort (navn, mængde, pris, beløb) og samlet pris øverst; listen foldes ud efter behov.
+- **Fuld skærm med zoom** på alle tegninger (tryk på arket; knib eller +/−).
+- **Facader:** vælg Alle/Syd/Øst/Nord/Vest, to kolonner på computer, ingen afskårne tegninger. **Snit og facader:** én "Hent"-menu (SVG, DXF, print).
+- **Rum-fanen** viser altid rummene fundet ud fra væggene med areal, glasareal og dagslys-tjek (10 %), og rum kan omdøbes direkte.
+- Fanerne følger arbejdsgangen (Plan → 3D → Snit → Facader → Rum → Konstruktion → Tilbygning → Eksport), den valgte fane rulles frem, og kanterne toner ud, så man kan se der er flere. Mindre topfelt; tal med dansk komma.
+
 ## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v136)
 
 Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:

@@ -43,3 +43,13 @@ test("snit på langs og koter", () => {
   const hip = detailSectionSVG(applyBuild({ ...demoHouse(), roof: { type: "hip", pitch: 30 } }, { roof: "varmtag" }), { axis: "y", frac: 0.5 });
   assert.ok(!/NaN|undefined/.test(hip));
 });
+
+import { sitePlanSVG, skelDistances } from "../cad-plan.js";
+test("situationsplan: afstand til skel og nordpil", () => {
+  const m = { walls: [{ x1: 0, y1: 0, x2: 10000, y2: 0, thickness: 400, type: "ext" }, { x1: 10000, y1: 0, x2: 10000, y2: 8000, thickness: 400, type: "ext" }, { x1: 10000, y1: 8000, x2: 0, y2: 8000, thickness: 400, type: "ext" }, { x1: 0, y1: 8000, x2: 0, y2: 0, thickness: 400, type: "ext" }],
+    site: { grundPts: [[-3000, -6000], [16000, -6000], [16000, 12000], [-3000, 12000]], udhuse: [{ type: "Garage", pts: [[12000, 0], [15000, 0], [15000, 6000], [12000, 6000]] }], frame: { theta: 0.3 }, adresse: "Testvej 1" } };
+  const d = skelDistances(m);
+  assert.equal(d.length, 4); assert.ok(Math.abs(d[0].d - 2800) < 1, `${d[0].d}`);
+  const svg = sitePlanSVG(m);
+  assert.ok(svg.includes("2,8 m") && svg.includes("Garage") && svg.includes("rotate(17.2)") && svg.includes("1:200") && svg.includes("Testvej 1"));
+});

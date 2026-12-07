@@ -323,3 +323,68 @@ export function facadeProSVG(m, side, { title } = {}) {
     <defs>${defs.join("")}</defs><rect x="${minX}" y="${-maxZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#fff"/>${P.join("")}
     <text x="${minX + 200}" y="${-maxZ + 280}" font-size="210" font-weight="700" fill="#111">${esc(title || `Facade mod ${SIDE_NAME[side]}`)}</text></svg>`;
 }
+
+// ---------------- Situationsplan 1:200 ----------------
+const segDist = (p, a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+  const f = [a[0] + t * dx, a[1] + t * dy]; return { d: Math.hypot(p[0] - f[0], p[1] - f[1]), f };
+};
+const polyArea = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+
+/** Husets ydre hjørner (ydervæggenes yderside) – til afstand til skel. */
+export function outerCorners(m) {
+  const out = [];
+  for (const w of (m.walls || []).filter((x) => x.type !== "int")) {
+    let g; try { g = wallGeom(w); } catch { continue; }
+    const t = (w.thickness || 300) / 2;
+    for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) for (const s of [-1, 1]) out.push([x + g.nx * t * s - g.ux * t, y + g.ny * t * s - g.uy * t], [x + g.nx * t * s + g.ux * t, y + g.ny * t * s + g.uy * t]);
+  }
+  return out;
+}
+
+/** Korteste afstand fra huset til hver skel-linje (mm), sorteret. Ren funktion. */
+export function skelDistances(m) {
+  const g = m.site?.grundPts; if (!g?.length || !m.walls?.length) return [];
+  const pts = outerCorners(m);
+  return g.map((a, i) => { const b = g[(i + 1) % g.length]; let best = null; for (const p of pts) { const r = segDist(p, a, b); if (!best || r.d < best.d) best = { ...r, p }; } return { i, ...best }; })
+    .sort((x, y) => x.d - y.d);
+}
+
+/** Situationsplan: grund, hus (eksisterende sort, tilbygning rød), udhuse, afstande til skel, nordpil og arealer. */
+export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-projekt", date = new Date() } = {}) {
+  if (!m.walls?.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="4" y="20" font-size="6">Ingen vægge</text></svg>`;
+  const g = m.site?.grundPts || [], ud = m.site?.udhuse || [], ob = outerBox(m);
+  const all = [...g, ...ud.flatMap((u) => u.pts), [ob.minX, ob.minY], [ob.maxX, ob.maxY]];
+  const minX = Math.min(...all.map((p) => p[0])), maxX = Math.max(...all.map((p) => p[0])), minY = Math.min(...all.map((p) => p[1])), maxY = Math.max(...all.map((p) => p[1]));
+  const k = Math.max(1, Math.max(maxX - minX, maxY - minY) / 30000), fs = 380 * k, lw = 25 * k, pad = 3500 * k, tbH = 3200 * k;
+  const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
+  const parts = [];
+  if (g.length) parts.push(`<polygon points="${g.map(P).join(" ")}" fill="#f2f7ee" stroke="#c0392b" stroke-width="${lw * 1.6}" stroke-dasharray="${lw * 14} ${lw * 6}"/>`);
+  for (const u of ud) {
+    const c = [u.pts.reduce((s, p) => s + p[0], 0) / u.pts.length, u.pts.reduce((s, p) => s + p[1], 0) / u.pts.length];
+    parts.push(`<polygon points="${u.pts.map(P).join(" ")}" fill="#e2dfda" stroke="#555" stroke-width="${lw}"/><text x="${c[0].toFixed(0)}" y="${Y(c[1]).toFixed(0)}" font-size="${fs * 0.8}" text-anchor="middle" fill="#444">${String(u.type).replace(/[<&>]/g, "")}</text>`);
+  }
+  for (const w of m.walls.filter((x) => x.type !== "int")) parts.push(`<line x1="${w.x1}" y1="${Y(w.y1)}" x2="${w.x2}" y2="${Y(w.y2)}" stroke="${w.phase === "ny" ? "#d0352b" : "#1d2026"}" stroke-width="${w.thickness || 300}" stroke-linecap="square"/>`);
+  const ctr = [(ob.minX + ob.maxX) / 2, (ob.minY + ob.maxY) / 2];
+  parts.push(`<text x="${ctr[0].toFixed(0)}" y="${(Y(ctr[1]) + fs * 0.35).toFixed(0)}" font-size="${fs}" text-anchor="middle" fill="#fff" font-weight="700" paint-order="stroke" stroke="#1d2026" stroke-width="${lw * 3}">${m.annex ? "Hus + tilbygning" : "Hus"}</text>`);
+  // Afstande til de tre nærmeste skel
+  const dist = skelDistances(m).slice(0, 3);
+  for (const d of dist) {
+    const bad = d.d < 2500, col = bad ? "#d0352b" : "#1f6fb2", mid = [(d.p[0] + d.f[0]) / 2, (d.p[1] + d.f[1]) / 2];
+    parts.push(`<line x1="${d.p[0].toFixed(0)}" y1="${Y(d.p[1]).toFixed(0)}" x2="${d.f[0].toFixed(0)}" y2="${Y(d.f[1]).toFixed(0)}" stroke="${col}" stroke-width="${lw}" marker-start="url(#sa)" marker-end="url(#sa)"/>`);
+    parts.push(`<text x="${mid[0].toFixed(0)}" y="${(Y(mid[1]) - fs * 0.3).toFixed(0)}" font-size="${fs * 0.85}" text-anchor="middle" fill="${col}" font-weight="700" paint-order="stroke" stroke="#fff" stroke-width="${lw * 4}">${(d.d / 1000).toFixed(1).replace(".", ",")} m${bad ? " (< 2,5)" : ""}</text>`);
+  }
+  // Nordpil: lokale koordinater er drejet theta i forhold til UTM-nord
+  const th = m.site?.frame?.theta || 0, na = 900 * k, nx = maxX + pad * 0.5, ny = maxY + pad * 0.1;
+  const north = `<g transform="translate(${nx.toFixed(0)} ${Y(ny).toFixed(0)}) rotate(${((th * 180) / Math.PI).toFixed(1)})"><circle r="${na}" fill="none" stroke="#222" stroke-width="${lw}"/><path d="M0 ${-na * 0.85} L${na * 0.38} ${na * 0.55} L0 ${na * 0.25} L${-na * 0.38} ${na * 0.55} Z" fill="#222"/><text y="${-na * 1.15}" text-anchor="middle" font-size="${fs}" font-weight="700">N</text></g>`;
+  const vb = { x: minX - pad, y: Y(maxY) - pad, w: maxX - minX + pad * 2.4, h: maxY - minY + pad * 2 + tbH };
+  const grundA = g.length >= 3 ? polyArea(g) / 1e6 : m.site?.grund || null;
+  const husA = ob.w * ob.d / 1e6, udA = ud.reduce((s, u) => s + polyArea(u.pts) / 1e6, 0);
+  const tx = vb.x + pad * 0.5, ty = vb.y + vb.h - tbH + pad * 0.2, dk = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
+  const lines = [`${title} · 1:200`, project, m.site?.adresse || "", `Grund ${grundA ? dk(grundA, 0) + " m²" : "ukendt"} · bebygget ca. ${dk(husA + udA, 0)} m²${grundA ? ` · ${dk(((husA + udA) / grundA) * 100)} %` : ""}`,
+    dist.length ? `Mindste afstand til skel: ${dk(dist[0].d / 1000)} m (BR18: min. 2,5 m – ellers særlige krav til højde og facader)` : "Skel ukendt – hent huset via Ejendomsmappen", `Dato ${date.toLocaleDateString("da-DK")}`].filter(Boolean);
+  const tb = `<g font-family="Inter, Arial, sans-serif">${lines.map((t, i) => `<text x="${tx.toFixed(0)}" y="${(ty + fs * (1.3 + i * 1.35)).toFixed(0)}" font-size="${fs * (i ? 0.85 : 1.1)}" font-weight="${i ? 400 : 700}" fill="#222">${t.replace(/[<&>]/g, "")}</text>`).join("")}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" viewBox="${vb.x.toFixed(0)} ${vb.y.toFixed(0)} ${vb.w.toFixed(0)} ${vb.h.toFixed(0)}" width="${(vb.w / 200).toFixed(0)}mm" height="${(vb.h / 200).toFixed(0)}mm" font-family="Inter, Arial, sans-serif">
+    <defs><marker id="sa" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><circle cx="5" cy="5" r="3" fill="currentColor"/></marker></defs>
+    <rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="#fff"/>${parts.join("")}${north}${tb}</svg>`;
+}
