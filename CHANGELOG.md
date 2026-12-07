@@ -1,5 +1,14 @@
 # Changelog
 
+## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v148)
+
+- **Én menu til forsiden:** ▦ i topbjælken og "+ Tilføj kort" åbner nu den samme menu med to faner.
+- **På forsiden:** Alle dine kort med ikon og en tænd/sluk-knap. Du kan flytte dem op og ned med ↑↓, og dine egne kort kan redigeres og slettes (med Fortryd). Tælleren viser fx 8/9 kort vist. I bunden finder du Redigér forsiden, Symmetrisk/Fri, Fold og Nulstil.
+- **Tilføj nyt:** Ikon på alle kort, og kortene er grupperet under overskrifter (Fra nettet, Dine projekter …). Kategorierne har tal (fx "Fra nettet 9"), og kort, du allerede har, er mærket "✓ På forsiden". Søgningen tåler store bogstaver og flere ord og finder også på kategori. "Tilpas først" er blevet en lille ✎.
+- **Forslag med live-tal** står i en vandret række på telefonen, som du kan stryge igennem.
+- **På telefonen:** Menuen er et bundark, der fylder skærmen og har et greb øverst. Søgefeltet og kategorierne står fast, mens listen ruller. Tastaturet springer ikke op af sig selv.
+- 2 nye tests.
+
 ## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v147)
 
 - **Hold og træk i ét greb:** Hold fingeren (eller musen) på et kort i ½ sekund, så løftes det, og du trækker det direkte hen, hvor det skal stå – uden først at trykke Tilpas. Slipper du, står forsiden i redigering med ✓ Færdig.

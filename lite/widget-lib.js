@@ -936,3 +936,16 @@ export function builtinFor(subject) {
   if (/nyhed|vejr|elpris|strøm|github|repo|valuta|krypto|pollen|nedtælling|klokken|ur\b|helligdag/i.test(t)) return null;
   return BUILTIN_WORDS.find(([, re]) => re.test(t))?.[0] || null;
 }
+
+/** Kortbiblioteket som grupper til menuen "Tilføj kort". Søger i titel, beskrivelse og kategori.
+ *  items: [{k,t,d,c}] · onTypes: typer der allerede ligger på forsiden. Ren funktion. */
+export function catalogGroups(items, { cat = "all", q = "", onTypes = [] } = {}) {
+  const fold = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const hit = (x) => words.every((w) => fold(`${x.t} ${x.d} ${CATS[x.c] || ""} ${x.k}`).includes(w));
+  const list = items.filter((x) => (cat === "all" || x.c === cat) && hit(x)).map((x) => ({ ...x, on: onTypes.includes(x.k) }));
+  if (words.length || cat !== "all") return [{ c: cat, title: words.length ? `${list.length} ${list.length === 1 ? "kort" : "kort"} fundet` : CATS[cat], items: list }].filter((g) => g.items.length);
+  return Object.keys(CATS).map((c) => ({ c, title: CATS[c], items: list.filter((x) => x.c === c) })).filter((g) => g.items.length);
+}
+/** Antal kort pr. kategori (til fanerne). Ren funktion. */
+export const catCounts = (items) => items.reduce((a, x) => ((a[x.c] = (a[x.c] || 0) + 1), (a.all = (a.all || 0) + 1), a), {});

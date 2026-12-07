@@ -461,7 +461,7 @@ function wire(l) {
   wireResume();
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
   $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
-  $("#dashAdd").onclick = () => openCatalog(nav);
+  $("#dashAdd").onclick = () => openForside(nav);
   $("#cmdbar")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const inp = $("#cmdIn"), text = inp.value.trim();
@@ -473,7 +473,7 @@ function wire(l) {
     nav("chat");
     setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
   });
-  $("#dashAddTile")?.addEventListener("click", () => openCatalog(nav));
+  $("#dashAddTile")?.addEventListener("click", () => openForside(nav));
   $("#holoGo")?.addEventListener("click", openRoom);
   $("#dashDone")?.addEventListener("click", () => { editing = false; redraw(); });
   $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
@@ -483,7 +483,7 @@ function wire(l) {
   });
   if (!editing) wireLongPress();
   $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
-  $("#wlPick")?.addEventListener("click", () => openCatalog(nav));
+  $("#wlPick")?.addEventListener("click", () => openForside(nav));
   $("#wlNo")?.addEventListener("click", () => { state.settings.wlStarted = true; save("settings"); redraw(); });
   $$("[data-fold]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); l.collapsed = toggleIn(l.collapsed, b.dataset.fold); saveLayout(l); redraw(); }));
   if (!editing) return;
@@ -502,7 +502,7 @@ function wire(l) {
   $$("[data-hide]", host).forEach((b) => (b.onclick = () => { l.hidden = toggleIn(l.hidden, b.dataset.hide); saveLayout(l); redraw(); toast("Taget af – tilføj det igen fra menuen ▦ øverst"); }));
   $$("[data-dev]", host).forEach((b) => (b.onclick = () => { editDevice = b.dataset.dev === screenDevice() ? null : b.dataset.dev; redraw(); }));
   $$("[data-lmode]", host).forEach((b) => (b.onclick = () => setMode(l, b.dataset.lmode)));
-  $$("[data-addcard]", host).forEach((b) => (b.onclick = () => openCatalog(nav)));
+  $$("[data-addcard]", host).forEach((b) => (b.onclick = () => openForside(nav)));
   const grid = $("#dashGrid");
   $$("[data-grip]", host).forEach((h) => h.addEventListener("pointerdown", (e) => {
     if (e.button > 0 || e.target.closest("button")) return;
@@ -760,49 +760,36 @@ function fitFree(l) {
   grid.style.height = freeHeight(l.pos, heights, Object.keys(heights)) + "px";
 }
 
-// ---------------- Menuen ▦ i topbjælken: tilføj, fjern og arrangér hurtigt ----------------
-export function openDashMenu(anchor, go) {
-  const old = document.getElementById("dashMenu");
-  if (old) { old.remove(); return; }
-  const l = layout();
-  const m = document.createElement("div");
-  m.id = "dashMenu"; m.className = "dash-menu"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Tilpas forsiden");
-  m.innerHTML = `
-    <div class="dm-head"><b>Forsiden</b><span class="muted">${esc(DEVICES[curDevice()])}</span></div>
-    <div class="dm-list">${allKeys().map((k) => `<label class="dm-item"><input type="checkbox" data-show="${esc(k)}" ${l.hidden.includes(k) ? "" : "checked"}/> ${esc(titleOf(k))}</label>`).join("")}</div>
-    <div class="dm-sec">Nyt kort</div>
-    <div class="dm-new"><button type="button" class="btn sm" data-new="lib">Kortbibliotek – ${Object.keys(LIB).length + WIDGET_KINDS.length} typer</button>
-      <button type="button" class="chip" data-new="ai">Bed Jarvis i chatten…</button></div>
-    <div class="dm-sec">Placering</div>
-    <div class="segment"><button type="button" data-dm-mode="grid" class="${l.mode === "grid" ? "on" : ""}">Symmetrisk</button><button type="button" data-dm-mode="free" class="${l.mode === "free" ? "on" : ""}">Fri</button></div>
-    <div class="dm-actions">
-      <button type="button" class="btn sm" data-dm="edit">${editing ? "Færdig med at redigere" : "Redigér forsiden"}</button>
-      <button type="button" class="btn ghost sm" data-dm="fold">Fold alle sammen</button>
-      <button type="button" class="btn ghost sm" data-dm="unfold">Fold alle ud</button>
-      <button type="button" class="btn ghost sm" data-dm="reset">Nulstil denne skærm</button></div>`;
-  document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect();
-  m.style.top = r.bottom + 8 + "px"; m.style.right = Math.max(8, innerWidth - r.right) + "px";
-  const apply = (fn) => { const cur = layout(); fn(cur); saveLayout(cur); if (host?.isConnected) redraw(); else go("home"); };
-  m.querySelectorAll("[data-show]").forEach((c) => (c.onchange = () => apply((x) => { x.hidden = c.checked ? x.hidden.filter((k) => k !== c.dataset.show) : [...x.hidden, c.dataset.show]; })));
-  m.querySelectorAll("[data-dm-mode]").forEach((b) => (b.onclick = () => { m.remove(); go("home"); setTimeout(() => setMode(layout(), b.dataset.dmMode), 50); }));
-  m.querySelector('[data-dm="edit"]').onclick = () => { m.remove(); editing = !editing; host?.isConnected ? redraw() : go("home"); };
-  m.querySelector('[data-dm="fold"]').onclick = () => { m.remove(); apply((x) => { x.collapsed = [...allKeys()]; }); };
-  m.querySelector('[data-dm="unfold"]').onclick = () => { m.remove(); apply((x) => { x.collapsed = []; }); };
-  m.querySelector('[data-dm="reset"]').onclick = () => {
-    if (!confirm(`Nulstil forsiden på ${DEVICES[curDevice()]}?`)) return;
-    m.remove(); apply((x) => Object.assign(x, normalize(null, allKeys(), curDevice())));
+// ---------------- Menuen til forsiden: hvad der vises, rækkefølge, og nye kort ----------------
+/** Det menuen "På forsiden" skal bruge. Alt går gennem layoutet for den aktuelle bruger og skærm. */
+function dashManage(go) {
+  const refresh = () => (host?.isConnected ? redraw() : go("home"));
+  const apply = (fn) => { const cur = layout(); fn(cur); saveLayout(cur); refresh(); };
+  const subOf = (k) => { const cw = customOf(k); if (!cw) return "Fast kort"; return cw.kind === "lib" ? `Dit kort · ${LIB[cw.type]?.title || "kort"}` : "Dit kort"; };
+  return {
+    items() { const l = layout(); return l.order.filter((k) => allKeys().includes(k)).map((k) => { const cw = customOf(k);
+      return { key: k, title: titleOf(k), sub: subOf(k), shown: !l.hidden.includes(k), custom: !!cw, icon: cw ? (cw.kind === "lib" ? cw.type : cw.kind) : k }; }); },
+    toggle: (k, on) => { setCardShown(k, on); refresh(); },
+    move: (k, dir) => apply((x) => { x.order = moveWidget(x.order, k, dir); }),
+    edit: (k) => { const cw = customOf(k); if (cw) openConfig(cw, refresh); },
+    remove(k) {
+      const cw = customOf(k); if (!cw) return;
+      const all = state.settings.customWidgets || [], at = all.indexOf(cw);
+      state.settings.customWidgets = all.filter((x) => x !== cw); dropCache(cw.id); save("settings"); refresh();
+      snack(`“${cw.title}” er slettet`, [["Fortryd", () => { const a2 = [...(state.settings.customWidgets || [])]; a2.splice(at, 0, cw); state.settings.customWidgets = a2; save("settings"); refresh(); }]]);
+    },
+    mode: () => layout().mode,
+    setMode: (mode) => { go("home"); setTimeout(() => setMode(layout(), mode), 50); },
+    editDash: () => { editing = true; go("home"); if (host?.isConnected) redraw(); },
+    fold: () => apply((x) => { x.collapsed = [...allKeys()]; }),
+    unfold: () => apply((x) => { x.collapsed = []; }),
+    reset: () => apply((x) => Object.assign(x, normalize(null, allKeys(), curDevice()))),
   };
-  m.querySelectorAll("[data-new]").forEach((b) => (b.onclick = () => {
-    m.remove();
-    if (b.dataset.new === "ai") { go("chat"); setTimeout(() => { const i = $("#input"); if (i) { i.value = "Læg et kort på forsiden med "; i.focus(); } }, 80); return; }
-    openCatalog(go);
-  }));
-  setTimeout(() => {
-    const close = (e) => { if (!m.contains(e.target) && e.target !== anchor) { m.remove(); removeEventListener("pointerdown", close); } };
-    addEventListener("pointerdown", close);
-  }, 0);
 }
+/** Åbner menuen. tab "mine" = hvad der er på forsiden; "add" = kortbiblioteket. */
+export const openForside = (go, tab = "add") => openCatalog(go, { tab, manage: dashManage(go) });
+/** ▦ i topbjælken. */
+export function openDashMenu(anchor, go) { openForside(go, "mine"); }
 
 // ---------------- Den neurale kerne ----------------
 let hud = null, hudTick = 0;
