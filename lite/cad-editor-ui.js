@@ -75,7 +75,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
 
   const fit = () => {
     const m = get();
-    const b = m.walls?.length ? bounds(m) : { minX: 0, minY: 0, w: 10000, d: 8000 };
+    let b = m.walls?.length ? bounds(m) : { minX: 0, minY: 0, w: 10000, d: 8000 };
+    const extra = (m.site?.udhuse || []).flatMap((u) => u.pts);
+    if (extra.length && m.walls?.length) { const xs = [b.minX, b.minX + b.w, ...extra.map((p) => p[0])], ys = [b.minY, b.minY + b.d, ...extra.map((p) => p[1])]; b = { minX: Math.min(...xs), minY: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys) }; }
     const r = svg.getBoundingClientRect(), aspect = r.width && r.height ? r.height / r.width : 0.75;
     const pad = Math.max(b.w, b.d) * 0.18 + 800;
     let w = b.w + pad * 2, h = b.d + pad * 2;
@@ -111,6 +113,16 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   };
 
   // Massive vægflader mellem åbninger (forlænget ½ tykkelse i enderne, så hjørner lukkes)
+  // Grundens skel og udhuse (fra kort/luftfoto) – kun til orientering, kan ikke redigeres her
+  function siteSVG(m, s) {
+    const pts = (p) => p.map(([x, y]) => `${x},${-y}`).join(" ");
+    let out = m.site?.grundPts?.length > 2 ? `<polygon class="pe-grund" points="${pts(m.site.grundPts)}" stroke-width="${1.4 * s}" stroke-dasharray="${8 * s} ${5 * s}"/>` : "";
+    for (const u of m.site?.udhuse || []) {
+      const cx = u.pts.reduce((a, p) => a + p[0], 0) / u.pts.length, cy = u.pts.reduce((a, p) => a + p[1], 0) / u.pts.length;
+      out += `<polygon class="pe-udhus" points="${pts(u.pts)}" stroke-width="${1.6 * s}"/><text class="pe-udhus-t" x="${cx}" y="${-cy}" font-size="${11 * s}" text-anchor="middle">${String(u.type).replace(/[<&>]/g, "")}</text>`;
+    }
+    return out;
+  }
   function wallPolys(m) {
     const out = [];
     for (const [i, w] of (m.walls || []).entries()) {
@@ -218,7 +230,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${grid}
-      ${roomFill}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
+      ${siteSVG(m, s)}${roomFill}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
       ${dims}${secs}${labels}${hits}${opHits}${grips}${preview}${mark}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
