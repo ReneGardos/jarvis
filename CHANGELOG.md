@@ -1,5 +1,11 @@
 # Changelog
 
+## Hologram: tilbage til det skarpe, mørke look (app v147)
+
+- Standardudseendet er igen de skarpe, lysende linjer på mørk baggrund. Lys og skygge på fladerne er nu noget man slår til med "Dybde".
+- Projektorstråle, partikler, rumgulve og spejling er gjort meget svagere, og tågen ligger længere væk, så linjerne står klart.
+- Alle funktioner er bevaret: Adskil, Rum, Vip, mål på valgt væg og redigering.
+
 ## Egen AI-server i skyen – uden Terminal (app v146)
 
 Har du ikke en computer, der kan køre modellen? Nu kan en lejet server sætte sig selv op.
