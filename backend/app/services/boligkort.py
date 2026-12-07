@@ -1,0 +1,227 @@
+"""Boligkort: vælg et område på kortet → Jarvis gennemgår boligerne og finder de bedste købscases.
+
+Datakilder (alle lovlige):
+- Boliger til salg kommer fra brugerens EGEN browser (bogmærke/genvej/indsat tekst fra en søgeside) – serveren henter
+  aldrig boligportalerne.
+- Koordinater: OpenStreetMap (Nominatim/Photon) – med 1 opslag pr. sekund, som Nominatims regler kræver.
+- Lokalplan/byggeret: Plandata.dk for HVER bolig. Markedstal: Finans Danmark via Danmarks Statistik (kommune).
+- Naboernes handler: Datafordeleren, hvis adgangen er sat op.
+
+Rene funktioner (geometri, vurdering) testes uden net.
+"""
+from __future__ import annotations
+
+import asyncio
+import math
+import re
+
+MAX_LISTINGS = 40
+
+
+# ---------------- Geometri (rene funktioner) ----------------
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def point_in_polygon(lat: float, lon: float, poly: list[list[float]]) -> bool:
+    """Ray casting på [[lat, lon], …]. Ren funktion."""
+    inside, n = False, len(poly)
+    for i in range(n):
+        (y1, x1), (y2, x2) = poly[i], poly[(i + 1) % n]
+        if (y1 > lat) != (y2 > lat):
+            xin = x1 + (lat - y1) * (x2 - x1) / ((y2 - y1) or 1e-12)
+            if lon < xin:
+                inside = not inside
+    return inside
+
+
+def clean_area(a: dict | None) -> dict:
+    """Valider et område fra appen: polygon, cirkel eller navn. Ren funktion."""
+    a = a or {}
+    t = a.get("type")
+    if t == "polygon":
+        pts = [[float(p[0]), float(p[1])] for p in (a.get("punkter") or []) if isinstance(p, (list, tuple)) and len(p) == 2]
+        pts = [p for p in pts if 54 < p[0] < 58 and 7 < p[1] < 16][:200]
+        if len(pts) < 3:
+            raise ValueError("Et område skal have mindst 3 punkter i Danmark")
+        return {"type": "polygon", "punkter": pts, "navn": str(a.get("navn") or "Tegnet område")[:80]}
+    if t == "cirkel":
+        lat, lon = float(a.get("lat", 0)), float(a.get("lon", 0))
+        if not (54 < lat < 58 and 7 < lon < 16):
+            raise ValueError("Cirklens midte skal ligge i Danmark")
+        return {"type": "cirkel", "lat": lat, "lon": lon, "radius_m": max(200.0, min(float(a.get("radius_m") or 2000), 30000.0)),
+                "navn": str(a.get("navn") or "Område")[:80]}
+    navn = str(a.get("navn") or a.get("omraade") or "").strip()
+    if len(navn) < 2:
+        raise ValueError("Vælg et område på kortet eller skriv et postnummer/by")
+    return {"type": "navn", "navn": navn[:80], "radius_m": max(500.0, min(float(a.get("radius_m") or 3000), 30000.0))}
+
+
+def center(area: dict) -> tuple[float, float]:
+    if area["type"] == "polygon":
+        pts = area["punkter"]
+        return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+    return area["lat"], area["lon"]
+
+
+def inside(area: dict, lat: float, lon: float) -> bool:
+    if area["type"] == "polygon":
+        return point_in_polygon(lat, lon, area["punkter"])
+    return haversine_m(area["lat"], area["lon"], lat, lon) <= area["radius_m"]
+
+
+# ---------------- Vurdering af én bolig (ren funktion) ----------------
+RENO_M2 = {"A": 300, "B": 500, "C": 900, "D": 1800, "E": 2800, "F": 3600, "G": 4200}
+TILBYG_M2 = 25000          # kr/m² inkl. moms (samme sats som appens købscase)
+OMK_PCT = 0.06             # handel + salg (mægler, tinglysning, advokat, markedsføring) ca.
+
+
+def num(v) -> float:
+    if v is None:
+        return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = re.sub(r"[^\d,.-]", "", str(v))
+    if re.match(r"^\d{1,3}(\.\d{3})+(,\d+)?$", s):
+        s = s.replace(".", "").replace(",", ".")
+    else:
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def score_listing(x: dict, m2pris: float, rest_m2: float | None = None, maal_margin: float = 15) -> dict:
+    """Overslag: værdi nu, renovering, evt. tilbygning, fortjeneste, maks. bud og en score 0–100 med begrundelse."""
+    pris, m2 = num(x.get("pris")), num(x.get("boligareal"))
+    if not (pris > 0 and m2 > 0 and m2pris > 0):
+        return {"score": None, "mangler": [k for k, v in (("pris", pris), ("boligareal", m2), ("områdepris", m2pris)) if not v > 0]}
+    em = str(x.get("energimaerke") or "")[:1].upper()
+    aar = int(num(x.get("opfoert")))
+    reno = m2 * (RENO_M2.get(em, 1500) + (800 if 0 < aar < 1960 else 0))
+    vaerdi_nu = m2 * m2pris
+    rabat = 1 - pris / vaerdi_nu
+    tilbyg = min(40.0, max(0.0, rest_m2 or 0)) if (rest_m2 or 0) >= 15 else 0.0
+    # Tilbygning kun hvis den betaler sig (m²-pris > byggepris)
+    if tilbyg and m2pris < TILBYG_M2 * 1.05:
+        tilbyg = 0.0
+    salg = (m2 + tilbyg) * m2pris
+    omk = reno + tilbyg * TILBYG_M2 + (pris + salg) * OMK_PCT / 2
+    fortjeneste = salg - pris - omk
+    margin = fortjeneste / (pris + omk) * 100
+    # Højeste pris B hvor margin ≥ mål: B·(1+h) + C ≤ salg/(1+mål), h = halvdelen af handelsomk., C = øvrige udgifter
+    h = OMK_PCT / 2
+    maks_bud = (salg / (1 + maal_margin / 100) - (reno + tilbyg * TILBYG_M2 + salg * h)) / (1 + h)
+    pts = 50 + max(-30, min(30, margin * 1.4)) + max(-10, min(12, rabat * 60))
+    why = [f"{'under' if rabat > 0 else 'over'} områdets m²-pris ({abs(rabat) * 100:.0f} %)", f"margin ca. {margin:.0f} %"]
+    if tilbyg:
+        pts += 4; why.append(f"byggeret til ca. {tilbyg:.0f} m² mere")
+    dage = num(x.get("dage_til_salg"))
+    if dage >= 90:
+        pts += 4; why.append(f"{dage:.0f} dage til salg – plads til forhandling")
+    if num(x.get("prisfald")) > 0:
+        pts += 3; why.append("prisen er sat ned")
+    if em in ("E", "F", "G"):
+        why.append(f"energimærke {em}: renovering regnet med")
+    return {"score": round(max(0, min(100, pts))), "vaerdi_nu": round(vaerdi_nu), "rabat_pct": round(rabat * 100, 1), "renovering": round(reno),
+            "tilbyg_m2": round(tilbyg), "salgspris": round(salg), "fortjeneste": round(fortjeneste), "margin_pct": round(margin, 1),
+            "maks_bud": round(max(0, maks_bud) / 5000) * 5000, "hvorfor": why}
+
+
+def rank(items: list[dict]) -> list[dict]:
+    return sorted(items, key=lambda r: (r.get("vurdering", {}).get("score") is None, -(r.get("vurdering", {}).get("score") or 0)))
+
+
+# ---------------- Net ----------------
+async def reverse(lat: float, lon: float) -> dict:
+    from app.services import property as P
+    j = await P._get("https://nominatim.openstreetmap.org/reverse", {"lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "format": "jsonv2", "zoom": 14, "addressdetails": 1},
+                     ttl=30 * 86400, as_json=True)
+    ad = (j or {}).get("address") or {}
+    return {"kommune": (ad.get("municipality") or "").replace(" Kommune", ""), "postnr": ad.get("postcode", ""),
+            "by": ad.get("city") or ad.get("town") or ad.get("village") or ad.get("suburb") or ""}
+
+
+async def _geo_many(items: list[dict]) -> list[dict]:
+    """Nominatim tillader 1 opslag pr. sekund – derfor i rækkefølge (cache gør gentagelser gratis)."""
+    from app.services import property as P
+    out = []
+    for i, x in enumerate(items):
+        adr = str(x.get("adresse") or "").strip()
+        if not adr:
+            out.append(None)
+            continue
+        try:
+            out.append(await P.geocode(adr))
+        except Exception:  # noqa: BLE001
+            out.append(None)
+        if i < len(items) - 1:
+            await asyncio.sleep(1.05)
+    return out
+
+
+async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "hus", maal_margin: float = 15, max_pris: float = 0) -> dict:
+    from app.services import property as P
+    area = clean_area(area)
+    errs: list[str] = []
+    if area["type"] == "navn":
+        g = await P.geocode(area["navn"])
+        area.update(lat=g["lat"], lon=g["lon"])
+        area["navn"] = g.get("adresse") or area["navn"]
+        kom = g.get("kommune") or ""
+        if not kom:
+            try:
+                kom = (await reverse(g["lat"], g["lon"]))["kommune"]
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"kommune: {e}")
+        area["type"] = "cirkel"
+    else:
+        c = center(area)
+        try:
+            kom = (await reverse(*c))["kommune"]
+        except Exception as e:  # noqa: BLE001
+            kom = ""
+            errs.append(f"kommune: {e}")
+    kat = P.KAT.get((kategori or "hus").lower(), "1")
+    mk = None
+    if kom:
+        try:
+            mk = await P.market(kom, kat)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"markedstal: {e}")
+    m2pris = (mk or {}).get("m2_pris") or 0
+    items = [x for x in (listings or []) if isinstance(x, dict)][:MAX_LISTINGS]
+    geos = await _geo_many(items) if items else []
+    sem = asyncio.Semaphore(5)
+
+    async def enrich(x: dict, g: dict | None) -> dict | None:
+        if not g:
+            return {**x, "fejl": "adressen blev ikke fundet"}
+        if not inside(area, g["lat"], g["lon"]):
+            return None
+        if max_pris and num(x.get("pris")) > max_pris:
+            return None
+        rest = None
+        plan = None
+        async with sem:
+            try:
+                plan = await P.plan_at(g["lat"], g["lon"])
+            except Exception:  # noqa: BLE001
+                plan = {}
+        right = P.build_right(plan or {}, num(x.get("grund")) or None, num(x.get("boligareal")) or None, kat)
+        rest = right.get("rest_m2")
+        v = score_listing(x, m2pris, rest, maal_margin)
+        return {**x, "lat": g["lat"], "lon": g["lon"], "adresse_fundet": g.get("adresse"), "byggeret": right,
+                "lokalplan": ((plan or {}).get("lokalplan") or {}).get("nr"), "vurdering": v}
+
+    res = await asyncio.gather(*(enrich(x, g) for x, g in zip(items, geos)))
+    inner = [r for r in res if r is not None]
+    ranked = rank([r for r in inner if not r.get("fejl")])
+    return {"omraade": area, "kommune": kom, "marked": mk, "m2pris": m2pris, "boliger": ranked,
+            "ikke_fundet": [r.get("adresse") for r in inner if r.get("fejl")], "uden_for": sum(1 for r in res if r is None),
+            "fejl": errs, "kilde": "Plandata.dk, Finans Danmark/Danmarks Statistik, OpenStreetMap"}

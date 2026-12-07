@@ -3563,7 +3563,28 @@ body.doc-open { overflow: hidden; }
 .bl-mode { display: flex; width: 100%; margin-bottom: 10px; }
 .bl-mode button { flex: 1; }
 [data-blmode="mappe"] > :not(#blDossier):not(.bl-mode) { display: none !important; }
-[data-blmode="case"] > #blDossier { display: none !important; }
+[data-blmode="case"] > #blDossier, [data-blmode="case"] > #blKort, [data-blmode="mappe"] > #blKort { display: none !important; }
+[data-blmode="kort"] > :not(#blKort):not(.bl-mode) { display: none !important; }
+/* Boligkort */
+.bk-wrap { display: grid; gap: 10px; }
+.bk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bk-bar input:not([type=range]), .bk-bar select { flex: 1 1 180px; min-width: 0; }
+.bk-rad { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); flex: 1 1 160px; }
+.bk-rad input { flex: 1; min-width: 80px; } .bk-rad span { white-space: nowrap; min-width: 44px; }
+.bk-map { height: 300px; border-radius: var(--radius-sm, 10px); overflow: hidden; border: 1px solid var(--line); background: var(--panel2); margin: 8px 0; z-index: 0; }
+.bk-map-big { height: min(62vh, 560px); margin: 0; }
+.bk-tools { display: flex; flex-direction: column; gap: 4px; }
+.bk-tools button { font: 600 12px/1 inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.bk-pin span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font: 700 12px/1 system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.bk-pop { font-size: 13px; line-height: 1.45; } .bk-pop .btn { margin-top: 6px; }
+.bk-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.bk-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm, 10px); background: var(--panel); }
+.bk-score { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font: 700 16px/1 inherit; color: #fff; background: var(--sc); }
+.bk-body { min-width: 0; flex: 1; display: grid; gap: 4px; } .bk-body b { overflow-wrap: anywhere; }
+.bk-sub, .bk-why { font-size: 12.5px; color: var(--muted); }
+.bk-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.bk-body .btn { justify-self: start; margin-top: 2px; }
+.bk-in summary { cursor: pointer; font-weight: 600; padding: 6px 0; } .bk-in textarea { width: 100%; }
 .ej-recent { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
 .ej-recent button { flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 6px 11px; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
 /* 3D-print overhaling */

@@ -570,6 +570,8 @@ const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|html?|css|p
 
 // Andre sider kan sende et spørgsmål til chatten: dispatchEvent(new CustomEvent("jarvis:ask", { detail: "…" }))
 let askQueue = null;
+// Boligkort i chatten (også efter genindlæsning): hent kort-modulet, første gang et .bl-map dukker op
+if (typeof MutationObserver !== "undefined") { const mo = new MutationObserver(() => { if (document.querySelector(".bl-map[data-map]")) { mo.disconnect(); import("./bolig-kort.js").catch(() => {}); } }); mo.observe(document.documentElement, { childList: true, subtree: true }); }
 const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|estate\.dk|danbolig\.dk|realmaeglerne\.dk|kontantpris|udbudspris/i;
 addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
@@ -1498,7 +1500,14 @@ document.addEventListener("click", (e) => {
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
-  if (boligTxt) { history.replaceState(null, "", location.pathname); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Analysér denne bolig:\n${boligTxt.slice(0, 7000)}` })); }
+  if (boligTxt) { history.replaceState(null, "", location.pathname); const mange = (boligTxt.match(/\d{1,2}[.\s]\d{3}[.\s]\d{3}\s*kr/gi) || []).length >= 3;
+    if (mange) import("./bolig-kort.js").then((K) => {
+      // Søgeside med mange boliger: læs dem lokalt og send kun en kort besked (sparer AI-kvoten)
+      const list = K.parseListings(boligTxt), b = (state.settings.bolig ||= {});
+      b.boliger = list; b.pendingListText = list.length >= 2 ? "" : boligTxt.slice(0, 15000); save("settings");
+      dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Gennemgå ${list.length >= 2 ? `de ${list.length} boliger` : "boligerne"} fra søgesiden på kortet og find de bedste cases.` }));
+    });
+    else dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Analysér denne bolig:\n${boligTxt.slice(0, 7000)}` })); }
   else if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
   if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || "home"); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
   try { dropTempChats(); } catch {}
