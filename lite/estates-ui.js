@@ -56,6 +56,7 @@ function findHTML(e) {
       <p class="muted es-small">Jarvis leder selv – du vælger bagefter, hvad der lægges ind.</p>
       <div class="es-find-btns">
         <button type="button" class="es-tool" data-find="mail"><b>Søg i mail</b><small>Regninger, policer, acontoopkrævninger</small></button>
+        <button type="button" class="es-tool" data-find="bank"><b>Hent fra banken</b><small>Forbundet bank – faste betalinger det seneste år</small></button>
         <label class="es-tool"><b>Bankudtog (CSV)</b><small>Hent fra netbanken → Jarvis finder faste betalinger</small><input type="file" accept=".csv,text/csv" data-find-file hidden></label>
         <label class="es-tool"><b>PDF eller foto</b><small>Police, skattebillet, regning</small><input type="file" accept=".pdf,application/pdf,image/*,.txt" data-find-file multiple hidden></label>
         <button type="button" class="es-tool" data-find="eboks"><b>e-Boks</b><small>Via Jarvis på din Mac (Postboks)</small></button>
@@ -79,6 +80,7 @@ function loanFindHTML(e) {
       <div class="es-find-btns">
         <button type="button" class="es-tool" data-lfind="mail"><b>Søg i mail</b><small>Terminsopkrævning, årsopgørelse, realkredit</small></button>
         <label class="es-tool"><b>PDF eller foto</b><small>Låneoversigt, terminsopkrævning</small><input type="file" accept=".pdf,application/pdf,image/*,.txt" data-lfind-file multiple hidden></label>
+        <button type="button" class="es-tool" data-lfind="bank"><b>Hent fra banken</b><small>Ydelser til realkredit/bank fra din forbundne bank</small></button>
         <label class="es-tool"><b>Bankudtog (CSV)</b><small>Finder ydelserne til realkredit/bank</small><input type="file" accept=".csv,text/csv" data-lfind-file hidden></label>
         <button type="button" class="es-tool" data-lfind="eboks"><b>e-Boks</b><small>Via Jarvis på din Mac</small></button>
         <button type="button" class="es-tool" data-lfind="tekst"><b>Skriv eller indsæt</b><small>"Totalkredit F5, 1,18 mio, 3,5 % + 0,75 % bidrag"</small></button>
@@ -242,6 +244,12 @@ export function renderEstates(host) {
       if (k === "tekst") { const t = prompt("Skriv eller indsæt udgifterne (fx \"Forsikring 1.450 kr pr. kvartal, vand 400 kr/md\")"); if (!t) return;
         const items = FIND.extractFromText(t, "indtastet"); if (items.length) return setCands(items, "teksten");
         try { const { generate } = await import("./core.js"); setCands(await FIND.extractWithAI(t, generate, "indtastet"), "teksten (læst af AI'en)"); } catch (err) { toast(err.message); } return; }
+      if (k === "bank") {
+        const sm = b.querySelector("small"), was = sm.textContent; b.disabled = true; sm.textContent = "Henter posteringer…";
+        try { const { api } = await import("./account.js"); setCands(FIND.recurringFromTransactions(await FIND.bankTransactions({ api }), e), "banken (faste betalinger det seneste år)"); }
+        catch (err) { toast(err.message, 6000); b.disabled = false; sm.textContent = was; }
+        return;
+      }
       if (k === "mail") {
         b.disabled = true; b.querySelector("small").textContent = "Søger…";
         try { const { api } = await import("./account.js"); const { generate } = await import("./core.js");
@@ -278,6 +286,12 @@ export function renderEstates(host) {
         let items = FIND.extractLoans(t, "indtastet");
         if (!items.length) { try { const { generate } = await import("./core.js"); items = await FIND.extractLoansWithAI(t, generate, "indtastet"); } catch (err) { toast(err.message); } }
         return setL(items, "teksten"); }
+      if (k === "bank") {
+        const sm = b.querySelector("small"), was = sm.textContent; b.disabled = true; sm.textContent = "Henter posteringer…";
+        try { const { api } = await import("./account.js"); setL(FIND.loansFromTransactions(await FIND.bankTransactions({ api })), "banken (ydelser det seneste år – udfyld restgæld og rente)"); }
+        catch (err) { toast(err.message, 6000); b.disabled = false; sm.textContent = was; }
+        return;
+      }
       if (k === "mail") {
         b.disabled = true; b.querySelector("small").textContent = "Søger…";
         try { const { api } = await import("./account.js"); const { generate } = await import("./core.js"); setL(await FIND.loansFromMail(e, { api, generate }), "mailen"); }
