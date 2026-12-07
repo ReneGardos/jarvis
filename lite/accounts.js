@@ -11,16 +11,16 @@ const GOOGLE = ["gmail", "gcal", "gdrive", "gpeople"];
 export function groupAccounts(conns = []) {
   const out = new Map();
   for (const c of conns || []) {
-    const provider = GOOGLE.includes(c.kind) ? "google" : c.kind === "github" ? "github" : c.kind === "bank" ? "bank" : "other";
+    const provider = GOOGLE.includes(c.kind) ? "google" : c.kind === "github" ? "github" : c.kind === "bank" ? "bank" : c.kind === "imap" ? "mail" : "other";
     const key = provider === "google" ? `google:${c.account || c.id}` : `${provider}:${c.account || c.id}`;
     const g = out.get(key) || { key, provider, title: "", services: [], ids: [], status: "ok", error: "" };
-    g.title = provider === "google" ? (c.account || "Google-konto") : provider === "github" ? (c.account ? `GitHub – ${c.account}` : "GitHub") : c.name || c.kind;
-    g.services.push(provider === "other" ? (c.tools ? `${c.tools} værktøjer` : c.host || "") : provider === "bank" ? (c.detail || "Bank") : SERVICE_SHORT[c.kind] || c.kind);
+    g.title = provider === "google" || provider === "mail" ? (c.account || c.name || "Mail") : provider === "github" ? (c.account ? `GitHub – ${c.account}` : "GitHub") : c.name || c.kind;
+    g.services.push(provider === "other" ? (c.tools ? `${c.tools} værktøjer` : c.host || "") : provider === "bank" ? (c.detail || "Bank") : provider === "mail" ? `Mail${c.detail ? " · " + c.detail : ""}` : SERVICE_SHORT[c.kind] || c.kind);
     g.ids.push(c.id);
     if (c.status && c.status !== "ok") { g.status = "error"; g.error = c.error || "Forbindelsen virker ikke – log ind igen"; }
     out.set(key, g);
   }
-  const order = { google: 0, github: 1, bank: 2, other: 3 };
+  const order = { google: 0, mail: 1, github: 2, bank: 3, other: 4 };
   return [...out.values()].map((g) => ({ ...g, services: g.services.filter(Boolean) })).sort((a, b) => order[a.provider] - order[b.provider] || a.title.localeCompare(b.title, "da"));
 }
 
@@ -29,6 +29,7 @@ export function addButtons(catalog = [], { owner = false } = {}) {
   const by = Object.fromEntries((catalog || []).map((c) => [c.kind, c]));
   const out = [];
   if (by.google) out.push({ kind: "google", label: "Tilføj Google-konto", sub: "Gmail, Kalender, Drive og Kontakter med ét login", ready: !!by.google.ready, setup: !by.google.ready ? (owner ? "google" : "ask") : "" });
+  if ((catalog || []).length) out.push({ kind: "imap", label: "Tilføj anden mail", sub: "iCloud, Outlook, one.com … med adgangskode", ready: true, setup: "", form: "imap" });
   if (by.github) out.push({ kind: "github", label: "Log ind med GitHub", sub: "Issues, pull requests og kode", ready: !!by.github.ready, setup: !by.github.ready ? (owner ? "github" : "ask") : "" });
   if (by.bank) out.push({ kind: "bank", label: "Tilføj bank", sub: "Saldo og posteringer – du godkender med MitID", ready: !!by.bank.ready, setup: !by.bank.ready ? (owner ? "bank" : "ask") : "", go: "forbind" });
   return out;

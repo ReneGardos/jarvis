@@ -172,11 +172,15 @@ def result_text(res: dict) -> str:
     return txt
 
 
+# Konti der ikke er MCP-servere, men gemmes samme sted (krypteret pr. bruger)
+OTHER_KINDS = {"imap": {"name": "Mail", "icon": "mail", "group": "Konti"}}
+
+
 def public(conn: dict) -> dict:
-    """Det appen må se: aldrig tokens."""
-    c = CATALOG.get(conn.get("kind"), {})
+    """Det appen må se: aldrig tokens eller adgangskoder."""
+    c = CATALOG.get(conn.get("kind")) or OTHER_KINDS.get(conn.get("kind"), {})
     return {"id": conn["id"], "kind": conn.get("kind"), "name": conn.get("name") or c.get("name", ""), "icon": c.get("icon", "plus"),
-            "host": urlparse(conn.get("url") or "").hostname or ("Enable Banking" if conn.get("kind") == "bank" else ""),
+            "host": urlparse(conn.get("url") or "").hostname or ("Enable Banking" if conn.get("kind") == "bank" else (conn.get("auth") or {}).get("cfg", {}).get("imap_host", "") if conn.get("kind") == "imap" else ""),
             "tools": len(conn.get("tools") or []), "status": conn.get("status", "ok"), "error": conn.get("error", ""),
             "since": conn.get("since"), "detail": conn.get("detail", ""), "account": conn.get("account", "")}
 

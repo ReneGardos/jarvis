@@ -1,5 +1,17 @@
 # Changelog
 
+## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v160)
+
+- **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
+- **Kalender**-fanen: aftaler fra alle Google-kalendere og din iCloud/CalDAV-kalender samlet pr. dag. **Planlæg min dag** spørger Jarvis.
+- **Flere mailkonti:** Forbindelser → **Tilføj anden mail** (iCloud, Outlook/Hotmail, one.com, Simply eller anden udbyder). Login testes, før noget gemmes; adgangskoden gemmes krypteret. Outlook virker kun, hvis Microsoft tillader adgangskode-login på kontoen.
+- **Påmindelser (notifikationer på telefonen):** ca. 45 minutter før en aftale i en hvilken som helst af dine kalendere, og når en ubetalt regning forfalder i morgen, i dag eller er forfalden (én gang om dagen pr. regning). Morgenbriefen nævner nu dagens aftaler og regninger, der skal betales. Kræver at notifikationer er slået til på telefonen.
+- **Chatten** kan nu svare på "hvad skal jeg i dag?", "har jeg nye mails?" og "er jeg ledig i morgen?" ud fra alle konti.
+- **Status** bruger den samlede indbakke og kalender.
+
+Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
+
+
 ## Konti med ét login: Google, GitHub og flere konti ad gangen (app v159)
 
 Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:

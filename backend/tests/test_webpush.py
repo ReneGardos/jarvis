@@ -114,3 +114,24 @@ if os.environ.get("TEST_DATABASE_URL"):
                 await c.put("/api/push/prefs", json={"reminders": False, "brief": False}, headers=b)
                 assert (await c.get("/api/push/status", headers=b)).json()["reminders"] is False
         run(scenario())
+
+
+def test_bill_and_event_reminders_and_brief_with_agenda():
+    from datetime import timezone
+
+    from app.services.brief import bill_reminders, event_reminders
+    now = datetime(2026, 12, 8, 7, 0, tzinfo=timezone.utc)                # kl. 08.00 i Danmark
+    bills = [{"id": "a", "kreditor": "Ørsted", "beloeb": 1234.5, "forfald": "2026-12-09", "status": "ubetalt"},
+             {"id": "b", "kreditor": "TDC", "beloeb": 300, "forfald": "2026-12-08"},
+             {"id": "c", "forfald": "2026-12-20"}, {"id": "d", "forfald": "2026-12-08", "status": "betalt"}, {"id": "e", "forfald": "2026-12-01"}]
+    r = bill_reminders(bills, set(), now)
+    assert [x["id"] for x in r] == ["a", "b"]
+    assert r[0]["title"] == "Regning forfalder i morgen" and r[0]["body"] == "Ørsted – 1.234,50 kr. Betal i din bankapp."
+    assert bill_reminders(bills, {x["key"] for x in r}, now) == []                    # én gang pr. dag
+    assert len(bill_reminders(bills, {x["key"] for x in r}, now + timedelta(days=1))) == 2   # dagen efter igen (a i dag, b forfalden)
+    ev = [{"id": "1", "title": "Tandlæge", "start": "2026-12-08T08:30:00+01:00", "location": "Vejle", "account": "rene@gmail.com", "source": "g"},
+          {"id": "2", "title": "Senere", "start": "2026-12-08T12:00:00+01:00"}, {"title": "Fødselsdag", "start": "2026-12-08", "all_day": True}]
+    e = event_reminders(ev, set(), now)
+    assert [x["title"] for x in e] == ["Om 30 min: Tandlæge"] and e[0]["body"] == "Kl. 08.30 · Vejle · rene@gmail.com"
+    assert event_reminders(ev, {e[0]["key"]}, now) == []
+    assert brief_text([], [], [], now, events=ev, bills=bills) == "3 aftaler i dag – første kl. 08.30 Tandlæge og 2 regninger skal betales."

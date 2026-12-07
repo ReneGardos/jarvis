@@ -161,6 +161,42 @@ async def start(body: StartIn, request: Request, user: User = Depends(current_us
             raise HTTPException(400, str(e)) from e
 
 
+class ImapIn(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+    password: str = Field(min_length=4, max_length=200)
+    provider: str = Field(default="custom", max_length=20)
+    imap_host: str = Field(default="", max_length=200)
+    smtp_host: str = Field(default="", max_length=200)
+    username: str = Field(default="", max_length=200)
+
+
+@router.post("/imap")
+async def add_imap(body: ImapIn, user: User = Depends(current_user)):
+    """Ekstra mailkonto med adgangskode (iCloud, Outlook, one.com …). Login testes, før noget gemmes."""
+    from app.services import mail as M
+    p = M.PRESETS.get(body.provider)
+    if not p:
+        raise HTTPException(400, "Ukendt udbyder")
+    imap_host, imap_port = (body.imap_host, 993) if body.provider == "custom" else p["imap"]
+    smtp_host, smtp_port = (body.smtp_host, 587) if body.provider == "custom" else p["smtp"]
+    email = body.email.strip().lower()
+    try:
+        cfg = {"imap_host": M.check_host(imap_host), "imap_port": imap_port, "smtp_host": M.check_host(smtp_host) if smtp_host else "",
+               "smtp_port": smtp_port, "username": (body.username or email).strip(),
+               "password": body.password.replace(" ", "") if body.provider in ("gmail", "icloud") else body.password, "email": email}
+        await M.test_login(cfg)
+    except M.MailError as e:
+        raise HTTPException(400, str(e)) from None
+    async with system_session(SessionLocal) as db:
+        if len(await C.load(db, user.id)) >= C.MAX_CONNS:
+            raise HTTPException(400, f"Højst {C.MAX_CONNS} forbindelser")
+        conn = {"id": C.new_id("imap"), "kind": "imap", "name": f"Mail – {email}"[:60], "account": email, "auth": {"type": "imap", "cfg": cfg},
+                "tools": [], "since": int(time.time()), "status": "ok", "detail": p["label"]}
+        await C.replace_account(db, user.id, conn)
+        await audit(db, "user", "connect.add", "imap", user_id=user.id)
+    return C.public(conn)
+
+
 @router.get("/banks")
 async def banks():
     async with system_session(SessionLocal) as db:
@@ -242,6 +278,15 @@ async def refresh(conn_id: str, user: User = Depends(current_user)):
         if not conn:
             raise HTTPException(404, "Findes ikke")
         if conn.get("kind") == "bank":
+            return C.public(conn)
+        if conn.get("kind") == "imap":
+            from app.services import mail as M
+            try:
+                await M.test_login((conn.get("auth") or {}).get("cfg") or {})
+                conn["status"], conn["error"] = "ok", ""
+            except Exception as e:  # noqa: BLE001
+                conn["status"], conn["error"] = "error", (str(e) or type(e).__name__)[:200]
+            await C.upsert(db, user.id, conn)
             return C.public(conn)
         try:
             conn["tools"] = (await C.mcp(conn["url"], await C.fresh_token(db, user.id, conn), "tools/list")).get("tools") or []

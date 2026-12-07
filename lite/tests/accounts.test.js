@@ -21,7 +21,7 @@ test("flere konti af samme slags samles pr. konto", () => {
 test("knapperne viser, om ejeren skal slå tjenesten til", () => {
   const cat = [{ kind: "google", ready: false }, { kind: "github", ready: true }, { kind: "bank", ready: false }];
   const own = addButtons(cat, { owner: true }), usr = addButtons(cat, { owner: false });
-  assert.deepEqual(own.map((b) => [b.kind, b.ready, b.setup]), [["google", false, "google"], ["github", true, ""], ["bank", false, "bank"]]);
+  assert.deepEqual(own.map((b) => [b.kind, b.ready, b.setup]), [["google", false, "google"], ["imap", true, ""], ["github", true, ""], ["bank", false, "bank"]]);
   assert.equal(usr[0].setup, "ask"); assert.deepEqual(addButtons([]), []);
 });
 test("besked efter login", () => {
@@ -34,4 +34,9 @@ test("besked efter login", () => {
 });
 test("accountsLine til chatten springer fejlramte konti over", () => {
   assert.equal(accountsLine(conns), "rene@gmail.com (Gmail, Kalender); GitHub – ReneGardos; Bank – Nordea; Notion");
+});
+
+test("ekstra mailkonti (iCloud, Outlook …) vises som egne konti", () => {
+  const g = groupAccounts([{ id: "imap-1", kind: "imap", account: "rene@icloud.com", detail: "iCloud", status: "ok" }, { id: "gmail-1", kind: "gmail", account: "rene@gmail.com", status: "ok" }]);
+  assert.deepEqual(g.map((x) => [x.provider, x.title, x.services.join()]), [["google", "rene@gmail.com", "Gmail"], ["mail", "rene@icloud.com", "Mail · iCloud"]]);
 });

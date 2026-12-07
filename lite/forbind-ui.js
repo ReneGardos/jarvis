@@ -480,9 +480,11 @@ export async function renderStatus(mount, { go }) {
   draw(acc.isConnected() ? { connected: true, list: null } : null, [], cachedProgress());
   if (!acc.isConnected()) return;
   const safe = (p) => p.then((x) => x, () => null);
+  // Alle konti: den samlede indbakke og kalender (falder tilbage til hovedkontoen/CalDAV på en ældre server)
   const [m, ev] = await Promise.all([
-    safe(acc.mail.account().then((a) => (a.connected ? acc.mail.inbox("", false).then((list) => ({ connected: true, list })) : { connected: false }))),
-    safe(acc.api("/api/calendar/events?days=2")),
+    safe(acc.api("/api/hub/inbox?limit=30").then((h) => ({ connected: (h.accounts || []).length > 0, list: h.messages || [] }),
+      () => acc.mail.account().then((a) => (a.connected ? acc.mail.inbox("", false).then((list) => ({ connected: true, list })) : { connected: false })))),
+    safe(acc.api("/api/hub/agenda?days=2").then((h) => h.events || [], () => acc.api("/api/calendar/events?days=2"))),
   ]);
   if (mount.querySelector(":scope > .st-page")) draw(m || { connected: false }, ev || [], cachedProgress());   // brugeren kan være gået videre
   gatherCtx().catch(() => {});

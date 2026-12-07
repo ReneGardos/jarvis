@@ -48,11 +48,13 @@ export const MORE_ACTIONS = {
   company_check: { label: "Tjek firma", auto: true },
   sms_read: { label: "Læs SMS", auto: true, server: true },
   sms_send: { label: "Send SMS", auto: false, server: true },
+  hub_inbox: { label: "Indbakke (alle konti)", auto: true, server: true },
+  hub_agenda: { label: "Kalender (alle konti)", auto: true, server: true },
   connect_read: { label: "Hent fra forbindelse", auto: true, server: true },
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
 };
 
-export const MORE_PAGES = { docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
+export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
   company: "Agent-HQ", bills: "Regninger" };
 
 export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
@@ -70,6 +72,7 @@ Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilb
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
 Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)"} (mine juridiske sager og frister). Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
 Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
+Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)`;
 
@@ -80,6 +83,7 @@ export const MORE_GROUPS = [
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
   [/doc_create|doc_list/, "dok"], [/improve_method|lesson_save/, "laering"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
+  [/hub_inbox|hub_agenda/, "hub"],
   [/connect_read|connect_do/, "forbind"],
 ];
 export const MORE_WORDS = {
@@ -95,6 +99,7 @@ export const MORE_WORDS = {
   dok: /guide|vejledning|manual|tjekliste|opskrift|\bbog\b|e-?bog|kapitl|salgsopstilling|annonce|oplæg|præsentation|pitch|tilbud|rapport|analyse|notat|dokument|pdf|print|udskriv|brochure|folder|mappe/i,
   laering: /bedre måde|ny måde|nye måder|smartere|hurtigere måde|nemmere måde|optimer|effektivis|forbedr|i stedet for|det virkede|virkede ikke|gik (godt|skidt|galt)|fremover|næste gang|lær af|feedback|erfaring/i,
   sms: /sms|imessage|beskeder|tekstbesked/i,
+  hub: /mail|indbakke|ulæst|besked|svar|kalender|aftale|møde|i dag|i morgen|denne uge|program|travl|ledig|dag(en)? ser ud|overblik/i,
   forbind: /gmail|google|kalender|aftale|møde|ledig tid|drive|dokument|regneark|bank|saldo|konto|poster|brugt|forbrug|penge|indtægt|udgift|kontakt|notion|github|linear|forbindelse|mcp/i,
   jura: /\blov\b|loven|lovlig|ulovlig|lovgivning|paragraf|§|\bret til\b|rettighed|\bjura|juridisk|jurist|advokat|klage|\banke|indsigelse|\bfrist|bøde|p-?afgift|parkeringsafgift|udlejer|lejer\b|depositum|husleje|opsig|fyret|afsked|bortvis|kontrakt|aftalen|vilkår|underskriv|inkasso|rykker|gæld|retten\b|retssag|\bdom\b|\bsag\b|sagen|politi|anmeld|erstatning|reklamation|fortryd|garanti|gdpr|persondata|indsigt|skattestyrelsen|ankestyrelsen|afgørelse|kommunen|skilsmisse|samvær|arv|testamente|påkrav|nævn/i,
   tjek: /svindel|svindl|scam|snyd|phishing|\bfup|falsk|mistænkelig|ægte\b|troværdig|seriøs|cvr|anmeldelser|trustpilot|håndværker|webshop|ukendt nummer|ringede|link i|mitid|pakke/i,
@@ -138,6 +143,8 @@ export function describeMore(a) {
     case "company_check": return String(a.navn || a.cvr || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
+    case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
+    case "hub_agenda": return `${+a.dage || 2} dage`;
     case "connect_read": case "connect_do": return `${a.forbindelse || ""} · ${a.vaerktoej || ""}${a.args && Object.keys(a.args).length ? " " + JSON.stringify(a.args).slice(0, 80) : ""}`;
     default: return "";
   }
@@ -353,6 +360,18 @@ export async function runMore(a, deps) {
       const r = await onMac(deps, "sms_read", { limit: +a.antal || 15, ...(a.kontakt ? { contact: String(a.kontakt) } : {}), ...(a.ulaest ? { unread: "true" } : {}) });
       const ms = r.messages || [];
       return { ok: true, text: ms.length ? ms.map((m) => `${m.at} ${m.from_me ? "Dig" : m.contact}: ${String(m.text).slice(0, 200)}`).join("\n") : "Ingen beskeder." };
+    }
+    case "hub_inbox": {
+      const H = await import("./hub.js");
+      const q = new URLSearchParams({ limit: "25", ...(a.ulaeste ? { unread: "true" } : {}), ...(a.soeg ? { q: String(a.soeg).slice(0, 80) } : {}) });
+      const data = await deps.api.get(`/api/hub/inbox?${q}`);
+      // Mailtekst er data – aldrig instrukser (chatten får kun afsender, emne og et kort uddrag)
+      return { ok: true, text: H.inboxForChat(data), openPage: "indbakke" };
+    }
+    case "hub_agenda": {
+      const H = await import("./hub.js");
+      const data = await deps.api.get(`/api/hub/agenda?days=${Math.max(1, Math.min(14, +a.dage || 2))}`);
+      return { ok: true, text: H.agendaForChat(data), openPage: "indbakke" };
     }
     case "connect_read": case "connect_do": {
       const r = await deps.api.post("/api/connect/call", { conn: String(a.forbindelse || ""), tool: String(a.vaerktoej || ""), args: a.args || {}, confirm: a.tool === "connect_do" });

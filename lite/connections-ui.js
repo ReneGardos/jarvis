@@ -5,6 +5,7 @@ import { connectionRows } from "./connections.js";
 import { githubStatus, startGithubConnect } from "./github-connect.js";
 import { api, platform } from "./account.js";
 import { accountReturn, addButtons, groupAccounts } from "./accounts.js";
+import { MAIL_PROVIDERS } from "./hub.js";
 
 let waitingGh = false;
 let lastGh = null;
@@ -100,7 +101,7 @@ export function wireVersion(root) {
 
 
 // ---------- Konti: Google, GitHub, bank … med ét login (flere konti af samme slags er fint) ----------
-const ICON = { google: "G", github: "GH", bank: "kr", other: "＋" };
+const ICON = { google: "G", github: "GH", bank: "kr", mail: "@", imap: "@", other: "＋" };
 let acctNote = "";
 
 function accountsHTML({ conns, catalog, owner, redirect }) {
@@ -113,9 +114,19 @@ function accountsHTML({ conns, catalog, owner, redirect }) {
         <div class="conn-body"><b>${esc(g.title)}</b><small class="muted">${esc(g.status === "error" ? g.error : g.services.join(" · "))}</small></div>
         <button class="btn ghost sm" type="button" data-acct-del="${esc(g.ids.join(","))}" data-acct-name="${esc(g.title)}">Fjern</button></div>`).join("")}</div>` : ""}
     <div class="acct-add">${adds.map((a) => `<button class="btn acct-btn" type="button" data-acct-add="${a.kind}" ${a.go ? `data-acct-go="${a.go}"` : ""} ${a.ready ? "" : "data-acct-setup=\"" + a.setup + "\""}>
-        <span class="acct-ic acct-${a.kind === "google" ? "google" : a.kind === "github" ? "github" : "bank"}" aria-hidden="true">${ICON[a.kind] || "＋"}</span>
+        <span class="acct-ic acct-${a.kind === "google" ? "google" : a.kind === "github" ? "github" : a.kind === "imap" ? "mail" : "bank"}" aria-hidden="true">${ICON[a.kind] || "＋"}</span>
         <span><b>${esc(a.label)}</b><small>${esc(a.ready ? a.sub : a.setup === "ask" ? "Ejeren af Jarvis skal slå det til først" : "Skal slås til én gang – tryk for at se hvordan")}</small></span></button>`).join("")}
       <button class="btn ghost sm" type="button" data-acct-more>Flere tjenester (Notion, egen server …)</button></div>
+    <form class="acct-imap" id="acctImap" hidden autocomplete="off">
+      <h4>Tilføj anden mailkonto</h4>
+      <label>Udbyder<select id="imProv">${MAIL_PROVIDERS.map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("")}</select></label>
+      <p class="muted acct-help" id="imHelp"></p>
+      <label>Mailadresse<input id="imMail" type="email" inputmode="email" autocapitalize="off" spellcheck="false" required/></label>
+      <label>Adgangskode<input id="imPass" type="password" autocomplete="new-password" required/></label>
+      <label id="imHostL" hidden>IMAP-server<input id="imHost" placeholder="imap.dinudbyder.dk" autocapitalize="off" spellcheck="false"/></label>
+      <div class="row"><button class="btn sm" type="submit">Forbind</button><button class="btn ghost sm" type="button" id="imCancel">Annullér</button></div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">Jarvis tjekker, at login virker, før noget gemmes. Adgangskoden gemmes krypteret på din Jarvis-server og vises aldrig igen.</p>
+    </form>
     ${setup && owner ? `<details class="acct-setup" id="acctGoogleSetup"><summary>Slå Google-login til (kun første gang, ca. 5 minutter)</summary>
       <ol>
         <li>Åbn <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Cloud → Google Auth Platform</a>, opret et projekt, og udfyld appens navn. Vælg <b>External</b>, og tilføj dig selv (og andre brugere) som testbrugere.</li>
@@ -152,6 +163,7 @@ async function wireAccounts(slot, { go, owner }) {
     if (setup === "github") return toast("Tryk først \"Forbind GitHub\" herunder – så kan du logge ind med ét tryk bagefter", 7000);
     if (setup === "ask") return toast("Ejeren af Jarvis skal slå denne tjeneste til først", 6000);
     if (setup === "bank" || b.dataset.acctGo) return go(b.dataset.acctGo || "forbind");
+    if (kind === "imap") { const f = box.querySelector("#acctImap"); f.hidden = false; showHelp(); f.scrollIntoView({ behavior: "smooth", block: "center" }); box.querySelector("#imMail").focus(); return; }
     b.disabled = true;
     try {
       const r = await api("/api/connect/start", { method: "POST", body: { kind } });
@@ -166,6 +178,27 @@ async function wireAccounts(slot, { go, owner }) {
     acctNote = ""; toast("Fjernet"); redraw();
   }));
   const more = box.querySelector("[data-acct-more]"); if (more) more.onclick = () => go("forbind");
+  // Anden mailkonto (adgangskode)
+  const form = box.querySelector("#acctImap");
+  const prov = box.querySelector("#imProv");
+  const showHelp = () => {
+    const p = MAIL_PROVIDERS.find((x) => x.id === prov.value) || MAIL_PROVIDERS[0];
+    box.querySelector("#imHelp").innerHTML = esc(p.help) + (p.url ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">Åbn</a>` : "");
+    box.querySelector("#imHostL").hidden = p.id !== "custom";
+  };
+  if (form) {
+    prov.onchange = showHelp;
+    box.querySelector("#imCancel").onclick = () => { form.hidden = true; };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector("[type=submit]"); btn.disabled = true; btn.textContent = "Tjekker login…";
+      try {
+        const c = await api("/api/connect/imap", { method: "POST", body: { email: box.querySelector("#imMail").value.trim(), password: box.querySelector("#imPass").value,
+          provider: prov.value, imap_host: box.querySelector("#imHost").value.trim() } });
+        toast(`${c.account || "Mailen"} er forbundet – den står nu i din samlede indbakke`, 5000); redraw();
+      } catch (err) { toast(err.message || "Login mislykkedes", 9000); btn.disabled = false; btn.textContent = "Forbind"; }
+    };
+  }
   const copy = box.querySelector("[data-acct-copy]");
   if (copy) copy.onclick = async () => { const i = box.querySelector("#acctRedirect"); try { await navigator.clipboard.writeText(i.value); toast("Kopieret"); } catch { i.select(); } };
   const gsave = box.querySelector("[data-acct-gsave]");
