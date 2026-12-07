@@ -1,5 +1,13 @@
 # Changelog
 
+## Telefonen først: Kom i gang, Status og hele samtaler (app v137)
+
+- **Kom i gang (første start på telefonen, og Menu → Dig → Kom i gang):** syv trin med fremdrift – Dig, E-mail, Digital Post og e-Boks, Bank og regninger, Kalender, SMS og beskeder, iPhone. Man kan springe over og komme tilbage; forsiden viser et kort med "Næste: …", indtil alt er forbundet.
+- **Find mig:** navn + firma/CVR + adresse slås op i CVR og Danmarks Adresseregister. Man fjerner det, der ikke er en selv, og kun det bekræftede gemmes i profilen. CPR og MitID bruges aldrig.
+- **Mail** forbindes inde i guiden (samme formular som Mail-siden). **Digital Post:** besked på mail (anbefalet) – Jarvis genkender mails fra Digital Post, e-Boks og mit.dk – eller Postboks på Mac'en (test-knap) eller del selv. **Bank:** regninger fra mail/e-Boks nu; kontoudtog som fil; direkte PSD2-forbindelse kræver en aftale med en godkendt udbyder. **Kalender:** viser dagens og morgendagens aftaler, når iCloud/Google er sat op på serveren. **iPhone:** hjemmeskærm, notifikationer, genveje.
+- **Status (Menu → Dig → Status):** ét overblik – aftaler i dag, opgaver, ulæste mails, ny Digital Post, ubetalte og forfaldne regninger – samlet i én sætning øverst og "Jarvis, giv mig overblikket" til chatten.
+- **Svar → Hele samtalen:** indsæt en hel samtale (eller en WhatsApp-eksport som .txt), vælg hvem der er dig, og få resumé, hvad der mangler svar på, stemning og tre svar i din stil. Med Jarvis til Mac hentes samtalen direkte fra Beskeder. Dine egne beskeder i samtalen bruges som stil-eksempler. En delt tekst med flere afsendere åbner automatisk samtale-visningen.
+- Nye moduler `forbind.js` (rene funktioner, 13 tests) og `forbind-ui.js`; browsertest `forbind_ui.py` (telefon + computer) i CI.
 ## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v136)
 
 Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:

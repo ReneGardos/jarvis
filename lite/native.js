@@ -5,7 +5,7 @@ export const native = () => (typeof window !== "undefined" && window.jarvisNativ
 export const isNative = () => !!native();
 
 /** Sider som Siri/widget må åbne (jarvis://open/<side>). Alt andet ender på forsiden. */
-export const OPENABLE = new Set(["home", "chat", "voice", "tasks", "meeting", "agents", "shortcuts", "know", "account", "reply", "routines", "improve", "computer", "mail", "pages"]);
+export const OPENABLE = new Set(["home", "chat", "voice", "tasks", "meeting", "agents", "shortcuts", "know", "account", "reply", "routines", "improve", "computer", "mail", "pages", "forbind", "status"]);
 
 /** Ikke-fuldførte opgaver med frist i fremtiden → det iOS skal planlægge som lokale påmindelser. Ren funktion. */
 export function reminderPayload(tasks, now = Date.now()) {
