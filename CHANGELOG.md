@@ -1,6 +1,6 @@
 # Changelog
 
-## Ét tryk = log ind på tjenestens egen side = forbundet (Google, Outlook, GitHub, Notion, Slack, Dropbox)
+## Ét tryk = log ind på tjenestens egen side = forbundet (Google, Outlook, GitHub, Notion, Slack, Dropbox) (app v168)
 
 - **Tilføj Google-konto / Tilføj Outlook / Log ind med GitHub:** tryk, log ind på Googles, Microsofts eller GitHubs egen side, og så er der forbindelse. Ingen Google Cloud-opsætning, ingen koder at kopiere. Google-kontoen viser først Gmail-samtykke og derefter Kalender-samtykke.
 - Forbindelserne kommer straks med i **Indbakke**, **Kalender**, **Status**, påmindelserne og chatten. Outlook giver både mail og kalender.
@@ -12,7 +12,7 @@
 Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kalender → indbakke og kalender, en andens konto kan ikke bindes til dig, sletning) og i browseren. **Ikke afprøvet mod den rigtige Composio, Google eller Microsoft.**
 
 
-## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v164)
+## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v168)
 
 - **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
 - **Kalender**-fanen: aftaler fra alle Google-kalendere og din iCloud/CalDAV-kalender samlet pr. dag. **Planlæg min dag** spørger Jarvis.
@@ -23,7 +23,7 @@ Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kale
 
 Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
 
-## Konti med ét login: Google, GitHub og flere konti ad gangen (app v164)
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v168)
 
 Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
 
@@ -37,6 +37,29 @@ Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Ko
 - Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
 
 Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
+
+## Adresser i chatten virker bedre (app v167)
+
+- "Find plantegning over Danmarksgade 31 i Ikast og byg huset" starter nu byggesagen (også uden postnummer og med "i <by>").
+- Når en AI-model skriver en handling som rå tekst (`{"tool": …}`), udføres den nu i stedet for at blive vist i chatten.
+
+## Tilvalg på huset og flere tegneværktøjer (app v166)
+
+- **Tilvalg i Design:** solceller (kWp), ovenlysvinduer, skorsten/brændeovn, terrasse, overdækket terrasse, carport, varmepumpe og ladestander – med ét tryk. De vises i 3D (solceller og ovenlys på den sydvendte tagflade), som omrids i planen og med pris.
+- **Plan:** nye værktøjer Trim (TR), Hjørne/fillet (FI), faste mållinjer (DIM – kommer med på tegningsarket, DC sletter dem) og Areal (AA) til at måle et areal ved at trykke hjørnerne af.
+
+## Design-fanen: design huset med ét tryk (app v164)
+
+- **Ny fane "Design"** (erstatter Konstruktion) med en levende facade øverst, U-værdier, pris og advarsler.
+- **Stilpakker:** murermestervilla, funkis, nordisk træhus, bæredygtigt, sommerhus, moderne tegl og landhus med stråtag – sætter tag, facade, vinduer, døre, opbygning og isolering på én gang.
+- **Tag:** fladt, ensidigt, saddel og valm med hældning og udhæng; 11 tagdækninger (tegl, beton, fibercement, skifer, zink, stål, strå, tagpap, sedum, solceller) med tjek af hældning.
+- **Facade og vægge:** 16 facader (tegl i 5 farver, puds, vandskuret, træ lodret/vandret/brændt, fibercement, zink, corten, skifer); nye vægtyper (betonsandwich, CLT/massivtræ) og indervægge.
+- **Isolering:** 8 materialer (mineraluld, stenuld, glasuld 32, EPS, PIR, træfiber, papiruld, hamp) med λ og CO₂; tykkelse pr. bygningsdel – U-værdien følger med.
+- **Vinduer og døre:** 9 vinduestyper (1/2/3-fag, dannebrog, sprosser, tophængt, fast, gulv-til-loft, vinduesbånd), ramme, farve og glas; 6 dørtyper. Typen kan også sættes pr. vindue/dør i planen.
+- **Gulv:** også terrændæk med gulvvarme og klinker.
+- Facadetegninger og 3D viser de valgte materialer, farver, sprosser og poster.
+- **Plan (BricsCAD-kommandoer):** Parallel (O), Kopiér (CO), Række (AR 4x600), Drej (RO), Spejl (MI), Del i to (BR), Saml (J) og Forlæng (EX) – i egenskabspanelet og på kommandolinjen.
+- Appen tjekker nu for ny version, hver gang den kommer frem igen.
 
 ## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
 

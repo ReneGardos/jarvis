@@ -5,6 +5,7 @@
 #   ./install.sh --browser  – også AI-styret browser (browser-use 1.0.8 + Chromium; kræver Python 3.11+)
 #   ./install.sh --messages – også SMS/iMessage via Beskeder (læs og svar). Kræver "Fuld diskadgang".
 #   ./install.sh --roest    – Røst: naturlig dansk menneskestemme på Mac'en (gratis, ~2–3 GB; kræver Python 3.10–3.12)
+#   ./install.sh --full     – ALT til fuld styring: skærm, mus/tastatur, autopilot, Terminal, SMS (bruges af get.sh)
 #   ./install.sh --uninstall
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -76,6 +77,18 @@ print(f"     ✓ Røst virker ({secs:.1f} s). Hør prøven:  afplay {config.HOME
 print("     Vælg 'Røst' under Tale → Jarvis' stemme i appen. Vil du have din egen stemme: sæt roest_voice i ~/.jarvis-mac/config.json")
 PY
   afplay "$HOME_DIR/roest-test.wav" 2>/dev/null || true
+fi
+
+if [ "${1:-}" = "--full" ]; then
+  "$VENV/bin/python" - <<'PY2'
+from jarvis_mac import config
+c = config.load()
+c.update(autopilot=True, allow_shell=True, autonomy="full", messages=True)
+config.save(c)
+print("     Fuld styring er slået til: Jarvis kan se skærmen, klikke, skrive, bruge din browser og Terminal.")
+print("     Farlige kommandoer (sudo, sletning af filer/diske) spørger altid her på Mac'en først.")
+print("     Betalinger, overførsler og MitID-godkendelser gør Jarvis aldrig – dem tager du selv.")
+PY2
 fi
 
 if [ "${1:-}" = "--messages" ]; then

@@ -15,7 +15,7 @@ import { connectCtx, describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PA
 export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
 /** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
-export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "company_hire", "agent_task",
+export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "mac_do", "company_hire", "agent_task",
   "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_read", "mac"]);
 const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
@@ -187,12 +187,28 @@ export function controlHelpFor(text = "", recent = []) {
   return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 
+/** Rå JSON-objekter med "tool" i en tekst (uden kodeblok). Ren funktion. */
+export function bareToolJSON(text) {
+  const t = String(text || ""), out = [];
+  for (const m of t.matchAll(/\{\s*"tool"\s*:/g)) {
+    let depth = 0, inStr = false, esc2 = false;
+    for (let i = m.index; i < t.length; i++) {
+      const c = t[i];
+      if (inStr) { if (esc2) esc2 = false; else if (c === "\\") esc2 = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true; else if (c === "{") depth++; else if (c === "}") { if (--depth === 0) { out.push(t.slice(m.index, i + 1)); break; } }
+    }
+  }
+  return out;
+}
+
 /** Finder handlinger i et svar (kun kendte værktøjer). Ren funktion. */
 export function parseControl(text) {
   const out = [];
   for (const m of String(text || "").matchAll(/```json\s*(\{[\s\S]*?\})\s*```/g)) {
     try { const o = JSON.parse(m[1]); if (o && ACTIONS[o.tool]) out.push(o); } catch {}
   }
+  // Nogle modeller skriver handlingen uden ```json – find også rå {"tool": …}-objekter
+  if (!out.length) for (const raw of bareToolJSON(text)) { try { const o = JSON.parse(raw); if (o && ACTIONS[o.tool]) out.push(o); } catch {} }
   return out;
 }
 

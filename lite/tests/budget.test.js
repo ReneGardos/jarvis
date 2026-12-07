@@ -61,3 +61,9 @@ test("spørgsmål om dagen, mail og kalender får værktøjerne med (samlet indb
   const { needsActions } = await import("../budget.js");
   for (const t of ["Hvad skal jeg i dag?", "hvad står der i min indbakke", "er jeg ledig i morgen eftermiddag", "giv mig et overblik over dagen", "påmind mig om tandlægen"]) assert.ok(needsActions(t), t);
 });
+
+test("7.0 fuld styring: Mac-ord får værktøjerne med", () => {
+  for (const t of ["log ind på e-Boks og hent min post", "åbn Terminal på min mac", "udfyld formularen på siden", "brug browseren"]) {
+    assert.equal(needsActions(t), true, t);
+  }
+});

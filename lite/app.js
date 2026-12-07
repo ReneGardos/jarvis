@@ -1684,7 +1684,12 @@ document.addEventListener("click", (e) => {
   try {
     if ("serviceWorker" in navigator && !PREVIEW) {
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register("sw.js").then((reg) => { try { reg.update()?.catch?.(() => {}); } catch {} }).catch(() => {});
+      navigator.serviceWorker.register("sw.js").then((reg) => {
+        try { reg.update()?.catch?.(() => {}); } catch {}
+        // Tjek for ny version hver gang appen kommer frem igen (en installeret app på telefonen genstarter sjældent)
+        let lastCheck = Date.now();
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); try { reg.update()?.catch?.(() => {}); } catch {} } });
+      }).catch(() => {});
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
@@ -1705,7 +1710,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|forbindelser|chat|agents|apps|company|forbind|status|indbakke)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|forbindelser|computer|chat|agents|apps|company|forbind|status|indbakke)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();

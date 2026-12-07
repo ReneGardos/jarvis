@@ -52,6 +52,7 @@ export const MORE_ACTIONS = {
   hub_agenda: { label: "Kalender (alle konti)", auto: true, server: true },
   connect_read: { label: "Hent fra forbindelse", auto: true, server: true },
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
+  mac_do: { label: "Mac'en gør det", auto: false, server: true },
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
@@ -74,7 +75,8 @@ Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at s
 Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
-SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)`;
+SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
+Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.`;
 
 export const MORE_GROUPS = [
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
@@ -84,7 +86,7 @@ export const MORE_GROUPS = [
   [/doc_create|doc_list/, "dok"], [/improve_method|lesson_save/, "laering"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
   [/hub_inbox|hub_agenda/, "hub"],
-  [/connect_read|connect_do/, "forbind"],
+  [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"],
 ];
 export const MORE_WORDS = {
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
@@ -100,6 +102,7 @@ export const MORE_WORDS = {
   laering: /bedre måde|ny måde|nye måder|smartere|hurtigere måde|nemmere måde|optimer|effektivis|forbedr|i stedet for|det virkede|virkede ikke|gik (godt|skidt|galt)|fremover|næste gang|lær af|feedback|erfaring/i,
   sms: /sms|imessage|beskeder|tekstbesked/i,
   hub: /mail|indbakke|ulæst|besked|svar|kalender|aftale|møde|i dag|i morgen|denne uge|program|travl|ledig|dag(en)? ser ud|overblik/i,
+  mac: /\bmac\b|mac'en|computer|terminal|browser|hjemmeside|log (ind|på)|udfyld|formular|klik|e-?boks|digital post|mit\.dk|skærm|fuldautomatisk|for mig på/i,
   forbind: /gmail|google|kalender|aftale|møde|ledig tid|drive|dokument|regneark|bank|saldo|konto|poster|brugt|forbrug|penge|indtægt|udgift|kontakt|notion|github|linear|forbindelse|mcp/i,
   jura: /\blov\b|loven|lovlig|ulovlig|lovgivning|paragraf|§|\bret til\b|rettighed|\bjura|juridisk|jurist|advokat|klage|\banke|indsigelse|\bfrist|bøde|p-?afgift|parkeringsafgift|udlejer|lejer\b|depositum|husleje|opsig|fyret|afsked|bortvis|kontrakt|aftalen|vilkår|underskriv|inkasso|rykker|gæld|retten\b|retssag|\bdom\b|\bsag\b|sagen|politi|anmeld|erstatning|reklamation|fortryd|garanti|gdpr|persondata|indsigt|skattestyrelsen|ankestyrelsen|afgørelse|kommunen|skilsmisse|samvær|arv|testamente|påkrav|nævn/i,
   tjek: /svindel|svindl|scam|snyd|phishing|\bfup|falsk|mistænkelig|ægte\b|troværdig|seriøs|cvr|anmeldelser|trustpilot|håndværker|webshop|ukendt nummer|ringede|link i|mitid|pakke/i,
@@ -145,6 +148,7 @@ export function describeMore(a) {
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
+    case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
     case "connect_read": case "connect_do": return `${a.forbindelse || ""} · ${a.vaerktoej || ""}${a.args && Object.keys(a.args).length ? " " + JSON.stringify(a.args).slice(0, 80) : ""}`;
     default: return "";
   }
@@ -169,6 +173,16 @@ async function onMac(deps, action, args) {
   const r = await deps.api.devices.run(d.id, action, args);
   if (r.status !== "done") throw new Error(r.error || `Mac'en svarede: ${r.status}`);
   return r.result || {};
+}
+
+/** Start en lang opgave på Mac'en uden at vente (autopiloten kan tage minutter). */
+async function onMacStart(deps, action, args) {
+  const devs = (await deps.api.devices.list()).filter((d) => d.status === "active");
+  const d = devs.find((x) => x.online) || devs[0];
+  if (!d) throw new Error("Ingen Mac er forbundet – Mere → Computer → Forbind en Mac (én kommando)");
+  if (!d.online) throw new Error(`${d.name} er offline – tænd den (Jarvis til Mac starter selv)`);
+  await deps.api.devices.run(d.id, action, args, false);
+  return d;
 }
 
 async function customByName(deps, q) {
@@ -351,8 +365,20 @@ export async function runMore(a, deps) {
       b.status = "betalt"; b.paidAt = Date.now(); save("bills");
       return { ok: true, text: `${b.kreditor} (${kr(b.beloeb)}) er markeret som betalt` };
     }
+    case "mac_do": {
+      const opgave = String(a.opgave || a.task || "").trim();
+      if (opgave.length < 4) return { ok: false, text: "Hvad skal Mac'en gøre?" };
+      const r = await onMacStart(deps, "computer_task", { task: opgave, ...(String(a.start || "").startsWith("https://") ? { start_url: String(a.start) } : {}) });
+      return { ok: true, text: `${r.name} er i gang: ${opgave.slice(0, 120)}\nDu får besked på telefonen (og på Mac'en), når den er færdig – eller hvis du skal godkende noget i MitID. Resultatet står under Computer.`, openPage: "computer" };
+    }
     case "eboks_check": {
-      const r = await onMac(deps, "eboks_list", { days: +a.dage || 14, ...(a.q ? { query: String(a.q) } : {}) });
+      let r;
+      try { r = await onMac(deps, "eboks_list", { days: +a.dage || 14, ...(a.q ? { query: String(a.q) } : {}) }); }
+      catch (e) {
+        if (!/e-Boks-mappe/i.test(e.message)) throw e;
+        const s = await onMacStart(deps, "eboks_fetch", { days: +a.dage || 30 });
+        return { ok: true, text: `Jeg logger ind på e-Boks i browseren på ${s.name}. Godkend i MitID-appen, når telefonen beder om det – så henter jeg dine breve. Resultatet står under Computer.`, openPage: "computer" };
+      }
       const L = r.letters || [];
       return { ok: true, text: L.length ? `${L.length} brev(e) i e-Boks:\n${L.map((l) => `• ${l.date} ${l.folder}/${l.file}: ${String(l.text).replace(/\s+/g, " ").slice(0, 140)}`).join("\n")}` : "Ingen nye breve i e-Boks-mappen." };
     }
