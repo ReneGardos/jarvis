@@ -1,5 +1,12 @@
 # Changelog
 
+## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v170)
+
+- **Outlook / Microsoft direkte:** log ind hos Microsoft → mail og kalender hentes direkte fra Microsoft Graph med din egen adgang (fornyes automatisk). Ingen mellemmand.
+- **Egne apps først:** når ejeren har sat Google-, Microsoft- eller GitHub-login op, bruges det altid. Composio er kun et valgfrit alternativ.
+- **Nemmere opsætning (én gang, kun ejeren):** Google – vælg den hentede JSON-fil, så udfyldes og gemmes resten. Microsoft – trin-for-trin med kopiérbar omdirigerings-adresse. GitHub – ét tryk opretter Jarvis' egen GitHub-app automatisk.
+- **Ikke testet mod de rigtige tjenester endnu** – kun mod simulerede Google/Microsoft/GitHub.
+
 ## Ét tryk = log ind på tjenestens egen side = forbundet (Google, Outlook, GitHub, Notion, Slack, Dropbox) (app v168)
 
 - **Tilføj Google-konto / Tilføj Outlook / Log ind med GitHub:** tryk, log ind på Googles, Microsofts eller GitHubs egen side, og så er der forbindelse. Ingen Google Cloud-opsætning, ingen koder at kopiere. Google-kontoen viser først Gmail-samtykke og derefter Kalender-samtykke.
@@ -37,6 +44,23 @@ Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Ko
 - Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
 
 Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
+## Lead-maskinen: find kunder, score dem og skriv korte udkast (app v169)
+
+- **Find kunder:** "find 6 tømrere i Viborg" søger, slår firmaerne op i CVR og giver hver en score 0-10 med begrundelse.
+- **Udkast under 75 ord** i din egen skrivestil – uden opdigtede fakta. Opfølgning efter 5 dage uden svar.
+- **Du sender selv:** ét firma ad gangen, kun efter Udfør og et ja. Ingen masseudsendelse.
+- **Reklamebeskyttede firmaer** (CVR) markeres og kan ikke få en mail fra Jarvis.
+- Overblik: nye, udkast, sendt, svar, møder og svarprocent.
+
+## Trader-pakken: scan, tidsmaskine, risiko, kursalarmer og papirhandel (app v168)
+
+- **Scan** overvågningslisten for udbrud over 20-dages toppen og oversolgte papirer – med forslag til stop og mål.
+- **Tidsmaskinen:** afspiller en handel 10.000 gange ud fra papirets egne dagsudsving og viser, hvor tit den rammer mål, stop eller ingen af delene.
+- **Risiko:** hvor mange stk. du højst kan købe, når du vil risikere fx 1 % af kontoen (loft på 25 % i én position).
+- **Kursalarmer** (tjekkes, når du beder om scan eller "tjek alarmer") og **papirkonto** med 100.000 i legepenge.
+- Jarvis lægger aldrig rigtige ordrer. Alt regnes på enheden ud fra dagskurser. Ikke rådgivning.
+
+
 
 ## Adresser i chatten virker bedre (app v167)
 
