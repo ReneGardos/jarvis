@@ -243,6 +243,11 @@ export function parseCommand(input, { start = null, dir = [1, 0] } = {}) {
   if ((mm = t.match(/^(?:mi|mirror|spejl)(?:\s+(x|y))?$/))) return { kind: "edit", op: "mirror", axis: mm[1] || "x" };
   if ((mm = t.match(/^(?:br|break|del)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "edit", op: "break", d: num(mm[1]) };
   if (["j", "join", "saml"].includes(t)) return { kind: "edit", op: "join" };
+  if (["tr", "trim", "skær"].includes(t)) return { kind: "tool", tool: "trim" };
+  if (["fi", "fillet", "hjørne", "hj"].includes(t)) return { kind: "tool", tool: "fillet" };
+  if (["dim", "md", "mållinje", "dli"].includes(t)) return { kind: "tool", tool: "dim" };
+  if (["aa", "area", "areal"].includes(t)) return { kind: "tool", tool: "area" };
+  if (["dimclear", "slet mål", "dc"].includes(t)) return { kind: "dimclear" };
   if ((mm = t.match(/^(?:ex|extend|forlæng)(?:\s+(1|2))?$/))) return { kind: "edit", op: "extend", end: mm[1] ? +mm[1] : 2 };
   if ((mm = t.match(/^(?:ar|array|række)\s+(\d+)\s*[x×*,;]\s*(-?\d+(?:[.,]\d+)?)$/))) return { kind: "edit", op: "array", count: +mm[1], d: num(mm[2]) };
   if ((mm = t.match(/^(?:l|længde|len)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "set", key: "len", value: num(mm[1]) };
@@ -433,4 +438,64 @@ export function arrayWall(m, i, count, d) {
   const g = wallGeom(m.walls[i]); let n = m;
   for (let k = 1; k <= count; k++) n = copyWall(n, i, g.nx * d * k, g.ny * d * k);
   return n;
+}
+
+/** Skæringspunkt mellem to uendelige linjer gennem vægge a og b (null hvis parallelle). t = parameter på a (0..1 = inde i a). */
+export function lineHit(a, b) {
+  const dx = a.x2 - a.x1, dy = a.y2 - a.y1, ex = b.x2 - b.x1, ey = b.y2 - b.y1, den = dx * ey - dy * ex;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((b.x1 - a.x1) * ey - (b.y1 - a.y1) * ex) / den, u = ((b.x1 - a.x1) * dy - (b.y1 - a.y1) * dx) / den;
+  return { x: r3(a.x1 + dx * t), y: r3(a.y1 + dy * t), t, u };
+}
+
+/** TRIM: skær væggens ende (end 1|2) tilbage til den nærmeste væg, den krydser. */
+export function trimWall(m, i, end = 2) {
+  const w = m.walls?.[i]; if (!w) throw new Error("Væggen findes ikke");
+  const cuts = [];
+  (m.walls || []).forEach((v, k) => { if (k === i) return; const h = lineHit(w, v); if (h && h.t > 0.001 && h.t < 0.999 && h.u >= -1e-6 && h.u <= 1 + 1e-6) cuts.push(h); });
+  if (!cuts.length) throw new Error("Væggen krydser ingen anden væg – intet at skære til");
+  const h = end === 2 ? cuts.reduce((p, q) => (q.t > p.t ? q : p)) : cuts.reduce((p, q) => (q.t < p.t ? q : p));
+  const n = clone(m), g = wallGeom(w), cutLen = end === 2 ? g.len * h.t : g.len * (1 - h.t);
+  if (end === 2) Object.assign(n.walls[i], { x2: h.x, y2: h.y }); else Object.assign(n.walls[i], { x1: h.x, y1: h.y });
+  const shift = end === 1 ? g.len * h.t : 0;
+  n.walls[i].openings = (w.openings || []).map((o) => ({ ...clone(o), pos: r3(o.pos - shift) })).filter((o) => o.pos - o.width / 2 >= 0 && o.pos + o.width / 2 <= cutLen);
+  if (cutLen < MIN_WALL) throw new Error("Væggen ville blive for kort");
+  return n;
+}
+
+/** FILLET (radius 0): lad to vægge mødes i et skarpt hjørne – den nærmeste ende af hver forlænges/afkortes til skæringen. */
+export function filletWalls(m, i, k) {
+  const a = m.walls?.[i], b = m.walls?.[k]; if (!a || !b || i === k) throw new Error("Vælg to forskellige vægge");
+  const h = lineHit(a, b); if (!h) throw new Error("Væggene er parallelle");
+  const n = clone(m);
+  for (const [idx, w] of [[i, a], [k, b]]) {
+    const d1 = Math.hypot(w.x1 - h.x, w.y1 - h.y), d2 = Math.hypot(w.x2 - h.x, w.y2 - h.y);
+    if (d1 < d2) { const g = wallGeom(w), shift = (h.x - w.x1) * g.ux + (h.y - w.y1) * g.uy; Object.assign(n.walls[idx], { x1: h.x, y1: h.y }); n.walls[idx].openings = (w.openings || []).map((o) => ({ ...clone(o), pos: r3(o.pos - shift) })); }
+    else Object.assign(n.walls[idx], { x2: h.x, y2: h.y });
+    if (wallGeom(n.walls[idx]).len < MIN_WALL) throw new Error("En af væggene ville blive for kort");
+  }
+  return fixOpenings(n);
+}
+
+/** Faste mållinjer (DIM): gemmes i m.dims og vises i planen og på tegningsarket. */
+export function addDim(m, a, b, off = 600) {
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 10) throw new Error("Målet er for kort");
+  const n = clone(m); n.dims = [...(n.dims || []), { a: [r3(a[0]), r3(a[1])], b: [r3(b[0]), r3(b[1])], off }];
+  return n;
+}
+export function removeDims(m) { const n = clone(m); n.dims = []; return n; }
+
+/** Geometri for en mållinje: forskudte endepunkter, hjælpelinjer og tekstplacering. */
+export function dimLine({ a, b, off = 600 }) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+  const A = [a[0] + nx * off, a[1] + ny * off], B = [b[0] + nx * off, b[1] + ny * off];
+  return { A, B, ext: [[a, [A[0] + nx * 120, A[1] + ny * 120]], [b, [B[0] + nx * 120, B[1] + ny * 120]]], mid: [(A[0] + B[0]) / 2 + nx * 140, (A[1] + B[1]) / 2 + ny * 140], len: Math.round(L), ang: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI };
+}
+
+/** Areal (m²) og omkreds (m) af en polygon i mm. */
+export function polyAreaM2(pts) {
+  if (!pts || pts.length < 3) return { area: 0, perim: 0 };
+  let s = 0, p = 0;
+  for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[(k + 1) % pts.length]; s += a[0] * b[1] - b[0] * a[1]; p += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  return { area: Math.round(Math.abs(s) / 2 / 1e4) / 100, perim: Math.round(p / 10) / 100 };
 }

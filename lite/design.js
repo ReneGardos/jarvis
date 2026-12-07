@@ -178,6 +178,7 @@ export function designCost(m, q) {
   const winKr = Math.round((q.windowArea || 0) * 4200 * fr.kr * gl.kr * (1 + (w.cols * w.rows - 1) * 0.06));
   const doorKr = Math.round((q.doors || 0) * ({ massiv: 14000, glas: 16000, terrasse: 15000, fransk: 24000, skyde: 38000, garage: 22000 }[d.door] || 16000) * fr.kr);
   const rows = [
+    ...addonCost(m),
     { post: `Facade: ${fac.navn}`, mængde: q.extWallArea, enhed: "m²", beløb: Math.round(q.extWallArea * fac.kr) },
     { post: `Tag: ${cov.navn}`, mængde: q.roofArea, enhed: "m²", beløb: Math.round(q.roofArea * cov.kr) },
     { post: `Vinduer: ${w.navn}, ${fr.navn}, ${gl.navn}`, mængde: q.windowArea, enhed: "m²", beløb: winKr },
@@ -228,6 +229,62 @@ export function windowPanes(style, x, z0, w, h, fr = 70, bar = 50) {
   for (let c = 0; c < cols; c++) {
     let zt = z0 + h - fr;
     for (const rh of rowsH) { out.push({ x: x + fr + c * (cw + bar), z: zt - rh, w: cw, h: rh }); zt -= rh + bar; }
+  }
+  return out;
+}
+
+// ---------------- Tilvalg: det man kan sætte på huset ----------------
+/** Katalog. kr = vejledende pris (ekskl. moms) pr. enhed; unit beskriver enheden. */
+export const ADDONS = {
+  solceller: { navn: "Solceller", ikon: "☀", unit: "kWp", def: 6, min: 2, max: 15, kr: 11000, tekst: "Paneler på den sydvendte tagflade (ca. 5 m² pr. kWp)" },
+  ovenlys: { navn: "Ovenlysvinduer", ikon: "◫", unit: "stk", def: 2, min: 1, max: 8, kr: 14000, tekst: "Tagvinduer 78×118 cm i tagfladen" },
+  skorsten: { navn: "Skorsten / brændeovn", ikon: "▮", unit: "stk", def: 1, min: 1, max: 1, kr: 38000, tekst: "Stålskorsten gennem taget + brændeovn" },
+  terrasse: { navn: "Terrasse (træ)", ikon: "▭", unit: "m²", def: 24, min: 6, max: 80, kr: 1600, tekst: "Hævet trædæk langs sydfacaden" },
+  overdaekning: { navn: "Overdækket terrasse", ikon: "⌂", unit: "m²", def: 15, min: 6, max: 40, kr: 4500, tekst: "Glastag på stolper over terrassen" },
+  carport: { navn: "Carport", ikon: "🚗", unit: "stk", def: 1, min: 1, max: 2, kr: 65000, tekst: "Enkelt carport 3,3 × 6 m med fladt tag" },
+  varmepumpe: { navn: "Luft/vand-varmepumpe", ikon: "❄", unit: "stk", def: 1, min: 1, max: 1, kr: 95000, tekst: "Udedel ved gavlen" },
+  ladestander: { navn: "Ladestander", ikon: "⚡", unit: "stk", def: 1, min: 1, max: 2, kr: 12000, tekst: "11 kW ved carport/indkørsel" },
+};
+export const addonsOf = (m) => (m?.addons || []).filter((a) => ADDONS[a.type]);
+export function toggleAddon(m, type) {
+  const has = addonsOf(m).some((a) => a.type === type);
+  return { ...m, addons: has ? addonsOf(m).filter((a) => a.type !== type) : [...addonsOf(m), { type, n: ADDONS[type].def }] };
+}
+export function setAddon(m, type, n) {
+  const c = ADDONS[type]; n = Math.max(c.min, Math.min(c.max, Math.round(n)));
+  return { ...m, addons: addonsOf(m).map((a) => (a.type === type ? { ...a, n } : a)) };
+}
+export function addonCost(m) {
+  return addonsOf(m).map((a) => ({ post: `${ADDONS[a.type].navn}`, mængde: a.n, enhed: ADDONS[a.type].unit, beløb: Math.round(a.n * ADDONS[a.type].kr) }));
+}
+
+/**
+ * Placering af tilvalg i 3D (mm, z op): roof-objekter ligger på den tagflade, der vender mest mod syd.
+ * b = bounds(m) (ydervæggenes centerlinjer), t = halv vægtykkelse. Returnerer liste af { kind, x, y, z, w, d, h, tilt, axis }.
+ */
+export function addonPlacements(m, b, t = 200) {
+  const out = [], H = m.wallHeight || 2600, r = m.roof || { type: "flat" }, flat = !r.type || r.type === "flat";
+  const tan = Math.tan(((flat ? 0 : r.pitch ?? 30) * Math.PI) / 180), ridgeX = r.ridgeAxis === "x" || (!r.ridgeAxis && b.w >= b.d);
+  const roofT = flat ? 420 : 320 / Math.cos(Math.atan(tan)) + 120;
+  // punkt på tagfladen: s = 0..1 langs tagfoden, f = 0..1 fra tagfod mod kip
+  const on = (s, f) => {
+    if (flat) return { x: b.minX + b.w * s, y: b.minY + b.d * (0.15 + 0.7 * f), z: H + roofT, tilt: 0, axis: "x" };
+    if (ridgeX) { const run = (r.type === "mono" ? b.d : b.d / 2) + t; return { x: b.minX + b.w * s, y: b.minY - t + run * f, z: H + tan * run * f + roofT, tilt: Math.atan(tan), axis: "x" }; }
+    const run = (r.type === "mono" ? b.w : b.w / 2) + t; return { x: b.minX - t + run * f, y: b.minY + b.d * s, z: H + tan * run * f + roofT, tilt: Math.atan(tan), axis: "y" };
+  };
+  const sky = addonsOf(m).some((a) => a.type === "ovenlys");
+  for (const a of addonsOf(m)) {
+    if (a.type === "solceller") {
+      const area = a.n * 5, pw = 1050, ph = 1750, nPan = Math.ceil(area / ((pw * ph) / 1e6)), along = ridgeX ? b.w : b.d, per = Math.max(1, Math.floor((along * 0.85) / (pw + 20)));
+      for (let k = 0; k < nPan; k++) { const c = k % per, row = Math.floor(k / per); if (row > (sky ? 1 : 2)) break; const p = on(0.075 + ((c + 0.5) * (pw + 20)) / along, sky ? 0.56 + row * 0.27 : 0.18 + row * 0.27); out.push({ kind: "pv", ...p, w: pw, d: ph, h: 40 }); }
+    }
+    if (a.type === "ovenlys") for (let k = 0; k < a.n; k++) { const p = on((k + 1) / (a.n + 1), 0.27); out.push({ kind: "skylight", ...p, w: 780, d: 1180, h: 90 }); }
+    if (a.type === "skorsten") { const p = on(0.7, 0.85); out.push({ kind: "chimney", x: p.x, y: p.y, z: 0, w: 320, d: 320, h: p.z + 1200, tilt: 0, axis: "x" }); }
+    if (a.type === "terrasse") { const w = Math.min(b.w + 2 * t, Math.max(3000, Math.sqrt(a.n) * 1600)), d = (a.n * 1e6) / w; out.push({ kind: "deck", x: b.minX - t + w / 2, y: b.minY - t - d / 2, z: 0, w, d, h: 160, tilt: 0, axis: "x" }); }
+    if (a.type === "overdaekning") { const w = Math.min(b.w + 2 * t, Math.max(3000, Math.sqrt(a.n) * 1700)), d = (a.n * 1e6) / w; out.push({ kind: "canopy", x: b.maxX + t - w / 2, y: b.minY - t - d / 2, z: H - 150, w, d, h: 120, tilt: 0, axis: "x" }); }
+    if (a.type === "carport") for (let k = 0; k < a.n; k++) out.push({ kind: "carport", x: b.maxX + t + 2400 + 1650 + k * 3300, y: b.minY + 3000, z: 0, w: 3300, d: 6000, h: 2400, tilt: 0, axis: "x" });
+    if (a.type === "varmepumpe") out.push({ kind: "box", x: b.minX - t - 450, y: b.minY + b.d * 0.3, z: 0, w: 450, d: 1000, h: 900, color: "#dfe3e6", tilt: 0, axis: "x" });
+    if (a.type === "ladestander") out.push({ kind: "box", x: b.maxX + t + 400, y: b.minY + 600, z: 0, w: 200, d: 200, h: 1300, color: "#2d3238", tilt: 0, axis: "x" });
   }
   return out;
 }

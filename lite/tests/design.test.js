@@ -55,3 +55,19 @@ test("BricsCAD-ændringer: offset, drej, spejl, del, saml, forlæng og række", 
   assert.deepEqual(E.parseCommand("ar 4x600"), { kind: "edit", op: "array", count: 4, d: 600 });
   assert.equal(E.parseCommand("o 300").op, "offset"); assert.equal(E.parseCommand("mi y").axis, "y"); assert.equal(E.parseCommand("j").op, "join");
 });
+
+test("trim, hjørne, mållinjer, areal og tilvalg", () => {
+  const m = { walls: [{ x1: 0, y1: 0, x2: 5000, y2: 0, thickness: 300, type: "ext", openings: [] }, { x1: 4000, y1: -1000, x2: 4000, y2: 3000, thickness: 300, type: "ext", openings: [] }] };
+  assert.equal(E.trimWall(m, 0, 2).walls[0].x2, 4000);
+  const f = E.filletWalls({ walls: [{ x1: 0, y1: 0, x2: 3000, y2: 0, type: "ext", thickness: 300, openings: [] }, { x1: 4000, y1: 500, x2: 4000, y2: 3000, type: "ext", thickness: 300, openings: [] }] }, 0, 1);
+  assert.equal(f.walls[0].x2, 4000); assert.equal(f.walls[1].y1, 0);
+  const d = E.addDim(m, [0, 0], [3000, 0]); assert.equal(d.dims.length, 1); assert.equal(E.dimLine(d.dims[0]).len, 3000);
+  assert.equal(E.polyAreaM2([[0, 0], [4000, 0], [4000, 3000], [0, 3000]]).area, 12);
+  assert.equal(E.parseCommand("tr").tool, "trim"); assert.equal(E.parseCommand("aa").tool, "area");
+  let h = D.toggleAddon({ walls: [], roof: { type: "gable", pitch: 35 } }, "solceller"); h = D.toggleAddon(h, "terrasse"); h = D.setAddon(h, "solceller", 99);
+  assert.equal(h.addons.find((a) => a.type === "solceller").n, 15);
+  const pl = D.addonPlacements(h, { minX: 0, minY: 0, maxX: 10000, maxY: 8000, w: 10000, d: 8000 });
+  assert.ok(pl.some((p) => p.kind === "pv" && p.tilt > 0) && pl.some((p) => p.kind === "deck"));
+  assert.ok(D.designCost(h, { extWallArea: 1, roofArea: 1, windowArea: 1, doors: 1 }).rows.some((r) => /Solceller/.test(r.post)));
+  assert.equal(D.toggleAddon(h, "terrasse").addons.length, 1);
+});

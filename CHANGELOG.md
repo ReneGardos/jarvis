@@ -1,5 +1,10 @@
 # Changelog
 
+## Tilvalg på huset og flere tegneværktøjer (app v166)
+
+- **Tilvalg i Design:** solceller (kWp), ovenlysvinduer, skorsten/brændeovn, terrasse, overdækket terrasse, carport, varmepumpe og ladestander – med ét tryk. De vises i 3D (solceller og ovenlys på den sydvendte tagflade), som omrids i planen og med pris.
+- **Plan:** nye værktøjer Trim (TR), Hjørne/fillet (FI), faste mållinjer (DIM – kommer med på tegningsarket, DC sletter dem) og Areal (AA) til at måle et areal ved at trykke hjørnerne af.
+
 ## Design-fanen: design huset med ét tryk (app v164)
 
 - **Ny fane "Design"** (erstatter Konstruktion) med en levende facade øverst, U-værdier, pris og advarsler.
