@@ -3480,3 +3480,102 @@ body.doc-open { overflow: hidden; }
 .jura-fakta th { text-align: left; font-weight: 600; padding: 3px 12px 3px 0; color: var(--accent-ink); vertical-align: top; }
 .jura-fakta td { padding: 3px 0; }
 .jura-fod { font-size: .85em; margin-top: 10px !important; }
+
+/* ---------- Tegneflade 3.0 ---------- */
+.pe-toolbar { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.pe-float { position: absolute; right: 8px; top: 8px; display: flex; gap: 2px; padding: 3px; background: rgba(20,24,30,.82); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; backdrop-filter: blur(6px); }
+.pe-float button { width: 36px; height: 36px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: #c6ccd6; cursor: pointer; }
+.pe-float button:hover { background: rgba(255,255,255,.08); color: #fff; }
+.pe-float button:disabled { opacity: .3; cursor: default; }
+.pe-float svg { width: 19px; height: 19px; }
+.pe-show { position: relative; }
+.pe-show > summary { list-style: none; display: inline-block; }
+.pe-show > summary::-webkit-details-marker { display: none; }
+.pe-showmenu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; display: grid; gap: 4px; padding: 6px; min-width: 170px; background: #232932; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.pe-showmenu .pe-toggle { text-align: left; font: 600 12.5px Inter, system-ui, sans-serif; letter-spacing: 0; padding: 8px 10px; }
+.pe-status { overflow: visible; }
+.pe-cmdline { display: none; }
+.pe-wrap.cmd-on .pe-cmdline { display: flex; }
+@media (min-width: 900px) { .pe-cmdline { display: flex; } .pe-kbd { display: none; } }
+@media (max-width: 640px) {
+  .pe-tb span { display: block; font-size: 9.5px; }
+  .pe-tb { min-width: 50px; min-height: 48px; padding: 5px 4px 3px; }
+  .pe-tb svg { width: 20px; height: 20px; }
+}
+
+/* Topfelt: projekt + ét inputfelt */
+.cad-top { display: flex; gap: 8px; align-items: center; }
+.cad-proj { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; background: none; border: 0; padding: 4px 2px; color: var(--text); cursor: pointer; text-align: left; font: 600 15px Inter, system-ui, sans-serif; }
+.cad-proj b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cad-ask { display: flex !important; flex-wrap: nowrap !important; gap: 6px; align-items: center; padding: 4px 4px 4px 6px; }
+.cad-ask input { flex: 1 1 auto !important; min-width: 0; }
+.cad-mode { flex: 0 0 auto; border: 1px solid var(--accent-line, rgba(82,194,232,.45)); background: var(--accent-soft, rgba(82,194,232,.14)); color: var(--accent, #52c2e8); border-radius: 8px; padding: 6px 10px; font: 700 12px Inter, system-ui, sans-serif; cursor: pointer; }
+.cad-mode.ny { border-color: rgba(92,184,92,.5); background: rgba(92,184,92,.14); color: #7ddc7d; }
+.cad-send { flex: 0 0 38px; height: 38px; border: 0; border-radius: 10px; background: var(--accent, #52c2e8); color: #071018; font-size: 16px; cursor: pointer; }
+.cad-more .cad-menu { right: 0; }
+/* Projektark */
+.cp-sheet { position: fixed; inset: 0; z-index: 9996; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.cp-panel { width: min(560px, 100%); max-height: 82vh; display: flex; flex-direction: column; background: var(--panel, #11161d); border: 1px solid var(--line-strong); border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+@media (min-width: 700px) { .cp-sheet { align-items: center; } .cp-panel { border-radius: 16px; } }
+.cp-head { display: flex; gap: 8px; align-items: center; padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+.cp-x { background: none; border: 0; color: var(--muted); font-size: 18px; width: 36px; height: 36px; cursor: pointer; }
+.cp-list { overflow: auto; padding: 6px; }
+.cp-item { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+.cp-item.cur { background: var(--accent-soft, rgba(82,194,232,.1)); }
+.cp-open { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; background: none; border: 0; padding: 8px; color: var(--text); text-align: left; cursor: pointer; border-radius: 12px; }
+.cp-open svg { flex: 0 0 auto; background: var(--panel2); border-radius: 10px; color: var(--text); }
+.cp-txt { min-width: 0; display: grid; gap: 2px; } .cp-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cp-txt small { color: var(--muted); font-size: 12px; }
+.cp-more { position: relative; } .cp-more > summary { list-style: none; cursor: pointer; padding: 8px 12px; color: var(--muted); font-size: 18px; } .cp-more > summary::-webkit-details-marker { display: none; }
+.cp-more .cad-menu { right: 0; min-width: 160px; }
+
+/* 3D: knapper der ligner knapper – og under billedet på mobil */
+.v3d-bar button[aria-pressed="false"] { opacity: 1; }
+.v3d-bar button.tg { position: relative; padding-left: 24px; }
+.v3d-bar button.tg::before { content: ""; position: absolute; left: 9px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .7; }
+.v3d-bar button.tg[aria-pressed="true"] { background: rgba(82,194,232,.9); color: #071018; border-color: transparent; }
+.v3d-bar button.tg[aria-pressed="true"]::before { background: #071018; border-color: #071018; opacity: 1; }
+.v3d-gap { flex: 0 0 6px; }
+@media (max-width: 640px) {
+  .v3d { display: flex; flex-direction: column; background: var(--panel2); }
+  .v3d-canvas { height: 52vh; }
+  .v3d-bar { position: static; padding: 8px; gap: 6px; background: var(--panel2); border-top: 1px solid var(--line); }
+  .v3d-bar button, .v3d-cut { background: var(--panel3, rgba(255,255,255,.06)); color: var(--text); border-color: var(--line); backdrop-filter: none; }
+  .v3d-cut { flex: 1 1 100%; } .v3d-cut input { flex: 1; width: auto; }
+  .v3d-gap { display: none; }
+}
+.cad-buildgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 10px; }
+.cad-buildgrid .card { margin: 0; }
+.cad-heatbars { display: grid; gap: 6px; }
+.hb { display: grid; grid-template-columns: 140px 1fr 44px; gap: 8px; align-items: center; font-size: 12.5px; }
+.hb-bar { height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; }
+.hb-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f0b35c, #e0574f); border-radius: 4px; }
+.hb-v { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .hb { grid-template-columns: 110px 1fr 38px; } }
+.ax-presets { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 10px; padding-bottom: 2px; }
+.ax-presets .chip { flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 7px 12px; font: 600 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
+.ax-presets .chip:hover { border-color: var(--accent); }
+.ax-layout { display: grid; grid-template-columns: 170px 1fr; gap: 14px; align-items: start; }
+.ax-prev { display: grid; justify-items: center; gap: 4px; padding: 8px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); }
+.ax-prev small { font-size: 12px; color: var(--muted); text-align: center; }
+@media (max-width: 560px) { .ax-layout { grid-template-columns: 1fr; } .ax-prev svg { width: 130px; height: 130px; } }
+
+/* Bolig: ét værktøj ad gangen */
+.bl-mode { display: flex; width: 100%; margin-bottom: 10px; }
+.bl-mode button { flex: 1; }
+[data-blmode="mappe"] > :not(#blDossier):not(.bl-mode) { display: none !important; }
+[data-blmode="case"] > #blDossier { display: none !important; }
+.ej-recent { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
+.ej-recent button { flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 6px 11px; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
+/* 3D-print overhaling */
+.p3-modes { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
+.p3-modes button { flex: 0 0 auto; white-space: nowrap; }
+.p3-app label.p3-chk { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; font-size: 13px; }
+.p3-chk input { width: 18px; height: 18px; flex: none; }
+.p3-drop { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 14px; border-radius: 12px; border: 1.5px dashed var(--line-strong); background: var(--panel2); color: var(--text); cursor: pointer; }
+.p3-drop.over, .p3-drop:hover { border-color: var(--accent); }
+.p3-drop.has { border-style: solid; }
+.p3-drop span:last-child { display: grid; gap: 2px; min-width: 0; } .p3-drop small { color: var(--muted); font-size: 12px; } .p3-drop b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p3-drop-ic { font-size: 26px; }
+.p3-canvas.empty-state { height: 150px; }
+.p3-canvas .empty { padding: 0 20px; text-align: center; font-size: 13.5px; }
+.p3-canvas.empty-state .empty { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; height: 100%; }

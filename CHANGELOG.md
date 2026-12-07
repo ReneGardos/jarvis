@@ -1,5 +1,16 @@
 # Changelog
 
+## Overhaling af alle faner i Tegning + Bolig og 3D-print (app v139)
+
+- **Projekter:** Tegning har nu flere projekter. Tegningen gemmes automatisk i det åbne projekt; tryk på projektnavnet øverst for at åbne, omdøbe, kopiere eller slette (miniature, dato, antal vægge). Huse fra Ejendomsmappen og chatten bliver automatisk til nye projekter.
+- **Topfeltet:** ét inputfelt med et "Ret/Ny"-mærke (vælges automatisk) og en send-knap i stedet for fire knapper; Hologram ligger i •••-menuen.
+- **Plan:** fortryd, gentag, zoom og fuld skærm flyder på tegnefladen; værktøjerne har navne på mobil; LAG/MÅL/RUM/MØBLER/GITTER er samlet i én "VIS"-menu; kommandolinjen kan slås til på mobil (altid på computer).
+- **3D:** kameraet passer huset ind på smalle skærme, knapperne ligger under billedet på mobil, og til/fra-knapper (Tag, Snit A, Gå ind) ser tydeligt tændt/slukket ud i stedet for grå. "Snit" hedder nu "Højde".
+- **Konstruktion:** nyt varmetab for klimaskærmen (W/K, kWh/år, kWh/m², kr/år) med fordeling på vægge, loft, gulv, vinduer, døre og fundament – følger isoleringen live. Opbygningerne står i to kolonner på computer.
+- **Tilbygning:** hurtigvalg (soveværelse, bad, udestue, køkken-alrum, stue), forhåndsvisning af placeringen mens du retter, og mål med dansk komma.
+- **Bolig:** vælg Ejendomsmappe eller Købscase og marked – kun ét værktøj ad gangen; seneste adresser som genveje.
+- **3D-print:** metoderne på én linje, billedfelt man kan trykke på eller trække et billede ind i, rettet afkrydsningsfelt, mindre tom forhåndsvisning.
+
 ## Jura: retsbog, jurist og advokat-hjælp i chatten (app v138)
 
 - **Lovopslag** (`law_lookup`): Jarvis finder den gældende lov i Retsinformation (LexDania-XML), plukker de paragraffer der passer til spørgsmålet og forklarer dem i almindeligt dansk – med paragrafferne ordret og links til kilden. Ny route `GET /api/legal/lookup?q=&love=` + `GET /api/legal/laws` (23 kerne-love: leje, køb, forbrugeraftaler, aftaler, funktionærer, ferie, inkasso, renter, forvaltning, aktindsigt, persondata, straf, færdsel, retspleje, erstatning, familie, arv, skat, selskaber).
