@@ -4164,3 +4164,10 @@ body.doc-open { overflow: hidden; }
 .pe-addon { fill: rgba(176,138,94,.12); stroke: #c9a77a; stroke-width: calc(var(--s) * 1.1px); stroke-dasharray: calc(var(--s) * 6px) calc(var(--s) * 4px); }
 .pe-addon.carport { fill: rgba(150,160,170,.1); stroke: #9aa6b2; } .pe-addon.canopy { fill: rgba(191,227,238,.1); stroke: #8fc7da; } .pe-addon.box { fill: rgba(220,225,230,.3); stroke: #aab; stroke-dasharray: none; }
 .pe-addon-t { fill: #c9a77a; font-weight: 600; font-family: Inter, system-ui, sans-serif; pointer-events: none; }
+.kl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.kl-note { font-size: 12.5px; padding: 9px 12px; border-radius: 10px; background: rgba(240,179,92,.1); border: 1px solid rgba(240,179,92,.35); margin: 0 0 10px; } .kl-note.ok { background: rgba(63,185,80,.1); border-color: rgba(63,185,80,.35); }
+.kl-sheet svg { width: 100%; height: auto; max-height: 78vh; display: block; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+.cc-src { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.cc-src span { font-size: 12px; padding: 5px 9px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); }
+.cc-src .ok { border-color: rgba(63,185,80,.4); } .cc-src .ai { border-color: rgba(82,194,232,.45); } .cc-src .warn { border-color: rgba(240,179,92,.5); color: #f0b35c; }
+.pe-photo { opacity: .55; pointer-events: none; image-rendering: auto; }

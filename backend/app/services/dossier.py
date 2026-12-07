@@ -26,6 +26,8 @@ STOEJ = "https://wfs2-miljoegis.mim.dk/stoej/ows"
 DKJORD = "https://jord.miljoeportal.dk/geo/wfs"
 BOLIGSIDEN = "https://api.boligsiden.dk"
 OVERPASS = "https://overpass-api.de/api/interpreter"
+# Spejle: overpass-api.de afviser ofte forespørgsler fra skyen (429/504) – så prøves de næste
+OVERPASS_MIRRORS = [OVERPASS, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
 ESRI_EXPORT = "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/export"
 BYG_TYPE = {"garage": "Garage", "carport": "Carport", "shed": "Udhus", "greenhouse": "Drivhus", "hut": "Udhus", "garages": "Garage", "roof": "Overdækning",
             "house": "Hus", "detached": "Hus", "residential": "Bolig", "semidetached_house": "Dobbelthus", "terrace": "Rækkehus", "apartments": "Etagebolig", "farm": "Stuehus", "barn": "Lade"}
@@ -354,11 +356,19 @@ def parse_overpass(body: Any, to_utm) -> list[dict]:
             continue
         tags = el.get("tags") or {}
         out.append({"id": el.get("id"), "ring": [[round(x, 2), round(y, 2)] for x, y in ring], "areal": round(polygon_area(ring), 1),
-                    "osm_type": tags.get("building") or "yes", "etager": _num(tags.get("building:levels")), "tagform": tags.get("roof:shape")})
+                    "osm_type": tags.get("building") or "yes", "etager": _num(tags.get("building:levels")), "tagform": tags.get("roof:shape"),
+                    "husnr": (tags.get("addr:housenumber") or "").strip().lower() or None, "vej": (tags.get("addr:street") or "").strip().lower() or None})
     return out
 
 
-def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[float]] | None, bbr: list[dict]) -> dict:
+def split_address(adr: str) -> tuple[str, str]:
+    """"Danmarksgade 31, 7430 Ikast" → ("danmarksgade", "31"). Ren funktion."""
+    import re
+    m = re.match(r"\s*(.+?)\s+(\d+\s*[A-Za-z]?)\b", str(adr or ""))
+    return (m.group(1).strip().lower(), m.group(2).replace(" ", "").lower()) if m else ("", "")
+
+
+def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[float]] | None, bbr: list[dict], adresse: str = "") -> dict:
     """Hvilken bygning er huset, og hvilke er udhuse på samme grund? Matcher udhuse med BBR (garage/carport/udhus) på areal. Ren funktion."""
     if not blds:
         return {"hus": None, "udhuse": []}
@@ -368,8 +378,16 @@ def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[f
     on = [b for b in blds if grund and point_in_poly(*centroid(b["ring"]), grund)] if grund else [b for b in blds if dist(b) < 45]
     if not on:
         on = [min(blds, key=dist)]
-    # Huset: bygningen der indeholder adressepunktet, ellers den største boligbygning tæt på
-    hus = next((b for b in on if point_in_poly(x, y, b["ring"])), None) or max(on, key=lambda b: b["areal"] - dist(b) * 3)
+    # Huset: bygning med samme vej og husnummer i OSM, ellers den der indeholder adressepunktet, ellers den største tæt på
+    vej, nr = split_address(adresse)
+    tagged = [b for b in blds if nr and b.get("husnr") == nr and (not b.get("vej") or not vej or b["vej"] == vej) and dist(b) < 150]
+    if tagged:
+        hus = max(tagged, key=lambda b: b["areal"])
+        if hus not in on:
+            on = [b for b in blds if dist(b) < 60 and (not grund or point_in_poly(*centroid(b["ring"]), grund))] + [hus]
+            on = list({id(b): b for b in on}.values())
+    else:
+        hus = next((b for b in on if point_in_poly(x, y, b["ring"])), None) or max(on, key=lambda b: b["areal"] - dist(b) * 3)
     rest = [b for b in on if b is not hus]
     small = [b for b in (bbr or []) if str(b.get("anvendelse_kode") or "").startswith(("9", "585"))]
     udhuse = []
@@ -490,10 +508,16 @@ async def matrikel_bbr(db, x: float, y: float) -> dict:
 async def footprints(client, lat: float, lon: float) -> list[dict]:
     """Bygningsomrids fra OpenStreetMap (i Danmark for det meste importeret fra GeoDanmark) inden for 90 m."""
     from app.services import property as P
-    q = f"[out:json][timeout:20];way[building](around:90,{lat:.6f},{lon:.6f});out tags geom;"
-    r = await client.post(OVERPASS, data={"data": q}, headers={"User-Agent": UA})
-    r.raise_for_status()
-    return parse_overpass(r.json(), P.wgs84_to_utm32)
+    q = f"[out:json][timeout:20];way[building](around:120,{lat:.6f},{lon:.6f});out tags geom;"
+    errs = []
+    for url in OVERPASS_MIRRORS:
+        try:
+            r = await client.post(url, data={"data": q}, headers={"User-Agent": UA}, timeout=18)
+            r.raise_for_status()
+            return parse_overpass(r.json(), P.wgs84_to_utm32)
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{url.split('/')[2]}: {str(e)[:60] or type(e).__name__}")
+    raise RuntimeError("Bygningsomrids kunne ikke hentes – " + "; ".join(errs))
 
 
 def aerial_bbox(x: float, y: float, r: float = 40) -> list[float]:
@@ -561,7 +585,7 @@ async def dossier(db, adresse: str) -> dict:
     mb = {"matrikel": None, "bygninger": []} if isinstance(res["mat"], Exception) else res["mat"]
     salg = {} if isinstance(res["salg"], Exception) else res["salg"]
     mat, byg = mb["matrikel"], mb["bygninger"]
-    fp = classify_footprints([] if isinstance(res["byg"], Exception) else res["byg"], x, y, (mat or {}).get("omrids"), byg)
+    fp = classify_footprints([] if isinstance(res["byg"], Exception) else res["byg"], x, y, (mat or {}).get("omrids"), byg, adresse)
     grund = (mat or {}).get("grundareal") or ((salg.get("adresse") or {}).get("grundareal"))
     # Etageareal til bebyggelsesprocenten: beboelse og erhverv (garager, carporte og udhuse under 50 m² tæller ikke med)
     eksist = sum((b.get("samlet_m2") or b.get("bolig_m2") or b.get("bebygget_m2") or 0) for b in byg if not str(b.get("anvendelse_kode") or "").startswith("9")) \
