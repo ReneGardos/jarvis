@@ -1,5 +1,6 @@
 // Kommandocentral: overblik bygget KUN af rigtige data på enheden (+ serverens jobs når du er logget ind).
 // Ingen tal opfindes: mangler der data, vises en tom tilstand med en vej videre.
+import { homeCardHTML, wireHomeCard } from "./forbind-ui.js";
 import { $, $$, AGENTS, activeUser, esc, save, state, toast, userLabel } from "./core.js";
 import { cachedUser, isConnected, jobs as serverJobs, JOB_STATUS } from "./account.js";
 
@@ -246,6 +247,7 @@ export function renderDashboard(mount, { go }) {
     </section>
     ${!editing ? resumeHTML() : ""}
     ${!editing && kpisWorthShowing(kpis) ? kpiStrip(kpis, { mailUnread: isConnected() ? null : "off" }) : ""}
+    ${!editing ? homeCardHTML() : ""}
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
     ${!editing && !state.settings.wlStarted && !(state.settings.customWidgets || []).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
       <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
@@ -475,6 +477,7 @@ function wire(l) {
     h.querySelectorAll("h2, .card-ic").forEach((el) => { el.style.cursor = "pointer"; el.title = "Tryk for at redigere, flytte eller slette"; el.onclick = (e) => { e.stopPropagation(); cardMenu(btn || h, key, l); }; });
   });
   if (!editing) wireLongPress();
+  wireHomeCard(host, nav);
   $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
   $("#wlPick")?.addEventListener("click", () => openCatalog(nav));
   $("#wlNo")?.addEventListener("click", () => { state.settings.wlStarted = true; save("settings"); redraw(); });
