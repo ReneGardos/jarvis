@@ -102,3 +102,27 @@ test("udlogning giver besked, så login-skærmen kan vises igen", () => {
   globalThis.removeEventListener?.("jarvis:loggedout", h);
   assert.equal(fired, typeof globalThis.addEventListener === "function" ? 1 : 0);
 });
+
+test("invitationslink: bygges og læses fra adressen, ugyldige afvises", () => {
+  const url = acc.inviteUrl("abc_DEF-1234567890123456", "https://x.dk/jarvis/");
+  assert.equal(url, "https://x.dk/jarvis/#invite=abc_DEF-1234567890123456");
+  assert.equal(acc.inviteFromHash("#invite=abc_DEF-1234567890123456"), "abc_DEF-1234567890123456");
+  assert.equal(acc.inviteFromHash("#invite=kort"), null);
+  assert.equal(acc.inviteFromHash("#invite=abc<script>1234567890123"), null);
+  assert.equal(acc.inviteFromHash("#chat"), null);
+});
+
+test("invitation respekterer enhedens ejer ligesom login", async () => {
+  store.clear(); store.set("jarvis_device_account", "1");
+  const calls = [];
+  const fetchImpl = fakeFetch({
+    "POST /api/auth/invite/accept": [200, { access_token: "t9", user: { id: 9, email: "kim@x.dk", role: "user" } }],
+    "POST /api/auth/logout": [200, { ok: true }],
+  }, calls);
+  await assert.rejects(acc.acceptInvite("tok", "Adgangskode-123", { base, fetchImpl }), (e) => e.code === "device_owned");
+  assert.equal(acc.token(), null);
+  store.clear();
+  const u = await acc.acceptInvite("tok", "Adgangskode-123", { base, fetchImpl });
+  assert.equal(u.id, 9); assert.equal(acc.token(), "t9"); assert.equal(acc.deviceAccount(), "9");
+  assert.deepEqual(calls.find((c) => c.url.endsWith("/accept")).body, { token: "tok", new_password: "Adgangskode-123" });
+});

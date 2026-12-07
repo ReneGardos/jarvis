@@ -71,7 +71,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -93,6 +93,7 @@ export const state = {
   activity: [],    // Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke)
   docs: [],        // Dokumenter Jarvis har lavet (guides, opskrifter, bøger, tilbud, analyser …) – se docs.js
   cases: [],      // Juridiske sager (situation, regler, frister) – se jura.js
+  estates: [],    // Mine ejendomme: værdi, lån, drift, leje, vedligehold – se estates.js
   bills: [],       // Regninger (mail, e-Boks, indtastet) – betales af dig i bankappen; Jarvis minder dig om dem
   meetings: [],    // Møde-assistent: udskrift, noter, opsummering (lyd gemmes aldrig)
 };
@@ -439,10 +440,19 @@ export const TOOL_HELP = "Du kan foreslå handlinger, som brugeren skal bekræft
   '```json\n{"tool": "task_create", "title": "...", "due": "YYYY-MM-DDTHH:MM"}\n```\n' +
   'eller {"tool": "memory_save", "content": "..."} eller {"tool": "knowledge_save", "title": "...", "text": "..."}. Brug det kun når det er relevant.';
 
+/** Hvem assistenten er, og for hvem: hver bruger har sin egen (navn fra velkomsten, ejerens navn kun for ejeren). */
+export function identity(st = state) {
+  const name = (st.settings.assistantName || "Jarvis").trim() || "Jarvis";
+  const who = (st.settings.profile?.navn || "").trim();
+  const gen = (n) => (/[sxz]$/i.test(n) ? n + "'" : n + "s");   // dansk ejefald: Lises, Lars'
+  return `Du er ${name}, ${who ? gen(who) : "brugerens"} personlige AI.`;
+}
+export const IDENTITY_LINE = "Du er Jarvis, René Rasmus Nielsens personlige AI.";
+
 export function buildContext(agentKey, userText, history, extra = "") {
   const a = AGENTS[agentKey] || AGENTS.konstruktor;
   const now = new Date();
-  const parts = [a.system, `I dag er ${now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, kl. ${now.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}.`];
+  const parts = [a.system.replace(IDENTITY_LINE, identity()), `I dag er ${now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, kl. ${now.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}.`];
   const p = state.settings.profile || {};
   if (p.navn || p.firma || p.om) parts.push("Om brugeren (brug det aktivt, tiltal personen personligt):\n" +
     [p.navn && `Navn: ${p.navn}`, p.firma && `Firma/fag: ${p.firma}`, p.om && p.om].filter(Boolean).join("\n"));
@@ -571,15 +581,41 @@ export function isStale(checked, now = new Date(), months = 6) {
 }
 
 export function activeUser() { const id = state.settings.activeUser; return id ? (state.users || []).find((u) => u.id === id) || null : null; }
-/** Ejeren (null) eller en bruger med admin-flag har fuld adgang. */
-export function isOwner() {
-  const u = activeUser(); if (!u || u.admin) return true;
-  // Logget ind som ejer/administrator på serveren = ejerens enhed (ellers blev ejeren afvist, hvis en anden lokal profil var valgt)
-  try { return ["super_admin", "admin", "owner"].includes(JSON.parse(localStorage.getItem("jarvis_backend_user") || "null")?.role); } catch { return false; }
+// ---------------- Adgang ----------------
+// Logget ind på serveren: rollen og de funktioner ejeren har givet bestemmer (samme nøgler som serverens FEATURES).
+// Ikke logget ind (gammel lokal tilstand): de lokale profiler med PIN bestemmer som før.
+export const FEATURES = {
+  agents: { label: "Agenter", tools: ["agents", "company"] },
+  firma: { label: "Firma, forretning og regninger", tools: ["firma", "bills", "rengtilbud", "rengtjek"] },
+  byggeri: { label: "Byggeri og tegning", tools: ["tegning", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
+  bolig: { label: "Bolig og marked", tools: ["bolig"] },
+  web: { label: "Web og kode", tools: ["code", "seo", "pages"] },
+  mail: { label: "Mail og svar", tools: ["mail", "reply"] },
+  computer: { label: "Computer (Mac)", tools: ["computer"] },
+};
+const SUPER_ONLY = ["dev", "improve", "apps"];      // kræver ejeren (serveren afviser alle andre)
+const ADMIN_ONLY = ["users"];
+export const featureOf = (toolId) => Object.keys(FEATURES).find((k) => FEATURES[k].tools.includes(toolId)) || null;
+export function serverUser() { try { return JSON.parse(localStorage.getItem("jarvis_backend_user") || "null"); } catch { return null; } }
+/** true/false for en logget-ind bruger; undefined når ingen er logget ind (så gælder de lokale regler). Ren funktion. */
+export function serverAccess(toolId, su = serverUser()) {
+  if (!su || !su.role) return undefined;
+  if (su.role === "super_admin") return true;
+  if (SUPER_ONLY.includes(toolId)) return false;
+  if (ADMIN_ONLY.includes(toolId)) return su.role === "org_admin";
+  if (su.role === "org_admin") return true;
+  const f = featureOf(toolId);
+  return !f || su.features == null || su.features.includes(f);
 }
-export function canTool(id) { if (isOwner()) return true; const u = activeUser(); return !!u && (u.tools || []).includes(id); }
-export function canAgent(key) { if (isOwner()) return true; const u = activeUser(); return !!u && (u.agents || []).includes(key); }
-export function allowedAgents() { if (isOwner()) return Object.keys(AGENTS); const u = activeUser(); return (u?.agents || []).filter((k) => AGENTS[k]); }
+/** Ejeren (null) eller en bruger med admin-flag har fuld adgang. Logget ind på serveren: kun ejer/administrator. */
+export function isOwner() {
+  const su = serverUser();
+  if (su?.role) return ["super_admin", "org_admin"].includes(su.role);
+  const u = activeUser(); return !u || !!u.admin;
+}
+export function canTool(id) { const sa = serverAccess(id); if (sa !== undefined) return sa; if (isOwner()) return true; const u = activeUser(); return !!u && (u.tools || []).includes(id); }
+export function canAgent(key) { if (serverUser()?.role || isOwner()) return true; const u = activeUser(); return !!u && (u.agents || []).includes(key); }
+export function allowedAgents() { if (serverUser()?.role || isOwner()) return Object.keys(AGENTS); const u = activeUser(); return (u?.agents || []).filter((k) => AGENTS[k]); }
 export function switchUser(id) { state.settings.activeUser = id || null; save("settings"); }
 export function userLabel() { const u = activeUser(); return u ? u.name : (state.settings.profile?.navn?.split(" ")[0] || "Ejer"); }
 
