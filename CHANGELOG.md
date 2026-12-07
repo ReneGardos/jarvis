@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.3.4 – Forbindelser kan ikke overses (app v155)
+
+- René: "Kan ikke se det". Kortet lå i Indstillinger, men serveren fik aldrig et kald fra det. Telefonen kørte sandsynligvis en ældre version, eller René kiggede under en anden "Indstillinger" (agenternes ⚙ eller Konto).
+- Nu: eget menupunkt **Forbindelser** (Mere → System, øverst), egen side `#forbindelser`, kortet også øverst på **Konto**-siden og i kommandopaletten.
+- **App-version** vises i Indstillinger og på Forbindelser (navnet på service workerens cache, fx v155) + knappen **Søg efter ny version** (`reg.update()` → genstart).
+- `settings_conn.py` tester menupunktet, siden, Konto-kortet og versionsvisningen.
+
 ## 6.3.3 – Forbindelser samlet i Indstillinger (app v153)
 
 - Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
