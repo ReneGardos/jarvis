@@ -37,9 +37,15 @@ MAX_RESULT = 12_000          # tegn fra et værktøjssvar, der sendes videre til
 GOOGLE_BUNDLE = ["gmail", "gcal", "gdrive", "gpeople"]
 GOOGLE_ID_SCOPES = ["openid", "email"]            # så vi ved, hvilken konto der blev forbundet (flere konti kan skelnes)
 GITHUB_AUTH = "https://github.com/login/oauth/authorize"
+# Microsoft (Outlook/Hotmail/Live og arbejdskonti) – direkte, uden mellemmand. "common" = både private og arbejdskonti.
+MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
+MS_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+MS_SCOPES = ["openid", "email", "profile", "offline_access", "User.Read", "Mail.Read", "Calendars.Read"]
 GITHUB_TOKEN = "https://github.com/login/oauth/access_token"
 
 CATALOG: dict[str, dict] = {
+    "microsoft": {"name": "Outlook / Microsoft", "icon": "mail", "group": "Konti", "auth": "microsoft",
+                  "about": "Outlook-mail og -kalender (Hotmail, Live, Office 365) – log ind hos Microsoft"},
     "google": {"name": "Google-konto", "icon": "mail", "group": "Konti", "auth": "google", "bundle": GOOGLE_BUNDLE,
                "about": "Ét login giver Gmail, Kalender, Drive og Kontakter. Tilføj lige så mange Google-konti, du vil."},
     "gmail": {"name": "Gmail", "icon": "mail", "group": "Mail og kalender", "auth": "google",
@@ -108,6 +114,8 @@ def auth_url(endpoint: str, *, client_id: str, redirect: str, state: str, challe
         q["scope"] = " ".join(scopes)
     if resource:
         q["resource"] = resource
+    if "login.microsoftonline.com" in endpoint:
+        q.update({"prompt": "select_account", "response_mode": "query"})
     if google:
         # select_account: man kan vælge/tilføje en anden Google-konto hver gang (flere konti)
         q.update({"access_type": "offline", "prompt": "consent select_account"})
@@ -275,11 +283,11 @@ def google_scopes(kind: str) -> list[str]:
 
 
 def id_email(id_token: str) -> str:
-    """E-mailen i Googles id_token (læses uden signaturtjek – tokenet kommer direkte fra Googles token-endpoint over TLS)."""
+    """E-mailen i Googles/Microsofts id_token (læses uden signaturtjek – tokenet kommer direkte fra Googles token-endpoint over TLS)."""
     try:
         part = (id_token or "").split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-        e = str(claims.get("email") or "").strip().lower()
+        e = str(claims.get("email") or claims.get("preferred_username") or claims.get("upn") or "").strip().lower()
         return e if re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,255}", e) else ""
     except Exception:  # noqa: BLE001
         return ""

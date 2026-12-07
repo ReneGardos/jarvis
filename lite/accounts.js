@@ -29,10 +29,10 @@ export function addButtons(catalog = [], { owner = false, composio = false } = {
   const by = Object.fromEntries((catalog || []).map((c) => [c.kind, c]));
   const out = [];
   const setupOf = (c, own) => (c?.ready ? "" : owner ? own : "ask");
-  if (by.google) out.push({ kind: "google", label: "Tilføj Google-konto", sub: composio ? "Log ind hos Google – Gmail og Kalender" : "Gmail, Kalender, Drive og Kontakter med ét login", ready: !!by.google.ready, setup: setupOf(by.google, composio ? "" : "oneclick") });
-  if (by.microsoft) out.push({ kind: "microsoft", label: "Tilføj Outlook / Microsoft", sub: "Log ind hos Microsoft – mail og kalender", ready: !!by.microsoft.ready, setup: setupOf(by.microsoft, "oneclick") });
+  if (by.google) out.push({ kind: "google", label: "Tilføj Google-konto", sub: by.google.via === "composio" ? "Log ind hos Google – Gmail og Kalender" : "Log ind hos Google – Gmail, Kalender, Drive og Kontakter", ready: !!by.google.ready, setup: setupOf(by.google, "google") });
+  if (by.microsoft) out.push({ kind: "microsoft", label: "Tilføj Outlook / Microsoft", sub: "Log ind hos Microsoft – mail og kalender", ready: !!by.microsoft.ready, setup: setupOf(by.microsoft, "microsoft") });
   if ((catalog || []).length) out.push({ kind: "imap", label: "Tilføj anden mail", sub: "iCloud, Outlook, one.com … med adgangskode", ready: true, setup: "", form: "imap" });
-  if (by.github) out.push({ kind: "github", label: "Log ind med GitHub", sub: "Issues, pull requests og kode", ready: !!by.github.ready, setup: setupOf(by.github, "oneclick") });
+  if (by.github) out.push({ kind: "github", label: "Log ind med GitHub", sub: "Issues, pull requests og kode", ready: !!by.github.ready, setup: setupOf(by.github, "github") });
   for (const k of ["notion", "slack", "dropbox"]) if (by[k]?.ready && composio) out.push({ kind: k, label: `Forbind ${by[k].name}`, sub: by[k].about || "", ready: true, setup: "", small: true });
   if (by.bank) out.push({ kind: "bank", label: "Tilføj bank", sub: "Saldo og posteringer – du godkender med MitID", ready: !!by.bank.ready, setup: !by.bank.ready ? (owner ? "bank" : "ask") : "", go: "forbind" });
   return out;

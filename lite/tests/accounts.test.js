@@ -21,7 +21,7 @@ test("flere konti af samme slags samles pr. konto", () => {
 test("knapperne viser, om ejeren skal slå tjenesten til", () => {
   const cat = [{ kind: "google", ready: false }, { kind: "github", ready: true }, { kind: "bank", ready: false }];
   const own = addButtons(cat, { owner: true }), usr = addButtons(cat, { owner: false });
-  assert.deepEqual(own.map((b) => [b.kind, b.ready, b.setup]), [["google", false, "oneclick"], ["imap", true, ""], ["github", true, ""], ["bank", false, "bank"]]);
+  assert.deepEqual(own.map((b) => [b.kind, b.ready, b.setup]), [["google", false, "google"], ["imap", true, ""], ["github", true, ""], ["bank", false, "bank"]]);
   assert.equal(usr[0].setup, "ask"); assert.deepEqual(addButtons([]), []);
 });
 test("besked efter login", () => {
@@ -49,4 +49,10 @@ test("med Composio er Google, Microsoft og GitHub ét tryk – og Outlook-konti 
   const g = groupAccounts([{ id: "o", kind: "outlook", account: "rene@outlook.dk", via: "composio", status: "ok" }, { id: "n", kind: "notion", name: "Notion – rene", via: "composio", status: "ok" }]);
   assert.deepEqual(g.map((x) => [x.provider, x.title, x.services.join()]), [["microsoft", "rene@outlook.dk", "Outlook-mail · Kalender"], ["other", "Notion – rene", "Notion"]]);
   assert.equal(accountReturn("?forbundet=microsoft&konto=rene%40outlook.dk").text, "Microsoft-kontoen rene@outlook.dk er forbundet");
+});
+
+test("uden mellemmand: ejeren får en opsætning pr. tjeneste", () => {
+  const b = addButtons([{ kind: "google", ready: false }, { kind: "microsoft", ready: false }, { kind: "github", ready: false }], { owner: true });
+  assert.deepEqual(b.map((x) => [x.kind, x.setup]), [["google", "google"], ["microsoft", "microsoft"], ["imap", ""], ["github", "github"]]);
+  assert.equal(b[0].sub, "Log ind hos Google – Gmail, Kalender, Drive og Kontakter");
 });

@@ -270,7 +270,12 @@ async def gmail_read(key: str, conn: dict, uid: str) -> dict:
     return {**out, "message": text, "text": text}
 
 
-async def outlook_inbox(key: str, conn: dict, *, limit: int, unread: bool, q: str) -> list[dict]:
+def getter(key: str, cid: str):
+    """GET-funktion gennem Composios proxy (samme form som den direkte Graph-adgang i hub.py)."""
+    return lambda url: proxy(key, cid, url)
+
+
+async def outlook_inbox(get, conn: dict, *, limit: int, unread: bool, q: str) -> list[dict]:
     params = {"$top": str(min(limit, 30)), "$select": "id,subject,from,receivedDateTime,isRead,bodyPreview,webLink,internetMessageId",
               "$orderby": "receivedDateTime desc"}
     if unread:
@@ -278,12 +283,12 @@ async def outlook_inbox(key: str, conn: dict, *, limit: int, unread: bool, q: st
     if q:
         params = {k: v for k, v in params.items() if k != "$orderby"}             # Graph tillader ikke $search sammen med $orderby
         params["$search"] = '"' + re.sub(r'["\\]', " ", q)[:80] + '"'
-    d = await proxy(key, conn["cid"], "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?" + urlencode(params))
+    d = await get("https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?" + urlencode(params))
     return [graph_message(m, conn.get("account") or "Outlook", conn["id"]) for m in d.get("value") or []]
 
 
-async def outlook_read(key: str, conn: dict, uid: str) -> dict:
-    m = await proxy(key, conn["cid"], f"https://graph.microsoft.com/v1.0/me/messages/{quote(uid, safe='')}?$select=id,subject,from,receivedDateTime,isRead,body,webLink,internetMessageId")
+async def outlook_read(get, conn: dict, uid: str) -> dict:
+    m = await get(f"https://graph.microsoft.com/v1.0/me/messages/{quote(uid, safe='')}?$select=id,subject,from,receivedDateTime,isRead,body,webLink,internetMessageId")
     out = graph_message(m, conn.get("account", ""), conn["id"])
     b = m.get("body") or {}
     text = (strip_html(b.get("content") or "") if str(b.get("contentType", "")).lower() == "html" else str(b.get("content") or ""))[:20000]
@@ -302,13 +307,13 @@ async def gcal_events(key: str, conn: dict, start: str, end: str, tzname: str) -
     return norm({"items": d.get("items") or []}, conn.get("account") or "Google Kalender", conn["id"])
 
 
-async def outlook_events(key: str, conn: dict, start: str, end: str, tzname: str) -> list[dict]:
+async def outlook_events(get, conn: dict, start: str, end: str, tzname: str) -> list[dict]:
     from zoneinfo import ZoneInfo
     from datetime import datetime
     tz = ZoneInfo(tzname)
     s = datetime.fromisoformat(start).replace(tzinfo=tz).isoformat()
     e = datetime.fromisoformat(end).replace(tzinfo=tz).isoformat()
-    d = await proxy(key, conn["cid"], "https://graph.microsoft.com/v1.0/me/calendarView?" + urlencode(
+    d = await get("https://graph.microsoft.com/v1.0/me/calendarView?" + urlencode(
         {"startDateTime": s, "endDateTime": e, "$top": "100", "$orderby": "start/dateTime", "$select": "id,subject,start,end,isAllDay,location,webLink,isCancelled"}))
     return [x for x in (graph_event(ev, conn.get("account") or "Outlook", conn["id"]) for ev in d.get("value") or []) if x]
 

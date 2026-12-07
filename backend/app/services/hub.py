@@ -193,6 +193,27 @@ async def _composio_key() -> str:
         return await secret(db, CP.SECRET)
 
 
+async def _graph_get(user_id: int, conn: dict):
+    """GET mod Microsoft Graph med brugerens egen adgang (direkte – ingen mellemmand) eller via Composio."""
+    if conn.get("via") == "composio":
+        from app.services import composio as CP
+        return CP.getter(await _composio_key(), conn["cid"])
+
+    async def get(url: str) -> dict:
+        from app.db.session import SessionLocal
+        from app.db.tenant import system_session
+        async with system_session(SessionLocal) as db:
+            token = await C.fresh_token(db, user_id, conn)
+        async with await C._http() as client:
+            r = await client.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        if r.status_code in (401, 403):
+            raise ValueError("Microsoft afviste adgangen – log ind igen under Forbindelser")
+        if r.status_code >= 400:
+            raise ValueError(f"Microsoft svarede {r.status_code}")
+        return r.json()
+    return get
+
+
 async def _conns(user_id: int) -> list[dict]:
     from app.db.session import SessionLocal
     from app.db.tenant import system_session
@@ -233,13 +254,20 @@ async def inbox(db, user_id: int, *, limit: int = 30, unread: bool = False, q: s
     for c in await _conns(user_id):
         if c.get("status") not in (None, "ok"):
             continue
-        if c.get("via") == "composio" and c.get("kind") in ("gmail", "outlook"):
+        if c.get("kind") == "outlook":
+            from app.services import composio as CP
+            accounts.append({"source": c["id"], "account": c.get("account", "") or c.get("name", ""), "kind": "outlook"})
+
+            async def ol(c=c):
+                return await CP.outlook_inbox(await _graph_get(user_id, c), c, limit=limit, unread=unread, q=q)
+            jobs.append(_timed(c["id"], ol()))
+            continue
+        if c.get("via") == "composio" and c.get("kind") == "gmail":
             from app.services import composio as CP
             if cp_key is None:
                 cp_key = await _composio_key()
             accounts.append({"source": c["id"], "account": c.get("account", "") or c.get("name", ""), "kind": c["kind"]})
-            fn = CP.gmail_inbox if c["kind"] == "gmail" else CP.outlook_inbox
-            jobs.append(_timed(c["id"], fn(cp_key, c, limit=limit, unread=unread, q=q)))
+            jobs.append(_timed(c["id"], CP.gmail_inbox(cp_key, c, limit=limit, unread=unread, q=q)))
             continue
         if c.get("kind") == "imap":
             cfg = imap_cfg(c)
@@ -276,13 +304,12 @@ async def read(db, user_id: int, source: str, uid: str) -> dict:
         raise ValueError("Kontoen findes ikke længere")
     if conn.get("kind") == "imap":
         return {**await M.read(imap_cfg(conn), uid), "source": source, "account": conn.get("account", "")}
-    if conn.get("via") == "composio":
+    if conn.get("kind") == "outlook":
         from app.services import composio as CP
-        key = await _composio_key()
-        if conn.get("kind") == "gmail":
-            return await CP.gmail_read(key, conn, uid)
-        if conn.get("kind") == "outlook":
-            return await CP.outlook_read(key, conn, uid)
+        return await CP.outlook_read(await _graph_get(user_id, conn), conn, uid)
+    if conn.get("via") == "composio" and conn.get("kind") == "gmail":
+        from app.services import composio as CP
+        return await CP.gmail_read(await _composio_key(), conn, uid)
     if conn.get("kind") == "gmail":
         data = await _mcp_call(user_id, conn, "get_thread", {"id": uid})
         msgs = _first_list(data, "messages")
@@ -325,13 +352,20 @@ async def agenda(db, user_id: int, *, start: datetime | None = None, days: int =
     for c in await _conns(user_id):
         if c.get("status") not in (None, "ok"):
             continue
-        if c.get("via") == "composio" and c.get("kind") in ("gcal", "outlook"):
+        if c.get("kind") == "outlook":
+            from app.services import composio as CP
+            cals.append({"source": c["id"], "account": c.get("account", "") or c.get("name", ""), "kind": "outlook"})
+
+            async def oe(c=c):
+                return await CP.outlook_events(await _graph_get(user_id, c), c, s, en, tzname)
+            jobs.append(_timed(c["id"], oe()))
+            continue
+        if c.get("via") == "composio" and c.get("kind") == "gcal":
             from app.services import composio as CP
             if cp_key is None:
                 cp_key = await _composio_key()
-            cals.append({"source": c["id"], "account": c.get("account", "") or c.get("name", ""), "kind": c["kind"]})
-            fn = CP.gcal_events if c["kind"] == "gcal" else CP.outlook_events
-            jobs.append(_timed(c["id"], fn(cp_key, c, s, en, tzname)))
+            cals.append({"source": c["id"], "account": c.get("account", "") or c.get("name", ""), "kind": "gcal"})
+            jobs.append(_timed(c["id"], CP.gcal_events(cp_key, c, s, en, tzname)))
             continue
         if c.get("kind") != "gcal":
             continue

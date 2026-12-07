@@ -36,7 +36,8 @@ async def _ready(db) -> dict:
     from app.services import github_app
     gh = all(await github_app.oauth_client(db))
     cp = bool(await secret(db, CP.SECRET))
-    return {"google": g, "enablebanking": b, "github": gh, "token": True, "auto": True, "composio": cp}
+    ms = bool(await secret(db, "microsoft_oauth_client_id")) and bool(await secret(db, "microsoft_oauth_client_secret"))
+    return {"google": g, "enablebanking": b, "github": gh, "microsoft": ms, "token": True, "auto": True, "composio": cp}
 
 
 @router.get("/catalog")
@@ -51,7 +52,11 @@ async def catalog(request: Request):
     have = {i["kind"] for i in items}
     items += [{"kind": k, "name": v["name"], "icon": "plus", "group": "Konti" if k == "microsoft" else "Arbejde", "about": v["about"], "auth": "composio",
                "ready": cp, "key_help": "", "bundle": [], "via": "composio"} for k, v in CP.PROVIDERS.items() if k not in have]
-    return {"redirect_uri": _redirect(request), "composio": cp, "items": items}
+    own = {k: ready.get(k, False) for k in ("google", "microsoft", "github")}
+    for i in items:                                  # egen app (ingen mellemmand) vinder over Composio
+        if i["kind"] in own and own[i["kind"]]:
+            i["via"] = ""
+    return {"redirect_uri": _redirect(request), "composio": cp, "own": own, "items": items}
 
 
 @router.get("")
@@ -113,10 +118,20 @@ async def start(body: StartIn, request: Request, user: User = Depends(current_us
         try:
             from app.services import composio as CP
             from app.services.appbuilder import secret as _secret
-            cp_key = await _secret(db, CP.SECRET) if body.kind in CP.PROVIDERS and not body.token else ""
+            own = (await _ready(db)).get(cat["auth"], False) if cat["auth"] in ("google", "microsoft", "github") else False
+            cp_key = await _secret(db, CP.SECRET) if body.kind in CP.PROVIDERS and not body.token and not own else ""
             if cp_key:
                 steps = [k for k, _ in CP.PROVIDERS[body.kind]["toolkits"]]
                 return {"auth_url": await _composio_step(db, cp_key, user.id, body.kind, steps, request)}
+            if cat["auth"] == "microsoft":
+                cid, csec = await _secret(db, "microsoft_oauth_client_id"), await _secret(db, "microsoft_oauth_client_secret")
+                if not cid or not csec:
+                    raise HTTPException(409, "Microsoft-login er ikke slået til endnu: ejeren registrerer Jarvis én gang hos Microsoft "
+                                             f"(se Forbindelser). Omdirigerings-adresse: {redirect}")
+                verifier, challenge = C.pkce()
+                await C.put_state(db, state, {"user_id": user.id, "kind": "microsoft", "verifier": verifier, "redirect": redirect,
+                                              "client_id": cid, "client_secret": csec, "token_endpoint": C.MS_TOKEN, "url": ""})
+                return {"auth_url": C.auth_url(C.MS_AUTH, client_id=cid, redirect=redirect, state=state, challenge=challenge, scopes=C.MS_SCOPES)}
             if cat["auth"] == "google":
                 from app.services.appbuilder import secret
                 cid, csec = await secret(db, "google_oauth_client_id"), await secret(db, "google_oauth_client_secret")
@@ -310,6 +325,12 @@ async def callback(state: str = "", code: str = "", error: str = "", error_descr
                         "token_endpoint": st["token_endpoint"], "resource": st.get("resource", "")}
                 if st["kind"] == "github":
                     account = await _github_login(tok["access_token"])
+                if st["kind"] == "microsoft":                # Outlook: mail + kalender via Microsoft Graph, direkte
+                    conn = {"id": C.new_id("outlook"), "kind": "outlook", "name": f"Outlook – {account}"[:60] if account else "Outlook",
+                            "account": account, "url": "", "auth": auth, "tools": [], "since": int(time.time()), "status": "ok"}
+                    await C.replace_account(db, st["user_id"], conn)
+                    await audit(db, "user", "connect.add", "microsoft", user_id=st["user_id"])
+                    return back("microsoft", extra=f"&konto={quote(account)}" if account else "")
                 bundle = C.CATALOG.get(st["kind"], {}).get("bundle")
                 if bundle:                                   # Google-konto: én godkendelse → alle tjenesterne
                     ok, errors = [], []

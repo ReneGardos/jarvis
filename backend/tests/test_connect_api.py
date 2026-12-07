@@ -189,3 +189,77 @@ def test_connect_github_login_needs_app_then_one_click(users, monkeypatch):  # n
             mine = (await c.get("/api/connect", headers=a)).json()
             assert mine[0]["name"] == "GitHub – ReneGardos" and mine[0]["account"] == "ReneGardos" and "ghu_" not in str(mine)
     run(scenario())
+
+
+def test_microsoft_direct_login_and_own_app_beats_composio(users, monkeypatch):  # noqa: F811
+    """Outlook uden mellemmand: login hos Microsoft → mail og kalender direkte fra Microsoft Graph. Egen app vælges før Composio."""
+    _, a, _ = users
+    secrets = {"composio_api_key": "ck"}
+
+    async def fake_secret(db, name):
+        return secrets.get(name, "")
+    import app.services.appbuilder as AB
+    monkeypatch.setattr(AB, "secret", fake_secret)
+
+    async def fake_exchange(endpoint, data):
+        assert endpoint == C.MS_TOKEN and data["client_secret"] == "ms-hemmelig"
+        return {"access_token": "EwB", "refresh_token": "M.R", "expires_at": 9e12, "id_token": _idtok_claims({"preferred_username": "Rene@Outlook.dk"})}
+    monkeypatch.setattr(C, "exchange", fake_exchange)
+
+    class Resp:
+        def __init__(self, data, status=200):
+            self.status_code, self._d = status, data
+
+        def json(self):
+            return self._d
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None):
+            assert headers["Authorization"] == "Bearer EwB"
+            if "/mailFolders/inbox/messages" in url:
+                return Resp({"value": [{"id": "m1", "subject": "Faktura", "from": {"emailAddress": {"name": "Ørsted", "address": "x@orsted.dk"}},
+                                        "receivedDateTime": "2026-12-07T09:00:00Z", "isRead": False, "bodyPreview": "Betal"}]})
+            if "/calendarView" in url:
+                return Resp({"value": [{"id": "e1", "subject": "Møde", "start": {"dateTime": "2026-12-08T08:00:00.0000000", "timeZone": "UTC"},
+                                        "end": {"dateTime": "2026-12-08T09:00:00.0000000", "timeZone": "UTC"}}]})
+            return Resp({}, 404)
+
+    async def fake_http():
+        return FakeClient()
+    monkeypatch.setattr(C, "_http", fake_http)
+
+    async def scenario():
+        from urllib.parse import parse_qs, urlparse
+        async with client() as c:
+            # uden egen Microsoft-app og med Composio-nøgle → Composio ville blive brugt; uden nogen af delene → 409
+            secrets.pop("composio_api_key")
+            r = await c.post("/api/connect/start", json={"kind": "microsoft"}, headers=a)
+            assert r.status_code == 409 and "Microsoft" in r.json()["detail"]
+            secrets.update({"microsoft_oauth_client_id": "ms-id", "microsoft_oauth_client_secret": "ms-hemmelig", "composio_api_key": "ck"})
+            cat = (await c.get("/api/connect/catalog", headers=a)).json()
+            ms = next(i for i in cat["items"] if i["kind"] == "microsoft")
+            assert ms["ready"] and ms["via"] == "" and cat["own"]["microsoft"] is True          # egen app vinder
+            r = await c.post("/api/connect/start", json={"kind": "microsoft"}, headers=a)
+            u = urlparse(r.json()["auth_url"]); q = parse_qs(u.query)
+            assert u.netloc == "login.microsoftonline.com" and "Mail.Read" in q["scope"][0] and "offline_access" in q["scope"][0] and q["prompt"] == ["select_account"]
+            r = await c.get(f"/api/connect/callback?state={q['state'][0]}&code=K", follow_redirects=False)
+            assert "forbundet=microsoft" in r.headers["location"] and "konto=rene%40outlook.dk" in r.headers["location"], r.headers["location"]
+            mine = (await c.get("/api/connect", headers=a)).json()
+            assert mine[0]["kind"] == "outlook" and mine[0]["account"] == "rene@outlook.dk" and mine[0]["via"] == "" and "EwB" not in str(mine)
+            inbox = (await c.get("/api/hub/inbox", headers=a)).json()
+            assert [m["subject"] for m in inbox["messages"]] == ["Faktura"] and inbox["messages"][0]["unread"] and inbox["messages"][0]["from_name"] == "Ørsted"
+            ag = (await c.get("/api/hub/agenda?days=2", headers=a)).json()
+            assert [e["title"] for e in ag["events"]] == ["Møde"]
+    run(scenario())
+
+
+def _idtok_claims(claims):
+    import base64, json
+    b = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")  # noqa: E731
+    return f"{b({'alg': 'none'})}.{b(claims)}.x"

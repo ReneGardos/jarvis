@@ -39,11 +39,12 @@ async def run(p, name, viewport, role="super_admin"):
             return await route.fulfill(status=204, headers=h)
         out = {}
         if path == "/api/connect/catalog":
-            cp = st["google"]
-            out = {"redirect_uri": API + "/api/connect/callback", "composio": cp, "items": [
-                {"kind": "google", "name": "Google-konto", "ready": cp, "bundle": G, "via": "composio" if cp else ""},
-                {"kind": "github", "name": "GitHub", "ready": st["gh"] or cp}, {"kind": "bank", "name": "Bank", "ready": False},
-                {"kind": "microsoft", "name": "Outlook / Microsoft", "ready": cp}, {"kind": "notion", "name": "Notion", "about": "Sider og databaser", "ready": cp}]}
+            g = {"google_oauth_client_id", "google_oauth_client_secret"} <= set(st["secrets"])
+            ms = {"microsoft_oauth_client_id", "microsoft_oauth_client_secret"} <= set(st["secrets"])
+            out = {"redirect_uri": API + "/api/connect/callback", "composio": False, "own": {"google": g, "microsoft": ms, "github": st["gh"]}, "items": [
+                {"kind": "microsoft", "name": "Outlook / Microsoft", "ready": ms, "auth": "microsoft"},
+                {"kind": "google", "name": "Google-konto", "ready": g, "bundle": G},
+                {"kind": "github", "name": "GitHub", "ready": st["gh"]}, {"kind": "bank", "name": "Bank", "ready": False}]}
         elif path == "/api/connect" and req.method == "GET":
             out = st["conns"]
         elif path == "/api/connect/start":
@@ -60,7 +61,7 @@ async def run(p, name, viewport, role="super_admin"):
             st["deleted"].append(cid); st["conns"] = [c for c in st["conns"] if c["id"] != cid]
         elif path == "/api/secrets" and req.method == "PUT":
             b = json.loads(req.post_data); st["secrets"][b["name"]] = b["value"]
-            st["google"] = "composio_api_key" in st["secrets"]
+            pass
         elif path == "/api/mail/account":
             out = {"connected": False}
         elif path == "/api/devices":
@@ -82,18 +83,24 @@ async def run(p, name, viewport, role="super_admin"):
         await browser.close(); assert not errors, errors
         return print(f"OK {name}")
 
-    # 1) Ejeren slår ét-tryks-login til én gang (én Composio-nøgle) – ingen Google Cloud-opsætning
-    assert "Slå ét-tryks-login til" in await page.inner_text("[data-acct-add=google]")
+    # 1) Ejeren slår login til uden mellemmand: Google (JSON-fil), Microsoft (id + hemmelighed)
     assert not await page.locator("#acctImap").is_visible()                  # "anden mail"-formularen er lukket, til man trykker
+    assert "Slå login til – uden mellemmand" in await page.inner_text("#acctOneClick")
     await page.click("[data-acct-add=google]")
-    await page.wait_for_function("document.activeElement && document.activeElement.id === 'acctCpKey'")
-    await page.click("[data-acct-cpsave]")                                   # tom nøgle → intet gemmes
-    assert not st["secrets"]
-    await page.fill("#acctCpKey", "ak_test_1234567890abcdef")
-    await page.click("[data-acct-cpsave]")
+    await page.wait_for_selector("#acctGoogleSetup[open]")
+    assert (await page.input_value("#acctRedirect")).endswith("/api/connect/callback")
+    await page.set_input_files("[data-acct-gjson]", files=[{"name": "client_secret.json", "mimeType": "application/json",
+        "buffer": json.dumps({"web": {"client_id": "123-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-hemmelig-123"}}).encode()}])
     await page.wait_for_selector("[data-acct-add=google]:not([data-acct-setup])")
-    assert st["secrets"]["composio_api_key"] == "ak_test_1234567890abcdef"
-    assert await page.locator("#acctOneClick").count() == 0 and await page.locator("[data-acct-add=microsoft]").count() == 1
+    assert st["secrets"]["google_oauth_client_id"] == "123-abc.apps.googleusercontent.com"
+    await page.click("[data-acct-add=microsoft]")
+    await page.wait_for_selector("#acctMsSetup[open]")
+    await page.fill("#acctMsId", "kort"); await page.click("[data-acct-mssave]")
+    assert "microsoft_oauth_client_id" not in st["secrets"]
+    await page.fill("#acctMsId", "1b2c3d4e-0000-4a4a-8b8b-123456789abc"); await page.fill("#acctMsSec", "abc~DEFghiJKLmnoPQRstuVWX")
+    await page.click("[data-acct-mssave]")
+    await page.wait_for_selector("[data-acct-add=microsoft]:not([data-acct-setup])")
+    assert await page.locator("#acctOneClick").count() == 0
     assert "Log ind hos Google" in await page.inner_text("[data-acct-add=google]")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"acct-{name}-1.png"))
 
