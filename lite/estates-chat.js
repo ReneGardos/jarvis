@@ -86,3 +86,12 @@ export function estateSale(a) {
   return { ok: true, text: `Sælger du ${e.navn} for ${kr(s.pris)}: mægler og salg ca. ${kr(s.maegler + s.oevrige)}, lån ${kr(s.gaeld)} → ca. ${kr(s.provenu)} til dig. Avance ${kr(s.avance)}. ${s.skat}. ${s.note}`,
     html: `<div class="bl-kpis"><div><b>${kr(s.pris)}</b><small>Salgspris</small></div><div><b>${kr(s.gaeld)}</b><small>Lån der indfries</small></div><div><b>${kr(s.provenu)}</b><small>Til dig</small></div></div>${goBtn}` };
 }
+
+export async function estateCheck(a) {
+  const e = findEstate(list(), a.ejendom); if (!e) return { ok: false, text: list().length ? `Hvilken ejendom? Du har: ${list().map((x) => x.navn).join(", ")}.` : "Du har ingen ejendomme endnu." };
+  const F = await import("./estates-find.js");
+  const C = F.expenseChecklist(e);
+  const lines = C.rows.filter((r) => r.status !== "ok").map((r) => `${r.navn}: ${r.status === "mangler" ? "mangler" : r.status === "tjek" ? "tjek om den findes" : r.note}${r.typisk ? ` (typisk ${kr(r.typisk[0])}–${kr(r.typisk[1])}/år)` : ""} – findes i ${r.hvor}`);
+  return { ok: true, text: `${e.navn}: ${C.mangler} faste udgifter mangler, ${C.afvigelser} afviger, ${C.tjek} skal tjekkes.\n${lines.join("\n")}\nJarvis kan selv lede: Mine ejendomme → ${e.navn} → Udgifter → Find udgifterne (mail, bankudtog som CSV, PDF/foto, e-Boks via Mac).`,
+    html: `<ul style="font-size:13px">${C.rows.map((r) => `<li>${r.status === "ok" ? "✓" : r.status === "mangler" ? "✕" : "?"} <b>${esc(r.navn)}</b>${r.aar ? ` ${kr(r.aar)}/år` : ""}${r.status !== "ok" && r.typisk ? ` <span class="muted">(typisk ${kr(r.typisk[0])}–${kr(r.typisk[1])})</span>` : ""}${r.note ? ` – ${esc(r.note)}` : ""}</li>`).join("")}</ul>${goBtn}` };
+}

@@ -253,7 +253,7 @@ export function reportCsv(r, navn = "") {
 /** Regninger fra Regninger-siden, der sandsynligvis hører til ejendommen. Ren funktion. */
 export function matchBills(e0, bills = []) {
   const e = normalizeEstate(e0);
-  const words = [...new Set(`${e.navn} ${e.adresse}`.toLowerCase().match(/[a-zæøå]{4,}|\d{4}/g) || [])].filter((w) => !["kommune", "ejendom", "sommerhus"].includes(w));
+  const words = [...new Set(`${e.navn} ${String(e.adresse || "").split(",")[0]}`.toLowerCase().match(/[a-zæøå]{4,}/g) || [])].filter((w) => !["kommune", "ejendom", "sommerhus"].includes(w));
   const known = new Set(e.udgifter.map((u) => `${u.navn}|${num(u.beloeb)}`.toLowerCase()));
   return bills.filter((b) => {
     const t = `${b.kreditor} ${b.note || ""}`.toLowerCase();
