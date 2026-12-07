@@ -22,3 +22,13 @@ test("hologram-redigering: væg ud/ind, træk, åbninger, tag og højde", () => 
   assert.match(E.describe(m, { kind: "wall", i }), /Ydervæg \d+,\d m/);
   assert.match(E.describe(m, { kind: "roof" }), /tag|Fladt|Ensidigt/i);
 });
+
+import { explodeOffsets, tiltParallax, roomTags } from "../holo-cad.js";
+test("hologram 3D: adskil, vip og rumetiketter", () => {
+  assert.deepEqual(explodeOffsets(0), { slab: -0, wall: 0, openings: 0, rooms: -0, roof: 0 });
+  const e = explodeOffsets(1, 2.6); assert.ok(e.roof > 2 && e.slab < 0);
+  assert.ok(explodeOffsets(0.5).roof < e.roof);
+  const p = tiltParallax(45, 0, { beta: 45, gamma: 0 }); assert.equal(p.rot, 0); assert.equal(p.tilt, 0);
+  assert.equal(tiltParallax(45, 90).rot, 0.6, "begrænset");
+  const tags = roomTags(demoHouse()); assert.ok(tags.length >= 2 && tags.every((t) => /m²$/.test(t.text)));
+});

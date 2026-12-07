@@ -1,5 +1,14 @@
 # Changelog
 
+## Hologram i 3D (app v144)
+
+- **Mere dybde:** fladerne får lys og skygge (kan slås fra med "Dybde"), det fjerne toner ud i tåge, og huset spejler sig i gulvet.
+- **Projektor-look:** en svag lyskegle fra gulvet og svævende lyspartikler omkring huset.
+- **Rum i 3D:** rumnavn og areal svæver inde i huset, og rektangulære rum får farvet gulv ("Rum" slår det til/fra).
+- **Adskil:** tag, vægge og fundament glider fra hinanden, så du kan se ind i huset – og samles igen.
+- **Vip telefonen:** med "Vip" kigger du rundt om huset ved at vippe telefonen (på computer følger huset musen lidt).
+- **Redigering:** den valgte væg viser sin længde over sig.
+
 ## Rediger i hologrammet (app v143)
 
 - **Ret huset direkte i hologrammet:** tryk "✎ Rediger" (eller "◈ Hologram" øverst i Tegning), tryk på en væg, et vindue, en dør eller taget – det lyser orange – og ret det:
