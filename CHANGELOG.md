@@ -1,5 +1,10 @@
 # Changelog
 
+## Adresser i chatten virker bedre (app v167)
+
+- "Find plantegning over Danmarksgade 31 i Ikast og byg huset" starter nu byggesagen (også uden postnummer og med "i <by>").
+- Når en AI-model skriver en handling som rå tekst (`{"tool": …}`), udføres den nu i stedet for at blive vist i chatten.
+
 ## Tilvalg på huset og flere tegneværktøjer (app v166)
 
 - **Tilvalg i Design:** solceller (kWp), ovenlysvinduer, skorsten/brændeovn, terrasse, overdækket terrasse, carport, varmepumpe og ladestander – med ét tryk. De vises i 3D (solceller og ovenlys på den sydvendte tagflade), som omrids i planen og med pris.

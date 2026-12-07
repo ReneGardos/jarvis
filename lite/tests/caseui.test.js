@@ -18,3 +18,11 @@ test("chat: tilbygning ud fra m² og retning", () => {
   const r = annexFromIntent(demoHouse(), { m2: 25, side: "E" });
   assert.equal(r.model.annex.side, "E"); const a = (r.model.annex.width * r.model.annex.depth) / 1e6; assert.ok(a > 20 && a < 30, String(a));
 });
+
+test("adresse uden postnummer + plantegning/hus giver en byggesag", async () => {
+  const { detectCaseIntent } = await import("../case-ui.js");
+  const r = detectCaseIntent("Find plantegning over et hus. Danmarksgade 31 i ikast. Og så ude for de plantegninger, der skal du bygge hele huset.");
+  assert.equal(r?.adresse, "Danmarksgade 31, Ikast");
+  assert.equal(detectCaseIntent("Byg huset efter tegningerne for Skovvej 4, Viborg")?.adresse, "Skovvej 4, Viborg");
+  assert.equal(detectCaseIntent("Jeg kom hjem kl 17 i dag"), null);
+});
