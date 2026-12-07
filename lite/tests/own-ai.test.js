@@ -67,3 +67,17 @@ test("testOwnAi forklarer hvad der er galt", async () => {
   const r = await testOwnAi({ url: "https://x", key: KEY }, fOk);
   assert.equal(r.ok, true); assert.equal(r.model, "gemma4:e4b"); assert.equal(r.vision, true);
 });
+
+import { cloudInitText, connectionCode, newKey, pendingKey, sslipUrl } from "../own-ai.js";
+test("sky-server: nøgle, opstartstekst, adresse fra IP og kode til anden enhed", () => {
+  const k = newKey(); assert.match(k, /^[0-9a-f]{64}$/); assert.notEqual(k, newKey());
+  const s = mem(); const p = pendingKey(s); assert.equal(pendingKey(s), p);
+  const t = cloudInitText(k);
+  assert.ok(t.startsWith("#!/bin/bash\n")); assert.ok(t.includes(`export JARVIS_AI_KEY=${k}\n`)); assert.match(t, /raw\.githubusercontent\.com\/ReneGardos\/jarvis\/main\/selfhost\/cloud\.sh \| bash/);
+  assert.throws(() => cloudInitText("x; rm -rf /"), /Ugyldig/); assert.throws(() => cloudInitText(k, { model: "a b;c" }), /Ugyldigt/);
+  assert.match(cloudInitText(k, { model: "gemma4:e4b" }), /export JARVIS_MODEL=gemma4:e4b\n/);
+  assert.equal(sslipUrl(" 65.108.12.34 "), "https://65-108-12-34.sslip.io");
+  for (const bad of ["192.168.1.5", "10.0.0.1", "127.0.0.1", "999.1.1.1", "65.108.12", "min-server.dk", ""]) assert.equal(sslipUrl(bad), "", bad);
+  const cfg = { url: "https://65-108-12-34.sslip.io", key: k };
+  assert.deepEqual(parseConnectionCode(connectionCode(cfg)), cfg);
+});

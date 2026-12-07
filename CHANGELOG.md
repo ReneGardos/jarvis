@@ -1,6 +1,6 @@
 # Changelog
 
-## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v146)
+## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v147)
 
 - **Hold og træk i ét greb:** Hold fingeren (eller musen) på et kort i ½ sekund, så løftes det, og du trækker det direkte hen, hvor det skal stå – uden først at trykke Tilpas. Slipper du, står forsiden i redigering med ✓ Færdig.
 - **Fylder skærmen:** Kortene pakkes tæt som murværk (hvert kort fylder præcis sin egen højde), så der ikke er store huller mellem kortene.
@@ -9,6 +9,16 @@
 - **Halv bredde på telefonen:** To små kort kan stå side om side (fx vejr og ur). Kort er i fuld bredde som standard.
 - **Én forside pr. bruger:** Layout og egne kort følger den, der er logget ind. Nye brugere starter med standardforsiden; René beholder sin forside fra før. Slet og Fortryd rører kun ens egne kort. Nye kort lægges øverst – også for en ny bruger.
 - Ny fil `who.js`. 3 nye tests.
+## Egen AI-server i skyen – uden Terminal (app v147)
+
+Har du ikke en computer, der kan køre modellen? Nu kan en lejet server sætte sig selv op.
+
+- **Indstillinger → Egen AI-server → Opret sky-server:** Jarvis laver en hemmelig nøgle og en kort tekst. Du indsætter teksten i feltet "Cloud config", når du opretter serveren hos udbyderen (fx Hetzner), og skriver bagefter serverens IP-adresse i Jarvis. Færdig.
+- **`selfhost/cloud.sh`:** kører ved serverens første start – installerer Docker, henter Jarvis, finder IP'en og starter AI-serveren på `https://<ip>.sslip.io` med rigtigt HTTPS.
+- **Kopiér kode til anden enhed:** forbind telefon og computer til samme server uden at skrive noget.
+- Private IP-adresser afvises, og opstartsteksten kan kun indeholde en gyldig nøgle.
+
+Afprøvet: hele serveropsætningen med efterlignet Docker og rigtig adgangsvagt, guiden i browseren (tekst → IP → forbundet → svar fra egen model) og 391 tests. **Ikke afprøvet:** en rigtig lejet server, certifikatet på sslip.io-adressen og den rigtige model. Serveren koster penge hos udbyderen, og uden grafikkort er svarene langsomme.
 
 ## Egen AI-server: din egen sprogmodel uden tokenloft (app v145)
 
