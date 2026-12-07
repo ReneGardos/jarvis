@@ -1,5 +1,12 @@
 # Changelog
 
+## Jarvis henter selv tegningerne fra byggesagsarkivet (app v152)
+
+- **Helt automatisk:** Når du skriver en adresse i chatten, starter Jarvis sin skycomputer (en Chrome i skyen), åbner kommunens byggesagsarkiv, søger adressen, åbner byggesagerne og henter plantegninger, kloaktegninger, situationsplaner, snit og facader.
+- **Læser og bygger:** Siderne laves om til billeder, AI'en genkender hvad de viser, huset tegnes efter den nyeste plantegning (skaleret til det rigtige omrids), og kloakken lægges ind. Sagskortet viser fremdriften og et link, så du kan se skycomputeren arbejde.
+- **Knap i Ejendomsmappen:** "🤖 Hent og læs tegningerne automatisk" i arkivkortet. De hentede tegninger kommer med i sagsmappen (ZIP).
+- Kræver skycomputeren (ejer + E2B-nøgle under Konto → Nøgler). Kræver arkivet login, eller er sagen lukket, siger Jarvis det og linker til skycomputeren, så du kan hjælpe den videre. Upload virker stadig som før.
+
 ## Byggesag fra en adresse – i chatten, Ejendomsmappen og Tegning (app v151)
 
 - **Skriv en adresse i chatten** ("lav en byggesag / ansøgning / et tilbud for Skovvej 4, 8800 Viborg"): Jarvis henter matrikel, BBR, lokalplan, byggeret, jord, støj, forurening, omrids, salg og dokumenter, tegner huset som det er og viser et sagskort med nøgletal, advarsler og knapper (tegning, hologram, ejendomsmappe, arkivtegninger, sagsmappe).
