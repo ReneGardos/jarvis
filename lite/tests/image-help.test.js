@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { helpPrompt, helpQuery, imageIntent, parseIdentity, riskOf, seenText } from "../image-help.js";
+
+test("imageIntent: hvad vil brugeren med billedet", () => {
+  assert.equal(imageIntent(""), "auto");
+  assert.equal(imageIntent("hvad er det her?"), "what");
+  assert.equal(imageIntent("hvordan bruger jeg den"), "use");
+  assert.equal(imageIntent("den er gået i stykker, hvordan fikser jeg den"), "fix");
+  assert.equal(imageIntent("opvaskeren blinker E24"), "fix");
+  assert.equal(imageIntent("vandhanen drypper"), "fix");
+  assert.equal(imageIntent("lav en salgsopstilling med det her billede"), null);
+  assert.equal(imageIntent("tegn en plantegning ud fra fotoet"), null);
+  assert.equal(imageIntent("læs teksten på skiltet"), null);
+});
+test("parseIdentity læser JSON og afviser tomt", () => {
+  const id = parseIdentity('Her: {"ting":"opvaskemaskine","maerke":"Bosch","model":"SMS4","tilstand":"skadet","skade":"vand i bunden","tekst":"E24","sikker":1.4,"soeg":"bosch e24"}');
+  assert.equal(id.ting, "opvaskemaskine"); assert.equal(id.sikker, 1); assert.equal(id.tilstand, "skadet");
+  assert.equal(parseIdentity('{"tilstand":"ok"}'), null); assert.equal(parseIdentity("ingen json"), null);
+  assert.equal(parseIdentity('{"ting":"x","tilstand":"mærkelig"}').tilstand, "uklart");
+});
+test("helpQuery søger på mærke/model og fejl", () => {
+  const id = { ting: "opvaskemaskine", maerke: "Bosch", model: "SMS4", tekst: "E24", tilstand: "skadet", skade: "vand i bunden" };
+  assert.match(helpQuery(id, "fix"), /Bosch SMS4 .*E24.*reparation/);
+  assert.match(helpQuery({ ...id, tilstand: "ok" }, "use"), /Bosch SMS4 brugsanvisning/);
+  assert.equal(helpQuery({ ting: "sten", maerke: "", model: "", tilstand: "ok" }, "what"), "");
+  assert.equal(helpQuery(null, "fix"), "");
+});
+test("riskOf finder el, gas og bærende dele", () => {
+  assert.deepEqual(riskOf({ kategori: "el", ting: "stikkontakt", skade: "sort og smeltet" }), ["el"]);
+  assert.ok(riskOf({ ting: "gasfyr" }).includes("gas"));
+  assert.ok(riskOf({ ting: "spær", skade: "revnet" }).includes("bærende"));
+  assert.deepEqual(riskOf({ kategori: "møbel", ting: "stol", skade: "løst ben" }), []);
+});
+test("helpPrompt: reparation, fagmand og ingen opfundne tal", () => {
+  const p = helpPrompt({ ting: "stikkontakt", maerke: "", model: "", tilstand: "skadet", skade: "smeltet", tekst: "", sikker: 0.8 }, "fix", { risks: ["el"], hasSources: false });
+  assert.match(p, /Sådan fikser du det/); assert.match(p, /autoriseret elinstallatør/); assert.match(p, /opfind ikke/i); assert.match(p, /Lav det som en guide/);
+  const u = helpPrompt(null, "use", { hasSources: true });
+  assert.match(u, /Sådan bruger du den/); assert.match(u, /kilderne/); assert.doesNotMatch(u, /elinstallatør/);
+});
+test("seenText husker hvad billedet viste til opfølgende spørgsmål", () => {
+  assert.equal(seenText({ ting: "blandingsbatteri", maerke: "Grohe", model: "", tilstand: "skadet", skade: "drypper", tekst: "" }), "[Billedet viste: blandingsbatteri – Grohe; skade: drypper]");
+  assert.equal(seenText(null), "");
+});
