@@ -72,3 +72,12 @@ test("kommandolinje som i AutoCAD", () => {
   assert.equal(E.snap([6600, 8040], demoHouse(), { tol: 300, grid: 0, mid: false, near: true }).kind, "nearest");
   assert.deepEqual(E.parseCommand("2500,4000", { start: [0, 0] }).p, [2500, 4000]);
 });
+
+import { heatLoss, applyBuild as aB } from "../cad-build.js";
+test("varmetab: mere isolering giver mindre varmetab", () => {
+  const m1 = aB(demoHouse(), { ins: { ext: 100, roof: 150 } }), m2 = aB(demoHouse(), { ins: { ext: 240, roof: 400 } });
+  const a = heatLoss(m1), b = heatLoss(m2);
+  assert.ok(a.H > b.H && a.kwh > b.kwh, `${a.H} > ${b.H}`);
+  assert.ok(Math.abs(a.parts.reduce((s, p) => s + p.andel, 0) - 1) < 1e-9);
+  assert.ok(b.kwh > 1000 && b.kwh < 20000, String(b.kwh));
+});

@@ -1,7 +1,9 @@
 // Kerne: lokal lagring (IndexedDB), lokal AI-motor (WebLLM/WebGPU), vidensøgning og agenter.
 import * as Pulse from "./pulse.js";
+import { trimHistory } from "./budget.js";
 import { buildIndex, chunk, search } from "./search.js";
 import { SEED, SEED_VERSION } from "./knowledge/br18.js";
+import * as Own from "./own-ai.js";
 
 export const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2";
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -69,7 +71,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -89,6 +91,8 @@ export const state = {
   cadProjects: [], // CAD "Byg projekt"-resultater (adskilt fra kodeværkstedets hjemmeside-projekter)
   runs: [],        // JARVIS-managerens opgavekørsler (plan, trin, resultat)
   activity: [],    // Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke)
+  docs: [],        // Dokumenter Jarvis har lavet (guides, opskrifter, bøger, tilbud, analyser …) – se docs.js
+  cases: [],      // Juridiske sager (situation, regler, frister) – se jura.js
   bills: [],       // Regninger (mail, e-Boks, indtastet) – betales af dig i bankappen; Jarvis minder dig om dem
   meetings: [],    // Møde-assistent: udskrift, noter, opsummering (lyd gemmes aldrig)
 };
@@ -261,7 +265,28 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
   let watchdog, timedOut = false;
   const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { timedOut = true; try { ctrl.abort(); } catch {} }, 45000); };
   let full = "", think = "";
+  // Egen AI-server (se own-ai.js): bruges først eller som reserve. Er den slukket/langsom, går vi videre til gratis-AI'en.
+  const ownCfg = Own.ownAiConfig(), images = Own.hasImages(messages);
+  const ownTry = async (c) => {
+    const oc = new AbortController(); let slow = false, t;
+    const link = () => oc.abort(); ctrl.signal.addEventListener("abort", link);
+    const armOwn = (ms) => { clearTimeout(t); t = setTimeout(() => { slow = true; oc.abort(); }, ms); };
+    armOwn(120000);                                   // første svar kan tage op til et par minutter, mens modellen lægges i hukommelsen
+    try {
+      return await Own.ownGenerate(c, messages, { temperature, max_tokens, json, signal: oc.signal, onMeta,
+        onToken: (x) => { full = x; armOwn(60000); Pulse.token(); onToken?.(x); },
+        onThink: (x) => { think = x; armOwn(60000); onThink?.(x); } });
+    } catch (e) {
+      if (ctrl.signal.aborted) throw mkErr("Stoppet", "stopped", { partial: full });
+      if (full) throw mkErr(slow ? "Din AI-server gik i stå midt i svaret" : e.message, "upstream", { partial: full });   // undgå dobbelt tekst
+      if (e.code === "no_vision") { try { Own.saveOwnAi({ ...c, vision: false }); } catch {} }
+      else Own.markDown(slow ? "svarede ikke i tide" : e.message);
+      return null;
+    } finally { clearTimeout(t); ctrl.signal.removeEventListener("abort", link); }
+  };
   try {
+    const own1 = Own.pickOwn(ownCfg, { images, phase: "first" });
+    if (own1) { const r = await ownTry(own1); if (r !== null) return r; }
     for (let attempt = 0; ; attempt++) {
       try {
         arm();
@@ -298,7 +323,11 @@ async function hostedGenerate(messages, { onToken, onThink, onMeta, temperature 
         const err = e.code ? e : mkErr(e.message || String(e), "offline");
         err.partial = full;
         const retryable = ["busy", "upstream", "offline"].includes(err.code) && !full && attempt < 2;
-        if (!retryable) throw err;
+        if (!retryable) {
+          const own2 = !full && Own.pickOwn(ownCfg, { images, phase: "backup" });   // gratis-AI'en kunne ikke → prøv din egen server
+          if (own2) { const r = await ownTry(own2); if (r !== null) return r; }
+          throw err;
+        }
         await sleep(err.retryAfter ? Math.min(err.retryAfter, 8) * 1000 : 900 * (attempt + 1));
         if (ctrl.signal.aborted) throw mkErr("Stoppet", "stopped", { partial: full });
       }
@@ -349,7 +378,7 @@ function getIndex() {
   const docs = [];
   for (const k of state.knowledge) {
     if (k.disabled) continue;
-    const boost = k.kind === "correction" ? 1.8 : k.kind === "fact" ? 1.4 : 1;
+    const boost = k.kind === "correction" ? 1.8 : k.kind === "lesson" ? 1.7 : k.kind === "fact" || k.kind === "method" ? 1.4 : 1;
     chunk(k.text, 900, 150).forEach((c, i) => docs.push({ id: `${k.id}:${i}`, kid: k.id, title: k.title, source: k.source, kind: k.kind, checked: k.checked,
       text: `${k.title}\n${c}`, boost }));
   }
@@ -439,7 +468,7 @@ export function buildContext(agentKey, userText, history, extra = "") {
     if (open.length) parts.push("Brugerens åbne opgaver:\n" + open.map((t) => `- ${t.title}${t.due ? ` (frist ${new Date(t.due).toLocaleString("da-DK")})` : ""}`).join("\n"));
   }
   if (extra) parts.push(extra);
-  const messages = [{ role: "system", content: parts.join("\n\n") }, ...history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
+  const messages = [{ role: "system", content: parts.join("\n\n") }, ...trimHistory(history),
     { role: "user", content: userText }];
   return { messages, sources };
 }

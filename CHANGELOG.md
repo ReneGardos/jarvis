@@ -1,5 +1,245 @@
 # Changelog
 
+## Egen AI-server i skyen – uden Terminal (app v146)
+
+Har du ikke en computer, der kan køre modellen? Nu kan en lejet server sætte sig selv op.
+
+- **Indstillinger → Egen AI-server → Opret sky-server:** Jarvis laver en hemmelig nøgle og en kort tekst. Du indsætter teksten i feltet "Cloud config", når du opretter serveren hos udbyderen (fx Hetzner), og skriver bagefter serverens IP-adresse i Jarvis. Færdig.
+- **`selfhost/cloud.sh`:** kører ved serverens første start – installerer Docker, henter Jarvis, finder IP'en og starter AI-serveren på `https://<ip>.sslip.io` med rigtigt HTTPS.
+- **Kopiér kode til anden enhed:** forbind telefon og computer til samme server uden at skrive noget.
+- Private IP-adresser afvises, og opstartsteksten kan kun indeholde en gyldig nøgle.
+
+Afprøvet: hele serveropsætningen med efterlignet Docker og rigtig adgangsvagt, guiden i browseren (tekst → IP → forbundet → svar fra egen model) og 391 tests. **Ikke afprøvet:** en rigtig lejet server, certifikatet på sslip.io-adressen og den rigtige model. Serveren koster penge hos udbyderen, og uden grafikkort er svarene langsomme.
+
+## Egen AI-server: din egen sprogmodel uden tokenloft (app v145)
+
+Jarvis kan nu bruge din egen sprogmodel (Gemma 4 via Ollama) på din Mac eller en server i stedet for gratis-AI'en med loft.
+
+- **`selfhost/`** – "Jarvis AI-server" i én mappe: `./install.sh` vælger model efter maskinens hukommelse, laver en hemmelig nøgle, starter Ollama + adgangsvagt og giver en sikker HTTPS-adresse (Tailscale Funnel, Cloudflare-tunnel eller eget domæne med Caddy). Til sidst får du en forbindelseskode.
+- **Flytning:** kør samme kommando på den nye maskine og indsæt den nye kode. Virker på Mac (Ollama-appen bruger Apple-chippen), Linux og lejede servere (NVIDIA-kort bruges automatisk).
+- **Adgangsvagt** (`selfhost/gate/server.mjs`, ingen afhængigheder): kun med nøglen, kun fra Jarvis' adresser, kun chat og modelliste, hastighedsgrænse, stop-knappen stopper modellen.
+- **I appen:** Indstillinger → *Egen AI-server* – indsæt koden, test, og vælg "Brug først", "Kun reserve" eller "Fra". Er din maskine slukket, bruges gratis-AI'en automatisk (din server prøves igen efter 3 minutter). Billeder går kun til din model, hvis den kan se billeder.
+- Adresse og nøgle gemmes kun på enheden og synkroniseres ikke.
+- Vejledning: `docs/EGEN-AI-SERVER.md`.
+
+Afprøvet: adgangsvagten mod en falsk Ollama (7 tests), app-delen (8 tests) og hele vejen i browseren (forbind → svar fra egen model → server slukket → gratis-AI svarer). Install-scriptet er prøvet i prøvekørsel. **Ikke afprøvet:** en rigtig Ollama/Gemma 4, Docker-opstarten, Tailscale/Cloudflare-adresserne og Renés Mac. Agenterne på serveren bruger stadig deres egne AI-nøgler.
+
+## Hologram i 3D (app v144)
+
+- **Mere dybde:** fladerne får lys og skygge (kan slås fra med "Dybde"), det fjerne toner ud i tåge, og huset spejler sig i gulvet.
+- **Projektor-look:** en svag lyskegle fra gulvet og svævende lyspartikler omkring huset.
+- **Rum i 3D:** rumnavn og areal svæver inde i huset, og rektangulære rum får farvet gulv ("Rum" slår det til/fra).
+- **Adskil:** tag, vægge og fundament glider fra hinanden, så du kan se ind i huset – og samles igen.
+- **Vip telefonen:** med "Vip" kigger du rundt om huset ved at vippe telefonen (på computer følger huset musen lidt).
+- **Redigering:** den valgte væg viser sin længde over sig.
+
+## Rediger i hologrammet (app v143)
+
+- **Ret huset direkte i hologrammet:** tryk "✎ Rediger" (eller "◈ Hologram" øverst i Tegning), tryk på en væg, et vindue, en dør eller taget – det lyser orange – og ret det:
+  - **Væg:** træk den ud eller ind med fingeren (snapper til 5 cm, tilstødende vægge strækkes med), eller brug Ud/Ind 10 og 50 cm, sæt vindue eller dør i, slet væggen.
+  - **Vindue/dør:** flyt til siden, gør bredere/smallere, fjern.
+  - **Tag:** skift mellem saddeltag, valmtag, ensidigt og fladt, gør det stejlere/fladere, hæv eller sænk væggene.
+  - **Med ord eller stemme:** "gør stuen en meter længere" – AI'en retter modellen.
+  - **Med hænderne (kamera):** knib midt på en væg for at vælge den, og knib-og-træk for at flytte den.
+- Fortryd (op til 40 trin), og alle ændringer gemmes straks i tegningen og projektet.
+
+## Mobil 2.1 – roligere forside (app v141)
+
+- **"Fortsæt hvor du slap"** på forsiden: seneste tegning (med miniature), seneste ejendomsadresse og seneste samtale – ét tryk åbner dem.
+- **Nøgletal vises kun, når der er noget at vise** – ikke fire nuller, hvis du ikke bruger firma-delen.
+- **Mindre støj på telefonen:** statusrækken ("Jarvis · Klar", "0 agenter", "Online") er skjult (den grønne prik viser status), "Intet presserende" vises ikke, kuglen og overskriften er mindre, og "Tilpas forsiden"-knappen vises kun på forsiden.
+
+## Mobil 2.0 (app v140)
+
+- **Forsiden:** nye genveje under søgefeltet (Ny chat, Tegning, Ejendom, 3D-print, Opgaver), mindre nøgletal-kort, statuslinjerne ruller vandret i stedet for at blive skåret af, og søgefeltet bruger almindelig skrift, så mere af teksten kan ses.
+- **Topbjælken:** "Server · klar" er erstattet af en lille grøn statusprik på telefonen (tryk på den for at skifte AI).
+- **Chat:** linjen med agent, samtale og "+ Ny" bliver liggende under topbjælken, når du ruller.
+- **Mere-menuen:** tættere fliser med højst to linjers forklaring, så flere værktøjer kan ses ad gangen; 3D-print har sit eget ikon.
+
+## Overhaling af alle faner i Tegning + Bolig og 3D-print (app v139)
+
+- **Projekter:** Tegning har nu flere projekter. Tegningen gemmes automatisk i det åbne projekt; tryk på projektnavnet øverst for at åbne, omdøbe, kopiere eller slette (miniature, dato, antal vægge). Huse fra Ejendomsmappen og chatten bliver automatisk til nye projekter.
+- **Topfeltet:** ét inputfelt med et "Ret/Ny"-mærke (vælges automatisk) og en send-knap i stedet for fire knapper; Hologram ligger i •••-menuen.
+- **Plan:** fortryd, gentag, zoom og fuld skærm flyder på tegnefladen; værktøjerne har navne på mobil; LAG/MÅL/RUM/MØBLER/GITTER er samlet i én "VIS"-menu; kommandolinjen kan slås til på mobil (altid på computer).
+- **3D:** kameraet passer huset ind på smalle skærme, knapperne ligger under billedet på mobil, og til/fra-knapper (Tag, Snit A, Gå ind) ser tydeligt tændt/slukket ud i stedet for grå. "Snit" hedder nu "Højde".
+- **Konstruktion:** nyt varmetab for klimaskærmen (W/K, kWh/år, kWh/m², kr/år) med fordeling på vægge, loft, gulv, vinduer, døre og fundament – følger isoleringen live. Opbygningerne står i to kolonner på computer.
+- **Tilbygning:** hurtigvalg (soveværelse, bad, udestue, køkken-alrum, stue), forhåndsvisning af placeringen mens du retter, og mål med dansk komma.
+- **Bolig:** vælg Ejendomsmappe eller Købscase og marked – kun ét værktøj ad gangen; seneste adresser som genveje.
+- **3D-print:** metoderne på én linje, billedfelt man kan trykke på eller trække et billede ind i, rettet afkrydsningsfelt, mindre tom forhåndsvisning.
+
+## Jura: retsbog, jurist og advokat-hjælp i chatten (app v138)
+
+- **Lovopslag** (`law_lookup`): Jarvis finder den gældende lov i Retsinformation (LexDania-XML), plukker de paragraffer der passer til spørgsmålet og forklarer dem i almindeligt dansk – med paragrafferne ordret og links til kilden. Ny route `GET /api/legal/lookup?q=&love=` + `GET /api/legal/laws` (23 kerne-love: leje, køb, forbrugeraftaler, aftaler, funktionærer, ferie, inkasso, renter, forvaltning, aktindsigt, persondata, straf, færdsel, retspleje, erstatning, familie, arv, skat, selskaber).
+- **Sagsvurdering** (`case_analyze`): rettigheder, frister (med dato og dage tilbage), muligheder med fordele/ulemper, hvad modparten sandsynligvis gør, beviser, næste skridt og hvornår man skal have en advokat (med gratis hjælp). Frister med dato lægges i Opgaver med påmindelse; sagen gemmes under "Mine sager" (`case_list`) og synkes mellem enheder.
+- **Kontraktgennemgang** (`contract_review`): læser den vedhæftede aftale og markerer urimelige vilkår (høj/middel/lav), frister, hvad der mangler og hvad man skal spørge om før underskrift.
+- **Juridiske breve** (`legal_letter`): klage, indsigelse, anke, brev til modparten og GDPR-indsigt som færdige dokumenter i mappen "Jura" – kun med paragraffer fra opslaget.
+- **Svindeltjek** (`scam_check`) og **firmatjek** (`company_check`): SMS, mail, annoncer, webshops og håndværkere – CVR, alder, status og omtale.
+- **Ingen opfundne paragraffer:** en henvisning, der ikke findes i de hentede kilder, vises som "ikke verificeret". Jarvis hjælper med alle lovlige mål, aldrig med at bryde loven. Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
+## Tegning: nyt design og manglende funktioner (app v137)
+
+- **Eksport gjort om:** grupperet i Tegningssæt, CAD og BIM, Lister og billeder og Projektfil – hver med formatmærke og forklaring i stedet for en mur af knapper. Nøgletal øverst (bebygget, materialepris, antal ark, afstand til skel).
+- **Nyt: komplet tegningssæt** (situationsplan, plan 1:100, snit A og B, fire facader) som ét print/PDF – én side pr. ark.
+- **Nyt: situationsplan 1:200** med grund, hus, tilbygning (rød), udhuse, de tre korteste afstande til skel (rød under 2,5 m), nordpil drejet efter husets retning og bebyggelsesprocent.
+- **Nyt: gem og åbn projekt** (.jarvis.json) med alt – konstruktion, priser, tilbygning og grund.
+- **Materialer og pris** virker på mobil: hver post som kort (navn, mængde, pris, beløb) og samlet pris øverst; listen foldes ud efter behov.
+- **Fuld skærm med zoom** på alle tegninger (tryk på arket; knib eller +/−).
+- **Facader:** vælg Alle/Syd/Øst/Nord/Vest, to kolonner på computer, ingen afskårne tegninger. **Snit og facader:** én "Hent"-menu (SVG, DXF, print).
+- **Rum-fanen** viser altid rummene fundet ud fra væggene med areal, glasareal og dagslys-tjek (10 %), og rum kan omdøbes direkte.
+- Fanerne følger arbejdsgangen (Plan → 3D → Snit → Facader → Rum → Konstruktion → Tilbygning → Eksport), den valgte fane rulles frem, og kanterne toner ud, så man kan se der er flere. Mindre topfelt; tal med dansk komma.
+
+## Billedhjælp: hvad er det, hvordan bruges det, og hvordan fikses det (app v136)
+
+Send et billede af en ting – med eller uden tekst ("hvad er det?", "hvordan bruger jeg den?", "den er gået i stykker", "den blinker E24") – så:
+
+1. **Ser Jarvis på billedet** og finder ud af, hvad det er: mærke og model (kun hvis det kan læses), tekst og fejlkoder, og om noget ser ødelagt ud.
+2. **Slår det op:** er du logget ind, søger den efter brugsanvisning eller reparationsvejledning til netop den ting og bruger kilderne i svaret.
+3. **Svarer i en fast rækkefølge:** *Det er* → *Sådan bruger du den* eller *Hvad er der galt* → *Sådan fikser du det* (først hvad der skal slukkes, så værktøj, reservedele og trin) → *Stop og få en fagmand, hvis …*.
+
+- Er den ikke sikker, siger den det og fortæller, hvilket billede der afgør det (fx typeskiltet).
+- Fast el, gas, kloak og bærende dele: den følger de danske regler og giver ikke trin-for-trin-vejledning til arbejde, der kræver en autoriseret fagmand. Den fortæller i stedet, hvad du selv sikkert kan tjekke.
+- Opfølgende spørgsmål ("hvor køber jeg delen?") ved stadig, hvad billedet viste.
+- "Lav det som en guide" giver et færdigt dokument med dit billede som forside.
+- Billeder til andet (salgsopstilling, plantegning, "læs teksten") går den almindelige vej som før.
+
+Afprøvet i browser med en test-AI. Ikke afprøvet med den rigtige billed-AI eller på iPhone, så hvor god genkendelsen er, er ikke målt.
+
+## Luftfoto og husets rigtige form (app v135)
+
+- **Bygningsomrids fra kortet:** Ejendomsmappen henter husets og udhusenes præcise omrids (OpenStreetMap, i Danmark mest fra GeoDanmark). Huset er den bygning, adressen ligger i; garager, carporte og skure på grunden matches med BBR på areal.
+- **Luftfoto af grunden** (80 × 80 m) med huset (1), udhuse (2, 3 …) og skel tegnet ovenpå. Ny route `GET /api/property/luftfoto?x=&y=` (UTM32).
+- **AI-analyse af luftfotoet:** tagtype, hældning, rygningens retning og materiale, hvad hver bygning er, terrasse/pool/solceller/træer/indkørsel, fri have og hvilken side en tilbygning passer bedst på. Mangler omridset, tegner AI'en det – eller du trykker selv husets hjørner ind på billedet ("Tegn omrids").
+- **Byg huset bruger den rigtige form:** omridset rettes op (retvinklet, drejet så den lange facade ligger vandret), vægge sættes på vægmidte, L-, T- og U-huse deles i bygningsdele med skillevæg og dør, eget tag pr. del i 3D, rum i hovedhuset og fløjene, vinduer på alle facader. Udhuse og skel vises i planen og i 3D, AI'ens tag og bedste tilbygningsside bruges automatisk.
+- **3D-print af huset** har nu tag pr. bygningsdel og udhusene med.
+- Rettet: ydervæggenes lag vendte forkert i indadgående hjørner på L-formede huse.
+
+## Holo-rum, hologram og håndstyring (app v133)
+
+- **Holo-rum (◈ i søgefeltet, eller skriv "holo-rum"):** Forsidens kort svæver i en 3D-ring. Træk for at dreje (med inerti og fang-ind), knib for at zoome, tryk for at hente et kort frem, tryk igen for at åbne det, **swipe op for at kaste det væk** (tages af forsiden med Fortryd). Piletaster og Delete virker også.
+- **Tal eller skriv i rummet:** hold 🎙 og sig fx "vis fakturaer", "fjern vejret", "læg bitcoin på forsiden", "næste", "vis huset i 3D" eller "luk". Alt andet sendes til Jarvis i chatten.
+- **Hologram af tegninger (◈ Hologram på Tegning, eller "vis huset i 3D"):** Bygningen som turkis lys-model med kanter, lysende vinduer/døre og en scanner-ring. Drej med fingeren, knib for at zoome. **Tidslinje (4D):** "Byg op" viser fundament → vægge → tag → vinduer og døre, eller vælg en fase. Mål, areal, vægge og åbninger i hjørnet. Uden tegning vises et eksempelhus.
+- **✋ Hænder (i rummet og hologrammet):** styr med hånden foran kameraet – knib og flyt = drej, to hænder = zoom, hurtigt knib = vælg, åben hånd der svipper op = kast væk/luk. Kører på enheden (MediaPipe); billedet forlader aldrig telefonen/computeren. Første gang hentes ca. 8 MB.
+- Nye moduler `holo-room.js`, `holo-cad.js`, `holo-hands.js`. 6 nye tests (ring, kommandoer, gestus, faser).
+
+## Ejendomsmappe, tilbygning og 3D-print (app v132)
+
+- **Ejendomsmappe under Bolig:** skriv en adresse → matrikel (matr.nr., ejerlav, BFE, grundareal og grundens omrids), BBR-bygninger (anvendelse, opført, arealer, etager, tag, ydervæg, varme, asbest-flag), lokalplan og byggeret (ledig m²), jordart og funderingsvurdering (GEUS), vejstøj (Miljøstyrelsen), jordforurening V1/V2 (Miljøportalen), handler på adressen, aktuel salgsopstilling, salg og annoncer i området (Boligsiden, uofficielt) – plus links til lokalplan-PDF, jordforureningsattest, BBR-meddelelse, tinglysning, energimærke, LER (kloak og ledninger), kommunens byggesagsarkiv (tegninger og kloaktegninger) og skråfotos. Røde flag og muligheder samles øverst. Ny route `GET /api/property/dossier?adresse=`.
+- **Byg huset i Tegning** ud fra BBR: grundplan med rumprogram skaleret til boligarealet, tagtype og hældning fra tagmaterialet, ydervæg fra facadematerialet og isoleringstykkelser efter opførelsesår (BR61 → BR18).
+- **Tilbygning (ny fane i Tegning):** vælg facade, bredde, dybde, placering og tag. Nye vægge tegnes røde, der laves gennembrydning med dør ind til huset, vinduer efter 10 %-reglen og eget tag i 3D. Tjek mod ledig byggeret, materialer og pris kun for tilbygningen.
+- **Opførelse:** ni faser fra byggetilladelse til færdigmelding med materialer pr. fase, arbejdstimer, dage, timepris og antal håndværkere, total ekskl./inkl. moms, tjeklister der kan krydses af, CSV og print.
+- **3D-print (ny side):** foto → relief eller lithophane, foto → silhuet (logo/tegning ekstruderes), foto → AI-model af genstanden (primitiver i mm), skabeloner (æske med låg, vinkelbeslag med skruehul, afstandsstykke, vægkrog, skilt) og huset fra Tegning i skala 1:N med bundplade. Binær STL, mål, volumen, gram, printtid og 3D-forhåndsvisning. Alle meshes testes for vandtæthed.
+
+## Dokumenter: guides, opskrifter, bøger, tilbud, salgsopstillinger, oplæg og analyser (app v131)
+
+Bed om det i chatten – "lav en guide til …", "en opskrift på …", "skriv en bog om …", "lav en salgsopstilling", "et tilbud til …", "en analyse af …" – og Jarvis laver et færdigt, opsat dokument i stedet for en lang chatbesked.
+
+- **Rigtig opsætning pr. type:** opskrift med ingredienser, fremgangsmåde og tider; guide med trin; bog med forside, indholdsfortegnelse og kapitler (skrives ét kapitel ad gangen); tilbud med linjer, moms og total; salgsopstilling med nøgletal; oplæg side for side; analyse med fakta, tabeller og kilder.
+- **Kort i chatten + preview:** dokumentet vises som et kort i svaret. Tryk for at åbne det i et lag oven på appen – lukkes med "Luk ✕", Esc eller et tryk udenfor.
+- **Print / PDF:** knappen åbner printdialogen (A4-opsætning). På iPhone åbnes dokumentet som en side, hvor Del → Udskriv bruges.
+- **Billeder:** vedhæfter du selv et billede, bruges det først, og du kan tilføje flere i preview'et. Ellers finder Jarvis gratis fotos på Wikimedia Commons med fotograf og licens under billedet. Jarvis tegner/genererer ikke nye billeder.
+- **Mapper:** ny side "Dokumenter" i menuen med mapper, søgning og alle dokumenter.
+- **Ret og lær:** skriv i preview'et, hvad der skal være anderledes. Med "Husk det til næste gang" gemmes rettelsen som læring og bruges, næste gang samme slags dokument laves. "Godt" gemmer opbygningen som forbillede.
+- **Find en bedre måde:** beder du Jarvis finde en ny eller smartere måde at gøre noget på, finder den selv flere forskellige løsninger, lader en kritisk gennemgang vælge den bedste og laver en plan med afprøvning i det små, måling og plan B. Anbefalingen huskes, og når du fortæller, hvordan det gik, skrives erfaringen ind.
+- **Ingen opfundne tal:** priser, adresser og fakta, du ikke har oplyst, står som "[udfyld: …]", og kildelisten indeholder kun kilder, der faktisk er hentet.
+
+Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og dokumenterne ligger på enheden – de følger ikke med til en anden enhed. Afprøvet i browser på mobil- og computerstørrelse med en test-AI; ikke afprøvet på en rigtig iPhone eller med den rigtige AI's svar.
+
+## Holo – holografisk HUD-tema (app v127)
+
+- **Nyt standardtema "Holo"** i stil med film-HUD'er: turkis glas med afskårne hjørner og lysende hjørnebeslag, svagt sekskantgitter og scanlinjer i baggrunden, monospace-tal med glød, kort nummereret "01 // I DAG", sekskantede ikoner, statuslinjen (JARVIS · Klar, agenter, online, ur) i toppen og kantede status-mærker. Slås til én gang; de andre temaer findes stadig under Indstillinger → Udseende. Scanlinjen står stille med "Rolig" bevægelse og "Reducer bevægelse".
+- **Tryk på et korts titel eller ikon** åbner menuen (redigér, bredde, flyt, slet med Fortryd) – ingen grund til at ramme den lille ⋯.
+- Telefon: status-mærker og statuslinje på én linje, man kan swipe i; "Tilføj kort/Tilpas" er flyttet til "+"-feltet og langt tryk.
+
+## Overblik 4 – nyt, roligt design (app v127)
+
+- **Søgefelt øverst:** "Spørg Jarvis – eller skriv fx 'læg vejret på forsiden'". Kort-bestillinger udføres direkte på forsiden; alt andet går til chatten. Mikrofon-knap ved siden af.
+- **Ikon på hvert kort** (stregtegnet, følger temaet) i stedet for fold-pile; fold findes i ⋯-menuen og i redigering.
+- **Roligere kort:** større runding, hårfine rammer, let lys kant, større titler og tal, mere luft. Firma-kortet uden kasser i kasserne; agenter som rene rækker; Hurtige handlinger med rigtige ikoner i stedet for emojis.
+- **Toppen:** stor hilsen, knapper for det der haster, søgefeltet – småtekst (status, ur, agent-linjer) og de fire knapper er væk.
+- Tomme faste kort (Samtaler, Seneste kørsler, Server-opgaver uden login) skjules, til der er noget i dem.
+
+## Overblik 3.0 – redigér direkte på kortene, og kort fra chatten virker (app v127)
+
+- **Rettet: "lav et kort / læg … på forsiden" i chatten gjorde ingenting.** Ordene tilføj, læg, sæt, kort, widget, dashboard og forside manglede i listen, der giver AI'en værktøjerne, og AI'en blev bedt om at lave en *side* når man sagde "dashboard". Nu genkender Jarvis selv bestillingen ("læg vejret i Aarhus på forsiden", "lav et kort med mine fakturaer", "kan du sætte bitcoin på min forside?", "fjern elpris fra forsiden") og udfører den med det samme uden AI – med Vis/Fortryd. Det AI'en selv laver, kræver ikke længere et tryk på Udfør.
+- **⋯ på hvert kort:** redigér, bredde (S/M/L), flyt øverst/op/ned, opdatér, fold, træk og slip, slet/tag af – uden at gå i redigering. Slet sker med det samme med **Fortryd** i stedet for "er du sikker?".
+- **Hold fingeren på et kort** (½ sekund) → redigering med træk og slip, som på iPhone; kortene vipper let, og en stor **✓ Færdig** står nederst.
+- **"+ Tilføj kort"** sidst i gitteret. Nye kort lægges øverst.
+- **Nye korttyper (34 i alt):** *Mål* (fremdrift og prognose, fx 60.000 kr. i omsætning denne måned, løste opgaver, nye kunder, vagter), *Hurtige handlinger*, *Mine sider*, *Hjemmeside-status* (oppe/nede + svartid).
+- Analyse af de bedste dashboards (Apple, Home Assistant, Notion, Linear, Stripe) ligger som dokument. 4 nye tests.
+
+## Overblik 2.0 – professionel forside med grafer og mail (app v125)
+
+- **Kompakt top på telefonen:** Hilsen og en lille kerne ved siden af i stedet for en kugle, der fyldte hele skærmen. Det der haster, vises som farvede knapper ("1 overskredet", "3 ubetalte"), der åbner den rigtige side.
+- **Nøgletal øverst** med små grafer: omsætning denne måned (med ændring i forhold til sidste måned), udestående (og hvor mange er over betalingsfristen), åbne opgaver (løste pr. dag de sidste 14 dage) og ulæst mail – eller ugens vagter, hvis mail ikke er forbundet. 2×2 på telefon, 4 på række på computer.
+- **Nye kort:** *Indbakke* (afsender med initialer, emne, uddrag, tid, ulæst-prik), *Omsætning* (graf over 6 måneder, faktureret og betalt, med akser) og *Fakturaer* (donut betalt/sendt/kladde + de ubetalte med dage over frist). De lægges lige efter "I dag" én gang; flyt dem som alle andre kort.
+- Graferne tegnes i deres rigtige bredde, så tekst og streger har samme størrelse på telefon og computer.
+- Agentkortet viser kun de agenter, der har arbejdet (med træfsikkerhed), og resten på én linje. Tomme kort er lave.
+- Ny fil `lite/dash-pro.js`. 5 nye tests.
+
+## Kort 4.0 – Mine nyheder (app v125)
+
+- **Mine nyheder (nyt kort):** Nyheder kun til dig. Jarvis finder selv emnerne ud fra din profil, dit firma og det den husker om dig (fx Success Cleaning, rengøringsbranchen, erhvervsrengøring, BR18, byggebranchen, kunstig intelligens). Nyheder fra danske medier de sidste 7 dage. En artikel der rammer flere af dine emner, kommer øverst; dubletter fjernes.
+- Filtrér med ét tryk pr. emne (med antal), **✨ Opsummér for mig**: Jarvis læser overskrifterne og siger, hvad de betyder for dig og dit firma.
+- **Dine egne emner:** Tilføj fx "tagrenovering" eller "Aarhus Kommune", eller tryk på Jarvis' forslag. Uden emner vælger Jarvis selv.
+- "Nyheder" i søgefeltet giver Mine nyheder; "nyheder om rengøring og byggeri" giver et kort med netop de emner; "nyt om elbiler" giver ét emne. "Nyt om et emne" kræver ikke længere login.
+- **Ny nyhedstjeneste `api/news.js`** (Vercel edge): henter Google News RSS på dansk med Bing News som reserve, kun fra Jarvis' egne adresser, rate limiting, 15 min. cache. Uden den falder appen tilbage til serverens websøgning.
+- 5 nye tests (3 app, 2 API).
+
+## Kort 3.0 – Jarvis finder selv
+
+- **Ét felt til det hele:** Skriv hvad du vil se i almindeligt dansk ("vejret i Aarhus", "strøm i Jylland", "euro og dollar", "dage til jul", "klokken i New York", "nyt om robotstøvsugere", "ReneGardos/jarvis commits", "hvilke kunder skylder penge?"). Jarvis viser det bedste bud med det samme, og Enter lægger det på. Forstår den det ikke, designer AI'en kortet.
+- **Ét tryk:** Tryk på et kort i galleriet eller et forslag, så finder Jarvis selv det manglende: hvor du er (din placering, et husket sted eller firmaadressen), elområde (DK1/DK2), dit senest aktive GitHub-repo og en titel ("Vejr · Odense C"). "Tilpas først" findes stadig.
+- **✨ Byg min forside:** Jarvis vælger og udfylder op til 6 kort til dig. Vises også som velkomst på en tom forside.
+- **Forslag med levende tal:** "3° og let regn i Odense C", "0,77 kr./kWh lige nu", "Bygger grønt · 1 åbne", "Juleaften om 18 dage".
+- **Fortryd og Tilpas** lige efter et kort er lagt på. Forsiden ruller hen til det nye kort.
+- **Fejl med en løsning:** "Prøv igen", "Ret kortet" eller "Log ind" direkte på kortet.
+- 2 nye tests.
+
+## Kort 2.0 – kortene er nemmere at sætte op
+
+- **Forslag mens du skriver:** Skriv "Aar" i vejr- eller luftkortet, og Jarvis foreslår Aarhus, Aars m.fl. med region (danske byer først). Piletaster og Enter virker. Skriver du en by uden at vælge, bruges første forslag.
+- **📍 Her:** Brug din placering med ét tryk (bynavn fra Danmarks Adressers Web API). Elpris-kortet finder selv dit område (DK1/DK2) ud fra placeringen. Jarvis husker stedet til næste kort.
+- **Hurtigvalg overalt:** de store byer, dine GitHub-repos, tidszoner med danske bynavne ("Tokyo", "Nuuk"), de næste helligdage og "om 1 uge" til nedtælling, emner til nyhedskortet, spørgsmål til Jarvis-analysen og færdige eksempler til "Data fra en adresse".
+- **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
+- **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
+- Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
+
+
+## Chatten løber ikke tør så hurtigt (app v126)
+
+Målt: hver besked, selv "Hej", sendte ca. 2.700 tokens instrukser og bad om plads til 4.096 tokens svar. Den gratis AI tillader 8.000 tokens i minuttet pr. model, så der var reelt plads til én besked i minuttet.
+
+- **Småsnak** ("hej", "tak", "kan du høre mig?") sender ikke længere værktøjskassen med og beder om et lille svar: ca. 6.800 → 1.350 tokens.
+- **Almindelige spørgsmål** uden handlinger sender ikke beskrivelsen af appens handlinger: ca. 6.800 → 3.000 tokens. Handlingerne kommer med, så snart du beder om noget (opret, find, vis, send …), eller I er midt i en handling.
+- **Svar-budget efter opgave:** 500 til småsnak, 700 i tale, 1.600 til spørgsmål, 4.096 kun til skriveopgaver, filer og "tænk grundigt". Bliver et svar tomt, fordi budgettet var for lille, prøves én gang med mere plads. Afkortede svar har stadig "Fortsæt".
+- **Historik:** de seneste to beskeder sendes fuldt ud, ældre forkortes, og der er et samlet loft (`lite/budget.js`).
+- Tests: 298 app-tests (4 nye).
+## 4.20 – Alle funktioner i chattens +-menu (app v125)
+
+- **+ i chatten** viser nu alt, Jarvis kan – ikke kun byggeri: Mail og beskeder, Planlægning, Firma og økonomi, Forretning og marked, Byggeri, Rengøring, Web/apps/kode og Agenter og Jarvis (ca. 55 funktioner).
+- **Søg** i funktionerne (fx "faktura"), og hop mellem kategorierne.
+- Funktioner, der mangler oplysninger, skriver **starten på beskeden** (fx "Lav en faktura til "), så du bare skriver resten. Andre sendes med det samme (fx "Tjek min mail") eller åbner beregneren/siden.
+- Brugere ser kun de funktioner, de har adgang til.
+
+## 4.19 – Agenter: seks faner som i de store agent-apps (app v124)
+
+Efter at have set på, hvad ChatGPT og Manus tilbyder (research, browser/computer, kode og faste opgaver), har Agenter nu seks faner:
+
+- **Virksomhed** og **Assistent** som før.
+- **Research:** en agent, der søger flere steder, læser kilderne og svarer som en kort rapport med konklusion, fund og links.
+- **Kode:** en kode-agent til scripts, formler, fejl og små hjemmesider. Genveje til Studio og Udvikling.
+- **Computer:** en agent, der åbner hjemmesider, læser og klikker for dig. Du kan også vælge din Mac. Den indtaster aldrig adgangskoder eller kort, og køb venter på dit ja.
+- **Automatik:** opgaver, der kører af sig selv. Skriv hvad der skal ske, vælg hvem, hvor tit og klokkeslæt. Tre færdige forslag (Morgenoverblik, Rykkere om mandagen, Ugens tal). Hver opgave kan slås til og fra, køres nu eller slettes, og du kan se det seneste resultat.
+- Hver fane har sine egne samtaler og sin egen historik. På telefonen ruller fanerne vandret.
+
+## CAD 2.2 – møbler med træk-og-slip, rigtige facader, materialer og pris, gå rundt i 3D (app v123)
+
+- **Møbler og inventar:** nyt værktøj "Møbler" med 20 elementer (senge, sofa, køkken, ø, toilet, bruser, badekar, vaskemaskine, garderobe, skrivebord, trappe …). Træk dem ind fra listen eller tryk og placér; træk for at flytte, R eller "Drej 90°" for at dreje, ret bredde/dybde, Delete sletter. "Møblér automatisk" møblerer alle rum ud fra deres navne. Møblerne kommer med på tegningsarket og i 3D.
+- **Facader som på et projekt:** murværk med skifter (eller træ/puds efter konstruktionen), sokkel, terræn, vinduer med karm, rammer, glas og sålbænk, døre, tag med tagsten, udhæng, tagrende og nedløb, koter og mål. Hent som SVG eller print.
+- **Materialer og pris:** mængder ud fra tegningen og konstruktionen (mursten, isolering, gips, tagsten, lægter, spær, beton, vinduer, døre …) med spild, vejledende priser du selv kan rette, total ekskl./inkl. moms og CSV.
+- **Gå rundt i 3D:** "Gå ind" sætter kameraet i øjenhøjde i et rum; træk for at se dig om, pilene/hjulet/knib for at gå.
+- Rettet: Tegning-siden kunne blive bredere end skærmen på mobil.
+- Tests: 4 nye (møbler, automatisk møblering, facader for alle tagtyper, materialeudtræk).
+
 ## 4.18 – Agenter på telefonen: gennemgået skærm for skærm (app v122)
 
 Alle 18 agent-skærme er set igennem i telefonstørrelse og rettet:

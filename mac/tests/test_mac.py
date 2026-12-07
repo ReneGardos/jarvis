@@ -297,3 +297,52 @@ def test_eboks_reads_folder(tmp_path):
     assert res["letters"] == []
     ok, _, err = execute("eboks_list", {}, Ctx({"enabled": [], "eboks_folder": str(tmp_path / "findes-ikke")}))
     assert not ok and "e-Boks-mappe" in err
+
+
+# ---------------------------------------------------------------- Røst (naturlig dansk stemme)
+from jarvis_mac import roest as R
+
+
+def test_roest_split_text_keeps_sentences_short():
+    t = "Hej René. Klokken er 8.30, og du har tre møder i dag! " + "ord " * 80
+    parts = R.split_text(t, 120)
+    assert parts[0] == "Hej René." and parts[1].startswith("Klokken er 8.30")
+    assert all(len(p) <= 120 for p in parts) and len(parts) > 3
+    assert R.split_text("   ") == []
+
+
+def test_roest_wav_is_valid():
+    w = R.wav_bytes([0.0, 0.5, -0.5, 2.0], 24000)
+    assert w[:4] == b"RIFF" and w[8:12] == b"WAVE" and len(w) == 44 + 8
+    import struct
+    assert struct.unpack("<I", w[24:28])[0] == 24000
+    assert struct.unpack("<h", w[50:52])[0] == 32767       # klippes til 1.0
+
+
+def test_roest_action_only_when_enabled_and_honest_when_missing(monkeypatch):
+    assert "speak_audio" not in config.capabilities({**config.DEFAULTS})
+    c, _ = ctx(roest=True)
+    assert "speak_audio" in config.capabilities(c.cfg)
+    monkeypatch.setattr(R, "installed", lambda: False)
+    ok, _, err = A.execute("speak_audio", {"text": "Hej"}, c)
+    assert not ok and "install.sh --roest" in err
+
+
+def test_roest_action_returns_audio(monkeypatch):
+    class Fake:
+        kind = "350m"
+        def speak(self, text):
+            return R.wav_bytes([0.0] * 10, 24000), 24000, 0.2
+    monkeypatch.setattr(R, "installed", lambda: True)
+    monkeypatch.setattr(R, "engine", lambda cfg: Fake())
+    c, _ = ctx(roest=True)
+    ok, res, err = A.execute("speak_audio", {"text": "Hej René"}, c)
+    assert ok, err
+    assert res["audio"].startswith("data:audio/wav;base64,") and res["rate"] == 24000 and res["voice"] == "roest-350m"
+
+
+def test_say_falls_back_to_macos_voice_without_roest(monkeypatch):
+    monkeypatch.setattr(R, "installed", lambda: False)
+    c, r = ctx()
+    ok, res, _ = A.execute("say", {"text": "Hej"}, c)
+    assert ok and res == {"said": True} and r.calls[0][0][0] == "say"

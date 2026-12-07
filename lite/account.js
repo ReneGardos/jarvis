@@ -168,7 +168,7 @@ export const automations = {
   create: (a) => api("/api/automations", { method: "POST", body: a }),
   update: (id, a) => api(`/api/automations/${id}`, { method: "PUT", body: a }),
   remove: (id) => api(`/api/automations/${id}`, { method: "DELETE" }),
-  run: (id) => api(`/api/automations/${id}/run`, { method: "POST" }),
+  run: (id) => api(`/api/automations/${id}/run`, { method: "POST", timeoutMs: 290000 }),
 };
 export const devices = {
   list: () => api("/api/devices"),

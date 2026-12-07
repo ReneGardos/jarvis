@@ -57,6 +57,7 @@ ACTIONS: dict[str, ActionSpec] = {
     "sms_send": ActionSpec(3, "Send en SMS/iMessage via Beskeder (bekræftes på Mac'en, medmindre kontakten er godkendt)", ("to", "text"),
                            ("to", "text")),
     "eboks_list": ActionSpec(2, "Se nye e-Boks-breve fra e-Boks-mappen (Postboks/Net-Eboks)", ("days", "query")),
+    "speak_audio": ActionSpec(0, "Lav naturlig tale med Røst (dansk stemme på Mac'en)", ("text",), ("text",)),
     "shell": ActionSpec(4, "Kør en terminalkommando (bekræftes også på computeren)", ("command",), ("command",)),
 }
 
@@ -137,8 +138,9 @@ def trim_result(result: dict | None) -> dict:
     import json
     r = dict(result or {})
     if len(json.dumps(r, default=str)) > MAX_RESULT_BYTES:
+        had_audio = r.pop("audio", None) is not None and "image" not in r
         r.pop("image", None)
-        r["note"] = "Billedet var for stort til at gemme"
+        r["note"] = "Lyden var for lang til at sende" if had_audio else "Billedet var for stort til at gemme"
     return r
 
 
@@ -186,6 +188,8 @@ def action_dict(a, with_image: bool = True) -> dict:
     if not with_image and "image" in res:
         res["image"] = None
         res["has_image"] = True
+    if not with_image and "audio" in res:
+        res["audio"] = None
     return {"id": a.id, "device_id": a.device_id, "action": a.action, "args": a.args, "risk": a.risk,
             "status": a.status, "requested_by": a.requested_by, "result": res, "error": a.error,
             "summary": summarize(a.action, a.args or {}), "created_at": a.created_at, "finished_at": a.finished_at}

@@ -28,12 +28,19 @@ import * as Pulse from "./pulse.js";
 import { devices as serverDevices } from "./account.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
-import { dropCache, hydrateLib, libBody, openCatalog } from "./widget-ui.js";
+import { thumbSVG } from "./cad-projects.js";
+import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, monthly } from "./dash-pro.js";
+import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
+import { mail as srvMail } from "./account.js";
+import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, snack } from "./widget-ui.js";
 import { LIB } from "./widget-lib.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
 
 export const WIDGETS = {
   today: "I dag",
+  inbox: "Indbakke",
+  money: "Omsætning",
+  invoices: "Fakturaer",
   agents: "Agenter",
   runs: "Seneste kørsler",
   business: "Firma",
@@ -93,6 +100,33 @@ export function headline(d, name, hour) {
   return { lead, body: body.charAt(0).toUpperCase() + body.slice(1) + "." };
 }
 
+/** Faste kort uden indhold skjules, indtil der er noget i dem (vises stadig i redigering). Ren funktion. */
+export function isEmptyCard(key, d) {
+  if (key === "chats") return !d.chats.length;
+  if (key === "runs") return !d.runs.length;
+  if (key === "server") return !isConnected();
+  return false;
+}
+
+/** Det der kræver opmærksomhed, som små knapper under hilsenen. Ren funktion. */
+export function attentionPills(d) {
+  const p = [];
+  if (d.overdue.length) p.push({ text: `${d.overdue.length} overskredet`, go: "tasks", tone: "bad" });
+  if (d.dueToday.length) p.push({ text: `${d.dueToday.length} forfalder i dag`, go: "tasks", tone: "warn" });
+  if (d.jobsToday.length) p.push({ text: `${d.jobsToday.length} ${d.jobsToday.length === 1 ? "vagt" : "vagter"} i dag`, go: "firma", tone: "acc" });
+  if (d.unpaid.length) p.push({ text: `${d.unpaid.length} ubetalt${d.unpaid.length === 1 ? "" : "e"}`, go: "firma", tone: "warn" });
+  return p;
+}
+
+/** Nye standardkort lægges lige efter "I dag" én gang, i stedet for nederst. Ren funktion. */
+export function placeNewCards(order, fresh = ["inbox", "money", "invoices"], seen = []) {
+  const add = fresh.filter((k) => !seen.includes(k) && order.includes(k));
+  if (!add.length) return order;
+  const rest = order.filter((k) => !add.includes(k));
+  const at = Math.max(0, rest.indexOf("today") + 1);
+  return [...rest.slice(0, at), ...add, ...rest.slice(at)];
+}
+
 // ---------------- tilpasning pr. bruger og skærmtype ----------------
 const layoutKey = () => activeUser()?.id || "owner";
 export const cwKey = (w) => "cw:" + w.id;
@@ -103,13 +137,39 @@ let editDevice = null;                       // hvilken skærmtype der redigeres
 const screenDevice = () => deviceOf(typeof window !== "undefined" ? window.innerWidth : 1200);
 const curDevice = () => editDevice || screenDevice();
 export function layout(device = curDevice()) {
-  return normalize((state.settings.dashboard || {})[layoutKey()], allKeys(), device);
+  const raw = (state.settings.dashboard || {})[layoutKey()];
+  const l = normalize(raw, allKeys(), device);
+  // Nye egne kort lægges øverst (som på iPhone), så man ser dem med det samme.
+  const saved = raw?.[device]?.order || (raw?.order ? raw.order : null);
+  if (saved) {
+    const fresh = l.order.filter((k) => k.startsWith("cw:") && !saved.includes(k));
+    if (fresh.length) { l.order = [...fresh.reverse(), ...l.order.filter((k) => !fresh.includes(k))]; saveLayout(l, device); }
+  }
+  const seen = state.settings.dashCardsSeen?.[device] || [];
+  const order = placeNewCards(l.order, ["inbox", "money", "invoices"], seen);
+  if (order !== l.order) {
+    l.order = order;
+    state.settings.dashCardsSeen = { ...(state.settings.dashCardsSeen || {}), [device]: [...new Set([...seen, "inbox", "money", "invoices"])] };
+    saveLayout(l, device);
+  }
+  return l;
 }
 function saveLayout(l, device = curDevice()) {
   const all = state.settings.dashboard || {};
   state.settings.dashboard = { ...all, [layoutKey()]: store(all[layoutKey()], device, l) };
   save("settings");
 }
+/** Vis eller skjul et kort på forsiden på alle skærmtyper (bruges af chatten: "læg min indbakke på forsiden"). */
+export function setCardShown(key, shown) {
+  for (const dev of Object.keys(DEVICES)) {
+    const l = layout(dev);
+    l.hidden = shown ? l.hidden.filter((k) => k !== key) : [...new Set([...l.hidden, key])];
+    if (shown) l.collapsed = l.collapsed.filter((k) => k !== key);
+    saveLayout(l, dev);
+  }
+}
+export const cardTitle = (k) => titleOf(k);
+
 export function moveWidget(order, key, dir) {
   const o = order.slice(), i = o.indexOf(key), j = i + dir;
   if (i < 0 || j < 0 || j >= o.length) return o;
@@ -121,41 +181,83 @@ export function moveWidget(order, key, dir) {
 let host, nav, editing = false, serverCache = null;
 
 
+/** Nøgletal kun når der er noget at vise – fire nuller er bare støj. */
+export function kpisWorthShowing(k) {
+  try { return !!(k.hasBusiness || k.unpaid?.count || k.tasks?.open || k.tasks?.done14 || k.week?.count || isConnected()); } catch { return true; }
+}
+/** "Fortsæt hvor du slap": seneste tegning, ejendom og samtale. */
+function resumeHTML() {
+  const items = [];
+  const p = (state.settings.cadProjects || [])[0];
+  if (p?.model?.walls?.length) items.push(`<button type="button" class="rs-item" data-resume="cad" data-id="${esc(p.id)}"><span class="rs-thumb">${thumbSVG(p.model, 44)}</span><span class="rs-txt"><small>Tegning</small><b>${esc(p.name)}</b></span></button>`);
+  const adr = state.settings.ejendom?.hist?.[0] || state.settings.ejendom?.adresse;
+  if (adr) items.push(`<button type="button" class="rs-item" data-resume="bolig"><span class="rs-thumb rs-ic">${icon("home")}</span><span class="rs-txt"><small>Ejendomsmappe</small><b>${esc(String(adr).split(",")[0])}</b></span></button>`);
+  const c = (state.conversations || []).find((x) => (x.messages || []).length && !x.temp);
+  if (c) items.push(`<button type="button" class="rs-item" data-resume="chat" data-id="${esc(c.id)}"><span class="rs-thumb rs-ic">${icon("chat")}</span><span class="rs-txt"><small>Samtale</small><b>${esc(c.title || "Samtale")}</b></span></button>`);
+  return items.length ? `<section class="dash-resume" aria-label="Fortsæt hvor du slap"><h2>Fortsæt hvor du slap</h2><div class="rs-list">${items.join("")}</div></section>` : "";
+}
+function wireResume() {
+  $$("[data-resume]", host).forEach((b) => (b.onclick = () => {
+    const k = b.dataset.resume;
+    if (k === "cad") { const p = (state.settings.cadProjects || []).find((x) => x.id === b.dataset.id); if (p) { state.settings.cadProjectId = p.id; state.settings.cadModel = p.model; save("settings"); } nav("tegning"); }
+    else if (k === "chat") { state.settings.currentConv = b.dataset.id; save("settings"); nav("chat"); }
+    else nav(k);
+  }));
+}
+
 export function renderDashboard(mount, { go }) {
-  host = mount; nav = go;
+  host = mount; nav = go; host.classList.add("dash-v4");
   const now = new Date();
   const d = computeDashboard(state, now);
   const name = (state.settings.profile?.navn || "").split(" ")[0];
   const h = headline(d, activeUser() ? userLabel() : name, now.getHours());
   const l = layout();
+  const pills = attentionPills(d);
+  const kpis = computeKpis(state, now);
   if (!editing) editDevice = null;
   const raw = now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
   const date = raw.charAt(0).toUpperCase() + raw.slice(1);
   let sugg = [];
   try { sugg = habitSuggestions(); } catch {}
   host.innerHTML = `
-    <section class="dash-head has-hud">
+    <section class="dash-head has-hud pro">
       <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
       <div class="dash-text">
       <div class="dash-date">${esc(date)}</div>
-      <h1 class="dash-lead">${esc(h.lead)} <span>${esc(h.body)}</span></h1>
+      <h1 class="dash-lead">${esc(h.lead)} <span class="dash-body">${esc(h.body)}</span></h1>
+      ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
       <div class="hud-legend" id="hudLegend"></div>
       <div class="sysbar" id="sysbar" aria-live="off"></div>
+      <form class="cmdbar" id="cmdbar" role="search">
+        ${icon("search", "ic cmd-ic")}
+        <input id="cmdIn" type="text" autocomplete="off" enterkeyhint="send" aria-label="Spørg Jarvis eller skriv hvad du vil se på forsiden"
+          placeholder="Spørg Jarvis – eller skriv fx “læg vejret på forsiden”"/>
+        <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
+        <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
+      </form>
+      <nav class="dash-quick" aria-label="Genveje">
+        ${[["chat", "chat", "Ny chat"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]].map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}
+      </nav>
       <div class="dash-actions">
-        <button class="btn sm" data-go="chat">Spørg Jarvis</button>
-        <button class="btn sub sm" data-go="voice">Tal</button>
-        <button class="btn sub sm" data-go="pages">Byg en side</button>
-        <button class="btn sub sm" data-go="reply">Svar på besked</button>
         <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
         <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
       </div>
       </div>
     </section>
+    ${!editing ? resumeHTML() : ""}
+    ${!editing && kpisWorthShowing(kpis) ? kpiStrip(kpis, { mailUnread: isConnected() ? null : "off" }) : ""}
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
+    ${!editing && !state.settings.wlStarted && !(state.settings.customWidgets || []).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
+      <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
+      <div class="wl-welcome-act"><button class="btn sm" id="wlBuild" type="button">✨ Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>
+      <button class="x" id="wlNo" type="button" aria-label="Ikke nu">×</button></div></section>` : ""}
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
       <div class="dash-grid ${l.mode === "free" ? "free" : ""}" id="dashGrid" data-cols="${COLS[curDevice()]}">
-        ${l.order.filter((k) => !l.hidden.includes(k)).map((k) => panel(k, d, l)).join("")}</div></div>`;
+        ${l.order.filter((k) => !l.hidden.includes(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
+        ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
+      ${editing ? `<button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button>` : ""}
+      ${editing ? "" : `<p class="dash-hint muted">Tip: hold fingeren på et kort for at flytte det, eller tryk ⋯ for at ændre og slette.</p>`}`;
   wire(l);
   $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));
   startHud();
@@ -163,12 +265,16 @@ export function renderDashboard(mount, { go }) {
   hydrateLib(host, go);
   if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
   if (!editing && !l.hidden.includes("server") && isConnected()) loadServer();
+  if (!editing && isConnected()) loadInbox(!l.hidden.includes("inbox"));
+  requestAnimationFrame(() => fitCharts(host));
+  if (!chartObs && typeof ResizeObserver !== "undefined") { let t; chartObs = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => host?.isConnected && fitCharts(host), 120); }); }
+  chartObs?.disconnect(); chartObs?.observe(host);
   if (l.mode === "free") requestAnimationFrame(() => fitFree(l));
 }
 
 function panel(key, d, l) {
   const collapsed = l.collapsed.includes(key);
-  const size = clampSize(l.size[key] || (key === "agents" || key === "runs" ? 2 : 1), COLS[curDevice()]);
+  const size = clampSize(l.size[key] || (key === "agents" || key === "runs" || key === "money" ? 2 : 1), COLS[curDevice()]);
   const free = l.mode === "free" && l.pos[key];
   const style = free ? `style="left:${l.pos[key].x}%;top:${l.pos[key].y}px;width:${l.pos[key].w}%"` : `style="grid-column:span ${size}"`;
   const cw = WIDGETS[key] ? null : customOf(key);
@@ -180,10 +286,12 @@ function panel(key, d, l) {
       ${cw && LIB[cw.type]?.fields?.length ? `<button class="x" data-lib-edit="${esc(cw.id)}" aria-label="Redigér ${esc(titleOf(key))}" type="button">✎</button>` : ""}
       <button class="x" data-hide="${esc(key)}" aria-label="Tag ${esc(titleOf(key))} af forsiden" type="button">×</button>
       ${cw ? `<button class="x" data-del="${esc(cw.id)}" aria-label="Slet ${esc(titleOf(key))}" type="button">🗑</button>` : ""}</div>`
-    : cw?.kind === "lib" && !LIB[cw.type]?.local ? `<div class="dash-tools"><button class="x" data-lib-refresh="${esc(cw.id)}" aria-label="Opdatér ${esc(titleOf(key))}" title="Opdatér" type="button">↻</button></div>` : "";
+    : `<div class="dash-tools">${cw?.kind === "lib" && !LIB[cw.type]?.local ? `<button class="x" data-lib-refresh="${esc(cw.id)}" aria-label="Opdatér ${esc(titleOf(key))}" title="Opdatér" type="button">↻</button>` : ""}
+      <button class="x card-menu" data-menu="${esc(key)}" aria-haspopup="menu" aria-label="Muligheder for ${esc(titleOf(key))}" title="Redigér, flyt, slet" type="button">⋯</button></div>`;
   return `<section class="dash-panel p-${esc(key.replace(":", "-"))} ${collapsed ? "is-collapsed" : ""} ${free ? "is-free" : ""}" data-w="${esc(key)}" ${style}>
     <header ${editing ? `class="grip" data-grip="${esc(key)}" title="Træk for at flytte"` : ""}>
-      <button class="fold" data-fold="${esc(key)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Fold ud" : "Fold sammen"}: ${esc(titleOf(key))}" type="button">${collapsed ? "▸" : "▾"}</button>
+      ${editing || collapsed ? `<button class="fold" data-fold="${esc(key)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Fold ud" : "Fold sammen"}: ${esc(titleOf(key))}" type="button">${collapsed ? "▸" : "▾"}</button>` : ""}
+      <span class="card-ic">${icon(cw ? (cw.type || cw.kind) : key)}</span>
       <h2>${esc(titleOf(key))}</h2>${tools}</header>
     ${collapsed ? "" : `<div class="dash-body">${body}</div>`}
     ${editing && l.mode === "free" ? `<span class="resize" data-resize="${esc(key)}" aria-hidden="true"></span>` : ""}</section>`;
@@ -213,6 +321,15 @@ const BODY = {
       <button class="linkbtn" data-go="tasks">Alle ${d.openCount} åbne opgaver</button>`;
   },
   agents(d) {
+    const used = Object.keys(SPECIALISTS).filter((k) => d.runStats[k]), idle = Object.keys(SPECIALISTS).filter((k) => !d.runStats[k]);
+    if (used.length) return `<div class="roster">${used.map((k) => {
+      const m = d.runStats[k], a = SPECIALISTS[k], rate = Math.round((m.done / m.steps) * 100);
+      return `<div class="station used"><span class="st-light ${m.failed ? "bad" : "ok"}"></span>
+        <span class="st-name">${esc(SPECIALIST_SHORT[k] || a.name)}</span><span class="st-meta">${m.done}/${m.steps} trin · ${rate} %</span>
+        <span class="st-bar"><i style="width:${rate}%"></i></span></div>`;
+    }).join("")}</div>
+      ${idle.length ? `<p class="muted st-idle">Klar: ${idle.map((k) => esc(SPECIALIST_SHORT[k] || SPECIALISTS[k].name)).join(", ")}</p>` : ""}
+      <button class="linkbtn" data-go="agents">Agent-oversigt</button>`;
     return `<div class="roster">${Object.entries(SPECIALISTS).map(([k, a]) => {
       const m = d.runStats[k];
       const act = m ? `${m.done} af ${m.steps} trin løst` : "ikke brugt endnu";
@@ -240,6 +357,35 @@ const BODY = {
       <div><dt>Kunder</dt><dd>${d.customers}</dd></div></dl>
       <button class="linkbtn" data-go="firma">Åbn Firma</button>`;
   },
+  inbox() {
+    if (!isConnected()) return empty("Se dine nyeste mails her. Kræver at du er logget ind og har forbundet din mail.", "Forbind mail", "mail");
+    return `<div id="dashInbox"><ul class="inbox skel">${"<li><span class=\"av\"></span><span class=\"ib-main\"><span class=\"sk w60\"></span><span class=\"sk w90\"></span></span></li>".repeat(3)}</ul></div>`;
+  },
+  money() {
+    const m = monthly(state.business, new Date(), 6);
+    const total = m.reduce((a, x) => a + x.sum, 0);
+    if (!total) return empty("Når du sender fakturaer, ser du omsætningen måned for måned her.", "Åbn Firma", "firma");
+    const paid = m.reduce((a, x) => a + x.paid, 0), cur = m[m.length - 1];
+    return `<div class="money-head"><div><span class="kpi-label">Denne måned</span><b>${Math.round(cur.sum).toLocaleString("da-DK")} kr.</b></div>
+      <div><span class="kpi-label">6 måneder</span><b>${Math.round(total).toLocaleString("da-DK")} kr.</b></div>
+      <div><span class="kpi-label">Betalt</span><b>${Math.round((paid / total) * 100)} %</b></div></div>
+      ${areaChart([{ name: "Faktureret", values: m.map((x) => x.sum), cls: "s0" }, { name: "Betalt", values: m.map((x) => x.paid), cls: "s1" }], m.map((x) => x.label))}`;
+  },
+  invoices() {
+    const inv = state.business?.invoices || [];
+    if (!inv.length) return empty("Ingen fakturaer endnu.", "Lav en faktura", "firma");
+    const tot = (i) => (i.linjer || []).reduce((a, l) => a + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25;
+    const by = (st) => inv.filter((i) => i.status === st).reduce((a, i) => a + tot(i), 0);
+    const unpaid = inv.filter((i) => i.status === "sendt").sort((a, b) => (a.dato || "").localeCompare(b.dato || ""));
+    const frist = state.settings.company?.frist || 8;
+    const name = (id) => (state.business.customers || []).find((c) => c.id === id)?.navn || "Kunde";
+    return donut([{ label: "Betalt", value: by("betalt"), cls: "ok" }, { label: "Sendt", value: by("sendt"), cls: "warn" }, { label: "Kladde", value: by("kladde"), cls: "mute" }],
+      { center: String(unpaid.length), sub: unpaid.length === 1 ? "ubetalt" : "ubetalte" }) +
+      (unpaid.length ? `<ul class="dash-list inv-list">${unpaid.slice(0, 3).map((i) => {
+        const days = Math.max(0, Math.floor((Date.now() - new Date(i.dato)) / 864e5)), over = days > frist;
+        return `<li><span>#${esc(i.nr)} ${esc(name(i.kunde))}</span><time class="${over ? "bad" : ""}">${Math.round(tot(i)).toLocaleString("da-DK")} kr. · ${over ? `${days - frist} d. over frist` : days ? `sendt for ${days} d.` : "sendt i dag"}</time></li>`;
+      }).join("")}</ul>` : "") + `<button class="linkbtn" data-go="firma">Alle fakturaer</button>`;
+  },
   chats(d) {
     if (!d.chats.length) return empty("Ingen samtaler endnu.", "Start en samtale", "chat");
     return `<ul class="dash-list chats">${d.chats.map((c) => `<li><button class="linkrow" data-chat="${esc(c.id)}">
@@ -255,7 +401,28 @@ const BODY = {
 };
 
 function empty(text, cta, target) {
-  return `<div class="dash-empty"><p>${esc(text)}</p><button class="btn sub sm" data-go="${target}">${esc(cta)}</button></div>`;
+  return `<div class="dash-empty compact"><p>${esc(text)}</p><button class="btn sub sm" data-go="${target}">${esc(cta)}</button></div>`;
+}
+
+let inboxCache = null, chartObs = null;
+async function loadInbox(showCard) {
+  const kpi = host.querySelector(".kpi-mail .kpi-value"), kpiSub = host.querySelector(".kpi-mail .kpi-sub");
+  const el = $("#dashInbox");
+  if (inboxCache && el) el.innerHTML = inboxList(inboxCache);
+  try {
+    const list = await srvMail.inbox("", false);
+    inboxCache = Array.isArray(list) ? list : list?.messages || [];
+    const unread = inboxCache.filter((m) => m.unread).length;
+    if (kpi) kpi.textContent = String(unread);
+    if (kpiSub) kpiSub.textContent = unread ? "i indbakken" : "Alt er læst";
+    if (showCard && el?.isConnected) { el.innerHTML = inboxList(inboxCache); el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
+  } catch (e) {
+    const off = /forbind|ikke forbundet|not connected|404/i.test(e.message || "");
+    if (kpi) kpi.textContent = "–";
+    if (kpiSub) kpiSub.textContent = off ? "Mail ikke forbundet" : "Kunne ikke hente";
+    if (el?.isConnected) { el.innerHTML = empty(off ? "Forbind din mail, så ser du de nyeste her." : "Kunne ikke hente mail: " + e.message, off ? "Forbind mail" : "Åbn mail", "mail");
+      el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
+  }
 }
 
 async function loadServer() {
@@ -284,9 +451,33 @@ function redraw() { renderDashboard(host, { go: nav }); }
 
 function wire(l) {
   $$("[data-go]", host).forEach((b) => (b.onclick = () => nav(b.dataset.go)));
+  wireResume();
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
   $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
   $("#dashAdd").onclick = () => openCatalog(nav);
+  $("#cmdbar")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const inp = $("#cmdIn"), text = inp.value.trim();
+    if (!text) return;
+    if (/^(åbn |vis )?(holo-?rum(met)?|3d-?rum(met)?|3d|holo)$/i.test(text)) { inp.value = ""; return openRoom(); }
+    if (/hologram|i 3d|vis (huset|tegningen|bygningen)/i.test(text)) { inp.value = ""; return import("./holo-cad.js").then((Hc) => Hc.openHologram()); }
+    const ask = widgetAsk(text);
+    if (ask) { inp.value = ""; await runWidgetAsk(ask, { go: nav }); return redraw(); }
+    nav("chat");
+    setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
+  });
+  $("#dashAddTile")?.addEventListener("click", () => openCatalog(nav));
+  $("#holoGo")?.addEventListener("click", openRoom);
+  $("#dashDone")?.addEventListener("click", () => { editing = false; redraw(); });
+  $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
+  if (!editing) $$(".dash-panel > header", host).forEach((h) => {
+    const key = h.closest(".dash-panel")?.dataset.w, btn = h.querySelector("[data-menu]");
+    h.querySelectorAll("h2, .card-ic").forEach((el) => { el.style.cursor = "pointer"; el.title = "Tryk for at redigere, flytte eller slette"; el.onclick = (e) => { e.stopPropagation(); cardMenu(btn || h, key, l); }; });
+  });
+  if (!editing) wireLongPress();
+  $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
+  $("#wlPick")?.addEventListener("click", () => openCatalog(nav));
+  $("#wlNo")?.addEventListener("click", () => { state.settings.wlStarted = true; save("settings"); redraw(); });
   $$("[data-fold]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); l.collapsed = toggleIn(l.collapsed, b.dataset.fold); saveLayout(l); redraw(); }));
   if (!editing) return;
   $$("[data-move]", host).forEach((b) => (b.onclick = () => { l.order = moveWidget(l.order, b.dataset.move, +b.dataset.dir); saveLayout(l); redraw(); }));
@@ -296,8 +487,10 @@ function wire(l) {
   }));
   $$("[data-del]", host).forEach((b) => (b.onclick = () => {
     const w = (state.settings.customWidgets || []).find((x) => x.id === b.dataset.del);
-    if (!w || !confirm(`Slet kortet “${w.title}”?`)) return;
+    if (!w) return;
+    const at = state.settings.customWidgets.indexOf(w);
     state.settings.customWidgets = state.settings.customWidgets.filter((x) => x !== w); dropCache(w.id); save("settings"); redraw();
+    snack(`“${w.title}” er slettet`, [["Fortryd", () => { const a2 = [...(state.settings.customWidgets || [])]; a2.splice(at, 0, w); state.settings.customWidgets = a2; save("settings"); redraw(); }]]);
   }));
   $$("[data-hide]", host).forEach((b) => (b.onclick = () => { l.hidden = toggleIn(l.hidden, b.dataset.hide); saveLayout(l); redraw(); toast("Taget af – tilføj det igen fra menuen ▦ øverst"); }));
   $$("[data-dev]", host).forEach((b) => (b.onclick = () => { editDevice = b.dataset.dev === screenDevice() ? null : b.dataset.dev; redraw(); }));
@@ -309,6 +502,95 @@ function wire(l) {
     l.mode === "free" ? dragFreeStart(e, l, h.dataset.grip, grid) : dragGridStart(e, l, h.dataset.grip, grid);
   }));
   $$("[data-resize]", host).forEach((r) => r.addEventListener("pointerdown", (e) => resizeStart(e, l, r.dataset.resize, grid)));
+}
+
+/** Holo-rummet: forsidens kort i en 3D-ring. Fjern = tag af forsiden (med Fortryd), tryk to gange = åbn kortet. */
+export async function openRoom() {
+  const { openHoloRoom } = await import("./holo-room.js");
+  const cardsFromDom = () => $$(".dash-panel", host).map((p) => ({ key: p.dataset.w, title: p.querySelector("h2")?.textContent.trim() || "", html: p.querySelector(".dash-body")?.innerHTML || "" }));
+  openHoloRoom(cardsFromDom(), {
+    onRemove: (key) => {
+      const l = layout(); l.hidden = [...new Set([...l.hidden, key])]; saveLayout(l); redraw();
+      snack(`“${titleOf(key)}” er taget af forsiden`, [["Fortryd", () => { const c = layout(); c.hidden = c.hidden.filter((k) => k !== key); saveLayout(c); redraw(); }]]);
+    },
+    onOpen: (key) => { redraw(); requestAnimationFrame(() => { const p = host.querySelector(`[data-w="${CSS.escape(key)}"]`); p?.scrollIntoView({ behavior: "smooth", block: "center" }); p?.classList.add("pressing"); setTimeout(() => p?.classList.remove("pressing"), 900); }); },
+    onAdd: async (ask) => {
+      const r = await runWidgetAsk(ask, { go: nav }); redraw();
+      const key = r.widget ? cwKey(r.widget) : null, p = key && host.querySelector(`[data-w="${CSS.escape(key)}"]`);
+      return p ? { key, title: p.querySelector("h2")?.textContent.trim(), html: p.querySelector(".dash-body")?.innerHTML || "" } : null;
+    },
+    onChat: (text) => { nav("chat"); setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150); },
+    onHologram: () => import("./holo-cad.js").then((Hc) => Hc.openHologram()),
+  });
+}
+
+/** ⋯-menuen på et kort: redigér, størrelse, flyt, fold, opdatér, fjern – uden at gå i redigering. */
+function cardMenu(anchor, key, l) {
+  document.getElementById("cardMenu")?.remove();
+  const cw = WIDGETS[key] ? null : customOf(key);
+  const spec = cw?.kind === "lib" ? LIB[cw.type] : null;
+  const cols = COLS[curDevice()], size = clampSize(l.size[key] || (["agents", "runs", "money"].includes(key) ? 2 : 1), cols);
+  const i = l.order.indexOf(key);
+  const m = document.createElement("div");
+  m.id = "cardMenu"; m.className = "card-pop"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", titleOf(key));
+  m.innerHTML = `<div class="cp-title">${esc(titleOf(key))}</div>
+    ${spec?.fields?.length ? `<button role="menuitem" type="button" data-a="edit">✎ Redigér kortet</button>` : ""}
+    ${cw && !spec ? `<button role="menuitem" type="button" data-a="rename">✎ Omdøb</button>` : ""}
+    ${l.mode === "grid" && cols > 1 ? `<div class="cp-row" role="group" aria-label="Bredde"><span>Bredde</span>${[1, 2, 3].slice(0, cols).map((n) => `<button type="button" data-size="${n}" class="${n === size ? "on" : ""}">${["", "S", "M", "L"][n]}</button>`).join("")}</div>` : ""}
+    <div class="cp-row" role="group" aria-label="Flyt"><span>Flyt</span><button type="button" data-a="first" ${i <= 0 ? "disabled" : ""}>Øverst</button><button type="button" data-a="up" ${i <= 0 ? "disabled" : ""}>↑</button><button type="button" data-a="down" ${i >= l.order.length - 1 ? "disabled" : ""}>↓</button></div>
+    ${spec && !spec.local ? `<button role="menuitem" type="button" data-a="refresh">↻ Opdatér nu</button>` : ""}
+    <button role="menuitem" type="button" data-a="fold">${l.collapsed.includes(key) ? "▸ Fold ud" : "▾ Fold sammen"}</button>
+    <button role="menuitem" type="button" data-a="arrange">⇅ Træk og slip alle kort</button>
+    <button role="menuitem" type="button" data-a="remove" class="danger">${cw ? "🗑 Slet kortet" : "× Tag af forsiden"}</button>`;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), mw = Math.min(260, innerWidth - 16);
+  m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 12) + "px";
+  m.style.left = Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8)) + "px";
+  m.querySelector("button:not([disabled])")?.focus();
+  const close = () => { m.remove(); removeEventListener("pointerdown", outside, true); removeEventListener("keydown", onKey); };
+  const outside = (e) => { if (!m.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === "Escape") { close(); anchor.focus(); } };
+  setTimeout(() => { addEventListener("pointerdown", outside, true); addEventListener("keydown", onKey); }, 0);
+  m.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => { l.size[key] = +b.dataset.size; saveLayout(l); close(); redraw(); }));
+  m.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => {
+    const a = b.dataset.a; close();
+    if (a === "edit") return openConfig(cw, () => redraw());
+    if (a === "rename") { const t = prompt("Nyt navn:", cw.title); if (t) { cw.title = t.slice(0, 80); save("settings"); redraw(); } return; }
+    if (a === "refresh") return host.querySelector(`[data-lib-refresh="${CSS.escape(cw.id)}"]`)?.click();
+    if (a === "fold") { l.collapsed = toggleIn(l.collapsed, key); saveLayout(l); return redraw(); }
+    if (a === "arrange") { editing = true; return redraw(); }
+    if (a === "first" || a === "up" || a === "down") {
+      l.order = a === "first" ? [key, ...l.order.filter((k) => k !== key)] : moveWidget(l.order, key, a === "up" ? -1 : 1);
+      saveLayout(l); redraw();
+      return requestAnimationFrame(() => host.querySelector(`[data-w="${CSS.escape(key)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+    if (a === "remove") {
+      if (cw) {
+        const all = state.settings.customWidgets || [], at = all.indexOf(cw);
+        state.settings.customWidgets = all.filter((x) => x !== cw); dropCache(cw.id); save("settings"); redraw();
+        snack(`“${cw.title}” er slettet`, [["Fortryd", () => { const a2 = [...(state.settings.customWidgets || [])]; a2.splice(at, 0, cw); state.settings.customWidgets = a2; save("settings"); redraw(); }]]);
+      } else {
+        l.hidden = [...new Set([...l.hidden, key])]; saveLayout(l); redraw();
+        snack(`“${titleOf(key)}” er taget af forsiden`, [["Fortryd", () => { const c = layout(); c.hidden = c.hidden.filter((k) => k !== key); saveLayout(c); redraw(); }]]);
+      }
+    }
+  }));
+}
+
+/** Hold fingeren (eller musen) på et kort i ½ sekund → redigering med træk og slip, som på iPhone. */
+function wireLongPress() {
+  $$(".dash-panel", host).forEach((p) => {
+    let t = null, x0 = 0, y0 = 0;
+    const cancel = () => { clearTimeout(t); t = null; p.classList.remove("pressing"); };
+    p.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || e.target.closest("button, a, input, textarea, select, label, .chart")) return;
+      x0 = e.clientX; y0 = e.clientY; p.classList.add("pressing");
+      t = setTimeout(() => { t = null; p.classList.remove("pressing"); try { navigator.vibrate?.(12); } catch {} editing = true; redraw(); }, 550);
+    });
+    p.addEventListener("pointermove", (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => p.addEventListener(ev, cancel));
+    p.addEventListener("contextmenu", (e) => { if (p.classList.contains("pressing") || t) e.preventDefault(); });
+  });
 }
 
 function setMode(l, mode) {

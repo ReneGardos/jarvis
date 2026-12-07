@@ -1,6 +1,6 @@
 // Funktionsmenu i chatten (ChatGPT-stil) + beregnere som AI-værktøjer.
 // Beregnere kan både vælges fra menuen (inline-kort i chatten) OG kaldes af AI'en i naturligt sprog.
-import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady, canTool, canAgent } from "./core.js";
+import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady, canTool, canAgent, isOwner } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials, cleaningQuote, CLEAN_LISTS, matchKey, uFromNames } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
 import { ic, TOOL_ICON, AGENT_ICON } from "./icons.js";
@@ -111,42 +111,125 @@ export async function runCalcTools(raw) {
 }
 
 // ---------------- Funktionsmenu (bottom sheet i chatten) ----------------
-const TOOLS = [
-  ["tegning", "📐", "Tegning", "Lav CAD-tegning i 2D/3D"],
-  ["code", "⌨️", "Kode", "Byg hjemmesider og webprojekter"],
-  ["research", "🔎", "Undersøg", "Søg på nettet med kilder"],
-  ["image", "🖼️", "Billede", "Vedhæft et billede"],
-  ["adresse", "📍", "Adresse", "Slå en dansk adresse op"],
-  ["vejr", "🌤️", "Vejr", "Vejr på byggepladsen"],
-  ["uvaerdi", "📏", "U-værdi", "Isolering og varmetab"],
-  ["trappe", "🪜", "Trappe", "Stigninger og grund"],
-  ["materialer", "🧱", "Materialer", "Mængder til skillevæg"],
-  ["dagslys", "☀️", "Dagslys", "10%-reglen"],
-  ["ventilation", "💨", "Ventilation", "Luftskifte i bolig"],
-  ["co2", "🌍", "CO₂-krav", "Klimagrænseværdier"],
-  ["rengtilbud", "🏷️", "Tilbud", "Beregn pris på rengøring"],
-  ["rengtjek", "✅", "Tjekliste", "Kvalitet pr. opgavetype"],
+// ---------------- Funktioner i chatten (+) ----------------
+// Alt det Jarvis kan fra chatten, samlet i kategorier. Typer:
+//   calc   → interaktivt beregnerkort i chatten     view → åbner en side
+//   ask    → skriver en start på beskeden, du gør færdig   send → sendes med det samme
+//   attach/research → vedhæft fil/billede · slå websøgning til
+// perm: nøgle i brugerrettigheder (TOOL_LABELS). Uden perm: kun ejeren. always: alle.
+export const CHAT_FUNCTIONS = [
+  // I chatten
+  { cat: "I chatten", id: "research", kind: "research", icon: "search", label: "Søg på nettet", sub: "Svar med kilder", always: true },
+  { cat: "I chatten", id: "image", kind: "attach", icon: "image", label: "Billede eller fil", sub: "Vedhæft og spørg", always: true },
+  { cat: "I chatten", id: "adresse", kind: "calc", icon: "pin", label: "Adresse", sub: "Slå en dansk adresse op", always: true },
+  { cat: "I chatten", id: "vejr", kind: "calc", icon: "weather", label: "Vejr", sub: "Vejret et sted", always: true },
+  { cat: "I chatten", id: "husk", kind: "ask", icon: "brain", label: "Husk", sub: "Gem noget om dig", text: "Husk at ", always: true },
+  { cat: "I chatten", id: "huskliste", kind: "send", icon: "book", label: "Hvad husker du?", sub: "Se din hukommelse", text: "Hvad husker du om mig?", always: true },
+
+  // Mail og beskeder
+  { cat: "Mail og beskeder", id: "mail_check", kind: "send", icon: "send", label: "Tjek mail", sub: "Nye og vigtige mails", text: "Tjek min mail" },
+  { cat: "Mail og beskeder", id: "mail_write", kind: "ask", icon: "send", label: "Skriv mail", sub: "Jarvis skriver, du godkender", text: "Skriv en mail til " },
+  { cat: "Mail og beskeder", id: "reply", kind: "view", icon: "reply", label: "Svar i din stil", sub: "Svar på en besked" },
+  { cat: "Mail og beskeder", id: "sms_read", kind: "send", icon: "chat", label: "Læs SMS", sub: "Seneste beskeder", text: "Læs mine seneste SMS'er" },
+  { cat: "Mail og beskeder", id: "sms_send", kind: "ask", icon: "chat", label: "Send SMS", sub: "Med bekræftelse", text: "Send en SMS til " },
+  { cat: "Mail og beskeder", id: "meeting", kind: "view", icon: "mic", label: "Møde", sub: "Udskrift og opsummering" },
+
+  // Planlægning
+  { cat: "Planlægning", id: "task_new", kind: "ask", icon: "check", label: "Ny opgave", sub: "Med frist og påmindelse", text: "Mind mig om ", perm: "tasks" },
+  { cat: "Planlægning", id: "task_list", kind: "send", icon: "check", label: "Mine opgaver", sub: "Hvad mangler jeg?", text: "Hvad har jeg af åbne opgaver?", perm: "tasks" },
+  { cat: "Planlægning", id: "week_plan", kind: "send", icon: "calendar", label: "Ugeplan", sub: "Planlæg ugen", text: "Lav en ugeplan ud fra mine opgaver og aftaler", perm: "tasks" },
+  { cat: "Planlægning", id: "route_day", kind: "send", icon: "pin", label: "Dagens rute", sub: "Besøg i rækkefølge", text: "Hvad er dagens rute?", perm: "firma" },
+  { cat: "Planlægning", id: "routine_new", kind: "ask", icon: "repeat", label: "Ny rutine", sub: "Gentages automatisk", text: "Hver hverdag kl. 7 skal du " },
+  { cat: "Planlægning", id: "routines", kind: "view", icon: "repeat", label: "Rutiner", sub: "Automatik og vaner" },
+
+  // Firma og økonomi
+  { cat: "Firma og økonomi", id: "firma_overview", kind: "send", icon: "briefcase", label: "Firma-overblik", sub: "Opgaver, fakturaer, kunder", text: "Giv mig et overblik over firmaet", perm: "firma" },
+  { cat: "Firma og økonomi", id: "customer_new", kind: "ask", icon: "user", label: "Ny kunde", sub: "Med CVR-opslag", text: "Opret kunden ", perm: "firma" },
+  { cat: "Firma og økonomi", id: "invoice_new", kind: "ask", icon: "tag", label: "Ny faktura", sub: "Moms og nummer klares", text: "Lav en faktura til ", perm: "firma" },
+  { cat: "Firma og økonomi", id: "invoice_month", kind: "send", icon: "tag", label: "Fakturér måneden", sub: "Faste aftaler", text: "Fakturér måneden for de faste aftaler", perm: "firma" },
+  { cat: "Firma og økonomi", id: "debtors", kind: "send", icon: "tag", label: "Hvem skylder mig?", sub: "Ubetalte fakturaer", text: "Hvem skylder mig penge?", perm: "firma" },
+  { cat: "Firma og økonomi", id: "payroll", kind: "send", icon: "briefcase", label: "Løn og dækningsbidrag", sub: "Denne måned", text: "Beregn løn og dækningsbidrag for denne måned", perm: "firma" },
+  { cat: "Firma og økonomi", id: "bills", kind: "send", icon: "file", label: "Regninger", sub: "Forfald og betalt", text: "Vis mine regninger og hvad der snart forfalder" },
+  { cat: "Firma og økonomi", id: "eboks", kind: "send", icon: "file", label: "e-Boks", sub: "Nye breve", text: "Tjek e-Boks" },
+  { cat: "Firma og økonomi", id: "firma", kind: "view", icon: "briefcase", label: "Firma-siden", sub: "Kunder, vagter, faktura", perm: "firma" },
+
+  // Forretning og marked
+  { cat: "Forretning og marked", id: "business_plan", kind: "ask", icon: "spark", label: "Forretningsplan", sub: "Fra idé til plan", text: "Lav en forretningsplan for " },
+  { cat: "Forretning og marked", id: "idea_test", kind: "ask", icon: "spark", label: "Test en idé", sub: "Styrker og risici", text: "Test min idé: " },
+  { cat: "Forretning og marked", id: "market", kind: "ask", icon: "globe", label: "Markedsanalyse", sub: "Konkurrenter og priser", text: "Lav en markedsanalyse af " },
+  { cat: "Forretning og marked", id: "property", kind: "ask", icon: "home", label: "Analysér adresse", sub: "Lokalplan og byggeret", text: "Analysér adressen " },
+  { cat: "Forretning og marked", id: "property_screen", kind: "send", icon: "home", label: "Gode købscases", sub: "Find områder", text: "Find områder med gode købscases" },
+  { cat: "Forretning og marked", id: "deal", kind: "ask", icon: "home", label: "Købscase", sub: "Køb, renovering, salg", text: "Regn en købscase på " },
+
+  // Byggeri
+  { cat: "Byggeri", id: "drawing", kind: "ask", icon: "cube", label: "Plantegning", sub: "Tegnes i chatten", text: "Tegn et hus på ", perm: "tegning" },
+  { cat: "Byggeri", id: "tegning", kind: "view", icon: "cube", label: "CAD-tegning", sub: "2D, 3D, DXF, IFC", perm: "tegning" },
+  { cat: "Byggeri", id: "uvaerdi", kind: "calc", icon: "ruler", label: "U-værdi", sub: "Isolering og varmetab", perm: "uvaerdi" },
+  { cat: "Byggeri", id: "trappe", kind: "calc", icon: "stairs", label: "Trappe", sub: "Stigninger og grund", perm: "trappe" },
+  { cat: "Byggeri", id: "materialer", kind: "calc", icon: "bricks", label: "Materialer", sub: "Mængder til skillevæg", perm: "materialer" },
+  { cat: "Byggeri", id: "dagslys", kind: "calc", icon: "sun", label: "Dagslys", sub: "10 %-reglen", perm: "dagslys" },
+  { cat: "Byggeri", id: "ventilation", kind: "calc", icon: "wind", label: "Ventilation", sub: "Luftskifte i bolig", perm: "ventilation" },
+  { cat: "Byggeri", id: "co2", kind: "calc", icon: "globe", label: "CO₂-krav", sub: "Klimagrænseværdier", perm: "co2" },
+
+  // Rengøring
+  { cat: "Rengøring", id: "rengtilbud", kind: "calc", icon: "tag", label: "Tilbud", sub: "Pris på en opgave", perm: "rengtilbud" },
+  { cat: "Rengøring", id: "rengtjek", kind: "calc", icon: "check", label: "Tjekliste", sub: "Kvalitet pr. opgavetype", perm: "rengtjek" },
+  { cat: "Rengøring", id: "agreement", kind: "ask", icon: "repeat", label: "Fast aftale", sub: "Fast kunde, fast pris", text: "Opret en fast aftale med ", perm: "firma" },
+
+  // Web, apps og kode
+  { cat: "Web, apps og kode", id: "app_new", kind: "ask", icon: "code", label: "Byg en app", sub: "Udgives på GitHub", text: "Byg en app der " },
+  { cat: "Web, apps og kode", id: "app_list", kind: "send", icon: "code", label: "Mine apps", sub: "Se og ret", text: "Vis mine apps" },
+  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Kodeværksted", sub: "Hjemmesider og filer", perm: "code" },
+  { cat: "Web, apps og kode", id: "seo", kind: "ask", icon: "search", label: "SEO-tjek", sub: "Fejl på en hjemmeside", text: "Lav et SEO-tjek af ", perm: "seo" },
+
+  // Agenter og Jarvis
+  { cat: "Agenter og Jarvis", id: "agent_task", kind: "ask", icon: "bot", label: "Giv en agent en opgave", sub: "Arbejder selv", text: "Giv en agent opgaven: " },
+  { cat: "Agenter og Jarvis", id: "company_status", kind: "send", icon: "cpu", label: "Agent-virksomheden", sub: "Hvad laver agenterne?", text: "Hvordan går det i agent-virksomheden?" },
+  { cat: "Agenter og Jarvis", id: "approvals", kind: "send", icon: "check", label: "Venter på dig", sub: "Godkendelser", text: "Hvad venter på min godkendelse?" },
+  { cat: "Agenter og Jarvis", id: "widget", kind: "ask", icon: "grid", label: "Kort på forsiden", sub: "Jarvis laver kortet", text: "Læg et kort på forsiden med " },
+  { cat: "Agenter og Jarvis", id: "mac", kind: "ask", icon: "cpu", label: "Styr din Mac", sub: "Åbn, skriv, se skærm", text: "På min Mac: " },
+  { cat: "Agenter og Jarvis", id: "self", kind: "ask", icon: "spark", label: "Forbedr Jarvis", sub: "Jarvis ændrer sig selv", text: "Jarvis, ændr dig selv så " },
 ];
+
+export function visibleFunctions(owner = isOwner(), can = canTool) {
+  return CHAT_FUNCTIONS.filter((f) => f.always || (f.perm ? can(f.perm) : owner));
+}
+
 export function renderFunctionSheet(onPick) {
   const el = document.createElement("div");
   el.className = "sheet-wrap"; el.id = "fnSheet";
-  // Kun funktioner og assistenter den aktive bruger må bruge. (adresse/vejr/undersøg/billede er altid tilladt.)
-  const visibleTools = TOOLS.filter(([k]) => ["adresse", "vejr", "research", "image"].includes(k) ? true : canTool(k));
-  const tools = `<div class="fn-grid">${visibleTools.map(([k, , name, sub]) => `<button data-fn="${k}"><span class="fn-ic">${ic(TOOL_ICON[k] || "bot", 24)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>`;
+  const list = visibleFunctions();
+  const cats = [...new Set(list.map((f) => f.cat))];
+  const btn = (f) => `<button data-fn="${f.id}" type="button"><span class="fn-ic">${ic(f.icon, 20)}</span><span class="fn-txt"><b>${esc(f.label)}</b><small>${esc(f.sub || "")}</small></span></button>`;
   const agents = Object.entries(AGENTS).filter(([k]) => canAgent(k));
-  el.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel">
+  el.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel fn-panel">
     <div class="sheet-grip"></div>
     <div class="sheet-head"><h3 style="margin:0">Funktioner</h3><button class="iconbtn" data-close aria-label="Luk">✕</button></div>
-    ${tools}
-    ${agents.length ? `<div class="sheet-cat">Skift assistent</div>
-    <div class="fn-agents">${agents.map(([k, a]) => `<button data-agent="${k}"><span class="fn-ic">${ic(AGENT_ICON[k] || "bot", 18)}</span> ${a.name}</button>`).join("")}</div>` : ""}
+    <input class="fn-search" type="search" placeholder="Søg – fx faktura, mail, tegning" aria-label="Søg i funktioner" />
+    <div class="fn-cats">${cats.map((c) => `<button type="button" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+    <div class="fn-body">${cats.map((c) => `<section data-sec="${esc(c)}"><div class="sheet-cat">${esc(c)}</div><div class="fn-list">${list.filter((f) => f.cat === c).map(btn).join("")}</div></section>`).join("")}
+      <div class="fn-none muted hidden">Ingen funktion passer – skriv det bare til Jarvis.</div>
+      ${agents.length ? `<section data-sec="agents"><div class="sheet-cat">Skift assistent</div>
+      <div class="fn-agents">${agents.map(([k, a]) => `<button data-agent="${k}" type="button"><span class="fn-ic">${ic(AGENT_ICON[k] || "bot", 18)}</span> ${esc(a.name)}</button>`).join("")}</div></section>` : ""}
+    </div>
   </div>`;
   document.body.appendChild(el);
   const close = () => el.remove();
+  const search = el.querySelector(".fn-search");
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    let any = false;
+    el.querySelectorAll("[data-fn]").forEach((b) => { const f = list.find((x) => x.id === b.dataset.fn); const hit = !q || `${f.label} ${f.sub} ${f.cat} ${f.text || ""}`.toLowerCase().includes(q); b.classList.toggle("hidden", !hit); any ||= hit; });
+    el.querySelectorAll("section[data-sec]").forEach((sec) => { if (sec.dataset.sec !== "agents") sec.classList.toggle("hidden", !sec.querySelector("[data-fn]:not(.hidden)")); else sec.classList.toggle("hidden", !!q); });
+    el.querySelector(".fn-none").classList.toggle("hidden", any);
+    el.querySelector(".fn-cats").classList.toggle("hidden", !!q);
+  });
   el.addEventListener("click", (e) => {
     if (e.target.closest("[data-close]") || !e.target.closest(".sheet-panel")) return close();
+    const cat = e.target.closest("[data-cat]");
+    if (cat) { el.querySelector(`section[data-sec="${CSS.escape(cat.dataset.cat)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     const fn = e.target.closest("[data-fn]"); const ag = e.target.closest("[data-agent]");
-    if (fn) { onPick({ type: "tool", id: fn.dataset.fn }); close(); }
+    if (fn) { const f = list.find((x) => x.id === fn.dataset.fn); close(); onPick({ type: "tool", id: f.id, kind: f.kind, text: f.text }); }
     if (ag) { onPick({ type: "agent", id: ag.dataset.agent }); close(); }
   });
 }
