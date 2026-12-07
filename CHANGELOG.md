@@ -1,5 +1,10 @@
 # Changelog
 
+## Adresseforslag mens du skriver (app v173)
+
+- Ejendomsmappen, boligkortet, købscasen og firmaets adresse foreslår nu adresser, mens du skriver (Danmarks Adresseregister, med OpenStreetMap som reserve). Pil op/ned og Enter virker; vælger du en hel adresse i Ejendomsmappen, hentes alt med det samme.
+- I chatten dukker adresse-chips op over feltet, når du skriver et vejnavn – tryk for at sætte den fulde adresse ind.
+
 ## Resten fra reelsene: overblik, annoncer, tilbud, tæller og nye forbindelser (app v171)
 
 - **Venter på dig:** "hvad venter på mig" samler udkast, opfølgninger, tilbud, forfaldne fakturaer og kursalarmer – plus ugens tal.

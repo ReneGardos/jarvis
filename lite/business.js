@@ -2,6 +2,8 @@
 // Menuen glider ind fra venstre (☰ eller stryg fra kanten) med firmaskift, alle funktioner og hurtige handlinger.
 // På store skærme står menuen fast i venstre side. Alt gemmes lokalt (state.business) og synkroniseres som før.
 import { $, $$, esc, save, state, toast, uid } from "./core.js";
+import { attachAddressSuggest } from "./addr-suggest.js";
+if (typeof document !== "undefined") document.addEventListener("focusin", (e) => { if (e.target?.matches?.('input[data-f="adresse"]')) attachAddressSuggest(e.target); });
 import { ic } from "./icons.js";
 import { invoicePdf } from "./pdf.js";
 import { agreementsView, moneyView, useBiz, weekView } from "./clean-ui.js";

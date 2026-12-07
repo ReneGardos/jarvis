@@ -2,6 +2,7 @@
 // Boliger til salg kommer fra brugerens egen browser (bogmærke/genvej/indsat søgeside) – serveren henter aldrig boligportalerne.
 // Kort: Leaflet + OpenStreetMap. Hver bolig får lokalplan/byggeret, markedspris og en score på serveren.
 import { $, esc, save, state, toast } from "./core.js";
+import { attachAddressSuggest } from "./addr-suggest.js";
 import { api, isConnected } from "./account.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
@@ -224,6 +225,7 @@ export async function renderKort(host) {
   let area = s.kortOmraade?.type ? s.kortOmraade : null;
   const M = await mountMap(el, { area, boliger: s.scan?.boliger, editable: true, boligerRef: () => S().scan?.boliger,
     onArea: (a) => { area = a; s.kortOmraade = a; save("settings"); } }).catch((e) => { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return null; });
+  attachAddressSuggest($("#bkQ"), { types: "alle", onPick: () => $("#bkFind")?.click() });
   $("#bkR").oninput = (e) => { s.radiusKm = +e.target.value; $("#bkRv").textContent = `${s.radiusKm} km`; save("settings"); };
   $("#bkFind").onclick = async () => {
     const q = $("#bkQ").value.trim(); if (!q) return toast("Skriv et postnummer eller en by");

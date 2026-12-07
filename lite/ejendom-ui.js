@@ -2,6 +2,7 @@
 // annoncer og dokumenter (lokalplan-PDF, jordforureningsattest, kloak/byggesager …). Herfra bygges huset i Tegning,
 // og en tilbygning planlægges med materialer, pris og opførelse.
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
+import { attachAddressSuggest } from "./addr-suggest.js";
 import { api, isConnected } from "./account.js";
 import { addExtension, houseFromDossier } from "./ejendom.js";
 import { archiveCardHTML, caseFolderCardHTML, modelFor, wireArchive, wireCaseFolder } from "./case-ui.js";
@@ -119,6 +120,7 @@ export function mountDossier(host) {
     <div id="ejOut" style="margin-top:10px"></div></div>`;
   host.querySelectorAll("[data-ejh]").forEach((b) => (b.onclick = () => { $("#ejAdr").value = b.dataset.ejh; if (st.last?.adresse?.adresse && st.adresse === b.dataset.ejh) show(st.last); else $("#ejForm").requestSubmit(); }));
   // Åbnet fra "Mine ejendomme": slå adressen op med det samme
+  attachAddressSuggest($("#ejAdr"), { onPick: () => $("#ejForm").requestSubmit() });
   if (st.autoGo && st.adresse) { st.autoGo = false; setTimeout(() => $("#ejForm")?.requestSubmit(), 0); }
   const out = $("#ejOut");
   const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); wireArchive(out, d); wireCaseFolder(out, () => ({ d, m: modelFor(d) })); };
