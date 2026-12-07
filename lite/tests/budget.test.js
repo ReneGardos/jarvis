@@ -56,3 +56,9 @@ test("selvudvikling: Jarvis får sine værktøjer, når man beder den ændre sig
   }
   for (const q of ["hej", "tak", "godmorgen Jarvis", "hvordan går det"]) assert.equal(isSmallTalk(q), true, q);
 });
+
+test("7.0 fuld styring: Mac-ord får værktøjerne med", () => {
+  for (const t of ["log ind på e-Boks og hent min post", "åbn Terminal på min mac", "udfyld formularen på siden", "brug browseren"]) {
+    assert.equal(needsActions(t), true, t);
+  }
+});

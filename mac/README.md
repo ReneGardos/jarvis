@@ -14,29 +14,33 @@ Et lille program til din Mac, der lader Jarvis se og styre den, fra appen, fra i
 | "Hey Jarvis" | Håndfri tale på Mac'en, også offline | – |
 | **Røst – naturlig stemme** | Jarvis taler med en menneskelig dansk stemme (også på iPhonen) | – |
 
-## Installation (ca. 5 minutter)
+## Installation – én kommando (ca. 5 minutter)
 
-1. Hent koden (hvis du ikke allerede har den fra iOS-appen):
+1. Jarvis-appen → **Mere → Computer → Forbind en Mac → Lav kode → Kopiér kommando**.
+2. Åbn **Terminal** på Mac'en (⌘ + mellemrum, skriv "Terminal"), indsæt og tryk Enter:
    ```bash
-   cd ~ && git clone https://github.com/ReneGardos/jarvis.git
+   curl -fsSL https://raw.githubusercontent.com/ReneGardos/jarvis/main/mac/get.sh | bash -s -- KODE
    ```
-2. Installér:
-   ```bash
-   cd ~/jarvis/mac && ./install.sh
-   ```
-   Vil du også have "Hey Jarvis", så kør `./install.sh --voice` i stedet. Den henter ca. 1 GB modeller første gang.
-3. Åbn Jarvis-appen → **Mere → Computer → Forbind en Mac**. Du får en kode på 8 tegn.
-4. Kør den kommando, appen viser, fx:
-   ```bash
-   ~/.jarvis-mac/venv/bin/jarvis-mac pair ABCD2345 && launchctl load ~/Library/LaunchAgents/dk.jarvis.mac.plist
-   ```
-5. Giv tilladelser, når macOS spørger. De kan også gives under **Systemindstillinger → Anonymitet og sikkerhed**:
-   - **Skærmoptagelse:** så Jarvis kan se skærmen.
-   - **Tilgængelighed:** så Jarvis kan skrive og trykke taster.
-   - **Automatisering:** så Jarvis kan styre Musik, Spotify og System Events.
-   - **Mikrofon:** kun til "Hey Jarvis".
+   Den henter koden, installerer alt (skærm, mus/tastatur, autopilot, Terminal, SMS), forbinder Mac'en og starter den.
+   Mangler Mac'en Apples udviklerværktøjer, åbner et vindue: tryk **Installer**, og kør kommandoen igen bagefter.
+3. Når macOS spørger: slå **python** til under **Skærmoptagelse** og **Tilgængelighed**
+   (Systemindstillinger → Anonymitet og sikkerhed). Genstart derefter Jarvis med kommandoen, installationen viser.
 
-Herefter starter Jarvis til Mac automatisk, når du logger ind. Appen viser Mac'en som **online**.
+Samme kommando opdaterer til nyeste version. `jarvis-mac status` viser forbindelse og tilladelser.
+
+## Fuld styring (7.0)
+Skriv i chatten, hvad Mac'en skal gøre, fx *"log ind på e-Boks og hent min post"*, *"find åbningstiderne for
+genbrugspladsen og læg dem i Noter"* eller *"åbn Terminal og vis hvad der fylder i Overførsler"* → tryk **Udfør**.
+- **Autopiloten** tager et skærmbillede, læser al tekst og dens placering (Apples Vision, lokalt), spørger AI'en om ét
+  skridt ad gangen (klik, skriv, tast, rul, åbn side/app, vent, Terminal) og udfører det – indtil opgaven er løst.
+- Den bruger **din egen browser med dine logins**.
+- **e-Boks:** Jarvis åbner e-Boks og starter MitID-login. Du får en besked på telefonen og Mac'en: *"Godkend i
+  MitID-appen"* – ét tryk, så henter Jarvis resten. Sæt evt. `"mitid_user"` (dit bruger-ID, ikke en kode) i config.
+- **Terminal** kører uden dialog med fuld styring. Farlige kommandoer (sudo, `rm -rf`, sletning af diske, `curl | sh`)
+  kræver altid dit **Tillad** på skærmen.
+- **Aldrig:** betalinger, overførsler, MitID-godkendelser og adgangskoder. Dem klarer du selv.
+- Når opgaven er færdig, får du besked (push kræver, at notifikationer er slået til i appen). Resultatet og alle
+  skridt står under **Computer**.
 
 ## Røst – naturlig dansk stemme (gratis)
 
