@@ -383,6 +383,38 @@ def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[f
     return {"hus": {**hus, "type": BYG_TYPE.get(hus["osm_type"], "Hus")}, "udhuse": udhuse[:8]}
 
 
+ARCHIVE_HOSTS = {"weblager.dk": "Weblager", "filarkiv.dk": "Filarkiv", "eskot.dk": "Eskot", "byggesager": "Kommunen"}
+
+
+def pick_archive(results: list[dict], kommune: str) -> list[dict]:
+    """Websøgeresultater → kommunens digitale byggesagsarkiv (Weblager, Filarkiv eller kommunens eget). Ren funktion."""
+    out, seen = [], set()
+    k = (kommune or "").lower().replace("å", "aa").replace("ø", "oe").replace("æ", "ae")
+    for r in results or []:
+        url = str(r.get("url") or ""); low = url.lower(); title = str(r.get("title") or "")
+        system = next((v for h, v in ARCHIVE_HOSTS.items() if h in low and h != "byggesager"), None)
+        if not system and ("byggesag" in low or "byggesag" in title.lower()) and (k[:5] in low or ".dk" in low) and "bolius" not in low:
+            system = "Kommunen"
+        if not system:
+            continue
+        host = low.split("/")[2] if "//" in low else low
+        key = (system, host)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"titel": title[:90] or f"{system} – byggesagsarkiv", "url": url, "system": system})
+    return out[:3]
+
+
+async def archive_links(kommune: str) -> list[dict]:
+    """Find kommunens byggesagsarkiv med tegninger og kloaktegninger (bedste forsøg via websøgning)."""
+    if not kommune:
+        return []
+    from app.tools import web
+    res = await web.search(f"{kommune} kommune byggesagsarkiv tegninger weblager filarkiv", limit=8)
+    return pick_archive(res, kommune)
+
+
 # ---------------- hentning ----------------
 async def _get(client, url: str, params: dict | None = None) -> Any:
     r = await client.get(url, params=params, headers={"User-Agent": UA, "Accept": "application/json"})
@@ -520,7 +552,7 @@ async def dossier(db, adresse: str) -> dict:
     fejl: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
         tasks = {"plan": P.plan_at(g["lat"], g["lon"]), "geo": geo_at(c, g["lat"], g["lon"], x, y), "mat": matrikel_bbr(db, x, y), "salg": boligsiden(c, g),
-                 "byg": footprints(c, g["lat"], g["lon"])}
+                 "byg": footprints(c, g["lat"], g["lon"]), "arkiv": archive_links(g.get("kommune") or "")}
         res = dict(zip(tasks, await asyncio.gather(*tasks.values(), return_exceptions=True)))
     for k, v in res.items():
         if isinstance(v, Exception):
@@ -536,7 +568,7 @@ async def dossier(db, adresse: str) -> dict:
         or ((salg.get("adresse") or {}).get("boligareal"))
     d = {
         "adresse": {**g, "x": x, "y": y}, "plan": plan, "byggeret": P.build_right(plan or {}, grund, eksist),
-        "matrikel": mat, "bygninger": byg, "fodaftryk": fp, "geo": None if isinstance(res["geo"], Exception) else res["geo"], "salg": salg,
+        "matrikel": mat, "bygninger": byg, "fodaftryk": fp, "arkiv": [] if isinstance(res["arkiv"], Exception) else res["arkiv"], "geo": None if isinstance(res["geo"], Exception) else res["geo"], "salg": salg,
         "dokumenter": documents(g, mat, plan, g.get("kommune") or ""), "fejl": fejl,
         "kilder": ["OpenStreetMap (adresse)", "Plandata.dk", "Datafordeleren: Matriklen og BBR", "GEUS jordartskort", "Miljøstyrelsens støjkort", "Miljøportalen (jordforurening)", "Boligsiden (uofficiel)", "OpenStreetMap/GeoDanmark (bygningsomrids)"],
         "hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

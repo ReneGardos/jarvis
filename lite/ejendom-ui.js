@@ -4,6 +4,7 @@
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { addExtension, houseFromDossier } from "./ejendom.js";
+import { archiveCardHTML, caseFolderCardHTML, modelFor, wireArchive, wireCaseFolder } from "./case-ui.js";
 
 const kr = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK") + " kr");
 const n0 = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK"));
@@ -84,6 +85,8 @@ export function dossierHTML(d) {
       <p class="muted" style="font-size:12px;margin:4px 0 8px">${d.fodaftryk?.hus ? `Fundet: huset (${n0(d.fodaftryk.hus.areal)} m²)${d.fodaftryk.udhuse?.length ? " og " + d.fodaftryk.udhuse.map((u) => `${esc(u.type)} (${n0(u.areal)} m²)`).join(", ") : ""} – bruges til husets form i Tegning.` : "Ingen bygningsomrids i kortdata – tryk Tegn omrids og sæt husets hjørner på billedet, eller lad AI'en prøve."}</p>
       <div class="ej-airbox" id="ejAir"><div class="muted" style="padding:20px">Henter luftfoto …</div></div>
       <div id="ejAirAI">${d.luftfotoAI ? aiHTML(d.luftfotoAI) : ""}</div></section>
+    ${archiveCardHTML(d)}
+    ${caseFolderCardHTML()}
     <div class="ej-grid">
       <section class="card"><h4>Grund og byggeret</h4>${plotSVG(d)}<table class="ej-kv">
         ${row("Grundareal", mat?.grundareal ? n0(mat.grundareal) + " m²" : adr?.grundareal ? n0(adr.grundareal) + " m² (Boligsiden)" : null)}
@@ -118,7 +121,7 @@ export function mountDossier(host) {
   // Åbnet fra "Mine ejendomme": slå adressen op med det samme
   if (st.autoGo && st.adresse) { st.autoGo = false; setTimeout(() => $("#ejForm")?.requestSubmit(), 0); }
   const out = $("#ejOut");
-  const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); };
+  const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); wireArchive(out, d); wireCaseFolder(out, () => ({ d, m: modelFor(d) })); };
   let air = null, draft = null;
   const paintAir = (d) => { const box = $("#ejAir"); if (!box || !air) return; box.innerHTML = `<img src="${air.data}" alt="Luftfoto af grunden">${airOverlay(d, air, draft)}<span class="ej-air-src">${esc(air.kilde)}</span>`; };
   const loadAir = async (d) => {
