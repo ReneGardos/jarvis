@@ -1,6 +1,7 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { md, hidePartialTable, nextReveal } from "./md.js";
-import { isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
+import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
+import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts, readDocument } from "./docread.js";
 import { ownAiConfig } from "./own-ai.js";
 import * as IH from "./image-help.js";
 import {
@@ -367,25 +368,18 @@ function openChatInView(id) { dropTempChats(id); state.settings.currentConv = id
 function imgToDataURL(file, max = 1200) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = () => rej(new Error("kunne ikke læse billede")); img.src = URL.createObjectURL(file); });
 }
-// PDF-tekstudtræk via pdf.js (hentes fra CDN første gang). Op til 40 sider.
-let _pdfjs = null;
-async function pdfText(file) {
-  if (!_pdfjs) {
-    _pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs");
-    _pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.worker.min.mjs";
-  }
-  const doc = await _pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
-  let out = "";
-  for (let p = 1; p <= Math.min(doc.numPages, 40); p++) { const page = await doc.getPage(p); const tc = await page.getTextContent(); out += tc.items.map((it) => it.str).join(" ") + "\n"; }
-  return out.trim();
-}
+/** Scannede PDF-sider læses af vision-AI'en (kun når server-AI'en er klar). */
+const ocrPage = (url, page) => generate([{ role: "system", content: "Afskriv al tekst på siden ordret i læserækkefølge. Tabeller som linjer med | mellem kolonnerne. Kun teksten – ingen kommentarer." },
+  { role: "user", content: [{ type: "text", text: `Side ${page}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 1500 });
+const docOpts = (onProgress) => ({ ocr: aiReady() && aiMode() !== "local" ? ocrPage : null, onProgress });
 async function extractText(file) {
   if (/^image\//.test(file.type)) {
     if (!aiReady()) return "(billede – AI ikke klar til at læse indholdet)";
     const url = await imgToDataURL(file);
     return generate([{ role: "system", content: "Udtræk al tekst og beskriv kort indholdet af dette dokument/billede. Svar kun med indholdet, kortfattet." }, { role: "user", content: [{ type: "text", text: "Hvad står der / hvad viser dette?" }, { type: "image_url", image_url: { url } }] }], { temperature: 0.1, max_tokens: 800 });
   }
-  if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") return pdfText(file);
+  if (isDocument(file)) return (await readDocument(file, docOpts())).text;
+  if (OLD_OFFICE.test(file.name)) throw new Error("det gamle format kan ikke læses – gem som .docx/.xlsx eller PDF");
   return file.text();
 }
 async function handleProjectFiles(files, folderId) {
@@ -395,7 +389,7 @@ async function handleProjectFiles(files, folderId) {
     try {
       const text = await extractText(file);
       if (!String(text).trim()) throw new Error("ingen tekst fundet (måske en scannet PDF – prøv et foto i stedet)");
-      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 16000), category: "Projektfil", source: file.name, createdAt: Date.now() });
+      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 40000), category: "Projektfil", source: file.name, createdAt: Date.now() });
       save("knowledge");
     } catch (err) { if (msg) msg.textContent = "⚠️ " + file.name + ": " + (err.message || err); }
   }
@@ -413,8 +407,8 @@ function renderProjectView() {
       <div class="row" style="margin-top:6px"><button class="btn" id="pvSaveCtx">Gem kontekst</button><button class="btn sub" id="pvNewChat">＋ Ny chat i projekt</button></div>
     </div>
     <div class="card"><div class="row"><h3 class="grow" style="margin:0">Projekt-filer</h3><button class="btn sub sm" id="pvAdd">＋ Tilføj fil</button></div>
-      <input type="file" id="pvFile" accept=".txt,.md,.csv,.json,.pdf,image/*" multiple style="display:none" />
-      <p class="muted" style="font-size:12px">PDF, tekstfiler og billeder. Jarvis læser dem og bruger dem i projektets chats. (Word: gem som PDF eller tekst indtil videre.)</p>
+      <input type="file" id="pvFile" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,image/*" multiple style="display:none" />
+      <p class="muted" style="font-size:12px">PDF, Word, Excel, PowerPoint, tekstfiler og billeder. Jarvis læser dem og bruger dem i projektets chats.</p>
       <div id="pvFiles">${files.length ? files.map((k) => `<div class="item"><div class="body"><b>${esc(k.title || "fil")}</b><div class="sub">${esc((k.text || "").slice(0, 120))}…</div></div><button class="x" data-delfile="${k.id}">✕</button></div>`).join("") : `<div class="empty">Ingen filer endnu.</div>`}</div>
       <div id="pvMsg" class="muted" style="margin-top:6px"></div>
     </div>
@@ -466,9 +460,18 @@ const STARTERS = {
 // ---------------- Svar fra AI'en ----------------
 const SUGGEST_RULE = "Før samtalen videre som en god kollega: afslut selve svaret med ét kort, naturligt spørgsmål til brugeren – fx om du skal gå i dybden, tilpasse det til deres situation (spørg efter det, der mangler), eller tage næste skridt for dem. Kun ét spørgsmål, og spring det over ved småsnak eller når brugeren bare bad om noget kort. " +
   "Slut derefter ALTID med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
-const MAX_FILE_CHARS = 30000, MAX_FILES_CHARS = 45000;
+const MAX_DOCS = 5, MAX_FILES_CHARS = 2 * STORE_MAX;
+const fileSize = (f) => f.pages ? `${f.pages} ${f.kind === "pptx" ? "dias" : f.pages === 1 ? "side" : "sider"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k tegn`;
+/** I historikken står kun filnavnet (og evt. hvad billedet viste) – selve indholdet hentes frisk (de relevante dele) til hvert nyt spørgsmål. */
 const withFiles = (m) => !m.files?.length ? [m.content, m.seen].filter(Boolean).join("\n")
-  : [m.content, m.seen, ...m.files.map((f) => `Vedhæftet fil: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``)].filter(Boolean).join("\n\n");
+  : [m.content, m.seen, ...m.files.map((f) => `(Vedhæftet: ${f.name}, ${fileSize(f)})`)].filter(Boolean).join("\n");
+/** Alle dokumenter i samtalen – også dem fra tidligere beskeder, så man kan blive ved med at spørge til dem. */
+function convDocs(conv) {
+  const byName = new Map();
+  for (const m of conv.messages) if (m.role === "user") for (const f of m.files || []) if (f?.text) { byName.delete(f.name); byName.set(f.name, f); }
+  return [...byName.values()].reverse().slice(0, MAX_DOCS);          // nyeste først
+}
+
 /** Historik til AI'en: fejlbeskeder sendes aldrig med (ellers "lærer" modellen af sine egne fejl). */
 function historyOf(conv, upto = conv.messages.length) {
   return conv.messages.slice(0, upto)
@@ -520,6 +523,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const status = (s) => { bot.status = s; onStatus?.(s); };
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
   const small = !image && !files?.length && !research && isSmallTalk(text, history);
+  const docs = small ? [] : convDocs(conv), ask = String(text || "").trim() || (files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
   if (research || AGENTS[agent]?.research) {
     status("Søger på nettet…");
@@ -543,10 +547,19 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const max_tokens = Math.max(helpIntent ? 2400 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
-  const { messages, sources } = buildContext(agent, withFiles(user), history, extra);
-  if (image) messages[messages.length - 1].content = [{ type: "text", text: withFiles(user) || (helpIntent ? "Hvad er det her, og hvordan bruger jeg den? Hvis noget ser ødelagt ud: hvordan fikser jeg det?" : "Hvad viser billedet?") }, { type: "image_url", image_url: { url: image } }];
+  const askFull = [ask, user.seen].filter(Boolean).join("\n");
+  // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
+  const { messages, sources } = buildContext(agent, files?.length && !String(text || "").trim() ? "" : askFull, history, extra);
+  if (messages[messages.length - 1].content !== askFull) messages[messages.length - 1].content = askFull;
+  if (docs.length) {
+    // Korte dokumenter sendes helt; lange: begyndelsen + de dele, der passer til spørgsmålet
+    const ex = pickExcerpts(docs, ask, docBudget({ used: estTokens(messages), maxTokens: max_tokens, fresh: !!files?.length, local: aiMode() === "local" }));
+    status(ex.partial ? `Finder de relevante dele af ${docs.length > 1 ? docs.length + " dokumenter" : docs[0].name}…` : `Læser ${docs.length > 1 ? docs.length + " dokumenter" : docs[0].name}…`);
+    messages[messages.length - 1].content = `${askFull}\n\n${ex.text}`;
+  }
+  if (image) messages[messages.length - 1].content = [{ type: "text", text: messages[messages.length - 1].content || (helpIntent ? "Hvad er det her, og hvordan bruger jeg den? Hvis noget ser ødelagt ud: hvordan fikser jeg det?" : "Hvad viser billedet?") }, { type: "image_url", image_url: { url: image } }];
   bot.sources = [...sources.map((s) => ({ title: s.title, source: s.source, kind: s.kind })),
     ...webSources.filter((w) => !w.error).map((w) => ({ title: w.title, source: w.url, kind: "web" }))];
   let err = null;
@@ -636,6 +649,7 @@ const joinCont = (a, b) => !b ? a : /[\s\n]$/.test(a) || /^[\s.,;:!?)]/.test(b) 
 /** Under streaming skjules "Forslag:"-linjen (den bliver til knapper bagefter). */
 const hideForslag = (t) => String(t || "").replace(/\n\s*(?:\*\*)?Forslag:?[\s\S]*$/i, "");
 
+const draft = { img: null, files: [], text: "" };   // skrivefeltets kladde (se renderChat)
 /** Tabeller, der er bredere end skærmen, får en lille hjælpetekst om at skubbe sidelæns. */
 function markWideTables(root) {
   requestAnimationFrame(() => root.querySelectorAll(".tablewrap").forEach((w) => w.classList.toggle("wide", w.scrollWidth > w.clientWidth + 4)));
@@ -671,7 +685,7 @@ function renderChat() {
         <textarea id="input" rows="1" placeholder="Spørg ${esc(state.settings.assistantName || "Jarvis")} om hvad som helst…" enterkeyhint="send"></textarea>
         <div class="composer-bar">
           <button class="cbtn" id="fnBtn" type="button" title="Funktioner" aria-label="Funktioner">${ic("plus", 20)}</button>
-          <button class="cbtn" id="fileBtn" type="button" title="Vedhæft billede eller fil" aria-label="Vedhæft">${ic("file", 18)}</button>
+          <button class="cbtn" id="fileBtn" type="button" title="Vedhæft billede eller dokument (PDF, Word, Excel, PowerPoint …)" aria-label="Vedhæft">${ic("file", 18)}</button>
           <button class="ctoggle" id="researchBtn" type="button" aria-pressed="false" title="Søg på nettet før svaret">${ic("globe", 16)}<span>Søg</span></button>
           <button class="ctoggle" id="deepBtn" type="button" aria-pressed="${state.settings.deepThink ? "true" : "false"}" title="Tænk grundigere (langsommere, bedre til svære spørgsmål)">${ic("brain", 16)}<span>Tænk grundigt</span></button>
           <span class="cspacer"></span>
@@ -679,7 +693,7 @@ function renderChat() {
           <button class="csend" id="sendBtn" type="submit" aria-label="Send">${ic("send", 18)}</button>
         </div>
       </div>
-      <input type="file" id="imgIn" accept="image/*,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
+      <input type="file" id="imgIn" accept="image/*,application/pdf,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.doc,.xls,.ppt,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
     </form>`;
   const chat = $("#chat");
   if ($("#brief")) { briefDone = true; $("#briefX").onclick = () => $("#brief")?.remove(); }
@@ -709,7 +723,7 @@ function renderChat() {
                <div class="muted" style="font-size:11.5px;margin-top:6px">Henter en lille model første gang (~1 GB). Kun på Wi-Fi.</div>` : "")
           : ""}
         <div class="hero-grid">${[...(STARTERS[agent] || []).slice(0, 3), ...CONTROL_STARTERS.slice(0, 3)].map((s) => `<button class="hero-card" data-s="${esc(s)}" type="button">${esc(s)}</button>`).join("")}</div>
-        <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder og filer · slå <b>Søg</b> til for svar med kilder</div>
+        <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder, PDF, Word og Excel · slå <b>Søg</b> til for svar med kilder</div>
       </div>`;
     }
     conv.messages.forEach((m, i) => chat.appendChild(bubble(m, i, conv)));
@@ -720,8 +734,10 @@ function renderChat() {
   if (pendingCalc) { conv.messages.push({ role: "calc", calc: pendingCalc, ts: Date.now() }); pendingCalc = null; save("conversations"); draw(); }
 
   // ---- Skrivefeltet ----
-  let researchNext = false, pendingImg = null, pendingFiles = [];
+  // Kladden (tekst + vedhæftninger) overlever, når chatten tegnes om (fx når AI'en bliver klar ved opstart)
+  let researchNext = false, pendingImg = draft.img, pendingFiles = draft.files;
   const input = $("#input");
+  if (draft.text && !input.value) input.value = draft.text;
   const setResearch = (on) => { researchNext = on; $("#researchBtn").setAttribute("aria-pressed", on ? "true" : "false"); };
   const setSending = (on) => {
     sending = on;
@@ -730,10 +746,10 @@ function renderChat() {
     b.classList.toggle("stop", on); b.setAttribute("aria-label", on ? "Stop" : "Send");
     $("#composerBox")?.classList.toggle("busy", on);
   };
-  const updateSend = () => $("#sendBtn")?.classList.toggle("ready", !!(input.value.trim() || pendingImg || pendingFiles.length));
+  const updateSend = () => { Object.assign(draft, { img: pendingImg, files: pendingFiles, text: ($("#input") || input).value }); $("#sendBtn")?.classList.toggle("ready", !!(input.value.trim() || pendingImg || pendingFiles.length)); };
   const drawAttach = () => {
     $("#attach").innerHTML = (pendingImg ? `<span class="att"><img src="${pendingImg}" alt="" /><button type="button" data-rm="img" aria-label="Fjern billede">✕</button></span>` : "")
-      + pendingFiles.map((f, k) => `<span class="att file">${ic("file", 15)}<span>${esc(f.name)}</span><small>${Math.max(1, Math.round(f.text.length / 1000))}k tegn</small><button type="button" data-rm="${k}" aria-label="Fjern fil">✕</button></span>`).join("");
+      + pendingFiles.map((f, k) => `<span class="att file${f.loading ? " loading" : ""}">${ic("file", 15)}<span>${esc(f.name)}</span><small>${f.loading ? esc("læser… " + (f.progress || "")) : esc(fileSize(f))}</small><button type="button" data-rm="${k}" aria-label="Fjern fil">✕</button></span>`).join("");
     updateSend();
   };
   $("#attach").onclick = (e) => { const r = e.target.closest("[data-rm]"); if (!r) return; if (r.dataset.rm === "img") pendingImg = null; else pendingFiles.splice(+r.dataset.rm, 1); drawAttach(); };
@@ -742,16 +758,30 @@ function renderChat() {
       if (file.type.startsWith("image/")) {
         if (file.size > 12e6) { toast("Billedet er for stort (maks 12 MB)"); continue; }
         try { pendingImg = await imgToDataURL(file, 1600); } catch { toast("Kunne ikke læse billedet"); }
-      } else if (TEXT_FILE.test(file.name) || file.type.startsWith("text/")) {
+      } else if (pendingFiles.length >= MAX_DOCS) { toast(`Højst ${MAX_DOCS} filer pr. besked`); break; }
+      else if (isDocument(file)) {
+        // PDF, Word, Excel, PowerPoint, OpenDocument, RTF – læses her på enheden
+        const slot = { name: file.name, text: "", loading: true };
+        pendingFiles.push(slot); drawAttach();
+        try {
+          const d = await readDocument(file, docOpts((p) => { slot.progress = p; drawAttach(); }));
+          const k = pendingFiles.indexOf(slot);
+          if (k > -1) pendingFiles[k] = d;               // (fjernet imens? så smides den væk)
+          if (d.note) toast(`${file.name}: ${d.note}`, 6000);
+        } catch (e) { const k = pendingFiles.indexOf(slot); if (k > -1) pendingFiles.splice(k, 1); toast(`⚠️ ${file.name}: ${e.message || e}`, 6000); }
+      } else if (OLD_OFFICE.test(file.name)) toast(`${file.name}: det gamle format kan ikke læses – gem den som .docx/.xlsx/.pptx eller PDF`, 6000);
+      else if (TEXT_FILE.test(file.name) || file.type.startsWith("text/")) {
         let text = await file.text();
+        if (/\.(csv|tsv)$/i.test(file.name)) text = csvWithStats(file.name, text);   // nøgletal regnes præcist
         const used = pendingFiles.reduce((n, f) => n + f.text.length, 0);
         if (used >= MAX_FILES_CHARS) { toast("Der er ikke plads til flere filer i denne besked"); break; }
-        if (text.length > MAX_FILE_CHARS || used + text.length > MAX_FILES_CHARS) { text = text.slice(0, Math.min(MAX_FILE_CHARS, MAX_FILES_CHARS - used)); toast(`${file.name} er lang – kun begyndelsen sendes med`); }
+        if (text.length > STORE_MAX) { text = text.slice(0, STORE_MAX); toast(`${file.name} er meget lang – Jarvis læser de første ${Math.round(STORE_MAX / 1000)}k tegn`); }
         pendingFiles.push({ name: file.name, text });
-      } else toast(`${file.name}: kun billeder og tekstfiler (fx .txt, .csv, .md, kode) kan vedhæftes`, 4500);
+      } else toast(`${file.name}: kan ikke læses – vedhæft billeder, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
     }
     drawAttach(); input.focus();
   };
+  if (pendingImg || pendingFiles.length) drawAttach();
   $("#imgIn").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
   $("#fileBtn").onclick = () => $("#imgIn").click();
   input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
@@ -939,6 +969,7 @@ function renderChat() {
     const img = again.image ?? pendingImg, files = again.files ?? pendingFiles;
     if (!text && !img && !files.length) return;
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
+    if (files.some((f) => f.loading)) return toast("Et øjeblik – Jarvis læser stadig dokumentet");
     // Lynkommandoer og genveje: udføres med det samme uden AI (gratis, virker også offline)
     const cmd = !img && !files.length ? parseCommand(text, { shortcuts: state.settings.shortcuts || [] }) : null;
     if (cmd) {
@@ -1154,7 +1185,7 @@ function bubble(m, i, conv) {
     el.className = "msg user";
     const canEdit = !sending && (last || conv.messages[i + 1]?.done || conv.messages[i + 1]?.instant || conv.messages[i + 1]?.error || i < conv.messages.length - 2);
     el.innerHTML = (m.image ? `<img class="msg-img" src="${m.image}" alt="Vedhæftet billede" />` : "")
-      + (m.files?.length ? `<div class="msg-files">${m.files.map((f) => `<span class="att file">${ic("file", 14)}<span>${esc(f.name)}</span></span>`).join("")}</div>` : "")
+      + (m.files?.length ? `<div class="msg-files">${m.files.map((f) => `<span class="att file">${ic("file", 14)}<span>${esc(f.name)}</span>${f.text ? `<small>${esc(fileSize(f))}</small>` : ""}</span>`).join("")}</div>` : "")
       + `<span class="utext"></span>`
       + (canEdit ? `<button class="msg-edit" data-uedit type="button" aria-label="Redigér beskeden">${ic("edit", 13)} Redigér</button>` : "");
     el.querySelector(".utext").textContent = guidedLabel(m.content) || m.content;
@@ -1405,8 +1436,8 @@ function renderKnow() {
         <div class="row" style="margin-top:8px"><input id="kCat" class="grow" placeholder="Kategori (fx Tilbud, Materialer, BR18)" list="cats" />
           <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
           <button class="btn" id="kAdd">Gem viden</button></div>
-        <div class="row" style="margin-top:10px"><label class="btn sub" style="text-align:center">📄 Upload dokumenter (PDF, Word, TXT, MD, CSV)
-          <input type="file" id="kFile" multiple accept=".pdf,.docx,.txt,.md,.csv,.json" hidden /></label></div>
+        <div class="row" style="margin-top:10px"><label class="btn sub" style="text-align:center">📄 Upload dokumenter (PDF, Word, Excel, PowerPoint, TXT, CSV)
+          <input type="file" id="kFile" multiple accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.json" hidden /></label></div>
       </div>
       <div class="segment"><button data-f="" class="${!filter ? "on" : ""}">Alle (${state.knowledge.length})</button>
         ${cats.map((c) => `<button data-f="${esc(c)}" class="${filter === c ? "on" : ""}">${esc(c)}</button>`).join("")}</div>
@@ -1459,26 +1490,13 @@ function trainingJsonl() {
 }
 
 async function fileToText(f) {
-  const ext = f.name.split(".").pop().toLowerCase();
-  if (ext === "pdf") {
-    const pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
-    pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
-    const doc = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
-    let out = "";
-    for (let p = 1; p <= doc.numPages; p++) {
-      const page = await doc.getPage(p);
-      const tc = await page.getTextContent();
-      out += `\n[Side ${p}]\n` + tc.items.map((i) => i.str + (i.hasEOL ? "\n" : " ")).join("");
-      progress(p / doc.numPages, `Læser ${f.name} – side ${p}/${doc.numPages}`);
-    }
-    progress(null);
-    return out;
+  if (isDocument(f)) {
+    try { return (await readDocument(f, docOpts((p) => progress(0.5, `Læser ${f.name} – ${p}`)))).text; }
+    finally { progress(null); }
   }
-  if (ext === "docx") {
-    const { default: mammoth } = await import("https://esm.sh/mammoth@1.8.0");
-    return (await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() })).value;
-  }
-  return await f.text();
+  if (OLD_OFFICE.test(f.name)) throw new Error("det gamle format kan ikke læses – gem som .docx/.xlsx eller PDF");
+  const text = await f.text();
+  return /\.(csv|tsv)$/i.test(f.name) ? csvWithStats(f.name, text) : text;
 }
 
 // ---------------- Mere: model, hukommelse, indstillinger, backup ----------------

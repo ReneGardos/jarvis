@@ -1,5 +1,13 @@
 # Changelog
 
+## Flere og bedre værktøjer (app v161)
+
+- **9 nye beregnere**, der regner eksakt: Beton (m³ og sække), Maling (liter og spande), Gulv og fliser, Træterrasse (brædder, strøer, skruer), Fald (‰, %, mm/m), Varmetab og besparelse ved efterisolering (kWh og kr.), Moms, Timepris og Lån og ydelse. Tag-beregneren er også kommet i menuerne.
+- **Jarvis kan selv bruge dem i chatten**: spørg fx "hvor meget beton til en plade på 6×4 m?" – Jarvis spørger om det, der mangler, og regner aldrig selv.
+- **Alle beregnere**-siden har formularer til de nye beregnere med resultat med det samme og "Gem i Viden".
+- **Mere-menuen** er ryddet op: Byggeri (tegning, bolig, ejendomme, 3D-print, viden), en samlet **Beregnere**-gruppe og en ny **Hjælp og tjek**-gruppe (juridisk hjælp, svindeltjek, firmatjek).
+- **+ i chatten** har fået de nyere funktioner med: Bolig og ejendomme (mine ejendomme, tilføj ejendom, tjek udgifter, hent byggesag), Jura og tjek (slå op i loven, gennemgå aftale, klagebrev, svindeltjek, firmatjek), Lav et dokument, 3D-print og Viden – samt alle nye beregnere.
+
 ## Chatten: blødere tekst, renere svar og spørgsmål videre (app v160)
 
 - **Teksten toner blødt frem** ord for ord (som i ChatGPT og Claude) i stedet for at dukke op i hak. Tabeller bygges op én række ad gangen.
@@ -8,6 +16,18 @@
 - **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
 - **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
 
+
+## 5.6 – Jarvis læser og analyserer dokumenter (app v127)
+
+- **Vedhæft PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), OpenDocument (.odt/.ods/.odp) og RTF** i chatten – med knappen, træk og slip eller indsæt. Office-filer pakkes ud direkte på enheden (`lite/docread.js`, ingen nye biblioteker); PDF bruger pdf.js som før.
+- **Send uden tekst = analyse:** hvad det er · hovedpunkter · vigtige tal, datoer, frister og beløb · risici og uklarheder · næste skridt. Svaret henviser til side/dias, fx (s. 4). Kontrakter, tilbud og regninger: pris, betaling, frister, bindinger, ansvar og forbehold fremhæves.
+- **Regneark:** sum, gennemsnit, min og maks for talkolonner regnes præcist i kode og gives til AI'en (også for .csv), så den ikke skal regne selv. Excel-datoer vises som datoer, skjulte ark springes over.
+- **Lange dokumenter** (op til ca. 150.000 tegn gemmes): korte sendes helt; lange får begyndelsen + de afsnit, der passer til spørgsmålet – eller dele fra hele dokumentet ved en analyse. "Hvad står der på side 17?" / "dias tre" går direkte til siden. Beskeden holdes under den gratis AI's minut-loft (`docBudget` i `lite/budget.js`).
+- **Spørg videre:** dokumentet huskes i samtalen – hvert nyt spørgsmål henter de relevante dele igen, uden at hele teksten sendes i historikken hver gang.
+- **Scannede PDF-sider** (uden tekst) læses af billed-AI'en (højst 4 sider pr. fil).
+- Gamle formater (.doc/.xls/.ppt) og kodeordsbeskyttede filer giver en forståelig besked. Viden og projekter bruger samme læser (nu også Excel/PowerPoint).
+- Rettet: vedhæftninger og halvskrevet tekst forsvandt, hvis chatten blev tegnet om (fx når AI'en blev klar lige efter opstart).
+- Tests: 314 app-tests (13 nye) + browsertest `lite/tests/docs_ui.py` (mobil og computer).
 ## Arkivknappen er nemmere at finde (app v159)
 
 - "🤖 Hent og læs tegningerne automatisk" står nu øverst i arkivkortet i Ejendomsmappen; den manuelle vej er foldet ind under "Eller hent dem selv".
