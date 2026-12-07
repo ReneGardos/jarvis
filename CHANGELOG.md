@@ -1,6 +1,6 @@
 # Changelog
 
-## Jarvis henter selv tegningerne fra byggesagsarkivet (app v154)
+## Jarvis henter selv tegningerne fra byggesagsarkivet (app v155)
 
 - **Helt automatisk:** Når du skriver en adresse i chatten, starter Jarvis sin skycomputer (en Chrome i skyen), åbner kommunens byggesagsarkiv, søger adressen, åbner byggesagerne og henter plantegninger, kloaktegninger, situationsplaner, snit og facader.
 - **Læser og bygger:** Siderne laves om til billeder, AI'en genkender hvad de viser, huset tegnes efter den nyeste plantegning (skaleret til det rigtige omrids), og kloakken lægges ind. Sagskortet viser fremdriften og et link, så du kan se skycomputeren arbejde.
