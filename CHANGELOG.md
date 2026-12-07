@@ -12,7 +12,7 @@
 Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
 
 
-## Konti med ét login: Google, GitHub og flere konti ad gangen (app v159)
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v160)
 
 Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
 
@@ -26,6 +26,11 @@ Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Ko
 - Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
 
 Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
+
+## Arkivknappen er nemmere at finde (app v159)
+
+- "🤖 Hent og læs tegningerne automatisk" står nu øverst i arkivkortet i Ejendomsmappen; den manuelle vej er foldet ind under "Eller hent dem selv".
+- Sagskortet i chatten har sin egen knap "🤖 Hent tegninger fra arkivet".
 
 ## 6.3.4 – Forbindelser kan ikke overses (app v157)
 
