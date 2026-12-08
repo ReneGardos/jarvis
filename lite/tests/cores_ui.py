@@ -57,7 +57,7 @@ async def main():
         await page.reload(); await page.wait_for_selector("nav.rail"); await page.wait_for_timeout(500)
         assert await page.evaluate("document.body.classList.contains('rail-hidden')"), "valget huskes"
         await page.click("#railShow"); await page.wait_for_timeout(400)
-        assert await page.evaluate("document.querySelector('nav.rail').getBoundingClientRect().left >= 0")
+        await page.wait_for_function("document.querySelector('nav.rail').getBoundingClientRect().left >= -1", timeout=3000)   # glidningen er færdig (tolerér en brøkdel af en pixel)
         assert not errs, errs
         await ctx.close(); print("computer: OK")
         # ---- Telefon

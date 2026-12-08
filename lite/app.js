@@ -715,8 +715,23 @@ function renderChat() {
   // ---- Rulning: følg kun med, når man allerede er nede i bunden (så man kan læse i ro under streaming) ----
   let stick = true;
   const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 160;
-  const toBottom = (force) => { if (force || stick) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: force === "smooth" ? "smooth" : "auto" }); };
-  const onScroll = () => { if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll); stick = atBottom(); $("#toBottom")?.classList.toggle("hidden", stick || !conv.messages.length); };
+  const toBottom = (force) => {
+    if (!(force || stick)) return;
+    const se = document.scrollingElement || document.documentElement;
+    if (force === "smooth") return window.scrollTo({ top: se.scrollHeight, behavior: "smooth" });
+    se.scrollTop = se.scrollHeight; window.scrollTo(0, se.scrollHeight);       // begge dele – iPhone bruger ikke altid samme rulle-element
+  };
+  // De første sekunder efter du åbner en samtale holder vi fast i bunden, uanset hvad layoutet gør (billeder, skrift,
+  // sideskift-animation, tastatur) – indtil du selv rører skærmen. Så åbner en tidligere samtale altid ved sidste svar.
+  let opening = true, touched = false;
+  const userMoved = () => { touched = true; };
+  ["touchstart", "wheel", "keydown", "mousedown"].forEach((ev) => addEventListener(ev, userMoved, { passive: true, once: true }));
+  setTimeout(() => { opening = false; }, 2500);
+  const onScroll = () => {
+    if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll);
+    stick = opening && !touched ? true : atBottom();
+    $("#toBottom")?.classList.toggle("hidden", atBottom() || !conv.messages.length);
+  };
   addEventListener("scroll", onScroll, { passive: true });
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
@@ -1040,6 +1055,8 @@ function renderChat() {
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
+  document.fonts?.ready?.then(() => { if (stick && document.body.contains(chat)) toBottom(true); });
+  [1500, 2400].forEach((ms) => setTimeout(() => { if (stick && !touched && document.body.contains(chat)) toBottom(true); }, ms));
   requestAnimationFrame(() => { if (stick) toBottom(true); });
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
   // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),

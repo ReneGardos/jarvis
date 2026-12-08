@@ -4491,3 +4491,7 @@ body.cp-open { overflow: hidden; }
 .dash-dock .btn { border-radius: 999px; padding: 11px 20px; font-weight: 650; }
 .dash-dock .dash-done { position: static; transform: none; box-shadow: none; }
 @media (min-width: 1100px) { .dash-dock { bottom: 24px; } }
+/* Chatten glider ikke sidelæns ind: en transform på siden får det faste skrivefelt til at "hoppe" ned i siden,
+   og rulningen til sidste svar kan så ramme forkert (blank side på iPhone). Kun en blød fade her. */
+#view.vt-enter:has(> #chat), #view.vt-enter[data-dir="back"]:has(> #chat) { animation-name: vtFade; }
+@keyframes vtFade { from { opacity: 0; } }
