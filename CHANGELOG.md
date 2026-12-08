@@ -1,5 +1,11 @@
 # Changelog
 
+## Animationer: 30 skabeloner til korte videoer + liv i forsidekortene (app v183)
+
+- **Ny side: Animationer** (Mere → Salg og marked, eller sig "lav en animation med …"). 30 lodrette skabeloner – rute på kort, klaptavle, graf, søjleby, globus, før/efter, blåtryk, hologram, neonskilt, tæller, pengestak, kvittering, isbjerg, tjekliste, terminal m.fl.
+- Skriv din egen titel, undertekst, punkter og tal. **Gem video** (optages på enheden) eller **Gem billede**.
+- **Forsidekortene lever:** tal tæller op, rækker glider ind, og advarsler pulserer roligt. Slås fra af "reducér bevægelse" på enheden.
+
 ## Aldrig mere "mål det selv i Google Earth" (app v182)
 
 - "lav plantegningen" / "tegn huset" uden adresse bruger adressen fra tidligere i samtalen og starter sagskortet.
