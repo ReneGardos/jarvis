@@ -170,3 +170,11 @@ def test_pick_house_uses_bbr_area_when_point_is_on_street():
             {"ring": sq(25, 12, 16, 12), "areal": 192, "osm_type": "house"}]        # naboens større hus
     fp = D.classify_footprints(blds, 4, 0, None, [{"anvendelse": "Fritliggende enfamiliehus", "anvendelse_kode": "120", "bebygget_m2": 126}], "Vej 3, 7430 Ikast")
     assert fp["hus"]["areal"] == 126
+
+
+def test_harvest_facts_and_docs():
+    case = {"address": {"livingArea": 126, "lotArea": "812", "numberOfRooms": 5, "buildings": [{"yearBuilt": 1962, "numberOfFloors": 1}]},
+            "documents": [{"url": "https://m.dk/sag/123/salgsopstilling.pdf"}, {"url": "https://m.dk/img/1.jpg"}]}
+    f = D.harvest_facts(case)
+    assert f["boligareal"] == 126 and f["grundareal"] == 812 and f["vaerelser"] == 5 and f["byggeaar"] == 1962 and f["etager"] == 1
+    assert D.harvest_docs(case) == ["https://m.dk/sag/123/salgsopstilling.pdf"]

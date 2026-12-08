@@ -4317,6 +4317,12 @@ body.doc-open { overflow: hidden; }
 .dash-list > li.warn time { animation: wlPulse 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dash-list > li.wl-in, .dash-list > li.warn time { animation: none; } }
 
+/* Krydstjek af kilder + læring */
+.kx-box{margin:10px 0;padding:10px 12px;border:1px solid var(--line,#2a3140);border-radius:12px;display:grid;gap:6px}
+.kx-tab{width:100%;border-collapse:collapse;font-size:13px}.kx-tab th{text-align:left;font-weight:600;white-space:nowrap;padding:4px 8px 4px 0;vertical-align:top}
+.kx-tab td{padding:3px 0;display:flex;flex-wrap:wrap;gap:4px}
+.kx{padding:2px 7px;border-radius:999px;border:1px solid var(--line,#2a3140);white-space:nowrap}.kx.ok{border-color:#2e9d6a66}.kx.bad{border-color:#e0a23a;color:#e0a23a}.kx i{font-style:normal;opacity:.75}
+.kx-docs{margin:2px 0 0;font-size:13px;display:flex;gap:10px;flex-wrap:wrap}
 /* Indstillinger: oversigt med emner (telefon: ét emne ad gangen · computer: liste til venstre) */
 .set { max-width: 1040px; margin: 0 auto; }
 .set-title { margin: 0 0 12px; }
