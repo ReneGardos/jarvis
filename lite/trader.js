@@ -155,6 +155,18 @@ export function paperValue(acc, prices = {}) {
     handler: acc.handler.length, vundne: lukket.filter((h) => h.gevinst > 0).length, lukkede: lukket.length };
 }
 
+// ---------------- Dagsbudget ----------------
+/** Må der handles mere i dag? `budget`: { max_handler, max_tab_pct }. Ren funktion. Salg er altid tilladt (man skal kunne komme ud). */
+export function budgetCheck(acc, budget = {}, today = new Date().toISOString().slice(0, 10), side = "koeb") {
+  const idag = (acc.handler || []).filter((h) => h.dato === today), tab = -idag.reduce((s, h) => s + Math.min(0, h.gevinst || 0), 0);
+  const loft = budget.max_tab_pct > 0 ? acc.start * budget.max_tab_pct / 100 : null;
+  const info = { handler_idag: idag.length, tab_idag: tab, tab_loft: loft, max_handler: budget.max_handler || null };
+  if (side !== "koeb") return { ok: true, ...info };
+  if (budget.max_handler > 0 && idag.length >= budget.max_handler) return { ok: false, grund: `Dagens loft på ${budget.max_handler} handler er nået – det er din egen regel. Fortsæt i morgen.`, ...info };
+  if (loft != null && tab >= loft) return { ok: false, grund: `Du har tabt ${da(tab, 0)} i dag – dit loft er ${da(loft, 0)} (${da(budget.max_tab_pct, 1)} % af kontoen). Stop for i dag.`, ...info };
+  return { ok: true, ...info };
+}
+
 // ---------------- Kort i chatten ----------------
 export function simHtml(navn, r) {
   const tone = r.forventet_pct > 0 && r.p_maal > r.break_even_pct ? "ok" : r.forventet_pct < 0 ? "bad" : "warn";
@@ -213,7 +225,7 @@ async function quote(sym, api) {
   const r = await api.get(`/api/markets/analyze?${new URLSearchParams({ symbol: sym, type: "" })}`);
   const closes = closesOf(r.seneste);
   if (closes.length < 30) throw new Error(`For lidt kurshistorik for ${r.symbol?.navn || sym}`);
-  const data = { key: (r.symbol?.id || r.symbol?.yahoo || k).toLowerCase(), navn: r.symbol?.navn || sym, closes, kurs: closes.at(-1) };
+  const data = { key: (r.symbol?.id || r.symbol?.yahoo || k).toLowerCase(), navn: r.symbol?.navn || sym, closes, kurs: closes.at(-1), nyheder: r.nyheder || null };
   cache.set(k, { t: Date.now(), data });
   return data;
 }
@@ -263,6 +275,33 @@ export async function tradeSim(a, api) {
     text: `${q.navn} afspillet ${r.runs} gange over ${r.dage} handelsdage (${r.retning} ${da(r.entry)}, stop ${da(r.stop)}, mål ${da(r.target)}): rammer målet ${pc(r.p_maal)}, stoppet ${pc(r.p_stop)}, ingen af delene ${pc(r.p_ingen)}. Skal ramme over ${pc(r.break_even_pct)} for at gå i nul. Snit pr. handel ${pc(r.forventet_pct)}. ${FORBEHOLD}` };
 }
 
+/** Nyheder om ét papir: overskrifter, kilde og en samlet stemning (fra serverens markedsanalyse). */
+export async function tradeNews(a, api) {
+  const sym = String(a.symbol || a.aktie || "").trim();
+  if (!sym) return { ok: false, text: "Hvilket papir vil du have nyheder om? Fx novo, AAPL eller btc" };
+  const q = await quote(sym, api), ny = q.nyheder || {}, items = (ny.items || []).filter((n) => n.titel).slice(0, 6);
+  if (!items.length) return { ok: true, text: `Jeg fandt ingen friske nyheder om ${q.navn}.` };
+  const sc = Number(ny.score) || 0, stemning = sc > 0.15 ? "overvejende positiv" : sc < -0.15 ? "overvejende negativ" : "blandet";
+  const safe = (u) => (/^https?:\/\//i.test(String(u || "")) ? u : "");
+  return { ok: true, html: `<div class="bl-verdict ${sc > 0.15 ? "ok" : sc < -0.15 ? "bad" : "warn"}"><b>${esc(q.navn)}</b> · stemning: ${stemning}</div>
+      ${ny.opsummering ? `<p style="font-size:13px">${esc(ny.opsummering)}</p>` : ""}
+      <ol class="src-list">${items.map((n) => `<li>${safe(n.url) ? `<a href="${esc(safe(n.url))}" target="_blank" rel="noopener">${esc(n.titel)}</a>` : esc(n.titel)}<small class="muted"> · ${esc([n.kilde, n.dato].filter(Boolean).join(" · "))}</small></li>`).join("")}</ol>
+      <p class="muted" style="font-size:11.5px">Stemningen er et groft skøn ud fra overskrifter (${esc(ny.metode || "automatisk")}). ${FORBEHOLD}</p>`,
+    text: `${q.navn}: stemningen i ${items.length} nyheder er ${stemning}.${ny.opsummering ? " " + ny.opsummering : ""} Seneste: ${items.slice(0, 3).map((n) => `"${n.titel}" (${n.kilde || "ukendt kilde"})`).join("; ")}. ${FORBEHOLD}` };
+}
+
+/** Tjek kursalarmer, når appen åbnes (højst hver halve time). Returnerer de udløste alarmer. Kaster aldrig. */
+export async function autoCheckAlerts(api, now = Date.now()) {
+  try {
+    const t = state.settings.trader, aktive = (t?.alerts || []).filter((x) => !x.ramt);
+    if (!aktive.length || now - (Date.parse(t.checkedAt || 0) || 0) < 30 * 60000) return [];
+    t.checkedAt = new Date(now).toISOString(); save("settings");
+    const prices = {};
+    for (const x of aktive.slice(0, 6)) { try { prices[x.key] = (await quote(x.symbol || x.key, api)).kurs; } catch { /* springes over */ } }
+    return fireAlerts(prices);
+  } catch { return []; }
+}
+
 export async function tradeRisk(a, api) {
   let entry = pos(a.entry ?? a.indgang), navn = "";
   const sym = String(a.symbol || "").trim();
@@ -309,6 +348,10 @@ export async function tradeAlert(a, api) {
 
 export async function tradePaper(a, api) {
   const t = T();
+  if (a.max_handler != null || a.max_tab_pct != null) {
+    t.budget = { max_handler: Math.max(0, Math.floor(num(a.max_handler) ?? t.budget?.max_handler ?? 0)), max_tab_pct: Math.max(0, num(a.max_tab_pct) ?? t.budget?.max_tab_pct ?? 0) }; save("settings");
+    if (!a.koeb && !a.saelg) return { ok: true, text: `Dagsbudget gemt: ${t.budget.max_handler ? `højst ${t.budget.max_handler} handler om dagen` : "intet loft på antal handler"}, ${t.budget.max_tab_pct ? `stop ved ${da(t.budget.max_tab_pct, 1)} % tab på en dag` : "intet tabsloft"}. Gælder papirkontoen.` };
+  }
   if (a.nulstil) { t.paper = newPaper(num(a.start) || START_KONTO); save("settings"); return { ok: true, text: `Papirkontoen er nulstillet til ${da(t.paper.start, 0)}.`, html: paperHtml(paperValue(t.paper)) }; }
   const side = a.koeb ? "koeb" : a.saelg ? "saelg" : /^(k|b)/i.test(String(a.side || "")) ? "koeb" : /^s/i.test(String(a.side || "")) ? "saelg" : null;
   const sym = String(a.koeb || a.saelg || a.symbol || "").trim();
@@ -317,6 +360,8 @@ export async function tradePaper(a, api) {
   if (side && sym) {
     const q = await quote(sym, api);
     prices[q.key] = q.kurs;
+    const bc = budgetCheck(t.paper, t.budget, undefined, side);
+    if (!bc.ok) return { ok: false, text: bc.grund };
     const antal = a.antal === "alt" && side === "saelg" ? t.paper.pos[q.key]?.antal : num(a.antal);
     const r = paperTrade(t.paper, { key: q.key, navn: q.navn, symbol: sym, side, antal, kurs: q.kurs });
     if (r.fejl) return { ok: false, text: r.fejl };
