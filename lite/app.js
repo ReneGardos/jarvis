@@ -466,7 +466,8 @@ const STARTERS = {
 };
 
 // ---------------- Svar fra AI'en ----------------
-const SUGGEST_RULE = "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
+const SUGGEST_RULE = "Før samtalen videre som en god kollega: afslut selve svaret med ét kort, naturligt spørgsmål til brugeren – fx om du skal gå i dybden, tilpasse det til deres situation (spørg efter det, der mangler), eller tage næste skridt for dem. Kun ét spørgsmål, og spring det over ved småsnak eller når brugeren bare bad om noget kort. " +
+  "Slut derefter ALTID med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
 const MAX_DOCS = 5, MAX_FILES_CHARS = 2 * STORE_MAX;
 const fileSize = (f) => f.pages ? `${f.pages} ${f.kind === "pptx" ? "dias" : f.pages === 1 ? "side" : "sider"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k tegn`;
 /** I historikken står kun filnavnet (og evt. hvad billedet viste) – selve indholdet hentes frisk (de relevante dele) til hvert nyt spørgsmål. */
@@ -682,12 +683,10 @@ function renderChat() {
   let agent = conv.agent || state.settings.agent;
   if (!canAgent(agent)) { agent = allowedAgents()[0] || "personal"; conv.agent = agent; state.settings.agent = agent; save("settings"); save("conversations"); }
   view().innerHTML = `
-    <div class="toolbar chat-toolbar">
-      <button class="chip" id="agentChip" type="button" title="Skift assistent"><span class="chip-ic">${ic(AGENT_ICON[agent] || "bot", 15)}</span> ${esc(AGENTS[agent].name)} ▾</button>
-      <select id="convSel" aria-label="Skift samtale"><option value="">Samtaler…</option>${state.conversations.slice(0, 40).map((c) => `<option value="${c.id}" ${c.id === conv.id ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select>
-      <button class="btn sub sm" id="newConv" type="button">＋ Ny</button>
-      ${conv.messages.length ? `<button class="btn ghost sm" id="delConv" type="button">Slet</button>` : ""}
-      ${conv.temp ? `<span class="chip temp-chip">Midlertidig</span>` : ""}
+    <div class="chat-bar">
+      <button class="cb-agent" id="agentChip" type="button" title="Skift assistent eller funktion" aria-label="Assistent: ${esc(AGENTS[agent].name)}">${ic(AGENT_ICON[agent] || "bot", 17)}</button>
+      <button class="cb-title" id="convTitle" type="button" title="Dine samtaler"><span class="cbt-main">${esc(conv.messages.length ? conv.title || "Samtale" : "Ny samtale")}</span><span class="cbt-sub">${esc(AGENTS[agent].name)}${conv.temp ? " · midlertidig" : ""}</span></button>
+      <button class="cb-icon" id="newConv" type="button" title="Ny samtale" aria-label="Ny samtale">${ic("edit", 18)}</button>
     </div>
     ${aiMode() === "local" && !llm.engine ? `<div class="warnbox">Lokal model ikke indlæst. <button class="btn sm" id="loadNow">Hent model</button></div>` : ""}
     ${!briefDone ? briefCardHTML() : ""}
@@ -715,8 +714,23 @@ function renderChat() {
   // ---- Rulning: følg kun med, når man allerede er nede i bunden (så man kan læse i ro under streaming) ----
   let stick = true;
   const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 160;
-  const toBottom = (force) => { if (force || stick) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: force === "smooth" ? "smooth" : "auto" }); };
-  const onScroll = () => { if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll); stick = atBottom(); $("#toBottom")?.classList.toggle("hidden", stick || !conv.messages.length); };
+  const toBottom = (force) => {
+    if (!(force || stick)) return;
+    const se = document.scrollingElement || document.documentElement;
+    if (force === "smooth") return window.scrollTo({ top: se.scrollHeight, behavior: "smooth" });
+    se.scrollTop = se.scrollHeight; window.scrollTo(0, se.scrollHeight);       // begge dele – iPhone bruger ikke altid samme rulle-element
+  };
+  // De første sekunder efter du åbner en samtale holder vi fast i bunden, uanset hvad layoutet gør (billeder, skrift,
+  // sideskift-animation, tastatur) – indtil du selv rører skærmen. Så åbner en tidligere samtale altid ved sidste svar.
+  let opening = true, touched = false;
+  const userMoved = () => { touched = true; };
+  ["touchstart", "wheel", "keydown", "mousedown"].forEach((ev) => addEventListener(ev, userMoved, { passive: true, once: true }));
+  setTimeout(() => { opening = false; }, 2500);
+  const onScroll = () => {
+    if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll);
+    stick = opening && !touched ? true : atBottom();
+    $("#toBottom")?.classList.toggle("hidden", atBottom() || !conv.messages.length);
+  };
   addEventListener("scroll", onScroll, { passive: true });
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
@@ -812,6 +826,7 @@ function renderChat() {
     if (kind === "research") { setResearch(true); input.focus(); return; }
     if (kind === "attach") return $("#imgIn").click();
     if (kind === "send") return submit(text);
+    if (kind === "guided") return submit(guidedPrompt(id));   // Jarvis spørger om det, der mangler, og regner eksakt
     if (kind === "ask") {                      // skriv starten – du gør beskeden færdig
       input.value = text; grow(); input.focus();
       try { input.setSelectionRange(text.length, text.length); } catch {}
@@ -823,12 +838,13 @@ function renderChat() {
   $("#agentChip").onclick = openFunctions;
   $("#researchBtn").onclick = () => setResearch(!researchNext);
   $("#deepBtn").onclick = (e) => { state.settings.deepThink = !state.settings.deepThink; save("settings"); e.currentTarget.setAttribute("aria-pressed", state.settings.deepThink ? "true" : "false"); toast(state.settings.deepThink ? "Tænker grundigere – lidt langsommere svar" : "Hurtige svar"); };
-  $("#convSel").onchange = (e) => { if (e.target.value) { dropTempChats(e.target.value); state.settings.currentConv = e.target.value; const c = state.conversations.find((x) => x.id === e.target.value); if (c?.agent) state.settings.agent = c.agent; save("settings"); updateHeader(); renderChatAgain(); } };
+
   $("#newConv").onclick = () => { dropTempChats(); state.settings.currentConv = null; renderChatAgain(); };
-  $("#delConv") && ($("#delConv").onclick = () => { if (confirm("Slet denne samtale?")) { state.conversations = state.conversations.filter((c) => c.id !== conv.id); state.settings.currentConv = null; save("conversations"); save("settings"); renderChatAgain(); } });
+  $("#convTitle").onclick = () => openDrawer();
+
   $("#loadNow")?.addEventListener("click", quickLoad);
   chat.addEventListener("click", (e) => { const s = e.target.closest("[data-s]"); if (s) submit(s.dataset.s); });
-  const onTitle = (e) => { if (!document.body.contains(chat)) return document.removeEventListener("conv-title", onTitle); if (e.detail === conv.id) { const o = $("#convSel")?.querySelector(`option[value="${conv.id}"]`); if (o) o.textContent = conv.title; } };
+  const onTitle = (e) => { if (!document.body.contains(chat)) return document.removeEventListener("conv-title", onTitle); if (e.detail === conv.id) { const t = $("#convTitle .cbt-main"); if (t) t.textContent = conv.title; } };
   document.addEventListener("conv-title", onTitle);
   // Kladden gemmes pr. samtale, så en halvskrevet besked ikke forsvinder, når du skifter side
   const draftKey = "jarvis_draft_" + conv.id;
@@ -881,6 +897,34 @@ function renderChat() {
   const liveNode = () => chat.querySelector(".msg.bot.live");
   // Svaret vises i et jævnt, læsbart tempo – også når serveren sender store bidder på én gang.
   let raf = 0, shown = 0, revealDone = null, lastLive = null, lastT = 0, skipReveal = false; const carry = { v: 0 };
+  // Blød indtoning: nye ord toner frem over ~0,45 s i stedet for at dukke op med et hak (som hos ChatGPT og Claude)
+  const FADE_MS = 450;
+  let fades = [], prevLen = 0;
+  const fading = (now) => fades.some((f) => now - f.t < FADE_MS);
+  const applyFade = (c, now) => {
+    const len = c.textContent.length;
+    if (len < prevLen) { fades = []; prevLen = len; return; }
+    if (len > prevLen) fades.push({ a: prevLen, b: len, t: now });
+    prevLen = len;
+    fades = fades.filter((f) => now - f.t < FADE_MS);
+    if (!fades.length || !slow) return;
+    const from = Math.min(...fades.map((f) => f.a));
+    const opacityAt = (i) => { for (let k = fades.length - 1; k >= 0; k--) { const f = fades[k]; if (i >= f.a && i < f.b) return Math.max(0.12, (now - f.t) / FADE_MS); } return 1; };
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); const nodes = []; let pos = 0, n;
+    while ((n = w.nextNode())) { nodes.push([n, pos]); pos += n.data.length; }
+    for (const [node, p0] of nodes) {
+      const p1 = p0 + node.data.length; if (p1 <= from || !node.data.trim()) continue;
+      const frag = document.createDocumentFragment(); let i = p0;
+      while (i < p1) {
+        const op = opacityAt(i); let j = i + 1; while (j < p1 && opacityAt(j) === op) j++;
+        const txt = node.data.slice(i - p0, j - p0);
+        if (op >= 1) frag.appendChild(document.createTextNode(txt));
+        else { const sp = document.createElement("span"); sp.className = "fresh"; sp.style.opacity = op.toFixed(2); sp.textContent = txt; frag.appendChild(sp); }
+        i = j;
+      }
+      node.replaceWith(frag);
+    }
+  };
   const slow = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const paint = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const frame = () => {
@@ -894,7 +938,9 @@ function renderChat() {
     const now = performance.now(), dt = lastT ? now - lastT : 16.7; lastT = now;
     const before = shown;
     shown = slow && !skipReveal ? nextReveal(shown, full, dt, carry) : full.length;
-    if (shown === before && c?.innerHTML && !bot.think && !bot.status) {   // intet nyt at tegne
+    // Tabeller vises en hel række ad gangen (en halv række kan ikke vises pænt) – så står den ikke og venter
+    if (shown < full.length) { const ls = full.lastIndexOf("\n", shown - 1) + 1; if (full[ls] === "|") { const nl = full.indexOf("\n", shown), to = nl < 0 ? full.length : nl; carry.v -= (to - shown) * 0.6; shown = to; } }
+    if (shown === before && c?.innerHTML && !bot.think && !bot.status && !fading(now)) {   // intet nyt at tegne
       if (shown < full.length) paint(); else if (revealDone && !liveBot) { revealDone(); revealDone = null; }
       return;
     }
@@ -904,6 +950,7 @@ function renderChat() {
     if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
     if (c) c.innerHTML = text ? md(hidePartialTable(stripActions(hideForslag(text)).replace(/```json[\s\S]*$/, "")))
       + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
+    if (c) applyFade(c, now);
     const st = el.querySelector(".status");
     if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
     if (bot.think) {
@@ -914,14 +961,14 @@ function renderChat() {
       d.classList.toggle("active", !full);
     }
     $("#toBottom")?.classList.toggle("hidden", atBottom());
-    if (shown < full.length) paint();                        // mere at vise
+    if (shown < full.length || fading(now)) paint();          // mere at vise eller tone frem
     else if (revealDone && !liveBot) { revealDone(); revealDone = null; }
   };
   // Når et svar starter: læg dit spørgsmål øverst, så svaret skrives nedad og du læser i dit eget tempo
   // (siden ruller ikke med under skrivningen – tryk ↓ for at hoppe ned).
   const pinQuestion = () => {
     const users = chat.querySelectorAll(".msg.user"); const q = users[users.length - 1]; if (!q) return;
-    const head = document.querySelector(".top")?.getBoundingClientRect().bottom || 0;
+    const head = Math.max(document.querySelector(".top")?.getBoundingClientRect().bottom || 0, document.querySelector(".chat-bar")?.getBoundingClientRect().bottom || 0);
     const live = liveNode();
     const box = $("#composer .composer-box")?.getBoundingClientRect().top || innerHeight;
     if (live) live.style.minHeight = Math.max(0, Math.round(box - head - q.offsetHeight - 40)) + "px";
@@ -929,8 +976,8 @@ function renderChat() {
     window.scrollTo({ top: scrollY + q.getBoundingClientRect().top - head - 12, behavior: slow ? "smooth" : "auto" });
   };
   const runLive = async (job) => {
-    setSending(true); shown = 0; lastLive = null; lastT = 0; carry.v = 0;
-    try { await job({ onStatus: paint, onToken: paint, onThink: paint }); }
+    setSending(true); shown = 0; lastLive = null; lastT = 0; carry.v = 0; fades = []; prevLen = 0;
+    try { const p = job({ onStatus: paint, onToken: paint, onThink: paint }); if (liveBot) lastLive = liveBot; await p; }   // husk svaret, selv hvis det når at blive færdigt før første billede
     catch (e) { console.warn("chat:", e); toast("⚠️ " + friendlyError(e)); }
     finally {
       // Lad resten af svaret blive vist i roligt tempo, før kortet tegnes færdigt. Imens kan stop-knappen vise alt med det samme.
@@ -1040,12 +1087,14 @@ function renderChat() {
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
+  document.fonts?.ready?.then(() => { if (stick && document.body.contains(chat)) toBottom(true); });
+  [1500, 2400].forEach((ms) => setTimeout(() => { if (stick && !touched && document.body.contains(chat)) toBottom(true); }, ms));
   requestAnimationFrame(() => { if (stick) toBottom(true); });
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
   // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),
   // så det seneste svar aldrig gemmer sig bag skrivefeltet.
   const comp = $("#composer");
-  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
+  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; const tb = $("#toBottom"); if (tb) tb.style.bottom = Math.round(h + 12) + "px"; const top = document.querySelector(".top"); if (top) document.documentElement.style.setProperty("--top-h", Math.round(top.getBoundingClientRect().height) + "px"); chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
   pad();
   const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp, { box: "border-box" });
   const mo = new MutationObserver(() => { if (!document.body.contains(chat)) return mo.disconnect(); pad(); });   // fx tastatur åbent (kb-open)
@@ -1067,6 +1116,7 @@ document.addEventListener("click", (e) => {
 });
 
 const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
+  places: (branche, omraade) => import("./osm.js").then((O) => O.findPlaces(branche, omraade)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
@@ -1211,7 +1261,7 @@ function bubble(m, i, conv) {
         : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}" type="button">Udfør</button>`}</div>`).join("")}
     ${m.error ? `<div class="errcard" role="alert"><span>${esc(m.error.msg)}</span>${last ? `<button class="btn sm" data-retry type="button">${ic("refresh", 14)} Prøv igen</button>` : ""}</div>` : ""}
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
-    ${!live && m.content && m.sources?.length ? `<div class="srcs">${uniqSources(m.sources).slice(0, 6).map((s, k) => { const t = esc(String(s.title || s.source || "Kilde").split(" – ")[0].slice(0, 48)); return isUrl(s.source) ? `<a class="src" href="${esc(s.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${t}</a>` : `<span class="src"><b>${k + 1}</b>${t}</span>`; }).join("")}</div>` : ""}
+    ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
     ${!live && m.content ? `<div class="meta">
       <button data-copy type="button" title="Kopiér" aria-label="Kopiér">${ic("copy", 15)}</button>
       ${last && !m.instant ? `<button data-regen type="button" title="Nyt svar" aria-label="Nyt svar">${ic("refresh", 15)}</button>` : ""}
@@ -1228,6 +1278,7 @@ function bubble(m, i, conv) {
     slot.addEventListener("case-repaint", () => cc.paint());
     // Kortet blev afbrudt (appen genindlæste/opdaterede, eller samtalen blev synkroniseret) → fortsæt selv i stedet for at give op
     const lost = m.card.status === "run" && !m.card._rerun;
+    if (m.card.bg && !m.card._rerun) m.card.bg = null; // baggrundsarbejdet blev afbrudt af en genindlæsning
     if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); });
     if (lost) {
       const going = caseRuns.get(caseKey(m.card));

@@ -7,7 +7,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
  * data = RGBA (Uint8ClampedArray, S×S), mpp = meter pr. pixel, seed = [px, py] (adressepunktet), bbrArea = bebygget areal (m²) eller null.
  * Returnerer { ringPx: [[x,y],…] (retvinklet, mod uret i billedkoordinater), area, fill, conf, theta, why[] } eller null.
  */
-export function segmentHouse(data, S, mpp, seed, { bbrArea = null, searchM = 14 } = {}) {
+export function segmentHouse(data, S, mpp, seed, { bbrArea = null, searchM = 14, tol = 0.032, step: stepMax = 0.22 } = {}) {
   // 1) nedskaler til ca. 0,2 m/px og glat let
   const f = Math.max(1, Math.round(0.2 / mpp)), N = Math.floor(S / f), m = mpp * f;
   const R = new Float32Array(N * N), G = new Float32Array(N * N), B = new Float32Array(N * N);
@@ -39,7 +39,7 @@ export function segmentHouse(data, S, mpp, seed, { bbrArea = null, searchM = 14 
         const kk = yy * N + xx; if (inR[kk] || veg[kk]) continue;
         const dc = Math.abs(cr[kk] - mr) + Math.abs(cg[kk] - mg), dL = Math.abs(L[kk] - mL) / (mL + 0.05);
         const step = Math.abs(L[kk] - L[k]) / (L[k] + 0.05);
-        if (dc < 0.032 && dL < 0.55 && step < 0.22) {
+        if (dc < tol && dL < 0.55 && step < stepMax) {
           inR[kk] = 1; q.push(kk); n++;
           if (n < 4000) { mr += (cr[kk] - mr) / n; mg += (cg[kk] - mg) / n; mL += (L[kk] - mL) / n; }
           if (n > maxPx) { for (const kq of q) dead[kq] = 1; return null; } // flød ud (vej, gårdsplads) – spring disse pixels over fremover

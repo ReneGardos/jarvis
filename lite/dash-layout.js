@@ -4,7 +4,10 @@
 // grid = symmetrisk gitter (kortene passer sammen); free = fri placering (x og w i % af bredden, y i px).
 
 export const DEVICES = { mobile: "Mobil", tablet: "iPad", desktop: "Computer" };
-export const COLS = { mobile: 1, tablet: 2, desktop: 3 };
+export const COLS = { mobile: 2, tablet: 2, desktop: 3 };
+export const HEIGHTS = ["compact", "normal", "tall"];
+/** Standardbredde: fuld bredde på telefon, ellers 1 kolonne (store kort 2). Ren funktion. */
+export const defaultSize = (key, device) => (device === "mobile" ? 2 : ["agents", "runs", "money"].includes(key) ? 2 : 1);
 export const PREVIEW_WIDTH = { mobile: 390, tablet: 820, desktop: null };
 
 export function deviceOf(width) {
@@ -27,8 +30,10 @@ export function normalize(raw, keys, device = "desktop") {
       pos[k] = { x: clamp(+p.x, 0, 95), y: Math.max(0, Math.round(+p.y)), w: clamp(+p.w || 100 / COLS[device], 15, 100) };
     }
   }
+  const height = {};
+  for (const [k, v] of Object.entries(src.height || {})) if (known.has(k) && HEIGHTS.includes(v) && v !== "normal") height[k] = v;
   return {
-    order,
+    order, height,
     hidden: uniq((src.hidden || []).filter((k) => known.has(k))),
     collapsed: uniq((src.collapsed || []).filter((k) => known.has(k))),
     size, pos,
@@ -42,7 +47,7 @@ export const clampSize = (v, cols) => clamp(Math.round(+v || 1), 1, Math.max(1, 
 /** Gemmer én skærmtypes opsætning ind i brugerens samlede opsætning (de andre skærme røres ikke). */
 export function store(raw, device, l) {
   const base = raw && !raw.order ? { ...raw } : {};          // gammelt format → nyt
-  base[device] = { order: l.order, hidden: l.hidden, collapsed: l.collapsed, size: l.size, pos: l.pos, mode: l.mode };
+  base[device] = { order: l.order, hidden: l.hidden, collapsed: l.collapsed, size: l.size, pos: l.pos, mode: l.mode, height: l.height || {} };
   base.v = 2;
   return base;
 }
