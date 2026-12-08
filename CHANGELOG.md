@@ -1,11 +1,19 @@
 # Changelog
 
-## Hold inde virker overalt på kortet – og det mærkes (app v196)
+## Hold inde virker overalt på kortet – og det mærkes (app v198)
 
 - **Hold inde overalt:** Før virkede "hold inde" kun på kortets kant og tomme steder. På telefonen består kortene mest af knapper og rækker, og der skete intet. Nu kan du holde hvor som helst på kortet. Kun tekstfelter er undtaget. Knappen under fingeren trykkes ikke, når du holder.
 - **Du kan se det ske:** Efter 0,1 sek. trykkes kortet blødt ned og lyser op, og en ring fyldes op under fingeren. Efter 0,42 sek. løftes kortet, og iPhone-appen giver et lille bank i hånden (haptik).
 - **Dynamisk træk:** Det løftede kort bliver lidt større og vipper en anelse. Pladsen, hvor det lander, pulserer, og de andre kort glider blødt på plads i stedet for at hoppe.
 - **iPhone-appen:** Link-forhåndsvisning ved hold inde er slået fra. Haptik er tilføjet som ny native-kommando `haptic`. Det kræver, at iOS-appen bygges og installeres igen, men resten virker uden.
+## Hologram Pro + bevisbillede af husmålingen (app v197)
+
+- **Hele vejen rundt:** hologrammet kan nu drejes frit – også helt oppefra og nedefra. Nyt panel "Vinkel" med Skråt, Oppefra, Forfra, Bagfra, Venstre, Højre, Nedefra, Tæt på, en 360°-tur, auto-drej til/fra og "Gem billede".
+- **Bedre adskillelse:** skyder for hvor meget huset skilles ad, og tre måder: Lodret (tag op, fundament ned), Vægge ud (hver væg trækkes ud for sig med sine vinduer og døre) og Alt. Skilte viser Tag, Vægge og Fundament.
+- **Lag:** tænd og sluk Fundament, Vægge, Tag, Vinduer og døre, Rumnavne, Mål, Tilbygning, Kloak, Spejling, Gulvgitter, Lyseffekter og Skilte. Genveje: Alt, Råhus og Ren. Skyder for gennemsigtighed.
+- **Snit i tre retninger:** på langs, på tværs og i højden (se ned i huset som en plantegning).
+- **Sagskortet viser, hvordan Jarvis så huset:** luftfotoet med det brugte omrids (grønt, med mål på siderne), kortets bygning (blå) og adressepunktet (rødt).
+
 
 ## Tale 7.3: Jarvis hører hele sætningen (app v195)
 
