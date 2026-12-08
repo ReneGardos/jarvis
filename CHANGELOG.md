@@ -1,12 +1,20 @@
 # Changelog
 
-## Forsiden virker på telefonen: hold, træk og rul (app v192)
+## Forsiden virker på telefonen: hold, træk og rul (app v193)
 
 - **Rul i redigering:** Mens forsiden redigeres, kan du rulle med fingeren igen. Før var alle kort låst for berøring, så du ikke kunne nå "Færdig" på telefonen. Kun titellinjen og håndtaget i hjørnet tager fat i kortet.
 - **Kortet følger fingeren på iPhone:** Når kortet løftes, tegner forsiden sig selv om. Safari sendte fingerens bevægelser til det gamle kort, som ikke længere var på skærmen. Nu sendes de videre, og siden ruller, så kortet bliver under fingeren.
 - **Ingen tekstmarkering eller iOS-menu,** når man holder på et kort. Felter som noter kan stadig markeres.
 - **Hold igen i redigering:** Du kan også holde på et kort, mens du allerede redigerer, og flytte det.
 - **Huller mellem kortene:** Slipper du kortet i et hul, flyttes det til det nærmeste kort. Hold-tiden er sat ned til 0,45 sek.
+## Selvtræning i baggrunden (app v192)
+
+- **Karakterbog for hele appen:** hvert værktøj, chatsvar, sagskort og husmåling noteres som lykkedes/fejlede – sammen med "nyt svar", dine rettelser og 👍. Se den under Indstillinger → 🧠 Selvtræning.
+- **Lærer regler af fejl:** når et område har 3+ nye fejl, finder AI'en mønsteret og skriver højst 3 korte regler, som Jarvis får med næste gang. Regler om adgangskoder, betaling, sikkerhed og godkendelser kan ikke læres.
+- **Selvkontrol:** efter 12 nye hændelser måles, om området klarer sig bedre. Regler, der gør det værre, fjernes automatisk. Du kan selv slette en regel.
+- **Øver husmåling:** måler i baggrunden de adresser, du har slået op, og lærer af dem, hvor to kilder er enige.
+- **Selvtest** en gang i døgnet. Træningen kører kun når appen er åben og ledig; kan slås fra.
+
 ## Flere og bedre værktøjer (app v191)
 
 - **9 nye beregnere**, der regner eksakt: Beton (m³ og sække), Maling (liter og spande), Gulv og fliser, Træterrasse (brædder, strøer, skruer), Fald (‰, %, mm/m), Varmetab og besparelse ved efterisolering (kWh og kr.), Moms, Timepris og Lån og ydelse. Tag-beregneren er også kommet i menuerne.

@@ -29,7 +29,7 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
-import { CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -60,6 +60,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
+import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCard } from "./train-run.js";
 import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
@@ -555,7 +556,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const max_tokens = Math.max(helpIntent ? 2400 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
@@ -581,9 +582,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
   }
   finishBot(bot, err);
+  if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
   if (!bot.error && !voice && refusesHouseDrawing(bot.content)) {
     const adr = detectCaseIntent(text)?.adresse || conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+    trainNote({ g: "hus", f: "afslag", sig: "refuse", q: text, a: bot.content });
     if (adr) { bot.content = `Jeg henter selv alt om **${adr}** – husets form fra kort og luftfoto, BBR og plantegning fra salgsannoncer – og tegner huset herunder.`; liveBot = null; save("conversations"); startCaseCard(conv, { adresse: adr }); return bot.content; }
   }
   if (!bot.error && bot.content) {
@@ -1078,6 +1081,7 @@ function renderChat() {
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (act === "retry" || act === "regen") {
       const prev = conv.messages[i - 1]; if (prev?.role !== "user") return;
+      if (act === "regen") trainNote({ g: m.card ? "hus" : "chat", f: "svar", sig: "regen", q: prev.content, a: m.content });
       conv.messages.splice(i - 1, 2); save("conversations"); draw();
       submit(prev.content, { image: prev.image || null, files: prev.files || [] });
     }
@@ -1146,14 +1150,15 @@ function startCaseCard(conv, ask) {
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
   conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
   const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
-  const run = () => trackCase(bot.card, async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); });
+  const run = () => trackCase(bot.card, async () => { const t0 = Date.now(); try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {}
+    trainNote({ g: "hus", f: "sagskort", ok: bot.card.status === "done" && bot.card.omrids !== "gæt", ms: Date.now() - t0, err: bot.card.err || (bot.card.omrids === "gæt" ? "Husets form blev et gæt: " + (bot.card.omridsErr || "") : ""), q: bot.card.adresse }); save("conversations"); draw(); toBottom(true); });
   bot.card._rerun = run; run();
 }
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
-  let r;
+  let r; const t0 = Date.now();
   const msgs = conv?.messages || [], at = msgs.indexOf(m);
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
@@ -1162,6 +1167,7 @@ async function runCtl(m, j, actions, el, conv = null) {
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
+  trainNote({ g: groupOfTool(actions[j].tool), f: actions[j].tool, ok: !!r?.ok, ms: Date.now() - t0, err: r?.ok ? "" : r?.text, q: r?.ok ? "" : userText });
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
   m.ctl[j] = keep; save("conversations");
   const card = el.querySelector(`[data-ctl="${j}"]`);
@@ -1310,6 +1316,7 @@ function bubble(m, i, conv) {
       m.rating = 1; save("conversations");
       const q = conv.messages[i - 1]?.content || "";
       state.feedback.push({ id: uid(), q, a: m.content, rating: 1, agent: m.agent, ts: Date.now() }); save("feedback");
+      trainNote({ g: "chat", f: "svar", ok: true, sig: "good" });
       good.classList.add("on"); toast("Tak – gemt som godt eksempel til træning");
     }
     const cp = e.target.closest("[data-copy]");
@@ -1329,6 +1336,7 @@ function correct(conv, i) {
   state.knowledge.unshift({ id: uid(), kind: "correction", title: "Rettelse: " + q.slice(0, 90), category: "Mine rettelser",
     text: `Spørgsmål: ${q}\nKorrekt svar: ${fixed.trim()}`, source: "Din rettelse", createdAt: Date.now() });
   state.feedback.push({ id: uid(), q, a: conv.messages[i].content, correction: fixed.trim(), rating: -1, agent: conv.messages[i].agent, ts: Date.now() });
+  trainNote({ g: "chat", f: "svar", sig: "fix", q, a: fixed.trim() });
   save("knowledge"); save("feedback");
   toast("✅ Lært! Rettelsen er gemt i din vidensbase");
 }
@@ -1570,6 +1578,7 @@ async function renderMore() {
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
     <div id="ownAiSlot"></div>
+    <div id="trainSlot"></div>
     ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
@@ -1670,6 +1679,7 @@ async function renderMore() {
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
   import("./connections-ui.js").then((C) => { const slot = $("#connSlot"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML() + C.versionHTML(); C.wireConnections(slot, { go }); C.wireVersion(slot); }).catch((e) => console.warn("forbindelser:", e));
+  try { const ts = $("#trainSlot"); if (ts) wireTrainCard(ts); } catch (e) { console.warn("træning:", e); }
   import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
@@ -1789,6 +1799,7 @@ document.addEventListener("click", (e) => {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
