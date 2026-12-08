@@ -4766,3 +4766,40 @@ body.cp-open { overflow: hidden; }
 .dash-v4 .dash-ph { border: 2px dashed var(--accent, #3ee8ff); background: rgba(62, 232, 255, .06); border-radius: 14px; opacity: 1; animation: phPulse 1.2s ease-in-out infinite alternate; }
 @keyframes phPulse { to { background: rgba(62, 232, 255, .14); } }
 @media (prefers-reduced-motion: reduce) { .press-ring { animation: none; --p: 100%; } .dash-v4 .dash-panel.dragging { transform: none !important; } .dash-v4 .dash-ph { animation: none; } }
+
+/* ---- Samtalelisten (som i Claude): rolig liste, ny samtale øverst, søgning, ⋯-menu pr. samtale ---- */
+.drawer { position: fixed; }
+.dw-top { display: flex; gap: 8px; margin: 0 12px 10px; }
+.dw-new { flex: 1; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; cursor: pointer; font-size: 15px; font-weight: 600;
+  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--text); }
+.dw-new:hover { background: rgba(82, 194, 232, .2); }
+.dw-temp { width: 44px; flex: none; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
+.dw-temp:hover { color: var(--text); border-color: var(--line-strong); }
+.dw-search { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 0 12px; border-radius: 11px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); }
+.dw-search input { border: 0 !important; background: none !important; padding: 9px 0; box-shadow: none !important; outline: none; flex: 1; min-width: 0; }
+.dw-group { text-transform: none; letter-spacing: 0; font-size: 12px; padding: 16px 10px 4px; }
+.dw-group-row { display: flex; align-items: center; justify-content: space-between; }
+.dw-plus { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.dw-plus:hover { background: var(--panel2); color: var(--text); }
+.dw-item { padding: 8px 6px 8px 11px; gap: 4px; }
+.dw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dw-meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-more { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 8px; cursor: pointer; opacity: .55; }
+.dw-item:hover .dw-more, .dw-item.active .dw-more, .dw-folder:hover .dw-more { opacity: 1; }
+.dw-more:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
+@media (hover: none) { .dw-more { opacity: .8; } }
+.dw-folder { cursor: pointer; gap: 8px; background: none; font-weight: 500; padding: 7px 6px 7px 11px; }
+.dw-folder:hover { background: rgba(255, 255, 255, .05); }
+.dw-fic { color: var(--accent-ink); display: grid; place-items: center; }
+.dw-count { font-size: 11.5px; color: var(--muted); background: var(--panel2); border-radius: 999px; padding: 1px 7px; }
+.dw-empty { color: var(--muted); font-size: 12.5px; padding: 6px 11px 4px; line-height: 1.45; }
+.dw-foot { border-top: 1px solid var(--line); padding: 10px 14px 0; }
+.dw-foot label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.dw-foot select { flex: 1; font-size: 13px; padding: 7px 9px; }
+.dw-menu { position: absolute; z-index: 5; min-width: 200px; background: var(--panel3); border: 1px solid var(--line-strong); border-radius: 12px; padding: 5px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .5); display: flex; flex-direction: column; }
+.dw-menu button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border: 0; background: none; color: var(--text); border-radius: 8px; cursor: pointer; font-size: 14px; }
+.dw-menu button:hover { background: rgba(255, 255, 255, .07); }
+.dw-menu button.bad { color: var(--bad); }
+.drawer { background: var(--bg2, #10131b); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.drawer .dw-head { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
