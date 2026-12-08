@@ -23,6 +23,25 @@ def test_validate_actions_and_arguments():
     assert dv.ACTIONS["shell"].risk == 4 and dv.ACTIONS["look"].risk == 0
 
 
+def test_validate_network_devices():
+    assert dv.validate("net_scan", {"seconds": "99"}) == {"seconds": 12} and dv.validate("net_scan", {}) == {"seconds": 4}
+    assert dv.validate("net_control", {"device": " Stue TV ", "command": "PAUSE", "value": "x"}) == {"device": "Stue TV", "command": "pause"}
+    assert dv.validate("net_control", {"device": "tv", "command": "volume", "value": "140"})["value"] == 100
+    assert dv.validate("net_control", {"device": "tv", "command": "key", "value": "HOME"})["value"] == "home"
+    for bad in ({"device": "tv", "command": "explode"}, {"device": "tv", "command": "volume"}, {"device": "tv", "command": "key", "value": "f13"},
+                {"command": "pause"}):
+        with pytest.raises(ValueError):
+            dv.validate("net_control", bad)
+    assert dv.validate("net_play", {"device": "tv", "radio": "P3"}) == {"device": "tv", "radio": "P3"}
+    assert dv.validate("net_play", {"device": "tv", "url": "https://x.dk/a.mp4"})["url"] == "https://x.dk/a.mp4"
+    for bad in ({"device": "tv"}, {"device": "tv", "url": "file:///etc/passwd"}, {"radio": "P3"}):
+        with pytest.raises(ValueError):
+            dv.validate("net_play", bad)
+    assert dv.ACTIONS["net_scan"].risk == 0 and dv.ACTIONS["net_mirror"].risk == 3
+    assert dv.summarize("net_control", {"device": "Stue TV", "command": "volume", "value": 30}).endswith("Stue TV – volume 30")
+    assert dv.summarize("net_play", {"device": "Køkken", "radio": "P3"}).endswith("Køkken – P3")
+
+
 def test_codes_tokens_and_online():
     c = dv.new_pair_code()
     assert len(c) == 8 and not set(c) & set("0O1IL")
