@@ -1,5 +1,21 @@
 # Changelog
 
+## Animationer: 30 skabeloner til korte videoer + liv i forsidekortene (app v183)
+
+- **Ny side: Animationer** (Mere → Salg og marked, eller sig "lav en animation med …"). 30 lodrette skabeloner – rute på kort, klaptavle, graf, søjleby, globus, før/efter, blåtryk, hologram, neonskilt, tæller, pengestak, kvittering, isbjerg, tjekliste, terminal m.fl.
+- Skriv din egen titel, undertekst, punkter og tal. **Gem video** (optages på enheden) eller **Gem billede**.
+- **Forsidekortene lever:** tal tæller op, rækker glider ind, og advarsler pulserer roligt. Slås fra af "reducér bevægelse" på enheden.
+
+## Aldrig mere "mål det selv i Google Earth" (app v182)
+
+- "lav plantegningen" / "tegn huset" uden adresse bruger adressen fra tidligere i samtalen og starter sagskortet.
+- Sikkerhedsnet: svarer AI'en alligevel, at den ikke kan måle huset eller beder om mål fra Google Earth, erstattes svaret, og Jarvis henter og tegner selv huset.
+
+## Chatten tegner selv huset på en adresse (app v181)
+
+- Adressen genkendes nu også med små bogstaver, uden komma og med ord foran: "lav plantegning af danmarksgade 31 ikast", "Tegn huset på Danmarksgade 31, 7430 Ikast".
+- Nyt værktøj `house_draw`: når AI'en bliver bedt om plantegning, 3D, snit eller kloak for et eksisterende hus, starter den sagskortet, der selv finder husets form og plantegning. Den beder aldrig om mål fra Google Earth.
+
 ## Jarvis finder selv huset (app v180)
 
 - Serveren vælger nu huset blandt kortets bygninger ud fra BBR's areal, boligtype og om adressepunktet ligger i bygningen – ikke bare den nærmeste (adressepunktet kan ligge ude ved vejen).

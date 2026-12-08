@@ -744,7 +744,7 @@ export function renderVoice() {
       ${ok ? `<button class="btn ghost sm" id="vToggle" type="button" ${V.on ? "" : "hidden"}>Afslut samtalen</button>`
         : `<div class="warnbox" style="max-width:440px">Din browser kan ikke bruge mikrofonen. Opdatér iOS eller brug Safari/Chrome – du kan stadig skrive i chatten.</div>`}
     </div>
-    <details class="vmore"><summary>Indstillinger og test</summary>
+    <details class="vmore" ${V.on ? "" : "open"}><summary>Stemme, indstillinger og test</summary>
       <label class="chip-check"><input type="checkbox" id="vHands" ${handsfree() ? "checked" : ""}/> Håndfri: lyt videre af sig selv efter hvert svar</label>
       <label class="vsel">Jarvis' stemme
         <select id="vVoice">${voiceOptionsHtml()}</select></label>

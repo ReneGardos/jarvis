@@ -258,20 +258,70 @@ const ADDR = /([A-ZÆØÅ][\wæøåéü.'-]+(?:\s+[A-ZÆØÅa-zæøåéü][\wæ�
 const ADDR2 = /([A-ZÆØÅ][\wæøåéü.'-]+(?:\s+(?:[A-ZÆØÅ][\wæøåéü.'-]+|vej|gade|allé|alle|plads|stræde|park|vænge|have|torv)){0,3}\s+\d{1,4}[A-Za-z]?)(?:\s*,\s*|\s+i\s+)([A-ZÆØÅa-zæøå][\wæøå-]{2,}(?:\s+[A-ZÆØÅ][\wæøå-]+)?)/;
 const CASE_WORDS = /\b(byggesag|plantegninger|tegninger|tegning|byg(?:ge)?\s+(?:hele\s+)?huset|huset|hus|sag|sagsmappe|mappe|projekt|ansøgning|byggetilladelse|tilbud|tilbygning|tegn(?:ing)?\s+huset|hent\s+(?:alt|tegninger|info)|find\s+alt|ejendom|plantegning|kloak)/i;
 
+// Ord der aldrig er en del af et vejnavn eller bynavn ("tegn huset på …", "plantegning af …")
+const STOP = new Set("af på over for til ved i fra med og eller en et den det de der som kan du jeg vi mit min vores dit din huset hus husets tegn tegne lav lave find finde hent hente vis se byg bygge plantegning plantegninger tegning tegninger byggesag sag adresse adressen nr nummer the at om på mod nord syd øst vest bolig villa ejendom ejendommen kloak kloakken tilbygning projekt tilbud ansøgning gerne venligst please hvad hvor hvordan er har skal vil".split(" "));
+const UNIT = /^\s*(?:m2|m²|m\b|cm|mm|kvm|kr|år|%|stk|gange|timer|min|dage|kl|etager?|værelser?|soveværelser?|bad)/i;
+const STREETISH = /(?:vej|gade|allé|alle|plads|stræde|park|vænge|have|torv|vang|toft|bakke|bakken|høj|skov|lund|mark|eng|holm|boulevard|parken|haven|vej[a-z]?)$/i;
+const cap = (w) => w.replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+/** Find en dansk adresse i fri tekst – også små bogstaver og uden komma: "danmarksgade 31 ikast". Ren funktion. */
+export function findAddress(text) {
+  const t = String(text || "");
+  const re = /(\d{1,4})([a-zA-Z])?(?![\d.,]\d)/g; let m;
+  while ((m = re.exec(t))) {
+    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length);
+    if (UNIT.test(after) || /[:/]\s*$|kl\.?\s*$/i.test(before)) continue;
+    const words = before.trimEnd().split(/\s+/), st = [];
+    for (let i = words.length - 1; i >= 0 && st.length < 4; i--) {
+      const w = words[i].replace(/^[("'«]+/, ""), lw = w.toLowerCase().replace(/[.,]+$/, "");
+      if (!w || /[.,!?;:]$/.test(w) && st.length) break;
+      if (!/^\p{L}[\p{L}.'-]*$/u.test(w) || STOP.has(lw)) break;
+      if (st.length && !/^\p{Lu}/u.test(w)) break; // flere ord i vejnavnet skal være med stort ("Ny Østergade")
+      st.unshift(w);
+    }
+    if (!st.length || st.join("").length < 4) continue;
+    const street = cap(st.join(" ")) + " " + m[1] + (m[2] || "").toUpperCase();
+    const rest = /^\s*,?\s*(?:(\d{4})\s*)?,?\s*(?:i\s+)?(\p{L}[\p{L}-]{2,}(?:\s+(?:\p{Lu}{1,2}|Strand|By|Sogn)(?=[\s,.!?]|$))?)?/u.exec(after) || [];
+    let city = rest[2]; if (city && STOP.has(city.toLowerCase().split(" ")[0])) city = null;
+    if (!city && !rest[1] && !STREETISH.test(st[st.length - 1])) continue;
+    return [street, rest[1] && rest[1], city && cap(city)].filter(Boolean).join(rest[1] ? " " : ", ").replace(/(\d) (\d{4})/, "$1, $2");
+  }
+  return null;
+}
+
 /** Er beskeden en adresse + et ønske om en sag? → { adresse, purpose, annex } eller null. Ren funktion. */
 export function detectCaseIntent(text) {
   const t = String(text || "").trim(); if (t.length > 400) return null;
   let a = ADDR.exec(t);
-  if (!a) {
-    const b = ADDR2.exec(t); if (!b || !CASE_WORDS.test(t)) return null;
-    const by = b[2].replace(/^./, (c) => c.toUpperCase()), gade = b[1].replace(/^./, (c) => c.toUpperCase());
-    if (/^(?:og|at|det|der|en|et|for|med|til)$/i.test(b[2])) return null;
-    a = [b[0], `${gade}, ${by}`];
-  } else if (!CASE_WORDS.test(t) && t.replace(a[0], "").trim().length > 25) return null;
+  if (a) { // fjern indledende ord som "Tegn huset på"
+    const ws = a[1].split(" "); let k = 0; while (k < ws.length - 2 && (STOP.has(ws[k].toLowerCase()) || (k + 1 < ws.length && STOP.has(ws[k + 1].toLowerCase())))) k++;
+    a = [a[0], ws.slice(k).join(" ")];
+    if (!CASE_WORDS.test(t) && t.replace(a[0], "").trim().length > 25) return null;
+  } else {
+    const b = ADDR2.exec(t), f = findAddress(t);
+    if (!CASE_WORDS.test(t) && !(f && t.trim().length - f.length < 12)) return null;
+    if (b && !/^(?:og|at|det|der|en|et|for|med|til)$/i.test(b[2])) a = [b[0], `${b[1].replace(/^./, (c) => c.toUpperCase())}, ${b[2].replace(/^./, (c) => c.toUpperCase())}`];
+    else if (f) a = [f, f]; else return null;
+  }
   const purpose = /ansøg|byggetilladelse|kommunen|godkend/i.test(t) ? "ansoegning" : /tilbud|pris\s+på|kunde/i.test(t) ? "tilbud" : "projekt";
   const m2 = /tilbygning[^.\d]{0,40}?(\d{1,3})\s*(?:m2|m²|kvm)/i.exec(t) || /(\d{1,3})\s*(?:m2|m²|kvm)[^.]{0,30}tilbygning/i.exec(t);
   const side = /\bsyd/i.test(t) ? "S" : /\bnord/i.test(t) ? "N" : /\bøst/i.test(t) ? "E" : /\bvest/i.test(t) ? "W" : null;
   return { adresse: a[1].replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ").trim(), purpose, annex: /tilbygning|byg(ge)?\s+til/i.test(t) ? { m2: m2 ? +m2[1] : 20, side } : null };
+}
+
+/** Vil brugeren have huset tegnet (uden at skrive adressen igen)? Ren funktion. */
+export function wantsHouseDrawing(text) {
+  const t = String(text || "");
+  return t.length < 300 && /plantegning|tegn(?:e|ing)?\s+(?:af\s+)?(?:huset|hele huset|det)|byg(?:ge)?\s+(?:hele\s+)?huset|3d|snit|kloak(?:tegning)?|mål(?:ene|\s+på)\s+huset|husets\s+(?:mål|form)/i.test(t) && !/\?\s*$/.test(t.replace(/(?:kan|vil) du\b[^?]*\?\s*$/i, ""));
+}
+/** Seneste adresse i samtalen (nyeste først). Ren funktion. */
+export function lastAddress(texts = []) {
+  for (const x of [...texts].reverse()) { const r = detectCaseIntent(String(x || "") + " plantegning"); if (r?.adresse) return r.adresse; }
+  return null;
+}
+/** Har AI'en svaret, at den ikke kan måle/tegne huset og bedt brugeren om mål? Ren funktion. */
+export function refusesHouseDrawing(reply) {
+  const t = String(reply || "").replace(/[*_`]/g, "");
+  return /google\s*earth/i.test(t) || /(?:kan\s+(?:desværre\s+)?ikke|ingen\s+automatisk\s+metode|kender\s+ikke\s+husets)[^.]{0,120}(?:måle|mål|plantegning|tegne)/i.test(t) || /send\s+mig\s+(?:tallene|målene|bredde)/i.test(t);
 }
 
 /** Tilbygning i chatten: "tilbygning på 25 m² mod syd". Ren funktion (bygger på addExtension). */
