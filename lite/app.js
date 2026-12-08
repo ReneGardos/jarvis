@@ -1508,8 +1508,8 @@ async function renderMore() {
   const prof = state.settings.profile || {};
   const mode = aiMode();
   view().innerHTML = `<h2>Indstillinger</h2>
-    <div id="voiceSlot"></div>
     <div id="connSlot"></div>
+    <div id="voiceSlot"></div>
     <div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
       <div class="segment" style="margin-bottom:8px">
         <button data-mode="server" class="${mode === "server" ? "on" : ""}">Server · klar nu</button>
