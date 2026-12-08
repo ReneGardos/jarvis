@@ -17,6 +17,7 @@ export const DOC_TYPES = {
   indsigelse: { label: "Indsigelse", plural: "Indsigelser", icon: "file", hint: "mod krav, regning, bøde eller afgørelse" },
   anke: { label: "Anke", plural: "Anker", icon: "file", hint: "af en afgørelse eller dom" },
   juridisk_brev: { label: "Brev til modparten", plural: "Breve til modparten", icon: "file", hint: "krav, påkrav eller svar" },
+  ansoegning: { label: "Ansøgning", plural: "Ansøgninger", icon: "send", hint: "job, uddannelse, fond, bolig m.m." },
   gdpr_indsigt: { label: "GDPR-indsigt", plural: "GDPR-indsigter", icon: "file", hint: "se hvad et firma har om dig" },
 };
 export const SECTION_KINDS = ["text", "steps", "list", "facts", "table", "quote", "image"];

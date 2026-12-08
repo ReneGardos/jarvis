@@ -4577,3 +4577,22 @@ body.cp-open { overflow: hidden; }
 .dash-dock .btn { border-radius: 999px; padding: 11px 20px; font-weight: 650; }
 .dash-dock .dash-done { position: static; transform: none; box-shadow: none; }
 @media (min-width: 1100px) { .dash-dock { bottom: 24px; } }
+
+/* Jobsøgning (ansog-ui.js / ansog-run.js) */
+.job-sw { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.job-sw:first-of-type { border-top: 0; }
+.job-sw span { display: flex; flex-direction: column; gap: 2px; }
+.job-sw input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.job-field { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; font-size: 14px; flex: 1 1 180px; }
+.job-field input, .job-field select, .job-field textarea { width: 100%; }
+.job-field input[type=range] { accent-color: var(--accent); }
+.job-add { margin: 0 0 12px; } .job-add input { flex: 1 1 160px; }
+.chips label.chip { cursor: pointer; }
+.job-st { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--panel3); white-space: nowrap; }
+.job-st.job-sendt { background: rgba(80, 200, 140, .18); color: var(--ok, #4cc38a); }
+.job-st.job-klar { background: var(--accent-soft); color: var(--accent-ink); }
+.job-st.job-kraever { background: rgba(240, 160, 80, .18); color: var(--warn, #e9a23b); }
+.job-log details { border-top: 1px solid var(--line); padding: 8px 0; } .job-log details:first-child { border-top: 0; }
+.job-log summary { cursor: pointer; line-height: 1.6; }
+.job-text { white-space: normal; font-size: 14px; line-height: 1.55; background: var(--panel2); border-radius: 10px; padding: 12px; margin-top: 8px; max-height: 340px; overflow: auto; }
+.job-list li { margin-bottom: 10px; overflow-wrap: anywhere; }

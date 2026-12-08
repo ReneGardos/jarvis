@@ -19,6 +19,7 @@ export const COLLECTIONS = {
   meetings: { get: (s) => s.meetings, set: (s, v) => { s.meetings = v; }, key: "meetings" },
   bills: { get: (s) => s.bills, set: (s, v) => { s.bills = v; }, key: "bills" },
   cases: { get: (s) => s.cases, set: (s, v) => { s.cases = v; }, key: "cases" },
+  ansog: { get: (s) => s.ansog, set: (s, v) => { s.ansog = v; }, key: "ansog" },
   estates: { get: (s) => s.estates, set: (s, v) => { s.estates = v; }, key: "estates" },
   "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
   "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
@@ -28,6 +29,8 @@ export const COLLECTIONS = {
   "business.companies": { get: (s) => s.business?.companies, set: (s, v) => { s.business.companies = v; }, key: "business" },
   "business.quotes": { get: (s) => s.business?.quotes, set: (s, v) => { s.business.quotes = v; }, key: "business" },
   "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
+  jobsoeg: { get: (s) => (s.settings.jobsoeg ? [{ id: "jobsoeg", ...s.settings.jobsoeg }] : []),
+    set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings" },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
     set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
 };
