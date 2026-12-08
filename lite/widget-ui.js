@@ -170,9 +170,9 @@ export function splitNumber(text) {
   const dec = (m[2].split(",")[1] || "").length, val = Number(m[2].replace(/\./g, "").replace(",", "."));
   return Number.isFinite(val) && Math.abs(val) >= 2 ? { pre: m[1], val, dec, post: m[3] } : null;
 }
-function liven(el) {
+export function liven(el) {
   if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-  el.querySelectorAll(".wl-big b, .readouts dd").forEach((n) => {
+  el.querySelectorAll(".wl-big b, .readouts dd, .bl-kpis b").forEach((n) => {
     if (n.children.length || n.dataset.live) return;
     const s = splitNumber(n.textContent); if (!s) return;
     n.dataset.live = "1"; const t0 = performance.now(), fin = n.textContent, ms = 700;

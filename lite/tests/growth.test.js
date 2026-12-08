@@ -87,3 +87,48 @@ test("forsidekort: venter, leads, tilbud, papirkonto og kursalarmer tegnes ud fr
   assert.ok(parseIntent("vis mine leads og hvad der venter på mig").some((w) => w.type === "leadpipe"));
   assert.ok(suggestFor(st, {}).some((x) => x.type === "venter"));
 });
+
+test("manglerne: svar fra leads findes i indbakken, nyheder vises, dagsbudgettet stopper køb, og agenternes godkendelser er med i overblikket", async () => {
+  const { matchReplies } = await import("../leads.js");
+  const { budgetCheck, newPaper, autoCheckAlerts, _clearCache } = await import("../trader.js");
+  // --- svar: samme adresse, kollega på firmadomænet, men aldrig "en anden på gmail" og aldrig mails fra før vi skrev
+  const leads = [{ id: "1", navn: "Viborg Tømrer", status: "sendt", sendt: "2026-12-01", email: "info@viborgtomrer.dk" }, { id: "2", navn: "Hansen", status: "sendt", sendt: "2026-12-01", email: "hansen@gmail.com" },
+    { id: "3", navn: "Gammel", status: "sendt", sendt: "2026-12-05", email: "a@gammel.dk" }, { id: "4", navn: "Ny", status: "ny", email: "x@ny.dk" }];
+  const mails = [{ uid: "9", from: "Per@ViborgTomrer.dk", from_name: "Per", subject: "Re: Ny hjemmeside", date: "2026-12-03T10:00:00" }, { uid: "8", from: "en.anden@gmail.com", subject: "Hej", date: "2026-12-04" }, { uid: "7", from: "a@gammel.dk", subject: "Gammel tråd", date: "2026-12-02" }, { uid: "6", from: "x@ny.dk", subject: "?", date: "2026-12-06" }];
+  assert.deepEqual(matchReplies(leads, mails).map((h) => [h.id, h.uid]), [["1", "9"]]);
+  state.settings.leads = { list: leads.map((l) => ({ ...l })), profil: {} };
+  const deps = { isConnected: () => true, api: { mail: { inbox: async () => mails }, approvals: { list: async () => ({ approvals: [{ id: 5, agent: "Sekretær", tool: "send_email", summary: "Sende tilbud til Hansen", reason: "Kunden rykkede", risk: 3, status: "pending" }, { id: 6, agent: "X", summary: "gammel", status: "approved" }] }) } } };
+  const r = await runControl({ tool: "lead_replies" }, deps);
+  assert.ok(r.ok, r.text); assert.match(r.text, /1 har svaret: Viborg Tømrer/); assert.equal(state.settings.leads.list[0].status, "svar"); assert.equal(state.settings.leads.list[1].status, "sendt");
+  assert.match((await runControl({ tool: "lead_replies" }, deps)).text, /Ingen nye svar/);                                        // samme mail tæller ikke to gange
+  assert.equal((await runControl({ tool: "lead_replies" }, { ...deps, api: { mail: { inbox: async () => { throw new Error("401"); } } } })).ok, false);
+  // --- overblik: agentens handling med høj risiko står øverst; godkendte er ikke med
+  const w = await runControl({ tool: "waiting" }, deps);
+  assert.match(w.html, /Agenten Sekretær vil: Sende tilbud til Hansen/); assert.doesNotMatch(w.html, /gammel/); assert.match(w.html, /åbn Agenter/);
+  assert.ok((await runControl({ tool: "waiting" }, { isConnected: () => false, api: {} })).ok);                                   // uden server: kun det lokale
+  // --- dagsbudget
+  const acc = { ...newPaper(100000), handler: [{ dato: "2026-12-08", gevinst: -1500 }, { dato: "2026-12-08", gevinst: 300 }, { dato: "2026-12-07", gevinst: -9000 }] };
+  assert.equal(budgetCheck(acc, { max_handler: 3 }, "2026-12-08").ok, true); assert.match(budgetCheck(acc, { max_handler: 2 }, "2026-12-08").grund, /loft på 2 handler/);
+  assert.match(budgetCheck(acc, { max_tab_pct: 1 }, "2026-12-08").grund, /tabt 1\.500 i dag/); assert.equal(budgetCheck(acc, { max_tab_pct: 2 }, "2026-12-08").ok, true);
+  assert.equal(budgetCheck(acc, { max_handler: 1, max_tab_pct: 0.1 }, "2026-12-08", "saelg").ok, true);                             // man skal altid kunne sælge
+  // --- nyheder + budget + alarmtjek gennem chatten
+  _clearCache(); state.settings.trader = undefined;
+  const c = Array.from({ length: 80 }, (_, i) => 100 + i), sen = Object.fromEntries(c.map((x, i) => [new Date(Date.UTC(2026, 0, 1) + i * 864e5).toISOString().slice(0, 10), x]));
+  const api = { calls: 0, async get() { this.calls++; return { symbol: { navn: "Novo Nordisk", yahoo: "NOVO-B.CO" }, seneste: sen, nyheder: { score: 0.4, metode: "AI", opsummering: "Gode tal.", items: [{ titel: "Novo løfter forventningerne", kilde: "borsen.dk", dato: "2026-12-08", url: "https://borsen.dk/x" }, { titel: "Farligt link", url: "javascript:alert(1)", kilde: "x" }] } }; } };
+  const tdeps = { isConnected: () => true, api };
+  const n = await runControl({ tool: "trade_news", symbol: "novo" }, tdeps);
+  assert.ok(n.ok, n.text); assert.match(n.text, /overvejende positiv/); assert.match(n.html, /href="https:\/\/borsen\.dk\/x"/); assert.doesNotMatch(n.html, /javascript:/);
+  assert.match((await runControl({ tool: "trade_paper", max_handler: 1, max_tab_pct: 2 }, tdeps)).text, /højst 1 handler om dagen/);
+  assert.ok((await runControl({ tool: "trade_paper", koeb: "novo", antal: 1 }, tdeps)).ok);
+  assert.match((await runControl({ tool: "trade_paper", koeb: "novo", antal: 1 }, tdeps)).text, /loft på 1 handler/);
+  assert.ok((await runControl({ tool: "trade_paper", saelg: "novo", antal: "alt" }, tdeps)).ok);
+  state.settings.trader.alerts = [{ key: "novo-b.co", symbol: "novo", navn: "Novo Nordisk", retning: "over", graense: 150 }];
+  const t0 = Date.parse("2026-12-08T12:00:00Z");
+  assert.deepEqual((await autoCheckAlerts(api, t0)).map((h) => h.navn), ["Novo Nordisk"]);
+  state.settings.trader.alerts.push({ key: "novo-b.co", symbol: "novo", navn: "Novo Nordisk", retning: "over", graense: 160 });
+  assert.equal((await autoCheckAlerts(api, t0 + 60000)).length, 0);                                                                // højst hver halve time
+  assert.equal((await autoCheckAlerts(api, t0 + 31 * 60000)).length, 1);
+  assert.deepEqual(await autoCheckAlerts({ get: async () => { throw new Error("net"); } }, t0 + 99 * 60000), []);
+  for (const t of ["har de svaret", "nyheder om novo", "sæt et dagsbudget"]) assert.ok(needsActions(t), t);
+  assert.match(controlHelpFor("har nogen svaret på mine mails"), /lead_replies/); assert.match(controlHelpFor("nyheder om novo aktien"), /trade_news/);
+});
