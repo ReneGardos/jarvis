@@ -70,7 +70,8 @@ import { ic, AGENT_ICON } from "./icons.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
 import { closeStudio, endStream, initStudio, isStreaming, openStudio, streamStudio } from "./studio.js";
 import { partialPage } from "./blocks.js";
-import { applyLook, lookCardHTML, wireLook } from "./look.js";
+import { applyLook, lookCardHTML, wireLook, lookOf, THEMES } from "./look.js";
+import { sectionGroups, sectionSummary, matchSections, pickSection, SECTIONS } from "./settings.js";
 
 const view = () => $("#view");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -82,7 +83,7 @@ export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} t
 import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
-const RENDER = { animationer: () => import("./anim-ui.js").then((A) => A.renderAnim(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
+const RENDER = { animationer: () => import("./anim-ui.js").then((A) => A.renderAnim(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: () => renderMore(_moreWant()), project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   forbind: () => import("./forbind-ui.js").then((F) => F.renderForbind(view(), { go })), indbakke: () => import("./hub-ui.js").then((H) => H.renderHub(view(), { go })), status: () => import("./forbind-ui.js").then((F) => F.renderStatus(view(), { go })),
   company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
   docs: () => import("./docs-ui.js").then((D) => D.renderDocs(view())),
@@ -1493,24 +1494,34 @@ async function fileToText(f) {
 }
 
 // ---------------- Mere: model, hukommelse, indstillinger, backup ----------------
-async function renderMore() {
+let _setSec = "";
+/** go("more") åbner oversigten; #more-ai osv. åbner et emne direkte. */
+function _moreWant() { const m = location.hash.match(/^#more-([a-z]+)$/); return m ? m[1] : ""; }
+async function renderMore(want = "") {
   const prof = state.settings.profile || {};
   const mode = aiMode();
-  view().innerHTML = `<h2>Indstillinger</h2>
-    <div id="connSlot"></div>
-    <div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
-      <div class="segment" style="margin-bottom:8px">
-        <button data-mode="server" class="${mode === "server" ? "on" : ""}">Server · klar nu</button>
-        <button data-mode="local" class="${mode === "local" ? "on" : ""}">Lokal · privat</button>
-      </div>
-      <p class="muted" style="font-size:12.5px">${mode === "server"
-        ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis og hurtigt via Groq."
-        : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
+  const wide = matchMedia("(min-width: 900px)").matches;
+  const open = pickSection(want, { wide });
+  _setSec = open;
+  const who = cachedUser(), logged = isConnected();
+  const sec = (id, body) => { const m = SECTIONS.find((x) => x.id === id); return `<section class="set-sec" data-sec="${id}" ${open === id ? "" : "hidden"} aria-labelledby="setH-${id}">
+      <button class="set-back" type="button" data-set-home>${ic("back", 16)}<span>Indstillinger</span></button>
+      <h3 class="set-h" id="setH-${id}">${esc(m.title)}</h3>${body}</section>`; };
+  view().innerHTML = `<div class="set ${open ? "set-open" : ""}">
+    <div class="set-side">
+      <h2 class="set-title">Indstillinger</h2>
+      <div class="set-me"><span class="set-av" aria-hidden="true">${esc((prof.navn || who?.email || "J").trim().charAt(0).toUpperCase())}</span>
+        <div><b>${esc(prof.navn || "Dig")}</b><small class="muted">${logged ? esc(who?.email || "Logget ind") : "Ikke logget ind på din Jarvis-server"}</small></div>
+        <button class="btn ghost sm" type="button" data-set-account>${logged ? "Konto" : "Log ind"}</button></div>
+      <label class="set-search">${ic("search", 16)}<input id="setQ" type="search" placeholder="Søg i indstillinger" autocomplete="off" enterkeyhint="search" aria-label="Søg i indstillinger"/></label>
+      <nav class="set-home" id="setHome">${sectionGroups().map((g) => `<div class="set-group"><div class="set-gt">${esc(g.group)}</div>
+        ${g.items.map((m) => `<button class="set-row ${open === m.id ? "on" : ""}" type="button" data-set="${m.id}"><span class="set-ic">${ic(m.icon, 18)}</span>
+          <span class="set-t"><b>${esc(m.title)}</b><small data-sum="${m.id}"></small></span><span class="set-chev">${ic("chevron", 16)}</span></button>`).join("")}</div>`).join("")}
+        <p class="muted set-none" id="setNone" hidden>Intet fundet. Prøv et andet ord.</p></nav>
     </div>
-    <div id="ownAiSlot"></div>
-    ${lookCardHTML(state.settings)}
-    ${selfEditCardHTML()}
-    <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
+    <div class="set-main">
+    ${sec("konti", `<div id="connSlot"></div>`)}
+    ${sec("mig", `<div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
       <div class="grid2">
         <label>Navn<input id="pNavn" value="${esc(prof.navn || "")}" placeholder="fx René" /></label>
         <label>Firma / fag<input id="pFirma" value="${esc(prof.firma || "")}" placeholder="fx Tømrermester, eget firma" /></label>
@@ -1520,53 +1531,96 @@ async function renderMore() {
       <button class="btn" id="pSave" style="margin-top:8px">Gem profil</button>
       <p class="muted" style="font-size:12px">Bruges i alle samtaler. Ligger kun på din enhed.</p>
     </div>
-    <div class="card"><h3 style="margin-top:0">Træn Jarvis med din viden</h3>
+      <div class="card"><h3 style="margin-top:0">Hukommelse</h3>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoMem" style="width:auto" ${state.settings.autoMemory ? "checked" : ""}/> Lær automatisk om mig fra samtaler</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoLearn" style="width:auto" ${state.settings.autoLearn ? "checked" : ""}/> Gem automatisk viden fra research i vidensbasen</label>
+      <div class="row" style="margin-top:8px"><input id="memNew" class="grow" placeholder="Tilføj noget Jarvis skal huske om dig…" /><button class="btn" id="memAdd">Gem</button></div>
+      <div id="mems"></div></div>
+      <div class="card"><h3 style="margin-top:0">Træn Jarvis med din viden</h3>
       <p class="muted" style="font-size:12.5px">Lær Jarvis dine regler, priser, fremgangsmåder og erfaringer. Det bruges aktivt, når den svarer – og vægtes højere end dens startviden.</p>
       <input id="tgTitle" placeholder="Emne, fx 'Min standardpris på tagarbejde'" />
       <textarea id="tgText" rows="3" style="margin-top:8px" placeholder="Skriv viden, regler, priser, arbejdsgange, erfaringer…"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn" id="tgSave">Gem viden</button>
         <button class="btn sub" id="tgOpen">📚 Åbn vidensbank & upload dokumenter</button></div>
       <div id="tgList" class="muted" style="margin-top:8px"></div>
+    </div>`)}
+    ${sec("ai", `<div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
+      <div class="segment" style="margin-bottom:8px">
+        <button data-mode="server" class="${mode === "server" ? "on" : ""}">Server · klar nu</button>
+        <button data-mode="local" class="${mode === "local" ? "on" : ""}">Lokal · privat</button>
+      </div>
+      <p class="muted" style="font-size:12.5px">${mode === "server"
+        ? "Chatten kører på serveren og er klar med det samme – ingen download. Gratis og hurtigt via Groq."
+        : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
-    <div class="card"><h3 style="margin-top:0">AI-model (kører på din enhed)</h3>
+      <div id="ownAiSlot"></div>
+      <details class="card set-models" id="localModels" ${mode === "local" ? "open" : ""}><summary><b>Lokale modeller</b> <small class="muted">– bruges kun i Lokal-tilstand</small></summary>
       <div id="gpuBadge"></div>
       <div id="models" class="muted">Henter modelkatalog…</div>
-      <p class="muted">Første gang hentes modellen (0,5–5 GB) og gemmes i browseren – derefter kører alt offline. Større model = klogere, men langsommere og kræver mere hukommelse. Til kode: vælg en Coder-model i fanen Kode.</p></div>
-    <div class="card"><h3 style="margin-top:0">Hukommelse</h3>
-      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoMem" style="width:auto" ${state.settings.autoMemory ? "checked" : ""}/> Lær automatisk om mig fra samtaler</label>
-      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoLearn" style="width:auto" ${state.settings.autoLearn ? "checked" : ""}/> Gem automatisk viden fra research i vidensbasen</label>
-      <div class="row" style="margin-top:8px"><input id="memNew" class="grow" placeholder="Tilføj noget Jarvis skal huske om dig…" /><button class="btn" id="memAdd">Gem</button></div>
-      <div id="mems"></div></div>
-    <div class="card"><h3 style="margin-top:0">Stemme</h3>
+      <p class="muted">Første gang hentes modellen (0,5–5 GB) og gemmes i browseren – derefter kører alt offline. Større model = klogere, men langsommere og kræver mere hukommelse. Til kode: vælg en Coder-model i fanen Kode.</p></details>`)}
+    ${sec("stemme", `<div class="card"><h3 style="margin-top:0">Stemme</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
       <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
       <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Stemmen bruges overalt: i samtaler og når du trykker "læs op" i chatten. "Naturlig stemme" lyder som et menneske og laves på serveren (kræver en stemme-nøgle – se docs/STEMME.md). Jarvis' egen stemme kører på enheden uden net.</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
-        <option value="Xenova/whisper-small">Whisper small – bedst dansk (≈ 250 MB)</option></select></label></div>
-    <div class="card"><h3 style="margin-top:0">Data & forbindelser</h3>
-      <label>Virksomhedsregister (CVR) – søg på navn eller CVR-nummer
-        <div class="row" style="margin-top:4px"><input id="cvrQ" class="grow" placeholder="fx 'Succes Cleaning' eller 12345678" /><button class="btn" id="cvrBtn">Slå op</button></div></label>
-      <div id="cvrRes" class="muted" style="margin-top:8px"></div>
-      <h3>Hvad kan den lokale app – og hvad kræver serveren?</h3>
-      <p class="muted" style="font-size:13px">Denne app kører 100% i din browser. Det gør den privat og gratis, men sætter grænser. Det der kræver en server, bygger vi på Jarvis 1.0 (den fulde version i projektet).</p>
-      <div style="font-size:13px">
-        <div class="item"><span class="badge ok">virker her</span><div class="body">Chat, stemme, hukommelse, træning, dokumenter, CAD-tegninger, hjemmesider, research (Wikipedia + CVR), PDF, billed-upload (med vision-model).</div></div>
-        <div class="item"><span class="badge warn">kræver server</span><div class="body">Hente fra BBR/byggeregisteret (Datafordeler kræver login/nøgle), køre opgaver 24/7, automatiseringer når appen er lukket, selv gå ind på andre sider og udfylde formularer, og familie-logins hvor I hver har jeres egen Jarvis og du ser alt.</div></div>
-        <div class="item"><span class="badge bad">ikke muligt uden åbent API</span><div class="body">Styre ure, briller, TV og andre enheder kræver, at enheden har et åbent API – mange (fx smart-briller) har det ikke. Billedgenerering lokalt kræver meget kraftig hardware; realistisk sker det bedst via en server.</div></div>
-      </div>
-      <p class="muted" style="font-size:12.5px">Hacking/indtrængen i systemer bygger jeg ikke – heller ikke i serverversionen.</p></div>
-    <div class="card"><h3 style="margin-top:0">Backup</h3>
-      <p class="muted">Alt ligger kun på denne enhed. Tag backup jævnligt, og flyt data mellem telefon og computer med eksport/import.</p>
-      <div class="row"><button class="btn sub" id="exp">⬇️ Eksportér alt</button><label class="btn sub" style="text-align:center">⬆️ Importér<input type="file" id="imp" accept=".json" hidden /></label>
-      <button class="btn danger" id="wipe">Slet alle data</button></div></div>
-    <div class="card"><h3 style="margin-top:0">Installér som app</h3>
+        <option value="Xenova/whisper-small">Whisper small – bedst dansk (≈ 250 MB)</option></select></label></div>`)}
+    ${sec("udseende", `${lookCardHTML(state.settings)}`)}
+    ${sec("data", `<div class="card"><h3 style="margin-top:0">Backup</h3>
+      <p class="muted">Samtaler, hukommelse og viden ligger på denne enhed. Tag backup jævnligt, og flyt data mellem telefon og computer med eksport/import.</p>
+      <div class="row"><button class="btn sub" id="exp">⬇️ Eksportér alt</button><label class="btn sub" style="text-align:center">⬆️ Importér<input type="file" id="imp" accept=".json" hidden /></label></div></div>
+      <div class="card"><h3 style="margin-top:0">Installér som app</h3>
       <p class="muted"><b>iPhone/iPad:</b> Safari → Del-knappen → “Føj til hjemmeskærm”.<br><b>Android:</b> Chrome → ⋮ → “Installer app”.<br><b>Computer:</b> Chrome/Edge → installér-ikonet i adresselinjen.</p>
-      <p class="muted">Privatliv: Ingen data sendes nogen steder hen. Kun programfiler og AI-modeller hentes ved første brug (fra GitHub Pages, jsDelivr og Hugging Face).</p></div>`;
+      <p class="muted">Privatliv: ${mode === "server" ? "Dine beskeder sendes til din Jarvis-server for at få et svar. Samtaler, hukommelse og viden gemmes på denne enhed." : "I Lokal-tilstand bliver dine beskeder på enheden. Kun programfiler og AI-modeller hentes ved første brug."}</p></div>
+      <div class="card set-danger"><h3 style="margin-top:0">Slet alt på denne enhed</h3>
+        <p class="muted">Sletter samtaler, hukommelse, viden og indstillinger her. Konti på din Jarvis-server berøres ikke. Kan ikke fortrydes – tag backup først.</p>
+        <button class="btn danger" id="wipe">Slet alle data</button></div>`)}
+    ${sec("avanceret", `<div class="card"><h3 style="margin-top:0">App-version</h3><div id="verSlot"></div></div>
+      ${selfEditCardHTML()}
+      <div class="card"><h3 style="margin-top:0">Slå en virksomhed op (CVR)</h3>
+      <label>Søg på navn eller CVR-nummer
+        <div class="row" style="margin-top:4px"><input id="cvrQ" class="grow" placeholder="fx 'Succes Cleaning' eller 12345678" /><button class="btn" id="cvrBtn">Slå op</button></div></label>
+      <div id="cvrRes" class="muted" style="margin-top:8px"></div></div>`)}
+    </div></div>`;
+
+  // Oversigt, emner og søgning
+  const root = view().querySelector(".set");
+  const summaryCtx = { settings: state.settings, memories: state.memories, knowledge: state.knowledge, mode, themeName: THEMES[lookOf(state.settings).theme]?.name, loggedIn: logged, accounts: logged ? null : [], version: undefined };
+  const drawSums = () => root.querySelectorAll("[data-sum]").forEach((el) => { el.textContent = sectionSummary(el.dataset.sum, summaryCtx); });
+  drawSums();
+  import("./connections-ui.js").then((C) => C.appVersion()).then((v) => { summaryCtx.version = v; drawSums(); }).catch(() => {});
+  const showSec = (id) => {
+    const to = pickSection(id, { wide });
+    _setSec = to;
+    root.classList.toggle("set-open", !!to);
+    root.querySelectorAll(".set-sec").forEach((x) => { x.hidden = x.dataset.sec !== to; });
+    root.querySelectorAll("[data-set]").forEach((x) => x.classList.toggle("on", x.dataset.set === to));
+    if (to === "ai") loadModels();
+    if (!wide) window.scrollTo({ top: 0 });
+    else root.querySelector(`.set-sec[data-sec="${to}"]`)?.scrollIntoView?.({ block: "nearest" });
+  };
+  root.querySelectorAll("[data-set]").forEach((b) => (b.onclick = () => showSec(b.dataset.set)));
+  root.querySelectorAll("[data-set-home]").forEach((b) => (b.onclick = () => showSec("")));
+  root.querySelector("[data-set-account]").onclick = () => go("account");
+  const q = root.querySelector("#setQ");
+  q.oninput = () => {
+    const texts = Object.fromEntries([...root.querySelectorAll(".set-sec")].map((x) => [x.dataset.sec, x.textContent]));
+    const hits = new Set(matchSections(q.value, texts));
+    root.querySelectorAll("[data-set]").forEach((b) => { b.hidden = !hits.has(b.dataset.set); });
+    root.querySelectorAll(".set-group").forEach((g) => { g.hidden = ![...g.querySelectorAll("[data-set]")].some((b) => !b.hidden); });
+    root.querySelector("#setNone").hidden = hits.size > 0;
+  };
+  q.onkeydown = (e) => { if (e.key === "Enter") { const first = root.querySelector("[data-set]:not([hidden])"); if (first) { q.blur(); showSec(first.dataset.set); } } };
 
   // Modeller – hentes uafhængigt (fire-and-forget), så de øvrige knapper ALTID virker med det samme,
   // også hvis modelkataloget er langsomt eller utilgængeligt.
+  let modelsLoaded = false;
+  function loadModels() {
+    const box = $("#localModels");
+    if (modelsLoaded || !box) return;
+    if (!box.open) { box.ontoggle = () => { if (box.open) loadModels(); }; return; }
+    modelsLoaded = true;
   (async () => {
     try {
       const gpu = await webgpuInfo();
@@ -1581,11 +1635,13 @@ async function renderMore() {
       $("#models").onclick = async (e) => {
         const b = e.target.closest("[data-load]"); if (!b) return;
         b.disabled = true; b.textContent = "Henter…";
-        try { await loadModel(b.dataset.load); state.settings.model = b.dataset.load; save("settings"); toast("Model klar ✓"); renderMore(); }
+        try { await loadModel(b.dataset.load); state.settings.model = b.dataset.load; save("settings"); toast("Model klar ✓"); renderMore("ai"); }
         catch (err) { toast("⚠️ " + err.message, 7000); b.disabled = false; b.textContent = "Brug"; }
       };
     } catch (e) { if ($("#models")) $("#models").textContent = "Kunne ikke hente modelkatalog (kræver internet første gang): " + e.message; }
   })();
+  }
+  if (open === "ai") loadModels();
 
   // Hukommelse
   const drawMems = () => {
@@ -1607,13 +1663,21 @@ async function renderMore() {
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
-  import("./connections-ui.js").then((C) => { const slot = $("#connSlot"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML() + C.versionHTML(); C.wireConnections(slot, { go }); C.wireVersion(slot); }).catch((e) => console.warn("forbindelser:", e));
+  import("./connections-ui.js").then((C) => {
+    const slot = $("#connSlot"), ver = $("#verSlot");
+    if (ver) { ver.innerHTML = C.versionHTML(); C.wireVersion(ver); }
+    if (!slot) return;
+    slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go });
+    const acc = () => { const tiles = [...slot.querySelectorAll(".svc")]; if (!tiles.length && !slot.querySelector(".conn-row")) return;
+      summaryCtx.accounts = [...slot.querySelectorAll(".svc-ok b, .svc-error b")].map((b) => b.textContent).concat(slot.querySelectorAll(".acct > .acct-list .acct-row").length ? ["anden mail"] : []); drawSums(); };
+    new MutationObserver(acc).observe(slot, { childList: true, subtree: true });
+  }).catch((e) => console.warn("forbindelser:", e));
   import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
     state.settings.aiMode = b.dataset.mode; save("settings"); updateHeader();
     if (b.dataset.mode === "server") toast("Skiftet til server – klar med det samme");
-    renderMore();
+    renderMore("ai");
   });
   const drawTg = () => { const own = state.knowledge.filter((k) => k.kind !== "seed"); $("#tgList").innerHTML = own.length ? `Du har lært Jarvis ${own.length} ting. Nyeste: ${esc((own[0].title || "").slice(0, 60))}` : "Du har ikke lært Jarvis noget endnu."; };
   drawTg();
@@ -1632,9 +1696,12 @@ async function renderMore() {
   $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };
 
   // Backup
-  $("#exp").onclick = async () => download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");
+  $("#exp").onclick = async () => {
+    download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");
+    state.settings.lastBackup = Date.now(); save("settings"); drawSums();
+  };
   $("#imp").onchange = async (e) => {
-    try { await importAll(JSON.parse(await e.target.files[0].text())); toast("Backup gendannet ✓"); renderMore(); } catch (err) { toast("⚠️ " + err.message); }
+    try { await importAll(JSON.parse(await e.target.files[0].text())); toast("Backup gendannet ✓"); renderMore("data"); } catch (err) { toast("⚠️ " + err.message); }
   };
   $("#cvrBtn").onclick = async () => {
     const q = $("#cvrQ").value.trim(); if (!q) return;

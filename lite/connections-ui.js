@@ -4,12 +4,32 @@ import { cachedUser, devices, isConnected, mail } from "./account.js";
 import { connectionRows } from "./connections.js";
 import { githubStatus, startGithubConnect } from "./github-connect.js";
 import { api, platform } from "./account.js";
-import { accountReturn, addButtons, groupAccounts } from "./accounts.js";
+import { accountReturn, addButtons, groupAccounts, serviceTiles } from "./accounts.js";
 import { MAIL_PROVIDERS } from "./hub.js";
 
 let waitingGh = false;
 let lastGh = null;
 let lastGo = () => {};
+let devRow = null;           // GitHub til Jarvis' egen kode (Udvikling) – vises i GitHub-kortet
+
+function drawDev(root) {
+  const el = root?.querySelector("[data-gh-dev]");
+  if (!el) return false;
+  if (!devRow) { el.hidden = true; return true; }
+  const a = devRow.action || {};
+  el.hidden = false;
+  el.innerHTML = `<span class="st-light ${LIGHT[devRow.state] || ""}" aria-hidden="true"></span>
+    <div class="conn-body"><b>Jarvis' egen kode</b><small class="muted">${esc(devRow.detail)}</small></div>
+    ${a.kind === "link" ? `<a class="btn ghost sm" href="${esc(a.url || "#")}" target="_blank" rel="noopener">${esc(a.label)}</a>`
+      : `<button class="btn ghost sm" type="button" data-gh-devact>${esc(a.label)}</button>`}`;
+  const b = el.querySelector("[data-gh-devact]");
+  if (b) b.onclick = async () => {
+    if (a.kind === "go") return lastGo(a.page);
+    b.disabled = true;
+    try { await startGithubConnect(lastGh); waitingGh = true; } catch (e) { toast(e.message || "Kunne ikke starte forbindelsen", 6000); b.disabled = false; }
+  };
+  return true;
+}
 
 export function connectionsCardHTML() {
   return `<div class="card conn-card" id="connCard"><h3 style="margin-top:0">Forbindelser</h3>
@@ -43,11 +63,14 @@ export async function wireConnections(slot, { go }) {
   }
   const owner = cachedUser()?.role === "super_admin";
   const safe = (p) => p.then((x) => x, () => null);
-  wireAccounts(slot, { go, owner });
+  const accP = wireAccounts(slot, { go, owner });
   const [m, gh, devs] = await Promise.all([safe(mail.account()), owner ? safe(githubStatus()) : null, safe(devices.list())]);
   lastGh = gh;
   if (gh?.connected && waitingGh) { waitingGh = false; toast("GitHub er forbundet – Jarvis kan nu ændre sig selv"); }
-  const rows = connectionRows({ mail: m, gh, devices: devs, owner });
+  let rows = connectionRows({ mail: m, gh, devices: devs, owner });
+  devRow = rows.find((r) => r.id === "github") || null;
+  await accP.catch(() => {});
+  if (drawDev(slot)) rows = rows.filter((r) => r.id !== "github");   // GitHub vises samlet i GitHub-kortet
   if (!box.isConnected) return;
   box.innerHTML = rows.map(rowHTML).join("");
   box.querySelectorAll("[data-conn]").forEach((b) => (b.onclick = async () => {
@@ -105,18 +128,59 @@ const ICON = { google: "G", github: "GH", bank: "kr", mail: "@", imap: "@", micr
 let acctNote = "";
 
 function accountsHTML({ conns, catalog, owner, redirect, composio }) {
-  const groups = groupAccounts(conns), adds = addButtons(catalog, { owner, composio });
-  const need = new Set(adds.filter((a) => !a.ready && owner && ["google", "microsoft", "github"].includes(a.setup)).map((a) => a.setup));
+  const tiles = serviceTiles(conns, catalog, { owner });
+  const big = new Set(["google", "microsoft", "github"]);
+  const rest = groupAccounts(conns).filter((g) => !big.has(g.provider));
+  const adds = addButtons(catalog, { owner, composio }).filter((a) => !big.has(a.kind));
   const msRedirect = String(redirect || "");
+  const guide = { google: `<details class="acct-setup" id="acctGoogleSetup"><summary>Vejledning: slå Google-login til (ca. 5 min, én gang)</summary>
+      <ol>
+        <li>Åbn <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud → Nyt projekt</a>, kald det "Jarvis", og tryk Opret.</li>
+        <li>Slå disse til (tryk Aktivér på hver): <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail</a>, <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Calendar</a>, <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Drive</a>, <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener">People</a> – samt deres <b>MCP API</b>-udgaver (søg "MCP" i biblioteket).</li>
+        <li>Under <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>: vælg <b>External</b>, udfyld navn og din e-mail, og tryk <b>Publish app</b> (ellers udløber login efter 7 dage). Første gang du logger ind, siger Google "Google har ikke bekræftet denne app" – tryk <b>Avanceret → Gå til Jarvis</b>. Det er normalt for din egen app.</li>
+        <li>Under <a href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noopener">Clients → Create client</a>: type <b>Web application</b>, og indsæt under "Authorized redirect URIs":
+          <div class="row" style="margin:6px 0"><input readonly value="${esc(redirect || "")}" id="acctRedirect" style="font-size:12px"/><button class="btn sub sm" type="button" data-acct-copy="acctRedirect">Kopiér</button></div></li>
+        <li>Tryk <b>Download JSON</b> i dialogen, og vælg filen her – eller indsæt id og hemmelighed:
+          <div class="row" style="margin-top:6px"><label class="btn sub sm" style="cursor:pointer">Vælg JSON-fil<input type="file" accept=".json,application/json" hidden data-acct-gjson/></label></div>
+          <div class="grid2" style="margin-top:6px"><input id="acctGid" placeholder="Klient-id (…apps.googleusercontent.com)" autocomplete="off" autocapitalize="off" spellcheck="false"/>
+          <input id="acctGsec" type="password" placeholder="Klienthemmelighed" autocomplete="off"/></div>
+          <button class="btn sm" type="button" data-acct-gsave style="margin-top:8px">Gem og slå Google-login til</button></li>
+      </ol></details>`, microsoft: `<details class="acct-setup" id="acctMsSetup"><summary>Vejledning: slå Microsoft-login til (ca. 5 min, én gang)</summary>
+      <p class="muted acct-help">Microsoft kræver siden 2024 en "mappe" (tenant) for at oprette apps. Har du Microsoft 365 til firmaet (arbejdskonto), så log ind med den. Med kun en privat Hotmail/Outlook-konto skal du først oprette en gratis <a href="https://azure.microsoft.com/free" target="_blank" rel="noopener">Azure-konto</a> (de beder om et kort til bekræftelse). Appen virker bagefter for både private og arbejdskonti.</p>
+      <ol>
+        <li>Åbn <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank" rel="noopener">Microsoft Entra → Ny app-registrering</a> og log ind med din Microsoft-konto. Navn: "Jarvis".</li>
+        <li>Under "Supported account types" vælg <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
+        <li>Under "Redirect URI" vælg <b>Web</b> og indsæt:
+          <div class="row" style="margin:6px 0"><input readonly value="${esc(msRedirect)}" id="acctMsRedirect" style="font-size:12px"/><button class="btn sub sm" type="button" data-acct-copy="acctMsRedirect">Kopiér</button></div> Tryk Register.</li>
+        <li>Kopiér <b>Application (client) ID</b> fra oversigten. Gå til <b>Certificates &amp; secrets → New client secret</b>, og kopiér <b>Value</b> (vises kun én gang).</li>
+        <li>Indsæt begge her:
+          <div class="grid2" style="margin-top:6px"><input id="acctMsId" placeholder="Application (client) ID" autocomplete="off" autocapitalize="off" spellcheck="false"/>
+          <input id="acctMsSec" type="password" placeholder="Client secret (Value)" autocomplete="off"/></div>
+          <button class="btn sm" type="button" data-acct-mssave style="margin-top:8px">Gem og slå Microsoft-login til</button></li>
+      </ol></details>` };
+  const acctRow = (g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
+        <div class="conn-body"><b>${esc(g.title.replace(/^GitHub – /, ""))}</b><small class="muted">${esc(g.status === "error" ? g.error : g.services.join(" · "))}</small></div>
+        <button class="btn ghost sm" type="button" data-acct-del="${esc(g.ids.join(","))}" data-acct-name="${esc(g.title)}">Fjern</button></div>`;
+  const setupNeeded = tiles.some((t) => t.state === "setup" && t.kind !== "github");
   return `<div class="acct">
     ${acctNote}
-    ${groups.length ? `<div class="acct-list">${groups.map((g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
-        <span class="acct-ic acct-${g.provider}" aria-hidden="true">${ICON[g.provider]}</span>
+    <div class="svc-list">${tiles.map((t) => `<div class="svc svc-${t.state}" data-svc="${t.kind}">
+      <div class="svc-head">
+        <span class="acct-ic acct-${t.kind}" aria-hidden="true">${ICON[t.kind]}</span>
+        <div class="conn-body"><b>${esc(t.title)}</b><small class="svc-line">${esc(t.line)}</small>${t.state === "ok" || t.state === "error" ? "" : `<small class="muted">${esc(t.what)}</small>`}</div>
+        ${t.action ? `<button class="btn sm ${t.state === "ok" ? "sub" : ""}" type="button" data-acct-add="${t.kind}" ${t.action.kind === "login" ? "" : `data-acct-setup="${t.action.kind === "gh-app" ? "github" : t.kind}"`}>${esc(t.action.label)}</button>` : ""}
+      </div>
+      ${t.accounts.length ? `<div class="acct-list">${t.accounts.map(acctRow).join("")}</div>` : ""}
+      ${t.kind === "github" ? `<div class="svc-dev" data-gh-dev hidden></div>` : ""}
+      ${t.state === "setup" && guide[t.kind] ? guide[t.kind] : ""}
+    </div>`).join("")}</div>
+    ${rest.length ? `<div class="acct-list">${rest.map((g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
+        <span class="acct-ic acct-${g.provider === "mail" ? "mail" : g.provider === "bank" ? "bank" : "other"}" aria-hidden="true">${ICON[g.provider]}</span>
         <div class="conn-body"><b>${esc(g.title)}</b><small class="muted">${esc(g.status === "error" ? g.error : g.services.join(" · "))}</small></div>
         <button class="btn ghost sm" type="button" data-acct-del="${esc(g.ids.join(","))}" data-acct-name="${esc(g.title)}">Fjern</button></div>`).join("")}</div>` : ""}
     <div class="acct-add">${adds.map((a) => `<button class="btn sub acct-btn" type="button" data-acct-add="${a.kind}" ${a.go ? `data-acct-go="${a.go}"` : ""} ${a.ready ? "" : "data-acct-setup=\"" + a.setup + "\""}>
-        <span class="acct-ic acct-${["google", "github", "microsoft"].includes(a.kind) ? a.kind : a.kind === "imap" ? "mail" : "bank"}" aria-hidden="true">${ICON[a.kind] || "＋"}</span>
-        <span><b>${esc(a.label)}</b><small>${esc(a.ready ? a.sub : a.setup === "ask" ? "Ejeren af Jarvis skal slå det til først" : a.setup === "bank" ? "Sæt bankforbindelsen op under Forbindelser" : a.setup === "github" ? "Tryk for at oprette Jarvis' GitHub-app (automatisk)" : "Slå login til først (vejledning herunder)")}</small></span></button>`).join("")}
+        <span class="acct-ic acct-${a.kind === "imap" ? "mail" : "bank"}" aria-hidden="true">${ICON[a.kind] || "＋"}</span>
+        <span><b>${esc(a.label)}</b><small>${esc(a.ready ? a.sub : a.setup === "ask" ? "Ejeren af Jarvis skal slå det til først" : "Sæt bankforbindelsen op under Forbindelser")}</small></span></button>`).join("")}
       <button class="btn ghost sm" type="button" data-acct-more>Flere tjenester (Notion, egen server …)</button></div>
     <form class="acct-imap" id="acctImap" hidden autocomplete="off">
       <h4>Tilføj anden mailkonto</h4>
@@ -128,40 +192,10 @@ function accountsHTML({ conns, catalog, owner, redirect, composio }) {
       <div class="row"><button class="btn sm" type="submit">Forbind</button><button class="btn ghost sm" type="button" id="imCancel">Annullér</button></div>
       <p class="muted" style="font-size:12px;margin:6px 0 0">Jarvis tjekker, at login virker, før noget gemmes. Adgangskoden gemmes krypteret på din Jarvis-server og vises aldrig igen.</p>
     </form>
-    ${need.size ? `<div class="acct-oneclick" id="acctOneClick">
-      <b>Slå login til – uden mellemmand (kun ejeren, én gang pr. tjeneste)</b>
-      <p class="muted">Google og Microsoft kræver, at Jarvis er registreret hos dem én gang. Bagefter er det bare "tryk → log ind hos dem → forbundet" for alle. Dine data går kun mellem tjenesten og din Jarvis-server.</p>
-      ${need.has("github") ? `<div class="acct-step"><b>GitHub</b> – helt automatisk: <button class="btn sm" type="button" data-acct-ghapp>Opret Jarvis' GitHub-app</button></div>` : ""}
-      ${need.has("google") ? `<details class="acct-setup" id="acctGoogleSetup"><summary><b>Google</b> – ca. 5 minutter</summary>
-      <ol>
-        <li>Åbn <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud → Nyt projekt</a>, kald det "Jarvis", og tryk Opret.</li>
-        <li>Slå disse til (tryk Aktivér på hver): <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail</a>, <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Calendar</a>, <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Drive</a>, <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener">People</a> – samt deres <b>MCP API</b>-udgaver (søg "MCP" i biblioteket).</li>
-        <li>Under <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>: vælg <b>External</b>, udfyld navn og din e-mail, og tryk <b>Publish app</b> (ellers udløber login efter 7 dage).</li>
-        <li>Under <a href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noopener">Clients → Create client</a>: type <b>Web application</b>, og indsæt under "Authorized redirect URIs":
-          <div class="row" style="margin:6px 0"><input readonly value="${esc(redirect || "")}" id="acctRedirect" style="font-size:12px"/><button class="btn sub sm" type="button" data-acct-copy="acctRedirect">Kopiér</button></div></li>
-        <li>Tryk <b>Download JSON</b> i dialogen, og vælg filen her – eller indsæt id og hemmelighed:
-          <div class="row" style="margin-top:6px"><label class="btn sub sm" style="cursor:pointer">Vælg JSON-fil<input type="file" accept=".json,application/json" hidden data-acct-gjson/></label></div>
-          <div class="grid2" style="margin-top:6px"><input id="acctGid" placeholder="Klient-id (…apps.googleusercontent.com)" autocomplete="off" autocapitalize="off" spellcheck="false"/>
-          <input id="acctGsec" type="password" placeholder="Klienthemmelighed" autocomplete="off"/></div>
-          <button class="btn sm" type="button" data-acct-gsave style="margin-top:8px">Gem og slå Google-login til</button></li>
-      </ol></details>` : ""}
-      ${need.has("microsoft") ? `<details class="acct-setup" id="acctMsSetup"><summary><b>Microsoft (Outlook, Hotmail)</b> – ca. 5 minutter</summary>
-      <ol>
-        <li>Åbn <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank" rel="noopener">Microsoft Entra → Ny app-registrering</a> og log ind med din Microsoft-konto. Navn: "Jarvis".</li>
-        <li>Under "Supported account types" vælg <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
-        <li>Under "Redirect URI" vælg <b>Web</b> og indsæt:
-          <div class="row" style="margin:6px 0"><input readonly value="${esc(msRedirect)}" id="acctMsRedirect" style="font-size:12px"/><button class="btn sub sm" type="button" data-acct-copy="acctMsRedirect">Kopiér</button></div> Tryk Register.</li>
-        <li>Kopiér <b>Application (client) ID</b> fra oversigten. Gå til <b>Certificates &amp; secrets → New client secret</b>, og kopiér <b>Value</b> (vises kun én gang).</li>
-        <li>Indsæt begge her:
-          <div class="grid2" style="margin-top:6px"><input id="acctMsId" placeholder="Application (client) ID" autocomplete="off" autocapitalize="off" spellcheck="false"/>
-          <input id="acctMsSec" type="password" placeholder="Client secret (Value)" autocomplete="off"/></div>
-          <button class="btn sm" type="button" data-acct-mssave style="margin-top:8px">Gem og slå Microsoft-login til</button></li>
-      </ol></details>` : ""}
-      ${!composio ? `<details class="acct-setup"><summary class="muted">Alternativ: Composio (hurtigere, men en mellemmand kan se dataene)</summary>
+    ${owner && setupNeeded && !composio ? `<details class="acct-setup"><summary class="muted">Alternativ: Composio (hurtigere, men en mellemmand kan se dataene)</summary>
         <p class="muted">Composio har godkendte login-apps. Opret en gratis konto på <a href="https://platform.composio.dev" target="_blank" rel="noopener">platform.composio.dev</a>, og indsæt API-nøglen. Egen app ovenfor bruges altid først, når den er sat op.</p>
         <div class="row"><input id="acctCpKey" type="password" placeholder="Composio API-nøgle" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:180px"/>
         <button class="btn sm" type="button" data-acct-cpsave>Slå til</button></div></details>` : ""}
-    </div>` : ""}
   </div>`;
 }
 
@@ -180,13 +214,14 @@ async function wireAccounts(slot, { go, owner }) {
   if (!box.isConnected) return;
   if (!Array.isArray(cat?.items) || !cat.items.length) { box.innerHTML = ""; return; }   // ældre server uden Forbindelser – vis kun de gamle rækker
   box.innerHTML = accountsHTML({ conns: Array.isArray(conns) ? conns : [], catalog: cat.items, owner, redirect: cat.redirect_uri, composio: !!cat.composio });
+  drawDev(box);
   const redraw = () => wireAccounts(slot, { go, owner });
   box.querySelectorAll("[data-acct-add]").forEach((b) => (b.onclick = async () => {
     const kind = b.dataset.acctAdd, setup = b.dataset.acctSetup;
     if (setup === "github") return startGithubConnect();
     if (setup === "google" || setup === "microsoft") {
       const d = box.querySelector(setup === "google" ? "#acctGoogleSetup" : "#acctMsSetup");
-      if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); }
       return;
     }
     if (setup === "ask") return toast("Ejeren af Jarvis skal slå denne tjeneste til først", 6000);
@@ -230,7 +265,6 @@ async function wireAccounts(slot, { go, owner }) {
   box.querySelectorAll("[data-acct-copy]").forEach((b) => (b.onclick = async () => {
     const i = box.querySelector("#" + b.dataset.acctCopy); try { await navigator.clipboard.writeText(i.value); toast("Kopieret"); } catch { i.select(); }
   }));
-  const gh = box.querySelector("[data-acct-ghapp]"); if (gh) gh.onclick = () => startGithubConnect();
   const gjson = box.querySelector("[data-acct-gjson]");
   if (gjson) gjson.onchange = async () => {
     try {
@@ -247,7 +281,7 @@ async function wireAccounts(slot, { go, owner }) {
     const id = box.querySelector("#acctMsId").value.trim(), sec = box.querySelector("#acctMsSec").value.trim();
     if (!/^[0-9a-f-]{36}$/i.test(id) || sec.length < 20) return toast("Indsæt Application (client) ID (36 tegn med bindestreger) og hele Value fra Client secret", 8000);
     mssave.disabled = true;
-    try { await platform.setSecret("microsoft_oauth_client_id", id); await platform.setSecret("microsoft_oauth_client_secret", sec); toast("Microsoft-login er slået til – tryk Tilføj Outlook / Microsoft", 6000); redraw(); }
+    try { await platform.setSecret("microsoft_oauth_client_id", id); await platform.setSecret("microsoft_oauth_client_secret", sec); toast("Microsoft-login er slået til – tryk Log ind ved Microsoft", 6000); redraw(); }
     catch (e) { toast(e.message || "Kunne ikke gemme", 7000); mssave.disabled = false; }
   };
   const cps = box.querySelector("[data-acct-cpsave]");
@@ -263,7 +297,7 @@ async function wireAccounts(slot, { go, owner }) {
     const id = box.querySelector("#acctGid").value.trim(), sec = box.querySelector("#acctGsec").value.trim();
     if (!/\.apps\.googleusercontent\.com$/.test(id) || sec.length < 10) return toast("Indsæt både klient-id (slutter på .apps.googleusercontent.com) og klienthemmelighed", 7000);
     gsave.disabled = true;
-    try { await platform.setSecret("google_oauth_client_id", id); await platform.setSecret("google_oauth_client_secret", sec); toast("Google-login er slået til – tryk Tilføj Google-konto"); redraw(); }
+    try { await platform.setSecret("google_oauth_client_id", id); await platform.setSecret("google_oauth_client_secret", sec); toast("Google-login er slået til – tryk Log ind ved Google", 6000); redraw(); }
     catch (e) { toast(e.message || "Kunne ikke gemme", 7000); gsave.disabled = false; }
   };
 }

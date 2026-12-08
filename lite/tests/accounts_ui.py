@@ -74,18 +74,18 @@ async def run(p, name, viewport, role="super_admin"):
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html#forbindelser")
-    await page.wait_for_selector("[data-acct-add=google]", timeout=90000)
+    await page.wait_for_selector("[data-svc=google]", timeout=90000)
 
     if role != "super_admin":
         # almindelig bruger: ingen opsætning, kun besked om at ejeren skal slå det til
         assert await page.locator("#acctGoogleSetup").count() == 0 and await page.locator("#acctOneClick").count() == 0
-        assert "Ejeren" in await page.inner_text("[data-acct-add=google]")
+        assert "Ejeren" in await page.inner_text("[data-svc=google]") and await page.locator("[data-svc=google] [data-acct-add]").count() == 0
         await browser.close(); assert not errors, errors
         return print(f"OK {name}")
 
     # 1) Ejeren slår login til uden mellemmand: Google (JSON-fil), Microsoft (id + hemmelighed)
     assert not await page.locator("#acctImap").is_visible()                  # "anden mail"-formularen er lukket, til man trykker
-    assert "Slå login til – uden mellemmand" in await page.inner_text("#acctOneClick")
+    assert "Skal slås til" in await page.inner_text("[data-svc=google]") and "Ét tryk" not in await page.inner_text("[data-svc=google]")
     await page.click("[data-acct-add=google]")
     await page.wait_for_selector("#acctGoogleSetup[open]")
     assert (await page.input_value("#acctRedirect")).endswith("/api/connect/callback")
@@ -100,8 +100,12 @@ async def run(p, name, viewport, role="super_admin"):
     await page.fill("#acctMsId", "1b2c3d4e-0000-4a4a-8b8b-123456789abc"); await page.fill("#acctMsSec", "abc~DEFghiJKLmnoPQRstuVWX")
     await page.click("[data-acct-mssave]")
     await page.wait_for_selector("[data-acct-add=microsoft]:not([data-acct-setup])")
-    assert await page.locator("#acctOneClick").count() == 0
-    assert "Log ind hos Google" in await page.inner_text("[data-acct-add=google]")
+    assert await page.locator("#acctGoogleSetup, #acctMsSetup").count() == 0
+    assert "Klar – log ind hos Google" in await page.inner_text("[data-svc=google]")
+    # GitHub vises ét sted: login + Jarvis' egen kode i samme kort
+    await page.wait_for_selector("[data-gh-dev]:not([hidden])")
+    assert "Jarvis' egen kode" in await page.inner_text("[data-svc=github]")
+    assert await page.locator(".conn-row[data-row=github]").count() == 0
     if SHOTS: await page.screenshot(path=str(SHOTS / f"acct-{name}-1.png"))
 
     # 2) Ét tryk → Google-login (simuleret) → tilbage: én konto med fire tjenester
@@ -114,8 +118,9 @@ async def run(p, name, viewport, role="super_admin"):
     await page.wait_for_function("document.querySelectorAll('.acct-row').length === 2")
     await page.click("[data-acct-add=github]")
     await page.wait_for_function("document.querySelectorAll('.acct-row').length === 3")
-    titles = await page.eval_on_selector_all(".acct-row b", "els => els.map(e => e.textContent)")
-    assert titles == ["firma@success.dk", "rene@gmail.com", "GitHub – ReneGardos"], titles
+    titles = await page.eval_on_selector_all(".svc .acct-row b", "els => els.map(e => e.textContent)")
+    assert titles == ["firma@success.dk", "rene@gmail.com", "ReneGardos"], titles
+    assert "Forbundet · firma@success.dk, rene@gmail.com" in await page.inner_text("[data-svc=google]")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"acct-{name}-2.png"))
     # 4) Fjern én konto: alle fire tjenester for den konto slettes, den anden bliver
     page.once("dialog", lambda d: asyncio.ensure_future(d.accept()))
