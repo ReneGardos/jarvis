@@ -25,3 +25,9 @@ test("service worker: alle filer appen importerer, ligger i SHELL og findes", ()
   const missing = [...seen].filter((f) => !shell.includes(f));
   assert.deepEqual(missing, [], "statisk importerede filer mangler i SHELL (appen virker ikke offline): " + missing.join(", "));
 });
+
+test("ingen flettemarkører i app-filerne, og sw.js kan læses", async () => {
+  const fs = await import("node:fs"), cp = await import("node:child_process"), dir = new URL("../", import.meta.url).pathname;
+  for (const f of fs.readdirSync(dir).filter((x) => /\.(js|css|html)$/.test(x))) assert.ok(!/^(<<<<<<<|>>>>>>>) /m.test(fs.readFileSync(dir + f, "utf8")), `flettemarkør i ${f}`);
+  cp.execFileSync(process.execPath, ["--check", dir + "sw.js"]);
+});
