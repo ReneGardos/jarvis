@@ -1,5 +1,12 @@
 # Changelog
 
+## 📏 Mål huset på luftfotoet – som i Google Earth (app v179)
+
+- Nyt måleværktøj i Ejendomsmappen: skarpt luftfoto (ca. 6,5 cm pr. pixel) i fuld skærm, zoom med ＋/− eller to fingre, tryk på hjørnerne – længden af hver side vises i meter, plus areal, omkreds og længde × bredde (og sammenligning med BBR).
+- Vinkler rettes til 90° (kan slås fra), hjørner kan trækkes på plads, fortryd/ryd, og "📐 Find taget" måler taget automatisk ud fra ét tryk.
+- Starter med det omrids Jarvis selv har fundet, så du kun retter det, der er forkert. Gem som husets omrids eller som garage, carport, udhus eller anneks.
+- Ejendomsmappen viser nu husets mål (længde × bredde, areal og hver side).
+
 ## Plantegning fra salgsannoncer + tryk på huset (app v178)
 
 - **Offentlige plantegninger fra salg:** Jarvis henter billederne fra adressens salgsannoncer på Boligsiden (nuværende og tidligere salg), finder plantegningen (markeret i annoncen, ellers fundet af AI'en blandt billederne), aflæser den og tegner huset med de rigtige rum og vægge – skaleret til husets omrids. Sker automatisk i byggesagen i chatten og med knappen "🏷 Plantegning fra salgsannonce" i arkivkortet.
