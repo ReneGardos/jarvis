@@ -22,7 +22,7 @@ jobs:
         run: node --test tests/*.test.js
   lite-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,6 +63,12 @@ jobs:
         run: python lite/tests/forbind_ui.py
       - name: Preview af en gren via service workeren (egne filer, egen datakopi, ingen server-handlinger)
         run: python lite/tests/preview_sw.py
+      - name: Browsertest – artefakter (live forhåndsvisning) og svarversioner
+        run: python lite/tests/artifacts_ui.py
+      - name: Browsertest – selv-søgning, analyse-værktøj og React-artefakter
+        run: python lite/tests/smart_ui.py
+      - name: Browsertest – Webstudie (byg, selvtest, forhåndsvisning, React, udgivelse)
+        run: python lite/tests/web_ui.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

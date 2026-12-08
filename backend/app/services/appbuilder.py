@@ -18,7 +18,7 @@ from typing import Any
 TOPIC = "jarvis-app"
 MAX_FILES = 80
 MAX_FILE = 300_000
-MAX_TOTAL = 1_500_000
+MAX_TOTAL = 4_000_000
 CONTEXT_CHARS = 110_000
 
 TEXT_EXT = {".html", ".htm", ".css", ".scss", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json", ".md", ".txt",
@@ -89,7 +89,8 @@ def parse_plan(text: str, *, allow_empty: bool = False) -> dict:
         if not isinstance(f, dict) or not isinstance(f.get("content"), str):
             raise AppError("Hver fil skal have 'path' og 'content'")
         path = safe_path(f.get("path"))
-        if len(f["content"]) > MAX_FILE:
+        limit = 900_000 if f["content"].startswith("data:") else MAX_FILE     # billeder som data:-URL fylder ~1,37×
+        if len(f["content"]) > limit:
             raise AppError(f"{path} er for stor")
         files[path] = f["content"]
     deletes = [safe_path(p) for p in (d.get("delete") or []) if isinstance(p, str)]
@@ -149,6 +150,24 @@ def detect_framework(files: dict[str, str]) -> str | None:
     if "react-scripts" in deps:
         return "create-react-app"
     return None
+
+
+MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+         ".ico": "image/x-icon", ".avif": "image/avif", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".woff": "font/woff"}
+MAX_MEDIA = 600_000
+_DATA = re.compile(r"^data:[\w.+/-]+(?:;[\w=.-]+)*;base64,([A-Za-z0-9+/=\s]+)$")
+
+
+def mime_of(path: str) -> str:
+    return MEDIA.get(posixpath.splitext(path.lower())[1], "application/octet-stream")
+
+
+def data_url_base64(content: str) -> str | None:
+    """base64-delen af en data:-URL (billeder fra Webstudiet) – ellers None (almindelig tekstfil)."""
+    if not isinstance(content, str) or not content.startswith("data:"):
+        return None
+    m = _DATA.match(content.strip())
+    return re.sub(r"\s+", "", m.group(1)) if m else None
 
 
 def files_block(files: dict[str, str]) -> str:
@@ -283,14 +302,27 @@ class GitHub:
                      existing: set[str] | None = None) -> dict:
         head = await self.head(full, branch)
         base = await self.req("GET", f"/repos/{full}/git/commits/{head}")
-        entries = [{"path": p, "mode": "100644", "type": "blob", "content": c} for p, c in files.items()]
+        entries = []
+        for p, c in files.items():
+            b64 = data_url_base64(c)
+            if b64 is not None:   # billeder o.l. fra Webstudiet (data:-URL) → rigtig binær fil i repoet
+                blob = await self.req("POST", f"/repos/{full}/git/blobs", json={"content": b64, "encoding": "base64"})
+                entries.append({"path": p, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+            else:
+                entries.append({"path": p, "mode": "100644", "type": "blob", "content": c})
         entries += [{"path": p, "mode": "100644", "type": "blob", "sha": None}
                     for p in deletes if existing is None or p in existing]
         tree = await self.req("POST", f"/repos/{full}/git/trees", json={"base_tree": base["tree"]["sha"], "tree": entries})
+        if tree["sha"] == base["tree"]["sha"]:     # intet ændret → intet tomt commit
+            return {"sha": head, "url": f"https://github.com/{full}/commit/{head}", "unchanged": True}
         c = await self.req("POST", f"/repos/{full}/git/commits",
                            json={"message": message + "\n\nLavet af Jarvis", "tree": tree["sha"], "parents": [head]})
         await self.req("PATCH", f"/repos/{full}/git/refs/heads/{branch}", json={"sha": c["sha"]})
         return {"sha": c["sha"], "url": f"https://github.com/{full}/commit/{c['sha']}"}
+
+    async def read_binary(self, full: str, path: str, branch: str) -> str:
+        d = await self.req("GET", f"/repos/{full}/contents/{path}", params={"ref": branch})
+        return f"data:{mime_of(path)};base64,{str(d.get('content', '')).replace(chr(10), '')}"
 
     async def commits(self, full: str, branch: str, n: int = 10) -> list[dict]:
         cs = await self.req("GET", f"/repos/{full}/commits", params={"sha": branch, "per_page": n})
@@ -548,6 +580,97 @@ async def adopt_app(db, full: str) -> dict:
         r = await gh.get_repo(full)
         await gh.set_topics(full, [TOPIC])
         return _app_out(r)
+    finally:
+        await gh.aclose()
+        if vc:
+            await vc.aclose()
+
+
+# ------------------------------------------------------------------ Webstudiet
+async def setup_status(db) -> dict:
+    """Er GitHub (og evt. Vercel) klar til at oprette repos og udgive? Fejler aldrig – svarer med en forklaring."""
+    out = {"github": {"ok": False, "login": None, "error": None}, "vercel": {"ok": False, "error": None}}
+    tok = await secret(db, "github_token")
+    if not tok:
+        out["github"]["error"] = "Ingen GitHub-nøgle endnu"
+    else:
+        gh = GitHub(tok)
+        try:
+            out["github"].update(ok=True, login=await gh.login())
+        except AppError as e:
+            out["github"]["error"] = str(e)
+        except Exception as e:  # noqa: BLE001
+            out["github"]["error"] = f"GitHub svarede ikke ({type(e).__name__})"
+        finally:
+            await gh.aclose()
+    vt = await secret(db, "vercel_token")
+    if vt:
+        vc = Vercel(vt)
+        try:
+            await vc.team()
+            out["vercel"]["ok"] = True
+        except AppError as e:
+            out["vercel"]["error"] = str(e)
+        except Exception as e:  # noqa: BLE001
+            out["vercel"]["error"] = f"Vercel svarede ikke ({type(e).__name__})"
+        finally:
+            await vc.aclose()
+    return out
+
+
+MAX_IMPORT_FILES = 150
+MAX_IMPORT_TOTAL = 3_000_000
+
+
+async def read_files(db, full: str) -> dict:
+    """Alle tekstfiler (+ små billeder som data:-URL) fra et af ejerens repos – til at åbne det i Webstudiet."""
+    gh, vc = await _clients(db)
+    try:
+        login = await gh.login()
+        if full.split("/")[0].lower() != login.lower():
+            raise AppError("Kun dine egne repos kan åbnes")
+        r = await gh.get_repo(full)
+        branch = r.get("default_branch") or "main"
+        tree = await gh.tree(full, branch)
+        text, media, total, skipped = [], [], 0, []
+        for t in tree:
+            if t.get("type") != "blob":
+                continue
+            p, size = t["path"], int(t.get("size") or 0)
+            if p.startswith(SKIP_DIRS) or "/node_modules/" in p or posixpath.basename(p) in SKIP_FILES:
+                continue
+            if is_text_path(p) and size <= MAX_FILE:
+                text.append(p)
+            elif mime_of(p) != "application/octet-stream" and size <= MAX_MEDIA:
+                media.append(p)
+            else:
+                skipped.append(p)
+                continue
+            total += size
+            if len(text) + len(media) > MAX_IMPORT_FILES or total > MAX_IMPORT_TOTAL:
+                raise AppError("Repoet er for stort til Webstudiet (højst 150 filer / 3 MB)")
+        texts = await asyncio.gather(*(gh.read(full, p, branch) for p in text))
+        blobs = await asyncio.gather(*(gh.read_binary(full, p, branch) for p in media))
+        return {"repo": full, "branch": branch, "files": {**dict(zip(text, texts)), **dict(zip(media, blobs))},
+                "skipped": skipped, "live": r.get("homepage") or None, "private": r.get("private")}
+    finally:
+        await gh.aclose()
+        if vc:
+            await vc.aclose()
+
+
+async def push_files(db, full: str, files: dict[str, str], deletes: list[str], message: str) -> dict:
+    """Webstudiet skubber projektets filer til en eksisterende Jarvis-app (ét commit; uændret = intet commit)."""
+    plan = parse_plan(json.dumps({"files": [{"path": p, "content": c} for p, c in files.items()],
+                                  "delete": deletes, "summary": "", "commit": message or "Opdateret fra Webstudiet"}), allow_empty=True)
+    gh, vc = await _clients(db)
+    try:
+        r = await _own_app(gh, full)
+        branch = r.get("default_branch") or "main"
+        existing = {t["path"] for t in await gh.tree(full, branch) if t.get("type") == "blob"}
+        commit = await gh.commit(full, branch, plan["files"], plan["delete"], plan["commit"], existing=existing)
+        return {"repo": full, "commit": commit, "unchanged": bool(commit.get("unchanged")), "live": r.get("homepage") or None,
+                "files": len(plan["files"]), "deleted": [p for p in plan["delete"] if p in existing]}
     finally:
         await gh.aclose()
         if vc:
