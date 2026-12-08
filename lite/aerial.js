@@ -83,3 +83,52 @@ export async function traceFromAerial(d, { api, generate, aiOk = true, seedPx = 
   }
   return { ok: true, ring, ai, air };
 }
+
+// ---------------- Helt automatisk: vælg selv det rigtige omrids ----------------
+const pip = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+/** Overlap (IoU) mellem to polygoner ved prøvetagning på et gitter. Ren funktion. */
+export function iou(a, b, n = 48) {
+  const xs = [...a, ...b].map((p) => p[0]), ys = [...a, ...b].map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  let i = 0, u = 0;
+  for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) { const x = x0 + ((k + 0.5) * (x1 - x0)) / n, y = y0 + ((j + 0.5) * (y1 - y0)) / n, ia = pip(x, y, a), ib = pip(x, y, b); if (ia && ib) i++; if (ia || ib) u++; }
+  return u ? i / u : 0;
+}
+/** Beboelsens bebyggede areal i BBR (største boligbygning). Ren funktion. */
+export function bbrHouseArea(d) {
+  const bol = (d?.bygninger || []).filter((b) => b.bebygget_m2 && !/garage|carport|udhus|drivhus|skur|overdæk/i.test(b.anvendelse || ""));
+  return bol.length ? Math.max(...bol.map((b) => b.bebygget_m2)) : null;
+}
+const fitOf = (A, B) => (A && B ? Math.exp(-Math.abs(Math.log(A / B)) * 2.2) : 0.4);
+
+/**
+ * Find husets omrids selv: luftfoto hentes, taget måles på pixelsene og sammenlignes med kortets bygningsomrids og BBR.
+ * Det bedste vælges automatisk og begrundes (d.omrids_valg). Kaster ikke – returnerer { valgt, grund }.
+ */
+export async function autoHouse(d, { api }) {
+  if (!d?.adresse?.x) return { valgt: null, grund: "Ingen koordinat" };
+  const A = bbrHouseArea(d), osm = d.fodaftryk?.hus?.ring || null, osmA = d.fodaftryk?.hus?.areal || (osm ? shoelace(osm) : null);
+  if (d.omrids_kilde === "manuelt" && d.omrids_manuelt?.length >= 3) return { valgt: "manuelt", grund: "Dit eget omrids bruges" };
+  if (!d._air?.bbox) { try { d._air = await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); } catch (e) { return { valgt: osm ? "kort" : null, grund: `Luftfoto: ${e.message}` }; } }
+  const air = d._air, S = air.size || 768, mpp = air.m_pr_px || (air.bbox[2] - air.bbox[0]) / S;
+  let seg = null;
+  try {
+    const c = document.createElement("canvas"); c.width = S; c.height = S; const g = c.getContext("2d", { willReadFrequently: true });
+    const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = air.data; }); g.drawImage(im, 0, 0, S, S);
+    const data = g.getImageData(0, 0, S, S).data, imprecise = d.adresse?.praecis === false;
+    // to startpunkter: adressepunktet og kortets hus – den måling der passer bedst med BBR vinder
+    const run = (U, searchM) => { const r = segmentHouse(data, S, mpp, [(U[0] - air.bbox[0]) / mpp, (air.bbox[3] - U[1]) / mpp], { bbrArea: A, searchM }); return r ? { ...r, ring: pxRingToUtm(r.ringPx, air.bbox, S, null) } : null; };
+    const cand = [run([d.adresse.x, d.adresse.y], imprecise ? 30 : 16)];
+    if (osm) cand.push(run(osm.reduce((q, p) => [q[0] + p[0] / osm.length, q[1] + p[1] / osm.length], [0, 0]), 6));
+    seg = cand.filter(Boolean).sort((a, b) => fitOf(b.area, A) * b.conf - fitOf(a.area, A) * a.conf)[0] || null;
+  } catch (e) { console.warn("autoHouse:", e); }
+  const segFit = seg ? fitOf(seg.area, A) : 0, osmFit = osm ? fitOf(osmA, A) : 0, overlap = seg && osm ? iou(seg.ring, osm) : 0;
+  let valgt = null, grund = "";
+  const segOk = seg && seg.conf >= 0.4 && (segFit >= 0.45 || !A);
+  if (osm && osmFit >= 0.55) { valgt = "kort"; grund = `Kortets bygningsomrids passer med BBR (${Math.round(osmA)} / ${A ?? "?"} m²)${seg && overlap >= 0.5 ? ` og luftfotoet bekræfter det` : ""}`; }
+  else if (segOk && (!osm || segFit >= osmFit + 0.2 || (overlap >= 0.5 && segFit >= osmFit))) { valgt = "luftfoto"; d.omrids_manuelt = seg.ring; d.omrids_kilde = "Luftfoto (målt)"; d.omrids_maal = { conf: seg.conf, area: seg.area, why: seg.why }; grund = `Målt på luftfotoet: ${seg.area} m²${A ? ` (BBR ${A} m²)` : ""}${osm && overlap < 0.5 ? ` – kortets bygning (${Math.round(osmA)} m²) var ikke huset` : ""}`; }
+  else if (osm) { valgt = "kort"; grund = `Kortets bygningsomrids (${Math.round(osmA)} m²${A ? `, BBR ${A} m²` : ""}) – luftfotoet gav ikke en bedre måling`; }
+  else grund = seg ? `Taget kunne ikke måles sikkert (${seg.area} m², sikkerhed ${Math.round(seg.conf * 100)} %)` : "Taget blev ikke fundet på luftfotoet";
+  if (valgt === "kort" && d.omrids_kilde !== "manuelt") { delete d.omrids_manuelt; delete d.omrids_kilde; }
+  d.omrids_valg = { valgt, grund, osmFit: Math.round(osmFit * 100) / 100, segFit: Math.round(segFit * 100) / 100, overlap: Math.round(overlap * 100) / 100 };
+  return d.omrids_valg;
+}

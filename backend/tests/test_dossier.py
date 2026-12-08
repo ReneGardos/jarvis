@@ -160,3 +160,13 @@ def test_harvest_and_pick_plan_images():
     r = D.pick_plan_images(imgs)
     assert r["plantegninger"] == ["https://images.boligsiden.dk/images/case/1/1440x960/plan.webp"]
     assert r["andre"] == ["https://images.boligsiden.dk/images/case/1/1440x960/a.webp"]
+
+
+def test_pick_house_uses_bbr_area_when_point_is_on_street():
+    from app.services import dossier as D
+    sq = lambda x0, y0, w, h: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]]
+    blds = [{"ring": sq(0, 10, 9, 7), "areal": 63, "osm_type": "garage"},          # tættest på vejen
+            {"ring": sq(-20, 14, 14, 9), "areal": 126, "osm_type": "house"},        # huset (BBR 126 m²)
+            {"ring": sq(25, 12, 16, 12), "areal": 192, "osm_type": "house"}]        # naboens større hus
+    fp = D.classify_footprints(blds, 4, 0, None, [{"anvendelse": "Fritliggende enfamiliehus", "anvendelse_kode": "120", "bebygget_m2": 126}], "Vej 3, 7430 Ikast")
+    assert fp["hus"]["areal"] == 126
