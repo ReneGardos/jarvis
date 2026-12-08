@@ -2,6 +2,7 @@
 // attachAddressSuggest(input, { onPick, types }) – virker på ethvert tekstfelt; tastatur (↑ ↓ Enter Esc) og tryk.
 
 const cache = new Map();
+let dawaOff = false; // DAWA kræver nu token – efter 401 bruges kun Photon
 
 /** Byg forslag-listen ud fra DAWA-autocomplete-svar. Ren funktion. */
 export function parseDawa(items) {
@@ -23,7 +24,7 @@ export async function addressSuggestions(q, { types = "adresse", signal } = {}) 
   let out = [];
   try {
     const u = `https://api.dataforsyningen.dk/autocomplete?q=${encodeURIComponent(q)}&per_side=7&fuzzy${types === "adresse" ? "&type=adresse" : ""}`;
-    const r = await fetch(u, { signal }); if (r.ok) out = parseDawa(await r.json());
+    if (!dawaOff) { const r = await fetch(u, { signal }); if (r.ok) out = parseDawa(await r.json()); else if (r.status === 401 || r.status === 403) dawaOff = true; }
   } catch (e) { if (e.name === "AbortError") throw e; }
   if (!out.length) {
     try {
