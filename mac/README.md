@@ -10,7 +10,7 @@ Et lille program til din Mac, der lader Jarvis se og styre den, fra appen, fra i
 | Skrive og taster | Skriv et svar, tryk cmd+s, kør en genvej fra Genveje-appen | Ja, i appen |
 | Terminal | Kør en kommando | **Slået fra som standard.** Når den er slået til: godkendelse i appen **og** et "Tillad" på Mac'en |
 | Billeder | Lav et billede lokalt med ComfyUI | Ja |
-| Smart home | "Hvad er temperaturen i stuen?", "Tænd lyset i køkkenet" (Home Assistant) | Læse: nej · Styre: ja |
+| Smart home | "Giv mig et overblik over huset", "Er der nogen ved hoveddøren?" (kamerabillede), "Skru ned for Sonos", "Tænd lyset i køkkenet" – alle mærker via Home Assistant (se `docs/SMARTHJEM.md`). Jarvis slår aldrig alarmen fra og låser aldrig op | Læse: nej · Styre: ja |
 | "Hey Jarvis" | Håndfri tale på Mac'en, også offline | – |
 | **Røst – naturlig stemme** | Jarvis taler med en menneskelig dansk stemme (også på iPhonen) | – |
 

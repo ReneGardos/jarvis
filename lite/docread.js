@@ -63,7 +63,8 @@ function wordPara(xml) {
   const h = style.match(/^(?:Heading|Overskrift|berschrift)\s?(\d)/i);
   if (h) return "#".repeat(Math.min(+h[1], 4)) + " " + text;
   if (/^(Title|Titel)$/i.test(style)) return "# " + text;
-  if (/<w:numPr>/.test(xml) || /^List/i.test(style)) return "- " + text;
+  if (style === "PageMark" && /^(Side|Dias) \d+$/.test(text)) return `[${text}]`;          // Jarvis' egne sidemærker
+  if (/<w:numPr>/.test(xml) || /^List/i.test(style)) return /^\d+[.)]\s/.test(text) ? text.replace(/^(\d+[.)])\s+/, "$1 ") : "- " + text.replace(/^[•▪◦–-]\s*/, "");
   return text;
 }
 export function docxText(xml) {

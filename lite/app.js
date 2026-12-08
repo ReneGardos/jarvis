@@ -2,6 +2,8 @@
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts, readDocument } from "./docread.js";
+import { isVideo, videoAudio, videoText, videoToSheet } from "./media.js";
+import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, editedName, isEditRequest, splitForEdit } from "./docwrite.js";
 import { ownAiConfig } from "./own-ai.js";
 import * as IH from "./image-help.js";
 import {
@@ -382,6 +384,25 @@ function openChatInView(id) { dropTempChats(id); state.settings.currentConv = id
 function imgToDataURL(file, max = 1200) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = () => rej(new Error("kunne ikke læse billede")); img.src = URL.createObjectURL(file); });
 }
+/** Lyd → tekst via serverens talegenkendelse (Groq Whisper). */
+async function transcribeAudio(blob) {
+  const res = await fetch(STT_API + "?lang=" + (state.settings.lang === "en" ? "en" : "da"), { method: "POST", headers: { "Content-Type": "audio/wav" }, body: blob });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error || "talegenkendelsen svarede " + res.status);
+  return String(d.text || "").trim();
+}
+/** Video → kontaktark (billede) + lydudskrift (tekst). */
+async function readVideo(file, onProgress) {
+  const sheet = await videoToSheet(file, { onProgress });
+  let transcript = "", audioNote = "";
+  if (aiMode() !== "local") {
+    onProgress?.("lyd");
+    const a = await videoAudio(file);
+    audioNote = a.note;
+    if (a.wav) { onProgress?.("skriver lyden ud"); try { transcript = await transcribeAudio(a.wav); if (!transcript) audioNote = "ingen tale fundet"; } catch (e) { audioNote = "lyden kunne ikke skrives ud (" + (e.message || e) + ")"; } }
+  } else audioNote = "lyden skrives kun ud med server-AI'en";
+  return { image: sheet.dataUrl, file: { name: file.name, kind: "video", duration: sheet.duration, text: videoText({ name: file.name, ...sheet, transcript, audioNote }) } };
+}
 /** Scannede PDF-sider læses af vision-AI'en (kun når server-AI'en er klar). */
 const ocrPage = (url, page) => generate([{ role: "system", content: "Afskriv al tekst på siden ordret i læserækkefølge. Tabeller som linjer med | mellem kolonnerne. Kun teksten – ingen kommentarer." },
   { role: "user", content: [{ type: "text", text: `Side ${page}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 1500 });
@@ -475,14 +496,15 @@ const STARTERS = {
 const SUGGEST_RULE = "Før samtalen videre som en god kollega: afslut selve svaret med ét kort, naturligt spørgsmål til brugeren – fx om du skal gå i dybden, tilpasse det til deres situation (spørg efter det, der mangler), eller tage næste skridt for dem. Kun ét spørgsmål, og spring det over ved småsnak eller når brugeren bare bad om noget kort. " +
   "Slut derefter ALTID med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
 const MAX_DOCS = 5, MAX_FILES_CHARS = 2 * STORE_MAX;
-const fileSize = (f) => f.pages ? `${f.pages} ${f.kind === "pptx" ? "dias" : f.pages === 1 ? "side" : "sider"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k tegn`;
+const fileSize = (f) => f.kind === "video" ? `video${f.duration ? " · " + Math.floor(f.duration / 60) + ":" + String(Math.floor(f.duration % 60)).padStart(2, "0") : ""}` : f.pages ? `${f.pages} ${f.kind === "pptx" ? "dias" : f.pages === 1 ? "side" : "sider"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k tegn`;
 /** I historikken står kun filnavnet (og evt. hvad billedet viste) – selve indholdet hentes frisk (de relevante dele) til hvert nyt spørgsmål. */
 const withFiles = (m) => !m.files?.length ? [m.content, m.seen].filter(Boolean).join("\n")
   : [m.content, m.seen, ...m.files.map((f) => `(Vedhæftet: ${f.name}, ${fileSize(f)})`)].filter(Boolean).join("\n");
 /** Alle dokumenter i samtalen – også dem fra tidligere beskeder, så man kan blive ved med at spørge til dem. */
 function convDocs(conv) {
   const byName = new Map();
-  for (const m of conv.messages) if (m.role === "user") for (const f of m.files || []) if (f?.text) { byName.delete(f.name); byName.set(f.name, f); }
+  for (const m of conv.messages) if (m.role === "user" || m.role === "assistant") for (const f of m.files || []) if (f?.text) { byName.delete(f.name); byName.set(f.name, f); }
+  for (const f of [...byName.values()]) if (f.from && f.from !== f.name) byName.delete(f.from);   // den redigerede version afløser originalen
   return [...byName.values()].reverse().slice(0, MAX_DOCS);          // nyeste først
 }
 
@@ -516,6 +538,55 @@ function finishBot(bot, e) {
   bot.done = true; delete bot.status;
 }
 
+// ---------------- Redigér dokumenter: Jarvis ændrer teksten og giver en ny Word-fil ----------------
+const EDITABLE = new Set(["docx", "pdf", "odf", "rtf", "pptx", undefined]);    // regneark redigeres ikke som tekst
+/** Hvilket dokument skal ændres? Det, der nævnes ved navn – ellers det nyeste. */
+function editTarget(docs, text) {
+  const ok = docs.filter((d) => EDITABLE.has(d.kind) && !/\.(csv|tsv|json)$/i.test(d.name));
+  const t = String(text || "").toLowerCase();
+  return ok.find((d) => t.includes(d.name.toLowerCase().replace(/\.[a-z0-9]+$/, ""))) || ok[0] || null;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Redigerer et dokument i bidder (hver bid holder sig under den gratis AI's minut-loft) og lægger den nye version i svaret. */
+async function runDocEdit(bot, doc, instruction, status) {
+  const parts = splitForEdit(doc.text, 6000).map((text, i) => ({ i, text }));
+  const out = [];
+  for (const part of parts) {
+    let tries = 0, got = "";
+    for (;;) {
+      status(parts.length > 1 ? `Redigerer ${doc.name} – del ${part.i + 1} af ${parts.length}…` : `Redigerer ${doc.name}…`);
+      let finish = "";
+      try {
+        got = await generate(editPrompt(instruction, part, parts.length), { temperature: 0.2, max_tokens: Math.min(4096, Math.ceil(part.text.length / 2.5) + 600), onMeta: (m) => { finish = m.finish; if (m.model) bot.model = m.model; } });
+      } catch (e) {
+        if (e.code === "busy" && tries++ < 4) { const s = Math.max(8, Math.min(60, e.retryAfter || 20)); status(`AI'en er travl – fortsætter om ${s} sek. (del ${part.i + 1} af ${parts.length})`); await sleep(s * 1000); continue; }
+        e.partial = out.length ? `Nåede ${out.length} af ${parts.length} dele, før det stoppede.` : ""; throw e;
+      }
+      got = cleanEdited(got);
+      if (finish === "length" && part.text.length > 1500 && tries++ < 2) {     // for lang til ét svar → del den i to
+        const half = splitForEdit(part.text, Math.ceil(part.text.length / 2) + 50);
+        parts.splice(parts.indexOf(part) + 1, 0, ...half.slice(1).map((text) => ({ i: part.i, text })));
+        part.text = half[0]; continue;
+      }
+      break;
+    }
+    out.push(got || part.text);
+  }
+  const text = out.join("\n\n").trim();
+  const name = editedName(doc.name), sum = changeSummary(doc.text, text);
+  const lost = { pdf: "PDF'ens layout", pptx: "diasenes layout", docx: "skrifttyper, billeder og sidehoveder" }[doc.kind];
+  bot.files = [{ name, kind: "docx", text, edited: true, from: doc.name }];
+  bot.content = `**${name}** er klar – ${sum.changed ? `${sum.changed} af ${sum.paragraphs} afsnit ændret` : "ingen afsnit ændret"} (${sum.wordsBefore.toLocaleString("da-DK")} → ${sum.wordsAfter.toLocaleString("da-DK")} ord).`
+    + `\n\nHent den som Word-fil herunder. Du kan bede om flere ændringer – de laves i den nye version.${lost ? `\n\n_${lost[0].toUpperCase() + lost.slice(1)} følger ikke med – kun teksten, overskrifter, punkter og tabeller._` : ""}`
+    + `\n\n**Begyndelsen:**\n\n> ${text.slice(0, 320).replace(/^#{1,4}\s+|^\[(Side|Dias) \d+\]$/gm, "").replace(/\n+/g, "\n> ")}${text.length > 320 ? " …" : ""}`;
+  bot.forslag = ["Gør den kortere", "Ret sproget, så det er mere formelt", "Hvad har du ændret?"];
+}
+/** Download af en fil, Jarvis har lavet (Word eller ren tekst). */
+function downloadMade(f, as = "docx") {
+  if (as === "docx") return download(/\.docx$/i.test(f.name) ? f.name : f.name + ".docx", new Blob([docxFromText(f.text, { title: f.name.replace(/\.docx$/i, "") })], { type: DOCX_MIME }));
+  download(f.name.replace(/\.docx$/i, "") + ".txt", f.text, "text/plain;charset=utf-8");
+}
+
 // Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
 export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst højt. Før en rigtig samtale, som en rolig og venlig kollega:
 - Svar kort i naturligt, mundtligt dansk: 1-3 sætninger ad gangen. Ingen overskrifter, punktopstillinger, tabeller, emojis, links eller forkortelser. Sig tal og beløb, som man siger dem.
@@ -538,8 +609,9 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
   // Artefakter (sider/apps/SVG/diagrammer i et live-panel): "gør den grøn" er kort, men er IKKE småsnak, når der lige er bygget noget
   const art = !voice && wantsArtifact(text, history);
-  const small = !image && !files?.length && !research && !art && isSmallTalk(text, history);
-  const docs = small ? [] : convDocs(conv), ask = String(text || "").trim() || (files?.length ? "Analysér dokumentet." : "");
+  const convFiles = convDocs(conv);
+  const small = !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
+  const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
   // Som Claude: søg selv på nettet, når spørgsmålet handler om noget, der ændrer sig (priser, nyheder, regler nu, hvem der har en post …)
   const autoWeb = !research && !AGENTS[agent]?.research && !small && !image && !files?.length && !art && state.settings.autoWeb !== false && isConnected() && needsWeb(text);
@@ -564,6 +636,17 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
       try { const seenUrl = new Set(); webSources = (await gatherSources(q, (x) => srvApi(`/api/search?q=${encodeURIComponent(x)}`))).filter((w) => !w.error && !(w.url && seenUrl.has(w.url)) && seenUrl.add(w.url || Math.random())).slice(0, 5); } catch {}
     }
     extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
+  }
+  // "Ret stavefejlene", "skriv det om", "oversæt til engelsk" … → Jarvis ændrer selve dokumentet
+  const target = !image && !voice && docs.length && isEditRequest(text) ? editTarget(docs, text) : null;
+  if (target) {
+    let err = null;
+    try { await runDocEdit(bot, target, text, status); } catch (e) { err = e; }
+    if (err && err.code !== "stopped") err.message = (err.message || "") + (err.partial ? " " + err.partial : "");
+    if (err) bot.content = "";
+    finishBot(bot, err);
+    liveBot = null; save("conversations");
+    return bot.error ? "Beklager – " + bot.error.msg : bot.content;
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
   // Artefakter: hele sider/apps/SVG/diagrammer vises live i et panel – reglen sendes kun med, når der bedes om noget at bygge
@@ -728,7 +811,7 @@ function renderChat() {
         <textarea id="input" rows="1" placeholder="Spørg ${esc(state.settings.assistantName || "Jarvis")} om hvad som helst…" enterkeyhint="send"></textarea>
         <div class="composer-bar">
           <button class="cbtn" id="fnBtn" type="button" title="Funktioner" aria-label="Funktioner">${ic("plus", 20)}</button>
-          <button class="cbtn" id="fileBtn" type="button" title="Vedhæft billede eller dokument (PDF, Word, Excel, PowerPoint …)" aria-label="Vedhæft">${ic("file", 18)}</button>
+          <button class="cbtn" id="fileBtn" type="button" title="Vedhæft billede, video eller dokument (PDF, Word, Excel, PowerPoint …)" aria-label="Vedhæft">${ic("file", 18)}</button>
           <button class="ctoggle" id="researchBtn" type="button" aria-pressed="false" title="Søg på nettet før svaret">${ic("globe", 16)}<span>Søg</span></button>
           <button class="ctoggle" id="deepBtn" type="button" aria-pressed="${state.settings.deepThink ? "true" : "false"}" title="Tænk grundigere (langsommere, bedre til svære spørgsmål)">${ic("brain", 16)}<span>Tænk grundigt</span></button>
           <span class="cspacer"></span>
@@ -736,7 +819,7 @@ function renderChat() {
           <button class="csend" id="sendBtn" type="submit" aria-label="Send">${ic("send", 18)}</button>
         </div>
       </div>
-      <input type="file" id="imgIn" accept="image/*,application/pdf,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.doc,.xls,.ppt,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
+      <input type="file" id="imgIn" accept="image/*,video/*,application/pdf,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.doc,.xls,.ppt,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
     </form>`;
   const chat = $("#chat");
   try { syncPanel(conv); wireChatArtifacts(chat, () => conv); } catch (e) { console.warn("artefakt:", e); }
@@ -767,7 +850,7 @@ function renderChat() {
                <div class="muted" style="font-size:11.5px;margin-top:6px">Henter en lille model første gang (~1 GB). Kun på Wi-Fi.</div>` : "")
           : ""}
         <div class="hero-grid">${[...(STARTERS[agent] || []).slice(0, 3), ...CONTROL_STARTERS.slice(0, 3)].map((s) => `<button class="hero-card" data-s="${esc(s)}" type="button">${esc(s)}</button>`).join("")}</div>
-        <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder, PDF, Word og Excel · slå <b>Søg</b> til for svar med kilder</div>
+        <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder, video, PDF, Word og Excel · slå <b>Søg</b> til for svar med kilder</div>
       </div>`;
     }
     conv.messages.forEach((m, i) => chat.appendChild(bubble(m, i, conv)));
@@ -797,12 +880,22 @@ function renderChat() {
       + pendingFiles.map((f, k) => `<span class="att file${f.loading ? " loading" : ""}">${ic("file", 15)}<span>${esc(f.name)}</span><small>${f.loading ? esc("læser… " + (f.progress || "")) : esc(fileSize(f))}</small><button type="button" data-rm="${k}" aria-label="Fjern fil">✕</button></span>`).join("");
     updateSend();
   };
-  $("#attach").onclick = (e) => { const r = e.target.closest("[data-rm]"); if (!r) return; if (r.dataset.rm === "img") pendingImg = null; else pendingFiles.splice(+r.dataset.rm, 1); drawAttach(); };
+  $("#attach").onclick = (e) => { const r = e.target.closest("[data-rm]"); if (!r) return; if (r.dataset.rm === "img") pendingImg = null; else { const [f] = pendingFiles.splice(+r.dataset.rm, 1); if (f?.kind === "video") pendingImg = null; } drawAttach(); };   // videoens kontaktark går med
   const addFiles = async (list) => {
     for (const file of list) {
       if (file.type.startsWith("image/")) {
         if (file.size > 12e6) { toast("Billedet er for stort (maks 12 MB)"); continue; }
         try { pendingImg = await imgToDataURL(file, 1600); } catch { toast("Kunne ikke læse billedet"); }
+      } else if (isVideo(file)) {
+        // Video: stillbilleder over hele videoen (ét kontaktark) + lydudskrift
+        if (pendingImg) toast("Én video eller ét billede pr. besked – videoen erstatter billedet");
+        const slot = { name: file.name, text: "", loading: true, kind: "video" };
+        pendingFiles.push(slot); drawAttach();
+        try {
+          const v = await readVideo(file, (p) => { slot.progress = p; drawAttach(); });
+          const k = pendingFiles.indexOf(slot);
+          if (k > -1) { pendingFiles[k] = v.file; pendingImg = v.image; }
+        } catch (e) { const k = pendingFiles.indexOf(slot); if (k > -1) pendingFiles.splice(k, 1); toast(`⚠️ ${file.name}: ${e.message || e}`, 6000); }
       } else if (pendingFiles.length >= MAX_DOCS) { toast(`Højst ${MAX_DOCS} filer pr. besked`); break; }
       else if (isDocument(file)) {
         // PDF, Word, Excel, PowerPoint, OpenDocument, RTF – læses her på enheden
@@ -822,7 +915,7 @@ function renderChat() {
         if (used >= MAX_FILES_CHARS) { toast("Der er ikke plads til flere filer i denne besked"); break; }
         if (text.length > STORE_MAX) { text = text.slice(0, STORE_MAX); toast(`${file.name} er meget lang – Jarvis læser de første ${Math.round(STORE_MAX / 1000)}k tegn`); }
         pendingFiles.push({ name: file.name, text });
-      } else toast(`${file.name}: kan ikke læses – vedhæft billeder, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
+      } else toast(`${file.name}: kan ikke læses – vedhæft billeder, video, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
     }
     drawAttach(); input.focus();
   };
@@ -1137,7 +1230,10 @@ document.addEventListener("click", (e) => {
   (navigator.clipboard?.writeText(code) || Promise.reject()).then(() => { b.textContent = "Kopieret ✓"; setTimeout(() => (b.textContent = "Kopiér"), 1600); }).catch(() => toast("Kunne ikke kopiere"));
 });
 
-const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
+/** Beskriv et kamerabillede ud fra det, brugeren spurgte om (billed-AI'en). */
+const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
+  { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
+const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate, see: seeCamera,
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
@@ -1278,6 +1374,8 @@ function bubble(m, i, conv) {
       <span class="muted">${[m.instant ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
     ${m.think ? thinkHTML(m, live) : ""}
     <div class="content">${m.content ? md(stripActions(live ? hideForslag(m.content) : m.content)) : ""}</div>${m.card ? `<div class="case-slot"></div>` : ""}
+    ${!live && m.files?.length ? `<div class="made-files">${m.files.map((f, k) => `<div class="made-file">${ic("file", 18)}<span><b>${esc(f.name)}</b><small>${esc(fileSize(f))}</small></span>
+      <button class="btn sm" data-dlfile="${k}" type="button">${ic("down", 14)} Word</button><button class="btn sm ghost" data-dltxt="${k}" type="button">Tekst</button></div>`).join("")}</div>` : ""}
     ${live ? `<div class="status${m.status ? "" : " hidden"}">${esc(m.status || "")}</div>` : ""}
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
@@ -1323,6 +1421,8 @@ function bubble(m, i, conv) {
     if (vk && !vk.disabled) fire(el, "version", i, { k: +vk.dataset.vk });
     if (e.target.closest("[data-continue]")) fire(el, "continue", i);
     if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
+    const dl = e.target.closest("[data-dlfile],[data-dltxt]");
+    if (dl) { const f = m.files?.[+(dl.dataset.dlfile ?? dl.dataset.dltxt)]; if (f) downloadMade(f, dl.dataset.dlfile !== undefined ? "docx" : "txt"); }
     const gp = e.target.closest("[data-gopage]");
     if (gp) go(gp.dataset.gopage);
     const box = e.target.closest(".plan-box");

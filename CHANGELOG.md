@@ -240,6 +240,15 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Hologram:** snit-plan der skærer huset over (skyder), ydermål og højde, og tilbygningen pulserer i rødt med areal.
 - **Tilbygning:** vælg antal vinduer, bredde på gennembruddet og terrassedør i gavlen. Nyt regeltjek: bebyggelsesprocent, afstand til skel, højdegrænseplan, bygningshøjde, dagslys og byggetilladelse. Genveje til plan, 3D, snit C-C og hologram.
 - Rettet: grundens skel blev tegnet som en sort flade i planen.
+## 5.7 – Jarvis redigerer dokumenter, ser video og forbinder hjemmet (app v130)
+
+- **Redigér dokumenter:** "ret stavefejlene", "skriv det mere formelt", "oversæt til engelsk", "erstat Byg ApS med …" på et vedhæftet dokument → Jarvis ændrer hele teksten (i dele, så den gratis AI's minut-loft holdes; venter selv, hvis AI'en er travl) og giver en **ny Word-fil** (`lite/docwrite.js`, egen .docx-skriver). Svaret viser, hvor mange afsnit der er ændret; flere ændringer laves i den nye version, og spørgsmål bruger den nye version.
+- **Video:** vedhæft en video → 9 stillbilleder fra hele videoen samles i ét billede med tidsstempler, og lyden skrives ud (op til 2 min) → billed-AI'en beskriver hvad der sker hvornår (`lite/media.js`). Alt udtræk sker på enheden.
+- **Hjemmet – alle mærker via Home Assistant** (Jarvis til Mac): `ha_overview` (kameraer, alarm, låse, døre, bevægelse, røg/vand, TV og højttalere, lys, klima …) og `ha_camera` (billede fra et kamera nu, som Jarvis beskriver). TV og højttalere styres med de eksisterende Home Assistant-handlinger.
+- **Sikkerhed:** Jarvis slår aldrig alarmen fra og låser aldrig op – afvises både på serveren og på Mac'en. Kamerabilleder gemmes ikke i samtalen.
+- Rettet: korte spørgsmål som "Hvem er bygherre?" blev regnet som småsnak, så dokumentet ikke kom med.
+- Guides: `docs/SMARTHJEM.md` (opsætning, Denver/Tuya, ONVIF), `docs/META-BRILLER.md` (plan for brillerne).
+- Tests: app 325, Mac 21, nye browsertrin for redigering og video i `docs_ui.py`.
 
 ## 5.6 – Jarvis læser og analyserer dokumenter (app v127)
 

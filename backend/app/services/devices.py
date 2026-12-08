@@ -50,6 +50,8 @@ ACTIONS: dict[str, ActionSpec] = {
     "run_shortcut": ActionSpec(3, "Kør en genvej fra Genveje-appen", ("name", "input"), ("name",)),
     "generate_image": ActionSpec(2, "Lav et billede lokalt (ComfyUI)", ("prompt", "width", "height"), ("prompt",)),
     "ha_states": ActionSpec(0, "Se status i Home Assistant (lys, temperatur …)", ("filter",)),
+    "ha_overview": ActionSpec(0, "Overblik over hjemmet: kameraer, alarm, låse, døre, TV, højttalere, lys … (alle mærker via Home Assistant)", ()),
+    "ha_camera": ActionSpec(0, "Se et øjebliksbillede fra et kamera i Home Assistant", ("entity_id", "name")),
     "ha_service": ActionSpec(3, "Styr Home Assistant (fx tænd lyset i stuen)", ("domain", "service", "entity_id", "data"),
                              ("domain", "service")),
     "browser_task": ActionSpec(3, "Lad AI'en udføre en opgave i en browser på Mac'en (browser-use, bekræftes på Mac'en)",
@@ -99,6 +101,8 @@ def validate(action: str, args: dict) -> dict:
                 raise ValueError(f"Ugyldig {k}")
         if clean["domain"] in ("shell_command", "hassio", "homeassistant", "recorder", "backup"):
             raise ValueError("Den slags handlinger i Home Assistant må Jarvis ikke køre")
+        if (clean["domain"], clean["service"]) in (("alarm_control_panel", "alarm_disarm"), ("lock", "unlock"), ("lock", "open")):
+            raise ValueError("Jarvis slår aldrig alarmen fra og låser aldrig op – gør det selv i alarmens eller låsens app")
     if action == "sms_send":
         import re as _re
         to = str(clean["to"]).replace(" ", "")

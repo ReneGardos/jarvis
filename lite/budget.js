@@ -6,13 +6,15 @@
 const ACTION_WORDS = /(?<![\p{L}\p{N}])(dig selv|plantegning|huset|kloak|din (egen )?kode|egen kode|redig|opdater dig|udvikl|implementér|implementer|ny funktion|github|tilføj|læg|sæt|fjern|kort|widget|dashboard|forside|opret|lav|tegn|skriv|send|find|vis|åbn|søg|beregn|udregn|regn|husk|gem|slet|ret|ændr|flyt|planlæg|book|bestil|fakt|tilbud|mail|kunde|opgave|regning|bolig|aktie|nyheder om|dagsbudget|tabsloft|svaret|nye svar|animation|animér|animer|klaptavle|hologram|neonskilt|venter på mig|venter der|godkende|ugens tal|konvertering|annonce|konkurrent|leads?|kundeemne|nye kunder|salgsmail|opsøgende|outreach|følge? op|opfølgning|trader|daytrad|simul|scan|kursalarm|papirhandel|papirkonto|tidsmaskine|stop.?loss|firma|agent|rutine|kalender|plan|rapport|analys|undersøg|sammenlign|oversæt|kode|program|hvor meget|hvad koster|pris|guide|vejledning|opskrift|bog|salgsopstilling|oplæg|præsentation|dokument|print|udskriv|bedre måde|ny måde|smartere|optimer|forbedr|fremover|næste gang|virkede|lov|paragraf|jura|juridisk|advokat|ret til|rettighed|klag|indsigelse|ank|frist|bøde|afgift|udlejer|depositum|husleje|opsag|opsig|fyret|afsked|kontrakt|aftale|vilkår|inkasso|rykker|gæld|erstatning|reklamation|fortryd|gdpr|persondata|afgørelse|svindel|snyd|phishing|fup|cvr|seriøs|mac|computer|terminal|browser|hjemmeside|klik|udfyld|formular|log ind|log på|e-boks|eboks|digital post|indbakke|ulæst|i dag|i morgen|ledig|overblik|påmind|forfald|job|stilling|ansøg|ansog|cv|jobmarked|arbejdsmarked|uopfordret|praktikplads|legat)\p{L}*/iu;
 
 /** Er det bare småsnak (hilsen, tak, kort ja/nej) uden noget, der kræver værktøjer? */
-export function isSmallTalk(text, recent = []) {
+export function isSmallTalk(text, recent = [], { strict = false } = {}) {
   const t = String(text || "").trim();
   if (!t || t.length > 60 || ACTION_WORDS.test(t)) return false;
   if (/[0-9]{2,}/.test(t)) return false;
   // "ja", "gør det", "den første" er svar på noget, Jarvis lige har foreslået – så skal værktøjerne med
   if (/^(ja|jo|nej|ok|okay|gør det|den|det|de|første|anden|sidste)\b/i.test(t) && recent.length) return false;
-  return /^(hej|hejsa|hallo|goddag|godmorgen|godaften|godnat|dav|davs|tak|mange tak|super|fedt|perfekt|fint|godt|nå|nåh|hvordan går det|hvad så|er du der|kan du høre mig|test|haha|lol|farvel|vi ses)\b/i.test(t) || t.split(/\s+/).length <= 3;
+  const greet = /^(hej|hejsa|hallo|goddag|godmorgen|godaften|godnat|dav|davs|tak|mange tak|super|fedt|perfekt|fint|godt|nå|nåh|hvordan går det|hvad så|er du der|kan du høre mig|test|haha|lol|farvel|vi ses)\b/i.test(t);
+  // strict (fx når samtalen har et dokument): korte spørgsmål som "Hvem er bygherre?" er IKKE småsnak
+  return greet || (!strict && t.split(/\s+/).length <= 3);
 }
 
 /** Skal appens handlinger (opret, find, åbn …) beskrives for modellen? Kun når beskeden – eller det, I lige talte om – lægger op til det. */

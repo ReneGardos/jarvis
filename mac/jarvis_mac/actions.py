@@ -289,9 +289,12 @@ def shell(a, ctx):
 
 
 HA_BLOCKED = {"shell_command", "hassio", "homeassistant", "recorder", "backup"}
+# Sikkerhed i hjemmet: Jarvis må slå alarmen TIL og låse – men aldrig slå alarmen FRA eller låse op.
+# (En AI kan narres af tekst i en mail eller på en hjemmeside; det skal aldrig kunne åbne huset.)
+HA_SECURITY_BLOCKED = {("alarm_control_panel", "alarm_disarm"), ("lock", "unlock"), ("lock", "open")}
 
 
-def _ha(ctx: Ctx, method: str, path: str, body: dict | None = None):
+def _ha(ctx: Ctx, method: str, path: str, body: dict | None = None, raw: bool = False):
     import json
     import urllib.error
     import urllib.request
@@ -302,7 +305,8 @@ def _ha(ctx: Ctx, method: str, path: str, body: dict | None = None):
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:  # noqa: S310 – brugerens egen Home Assistant
-            return json.loads(r.read() or b"null")
+            data = r.read()
+            return data if raw else json.loads(data or b"null")
     except urllib.error.HTTPError as e:
         raise ActionError(f"Home Assistant svarede {e.code}") from None
     except OSError as e:
@@ -311,7 +315,8 @@ def _ha(ctx: Ctx, method: str, path: str, body: dict | None = None):
 
 def ha_brief(states: list[dict], flt: str = "", limit: int = 60) -> list[dict]:
     """Kort liste over enheder (ren funktion). Filtrer på navn/id; kun nyttige domæner."""
-    keep = ("light.", "switch.", "climate.", "sensor.", "binary_sensor.", "cover.", "lock.", "media_player.", "fan.", "scene.")
+    keep = ("light.", "switch.", "climate.", "sensor.", "binary_sensor.", "cover.", "lock.", "media_player.", "fan.", "scene.",
+            "camera.", "alarm_control_panel.", "vacuum.")
     f = flt.lower().strip()
     out = []
     for s_ in states:
@@ -322,6 +327,75 @@ def ha_brief(states: list[dict], flt: str = "", limit: int = 60) -> list[dict]:
         unit = (s_.get("attributes") or {}).get("unit_of_measurement") or ""
         out.append({"id": eid, "name": name, "state": f"{s_.get('state')}{(' ' + unit) if unit else ''}"})
     return out[:limit]
+
+
+# Grupper til oversigten: (navn, domæne, device_class'er for binary_sensor/sensor – tom = alle)
+HA_GROUPS = (
+    ("Kameraer", "camera", ()), ("Alarm", "alarm_control_panel", ()), ("Låse", "lock", ()),
+    ("Døre og vinduer", "binary_sensor", ("door", "window", "garage_door", "opening")),
+    ("Bevægelse", "binary_sensor", ("motion", "occupancy", "presence")),
+    ("Røg, vand og gas", "binary_sensor", ("smoke", "moisture", "gas", "carbon_monoxide", "safety")),
+    ("TV og højttalere", "media_player", ()), ("Lys", "light", ()), ("Kontakter og stik", "switch", ()),
+    ("Varme og klima", "climate", ()), ("Gardiner og porte", "cover", ()), ("Robotstøvsugere", "vacuum", ()),
+    ("Temperatur", "sensor", ("temperature",)),
+)
+
+
+def ha_groups(states: list[dict], per_group: int = 12) -> list[dict]:
+    """Alle enheder samlet efter type, uanset mærke (ren funktion)."""
+    out = []
+    for name, domain, classes in HA_GROUPS:
+        items = []
+        for s_ in states:
+            eid, attrs = s_.get("entity_id", ""), s_.get("attributes") or {}
+            if not eid.startswith(domain + ".") or (classes and attrs.get("device_class") not in classes):
+                continue
+            unit = attrs.get("unit_of_measurement") or ""
+            items.append({"id": eid, "name": attrs.get("friendly_name") or eid, "state": f"{s_.get('state')}{(' ' + unit) if unit else ''}"})
+        if items:
+            out.append({"group": name, "count": len(items), "items": items[:per_group]})
+    return out
+
+
+def ha_overview(a, ctx):
+    groups = ha_groups(_ha(ctx, "GET", "/api/states") or [])
+    return {"groups": groups, "total": sum(g["count"] for g in groups)}
+
+
+def pick_camera(states: list[dict], want: str = "") -> dict | None:
+    """Kameraet brugeren mener (id eller del af navnet), ellers det første (ren funktion)."""
+    cams = [s_ for s_ in states if s_.get("entity_id", "").startswith("camera.")]
+    w = want.lower().strip()
+    if w:
+        for c in cams:
+            if c["entity_id"].lower() == w or w in c["entity_id"].lower() or w in str((c.get("attributes") or {}).get("friendly_name", "")).lower():
+                return c
+        return None
+    return cams[0] if cams else None
+
+
+def ha_camera(a, ctx):
+    states = _ha(ctx, "GET", "/api/states") or []
+    want = str(a.get("entity_id") or a.get("name") or "")
+    cam = pick_camera(states, want)
+    if not cam:
+        names = [(c.get("attributes") or {}).get("friendly_name") or c["entity_id"] for c in states if c.get("entity_id", "").startswith("camera.")]
+        raise ActionError(f"Fandt ikke kameraet \"{want}\". Kameraer: {', '.join(names) or 'ingen i Home Assistant'}")
+    raw = _ha(ctx, "GET", f"/api/camera_proxy/{cam['entity_id']}", raw=True)
+    if not raw:
+        raise ActionError("Kameraet sendte intet billede (er det tændt?)")
+    path = Path(tempfile.gettempdir()) / f"jarvis-cam-{int(time.time() * 1000)}.jpg"
+    try:
+        path.write_bytes(raw)
+        try:
+            ctx.sh(["sips", "-s", "format", "jpeg", "-Z", "1280", "-s", "formatOptions", "70", str(path)])
+        except ActionError:
+            pass                                   # sips mangler (ikke Mac) → send originalen
+        img = "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
+    finally:
+        path.unlink(missing_ok=True)
+    return {"camera": (cam.get("attributes") or {}).get("friendly_name") or cam["entity_id"], "id": cam["entity_id"], "image": img,
+            "at": time.strftime("%H:%M:%S")}
 
 
 def ha_states(a, ctx):
@@ -336,6 +410,8 @@ def ha_service(a, ctx):
         raise ActionError("Ugyldig handling")
     if domain in HA_BLOCKED:
         raise ActionError("Den slags handlinger i Home Assistant er blokeret")
+    if (domain, service) in HA_SECURITY_BLOCKED:
+        raise ActionError("Jarvis slår aldrig alarmen fra og låser aldrig op – gør det selv i alarmens eller låsens app")
     data = a.get("data") or {}
     if isinstance(data, str):
         try:
@@ -572,7 +648,7 @@ HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "open_url": open_url, "open_app": open_app, "volume": volume, "media": media, "clipboard_read": clipboard_read,
     "clipboard_write": clipboard_write, "list_dir": list_dir, "read_file": read_file, "type_text": type_text,
     "hotkey": hotkey, "run_shortcut": run_shortcut, "generate_image": generate_image, "shell": shell,
-    "ha_states": ha_states, "ha_service": ha_service, "browser_task": browser_task,
+    "ha_states": ha_states, "ha_service": ha_service, "ha_overview": ha_overview, "ha_camera": ha_camera, "browser_task": browser_task,
     "sms_read": sms_read, "sms_send": sms_send, "eboks_list": eboks_list, "speak_audio": speak_audio,
     "click": click, "scroll": scroll, "computer_task": computer_task, "eboks_fetch": eboks_fetch,
 }

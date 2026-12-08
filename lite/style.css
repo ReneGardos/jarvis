@@ -874,6 +874,12 @@ a.src:hover { border-color: var(--accent-line); color: var(--text); }
 .att.file { padding: 6px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); font-size: 12.5px; max-width: 260px; }
 .att.file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att.file small { color: var(--muted); }
+.made-files { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
+.made-file { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.made-file > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.made-file b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.made-file small { color: var(--muted); font-size: 12px; }
+.made-file .btn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .att.file.loading { animation: att-pulse 1.2s ease-in-out infinite; }
 @keyframes att-pulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .att.file.loading { animation: none; } }

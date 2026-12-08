@@ -12,7 +12,7 @@ DEFAULT_SERVER = "https://jarvis-backend-gilt-seven.vercel.app"
 # Handlinger der er slået til som standard. "shell" er slået FRA – slå den selv til, hvis du vil.
 DEFAULT_ENABLED = ["look", "frontmost", "list_apps", "battery", "notify", "say", "open_url", "open_app", "volume",
                    "media", "clipboard_read", "clipboard_write", "list_dir", "read_file", "type_text", "hotkey",
-                   "run_shortcut", "generate_image", "ha_states", "ha_service"]
+                   "run_shortcut", "generate_image", "ha_states", "ha_service", "ha_overview", "ha_camera"]
 
 DEFAULTS = {
     "server": DEFAULT_SERVER,
@@ -70,6 +70,8 @@ def capabilities(cfg: dict) -> list[str]:
         caps.append("speak_audio")     # Røst: naturlig dansk stemme (./install.sh --roest)
     if cfg.get("autopilot", True):
         caps += [x for x in ("click", "scroll", "computer_task", "eboks_fetch") if x not in caps]
+    if "ha_states" in caps:              # nye læse-handlinger til Home Assistant følger med for dem, der allerede har HA slået til
+        caps += [x for x in ("ha_overview", "ha_camera") if x not in caps]
     if "eboks_list" not in caps:
         caps.append("eboks_list")      # læser kun din egen e-Boks-mappe; fejler ærligt hvis den ikke findes
     return caps
