@@ -84,6 +84,25 @@ export function followUps(list, now = today(), dage = 5) {
   return list.filter((l) => l.status === "sendt" && l.sendt && (Date.parse(now) - Date.parse(l.sendt)) / 86400000 >= dage);
 }
 
+const FRIMAIL = /^(gmail|googlemail|hotmail|outlook|live|yahoo|icloud|me|msn|mail|jubii|webspeed|stofanet|youmail|privat|post)\./i;
+const dom = (e) => String(e || "").toLowerCase().split("@")[1] || "";
+/**
+ * Hvilke leads har svaret? Sammenlign indbakken med de leads, der er skrevet til. Ren funktion.
+ * Samme adresse tæller altid; samme firmadomæne tæller også (en kollega svarer), men aldrig fælles domæner som gmail.
+ */
+export function matchReplies(list, mails) {
+  const hits = [];
+  for (const l of list) {
+    if (!["sendt", "svar"].includes(l.status) || !l.email || !l.sendt) continue;
+    const le = l.email.toLowerCase(), ld = dom(le);
+    const m = (mails || []).find((x) => { const f = String(x.from || "").toLowerCase(); if (!f) return false;
+      const efter = !x.date || String(x.date).slice(0, 10) >= l.sendt;
+      return efter && (f === le || (ld && !FRIMAIL.test(ld) && dom(f) === ld)); });
+    if (m && l.svar_uid !== m.uid) hits.push({ id: l.id, navn: l.navn, fra: m.from_name || m.from, emne: m.subject || "", uid: m.uid, dato: String(m.date || "").slice(0, 10) });
+  }
+  return hits;
+}
+
 export function stats(list) {
   const c = Object.fromEntries(STATUS.map((s) => [s, list.filter((l) => l.status === s).length]));
   const sendt = c.sendt + c.svar + c.moede + list.filter((l) => l.status === "nej" && l.sendt).length;
@@ -206,6 +225,22 @@ export async function leadDraft(a, deps) {
   if (wordCount(d.text) < 8) return { ok: false, text: "Udkastet blev tomt – prøv igen" };
   l.udkast = { ...d, dato: today(), opfoelgning: opf }; if (l.status === "ny") l.status = "udkast"; save("settings");
   return { ok: true, html: leadHtml(l), text: `Udkast til ${l.navn} (${wordCount(d.text)} ord), emne "${d.subject}". Intet er sendt. Ret det, eller sig "send mailen til ${l.navn}".` };
+}
+
+/** Tjek indbakken for svar fra leads, du har skrevet til, og flyt dem til "Har svaret". Læser kun – sender intet. */
+export async function leadReplies(a, deps) {
+  const t = L(), ude = t.list.filter((l) => l.status === "sendt");
+  if (!ude.length) return { ok: true, text: "Du har ikke nogen sendte mails, der venter på svar." };
+  let mails;
+  try { mails = await deps.api.mail.inbox(); } catch { return { ok: false, text: "Jeg kan ikke læse indbakken – forbind din mail under Forbindelser først." }; }
+  const hits = matchReplies(t.list, Array.isArray(mails) ? mails : mails?.messages || []);
+  const nye = hits.filter((h) => findLead(t.list, h.id)?.status === "sendt");
+  for (const h of hits) { const l = findLead(t.list, h.id); l.status = "svar"; l.svar_uid = h.uid; l.svar = h.dato; l.note = `Svar: ${h.emne}`.slice(0, 300); }
+  if (hits.length) save("settings");
+  const fu = followUps(t.list);
+  if (!nye.length) return { ok: true, text: `Ingen nye svar endnu fra de ${ude.length}, du har skrevet til.${fu.length ? ` Følg op på: ${fu.slice(0, 4).map((l) => l.navn).join(", ")}.` : ""}` };
+  return { ok: true, html: listHtml(nye.map((h) => findLead(t.list, h.id))),
+    text: `${nye.length} har svaret: ${nye.map((h) => `${h.navn} (“${h.emne}”)`).join("; ")}. Åbn mailen under Mail, og sig "møde med <firma>", når I har en aftale.` };
 }
 
 /** Sender ÉT udkast – kun efter brugerens tryk på Udfør og et ja i bekræftelsen. */
