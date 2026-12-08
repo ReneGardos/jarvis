@@ -1,12 +1,18 @@
 # Changelog
 
-## Ny indstillingsside og samlede konti for Google, Microsoft og GitHub (app v200)
+## Ny indstillingsside og samlede konti for Google, Microsoft og GitHub (app v201)
 
 - **Indstillinger er nu en oversigt** med 7 emner (Konti, Om dig, AI-hjerne, Stemme, Udseende, Data og backup, Avanceret). Hvert emne har en kort status og en søgning øverst. På telefonen åbnes ét emne ad gangen med en "tilbage"-knap; på computeren står listen til venstre og emnet til højre.
 - **Konti:** ét kort pr. tjeneste (Google, Microsoft, GitHub) med tydelig status – forbundet, klar til login, skal slås til eller fejl. Opsætningsvejledningen ligger i selve kortet.
 - **GitHub samlet ét sted:** login og "Jarvis' egen kode" (Udvikling) står i samme kort, ikke længere som to rækker.
 - Vejledningerne siger nu, at Google viser "ikke bekræftet app" første gang (tryk Avanceret → Gå til Jarvis), og at Microsoft siden 2024 kræver en arbejdskonto eller en gratis Azure-konto for at oprette appen.
 - Lokale AI-modeller hentes først, når man åbner dem (sparer data i server-tilstand). Backup husker, hvornår den sidst blev taget. Privatlivsteksten passer nu til server-tilstand; den forældede boks "Hvad kan den lokale app" er fjernet.
+## Samtalelisten som i Claude (app v200)
+
+- **Bjælken med titel og "ny samtale" i toppen af chatten er væk** – chatten har nu hele skærmen.
+- **Samtalelisten (☰) er lavet om:** "Ny samtale" øverst (og en knap til midlertidig chat), søgning i både titler og indhold, **Fastgjort** øverst, **Projekter** med antal samtaler og "+" for en ny samtale direkte i projektet, og **seneste samtaler** grupperet efter I dag, I går, Seneste 7 dage, Seneste 30 dage og måned – med tidspunkt under hver.
+- **⋯ ved hver samtale:** fastgør, omdøb, flyt til projekt og slet.
+
 ## Hold inde virker overalt på kortet – og det mærkes (app v198)
 
 - **Hold inde overalt:** Før virkede "hold inde" kun på kortets kant og tomme steder. På telefonen består kortene mest af knapper og rækker, og der skete intet. Nu kan du holde hvor som helst på kortet. Kun tekstfelter er undtaget. Knappen under fingeren trykkes ikke, når du holder.

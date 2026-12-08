@@ -46,7 +46,7 @@ async def run(browser, name, viewport, mobile):
         if body.get("json"):                       # hukommelse/læring i baggrunden
             return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
         if body.get("tier") == "fast" and body.get("max_tokens", 0) <= 60:   # automatisk titel
-            return await route.fulfill(status=200, headers=h, body=sse([{"text": "U-værdier ved tilbygning"}]))
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": "Hilsen" if "Hej igen" in json.dumps(body, ensure_ascii=False) else "U-værdier ved tilbygning"}]))
         if body.get("tier") == "fast":                                          # resumé af lang samtale
             state["summaries"] = state.get("summaries", 0) + 1
             return await route.fulfill(status=200, headers=h, body=sse([{"text": "- Brugeren spørger om isolering"}]))
@@ -126,7 +126,12 @@ async def run(browser, name, viewport, mobile):
         await page.screenshot(path=str(SHOTS / f"{name}-2-svar-hele.png"), full_page=True)
 
     # 1a) Samtalen får en rigtig titel, og en halvskrevet besked (kladde) overlever et sideskift
-    await page.wait_for_function("document.querySelector('#convTitle .cbt-main')?.textContent === 'U-værdier ved tilbygning'")
+    # ingen bjælke med "ny samtale" i toppen af chatten længere – det ligger i samtalelisten
+    assert not await page.query_selector(".chat-bar"), "topbjælken i chatten skal væk"
+    await page.wait_for_timeout(300)
+    await page.evaluate("document.querySelector('#histBtn').click()")
+    await page.wait_for_function("[...document.querySelectorAll('#drawer .dw-item .dw-title')].some(e => e.textContent === 'U-værdier ved tilbygning')")
+    await page.evaluate("document.querySelector('#dwClose').click()")
     await page.fill("#input", "Halvskrevet besked")
     await page.evaluate("document.querySelector('#input').dispatchEvent(new Event('input'))")
 
@@ -149,12 +154,26 @@ async def run(browser, name, viewport, mobile):
     assert hidden > -60, f"for stort tomrum ({-hidden}px) mellem sidste svar og skrivefeltet"
 
     # 1c) Åbn en TIDLIGERE samtale fra listen: den skal vise det sidste svar – ikke en blank side
-    await page.click("#newConv")
+    await page.evaluate("document.querySelector('#histBtn').click()")
+    await page.wait_for_selector("#dwNew")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-2d-samtaler.png"))
+    await page.click("#dwNew")
+    await page.wait_for_selector("#composer #fnBtn")
     await send("Hej igen")
     await page.wait_for_selector("#sendBtn:not(.stop)", timeout=30000)
     await page.wait_for_selector("#chat .followups .starter")
     await page.evaluate("document.querySelector('#histBtn').click()")
     await page.wait_for_selector("#drawer .dw-item[data-id]")
+    # søg i samtalerne (også i indholdet) og fastgør via ⋯-menuen
+    await page.fill("#dwSearch", "kravene til u-værdi")
+    vis_titles = await page.eval_on_selector_all("#drawer .dw-item[data-id]:not(.hidden) .dw-title", "els => els.map(e => e.textContent)")
+    assert vis_titles == ["U-værdier ved tilbygning"], vis_titles
+    await page.fill("#dwSearch", "")
+    await page.evaluate("document.querySelector('#dwSearch').dispatchEvent(new Event('input'))")
+    await page.evaluate("[...document.querySelectorAll('#drawer .dw-item[data-id]')].find(e => e.textContent.includes('U-værdier')).querySelector('[data-more]').click()")
+    await page.click("#dwMenu [data-act=pin]")
+    await page.wait_for_function("document.querySelector('#drawer .dw-group')?.textContent === 'Fastgjort'")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-2e-samtaler-fastgjort.png"))
     await page.evaluate("[...document.querySelectorAll('#drawer .dw-item[data-id]')].find(e => e.textContent.includes('U-værdier'))?.click()")
     await page.wait_for_selector("#composer #fnBtn")
     trace = []
