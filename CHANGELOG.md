@@ -1,6 +1,6 @@
 # Changelog
 
-## Hologram Pro + bevisbillede af husmålingen (app v196)
+## Hologram Pro + bevisbillede af husmålingen (app v197)
 
 - **Hele vejen rundt:** hologrammet kan nu drejes frit – også helt oppefra og nedefra. Nyt panel "Vinkel" med Skråt, Oppefra, Forfra, Bagfra, Venstre, Højre, Nedefra, Tæt på, en 360°-tur, auto-drej til/fra og "Gem billede".
 - **Bedre adskillelse:** skyder for hvor meget huset skilles ad, og tre måder: Lodret (tag op, fundament ned), Vægge ud (hver væg trækkes ud for sig med sine vinduer og døre) og Alt. Skilte viser Tag, Vægge og Fundament.
@@ -8,6 +8,27 @@
 - **Snit i tre retninger:** på langs, på tværs og i højden (se ned i huset som en plantegning).
 - **Sagskortet viser, hvordan Jarvis så huset:** luftfotoet med det brugte omrids (grønt, med mål på siderne), kortets bygning (blå) og adressepunktet (rødt).
 
+
+## Tale 7.3: Jarvis hører hele sætningen (app v195)
+
+- **Fejlen:** før lyden blev sendt til talegenkendelsen, blev "stilhed" skåret af – men stilhed var målt som "under 8 % af det højeste punkt". Var ét ord (eller et smæld mod telefonen) meget højere end resten, blev resten af sætningen skåret væk. Talegenkendelsen fik en stump på 1–2 sekunder og gættede sig til resten. Fejlrapporterne fra telefonen viste netop det: 5 sek. optaget, 2 sek. sendt, 58 tegn skrevet.
+- **Nu:** stilhed måles ud fra baggrundsstøjen i optagelsen, og der skrues op efter det normale tale-niveau – ikke efter ét højt punkt. Høje ord dæmpes blødt i stedet for at blive klippet.
+- **Renere lyd:** nedsamplingen til 16 kHz har fået et rigtigt filter, så s, f og t ikke flyder sammen (virker også ved 44,1 kHz).
+- **Server (`api/stt.js`, skal udgives på Vercel):** er udskriften usikker, eller står der mere tekst, end man kan nå at sige på den tid, høres lyden én gang til uden ordlisten, og den bedste udskrift beholdes. Er begge umulige, beder Jarvis dig gentage i stedet for at skrive noget forkert.
+- Fejlrapporten viser nu, hvor meget lyd der blev optaget, og hvor meget der blev sendt.
+
+## Kursalarmer i baggrunden og agenter på din egen AI-server (app v194)
+
+- **Kursalarmer, også når appen er lukket:** dine alarmer synkroniseres, og serveren sender en besked, når dagens lukkekurs rammer grænsen (kræver, at du er logget ind og har sagt ja til notifikationer). Én besked pr. alarm.
+- **Agenterne kan bruge din egen AI-server:** Indstillinger → Egen AI-server → "Brug også til agenterne". Nøglen gemmes krypteret på Jarvis-serveren, og modellen koster 0 kr. i regnskabet. Kan slås fra igen.
+
+## Forsiden virker på telefonen: hold, træk og rul (app v193)
+
+- **Rul i redigering:** Mens forsiden redigeres, kan du rulle med fingeren igen. Før var alle kort låst for berøring, så du ikke kunne nå "Færdig" på telefonen. Kun titellinjen og håndtaget i hjørnet tager fat i kortet.
+- **Kortet følger fingeren på iPhone:** Når kortet løftes, tegner forsiden sig selv om. Safari sendte fingerens bevægelser til det gamle kort, som ikke længere var på skærmen. Nu sendes de videre, og siden ruller, så kortet bliver under fingeren.
+- **Ingen tekstmarkering eller iOS-menu,** når man holder på et kort. Felter som noter kan stadig markeres.
+- **Hold igen i redigering:** Du kan også holde på et kort, mens du allerede redigerer, og flytte det.
+- **Huller mellem kortene:** Slipper du kortet i et hul, flyttes det til det nærmeste kort. Hold-tiden er sat ned til 0,45 sek.
 ## Selvtræning i baggrunden (app v192)
 
 - **Karakterbog for hele appen:** hvert værktøj, chatsvar, sagskort og husmåling noteres som lykkedes/fejlede – sammen med "nyt svar", dine rettelser og 👍. Se den under Indstillinger → 🧠 Selvtræning.
