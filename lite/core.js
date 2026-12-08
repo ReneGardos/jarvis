@@ -580,6 +580,8 @@ export const TOOL_LABELS = {
   uvaerdi: "U-værdi", trappe: "Trappe", materialer: "Materialer", dagslys: "Dagslys", ventilation: "Ventilation", co2: "CO₂-krav",
   rengtilbud: "Tilbud (rengøring)", rengtjek: "Tjekliste (rengøring)", adresse: "Adresse", vejr: "Vejr", research: "Undersøg", image: "Billede",
   seo: "SEO-tjek",
+  beton: "Beton", maling: "Maling", gulv: "Gulv og fliser", terrasse: "Terrasse", fald: "Fald", varmetab: "Varmetab", tag: "Tag",
+  moms: "Moms", timepris: "Timepris", laan: "Lån og ydelse",
 };
 export const ALL_TOOLS = Object.keys(TOOL_LABELS);
 
