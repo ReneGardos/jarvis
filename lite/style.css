@@ -4340,7 +4340,9 @@ body.doc-open { overflow: hidden; }
 .dash-panel.resizing::after { content: attr(data-size-hint); position: absolute; right: 40px; bottom: 8px; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px;
   background: var(--accent, #52c2e8); color: var(--on-accent, #001018); }
 .dash-ph { min-height: 80px; }
-.dash-stage.editing .dash-panel { touch-action: none; }
+/* Telefon: ingen tekstmarkering eller iOS-menu når man holder på et kort – men siden kan stadig rulle */
+.dash-v4 .dash-panel { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.dash-v4 .dash-panel :is(input, textarea, [contenteditable]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 @media (max-width: 767px) {
   .dash-grid[data-cols="2"] { gap: 10px !important; }
   .dash-panel.is-narrow { padding: 12px 12px 10px !important; }
