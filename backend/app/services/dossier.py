@@ -368,6 +368,28 @@ def split_address(adr: str) -> tuple[str, str]:
     return (m.group(1).strip().lower(), m.group(2).replace(" ", "").lower()) if m else ("", "")
 
 
+RESIDENTIAL = {"house", "detached", "residential", "semidetached_house", "terrace", "farm", "bungalow", "yes", "apartments"}
+
+
+def house_area_bbr(bbr: list[dict]) -> float | None:
+    """Beboelsens bebyggede areal fra BBR (den største boligbygning). Ren funktion."""
+    bol = [b for b in (bbr or []) if b.get("bebygget_m2") and not str(b.get("anvendelse_kode") or "").startswith(("9", "585"))
+           and not re.search(r"garage|carport|udhus|drivhus|skur|overdæk", str(b.get("anvendelse") or ""), re.I)]
+    return max((b["bebygget_m2"] for b in bol), default=None)
+
+
+def pick_house(cands: list[dict], x: float, y: float, bbr: list[dict], dist) -> dict:
+    """Vælg huset blandt bygningerne: indeholder adressepunktet, passer med BBR's areal, er en boligbygning og ligger tæt på.
+    Adressepunktet kan ligge ude ved vejen – så afgør BBR-arealet. Ren funktion."""
+    import math
+    A = house_area_bbr(bbr)
+    def score(b):
+        fit = math.exp(-abs(math.log(max(b["areal"], 1) / A)) * 2.2) if A else 0.4
+        inside = point_in_poly(x, y, b["ring"])
+        return fit * 3.2 + (1.6 if inside else 0) - dist(b) / 14 + (0.5 if b.get("osm_type") in RESIDENTIAL else -0.6) + (0.3 if b["areal"] >= 50 else -0.8)
+    return max(cands, key=score)
+
+
 def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[float]] | None, bbr: list[dict], adresse: str = "") -> dict:
     """Hvilken bygning er huset, og hvilke er udhuse på samme grund? Matcher udhuse med BBR (garage/carport/udhus) på areal. Ren funktion."""
     if not blds:
@@ -387,7 +409,9 @@ def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[f
             on = [b for b in blds if dist(b) < 60 and (not grund or point_in_poly(*centroid(b["ring"]), grund))] + [hus]
             on = list({id(b): b for b in on}.values())
     else:
-        hus = next((b for b in on if point_in_poly(x, y, b["ring"])), None) or max(on, key=lambda b: b["areal"] - dist(b) * 3)
+        hus = pick_house(on if grund else [b for b in blds if dist(b) < 60] or on, x, y, bbr, dist)
+        if hus not in on:
+            on = list({id(b): b for b in on + [hus]}.values())
     rest = [b for b in on if b is not hus]
     small = [b for b in (bbr or []) if str(b.get("anvendelse_kode") or "").startswith(("9", "585"))]
     udhuse = []
@@ -675,6 +699,44 @@ def pick_plan_images(imgs: list[dict], max_other: int = 24) -> dict:
     return {"plantegninger": plans[:8], "andre": other}
 
 
+FACT_KEYS = {"boligareal": ("livingarea", "housingarea", "boligareal"), "grundareal": ("lotarea", "plotarea", "grundareal"), "kaelder": ("basementarea", "kaelderareal"),
+             "vaerelser": ("numberofrooms", "rooms"), "etager": ("numberoffloors", "floors"), "bad": ("numberofbathrooms", "bathrooms"), "toiletter": ("numberoftoilets", "toilets"),
+             "byggeaar": ("yearbuilt", "buildyear"), "ombygget": ("yearrebuilt", "rebuildyear"), "bebygget": ("builtarea", "bebyggetareal"), "garage": ("garagearea", "carportarea")}
+
+
+def harvest_facts(obj: Any, out: dict | None = None) -> dict:
+    """Salgsopstillingens tal (boligareal, værelser, etager …) fra et annonce-svar – første fund vinder. Ren funktion."""
+    out = {} if out is None else out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            lk = re.sub(r"[^a-z]", "", str(k).lower())
+            for name, keys in FACT_KEYS.items():
+                if name not in out and lk in keys:
+                    n = _num(v)
+                    if n is not None and n > 0:
+                        out[name] = n
+            if isinstance(v, (dict, list)):
+                harvest_facts(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            harvest_facts(v, out)
+    return out
+
+
+def harvest_docs(obj: Any, out: list | None = None) -> list[str]:
+    """PDF'er i annoncen (salgsopstilling, tilstandsrapport, energimærke). Ren funktion."""
+    out = [] if out is None else out
+    if isinstance(obj, dict):
+        for v in obj.values():
+            harvest_docs(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            harvest_docs(v, out)
+    elif isinstance(obj, str) and obj.startswith("http") and re.search(r"\.pdf(\?|$)|salgsopstilling|tilstandsrapport", obj, re.I) and obj not in out:
+        out.append(obj)
+    return out
+
+
 async def listing_plans(adresse: str) -> dict:
     """Plantegninger fra salgsannoncer (nuværende og tidligere) på Boligsiden for adressen."""
     import httpx
@@ -683,11 +745,13 @@ async def listing_plans(adresse: str) -> dict:
     street = re.sub(r",.*", "", g.get("adresse") or adresse).strip()
     imgs: list[dict] = []
     kilder: list[str] = []
+    fakta: dict = {}
+    docs: list[str] = []
     async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
         body = await _get(c, f"{BOLIGSIDEN}/search/addresses", {"text": street, "zipCodes": g.get("postnr") or "", "per_page": "3"})
         rows = _first(body, "addresses", "results") or []
         if not rows:
-            return {"adresse": g.get("adresse"), "plantegninger": [], "andre": [], "kilder": [], "note": "Ingen salgsannoncer fundet for adressen"}
+            return {"adresse": g.get("adresse"), "plantegninger": [], "andre": [], "kilder": [], "fakta": {}, "dokumenter": [], "note": "Ingen salgsannoncer fundet for adressen"}
         a = rows[0]
         harvest_images(a, "address", imgs)
         case_ids = []
@@ -699,13 +763,14 @@ async def listing_plans(adresse: str) -> dict:
         for cid in case_ids[:4]:
             try:
                 det = await _get(c, f"{BOLIGSIDEN}/cases/{cid}")
-                harvest_images(det, "case", imgs); kilder.append(f"https://www.boligsiden.dk/viderestilling/{cid}")
+                harvest_images(det, "case", imgs); harvest_facts(det, fakta); harvest_docs(det, docs); kilder.append(f"https://www.boligsiden.dk/viderestilling/{cid}")
             except Exception:  # noqa: BLE001
                 continue
         if a.get("boligsidenUrl") or a.get("slug"):
             kilder.append(a.get("boligsidenUrl") or f"https://www.boligsiden.dk/adresse/{a.get('slug')}")
+        harvest_facts(a, fakta); harvest_docs(a, docs)
     res = pick_plan_images(imgs)
-    return {"adresse": g.get("adresse"), **res, "kilder": kilder,
+    return {"adresse": g.get("adresse"), **res, "kilder": kilder, "fakta": fakta, "dokumenter": docs[:8],
             "note": None if res["plantegninger"] else ("Annoncen har ingen markeret plantegning – billederne gennemgås af AI'en" if res["andre"] else "Ingen billeder i annoncerne")}
 
 

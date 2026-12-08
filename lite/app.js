@@ -60,7 +60,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
-import { detectCaseIntent, runCase, mountCaseCard, followUp } from "./case-ui.js";
+import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
@@ -82,7 +82,7 @@ export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} t
 import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
-const RENDER = { pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
+const RENDER = { animationer: () => import("./anim-ui.js").then((A) => A.renderAnim(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   forbind: () => import("./forbind-ui.js").then((F) => F.renderForbind(view(), { go })), indbakke: () => import("./hub-ui.js").then((H) => H.renderHub(view(), { go })), status: () => import("./forbind-ui.js").then((F) => F.renderStatus(view(), { go })),
   company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
   docs: () => import("./docs-ui.js").then((D) => D.renderDocs(view())),
@@ -102,7 +102,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "forbindelser"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "forbindelser"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
   logActivity("view", t);
@@ -134,7 +134,9 @@ function enterView(t) {
   v.dataset.dir = a >= 0 && b >= 0 && b < a ? "back" : "fwd";
   v.classList.remove("vt-enter"); void v.offsetWidth; v.classList.add("vt-enter");
   // Fjern animationen bagefter: ellers bliver #view "indeholdende blok" for faste elementer (chatfeltet sad skævt)
-  v.addEventListener("animationend", (e) => { if (e.target === v) v.classList.remove("vt-enter"); }, { once: true });
+  // Ikke { once: true }: animationer inde i siden (fx rækker i forsidekort) bobler op og ville bruge lytteren, før sidens egen animation er slut.
+  const vtDone = (e) => { if (e.target !== v) return; v.classList.remove("vt-enter"); v.removeEventListener("animationend", vtDone); };
+  v.addEventListener("animationend", vtDone);
   lastTab = t;
 }
 // "Agenter" i docken åbner Agent-HQ (agent-firmaet) for ejeren; de detaljerede visninger (Team, Manager …) ligger derinde
@@ -206,7 +208,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["animationer", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -341,6 +343,7 @@ const CMD_ACTIONS = [
   { label: "Stemme", icon: "🎙️", run: () => go("voice") },
   { label: "Indstillinger", icon: "⚙️", run: () => go("more") },
   { label: "Forbindelser (mail, GitHub, Mac)", icon: "🔗", run: () => go("forbindelser") },
+  { label: "Animationer (30 skabeloner til video)", icon: "🎬", run: () => go("animationer") },
 ];
 function openCmd() { $("#cmdk").classList.remove("hidden"); $("#cmdkInput").value = ""; renderCmd(""); setTimeout(() => $("#cmdkInput").focus(), 30); }
 function closeCmd() { $("#cmdk").classList.add("hidden"); }
@@ -577,6 +580,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
   }
   finishBot(bot, err);
+  // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
+  if (!bot.error && !voice && refusesHouseDrawing(bot.content)) {
+    const adr = detectCaseIntent(text)?.adresse || conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+    if (adr) { bot.content = `Jeg henter selv alt om **${adr}** – husets form fra kort og luftfoto, BBR og plantegning fra salgsannoncer – og tegner huset herunder.`; liveBot = null; save("conversations"); startCaseCard(conv, { adresse: adr }); return bot.content; }
+  }
   if (!bot.error && bot.content) {
     const tooled = await runCalcTools(bot.content);
     if (tooled.results.length) bot.content = [tooled.text, ...tooled.results.map((r) => `**Resultat (${r.tool}):** ${r.out}`)].filter(Boolean).join("\n\n");
@@ -957,17 +965,18 @@ function renderChat() {
       return;
     }
     // Byggesag fra en adresse: "lav en byggesag/ansøgning/tilbud for Skovvej 4, 8800 Viborg" → alt hentes, huset tegnes, sagsmappe klar
-    const caseAsk = !img && !files.length ? detectCaseIntent(text) : null;
+    let caseAsk = !img && !files.length ? detectCaseIntent(text) : null;
+    // "lav plantegningen" / "tegn huset" uden adresse → brug adressen fra tidligere i samtalen
+    if (!caseAsk && !img && !files.length && wantsHouseDrawing(text)) {
+      const adr = conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+      if (adr) caseAsk = { adresse: adr, purpose: "projekt", annex: null };
+    }
     if (caseAsk) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
       if (conv.title === "Ny samtale") conv.title = "Byggesag – " + caseAsk.adresse.split(",")[0];
       if (!isConnected()) { conv.messages.push({ role: "assistant", content: "Log ind under **Konto** først – så kan jeg hente matrikel, BBR, lokalplan, omrids og salg for adressen.", ts: Date.now(), instant: true, done: true }); save("conversations"); draw(); toBottom(true); return; }
-      const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: caseAsk.adresse, purpose: caseAsk.purpose, annex: caseAsk.annex, status: "run", steps: 0 } };
-      conv.messages.push(bot); conv.caseAddr = caseAsk.adresse; save("conversations"); draw(); toBottom(true);
-      const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
-      const run = async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); };
-      bot.card._rerun = run; run();
+      startCaseCard(conv, caseAsk);
       return;
     }
     // Opfølgning på en åben byggesag i samtalen: "lav en tilbygning på 25 m² mod syd", "gør stuen 1 m længere"
@@ -1058,7 +1067,7 @@ document.addEventListener("click", (e) => {
 });
 
 const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
-  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
+  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
     get: (path) => srvApi(path),
@@ -1076,6 +1085,19 @@ export async function runVoiceActions(answer) {
     out.push({ label: CTL[a.tool].label, ok: r?.ok !== false, text: String(r?.text || "").slice(0, 600) });
   }
   return out;
+}
+
+// Igangværende husanalyser (pr. adresse) – så et kort kan genoptages og appen ikke genindlæses midt i en analyse
+const caseRuns = new Map(), caseKey = (c) => String(c?.adresse || "").toLowerCase();
+function trackCase(card, job) { const k = caseKey(card), p = job().finally(() => { if (caseRuns.get(k) === p) caseRuns.delete(k); }); caseRuns.set(k, p); return p; }
+
+/** Start et sagskort i samtalen: alt om adressen hentes, husets form findes selv, huset tegnes. */
+function startCaseCard(conv, ask) {
+  const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
+  conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
+  const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
+  const run = () => trackCase(bot.card, async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); });
+  bot.card._rerun = run; run();
 }
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
@@ -1096,6 +1118,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
   if (r.ok && r.openApp) openApp(r.openApp);
+  if (r.ok && r.startCase && conv) startCaseCard(conv, r.startCase);
   if (actions[j].tool === "page_create") { if (r.ok && r.pageId) openStudio(r.pageId, { fresh: true }); else endStream(false); }
 }
 
@@ -1203,8 +1226,15 @@ function bubble(m, i, conv) {
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());
-    if (m.card.status === "run" && !m.card._rerun) { m.card.status = "err"; m.card.err = "Afbrudt – prøv igen"; cc.paint(); }
-    if (!m.card._rerun) m.card._rerun = async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); };
+    // Kortet blev afbrudt (appen genindlæste/opdaterede, eller samtalen blev synkroniseret) → fortsæt selv i stedet for at give op
+    const lost = m.card.status === "run" && !m.card._rerun;
+    if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); });
+    if (lost) {
+      const going = caseRuns.get(caseKey(m.card));
+      if (going) going.then(() => { const d = state.settings.ejendom?.last; if (m.card.status === "run" && d) { m.card.status = "done"; m.card.steps = 7; m.card.adresse = d.adresse?.adresse || m.card.adresse; save("conversations"); cc.paint(); } });
+      else if ((m.card.resumes || 0) < 3) { m.card.resumes = (m.card.resumes || 0) + 1; m.card._rerun(); }
+      else { m.card.status = "err"; m.card.err = "Blev afbrudt flere gange – tryk Prøv igen"; cc.paint(); }
+    }
   }
   if (m.content && !live && !(m === conv.messages.at(-1) && sending)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el, conv); });
   el.addEventListener("click", (e) => {
@@ -1684,6 +1714,9 @@ document.addEventListener("click", (e) => {
 
 (async function boot() {
   import("./docs-ui.js").then((D) => D.initDocs()).catch(() => {});      // dokument-kort i chatten + preview-lag
+  // Kursalarmer tjekkes, når appen åbnes (højst hver halve time) – der er ingen baggrundstjeneste, så det sker kun, mens Jarvis er åben
+  setTimeout(() => { if (!isConnected() || !state.settings.trader?.alerts?.some((x) => !x.ramt)) return;
+    import("./trader.js").then((T) => T.autoCheckAlerts({ get: (path) => srvApi(path) })).then((hits) => { if (hits?.length) toast(`Kursalarm: ${hits.map((h) => `${h.navn} er ${h.retning} ${h.graense}`).join(" · ")}`); }).catch(() => {}); }, 6000);
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
   try {
@@ -1698,7 +1731,9 @@ document.addEventListener("click", (e) => {
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
-        reloaded = true; location.reload();
+        reloaded = true;
+        // Genindlæs ikke midt i et svar eller en husanalyse – vent til Jarvis er færdig
+        const go2 = () => (liveBot || caseRuns.size ? setTimeout(go2, 1500) : location.reload()); go2();
       });
     }
   } catch {}

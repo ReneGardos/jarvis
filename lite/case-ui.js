@@ -3,6 +3,7 @@
 import { esc, generate, aiReady, save, state, toast } from "./core.js";
 import { api } from "./account.js";
 import { traceFromAerial } from "./aerial.js";
+import { autoHouseSmart, checkOf } from "./house-auto.js";
 import { measureDossier } from "./aerial-measure.js";
 import { houseFromDossier, addExtension } from "./ejendom.js";
 import { thumbSVG } from "./cad-projects.js";
@@ -80,9 +81,12 @@ export async function autoArchive(d, api, { onProgress = () => {} } = {}) {
  */
 export async function plansFromListings(d, apiFn, { onProgress = () => {} } = {}) {
   const adr = d?.adresse?.adresse; if (!adr) throw new Error("Mangler adressen");
-  if (!aiReady()) throw new Error("AI'en er ikke klar – vælg Server under Indstillinger");
-  onProgress("Leder efter plantegning i salgsannoncer …");
+  onProgress("Leder efter salgsopstilling og plantegning …");
   const r = await apiFn(`/api/property/plantegninger?adresse=${encodeURIComponent(adr)}`);
+  // Salgsopstillingens tal og dokumenter gemmes altid – de bruges til krydstjek mod BBR, kort og luftfoto
+  if (r.fakta && Object.keys(r.fakta).length) d.salgFakta = r.fakta;
+  if (r.dokumenter?.length) d.salgDok = r.dokumenter; if (r.kilder?.length) d.salgKilder = r.kilder;
+  if (!aiReady()) throw new Error("AI'en er ikke klar til at aflæse plantegningen – vælg Server under Indstillinger");
   let urls = r.plantegninger || [];
   if (!urls.length && (r.andre || []).length) {
     onProgress(`Gennemgår ${r.andre.length} annoncebilleder for en plantegning …`);
@@ -258,20 +262,70 @@ const ADDR = /([A-ZÆØÅ][\wæøåéü.'-]+(?:\s+[A-ZÆØÅa-zæøåéü][\wæ�
 const ADDR2 = /([A-ZÆØÅ][\wæøåéü.'-]+(?:\s+(?:[A-ZÆØÅ][\wæøåéü.'-]+|vej|gade|allé|alle|plads|stræde|park|vænge|have|torv)){0,3}\s+\d{1,4}[A-Za-z]?)(?:\s*,\s*|\s+i\s+)([A-ZÆØÅa-zæøå][\wæøå-]{2,}(?:\s+[A-ZÆØÅ][\wæøå-]+)?)/;
 const CASE_WORDS = /\b(byggesag|plantegninger|tegninger|tegning|byg(?:ge)?\s+(?:hele\s+)?huset|huset|hus|sag|sagsmappe|mappe|projekt|ansøgning|byggetilladelse|tilbud|tilbygning|tegn(?:ing)?\s+huset|hent\s+(?:alt|tegninger|info)|find\s+alt|ejendom|plantegning|kloak)/i;
 
+// Ord der aldrig er en del af et vejnavn eller bynavn ("tegn huset på …", "plantegning af …")
+const STOP = new Set("af på over for til ved i fra med og eller en et den det de der som kan du jeg vi mit min vores dit din huset hus husets tegn tegne lav lave find finde hent hente vis se byg bygge plantegning plantegninger tegning tegninger byggesag sag adresse adressen nr nummer the at om på mod nord syd øst vest bolig villa ejendom ejendommen kloak kloakken tilbygning projekt tilbud ansøgning gerne venligst please hvad hvor hvordan er har skal vil".split(" "));
+const UNIT = /^\s*(?:m2|m²|m\b|cm|mm|kvm|kr|år|%|stk|gange|timer|min|dage|kl|etager?|værelser?|soveværelser?|bad)/i;
+const STREETISH = /(?:vej|gade|allé|alle|plads|stræde|park|vænge|have|torv|vang|toft|bakke|bakken|høj|skov|lund|mark|eng|holm|boulevard|parken|haven|vej[a-z]?)$/i;
+const cap = (w) => w.replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+/** Find en dansk adresse i fri tekst – også små bogstaver og uden komma: "danmarksgade 31 ikast". Ren funktion. */
+export function findAddress(text) {
+  const t = String(text || "");
+  const re = /(\d{1,4})([a-zA-Z])?(?![\d.,]\d)/g; let m;
+  while ((m = re.exec(t))) {
+    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length);
+    if (UNIT.test(after) || /[:/]\s*$|kl\.?\s*$/i.test(before)) continue;
+    const words = before.trimEnd().split(/\s+/), st = [];
+    for (let i = words.length - 1; i >= 0 && st.length < 4; i--) {
+      const w = words[i].replace(/^[("'«]+/, ""), lw = w.toLowerCase().replace(/[.,]+$/, "");
+      if (!w || /[.,!?;:]$/.test(w) && st.length) break;
+      if (!/^\p{L}[\p{L}.'-]*$/u.test(w) || STOP.has(lw)) break;
+      if (st.length && !/^\p{Lu}/u.test(w)) break; // flere ord i vejnavnet skal være med stort ("Ny Østergade")
+      st.unshift(w);
+    }
+    if (!st.length || st.join("").length < 4) continue;
+    const street = cap(st.join(" ")) + " " + m[1] + (m[2] || "").toUpperCase();
+    const rest = /^\s*,?\s*(?:(\d{4})\s*)?,?\s*(?:i\s+)?(\p{L}[\p{L}-]{2,}(?:\s+(?:\p{Lu}{1,2}|Strand|By|Sogn)(?=[\s,.!?]|$))?)?/u.exec(after) || [];
+    let city = rest[2]; if (city && STOP.has(city.toLowerCase().split(" ")[0])) city = null;
+    if (!city && !rest[1] && !STREETISH.test(st[st.length - 1])) continue;
+    return [street, rest[1] && rest[1], city && cap(city)].filter(Boolean).join(rest[1] ? " " : ", ").replace(/(\d) (\d{4})/, "$1, $2");
+  }
+  return null;
+}
+
 /** Er beskeden en adresse + et ønske om en sag? → { adresse, purpose, annex } eller null. Ren funktion. */
 export function detectCaseIntent(text) {
   const t = String(text || "").trim(); if (t.length > 400) return null;
   let a = ADDR.exec(t);
-  if (!a) {
-    const b = ADDR2.exec(t); if (!b || !CASE_WORDS.test(t)) return null;
-    const by = b[2].replace(/^./, (c) => c.toUpperCase()), gade = b[1].replace(/^./, (c) => c.toUpperCase());
-    if (/^(?:og|at|det|der|en|et|for|med|til)$/i.test(b[2])) return null;
-    a = [b[0], `${gade}, ${by}`];
-  } else if (!CASE_WORDS.test(t) && t.replace(a[0], "").trim().length > 25) return null;
+  if (a) { // fjern indledende ord som "Tegn huset på"
+    const ws = a[1].split(" "); let k = 0; while (k < ws.length - 2 && (STOP.has(ws[k].toLowerCase()) || (k + 1 < ws.length && STOP.has(ws[k + 1].toLowerCase())))) k++;
+    a = [a[0], ws.slice(k).join(" ")];
+    if (!CASE_WORDS.test(t) && t.replace(a[0], "").trim().length > 25) return null;
+  } else {
+    const b = ADDR2.exec(t), f = findAddress(t);
+    if (!CASE_WORDS.test(t) && !(f && t.trim().length - f.length < 12)) return null;
+    if (b && !/^(?:og|at|det|der|en|et|for|med|til)$/i.test(b[2])) a = [b[0], `${b[1].replace(/^./, (c) => c.toUpperCase())}, ${b[2].replace(/^./, (c) => c.toUpperCase())}`];
+    else if (f) a = [f, f]; else return null;
+  }
   const purpose = /ansøg|byggetilladelse|kommunen|godkend/i.test(t) ? "ansoegning" : /tilbud|pris\s+på|kunde/i.test(t) ? "tilbud" : "projekt";
   const m2 = /tilbygning[^.\d]{0,40}?(\d{1,3})\s*(?:m2|m²|kvm)/i.exec(t) || /(\d{1,3})\s*(?:m2|m²|kvm)[^.]{0,30}tilbygning/i.exec(t);
   const side = /\bsyd/i.test(t) ? "S" : /\bnord/i.test(t) ? "N" : /\bøst/i.test(t) ? "E" : /\bvest/i.test(t) ? "W" : null;
   return { adresse: a[1].replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ").trim(), purpose, annex: /tilbygning|byg(ge)?\s+til/i.test(t) ? { m2: m2 ? +m2[1] : 20, side } : null };
+}
+
+/** Vil brugeren have huset tegnet (uden at skrive adressen igen)? Ren funktion. */
+export function wantsHouseDrawing(text) {
+  const t = String(text || "");
+  return t.length < 300 && /plantegning|tegn(?:e|ing)?\s+(?:af\s+)?(?:huset|hele huset|det)|byg(?:ge)?\s+(?:hele\s+)?huset|3d|snit|kloak(?:tegning)?|mål(?:ene|\s+på)\s+huset|husets\s+(?:mål|form)/i.test(t) && !/\?\s*$/.test(t.replace(/(?:kan|vil) du\b[^?]*\?\s*$/i, ""));
+}
+/** Seneste adresse i samtalen (nyeste først). Ren funktion. */
+export function lastAddress(texts = []) {
+  for (const x of [...texts].reverse()) { const r = detectCaseIntent(String(x || "") + " plantegning"); if (r?.adresse) return r.adresse; }
+  return null;
+}
+/** Har AI'en svaret, at den ikke kan måle/tegne huset og bedt brugeren om mål? Ren funktion. */
+export function refusesHouseDrawing(reply) {
+  const t = String(reply || "").replace(/[*_`]/g, "");
+  return /google\s*earth/i.test(t) || /(?:kan\s+(?:desværre\s+)?ikke|ingen\s+automatisk\s+metode|kender\s+ikke\s+husets)[^.]{0,120}(?:måle|mål|plantegning|tegne)/i.test(t) || /send\s+mig\s+(?:tallene|målene|bredde)/i.test(t);
 }
 
 /** Tilbygning i chatten: "tilbygning på 25 m² mod syd". Ren funktion (bygger på addExtension). */
@@ -295,13 +349,15 @@ export function caseCardHTML(card) {
       <small>${esc([d?.adresse?.kommune && d.adresse.kommune + " Kommune", d?.matrikel?.matrikelnr && "matr. " + d.matrikel.matrikelnr, d?.bygninger?.[0]?.opfoert && "opført " + d.bygninger[0].opfoert].filter(Boolean).join(" · "))}</small></div></div>
     ${f ? `<div class="cc-kpis"><div><span>Bebygget</span><b>${dk(f.bebygget_efter)} m²</b></div><div><span>Grund</span><b>${f.grund ? dk(f.grund, 0) + " m²" : "–"}</b></div><div><span>Byggeret ledig</span><b>${f.rest_m2 != null ? dk(f.rest_m2, 0) + " m²" : "–"}</b></div>${m?.annex ? `<div><span>Tilbygning</span><b>${dk(f.tilbygning)} m² · ${kr(f.guide.inklMoms)}</b></div>` : `<div><span>Skel</span><b>${f.skel_m != null ? dk(f.skel_m) + " m" : "–"}</b></div>`}</div>` : ""}
     ${flags.length ? `<ul class="cc-flags">${flags.map((x) => `<li class="${x.type}">${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
-    <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
+    <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], kort_: null, manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
+      if (card.omridsGrund && om[0] !== "warn") om[1] = card.omridsGrund;
       const kl = m?.site?.kloak, tm = state.settings.ejendom?.last?.tagMaal?.tag?.[0], TY = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" };
       const roofChip = tm && m?.roof ? `<span class="${tm.conf >= 0.6 ? "ok" : "warn"}">📐 Tag målt: ${TY[m.roof.type] || m.roof.type}, rygning ${m.roof.ridgeAxis === "x" ? "langs" : "på tværs"} (${Math.round(tm.conf * 100)} %)</span>` : "";
       const dele = (m?.site?.udhuse || []).length ? `<span class="ok">🏚 ${m.site.udhuse.map((u) => esc(u.type)).join(", ")}</span>` : "";
+      const tjekChip = card.tjek?.tillid != null ? `<span class="${card.tjek.tillid >= 60 ? "ok" : "warn"}" title="${esc((card.tjek.noter || []).join(" · "))}">🔎 ${esc(card.tjek.tekst)}${card.tjek.noter?.[0] ? " – " + esc(card.tjek.noter[0]) : ""}</span>` : "";
       const planChip = card.planKilde === "salg" ? `<span class="ok">📐 Rum og vægge fra plantegningen i salgsannoncen</span>` : card.planErr ? `<span class="warn" title="${esc(card.planErr)}">📐 Ingen plantegning i salgsannoncer – rummene er et gæt</span>` : "";
-      const usik = state.settings.ejendom?.last?.adresse?.praecis === false ? `<span class="warn">📍 Husnummeret blev ikke fundet præcist – åbn Ejendomsmappen og tryk "👆 Tryk på huset"</span>` : "";
-      return usik + planChip + roofChip + dele + `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
+      const usik = "";
+      return usik + tjekChip + planChip + roofChip + dele + `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
     ${card.arkiv ? `<div class="cc-arkiv${card.arkiv.run ? " run" : card.arkiv.fejl ? " err" : " ok"}"><span>${card.arkiv.run ? "⏳" : card.arkiv.fejl ? "ℹ️" : "📄"}</span><span>${esc(card.arkiv.tekst)}${card.arkiv.live ? ` <a href="${esc(card.arkiv.live)}" target="_blank" rel="noopener">Se skycomputeren ↗</a>` : ""}</span></div>` : ""}
     <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
     <div class="cc-folder"><span>Sagsmappe:</span>${Object.entries(PURPOSES).map(([k, p]) => `<button type="button" class="cc-chip${k === card.purpose ? " on" : ""}" data-ccp="${k}">${esc(p.kort)}</button>`).join("")}<button class="btn sm" type="button" data-cc="zip">⬇ ZIP</button></div>
@@ -347,12 +403,15 @@ export async function runCase(card, api, { onStep } = {}) {
     const st = (state.settings.ejendom ||= {});
     st.adresse = d.adresse?.adresse || card.adresse; st.last = d; st.hist = [st.adresse, ...(st.hist || []).filter((x) => x.toLowerCase() !== st.adresse.toLowerCase())].slice(0, 6);
     // Intet bygningsomrids på kortet → AI'en tegner det ud fra luftfotoet (vision-model)
-    if (!d.fodaftryk?.hus && !(d.omrids_manuelt?.length >= 3) && d.adresse?.x) {
-      card.stepText = "Måler husets form på luftfotoet …"; onStep?.();
-      try { await traceFromAerial(d, { api, generate, aiOk: aiReady() }); card.omrids = d.omrids_kilde === "Luftfoto (målt)" ? "luftfoto" : "AI-luftfoto"; }
+    // Husets form: Jarvis vælger selv mellem kortets omrids og en måling af taget på luftfotoet (tjekket mod BBR)
+    card.stepText = "Finder husets form på luftfotoet …"; onStep?.();
+    const av = await autoHouseSmart(d, { api });
+    if (av.valgt) card.omrids = av.valgt;
+    else if (aiReady() && d._air?.bbox) {
+      try { await traceFromAerial(d, { api, generate, aiOk: true }); card.omrids = d.omrids_kilde === "Luftfoto (målt)" ? "luftfoto" : "AI-luftfoto"; }
       catch (e) { card.omrids = "gæt"; card.omridsErr = e.message; }
-      card.stepText = null;
-    } else card.omrids = d.omrids_manuelt?.length >= 3 ? (d.omrids_kilde || "manuelt") : d.fodaftryk?.hus ? "kort" : "gæt";
+    } else { card.omrids = "gæt"; card.omridsErr = av.grund; }
+    card.omridsGrund = av.grund; card.stepText = null;
     // Mål taget (rygningens retning) og bygningerne på luftfotoet
     if (d.adresse?.x && !d.tagMaal) {
       card.stepText = "Måler taget og bygningerne på luftfotoet …"; onStep?.();
@@ -361,14 +420,16 @@ export async function runCase(card, api, { onStep } = {}) {
     }
     let { model } = houseFromDossier(d);
     // Plantegning fra salgsannoncer: rummene og væggene som de er (skaleres til husets omrids)
-    if (aiReady() && !card.noListing) {
+    if (!card.noListing) {
       try {
         const lp = await plansFromListings(d, api, { onProgress: (t) => { card.stepText = t; onStep?.(); } });
+        const rm = (lp.plan?.rooms || []).filter((x) => x.area || x.m2); if (rm.length) d.planFakta = { vaerelser: rm.filter((x) => /stue|værelse|kammer|sove/i.test(x.name || x.navn || "")).length || null, areal: Math.round(rm.reduce((q, x) => q + (+x.area || +x.m2 || 0), 0)) || null };
         model = mergePlan(model, lp.plan); card.planKilde = "salg";
         ARCHIVE.addr = d.adresse?.adresse; ARCHIVE.pages = [...(ARCHIVE.pages || []), { url: lp.url, w: 1440, h: 960, page: 1, of: 1, file: "Salgsannonce", type: "plantegning" }];
       } catch (e) { card.planKilde = null; card.planErr = e.message; }
       card.stepText = null;
     }
+    try { const cc = checkOf(d); card.tjek = { tekst: cc.tekst, tillid: cc.tillid, noter: cc.noter.slice(0, 3) }; st.last = d; } catch {}
     if (card.annex) model = annexFromIntent(model, card.annex).model;
     state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.casePurpose = card.purpose; save("settings");
     card.adresse = st.adresse; card.status = "done"; card.steps = 7; onStep?.();

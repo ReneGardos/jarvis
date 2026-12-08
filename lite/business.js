@@ -292,6 +292,7 @@ function quotesView(body) {
   $("#qTitel").oninput = (e) => qdraft.titel = e.target.value;
   $("#qSave").onclick = () => { try { const x = F.addQuote(b, qdraft); persist(); qdraft = { kunde: "", titel: "", linjer: [{ tekst: "", antal: 1, pris: 0 }] }; re(); toast(`Tilbud ${x.nr} gemt`); } catch (e) { toast(e.message); } };
   $$("[data-qs]", body).forEach((x) => x.onclick = () => { const t = b.quotes.find((y) => y.id === x.dataset.qs); t.status = F.QUOTE_STATUS[(F.QUOTE_STATUS.indexOf(t.status) + 1) % F.QUOTE_STATUS.length]; persist(); quotesView(body); });
+  import("./widget-ui.js").then((W) => { const q = $("#qStats", body); if (q) W.liven(q); }).catch(() => {});   // tallene i konverteringskortet tæller op
   $$("[data-qhide]", body).forEach((x) => x.onclick = () => { const t = b.quotes.find((y) => y.id === x.dataset.qhide); t.skjulTal = !t.skjulTal; persist(); toast(t.skjulTal ? "Kunden ser kun linjerne og den samlede pris" : "Kunden ser antal og priser igen"); quotesView(body); });
   $$("[data-qdl]", body).forEach((x) => x.onclick = () => downloadPdf(b.quotes.find((y) => y.id === x.dataset.qdl), "tilbud"));
   $$("[data-qinv]", body).forEach((x) => x.onclick = () => { try { const inv = F.quoteToInvoice(b, x.dataset.qinv); persist(); toast(`Faktura ${inv.nr} er lavet som kladde`); quotesView(body); } catch (e) { toast(e.message); } });
