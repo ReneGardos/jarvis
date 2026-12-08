@@ -32,7 +32,7 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
-import { CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -63,6 +63,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
+import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCard } from "./train-run.js";
 import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
@@ -666,7 +667,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const artCtx = small ? "" : latestArtifactCtx(history, text, { force: art });
   // Analyse-værktøj: modellen må skrive ```js-kør, som køres i en sandkasse – resultatet sendes tilbage, før det endelige svar
   const anal = !small && !voice && state.settings.analysis !== false && wantsAnalysis(text, docs);
-  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const max_tokens = Math.max(helpIntent ? 2400 : 0, art ? 4096 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
@@ -707,9 +708,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
   }
   finishBot(bot, err);
+  if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
   if (!bot.error && !voice && refusesHouseDrawing(bot.content)) {
     const adr = detectCaseIntent(text)?.adresse || conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+    trainNote({ g: "hus", f: "afslag", sig: "refuse", q: text, a: bot.content });
     if (adr) { bot.content = `Jeg henter selv alt om **${adr}** – husets form fra kort og luftfoto, BBR og plantegning fra salgsannoncer – og tegner huset herunder.`; liveBot = null; save("conversations"); startCaseCard(conv, { adresse: adr }); return bot.content; }
   }
   if (!bot.error && bot.content) {
@@ -841,8 +844,23 @@ function renderChat() {
   // ---- Rulning: følg kun med, når man allerede er nede i bunden (så man kan læse i ro under streaming) ----
   let stick = true;
   const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 160;
-  const toBottom = (force) => { if (force || stick) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: force === "smooth" ? "smooth" : "auto" }); };
-  const onScroll = () => { if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll); stick = atBottom(); $("#toBottom")?.classList.toggle("hidden", stick || !conv.messages.length); };
+  const toBottom = (force) => {
+    if (!(force || stick)) return;
+    const se = document.scrollingElement || document.documentElement;
+    if (force === "smooth") return window.scrollTo({ top: se.scrollHeight, behavior: "smooth" });
+    se.scrollTop = se.scrollHeight; window.scrollTo(0, se.scrollHeight);       // begge dele – iPhone bruger ikke altid samme rulle-element
+  };
+  // De første sekunder efter du åbner en samtale holder vi fast i bunden, uanset hvad layoutet gør (billeder, skrift,
+  // sideskift-animation, tastatur) – indtil du selv rører skærmen. Så åbner en tidligere samtale altid ved sidste svar.
+  let opening = true, touched = false;
+  const userMoved = () => { touched = true; };
+  ["touchstart", "wheel", "keydown", "mousedown"].forEach((ev) => addEventListener(ev, userMoved, { passive: true, once: true }));
+  setTimeout(() => { opening = false; }, 2500);
+  const onScroll = () => {
+    if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll);
+    stick = opening && !touched ? true : atBottom();
+    $("#toBottom")?.classList.toggle("hidden", atBottom() || !conv.messages.length);
+  };
   addEventListener("scroll", onScroll, { passive: true });
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
@@ -1202,6 +1220,7 @@ function renderChat() {
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (act === "retry" || act === "regen") {
       const prev = conv.messages[i - 1]; if (prev?.role !== "user") return;
+      if (act === "regen") trainNote({ g: m.card ? "hus" : "chat", f: "svar", sig: "regen", q: prev.content, a: m.content });
       // "Nyt svar" gemmer det gamle svar som en version (‹ 1/2 ›) – som hos Claude. "Prøv igen" efter en fejl gør ikke.
       const prior = act === "regen" ? priorVersions(m) : (m?.versions?.length ? priorVersions(m).filter((v) => !v.error) : []);
       conv.messages.splice(i - 1, 2); save("conversations"); draw();
@@ -1217,6 +1236,8 @@ function renderChat() {
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
+  document.fonts?.ready?.then(() => { if (stick && document.body.contains(chat)) toBottom(true); });
+  [1500, 2400].forEach((ms) => setTimeout(() => { if (stick && !touched && document.body.contains(chat)) toBottom(true); }, ms));
   requestAnimationFrame(() => { if (stick) toBottom(true); });
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
   // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),
@@ -1247,6 +1268,7 @@ document.addEventListener("click", (e) => {
 const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
 const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate, see: seeCamera,
+  places: (branche, omraade) => import("./osm.js").then((O) => O.findPlaces(branche, omraade)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
@@ -1276,14 +1298,15 @@ function startCaseCard(conv, ask) {
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
   conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
   const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
-  const run = () => trackCase(bot.card, async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); });
+  const run = () => trackCase(bot.card, async () => { const t0 = Date.now(); try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {}
+    trainNote({ g: "hus", f: "sagskort", ok: bot.card.status === "done" && bot.card.omrids !== "gæt", ms: Date.now() - t0, err: bot.card.err || (bot.card.omrids === "gæt" ? "Husets form blev et gæt: " + (bot.card.omridsErr || "") : ""), q: bot.card.adresse }); save("conversations"); draw(); toBottom(true); });
   bot.card._rerun = run; run();
 }
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
-  let r;
+  let r; const t0 = Date.now();
   const msgs = conv?.messages || [], at = msgs.indexOf(m);
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
@@ -1292,6 +1315,7 @@ async function runCtl(m, j, actions, el, conv = null) {
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
+  trainNote({ g: groupOfTool(actions[j].tool), f: actions[j].tool, ok: !!r?.ok, ms: Date.now() - t0, err: r?.ok ? "" : r?.text, q: r?.ok ? "" : userText });
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
   m.ctl[j] = keep; save("conversations");
   const card = el.querySelector(`[data-ctl="${j}"]`);
@@ -1414,6 +1438,7 @@ function bubble(m, i, conv) {
     slot.addEventListener("case-repaint", () => cc.paint());
     // Kortet blev afbrudt (appen genindlæste/opdaterede, eller samtalen blev synkroniseret) → fortsæt selv i stedet for at give op
     const lost = m.card.status === "run" && !m.card._rerun;
+    if (m.card.bg && !m.card._rerun) m.card.bg = null; // baggrundsarbejdet blev afbrudt af en genindlæsning
     if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); });
     if (lost) {
       const going = caseRuns.get(caseKey(m.card));
@@ -1449,6 +1474,7 @@ function bubble(m, i, conv) {
       m.rating = 1; save("conversations");
       const q = conv.messages[i - 1]?.content || "";
       state.feedback.push({ id: uid(), q, a: m.content, rating: 1, agent: m.agent, ts: Date.now() }); save("feedback");
+      trainNote({ g: "chat", f: "svar", ok: true, sig: "good" });
       good.classList.add("on"); toast("Tak – gemt som godt eksempel til træning");
     }
     const cp = e.target.closest("[data-copy]");
@@ -1468,6 +1494,7 @@ function correct(conv, i) {
   state.knowledge.unshift({ id: uid(), kind: "correction", title: "Rettelse: " + q.slice(0, 90), category: "Mine rettelser",
     text: `Spørgsmål: ${q}\nKorrekt svar: ${fixed.trim()}`, source: "Din rettelse", createdAt: Date.now() });
   state.feedback.push({ id: uid(), q, a: conv.messages[i].content, correction: fixed.trim(), rating: -1, agent: conv.messages[i].agent, ts: Date.now() });
+  trainNote({ g: "chat", f: "svar", sig: "fix", q, a: fixed.trim() });
   save("knowledge"); save("feedback");
   toast("✅ Lært! Rettelsen er gemt i din vidensbase");
 }
@@ -1710,6 +1737,7 @@ async function renderMore() {
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
     <div id="ownAiSlot"></div>
+    <div id="trainSlot"></div>
     ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
@@ -1818,6 +1846,7 @@ async function renderMore() {
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
   import("./connections-ui.js").then((C) => { const slot = $("#connSlot"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML() + C.versionHTML(); C.wireConnections(slot, { go }); C.wireVersion(slot); }).catch((e) => console.warn("forbindelser:", e));
+  try { const ts = $("#trainSlot"); if (ts) wireTrainCard(ts); } catch (e) { console.warn("træning:", e); }
   import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
@@ -1937,6 +1966,7 @@ document.addEventListener("click", (e) => {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }

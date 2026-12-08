@@ -1,5 +1,130 @@
 # Changelog
 
+## Alt kan findes (app v198) – 8. december 2026
+
+- **Rettet: blanke sider efter Bolig.** Havde man åbnet Bolig & marked (fanen Kort), blev indholdet på alle andre sider skjult, indtil appen blev genstartet. Sidens fane-valg ryddes nu ved hvert sideskift.
+- **Flettet ind (lå færdige på grene, men var aldrig kommet i appen):** Jobsøgning (#114), artefakter/analyse-værktøj/selv-søgning/svarversioner (#124), Intelligence Center (#83, migration omdøbt til 0015), redigér dokumenter + video + hjemmet (#84), siden Billeder (#19).
+- **Ny menu-opdeling:** Dig (Status, Indbakke, Mail, Svar, Opgaver, Regninger, Møde, Jobsøgning) · Virksomhed · Byggeri og bolig · Beregnere · Hjælp og tjek · Salg og marked · Rengøring · Skab og undersøg · Jarvis og agenter · Indstillinger og konto (Indstillinger, Forbindelser, Bank/kalender, Konto, Brugere samlet).
+- **Nye menupunkter** til det, der kun kunne nås ved at skrive det rigtige: Lav et dokument, Forretningsplan, Byggesag, Slå op i loven, Gennemgå aftale, Klage eller brev, Mine sager, Aktier og krypto, Skycomputer, Hjemmet.
+- **+-menuen i chatten:** Indbakke, Min dag, Aktier og krypto, Kursalarmer, Animation, Mine sager, gruppen Job og ansøgninger, Byg en side live, Billeder, gruppen Research, Skycomputer, Hjemmet, Forbindelser.
+- **Indstillinger:** genveje øverst (Forbindelser, Konto og nøgler, Brugere, Bank og kalender + hop til afsnit) og nyt afsnit Chatten med kontakter til selv-søgning, analyse-værktøj og grundig tænkning (kunne før kun ændres i koden).
+- **Forbindelser:** "Flere forbindelser" peger videre til bank/kalender, nøgler, egen AI-server og Jarvis til Mac.
+- Rettet: en video i chatten blev sendt gennem billedhjælpen ("hvad er det her?"); "Gennemgå denne aftale" gav ikke kontrakt-værktøjet.
+- Tests: `tests/findalt.test.js` (hver genvej giver chatten det rigtige værktøj) og browsertesten `tests/findalt_ui.py` (alle 76 menupunkter åbner og viser synligt indhold).
+
+## Hologram Pro + bevisbillede af husmålingen (app v197)
+
+- **Hele vejen rundt:** hologrammet kan nu drejes frit – også helt oppefra og nedefra. Nyt panel "Vinkel" med Skråt, Oppefra, Forfra, Bagfra, Venstre, Højre, Nedefra, Tæt på, en 360°-tur, auto-drej til/fra og "Gem billede".
+- **Bedre adskillelse:** skyder for hvor meget huset skilles ad, og tre måder: Lodret (tag op, fundament ned), Vægge ud (hver væg trækkes ud for sig med sine vinduer og døre) og Alt. Skilte viser Tag, Vægge og Fundament.
+- **Lag:** tænd og sluk Fundament, Vægge, Tag, Vinduer og døre, Rumnavne, Mål, Tilbygning, Kloak, Spejling, Gulvgitter, Lyseffekter og Skilte. Genveje: Alt, Råhus og Ren. Skyder for gennemsigtighed.
+- **Snit i tre retninger:** på langs, på tværs og i højden (se ned i huset som en plantegning).
+- **Sagskortet viser, hvordan Jarvis så huset:** luftfotoet med det brugte omrids (grønt, med mål på siderne), kortets bygning (blå) og adressepunktet (rødt).
+
+
+## Tale 7.3: Jarvis hører hele sætningen (app v195)
+
+- **Fejlen:** før lyden blev sendt til talegenkendelsen, blev "stilhed" skåret af – men stilhed var målt som "under 8 % af det højeste punkt". Var ét ord (eller et smæld mod telefonen) meget højere end resten, blev resten af sætningen skåret væk. Talegenkendelsen fik en stump på 1–2 sekunder og gættede sig til resten. Fejlrapporterne fra telefonen viste netop det: 5 sek. optaget, 2 sek. sendt, 58 tegn skrevet.
+- **Nu:** stilhed måles ud fra baggrundsstøjen i optagelsen, og der skrues op efter det normale tale-niveau – ikke efter ét højt punkt. Høje ord dæmpes blødt i stedet for at blive klippet.
+- **Renere lyd:** nedsamplingen til 16 kHz har fået et rigtigt filter, så s, f og t ikke flyder sammen (virker også ved 44,1 kHz).
+- **Server (`api/stt.js`, skal udgives på Vercel):** er udskriften usikker, eller står der mere tekst, end man kan nå at sige på den tid, høres lyden én gang til uden ordlisten, og den bedste udskrift beholdes. Er begge umulige, beder Jarvis dig gentage i stedet for at skrive noget forkert.
+- Fejlrapporten viser nu, hvor meget lyd der blev optaget, og hvor meget der blev sendt.
+
+## Kursalarmer i baggrunden og agenter på din egen AI-server (app v194)
+
+- **Kursalarmer, også når appen er lukket:** dine alarmer synkroniseres, og serveren sender en besked, når dagens lukkekurs rammer grænsen (kræver, at du er logget ind og har sagt ja til notifikationer). Én besked pr. alarm.
+- **Agenterne kan bruge din egen AI-server:** Indstillinger → Egen AI-server → "Brug også til agenterne". Nøglen gemmes krypteret på Jarvis-serveren, og modellen koster 0 kr. i regnskabet. Kan slås fra igen.
+
+## Forsiden virker på telefonen: hold, træk og rul (app v193)
+
+- **Rul i redigering:** Mens forsiden redigeres, kan du rulle med fingeren igen. Før var alle kort låst for berøring, så du ikke kunne nå "Færdig" på telefonen. Kun titellinjen og håndtaget i hjørnet tager fat i kortet.
+- **Kortet følger fingeren på iPhone:** Når kortet løftes, tegner forsiden sig selv om. Safari sendte fingerens bevægelser til det gamle kort, som ikke længere var på skærmen. Nu sendes de videre, og siden ruller, så kortet bliver under fingeren.
+- **Ingen tekstmarkering eller iOS-menu,** når man holder på et kort. Felter som noter kan stadig markeres.
+- **Hold igen i redigering:** Du kan også holde på et kort, mens du allerede redigerer, og flytte det.
+- **Huller mellem kortene:** Slipper du kortet i et hul, flyttes det til det nærmeste kort. Hold-tiden er sat ned til 0,45 sek.
+## Selvtræning i baggrunden (app v192)
+
+- **Karakterbog for hele appen:** hvert værktøj, chatsvar, sagskort og husmåling noteres som lykkedes/fejlede – sammen med "nyt svar", dine rettelser og 👍. Se den under Indstillinger → 🧠 Selvtræning.
+- **Lærer regler af fejl:** når et område har 3+ nye fejl, finder AI'en mønsteret og skriver højst 3 korte regler, som Jarvis får med næste gang. Regler om adgangskoder, betaling, sikkerhed og godkendelser kan ikke læres.
+- **Selvkontrol:** efter 12 nye hændelser måles, om området klarer sig bedre. Regler, der gør det værre, fjernes automatisk. Du kan selv slette en regel.
+- **Øver husmåling:** måler i baggrunden de adresser, du har slået op, og lærer af dem, hvor to kilder er enige.
+- **Selvtest** en gang i døgnet. Træningen kører kun når appen er åben og ledig; kan slås fra.
+
+## Flere og bedre værktøjer (app v191)
+
+- **9 nye beregnere**, der regner eksakt: Beton (m³ og sække), Maling (liter og spande), Gulv og fliser, Træterrasse (brædder, strøer, skruer), Fald (‰, %, mm/m), Varmetab og besparelse ved efterisolering (kWh og kr.), Moms, Timepris og Lån og ydelse. Tag-beregneren er også kommet i menuerne.
+- **Jarvis kan selv bruge dem i chatten**: spørg fx "hvor meget beton til en plade på 6×4 m?" – Jarvis spørger om det, der mangler, og regner aldrig selv.
+- **Alle beregnere**-siden har formularer til de nye beregnere med resultat med det samme og "Gem i Viden".
+- **Mere-menuen** er ryddet op: Byggeri (tegning, bolig, ejendomme, 3D-print, viden), en samlet **Beregnere**-gruppe og en ny **Hjælp og tjek**-gruppe (juridisk hjælp, svindeltjek, firmatjek).
+- **+ i chatten** har fået de nyere funktioner med: Bolig og ejendomme (mine ejendomme, tilføj ejendom, tjek udgifter, hent byggesag), Jura og tjek (slå op i loven, gennemgå aftale, klagebrev, svindeltjek, firmatjek), Lav et dokument, 3D-print og Viden – samt alle nye beregnere.
+
+## Chatten: blødere tekst, renere svar og spørgsmål videre (app v160)
+
+- **Teksten toner blødt frem** ord for ord (som i ChatGPT og Claude) i stedet for at dukke op i hak. Tabeller bygges op én række ad gangen.
+- **Rettet:** Når serveren var hurtig, kunne hele svaret komme på én gang – nu vises det altid i roligt tempo.
+- **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
+- **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
+- **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
+
+
+
+## En tidligere samtale åbner ved sidste svar (app v190)
+
+- Når du åbner en samtale, du har været i før, står den nu ved det sidste svar – ikke på en blank side. Chatten holder fast i bunden de første sekunder, mens billeder, skrift og tastatur falder på plads (indtil du selv rører skærmen), og ruller på en måde, der også virker på iPhone.
+- Chatten toner blødt frem i stedet for at glide sidelæns ind (det fik skrivefeltet til at flytte sig midt i rulningen).
+- Browsertesten åbner nu en tidligere samtale fra listen og tjekker, at sidste svar står lige over skrivefeltet.
+
+## Jarvis' egne tjenester: firmasøger på åbne kortdata og mødebooking (app v189)
+
+- **Egen firmasøger (ingen konto, ingen betaling):** "find tømrere i Viborg" slår nu først op på åbne kortdata (OpenStreetMap) og får navn, telefon, mail, hjemmeside og adresse derfra – derefter CVR. Websøgning bruges kun som reserve. Kender ca. 40 brancher.
+- **Book møde:** "møde med Hansen Byg tirsdag kl. 10" sætter leadet til "Møde aftalt", laver en opgave og giver en kalenderfil (.ics) med påmindelse. Der sendes ingen invitation.
+- Firmaer, der ikke findes i CVR, markeres, så du selv tjekker reklamebeskyttelse, før du skriver.
+
+## Sagskortet bliver altid færdigt (app v188)
+
+- Huset tegnes og kortet er færdigt, så snart adresse, BBR og luftfoto-målingen er klar. Salgsopstilling, plantegning og arkiv hentes bagefter i baggrunden og forbedrer tegningen (kortet viser "⏳ … huset er allerede tegnet").
+- Tidsgrænser på hvert trin (server 60 s, måling 30 s, plantegning 90 s) – et langsomt trin springes over i stedet for at hænge.
+- Højst 8 annoncebilleder gennemgås for en plantegning.
+
+## Tryk på et kort → dets side; fjern kort med ét tryk (app v187)
+
+- **Tryk på et kort for at åbne det.** Har kortet sin egen side, kommer du dertil (Fakturaer → Firma, Indbakke → Mail, Agenter → Agenter …). Har kortet ingen side, laver Jarvis selv en **kortside** med:
+  - kortet i stort format, hentet på ny
+  - knapperne Redigér, ✨ Spørg Jarvis om det og Slet
+  - størrelsen på forsiden (halv/hel bredde eller kolonner)
+  - fakta om kortet (type, by/område, kilde, hvornår det blev hentet)
+  - lignende kort, der lægges på med ét tryk
+  Tilbage-knappen, telefonens tilbage-greb og Esc lukker siden. Under ⋯ kan du vælge "⤢ Vis stort" for at få kortsiden på alle kort.
+- **Fjern med ét tryk:** Hold fingeren på et kort, så viser alle kort et rødt − i hjørnet som på iPhone. Tryk på det, så glider kortet væk, og "Fortryd" står klar.
+- **Hurtig redigering:** Mens du redigerer, står "+ Tilføj" og "✓ Færdig" lige over menulinjen nederst, hvor tommelfingeren kan nå dem.
+- Ny fil `card-page.js`. 2 nye tests.
+
+## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v187)
+
+- **Én menu til forsiden:** ▦ i topbjælken og "+ Tilføj kort" åbner nu den samme menu med to faner.
+- **På forsiden:** Alle dine kort med ikon og en tænd/sluk-knap. Du kan flytte dem op og ned med ↑↓, og dine egne kort kan redigeres og slettes (med Fortryd). Tælleren viser fx 8/9 kort vist. I bunden finder du Redigér forsiden, Symmetrisk/Fri, Fold og Nulstil.
+- **Tilføj nyt:** Ikon på alle kort, og kortene er grupperet under overskrifter (Fra nettet, Dine projekter …). Kategorierne har tal (fx "Fra nettet 9"), og kort, du allerede har, er mærket "✓ På forsiden". Søgningen tåler store bogstaver og flere ord og finder også på kategori. "Tilpas først" er blevet en lille ✎.
+- **Forslag med live-tal** står i en vandret række på telefonen, som du kan stryge igennem.
+- **På telefonen:** Menuen er et bundark, der fylder skærmen og har et greb øverst. Søgefeltet og kategorierne står fast, mens listen ruller. Tastaturet springer ikke op af sig selv.
+- 2 nye tests.
+
+## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v187)
+
+- **Hold og træk i ét greb:** Hold fingeren (eller musen) på et kort i ½ sekund, så løftes det, og du trækker det direkte hen, hvor det skal stå – uden først at trykke Tilpas. Slipper du, står forsiden i redigering med ✓ Færdig.
+- **Fylder skærmen:** Kortene pakkes tæt som murværk (hvert kort fylder præcis sin egen højde), så der ikke er store huller mellem kortene.
+- **Størrelse med håndtaget i hjørnet:** I redigering trækker du i kortets hjørne: vandret = bredde (1–3 kolonner, på telefon halv/hel), lodret = Lav/Normal/Høj. En lille mærkat viser størrelsen, mens du trækker.
+- **Højde i ⋯-menuen:** Lav (kortet ruller indeni), Normal eller Høj (større grafer).
+- **Halv bredde på telefonen:** To små kort kan stå side om side (fx vejr og ur). Kort er i fuld bredde som standard.
+- **Én forside pr. bruger:** Layout og egne kort følger den, der er logget ind. Nye brugere starter med standardforsiden; René beholder sin forside fra før. Slet og Fortryd rører kun ens egne kort. Nye kort lægges øverst – også for en ny bruger.
+- Ny fil `who.js`. 3 nye tests.
+## Egen AI-server i skyen – uden Terminal (app v187)
+## Hologram: tilbage til det skarpe, mørke look (app v187)
+## Jarvis træner sig selv i at måle huse (app v186)
+
+- **Krydstjek:** BBR, kortets omrids, luftfoto-målingen, salgsopstillingen og dit eget omrids sættes op mod hinanden (bebygget areal, boligareal, værelser, etager, byggeår). Kilden der stikker ud markeres – på sagskortet og i Ejendomsmappen.
+- **Salgsopstilling:** tallene fra salgsannoncen (boligareal, værelser, etager, byggeår …) og links til salgsopstilling/tilstandsrapport hentes sammen med plantegningen – også når AI'en ikke er slået til.
+- **Selvlæring:** når to uafhængige kilder er enige, eller du selv retter omridset, gemmer Jarvis afvigelsen på sin luftfoto-måling. Næste hus måles med den lærte korrektion (fx tagudhæng) og de indstillinger, der har ramt bedst. Læringen følger din konto.
+- Luftfoto-målingen prøver nu flere indstillinger pr. hus og vælger selv den bedste.
+
 ## Manglerne fra reelsene: svar fra leads, nyheder, dagsbudget og agent-godkendelser (app v185)
 
 - **Leads:** "har de svaret?" tjekker indbakken og flytter dem, der har svaret, til "Har svaret" (samme adresse eller firmadomæne – aldrig fælles domæner som gmail).
@@ -29,13 +154,13 @@
 - Adressen genkendes nu også med små bogstaver, uden komma og med ord foran: "lav plantegning af danmarksgade 31 ikast", "Tegn huset på Danmarksgade 31, 7430 Ikast".
 - Nyt værktøj `house_draw`: når AI'en bliver bedt om plantegning, 3D, snit eller kloak for et eksisterende hus, starter den sagskortet, der selv finder husets form og plantegning. Den beder aldrig om mål fra Google Earth.
 
-## Jarvis finder selv huset (app v180)
+## Jarvis finder selv huset (app v187)
 
 - Serveren vælger nu huset blandt kortets bygninger ud fra BBR's areal, boligtype og om adressepunktet ligger i bygningen – ikke bare den nærmeste (adressepunktet kan ligge ude ved vejen).
 - Appen måler altid taget på luftfotoet fra både adressepunktet og kortets bygning og sammenligner med BBR. Passer kortets omrids ikke, bruges målingen fra luftfotoet automatisk – med en kort begrundelse ("kortets bygning var ikke huset").
 - Ingen tryk nødvendige: sagskortet og Ejendomsmappen viser, hvad Jarvis valgte og hvorfor.
 
-## 📏 Mål huset på luftfotoet – som i Google Earth (app v179)
+## 📏 Mål huset på luftfotoet – som i Google Earth (app v187)
 
 - Nyt måleværktøj i Ejendomsmappen: skarpt luftfoto (ca. 6,5 cm pr. pixel) i fuld skærm, zoom med ＋/− eller to fingre, tryk på hjørnerne – længden af hver side vises i meter, plus areal, omkreds og længde × bredde (og sammenligning med BBR).
 - Vinkler rettes til 90° (kan slås fra), hjørner kan trækkes på plads, fortryd/ryd, og "📐 Find taget" måler taget automatisk ud fra ét tryk.

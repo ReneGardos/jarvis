@@ -148,6 +148,26 @@ async def run(browser, name, viewport, mobile):
     assert hidden <= 0, f"sidste svar er {hidden}px gemt bag skrivefeltet"
     assert hidden > -60, f"for stort tomrum ({-hidden}px) mellem sidste svar og skrivefeltet"
 
+    # 1c) Åbn en TIDLIGERE samtale fra listen: den skal vise det sidste svar – ikke en blank side
+    await page.click("#newConv")
+    await send("Hej igen")
+    await page.wait_for_selector("#sendBtn:not(.stop)", timeout=30000)
+    await page.wait_for_selector("#chat .followups .starter")
+    await page.evaluate("document.querySelector('#histBtn').click()")
+    await page.wait_for_selector("#drawer .dw-item[data-id]")
+    await page.evaluate("[...document.querySelectorAll('#drawer .dw-item[data-id]')].find(e => e.textContent.includes('U-værdier'))?.click()")
+    await page.wait_for_selector("#composer #fnBtn")
+    trace = []
+    for _ in range(14):
+        trace.append(await page.evaluate("""(() => { const msgs = [...document.querySelectorAll('#chat > .msg')]; const last = msgs.pop(); const r = last?.getBoundingClientRect(); const b = document.querySelector('#composer .composer-box')?.getBoundingClientRect();
+          return [Math.round(r?.bottom||-1), Math.round(b?.top||-1), Math.round(scrollY), document.documentElement.scrollHeight, document.querySelector('#chat').style.paddingBottom]; })()"""))
+        await page.wait_for_timeout(100)
+    vis = await page.evaluate("""(() => { const msgs = [...document.querySelectorAll('#chat > .msg')]; const last = msgs.pop(); if (!last) return 'ingen beskeder';
+        const r = last.getBoundingClientRect(), box = document.querySelector('#composer .composer-box').getBoundingClientRect();
+        return { top: Math.round(r.top), bottom: Math.round(r.bottom), boxTop: Math.round(box.top), h: innerHeight, scrollY: Math.round(scrollY), docH: document.documentElement.scrollHeight }; })()""")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-2c-tidligere.png"))
+    assert isinstance(vis, dict) and vis["bottom"] > 120 and vis["bottom"] <= vis["boxTop"] + 2, f"tidligere samtale åbnede ikke ved sidste svar: {vis}"
+
     # 2) Travl server → fejlkort med "Prøv igen", som virker
     state["mode"] = "busy"
     await send("Prøv en gang til")

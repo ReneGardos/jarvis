@@ -31,6 +31,8 @@ export const COLLECTIONS = {
   "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
   jobsoeg: { get: (s) => (s.settings.jobsoeg ? [{ id: "jobsoeg", ...s.settings.jobsoeg }] : []),
     set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings" },
+  // Kursalarmer (Trader) – så serveren kan sende en besked, også når appen er lukket
+  alerts: { get: (s) => s.settings.trader?.alerts || [], set: (s, v) => { (s.settings.trader ||= {}).alerts = Array.isArray(v) ? v : []; }, key: "settings" },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
     set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
 };

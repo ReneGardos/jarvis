@@ -32,3 +32,16 @@ test("hologram 3D: adskil, vip og rumetiketter", () => {
   assert.equal(tiltParallax(45, 90).rot, 0.6, "begrænset");
   const tags = roomTags(demoHouse()); assert.ok(tags.length >= 2 && tags.every((t) => /m²$/.test(t.text)));
 });
+
+test("hologram: hele vejen rundt, vægge skilles ad udad", async () => {
+  const { camPos, wallOutward, nearestWall, VIEWS, LAYERS, openingFrames } = await import("../holo-cad.js");
+  const under = camPos(0, -1.05, 10, 1); assert.ok(under[1] < 0, "kameraet kan komme under huset");
+  const top = camPos(0, 1.5, 10, 1); assert.ok(top[1] > 10 && Math.hypot(top[0], top[2]) < 1);
+  const W = (a, b, type = "ext", openings = []) => ({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], type, thickness: 300, openings });
+  const m = { wallHeight: 2600, walls: [W([0, 0], [8000, 0], "ext", [{ pos: 2000, width: 1000, height: 1200, sill: 900 }]), W([8000, 0], [8000, 6000]), W([8000, 6000], [0, 6000]), W([0, 6000], [0, 0]), W([4000, 0], [4000, 6000], "int")] };
+  const o = wallOutward(m);
+  assert.ok(o[0].y < 0 && o[2].y > 0 && o[1].x > 0 && o[3].x < 0, JSON.stringify(o)); assert.ok(Math.abs(o[4].x) + Math.abs(o[4].y) <= 1); assert.equal(o[4].k, 0.5);
+  assert.equal(nearestWall(m, 7900, 3000), 1); assert.equal(nearestWall(m, 4050, 3000), 4);
+  assert.equal(openingFrames(m)[0].wi, 0);
+  assert.ok(VIEWS.under[2] < 0 && LAYERS.length >= 10);
+});

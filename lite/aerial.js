@@ -1,4 +1,5 @@
 import { segmentHouse } from "./roof-segment.js";
+import { PARAMS, scaleRing } from "./house-learn.js";
 // Husets omrids fra luftfotoet: først måling på pixelsene (roof-segment.js), ellers AI (bruges når kortet ikke har bygningsomridset). Browser (canvas).
 // Luftfotoet er centreret om adressepunktet; AI'en får et rødt sigtekorn på midten og svarer med hjørnerne i pixels.
 
@@ -104,22 +105,33 @@ const fitOf = (A, B) => (A && B ? Math.exp(-Math.abs(Math.log(A / B)) * 2.2) : 0
  * Find husets omrids selv: luftfoto hentes, taget måles på pixelsene og sammenlignes med kortets bygningsomrids og BBR.
  * Det bedste vælges automatisk og begrundes (d.omrids_valg). Kaster ikke – returnerer { valgt, grund }.
  */
-export async function autoHouse(d, { api }) {
+export async function autoHouse(d, { api, cal = null }) {
   if (!d?.adresse?.x) return { valgt: null, grund: "Ingen koordinat" };
   const A = bbrHouseArea(d), osm = d.fodaftryk?.hus?.ring || null, osmA = d.fodaftryk?.hus?.areal || (osm ? shoelace(osm) : null);
   if (d.omrids_kilde === "manuelt" && d.omrids_manuelt?.length >= 3) return { valgt: "manuelt", grund: "Dit eget omrids bruges" };
   if (!d._air?.bbox) { try { d._air = await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); } catch (e) { return { valgt: osm ? "kort" : null, grund: `Luftfoto: ${e.message}` }; } }
   const air = d._air, S = air.size || 768, mpp = air.m_pr_px || (air.bbox[2] - air.bbox[0]) / S;
-  let seg = null;
+  let seg = null; const forsoeg = {};
   try {
     const c = document.createElement("canvas"); c.width = S; c.height = S; const g = c.getContext("2d", { willReadFrequently: true });
     const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = air.data; }); g.drawImage(im, 0, 0, S, S);
     const data = g.getImageData(0, 0, S, S).data, imprecise = d.adresse?.praecis === false;
-    // to startpunkter: adressepunktet og kortets hus – den måling der passer bedst med BBR vinder
-    const run = (U, searchM) => { const r = segmentHouse(data, S, mpp, [(U[0] - air.bbox[0]) / mpp, (air.bbox[3] - U[1]) / mpp], { bbrArea: A, searchM }); return r ? { ...r, ring: pxRingToUtm(r.ringPx, air.bbox, S, null) } : null; };
-    const cand = [run([d.adresse.x, d.adresse.y], imprecise ? 30 : 16)];
-    if (osm) cand.push(run(osm.reduce((q, p) => [q[0] + p[0] / osm.length, q[1] + p[1] / osm.length], [0, 0]), 6));
-    seg = cand.filter(Boolean).sort((a, b) => fitOf(b.area, A) * b.conf - fitOf(a.area, A) * a.conf)[0] || null;
+    // Flere forsøg: to startpunkter (adressepunktet og kortets hus) × de indstillinger, Jarvis har lært rammer bedst.
+    // Den måling, der passer bedst med BBR og er mest sikker, vinder. Alle forsøg gemmes, så Jarvis kan lære af dem.
+    const k = cal?.segScale || 1, order = (cal?.order || PARAMS.map((p) => p.key)).map((key) => PARAMS.find((p) => p.key === key)).filter(Boolean);
+    const run = (U, searchM, P) => { const r = segmentHouse(data, S, mpp, [(U[0] - air.bbox[0]) / mpp, (air.bbox[3] - U[1]) / mpp], { bbrArea: A, searchM, tol: P.tol, step: P.step }); if (!r) return null; const raw = r.area, ring = scaleRing(pxRingToUtm(r.ringPx, air.bbox, S, null), k); return { ...r, raw, area: Math.round(raw * k * 10) / 10, ring, key: P.key }; };
+    const seeds = [[[d.adresse.x, d.adresse.y], imprecise ? 30 : 16]];
+    if (osm) seeds.push([osm.reduce((q, p) => [q[0] + p[0] / osm.length, q[1] + p[1] / osm.length], [0, 0]), 6]);
+    const cand = [], score = (c) => fitOf(c.area, A) * c.conf;
+    const t0 = Date.now();
+    for (const [n, P] of order.entries()) {
+      if (n >= 1 && Date.now() - t0 > 6000) break; // langsom telefon: brug det vi har
+      for (const [U, sm] of seeds) { const c = run(U, sm, P); if (c) { cand.push(c); if (!(forsoeg[P.key] && score({ ...c, area: forsoeg[P.key] * k }) < score(c))) forsoeg[P.key] = c.raw; } }
+      const best = cand.sort((a, b) => score(b) - score(a))[0];
+      if (n >= 1 && best && A && fitOf(best.area, A) > 0.9 && best.conf >= 0.6) break; // godt nok – spar tid
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    seg = cand.sort((a, b) => score(b) - score(a))[0] || null;
   } catch (e) { console.warn("autoHouse:", e); }
   const segFit = seg ? fitOf(seg.area, A) : 0, osmFit = osm ? fitOf(osmA, A) : 0, overlap = seg && osm ? iou(seg.ring, osm) : 0;
   let valgt = null, grund = "";
@@ -129,6 +141,7 @@ export async function autoHouse(d, { api }) {
   else if (osm) { valgt = "kort"; grund = `Kortets bygningsomrids (${Math.round(osmA)} m²${A ? `, BBR ${A} m²` : ""}) – luftfotoet gav ikke en bedre måling`; }
   else grund = seg ? `Taget kunne ikke måles sikkert (${seg.area} m², sikkerhed ${Math.round(seg.conf * 100)} %)` : "Taget blev ikke fundet på luftfotoet";
   if (valgt === "kort" && d.omrids_kilde !== "manuelt") { delete d.omrids_manuelt; delete d.omrids_kilde; }
+  d.omrids_maalt = { bbr: A, kort: osmA ? Math.round(osmA * 10) / 10 : null, seg: seg?.raw ?? null, luftfoto: seg?.area ?? null, conf: seg?.conf ?? null, key: seg?.key || null, forsoeg, overlap: Math.round(overlap * 100) / 100 };
   d.omrids_valg = { valgt, grund, osmFit: Math.round(osmFit * 100) / 100, segFit: Math.round(segFit * 100) / 100, overlap: Math.round(overlap * 100) / 100 };
   return d.omrids_valg;
 }

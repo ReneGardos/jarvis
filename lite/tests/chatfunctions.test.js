@@ -44,5 +44,7 @@ test("alle beregnere i menuen kan regnes af et eksakt værktøj", () => {
   // Mere-menuen: hver beregner/guidet knap har et værktøj eller en side
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const tools = [...html.matchAll(/data-tool="([a-z0-9]+)"/g)].map((m) => m[1]);
-  for (const t of tools) assert.ok(views.includes(t) || GUIDED[t] || CALCS.includes(t) || ASK.includes(t) || ["company", "docs", "bills", "dev", "forbindelser", "agents", "more"].includes(t), `Mere-menuen: ${t} fører ingen steder hen`);
+  const viewTools = (appSrc.match(/const VIEW_TOOLS = \[([^\]]*)\]/)?.[1] || "").match(/"([a-z0-9]+)"/g)?.map((x) => x.slice(1, -1)) || [];
+  const askTools = Object.keys(Function(`return ${appSrc.match(/export const ASK_TOOLS = (\{[^}]*\})/)?.[1] || "{}"}`)());
+  for (const t of tools) assert.ok(views.includes(t) || viewTools.includes(t) || askTools.includes(t) || GUIDED[t] || CALCS.includes(t) || ["agents", "more"].includes(t), `Mere-menuen: ${t} fører ingen steder hen`);
 });
