@@ -1,5 +1,12 @@
 # Changelog
 
+## Jarvis træner sig selv i at måle huse (app v186)
+
+- **Krydstjek:** BBR, kortets omrids, luftfoto-målingen, salgsopstillingen og dit eget omrids sættes op mod hinanden (bebygget areal, boligareal, værelser, etager, byggeår). Kilden der stikker ud markeres – på sagskortet og i Ejendomsmappen.
+- **Salgsopstilling:** tallene fra salgsannoncen (boligareal, værelser, etager, byggeår …) og links til salgsopstilling/tilstandsrapport hentes sammen med plantegningen – også når AI'en ikke er slået til.
+- **Selvlæring:** når to uafhængige kilder er enige, eller du selv retter omridset, gemmer Jarvis afvigelsen på sin luftfoto-måling. Næste hus måles med den lærte korrektion (fx tagudhæng) og de indstillinger, der har ramt bedst. Læringen følger din konto.
+- Luftfoto-målingen prøver nu flere indstillinger pr. hus og vælger selv den bedste.
+
 ## Manglerne fra reelsene: svar fra leads, nyheder, dagsbudget og agent-godkendelser (app v185)
 
 - **Leads:** "har de svaret?" tjekker indbakken og flytter dem, der har svaret, til "Har svaret" (samme adresse eller firmadomæne – aldrig fælles domæner som gmail).
