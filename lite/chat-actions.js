@@ -198,6 +198,11 @@ function bizCtx() {
   return `Aktiv forretningsplan: ${p.navn} (idé-score ${p.idetest?.total ?? "?"}/100; pris ${a.pris} kr, ${a.nye_kunder_md} nye kunder i md. 1, vækst ${a.vaekst_pct_md} %/md, churn ${a.churn_pct_md} %/md, CAC ${a.cac} kr; omsætning år 3 ${Math.round(r.aar?.[2]?.omsaetning || 0).toLocaleString("da-DK")} kr, break-even md. ${r.break_even_maaned ?? "> 36"}). Ved "hvad hvis": business_update med kun ændringerne.`;
 }
 
+/** Hvilket område hører et værktøj til (bruges af selvtræningen)? */
+export const groupOfTool = (tool) => (/^house_draw$/.test(tool) ? "hus" : /^(invoice|customer|employee|job|company|firma)_/.test(tool) ? "firma" : _lineGroup(`"tool":"${tool}"`));
+/** Hvilke områder handler beskeden om? */
+export function groupsFor(text = "", recent = []) { const hay = [text, ...recent.slice(-4)].join("\n"); return Object.entries(GROUP_WORDS).filter(([, re]) => re.test(hay)).map(([g]) => g); }
+
 export function controlHelpFor(text = "", recent = []) {
   const hay = [text, ...recent.slice(-4)].join("\n");
   const want = new Set(["core", ...Object.entries(GROUP_WORDS).filter(([, re]) => re.test(hay)).map(([g]) => g)]);
