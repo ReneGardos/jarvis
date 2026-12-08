@@ -1,5 +1,10 @@
 # Changelog
 
+## Aldrig mere "mål det selv i Google Earth" (app v182)
+
+- "lav plantegningen" / "tegn huset" uden adresse bruger adressen fra tidligere i samtalen og starter sagskortet.
+- Sikkerhedsnet: svarer AI'en alligevel, at den ikke kan måle huset eller beder om mål fra Google Earth, erstattes svaret, og Jarvis henter og tegner selv huset.
+
 ## Chatten tegner selv huset på en adresse (app v181)
 
 - Adressen genkendes nu også med små bogstaver, uden komma og med ord foran: "lav plantegning af danmarksgade 31 ikast", "Tegn huset på Danmarksgade 31, 7430 Ikast".

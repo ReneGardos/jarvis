@@ -308,6 +308,22 @@ export function detectCaseIntent(text) {
   return { adresse: a[1].replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ").trim(), purpose, annex: /tilbygning|byg(ge)?\s+til/i.test(t) ? { m2: m2 ? +m2[1] : 20, side } : null };
 }
 
+/** Vil brugeren have huset tegnet (uden at skrive adressen igen)? Ren funktion. */
+export function wantsHouseDrawing(text) {
+  const t = String(text || "");
+  return t.length < 300 && /plantegning|tegn(?:e|ing)?\s+(?:af\s+)?(?:huset|hele huset|det)|byg(?:ge)?\s+(?:hele\s+)?huset|3d|snit|kloak(?:tegning)?|mål(?:ene|\s+på)\s+huset|husets\s+(?:mål|form)/i.test(t) && !/\?\s*$/.test(t.replace(/(?:kan|vil) du\b[^?]*\?\s*$/i, ""));
+}
+/** Seneste adresse i samtalen (nyeste først). Ren funktion. */
+export function lastAddress(texts = []) {
+  for (const x of [...texts].reverse()) { const r = detectCaseIntent(String(x || "") + " plantegning"); if (r?.adresse) return r.adresse; }
+  return null;
+}
+/** Har AI'en svaret, at den ikke kan måle/tegne huset og bedt brugeren om mål? Ren funktion. */
+export function refusesHouseDrawing(reply) {
+  const t = String(reply || "").replace(/[*_`]/g, "");
+  return /google\s*earth/i.test(t) || /(?:kan\s+(?:desværre\s+)?ikke|ingen\s+automatisk\s+metode|kender\s+ikke\s+husets)[^.]{0,120}(?:måle|mål|plantegning|tegne)/i.test(t) || /send\s+mig\s+(?:tallene|målene|bredde)/i.test(t);
+}
+
 /** Tilbygning i chatten: "tilbygning på 25 m² mod syd". Ren funktion (bygger på addExtension). */
 export function annexFromIntent(m, a) {
   const area = Math.max(6, Math.min(80, a.m2 || 20)), depth = area <= 12 ? 3000 : area <= 25 ? 4000 : 5000, width = Math.round((area * 1e6) / depth / 100) * 100;
