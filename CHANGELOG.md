@@ -1,5 +1,10 @@
 # Changelog
 
+## Kursalarmer i baggrunden og agenter på din egen AI-server (app v194)
+
+- **Kursalarmer, også når appen er lukket:** dine alarmer synkroniseres, og serveren sender en besked, når dagens lukkekurs rammer grænsen (kræver, at du er logget ind og har sagt ja til notifikationer). Én besked pr. alarm.
+- **Agenterne kan bruge din egen AI-server:** Indstillinger → Egen AI-server → "Brug også til agenterne". Nøglen gemmes krypteret på Jarvis-serveren, og modellen koster 0 kr. i regnskabet. Kan slås fra igen.
+
 ## Forsiden virker på telefonen: hold, træk og rul (app v193)
 
 - **Rul i redigering:** Mens forsiden redigeres, kan du rulle med fingeren igen. Før var alle kort låst for berøring, så du ikke kunne nå "Færdig" på telefonen. Kun titellinjen og håndtaget i hjørnet tager fat i kortet.

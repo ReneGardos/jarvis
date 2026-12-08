@@ -122,3 +122,29 @@ def event_reminders(events: list[dict], already: set[str], now: datetime, ahead:
         body = f"Kl. {d.astimezone(tz).strftime('%H.%M')}" + (f" · {str(e.get('location'))[:80]}" if e.get("location") else "") + (f" · {e['account']}" if e.get("account") else "")
         out.append({"key": key, "title": f"Om {mins} min: {str(e.get('title') or 'Aftale')[:80]}", "body": body})
     return out
+
+
+def price_alerts(alerts: list[dict], prices: dict[str, float], already: set[str]) -> list[dict]:
+    """Kursalarmer (synkroniseret fra appens Trader), der er udløst af de kendte kurser – én besked pr. alarm.
+    Ren funktion. Returnerer [{key, title, body}]. En alarm, appen allerede har markeret som ramt, springes over."""
+    out = []
+    for a in alerts or []:
+        try:
+            limit = float(a.get("graense"))
+        except (TypeError, ValueError):
+            continue
+        sym = str(a.get("key") or "")
+        way = "under" if a.get("retning") == "under" else "over"
+        price = prices.get(sym)
+        if a.get("ramt") or not sym or limit <= 0 or not price or price <= 0:
+            continue
+        if (way == "over" and price < limit) or (way == "under" and price > limit):
+            continue
+        key = f"{sym}|{way}|{limit:g}"
+        if key in already:
+            continue
+        num = lambda x: f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731 – dansk talformat
+        name = str(a.get("navn") or sym)[:60]
+        out.append({"key": key, "title": "Kursalarm",
+                    "body": f"{name} er {way} {num(limit)} (seneste lukkekurs {num(price)}). Ikke rådgivning."})
+    return out
