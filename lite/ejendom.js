@@ -4,6 +4,8 @@ import { normalizeProgram, programToModel, ROOM_TYPES, roomType } from "./plan.j
 import { applyBuild, layersOf, thicknessOf, DEFAULT_BUILD } from "./cad-build.js";
 import { fitModel, frameOf, insetRect, orthogonalize, rectangles, rectWalls, wallsFromPolygon } from "./footprint.js";
 import { bounds, wallGeom } from "./cad.js";
+import { sewerProposal } from "./kloak.js";
+import { classifyParts, unionRings } from "./aerial-measure.js";
 
 const r100 = (v) => Math.round(v / 100) * 100;
 
@@ -51,7 +53,10 @@ export function houseFromDossier(d) {
   const build = { ext: WALL(b.ydervaeg), roof: roof.type === "flat" ? "fladt" : "koldtloft", floor: "terraen", ins: {} };
   const ins = insulationByYear(year); build.ins = { ext: ins.ext, roof: ins.roof, floor: ins.floor };
   // Omrids fra kortet (eller tegnet på luftfotoet) giver husets rigtige form
-  const ring = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
+  // Bygninger på grunden: målt type (eller brugerens valg). "Del af huset" lægges sammen med husets omrids.
+  const dele = partsOf(d), heleHus = (d.fodaftryk?.udhuse || []).filter((_, i) => dele[i]?.type === "Del af huset").map((u) => u.ring);
+  let ring = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
+  if (ring && heleHus.length && !(d.omrids_manuelt?.length >= 3)) { try { ring = unionRings([ring, ...heleHus]); } catch {} }
   const fp = ring ? footprintPlan(ring, thicknessOf(layersOf({ ...DEFAULT_BUILD, ...build, ins: { ...DEFAULT_BUILD.ins, ...build.ins } }, "ext"))) : null;
   const share = fp ? fp.mainArea / fp.totalArea : 1;
   // Skalér rummene, så summen passer med BBR-arealet pr. etage (ca. 88 % netto – resten er vægge og gang)
@@ -62,7 +67,7 @@ export function houseFromDossier(d) {
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
   if (fp) m = applyFootprint(m, fp);
   const notes = [
-    fp ? `Husets form er taget fra ${d.omrids_manuelt ? "dit omrids på luftfotoet" : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
+    fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
       : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
     ins.note,
     ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
@@ -71,11 +76,28 @@ export function houseFromDossier(d) {
   m.site = { grund: d.matrikel?.grundareal || bs.grundareal || null, byggeret: d.byggeret || null, adresse: d.adresse?.adresse || "" };
   if (fp) {
     m.site.frame = { cx: fp.frame.cx, cy: fp.frame.cy, theta: fp.frame.theta, sx: fp.shift[0], sy: fp.shift[1] };
-    m.site.udhuse = (d.fodaftryk?.udhuse || []).map((u) => ({ type: u.type, areal: u.areal, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [x - fp.shift[0], y - fp.shift[1]]) }));
+    m.site.udhuse = (d.fodaftryk?.udhuse || []).map((u, i) => ({ u, t: dele[i]?.type || u.type })).filter(({ t }) => t !== "Del af huset" && t !== "Naboens / ignorér").map(({ u, t }) => ({ type: t, areal: u.areal, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [x - fp.shift[0], y - fp.shift[1]]) }));
     if (d.matrikel?.omrids?.length) m.site.grundPts = d.matrikel.omrids.map(fp.frame.fwd).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]);
     if (m.site.udhuse.length) notes.push(`${m.site.udhuse.length} udhus/garage på grunden er tegnet med (${m.site.udhuse.map((u) => u.type).join(", ")}).`);
   }
+  // Adressepunktet (vejsiden) og – uden bygningsomrids – skellet fra matriklen, så grund og afstande stadig kommer med
+  const addr = d.adresse?.x ? [d.adresse.x, d.adresse.y] : null;
+  if (fp && addr) { const q = fp.frame.fwd(addr); m.site.addrPt = [Math.round(q[0] - fp.shift[0]), Math.round(q[1] - fp.shift[1])]; }
+  if (!fp && d.matrikel?.omrids?.length >= 3) {
+    const ring2 = d.matrikel.omrids, fr = frameOf(ring2), b0 = bounds(m);
+    const ctr = ring2.reduce((a, p) => [a[0] + p[0] / ring2.length, a[1] + p[1] / ring2.length], [0, 0]), c = fr.fwd(addr || ctr);
+    const shift = [c[0] - (b0.minX + b0.w / 2), c[1] - (b0.minY + b0.d / 2)];
+    m.site.frame = { cx: fr.cx, cy: fr.cy, theta: fr.theta, sx: shift[0], sy: shift[1] };
+    m.site.grundPts = ring2.map(fr.fwd).map(([x, y]) => [Math.round(x - shift[0]), Math.round(y - shift[1])]);
+    if (addr) { const q = fr.fwd(addr); m.site.addrPt = [Math.round(q[0] - shift[0]), Math.round(q[1] - shift[1])]; }
+    notes.push("Husets placering på grunden er sat ved adressepunktet – bygningsomridset blev ikke fundet.");
+  }
   if (d.luftfotoAI) { const r = applyAerialAI(m, d.luftfotoAI); m = r.model; notes.push(...r.notes); }
+  // Taget målt på luftfotoet (rygningens retning pr. bygningsdel og tagform) – og brugerens egne rettelser
+  if (fp) { const r = applyRoofMeasure(m, d); m = r.model; notes.push(...r.notes); }
+  // Kloak: kommunens tegning, hvis den er aflæst – ellers et forslag (separatsystem), så kloakplanen altid findes
+  if (d.kloak?.ledninger?.length) m.site.kloak = d.kloak;
+  else { try { m.site.kloak = sewerProposal(m); if (m.site.kloak) notes.push("Kloakken er et forslag (separatsystem) – hent kommunens kloaktegning for den rigtige."); } catch {} }
   return { model: m, notes };
 }
 
@@ -130,6 +152,35 @@ export function applyFootprint(m0, fp) {
   }
   const roofParts = fp.rects.map((r) => ({ ...r, ridgeAxis: r.x1 - r.x0 >= r.y1 - r.y0 ? "x" : "y" }));
   return { ...fitted, walls, labels, roofParts: roofParts.length > 1 ? roofParts : undefined, roof: { ...m0.roof, ridgeAxis: roofParts[0].ridgeAxis } };
+}
+
+/** Bygningerne på grunden med målt type – brugerens valg (d.deleTyper) vinder. */
+export function partsOf(d) {
+  let p = []; try { p = classifyParts(d, d.tagMaal?.look || []); } catch {}
+  return p.map((x) => (d.deleTyper?.[x.i] ? { ...x, type: d.deleTyper[x.i], valgt: true } : x));
+}
+
+/** Læg tag-målingen (d.tagMaal) og brugerens rettelser (d.tagValg) ind i modellen. */
+export function applyRoofMeasure(m0, d) {
+  const tm = d.tagMaal?.tag || [], valg = d.tagValg || {}, notes = [];
+  if (!tm.length && !Object.keys(valg).length) return { model: m0, notes };
+  const m = { ...m0, roof: { ...(m0.roof || {}) } }, parts = m.roofParts?.map((r) => ({ ...r })) || null, n = parts ? parts.length : 1;
+  const TYP = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag" };
+  for (let i = 0; i < n; i++) {
+    const t = tm.length === n ? tm[i] : null, ridge = valg[i] || (t && t.conf >= 0.45 ? t.ridge : null);
+    if (!ridge) continue;
+    if (parts) parts[i].ridgeAxis = ridge; else m.roof.ridgeAxis = ridge;
+  }
+  if (parts) { m.roofParts = parts; m.roof.ridgeAxis = parts[0].ridgeAxis; }
+  const main = tm.length === n ? tm[0] : null;
+  if (valg.type) m.roof.type = valg.type;
+  else if (main && main.conf >= 0.6 && !d.luftfotoAI?.tag?.type) {
+    m.roof.type = main.type;
+    if (main.type === "flat") m.roof.pitch = 2; else if ((m.roof.pitch || 0) < 15) m.roof.pitch = 25;
+    if (m.build) m.build = { ...m.build, roof: main.type === "flat" ? "fladt" : m.build.roof === "fladt" ? "koldtloft" : m.build.roof };
+  }
+  if (main) notes.push(`Taget målt på luftfotoet: ${TYP[m.roof.type] || m.roof.type}, rygning ${m.roof.ridgeAxis === "x" ? "langs" : "på tværs af"} huset (sikkerhed ${Math.round(main.conf * 100)} %).`);
+  return { model: m, notes };
 }
 
 /** Taggrupper til 3D og print: én pr. bygningsdel (L-/T-huse) + evt. tilbygning. */

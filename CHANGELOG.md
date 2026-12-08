@@ -1,5 +1,135 @@
 # Changelog
 
+## Jarvis finder selv huset (app v180)
+
+- Serveren vælger nu huset blandt kortets bygninger ud fra BBR's areal, boligtype og om adressepunktet ligger i bygningen – ikke bare den nærmeste (adressepunktet kan ligge ude ved vejen).
+- Appen måler altid taget på luftfotoet fra både adressepunktet og kortets bygning og sammenligner med BBR. Passer kortets omrids ikke, bruges målingen fra luftfotoet automatisk – med en kort begrundelse ("kortets bygning var ikke huset").
+- Ingen tryk nødvendige: sagskortet og Ejendomsmappen viser, hvad Jarvis valgte og hvorfor.
+
+## 📏 Mål huset på luftfotoet – som i Google Earth (app v179)
+
+- Nyt måleværktøj i Ejendomsmappen: skarpt luftfoto (ca. 6,5 cm pr. pixel) i fuld skærm, zoom med ＋/− eller to fingre, tryk på hjørnerne – længden af hver side vises i meter, plus areal, omkreds og længde × bredde (og sammenligning med BBR).
+- Vinkler rettes til 90° (kan slås fra), hjørner kan trækkes på plads, fortryd/ryd, og "📐 Find taget" måler taget automatisk ud fra ét tryk.
+- Starter med det omrids Jarvis selv har fundet, så du kun retter det, der er forkert. Gem som husets omrids eller som garage, carport, udhus eller anneks.
+- Ejendomsmappen viser nu husets mål (længde × bredde, areal og hver side).
+
+## Plantegning fra salgsannoncer + tryk på huset (app v178)
+
+- **Offentlige plantegninger fra salg:** Jarvis henter billederne fra adressens salgsannoncer på Boligsiden (nuværende og tidligere salg), finder plantegningen (markeret i annoncen, ellers fundet af AI'en blandt billederne), aflæser den og tegner huset med de rigtige rum og vægge – skaleret til husets omrids. Sker automatisk i byggesagen i chatten og med knappen "🏷 Plantegning fra salgsannonce" i arkivkortet.
+- **👆 Tryk på huset:** rammer målingen ikke huset, trykker du på taget på luftfotoet, og omridset måles ud fra dit tryk.
+- Sagskortet siger nu til, hvis husnummeret ikke blev fundet præcist, og om rummene kommer fra en plantegning eller er et gæt.
+
+## Husets form tegnes ud fra luftfotoet (app v177)
+
+- Jarvis måler nu husets omrids direkte på luftfotoets pixels (uden AI): taget ved adressen findes ud fra farven (begge tagflader), græs, træer og vej sorteres fra, husets retning findes, og omridset gøres retvinklet – også L- og T-huse. Arealet tjekkes mod BBR.
+- Bruges automatisk, når kortet ikke har bygningsomridset (i chatten og i Ejendomsmappen), og med knappen "📐 Mål husets form" kan du altid lade luftfotoet bestemme formen. AI'en bruges kun som sidste udvej.
+- Luftfotoet ligger ikke længere under tegningen som standard – det bruges til at tegne modellen (laget "Luftfoto" kan stadig slås til).
+
+## Luftfotoet hentes, selv når kortserveren fejler
+
+- Fejler Esri's billedeksport (fx "500"), prøver Jarvis nu automatisk Web Mercator-udgaven på to servere og til sidst at sætte luftfotoet sammen af kortfliser. Billedet passer stadig præcist med bygningsomridset.
+
+## Adresser findes igen – også med stavefejl (app v176)
+
+- DAWA kræver nu en nøgle (401) – opslaget springer det over og bruger OpenStreetMap (fri tekst og struktureret) og Photon.
+- Stavefejl i vejnavnet ("Denmarksgade 31, 7430 Ikast") rettes automatisk: Jarvis finder den rigtige vej i byen og søger igen.
+- Findes husnummeret ikke, bruges vejen frem for at give op. Adresseforslagene i appen stopper med at spørge DAWA efter første afvisning.
+
+## Taget og bygningerne måles på luftfotoet (app v175)
+
+- **Rygningens retning måles** for hver bygningsdel ud fra luftfotoet – lysforskellen mellem tagfladerne, springet ved kippen og retningen af tagstensrækkerne. Tagform (saddel, valm, fladt) og sikkerhed vises; rygningen tegnes som en gul linje på luftfotoet, og "↻ Vend" retter den, hvis den er forkert.
+- **Bygningerne på grunden måles og bestemmes:** areal, længde × bredde, afstand til huset, om de er bygget sammen med huset, og BBR/OpenStreetMap. Typen (del af huset, garage, carport, udhus/skur, drivhus, anneks, overdækning, nabo) kan rettes med ét tryk – "Del af huset" lægges sammen med husets omrids i Tegning.
+- Byggesagen i chatten måler automatisk og viser tag og bygninger på sagskortet.
+
+## Salg og marked i Værktøjer + fem nye forsidekort (app v174)
+
+- **Værktøjer-menuen:** ny kategori "Salg og marked" med Venter på dig, Find kunder, Mine leads, Konkurrentens annoncer, Skriv annonce om, Tilbud → ordre, Trader: scan, Tidsmaskine, Papirkonto og Kursalarmer.
+- **Forsidekort** (Tilføj kort → Salg og marked): Venter på dig, Leads, Tilbud → ordre, Papirkonto og Kursalarmer. Kortene bruger kun data på enheden og har en knap, der åbner emnet i chatten.
+- Papirkontoen husker de seneste kurser, så kortet kan vise værdi og afkast uden at hente noget.
+
+## Adresseforslag mens du skriver (app v173)
+
+- Ejendomsmappen, boligkortet, købscasen og firmaets adresse foreslår nu adresser, mens du skriver (Danmarks Adresseregister, med OpenStreetMap som reserve). Pil op/ned og Enter virker; vælger du en hel adresse i Ejendomsmappen, hentes alt med det samme.
+- I chatten dukker adresse-chips op over feltet, når du skriver et vejnavn – tryk for at sætte den fulde adresse ind.
+
+## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v172)
+
+- **Outlook / Microsoft direkte:** log ind hos Microsoft → mail og kalender hentes direkte fra Microsoft Graph med din egen adgang (fornyes automatisk). Ingen mellemmand.
+- **Egne apps først:** når ejeren har sat Google-, Microsoft- eller GitHub-login op, bruges det altid. Composio er kun et valgfrit alternativ.
+- **Nemmere opsætning (én gang, kun ejeren):** Google – vælg den hentede JSON-fil, så udfyldes og gemmes resten. Microsoft – trin-for-trin med kopiérbar omdirigerings-adresse. GitHub – ét tryk opretter Jarvis' egen GitHub-app automatisk.
+- **Ikke testet mod de rigtige tjenester endnu** – kun mod simulerede Google/Microsoft/GitHub.
+
+## Ét tryk = log ind på tjenestens egen side = forbundet (Google, Outlook, GitHub, Notion, Slack, Dropbox) (app v168)
+
+- **Tilføj Google-konto / Tilføj Outlook / Log ind med GitHub:** tryk, log ind på Googles, Microsofts eller GitHubs egen side, og så er der forbindelse. Ingen Google Cloud-opsætning, ingen koder at kopiere. Google-kontoen viser først Gmail-samtykke og derefter Kalender-samtykke.
+- Forbindelserne kommer straks med i **Indbakke**, **Kalender**, **Status**, påmindelserne og chatten. Outlook giver både mail og kalender.
+- **Notion, Slack og Dropbox** kan forbindes på samme måde, og chatten kan bruge dem (alt der ændrer noget kræver dit ja).
+- **Ejeren slår det til én gang:** opret en gratis konto hos Composio og indsæt én API-nøgle under Forbindelser. Composio har de godkendte login-apps hos Google, Microsoft og GitHub og holder adgangen; **Composio kan derfor se de data, Jarvis henter**. Vil du undgå det, kan du stadig bruge din egen Google-app (Avanceret).
+- Fjerner du en konto i Jarvis, slettes adgangen også hos Composio.
+- Rettet: formularen "Tilføj anden mail" stod åben hele tiden, og konto-knapperne var svære at læse.
+
+Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kalender → indbakke og kalender, en andens konto kan ikke bindes til dig, sletning) og i browseren. **Ikke afprøvet mod den rigtige Composio, Google eller Microsoft.**
+
+
+## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v168)
+
+- **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
+- **Kalender**-fanen: aftaler fra alle Google-kalendere og din iCloud/CalDAV-kalender samlet pr. dag. **Planlæg min dag** spørger Jarvis.
+- **Flere mailkonti:** Forbindelser → **Tilføj anden mail** (iCloud, Outlook/Hotmail, one.com, Simply eller anden udbyder). Login testes, før noget gemmes; adgangskoden gemmes krypteret. Outlook virker kun, hvis Microsoft tillader adgangskode-login på kontoen.
+- **Påmindelser (notifikationer på telefonen):** ca. 45 minutter før en aftale i en hvilken som helst af dine kalendere, og når en ubetalt regning forfalder i morgen, i dag eller er forfalden (én gang om dagen pr. regning). Morgenbriefen nævner nu dagens aftaler og regninger, der skal betales. Kræver at notifikationer er slået til på telefonen.
+- **Chatten** kan nu svare på "hvad skal jeg i dag?", "har jeg nye mails?" og "er jeg ledig i morgen?" ud fra alle konti.
+- **Status** bruger den samlede indbakke og kalender.
+
+Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
+
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v168)
+
+Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
+
+- **Tilføj Google-konto:** ét tryk → log ind hos Google → Gmail, Kalender, Drive og Kontakter er forbundet på én gang. Tryk igen for at tilføje endnu en Google-konto (fx privat og firma) – de står hver for sig med deres mailadresse.
+- **Log ind med GitHub:** ét tryk → godkend hos GitHub → forbundet med dit brugernavn.
+- **Fjern** en konto med ét tryk – Jarvis mister adgangen til alle kontoens tjenester med det samme.
+- Chatten kender dine konti ved navn ("Gmail – rene@gmail.com") og kan læse i dem; alt, der ændrer noget, kræver dit ja. Jarvis sender ikke mails – den laver kladder.
+- Logger du ind på en konto, der allerede er forbundet, fornyes den i stedet for at blive dobbelt.
+- **Første gang (kun ejeren):** Google kræver, at Jarvis er registreret hos dem. Forbindelser viser en kort vejledning med adressen, der skal kopieres, og to felter til klient-id og hemmelighed. GitHub-login virker, når "Forbind GitHub" er gjort én gang.
+- Med i samme udgivelse: **Kom i gang**, **Status** og **Hele samtalen** (telefonen først) samt bank via MitID (kræver Enable Banking-nøgler).
+- Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
+
+Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
+## Resten fra reelsene: overblik, annoncer, tilbud, tæller og nye forbindelser (app v171)
+
+- **Venter på dig:** "hvad venter på mig" samler udkast, opfølgninger, tilbud, forfaldne fakturaer og kursalarmer – plus ugens tal.
+- **Annoncer:** "undersøg annoncerne fra konkurrenten X" (hvad de siger, hvad de ikke taler om, link til Metas annoncebibliotek) og "skriv min annonce om" (3 varianter med længde- og påstandstjek). Jarvis opretter aldrig annoncer.
+- **Tilbud:** konverteringsoverblik (tilbud → ordre, følg op) og knappen "skjul tal", så kunden kun ser linjerne og den samlede pris i PDF'en.
+- **Egen AI-server:** tæller for svar og tokens uden om gratis-loftet, og en besked når Jarvis skifter til din egen server.
+- **Nye forbindelser i kataloget:** OpenArt (video), Composio (1.000+ apps) og Bland (telefonopkald). Kræver egne konti; alt der ændrer noget, kræver dit ja.
+
+## Husets form, luftfoto og kloak (app v170)
+
+- **Finder det rigtige hus:** adressen slås nu op i DAWA (officielt adgangspunkt) før OpenStreetMap, bygningsomrids hentes fra flere Overpass-servere, og huset med samme vej og husnummer vælges først.
+- **Omrids fra luftfoto med AI:** finder kortet ikke omridset, tegner AI'en (billedmodel) husets form ud fra luftfotoet – med sigtekorn på adressen og areal-tjek mod BBR. Sagskortet viser, hvor formen kommer fra.
+- **Luftfoto under tegningen:** planen viser luftfotoet som underlægning (lag "Luftfoto"), så du kan se og rette husets form.
+- **Kloak altid med:** nyt kloakforslag (separatsystem) ud fra de våde rum og grunden: spildevand med rensebrønd, skelbrønd og stik mod vejen, regnvand fra 4 tagbrønde til faskine eller vej. Ny fane **Tegning → Kloak** med kloakplan 1:100 (dimension, fald, længder, brøndliste), mængder og pris. Kommunens kloaktegning erstatter forslaget, når den er hentet.
+- Uden bygningsomrids placeres huset alligevel på grunden (matrikel og adressepunkt), så skel og afstande kommer med.
+- Sagsmappen (ZIP) har nu også kloakplan og detaljerne 1:20.
+## Lead-maskinen: find kunder, score dem og skriv korte udkast (app v169)
+
+- **Find kunder:** "find 6 tømrere i Viborg" søger, slår firmaerne op i CVR og giver hver en score 0-10 med begrundelse.
+- **Udkast under 75 ord** i din egen skrivestil – uden opdigtede fakta. Opfølgning efter 5 dage uden svar.
+- **Du sender selv:** ét firma ad gangen, kun efter Udfør og et ja. Ingen masseudsendelse.
+- **Reklamebeskyttede firmaer** (CVR) markeres og kan ikke få en mail fra Jarvis.
+- Overblik: nye, udkast, sendt, svar, møder og svarprocent.
+
+## Trader-pakken: scan, tidsmaskine, risiko, kursalarmer og papirhandel (app v168)
+
+- **Scan** overvågningslisten for udbrud over 20-dages toppen og oversolgte papirer – med forslag til stop og mål.
+- **Tidsmaskinen:** afspiller en handel 10.000 gange ud fra papirets egne dagsudsving og viser, hvor tit den rammer mål, stop eller ingen af delene.
+- **Risiko:** hvor mange stk. du højst kan købe, når du vil risikere fx 1 % af kontoen (loft på 25 % i én position).
+- **Kursalarmer** (tjekkes, når du beder om scan eller "tjek alarmer") og **papirkonto** med 100.000 i legepenge.
+- Jarvis lægger aldrig rigtige ordrer. Alt regnes på enheden ud fra dagskurser. Ikke rådgivning.
+
+
+
 ## Adresser i chatten virker bedre (app v167)
 
 - "Find plantegning over Danmarksgade 31 i Ikast og byg huset" starter nu byggesagen (også uden postnummer og med "i <by>").
@@ -323,7 +453,6 @@ Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og d
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
 
-
 ## Chatten løber ikke tør så hurtigt (app v126)
 
 Målt: hver besked, selv "Hej", sendte ca. 2.700 tokens instrukser og bad om plads til 4.096 tokens svar. Den gratis AI tillader 8.000 tokens i minuttet pr. model, så der var reelt plads til én besked i minuttet.
@@ -608,7 +737,6 @@ Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og ret
   - "Klar det" på et signal går direkte til den rette afdeling.
   - Agent-panelet viser opgave, live trin, "Hvor meget må den selv?" og historik.
 - **Klogere agenter:** direktøren, forretningsudvikleren, økonomichefen, jura, data og sekretæren bruger nu den stærkeste model. Med en Claude-nøgle (`ANTHROPIC_API_KEY` på serveren eller i ejerpanelet) bliver det Claude Sonnet. Siden viser, hvilken model de tænker med.
-
 
 - **Kolleger spørger hinanden:** med `team_ask` kan en agent spørge op til 4 kolleger på én gang. De arbejder parallelt, hver med deres egne værktøjer og deres egen frihed, og svarer straks tilbage. Det er samme mønster som Claudes underagenter.
 - **Rapporter går tilbage:** når en uddelegeret opgave er færdig, får den, der gav opgaven, rapporten og arbejder videre. Der er værn mod lange kæder (højst 3 led), og en agent kan ikke uddelegere til sig selv.

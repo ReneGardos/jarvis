@@ -2,6 +2,8 @@
 // sammenlign med solgte boliger og regn en købscase igennem (køb → tilbygning/renovering → salg).
 // Markedstal: Finans Danmark via Danmarks Statistik. Plan: Plandata.dk. Beregningerne er rene funktioner (testes).
 import { $, esc, generate, save, state, toast } from "./core.js";
+import { attachAddressSuggest } from "./addr-suggest.js";
+if (typeof document !== "undefined") document.addEventListener("focusin", (e) => { if (e.target?.id === "blAdr") attachAddressSuggest(e.target); });
 import { api, isConnected } from "./account.js";
 
 // Satser (2026). Tinglysning: skat.dk / tinglysningsafgiftsloven.

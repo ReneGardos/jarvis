@@ -164,7 +164,7 @@ const choice = (name, cur, opts) => `<div class="fb-choices" role="radiogroup">$
     <span><span class="fb-ct"><b>${esc(o.t)}</b>${o.badge ? `<em class="fb-badge">${esc(o.badge)}</em>` : ""}</span><small>${o.d}</small></span></label>`).join("")}</div>`;
 const wireChoice = (el, name, fn) => $$(`input[name="${name}"]`, el).forEach((r) => (r.onchange = () => fn(r.value)));
 
-const KIND_NAMES = { gmail: "Gmail", gcal: "Google Kalender", gdrive: "Google Drive", gpeople: "Google Kontakter", bank: "Banken", github: "GitHub", custom: "Forbindelsen" };
+const KIND_NAMES = { gmail: "Gmail", gcal: "Google Kalender", gdrive: "Google Drive", gpeople: "Google Kontakter", bank: "Banken", github: "GitHub", openart: "OpenArt", composio: "Composio", bland: "Bland", custom: "Forbindelsen" };
 const catItem = (kind) => (ctx.catalog || []).find((c) => c.kind === kind);
 const connOf = (kind) => (ctx.conns || []).find((c) => c.kind === kind);
 
@@ -480,9 +480,13 @@ export async function renderStatus(mount, { go }) {
   draw(acc.isConnected() ? { connected: true, list: null } : null, [], cachedProgress());
   if (!acc.isConnected()) return;
   const safe = (p) => p.then((x) => x, () => null);
+  // Alle konti: den samlede indbakke og kalender (falder tilbage til hovedkontoen/CalDAV på en ældre server)
+  const oldMail = () => acc.mail.account().then((a) => (a.connected ? acc.mail.inbox("", false).then((list) => ({ connected: true, list })) : { connected: false }));
   const [m, ev] = await Promise.all([
-    safe(acc.mail.account().then((a) => (a.connected ? acc.mail.inbox("", false).then((list) => ({ connected: true, list })) : { connected: false }))),
-    safe(acc.api("/api/calendar/events?days=2")),
+    safe(acc.api("/api/hub/inbox?limit=30").then((h) => (Array.isArray(h?.accounts) && Array.isArray(h?.messages)
+      ? { connected: h.accounts.length > 0, list: h.messages } : oldMail()), oldMail)),
+    safe(acc.api("/api/hub/agenda?days=2").then((h) => (Array.isArray(h?.events) ? h.events : acc.api("/api/calendar/events?days=2")),
+      () => acc.api("/api/calendar/events?days=2"))),
   ]);
   if (mount.querySelector(":scope > .st-page")) draw(m || { connected: false }, ev || [], cachedProgress());   // brugeren kan være gået videre
   gatherCtx().catch(() => {});

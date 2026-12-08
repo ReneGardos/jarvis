@@ -57,6 +57,11 @@ test("selvudvikling: Jarvis får sine værktøjer, når man beder den ændre sig
   for (const q of ["hej", "tak", "godmorgen Jarvis", "hvordan går det"]) assert.equal(isSmallTalk(q), true, q);
 });
 
+test("spørgsmål om dagen, mail og kalender får værktøjerne med (samlet indbakke/kalender)", async () => {
+  const { needsActions } = await import("../budget.js");
+  for (const t of ["Hvad skal jeg i dag?", "hvad står der i min indbakke", "er jeg ledig i morgen eftermiddag", "giv mig et overblik over dagen", "påmind mig om tandlægen"]) assert.ok(needsActions(t), t);
+});
+
 test("7.0 fuld styring: Mac-ord får værktøjerne med", () => {
   for (const t of ["log ind på e-Boks og hent min post", "åbn Terminal på min mac", "udfyld formularen på siden", "brug browseren"]) {
     assert.equal(needsActions(t), true, t);

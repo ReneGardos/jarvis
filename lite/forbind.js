@@ -163,11 +163,11 @@ export function statusCards({ tasks = [], bills = [], mail = null, events = [], 
   const sig = mail?.connected && Array.isArray(mail.list) ? mailSignals(mail.list) : null;
   const ag = agenda(events, now);
   const cards = [];
-  cards.push({ id: "kalender", icon: "calendar", title: "I dag", go: "tasks",
+  cards.push({ id: "kalender", icon: "calendar", title: "I dag", go: "indbakke",
     value: ag.filter((a) => !a.tomorrow).length, unit: ag.filter((a) => !a.tomorrow).length === 1 ? "aftale" : "aftaler", items: ag.slice(0, 4).map((a) => `${a.tomorrow ? "I morgen " : ""}${a.when} · ${a.title}`), tone: ag.some((a) => a.now) ? "info" : "" });
   cards.push({ id: "opgaver", icon: "check", title: "Opgaver", go: "tasks", value: dueToday.length + late.length, unit: "i dag",
     items: [...late.map((t) => `Over tid: ${t.title}`), ...dueToday.map((t) => t.title)].slice(0, 4), tone: late.length ? "warn" : "" });
-  cards.push({ id: "mail", icon: "mail", title: "Mail", go: "mail", value: sig ? sig.unread : null, unit: "ulæste", off: !mail?.connected,
+  cards.push({ id: "mail", icon: "mail", title: "Mail", go: "indbakke", value: sig ? sig.unread : null, unit: "ulæste", off: !mail?.connected,
     items: sig ? [...sig.post.slice(0, 2).map((m) => `Post: ${m.subject}`), ...sig.regning.slice(0, 2).map((m) => `Regning: ${m.subject}`)] : [], tone: sig?.post.length ? "info" : "" });
   cards.push({ id: "post", icon: "file", title: "Digital Post", go: "mail", value: sig ? sig.post.length : null, unit: "nye", off: !mail?.connected,
     items: sig ? sig.post.slice(0, 3).map((m) => clean(m.from_name || m.from, 40)) : [], tone: sig?.post.length ? "warn" : "" });

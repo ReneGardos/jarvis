@@ -71,3 +71,28 @@ test("trim, hjørne, mållinjer, areal og tilvalg", () => {
   assert.ok(D.designCost(h, { extWallArea: 1, roofArea: 1, windowArea: 1, doors: 1 }).rows.some((r) => /Solceller/.test(r.post)));
   assert.equal(D.toggleAddon(h, "terrasse").addons.length, 1);
 });
+
+test("kloakforslag og kloakplan", async () => {
+  const K = await import("../kloak.js");
+  const { bounds } = await import("../cad.js");
+  const m = applyBuild(demoHouse(), {}), b = bounds(m);
+  m.site = { grundPts: [[b.minX - 6000, b.minY - 9000], [b.maxX + 5000, b.minY - 9000], [b.maxX + 5000, b.maxY + 12000], [b.minX - 6000, b.maxY + 12000]], addrPt: [b.minX + 3000, b.minY - 9000] };
+  assert.equal(K.streetSide(m), "S");
+  const k = K.sewerProposal(m);
+  assert.ok(k.forslag && k.ledninger.some((l) => l.type === "spildevand") && k.ledninger.some((l) => l.type === "regnvand"));
+  assert.ok(k.broende.some((x) => x.type === "skelbroend") && k.broende.some((x) => x.type === "faskine") && k.broende.filter((x) => x.type === "tagbroend").length === 4);
+  assert.ok(k.stik.y < b.minY - 5000);
+  const q = K.sewerQuantities(k); assert.ok(q.total > 20000 && q.len.spildevand > 5);
+  m.site.kloak = k; const svg = K.kloakPlanSVG(m); assert.match(svg, /Kloakplan – forslag/); assert.match(svg, /Skelbrønd/);
+  assert.equal(K.sewerProposal(m, { regn: "vej" }).broende.some((x) => x.type === "faskine"), false);
+});
+
+test("luftfoto-omrids: pixels → UTM, BBR-skalering og fornuftstjek", async () => {
+  const A = await import("../aerial.js");
+  const px = [[334, 334], [434, 334], [434, 434], [334, 434]];
+  assert.ok(A.plausibleRing(px, 768, 0.1));
+  assert.equal(A.plausibleRing([[0, 0], [10, 0], [10, 10], [0, 10]], 768, 0.1), false);
+  const ring = A.pxRingToUtm(px, [1000, 2000, 1076.8, 2076.8], 768, 100);
+  const area = Math.abs(ring.reduce((s, a, i) => { const c = ring[(i + 1) % ring.length]; return s + a[0] * c[1] - c[0] * a[1]; }, 0)) / 2;
+  assert.ok(Math.abs(area - 100) < 1, String(area));
+});

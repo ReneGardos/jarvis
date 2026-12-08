@@ -52,6 +52,15 @@ async def luftfoto(x: float, y: float, r: float = 40):
     return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0))))
 
 
+@router.get("/plantegninger")
+async def plantegninger(adresse: str):
+    """Plantegninger fra salgsannoncer (Boligsiden – nuværende og tidligere salg) for adressen."""
+    from app.services import dossier as D
+    if len(adresse.strip()) < 4:
+        raise HTTPException(400, "Skriv en adresse")
+    return await _safe(D.listing_plans(adresse))
+
+
 @router.get("/lookup")
 async def lookup(adresse: str, grund: float | None = None, areal: float | None = None, kategori: str = "hus"):
     if len(adresse.strip()) < 4:

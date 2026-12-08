@@ -45,6 +45,12 @@ jobs:
         run: python lite/tests/selfedit_chat.py
       - name: 'Forbindelser i Indstillinger (mail, GitHub, Mac; Forbind GitHub med ét tryk)'
         run: python lite/tests/settings_conn.py
+      - name: Salg og marked – Værktøjer-menu og forsidekort
+        run: python lite/tests/salg_ui.py
+      - name: Konti med et login (Google, GitHub, flere konti)
+        run: python lite/tests/accounts_ui.py
+      - name: Indbakke og kalender fra alle konti
+        run: python lite/tests/hub_ui.py
       - name: 'Fuld styring: Mac-opgave fra chatten + én installationskommando'
         run: python lite/tests/mac_do_chat.py
       - name: Jura i chatten (sag, frister, ikke verificerede paragraffer, svindeltjek)

@@ -18,16 +18,25 @@ def _due(t: dict) -> datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=ZoneInfo(get_settings().timezone))
 
 
-def brief_text(tasks: list[dict], jobs: list[dict], invoices: list[dict], now: datetime) -> str | None:
+def brief_text(tasks: list[dict], jobs: list[dict], invoices: list[dict], now: datetime,
+               events: list[dict] | None = None, bills: list[dict] | None = None) -> str | None:
     """Én sætning med det vigtigste i dag – None hvis der intet er at sige (så sendes intet)."""
     tz = ZoneInfo(get_settings().timezone)
     today = now.astimezone(tz).date()
+    todays = [e for e in (events or []) if (d := _when(e.get("start"))) and d.astimezone(tz).date() == today]
+    bills_due = [b for b in (bills or []) if b.get("status") != "betalt" and str(b.get("forfald") or "")[:10] and str(b.get("forfald"))[:10] <= today.isoformat()]
     open_ = [t for t in tasks if not t.get("done")]
     overdue = [t for t in open_ if (d := _due(t)) and d.astimezone(tz).date() < today]
     due_today = [t for t in open_ if (d := _due(t)) and d.astimezone(tz).date() == today]
     shifts = [j for j in jobs if str(j.get("dato", "")) == today.isoformat() and j.get("status") != "faktureret"]
     unpaid = [i for i in invoices if i.get("status") != "betalt"]
     parts = []
+    if todays:
+        first = next((e for e in todays if not e.get("all_day")), None)
+        when = f" – første kl. {_when(first['start']).astimezone(tz).strftime('%H.%M')} {str(first.get('title') or '')[:40]}".rstrip() if first else ""
+        parts.append(f"{len(todays)} {'aftale' if len(todays) == 1 else 'aftaler'} i dag{when}")
+    if bills_due:
+        parts.append(f"{len(bills_due)} {'regning' if len(bills_due) == 1 else 'regninger'} skal betales")
     if overdue:
         parts.append(f"{len(overdue)} {'opgave er' if len(overdue) == 1 else 'opgaver er'} overskredet")
     if due_today:
@@ -55,3 +64,61 @@ def due_reminders(tasks: list[dict], already: set[str], now: datetime, window: t
     return out
 
 
+
+
+def _when(v) -> datetime | None:
+    """Starttid (ISO, med eller uden tidszone; heldagsdato yyyy-mm-dd = kl. 0 lokal tid)."""
+    if not v:
+        return None
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=ZoneInfo(get_settings().timezone))
+
+
+def bill_reminders(bills: list[dict], already: set[str], now: datetime) -> list[dict]:
+    """Ubetalte regninger, der forfalder i dag eller i morgen (eller er forfaldne) – én påmindelse pr. regning pr. dag.
+    Returnerer [{key, title, body}]."""
+    tz = ZoneInfo(get_settings().timezone)
+    today = now.astimezone(tz).date()
+    out = []
+    for b in bills or []:
+        due = str(b.get("forfald") or "")[:10]
+        if b.get("status") == "betalt" or not due or not b.get("id"):
+            continue
+        try:
+            d = datetime.fromisoformat(due).date()
+        except ValueError:
+            continue
+        days = (d - today).days
+        if days > 1 or days < -3:                      # kun i morgen, i dag og op til 3 dage forfalden
+            continue
+        key = f"{b['id']}:{today.isoformat()}"
+        if key in already:
+            continue
+        amount = f"{float(b.get('beloeb') or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " kr." if b.get("beloeb") else ""
+        when = "i morgen" if days == 1 else "i dag" if days == 0 else f"for {-days} {'dag' if days == -1 else 'dage'} siden"
+        title = "Regning forfalder " + when if days >= 0 else "Regning er forfalden"
+        body = " – ".join(x for x in [str(b.get("kreditor") or "Regning")[:80], amount] if x).rstrip(".") + ". Betal i din bankapp."
+        out.append({"key": key, "title": title, "body": body, "id": str(b["id"])})
+    return out
+
+
+def event_reminders(events: list[dict], already: set[str], now: datetime, ahead: timedelta = timedelta(minutes=45)) -> list[dict]:
+    """Aftaler, der starter inden for `ahead` (ikke heldagsaftaler) og ikke er påmindet før. Returnerer [{key, title, body}]."""
+    tz = ZoneInfo(get_settings().timezone)
+    out = []
+    for e in events or []:
+        if e.get("all_day"):
+            continue
+        d = _when(e.get("start"))
+        if not d or not (now < d <= now + ahead):
+            continue
+        key = f"{e.get('source', '')}:{e.get('id') or e.get('title')}:{d.isoformat()}"
+        if key in already:
+            continue
+        mins = max(1, int((d - now).total_seconds() // 60))
+        body = f"Kl. {d.astimezone(tz).strftime('%H.%M')}" + (f" · {str(e.get('location'))[:80]}" if e.get("location") else "") + (f" · {e['account']}" if e.get("account") else "")
+        out.append({"key": key, "title": f"Om {mins} min: {str(e.get('title') or 'Aftale')[:80]}", "body": body})
+    return out

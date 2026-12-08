@@ -62,3 +62,111 @@ def test_pick_archive():
     a = D.pick_archive(res, "Viborg")
     assert [x["system"] for x in a] == ["Weblager", "Kommunen"]
     assert D.pick_archive([], "Viborg") == []
+
+
+def test_dawa_and_housenumber_match():
+    from app.services import property as P, dossier as D
+    g = P.parse_dawa([{"betegnelse": "Danmarksgade 31, 7430 Ikast", "x": 9.16, "y": 56.14, "postnr": "7430", "postnrnavn": "Ikast", "kommunekode": "0756"}])
+    assert g["kommune"] == "Ikast-Brande" and g["praecis"] and g["lat"] == 56.14
+    assert P.parse_dawa([]) is None
+    assert D.split_address("Danmarksgade 31, 7430 Ikast") == ("danmarksgade", "31")
+    assert D.split_address("H.C. Andersens Vej 12 B, Odense") == ("h.c. andersens vej", "12b")
+    sq = lambda x0, y0, s: [[x0, y0], [x0 + s, y0], [x0 + s, y0 + s], [x0, y0 + s]]
+    blds = [{"ring": sq(0, 0, 14), "areal": 196, "osm_type": "house", "husnr": "33", "vej": "danmarksgade"},
+            {"ring": sq(30, 0, 10), "areal": 100, "osm_type": "house", "husnr": "31", "vej": "danmarksgade"}]
+    fp = D.classify_footprints(blds, 7, 7, None, [], "Danmarksgade 31, 7430 Ikast")
+    assert fp["hus"]["husnr"] == "31"
+
+
+def test_split_query_and_photon_pick():
+    from app.services import property as P
+    assert P.split_query("Denmarksgade 31, 7430 Ikast") == {"vej": "Denmarksgade", "nr": "31", "postnr": "7430", "by": "Ikast"}
+    assert P.split_query("H.C. Andersens Vej 12B Odense")["nr"] == "12B"
+    feats = {"features": [
+        {"properties": {"countrycode": "DK", "street": "Danmarksgade", "housenumber": "13", "postcode": "9000", "city": "Aalborg"}, "geometry": {"coordinates": [9.9, 57.0]}},
+        {"properties": {"countrycode": "DK", "street": "Danmarksgade", "housenumber": "31", "postcode": "7430", "city": "Ikast"}, "geometry": {"coordinates": [9.16, 56.14]}},
+        {"properties": {"countrycode": "DE", "name": "Dänemark"}, "geometry": {"coordinates": [10, 54]}}]}
+    r = P.parse_photon(feats, "7430", "31")
+    assert r["by"] == "Ikast" and r["praecis"] and r["vej"] == "Danmarksgade"
+    assert P.parse_photon({"features": []}) is None
+
+
+def test_geocode_fixes_misspelled_street(monkeypatch):
+    import asyncio
+    from app.services import property as P
+    calls = []
+    async def fake_get(url, params=None, ttl=0, as_json=False):
+        calls.append((url, dict(params or {})))
+        q = (params or {}).get("q", "")
+        if "nominatim" in url:
+            if "Danmarksgade 31" in q:
+                return [{"lat": "56.14", "lon": "9.16", "display_name": "Danmarksgade 31, 7430 Ikast", "address": {"postcode": "7430", "city": "Ikast"}}]
+            return []
+        if "photon" in url:
+            if q.startswith("Denmarksgade 7430"):
+                return {"features": [{"properties": {"countrycode": "DK", "street": "Danmarksgade", "postcode": "7430", "city": "Ikast"}, "geometry": {"coordinates": [9.16, 56.14]}}]}
+            return {"features": []}
+        raise RuntimeError("401 Unauthorized")
+    monkeypatch.setattr(P, "_get", fake_get)
+    monkeypatch.delenv("DATAFORSYNINGEN_TOKEN", raising=False)
+    r = asyncio.run(P.geocode("Denmarksgade 31, 7430 Ikast"))
+    assert r["by"] == "Ikast" and "Danmarksgade" in r.get("note", "")
+    assert not any("dataforsyningen" in u for u, _ in calls)
+
+
+def test_utm_roundtrip_and_mercator():
+    from app.services import property as P, dossier as D
+    for lat, lon in [(56.1385, 9.1606), (55.676, 12.568), (57.05, 9.92), (54.9, 8.4)]:
+        e, n = P.wgs84_to_utm32(lat, lon)
+        la, lo = D.utm32_to_wgs84(e, n)
+        assert abs(la - lat) < 1e-6 and abs(lo - lon) < 1e-6
+    x, y = D.merc(0, 0)
+    assert abs(x) < 1e-6 and abs(y) < 1e-6
+
+
+def test_stitch_tiles_and_aerial_fallback(monkeypatch):
+    import asyncio, io
+    from PIL import Image
+    from app.services import dossier as D
+
+    class Res:
+        def __init__(self, ok, content=b"", ctype="image/jpeg"):
+            self.ok, self.content, self.headers = ok, content, {"content-type": ctype}
+        def raise_for_status(self):
+            if not self.ok:
+                raise RuntimeError("Server error '500 '")
+    tile = io.BytesIO(); Image.new("RGB", (256, 256), (90, 120, 70)).save(tile, "JPEG")
+
+    class Client:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url, params=None, headers=None):
+            return Res(True, tile.getvalue()) if "/tile/" in url else Res(False)
+    import sys, types
+    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(AsyncClient=Client))
+    out = asyncio.run(D.aerial(509579.35, 6222184.2, 40, 768))
+    assert out["data"].startswith("data:image/jpeg;base64,") and "fliser" in out["kilde"] and out["bbox"][0] == 509539.35
+    img = Image.open(io.BytesIO(__import__("base64").b64decode(out["data"].split(",")[1])))
+    assert img.size == (768, 768)
+
+
+def test_harvest_and_pick_plan_images():
+    from app.services import dossier as D
+    case = {"images": [{"imageSources": [{"url": "https://images.boligsiden.dk/images/case/1/600x400/a.webp"}, {"url": "https://images.boligsiden.dk/images/case/1/1440x960/a.webp"}]}],
+            "floorPlans": [{"url": "https://images.boligsiden.dk/images/case/1/1440x960/plan.webp"}], "text": "ikke en url", "link": "https://www.boligsiden.dk/x"}
+    imgs = D.harvest_images(case, "case")
+    assert any(i["plan"] for i in imgs) and not any("boligsiden.dk/x" == i["url"][-14:] for i in imgs)
+    r = D.pick_plan_images(imgs)
+    assert r["plantegninger"] == ["https://images.boligsiden.dk/images/case/1/1440x960/plan.webp"]
+    assert r["andre"] == ["https://images.boligsiden.dk/images/case/1/1440x960/a.webp"]
+
+
+def test_pick_house_uses_bbr_area_when_point_is_on_street():
+    from app.services import dossier as D
+    sq = lambda x0, y0, w, h: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]]
+    blds = [{"ring": sq(0, 10, 9, 7), "areal": 63, "osm_type": "garage"},          # tættest på vejen
+            {"ring": sq(-20, 14, 14, 9), "areal": 126, "osm_type": "house"},        # huset (BBR 126 m²)
+            {"ring": sq(25, 12, 16, 12), "areal": 192, "osm_type": "house"}]        # naboens større hus
+    fp = D.classify_footprints(blds, 4, 0, None, [{"anvendelse": "Fritliggende enfamiliehus", "anvendelse_kode": "120", "bebygget_m2": 126}], "Vej 3, 7430 Ikast")
+    assert fp["hus"]["areal"] == 126

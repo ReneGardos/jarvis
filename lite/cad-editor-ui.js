@@ -1,7 +1,7 @@
 // Tegneflade som i AutoCAD: værktøjer, kommandolinje (længder, @dx,dy, @L<vinkel), objektsnap (ende, midte, nærmeste),
 // ortho, greb til at flytte og strække vægge, træk døre/vinduer langs væggen, flyt tekster, knib-zoom og panorering
 // med fingrene, fuld skærm og konstruktionslag (isolering, mur). Al geometri ligger i cad-edit.js (testet).
-import { $, esc, toast } from "./core.js";
+import { $, esc, state, toast } from "./core.js";
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import * as E from "./cad-edit.js";
 import { planLayers } from "./cad-build.js";
@@ -40,7 +40,7 @@ const PROMPT = {
 export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
   let temp = null, firstWall = null, areaPts = [], areaDone = null;                                   // midlertidig model under træk (gemmes først når du slipper)
-  const layers = { dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true };
+  const layers = { photo: false, dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true };
   let placeType = null, placeRot = 0;
   let roomsCache = { key: "", rooms: [] };
   const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
@@ -67,6 +67,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
         <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)">SNAP</button>
         <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)">ORTHO</button>
         <details class="pe-show"><summary class="pe-toggle">LAG ▾</summary><div class="pe-showmenu">
+          <button class="pe-toggle" data-tg="photo" title="Luftfoto under tegningen (som en raster-underlægning)"><i class="pe-sw" style="--c:#6f8f4e"></i>Luftfoto</button>
           <button class="pe-toggle on" data-tg="axes" title="Modullinjer 1-2-3 / A-B-C"><i class="pe-sw" style="--c:#8fa3b8"></i>Akser</button>
           <button class="pe-toggle on" data-tg="tags" title="Dør- og vinduesmærker"><i class="pe-sw" style="--c:#5cc8ff"></i>Mærker V1/D1</button>
           <button class="pe-toggle on" data-tg="build" data-c="#d8b24a" title="Vis konstruktionslag"><i class="pe-sw" style="--c:#d8b24a"></i>Lag og isolering</button>
@@ -282,7 +283,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     }
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.style.setProperty("--s", s);
-    svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${grid}
+    svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${photoLayer(m)}${grid}
       ${siteSVG(m, s)}${roomFill}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
       ${addonSvg}${axes}${dims}${udims}${secs}${tagsSvg}${labels}${areaSvg}${fw}${hits}${opHits}${grips}${preview}${mark}`;
     const xy = $(".pe-xy", host);
@@ -309,6 +310,15 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     }, names[op]);
     if (ok && ["offset", "copy", "mirror"].includes(op)) { selected = { wall: get().walls.length - 1 }; draw(); }
     void m;
+  }
+  // Luftfoto som underlægning (fra Ejendomsmappen), drejet og skaleret ind i tegningens koordinater
+  function photoLayer(m) {
+    const air = state.settings.ejendom?.last?._air, f = m.site?.frame;
+    if (!layers.photo || !air?.bbox || !air.data || !f || !m.site?.adresse) return "";
+    const S = air.size || 768, [x0, , x1, y1] = air.bbox, k = (x1 - x0) / S, c = Math.cos(-f.theta), sn = Math.sin(-f.theta);
+    const a = 1000 * k * c, b = -1000 * k * sn, c2 = 1000 * k * sn, d = 1000 * k * c;
+    const e = 1000 * (c * (x0 - f.cx) - sn * (y1 - f.cy)) - (f.sx || 0), ff = -1000 * (sn * (x0 - f.cx) + c * (y1 - f.cy)) + (f.sy || 0);
+    return `<image class="pe-photo" href="${air.data}" x="0" y="0" width="${S}" height="${S}" preserveAspectRatio="none" transform="matrix(${a} ${b} ${c2} ${d} ${e} ${ff})"/>`;
   }
   function props() {
     const box = $(".pe-props", host), m = get();

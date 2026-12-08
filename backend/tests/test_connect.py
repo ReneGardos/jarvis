@@ -137,3 +137,24 @@ def test_call_requires_confirm_for_write_tools(monkeypatch):
             await C.call(None, 1, conn, "findes_ikke", {})
     asyncio.run(go())
     assert calls == ["create_draft", "search_threads"]
+
+
+def test_google_bundle_scopes_email_and_names():
+    import base64, json
+    sc = C.google_scopes("google")
+    assert sc[-2:] == ["openid", "email"] and len(sc) == len(set(sc)) and any(x.endswith("contacts.readonly") for x in sc)
+    assert C.google_scopes("gcal")[-2:] == ["openid", "email"] and not any("gmail" in x for x in C.google_scopes("gcal"))
+    tok = "h." + base64.urlsafe_b64encode(json.dumps({"email": "Rene@Gmail.com"}).encode()).decode().rstrip("=") + ".s"
+    assert C.id_email(tok) == "rene@gmail.com" and C.id_email("") == "" and C.id_email("a.b.c") == ""
+    assert C.conn_name("gmail", "rene@gmail.com") == "Gmail – rene@gmail.com" and C.conn_name("gmail") == "Gmail"
+    assert "select_account" in C.auth_url(C.GOOGLE_AUTH, client_id="c", redirect="https://x/cb", state="s", challenge="ch", scopes=sc, google=True)
+
+
+def test_catalog_new_services_are_public_https_and_calls_need_confirmation():
+    for kind in ("openart", "composio", "bland"):
+        cat = C.CATALOG[kind]
+        assert C.safe_url(cat["url"], resolve=False).startswith("https://")
+        assert cat["auth"] in ("auto", "token") and cat["about"] and cat["group"]
+    # et opkald er aldrig "kun læsning" – det skal igennem brugerens ja
+    assert not C.is_readonly({"name": "send_call"})
+    assert not C.is_readonly({"name": "create_video"})
