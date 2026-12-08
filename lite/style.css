@@ -4340,7 +4340,9 @@ body.doc-open { overflow: hidden; }
 .dash-panel.resizing::after { content: attr(data-size-hint); position: absolute; right: 40px; bottom: 8px; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px;
   background: var(--accent, #52c2e8); color: var(--on-accent, #001018); }
 .dash-ph { min-height: 80px; }
-.dash-stage.editing .dash-panel { touch-action: none; }
+/* Telefon: ingen tekstmarkering eller iOS-menu når man holder på et kort – men siden kan stadig rulle */
+.dash-v4 .dash-panel { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.dash-v4 .dash-panel :is(input, textarea, [contenteditable]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 @media (max-width: 767px) {
   .dash-grid[data-cols="2"] { gap: 10px !important; }
   .dash-panel.is-narrow { padding: 12px 12px 10px !important; }
@@ -4491,6 +4493,11 @@ body.cp-open { overflow: hidden; }
 .dash-dock .btn { border-radius: 999px; padding: 11px 20px; font-weight: 650; }
 .dash-dock .dash-done { position: static; transform: none; box-shadow: none; }
 @media (min-width: 1100px) { .dash-dock { bottom: 24px; } }
+
+/* Selvtræning */
+.tr-card{display:grid;gap:8px}.tr-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tr-kpis div{border:1px solid var(--line,#2a3140);border-radius:10px;padding:8px;display:grid}.tr-kpis span{font-size:11px;opacity:.7}
+.tr-tab{width:100%;font-size:13px;border-collapse:collapse}.tr-tab th,.tr-tab td{text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--line,#2a3140)}
+.tr-ok{color:#2e9d6a}.tr-mid{color:#e0a23a}.tr-bad{color:#e0604f}.tr-ls{list-style:none;padding:0;margin:4px 0;display:grid;gap:6px;font-size:13px}.tr-ls li{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
 /* Chatten glider ikke sidelæns ind: en transform på siden får det faste skrivefelt til at "hoppe" ned i siden,
    og rulningen til sidste svar kan så ramme forkert (blank side på iPhone). Kun en blød fade her. */
 #view.vt-enter:has(> #chat), #view.vt-enter[data-dir="back"]:has(> #chat) { animation-name: vtFade; }
