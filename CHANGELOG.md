@@ -1,5 +1,9 @@
 # Changelog
 
+## Luftfotoet hentes, selv når kortserveren fejler
+
+- Fejler Esri's billedeksport (fx "500"), prøver Jarvis nu automatisk Web Mercator-udgaven på to servere og til sidst at sætte luftfotoet sammen af kortfliser. Billedet passer stadig præcist med bygningsomridset.
+
 ## Adresser findes igen – også med stavefejl (app v176)
 
 - DAWA kræver nu en nøgle (401) – opslaget springer det over og bruger OpenStreetMap (fri tekst og struktureret) og Photon.
