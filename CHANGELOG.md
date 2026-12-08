@@ -1,7 +1,7 @@
 # Changelog
 
 <<<<<<< HEAD
-## Selvtræning i baggrunden (app v189)
+## Selvtræning i baggrunden (app v192)
 
 - **Karakterbog for hele appen:** hvert værktøj, chatsvar, sagskort og husmåling noteres som lykkedes/fejlede – sammen med "nyt svar", dine rettelser og 👍. Se den under Indstillinger → 🧠 Selvtræning.
 - **Lærer regler af fejl:** når et område har 3+ nye fejl, finder AI'en mønsteret og skriver højst 3 korte regler, som Jarvis får med næste gang. Regler om adgangskoder, betaling, sikkerhed og godkendelser kan ikke læres.
