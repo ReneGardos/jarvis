@@ -65,6 +65,7 @@ class FakeGitHub:
 
     def __init__(self):
         self.repos, self.refs, self.commits, self.trees, self.topics, self.pages = {}, {}, {}, {}, {}, {}
+        self.blobs = {}
         self.n = 0
 
     def _id(self):
@@ -127,13 +128,26 @@ class FakeGitHub:
             for e in body["tree"]:
                 if e.get("sha", "x") is None:
                     files.pop(e["path"], None)
-                else:
+                elif "content" in e:
                     files[e["path"]] = e["content"]
+                else:
+                    files[e["path"]] = self.blobs[e["sha"]]
+            if files == self.trees[body["base_tree"]]:
+                return j({"sha": body["base_tree"]}, 201)
             t = self._id()
             self.trees[t] = files
             return j({"sha": t}, 201)
+        if rest == "git/blobs":
+            import base64
+            sha = self._id()
+            self.blobs[sha] = "BIN:" + base64.b64decode(body["content"]).decode("latin1")
+            return j({"sha": sha}, 201)
         if rest.startswith("contents/"):
-            return httpx.Response(200, text=self.files_at(full)[rest.removeprefix("contents/")])
+            v = self.files_at(full)[rest.removeprefix("contents/")]
+            if "raw" not in req.headers.get("accept", ""):
+                import base64
+                return j({"content": base64.b64encode(v.removeprefix("BIN:").encode("latin1")).decode() + "\n", "encoding": "base64"})
+            return httpx.Response(200, text=v)
         if rest == "pages":
             if m == "POST":
                 self.pages[full] = {"html_url": f"https://rene.github.io/{self.repos[full]['name']}/", "status": "building"}
@@ -232,3 +246,46 @@ async def test_missing_token_is_friendly(monkeypatch):
     monkeypatch.setattr(ab, "secret", secret)
     with pytest.raises(ab.AppError, match="GitHub-nøgle"):
         await ab.list_apps(None)
+
+
+@pytest.mark.asyncio
+async def test_webstudie_setup_import_and_push(fake):
+    st = await ab.setup_status(None)
+    assert st["github"] == {"ok": True, "login": "rene", "error": None} and st["vercel"]["ok"] is False
+
+    png = "data:image/png;base64,iVBORw0KGgo="
+    r = await ab.create_app(None, "Studie", "", files={"index.html": "<img src='logo.png'>", "logo.png": png})
+    files = fake.files_at(r["repo"])
+    assert files["logo.png"] == "BIN:\x89PNG\r\n\x1a\n"              # billedet ligger som rigtig binær fil
+
+    got = await ab.read_files(None, "rene/studie")
+    assert got["files"]["index.html"] == "<img src='logo.png'>"
+    assert got["files"]["logo.png"] == png and got["branch"] == "main"
+
+    p = await ab.push_files(None, "rene/studie", {"index.html": "<h1>Ny</h1>"}, ["README.md"], "Ny forside")
+    assert not p["unchanged"] and p["deleted"] == ["README.md"]
+    assert fake.files_at("rene/studie")["index.html"] == "<h1>Ny</h1>"
+    n = len(fake.commits)
+    again = await ab.push_files(None, "rene/studie", {"index.html": "<h1>Ny</h1>"}, [], "igen")
+    assert again["unchanged"] and len(fake.commits) == n                  # intet tomt commit
+
+    with pytest.raises(ab.AppError, match="egne"):
+        await ab.read_files(None, "andre/x")
+    with pytest.raises(ab.AppError):
+        await ab.push_files(None, "rene/studie", {"../ud.txt": "x"}, [], "farlig")
+
+
+@pytest.mark.asyncio
+async def test_setup_without_token_explains(monkeypatch):
+    async def secret(db, name):
+        return ""
+    monkeypatch.setattr(ab, "secret", secret)
+    st = await ab.setup_status(None)
+    assert st["github"]["ok"] is False and "GitHub-nøgle" in st["github"]["error"]
+
+
+def test_data_url_base64():
+    assert ab.data_url_base64("data:image/png;base64,QUJD\n") == "QUJD"
+    assert ab.data_url_base64("<p>data:x</p>") is None
+    assert ab.data_url_base64("data:text/plain,hej") is None
+    assert ab.mime_of("a/B.JPG") == "image/jpeg"

@@ -9,7 +9,7 @@
 
 const VIEWS = {
   hjem: "home", forside: "home", overblik: "home", chat: "chat", samtale: "chat", opgaver: "tasks", opgave: "tasks",
-  tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", viden: "know",
+  tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", webstudie: "code", webstudiet: "code", hjemmeside: "code", hjemmesider: "code", viden: "know",
   vidensbase: "know", firma: "firma", administration: "firma", agenter: "agents", agent: "agents", konto: "account",
   seo: "seo", "seo-tjek": "seo", møde: "meeting", møder: "meeting", genveje: "shortcuts", stemme: "voice", tale: "voice",
   home: "home", tasks: "tasks", knowledge: "know", agents: "agents", account: "account", meeting: "meeting",

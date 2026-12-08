@@ -15,11 +15,29 @@ from app.db.models import PushSubscription, SyncDoc, User
 from app.db.session import SessionLocal
 from app.db.tenant import system_session, user_session
 from app.services import webpush
-from app.services.brief import bill_reminders, brief_text, due_reminders, event_reminders  # noqa: F401  (genbruges af tests)
+from app.services.brief import bill_reminders, brief_text, due_reminders, event_reminders, price_alerts  # noqa: F401  (genbruges af tests)
 
 log = logging.getLogger("jarvis.proactive")
 BRIEF_HOUR = 6           # tidligst kl. 6 lokal tid
 MAX_PUSHED = 300
+MAX_ALERT_SYMBOLS = 6     # højst så mange papirer slås op pr. bruger pr. kørsel
+
+
+async def _alert_prices(db, alerts: list[dict]) -> dict[str, float]:
+    """Seneste lukkekurs for de papirer, der har en aktiv alarm. Et papir, der ikke kan hentes, springes over."""
+    from app.services import markets
+    prices: dict[str, float] = {}
+    for a in alerts:
+        key = str(a.get("key") or "")
+        if a.get("ramt") or not key or key in prices or len(prices) >= MAX_ALERT_SYMBOLS:
+            continue
+        try:
+            _, xs, _ = await markets.history(db, markets.resolve(str(a.get("symbol") or key)))
+            if xs:
+                prices[key] = float(xs[-1])
+        except Exception as e:  # noqa: BLE001 – en datakilde, der ikke svarer, må ikke stoppe de andre påmindelser
+            log.info("Kurs kunne ikke hentes for %s: %s", key, e)
+    return prices
 
 
 async def _docs(db, *names: str) -> dict[str, list]:
@@ -34,7 +52,7 @@ async def run_for_user(uid: int, now: datetime) -> dict:
             return out
         u = await db.get(User, uid)
         prefs = dict(u.preferences or {})
-        docs = await _docs(db, "tasks", "business.jobs", "business.invoices", "bills")
+        docs = await _docs(db, "tasks", "business.jobs", "business.invoices", "bills", "alerts")
         tasks = docs.get("tasks", [])
         # Påmindelser
         if prefs.get("push_reminders", True):
@@ -53,6 +71,15 @@ async def run_for_user(uid: int, now: datetime) -> dict:
                 already.add(r["key"])
                 out["reminders"] += 1
             prefs["pushed_bills"] = list(already)[-MAX_PUSHED:]
+        # Kursalarmer fra Trader – også når appen er lukket (dagskurser: alarmen kommer, når dagens lukkekurs er kendt)
+        alerts = [x for x in docs.get("alerts", []) if isinstance(x, dict) and not x.get("ramt")]
+        if alerts and prefs.get("push_alerts", True):
+            already = set(prefs.get("pushed_alerts", []))
+            for r in price_alerts(alerts, await _alert_prices(db, alerts), already):
+                await webpush.send_to_user(db, r["title"], r["body"], "/jarvis/#chat", tag=f"alarm-{r['key']}")
+                already.add(r["key"])
+                out["reminders"] += 1
+            prefs["pushed_alerts"] = list(already)[-MAX_PUSHED:]
         # Aftaler fra alle kalendere (CalDAV + Google) – påmindelse ca. 45 min før
         events: list[dict] = []
         if prefs.get("push_events", True) or prefs.get("push_brief", True):

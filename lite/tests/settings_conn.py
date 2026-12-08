@@ -23,13 +23,11 @@ async def serve(route):
 async def open_konti(page):
     """Indstillinger → emnet Konti og forbindelser (på telefon skal det åbnes; på computer er det åbent)."""
     for i in range(3):                                   # appen kan stadig være ved at starte – prøv igen
-        await page.evaluate("import('./app.js').then((m) => m.go('more'))")
+        await page.evaluate("history.replaceState(null, '', '#more-konti'); import('./app.js').then((m) => m.go('more'))")   # åbner emnet direkte
         try:
-            await page.wait_for_selector(".set-row[data-set=konti]", timeout=20000); break
+            await page.wait_for_selector(".set-sec[data-sec=konti]:not([hidden])", timeout=20000); break
         except Exception:
             if i == 2: raise
-    if await page.locator(".set-sec[data-sec=konti]").is_hidden():
-        await page.click(".set-row[data-set=konti]")
 
 
 async def run(p, name, viewport, role="super_admin"):

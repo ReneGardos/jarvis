@@ -352,6 +352,7 @@ export function caseCardHTML(card) {
       <small>${esc([d?.adresse?.kommune && d.adresse.kommune + " Kommune", d?.matrikel?.matrikelnr && "matr. " + d.matrikel.matrikelnr, d?.bygninger?.[0]?.opfoert && "opført " + d.bygninger[0].opfoert].filter(Boolean).join(" · "))}</small></div></div>
     ${f ? `<div class="cc-kpis"><div><span>Bebygget</span><b>${dk(f.bebygget_efter)} m²</b></div><div><span>Grund</span><b>${f.grund ? dk(f.grund, 0) + " m²" : "–"}</b></div><div><span>Byggeret ledig</span><b>${f.rest_m2 != null ? dk(f.rest_m2, 0) + " m²" : "–"}</b></div>${m?.annex ? `<div><span>Tilbygning</span><b>${dk(f.tilbygning)} m² · ${kr(f.guide.inklMoms)}</b></div>` : `<div><span>Skel</span><b>${f.skel_m != null ? dk(f.skel_m) + " m" : "–"}</b></div>`}</div>` : ""}
     ${flags.length ? `<ul class="cc-flags">${flags.map((x) => `<li class="${x.type}">${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
+    ${d?._air?.data ? `<figure class="cc-proof"><canvas data-proof width="320" height="320" aria-label="Luftfoto med det målte omrids"></canvas><figcaption><b>Sådan så Jarvis huset</b><span><i class="p-hus"></i> brugt omrids</span>${d.fodaftryk?.hus?.ring ? `<span><i class="p-kort"></i> kortets bygning</span>` : ""}<span><i class="p-adr"></i> adressepunkt</span><small>Passer det ikke? Åbn Ejendomsmappen → 📏 Mål huset – så lærer Jarvis af rettelsen.</small></figcaption></figure>` : ""}
     <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], kort_: null, manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
       if (card.omridsGrund && om[0] !== "warn") om[1] = card.omridsGrund;
       const kl = m?.site?.kloak, tm = state.settings.ejendom?.last?.tagMaal?.tag?.[0], TY = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" };
@@ -376,8 +377,30 @@ function cardArchive(card, d, onStep) {
     .catch((e) => { card.arkiv = { tekst: e.message, fejl: true, live: e.live }; onStep?.(); });
 }
 
+/** Bevisbilledet: luftfotoet beskåret om huset med det omrids, Jarvis brugte (grønt), kortets bygning (blå stiplet) og adressepunktet. */
+export function proofView(d, pad = 6) {
+  const air = d?._air, used = d?.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d?.fodaftryk?.hus?.ring || null, osm = d?.fodaftryk?.hus?.ring || null; if (!air?.bbox) return null;
+  const pts = [...(used || []), ...(osm || []), [d.adresse.x, d.adresse.y]], xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, half = Math.min((air.bbox[2] - air.bbox[0]) / 2, Math.max(12, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 + pad));
+  return { used, osm, box: [cx - half, cy - half, cx + half, cy + half] };
+}
+function paintProof(cv, d) {
+  if (!cv || !d?._air?.data) return; const v = proofView(d); if (!v) return;
+  const air = d._air, S = air.size || 768, mpp = (air.bbox[2] - air.bbox[0]) / S, W = cv.width, g = cv.getContext("2d"), k = W / (v.box[2] - v.box[0]);
+  const X = (x) => (x - v.box[0]) * k, Y = (y) => (v.box[3] - y) * k, im = new Image();
+  im.onload = () => {
+    g.drawImage(im, (v.box[0] - air.bbox[0]) / mpp, (air.bbox[3] - v.box[3]) / mpp, (v.box[2] - v.box[0]) / mpp, (v.box[3] - v.box[1]) / mpp, 0, 0, W, W);
+    const poly = (r, col, dash, w) => { if (!r) return; g.beginPath(); r.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); g.closePath(); g.setLineDash(dash); g.lineWidth = w; g.strokeStyle = col; g.stroke(); };
+    if (v.osm && v.osm !== v.used) poly(v.osm, "#4aa8ff", [6, 5], 2);
+    poly(v.used, "#3ddc84", [], 3);
+    if (v.used) { g.setLineDash([]); g.font = "600 12px system-ui"; g.fillStyle = "#fff"; g.strokeStyle = "#000a"; g.lineWidth = 3; v.used.forEach((p, i) => { const q = v.used[(i + 1) % v.used.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 2) return; const t = L.toFixed(1).replace(".", ",") + " m", mx = (X(p[0]) + X(q[0])) / 2, my = (Y(p[1]) + Y(q[1])) / 2; g.strokeText(t, mx - 16, my + 4); g.fillText(t, mx - 16, my + 4); }); }
+    g.setLineDash([]); g.beginPath(); g.arc(X(d.adresse.x), Y(d.adresse.y), 5, 0, 7); g.fillStyle = "#ff4d4d"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();
+  };
+  im.src = air.data;
+}
+
 export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
-  const paint = () => { slot.innerHTML = caseCardHTML(msg.card); };
+  const paint = () => { slot.innerHTML = caseCardHTML(msg.card); try { paintProof(slot.querySelector("[data-proof]"), state.settings.ejendom?.last); } catch (e) { console.warn("bevis:", e); } };
   paint();
   slot.onclick = async (e) => {
     const b = e.target.closest("[data-cc],[data-ccp]"); if (!b) return;

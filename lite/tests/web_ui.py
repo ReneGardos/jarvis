@@ -1,0 +1,242 @@
+"""Browsertest af Webstudiet (Playwright). Appen serveres fra disken; AI, GitHub-ruterne og CDN'er er falske.
+
+Kør:  python lite/tests/web_ui.py [mappe-til-skærmbilleder]
+(Lokalt uden net: JARVIS_CDN_DIR med esbuild-byggede esm-react.mjs, esm-react-dom-client.mjs og babel.min.js. I CI: rigtige CDN'er.)
+
+Dækker: forside (skabeloner, GitHub-status) → "Byg det" → AI planlægger og skriver 3 filer → selvtest finder en fejl og retter den →
+forhåndsvisning virker (klik, localStorage) → editor ændrer siden live → flere sider (klik på link skifter side) → mobil-størrelse →
+"Fortryd denne ændring" → udgiv (opret repo, vent på Live) → ret → "Udgiv ændringer" sender kun ændrede filer → React-skabelon
+(JSX + npm-pakker) kører → telefonens faner (Chat/Kode/Vis) → ingen JavaScript-fejl i appen.
+"""
+import asyncio, json, mimetypes, os, pathlib, sys
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+BASE = "http://jarvis.test/"
+
+PLAN1 = {"summary": "Jeg bygger en klikker-side med tæller og mørkt design.", "files": [
+    {"path": "index.html", "action": "edit", "why": "struktur"}, {"path": "style.css", "action": "edit", "why": "design"},
+    {"path": "script.js", "action": "edit", "why": "tæller"}]}
+HTML1 = """```html
+<!doctype html>
+<html lang="da"><head><meta charset="utf-8"><title>Klikker</title><link rel="stylesheet" href="style.css"></head>
+<body><h1 id="t">Klik: 0</h1><button id="b">+1</button><a href="om.html">Om</a><script src="script.js"></script></body></html>
+```"""
+CSS1 = "```css\nbody { background: rgb(17, 24, 39); color: white; font-family: sans-serif; }\n```"
+JS_BROKEN = "```javascript\nlet n = Number(localStorage.getItem('n') || 0);\ndocument.getElementById('b').onclick = () => { n++; localStorage.setItem('n', n); visTal(n); };\nopdater();\n```"
+PLAN_FIX = {"summary": "Retter funktionsnavnet.", "files": [{"path": "script.js", "action": "edit", "why": "opdater findes ikke"}]}
+JS_OK = "```javascript\nlet n = Number(localStorage.getItem('n') || 0);\nconst vis = () => { document.getElementById('t').textContent = 'Klik: ' + n; };\ndocument.getElementById('b').onclick = () => { n++; localStorage.setItem('n', n); vis(); };\nvis();\n```"
+PLAN_OM = {"summary": "Tilføjer en om-side.", "files": [{"path": "om.html", "action": "create", "why": "ny side"}]}
+OM = "```html\n<!doctype html><html><head><title>Om</title></head><body><h1 id='om'>Om os</h1><a href='index.html'>Forside</a></body></html>\n```"
+
+
+def sse(text):
+    return "data: " + json.dumps({"text": text}) + "\n\ndata: " + json.dumps({"done": {"finish": "stop", "model": "openai/gpt-oss-120b"}}) + "\n\ndata: [DONE]\n\n"
+
+
+async def serve(route):
+    path = route.request.url[len(BASE):].split("?")[0] or "index.html"
+    f = ROOT / path
+    if not f.is_file():
+        return await route.fulfill(status=404, body="")
+    ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
+    if f.suffix in (".js", ".mjs"):
+        ctype = "text/javascript"
+    await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
+
+
+async def run(browser, name, viewport, mobile):
+    ctx = await browser.new_context(viewport=viewport, device_scale_factor=1, service_workers="block")
+    await ctx.add_init_script("try{localStorage.setItem('jarvis_backend_token','T');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');}catch(e){}")
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    st = {"replies": [], "prompts": [], "created": None, "pushed": None, "status_calls": 0}
+
+    async def chat(route):
+        body = json.loads(route.request.post_data or "{}")
+        h = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
+        if body.get("tier") == "fast" or (body.get("json") and "memories" in json.dumps(body.get("messages", [])[:1])):
+            return await route.fulfill(status=200, headers=h, body=sse('{"memories":[]}'))
+        st["prompts"].append(body)
+        reply = st["replies"].pop(0) if st["replies"] else "```\n\n```"
+        await route.fulfill(status=200, headers=h, body=sse(reply))
+
+    async def api(route):
+        u, m = route.request.url, route.request.method
+        h = {"content-type": "application/json", "access-control-allow-origin": "*"}
+        if "/api/apps/setup" in u:
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"github": {"ok": True, "login": "ReneGardos", "error": None}, "vercel": {"ok": False, "error": None}}))
+        if u.endswith("/api/apps") and m == "POST":
+            b = json.loads(route.request.post_data)
+            st["created"] = b
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"repo": "ReneGardos/klikker", "url": "https://github.com/ReneGardos/klikker", "live": "https://renegardos.github.io/klikker/", "target": "pages", "files": sorted(b["files"]), "summary": "", "note": ""}))
+        if u.endswith("/api/apps") and m == "GET":
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"apps": [], "vercel": False}))
+        if "/push" in u:
+            st["pushed"] = json.loads(route.request.post_data)
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"repo": "ReneGardos/klikker", "unchanged": False, "commit": {"sha": "abc", "url": "https://github.com/ReneGardos/klikker/commit/abc"}, "files": 1, "deleted": []}))
+        if "/api/apps/ReneGardos/klikker" in u:
+            st["status_calls"] += 1
+            state = "building" if st["status_calls"] < 2 else "built"
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"repo": "ReneGardos/klikker", "deploy": {"url": "https://renegardos.github.io/klikker/", "state": state}, "commits": []}))
+        return await route.fulfill(status=200, headers=h, body="{}")
+
+    async def cdn(route):
+        u, d = route.request.url, os.environ.get("JARVIS_CDN_DIR")
+        if d:
+            name = {"https://esm.sh/react": "esm-react.mjs", "https://esm.sh/react-dom/client": "esm-react-dom-client.mjs"}.get(u.split("?")[0]) or u.rsplit("/", 1)[-1]
+            f = pathlib.Path(d) / name
+            if f.is_file():
+                return await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": "text/javascript", "access-control-allow-origin": "*"})
+            return await route.abort()
+        await route.fallback()
+
+    def router(r):
+        u = r.request.url
+        if u.startswith(BASE) or "/api/" in u or "esm.sh" in u or "unpkg.com" in u:
+            return r.fallback()
+        return r.abort()
+    await page.route("**/*", router)
+    await page.route(BASE + "**", serve)
+    await page.route("**/api/**", api)
+    await page.route("**/api/chat", chat)
+    await page.route("https://esm.sh/**", cdn)
+    await page.route("https://unpkg.com/**", cdn)
+    await page.goto(BASE + "index.html")
+    await page.wait_for_selector("#view > *", timeout=60000)
+    await page.wait_for_timeout(600)
+    await page.evaluate("document.querySelector('.sheet-wrap:not(.hidden) [data-close], #sheetClose')?.click()")
+    await page.evaluate("import('./app.js').then(m => m.go('code'))")
+    await page.wait_for_selector(".web-home", timeout=20000)
+    await page.wait_for_selector(".web-conn .dot.ok", timeout=10000)
+    assert "ReneGardos" in await page.inner_text("#wsSetup")
+    assert await page.locator(".web-tpl").count() >= 8
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-0-forside.png"), full_page=True)
+
+    async def tab(t):
+        if mobile:
+            await page.click(f"[data-wtab={t}]")
+
+    turns = {"n": 0}
+
+    async def agent_done():
+        turns["n"] += 1
+        await page.wait_for_function(f"document.querySelectorAll('#wsMsgs .wm.user').length >= {turns['n']} && !document.querySelector('.wm.bot.live') && document.querySelector('#wsMsgs .wm:last-child')?.classList.contains('bot')", timeout=60000)
+
+    # 1) Byg fra en idé: plan → 3 filer → selvtest finder fejl → ret → ok
+    st["replies"] = [json.dumps(PLAN1), HTML1, CSS1, JS_BROKEN, json.dumps(PLAN_FIX), JS_OK]
+    await page.fill("#wsIdea", "En klikker-side med tæller, mørk")
+    await page.click("#wsStart button[type=submit]")
+    await page.wait_for_selector(".web")
+    await agent_done()
+    msgs = await page.inner_text("#wsMsgs")
+    assert "klikker-side" in msgs, msgs
+    assert "Planlægger" not in msgs
+    assert len(st["prompts"]) == 6, (msgs, [p.get("max_tokens") for p in st["prompts"]])
+    assert st["prompts"][0]["json"] is True and st["prompts"][0]["tier"] == "code"
+    fixp = json.dumps(st["prompts"][4]["messages"], ensure_ascii=False)
+    assert "opdater is not defined" in fixp, fixp[-500:]
+    assert await page.locator(".wm-steps li.st-ok").count() == 4
+    chg = await page.inner_text(".wm-changes")
+    assert "script.js" in chg and "index.html" in chg
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-1-chat.png"))
+
+    # 2) Forhåndsvisningen kører: klik tæller op, localStorage virker
+    await tab("view")
+    fr = page.frame_locator("#wsFrame")
+    await fr.locator("#b").click(timeout=15000)
+    await fr.locator("#b").click()
+    assert await fr.locator("#t").inner_text() == "Klik: 2"
+    bg = await fr.locator("body").evaluate("b => getComputedStyle(b).backgroundColor")
+    assert bg == "rgb(17, 24, 39)", bg
+    assert await page.evaluate("document.querySelector('#wsFrame').contentDocument") is None, "iframen deler origin med appen"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-2-vis.png"))
+
+    # 3) Editoren ændrer siden live
+    await tab("code")
+    await page.click(".web-file[data-f='style.css']")
+    await page.fill("#wsEditor textarea", "body { background: rgb(1, 2, 3); color: white; }\n")
+    assert "tk-" in await page.inner_html("#wsEditor .wed-hl")
+    await tab("view")
+    await page.wait_for_function("(() => { try { return true } catch(e) { return false } })()")
+    await page.wait_for_timeout(1200)
+    if mobile: await page.click("#wsReload")
+    await page.wait_for_timeout(500)
+    bg = await page.frame_locator("#wsFrame").locator("body").evaluate("b => getComputedStyle(b).backgroundColor")
+    assert bg == "rgb(1, 2, 3)", bg
+
+    # 4) Ny side via chatten; link i forhåndsvisningen skifter side
+    await tab("chat")
+    st["replies"] = [json.dumps(PLAN_OM), OM]
+    await page.fill("#wsIn", "Tilføj en om-side")
+    await page.click("#wsSend")
+    await agent_done()
+    await tab("view")
+    await page.frame_locator("#wsFrame").locator("a[href='om.html']").click(timeout=15000)
+    await page.wait_for_function("document.querySelector('#wsPage').value === 'om.html'")
+    assert await page.frame_locator("#wsFrame").locator("#om").inner_text(timeout=10000) == "Om os"
+
+    # 5) Mobil-størrelse
+    await page.click("[data-dev=mobil]")
+    w = await page.evaluate("document.querySelector('#wsFrame').style.width")
+    assert w == "390px", w
+    await page.click("[data-dev=fuld]")
+
+    # 6) Fortryd om-siden
+    await tab("chat")
+    page.once("dialog", lambda d: asyncio.ensure_future(d.accept()))
+    await page.locator("[data-restore]").last.click()
+    await page.wait_for_function("!document.querySelector('.web-file[data-f=\"om.html\"]')")
+
+    # 7) Udgiv: opret repo → Live
+    await page.click("#wsPub")
+    await page.wait_for_selector("#wsDoCreate")
+    await page.fill("#wsRepo", "klikker")
+    assert "renegardos.github.io/klikker" in await page.inner_text("#wsAddr")
+    await page.click("#wsDoCreate")
+    await page.wait_for_selector(".web-deploy a", timeout=30000)
+    assert set(st["created"]["files"]) >= {"index.html", "style.css", "script.js"}
+    assert "om.html" not in st["created"]["files"]
+    await page.click(".web-sheet [data-close]")
+    assert await page.locator(".web-top .web-live").count() == 1
+    # 8) Ret og udgiv ændringer → kun den ændrede fil
+    await tab("code")
+    await page.click(".web-file[data-f='script.js']")
+    await page.fill("#wsEditor textarea", "console.log('ny');\n")
+    await page.click("#wsPub")
+    await page.wait_for_selector("#wsDoPush:not([disabled])")
+    await page.click("#wsDoPush")
+    await page.wait_for_function("document.querySelector('.web-pubbox')?.textContent.includes('Udgivet')", timeout=20000)
+    assert list(st["pushed"]["files"].keys()) == ["script.js"], st["pushed"]
+    await page.click(".web-sheet [data-close]")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-3-kode.png"))
+
+    # 9) React-skabelon: JSX + npm-pakker
+    await page.click("#wsBack")
+    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Opgaver")))
+    await page.click(".web-tpl[data-tpl=react]")
+    await page.wait_for_selector(".web")
+    await tab("view")
+    fr = page.frame_locator("#wsFrame")
+    await fr.locator("input[aria-label='Ny opgave']").fill("Køb skruer", timeout=30000)
+    await fr.locator("form.add button").click()
+    assert "Køb skruer" in await fr.locator(".list").inner_text()
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-4-react.png"))
+
+    errors = [e for e in errors if "sandboxed" not in e and "opdater is not defined" not in e]   # den bevidste fejl kørte i sandkassen
+    assert not errors, errors
+    print(f"{name}: OK ({len(st['prompts'])} AI-kald)")
+    await ctx.close()
+
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        await run(browser, "mobil", {"width": 390, "height": 844}, True)
+        await run(browser, "computer", {"width": 1440, "height": 900}, False)
+        await browser.close()
+
+
+asyncio.run(main())
