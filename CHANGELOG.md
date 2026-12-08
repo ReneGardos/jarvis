@@ -182,6 +182,23 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Plan (BricsCAD-kommandoer):** Parallel (O), Kopiér (CO), Række (AR 4x600), Drej (RO), Spejl (MI), Del i to (BR), Saml (J) og Forlæng (EX) – i egenskabspanelet og på kommandolinjen.
 - Appen tjekker nu for ny version, hver gang den kommer frem igen.
 
+## Flere og bedre værktøjer (app v163)
+
+- **9 nye beregnere**, der regner eksakt: Beton (m³ og sække), Maling (liter og spande), Gulv og fliser, Træterrasse (brædder, strøer, skruer), Fald (‰, %, mm/m), Varmetab og besparelse ved efterisolering (kWh og kr.), Moms, Timepris og Lån og ydelse. Tag-beregneren er også kommet i menuerne.
+- **Jarvis kan selv bruge dem i chatten**: spørg fx "hvor meget beton til en plade på 6×4 m?" – Jarvis spørger om det, der mangler, og regner aldrig selv.
+- **Alle beregnere**-siden har formularer til de nye beregnere med resultat med det samme og "Gem i Viden".
+- **Mere-menuen** er ryddet op: Byggeri (tegning, bolig, ejendomme, 3D-print, viden), en samlet **Beregnere**-gruppe og en ny **Hjælp og tjek**-gruppe (juridisk hjælp, svindeltjek, firmatjek).
+- **+ i chatten** har fået de nyere funktioner med: Bolig og ejendomme (mine ejendomme, tilføj ejendom, tjek udgifter, hent byggesag), Jura og tjek (slå op i loven, gennemgå aftale, klagebrev, svindeltjek, firmatjek), Lav et dokument, 3D-print og Viden – samt alle nye beregnere.
+
+## Chatten: blødere tekst, renere svar og spørgsmål videre (app v160)
+
+- **Teksten toner blødt frem** ord for ord (som i ChatGPT og Claude) i stedet for at dukke op i hak. Tabeller bygges op én række ad gangen.
+- **Rettet:** Når serveren var hurtig, kunne hele svaret komme på én gang – nu vises det altid i roligt tempo.
+- **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
+- **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
+- **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
+
+
 ## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
 
 - **Plan (som i BricsCAD):** modullinjer 1-2-3 / A-B-C, dør- og vinduesmærker (V1, D1 …), lag-menu med farver, signatur for eksisterende/ny. Tegningsarket har rumstempler (nr., areal, rumhøjde), dør- og vinduesliste og signaturforklaring; nye vægge er røde.
