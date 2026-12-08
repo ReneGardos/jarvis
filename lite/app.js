@@ -963,11 +963,7 @@ function renderChat() {
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
       if (conv.title === "Ny samtale") conv.title = "Byggesag – " + caseAsk.adresse.split(",")[0];
       if (!isConnected()) { conv.messages.push({ role: "assistant", content: "Log ind under **Konto** først – så kan jeg hente matrikel, BBR, lokalplan, omrids og salg for adressen.", ts: Date.now(), instant: true, done: true }); save("conversations"); draw(); toBottom(true); return; }
-      const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: caseAsk.adresse, purpose: caseAsk.purpose, annex: caseAsk.annex, status: "run", steps: 0 } };
-      conv.messages.push(bot); conv.caseAddr = caseAsk.adresse; save("conversations"); draw(); toBottom(true);
-      const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
-      const run = async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); };
-      bot.card._rerun = run; run();
+      startCaseCard(conv, caseAsk);
       return;
     }
     // Opfølgning på en åben byggesag i samtalen: "lav en tilbygning på 25 m² mod syd", "gør stuen 1 m længere"
@@ -1078,6 +1074,15 @@ export async function runVoiceActions(answer) {
   return out;
 }
 
+/** Start et sagskort i samtalen: alt om adressen hentes, husets form findes selv, huset tegnes. */
+function startCaseCard(conv, ask) {
+  const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
+  conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
+  const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
+  const run = async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); };
+  bot.card._rerun = run; run();
+}
+
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
@@ -1096,6 +1101,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
   if (r.ok && r.openApp) openApp(r.openApp);
+  if (r.ok && r.startCase && conv) startCaseCard(conv, r.startCase);
   if (actions[j].tool === "page_create") { if (r.ok && r.pageId) openStudio(r.pageId, { fresh: true }); else endStream(false); }
 }
 

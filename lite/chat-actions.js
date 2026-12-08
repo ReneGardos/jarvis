@@ -58,6 +58,7 @@ export const ACTIONS = {
   property_screen: { label: "Boligmarked – find områder", auto: true, server: true },
   property_market: { label: "Boligmarked", auto: true, server: true },
   property_lookup: { label: "Adresse-analyse", auto: true, server: true },
+  house_draw: { label: "Tegn huset på adressen", auto: true, server: true },
   deal_calc: { label: "Købscase", auto: true },
   business_plan: { label: "Forretningsplan", auto: true, server: true },
   idea_test: { label: "Idétest", auto: true, server: true },
@@ -125,6 +126,7 @@ Bolig: {"tool":"property_analyze","adresse":"…","annonce":"brugerens besked","
 {"tool":"property_comps","solgte":"brugerens besked"} (brugeren har indsat en liste over solgte boliger → kr/m² bruges i sagen) ·
 {"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
 {"tool":"property_lookup","adresse":"…","grund":800,"areal":140} (lokalplan, bebyggelsesprocent, hvor meget der må bygges til, markedet) ·
+{"tool":"house_draw","adresse":"Vejnavn nr, postnr by","tilbygning_m2":0,"side":"S|N|E|W"} – FØRSTEVALG når brugeren vil have plantegning, tegning, 3D, snit, kloak eller byggesag for et EKSISTERENDE hus på en adresse. Jarvis finder SELV husets form og mål (kortets bygningsomrids, måling af taget på luftfotoet, BBR), rumfordelingen (plantegning fra salgsannoncer og kommunens byggesagsarkiv) og tegner hele huset. Bed ALDRIG brugeren om at måle i Google Earth, give bredde/dybde eller rumliste, og sig ALDRIG at det ikke kan lade sig gøre – kald værktøjet. Mangler kun by/postnr, så send adressen som den er ·
 {"tool":"deal_calc","koebspris":2400000,"boligareal":120,"m2pris":21000,"tilbyg_m2":30,"tilbyg_pris_m2":25000,"renovering":200000,"maaneder":12,"rente_pct":4.5,"beboer":false} (regn købscase: køb → byg → sælg; spørg efter tal du mangler) ·
 {"tool":"drawing_create","navn":"Parcelhus","rum":[{"navn":"Entré"},{"navn":"Køkken-alrum","m2":40},{"navn":"Stue","m2":28},{"navn":"Soveværelse","m2":14},{"navn":"Værelse","antal":2},{"navn":"Bad","m2":8},{"navn":"Bryggers"},{"navn":"Toilet"}],"bredde":"(valgfri, m)","dybde":"(valgfri, m)","tag":"gable|hip|mono|flat","haeldning":25} (plantegning: vises direkte i chatten; ved rettelser – send hele rumlisten igen med ændringerne) ·
 Firma: {"tool":"customer_create","navn":"…","kontakt":"…","tlf":"…","email":"…","adresse":"…"} · {"tool":"employee_create","navn":"…","rolle":"…","timeloen":180} ·
@@ -289,6 +291,7 @@ export function describe(a) {
     case "property_screen": return [a.region || "Hele landet", a.kategori].filter(Boolean).join(" · ");
     case "property_market": return [a.omraade, a.kategori].filter(Boolean).join(" · ");
     case "property_lookup": return a.adresse || "";
+    case "house_draw": return a.adresse || "";
     case "deal_calc": return a.koebspris ? `${Number(a.koebspris).toLocaleString("da-DK")} kr` : "";
     case "invoice_send": return `#${a.nr}${a.to ? " til " + a.to : ""}`;
     case "firma_skift": return a.navn || "";
@@ -479,6 +482,12 @@ export async function runControl(a, deps) {
       const B = await import("./bolig.js");
       const r = await api.get(`/api/property/market?omraade=${encodeURIComponent(a.omraade || "")}&kategori=${encodeURIComponent(a.kategori || "hus")}`);
       return { ok: true, text: `${r.omraade}: ${r.m2_pris} kr/m² (${r.kvartal}), ${r.aendring_1aar_pct ?? "?"} % på et år, salgstid ${r.salgstid_dage ?? "?"} dage, afslag ${r.afslag_pct ?? "?"} %.`, html: B.marketHtml(r) };
+    }
+    case "house_draw": {
+      const adr = String(a.adresse || "").trim();
+      if (!adr) return { ok: false, text: "Skriv adressen, fx \"Danmarksgade 31, Ikast\"." };
+      const m2 = +a.tilbygning_m2 || 0;
+      return { ok: true, text: `Henter alt om ${adr} og tegner huset …`, startCase: { adresse: adr, purpose: "projekt", annex: m2 ? { m2, side: a.side || null } : null } };
     }
     case "property_lookup": {
       const B = await import("./bolig.js");
