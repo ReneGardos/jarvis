@@ -1,5 +1,13 @@
 # Changelog
 
+## Selvtræning i baggrunden (app v189)
+
+- **Karakterbog for hele appen:** hvert værktøj, chatsvar, sagskort og husmåling noteres som lykkedes/fejlede – sammen med "nyt svar", dine rettelser og 👍. Se den under Indstillinger → 🧠 Selvtræning.
+- **Lærer regler af fejl:** når et område har 3+ nye fejl, finder AI'en mønsteret og skriver højst 3 korte regler, som Jarvis får med næste gang. Regler om adgangskoder, betaling, sikkerhed og godkendelser kan ikke læres.
+- **Selvkontrol:** efter 12 nye hændelser måles, om området klarer sig bedre. Regler, der gør det værre, fjernes automatisk. Du kan selv slette en regel.
+- **Øver husmåling:** måler i baggrunden de adresser, du har slået op, og lærer af dem, hvor to kilder er enige.
+- **Selvtest** en gang i døgnet. Træningen kører kun når appen er åben og ledig; kan slås fra.
+
 ## Sagskortet bliver altid færdigt (app v188)
 
 - Huset tegnes og kortet er færdigt, så snart adresse, BBR og luftfoto-målingen er klar. Salgsopstilling, plantegning og arkiv hentes bagefter i baggrunden og forbedrer tegningen (kortet viser "⏳ … huset er allerede tegnet").
