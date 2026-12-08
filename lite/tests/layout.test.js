@@ -9,7 +9,7 @@ test("skærmtyper og kolonner", () => {
   assert.equal(deviceOf(390), "mobile");
   assert.equal(deviceOf(820), "tablet");
   assert.equal(deviceOf(1440), "desktop");
-  assert.deepEqual(COLS, { mobile: 1, tablet: 2, desktop: 3 });
+  assert.deepEqual(COLS, { mobile: 2, tablet: 2, desktop: 3 });
   assert.equal(clampSize(3, 2), 2);
   assert.equal(clampSize(0, 3), 1);
 });

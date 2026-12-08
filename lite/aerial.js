@@ -123,7 +123,9 @@ export async function autoHouse(d, { api, cal = null }) {
     const seeds = [[[d.adresse.x, d.adresse.y], imprecise ? 30 : 16]];
     if (osm) seeds.push([osm.reduce((q, p) => [q[0] + p[0] / osm.length, q[1] + p[1] / osm.length], [0, 0]), 6]);
     const cand = [], score = (c) => fitOf(c.area, A) * c.conf;
+    const t0 = Date.now();
     for (const [n, P] of order.entries()) {
+      if (n >= 1 && Date.now() - t0 > 6000) break; // langsom telefon: brug det vi har
       for (const [U, sm] of seeds) { const c = run(U, sm, P); if (c) { cand.push(c); if (!(forsoeg[P.key] && score({ ...c, area: forsoeg[P.key] * k }) < score(c))) forsoeg[P.key] = c.raw; } }
       const best = cand.sort((a, b) => score(b) - score(a))[0];
       if (n >= 1 && best && A && fitOf(best.area, A) > 0.9 && best.conf >= 0.6) break; // godt nok – spar tid
