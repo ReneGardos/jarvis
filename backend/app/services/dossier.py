@@ -368,6 +368,28 @@ def split_address(adr: str) -> tuple[str, str]:
     return (m.group(1).strip().lower(), m.group(2).replace(" ", "").lower()) if m else ("", "")
 
 
+RESIDENTIAL = {"house", "detached", "residential", "semidetached_house", "terrace", "farm", "bungalow", "yes", "apartments"}
+
+
+def house_area_bbr(bbr: list[dict]) -> float | None:
+    """Beboelsens bebyggede areal fra BBR (den største boligbygning). Ren funktion."""
+    bol = [b for b in (bbr or []) if b.get("bebygget_m2") and not str(b.get("anvendelse_kode") or "").startswith(("9", "585"))
+           and not re.search(r"garage|carport|udhus|drivhus|skur|overdæk", str(b.get("anvendelse") or ""), re.I)]
+    return max((b["bebygget_m2"] for b in bol), default=None)
+
+
+def pick_house(cands: list[dict], x: float, y: float, bbr: list[dict], dist) -> dict:
+    """Vælg huset blandt bygningerne: indeholder adressepunktet, passer med BBR's areal, er en boligbygning og ligger tæt på.
+    Adressepunktet kan ligge ude ved vejen – så afgør BBR-arealet. Ren funktion."""
+    import math
+    A = house_area_bbr(bbr)
+    def score(b):
+        fit = math.exp(-abs(math.log(max(b["areal"], 1) / A)) * 2.2) if A else 0.4
+        inside = point_in_poly(x, y, b["ring"])
+        return fit * 3.2 + (1.6 if inside else 0) - dist(b) / 14 + (0.5 if b.get("osm_type") in RESIDENTIAL else -0.6) + (0.3 if b["areal"] >= 50 else -0.8)
+    return max(cands, key=score)
+
+
 def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[float]] | None, bbr: list[dict], adresse: str = "") -> dict:
     """Hvilken bygning er huset, og hvilke er udhuse på samme grund? Matcher udhuse med BBR (garage/carport/udhus) på areal. Ren funktion."""
     if not blds:
@@ -387,7 +409,9 @@ def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[f
             on = [b for b in blds if dist(b) < 60 and (not grund or point_in_poly(*centroid(b["ring"]), grund))] + [hus]
             on = list({id(b): b for b in on}.values())
     else:
-        hus = next((b for b in on if point_in_poly(x, y, b["ring"])), None) or max(on, key=lambda b: b["areal"] - dist(b) * 3)
+        hus = pick_house(on if grund else [b for b in blds if dist(b) < 60] or on, x, y, bbr, dist)
+        if hus not in on:
+            on = list({id(b): b for b in on + [hus]}.values())
     rest = [b for b in on if b is not hus]
     small = [b for b in (bbr or []) if str(b.get("anvendelse_kode") or "").startswith(("9", "585"))]
     udhuse = []

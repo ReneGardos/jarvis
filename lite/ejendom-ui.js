@@ -6,7 +6,7 @@ import { attachAddressSuggest } from "./addr-suggest.js";
 import { api, isConnected } from "./account.js";
 import { addExtension, houseFromDossier, partsOf } from "./ejendom.js";
 import { measureDossier, PART_TYPES, dimsOf } from "./aerial-measure.js";
-import { traceFromAerial } from "./aerial.js";
+import { traceFromAerial, autoHouse } from "./aerial.js";
 import { openMeasure } from "./measure-ui.js";
 import { archiveCardHTML, caseFolderCardHTML, modelFor, wireArchive, wireCaseFolder } from "./case-ui.js";
 
@@ -55,7 +55,7 @@ export function partsHTML(d) {
     const { l, b } = dimsOf(hr), A = Math.abs(hr.reduce((s2, a, i) => { const q = hr[(i + 1) % hr.length]; return s2 + a[0] * q[1] - q[0] * a[1]; }, 0)) / 2;
     const sides = hr.map((p, i) => { const q = hr[(i + 1) % hr.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]); });
     const src = { manuelt: "målt af dig", "Luftfoto (målt)": "målt på luftfotoet", "AI-luftfoto": "tegnet af AI" }[d.omrids_kilde] || (d.omrids_manuelt ? "dit omrids" : "kortets bygningsomrids");
-    husMaal = `<div class="ej-husmaal"><b>Huset måler ${String(l).replace(".", ",")} × ${String(b).replace(".", ",")} m · ${String(Math.round(A * 10) / 10).replace(".", ",")} m²</b><small class="muted"> (${src})</small><div class="mz-sides">${sides.map((L, i) => `<span>${String.fromCharCode(65 + (i % 26))} ${L.toFixed(2).replace(".", ",")} m</span>`).join("")}</div></div>`;
+    husMaal = `<div class="ej-husmaal"><b>Huset måler ${String(l).replace(".", ",")} × ${String(b).replace(".", ",")} m · ${String(Math.round(A * 10) / 10).replace(".", ",")} m²</b><small class="muted"> (${src})</small><div class="mz-sides">${sides.map((L, i) => `<span>${String.fromCharCode(65 + (i % 26))} ${L.toFixed(2).replace(".", ",")} m</span>`).join("")}</div>${d.omrids_valg?.grund ? `<small class="muted">🤖 ${esc(d.omrids_valg.grund)}</small>` : ""}</div>`;
   }
   if (!tm && !dele.length) return husMaal;
   const TY = { gable: "Saddeltag", hip: "Valmtag", flat: "Fladt tag" }, pct = (v) => Math.round(v * 100) + " %";
@@ -169,7 +169,7 @@ export function mountDossier(host) {
     try {
       air = d._air && d._air.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); d._air = air; persist(d); paintAir(d);
       // Mål taget og bygningerne på billedet (hurtigt, ingen AI)
-      if (!d.fodaftryk?.hus && !(d.omrids_manuelt?.length >= 3)) { try { await traceFromAerial(d, { api, generate, aiOk: false }); persist(d); paintAir(d); } catch (e) { console.warn("omrids:", e); } }
+      if (!d.omrids_valg) { try { await autoHouse(d, { api }); d.tagMaal = null; persist(d); paintAir(d); } catch (e) { console.warn("omrids:", e); } }
       if (!d.tagMaal) { try { await measureDossier(d, houseFromDossier); persist(d); paintAir(d); paintParts(d); } catch (e) { console.warn("måling:", e); } }
     }
     catch (e) { box.innerHTML = `<p class="muted" style="padding:12px">⚠️ Luftfoto: ${esc(e.message)}</p>`; }

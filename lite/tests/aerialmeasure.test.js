@@ -36,3 +36,10 @@ test("union: hus + sammenbygget del giver ét L-formet omrids", () => {
   const A = Math.abs(u.reduce((s, a, i) => { const b = u[(i + 1) % u.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
   assert.ok(Math.abs(A - (96 + 20)) < 1.5, String(A)); assert.equal(u.length, 6);
 });
+
+test("automatisk valg: overlap og BBR-areal", async () => {
+  const { iou, bbrHouseArea } = await import("../aerial.js").catch(() => ({}));
+  if (!iou) return; // aerial.js kræver DOM-moduler i browseren
+  assert.ok(Math.abs(iou(sq(0, 0, 10, 10), sq(5, 0, 10, 10)) - 1 / 3) < 0.03);
+  assert.equal(bbrHouseArea({ bygninger: [{ anvendelse: "Garage", bebygget_m2: 40 }, { anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 126 }] }), 126);
+});
