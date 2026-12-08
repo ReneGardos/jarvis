@@ -54,3 +54,11 @@ test("chat: send faktura som PDF – kræver mail, bekræftelse og markerer send
   await runControl({ tool: "company_set", navn: "Success Cleaning ApS", cvr: "12345678", frist: "14" }, deps);
   assert.deepEqual(state.settings.company, { navn: "Success Cleaning ApS", cvr: "12345678", frist: 14 });
 });
+
+test("tilbud med skjulte tal: linjeteksten og totalen er med, men ikke antal og stykpris", () => {
+  const txt = (pdf) => Array.from(pdf, (c) => String.fromCharCode(c)).join("");
+  const doc = { nr: 101, dato: "2026-12-07", linjer: [{ tekst: "Nyt tag", antal: 3, pris: 4321 }] };
+  const vis = txt(invoicePdf(doc, { navn: "Hansen" }, {}, { kind: "tilbud" })), skjul = txt(invoicePdf({ ...doc, skjulTal: true }, { navn: "Hansen" }, {}, { kind: "tilbud" }));
+  assert.match(vis, /Antal/); assert.match(vis, /4\.321/);
+  assert.doesNotMatch(skjul, /Antal/); assert.doesNotMatch(skjul, /4\.321,00/); assert.match(skjul, /Nyt tag/); assert.match(skjul, /12\.963/);
+});

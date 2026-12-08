@@ -34,8 +34,11 @@ export function renderMail(mount, { go }) {
   mail.account().then((a) => (a.connected ? inbox(a) : setup())).catch((e) => { $("#mBody").innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; });
 }
 
-function setup() {
-  $("#mBody").innerHTML = `
+function setup() { mailSetupForm($("#mBody"), (a) => inbox(a)); }
+
+/** Formularen til at forbinde mail – bruges også af "Kom i gang" (forbind-ui.js). onDone(konto) når login er testet. */
+export function mailSetupForm(el, onDone) {
+  el.innerHTML = `
     <p class="muted">Jarvis læser din indbakke og foreslår svar i din stil. Den sender aldrig noget uden at du trykker Send og bekræfter. Adgangskoden gemmes krypteret og vises aldrig igen.</p>
     <form class="card" id="mForm">
       <label>Udbyder<select name="provider" id="mProv">
@@ -52,13 +55,13 @@ function setup() {
       </div>
       <button class="btn" type="submit">Forbind og test</button>
     </form>`;
-  $("#mProv").onchange = (e) => { $("#mHelp").textContent = HELP[e.target.value]; $("#mCustom").hidden = e.target.value !== "custom"; };
-  $("#mForm").onsubmit = async (e) => {
+  $("#mProv", el).onchange = (e) => { $("#mHelp", el).textContent = HELP[e.target.value]; $("#mCustom", el).hidden = e.target.value !== "custom"; };
+  $("#mForm", el).onsubmit = async (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target));
     fd.smtp_port = +fd.smtp_port || 587;
     const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Tester login…";
-    try { const a = await mail.connect(fd); toast("Mail forbundet"); inbox(a); }
+    try { const a = await mail.connect(fd); toast("Mail forbundet"); onDone(a); }
     catch (err) { toast(err instanceof ApiError ? err.message : err.message, 6000); btn.disabled = false; btn.textContent = "Forbind og test"; }
   };
 }

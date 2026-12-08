@@ -36,6 +36,9 @@ DEFAULTS = {
     "roest_voice": "",               # valgfrit: WAV-klip (10–20 sek. tydelig tale) som Røst skal lyde som
     "roest_say": True,               # brug også Røst, når Mac'en selv læser op ("Hey Jarvis")
     "eboks_folder": "",              # mappe med e-Boks-breve (Postboks/Net-Eboks). Tom = find selv ~/Documents/e-Boks m.fl.
+    "autopilot": True,               # 7.0: mus, rul, autopilot og e-Boks-login (kræver Tilgængelighed + Skærmoptagelse)
+    "autonomy": "ask",               # "full" = Terminal-kommandoer køres uden dialog (farlige spørger altid). Sættes af --full
+    "mitid_user": "",                # dit MitID-bruger-ID (ikke en kode) – så kan e-Boks-login udfylde det selv
     "ha_token": "",                  # Home Assistant → din profil → Sikkerhed → Langtidsgyldig adgangstoken      # lokal model til stemmesvar, hvis Ollama kører (offline)
 }
 
@@ -65,6 +68,8 @@ def capabilities(cfg: dict) -> list[str]:
         caps += [x for x in ("sms_read", "sms_send") if x not in caps]
     if cfg.get("roest", False) and "speak_audio" not in caps:
         caps.append("speak_audio")     # Røst: naturlig dansk stemme (./install.sh --roest)
+    if cfg.get("autopilot", True):
+        caps += [x for x in ("click", "scroll", "computer_task", "eboks_fetch") if x not in caps]
     if "eboks_list" not in caps:
         caps.append("eboks_list")      # læser kun din egen e-Boks-mappe; fejler ærligt hvis den ikke findes
     return caps

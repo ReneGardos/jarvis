@@ -2,7 +2,8 @@
 // PLUS det, vi beder om lov til at få tilbage (max_tokens). Før: ca. 2.700 + 4.096 pr. "Hej" – altså én besked i minuttet.
 // Her skæres der ned på alt det, en besked ikke har brug for. Rene funktioner.
 
-const ACTION_WORDS = /\b(tilføj|læg|sæt|fjern|kort|widget|dashboard|forside|opret|lav|tegn|skriv|send|find|vis|åbn|søg|beregn|udregn|regn|husk|gem|slet|ret|ændr|flyt|planlæg|book|bestil|fakt|tilbud|mail|kunde|opgave|regning|bolig|aktie|firma|agent|rutine|kalender|plan|rapport|analys|undersøg|sammenlign|oversæt|kode|program|hvor meget|hvad koster|pris|guide|vejledning|opskrift|bog|salgsopstilling|oplæg|præsentation|dokument|print|udskriv|bedre måde|ny måde|smartere|optimer|forbedr|fremover|næste gang|virkede|lov|paragraf|jura|juridisk|advokat|ret til|rettighed|klag|indsigelse|ank|frist|bøde|afgift|udlejer|depositum|husleje|opsag|opsig|fyret|afsked|kontrakt|aftale|vilkår|inkasso|rykker|gæld|erstatning|reklamation|fortryd|gdpr|persondata|afgørelse|svindel|snyd|phishing|fup|cvr|seriøs)\w*/i;
+// Ordgrænsen (?<![\p{L}\p{N}]) virker også foran æ/ø/å – det gør \b ikke i JavaScript (så "ændr", "åbn", "ønsk" blev aldrig genkendt)
+const ACTION_WORDS = /(?<![\p{L}\p{N}])(dig selv|din (egen )?kode|egen kode|redig|opdater dig|udvikl|implementér|implementer|ny funktion|github|tilføj|læg|sæt|fjern|kort|widget|dashboard|forside|opret|lav|tegn|skriv|send|find|vis|åbn|søg|beregn|udregn|regn|husk|gem|slet|ret|ændr|flyt|planlæg|book|bestil|fakt|tilbud|mail|kunde|opgave|regning|bolig|aktie|venter på mig|venter der|godkende|ugens tal|konvertering|annonce|konkurrent|leads?|kundeemne|nye kunder|salgsmail|opsøgende|outreach|følge? op|opfølgning|trader|daytrad|simul|scan|kursalarm|papirhandel|papirkonto|tidsmaskine|stop.?loss|firma|agent|rutine|kalender|plan|rapport|analys|undersøg|sammenlign|oversæt|kode|program|hvor meget|hvad koster|pris|guide|vejledning|opskrift|bog|salgsopstilling|oplæg|præsentation|dokument|print|udskriv|bedre måde|ny måde|smartere|optimer|forbedr|fremover|næste gang|virkede|lov|paragraf|jura|juridisk|advokat|ret til|rettighed|klag|indsigelse|ank|frist|bøde|afgift|udlejer|depositum|husleje|opsag|opsig|fyret|afsked|kontrakt|aftale|vilkår|inkasso|rykker|gæld|erstatning|reklamation|fortryd|gdpr|persondata|afgørelse|svindel|snyd|phishing|fup|cvr|seriøs|mac|computer|terminal|browser|hjemmeside|klik|udfyld|formular|log ind|log på|e-boks|eboks|digital post|indbakke|ulæst|i dag|i morgen|ledig|overblik|påmind|forfald)\p{L}*/iu;
 
 /** Er det bare småsnak (hilsen, tak, kort ja/nej) uden noget, der kræver værktøjer? */
 export function isSmallTalk(text, recent = []) {
@@ -26,7 +27,8 @@ export function needsActions(text, recent = []) {
 export function pickMaxTokens(text, { voice = false, deep = false, files = 0 } = {}) {
   const t = String(text || "");
   if (voice) return 700;
-  if (deep || files) return 4096;
+  if (deep) return 4096;
+  if (files) return 2400;                 // dokumenter fylder selv meget – plads til en grundig analyse, men under minut-loftet
   if (/\b(skriv|udkast|rapport|artikel|tekst til|beskrivelse|referat|kontrakt|brev|plan(?:tegning)?|tegn|kode|program|script|html|tabel|analys|forretningsplan|tilbud|detaljeret|grundigt|udførligt|trin for trin|oversæt)\w*/i.test(t) || t.length > 600) return 4096;
   if (isSmallTalk(t)) return 500;
   return 1600;
@@ -48,3 +50,10 @@ export function trimHistory(history = [], { keep = 10, full = 2, maxEach = 900, 
 
 /** Groft skøn over tokens (dansk: ca. 3 tegn pr. token). */
 export const estTokens = (messages) => Math.ceil(messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 400), 0) / 3);
+
+/** Hvor mange tegn dokumenttekst der er plads til i beskeden. Den gratis AI tager ca. 8.000 tokens i minuttet –
+ *  instrukser + historik (used) + svaret (maxTokens) + dokumentet skal tilsammen holde sig under. Ca. 3 tegn pr. token. */
+export function docBudget({ used = 0, maxTokens = 2400, fresh = false, local = false } = {}) {
+  if (local) return 3000;                                  // lille model på enheden: lille kontekst
+  return Math.max(4500, Math.min(fresh ? 24000 : 9000, (7600 - used - maxTokens) * 3));
+}

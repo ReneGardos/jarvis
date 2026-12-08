@@ -8,7 +8,7 @@ const RISK = ["læser", "harmløs", "ændrer", "skriver/taster", "terminal"];
 
 /** Kommandoen René skal køre på Mac'en. Ren funktion (testes). */
 export function pairCommand(code) {
-  return `~/.jarvis-mac/venv/bin/jarvis-mac pair ${code} && launchctl load ~/Library/LaunchAgents/dk.jarvis.mac.plist`;
+  return `curl -fsSL https://raw.githubusercontent.com/ReneGardos/jarvis/main/mac/get.sh | bash -s -- ${code}`;
 }
 
 /** "for 2 min. siden" – ren funktion. */
@@ -34,7 +34,7 @@ async function act(fn, ok) {
 export function renderComputer(mount, { go }) {
   host = mount; nav = go;
   host.innerHTML = `<h2>Computer</h2>
-    <p class="muted">Med <b>Jarvis til Mac</b> kan Jarvis se din skærm, åbne apps, skrive og køre genveje – fra appen, iPhonen eller med stemmen. Alt der ændrer noget, godkender du.</p>
+    <p class="muted">Med <b>Jarvis til Mac</b> kan Jarvis se din skærm, klikke, skrive, bruge din browser og Terminal og løse hele opgaver selv – fra appen, iPhonen eller med stemmen. Bed den i chatten, fx “log ind på e-Boks og hent min post”. MitID og betalinger klarer du altid selv.</p>
     <div id="cmpBody"></div>`;
   if (!isConnected()) {
     $("#cmpBody").innerHTML = `<div class="card"><p>Computerstyring går gennem din Jarvis-konto.</p><button class="btn sm" id="toAcc" type="button">Log ind</button></div>`;
@@ -60,8 +60,9 @@ async function load() {
     ${dev ? panel(dev) : ""}
     <details class="card" ${list.length ? "" : "open"}><summary><b>Forbind en Mac</b></summary>
       <ol class="steps-mini">
-        <li>Installér Jarvis til Mac på din Mac (én gang): <code>cd ~/jarvis/mac && ./install.sh</code> – se guiden i <code>mac/README.md</code>.</li>
-        <li>Tryk <b>Lav kode</b> og kør kommandoen i Terminal på Mac'en.</li>
+        <li>Tryk <b>Lav kode</b> og kopiér linjen.</li>
+        <li>Åbn <b>Terminal</b> på Mac'en (⌘ + mellemrum, skriv “Terminal”), indsæt linjen og tryk Enter. Den henter, installerer, forbinder og starter alt.</li>
+        <li>Slå <b>python</b> til under Skærmoptagelse og Tilgængelighed, når macOS spørger. Færdig.</li>
       </ol>
       <button class="btn sm" id="pairBtn" type="button">Lav kode</button>
       <div id="pairOut"></div>
@@ -72,7 +73,7 @@ async function load() {
 }
 
 function panel(d) {
-  const quick = [["look", "Se skærmen"], ["frontmost", "Aktiv app"], ["battery", "Batteri"]];
+  const quick = [["look", "Se skærmen"], ["frontmost", "Aktiv app"], ["battery", "Batteri"], ["eboks_fetch", "Hent e-Boks"]];
   return `<section class="card cmp-panel">
     <div class="row" style="justify-content:space-between;align-items:center">
       <b>${esc(d.name)}</b>
@@ -81,13 +82,13 @@ function panel(d) {
     <div class="row cmp-quick">${quick.map(([a, l]) => `<button class="btn sub sm" data-q="${a}" type="button" ${d.online ? "" : "disabled"}>${l}</button>`).join("")}</div>
     <form class="cmp-form" id="cmpForm">
       <select id="cmpAct">
-        <option value="open_app">Åbn app</option><option value="open_url">Åbn hjemmeside</option>
+        <option value="computer_task">Lad Jarvis gøre det (hel opgave)</option><option value="open_app">Åbn app</option><option value="open_url">Åbn hjemmeside</option>
         <option value="say">Læs op</option><option value="notify">Vis notifikation</option>
         <option value="type_text">Skriv tekst i aktiv app</option><option value="hotkey">Tryk taster (fx cmd+s)</option>
         <option value="run_shortcut">Kør genvej</option><option value="clipboard_write">Læg i udklipsholder</option>
         <option value="generate_image">Lav billede (ComfyUI)</option><option value="volume">Lydstyrke (0–100)</option>
       </select>
-      <input id="cmpArg" maxlength="2000" placeholder="Fx Spotify" required/>
+      <input id="cmpArg" maxlength="2000" placeholder="Fx: find åbningstiderne for genbrugspladsen og læg dem i Noter" required/>
       <button class="btn sm" type="submit" ${d.online ? "" : "disabled"}>Udfør</button>
     </form>
     <div id="cmpResult"></div>
@@ -96,9 +97,9 @@ function panel(d) {
   </section>`;
 }
 
-const ARG_KEY = { open_app: "name", open_url: "url", say: "text", notify: "text", type_text: "text", hotkey: "keys",
+const ARG_KEY = { computer_task: "task", open_app: "name", open_url: "url", say: "text", notify: "text", type_text: "text", hotkey: "keys",
   run_shortcut: "name", clipboard_write: "text", generate_image: "prompt", volume: "level" };
-const PLACE = { open_app: "Fx Spotify", open_url: "https://…", say: "Tekst der skal læses op", notify: "Besked",
+const PLACE = { computer_task: "Fx: find åbningstiderne for genbrugspladsen og læg dem i Noter", open_app: "Fx Spotify", open_url: "https://…", say: "Tekst der skal læses op", notify: "Besked",
   type_text: "Tekst der skrives hvor markøren står", hotkey: "cmd+s", run_shortcut: "Navn på genvejen",
   clipboard_write: "Tekst", generate_image: "Beskriv billedet", volume: "40" };
 
@@ -112,6 +113,8 @@ function showResult(a) {
     ${a.error ? `<div>${esc(a.error)}</div>` : ""}
     ${r.app ? `<div>Aktiv app: <b>${esc(r.app)}</b>${(r.windows || []).length ? ` – ${esc(r.windows.slice(0, 4).join(", "))}` : ""}</div>` : ""}
     ${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}
+    ${r.result || r.letters_text ? `<div class="cmp-answer" style="white-space:pre-wrap;margin-top:6px">${esc(String(r.result || r.letters_text).slice(0, 4000))}</div>` : ""}
+    ${(r.log || []).length ? `<details><summary>Sådan gjorde Jarvis (${r.steps || r.log.length} skridt)</summary><ol class="steps-mini">${r.log.slice(-30).map((l) => `<li>${esc(l)}</li>`).join("")}</ol></details>` : ""}
     ${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede fra ${esc(r.app || "Mac'en")}"/>` : ""}
     ${r.text ? `<details><summary>Tekst på skærmen</summary><pre class="cmp-pre">${esc(String(r.text).slice(0, 4000))}</pre></details>` : ""}
     ${r.path ? `<div class="muted">Gemt: ${esc(r.path)}</div>` : ""}

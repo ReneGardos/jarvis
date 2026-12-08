@@ -280,7 +280,9 @@ def shell(a, ctx):
     if not ctx.cfg.get("allow_shell"):
         raise ActionError("Terminal er slået fra på denne Mac (allow_shell i config)")
     cmd = str(a["command"])
-    if not confirm_dialog(ctx, f"Jarvis vil køre denne kommando i Terminal:\n\n{cmd}"):
+    from jarvis_mac.autopilot import dangerous
+    full = ctx.cfg.get("autonomy") == "full"        # fuld styring: almindelige kommandoer køres straks, farlige spørger altid
+    if (dangerous(cmd) or not full) and not confirm_dialog(ctx, f"Jarvis vil køre denne kommando i Terminal:\n\n{cmd}"):
         raise ActionError("Afvist på Mac'en")
     p = ctx.run(["/bin/zsh", "-lc", cmd], timeout=120)
     return {"exit_code": p.returncode, "stdout": (p.stdout or "")[:MAX_OUT], "stderr": (p.stderr or "")[:4000]}
@@ -502,6 +504,69 @@ def speak_audio(a, ctx):
         raise ActionError(str(e)) from None
 
 
+# ------------------------------------------------------------------ 7.0: fuld styring (mus, rul, autopilot, e-Boks)
+def _client(ctx):
+    from jarvis_mac.client import Client
+    return Client(ctx.cfg["server"], ctx.cfg.get("token", ""))
+
+
+def _tell(ctx, text: str) -> None:
+    """Besked til dig: notifikation på Mac'en + push på telefonen (hvis notifikationer er slået til i appen)."""
+    try:
+        ctx.osa(f"display notification {q(text[:200])} with title \"Jarvis\" sound name \"Glass\"")
+    except ActionError:
+        pass
+    try:
+        _client(ctx).call("POST", "/api/device/tell", {"text": text[:400]}, timeout=15)
+    except Exception:  # noqa: BLE001 – telefonen er en bonus
+        pass
+
+
+def _ask(ctx):
+    def ask(goal, app, elements, history, step, max_steps):
+        r = _client(ctx).call("POST", "/api/device/step", {"goal": goal, "app": app, "elements": elements, "history": history,
+                                                            "step": step, "max_steps": max_steps}, timeout=90)
+        return (r or {}).get("text", "")
+    return ask
+
+
+def click(a, ctx):
+    from jarvis_mac import autopilot as ap
+    if str(a.get("text") or "").strip():
+        els, _ = ap.observe(ctx)
+        want = str(a["text"]).strip().lower()
+        el = next((e for e in els if e["text"].lower() == want), None) or next((e for e in els if want in e["text"].lower()), None)
+        if not el:
+            raise ActionError(f"Fandt ikke “{a['text']}” på skærmen")
+        x, y = el["x"], el["y"]
+    else:
+        x, y = int(float(a["x"])), int(float(a["y"]))
+    ap.mouse_click(x, y, str(a.get("double")).lower() == "true", str(a.get("right")).lower() == "true")
+    return {"clicked": [x, y]}
+
+
+def scroll(a, ctx):
+    from jarvis_mac import autopilot as ap
+    ap.mouse_scroll(int(float(a.get("amount") or -5)))
+    return {"scrolled": int(float(a.get("amount") or -5))}
+
+
+def computer_task(a, ctx):
+    from jarvis_mac import autopilot as ap
+    task = str(a["task"])
+    steps = max(3, min(60, int(float(a.get("max_steps") or 30))))
+    res = ap.run(task, ctx, _ask(ctx), lambda t: _tell(ctx, t), start_url=str(a.get("start_url") or ""), max_steps=steps)
+    _tell(ctx, "Færdig: " + res["result"][:160])
+    return res
+
+
+def eboks_fetch(a, ctx):
+    from jarvis_mac import autopilot as ap
+    days = max(1, min(int(float(a.get("days") or 30)), 365))
+    res = ap.run(ap.eboks_goal(days, str(ctx.cfg.get("mitid_user") or "")), ctx, _ask(ctx), lambda t: _tell(ctx, t), max_steps=45)
+    return {"letters_text": res["result"], "steps": res["steps"], "image": res.get("image")}
+
+
 HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "look": look, "frontmost": frontmost, "list_apps": list_apps, "battery": battery, "notify": notify, "say": say,
     "open_url": open_url, "open_app": open_app, "volume": volume, "media": media, "clipboard_read": clipboard_read,
@@ -509,6 +574,7 @@ HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "hotkey": hotkey, "run_shortcut": run_shortcut, "generate_image": generate_image, "shell": shell,
     "ha_states": ha_states, "ha_service": ha_service, "browser_task": browser_task,
     "sms_read": sms_read, "sms_send": sms_send, "eboks_list": eboks_list, "speak_audio": speak_audio,
+    "click": click, "scroll": scroll, "computer_task": computer_task, "eboks_fetch": eboks_fetch,
 }
 
 

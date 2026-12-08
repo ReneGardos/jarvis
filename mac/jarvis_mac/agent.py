@@ -26,6 +26,12 @@ def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep)
     client, ctx = Client(cfg["server"], cfg["token"]), Ctx(cfg)
     backoff, started = 2.0, time.monotonic()
     log.info("Jarvis til Mac kører – venter på opgaver fra %s", cfg["server"])
+    if cfg.get("autopilot", True):          # macOS spørger om lov til skærm og mus/tastatur – for netop denne baggrundsproces
+        try:
+            from jarvis_mac import autopilot
+            log.info("Tilladelser: %s", ", ".join(autopilot.permission_text(autopilot.permissions(prompt=True))))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Kunne ikke tjekke tilladelser: %s", e)
     if cfg.get("roest"):
         from jarvis_mac import roest
         if roest.installed():

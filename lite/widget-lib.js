@@ -4,8 +4,12 @@
 // Al parsing er rene funktioner, så de kan testes uden net. Ingen tal opfindes: fejler en kilde, siger kortet det.
 import { esc } from "./md.js";
 import { icon } from "./dash-pro.js";
+import { snapshot, waitingItems, weekStats } from "./waiting.js";
+import { stats as leadStats, followUps } from "./leads.js";
+import { paperValue, newPaper } from "./trader.js";
+import { quoteStats } from "./firms.js";
 
-export const CATS = { net: "Fra nettet", proj: "Dine projekter", ana: "Analyser", tool: "Værktøjer", custom: "Byg selv" };
+export const CATS = { net: "Fra nettet", proj: "Dine projekter", ana: "Analyser", salg: "Salg og marked", tool: "Værktøjer", custom: "Byg selv" };
 const MIN = 60e3, HOUR = 60 * MIN;
 
 // ---------------- små hjælpere ----------------
@@ -21,6 +25,8 @@ const list = (rows) => `<ul class="dash-list">${rows.join("")}</ul>`;
 const row = (left, right = "", cls = "") => `<li class="${cls}"><span>${left}</span>${right ? `<time>${right}</time>` : ""}</li>`;
 const readouts = (pairs) => `<dl class="readouts">${pairs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 const note = (t) => `<p class="muted wl-note">${esc(t)}</p>`;
+/** Knap der sender en besked til Jarvis i chatten (slutter teksten med ": ", venter chatten på resten). */
+const askBtn = (text, label) => `<button class="btn sub sm" data-wask="${esc(text)}" type="button">${esc(label)}</button>`;
 
 /** Små søjler (SVG) – bruges af analyse-kortene. values: tal, labels: tekst under. Ren funktion. */
 export function bars(values, labels = [], { h = 64, fmt = (v) => kr(v) } = {}) {
@@ -297,6 +303,9 @@ export function suggestFor(st = {}, { connected = false, existing = [] } = {}) {
   const place = st.settings?.wlPlace;
   add("mynews", "Nyheder kun til dig – ud fra dit firma og dine interesser");
   add("weather", place ? `Vejret i ${placeName(place)}` : "Vejret der hvor du er", place ? { city: place } : {});
+  if ((st.settings?.leads?.list || []).length || (b.quotes || []).length) add("venter", "Alt der mangler dit ja – samlet ét sted");
+  if ((st.settings?.leads?.list || []).length) add("leadpipe", `Du har ${st.settings.leads.list.length} leads`);
+  if ((b.quotes || []).length >= 2) add("tilbudkonv", `Du har ${b.quotes.length} tilbud`);
   if ((b.invoices || []).length) add("revenue", `Du har ${b.invoices.length} fakturaer`);
   if ((b.jobs || []).length) add("week", "Dine kommende vagter");
   if ((st.tasks || []).some((t) => t.done)) add("taskstrend", "Se hvor meget du får løst");
@@ -666,6 +675,58 @@ export const LIB = {
     render(r) { return `<div class="content">${r.html || esc(r.text || "")}</div>${r.at ? note(`Opdateret ${new Date(r.at).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`) : ""}`; },
   },
 
+  // ===== Salg og marked (leads, tilbud, trader – alt fra enhedens egne data, intet hentes) =====
+  venter: {
+    title: "Venter på dig", cat: "salg", desc: "Alt der mangler dit ja: udkast, opfølgninger, tilbud, fakturaer og kursalarmer.", ttl: 0, local: true,
+    fields: [{ k: "max", label: "Antal linjer", type: "number", def: 5, min: 3, max: 10 }],
+    load(c, { state, now }) { const s = snapshot(state); return { items: waitingItems(s, now), w: weekStats(s, now), max: +c.max || 5 }; },
+    render({ items, w, max }) {
+      const IK = { alarm: "📈", tilbud: "📄", faktura: "🧾", lead: "✉️" };
+      return `<div class="wl-big"><b>${items.length}</b><span>${items.length ? "venter på dit ja" : "Intet venter på dig"} · ${w.mails_sendt} mails og ${w.tilbud_sendt} tilbud sendt på 7 dage</span></div>
+        ${items.length ? list(items.slice(0, max).map((i) => row(`${IK[i.type] || "•"} ${esc(i.titel)}`, "", i.vigtig === 3 ? "warn" : ""))) : ""}
+        ${items.length > max ? note(`+ ${items.length - max} flere`) : ""}${askBtn("Hvad venter på mig", "Åbn i chatten")}`;
+    },
+  },
+  leadpipe: {
+    title: "Leads", cat: "salg", desc: "Din kundejagt: nye, udkast, sendt, svar og møder – og hvem du skal følge op på.", ttl: 0, local: true, fields: [],
+    load(_c, { state, now }) { const l = state.settings?.leads?.list || []; return { st: leadStats(l), fu: followUps(l, dayKey(now)), top: [...l].filter((x) => x.status === "ny" || x.status === "udkast").sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3) }; },
+    render({ st, fu, top }) {
+      if (!st.i_alt) return note("Ingen leads endnu.") + askBtn("Find kunder: ", "Find kunder");
+      return readouts([["Leads", st.i_alt], ["Udkast klar", st.udkast], ["Sendt", st.sendt_i_alt], ["Har svaret", st.svar_pct == null ? "–" : st.svar_pct + " %"], ["Møder", st.moede]])
+        + (fu.length ? list(fu.slice(0, 3).map((l) => row(`Følg op: ${esc(l.navn)}`, esc(l.sendt || ""), "warn"))) : "")
+        + (top.length ? list(top.map((l) => row(esc(l.navn), `${l.score ?? "–"}/10`))) : "") + askBtn("Vis mine leads", "Åbn i chatten");
+    },
+  },
+  tilbudkonv: {
+    title: "Tilbud → ordre", cat: "salg", desc: "Hvor mange af dine tilbud bliver til ordrer – og hvilke skal der følges op på.", ttl: 0, local: true, fields: [],
+    load(_c, { state, now }) { const s = snapshot(state); return { q: quoteStats({ quotes: s.quotes }, now), navn: Object.fromEntries(s.customers.map((c) => [c.id, c.navn])) }; },
+    render({ q, navn }) {
+      if (!q.i_alt) return note("Ingen tilbud endnu.") + `<button class="btn sub sm" data-go="firma" type="button">Lav et tilbud</button>`;
+      return `<div class="wl-big"><b>${q.konvertering == null ? "–" : q.konvertering + " %"}</b><span>${q.konvertering == null ? "Ingen tilbud er afgjort endnu" : "af de afgjorte tilbud blev til ordrer"}</span></div>`
+        + readouts([[`Vundet (${q.accepteret})`, `${kr(q.vundet_vaerdi)} kr.`], [`Ude (${q.ude})`, `${kr(q.ude_vaerdi)} kr.`], ["Afvist", q.afvist], ["Kladder", q.kladder]])
+        + (q.foelg_op.length ? list(q.foelg_op.slice(0, 3).map((x) => row(`Følg op: tilbud ${esc(String(x.nr))} · ${esc(navn[x.kunde] || "kunden")}`, `${x.dage} dage`, "warn"))) : "")
+        + `<button class="btn sub sm" data-go="firma" type="button">Åbn Firma</button>`;
+    },
+  },
+  papirkonto: {
+    title: "Papirkonto", cat: "salg", desc: "Din øvekonto med legepenge: værdi, afkast og åbne positioner. Ingen rigtige ordrer.", ttl: 0, local: true, fields: [],
+    load(_c, { state }) { const t = state.settings?.trader || {}; return { v: paperValue(t.paper || newPaper(), t.last || {}), at: t.lastAt || "" }; },
+    render({ v, at }) {
+      return `<div class="wl-big"><b>${kr(v.total)}</b><span>${pct(v.afkast_pct) || "0 %"} · kontant ${kr(v.kontant)}${v.lukkede ? ` · ${v.vundne}/${v.lukkede} handler vundet` : ""}</span></div>`
+        + (v.rows.length ? list(v.rows.slice(0, 5).map((r) => row(`${esc(r.navn)} · ${r.antal} stk.`, pct(r.pct) || "0 %", r.gevinst < 0 ? "warn" : ""))) : note("Ingen åbne positioner."))
+        + note(`Legepenge. ${at ? `Kurser fra ${new Date(at).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Kurserne opdateres, når du åbner kontoen i chatten"}. Ikke rådgivning.`) + askBtn("Vis min papirkonto", "Opdatér kurser");
+    },
+  },
+  kursalarmer: {
+    title: "Kursalarmer", cat: "salg", desc: "Dine alarmer og overvågningslisten. Tjekkes, når du beder om et scan.", ttl: 0, local: true, fields: [],
+    load(_c, { state }) { const t = state.settings?.trader || {}; return { alerts: t.alerts || [], watch: t.watch || [], last: t.last || {} }; },
+    render({ alerts, watch, last }) {
+      const rows = alerts.slice(-6).reverse().map((a) => row(`${esc(a.navn)} ${esc(a.retning)} ${kr(a.graense, 2)}`, a.ramt ? `ramt ${esc(a.ramt)}` : last[a.key] ? `nu ${kr(last[a.key], 2)}` : "venter", a.ramt ? "warn" : ""));
+      return (rows.length ? list(rows) : note("Ingen alarmer. Sig fx “alarm når novo er over 800”."))
+        + (watch.length ? note(`Overvåger: ${watch.slice(0, 8).join(", ")}`) : "") + askBtn("Scan mine aktier for udbrud", "Scan nu");
+    },
+  },
+
   // ===== Værktøjer =====
   clock: {
     title: "Ur", cat: "tool", desc: "Klokken, datoen og ugenummer – også i en anden by.", ttl: 0, local: true, live: true,
@@ -866,6 +927,11 @@ export function parseIntent(text, now = new Date()) {
   if (has(t, "tech-nyheder", "hacker news", "teknologi")) add("hn");
   if (has(t, "omsætning", "salg", "indtjening", "faktureret", "penge ind")) add("revenue");
   if (has(t, "største kunder", "bedste kunder", "top kunder", "topkunder")) add("topcustomers");
+  if (has(t, "venter på mig", "venter på dig", "godkend", "mangler mit ja")) add("venter");
+  if (has(t, "leads", "kundeemner", "kundejagt")) add("leadpipe");
+  if (has(t, "konvertering", "tilbud til ordre", "tilbud → ordre", "vundne tilbud")) add("tilbudkonv");
+  if (has(t, "papirkonto", "papirhandel", "øvekonto")) add("papirkonto");
+  if (has(t, "kursalarm", "overvågningsliste", "watchlist")) add("kursalarmer");
   if (has(t, "vagt", "ugens opgaver", "ugeplan", "kalender", "denne uge")) add("week");
   if (has(t, "løste opgaver", "produktivitet", "hvor meget jeg når")) add("taskstrend");
   if (has(t, "agent")) add("agentrate");

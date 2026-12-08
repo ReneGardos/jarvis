@@ -6,13 +6,13 @@ from pydantic import BaseModel, Field
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_feature
 from app.db.session import get_db
 from app.services import property as P
 from app.services import salgsdata as SD
 from app.services import boligkort as BK
 
-router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(current_user)])
+router = APIRouter(prefix="/api/property", tags=["property"], dependencies=[Depends(require_feature("bolig"))])
 
 
 async def _safe(coro):
@@ -50,6 +50,15 @@ async def luftfoto(x: float, y: float, r: float = 40):
     if not (400000 < x < 900000 and 6000000 < y < 6450000):
         raise HTTPException(400, "Koordinaten ligger ikke i Danmark")
     return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0))))
+
+
+@router.get("/plantegninger")
+async def plantegninger(adresse: str):
+    """Plantegninger fra salgsannoncer (Boligsiden – nuværende og tidligere salg) for adressen."""
+    from app.services import dossier as D
+    if len(adresse.strip()) < 4:
+        raise HTTPException(400, "Skriv en adresse")
+    return await _safe(D.listing_plans(adresse))
 
 
 @router.get("/lookup")

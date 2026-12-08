@@ -335,3 +335,94 @@ def test_owner_can_read_user_data_and_user_sees_it_was_read(users):
             assert (await c.get("/api/auth/data-access", headers=B)).json() == []
             assert (await c.get("/api/admin/users/999999/data", headers=admin)).status_code == 404
     run(scenario())
+
+
+def test_invite_link_lets_user_choose_password_and_logs_in(users):
+    admin, A, _ = users
+
+    async def scenario():
+        async with client() as c:
+            r = await c.post("/api/admin/users", json={"email": "kim@jarvis.test", "display_name": "Kim"}, headers=admin)
+            assert r.status_code == 200, r.text
+            tok, uid = r.json()["invite_token"], r.json()["id"]
+            # uden adgangskode kan man ikke logge ind endnu
+            assert (await c.post("/api/auth/login", json={"email": "kim@jarvis.test", "password": PW})).status_code == 401
+            chk = await c.post("/api/auth/invite/check", json={"token": tok})
+            assert chk.json() == {"email": "kim@jarvis.test", "name": "Kim"}
+            assert (await c.post("/api/auth/invite/accept", json={"token": tok, "new_password": "kort"})).status_code == 400
+            ok = await c.post("/api/auth/invite/accept", json={"token": tok, "new_password": PW})
+            assert ok.status_code == 200 and ok.json()["user"]["email"] == "kim@jarvis.test"
+            kim = {"Authorization": f"Bearer {ok.json()['access_token']}"}
+            assert (await c.get("/api/auth/me", headers=kim)).status_code == 200
+            # brugt link virker ikke igen; nyt link annullerer det gamle
+            assert (await c.post("/api/auth/invite/accept", json={"token": tok, "new_password": PW})).status_code == 400
+            t1 = (await c.post(f"/api/admin/users/{uid}/invite", headers=admin)).json()["invite_token"]
+            t2 = (await c.post(f"/api/admin/users/{uid}/invite", headers=admin)).json()["invite_token"]
+            assert (await c.post("/api/auth/invite/check", json={"token": t1})).status_code == 400
+            assert (await c.post("/api/auth/invite/check", json={"token": t2})).status_code == 200
+            assert (await c.post(f"/api/admin/users/{uid}/invite", headers=A)).status_code == 403
+            # nyt link brugt som "glemt adgangskode": gamle sessioner logges ud
+            assert (await c.post("/api/auth/invite/accept", json={"token": t2, "new_password": "Endnu-en-kode-123"})).status_code == 200
+            assert (await c.get("/api/auth/me", headers=kim)).status_code == 401
+            assert (await c.post("/api/auth/login", json={"email": "kim@jarvis.test", "password": "Endnu-en-kode-123"})).status_code == 200
+    run(scenario())
+
+
+def test_owner_controls_features_per_user_and_server_enforces_them(users):
+    admin, A, _ = users
+
+    async def scenario():
+        async with client() as c:
+            a_id = (await c.get("/api/auth/me", headers=A)).json()["id"]
+            assert (await c.get("/api/auth/me", headers=A)).json()["features"] is None        # alt som standard
+            assert (await c.get("/api/jobs", headers=A)).status_code == 200
+            feats = [f["key"] for f in (await c.get("/api/admin/features", headers=admin)).json()]
+            assert "agents" in feats and "mail" in feats
+            assert (await c.patch(f"/api/admin/users/{a_id}", json={"features": ["hacker"]}, headers=admin)).status_code == 400
+            r = await c.patch(f"/api/admin/users/{a_id}", json={"features": ["firma", "byggeri"]}, headers=admin)
+            assert r.status_code == 200 and r.json()["features"] == ["byggeri", "firma"]
+            assert (await c.get("/api/auth/me", headers=A)).json()["features"] == ["byggeri", "firma"]
+            r = await c.get("/api/jobs", headers=A)
+            assert r.status_code == 403 and "agenter" in r.json()["detail"]
+            assert (await c.get("/api/company", headers=A)).status_code == 403
+            assert (await c.get("/api/mail/account", headers=A)).status_code == 403
+            assert (await c.get("/api/sync", headers=A)).status_code == 200                  # egne data virker altid
+            assert (await c.get("/api/jobs", headers=admin)).status_code == 200               # ejeren har altid alt
+            # brugeren kan ikke selv give sig adgang
+            await c.patch("/api/auth/me", json={"preferences": {"x": 1}, "features": None}, headers=A)
+            assert (await c.get("/api/auth/me", headers=A)).json()["features"] == ["byggeri", "firma"]
+            r = await c.patch(f"/api/admin/users/{a_id}", json={"all_features": True}, headers=admin)
+            assert r.json()["features"] is None
+            assert (await c.get("/api/jobs", headers=A)).status_code == 200
+    run(scenario())
+
+
+def test_usage_overview_and_logout_everywhere(users):
+    admin, A, B = users
+
+    async def scenario():
+        async with client() as c:
+            await c.put("/api/sync/conversations", json={"base_rev": 0, "data": [
+                {"id": "k1", "title": "x", "messages": [{"role": "user", "content": "hej"}, {"role": "assistant", "content": "hej"},
+                                                       {"role": "user", "content": "igen"}]}]}, headers=A)
+            a_id = (await c.get("/api/auth/me", headers=A)).json()["id"]
+            u = (await c.get(f"/api/admin/users/{a_id}/usage", headers=admin)).json()
+            assert u["counts"]["conversations"] == 1 and u["messages"] == 2
+            assert u["devices"] and u["last_login"] and u["ai_30d"]["calls"] == 0
+            assert "hej" not in str(u)                                                          # ingen indhold
+            assert (await c.get(f"/api/admin/users/{a_id}/usage", headers=B)).status_code == 403
+            assert (await c.post(f"/api/admin/users/{a_id}/logout", headers=admin)).status_code == 200
+            assert (await c.get("/api/auth/me", headers=A)).status_code == 401
+    run(scenario())
+
+
+def test_business_and_markets_follow_the_firma_feature(users):
+    admin, A, _ = users
+
+    async def scenario():
+        async with client() as c:
+            a_id = (await c.get("/api/auth/me", headers=A)).json()["id"]
+            await c.patch(f"/api/admin/users/{a_id}", json={"features": ["byggeri"]}, headers=admin)
+            assert (await c.post("/api/business/idea", json={"ide": "x"}, headers=A)).status_code == 403
+            assert (await c.get("/api/markets/analyze?symbol=AAPL", headers=A)).status_code == 403
+    run(scenario())

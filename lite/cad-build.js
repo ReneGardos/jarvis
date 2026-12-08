@@ -3,6 +3,7 @@
 // Rene funktioner (ingen DOM) – alt kan testes i node. Mål i mm, y/z opad.
 import { bounds, estimate, section, wallGeom } from "./cad.js";
 import { uValue, BR18_U } from "./calc.js";
+import { INSULATION } from "./design.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
 const L = (navn, d, lambda, kind, extra = {}) => ({ navn, d, lambda, kind, ...extra });
@@ -14,10 +15,13 @@ export const CONSTRUCTIONS = {
     traeskelet: { navn: "Let ydervæg i træ (skeletkonstruktion)", layers: [L("Træbeklædning", 22, 0, "clad", { vent: true }), L("Ventileret hulrum / afstandslister", 25, 0, "air", { vent: true }),
       L("Vindspærreplade", 9, 0.25, "board"), L("Stolper 45×195 + mineraluld", 195, 0.037, "insulation", { ins: true, traeandel: 12 }), L("Dampspærre", 0.2, 0, "membrane"),
       L("Installationslag + mineraluld", 45, 0.037, "insulation", { traeandel: 12 }), L("Gips 2×13", 26, 0.25, "board")] },
+    betonsandwich: { navn: "Betonsandwich-element", layers: [L("Forplade, beton", 70, 1.7, "concrete"), L("Mineraluld", 250, 0.034, "insulation", { ins: true }), L("Bagplade, beton", 150, 1.7, "concrete")] },
+    clt: { navn: "Massivtræ (CLT) med træfiber", layers: [L("Træbeklædning", 22, 0, "clad", { vent: true }), L("Ventileret hulrum", 25, 0, "air", { vent: true }), L("Træfiberplade", 60, 0.043, "insulation"), L("Træfiber-isolering", 200, 0.038, "insulation", { ins: true }), L("CLT-element", 100, 0.13, "wood")] },
     letbeton: { navn: "Massiv letbeton med facadeisolering", layers: [L("Puds", 10, 1.0, "board"), L("EPS facadeisolering", 200, 0.031, "insulation", { ins: true }), L("Letbeton", 150, 0.2, "concrete"), L("Spartel", 5, 0.5, "board")] },
   },
   int: {
     let: { navn: "Let skillevæg (stål/træ + gips)", layers: [L("Gips 13", 13, 0.25, "board"), L("Skelet 70 + mineraluld", 70, 0.037, "insulation", { ins: true, traeandel: 10 }), L("Gips 13", 13, 0.25, "board")] },
+    letbetonv: { navn: "Letbeton-skillevæg (lyd)", layers: [L("Spartel", 5, 0.5, "board"), L("Letbeton", 100, 0.2, "concrete"), L("Spartel", 5, 0.5, "board")] },
     murvaeg: { navn: "Muret skillevæg", layers: [L("Puds", 5, 1, "board"), L("Mursten", 108, 0.6, "masonry"), L("Puds", 5, 1, "board")] },
   },
   roof: {
@@ -33,6 +37,7 @@ export const CONSTRUCTIONS = {
   },
   floor: {
     terraen: { navn: "Terrændæk (beton på isolering)", layers: [L("Trægulv på strøer", 40, 0.13, "wood"), L("Beton", 100, 1.7, "concrete"), L("EPS isolering", 300, 0.036, "insulation", { ins: true }), L("Kapillarbrydende lag (leca/sten)", 150, 0.6, "concrete", { coarse: true })] },
+    gulvvarme: { navn: "Terrændæk med gulvvarme og klinker", layers: [L("Klinker i flexlim", 15, 1.3, "board"), L("Beton med gulvvarmerør", 100, 1.7, "concrete"), L("EPS isolering", 350, 0.036, "insulation", { ins: true }), L("Kapillarbrydende lag (leca/sten)", 150, 0.6, "concrete", { coarse: true })] },
     traebjaelke: { navn: "Trædæk over krybekælder", layers: [L("Gulvbrædder", 22, 0.13, "wood"), L("Bjælker 45×245 + mineraluld", 245, 0.037, "insulation", { ins: true, traeandel: 10 }), L("Vindspærreplade", 9, 0.25, "board")] },
   },
 };
@@ -45,7 +50,13 @@ export function layersOf(build = DEFAULT_BUILD, part) {
   const b = { ...DEFAULT_BUILD, ...(build || {}) };
   const c = CONSTRUCTIONS[part]?.[b[part]] || Object.values(CONSTRUCTIONS[part])[0];
   const ins = b.ins?.[part];
-  return c.layers.map((l) => (l.ins && ins > 0 ? { ...l, d: Math.round(ins), navn: l.navn.replace(/\d+(?=\s|$)/, String(Math.round(ins))) } : { ...l }));
+  const im = INSULATION[b.insMat];
+  return c.layers.map((l) => {
+    let x = l.ins && ins > 0 ? { ...l, d: Math.round(ins), navn: l.navn.replace(/\d+(?=\s|$)/, String(Math.round(ins))) } : { ...l };
+    // valgt isoleringsmateriale på hovedisoleringen (ikke facade-EPS i letbeton eller træfiber i CLT, hvis brugeren ikke har valgt)
+    if (im && x.ins) x = { ...x, lambda: im.lambda, navn: /\+/.test(x.navn) ? x.navn.replace(/mineraluld|træfiber-isolering|eps( isolering)?/i, im.navn.toLowerCase()) : `${im.navn} ${x.d} mm`, insMat: b.insMat };
+    return x;
+  });
 }
 export const constructionOf = (build, part) => CONSTRUCTIONS[part]?.[{ ...DEFAULT_BUILD, ...(build || {}) }[part]] || Object.values(CONSTRUCTIONS[part])[0];
 
@@ -161,8 +172,16 @@ const fmt = (l) => (/\d/.test(l.navn) || l.kind === "membrane" ? esc(l.navn) : `
  * Detaljesnit på tværs af rygningen: fundament, terrændæk, vægge med lag, loft, spær, tagdækning, udhæng,
  * isoleringstykkelser og U-værdier. Returnerer SVG-tekst.
  */
-export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.5 } = {}) {
+export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } = {}) {
   const build = { ...DEFAULT_BUILD, ...(m.build || {}) };
+  // Med tilbygning: huset snittes for sig (frac regnes om fra hele tegningen), tilbygningen tegnes ved siden af i rødt
+  const nyWalls = (m.walls || []).filter((w) => w.phase === "ny" && w.type !== "int");
+  const mFull = m;
+  if (m.annex && nyWalls.length) {
+    const bf = bounds(m), main = { ...m, walls: m.walls.filter((w) => w.phase !== "ny") }, bm = bounds(main);
+    const ax = axis || section(main).axis, pos = ax === "x" ? bf.minX + bf.w * (frac ?? 0.5) : bf.minY + bf.d * (frac ?? 0.5);
+    frac = ax === "x" ? (pos - bm.minX) / Math.max(1, bm.w) : (pos - bm.minY) / Math.max(1, bm.d); axis = ax; m = main;
+  }
   const s = section(m, axis, frac); // standard: vinkelret på rygningen gennem midten
   const H = m.wallHeight || 2600, roof = m.roof || { type: "gable", pitch: 30 };
   const extCuts = s.cuts.filter((c) => c.th >= 200).sort((a, b) => a.u - b.u);
@@ -172,6 +191,25 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   const rc = constructionOf(build, "roof"), tExt = left.th, totExt = thicknessOf(extL);
   const outL = left.u - tExt / 2, outR = right.u + right.th / 2, inL = left.u + tExt / 2, inR = right.u - right.th / 2;
   const P = [], defs = [], labels = [];
+  // Tilbygningen i snittet: den nye ydervæg der skæres, og hvilken side af huset den ligger på
+  let AX = null;
+  if (mFull.annex && nyWalls.length) {
+    const a = mFull.annex, cut = [];
+    for (const w of nyWalls) {
+      const p0 = s.axis === "x" ? w.x1 : w.y1, p1 = s.axis === "x" ? w.x2 : w.y2;
+      if (Math.abs(p1 - p0) <= 1 || Math.min(p0, p1) - 1 > s.pos || s.pos > Math.max(p0, p1) + 1) continue;
+      const t = (s.pos - p0) / (p1 - p0), hx = s.axis === "x" ? w.y1 + (w.y2 - w.y1) * t : w.x1 + (w.x2 - w.x1) * t;
+      let g; try { g = wallGeom(w); } catch { continue; }
+      let gap = null; for (const o of w.openings || []) if (Math.abs(o.pos - t * g.len) <= o.width / 2) { gap = { sill: o.sill || 0, h: o.height, type: o.type }; break; }
+      cut.push({ u: hx - s.h0, th: w.thickness || 400, gap });
+    }
+    const far = cut.sort((p, q) => Math.abs(q.u - s.width / 2) - Math.abs(p.u - s.width / 2))[0];
+    if (far && (far.u < left.u - 200 || far.u > right.u + 200)) {
+      const dirA = far.u < left.u ? -1 : 1, fOut = far.u + dirA * far.th / 2, fIn = far.u - dirA * far.th / 2, hOut = dirA < 0 ? outL : outR;
+      AX = { a, far, dirA, fOut, fIn, hOut, min: Math.min(fOut, hOut), max: Math.max(fOut, hOut) };
+    }
+  }
+  const exL = AX ? Math.min(outL, AX.min - (AX.a.roof?.overhang ?? 300)) : outL, exR = AX ? Math.max(outR, AX.max + (AX.a.roof?.overhang ?? 300)) : outR;
   const pitch = (roof.pitch ?? 30) * Math.PI / 180, oh = roof.overhang ?? 500;
   const flat = rc.flat || roof.type === "flat" || !roof.type;
   const along = !flat && !s.slopesAcross; // snittet går på langs af rygningen
@@ -197,8 +235,8 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
 
   // Terræn og fundament
   const floorT = thicknessOf(floorL), gz = -150, WZ0 = -200; // terræn 150 mm under gulv; væggene står på soklen
-  P.push(`<rect x="${(outL - 2500).toFixed(0)}" y="${Y(gz)}" width="${(outR - outL + 5000).toFixed(0)}" height="1400" fill="#efe9dc"/>`);
-  line(outL - 2500, gz, outR + 2500, gz, "#6b5b3e", 14);
+  P.push(`<rect x="${(exL - 2500).toFixed(0)}" y="${Y(gz)}" width="${(exR - exL + 5000).toFixed(0)}" height="1400" fill="#efe9dc"/>`);
+  line(exL - 2500, gz, exR + 2500, gz, "#6b5b3e", 14);
   for (const [o, i] of [[outL, inL], [outR, inR]]) {
     const x0 = Math.min(o, i), x1 = Math.max(o, i), fb = Math.min(-900, -floorT - 250);
     rect(x0, WZ0, x1, fb, { kind: "concrete" });                             // sokkel/letklinkerblokke
@@ -340,8 +378,55 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
     note(ridgeU + span * 0.45 * (mono ? -1 : 1), zAt(ridgeU + span * 0.45 * (mono ? -1 : 1)) + (raftD + coverT) / cos, eL - 200, ridgeZ + 900, [`${rc.navn}`, `Taghældning ${roof.pitch ?? 30}° · udhæng ${dk(oh)} mm`, ...roofL.filter((l) => l.vent || l.rafter).map(fmt)], "start");
   }
 
+  // ---- Tilbygningen (rød signatur): fundament, gulv, ny ydervæg, tag og gennembrydning ----
+  if (AX) {
+    const { a, far, dirA, fOut, fIn, hOut } = AX, red = "#c2410c";
+    const fb = Math.min(-900, -floorT - 250), x0 = Math.min(far.u - far.th / 2, far.u + far.th / 2), x1 = Math.max(far.u - far.th / 2, far.u + far.th / 2);
+    rect(x0, WZ0, x1, fb, { kind: "concrete" }); rect(x0 - 120, fb, x1 + 120, fb - 250, { kind: "concrete" });
+    const inner = dirA < 0 ? x1 : x0; rect(inner, WZ0 - 20, inner - dirA * 100, fb, { kind: "insulation" });
+    let zf = 0; const fa = Math.min(fIn, hOut), fz = Math.max(fIn, hOut);
+    floorL.forEach((l) => { const z1 = zf - l.d; rect(fa, zf, fz, z1, l); if (l.kind === "insulation") zig([fa + 30, (zf + z1) / 2], [fz - 30, (zf + z1) / 2], l.d); zf = z1; });
+    let x = fOut;
+    extL.forEach((l) => {
+      const t = (l.d / totExt) * far.th, xb = x - dirA * t;
+      if (l.kind !== "air") rect(x, WZ0, xb, wallTop, l);
+      if (l.kind === "insulation") zig([(x + xb) / 2, WZ0 + 40], [(x + xb) / 2, wallTop - 40], t);
+      if (far.gap) P.push(`<rect x="${Math.min(x, xb).toFixed(1)}" y="${Y(far.gap.sill + far.gap.h).toFixed(1)}" width="${Math.abs(t).toFixed(1)}" height="${far.gap.h}" fill="#fff" stroke="none"/>`);
+      x = xb;
+    });
+    if (far.gap) { P.push(`<rect x="${(far.u - 45).toFixed(1)}" y="${Y(far.gap.sill + far.gap.h).toFixed(1)}" width="90" height="${far.gap.h}" fill="#dbeafe" stroke="#1d4ed8" stroke-width="8"/>`); }
+    rect(far.u - 45, wallTop, far.u + 45, wallTop + 95, { kind: "wood" });
+    // Tag
+    const r = a.roof || { type: "flat" }, oh2 = r.overhang ?? 300, tanA = Math.tan(((r.pitch ?? 15) * Math.PI) / 180), eA = fOut + dirA * oh2, z0a = wallTop + 95;
+    const lo = Math.min(eA, hOut), hi = Math.max(eA, hOut);
+    let topA = z0a;
+    if (r.type === "flat") {
+      let zz = z0a; for (const l of [...roofL].reverse()) { const z1 = zz + Math.min(l.d, 260); rect(lo, zz, hi, z1, l.kind === "tile" ? { kind: "board" } : l); if (l.kind === "insulation") zig([lo + 200, (zz + z1) / 2], [hi - 200, (zz + z1) / 2], Math.min(l.d, 260)); zz = z1; }
+      topA = zz; P.push(`<rect x="${(dirA < 0 ? lo : hi - 60).toFixed(0)}" y="${Y(topA + 60)}" width="60" height="${(topA + 60 - wallTop).toFixed(0)}" fill="#c9a77a" stroke="#333" stroke-width="6"/>`);
+      line(hOut, topA, hOut, topA + 250, "#555", 14); // inddækning mod huset
+    } else {
+      // ensidigt: højest ved huset; saddeltag med rygning vinkelret på facaden: snittet går langs rygningen
+      const run = Math.abs(hOut - eA), raft = 195, cover = 80;
+      const zAt = r.type === "mono" ? (u) => z0a + (Math.abs(u - eA)) * tanA : () => z0a + tanA * (a.width / 2);
+      const band = (o0, o1, fill) => poly([[eA, zAt(eA) + o0], [hOut, zAt(hOut) + o0], [hOut, zAt(hOut) + o1], [eA, zAt(eA) + o1]], fill);
+      band(0, raft, FILL.insulation); zig([eA - dirA * 300, zAt(eA - dirA * 300) + raft / 2], [hOut + dirA * 300, zAt(hOut + dirA * 300) + raft / 2], raft * 0.85);
+      band(raft, raft + 25, FILL.wood); band(raft + 25, raft + cover, FILL.tile);
+      if (r.type !== "mono") for (const [xa, xb] of [[fOut, fIn]]) rect(Math.min(xa, xb), wallTop, Math.max(xa, xb), zAt(fOut), extL[0]);
+      topA = Math.max(zAt(eA), zAt(hOut)) + raft + cover; void run;
+    }
+    // Gennembrydning i husets facade: ny overligger
+    const hw = dirA < 0 ? left : right;
+    if (hw?.gap) { rect(hw.u - hw.th / 2, hw.gap.sill + hw.gap.h, hw.u + hw.th / 2, hw.gap.sill + hw.gap.h + 200, { kind: "concrete" }); P.push(`<rect x="${(hw.u - hw.th / 2).toFixed(0)}" y="${Y(hw.gap.sill + hw.gap.h + 200).toFixed(0)}" width="${hw.th}" height="200" fill="none" stroke="${red}" stroke-width="18"/>`); }
+    // Rød markering og tekst
+    const bx0 = Math.min(eA, hOut) - 80, bx1 = Math.max(eA, hOut) + 80;
+    P.push(`<rect x="${bx0.toFixed(0)}" y="${Y(topA + 250).toFixed(0)}" width="${(bx1 - bx0).toFixed(0)}" height="${(topA + 250 + 1500).toFixed(0)}" fill="${red}" fill-opacity=".04" stroke="${red}" stroke-width="16" stroke-dasharray="120 70"/>`,
+      `<text x="${((bx0 + bx1) / 2).toFixed(0)}" y="${Y(topA + 420).toFixed(0)}" text-anchor="middle" font-size="170" font-weight="800" fill="${red}">NY TILBYGNING</text>`);
+    note((fIn + hOut) / 2, -floorT / 2, (fIn + hOut) / 2, -floorT - 1500, ["Ny tilbygning", `${dk(a.width / 1000, 1)} × ${dk(a.depth / 1000, 1)} m · ${dk((a.width * a.depth) / 1e6, 1)} m²`, "Gulv, ydervæg og fundament som huset", hw?.gap ? "Gennembrydning: ny overligger (statiker)" : "Ny ydervæg mod eksisterende hus", `Tag: ${r.type === "flat" ? "fladt tag, tagpap 2 lag" : r.type === "mono" ? `ensidigt ${r.pitch}°` : `saddeltag ${r.pitch}°`}`], dirA < 0 ? "start" : "end");
+    AX.top = topA;
+  }
+
   // Koter (højdemærker) og rumhøjde
-  const kx = outR + 1150, kotes = [[gz, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
+  const kx = exR + 1150, kotes = [[gz, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
   for (const [kz, label] of kotes) {
     const yy = Y(kz), sz = 70;
     P.push(`<path d="M${kx - sz} ${yy - sz * 1.5} L${kx + sz} ${yy - sz * 1.5} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/>`,
@@ -358,11 +443,12 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   if (top > H + 200) vdim(outR + 850, 0, top, `${dk(top)}`);
   const hdim = (x0, x1, zz, txt) => dims.push(`<line x1="${x0}" y1="${Y(zz)}" x2="${x1}" y2="${Y(zz)}" stroke="#555" stroke-width="8"/><line x1="${x0 - 50}" y1="${Y(zz) + 50}" x2="${x0 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><line x1="${x1 - 50}" y1="${Y(zz) + 50}" x2="${x1 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><text x="${(x0 + x1) / 2}" y="${Y(zz) - 50}" font-size="140" fill="#333" text-anchor="middle">${txt}</text>`);
   hdim(outL, outR, -1500, `${dk(outR - outL)}`);
+  if (AX) { const p0 = Math.min(AX.fOut, AX.hOut), p1 = Math.max(AX.fOut, AX.hOut); hdim(p0, p1, -1500, `${dk(p1 - p0)}`); }
   const ins = extL.find((l) => l.ins);
   if (ins) { const t = (ins.d / totExt) * tExt, x0 = outL + (extL.slice(0, extL.indexOf(ins)).reduce((s, l) => s + l.d, 0) / totExt) * tExt; hdim(x0, x0 + t, H - 350, `${dk(ins.d)}`); }
 
   // Henvisninger: tekster i en kolonne til venstre (væg, fundament, gulv) og til højre (tag, loft), uden overlap
-  const fs = 135, lh = 175, colL = outL - 3300, colR = outR + 2000, colW = 3000;
+  const fs = 135, lh = 175, colL = exL - 3300, colR = exR + 2000, colW = 3000;
   const place = (list, x, anchor) => {
     list.sort((a, b) => b.tz - a.tz);
     let nextTop = Infinity;
@@ -383,6 +469,28 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   }).join("");
   const lowZ = Math.min(-1800, ...placed.map((l) => l.topZ - l.lines.length * lh - 200)), highZ = Math.max(top + 1300, ...placed.map((l) => l.topZ + 300));
 
+  // Detaljehenvisninger: (1) fundament/sokkel og (2) tagfod – på den side uden tilbygning
+  const dSide = AX && AX.dirA < 0 ? 1 : -1, fx = dSide < 0 ? outL : outR, eaveX = flat ? fx : fx + dSide * oh;
+  const D1 = { cx: fx + dSide * -150, cz: -450, r: 1150 }, D2 = { cx: (fx + eaveX) / 2, cz: H + 250, r: 1150 };
+  const callout = (d, n) => `<circle cx="${d.cx.toFixed(0)}" cy="${Y(d.cz).toFixed(0)}" r="${d.r}" fill="none" stroke="#0e7490" stroke-width="12" stroke-dasharray="60 40"/>`
+    + `<line x1="${(d.cx + dSide * d.r * 0.7).toFixed(0)}" y1="${Y(d.cz + d.r * 0.7).toFixed(0)}" x2="${(d.cx + dSide * d.r * 1.15).toFixed(0)}" y2="${Y(d.cz + d.r * 1.15).toFixed(0)}" stroke="#0e7490" stroke-width="10"/>`
+    + `<circle cx="${(d.cx + dSide * d.r * 1.3).toFixed(0)}" cy="${Y(d.cz + d.r * 1.3).toFixed(0)}" r="190" fill="#fff" stroke="#0e7490" stroke-width="14"/><text x="${(d.cx + dSide * d.r * 1.3).toFixed(0)}" y="${(Y(d.cz + d.r * 1.3) + 60).toFixed(0)}" text-anchor="middle" font-size="170" font-weight="800" fill="#0e7490">${n}</text>`;
+  if (detail) {
+    // Detalje 1:20 – udsnit af snittet med lagliste
+    const d = detail === 2 ? D2 : D1, half = 1500, vx0 = d.cx - half, vx1 = d.cx + half, vz0 = d.cz - half, vz1 = d.cz + half;
+    const lst = detail === 2 ? (flat ? roofL : roofL.filter((l) => l.vent || l.rafter || l.kind === "tile")).concat(extL.filter((l) => l.kind !== "air")) : extL.filter((l) => l.kind !== "air").concat(floorL);
+    const head = detail === 2 ? (flat ? "Detalje 2 · Tagkant (fladt tag)" : "Detalje 2 · Tagfod og murrem") : "Detalje 1 · Fundament, sokkel og terrændæk";
+    const panelX = vx1 + 150, panelW = 2900, lines2 = [...lst.map(fmt), detail === 1 ? "Stribefundament + letklinkerblokke, kantisolering 100 mm" : `Udhæng ${dk(oh)} mm · ventileret tagrum`].map((t) => t);
+    const txt = lines2.map((t, i) => `<text x="${panelX + 120}" y="${(Y(vz1) + 520 + i * 150).toFixed(0)}" font-size="98" fill="#222">${i + 1}. ${t}</text>`).join("");
+    const box = `<rect x="${vx0}" y="${Y(vz1)}" width="${vx1 - vx0}" height="${vz1 - vz0}" fill="none" stroke="#0e7490" stroke-width="14"/>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-detail" viewBox="${(vx0 - 100).toFixed(0)} ${(Y(vz1) - 420).toFixed(0)} ${(vx1 - vx0 + panelW + 400).toFixed(0)} ${(vz1 - vz0 + 620).toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(head)}">
+    <defs>${defs.join("")}<clipPath id="${id}clip"><rect x="${vx0}" y="${Y(vz1)}" width="${vx1 - vx0}" height="${vz1 - vz0}"/></clipPath></defs>
+    <rect x="${vx0 - 100}" y="${Y(vz1) - 420}" width="${vx1 - vx0 + panelW + 400}" height="${vz1 - vz0 + 620}" fill="#fff"/>
+    <g clip-path="url(#${id}clip)">${P.join("")}</g>${box}
+    <text x="${vx0}" y="${Y(vz1) - 160}" font-size="150" font-weight="700" fill="#111">${esc(head)}</text><text x="${panelX}" y="${Y(vz1) - 160}" font-size="110" fill="#555">Mål 1:20 · fra ${esc(title)}</text>
+    <rect x="${panelX}" y="${Y(vz1)}" width="${panelW}" height="${vz1 - vz0}" fill="#f8fafc" stroke="#cbd5e1" stroke-width="8"/><text x="${panelX + 120}" y="${Y(vz1) + 280}" font-size="125" font-weight="700" fill="#111">Opbygning (udefra og ind)</text>${txt}</svg>`;
+  }
+  P.push(callout(D1, 1), callout(D2, 2));
   const minX = colL - 200, maxX = colR + colW, minZ = lowZ, maxZ = highZ;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-detail" viewBox="${minX.toFixed(0)} ${(-maxZ).toFixed(0)} ${(maxX - minX).toFixed(0)} ${(maxZ - minZ).toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(title)}">
     <defs>${defs.join("")}</defs><rect x="${minX}" y="${-maxZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#fff"/>

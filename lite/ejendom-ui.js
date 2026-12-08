@@ -2,8 +2,12 @@
 // annoncer og dokumenter (lokalplan-PDF, jordforureningsattest, kloak/byggesager …). Herfra bygges huset i Tegning,
 // og en tilbygning planlægges med materialer, pris og opførelse.
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
+import { attachAddressSuggest } from "./addr-suggest.js";
 import { api, isConnected } from "./account.js";
-import { addExtension, houseFromDossier } from "./ejendom.js";
+import { addExtension, houseFromDossier, partsOf } from "./ejendom.js";
+import { measureDossier, PART_TYPES } from "./aerial-measure.js";
+import { traceFromAerial } from "./aerial.js";
+import { archiveCardHTML, caseFolderCardHTML, modelFor, wireArchive, wireCaseFolder } from "./case-ui.js";
 
 const kr = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK") + " kr");
 const n0 = (n) => (n == null ? "–" : Math.round(n).toLocaleString("da-DK"));
@@ -34,10 +38,35 @@ export function airOverlay(d, air, draft = null) {
   const hus = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
   if (hus) out += poly(hus, "ej-o-hus") + label(hus, "1", px);
   (d.fodaftryk?.udhuse || []).forEach((u, i) => { out += poly(u.ring, "ej-o-udhus") + label(u.ring, String(i + 2), px); });
+  // Målte rygninger (gule linjer)
+  for (const ln of d.tagMaal?.lines || []) if (ln) { const [a, b] = ln.map((p) => px(p).split(",")); out += `<line class="ej-o-ridge" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`; }
   if (draft?.length) out += `<polyline class="ej-o-draft" points="${draft.map(px).join(" ")}"/>` + draft.map((p) => `<circle class="ej-o-pt" cx="${px(p).split(",")[0]}" cy="${px(p).split(",")[1]}" r="7"/>`).join("");
   return `<svg viewBox="0 0 ${S} ${S}" class="ej-o" preserveAspectRatio="none">${out}</svg>`;
 }
 const label = (ring, t, px) => { const c = [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length], [x, y] = px(c).split(","); return `<g class="ej-o-lbl"><circle cx="${x}" cy="${y}" r="15"/><text x="${x}" y="${+y + 6}" text-anchor="middle">${t}</text></g>`; };
+
+/** Tag og bygninger målt på luftfotoet – med knapper til at rette. */
+export function partsHTML(d) {
+  const tm = d.tagMaal, dele = partsOf(d), valg = d.tagValg || {};
+  if (!tm && !dele.length) return "";
+  const TY = { gable: "Saddeltag", hip: "Valmtag", flat: "Fladt tag" }, pct = (v) => Math.round(v * 100) + " %";
+  let m = null; try { m = houseFromDossier(d).model; } catch {}
+  const n = tm?.tag?.length || 0, rect = (i) => m?.roofParts?.[i] || null;
+  const tagRows = (tm?.tag || []).map((t, i) => {
+    const r = rect(i), ax = valg[i] || t.ridge, long = r ? ((r.x1 - r.x0 >= r.y1 - r.y0) ? "x" : "y") === ax : null;
+    return `<tr><th>${n > 1 ? `Del ${i + 1}${i === 0 ? " (hovedhus)" : ""}` : "Tag"}</th><td><b>${TY[valg.type || t.type] || t.type}</b>, rygning ${long == null ? (ax === "x" ? "langs huset" : "på tværs") : long ? "langs den lange side" : "på tværs (gavl mod den lange side)"}
+      <small class="muted"> · sikkerhed ${pct(t.conf)}${valg[i] ? " · rettet af dig" : ""}</small><br><small class="muted">Målt: lysforskel ${pct(Math.max(t.maal.kontrastX, t.maal.kontrastY))}, spring ved kip ${pct(Math.max(t.maal.springX, t.maal.springY))}, tagstensretning ${t.maal.tekstur > 0 ? "langs x" : "langs y"}</small></td>
+      <td class="ej-pa"><button class="btn ghost sm" type="button" data-flip="${i}" title="Vend rygningen 90°">↻ Vend</button></td></tr>`;
+  }).join("");
+  const typeSel = `<select data-rooftype><option value="">Tagform: målt</option>${Object.entries(TY).map(([k, v]) => `<option value="${k}"${valg.type === k ? " selected" : ""}>${v}</option>`).join("")}</select>`;
+  const partRows = dele.map((p) => `<tr><th>${p.i + 2}</th><td><select data-part="${p.i}">${PART_TYPES.map((t) => `<option${t === p.type ? " selected" : ""}>${t}</option>`).join("")}</select>
+      <div class="ej-pm">${p.areal} m² · ${String(p.l).replace(".", ",")} × ${String(p.b).replace(".", ",")} m · ${p.sammenbygget ? "<b>bygget sammen med huset</b>" : `${String(p.afstand).replace(".", ",")} m fra huset`}${p.valgt ? " · valgt af dig" : ` · sikkerhed ${pct(p.sikkerhed)}`}</div>
+      ${p.grunde.length ? `<div class="ej-pm muted">${p.grunde.map(esc).join(" · ")}</div>` : ""}</td></tr>`).join("");
+  return `<div class="ej-parts">
+    ${tm ? `<div class="row" style="gap:6px;align-items:center"><b class="grow">Taget – målt på luftfotoet</b>${typeSel}</div><table class="ej-kv">${tagRows}</table>` : ""}
+    ${dele.length ? `<b style="display:block;margin-top:8px">Bygninger på grunden – målt</b><p class="muted" style="font-size:11.5px;margin:2px 0 4px">Nummer = tallet på luftfotoet. Ret typen, hvis den er forkert – "Del af huset" lægges sammen med huset i Tegning.</p><table class="ej-kv ej-ptab">${partRows}</table>` : ""}
+    ${tm ? "" : `<p class="muted" style="font-size:12px">Taget måles, når luftfotoet er hentet.</p>`}</div>`;
+}
 
 const ROOF_DK = { saddeltag: "Saddeltag", valm: "Valmtag", valmtag: "Valmtag", fladt: "Fladt tag", ensidigt: "Ensidigt tag" };
 export function aiHTML(a) {
@@ -80,10 +109,13 @@ export function dossierHTML(d) {
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-ej="house" type="button">📐 Byg huset i Tegning</button><button class="btn sub sm" data-ej="annex" type="button">➕ Planlæg tilbygning</button><button class="btn ghost sm" data-ej="json" type="button">⬇ Data</button></div></div>
     ${flags ? `<ul class="ej-flags">${flags}</ul>` : ""}
     <section class="card ej-air"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><h4 class="grow" style="margin:0">Luftfoto og bygninger</h4>
-        <button class="btn sub sm" data-air="ai" type="button">🤖 Analysér med AI</button><button class="btn ghost sm" data-air="draw" type="button">✏️ Tegn omrids</button></div>
+        <button class="btn sub sm" data-air="ai" type="button">🤖 Analysér med AI</button><button class="btn sub sm" data-air="seg" type="button">📐 Mål husets form</button><button class="btn sub sm" data-air="tap" type="button">👆 Tryk på huset</button><button class="btn ghost sm" data-air="draw" type="button">✏️ Tegn omrids</button></div>
       <p class="muted" style="font-size:12px;margin:4px 0 8px">${d.fodaftryk?.hus ? `Fundet: huset (${n0(d.fodaftryk.hus.areal)} m²)${d.fodaftryk.udhuse?.length ? " og " + d.fodaftryk.udhuse.map((u) => `${esc(u.type)} (${n0(u.areal)} m²)`).join(", ") : ""} – bruges til husets form i Tegning.` : "Ingen bygningsomrids i kortdata – tryk Tegn omrids og sæt husets hjørner på billedet, eller lad AI'en prøve."}</p>
       <div class="ej-airbox" id="ejAir"><div class="muted" style="padding:20px">Henter luftfoto …</div></div>
+      <div id="ejParts">${partsHTML(d)}</div>
       <div id="ejAirAI">${d.luftfotoAI ? aiHTML(d.luftfotoAI) : ""}</div></section>
+    ${archiveCardHTML(d)}
+    ${caseFolderCardHTML()}
     <div class="ej-grid">
       <section class="card"><h4>Grund og byggeret</h4>${plotSVG(d)}<table class="ej-kv">
         ${row("Grundareal", mat?.grundareal ? n0(mat.grundareal) + " m²" : adr?.grundareal ? n0(adr.grundareal) + " m² (Boligsiden)" : null)}
@@ -115,17 +147,34 @@ export function mountDossier(host) {
     ${(st.hist || []).length ? `<div class="ej-recent" aria-label="Seneste adresser">${st.hist.map((h) => `<button type="button" data-ejh="${esc(h)}">🕘 ${esc(h.split(",")[0])}</button>`).join("")}</div>` : ""}
     <div id="ejOut" style="margin-top:10px"></div></div>`;
   host.querySelectorAll("[data-ejh]").forEach((b) => (b.onclick = () => { $("#ejAdr").value = b.dataset.ejh; if (st.last?.adresse?.adresse && st.adresse === b.dataset.ejh) show(st.last); else $("#ejForm").requestSubmit(); }));
+  // Åbnet fra "Mine ejendomme": slå adressen op med det samme
+  attachAddressSuggest($("#ejAdr"), { onPick: () => $("#ejForm").requestSubmit() });
+  if (st.autoGo && st.adresse) { st.autoGo = false; setTimeout(() => $("#ejForm")?.requestSubmit(), 0); }
   const out = $("#ejOut");
-  const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); loadAir(d); };
+  const show = (d) => { out.innerHTML = dossierHTML(d); bind(d); paintParts(d); loadAir(d); wireArchive(out, d); wireCaseFolder(out, () => ({ d, m: modelFor(d) })); };
   let air = null, draft = null;
   const paintAir = (d) => { const box = $("#ejAir"); if (!box || !air) return; box.innerHTML = `<img src="${air.data}" alt="Luftfoto af grunden">${airOverlay(d, air, draft)}<span class="ej-air-src">${esc(air.kilde)}</span>`; };
   const loadAir = async (d) => {
     const box = $("#ejAir"); if (!box) return;
     if (!isConnected() || !d.adresse?.x) { box.innerHTML = `<p class="muted" style="padding:12px">Log ind for at hente luftfoto.</p>`; return; }
-    try { air = d._air && d._air.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); paintAir(d); }
+    try {
+      air = d._air && d._air.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); d._air = air; persist(d); paintAir(d);
+      // Mål taget og bygningerne på billedet (hurtigt, ingen AI)
+      if (!d.fodaftryk?.hus && !(d.omrids_manuelt?.length >= 3)) { try { await traceFromAerial(d, { api, generate, aiOk: false }); persist(d); paintAir(d); } catch (e) { console.warn("omrids:", e); } }
+      if (!d.tagMaal) { try { await measureDossier(d, houseFromDossier); persist(d); paintAir(d); paintParts(d); } catch (e) { console.warn("måling:", e); } }
+    }
     catch (e) { box.innerHTML = `<p class="muted" style="padding:12px">⚠️ Luftfoto: ${esc(e.message)}</p>`; }
   };
   const persist = (d) => { st.last = d; save("settings"); };
+  const paintParts = (d) => {
+    const box = $("#ejParts"); if (!box) return;
+    box.innerHTML = partsHTML(d);
+    box.querySelectorAll("[data-flip]").forEach((b) => (b.onclick = () => { const i = +b.dataset.flip, t = d.tagMaal?.tag?.[i]; const cur = d.tagValg?.[i] || t?.ridge || "x"; d.tagValg = { ...(d.tagValg || {}), [i]: cur === "x" ? "y" : "x" }; flipLine(d, i); persist(d); paintAir(d); paintParts(d); toast("Rygningen er vendt – byg huset igen i Tegning for at se det"); }));
+    const ts = box.querySelector("[data-rooftype]"); if (ts) ts.onchange = () => { d.tagValg = { ...(d.tagValg || {}), type: ts.value || undefined }; if (!ts.value) delete d.tagValg.type; persist(d); paintParts(d); };
+    box.querySelectorAll("[data-part]").forEach((sel) => (sel.onchange = () => { d.deleTyper = { ...(d.deleTyper || {}), [sel.dataset.part]: sel.value }; persist(d); paintParts(d); toast(`Bygning ${+sel.dataset.part + 2}: ${sel.value}`);
+      if (sel.value === "Del af huset" || d.tagMaal) { d.tagMaal = null; measureDossier(d, houseFromDossier).then(() => { persist(d); paintAir(d); paintParts(d); }).catch(() => {}); } }));
+  };
+  const flipLine = (d, i) => { const ln = d.tagMaal?.lines?.[i]; if (!ln) return; const c = [(ln[0][0] + ln[1][0]) / 2, (ln[0][1] + ln[1][1]) / 2], h = [(ln[1][0] - ln[0][0]) / 2, (ln[1][1] - ln[0][1]) / 2]; d.tagMaal.lines[i] = [[c[0] + h[1], c[1] - h[0]], [c[0] - h[1], c[1] + h[0]]]; };
   const analyse = async (d, btn) => {
     if (!air) return toast("Luftfotoet er ikke hentet endnu");
     if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
@@ -169,6 +218,21 @@ export function mountDossier(host) {
     out.querySelector('[data-ej="annex"]').onclick = () => toCad(d, true);
     out.querySelector('[data-air="ai"]').onclick = (e) => analyse(d, e.currentTarget);
     out.querySelector('[data-air="draw"]').onclick = (e) => drawMode(d, e.currentTarget);
+    out.querySelector('[data-air="tap"]').onclick = (e) => {
+      const b = e.currentTarget, box = $("#ejAir"); if (!box || !air) return toast("Luftfotoet er ikke hentet endnu");
+      b.classList.add("on"); box.classList.add("ej-tap"); toast("Tryk midt på taget af huset på luftfotoet");
+      box.addEventListener("click", async (ev) => {
+        box.classList.remove("ej-tap"); b.classList.remove("on");
+        const r = box.getBoundingClientRect(), S = air.size || 768, seed = [((ev.clientX - r.left) / r.width) * S, ((ev.clientY - r.top) / r.height) * S];
+        try { const t = await traceFromAerial(d, { api, generate, aiOk: false, seedPx: seed }); d.tagMaal = null; await measureDossier(d, houseFromDossier); persist(d); show(d); toast(`Huset er målt ud fra dit tryk: ${t.seg?.area || "?"} m²`); }
+        catch (err) { toast("⚠️ " + err.message + " – prøv at trykke et andet sted på taget"); }
+      }, { once: true });
+    };
+    out.querySelector('[data-air="seg"]').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Måler …";
+      try { const r = await traceFromAerial(d, { api, generate, aiOk: false }); d.tagMaal = null; await measureDossier(d, houseFromDossier); persist(d); show(d); toast(`Husets form målt på luftfotoet: ${r.seg?.area || "?"} m² (sikkerhed ${Math.round((r.seg?.conf || 0) * 100)} %)`); }
+      catch (err) { toast("⚠️ " + err.message); b.disabled = false; b.textContent = "📐 Mål husets form"; }
+    };
     out.querySelector('[data-ej="json"]').onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" })); a.download = "ejendomsmappe.json"; a.click(); };
   };
   const toCad = (d, annex) => {

@@ -1,6 +1,6 @@
 # Changelog
 
-## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v149)
+## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v179)
 
 - **Én menu til forsiden:** ▦ i topbjælken og "+ Tilføj kort" åbner nu den samme menu med to faner.
 - **På forsiden:** Alle dine kort med ikon og en tænd/sluk-knap. Du kan flytte dem op og ned med ↑↓, og dine egne kort kan redigeres og slettes (med Fortryd). Tælleren viser fx 8/9 kort vist. I bunden finder du Redigér forsiden, Symmetrisk/Fri, Fold og Nulstil.
@@ -9,7 +9,7 @@
 - **På telefonen:** Menuen er et bundark, der fylder skærmen og har et greb øverst. Søgefeltet og kategorierne står fast, mens listen ruller. Tastaturet springer ikke op af sig selv.
 - 2 nye tests.
 
-## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v149)
+## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v179)
 
 - **Hold og træk i ét greb:** Hold fingeren (eller musen) på et kort i ½ sekund, så løftes det, og du trækker det direkte hen, hvor det skal stå – uden først at trykke Tilpas. Slipper du, står forsiden i redigering med ✓ Færdig.
 - **Fylder skærmen:** Kortene pakkes tæt som murværk (hvert kort fylder præcis sin egen højde), så der ikke er store huller mellem kortene.
@@ -18,8 +18,219 @@
 - **Halv bredde på telefonen:** To små kort kan stå side om side (fx vejr og ur). Kort er i fuld bredde som standard.
 - **Én forside pr. bruger:** Layout og egne kort følger den, der er logget ind. Nye brugere starter med standardforsiden; René beholder sin forside fra før. Slet og Fortryd rører kun ens egne kort. Nye kort lægges øverst – også for en ny bruger.
 - Ny fil `who.js`. 3 nye tests.
-## Egen AI-server i skyen – uden Terminal (app v149)
-## Hologram: tilbage til det skarpe, mørke look (app v149)
+## Egen AI-server i skyen – uden Terminal (app v179)
+## Hologram: tilbage til det skarpe, mørke look (app v179)
+## Plantegning fra salgsannoncer + tryk på huset (app v178)
+
+- **Offentlige plantegninger fra salg:** Jarvis henter billederne fra adressens salgsannoncer på Boligsiden (nuværende og tidligere salg), finder plantegningen (markeret i annoncen, ellers fundet af AI'en blandt billederne), aflæser den og tegner huset med de rigtige rum og vægge – skaleret til husets omrids. Sker automatisk i byggesagen i chatten og med knappen "🏷 Plantegning fra salgsannonce" i arkivkortet.
+- **👆 Tryk på huset:** rammer målingen ikke huset, trykker du på taget på luftfotoet, og omridset måles ud fra dit tryk.
+- Sagskortet siger nu til, hvis husnummeret ikke blev fundet præcist, og om rummene kommer fra en plantegning eller er et gæt.
+
+## Husets form tegnes ud fra luftfotoet (app v177)
+
+- Jarvis måler nu husets omrids direkte på luftfotoets pixels (uden AI): taget ved adressen findes ud fra farven (begge tagflader), græs, træer og vej sorteres fra, husets retning findes, og omridset gøres retvinklet – også L- og T-huse. Arealet tjekkes mod BBR.
+- Bruges automatisk, når kortet ikke har bygningsomridset (i chatten og i Ejendomsmappen), og med knappen "📐 Mål husets form" kan du altid lade luftfotoet bestemme formen. AI'en bruges kun som sidste udvej.
+- Luftfotoet ligger ikke længere under tegningen som standard – det bruges til at tegne modellen (laget "Luftfoto" kan stadig slås til).
+
+## Luftfotoet hentes, selv når kortserveren fejler
+
+- Fejler Esri's billedeksport (fx "500"), prøver Jarvis nu automatisk Web Mercator-udgaven på to servere og til sidst at sætte luftfotoet sammen af kortfliser. Billedet passer stadig præcist med bygningsomridset.
+
+## Adresser findes igen – også med stavefejl (app v176)
+
+- DAWA kræver nu en nøgle (401) – opslaget springer det over og bruger OpenStreetMap (fri tekst og struktureret) og Photon.
+- Stavefejl i vejnavnet ("Denmarksgade 31, 7430 Ikast") rettes automatisk: Jarvis finder den rigtige vej i byen og søger igen.
+- Findes husnummeret ikke, bruges vejen frem for at give op. Adresseforslagene i appen stopper med at spørge DAWA efter første afvisning.
+
+## Taget og bygningerne måles på luftfotoet (app v175)
+
+- **Rygningens retning måles** for hver bygningsdel ud fra luftfotoet – lysforskellen mellem tagfladerne, springet ved kippen og retningen af tagstensrækkerne. Tagform (saddel, valm, fladt) og sikkerhed vises; rygningen tegnes som en gul linje på luftfotoet, og "↻ Vend" retter den, hvis den er forkert.
+- **Bygningerne på grunden måles og bestemmes:** areal, længde × bredde, afstand til huset, om de er bygget sammen med huset, og BBR/OpenStreetMap. Typen (del af huset, garage, carport, udhus/skur, drivhus, anneks, overdækning, nabo) kan rettes med ét tryk – "Del af huset" lægges sammen med husets omrids i Tegning.
+- Byggesagen i chatten måler automatisk og viser tag og bygninger på sagskortet.
+
+## Salg og marked i Værktøjer + fem nye forsidekort (app v174)
+
+- **Værktøjer-menuen:** ny kategori "Salg og marked" med Venter på dig, Find kunder, Mine leads, Konkurrentens annoncer, Skriv annonce om, Tilbud → ordre, Trader: scan, Tidsmaskine, Papirkonto og Kursalarmer.
+- **Forsidekort** (Tilføj kort → Salg og marked): Venter på dig, Leads, Tilbud → ordre, Papirkonto og Kursalarmer. Kortene bruger kun data på enheden og har en knap, der åbner emnet i chatten.
+- Papirkontoen husker de seneste kurser, så kortet kan vise værdi og afkast uden at hente noget.
+
+## Adresseforslag mens du skriver (app v173)
+
+- Ejendomsmappen, boligkortet, købscasen og firmaets adresse foreslår nu adresser, mens du skriver (Danmarks Adresseregister, med OpenStreetMap som reserve). Pil op/ned og Enter virker; vælger du en hel adresse i Ejendomsmappen, hentes alt med det samme.
+- I chatten dukker adresse-chips op over feltet, når du skriver et vejnavn – tryk for at sætte den fulde adresse ind.
+
+## Forbind uden mellemmand: Google, Microsoft og GitHub direkte (app v172)
+
+- **Outlook / Microsoft direkte:** log ind hos Microsoft → mail og kalender hentes direkte fra Microsoft Graph med din egen adgang (fornyes automatisk). Ingen mellemmand.
+- **Egne apps først:** når ejeren har sat Google-, Microsoft- eller GitHub-login op, bruges det altid. Composio er kun et valgfrit alternativ.
+- **Nemmere opsætning (én gang, kun ejeren):** Google – vælg den hentede JSON-fil, så udfyldes og gemmes resten. Microsoft – trin-for-trin med kopiérbar omdirigerings-adresse. GitHub – ét tryk opretter Jarvis' egen GitHub-app automatisk.
+- **Ikke testet mod de rigtige tjenester endnu** – kun mod simulerede Google/Microsoft/GitHub.
+
+## Ét tryk = log ind på tjenestens egen side = forbundet (Google, Outlook, GitHub, Notion, Slack, Dropbox) (app v168)
+
+- **Tilføj Google-konto / Tilføj Outlook / Log ind med GitHub:** tryk, log ind på Googles, Microsofts eller GitHubs egen side, og så er der forbindelse. Ingen Google Cloud-opsætning, ingen koder at kopiere. Google-kontoen viser først Gmail-samtykke og derefter Kalender-samtykke.
+- Forbindelserne kommer straks med i **Indbakke**, **Kalender**, **Status**, påmindelserne og chatten. Outlook giver både mail og kalender.
+- **Notion, Slack og Dropbox** kan forbindes på samme måde, og chatten kan bruge dem (alt der ændrer noget kræver dit ja).
+- **Ejeren slår det til én gang:** opret en gratis konto hos Composio og indsæt én API-nøgle under Forbindelser. Composio har de godkendte login-apps hos Google, Microsoft og GitHub og holder adgangen; **Composio kan derfor se de data, Jarvis henter**. Vil du undgå det, kan du stadig bruge din egen Google-app (Avanceret).
+- Fjerner du en konto i Jarvis, slettes adgangen også hos Composio.
+- Rettet: formularen "Tilføj anden mail" stod åben hele tiden, og konto-knapperne var svære at læse.
+
+Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kalender → indbakke og kalender, en andens konto kan ikke bindes til dig, sletning) og i browseren. **Ikke afprøvet mod den rigtige Composio, Google eller Microsoft.**
+
+
+## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v168)
+
+- **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
+- **Kalender**-fanen: aftaler fra alle Google-kalendere og din iCloud/CalDAV-kalender samlet pr. dag. **Planlæg min dag** spørger Jarvis.
+- **Flere mailkonti:** Forbindelser → **Tilføj anden mail** (iCloud, Outlook/Hotmail, one.com, Simply eller anden udbyder). Login testes, før noget gemmes; adgangskoden gemmes krypteret. Outlook virker kun, hvis Microsoft tillader adgangskode-login på kontoen.
+- **Påmindelser (notifikationer på telefonen):** ca. 45 minutter før en aftale i en hvilken som helst af dine kalendere, og når en ubetalt regning forfalder i morgen, i dag eller er forfalden (én gang om dagen pr. regning). Morgenbriefen nævner nu dagens aftaler og regninger, der skal betales. Kræver at notifikationer er slået til på telefonen.
+- **Chatten** kan nu svare på "hvad skal jeg i dag?", "har jeg nye mails?" og "er jeg ledig i morgen?" ud fra alle konti.
+- **Status** bruger den samlede indbakke og kalender.
+
+Afprøvet i browseren med efterlignede konti (telefon og computer) og i serverens tests. **Ikke afprøvet mod rigtig Gmail, Google Kalender, iCloud eller Outlook**, og påmindelserne er ikke prøvet på en rigtig telefon. Svar sendes stadig kun fra hovedmailen (under Mail); ekstra mailkonti kan læses, ikke sendes fra.
+
+## Konti med ét login: Google, GitHub og flere konti ad gangen (app v168)
+
+Under **Mere → System → Forbindelser** (og øverst i Indstillinger og på Konto) kan du nu tilføje dine konti uden at udfylde noget:
+
+- **Tilføj Google-konto:** ét tryk → log ind hos Google → Gmail, Kalender, Drive og Kontakter er forbundet på én gang. Tryk igen for at tilføje endnu en Google-konto (fx privat og firma) – de står hver for sig med deres mailadresse.
+- **Log ind med GitHub:** ét tryk → godkend hos GitHub → forbundet med dit brugernavn.
+- **Fjern** en konto med ét tryk – Jarvis mister adgangen til alle kontoens tjenester med det samme.
+- Chatten kender dine konti ved navn ("Gmail – rene@gmail.com") og kan læse i dem; alt, der ændrer noget, kræver dit ja. Jarvis sender ikke mails – den laver kladder.
+- Logger du ind på en konto, der allerede er forbundet, fornyes den i stedet for at blive dobbelt.
+- **Første gang (kun ejeren):** Google kræver, at Jarvis er registreret hos dem. Forbindelser viser en kort vejledning med adressen, der skal kopieres, og to felter til klient-id og hemmelighed. GitHub-login virker, når "Forbind GitHub" er gjort én gang.
+- Med i samme udgivelse: **Kom i gang**, **Status** og **Hele samtalen** (telefonen først) samt bank via MitID (kræver Enable Banking-nøgler).
+- Sikkerhed: forbindelsernes adgangsnøgler vises ikke længere i ejerens nøgleliste og kan ikke overskrives derfra.
+
+Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindelig bruger) og i serverens tests. **Ikke afprøvet mod rigtig Google eller GitHub.** Andre mailudbydere (iCloud, Outlook) forbindes stadig med adgangskode under Mail – kun én ad gangen.
+## Resten fra reelsene: overblik, annoncer, tilbud, tæller og nye forbindelser (app v171)
+
+- **Venter på dig:** "hvad venter på mig" samler udkast, opfølgninger, tilbud, forfaldne fakturaer og kursalarmer – plus ugens tal.
+- **Annoncer:** "undersøg annoncerne fra konkurrenten X" (hvad de siger, hvad de ikke taler om, link til Metas annoncebibliotek) og "skriv min annonce om" (3 varianter med længde- og påstandstjek). Jarvis opretter aldrig annoncer.
+- **Tilbud:** konverteringsoverblik (tilbud → ordre, følg op) og knappen "skjul tal", så kunden kun ser linjerne og den samlede pris i PDF'en.
+- **Egen AI-server:** tæller for svar og tokens uden om gratis-loftet, og en besked når Jarvis skifter til din egen server.
+- **Nye forbindelser i kataloget:** OpenArt (video), Composio (1.000+ apps) og Bland (telefonopkald). Kræver egne konti; alt der ændrer noget, kræver dit ja.
+
+## Husets form, luftfoto og kloak (app v170)
+
+- **Finder det rigtige hus:** adressen slås nu op i DAWA (officielt adgangspunkt) før OpenStreetMap, bygningsomrids hentes fra flere Overpass-servere, og huset med samme vej og husnummer vælges først.
+- **Omrids fra luftfoto med AI:** finder kortet ikke omridset, tegner AI'en (billedmodel) husets form ud fra luftfotoet – med sigtekorn på adressen og areal-tjek mod BBR. Sagskortet viser, hvor formen kommer fra.
+- **Luftfoto under tegningen:** planen viser luftfotoet som underlægning (lag "Luftfoto"), så du kan se og rette husets form.
+- **Kloak altid med:** nyt kloakforslag (separatsystem) ud fra de våde rum og grunden: spildevand med rensebrønd, skelbrønd og stik mod vejen, regnvand fra 4 tagbrønde til faskine eller vej. Ny fane **Tegning → Kloak** med kloakplan 1:100 (dimension, fald, længder, brøndliste), mængder og pris. Kommunens kloaktegning erstatter forslaget, når den er hentet.
+- Uden bygningsomrids placeres huset alligevel på grunden (matrikel og adressepunkt), så skel og afstande kommer med.
+- Sagsmappen (ZIP) har nu også kloakplan og detaljerne 1:20.
+## Lead-maskinen: find kunder, score dem og skriv korte udkast (app v169)
+
+- **Find kunder:** "find 6 tømrere i Viborg" søger, slår firmaerne op i CVR og giver hver en score 0-10 med begrundelse.
+- **Udkast under 75 ord** i din egen skrivestil – uden opdigtede fakta. Opfølgning efter 5 dage uden svar.
+- **Du sender selv:** ét firma ad gangen, kun efter Udfør og et ja. Ingen masseudsendelse.
+- **Reklamebeskyttede firmaer** (CVR) markeres og kan ikke få en mail fra Jarvis.
+- Overblik: nye, udkast, sendt, svar, møder og svarprocent.
+
+## Trader-pakken: scan, tidsmaskine, risiko, kursalarmer og papirhandel (app v168)
+
+- **Scan** overvågningslisten for udbrud over 20-dages toppen og oversolgte papirer – med forslag til stop og mål.
+- **Tidsmaskinen:** afspiller en handel 10.000 gange ud fra papirets egne dagsudsving og viser, hvor tit den rammer mål, stop eller ingen af delene.
+- **Risiko:** hvor mange stk. du højst kan købe, når du vil risikere fx 1 % af kontoen (loft på 25 % i én position).
+- **Kursalarmer** (tjekkes, når du beder om scan eller "tjek alarmer") og **papirkonto** med 100.000 i legepenge.
+- Jarvis lægger aldrig rigtige ordrer. Alt regnes på enheden ud fra dagskurser. Ikke rådgivning.
+
+
+
+## Adresser i chatten virker bedre (app v167)
+
+- "Find plantegning over Danmarksgade 31 i Ikast og byg huset" starter nu byggesagen (også uden postnummer og med "i <by>").
+- Når en AI-model skriver en handling som rå tekst (`{"tool": …}`), udføres den nu i stedet for at blive vist i chatten.
+
+## Tilvalg på huset og flere tegneværktøjer (app v166)
+
+- **Tilvalg i Design:** solceller (kWp), ovenlysvinduer, skorsten/brændeovn, terrasse, overdækket terrasse, carport, varmepumpe og ladestander – med ét tryk. De vises i 3D (solceller og ovenlys på den sydvendte tagflade), som omrids i planen og med pris.
+- **Plan:** nye værktøjer Trim (TR), Hjørne/fillet (FI), faste mållinjer (DIM – kommer med på tegningsarket, DC sletter dem) og Areal (AA) til at måle et areal ved at trykke hjørnerne af.
+
+## Design-fanen: design huset med ét tryk (app v164)
+
+- **Ny fane "Design"** (erstatter Konstruktion) med en levende facade øverst, U-værdier, pris og advarsler.
+- **Stilpakker:** murermestervilla, funkis, nordisk træhus, bæredygtigt, sommerhus, moderne tegl og landhus med stråtag – sætter tag, facade, vinduer, døre, opbygning og isolering på én gang.
+- **Tag:** fladt, ensidigt, saddel og valm med hældning og udhæng; 11 tagdækninger (tegl, beton, fibercement, skifer, zink, stål, strå, tagpap, sedum, solceller) med tjek af hældning.
+- **Facade og vægge:** 16 facader (tegl i 5 farver, puds, vandskuret, træ lodret/vandret/brændt, fibercement, zink, corten, skifer); nye vægtyper (betonsandwich, CLT/massivtræ) og indervægge.
+- **Isolering:** 8 materialer (mineraluld, stenuld, glasuld 32, EPS, PIR, træfiber, papiruld, hamp) med λ og CO₂; tykkelse pr. bygningsdel – U-værdien følger med.
+- **Vinduer og døre:** 9 vinduestyper (1/2/3-fag, dannebrog, sprosser, tophængt, fast, gulv-til-loft, vinduesbånd), ramme, farve og glas; 6 dørtyper. Typen kan også sættes pr. vindue/dør i planen.
+- **Gulv:** også terrændæk med gulvvarme og klinker.
+- Facadetegninger og 3D viser de valgte materialer, farver, sprosser og poster.
+- **Plan (BricsCAD-kommandoer):** Parallel (O), Kopiér (CO), Række (AR 4x600), Drej (RO), Spejl (MI), Del i to (BR), Saml (J) og Forlæng (EX) – i egenskabspanelet og på kommandolinjen.
+- Appen tjekker nu for ny version, hver gang den kommer frem igen.
+
+## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
+
+- **Plan (som i BricsCAD):** modullinjer 1-2-3 / A-B-C, dør- og vinduesmærker (V1, D1 …), lag-menu med farver, signatur for eksisterende/ny. Tegningsarket har rumstempler (nr., areal, rumhøjde), dør- og vinduesliste og signaturforklaring; nye vægge er røde.
+- **Snit:** Snit C-C går gennem tilbygningen og viser den med fundament, gulv, ny ydervæg, tag og gennembrydning i rød signatur. Detalje 1 (fundament og sokkel) og Detalje 2 (tagfod) i 1:20 med opbygningsliste; detaljerne er markeret i snittet.
+- **3D:** Lag-menu med røntgen (gennemsigtige vægge), løft tag, møbler og ny (rød); mål mellem to punkter direkte i modellen.
+- **Hologram:** snit-plan der skærer huset over (skyder), ydermål og højde, og tilbygningen pulserer i rødt med areal.
+- **Tilbygning:** vælg antal vinduer, bredde på gennembruddet og terrassedør i gavlen. Nyt regeltjek: bebyggelsesprocent, afstand til skel, højdegrænseplan, bygningshøjde, dagslys og byggetilladelse. Genveje til plan, 3D, snit C-C og hologram.
+- Rettet: grundens skel blev tegnet som en sort flade i planen.
+
+## 5.6 – Jarvis læser og analyserer dokumenter (app v127)
+
+- **Vedhæft PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), OpenDocument (.odt/.ods/.odp) og RTF** i chatten – med knappen, træk og slip eller indsæt. Office-filer pakkes ud direkte på enheden (`lite/docread.js`, ingen nye biblioteker); PDF bruger pdf.js som før.
+- **Send uden tekst = analyse:** hvad det er · hovedpunkter · vigtige tal, datoer, frister og beløb · risici og uklarheder · næste skridt. Svaret henviser til side/dias, fx (s. 4). Kontrakter, tilbud og regninger: pris, betaling, frister, bindinger, ansvar og forbehold fremhæves.
+- **Regneark:** sum, gennemsnit, min og maks for talkolonner regnes præcist i kode og gives til AI'en (også for .csv), så den ikke skal regne selv. Excel-datoer vises som datoer, skjulte ark springes over.
+- **Lange dokumenter** (op til ca. 150.000 tegn gemmes): korte sendes helt; lange får begyndelsen + de afsnit, der passer til spørgsmålet – eller dele fra hele dokumentet ved en analyse. "Hvad står der på side 17?" / "dias tre" går direkte til siden. Beskeden holdes under den gratis AI's minut-loft (`docBudget` i `lite/budget.js`).
+- **Spørg videre:** dokumentet huskes i samtalen – hvert nyt spørgsmål henter de relevante dele igen, uden at hele teksten sendes i historikken hver gang.
+- **Scannede PDF-sider** (uden tekst) læses af billed-AI'en (højst 4 sider pr. fil).
+- Gamle formater (.doc/.xls/.ppt) og kodeordsbeskyttede filer giver en forståelig besked. Viden og projekter bruger samme læser (nu også Excel/PowerPoint).
+- Rettet: vedhæftninger og halvskrevet tekst forsvandt, hvis chatten blev tegnet om (fx når AI'en blev klar lige efter opstart).
+- Tests: 314 app-tests (13 nye) + browsertest `lite/tests/docs_ui.py` (mobil og computer).
+## Arkivknappen er nemmere at finde (app v159)
+
+- "🤖 Hent og læs tegningerne automatisk" står nu øverst i arkivkortet i Ejendomsmappen; den manuelle vej er foldet ind under "Eller hent dem selv".
+- Sagskortet i chatten har sin egen knap "🤖 Hent tegninger fra arkivet".
+
+## 6.3.4 – Forbindelser kan ikke overses (app v157)
+
+- René: "Kan ikke se det". Kortet lå i Indstillinger, men serveren fik aldrig et kald fra det. Telefonen kørte sandsynligvis en ældre version, eller René kiggede under en anden "Indstillinger" (agenternes ⚙ eller Konto).
+- Nu: eget menupunkt **Forbindelser** (Mere → System, øverst), egen side `#forbindelser`, kortet også øverst på **Konto**-siden og i kommandopaletten.
+- **App-version** vises i Indstillinger og på Forbindelser (navnet på service workerens cache, fx v155) + knappen **Søg efter ny version** (`reg.update()` → genstart).
+- `settings_conn.py` tester menupunktet, siden, Konto-kortet og versionsvisningen.
+
+## Jarvis henter selv tegningerne fra byggesagsarkivet (app v156)
+
+- **Helt automatisk:** Når du skriver en adresse i chatten, starter Jarvis sin skycomputer (en Chrome i skyen), åbner kommunens byggesagsarkiv, søger adressen, åbner byggesagerne og henter plantegninger, kloaktegninger, situationsplaner, snit og facader.
+- **Læser og bygger:** Siderne laves om til billeder, AI'en genkender hvad de viser, huset tegnes efter den nyeste plantegning (skaleret til det rigtige omrids), og kloakken lægges ind. Sagskortet viser fremdriften og et link, så du kan se skycomputeren arbejde.
+- **Knap i Ejendomsmappen:** "🤖 Hent og læs tegningerne automatisk" i arkivkortet. De hentede tegninger kommer med i sagsmappen (ZIP).
+- Kræver skycomputeren (ejer + E2B-nøgle under Konto → Nøgler). Kræver arkivet login, eller er sagen lukket, siger Jarvis det og linker til skycomputeren, så du kan hjælpe den videre. Upload virker stadig som før.
+## Chatten: roligere svar, tabeller der passer og mere hukommelse (app v155)
+
+- **Svar i læsbart tempo:** Teksten vises jævnt (ca. 55 tegn/s, hele ord ad gangen, samme tempo på 60 og 120 Hz-skærme) i stedet for i store bidder, der springer frem. Lange svar indhentes hurtigere, så du ikke venter unødigt.
+- **Dit spørgsmål lægges øverst**, og svaret skrives nedad. Siden ruller ikke med under skrivningen, så du kan læse i dit eget tempo – tryk ↓ for at hoppe ned.
+- **Husker hele samtalen:** Lange samtaler får et løbende resumé i baggrunden, så Jarvis husker beslutninger, tal og navne fra tidligere – ikke kun de seneste ~10 beskeder.
+- **Rigtige titler:** Nye samtaler får automatisk en kort titel (fx "U-værdier ved tilbygning") i stedet for de første ord af spørgsmålet.
+- **Indtal din besked:** Mikrofon i skrivefeltet – tal, tryk igen, og teksten står klar til at rette, før du sender.
+- **Kladder gemmes:** En halvskrevet besked forsvinder ikke, når du skifter side.
+- **Redigér ældre beskeder** (svarene efter fjernes, efter bekræftelse) og **Del** et svar direkte fra telefonen.
+- Stop-knappen viser resten af svaret med det samme, mens det skrives frem. Pladsen under sidste svar følger nu også tastaturet.
+- **Tabeller:** Ord deles ikke længere bogstav for bogstav. Kolonnerne får plads, brede tabeller kan skubbes sidelæns (med hjælpetekst), og en tabel vises først, når dens første række er klar.
+
+## 6.3.3 – Forbindelser samlet i Indstillinger (app v153)
+
+- Øverst i Indstillinger står nu kortet **Forbindelser** med **Mail**, **GitHub** og **Mac** – hver med status (grøn/gul/grå) og én knap: Forbind mail, Forbind GitHub, Forbind Mac, eller Åbn, når den er forbundet.
+- **Forbind GitHub** virker direkte fra Indstillinger (samme ét-tryks-flow som i Udvikling: Create GitHub App → Install). Kortet opdaterer sig selv, når man kommer tilbage fra GitHub, eller med "Jeg er færdig". Når GitHub er forbundet, åbner knappen Udvikling. Kun ejeren ser GitHub-rækken.
+- Nye filer: `lite/connections.js` (rene funktioner, `tests/connections.test.js`), `lite/connections-ui.js`, `lite/github-connect.js` (deles med Udvikling). Browsertest `settings_conn.py` (telefon, computer, almindelig bruger) i CI.
+
+## Byggesag fra en adresse – i chatten, Ejendomsmappen og Tegning (app v151)
+
+- **Skriv en adresse i chatten** ("lav en byggesag / ansøgning / et tilbud for Skovvej 4, 8800 Viborg"): Jarvis henter matrikel, BBR, lokalplan, byggeret, jord, støj, forurening, omrids, salg og dokumenter, tegner huset som det er og viser et sagskort med nøgletal, advarsler og knapper (tegning, hologram, ejendomsmappe, arkivtegninger, sagsmappe).
+- **Ret sagen med ord:** "lav en tilbygning på 25 m² mod syd", "gør stuen 1 meter længere" – tegning, pris og kort opdateres.
+- **Tegninger og kloak fra byggesagsarkivet:** Jarvis finder kommunens arkiv (Weblager, Filarkiv eller kommunens eget). Læg PDF'er eller fotos af arkivtegningerne ind – Jarvis genkender plantegning og kloaktegning, tegner huset efter plantegningen (skaleret til det rigtige omrids) og lægger kloakledninger og brønde ind på situationsplanen, i planen og under huset i hologrammet.
+- **Sagsmappe (ZIP)** til tre formål – eget projekt, ansøgning til kommunen eller tilbud: rapport klar til PDF (forside, ejendom, rum, konstruktion og energi, alle tegninger, økonomi, tidsplan, BR18-tjek), situationsplan, plan, snit og facader som SVG, DXF og IFC, materialer og tidsplan som CSV, projektfil og ejendomsdata, ansøgningstekst til Byg og Miljø, og de originale arkivtegninger.
+- **Situationsplanen** viser kloakken (spildevand, regnvand, dræn, brønde, stik). Bebygget areal regnes nu med ydermål pr. bygningsdel.
+
+## 6.3.2 – Jarvis kan igen ændre sig selv fra chatten (app v148)
+
+- Fejl: "rediger dig selv", "ændr dig selv …", "kan du opdatere dig selv" fik Jarvis til at svare, at den ikke kan ændre sin kode. Sparefunktionen fra 6/12 (`needsActions`/`isSmallTalk` i `lite/budget.js`) afgør, om værktøjerne sendes med, og (a) `\b` som ordgrænse virker ikke foran æ/ø/å i JavaScript, så "ændr", "åbn", "ønsk" … blev aldrig genkendt, og (b) "rediger", "opdater dig", "dig selv", "github", "ny funktion" stod ikke på listen. "rediger dig selv" blev endda regnet som småsnak.
+- Nu: Unicode-ordgrænse (`(?<![\p{L}\p{N}])` med `u`-flaget) + ordene for selvudvikling. Jarvis viser kortet "Jarvis ændrer sig selv – Udfør", og et tryk åbner Udvikling og går i gang.
+- Tests: ny regressionstest i `budget.test.js` og browsertest `selfedit_chat.py` (tre formuleringer: chat → værktøj i prompten → Udfør → udviklingsvinduet starter med opgaven) i CI.
+
+## Hologram: tilbage til det skarpe, mørke look (app v147)
 
 - Standardudseendet er igen de skarpe, lysende linjer på mørk baggrund. Lys og skygge på fladerne er nu noget man slår til med "Dybde".
 - Projektorstråle, partikler, rumgulve og spejling er gjort meget svagere, og tågen ligger længere væk, så linjerne står klart.
@@ -96,6 +307,23 @@ Afprøvet: adgangsvagten mod en falsk Ollama (7 tests), app-delen (8 tests) og h
 - **Bolig:** vælg Ejendomsmappe eller Købscase og marked – kun ét værktøj ad gangen; seneste adresser som genveje.
 - **3D-print:** metoderne på én linje, billedfelt man kan trykke på eller trække et billede ind i, rettet afkrydsningsfelt, mindre tom forhåndsvisning.
 
+## Forbindelser med ét tryk (MCP): Gmail, Google Kalender, Drive, Kontakter, bank og egne MCP-servere (app v139)
+
+- **Ét tryk:** Kom i gang har nu "Forbind Gmail", "Forbind Google Kalender" og "Forbind banken – log ind med MitID". Man logger ind hos Google/banken og lander tilbage i guiden med trinnet klaret.
+- **MCP-hub (`/api/connect`, `backend/app/services/connect.py`):** Jarvis er MCP-klient (Streamable HTTP: initialize → tools/list → tools/call, JSON og SSE). Googles egne MCP-servere til Gmail, Kalender, Drive og Kontakter; GitHub med token; **enhver MCP-server** via adresse (nøgle, ingen nøgle, eller OAuth med automatisk klientregistrering + PKCE). Ny tjeneste = én post i `CATALOG` eller en adresse – ingen ny kode.
+- **Bank:** Enable Banking (PSD2) – vælg din bank, log ind med MitID i banken, kun læsning (konti, saldo, posteringer). Gratis "restricted mode" til egne konti.
+- **Chatten** får værktøjerne fra de forbundne tjenester (kun når man taler om dem): `connect_read` kører straks og koger data ned til et svar; `connect_do` (opretter/ændrer noget) kræver Udfør. Data fra tjenesterne behandles som utroværdig tekst.
+- **Sikkerhed:** tokens krypteres pr. bruger og forlader aldrig serveren; kun offentlige https-adresser; login-state udløber efter 15 min og kan kun bruges én gang; skrive-værktøjer kræver ja også på serveren.
+- **Til ejeren (én gang):** `google_oauth_client_id` + `google_oauth_client_secret` (Google Cloud → Personal mode onboarding) og `enablebanking_app_id` + `enablebanking_private_key` under Konto → Nøgler. Redirect-adressen står i Kom i gang → Flere forbindelser.
+
+## Telefonen først: Kom i gang, Status og hele samtaler (app v139)
+
+- **Kom i gang (første start på telefonen, og Menu → Dig → Kom i gang):** syv trin med fremdrift – Dig, E-mail, Digital Post og e-Boks, Bank og regninger, Kalender, SMS og beskeder, iPhone. Man kan springe over og komme tilbage; forsiden viser et kort med "Næste: …", indtil alt er forbundet.
+- **Find mig:** navn + firma/CVR + adresse slås op i CVR og Danmarks Adresseregister. Man fjerner det, der ikke er en selv, og kun det bekræftede gemmes i profilen. CPR og MitID bruges aldrig.
+- **Mail** forbindes inde i guiden (samme formular som Mail-siden). **Digital Post:** besked på mail (anbefalet) – Jarvis genkender mails fra Digital Post, e-Boks og mit.dk – eller Postboks på Mac'en (test-knap) eller del selv. **Bank:** regninger fra mail/e-Boks nu; kontoudtog som fil; direkte PSD2-forbindelse kræver en aftale med en godkendt udbyder. **Kalender:** viser dagens og morgendagens aftaler, når iCloud/Google er sat op på serveren. **iPhone:** hjemmeskærm, notifikationer, genveje.
+- **Status (Menu → Dig → Status):** ét overblik – aftaler i dag, opgaver, ulæste mails, ny Digital Post, ubetalte og forfaldne regninger – samlet i én sætning øverst og "Jarvis, giv mig overblikket" til chatten.
+- **Svar → Hele samtalen:** indsæt en hel samtale (eller en WhatsApp-eksport som .txt), vælg hvem der er dig, og få resumé, hvad der mangler svar på, stemning og tre svar i din stil. Med Jarvis til Mac hentes samtalen direkte fra Beskeder. Dine egne beskeder i samtalen bruges som stil-eksempler. En delt tekst med flere afsendere åbner automatisk samtale-visningen.
+- Nye moduler `forbind.js` (rene funktioner, 13 tests) og `forbind-ui.js`; browsertest `forbind_ui.py` (telefon + computer) i CI.
 ## Jura: retsbog, jurist og advokat-hjælp i chatten (app v138)
 
 - **Lovopslag** (`law_lookup`): Jarvis finder den gældende lov i Retsinformation (LexDania-XML), plukker de paragraffer der passer til spørgsmålet og forklarer dem i almindeligt dansk – med paragrafferne ordret og links til kilden. Ny route `GET /api/legal/lookup?q=&love=` + `GET /api/legal/laws` (23 kerne-love: leje, køb, forbrugeraftaler, aftaler, funktionærer, ferie, inkasso, renter, forvaltning, aktindsigt, persondata, straf, færdsel, retspleje, erstatning, familie, arv, skat, selskaber).
@@ -231,7 +459,6 @@ Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og d
 - **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
-
 
 ## Chatten løber ikke tør så hurtigt (app v126)
 
@@ -517,7 +744,6 @@ Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og ret
   - "Klar det" på et signal går direkte til den rette afdeling.
   - Agent-panelet viser opgave, live trin, "Hvor meget må den selv?" og historik.
 - **Klogere agenter:** direktøren, forretningsudvikleren, økonomichefen, jura, data og sekretæren bruger nu den stærkeste model. Med en Claude-nøgle (`ANTHROPIC_API_KEY` på serveren eller i ejerpanelet) bliver det Claude Sonnet. Siden viser, hvilken model de tænker med.
-
 
 - **Kolleger spørger hinanden:** med `team_ask` kan en agent spørge op til 4 kolleger på én gang. De arbejder parallelt, hver med deres egne værktøjer og deres egen frihed, og svarer straks tilbage. Det er samme mønster som Claudes underagenter.
 - **Rapporter går tilbage:** når en uddelegeret opgave er færdig, får den, der gav opgaven, rapporten og arbejder videre. Der er værn mod lange kæder (højst 3 led), og en agent kan ikke uddelegere til sig selv.

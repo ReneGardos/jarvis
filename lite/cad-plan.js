@@ -4,6 +4,8 @@
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import { planLayers } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
+import { axesOf, openingSchedule } from "./cad-annot.js";
+import { designOf, facadeOf, coverOf, facadePattern, coverPattern, windowPanes, FRAME_COLORS, DOORS, WINDOWS } from "./design.js";
 
 export function detectRooms(m, cell = 50) {
   const ws = (m.walls || []).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 1);
@@ -174,7 +176,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     const t = (w.thickness || 300) / 2, pt = (d, o) => [w.x1 + g.ux * d + g.nx * o, w.y1 + g.uy * d + g.ny * o];
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
     let cur = -t;
-    const seg = (a, b) => { if (b - a > 1) parts.push(`<polygon points="${[pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ")}" fill="${m.build ? "#fff" : w.type === "int" ? "#6b6f76" : "#1b1d21"}" stroke="#1b1d21" stroke-width="${lw * (w.type === "int" ? 0.9 : 1.4)}"/>`); };
+    const seg = (a, b) => { if (b - a > 1) parts.push(`<polygon points="${[pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ")}" fill="${w.phase === "ny" ? "#d9483b" : m.build ? "#fff" : w.type === "int" ? "#6b6f76" : "#1b1d21"}" stroke="${w.phase === "ny" ? "#9b1c12" : "#1b1d21"}" stroke-width="${lw * (w.type === "int" ? 0.9 : 1.4)}"/>`); };
     for (const o of ops) { seg(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
     seg(cur, g.len + t);
   }
@@ -190,11 +192,14 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   for (const g of L2.windows) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1f5f99" stroke-width="${lw * 0.9}"/>`);
   for (const g of L2.doors) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1b1d21" stroke-width="${lw * 0.8}" ${g.length > 2 ? `stroke-dasharray="${lw * 3} ${lw * 2}"` : ""}/>`);
   // Rumtekster
-  for (const r of rooms) {
-    const small = r.area < 4.5;
-    parts.push(`<text x="${r.lx.toFixed(0)}" y="${Y(r.ly).toFixed(0)}" text-anchor="middle" font-size="${(small ? fs * 0.8 : fs).toFixed(0)}" font-weight="600" fill="#1b1d21">${esc(r.name)}</text>`,
-      `<text x="${r.lx.toFixed(0)}" y="${(Y(r.ly) + fs * 1.15).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.78).toFixed(0)}" fill="#555">${dk(r.area)} m²</text>`);
-  }
+  // Rumstempler: nummer, navn, areal og rumhøjde i en ramme
+  rooms.forEach((r, k) => {
+    const small = r.area < 4.5, f1 = small ? fs * 0.8 : fs, bw = Math.max(esc(r.name).length * f1 * 0.62, fs * 0.7 * 0.56 * (14 + String(Math.round(r.area * 10) / 10).length)) + fs * 0.6, bh = f1 * 2.75, x0 = r.lx - bw / 2, y0 = Y(r.ly) - f1 * 1.05;
+    parts.push(`<rect x="${x0.toFixed(0)}" y="${y0.toFixed(0)}" width="${bw.toFixed(0)}" height="${bh.toFixed(0)}" fill="#fff" fill-opacity=".82" stroke="#1b1d21" stroke-width="${(lw * 0.45).toFixed(1)}" rx="${(fs * 0.15).toFixed(0)}"/>`,
+      `<text x="${r.lx.toFixed(0)}" y="${Y(r.ly).toFixed(0)}" text-anchor="middle" font-size="${f1.toFixed(0)}" font-weight="600" fill="#1b1d21">${esc(r.name)}</text>`,
+      `<line x1="${(x0 + fs * 0.3).toFixed(0)}" y1="${(Y(r.ly) + f1 * 0.38).toFixed(0)}" x2="${(x0 + bw - fs * 0.3).toFixed(0)}" y2="${(Y(r.ly) + f1 * 0.38).toFixed(0)}" stroke="#1b1d21" stroke-width="${(lw * 0.3).toFixed(1)}"/>`,
+      `<text x="${r.lx.toFixed(0)}" y="${(Y(r.ly) + f1 * 1.3).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.7).toFixed(0)}" fill="#333">${String(k + 1).padStart(2, "0")} · ${dk(r.area)} m² · RH ${dk((m.wallHeight || 2600) / 1000, 2)}</text>`);
+  });
   // Målkæder
   const D = dimGeometry(m, { gap: 520 * Math.max(0.9, k), first: 800 * Math.max(0.9, k) });
   for (const [a, b] of D.lines) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>`);
@@ -206,6 +211,29 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
       ? `<text x="${(t.x - f2 * 0.35).toFixed(0)}" y="${Y(t.y).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(-90 ${(t.x - f2 * 0.35).toFixed(0)} ${Y(t.y).toFixed(0)})">${t.text}</text>`
       : `<text x="${t.x.toFixed(0)}" y="${(Y(t.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle">${t.text}</text>`);
   }
+  // Brugerens faste mållinjer
+  for (const d of m.dims || []) {
+    const L0 = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1, nx = -(d.b[1] - d.a[1]) / L0, ny = (d.b[0] - d.a[0]) / L0, off = d.off ?? 600;
+    const A = [d.a[0] + nx * off, d.a[1] + ny * off], B = [d.b[0] + nx * off, d.b[1] + ny * off], ang = (Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]) * 180) / Math.PI, rot = ((ang % 180) + 180) % 180 > 90 ? ang - 180 : ang;
+    const mid = [(A[0] + B[0]) / 2 + nx * fs * 0.45, (A[1] + B[1]) / 2 + ny * fs * 0.45];
+    parts.push(`<line x1="${A[0].toFixed(0)}" y1="${Y(A[1]).toFixed(0)}" x2="${B[0].toFixed(0)}" y2="${Y(B[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>`,
+      ...[[d.a, A], [d.b, B]].map(([p0, p1]) => `<line x1="${p0[0].toFixed(0)}" y1="${Y(p0[1]).toFixed(0)}" x2="${(p1[0] + nx * 120).toFixed(0)}" y2="${Y(p1[1] + ny * 120).toFixed(0)}" stroke="#666" stroke-width="${lw * 0.4}"/>`),
+      ...[A, B].map((q) => `<line x1="${(q[0] - 90).toFixed(0)}" y1="${(Y(q[1]) + 90).toFixed(0)}" x2="${(q[0] + 90).toFixed(0)}" y2="${(Y(q[1]) - 90).toFixed(0)}" stroke="#222" stroke-width="${lw}"/>`),
+      `<text x="${mid[0].toFixed(0)}" y="${Y(mid[1]).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(${(-rot).toFixed(1)} ${mid[0].toFixed(0)} ${Y(mid[1]).toFixed(0)})">${Math.round(L0)}</text>`);
+  }
+  // Modullinjer (akser) med bobler uden for målkæderne
+  const AX = axesOf(m), axFar = (800 + 520 * 3.2) * Math.max(0.9, k), axR = fs * 0.85;
+  const bub = (x, y, t) => `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${axR.toFixed(0)}" fill="#fff" stroke="#556" stroke-width="${(lw * 0.7).toFixed(1)}"/><text x="${x.toFixed(0)}" y="${(y + fs * 0.33).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.85).toFixed(0)}" font-weight="700" fill="#334">${t}</text>`;
+  for (const a of AX.xs) { const y0 = Y(ob.maxY + axFar), y1 = Y(ob.minY - axFar); parts.push(`<line x1="${a.v}" y1="${(y0 + axR).toFixed(0)}" x2="${a.v}" y2="${(y1 - axR).toFixed(0)}" stroke="#778" stroke-width="${(lw * 0.45).toFixed(1)}" stroke-dasharray="${lw * 16} ${lw * 4} ${lw * 3} ${lw * 4}" opacity=".7"/>` + bub(a.v, y0, a.label) + bub(a.v, y1, a.label)); }
+  for (const a of AX.ys) { const x0 = ob.minX - axFar, x1 = ob.maxX + axFar; parts.push(`<line x1="${(x0 + axR).toFixed(0)}" y1="${Y(a.v)}" x2="${(x1 - axR).toFixed(0)}" y2="${Y(a.v)}" stroke="#778" stroke-width="${(lw * 0.45).toFixed(1)}" stroke-dasharray="${lw * 16} ${lw * 4} ${lw * 3} ${lw * 4}" opacity=".7"/>` + bub(x0, Y(a.v), a.label) + bub(x1, Y(a.v), a.label)); }
+  // Dør- og vinduesmærker
+  const OS = openingSchedule(m), tf = fs * 0.62;
+  for (const t of OS.tags) {
+    const col = t.ny ? "#b42318" : t.door ? "#8a5a00" : "#1f5f99";
+    parts.push(t.door
+      ? `<circle cx="${t.x.toFixed(0)}" cy="${Y(t.y).toFixed(0)}" r="${(tf * 1.05).toFixed(0)}" fill="#fff" stroke="${col}" stroke-width="${(lw * 0.6).toFixed(1)}"/><text x="${t.x.toFixed(0)}" y="${(Y(t.y) + tf * 0.36).toFixed(0)}" text-anchor="middle" font-size="${tf.toFixed(0)}" font-weight="700" fill="${col}">${t.code}</text>`
+      : `<rect x="${(t.x - tf * 1.25).toFixed(0)}" y="${(Y(t.y) - tf * 0.8).toFixed(0)}" width="${(tf * 2.5).toFixed(0)}" height="${(tf * 1.6).toFixed(0)}" rx="${(tf * 0.25).toFixed(0)}" fill="#fff" stroke="${col}" stroke-width="${(lw * 0.6).toFixed(1)}"/><text x="${t.x.toFixed(0)}" y="${(Y(t.y) + tf * 0.36).toFixed(0)}" text-anchor="middle" font-size="${tf.toFixed(0)}" font-weight="700" fill="${col}">${t.code}</text>`);
+  }
   // Snitlinjer
   const letters = ["A", "B", "C", "D"];
   sections.forEach((sec, i) => {
@@ -214,11 +242,13 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     for (const p of [a, b]) parts.push(`<circle cx="${p[0].toFixed(0)}" cy="${Y(p[1]).toFixed(0)}" r="${(fs * 0.9).toFixed(0)}" fill="#fff" stroke="#c2410c" stroke-width="${lw * 1.2}"/><text x="${p[0].toFixed(0)}" y="${(Y(p[1]) + fs * 0.35).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700" fill="#c2410c">${L}</text>`);
   });
   // Ramme, nordpil, målestok og titelfelt
-  const mL = 3400 * Math.max(0.9, k), mR = 3000 * Math.max(0.9, k), mT = 3000 * Math.max(0.9, k), mB = 4300 * Math.max(0.9, k);
+  const rowH = fs * 0.95, schRows = Math.min(OS.schedule.length, 10), hasNy = (m.walls || []).some((w) => w.phase === "ny");
+  const schH = schRows ? (schRows + 2.6) * rowH + (hasNy ? rowH * 1.6 : 0) : hasNy ? rowH * 2 : 0;
+  const mL = 3800 * Math.max(0.9, k), mR = 3600 * Math.max(0.9, k), mT = 3600 * Math.max(0.9, k), mB0 = Math.max(4300 * Math.max(0.9, k), axFar + fs * 5.5), mB = mB0 + (schH ? schH + 400 : 0);
   const vx = ob.minX - mL, vy = -(ob.maxY + mT), vw = ob.w + mL + mR, vh = ob.d + mT + mB;
   const na = 450 * Math.max(0.9, k), nx = ob.maxX + mR * 0.55, ny = Y(ob.maxY + mT * 0.45);
   const north = `<g transform="translate(${nx.toFixed(0)} ${ny.toFixed(0)})"><circle r="${na.toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw}"/><path d="M0 ${(-na * 0.85).toFixed(0)} L${(na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} L0 ${(na * 0.25).toFixed(0)} L${(-na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} Z" fill="#222"/><text y="${(-na * 1.15).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700">N</text></g>`;
-  const sbY = Y(ob.minY - mB * 0.55), sb = [];
+  const sbY = Y(ob.minY - axFar - fs * 2.6), sb = [];
   for (let i = 0; i < 5; i++) sb.push(`<rect x="${(ob.minX + i * 1000).toFixed(0)}" y="${(sbY - 60).toFixed(0)}" width="1000" height="120" fill="${i % 2 ? "#fff" : "#222"}" stroke="#222" stroke-width="${lw * 0.6}"/>`);
   sb.push(`<text x="${ob.minX.toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}">0</text><text x="${(ob.minX + 5000).toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}" text-anchor="middle">5 m</text>`);
   const tbW = Math.min(vw * 0.46, 9000 * Math.max(0.9, k)), tbH = fs * 5.2, tbX = vx + vw - tbW - 200, tbY = vy + vh - tbH - 200;
@@ -231,11 +261,29 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 0.95).toFixed(0)}">Mål 1:${scale} · mm · ${date.toLocaleDateString("da-DK")}</text>
     <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 1.85).toFixed(0)}">Ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m · bebygget ${dk((ob.w * ob.d) / 1e6)} m² · netto ${dk(net)} m²</text>
     <text x="${(tbX + fs * 0.9).toFixed(0)}" y="${(tbY + tbH * 0.42 + fs * 2.75).toFixed(0)}" fill="#666">Tegnet med Jarvis · kontrollér mål og konstruktion før udførelse</text></g>`;
+  // Dør- og vinduesliste + signaturforklaring
+  let sch = "";
+  if (schH) {
+    const sx = vx + 400, sy0 = sbY + fs * 2.4, cw = [fs * 2.2, fs * 3.4, fs * 5.6, fs * 3.2, fs * 2.4], tw = cw.reduce((a, b) => a + b, 0);
+    let y = sy0;
+    if (schRows) {
+      sch += `<text x="${sx.toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.8).toFixed(0)}" font-weight="700" fill="#222">Dør- og vinduesliste</text>`; y += rowH;
+      const row = (cells, bold, fill) => { let x = sx; sch += `<rect x="${sx.toFixed(0)}" y="${y.toFixed(0)}" width="${tw.toFixed(0)}" height="${rowH.toFixed(0)}" fill="${fill || "#fff"}" stroke="#222" stroke-width="${(lw * 0.4).toFixed(1)}"/>`; cells.forEach((c, i) => { sch += `<text x="${(x + fs * 0.25).toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" ${bold ? 'font-weight="700"' : ""} fill="${c.col || "#222"}">${esc(c.t ?? c)}</text>`; x += cw[i]; }); y += rowH; };
+      row(["Kode", "Type", "B × H (mm)", "Brystning", "Antal"], true, "#f1f1ee");
+      for (const r of OS.schedule.slice(0, schRows)) row([{ t: r.code, col: r.ny === r.count ? "#b42318" : "#222" }, r.type, `${r.w} × ${r.h}`, r.type === "Dør" ? "–" : `${r.sill}`, `${r.count}${r.ny && r.ny < r.count ? ` (${r.ny} ny)` : r.ny ? " ny" : ""}`]);
+    }
+    if (hasNy) {
+      y += rowH * 0.4; const sw = fs * 1.4, sh = fs * 0.55;
+      sch += `<text x="${sx.toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" font-weight="700" fill="#222">Signatur:</text>
+        <rect x="${(sx + fs * 4).toFixed(0)}" y="${(y + rowH * 0.3).toFixed(0)}" width="${sw.toFixed(0)}" height="${sh.toFixed(0)}" fill="#1b1d21"/><text x="${(sx + fs * 4 + sw + fs * 0.3).toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222">Eksisterende</text>
+        <rect x="${(sx + fs * 10.5).toFixed(0)}" y="${(y + rowH * 0.3).toFixed(0)}" width="${sw.toFixed(0)}" height="${sh.toFixed(0)}" fill="#d9483b" stroke="#9b1c12" stroke-width="${(lw * 0.4).toFixed(1)}"/><text x="${(sx + fs * 10.5 + sw + fs * 0.3).toFixed(0)}" y="${(y + rowH * 0.7).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222">Ny (tilbygning)</text>`;
+    }
+  }
   const paperW = vw / scale, paperH = vh / scale;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" width="${paperW.toFixed(1)}mm" height="${paperH.toFixed(1)}mm" viewBox="${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(title)}">
     <rect x="${vx.toFixed(0)}" y="${vy.toFixed(0)}" width="${vw.toFixed(0)}" height="${vh.toFixed(0)}" fill="#fff"/>
     <rect x="${(vx + 150).toFixed(0)}" y="${(vy + 150).toFixed(0)}" width="${(vw - 300).toFixed(0)}" height="${(vh - 300).toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw * 1.2}"/>
-    ${parts.join("")}${north}${sb.join("")}${tb}</svg>`;
+    ${parts.join("")}${north}${sb.join("")}${sch}${tb}</svg>`;
 }
 
 // ---------------- Facader ----------------
@@ -256,10 +304,9 @@ export function facadeProSVG(m, side, { title } = {}) {
   const gableEnd = !flat && !hip && !mono && f.outline.length === 5;
   const id = "f" + Math.random().toString(36).slice(2, 7), brick = (m.build?.ext || "hulmur") === "hulmur";
   const P = [], defs = [];
-  defs.push(`<pattern id="${id}b" width="230" height="67" patternUnits="userSpaceOnUse"><rect width="230" height="67" fill="#c8735a"/><path d="M0 66.5H230M115 0V33.5M0 33.5H230M0 33.5V67M230 33.5V67" stroke="#e9d8cc" stroke-width="7"/></pattern>`,
-    `<pattern id="${id}w" width="120" height="400" patternUnits="userSpaceOnUse"><rect width="120" height="400" fill="#a7835a"/><path d="M0 0V400" stroke="#7a5d3c" stroke-width="8"/></pattern>`,
-    `<pattern id="${id}t" width="300" height="340" patternUnits="userSpaceOnUse"><rect width="300" height="340" fill="#4f4743"/><path d="M0 338H300" stroke="#2f2a28" stroke-width="12"/><path d="M150 0V340" stroke="#3a3431" stroke-width="5"/></pattern>`);
-  const wallFill = (m.build?.ext === "traeskelet") ? `url(#${id}w)` : brick ? `url(#${id}b)` : "#ece8e0";
+  const D = designOf(m), FC = facadeOf(m), CV = coverOf(m), frameC = FRAME_COLORS[D.window.color]?.color || "#f4f4f2";
+  defs.push(facadePattern(`${id}b`, FC), coverPattern(`${id}t`, CV));
+  const wallFill = `url(#${id}b)`; void brick;
   const pts = (arr) => arr.map(([u, z]) => `${u.toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
   // Terræn
   P.push(`<rect x="${-2000}" y="${Y(-150)}" width="${W + 4000}" height="900" fill="#e9e3d4"/><line x1="-2000" y1="${Y(-150)}" x2="${W + 2000}" y2="${Y(-150)}" stroke="#5b4b33" stroke-width="22"/>`);
@@ -273,25 +320,33 @@ export function facadeProSVG(m, side, { title } = {}) {
   // Åbninger
   for (const o of f.openings) {
     const x = X(o.u), z0 = o.sill, w = o.w, h = o.h, fr = 70;
-    P.push(`<rect x="${x.toFixed(0)}" y="${Y(z0 + h).toFixed(0)}" width="${w}" height="${h}" fill="#f7f7f5" stroke="#1d1d1d" stroke-width="16"/>`);
+    P.push(`<rect x="${x.toFixed(0)}" y="${Y(z0 + h).toFixed(0)}" width="${w}" height="${h}" fill="${frameC}" stroke="#1d1d1d" stroke-width="16"/>`);
+    const glass = (gx, gz, gw, gh) => P.push(`<rect x="${gx.toFixed(0)}" y="${Y(gz + gh).toFixed(0)}" width="${Math.max(0, gw).toFixed(0)}" height="${Math.max(0, gh).toFixed(0)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="9"/>`,
+      `<path d="M${(gx + gw * 0.15).toFixed(0)} ${Y(gz + gh - 150).toFixed(0)} L${(gx + gw * 0.45).toFixed(0)} ${Y(gz + gh - 450).toFixed(0)}" stroke="#fff" stroke-width="14" opacity=".7"/>`);
     if (o.type === "door") {
-      P.push(`<rect x="${(x + fr).toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${w - 2 * fr}" height="${h - fr}" fill="#5a4632" stroke="#1d1d1d" stroke-width="10"/>`,
-        `<rect x="${(x + fr + 120).toFixed(0)}" y="${Y(z0 + h - fr - 200).toFixed(0)}" width="${w - 2 * fr - 240}" height="${Math.max(200, h * 0.35)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="8"/>`,
-        `<rect x="${(x + w - fr - 140).toFixed(0)}" y="${Y(z0 + 1050).toFixed(0)}" width="30" height="160" fill="#ddd" stroke="#333" stroke-width="6"/>`);
-    } else {
-      const panes = w > 1100 ? 2 : 1, pw = (w - 2 * fr - (panes - 1) * 50) / panes;
-      for (let i = 0; i < panes; i++) {
-        const px = x + fr + i * (pw + 50);
-        P.push(`<rect x="${px.toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${pw.toFixed(0)}" height="${h - 2 * fr}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="10"/>`,
-          `<path d="M${(px + pw * 0.15).toFixed(0)} ${Y(z0 + h - fr - 150).toFixed(0)} L${(px + pw * 0.45).toFixed(0)} ${Y(z0 + h - fr - 450).toFixed(0)}" stroke="#fff" stroke-width="14" opacity=".7"/>`);
+      const ds = DOORS[o.style || D.door] || DOORS.glas, leaves = ds.leaves || 1, lw2 = (w - 2 * fr) / leaves, leafC = ds.glass > 0.6 ? frameC : "#5a4632";
+      for (let i = 0; i < leaves; i++) {
+        const lx = x + fr + i * lw2;
+        P.push(`<rect x="${lx.toFixed(0)}" y="${Y(z0 + h - fr).toFixed(0)}" width="${lw2.toFixed(0)}" height="${h - fr}" fill="${leafC}" stroke="#1d1d1d" stroke-width="10"/>`);
+        if (ds.panels) for (let k = 1; k < 5; k++) P.push(`<line x1="${lx.toFixed(0)}" y1="${Y(z0 + (h - fr) * k / 5).toFixed(0)}" x2="${(lx + lw2).toFixed(0)}" y2="${Y(z0 + (h - fr) * k / 5).toFixed(0)}" stroke="#1d1d1d" stroke-width="8"/>`);
+        if (ds.glass > 0) { const gh = (h - fr) * ds.glass, inset = ds.glass > 0.6 ? 90 : 160; glass(lx + inset, z0 + h - fr - gh - (ds.glass > 0.6 ? 60 : 200), lw2 - 2 * inset, gh); }
       }
+      if (ds.slide) P.push(`<path d="M${(x + w * 0.3).toFixed(0)} ${Y(z0 + 1100)} h${(w * 0.4).toFixed(0)} m-90 -60 l90 60 l-90 60" fill="none" stroke="#1d1d1d" stroke-width="12"/>`);
+      else if (!ds.panels) P.push(`<rect x="${(x + w - fr - 140).toFixed(0)}" y="${Y(z0 + 1050).toFixed(0)}" width="30" height="160" fill="#ddd" stroke="#333" stroke-width="6"/>`);
+    } else {
+      const st = o.style || D.window.style, ws = WINDOWS[st] || WINDOWS.fag2, panes = windowPanes(st, x, z0, w, h, fr, 50);
+      for (const p of panes) glass(p.x, p.z, p.w, p.h);
+      if (ws.bars) for (const p of panes) P.push(`<line x1="${(p.x + p.w / 2).toFixed(0)}" y1="${Y(p.z).toFixed(0)}" x2="${(p.x + p.w / 2).toFixed(0)}" y2="${Y(p.z + p.h).toFixed(0)}" stroke="${frameC}" stroke-width="26"/>`);
+      if (ws.opening === "top") P.push(`<path d="M${(x + fr).toFixed(0)} ${Y(z0 + fr).toFixed(0)} L${(x + w / 2).toFixed(0)} ${Y(z0 + h - fr).toFixed(0)} L${(x + w - fr).toFixed(0)} ${Y(z0 + fr).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="6" stroke-dasharray="40 30"/>`);
+      else if (ws.opening === "side") for (const p of panes.filter((q, i) => i % Math.max(1, ws.rows) === ws.rows - 1 || ws.rows === 1)) P.push(`<path d="M${p.x.toFixed(0)} ${Y(p.z + p.h).toFixed(0)} L${(p.x + p.w).toFixed(0)} ${Y(p.z + p.h / 2).toFixed(0)} L${p.x.toFixed(0)} ${Y(p.z).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="5" stroke-dasharray="40 30" opacity=".55"/>`);
       P.push(`<rect x="${(x - 40).toFixed(0)}" y="${Y(z0).toFixed(0)}" width="${w + 80}" height="45" fill="#6d7075" stroke="#1d1d1d" stroke-width="8"/>`);
     }
   }
   // Tag
   const tR = 260, tan = Math.tan(((roof.pitch ?? 30) * Math.PI) / 180), zEave = H - Math.max(0, tan * (oh - t)) * 0;
   if (flat) {
-    P.push(`<rect x="${-300}" y="${Y(H + 400)}" width="${W + 600}" height="400" fill="#3a3f47" stroke="#1d1d1d" stroke-width="18"/>`);
+    P.push(`<rect x="${-300}" y="${Y(H + 400)}" width="${W + 600}" height="400" fill="${CV.pattern === "green" ? "#6b6f74" : "#3a3f47"}" stroke="#1d1d1d" stroke-width="18"/>`);
+    if (CV.pattern === "green") P.push(`<rect x="-300" y="${Y(H + 520)}" width="${W + 600}" height="130" fill="url(#${id}t)" stroke="#1d1d1d" stroke-width="10"/>`);
   } else if (gableEnd) {
     // Gavl: tagfladerne ses fra enden som skrå bånd med udhæng
     const apex = [W / 2, top], run = W / 2 + oh, drop = tan * oh;
@@ -353,8 +408,8 @@ export function skelDistances(m) {
 /** Situationsplan: grund, hus (eksisterende sort, tilbygning rød), udhuse, afstande til skel, nordpil og arealer. */
 export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-projekt", date = new Date() } = {}) {
   if (!m.walls?.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="4" y="20" font-size="6">Ingen vægge</text></svg>`;
-  const g = m.site?.grundPts || [], ud = m.site?.udhuse || [], ob = outerBox(m);
-  const all = [...g, ...ud.flatMap((u) => u.pts), [ob.minX, ob.minY], [ob.maxX, ob.maxY]];
+  const g = m.site?.grundPts || [], ud = m.site?.udhuse || [], ob = outerBox(m), kl = m.site?.kloak;
+  const all = [...g, ...ud.flatMap((u) => u.pts), [ob.minX, ob.minY], [ob.maxX, ob.maxY], ...(kl?.ledninger || []).flatMap((l) => l.pts), ...(kl?.broende || []).map((b) => [b.x, b.y])];
   const minX = Math.min(...all.map((p) => p[0])), maxX = Math.max(...all.map((p) => p[0])), minY = Math.min(...all.map((p) => p[1])), maxY = Math.max(...all.map((p) => p[1]));
   const k = Math.max(1, Math.max(maxX - minX, maxY - minY) / 30000), fs = 380 * k, lw = 25 * k, pad = 3500 * k, tbH = 3200 * k;
   const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
@@ -363,6 +418,13 @@ export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-pro
   for (const u of ud) {
     const c = [u.pts.reduce((s, p) => s + p[0], 0) / u.pts.length, u.pts.reduce((s, p) => s + p[1], 0) / u.pts.length];
     parts.push(`<polygon points="${u.pts.map(P).join(" ")}" fill="#e2dfda" stroke="#555" stroke-width="${lw}"/><text x="${c[0].toFixed(0)}" y="${Y(c[1]).toFixed(0)}" font-size="${fs * 0.8}" text-anchor="middle" fill="#444">${String(u.type).replace(/[<&>]/g, "")}</text>`);
+  }
+  // Kloak (fra kloaktegningen i byggesagsarkivet)
+  if (kl) {
+    const ST = { spildevand: ["#8a5a2b", ""], regnvand: ["#1f6fb2", `${lw * 10} ${lw * 6}`], faelles: ["#6b3fa0", ""], draen: ["#2e8b57", `${lw * 3} ${lw * 5}`] };
+    for (const l of kl.ledninger || []) { const [c, dash] = ST[l.type] || ST.spildevand; parts.push(`<polyline points="${l.pts.map(P).join(" ")}" fill="none" stroke="${c}" stroke-width="${lw * 2.2}" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`); }
+    for (const b of kl.broende || []) parts.push(`<circle cx="${b.x}" cy="${Y(b.y)}" r="${lw * 9}" fill="#fff" stroke="#333" stroke-width="${lw * 1.4}"/>${b.type === "faskine" ? `<rect x="${b.x - lw * 18}" y="${Y(b.y) - lw * 12}" width="${lw * 36}" height="${lw * 24}" fill="none" stroke="#1f6fb2" stroke-width="${lw}"/>` : ""}`);
+    if (kl.stik) parts.push(`<path d="M${kl.stik.x - lw * 10} ${Y(kl.stik.y) - lw * 10}L${kl.stik.x + lw * 10} ${Y(kl.stik.y) + lw * 10}M${kl.stik.x + lw * 10} ${Y(kl.stik.y) - lw * 10}L${kl.stik.x - lw * 10} ${Y(kl.stik.y) + lw * 10}" stroke="#333" stroke-width="${lw * 1.6}"/>`);
   }
   for (const w of m.walls.filter((x) => x.type !== "int")) parts.push(`<line x1="${w.x1}" y1="${Y(w.y1)}" x2="${w.x2}" y2="${Y(w.y2)}" stroke="${w.phase === "ny" ? "#d0352b" : "#1d2026"}" stroke-width="${w.thickness || 300}" stroke-linecap="square"/>`);
   const ctr = [(ob.minX + ob.maxX) / 2, (ob.minY + ob.maxY) / 2];
@@ -382,6 +444,7 @@ export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-pro
   const husA = ob.w * ob.d / 1e6, udA = ud.reduce((s, u) => s + polyArea(u.pts) / 1e6, 0);
   const tx = vb.x + pad * 0.5, ty = vb.y + vb.h - tbH + pad * 0.2, dk = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
   const lines = [`${title} · 1:200`, project, m.site?.adresse || "", `Grund ${grundA ? dk(grundA, 0) + " m²" : "ukendt"} · bebygget ca. ${dk(husA + udA, 0)} m²${grundA ? ` · ${dk(((husA + udA) / grundA) * 100)} %` : ""}`,
+    kl ? `Kloak (fra byggesagsarkivet): brun = spildevand, blå stiplet = regnvand, ○ = brønd, × = stik${kl.note ? " – " + kl.note : ""}` : "",
     dist.length ? `Mindste afstand til skel: ${dk(dist[0].d / 1000)} m (BR18: min. 2,5 m – ellers særlige krav til højde og facader)` : "Skel ukendt – hent huset via Ejendomsmappen", `Dato ${date.toLocaleDateString("da-DK")}`].filter(Boolean);
   const tb = `<g font-family="Inter, Arial, sans-serif">${lines.map((t, i) => `<text x="${tx.toFixed(0)}" y="${(ty + fs * (1.3 + i * 1.35)).toFixed(0)}" font-size="${fs * (i ? 0.85 : 1.1)}" font-weight="${i ? 400 : 700}" fill="#222">${t.replace(/[<&>]/g, "")}</text>`).join("")}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" viewBox="${vb.x.toFixed(0)} ${vb.y.toFixed(0)} ${vb.w.toFixed(0)} ${vb.h.toFixed(0)}" width="${(vb.w / 200).toFixed(0)}mm" height="${(vb.h / 200).toFixed(0)}mm" font-family="Inter, Arial, sans-serif">

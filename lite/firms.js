@@ -170,6 +170,17 @@ export function addQuote(v, { kunde, titel, linjer, gyldig } = {}) {
   v.quotes.unshift(q);
   return q;
 }
+/** Konvertering: hvor mange af de afgjorte tilbud blev til ordrer – og hvilke skal der følges op på? Ren funktion. */
+export function quoteStats(v, now = new Date()) {
+  const qs = v.quotes || [], today = now.toISOString().slice(0, 10);
+  const by = (st) => qs.filter((q) => q.status === st), val = (list) => list.reduce((t, q) => t + lineSum(q.linjer), 0);
+  const acc = by("accepteret"), afv = by("afvist"), ude = by("sendt"), afgjort = acc.length + afv.length;
+  const dage = (q) => Math.floor((Date.parse(today) - Date.parse(q.dato)) / 864e5);
+  return { i_alt: qs.length, kladder: by("kladde").length, ude: ude.length, ude_vaerdi: val(ude), accepteret: acc.length, afvist: afv.length,
+    konvertering: afgjort ? Math.round(acc.length / afgjort * 100) : null, vundet_vaerdi: val(acc), snit_vundet: acc.length ? val(acc) / acc.length : 0,
+    foelg_op: ude.filter((q) => dage(q) >= 7).map((q) => ({ id: q.id, nr: q.nr, kunde: q.kunde, dage: dage(q) })),
+    udloeber: ude.filter((q) => q.gyldig && q.gyldig >= today && (Date.parse(q.gyldig) - Date.parse(today)) / 864e5 <= 5).map((q) => ({ id: q.id, nr: q.nr, kunde: q.kunde, gyldig: q.gyldig })) };
+}
 /** Accepteret tilbud → fakturakladde (samme linjer). */
 export function quoteToInvoice(v, quoteId) {
   const q = v.quotes.find((x) => x.id === quoteId);
