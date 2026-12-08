@@ -173,3 +173,86 @@ export function uFromNames(lag, type = "vaeg", krav = "nybyggeri") {
   const limit = k[t] ?? null;
   return { U: round(r.U, 3), lag: rows.map((x) => `${x.navn} ${x.d_mm} mm${x.traeandel ? ` (${x.traeandel}% træ)` : ""}`), krav: k.label, limit, ok: limit == null ? null : r.U <= limit };
 }
+
+// ---------------- Flere beregnere (eksakte, rene funktioner – AI'en regner aldrig selv) ----------------
+const num = (v, d = 0) => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : +v; return Number.isFinite(n) ? n : d; };
+const need = (v, what) => { if (!(num(v) > 0)) throw new Error(`Mangler ${what}`); return num(v); };
+
+/** Beton til plade, stribefundament eller punktfundamenter. Tørbeton: ca. 80 sække á 25 kg pr. m³. */
+export function concrete({ form = "plade", laengde_m, bredde_m, tykkelse_m, antal = 1, spild_pct = 5 }) {
+  const L = need(laengde_m, "længde"), B = need(bredde_m, "bredde"), T = need(tykkelse_m, form === "plade" ? "tykkelse" : "højde");
+  const m3 = L * B * T * Math.max(1, Math.round(num(antal, 1)));
+  const medSpild = m3 * (1 + num(spild_pct, 5) / 100);
+  return { form, m3: round(m3, 2), m3MedSpild: round(medSpild, 2), saekke25kg: Math.ceil(medSpild * 80),
+    raad: medSpild > 1 ? "Over ca. 1 m³ er færdigbeton fra en betonbil normalt billigere og nemmere end sække." : "Mængden kan blandes af tørbeton i sække." };
+}
+
+/** Maling: liter og spande ud fra areal (eller rummets mål), antal lag og dækkeevne. */
+export function paint({ areal_m2, laengde_m, bredde_m, hoejde_m, loft = false, fradrag_m2 = 0, lag = 2, daekkeevne = 8, spand_l = 10 }) {
+  let areal = num(areal_m2);
+  if (!(areal > 0)) {
+    const L = need(laengde_m, "rummets længde"), B = need(bredde_m, "rummets bredde"), H = need(hoejde_m, "loftshøjde");
+    areal = 2 * (L + B) * H + (loft ? L * B : 0);
+  }
+  areal = Math.max(0, areal - num(fradrag_m2));
+  const liter = areal * Math.max(1, num(lag, 2)) / Math.max(1, num(daekkeevne, 8));
+  return { areal_m2: round(areal, 1), lag: num(lag, 2), liter: Math.ceil(liter * 2) / 2, spande: Math.ceil(liter / Math.max(0.5, num(spand_l, 10))), spand_l: num(spand_l, 10) };
+}
+
+/** Gulv, fliser eller tæpper: m² inkl. spild og antal pakker. */
+export function flooring({ areal_m2, laengde_m, bredde_m, spild_pct = 10, pakke_m2 }) {
+  const areal = num(areal_m2) > 0 ? num(areal_m2) : need(laengde_m, "længde") * need(bredde_m, "bredde");
+  const medSpild = areal * (1 + num(spild_pct, 10) / 100);
+  return { areal_m2: round(areal, 2), medSpild_m2: round(medSpild, 2), spild_pct: num(spild_pct, 10), pakker: num(pakke_m2) > 0 ? Math.ceil(medSpild / num(pakke_m2)) : null };
+}
+
+/** Træterrasse: brædder (løbende meter), strøer og skruer. Brædderne lægges på langs af længden. */
+export function deck({ laengde_m, bredde_m, braedt_mm = 120, fuge_mm = 5, stroe_cc_mm = 500, spild_pct = 5 }) {
+  const L = need(laengde_m, "længde"), B = need(bredde_m, "bredde");
+  const raekker = Math.ceil((B * 1000) / (num(braedt_mm, 120) + num(fuge_mm, 5)));
+  const braedder_lm = raekker * L * (1 + num(spild_pct, 5) / 100);
+  const stroeer = Math.ceil((L * 1000) / num(stroe_cc_mm, 500)) + 1;
+  return { areal_m2: round(L * B, 2), raekker, braedder_lm: round(braedder_lm, 1), stroeer, stroeer_lm: round(stroeer * B, 1), skruer: raekker * stroeer * 2 };
+}
+
+/** Fald (afløb, tag, terræn): omregner mellem ‰, %, mm pr. meter og højdeforskel. */
+export function slope({ laengde_m, hoejdeforskel_mm, promille }) {
+  const L = need(laengde_m, "længde");
+  const p = num(promille) > 0 ? num(promille) : need(hoejdeforskel_mm, "højdeforskel eller fald i ‰") / L;
+  return { laengde_m: L, promille: round(p, 1), procent: round(p / 10, 2), mm_pr_m: round(p, 1), hoejdeforskel_mm: round(p * L, 0), grader: round(Math.atan(p / 1000) * 180 / Math.PI, 2) };
+}
+
+/** Varmetab gennem en bygningsdel pr. år (Q = U · A · graddage · 24 / 1000) og besparelse ved bedre U-værdi.
+ *  Graddage: normalår i Danmark ca. 2.906 – derfor et vejledende tal. */
+export const GRADDAGE = 2906;
+export function heatLoss({ u_foer, u_efter, areal_m2, pris_kwh, graddage = GRADDAGE }) {
+  const A = need(areal_m2, "areal"), U1 = need(u_foer, "U-værdi");
+  const kwh = (u) => u * A * num(graddage, GRADDAGE) * 24 / 1000;
+  const foer = kwh(U1), efter = num(u_efter) > 0 ? kwh(num(u_efter)) : null, pris = num(pris_kwh);
+  return { kwh_foer: round(foer, 0), kwh_efter: efter == null ? null : round(efter, 0), sparet_kwh: efter == null ? null : round(foer - efter, 0),
+    kr_foer: pris > 0 ? round(foer * pris, 0) : null, sparet_kr: pris > 0 && efter != null ? round((foer - efter) * pris, 0) : null };
+}
+
+/** Moms (25 %): fra beløb ekskl. eller inkl. moms. */
+export function vat({ beloeb, inkl = false }) {
+  const b = need(beloeb, "beløb");
+  const ekskl = inkl ? b / 1.25 : b;
+  return { ekskl: round(ekskl, 2), moms: round(ekskl * 0.25, 2), inkl: round(ekskl * 1.25, 2) };
+}
+
+/** Timepris: løn + tillæg (feriepenge, pension, ATP, forsikring …) + faste udgifter pr. time,
+ *  delt med andelen af timer der kan faktureres, og lagt avance på. */
+export function hourlyRate({ loen_t, tillaeg_pct = 25, overhead_t = 0, fakturerbar_pct = 85, avance_pct = 15 }) {
+  const l = need(loen_t, "timeløn");
+  const kost = (l * (1 + num(tillaeg_pct, 25) / 100) + num(overhead_t)) / (Math.min(100, Math.max(10, num(fakturerbar_pct, 85))) / 100);
+  const salg = kost / (1 - Math.min(80, Math.max(0, num(avance_pct, 15))) / 100);
+  return { kostpris_t: round(kost, 0), timepris: Math.ceil(salg / 5) * 5, inklMoms: round(Math.ceil(salg / 5) * 5 * 1.25, 0), db_t: round(Math.ceil(salg / 5) * 5 - kost, 0) };
+}
+
+/** Annuitetslån: ydelse pr. termin, samlet rente og samlet betaling. */
+export function loan({ hovedstol, rente_pct, aar, terminer = 12 }) {
+  const P = need(hovedstol, "lånebeløb"), n = Math.round(need(aar, "løbetid") * Math.max(1, num(terminer, 12)));
+  const r = num(rente_pct) / 100 / Math.max(1, num(terminer, 12));
+  const ydelse = r === 0 ? P / n : P * r / (1 - (1 + r) ** -n);
+  return { ydelse: round(ydelse, 0), terminer: n, samletBetaling: round(ydelse * n, 0), samletRente: round(ydelse * n - P, 0) };
+}

@@ -107,6 +107,7 @@ async def run(browser, name, viewport, mobile):
     await page.fill("#input", "")
 
     async def send(text):
+        await page.wait_for_selector("#sendBtn:not(.stop)", timeout=30000)   # forrige svar er helt færdigt
         await page.fill("#input", text)
         await page.evaluate("document.querySelector('#composer').requestSubmit()")
 
@@ -116,13 +117,16 @@ async def run(browser, name, viewport, mobile):
     html = await page.inner_html("#chat")
     for need in ["<table>", "codeblock", "hl-k", "blockquote", "Tankegang", "Beregn U-værdi for min væg"]:
         assert need in html, f"mangler {need}"
+    assert "class=\"srcs\"" not in html or "srcbox" in html, "vidensbase-kilder må ikke vises som chips under svaret"
+    assert "BR18 § 257" not in await page.inner_text("#chat"), "BR18-noter vises stadig under svaret"
+    assert not await page.query_selector("#chat .srcbox"), "vidensbase-kilder vises stadig (kun web-kilder skal vises)"
     assert "Forslag:" not in await page.inner_text("#chat .msg.bot .content")
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"{name}-2-svar.png"))
         await page.screenshot(path=str(SHOTS / f"{name}-2-svar-hele.png"), full_page=True)
 
     # 1a) Samtalen får en rigtig titel, og en halvskrevet besked (kladde) overlever et sideskift
-    await page.wait_for_function("[...document.querySelectorAll('#convSel option')].some(o => o.textContent === 'U-værdier ved tilbygning')")
+    await page.wait_for_function("document.querySelector('#convTitle .cbt-main')?.textContent === 'U-værdier ved tilbygning'")
     await page.fill("#input", "Halvskrevet besked")
     await page.evaluate("document.querySelector('#input').dispatchEvent(new Event('input'))")
 
@@ -188,8 +192,21 @@ async def run(browser, name, viewport, mobile):
     # 4) Bred tabel: ord deles ikke bogstav for bogstav, og spørgsmålet lægges øverst, mens svaret skrives
     state["mode"] = "wide"
     await send("Sammenlign isoleringsmaterialer i en tabel")
-    await page.wait_for_selector("#chat .msg.bot.live")
+    try:
+        await page.wait_for_selector("#chat .msg.bot.live", state="attached", timeout=15000)
+    except Exception:
+        if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-fejl-live.png"))
+        print("DBG", await page.evaluate("[document.querySelectorAll('#chat .msg').length, document.querySelector('#toast')?.textContent, document.querySelector('#sendBtn')?.className, [...document.querySelectorAll('#chat .msg.user')].pop()?.textContent]"))
+        raise
+    seq = []
+    for _ in range(25):
+        seq.append(await page.evaluate("[document.querySelectorAll('#chat .msg.bot.live').length, document.querySelectorAll('#chat .fresh').length, (document.querySelector('#chat .msg.bot.live .content')?.textContent||'').length]"))
+        await page.wait_for_timeout(120)
+    assert any(x[1] > 0 for x in seq), f"nye ord toner ikke frem: {seq}"
+    lens = [x[2] for x in seq]
+    assert max(b - a for a, b in zip(lens, lens[1:])) < 200, f"teksten springer frem i store bidder: {lens}"
     early = await page.evaluate("(document.querySelector('#chat .msg.bot.live .content')?.textContent || '').length")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-4b-skriver.png"))
     await page.wait_for_selector("#chat .followups .starter", timeout=20000)
     full = await page.evaluate("document.querySelector('#chat .msg.bot:last-of-type .content').textContent.length")
     assert early < full, f"svaret kom ikke i jævnt tempo ({early} af {full} tegn med det samme)"
@@ -200,6 +217,19 @@ async def run(browser, name, viewport, mobile):
         return td.textContent.trim().split(/\\s+/).length === 1 && new Set(rects.map(x => Math.round(x.top))).size > 1; }).map(td => td.textContent)""")
     assert not broken, f"ord delt over flere linjer: {broken}"
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-5-tabel.png"))
+
+    # 5) Nye beregnere: formular på "Alle beregnere" regner med det samme
+    await page.wait_for_selector("#sendBtn:not(.stop)", timeout=30000)
+    await page.evaluate("document.querySelector('[data-tab=menu]')?.click()")
+    await page.evaluate("document.querySelector('#sheet [data-tool=build]')?.click() || document.querySelector('[data-tool=build]')?.click()")
+    await page.wait_for_selector("#seg [data-k=beton]", timeout=10000)
+    await page.click("#seg [data-k=beton]")
+    await page.wait_for_function("document.querySelector('#fRes')?.textContent.includes('m³')")
+    await page.fill("#tool [data-k=tykkelse_m]", "0,2")
+    await page.wait_for_function("document.querySelector('#fRes').textContent.includes('4,8 m³')")
+    await page.click("#seg [data-k=laan]")
+    await page.wait_for_function("document.querySelector('#fRes')?.textContent.includes('4.774')")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-6-beregner.png"))
 
     assert not errors, errors
     print(f"{name}: OK ({state['calls']} chatkald)")
