@@ -29,6 +29,7 @@ export function scoreLead(l, profil = {}) {
   if (n >= 2 && n <= 49) { s += 1; why.push(`${l.ansatte} ansatte`); }
   if (l.startdato && Number(String(l.startdato).match(/\d{4}/)?.[0]) <= new Date().getFullYear() - 2) { s += 1; why.push("Mindst 2 år gammelt"); }
   if (l.reklamebeskyttet) why.push("Reklamebeskyttet i CVR – må ikke kontaktes med reklame");
+  if (l.ikke_i_cvr) why.push("Ikke fundet i CVR – tjek selv, om de er reklamebeskyttede, før du skriver");
   return { score: Math.max(0, Math.min(10, s)), why };
 }
 
@@ -150,11 +151,12 @@ export function listHtml(list, { limit = 12 } = {}) {
 }
 
 export function leadHtml(l) {
-  const kontakt = [l.email && `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`, l.telefon && `<a href="tel:${esc(String(l.telefon))}">${esc(String(l.telefon))}</a>`, l.url && `<a href="${esc(l.url)}" target="_blank" rel="noopener">CVR ${esc(String(l.cvr || ""))}</a>`].filter(Boolean).join(" · ");
+  const kontakt = [l.email && `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`, l.telefon && `<a href="tel:${esc(String(l.telefon))}">${esc(String(l.telefon))}</a>`, l.web && /^https?:\/\//i.test(l.web) && `<a href="${esc(l.web)}" target="_blank" rel="noopener">Hjemmeside</a>`, l.url && `<a href="${esc(l.url)}" target="_blank" rel="noopener">CVR ${esc(String(l.cvr || ""))}</a>`].filter(Boolean).join(" · ");
   return `<div class="bl-verdict ${l.reklamebeskyttet ? "bad" : tone(l.score)}"><b>${esc(l.navn)}</b> · ${l.score ?? "–"}/10 · ${esc(STATUS_TXT[l.status] || l.status)}</div>
     <p style="font-size:13px">${esc([l.branche, l.adresse, l.ansatte && `${l.ansatte} ansatte`].filter(Boolean).join(" · "))}<br>${kontakt}</p>
     ${(l.why || []).length ? `<ul style="font-size:12.5px">${l.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
     ${l.udkast?.text ? `<p style="font-size:12.5px;margin-bottom:2px"><b>${esc(l.udkast.subject || "Udkast")}</b> <span class="muted">(${wordCount(l.udkast.text)} ord)</span></p><blockquote style="font-size:13px;white-space:pre-wrap;margin:0 0 8px">${esc(l.udkast.text)}</blockquote>` : ""}
+    ${l.kilde === "kort" ? `<p class="muted" style="font-size:11px;margin:0 0 4px">Kontaktoplysninger fra kortet: © OpenStreetMap-bidragydere</p>` : ""}
     <p class="muted" style="font-size:11.5px">${l.reklamebeskyttet ? "Reklamebeskyttet i CVR: Jarvis sender ikke salgsmails hertil." : `Intet er sendt, før du selv siger "send mailen til ${esc(l.navn)}" og godkender. ${LOV}`}</p>`;
 }
 
@@ -175,8 +177,13 @@ export async function leadFind(a, deps) {
   const branche = String(a.branche || "").trim(), omraade = String(a.omraade || "").trim();
   if (!branche) return { ok: false, text: "Hvilken slags firmaer leder du efter? Fx tømrere i Viborg eller tandlæger i Aarhus" };
   const antal = Math.max(1, Math.min(8, Number(a.antal) || 6));
-  const r = await deps.api.search(`${branche} ${omraade} firma kontakt`.replace(/\s+/g, " ").trim());
+  // 1) Jarvis' egen firmasøger på åbne kortdata (ingen konto). 2) Websøgning som reserve, når kortet ikke kender branchen/området.
+  let kort = [], kilde = "";
+  if (deps.places) { try { const k = await deps.places(branche, omraade); kort = k?.places || []; if (kort.length) kilde = "kort"; } catch { /* reserve nedenfor */ } }
+  const r = kort.length >= 2 ? { answer: "", sources: [] } : await deps.api.search(`${branche} ${omraade} firma kontakt`.replace(/\s+/g, " ").trim());
   let raw = "";
+  if (kort.length >= 2) raw = JSON.stringify({ firmaer: kort.slice(0, antal + 3).map((k) => k.navn) });
+  else
   if (deps.generate) {
     try { raw = await deps.generate([{ role: "system", content: `Uddrag navnene på konkrete danske firmaer (ikke portaler, lister eller anmeldelsessider) fra teksten. Svar KUN med JSON: {"firmaer":["Navn ApS"]} – højst ${antal + 4}. Opfind ingen navne.` },
       { role: "user", content: `${String(r.answer || "").slice(0, 3000)}\n\nKilder:\n${(r.sources || []).slice(0, 10).map((s) => `- ${s.title}`).join("\n")}` }], { max_tokens: 400, temperature: 0, json: true }); } catch { /* titlerne må række */ }
@@ -186,14 +193,16 @@ export async function leadFind(a, deps) {
   const nye = [], fejl = [];
   for (const n of names) {
     if (nye.length >= antal) break;
-    try { const l = rescore(await enrich(n, deps), profil); if (l.status_cvr !== "ophørt") nye.push(l); } catch { fejl.push(n); }
+    const k = kort.find((x) => x.navn === n);
+    try { const l = await enrich(n, deps); if (k) { l.telefon ||= k.telefon; l.email ||= k.email; l.web = k.web; l.kilde = "kort"; } rescore(l, profil); if (l.status_cvr !== "ophørt") nye.push(l); }
+    catch { if (k && (k.telefon || k.email || k.web)) nye.push(rescore({ navn: k.navn, adresse: k.adresse, telefon: k.telefon, email: k.email, web: k.web, branche, kilde: "kort", ikke_i_cvr: true }, profil)); else fejl.push(n); }
   }
   if (!nye.length) return { ok: false, text: `Jeg fandt navne (${names.slice(0, 3).join(", ")}), men kunne ikke slå dem op i CVR lige nu. Prøv igen om lidt.` };
   const m = mergeLeads(t.list, nye);
   t.list = m.list; save("settings");
   const vist = nye.map((n) => findLead(t.list, String(n.cvr || n.navn))).filter(Boolean).sort((x, y) => y.score - x.score);
   return { ok: true, html: listHtml(vist),
-    text: `Fandt ${nye.length} firmaer (${m.added} nye på listen). Bedst: ${vist.slice(0, 3).map((l) => `${l.navn} ${l.score}/10`).join(", ")}.${vist.some((l) => l.reklamebeskyttet) ? ` ${vist.filter((l) => l.reklamebeskyttet).length} er reklamebeskyttede og kan ikke få mail.` : ""}${profil.tilbud ? "" : " Fortæl mig, hvad du sælger, så bliver scoren og udkastene bedre."} Sig "skriv udkast til <firma>".` };
+    text: `Fandt ${nye.length} firmaer (${m.added} nye på listen). Bedst: ${vist.slice(0, 3).map((l) => `${l.navn} ${l.score}/10`).join(", ")}.${kilde === "kort" ? " Fundet på åbne kortdata (OpenStreetMap) – ikke alle firmaer står der." : ""}${vist.some((l) => l.reklamebeskyttet) ? ` ${vist.filter((l) => l.reklamebeskyttet).length} er reklamebeskyttede og kan ikke få mail.` : ""}${profil.tilbud ? "" : " Fortæl mig, hvad du sælger, så bliver scoren og udkastene bedre."} Sig "skriv udkast til <firma>".` };
 }
 
 export async function leadAdd(a, deps) {
@@ -252,6 +261,34 @@ export async function leadSend(a, deps) {
   await deps.api.mail.send({ to: [l.email], subject: l.udkast.subject || "", text, reply_to_uid: "" });
   l.status = "sendt"; l.sendt = today(); l.antal_sendt = (l.antal_sendt || 0) + 1; save("settings");
   return { ok: true, text: `Sendt til ${l.navn}. Jeg minder dig om opfølgning om 5 dage, når du beder om "mine leads".` };
+}
+
+/** Kalenderfil (.ics) til ét møde. Ren funktion. `start` er lokal tid "YYYY-MM-DDTHH:MM". */
+export function meetingIcs({ titel, start, minutter = 30, sted = "", note = "", uid: id = uid(), nu = new Date() }) {
+  const p = (n) => String(n).padStart(2, "0"), d = new Date(start);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(start)) || Number.isNaN(d.getTime())) return "";
+  const lok = (x) => `${x.getFullYear()}${p(x.getMonth() + 1)}${p(x.getDate())}T${p(x.getHours())}${p(x.getMinutes())}00`;
+  const esc2 = (t) => String(t || "").replace(/\\/g, "\\\\").replace(/[,;]/g, (c) => "\\" + c).replace(/\r?\n/g, "\\n");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jarvis//Leads//DA", "BEGIN:VEVENT", `UID:${id}@jarvis`, `DTSTAMP:${nu.toISOString().replace(/[-:]|\.\d{3}/g, "")}`,
+    `DTSTART:${lok(d)}`, `DTEND:${lok(new Date(d.getTime() + Math.max(5, minutter) * 60000))}`, `SUMMARY:${esc2(titel)}`, sted && `LOCATION:${esc2(sted)}`, note && `DESCRIPTION:${esc2(note)}`,
+    "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", "DESCRIPTION:Møde", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+}
+
+/** Book et møde med et lead: status "Møde aftalt", en opgave i Jarvis og en kalenderfil, du kan lægge i din egen kalender. */
+export async function leadMeeting(a, deps) {
+  const t = L(), l = findLead(t.list, a.lead || a.navn);
+  if (!l) return { ok: false, text: "Hvilket lead er mødet med?" };
+  const start = String(a.tid || a.start || "").trim(), d = new Date(start);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start) || Number.isNaN(d.getTime())) return { ok: false, text: "Hvornår er mødet? Fx tirsdag kl. 10 (jeg skal bruge dato og klokkeslæt)" };
+  const titel = `Møde med ${l.navn}`, ics = meetingIcs({ titel, start, minutter: Number(a.minutter) || 30, sted: a.sted || l.adresse || "", note: [l.telefon && `Tlf. ${l.telefon}`, l.email].filter(Boolean).join(" · ") });
+  l.status = "moede"; l.moede = start; if (a.note) l.note = String(a.note).slice(0, 300); save("settings");
+  let opg = "";
+  try { opg = deps.applyAction?.({ tool: "task_create", title: titel, due: start }) || ""; } catch { /* opgaven er en bonus */ }
+  const naar = d.toLocaleString("da-DK", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return { ok: true, html: `<div class="bl-verdict ok"><b>${esc(titel)}</b> · ${esc(naar)}</div>
+      <p style="font-size:13px"><a download="moede-${esc(l.navn.toLowerCase().replace(/[^a-z0-9æøå]+/g, "-"))}.ics" href="data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}">Læg i din kalender (.ics) →</a></p>
+      <p class="muted" style="font-size:11.5px">Filen åbner i telefonens egen kalender med påmindelse 30 minutter før. Jarvis sender ikke en invitation til ${esc(l.navn)} – det gør du selv.</p>`,
+    text: `Møde med ${l.navn} ${naar} er noteret${opg ? " og lagt som opgave" : ""}. Tryk på linket for at lægge det i din kalender. Der er ikke sendt nogen invitation.` };
 }
 
 export async function leadStatus(a) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Jarvis' egne tjenester: firmasøger på åbne kortdata og mødebooking (app v189)
+
+- **Egen firmasøger (ingen konto, ingen betaling):** "find tømrere i Viborg" slår nu først op på åbne kortdata (OpenStreetMap) og får navn, telefon, mail, hjemmeside og adresse derfra – derefter CVR. Websøgning bruges kun som reserve. Kender ca. 40 brancher.
+- **Book møde:** "møde med Hansen Byg tirsdag kl. 10" sætter leadet til "Møde aftalt", laver en opgave og giver en kalenderfil (.ics) med påmindelse. Der sendes ingen invitation.
+- Firmaer, der ikke findes i CVR, markeres, så du selv tjekker reklamebeskyttelse, før du skriver.
+
 ## Sagskortet bliver altid færdigt (app v188)
 
 - Huset tegnes og kortet er færdigt, så snart adresse, BBR og luftfoto-målingen er klar. Salgsopstilling, plantegning og arkiv hentes bagefter i baggrunden og forbedrer tegningen (kortet viser "⏳ … huset er allerede tegnet").
