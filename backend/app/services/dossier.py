@@ -524,19 +524,89 @@ def aerial_bbox(x: float, y: float, r: float = 40) -> list[float]:
     return [round(x - r, 2), round(y - r, 2), round(x + r, 2), round(y + r, 2)]
 
 
+def utm32_to_wgs84(e: float, n: float) -> tuple[float, float]:
+    """UTM zone 32N (ETRS89/WGS84) → (lat, lon) i grader. Ren funktion (Krüger-serie, mm-præcis i Danmark)."""
+    import math
+    a, f, k0 = 6378137.0, 1 / 298.257222101, 0.9996
+    n_ = f / (2 - f); A = a / (1 + n_) * (1 + n_ ** 2 / 4 + n_ ** 4 / 64)
+    b = [n_ / 2 - 2 * n_ ** 2 / 3 + 37 * n_ ** 3 / 96, n_ ** 2 / 48 + n_ ** 3 / 15, 17 * n_ ** 3 / 480]
+    d = [2 * n_ - 2 * n_ ** 2 / 3 - 2 * n_ ** 3, 7 * n_ ** 2 / 3 - 8 * n_ ** 3 / 5, 56 * n_ ** 3 / 15]
+    xi, eta = n / (k0 * A), (e - 500000) / (k0 * A)
+    xi_ = xi - sum(b[j] * math.sin(2 * (j + 1) * xi) * math.cosh(2 * (j + 1) * eta) for j in range(3))
+    eta_ = eta - sum(b[j] * math.cos(2 * (j + 1) * xi) * math.sinh(2 * (j + 1) * eta) for j in range(3))
+    chi = math.asin(math.sin(xi_) / math.cosh(eta_))
+    lat = chi + sum(d[j] * math.sin(2 * (j + 1) * chi) for j in range(3))
+    lon = math.radians(9) + math.atan2(math.sinh(eta_), math.cos(xi_))
+    return math.degrees(lat), math.degrees(lon)
+
+
+def merc(lat: float, lon: float) -> tuple[float, float]:
+    """WGS84 → Web Mercator (EPSG:3857) i meter. Ren funktion."""
+    import math
+    R = 6378137.0
+    return R * math.radians(lon), R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+
+
+ESRI_HOSTS = ["https://services.arcgisonline.com", "https://server.arcgisonline.com"]
+ESRI_PATH = "/arcgis/rest/services/World_Imagery/MapServer"
+
+
+async def _stitch_tiles(c, bb3857: list[float], size: int) -> bytes:
+    """Reserve: hent Esri-fliser (z 19) og sæt dem sammen til ét billede over bbox (Web Mercator)."""
+    import io
+    import math
+    from PIL import Image
+    z, R = 19, 6378137.0
+    world = 2 * math.pi * R; tile_m = world / 2 ** z
+    tx = lambda x: (x + world / 2) / tile_m  # noqa: E731
+    ty = lambda y: (world / 2 - y) / tile_m  # noqa: E731
+    x0, y0, x1, y1 = bb3857
+    c0, c1, r0, r1 = int(tx(x0)), int(tx(x1)), int(ty(y1)), int(ty(y0))
+    if (c1 - c0 + 1) * (r1 - r0 + 1) > 36:
+        raise RuntimeError("for mange fliser")
+    mosaic = Image.new("RGB", ((c1 - c0 + 1) * 256, (r1 - r0 + 1) * 256))
+    for col in range(c0, c1 + 1):
+        for row in range(r0, r1 + 1):
+            res = await c.get(f"{ESRI_HOSTS[1]}{ESRI_PATH}/tile/{z}/{row}/{col}", headers={"User-Agent": UA})
+            res.raise_for_status()
+            mosaic.paste(Image.open(io.BytesIO(res.content)).convert("RGB"), ((col - c0) * 256, (row - r0) * 256))
+    px = lambda v: round(v * 256)  # noqa: E731
+    box = (px(tx(x0) - c0), px(ty(y1) - r0), px(tx(x1) - c0), px(ty(y0) - r0))
+    out = io.BytesIO(); mosaic.crop(box).resize((size, size), Image.LANCZOS).save(out, "JPEG", quality=86)
+    return out.getvalue()
+
+
 async def aerial(x: float, y: float, r: float = 40, size: int = 768) -> dict:
-    """Luftfoto (ortofoto) over grunden i UTM32, så bygningsomrids kan lægges præcist ovenpå. Returnerer data-URL og bbox."""
+    """Luftfoto (ortofoto) over grunden. bbox er altid UTM32, så bygningsomrids kan lægges præcist ovenpå.
+    Prøver Esri-eksport i UTM32, så i Web Mercator (begge værter), og til sidst sammensatte fliser."""
     import base64
     import httpx
     bb = aerial_bbox(x, y, r)
-    params = {"bbox": ",".join(map(str, bb)), "bboxSR": "25832", "imageSR": "25832", "size": f"{size},{size}", "format": "jpg", "f": "image"}
+    # Samme kvadrat i Web Mercator: midtpunktet omregnes, og siden skaleres med 1/cos(breddegrad)
+    import math
+    lat, lon = utm32_to_wgs84(x, y); mx, my = merc(lat, lon); k = 1 / math.cos(math.radians(lat))
+    bbm = [mx - r * k, my - r * k, mx + r * k, my + r * k]
+    tries = [(h, {"bbox": ",".join(map(str, bb)), "bboxSR": "25832", "imageSR": "25832"}) for h in ESRI_HOSTS[:1]] + \
+            [(h, {"bbox": ",".join(f"{v:.2f}" for v in bbm), "bboxSR": "3857", "imageSR": "3857"}) for h in ESRI_HOSTS]
+    errs = []
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
-        res = await c.get(ESRI_EXPORT, params=params, headers={"User-Agent": UA})
-        res.raise_for_status()
-        if not res.headers.get("content-type", "").startswith("image"):
-            raise RuntimeError("Luftfoto-tjenesten svarede ikke med et billede")
-    return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(res.content).decode(),
-            "kilde": "Luftfoto: Esri World Imagery (Maxar, Earthstar Geographics, SDFI)"}
+        for host, p in tries:
+            try:
+                res = await c.get(host + ESRI_PATH + "/export", params={**p, "size": f"{size},{size}", "format": "jpg", "f": "image"}, headers={"User-Agent": UA})
+                res.raise_for_status()
+                if not res.headers.get("content-type", "").startswith("image") or len(res.content) < 2000:
+                    raise RuntimeError("intet billede")
+                return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(res.content).decode(),
+                        "kilde": "Luftfoto: Esri World Imagery (Maxar, Earthstar Geographics, SDFI)"}
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"{host.split('//')[1].split('.')[0]}/{p['bboxSR']}: {str(e)[:50]}")
+        try:
+            img = await _stitch_tiles(c, bbm, size)
+            return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(img).decode(),
+                    "kilde": "Luftfoto: Esri World Imagery-fliser (Maxar, Earthstar Geographics, SDFI)"}
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"fliser: {str(e)[:50]}")
+    raise RuntimeError("Luftfotoet kunne ikke hentes lige nu – prøv igen om lidt (" + "; ".join(errs) + ")")
 
 
 async def boligsiden(client, adr: dict) -> dict:

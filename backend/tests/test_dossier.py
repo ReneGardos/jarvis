@@ -112,3 +112,40 @@ def test_geocode_fixes_misspelled_street(monkeypatch):
     r = asyncio.run(P.geocode("Denmarksgade 31, 7430 Ikast"))
     assert r["by"] == "Ikast" and "Danmarksgade" in r.get("note", "")
     assert not any("dataforsyningen" in u for u, _ in calls)
+
+
+def test_utm_roundtrip_and_mercator():
+    from app.services import property as P, dossier as D
+    for lat, lon in [(56.1385, 9.1606), (55.676, 12.568), (57.05, 9.92), (54.9, 8.4)]:
+        e, n = P.wgs84_to_utm32(lat, lon)
+        la, lo = D.utm32_to_wgs84(e, n)
+        assert abs(la - lat) < 1e-6 and abs(lo - lon) < 1e-6
+    x, y = D.merc(0, 0)
+    assert abs(x) < 1e-6 and abs(y) < 1e-6
+
+
+def test_stitch_tiles_and_aerial_fallback(monkeypatch):
+    import asyncio, io
+    from PIL import Image
+    from app.services import dossier as D
+
+    class Res:
+        def __init__(self, ok, content=b"", ctype="image/jpeg"):
+            self.ok, self.content, self.headers = ok, content, {"content-type": ctype}
+        def raise_for_status(self):
+            if not self.ok:
+                raise RuntimeError("Server error '500 '")
+    tile = io.BytesIO(); Image.new("RGB", (256, 256), (90, 120, 70)).save(tile, "JPEG")
+
+    class Client:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url, params=None, headers=None):
+            return Res(True, tile.getvalue()) if "/tile/" in url else Res(False)
+    import sys, types
+    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(AsyncClient=Client))
+    out = asyncio.run(D.aerial(509579.35, 6222184.2, 40, 768))
+    assert out["data"].startswith("data:image/jpeg;base64,") and "fliser" in out["kilde"] and out["bbox"][0] == 509539.35
+    img = Image.open(io.BytesIO(__import__("base64").b64decode(out["data"].split(",")[1])))
+    assert img.size == (768, 768)
