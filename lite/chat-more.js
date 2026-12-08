@@ -1,7 +1,7 @@
 // 4.4: resten af Jarvis' funktioner i chatten – opgaver, hukommelse, svar på beskeder, møder, genveje, kode, udseende,
 // GitHub-spejder, backup, agent-virksomheden, godkendelser, rutiner, regninger, e-Boks og SMS.
 // Samme mønster som chat-actions.js: læsning sker automatisk, alt der ændrer eller sender noget kræver et tryk på Udfør.
-import { download, esc, exportAll, save, state } from "./core.js";
+import { download, esc, exportAll, save, state, toast } from "./core.js";
 import { md } from "./md.js";
 import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
@@ -53,6 +53,7 @@ export const MORE_ACTIONS = {
   connect_read: { label: "Hent fra forbindelse", auto: true, server: true },
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
+  phone_call: { label: "Ring op", auto: false, server: true },
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
@@ -75,6 +76,7 @@ Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at s
 Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
+Opkald: {"tool":"phone_call","nummer":"+45… eller 8 cifre","opgave":"præcis hvad Jarvis skal opnå i opkaldet, med alle navne, tider og antal brugeren har givet"} – Jarvis ringer selv op via Bland (dansk, brugerens valgte opkaldsstemme). Brugeren godkender først. Find nummeret i kontakter/web, hvis det ikke er oplyst – gæt aldrig.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
 Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.`;
 
@@ -86,9 +88,10 @@ export const MORE_GROUPS = [
   [/doc_create|doc_list/, "dok"], [/improve_method|lesson_save/, "laering"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
   [/hub_inbox|hub_agenda/, "hub"],
-  [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"],
+  [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"], [/phone_call/, "telefon"],
 ];
 export const MORE_WORDS = {
+  telefon: /\bring\w*|opkald|telefon|bestil bord|ringe op|ring op/i,
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
   svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
   moede: /møde|referat|udskrift|handlingspunkt/i,
@@ -146,6 +149,7 @@ export function describeMore(a) {
     case "company_check": return String(a.navn || a.cvr || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
+    case "phone_call": return `${a.nummer || a.to || ""}: ${String(a.opgave || a.task || "").slice(0, 70)}`;
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
     case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
@@ -442,6 +446,25 @@ export async function runMore(a, deps) {
     case "law_lookup": case "case_analyze": case "contract_review": case "legal_letter": case "case_list": case "scam_check": case "company_check": {
       const J = await import("./jura-run.js");
       return J.runLegal(a, deps);
+    }
+    case "phone_call": {
+      const to = String(a.nummer || a.to || "").trim(), task = String(a.opgave || a.task || "").trim();
+      if (!to || !task) return { ok: false, text: "Mangler nummer eller hvad opkaldet går ud på" };
+      const Ph = await import("./phone.js");
+      const owner = String(state.settings.profile?.navn || "").trim();
+      let p;
+      try { p = (await Ph.previewCall(to, task, owner)).preview; } catch (e) { return { ok: false, text: e.message || "Kunne ikke forberede opkaldet" }; }
+      if (!deps.confirm(Ph.confirmText(p, task))) return { ok: false, text: "Ikke ringet op" };
+      let r;
+      try { r = await Ph.placeCall(to, task, owner); } catch (e) { return { ok: false, text: e.message || "Opkaldet kunne ikke startes" }; }
+      Ph.watchCall(r.call_id, (v) => {
+        const line = v.error ? `Opkaldet til ${p.to} gik ikke igennem: ${v.error}` : `Opkaldet til ${p.to} er slut${v.minutes ? ` (${v.minutes} min)` : ""}. ${v.summary || ""}`.trim();
+        (state.settings.callLog ||= []).unshift({ at: Date.now(), to: p.to, task: task.slice(0, 200), summary: v.summary || "", error: v.error || "", transcript: (v.transcript || "").slice(0, 3000) });
+        state.settings.callLog.length = Math.min(state.settings.callLog.length, 20); save("settings");
+        toast(line, 9000);
+        try { if (Notification?.permission === "granted") new Notification("Jarvis", { body: line.slice(0, 180) }); } catch {}
+      });
+      return { ok: true, text: `Ringer nu til ${p.to}. Jeg siger til, når opkaldet er slut, og fortæller hvordan det gik.` };
     }
     case "sms_send": {
       const to = String(a.to || "").trim(), text = String(a.text || "").trim();

@@ -4316,3 +4316,8 @@ body.doc-open { overflow: hidden; }
 @keyframes wlPulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 .dash-list > li.warn time { animation: wlPulse 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dash-list > li.wl-in, .dash-list > li.warn time { animation: none; } }
+
+/* Indstillinger → Stemme og telefon */
+#voiceCard .vs-h { margin: 16px 0 6px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #8aa); }
+#voiceCard .vs-h:first-of-type { margin-top: 4px; }
+#voiceCard .vs-list { margin: 0; padding-left: 18px; line-height: 1.7; }

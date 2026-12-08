@@ -1,0 +1,39 @@
+"""Telefon (Bland): numre, fast AI-oplysning, opkaldets krop, visning og stemmeliste – uden net."""
+import pytest
+
+from app.services import phone as P
+
+
+def test_e164_danish_and_international():
+    assert P.e164("22 33 44 55") == "+4522334455"
+    assert P.e164("+45 22-33-44-55") == "+4522334455"
+    assert P.e164("0046 70 123 45 67") == "+46701234567"
+    for bad in ["", "123", "+45 abc", "++4512345678"]:
+        with pytest.raises(ValueError):
+            P.e164(bad)
+
+
+def test_every_call_says_it_is_an_ai_assistant():
+    assert P.disclosure("René Gardos") == "Hej, det er Renés AI-assistent, der ringer på vegne af René."
+    assert P.disclosure("Lars") == "Hej, det er Lars' AI-assistent, der ringer på vegne af Lars."
+    b = P.build_call("22334455", "Bestil bord til 4 fredag kl. 19 i navnet René", owner="René", voice="v1", from_number="+4511223344")
+    assert b["phone_number"] == "+4522334455" and b["from"] == "+4511223344" and b["voice"] == "v1"
+    assert b["first_sentence"].startswith("Hej, det er Renés AI-assistent")
+    assert b["language"] == "da" and b["max_duration"] == P.MAX_MINUTES and b["record"] is False
+    assert "AI-assistent" in b["task"] and "CPR" in b["task"] and "Bestil bord" in b["task"]
+    assert "voice" not in P.build_call("22334455", "Ring og hør om åbningstider", owner="René")
+    with pytest.raises(ValueError):
+        P.build_call("22334455", "hej", owner="René")
+
+
+def test_call_view_and_voice_list():
+    v = P.call_view({"call_id": "c1", "completed": True, "call_length": 1.234, "summary": "Bord bestilt",
+                     "transcripts": [{"user": "assistant", "text": "Hej"}, {"user": "user", "text": "Goddag"}]})
+    assert v["done"] and v["minutes"] == 1.2 and v["transcript"] == "Jarvis: Hej\nModtager: Goddag"
+    vs = P.voice_list({"voices": [{"id": "pub", "name": "Karen", "public": True}, {"voice_id": "mine", "name": "Renés stemme"}, {"name": "uden id"}]})
+    assert vs[0] == {"id": "mine", "name": "Renés stemme", "own": True} and len(vs) == 2
+
+
+def test_daily_limit_counter():
+    now = 1_000_000.0
+    assert P.count_today([now - 10, now - 90_000, now - 100], now) == 2

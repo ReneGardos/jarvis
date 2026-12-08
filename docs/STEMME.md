@@ -54,3 +54,22 @@ Kun adgangsvagten (`selfhost/gate`) kan nå den – med din nøgle og kun fra Ja
 Stemmen kaldes direkte fra appen til din server (`/v1/voice/speech`), ikke gennem Vercel. Uden grafikkort (CPU) tager
 en sætning nogle sekunder – Jarvis henter næste sætning, mens den forrige spilles. Med et NVIDIA-kort er den langt hurtigere.
 Klon kun din egen stemme eller en, du har lov til at bruge.
+
+## Alt samlet: Indstillinger → Stemme og telefon
+
+Øverst i Indstillinger (og via "Stemmer, kloning og opkald" på tale-siden, eller Mere → Tale og stemme):
+
+1. **Når Jarvis taler med dig** – Jarvis' egen stemme. Den bliver aldrig din klon af sig selv; vil du høre Jarvis med en klonet stemme, vælger du den her.
+2. **Stemmer** – dit bibliotek. "Klon en stemme" optager ca. 20 sekunders dansk tekst og gemmer stemmen de steder, der kan bruge den:
+   din egen server (VoiceStudio – Jarvis kan tale med den) og Bland (opkald).
+3. **Når Jarvis ringer op for dig** – opkaldsstemme (fx din klon) og dit eget nummer.
+
+## Opkald (Bland)
+
+- Forbind Bland under Forbindelser (API-nøgle fra app.bland.ai). Opkald koster pr. minut hos Bland.
+- Dit eget nummer: køb et hos Bland eller læg dit eget ind via Twilio hos Bland, og skriv det under "Dit nummer". Tomt = Blands nummer.
+- I chatten: "ring til Restaurant X på 33 44 55 66 og bestil bord til 4 fredag kl. 19". Jarvis viser nummer, opgave, stemme og
+  første sætning – intet ringes op uden dit ja. Når opkaldet er slut, får du besked med et kort resumé.
+- Faste rammer: Jarvis siger altid først, at det er din AI-assistent, der ringer (EU's AI-forordning art. 50 – folk skal vide, at de taler
+  med en AI). Højst 20 opkald om dagen og 10 minutter pr. opkald. Ingen masseopkald. Ingen CPR-, kort- eller MitID-oplysninger.
+- Server: `backend/app/api/routes/phone.py` (`/api/phone/status|settings|clone|call|calls/{id}`), `backend/app/services/phone.py`.

@@ -187,7 +187,7 @@ test("naturlig stemme: første bid er kort, så stemmen starter hurtigt", async 
   assert.equal(out.slice(0, 2).join(" "), long); assert.equal(out[2], "Næste.");
   assert.deepEqual(firstShort(["Kort."]), ["Kort."]); assert.deepEqual(firstShort([]), []);
   // standard: naturlig serverstemme, når serveren har ElevenLabs eller Azure – ellers stemmen på enheden
-  assert.match(src, /state\.settings\.voiceEngine \|\| \(ownVoiceProfile\(\) && ownAiConfig\(\) \? "own" : hasNaturalServerVoice\(\) \? "server" : "local"\)/);
+  assert.match(src, /state\.settings\.voiceEngine \|\| \(hasNaturalServerVoice\(\) \? "server" : "local"\)/);   // Jarvis' egen stemme – aldrig din klon af sig selv
   assert.match(src, /mode === "remote" && remote\(\)/);
 });
 

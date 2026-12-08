@@ -77,7 +77,7 @@ CATALOG: dict[str, dict] = {
                  "about": "Én forbindelse til YouTube, Instagram, Slack, Notion m.fl. Du vælger apps på din Composio-konto. Alt, der ændrer noget, kræver dit ja."},
     "bland": {"name": "Bland (telefonopkald)", "icon": "headset", "group": "Telefon", "auth": "token",
               "url": "https://api.bland.ai/v1/mcp", "key_help": "API-nøgle fra din Bland-konto (app.bland.ai → API Keys). Opkald koster pr. minut hos Bland.",
-              "about": "Jarvis ringer op for dig, fx for at bestille bord. Hvert opkald kræver dit ja."},
+              "about": "Jarvis ringer op for dig på dansk – med din klonede stemme og dit eget nummer (Indstillinger → Stemme og telefon). Hvert opkald kræver dit ja."},
     "custom": {"name": "Egen MCP-server", "icon": "plus", "group": "Andet", "auth": "auto",
                "about": "Indsæt adressen på en hvilken som helst MCP-server (fx Notion, Linear, Stripe, Home Assistant)."},
 }

@@ -1508,6 +1508,7 @@ async function renderMore() {
   const prof = state.settings.profile || {};
   const mode = aiMode();
   view().innerHTML = `<h2>Indstillinger</h2>
+    <div id="voiceSlot"></div>
     <div id="connSlot"></div>
     <div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
       <div class="segment" style="margin-bottom:8px">
@@ -1548,10 +1549,8 @@ async function renderMore() {
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoLearn" style="width:auto" ${state.settings.autoLearn ? "checked" : ""}/> Gem automatisk viden fra research i vidensbasen</label>
       <div class="row" style="margin-top:8px"><input id="memNew" class="grow" placeholder="Tilføj noget Jarvis skal huske om dig…" /><button class="btn" id="memAdd">Gem</button></div>
       <div id="mems"></div></div>
-    <div class="card"><h3 style="margin-top:0">Stemme</h3>
+    <div class="card"><h3 style="margin-top:0">Sprog og talegenkendelse</h3>
       <label>Sprog<select id="lang"><option value="da">Dansk</option><option value="en">English</option></select></label>
-      <label style="margin-top:8px">Jarvis' stemme<select id="voiceSel"></select></label>
-      <p class="muted" id="voiceNote" style="font-size:12px;margin:4px 0 0">Stemmen bruges overalt: i samtaler og når du trykker "læs op" i chatten. "Naturlig stemme" lyder som et menneske og laves på serveren (kræver en stemme-nøgle – se docs/STEMME.md). Jarvis' egen stemme kører på enheden uden net.</p>
       <label style="margin-top:8px">Talegenkendelse (lokal Whisper)<select id="whisper">
         <option value="Xenova/whisper-tiny">Whisper tiny – hurtigst (≈ 40 MB)</option>
         <option value="Xenova/whisper-base">Whisper base – anbefalet (≈ 80 MB)</option>
@@ -1633,14 +1632,9 @@ async function renderMore() {
 
   // Stemme
   $("#lang").value = state.settings.lang; $("#whisper").value = state.settings.whisper;
-  $("#lang").onchange = (e) => { state.settings.lang = e.target.value; save("settings"); fillVoices(); };
+  $("#lang").onchange = (e) => { state.settings.lang = e.target.value; save("settings"); };
   $("#whisper").onchange = (e) => { state.settings.whisper = e.target.value; save("settings"); };
-  const fillVoices = () => {
-    const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
-    $("#voiceSel").innerHTML = voiceOptionsHtml();
-  };
-  fillVoices(); speechSynthesis.onvoiceschanged = fillVoices; loadServerVoices().then(() => { if ($("#voiceSel")) fillVoices(); });
-  $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };
+  import("./voice-settings.js").then((VS) => { const slot = $("#voiceSlot"); if (!slot) return; slot.innerHTML = VS.voiceCardHTML(); VS.wireVoiceCard(slot, { go }); }).catch((e) => console.warn("stemme:", e));
 
   // Backup
   $("#exp").onclick = async () => download(`jarvis-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await exportAll()), "application/json");
