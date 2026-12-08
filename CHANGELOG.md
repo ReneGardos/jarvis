@@ -1,10 +1,16 @@
 # Changelog
 
-## En tidligere samtale åbner ved sidste svar (app v189)
+## En tidligere samtale åbner ved sidste svar (app v190)
 
 - Når du åbner en samtale, du har været i før, står den nu ved det sidste svar – ikke på en blank side. Chatten holder fast i bunden de første sekunder, mens billeder, skrift og tastatur falder på plads (indtil du selv rører skærmen), og ruller på en måde, der også virker på iPhone.
 - Chatten toner blødt frem i stedet for at glide sidelæns ind (det fik skrivefeltet til at flytte sig midt i rulningen).
 - Browsertesten åbner nu en tidligere samtale fra listen og tjekker, at sidste svar står lige over skrivefeltet.
+
+## Jarvis' egne tjenester: firmasøger på åbne kortdata og mødebooking (app v189)
+
+- **Egen firmasøger (ingen konto, ingen betaling):** "find tømrere i Viborg" slår nu først op på åbne kortdata (OpenStreetMap) og får navn, telefon, mail, hjemmeside og adresse derfra – derefter CVR. Websøgning bruges kun som reserve. Kender ca. 40 brancher.
+- **Book møde:** "møde med Hansen Byg tirsdag kl. 10" sætter leadet til "Møde aftalt", laver en opgave og giver en kalenderfil (.ics) med påmindelse. Der sendes ingen invitation.
+- Firmaer, der ikke findes i CVR, markeres, så du selv tjekker reklamebeskyttelse, før du skriver.
 
 ## Sagskortet bliver altid færdigt (app v188)
 
