@@ -163,7 +163,28 @@ export function hydrateLib(host, go) {
   }, 30e3);
 }
 
+/** Tal der tæller op, når et kort tegnes (springes over ved "reducér bevægelse"). Ren hjælper: finder tallet i en tekst. */
+export function splitNumber(text) {
+  const m = String(text).match(/^(\D*?)(-?\d[\d.]*(?:,\d+)?)(.*)$/s);
+  if (!m) return null;
+  const dec = (m[2].split(",")[1] || "").length, val = Number(m[2].replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(val) && Math.abs(val) >= 2 ? { pre: m[1], val, dec, post: m[3] } : null;
+}
+export function liven(el) {
+  if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  el.querySelectorAll(".wl-big b, .readouts dd, .bl-kpis b").forEach((n) => {
+    if (n.children.length || n.dataset.live) return;
+    const s = splitNumber(n.textContent); if (!s) return;
+    n.dataset.live = "1"; const t0 = performance.now(), fin = n.textContent, ms = 700;
+    const f = (now) => { const p = Math.min(1, (now - t0) / ms), e = 1 - (1 - p) ** 3; if (!n.isConnected) return;
+      n.textContent = p >= 1 ? fin : s.pre + (s.val * e).toLocaleString("da-DK", { minimumFractionDigits: s.dec, maximumFractionDigits: s.dec }) + s.post; if (p < 1) requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  });
+  el.querySelectorAll(".dash-list > li").forEach((li, i) => { li.classList.add("wl-in"); li.style.animationDelay = `${Math.min(i, 8) * 60}ms`; });
+}
+
 function wireInside(el) {
+  liven(el);
   el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => goFn?.(b.dataset.go)));
   el.querySelectorAll("[data-wask]").forEach((b) => (b.onclick = () => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: b.dataset.wask }))));
   el.querySelectorAll("[data-scratch]").forEach((t) => {

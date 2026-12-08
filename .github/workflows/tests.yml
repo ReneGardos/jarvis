@@ -47,6 +47,8 @@ jobs:
         run: python lite/tests/settings_conn.py
       - name: Salg og marked – Værktøjer-menu og forsidekort
         run: python lite/tests/salg_ui.py
+      - name: Animationer – 30 skabeloner, egen tekst, skift skabelon
+        run: python lite/tests/anim_ui.py
       - name: Konti med et login (Google, GitHub, flere konti)
         run: python lite/tests/accounts_ui.py
       - name: Indbakke og kalender fra alle konti

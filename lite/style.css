@@ -4511,3 +4511,20 @@ body.web-full #talkFab { display: none; }
 .web-vbar { flex-wrap: nowrap; } .web-vbar select { flex: 1 1 auto; min-width: 0; max-width: 220px; } .web-vbar .grow { flex: 0 0 0; }
 .web-top .web-name { flex: 1 1 auto; text-align: left; width: auto; } .web-top > .grow { display: none; }
 .web-steps[hidden] { display: none; }
+/* ---------- Animationer (30 skabeloner) ---------- */
+.anim-wrap { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .anim-wrap { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: start; } }
+.anim-stage canvas { display: block; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 9 / 16; border-radius: 14px; background: #070b12; }
+.anim-form label { display: block; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.anim-form input, .anim-form textarea { display: block; width: 100%; margin-top: 4px; }
+.anim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.anim-th { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; font-size: 11.5px; line-height: 1.2; cursor: pointer; min-height: 44px; }
+.anim-th canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 8px; display: block; }
+.anim-th.on { border-color: var(--accent, #5ad7ff); box-shadow: 0 0 0 1px var(--accent, #5ad7ff); }
+.anim-th:focus-visible { outline: 2px solid var(--accent, #5ad7ff); outline-offset: 2px; }
+/* Liv i forsidekortene: rækker glider ind, advarsler pulserer roligt */
+@keyframes wlIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.dash-list > li.wl-in { animation: wlIn .35s ease-out both; }
+@keyframes wlPulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.dash-list > li.warn time { animation: wlPulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dash-list > li.wl-in, .dash-list > li.warn time { animation: none; } }

@@ -26,3 +26,29 @@ test("adresse uden postnummer + plantegning/hus giver en byggesag", async () => 
   assert.equal(detectCaseIntent("Byg huset efter tegningerne for Skovvej 4, Viborg")?.adresse, "Skovvej 4, Viborg");
   assert.equal(detectCaseIntent("Jeg kom hjem kl 17 i dag"), null);
 });
+
+test("adressen findes også i fri tekst med små bogstaver og uden komma", async () => {
+  const { detectCaseIntent, findAddress } = await import("../case-ui.js");
+  assert.equal(detectCaseIntent("lav plantegning af danmarksgade 31 ikast")?.adresse, "Danmarksgade 31, Ikast");
+  assert.equal(detectCaseIntent("Kan du lave en plantegning over Danmarksgade 31 Ikast?")?.adresse, "Danmarksgade 31, Ikast");
+  assert.equal(detectCaseIntent("Tegn huset på Danmarksgade 31, 7430 Ikast")?.adresse, "Danmarksgade 31, 7430 Ikast");
+  assert.equal(detectCaseIntent("danmarksgade 31 7430 ikast plantegning")?.adresse, "Danmarksgade 31, 7430 Ikast");
+  assert.equal(detectCaseIntent("Kan du lave en tilbygning på 25 m2"), null);
+  assert.equal(detectCaseIntent("Hvordan tegner man en plantegning til 3 værelser"), null);
+  assert.equal(findAddress("jeg kom kl 17 i dag"), null);
+});
+
+test("house_draw starter sagskortet", async () => {
+  const { runControl } = await import("../chat-actions.js");
+  const r = await runControl({ tool: "house_draw", adresse: "Danmarksgade 31, Ikast" }, { api: {}, isConnected: () => true });
+  assert.equal(r.startCase.adresse, "Danmarksgade 31, Ikast");
+});
+
+test("sikkerhedsnet: afslag om Google Earth-mål fanges, adressen huskes fra samtalen", async () => {
+  const C = await import("../case-ui.js");
+  assert.ok(C.refusesHouseDrawing("Jeg kan desværre ikke udføre en direkte måling i Google Earth fra denne chat."));
+  assert.ok(C.refusesHouseDrawing("Der findes **ingen** automatisk metode til at generere en korrekt plantegning af huset"));
+  assert.ok(!C.refusesHouseDrawing("Her er plantegningen af huset."));
+  assert.ok(C.wantsHouseDrawing("lav plantegningen")); assert.ok(!C.wantsHouseDrawing("hvad er en plantegning?"));
+  assert.equal(C.lastAddress(["Find plantegning over Danmarksgade 31 i ikast", "ok"]), "Danmarksgade 31, Ikast");
+});
