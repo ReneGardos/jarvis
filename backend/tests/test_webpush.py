@@ -135,3 +135,19 @@ def test_bill_and_event_reminders_and_brief_with_agenda():
     assert [x["title"] for x in e] == ["Om 30 min: Tandlæge"] and e[0]["body"] == "Kl. 08.30 · Vejle · rene@gmail.com"
     assert event_reminders(ev, {e[0]["key"]}, now) == []
     assert brief_text([], [], [], now, events=ev, bills=bills) == "3 aftaler i dag – første kl. 08.30 Tandlæge og 2 regninger skal betales."
+
+
+def test_price_alerts_fire_once_and_only_the_right_way():
+    from app.services.brief import price_alerts
+    alerts = [{"key": "novo-b.co", "navn": "Novo Nordisk", "retning": "over", "graense": 800},
+              {"key": "bitcoin", "navn": "BTC", "retning": "under", "graense": 50000},
+              {"key": "aapl", "navn": "Apple", "retning": "over", "graense": 300},                 # ikke nået
+              {"key": "tsla", "navn": "Tesla", "retning": "over", "graense": 1, "ramt": "2026-12-01"},   # appen har allerede set den
+              {"key": "x", "retning": "over", "graense": "vrøvl"}, {"retning": "over", "graense": 5}, "ikke en alarm" and {}]
+    prices = {"novo-b.co": 812.5, "bitcoin": 49000.0, "aapl": 250.0, "tsla": 400.0, "x": 9.0}
+    r = price_alerts(alerts, prices, set())
+    assert [x["key"] for x in r] == ["novo-b.co|over|800", "bitcoin|under|50000"]
+    assert r[0]["title"] == "Kursalarm" and "Novo Nordisk er over 800,00" in r[0]["body"] and "812,50" in r[0]["body"]
+    assert "BTC er under 50.000,00" in r[1]["body"]
+    assert price_alerts(alerts, prices, {x["key"] for x in r}) == []                              # kun én gang
+    assert price_alerts(alerts, {}, set()) == [] and price_alerts(None, prices, set()) == []       # ingen kurs → ingen alarm

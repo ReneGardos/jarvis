@@ -1,5 +1,7 @@
 // Indstillinger → "Egen AI-server": indsæt forbindelseskoden fra install.sh, test, og vælg hvornår den bruges.
 import { esc, toast } from "./core.js";
+import { api as serverApi, cachedUser, isConnected } from "./account.js";
+import { linkAgents, unlinkAgents } from "./own-ai.js";
 import { clearPending, cloudInitText, connectionCode, localStats, statsLine, ownAiConfig, ownStatus, parseConnectionCode, pendingKey, saveOwnAi, sslipUrl, testOwnAi, normalizeUrl } from "./own-ai.js";
 
 const GUIDE = "https://github.com/ReneGardos/jarvis/blob/main/docs/EGEN-AI-SERVER.md";
@@ -14,6 +16,10 @@ export function ownAiCardHTML() {
       ${statsLine(localStats()) ? `<p class="muted own-stats" style="font-size:12px;margin:4px 0 0">${esc(statsLine(localStats()))}</p>` : ""}
       <div class="segment" style="margin:8px 0">${["first", "backup", "off"].map((m) => `<button data-ownmode="${m}" class="${c.mode === m ? "on" : ""}">${m === "first" ? "Brug først" : m === "backup" ? "Kun reserve" : "Fra"}</button>`).join("")}</div>
       <p class="muted" style="font-size:12px;margin:0 0 8px">${MODE_TEXT[c.mode]}. Adresse: ${esc(c.url)}${c.vision === false ? " · billeder går til gratis-AI'en" : ""}</p>
+      ${isConnected() && cachedUser()?.role === "super_admin" ? `<div class="own-agents" style="margin:0 0 10px;padding:10px;border:1px solid var(--line);border-radius:12px">
+        <b style="font-size:13px">Agenterne på Jarvis-serveren</b>
+        <p class="muted" style="font-size:12px;margin:4px 0 8px">Lad også agenter og rutiner bruge din egen AI-server. Serverens nøgle gemmes krypteret på Jarvis-serveren. Tale-til-tekst bruger stadig gratis-tjenesten.</p>
+        <div class="row"><button class="btn sub sm" id="ownAgents" type="button">Brug også til agenterne</button><button class="btn ghost sm" id="ownAgentsOff" type="button">Slå fra</button></div></div>` : ""}
       <div class="row"><button class="btn sub sm" id="ownTest" type="button">Test forbindelsen</button><button class="btn ghost sm" id="ownCopyCode" type="button" title="Til at forbinde en anden enhed">Kopiér kode til anden enhed</button><button class="btn ghost sm" id="ownRemove" type="button">Fjern</button></div>`
     : `<details class="own-cloud" id="ownCloud"><summary><b>Opret sky-server</b> <span class="muted">– uden Terminal, ca. 20 minutter</span></summary>
         <ol class="own-steps">
@@ -40,6 +46,21 @@ export function ownAiCardHTML() {
 export function wireOwnAi(root, rerender) {
   const out = root.querySelector("#ownResult");
   const show = (txt, ok) => { if (out) { out.textContent = txt; out.className = "muted own-result " + (ok ? "ok" : ok === false ? "bad" : ""); } };
+  const agentBtn = root.querySelector("#ownAgents"), agentOff = root.querySelector("#ownAgentsOff");
+  if (agentBtn) agentBtn.onclick = async () => {
+    const cfg = ownAiConfig();
+    if (!confirm("Lad agenterne på Jarvis-serveren bruge din egen AI-server?\n\nNøglen til din AI-server sendes til Jarvis-serveren og gemmes krypteret dér. Du kan slå det fra igen.")) return;
+    agentBtn.disabled = true; show("Kobler agenterne på …");
+    try { const r = await linkAgents(cfg, serverApi); show(r.ok ? `Agenterne kan nu bruge din egen AI-server ✓${r.updated ? " (opdateret)" : ""}. Den vælges, når den svarer – ellers bruges de andre modeller.` : r.error, r.ok); }
+    catch (e) { show(`Kunne ikke koble agenterne på: ${e?.message || e}`, false); }
+    agentBtn.disabled = false;
+  };
+  if (agentOff) agentOff.onclick = async () => {
+    agentOff.disabled = true;
+    try { const r = await unlinkAgents(serverApi); show(r.removed ? "Agenterne bruger ikke længere din egen AI-server." : "Agenterne var ikke koblet på.", true); }
+    catch (e) { show(`Kunne ikke slå det fra: ${e?.message || e}`, false); }
+    agentOff.disabled = false;
+  };
   const runTest = async (cfg) => {
     show("Tester … (første gang kan modellen være op til et par minutter om at starte)");
     const r = await testOwnAi(cfg);
