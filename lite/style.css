@@ -4753,3 +4753,16 @@ body.cp-open { overflow: hidden; }
 /* Hologram-paneler ligger nederst, så huset er frit i midten */
 .hc-pop{top:auto;bottom:158px;right:76px;left:12px;width:auto;transform:none;max-height:38dvh}.holo-cad.editing .hc-pop{top:auto;bottom:230px}
 @media (min-width:900px){.hc-pop{left:auto;width:270px}}
+/* ---------- Hold inde: synlig respons, løft og bløde skift ---------- */
+.dash-v4 .dash-panel { transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s; }
+.dash-v4 .dash-panel.pressing { transform: scale(.965) !important; box-shadow: 0 0 0 2px var(--accent, #3ee8ff), 0 0 28px rgba(62, 232, 255, .35) !important; }
+.press-ring { position: fixed; z-index: 95; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--accent, #3ee8ff) var(--p, 0%), transparent 0); -webkit-mask: radial-gradient(circle, transparent 25px, #000 26px); mask: radial-gradient(circle, transparent 25px, #000 26px);
+  animation: pressFill .33s linear forwards, pressIn .12s ease-out; filter: drop-shadow(0 0 6px rgba(62, 232, 255, .7)); }
+@property --p { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@keyframes pressFill { to { --p: 100%; } }
+@keyframes pressIn { from { transform: scale(.4); opacity: 0; } }
+.dash-v4 .dash-panel.dragging { transform: scale(1.04) rotate(-.6deg) !important; box-shadow: 0 26px 60px rgba(0,0,0,.55), 0 0 0 2px var(--accent, #3ee8ff) !important; opacity: .96; transition: none; animation: none !important; }
+.dash-v4 .dash-ph { border: 2px dashed var(--accent, #3ee8ff); background: rgba(62, 232, 255, .06); border-radius: 14px; opacity: 1; animation: phPulse 1.2s ease-in-out infinite alternate; }
+@keyframes phPulse { to { background: rgba(62, 232, 255, .14); } }
+@media (prefers-reduced-motion: reduce) { .press-ring { animation: none; --p: 100%; } .dash-v4 .dash-panel.dragging { transform: none !important; } .dash-v4 .dash-ph { animation: none; } }

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 import Speech
 import AVFoundation
@@ -70,6 +71,12 @@ final class NativeBridge: NSObject, AVSpeechSynthesizerDelegate {
             speak(id: id, text: args["text"] as? String ?? "", lang: args["lang"] as? String ?? "da")
         case "stopSpeaking":
             synth.stopSpeaking(at: .immediate); reply(id, true, true)
+        case "haptic":
+            DispatchQueue.main.async {
+                let style: UIImpactFeedbackGenerator.FeedbackStyle = (args["style"] as? String) == "light" ? .light : .medium
+                UIImpactFeedbackGenerator(style: style).impactOccurred()
+            }
+            reply(id, true, true)
         case "reminders":
             scheduleReminders(id: id, tasks: args["tasks"] as? [[String: Any]] ?? [])
         default:
