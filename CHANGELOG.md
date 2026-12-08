@@ -1,5 +1,11 @@
 # Changelog
 
+## Plantegning fra salgsannoncer + tryk på huset (app v178)
+
+- **Offentlige plantegninger fra salg:** Jarvis henter billederne fra adressens salgsannoncer på Boligsiden (nuværende og tidligere salg), finder plantegningen (markeret i annoncen, ellers fundet af AI'en blandt billederne), aflæser den og tegner huset med de rigtige rum og vægge – skaleret til husets omrids. Sker automatisk i byggesagen i chatten og med knappen "🏷 Plantegning fra salgsannonce" i arkivkortet.
+- **👆 Tryk på huset:** rammer målingen ikke huset, trykker du på taget på luftfotoet, og omridset måles ud fra dit tryk.
+- Sagskortet siger nu til, hvis husnummeret ikke blev fundet præcist, og om rummene kommer fra en plantegning eller er et gæt.
+
 ## Husets form tegnes ud fra luftfotoet (app v177)
 
 - Jarvis måler nu husets omrids direkte på luftfotoets pixels (uden AI): taget ved adressen findes ud fra farven (begge tagflader), græs, træer og vej sorteres fra, husets retning findes, og omridset gøres retvinklet – også L- og T-huse. Arealet tjekkes mod BBR.

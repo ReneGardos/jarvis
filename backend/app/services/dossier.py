@@ -638,6 +638,77 @@ async def boligsiden(client, adr: dict) -> dict:
     return out
 
 
+PLAN_HINT = ("floor", "plan", "plantegning", "grundrids", "etageplan")
+
+
+def harvest_images(obj: Any, path: str = "", out: list | None = None) -> list[dict]:
+    """Find alle billed-URL'er i et JSON-svar fra en boligannonce. Ren funktion.
+    Billeder under en nøgle med 'floor'/'plan' (plantegning) markeres som plan=True."""
+    out = [] if out is None else out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            harvest_images(v, f"{path}.{k}", out)
+    elif isinstance(obj, list):
+        for v in obj:
+            harvest_images(v, path, out)
+    elif isinstance(obj, str) and obj.startswith("http") and re.search(r"\.(jpe?g|png|webp|gif)(\?|$)|/images?/", obj, re.I):
+        low = path.lower()
+        out.append({"url": obj, "plan": any(h in low for h in PLAN_HINT) or any(h in obj.lower() for h in ("floorplan", "plantegning")), "sti": path[-60:]})
+    return out
+
+
+def pick_plan_images(imgs: list[dict], max_other: int = 24) -> dict:
+    """Plantegninger først (markeret i annoncen), ellers de andre billeder til AI-genkendelse. Største version, ingen dubletter. Ren funktion."""
+    def base(u: str) -> str:
+        return re.sub(r"/\d{2,4}x\d{2,4}/", "/", u.split("?")[0])
+    def size(u: str) -> int:
+        m = re.search(r"/(\d{2,4})x(\d{2,4})/", u); return int(m.group(1)) * int(m.group(2)) if m else 0
+    best: dict[str, dict] = {}
+    for im in imgs:
+        b = base(im["url"])
+        cur = best.get(b)
+        if not cur or size(im["url"]) > size(cur["url"]) or (im["plan"] and not cur["plan"]):
+            best[b] = {**im, "plan": im["plan"] or (cur or {}).get("plan", False)}
+    vals = list(best.values())
+    plans = [v["url"] for v in vals if v["plan"]]
+    other = [v["url"] for v in vals if not v["plan"]][:max_other]
+    return {"plantegninger": plans[:8], "andre": other}
+
+
+async def listing_plans(adresse: str) -> dict:
+    """Plantegninger fra salgsannoncer (nuværende og tidligere) på Boligsiden for adressen."""
+    import httpx
+    from app.services import property as P
+    g = await P.geocode(adresse)
+    street = re.sub(r",.*", "", g.get("adresse") or adresse).strip()
+    imgs: list[dict] = []
+    kilder: list[str] = []
+    async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
+        body = await _get(c, f"{BOLIGSIDEN}/search/addresses", {"text": street, "zipCodes": g.get("postnr") or "", "per_page": "3"})
+        rows = _first(body, "addresses", "results") or []
+        if not rows:
+            return {"adresse": g.get("adresse"), "plantegninger": [], "andre": [], "kilder": [], "note": "Ingen salgsannoncer fundet for adressen"}
+        a = rows[0]
+        harvest_images(a, "address", imgs)
+        case_ids = []
+        for cs in (a.get("cases") or []):
+            if isinstance(cs, dict):
+                cid = cs.get("caseID") or cs.get("id")
+                if cid:
+                    case_ids.append(cid)
+        for cid in case_ids[:4]:
+            try:
+                det = await _get(c, f"{BOLIGSIDEN}/cases/{cid}")
+                harvest_images(det, "case", imgs); kilder.append(f"https://www.boligsiden.dk/viderestilling/{cid}")
+            except Exception:  # noqa: BLE001
+                continue
+        if a.get("boligsidenUrl") or a.get("slug"):
+            kilder.append(a.get("boligsidenUrl") or f"https://www.boligsiden.dk/adresse/{a.get('slug')}")
+    res = pick_plan_images(imgs)
+    return {"adresse": g.get("adresse"), **res, "kilder": kilder,
+            "note": None if res["plantegninger"] else ("Annoncen har ingen markeret plantegning – billederne gennemgås af AI'en" if res["andre"] else "Ingen billeder i annoncerne")}
+
+
 async def dossier(db, adresse: str) -> dict:
     import httpx
     from app.services import property as P
