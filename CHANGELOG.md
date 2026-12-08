@@ -1,5 +1,11 @@
 # Changelog
 
+## Husets form tegnes ud fra luftfotoet (app v177)
+
+- Jarvis måler nu husets omrids direkte på luftfotoets pixels (uden AI): taget ved adressen findes ud fra farven (begge tagflader), græs, træer og vej sorteres fra, husets retning findes, og omridset gøres retvinklet – også L- og T-huse. Arealet tjekkes mod BBR.
+- Bruges automatisk, når kortet ikke har bygningsomridset (i chatten og i Ejendomsmappen), og med knappen "📐 Mål husets form" kan du altid lade luftfotoet bestemme formen. AI'en bruges kun som sidste udvej.
+- Luftfotoet ligger ikke længere under tegningen som standard – det bruges til at tegne modellen (laget "Luftfoto" kan stadig slås til).
+
 ## Luftfotoet hentes, selv når kortserveren fejler
 
 - Fejler Esri's billedeksport (fx "500"), prøver Jarvis nu automatisk Web Mercator-udgaven på to servere og til sidst at sætte luftfotoet sammen af kortfliser. Billedet passer stadig præcist med bygningsomridset.

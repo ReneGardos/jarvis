@@ -40,7 +40,7 @@ const PROMPT = {
 export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
   let temp = null, firstWall = null, areaPts = [], areaDone = null;                                   // midlertidig model under træk (gemmes først når du slipper)
-  const layers = { photo: true, dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true };
+  const layers = { photo: false, dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true };
   let placeType = null, placeRot = 0;
   let roomsCache = { key: "", rooms: [] };
   const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
@@ -67,7 +67,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
         <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)">SNAP</button>
         <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)">ORTHO</button>
         <details class="pe-show"><summary class="pe-toggle">LAG ▾</summary><div class="pe-showmenu">
-          <button class="pe-toggle on" data-tg="photo" title="Luftfoto under tegningen (som en raster-underlægning)"><i class="pe-sw" style="--c:#6f8f4e"></i>Luftfoto</button>
+          <button class="pe-toggle" data-tg="photo" title="Luftfoto under tegningen (som en raster-underlægning)"><i class="pe-sw" style="--c:#6f8f4e"></i>Luftfoto</button>
           <button class="pe-toggle on" data-tg="axes" title="Modullinjer 1-2-3 / A-B-C"><i class="pe-sw" style="--c:#8fa3b8"></i>Akser</button>
           <button class="pe-toggle on" data-tg="tags" title="Dør- og vinduesmærker"><i class="pe-sw" style="--c:#5cc8ff"></i>Mærker V1/D1</button>
           <button class="pe-toggle on" data-tg="build" data-c="#d8b24a" title="Vis konstruktionslag"><i class="pe-sw" style="--c:#d8b24a"></i>Lag og isolering</button>

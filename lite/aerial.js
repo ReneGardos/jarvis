@@ -1,4 +1,5 @@
-// Husets omrids fra luftfotoet med AI (bruges når kortet ikke har bygningsomridset). Browser (canvas).
+import { segmentHouse } from "./roof-segment.js";
+// Husets omrids fra luftfotoet: først måling på pixelsene (roof-segment.js), ellers AI (bruges når kortet ikke har bygningsomridset). Browser (canvas).
 // Luftfotoet er centreret om adressepunktet; AI'en får et rødt sigtekorn på midten og svarer med hjørnerne i pixels.
 
 export const TRACE_PROMPT = `Du er landinspektør og ser på et lodret luftfoto (ortofoto) af en dansk ejendom. Nord er op. Billedet er {S}×{S} pixels ({R} m pr. pixel).
@@ -40,12 +41,24 @@ export function plausibleRing(px, S, mPerPx) {
  * Hent luftfoto, lad vision-AI'en tegne husets omrids og gem det på dossieret (d.omrids_manuelt, d.omrids_kilde = "AI-luftfoto").
  * Returnerer { ok, ring, ai, air } eller kaster en forklarende fejl.
  */
-export async function traceFromAerial(d, { api, generate }) {
+export async function traceFromAerial(d, { api, generate, aiOk = true }) {
   if (!d?.adresse?.x) throw new Error("Adressen mangler koordinater");
   const air = d._air?.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`);
   d._air = air;
   const S = air.size || 768, c = document.createElement("canvas"); c.width = S; c.height = S; const g = c.getContext("2d");
   const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error("Luftfotoet kunne ikke vises")); im.src = air.data; }); g.drawImage(im, 0, 0, S, S);
+  const mpp0 = air.m_pr_px || (air.bbox[2] - air.bbox[0]) / S, bbr0 = (d.bygninger || []).find((b) => b.bolig_m2) || d.bygninger?.[0];
+  // 1) Mål omridset direkte på pixelsene (ingen AI): taget ved adressen findes og gøres retvinklet
+  try {
+    const seg = segmentHouse(g.getImageData(0, 0, S, S).data, S, mpp0, [S / 2, S / 2], { bbrArea: bbr0?.bebygget_m2 || null });
+    const ratio = seg && bbr0?.bebygget_m2 ? seg.area / bbr0.bebygget_m2 : 1;
+    if (seg && seg.conf >= 0.45 && ratio > 0.55 && ratio < 1.9) {
+      const ring = pxRingToUtm(seg.ringPx, air.bbox, S, null);
+      d.omrids_manuelt = ring; d.omrids_kilde = "Luftfoto (målt)"; d.omrids_maal = { conf: seg.conf, area: seg.area, why: seg.why };
+      return { ok: true, ring, seg, air };
+    }
+  } catch (e) { console.warn("segmentering:", e); }
+  if (!aiOk) throw new Error("Taget kunne ikke måles sikkert på luftfotoet – tegn omridset i Ejendomsmappen");
   g.strokeStyle = "#ff2a2a"; g.lineWidth = 3; g.beginPath(); g.moveTo(S / 2 - 14, S / 2); g.lineTo(S / 2 + 14, S / 2); g.moveTo(S / 2, S / 2 - 14); g.lineTo(S / 2, S / 2 + 14); g.stroke();
   const mpp = air.m_pr_px || (air.bbox[2] - air.bbox[0]) / S;
   const bbr = (d.bygninger || []).find((b) => b.bolig_m2) || d.bygninger?.[0];
