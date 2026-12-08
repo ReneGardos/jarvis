@@ -1,5 +1,10 @@
 # Changelog
 
+## Husanalysen genoptager sig selv (app v184)
+
+- "Afbrudt – prøv igen" er væk: blev sagskortet afbrudt, fordi appen opdaterede eller genindlæste, fortsætter Jarvis selv analysen (op til 3 gange).
+- Appen genindlæser ikke længere til en ny version midt i et svar eller en husanalyse – den venter, til Jarvis er færdig.
+
 ## Animationer: 30 skabeloner til korte videoer + liv i forsidekortene (app v183)
 
 - **Ny side: Animationer** (Mere → Salg og marked, eller sig "lav en animation med …"). 30 lodrette skabeloner – rute på kort, klaptavle, graf, søjleby, globus, før/efter, blåtryk, hologram, neonskilt, tæller, pengestak, kvittering, isbjerg, tjekliste, terminal m.fl.
