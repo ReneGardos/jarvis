@@ -9,6 +9,7 @@ import { BLOCK_HELP, normalizeBlocks, pageText } from "./blocks.js";
 import * as biz from "./biz-ops.js";
 import { invoicePdf, toBase64 } from "./pdf.js";
 import { LIB, WIDGET_SPEC_HELP, cleanCfg } from "./widget-lib.js";
+import { dashOwner } from "./who.js";
 import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
 import { connectCtx, describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
 
@@ -331,12 +332,12 @@ export function routineBody(a) {
 /** Normaliserer et kort til forsiden. Ren funktion. */
 export function widgetFrom(a) {
   const type = a.type || a.kind;
-  if (LIB[type]) return { id: uid(), kind: "lib", type, title: String(a.title || LIB[type].title).slice(0, 80),
+  if (LIB[type]) return { id: uid(), owner: dashOwner(), kind: "lib", type, title: String(a.title || LIB[type].title).slice(0, 80),
     cfg: cleanCfg(type, { ...a, ...(a.cfg || a.config || {}) }), createdAt: Date.now() };
   a = { ...a, kind: WIDGET_KINDS.includes(type) ? type : a.kind };
   const kind = WIDGET_KINDS.includes(a.kind) ? a.kind : "note";
   const items = (Array.isArray(a.items) ? a.items : String(a.items || "").split("\n")).map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
-  return { id: uid(), kind, title: String(a.title || "Mit kort").slice(0, 80), text: String(a.text || "").slice(0, 4000),
+  return { id: uid(), owner: dashOwner(), kind, title: String(a.title || "Mit kort").slice(0, 80), text: String(a.text || "").slice(0, 4000),
     items: kind === "checklist" ? items.map((t) => ({ t: t.slice(0, 200), done: false })) : items.map((t) => t.slice(0, 300)),
     filter: String(a.filter || "").slice(0, 60), value: String(a.value ?? "").slice(0, 40), label: String(a.label || "").slice(0, 80),
     createdAt: Date.now() };

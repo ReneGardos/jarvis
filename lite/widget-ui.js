@@ -2,7 +2,9 @@
 // og "Beskriv dit kort" – hvor Jarvis selv designer et kort ud fra din beskrivelse.
 import { $$, esc, generate, save, state, toast, uid } from "./core.js";
 import { md } from "./md.js";
-import { CATS, CITY_CHIPS, LIB, TZ_NAME, WIDGET_SPEC_HELP, agentSuccess, cleanCfg, dateChips, normPlace, parseIntent, placeFromCoords, placeName, placeSearch, priceArea, repoSearch, suggestFor, teaser, tzSearch, TOPIC_IDEAS, profileTopics } from "./widget-lib.js";
+import { myWidgets } from "./who.js";
+import { icon } from "./dash-pro.js";
+import { CATS, catCounts, catalogGroups, CITY_CHIPS, LIB, TZ_NAME, WIDGET_SPEC_HELP, agentSuccess, cleanCfg, dateChips, normPlace, parseIntent, placeFromCoords, placeName, placeSearch, priceArea, repoSearch, suggestFor, teaser, tzSearch, TOPIC_IDEAS, profileTopics } from "./widget-lib.js";
 import { api as srvApi, devices as srvDevices, isConnected, mail as srvMail } from "./account.js";
 import { overview as bizOverview } from "./biz-ops.js";
 import { WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
@@ -133,7 +135,7 @@ export async function refreshWidget(w, el, force = false) {
   return p;
 }
 
-const customs = () => state.settings.customWidgets || [];
+const customs = () => myWidgets(state.settings.customWidgets);
 let timer = null, goFn = null;
 
 /** Kaldes efter forsiden er tegnet: henter data til kortene, kobler knapper og starter løbende opdatering. */
@@ -506,7 +508,7 @@ export async function quickAdd(type, cfg = {}, title, go, opts = {}) {
   setTimeout(() => document.querySelector(`[data-w="cw:${CSS.escape(w.id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
   snack(`“${w.title}” er lagt på forsiden`, [
     ...(LIB[type].fields?.length ? [["Tilpas", () => openConfig(w, () => go?.("home"))]] : []),
-    ["Fortryd", () => { state.settings.customWidgets = customs().filter((x) => x.id !== w.id); dropCache(w.id); save("settings"); go?.("home"); }],
+    ["Fortryd", () => { state.settings.customWidgets = (state.settings.customWidgets || []).filter((x) => x.id !== w.id); dropCache(w.id); save("settings"); go?.("home"); }],
   ]);
   return w;
 }
@@ -534,7 +536,7 @@ export async function buildMyDashboard(go) {
   state.settings.wlStarted = true; save("settings");
   go?.("home");
   snack(added.length ? `${added.length} kort er lagt på forsiden` : "Du har allerede de foreslåede kort", added.length ? [["Fortryd", () => {
-    const ids = new Set(added.map((w) => w.id)); state.settings.customWidgets = customs().filter((w) => !ids.has(w.id)); save("settings"); go?.("home");
+    const ids = new Set(added.map((w) => w.id)); state.settings.customWidgets = (state.settings.customWidgets || []).filter((w) => !ids.has(w.id)); save("settings"); go?.("home");
   }]] : []);
   return added;
 }
@@ -543,31 +545,101 @@ export async function buildMyDashboard(go) {
 const SIMPLE = { note: ["Note", "Tekst med overskrifter og punkter."], checklist: ["Tjekliste", "Punkter du kan krydse af."], links: ["Genveje", "Knapper til sider i Jarvis eller hjemmesider."],
   tasks: ["Opgavefilter", "Åbne opgaver der indeholder et ord."], stat: ["Nøgletal", "Et tal med en forklaring."] };
 
-export function openCatalog(go) {
-  let cat = "all", q = "";
-  const m = sheet(`<div class="wl-sheet-head"><b>Tilføj kort</b><button class="x" data-close type="button" aria-label="Luk">×</button></div>
-    <div class="wl-smart">
-      <input class="wl-search" id="wlSearch" type="search" enterkeyhint="go" autocomplete="off" aria-label="Hvad vil du se på forsiden?"
-        placeholder="Hvad vil du se? Fx vejret i Aarhus, elpris, dage til jul, nyt om byggeri…"/>
-      <button type="button" class="btn sm wl-build" data-buildall title="Jarvis vælger og udfylder kort til dig">✨ Byg min forside</button>
+/** Menuen til forsiden. To faner:
+ *  · "På forsiden" – alle dine kort med ikon, tænd/sluk, flyt op/ned, redigér og slet (kræver opts.manage fra dashboard.js)
+ *  · "Tilføj" – kortbiblioteket med søgning, forslag med live-tal, ikoner og grupper. */
+export function openCatalog(go, opts = {}) {
+  const manage = opts.manage;
+  let cat = "all", q = "", tab = manage && opts.tab === "mine" ? "mine" : "add";
+  const m = sheet(`<div class="wl-grab" aria-hidden="true"></div>
+    <div class="wl-sheet-head"><div class="wl-tabs" role="tablist">
+      ${manage ? `<button type="button" role="tab" data-tab="mine">På forsiden <em id="wlMineN"></em></button>` : ""}
+      <button type="button" role="tab" data-tab="add">${manage ? "Tilføj nyt" : "Tilføj kort"}</button></div>
+      <button class="x" data-close type="button" aria-label="Luk">×</button></div>
+    <div class="wl-top" id="wlTop">
+      <div class="wl-smart">
+        <label class="wl-search-wrap">${icon("search", "ic wl-search-ic")}
+        <input class="wl-search" id="wlSearch" type="search" enterkeyhint="go" autocomplete="off" aria-label="Hvad vil du se på forsiden?"
+          placeholder="Søg eller skriv hvad du vil se – fx vejret i Aarhus"/></label>
+        <button type="button" class="btn sm wl-build" data-buildall title="Jarvis vælger og udfylder kort til dig">✨ Byg min forside</button>
+      </div>
+      <div id="wlBest" class="wl-best" hidden></div>
+      <div class="muted wl-ai-out" id="wlDesignOut"></div>
+      <div class="wl-cats" role="tablist" id="wlCats"></div>
     </div>
-    <div id="wlBest" class="wl-best" hidden></div>
-    <div class="muted wl-ai-out" id="wlDesignOut"></div>
-    <div class="segment wl-cats" role="tablist">${[["all", "Alle"], ...Object.entries(CATS)].map(([k, v]) => `<button type="button" data-cat="${k}" class="${k === "all" ? "on" : ""}">${esc(v)}</button>`).join("")}</div>
-    <div class="wl-gallery" id="wlGallery"></div>`, "Tilføj kort");
+    <div class="wl-gallery" id="wlGallery"></div>`, "Forsiden");
   m.querySelector("[data-close]").onclick = () => m.remove();
-  const gal = m.querySelector("#wlGallery");
+  const gal = m.querySelector("#wlGallery"), sh = m.querySelector(".wl-sheet");
+  const all = () => [...Object.entries(LIB).map(([k, s]) => ({ k, t: s.title, d: s.desc, c: s.cat })),
+    ...Object.entries(SIMPLE).map(([k, [t, d]]) => ({ k, t, d, c: "custom", simple: true }))];
+  const onTypes = () => customs().map((w) => (w.kind === "lib" ? w.type : w.kind));
+  const setTab = (t) => {
+    tab = t; sh.classList.toggle("is-mine", t === "mine");
+    m.querySelectorAll("[data-tab]").forEach((b) => { b.classList.toggle("on", b.dataset.tab === t); b.setAttribute("aria-selected", b.dataset.tab === t); });
+    t === "mine" ? drawMine() : draw();
+  };
+  m.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+
+  // ---- Fanen "På forsiden" ----
+  function drawMine() {
+    sh.classList.remove("is-config");
+    const rows = manage.items(), on = rows.filter((r) => r.shown).length;
+    m.querySelector("#wlMineN").textContent = `${on}/${rows.length}`;
+    gal.dataset.view = "mine";
+    gal.innerHTML = `<p class="wl-hint">Slå kort til og fra. På forsiden kan du også holde fingeren på et kort for at flytte det.</p>
+      <div class="wl-mine-list">${rows.map((r, i) => `<div class="wl-mine-row ${r.shown ? "" : "is-off"}" data-key="${esc(r.key)}">
+        <span class="wl-ic">${icon(r.icon || r.key)}</span>
+        <div class="wl-mine-txt"><b>${esc(r.title)}</b><span>${esc(r.sub)}</span></div>
+        <div class="wl-mine-act">
+          <button type="button" class="wl-mini" data-mv="-1" ${i === 0 ? "disabled" : ""} aria-label="Flyt op">↑</button>
+          <button type="button" class="wl-mini" data-mv="1" ${i === rows.length - 1 ? "disabled" : ""} aria-label="Flyt ned">↓</button>
+          ${r.custom ? `<button type="button" class="wl-mini" data-ed aria-label="Redigér">${icon("edit")}</button><button type="button" class="wl-mini danger" data-del aria-label="Slet">×</button>` : ""}
+          <label class="wl-switch" title="${r.shown ? "Vises" : "Skjult"}"><input type="checkbox" data-sw ${r.shown ? "checked" : ""} aria-label="Vis ${esc(r.title)}"/><span></span></label>
+        </div></div>`).join("")}</div>
+      <button type="button" class="wl-add-row" data-goadd>${icon("plus")}<b>Tilføj nyt kort</b><span>${Object.keys(LIB).length + Object.keys(SIMPLE).length} typer – vejr, nyheder, grafer, mål…</span></button>
+      <div class="wl-mine-foot">
+        <button type="button" class="btn sm" data-m="edit">Redigér forsiden</button>
+        <div class="segment"><button type="button" data-mode="grid" class="${manage.mode() === "grid" ? "on" : ""}">Symmetrisk</button><button type="button" data-mode="free" class="${manage.mode() === "free" ? "on" : ""}">Fri</button></div>
+        <button type="button" class="btn ghost sm" data-m="fold">Fold alle</button>
+        <button type="button" class="btn ghost sm" data-m="unfold">Fold ud</button>
+        <button type="button" class="btn ghost sm" data-m="reset">Nulstil</button></div>`;
+    gal.querySelectorAll(".wl-mine-row").forEach((row) => {
+      const key = row.dataset.key;
+      row.querySelector("[data-sw]").onchange = (e) => { manage.toggle(key, e.target.checked); drawMine(); };
+      row.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => { manage.move(key, +b.dataset.mv); drawMine(); gal.querySelector(`[data-key="${CSS.escape(key)}"] [data-mv="${b.dataset.mv}"]`)?.focus(); }));
+      row.querySelector("[data-ed]")?.addEventListener("click", () => { m.remove(); manage.edit(key); });
+      row.querySelector("[data-del]")?.addEventListener("click", () => { manage.remove(key); drawMine(); });
+    });
+    gal.querySelector("[data-goadd]").onclick = () => setTab("add");
+    gal.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { m.remove(); manage.setMode(b.dataset.mode); }));
+    gal.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => {
+      const a = b.dataset.m;
+      if (a === "reset" && !confirm("Nulstil forsiden på denne skærm?")) return;
+      if (a === "edit") { m.remove(); return manage.editDash(); }
+      manage[a](); drawMine();
+    }));
+  }
+
+  // ---- Fanen "Tilføj" ----
+  const drawCats = () => {
+    const n = catCounts(all());
+    m.querySelector("#wlCats").innerHTML = [["all", "Alle"], ...Object.entries(CATS)].map(([k, v]) => `<button type="button" data-cat="${k}" class="chip ${k === cat ? "on" : ""}">${esc(v)} <em>${n[k] || 0}</em></button>`).join("");
+    m.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => { cat = b.dataset.cat; drawCats(); draw(); }));
+  };
   const draw = () => {
-    m.querySelector(".wl-sheet").classList.remove("is-config");
-    const items = [...Object.entries(LIB).map(([k, s]) => ({ k, t: s.title, d: s.desc, c: s.cat })),
-      ...Object.entries(SIMPLE).map(([k, [t, d]]) => ({ k, t, d, c: "custom", simple: true }))]
-      .filter((x) => (cat === "all" || x.c === cat) && (!q || (x.t + " " + x.d).toLowerCase().includes(q)));
+    sh.classList.remove("is-config");
+    const groups = catalogGroups(all(), { cat, q, onTypes: onTypes() });
     const sugg = cat === "all" && !q ? suggestFor(state, { connected: isConnected(), existing: customs().filter((w) => w.kind === "lib").map((w) => w.type) }) : [];
     gal.dataset.view = "list";
+    const item = (x) => `<button type="button" class="wl-item" data-pick="${x.k}" data-simple="${x.simple ? 1 : ""}">
+      <span class="wl-ic">${icon(x.k)}</span>
+      <span class="wl-item-txt"><b>${esc(x.t)}${x.on ? ` <em class="wl-on">✓ På forsiden</em>` : ""}</b><span>${esc(x.d)}</span></span>
+      ${!x.simple && LIB[x.k].fields?.length ? `<span class="wl-item-more" data-more="${x.k}" role="button" tabindex="0" title="Vælg indstillinger først" aria-label="Tilpas ${esc(x.t)} først">${icon("edit")}</span>` : ""}
+      <i class="wl-item-add" aria-hidden="true">+</i></button>`;
     gal.innerHTML = (sugg.length ? `<div class="wl-sugg"><span class="wl-preview-label">Forslag til dig · ét tryk lægger det på</span><div class="wl-sugg-row">${sugg.map((x, i) => `<button type="button" class="wl-sugg-item" data-sugg="${i}">
-      <b>${esc(LIB[x.type].title)}</b><span data-teaser="${i}">${esc(x.why)}</span><i>+</i></button>`).join("")}</div></div>` : "") + items.map((x) => `<button type="button" class="wl-item" data-pick="${x.k}" data-simple="${x.simple ? 1 : ""}">
-      <span class="wl-item-cat">${esc(CATS[x.c])}</span><b>${esc(x.t)}</b><span>${esc(x.d)}</span>
-      ${!x.simple && LIB[x.k].fields?.length ? `<span class="wl-item-more" data-more="${x.k}" role="button" tabindex="0">Tilpas først</span>` : ""}<i class="wl-item-add" aria-hidden="true">+</i></button>`).join("") || (q ? "" : `<p class="muted">Ingen kort i denne kategori.</p>`);
+      <span class="wl-ic">${icon(x.type)}</span><b>${esc(LIB[x.type].title)}</b><span data-teaser="${i}">${esc(x.why)}</span><i>+</i></button>`).join("")}</div></div>` : "")
+      + groups.map((g) => `<section class="wl-group"><h3 class="wl-preview-label">${esc(g.title)}</h3><div class="wl-group-items">${g.items.map(item).join("")}</div></section>`).join("")
+      + (!groups.length && q ? `<p class="muted wl-none">Intet færdigt kort hedder sådan – tryk “✨ Byg” ovenfor, så laver Jarvis det.</p>` : "");
     gal.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = (e) => {
       if (e.target.closest("[data-more]")) return pickLib(b.dataset.pick);
       if (b.dataset.simple) return pickSimple(b.dataset.pick);
@@ -579,7 +651,7 @@ export function openCatalog(go) {
     gal.querySelectorAll("[data-sugg]").forEach((b) => (b.onclick = () => { const x = sugg[+b.dataset.sugg]; m.remove(); quickAdd(x.type, x.cfg, undefined, go); }));
     sugg.forEach((x, i) => liveTeaser(x, gal.querySelector(`[data-teaser="${i}"]`)));
   };
-  m.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => { cat = b.dataset.cat; m.querySelectorAll("[data-cat]").forEach((x) => x.classList.toggle("on", x === b)); draw(); }));
+  drawCats();
   const best = m.querySelector("#wlBest");
   let bestItems = [];
   const showBest = () => {
@@ -593,10 +665,11 @@ export function openCatalog(go) {
     best.querySelectorAll("[data-best]").forEach((b) => (b.onclick = () => (b.dataset.best === "ai" ? design() : useBest(+b.dataset.best))));
   };
   const useBest = (i) => { const x = bestItems[i]; if (!x) return; m.remove(); quickAdd(x.type, x.cfg, x.title, go); };
-  m.querySelector("#wlSearch").oninput = (e) => { q = e.target.value.toLowerCase().trim(); showBest(); draw(); };
+  m.querySelector("#wlSearch").oninput = (e) => { q = e.target.value.toLowerCase().trim(); if (tab !== "add") setTab("add"); showBest(); draw(); };
   m.querySelector("#wlSearch").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); bestItems.length ? useBest(0) : design(); } };
   m.querySelector("[data-buildall]").onclick = async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(go); m.remove(); };
-  setTimeout(() => m.querySelector("#wlSearch")?.focus(), 50);
+  // Fokus i søgefeltet kun på computer – på telefonen ville tastaturet dække menuen.
+  if (tab === "add" && matchMedia("(hover: hover) and (pointer: fine)").matches) setTimeout(() => m.querySelector("#wlSearch")?.focus(), 50);
   const finish = (w) => { addWidget(w); m.remove(); toast(`“${w.title}” er lagt på forsiden`); go("home"); };
 
   function pickLib(type, preset = {}) {
@@ -648,7 +721,7 @@ export function openCatalog(go) {
     }
     catch (e) { out.innerHTML = `<span class="warnbox">${esc(e.message)}</span>`; }
   };
-  draw();
+  setTab(tab);
 }
 
 
