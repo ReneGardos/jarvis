@@ -65,3 +65,25 @@ test("chatten får de nye værktøjer ved de rigtige ord", () => {
   for (const t of ["hvad venter på mig", "skriv min annonce om", "undersøg annoncerne fra konkurrenten Hansen", "hvor mange tilbud blev til ordrer"]) { assert.ok(needsActions(t), t); assert.match(controlHelpFor(t), /"tool":"waiting"/, t); }
   assert.doesNotMatch(controlHelpFor("del en boligannonce"), /ads_research/);
 });
+
+test("forsidekort: venter, leads, tilbud, papirkonto og kursalarmer tegnes ud fra enhedens egne data", async () => {
+  const { LIB, CATS, parseIntent, suggestFor } = await import("../widget-lib.js");
+  const { newPaper, paperTrade } = await import("../trader.js");
+  assert.equal(CATS.salg, "Salg og marked");
+  const st = { business: { customers: [{ id: "k1", navn: "Hansen" }], quotes: [q({ nr: 1, status: "accepteret" }), q({ nr: 2, status: "afvist" }), q({ nr: 4, dato: "2026-11-20" })], invoices: [] },
+    settings: { leads: { list: [{ navn: "A", status: "udkast", score: 8, udkast: { subject: "Hej" } }, { navn: "B", status: "sendt", sendt: "2026-11-30" }] },
+      trader: { paper: paperTrade(newPaper(1000), { key: "n", navn: "Novo", side: "koeb", antal: 5, kurs: 100 }).acc, last: { n: 120 }, lastAt: "2026-12-07T10:00:00Z", watch: ["novo"], alerts: [{ key: "n", navn: "Novo", retning: "over", graense: 110, ramt: "2026-12-07" }] } } };
+  const ctx = { state: st, now: NOW }, draw = (t, c = {}) => LIB[t].render(LIB[t].load(c, ctx), c);
+  for (const t of ["venter", "leadpipe", "tilbudkonv", "papirkonto", "kursalarmer"]) { assert.equal(LIB[t].cat, "salg", t); assert.equal(LIB[t].local, true, t); }
+  const v = draw("venter", { max: 5 });
+  assert.match(v, /<b>4<\/b>/); assert.match(v, /Udkast til A er klar/); assert.match(v, /data-wask="Hvad venter på mig"/);
+  assert.match(draw("leadpipe"), /Følg op: B/); assert.match(draw("tilbudkonv"), /<b>50 %<\/b>/); assert.match(draw("tilbudkonv"), /Følg op: tilbud 4 · Hansen/);
+  const p = draw("papirkonto"); assert.match(p, /<b>1\.100<\/b>/); assert.match(p, /\+10,0 %/); assert.match(p, /Legepenge/);
+  assert.match(draw("kursalarmer"), /Novo over 110,00/); assert.match(draw("kursalarmer"), /ramt 2026-12-07/);
+  // tomme data giver en venlig besked – ingen fejl og ingen opdigtede tal
+  const tom = { state: { business: {}, settings: {} }, now: NOW };
+  for (const t of ["venter", "leadpipe", "tilbudkonv", "papirkonto", "kursalarmer"]) assert.equal(typeof LIB[t].render(LIB[t].load({}, tom), {}), "string", t);
+  assert.match(LIB.leadpipe.render(LIB.leadpipe.load({}, tom), {}), /Ingen leads endnu/);
+  assert.ok(parseIntent("vis mine leads og hvad der venter på mig").some((w) => w.type === "leadpipe"));
+  assert.ok(suggestFor(st, {}).some((x) => x.type === "venter"));
+});

@@ -1,5 +1,11 @@
 # Changelog
 
+## Salg og marked i Værktøjer + fem nye forsidekort (app v174)
+
+- **Værktøjer-menuen:** ny kategori "Salg og marked" med Venter på dig, Find kunder, Mine leads, Konkurrentens annoncer, Skriv annonce om, Tilbud → ordre, Trader: scan, Tidsmaskine, Papirkonto og Kursalarmer.
+- **Forsidekort** (Tilføj kort → Salg og marked): Venter på dig, Leads, Tilbud → ordre, Papirkonto og Kursalarmer. Kortene bruger kun data på enheden og har en knap, der åbner emnet i chatten.
+- Papirkontoen husker de seneste kurser, så kortet kan vise værdi og afkast uden at hente noget.
+
 ## Adresseforslag mens du skriver (app v173)
 
 - Ejendomsmappen, boligkortet, købscasen og firmaets adresse foreslår nu adresser, mens du skriver (Danmarks Adresseregister, med OpenStreetMap som reserve). Pil op/ned og Enter virker; vælger du en hel adresse i Ejendomsmappen, hentes alt med det samme.
