@@ -1,5 +1,12 @@
 # Changelog
 
+## Hold inde virker overalt på kortet – og det mærkes (app v196)
+
+- **Hold inde overalt:** Før virkede "hold inde" kun på kortets kant og tomme steder. På telefonen består kortene mest af knapper og rækker, og der skete intet. Nu kan du holde hvor som helst på kortet. Kun tekstfelter er undtaget. Knappen under fingeren trykkes ikke, når du holder.
+- **Du kan se det ske:** Efter 0,1 sek. trykkes kortet blødt ned og lyser op, og en ring fyldes op under fingeren. Efter 0,42 sek. løftes kortet, og iPhone-appen giver et lille bank i hånden (haptik).
+- **Dynamisk træk:** Det løftede kort bliver lidt større og vipper en anelse. Pladsen, hvor det lander, pulserer, og de andre kort glider blødt på plads i stedet for at hoppe.
+- **iPhone-appen:** Link-forhåndsvisning ved hold inde er slået fra. Haptik er tilføjet som ny native-kommando `haptic`. Det kræver, at iOS-appen bygges og installeres igen, men resten virker uden.
+
 ## Tale 7.3: Jarvis hører hele sætningen (app v195)
 
 - **Fejlen:** før lyden blev sendt til talegenkendelsen, blev "stilhed" skåret af – men stilhed var målt som "under 8 % af det højeste punkt". Var ét ord (eller et smæld mod telefonen) meget højere end resten, blev resten af sætningen skåret væk. Talegenkendelsen fik en stump på 1–2 sekunder og gættede sig til resten. Fejlrapporterne fra telefonen viste netop det: 5 sek. optaget, 2 sek. sendt, 58 tegn skrevet.
