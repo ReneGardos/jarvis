@@ -1,5 +1,38 @@
 # Changelog
 
+## Tryk på et kort → dets side; fjern kort med ét tryk (app v187)
+
+- **Tryk på et kort for at åbne det.** Har kortet sin egen side, kommer du dertil (Fakturaer → Firma, Indbakke → Mail, Agenter → Agenter …). Har kortet ingen side, laver Jarvis selv en **kortside** med:
+  - kortet i stort format, hentet på ny
+  - knapperne Redigér, ✨ Spørg Jarvis om det og Slet
+  - størrelsen på forsiden (halv/hel bredde eller kolonner)
+  - fakta om kortet (type, by/område, kilde, hvornår det blev hentet)
+  - lignende kort, der lægges på med ét tryk
+  Tilbage-knappen, telefonens tilbage-greb og Esc lukker siden. Under ⋯ kan du vælge "⤢ Vis stort" for at få kortsiden på alle kort.
+- **Fjern med ét tryk:** Hold fingeren på et kort, så viser alle kort et rødt − i hjørnet som på iPhone. Tryk på det, så glider kortet væk, og "Fortryd" står klar.
+- **Hurtig redigering:** Mens du redigerer, står "+ Tilføj" og "✓ Færdig" lige over menulinjen nederst, hvor tommelfingeren kan nå dem.
+- Ny fil `card-page.js`. 2 nye tests.
+
+## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v187)
+
+- **Én menu til forsiden:** ▦ i topbjælken og "+ Tilføj kort" åbner nu den samme menu med to faner.
+- **På forsiden:** Alle dine kort med ikon og en tænd/sluk-knap. Du kan flytte dem op og ned med ↑↓, og dine egne kort kan redigeres og slettes (med Fortryd). Tælleren viser fx 8/9 kort vist. I bunden finder du Redigér forsiden, Symmetrisk/Fri, Fold og Nulstil.
+- **Tilføj nyt:** Ikon på alle kort, og kortene er grupperet under overskrifter (Fra nettet, Dine projekter …). Kategorierne har tal (fx "Fra nettet 9"), og kort, du allerede har, er mærket "✓ På forsiden". Søgningen tåler store bogstaver og flere ord og finder også på kategori. "Tilpas først" er blevet en lille ✎.
+- **Forslag med live-tal** står i en vandret række på telefonen, som du kan stryge igennem.
+- **På telefonen:** Menuen er et bundark, der fylder skærmen og har et greb øverst. Søgefeltet og kategorierne står fast, mens listen ruller. Tastaturet springer ikke op af sig selv.
+- 2 nye tests.
+
+## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v187)
+
+- **Hold og træk i ét greb:** Hold fingeren (eller musen) på et kort i ½ sekund, så løftes det, og du trækker det direkte hen, hvor det skal stå – uden først at trykke Tilpas. Slipper du, står forsiden i redigering med ✓ Færdig.
+- **Fylder skærmen:** Kortene pakkes tæt som murværk (hvert kort fylder præcis sin egen højde), så der ikke er store huller mellem kortene.
+- **Størrelse med håndtaget i hjørnet:** I redigering trækker du i kortets hjørne: vandret = bredde (1–3 kolonner, på telefon halv/hel), lodret = Lav/Normal/Høj. En lille mærkat viser størrelsen, mens du trækker.
+- **Højde i ⋯-menuen:** Lav (kortet ruller indeni), Normal eller Høj (større grafer).
+- **Halv bredde på telefonen:** To små kort kan stå side om side (fx vejr og ur). Kort er i fuld bredde som standard.
+- **Én forside pr. bruger:** Layout og egne kort følger den, der er logget ind. Nye brugere starter med standardforsiden; René beholder sin forside fra før. Slet og Fortryd rører kun ens egne kort. Nye kort lægges øverst – også for en ny bruger.
+- Ny fil `who.js`. 3 nye tests.
+## Egen AI-server i skyen – uden Terminal (app v187)
+## Hologram: tilbage til det skarpe, mørke look (app v187)
 ## Jarvis træner sig selv i at måle huse (app v186)
 
 - **Krydstjek:** BBR, kortets omrids, luftfoto-målingen, salgsopstillingen og dit eget omrids sættes op mod hinanden (bebygget areal, boligareal, værelser, etager, byggeår). Kilden der stikker ud markeres – på sagskortet og i Ejendomsmappen.
@@ -36,13 +69,13 @@
 - Adressen genkendes nu også med små bogstaver, uden komma og med ord foran: "lav plantegning af danmarksgade 31 ikast", "Tegn huset på Danmarksgade 31, 7430 Ikast".
 - Nyt værktøj `house_draw`: når AI'en bliver bedt om plantegning, 3D, snit eller kloak for et eksisterende hus, starter den sagskortet, der selv finder husets form og plantegning. Den beder aldrig om mål fra Google Earth.
 
-## Jarvis finder selv huset (app v180)
+## Jarvis finder selv huset (app v187)
 
 - Serveren vælger nu huset blandt kortets bygninger ud fra BBR's areal, boligtype og om adressepunktet ligger i bygningen – ikke bare den nærmeste (adressepunktet kan ligge ude ved vejen).
 - Appen måler altid taget på luftfotoet fra både adressepunktet og kortets bygning og sammenligner med BBR. Passer kortets omrids ikke, bruges målingen fra luftfotoet automatisk – med en kort begrundelse ("kortets bygning var ikke huset").
 - Ingen tryk nødvendige: sagskortet og Ejendomsmappen viser, hvad Jarvis valgte og hvorfor.
 
-## 📏 Mål huset på luftfotoet – som i Google Earth (app v179)
+## 📏 Mål huset på luftfotoet – som i Google Earth (app v187)
 
 - Nyt måleværktøj i Ejendomsmappen: skarpt luftfoto (ca. 6,5 cm pr. pixel) i fuld skærm, zoom med ＋/− eller to fingre, tryk på hjørnerne – længden af hver side vises i meter, plus areal, omkreds og længde × bredde (og sammenligning med BBR).
 - Vinkler rettes til 90° (kan slås fra), hjørner kan trækkes på plads, fortryd/ryd, og "📐 Find taget" måler taget automatisk ud fra ét tryk.
