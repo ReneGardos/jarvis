@@ -59,11 +59,12 @@ export const MORE_ACTIONS = {
   hub_agenda: { label: "Kalender (alle konti)", auto: true, server: true },
   connect_read: { label: "Hent fra forbindelse", auto: true, server: true },
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
+  intel_research: { label: "Intelligence-research", auto: true, server: true },
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning" };
+  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", intel: "Intelligence Center" };
 
 export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
 Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
@@ -76,6 +77,7 @@ Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"to
 {"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
 Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
+Research: {"tool":"intel_research","q":"spørgsmålet","dybde":"quick|standard|deep","kategorier":["web","knowledge","archive","academic","osint","github"]} (valgfri; udelad = Jarvis vælger) – grundig research med kildekontrol på tværs af web, Wikipedia/Wikidata, forskning (OpenAlex, PubMed, arXiv …), arkiver (Wayback), OSINT (NVD, CISA, GDELT, CVR) og GitHub. Brug den til research, sammenligninger, "undersøg …", fakta der skal kunne tjekkes. Citér kun kildernes [n], og kald "Ubekræftet" aldrig fakta. "darkweb" kun hvis brugeren udtrykkeligt beder om Tor/onion
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
 Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)"} (mine juridiske sager og frister). Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
@@ -95,7 +97,7 @@ export const MORE_GROUPS = [
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
   [/doc_create|doc_list/, "dok"], [/improve_method|lesson_save/, "laering"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
-  [/hub_inbox|hub_agenda/, "hub"],
+  [/hub_inbox|hub_agenda/, "hub"], [/intel_research/, "intel"],
   [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"],
 ];
 export const MORE_WORDS = {
@@ -117,6 +119,7 @@ export const MORE_WORDS = {
   job: /(?<![\p{L}\p{N}])(job|stilling|ansøg|ansog|cv(?![\p{L}])|arbejdsmarked|jobmarked|ledige|karriere|uopfordret|praktikplads|elevplads|legat|fondsansøg|arbejdsgiver|rekrutter|headhunt|ansættelse|fuldtid|deltid|studiejob)/iu,
   jura: /\blov\b|loven|lovlig|ulovlig|lovgivning|paragraf|§|\bret til\b|rettighed|\bjura|juridisk|jurist|advokat|klage|\banke|indsigelse|\bfrist|bøde|p-?afgift|parkeringsafgift|udlejer|lejer\b|depositum|husleje|opsig|fyret|afsked|bortvis|kontrakt|aftalen|vilkår|underskriv|inkasso|rykker|gæld|retten\b|retssag|\bdom\b|\bsag\b|sagen|politi|anmeld|erstatning|reklamation|fortryd|garanti|gdpr|persondata|indsigt|skattestyrelsen|ankestyrelsen|afgørelse|kommunen|skilsmisse|samvær|arv|testamente|påkrav|nævn/i,
   tjek: /svindel|svindl|scam|snyd|phishing|\bfup|falsk|mistænkelig|ægte\b|troværdig|seriøs|cvr|anmeldelser|trustpilot|håndværker|webshop|ukendt nummer|ringede|link i|mitid|pakke/i,
+  intel: /research|undersøg|efterforsk|investig|kilde|kilder|studie|forskning|videnskab|artikel|paper|arkiv|wayback|historik|osint|cve|sårbarhed|github|framework|open.?source|sammenlign|fakta|tjek om|er det sandt|dark ?web|onion|tor\b/i,
 };
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
@@ -145,6 +148,7 @@ export function describeMore(a) {
     case "approval_decide": return `#${a.id} → ${/^(ja|yes|godkend)/i.test(a.svar) ? "godkend" : "afvis"}`;
     case "routine_toggle": return `${a.navn} → ${a.til === false || a.til === "false" ? "fra" : "til"}`;
     case "mail_read": return a.uid || "";
+    case "intel_research": return `${String(a.q || a.query || "").slice(0, 120)}${a.dybde ? ` (${a.dybde})` : ""}`;
     case "bill_add": return [a.kreditor, a.beloeb ? kr(a.beloeb) : "", a.forfald].filter(Boolean).join(" · ") || String(a.tekst || "").slice(0, 60);
     case "bill_paid": return a.kreditor || a.id || "";
     case "eboks_check": return a.q || `seneste ${a.dage || 14} dage`;
@@ -291,6 +295,10 @@ export async function runMore(a, deps) {
       save("settings"); L.applyLook(state.settings);
       const l = L.lookOf(state.settings);
       return { ok: true, text: `Udseende: ${L.THEMES[l.theme].name}, ${L.MOTIONS[l.motion].toLowerCase()} bevægelse` };
+    }
+    case "intel_research": {
+      const I = await import("./intel.js");
+      return I.runIntel(a, api);
     }
     case "github_scout": {
       const r = await api.get("/api/scout" + (a.emner ? `?topics=${encodeURIComponent(a.emner)}` : ""));

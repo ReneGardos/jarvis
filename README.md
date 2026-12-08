@@ -43,6 +43,7 @@ Din egen AI-assistent, som du ejer og kontrollerer. Den kører lokalt med open s
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Opbygning, dataflow, modelvalg, hukommelse, udvidelse |
 | [docs/API.md](docs/API.md) | Alle endpoints, SSE-hændelser, risikoniveauer |
 | [docs/SECURITY.md](docs/SECURITY.md) | Sikkerhedsmodel og anbefalinger |
+| [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md) | Intelligence Engine: kilder, research-agent, kildekontrol, vidensbase |
 | [docs/STATUS.md](docs/STATUS.md) | Hvad er testet, og næste skridt |
 
 ```
