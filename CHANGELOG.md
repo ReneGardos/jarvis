@@ -1,5 +1,11 @@
 # Changelog
 
+## Sagskortet bliver altid færdigt (app v188)
+
+- Huset tegnes og kortet er færdigt, så snart adresse, BBR og luftfoto-målingen er klar. Salgsopstilling, plantegning og arkiv hentes bagefter i baggrunden og forbedrer tegningen (kortet viser "⏳ … huset er allerede tegnet").
+- Tidsgrænser på hvert trin (server 60 s, måling 30 s, plantegning 90 s) – et langsomt trin springes over i stedet for at hænge.
+- Højst 8 annoncebilleder gennemgås for en plantegning.
+
 ## Tryk på et kort → dets side; fjern kort med ét tryk (app v187)
 
 - **Tryk på et kort for at åbne det.** Har kortet sin egen side, kommer du dertil (Fakturaer → Firma, Indbakke → Mail, Agenter → Agenter …). Har kortet ingen side, laver Jarvis selv en **kortside** med:
