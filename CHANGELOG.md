@@ -1,5 +1,11 @@
 # Changelog
 
+## Taget og bygningerne måles på luftfotoet (app v175)
+
+- **Rygningens retning måles** for hver bygningsdel ud fra luftfotoet – lysforskellen mellem tagfladerne, springet ved kippen og retningen af tagstensrækkerne. Tagform (saddel, valm, fladt) og sikkerhed vises; rygningen tegnes som en gul linje på luftfotoet, og "↻ Vend" retter den, hvis den er forkert.
+- **Bygningerne på grunden måles og bestemmes:** areal, længde × bredde, afstand til huset, om de er bygget sammen med huset, og BBR/OpenStreetMap. Typen (del af huset, garage, carport, udhus/skur, drivhus, anneks, overdækning, nabo) kan rettes med ét tryk – "Del af huset" lægges sammen med husets omrids i Tegning.
+- Byggesagen i chatten måler automatisk og viser tag og bygninger på sagskortet.
+
 ## Salg og marked i Værktøjer + fem nye forsidekort (app v174)
 
 - **Værktøjer-menuen:** ny kategori "Salg og marked" med Venter på dig, Find kunder, Mine leads, Konkurrentens annoncer, Skriv annonce om, Tilbud → ordre, Trader: scan, Tidsmaskine, Papirkonto og Kursalarmer.
