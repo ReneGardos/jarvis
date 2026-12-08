@@ -26,7 +26,7 @@ export async function cvr(query) {
   return {
     navn: d.name, cvr: d.vat, adresse: [d.address, d.zipcode && `${d.zipcode} ${d.city}`].filter(Boolean).join(", "),
     branche: d.industrydesc, form: d.companydesc, ansatte: d.employees, status: d.companycode ? "aktiv" : d.enddate ? "ophørt" : "",
-    telefon: d.phone, email: d.email, startdato: d.startdate, url: `https://datacvr.virk.dk/enhed/virksomhed/${d.vat}`,
+    telefon: d.phone, email: d.email, startdato: d.startdate, reklamebeskyttet: !!d.protected, url: `https://datacvr.virk.dk/enhed/virksomhed/${d.vat}`,
   };
 }
 

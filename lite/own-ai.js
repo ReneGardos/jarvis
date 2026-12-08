@@ -127,6 +127,28 @@ export async function ownGenerate(cfg, messages, { onToken, onThink, onMeta, tem
   return out.text.trim();
 }
 
+// ---------------- Tæller: hvad har din egen server klaret? ----------------
+const LS_STATS = "jarvis_own_ai_stats";
+/** Læs tælleren: { svar, tegn_ind, tegn_ud, reddet, siden }. */
+export function localStats(store = globalThis.localStorage) {
+  let s = {};
+  try { s = JSON.parse(store?.getItem(LS_STATS) || "{}") || {}; } catch { s = {}; }
+  const svar = +s.svar || 0, ind = +s.tegn_ind || 0, ud = +s.tegn_ud || 0;
+  return { svar, tegn_ind: ind, tegn_ud: ud, reddet: +s.reddet || 0, siden: s.siden || "", tokens: Math.round((ind + ud) / 3) };   // ca. 3 tegn pr. token
+}
+const chars = (messages) => (messages || []).reduce((n, m) => n + (typeof m?.content === "string" ? m.content.length : Array.isArray(m?.content) ? m.content.reduce((k, p) => k + String(p?.text || "").length, 0) : 0), 0);
+/** Tæl ét svar fra din egen server. `backup` = gratis-AI'en gav op, og din server reddede svaret. */
+export function noteLocal(messages, answer, { backup = false, store = globalThis.localStorage, now = new Date() } = {}) {
+  const s = localStats(store);
+  const next = { svar: s.svar + 1, tegn_ind: s.tegn_ind + chars(messages), tegn_ud: s.tegn_ud + String(answer || "").length, reddet: s.reddet + (backup ? 1 : 0), siden: s.siden || now.toISOString().slice(0, 10) };
+  try { store?.setItem(LS_STATS, JSON.stringify(next)); } catch { /* fuldt lager – tælleren er ikke vigtig */ }
+  return next;
+}
+export function statsLine(s) {
+  if (!s?.svar) return "";
+  return `0 kr. pr. svar · ${s.svar.toLocaleString("da-DK")} svar på din egen server${s.siden ? ` siden ${s.siden}` : ""} · ca. ${s.tokens.toLocaleString("da-DK")} tokens uden om gratis-loftet${s.reddet ? ` · reddede ${s.reddet} svar, da gratis-AI'en var optaget` : ""}`;
+}
+
 /** Test forbindelsen: tjek nøgle, modeller og et lille svar. Returnerer { ok, model, vision, models, ms, error }. */
 export async function testOwnAi(cfg, fetchFn = fetch) {
   const t0 = Date.now();

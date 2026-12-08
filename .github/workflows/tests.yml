@@ -45,6 +45,16 @@ jobs:
         run: python lite/tests/selfedit_chat.py
       - name: 'Forbindelser i Indstillinger (mail, GitHub, Mac; Forbind GitHub med ét tryk)'
         run: python lite/tests/settings_conn.py
+      - name: Salg og marked – Værktøjer-menu og forsidekort
+        run: python lite/tests/salg_ui.py
+      - name: Animationer – 30 skabeloner, egen tekst, skift skabelon
+        run: python lite/tests/anim_ui.py
+      - name: Konti med et login (Google, GitHub, flere konti)
+        run: python lite/tests/accounts_ui.py
+      - name: Indbakke og kalender fra alle konti
+        run: python lite/tests/hub_ui.py
+      - name: 'Fuld styring: Mac-opgave fra chatten + én installationskommando'
+        run: python lite/tests/mac_do_chat.py
       - name: Jura i chatten (sag, frister, ikke verificerede paragraffer, svindeltjek)
         run: python lite/tests/jura_ui.py
       - name: Brugeradministration (browser)
@@ -78,6 +88,9 @@ jobs:
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/jarvis_test
         run: python -m pytest -q -rs -o faulthandler_timeout=240
         timeout-minutes: 12
+      - name: Jarvis til Mac (autopilot, tilladelser, handlinger – uden Mac)
+        working-directory: mac
+        run: python -m pytest -q tests && bash -n get.sh && bash -n install.sh
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }

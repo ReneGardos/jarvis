@@ -24,6 +24,8 @@ PRESETS = {
               "help": "https://myaccount.google.com/apppasswords"},
     "icloud": {"label": "iCloud", "imap": ("imap.mail.me.com", 993), "smtp": ("smtp.mail.me.com", 587),
                "help": "https://account.apple.com (Log ind og sikkerhed → App-specifikke adgangskoder)"},
+    "outlook": {"label": "Outlook / Hotmail", "imap": ("outlook.office365.com", 993), "smtp": ("smtp-mail.outlook.com", 587),
+                "help": "Kræver at adgangskode-login (IMAP) er tilladt på kontoen – Microsoft har slået det fra for mange konti"},
     "onecom": {"label": "one.com", "imap": ("imap.one.com", 993), "smtp": ("send.one.com", 587), "help": ""},
     "simply": {"label": "Simply.com", "imap": ("mail.simply.com", 993), "smtp": ("smtp.simply.com", 587), "help": ""},
     "custom": {"label": "Anden udbyder", "imap": ("", 993), "smtp": ("", 587), "help": ""},

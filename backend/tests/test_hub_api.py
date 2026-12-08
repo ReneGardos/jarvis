@@ -1,0 +1,72 @@
+"""HTTP-test af den personlige hub mod Postgres (CI): samlet indbakke og kalender fra flere konti, en konto der fejler, ekstra IMAP-konto."""
+from app.services import connect as C
+from app.services import hub as H
+from test_tenant_api import client, run, users  # noqa: F401
+
+
+def test_hub_inbox_agenda_and_extra_imap(users, monkeypatch):  # noqa: F811
+    _, a, b = users
+    from app.services import mail as M
+
+    async def fake_login(cfg):
+        if cfg["password"] != "rigtig":
+            raise M.MailError("Forkert adgangskode")
+
+    async def fake_inbox(cfg, limit=20, unread=False, q=""):
+        return [{"uid": "5", "from": "ven@icloud.com", "from_name": "Ven", "subject": f"Hej fra {cfg['email']}", "date": "2026-12-07T09:00:00+00:00", "unread": True}]
+
+    async def fake_read(cfg, uid):
+        return {"uid": uid, "subject": "Hej", "message": "Tekst", "from": "ven@icloud.com"}
+    monkeypatch.setattr(M, "test_login", fake_login)
+    monkeypatch.setattr(M, "inbox", fake_inbox)
+    monkeypatch.setattr(M, "read", fake_read)
+    monkeypatch.setattr(M, "check_host", lambda h: h)
+
+    async def fake_mcp(url, token, method, params=None):
+        name = (params or {}).get("name")
+        if "gmailmcp" in url and name == "search_threads":
+            assert params["arguments"]["query"].startswith("in:inbox")
+            return {"structuredContent": {"threads": [{"id": "t1", "subject": "Tilbud", "messages": [{"sender": "Kunde <k@x.dk>", "date": "2026-12-07T11:00:00Z", "labelIds": ["UNREAD"]}]}]}}
+        if "calendarmcp" in url and name == "list_events":
+            assert "T" in params["arguments"]["startTime"] and "+" not in params["arguments"]["startTime"]
+            return {"content": [{"type": "text", "text": '{"events": [{"id": "e1", "summary": "Tandlæge", "start": {"dateTime": "2026-12-08T09:00:00+01:00"}}]}'}]}
+        raise ValueError("ukendt")
+    monkeypatch.setattr(C, "mcp", fake_mcp)
+
+    async def scenario():
+        async with client() as c:
+            # ingen konti: tom, men ingen fejl
+            r = (await c.get("/api/hub/inbox", headers=a)).json()
+            assert r == {"accounts": [], "messages": []}
+            # ekstra IMAP-konto: forkert kode gemmes ikke, rigtig gemmes
+            bad = await c.post("/api/connect/imap", json={"email": "Rene@icloud.com", "password": "forkert", "provider": "icloud"}, headers=a)
+            assert bad.status_code == 400 and "Forkert" in bad.json()["detail"]
+            ok = await c.post("/api/connect/imap", json={"email": "Rene@icloud.com", "password": "rigtig", "provider": "icloud"}, headers=a)
+            assert ok.status_code == 200 and ok.json()["account"] == "rene@icloud.com" and "rigtig" not in ok.text, ok.text
+            mine = (await c.get("/api/connect", headers=a)).json()
+            assert mine[0]["kind"] == "imap" and mine[0]["host"] == "imap.mail.me.com" and "rigtig" not in str(mine)
+            # Google-konto (gmail + gcal) lægges direkte i lageret
+            from app.db.session import SessionLocal
+            from app.db.tenant import system_session
+            async with system_session(SessionLocal) as db:
+                uid = (await c.get("/api/auth/me", headers=a)).json()["id"]
+                auth = {"type": "oauth", "access_token": "AT", "expires_at": 9e12}
+                for k in ("gmail", "gcal"):
+                    await C.upsert(db, uid, {"id": f"{k}-1", "kind": k, "name": f"{k} – rene@gmail.com", "account": "rene@gmail.com",
+                                             "url": C.CATALOG[k]["url"], "auth": auth, "tools": [], "status": "ok"})
+            r = (await c.get("/api/hub/inbox", headers=a)).json()
+            assert [m["subject"] for m in r["messages"]] == ["Tilbud", "Hej fra rene@icloud.com"], r
+            assert {x["account"] for x in r["accounts"]} == {"rene@icloud.com", "rene@gmail.com"} and all(not x["error"] for x in r["accounts"])
+            src = r["messages"][1]["source"]
+            m = (await c.get(f"/api/hub/message?source={src}&uid=5", headers=a)).json()
+            assert m["message"] == "Tekst" and m["account"] == "rene@icloud.com"
+            ag = (await c.get("/api/hub/agenda?days=2", headers=a)).json()
+            assert [e["title"] for e in ag["events"]] == ["Tandlæge"] and ag["calendars"][0]["account"] == "rene@gmail.com"
+            # anden bruger ser intet
+            assert (await c.get("/api/hub/inbox", headers=b)).json()["messages"] == []
+            # en konto der fejler vælter ikke resten
+            monkeypatch.setattr(M, "inbox", lambda *a_, **k: (_ for _ in ()).throw(M.MailError("IMAP nede")))
+            r = (await c.get("/api/hub/inbox", headers=a)).json()
+            assert [m["subject"] for m in r["messages"]] == ["Tilbud"]
+            assert next(x for x in r["accounts"] if x["kind"] == "imap")["error"]
+    run(scenario())

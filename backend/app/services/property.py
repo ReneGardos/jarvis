@@ -11,6 +11,8 @@ salgspriser) og BBR kræver adgang via Datafordeleren; brugeren kan indsætte en
 """
 from __future__ import annotations
 
+import os
+
 import csv
 import io
 import math
@@ -219,20 +221,53 @@ def parse_nominatim(items: list) -> dict | None:
     it = items[0]; ad = it.get("address") or {}
     return {"lat": float(it["lat"]), "lon": float(it["lon"]), "adresse": it.get("display_name", ""),
             "postnr": ad.get("postcode", ""), "by": ad.get("city") or ad.get("town") or ad.get("village") or "",
-            "kommune": (ad.get("municipality") or "").replace(" Kommune", ""), "kilde": "OpenStreetMap"}
+            "kommune": (ad.get("municipality") or "").replace(" Kommune", ""), "kilde": "OpenStreetMap", "praecis": bool(ad.get("house_number"))}
 
 
-def parse_photon(data: dict) -> dict | None:
-    fs = (data or {}).get("features") or []
+KOMMUNER = {'0101': 'København', '0147': 'Frederiksberg', '0151': 'Ballerup', '0153': 'Brøndby', '0155': 'Dragør', '0157': 'Gentofte', '0159': 'Gladsaxe', '0161': 'Glostrup', '0163': 'Herlev', '0165': 'Albertslund', '0167': 'Hvidovre', '0169': 'Høje-Taastrup', '0173': 'Lyngby-Taarbæk', '0175': 'Rødovre', '0183': 'Ishøj', '0185': 'Tårnby', '0187': 'Vallensbæk', '0190': 'Furesø', '0201': 'Allerød', '0210': 'Fredensborg', '0217': 'Helsingør', '0219': 'Hillerød', '0223': 'Hørsholm', '0230': 'Rudersdal', '0240': 'Egedal', '0250': 'Frederikssund', '0253': 'Greve', '0259': 'Køge', '0260': 'Halsnæs', '0265': 'Roskilde', '0269': 'Solrød', '0270': 'Gribskov', '0306': 'Odsherred', '0316': 'Holbæk', '0320': 'Faxe', '0326': 'Kalundborg', '0329': 'Ringsted', '0330': 'Slagelse', '0336': 'Stevns', '0340': 'Sorø', '0350': 'Lejre', '0360': 'Lolland', '0370': 'Næstved', '0376': 'Guldborgsund', '0390': 'Vordingborg', '0400': 'Bornholm', '0410': 'Middelfart', '0411': 'Christiansø', '0420': 'Assens', '0430': 'Faaborg-Midtfyn', '0440': 'Kerteminde', '0450': 'Nyborg', '0461': 'Odense', '0479': 'Svendborg', '0480': 'Nordfyns', '0482': 'Langeland', '0492': 'Ærø', '0510': 'Haderslev', '0530': 'Billund', '0540': 'Sønderborg', '0550': 'Tønder', '0561': 'Esbjerg', '0563': 'Fanø', '0573': 'Varde', '0575': 'Vejen', '0580': 'Aabenraa', '0607': 'Fredericia', '0615': 'Horsens', '0621': 'Kolding', '0630': 'Vejle', '0657': 'Herning', '0661': 'Holstebro', '0665': 'Lemvig', '0671': 'Struer', '0706': 'Syddjurs', '0707': 'Norddjurs', '0710': 'Favrskov', '0727': 'Odder', '0730': 'Randers', '0740': 'Silkeborg', '0741': 'Samsø', '0746': 'Skanderborg', '0751': 'Aarhus', '0756': 'Ikast-Brande', '0760': 'Ringkøbing-Skjern', '0766': 'Hedensted', '0773': 'Morsø', '0779': 'Skive', '0787': 'Thisted', '0791': 'Viborg', '0810': 'Brønderslev', '0813': 'Frederikshavn', '0820': 'Vesthimmerlands', '0825': 'Læsø', '0840': 'Rebild', '0846': 'Mariagerfjord', '0849': 'Jammerbugt', '0851': 'Aalborg', '0860': 'Hjørring'}
+
+
+def parse_dawa(items: list) -> dict | None:
+    """DAWA /adresser (struktur=mini) → præcist adgangspunkt for adressen. Ren funktion."""
+    if not items:
+        return None
+    it = items[0]
+    if it.get("x") is None or it.get("y") is None:
+        return None
+    return {"lat": float(it["y"]), "lon": float(it["x"]), "adresse": it.get("betegnelse") or "", "postnr": str(it.get("postnr") or ""),
+            "by": it.get("postnrnavn") or "", "kommune": KOMMUNER.get(str(it.get("kommunekode") or "").zfill(4), ""), "kilde": "DAWA (adgangspunkt)", "praecis": True}
+
+
+def parse_photon(data: dict, postnr: str = "", husnr: str = "") -> dict | None:
+    """Photon (OSM) → bedste danske træf: samme postnummer og husnummer vinder. Ren funktion."""
+    fs = [f for f in (data or {}).get("features") or [] if (f.get("properties", {}).get("countrycode") or "DK").upper() == "DK"]
     if not fs:
         return None
-    p = fs[0]["properties"]; lon, lat = fs[0]["geometry"]["coordinates"]
-    adr = " ".join(x for x in [p.get("street", ""), p.get("housenumber", "")] if x)
+    def score(f):
+        p = f["properties"]
+        return (2 if postnr and str(p.get("postcode", "")) == postnr else 0) + (2 if husnr and str(p.get("housenumber", "")).lower() == husnr.lower() else 0) + (1 if p.get("street") else 0)
+    f = max(fs, key=score); p = f["properties"]; lon, lat = f["geometry"]["coordinates"]
+    adr = " ".join(x for x in [p.get("street") or p.get("name", ""), p.get("housenumber", "")] if x)
     return {"lat": lat, "lon": lon, "adresse": ", ".join(x for x in [adr, f"{p.get('postcode', '')} {p.get('city', '')}".strip()] if x),
-            "postnr": p.get("postcode", ""), "by": p.get("city", ""), "kommune": (p.get("county") or "").replace(" Kommune", ""), "kilde": "Photon/OpenStreetMap"}
+            "postnr": p.get("postcode", ""), "by": p.get("city", ""), "kommune": (p.get("county") or "").replace(" Kommune", ""), "kilde": "Photon/OpenStreetMap",
+            "praecis": bool(p.get("housenumber")), "vej": p.get("street") or p.get("name", "")}
+
+
+def split_query(q: str) -> dict:
+    """"Danmarksgade 31, 7430 Ikast" → {vej, nr, postnr, by}. Ren funktion."""
+    import re
+    m = re.match(r"\s*(?P<vej>[^\d,]+?)\s+(?P<nr>\d+\s*[A-Za-z]?)\b[\s,]*(?:(?P<postnr>\d{4})\s*)?(?P<by>[^\d,][^,]*)?$", q or "")
+    if not m:
+        return {"vej": "", "nr": "", "postnr": "", "by": ""}
+    return {k: (m.group(k) or "").strip().strip(",") for k in ("vej", "nr", "postnr", "by")}
+
+
+DK_BBOX = "7.9,54.5,15.3,57.9"
 
 
 async def geocode(q: str) -> dict:
+    """Adresse → koordinat. DAWA (kun med token), OpenStreetMap (fri tekst og struktureret) og Photon (tåler stavefejl).
+    Ved stavefejl i vejnavnet ("Denmarksgade") findes den rigtige vej via Photon, og der søges igen."""
     q = (q or "").strip()
     try:                                                     # "55.39, 10.38" direkte
         lat, lon = [float(x) for x in q.replace(";", ",").split(",")[:2]]
@@ -240,21 +275,50 @@ async def geocode(q: str) -> dict:
             return {"lat": lat, "lon": lon, "adresse": q, "postnr": "", "by": "", "kommune": "", "kilde": "koordinat"}
     except ValueError:
         pass
-    errs = []
-    try:
-        r = parse_nominatim(await _get("https://nominatim.openstreetmap.org/search",
-                                       {"q": q, "format": "jsonv2", "countrycodes": "dk", "limit": 1, "addressdetails": 1}, ttl=30 * 86400, as_json=True))
+    errs, sq = [], split_query(q)
+    token = os.environ.get("DATAFORSYNINGEN_TOKEN", "")
+    if token:  # DAWA kræver nu token
+        try:
+            r = parse_dawa(await _get("https://api.dataforsyningen.dk/adresser", {"q": q, "struktur": "mini", "per_side": 1, "token": token}, ttl=30 * 86400, as_json=True))
+            if r:
+                return r
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"DAWA: {str(e)[:60]}")
+
+    async def nominatim(params: dict) -> dict | None:
+        try:
+            return parse_nominatim(await _get("https://nominatim.openstreetmap.org/search", {"format": "jsonv2", "countrycodes": "dk", "limit": 1, "addressdetails": 1, **params}, ttl=30 * 86400, as_json=True))
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"Nominatim: {str(e)[:60]}"); return None
+
+    async def photon(text: str) -> dict | None:
+        try:
+            return parse_photon(await _get("https://photon.komoot.io/api/", {"q": text, "limit": 6, "bbox": DK_BBOX}, ttl=30 * 86400, as_json=True), sq["postnr"], sq["nr"])
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"Photon: {str(e)[:60]}"); return None
+
+    r = await nominatim({"q": q})
+    if r:
+        return r
+    if sq["vej"] and sq["nr"]:
+        r = await nominatim({k: v for k, v in {"street": f"{sq['nr']} {sq['vej']}", "postalcode": sq["postnr"], "city": sq["by"]}.items() if v})
         if r:
             return r
-    except Exception as e:  # noqa: BLE001
-        errs.append(f"Nominatim: {e}")
-    try:
-        r = parse_photon(await _get("https://photon.komoot.io/api/", {"q": q, "limit": 1}, ttl=30 * 86400, as_json=True))
-        if r:
-            return r
-    except Exception as e:  # noqa: BLE001
-        errs.append(f"Photon: {e}")
-    raise ValueError("Kunne ikke finde adressen" + (f" ({'; '.join(errs)})" if errs else ""))
+    r = await photon(q)
+    if r and (r.get("praecis") or not sq["nr"]):
+        return r
+    # Stavefejl i vejnavnet: find vejen i byen/postnummeret, og prøv igen med det rigtige navn
+    if sq["vej"] and (sq["by"] or sq["postnr"]):
+        street = await photon(f"{sq['vej']} {sq['postnr']} {sq['by']}".strip())
+        vej2 = (street or {}).get("vej") or ""
+        if vej2 and vej2.lower() != sq["vej"].lower():
+            fixed = f"{vej2} {sq['nr']}, {sq['postnr']} {sq['by']}".replace(" ,", ",").strip(" ,")
+            r2 = await nominatim({"q": fixed}) or await photon(fixed)
+            if r2:
+                return {**r2, "rettet_fra": q, "note": f"Rettet stavning: {sq['vej']} → {vej2}"}
+    if r:
+        return r  # vejen fundet, men ikke husnummeret – bedre end ingenting
+    raise ValueError("Kunne ikke finde adressen – tjek stavningen" + (f" ({'; '.join(errs)})" if errs else ""))
 
 
 LP_FIELDS = ("lp_plannavn", "lp_plannr", "delnr", "bebygpct", "maxetager", "maxbygnhjd", "mingrund", "anvendelsegenerel", "kommunenavn", "doklink", "datovedt", "status")
