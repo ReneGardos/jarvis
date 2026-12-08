@@ -2,7 +2,7 @@
 // arkivtegninger (plan + kloak) → huset som det er → ændringer → sagsmappe (projekt, ansøgning eller tilbud) som ZIP.
 import { esc, generate, aiReady, save, state, toast } from "./core.js";
 import { api } from "./account.js";
-import { traceFromAerial } from "./aerial.js";
+import { traceFromAerial, autoHouse } from "./aerial.js";
 import { measureDossier } from "./aerial-measure.js";
 import { houseFromDossier, addExtension } from "./ejendom.js";
 import { thumbSVG } from "./cad-projects.js";
@@ -295,12 +295,13 @@ export function caseCardHTML(card) {
       <small>${esc([d?.adresse?.kommune && d.adresse.kommune + " Kommune", d?.matrikel?.matrikelnr && "matr. " + d.matrikel.matrikelnr, d?.bygninger?.[0]?.opfoert && "opført " + d.bygninger[0].opfoert].filter(Boolean).join(" · "))}</small></div></div>
     ${f ? `<div class="cc-kpis"><div><span>Bebygget</span><b>${dk(f.bebygget_efter)} m²</b></div><div><span>Grund</span><b>${f.grund ? dk(f.grund, 0) + " m²" : "–"}</b></div><div><span>Byggeret ledig</span><b>${f.rest_m2 != null ? dk(f.rest_m2, 0) + " m²" : "–"}</b></div>${m?.annex ? `<div><span>Tilbygning</span><b>${dk(f.tilbygning)} m² · ${kr(f.guide.inklMoms)}</b></div>` : `<div><span>Skel</span><b>${f.skel_m != null ? dk(f.skel_m) + " m" : "–"}</b></div>`}</div>` : ""}
     ${flags.length ? `<ul class="cc-flags">${flags.map((x) => `<li class="${x.type}">${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
-    <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
+    <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], kort_: null, manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
+      if (card.omridsGrund && om[0] !== "warn") om[1] = card.omridsGrund;
       const kl = m?.site?.kloak, tm = state.settings.ejendom?.last?.tagMaal?.tag?.[0], TY = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" };
       const roofChip = tm && m?.roof ? `<span class="${tm.conf >= 0.6 ? "ok" : "warn"}">📐 Tag målt: ${TY[m.roof.type] || m.roof.type}, rygning ${m.roof.ridgeAxis === "x" ? "langs" : "på tværs"} (${Math.round(tm.conf * 100)} %)</span>` : "";
       const dele = (m?.site?.udhuse || []).length ? `<span class="ok">🏚 ${m.site.udhuse.map((u) => esc(u.type)).join(", ")}</span>` : "";
       const planChip = card.planKilde === "salg" ? `<span class="ok">📐 Rum og vægge fra plantegningen i salgsannoncen</span>` : card.planErr ? `<span class="warn" title="${esc(card.planErr)}">📐 Ingen plantegning i salgsannoncer – rummene er et gæt</span>` : "";
-      const usik = state.settings.ejendom?.last?.adresse?.praecis === false ? `<span class="warn">📍 Husnummeret blev ikke fundet præcist – åbn Ejendomsmappen og tryk "👆 Tryk på huset"</span>` : "";
+      const usik = "";
       return usik + planChip + roofChip + dele + `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
     ${card.arkiv ? `<div class="cc-arkiv${card.arkiv.run ? " run" : card.arkiv.fejl ? " err" : " ok"}"><span>${card.arkiv.run ? "⏳" : card.arkiv.fejl ? "ℹ️" : "📄"}</span><span>${esc(card.arkiv.tekst)}${card.arkiv.live ? ` <a href="${esc(card.arkiv.live)}" target="_blank" rel="noopener">Se skycomputeren ↗</a>` : ""}</span></div>` : ""}
     <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
@@ -347,12 +348,15 @@ export async function runCase(card, api, { onStep } = {}) {
     const st = (state.settings.ejendom ||= {});
     st.adresse = d.adresse?.adresse || card.adresse; st.last = d; st.hist = [st.adresse, ...(st.hist || []).filter((x) => x.toLowerCase() !== st.adresse.toLowerCase())].slice(0, 6);
     // Intet bygningsomrids på kortet → AI'en tegner det ud fra luftfotoet (vision-model)
-    if (!d.fodaftryk?.hus && !(d.omrids_manuelt?.length >= 3) && d.adresse?.x) {
-      card.stepText = "Måler husets form på luftfotoet …"; onStep?.();
-      try { await traceFromAerial(d, { api, generate, aiOk: aiReady() }); card.omrids = d.omrids_kilde === "Luftfoto (målt)" ? "luftfoto" : "AI-luftfoto"; }
+    // Husets form: Jarvis vælger selv mellem kortets omrids og en måling af taget på luftfotoet (tjekket mod BBR)
+    card.stepText = "Finder husets form på luftfotoet …"; onStep?.();
+    const av = await autoHouse(d, { api });
+    if (av.valgt) card.omrids = av.valgt;
+    else if (aiReady() && d._air?.bbox) {
+      try { await traceFromAerial(d, { api, generate, aiOk: true }); card.omrids = d.omrids_kilde === "Luftfoto (målt)" ? "luftfoto" : "AI-luftfoto"; }
       catch (e) { card.omrids = "gæt"; card.omridsErr = e.message; }
-      card.stepText = null;
-    } else card.omrids = d.omrids_manuelt?.length >= 3 ? (d.omrids_kilde || "manuelt") : d.fodaftryk?.hus ? "kort" : "gæt";
+    } else { card.omrids = "gæt"; card.omridsErr = av.grund; }
+    card.omridsGrund = av.grund; card.stepText = null;
     // Mål taget (rygningens retning) og bygningerne på luftfotoet
     if (d.adresse?.x && !d.tagMaal) {
       card.stepText = "Måler taget og bygningerne på luftfotoet …"; onStep?.();
