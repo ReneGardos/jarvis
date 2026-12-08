@@ -43,3 +43,12 @@ test("house_draw starter sagskortet", async () => {
   const r = await runControl({ tool: "house_draw", adresse: "Danmarksgade 31, Ikast" }, { api: {}, isConnected: () => true });
   assert.equal(r.startCase.adresse, "Danmarksgade 31, Ikast");
 });
+
+test("sikkerhedsnet: afslag om Google Earth-mål fanges, adressen huskes fra samtalen", async () => {
+  const C = await import("../case-ui.js");
+  assert.ok(C.refusesHouseDrawing("Jeg kan desværre ikke udføre en direkte måling i Google Earth fra denne chat."));
+  assert.ok(C.refusesHouseDrawing("Der findes **ingen** automatisk metode til at generere en korrekt plantegning af huset"));
+  assert.ok(!C.refusesHouseDrawing("Her er plantegningen af huset."));
+  assert.ok(C.wantsHouseDrawing("lav plantegningen")); assert.ok(!C.wantsHouseDrawing("hvad er en plantegning?"));
+  assert.equal(C.lastAddress(["Find plantegning over Danmarksgade 31 i ikast", "ok"]), "Danmarksgade 31, Ikast");
+});

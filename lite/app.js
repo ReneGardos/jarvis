@@ -60,7 +60,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
-import { detectCaseIntent, runCase, mountCaseCard, followUp } from "./case-ui.js";
+import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderCode } from "./code.js";
 import { renderBusiness } from "./business.js";
@@ -577,6 +577,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
   }
   finishBot(bot, err);
+  // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
+  if (!bot.error && !voice && refusesHouseDrawing(bot.content)) {
+    const adr = detectCaseIntent(text)?.adresse || conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+    if (adr) { bot.content = `Jeg henter selv alt om **${adr}** – husets form fra kort og luftfoto, BBR og plantegning fra salgsannoncer – og tegner huset herunder.`; liveBot = null; save("conversations"); startCaseCard(conv, { adresse: adr }); return bot.content; }
+  }
   if (!bot.error && bot.content) {
     const tooled = await runCalcTools(bot.content);
     if (tooled.results.length) bot.content = [tooled.text, ...tooled.results.map((r) => `**Resultat (${r.tool}):** ${r.out}`)].filter(Boolean).join("\n\n");
@@ -957,7 +962,12 @@ function renderChat() {
       return;
     }
     // Byggesag fra en adresse: "lav en byggesag/ansøgning/tilbud for Skovvej 4, 8800 Viborg" → alt hentes, huset tegnes, sagsmappe klar
-    const caseAsk = !img && !files.length ? detectCaseIntent(text) : null;
+    let caseAsk = !img && !files.length ? detectCaseIntent(text) : null;
+    // "lav plantegningen" / "tegn huset" uden adresse → brug adressen fra tidligere i samtalen
+    if (!caseAsk && !img && !files.length && wantsHouseDrawing(text)) {
+      const adr = conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+      if (adr) caseAsk = { adresse: adr, purpose: "projekt", annex: null };
+    }
     if (caseAsk) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
