@@ -184,7 +184,7 @@ test("stt: ordliste fra appen, reservemodel ved hastighedsgrænse og filter mod 
     { method: "POST", headers: { "Content-Type": "audio/webm", origin: ORIGIN, "x-forwarded-for": "5.5.5.6" }, body: new Uint8Array(3000) });
   const r = await stt(req);
   const j1 = await r.json(); assert.equal(j1.text, "Opret en opgave til Mette"); assert.equal(j1.model, "whisper-large-v3-turbo");
-  assert.deepEqual(j1.q, { sec: 0, segs: 3, raw: 1, kept: 25, logprob: -0.5, nospeech: 0.37 });   // kun tal – aldrig selve teksten
+  assert.deepEqual(j1.q, { sec: 0, segs: 3, raw: 1, kept: 25, logprob: -0.5, nospeech: 0.37, tries: 1, used: "ordliste" });   // kun tal – aldrig selve teksten
   assert.equal(calls.length, 2);
   assert.match(calls[1].body.get("prompt"), /Mette Hansen, Byg ApS  ?script/);
   assert.doesNotMatch(calls[1].body.get("prompt"), /</);
@@ -203,6 +203,49 @@ test("stt: prompten er en naturlig dansk sætning, og en gentagelse af den smide
   assert.ok(echoesPrompt("Hej Jarvis, det er René. Vi taler dansk om rengøring.", p));
   assert.ok(!echoesPrompt("Lav en faktura til Mette Hansen på fire timer", p));
   assert.ok(!echoesPrompt("Hej Jarvis", p));
+});
+
+test("stt: tvivlsom udskrift høres igen uden ordlisten, og den bedste beholdes", async () => {
+  const { tooDense, doubtful, pickBetter } = await import("../api/stt.js");
+  assert.ok(tooDense("x".repeat(58), 2.1));                       // 58 tegn på 2,1 sek. kan ingen nå at sige
+  assert.ok(!tooDense("x".repeat(86), 9.8)); assert.ok(!tooDense("Hej Jarvis", 0.8)); assert.ok(!tooDense("hvad som helst", 0));
+  const seg = (text, lp) => ({ text, avg_logprob: lp, no_speech_prob: 0 });
+  assert.ok(doubtful({ duration: 3, segments: [seg(" Lav en faktura", -0.67)] }, "Lav en faktura"));
+  assert.ok(!doubtful({ duration: 3, segments: [seg(" Lav en faktura", -0.1)] }, "Lav en faktura"));
+  assert.ok(!doubtful({ duration: 3, segments: [] }, ""));
+  const a = { text: "Hej Jarvis, det er rengøring hos Success Cleaning i dag", data: { duration: 3, segments: [seg("a", -0.7)] } };
+  assert.equal(pickBetter(a, { text: "Hvad er klokken i Odense lige nu", data: { duration: 3, segments: [seg("b", -0.2)] } }), "b");
+  assert.equal(pickBetter(a, { text: "noget helt tredje", data: { duration: 3, segments: [seg("b", -0.9)] } }), "a");
+  assert.equal(pickBetter(a, { text: "", data: {} }), "a");
+
+  // hele vejen: første svar er usikkert og præget af ordlisten → andet kald (uden prompt) vinder
+  let n = 0;
+  fakeGroq(() => new Response(JSON.stringify(++n === 1
+    ? { duration: 3.2, text: "x", segments: [seg(" Hej Jarvis, vi taler om fakturaer hos Success Cleaning", -0.7)] }
+    : { duration: 3.2, text: "y", segments: [seg(" Hvornår kommer maleren i morgen?", -0.15)] }), { status: 200 }));
+  const j = await (await stt(audio(3000))).json();
+  assert.equal(j.text, "Hvornår kommer maleren i morgen?");
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].body.get("prompt")); assert.equal(calls[1].body.get("prompt"), null);
+  assert.equal(j.q.tries, 2); assert.equal(j.q.used, "uden");
+
+  // sikker udskrift: kun ét kald
+  _resetBuckets(); calls = [];
+  fakeGroq(() => new Response(JSON.stringify({ duration: 3, text: "x", segments: [seg(" Lav en faktura til Mette", -0.1)] }), { status: 200 }));
+  const k = await (await stt(audio(3000))).json();
+  assert.equal(k.text, "Lav en faktura til Mette"); assert.equal(calls.length, 1); assert.equal(k.q.tries, 1);
+
+  // begge forsøg har mere tekst, end lyden kan rumme, og lav sikkerhed → hellere tom tekst end noget forkert
+  _resetBuckets(); calls = [];
+  fakeGroq(() => new Response(JSON.stringify({ duration: 1, text: "x", segments: [seg(" " + "ord ".repeat(20), -0.8)] }), { status: 200 }));
+  const m = await (await stt(audio(3000))).json();
+  assert.equal(m.text, ""); assert.equal(calls.length, 2);
+
+  // andet kald fejler → første svar bruges stadig
+  _resetBuckets(); calls = []; n = 0;
+  fakeGroq(() => (++n === 1 ? new Response(JSON.stringify({ duration: 3, text: "x", segments: [seg(" Ring til Mette", -0.6)] }), { status: 200 }) : new Response("{}", { status: 400 })));
+  const o = await (await stt(audio(3000))).json();
+  assert.equal(o.text, "Ring til Mette"); assert.equal(o.q.tries, 1);
 });
 
 test("stt: afviser fremmed origin, ikke-lyd og for store filer", async () => {

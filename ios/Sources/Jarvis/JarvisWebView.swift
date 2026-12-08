@@ -32,6 +32,7 @@ struct JarvisWebView: UIViewRepresentable {
         web.allowsBackForwardNavigationGestures = false
         #if DEBUG
         if #available(iOS 16.4, *) { web.isInspectable = true }
+        web.allowsLinkPreview = false // "hold inde" på forsiden skal flytte kort, ikke åbne link-forhåndsvisning
         #endif
         context.coordinator.web = web
         context.coordinator.bridge = NativeBridge(webView: web)

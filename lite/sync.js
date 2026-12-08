@@ -28,6 +28,8 @@ export const COLLECTIONS = {
   "business.companies": { get: (s) => s.business?.companies, set: (s, v) => { s.business.companies = v; }, key: "business" },
   "business.quotes": { get: (s) => s.business?.quotes, set: (s, v) => { s.business.quotes = v; }, key: "business" },
   "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
+  // Kursalarmer (Trader) – så serveren kan sende en besked, også når appen er lukket
+  alerts: { get: (s) => s.settings.trader?.alerts || [], set: (s, v) => { (s.settings.trader ||= {}).alerts = Array.isArray(v) ? v : []; }, key: "settings" },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
     set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
 };

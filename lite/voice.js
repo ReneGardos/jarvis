@@ -97,7 +97,7 @@ const heard = (t) => { if (t) bubble("info", t); };
 
 // ---------- Teknisk forløb (til fejlfinding) ----------
 // Hvad der skete trin for trin – uden lyd og uden hvad der blev sagt. Sendes til din egen Jarvis-server, når du er logget ind.
-export const VOICE_VERSION = "7.2";
+export const VOICE_VERSION = "7.3";
 const D = { events: [], t0: 0, sent: 0 };
 function trace(e, data = {}) { if (!D.t0) D.t0 = Date.now(); D.events.push({ t: Date.now() - D.t0, e, ...data }); if (D.events.length > 80) D.events.shift(); }
 function sendDiag(why) {
@@ -464,7 +464,8 @@ async function listen() {
     },
   });
   V.recording = false; V.floor = st.floor;
-  trace("rec", { via: res.via, s: +res.seconds.toFixed(1), kb: Math.round((res.blob?.size || 0) / 1024), peak: +peak.toFixed(3), floor: +st.floor.toFixed(4), spoke, alive: res.alive });
+  trace("rec", { via: res.via, s: +res.seconds.toFixed(1), kb: Math.round((res.blob?.size || 0) / 1024), peak: +peak.toFixed(3), floor: +st.floor.toFixed(4), spoke, alive: res.alive,
+    ...(res.captured ? { got: +res.captured.toFixed(1), sent: +res.sent.toFixed(1), hz: res.rate } : {}) });
   if (!V.on) return;
   if (overlap) { trace("rec", { skip: "jarvis-talte" }); while (V.on && V.speaking) await new Promise((r) => setTimeout(r, 150)); return V.on ? listen() : undefined; }
   // Send kun rigtig tale: for kort eller for svag lyd får talegenkendelsen til at finde på ord.

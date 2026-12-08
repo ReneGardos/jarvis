@@ -29,7 +29,7 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
-import { CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -60,13 +60,18 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
+import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCard } from "./train-run.js";
 import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
-import { renderCode } from "./code.js";
+import { renderWeb } from "./web-ui.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt, guidedLabel } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
+import { ARTIFACT_RULE, addVersion, compactArtifacts, latestArtifactCtx, priorVersions, showVersion, wantsArtifact } from "./artifacts.js";
+import { needsWeb, webQuery, wantsAnalysis, RUN_RULE, findRun, runMarkdown, resultPrompt } from "./smart.js";
+import { runCode, decorateAnalysis } from "./analysis-ui.js";
+import { autoOpenLatest, closeArtifact, decorateBubble, decorateLive, syncPanel, wireChatArtifacts } from "./artifacts-ui.js";
 import { applyPatches, selfEditCardHTML, wireSelfEdit } from "./selfedit.js";
 import { closeStudio, endStream, initStudio, isStreaming, openStudio, streamStudio } from "./studio.js";
 import { partialPage } from "./blocks.js";
@@ -82,7 +87,7 @@ export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} t
 import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
-const RENDER = { animationer: () => import("./anim-ui.js").then((A) => A.renderAnim(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: renderCode, know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
+const RENDER = { animationer: () => import("./anim-ui.js").then((A) => A.renderAnim(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: () => renderWeb(view(), { go }), web: () => renderWeb(view(), { go }), know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   forbind: () => import("./forbind-ui.js").then((F) => F.renderForbind(view(), { go })), indbakke: () => import("./hub-ui.js").then((H) => H.renderHub(view(), { go })), status: () => import("./forbind-ui.js").then((F) => F.renderStatus(view(), { go })),
   company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
   docs: () => import("./docs-ui.js").then((D) => D.renderDocs(view())),
@@ -107,6 +112,8 @@ export function go(t) {
   view().innerHTML = "";
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
+  if (t !== "chat") { try { closeArtifact(); } catch {} }
+  if (t !== "code" && t !== "web") document.body.classList.remove("web-full");
   try {
     const r = RENDER[t]();
     if (r && typeof r.catch === "function") r.catch((e) => pageError(t, e));
@@ -530,12 +537,17 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   save("conversations");
   const status = (s) => { bot.status = s; onStatus?.(s); };
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
-  const small = !image && !files?.length && !research && isSmallTalk(text, history);
+  // Artefakter (sider/apps/SVG/diagrammer i et live-panel): "gør den grøn" er kort, men er IKKE småsnak, når der lige er bygget noget
+  const art = !voice && wantsArtifact(text, history);
+  const small = !image && !files?.length && !research && !art && isSmallTalk(text, history);
   const docs = small ? [] : convDocs(conv), ask = String(text || "").trim() || (files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
-  if (research || AGENTS[agent]?.research) {
+  // Som Claude: søg selv på nettet, når spørgsmålet handler om noget, der ændrer sig (priser, nyheder, regler nu, hvem der har en post …)
+  const autoWeb = !research && !AGENTS[agent]?.research && !small && !image && !files?.length && !art && state.settings.autoWeb !== false && isConnected() && needsWeb(text);
+  if (research || AGENTS[agent]?.research || autoWeb) {
     status("Søger på nettet…");
-    try { webSources = await gatherSources(text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
+    if (autoWeb) bot.autoWeb = true;
+    try { webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
   const helpIntent = image ? IH.imageIntent(text) : null;
@@ -555,11 +567,16 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
-  extra = [extra, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
-  const max_tokens = Math.max(helpIntent ? 2400 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
+  // Artefakter: hele sider/apps/SVG/diagrammer vises live i et panel – reglen sendes kun med, når der bedes om noget at bygge
+  const artCtx = small ? "" : latestArtifactCtx(history, text, { force: art });
+  // Analyse-værktøj: modellen må skrive ```js-kør, som køres i en sandkasse – resultatet sendes tilbage, før det endelige svar
+  const anal = !small && !voice && state.settings.analysis !== false && wantsAnalysis(text, docs);
+  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  const max_tokens = Math.max(helpIntent ? 2400 : 0, art ? 4096 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
-  const { messages, sources } = buildContext(agent, files?.length && !String(text || "").trim() ? "" : askFull, history, extra);
+  const hist = history.map((h) => (h.role === "assistant" ? { ...h, content: compactArtifacts(h.content) } : h));
+  const { messages, sources } = buildContext(agent, files?.length && !String(text || "").trim() ? "" : askFull, hist, extra);
   if (messages[messages.length - 1].content !== askFull) messages[messages.length - 1].content = askFull;
   if (docs.length) {
     // Korte dokumenter sendes helt; lange: begyndelsen + de dele, der passer til spørgsmålet
@@ -576,14 +593,30 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     // Det lille budget kan blive brugt op på modellens egen tænkning → tomt svar. Så prøves én gang med mere plads.
     if (!String(bot.content || "").trim() && max_tokens < 2400)
       bot.content = await generate(messages, genOpts(bot, { max_tokens: 2400, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; onToken?.(t); } }));
+    // Analyse: kør koden, giv modellen resultatet, og lad den skrive det endelige svar (højst 2 kørsler)
+    for (let round = 1, ROUNDS = 2; anal && !bot.stopped && round <= ROUNDS; round++) {
+      const run = findRun(bot.content); if (!run) break;
+      const shownBefore = [run.before].filter(Boolean);
+      bot.content = [...shownBefore, "```analyse\n" + run.code + "\n```"].join("\n\n"); onToken?.(bot.content);
+      status(round === 1 ? "Kører analysen…" : "Kører den rettede analyse…");
+      const res = await runCode(run.code, docs.map((d) => ({ name: d.name, text: d.text })));
+      const base = [...shownBefore, runMarkdown(run.code, res)].join("\n\n");
+      bot.content = base; onToken?.(base);
+      messages.push({ role: "assistant", content: [run.before, run.raw].filter(Boolean).join("\n\n") }, { role: "user", content: resultPrompt(res, round, ROUNDS) });
+      status("Skriver svaret…");
+      const more = await generate(messages, genOpts(bot, { max_tokens: Math.max(max_tokens, 1600), onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = base + "\n\n" + t; onToken?.(bot.content); } }));
+      bot.content = base + "\n\n" + more;
+    }
   } catch (e) {
     err = e;
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
   }
   finishBot(bot, err);
+  if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
   if (!bot.error && !voice && refusesHouseDrawing(bot.content)) {
     const adr = detectCaseIntent(text)?.adresse || conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+    trainNote({ g: "hus", f: "afslag", sig: "refuse", q: text, a: bot.content });
     if (adr) { bot.content = `Jeg henter selv alt om **${adr}** – husets form fra kort og luftfoto, BBR og plantegning fra salgsannoncer – og tegner huset herunder.`; liveBot = null; save("conversations"); startCaseCard(conv, { adresse: adr }); return bot.content; }
   }
   if (!bot.error && bot.content) {
@@ -709,6 +742,7 @@ function renderChat() {
       <input type="file" id="imgIn" accept="image/*,application/pdf,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.doc,.xls,.ppt,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
     </form>`;
   const chat = $("#chat");
+  try { syncPanel(conv); wireChatArtifacts(chat, () => conv); } catch (e) { console.warn("artefakt:", e); }
   if ($("#brief")) { briefDone = true; $("#briefX").onclick = () => $("#brief")?.remove(); }
 
   // ---- Rulning: følg kun med, når man allerede er nede i bunden (så man kan læse i ro under streaming) ----
@@ -950,6 +984,7 @@ function renderChat() {
     if (part) { try { streamStudio(part); } catch (e) { console.warn("studio:", e); } }
     if (c) c.innerHTML = text ? md(hidePartialTable(stripActions(hideForslag(text)).replace(/```json[\s\S]*$/, "")))
       + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
+    if (c && text) { try { decorateLive(c, text); } catch (e) { console.warn("artefakt:", e); } }
     if (c) applyFade(c, now);
     const st = el.querySelector(".status");
     if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
@@ -1069,6 +1104,7 @@ function renderChat() {
       draw(); pinQuestion();                  // nu findes svar-boblen – læg spørgsmålet øverst
       await p;
     });
+    try { autoOpenLatest(conv); } catch (e) { console.warn("artefakt:", e); }
   }
 
   // Handlinger fra svar-boblerne (prøv igen, fortsæt, ny version, forslag, redigér)
@@ -1078,10 +1114,17 @@ function renderChat() {
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (act === "retry" || act === "regen") {
       const prev = conv.messages[i - 1]; if (prev?.role !== "user") return;
+      if (act === "regen") trainNote({ g: m.card ? "hus" : "chat", f: "svar", sig: "regen", q: prev.content, a: m.content });
+      // "Nyt svar" gemmer det gamle svar som en version (‹ 1/2 ›) – som hos Claude. "Prøv igen" efter en fejl gør ikke.
+      const prior = act === "regen" ? priorVersions(m) : (m?.versions?.length ? priorVersions(m).filter((v) => !v.error) : []);
       conv.messages.splice(i - 1, 2); save("conversations"); draw();
-      submit(prev.content, { image: prev.image || null, files: prev.files || [] });
+      submit(prev.content, { image: prev.image || null, files: prev.files || [] }).then(() => {
+        const b = conv.messages.at(-1);
+        if (prior.length && b?.role === "assistant" && b !== m) { addVersion(b, prior); save("conversations"); draw(); }
+      });
     }
-    if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; });
+    if (act === "version" && m?.versions) { showVersion(m, e.detail.k); save("conversations"); draw(); }
+    if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; }).then(() => { try { autoOpenLatest(conv); } catch {} });
     if (act === "follow") submit(e.detail.text);
   });
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
@@ -1146,14 +1189,15 @@ function startCaseCard(conv, ask) {
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
   conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
   const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
-  const run = () => trackCase(bot.card, async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); });
+  const run = () => trackCase(bot.card, async () => { const t0 = Date.now(); try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {}
+    trainNote({ g: "hus", f: "sagskort", ok: bot.card.status === "done" && bot.card.omrids !== "gæt", ms: Date.now() - t0, err: bot.card.err || (bot.card.omrids === "gæt" ? "Husets form blev et gæt: " + (bot.card.omridsErr || "") : ""), q: bot.card.adresse }); save("conversations"); draw(); toBottom(true); });
   bot.card._rerun = run; run();
 }
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
-  let r;
+  let r; const t0 = Date.now();
   const msgs = conv?.messages || [], at = msgs.indexOf(m);
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
@@ -1162,6 +1206,7 @@ async function runCtl(m, j, actions, el, conv = null) {
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
+  trainNote({ g: groupOfTool(actions[j].tool), f: actions[j].tool, ok: !!r?.ok, ms: Date.now() - t0, err: r?.ok ? "" : r?.text, q: r?.ok ? "" : userText });
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
   m.ctl[j] = keep; save("conversations");
   const card = el.querySelector(`[data-ctl="${j}"]`);
@@ -1251,6 +1296,8 @@ function bubble(m, i, conv) {
   const agentKey = m.agent || conv.agent;
   const cut = !live && (m.finish === "length" || m.stopped) && m.content && !m.error;
   el.className = "msg bot" + (live ? " live streaming" : "") + (m.error ? " has-error" : "");
+  el.dataset.i = i;
+  const nv = !live && Array.isArray(m.versions) && m.versions.length > 1 ? m.versions.length : 0, vi = Math.min(m.vi ?? nv - 1, nv - 1);
   el.innerHTML = `<div class="msg-head"><span class="av">${ic(AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(AGENTS[agentKey]?.name || "Jarvis")}</b>
       <span class="muted">${[m.instant ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
     ${m.think ? thinkHTML(m, live) : ""}
@@ -1263,6 +1310,7 @@ function bubble(m, i, conv) {
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
     ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
     ${!live && m.content ? `<div class="meta">
+      ${nv ? `<span class="vnav" role="group" aria-label="Svarversioner"><button data-vk="${vi - 1}" type="button" aria-label="Forrige svar" ${vi <= 0 ? "disabled" : ""}>‹</button><span>${vi + 1}/${nv}</span><button data-vk="${vi + 1}" type="button" aria-label="Næste svar" ${vi >= nv - 1 ? "disabled" : ""}>›</button></span>` : ""}
       <button data-copy type="button" title="Kopiér" aria-label="Kopiér">${ic("copy", 15)}</button>
       ${last && !m.instant ? `<button data-regen type="button" title="Nyt svar" aria-label="Nyt svar">${ic("refresh", 15)}</button>` : ""}
       <button data-speak type="button" title="Læs op" aria-label="Læs op">${ic("volume", 15)}</button>
@@ -1273,6 +1321,7 @@ function bubble(m, i, conv) {
       ${navigator.share ? `<button data-share type="button" title="Del svaret" aria-label="Del">${ic("send", 15)}<span>Del</span></button>` : ""}
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
+  if (!live && m.content) { try { decorateBubble(el, m, i, conv); decorateAnalysis(el.querySelector(".content")); } catch (e) { console.warn("artefakt:", e); } }
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());
@@ -1295,6 +1344,8 @@ function bubble(m, i, conv) {
     if (fu) fire(el, "follow", i, { text: fu.dataset.follow });
     if (e.target.closest("[data-retry]")) fire(el, "retry", i);
     if (e.target.closest("[data-regen]")) fire(el, "regen", i);
+    const vk = e.target.closest("[data-vk]");
+    if (vk && !vk.disabled) fire(el, "version", i, { k: +vk.dataset.vk });
     if (e.target.closest("[data-continue]")) fire(el, "continue", i);
     if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
     const gp = e.target.closest("[data-gopage]");
@@ -1310,6 +1361,7 @@ function bubble(m, i, conv) {
       m.rating = 1; save("conversations");
       const q = conv.messages[i - 1]?.content || "";
       state.feedback.push({ id: uid(), q, a: m.content, rating: 1, agent: m.agent, ts: Date.now() }); save("feedback");
+      trainNote({ g: "chat", f: "svar", ok: true, sig: "good" });
       good.classList.add("on"); toast("Tak – gemt som godt eksempel til træning");
     }
     const cp = e.target.closest("[data-copy]");
@@ -1329,6 +1381,7 @@ function correct(conv, i) {
   state.knowledge.unshift({ id: uid(), kind: "correction", title: "Rettelse: " + q.slice(0, 90), category: "Mine rettelser",
     text: `Spørgsmål: ${q}\nKorrekt svar: ${fixed.trim()}`, source: "Din rettelse", createdAt: Date.now() });
   state.feedback.push({ id: uid(), q, a: conv.messages[i].content, correction: fixed.trim(), rating: -1, agent: conv.messages[i].agent, ts: Date.now() });
+  trainNote({ g: "chat", f: "svar", sig: "fix", q, a: fixed.trim() });
   save("knowledge"); save("feedback");
   toast("✅ Lært! Rettelsen er gemt i din vidensbase");
 }
@@ -1571,6 +1624,7 @@ async function renderMore() {
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
     <div id="ownAiSlot"></div>
+    <div id="trainSlot"></div>
     ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
@@ -1669,6 +1723,7 @@ async function renderMore() {
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
   import("./connections-ui.js").then((C) => { const slot = $("#connSlot"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML() + C.versionHTML(); C.wireConnections(slot, { go }); C.wireVersion(slot); }).catch((e) => console.warn("forbindelser:", e));
+  try { const ts = $("#trainSlot"); if (ts) wireTrainCard(ts); } catch (e) { console.warn("træning:", e); }
   import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
@@ -1783,6 +1838,7 @@ document.addEventListener("click", (e) => {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
