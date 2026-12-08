@@ -1067,7 +1067,7 @@ document.addEventListener("click", (e) => {
 });
 
 const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
-  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices,
+  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
     get: (path) => srvApi(path),
@@ -1714,6 +1714,9 @@ document.addEventListener("click", (e) => {
 
 (async function boot() {
   import("./docs-ui.js").then((D) => D.initDocs()).catch(() => {});      // dokument-kort i chatten + preview-lag
+  // Kursalarmer tjekkes, når appen åbnes (højst hver halve time) – der er ingen baggrundstjeneste, så det sker kun, mens Jarvis er åben
+  setTimeout(() => { if (!isConnected() || !state.settings.trader?.alerts?.some((x) => !x.ramt)) return;
+    import("./trader.js").then((T) => T.autoCheckAlerts({ get: (path) => srvApi(path) })).then((hits) => { if (hits?.length) toast(`Kursalarm: ${hits.map((h) => `${h.navn} er ${h.retning} ${h.graense}`).join(" · ")}`); }).catch(() => {}); }, 6000);
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
   try {

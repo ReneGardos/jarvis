@@ -1,5 +1,13 @@
 # Changelog
 
+## Manglerne fra reelsene: svar fra leads, nyheder, dagsbudget og agent-godkendelser (app v185)
+
+- **Leads:** "har de svaret?" tjekker indbakken og flytter dem, der har svaret, til "Har svaret" (samme adresse eller firmadomæne – aldrig fælles domæner som gmail).
+- **Trader:** "nyheder om novo" (overskrifter, kilde og stemning) og **dagsbudget** for papirkontoen (højst X handler og stop ved Y % tab på en dag – salg er altid tilladt).
+- **Kursalarmer** tjekkes automatisk, når du åbner Jarvis (højst hver halve time). Der er stadig ingen baggrundstjeneste.
+- **Venter på dig** viser nu også agenternes handlinger, der venter på dit ja.
+- Tallene i konverteringskortet under Firma → Tilbud tæller op.
+
 ## Husanalysen genoptager sig selv (app v184)
 
 - "Afbrudt – prøv igen" er væk: blev sagskortet afbrudt, fordi appen opdaterede eller genindlæste, fortsætter Jarvis selv analysen (op til 3 gange).
