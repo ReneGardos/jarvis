@@ -1,5 +1,13 @@
 # Changelog
 
+## Hologram Pro + bevisbillede af husmålingen (app v196)
+
+- **Hele vejen rundt:** hologrammet kan nu drejes frit – også helt oppefra og nedefra. Nyt panel "Vinkel" med Skråt, Oppefra, Forfra, Bagfra, Venstre, Højre, Nedefra, Tæt på, en 360°-tur, auto-drej til/fra og "Gem billede".
+- **Bedre adskillelse:** skyder for hvor meget huset skilles ad, og tre måder: Lodret (tag op, fundament ned), Vægge ud (hver væg trækkes ud for sig med sine vinduer og døre) og Alt. Skilte viser Tag, Vægge og Fundament.
+- **Lag:** tænd og sluk Fundament, Vægge, Tag, Vinduer og døre, Rumnavne, Mål, Tilbygning, Kloak, Spejling, Gulvgitter, Lyseffekter og Skilte. Genveje: Alt, Råhus og Ren. Skyder for gennemsigtighed.
+- **Snit i tre retninger:** på langs, på tværs og i højden (se ned i huset som en plantegning).
+- **Sagskortet viser, hvordan Jarvis så huset:** luftfotoet med det brugte omrids (grønt, med mål på siderne), kortets bygning (blå) og adressepunktet (rødt).
+
 ## Selvtræning i baggrunden (app v192)
 
 - **Karakterbog for hele appen:** hvert værktøj, chatsvar, sagskort og husmåling noteres som lykkedes/fejlede – sammen med "nyt svar", dine rettelser og 👍. Se den under Indstillinger → 🧠 Selvtræning.
