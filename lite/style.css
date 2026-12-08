@@ -4316,3 +4316,8 @@ body.doc-open { overflow: hidden; }
 @keyframes wlPulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 .dash-list > li.warn time { animation: wlPulse 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dash-list > li.wl-in, .dash-list > li.warn time { animation: none; } }
+
+/* Chatten glider ikke sidelæns ind: en transform på siden får det faste skrivefelt til at "hoppe" ned i siden,
+   og rulningen til sidste svar kan så ramme forkert (blank side på iPhone). Kun en blød fade her. */
+#view.vt-enter:has(> #chat), #view.vt-enter[data-dir="back"]:has(> #chat) { animation-name: vtFade; }
+@keyframes vtFade { from { opacity: 0; } }

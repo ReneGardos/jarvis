@@ -1,5 +1,11 @@
 # Changelog
 
+## En tidligere samtale åbner ved sidste svar (app v184)
+
+- Når du åbner en samtale, du har været i før, står den nu ved det sidste svar – ikke på en blank side. Chatten holder fast i bunden de første sekunder, mens billeder, skrift og tastatur falder på plads (indtil du selv rører skærmen), og ruller på en måde, der også virker på iPhone.
+- Chatten toner blødt frem i stedet for at glide sidelæns ind (det fik skrivefeltet til at flytte sig midt i rulningen).
+- Browsertesten åbner nu en tidligere samtale fra listen og tjekker, at sidste svar står lige over skrivefeltet.
+
 ## Animationer: 30 skabeloner til korte videoer + liv i forsidekortene (app v183)
 
 - **Ny side: Animationer** (Mere → Salg og marked, eller sig "lav en animation med …"). 30 lodrette skabeloner – rute på kort, klaptavle, graf, søjleby, globus, før/efter, blåtryk, hologram, neonskilt, tæller, pengestak, kvittering, isbjerg, tjekliste, terminal m.fl.
