@@ -1,12 +1,24 @@
 # Changelog
 
-## Ny indstillingsside og samlede konti for Google, Microsoft og GitHub (app v184)
+## Ny indstillingsside og samlede konti for Google, Microsoft og GitHub (app v186)
 
 - **Indstillinger er nu en oversigt** med 7 emner (Konti, Om dig, AI-hjerne, Stemme, Udseende, Data og backup, Avanceret). Hvert emne har en kort status og en søgning øverst. På telefonen åbnes ét emne ad gangen med en "tilbage"-knap; på computeren står listen til venstre og emnet til højre.
 - **Konti:** ét kort pr. tjeneste (Google, Microsoft, GitHub) med tydelig status – forbundet, klar til login, skal slås til eller fejl. Opsætningsvejledningen ligger i selve kortet.
 - **GitHub samlet ét sted:** login og "Jarvis' egen kode" (Udvikling) står i samme kort, ikke længere som to rækker.
 - Vejledningerne siger nu, at Google viser "ikke bekræftet app" første gang (tryk Avanceret → Gå til Jarvis), og at Microsoft siden 2024 kræver en arbejdskonto eller en gratis Azure-konto for at oprette appen.
 - Lokale AI-modeller hentes først, når man åbner dem (sparer data i server-tilstand). Backup husker, hvornår den sidst blev taget. Privatlivsteksten passer nu til server-tilstand; den forældede boks "Hvad kan den lokale app" er fjernet.
+## Manglerne fra reelsene: svar fra leads, nyheder, dagsbudget og agent-godkendelser (app v185)
+
+- **Leads:** "har de svaret?" tjekker indbakken og flytter dem, der har svaret, til "Har svaret" (samme adresse eller firmadomæne – aldrig fælles domæner som gmail).
+- **Trader:** "nyheder om novo" (overskrifter, kilde og stemning) og **dagsbudget** for papirkontoen (højst X handler og stop ved Y % tab på en dag – salg er altid tilladt).
+- **Kursalarmer** tjekkes automatisk, når du åbner Jarvis (højst hver halve time). Der er stadig ingen baggrundstjeneste.
+- **Venter på dig** viser nu også agenternes handlinger, der venter på dit ja.
+- Tallene i konverteringskortet under Firma → Tilbud tæller op.
+
+## Husanalysen genoptager sig selv (app v184)
+
+- "Afbrudt – prøv igen" er væk: blev sagskortet afbrudt, fordi appen opdaterede eller genindlæste, fortsætter Jarvis selv analysen (op til 3 gange).
+- Appen genindlæser ikke længere til en ny version midt i et svar eller en husanalyse – den venter, til Jarvis er færdig.
 
 ## Animationer: 30 skabeloner til korte videoer + liv i forsidekortene (app v183)
 

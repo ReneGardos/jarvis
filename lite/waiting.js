@@ -10,6 +10,8 @@ const daysAgo = (now, n) => iso(new Date(now.getTime() - n * 864e5));
 /** Alt der venter på brugeren, vigtigst først. `s` = { leads, trader, quotes, invoices, customers, frist }. */
 export function waitingItems(s, now = new Date()) {
   const today = iso(now), out = [], navn = (id) => (s.customers || []).find((c) => c.id === id)?.navn || "kunden";
+  for (const g of s.approvals || [])
+    out.push({ type: "agent", vigtig: g.risk >= 3 ? 3 : 2, titel: `Agenten ${g.agent || "Jarvis"} vil: ${String(g.summary || g.tool || "udføre en handling").slice(0, 90)}`, sub: g.reason ? String(g.reason).slice(0, 90) : "Godkend eller afvis", side: "agents" });
   for (const a of (s.trader?.alerts || []).filter((x) => x.ramt && x.ramt >= daysAgo(now, 3)))
     out.push({ type: "alarm", vigtig: 3, titel: `Kursalarm: ${a.navn} er ${a.retning} ${a.graense}`, sub: `Ramt ${a.ramt}`, sig: "tjek alarmer" });
   const qs = F.quoteStats({ quotes: s.quotes || [] }, now);
@@ -41,16 +43,16 @@ export function weekStats(s, now = new Date()) {
     fakturaer: (s.invoices || []).filter((i) => i.status !== "kladde" && (i.dato || "") >= fra).length };
 }
 
-const IKON = { alarm: "📈", tilbud: "📄", faktura: "🧾", lead: "✉️" };
+const IKON = { alarm: "📈", tilbud: "📄", faktura: "🧾", lead: "✉️", agent: "🤖" };
 export function waitingHtml(items, w) {
   return `<div class="bl-kpis">
       <div><b>${items.length}</b><small>Venter på dig</small></div>
       <div><b>${w.mails_sendt}</b><small>Mails sendt (7 dage)</small></div>
       <div><b>${w.moeder}</b><small>Møder aftalt</small></div>
       <div><b>${w.konvertering == null ? "–" : w.konvertering + " %"}</b><small>Tilbud → ordre</small></div></div>
-    ${items.length ? `<table class="bl-calc"><tbody>${items.slice(0, 12).map((i) => `<tr><td style="width:28px">${IKON[i.type] || "•"}</td><td style="text-align:left"><b>${esc(i.titel)}</b><small class="muted" style="display:block">${esc(i.sub || "")}${i.sig ? ` · sig "${esc(i.sig)}"` : i.side ? " · åbn Firma" : ""}</small></td></tr>`).join("")}</tbody></table>${items.length > 12 ? `<p class="muted" style="font-size:12px">+ ${items.length - 12} flere</p>` : ""}`
+    ${items.length ? `<table class="bl-calc"><tbody>${items.slice(0, 12).map((i) => `<tr><td style="width:28px">${IKON[i.type] || "•"}</td><td style="text-align:left"><b>${esc(i.titel)}</b><small class="muted" style="display:block">${esc(i.sub || "")}${i.sig ? ` · sig "${esc(i.sig)}"` : i.side === "agents" ? " · åbn Agenter" : i.side ? " · åbn Firma" : ""}</small></td></tr>`).join("")}</tbody></table>${items.length > 12 ? `<p class="muted" style="font-size:12px">+ ${items.length - 12} flere</p>` : ""}`
       : `<div class="bl-verdict ok">Intet venter på dig lige nu.</div>`}
-    <p class="muted" style="font-size:11.5px">Intet sendes, bogføres eller handles uden dit ja. Agent-opgaver, der venter, står under Agenter.</p>`;
+    <p class="muted" style="font-size:11.5px">Intet sendes, bogføres eller handles uden dit ja.</p>`;
 }
 
 /** Saml data fra appens tilstand (aktivt firma). */
@@ -59,8 +61,11 @@ export function snapshot(st = state) {
   return { leads: st.settings.leads, trader: st.settings.trader, quotes: v.quotes || [], invoices: v.invoices || [], customers: v.customers || [], frist: fm.frist || 8 };
 }
 
-export async function waitingTool() {
-  const s = snapshot(), now = new Date(), items = waitingItems(s, now), w = weekStats(s, now);
+export async function waitingTool(a = {}, deps = {}) {
+  const s = snapshot(), now = new Date();
+  // Agenternes handlinger, der venter på et ja, hentes fra serveren, når man er logget ind (fejler stille uden net/login)
+  try { if (deps.isConnected?.() && deps.api?.approvals) { const r = await deps.api.approvals.list(); s.approvals = (Array.isArray(r) ? r : r?.approvals || r?.items || []).filter((x) => !x.status || x.status === "pending").slice(0, 10); } } catch { /* uden server: kun det lokale */ }
+  const items = waitingItems(s, now), w = weekStats(s, now);
   return { ok: true, html: waitingHtml(items, w),
     text: items.length ? `${items.length} ting venter på dig. Vigtigst: ${items.slice(0, 3).map((i) => i.titel).join("; ")}. Ugen: ${w.mails_sendt} mails sendt, ${w.moeder} møder, ${w.tilbud_sendt} tilbud sendt.` : `Intet venter på dig. Ugen: ${w.mails_sendt} mails sendt, ${w.moeder} møder, ${w.tilbud_sendt} tilbud sendt.` };
 }
