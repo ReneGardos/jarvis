@@ -4260,7 +4260,6 @@ body.doc-open { overflow: hidden; }
 .pe-addon { fill: rgba(176,138,94,.12); stroke: #c9a77a; stroke-width: calc(var(--s) * 1.1px); stroke-dasharray: calc(var(--s) * 6px) calc(var(--s) * 4px); }
 .pe-addon.carport { fill: rgba(150,160,170,.1); stroke: #9aa6b2; } .pe-addon.canopy { fill: rgba(191,227,238,.1); stroke: #8fc7da; } .pe-addon.box { fill: rgba(220,225,230,.3); stroke: #aab; stroke-dasharray: none; }
 .pe-addon-t { fill: #c9a77a; font-weight: 600; font-family: Inter, system-ui, sans-serif; pointer-events: none; }
-<<<<<<< HEAD
 
 /* ---------- Artefakter (live forhåndsvisning af sider, apps, SVG og diagrammer) ---------- */
 .art-card { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px;
@@ -4332,7 +4331,6 @@ details.anl[open] > summary small { visibility: hidden; }
 .anl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok, #3ccf91); flex: none; }
 details.anl.fail .anl-dot { background: var(--bad, #f06b7e); }
 details.anl > .codeblock { margin: 0 10px 10px; }
-=======
 .kl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .kl-note { font-size: 12.5px; padding: 9px 12px; border-radius: 10px; background: rgba(240,179,92,.1); border: 1px solid rgba(240,179,92,.35); margin: 0 0 10px; } .kl-note.ok { background: rgba(63,185,80,.1); border-color: rgba(63,185,80,.35); }
 .kl-sheet svg { width: 100%; height: auto; max-height: 78vh; display: block; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
@@ -4371,4 +4369,3 @@ details.anl > .codeblock { margin: 0 10px 10px; }
 .mz-sides span { font: 600 11.5px ui-monospace, Menlo, monospace; padding: 3px 7px; border-radius: 6px; background: rgba(255,211,110,.12); color: #ffd36e; }
 .mz-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .mz-btns .on { border-color: #52c2e8; color: #52c2e8; } .mz-btns select { padding: 7px 8px; border-radius: 8px; }
 .ej-husmaal { margin: 10px 0 4px; font-size: 13.5px; }
->>>>>>> origin/main
