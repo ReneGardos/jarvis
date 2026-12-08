@@ -2,7 +2,8 @@
 // arkivtegninger (plan + kloak) → huset som det er → ændringer → sagsmappe (projekt, ansøgning eller tilbud) som ZIP.
 import { esc, generate, aiReady, save, state, toast } from "./core.js";
 import { api } from "./account.js";
-import { traceFromAerial, autoHouse } from "./aerial.js";
+import { traceFromAerial } from "./aerial.js";
+import { autoHouseSmart, checkOf } from "./house-auto.js";
 import { measureDossier } from "./aerial-measure.js";
 import { houseFromDossier, addExtension } from "./ejendom.js";
 import { thumbSVG } from "./cad-projects.js";
@@ -80,9 +81,12 @@ export async function autoArchive(d, api, { onProgress = () => {} } = {}) {
  */
 export async function plansFromListings(d, apiFn, { onProgress = () => {} } = {}) {
   const adr = d?.adresse?.adresse; if (!adr) throw new Error("Mangler adressen");
-  if (!aiReady()) throw new Error("AI'en er ikke klar – vælg Server under Indstillinger");
-  onProgress("Leder efter plantegning i salgsannoncer …");
+  onProgress("Leder efter salgsopstilling og plantegning …");
   const r = await apiFn(`/api/property/plantegninger?adresse=${encodeURIComponent(adr)}`);
+  // Salgsopstillingens tal og dokumenter gemmes altid – de bruges til krydstjek mod BBR, kort og luftfoto
+  if (r.fakta && Object.keys(r.fakta).length) d.salgFakta = r.fakta;
+  if (r.dokumenter?.length) d.salgDok = r.dokumenter; if (r.kilder?.length) d.salgKilder = r.kilder;
+  if (!aiReady()) throw new Error("AI'en er ikke klar til at aflæse plantegningen – vælg Server under Indstillinger");
   let urls = r.plantegninger || [];
   if (!urls.length && (r.andre || []).length) {
     onProgress(`Gennemgår ${r.andre.length} annoncebilleder for en plantegning …`);
@@ -350,9 +354,10 @@ export function caseCardHTML(card) {
       const kl = m?.site?.kloak, tm = state.settings.ejendom?.last?.tagMaal?.tag?.[0], TY = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" };
       const roofChip = tm && m?.roof ? `<span class="${tm.conf >= 0.6 ? "ok" : "warn"}">📐 Tag målt: ${TY[m.roof.type] || m.roof.type}, rygning ${m.roof.ridgeAxis === "x" ? "langs" : "på tværs"} (${Math.round(tm.conf * 100)} %)</span>` : "";
       const dele = (m?.site?.udhuse || []).length ? `<span class="ok">🏚 ${m.site.udhuse.map((u) => esc(u.type)).join(", ")}</span>` : "";
+      const tjekChip = card.tjek?.tillid != null ? `<span class="${card.tjek.tillid >= 60 ? "ok" : "warn"}" title="${esc((card.tjek.noter || []).join(" · "))}">🔎 ${esc(card.tjek.tekst)}${card.tjek.noter?.[0] ? " – " + esc(card.tjek.noter[0]) : ""}</span>` : "";
       const planChip = card.planKilde === "salg" ? `<span class="ok">📐 Rum og vægge fra plantegningen i salgsannoncen</span>` : card.planErr ? `<span class="warn" title="${esc(card.planErr)}">📐 Ingen plantegning i salgsannoncer – rummene er et gæt</span>` : "";
       const usik = "";
-      return usik + planChip + roofChip + dele + `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
+      return usik + tjekChip + planChip + roofChip + dele + `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
     ${card.arkiv ? `<div class="cc-arkiv${card.arkiv.run ? " run" : card.arkiv.fejl ? " err" : " ok"}"><span>${card.arkiv.run ? "⏳" : card.arkiv.fejl ? "ℹ️" : "📄"}</span><span>${esc(card.arkiv.tekst)}${card.arkiv.live ? ` <a href="${esc(card.arkiv.live)}" target="_blank" rel="noopener">Se skycomputeren ↗</a>` : ""}</span></div>` : ""}
     <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
     <div class="cc-folder"><span>Sagsmappe:</span>${Object.entries(PURPOSES).map(([k, p]) => `<button type="button" class="cc-chip${k === card.purpose ? " on" : ""}" data-ccp="${k}">${esc(p.kort)}</button>`).join("")}<button class="btn sm" type="button" data-cc="zip">⬇ ZIP</button></div>
@@ -400,7 +405,7 @@ export async function runCase(card, api, { onStep } = {}) {
     // Intet bygningsomrids på kortet → AI'en tegner det ud fra luftfotoet (vision-model)
     // Husets form: Jarvis vælger selv mellem kortets omrids og en måling af taget på luftfotoet (tjekket mod BBR)
     card.stepText = "Finder husets form på luftfotoet …"; onStep?.();
-    const av = await autoHouse(d, { api });
+    const av = await autoHouseSmart(d, { api });
     if (av.valgt) card.omrids = av.valgt;
     else if (aiReady() && d._air?.bbox) {
       try { await traceFromAerial(d, { api, generate, aiOk: true }); card.omrids = d.omrids_kilde === "Luftfoto (målt)" ? "luftfoto" : "AI-luftfoto"; }
@@ -415,14 +420,16 @@ export async function runCase(card, api, { onStep } = {}) {
     }
     let { model } = houseFromDossier(d);
     // Plantegning fra salgsannoncer: rummene og væggene som de er (skaleres til husets omrids)
-    if (aiReady() && !card.noListing) {
+    if (!card.noListing) {
       try {
         const lp = await plansFromListings(d, api, { onProgress: (t) => { card.stepText = t; onStep?.(); } });
+        const rm = (lp.plan?.rooms || []).filter((x) => x.area || x.m2); if (rm.length) d.planFakta = { vaerelser: rm.filter((x) => /stue|værelse|kammer|sove/i.test(x.name || x.navn || "")).length || null, areal: Math.round(rm.reduce((q, x) => q + (+x.area || +x.m2 || 0), 0)) || null };
         model = mergePlan(model, lp.plan); card.planKilde = "salg";
         ARCHIVE.addr = d.adresse?.adresse; ARCHIVE.pages = [...(ARCHIVE.pages || []), { url: lp.url, w: 1440, h: 960, page: 1, of: 1, file: "Salgsannonce", type: "plantegning" }];
       } catch (e) { card.planKilde = null; card.planErr = e.message; }
       card.stepText = null;
     }
+    try { const cc = checkOf(d); card.tjek = { tekst: cc.tekst, tillid: cc.tillid, noter: cc.noter.slice(0, 3) }; st.last = d; } catch {}
     if (card.annex) model = annexFromIntent(model, card.annex).model;
     state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.casePurpose = card.purpose; save("settings");
     card.adresse = st.adresse; card.status = "done"; card.steps = 7; onStep?.();
