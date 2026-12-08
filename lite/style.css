@@ -4298,3 +4298,21 @@ body.doc-open { overflow: hidden; }
 .mz-sides span { font: 600 11.5px ui-monospace, Menlo, monospace; padding: 3px 7px; border-radius: 6px; background: rgba(255,211,110,.12); color: #ffd36e; }
 .mz-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .mz-btns .on { border-color: #52c2e8; color: #52c2e8; } .mz-btns select { padding: 7px 8px; border-radius: 8px; }
 .ej-husmaal { margin: 10px 0 4px; font-size: 13.5px; }
+
+/* ---------- Animationer (30 skabeloner) ---------- */
+.anim-wrap { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .anim-wrap { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: start; } }
+.anim-stage canvas { display: block; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 9 / 16; border-radius: 14px; background: #070b12; }
+.anim-form label { display: block; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.anim-form input, .anim-form textarea { display: block; width: 100%; margin-top: 4px; }
+.anim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.anim-th { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; font-size: 11.5px; line-height: 1.2; cursor: pointer; min-height: 44px; }
+.anim-th canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 8px; display: block; }
+.anim-th.on { border-color: var(--accent, #5ad7ff); box-shadow: 0 0 0 1px var(--accent, #5ad7ff); }
+.anim-th:focus-visible { outline: 2px solid var(--accent, #5ad7ff); outline-offset: 2px; }
+/* Liv i forsidekortene: rækker glider ind, advarsler pulserer roligt */
+@keyframes wlIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.dash-list > li.wl-in { animation: wlIn .35s ease-out both; }
+@keyframes wlPulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.dash-list > li.warn time { animation: wlPulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dash-list > li.wl-in, .dash-list > li.warn time { animation: none; } }

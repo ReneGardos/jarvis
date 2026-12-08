@@ -64,6 +64,7 @@ export const ACTIONS = {
   idea_test: { label: "Idétest", auto: true, server: true },
   business_update: { label: "Hvad hvis – forretningsplan", auto: true, server: true },
   market_analyze: { label: "Markedsanalyse", auto: true, server: true },
+  animate: { label: "Animation", auto: true },
   waiting: { label: "Venter på dig", auto: true },
   quote_stats: { label: "Tilbud – konvertering", auto: true },
   ads_research: { label: "Annoncer – konkurrent", auto: true, server: true },
@@ -116,6 +117,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
 Marked: {"tool":"market_analyze","symbol":"AAPL|novo|btc|eth","type":"aktie|krypto"} – kurs, nøgletal, nyheder og et signal testet på historikken. Lov aldrig at noget stiger; gengiv resultatets sandsynlighed, træfprocent og forbehold, og sig at det ikke er rådgivning ·
+Animation (30 skabeloner til korte lodrette videoer; brug brugerens egne ord og tal – opfind ikke tal): {"tool":"animate","type":"rute|overskrift|lag|klaptavle|soejleby|graf|globus|svaerm|foer_efter|gitter|blaatryk|papir|lancering|notifikationer|flow|blaek|slag|taeller|hologram|streg|tid|hoejdekort|neon|partikler|drejeskive|pengestak|kvittering|isbjerg|tjekliste|terminal","titel":"…","under":"…","punkter":["…"],"tal":[1,2]} (åbner siden Animationer, hvor den spiller og kan gemmes som video) ·
 Overblik: {"tool":"waiting"} (alt der venter på brugerens ja: udkast, opfølgning, tilbud, fakturaer, alarmer + ugens tal) · {"tool":"quote_stats"} (hvor mange tilbud blev til ordrer) ·
 Annoncer (opret/ændr ALDRIG annoncer; opfind ikke priser, tal eller konkurrentens annoncer): {"tool":"ads_research","konkurrent":"firmanavn","tilbud":"hvad brugeren sælger"} (hvad siger konkurrenten + link til Metas annoncebibliotek) · {"tool":"ads_rewrite","tekst":"brugerens annonce","maal":"fx flere opkald"} (3 varianter) ·
 Leads (find kunder; send ALDRIG uden brugerens tryk, og kun ét firma ad gangen – ingen masseudsendelse; opfind ikke firmaer): {"tool":"lead_find","branche":"tømrer","omraade":"Viborg","antal":6,"tilbud":"hvad brugeren sælger (hvis nævnt)"} (søger, slår op i CVR, giver score 0-10) · {"tool":"lead_add","navn":"firmanavn eller CVR"} · {"tool":"lead_list"} (overblik + hvem der skal følges op på; ét firma: "lead":"navn") · {"tool":"lead_draft","lead":"navn","tilbud":"…"} (mail under 75 ord i brugerens stil; "opfoelgning":true) · {"tool":"lead_send","lead":"navn"} (sender udkastet – kræver Udfør) · {"tool":"lead_status","lead":"navn","status":"svar|moede|nej","note":"…"} · fjern: "slet":true ·
@@ -149,7 +151,7 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 // Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
 const GROUP_OF_LINE = [
   ...MORE_GROUPS,
-  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
+  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
 ];
@@ -158,6 +160,7 @@ const GROUP_WORDS = {
   ejendom: /ejendom|udlejning|udlejer|lejer\b|husleje|restance|depositum|regnskab|rente|renter|bidrag|terminsydelse|omlæg|udgift|udgifter|regning|police|aconto|fjernvarme|sælge|salg af|ejendomsskat|grundskyld|realkredit|restgæld|forsikring|renovation|vedligehold|friværdi|cashflow|sommerhus|min bolig|mit hus|mine huse/i,
   forretning: /forretningsplan|business ?plan|forretnings|idé|\bide\b|startup|virksomhed|iværksæt|pitch|investor|markedsanalyse|konkurrent|budget|hvad hvis|abonnement|kunder/i,
   skypc: /skycomputer|virtuel|cloud ?pc|desktop|computer|browser|hjemmeside|på nettet|klik|udfyld|formular|book|bestil|find .* (på|hos)|sammenlign priser|log ind|fortsæt|godkend|\bja\b|sluk/i,
+  anim: /animation|animér|animer\b|klaptavle|hologram|reel|shorts?\b|video til|neonskilt/i,
   leads: /venter på mig|venter der|hvad mangler jeg|skal jeg godkende|ugens tal|konvertering|tilbud blev|min annonce|annoncetekst|annoncer(ne)? fra|(facebook|meta|instagram).?annonce|konkurrent|annoncebibliotek|ad library|leads?\b|kundeemne|nye kunder|find kunder|finde kunder|potentielle kunder|salgsmail|opsøgende|kold ?(mail|kanvas)|outreach|prospekt|følge? op|opfølgning/i,
   marked: /aktie|krypto|bitcoin|\bbtc\b|ethereum|\beth\b|solana|kurs|børs|nasdaq|s&p|novo|mærsk|vestas|invest|portefølje|stige|falde|tesla|nvidia|apple|trader|daytrad|stop.?loss|papirhandel|papirkonto|kursalarm|simul|tidsmaskine|udbrud|oversolgt|overvågningsliste|watchlist|scan markedet/i,
   tegning: /tegn|plantegning|grundplan|rum\b|værelse|stue|køkken|cad|skitse|planløsning|dxf/i,
@@ -273,6 +276,7 @@ export function describe(a) {
     case "business_plan": case "idea_test": return String(a.ide || a.idé || "").slice(0, 120);
     case "business_update": return Object.entries(a.aendringer || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "den aktive plan";
     case "market_analyze": return String(a.symbol || "").toUpperCase();
+    case "animate": return String(a.titel || a.type || "");
     case "waiting": case "quote_stats": return "";
     case "ads_research": return String(a.konkurrent || a.firma || "");
     case "ads_rewrite": return String(a.tekst || "").slice(0, 40);
@@ -500,6 +504,7 @@ export async function runControl(a, deps) {
       const F = await import("./forretning.js");
       return { business_plan: F.businessPlan, idea_test: F.ideaTest, business_update: F.businessUpdate, market_analyze: F.marketAnalyze }[a.tool](a, api);
     }
+    case "animate": { const A = await import("./anim-ui.js"); return A.animateTool(a, deps); }
     case "waiting": case "quote_stats": { const W = await import("./waiting.js"); return a.tool === "waiting" ? W.waitingTool() : W.quoteStatsTool(); }
     case "ads_research": case "ads_rewrite": { const A = await import("./ads.js"); return (a.tool === "ads_research" ? A.adsResearch : A.adsRewrite)(a, { ...deps, api }); }
     case "lead_find": case "lead_add": case "lead_list": case "lead_draft": case "lead_send": case "lead_status": {
