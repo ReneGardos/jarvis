@@ -489,7 +489,7 @@ function wire(l) {
     if (justLifted || e.defaultPrevented || e.target.closest("button, a, input, textarea, select, label, [data-go], [data-studio], summary") || getSelection()?.toString()) return;
     openCard(p.dataset.w);
   }));
-  if (!editing) wireLongPress();
+  wireLongPress();
   wireHomeCard(host, nav);
   $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
   $("#wlPick")?.addEventListener("click", () => openForside(nav));
@@ -653,25 +653,43 @@ if (typeof document !== "undefined") document.addEventListener("touchmove", (e) 
 function wireLongPress() {
   $$(".dash-panel", host).forEach((p) => {
     let t = null, x0 = 0, y0 = 0, x = 0, y = 0;
-    const track = (e) => { x = e.clientX; y = e.clientY; if (t && Math.hypot(x - x0, y - y0) > 8) cancel(); };
+    const track = (e) => { x = e.clientX; y = e.clientY; if (t && Math.hypot(x - x0, y - y0) > 10) cancel(); };
     const cancel = () => { clearTimeout(t); t = null; p.classList.remove("pressing"); removeEventListener("pointermove", track); };
     p.addEventListener("pointerdown", (e) => {
-      if (e.button > 0 || e.target.closest("button, a, input, textarea, select, label, .chart")) return;
+      if (e.button > 0 || e.target.closest("button, a, input, textarea, select, label, .chart, [data-grip], .gresize, .dash-minus")) return;
       x0 = x = e.clientX; y0 = y = e.clientY; p.classList.add("pressing");
       addEventListener("pointermove", track);
-      const key = p.dataset.w;
+      const key = p.dataset.w, wasEditing = editing;
       t = setTimeout(() => {
         t = null; p.classList.remove("pressing"); removeEventListener("pointermove", track);
         try { navigator.vibrate?.(12); } catch {}
         justLifted = true; setTimeout(() => (justLifted = false), 600);
-        editing = true; redraw();
+        if (!wasEditing) {
+          // Forsiden tegnes om i redigering (værktøjslinjen kommer frem) – rul, så kortet bliver under fingeren.
+          const top0 = p.getBoundingClientRect().top;
+          editing = true; redraw(); packGrid();
+          const n = host?.querySelector(`[data-w="${CSS.escape(key)}"]`);
+          if (n) window.scrollBy(0, n.getBoundingClientRect().top - top0);
+        }
         const grid = $("#dashGrid"), l2 = layout();
-        if (grid && l2.mode === "grid") dragGridStart({ clientX: x, clientY: y, preventDefault() {} }, l2, key, grid);
-      }, 500);
+        if (!grid || l2.mode !== "grid") return;
+        dragGridStart({ clientX: x, clientY: y, preventDefault() {} }, l2, key, grid);
+        if (!wasEditing) followDetachedTouch(p);
+      }, 450);
     });
     ["pointerup", "pointercancel"].forEach((ev) => p.addEventListener(ev, cancel));
-    p.addEventListener("contextmenu", (e) => { if (p.classList.contains("pressing") || t) e.preventDefault(); });
+    p.addEventListener("contextmenu", (e) => { if (p.classList.contains("pressing") || t || dragging) e.preventDefault(); });
   });
+}
+/** iPhone/iPad: når forsiden tegnes om midt i et greb, sender Safari fingerens bevægelser til det gamle kort,
+ *  som ikke længere er på siden – og de når aldrig frem til vinduet. Her sendes de videre, så kortet følger fingeren. */
+function followDetachedTouch(old) {
+  const send = (type, ev) => { const t0 = ev.changedTouches?.[0]; if (t0) dispatchEvent(new PointerEvent(type, { clientX: t0.clientX, clientY: t0.clientY, pointerType: "touch", isPrimary: true, bubbles: true })); };
+  const move = (ev) => { if (!dragging) return stop(); ev.preventDefault(); send("pointermove", ev); };
+  const end = (ev) => { send("pointerup", ev); stop(); };
+  const stop = () => { old.removeEventListener("touchmove", move); old.removeEventListener("touchend", end); old.removeEventListener("touchcancel", end); };
+  old.addEventListener("touchmove", move, { passive: false });
+  old.addEventListener("touchend", end); old.addEventListener("touchcancel", end);
 }
 
 /** Tæt pakning ("murværk"): hvert kort fylder præcis så mange 4 px-rækker, som dets indhold er højt, så der ikke er huller. */
@@ -751,7 +769,9 @@ function dragGridStart(e, l, key, grid) {
   el.classList.add("dragging");
   const move = (ev) => {
     el.style.left = ev.clientX - ox + "px"; el.style.top = ev.clientY - oy + "px";
-    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".dash-panel");
+    let over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".dash-panel");
+    // Står fingeren i et mellemrum mellem kortene, bruges det nærmeste kort
+    if (!over || !grid.contains(over)) over = nearestPanel(grid, el, ev.clientX, ev.clientY);
     if (over && over !== el && grid.contains(over)) {
       const o = over.getBoundingClientRect();
       const before = COLS[curDevice()] > 1 && Math.abs(ev.clientY - (o.top + o.height / 2)) < o.height / 3 ? ev.clientX < o.left + o.width / 2 : ev.clientY < o.top + o.height / 2;
@@ -767,6 +787,18 @@ function dragGridStart(e, l, key, grid) {
     saveLayout(l); redraw();
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+
+/** Det kort i nettet, der er nærmest et punkt på skærmen (højst 120 px væk). */
+function nearestPanel(grid, skip, x, y) {
+  let best = null, bd = 120;
+  for (const c of grid.querySelectorAll(":scope > .dash-panel")) {
+    if (c === skip) continue;
+    const r = c.getBoundingClientRect();
+    const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
 }
 
 /** Fri placering: kortet flyttes hvorhen du vil (fanges til et 8 px-net, så det er nemt at flugte). */

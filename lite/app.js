@@ -29,7 +29,7 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
-import { CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -60,6 +60,7 @@ export function commandDeps(extra = {}) {
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
+import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCard } from "./train-run.js";
 import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderWeb } from "./web-ui.js";
@@ -472,7 +473,8 @@ const STARTERS = {
 };
 
 // ---------------- Svar fra AI'en ----------------
-const SUGGEST_RULE = "Slut ALTID dit svar med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
+const SUGGEST_RULE = "Før samtalen videre som en god kollega: afslut selve svaret med ét kort, naturligt spørgsmål til brugeren – fx om du skal gå i dybden, tilpasse det til deres situation (spørg efter det, der mangler), eller tage næste skridt for dem. Kun ét spørgsmål, og spring det over ved småsnak eller når brugeren bare bad om noget kort. " +
+  "Slut derefter ALTID med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
 const MAX_DOCS = 5, MAX_FILES_CHARS = 2 * STORE_MAX;
 const fileSize = (f) => f.pages ? `${f.pages} ${f.kind === "pptx" ? "dias" : f.pages === 1 ? "side" : "sider"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k tegn`;
 /** I historikken står kun filnavnet (og evt. hvad billedet viste) – selve indholdet hentes frisk (de relevante dele) til hvert nyt spørgsmål. */
@@ -569,7 +571,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const artCtx = small ? "" : latestArtifactCtx(history, text, { force: art });
   // Analyse-værktøj: modellen må skrive ```js-kør, som køres i en sandkasse – resultatet sendes tilbage, før det endelige svar
   const anal = !small && !voice && state.settings.analysis !== false && wantsAnalysis(text, docs);
-  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const max_tokens = Math.max(helpIntent ? 2400 : 0, art ? 4096 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
@@ -610,9 +612,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
   }
   finishBot(bot, err);
+  if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
   if (!bot.error && !voice && refusesHouseDrawing(bot.content)) {
     const adr = detectCaseIntent(text)?.adresse || conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
+    trainNote({ g: "hus", f: "afslag", sig: "refuse", q: text, a: bot.content });
     if (adr) { bot.content = `Jeg henter selv alt om **${adr}** – husets form fra kort og luftfoto, BBR og plantegning fra salgsannoncer – og tegner huset herunder.`; liveBot = null; save("conversations"); startCaseCard(conv, { adresse: adr }); return bot.content; }
   }
   if (!bot.error && bot.content) {
@@ -712,12 +716,10 @@ function renderChat() {
   let agent = conv.agent || state.settings.agent;
   if (!canAgent(agent)) { agent = allowedAgents()[0] || "personal"; conv.agent = agent; state.settings.agent = agent; save("settings"); save("conversations"); }
   view().innerHTML = `
-    <div class="toolbar chat-toolbar">
-      <button class="chip" id="agentChip" type="button" title="Skift assistent"><span class="chip-ic">${ic(AGENT_ICON[agent] || "bot", 15)}</span> ${esc(AGENTS[agent].name)} ▾</button>
-      <select id="convSel" aria-label="Skift samtale"><option value="">Samtaler…</option>${state.conversations.slice(0, 40).map((c) => `<option value="${c.id}" ${c.id === conv.id ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select>
-      <button class="btn sub sm" id="newConv" type="button">＋ Ny</button>
-      ${conv.messages.length ? `<button class="btn ghost sm" id="delConv" type="button">Slet</button>` : ""}
-      ${conv.temp ? `<span class="chip temp-chip">Midlertidig</span>` : ""}
+    <div class="chat-bar">
+      <button class="cb-agent" id="agentChip" type="button" title="Skift assistent eller funktion" aria-label="Assistent: ${esc(AGENTS[agent].name)}">${ic(AGENT_ICON[agent] || "bot", 17)}</button>
+      <button class="cb-title" id="convTitle" type="button" title="Dine samtaler"><span class="cbt-main">${esc(conv.messages.length ? conv.title || "Samtale" : "Ny samtale")}</span><span class="cbt-sub">${esc(AGENTS[agent].name)}${conv.temp ? " · midlertidig" : ""}</span></button>
+      <button class="cb-icon" id="newConv" type="button" title="Ny samtale" aria-label="Ny samtale">${ic("edit", 18)}</button>
     </div>
     ${aiMode() === "local" && !llm.engine ? `<div class="warnbox">Lokal model ikke indlæst. <button class="btn sm" id="loadNow">Hent model</button></div>` : ""}
     ${!briefDone ? briefCardHTML() : ""}
@@ -746,8 +748,23 @@ function renderChat() {
   // ---- Rulning: følg kun med, når man allerede er nede i bunden (så man kan læse i ro under streaming) ----
   let stick = true;
   const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 160;
-  const toBottom = (force) => { if (force || stick) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: force === "smooth" ? "smooth" : "auto" }); };
-  const onScroll = () => { if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll); stick = atBottom(); $("#toBottom")?.classList.toggle("hidden", stick || !conv.messages.length); };
+  const toBottom = (force) => {
+    if (!(force || stick)) return;
+    const se = document.scrollingElement || document.documentElement;
+    if (force === "smooth") return window.scrollTo({ top: se.scrollHeight, behavior: "smooth" });
+    se.scrollTop = se.scrollHeight; window.scrollTo(0, se.scrollHeight);       // begge dele – iPhone bruger ikke altid samme rulle-element
+  };
+  // De første sekunder efter du åbner en samtale holder vi fast i bunden, uanset hvad layoutet gør (billeder, skrift,
+  // sideskift-animation, tastatur) – indtil du selv rører skærmen. Så åbner en tidligere samtale altid ved sidste svar.
+  let opening = true, touched = false;
+  const userMoved = () => { touched = true; };
+  ["touchstart", "wheel", "keydown", "mousedown"].forEach((ev) => addEventListener(ev, userMoved, { passive: true, once: true }));
+  setTimeout(() => { opening = false; }, 2500);
+  const onScroll = () => {
+    if (!document.body.contains(chat)) return removeEventListener("scroll", onScroll);
+    stick = opening && !touched ? true : atBottom();
+    $("#toBottom")?.classList.toggle("hidden", atBottom() || !conv.messages.length);
+  };
   addEventListener("scroll", onScroll, { passive: true });
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
@@ -843,6 +860,7 @@ function renderChat() {
     if (kind === "research") { setResearch(true); input.focus(); return; }
     if (kind === "attach") return $("#imgIn").click();
     if (kind === "send") return submit(text);
+    if (kind === "guided") return submit(guidedPrompt(id));   // Jarvis spørger om det, der mangler, og regner eksakt
     if (kind === "ask") {                      // skriv starten – du gør beskeden færdig
       input.value = text; grow(); input.focus();
       try { input.setSelectionRange(text.length, text.length); } catch {}
@@ -854,12 +872,13 @@ function renderChat() {
   $("#agentChip").onclick = openFunctions;
   $("#researchBtn").onclick = () => setResearch(!researchNext);
   $("#deepBtn").onclick = (e) => { state.settings.deepThink = !state.settings.deepThink; save("settings"); e.currentTarget.setAttribute("aria-pressed", state.settings.deepThink ? "true" : "false"); toast(state.settings.deepThink ? "Tænker grundigere – lidt langsommere svar" : "Hurtige svar"); };
-  $("#convSel").onchange = (e) => { if (e.target.value) { dropTempChats(e.target.value); state.settings.currentConv = e.target.value; const c = state.conversations.find((x) => x.id === e.target.value); if (c?.agent) state.settings.agent = c.agent; save("settings"); updateHeader(); renderChatAgain(); } };
+
   $("#newConv").onclick = () => { dropTempChats(); state.settings.currentConv = null; renderChatAgain(); };
-  $("#delConv") && ($("#delConv").onclick = () => { if (confirm("Slet denne samtale?")) { state.conversations = state.conversations.filter((c) => c.id !== conv.id); state.settings.currentConv = null; save("conversations"); save("settings"); renderChatAgain(); } });
+  $("#convTitle").onclick = () => openDrawer();
+
   $("#loadNow")?.addEventListener("click", quickLoad);
   chat.addEventListener("click", (e) => { const s = e.target.closest("[data-s]"); if (s) submit(s.dataset.s); });
-  const onTitle = (e) => { if (!document.body.contains(chat)) return document.removeEventListener("conv-title", onTitle); if (e.detail === conv.id) { const o = $("#convSel")?.querySelector(`option[value="${conv.id}"]`); if (o) o.textContent = conv.title; } };
+  const onTitle = (e) => { if (!document.body.contains(chat)) return document.removeEventListener("conv-title", onTitle); if (e.detail === conv.id) { const t = $("#convTitle .cbt-main"); if (t) t.textContent = conv.title; } };
   document.addEventListener("conv-title", onTitle);
   // Kladden gemmes pr. samtale, så en halvskrevet besked ikke forsvinder, når du skifter side
   const draftKey = "jarvis_draft_" + conv.id;
@@ -912,6 +931,34 @@ function renderChat() {
   const liveNode = () => chat.querySelector(".msg.bot.live");
   // Svaret vises i et jævnt, læsbart tempo – også når serveren sender store bidder på én gang.
   let raf = 0, shown = 0, revealDone = null, lastLive = null, lastT = 0, skipReveal = false; const carry = { v: 0 };
+  // Blød indtoning: nye ord toner frem over ~0,45 s i stedet for at dukke op med et hak (som hos ChatGPT og Claude)
+  const FADE_MS = 450;
+  let fades = [], prevLen = 0;
+  const fading = (now) => fades.some((f) => now - f.t < FADE_MS);
+  const applyFade = (c, now) => {
+    const len = c.textContent.length;
+    if (len < prevLen) { fades = []; prevLen = len; return; }
+    if (len > prevLen) fades.push({ a: prevLen, b: len, t: now });
+    prevLen = len;
+    fades = fades.filter((f) => now - f.t < FADE_MS);
+    if (!fades.length || !slow) return;
+    const from = Math.min(...fades.map((f) => f.a));
+    const opacityAt = (i) => { for (let k = fades.length - 1; k >= 0; k--) { const f = fades[k]; if (i >= f.a && i < f.b) return Math.max(0.12, (now - f.t) / FADE_MS); } return 1; };
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); const nodes = []; let pos = 0, n;
+    while ((n = w.nextNode())) { nodes.push([n, pos]); pos += n.data.length; }
+    for (const [node, p0] of nodes) {
+      const p1 = p0 + node.data.length; if (p1 <= from || !node.data.trim()) continue;
+      const frag = document.createDocumentFragment(); let i = p0;
+      while (i < p1) {
+        const op = opacityAt(i); let j = i + 1; while (j < p1 && opacityAt(j) === op) j++;
+        const txt = node.data.slice(i - p0, j - p0);
+        if (op >= 1) frag.appendChild(document.createTextNode(txt));
+        else { const sp = document.createElement("span"); sp.className = "fresh"; sp.style.opacity = op.toFixed(2); sp.textContent = txt; frag.appendChild(sp); }
+        i = j;
+      }
+      node.replaceWith(frag);
+    }
+  };
   const slow = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const paint = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const frame = () => {
@@ -925,7 +972,9 @@ function renderChat() {
     const now = performance.now(), dt = lastT ? now - lastT : 16.7; lastT = now;
     const before = shown;
     shown = slow && !skipReveal ? nextReveal(shown, full, dt, carry) : full.length;
-    if (shown === before && c?.innerHTML && !bot.think && !bot.status) {   // intet nyt at tegne
+    // Tabeller vises en hel række ad gangen (en halv række kan ikke vises pænt) – så står den ikke og venter
+    if (shown < full.length) { const ls = full.lastIndexOf("\n", shown - 1) + 1; if (full[ls] === "|") { const nl = full.indexOf("\n", shown), to = nl < 0 ? full.length : nl; carry.v -= (to - shown) * 0.6; shown = to; } }
+    if (shown === before && c?.innerHTML && !bot.think && !bot.status && !fading(now)) {   // intet nyt at tegne
       if (shown < full.length) paint(); else if (revealDone && !liveBot) { revealDone(); revealDone = null; }
       return;
     }
@@ -936,6 +985,7 @@ function renderChat() {
     if (c) c.innerHTML = text ? md(hidePartialTable(stripActions(hideForslag(text)).replace(/```json[\s\S]*$/, "")))
       + (part ? `<span class="work">Bygger siden “${esc(part.title || "…")}” – ${part.blocks.length} blokke</span>` : "") : "";
     if (c && text) { try { decorateLive(c, text); } catch (e) { console.warn("artefakt:", e); } }
+    if (c) applyFade(c, now);
     const st = el.querySelector(".status");
     if (st) { st.textContent = bot.status || ""; st.classList.toggle("hidden", !bot.status); }
     if (bot.think) {
@@ -946,14 +996,14 @@ function renderChat() {
       d.classList.toggle("active", !full);
     }
     $("#toBottom")?.classList.toggle("hidden", atBottom());
-    if (shown < full.length) paint();                        // mere at vise
+    if (shown < full.length || fading(now)) paint();          // mere at vise eller tone frem
     else if (revealDone && !liveBot) { revealDone(); revealDone = null; }
   };
   // Når et svar starter: læg dit spørgsmål øverst, så svaret skrives nedad og du læser i dit eget tempo
   // (siden ruller ikke med under skrivningen – tryk ↓ for at hoppe ned).
   const pinQuestion = () => {
     const users = chat.querySelectorAll(".msg.user"); const q = users[users.length - 1]; if (!q) return;
-    const head = document.querySelector(".top")?.getBoundingClientRect().bottom || 0;
+    const head = Math.max(document.querySelector(".top")?.getBoundingClientRect().bottom || 0, document.querySelector(".chat-bar")?.getBoundingClientRect().bottom || 0);
     const live = liveNode();
     const box = $("#composer .composer-box")?.getBoundingClientRect().top || innerHeight;
     if (live) live.style.minHeight = Math.max(0, Math.round(box - head - q.offsetHeight - 40)) + "px";
@@ -961,8 +1011,8 @@ function renderChat() {
     window.scrollTo({ top: scrollY + q.getBoundingClientRect().top - head - 12, behavior: slow ? "smooth" : "auto" });
   };
   const runLive = async (job) => {
-    setSending(true); shown = 0; lastLive = null; lastT = 0; carry.v = 0;
-    try { await job({ onStatus: paint, onToken: paint, onThink: paint }); }
+    setSending(true); shown = 0; lastLive = null; lastT = 0; carry.v = 0; fades = []; prevLen = 0;
+    try { const p = job({ onStatus: paint, onToken: paint, onThink: paint }); if (liveBot) lastLive = liveBot; await p; }   // husk svaret, selv hvis det når at blive færdigt før første billede
     catch (e) { console.warn("chat:", e); toast("⚠️ " + friendlyError(e)); }
     finally {
       // Lad resten af svaret blive vist i roligt tempo, før kortet tegnes færdigt. Imens kan stop-knappen vise alt med det samme.
@@ -1064,6 +1114,7 @@ function renderChat() {
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (act === "retry" || act === "regen") {
       const prev = conv.messages[i - 1]; if (prev?.role !== "user") return;
+      if (act === "regen") trainNote({ g: m.card ? "hus" : "chat", f: "svar", sig: "regen", q: prev.content, a: m.content });
       // "Nyt svar" gemmer det gamle svar som en version (‹ 1/2 ›) – som hos Claude. "Prøv igen" efter en fejl gør ikke.
       const prior = act === "regen" ? priorVersions(m) : (m?.versions?.length ? priorVersions(m).filter((v) => !v.error) : []);
       conv.messages.splice(i - 1, 2); save("conversations"); draw();
@@ -1079,12 +1130,14 @@ function renderChat() {
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
+  document.fonts?.ready?.then(() => { if (stick && document.body.contains(chat)) toBottom(true); });
+  [1500, 2400].forEach((ms) => setTimeout(() => { if (stick && !touched && document.body.contains(chat)) toBottom(true); }, ms));
   requestAnimationFrame(() => { if (stick) toBottom(true); });
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
   // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),
   // så det seneste svar aldrig gemmer sig bag skrivefeltet.
   const comp = $("#composer");
-  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
+  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; const tb = $("#toBottom"); if (tb) tb.style.bottom = Math.round(h + 12) + "px"; const top = document.querySelector(".top"); if (top) document.documentElement.style.setProperty("--top-h", Math.round(top.getBoundingClientRect().height) + "px"); chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
   pad();
   const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp, { box: "border-box" });
   const mo = new MutationObserver(() => { if (!document.body.contains(chat)) return mo.disconnect(); pad(); });   // fx tastatur åbent (kb-open)
@@ -1106,6 +1159,7 @@ document.addEventListener("click", (e) => {
 });
 
 const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
+  places: (branche, omraade) => import("./osm.js").then((O) => O.findPlaces(branche, omraade)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
@@ -1135,14 +1189,15 @@ function startCaseCard(conv, ask) {
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
   conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
   const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
-  const run = () => trackCase(bot.card, async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); });
+  const run = () => trackCase(bot.card, async () => { const t0 = Date.now(); try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {}
+    trainNote({ g: "hus", f: "sagskort", ok: bot.card.status === "done" && bot.card.omrids !== "gæt", ms: Date.now() - t0, err: bot.card.err || (bot.card.omrids === "gæt" ? "Husets form blev et gæt: " + (bot.card.omridsErr || "") : ""), q: bot.card.adresse }); save("conversations"); draw(); toBottom(true); });
   bot.card._rerun = run; run();
 }
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
 async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
-  let r;
+  let r; const t0 = Date.now();
   const msgs = conv?.messages || [], at = msgs.indexOf(m);
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
@@ -1151,6 +1206,7 @@ async function runCtl(m, j, actions, el, conv = null) {
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
+  trainNote({ g: groupOfTool(actions[j].tool), f: actions[j].tool, ok: !!r?.ok, ms: Date.now() - t0, err: r?.ok ? "" : r?.text, q: r?.ok ? "" : userText });
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
   m.ctl[j] = keep; save("conversations");
   const card = el.querySelector(`[data-ctl="${j}"]`);
@@ -1252,7 +1308,7 @@ function bubble(m, i, conv) {
         : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}" type="button">Udfør</button>`}</div>`).join("")}
     ${m.error ? `<div class="errcard" role="alert"><span>${esc(m.error.msg)}</span>${last ? `<button class="btn sm" data-retry type="button">${ic("refresh", 14)} Prøv igen</button>` : ""}</div>` : ""}
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
-    ${!live && m.content && m.sources?.length ? `<div class="srcs">${uniqSources(m.sources).slice(0, 6).map((s, k) => { const t = esc(String(s.title || s.source || "Kilde").split(" – ")[0].slice(0, 48)); return isUrl(s.source) ? `<a class="src" href="${esc(s.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${t}</a>` : `<span class="src"><b>${k + 1}</b>${t}</span>`; }).join("")}</div>` : ""}
+    ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
     ${!live && m.content ? `<div class="meta">
       ${nv ? `<span class="vnav" role="group" aria-label="Svarversioner"><button data-vk="${vi - 1}" type="button" aria-label="Forrige svar" ${vi <= 0 ? "disabled" : ""}>‹</button><span>${vi + 1}/${nv}</span><button data-vk="${vi + 1}" type="button" aria-label="Næste svar" ${vi >= nv - 1 ? "disabled" : ""}>›</button></span>` : ""}
       <button data-copy type="button" title="Kopiér" aria-label="Kopiér">${ic("copy", 15)}</button>
@@ -1305,6 +1361,7 @@ function bubble(m, i, conv) {
       m.rating = 1; save("conversations");
       const q = conv.messages[i - 1]?.content || "";
       state.feedback.push({ id: uid(), q, a: m.content, rating: 1, agent: m.agent, ts: Date.now() }); save("feedback");
+      trainNote({ g: "chat", f: "svar", ok: true, sig: "good" });
       good.classList.add("on"); toast("Tak – gemt som godt eksempel til træning");
     }
     const cp = e.target.closest("[data-copy]");
@@ -1324,6 +1381,7 @@ function correct(conv, i) {
   state.knowledge.unshift({ id: uid(), kind: "correction", title: "Rettelse: " + q.slice(0, 90), category: "Mine rettelser",
     text: `Spørgsmål: ${q}\nKorrekt svar: ${fixed.trim()}`, source: "Din rettelse", createdAt: Date.now() });
   state.feedback.push({ id: uid(), q, a: conv.messages[i].content, correction: fixed.trim(), rating: -1, agent: conv.messages[i].agent, ts: Date.now() });
+  trainNote({ g: "chat", f: "svar", sig: "fix", q, a: fixed.trim() });
   save("knowledge"); save("feedback");
   toast("✅ Lært! Rettelsen er gemt i din vidensbase");
 }
@@ -1565,6 +1623,7 @@ async function renderMore() {
         : "Chatten kører lokalt på din enhed – privat og offline, men kræver en engangs-download og en kraftig telefon."}</p>
     </div>
     <div id="ownAiSlot"></div>
+    <div id="trainSlot"></div>
     ${lookCardHTML(state.settings)}
     ${selfEditCardHTML()}
     <div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
@@ -1665,6 +1724,7 @@ async function renderMore() {
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
   import("./connections-ui.js").then((C) => { const slot = $("#connSlot"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML() + C.versionHTML(); C.wireConnections(slot, { go }); C.wireVersion(slot); }).catch((e) => console.warn("forbindelser:", e));
+  try { const ts = $("#trainSlot"); if (ts) wireTrainCard(ts); } catch (e) { console.warn("træning:", e); }
   import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
@@ -1784,6 +1844,7 @@ document.addEventListener("click", (e) => {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }

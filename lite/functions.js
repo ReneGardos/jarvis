@@ -1,7 +1,7 @@
 // Funktionsmenu i chatten (ChatGPT-stil) + beregnere som AI-værktøjer.
 // Beregnere kan både vælges fra menuen (inline-kort i chatten) OG kaldes af AI'en i naturligt sprog.
 import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady, canTool, canAgent, isOwner } from "./core.js";
-import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials, cleaningQuote, CLEAN_LISTS, matchKey, uFromNames } from "./calc.js";
+import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials, cleaningQuote, CLEAN_LISTS, matchKey, uFromNames, concrete, paint, flooring, deck, slope, heatLoss, vat, hourlyRate, loan } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
 import { ic, TOOL_ICON, AGENT_ICON } from "./icons.js";
 
@@ -60,6 +60,61 @@ Object.assign(calcTools, {
   },
 });
 
+// Flere beregnere: byggeri, renovering og økonomi
+const kr = (n) => Math.round(n).toLocaleString("da-DK") + " kr.";
+const dk = (n) => String(n).replace(".", ",");
+Object.assign(calcTools, {
+  beton: {
+    desc: '{"tool":"beton","form":"plade|stribe|punkt","laengde_m":6,"bredde_m":4,"tykkelse_m":0.1,"antal":1} – betonmængde (m³ og sække).',
+    run: (a) => { const r = concrete(a); return `${dk(r.m3)} m³ beton (${dk(r.m3MedSpild)} m³ med 5 % spild) ≈ ${r.saekke25kg} sække tørbeton á 25 kg. ${r.raad}`; },
+  },
+  maling: {
+    desc: '{"tool":"maling","areal_m2":40,"lag":2,"daekkeevne":8} eller {"laengde_m":4,"bredde_m":3,"hoejde_m":2.5,"loft":true,"fradrag_m2":3} – liter maling.',
+    run: (a) => { const r = paint(a); return `${dk(r.areal_m2)} m² × ${r.lag} lag: ca. ${dk(r.liter)} liter maling (${r.spande} spand${r.spande === 1 ? "" : "e"} á ${r.spand_l} l, dækkeevne ${a.daekkeevne || 8} m²/l).`; },
+  },
+  gulv: {
+    desc: '{"tool":"gulv","laengde_m":5,"bredde_m":4,"spild_pct":10,"pakke_m2":2.2} – gulv/fliser: m² med spild og pakker.',
+    run: (a) => { const r = flooring(a); return `${dk(r.areal_m2)} m² gulv → køb ${dk(r.medSpild_m2)} m² (${r.spild_pct} % spild)${r.pakker ? `, dvs. ${r.pakker} pakker` : ""}.`; },
+  },
+  terrasse: {
+    desc: '{"tool":"terrasse","laengde_m":5,"bredde_m":3,"braedt_mm":120,"fuge_mm":5,"stroe_cc_mm":500} – terrasse: brædder, strøer, skruer.',
+    run: (a) => { const r = deck(a); return `Terrasse ${dk(r.areal_m2)} m²: ${r.raekker} rækker brædder = ${dk(r.braedder_lm)} lbm (inkl. 5 % spild), ${r.stroeer} strøer = ${dk(r.stroeer_lm)} lbm, ca. ${r.skruer} skruer.`; },
+  },
+  fald: {
+    desc: '{"tool":"fald","laengde_m":8,"promille":20} eller {"laengde_m":8,"hoejdeforskel_mm":160} – fald i ‰, %, mm/m og højdeforskel.',
+    run: (a) => { const r = slope(a); return `Fald ${dk(r.promille)} ‰ = ${dk(r.procent)} % = ${dk(r.mm_pr_m)} mm pr. meter (${dk(r.grader)}°). Over ${dk(r.laengde_m)} m er højdeforskellen ${r.hoejdeforskel_mm} mm.`; },
+  },
+  varmetab: {
+    desc: '{"tool":"varmetab","u_foer":0.6,"u_efter":0.15,"areal_m2":100,"pris_kwh":1.2} – varmetab pr. år og besparelse ved efterisolering.',
+    run: (a) => { const r = heatLoss(a); return `Varmetab ca. ${r.kwh_foer.toLocaleString("da-DK")} kWh/år${r.kr_foer ? ` (${kr(r.kr_foer)})` : ""}` + (r.kwh_efter != null ? `, efter ${r.kwh_efter.toLocaleString("da-DK")} kWh/år – besparelse ${r.sparet_kwh.toLocaleString("da-DK")} kWh/år${r.sparet_kr ? ` ≈ ${kr(r.sparet_kr)} om året` : ""}` : "") + ". Vejledende (normalår, ca. 2.906 graddage)."; },
+  },
+  moms: {
+    desc: '{"tool":"moms","beloeb":1000,"inkl":false} – moms 25 % (fra beløb ekskl. eller inkl. moms).',
+    run: (a) => { const r = vat({ beloeb: a.beloeb, inkl: a.inkl === true || a.inkl === "true" }); return `Ekskl. moms ${kr(r.ekskl)} + moms ${kr(r.moms)} = inkl. moms ${kr(r.inkl)}`; },
+  },
+  timepris: {
+    desc: '{"tool":"timepris","loen_t":180,"tillaeg_pct":25,"overhead_t":30,"fakturerbar_pct":85,"avance_pct":15} – timepris ud fra løn og omkostninger.',
+    run: (a) => { const r = hourlyRate(a); return `Kostpris ca. ${kr(r.kostpris_t)} pr. time → timepris ${kr(r.timepris)} ekskl. moms (${kr(r.inklMoms)} inkl.), dækningsbidrag ${kr(r.db_t)} pr. time.`; },
+  },
+  laan: {
+    desc: '{"tool":"laan","hovedstol":1000000,"rente_pct":4,"aar":30,"terminer":12} – ydelse og samlet rente på et annuitetslån.',
+    run: (a) => { const r = loan(a); return `Ydelse ${kr(r.ydelse)} pr. termin (${r.terminer} terminer). Samlet betaling ${kr(r.samletBetaling)}, heraf rente ${kr(r.samletRente)} (før skat og bidrag).`; },
+  },
+});
+
+/** Formularer til de nye beregnere (bruges på siden "Alle beregnere"). Felter: [nøgle, label, standard, type]. */
+export const CALC_FORMS = {
+  beton: { title: "Beton", fields: [["form", "Type", "plade", ["plade", "stribe", "punkt"]], ["laengde_m", "Længde (m)", 6], ["bredde_m", "Bredde (m)", 4], ["tykkelse_m", "Tykkelse/højde (m)", 0.1], ["antal", "Antal (punktfundamenter)", 1]] },
+  gulv: { title: "Gulv og fliser", fields: [["laengde_m", "Længde (m)", 5], ["bredde_m", "Bredde (m)", 4], ["spild_pct", "Spild (%)", 10], ["pakke_m2", "m² pr. pakke", 2.2]] },
+  maling: { title: "Maling", fields: [["laengde_m", "Rummets længde (m)", 4], ["bredde_m", "Rummets bredde (m)", 3], ["hoejde_m", "Loftshøjde (m)", 2.5], ["loft", "Loftet males også", false, "check"], ["fradrag_m2", "Fradrag for døre/vinduer (m²)", 3], ["lag", "Antal lag", 2], ["daekkeevne", "Dækkeevne (m² pr. liter)", 8]] },
+  terrasse: { title: "Træterrasse", fields: [["laengde_m", "Længde (m)", 5], ["bredde_m", "Bredde (m)", 3], ["braedt_mm", "Brædtbredde (mm)", 120], ["fuge_mm", "Fuge (mm)", 5], ["stroe_cc_mm", "Strøafstand c/c (mm)", 500]] },
+  fald: { title: "Fald", fields: [["laengde_m", "Længde (m)", 8], ["promille", "Fald (‰) – eller tom", 20], ["hoejdeforskel_mm", "Højdeforskel (mm) – hvis fald er tomt", ""]] },
+  varmetab: { title: "Varmetab og besparelse", fields: [["areal_m2", "Areal (m²)", 100], ["u_foer", "U-værdi før", 0.6], ["u_efter", "U-værdi efter", 0.15], ["pris_kwh", "Pris pr. kWh (kr.)", 1.2]] },
+  moms: { title: "Moms", fields: [["beloeb", "Beløb (kr.)", 1000], ["inkl", "Beløbet er inkl. moms", false, "check"]] },
+  timepris: { title: "Timepris", fields: [["loen_t", "Timeløn (kr.)", 180], ["tillaeg_pct", "Tillæg: feriepenge, pension m.m. (%)", 25], ["overhead_t", "Faste udgifter pr. time (kr.)", 30], ["fakturerbar_pct", "Fakturerbar tid (%)", 85], ["avance_pct", "Avance (%)", 15]] },
+  laan: { title: "Lån og ydelse", fields: [["hovedstol", "Lånebeløb (kr.)", 1000000], ["rente_pct", "Rente (%)", 4], ["aar", "Løbetid (år)", 30]] },
+};
+
 /** Kort dansk vejrtekst ud fra open-meteo-svar. Ren funktion. */
 export function weatherText(w, sted = "") {
   const c = w?.current || {}, d = w?.daily || {};
@@ -80,7 +135,22 @@ export const GUIDED = {
   rengtjek: ["Rengørings-tjekliste", "hvilken type rengøring"],
   adresse: ["Adresseopslag", "adressen"],
   vejr: ["Vejret på byggepladsen", "stedet"],
+  beton: ["Betonberegning", "om det er en plade, et stribefundament eller punktfundamenter, og længde, bredde og tykkelse/højde (og antal ved punktfundamenter)"],
+  maling: ["Maling", "arealet der skal males (eller rummets længde, bredde og loftshøjde, og om loftet skal med), antal lag og evt. malingens dækkeevne"],
+  gulv: ["Gulv eller fliser", "gulvets længde og bredde (eller m²), og hvor mange m² der er i en pakke"],
+  terrasse: ["Træterrasse", "terrassens længde og bredde, brædtets bredde og afstanden mellem strøerne"],
+  fald: ["Fald på afløb, tag eller terræn", "længden og enten faldet i promille eller højdeforskellen i mm"],
+  varmetab: ["Varmetab og besparelse ved efterisolering", "bygningsdelens areal, U-værdien før (og efter) og evt. prisen pr. kWh"],
+  moms: ["Moms", "beløbet og om det er med eller uden moms"],
+  timepris: ["Timepris", "timelønnen, tillæg i procent (feriepenge, pension m.m.), faste udgifter pr. time, hvor stor en del af tiden der kan faktureres, og ønsket avance"],
+  laan: ["Lån og ydelse", "lånebeløbet, renten i procent og løbetiden i år"],
+  jura: ["Juridisk hjælp", "hvad sagen handler om, hvem den anden part er, og hvad du gerne vil opnå"],
+  svindel: ["Svindeltjek", "beskeden, mailen, linket eller hjemmesiden du er i tvivl om"],
+  firmatjek: ["Firmatjek", "firmaets navn eller CVR-nummer"],
 };
+
+/** Guidede hjælpere uden beregner (Jarvis bruger sine jura- og tjek-værktøjer i stedet). */
+export const GUIDED_HELP = new Set(["jura", "svindel", "firmatjek"]);
 
 /** Teksten der sendes til Jarvis når du vælger en beregner – Jarvis stiller så spørgsmålene. */
 /** Kort visning af en guidet forespørgsel i chatten: "🧮 U-værdi" i stedet for hele instruksen til Jarvis. */
@@ -157,6 +227,10 @@ export const CHAT_FUNCTIONS = [
   { cat: "Firma og økonomi", id: "payroll", kind: "send", icon: "briefcase", label: "Løn og dækningsbidrag", sub: "Denne måned", text: "Beregn løn og dækningsbidrag for denne måned", perm: "firma" },
   { cat: "Firma og økonomi", id: "bills", kind: "send", icon: "file", label: "Regninger", sub: "Forfald og betalt", text: "Vis mine regninger og hvad der snart forfalder" },
   { cat: "Firma og økonomi", id: "eboks", kind: "send", icon: "file", label: "e-Boks", sub: "Nye breve", text: "Tjek e-Boks" },
+  { cat: "Firma og økonomi", id: "moms", kind: "guided", icon: "tag", label: "Moms", sub: "Med og uden 25 %", perm: "moms" },
+  { cat: "Firma og økonomi", id: "timepris", kind: "guided", icon: "clock", label: "Timepris", sub: "Løn → pris pr. time", perm: "timepris" },
+  { cat: "Firma og økonomi", id: "laan", kind: "guided", icon: "chart", label: "Lån og ydelse", sub: "Ydelse og samlet rente", perm: "laan" },
+  { cat: "Firma og økonomi", id: "doc_new", kind: "ask", icon: "file", label: "Lav et dokument", sub: "Tilbud, guide, analyse", text: "Lav et dokument om " },
   { cat: "Firma og økonomi", id: "firma", kind: "view", icon: "briefcase", label: "Firma-siden", sub: "Kunder, vagter, faktura", perm: "firma" },
 
   // Forretning og marked
@@ -171,19 +245,43 @@ export const CHAT_FUNCTIONS = [
   { cat: "Forretning og marked", id: "trade_sim", kind: "ask", icon: "spark", label: "Trader: tidsmaskine", sub: "Afspil handlen 10.000 gange", text: "Simulér en handel i " },
   { cat: "Forretning og marked", id: "trade_paper", kind: "ask", icon: "book", label: "Trader: papirkonto", sub: "Øv dig med legepenge", text: "Køb på papirkontoen: " },
   { cat: "Forretning og marked", id: "market", kind: "ask", icon: "globe", label: "Markedsanalyse", sub: "Konkurrenter og priser", text: "Lav en markedsanalyse af " },
-  { cat: "Forretning og marked", id: "property", kind: "ask", icon: "home", label: "Analysér adresse", sub: "Lokalplan og byggeret", text: "Analysér adressen " },
-  { cat: "Forretning og marked", id: "property_screen", kind: "send", icon: "home", label: "Gode købscases", sub: "Find områder", text: "Find områder med gode købscases" },
-  { cat: "Forretning og marked", id: "deal", kind: "ask", icon: "home", label: "Købscase", sub: "Køb, renovering, salg", text: "Regn en købscase på " },
+  { cat: "Bolig og ejendomme", id: "property", kind: "ask", icon: "home", label: "Analysér adresse", sub: "Lokalplan og byggeret", text: "Analysér adressen " },
+  { cat: "Bolig og ejendomme", id: "property_screen", kind: "send", icon: "home", label: "Gode købscases", sub: "Find områder", text: "Find områder med gode købscases" },
+  { cat: "Bolig og ejendomme", id: "deal", kind: "ask", icon: "home", label: "Købscase", sub: "Køb, renovering, salg", text: "Regn en købscase på " },
+  { cat: "Bolig og ejendomme", id: "estate_overview", kind: "send", icon: "building", label: "Mine ejendomme", sub: "Værdi, lån og afkast", text: "Hvordan står det til med mine ejendomme?" },
+  { cat: "Bolig og ejendomme", id: "estate_add", kind: "ask", icon: "building", label: "Tilføj ejendom", sub: "Adresse, køb og lån", text: "Tilføj min ejendom på " },
+  { cat: "Bolig og ejendomme", id: "estate_check", kind: "send", icon: "chart", label: "Tjek udgifter", sub: "Hvor kan der spares?", text: "Tjek udgifterne på mine ejendomme – hvor kan jeg spare?" },
+  { cat: "Bolig og ejendomme", id: "case_archive", kind: "ask", icon: "file", label: "Hent byggesag", sub: "Tegninger fra arkivet", text: "Hent byggesagen og tegningerne for " },
+  { cat: "Bolig og ejendomme", id: "ejendomme", kind: "view", icon: "building", label: "Ejendomme-siden", sub: "Alt om dine ejendomme" },
+
+  // Jura og tjek
+  { cat: "Jura og tjek", id: "jura", kind: "guided", icon: "scale", label: "Juridisk hjælp", sub: "Vurdering af din sag" },
+  { cat: "Jura og tjek", id: "law_lookup", kind: "ask", icon: "scale", label: "Slå op i loven", sub: "Med paragraf og kilde", text: "Hvad siger loven om " },
+  { cat: "Jura og tjek", id: "contract_review", kind: "ask", icon: "file", label: "Gennemgå aftale", sub: "Faldgruber og forslag", text: "Gennemgå denne aftale for mig: " },
+  { cat: "Jura og tjek", id: "legal_letter", kind: "ask", icon: "send", label: "Klage eller indsigelse", sub: "Jarvis skriver brevet", text: "Skriv et klagebrev til " },
+  { cat: "Jura og tjek", id: "svindel", kind: "ask", icon: "shield", label: "Svindeltjek", sub: "Er det ægte eller falsk?", text: "Er det her svindel? " },
+  { cat: "Jura og tjek", id: "firmatjek", kind: "ask", icon: "building", label: "Firmatjek", sub: "CVR, ejere, røde flag", text: "Tjek firmaet " },
 
   // Byggeri
   { cat: "Byggeri", id: "drawing", kind: "ask", icon: "cube", label: "Plantegning", sub: "Tegnes i chatten", text: "Tegn et hus på ", perm: "tegning" },
   { cat: "Byggeri", id: "tegning", kind: "view", icon: "cube", label: "CAD-tegning", sub: "2D, 3D, DXF, IFC", perm: "tegning" },
-  { cat: "Byggeri", id: "uvaerdi", kind: "calc", icon: "ruler", label: "U-værdi", sub: "Isolering og varmetab", perm: "uvaerdi" },
-  { cat: "Byggeri", id: "trappe", kind: "calc", icon: "stairs", label: "Trappe", sub: "Stigninger og grund", perm: "trappe" },
-  { cat: "Byggeri", id: "materialer", kind: "calc", icon: "bricks", label: "Materialer", sub: "Mængder til skillevæg", perm: "materialer" },
-  { cat: "Byggeri", id: "dagslys", kind: "calc", icon: "sun", label: "Dagslys", sub: "10 %-reglen", perm: "dagslys" },
-  { cat: "Byggeri", id: "ventilation", kind: "calc", icon: "wind", label: "Ventilation", sub: "Luftskifte i bolig", perm: "ventilation" },
-  { cat: "Byggeri", id: "co2", kind: "calc", icon: "globe", label: "CO₂-krav", sub: "Klimagrænseværdier", perm: "co2" },
+  { cat: "Byggeri", id: "print3d", kind: "view", icon: "box", label: "3D-print", sub: "Foto → model, STL" },
+  { cat: "Byggeri", id: "know", kind: "view", icon: "book", label: "Viden", sub: "BR18 og dine dokumenter", perm: "know" },
+
+  // Beregnere – regner eksakt; "guided" betyder at Jarvis spørger om det, der mangler
+  { cat: "Beregnere", id: "uvaerdi", kind: "calc", icon: "ruler", label: "U-værdi", sub: "Isolering og BR18-krav", perm: "uvaerdi" },
+  { cat: "Beregnere", id: "varmetab", kind: "guided", icon: "sun", label: "Varmetab", sub: "kWh og kr. sparet ved isolering", perm: "varmetab" },
+  { cat: "Beregnere", id: "tag", kind: "guided", icon: "home", label: "Tag", sub: "Tagflade, spær og lægter", perm: "tag" },
+  { cat: "Beregnere", id: "trappe", kind: "calc", icon: "stairs", label: "Trappe", sub: "Stigninger og grund", perm: "trappe" },
+  { cat: "Beregnere", id: "materialer", kind: "calc", icon: "bricks", label: "Skillevæg", sub: "Stolper, plader og skruer", perm: "materialer" },
+  { cat: "Beregnere", id: "beton", kind: "guided", icon: "box", label: "Beton", sub: "m³ og sække", perm: "beton" },
+  { cat: "Beregnere", id: "gulv", kind: "guided", icon: "layers", label: "Gulv og fliser", sub: "m² med spild og pakker", perm: "gulv" },
+  { cat: "Beregnere", id: "maling", kind: "guided", icon: "spray", label: "Maling", sub: "Liter og spande", perm: "maling" },
+  { cat: "Beregnere", id: "terrasse", kind: "guided", icon: "layers", label: "Terrasse", sub: "Brædder, strøer og skruer", perm: "terrasse" },
+  { cat: "Beregnere", id: "fald", kind: "guided", icon: "trend", label: "Fald", sub: "‰, %, mm pr. meter", perm: "fald" },
+  { cat: "Beregnere", id: "dagslys", kind: "calc", icon: "sun", label: "Dagslys", sub: "10 %-reglen", perm: "dagslys" },
+  { cat: "Beregnere", id: "ventilation", kind: "calc", icon: "wind", label: "Ventilation", sub: "Luftskifte i bolig", perm: "ventilation" },
+  { cat: "Beregnere", id: "co2", kind: "calc", icon: "globe", label: "CO₂-krav", sub: "Klimagrænseværdier", perm: "co2" },
 
   // Rengøring
   { cat: "Rengøring", id: "rengtilbud", kind: "calc", icon: "tag", label: "Tilbud", sub: "Pris på en opgave", perm: "rengtilbud" },

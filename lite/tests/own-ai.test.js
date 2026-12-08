@@ -93,3 +93,24 @@ test("tælleren: svar, tokens og reddede svar lægges sammen og overlever i lage
   assert.match(statsLine(s), /0 kr\. pr\. svar · 2 svar .* reddede 1 svar/);
   mem.set("jarvis_own_ai_stats", "ødelagt"); assert.equal(localStats(store).svar, 0);
 });
+
+test("agenterne kobles på egen AI-server: nøgle i serverens lager, modelpost oprettes én gang og rettes derefter", async () => {
+  const { agentModelBody, linkAgents, unlinkAgents, AGENT_SECRET } = await import("../own-ai.js");
+  const cfg = { url: "https://65-108-12-34.sslip.io/", key: "a".repeat(64) };
+  const b = agentModelBody(cfg);
+  assert.equal(b.provider, "openai_compatible"); assert.equal(b.base_url, "https://65-108-12-34.sslip.io/v1"); assert.equal(b.secret_name, AGENT_SECRET); assert.equal(b.cost_in_dkk_per_mtok, 0);
+  assert.equal(agentModelBody({ url: "http://usikker.dk", key: "a".repeat(64) }), null); assert.equal(agentModelBody({ url: cfg.url, key: "kort" }), null); assert.equal(agentModelBody(null), null);
+  const kald = [], models = [];
+  const api = async (path, o = {}) => { kald.push(`${o.method || "GET"} ${path}`);
+    if (path === "/api/models" && !o.method) return { models };
+    if (path === "/api/models" && o.method === "POST") { models.push({ id: 7, ...o.body }); return models[0]; }
+    if (o.method === "PATCH") { Object.assign(models[0], o.body); return models[0]; }
+    if (o.method === "DELETE" && path.startsWith("/api/models/")) { models.length = 0; return {}; }
+    if (path === "/api/secrets") { assert.equal(o.body.name, AGENT_SECRET); assert.equal(o.body.value, cfg.key); return {}; }
+    return {}; };
+  assert.deepEqual(await linkAgents(cfg, api), { ok: true, updated: false }); assert.equal(models.length, 1);
+  assert.deepEqual(await linkAgents({ ...cfg, url: "https://ny.example.dk" }, api), { ok: true, updated: true }); assert.equal(models.length, 1); assert.equal(models[0].base_url, "https://ny.example.dk/v1");
+  assert.equal((await linkAgents({ url: "http://x", key: "y" }, api)).ok, false);
+  assert.deepEqual(await unlinkAgents(api), { ok: true, removed: true }); assert.equal(models.length, 0);
+  assert.ok(kald.includes("PUT /api/secrets") && kald.includes("POST /api/models") && kald.includes("PATCH /api/models/7") && kald.includes(`DELETE /api/secrets/${AGENT_SECRET}`));
+});
