@@ -987,6 +987,32 @@ Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og ret
   - Indsæt en boligannonce, så udfylder Jarvis felterne. Indsæt en liste over solgte boliger, så beregnes naboernes kr/m².
   - Købscase (køb → tilbygning/renovering → salg): tinglysning 2026, lån, renter, ejerudgifter, salgsomkostninger, fortjeneste, afkast, break-even, følsomhed, om tilbygningen betaler sig, og en note om skat.
 - Boliga og Boligsiden blokerer automatisk adgang, så Jarvis henter ikke derfra. Du får i stedet links til solgte og til salg i postnummeret.
+## 3.9 – Billeder: AI-generering og redigering (5. december 2026, app v68)
+
+- **Realistiske AI-billeder** (nyt endpoint `api/image.js` på Vercel, via Vercel AI Gateway – ingen ny nøgle, bruger
+  projektets OIDC eller `AI_GATEWAY_API_KEY`). Niveauer: *Hurtig* (FLUX 3.1), *Foto* (GPT Image 2.6 Sunburst, nr. 1 på
+  Artificial Analysis' billedliste), *Bedst* (samme i høj kvalitet), *Nano Banana 2* og *Nano Banana Pro* (Google).
+  Hvert niveau har reservemodeller. Klienten kan ikke vælge frie modelnavne.
+- **Prompt-forbedring:** dansk beskrivelse → detaljeret engelsk fotobeskrivelse (kamera, objektiv, lys, materialer)
+  via Groq, før billedet laves. Kan slås fra.
+- **Redigér med AI** som Nano Banana: "gør himlen til solnedgang", "fjern bilen" – det aktuelle billede sendes med, og
+  resultatet kan justeres videre lokalt. "Forrige version" fortryder en AI-ændring.
+- Sikkerhed og pris: kun Jarvis' egne adresser, 15 billeder/time og 60/døgn pr. IP, tydelig besked når kreditten er brugt.
+
+- **Ny side: Billeder** (Værktøjer → Web & kode, eller sig "billeder"). Redigér fotos på telefonen – offline, intet uploades:
+  beskær til 1:1, 4:5, 16:9, 9:16, 3:2 og A4, drej/spejl, auto-forbedring (niveauer + gamma), eksponering, lys, kontrast,
+  mætning, varme, skarphed, slør, vignet, filtre (levende, film, sort-hvid, sepia), tekst/vandmærke (hvid, sort, Success
+  Cleaning-guld), fortryd/gentag og "hold for før".
+- **Ret med ord:** "lysere, kvadratisk og under 300 kb" forstås øjeblikkeligt uden AI. Det den ikke forstår, sendes til
+  AI'en, som kun må vælge indstillinger (aldrig kode). Ønsker der kræver generativ AI, henvises til ComfyUI på Mac'en.
+- **Gem til en bestemt filstørrelse:** JPEG/WebP/PNG, maks bredde (4K, 1920, 1080 …) og maks KB – kvaliteten findes med
+  binær søgning, og billedet skaleres kun ned, hvis det er nødvendigt. Del direkte fra telefonen.
+- **Hurtig:** forhåndsvisningen regnes på en 1080 px-kopi (≈10–20 ms); det fulde billede behandles først ved gem.
+- **Chat:** "Redigér" på et vedhæftet billede åbner det i Billeder.
+- **ComfyUI på Mac'en:** indstillinger efter model (SD 1.5, SDXL, SDXL Turbo/Lightning, SD3, Flux – fx cfg 1 og 4 trin på
+  Flux Schnell), format i modellens egen opløsning, negativ prompt, seed, **redigér seneste billede med ord** (img2img med
+  styrke), **opskalering 2–4×** (med opskaleringsmodel hvis du har en, ellers Lanczos) og tydelige fejl fra ComfyUI.
+  Kun billeder i billedmappen kan bruges som kilde.
 
 ## 3.8 – Som de store AI-assistenter
 

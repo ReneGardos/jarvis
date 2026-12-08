@@ -16,7 +16,9 @@ GROUPS = {
     "computer_open": (["open_url", "open_app", "notify", "say", "volume", "media"],
                       "Åbn en app eller hjemmeside, vis en notifikation, læs op, lyd og musik på brugerens computer."),
     "computer_files": (["list_dir", "read_file", "clipboard_read", "clipboard_write", "generate_image"],
-                       "Filer i tilladte mapper, udklipsholderen og lokal billedgenerering på brugerens computer."),
+                       "Filer i tilladte mapper, udklipsholderen og lokale billeder (ComfyUI) på brugerens computer. generate_image: prompt, "
+                       "valgfrit aspect (1:1, 16:9, 9:16, 4:5, 3:2), negative, seed; redigér med source='last' (seneste billede) "
+                       "og strength 0.1–1 (lav = små ændringer); upscale 2–4."),
     "computer_input": (["type_text", "hotkey", "run_shortcut"],
                        "Skriv tekst, tryk taster eller kør en genvej på brugerens computer (kræver godkendelse)."),
     "computer_shell": (["shell"], "Kør en terminalkommando på brugerens computer (kræver godkendelse to steder)."),

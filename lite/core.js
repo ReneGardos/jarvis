@@ -581,7 +581,7 @@ export const TOOL_LABELS = {
   tegning: "Tegning (CAD)", build: "Alle beregnere", code: "Kode & web", know: "Viden", tasks: "Opgaver", firma: "Firma (administration)",
   uvaerdi: "U-værdi", trappe: "Trappe", materialer: "Materialer", dagslys: "Dagslys", ventilation: "Ventilation", co2: "CO₂-krav",
   rengtilbud: "Tilbud (rengøring)", rengtjek: "Tjekliste (rengøring)", adresse: "Adresse", vejr: "Vejr", research: "Undersøg", image: "Billede",
-  seo: "SEO-tjek",
+  seo: "SEO-tjek", images: "Billedredigering",
   beton: "Beton", maling: "Maling", gulv: "Gulv og fliser", terrasse: "Terrasse", fald: "Fald", varmetab: "Varmetab", tag: "Tag",
   moms: "Moms", timepris: "Timepris", laan: "Lån og ydelse",
 };

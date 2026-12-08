@@ -25,6 +25,7 @@ DEFAULTS = {
     "voice": "Sara",                  # dansk stemme i macOS (Indstillinger → Tilgængelighed → Talt indhold)
     "comfy_url": "http://127.0.0.1:8188",
     "comfy_checkpoint": "",
+    "comfy_upscale_model": "",
     "image_dir": "~/Pictures/Jarvis",
     "wake_threshold": 0.5,
     "ollama_model": "llama3.2",

@@ -72,7 +72,7 @@ Første gang hentes stemmen (ca. 1–2 GB), og du hører en prøve. Vælg dereft
 | `confirm_input` | `true` = spørg også på Mac'en før Jarvis skriver eller trykker taster. |
 | `voice` | Stemme til oplæsning. Standard `Sara` (dansk). |
 | `ollama_model` | Lokal model til stemmesvar, fx `llama3.2`. |
-| `comfy_url`, `comfy_checkpoint` | Lokal billedgenerering med ComfyUI. |
+| `comfy_url`, `comfy_checkpoint`, `comfy_upscale_model` | Lokal billedgenerering med ComfyUI. Opskaleringsmodel er valgfri (fx `4x-UltraSharp.pth`). |
 
 Genstart efter ændringer: `launchctl unload ~/Library/LaunchAgents/dk.jarvis.mac.plist && launchctl load ~/Library/LaunchAgents/dk.jarvis.mac.plist`
 
@@ -90,6 +90,10 @@ Handlinger som terminal-kommandoer, add-ons og genstart af Home Assistant er blo
 
 ## Billeder med ComfyUI (valgfrit)
 Installér [ComfyUI Desktop](https://www.comfy.org/download) til Mac (Apple Silicon), og hent en model, fx SDXL. Lad ComfyUI køre, og bed så Jarvis: "lav et billede af …". Billederne gemmes i `~/Pictures/Jarvis`.
+
+- **Redigér:** vælg "Redigér seneste billede" under Computer, og skriv hvad der skal ændres. Styrke 0,5 som standard (lavere = tættere på originalen).
+- **Opskalér:** "Opskalér seneste billede 2×". Læg en opskaleringsmodel (fx `4x-UltraSharp.pth`) i `ComfyUI/models/upscale_models` for skarpest resultat.
+- **Format:** skriv fx "16:9" i beskrivelsen. Jarvis vælger trin, cfg og sampler efter modellen (SDXL, Flux, SD3 …).
 
 Video-generering er ikke med. Det er for tungt til en M1 i praksis.
 
