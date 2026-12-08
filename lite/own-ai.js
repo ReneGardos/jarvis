@@ -127,6 +127,31 @@ export async function ownGenerate(cfg, messages, { onToken, onThink, onMeta, tem
   return out.text.trim();
 }
 
+// ---------------- Agenterne på Jarvis-serveren bruger også din egen AI-server ----------------
+export const AGENT_SECRET = "own_ai_key", AGENT_LABEL = "Egen AI-server";
+/** Modelposten, serveren skal have (OpenAI-kompatibelt gennem adgangsvagten). Ren funktion; null ved ugyldig opsætning. */
+export function agentModelBody(cfg) {
+  if (!cfg?.url || !/^https:\/\//.test(cfg.url) || String(cfg.key || "").length < 24) return null;
+  return { provider: "openai_compatible", model: "auto", label: AGENT_LABEL, tier: "local_large", enabled: true, context_window: 16384,
+    cost_in_dkk_per_mtok: 0, cost_out_dkk_per_mtok: 0, base_url: cfg.url.replace(/\/+$/, "") + "/v1", secret_name: AGENT_SECRET, capabilities: ["chat", "tools"] };
+}
+/** Læg nøglen i serverens krypterede nøglelager og opret/ret modelposten. `api(path, opts)` er appens serverkald. */
+export async function linkAgents(cfg, api) {
+  const body = agentModelBody(cfg);
+  if (!body) return { ok: false, error: "Serveren skal have en https-adresse og en nøgle – forbind og test den først" };
+  await api("/api/secrets", { method: "PUT", body: { name: AGENT_SECRET, value: cfg.key } });
+  const list = (await api("/api/models"))?.models || [], old = list.find((m) => m.secret_name === AGENT_SECRET);
+  if (old) await api(`/api/models/${old.id}`, { method: "PATCH", body: { base_url: body.base_url, enabled: true, label: body.label } });
+  else await api("/api/models", { method: "POST", body });
+  return { ok: true, updated: !!old };
+}
+export async function unlinkAgents(api) {
+  const old = ((await api("/api/models"))?.models || []).find((m) => m.secret_name === AGENT_SECRET);
+  if (old) await api(`/api/models/${old.id}`, { method: "DELETE" });
+  try { await api(`/api/secrets/${AGENT_SECRET}`, { method: "DELETE" }); } catch { /* nøglen fandtes ikke */ }
+  return { ok: true, removed: !!old };
+}
+
 // ---------------- Tæller: hvad har din egen server klaret? ----------------
 const LS_STATS = "jarvis_own_ai_stats";
 /** Læs tælleren: { svar, tegn_ind, tegn_ud, reddet, siden }. */

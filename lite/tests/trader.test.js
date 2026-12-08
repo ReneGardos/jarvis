@@ -104,3 +104,17 @@ test("chatten får trader-værktøjerne ved de rigtige ord – og ikke ved smås
   }
   assert.doesNotMatch(controlHelpFor("hvad er klokken"), /trade_sim/);
 });
+
+test("kursalarmer synkroniseres, og en halvt udfyldt Trader-post fra en anden enhed vælter ikke noget", async () => {
+  const { COLLECTIONS } = await import("../sync.js");
+  const st = { settings: {} };
+  assert.deepEqual(COLLECTIONS.alerts.get(st), []);
+  COLLECTIONS.alerts.set(st, [{ id: "x", key: "novo", navn: "Novo", retning: "over", graense: 800 }]);
+  assert.equal(st.settings.trader.alerts.length, 1); assert.equal(COLLECTIONS.alerts.key, "settings");
+  COLLECTIONS.alerts.set(st, null); assert.deepEqual(st.settings.trader.alerts, []);
+  reset(); state.settings.trader = { alerts: [{ id: "x", key: "novo", symbol: "novo", navn: "Novo", retning: "over", graense: 1 }] };   // kun alarmer – ingen konto eller liste
+  const api = apiFor({ novo: { navn: "Novo Nordisk", c: serie() } }), deps = { api, isConnected: () => true };
+  assert.ok((await runControl({ tool: "trade_paper" }, deps)).ok); assert.ok((await runControl({ tool: "trade_scan", symboler: ["novo"] }, deps)).ok);
+  const a = await runControl({ tool: "trade_alert", symbol: "novo", over: 5 }, deps);
+  assert.ok(a.ok, a.text); assert.ok(state.settings.trader.alerts.every((x) => x.id));
+});

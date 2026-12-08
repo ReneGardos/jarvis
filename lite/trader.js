@@ -215,7 +215,8 @@ export function paperHtml(v) {
 
 // ---------------- Chat-værktøjer ----------------
 export const DEFAULT_WATCH = ["novo", "vestas", "mærsk", "AAPL", "NVDA", "btc"];
-const T = () => (state.settings.trader ||= { watch: [...DEFAULT_WATCH], alerts: [], paper: newPaper() });
+// Tåler en halvt udfyldt post (fx kun `alerts`, hentet fra en anden enhed via synkronisering)
+const T = () => { const t = (state.settings.trader ||= {}); t.watch ||= [...DEFAULT_WATCH]; t.alerts ||= []; t.paper ||= newPaper(); return t; };
 const cache = new Map();   // nøgle → {t, data} (10 min), så scan + simulering ikke henter det samme to gange
 
 async function quote(sym, api) {
@@ -331,10 +332,10 @@ export async function tradeAlert(a, api) {
     const graense = num(a.over ?? a.under ?? a.graense), retning = a.under != null ? "under" : "over";
     if (!(graense > 0)) return { ok: false, text: "Ved hvilken kurs? Fx over 800 eller under 650" };
     const q = await quote(sym, api);
-    t.alerts = [...t.alerts.filter((x) => !(x.key === q.key && x.retning === retning && x.graense === graense)), { key: q.key, navn: q.navn, symbol: sym, retning, graense, oprettet: new Date().toISOString().slice(0, 10) }].slice(-30);
+    t.alerts = [...t.alerts.filter((x) => !(x.key === q.key && x.retning === retning && x.graense === graense)), { id: `${q.key}-${retning}-${graense}`, key: q.key, navn: q.navn, symbol: sym, retning, graense, oprettet: new Date().toISOString().slice(0, 10) }].slice(-30);
     save("settings");
     const nu = alertHit(t.alerts.at(-1), q.kurs);
-    return { ok: true, text: `Alarm sat: ${q.navn} ${retning} ${da(graense)} (kurs nu ${da(q.kurs)}${nu ? " – den er allerede ramt" : ""}). Jeg tjekker, når du åbner Jarvis og beder om et scan eller "tjek alarmer" – jeg kan ikke vække telefonen i baggrunden.` };
+    return { ok: true, text: `Alarm sat: ${q.navn} ${retning} ${da(graense)} (kurs nu ${da(q.kurs)}${nu ? " – den er allerede ramt" : ""}). Jeg tjekker, når du åbner Jarvis. Er du logget ind og har sagt ja til notifikationer, får du også en besked, når dagens lukkekurs rammer – selv om appen er lukket.` };
   }
   const aktive = t.alerts.filter((x) => !x.ramt);
   if (!t.alerts.length) return { ok: true, text: "Du har ingen kursalarmer. Sig fx \"alarm når novo er over 800\"." };
