@@ -61,3 +61,48 @@ test("ugyldig forespørgsel og for stor krop", async () => {
   assert.equal((await fetch(base + "/v1/chat/completions", { method: "POST", headers: auth, body: JSON.stringify({ messages: [] }) })).status, 400);
   assert.equal((await fetch(base + "/hemmelig", { headers: auth })).status, 404);
 });
+
+// ---------- Stemme (VoiceStudio) ----------
+import { voiceRequest } from "./server.mjs";
+test("voiceRequest: dansk som standard, grænser for fart og længde", () => {
+  const v = voiceRequest({ input: "  Hej   René ", speed: 9 }).body;
+  assert.deepEqual(v, { model: "omnivoice", input: "Hej René", voice: "default", speed: 1.3, language: "da", response_format: "mp3" });
+  assert.equal(voiceRequest({ text: "Hi", language: "en", voice: "abc" }).body.language, "en");
+  assert.ok(voiceRequest({ input: "" }).error); assert.ok(voiceRequest({ input: "x".repeat(1501) }).error);
+  assert.equal(voiceRequest({ input: "x", language: "dk; rm -rf" }).body.language, "da");
+});
+
+test("stemmen: tale, klon og info går videre til VoiceStudio med serverens nøgle", async () => {
+  const seen = [];
+  const vs = http.createServer(async (req, res) => {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    seen.push({ url: req.url, auth: req.headers.authorization, ct: req.headers["content-type"], body: Buffer.concat(chunks) });
+    if (req.url === "/v1/audio/voices") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ voices: [{ voice_id: "v1", name: "René" }] })); }
+    if (req.url === "/v1/audio/speech") { res.writeHead(200, { "Content-Type": "audio/mpeg" }); return res.end(Buffer.from([0xff, 0xfb, 1, 2])); }
+    if (req.url === "/v1/voices/add") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ voice_id: "ny-stemme" })); }
+    res.writeHead(404); res.end();
+  }).listen(0);
+  const g = createServer(config({ JARVIS_AI_KEY: KEY, VOICE_URL: `http://127.0.0.1:${vs.address().port}/` })).listen(0);
+  const b = `http://127.0.0.1:${g.address().port}`;
+  try {
+    const info = await (await fetch(b + "/v1/voice/info", { headers: auth })).json();
+    assert.deepEqual(info, { ok: true, voices: [{ id: "v1", name: "René" }] });
+    const sp = await fetch(b + "/v1/voice/speech", { method: "POST", headers: { ...auth, Origin: "https://renegardos.github.io" }, body: JSON.stringify({ input: "Hej René", voice: "v1" }) });
+    assert.equal(sp.status, 200); assert.equal(sp.headers.get("content-type"), "audio/mpeg");
+    assert.equal(sp.headers.get("access-control-allow-origin"), "https://renegardos.github.io");
+    assert.equal((await sp.arrayBuffer()).byteLength, 4);
+    const sent = JSON.parse(seen.find((x) => x.url === "/v1/audio/speech").body);
+    assert.equal(sent.voice, "v1"); assert.equal(sent.language, "da");
+    assert.equal(seen[0].auth, `Bearer ${KEY}`);
+    const fd = new FormData(); fd.append("name", "René"); fd.append("files", new Blob([new Uint8Array(100)], { type: "audio/wav" }), "r.wav");
+    const cl = await fetch(b + "/v1/voice/clone", { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: fd });
+    assert.deepEqual(await cl.json(), { voice_id: "ny-stemme" });
+    assert.match(seen.at(-1).ct, /^multipart\/form-data; boundary=/);
+    assert.equal((await fetch(b + "/v1/voice/speech", { method: "POST", body: "{}" })).status, 401);   // uden nøgle
+  } finally { vs.close(); g.close(); }
+});
+
+test("stemmen: uden --voice svarer serveren ærligt 503", async () => {
+  const r = await fetch(base + "/v1/voice/speech", { method: "POST", headers: auth, body: JSON.stringify({ input: "Hej" }) });
+  assert.equal(r.status, 503); assert.equal((await r.json()).code, "no_voice");
+});

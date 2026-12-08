@@ -6,6 +6,7 @@ Jarvis kan tale med tre slags stemmer:
 |---|---|---|
 | **Naturlig stemme – ElevenLabs** | Det mest menneskelige: vejrtrækning, tonefald, betoning | `ELEVENLABS_API_KEY` (gratis: ca. 10.000 tegn/md, betalt fra ca. 5 $/md) |
 | **Naturlig stemme – Microsoft Azure** | Rigtige danske neurale stemmer (Jeppe, Christel) + flersprogede (Andrew, Ava) | `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` (gratis F0: 500.000 tegn/md) |
+| **Din egen stemme – VoiceStudio på din sky-server (gratis, open source)** | Din egen stemme, klonet ud fra 20 sekunders oplæsning. OmniVoice-modellen, trænet på bl.a. ca. 1.700 timers dansk | Egen AI-server (Indstillinger → Egen AI-server) med mindst 16 GB RAM. Stemmen slås automatisk til på nye servere |
 | **Røst på din Mac (gratis, open source)** | Dansk menneskestemme fra Alexandra Instituttet; kan lyde som en stemme, du vælger | Jarvis til Mac + `./install.sh --roest` (se `mac/README.md`) |
 | Google Gemini | Naturlig, men kræver betaling slået til | `GEMINI_KEY` med betaling |
 | Jarvis' egen stemme | Piper "talesyntese" på enheden – tydelig, men syntetisk | Intet (virker uden net) |
@@ -39,3 +40,17 @@ Har begge nøgler, bruges ElevenLabs først og Azure som reserve, når ElevenLab
 
 - `GET https://<jarvis-ai>/api/tts` → viser hvilke stemmer serveren har (ingen nøgler, ingen lyd).
 - `GET https://<jarvis-ai>/api/tts?probe` → laver "Hej" én gang og svarer med status (højst 4 gange i timen).
+
+## Din egen stemme (VoiceStudio)
+
+[VoiceStudio](https://github.com/debpalash/VoiceStudio) (AGPL-3.0) kører som en ekstra tjeneste på din egen AI-server (`selfhost/`, profil `voice`).
+Kun adgangsvagten (`selfhost/gate`) kan nå den – med din nøgle og kun fra Jarvis' adresser.
+
+1. Har du ikke en egen AI-server: Jarvis → Indstillinger → Egen AI-server → **Opret sky-server** (fx Hetzner, mindst 16 GB RAM).
+   Stemmen slås til af sig selv. Første gang hentes ca. 2,4 GB.
+2. Har du allerede en server: kør `cd /opt/jarvis && git pull && cd selfhost && ./install.sh --domain <din-adresse> --voice`.
+3. I appen: Tale → Indstillinger og test → **Klon min stemme** → læs teksten højt (ca. 20 sek.) → stop. Stemmen bruges straks.
+
+Stemmen kaldes direkte fra appen til din server (`/v1/voice/speech`), ikke gennem Vercel. Uden grafikkort (CPU) tager
+en sætning nogle sekunder – Jarvis henter næste sætning, mens den forrige spilles. Med et NVIDIA-kort er den langt hurtigere.
+Klon kun din egen stemme eller en, du har lov til at bruge.
