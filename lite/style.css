@@ -4400,3 +4400,55 @@ body.doc-open { overflow: hidden; }
   .wl-sheet > .wl-gallery { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
 @keyframes wlUp { from { transform: translateY(40px); opacity: .4; } }
+
+/* ================= Kortsiden (tryk på et kort) ================= */
+.card-page { position: fixed; inset: 0; z-index: 90; background: var(--bg, #050b12); display: flex; flex-direction: column; animation: cpIn .2s ease-out; }
+.card-page.cp-out { animation: cpOut .18s ease-in forwards; }
+@keyframes cpIn { from { opacity: 0; transform: translateY(18px) scale(.985); } }
+@keyframes cpOut { to { opacity: 0; transform: translateY(18px); } }
+body.cp-open { overflow: hidden; }
+.cp-top { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); background: var(--panel, transparent); }
+.cp-back { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 15px; font-weight: 600; color: var(--accent-ink, var(--accent)); background: none; border: 0; padding: 8px 6px; cursor: pointer; border-radius: 10px; }
+.cp-back span[aria-hidden] { font-size: 20px; line-height: 1; }
+.cp-title-sm { flex: 1; text-align: center; font-weight: 600; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 16px calc(28px + env(safe-area-inset-bottom)); width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
+.cp-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.cp-hero h1 { margin: 0; font-size: clamp(22px, 5vw, 30px); line-height: 1.15; }
+.cp-hero p { margin: 2px 0 0; font-size: 13px; }
+.cp-ic { width: 52px; height: 52px; border-radius: 14px; }
+.cp-ic .ic { width: 26px; height: 26px; }
+.cp-body { padding: 18px; font-size: 1.06em; }
+.cp-body .dash-body { max-height: none; overflow: visible; }
+.cp-body .chart, .cp-body svg.area { min-height: 220px; }
+.cp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 6px; }
+.cp-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.cp-actions .btn .ic { width: 15px; height: 15px; }
+.cp-actions .danger { color: var(--danger, #f87171); }
+.cp-sec { margin-top: 20px; }
+.cp-sec > h3 { margin: 0 0 8px; }
+.cp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.cp-facts dt { color: var(--muted); } .cp-facts dd { margin: 0; }
+.cp-related { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+@media (max-width: 767px) {
+  .cp-actions .btn { flex: 1 1 calc(50% - 4px); justify-content: center; min-height: 44px; }
+  .cp-related { grid-template-columns: 1fr 1fr; }
+}
+
+/* Forsiden: tryk på kortet åbner det */
+.dash-v4 .dash-panel:not(.is-free) { cursor: pointer; }
+.dash-stage.editing .dash-panel { cursor: grab; }
+.dash-v4 .dash-panel > header h2, .dash-v4 .dash-panel > header .card-ic { cursor: pointer; }
+@media (hover: hover) { .dash-v4 .dash-stage:not(.editing) .dash-panel:hover { border-color: var(--accent-line, var(--line-strong)); } }
+.dash-v4 .dash-stage:not(.editing) .dash-panel:active { transform: scale(.992); transition: transform .08s; }
+
+/* Redigering: minus-mærke i hjørnet som på iPhone, og kortet glider væk */
+.dash-minus { position: absolute; top: -9px; left: -9px; z-index: 6; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--bg, #050b12); background: #ef4444; color: #fff; font: 700 20px/1 system-ui, sans-serif; display: grid; place-items: center; padding: 0 0 2px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.45); animation: minusIn .18s ease-out; }
+.dash-minus:hover { background: #dc2626; }
+.dash-minus:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes minusIn { from { transform: scale(0); } }
+.dash-panel.is-leaving { transition: transform .17s ease-in, opacity .17s ease-in; transform: scale(.85); opacity: 0; }
+.dash-stage.editing .dash-panel { overflow: visible; clip-path: none !important; }
+.dash-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 70; display: flex; gap: 8px; padding: 6px; border-radius: 999px; background: var(--panel, rgba(5,15,25,.92)); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.45); backdrop-filter: blur(10px); }
+.dash-dock .btn { border-radius: 999px; padding: 11px 20px; font-weight: 650; }
+.dash-dock .dash-done { position: static; transform: none; box-shadow: none; }
+@media (min-width: 1100px) { .dash-dock { bottom: 24px; } }

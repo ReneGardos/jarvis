@@ -1,5 +1,18 @@
 # Changelog
 
+## Tryk på et kort → dets side; fjern kort med ét tryk (app v180)
+
+- **Tryk på et kort for at åbne det.** Har kortet sin egen side, kommer du dertil (Fakturaer → Firma, Indbakke → Mail, Agenter → Agenter …). Har kortet ingen side, laver Jarvis selv en **kortside** med:
+  - kortet i stort format, hentet på ny
+  - knapperne Redigér, ✨ Spørg Jarvis om det og Slet
+  - størrelsen på forsiden (halv/hel bredde eller kolonner)
+  - fakta om kortet (type, by/område, kilde, hvornår det blev hentet)
+  - lignende kort, der lægges på med ét tryk
+  Tilbage-knappen, telefonens tilbage-greb og Esc lukker siden. Under ⋯ kan du vælge "⤢ Vis stort" for at få kortsiden på alle kort.
+- **Fjern med ét tryk:** Hold fingeren på et kort, så viser alle kort et rødt − i hjørnet som på iPhone. Tryk på det, så glider kortet væk, og "Fortryd" står klar.
+- **Hurtig redigering:** Mens du redigerer, står "+ Tilføj" og "✓ Færdig" lige over menulinjen nederst, hvor tommelfingeren kan nå dem.
+- Ny fil `card-page.js`. 2 nye tests.
+
 ## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v179)
 
 - **Én menu til forsiden:** ▦ i topbjælken og "+ Tilføj kort" åbner nu den samme menu med to faner.

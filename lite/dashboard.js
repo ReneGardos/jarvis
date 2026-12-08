@@ -34,7 +34,8 @@ import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, mo
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { mail as srvMail } from "./account.js";
 import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
-import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, snack } from "./widget-ui.js";
+import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
+import { cardTarget, openCardPage } from "./card-page.js";
 import { LIB } from "./widget-lib.js";
 import { HEIGHTS, defaultSize } from "./dash-layout.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
@@ -262,8 +263,8 @@ export function renderDashboard(mount, { go }) {
       <div class="dash-grid ${l.mode === "free" ? "free" : "packed"}" id="dashGrid" data-cols="${COLS[curDevice()]}">
         ${l.order.filter((k) => !l.hidden.includes(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
         ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
-      ${editing ? `<button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button>` : ""}
-      ${editing ? "" : `<p class="dash-hint muted">Tip: hold fingeren på et kort for at flytte det, eller tryk ⋯ for at ændre og slette.</p>`}`;
+      ${editing ? `<div class="dash-dock" role="toolbar" aria-label="Redigér forsiden"><button type="button" class="btn sub" data-addcard>+ Tilføj</button><button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button></div>` : ""}
+      ${editing ? "" : `<p class="dash-hint muted">Tip: tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne kort.</p>`}`;
   wire(l);
   $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));
   startHud();
@@ -296,11 +297,12 @@ function panel(key, d, l) {
       ${cw ? `<button class="x" data-del="${esc(cw.id)}" aria-label="Slet ${esc(titleOf(key))}" type="button">🗑</button>` : ""}</div>`
     : `<div class="dash-tools">${cw?.kind === "lib" && !LIB[cw.type]?.local ? `<button class="x" data-lib-refresh="${esc(cw.id)}" aria-label="Opdatér ${esc(titleOf(key))}" title="Opdatér" type="button">↻</button>` : ""}
       <button class="x card-menu" data-menu="${esc(key)}" aria-haspopup="menu" aria-label="Muligheder for ${esc(titleOf(key))}" title="Redigér, flyt, slet" type="button">⋯</button></div>`;
+  const minus = editing ? `<button type="button" class="dash-minus" data-minus="${esc(key)}" aria-label="${cw ? "Slet" : "Fjern"} ${esc(titleOf(key))}" title="${cw ? "Slet kortet" : "Fjern fra forsiden"}">−</button>` : "";
   return `<section class="dash-panel p-${esc(key.replace(":", "-"))} h-${hgt} ${size === 1 && COLS[curDevice()] > 1 ? "is-narrow" : ""} ${collapsed ? "is-collapsed" : ""} ${free ? "is-free" : ""}" data-w="${esc(key)}" ${style}>
     <header ${editing ? `class="grip" data-grip="${esc(key)}" title="Træk for at flytte"` : ""}>
       ${editing || collapsed ? `<button class="fold" data-fold="${esc(key)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Fold ud" : "Fold sammen"}: ${esc(titleOf(key))}" type="button">${collapsed ? "▸" : "▾"}</button>` : ""}
       <span class="card-ic">${icon(cw ? (cw.type || cw.kind) : key)}</span>
-      <h2>${esc(titleOf(key))}</h2>${tools}</header>
+      <h2>${esc(titleOf(key))}</h2>${tools}</header>${minus}
     ${collapsed ? "" : `<div class="dash-body">${body}</div>`}
     ${editing && l.mode === "free" ? `<span class="resize" data-resize="${esc(key)}" aria-hidden="true"></span>` : ""}
     ${editing && l.mode === "grid" ? `<span class="gresize" data-gresize="${esc(key)}" title="Træk for at ændre størrelse" aria-hidden="true"></span>` : ""}</section>`;
@@ -481,8 +483,12 @@ function wire(l) {
   $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
   if (!editing) $$(".dash-panel > header", host).forEach((h) => {
     const key = h.closest(".dash-panel")?.dataset.w, btn = h.querySelector("[data-menu]");
-    h.querySelectorAll("h2, .card-ic").forEach((el) => { el.style.cursor = "pointer"; el.title = "Tryk for at redigere, flytte eller slette"; el.onclick = (e) => { e.stopPropagation(); cardMenu(btn || h, key, l); }; });
+    h.querySelectorAll("h2, .card-ic").forEach((el) => { el.title = "Åbn"; el.onclick = (e) => { e.stopPropagation(); openCard(key); }; });
   });
+  if (!editing) $$(".dash-panel", host).forEach((p) => p.addEventListener("click", (e) => {
+    if (justLifted || e.defaultPrevented || e.target.closest("button, a, input, textarea, select, label, [data-go], [data-studio], summary") || getSelection()?.toString()) return;
+    openCard(p.dataset.w);
+  }));
   if (!editing) wireLongPress();
   wireHomeCard(host, nav);
   $("#wlBuild")?.addEventListener("click", async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Finder dine kort…"; await buildMyDashboard(nav); });
@@ -490,6 +496,7 @@ function wire(l) {
   $("#wlNo")?.addEventListener("click", () => { state.settings.wlStarted = true; save("settings"); redraw(); });
   $$("[data-fold]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); l.collapsed = toggleIn(l.collapsed, b.dataset.fold); saveLayout(l); redraw(); }));
   if (!editing) return;
+  $$("[data-minus]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); removeCard(b.dataset.minus); }));
   $$("[data-move]", host).forEach((b) => (b.onclick = () => { l.order = moveWidget(l.order, b.dataset.move, +b.dataset.dir); saveLayout(l); redraw(); }));
   $$("[data-size]", host).forEach((b) => (b.onclick = () => {
     const k = b.dataset.size, cols = COLS[curDevice()];
@@ -553,6 +560,7 @@ function cardMenu(anchor, key, l) {
     ${l.mode === "grid" ? `<div class="cp-row" role="group" aria-label="Højde"><span>Højde</span>${HEIGHTS.map((h) => `<button type="button" data-hgt="${h}" class="${h === hgt ? "on" : ""}">${{ compact: "Lav", normal: "Normal", tall: "Høj" }[h]}</button>`).join("")}</div>` : ""}
     <div class="cp-row" role="group" aria-label="Flyt"><span>Flyt</span><button type="button" data-a="first" ${i <= 0 ? "disabled" : ""}>Øverst</button><button type="button" data-a="up" ${i <= 0 ? "disabled" : ""}>↑</button><button type="button" data-a="down" ${i >= l.order.length - 1 ? "disabled" : ""}>↓</button></div>
     ${spec && !spec.local ? `<button role="menuitem" type="button" data-a="refresh">↻ Opdatér nu</button>` : ""}
+    <button role="menuitem" type="button" data-a="page">⤢ Vis stort</button>
     <button role="menuitem" type="button" data-a="fold">${l.collapsed.includes(key) ? "▸ Fold ud" : "▾ Fold sammen"}</button>
     <button role="menuitem" type="button" data-a="arrange">⇅ Træk og slip alle kort</button>
     <button role="menuitem" type="button" data-a="remove" class="danger">${cw ? "🗑 Slet kortet" : "× Tag af forsiden"}</button>`;
@@ -579,22 +587,68 @@ function cardMenu(anchor, key, l) {
       saveLayout(l); redraw();
       return requestAnimationFrame(() => host.querySelector(`[data-w="${CSS.escape(key)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
     }
-    if (a === "remove") {
-      if (cw) {
-        const all = state.settings.customWidgets || [], at = all.indexOf(cw);
-        state.settings.customWidgets = all.filter((x) => x !== cw); dropCache(cw.id); save("settings"); redraw();
-        snack(`“${cw.title}” er slettet`, [["Fortryd", () => { const a2 = [...(state.settings.customWidgets || [])]; a2.splice(at, 0, cw); state.settings.customWidgets = a2; save("settings"); redraw(); }]]);
-      } else {
-        l.hidden = [...new Set([...l.hidden, key])]; saveLayout(l); redraw();
-        snack(`“${titleOf(key)}” er taget af forsiden`, [["Fortryd", () => { const c = layout(); c.hidden = c.hidden.filter((k) => k !== key); saveLayout(c); redraw(); }]]);
-      }
-    }
+    if (a === "remove") return removeCard(key);
+    if (a === "page") return openCard(key, { big: true });
   }));
+}
+
+/** Fjerner et kort med ét tryk: dine egne kort slettes, faste kort tages af forsiden. Altid med Fortryd. */
+function removeCard(key) {
+  const cw = WIDGETS[key] ? null : customOf(key), l = layout();
+  const el = host?.querySelector(`[data-w="${CSS.escape(key)}"]`);
+  const done = () => {
+    if (cw) {
+      const all = state.settings.customWidgets || [], at = all.indexOf(cw);
+      state.settings.customWidgets = all.filter((x) => x !== cw); dropCache(cw.id); save("settings"); redraw();
+      snack(`“${cw.title}” er slettet`, [["Fortryd", () => { const a2 = [...(state.settings.customWidgets || [])]; a2.splice(at, 0, cw); state.settings.customWidgets = a2; save("settings"); redraw(); }]]);
+    } else {
+      l.hidden = [...new Set([...l.hidden, key])]; saveLayout(l); redraw();
+      snack(`“${titleOf(key)}” er taget af forsiden`, [["Fortryd", () => { const c = layout(); c.hidden = c.hidden.filter((k) => k !== key); saveLayout(c); redraw(); }]]);
+    }
+  };
+  if (el && !matchMedia("(prefers-reduced-motion: reduce)").matches) { el.classList.add("is-leaving"); setTimeout(done, 170); } else done();
+}
+
+/** Tryk på et kort: kortets egen side, hvis det har en – ellers en kortside, Jarvis laver til det.
+ *  big: vis altid kortsiden (fra ⋯-menuen "Vis stort"). */
+function openCard(key, { big = false } = {}) {
+  const cw = WIDGETS[key] ? null : customOf(key);
+  const target = cardTarget(key, cw);
+  if (target && !big) return nav(target);
+  const l = layout(), dev = curDevice(), cols = COLS[dev];
+  const panelBody = host?.querySelector(`[data-w="${CSS.escape(key)}"] .dash-body`)?.innerHTML;
+  const spec = cw?.kind === "lib" ? LIB[cw.type] : null;
+  const related = spec ? Object.entries(LIB).filter(([k, x]) => x.cat === spec.cat && k !== cw.type && !myWidgets(state.settings.customWidgets).some((w) => w.type === k)).slice(0, 4).map(([k, x]) => ({ type: k, title: x.title, desc: x.desc })) : [];
+  const libEl = () => document.querySelector(`#cpBody [data-lib]`);
+  openCardPage({
+    key, cw, go: nav, title: titleOf(key), iconName: cw ? (cw.type || cw.kind) : key,
+    bodyHTML: cw ? widgetBody(cw) : panelBody || BODY[key]?.(computeDashboard(state, new Date())) || "",
+    at: +(host?.querySelector(`[data-w="${CSS.escape(key)}"] [data-lib]`)?.dataset.at || 0) || null,
+    related,
+    size: clampSize(l.size[key] || defaultSize(key, dev), cols),
+    sizes: l.mode === "grid" && cols > 1 ? [1, 2, 3].slice(0, cols).map((n) => [n, dev === "mobile" ? ["", "Halv bredde", "Hel bredde"][n] : `${n} ${n === 1 ? "kolonne" : "kolonner"}`]) : [],
+    onSize: (n) => { const c = layout(); c.size[key] = n; saveLayout(c); },
+    onMount: (body) => {
+      if (spec && !spec.local) refreshWidget(cw, libEl(), false);
+      body.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { document.querySelector("#cardPage [data-cp=close]")?.click(); setTimeout(() => nav(b.dataset.go), 30); }));
+      fitCharts(body);
+    },
+    onRefresh: spec && !spec.local ? () => refreshWidget(cw, libEl(), true) : null,
+    onEdit: spec?.fields?.length ? () => openConfig(cw, () => redraw()) : cw && !spec ? () => { const t = prompt("Nyt navn:", cw.title); if (t) { cw.title = t.slice(0, 80); save("settings"); redraw(); } } : null,
+    onAsk: () => {
+      const txt = (document.querySelector("#cpBody")?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 600);
+      const text = `Fortæl mig mere om mit kort “${titleOf(key)}”${spec ? ` (${spec.title})` : ""}. Det viser lige nu: ${txt || "intet"}. Hvad skal jeg være opmærksom på?`;
+      nav("chat"); setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
+    },
+    onRemove: () => removeCard(key),
+    onAdd: (type) => quickAdd(type, {}, undefined, nav),
+    onClose: () => { if (host?.isConnected) redraw(); },
+  });
 }
 
 /** Hold fingeren (eller musen) på et kort i ½ sekund → kortet løftes, og du kan trække det med det samme (som på iPhone).
  *  Slipper du uden at flytte, står forsiden i redigering med ✓ Færdig. */
-let dragging = false;
+let dragging = false, justLifted = false;
 if (typeof document !== "undefined") document.addEventListener("touchmove", (e) => { if (dragging) e.preventDefault(); }, { passive: false });
 function wireLongPress() {
   $$(".dash-panel", host).forEach((p) => {
@@ -609,6 +663,7 @@ function wireLongPress() {
       t = setTimeout(() => {
         t = null; p.classList.remove("pressing"); removeEventListener("pointermove", track);
         try { navigator.vibrate?.(12); } catch {}
+        justLifted = true; setTimeout(() => (justLifted = false), 600);
         editing = true; redraw();
         const grid = $("#dashGrid"), l2 = layout();
         if (grid && l2.mode === "grid") dragGridStart({ clientX: x, clientY: y, preventDefault() {} }, l2, key, grid);
