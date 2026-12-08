@@ -1,5 +1,11 @@
 # Changelog
 
+## Adresser findes igen – også med stavefejl (app v176)
+
+- DAWA kræver nu en nøgle (401) – opslaget springer det over og bruger OpenStreetMap (fri tekst og struktureret) og Photon.
+- Stavefejl i vejnavnet ("Denmarksgade 31, 7430 Ikast") rettes automatisk: Jarvis finder den rigtige vej i byen og søger igen.
+- Findes husnummeret ikke, bruges vejen frem for at give op. Adresseforslagene i appen stopper med at spørge DAWA efter første afvisning.
+
 ## Taget og bygningerne måles på luftfotoet (app v175)
 
 - **Rygningens retning måles** for hver bygningsdel ud fra luftfotoet – lysforskellen mellem tagfladerne, springet ved kippen og retningen af tagstensrækkerne. Tagform (saddel, valm, fladt) og sikkerhed vises; rygningen tegnes som en gul linje på luftfotoet, og "↻ Vend" retter den, hvis den er forkert.

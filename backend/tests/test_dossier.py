@@ -76,3 +76,39 @@ def test_dawa_and_housenumber_match():
             {"ring": sq(30, 0, 10), "areal": 100, "osm_type": "house", "husnr": "31", "vej": "danmarksgade"}]
     fp = D.classify_footprints(blds, 7, 7, None, [], "Danmarksgade 31, 7430 Ikast")
     assert fp["hus"]["husnr"] == "31"
+
+
+def test_split_query_and_photon_pick():
+    from app.services import property as P
+    assert P.split_query("Denmarksgade 31, 7430 Ikast") == {"vej": "Denmarksgade", "nr": "31", "postnr": "7430", "by": "Ikast"}
+    assert P.split_query("H.C. Andersens Vej 12B Odense")["nr"] == "12B"
+    feats = {"features": [
+        {"properties": {"countrycode": "DK", "street": "Danmarksgade", "housenumber": "13", "postcode": "9000", "city": "Aalborg"}, "geometry": {"coordinates": [9.9, 57.0]}},
+        {"properties": {"countrycode": "DK", "street": "Danmarksgade", "housenumber": "31", "postcode": "7430", "city": "Ikast"}, "geometry": {"coordinates": [9.16, 56.14]}},
+        {"properties": {"countrycode": "DE", "name": "Dänemark"}, "geometry": {"coordinates": [10, 54]}}]}
+    r = P.parse_photon(feats, "7430", "31")
+    assert r["by"] == "Ikast" and r["praecis"] and r["vej"] == "Danmarksgade"
+    assert P.parse_photon({"features": []}) is None
+
+
+def test_geocode_fixes_misspelled_street(monkeypatch):
+    import asyncio
+    from app.services import property as P
+    calls = []
+    async def fake_get(url, params=None, ttl=0, as_json=False):
+        calls.append((url, dict(params or {})))
+        q = (params or {}).get("q", "")
+        if "nominatim" in url:
+            if "Danmarksgade 31" in q:
+                return [{"lat": "56.14", "lon": "9.16", "display_name": "Danmarksgade 31, 7430 Ikast", "address": {"postcode": "7430", "city": "Ikast"}}]
+            return []
+        if "photon" in url:
+            if q.startswith("Denmarksgade 7430"):
+                return {"features": [{"properties": {"countrycode": "DK", "street": "Danmarksgade", "postcode": "7430", "city": "Ikast"}, "geometry": {"coordinates": [9.16, 56.14]}}]}
+            return {"features": []}
+        raise RuntimeError("401 Unauthorized")
+    monkeypatch.setattr(P, "_get", fake_get)
+    monkeypatch.delenv("DATAFORSYNINGEN_TOKEN", raising=False)
+    r = asyncio.run(P.geocode("Denmarksgade 31, 7430 Ikast"))
+    assert r["by"] == "Ikast" and "Danmarksgade" in r.get("note", "")
+    assert not any("dataforsyningen" in u for u, _ in calls)
