@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## Selvtræning i baggrunden (app v192)
 
 - **Karakterbog for hele appen:** hvert værktøj, chatsvar, sagskort og husmåling noteres som lykkedes/fejlede – sammen med "nyt svar", dine rettelser og 👍. Se den under Indstillinger → 🧠 Selvtræning.
@@ -8,7 +7,7 @@
 - **Selvkontrol:** efter 12 nye hændelser måles, om området klarer sig bedre. Regler, der gør det værre, fjernes automatisk. Du kan selv slette en regel.
 - **Øver husmåling:** måler i baggrunden de adresser, du har slået op, og lærer af dem, hvor to kilder er enige.
 - **Selvtest** en gang i døgnet. Træningen kører kun når appen er åben og ledig; kan slås fra.
-=======
+
 ## Flere og bedre værktøjer (app v191)
 
 - **9 nye beregnere**, der regner eksakt: Beton (m³ og sække), Maling (liter og spande), Gulv og fliser, Træterrasse (brædder, strøer, skruer), Fald (‰, %, mm/m), Varmetab og besparelse ved efterisolering (kWh og kr.), Moms, Timepris og Lån og ydelse. Tag-beregneren er også kommet i menuerne.
@@ -38,7 +37,6 @@
 - **Egen firmasøger (ingen konto, ingen betaling):** "find tømrere i Viborg" slår nu først op på åbne kortdata (OpenStreetMap) og får navn, telefon, mail, hjemmeside og adresse derfra – derefter CVR. Websøgning bruges kun som reserve. Kender ca. 40 brancher.
 - **Book møde:** "møde med Hansen Byg tirsdag kl. 10" sætter leadet til "Møde aftalt", laver en opgave og giver en kalenderfil (.ics) med påmindelse. Der sendes ingen invitation.
 - Firmaer, der ikke findes i CVR, markeres, så du selv tjekker reklamebeskyttelse, før du skriver.
->>>>>>> origin/main
 
 ## Sagskortet bliver altid færdigt (app v188)
 
