@@ -1087,12 +1087,16 @@ export async function runVoiceActions(answer) {
   return out;
 }
 
+// Igangværende husanalyser (pr. adresse) – så et kort kan genoptages og appen ikke genindlæses midt i en analyse
+const caseRuns = new Map(), caseKey = (c) => String(c?.adresse || "").toLowerCase();
+function trackCase(card, job) { const k = caseKey(card), p = job().finally(() => { if (caseRuns.get(k) === p) caseRuns.delete(k); }); caseRuns.set(k, p); return p; }
+
 /** Start et sagskort i samtalen: alt om adressen hentes, husets form findes selv, huset tegnes. */
 function startCaseCard(conv, ask) {
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
   conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
   const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
-  const run = async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); };
+  const run = () => trackCase(bot.card, async () => { try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {} save("conversations"); draw(); toBottom(true); });
   bot.card._rerun = run; run();
 }
 
@@ -1222,8 +1226,15 @@ function bubble(m, i, conv) {
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());
-    if (m.card.status === "run" && !m.card._rerun) { m.card.status = "err"; m.card.err = "Afbrudt – prøv igen"; cc.paint(); }
-    if (!m.card._rerun) m.card._rerun = async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); };
+    // Kortet blev afbrudt (appen genindlæste/opdaterede, eller samtalen blev synkroniseret) → fortsæt selv i stedet for at give op
+    const lost = m.card.status === "run" && !m.card._rerun;
+    if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); });
+    if (lost) {
+      const going = caseRuns.get(caseKey(m.card));
+      if (going) going.then(() => { const d = state.settings.ejendom?.last; if (m.card.status === "run" && d) { m.card.status = "done"; m.card.steps = 7; m.card.adresse = d.adresse?.adresse || m.card.adresse; save("conversations"); cc.paint(); } });
+      else if ((m.card.resumes || 0) < 3) { m.card.resumes = (m.card.resumes || 0) + 1; m.card._rerun(); }
+      else { m.card.status = "err"; m.card.err = "Blev afbrudt flere gange – tryk Prøv igen"; cc.paint(); }
+    }
   }
   if (m.content && !live && !(m === conv.messages.at(-1) && sending)) actions.forEach((a, j) => { if (isAuto(a) && !m.ctl[j] && !m._running?.[j]) runCtl(m, j, actions, el, conv); });
   el.addEventListener("click", (e) => {
@@ -1717,7 +1728,9 @@ document.addEventListener("click", (e) => {
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
-        reloaded = true; location.reload();
+        reloaded = true;
+        // Genindlæs ikke midt i et svar eller en husanalyse – vent til Jarvis er færdig
+        const go2 = () => (liveBot || caseRuns.size ? setTimeout(go2, 1500) : location.reload()); go2();
       });
     }
   } catch {}
