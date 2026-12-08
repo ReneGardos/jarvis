@@ -17,18 +17,36 @@ export function phaseProgress(p) {
 /** Rammer omkring vinduer og døre som 3D-linjer (mm). Ren funktion. */
 export function openingFrames(m) {
   const out = [];
-  for (const w of m.walls || []) {
+  for (const [wi, w] of (m.walls || []).entries()) {
     const g = wallGeom(w), t = (w.thickness || 300) / 2 + 6;
     for (const o of w.openings || []) {
       for (const side of [1, -1]) {
         const ox = g.nx * t * side, oy = g.ny * t * side, z0 = o.sill || 0, z1 = z0 + o.height;
         const [x0, y0] = along(w, o.pos - o.width / 2, g), [x1, y1] = along(w, o.pos + o.width / 2, g);
         const P = (x, y, z) => [x + ox, y + oy, z];
-        out.push({ kind: o.type || (z0 > 0 ? "window" : "door"), pts: [P(x0, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y0, z1)] });
+        out.push({ wi, kind: o.type || (z0 > 0 ? "window" : "door"), pts: [P(x0, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y0, z1)] });
       }
     }
   }
   return out;
+}
+
+/** Faste kameravinkler (rot om huset, tilt = højde over/under vandret, i radianer). */
+export const VIEWS = { iso: ["Skråt", -0.6, 0.5], top: ["Oppefra", 0, 1.5], front: ["Forfra", 0, 0.06], back: ["Bagfra", Math.PI, 0.06], left: ["Venstre", -Math.PI / 2, 0.06], right: ["Højre", Math.PI / 2, 0.06], under: ["Nedefra", -0.6, -1.05], inde: ["Tæt på", -0.6, 0.28] };
+/** Lag der kan tændes og slukkes. */
+export const LAYERS = [["slab", "Fundament"], ["wall", "Vægge"], ["roof", "Tag"], ["openings", "Vinduer og døre"], ["rooms", "Rumnavne"], ["dims", "Mål"], ["ny", "Tilbygning"], ["kloak", "Kloak"], ["refl", "Spejling"], ["grid", "Gulvgitter"], ["fx", "Lyseffekter"], ["labels", "Skilte ved adskillelse"]];
+/** Kameraets position på en kugle om huset – hele vejen rundt, også nedefra. Ren funktion. */
+export function camPos(rot, el, R, ty = 0.9) { const e = Math.max(-1.35, Math.min(1.52, el)), c = Math.cos(e); return [Math.sin(rot) * c * R, ty + Math.sin(e) * R, Math.cos(rot) * c * R]; }
+/** Hvilken vej hver væg skubbes ud ved adskillelse: væk fra husets midte langs væggens normal. Indervægge flyttes kun halvt. Ren funktion. */
+export function wallOutward(m) {
+  const b = bounds(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  return (m.walls || []).map((w) => { const g = wallGeom(w), mx = (w.x1 + w.x2) / 2 - cx, my = (w.y1 + w.y2) / 2 - cy, dot = mx * g.nx + my * g.ny, sg = Math.abs(dot) < 50 ? 0 : Math.sign(dot); return { x: g.nx * sg, y: g.ny * sg, k: w.type === "ext" ? 1 : 0.5 }; });
+}
+/** Hvilken væg hører et punkt (mm) til? Nærmeste væg-midterlinje. Ren funktion. */
+export function nearestWall(m, x, y) {
+  let best = 0, bd = Infinity;
+  (m.walls || []).forEach((w, i) => { const dx = w.x2 - w.x1, dy = w.y2 - w.y1, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - w.x1) * dx + (y - w.y1) * dy) / L)), d = Math.hypot(x - w.x1 - t * dx, y - w.y1 - t * dy); if (d < bd) { bd = d; best = i; } });
+  return best;
 }
 
 /** "Adskil": hvor meget hver del løftes (m) ved e = 0..1. Ren funktion. */
@@ -77,7 +95,7 @@ export async function openHologram({ model, hands = false, edit = false, onChang
     <div class="hr-floor" aria-hidden="true"></div>
     <div class="hc-view" id="hcView"><div class="hr-say show" id="hcLoad">Tænder hologrammet …</div></div>
     <div class="hr-top"><span class="hr-title">HOLOGRAM${pick.demo ? " · EKSEMPEL" : ""}</span>
-      <span class="hr-hint">Træk for at dreje · knib for at zoome</span>
+      <span class="hr-hint">Træk for at dreje hele vejen rundt – også nedefra · knib for at zoome</span>
       <button type="button" class="hr-btn" id="hcEdit" aria-pressed="false">✎ Rediger</button>
       <button type="button" class="hr-btn" id="hcHands" aria-pressed="false">✋ Hænder</button>
       <button type="button" class="hr-btn" id="hcClose" aria-label="Luk hologrammet">✕</button></div>
@@ -89,6 +107,8 @@ export async function openHologram({ model, hands = false, edit = false, onChang
     </div>
     <div class="hc-rail" role="toolbar" aria-label="Visning">
       <button type="button" class="hr-btn" id="hcExplode" aria-pressed="false" title="Adskil tag, vægge og fundament">⇕<span>Adskil</span></button>
+      <button type="button" class="hr-btn" id="hcLayers" title="Tænd og sluk lag">☰<span>Lag</span></button>
+      <button type="button" class="hr-btn" id="hcViews" title="Se huset fra alle sider">◎<span>Vinkel</span></button>
       <button type="button" class="hr-btn" id="hcRooms" aria-pressed="true" title="Rumnavne">▦<span>Rum</span></button>
       <button type="button" class="hr-btn" id="hcSolid" aria-pressed="false" title="Lys og skygge på fladerne">◐<span>Dybde</span></button>
       <button type="button" class="hr-btn" id="hcCut" aria-pressed="false" title="Skær huset over og se ind">✂<span>Snit</span></button>
@@ -96,7 +116,19 @@ export async function openHologram({ model, hands = false, edit = false, onChang
       ${(m.walls || []).some((w) => w.phase === "ny") ? `<button type="button" class="hr-btn on" id="hcNew" aria-pressed="true" title="Fremhæv tilbygningen">◆<span>Ny</span></button>` : ""}
       <button type="button" class="hr-btn" id="hcGyro" aria-pressed="false" title="Vip telefonen for at se rundt">📱<span>Vip</span></button>
     </div>
-    <label class="hc-cutr" id="hcCutWrap" hidden><span>Snit</span><input type="range" id="hcCutR" min="2" max="98" value="50" aria-label="Snittets placering"></label>
+    <div class="hc-cutr" id="hcCutWrap" hidden><span>Snit</span><input type="range" id="hcCutR" min="2" max="98" value="50" aria-label="Snittets placering">
+      <span class="hc-seg"><button type="button" class="on" data-cax="x">Længde</button><button type="button" data-cax="y">Dybde</button><button type="button" data-cax="z">Højde</button></span></div>
+    <div class="hc-pop" id="hcPopEx" hidden><b>Adskil</b>
+      <input type="range" id="hcExR" min="0" max="100" value="0" aria-label="Hvor meget huset skilles ad">
+      <span class="hc-seg"><button type="button" data-exm="lodret">Lodret</button><button type="button" data-exm="vaegge">Vægge ud</button><button type="button" class="on" data-exm="alt">Alt</button></span>
+      <button type="button" class="hr-btn" id="hcExOff">Saml igen</button></div>
+    <div class="hc-pop" id="hcPopLag" hidden><b>Lag</b>
+      <div class="hc-lag">${LAYERS.map(([k, n]) => `<label><input type="checkbox" data-lag="${k}" checked> ${esc(n)}</label>`).join("")}</div>
+      <label class="hc-sl">Gennemsigtighed<input type="range" id="hcAlpha" min="30" max="400" value="100" aria-label="Hvor massive fladerne er"></label>
+      <span class="hc-seg"><button type="button" id="hcLagAll">Alt</button><button type="button" id="hcLagRaw">Råhus</button><button type="button" id="hcLagClean">Ren</button></span></div>
+    <div class="hc-pop" id="hcPopView" hidden><b>Vinkel</b>
+      <div class="hc-views">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="hr-btn" data-view="${k}">${esc(v[0])}</button>`).join("")}</div>
+      <span class="hc-seg"><button type="button" class="on" id="hcAuto" aria-pressed="true">Auto-drej</button><button type="button" id="hcSpin">360° tur</button><button type="button" id="hcShot">📷 Gem billede</button></span></div>
     <div class="hc-edit" id="hcEditBar" hidden>
       <form class="hc-ask" id="hcAsk" autocomplete="off"><input id="hcAskIn" placeholder="Sig eller skriv: “gør stuen 1 meter længere”" aria-label="Ret med ord"/><button type="button" class="hr-btn" id="hcMic" aria-label="Tal">🎙</button><button class="hr-btn" type="submit" aria-label="Udfør">➤</button></form>
       <div class="hc-sel" id="hcSel"><span class="hc-sel-t">Tryk på en væg, et vindue eller taget</span></div>
@@ -107,7 +139,7 @@ export async function openHologram({ model, hands = false, edit = false, onChang
   document.documentElement.classList.add("holo-open");
   requestAnimationFrame(() => el.classList.add("on"));
   H = { el, m, t: PHASES.length, rot: -0.6, tilt: 0.5, dist: 1, raf: 0, hands: null, alive: true, edit: false, sel: null, undo: [], onChange, aiEdit, demo: pick.demo,
-    explode: 0, explodeTo: 0, showRooms: true, solid: false, clipOn: false, clipF: 0.5, showDims: false, showNew: true, par: { rot: 0, tilt: 0 }, parTo: { rot: 0, tilt: 0 } };
+    explode: 0, explodeTo: 0, showRooms: true, solid: false, clipOn: false, clipF: 0.5, showDims: false, showNew: true, layers: {}, alpha: 1, exMode: "alt", auto: true, clipAxis: "x", to: null, par: { rot: 0, tilt: 0 }, parTo: { rot: 0, tilt: 0 } };
   el.querySelector("#hcClose").onclick = closeHologram;
   addEventListener("keydown", onKey);
   let THREE;
@@ -168,7 +200,7 @@ function build3d(THREE) {
     scene.add(pts); H.parts = { pts, sp, top: wallH + 3 }; }
   // gulvring og gitter
   const ring = new THREE.PolarGridHelper(span * 0.9, 12, 6, 64, CY, CY);
-  ring.material.transparent = true; ring.material.opacity = 0.18; ring.position.y = -0.02; scene.add(ring);
+  ring.material.transparent = true; ring.material.opacity = 0.18; ring.position.y = -0.02; scene.add(ring); H.ring = ring;
   // scanner-skive der glider op og ned
   const scan = new THREE.Mesh(new THREE.RingGeometry(span * 0.62, span * 0.64, 96), new THREE.MeshBasicMaterial({ color: CY, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
   scan.rotation.x = -Math.PI / 2; scene.add(scan);
@@ -180,19 +212,20 @@ function build3d(THREE) {
   const tick = (now) => {
     if (!H?.alive) return;
     H.raf = requestAnimationFrame(tick);
-    if (!H.dragging && !reduce && !H.edit && !H.gyro) H.rot += 0.0016;
+    if (H.to && !H.dragging) { let dr = H.to.rot - H.rot; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); H.rot += dr * 0.12; H.tilt += (H.to.tilt - H.tilt) * 0.12; if (H.to.dist) H.dist += (H.to.dist - H.dist) * 0.12; if (Math.abs(dr) < 0.004 && Math.abs(H.to.tilt - H.tilt) < 0.004) H.to = null; }
+    else if (!H.dragging && !reduce && !H.edit && !H.gyro && H.auto) H.rot += 0.0016;
     H.explode += (H.explodeTo - H.explode) * 0.12;
     H.par.rot += (H.parTo.rot - H.par.rot) * 0.15; H.par.tilt += (H.parTo.tilt - H.par.tilt) * 0.15;
     applyPhase();
-    const rot = H.rot + H.par.rot, tilt = Math.max(-0.4, Math.min(1.35, H.tilt + H.par.tilt));
-    const r = span * 1.95 * H.dist * Math.max(1, 1.25 / Math.max(cam.aspect, 0.3)), h = span * 0.55 + Math.sin(tilt) * span;
-    cam.position.set(Math.sin(rot) * r, h + H.explode * 0.8, Math.cos(rot) * r); cam.lookAt(0, 0.9 + H.explode * 0.5, 0);
+    const rot = H.rot + H.par.rot, tilt = H.tilt + H.par.tilt, eV = H.exMode === "vaegge" ? 0 : H.explode;
+    const r = span * 2.1 * H.dist * Math.max(1, 1.25 / Math.max(cam.aspect, 0.3)) * (1 + (H.exMode === "lodret" ? 0 : H.explode) * 0.25), ty = 0.9 + eV * 0.5;
+    cam.position.set(...camPos(rot, tilt, r, ty)); cam.up.set(0, 1, 0); cam.lookAt(0, ty, 0);
     if (H.parts && !reduce) { const a = H.parts.pts.geometry.attributes.position; for (let i = 0; i < H.parts.sp.length; i++) { let y = a.array[i * 3 + 1] + H.parts.sp[i]; if (y > H.parts.top) y = 0; a.array[i * 3 + 1] = y; } a.needsUpdate = true; }
     if (H.beam) H.beam.material.opacity = H.edit ? 0.012 : 0.028;
     scene.fog.near = r * 1.15; scene.fog.far = r * 3.4;
     for (const sp of H.tags || []) sp.quaternion.copy(cam.quaternion);
     if (H.groups?.ny?.visible && !reduce) { const k = 0.75 + 0.25 * Math.sin(now / 420); H.groups.ny.children.forEach((c) => { if (c.userData.base != null) c.material.opacity = c.userData.base * k; }); }
-    scan.visible = !H.edit;
+    scan.visible = !H.edit && !scan.userData.off;
     scan.position.y = reduce ? -1 : ((now / 2600) % 1) * ((H.m.wallHeight || 2500) / 1000 + 2);
     renderer.render(scene, cam);
   };
@@ -205,21 +238,31 @@ function buildGeometry() {
   for (const c of [...root.children]) { root.remove(c); c.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
   const P = (p) => [p[0] / 1000 - cx, p[2] / 1000, p[1] / 1000 - cy];   // mm → m, z op
   const mesh = mesh3d(H.m), groups = {};
-  for (const [g, idx] of Object.entries(mesh.groups)) {
+  const A = H.alpha || 1, mk = (g, idx) => {
     const pos = [];
     for (const fi of idx) { const [a, bq, c, d] = mesh.faces[fi].v.map((k) => mesh.vertices[k]).map(P); pos.push(...a, ...bq, ...c, ...a, ...c, ...d); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
     const fill = new THREE.Mesh(geo, H.solid
       ? new THREE.MeshLambertMaterial({ color: g === "roof" ? "#5fc8ff" : CY, emissive: "#06303c", transparent: true, opacity: g === "slab" ? 0.12 : g === "roof" ? 0.1 : 0.09, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
       : new THREE.MeshBasicMaterial({ color: CY, transparent: true, opacity: g === "slab" ? 0.16 : 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
-    fill.userData.base = fill.material.opacity;
+    fill.material.opacity = Math.min(0.85, fill.material.opacity * A); fill.userData.base = fill.material.opacity;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({ color: g === "roof" ? "#7fd6ff" : "#9ff6ff", transparent: true, opacity: 0.85 }));
-    const grp = new THREE.Group(); grp.add(fill, edges); root.add(grp); groups[g] = grp;
+    const grp = new THREE.Group(); grp.add(fill, edges);
     if (g === "roof") fill.userData.pick = { kind: "roof" };
+    return grp;
+  };
+  for (const [g, idx] of Object.entries(mesh.groups)) {
+    if (g !== "wall") { const grp = mk(g, idx); root.add(grp); groups[g] = grp; continue; }
+    // Vægge: én undergruppe pr. væg, så de kan skilles ad hver for sig
+    const per = new Map();
+    for (const fi of idx) { const vs = mesh.faces[fi].v.map((k) => mesh.vertices[k]), wi = nearestWall(H.m, vs.reduce((q, v) => q + v[0], 0) / 4, vs.reduce((q, v) => q + v[1], 0) / 4); (per.get(wi) || per.set(wi, []).get(wi)).push(fi); }
+    const wg = new THREE.Group(); for (const [wi, fis] of per) { const sub = mk("wall", fis); sub.userData.wi = wi; wg.add(sub); }
+    root.add(wg); groups.wall = wg;
   }
-  const op = new THREE.Group(), lp = [];
-  for (const fr of openingFrames(H.m)) { const pts = fr.pts.map(P); for (let i = 0; i < 4; i++) lp.push(...pts[i], ...pts[(i + 1) % 4]); }
-  if (lp.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); op.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#ffd36e", transparent: true, opacity: 0.95 }))); }
+  H.out = wallOutward(H.m);
+  const op = new THREE.Group(), byW = new Map();
+  for (const fr of openingFrames(H.m)) { const pts = fr.pts.map(P), lp = byW.get(fr.wi) || byW.set(fr.wi, []).get(fr.wi); for (let i = 0; i < 4; i++) lp.push(...pts[i], ...pts[(i + 1) % 4]); }
+  for (const [wi, lp] of byW) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#ffd36e", transparent: true, opacity: 0.95 })); ls.userData.wi = wi; op.add(ls); }
   root.add(op); groups.openings = op;
   // Usynlige "greb" til at trykke på: én kasse pr. væg og pr. åbning
   const picks = new THREE.Group(), Hh = (H.m.wallHeight || 2600) / 1000, inv = new THREE.MeshBasicMaterial({ visible: false });
@@ -269,6 +312,10 @@ function buildGeometry() {
     c.userData.src = src; refl.add(c);
   }
   root.add(refl); H.refl = refl;
+  // Skilte ved adskillelse
+  { const lg = new THREE.Group(), hh = (H.m.wallHeight || 2600) / 1000, sx = H.span * 0.52;
+    for (const [k, t, y] of [["roof", "TAG", hh + 0.8], ["wall", "VÆGGE", hh / 2], ["slab", "FUNDAMENT", 0]]) { const sp = textSprite(t, "#9ff6ff", 1.15); sp.position.set(sx, y, 0); sp.userData.k = k; sp.userData.y0 = y; lg.add(sp); H.tags.push(sp); }
+    lg.visible = false; lg.userData.noclip = true; root.add(lg); groups.labels = lg; }
   // Tilbygning: nye vægge i varm rød hologramfarve, der pulserer, og et skilt med areal
   const nyW = (H.m.walls || []).filter((w) => w.phase === "ny");
   if (nyW.length) {
@@ -338,9 +385,15 @@ function textSprite(text, color = "#bff8ff", scale = 1) {
 
 function setClip() {
   if (!H?.clip) return;
-  const bb = bounds(H.m), c = (bb.minX + bb.w * H.clipF) / 1000 - H.cx;
+  const bb = bounds(H.m), ax = H.clipAxis, hh = (H.m.wallHeight || 2600) / 1000 + 3;
+  const c = ax === "x" ? (bb.minX + bb.w * H.clipF) / 1000 - H.cx : ax === "y" ? (bb.minY + bb.d * H.clipF) / 1000 - H.cy : H.clipF * hh - 0.1;
+  H.clip.normal.set(ax === "x" ? -1 : 0, ax === "z" ? -1 : 0, ax === "y" ? -1 : 0);
   H.clip.constant = H.clipOn ? c : 1e9;
-  if (H.groups?.cutPlane) { H.groups.cutPlane.visible = H.clipOn; H.groups.cutPlane.position.x = c; }
+  const cp = H.groups?.cutPlane; if (!cp) return;
+  cp.visible = H.clipOn; cp.scale.set(1, 1, 1);
+  if (ax === "x") { cp.rotation.set(0, Math.PI / 2, 0); cp.position.set(c, hh / 2 - 0.4, (bb.minY + bb.maxY) / 2000 - H.cy); }
+  else if (ax === "y") { cp.rotation.set(0, 0, 0); cp.scale.x = (bb.w + 2400) / (bb.d + 2400); cp.position.set((bb.minX + bb.maxX) / 2000 - H.cx, hh / 2 - 0.4, c); }
+  else { cp.rotation.set(Math.PI / 2, 0, 0); cp.scale.set((bb.w + 2400) / (bb.d + 2400), (bb.d + 2400) / 1000 / hh, 1); cp.position.set((bb.minX + bb.maxX) / 2000 - H.cx, c, (bb.minY + bb.maxY) / 2000 - H.cy); }
 }
 function wireRail() {
   const tg = (id, on) => { const b = H.el.querySelector(id); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); };
@@ -348,7 +401,27 @@ function wireRail() {
   H.el.querySelector("#hcCutR").oninput = (e) => { H.clipF = +e.target.value / 100; setClip(); };
   H.el.querySelector("#hcDims").onclick = () => { H.showDims = !H.showDims; tg("#hcDims", H.showDims); if (H.groups.dims) H.groups.dims.visible = H.showDims; };
   const nb = H.el.querySelector("#hcNew"); if (nb) nb.onclick = () => { H.showNew = !H.showNew; tg("#hcNew", H.showNew); if (H.groups.ny) H.groups.ny.visible = H.showNew; };
-  H.el.querySelector("#hcExplode").onclick = () => { H.explodeTo = H.explodeTo > 0.5 ? 0 : 1; tg("#hcExplode", H.explodeTo > 0.5); say(H.explodeTo ? "Adskilt: tag, vægge og fundament" : "Samlet"); };
+  const pop = (id) => { for (const p of H.el.querySelectorAll(".hc-pop")) p.hidden = p.id !== id || !p.hidden; };
+  const exR = H.el.querySelector("#hcExR"), setEx = (v) => { H.explodeTo = v; exR.value = Math.round(v * 100); tg("#hcExplode", v > 0.02); };
+  H.el.querySelector("#hcExplode").onclick = () => { const open = H.el.querySelector("#hcPopEx").hidden; pop("hcPopEx"); if (open && H.explodeTo < 0.05) { setEx(1); say("Adskilt – træk i skyderen, og vælg om væggene også skal ud"); } };
+  exR.oninput = () => setEx(+exR.value / 100);
+  H.el.querySelectorAll("[data-exm]").forEach((b) => (b.onclick = () => { H.exMode = b.dataset.exm; H.el.querySelectorAll("[data-exm]").forEach((x) => x.classList.toggle("on", x === b)); if (H.explodeTo < 0.05) setEx(1); }));
+  H.el.querySelector("#hcExOff").onclick = () => { setEx(0); say("Samlet"); };
+  // Lag
+  H.el.querySelector("#hcLayers").onclick = () => pop("hcPopLag");
+  H.el.querySelectorAll("[data-lag]").forEach((c) => (c.onchange = () => { H.layers[c.dataset.lag] = c.checked; if (c.dataset.lag === "dims" && c.checked) { H.showDims = true; tg("#hcDims", true); } }));
+  const lagSet = (fn) => H.el.querySelectorAll("[data-lag]").forEach((c) => { c.checked = fn(c.dataset.lag); H.layers[c.dataset.lag] = c.checked; });
+  H.el.querySelector("#hcLagAll").onclick = () => lagSet(() => true);
+  H.el.querySelector("#hcLagRaw").onclick = () => { lagSet((k) => ["slab", "wall", "openings"].includes(k)); say("Råhus: kun fundament, vægge og åbninger"); };
+  H.el.querySelector("#hcLagClean").onclick = () => { lagSet((k) => !["refl", "grid", "fx", "labels"].includes(k)); say("Ren visning uden effekter"); };
+  H.el.querySelector("#hcAlpha").oninput = (e) => { H.alpha = +e.target.value / 100; clearTimeout(H.alphaT); H.alphaT = setTimeout(buildGeometry, 60); };
+  // Vinkler: hele vejen rundt
+  H.el.querySelector("#hcViews").onclick = () => pop("hcPopView");
+  H.el.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { const v = VIEWS[b.dataset.view]; H.to = { rot: v[1], tilt: v[2], dist: b.dataset.view === "inde" ? 0.45 : 1 }; H.auto = false; tg("#hcAuto", false); say(v[0]); }));
+  H.el.querySelector("#hcAuto").onclick = () => { H.auto = !H.auto; tg("#hcAuto", H.auto); };
+  H.el.querySelector("#hcSpin").onclick = () => { H.auto = false; tg("#hcAuto", false); H.tilt = 0.35; const r0 = H.rot; let k = 0; const t = setInterval(() => { if (!H || H.dragging) return clearInterval(t); k += 0.02; H.rot = r0 + k * Math.PI * 2; if (k >= 1) clearInterval(t); }, 30); say("En tur hele vejen rundt"); };
+  H.el.querySelector("#hcShot").onclick = () => { try { H.renderer.render(H.scene, H.cam); const a = document.createElement("a"); a.href = H.renderer.domElement.toDataURL("image/png"); a.download = "hologram.png"; a.click(); say("Billedet er gemt"); } catch (e) { say("Kunne ikke gemme billedet"); } };
+  H.el.querySelectorAll("[data-cax]").forEach((b) => (b.onclick = () => { H.clipAxis = b.dataset.cax; H.el.querySelectorAll("[data-cax]").forEach((x) => x.classList.toggle("on", x === b)); setClip(); }));
   H.el.querySelector("#hcRooms").onclick = () => { H.showRooms = !H.showRooms; tg("#hcRooms", H.showRooms); };
   H.el.querySelector("#hcSolid").onclick = () => { H.solid = !H.solid; tg("#hcSolid", H.solid); buildGeometry(); };
   H.el.querySelector("#hcGyro").onclick = async () => {
@@ -450,13 +523,22 @@ function applyPhase() {
   set(g.wall, p[1], (o, k) => o.scale.set(1, Math.max(0.001, k), 1));
   set(g.roof, p[2], (o, k) => { o.position.y = (1 - k) * 2.5; o.children.forEach((c) => (c.material.opacity = (c.type === "LineSegments" ? 0.85 : (c.userData.base ?? 0.07)) * k)); });
   set(g.openings, p[3], (o, k) => o.children.forEach((c) => (c.material.opacity = 0.95 * k)));
-  const ex = explodeOffsets(H.explode, (H.m.wallHeight || 2600) / 1000);
+  const eV = H.exMode === "vaegge" ? 0 : H.explode, eW = H.exMode === "lodret" ? 0 : H.explode, kW = eW * eW * (3 - 2 * eW) * (1.4 + H.span * 0.07);
+  const ex = explodeOffsets(eV, (H.m.wallHeight || 2600) / 1000);
+  for (const grp of [g.wall, g.openings]) for (const c of grp?.children || []) { const o = H.out?.[c.userData.wi]; if (o) c.position.set(o.x * o.k * kW, 0, o.y * o.k * kW); }
+  if (g.labels) { g.labels.visible = H.explode > 0.25 && eV > 0; for (const sp of g.labels.children) sp.position.y = sp.userData.y0 + (ex[sp.userData.k] || 0); }
   if (g.slab) g.slab.position.y = ex.slab;
   if (g.roof) g.roof.position.y += ex.roof;
   if (g.kloak) g.kloak.position.y = ex.slab * 1.4;
   if (g.rooms) { g.rooms.position.y = ex.rooms; g.rooms.visible = H.showRooms && H.t >= PHASES.length - 0.01; }
   for (const c of H.refl?.children || []) { const s0 = c.userData.src; c.visible = s0.visible; c.position.set(s0.position.x, -s0.position.y - 0.04 + Math.min(0, ex.slab) * 2, s0.position.z); c.scale.set(s0.scale.x, -s0.scale.y, s0.scale.z); }
   H.el.querySelectorAll("[data-ph]").forEach((b, i) => b.classList.toggle("on", p[i] >= 1 || (p[i] > 0 && p[i] < 1)));
+  // Lag: det slukkede skjules uanset byggefase
+  const L = H.layers; for (const k of ["slab", "wall", "roof", "openings", "rooms", "dims", "ny", "kloak", "labels"]) if (g[k] && L[k] === false) g[k].visible = false;
+  if (g.dims && L.dims !== false) g.dims.visible = H.showDims; if (g.ny && L.ny !== false) g.ny.visible = H.showNew;
+  if (H.refl) H.refl.visible = L.refl !== false; if (H.ring) H.ring.visible = L.grid !== false;
+  const fx = L.fx !== false; if (H.beam) H.beam.visible = fx; if (H.parts) H.parts.pts.visible = fx; if (H.scan) H.scan.userData.off = !fx;
+  for (const c of H.refl?.children || []) if (L[["slab", "wall", "roof", "openings"].find((k) => g[k] === c.userData.src)] === false) c.visible = false;
 }
 
 function wireTime() {
@@ -492,8 +574,8 @@ function wireOrbit(view) {
     }
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); H.dist = Math.max(0.35, Math.min(2.5, H.dist * (pinch / Math.max(d, 1)))); pinch = d; return; }
-    H.rot -= (e.clientX - last.x) * 0.008; H.tilt = Math.max(-0.4, Math.min(1.3, H.tilt + (e.clientY - last.y) * 0.006)); last = { x: e.clientX, y: e.clientY };
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); H.dist = Math.max(0.18, Math.min(2.8, H.dist * (pinch / Math.max(d, 1)))); pinch = d; return; }
+    H.to = null; H.rot -= (e.clientX - last.x) * 0.008; H.tilt = Math.max(-1.3, Math.min(1.5, H.tilt + (e.clientY - last.y) * 0.006)); last = { x: e.clientX, y: e.clientY };
   });
   const up = (e) => {
     if (drag) { const m = H.m; H.m = drag.m0; drag = null; commit(m, "Væg flyttet"); return; }
@@ -505,7 +587,7 @@ function wireOrbit(view) {
     down = null;
   };
   view.addEventListener("pointerup", up); view.addEventListener("pointercancel", up);
-  view.addEventListener("wheel", (e) => { e.preventDefault(); H.dist = Math.max(0.35, Math.min(2.5, H.dist * (1 + e.deltaY * 0.0012))); }, { passive: false });
+  view.addEventListener("wheel", (e) => { e.preventDefault(); H.dist = Math.max(0.18, Math.min(2.8, H.dist * (1 + e.deltaY * 0.0012))); }, { passive: false });
 }
 
 async function toggleHands() {
@@ -521,9 +603,9 @@ async function toggleHands() {
           const m = E.dragWall(H.handDrag.m0, H.sel.i, H.handDrag.acc[0], H.handDrag.acc[1]); if (m !== H.m) { H.m = m; buildGeometry(); }
           return;
         }
-        H.dragging = true; H.rot -= dx * 6; H.tilt = Math.max(-0.4, Math.min(1.3, H.tilt + dy * 4));
+        H.dragging = true; H.rot -= dx * 6; H.tilt = Math.max(-1.3, Math.min(1.5, H.tilt + dy * 4));
       },
-      release: () => { H.dragging = false; if (H.handDrag) { const m = H.m; H.m = H.handDrag.m0; H.handDrag = null; commit(m, "Væg flyttet med hånden"); } }, zoom: (d) => { H.dist = Math.max(0.35, Math.min(2.5, H.dist * (1 - d * 2))); },
+      release: () => { H.dragging = false; if (H.handDrag) { const m = H.m; H.m = H.handDrag.m0; H.handDrag = null; commit(m, "Væg flyttet med hånden"); } }, zoom: (d) => { H.dist = Math.max(0.18, Math.min(2.8, H.dist * (1 - d * 2))); },
       select: () => { if (H.edit) { const r = H.renderer.domElement.getBoundingClientRect(); H.sel = pickAt(r.left + r.width / 2, r.top + r.height / 2); buildGeometry(); paintTools(); say(H.sel ? E.describe(H.m, H.sel) : "Sigt midt på en væg og knib"); } else H.el.querySelector("#hcPlay")?.click(); }, flick: closeHologram, status: say,
     });
     b.classList.add("on"); b.setAttribute("aria-pressed", "true");
