@@ -67,7 +67,7 @@ export function houseFromDossier(d) {
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
   if (fp) m = applyFootprint(m, fp);
   const notes = [
-    fp ? `Husets form er taget fra ${d.omrids_manuelt ? "dit omrids på luftfotoet" : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
+    fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
       : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
     ins.note,
     ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
