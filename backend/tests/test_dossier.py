@@ -149,3 +149,14 @@ def test_stitch_tiles_and_aerial_fallback(monkeypatch):
     assert out["data"].startswith("data:image/jpeg;base64,") and "fliser" in out["kilde"] and out["bbox"][0] == 509539.35
     img = Image.open(io.BytesIO(__import__("base64").b64decode(out["data"].split(",")[1])))
     assert img.size == (768, 768)
+
+
+def test_harvest_and_pick_plan_images():
+    from app.services import dossier as D
+    case = {"images": [{"imageSources": [{"url": "https://images.boligsiden.dk/images/case/1/600x400/a.webp"}, {"url": "https://images.boligsiden.dk/images/case/1/1440x960/a.webp"}]}],
+            "floorPlans": [{"url": "https://images.boligsiden.dk/images/case/1/1440x960/plan.webp"}], "text": "ikke en url", "link": "https://www.boligsiden.dk/x"}
+    imgs = D.harvest_images(case, "case")
+    assert any(i["plan"] for i in imgs) and not any("boligsiden.dk/x" == i["url"][-14:] for i in imgs)
+    r = D.pick_plan_images(imgs)
+    assert r["plantegninger"] == ["https://images.boligsiden.dk/images/case/1/1440x960/plan.webp"]
+    assert r["andre"] == ["https://images.boligsiden.dk/images/case/1/1440x960/a.webp"]

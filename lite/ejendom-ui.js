@@ -109,7 +109,7 @@ export function dossierHTML(d) {
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-ej="house" type="button">📐 Byg huset i Tegning</button><button class="btn sub sm" data-ej="annex" type="button">➕ Planlæg tilbygning</button><button class="btn ghost sm" data-ej="json" type="button">⬇ Data</button></div></div>
     ${flags ? `<ul class="ej-flags">${flags}</ul>` : ""}
     <section class="card ej-air"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><h4 class="grow" style="margin:0">Luftfoto og bygninger</h4>
-        <button class="btn sub sm" data-air="ai" type="button">🤖 Analysér med AI</button><button class="btn sub sm" data-air="seg" type="button">📐 Mål husets form</button><button class="btn ghost sm" data-air="draw" type="button">✏️ Tegn omrids</button></div>
+        <button class="btn sub sm" data-air="ai" type="button">🤖 Analysér med AI</button><button class="btn sub sm" data-air="seg" type="button">📐 Mål husets form</button><button class="btn sub sm" data-air="tap" type="button">👆 Tryk på huset</button><button class="btn ghost sm" data-air="draw" type="button">✏️ Tegn omrids</button></div>
       <p class="muted" style="font-size:12px;margin:4px 0 8px">${d.fodaftryk?.hus ? `Fundet: huset (${n0(d.fodaftryk.hus.areal)} m²)${d.fodaftryk.udhuse?.length ? " og " + d.fodaftryk.udhuse.map((u) => `${esc(u.type)} (${n0(u.areal)} m²)`).join(", ") : ""} – bruges til husets form i Tegning.` : "Ingen bygningsomrids i kortdata – tryk Tegn omrids og sæt husets hjørner på billedet, eller lad AI'en prøve."}</p>
       <div class="ej-airbox" id="ejAir"><div class="muted" style="padding:20px">Henter luftfoto …</div></div>
       <div id="ejParts">${partsHTML(d)}</div>
@@ -218,6 +218,16 @@ export function mountDossier(host) {
     out.querySelector('[data-ej="annex"]').onclick = () => toCad(d, true);
     out.querySelector('[data-air="ai"]').onclick = (e) => analyse(d, e.currentTarget);
     out.querySelector('[data-air="draw"]').onclick = (e) => drawMode(d, e.currentTarget);
+    out.querySelector('[data-air="tap"]').onclick = (e) => {
+      const b = e.currentTarget, box = $("#ejAir"); if (!box || !air) return toast("Luftfotoet er ikke hentet endnu");
+      b.classList.add("on"); box.classList.add("ej-tap"); toast("Tryk midt på taget af huset på luftfotoet");
+      box.addEventListener("click", async (ev) => {
+        box.classList.remove("ej-tap"); b.classList.remove("on");
+        const r = box.getBoundingClientRect(), S = air.size || 768, seed = [((ev.clientX - r.left) / r.width) * S, ((ev.clientY - r.top) / r.height) * S];
+        try { const t = await traceFromAerial(d, { api, generate, aiOk: false, seedPx: seed }); d.tagMaal = null; await measureDossier(d, houseFromDossier); persist(d); show(d); toast(`Huset er målt ud fra dit tryk: ${t.seg?.area || "?"} m²`); }
+        catch (err) { toast("⚠️ " + err.message + " – prøv at trykke et andet sted på taget"); }
+      }, { once: true });
+    };
     out.querySelector('[data-air="seg"]').onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true; b.textContent = "Måler …";
       try { const r = await traceFromAerial(d, { api, generate, aiOk: false }); d.tagMaal = null; await measureDossier(d, houseFromDossier); persist(d); show(d); toast(`Husets form målt på luftfotoet: ${r.seg?.area || "?"} m² (sikkerhed ${Math.round((r.seg?.conf || 0) * 100)} %)`); }

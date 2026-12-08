@@ -41,7 +41,7 @@ export function plausibleRing(px, S, mPerPx) {
  * Hent luftfoto, lad vision-AI'en tegne husets omrids og gem det på dossieret (d.omrids_manuelt, d.omrids_kilde = "AI-luftfoto").
  * Returnerer { ok, ring, ai, air } eller kaster en forklarende fejl.
  */
-export async function traceFromAerial(d, { api, generate, aiOk = true }) {
+export async function traceFromAerial(d, { api, generate, aiOk = true, seedPx = null }) {
   if (!d?.adresse?.x) throw new Error("Adressen mangler koordinater");
   const air = d._air?.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`);
   d._air = air;
@@ -50,9 +50,9 @@ export async function traceFromAerial(d, { api, generate, aiOk = true }) {
   const mpp0 = air.m_pr_px || (air.bbox[2] - air.bbox[0]) / S, bbr0 = (d.bygninger || []).find((b) => b.bolig_m2) || d.bygninger?.[0];
   // 1) Mål omridset direkte på pixelsene (ingen AI): taget ved adressen findes og gøres retvinklet
   try {
-    const seg = segmentHouse(g.getImageData(0, 0, S, S).data, S, mpp0, [S / 2, S / 2], { bbrArea: bbr0?.bebygget_m2 || null });
+    const seg = segmentHouse(g.getImageData(0, 0, S, S).data, S, mpp0, seedPx || [S / 2, S / 2], { bbrArea: bbr0?.bebygget_m2 || null, searchM: seedPx ? 5 : 14 });
     const ratio = seg && bbr0?.bebygget_m2 ? seg.area / bbr0.bebygget_m2 : 1;
-    if (seg && seg.conf >= 0.45 && ratio > 0.55 && ratio < 1.9) {
+    if (seg && (seedPx ? seg.conf >= 0.25 && ratio > 0.35 && ratio < 3 : seg.conf >= 0.45 && ratio > 0.55 && ratio < 1.9)) {
       const ring = pxRingToUtm(seg.ringPx, air.bbox, S, null);
       d.omrids_manuelt = ring; d.omrids_kilde = "Luftfoto (målt)"; d.omrids_maal = { conf: seg.conf, area: seg.area, why: seg.why };
       return { ok: true, ring, seg, air };
