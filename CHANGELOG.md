@@ -1,5 +1,13 @@
 # Changelog
 
+## Tale 7.3: Jarvis hører hele sætningen (app v189)
+
+- **Fejlen:** før lyden blev sendt til talegenkendelsen, blev "stilhed" skåret af – men stilhed var målt som "under 8 % af det højeste punkt". Var ét ord (eller et smæld mod telefonen) meget højere end resten, blev resten af sætningen skåret væk. Talegenkendelsen fik en stump på 1–2 sekunder og gættede sig til resten. Fejlrapporterne fra telefonen viste netop det: 5 sek. optaget, 2 sek. sendt, 58 tegn skrevet.
+- **Nu:** stilhed måles ud fra baggrundsstøjen i optagelsen, og der skrues op efter det normale tale-niveau – ikke efter ét højt punkt. Høje ord dæmpes blødt i stedet for at blive klippet.
+- **Renere lyd:** nedsamplingen til 16 kHz har fået et rigtigt filter, så s, f og t ikke flyder sammen (virker også ved 44,1 kHz).
+- **Server (`api/stt.js`, skal udgives på Vercel):** er udskriften usikker, eller står der mere tekst, end man kan nå at sige på den tid, høres lyden én gang til uden ordlisten, og den bedste udskrift beholdes. Er begge umulige, beder Jarvis dig gentage i stedet for at skrive noget forkert.
+- Fejlrapporten viser nu, hvor meget lyd der blev optaget, og hvor meget der blev sendt.
+
 ## Sagskortet bliver altid færdigt (app v188)
 
 - Huset tegnes og kortet er færdigt, så snart adresse, BBR og luftfoto-målingen er klar. Salgsopstilling, plantegning og arkiv hentes bagefter i baggrunden og forbedrer tegningen (kortet viser "⏳ … huset er allerede tegnet").

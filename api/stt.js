@@ -32,11 +32,12 @@ export function isGhost(text) {
   const t = String(text || "").trim();
   return !t || GHOSTS.some((r) => r.test(t));
 }
+const isSpeech = (s) => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.7) && !(s.avg_logprob < -1.2) && !isGhost(s.text);
 /** Saml teksten af de segmenter, Whisper selv mener er tale. Ren funktion. */
 export function keepSpeech(data) {
   const segs = Array.isArray(data?.segments) ? data.segments : null;
   if (!segs?.length) return isGhost(data?.text) ? "" : String(data?.text || "").trim();
-  const kept = segs.filter((s) => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.7) && !(s.avg_logprob < -1.2) && !isGhost(s.text));
+  const kept = segs.filter(isSpeech);
   return kept.map((s) => String(s.text || "").trim()).join(" ").replace(/\s+/g, " ").trim();
 }
 /** Tal til fejlfinding – UDEN selve teksten: hvor meget hørte Whisper, hvor sikker var den, og hvor meget sorterede vi fra? Ren funktion. */
@@ -44,6 +45,30 @@ export function quality(data, kept) {
   const segs = Array.isArray(data?.segments) ? data.segments : [];
   const avg = (k) => (segs.length ? +(segs.reduce((a, s) => a + (+s[k] || 0), 0) / segs.length).toFixed(2) : null);
   return { sec: +(+data?.duration || 0).toFixed(1), segs: segs.length, raw: String(data?.text || "").trim().length, kept: String(kept || "").length, logprob: avg("avg_logprob"), nospeech: avg("no_speech_prob") };
+}
+
+/** Gennemsnitlig sikkerhed (avg_logprob) over de segmenter, der tæller som tale – null hvis ukendt. Ren funktion. */
+export function confidence(data) {
+  const segs = (Array.isArray(data?.segments) ? data.segments : []).filter(isSpeech);   // kun det, vi faktisk beholder
+  return segs.length ? segs.reduce((a, s) => a + (+s.avg_logprob || 0), 0) / segs.length : null;
+}
+/** Mere tekst end der kan nå at blive sagt på den tid (ca. 20 tegn i sekundet er hurtig dansk tale)? Så har Whisper digtet. Ren funktion. */
+export function tooDense(text, sec) { return sec > 0 && String(text || "").length > 20 * sec + 8; }
+/** Skal vi høre lyden én gang til uden ordlisten? Ved lav sikkerhed eller umuligt meget tekst. Ren funktion. */
+export function doubtful(data, text) {
+  if (!text) return false;
+  const c = confidence(data);
+  return tooDense(text, +data?.duration || 0) || (c !== null && c < -0.5);
+}
+/**
+ * Vælg mellem udskriften MED ordliste (a) og UDEN (b). Ordlisten hjælper med navne, men ved utydelig lyd kan den få
+ * Whisper til at skrive ordlistens ord i stedet for det, der blev sagt. Returnerer "a" eller "b". Ren funktion.
+ */
+export function pickBetter(a, b) {
+  if (!b.text) return "a";                                   // uden ordliste hørte den ingenting – behold den første
+  if (!a.text) return "b";                                   // første forsøg gentog bare ordlisten
+  const score = (x) => (confidence(x.data) ?? -1) - (tooDense(x.text, +x.data?.duration || 0) ? 1 : 0);
+  return score(b) > score(a) + 0.05 ? "b" : "a";
 }
 
 /** Ordlisten til Whisper: faste fagord + navne fra appen. Kort, fordi Whisper kun læser de sidste ~224 tokens. Ren funktion. */
@@ -76,30 +101,49 @@ export default async function handler(req) {
   const ext = /mp4|m4a/.test(ct) ? "m4a" : /ogg/.test(ct) ? "ogg" : /wav/.test(ct) ? "wav" : /mpeg|mp3/.test(ct) ? "mp3" : "webm";
   const prompt = buildPrompt(lang, q.get("prompt") || "");
 
-  const form = (model) => {
+  const form = (model, withPrompt) => {
     const fd = new FormData();
     fd.append("file", new Blob([buf], { type: ct.split(";")[0] }), "audio." + ext);
     fd.append("model", model);
     if (lang !== "auto") fd.append("language", lang === "nb" ? "no" : lang);
-    fd.append("prompt", prompt);
+    if (withPrompt) fd.append("prompt", prompt);
     fd.append("response_format", "verbose_json");
     fd.append("temperature", "0");
     return fd;
   };
+  /** Ét forsøg: prøver modellerne i rækkefølge. Returnerer { up, model }. */
+  const ask = async (withPrompt) => {
+    let up = null, model;
+    for (model of MODELS) {
+      try {
+        up = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method: "POST", headers: { Authorization: `Bearer ${process.env.GROQ_KEY}` }, body: form(model, withPrompt),
+        });
+      } catch { up = null; continue; }
+      if (up.ok || (up.status !== 429 && up.status < 500)) break;   // hastighedsgrænse/serverfejl → prøv reservemodellen
+    }
+    return { up, model };
+  };
 
-  let up, model;
-  for (model of MODELS) {
-    try {
-      up = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-        method: "POST", headers: { Authorization: `Bearer ${process.env.GROQ_KEY}` }, body: form(model),
-      });
-    } catch { up = null; continue; }
-    if (up.ok || (up.status !== 429 && up.status < 500)) break;   // hastighedsgrænse/serverfejl → prøv reservemodellen
-  }
+  let { up, model } = await ask(true);
   if (!up) return json({ error: "Kunne ikke nå tale-tjenesten" }, 502, cors);
   if (!up.ok) { const t = await up.text().catch(() => ""); return json({ error: "Tale-tjenesten svarede med en fejl", status: up.status, detail: t.slice(0, 200) }, 502, cors); }
-  const data = await up.json().catch(() => ({}));
+  let data = await up.json().catch(() => ({}));
   let text = keepSpeech(data).slice(0, 20000);
-  if (echoesPrompt(text, prompt)) text = "";
-  return json({ text, model, q: quality(data, text) }, 200, cors);
+  const echoed = echoesPrompt(text, prompt);              // Whisper gentog bare ordlisten – så ved vi ikke, hvad der blev sagt
+  if (echoed) text = "";
+  // Tvivlsom udskrift (lav sikkerhed, eller mere tekst end lyden kan rumme): hør den igen uden ordlisten, og behold den bedste.
+  let tries = 1, used = "ordliste";
+  if (echoed || doubtful(data, text)) {
+    const second = await ask(false).catch(() => ({ up: null }));
+    if (second.up?.ok) {
+      tries = 2;
+      const d2 = await second.up.json().catch(() => ({}));
+      const t2 = keepSpeech(d2).slice(0, 20000);
+      if (pickBetter({ data, text }, { data: d2, text: t2 }) === "b") { data = d2; text = t2; model = second.model; used = "uden"; }
+    }
+  }
+  // Stadig mere tekst end der kan være sagt på den tid → det er digt, ikke tale. Hellere bede om en gentagelse end skrive noget forkert.
+  if (tooDense(text, +data?.duration || 0) && (confidence(data) ?? 0) < -0.5) text = "";
+  return json({ text, model, q: { ...quality(data, text), tries, used } }, 200, cors);
 }

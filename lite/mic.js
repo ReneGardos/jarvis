@@ -60,35 +60,76 @@ export function newSentences(full, from = 0, final = false) {
   return { text: rest.slice(0, cut).trim(), next: from + cut };
 }
 
-/** Nedsampl Float32-lyd fra inRate til outRate (gennemsnit pr. vindue). Ren funktion. */
+/**
+ * Nedsampl Float32-lyd fra inRate til outRate med et rigtigt lavpasfilter (vinduet sinc, aflæst direkte på de nye
+ * tidspunkter). Lyde over den halve nye frekvens (8 kHz) fjernes – ellers foldes de ned oven i talen som støj, og s, f og t
+ * kommer til at ligne hinanden. Virker også ved 44,1 kHz, hvor forholdet ikke er et helt tal. Ren funktion.
+ */
 export function downsample(buf, inRate, outRate = RATE) {
   if (outRate >= inRate) return Float32Array.from(buf);
   const ratio = inRate / outRate, n = Math.floor(buf.length / ratio), out = new Float32Array(n);
+  const PH = 32, half = Math.min(96, Math.ceil(16 * ratio)), taps = 2 * half + 1, fc = 0.45 / ratio;
+  // Én filterkerne pr. brøkdel af en prøve (32 trin), så hvert nyt punkt kun koster én gennemløbning.
+  const table = new Float32Array(PH * taps);
+  for (let q = 0; q < PH; q++) {
+    let sum = 0;
+    for (let j = 0; j < taps; j++) {
+      const t = j - half - q / PH, x = t / (half + 1);
+      const sinc = Math.abs(t) < 1e-9 ? 2 * fc : Math.sin(2 * Math.PI * fc * t) / (Math.PI * t);
+      const w = Math.abs(x) >= 1 ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * x) + 0.08 * Math.cos(2 * Math.PI * x);   // Blackman
+      sum += (table[q * taps + j] = sinc * w);
+    }
+    for (let j = 0; j < taps; j++) table[q * taps + j] /= sum;
+  }
+  const last = buf.length - 1;
   for (let i = 0; i < n; i++) {
-    const a = Math.floor(i * ratio), b = Math.min(buf.length, Math.floor((i + 1) * ratio));
-    let s = 0; for (let j = a; j < b; j++) s += buf[j];
-    out[i] = b > a ? s / (b - a) : 0;
+    const p = i * ratio; let c = Math.floor(p), q = Math.round((p - c) * PH);
+    if (q === PH) { q = 0; c++; }
+    const o = q * taps; let v = 0;
+    for (let j = 0; j < taps; j++) { const x = c + j - half; v += buf[x < 0 ? 0 : x > last ? last : x] * table[o + j]; }
+    out[i] = v;
   }
   return out;
 }
 
+/** Værdien ved en given andel (0-1) af en sorteret kopi. Ren funktion. */
+const pct = (arr, q) => { if (!arr.length) return 0; const s = Float32Array.from(arr).sort(); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+
 /**
- * Gør optagelsen klar til talegenkendelse: fjern DC-forskydning, skru op til en fast top (højst 8 gange) og skær lang
- * stilhed af i starten og slutningen (beholder 0,3 s). Svag tale fra en telefon langt væk bliver dermed tydelig. Ren funktion.
+ * Gør optagelsen klar til talegenkendelse: fjern DC-forskydning, skru op (højst 8 gange) og skær lang stilhed af i
+ * starten og slutningen (beholder 0,4 s).
+ *
+ * Grænsen for "stilhed" måles ud fra baggrundsstøjen i optagelsen – IKKE ud fra det højeste punkt. Før blev den sat til
+ * 8 % af toppen, og så blev resten af sætningen skåret væk, hvis ét ord (eller et smæld mod telefonen) var meget højere
+ * end resten: talegenkendelsen fik kun en stump og gættede sig til resten. Af samme grund skrues der op efter det
+ * typiske tale-niveau og ikke efter ét enkelt højt punkt. Ren funktion.
  */
 export function prepareSpeech(buf, rate = RATE) {
   const n = buf.length; if (!n) return buf;
   let mean = 0; for (let i = 0; i < n; i++) mean += buf[i]; mean /= n;
-  let peak = 0; for (let i = 0; i < n; i++) { const a = Math.abs(buf[i] - mean); if (a > peak) peak = a; }
-  const gain = peak > 0 ? Math.min(8, 0.9 / peak) : 1;
-  const win = Math.max(1, Math.round(rate * 0.02)), keep = Math.round(rate * 0.3), thr = peak * 0.08;
-  const loud = (i) => { let s = 0; for (let j = i; j < Math.min(n, i + win); j++) s += Math.abs(buf[j] - mean); return s / win > thr; };
-  let a = 0; while (a < n && !loud(a)) a += win;
-  let b = n; while (b > a && !loud(Math.max(0, b - win))) b -= win;
-  if (a >= b) { a = 0; b = n; }
-  a = Math.max(0, a - keep); b = Math.min(n, b + keep);
-  const out = new Float32Array(b - a);
-  for (let i = a; i < b; i++) out[i - a] = Math.max(-1, Math.min(1, (buf[i] - mean) * gain));
+  const win = Math.max(1, Math.round(rate * 0.02)), keep = Math.round(rate * 0.4), wn = Math.ceil(n / win);
+  const lv = new Float32Array(wn), pk = new Float32Array(wn);          // pr. 20 ms: gennemsnitligt niveau og top
+  for (let w = 0; w < wn; w++) {
+    let s = 0, p = 0; const e = Math.min(n, (w + 1) * win);
+    for (let j = w * win; j < e; j++) { const x = Math.abs(buf[j] - mean); s += x; if (x > p) p = x; }
+    lv[w] = s / (e - w * win); pk[w] = p;
+  }
+  const floor = pct(lv, 0.1), top = pct(lv, 0.99);
+  // Over støjen (3 gange), men aldrig højere end en sjettedel af det normale tale-niveau – så lav tale ikke tæller som stilhed.
+  const thr = Math.max(0.0015, Math.min(floor * 3, top / 6));
+  let a = 0; while (a < wn && lv[a] <= thr) a++;
+  let b = wn; while (b > a && lv[b - 1] <= thr) b--;
+  if (a >= b) return Float32Array.from(buf, (x) => x - mean);            // ingen tale fundet: behold alt, uforstærket
+  const speechPk = []; for (let w = a; w < b; w++) if (lv[w] > thr) speechPk.push(pk[w]);
+  const ref = pct(speechPk, 0.95);                                       // typisk top i talen – et enkelt smæld tæller ikke
+  const gain = ref > 0 ? Math.min(8, 0.7 / ref) : 1;
+  const from = Math.max(0, a * win - keep), to = Math.min(n, b * win + keep);
+  const out = new Float32Array(to - from);
+  for (let i = from; i < to; i++) {
+    const x = (buf[i] - mean) * gain, ax = Math.abs(x);
+    // blød begrænser over 0,7, så høje ord ikke klippes hårdt (det giver forvrængning)
+    out[i - from] = ax <= 0.7 ? x : Math.sign(x) * (0.7 + 0.29 * Math.tanh((ax - 0.7) / 0.29));
+  }
   return out;
 }
 
@@ -217,7 +258,10 @@ export function recordOnce({ onLevel = () => {}, decide = () => false, mime = ""
         try { rec?.stop(); } catch {}
         const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
         let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
-        return resolve({ blob: new Blob([encodeWav(prepareSpeech(downsample(all, M.ac.sampleRate)))], { type: "audio/wav" }), type: "audio/wav", via: "wav", seconds, alive: true });
+        const raw = downsample(all, M.ac.sampleRate), ready = prepareSpeech(raw);
+        // captured = hvor meget lyd vi fik fat i, sent = hvor meget der sendes efter at stilhed er skåret af (til fejlfinding)
+        return resolve({ blob: new Blob([encodeWav(ready)], { type: "audio/wav" }), type: "audio/wav", via: "wav", seconds, alive: true,
+          captured: raw.length / RATE, sent: ready.length / RATE, rate: M.ac.sampleRate });
       }
       if (!rec) return resolve({ blob: null, via: "ingen", seconds, alive: false });
       rec.onstop = () => resolve({ blob: new Blob(recChunks, { type: rec.mimeType || mime || "audio/mp4" }), type: rec.mimeType || mime || "audio/mp4", via: "recorder", seconds, alive: false });

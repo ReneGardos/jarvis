@@ -206,9 +206,51 @@ test("optagelsen gøres tydelig: svag tale skrues op, lang stilhed skæres af", 
   const rate = 1000, buf = new Float32Array(5000);
   for (let i = 2000; i < 3000; i++) buf[i] = 0.05 * Math.sin(i / 3);      // 1 sek. svag tale midt i 5 sek.
   const out = prepareSpeech(buf, rate);
-  assert.ok(out.length < 2000 && out.length > 1000, String(out.length));   // stilhed skåret af (0,3 s beholdt i hver ende)
+  assert.ok(out.length < 2000 && out.length > 1000, String(out.length));   // stilhed skåret af (0,4 s beholdt i hver ende)
   const pk = out.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
-  assert.ok(pk > 0.35 && pk <= 0.9001, String(pk));                          // skruet op (højst 8 gange, top 0,9)
+  assert.ok(pk > 0.35 && pk <= 0.9001, String(pk));                          // skruet op (højst 8 gange)
   assert.equal(prepareSpeech(new Float32Array(0)).length, 0);
   assert.equal(prepareSpeech(new Float32Array(100)).length, 100);           // ren stilhed: uændret
+});
+
+// ---- Fejlen fra 8/12: Jarvis skrev noget andet end det, der blev sagt ----
+// Stilhed blev målt som "under 8 % af det højeste punkt". Ét højt ord eller et smæld mod telefonen gjorde derfor resten
+// af sætningen til "stilhed", som blev skåret væk – talegenkendelsen fik en stump på 1-2 sek. og gættede resten.
+function fakeTalk(buf, rate, from, secs, amp) {
+  const a = Math.round(from * rate), n = Math.round(secs * rate);
+  for (let i = 0; i < n; i++) { const t = i / rate, syl = (t % 0.24) < 0.18 ? Math.sin(Math.PI * (t % 0.24) / 0.18) : 0; buf[a + i] += amp * syl * Math.sin(2 * Math.PI * 200 * t); }
+}
+const hiss = (buf, amp) => { let x = 7; for (let i = 0; i < buf.length; i++) { x = (x * 1103515245 + 12345) % 2147483648; buf[i] += (x / 1073741824 - 1) * amp; } };
+test("hele sætningen sendes, også når ét ord eller et smæld er meget højere end resten", () => {
+  const rate = 16000, secs = (x) => x.length / rate;
+  let b = new Float32Array(rate * 5.8); hiss(b, 0.004); fakeTalk(b, rate, 1, 3, 0.12);
+  for (let i = 0; i < 200; i++) b[rate * 2.5 + i] = 0.95 * (i % 2 ? 1 : -1);                      // smæld midt i lav tale
+  let out = prepareSpeech(b, rate);
+  assert.ok(secs(out) > 3.4 && secs(out) < 4.2, "smæld: " + secs(out));                           // 3 sek. tale + 0,4 i hver ende
+  let rms = 0; for (let i = rate; i < rate * 2; i++) rms += out[i] * out[i];
+  assert.ok(Math.sqrt(rms / rate) > 0.15, "talen skrues op, selv om smældet er højt");
+  assert.ok(out.every((x) => Math.abs(x) <= 1));
+
+  b = new Float32Array(rate * 5.8); hiss(b, 0.004); fakeTalk(b, rate, 1, 0.7, 0.6); fakeTalk(b, rate, 1.7, 2.3, 0.05);   // "JARVIS, kan du lige …"
+  out = prepareSpeech(b, rate);
+  assert.ok(secs(out) > 3.4 && secs(out) < 4.2, "højt første ord: " + secs(out));
+
+  b = new Float32Array(rate * 14); hiss(b, 0.004); fakeTalk(b, rate, 11, 1.2, 0.2);                // lang ventetid, kort sætning
+  out = prepareSpeech(b, rate);
+  assert.ok(secs(out) > 1.6 && secs(out) < 2.4, "lang stilhed skæres stadig af: " + secs(out));
+
+  b = new Float32Array(rate * 3); fakeTalk(b, rate, 0, 3, 0.2);                                    // tale hele vejen, ingen stilhed
+  assert.ok(secs(prepareSpeech(b, rate)) > 2.9);
+});
+
+test("nedsampling: tale bevares, lyde over 8 kHz fjernes i stedet for at blive til støj – også ved 44,1 kHz", () => {
+  const tone = (hz, rate, n = rate) => Float32Array.from({ length: n }, (_, i) => Math.sin(2 * Math.PI * hz * i / rate));
+  const rms = (x) => Math.sqrt(x.slice(200, -200).reduce((s, v) => s + v * v, 0) / (x.length - 400));
+  for (const rate of [48000, 44100, 24000]) {
+    assert.ok(Math.abs(downsample(tone(1000, rate), rate).length - 16000) <= 1, "længde " + rate);
+    assert.ok(Math.abs(rms(downsample(tone(1000, rate), rate)) - 0.707) < 0.03, "1 kHz bevares " + rate);
+    assert.ok(rms(downsample(tone(5000, rate), rate)) > 0.6, "5 kHz bevares " + rate);
+    assert.ok(rms(downsample(tone(11000, rate), rate)) < 0.03, "11 kHz fjernes " + rate);
+  }
+  assert.equal(downsample(tone(1000, 16000), 16000).length, 16000);                                // samme frekvens: uændret
 });
