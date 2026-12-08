@@ -3732,9 +3732,9 @@ body.doc-open { overflow: hidden; }
 /* Bolig: ét værktøj ad gangen */
 .bl-mode { display: flex; width: 100%; margin-bottom: 10px; }
 .bl-mode button { flex: 1; }
-[data-blmode="mappe"] > :not(#blDossier):not(.bl-mode) { display: none !important; }
-[data-blmode="case"] > #blDossier, [data-blmode="case"] > #blKort, [data-blmode="mappe"] > #blKort { display: none !important; }
-[data-blmode="kort"] > :not(#blKort):not(.bl-mode) { display: none !important; }
+body[data-tab="bolig"] [data-blmode="mappe"] > :not(#blDossier):not(.bl-mode) { display: none !important; }
+body[data-tab="bolig"] [data-blmode="case"] > #blDossier, body[data-tab="bolig"] [data-blmode="case"] > #blKort, body[data-tab="bolig"] [data-blmode="mappe"] > #blKort { display: none !important; }
+body[data-tab="bolig"] [data-blmode="kort"] > :not(#blKort):not(.bl-mode) { display: none !important; }
 /* Boligkort */
 .bk-wrap { display: grid; gap: 10px; }
 .bk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -4656,3 +4656,9 @@ details.card > summary { cursor: pointer; list-style: none; }
 details.card > summary::-webkit-details-marker { display: none; }
 .ie-check { display: flex !important; gap: 8px; align-items: center; font-size: 13px; color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 400; margin: 2px 0; }
 .ie-check input { width: auto; margin: 0; }
+
+/* ---------------- Find det hele: genveje i Indstillinger og på Forbindelser ---------------- */
+.set-jump { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; }
+.set-jump-sep { flex-basis: 100%; height: 0; }
+.conn-more { display: flex; flex-direction: column; gap: 8px; }
+.conn-more .btn { text-align: left; white-space: normal; }

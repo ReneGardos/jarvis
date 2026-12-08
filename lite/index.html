@@ -48,21 +48,26 @@
       <div class="sheet-grid">
         <button data-tool="status"><span data-ic="grid"></span>Status<small>Dagen, mail, Digital Post, regninger</small></button>
         <button data-tool="indbakke"><span data-ic="mail"></span>Indbakke<small>Alle mailkonti og kalendere samlet</small></button>
-        <button data-tool="forbind"><span data-ic="bolt"></span>Kom i gang<small>Forbind mail, post, bank, kalender, SMS</small></button>
+        <button data-tool="mail"><span data-ic="send"></span>Mail<small>Indbakke og svar</small></button>
+        <button data-tool="reply"><span data-ic="reply"></span>Svar<small>Svar på beskeder i din stil</small></button>
+        <button data-tool="tasks"><span data-ic="calendar"></span>Opgaver<small>Planlæg & påmind</small></button>
+        <button data-tool="bills"><span data-ic="tag"></span>Regninger<small>Mail, e-Boks, forfald</small></button>
+        <button data-tool="meeting"><span data-ic="mic"></span>Møde<small>Udskrift, noter, opsummering</small></button>
+        <button data-tool="job"><span data-ic="send"></span>Jobsøgning<small>Find job, ansøg og send</small></button>
       </div>
 
       <div class="sheet-cat">Virksomhed</div>
       <div class="sheet-grid">
         <button data-tool="firma"><span data-ic="grid"></span>Firma<small>Dine firmaer, kunder, tilbud, faktura</small></button>
-        <button data-tool="company"><span data-ic="briefcase"></span>Agenter<small>Virksomhed og assistent</small></button>
         <button data-tool="docs"><span data-ic="file"></span>Dokumenter<small>Guides, opskrifter, tilbud, analyser</small></button>
-        <button data-tool="bills"><span data-ic="tag"></span>Regninger<small>Mail, e-Boks, forfald</small></button>
-        <button data-tool="job"><span data-ic="send"></span>Jobsøgning<small>Find job, ansøg og send</small></button>
+        <button data-tool="dokument"><span data-ic="edit"></span>Lav et dokument<small>Guide, tilbud, rapport, bog – færdigt til print</small></button>
+        <button data-tool="forretningsplan"><span data-ic="bulb"></span>Forretningsplan<small>Fra idé til plan med tal</small></button>
       </div>
 
-      <div class="sheet-cat">Byggeri</div>
+      <div class="sheet-cat">Byggeri og bolig</div>
       <div class="sheet-grid">
         <button data-tool="tegning"><span data-ic="cube"></span>Tegning<small>CAD 2D/3D</small></button>
+        <button data-tool="byggesag"><span data-ic="layers"></span>Byggesag<small>Tegninger og ansøgning ud fra en adresse</small></button>
         <button data-tool="bolig"><span data-ic="home"></span>Bolig &amp; marked<small>Ejendomsmappe, købscases, lokalplan</small></button>
         <button data-tool="ejendomme"><span data-ic="building"></span>Mine ejendomme<small>Værdi, lån, drift, leje, vedligehold</small></button>
         <button data-tool="print3d"><span data-ic="box"></span>3D-print<small>Foto → model, STL</small></button>
@@ -93,6 +98,10 @@
       <div class="sheet-cat">Hjælp og tjek</div>
       <div class="sheet-grid">
         <button data-tool="jura"><span data-ic="scale"></span>Juridisk hjælp<small>Lov, kontrakter, klagebreve</small></button>
+        <button data-tool="lovopslag"><span data-ic="book"></span>Slå op i loven<small>Paragraffer med kilde</small></button>
+        <button data-tool="aftaletjek"><span data-ic="file"></span>Gennemgå aftale<small>Vedhæft kontrakten – find fælderne</small></button>
+        <button data-tool="klagebrev"><span data-ic="edit"></span>Klage eller brev<small>Klage, indsigelse, anke, GDPR-indsigt</small></button>
+        <button data-tool="minesager"><span data-ic="briefcase"></span>Mine sager<small>Sager og frister Jarvis følger</small></button>
         <button data-tool="svindel"><span data-ic="shield"></span>Svindeltjek<small>Er beskeden eller siden falsk?</small></button>
         <button data-tool="firmatjek"><span data-ic="building"></span>Firmatjek<small>CVR, ejere, røde flag</small></button>
       </div>
@@ -109,41 +118,46 @@
         <button data-tool="tidsmaskine"><span data-ic="spark"></span>Tidsmaskine<small>Afspil en handel 10.000 gange</small></button>
         <button data-tool="papirkonto"><span data-ic="scale"></span>Papirkonto<small>Øv dig med legepenge</small></button>
         <button data-tool="kursalarm"><span data-ic="clock"></span>Kursalarmer<small>Se og tjek dine alarmer</small></button>
-        <button data-tool="animationer"><span data-ic="play"></span>Animationer<small>30 skabeloner – gem som video</small></button>
+        <button data-tool="aktier"><span data-ic="chart"></span>Aktier og krypto<small>Analyse af et papir eller en mønt</small></button>
       </div>
 
       <div class="sheet-cat">Rengøring</div>
       <div class="sheet-grid">
         <button data-tool="rengtilbud"><span data-ic="tag"></span>Tilbud<small>Beregn pris på opgave</small></button>
         <button data-tool="rengtjek"><span data-ic="check"></span>Tjekliste<small>Kvalitet pr. opgavetype</small></button>
-        <button data-tool="tasks"><span data-ic="calendar"></span>Opgaver<small>Planlæg & påmind</small></button>
       </div>
 
-      <div class="sheet-cat">Web &amp; kode</div>
+      <div class="sheet-cat">Skab og undersøg</div>
       <div class="sheet-grid">
+        <button data-tool="intel"><span data-ic="globe"></span>Research<small>Intelligence Center: mange kilder med kildekontrol</small></button>
         <button data-tool="apps"><span data-ic="globe"></span>Apps<small>Byg, udgiv og ret i GitHub</small></button>
         <button data-tool="code"><span data-ic="code"></span>Kode<small>Hjemmesider & apps</small></button>
-        <button data-tool="intel"><span data-ic="globe"></span>Intelligence Center<small>Research på tværs af web, forskning, arkiver, OSINT og GitHub</small></button>
-        <button data-tool="seo"><span data-ic="search"></span>SEO-tjek<small>Find fejl på en hjemmeside</small></button>
+        <button data-tool="pages"><span data-ic="book"></span>Mine sider<small>Sider Jarvis har lavet</small></button>
         <button data-tool="images"><span data-ic="image"></span>Billeder<small>Redigér, beskær & komprimér</small></button>
+        <button data-tool="animationer"><span data-ic="play"></span>Animationer<small>30 skabeloner – gem som video</small></button>
+        <button data-tool="seo"><span data-ic="search"></span>SEO-tjek<small>Find fejl på en hjemmeside</small></button>
       </div>
 
-      <div class="sheet-cat">System</div>
+      <div class="sheet-cat">Jarvis og agenter</div>
       <div class="sheet-grid">
-        <button data-tool="forbindelser"><span data-ic="key"></span>Forbindelser<small>Mail, GitHub og Mac – forbind med ét tryk</small></button>
-        <button data-tool="dev"><span data-ic="code"></span>Udvikling<small>Jarvis ændrer sig selv – chat og preview</small></button>
+        <button data-tool="company"><span data-ic="briefcase"></span>Agent-firmaet<small>Dine ansatte agenter og deres opgaver</small></button>
         <button data-tool="agents"><span data-ic="bot"></span>Agenter<small>Status, grænser, opgaver</small></button>
-        <button data-tool="computer"><span data-ic="cpu"></span>Computer<small>Styr din Mac med Jarvis</small></button>
-        <button data-tool="pages"><span data-ic="book"></span>Mine sider<small>Sider Jarvis har lavet</small></button>
-        <button data-tool="mail"><span data-ic="send"></span>Mail<small>Indbakke og svar</small></button>
-        <button data-tool="reply"><span data-ic="reply"></span>Svar<small>Svar på beskeder i din stil</small></button>
         <button data-tool="routines"><span data-ic="repeat"></span>Rutiner<small>Automatik, egne agenter, vaner</small></button>
-        <button data-tool="improve"><span data-ic="spark"></span>Forbedringer<small>Nyt fra GitHub til Jarvis</small></button>
-        <button data-tool="meeting"><span data-ic="mic"></span>Møde<small>Udskrift, noter, opsummering</small></button>
         <button data-tool="shortcuts"><span data-ic="bolt"></span>Genveje<small>Lynkommandoer uden AI</small></button>
-        <button data-tool="account"><span data-ic="user"></span>Konto<small>Log ind på serveren</small></button>
+        <button data-tool="computer"><span data-ic="cpu"></span>Computer<small>Styr din Mac med Jarvis</small></button>
+        <button data-tool="skycomputer"><span data-ic="globe"></span>Skycomputer<small>En browser i skyen, Jarvis styrer</small></button>
+        <button data-tool="hjemmet"><span data-ic="home"></span>Hjemmet<small>Kameraer, døre, alarm og temperatur</small></button>
+        <button data-tool="dev"><span data-ic="code"></span>Udvikling<small>Jarvis ændrer sig selv – chat og preview</small></button>
+        <button data-tool="improve"><span data-ic="spark"></span>Forbedringer<small>Nyt fra GitHub til Jarvis</small></button>
+      </div>
+
+      <div class="sheet-cat">Indstillinger og konto</div>
+      <div class="sheet-grid">
+        <button data-tool="more"><span data-ic="gear"></span>Indstillinger<small>AI-hjerne, egen AI-server, stemme, backup</small></button>
+        <button data-tool="forbindelser"><span data-ic="key"></span>Forbindelser<small>Mail, konti, GitHub og Mac + app-version</small></button>
+        <button data-tool="forbind"><span data-ic="bolt"></span>Bank, kalender og flere<small>Kom i gang: mail, post, bank, kalender, SMS</small></button>
+        <button data-tool="account"><span data-ic="user"></span>Konto<small>Login, nøgler og notifikationer</small></button>
         <button data-tool="users"><span data-ic="people"></span>Brugere<small>Konti, adgang og data</small></button>
-        <button data-tool="more"><span data-ic="gear"></span>Indstillinger<small>Model, data, backup</small></button>
       </div>
     </div>
   </div>

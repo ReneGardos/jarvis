@@ -95,7 +95,12 @@ const RENDER = { images: () => renderImages(view()), animationer: () => import("
   docs: () => import("./docs-ui.js").then((D) => D.renderDocs(view())),
   job: () => import("./ansog-ui.js").then((J) => J.renderJob(view())),
   dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })), intel: () => import("./intel.js").then((I) => I.renderIntel(view())),
-  forbindelser: () => import("./connections-ui.js").then((C) => { view().innerHTML = `<h2>Forbindelser</h2><div id="connSlot"></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); }) };
+  forbindelser: () => import("./connections-ui.js").then((C) => { view().innerHTML = `<h2>Forbindelser</h2><div id="connSlot"></div>
+    <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
+      <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og flere tjenester</button>
+      <button class="btn sub" type="button" data-go-page="account">Nøgler (AI, E2B, Google, bank) og notifikationer</button>
+      <button class="btn sub" type="button" data-go-page="more">Egen AI-server og stemme (Indstillinger)</button>
+      <button class="btn sub" type="button" data-go-page="computer">Jarvis til Mac – installér og styr</button></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); }) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -113,6 +118,8 @@ export function go(t) {
   const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "forbindelser", "job", "intel", "images"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
+  // En side må ikke efterlade tilstand på #view: Boligs fane-valg (data-blmode) skjulte ellers indholdet på ALLE andre sider bagefter
+  for (const k of Object.keys(view().dataset)) delete view().dataset[k];
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   if (t !== "chat") { try { closeArtifact(); } catch {} }
@@ -236,7 +243,10 @@ function askGuided(id) {
 
 /** Værktøjer der bare stiller Jarvis et spørgsmål i chatten. Tekst der slutter på ": " venter på, at du skriver resten. */
 export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: ", mineleads: "Vis mine leads", annoncer: "Undersøg annoncerne fra konkurrenten: ", annonceom: "Skriv min annonce om: ",
-  konvertering: "Hvor mange tilbud blev til ordrer", traderscan: "Scan mine aktier for udbrud", tidsmaskine: "Simulér en handel i: ", papirkonto: "Vis min papirkonto", kursalarm: "Tjek mine kursalarmer" };
+  konvertering: "Hvor mange tilbud blev til ordrer", traderscan: "Scan mine aktier for udbrud", tidsmaskine: "Simulér en handel i: ", papirkonto: "Vis min papirkonto", kursalarm: "Tjek mine kursalarmer", aktier: "Analysér aktien: ",
+  dokument: "Lav et dokument: ", forretningsplan: "Lav en forretningsplan for: ", byggesag: "Lav en byggesag for adressen: ",
+  lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
+  skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
 function openTool(id) {
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
   if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
@@ -624,7 +634,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
-  const helpIntent = image ? IH.imageIntent(text) : null;
+  const helpIntent = image && !files?.some((f) => f.kind === "video") ? IH.imageIntent(text) : null;   // en videos kontaktark er ikke "en ting, der skal genkendes"
   if (helpIntent) {
     let id = null;
     status("Ser på billedet…");
@@ -1689,6 +1699,7 @@ async function renderMore() {
   const mode = aiMode();
   view().innerHTML = `<h2>Indstillinger</h2>
     <div id="connSlot"></div>
+    <div class="set-jump" id="setJump"><button class="btn sub sm" type="button" data-go-page="forbindelser">Forbindelser</button><button class="btn sub sm" type="button" data-go-page="account">Konto og nøgler</button>${isOwner() ? `<button class="btn sub sm" type="button" data-go-page="users">Brugere</button>` : ""}<button class="btn sub sm" type="button" data-go-page="forbind">Bank og kalender</button><span class="set-jump-sep"></span>${["AI-hjerne", "Om mig", "Chatten", "Hukommelse", "Stemme", "Backup"].map((t) => `<button class="btn ghost sm" type="button" data-jump="${t}">${t}</button>`).join("")}</div>
     <div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
       <div class="segment" style="margin-bottom:8px">
         <button data-mode="server" class="${mode === "server" ? "on" : ""}">Server · klar nu</button>
@@ -1723,6 +1734,10 @@ async function renderMore() {
       <div id="gpuBadge"></div>
       <div id="models" class="muted">Henter modelkatalog…</div>
       <p class="muted">Første gang hentes modellen (0,5–5 GB) og gemmes i browseren – derefter kører alt offline. Større model = klogere, men langsommere og kræver mere hukommelse. Til kode: vælg en Coder-model i fanen Kode.</p></div>
+    <div class="card"><h3 style="margin-top:0">Chatten</h3>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAutoWeb" style="width:auto" ${state.settings.autoWeb !== false ? "checked" : ""}/> Søg selv på nettet, når spørgsmålet handler om noget aktuelt</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAnalysis" style="width:auto" ${state.settings.analysis !== false ? "checked" : ""}/> Regn og analysér med kode (analyse-værktøjet)</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setDeep" style="width:auto" ${state.settings.deepThink ? "checked" : ""}/> Tænk grundigere (langsommere svar)</label></div>
     <div class="card"><h3 style="margin-top:0">Hukommelse</h3>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoMem" style="width:auto" ${state.settings.autoMemory ? "checked" : ""}/> Lær automatisk om mig fra samtaler</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoLearn" style="width:auto" ${state.settings.autoLearn ? "checked" : ""}/> Gem automatisk viden fra research i vidensbasen</label>
@@ -1795,6 +1810,10 @@ async function renderMore() {
   };
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
+  $("#setAutoWeb").onchange = (e) => { state.settings.autoWeb = e.target.checked; save("settings"); };
+  $("#setAnalysis").onchange = (e) => { state.settings.analysis = e.target.checked; save("settings"); };
+  $("#setDeep").onchange = (e) => { state.settings.deepThink = e.target.checked; save("settings"); };
+  $("#setJump").onclick = (e) => { const b = e.target.closest("[data-jump]"); if (!b) return; const h = [...view().querySelectorAll(".card h3")].find((x) => x.textContent.trim().startsWith(b.dataset.jump)); h?.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
