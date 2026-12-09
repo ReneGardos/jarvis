@@ -56,3 +56,19 @@ test("uden mellemmand: ejeren får en opsætning pr. tjeneste", () => {
   assert.deepEqual(b.map((x) => [x.kind, x.setup]), [["google", "google"], ["microsoft", "microsoft"], ["imap", ""], ["github", "github"]]);
   assert.equal(b[0].sub, "Log ind hos Google – Gmail, Kalender, Drive og Kontakter");
 });
+
+test("serviceTiles: tydelig status og én handling pr. tjeneste", async () => {
+  const { serviceTiles } = await import("../accounts.js");
+  const cat = [{ kind: "google", ready: true }, { kind: "microsoft", ready: false }, { kind: "github", ready: false }, { kind: "bank", ready: false }];
+  const conns = [{ id: "g1", kind: "gmail", account: "rene@gmail.com", status: "ok" }, { id: "g2", kind: "gcal", account: "rene@gmail.com", status: "ok" }];
+  const t = serviceTiles(conns, cat, { owner: true });
+  assert.deepEqual(t.map((x) => [x.kind, x.state, x.action?.kind]), [["google", "ok", "login"], ["microsoft", "setup", "setup"], ["github", "setup", "gh-app"]]);
+  assert.equal(t[0].line, "Forbundet · rene@gmail.com");
+  assert.equal(t[0].action.label, "Tilføj konto");
+  const u = serviceTiles([], cat, { owner: false });
+  assert.deepEqual(u.map((x) => [x.state, x.action]), [["ready", { kind: "login", label: "Log ind" }], ["ask", null], ["ask", null]]);
+  const bad = serviceTiles([{ id: "o1", kind: "outlook", account: "r@outlook.dk", status: "error", error: "Udløbet" }], [{ kind: "microsoft", ready: true }]);
+  assert.deepEqual([bad[0].state, bad[0].line, bad[0].action.label], ["error", "Udløbet", "Log ind igen"]);
+  const gh = serviceTiles([{ id: "h", kind: "github", account: "ReneGardos", status: "ok" }], [{ kind: "github", ready: true }]);
+  assert.equal(gh[0].line, "Forbundet · ReneGardos");
+});

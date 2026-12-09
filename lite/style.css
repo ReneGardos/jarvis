@@ -4976,3 +4976,72 @@ details.card > summary::-webkit-details-marker { display: none; }
 .dw-menu button.bad { color: var(--bad); }
 .drawer { background: var(--bg2, #10131b); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .drawer .dw-head { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+/* Indstillinger: oversigt med emner (telefon: ét emne ad gangen · computer: liste til venstre) */
+.set { max-width: 1040px; margin: 0 auto; }
+.set-title { margin: 0 0 12px; }
+.set-me { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; }
+.set-me > div { flex: 1; min-width: 0; }
+.set-me b { display: block; font-size: 16px; }
+.set-me small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.set-av { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 18px; background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent-line); }
+.set-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; margin-bottom: 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--muted); }
+.set-search:focus-within { border-color: var(--accent-line); }
+.set-search input { border: 0; background: none; padding: 11px 0; min-width: 0; flex: 1; box-shadow: none; color: var(--text); font-size: 16px; }
+.set-search input:focus { outline: none; }
+.set-group { margin-bottom: 16px; }
+.set-gt { font-size: 12.5px; color: var(--muted); margin: 0 4px 6px; }
+.set-group > .set-row:first-of-type { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+.set-group > .set-row:last-of-type { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); border-bottom: 1px solid var(--line); }
+.set-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; min-height: 60px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-bottom: 0; cursor: pointer; }
+.set-row[hidden], .set-group[hidden] { display: none; }
+.set-row:hover { background: var(--panel2); }
+.set-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.set-row.on { background: var(--accent-soft); }
+.set-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--panel3); color: var(--accent-ink); }
+.set-t { flex: 1; min-width: 0; }
+.set-t b { display: block; font-size: 15px; font-weight: 600; }
+.set-t small { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-chev { flex: none; color: var(--muted); display: grid; }
+.set-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 6px -6px; padding: 8px 8px; background: none; border: 0; color: var(--accent-ink); font: inherit; font-size: 15px; cursor: pointer; }
+.set-h { font-size: 22px; margin: 0 0 12px; }
+.set-sec[hidden] { display: none; }
+.set-sec > .card, .set-sec > details.card { margin-bottom: 12px; }
+.set-models summary { cursor: pointer; padding: 2px 0; }
+.set-models[open] summary { margin-bottom: 10px; }
+.set-danger { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+/* telefon: oversigt ELLER emne */
+.set:not(.set-open) .set-main { display: none; }
+.set.set-open .set-side { display: none; }
+@media (min-width: 900px) {
+  .set { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .set.set-open .set-side { display: block; }
+  .set-side { position: sticky; top: 12px; }
+  .set-back { display: none; }
+  .set:not(.set-open) .set-main { display: block; }
+}
+
+/* Konti: ét kort pr. tjeneste */
+.svc-list { display: grid; gap: 10px; margin-bottom: 12px; }
+.svc { padding: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; }
+.svc-head { display: flex; align-items: center; gap: 12px; }
+.svc-head .conn-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.svc-head .conn-body b { font-size: 15.5px; }
+.svc-head .conn-body small { font-size: 12.5px; line-height: 1.35; }
+.svc-head .btn { flex: none; min-width: 84px; }
+.svc-line { color: var(--muted); }
+.svc-ok .svc-line { color: var(--ok); }
+.svc-error { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.svc-error .svc-line { color: var(--bad); }
+.svc-setup .svc-line { color: var(--warn); }
+.svc-ready .svc-line { color: var(--accent-ink); }
+.svc .acct-list { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.svc .acct-row .conn-body { flex: 1; min-width: 0; }
+.svc .acct-row small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.svc-dev { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.svc-dev[hidden] { display: none; }
+.svc-dev .conn-body { flex: 1; min-width: 0; }
+.svc-dev small { display: block; }
+.svc .acct-setup { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.svc .acct-setup summary { color: var(--accent-ink); }
+.acct-microsoft { background: #0078d4; color: #fff; border-color: #0078d4; font-size: 16px; }
+.set-sec .conn-card > h3 { display: none; }

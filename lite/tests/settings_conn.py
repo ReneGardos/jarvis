@@ -20,6 +20,18 @@ async def serve(route):
     await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
 
 
+async def open_konti(page):
+    """Indstillinger → emnet Konti og forbindelser (på telefon skal det åbnes; på computer er det åbent)."""
+    for i in range(3):                                   # appen kan stadig være ved at starte – prøv igen
+        await page.evaluate("history.replaceState(null, '', '#more-konti'); import('./app.js').then((m) => m.go('more'))")   # åbner emnet direkte
+        try:
+            await page.wait_for_selector(".set-sec[data-sec=konti]:not([hidden])", timeout=20000)
+            await page.wait_for_timeout(1000)                   # forsiden kan blive tegnet færdig lige efter – så prøv igen
+            if await page.locator(".set-sec[data-sec=konti]:not([hidden])").count(): break
+        except Exception:
+            if i == 2: raise
+
+
 async def run(p, name, viewport, role="super_admin"):
     browser = await p.chromium.launch()
     ctx = await browser.new_context(viewport=viewport, service_workers="block")
@@ -56,7 +68,7 @@ async def run(p, name, viewport, role="super_admin"):
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
-    await page.evaluate("import('./app.js').then((m) => m.go('more'))")
+    await open_konti(page)
     await page.wait_for_selector("#connCard .conn-row", timeout=60000)
     rows = await page.eval_on_selector_all("#connCard .conn-row", "els => els.map(e => e.dataset.row)")
     if role == "super_admin":
@@ -64,9 +76,9 @@ async def run(p, name, viewport, role="super_admin"):
         assert "rene@firma.dk" in await page.inner_text("[data-row=mail]")
         assert "offline" in await page.inner_text("[data-row=mac]")
         assert "Ikke forbundet" in await page.inner_text("[data-row=github]")
-        # kortet står øverst i Indstillinger
-        first = await page.evaluate("document.querySelector('#view h2').nextElementSibling.id")
-        assert first == "connSlot", first
+        # Konti og forbindelser er det første emne i Indstillinger
+        first = await page.evaluate("document.querySelector('.set-row').dataset.set")
+        assert first == "konti", first
         if SHOTS: await page.screenshot(path=str(SHOTS / f"conn-{name}-1.png"))
         async with ctx.expect_page() as pop:
             await page.click("[data-conn=github]")
@@ -92,9 +104,9 @@ async def run(p, name, viewport, role="super_admin"):
     await page.wait_for_function("document.querySelector('[data-appver]') && document.querySelector('[data-appver]').textContent !== '…'")
     await page.evaluate("import('./app.js').then((m) => m.go('account'))")
     await page.wait_for_selector("#accConn #connCard .conn-row", timeout=60000)
-    await page.evaluate("import('./app.js').then((m) => m.go('more'))")
+    await open_konti(page)
     await page.wait_for_selector("#connCard [data-row=mail] [data-conn=mail]")
-    assert await page.locator("[data-appver]").count() == 1
+    assert await page.locator("[data-appver]").count() == 1                 # versionen står under Avanceret
     await page.click("#connCard [data-row=mail] [data-conn=mail]")
     await page.wait_for_function("location.hash.includes('mail') || !!document.querySelector('#mBody')", timeout=15000)
     assert not errors, errors

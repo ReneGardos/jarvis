@@ -54,3 +54,38 @@ export function accountReturn(search = "") {
 export function accountsLine(conns = []) {
   return groupAccounts(conns).filter((g) => g.status === "ok").map((g) => `${g.title}${g.provider === "google" ? ` (${g.services.join(", ")})` : ""}`).join("; ");
 }
+
+const TILE = {
+  google: { title: "Google", ic: "G", what: "Gmail, Kalender, Drive og Kontakter" },
+  microsoft: { title: "Microsoft", ic: "M", what: "Outlook, Hotmail og Office 365 – mail og kalender" },
+  github: { title: "GitHub", ic: "GH", what: "Kode, issues og pull requests" },
+};
+
+/**
+ * Ét kort pr. stor tjeneste (Google, Microsoft, GitHub) med tydelig status og én handling.
+ * state: "ok" (mindst én konto forbundet), "ready" (log ind), "setup" (ejeren slår til én gang), "ask" (ejeren skal slå til).
+ * action.kind: "login" | "setup" | "gh-app" | null. Ren funktion.
+ */
+export function serviceTiles(conns = [], catalog = [], { owner = false } = {}) {
+  const by = Object.fromEntries((catalog || []).map((c) => [c.kind, c]));
+  const groups = groupAccounts(conns);
+  return ["google", "microsoft", "github"].filter((k) => by[k]).map((kind) => {
+    const t = TILE[kind], ready = !!by[kind].ready, mine = groups.filter((g) => g.provider === kind);
+    const bad = mine.find((g) => g.status === "error");
+    let state, line, action;
+    if (mine.length) {
+      state = bad ? "error" : "ok";
+      line = bad ? bad.error : `Forbundet · ${mine.map((g) => g.title.replace(/^GitHub – /, "")).join(", ")}`;
+      action = ready ? { kind: "login", label: bad ? "Log ind igen" : "Tilføj konto" } : null;
+    } else if (ready) {
+      state = "ready"; line = `Klar – log ind hos ${t.title} og tryk Tillad`; action = { kind: "login", label: "Log ind" };
+    } else if (owner) {
+      state = "setup";
+      line = kind === "github" ? "Ét tryk opretter Jarvis' egen GitHub-app – derefter log ind" : "Skal slås til én gang (ca. 5 min) – vejledning herunder";
+      action = { kind: kind === "github" ? "gh-app" : "setup", label: "Slå til" };
+    } else {
+      state = "ask"; line = "Ejeren af Jarvis skal slå det til først"; action = null;
+    }
+    return { kind, title: t.title, ic: t.ic, what: t.what, state, line, action, accounts: mine };
+  });
+}
