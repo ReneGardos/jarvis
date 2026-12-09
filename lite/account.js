@@ -256,6 +256,9 @@ export const apps = {
   change: (repo, instruction) => api(`/api/apps/${repoPath(repo)}/change`, { method: "POST", body: { instruction }, ...SLOW }),
   undo: (repo) => api(`/api/apps/${repoPath(repo)}/undo`, { method: "POST" }),
   adopt: (repo) => api("/api/apps/adopt", { method: "POST", body: { repo } }),
+  setup: () => api("/api/apps/setup"),
+  files: (repo) => api(`/api/apps/${repoPath(repo)}/files`, { ...SLOW }),
+  push: (repo, files, del = [], message = "") => api(`/api/apps/${repoPath(repo)}/push`, { method: "POST", body: { files, delete: del, message }, ...SLOW }),
 };
 
 // Selvudvikling: Jarvis ændrer sin egen kode på en gren med en pull request. Kald kan tage et par minutter.

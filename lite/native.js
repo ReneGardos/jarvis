@@ -52,3 +52,8 @@ export function installNativeInbox({ go, send, reply }) {
   };
   if (isNative()) document.documentElement.classList.add("native-ios");
 }
+
+/** Et lille "bank" i hånden: iPhone-appen (haptik), ellers telefonens vibration hvis den findes. */
+export function haptic(style = "medium") {
+  try { if (native()) return void native().call("haptic", { style }).catch(() => {}); navigator.vibrate?.(style === "light" ? 6 : 12); } catch {}
+}

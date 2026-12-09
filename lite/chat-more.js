@@ -15,7 +15,7 @@ export const MORE_ACTIONS = {
   reply_draft: { label: "Svarforslag", auto: true },
   meeting_find: { label: "Møder", auto: true },
   shortcut_create: { label: "Ny genvej", auto: false },
-  code_build: { label: "Kodeværksted", auto: false },
+  code_build: { label: "Webstudie", auto: false },
   self_improve: { label: "Jarvis ændrer sig selv", auto: false, server: true },
   look_set: { label: "Udseende", auto: false },
   github_scout: { label: "GitHub-spejder", auto: true, server: true },
@@ -70,7 +70,7 @@ export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|ove
 Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
 Møde: {"tool":"meeting_find","q":"søgeord"} (find møder, opsummering og handlingspunkter)
 Genvej: {"tool":"shortcut_create","trigger":"sætning","trin":["lynkommando", "…"]} (lynkommandoer uden AI, fx "åbn opgaver", "timer 25 min")
-Kode: {"tool":"code_build","opgave":"hvad der skal bygges"} (åbner kodeværkstedet og går i gang)
+Kode: {"tool":"code_build","opgave":"hvad der skal bygges"} (åbner Webstudiet: hjemmesider, webapps og spil med flere filer, test og udgivelse på GitHub)
 Selvudvikling: {"tool":"self_improve","opgave":"præcis hvad Jarvis skal ændre/bygge ved sig selv – med GitHub-links hvis René nævner et projekt"} (når René vil have Jarvis til at ændre sin egen kode, få en ny funktion eller bygge noget fra GitHub ind i sig selv – åbner udviklingsvinduet med chat og preview)
 System: {"tool":"look_set","tema":"azur|guld|arktis|nova","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
 Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"tool":"company_hire","poster":["bogholder","salg"] eller "alle","autonomi":"suggest|assist|auto"} (poster: ${DEPARTMENTS.map((d) => d.key).join(", ")}) ·
@@ -273,10 +273,10 @@ export async function runMore(a, deps) {
       return { ok: true, text: `Genvejen “${trigger}” er gemt (${steps.length} trin). Skriv eller sig den, så kører den uden AI.` };
     }
     case "code_build": {
-      const K = await import("./code.js");
+      const K = await import("./web-ui.js");
       K.prefillCode(String(a.opgave || ""));
       deps.go("code");
-      return { ok: true, text: "Kodeværkstedet er gået i gang" };
+      return { ok: true, text: "Webstudiet er gået i gang – Jarvis planlægger, skriver filerne og tester siden" };
     }
     case "self_improve": {
       const opg = String(a.opgave || "").trim();

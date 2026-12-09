@@ -30,6 +30,12 @@ class AdoptIn(BaseModel):
     repo: str
 
 
+class PushIn(BaseModel):
+    files: dict[str, str] = Field(default_factory=dict)
+    delete: list[str] = Field(default_factory=list)
+    message: str = Field(default="Opdateret fra Webstudiet", max_length=200)
+
+
 def _repo(owner: str, name: str) -> str:
     full = f"{owner}/{name}"
     if not _REPO.match(full):
@@ -47,6 +53,12 @@ async def _run(coro):
 @router.get("")
 async def list_apps(db: AsyncSession = Depends(get_db)):
     return {"apps": await _run(ab.list_apps(db)), "vercel": bool(await ab.secret(db, "vercel_token"))}
+
+
+@router.get("/setup")
+async def setup(db: AsyncSession = Depends(get_db)):
+    """Webstudiet: er GitHub/Vercel klar? (fejler aldrig – forklarer hvad der mangler)"""
+    return await ab.setup_status(db)
 
 
 @router.post("")
@@ -87,4 +99,20 @@ async def undo(owner: str, name: str, db: AsyncSession = Depends(get_db)):
     full = _repo(owner, name)
     r = await _run(ab.undo_app(db, full))
     await audit(db, "user", "apps.undo", full)
+    return r
+
+
+@router.get("/{owner}/{name}/files")
+async def files(owner: str, name: str, db: AsyncSession = Depends(get_db)):
+    return await _run(ab.read_files(db, _repo(owner, name)))
+
+
+@router.post("/{owner}/{name}/push")
+async def push(owner: str, name: str, body: PushIn, db: AsyncSession = Depends(get_db)):
+    full = _repo(owner, name)
+    if not body.files and not body.delete:
+        raise HTTPException(422, "Ingen filer at skubbe")
+    r = await _run(ab.push_files(db, full, body.files, body.delete, body.message))
+    if not r["unchanged"]:
+        await audit(db, "user", "apps.push", full)
     return r

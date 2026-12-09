@@ -301,7 +301,7 @@ export const CHAT_FUNCTIONS = [
   // Web, apps og kode
   { cat: "Web, apps og kode", id: "app_new", kind: "ask", icon: "code", label: "Byg en app", sub: "Udgives på GitHub", text: "Byg en app der " },
   { cat: "Web, apps og kode", id: "app_list", kind: "send", icon: "code", label: "Mine apps", sub: "Se og ret", text: "Vis mine apps" },
-  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Kodeværksted", sub: "Hjemmesider og filer", perm: "code" },
+  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Hjemmesider, apps og spil", perm: "code" },
   { cat: "Web, apps og kode", id: "seo", kind: "ask", icon: "search", label: "SEO-tjek", sub: "Fejl på en hjemmeside", text: "Lav et SEO-tjek af ", perm: "seo" },
   { cat: "Web, apps og kode", id: "artifact", kind: "ask", icon: "layers", label: "Byg en side live", sub: "Vises ved siden af chatten", text: "Byg en side der " },
   { cat: "Web, apps og kode", id: "images", kind: "view", icon: "image", label: "Billeder", sub: "Redigér, beskær og komprimér" },
