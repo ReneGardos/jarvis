@@ -206,7 +206,9 @@ async def run(browser, name, viewport, mobile):
 
     # 7) Video: kontaktark med stillbilleder + lydudskrift sendes til billed-AI'en (kræver ffmpeg til at lave testvideoen)
     if VIDEO:
-        await page.click("#newConv")
+        await page.evaluate("document.querySelector('#histBtn').click()")   # topbjælken er væk – ny samtale ligger i samtalelisten
+        await page.wait_for_selector("#dwNew")
+        await page.evaluate("document.querySelector('#dwNew').click()")
         await page.wait_for_selector("#composer")
         await page.set_input_files("#imgIn", [{"name": "klip.webm", "mimeType": "video/webm", "buffer": VIDEO["klip"]}])
         await page.wait_for_function("document.querySelectorAll('#attach .att.file:not(.loading)').length === 1 && document.querySelector('#attach img')", timeout=30000)
