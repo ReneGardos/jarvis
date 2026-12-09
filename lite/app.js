@@ -2,6 +2,8 @@
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts, readDocument } from "./docread.js";
+import { isVideo, videoAudio, videoText, videoToSheet } from "./media.js";
+import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, editedName, isEditRequest, splitForEdit } from "./docwrite.js";
 import { ownAiConfig } from "./own-ai.js";
 import * as IH from "./image-help.js";
 import {
@@ -17,6 +19,7 @@ import { renderAgents } from "./agents-ui.js";
 import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
+import { renderImages, setStudioImage } from "./imgedit-ui.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
@@ -87,12 +90,18 @@ export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} t
 import { stopPlayer } from "./mic.js";
 
 // ---------------- Navigation ----------------
-const RENDER = { animationer: () => import("./anim-ui.js").then((A) => A.renderAnim(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), enheder: () => import("./enheder-ui.js").then((E) => E.renderEnheder(view(), { go })), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: () => renderWeb(view(), { go }), web: () => renderWeb(view(), { go }), know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
+const RENDER = { images: () => renderImages(view()), animationer: () => import("./anim-ui.js").then((A) => A.renderAnim(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => renderComputer(view(), { go }), enheder: () => import("./enheder-ui.js").then((E) => E.renderEnheder(view(), { go })), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => renderDashboard(view(), { go }), agents: () => import("./agents-ui.js").then((A) => A.takeAdvanced() ? renderAgents(view(), { go }) : import("./company-ui.js").then((C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => import("./bolig.js").then((B) => B.renderBolig(view())), ejendomme: () => import("./estates-ui.js").then((E) => E.renderEstates(view())), print3d: () => import("./print3d.js").then((P) => P.renderPrint3d(view())), code: () => renderWeb(view(), { go }), web: () => renderWeb(view(), { go }), know: renderKnow, tasks: renderTasks, more: renderMore, project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? import("./admin-users.js").then((T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   forbind: () => import("./forbind-ui.js").then((F) => F.renderForbind(view(), { go })), indbakke: () => import("./hub-ui.js").then((H) => H.renderHub(view(), { go })), status: () => import("./forbind-ui.js").then((F) => F.renderStatus(view(), { go })),
   company: () => import("./company-ui.js").then((C) => C.renderCompany(view(), { go })), bills: () => import("./bills.js").then((B) => B.renderBills(view())),
   docs: () => import("./docs-ui.js").then((D) => D.renderDocs(view())),
-  dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })),
-  forbindelser: () => import("./connections-ui.js").then((C) => { view().innerHTML = `<h2>Forbindelser</h2><div id="connSlot"></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); }) };
+  job: () => import("./ansog-ui.js").then((J) => J.renderJob(view())),
+  dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })), intel: () => import("./intel.js").then((I) => I.renderIntel(view())),
+  forbindelser: () => import("./connections-ui.js").then((C) => { view().innerHTML = `<h2>Forbindelser</h2><div id="connSlot"></div>
+    <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
+      <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og flere tjenester</button>
+      <button class="btn sub" type="button" data-go-page="account">Nøgler (AI, E2B, Google, bank) og notifikationer</button>
+      <button class="btn sub" type="button" data-go-page="more">Egen AI-server og stemme (Indstillinger)</button>
+      <button class="btn sub" type="button" data-go-page="computer">Jarvis til Mac – installér og styr</button></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); }) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
@@ -107,9 +116,11 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "enheder", "mail", "pages", "bills", "dev", "animationer", "forbindelser"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "forbindelser", "job", "intel", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   view().innerHTML = "";
+  // En side må ikke efterlade tilstand på #view: Boligs fane-valg (data-blmode) skjulte ellers indholdet på ALLE andre sider bagefter
+  for (const k of Object.keys(view().dataset)) delete view().dataset[k];
   logActivity("view", t);
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   if (t !== "chat") { try { closeArtifact(); } catch {} }
@@ -215,7 +226,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["animationer", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "print3d", "pages", "mail", "computer", "enheder", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting"];
+const VIEW_TOOLS = ["animationer", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "intel", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -234,19 +245,24 @@ function askGuided(id) {
 
 /** Værktøjer der bare stiller Jarvis et spørgsmål i chatten. Tekst der slutter på ": " venter på, at du skriver resten. */
 export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: ", mineleads: "Vis mine leads", annoncer: "Undersøg annoncerne fra konkurrenten: ", annonceom: "Skriv min annonce om: ",
-  konvertering: "Hvor mange tilbud blev til ordrer", traderscan: "Scan mine aktier for udbrud", tidsmaskine: "Simulér en handel i: ", papirkonto: "Vis min papirkonto", kursalarm: "Tjek mine kursalarmer" };
+  konvertering: "Hvor mange tilbud blev til ordrer", traderscan: "Scan mine aktier for udbrud", tidsmaskine: "Simulér en handel i: ", papirkonto: "Vis min papirkonto", kursalarm: "Tjek mine kursalarmer", aktier: "Analysér aktien: ",
+  dokument: "Lav et dokument: ", forretningsplan: "Lav en forretningsplan for: ", byggesag: "Lav en byggesag for adressen: ",
+  lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
+  skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
 function openTool(id) {
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
   if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "enheder", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "forbind", "status", "indbakke"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "forbind", "status", "indbakke", "job", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
 }
 $("#modelBtn").addEventListener("click", () => go("more"));
+// Andre moduler (fx Intelligence Center fra chatten) kan skifte side
+document.addEventListener("jarvis-go", (e) => { const t = String(e.detail || ""); if (RENDER[t]) go(t); });
 // Andre sider (Agent-HQ, Regninger …) kan sende en besked til Jarvis i chatten
 document.addEventListener("jarvis-ask", (e) => {
   const text = String(e.detail || "").trim(); if (!text) return;
@@ -427,6 +443,25 @@ function openChatInView(id) { dropTempChats(id); state.settings.currentConv = id
 function imgToDataURL(file, max = 1200) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = () => rej(new Error("kunne ikke læse billede")); img.src = URL.createObjectURL(file); });
 }
+/** Lyd → tekst via serverens talegenkendelse (Groq Whisper). */
+async function transcribeAudio(blob) {
+  const res = await fetch(STT_API + "?lang=" + (state.settings.lang === "en" ? "en" : "da"), { method: "POST", headers: { "Content-Type": "audio/wav" }, body: blob });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error || "talegenkendelsen svarede " + res.status);
+  return String(d.text || "").trim();
+}
+/** Video → kontaktark (billede) + lydudskrift (tekst). */
+async function readVideo(file, onProgress) {
+  const sheet = await videoToSheet(file, { onProgress });
+  let transcript = "", audioNote = "";
+  if (aiMode() !== "local") {
+    onProgress?.("lyd");
+    const a = await videoAudio(file);
+    audioNote = a.note;
+    if (a.wav) { onProgress?.("skriver lyden ud"); try { transcript = await transcribeAudio(a.wav); if (!transcript) audioNote = "ingen tale fundet"; } catch (e) { audioNote = "lyden kunne ikke skrives ud (" + (e.message || e) + ")"; } }
+  } else audioNote = "lyden skrives kun ud med server-AI'en";
+  return { image: sheet.dataUrl, file: { name: file.name, kind: "video", duration: sheet.duration, text: videoText({ name: file.name, ...sheet, transcript, audioNote }) } };
+}
 /** Scannede PDF-sider læses af vision-AI'en (kun når server-AI'en er klar). */
 const ocrPage = (url, page) => generate([{ role: "system", content: "Afskriv al tekst på siden ordret i læserækkefølge. Tabeller som linjer med | mellem kolonnerne. Kun teksten – ingen kommentarer." },
   { role: "user", content: [{ type: "text", text: `Side ${page}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 1500 });
@@ -520,14 +555,15 @@ const STARTERS = {
 const SUGGEST_RULE = "Før samtalen videre som en god kollega: afslut selve svaret med ét kort, naturligt spørgsmål til brugeren – fx om du skal gå i dybden, tilpasse det til deres situation (spørg efter det, der mangler), eller tage næste skridt for dem. Kun ét spørgsmål, og spring det over ved småsnak eller når brugeren bare bad om noget kort. " +
   "Slut derefter ALTID med én linje: Forslag: <kort opfølgende spørgsmål> | <…> | <…> – tre ting brugeren naturligt kunne spørge om eller bede dig gøre bagefter (skriv dem som brugeren ville skrive dem).";
 const MAX_DOCS = 5, MAX_FILES_CHARS = 2 * STORE_MAX;
-const fileSize = (f) => f.pages ? `${f.pages} ${f.kind === "pptx" ? "dias" : f.pages === 1 ? "side" : "sider"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k tegn`;
+const fileSize = (f) => f.kind === "video" ? `video${f.duration ? " · " + Math.floor(f.duration / 60) + ":" + String(Math.floor(f.duration % 60)).padStart(2, "0") : ""}` : f.pages ? `${f.pages} ${f.kind === "pptx" ? "dias" : f.pages === 1 ? "side" : "sider"}` : `${Math.max(1, Math.round(f.text.length / 1000))}k tegn`;
 /** I historikken står kun filnavnet (og evt. hvad billedet viste) – selve indholdet hentes frisk (de relevante dele) til hvert nyt spørgsmål. */
 const withFiles = (m) => !m.files?.length ? [m.content, m.seen].filter(Boolean).join("\n")
   : [m.content, m.seen, ...m.files.map((f) => `(Vedhæftet: ${f.name}, ${fileSize(f)})`)].filter(Boolean).join("\n");
 /** Alle dokumenter i samtalen – også dem fra tidligere beskeder, så man kan blive ved med at spørge til dem. */
 function convDocs(conv) {
   const byName = new Map();
-  for (const m of conv.messages) if (m.role === "user") for (const f of m.files || []) if (f?.text) { byName.delete(f.name); byName.set(f.name, f); }
+  for (const m of conv.messages) if (m.role === "user" || m.role === "assistant") for (const f of m.files || []) if (f?.text) { byName.delete(f.name); byName.set(f.name, f); }
+  for (const f of [...byName.values()]) if (f.from && f.from !== f.name) byName.delete(f.from);   // den redigerede version afløser originalen
   return [...byName.values()].reverse().slice(0, MAX_DOCS);          // nyeste først
 }
 
@@ -561,6 +597,55 @@ function finishBot(bot, e) {
   bot.done = true; delete bot.status;
 }
 
+// ---------------- Redigér dokumenter: Jarvis ændrer teksten og giver en ny Word-fil ----------------
+const EDITABLE = new Set(["docx", "pdf", "odf", "rtf", "pptx", undefined]);    // regneark redigeres ikke som tekst
+/** Hvilket dokument skal ændres? Det, der nævnes ved navn – ellers det nyeste. */
+function editTarget(docs, text) {
+  const ok = docs.filter((d) => EDITABLE.has(d.kind) && !/\.(csv|tsv|json)$/i.test(d.name));
+  const t = String(text || "").toLowerCase();
+  return ok.find((d) => t.includes(d.name.toLowerCase().replace(/\.[a-z0-9]+$/, ""))) || ok[0] || null;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Redigerer et dokument i bidder (hver bid holder sig under den gratis AI's minut-loft) og lægger den nye version i svaret. */
+async function runDocEdit(bot, doc, instruction, status) {
+  const parts = splitForEdit(doc.text, 6000).map((text, i) => ({ i, text }));
+  const out = [];
+  for (const part of parts) {
+    let tries = 0, got = "";
+    for (;;) {
+      status(parts.length > 1 ? `Redigerer ${doc.name} – del ${part.i + 1} af ${parts.length}…` : `Redigerer ${doc.name}…`);
+      let finish = "";
+      try {
+        got = await generate(editPrompt(instruction, part, parts.length), { temperature: 0.2, max_tokens: Math.min(4096, Math.ceil(part.text.length / 2.5) + 600), onMeta: (m) => { finish = m.finish; if (m.model) bot.model = m.model; } });
+      } catch (e) {
+        if (e.code === "busy" && tries++ < 4) { const s = Math.max(8, Math.min(60, e.retryAfter || 20)); status(`AI'en er travl – fortsætter om ${s} sek. (del ${part.i + 1} af ${parts.length})`); await sleep(s * 1000); continue; }
+        e.partial = out.length ? `Nåede ${out.length} af ${parts.length} dele, før det stoppede.` : ""; throw e;
+      }
+      got = cleanEdited(got);
+      if (finish === "length" && part.text.length > 1500 && tries++ < 2) {     // for lang til ét svar → del den i to
+        const half = splitForEdit(part.text, Math.ceil(part.text.length / 2) + 50);
+        parts.splice(parts.indexOf(part) + 1, 0, ...half.slice(1).map((text) => ({ i: part.i, text })));
+        part.text = half[0]; continue;
+      }
+      break;
+    }
+    out.push(got || part.text);
+  }
+  const text = out.join("\n\n").trim();
+  const name = editedName(doc.name), sum = changeSummary(doc.text, text);
+  const lost = { pdf: "PDF'ens layout", pptx: "diasenes layout", docx: "skrifttyper, billeder og sidehoveder" }[doc.kind];
+  bot.files = [{ name, kind: "docx", text, edited: true, from: doc.name }];
+  bot.content = `**${name}** er klar – ${sum.changed ? `${sum.changed} af ${sum.paragraphs} afsnit ændret` : "ingen afsnit ændret"} (${sum.wordsBefore.toLocaleString("da-DK")} → ${sum.wordsAfter.toLocaleString("da-DK")} ord).`
+    + `\n\nHent den som Word-fil herunder. Du kan bede om flere ændringer – de laves i den nye version.${lost ? `\n\n_${lost[0].toUpperCase() + lost.slice(1)} følger ikke med – kun teksten, overskrifter, punkter og tabeller._` : ""}`
+    + `\n\n**Begyndelsen:**\n\n> ${text.slice(0, 320).replace(/^#{1,4}\s+|^\[(Side|Dias) \d+\]$/gm, "").replace(/\n+/g, "\n> ")}${text.length > 320 ? " …" : ""}`;
+  bot.forslag = ["Gør den kortere", "Ret sproget, så det er mere formelt", "Hvad har du ændret?"];
+}
+/** Download af en fil, Jarvis har lavet (Word eller ren tekst). */
+function downloadMade(f, as = "docx") {
+  if (as === "docx") return download(/\.docx$/i.test(f.name) ? f.name : f.name + ".docx", new Blob([docxFromText(f.text, { title: f.name.replace(/\.docx$/i, "") })], { type: DOCX_MIME }));
+  download(f.name.replace(/\.docx$/i, "") + ".txt", f.text, "text/plain;charset=utf-8");
+}
+
 // Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
 export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst højt. Før en rigtig samtale, som en rolig og venlig kollega:
 - Svar kort i naturligt, mundtligt dansk: 1-3 sætninger ad gangen. Ingen overskrifter, punktopstillinger, tabeller, emojis, links eller forkortelser. Sig tal og beløb, som man siger dem.
@@ -583,8 +668,9 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
   // Artefakter (sider/apps/SVG/diagrammer i et live-panel): "gør den grøn" er kort, men er IKKE småsnak, når der lige er bygget noget
   const art = !voice && wantsArtifact(text, history);
-  const small = !image && !files?.length && !research && !art && isSmallTalk(text, history);
-  const docs = small ? [] : convDocs(conv), ask = String(text || "").trim() || (files?.length ? "Analysér dokumentet." : "");
+  const convFiles = convDocs(conv);
+  const small = !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
+  const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
   // Som Claude: søg selv på nettet, når spørgsmålet handler om noget, der ændrer sig (priser, nyheder, regler nu, hvem der har en post …)
   const autoWeb = !research && !AGENTS[agent]?.research && !small && !image && !files?.length && !art && state.settings.autoWeb !== false && isConnected() && needsWeb(text);
@@ -594,7 +680,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
-  const helpIntent = image ? IH.imageIntent(text) : null;
+  const helpIntent = image && !files?.some((f) => f.kind === "video") ? IH.imageIntent(text) : null;   // en videos kontaktark er ikke "en ting, der skal genkendes"
   if (helpIntent) {
     let id = null;
     status("Ser på billedet…");
@@ -609,6 +695,17 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
       try { const seenUrl = new Set(); webSources = (await gatherSources(q, (x) => srvApi(`/api/search?q=${encodeURIComponent(x)}`))).filter((w) => !w.error && !(w.url && seenUrl.has(w.url)) && seenUrl.add(w.url || Math.random())).slice(0, 5); } catch {}
     }
     extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
+  }
+  // "Ret stavefejlene", "skriv det om", "oversæt til engelsk" … → Jarvis ændrer selve dokumentet
+  const target = !image && !voice && docs.length && isEditRequest(text) ? editTarget(docs, text) : null;
+  if (target) {
+    let err = null;
+    try { await runDocEdit(bot, target, text, status); } catch (e) { err = e; }
+    if (err && err.code !== "stopped") err.message = (err.message || "") + (err.partial ? " " + err.partial : "");
+    if (err) bot.content = "";
+    finishBot(bot, err);
+    liveBot = null; save("conversations");
+    return bot.error ? "Beklager – " + bot.error.msg : bot.content;
   }
   status(state.settings.deepThink ? "Tænker grundigt…" : "Tænker…");
   // Artefakter: hele sider/apps/SVG/diagrammer vises live i et panel – reglen sendes kun med, når der bedes om noget at bygge
@@ -770,7 +867,7 @@ function renderChat() {
         <textarea id="input" rows="1" placeholder="Spørg ${esc(state.settings.assistantName || "Jarvis")} om hvad som helst…" enterkeyhint="send"></textarea>
         <div class="composer-bar">
           <button class="cbtn" id="fnBtn" type="button" title="Funktioner" aria-label="Funktioner">${ic("plus", 20)}</button>
-          <button class="cbtn" id="fileBtn" type="button" title="Vedhæft billede eller dokument (PDF, Word, Excel, PowerPoint …)" aria-label="Vedhæft">${ic("file", 18)}</button>
+          <button class="cbtn" id="fileBtn" type="button" title="Vedhæft billede, video eller dokument (PDF, Word, Excel, PowerPoint …)" aria-label="Vedhæft">${ic("file", 18)}</button>
           <button class="ctoggle" id="researchBtn" type="button" aria-pressed="false" title="Søg på nettet før svaret">${ic("globe", 16)}<span>Søg</span></button>
           <button class="ctoggle" id="deepBtn" type="button" aria-pressed="${state.settings.deepThink ? "true" : "false"}" title="Tænk grundigere (langsommere, bedre til svære spørgsmål)">${ic("brain", 16)}<span>Tænk grundigt</span></button>
           <span class="cspacer"></span>
@@ -778,7 +875,7 @@ function renderChat() {
           <button class="csend" id="sendBtn" type="submit" aria-label="Send">${ic("send", 18)}</button>
         </div>
       </div>
-      <input type="file" id="imgIn" accept="image/*,application/pdf,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.doc,.xls,.ppt,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
+      <input type="file" id="imgIn" accept="image/*,video/*,application/pdf,.pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.doc,.xls,.ppt,.txt,.md,.csv,.tsv,.json,.js,.mjs,.ts,.tsx,.jsx,.html,.htm,.css,.py,.xml,.yaml,.yml,.log,.sql,.ini,.toml,.sh,.ics" multiple hidden />
     </form>`;
   const chat = $("#chat");
   try { syncPanel(conv); wireChatArtifacts(chat, () => conv); } catch (e) { console.warn("artefakt:", e); }
@@ -824,7 +921,7 @@ function renderChat() {
                <div class="muted" style="font-size:11.5px;margin-top:6px">Henter en lille model første gang (~1 GB). Kun på Wi-Fi.</div>` : "")
           : ""}
         <div class="hero-grid">${[...(STARTERS[agent] || []).slice(0, 3), ...CONTROL_STARTERS.slice(0, 3)].map((s) => `<button class="hero-card" data-s="${esc(s)}" type="button">${esc(s)}</button>`).join("")}</div>
-        <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder, PDF, Word og Excel · slå <b>Søg</b> til for svar med kilder</div>
+        <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder, video, PDF, Word og Excel · slå <b>Søg</b> til for svar med kilder</div>
       </div>`;
     }
     conv.messages.forEach((m, i) => chat.appendChild(bubble(m, i, conv)));
@@ -854,12 +951,22 @@ function renderChat() {
       + pendingFiles.map((f, k) => `<span class="att file${f.loading ? " loading" : ""}">${ic("file", 15)}<span>${esc(f.name)}</span><small>${f.loading ? esc("læser… " + (f.progress || "")) : esc(fileSize(f))}</small><button type="button" data-rm="${k}" aria-label="Fjern fil">✕</button></span>`).join("");
     updateSend();
   };
-  $("#attach").onclick = (e) => { const r = e.target.closest("[data-rm]"); if (!r) return; if (r.dataset.rm === "img") pendingImg = null; else pendingFiles.splice(+r.dataset.rm, 1); drawAttach(); };
+  $("#attach").onclick = (e) => { const r = e.target.closest("[data-rm]"); if (!r) return; if (r.dataset.rm === "img") pendingImg = null; else { const [f] = pendingFiles.splice(+r.dataset.rm, 1); if (f?.kind === "video") pendingImg = null; } drawAttach(); };   // videoens kontaktark går med
   const addFiles = async (list) => {
     for (const file of list) {
       if (file.type.startsWith("image/")) {
         if (file.size > 12e6) { toast("Billedet er for stort (maks 12 MB)"); continue; }
         try { pendingImg = await imgToDataURL(file, 1600); } catch { toast("Kunne ikke læse billedet"); }
+      } else if (isVideo(file)) {
+        // Video: stillbilleder over hele videoen (ét kontaktark) + lydudskrift
+        if (pendingImg) toast("Én video eller ét billede pr. besked – videoen erstatter billedet");
+        const slot = { name: file.name, text: "", loading: true, kind: "video" };
+        pendingFiles.push(slot); drawAttach();
+        try {
+          const v = await readVideo(file, (p) => { slot.progress = p; drawAttach(); });
+          const k = pendingFiles.indexOf(slot);
+          if (k > -1) { pendingFiles[k] = v.file; pendingImg = v.image; }
+        } catch (e) { const k = pendingFiles.indexOf(slot); if (k > -1) pendingFiles.splice(k, 1); toast(`⚠️ ${file.name}: ${e.message || e}`, 6000); }
       } else if (pendingFiles.length >= MAX_DOCS) { toast(`Højst ${MAX_DOCS} filer pr. besked`); break; }
       else if (isDocument(file)) {
         // PDF, Word, Excel, PowerPoint, OpenDocument, RTF – læses her på enheden
@@ -879,7 +986,7 @@ function renderChat() {
         if (used >= MAX_FILES_CHARS) { toast("Der er ikke plads til flere filer i denne besked"); break; }
         if (text.length > STORE_MAX) { text = text.slice(0, STORE_MAX); toast(`${file.name} er meget lang – Jarvis læser de første ${Math.round(STORE_MAX / 1000)}k tegn`); }
         pendingFiles.push({ name: file.name, text });
-      } else toast(`${file.name}: kan ikke læses – vedhæft billeder, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
+      } else toast(`${file.name}: kan ikke læses – vedhæft billeder, video, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
     }
     drawAttach(); input.focus();
   };
@@ -1194,7 +1301,10 @@ document.addEventListener("click", (e) => {
   (navigator.clipboard?.writeText(code) || Promise.reject()).then(() => { b.textContent = "Kopieret ✓"; setTimeout(() => (b.textContent = "Kopiér"), 1600); }).catch(() => toast("Kunne ikke kopiere"));
 });
 
-const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate,
+/** Beskriv et kamerabillede ud fra det, brugeren spurgte om (billed-AI'en). */
+const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
+  { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
+const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate, see: seeCamera,
   places: (branche, omraade) => import("./osm.js").then((O) => O.findPlaces(branche, omraade)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
@@ -1338,6 +1448,8 @@ function bubble(m, i, conv) {
       <span class="muted">${[m.instant ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
     ${m.think ? thinkHTML(m, live) : ""}
     <div class="content">${m.content ? md(stripActions(live ? hideForslag(m.content) : m.content)) : ""}</div>${m.card ? `<div class="case-slot"></div>` : ""}
+    ${!live && m.files?.length ? `<div class="made-files">${m.files.map((f, k) => `<div class="made-file">${ic("file", 18)}<span><b>${esc(f.name)}</b><small>${esc(fileSize(f))}</small></span>
+      <button class="btn sm" data-dlfile="${k}" type="button">${ic("down", 14)} Word</button><button class="btn sm ghost" data-dltxt="${k}" type="button">Tekst</button></div>`).join("")}</div>` : ""}
     ${live ? `<div class="status${m.status ? "" : " hidden"}">${esc(m.status || "")}</div>` : ""}
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
@@ -1384,6 +1496,8 @@ function bubble(m, i, conv) {
     if (vk && !vk.disabled) fire(el, "version", i, { k: +vk.dataset.vk });
     if (e.target.closest("[data-continue]")) fire(el, "continue", i);
     if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
+    const dl = e.target.closest("[data-dlfile],[data-dltxt]");
+    if (dl) { const f = m.files?.[+(dl.dataset.dlfile ?? dl.dataset.dltxt)]; if (f) downloadMade(f, dl.dataset.dlfile !== undefined ? "docx" : "txt"); }
     const gp = e.target.closest("[data-gopage]");
     if (gp) go(gp.dataset.gopage);
     const box = e.target.closest(".plan-box");
@@ -1650,6 +1764,7 @@ async function renderMore() {
   view().innerHTML = `<h2>Indstillinger</h2>
     <div id="connSlot"></div>
     <div id="voiceSlot"></div>
+    <div class="set-jump" id="setJump"><button class="btn sub sm" type="button" data-go-page="forbindelser">Forbindelser</button><button class="btn sub sm" type="button" data-go-page="account">Konto og nøgler</button>${isOwner() ? `<button class="btn sub sm" type="button" data-go-page="users">Brugere</button>` : ""}<button class="btn sub sm" type="button" data-go-page="forbind">Bank og kalender</button><span class="set-jump-sep"></span>${["AI-hjerne", "Om mig", "Chatten", "Hukommelse", "Stemme", "Backup"].map((t) => `<button class="btn ghost sm" type="button" data-jump="${t}">${t}</button>`).join("")}</div>
     <div class="card"><h3 style="margin-top:0">AI-hjerne</h3>
       <div class="segment" style="margin-bottom:8px">
         <button data-mode="server" class="${mode === "server" ? "on" : ""}">Server · klar nu</button>
@@ -1685,6 +1800,10 @@ async function renderMore() {
       <div id="gpuBadge"></div>
       <div id="models" class="muted">Henter modelkatalog…</div>
       <p class="muted">Første gang hentes modellen (0,5–5 GB) og gemmes i browseren – derefter kører alt offline. Større model = klogere, men langsommere og kræver mere hukommelse. Til kode: vælg en Coder-model i fanen Kode.</p></div>
+    <div class="card"><h3 style="margin-top:0">Chatten</h3>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAutoWeb" style="width:auto" ${state.settings.autoWeb !== false ? "checked" : ""}/> Søg selv på nettet, når spørgsmålet handler om noget aktuelt</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAnalysis" style="width:auto" ${state.settings.analysis !== false ? "checked" : ""}/> Regn og analysér med kode (analyse-værktøjet)</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setDeep" style="width:auto" ${state.settings.deepThink ? "checked" : ""}/> Tænk grundigere (langsommere svar)</label></div>
     <div class="card"><h3 style="margin-top:0">Hukommelse</h3>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoMem" style="width:auto" ${state.settings.autoMemory ? "checked" : ""}/> Lær automatisk om mig fra samtaler</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="autoLearn" style="width:auto" ${state.settings.autoLearn ? "checked" : ""}/> Gem automatisk viden fra research i vidensbasen</label>
@@ -1755,6 +1874,10 @@ async function renderMore() {
   };
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
+  $("#setAutoWeb").onchange = (e) => { state.settings.autoWeb = e.target.checked; save("settings"); };
+  $("#setAnalysis").onchange = (e) => { state.settings.analysis = e.target.checked; save("settings"); };
+  $("#setDeep").onchange = (e) => { state.settings.deepThink = e.target.checked; save("settings"); };
+  $("#setJump").onclick = (e) => { const b = e.target.closest("[data-jump]"); if (!b) return; const h = [...view().querySelectorAll(".card h3")].find((x) => x.textContent.trim().startsWith(b.dataset.jump)); h?.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }

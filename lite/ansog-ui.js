@@ -1,0 +1,143 @@
+// Siden "Jobsøgning": her indstiller brugeren selv alt – stillinger, områder, antal pr. dag, uopfordrede, fravalg,
+// CV og om Jarvis må sende selv – og ser alle ansøgninger (sendt, klar, kræver dig). Selve arbejdet sker i ansog-run.js.
+import { $, $$, esc, save, state, toast } from "./core.js";
+import * as A from "./ansog.js";
+import { jobLog, jobSettings, logHtml, runAgent, sendEntry } from "./ansog-run.js";
+
+let busy = false;
+
+function store(s) { state.settings.jobsoeg = s; save("settings"); }
+
+const toggle = (id, on, label, hint) => `<label class="job-sw"><span><b>${esc(label)}</b><small class="muted">${esc(hint)}</small></span>
+  <input type="checkbox" id="${id}" ${on ? "checked" : ""} role="switch"></label>`;
+const tags = (key, list, ph) => `<div class="chips" data-tags="${key}">${list.map((t, i) => `<span class="chip on">${esc(t)} <button type="button" class="x" data-rm="${key}" data-i="${i}" aria-label="Fjern ${esc(t)}">✕</button></span>`).join("") || `<span class="muted">Ingen endnu</span>`}</div>
+  <form class="row job-add" data-add="${key}"><input type="text" placeholder="${esc(ph)}" aria-label="${esc(ph)}"><button class="btn sub" style="flex:0 0 auto">Tilføj</button></form>`;
+const checks = (key, all, on) => `<div class="chips">${all.map((x) => `<label class="chip ${on.includes(x) ? "on" : ""}"><input type="checkbox" data-chk="${key}" value="${esc(x)}" ${on.includes(x) ? "checked" : ""} hidden>${esc(x)}</label>`).join("")}</div>`;
+
+export function renderJob(mount) {
+  const s = jobSettings(), log = jobLog(), sum = A.logSummary(log), miss = A.missing(s);
+  const files = state.ansogFiles || {};
+  const need = log.filter((x) => x.status === "kraever" || x.status === "klar");
+  const rest = log.filter((x) => x.status === "sendt" || x.status === "sprunget").slice(0, 40);
+  mount.innerHTML = `<h2>Jobsøgning</h2>
+    <p class="muted">Jarvis finder stillinger og virksomheder, skriver en personlig ansøgning til hver og sender den med din mail – kun inden for det, du vælger her. Du kan også bare skrive i chatten, fx “find job som lagermedarbejder i Aarhus og søg dem”.</p>
+    <div class="hq-kpis">
+      <div class="hq-kpi"><span>Sendt i dag</span><b>${sum.idag}</b><small>af højst ${s.max}</small></div>
+      <div class="hq-kpi"><span>Sendt i alt</span><b>${sum.sendt}</b><small>&nbsp;</small></div>
+      <div class="hq-kpi ${sum.kraever + sum.klar ? "warn" : ""}"><span>Venter på dig</span><b>${sum.kraever + sum.klar}</b><small>klar eller kræver dig</small></div>
+    </div>
+    <div class="card">
+      ${miss.length ? `<p class="warnbox">Mangler: ${esc(miss.join(", "))}. Udfyld det herunder, før jobagenten kan gå i gang.</p>` : ""}
+      <div class="row"><button class="btn" id="jobRun" type="button" ${busy ? "disabled" : ""}>${busy ? "Arbejder …" : "Find job og send ansøgninger nu"}</button>
+        <button class="btn sub" id="jobMarket" type="button">Undersøg jobmarkedet</button></div>
+      <p class="muted" id="jobStatus" style="margin:8px 0 0"></p>
+    </div>
+    <div class="card"><h3 style="margin-top:0">Sådan må Jarvis arbejde</h3>
+      ${toggle("jobAktiv", s.aktiv, "Jobagenten er aktiv", "Slå fra for at sætte al søgning på pause.")}
+      ${toggle("jobAuto", s.auto, "Send uden at spørge", "Ansøgninger, der matcher, sendes med det samme. Slået fra: de lægges klar her, og du trykker Send.")}
+      ${toggle("jobUopf", s.uopfordret, "Uopfordrede ansøgninger", "Må også skrive til virksomheder uden et opslået job.")}
+      <label class="job-field">Højst antal ansøgninger om dagen: <b id="jobMaxOut">${s.max}</b><input type="range" id="jobMax" min="1" max="30" value="${s.max}"></label>
+      <label class="job-field">Mindste match (0-100) før der søges: <b id="jobMatchOut">${s.minMatch}</b><input type="range" id="jobMatch" min="0" max="100" step="5" value="${s.minMatch}"></label>
+    </div>
+    <div class="card"><h3 style="margin-top:0">Hvad skal der søges?</h3>
+      <p class="muted">Stillinger eller fagområder</p>${tags("stillinger", s.stillinger, "fx kundeservice, lagermedarbejder")}
+      <p class="muted">Områder</p>${checks("omraader", A.REGIONS, s.omraader)}
+      <p class="muted">Byer (valgfrit)</p>${tags("byer", s.byer, "fx Aarhus, Vejle")}
+      <p class="muted">Ansættelse</p>${checks("typer", A.JOB_TYPES, s.typer)}
+      <div class="row">
+        <label class="job-field">Niveau<select id="jobNiveau">${A.LEVELS.map((l) => `<option value="${esc(l)}" ${s.niveau === l ? "selected" : ""}>${esc(l || "Alle")}</option>`).join("")}</select></label>
+        <label class="job-field">Sprog i ansøgningen<select id="jobSprog">${[["opslag", "Som opslaget"], ["da", "Altid dansk"], ["en", "Altid engelsk"]].map(([v, l]) => `<option value="${v}" ${s.sprog === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="job-field">Mindsteløn pr. md. (valgfrit)<input id="jobLoen" inputmode="numeric" value="${esc(s.minLoen)}" placeholder="fx 30000"></label>
+      </div>
+      <p class="muted">Fravalg – firmaer eller ord, der aldrig skal søges</p>${tags("fravalg", s.fravalg, "fx vikarbureau, nattevagt")}
+    </div>
+    <div class="card"><h3 style="margin-top:0">Dig og dit CV</h3>
+      <p class="muted">Bruges i alle ansøgninger. Jarvis opfinder aldrig erfaring.</p>
+      <div class="row">
+        <label class="job-field">Navn<input id="jobNavn" value="${esc(s.navn)}" autocomplete="name"></label>
+        <label class="job-field">E-mail<input id="jobEmail" type="email" value="${esc(s.email)}" autocomplete="email"></label>
+        <label class="job-field">Telefon<input id="jobTlf" type="tel" value="${esc(s.tlf)}" autocomplete="tel"></label>
+      </div>
+      <div class="row">
+        <label class="job-field">Adresse (valgfri)<input id="jobAdr" value="${esc(s.adresse)}" autocomplete="street-address"></label>
+        <label class="job-field">LinkedIn (valgfri)<input id="jobLi" value="${esc(s.linkedin)}" placeholder="https://linkedin.com/in/…"></label>
+      </div>
+      <label class="job-field">CV (tekst – uddannelse, job, kompetencer, resultater)<textarea id="jobCv" rows="9" placeholder="Indsæt dit CV her">${esc(s.cv)}</textarea></label>
+      <div class="row"><label class="btn sub" style="flex:0 0 auto">${files.cvPdf ? "Skift CV-PDF" : "Vedhæft dit CV som PDF"}<input type="file" id="jobCvFile" accept="application/pdf" hidden></label>
+        ${files.cvPdf ? `<span class="muted">${esc(files.cvName || "CV.pdf")} sendes med <button class="btn ghost sm" id="jobCvDel" type="button">Fjern</button></span>` : `<span class="muted">Uden PDF laver Jarvis selv en ud fra teksten.</span>`}</div>
+      <label class="job-field">Andet Jarvis skal vide (valgfrit)<textarea id="jobNoter" rows="3" placeholder="fx har kørekort B, kan starte med det samme">${esc(s.noter)}</textarea></label>
+      <p class="muted" id="jobSaved"></p>
+    </div>
+    <h3>Venter på dig (${need.length})</h3>
+    ${need.length ? need.map((e) => `<div class="job-wait" data-id="${esc(e.id)}">${logHtml([e], { link: false })}<div class="row" style="margin:-6px 0 12px">
+      ${e.email ? `<button class="btn sm" data-send="${esc(e.id)}" type="button">Send nu til ${esc(e.email)}</button>` : ""}
+      ${e.tekst ? `<button class="btn sub sm" data-copy="${esc(e.id)}" type="button">Kopiér ansøgningen</button>` : ""}
+      ${e.url ? `<a class="btn ghost sm" href="${esc(e.url)}" target="_blank" rel="noopener">Åbn opslaget</a>` : ""}
+      <button class="btn ghost sm" data-skip="${esc(e.id)}" type="button">Drop</button></div></div>`).join("") : `<p class="muted">Intet venter på dig.</p>`}
+    <h3>Seneste</h3>
+    ${rest.length ? logHtml(rest, { link: false }) : `<p class="muted">Ingen ansøgninger endnu.</p>`}`;
+  wire(mount);
+}
+
+function wire(mount) {
+  const redraw = () => renderJob(mount);
+  let t, pending = {};
+  const saved = () => { const el = $("#jobSaved", mount); if (el) el.textContent = "Gemt ✓"; };
+  // Alle ændringer samles, så hurtig indtastning i flere felter aldrig taber noget
+  const upd = (patch, draw = false) => { clearTimeout(t); const all = { ...pending, ...patch }; pending = {}; store({ ...jobSettings(), ...all }); if (draw) redraw(); else saved(); };
+  const bind = (id, key, ev = "change", map = (el) => el.value) => { const el = $("#" + id, mount); if (el) el.addEventListener(ev, () => {
+    pending[key] = map(el);
+    if (ev !== "input") return upd({});
+    clearTimeout(t); t = setTimeout(() => upd({}), 500);
+  }); };
+  mount.addEventListener("focusout", () => { if (Object.keys(pending).length) upd({}); });
+  bind("jobAktiv", "aktiv", "change", (el) => el.checked); bind("jobAuto", "auto", "change", (el) => el.checked); bind("jobUopf", "uopfordret", "change", (el) => el.checked);
+  for (const [id, key] of [["jobNiveau", "niveau"], ["jobSprog", "sprog"]]) bind(id, key);
+  for (const [id, key] of [["jobLoen", "minLoen"], ["jobNavn", "navn"], ["jobEmail", "email"], ["jobTlf", "tlf"], ["jobAdr", "adresse"], ["jobLi", "linkedin"], ["jobCv", "cv"], ["jobNoter", "noter"]]) bind(id, key, "input");
+  for (const [id, key, out] of [["jobMax", "max", "jobMaxOut"], ["jobMatch", "minMatch", "jobMatchOut"]]) {
+    const el = $("#" + id, mount); if (!el) continue;
+    el.addEventListener("input", () => { $("#" + out, mount).textContent = el.value; });
+    el.addEventListener("change", () => upd({ [key]: +el.value }));
+  }
+  $$("[data-chk]", mount).forEach((c) => c.addEventListener("change", () => {
+    const k = c.dataset.chk, cur = jobSettings()[k];
+    upd({ [k]: c.checked ? [...new Set([...cur, c.value])] : cur.filter((x) => x !== c.value) }, true);
+  }));
+  $$("form[data-add]", mount).forEach((f) => f.addEventListener("submit", (e) => {
+    e.preventDefault(); const k = f.dataset.add, inp = f.querySelector("input");
+    const vals = inp.value.split(",").map((v) => v.trim()).filter(Boolean); if (!vals.length) return;
+    upd({ [k]: [...new Set([...jobSettings()[k], ...vals])] }, true);
+  }));
+  $$("[data-rm]", mount).forEach((b) => b.addEventListener("click", () => { const k = b.dataset.rm, cur = [...jobSettings()[k]]; cur.splice(+b.dataset.i, 1); upd({ [k]: cur }, true); }));
+  $("#jobCvFile", mount)?.addEventListener("change", (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    if (f.size > 3 * 1024 * 1024) return toast("CV'et må højst fylde 3 MB");
+    const rd = new FileReader();
+    rd.onload = () => { state.ansogFiles = { ...(state.ansogFiles || {}), cvPdf: String(rd.result).split(",")[1] || "", cvName: f.name.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 80) || "CV.pdf" }; save("ansogFiles"); toast("CV'et sendes med som PDF"); redraw(); };
+    rd.readAsDataURL(f);
+  });
+  $("#jobCvDel", mount)?.addEventListener("click", () => { state.ansogFiles = { ...(state.ansogFiles || {}), cvPdf: "", cvName: "" }; save("ansogFiles"); redraw(); });
+  const status = (txt) => { const el = $("#jobStatus", mount); if (el) el.textContent = txt || ""; };
+  $("#jobRun", mount)?.addEventListener("click", async () => {
+    if (busy) return; busy = true; redraw();
+    try { const r = await runAgent({ onStatus: (x) => { const el = $("#jobStatus"); if (el) el.textContent = x || ""; } }); toast(r.text); }
+    catch (e) { toast(e.message || String(e)); }
+    finally { busy = false; if (document.body.contains(mount) && document.body.dataset.tab === "job") redraw(); }
+  });
+  $("#jobMarket", mount)?.addEventListener("click", () => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: `Undersøg jobmarkedet for ${jobSettings().stillinger.join(", ") || "mit fag"} i Danmark.` })));
+  $$("[data-send]", mount).forEach((b) => b.addEventListener("click", async () => {
+    const e = jobLog().find((x) => x.id === b.dataset.send); if (!e) return;
+    b.disabled = true; b.textContent = "Sender …";
+    try { await sendEntry(e); toast(`Sendt til ${e.email}`); } catch (err) { toast(err.message || String(err)); }
+    redraw();
+  }));
+  $$("[data-copy]", mount).forEach((b) => b.addEventListener("click", async () => {
+    const e = jobLog().find((x) => x.id === b.dataset.copy); if (!e) return;
+    try { await navigator.clipboard.writeText(e.tekst); toast("Ansøgningen er kopieret"); } catch { toast("Kunne ikke kopiere"); }
+  }));
+  $$("[data-skip]", mount).forEach((b) => b.addEventListener("click", () => {
+    const e = jobLog().find((x) => x.id === b.dataset.skip); if (!e) return;
+    e.status = "sprunget"; e.grund = "Droppet af dig"; save("ansog"); redraw();
+  }));
+  status("");
+}

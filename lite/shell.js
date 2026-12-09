@@ -35,7 +35,7 @@ export function readSheet(root) {
 
 let rail = null;
 // Standard: de store tekniske grupper er foldet sammen, så menuen er kort. Dit eget valg huskes.
-const DEFAULT_CLOSED = ["Byggeri", "Web & kode", "System"];
+const DEFAULT_CLOSED = ["Byggeri", "Byggeri og bolig", "Beregnere", "Web & kode", "Skab og undersøg", "System", "Jarvis og agenter", "Indstillinger og konto"];
 const collapsed = () => { try { const v = localStorage.getItem("jarvis_rail_closed"); return v ? JSON.parse(v) : DEFAULT_CLOSED; } catch { return DEFAULT_CLOSED; } };
 const setCollapsed = (v) => { try { localStorage.setItem("jarvis_rail_closed", JSON.stringify(v)); } catch {} };
 

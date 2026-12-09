@@ -87,3 +87,24 @@ test("chat: handlinger udføres via serveren (simuleret) og kræver login", asyn
   const off = await runControl({ tool: "routine_create" }, { ...deps, isConnected: () => false });
   assert.equal(off.ok, false);
 });
+
+test("hjemmet: kamerabillede beskrives af billed-AI'en, oversigt pr. type, sikkerhedsregel i hjælpen", async () => {
+  const runs = [];
+  const devices = { list: async () => [{ id: 7, name: "Mac", status: "active", online: true }],
+    run: async (id, action, args) => { runs.push([id, action, args]); return action === "ha_camera"
+      ? { status: "done", result: { camera: "Hoveddør", at: "21:04:10", image: "data:image/jpeg;base64,AAAA" } }
+      : { status: "done", result: { total: 3, groups: [{ group: "Kameraer", count: 2, items: [{ name: "Hoveddør", state: "idle" }, { name: "Have", state: "idle" }] }, { group: "Alarm", count: 1, items: [{ name: "Alarm", state: "disarmed" }] }] } }; } };
+  const seen = [];
+  const deps = { isConnected: () => true, api: { devices }, userText: "Er der nogen ved hoveddøren?", see: async (img, q, cam) => { seen.push([img, q, cam]); return "En person med en pakke står ved døren."; } };
+  const a = { tool: "mac", action: "ha_camera", args: { name: "hoveddør" } };
+  assert.ok(isAuto(a), "at kigge i kameraet er læsning → kører selv");
+  const r = await runControl(a, deps);
+  assert.equal(r.ok, true);
+  assert.equal(r.text, "Hoveddør kl. 21:04:10\nEn person med en pakke står ved døren.");
+  assert.equal(r.image, "data:image/jpeg;base64,AAAA");
+  assert.deepEqual(seen, [["data:image/jpeg;base64,AAAA", "Er der nogen ved hoveddøren?", "Hoveddør"]]);
+  const o = await runControl({ tool: "mac", action: "ha_overview" }, deps);
+  assert.match(o.text, /Hjemmet \(3 enheder\):\n• Kameraer \(2\): Hoveddør idle, Have idle\n• Alarm \(1\): Alarm disarmed/);
+  assert.match(CONTROL_HELP, /ALDRIG alarmen fra/);
+  assert.ok(!isAuto({ tool: "mac", action: "ha_service" }), "styring kræver Udfør");
+});

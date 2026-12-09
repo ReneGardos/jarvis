@@ -27,9 +27,13 @@ export function textWidth(s, size) {
 
 /** Bygger en enkeltsidet A4-PDF ud fra en liste tegnekommandoer:
  *  { t:"text", x, y, s, size, bold, right } · { t:"line", x1, y1, x2, y2 } · { t:"rect", x, y, w, h, fill }  (y fra toppen, i pt) */
-export function buildPdf(ops) {
+export function buildPdf(ops) { return buildPdfPages([ops]); }
+
+/** Som buildPdf, men med flere A4-sider: pages = [ops for side 1, ops for side 2, …]. */
+export function buildPdfPages(pages) {
   const H = 842;
-  const content = ops.map((o) => {
+  const list = pages.length ? pages : [[]];
+  const streams = list.map((ops) => ops.map((o) => {
     if (o.t === "text") {
       const size = o.size || 10, x = o.right ? o.x - textWidth(o.s, size) : o.x;
       return `BT /${o.bold ? "F2" : "F1"} ${size} Tf ${x.toFixed(2)} ${(H - o.y).toFixed(2)} Td ${pdfString(o.s)} Tj ET`;
@@ -37,15 +41,19 @@ export function buildPdf(ops) {
     if (o.t === "line") return `0.6 w 0.75 G ${o.x1} ${H - o.y1} m ${o.x2} ${H - o.y2} l S`;
     if (o.t === "rect") return `${o.fill || "0.95"} g ${o.x} ${H - o.y - o.h} ${o.w} ${o.h} re f 0 g`;
     return "";
-  }).join("\n");
+  }).join("\n"));
+  // 1 katalog, 2 sider, 3-4 skrifter, derefter (side, indhold) pr. side
+  const pageIds = streams.map((_, i) => 5 + i * 2);
   const objs = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
+    `<< /Type /Pages /Kids [${pageIds.map((n) => `${n} 0 R`).join(" ")}] /Count ${streams.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
   ];
+  streams.forEach((content, i) => {
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageIds[i] + 1} 0 R >>`);
+    objs.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  });
   let pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
   const offsets = [];
   objs.forEach((o, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
@@ -109,4 +117,45 @@ export function toBase64(bytes) {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64");
+}
+
+/** Bryd tekst til linjer, der passer i bredden (pt). Bevarer tomme linjer som afsnit. Ren funktion. */
+export function wrapText(text, size, width) {
+  const out = [];
+  for (const para of String(text || "").replace(/\r/g, "").split("\n")) {
+    if (!para.trim()) { out.push(""); continue; }
+    let line = "";
+    for (const word of para.split(/\s+/)) {
+      const next = line ? line + " " + word : word;
+      if (textWidth(next, size) <= width || !line) line = next;
+      else { out.push(line); line = word; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** Brev/CV som PDF: overskrift, evt. kontaktlinje, brødtekst over så mange sider, der skal til. Linjer, der starter
+ *  med "# ", bliver fede mellemoverskrifter. */
+export function textPdf({ title = "", sub = "", body = "", footer = "" } = {}) {
+  const L = 62, W = 595 - 2 * L, size = 10.5, lh = 15, top = 70, bottom = 790;
+  const pages = [[]];
+  let y = top, ops = pages[0];
+  const newPage = () => { ops = []; pages.push(ops); y = top; };
+  if (title) { ops.push({ t: "text", x: L, y, s: title, size: 16, bold: true }); y += 20; }
+  if (sub) { for (const l of wrapText(sub, 9, W)) { ops.push({ t: "text", x: L, y, s: l, size: 9 }); y += 12; } }
+  if (title || sub) { y += 4; ops.push({ t: "line", x1: L, y1: y, x2: L + W, y2: y }); y += 22; }
+  for (const raw of String(body || "").replace(/\r/g, "").split("\n")) {
+    const head = /^#{1,3}\s+/.test(raw);
+    const txt = raw.replace(/^#{1,3}\s+/, "").replace(/\*\*/g, "");
+    const lines = txt.trim() ? wrapText(txt, head ? 11.5 : size, W) : [""];
+    if (head && y > top) y += 6;
+    for (const l of lines) {
+      if (y > bottom) newPage();
+      if (l) ops.push({ t: "text", x: L, y, s: l, size: head ? 11.5 : size, bold: head });
+      y += l ? lh : lh * 0.6;
+    }
+  }
+  if (footer) pages.forEach((p, i) => p.push({ t: "text", x: L, y: 815, s: `${footer}${pages.length > 1 ? ` · side ${i + 1} af ${pages.length}` : ""}`, size: 8 }));
+  return buildPdfPages(pages);
 }

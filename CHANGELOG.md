@@ -1,5 +1,16 @@
 # Changelog
 
+## Alt kan findes (app v198) – 8. december 2026
+
+- **Rettet: blanke sider efter Bolig.** Havde man åbnet Bolig & marked (fanen Kort), blev indholdet på alle andre sider skjult, indtil appen blev genstartet. Sidens fane-valg ryddes nu ved hvert sideskift.
+- **Flettet ind (lå færdige på grene, men var aldrig kommet i appen):** Jobsøgning (#114), artefakter/analyse-værktøj/selv-søgning/svarversioner (#124), Intelligence Center (#83, migration omdøbt til 0015), redigér dokumenter + video + hjemmet (#84), siden Billeder (#19).
+- **Ny menu-opdeling:** Dig (Status, Indbakke, Mail, Svar, Opgaver, Regninger, Møde, Jobsøgning) · Virksomhed · Byggeri og bolig · Beregnere · Hjælp og tjek · Salg og marked · Rengøring · Skab og undersøg · Jarvis og agenter · Indstillinger og konto (Indstillinger, Forbindelser, Bank/kalender, Konto, Brugere samlet).
+- **Nye menupunkter** til det, der kun kunne nås ved at skrive det rigtige: Lav et dokument, Forretningsplan, Byggesag, Slå op i loven, Gennemgå aftale, Klage eller brev, Mine sager, Aktier og krypto, Skycomputer, Hjemmet.
+- **+-menuen i chatten:** Indbakke, Min dag, Aktier og krypto, Kursalarmer, Animation, Mine sager, gruppen Job og ansøgninger, Byg en side live, Billeder, gruppen Research, Skycomputer, Hjemmet, Forbindelser.
+- **Indstillinger:** genveje øverst (Forbindelser, Konto og nøgler, Brugere, Bank og kalender + hop til afsnit) og nyt afsnit Chatten med kontakter til selv-søgning, analyse-værktøj og grundig tænkning (kunne før kun ændres i koden).
+- **Forbindelser:** "Flere forbindelser" peger videre til bank/kalender, nøgler, egen AI-server og Jarvis til Mac.
+- Rettet: en video i chatten blev sendt gennem billedhjælpen ("hvad er det her?"); "Gennemgå denne aftale" gav ikke kontrakt-værktøjet.
+- Tests: `tests/findalt.test.js` (hver genvej giver chatten det rigtige værktøj) og browsertesten `tests/findalt_ui.py` (alle 76 menupunkter åbner og viser synligt indhold).
 ## Enheder: Jarvis finder og styrer TV, radio og højttalere derhjemme (app v201, Jarvis til Mac 1.3.0)
 
 - **Ny side: Mere → Enheder.** Jarvis søger selv på dit hjemmenetværk og viser, hvad der er: TV, streamingbokse, radioer, højttalere, hvidevarer, printere m.m. – uanset mærke. Det, der kan styres, får knapper: tænd, sluk, afspil, pause, lyd op/ned, lydløs.
@@ -177,6 +188,39 @@
 - Starter med det omrids Jarvis selv har fundet, så du kun retter det, der er forkert. Gem som husets omrids eller som garage, carport, udhus eller anneks.
 - Ejendomsmappen viser nu husets mål (længde × bredde, areal og hver side).
 
+## Tryk på et kort → dets side; fjern kort med ét tryk (app v180)
+
+- **Tryk på et kort for at åbne det.** Har kortet sin egen side, kommer du dertil (Fakturaer → Firma, Indbakke → Mail, Agenter → Agenter …). Har kortet ingen side, laver Jarvis selv en **kortside** med:
+  - kortet i stort format, hentet på ny
+  - knapperne Redigér, ✨ Spørg Jarvis om det og Slet
+  - størrelsen på forsiden (halv/hel bredde eller kolonner)
+  - fakta om kortet (type, by/område, kilde, hvornår det blev hentet)
+  - lignende kort, der lægges på med ét tryk
+  Tilbage-knappen, telefonens tilbage-greb og Esc lukker siden. Under ⋯ kan du vælge "⤢ Vis stort" for at få kortsiden på alle kort.
+- **Fjern med ét tryk:** Hold fingeren på et kort, så viser alle kort et rødt − i hjørnet som på iPhone. Tryk på det, så glider kortet væk, og "Fortryd" står klar.
+- **Hurtig redigering:** Mens du redigerer, står "+ Tilføj" og "✓ Færdig" lige over menulinjen nederst, hvor tommelfingeren kan nå dem.
+- Ny fil `card-page.js`. 2 nye tests.
+
+## Ny menu til forsiden: "På forsiden" og "Tilføj nyt" (app v179)
+
+- **Én menu til forsiden:** ▦ i topbjælken og "+ Tilføj kort" åbner nu den samme menu med to faner.
+- **På forsiden:** Alle dine kort med ikon og en tænd/sluk-knap. Du kan flytte dem op og ned med ↑↓, og dine egne kort kan redigeres og slettes (med Fortryd). Tælleren viser fx 8/9 kort vist. I bunden finder du Redigér forsiden, Symmetrisk/Fri, Fold og Nulstil.
+- **Tilføj nyt:** Ikon på alle kort, og kortene er grupperet under overskrifter (Fra nettet, Dine projekter …). Kategorierne har tal (fx "Fra nettet 9"), og kort, du allerede har, er mærket "✓ På forsiden". Søgningen tåler store bogstaver og flere ord og finder også på kategori. "Tilpas først" er blevet en lille ✎.
+- **Forslag med live-tal** står i en vandret række på telefonen, som du kan stryge igennem.
+- **På telefonen:** Menuen er et bundark, der fylder skærmen og har et greb øverst. Søgefeltet og kategorierne står fast, mens listen ruller. Tastaturet springer ikke op af sig selv.
+- 2 nye tests.
+
+## Dynamisk forside – hold, træk, tilpas, og én forside pr. bruger (app v179)
+
+- **Hold og træk i ét greb:** Hold fingeren (eller musen) på et kort i ½ sekund, så løftes det, og du trækker det direkte hen, hvor det skal stå – uden først at trykke Tilpas. Slipper du, står forsiden i redigering med ✓ Færdig.
+- **Fylder skærmen:** Kortene pakkes tæt som murværk (hvert kort fylder præcis sin egen højde), så der ikke er store huller mellem kortene.
+- **Størrelse med håndtaget i hjørnet:** I redigering trækker du i kortets hjørne: vandret = bredde (1–3 kolonner, på telefon halv/hel), lodret = Lav/Normal/Høj. En lille mærkat viser størrelsen, mens du trækker.
+- **Højde i ⋯-menuen:** Lav (kortet ruller indeni), Normal eller Høj (større grafer).
+- **Halv bredde på telefonen:** To små kort kan stå side om side (fx vejr og ur). Kort er i fuld bredde som standard.
+- **Én forside pr. bruger:** Layout og egne kort følger den, der er logget ind. Nye brugere starter med standardforsiden; René beholder sin forside fra før. Slet og Fortryd rører kun ens egne kort. Nye kort lægges øverst – også for en ny bruger.
+- Ny fil `who.js`. 3 nye tests.
+## Egen AI-server i skyen – uden Terminal (app v179)
+## Hologram: tilbage til det skarpe, mørke look (app v179)
 ## Plantegning fra salgsannoncer + tryk på huset (app v178)
 
 - **Offentlige plantegninger fra salg:** Jarvis henter billederne fra adressens salgsannoncer på Boligsiden (nuværende og tidligere salg), finder plantegningen (markeret i annoncen, ellers fundet af AI'en blandt billederne), aflæser den og tegner huset med de rigtige rum og vægge – skaleret til husets omrids. Sker automatisk i byggesagen i chatten og med knappen "🏷 Plantegning fra salgsannonce" i arkivkortet.
@@ -317,6 +361,23 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Plan (BricsCAD-kommandoer):** Parallel (O), Kopiér (CO), Række (AR 4x600), Drej (RO), Spejl (MI), Del i to (BR), Saml (J) og Forlæng (EX) – i egenskabspanelet og på kommandolinjen.
 - Appen tjekker nu for ny version, hver gang den kommer frem igen.
 
+## Flere og bedre værktøjer (app v163)
+
+- **9 nye beregnere**, der regner eksakt: Beton (m³ og sække), Maling (liter og spande), Gulv og fliser, Træterrasse (brædder, strøer, skruer), Fald (‰, %, mm/m), Varmetab og besparelse ved efterisolering (kWh og kr.), Moms, Timepris og Lån og ydelse. Tag-beregneren er også kommet i menuerne.
+- **Jarvis kan selv bruge dem i chatten**: spørg fx "hvor meget beton til en plade på 6×4 m?" – Jarvis spørger om det, der mangler, og regner aldrig selv.
+- **Alle beregnere**-siden har formularer til de nye beregnere med resultat med det samme og "Gem i Viden".
+- **Mere-menuen** er ryddet op: Byggeri (tegning, bolig, ejendomme, 3D-print, viden), en samlet **Beregnere**-gruppe og en ny **Hjælp og tjek**-gruppe (juridisk hjælp, svindeltjek, firmatjek).
+- **+ i chatten** har fået de nyere funktioner med: Bolig og ejendomme (mine ejendomme, tilføj ejendom, tjek udgifter, hent byggesag), Jura og tjek (slå op i loven, gennemgå aftale, klagebrev, svindeltjek, firmatjek), Lav et dokument, 3D-print og Viden – samt alle nye beregnere.
+
+## Chatten: blødere tekst, renere svar og spørgsmål videre (app v160)
+
+- **Teksten toner blødt frem** ord for ord (som i ChatGPT og Claude) i stedet for at dukke op i hak. Tabeller bygges op én række ad gangen.
+- **Rettet:** Når serveren var hurtig, kunne hele svaret komme på én gang – nu vises det altid i roligt tempo.
+- **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
+- **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
+- **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
+
+
 ## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
 
 - **Plan (som i BricsCAD):** modullinjer 1-2-3 / A-B-C, dør- og vinduesmærker (V1, D1 …), lag-menu med farver, signatur for eksisterende/ny. Tegningsarket har rumstempler (nr., areal, rumhøjde), dør- og vinduesliste og signaturforklaring; nye vægge er røde.
@@ -325,6 +386,15 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Hologram:** snit-plan der skærer huset over (skyder), ydermål og højde, og tilbygningen pulserer i rødt med areal.
 - **Tilbygning:** vælg antal vinduer, bredde på gennembruddet og terrassedør i gavlen. Nyt regeltjek: bebyggelsesprocent, afstand til skel, højdegrænseplan, bygningshøjde, dagslys og byggetilladelse. Genveje til plan, 3D, snit C-C og hologram.
 - Rettet: grundens skel blev tegnet som en sort flade i planen.
+## 5.7 – Jarvis redigerer dokumenter, ser video og forbinder hjemmet (app v130)
+
+- **Redigér dokumenter:** "ret stavefejlene", "skriv det mere formelt", "oversæt til engelsk", "erstat Byg ApS med …" på et vedhæftet dokument → Jarvis ændrer hele teksten (i dele, så den gratis AI's minut-loft holdes; venter selv, hvis AI'en er travl) og giver en **ny Word-fil** (`lite/docwrite.js`, egen .docx-skriver). Svaret viser, hvor mange afsnit der er ændret; flere ændringer laves i den nye version, og spørgsmål bruger den nye version.
+- **Video:** vedhæft en video → 9 stillbilleder fra hele videoen samles i ét billede med tidsstempler, og lyden skrives ud (op til 2 min) → billed-AI'en beskriver hvad der sker hvornår (`lite/media.js`). Alt udtræk sker på enheden.
+- **Hjemmet – alle mærker via Home Assistant** (Jarvis til Mac): `ha_overview` (kameraer, alarm, låse, døre, bevægelse, røg/vand, TV og højttalere, lys, klima …) og `ha_camera` (billede fra et kamera nu, som Jarvis beskriver). TV og højttalere styres med de eksisterende Home Assistant-handlinger.
+- **Sikkerhed:** Jarvis slår aldrig alarmen fra og låser aldrig op – afvises både på serveren og på Mac'en. Kamerabilleder gemmes ikke i samtalen.
+- Rettet: korte spørgsmål som "Hvem er bygherre?" blev regnet som småsnak, så dokumentet ikke kom med.
+- Guides: `docs/SMARTHJEM.md` (opsætning, Denver/Tuya, ONVIF), `docs/META-BRILLER.md` (plan for brillerne).
+- Tests: app 325, Mac 21, nye browsertrin for redigering og video i `docs_ui.py`.
 
 ## 5.6 – Jarvis læser og analyserer dokumenter (app v127)
 
@@ -616,6 +686,16 @@ Ikke med endnu: læring på tværs af brugere (læringen gemmes pr. konto), og d
 - **Levende forhåndsvisning:** Kortet vises med rigtige data, mens du sætter det op, både når du opretter og redigerer. Titlen følger stedet ("Vejr · Aarhus").
 - **Forslag til dig** øverst i galleriet ud fra dine data (fakturaer, vagter, opgaver, agenter, mail). Kort du allerede har, foreslås ikke igen.
 - Kalender til datoer, valg som knapper i stedet for afkrydsningsfelter, og galleriets søgning skjules mens du sætter et kort op. 3 nye tests.
+## 6.0 – JARVIS Intelligence Engine (app v129, server-migration 0014)
+
+- **Intelligence Center** (Mere → Web & kode): én søgning på tværs af web, Wikipedia/Wikidata, arkiver (Wayback, Internet Archive, Common Crawl), forskning (OpenAlex, Crossref, Semantic Scholar, arXiv, PubMed, Europe PMC, DOAJ, CORE, Zenodo), OSINT (GDELT, NVD, CISA, MITRE ATT&CK, OpenStreetMap, CVR, data.gov, data.europa.eu, RSS), GitHub og – kun når du vælger det – Ahmias indeks over onion-tjenester.
+- **Jarvis vælger selv kilderne** ud fra spørgsmålet, søger parallelt, fjerner dubletter og viser live, hvilke kilder der svarer.
+- **Fire dybder** (hurtig, standard, dyb, avanceret) med lofter for tid, kilder og kald. Dyb deler spørgsmålet op; avanceret følger også artiklernes referencer.
+- **Kildekontrol:** hver kilde får URL, udgivelses- og hentedato, kategori, status (primær, bekræftet, enkelt, ubekræftet) og tillid. Rapporten adskiller fakta, antagelser og spekulation, og hver påstand tjekkes mod kilderne.
+- **Vidensbase og vidensgraf:** rapporter og kilder gemmes (dubletter opdateres), kan søges i senere og eksporteres (Markdown/JSON). Grafen skelner bekræftede relationer fra udledte. Du bestemmer opbevaringstiden.
+- **GitHub-analyse:** opbygning, afhængigheder, licens og forslag til brug i Jarvis – uden at køre kode.
+- **Chatten:** "undersøg …" bruger værktøjet `intel_research`.
+- Se [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md). Tests: 13 nye server-tests, 3 nye API-tests (Postgres), 5 nye app-tests.
 
 ## Chatten løber ikke tør så hurtigt (app v126)
 
@@ -1053,6 +1133,32 @@ Fundet ved at læse, hvad der skete med Renés egne opgaver på serveren, og ret
   - Indsæt en boligannonce, så udfylder Jarvis felterne. Indsæt en liste over solgte boliger, så beregnes naboernes kr/m².
   - Købscase (køb → tilbygning/renovering → salg): tinglysning 2026, lån, renter, ejerudgifter, salgsomkostninger, fortjeneste, afkast, break-even, følsomhed, om tilbygningen betaler sig, og en note om skat.
 - Boliga og Boligsiden blokerer automatisk adgang, så Jarvis henter ikke derfra. Du får i stedet links til solgte og til salg i postnummeret.
+## 3.9 – Billeder: AI-generering og redigering (5. december 2026, app v68)
+
+- **Realistiske AI-billeder** (nyt endpoint `api/image.js` på Vercel, via Vercel AI Gateway – ingen ny nøgle, bruger
+  projektets OIDC eller `AI_GATEWAY_API_KEY`). Niveauer: *Hurtig* (FLUX 3.1), *Foto* (GPT Image 2.6 Sunburst, nr. 1 på
+  Artificial Analysis' billedliste), *Bedst* (samme i høj kvalitet), *Nano Banana 2* og *Nano Banana Pro* (Google).
+  Hvert niveau har reservemodeller. Klienten kan ikke vælge frie modelnavne.
+- **Prompt-forbedring:** dansk beskrivelse → detaljeret engelsk fotobeskrivelse (kamera, objektiv, lys, materialer)
+  via Groq, før billedet laves. Kan slås fra.
+- **Redigér med AI** som Nano Banana: "gør himlen til solnedgang", "fjern bilen" – det aktuelle billede sendes med, og
+  resultatet kan justeres videre lokalt. "Forrige version" fortryder en AI-ændring.
+- Sikkerhed og pris: kun Jarvis' egne adresser, 15 billeder/time og 60/døgn pr. IP, tydelig besked når kreditten er brugt.
+
+- **Ny side: Billeder** (Værktøjer → Web & kode, eller sig "billeder"). Redigér fotos på telefonen – offline, intet uploades:
+  beskær til 1:1, 4:5, 16:9, 9:16, 3:2 og A4, drej/spejl, auto-forbedring (niveauer + gamma), eksponering, lys, kontrast,
+  mætning, varme, skarphed, slør, vignet, filtre (levende, film, sort-hvid, sepia), tekst/vandmærke (hvid, sort, Success
+  Cleaning-guld), fortryd/gentag og "hold for før".
+- **Ret med ord:** "lysere, kvadratisk og under 300 kb" forstås øjeblikkeligt uden AI. Det den ikke forstår, sendes til
+  AI'en, som kun må vælge indstillinger (aldrig kode). Ønsker der kræver generativ AI, henvises til ComfyUI på Mac'en.
+- **Gem til en bestemt filstørrelse:** JPEG/WebP/PNG, maks bredde (4K, 1920, 1080 …) og maks KB – kvaliteten findes med
+  binær søgning, og billedet skaleres kun ned, hvis det er nødvendigt. Del direkte fra telefonen.
+- **Hurtig:** forhåndsvisningen regnes på en 1080 px-kopi (≈10–20 ms); det fulde billede behandles først ved gem.
+- **Chat:** "Redigér" på et vedhæftet billede åbner det i Billeder.
+- **ComfyUI på Mac'en:** indstillinger efter model (SD 1.5, SDXL, SDXL Turbo/Lightning, SD3, Flux – fx cfg 1 og 4 trin på
+  Flux Schnell), format i modellens egen opløsning, negativ prompt, seed, **redigér seneste billede med ord** (img2img med
+  styrke), **opskalering 2–4×** (med opskaleringsmodel hvis du har en, ellers Lanczos) og tydelige fejl fra ComfyUI.
+  Kun billeder i billedmappen kan bruges som kilde.
 
 ## 3.8 – Som de store AI-assistenter
 

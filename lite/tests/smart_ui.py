@@ -111,7 +111,7 @@ async def run(browser, name, viewport, mobile):
     await done(1)
     assert state["search"], "Jarvis søgte ikke selv"
     assert "Totalkredit" in state["prompts"][-1], "kilderne blev ikke sendt med"
-    assert "totalkredit" in (await page.inner_text("#chat .msg.bot:last-of-type")).lower(), "kilden vises ikke"
+    assert "totalkredit" in (await page.text_content("#chat .msg.bot:last-of-type")).lower(), "kilden vises ikke"   # kilderne ligger i en sammenfoldet boks (chat-polish)
     n_search = len(state["search"])
     state["replies"] = ["Gerne.\n\nForslag: A | B"]
     await send("Forklar hvad en spær er")
