@@ -1,5 +1,11 @@
 # Changelog
 
+## Samtalelisten som i Claude (app v200)
+
+- **Bjælken med titel og "ny samtale" i toppen af chatten er væk** – chatten har nu hele skærmen.
+- **Samtalelisten (☰) er lavet om:** "Ny samtale" øverst (og en knap til midlertidig chat), søgning i både titler og indhold, **Fastgjort** øverst, **Projekter** med antal samtaler og "+" for en ny samtale direkte i projektet, og **seneste samtaler** grupperet efter I dag, I går, Seneste 7 dage, Seneste 30 dage og måned – med tidspunkt under hver.
+- **⋯ ved hver samtale:** fastgør, omdøb, flyt til projekt og slet.
+
 ## Hold inde virker overalt på kortet – og det mærkes (app v198)
 
 - **Hold inde overalt:** Før virkede "hold inde" kun på kortets kant og tomme steder. På telefonen består kortene mest af knapper og rækker, og der skete intet. Nu kan du holde hvor som helst på kortet. Kun tekstfelter er undtaget. Knappen under fingeren trykkes ikke, når du holder.
