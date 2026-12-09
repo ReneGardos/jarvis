@@ -1,7 +1,8 @@
 // 4.4: resten af Jarvis' funktioner i chatten – opgaver, hukommelse, svar på beskeder, møder, genveje, kode, udseende,
 // GitHub-spejder, backup, agent-virksomheden, godkendelser, rutiner, regninger, e-Boks og SMS.
 // Samme mønster som chat-actions.js: læsning sker automatisk, alt der ændrer eller sender noget kræver et tryk på Udfør.
-import { download, esc, exportAll, save, state } from "./core.js";
+import { download, esc, exportAll, save, state, toast } from "./core.js";
+import { chatCommand, devicesCtx, friendlyError, pickHub, resultText } from "./enheder.js";
 import { md } from "./md.js";
 import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
@@ -53,10 +54,13 @@ export const MORE_ACTIONS = {
   connect_read: { label: "Hent fra forbindelse", auto: true, server: true },
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
+  phone_call: { label: "Ring op", auto: false, server: true },
+  devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
+  device_do: { label: "Styr enhed", auto: false, server: true },
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger" };
+  company: "Agent-HQ", bills: "Regninger", enheder: "Enheder" };
 
 export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
 Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
@@ -75,10 +79,13 @@ Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at s
 Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
+Opkald: {"tool":"phone_call","nummer":"+45… eller 8 cifre","opgave":"præcis hvad Jarvis skal opnå i opkaldet, med alle navne, tider og antal brugeren har givet"} – Jarvis ringer selv op via Bland (dansk, brugerens valgte opkaldsstemme). Brugeren godkender først. Find nummeret i kontakter/web, hvis det ikke er oplyst – gæt aldrig.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
-Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.`;
+Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.
+Enheder derhjemme (TV, radio, højttalere, Chromecast, Sonos, Apple TV … på brugerens hjemmenetværk – virker også når brugeren ikke er hjemme): {"tool":"devices_find"} (find og vis enhederne – kører straks; brug den først, hvis du ikke kender enhedens navn) · {"tool":"device_do","enhed":"enhedens navn, fx Stue-TV","goer":"tænd|sluk|afspil|pause|stop|næste|forrige|lydstyrke|skru op|skru ned|lydløs|lyd til|status|radio|stream|del skærm|knap","vaerdi":"lydstyrke 0-100 · radiokanalens navn (fx P3) · https-adresse der skal vises · knap: home|back|up|down|left|right|ok"} – ovne og andre hvidevarer har ingen åben styring: de styres gennem Home Assistant (ha_service), og Jarvis tænder aldrig varme uden brugerens tryk`;
 
 export const MORE_GROUPS = [
+  [/devices_find|device_do/, "enheder"],
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
   [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
@@ -86,9 +93,10 @@ export const MORE_GROUPS = [
   [/doc_create|doc_list/, "dok"], [/improve_method|lesson_save/, "laering"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
   [/hub_inbox|hub_agenda/, "hub"],
-  [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"],
+  [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"], [/phone_call/, "telefon"],
 ];
 export const MORE_WORDS = {
+  telefon: /\bring\w*|opkald|telefon|bestil bord|ringe op|ring op/i,
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
   svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
   moede: /møde|referat|udskrift|handlingspunkt/i,
@@ -101,6 +109,7 @@ export const MORE_WORDS = {
   dok: /guide|vejledning|manual|tjekliste|opskrift|\bbog\b|e-?bog|kapitl|salgsopstilling|annonce|oplæg|præsentation|pitch|tilbud|rapport|analyse|notat|dokument|pdf|print|udskriv|brochure|folder|mappe/i,
   laering: /bedre måde|ny måde|nye måder|smartere|hurtigere måde|nemmere måde|optimer|effektivis|forbedr|i stedet for|det virkede|virkede ikke|gik (godt|skidt|galt)|fremover|næste gang|lær af|feedback|erfaring/i,
   sms: /sms|imessage|beskeder|tekstbesked/i,
+  enheder: /(?<![\p{L}\p{N}])(tv(?![\p{L}])|fjernsyn|radio|højttaler|soundbar|chromecast|google ?tv|apple ?tv|airplay|sonos|enhed(en|er|erne)?(?![\p{L}])|hjemmenetværk|netværket|stream|cast(?![\p{L}])|skærmdel|del (min )?skærm|lydstyrke|skru (op|ned)|radiokanal|ovn(en)?(?![\p{L}])|hvidevare|opvaskemaskine|vaskemaskine)/iu,
   hub: /mail|indbakke|ulæst|besked|svar|kalender|aftale|møde|i dag|i morgen|denne uge|program|travl|ledig|dag(en)? ser ud|overblik/i,
   mac: /\bmac\b|mac'en|computer|terminal|browser|hjemmeside|log (ind|på)|udfyld|formular|klik|e-?boks|digital post|mit\.dk|skærm|fuldautomatisk|for mig på/i,
   forbind: /gmail|google|kalender|aftale|møde|ledig tid|drive|dokument|regneark|bank|saldo|konto|poster|brugt|forbrug|penge|indtægt|udgift|kontakt|notion|github|linear|forbindelse|mcp/i,
@@ -146,9 +155,12 @@ export function describeMore(a) {
     case "company_check": return String(a.navn || a.cvr || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
+    case "phone_call": return `${a.nummer || a.to || ""}: ${String(a.opgave || a.task || "").slice(0, 70)}`;
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
     case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
+    case "devices_find": return "på hjemmenetværket";
+    case "device_do": return [a.enhed, a.goer, a.vaerdi].filter((x) => x != null && x !== "").join(" · ").slice(0, 120);
     case "connect_read": case "connect_do": return `${a.forbindelse || ""} · ${a.vaerktoej || ""}${a.args && Object.keys(a.args).length ? " " + JSON.stringify(a.args).slice(0, 80) : ""}`;
     default: return "";
   }
@@ -176,6 +188,15 @@ async function onMac(deps, action, args) {
 }
 
 /** Start en lang opgave på Mac'en uden at vente (autopiloten kan tage minutter). */
+/** Hjemmebasen: computeren derhjemme, der finder og styrer enhederne på netværket (en Mac eller en lille boks). */
+async function onHub(deps, action, args) {
+  const d = pickHub(await deps.api.devices.list());
+  if (!d) throw new Error("Der er ingen hjemmebase endnu. Åbn Mere → Enheder og tryk “Tilføj hjemmebase” – det er én kommando på en computer derhjemme.");
+  if (!d.online) throw new Error(`${d.name} er offline – computeren derhjemme skal være tændt og på nettet`);
+  const r = await deps.api.devices.run(d.id, action, args);
+  if (r.status !== "done") throw new Error(friendlyError(r.error || r.status));
+  return r.result || {};
+}
 async function onMacStart(deps, action, args) {
   const devs = (await deps.api.devices.list()).filter((d) => d.status === "active");
   const d = devs.find((x) => x.online) || devs[0];
@@ -365,6 +386,20 @@ export async function runMore(a, deps) {
       b.status = "betalt"; b.paidAt = Date.now(); save("bills");
       return { ok: true, text: `${b.kreditor} (${kr(b.beloeb)}) er markeret som betalt` };
     }
+    case "devices_find": {
+      const r = await onHub(deps, "net_scan", {});
+      state.settings.homeDevices = (r.devices || []).slice(0, 60); save("settings");
+      return { ok: true, text: r.text || `${(r.devices || []).length} enheder fundet`, openPage: "enheder" };
+    }
+    case "device_do": {
+      const c = chatCommand(a);
+      if (c.error) return { ok: false, text: c.error };
+      if (c.action === "net_mirror") {
+        const d = await onMacStart(deps, c.action, c.args);
+        return { ok: true, text: `${d.name} deler nu sin skærm til ${c.args.device}. Det tager et øjeblik – resultatet står under Computer.`, openPage: "computer" };
+      }
+      return { ok: true, text: resultText(c.action, c.args, await onHub(deps, c.action, c.args)) };
+    }
     case "mac_do": {
       const opgave = String(a.opgave || a.task || "").trim();
       if (opgave.length < 4) return { ok: false, text: "Hvad skal Mac'en gøre?" };
@@ -443,6 +478,25 @@ export async function runMore(a, deps) {
       const J = await import("./jura-run.js");
       return J.runLegal(a, deps);
     }
+    case "phone_call": {
+      const to = String(a.nummer || a.to || "").trim(), task = String(a.opgave || a.task || "").trim();
+      if (!to || !task) return { ok: false, text: "Mangler nummer eller hvad opkaldet går ud på" };
+      const Ph = await import("./phone.js");
+      const owner = String(state.settings.profile?.navn || "").trim();
+      let p;
+      try { p = (await Ph.previewCall(to, task, owner)).preview; } catch (e) { return { ok: false, text: e.message || "Kunne ikke forberede opkaldet" }; }
+      if (!deps.confirm(Ph.confirmText(p, task))) return { ok: false, text: "Ikke ringet op" };
+      let r;
+      try { r = await Ph.placeCall(to, task, owner); } catch (e) { return { ok: false, text: e.message || "Opkaldet kunne ikke startes" }; }
+      Ph.watchCall(r.call_id, (v) => {
+        const line = v.error ? `Opkaldet til ${p.to} gik ikke igennem: ${v.error}` : `Opkaldet til ${p.to} er slut${v.minutes ? ` (${v.minutes} min)` : ""}. ${v.summary || ""}`.trim();
+        (state.settings.callLog ||= []).unshift({ at: Date.now(), to: p.to, task: task.slice(0, 200), summary: v.summary || "", error: v.error || "", transcript: (v.transcript || "").slice(0, 3000) });
+        state.settings.callLog.length = Math.min(state.settings.callLog.length, 20); save("settings");
+        toast(line, 9000);
+        try { if (Notification?.permission === "granted") new Notification("Jarvis", { body: line.slice(0, 180) }); } catch {}
+      });
+      return { ok: true, text: `Ringer nu til ${p.to}. Jeg siger til, når opkaldet er slut, og fortæller hvordan det gik.` };
+    }
     case "sms_send": {
       const to = String(a.to || "").trim(), text = String(a.text || "").trim();
       if (!to || !text) return { ok: false, text: "Mangler modtager eller tekst" };
@@ -460,3 +514,6 @@ export function connectCtx(list = []) {
     `${c.name}: ${c.tools.slice(0, 25).map((t) => `${t.name}(${Object.entries(t.args || {}).map(([k, v]) => (String(v).startsWith("*") ? k + "*" : k)).join(",")})${t.read ? "" : "!"}`).join(", ")}`);
   return lines.length ? `Forbundne tjenester (* = påkrævet argument, ! = ændrer noget → connect_do):\n${lines.join("\n")}` : "Ingen tjenester er forbundet endnu – sig at brugeren kan forbinde dem under Kom i gang → Forbindelser.";
 }
+
+/** Kendte enheder derhjemme som en linje til chatten (så modellen bruger de rigtige navne). */
+export const homeDevicesCtx = (list = []) => devicesCtx(list);

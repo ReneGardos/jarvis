@@ -6,10 +6,13 @@
 //   GET  /v1/info                → modeller og version    (nøgle)
 //   GET  /v1/models              → Ollamas modelliste     (nøgle)
 //   POST /v1/chat/completions    → OpenAI-format, stream  (nøgle)
+//   GET  /v1/voice/info          → kører stemmen? + stemmer (nøgle)          ┐ VoiceStudio (naturlig stemme og
+//   POST /v1/voice/speech        → tekst → MP3              (nøgle)          │ stemmekloning), når serveren er
+//   POST /v1/voice/clone         → lydklip → ny stemme      (nøgle)          ┘ startet med --voice
 import http from "node:http";
 import { timingSafeEqual, createHash } from "node:crypto";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 const DEFAULT_ORIGINS = ["https://renegardos.github.io", "capacitor://localhost", "ionic://localhost", "http://localhost", "https://localhost"];
 
 export function config(env = process.env) {
@@ -22,6 +25,8 @@ export function config(env = process.env) {
     model: env.JARVIS_MODEL || "",
     vision: env.JARVIS_VISION_MODEL || "",
     maxBody: Number(env.MAX_BODY_MB || 25) * 1024 * 1024,
+    voice: String(env.VOICE_URL || "").replace(/\/+$/, ""),      // fx http://voice:3900 (tom = ingen stemme)
+    voiceKey: String(env.VOICE_KEY || env.JARVIS_AI_KEY || ""),
     perMinute: Number(env.RATE_PER_MIN || 120),
   };
 }
@@ -59,6 +64,20 @@ export function prepare(body, cfg) {
   return { body: b, images };
 }
 
+/**
+ * Stemme: kun de felter VoiceStudio skal bruge, og dansk som standard. Lange tekster afvises (appen sender én
+ * sætning ad gangen, så første lyd kommer hurtigt). Ren funktion.
+ */
+export function voiceRequest(body) {
+  const input = String(body?.input ?? body?.text ?? "").replace(/\s+/g, " ").trim();
+  if (!input) return { error: "Ingen tekst" };
+  if (input.length > 1500) return { error: "Teksten er for lang (højst 1500 tegn ad gangen)" };
+  const voice = String(body?.voice || "default").slice(0, 80);
+  const speed = Math.max(0.7, Math.min(1.3, Number(body?.speed) || 1));
+  const lang = /^[a-z]{2}(-[A-Z]{2})?$/.test(String(body?.language || "")) ? body.language : "da";
+  return { body: { model: String(body?.model || "omnivoice").slice(0, 40), input, voice, speed, language: lang, response_format: "mp3" } };
+}
+
 // Enkel hastighedsgrænse pr. IP (beskytter mod at en lækket nøgle bruges til at overbelaste maskinen)
 const hits = new Map();
 export function rateOk(ip, perMinute, now = Date.now()) {
@@ -74,11 +93,12 @@ function send(res, status, obj, headers = {}) {
   res.end(JSON.stringify(obj));
 }
 
-async function readBody(req, max) {
+async function readRaw(req, max) {
   const chunks = []; let n = 0;
   for await (const c of req) { n += c.length; if (n > max) throw Object.assign(new Error("for stor"), { status: 413 }); chunks.push(c); }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
+async function readBody(req, max) { return (await readRaw(req, max)).toString("utf8"); }
 
 export function createServer(cfg = config(), fetchFn = fetch) {
   return http.createServer(async (req, res) => {
@@ -122,6 +142,44 @@ export function createServer(cfg = config(), fetchFn = fetch) {
         if (!up.body) return res.end();
         try { for await (const chunk of up.body) res.write(chunk); } catch {}
         return res.end();
+      }
+      if (url.pathname.startsWith("/v1/voice/")) {
+        if (!cfg.voice) return send(res, 503, { error: "Stemmen er ikke slået til på serveren (installér med --voice)", code: "no_voice" }, cors);
+        const vh = { Authorization: `Bearer ${cfg.voiceKey}` };
+        if (req.method === "GET" && url.pathname === "/v1/voice/info") {
+          try {
+            const r = await fetchFn(cfg.voice + "/v1/audio/voices", { headers: vh });
+            const j = await r.json().catch(() => ({}));
+            const list = (Array.isArray(j) ? j : j.voices || j.data || []).map((v) => ({ id: v.voice_id || v.id, name: v.name || "" })).filter((v) => v.id);
+            return send(res, 200, { ok: r.ok, voices: list }, cors);
+          } catch { return send(res, 200, { ok: false, voices: [], error: "Stemmen starter stadig op (første gang hentes ca. 2,4 GB)" }, cors); }
+        }
+        if (req.method === "POST" && url.pathname === "/v1/voice/speech") {
+          let body; try { body = JSON.parse(await readBody(req, 64 * 1024)); } catch { return send(res, 400, { error: "Ugyldig JSON" }, cors); }
+          const v = voiceRequest(body);
+          if (v.error) return send(res, 400, { error: v.error }, cors);
+          const ctrl = new AbortController();
+          res.on("close", () => { if (!res.writableFinished) ctrl.abort(); });
+          let up;
+          try { up = await fetchFn(cfg.voice + "/v1/audio/speech", { method: "POST", headers: { ...vh, "Content-Type": "application/json" }, body: JSON.stringify(v.body), signal: ctrl.signal }); }
+          catch { return send(res, 502, { error: "Stemmen svarer ikke" }, cors); }
+          if (!up.ok) { const t = await up.text().catch(() => ""); return send(res, 502, { error: "Stemmen svarede med en fejl", status: up.status, detail: t.slice(0, 300) }, cors); }
+          res.writeHead(200, { "Content-Type": up.headers.get("content-type") || "audio/mpeg", "Cache-Control": "no-store", "X-Accel-Buffering": "no", ...cors });
+          if (!up.body) return res.end();
+          try { for await (const chunk of up.body) res.write(chunk); } catch {}
+          return res.end();
+        }
+        if (req.method === "POST" && url.pathname === "/v1/voice/clone") {
+          const ct = String(req.headers["content-type"] || "");
+          if (!/^multipart\/form-data;\s*boundary=/i.test(ct)) return send(res, 400, { error: "Send lydklippet som multipart/form-data" }, cors);
+          let raw; try { raw = await readRaw(req, 12 * 1024 * 1024); } catch (e) { return send(res, e.status || 400, { error: "Lydklippet er for stort (højst 12 MB)" }, cors); }
+          try {
+            const r = await fetchFn(cfg.voice + "/v1/voices/add", { method: "POST", headers: { ...vh, "Content-Type": ct }, body: raw });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) return send(res, 502, { error: "Stemmen kunne ikke laves", status: r.status, detail: JSON.stringify(j).slice(0, 300) }, cors);
+            return send(res, 200, { voice_id: j.voice_id }, cors);
+          } catch { return send(res, 502, { error: "Stemmen svarer ikke" }, cors); }
+        }
       }
       return send(res, 404, { error: "Ukendt adresse" }, cors);
     } catch (e) {

@@ -567,6 +567,35 @@ def eboks_fetch(a, ctx):
     return {"letters_text": res["result"], "steps": res["steps"], "image": res.get("image")}
 
 
+# ------------------------------------------------------------------ enheder på netværket (TV, radio, højttalere … se net.py)
+def _net(fn):
+    def run(a, ctx):
+        from jarvis_mac import net
+        try:
+            return getattr(net, fn)(a, ctx)
+        except net.NetError as e:
+            raise ActionError(str(e)) from None
+    return run
+
+
+def net_mirror(a, ctx):
+    """Del Mac'ens skærm til et TV/en AirPlay-enhed (macOS' Skærmdublering, klikket af autopiloten)."""
+    import platform
+
+    from jarvis_mac import autopilot as ap
+    from jarvis_mac import net
+    if platform.system() != "Darwin":
+        raise ActionError("Skærmdeling kræver, at hjemmebasen er en Mac")
+    try:
+        d, _ = net._known(a)
+    except net.NetError as e:
+        raise ActionError(str(e)) from None
+    if "airplay" not in d.get("protocols", []):
+        raise ActionError(f"{d['name']} tager ikke imod AirPlay. Skærmdeling fra Mac'en kræver et Apple TV eller et TV med AirPlay")
+    res = ap.run(net.mirror_goal(d["name"]), ctx, _ask(ctx), lambda t: _tell(ctx, t), max_steps=12)
+    return {"result": res["result"], "steps": res["steps"], "log": res.get("log", []), "device": d["name"]}
+
+
 HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "look": look, "frontmost": frontmost, "list_apps": list_apps, "battery": battery, "notify": notify, "say": say,
     "open_url": open_url, "open_app": open_app, "volume": volume, "media": media, "clipboard_read": clipboard_read,
@@ -575,6 +604,7 @@ HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "ha_states": ha_states, "ha_service": ha_service, "browser_task": browser_task,
     "sms_read": sms_read, "sms_send": sms_send, "eboks_list": eboks_list, "speak_audio": speak_audio,
     "click": click, "scroll": scroll, "computer_task": computer_task, "eboks_fetch": eboks_fetch,
+    "net_scan": _net("act_scan"), "net_control": _net("act_control"), "net_play": _net("act_play"), "net_mirror": net_mirror,
 }
 
 

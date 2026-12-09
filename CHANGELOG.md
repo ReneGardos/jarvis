@@ -1,12 +1,22 @@
 # Changelog
 
-## Ny indstillingsside og samlede konti for Google, Microsoft og GitHub (app v201)
+## Ny indstillingsside og samlede konti for Google, Microsoft og GitHub (app v203)
 
 - **Indstillinger er nu en oversigt** med 7 emner (Konti, Om dig, AI-hjerne, Stemme, Udseende, Data og backup, Avanceret). Hvert emne har en kort status og en søgning øverst. På telefonen åbnes ét emne ad gangen med en "tilbage"-knap; på computeren står listen til venstre og emnet til højre.
 - **Konti:** ét kort pr. tjeneste (Google, Microsoft, GitHub) med tydelig status – forbundet, klar til login, skal slås til eller fejl. Opsætningsvejledningen ligger i selve kortet.
 - **GitHub samlet ét sted:** login og "Jarvis' egen kode" (Udvikling) står i samme kort, ikke længere som to rækker.
 - Vejledningerne siger nu, at Google viser "ikke bekræftet app" første gang (tryk Avanceret → Gå til Jarvis), og at Microsoft siden 2024 kræver en arbejdskonto eller en gratis Azure-konto for at oprette appen.
 - Lokale AI-modeller hentes først, når man åbner dem (sparer data i server-tilstand). Backup husker, hvornår den sidst blev taget. Privatlivsteksten passer nu til server-tilstand; den forældede boks "Hvad kan den lokale app" er fjernet.
+## Enheder: Jarvis finder og styrer TV, radio og højttalere derhjemme (app v201, Jarvis til Mac 1.3.0)
+
+- **Ny side: Mere → Enheder.** Jarvis søger selv på dit hjemmenetværk og viser, hvad der er: TV, streamingbokse, radioer, højttalere, hvidevarer, printere m.m. – uanset mærke. Det, der kan styres, får knapper: tænd, sluk, afspil, pause, lyd op/ned, lydløs.
+- **Afspil og stream:** skriv en radiokanal (fx "P3") eller en adresse, så afspilles den på TV'et eller højttaleren (Chromecast/Google TV, DLNA-enheder som Sonos og de fleste TV og netradioer).
+- **Samsung- og LG-TV** styres med TV'ets egen netværks-fjernbetjening. Første gang spørger TV'et, om Jarvis må – det er dig, der trykker Tillad.
+- **Del skærm:** Mac'ens skærm kan deles til Apple TV og TV med AirPlay.
+- **Også når du er ude:** en computer derhjemme er *hjemmebase* og taler med enhederne; appen når den over nettet. Hjemmebasen kan være din Mac eller en lille boks, der altid er tændt (Raspberry Pi/Linux) – én kommando under "Tilføj hjemmebase".
+- **I chatten:** "sluk tv'et", "skru ned i køkkenet", "sæt P3 på i stuen", "hvilke enheder er der derhjemme?". Du trykker stadig Udfør, før noget ændres.
+- **Ærligt om grænserne:** ovne og andre hvidevarer har ingen åben styring på netværket – de bliver fundet og vist, men styres gennem Home Assistant med producentens konto. Jarvis taler kun med enheder på dit eget netværk og gætter aldrig koder.
+
 ## Samtalelisten som i Claude (app v200)
 
 - **Bjælken med titel og "ny samtale" i toppen af chatten er væk** – chatten har nu hele skærmen.

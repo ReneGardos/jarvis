@@ -11,13 +11,13 @@ import { invoicePdf, toBase64 } from "./pdf.js";
 import { LIB, WIDGET_SPEC_HELP, cleanCfg } from "./widget-lib.js";
 import { dashOwner } from "./who.js";
 import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
-import { connectCtx, describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
+import { connectCtx, homeDevicesCtx, describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
 
 export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
 /** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
-export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "mac_do", "company_hire", "agent_task",
-  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_read", "mac"]);
+export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "phone_call", "mac_do", "company_hire", "agent_task",
+  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_read", "mac", "devices_find", "device_do"]);
 const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
@@ -210,6 +210,9 @@ export function controlHelpFor(text = "", recent = []) {
   // Nævner brugeren en af sine forbundne tjenester ved navn ("Notion", "Bank – Lunar"), får AI'en værktøjerne med.
   const conns = state.settings?.connectTools || [];
   if (conns.some((c) => c.name && hay.toLowerCase().includes(String(c.name).toLowerCase().split(/[ –-]/)[0]))) want.add("forbind");
+  // Nævner brugeren en af sine enheder derhjemme ved navn ("Stue-TV", "Køkken"), får AI'en enheds-værktøjerne med.
+  const home = state.settings?.homeDevices || [];
+  if (home.some((d) => d.name && d.name.length > 2 && hay.toLowerCase().includes(String(d.name).toLowerCase()))) want.add("enheder");
   const lines = _helpLines.filter((ln) => want.has(_lineGroup(ln)));
   const skipped = Object.keys(GROUP_WORDS).filter((g) => !want.has(g));
   const firms = state.business?.companies || [];
@@ -217,7 +220,7 @@ export function controlHelpFor(text = "", recent = []) {
     const act = firms.find((c) => c.id === state.settings?.activeFirm) || firms.find((c) => c.id === "main") || firms[0];
     lines.push(`Brugerens firmaer: ${firms.map((c) => c.navn + (c === act ? " (aktivt)" : "")).join(", ")}. Firma-handlinger lægges i det aktive firma – nævner brugeren et andet firma, så brug firma_skift først.`);
   }
-  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? bizCtx() : "", want.has("ejendom") ? estatesCtx() : "", want.has("forbind") ? connectCtx(conns) : ""].filter(Boolean).join("\n");
+  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? bizCtx() : "", want.has("ejendom") ? estatesCtx() : "", want.has("forbind") ? connectCtx(conns) : "", want.has("enheder") ? homeDevicesCtx(home) : ""].filter(Boolean).join("\n");
   return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 

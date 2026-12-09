@@ -6,6 +6,8 @@
 #   ./install.sh --tunnel             gratis Cloudflare-adresse (skifter ved genstart – godt til at prøve)
 #   ./install.sh --domain ai.firma.dk lejet server med eget domæne (DNS peger på serveren, port 80+443 åbne)
 #   ./install.sh --model gemma4:26b   vælg model selv (ellers efter maskinens hukommelse)
+#   ./install.sh --voice              også naturlig stemme + kloning af din egen stemme (VoiceStudio, ca. 2,4 GB)
+#   ./install.sh --no-voice           uden stemme (standard: med, hvis maskinen har mindst 16 GB eller et grafikkort)
 #   ./install.sh --show               vis forbindelseskoden igen
 #   ./install.sh --stop               stop serveren
 #   ./install.sh --dry-run            vis kun hvad der ville ske
@@ -15,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-MODE=""; MODEL=""; VISION=""; DOMAIN=""; DRY=0; ACTION="install"
+MODE=""; MODEL=""; VISION=""; DOMAIN=""; DRY=0; ACTION="install"; VOICE="${JARVIS_VOICE:-auto}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --tailscale) MODE="tailscale" ;;
@@ -24,6 +26,8 @@ while [ $# -gt 0 ]; do
     --model) MODEL="${2:-}"; shift ;;
     --vision) VISION="${2:-}"; shift ;;
     --no-vision) VISION="-" ;;
+    --voice) VOICE=1 ;;
+    --no-voice) VOICE=0 ;;
     --show) ACTION="show" ;;
     --stop) ACTION="stop" ;;
     --dry-run) DRY=1 ;;
@@ -93,7 +97,7 @@ show_code() {
 if [ -n "${JARVIS_PICK_ONLY:-}" ]; then pick_model; exit 0; fi   # til tests
 if [ "$ACTION" = "show" ]; then show_code; exit 0; fi
 if [ "$ACTION" = "stop" ]; then
-  has_docker && compose --profile gate --profile ollama --profile tunnel --profile domain down || true
+  has_docker && compose --profile gate --profile ollama --profile tunnel --profile domain --profile voice down || true
   command -v tailscale >/dev/null 2>&1 && tailscale funnel --https=443 off >/dev/null 2>&1 || true
   say "Jarvis AI-server er stoppet."; exit 0
 fi
@@ -108,6 +112,12 @@ if [ -z "$MODE" ]; then
 fi
 [ "$MODE" = "domain" ] && [ -z "$DOMAIN" ] && die "--domain kræver et navn, fx --domain ai.mitfirma.dk"
 info "Adgang udefra: $MODE${DOMAIN:+ ($DOMAIN)}"
+# Stemme (VoiceStudio): kører i Docker på Linux. På Mac bruges VoiceStudio-appen i stedet (Docker kan ikke bruge Apple-chippen).
+if [ "$VOICE" = "auto" ]; then
+  if [ "$OS" != "Darwin" ] && { [ "$(gpu_gb)" -gt 0 ] || [ "$(ram_gb)" -ge 15 ]; }; then VOICE=1; else VOICE=0; fi
+fi
+[ "$OS" = "Darwin" ] && [ "$VOICE" = 1 ] && { info "Stemmen: på Mac – hent VoiceStudio-appen (https://github.com/debpalash/VoiceStudio). Springer over her."; VOICE=0; }
+info "Naturlig stemme (VoiceStudio): $( [ "$VOICE" = 1 ] && echo ja || echo nej )"
 
 if ! has_docker; then
   if [ "$OS" = "Darwin" ]; then die "Docker Desktop mangler eller kører ikke. Hent det på https://www.docker.com/products/docker-desktop/, start det, og kør igen."
@@ -131,6 +141,7 @@ OLLAMA_URL=$OLLAMA_URL
 GATE_PORT=$GATE_PORT
 DOMAIN=$DOMAIN
 PUBLIC_URL=${PUBLIC_URL:-}
+VOICE_URL=$( [ "$VOICE" = 1 ] && echo http://voice:3900 || true )
 EOF
 }
 PUBLIC_URL="$(envget PUBLIC_URL)"
@@ -171,6 +182,7 @@ PROFILES=(--profile gate)
 [ "$OS" = "Darwin" ] || PROFILES+=(--profile ollama)
 [ "$MODE" = "tunnel" ] && PROFILES+=(--profile tunnel)
 [ "$MODE" = "domain" ] && PROFILES+=(--profile domain)
+[ "$VOICE" = 1 ] && PROFILES+=(--profile voice)
 run docker compose --env-file .env "${FILES[@]}" "${PROFILES[@]}" up -d --build
 
 if [ "$DRY" = 0 ]; then
@@ -207,6 +219,19 @@ ANSWER="$(curl -fsS -m 300 "http://127.0.0.1:$GATE_PORT/v1/chat/completions" -H 
   -d '{"model":"auto","messages":[{"role":"user","content":"Svar kun med ordet: klar"}],"max_tokens":20,"stream":false}' 2>/dev/null || true)"
 if printf '%s' "$ANSWER" | grep -qi 'klar'; then info "Modellen svarer ✓"; else info "Modellen svarede ikke som ventet (den kan stadig være ved at starte). Svar: ${ANSWER:0:200}"; fi
 if curl -fsS -m 20 "$PUBLIC_URL/health" >/dev/null 2>&1; then info "Adressen udefra virker ✓ ($PUBLIC_URL)"; else info "Kunne ikke nå $PUBLIC_URL udefra endnu – vent et minut og prøv 'Test forbindelsen' i Jarvis."; fi
+
+if [ "$VOICE" = 1 ]; then
+  say "Starter stemmen (første gang hentes ca. 2,4 GB – op til 15 minutter)…"
+  VOK=0
+  for _ in $(seq 1 90); do
+    curl -fsS -m 10 "http://127.0.0.1:$GATE_PORT/v1/voice/info" -H "Authorization: Bearer $KEY" 2>/dev/null | grep -q '"ok":true' && { VOK=1; break; }
+    sleep 10
+  done
+  if [ "$VOK" = 1 ]; then
+    curl -fsS -m 300 "http://127.0.0.1:$GATE_PORT/v1/voice/speech" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+      -d '{"input":"Hej. Jeg er klar."}' -o /tmp/jarvis-voice-test.mp3 2>/dev/null && info "Stemmen svarer ✓" || info "Stemmen kører, men prøven fejlede – se: docker compose logs voice"
+  else info "Stemmen er ikke klar endnu (den henter stadig). Prøv 'Hør stemmen' i Jarvis om lidt."; fi
+fi
 
 show_code
 say "Færdig. Maskinen skal være tændt (og ikke gå i dvale), når Jarvis skal bruge den."

@@ -44,7 +44,8 @@ def main(argv: list[str] | None = None) -> int:
             cfg["server"] = a.server.rstrip("/")
         name = a.name or cfg.get("name") or socket.gethostname().split(".")[0]
         try:
-            r = Client(cfg["server"]).claim(a.code, name, config.capabilities(cfg), VERSION)
+            plat = {"Darwin": "mac", "Linux": "linux", "Windows": "windows"}.get(platform.system(), "other")
+            r = Client(cfg["server"]).claim(a.code, name, config.here(config.capabilities(cfg)), VERSION, plat)
         except ServerError as e:
             print(f"Parring fejlede: {e}")
             return 1
@@ -55,7 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "run":
         from jarvis_mac.agent import run_forever
         if platform.system() != "Darwin":
-            print("Advarsel: Jarvis til Mac er lavet til macOS – de fleste handlinger virker ikke her.")
+            print("Hjemmebase: denne computer finder og styrer enheder på netværket (og Home Assistant). "
+                  "Skærm, mus og apps kræver en Mac.")
         run_forever(cfg)
         return 0
     if a.cmd == "listen":
@@ -78,12 +80,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "status":
         print(f"Server: {cfg['server']}\nNavn: {cfg.get('name') or '–'}\nParret: {'ja' if cfg.get('token') else 'nej'}")
-        print("Slået til:", ", ".join(config.capabilities(cfg)))
+        print("Slået til:", ", ".join(config.here(config.capabilities(cfg))))
         print("Tilladte mapper:", ", ".join(cfg["folders"]))
         print("Fuld styring:", "ja" if cfg.get("autonomy") == "full" else "nej (Terminal spørger hver gang)")
         if platform.system() == "Darwin":
             from jarvis_mac import autopilot
             print("\n".join(autopilot.permission_text(autopilot.permissions(prompt=False))))
+        try:
+            from jarvis_mac import net
+            st = net.load_store()
+            print(f"Enheder på netværket: {len(st.get('devices', []))} fundet ved seneste søgning  (prøv: jarvis-mac test net_scan)")
+        except Exception:  # noqa: BLE001
+            pass
         if cfg.get("token"):
             try:
                 Client(cfg["server"], cfg["token"]).heartbeat()

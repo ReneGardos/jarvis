@@ -115,8 +115,18 @@ export function echoOfPrompt(text, vocab = "") {
 /**
  * Gør en tekst klar til at blive SAGT: forkortelser, tegn og enheder skrives ud, så stemmen ikke snubler. Ren funktion.
  */
+const MONTHS = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
+const dateWords = (d, m, y) => (+m >= 1 && +m <= 12 && +d >= 1 && +d <= 31 ? `${+d}. ${MONTHS[+m - 1]}${y ? " " + (y.length === 2 ? "20" + y : y) : ""}` : null);
 export function forSpeech(text) {
   return String(text || "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "")            // emojis læses ikke op
+    .replace(/^\s*[-•*]\s+/gm, "").replace(/^\s*(\d{1,2})[.)]\s+(?=\D)/gm, "")          // punkttegn og "1." i lister
+    .replace(/([^.!?:;,\s])[ \t]*\n+\s*/g, "$1. ")                                            // linjeskift = lille pause
+    .replace(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/g, (m, d, mo, y) => dateWords(d, mo, y) || m)        // 7/12 → 7. december
+    .replace(/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/g, (m, d, mo, y) => dateWords(d, mo, y) || m)                    // 07.12.2026
+    .replace(/(\d)\s?kr\.?\s?\/\s?md\.?/gi, "$1 kroner om måneden").replace(/\/\s?md\.?(?=\s|,|\.|$)/gi, " om måneden").replace(/\/\s?t(ime)?\b/gi, " i timen")
+    .replace(/(\d)\s?km\/t\b/gi, "$1 kilometer i timen").replace(/(\d)\s?°C?/g, "$1 grader")
+    .replace(/\b(\d{1,4})\s?[-–]\s?(\d{1,4})\b(?![-–]\d)/g, "$1 til $2")                                          // 8-16 → 8 til 16
     .replace(/\bkl\.\s*(\d{1,2})[.:](\d{2})\b/gi, (_, h, m) => `klokken ${+h}${m === "00" ? "" : " " + m}`)
     .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => `${+h}${m === "00" ? "" : " " + m}`)
     .replace(/\bkl\./gi, "klokken").replace(/\bca\./gi, "cirka").replace(/\bf\.?\s?eks\.?(?=\s|,|$)/gi, "for eksempel").replace(/\bfx\b/gi, "for eksempel")

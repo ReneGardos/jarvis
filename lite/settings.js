@@ -5,7 +5,7 @@ export const SECTIONS = [
   { id: "konti", group: "Dig og dine konti", title: "Konti og forbindelser", icon: "key", words: "google gmail microsoft outlook hotmail github mail icloud bank mac login log ind forbind konto" },
   { id: "mig", group: "Dig og dine konti", title: "Om dig og hukommelse", icon: "user", words: "navn firma profil hukommelse husk viden træn lær" },
   { id: "ai", group: "Jarvis", title: "AI-hjerne", icon: "brain", words: "server lokal model groq egen ai webgpu hjerne tokens" },
-  { id: "stemme", group: "Jarvis", title: "Stemme og tale", icon: "mic", words: "stemme sprog whisper tale oplæsning dansk engelsk" },
+  { id: "stemme", group: "Jarvis", title: "Stemme og tale", icon: "mic", words: "stemme egen stemme sprog whisper tale oplæsning dansk engelsk" },
   { id: "udseende", group: "Jarvis", title: "Udseende", icon: "eye", words: "tema farve bevægelse animation holo guld" },
   { id: "data", group: "System", title: "Data og backup", icon: "lock", words: "backup eksport import slet privatliv installér hjemmeskærm" },
   { id: "avanceret", group: "System", title: "Avanceret", icon: "cpu", words: "selvredigering self-edit cvr virksomhed version opdatering" },
