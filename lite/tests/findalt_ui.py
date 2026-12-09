@@ -79,19 +79,18 @@ async def run(p, name, viewport):
         assert (await page.input_value("#input")) == ASK[t].strip() or (await page.input_value("#input")) == ASK[t], (t, await page.input_value("#input"))
         await page.evaluate("document.querySelector('#input').value = ''")
 
-    # 4) Indstillinger: Forbindelser øverst, genveje og kontakter til selv-søgning/analyse
+    # 4) Indstillinger (oversigt med emner): kontakterne til selv-søgning/analyse ligger under AI-hjerne, genveje under "Andre sider"
     await page.wait_for_timeout(1500)
-    await page.evaluate("import('./app.js').then((m) => m.go('more'))")
-    await page.wait_for_selector("#setJump")
-    assert await page.locator("#setJump [data-go-page=forbindelser]").count() == 1
+    await page.evaluate("history.replaceState(null, '', '#more-ai'); import('./app.js').then((m) => m.go('more'))")
+    await page.wait_for_selector(".set-sec[data-sec=ai]:not([hidden]) #setAutoWeb")
+    assert await page.locator(".set-pages [data-go-page=account]").count() == 1
     assert await page.is_checked("#setAutoWeb") and await page.is_checked("#setAnalysis")
     await page.uncheck("#setAutoWeb")
     assert await page.evaluate("import('./core.js').then(({ state }) => state.settings.autoWeb)") is False
     await page.check("#setAutoWeb")
-    await page.click("#setJump [data-jump=Stemme]")
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"findalt-{name}-indstillinger.png"))
-    await page.click("#setJump [data-go-page=forbindelser]")
+    await page.evaluate("history.replaceState(null, '', location.pathname); import('./app.js').then((m) => m.go('forbindelser'))")
     await page.wait_for_selector("#view .conn-more")
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"findalt-{name}-forbindelser.png"))
