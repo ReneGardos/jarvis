@@ -300,6 +300,9 @@ export const CHAT_FUNCTIONS = [
   { cat: "Agenter og Jarvis", id: "approvals", kind: "send", icon: "check", label: "Venter på dig", sub: "Godkendelser", text: "Hvad venter på min godkendelse?" },
   { cat: "Agenter og Jarvis", id: "widget", kind: "ask", icon: "grid", label: "Kort på forsiden", sub: "Jarvis laver kortet", text: "Læg et kort på forsiden med " },
   { cat: "Agenter og Jarvis", id: "mac", kind: "ask", icon: "cpu", label: "Styr din Mac", sub: "Åbn, skriv, se skærm", text: "På min Mac: " },
+  { cat: "Agenter og Jarvis", id: "devices_find", kind: "send", icon: "search", label: "Find enheder derhjemme", sub: "TV, radio, højttalere på netværket", text: "Find enhederne på mit hjemmenetværk" },
+  { cat: "Agenter og Jarvis", id: "device_do", kind: "ask", icon: "volume", label: "Styr TV og radio", sub: "Tænd, sluk, lyd, afspil – også når du er ude", text: "Styr enhed: " },
+  { cat: "Agenter og Jarvis", id: "enheder", kind: "view", icon: "volume", label: "Enheder", sub: "Alle enheder derhjemme" },
   { cat: "Agenter og Jarvis", id: "self", kind: "ask", icon: "spark", label: "Forbedr Jarvis", sub: "Jarvis ændrer sig selv", text: "Jarvis, ændr dig selv så " },
 ];
 

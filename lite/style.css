@@ -649,6 +649,14 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .pair-code { font-size: 22px; letter-spacing: .18em; }
 .steps-mini { padding-left: 20px; margin: 8px 0 12px; }
 .steps-mini li { margin-bottom: 6px; }
+/* ---- Enheder på hjemmenetværket ---- */
+.enh { margin-bottom: 10px; }
+.enh-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--panel3); color: var(--accent-ink); flex: 0 0 auto; }
+.enh-btns { gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.enh-btns .btn { min-height: 40px; }
+.enh-how { margin: 8px 0 0; font-size: 13px; }
+.enh-out { font-size: 13px; min-height: 18px; margin-top: 6px; }
+.enh-play { margin: 10px 0 0; }
 
 /* ---- 3.3: mail ---- */
 .mail-row { width: 100%; text-align: left; background: none; border: 0; color: inherit; display: flex; gap: 10px; align-items: flex-start; }
