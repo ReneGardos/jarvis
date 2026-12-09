@@ -72,6 +72,13 @@ def test_home_assistant_actions_are_validated():
     with pytest.raises(ValueError):
         dv.validate("ha_service", {"domain": "light", "service": "turn_on;rm"})
     assert dv.ACTIONS["ha_states"].risk == 0 and dv.ACTIONS["ha_service"].risk == 3
+    # sikkerhed i hjemmet: alarm FRA og lås OP afvises allerede på serveren
+    for d, svc in (("alarm_control_panel", "alarm_disarm"), ("lock", "unlock"), ("lock", "open")):
+        with pytest.raises(ValueError, match="aldrig"):
+            dv.validate("ha_service", {"domain": d, "service": svc, "entity_id": "x.y"})
+    assert dv.validate("ha_service", {"domain": "alarm_control_panel", "service": "alarm_arm_away"})["service"] == "alarm_arm_away"
+    assert dv.ACTIONS["ha_overview"].risk == 0 and dv.ACTIONS["ha_camera"].risk == 0
+    assert dv.validate("ha_camera", {"name": "hoveddør"}) == {"name": "hoveddør"}
 
 
 # ------------------------------------------------------------------ HTTP

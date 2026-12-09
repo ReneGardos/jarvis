@@ -7,6 +7,7 @@ import { TOOL_LABELS } from "../core.js";
 
 const CALCS = ["uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "adresse", "vejr", "rengtilbud", "rengtjek"];
 const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+const ASK = [...(appSrc.match(/export const ASK_TOOLS = \{([\s\S]*?)\};/)?.[1] || "").matchAll(/([a-z0-9]+): *"/g)].map((m) => m[1]);
 const views = (appSrc.match(/const RENDER = \{([\s\S]*?)\};/)?.[1] || "").match(/(?:^|[\s,{])([a-z0-9]+):/g).map((x) => x.replace(/[\s,{:]/g, ""));
 
 test("funktioner: unikke id'er, gyldige typer og tekst hvor det kræves", () => {

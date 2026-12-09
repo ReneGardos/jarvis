@@ -346,3 +346,97 @@ def test_say_falls_back_to_macos_voice_without_roest(monkeypatch):
     c, r = ctx()
     ok, res, _ = A.execute("say", {"text": "Hej"}, c)
     assert ok and res == {"said": True} and r.calls[0][0][0] == "say"
+
+
+def test_home_overview_camera_and_security(monkeypatch):
+    states = [
+        {"entity_id": "camera.hoveddor", "state": "idle", "attributes": {"friendly_name": "Hoveddør"}},
+        {"entity_id": "camera.have", "state": "recording", "attributes": {"friendly_name": "Have"}},
+        {"entity_id": "alarm_control_panel.hus", "state": "disarmed", "attributes": {"friendly_name": "Alarm"}},
+        {"entity_id": "binary_sensor.fordor", "state": "off", "attributes": {"friendly_name": "Fordør", "device_class": "door"}},
+        {"entity_id": "binary_sensor.gang", "state": "on", "attributes": {"friendly_name": "Gang", "device_class": "motion"}},
+        {"entity_id": "media_player.stue_tv", "state": "playing", "attributes": {"friendly_name": "Stue TV"}},
+        {"entity_id": "sensor.ude", "state": "3.5", "attributes": {"friendly_name": "Ude", "device_class": "temperature", "unit_of_measurement": "°C"}},
+        {"entity_id": "sensor.batteri", "state": "80", "attributes": {"device_class": "battery"}},
+    ]
+    g = {x["group"]: x for x in A.ha_groups(states)}
+    assert list(g) == ["Kameraer", "Alarm", "Døre og vinduer", "Bevægelse", "TV og højttalere", "Temperatur"]
+    assert g["Kameraer"]["count"] == 2 and g["Temperatur"]["items"][0]["state"] == "3.5 °C"
+    assert A.pick_camera(states, "have")["entity_id"] == "camera.have"
+    assert A.pick_camera(states)["entity_id"] == "camera.hoveddor"
+    assert A.pick_camera(states, "garage") is None
+
+    c, r = ctx()
+    assert "ha_overview" in config.capabilities(c.cfg) and "ha_camera" in config.capabilities(c.cfg)
+    assert "ha_camera" in config.capabilities({"enabled": ["ha_states"]})      # gamle indstillinger får dem også
+    jpeg = b"\xff\xd8\xff fake"
+    monkeypatch.setattr(A, "_ha", lambda ctx, m, p, b=None, raw=False: jpeg if raw else states)
+    ok, res, _ = A.execute("ha_overview", {}, c)
+    assert ok and res["total"] == 7
+    ok, res, err = A.execute("ha_camera", {"name": "have"}, c)
+    assert ok, err
+    assert res["camera"] == "Have" and res["image"].startswith("data:image/jpeg;base64,")
+    assert any(a[0] == "sips" for a, _ in r.calls)
+    ok, _, err = A.execute("ha_camera", {"name": "garage"}, c)
+    assert not ok and "Hoveddør, Have" in err
+
+    # alarmen må slås TIL, men aldrig FRA; døre må låses, men aldrig låses op
+    calls = []
+    monkeypatch.setattr(A, "_ha", lambda ctx, m, p, b=None, raw=False: calls.append(p) or [])
+    for svc in ("alarm_control_panel/alarm_disarm", "lock/unlock", "lock/open"):
+        d, s_ = svc.split("/")
+        ok, _, err = A.execute("ha_service", {"domain": d, "service": s_, "entity_id": "x.y"}, c)
+        assert not ok and "aldrig" in err, svc
+    assert calls == []
+    ok, _, _ = A.execute("ha_service", {"domain": "alarm_control_panel", "service": "alarm_arm_away", "entity_id": "alarm_control_panel.hus"}, c)
+    assert ok and calls == ["/api/services/alarm_control_panel/alarm_arm_away"]
+
+
+def test_comfy_presets_follow_model_family():
+    assert comfy.preset("flux1-schnell-fp8.safetensors")["steps"] == 4
+    f = comfy.preset("flux1-dev-fp8.safetensors"); assert f["cfg"] == 1.0 and f["scheduler"] == "simple" and not f["negative"]
+    assert comfy.preset("sd_xl_base_1.0.safetensors")["family"] == "sdxl"
+    assert comfy.preset("sdxl_lightning_4step.safetensors")["steps"] == 6
+    assert comfy.preset("sd3.5_medium.safetensors")["family"] == "sd3"
+    assert comfy.preset("v1-5-pruned-emaonly.safetensors")["base"] == 512
+    xl = comfy.preset("juggernautXL.safetensors")
+    assert comfy.size_for(xl, "16:9") == (1344, 768) and comfy.size_for(xl, "9:16") == (768, 1344)
+    assert comfy.size_for(comfy.preset("v1-5.ckpt")) == (512, 512)
+    assert comfy.size_for(xl, "16:9", width=1000, height=700) == (1024, 704)
+    wf = comfy.workflow("x", "flux1-dev.safetensors", 1024, 1024, seed=1)
+    assert wf["7"]["inputs"]["text"] == "" and wf["3"]["inputs"]["cfg"] == 1.0
+
+
+def test_comfy_img2img_and_upscale_graph():
+    wf = comfy.workflow("gør himlen orange", "sdxl.safetensors", seed=3, source_image="jarvis-src-a.png", strength=0.4,
+                        upscale=2, upscale_model="4x-UltraSharp.pth")
+    assert "5" not in wf and wf["10"]["inputs"]["image"] == "jarvis-src-a.png"
+    assert wf["3"]["inputs"]["latent_image"] == ["12", 0] and wf["3"]["inputs"]["denoise"] == 0.4
+    assert wf["14"]["inputs"]["image"] == ["8", 0] and wf["15"]["inputs"]["scale_by"] == 0.5
+    assert wf["9"]["inputs"]["images"] == ["15", 0]
+    plain = comfy.workflow("x", "sdxl.safetensors", upscale=2)
+    assert plain["15"]["inputs"]["scale_by"] == 2 and "13" not in plain
+    two = comfy.workflow("x", "sdxl.safetensors", upscale=2, upscale_model="RealESRGAN_x2.pth")
+    assert "15" not in two and two["9"]["inputs"]["images"] == ["14", 0]
+    # Alle referencer peger på noder der findes
+    for g in (wf, plain, two):
+        for node in g.values():
+            for v in node["inputs"].values():
+                if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str):
+                    assert v[0] in g
+
+
+def test_comfy_source_stays_in_image_dir(tmp_path):
+    from jarvis_mac.actions import ActionError
+    (tmp_path / "a.png").write_bytes(b"1"); time_b = tmp_path / "b.jpg"; time_b.write_bytes(b"2")
+    os.utime(tmp_path / "a.png", (1, 1))
+    assert comfy.find_source("last", tmp_path) == time_b
+    assert comfy.find_source("a.png", tmp_path) == (tmp_path / "a.png").resolve()
+    (tmp_path.parent / "hemmelig.png").write_bytes(b"x")
+    for bad in ("../hemmelig.png", "/etc/passwd", "noter.txt", "findes-ikke.png"):
+        with pytest.raises(ActionError):
+            comfy.find_source(bad, tmp_path)
+    with pytest.raises(ActionError):
+        comfy.find_source("last", tmp_path / "tom")
+    body, ctype = comfy.multipart({"overwrite": "true"}, "image", "x.png", b"PNGDATA")
+    assert ctype.startswith("multipart/form-data; boundary=") and b"PNGDATA" in body and b'name="overwrite"' in body

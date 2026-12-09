@@ -209,6 +209,8 @@ export const CHAT_FUNCTIONS = [
   { cat: "Mail og beskeder", id: "sms_read", kind: "send", icon: "chat", label: "Læs SMS", sub: "Seneste beskeder", text: "Læs mine seneste SMS'er" },
   { cat: "Mail og beskeder", id: "sms_send", kind: "ask", icon: "chat", label: "Send SMS", sub: "Med bekræftelse", text: "Send en SMS til " },
   { cat: "Mail og beskeder", id: "meeting", kind: "view", icon: "mic", label: "Møde", sub: "Udskrift og opsummering" },
+  { cat: "Mail og beskeder", id: "indbakke", kind: "view", icon: "mail", label: "Indbakke", sub: "Alle mailkonti samlet" },
+  { cat: "Mail og beskeder", id: "min_dag", kind: "send", icon: "calendar", label: "Min dag", sub: "Aftaler og mail i dag", text: "Hvordan ser min dag ud i dag?" },
 
   // Planlægning
   { cat: "Planlægning", id: "task_new", kind: "ask", icon: "check", label: "Ny opgave", sub: "Med frist og påmindelse", text: "Mind mig om ", perm: "tasks" },
@@ -245,6 +247,9 @@ export const CHAT_FUNCTIONS = [
   { cat: "Forretning og marked", id: "trade_sim", kind: "ask", icon: "spark", label: "Trader: tidsmaskine", sub: "Afspil handlen 10.000 gange", text: "Simulér en handel i " },
   { cat: "Forretning og marked", id: "trade_paper", kind: "ask", icon: "book", label: "Trader: papirkonto", sub: "Øv dig med legepenge", text: "Køb på papirkontoen: " },
   { cat: "Forretning og marked", id: "market", kind: "ask", icon: "globe", label: "Markedsanalyse", sub: "Konkurrenter og priser", text: "Lav en markedsanalyse af " },
+  { cat: "Forretning og marked", id: "aktie", kind: "ask", icon: "chart", label: "Aktier og krypto", sub: "Analyse af et papir eller en mønt", text: "Analysér aktien " },
+  { cat: "Forretning og marked", id: "kursalarm", kind: "send", icon: "clock", label: "Kursalarmer", sub: "Se og tjek dine alarmer", text: "Tjek mine kursalarmer" },
+  { cat: "Forretning og marked", id: "animate", kind: "ask", icon: "play", label: "Animation", sub: "Kort video til opslag", text: "Lav en animation om " },
   { cat: "Bolig og ejendomme", id: "property", kind: "ask", icon: "home", label: "Analysér adresse", sub: "Lokalplan og byggeret", text: "Analysér adressen " },
   { cat: "Bolig og ejendomme", id: "property_screen", kind: "send", icon: "home", label: "Gode købscases", sub: "Find områder", text: "Find områder med gode købscases" },
   { cat: "Bolig og ejendomme", id: "deal", kind: "ask", icon: "home", label: "Købscase", sub: "Køb, renovering, salg", text: "Regn en købscase på " },
@@ -261,6 +266,11 @@ export const CHAT_FUNCTIONS = [
   { cat: "Jura og tjek", id: "legal_letter", kind: "ask", icon: "send", label: "Klage eller indsigelse", sub: "Jarvis skriver brevet", text: "Skriv et klagebrev til " },
   { cat: "Jura og tjek", id: "svindel", kind: "ask", icon: "shield", label: "Svindeltjek", sub: "Er det ægte eller falsk?", text: "Er det her svindel? " },
   { cat: "Jura og tjek", id: "firmatjek", kind: "ask", icon: "building", label: "Firmatjek", sub: "CVR, ejere, røde flag", text: "Tjek firmaet " },
+  { cat: "Jura og tjek", id: "case_list", kind: "send", icon: "briefcase", label: "Mine sager", sub: "Sager og frister", text: "Vis mine juridiske sager" },
+  { cat: "Job og ansøgninger", id: "job", kind: "view", icon: "send", label: "Jobsøgning", sub: "Indstillinger, CV og sendte" },
+  { cat: "Job og ansøgninger", id: "job_find", kind: "ask", icon: "search", label: "Find job", sub: "Stillinger der passer til dig", text: "Find job som " },
+  { cat: "Job og ansøgninger", id: "job_market", kind: "ask", icon: "trend", label: "Jobmarkedet", sub: "Efterspørgsel, løn og hvor", text: "Undersøg jobmarkedet for " },
+  { cat: "Job og ansøgninger", id: "ansog_write", kind: "ask", icon: "edit", label: "Skriv ansøgning", sub: "Job, fond, uddannelse, bolig", text: "Skriv en ansøgning til " },
 
   // Byggeri
   { cat: "Byggeri", id: "drawing", kind: "ask", icon: "cube", label: "Plantegning", sub: "Tegnes i chatten", text: "Tegn et hus på ", perm: "tegning" },
@@ -293,6 +303,10 @@ export const CHAT_FUNCTIONS = [
   { cat: "Web, apps og kode", id: "app_list", kind: "send", icon: "code", label: "Mine apps", sub: "Se og ret", text: "Vis mine apps" },
   { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Hjemmesider, apps og spil", perm: "code" },
   { cat: "Web, apps og kode", id: "seo", kind: "ask", icon: "search", label: "SEO-tjek", sub: "Fejl på en hjemmeside", text: "Lav et SEO-tjek af ", perm: "seo" },
+  { cat: "Web, apps og kode", id: "artifact", kind: "ask", icon: "layers", label: "Byg en side live", sub: "Vises ved siden af chatten", text: "Byg en side der " },
+  { cat: "Web, apps og kode", id: "images", kind: "view", icon: "image", label: "Billeder", sub: "Redigér, beskær og komprimér" },
+  { cat: "Research", id: "intel_research", kind: "ask", icon: "globe", label: "Grundig research", sub: "Mange kilder med kildekontrol", text: "Lav grundig research om " },
+  { cat: "Research", id: "intel", kind: "view", icon: "compass", label: "Intelligence Center", sub: "Rapporter og vidensgraf" },
 
   // Agenter og Jarvis
   { cat: "Agenter og Jarvis", id: "agent_task", kind: "ask", icon: "bot", label: "Giv en agent en opgave", sub: "Arbejder selv", text: "Giv en agent opgaven: " },
@@ -304,6 +318,9 @@ export const CHAT_FUNCTIONS = [
   { cat: "Agenter og Jarvis", id: "device_do", kind: "ask", icon: "volume", label: "Styr TV og radio", sub: "Tænd, sluk, lyd, afspil – også når du er ude", text: "Styr enhed: " },
   { cat: "Agenter og Jarvis", id: "enheder", kind: "view", icon: "volume", label: "Enheder", sub: "Alle enheder derhjemme" },
   { cat: "Agenter og Jarvis", id: "self", kind: "ask", icon: "spark", label: "Forbedr Jarvis", sub: "Jarvis ændrer sig selv", text: "Jarvis, ændr dig selv så " },
+  { cat: "Agenter og Jarvis", id: "cloud_pc", kind: "ask", icon: "globe", label: "Skycomputer", sub: "En browser i skyen, Jarvis styrer", text: "Brug skycomputeren til at " },
+  { cat: "Agenter og Jarvis", id: "hjemmet", kind: "send", icon: "home", label: "Hjemmet", sub: "Kameraer, døre, alarm (Home Assistant)", text: "Vis hjemmet: kameraer, døre og alarm" },
+  { cat: "Agenter og Jarvis", id: "forbindelser", kind: "view", icon: "key", label: "Forbindelser", sub: "Mail, konti, bank, Mac" },
 ];
 
 export function visibleFunctions(owner = isOwner(), can = canTool) {

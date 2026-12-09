@@ -84,7 +84,7 @@ async def run(p, name, viewport, role="super_admin"):
         if await page.locator(".set-row[data-set=konti]").count(): break
     wide = viewport["width"] >= 900
     # oversigt: 7 emner med kort status
-    assert await page.locator(".set-row").count() == 7
+    assert await page.locator(".set-row[data-set]").count() == 7 and await page.locator(".set-pages [data-go-page=account]").count() == 1
     await page.wait_for_function("document.querySelector('[data-sum=data]').textContent.length > 0")
     assert "Ingen backup endnu" in await page.inner_text("[data-sum=data]")
     assert "Server" in await page.inner_text("[data-sum=ai]")
@@ -104,7 +104,7 @@ async def run(p, name, viewport, role="super_admin"):
         await page.click(".set-sec[data-sec=konti] [data-set-home]")
         await page.wait_for_selector("#setHome", state="visible")
     await page.fill("#setQ", "backup")
-    assert await page.locator(".set-row:not([hidden])").count() == 1
+    assert await page.locator(".set-row[data-set]:not([hidden])").count() == 1 and await page.locator(".set-pages").is_hidden()
     await page.press("#setQ", "Enter")
     await page.wait_for_selector(".set-sec[data-sec=data]:not([hidden])")
     await page.click("#exp")
@@ -113,6 +113,7 @@ async def run(p, name, viewport, role="super_admin"):
     await page.fill("#setQ", "zzzz")
     assert await page.locator("#setNone").is_visible()
     await page.fill("#setQ", "")
+    assert await page.locator(".set-pages").is_visible()                  # "Andre sider" kommer tilbage efter søgning
     # AI: lokale modeller hentes ikke i server-tilstand, før man åbner dem
     await page.click(".set-row[data-set=ai]")
     await page.wait_for_selector(".set-sec[data-sec=ai]:not([hidden])")

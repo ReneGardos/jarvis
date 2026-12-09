@@ -95,9 +95,9 @@ async def run(p, name, viewport, role="super_admin"):
         if SHOTS: await page.screenshot(path=str(SHOTS / f"conn-{name}-2.png"))
     else:
         assert rows == ["mail", "mac"], rows                         # andre brugere ser ikke GitHub
-    # eget menupunkt under System + egen side + kortet på Konto-siden
+    # eget menupunkt under Indstillinger og konto + egen side + kortet på Konto-siden
     cat = await page.evaluate("""(() => { let c=''; for (const el of document.querySelectorAll('#sheet .sheet-cat, #sheet .sheet-grid')) { if (el.classList.contains('sheet-cat')) c=el.textContent.trim(); else if (el.querySelector('[data-tool=forbindelser]')) return c; } return null; })()""")
-    assert cat == "System", cat
+    assert cat == "Indstillinger og konto", cat
     await page.evaluate("import('./app.js').then((m) => m.go('forbindelser'))")
     await page.wait_for_selector("#view h2 >> text=Forbindelser")
     await page.wait_for_selector("#connCard .conn-row")

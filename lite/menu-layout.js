@@ -62,7 +62,7 @@ export function makeShortcut({ label, sub = "", kind, value }) {
 export const DOCK_DEFAULT = ["home", "chat", "agents"];
 export const DOCK_CHOICES = { home: ["home", "Hjem"], chat: ["chat", "Chat"], agents: ["bot", "Agenter"], tasks: ["calendar", "Opgaver"], firma: ["spray", "Firma"],
   tegning: ["cube", "Tegning"], bolig: ["home", "Bolig"], ejendomme: ["building", "Ejendomme"], know: ["book", "Viden"], mail: ["send", "Mail"], routines: ["repeat", "Rutiner"],
-  company: ["briefcase", "HQ"], bills: ["tag", "Regninger"] };
+  company: ["briefcase", "HQ"], bills: ["tag", "Regninger"], job: ["send", "Job"] };
 
 // ---------------- DOM ----------------
 export function initMenu({ openTool, go, icon }) {
