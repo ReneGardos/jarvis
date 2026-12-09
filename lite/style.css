@@ -4537,6 +4537,10 @@ body.web-full #talkFab { display: none; }
 .dash-list > li.warn time { animation: wlPulse 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dash-list > li.wl-in, .dash-list > li.warn time { animation: none; } }
 
+/* Indstillinger → Stemme og telefon */
+#voiceCard .vs-h { margin: 16px 0 6px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #8aa); }
+#voiceCard .vs-h:first-of-type { margin-top: 4px; }
+#voiceCard .vs-list { margin: 0; padding-left: 18px; line-height: 1.7; }
 /* Krydstjek af kilder + læring */
 .kx-box{margin:10px 0;padding:10px 12px;border:1px solid var(--line,#2a3140);border-radius:12px;display:grid;gap:6px}
 .kx-tab{width:100%;border-collapse:collapse;font-size:13px}.kx-tab th{text-align:left;font-weight:600;white-space:nowrap;padding:4px 8px 4px 0;vertical-align:top}

@@ -241,7 +241,7 @@ export async function openMic() {
  * Optag én ytring. opts.onLevel(lv) kaldes ~10 gange i sekundet; opts.decide({ lv, ms }) returnerer true når der skal stoppes.
  * Returnerer { blob, type, via, seconds, alive } – via = "wav" (egen optagelse) eller "recorder" (reserve).
  */
-export function recordOnce({ onLevel = () => {}, decide = () => false, mime = "" } = {}) {
+export function recordOnce({ onLevel = () => {}, decide = () => false, mime = "", rate = RATE } = {}) {   // rate: 16 kHz til talegenkendelse, 24 kHz til stemmekloning
   return new Promise((resolve) => {
     M.chunks = []; M.alive = false;
     const t0 = performance.now();
@@ -258,10 +258,10 @@ export function recordOnce({ onLevel = () => {}, decide = () => false, mime = ""
         try { rec?.stop(); } catch {}
         const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
         let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
-        const raw = downsample(all, M.ac.sampleRate), ready = prepareSpeech(raw);
+        const raw = downsample(all, M.ac.sampleRate, rate), ready = prepareSpeech(raw, rate);
         // captured = hvor meget lyd vi fik fat i, sent = hvor meget der sendes efter at stilhed er skåret af (til fejlfinding)
-        return resolve({ blob: new Blob([encodeWav(ready)], { type: "audio/wav" }), type: "audio/wav", via: "wav", seconds, alive: true,
-          captured: raw.length / RATE, sent: ready.length / RATE, rate: M.ac.sampleRate });
+        return resolve({ blob: new Blob([encodeWav(ready, rate)], { type: "audio/wav" }), type: "audio/wav", via: "wav", seconds, alive: true,
+          captured: raw.length / rate, sent: ready.length / rate, rate: M.ac.sampleRate });
       }
       if (!rec) return resolve({ blob: null, via: "ingen", seconds, alive: false });
       rec.onstop = () => resolve({ blob: new Blob(recChunks, { type: rec.mimeType || mime || "audio/mp4" }), type: rec.mimeType || mime || "audio/mp4", via: "recorder", seconds, alive: false });
