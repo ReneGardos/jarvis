@@ -69,7 +69,17 @@ ACTIONS: dict[str, ActionSpec] = {
     "computer_task": ActionSpec(3, "Lad Jarvis udføre en hel opgave på Mac'en (ser skærmen, klikker, skriver, åbner sider)",
                                 ("task", "start_url", "max_steps"), ("task",)),
     "eboks_fetch": ActionSpec(2, "Log ind på e-Boks i browseren (du godkender i MitID-appen) og hent dine nyeste breve", ("days",)),
+    # Enheder på hjemmenetværket: hjemmebasen finder og styrer TV, radio, højttalere m.m. (se mac/jarvis_mac/net.py)
+    "net_scan": ActionSpec(0, "Find enheder på hjemmenetværket (TV, radio, højttalere, hvidevarer …)", ("seconds",)),
+    "net_control": ActionSpec(1, "Styr en enhed på netværket (afspil, pause, lydstyrke, tænd/sluk, knapper)",
+                              ("device", "command", "value"), ("device", "command")),
+    "net_play": ActionSpec(1, "Afspil en adresse eller en radiokanal på en enhed", ("device", "url", "radio", "title"), ("device",)),
+    "net_mirror": ActionSpec(3, "Del Mac'ens skærm til et TV (AirPlay)", ("device",), ("device",)),
 }
+
+NET_COMMANDS = ("status", "play", "pause", "stop", "next", "previous", "volume", "volume_up", "volume_down", "mute", "unmute",
+                "on", "off", "key")
+NET_KEYS = ("up", "down", "left", "right", "ok", "back", "home", "menu", "exit", "channel_up", "channel_down", "source", "info")
 
 # Opgaver, Jarvis ALDRIG løser selv – de kræver dig (MitID/bankapp). Tjekkes også på Mac'en.
 NEVER = re.compile(r"(?<![\w])(betal|betale|betaler|overfør\w*|overfor\w*|mobilepay|kreditkort\w*|kortnummer|cvv|pin-?kode|"
@@ -122,6 +132,33 @@ def validate(action: str, args: dict) -> dict:
         raise ValueError("click: angiv en tekst at klikke på, eller x og y")
     if action == "volume":
         clean["level"] = max(0, min(100, int(float(clean["level"]))))
+    if action == "net_scan":
+        clean["seconds"] = max(2, min(12, int(float(clean.get("seconds") or 4))))
+    if action.startswith("net_") and action != "net_scan":
+        clean["device"] = str(clean["device"]).strip()[:80]
+    if action == "net_control":
+        clean["command"] = str(clean["command"]).strip().lower()
+        if clean["command"] not in NET_COMMANDS:
+            raise ValueError(f"net_control: {', '.join(NET_COMMANDS)}")
+        if clean["command"] == "volume":
+            try:
+                clean["value"] = max(0, min(100, int(float(clean.get("value", "")))))
+            except (TypeError, ValueError):
+                raise ValueError("Lydstyrke skal være et tal fra 0 til 100") from None
+        elif clean["command"] == "key":
+            clean["value"] = str(clean.get("value", "")).strip().lower()
+            if clean["value"] not in NET_KEYS:
+                raise ValueError(f"Knap: {', '.join(NET_KEYS)}")
+        else:
+            clean.pop("value", None)
+    if action == "net_play":
+        url, radio = str(clean.get("url", "")).strip(), str(clean.get("radio", "")).strip()
+        if not url and not radio:
+            raise ValueError("Angiv en adresse (https://…) eller navnet på en radiokanal")
+        if url and not url.lower().startswith(("http://", "https://")):
+            raise ValueError("Kun http(s)-adresser kan afspilles")
+        if radio:
+            clean["radio"] = radio[:60]
     if action == "media" and clean["command"] not in ("play", "pause", "playpause", "next", "previous"):
         raise ValueError("media: play, pause, playpause, next eller previous")
     return clean
@@ -156,6 +193,9 @@ def summarize(action: str, args: dict) -> str:
     spec = ACTIONS.get(action)
     detail = args.get("text") or args.get("url") or args.get("name") or args.get("command") or args.get("keys") \
         or args.get("path") or args.get("prompt") or ""
+    if action.startswith("net_") and args.get("device"):
+        what = args.get("radio") or args.get("url") or " ".join(str(x) for x in (args.get("command"), args.get("value")) if x not in (None, ""))
+        detail = f"{args['device']}{' – ' + str(what) if what else ''}"
     return f"{spec.label if spec else action}{': ' + str(detail)[:120] if detail else ''}"
 
 

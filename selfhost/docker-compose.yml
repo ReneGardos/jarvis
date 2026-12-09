@@ -5,6 +5,7 @@
 #   gate    – adgangsvagt: kun med din nøgle og kun fra Jarvis' adresser
 #   tunnel  – gratis HTTPS-adresse via Cloudflare (midlertidig adresse, skifter ved genstart)
 #   caddy   – HTTPS på dit eget domæne (lejet server med DNS peget hertil)
+#   voice   – VoiceStudio: naturlig stemme og kloning af din egen stemme (kun med --voice). Kun gate kan nå den.
 name: jarvis-ai
 
 services:
@@ -29,6 +30,18 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  voice:
+    image: ghcr.io/debpalash/voicestudio:${VOICESTUDIO_TAG:-stable}
+    profiles: ["voice"]
+    restart: unless-stopped
+    environment:
+      OMNIVOICE_API_KEY: ${JARVIS_AI_KEY}            # samme nøgle som resten – gate sender den med
+      OMNIVOICE_DATA_DIR: /app/omnivoice_data
+      OMNIVOICE_ANALYTICS_DISABLED: "1"
+    volumes:
+      - voice:/app/omnivoice_data
+    # ingen "ports": stemmen kan kun nås gennem gate (nøgle + Jarvis' adresser)
+
   tunnel:
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
@@ -47,5 +60,6 @@ services:
       - caddy:/data
 
 volumes:
+  voice: {}
   ollama: {}
   caddy: {}

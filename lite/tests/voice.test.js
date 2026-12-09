@@ -187,7 +187,7 @@ test("naturlig stemme: første bid er kort, så stemmen starter hurtigt", async 
   assert.equal(out.slice(0, 2).join(" "), long); assert.equal(out[2], "Næste.");
   assert.deepEqual(firstShort(["Kort."]), ["Kort."]); assert.deepEqual(firstShort([]), []);
   // standard: naturlig serverstemme, når serveren har ElevenLabs eller Azure – ellers stemmen på enheden
-  assert.match(src, /state\.settings\.voiceEngine \|\| \(hasNaturalServerVoice\(\) \? "server" : "local"\)/);
+  assert.match(src, /state\.settings\.voiceEngine \|\| \(hasNaturalServerVoice\(\) \? "server" : "local"\)/);   // Jarvis' egen stemme – aldrig din klon af sig selv
   assert.match(src, /mode === "remote" && remote\(\)/);
 });
 
@@ -211,6 +211,18 @@ test("optagelsen gøres tydelig: svag tale skrues op, lang stilhed skæres af", 
   assert.ok(pk > 0.35 && pk <= 0.9001, String(pk));                          // skruet op (højst 8 gange)
   assert.equal(prepareSpeech(new Float32Array(0)).length, 0);
   assert.equal(prepareSpeech(new Float32Array(100)).length, 100);           // ren stilhed: uændret
+});
+
+import { forSpeech as fs2 } from "../day-brief.js";
+test("oplæsning taler ordentligt dansk: datoer, intervaller, enheder, lister og emojis", () => {
+  assert.equal(fs2("Mødet er 7/12 kl. 8.30 🙂"), "Mødet er 7. december klokken 8 30");
+  assert.equal(fs2("Leveres 07.12.2026"), "Leveres 7. december 2026");
+  assert.equal(fs2("Pris: 450 kr./md. inkl. moms"), "Pris: 450 kroner om måneden inklusive moms");
+  assert.equal(fs2("Åbent 8-16, 21°C"), "Åbent 8 til 16, 21 grader");
+  assert.equal(fs2("Kør 80 km/t"), "Kør 80 kilometer i timen");
+  assert.equal(fs2("1. Ring til Mette\n2. Send tilbud"), "Ring til Mette. Send tilbud");
+  assert.equal(fs2("Telefon 12 34 56 78"), "Telefon 12 34 56 78");
+  assert.equal(fs2("13/13 er ikke en dato"), "13 eller 13 er ikke en dato");
 });
 
 // ---- Fejlen fra 8/12: Jarvis skrev noget andet end det, der blev sagt ----

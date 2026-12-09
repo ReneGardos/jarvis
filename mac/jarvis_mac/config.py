@@ -40,6 +40,7 @@ DEFAULTS = {
     "autopilot": True,               # 7.0: mus, rul, autopilot og e-Boks-login (kræver Tilgængelighed + Skærmoptagelse)
     "autonomy": "ask",               # "full" = Terminal-kommandoer køres uden dialog (farlige spørger altid). Sættes af --full
     "mitid_user": "",                # dit MitID-bruger-ID (ikke en kode) – så kan e-Boks-login udfylde det selv
+    "network": True,                 # find og styr enheder på hjemmenetværket (TV, radio, højttalere …) – se net.py
     "ha_token": "",                  # Home Assistant → din profil → Sikkerhed → Langtidsgyldig adgangstoken      # lokal model til stemmesvar, hvis Ollama kører (offline)
 }
 
@@ -61,7 +62,30 @@ def save(cfg: dict) -> None:
     tmp.replace(FILE)
 
 
+NET_ACTIONS = ["net_scan", "net_control", "net_play", "net_mirror"]
+# Det eneste, der virker uden macOS: netværksenheder, Home Assistant og beskeder. Så kan hjemmebasen også være en
+# Raspberry Pi, en Linux-boks eller en Windows-pc, der altid er tændt.
+PORTABLE = {"ha_states", "ha_service", "net_scan", "net_control", "net_play"}
+
+
+def is_mac() -> bool:
+    import platform
+    return platform.system() == "Darwin"
+
+
+def here(caps: list[str], mac: bool | None = None) -> list[str]:
+    """Det, der faktisk virker på DENNE computer (meldes til serveren ved parring)."""
+    return caps if (is_mac() if mac is None else mac) else [c for c in caps if c in PORTABLE]
+
+
 def capabilities(cfg: dict) -> list[str]:
+    caps = _capabilities(cfg)
+    if cfg.get("network", True):
+        caps += [x for x in NET_ACTIONS if x not in caps]
+    return caps
+
+
+def _capabilities(cfg: dict) -> list[str]:
     caps = list(cfg.get("enabled") or [])
     if cfg.get("allow_shell") and "shell" not in caps:
         caps.append("shell")
