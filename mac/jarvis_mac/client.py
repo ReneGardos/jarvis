@@ -42,9 +42,9 @@ class Client:
                 msg = str(e)
             raise ServerError(e.code, str(msg)) from None
 
-    def claim(self, code: str, name: str, capabilities: list[str], version: str) -> dict:
+    def claim(self, code: str, name: str, capabilities: list[str], version: str, platform: str = "mac") -> dict:
         return self.call("POST", "/api/device/claim",
-                         {"code": code, "name": name, "platform": "mac", "capabilities": capabilities, "version": version})
+                         {"code": code, "name": name, "platform": platform, "capabilities": capabilities, "version": version})
 
     def next(self, wait: int = 20) -> list[dict]:
         return self.call("GET", f"/api/device/next?wait={wait}", timeout=wait + 20) or []
