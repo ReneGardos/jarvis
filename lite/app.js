@@ -1842,8 +1842,9 @@ async function renderMore(want = "") {
   $("#lang").onchange = (e) => { state.settings.lang = e.target.value; save("settings"); fillVoices(); };
   $("#whisper").onchange = (e) => { state.settings.whisper = e.target.value; save("settings"); };
   const fillVoices = () => {
-    const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(state.settings.lang));
-    $("#voiceSel").innerHTML = voiceOptionsHtml();
+    const sel = $("#voiceSel");
+    if (!sel) { if (speechSynthesis.onvoiceschanged === fillVoices) speechSynthesis.onvoiceschanged = null; return; }   // siden er forladt
+    sel.innerHTML = voiceOptionsHtml();
   };
   fillVoices(); speechSynthesis.onvoiceschanged = fillVoices; loadServerVoices().then(() => { if ($("#voiceSel")) fillVoices(); });
   $("#voiceSel").onchange = (e) => { setVoiceChoice(e.target.value); tryVoice($("#voiceNote")); };

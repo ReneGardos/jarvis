@@ -25,7 +25,9 @@ async def open_konti(page):
     for i in range(3):                                   # appen kan stadig være ved at starte – prøv igen
         await page.evaluate("history.replaceState(null, '', '#more-konti'); import('./app.js').then((m) => m.go('more'))")   # åbner emnet direkte
         try:
-            await page.wait_for_selector(".set-sec[data-sec=konti]:not([hidden])", timeout=20000); break
+            await page.wait_for_selector(".set-sec[data-sec=konti]:not([hidden])", timeout=20000)
+            await page.wait_for_timeout(1000)                   # forsiden kan blive tegnet færdig lige efter – så prøv igen
+            if await page.locator(".set-sec[data-sec=konti]:not([hidden])").count(): break
         except Exception:
             if i == 2: raise
 

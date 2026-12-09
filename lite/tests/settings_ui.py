@@ -77,8 +77,11 @@ async def run(p, name, viewport, role="super_admin"):
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html")
     await page.wait_for_function("document.querySelector('#view') && document.querySelector('#view').children.length > 0", timeout=90000)
-    await page.evaluate("import('./app.js').then(m => m.go('more'))")
-    await page.wait_for_selector(".set-row[data-set=konti]", timeout=30000)
+    for i in range(3):                                   # forsiden kan blive tegnet færdig lige efter start – så åbn igen
+        await page.evaluate("import('./app.js').then(m => m.go('more'))")
+        await page.wait_for_selector(".set-row[data-set=konti]", timeout=30000)
+        await page.wait_for_timeout(1000)
+        if await page.locator(".set-row[data-set=konti]").count(): break
     wide = viewport["width"] >= 900
     # oversigt: 7 emner med kort status
     assert await page.locator(".set-row").count() == 7
