@@ -8,15 +8,16 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | # | Modul | Status | Hvad der mangler |
 |---|---|---|---|
 | 1 | Bevar projektet, stabil kerne | ✅ | Backup-gren, alle tests grønne. Tre gamle PR'er (#25, #26, #34) bør lukkes |
-| 2 | Flere brugere og sikkerhed | ✅ / 🟡 | Assistent-identitet samlet under Din assistent (lavet). Mangler: global rate limiting på `jarvis-ai` |
+| 2 | Flere brugere og sikkerhed | ✅ / 🟡 | Assistent-identitet samlet under Din assistent (lavet). Global rate limiting er lavet og slår til, når en gratis Upstash-store sættes på `jarvis-ai` |
 | 3 | Chat-pålidelighed | 🟡 | Rettet: lofter, afbrudte svar, hæng. Mangler: besked gemt på serveren med request-id, genoptagelse af halve svar |
 | 4 | Én AI-motor, automatisk skift | 🟡 | Gateway, firewall og modelcenter er lavet. Mangler: agenterne på serveren gennem samme gateway; forbrug pr. udbyder i modelcentret |
 | 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer uden appens værktøjer kører på serveren og overlever, at appen lukkes. Mangler: blandede planer (server beder appen om et trin) |
 | 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn. Mangler: de 24 roller kortlagt skriftligt mod de eksisterende agenter; agent-til-agent-gennemgang ud over QA |
 | 7 | Dashboard og design | 🟡 | Appen har tema, mobil- og computerlayout. Et samlet redesign efter specifikationens palette er ikke lavet |
 | 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Forbrug pr. opgave og pr. model, Pause/Fortsæt. Mangler: resterende kvote hos udbyderne |
+| 8b | System-overblik | ✅ | Siden System: app, server, database, hjerteslag, agenter, computere, AI-udbydere og egen AI-server |
 | 9 | Vedvarende opgaver | ✅ / 🔒 | Motoren findes. Lange opgaver kræver en altid-tændt arbejder (lejet server) – Vercel stopper efter ca. 5 min. |
-| 10 | Hukommelse | ✅ / 🟡 | Type, sikkerhed (bekræftet/sagt/antagelse), kilde og udløb i appen. Mangler: det samme for serverens hukommelse |
+| 10 | Hukommelse | ✅ | Type, sikkerhed (bekræftet/sagt/antagelse), kilde og udløb – i appen og i serverens hukommelse |
 | 11 | Udvikling og computer | 🟡 / 🔒 | Kræver at GitHub forbindes én gang, og en E2B-nøgle til skycomputeren |
 | 12 | Firma | ✅ | Tilbud, fakturakladder, kunder findes. Betalinger er bevidst udeladt |
 | 13 | CAD | ✅ / 🟡 | DXF (2D og 3D), IFC4, glTF, OBJ, STL, SVG og PDF-tegningssæt findes. Mangler: STEP, DWG (kræver licenseret konverter), tolkning af uploadede tegninger |

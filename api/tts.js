@@ -6,7 +6,7 @@
 //   2. Microsoft Azure (AZURE_SPEECH_KEY + _REGION)    – rigtige danske stemmer (Christel, Jeppe). Gratis: 500.000 tegn/md.
 //   3. Google Gemini (GEMINI_KEY)                      – kræver at betaling er slået til på nøglen.
 // Nøglerne bliver på serveren. Samme beskyttelse som chat.js og stt.js. Fejler alt, bruger appen Jarvis' egen stemme på enheden.
-import { clientIp, gate, hit, json, rateLimited } from "./_guard.js";
+import { limit, clientIp, gate, hit, json, rateLimited } from "./_guard.js";
 
 export const config = { runtime: "edge" };
 
@@ -167,7 +167,7 @@ export default async function handler(req) {
   const g = gate(req);
   if (g.res) return g.res;
   const { cors } = g;
-  const rl = hit("tts:" + clientIp(req), [{ n: 30, ms: 60_000 }, { n: 800, ms: 86_400_000 }]);
+  const rl = await limit("tts:" + clientIp(req), [{ n: 30, ms: 60_000 }, { n: 800, ms: 86_400_000 }]);
   if (!rl.ok) return rateLimited(rl.retryAfter, cors);
   if (!Object.values(providers()).some(Boolean)) return json({ error: "Serveren mangler en nøgle til stemmen", code: "nokey" }, 501, cors);
 

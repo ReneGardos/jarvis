@@ -6,7 +6,7 @@
 //
 // Sikkerhed (se _guard.js): kun Jarvis' egne adresser må kalde, rate limiting pr. IP, validering af alle
 // beskeder og hårde lofter på tokens. Klienten vælger et NIVEAU (tier), aldrig et frit modelnavn.
-import { clamp, clientIp, gate, hit, json, LIMITS, rateLimited, validateMessages } from "./_guard.js";
+import { limit, clamp, clientIp, gate, hit, json, LIMITS, rateLimited, validateMessages } from "./_guard.js";
 import { candidates, coolDown, label, noteFailure, noteSuccess, orderByHealth, PROVIDERS, providerUrl, resetHealth,
   retryAfterSeconds } from "./_providers.js";
 
@@ -107,7 +107,7 @@ export default async function handler(req) {
   if (g.res) return g.res;
   const { cors } = g;
 
-  const rl = hit("chat:" + clientIp(req), [{ n: 30, ms: 60_000 }, { n: 600, ms: 86_400_000 }]);
+  const rl = await limit("chat:" + clientIp(req), [{ n: 30, ms: 60_000 }, { n: 600, ms: 86_400_000 }]);
   if (!rl.ok) return rateLimited(rl.retryAfter, cors);
 
   const len = Number(req.headers.get("content-length") || 0);

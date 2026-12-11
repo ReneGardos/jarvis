@@ -2,7 +2,7 @@
 // Nøglen bliver på serveren. Samme beskyttelse som chat.js.
 // Dansk forstås langt bedre med den fulde whisper-large-v3 (turbo er kun reserve ved hastighedsgrænse), en ordliste
 // med navne og fagord (prompt), og et filter mod Whispers kendte "spøgelsestekster" ved stilhed.
-import { clientIp, gate, hit, json, rateLimited } from "./_guard.js";
+import { limit, clientIp, gate, hit, json, rateLimited } from "./_guard.js";
 
 export const config = { runtime: "edge" };
 
@@ -82,7 +82,7 @@ export default async function handler(req) {
   if (g.res) return g.res;
   const { cors } = g;
 
-  const rl = hit("stt:" + clientIp(req), [{ n: 40, ms: 60_000 }, { n: 1500, ms: 86_400_000 }]);
+  const rl = await limit("stt:" + clientIp(req), [{ n: 40, ms: 60_000 }, { n: 1500, ms: 86_400_000 }]);
   if (!rl.ok) return rateLimited(rl.retryAfter, cors);
   if (!process.env.GROQ_KEY) return json({ error: "Serveren mangler API-nøgle (GROQ_KEY)" }, 500, cors);
 

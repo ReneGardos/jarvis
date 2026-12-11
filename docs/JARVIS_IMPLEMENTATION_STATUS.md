@@ -104,6 +104,13 @@ login; brugerens egne opgaver og computere). Filer: `backend/app/services/syshea
 `lite/system.js`, `lite/system-ui.js`. Bevis: `test_syshealth.py` (3), `test_syshealth_api.py` (Postgres, CI), `system.test.js` (5),
 `system_ui.py` (telefon + computer, inkl. fejlscenarie).
 
+## Fase 2 – global rate limiting: lavet, venter på en nøgle
+
+`limit()` i `api/_guard.js` tæller først lokalt (som før) og derefter i en fælles Upstash Redis-store via REST (faste vinduer),
+så grænsen gælder på tværs af alle instanser af `jarvis-ai`. Bruges af chat, billeder, tale-til-tekst og oplæsning. Uden
+`UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` virker alt som før. Svarer storen ikke inden 0,8 sek., lukkes der op – en
+nede store må ikke stoppe chatten. Bevis: `tests/api.test.mjs` (falsk store, to "instanser", nyt vindue, nede store, lokal grænse først).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -139,6 +146,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 2. Gratis nøgler på `jarvis-ai`: `GEMINI_KEY` (aistudio.google.com) og `MISTRAL_KEY` (console.mistral.ai). Valgfrit `OPENROUTER_KEY`.
    De samme to nøgler lægges også ind i appen under Konto → Nøgler, så agenterne får dem.
 3. Phone Harness-konto, hvis telefonstyring ønskes.
+3b. Valgfrit: gratis Upstash Redis-store → `UPSTASH_REDIS_REST_URL` og `UPSTASH_REDIS_REST_TOKEN` på `jarvis-ai` (fælles rate limiting).
 4. Fra tidligere: Forbind GitHub (selvforbedring), E2B-nøgle (skycomputer), `CRON_SECRET`.
 
 ## Næste trin
