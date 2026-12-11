@@ -81,6 +81,8 @@ jobs:
         run: python lite/tests/aicenter_ui.py
       - name: Chat – genindlæsning midt i et svar (Prøv igen / Fortsæt)
         run: python lite/tests/chatreload_ui.py
+      - name: Live – agenternes opgaver i realtid med opgavegraf (telefon + computer)
+        run: python lite/tests/live_ui.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

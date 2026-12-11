@@ -14,7 +14,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 5 | Jarvis-kernen (plan → delegér → kontrol) | 🟡 | Manageren findes i appen og orkestratoren på serveren. Mangler: én fælles kerne, så en opgave startet i chatten fortsætter på serveren |
 | 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn. Mangler: de 24 roller kortlagt skriftligt mod de eksisterende agenter; agent-til-agent-gennemgang ud over QA |
 | 7 | Dashboard og design | 🟡 | Appen har tema, mobil- og computerlayout. Et samlet redesign efter specifikationens palette er ikke lavet |
-| 8 | Live agent-oversigt | 🟡 | Seks faner findes. Mangler: realtid (SSE), opgavegraf, pause/omfordel |
+| 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Mangler: forbrug og kvoter i overblikket, pause af kørende opgave |
 | 9 | Vedvarende opgaver | ✅ / 🔒 | Motoren findes. Lange opgaver kræver en altid-tændt arbejder (lejet server) – Vercel stopper efter ca. 5 min. |
 | 10 | Hukommelse | ✅ / 🟡 | Kilde, dato og sletning findes. Mangler: klassificering (fakta/antagelse), udløb |
 | 11 | Udvikling og computer | 🟡 / 🔒 | Kræver at GitHub forbindes én gang, og en E2B-nøgle til skycomputeren |
@@ -37,7 +37,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
    sig for den kørende chat. *Kræver René.*
 2. **Chat på serveren:** request-id, besked gemt før modelkald, idempotens, genoptagelse. Flytter chatten bag samme opgave-motor som agenterne.
 3. ~~Agenterne med samme regler som chatten~~ – lavet (skift ved loft/fejl, Gemini og Mistral som gratis reserve). Nøglerne ligger stadig to steder.
-4. **Live agent-oversigt i realtid** (SSE fra opgave-motoren) med opgavegraf.
+4. ~~Live agent-overblik med opgavegraf~~ – lavet (siden Live; forespørgsler med version i stedet for SSE, fordi serveren kører på Vercel).
 5. ~~Rollekort~~ – lavet: `JARVIS_AGENT_ARCHITECTURE.md`.
 6. **Design:** fælles designsystem og gennemgang af hovedskærmene på telefon, iPad og computer.
 7. Derefter modul for modul efter tabellen ovenfor.

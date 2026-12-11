@@ -85,6 +85,31 @@ async def list_jobs(status: str | None = None, custom_agent_id: int | None = Non
     return [service.job_dict(j, full=False) for j in (await db.scalars(stmt)).all()]
 
 
+@router.get("/jobs/live")
+async def live_jobs(v: str = "", db: AsyncSession = Depends(get_db)):
+    """Live-overblik: åbne opgaver, de senest afsluttede, model og hvem der gav opgaven videre.
+
+    v = den version, appen allerede har. Er intet ændret, svares der kun {"unchanged": true} – så appen kan spørge ofte.
+    Kun brugerens egne jobs (dataisolationen i sessionen gælder som for alle andre job-kald).
+    """
+    from app.db.models import UsageRecord
+    from app.orchestration import live
+    await service.recover_stale(db)
+    rows = (await db.scalars(select(Job).order_by(Job.id.desc()).limit(100))).all()
+    open_ids = [j.id for j in rows if j.status in live.OPEN]
+    models: dict[int, str] = {}
+    if open_ids:
+        used = await db.execute(select(UsageRecord.job_id, UsageRecord.provider, UsageRecord.model)
+                                .where(UsageRecord.job_id.in_(open_ids)).order_by(UsageRecord.id.desc()).limit(400))
+        for jid, provider, model in used.all():
+            models.setdefault(jid, f"{provider}:{model}")          # nyeste kald pr. opgave
+    names = {a.id: a.name for a in (await db.scalars(select(CustomAgent))).all()}
+    snap = live.snapshot(rows, names=names, models=models)
+    if v and v == snap["version"]:
+        return {"unchanged": True, "version": v}
+    return snap
+
+
 class AssignIn(BaseModel):
     custom_agent_id: int
 

@@ -320,6 +320,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Agenter og Jarvis", id: "self", kind: "ask", icon: "spark", label: "Forbedr Jarvis", sub: "Jarvis ændrer sig selv", text: "Jarvis, ændr dig selv så " },
   { cat: "Agenter og Jarvis", id: "cloud_pc", kind: "ask", icon: "globe", label: "Skycomputer", sub: "En browser i skyen, Jarvis styrer", text: "Brug skycomputeren til at " },
   { cat: "Agenter og Jarvis", id: "hjemmet", kind: "send", icon: "home", label: "Hjemmet", sub: "Kameraer, døre, alarm (Home Assistant)", text: "Vis hjemmet: kameraer, døre og alarm" },
+  { cat: "Agenter og Jarvis", id: "live", kind: "view", icon: "bolt", label: "Live", sub: "Hvad agenterne laver lige nu" },
   { cat: "Agenter og Jarvis", id: "forbindelser", kind: "view", icon: "key", label: "Forbindelser", sub: "Mail, konti, bank, Mac" },
 ];
 

@@ -5060,3 +5060,31 @@ details.card > summary::-webkit-details-marker { display: none; }
 .ai-center .own-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
 .ai-center .own-state.ok::before { background: #3ecf8e; }
 .ai-center .own-state.bad::before { background: #f0a020; }
+
+/* Live-overblik (siden "Live") */
+.lv-lead { margin-top: -4px; font-size: 13px; }
+.lv-card .lv-head { display: flex; align-items: center; gap: 9px; margin: 0 0 4px; font-size: 15px; }
+.lv-card .lv-h { margin: 16px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.lv-card .lv-note { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: rgba(240, 160, 32, .12); font-size: 13px; }
+.lv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lv-row { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 56px; padding: 10px; margin-left: calc(var(--lv, 0) * 18px);
+  border: 1px solid var(--line); border-radius: 12px; }
+.lv-row .lv-branch { position: absolute; left: -11px; top: -7px; width: 10px; height: 30px; border-left: 1.5px solid var(--line-strong);
+  border-bottom: 1.5px solid var(--line-strong); border-bottom-left-radius: 8px; }
+.lv-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; margin-top: 6px; }
+.lv-dot.live { background: var(--accent); animation: lvPulse 1.6s ease-in-out infinite; }
+.lv-dot.ok { background: var(--ok); } .lv-dot.bad { background: var(--bad); } .lv-dot.warn { background: var(--warn); }
+.lv-head .lv-dot { margin-top: 0; }
+.lv-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.lv-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.lv-st { font-size: 11.5px; color: var(--muted); }
+.lv-st.live { color: var(--accent); } .lv-st.warn { color: var(--warn); } .lv-st.bad { color: var(--bad); } .lv-st.ok { color: var(--ok); }
+.lv-goal { font-size: 13.5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lv-sub { font-size: 11.5px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.lv-row .btn { flex: none; min-height: 36px; align-self: center; }
+.lv-done { opacity: .92; }
+.lv-foot { font-size: 11.5px; margin: 12px 0 8px; font-variant-numeric: tabular-nums; }
+.lv-empty { margin: 10px 0; font-size: 13.5px; }
+@keyframes lvPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .lv-dot.live { animation: none; } }
+.lv-card > .row { margin-top: 10px; }

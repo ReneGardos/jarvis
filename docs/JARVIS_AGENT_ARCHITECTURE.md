@@ -18,6 +18,26 @@
 11 agenter kan vælges direkte fra chatten. 12 hører til agent-firmaet (direktør, afdelinger, sekretær) og vises ikke i chattens
 fordeling, så de ikke koster tokens i hver besked.
 
+## Live-overblik (app v208)
+
+Siden **Live** (menuen → Agenter og Jarvis → Live, eller `#live`) viser, hvad agenterne laver lige nu:
+
+- **Hvad vises:** åbne opgaver med agent, tilstand, antal trin, seneste værktøj, seneste model og tid; de 12 senest afsluttede med
+  fejltekst; hvor mange der arbejder, står i kø og venter på godkendelse.
+- **Opgavegraf:** en opgave, en agent har givet videre, står indrykket under den opgave, den kom fra. Linket (`from_job`) gemmes nu,
+  når en agent uddelegerer, og når en rapport sendes tilbage. Ældre opgaver har ikke linket og vises som selvstændige.
+- **Realtid uden spild:** appen spørger `GET /api/jobs/live?v=<version>` hvert 2,5 sek., når noget kører (10 sek. i ro, pause når
+  appen er skjult, sjældnere hvis serveren ikke svarer). Er intet ændret, svarer serveren kun "uændret", og siden tegnes ikke om.
+  Det er forespørgsler og ikke en åben forbindelse (SSE): serveren kører på Vercel, hvor en forbindelse højst lever få minutter.
+- **Styring:** Stop på åbne opgaver, Prøv igen på fejlede. Godkendelser, omfordeling og nye instrukser sker stadig under Agenter.
+- **Data:** kun brugerens egne opgaver fra opgave-motoren. Ingen opdigtede tal.
+
+Filer: `backend/app/orchestration/live.py`, ruten i `backend/app/api/routes/jobs.py`, `lite/live.js`, `lite/live-ui.js`.
+Tests: `backend/tests/test_live.py` (6), API-test i `test_jobs_api.py` (privat pr. bruger, "uændret"), `lite/tests/live.test.js` (7),
+browsertesten `lite/tests/live_ui.py` (telefon, computer, ældre server).
+
+Ikke med endnu: tokenforbrug og kvoter pr. opgave i overblikket, pause/genoptag af en kørende opgave, og agent-til-agent-beskeder.
+
 ## De 24 roller i specifikationen → eksisterende agenter
 
 | # | Rolle | Dækkes af | Dækning |

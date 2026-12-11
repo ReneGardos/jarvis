@@ -37,6 +37,11 @@ start), `core.js` (`save(key, {local:true})`). Bevis: `lite/tests/chatrecover.te
 klassiske felter til andre udbydere), `registry.py` (cooldown op til et døgn, fire gratis standardmodeller hos Gemini og Mistral),
 `services/assistant.py` (bruger failover), `lite/account.js` (to nye nøglefelter). Bevis: `backend/tests/test_failover.py` (9).
 
+## Fase 6 – live agent-overblik: færdig og testet
+
+Siden Live med opgavegraf og automatisk opdatering. Se `JARVIS_AGENT_ARCHITECTURE.md`. Bevis: `backend/tests/test_live.py` (6),
+`test_jobs_api.py` (ny test), `lite/tests/live.test.js` (7), `lite/tests/live_ui.py`.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -64,7 +69,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v207. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v208. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
@@ -77,7 +82,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 ## Næste trin
 
 Køreplanens punkt 2, resten: chat på serveren (request-id, besked gemt på serveren før modelkald, idempotens på serveren).
-Genoptagelse efter genindlæsning er lavet i appen, og agenterne har fået samme skifte-regler som chatten. Derefter punkt 4: agent-oversigt i realtid.
+Genoptagelse efter genindlæsning er lavet i appen, og agenterne har fået samme skifte-regler som chatten. Agent-overblikket i realtid er lavet. Derefter: én fælles manager (se rollekortet) og designsystemet.
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle
 arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes. Det skyldes ikke koden i PR'en.
