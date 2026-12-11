@@ -82,7 +82,9 @@ export function deviceId(store = globalThis.localStorage) {
 /** Skal planen køre på serveren eller i appen? CAD, kode og billeder kræver appens egne værktøjer og kører i appen.
  *  At oprette eller ændre kunder, fakturaer, medarbejdere og vagter (appens egne data) kører på serveren som en blandet
  *  plan: serveren laver resten, og appen udfører netop de trin (de kræver, at appen er åben). */
-export const DEVICE_DOMAINS = ["cad", "developer", "image"];
+// Kode kræver appens udviklerværktøjer hele vejen og kører i appen. Tegninger (CAD) og billeder kører som blandet plan:
+// serveren laver research, beregninger og tekst, og appen laver selve tegningen/billedet som et app-trin.
+export const DEVICE_DOMAINS = ["developer"];
 const LOCAL_WRITE = /(?<![\p{L}\p{N}])(?:opret|tilføj|registrér|registrer|ret|ændr|slet|markér|marker|lav)\s+(?:\S+\s+){0,3}?(?:kunde|faktura|fakturakladde|medarbejder|vagt|opgave\s+til\s+kunde)/iu;
 export function needsDevice(text = "") { return LOCAL_WRITE.test(String(text)); }
 export function planWhere(domains = [], connected = false, text = "") {

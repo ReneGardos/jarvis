@@ -46,11 +46,12 @@ test("skub igen med det samme, når serveren kørte et trin; ellers vent; længe
   assert.equal(nextWait({ failures: 9 }), 60_000);
 });
 
-test("serveren eller appen: CAD, kode og billeder kræver appen; uden login altid appen", () => {
+test("serveren eller appen: kode kræver appen; tegning og billeder kører blandet på serveren; uden login altid appen", () => {
   assert.equal(planWhere(["research", "business"], true), "server");
-  assert.equal(planWhere(["research", "cad"], true), "device");
+  assert.equal(planWhere(["research", "cad"], true), "server");        // tegningen laves som app-trin
   assert.equal(planWhere(["developer"], true), "device");
-  assert.equal(planWhere(["image", "business"], true), "device");
+  assert.equal(planWhere(["developer", "research"], true), "device");
+  assert.equal(planWhere(["image", "business"], true), "server");
   assert.equal(planWhere(["research", "business"], false), "device");
   assert.equal(planWhere([], true), "server");
 });

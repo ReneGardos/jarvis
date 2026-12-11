@@ -28,8 +28,10 @@ DEP_CHARS = 2500          # så meget af et tidligere trins resultat følger med
 PLAN_AGENTS = ("research", "business", "finance", "marketing", "document", "planning", "sales", "legal", "assistant")
 
 DEVICE_AGENT = "app"
-DEVICE_DESC = ("Udføres i brugerens app: opret eller ret kunder, fakturakladder, tilbud, medarbejdere og vagter i appens egne data. "
-               "Brug KUN denne til sådanne handlinger – aldrig til research, tekst eller beregninger.")
+DEVICE_DESC = ("Udføres i brugerens app: opret eller ret kunder, fakturakladder, tilbud, medarbejdere og vagter i appens egne data; "
+               "tegn en bygning (plan, facader, snit, 3D med mængder og budget) i appens tegneprogram; lav en illustration/billede. "
+               "Brug KUN denne til sådanne handlinger – aldrig til research, tekst eller beregninger. Giv trinnet alle mål og krav, "
+               "det skal bruge (fx fra et tidligere research-trin).")
 DEVICE_MAX_AGE_S = 24 * 3600
 DEVICE_CLAIM_S = 10 * 60      # et trin, en enhed er i gang med, kan ikke tages af en anden i så lang tid
 
