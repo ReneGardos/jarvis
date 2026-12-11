@@ -192,7 +192,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v223. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v224. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
@@ -207,7 +207,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 ## Næste trin
 
 1. Designsystem og gennemgang af hovedskærmene (telefon, iPad, computer) – bør aftales med René først, da det ændrer udseendet.
-2. CAD og billeder som værktøjer på serveren, så planer med tegninger også kan køre, når appen er lukket.
+2. CAD-motoren på serveren (Python), så selve tegningen også kan laves, mens appen er lukket – i dag er tegningen et app-trin i en blandet plan.
 4. Chat på serveren med request-id (lav værdi alene – appen genopretter allerede afbrudte svar).
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle

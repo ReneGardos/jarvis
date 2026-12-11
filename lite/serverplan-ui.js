@@ -145,10 +145,10 @@ async function runDeviceStep(jobId, st, m = null) {
     catch (e) { if (e?.status === 409) return null; throw e; }
     let run = null;
     try {
-      const [{ runTask, managerLimits }, { createTools }, core] = await Promise.all([import("./manager.js"), import("./tools.js"), import("./core.js")]);
-      const tools = createTools({ serverConnected: () => false });            // ingen server-agenter herfra: trinnet ER appens del
+      const [{ runTask, managerLimits }, { createTools }, core, { buildProject }] = await Promise.all([import("./manager.js"), import("./tools.js"), import("./core.js"), import("./orchestrator.js")]);
+      const tools = createTools({ buildProject, serverConnected: () => false });   // appens egne værktøjer inkl. tegning; ingen server-agenter herfra
       run = await runTask(st.task, { llm: (msgs, o) => core.generate(msgs, o), tools, context: core.managerContext?.(st.task) || "",
-        limits: { ...managerLimits(core.state.settings.manager || {}), maxSteps: 3 }, approve: (req) => askApproval(m, st, req) });
+        limits: { ...managerLimits(core.state.settings.manager || {}), maxSteps: 4 }, approve: (req) => askApproval(m, st, req) });
     } catch (e) { run = { status: "failed", answer: e?.message || "appen kunne ikke udføre trinnet" }; }
     const out = deviceOutcome(run);
     return await api(url, { method: "POST", body: { step: st.id, device: dev, ok: out.ok, result: out.result } });
