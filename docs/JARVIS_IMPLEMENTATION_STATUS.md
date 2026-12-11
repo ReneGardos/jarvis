@@ -111,6 +111,14 @@ så grænsen gælder på tværs af alle instanser af `jarvis-ai`. Bruges af chat
 `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` virker alt som før. Svarer storen ikke inden 0,8 sek., lukkes der op – en
 nede store må ikke stoppe chatten. Bevis: `tests/api.test.mjs` (falsk store, to "instanser", nyt vindue, nede store, lokal grænse først).
 
+## Fase 13 – CAD: STEP-eksport lavet
+
+Ny eksport **STEP** på CAD-siden (til Fusion, SolidWorks, Inventor, FreeCAD). Skrevet som AP214 med fuld produktstruktur, mm og
+plane flader (FACE_SURFACE på PLANE med POLY_LOOP i en SHELL_BASED_SURFACE_MODEL) – samme form som mesh-til-STEP-konvertere.
+Ikke massive legemer: man kan måle, se og bygge videre på fladerne, men ikke lave boolske operationer direkte. Filer: `lite/cad.js`
+(`toSTEP`, `faceNormal`), `lite/cad-ui.js`. Bevis: `tests/step.test.js` (3: gyldig fil, alle referencer findes, hver flade plan) og
+`tests/step_occ.py`, der indlæser filen i OpenCascade i CI (kunne ikke køres lokalt – biblioteket findes ikke her).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -138,7 +146,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v216. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v217. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

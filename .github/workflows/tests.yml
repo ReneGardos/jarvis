@@ -85,6 +85,10 @@ jobs:
         run: python lite/tests/live_ui.py
       - name: System – virker alle dele af Jarvis? (telefon + computer)
         run: python lite/tests/system_ui.py
+      - name: CAD – STEP-eksporten indlæst af OpenCascade
+        run: |
+          pip install cadquery-ocp
+          python lite/tests/step_occ.py
       - name: Fordeleren – chat eller plan (flertrinsopgaver, /chat, slået fra)
         run: python lite/tests/route_ui.py
       - name: Planer på serveren – kort, genindlæsning, svar én gang, Stop

@@ -2,6 +2,7 @@
 
 ## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v215) – 11. december 2026
 
+- CAD: eksport til STEP (Fusion, SolidWorks, Inventor, FreeCAD).
 - Fælles rate limiting på chat-serveren på tværs af alle instanser, når en gratis Upstash-store er sat op.
 - Agenternes hukommelse på serveren skelner nu mellem det, du har sagt, og det, Jarvis har sluttet sig til – og bruger aldrig udløbne minder.
 - System-siden: om alle dele af Jarvis virker (app, server, database, hjerteslag, agenter, computere, AI) – `GET /api/system/health`.

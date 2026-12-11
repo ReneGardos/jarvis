@@ -452,6 +452,87 @@ export function toOBJ(m) {
   return s;
 }
 
+// ---------------- STEP AP214 (ISO 10303-21) – til maskin-CAD (Fusion, SolidWorks, FreeCAD, Inventor) ----------------
+// Hver flade i 3D-modellen bliver en plan flade (FACE_SURFACE på et PLANE, afgrænset af en POLY_LOOP) i én
+// SHELL_BASED_SURFACE_MODEL – det samme, som mesh-til-STEP-konvertere skriver. Mål i millimeter, Z op.
+// Med fuld produktstruktur (PRODUCT → … → SHAPE_DEFINITION_REPRESENTATION), så programmerne placerer den rigtigt.
+/** Fladens normal (Newells metode – robust for firkanter, der ikke er helt plane). null = udartet flade. */
+export function faceNormal(P) {
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < P.length; i++) {
+    const [ax, ay, az] = P[i], [bx, by, bz] = P[(i + 1) % P.length];
+    x += (ay - by) * (az + bz); y += (az - bz) * (ax + bx); z += (ax - bx) * (ay + by);
+  }
+  const L = Math.hypot(x, y, z);
+  return L < 1e-9 ? null : [x / L, y / L, z / L];
+}
+
+export function toSTEP(m, meta = {}) {
+  const { vertices: V, faces: F } = mesh3d(m);
+  let id = 1;
+  const lines = [];
+  const E = (body) => { const n = id++; lines.push(`#${n}=${body};`); return n; };
+  const R = stepReal, S = stepString, list = (xs) => `(${xs.map((n) => "#" + n).join(",")})`;
+  const pt = (p) => E(`CARTESIAN_POINT('',(${p.map(R).join(",")}))`);
+  const dir = (d) => E(`DIRECTION('',(${d.map(R).join(",")}))`);
+
+  // enheder og kontekst (mm, radianer, steradianer; usikkerhed 0,001 mm)
+  const mmU = E("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
+  const radU = E("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
+  const srU = E("(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())");
+  const unc = E(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-03),#${mmU},'distance_accuracy_value','')`);
+  const ctx = E(`(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${unc}))` +
+    `GLOBAL_UNIT_ASSIGNED_CONTEXT((#${mmU},#${radU},#${srU}))REPRESENTATION_CONTEXT('',''))`);
+
+  // flader
+  const faces = [], ptIds = new Map();
+  const vid = (i) => { if (!ptIds.has(i)) ptIds.set(i, pt(V[i])); return ptIds.get(i); };
+  for (const f of F) {
+    const idx = (f.v || []).filter((i, k, a) => V[i] && a.indexOf(i) === k);
+    if (idx.length < 3) continue;
+    const P = idx.map((i) => V[i]);
+    const n = faceNormal(P);
+    if (!n) continue;
+    let rx = [P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]];
+    const d = rx[0] * n[0] + rx[1] * n[1] + rx[2] * n[2];                   // gør referenceretningen vinkelret på normalen
+    rx = [rx[0] - d * n[0], rx[1] - d * n[1], rx[2] - d * n[2]];
+    const L = Math.hypot(...rx);
+    if (L < 1e-9) continue;
+    rx = rx.map((v) => v / L);
+    const loop = E(`POLY_LOOP('',${list(idx.map(vid))})`);
+    const bound = E(`FACE_OUTER_BOUND('',#${loop},.T.)`);
+    const ax = E(`AXIS2_PLACEMENT_3D('',#${pt(P[0])},#${dir(n)},#${dir(rx)})`);
+    const plane = E(`PLANE('',#${ax})`);
+    faces.push(E(`FACE_SURFACE('',(#${bound}),#${plane},.T.)`));
+  }
+  const name = S(meta.name || "Jarvis-model");
+  const origin = E(`AXIS2_PLACEMENT_3D('',#${pt([0, 0, 0])},#${dir([0, 0, 1])},#${dir([1, 0, 0])})`);
+  const shell = E(`OPEN_SHELL('',${list(faces)})`);
+  const sbsm = E(`SHELL_BASED_SURFACE_MODEL('',(#${shell}))`);
+  const msr = E(`MANIFOLD_SURFACE_SHAPE_REPRESENTATION(${name},(#${origin},#${sbsm}),#${ctx})`);
+  const sr = E(`SHAPE_REPRESENTATION(${name},(#${origin}),#${ctx})`);
+  E(`SHAPE_REPRESENTATION_RELATIONSHIP('','',#${sr},#${msr})`);
+
+  // produktstruktur (AP214)
+  const appCtx = E("APPLICATION_CONTEXT('core data for automotive mechanical design processes')");
+  E(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#${appCtx})`);
+  const prodCtx = E(`PRODUCT_CONTEXT('',#${appCtx},'mechanical')`);
+  const prod = E(`PRODUCT(${name},${name},'',(#${prodCtx}))`);
+  E(`PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(#${prod}))`);
+  const form = E(`PRODUCT_DEFINITION_FORMATION('','',#${prod})`);
+  const defCtx = E(`PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtx},'design')`);
+  const def = E(`PRODUCT_DEFINITION('design','',#${form},#${defCtx})`);
+  const pds = E(`PRODUCT_DEFINITION_SHAPE('','',#${def})`);
+  E(`SHAPE_DEFINITION_REPRESENTATION(#${pds},#${sr})`);
+
+  const stamp = new Date().toISOString().slice(0, 19);
+  const fname = String(meta.name || "model").replace(/[^A-Za-z0-9 _-]/g, "_").slice(0, 60) + ".step";
+  const header = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Jarvis CAD model'),'2;1');\n` +
+    `FILE_NAME(${S(fname)},'${stamp}',(${S(meta.author || "")}),(${S("Jarvis")}),'Jarvis CAD 2.0','Jarvis','');\n` +
+    `FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n`;
+  return header + lines.join("\n") + "\nENDSEC;\nEND-ISO-10303-21;\n";
+}
+
 // ---------------- IFC4 (ISO 10303-21) ----------------
 // Skrevet efter IFC4 ADD2 TC1 og valideret i tests/ifc.test.js: korrekte attributantal, REAL med decimalpunktum,
 // 2D-punkter i 2D-placeringer, ASCII-kodning af tekst (\X2\), gyldige 128-bit GlobalId'er, og vægåbninger
