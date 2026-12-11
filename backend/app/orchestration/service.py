@@ -66,6 +66,9 @@ async def job_usage(db: AsyncSession, job_id: int) -> dict:
             "models": list(models)}
 
 
+from app.orchestration.engine import PAUSE_MARK, is_pause  # noqa: E402,F401  (ren logik bor i engine.py)
+
+
 STEER_PREFIX = "Ny instruks fra brugeren undervejs – følg den fra nu af:"
 
 
@@ -157,6 +160,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
         job = await ctl.get(Job, job_id)
         if job is None:
             raise LookupError("Jobbet findes ikke")
+        if job.agent == "plan":                        # en plan køres af plan-motoren (orchestration/plans.py)
+            from app.orchestration import plans
+            return (await plans.pump(user_id, job_id))[0]
         rec = to_record(job)
 
         async def persist(r: JobRecord) -> None:
@@ -165,6 +171,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
 
         async def cancel_requested() -> bool:
             return bool(await ctl.scalar(select(Job.cancel_requested).where(Job.id == job_id)))
+
+        async def pause_requested() -> bool:
+            return is_pause(await ctl.scalar(select(Job.guidance).where(Job.id == job_id)))
 
         custom = await ctl.get(CustomAgent, job.custom_agent_id) if job.custom_agent_id else None
         custom_name, custom_instr, custom_mode = (custom.name, custom.instructions, custom.mode) if custom else ("", "", "")
@@ -214,6 +223,13 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                         memory_block = (await context_block(work, me) + "\n\n" + memory_block).strip()
                     except Exception as e:  # noqa: BLE001
                         log.info("Ingen firma-kontekst for job %s: %s", job_id, e)
+                try:                                       # brugerens egne instruktioner og sprog til assistenten
+                    from app.services.persona import persona_block
+                    pb = await persona_block(work)
+                    if pb:
+                        memory_block = (pb + "\n\n" + memory_block).strip()
+                except Exception as e:  # noqa: BLE001
+                    log.info("Ingen assistent-identitet for job %s: %s", job_id, e)
                 goal = with_instructions(r.goal, custom_name, custom_instr)
                 # Plan før udførelse + tidligere løsninger (kun første gang – planen gemmes som et trin)
                 plan = next((st.get("plan") for st in r.steps if st.get("kind") == "plan"), None)
@@ -250,14 +266,20 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 work.info["job_id"] = job_id
                 return await review(traced(llm_factory(work, "qa"), span, "qa"), goal, result, steps)
 
-        await JobEngine(runner, reviewer, persist, cancel_requested).run(rec, feedback)
+        await JobEngine(runner, reviewer, persist, cancel_requested, pause_requested).run(rec, feedback)
         await ctl.refresh(job)
+        if job.status == S.PAUSED:                        # pausen er nået: stop-flaget nulstilles, så den kan fortsættes
+            job.cancel_requested = False
+            await ctl.commit()
         if job.custom_agent_id:
             try:
                 from app.services.teamwork import after_job
                 await after_job(ctl, job)
             except Exception as e:  # noqa: BLE001 – tavle/rapport må aldrig vælte selve jobbet
                 log.info("Efterbehandling af firma-job %s fejlede: %s", job_id, e)
+        if any(isinstance(x, dict) and x.get("from_job") for x in (job.log or [])):
+            from app.orchestration import plans           # et trin i en plan er færdigt → skub planen videre
+            await plans.on_child_finished(user_id, job)
         if job.status == S.SUCCEEDED and job.result:
             # Husk fremgangsmåden, så lignende opgaver går hurtigere næste gang
             try:

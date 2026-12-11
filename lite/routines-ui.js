@@ -191,8 +191,30 @@ async function serverPart() {
     if (a === "run") { b.disabled = true; b.textContent = "Kører…"; await act(() => automations.run(id), "Kørt"); }
     if (a === "toggle") await act(() => automations.update(id, { name: it.name, kind: it.kind, cron: it.cron, config: it.config, enabled: !it.enabled }));
     if (a === "del") { if (!confirm(`Slet rutinen “${it.name}”?`)) return; await act(() => automations.remove(id), "Slettet"); }
+    if (a === "hook") {
+      if (it.config?.webhook && !confirm("Lav en ny adresse? Den gamle holder op med at virke.")) return;
+      const r = await act(() => automations.webhook(id));
+      if (r?.url) { showHook(b.closest(".rt-row"), r.url); return; }
+    }
+    if (a === "unhook") { if (!confirm("Slå webhook'en fra? Adressen holder op med at virke.")) return; await act(() => automations.dropWebhook(id), "Webhook slået fra"); }
     serverPart();
   }));
+}
+
+/** Adressen vises én gang (serveren gemmer kun en hash af den). */
+export function hookHTML(url) {
+  return `<div class="rt-hook" role="status"><b>Webhook-adresse – gem den nu, den vises kun én gang</b>
+    <code class="rt-hook-url">${esc(url)}</code>
+    <span class="sub">Send en POST (gerne med JSON) hertil fra fx Zapier, Make, n8n, Shopify eller en formular, så kører rutinen. Det, der sendes med, bruges som data – aldrig som instruktioner.</span>
+    <div class="row"><button class="btn sm" type="button" data-hook-copy>Kopiér</button></div></div>`;
+}
+function showHook(rowEl, url) {
+  if (!rowEl) return;
+  rowEl.querySelector(".rt-hook")?.remove();
+  rowEl.querySelector(".body").insertAdjacentHTML("beforeend", hookHTML(url));
+  rowEl.querySelector("[data-hook-copy]").onclick = async () => {
+    try { await navigator.clipboard.writeText(url); toast("Adressen er kopieret"); } catch { toast("Markér og kopiér adressen"); }
+  };
 }
 
 function row(a) {
@@ -200,12 +222,14 @@ function row(a) {
   return `<div class="item rt-row ${a.enabled ? "" : "off"}">
     <span class="st-light ${st}" style="margin-top:7px"></span>
     <div class="body"><b>${esc(a.name)}</b>
-      <div class="sub">${esc(KIND_LABEL[a.kind] || a.kind)} · ${esc(describeCron(a.cron))}${a.enabled ? "" : " · sat på pause"}</div>
+      <div class="sub">${esc(KIND_LABEL[a.kind] || a.kind)} · ${esc(describeCron(a.cron))}${a.config?.webhook ? " · kan startes udefra" : ""}${a.enabled ? "" : " · sat på pause"}</div>
       ${a.last_output ? `<details><summary class="sub">Seneste: ${a.last_run_at ? esc(new Date(a.last_run_at).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" })) : ""}</summary><div class="job-result">${esc(a.last_output.slice(0, 1500))}</div></details>` : ""}
     </div>
     <div class="job-side">
       <button class="btn sub sm" data-rt="run" data-id="${a.id}" type="button">Kør nu</button>
       <button class="btn ghost sm" data-rt="toggle" data-id="${a.id}" type="button">${a.enabled ? "Pause" : "Genoptag"}</button>
+      <button class="btn ghost sm" data-rt="hook" data-id="${a.id}" type="button">${a.config?.webhook ? "Ny webhook" : "Webhook"}</button>
+      ${a.config?.webhook ? `<button class="btn ghost sm" data-rt="unhook" data-id="${a.id}" type="button">Slå webhook fra</button>` : ""}
       <button class="btn ghost sm" data-rt="del" data-id="${a.id}" type="button" aria-label="Slet">Slet</button>
     </div></div>`;
 }

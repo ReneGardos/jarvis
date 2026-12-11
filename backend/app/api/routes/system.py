@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -61,6 +61,23 @@ async def overview(db: AsyncSession = Depends(get_db)):
                                                 .where(Notification.read.is_(False))),
         "cloud_spent_month_dkk": round(await registry.cloud_spent_this_month(db), 2),
     }
+
+
+@router.get("/system/health")
+async def system_health(db: AsyncSession = Depends(get_db)):
+    """System-overblikket: database, hjerteslag, brugerens opgaver og computere – vurderet ud fra rigtige tal."""
+    from app.db.models import Device, Job
+    from app.main import VERSION
+    from app.services import syshealth as H
+    now = datetime.now(timezone.utc)
+    hb = await _get(db, "heartbeat")
+    jobs = (await db.execute(select(Job.status, Job.heartbeat_at, Job.finished_at).order_by(Job.id.desc()).limit(300))).all()
+    devs = (await db.execute(select(Device.status, Device.last_seen_at, Device.name))).all()
+    return {"version": VERSION, "time": now.isoformat(), "database": {"tone": "ok", "text": "Svarer"},
+            "heartbeat": H.heartbeat_status(hb, now),
+            "jobs": H.jobs_status([{"status": r[0], "heartbeat_at": r[1], "finished_at": r[2]} for r in jobs], now),
+            "devices": H.devices_status([{"status": r[0], "last_seen_at": r[1], "name": r[2]} for r in devs], now),
+            "cloud_spent_month_dkk": round(await registry.cloud_spent_this_month(db), 2)}
 
 
 # ---------------- Agenter ----------------
@@ -200,7 +217,7 @@ class SecretIn(BaseModel):
 
 class ModelPrefs(BaseModel):
     prefer_cloud: bool = False
-    cloud_budget_dkk: float = 400
+    cloud_budget_dkk: float = 0     # 0 kr. som standard – betalt AI kræver også AI_ALLOW_PAID_PROVIDERS=true
     default_model: str | None = None
 
 
@@ -213,7 +230,17 @@ async def list_models(db: AsyncSession = Depends(get_db)):
     rows = (await db.scalars(select(ModelConfig).order_by(ModelConfig.tier, ModelConfig.id))).all()
     specs = await registry.specs(db)
     avail = await registry.available(specs)
-    return {"models": [{**_model(m), "available": f"{m.provider}:{m.model}" in avail} for m in rows],
+    from app.llm import costpolicy
+    from app.llm.registry import cost_policy
+    pol = cost_policy()
+
+    def _cls(m: ModelConfig) -> dict:
+        c = costpolicy.spec_class(m.provider, m.model, m.base_url, pol)
+        ok, why = costpolicy.allowed(c, pol)
+        return {"cost_class": c, "blocked_reason": "" if ok else why}
+
+    return {"models": [{**_model(m), **_cls(m), "available": f"{m.provider}:{m.model}" in avail} for m in rows],
+            "cost_policy": {"allow_paid": pol.allow_paid, "budget_dkk": pol.budget_dkk, "paid_enabled": pol.paid_enabled},
             "preferences": await _get(db, "models"),
             "providers": ["ollama", "openai", "anthropic", "openai_compatible"],
             "tiers": ["local_small", "local_large", "local_code", "cloud"]}
@@ -359,7 +386,8 @@ class AutomationIn(BaseModel):
 
 def _auto(a: Automation) -> dict:
     job = auto.scheduler.get_job(f"automation-{a.id}") if auto.scheduler.running else None
-    return {"id": a.id, "name": a.name, "kind": a.kind, "cron": a.cron, "config": a.config, "enabled": a.enabled,
+    from app.services.webhooks import public_config
+    return {"id": a.id, "name": a.name, "kind": a.kind, "cron": a.cron, "config": public_config(a.config), "enabled": a.enabled,
             "last_run_at": a.last_run_at, "last_status": a.last_status, "last_output": a.last_output,
             "next_run_at": job.next_run_time if job else None}
 
@@ -377,7 +405,8 @@ async def create_automation(body: AutomationIn, db: AsyncSession = Depends(get_d
         auto.validate_cron(body.cron)
     except ValueError as e:
         raise HTTPException(400, f"Ugyldigt cron-udtryk: {e}")
-    a = Automation(**body.model_dump())
+    from app.services.webhooks import disable
+    a = Automation(**{**body.model_dump(), "config": disable(body.config)})      # hash'en kan kun sættes af serveren
     db.add(a)
     await db.commit()
     auto.schedule(a)
@@ -394,10 +423,38 @@ async def update_automation(aid: int, body: AutomationIn, db: AsyncSession = Dep
         auto.validate_cron(body.cron)
     except ValueError as e:
         raise HTTPException(400, f"Ugyldigt cron-udtryk: {e}")
+    from app.services.webhooks import disable
     for k, v in body.model_dump().items():
+        if k == "config":                                # behold webhook'en – appen ser og sender den aldrig
+            v = {**disable(v), **({"webhook": a.config["webhook"]} if (a.config or {}).get("webhook") else {})}
         setattr(a, k, v)
     await db.commit()
     auto.schedule(a)
+    return _auto(a)
+
+
+@router.post("/automations/{aid}/webhook")
+async def make_webhook(aid: int, request: Request, db: AsyncSession = Depends(get_db)):
+    """Lav (eller forny) en hemmelig adresse, der starter rutinen udefra. Adressen vises kun denne ene gang."""
+    from app.services import webhooks
+    a = await db.get(Automation, aid)
+    if not a:
+        raise HTTPException(404)
+    a.config, secret = webhooks.enable(a.config)
+    await db.commit()
+    await audit(db, "user", "automation.webhook", a.name)
+    base = str(request.base_url).rstrip("/")
+    return {"url": f"{base}/api/hooks/{a.id}/{secret}", "automation": _auto(a)}
+
+
+@router.delete("/automations/{aid}/webhook")
+async def drop_webhook(aid: int, db: AsyncSession = Depends(get_db)):
+    from app.services import webhooks
+    a = await db.get(Automation, aid)
+    if not a:
+        raise HTTPException(404)
+    a.config = webhooks.disable(a.config)
+    await db.commit()
     return _auto(a)
 
 

@@ -4,6 +4,8 @@ import { trimHistory } from "./budget.js";
 import { buildIndex, chunk, search } from "./search.js";
 import { SEED, SEED_VERSION } from "./knowledge/br18.js";
 import * as Own from "./own-ai.js";
+import { personaLines } from "./persona.js";
+import { contextLine, EXTRACT_PROMPT, fromExtracted, isExpired, prune } from "./memkind.js";
 
 export const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2";
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -103,11 +105,24 @@ const timers = {};
 /** Lyttere der får besked når noget gemmes (bruges af synkroniseringen). */
 export const saveHooks = new Set();
 export function save(key, opts = {}) {
-  if (!opts.fromSync) saveHooks.forEach((fn) => { try { fn(key); } catch {} });
+  // opts.local: gem kun på enheden (mellemresultater, mens et svar streames) – sendes ikke til de andre enheder endnu
+  if (!opts.fromSync && !opts.local) saveHooks.forEach((fn) => { try { fn(key); } catch {} });
   clearTimeout(timers[key]);
-  timers[key] = setTimeout(() => kvSet(key, state[key]).catch((e) => toast("Kunne ikke gemme: " + e.message)), 250);
+  pendingSaves.add(key);
+  timers[key] = setTimeout(() => { pendingSaves.delete(key); kvSet(key, state[key]).catch((e) => toast("Kunne ikke gemme: " + e.message)); }, 250);
   if (key === "knowledge" || key === "memories") invalidateIndex();
 }
+/** Gem alt, der venter, med det samme – når appen skjules eller lukkes, ellers kan de sidste 250 ms gå tabt. */
+const pendingSaves = new Set();
+export function flushSaves() {
+  for (const key of [...pendingSaves]) { clearTimeout(timers[key]); pendingSaves.delete(key); kvSet(key, state[key]).catch(() => {}); }
+}
+try {
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flushSaves(); });
+    addEventListener("pagehide", flushSaves);
+  }
+} catch { /* ikke i en browser (tests) */ }
 export async function loadAll() {
   for (const k of KEYS) {
     const v = await kvGet(k);
@@ -396,9 +411,10 @@ export function searchKnowledge(q, k = 5) {
   return search(getIndex(), q, k * 2).filter((h) => (seen.has(h.id) ? false : seen.add(h.id))).slice(0, k);
 }
 export function searchMemories(q, k = 8) {
-  const docs = state.memories.map((m) => ({ id: m.id, text: m.content, boost: 1 + (m.importance || 0.5) }));
-  const hits = search(buildIndex(docs), q, k).map((h) => state.memories.find((m) => m.id === h.id));
-  const pinned = state.memories.filter((m) => m.pinned);
+  const live = state.memories.filter((m) => m.pinned || !isExpired(m));          // udløbne midlertidige minder bruges ikke
+  const docs = live.map((m) => ({ id: m.id, text: m.content, boost: 1 + (m.importance || 0.5) - (m.certainty === "antaget" ? 0.3 : 0) }));
+  const hits = search(buildIndex(docs), q, k).map((h) => live.find((m) => m.id === h.id));
+  const pinned = live.filter((m) => m.pinned);
   return [...new Map([...pinned, ...hits].filter(Boolean).map((m) => [m.id, m])).values()].slice(0, k + pinned.length);
 }
 
@@ -450,7 +466,8 @@ export function identity(st = state) {
   const name = (st.settings.assistantName || "Jarvis").trim() || "Jarvis";
   const who = (st.settings.profile?.navn || "").trim();
   const gen = (n) => (/[sxz]$/i.test(n) ? n + "'" : n + "s");   // dansk ejefald: Lises, Lars'
-  return `Du er ${name}, ${who ? gen(who) : "brugerens"} personlige AI.`;
+  const extra = personaLines(st.settings.assistant || {});       // personlighed, stil, sprog og egne instruktioner
+  return `Du er ${name}, ${who ? gen(who) : "brugerens"} personlige AI.` + (extra ? "\n" + extra : "");
 }
 export const IDENTITY_LINE = "Du er Jarvis, René Rasmus Nielsens personlige AI.";
 
@@ -462,7 +479,7 @@ export function buildContext(agentKey, userText, history, extra = "") {
   if (p.navn || p.firma || p.om) parts.push("Om brugeren (brug det aktivt, tiltal personen personligt):\n" +
     [p.navn && `Navn: ${p.navn}`, p.firma && `Firma/fag: ${p.firma}`, p.om && p.om].filter(Boolean).join("\n"));
   const mems = searchMemories(userText, 6);
-  if (mems.length) parts.push("Det du husker om brugeren:\n" + mems.map((m) => "- " + m.content).join("\n"));
+  if (mems.length) parts.push("Det du husker om brugeren (antagelser er ikke bekræftet – brug dem varsomt):\n" + mems.map(contextLine).join("\n"));
   let sources = [];
   if (a.useKnowledge) {
     sources = searchKnowledge(userText + " " + history.slice(-2).map((m) => m.content).join(" ").slice(0, 400), 5);
@@ -506,7 +523,7 @@ export function applyAction(a) {
     save("tasks"); return "Opgave oprettet";
   }
   if (a.tool === "memory_save") {
-    state.memories.unshift({ id: uid(), content: String(a.content).slice(0, 500), importance: 0.7, createdAt: Date.now() });
+    state.memories.unshift({ id: uid(), content: String(a.content).slice(0, 500), importance: 0.7, source: "værktøj", certainty: "sagt", createdAt: Date.now() });
     save("memories"); return "Gemt i hukommelsen";
   }
   if (a.tool === "knowledge_save") {
@@ -518,8 +535,7 @@ export function applyAction(a) {
 }
 
 // ---------------- Automatisk hukommelse ----------------
-const EXTRACT = `Udtræk varige, nyttige oplysninger om BRUGEREN fra samtalen (præferencer, fakta om brugerens arbejde/firma/liv, projekter, beslutninger, planer, personer).
-Ignorer småsnak og ting assistenten sagde. Svar KUN med JSON: {"memories": ["kort selvstændig sætning", ...]} – tom liste hvis intet.`;
+const EXTRACT = EXTRACT_PROMPT;     // memkind.js: type (person/firma/projekt/præference/midlertidig) og sikkerhed (sagt/antaget)
 export async function extractMemories(userText, answer) {
   if (!state.settings.autoMemory || userText.length < 15) return;
   try {
@@ -528,12 +544,16 @@ export async function extractMemories(userText, answer) {
     const data = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
     const existing = new Set(state.memories.map((m) => m.content.toLowerCase()));
     let n = 0;
-    for (const c of (data.memories || []).slice(0, 3)) {
-      if (typeof c === "string" && c.length > 8 && c.length < 300 && !existing.has(c.toLowerCase())) {
-        state.memories.unshift({ id: uid(), content: c, importance: 0.5, auto: true, createdAt: Date.now() }); n++;
+    for (const raw of (data.memories || []).slice(0, 3)) {
+      const c = fromExtracted(raw);
+      if (c && !existing.has(c.content.toLowerCase())) {
+        state.memories.unshift({ id: uid(), ...c, source: "samtale", importance: c.certainty === "antaget" ? 0.4 : 0.5, auto: true, createdAt: Date.now() }); n++;
       }
     }
-    if (n) { save("memories"); toast(`🧠 Husker ${n} ny${n > 1 ? "e" : ""} ting`); }
+    const { kept, removed } = prune(state.memories);                // ryd udløbne midlertidige minder op samtidig
+    if (removed.length) state.memories = kept;
+    if (n || removed.length) save("memories");
+    if (n) toast(`🧠 Husker ${n} ny${n > 1 ? "e" : ""} ting`);
   } catch { /* hukommelse er best effort */ }
 }
 

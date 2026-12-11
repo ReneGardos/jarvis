@@ -4,6 +4,7 @@ import * as Pulse from "./pulse.js";
 import { esc, extractMemories, generate, managerContext, save, state, toast, uid, download } from "./core.js";
 import { runTask, SPECIALISTS, RISK_LABEL, managerLimits } from "./manager.js";
 import { createTools } from "./tools.js";
+import { isConnected } from "./account.js";
 import { learnFromRun } from "./commands.js";
 import { buildProject } from "./orchestrator.js";
 
@@ -19,9 +20,9 @@ const CALL_CLS = { ok: "ok", error: "bad", denied: "bad", rejected: "warn", runn
 const CALL_TXT = { ok: "", error: " – fejl", denied: " – afvist af regler", rejected: " – afvist af dig", running: "…" };
 
 /** Kører en opgave gennem manageren og viser fremdriften i samtalen. onChange() gentegner chatten. */
-export async function runManagerInChat(text, conv, { onChange = () => {} } = {}) {
+export async function runManagerInChat(text, conv, { onChange = () => {}, note = "" } = {}) {
   const id = uid();
-  const view = { id, request: text, goal: "", steps: [], status: "running", pending: null, qa: null, artifacts: [], note: "", startedAt: Date.now() };
+  const view = { id, request: text, goal: "", steps: [], status: "running", pending: null, qa: null, artifacts: [], note, startedAt: Date.now() };
   state.runs = [view, ...(state.runs || [])].slice(0, 30);
   conv.messages.push({ role: "user", content: text, ts: Date.now() });
   if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
@@ -73,7 +74,7 @@ export async function runManagerInChat(text, conv, { onChange = () => {} } = {})
     repaint(); save("runs");
   };
 
-  const tools = createTools({ buildProject });
+  const tools = createTools({ buildProject, serverConnected: isConnected });   // logget ind → planen må give trin videre til server-agenter
   let run;
   try {
     run = await runTask(text, {

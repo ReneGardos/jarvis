@@ -7,6 +7,8 @@ pytest.importorskip("fastapi")
 if not os.environ.get("TEST_DATABASE_URL"):
     pytest.skip("Kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
 
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
 from sqlalchemy import select  # noqa: E402
 
 from app.db.models import Conversation, Message, User  # noqa: E402
@@ -102,4 +104,42 @@ def test_reject_deletes_and_is_scoped(users):
             assert (await c.post(f"/api/memory/{m['id']}/reject", headers=b)).status_code == 404
             assert (await c.post(f"/api/memory/{m['id']}/reject", headers=a)).json() == {"ok": True}
             assert (await c.get("/api/memory/export", headers=a)).json() == {"memories": []}
+    run(scenario())
+
+
+def test_assumptions_are_marked_confirmed_and_expired_ones_unused(users):
+    _, a, _ = users
+
+    async def scenario():
+        async with system_session(SessionLocal) as db:
+            uid = await db.scalar(select(User.id).where(User.email == "a@jarvis.test"))
+        async with user_session(SessionLocal, uid) as db:
+            conv = Conversation(title="t")
+            db.add(conv)
+            await db.commit()
+            db.add_all([Message(conversation_id=conv.id, role="user", content="Jeg skal køre til Aarhus med varebilen i morgen"),
+                        Message(conversation_id=conv.id, role="assistant", content="God tur.")])
+            await db.commit()
+            told = await memory_service.add(db, "fact", "René bor i Viborg", 0.8)
+
+            async def llm(prompt):
+                return ('{"memories": [{"kind": "fact", "content": "René arbejder som håndværker", "importance": 0.6, "said": false},'
+                        f' {{"kind": "fact", "content": "René bor i Aarhus", "importance": 0.6, "said": false, "replaces": {told.id}}}]}}')
+            guess, other = await memory_service.extract_from_conversation(db, conv.id, llm)
+            assert "antagelse" in guess.tags and guess.importance == 0.42
+            await db.refresh(told)
+            assert told.superseded_by is None                        # en antagelse erstatter aldrig det, brugeren selv sagde
+            block = await memory_service.context_block(db, "hvad arbejder René med som håndværker")
+            assert "René arbejder som håndværker (antagelse – ikke bekræftet)" in block, block
+            old = await memory_service.add(db, "task", "Ring til tømreren om tagrenden", 0.2)
+            old.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            await db.commit()
+            assert "tømreren" not in await memory_service.context_block(db, "tømreren tagrenden")   # udløbet før oprydningen
+        async with client() as c:
+            row = (await c.patch(f"/api/memory/{guess.id}", json={"confirm": True}, headers=a)).json()
+            assert row["assumption"] is False and "antagelse" not in row["tags"]
+        async with user_session(SessionLocal, uid) as db:
+            block = await memory_service.context_block(db, "hvad arbejder René med som håndværker")
+            line = next(x for x in block.splitlines() if "René arbejder som håndværker" in x)
+            assert line.endswith("René arbejder som håndværker (lært i en samtale)"), line             # bekræftet: ikke længere en antagelse
     run(scenario())

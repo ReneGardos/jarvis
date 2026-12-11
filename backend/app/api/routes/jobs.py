@@ -29,6 +29,8 @@ class JobIn(BaseModel):
 
 
 async def _check_agent(db: AsyncSession, agent: str) -> service.Limits:
+    if agent == "plan":                                  # en plan bruger de server-agenter, brugeren har slået til
+        return service.Limits(True, 0, 240, 2, False)
     if agent not in AGENTS:
         raise HTTPException(400, f"Ukendt agent: {agent}")
     if agent in (await load_policy(db)).disabled_agents:
@@ -85,6 +87,96 @@ async def list_jobs(status: str | None = None, custom_agent_id: int | None = Non
     return [service.job_dict(j, full=False) for j in (await db.scalars(stmt)).all()]
 
 
+@router.get("/jobs/live")
+async def live_jobs(v: str = "", db: AsyncSession = Depends(get_db)):
+    """Live-overblik: åbne opgaver, de senest afsluttede, model og hvem der gav opgaven videre.
+
+    v = den version, appen allerede har. Er intet ændret, svares der kun {"unchanged": true} – så appen kan spørge ofte.
+    Kun brugerens egne jobs (dataisolationen i sessionen gælder som for alle andre job-kald).
+    """
+    from app.db.models import UsageRecord
+    from app.orchestration import live
+    await service.recover_stale(db)
+    rows = (await db.scalars(select(Job).order_by(Job.id.desc()).limit(100))).all()
+    open_ids = [j.id for j in rows if j.status in live.OPEN]
+    models: dict[int, str] = {}
+    if open_ids:
+        used = await db.execute(select(UsageRecord.job_id, UsageRecord.provider, UsageRecord.model)
+                                .where(UsageRecord.job_id.in_(open_ids)).order_by(UsageRecord.id.desc()).limit(400))
+        for jid, provider, model in used.all():
+            models.setdefault(jid, f"{provider}:{model}")          # nyeste kald pr. opgave
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import func
+    usage: dict[int, dict] = {}
+    if open_ids:
+        per = await db.execute(select(UsageRecord.job_id, func.count(),
+                                      func.coalesce(func.sum(UsageRecord.tokens_in + UsageRecord.tokens_out), 0))
+                               .where(UsageRecord.job_id.in_(open_ids)).group_by(UsageRecord.job_id))
+        usage = {jid: {"calls": n, "tokens": int(tok)} for jid, n, tok in per.all()}
+    # Forbrug pr. model det seneste døgn (alle modelkald på serveren – agenter, research, baggrundsjob)
+    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    day = await db.execute(select(UsageRecord.provider, UsageRecord.model, func.count(),
+                                  func.coalesce(func.sum(UsageRecord.tokens_in), 0), func.coalesce(func.sum(UsageRecord.tokens_out), 0))
+                           .where(UsageRecord.ts >= since).group_by(UsageRecord.provider, UsageRecord.model))
+    names = {a.id: a.name for a in (await db.scalars(select(CustomAgent))).all()}
+    snap = live.snapshot(rows, names=names, models=models, usage=usage, day=live.usage_rows(day.all()))
+    if v and v == snap["version"]:
+        return {"unchanged": True, "version": v}
+    return snap
+
+
+class PlanIn(BaseModel):
+    goal: str = Field(min_length=5, max_length=8000)
+    device: bool = False          # startet fra appen: trin i appens egne data må gå til appen (blandet plan)
+
+
+class DeviceStepIn(BaseModel):
+    step: str = Field(min_length=1, max_length=20)
+    device: str = Field(min_length=1, max_length=60)   # enhedens eget id, så to enheder ikke udfører samme trin
+    claim: bool = False
+    ok: bool = False
+    result: str = Field("", max_length=20000)
+
+
+@router.post("/plans")
+async def create_plan(body: PlanIn, db: AsyncSession = Depends(get_db)):
+    """En opgave med flere trin, som serveren planlægger og fører igennem – også når appen er lukket.
+    Selve arbejdet sker, når planen skubbes: POST /api/jobs/{id}/advance (appen) eller hjerteslaget."""
+    from app.orchestration import plans
+    j = plans.new_plan(body.goal, device=body.device)
+    db.add(j)
+    await db.commit()
+    return service.job_dict(j)
+
+
+@router.post("/jobs/{jid}/advance")
+async def advance_plan(jid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Skub en plan: planlæg, start de trin der er klar, kør højst ét af dem, og skriv svaret når alt er færdigt.
+    Appen kalder det igen og igen, mens den er åben. → {"job": …, "ran": id på kørt trin eller null}"""
+    from app.orchestration import plans
+    j = await _get(db, jid)
+    if not plans.is_plan(j):
+        raise HTTPException(400, "Opgaven er ikke en plan")
+    await db.commit()                                    # slip læsningen, før plan-motoren låser rækken
+    job, ran = await plans.pump(user.id, jid)
+    return {"job": service.job_dict(job), "ran": ran}
+
+
+@router.post("/plans/{jid}/device-step")
+async def plan_device_step(jid: int, body: DeviceStepIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Appen udfører et trin i en blandet plan: først claim=true (gør krav på det), så resultatet (ok + result).
+    409, hvis trinnet ikke venter på appen (fx allerede udført af en anden enhed, eller planen er stoppet)."""
+    from app.orchestration import plans
+    j = await _get(db, jid)
+    if not plans.is_plan(j):
+        raise HTTPException(400, "Opgaven er ikke en plan")
+    await db.commit()
+    job, accepted = await plans.device_step(user.id, jid, body.step, body.device, claim=body.claim, ok=body.ok, text=body.result)
+    if not accepted:
+        raise HTTPException(409, "Trinnet venter ikke på appen")
+    return {"job": service.job_dict(job)}
+
+
 class AssignIn(BaseModel):
     custom_agent_id: int
 
@@ -121,6 +213,11 @@ async def cancel_job(jid: int, db: AsyncSession = Depends(get_db)):
     j = await _get(db, jid)
     if j.status in S.TERMINAL:
         raise HTTPException(409, "Opgaven er allerede afsluttet")
+    if j.agent == "plan" and j.status in (S.QUEUED, S.WAITING_STEPS):   # en plan stoppes med alle sine trin
+        from app.orchestration import plans
+        j.cancel_requested = True
+        await db.commit()
+        return service.job_dict(await plans.advance(service.current_user_id(db), jid))
     if j.status in (S.QUEUED, S.WAITING_APPROVAL):   # ingen proces arbejder på den – afslut med det samme
         rec = service.to_record(j)
         S.check_transition(rec.status, S.CANCELLED)
@@ -176,6 +273,58 @@ async def run_queued(jid: int, user: User = Depends(current_user), db: AsyncSess
         raise HTTPException(409, f"Kun opgaver i kø kan startes (status: {j.status})")
     await _check_agent(db, j.agent)
     return service.job_dict(await service.run_job(user.id, j.id))
+
+
+@router.post("/jobs/{jid}/pause")
+async def pause_job(jid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Sæt en opgave på pause. I kø eller en plan → med det samme. Arbejder den → efter det aktuelle trin."""
+    from datetime import datetime, timezone
+    j = await _get(db, jid)
+    if j.status not in S.PAUSABLE:
+        raise HTTPException(409, "Kun opgaver i gang eller i kø kan sættes på pause")
+    j.guidance = [*(j.guidance or []), {"at": datetime.now(timezone.utc).isoformat(), service.PAUSE_MARK: True}]
+    if j.agent == "plan" and j.status not in (S.QUEUED, S.WAITING_STEPS):
+        raise HTTPException(409, "Planen planlægger eller samler svaret lige nu – prøv igen om et øjeblik")
+    if j.agent == "plan":
+        await db.commit()
+        from app.orchestration import plans
+        return service.job_dict(await plans.pause(user.id, jid))
+    if j.status == S.QUEUED:                             # ingen proces arbejder på den
+        rec = service.to_record(j)
+        S.check_transition(rec.status, S.PAUSED)
+        rec.log.append({"from": rec.status, "to": S.PAUSED, "note": "sat på pause af brugeren"})
+        rec.status = S.PAUSED
+        service.apply(rec, j)
+    else:
+        j.cancel_requested = True                         # den kørende proces ser flaget før næste trin og pauser
+    await db.commit()
+    return service.job_dict(j)
+
+
+@router.post("/jobs/{jid}/continue")
+async def continue_job(jid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Fortsæt en opgave, der er sat på pause. Det, der allerede er gjort, bevares."""
+    from datetime import datetime, timezone
+    j = await _get(db, jid)
+    if j.status != S.PAUSED:
+        raise HTTPException(409, "Opgaven er ikke sat på pause")
+    await _check_agent(db, j.agent)
+    rec = service.to_record(j)
+    S.check_transition(rec.status, S.QUEUED)
+    rec.log.append({"from": rec.status, "to": S.QUEUED, "note": "fortsat af brugeren"})
+    rec.status, rec.attempts, rec.finished_at = S.QUEUED, 0, None
+    service.apply(rec, j)
+    j.cancel_requested = False
+    j.guidance = [*(j.guidance or []), {"at": datetime.now(timezone.utc).isoformat(), service.PAUSE_MARK: False}]
+    await db.commit()
+    if j.agent == "plan":                                 # planen fortsætter, hvor den slap (dens trin er bevaret)
+        return service.job_dict(await plans_resume(user.id, jid))
+    return service.job_dict(await service.run_job(user.id, j.id))
+
+
+async def plans_resume(user_id: int, jid: int):
+    from app.orchestration import plans
+    return await plans.advance(user_id, jid)
 
 
 @router.post("/jobs/{jid}/resume")

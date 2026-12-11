@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.routes import admin, ansog, apps, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, legal, mail, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub
+from app.api.routes import admin, ansog, hooks, apps, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, legal, mail, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 
@@ -113,3 +113,4 @@ async def health():
 for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents, jobs, company, cron, sync, push, devices, mail, system, bolig, n8n, business, markets, cloudpc, legal, connect, hub, ansog, intel, phone):
     app.include_router(r.router)
 app.include_router(connect.public_router)
+app.include_router(hooks.router)

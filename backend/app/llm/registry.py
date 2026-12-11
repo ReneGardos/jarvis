@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.security import SecretVault
 from app.db.models import ModelConfig, Secret, UsageRecord
-from app.llm import router
+from app.llm import costpolicy, router
 from app.llm.base import ChatResult, LLMProvider, ModelSpec
 from app.llm.providers import AnthropicProvider, OllamaProvider, OpenAIProvider
 
@@ -49,7 +49,31 @@ DEFAULT_MODELS = [
     dict(provider="openai_compatible", model="qwen/qwen3.8-27b", label="Groq – Qwen 3.8 27B", tier="cloud",
          context_window=131072, cost_in_dkk_per_mtok=0.8, cost_out_dkk_per_mtok=3.2, base_url="https://api.groq.com/openai/v1",
          secret_name="groq_api_key", capabilities=["chat", "tools", "code"], enabled=False),
+    # Flere gratis udbydere, så agenterne ikke står stille, når Groqs lofter er nået. Slås til, når nøglen lægges ind
+    # (Konto → Nøgler). "Prisen" er kun en rækkefølge/styrke for modelvalget – gratis modeller bogføres til 0 kr.
+    # Modelnavnene er udbydernes "seneste"-aliasser; findes en model ikke, hviler den, og den næste prøves.
+    dict(provider="openai_compatible", model="gemini-flash-lite-latest", label="Gemini Flash-Lite (gratis)", tier="cloud",
+         context_window=1000000, cost_in_dkk_per_mtok=0.9, cost_out_dkk_per_mtok=3.3,
+         base_url="https://generativelanguage.googleapis.com/v1beta/openai", secret_name="gemini_api_key",
+         capabilities=["chat", "tools", "vision"], enabled=False),
+    dict(provider="openai_compatible", model="mistral-small-latest", label="Mistral Small (gratis)", tier="cloud",
+         context_window=128000, cost_in_dkk_per_mtok=0.9, cost_out_dkk_per_mtok=3.4, base_url="https://api.mistral.ai/v1",
+         secret_name="mistral_api_key", capabilities=["chat", "tools"], enabled=False),
+    dict(provider="openai_compatible", model="gemini-flash-latest", label="Gemini Flash (gratis)", tier="cloud",
+         context_window=1000000, cost_in_dkk_per_mtok=1.1, cost_out_dkk_per_mtok=4.5,
+         base_url="https://generativelanguage.googleapis.com/v1beta/openai", secret_name="gemini_api_key",
+         capabilities=["chat", "tools", "reasoning", "code", "vision"], enabled=False),
+    dict(provider="openai_compatible", model="mistral-medium-latest", label="Mistral Medium (gratis)", tier="cloud",
+         context_window=128000, cost_in_dkk_per_mtok=1.1, cost_out_dkk_per_mtok=4.6, base_url="https://api.mistral.ai/v1",
+         secret_name="mistral_api_key", capabilities=["chat", "tools", "reasoning", "code"], enabled=False),
 ]
+
+
+def cost_policy(budget_dkk: float | None = None) -> costpolicy.CostPolicy:
+    """Pris-politikken fra miljøet (0 kr. og ingen betalte udbydere som standard)."""
+    return costpolicy.CostPolicy(allow_paid=_settings.ai_allow_paid_providers,
+                                 budget_dkk=_settings.cloud_budget_dkk_month if budget_dkk is None else budget_dkk,
+                                 extra_free_hosts=costpolicy.parse_hosts(_settings.ai_free_hosts))
 
 
 class Registry:
@@ -58,7 +82,8 @@ class Registry:
         self._cool: dict[str, float] = {}          # model → tidspunkt hvor "rate limit" er overstået
 
     def cool(self, spec: ModelSpec, seconds: float) -> None:
-        self._cool[f"{spec.provider}:{spec.model}"] = time.time() + max(1.0, min(seconds, 120.0))
+        # Op til et døgn: et dagsloft hos en gratis udbyder skal huskes, så der ikke spildes kald på en model, der er lukket
+        self._cool[f"{spec.provider}:{spec.model}"] = time.time() + max(1.0, min(seconds, 86400.0))
 
     async def seed(self, db: AsyncSession) -> None:
         # Tilføj standardmodeller der mangler (også i eksisterende installationer), uden at røre brugerens ændringer
@@ -82,12 +107,14 @@ class Registry:
         vault = SecretVault(_settings.master_key)
         rows = (await db.scalars(select(ModelConfig).where(ModelConfig.enabled.is_(True)))).all()
         secrets = {s.name: s.ciphertext for s in (await db.scalars(select(Secret))).all()}
+        pol = cost_policy()
         out = []
         for r in rows:
             key = vault.decrypt(secrets[r.secret_name]) if r.secret_name in secrets else ""
             out.append(ModelSpec(provider=r.provider, model=r.model, tier=r.tier, context_window=r.context_window,
                                  cost_in=r.cost_in_dkk_per_mtok, cost_out=r.cost_out_dkk_per_mtok,
-                                 capabilities=r.capabilities or [], base_url=r.base_url, api_key=key, id=r.id))
+                                 capabilities=r.capabilities or [], base_url=r.base_url, api_key=key, id=r.id,
+                                 free=costpolicy.spec_class(r.provider, r.model, r.base_url, pol) == "free"))
         return out
 
     async def available(self, specs: list[ModelSpec]) -> set[str]:
@@ -99,6 +126,11 @@ class Registry:
             ok = bool(s.api_key) if not s.is_local else await PROVIDERS[s.provider].health(s)
             self._health[k] = (time.time(), ok)
             return k, ok
+        # PRIS-FIREWALL: betalte modeller findes slet ikke for resten af systemet, medmindre ejeren har slået dem til.
+        # Alle veje til en model (chat, agenter, baggrundsjob, research) går gennem denne funktion.
+        pol = cost_policy()
+        specs = [s for s in specs
+                 if costpolicy.allowed(costpolicy.spec_class(s.provider, s.model, s.base_url, pol), pol)[0]]
         results = await asyncio.gather(*(check(s) for s in specs))
         now = time.time()
         return {k for k, ok in results if ok and self._cool.get(k, 0) <= now}
@@ -115,14 +147,17 @@ class Registry:
         prefs = await _get_pref(db)
         mode = await current_mode(db)
         return router.choose(specs, text, available=avail, cloud_spent=await self.cloud_spent_this_month(db),
-                             cloud_budget=prefs.get("cloud_budget_dkk", _settings.cloud_budget_dkk_month),
+                             # miljøets budget er det hårde loft; brugerens indstilling kan kun sænke det
+                             cloud_budget=min(float(prefs.get("cloud_budget_dkk", _settings.cloud_budget_dkk_month)),
+                                              _settings.cloud_budget_dkk_month),
                              forced=forced, prefer_cloud=prefs.get("prefer_cloud", False),
                              history_len=history_len, needs_tools=needs_tools, preferred_tier=tier,
                              mode=mode)
 
     async def record_usage(self, db: AsyncSession, spec: ModelSpec, tin: int, tout: int, agent: str = "") -> None:
         db.add(UsageRecord(provider=spec.provider, model=spec.model, tokens_in=tin, tokens_out=tout,
-                           cost_dkk=spec.cost(tin, tout), agent=agent, job_id=db.info.get("job_id")))
+                           cost_dkk=0.0 if spec.free else spec.cost(tin, tout),   # gratis niveau = 0 kr. (prisen er kun et styrkemål)
+                           agent=agent, job_id=db.info.get("job_id")))
         await db.commit()
 
     async def chat(self, db: AsyncSession, spec: ModelSpec, messages: list[dict], agent: str = "",

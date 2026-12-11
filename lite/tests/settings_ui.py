@@ -84,7 +84,7 @@ async def run(p, name, viewport, role="super_admin"):
         if await page.locator(".set-row[data-set=konti]").count(): break
     wide = viewport["width"] >= 900
     # oversigt: 7 emner med kort status
-    assert await page.locator(".set-row[data-set]").count() == 7 and await page.locator(".set-pages [data-go-page=account]").count() == 1
+    assert await page.locator(".set-row[data-set]").count() == 8 and await page.locator(".set-pages [data-go-page=account]").count() == 1
     await page.wait_for_function("document.querySelector('[data-sum=data]').textContent.length > 0")
     assert "Ingen backup endnu" in await page.inner_text("[data-sum=data]")
     assert "Server" in await page.inner_text("[data-sum=ai]")
@@ -127,6 +127,32 @@ async def run(p, name, viewport, role="super_admin"):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"set-{name}-3.png"), full_page=True)
     over = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert over <= 1, over
+    await page.evaluate("import('./app.js').then(m => m.go('more'))")
+    await page.wait_for_selector(".set-row[data-set=assistent]")
+    # Din assistent: navn og personlighed gemmes og kommer med i hver samtale
+    await page.evaluate("document.querySelector('.set-row[data-set=assistent]').click()")
+    await page.wait_for_selector(".set-sec[data-sec=assistent]:not([hidden]) #aName")
+    await page.fill("#aName", "FRIDAY")
+    await page.select_option("#aPers", "direkte")
+    await page.fill("#aInstr", "Kald mig René.")
+    await page.click("#aSave")
+    await page.wait_for_function("import('./core.js').then(c => c.state.settings.assistantName === 'FRIDAY')")
+    ident = await page.evaluate("import('./core.js').then(c => c.identity())")
+    assert ident.startswith("Du er FRIDAY,") and "direkte og ærlig" in ident and "Kald mig René." in ident, ident
+    # Hukommelse: en antagelse vises som antagelse, kan bekræftes, og systemteksten mærker den indtil da
+    await page.evaluate("""import('./core.js').then(({ state, save }) => { state.memories = [
+        { id: 'g1', content: 'Foretrækker korte svar', auto: true, certainty: 'antaget', kind: 'praeference', createdAt: Date.now() },
+        { id: 'g2', content: 'Er på ferie i næste uge', auto: true, certainty: 'sagt', kind: 'midlertidig', createdAt: Date.now() - 9 * 86400000 }]; save('memories'); })""")
+    ctx_txt = await page.evaluate("import('./core.js').then(c => c.searchMemories('korte svar ferie', 6).map(m => m.content).join('|'))")
+    assert "Foretrækker korte svar" in ctx_txt and "ferie" not in ctx_txt, ctx_txt                   # udløbet midlertidigt minde bruges ikke
+    await page.evaluate("import('./app.js').then(m => m.go('more'))")                              # tegn siden igen med de nye minder
+    await page.wait_for_selector(".set-row[data-set=mig]")
+    await page.evaluate("document.querySelector('.set-row[data-set=mig]').click()")
+    await page.wait_for_selector("#mems .mem-item[data-id=g1] [data-ok]", state="attached")
+    assert "Antagelse" in await page.inner_text("#mems .mem-item[data-id=g1]")
+    await page.evaluate("document.querySelector('#mems .mem-item[data-id=g1] [data-ok]').click()")
+    await page.wait_for_function("!document.querySelector('#mems .mem-item[data-id=g1] [data-ok]')")
+    assert "Bekræftet" in await page.inner_text("#mems .mem-item[data-id=g1]")
     await browser.close()
     assert not errors, errors
     print(f"OK {name}")

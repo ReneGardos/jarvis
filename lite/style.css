@@ -247,6 +247,9 @@ label > input, label > select, label > textarea { margin-top: 6px; color: var(--
 .item { display: flex; gap: 12px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); } .item:last-child { border: 0; }
 .item .body { flex: 1; min-width: 0; } .item .sub { font-size: 12px; color: var(--muted); }
 .x { background: none; border: 0; color: var(--muted); font-size: 16px; padding: 2px 6px; cursor: pointer; } .x:hover { color: var(--bad); }
+/* Små ikonknapper (ret, slet, slå fra …): en usynlig trykflade på mindst 40 px, så de kan rammes med en finger, uden at
+   layoutet ændrer sig. Skjult på computer med mus, hvor de præcise små knapper er fine. */
+@media (pointer: coarse) { .x { position: relative; } .x::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); } }
 .result { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 13px 15px; margin-top: 12px; font-size: 14px; }
 .result b { font-size: 19px; color: var(--accent-ink); }
 .segment { display: flex; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 3px; gap: 3px; margin-bottom: 14px; overflow-x: auto; }
@@ -618,7 +621,9 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .rt-form label { display: block; margin-bottom: 10px; }
 .rt-form .row { gap: 8px; margin-bottom: 12px; }
 .rt-row.off { opacity: .6; }
-.rt-row .job-side { flex-wrap: wrap; gap: 6px; }
+.rt-row { flex-wrap: wrap; }
+.rt-row > .body { flex: 1 1 220px; min-width: 0; }
+.rt-row .job-side { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; justify-content: flex-start; padding-left: 18px; }
 .switch { display: inline-flex; gap: 8px; align-items: center; }
 .imp-card .imp-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .imp-card .imp-area { color: var(--accent); font-size: 13px; margin: 4px 0; }
@@ -5045,3 +5050,77 @@ details.card > summary::-webkit-details-marker { display: none; }
 .svc .acct-setup summary { color: var(--accent-ink); }
 .acct-microsoft { background: #0078d4; color: #fff; border-color: #0078d4; font-size: 16px; }
 .set-sec .conn-card > h3 { display: none; }
+
+/* AI-modelcenter (Indstillinger → AI-hjerne) */
+.ai-center .ai-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.ai-center .ai-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; min-height: 44px; }
+.ai-center .ai-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.ai-center .ai-dot.ok { background: #3ecf8e; }
+.ai-center .ai-dot.wait { background: #f0a020; }
+.ai-center .ai-main { display: grid; gap: 2px; min-width: 0; flex: 1; font-size: 13.5px; }
+.ai-center .ai-main .muted { font-size: 11.5px; overflow-wrap: anywhere; }
+.ai-center .ai-status { font-size: 12px; text-align: right; max-width: 46%; overflow-wrap: anywhere; }
+.ai-center .ai-route { margin: 4px 0; }
+.ai-center .own-state { margin: 0; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.ai-center .own-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.ai-center .own-state.ok::before { background: #3ecf8e; }
+.ai-center .own-state.bad::before { background: #f0a020; }
+
+/* Live-overblik (siden "Live") */
+.lv-lead { margin-top: -4px; font-size: 13px; }
+.lv-card .lv-head { display: flex; align-items: center; gap: 9px; margin: 0 0 4px; font-size: 15px; }
+.lv-card .lv-h { margin: 16px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.lv-card .lv-note { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: rgba(240, 160, 32, .12); font-size: 13px; }
+.lv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lv-row { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 56px; padding: 10px; margin-left: calc(var(--lv, 0) * 18px);
+  border: 1px solid var(--line); border-radius: 12px; }
+.lv-row .lv-branch { position: absolute; left: -11px; top: -7px; width: 10px; height: 30px; border-left: 1.5px solid var(--line-strong);
+  border-bottom: 1.5px solid var(--line-strong); border-bottom-left-radius: 8px; }
+.lv-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; margin-top: 6px; }
+.lv-dot.live { background: var(--accent); animation: lvPulse 1.6s ease-in-out infinite; }
+.lv-dot.ok { background: var(--ok); } .lv-dot.bad { background: var(--bad); } .lv-dot.warn { background: var(--warn); }
+.lv-head .lv-dot { margin-top: 0; }
+.lv-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.lv-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.lv-st { font-size: 11.5px; color: var(--muted); }
+.lv-st.live { color: var(--accent); } .lv-st.warn { color: var(--warn); } .lv-st.bad { color: var(--bad); } .lv-st.ok { color: var(--ok); }
+.lv-goal { font-size: 13.5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lv-sub { font-size: 11.5px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.lv-row .btn { flex: none; min-height: 36px; align-self: center; }
+.lv-done { opacity: .92; }
+.lv-foot { font-size: 11.5px; margin: 12px 0 8px; font-variant-numeric: tabular-nums; }
+.lv-empty { margin: 10px 0; font-size: 13.5px; }
+@keyframes lvPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .lv-dot.live { animation: none; } }
+.lv-card > .row { margin-top: 10px; }
+.lv-usage { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; }
+.lv-usage summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-height: 44px; cursor: pointer; padding-top: 8px; }
+.lv-usage summary .lv-h { margin: 0; }
+.lv-usum { font-size: 13px; font-variant-numeric: tabular-nums; }
+.lv-urow { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.lv-urow .muted { font-size: 12px; font-variant-numeric: tabular-nums; }
+.lv-unote { font-size: 11.5px; margin: 8px 0 0; }
+
+/* Plan på serveren (chatkort) */
+.plan-card .plan-note { font-size: 12px; margin-top: 4px; }
+.plan-card .plan-err { margin-top: 10px; font-size: 13px; }
+.plan-card .plan-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px;
+  padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
+.plan-card .plan-acts { display: flex; gap: 6px; }
+.plan-card .plan-acts .btn { min-height: 36px; }
+.plan-card .plan-approve { justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; }
+.lv-row .lv-acts { display: flex; flex-direction: column; gap: 6px; align-self: center; flex: none; }
+@media (min-width: 700px) { .lv-row .lv-acts { flex-direction: row; } }
+/* "Ny/Ret"-knappen i tegneværktøjet: høj nok til en finger */
+.cad-mode { min-height: 36px; }
+/* Hukommelse: antagelser vises dæmpet, med "Passer"-knap */
+.mem-item.mem-guess .body { opacity: .82; }
+.mem-item .btn.sm { align-self: center; min-height: 34px; }
+/* Forbedringer: Jarvis' egne forslag */
+.imp-mine { margin: 4px 0 14px; } .imp-mine h3 { font-size: 15px; margin: 0 0 8px; }
+.imp-props { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.imp-prop { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+.imp-prop > span { display: grid; gap: 2px; min-width: 0; } .imp-prop b { overflow-wrap: anywhere; }
+/* Rutiner: webhook-adressen (vises én gang) */
+.rt-hook { display: grid; gap: 6px; margin-top: 8px; padding: 10px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 10px; }
+.rt-hook-url { display: block; font-size: 12px; overflow-wrap: anywhere; user-select: all; }

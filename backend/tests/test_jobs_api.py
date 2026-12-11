@@ -224,3 +224,30 @@ def test_loop_is_stopped_honestly(users, fake):
             j = (await c.post("/api/jobs", json={"goal": "x", "agent": "planning", "qa": False}, headers=a)).json()
             assert j["status"] == "failed" and "gentog current_time" in j["error"] and j["attempts"] == 1
     run(scenario())
+
+
+def test_live_overblik_er_privat_og_sparer_data_naar_intet_er_aendret(users, fake):
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            done = (await c.post("/api/jobs", json={"goal": "Lav en ugeplan", "agent": "planning"}, headers=a)).json()
+            q = (await c.post("/api/jobs", json={"goal": "Senere", "agent": "planning", "run": False}, headers=a)).json()
+            r = await c.get("/api/jobs/live", headers=a)
+            assert r.status_code == 200, r.text
+            s = r.json()
+            assert [x["id"] for x in s["active"]] == [q["id"]] and s["active"][0]["status"] == "queued"
+            assert [x["id"] for x in s["recent"]] == [done["id"]] and s["recent"][0]["status"] == "succeeded"
+            assert s["queued"] == 1 and s["working"] == 0 and s["counts"]["succeeded"] == 1
+            assert s["day"]["hours"] == 24 and s["day"]["calls"] == 0 and s["day"]["models"] == []     # falsk model → intet forbrug bogført
+            assert s["active"][0]["calls"] == 0 and s["active"][0]["tokens"] == 0
+            # samme version → næsten tomt svar; ny tilstand → nyt billede
+            assert (await c.get(f"/api/jobs/live?v={s['version']}", headers=a)).json() == {"unchanged": True, "version": s["version"]}
+            await c.post(f"/api/jobs/{q['id']}/cancel", headers=a)
+            s2 = (await c.get(f"/api/jobs/live?v={s['version']}", headers=a)).json()
+            assert "unchanged" not in s2 and s2["active"] == [] and s2["version"] != s["version"]
+            # B ser intet af A's arbejde
+            sb = (await c.get("/api/jobs/live", headers=b)).json()
+            assert sb["active"] == [] and sb["recent"] == [] and sb["queued"] == 0
+            assert (await c.get("/api/jobs/live")).status_code == 401
+    run(scenario())

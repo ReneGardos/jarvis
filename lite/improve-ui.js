@@ -1,7 +1,7 @@
 // Forbedringer: GitHub-spejderen finder aktive open source-projekter, der kan gøre Jarvis bedre,
 // og forklarer hvad de kunne bruges til. Intet installeres automatisk – du vælger selv.
-import { $, esc, toast } from "./core.js";
-import { ApiError, automations, isConnected, scout } from "./account.js";
+import { $, esc, isOwner, toast } from "./core.js";
+import { ApiError, automations, isConnected, scout, selfdev } from "./account.js";
 
 const TOPICS = { "": "Alt relevant", mcp: "Værktøjer (MCP)", "ai-agents": "Agenter", "speech-recognition": "Tale",
   "workflow-automation": "Automatisering", rag: "Hukommelse", "browser-automation": "Webstyring", ios: "Mobil" };
@@ -10,6 +10,7 @@ export function renderImprove(mount, { go }) {
   mount.innerHTML = `
     <h2>Forbedringer</h2>
     <p class="muted">Jarvis holder øje med GitHub og finder populære, aktive projekter der kan gøre den mere selvstændig – flere værktøjer, bedre tale, hukommelse og automatisering.</p>
+    <section id="impMine" class="imp-mine" hidden></section>
     <div class="chips" id="impTopics">${Object.entries(TOPICS).map(([k, v], i) => `<button class="chip ${i === 0 ? "on" : ""}" data-t="${k}" type="button">${v}</button>`).join("")}</div>
     <div id="impBody"></div>`;
   if (!isConnected()) {
@@ -22,6 +23,32 @@ export function renderImprove(mount, { go }) {
     load(b.dataset.t);
   }));
   load("");
+  if (isOwner()) loadProposals(go);
+}
+
+/** Jarvis' egne forbedringsforslag (grene med pull request): status og et klik for at åbne dem i Udvikler. */
+export function proposalsHTML(r) {
+  if (r?.error) return `<h3>Jarvis' forslag til sig selv</h3><p class="muted">${esc(r.error)}</p>`;
+  const list = r?.sessions || [];
+  if (!list.length) return `<h3>Jarvis' forslag til sig selv</h3><p class="muted">Ingen åbne forslag. Bed Jarvis om en ændring under Udvikler – den laves på en gren og vises her, til du godkender eller lukker den.</p>`;
+  return `<h3>Jarvis' forslag til sig selv <span class="badge">${list.length}</span></h3>
+    <ul class="imp-props">${list.map((p) => `<li class="card imp-prop"><span><b>${esc(p.title)}</b>
+      <small class="muted">#${esc(String(p.pr))}${p.updated_at ? " · ændret " + esc(new Date(p.updated_at).toLocaleDateString("da-DK")) : ""}</small></span>
+      <button class="btn sm" type="button" data-branch="${esc(p.branch)}">Åbn</button></li>`).join("")}</ul>`;
+}
+
+async function loadProposals(go) {
+  const box = $("#impMine"); if (!box) return;
+  let r;
+  try { r = await selfdev.list(); }
+  catch (e) { r = { error: /GitHub/i.test(e.message) ? "GitHub er ikke forbundet endnu – forbind det under Forbindelser for at se forslag." : e.message }; }
+  if (!box.isConnected) return;
+  box.hidden = false;
+  box.innerHTML = proposalsHTML(r);
+  box.querySelectorAll("[data-branch]").forEach((b) => (b.onclick = () => {
+    try { localStorage.setItem("jarvis_dev_branch", b.dataset.branch); } catch {}
+    go("dev");
+  }));
 }
 
 async function load(topic) {

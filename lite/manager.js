@@ -21,11 +21,13 @@ export const SPECIALISTS = {
   image: { name: "Billed-agent", tier: "reasoning", role: "Laver illustrationer, logoer, ikoner og diagrammer som ren vektorgrafik (SVG)." },
   video: { name: "Video-agent", tier: "reasoning", role: "Skriver manuskript og storyboard til videoer. Selve renderingen kræver Jarvis-serveren." },
   browser: { name: "Browser-agent", tier: "reasoning", role: "Læser hjemmesider og udfører handlinger på dem via Jarvis-serveren (isoleret browser)." },
+  // Trin, der gives videre til en agent på Jarvis-serveren. Tilbydes kun, når værktøjet findes (man er logget ind).
+  server: { name: "Server-agent", tier: "fast", needs: "server_task", role: "Giver et trin videre til en agent på Jarvis-serveren med værktøjet server_task. Brug den til dybdegående internet-research med kilder (agent: research), økonomi og regnskab (finance), markedsføring og SEO (marketing), forretningsanalyse (business) og dokumenter på serveren (document). Opgaven kører videre på serveren, selv om appen lukkes, og kan følges på siden Live." },
   writer: { name: "Generel assistent", tier: "reasoning", role: "Skriver tekster, mails, forklaringer og opsummeringer. Kan gemme opgaver, hukommelse og viden." },
 };
 
 export const SPECIALIST_SHORT = { research: "Research", business: "Virksomhed", cad: "CAD og ingeniør", developer: "Udvikler",
-  image: "Billeder", video: "Video", browser: "Browser", writer: "Generel assistent" };
+  image: "Billeder", video: "Video", browser: "Browser", server: "Server-agent", writer: "Generel assistent" };
 
 export const LIMITS = { maxSteps: 6, maxToolCalls: 4, maxToolErrors: 2, maxParseRetries: 1, repairRounds: 1, resultChars: 6000, qa: true, autoAllowMax: 1 };
 
@@ -68,7 +70,13 @@ export function parseJSON(raw) {
 }
 
 // ---------------- Plan ----------------
-export function validatePlan(plan, { maxSteps = LIMITS.maxSteps } = {}) {
+/** Specialister, der kan bruges med de givne værktøjer (en specialist med "needs" kræver, at det værktøj findes). */
+export function availableSpecialists(tools = []) {
+  const names = new Set(tools.map((t) => t.name));
+  return Object.keys(SPECIALISTS).filter((k) => !SPECIALISTS[k].needs || names.has(SPECIALISTS[k].needs));
+}
+
+export function validatePlan(plan, { maxSteps = LIMITS.maxSteps, allowed = null } = {}) {
   if (!plan || typeof plan !== "object" || !Array.isArray(plan.steps)) return { error: "Planen mangler en liste af trin" };
   if (!plan.steps.length) return { error: "Planen har ingen trin" };
   if (plan.steps.length > maxSteps) return { error: `Planen har for mange trin (maks ${maxSteps})` };
@@ -80,6 +88,7 @@ export function validatePlan(plan, { maxSteps = LIMITS.maxSteps } = {}) {
   });
   for (const [i, s] of steps.entries()) {
     if (!SPECIALISTS[s.agent]) return { error: `Trin ${s.id}: ukendt agent "${s.agent}"` };
+    if (allowed && !allowed.includes(s.agent)) return { error: `Trin ${s.id}: agenten "${s.agent}" er ikke tilgængelig lige nu – brug en af: ${allowed.join(", ")}` };
     if (!s.task) return { error: `Trin ${s.id}: mangler en opgavebeskrivelse` };
     const earlier = new Set(steps.slice(0, i).map((x) => x.id));
     s.depends = s.depends.filter((d) => earlier.has(d)); // kun afhængigheder bagud – ingen cykler
@@ -93,7 +102,8 @@ function toolLine(t) {
 }
 
 export function plannerPrompt(tools) {
-  const agents = Object.entries(SPECIALISTS).map(([k, a]) => {
+  const usable = new Set(availableSpecialists(tools));
+  const agents = Object.entries(SPECIALISTS).filter(([k]) => usable.has(k)).map(([k, a]) => {
     const ts = tools.filter((t) => t.agents.includes(k)).map((t) => t.name);
     return `- ${k}: ${a.role}${ts.length ? ` Værktøjer: ${ts.join(", ")}.` : ""}`;
   }).join("\n");
@@ -125,7 +135,7 @@ export async function runTask(request, { llm, tools = [], approve = async () => 
   const L = { ...LIMITS, ...limits };
   const byName = new Map(tools.map((t) => [t.name, t]));
   const run = { request, goal: "", steps: [], qa: null, answer: "", status: "running", artifacts: [], startedAt: Date.now(), endedAt: 0 };
-  const ctx = { tainted: false, run };
+  const ctx = { tainted: false, run, isCancelled };          // værktøjer, der venter længe (server_task), kan se at brugeren har stoppet
   const emit = (e) => { try { onEvent({ ...e, at: Date.now() }); } catch {} };
   const cancelled = () => { if (isCancelled()) { run.status = "cancelled"; return true; } return false; };
 
@@ -135,7 +145,7 @@ export async function runTask(request, { llm, tools = [], approve = async () => 
   for (let attempt = 0; attempt < 2 && !plan; attempt++) {
     try {
       const raw = await llm(pmsgs, { tier: "reasoning", json: true, temperature: 0.1, max_tokens: 1200 });
-      const v = validatePlan(parseJSON(raw), { maxSteps: L.maxSteps });
+      const v = validatePlan(parseJSON(raw), { maxSteps: L.maxSteps, allowed: availableSpecialists(tools) });
       if (v.error) { planErr = v.error; pmsgs.push({ role: "assistant", content: String(raw).slice(0, 2000) }, { role: "user", content: `Planen er ugyldig: ${v.error}. Ret den og svar KUN med JSON.` }); }
       else plan = v.plan;
     } catch (e) { planErr = e.message || String(e); }

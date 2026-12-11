@@ -2,8 +2,9 @@
 //
 // Beskytter mod at fremmede hjemmesider bruger Groq-kvoten (origin-allowlist), mod misbrug (rate limiting)
 // og mod for store/ugyldige forespørgsler (validering og lofter). Rate limiting er pr. edge-instans og derfor
-// "best effort": den stopper løbske klienter og simple scripts, men er ikke en global kvote. Kræver man en
-// global grænse, kobles en delt store (fx Upstash/Redis) på `hit()`.
+// "best effort": den stopper løbske klienter og simple scripts, men er ikke en global kvote. Ligger
+// UPSTASH_REDIS_REST_URL og UPSTASH_REDIS_REST_TOKEN på serveren (Upstash har en gratis plan), tæller `limit()`
+// også i en fælles store, så grænsen gælder på tværs af alle instanser.
 
 const DEFAULT_ORIGINS = [
   "https://renegardos.github.io",
@@ -76,6 +77,37 @@ export function hit(key, limits, now = Date.now()) {
   return { ok: true, retryAfter: 0 };
 }
 export function _resetBuckets() { buckets.clear(); } // kun til tests
+
+/** Fælles (global) tælling i Upstash Redis via REST: faste vinduer. Ingen store sat op → {ok:true, shared:false}.
+ *  Svarer storen ikke inden 800 ms, lukkes der op (den lokale grænse gælder stadig) – en nede store må ikke stoppe chatten. */
+export async function sharedHit(key, limits, { env = globalThis.process?.env || {}, fetchFn = globalThis.fetch, now = Date.now() } = {}) {
+  const url = env.UPSTASH_REDIS_REST_URL, tok = env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !tok) return { ok: true, retryAfter: 0, shared: false };
+  const wins = limits.map(({ n, ms }) => { const w = Math.floor(now / ms); return { n, ms, k: `rl:${key}:${ms}:${w}`, end: (w + 1) * ms }; });
+  const cmds = wins.flatMap(({ k, ms }) => [["SET", k, "0", "PX", String(ms + 1000), "NX"], ["INCR", k]]);
+  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), 800) : null;
+  try {
+    const r = await fetchFn(url.replace(/\/$/, "") + "/pipeline", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+      body: JSON.stringify(cmds), signal: ctl?.signal });
+    if (!r.ok) return { ok: true, retryAfter: 0, shared: false, error: r.status };
+    const out = await r.json();
+    for (let i = 0; i < wins.length; i++) {
+      const count = Number(out?.[i * 2 + 1]?.result);
+      if (Number.isFinite(count) && count > wins[i].n) return { ok: false, retryAfter: Math.max(1, Math.ceil((wins[i].end - now) / 1000)), shared: true };
+    }
+    return { ok: true, retryAfter: 0, shared: true };
+  } catch {
+    return { ok: true, retryAfter: 0, shared: false, error: "unreachable" };
+  } finally { if (t) clearTimeout(t); }
+}
+
+/** Lokal grænse først (gratis og hurtig), derefter den fælles, hvis den er sat op. */
+export async function limit(key, limits, opts = {}) {
+  const local = hit(key, limits, opts.now);
+  if (!local.ok) return local;
+  return sharedHit(key, limits, opts);
+}
 
 export function rateLimited(retryAfter, cors) {
   return json({ error: "For mange forespørgsler – prøv igen om lidt", retryAfter }, 429, { ...cors, "Retry-After": String(retryAfter) });

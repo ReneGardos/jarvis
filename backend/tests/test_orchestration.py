@@ -286,3 +286,50 @@ def test_interrupted_job_resumes_with_completed_steps_in_context():
     e, _ = engine(runner)
     assert run(e.run(rec)).status == S.SUCCEEDED
     assert "gentag dem ikke" in seen[0] and "task_create" in seen[0]
+
+
+# ---------------------------------------------------------------- pause
+def test_pause_during_run_keeps_the_work_and_can_continue():
+    from app.orchestration.engine import is_pause
+    st = Store()
+    paused = {"on": False}
+
+    async def pause_requested():
+        return paused["on"]
+
+    async def runner(rec, fb, stop, step):
+        await step({"tool": "web_search", "ok": True, "args": {"q": "priser"}})
+        st.cancel, paused["on"] = True, True
+        if await stop():
+            raise JobCancelled()
+        return RunOutput("må ikke nås")
+    e = JobEngine(runner, None, st.persist, st.cancelled, pause_requested)
+    r = run(e.run(job(qa=False)))
+    assert r.status == S.PAUSED and len(r.steps) == 1 and r.result == ""
+    assert r.status not in S.TERMINAL and r.status not in S.ACTIVE          # genoptages ikke af sig selv ved genstart
+    assert recover(r) is None
+    S.check_transition(S.PAUSED, S.QUEUED)                                   # "fortsæt"
+    with pytest.raises(S.InvalidTransition):
+        S.check_transition(S.PAUSED, S.RUNNING)                              # skal i kø først
+    # fortsat: det gjorte arbejde følger med som fremdrift
+    r.status, st.cancel, paused["on"] = S.QUEUED, False, False
+    seen = {}
+
+    async def runner2(rec, fb, stop, step):
+        seen["fb"] = fb
+        return RunOutput("færdig")
+    r2 = run(JobEngine(runner2, None, st.persist, st.cancelled, pause_requested).run(r))
+    assert r2.status == S.SUCCEEDED and "web_search" in seen["fb"]
+    # pause-mærket: seneste ønske gælder
+    assert is_pause([{"pause": True}]) is True and is_pause([{"pause": True}, {"text": "x"}, {"pause": False}]) is False
+    assert is_pause([]) is False and is_pause(None) is False and is_pause([{"text": "pause"}]) is False
+
+
+def test_cancel_still_cancels_when_no_pause_is_asked():
+    st = Store()
+    st.cancel = True
+
+    async def no():
+        return False
+    assert run(JobEngine(None, None, st.persist, st.cancelled, no).run(job())).status == S.CANCELLED
+    assert run(JobEngine(None, None, st.persist, st.cancelled, None).run(job())).status == S.CANCELLED

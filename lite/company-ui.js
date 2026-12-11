@@ -49,7 +49,7 @@ const since = (t) => { const a = ago(t); return a === "nu" ? "lige nu" : `for ${
 const clock = (d) => d.toLocaleString("da-DK", { weekday: d.toDateString() === new Date().toDateString() ? undefined : "short", hour: "2-digit", minute: "2-digit" });
 const oneLine = (t, n = 140) => String(t || "").replace(/[*_#`>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 const SEV = { high: "Vigtigt", medium: "Snart", low: "Kan vente", info: "Info" };
-const JOBST = { queued: ["I kø", "live"], running: ["Arbejder", "live"], retrying: ["Prøver igen", "live"], reviewing: ["Kontrollerer", "live"], waiting_approval: ["Venter på dig", "warn"],
+const JOBST = { queued: ["I kø", "live"], running: ["Arbejder", "live"], retrying: ["Prøver igen", "live"], reviewing: ["Kontrollerer", "live"], waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "live"], paused: ["Sat på pause", "idle"],
   succeeded: ["Færdig", "ok"], review_failed: ["Kontrol fejlede", "bad"], failed: ["Fejlede", "bad"], timed_out: ["Tiden løb ud", "bad"], cancelled: ["Stoppet", "idle"] };
 const KIND = { result: ["Resultat", "ok"], decision: ["Beslutning", "acc"], question: ["Spørgsmål", "warn"], problem: ["Problem", "bad"], note: ["Note", ""] };
 const working = (j) => !j.terminal && j.status !== "waiting_approval";

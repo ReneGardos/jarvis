@@ -68,7 +68,7 @@ def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spe
             if key(m) == forced or m.model == forced:
                 if key(m) not in available:
                     raise RuntimeError(f"Modellen {forced} er ikke tilgængelig lige nu")
-                if not m.is_local and cloud_spent >= cloud_budget:
+                if not m.is_local and not m.free and cloud_spent >= cloud_budget:
                     raise RuntimeError("Månedens cloudbudget er brugt op")
                 return RouteDecision(m, 0, "valgt manuelt")
         raise RuntimeError(f"Ukendt model: {forced}")
@@ -79,7 +79,8 @@ def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spe
     code = is_code_task(text)
     budget_ok = cloud_spent < cloud_budget
     by_tier = lambda t: [m for m in usable if m.tier == t]  # noqa: E731
-    cloud = by_tier("cloud") if budget_ok else []
+    # Gratis cloudmodeller koster intet og er altid med; betalte kun så længe månedsbudgettet rækker.
+    cloud = [m for m in by_tier("cloud") if m.free or budget_ok]
     # Billigste cloud først
     cloud.sort(key=lambda m: m.cost_in + m.cost_out)
 
@@ -87,7 +88,7 @@ def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spe
     # Pris bruges som mål for styrke, fordi den er kendt for alle modeller. Intern klassifikation (local_small) røres ikke.
     mode = normalize_mode(mode)
     if mode != "balanced" and preferred_tier != "local_small":
-        allowed = [m for m in usable if m.is_local or budget_ok]
+        allowed = [m for m in usable if m.is_local or m.free or budget_ok]
         if mode == "cheap" and allowed:
             pick = min(allowed, key=lambda m: (0 if m.is_local else 1, m.cost_in + m.cost_out))
             return RouteDecision(pick, c, "tilstand: billigst")
@@ -118,7 +119,7 @@ def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spe
     else:
         order += [(cloud, f"kompleksitet {c} → cloudmodel"),
                   (by_tier("local_large"), "cloud utilgængelig/budget nået → stor lokal")]
-    allowed = [m for m in usable if m.is_local or budget_ok]
+    allowed = [m for m in usable if m.is_local or m.free or budget_ok]
     order += [(cloud, "fallback cloud"), (allowed, "fallback første tilgængelige")]
     for group, reason in order:
         if group:

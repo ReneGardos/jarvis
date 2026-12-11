@@ -149,6 +149,8 @@ export const jobs = {
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
   run: (id) => api(`/api/jobs/${id}/run`, { method: "POST", timeoutMs: 290000 }),   // en opgave må tage op til ca. 4 min
   resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
+  pause: (id) => api(`/api/jobs/${id}/pause`, { method: "POST" }),
+  cont: (id) => api(`/api/jobs/${id}/continue`, { method: "POST", timeoutMs: 290000 }),   // fortsæt efter pause
   assign: (id, customAgentId) => api(`/api/jobs/${id}/assign`, { method: "POST", body: { custom_agent_id: customAgentId } }),
   forAgent: (customAgentId) => api(`/api/jobs?custom_agent_id=${customAgentId}`),
 };
@@ -169,6 +171,8 @@ export const automations = {
   update: (id, a) => api(`/api/automations/${id}`, { method: "PUT", body: a }),
   remove: (id) => api(`/api/automations/${id}`, { method: "DELETE" }),
   run: (id) => api(`/api/automations/${id}/run`, { method: "POST", timeoutMs: 290000 }),
+  webhook: (id) => api(`/api/automations/${id}/webhook`, { method: "POST" }),
+  dropWebhook: (id) => api(`/api/automations/${id}/webhook`, { method: "DELETE" }),
 };
 export const devices = {
   list: () => api("/api/devices"),
@@ -282,7 +286,7 @@ export const github = {
 };
 
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
+  ["groq_api_key", "Groq", "gsk_"], ["gemini_api_key", "Google Gemini (gratis – reserve for agenterne)", ""], ["mistral_api_key", "Mistral (gratis – reserve for agenterne)", ""], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
   ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
   ["datafordeler_api_key", "Datafordeler API-nøgle (BBR/matrikel – gratis)", ""], ["datafordeler_client_id", "Datafordeler client id (EJF salgspriser)", ""],
   ["datafordeler_client_secret", "Datafordeler client secret (EJF salgspriser)", ""],
@@ -295,7 +299,7 @@ export const KEY_PROVIDERS = [
 
 export const JOB_STATUS = {
   queued: ["I kø", ""], running: ["Arbejder", "acc"], retrying: ["Prøver igen", "warn"], reviewing: ["Kvalitetstjek", "acc"],
-  waiting_approval: ["Venter på dig", "warn"], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],
+  waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "acc"], paused: ["Sat på pause", ""], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],
   failed: ["Fejlede", "bad"], timed_out: ["Tiden løb ud", "bad"], cancelled: ["Annulleret", ""],
 };
 export const ROLE_LABEL = { super_admin: "ejer", org_admin: "administrator", user: "bruger", restricted: "begrænset" };

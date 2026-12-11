@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: API (sikkerhed, rate limiting, validering)
-        run: node --test tests/api.test.mjs
+        run: node --test tests/api.test.mjs tests/image.test.mjs tests/gateway.test.mjs
       - name: Egen AI-server (adgangsvagt)
         run: node --test selfhost/gate/server.test.mjs
       - name: Lite (beregnere, CAD, manager, værktøjer)
@@ -77,6 +77,24 @@ jobs:
         run: python lite/tests/smart_ui.py
       - name: Browsertest – Webstudie (byg, selvtest, forhåndsvisning, React, udgivelse)
         run: python lite/tests/web_ui.py
+      - name: AI-modelcenter (gateway-status, telefon + computer)
+        run: python lite/tests/aicenter_ui.py
+      - name: Chat – genindlæsning midt i et svar (Prøv igen / Fortsæt)
+        run: python lite/tests/chatreload_ui.py
+      - name: Live – agenternes opgaver i realtid med opgavegraf (telefon + computer)
+        run: python lite/tests/live_ui.py
+      - name: System – virker alle dele af Jarvis? (telefon + computer)
+        run: python lite/tests/system_ui.py
+      - name: CAD – STEP-eksporten indlæst af OpenCascade
+        run: |
+          pip install cadquery-ocp
+          python lite/tests/step_occ.py
+      - name: Fordeleren – chat eller plan (flertrinsopgaver, /chat, slået fra)
+        run: python lite/tests/route_ui.py
+      - name: Planer på serveren – kort, genindlæsning, svar én gang, Stop
+        run: python lite/tests/serverplan_ui.py
+      - name: Layout-tjek – 14 hovedskærme på telefon, iPad og computer (ingen vandret scroll, ingen fejl)
+        run: python lite/tests/layout_audit.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

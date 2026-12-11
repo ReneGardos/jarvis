@@ -1,5 +1,36 @@
 # Changelog
 
+## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v215) – 11. december 2026
+
+- Rutiner kan startes udefra med en hemmelig webhook-adresse (fx fra Zapier, Make, n8n eller en webshop).
+- Planer: en kritisk kollega gennemgår agenternes resultater for modsigelser og huller, før svaret skrives.
+- AI-modeller viser, hvor mange kald der er tilbage hos udbyderen (når udbyderen selv melder det, fx Groq).
+- Blandede planer: serveren klarer research og tekst, mens appen selv udfører trinnene i dine egne data (kunder, fakturaer, vagter).
+- Forbedringer: oversigt over Jarvis' åbne forslag til ændringer af sig selv.
+- CAD: eksport til STEP (Fusion, SolidWorks, Inventor, FreeCAD).
+- Fælles rate limiting på chat-serveren på tværs af alle instanser, når en gratis Upstash-store er sat op.
+- Agenternes hukommelse på serveren skelner nu mellem det, du har sagt, og det, Jarvis har sluttet sig til – og bruger aldrig udløbne minder.
+- System-siden: om alle dele af Jarvis virker (app, server, database, hjerteslag, agenter, computere, AI) – `GET /api/system/health`.
+- **Chatten hænger ikke længere på én udbyder.** Serveren vælger selv mellem flere gratis AI-udbydere (Groq, Google Gemini, Mistral, OpenRouters gratis-modeller og din egen server) og skifter stille, når én har nået sit loft eller fejler. Hele samtalen følger med ved skiftet. Hver udbyder virker, så snart dens gratis nøgle ligger på serveren.
+- **Svar, der dør undervejs:** dør et svar, før der er kommet tekst, fortsætter Jarvis hos næste model uden at du mærker det. Dør det efter, får du det halve svar og en Prøv igen-knap – det bliver aldrig vist som færdigt. En udbyder, der ikke svarer, opgives efter 20 sekunder.
+- **0 kr.-firewall:** Jarvis bruger kun gratis AI og din egen server. Betalt AI (fx Claude eller OpenAI) bruges ikke, selv om der ligger en nøgle, medmindre ejeren slår det til med både `AI_ALLOW_PAID_PROVIDERS=true` og et månedsbudget. Den skjulte betalte stemme-reserve er lukket.
+- **Genindlæsning midt i et svar (v206):** lukker eller genindlæser du appen, mens Jarvis svarer, står der ikke længere en tom boble bagefter. Din besked er gemt, og svaret viser "Svaret blev afbrudt" med Prøv igen – eller Fortsæt, hvis noget af svaret nåede at blive skrevet (det gemmes nu hvert 2. sekund undervejs).
+- **Agenterne står ikke stille, når Groq er brugt op (v207):** agenter og rutiner på serveren skifter nu model og udbyder ved loft, serverfejl, netværksfejl og ugyldig nøgle – ikke kun ved "travl". Et dagsloft huskes, så der ikke spildes kald. Læg en gratis Gemini- og Mistral-nøgle ind under Konto → Nøgler, så har agenterne to udbydere mere at skifte til.
+- **Jarvis laver selv en plan, når opgaven har flere trin (v210).** Du behøver ikke længere vælge Jarvis Manager eller skrive `/auto`. Skriver du fx "undersøg konkurrenternes priser, og opret derefter kunden …", laver Jarvis en plan og fordeler trinene – og siger på opgavekortet, hvorfor. Almindelige spørgsmål svares på som altid. Skriv `/chat` foran for at få et almindeligt svar, eller slå det fra under Agenter → Manager.
+- **Planer kører færdige på serveren (v211).** En opgave med flere trin, der ikke kræver tegning, kode, billeder eller ændringer i dine kunder og fakturaer, kører nu på serveren. Du kan lukke appen; planen går videre (hurtigt, mens appen er åben, ellers hvert 15. minut), og svaret står i chatten næste gang. Kortet viser trinene, og Stop stopper hele planen.
+- **Hukommelsen skelner mellem det, du har sagt, og det, Jarvis gætter (v215).** Hvert minde har en type, en kilde og en sikkerhed. Antagelser bruges varsomt og kan bekræftes med "Passer" under Om dig og hukommelse. Midlertidige ting (fx "ferie i næste uge") glemmes af sig selv efter en uge.
+- **Din assistent (v214).** Giv din assistent et navn (fx FRIDAY), en personlighed, en svarstil, et sprog og dine egne faste instruktioner under Indstillinger → Din assistent. Det gælder i chatten, for agenterne på serveren og i planernes svar – og følger med til dine andre enheder, når du er logget ind.
+- **Skærmene tjekket på telefon, iPad og computer (v213).** Upload-knappen på Viden gik ud over skærmen på telefonen, og de små ret/slet-knapper var svære at ramme med en finger – begge rettet. Et automatisk tjek af 14 hovedskærme i alle tre størrelser kører nu ved hver ændring.
+- **Pause og fortsæt (v212).** Opgaver og planer kan sættes på pause fra Live-siden eller plankortet og fortsættes senere, hvor de slap. En opgave, der arbejder, pauser efter det trin, den er i gang med.
+- **Intet går tabt, når du skifter app:** ændringer, der lige var ved at blive gemt, gemmes nu med det samme, når appen skjules.
+- **Planen kan bruge agenterne på serveren (v210).** Et trin kan gives til en server-agent (fx research med kilder), og resultatet kommer tilbage i planen. Opgaven kan følges på siden Live og kører færdig, selv om du lukker appen.
+- **Ny side: Live (v208).** Se hvad agenterne laver lige nu: hvem arbejder, på hvad, med hvilket værktøj og hvilken model, og hvor længe. Opgaver, en agent har givet videre, står under den opgave, de kom fra. Siden følger selv med hvert par sekunder, og du kan stoppe en opgave eller prøve en fejlet igen. Find den i menuen under Agenter og Jarvis. Fra v209 viser den også forbruget: tokens pr. opgave og modelkald pr. model det seneste døgn.
+- **Nyt kort: Indstillinger → AI-hjerne → AI-modeller.** Viser hvilke udbydere der er klar, hvem der hviler og hvor længe, og hvem der svarer lige nu. Du skal ikke vælge noget.
+- **Phone Harness** er lagt ind som forbindelse (styr en telefon gennem deres tjeneste). Ikke prøvet mod en rigtig konto endnu.
+- **Skal udgives med hånden:** ændringerne i `api/` virker først, når de er udgivet til Vercel-projektet `jarvis-ai`.
+- Dokumentation: `docs/JARVIS_ARCHITECTURE_AUDIT.md`, `JARVIS_AI_ENGINE.md`, `JARVIS_MODEL_ROUTING.md`, `JARVIS_CHAT_RELIABILITY.md`, `JARVIS_MASTER_IMPLEMENTATION_ROADMAP.md`, `JARVIS_IMPLEMENTATION_STATUS.md` m.fl.
+- Tests: 23 gateway-tests, 9 firewall-tests på serveren, 6 modelcenter-tests og en browsertest på telefon og computer.
+
 ## Ny indstillingsside og samlede konti for Google, Microsoft og GitHub (app v204)
 
 - **Indstillinger er nu en oversigt** med 7 emner (Konti, Om dig, AI-hjerne, Stemme, Udseende, Data og backup, Avanceret). Hvert emne har en kort status og en søgning øverst. På telefonen åbnes ét emne ad gangen med en "tilbage"-knap; på computeren står listen til venstre og emnet til højre.

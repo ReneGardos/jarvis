@@ -109,7 +109,7 @@ async def after_job(ctl, job) -> None:
             ctl.add(Job(goal=(f"Rapport fra {me.name} på opgaven du gav: \"{job.goal[:300]}\"\n\nResultat:\n{text[:3000]}\n\n"
                               "Brug resultatet: gør næste skridt mod dit mål, eller afslut med en kort konklusion til René.")[:8000],
                         agent=boss.base_agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts, qa=False, steps=[],
-                        log=[{"to": "queued", "note": f"uddelegeret af Jarvis (rapport fra {me.name})", "depth": depth}],
+                        log=[{"to": "queued", "note": f"uddelegeret af Jarvis (rapport fra {me.name})", "depth": depth, "from_job": job.id}],
                         pending_approvals=[], custom_agent_id=boss.id, guidance=[], guidance_applied=0))
     await ctl.commit()
 

@@ -6,7 +6,7 @@
 //    Det er den største enkeltfaktor for realisme.
 //  * Redigering: send et billede med (data-URL) + hvad der skal ændres – som Nano Banana.
 //  * Rate limiting pr. IP; billeder koster penge (Vercel giver $5 i AI Gateway-kredit pr. måned).
-import { clamp, clientIp, gate, hit, json, rateLimited } from "./_guard.js";
+import { limit, clamp, clientIp, gate, hit, json, rateLimited } from "./_guard.js";
 
 export const config = { maxDuration: 120 };
 
@@ -119,7 +119,7 @@ async function handler(req) {
   const g = gate(req);
   if (g.res) return g.res;
   const { cors } = g;
-  const rl = hit("image:" + clientIp(req), [{ n: 15, ms: 3_600_000 }, { n: 60, ms: 86_400_000 }]);
+  const rl = await limit("image:" + clientIp(req), [{ n: 15, ms: 3_600_000 }, { n: 60, ms: 86_400_000 }]);
   if (!rl.ok) return rateLimited(rl.retryAfter, cors);
   const auth = token(req);
   if (!auth) return json({ error: "Billedserveren er ikke sat op: slå OIDC til for projektet eller tilføj AI_GATEWAY_API_KEY i Vercel." }, 500, cors);

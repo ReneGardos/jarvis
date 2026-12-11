@@ -446,3 +446,38 @@ test("news: kun egne adresser, gyldigt emne, og reserve-kilde når den første f
   assert.equal(r.status, 200); assert.equal(j.items.length, 2); assert.equal(j.source, "www.bing.com"); assert.equal(calls.length, 2);
   assert.equal(r.headers.get("access-control-allow-origin"), "https://renegardos.github.io");
 });
+
+// ---------------- Fælles (global) rate limiting via Upstash ----------------
+import { limit, sharedHit } from "../api/_guard.js";
+
+test("fælles grænse: ingen store → kun lokal; store tæller på tværs; nede store lukker op", async () => {
+  const L = [{ n: 2, ms: 60_000 }];
+  assert.deepEqual(await sharedHit("x", L, { env: {} }), { ok: true, retryAfter: 0, shared: false });
+  const env = { UPSTASH_REDIS_REST_URL: "https://eu1-x.upstash.io/", UPSTASH_REDIS_REST_TOKEN: "t" };
+  const store = new Map(), seen = [];
+  const fetchFn = async (url, init) => {
+    seen.push({ url, auth: init.headers.Authorization });
+    const out = JSON.parse(init.body).map(([cmd, k, v]) => {
+      if (cmd === "SET") { if (!store.has(k)) store.set(k, +v); return { result: "OK" }; }
+      store.set(k, store.get(k) + 1); return { result: store.get(k) };
+    });
+    return { ok: true, json: async () => out };
+  };
+  const now = 120_000 + 5_000;                                          // 55 sek. til vinduet slutter
+  assert.equal((await sharedHit("chat:1.2.3.4", L, { env, fetchFn, now })).shared, true);
+  assert.equal((await sharedHit("chat:1.2.3.4", L, { env, fetchFn, now })).ok, true);
+  assert.deepEqual(await sharedHit("chat:1.2.3.4", L, { env, fetchFn, now }), { ok: false, retryAfter: 55, shared: true });   // "en anden instans" er nået til grænsen
+  assert.equal(seen[0].url, "https://eu1-x.upstash.io/pipeline"); assert.equal(seen[0].auth, "Bearer t");
+  assert.equal((await sharedHit("chat:1.2.3.4", L, { env, fetchFn, now: 180_000 })).ok, true);                                 // nyt vindue
+  const down = await sharedHit("k", L, { env, fetchFn: async () => { throw new Error("nede"); } });
+  assert.equal(down.ok, true); assert.equal(down.error, "unreachable");
+  const bad = await sharedHit("k", L, { env, fetchFn: async () => ({ ok: false, status: 401 }) });
+  assert.equal(bad.ok, true); assert.equal(bad.error, 401);
+  _resetBuckets();
+  let calls = 0;
+  const count = async () => { calls++; return { ok: true, json: async () => [{ result: "OK" }, { result: 1 }] }; };
+  const L1 = [{ n: 1, ms: 60_000 }];
+  assert.equal((await limit("lok", L1, { env, fetchFn: count, now: 1 })).ok, true);
+  assert.equal((await limit("lok", L1, { env, fetchFn: count, now: 2 })).ok, false);
+  assert.equal(calls, 1);                                               // lokal grænse nået → storen spørges ikke
+});

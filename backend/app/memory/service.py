@@ -25,7 +25,10 @@ class MemoryService:
         dup = await self.find_duplicate(db, kind, content)
         if dup is not None:
             dup.importance = max(dup.importance, importance)
-            dup.tags = list(dict.fromkeys([*(dup.tags or []), *(tags or [])]))[:10]
+            merged = list(dict.fromkeys([*(dup.tags or []), *(tags or [])]))[:10]
+            # sikkerheden går kun op: en antagelse gør aldrig et sagt minde usikkert, men siger brugeren det, er det bekræftet
+            keep = scoring.is_assumption(dup.tags) and scoring.is_assumption(tags)
+            dup.tags = merged if keep else scoring.confirm_tags(merged)
             dup.pinned = dup.pinned or pinned
             if status == "active" and dup.status == "pending":
                 dup.status = "active"
@@ -47,6 +50,11 @@ class MemoryService:
         m.deduplicated = False  # type: ignore[attr-defined]
         await self._index(m)
         return m
+
+    @staticmethod
+    def _fresh():
+        """Ikke udløbet (fastgjorte minder udløber aldrig)."""
+        return or_(Memory.expires_at.is_(None), Memory.pinned.is_(True), Memory.expires_at > datetime.now(timezone.utc))
 
     async def find_duplicate(self, db: AsyncSession, kind: str, content: str) -> Memory | None:
         terms = textsearch.search_terms(content, 6)
@@ -74,6 +82,8 @@ class MemoryService:
         for k, v in fields.items():
             if v is not None and hasattr(m, k):
                 setattr(m, k, v)
+        if fields.get("content") is not None or fields.pop("confirm", None):   # brugeren rettede eller bekræftede det
+            m.tags = scoring.confirm_tags(m.tags)
         if fields.get("tier") == "long":
             m.expires_at = None
         await db.commit()
@@ -106,12 +116,12 @@ class MemoryService:
                 log.warning("Vektorsøgning fejlede, bruger nøgleordssøgning: %s", e)
         if sims:
             rows = (await db.scalars(select(Memory).where(Memory.id.in_(list(sims)), Memory.superseded_by.is_(None),
-                                                          Memory.status == "active"))).all()
+                                                          Memory.status == "active", self._fresh()))).all()
         else:
             terms = textsearch.search_terms(query)
             if not terms:
                 return []
-            q = select(Memory).where(Memory.superseded_by.is_(None), Memory.status == "active",
+            q = select(Memory).where(Memory.superseded_by.is_(None), Memory.status == "active", self._fresh(),
                                      or_(*[Memory.content.ilike(f"%{t}%") for t in terms]))
             if kind:
                 q = q.where(Memory.kind == kind)
@@ -142,7 +152,7 @@ class MemoryService:
             if m.id in seen:
                 continue
             seen.add(m.id)
-            lines.append(f"- [{m.kind}#{m.id}] {m.content}")
+            lines.append(scoring.context_line(m.kind, m.id, m.content, m.source, m.tags))
         return ("Relevante ting du husker om brugeren:\n" + "\n".join(lines)) if lines else ""
 
     async def extract_from_conversation(self, db: AsyncSession, conversation_id: int, llm_call) -> list[Memory]:
@@ -160,9 +170,13 @@ class MemoryService:
         status = "pending" if await self.review_enabled(db) else "active"
         created = []
         for item in scoring.parse_extraction(raw):
-            new = await self.add(db, item["kind"], item["content"], item["importance"], tags=item["tags"],
+            said = item["said"]
+            tags = item["tags"] if said else [*item["tags"], scoring.ASSUMED]
+            imp = item["importance"] if said else round(item["importance"] * 0.7, 3)     # antagelser vejer mindre
+            new = await self.add(db, item["kind"], item["content"], imp, tags=tags,
                                  conversation_id=conversation_id, status=status, source="auto")
-            if item["replaces"] and status == "active" and item["replaces"] != new.id:
+            # en antagelse må aldrig erstatte noget, brugeren selv har sagt
+            if said and item["replaces"] and status == "active" and item["replaces"] != new.id:
                 await db.execute(update(Memory).where(Memory.id == item["replaces"]).values(superseded_by=new.id))
                 await db.commit()
             created.append(new)
