@@ -29,7 +29,8 @@ with tempfile.TemporaryDirectory() as d:
         n += 1; ex.Next()
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box)
-    x0, y0, z0, x1, y1, z1 = box.Get()
+    lo, hi = box.CornerMin(), box.CornerMax()
+    x0, y0, z0, x1, y1, z1 = lo.X(), lo.Y(), lo.Z(), hi.X(), hi.Y(), hi.Z()
     print(f"flader: {n} af {data['faces']} · størrelse {x1 - x0:.0f} × {y1 - y0:.0f} × {z1 - z0:.0f} mm")
     assert n >= data["faces"] * 0.95, (n, data["faces"])
     assert 3000 < (x1 - x0) < 50000 and 2000 < (z1 - z0) < 15000, "mål i millimeter"

@@ -140,5 +140,6 @@ def test_assumptions_are_marked_confirmed_and_expired_ones_unused(users):
             assert row["assumption"] is False and "antagelse" not in row["tags"]
         async with user_session(SessionLocal, uid) as db:
             block = await memory_service.context_block(db, "hvad arbejder René med som håndværker")
-            assert "René arbejder som håndværker" in block and "antagelse" not in block
+            line = next(x for x in block.splitlines() if "René arbejder som håndværker" in x)
+            assert line.endswith("René arbejder som håndværker (lært i en samtale)"), line             # bekræftet: ikke længere en antagelse
     run(scenario())
