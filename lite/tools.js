@@ -74,7 +74,18 @@ export function validateFiles(files) {
 // ---------------- Definitioner ----------------
 const ALL = ["research", "business", "cad", "developer", "image", "video", "browser", "writer"];
 
-export function createTools({ buildProject, backendUrl = () => state.settings.backendUrl } = {}) {
+/** Server-agenter, manageren må give et trin videre til (serveren tjekker selv, om agenten er slået til). */
+export const SERVER_AGENTS = ["research", "finance", "marketing", "business", "document", "planning", "assistant"];
+export const SERVER_WAIT_MS = 4.5 * 60 * 1000;       // så længe venter et trin på serveren; opgaven kører videre bagefter
+
+/** Forbindelsen til serverens opgave-motor. Hentes først, når den skal bruges (og kan erstattes i tests). */
+async function defaultServer() {
+  const A = await import("./account.js");
+  return { connected: () => A.isConnected(), create: (goal, agent) => A.jobs.create(goal, agent, false), run: (id) => A.jobs.run(id),
+    get: (id) => A.jobs.get(id), cancel: (id) => A.jobs.cancel(id), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+}
+
+export function createTools({ buildProject, backendUrl = () => state.settings.backendUrl, server = null, serverConnected = null } = {}) {
   const T = [];
   const add = (name, agents, risk, description, params, run, extra = {}) => T.push({ name, agents, risk, description, params, run, ...extra });
 
@@ -87,6 +98,32 @@ export function createTools({ buildProject, backendUrl = () => state.settings.ba
     async ({ query }) => (await dawa(S(query, 200))).slice(0, 5), { taints: true });
   add("weather_forecast", ["research", "cad", "business"], RISK.READ, "Vejrudsigt 4 dage for en position (fx fra address_lookup).", { lat: "breddegrad", lon: "længdegrad" },
     async ({ lat, lon }) => { const w = await weather(num(lat, "lat"), num(lon, "lon")); return { nu: w.current, dage: w.daily }; }, { taints: true });
+
+  // ---- Server-agenter: giv et trin videre til opgave-motoren på serveren (overlever at appen lukkes; ses på siden Live) ----
+  if (serverConnected ? serverConnected() : !!backendUrl()) {
+    add("server_task", ["server"], RISK.WRITE_LOCAL, `Giv en opgave til en agent på Jarvis-serveren og få resultatet tilbage. agent er en af: ${SERVER_AGENTS.join(", ")}.`,
+      { agent: SERVER_AGENTS.join(" | "), opgave: "klar, selvstændig opgavebeskrivelse med alle detaljer" },
+      async ({ agent, opgave }, ctx) => {
+        const who = S(agent, 40).toLowerCase(), goal = S(opgave, 6000);
+        if (!SERVER_AGENTS.includes(who)) throw new Error(`agent skal være en af: ${SERVER_AGENTS.join(", ")}`);
+        if (goal.length < 10) throw new Error("opgave mangler eller er for kort");
+        const srv = server || await defaultServer();
+        if (!srv.connected()) throw new Error("Du er ikke logget ind på Jarvis-serveren, så opgaven kan ikke gives videre.");
+        const job = await srv.create(goal, who);
+        srv.run(job.id).catch(() => {});                          // kører på serveren; vi følger den med forespørgsler
+        const t0 = Date.now(); let j = job;
+        while (Date.now() - t0 < SERVER_WAIT_MS) {
+          await srv.sleep(2500);
+          if (ctx?.isCancelled?.()) { await srv.cancel(job.id).catch(() => {}); return { job_id: job.id, status: "stoppet", note: "Opgaven på serveren blev stoppet sammen med planen." }; }
+          try { j = await srv.get(job.id); } catch { continue; }  // et enkelt mistet svar vælter ikke trinnet
+          if (j.terminal || j.status === "waiting_approval") break;
+        }
+        if (j.status === "succeeded") return { job_id: job.id, agent: who, status: "færdig", resultat: S(j.result, 5000) };
+        if (j.status === "waiting_approval") return { job_id: job.id, agent: who, status: "venter på brugerens godkendelse", note: "Agenten vil gøre noget, der kræver brugerens ja. Det godkendes under Agenter; opgaven fortsætter derefter på serveren." };
+        if (j.terminal) throw new Error(`Server-agenten (${who}) kunne ikke løse opgaven: ${S(j.error, 300) || j.status}`);
+        return { job_id: job.id, agent: who, status: "arbejder stadig", note: "Opgaven er ikke færdig endnu. Den kører videre på serveren og kan følges på siden Live." };
+      }, { taints: true });
+  }
 
   // ---- Fælles: opgaver, hukommelse, viden ----
   add("task_create", ALL, RISK.WRITE_LOCAL, "Opret en opgave/påmindelse.", { title: "titel", due: "valgfri ISO-dato/tid" }, async ({ title, due }) => {

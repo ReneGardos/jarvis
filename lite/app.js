@@ -2,6 +2,7 @@
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
+import { ESCAPE as ROUTE_ESCAPE, route as routeChat } from "./route.js";
 // Mærket fra FORRIGE session læses med det samme (før noget kan sendes) og ryddes – så et svar, brugeren når at starte,
 // mens appen stadig starter op, aldrig forveksles med et afbrudt svar.
 const bootInflight = readInflight(); clearInflight();
@@ -1243,11 +1244,22 @@ function renderChat() {
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
-    // JARVIS-manageren: autonom opgaveløsning (vælg "Jarvis Manager" eller skriv /auto foran opgaven)
-    if (agent === "manager" || /^\/auto\s+/i.test(text)) {
+    // JARVIS-manageren: autonom opgaveløsning. Vælg "Jarvis Manager", skriv /auto foran opgaven – eller lad fordeleren
+    // (route.js) afgøre det: tydelige flertrinsopgaver planlægges, alt andet svarer chatten på som altid (/chat tvinger chat).
+    const forced = agent === "manager" || /^\/auto\s+/i.test(text);
+    let routed = null;
+    if (!forced) {
+      try {
+        routed = await routeChat(text, { enabled: state.settings.autoPlan !== false, canManager: canAgent("manager"), agentIsDefault: agent !== "developer",
+          hasAttachment: !!img || files.length > 0, research: researchNext }, (m, o) => generate(m, o));
+      } catch (e) { console.warn("fordeler:", e); }
+      if (ROUTE_ESCAPE.test(text)) text = text.replace(ROUTE_ESCAPE, "");
+    }
+    if (forced || routed?.to === "manager") {
       if (!canAgent("manager")) { toast("Du har ikke adgang til Jarvis Manager"); return; }
       setSending(true);
-      try { await runManagerInChat(text.replace(/^\/auto\s+/i, ""), conv, { onChange: () => { draw(); toBottom(); } }); }
+      try { await runManagerInChat(text.replace(/^\/auto\s+/i, ""), conv, { onChange: () => { draw(); toBottom(); },
+        note: forced ? "" : `Jarvis lavede en plan, fordi ${routed.reason}. Skriv /chat foran beskeden for et almindeligt svar.` }); }
       catch (e) { console.warn("manager:", e); toast("⚠️ " + friendlyError(e)); }
       finally { setSending(false); draw(); toBottom(); }
       return;

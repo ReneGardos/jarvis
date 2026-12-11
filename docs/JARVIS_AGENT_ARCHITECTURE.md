@@ -41,6 +41,36 @@ browsertesten `lite/tests/live_ui.py` (telefon, computer, ældre server).
 
 Ikke med endnu: resterende kvote hos udbyderne, pause/genoptag af en kørende opgave, og agent-til-agent-beskeder.
 
+## Én indgang: fordeleren og manageren (app v210)
+
+Før skulle man selv vælge "Jarvis Manager" eller skrive `/auto` for at få en plan, og manageren kunne kun bruge værktøjer på enheden.
+
+**Trin 1 – fordeleren (`lite/route.js`).** Hver chat-besked vurderes ét sted, før den sendes:
+
+- Faste regler afgør langt de fleste: kort besked, vedhæftning, research-knappen, kode-assistenten valgt, eller noget chattens egne
+  værktøjer er bedre til (mail, dokumenter, kalender, bolig, selvudvikling m.m.) → chatten svarer som altid.
+- En besked går kun til manageren, når den tydeligt har flere trin inden for det, manageren kan: mindst to handlinger og enten en
+  rækkefølge ("og derefter", "først … så", nummereret liste), flere områder på én gang, eller "klar det hele".
+- I et smalt tvivlsbånd (to områder uden rækkefølge) spørges en hurtig model med ét lille kald. Fejler den, eller er svaret uklart,
+  gælder chatten.
+- Når fordeleren vælger en plan, står grunden på opgavekortet. `/chat` foran beskeden giver altid et almindeligt svar, og hele
+  fordeleren kan slås fra under Agenter → Manager.
+
+**Trin 2 – manageren kan bruge server-agenterne.** Ny specialist "Server-agent" med værktøjet `server_task` (`lite/tools.js`):
+
+- Giver et trin videre til en af serverens agenter (research, finance, marketing, business, document, planning, assistant) og får
+  resultatet tilbage i planen, så senere trin kan bygge på det.
+- Opgaven oprettes i serverens opgave-motor og ses på siden Live. Lukkes appen, stopper planen, men server-opgaven kører færdig.
+- Stopper man planen, stoppes server-opgaven også. Venter agenten på en godkendelse, siger trinnet det i stedet for at hænge.
+- Tilbydes kun planlæggeren, når man er logget ind. Agenter, der styrer enheder (computer, browser), kan ikke nås ad denne vej.
+- Resultatet behandles som ubetroet indhold (det kan stamme fra internettet), så efterfølgende handlinger kræver godkendelse.
+
+**Trin 3 – ikke lavet:** selve planen bor stadig i appen. At flytte den til serveren (så hele planen overlever, at appen lukkes, og
+direktøren i agent-firmaet kommer ind under samme manager) er næste store skridt.
+
+Tests: `lite/tests/route.test.js` (8), `lite/tests/managerserver.test.js` (6), browsertesten `lite/tests/route_ui.py`.
+Ikke prøvet med en rigtig model: hvor ofte fordeleren rammer rigtigt i daglig brug, er ikke målt.
+
 ## De 24 roller i specifikationen → eksisterende agenter
 
 | # | Rolle | Dækkes af | Dækning |

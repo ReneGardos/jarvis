@@ -42,6 +42,12 @@ klassiske felter til andre udbydere), `registry.py` (cooldown op til et døgn, f
 Siden Live med opgavegraf og automatisk opdatering. Se `JARVIS_AGENT_ARCHITECTURE.md`. Bevis: `backend/tests/test_live.py` (7),
 `test_jobs_api.py` (ny test), `lite/tests/live.test.js` (8), `lite/tests/live_ui.py`.
 
+## Fase 4/6 – én indgang (fordeler + manager med server-agenter): trin 1 og 2 færdige og testet
+
+`lite/route.js`, `app.js` (fordeleren i chatten), `manager.js` (specialisten "server", kun tilgængelige specialister tilbydes),
+`tools.js` (`server_task`), `manager-ui.js`, `manager-page.js` (til/fra). Se `JARVIS_AGENT_ARCHITECTURE.md`.
+Bevis: `route.test.js` (8), `managerserver.test.js` (6), `route_ui.py`. Trin 3 (planen på serveren) mangler.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -69,7 +75,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v209. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v210. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
@@ -82,7 +88,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 ## Næste trin
 
 Køreplanens punkt 2, resten: chat på serveren (request-id, besked gemt på serveren før modelkald, idempotens på serveren).
-Genoptagelse efter genindlæsning er lavet i appen, og agenterne har fået samme skifte-regler som chatten. Agent-overblikket i realtid er lavet. Derefter: én fælles manager (se rollekortet) og designsystemet.
+Genoptagelse efter genindlæsning er lavet i appen, og agenterne har fået samme skifte-regler som chatten. Agent-overblikket i realtid og trin 1–2 af den fælles manager er lavet. Derefter: planen på serveren (trin 3) og designsystemet.
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle
 arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes. Det skyldes ikke koden i PR'en.

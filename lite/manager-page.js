@@ -108,6 +108,7 @@ function settingsForm(L) {
     <label>Højst antal trin i en plan <output>${L.maxSteps}</output><input type="range" name="maxSteps" min="2" max="10" value="${L.maxSteps}"/></label>
     <label>Højst værktøjskald pr. trin <output>${L.maxToolCalls}</output><input type="range" name="maxToolCalls" min="1" max="8" value="${L.maxToolCalls}"/></label>
     <label>Rettelsesrunder efter kvalitetstjek <output>${L.repairRounds}</output><input type="range" name="repairRounds" min="0" max="2" value="${L.repairRounds}"/></label>
+    <label class="chk"><input type="checkbox" name="autoPlan" ${state.settings.autoPlan !== false ? "checked" : ""}/> Lad Jarvis selv lave en plan i chatten, når en besked tydeligt har flere trin</label>
     <label class="chk"><input type="checkbox" name="qa" ${L.qa ? "checked" : ""}/> Kvalitetstjek resultatet før svaret</label>
     <label>Må gøre uden at spørge<select name="autoAllowMax">${[0, 1, 2].map((r) => `<option value="${r}" ${r === L.autoAllowMax ? "selected" : ""}>${r === 0 ? "Kun læse" : r === 1 ? "Læse og oprette" : "Læse, oprette og ændre"}</option>`).join("")}</select></label>
     <p class="muted" style="font-size:12px">Eksterne handlinger (${esc(RISK_LABEL[3])} og derover), fx at sende mails, kræver altid din godkendelse.</p>
@@ -130,6 +131,7 @@ function wire() {
     e.preventDefault();
     const fd = new FormData(f);
     state.settings.manager = managerLimits({ maxSteps: fd.get("maxSteps"), maxToolCalls: fd.get("maxToolCalls"), repairRounds: fd.get("repairRounds"), qa: fd.get("qa") === "on", autoAllowMax: fd.get("autoAllowMax") });
+    state.settings.autoPlan = fd.get("autoPlan") === "on";      // fordeleren i chatten (route.js)
     save("settings"); toast("Manager-indstillinger gemt");
   };
   $("#mgReset", host).onclick = () => { delete state.settings.manager; save("settings"); toast(`Standard: ${LIMITS.maxSteps} trin, kvalitetstjek til`); draw(); };
