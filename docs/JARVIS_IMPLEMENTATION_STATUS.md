@@ -29,7 +29,7 @@ Afbrudte svar, tomme svar, hængende udbydere, ugyldige nøgler, dagslofter. Se 
 ## Fase 5 – chat-pålidelighed (anden del): færdig og testet
 
 Genindlæsning midt i et svar: `lite/chat-recover.js`, `app.js` (mærke ved afsendelse, mellemresultat hvert 2. sek., genopretning ved
-start), `core.js` (`save(key, {local:true})`). Bevis: `lite/tests/chatrecover.test.js` (7), `lite/tests/chatreload_ui.py`.
+start), `core.js` (`save(key, {local:true})`). Bevis: `lite/tests/chatrecover.test.js` (8), `lite/tests/chatreload_ui.py`.
 
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
@@ -40,7 +40,7 @@ Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. S
 | Suite | Resultat |
 |---|---|
 | `npm run test:api` (API + billeder + gateway) | 69 af 69 |
-| `cd lite && node --test tests/*.test.js` | 678 af 678 |
+| `cd lite && node --test tests/*.test.js` | 679 af 679 |
 | `backend/tests/test_costpolicy.py` lokalt | 7 bestået, 2 sprunget over (kræver SQLAlchemy – kører i CI) |
 | Eksisterende router-tests fra `test_core.py` mod den ændrede router | 5 af 5 |
 | `lite/tests/aicenter_ui.py`, `lite/tests/settings_ui.py` | bestået lokalt |

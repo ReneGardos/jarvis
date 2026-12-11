@@ -43,7 +43,7 @@ Nu (`lite/chat-recover.js`):
 - Uafsluttede svar i andre samtaler røres først, når de er over 10 minutter gamle – en anden enhed kan stadig være ved at skrive.
 - Mellemresultater gemmes kun på enheden og sendes ikke til de andre enheder, før svaret er færdigt.
 
-Tests: `lite/tests/chatrecover.test.js` (7) og browsertesten `lite/tests/chatreload_ui.py` (telefon + computer: genindlæs → Prøv igen
+Tests: `lite/tests/chatrecover.test.js` (8) og browsertesten `lite/tests/chatreload_ui.py` (telefon + computer: genindlæs → Prøv igen
 virker uden dobbelt besked; genindlæs med delvist svar → Fortsæt forlænger samme svar).
 
 ## Hvad der IKKE er lavet endnu
