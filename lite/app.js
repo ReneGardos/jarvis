@@ -1,6 +1,7 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
+import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts, readDocument } from "./docread.js";
 import { isVideo, videoAudio, videoText, videoToSheet } from "./media.js";
 import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, editedName, isEditRequest, splitForEdit } from "./docwrite.js";
@@ -595,7 +596,8 @@ function finishBot(bot, e) {
     else bot.error = { msg: friendlyError(e), code: e.code || "fejl" };
   }
   if (!bot.content && !bot.error && !bot.stopped) bot.error = { msg: "AI'en sendte et tomt svar.", code: "empty" };
-  bot.done = true; delete bot.status;
+  bot.done = true; delete bot.status; delete bot.partial;
+  clearInflight();                                        // svaret er afsluttet (færdigt, stoppet eller fejlet) – intet at genoprette
 }
 
 // ---------------- Redigér dokumenter: Jarvis ændrer teksten og giver en ny Word-fil ----------------
@@ -665,6 +667,9 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   conv.messages.push(bot);
   liveBot = bot;
   save("conversations");
+  markInflight(conv.id);                                 // lukkes/genindlæses appen nu, ved næste start at dette svar blev afbrudt
+  // Mens svaret streames, gemmes det skrevne lokalt hvert par sekunder – så en genindlæsning ikke mister det hele
+  const checkpoint = throttle(() => { bot.partial = true; save("conversations", { local: true }); }, CHECKPOINT_MS);
   const status = (s) => { bot.status = s; onStatus?.(s); };
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
   // Artefakter (sider/apps/SVG/diagrammer i et live-panel): "gør den grøn" er kort, men er IKKE småsnak, når der lige er bygget noget
@@ -731,10 +736,10 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     ...webSources.filter((w) => !w.error).map((w) => ({ title: w.title, source: w.url, kind: "web" }))];
   let err = null;
   try {
-    bot.content = await generate(messages, genOpts(bot, { max_tokens, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; onToken?.(t); } }));
+    bot.content = await generate(messages, genOpts(bot, { max_tokens, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; checkpoint(); onToken?.(t); } }));
     // Det lille budget kan blive brugt op på modellens egen tænkning → tomt svar. Så prøves én gang med mere plads.
     if (!String(bot.content || "").trim() && max_tokens < 2400)
-      bot.content = await generate(messages, genOpts(bot, { max_tokens: 2400, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; onToken?.(t); } }));
+      bot.content = await generate(messages, genOpts(bot, { max_tokens: 2400, onThink, onToken: (t) => { if (bot.status) bot.status = ""; bot.content = t; checkpoint(); onToken?.(t); } }));
     // Analyse: kør koden, giv modellen resultatet, og lad den skrive det endelige svar (højst 2 kørsler)
     for (let round = 1, ROUNDS = 2; anal && !bot.stopped && round <= ROUNDS; round++) {
       const run = findRun(bot.content); if (!run) break;
@@ -821,8 +826,9 @@ async function continueMessage(conv, i, { onToken, onThink } = {}) {
   const ask = "Fortsæt præcis hvor du slap – midt i sætningen hvis nødvendigt. Gentag ikke noget af det, du allerede har skrevet.";
   const { messages } = buildContext(agent, ask, historyOf(conv, i + 1), [chatExtras(conv), CONTROL_HELP, SUGGEST_RULE].join("\n\n"));
   const base = bot.content.replace(/\s+$/, "");
-  Object.assign(bot, { done: false, finish: "", stopped: false, error: null, forslag: [], status: "Fortsætter…" });
+  Object.assign(bot, { done: false, finish: "", stopped: false, error: null, forslag: [], status: "Fortsætter…", partial: true, interrupted: false });
   liveBot = bot;
+  markInflight(conv.id); save("conversations", { local: true });   // afbrydes fortsættelsen, beholdes det skrevne og kan fortsættes igen
   let err = null;
   try {
     const more = await generate(messages, genOpts(bot, { onThink, onToken: (t) => { bot.status = ""; bot.content = joinCont(base, t); onToken?.(bot.content); } }));
@@ -1456,7 +1462,7 @@ function bubble(m, i, conv) {
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
         : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}" type="button">Udfør</button>`}</div>`).join("")}
     ${m.error ? `<div class="errcard" role="alert"><span>${esc(m.error.msg)}</span>${last ? `<button class="btn sm" data-retry type="button">${ic("refresh", 14)} Prøv igen</button>` : ""}</div>` : ""}
-    ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
+    ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : m.interrupted ? "Svaret blev afbrudt." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
     ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
     ${!live && m.content ? `<div class="meta">
       ${nv ? `<span class="vnav" role="group" aria-label="Svarversioner"><button data-vk="${vi - 1}" type="button" aria-label="Forrige svar" ${vi <= 0 ? "disabled" : ""}>‹</button><span>${vi + 1}/${nv}</span><button data-vk="${vi + 1}" type="button" aria-label="Næste svar" ${vi >= nv - 1 ? "disabled" : ""}>›</button></span>` : ""}
@@ -2069,6 +2075,8 @@ document.addEventListener("click", (e) => {
     }
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
+  // Svar, der var i gang, da appen sidst blev lukket/genindlæst: giv dem en tydelig tilstand (Prøv igen / Fortsæt) i stedet for en tom boble
+  try { if (recoverInterrupted(state.conversations, { inflight: readInflight() })) save("conversations"); clearInflight(); } catch (e) { console.warn("chat-genopretning:", e); }
   if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }

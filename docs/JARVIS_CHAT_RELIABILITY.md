@@ -29,6 +29,23 @@ Fundet ved gennemgang af `api/chat.js`, `lite/core.js` (`hostedGenerate`) og sta
 Det, der fandtes i forvejen og er bevaret: appen prøver selv igen op til to gange ved netværksfejl, travl server og 5xx (kun hvis intet
 er nået frem), vagthund på 45 sekunder, Stop-knap, Prøv igen på fejlede beskeder, egen AI-server som første valg eller reserve.
 
+## Genindlæsning midt i et svar (app v206)
+
+Før: blev appen lukket eller genindlæst, mens Jarvis svarede, stod der bagefter en tom svarboble uden forklaring og uden knap, og
+alt, der var skrevet indtil da, var væk (teksten blev først gemt, når svaret var færdigt).
+
+Nu (`lite/chat-recover.js`):
+
+- Ved afsendelse sættes et mærke på enheden. Ved næste start får det afbrudte svar en tydelig tilstand: **"Svaret blev afbrudt, før det
+  nåede frem. Din besked er gemt."** med Prøv igen.
+- Mens svaret streames, gemmes det skrevne lokalt hvert 2. sekund. Efter en genindlæsning står teksten der stadig med **Fortsæt**,
+  som forlænger samme svar.
+- Uafsluttede svar i andre samtaler røres først, når de er over 10 minutter gamle – en anden enhed kan stadig være ved at skrive.
+- Mellemresultater gemmes kun på enheden og sendes ikke til de andre enheder, før svaret er færdigt.
+
+Tests: `lite/tests/chatrecover.test.js` (7) og browsertesten `lite/tests/chatreload_ui.py` (telefon + computer: genindlæs → Prøv igen
+virker uden dobbelt besked; genindlæs med delvist svar → Fortsæt forlænger samme svar).
+
 ## Hvad der IKKE er lavet endnu
 
 Specifikationens fulde beskedforløb (request-id, brugerens besked gemt på serveren før modellen kaldes, mellemtilstand, idempotens på
@@ -37,5 +54,5 @@ køreplanen. I dag:
 
 - Samtaler gemmes på enheden (IndexedDB) med det samme og synkroniseres til serveren. En genindlæsning sletter ikke beskeder.
 - Der er intet request-id; dobbelt afsendelse forhindres i appen (én forespørgsel ad gangen), ikke på serveren.
-- Et svar, der blev afbrudt efter første tekst, genoptages ikke automatisk – brugeren trykker Prøv igen.
+- Et afbrudt svar genoptages ikke automatisk – brugeren trykker Prøv igen eller Fortsæt.
 - "Hundredvis af forespørgsler i træk" er kun testet mod en efterlignet udbyder, ikke mod de rigtige.

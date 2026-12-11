@@ -26,6 +26,11 @@
 
 Afbrudte svar, tomme svar, hængende udbydere, ugyldige nøgler, dagslofter. Se `JARVIS_CHAT_RELIABILITY.md`.
 
+## Fase 5 – chat-pålidelighed (anden del): færdig og testet
+
+Genindlæsning midt i et svar: `lite/chat-recover.js`, `app.js` (mærke ved afsendelse, mellemresultat hvert 2. sek., genopretning ved
+start), `core.js` (`save(key, {local:true})`). Bevis: `lite/tests/chatrecover.test.js` (7), `lite/tests/chatreload_ui.py`.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -35,7 +40,7 @@ Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. S
 | Suite | Resultat |
 |---|---|
 | `npm run test:api` (API + billeder + gateway) | 69 af 69 |
-| `cd lite && node --test tests/*.test.js` | 671 af 671 |
+| `cd lite && node --test tests/*.test.js` | 678 af 678 |
 | `backend/tests/test_costpolicy.py` lokalt | 7 bestået, 2 sprunget over (kræver SQLAlchemy – kører i CI) |
 | Eksisterende router-tests fra `test_core.py` mod den ændrede router | 5 af 5 |
 | `lite/tests/aicenter_ui.py`, `lite/tests/settings_ui.py` | bestået lokalt |
@@ -53,7 +58,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v205. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v206. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
@@ -64,4 +69,8 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 
 ## Næste trin
 
-Køreplanens punkt 2: chat på serveren (request-id, besked gemt før modelkald, idempotens, genoptagelse).
+Køreplanens punkt 2, resten: chat på serveren (request-id, besked gemt på serveren før modelkald, idempotens på serveren).
+Genoptagelse efter genindlæsning er lavet i appen. Derefter punkt 3: agenterne gennem gatewayen.
+
+Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle
+arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes. Det skyldes ikke koden i PR'en.

@@ -1,10 +1,11 @@
 # Changelog
 
-## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v205) – 11. december 2026
+## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v206) – 11. december 2026
 
 - **Chatten hænger ikke længere på én udbyder.** Serveren vælger selv mellem flere gratis AI-udbydere (Groq, Google Gemini, Mistral, OpenRouters gratis-modeller og din egen server) og skifter stille, når én har nået sit loft eller fejler. Hele samtalen følger med ved skiftet. Hver udbyder virker, så snart dens gratis nøgle ligger på serveren.
 - **Svar, der dør undervejs:** dør et svar, før der er kommet tekst, fortsætter Jarvis hos næste model uden at du mærker det. Dør det efter, får du det halve svar og en Prøv igen-knap – det bliver aldrig vist som færdigt. En udbyder, der ikke svarer, opgives efter 20 sekunder.
 - **0 kr.-firewall:** Jarvis bruger kun gratis AI og din egen server. Betalt AI (fx Claude eller OpenAI) bruges ikke, selv om der ligger en nøgle, medmindre ejeren slår det til med både `AI_ALLOW_PAID_PROVIDERS=true` og et månedsbudget. Den skjulte betalte stemme-reserve er lukket.
+- **Genindlæsning midt i et svar (v206):** lukker eller genindlæser du appen, mens Jarvis svarer, står der ikke længere en tom boble bagefter. Din besked er gemt, og svaret viser "Svaret blev afbrudt" med Prøv igen – eller Fortsæt, hvis noget af svaret nåede at blive skrevet (det gemmes nu hvert 2. sekund undervejs).
 - **Nyt kort: Indstillinger → AI-hjerne → AI-modeller.** Viser hvilke udbydere der er klar, hvem der hviler og hvor længe, og hvem der svarer lige nu. Du skal ikke vælge noget.
 - **Phone Harness** er lagt ind som forbindelse (styr en telefon gennem deres tjeneste). Ikke prøvet mod en rigtig konto endnu.
 - **Skal udgives med hånden:** ændringerne i `api/` virker først, når de er udgivet til Vercel-projektet `jarvis-ai`.

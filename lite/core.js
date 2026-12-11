@@ -103,7 +103,8 @@ const timers = {};
 /** Lyttere der får besked når noget gemmes (bruges af synkroniseringen). */
 export const saveHooks = new Set();
 export function save(key, opts = {}) {
-  if (!opts.fromSync) saveHooks.forEach((fn) => { try { fn(key); } catch {} });
+  // opts.local: gem kun på enheden (mellemresultater, mens et svar streames) – sendes ikke til de andre enheder endnu
+  if (!opts.fromSync && !opts.local) saveHooks.forEach((fn) => { try { fn(key); } catch {} });
   clearTimeout(timers[key]);
   timers[key] = setTimeout(() => kvSet(key, state[key]).catch((e) => toast("Kunne ikke gemme: " + e.message)), 250);
   if (key === "knowledge" || key === "memories") invalidateIndex();
