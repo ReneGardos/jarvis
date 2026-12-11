@@ -97,7 +97,8 @@ class Registry:
         # Nøgler fra .env flyttes krypteret ind i databasen
         vault = SecretVault(_settings.master_key)
         for name, val in (("openai_api_key", _settings.openai_api_key), ("anthropic_api_key", _settings.anthropic_api_key),
-                          ("groq_api_key", _settings.groq_api_key)):
+                          ("groq_api_key", _settings.groq_api_key), ("gemini_api_key", _settings.gemini_api_key),
+                          ("mistral_api_key", _settings.mistral_api_key)):
             if val and not await db.scalar(select(Secret).where(Secret.name == name)):
                 db.add(Secret(name=name, ciphertext=vault.encrypt(val)))
                 await db.execute(ModelConfig.__table__.update().where(ModelConfig.secret_name == name).values(enabled=True))

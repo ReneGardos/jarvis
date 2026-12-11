@@ -116,6 +116,10 @@ class Settings(BaseModel):
     # Flere tilladte afsendere (kommasepareret) ud over FRONTEND_ORIGIN, fx Lite-appen på GitHub Pages
     extra_origins: list[str] = Field(default_factory=lambda: [o.strip() for o in _env("EXTRA_ORIGINS").split(",") if o.strip()])
     groq_api_key: str = Field(default_factory=lambda: _env("GROQ_API_KEY"))
+    # Gratis reserver til agenterne. Sættes i Vercel (samme navne som på jarvis-ai virker også) og flyttes
+    # krypteret ind i databasen ved start – præcis som GROQ_API_KEY. Kan også lægges i appen under Konto → Nøgler.
+    gemini_api_key: str = Field(default_factory=lambda: _env("GEMINI_API_KEY") or _env("GEMINI_KEY"))
+    mistral_api_key: str = Field(default_factory=lambda: _env("MISTRAL_API_KEY") or _env("MISTRAL_KEY"))
     # Cookies på tværs af domæner (app på github.io, API på vercel.app) kræver SameSite=None; Secure
     cross_site_cookies: bool = Field(default_factory=lambda: _env("CROSS_SITE_COOKIES", "0") == "1")
 
