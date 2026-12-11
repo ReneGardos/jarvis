@@ -68,6 +68,15 @@ små ikonknapper (ret, slet, slå fra) fik en usynlig trykflade på 40 px på to
 Live siger "Ingen forbindelse til serveren" i stedet for at stå på "Henter…". Et fuldt redesign efter specifikationens palette er
 ikke lavet – appen har allerede et mørkt, ensartet design, og en omlægning af alle skærme bør ske i en egen PR.
 
+## Fase 2 – assistent-identitet: færdig og testet
+
+Ny indstilling **Din assistent** (Indstillinger → Jarvis): navn, personlighed (professionel, venlig, direkte, let humor, formel),
+svarstil (kort, grundig, punktform), sprog (dansk/engelsk) og egne instruktioner. Gemmes på enheden og på serveren (tabellen
+`assistants`, som allerede fandtes, men kun blev brugt til navnet), hentes på nye enheder, og bruges i chattens systemtekst
+(`identity()` i `core.js`), af server-agenterne og i planernes samlede svar. Standardvalgene tilføjer ingen tekst (koster ingen
+tokens). Filer: `lite/persona.js`, `lite/settings.js`, `lite/app.js`, `lite/onboarding.js`, `backend/app/services/persona.py`,
+`orchestration/service.py`, `plans.py`. Bevis: `persona.test.js` (4), `test_persona.py` (2), `settings.test.js`, `settings_ui.py`.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -95,7 +104,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v213. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v214. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

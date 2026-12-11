@@ -4,6 +4,7 @@
 export const SECTIONS = [
   { id: "konti", group: "Dig og dine konti", title: "Konti og forbindelser", icon: "key", words: "google gmail microsoft outlook hotmail github mail icloud bank mac login log ind forbind konto" },
   { id: "mig", group: "Dig og dine konti", title: "Om dig og hukommelse", icon: "user", words: "navn firma profil hukommelse husk viden træn lær" },
+  { id: "assistent", group: "Jarvis", title: "Din assistent", icon: "spark", words: "navn personlighed stil tone sprog instruktioner friday atlas nova identitet" },
   { id: "ai", group: "Jarvis", title: "AI-hjerne", icon: "brain", words: "server lokal model groq egen ai webgpu hjerne tokens chatten søg nettet analyse tænk grundigt" },
   { id: "stemme", group: "Jarvis", title: "Stemme og tale", icon: "mic", words: "stemme egen stemme sprog whisper tale oplæsning dansk engelsk" },
   { id: "udseende", group: "Jarvis", title: "Udseende", icon: "eye", words: "tema farve bevægelse animation holo guld" },
@@ -23,6 +24,8 @@ export function sectionGroups() {
   }
   return out;
 }
+
+import { summary as personaSummary } from "./persona.js";
 
 const LANG = { da: "Dansk", en: "English" };
 
@@ -46,6 +49,7 @@ export function sectionSummary(id, ctx = {}) {
       const who = prof.navn ? prof.navn + (prof.firma ? " · " + prof.firma : "") : "Fortæl Jarvis hvem du er";
       return `${who} · ${n} ${n === 1 ? "minde" : "minder"}${k ? ` · ${k} egne fakta` : ""}`;
     }
+    case "assistent": return personaSummary(st.assistantName, st.assistant || {});
     case "ai": return ctx.mode === "local" ? "Lokal model på enheden – privat og offline" : "Server – klar med det samme";
     case "stemme": return `${LANG[st.lang] || "Dansk"} · ${st.whisper ? String(st.whisper).replace(/^Xenova\/whisper-/, "Whisper ") : "Whisper base"}`;
     case "udseende": return ctx.themeName ? `Tema: ${ctx.themeName}` : "Tema og bevægelse";

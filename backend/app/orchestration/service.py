@@ -223,6 +223,13 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                         memory_block = (await context_block(work, me) + "\n\n" + memory_block).strip()
                     except Exception as e:  # noqa: BLE001
                         log.info("Ingen firma-kontekst for job %s: %s", job_id, e)
+                try:                                       # brugerens egne instruktioner og sprog til assistenten
+                    from app.services.persona import persona_block
+                    pb = await persona_block(work)
+                    if pb:
+                        memory_block = (pb + "\n\n" + memory_block).strip()
+                except Exception as e:  # noqa: BLE001
+                    log.info("Ingen assistent-identitet for job %s: %s", job_id, e)
                 goal = with_instructions(r.goal, custom_name, custom_instr)
                 # Plan før udførelse + tidligere løsninger (kun første gang – planen gemmes som et trin)
                 plan = next((st.get("plan") for st in r.steps if st.get("kind") == "plan"), None)

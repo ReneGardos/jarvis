@@ -3,6 +3,7 @@ import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { ESCAPE as ROUTE_ESCAPE, route as routeChat } from "./route.js";
+import { LANGUAGES as PERSONA_LANGUAGES, normalize as normalizePersona, PERSONALITIES, STYLES as PERSONA_STYLES, toServer as personaToServer } from "./persona.js";
 import { planWhere } from "./serverplan.js";
 import { initPlanUI, renderPlanCard, resumePlans, startServerPlan } from "./serverplan-ui.js";
 // Mærket fra FORRIGE session læses med det samme (før noget kan sendes) og ryddes – så et svar, brugeren når at starte,
@@ -1826,6 +1827,19 @@ async function renderMore(want = "") {
     </div>
     <div class="set-main">
     ${sec("konti", `<div id="connSlot"></div>`)}
+    ${sec("assistent", (() => { const P = normalizePersona(state.settings.assistant || {}); const opt = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(Array.isArray(x) ? x[0] : x)}</option>`).join("");
+      return `<div class="card"><h3 style="margin-top:0">Din assistent</h3>
+      <p class="muted" style="font-size:12.5px;margin-top:0">Giv din assistent et navn og en personlighed. Det gælder i alle samtaler – og på alle dine enheder, når du er logget ind.</p>
+      <div class="grid2">
+        <label>Navn<input id="aName" maxlength="60" value="${esc(state.settings.assistantName || "Jarvis")}" placeholder="fx Jarvis, FRIDAY, ATLAS" /></label>
+        <label>Sprog<select id="aLang">${opt(PERSONA_LANGUAGES, P.language)}</select></label>
+        <label>Personlighed<select id="aPers">${opt(PERSONALITIES, P.personality)}</select></label>
+        <label>Svarstil<select id="aStyle">${opt(PERSONA_STYLES, P.style)}</select></label>
+      </div>
+      <label style="margin-top:8px">Egne instruktioner
+        <textarea id="aInstr" rows="4" maxlength="2000" placeholder="fx: Kald mig René. Regn altid i danske kroner inkl. moms. Spørg før du antager mål på en tegning.">${esc(P.instructions)}</textarea></label>
+      <button class="btn" id="aSave" type="button" style="margin-top:8px">Gem assistent</button>
+      <p class="muted" style="font-size:12px" id="aNote"></p></div>`; })())}
     ${sec("mig", `<div class="card"><h3 style="margin-top:0">Om mig – så Jarvis kender dig</h3>
       <div class="grid2">
         <label>Navn<input id="pNavn" value="${esc(prof.navn || "")}" placeholder="fx René" /></label>
@@ -1975,6 +1989,19 @@ async function renderMore(want = "") {
   $("#setAnalysis").onchange = (e) => { state.settings.analysis = e.target.checked; save("settings"); };
   $("#setDeep").onchange = (e) => { state.settings.deepThink = e.target.checked; save("settings"); };
   $("#autoLearn") && ($("#autoLearn").onchange = (e) => { state.settings.autoLearn = e.target.checked; save("settings"); });
+  $("#aSave")?.addEventListener("click", async () => {
+    const name = $("#aName").value.trim() || "Jarvis";
+    const p = normalizePersona({ personality: $("#aPers").value, style: $("#aStyle").value, language: $("#aLang").value, instructions: $("#aInstr").value });
+    state.settings.assistantName = name; state.settings.assistant = p; save("settings");
+    try { refreshAccess?.(); } catch {}
+    let note = "Gemt på denne enhed.";
+    if (isConnected()) {
+      try { await srvApi("/api/auth/assistant", { method: "PUT", body: personaToServer(name, p) }); note = "Gemt – gælder på alle dine enheder."; }
+      catch (e) { note = "Gemt på denne enhed. Kunne ikke gemme på serveren: " + (e.message || e); }
+    }
+    const el = $("#aNote"); if (el) el.textContent = note;
+    toast("Assistent gemt ✓");
+  });
   $("#pSave").onclick = () => { state.settings.profile = { navn: $("#pNavn").value.trim(), firma: $("#pFirma").value.trim(), om: $("#pOm").value.trim() }; save("settings"); toast("Profil gemt ✓ – Jarvis kender dig nu"); };
   try { wireSelfEdit(); } catch (e) { console.warn("self-edit:", e); }
   import("./connections-ui.js").then((C) => {

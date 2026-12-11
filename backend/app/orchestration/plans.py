@@ -94,8 +94,12 @@ async def _final_answer(user_id: int, job: Job, steps: list[dict]) -> str:
     async with user_session(SessionLocal, user_id) as work:
         work.info["job_id"] = job.id
         try:
+            from app.services.persona import persona_block
+            sys_ = P.final_prompt()
+            pb = await persona_block(work)
+            sys_ = sys_ + ("\n\n" + pb if pb else "")
             out = await service.llm_factory(work, "assistant")(
-                [{"role": "system", "content": P.final_prompt()}, {"role": "user", "content": P.digest(job.goal, steps)}], "reasoning", False)
+                [{"role": "system", "content": sys_}, {"role": "user", "content": P.digest(job.goal, steps)}], "reasoning", False)
             out = out if isinstance(out, str) else getattr(out, "text", str(out))
             await work.commit()
             if out.strip():

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { SECTIONS, sectionGroups, sectionSummary, matchSections, pickSection } from "../settings.js";
 
 test("emner og grupper", () => {
-  assert.equal(SECTIONS.length, 7);
-  assert.deepEqual(sectionGroups().map((g) => [g.group, g.items.length]), [["Dig og dine konti", 2], ["Jarvis", 3], ["System", 2]]);
+  assert.equal(SECTIONS.length, 8);
+  assert.deepEqual(sectionGroups().map((g) => [g.group, g.items.length]), [["Dig og dine konti", 2], ["Jarvis", 4], ["System", 2]]);
 });
 
 test("kort status pr. emne", () => {
@@ -25,7 +25,8 @@ test("kort status pr. emne", () => {
 });
 
 test("søgning finder emner på søgeord og sidens tekst", () => {
-  assert.equal(matchSections("").length, 7);
+  assert.equal(matchSections("").length, 8);
+  assert.deepEqual(matchSections("personlighed"), ["assistent"]);
   assert.deepEqual(matchSections("gmail"), ["konti"]);
   assert.deepEqual(matchSections("Backup"), ["data"]);
   assert.deepEqual(matchSections("tema guld"), ["udseende"]);

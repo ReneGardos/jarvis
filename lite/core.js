@@ -4,6 +4,7 @@ import { trimHistory } from "./budget.js";
 import { buildIndex, chunk, search } from "./search.js";
 import { SEED, SEED_VERSION } from "./knowledge/br18.js";
 import * as Own from "./own-ai.js";
+import { personaLines } from "./persona.js";
 
 export const WEBLLM_URL = "https://esm.run/@mlc-ai/web-llm@0.2";
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -463,7 +464,8 @@ export function identity(st = state) {
   const name = (st.settings.assistantName || "Jarvis").trim() || "Jarvis";
   const who = (st.settings.profile?.navn || "").trim();
   const gen = (n) => (/[sxz]$/i.test(n) ? n + "'" : n + "s");   // dansk ejefald: Lises, Lars'
-  return `Du er ${name}, ${who ? gen(who) : "brugerens"} personlige AI.`;
+  const extra = personaLines(st.settings.assistant || {});       // personlighed, stil, sprog og egne instruktioner
+  return `Du er ${name}, ${who ? gen(who) : "brugerens"} personlige AI.` + (extra ? "\n" + extra : "");
 }
 export const IDENTITY_LINE = "Du er Jarvis, René Rasmus Nielsens personlige AI.";
 

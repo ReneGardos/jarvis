@@ -84,7 +84,7 @@ async def run(p, name, viewport, role="super_admin"):
         if await page.locator(".set-row[data-set=konti]").count(): break
     wide = viewport["width"] >= 900
     # oversigt: 7 emner med kort status
-    assert await page.locator(".set-row[data-set]").count() == 7 and await page.locator(".set-pages [data-go-page=account]").count() == 1
+    assert await page.locator(".set-row[data-set]").count() == 8 and await page.locator(".set-pages [data-go-page=account]").count() == 1
     await page.wait_for_function("document.querySelector('[data-sum=data]').textContent.length > 0")
     assert "Ingen backup endnu" in await page.inner_text("[data-sum=data]")
     assert "Server" in await page.inner_text("[data-sum=ai]")
@@ -127,6 +127,18 @@ async def run(p, name, viewport, role="super_admin"):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"set-{name}-3.png"), full_page=True)
     over = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert over <= 1, over
+    await page.evaluate("import('./app.js').then(m => m.go('more'))")
+    await page.wait_for_selector(".set-row[data-set=assistent]")
+    # Din assistent: navn og personlighed gemmes og kommer med i hver samtale
+    await page.evaluate("document.querySelector('.set-row[data-set=assistent]').click()")
+    await page.wait_for_selector(".set-sec[data-sec=assistent]:not([hidden]) #aName")
+    await page.fill("#aName", "FRIDAY")
+    await page.select_option("#aPers", "direkte")
+    await page.fill("#aInstr", "Kald mig René.")
+    await page.click("#aSave")
+    await page.wait_for_function("import('./core.js').then(c => c.state.settings.assistantName === 'FRIDAY')")
+    ident = await page.evaluate("import('./core.js').then(c => c.identity())")
+    assert ident.startswith("Du er FRIDAY,") and "direkte og ærlig" in ident and "Kald mig René." in ident, ident
     await browser.close()
     assert not errors, errors
     print(f"OK {name}")

@@ -8,7 +8,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | # | Modul | Status | Hvad der mangler |
 |---|---|---|---|
 | 1 | Bevar projektet, stabil kerne | ✅ | Backup-gren, alle tests grønne. Tre gamle PR'er (#25, #26, #34) bør lukkes |
-| 2 | Flere brugere og sikkerhed | ✅ / 🟡 | Global rate limiting på `jarvis-ai`; assistent-identitet samlet i ét skærmbillede |
+| 2 | Flere brugere og sikkerhed | ✅ / 🟡 | Assistent-identitet samlet under Din assistent (lavet). Mangler: global rate limiting på `jarvis-ai` |
 | 3 | Chat-pålidelighed | 🟡 | Rettet: lofter, afbrudte svar, hæng. Mangler: besked gemt på serveren med request-id, genoptagelse af halve svar |
 | 4 | Én AI-motor, automatisk skift | 🟡 | Gateway, firewall og modelcenter er lavet. Mangler: agenterne på serveren gennem samme gateway; forbrug pr. udbyder i modelcentret |
 | 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer uden appens værktøjer kører på serveren og overlever, at appen lukkes. Mangler: blandede planer (server beder appen om et trin) |

@@ -14,7 +14,12 @@ export async function maybeWelcome(u, { go, refreshAccess } = {}) {
   if (!needsWelcome(u)) {
     // Assistentens navn følger kontoen til nye enheder
     if (!state.settings.assistantName) {
-      try { const a = await acc.assistant.get(); if (a?.name && a.name !== "Jarvis") { state.settings.assistantName = a.name; save("settings"); refreshAccess?.(); } } catch {}
+      try {
+        const a = await acc.assistant.get();
+        if (a?.name && a.name !== "Jarvis") { state.settings.assistantName = a.name; refreshAccess?.(); }
+        if (a && !state.settings.assistant) state.settings.assistant = (await import("./persona.js")).fromServer(a);   // personlighed m.m. fra serveren
+        save("settings");
+      } catch {}
     }
     return false;
   }
