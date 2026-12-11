@@ -21,7 +21,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 11 | Udvikling og computer | 🟡 / 🔒 | Kræver at GitHub forbindes én gang, og en E2B-nøgle til skycomputeren |
 | 12 | Firma | ✅ | Tilbud, fakturakladder, kunder findes. Betalinger er bevidst udeladt |
 | 13 | CAD | ✅ / 🟡 | DXF (2D og 3D), IFC4, glTF, OBJ, STL, STEP (AP214, plane flader), SVG og PDF-tegningssæt findes. Mangler: STEP som massive legemer, DWG (kræver licenseret konverter), tolkning af uploadede tegninger |
-| 14 | Selvforbedring | 🟡 / 🔒 | Gren → PR → preview → godkendelse findes; ikke prøvet mod rigtig GitHub. Oversigt over forslag mangler |
+| 14 | Selvforbedring | 🟡 / 🔒 | Gren → PR → preview → godkendelse findes; ikke prøvet mod rigtig GitHub. Oversigt over åbne forslag på siden Forbedringer |
 | 15 | Phone Harness | 🟡 / 🔒 | Forbindelse via MCP er lagt ind; ikke bekræftet. Egen iPhone/Android via Mac/adb mangler |
 | 16 | Enheder | ✅ / 🟡 | Parring, hjemmebase, godkendelser findes under `/api/devices`. Specifikationens `/api/network/*`-navne er ikke indført (ville være en dublet) |
 | 17 | Automatik | ✅ | Tidsstyring og rutiner. Mangler: webhooks udefra, betingede forløb i en editor |

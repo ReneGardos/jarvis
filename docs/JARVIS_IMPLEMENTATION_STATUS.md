@@ -119,6 +119,12 @@ Ikke massive legemer: man kan måle, se og bygge videre på fladerne, men ikke l
 (`toSTEP`, `faceNormal`), `lite/cad-ui.js`. Bevis: `tests/step.test.js` (3: gyldig fil, alle referencer findes, hver flade plan) og
 `tests/step_occ.py`, der indlæser filen i OpenCascade i CI (kunne ikke køres lokalt – biblioteket findes ikke her).
 
+## Fase 14b – selvforbedring: oversigt over forslag
+
+Siden Forbedringer viser nu (for ejeren) Jarvis' åbne forslag til sig selv – hver gren med pull request, nummer og dato – og
+"Åbn" fører direkte til forslaget under Udvikler. Uden forbundet GitHub står der, hvad der skal til. Fil: `lite/improve-ui.js`.
+Bevis: `tests/improve.test.js`; prøvet i browser med en falsk server. Ikke prøvet mod rigtig GitHub (kræver Renés forbindelse).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -146,7 +152,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v217. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v218. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
