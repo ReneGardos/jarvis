@@ -79,7 +79,7 @@ def is_tool_error(status: int, err: dict) -> bool:
 
 
 def openai_body(model: str, messages: list[dict], *, temperature=0.4, max_tokens=2048, json_mode=False,
-                effort: str | None = None, stream: bool = False, tools: list | None = None) -> dict:
+                effort: str | None = None, stream: bool = False, tools: list | None = None, plain: bool = False) -> dict:
     """Byg forespørgslen. Ren funktion (testes). Tænkende modeller får mere plads og lav/middel tænkning,
     så tænkningen ikke æder hele svaret (gav tomme svar før)."""
     body = {"model": model, "messages": clean_messages(messages), "max_completion_tokens": max_tokens}
@@ -97,8 +97,30 @@ def openai_body(model: str, messages: list[dict], *, temperature=0.4, max_tokens
         body["tool_choice"] = "auto"
     if stream:
         body["stream"] = True
-        body["stream_options"] = {"include_usage": True}
+        if not plain:
+            body["stream_options"] = {"include_usage": True}
+    if plain:                                  # klassisk feltnavn til udbydere, der ikke kender det nye
+        body["max_tokens"] = body.pop("max_completion_tokens")
     return body
+
+
+class ProviderError(RuntimeError):
+    """Fejl fra en AI-udbyder med HTTP-status, så der kan skiftes model ved 5xx, ugyldig nøgle og manglende model."""
+
+    def __init__(self, message: str, status: int = 0):
+        super().__init__(message)
+        self.status = status
+
+
+# Disse tager OpenAI's nyere felter (max_completion_tokens, stream_options). Andre OpenAI-kompatible udbydere
+# (Gemini, Mistral, OpenRouter, egne servere) får de klassiske felter, som alle forstår.
+_MODERN_HOSTS = ("api.openai.com", "api.groq.com")
+
+
+def is_plain_host(base_url: str) -> bool:
+    from urllib.parse import urlsplit
+    host = (urlsplit(base_url or "https://api.openai.com/v1").hostname or "").lower()
+    return host not in _MODERN_HOSTS
 
 
 def _raise(r: httpx.Response, model: str) -> None:
@@ -110,7 +132,7 @@ def _raise(r: httpx.Response, model: str) -> None:
         msg = r.json().get("error", {}).get("message") or r.text
     except Exception:  # noqa: BLE001
         msg = r.text
-    raise RuntimeError(f"{model} svarede {r.status_code}: {str(msg)[:300]}")
+    raise ProviderError(f"{model} svarede {r.status_code}: {str(msg)[:300]}", r.status_code)
 
 
 def _split_system(messages: list[dict]) -> tuple[str, list[dict]]:
@@ -216,7 +238,7 @@ class OpenAIProvider(LLMProvider):
         for _attempt in range(3):
             msgs = [*messages, {"role": "system", "content": NO_TOOLS_NUDGE}] if nudge else messages
             body = openai_body(spec.model, msgs, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode,
-                               effort=effort, tools=None if nudge else tools)
+                               effort=effort, tools=None if nudge else tools, plain=is_plain_host(spec.base_url))
             async with httpx.AsyncClient(timeout=TIMEOUT) as c:
                 r = await c.post(self._url(spec), json=body, headers=self._headers(spec))
             if r.status_code == 400:
@@ -245,7 +267,8 @@ class OpenAIProvider(LLMProvider):
         raise RuntimeError(f"{spec.model} gav ikke noget brugbart svar ({last})")
 
     async def stream(self, spec, messages, *, temperature=0.4, max_tokens=2048):
-        body = openai_body(spec.model, messages, temperature=temperature, max_tokens=max_tokens, stream=True)
+        body = openai_body(spec.model, messages, temperature=temperature, max_tokens=max_tokens, stream=True,
+                           plain=is_plain_host(spec.base_url))
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             async with c.stream("POST", self._url(spec), json=body, headers=self._headers(spec)) as r:
                 if not r.is_success and r.status_code != 429:

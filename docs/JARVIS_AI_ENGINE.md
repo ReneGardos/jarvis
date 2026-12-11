@@ -57,6 +57,23 @@ AI_ALLOW_UNVERIFIED_FREE_PROVIDERS=false
 til en udbyder-konto, kan den ikke opkræve noget. Ingen kontorotation og ingen omgåelse af lofter: ét sæt nøgler, og et nået loft
 respekteres, til det udløber.
 
+## Agenterne på serveren
+
+Server-agenterne (opgaver, rutiner, agent-firmaet) kalder modeller gennem `backend/app/llm/` og følger nu samme regler som chatten:
+
+- **Skift ved fejl** (`backend/app/llm/failover.py`): loft (429), serverfejl (5xx), netværksfejl, ugyldig nøgle (401/403) eller en
+  model, der ikke findes (404) → modellen hviler, og næste tilladte model får præcis de samme beskeder. Op til 6 forsøg pr. kald.
+  Før blev der kun skiftet ved 429, højst 3 gange, og et dagsloft blev glemt efter 2 minutter.
+- **Fejl i selve forespørgslen** (400, 422) giver ikke skift – en anden model ville fejle på samme måde.
+- **Flere gratis udbydere:** Gemini Flash/Flash-Lite og Mistral Small/Medium ligger som standardmodeller, slået fra. De slås til,
+  når nøglen lægges ind i appen under **Konto → Nøgler** (`gemini_api_key`, `mistral_api_key`). Groq står stadig forrest.
+- **En model, brugeren selv har valgt,** skiftes aldrig ud – fejlen vises, som den er.
+
+Tests: `backend/tests/test_failover.py` (9), tilføjelser i `test_llm_body.py` og `test_ratelimit.py`.
+
+Chat (`api/`) og agenter (`backend/`) har altså samme udbydere, samme pris-regler og samme skifte-regler, men nøglerne ligger to
+steder: chat-serverens som miljøvariabler på Vercel-projektet `jarvis-ai`, agenternes krypteret i databasen via appen.
+
 ## Helbred
 
 - **Cooldown pr. model:** ventetiden læses fra udbyderens svar (`Retry-After` eller "try again in 2h3m4s") og huskes i op til 24 timer.
@@ -78,5 +95,7 @@ fra opgaven.
 
 - Ikke prøvet mod de rigtige udbydere – kun mod efterligninger. Modelnavnene hos Gemini og Mistral er aliasser (`…-latest`); skulle et
   navn være udgået, giver udbyderen "model not found", og gatewayen går videre til næste.
-- Chat (`api/`) og server-agenter (`backend/app/llm/`) er stadig to stykker kode med samme regler.
+- Chat (`api/`) og server-agenter (`backend/app/llm/`) er to stykker kode med samme regler, og nøglerne skal lægges ind begge steder.
+- Gemini og Mistral får de klassiske OpenAI-felter (`max_tokens`, ingen `stream_options`). Det er valgt ud fra deres dokumenterede
+  kompatibilitet, ikke afprøvet mod de rigtige tjenester.
 - Skift midt i et svar er bevidst fravalgt (dobbelt tekst). Appen viser i stedet det halve svar med Prøv igen.

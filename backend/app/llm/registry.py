@@ -49,6 +49,23 @@ DEFAULT_MODELS = [
     dict(provider="openai_compatible", model="qwen/qwen3.8-27b", label="Groq – Qwen 3.8 27B", tier="cloud",
          context_window=131072, cost_in_dkk_per_mtok=0.8, cost_out_dkk_per_mtok=3.2, base_url="https://api.groq.com/openai/v1",
          secret_name="groq_api_key", capabilities=["chat", "tools", "code"], enabled=False),
+    # Flere gratis udbydere, så agenterne ikke står stille, når Groqs lofter er nået. Slås til, når nøglen lægges ind
+    # (Konto → Nøgler). "Prisen" er kun en rækkefølge/styrke for modelvalget – gratis modeller bogføres til 0 kr.
+    # Modelnavnene er udbydernes "seneste"-aliasser; findes en model ikke, hviler den, og den næste prøves.
+    dict(provider="openai_compatible", model="gemini-flash-lite-latest", label="Gemini Flash-Lite (gratis)", tier="cloud",
+         context_window=1000000, cost_in_dkk_per_mtok=0.9, cost_out_dkk_per_mtok=3.3,
+         base_url="https://generativelanguage.googleapis.com/v1beta/openai", secret_name="gemini_api_key",
+         capabilities=["chat", "tools", "vision"], enabled=False),
+    dict(provider="openai_compatible", model="mistral-small-latest", label="Mistral Small (gratis)", tier="cloud",
+         context_window=128000, cost_in_dkk_per_mtok=0.9, cost_out_dkk_per_mtok=3.4, base_url="https://api.mistral.ai/v1",
+         secret_name="mistral_api_key", capabilities=["chat", "tools"], enabled=False),
+    dict(provider="openai_compatible", model="gemini-flash-latest", label="Gemini Flash (gratis)", tier="cloud",
+         context_window=1000000, cost_in_dkk_per_mtok=1.1, cost_out_dkk_per_mtok=4.5,
+         base_url="https://generativelanguage.googleapis.com/v1beta/openai", secret_name="gemini_api_key",
+         capabilities=["chat", "tools", "reasoning", "code", "vision"], enabled=False),
+    dict(provider="openai_compatible", model="mistral-medium-latest", label="Mistral Medium (gratis)", tier="cloud",
+         context_window=128000, cost_in_dkk_per_mtok=1.1, cost_out_dkk_per_mtok=4.6, base_url="https://api.mistral.ai/v1",
+         secret_name="mistral_api_key", capabilities=["chat", "tools", "reasoning", "code"], enabled=False),
 ]
 
 
@@ -65,7 +82,8 @@ class Registry:
         self._cool: dict[str, float] = {}          # model → tidspunkt hvor "rate limit" er overstået
 
     def cool(self, spec: ModelSpec, seconds: float) -> None:
-        self._cool[f"{spec.provider}:{spec.model}"] = time.time() + max(1.0, min(seconds, 120.0))
+        # Op til et døgn: et dagsloft hos en gratis udbyder skal huskes, så der ikke spildes kald på en model, der er lukket
+        self._cool[f"{spec.provider}:{spec.model}"] = time.time() + max(1.0, min(seconds, 86400.0))
 
     async def seed(self, db: AsyncSession) -> None:
         # Tilføj standardmodeller der mangler (også i eksisterende installationer), uden at røre brugerens ændringer

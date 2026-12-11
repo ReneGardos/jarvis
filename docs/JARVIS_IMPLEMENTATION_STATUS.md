@@ -31,6 +31,12 @@ Afbrudte svar, tomme svar, hængende udbydere, ugyldige nøgler, dagslofter. Se 
 Genindlæsning midt i et svar: `lite/chat-recover.js`, `app.js` (mærke ved afsendelse, mellemresultat hvert 2. sek., genopretning ved
 start), `core.js` (`save(key, {local:true})`). Bevis: `lite/tests/chatrecover.test.js` (8), `lite/tests/chatreload_ui.py`.
 
+## Fase 4 – AI-motor (anden del: agenterne): færdig og testet
+
+`backend/app/llm/failover.py` (ny), `ratelimit.py` (`failover_wait`, timer i ventetid), `providers.py` (`ProviderError` med status,
+klassiske felter til andre udbydere), `registry.py` (cooldown op til et døgn, fire gratis standardmodeller hos Gemini og Mistral),
+`services/assistant.py` (bruger failover), `lite/account.js` (to nye nøglefelter). Bevis: `backend/tests/test_failover.py` (9).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -58,19 +64,20 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v206. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v207. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
 1. Udgiv `api/` til `jarvis-ai` (preview først, så produktion).
 2. Gratis nøgler på `jarvis-ai`: `GEMINI_KEY` (aistudio.google.com) og `MISTRAL_KEY` (console.mistral.ai). Valgfrit `OPENROUTER_KEY`.
+   De samme to nøgler lægges også ind i appen under Konto → Nøgler, så agenterne får dem.
 3. Phone Harness-konto, hvis telefonstyring ønskes.
 4. Fra tidligere: Forbind GitHub (selvforbedring), E2B-nøgle (skycomputer), `CRON_SECRET`.
 
 ## Næste trin
 
 Køreplanens punkt 2, resten: chat på serveren (request-id, besked gemt på serveren før modelkald, idempotens på serveren).
-Genoptagelse efter genindlæsning er lavet i appen. Derefter punkt 3: agenterne gennem gatewayen.
+Genoptagelse efter genindlæsning er lavet i appen, og agenterne har fået samme skifte-regler som chatten. Derefter punkt 4: agent-oversigt i realtid.
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle
 arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes. Det skyldes ikke koden i PR'en.

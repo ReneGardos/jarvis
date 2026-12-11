@@ -36,7 +36,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 1. **Udgiv gatewayen** (`api/` → Vercel-projektet `jarvis-ai`) og læg en gratis Gemini- og Mistral-nøgle ind. Uden dette ændrer intet
    sig for den kørende chat. *Kræver René.*
 2. **Chat på serveren:** request-id, besked gemt før modelkald, idempotens, genoptagelse. Flytter chatten bag samme opgave-motor som agenterne.
-3. **Agenterne gennem gatewayen:** én udbyder-liste og ét helbred for chat og agenter.
+3. ~~Agenterne med samme regler som chatten~~ – lavet (skift ved loft/fejl, Gemini og Mistral som gratis reserve). Nøglerne ligger stadig to steder.
 4. **Live agent-oversigt i realtid** (SSE fra opgave-motoren) med opgavegraf.
 5. ~~Rollekort~~ – lavet: `JARVIS_AGENT_ARCHITECTURE.md`.
 6. **Design:** fælles designsystem og gennemgang af hovedskærmene på telefon, iPad og computer.

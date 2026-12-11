@@ -70,3 +70,31 @@ def test_duckduckgo_resultater_laeses():
             '<a class="result__snippet" href="x">Befolkningstal &amp; mere</a>')
     r = parse_ddg(html)
     assert r == [{"title": "Danmarks Statistik", "url": "https://www.dst.dk/da/", "snippet": "Befolkningstal & mere", "engine": "duckduckgo"}]
+
+
+def test_andre_openai_kompatible_udbydere_faar_klassiske_felter():
+    from app.llm.providers import ProviderError, is_plain_host
+    assert not is_plain_host("https://api.groq.com/openai/v1") and not is_plain_host("")
+    assert is_plain_host("https://generativelanguage.googleapis.com/v1beta/openai") and is_plain_host("https://api.mistral.ai/v1")
+    b = openai_body("mistral-small-latest", [{"role": "user", "content": "hej"}], max_tokens=3000, stream=True, plain=True)
+    assert b["max_tokens"] == 3000 and "max_completion_tokens" not in b and "stream_options" not in b and b["stream"] is True
+    g = openai_body("openai/gpt-oss-20b", [{"role": "user", "content": "hej"}], max_tokens=3000, stream=True)
+    assert "max_tokens" not in g and g["stream_options"] == {"include_usage": True}
+    # fejl bærer HTTP-status, så agenterne kan skifte model ved 5xx / ugyldig nøgle
+    req = httpx.Request("POST", "https://api.mistral.ai/v1/chat/completions")
+    with pytest.raises(ProviderError) as ei:
+        _raise(httpx.Response(503, json={"error": {"message": "overloaded"}}, request=req), "mistral-small-latest")
+    assert ei.value.status == 503 and isinstance(ei.value, RuntimeError)
+
+
+def test_nye_standardmodeller_er_gratis_og_slaaet_fra_uden_noegle():
+    from app.llm import costpolicy
+    from app.llm.registry import DEFAULT_MODELS
+    new = [m for m in DEFAULT_MODELS if m.get("secret_name") in ("gemini_api_key", "mistral_api_key")]
+    assert len(new) == 4
+    for m in new:
+        assert costpolicy.spec_class(m["provider"], m["model"], m["base_url"]) == "free", m["model"]
+        assert m["enabled"] is False and m["tier"] == "cloud" and "tools" in m["capabilities"]
+    # Groq står stadig forrest i "billigst først"-rækkefølgen
+    cloud = sorted([m for m in DEFAULT_MODELS if m.get("base_url")], key=lambda m: m["cost_in_dkk_per_mtok"] + m["cost_out_dkk_per_mtok"])
+    assert "groq" in cloud[0]["base_url"] and "groq" in cloud[1]["base_url"]

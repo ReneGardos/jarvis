@@ -31,33 +31,32 @@ async def load_policy(db: AsyncSession) -> PolicyConfig:
                         disabled_tools=set(v.get("disabled_tools", [])))
 
 
-from app.llm.ratelimit import rate_limit_wait  # noqa: E402
+from app.llm.failover import MAX_ATTEMPTS, call_with_failover  # noqa: E402
+from app.llm.ratelimit import failover_wait  # noqa: E402
 
 
 def make_llm(db: AsyncSession, forced_model: str | None, agent_name: str = ""):
     async def llm(messages: list[dict], tier: str | None, json_mode: bool) -> str:
         text = messages[-1]["content"]
-        last: Exception | None = None
-        for _ in range(3):                         # ved "rate limit": prøv en anden model (hver har sit eget loft)
-            decision = await registry.route(db, text, forced=forced_model if not json_mode else None,
-                                            history_len=len(messages), tier=tier)
-            try:
-                from app.llm.base import NATIVE_TOOLS
-                native = NATIVE_TOOLS.get() if decision.spec.provider in ("openai", "openai_compatible") and not json_mode else None
-                res = await registry.chat(db, decision.spec, messages, agent=agent_name, json_mode=json_mode,
-                                          temperature=0.1 if json_mode else 0.4, max_tokens=3000,
-                                          **({"tools": native} if native else {}))
-                return res.text
-            except Exception as e:  # noqa: BLE001
-                wait = rate_limit_wait(e)
-                if wait is None or forced_model:
-                    raise
-                registry.cool(decision.spec, wait)
-                last = e
-        raise RuntimeError("Alle AI-modeller er travle lige nu – prøv igen om lidt") from last
+
+        async def route():
+            return await registry.route(db, text, forced=forced_model if not json_mode else None,
+                                        history_len=len(messages), tier=tier)
+
+        async def call(decision):
+            from app.llm.base import NATIVE_TOOLS
+            native = NATIVE_TOOLS.get() if decision.spec.provider in ("openai", "openai_compatible") and not json_mode else None
+            res = await registry.chat(db, decision.spec, messages, agent=agent_name, json_mode=json_mode,
+                                      temperature=0.1 if json_mode else 0.4, max_tokens=3000,
+                                      **({"tools": native} if native else {}))
+            return res.text
+
+        # Loft, serverfejl, netværksfejl eller ugyldig nøgle hos én model → den hviler, og næste tilladte model
+        # (også hos en anden gratis udbyder) får præcis de samme beskeder.
+        return await call_with_failover(route, call, registry.cool, forced=bool(forced_model))
 
     async def stream(messages: list[dict], tier: str | None) -> AsyncIterator[str]:
-        for attempt in range(3):
+        for attempt in range(MAX_ATTEMPTS):
             decision = await registry.route(db, messages[-1]["content"], forced=forced_model, history_len=len(messages),
                                             tier=tier)
             stream.last_model = f"{decision.spec.provider}:{decision.spec.model}"  # type: ignore[attr-defined]
@@ -71,9 +70,9 @@ def make_llm(db: AsyncSession, forced_model: str | None, agent_name: str = ""):
                         yield ch.delta
                 return
             except Exception as e:  # noqa: BLE001
-                wait = rate_limit_wait(e)
-                if started or wait is None or forced_model or attempt == 2:
-                    raise
+                wait = failover_wait(e)
+                if started or wait is None or forced_model or attempt == MAX_ATTEMPTS - 1:
+                    raise              # er der allerede sendt tekst, skiftes der ikke (ville give dobbelt tekst)
                 registry.cool(decision.spec, wait)
     return llm, stream
 
