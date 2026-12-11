@@ -1,0 +1,67 @@
+# JARVIS 3.0 Ultimate – status
+
+*Opdateres efter hver fase, så næste arbejdsgang kan fortsætte uden at gentage noget. Sidst opdateret 11. december 2026.*
+
+- **Gren:** `feature/jarvis-3.0-upgrade` (fra `main` `f7c11fc`). **Backup:** `backup/pre-jarvis-3.0-ultimate`.
+- **Specifikation:** "JARVIS 3.0 Ultimate – Complete Master Development Prompt" (51 afsnit).
+- **Køreplan:** `JARVIS_MASTER_IMPLEMENTATION_ROADMAP.md`. **Audit:** `JARVIS_ARCHITECTURE_AUDIT.md`.
+
+## Fase 1 – audit og stabilisering: færdig
+
+- Repo, udgivet app, CI og statusnoter gennemgået. Udgangspunkt: 665 app-tests og 46 API-tests grønne.
+- Audit, funktionsopgørelse og køreplan skrevet.
+
+## Fase 4 – AI-motor (første del): færdig og testet
+
+| Leverance | Filer | Bevis |
+|---|---|---|
+| Udbyder-adaptere, egenskaber, helbred | `api/_providers.js` | `tests/gateway.test.mjs` (23) |
+| Automatisk skift mellem modeller og udbydere | `api/chat.js` | samme + `tests/api.test.mjs` (46, uændret adfærd) |
+| Pris-firewall i gatewayen | `api/_providers.js` (`eligible`) | samme |
+| Pris-firewall på serveren | `backend/app/llm/costpolicy.py`, `registry.py`, `router.py`, `core/config.py`, `services/voice.py` | `backend/tests/test_costpolicy.py` (9; 7 kørt lokalt, alle i CI) |
+| Status-endpoint | `api/models.js` | samme gateway-tests |
+| AI-modelcenter i appen | `lite/ai-center.js`, `lite/ai-center-ui.js`, `app.js`, `style.css`, `sw.js` (v205) | `lite/tests/aicenter.test.js` (6), `lite/tests/aicenter_ui.py` (telefon, computer, gammel server) |
+
+## Fase 5 – chat-pålidelighed (første del): færdig og testet
+
+Afbrudte svar, tomme svar, hængende udbydere, ugyldige nøgler, dagslofter. Se `JARVIS_CHAT_RELIABILITY.md`.
+
+## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
+
+Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
+
+## Tests kørt 11. december 2026
+
+| Suite | Resultat |
+|---|---|
+| `npm run test:api` (API + billeder + gateway) | 69 af 69 |
+| `cd lite && node --test tests/*.test.js` | 671 af 671 |
+| `backend/tests/test_costpolicy.py` lokalt | 7 bestået, 2 sprunget over (kræver SQLAlchemy – kører i CI) |
+| Eksisterende router-tests fra `test_core.py` mod den ændrede router | 5 af 5 |
+| `lite/tests/aicenter_ui.py`, `lite/tests/settings_ui.py` | bestået lokalt |
+| CI på grenen (backend med Postgres, 25 browsertests, frontend-build) | se PR'en |
+
+## Ikke gjort i denne omgang
+
+Alt i køreplanens kolonne "Hvad der mangler". Særligt: chat gemt på serveren med request-id, agenterne gennem gatewayen, realtid i
+agent-oversigten, redesign, og alt der kræver konti eller enheder.
+
+## Kendte forhold
+
+- **`api/` udgives ikke automatisk.** Gatewayen virker først for den kørende chat, når `api/` er udgivet til Vercel-projektet `jarvis-ai`.
+  Indtil da viser kortet AI-modeller "Serveren er ikke opdateret" – chatten virker som før.
+- **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
+- **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
+  `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
+- Service worker er v205. Andre grene, der flettes først, skal have et højere nummer.
+
+## Eksterne blokeringer (kræver René)
+
+1. Udgiv `api/` til `jarvis-ai` (preview først, så produktion).
+2. Gratis nøgler på `jarvis-ai`: `GEMINI_KEY` (aistudio.google.com) og `MISTRAL_KEY` (console.mistral.ai). Valgfrit `OPENROUTER_KEY`.
+3. Phone Harness-konto, hvis telefonstyring ønskes.
+4. Fra tidligere: Forbind GitHub (selvforbedring), E2B-nøgle (skycomputer), `CRON_SECRET`.
+
+## Næste trin
+
+Køreplanens punkt 2: chat på serveren (request-id, besked gemt før modelkald, idempotens, genoptagelse).
