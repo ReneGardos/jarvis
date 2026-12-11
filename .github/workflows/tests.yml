@@ -85,6 +85,8 @@ jobs:
         run: python lite/tests/live_ui.py
       - name: System – virker alle dele af Jarvis? (telefon + computer)
         run: python lite/tests/system_ui.py
+      - name: Skarp Nexus – hovedskærmene på telefon og iPad (ingen vandret scroll, ingen JS-fejl)
+        run: python lite/tests/look_shots.py /tmp/look
       - name: CAD – STEP-eksporten indlæst af OpenCascade
         run: |
           pip install cadquery-ocp

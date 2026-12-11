@@ -37,3 +37,9 @@ test("tilstande og farver", () => {
   assert.equal(_toRgb("#4fc3ff"), "79,195,255");
   assert.equal(_toRgb("rgba(1, 2, 3, .5)"), "1,2,3");
 });
+
+test("stil: Skarp er standard, Klassisk kan vælges, ukendt → Skarp", () => {
+  assert.equal(lookOf({}).style, "skarp");
+  assert.equal(lookOf({ look: "klassisk" }).style, "klassisk");
+  assert.equal(lookOf({ look: "noget" }).style, "skarp");
+});

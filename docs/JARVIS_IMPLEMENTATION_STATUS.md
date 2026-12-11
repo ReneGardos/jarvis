@@ -166,8 +166,17 @@ gør den gamle adresse ugyldig; "Slå webhook fra" lukker den. Filer: `backend/a
 `routes/system.py`, `services/automation.py`, `lite/routines-ui.js`, `cron.js`, `account.js`. Bevis: `test_webhooks.py` (2),
 `test_webhooks_api.py` (Postgres, CI), `lite/tests/cron.test.js` (2); prøvet i browser på telefon og computer.
 
-## Fase 13b – tegning på serveren
+## Fase 7 – redesign: Skarp Nexus (første runde)
 
+René valgte "Skarpere Nexus" (behold HUD-identiteten, men strammere) for forside, chat, menu og Firma/Tegning, på telefon og iPad.
+Et samlet lag sidst i `lite/style.css` (`[data-look="skarp"]`, standard): tal-fliser på forsiden og i Firma er nu ens (afskårne
+hjørner, ét hjørnemærke, mono-tal uden glød, små mono-etiketter), kort og paneler har tynd accentkant og skarpe hjørner uden
+sløring, menuen har tydelige sektionsetiketter og en accentstreg på det valgte, knapper er ensfarvede uden gradient-glød, chatbobler,
+skrivelinje, genveje og forslag følger samme sprog. Bygger kun på temaets variabler, så alle farvetemaer virker. Kan slås fra under
+Udseende → Stil: Klassisk. Bevis: `tests/look_shots.py` (telefon + iPad, ingen vandret scroll, ingen JS-fejl – også i CI),
+`layout_audit.py`, `orb.test.js`/`studio.test.js`. Før/efter-billeder er gennemgået. Næste runde: rækkefølge og luft på forsiden på
+iPad, plankort og agentkort, Firma-undersider og Tegnings værktøjslinje.
+## Fase 13b – tegning på serveren
 Ny server-agent **Byggeteknik** (`construction`, også tilladt i planer) med værktøjet `cad_build_project`: AI'en planlægger
 bygningen efter samme skema som appen, og mængder og kvalitetstjek beregnes med en Python-port af `lite/cad.js`
 (`backend/app/cad/model.py` – giver præcis appens tal for demohuset). Tegningen lægges forrest i brugerens synkroniserede
@@ -201,7 +210,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v225. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v226. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
