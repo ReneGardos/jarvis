@@ -43,8 +43,10 @@ def is_plan(job: Job | None) -> bool:
     return bool(job) and job.agent == P.PLAN_AGENT
 
 
-def new_plan(goal: str) -> Job:
+def new_plan(goal: str, device: bool = False) -> Job:
+    """device=True: planen er startet fra appen, så trin i appens egne data (kunder, fakturaer …) må gå til appen."""
     return Job(goal=goal.strip()[:8000], agent=P.PLAN_AGENT, timeout_s=PLAN_TIMEOUT_S, max_attempts=2, qa=False, steps=[],
+               review={"device": True} if device else None,
                log=[{"at": _now().isoformat(), "to": "queued", "note": "plan"}], pending_approvals=[], guidance=[], guidance_applied=0)
 
 
@@ -67,6 +69,8 @@ async def _make_plan(user_id: int, job: Job) -> tuple[str, list[dict], str]:
     async with user_session(SessionLocal, user_id) as work:
         work.info["job_id"] = job.id
         agents = await usable_agents(work)
+        if (job.review or {}).get("device"):
+            agents = {**agents, P.DEVICE_AGENT: P.DEVICE_DESC}
         if not agents:
             raise RuntimeError("Ingen server-agenter er slået til – slå mindst én til under Agenter")
         llm = service.llm_factory(work, "planning")
@@ -86,7 +90,7 @@ async def _make_plan(user_id: int, job: Job) -> tuple[str, list[dict], str]:
                 err = f"{type(e).__name__}: {str(e)[:200]}"
                 break
         await work.commit()
-        agent = "assistant" if "assistant" in agents else next(iter(agents))
+        agent = "assistant" if "assistant" in agents else next((a for a in agents if a != P.DEVICE_AGENT), next(iter(agents)))
         return "", [P.new_step("s1", agent, job.goal[:4000])], f"Kunne ikke lave en plan ({err[:200]}) – løser opgaven som ét trin."
 
 
@@ -120,7 +124,7 @@ async def _children(db, steps: list[dict]) -> dict[int, dict]:
 async def _cancel(db, job: Job, steps: list[dict]) -> None:
     for s in steps:
         if not s.get("job_id"):
-            if s["status"] == P.PENDING:
+            if s["status"] in (P.PENDING, P.DEVICE):
                 s["status"], s["error"] = P.SKIPPED, "planen blev stoppet"
             continue
         child = await db.get(Job, s["job_id"])
@@ -158,12 +162,16 @@ async def advance(user_id: int, job_id: int) -> Job:
                 if note:
                     job.log = [*job.log, {"at": _now().isoformat(), "from": S.RUNNING, "to": S.RUNNING, "note": note}]
                 if goal:
-                    job.review = {"plan_goal": goal}
+                    job.review = {**(job.review or {}), "plan_goal": goal}
             _log(job, S.WAITING_STEPS, f"{len(steps)} trin")
         if job.status == S.WAITING_STEPS:
             P.refresh(steps, await _children(db, steps))
+            P.expire_device(steps, _now().timestamp())
             P.skip_blocked(steps)
             for st in P.ready(steps):
+                if st["agent"] == P.DEVICE_AGENT:          # appen udfører trinnet (se device_step)
+                    P.hand_to_device(st, steps, job.goal, _now().isoformat())
+                    continue
                 lim = await service.limits_for(db, st["agent"])
                 child = Job(goal=P.child_goal(st, steps, job.goal), agent=st["agent"], timeout_s=lim.timeout_s,
                             max_attempts=lim.max_attempts, qa=lim.qa, steps=[], pending_approvals=[], guidance=[], guidance_applied=0,
@@ -187,6 +195,27 @@ async def advance(user_id: int, job_id: int) -> Job:
                     _log(job, S.SUCCEEDED, "alle trin færdige" if res == "succeeded" else "delvist færdig")
         await db.commit()
         return job
+
+
+async def device_step(user_id: int, job_id: int, sid: str, device_id: str, *, claim: bool = False,
+                      ok: bool = False, text: str = "") -> tuple[Job, bool]:
+    """Appen: gør krav på et app-trin (claim=True) eller aflever resultatet. → (planen, accepteret)."""
+    async with user_session(SessionLocal, user_id) as db:
+        job = await db.scalar(select(Job).where(Job.id == job_id).with_for_update())
+        if job is None or not is_plan(job):
+            raise LookupError("Planen findes ikke")
+        steps = [dict(s) for s in (job.steps or [])]
+        step = next((s for s in steps if s.get("id") == sid), None)
+        if job.status in S.TERMINAL or job.cancel_requested:
+            return job, False
+        accepted = P.claim_device(step, device_id, _now().timestamp()) if claim else P.device_result(step, ok, text)
+        if accepted:
+            job.steps = steps
+            job.heartbeat_at = _now()
+            await db.commit()
+    if accepted and not claim:
+        job = await advance(user_id, job_id)              # start det, der byggede på trinnet / skriv det samlede svar
+    return job, accepted
 
 
 async def pause(user_id: int, job_id: int) -> Job:

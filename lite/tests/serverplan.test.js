@@ -1,7 +1,7 @@
 // Planer på serveren – appens rene del (serverplan.js). Kør: node --test tests/serverplan.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerOnce, answerText, badge, needsDevice, nextWait, planWhere, progress, snapshot } from "../serverplan.js";
+import { AGENT_NAME, answerOnce, answerText, badge, deviceId, deviceOutcome, deviceSteps, needsDevice, nextWait, planWhere, progress, snapshot, STEP_TEXT } from "../serverplan.js";
 
 const JOB = (o = {}) => ({ id: 41, agent: "plan", status: "waiting_steps", terminal: false, result: "", error: "", review: { plan_goal: "Priser og tilbud" },
   steps: [{ id: "s1", agent: "research", task: "Find priser\nmed detaljer", status: "done", result: "x".repeat(5000), job_id: 50 },
@@ -55,14 +55,33 @@ test("serveren eller appen: CAD, kode og billeder kræver appen; uden login alti
   assert.equal(planWhere([], true), "server");
 });
 
-test("at oprette eller ændre kunder, fakturaer, medarbejdere og vagter kræver appens egne data", () => {
+test("kunder, fakturaer, medarbejdere og vagter: blandet plan på serveren – appen udfører netop de trin", () => {
   for (const t of ["Undersøg konkurrenterne og opret derefter kunden Viborg Tandklinik", "Find priserne og lav en fakturakladde til Hansen",
-    "Tjek markedet og tilføj en ny medarbejder", "Ændr vagten på fredag og skriv et notat", "Lav derefter en faktura til kunden"])
-    assert.equal(planWhere(["research", "business"], true, t), "device", t);
-  for (const t of ["Undersøg konkurrenternes priser og skriv derefter et prisnotat til kunden Viborg Tandklinik",
-    "Find tre leverandører og lav en sammenligning af deres priser"])
+    "Tjek markedet og tilføj en ny medarbejder", "Ændr vagten på fredag og skriv et notat"]) {
+    assert.equal(needsDevice(t), true, t);
     assert.equal(planWhere(["research", "business"], true, t), "server", t);
+  }
+  assert.equal(needsDevice("Find tre leverandører og lav en sammenligning af deres priser"), false);
   assert.equal(needsDevice(""), false);
+});
+
+test("app-trin: kun trin, der venter på appen, med den fulde opgavetekst; resultatet oversættes ærligt", () => {
+  const job = { status: "waiting_steps", terminal: false, steps: [
+    { id: "s1", agent: "research", status: "done", task: "Find CVR" },
+    { id: "s2", agent: "app", status: "device", task: "Opret kunden", brief: "Opret kunden\nResultat fra trin s1: CVR 123" },
+    { id: "s3", agent: "app", status: "pending", task: "Lav faktura" }] };
+  assert.deepEqual(deviceSteps(job), [{ id: "s2", task: "Opret kunden\nResultat fra trin s1: CVR 123" }]);
+  assert.deepEqual(deviceSteps({ ...job, status: "paused" }), []);
+  assert.deepEqual(deviceSteps({ ...job, terminal: true }), []);
+  assert.deepEqual(deviceOutcome({ status: "done", answer: "Kunden er oprettet" }), { ok: true, result: "Kunden er oprettet" });
+  assert.equal(deviceOutcome({ status: "partial", answer: "" }).result, "Udført i appen.");
+  assert.deepEqual(deviceOutcome({ status: "failed", answer: "Kræver dit ja" }), { ok: false, result: "Kræver dit ja" });
+  assert.deepEqual(deviceOutcome({ status: "cancelled" }), { ok: false, result: "stoppet i appen" });
+  assert.equal(deviceOutcome(null).ok, false);
+  const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const id = deviceId(store);
+  assert.match(id, /^d-/); assert.equal(deviceId(store), id);
+  assert.equal(STEP_TEXT.device, "Udføres i appen"); assert.equal(AGENT_NAME.app, "Appen");
 });
 
 test("planen på pause", () => {

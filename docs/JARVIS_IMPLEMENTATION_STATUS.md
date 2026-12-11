@@ -125,6 +125,21 @@ Siden Forbedringer viser nu (for ejeren) Jarvis' åbne forslag til sig selv – 
 "Åbn" fører direkte til forslaget under Udvikler. Uden forbundet GitHub står der, hvad der skal til. Fil: `lite/improve-ui.js`.
 Bevis: `tests/improve.test.js`; prøvet i browser med en falsk server. Ikke prøvet mod rigtig GitHub (kræver Renés forbindelse).
 
+## Fase 5 – blandede planer: lavet og testet
+
+En plan på serveren kan nu have trin, som appen selv udfører – det, server-agenterne ikke kan nå: at oprette eller rette
+kunder, fakturakladder, tilbud, medarbejdere og vagter i appens egne data. Planer startet fra appen sendes med `device: true`;
+så må planlæggeren bruge agenten `app`. Når sådan et trin er klar, laver serveren ingen opgave til det, men markerer det
+"Udføres i appen" med den fulde opgavetekst (inkl. resultater fra tidligere trin). Appen gør krav på trinnet
+(`POST /api/plans/{id}/device-step` med `claim`), kører det med sine egne værktøjer og afleverer resultatet; planen går straks
+videre. Kun én enhed kan udføre et trin (kravet udløber efter 10 min.). Er appen ikke åben inden for 24 timer, fejler trinnet med
+en forklaring, og det, der bygger på det, springes over. Stoppes planen, springes ventende app-trin over.
+Tidligere blev hele planen kørt i appen, når beskeden nævnte kunder eller fakturaer – nu kører resten på serveren.
+**Begrænsning:** handlinger, der kræver brugerens ja (ændre, slette, eksterne), godkendes ikke i baggrunden – de afvises, og trinnet
+siger hvorfor. Filer: `backend/app/orchestration/plan.py`, `plans.py`, `routes/jobs.py`, `lite/serverplan.js`, `serverplan-ui.js`.
+Bevis: `test_plan.py` (+1), `test_plans_api.py` (blandet plan mod Postgres i CI), `serverplan.test.js` (+1),
+`serverplan_ui.py` (appen gør krav på og afleverer trinnet).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -152,7 +167,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v218. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v219. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

@@ -127,6 +127,15 @@ async def live_jobs(v: str = "", db: AsyncSession = Depends(get_db)):
 
 class PlanIn(BaseModel):
     goal: str = Field(min_length=5, max_length=8000)
+    device: bool = False          # startet fra appen: trin i appens egne data må gå til appen (blandet plan)
+
+
+class DeviceStepIn(BaseModel):
+    step: str = Field(min_length=1, max_length=20)
+    device: str = Field(min_length=1, max_length=60)   # enhedens eget id, så to enheder ikke udfører samme trin
+    claim: bool = False
+    ok: bool = False
+    result: str = Field("", max_length=20000)
 
 
 @router.post("/plans")
@@ -134,7 +143,7 @@ async def create_plan(body: PlanIn, db: AsyncSession = Depends(get_db)):
     """En opgave med flere trin, som serveren planlægger og fører igennem – også når appen er lukket.
     Selve arbejdet sker, når planen skubbes: POST /api/jobs/{id}/advance (appen) eller hjerteslaget."""
     from app.orchestration import plans
-    j = plans.new_plan(body.goal)
+    j = plans.new_plan(body.goal, device=body.device)
     db.add(j)
     await db.commit()
     return service.job_dict(j)
@@ -151,6 +160,21 @@ async def advance_plan(jid: int, user: User = Depends(current_user), db: AsyncSe
     await db.commit()                                    # slip læsningen, før plan-motoren låser rækken
     job, ran = await plans.pump(user.id, jid)
     return {"job": service.job_dict(job), "ran": ran}
+
+
+@router.post("/plans/{jid}/device-step")
+async def plan_device_step(jid: int, body: DeviceStepIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Appen udfører et trin i en blandet plan: først claim=true (gør krav på det), så resultatet (ok + result).
+    409, hvis trinnet ikke venter på appen (fx allerede udført af en anden enhed, eller planen er stoppet)."""
+    from app.orchestration import plans
+    j = await _get(db, jid)
+    if not plans.is_plan(j):
+        raise HTTPException(400, "Opgaven er ikke en plan")
+    await db.commit()
+    job, accepted = await plans.device_step(user.id, jid, body.step, body.device, claim=body.claim, ok=body.ok, text=body.result)
+    if not accepted:
+        raise HTTPException(409, "Trinnet venter ikke på appen")
+    return {"job": service.job_dict(job)}
 
 
 class AssignIn(BaseModel):

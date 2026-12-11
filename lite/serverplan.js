@@ -1,9 +1,9 @@
 // Planer på serveren (rene funktioner, ingen DOM): hvordan et plan-job vises i chatten, og hvordan det færdige svar
 // lægges i samtalen præcis én gang. Selve planen lever på serveren (backend/app/orchestration/plans.py).
 export const AGENT_NAME = { research: "Research", business: "Forretning", finance: "Økonomi", marketing: "Marketing",
-  document: "Dokumenter", planning: "Planlægning", sales: "Salg", legal: "Jura", assistant: "Assistent" };
-export const STEP_ICON = { pending: "○", running: "◌", waiting: "!", done: "✓", failed: "✕", skipped: "–" };
-export const STEP_TEXT = { pending: "Venter", running: "Arbejder", waiting: "Venter på dit ja", done: "Færdig", failed: "Fejlede", skipped: "Sprunget over" };
+  document: "Dokumenter", planning: "Planlægning", sales: "Salg", legal: "Jura", assistant: "Assistent", app: "Appen" };
+export const STEP_ICON = { pending: "○", running: "◌", waiting: "!", device: "◌", done: "✓", failed: "✕", skipped: "–" };
+export const STEP_TEXT = { pending: "Venter", running: "Arbejder", waiting: "Venter på dit ja", device: "Udføres i appen", done: "Færdig", failed: "Fejlede", skipped: "Sprunget over" };
 const JOB = { queued: ["Starter", "acc"], running: ["Planlægger", "acc"], waiting_steps: ["Kører", "acc"], succeeded: ["Færdig", "ok"],
   paused: ["Sat på pause", ""], failed: ["Fejlede", "bad"], cancelled: ["Stoppet", ""], timed_out: ["Fejlede", "bad"], review_failed: ["Fejlede", "bad"], gone: ["Findes ikke længere", ""] };
 
@@ -54,13 +54,38 @@ export function nextWait({ ran = null, failures = 0 } = {}) {
   return ran ? 0 : 4000;
 }
 
-/** Skal planen køre på serveren eller i appen? CAD, kode og billeder kræver appens egne værktøjer – og det samme
- *  gør at oprette eller ændre kunder, fakturaer, medarbejdere og vagter, som ligger i appens egne data. */
+// ---------------- Blandede planer: trin, appen selv udfører ----------------
+/** Trin i planen, der venter på appen (agent "app"). Bruger den fulde opgavetekst fra serveren (med tidligere resultater). */
+export function deviceSteps(job) {
+  if (!job || job.terminal || job.status !== "waiting_steps") return [];
+  return (job.steps || []).filter((s) => s && s.status === "device").map((s) => ({ id: s.id, task: String(s.brief || s.task || "") }));
+}
+
+/** Appens kørsel → det, serveren får: ok, og en tekst (svaret, eller hvorfor det ikke lykkedes). */
+export function deviceOutcome(run) {
+  if (!run) return { ok: false, result: "appen kunne ikke udføre trinnet" };
+  const ok = run.status === "done" || run.status === "partial";
+  const text = String(run.answer || "").trim();
+  if (ok) return { ok: true, result: (text || "Udført i appen.").slice(0, 20000) };
+  return { ok: false, result: (run.status === "cancelled" ? "stoppet i appen" : text || "appen kunne ikke udføre trinnet").slice(0, 400) };
+}
+
+/** Et fast id for denne enhed, så to enheder ikke udfører samme app-trin. */
+export function deviceId(store = globalThis.localStorage) {
+  try {
+    let id = store?.getItem("jarvis_device_id");
+    if (!id) { id = "d-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store?.setItem("jarvis_device_id", id); }
+    return id;
+  } catch { return "d-ukendt"; }
+}
+
+/** Skal planen køre på serveren eller i appen? CAD, kode og billeder kræver appens egne værktøjer og kører i appen.
+ *  At oprette eller ændre kunder, fakturaer, medarbejdere og vagter (appens egne data) kører på serveren som en blandet
+ *  plan: serveren laver resten, og appen udfører netop de trin (de kræver, at appen er åben). */
 export const DEVICE_DOMAINS = ["cad", "developer", "image"];
 const LOCAL_WRITE = /(?<![\p{L}\p{N}])(?:opret|tilføj|registrér|registrer|ret|ændr|slet|markér|marker|lav)\s+(?:\S+\s+){0,3}?(?:kunde|faktura|fakturakladde|medarbejder|vagt|opgave\s+til\s+kunde)/iu;
 export function needsDevice(text = "") { return LOCAL_WRITE.test(String(text)); }
 export function planWhere(domains = [], connected = false, text = "") {
   if (!connected) return "device";
-  if (needsDevice(text)) return "device";
   return domains.some((d) => DEVICE_DOMAINS.includes(d)) ? "device" : "server";
 }

@@ -11,7 +11,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 2 | Flere brugere og sikkerhed | ✅ / 🟡 | Assistent-identitet samlet under Din assistent (lavet). Global rate limiting er lavet og slår til, når en gratis Upstash-store sættes på `jarvis-ai` |
 | 3 | Chat-pålidelighed | 🟡 | Rettet: lofter, afbrudte svar, hæng. Mangler: besked gemt på serveren med request-id, genoptagelse af halve svar |
 | 4 | Én AI-motor, automatisk skift | 🟡 | Gateway, firewall og modelcenter er lavet. Mangler: agenterne på serveren gennem samme gateway; forbrug pr. udbyder i modelcentret |
-| 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer uden appens værktøjer kører på serveren og overlever, at appen lukkes. Mangler: blandede planer (server beder appen om et trin) |
+| 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer kører på serveren og overlever, at appen lukkes; blandede planer: trin i appens egne data (kunder, fakturaer …) udføres af appen. Mangler: godkendelse af app-trin, der ændrer/sletter (afvises i baggrunden i dag) |
 | 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn. Mangler: de 24 roller kortlagt skriftligt mod de eksisterende agenter; agent-til-agent-gennemgang ud over QA |
 | 7 | Dashboard og design | 🟡 | Appen har tema, mobil- og computerlayout. Et samlet redesign efter specifikationens palette er ikke lavet |
 | 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Forbrug pr. opgave og pr. model, Pause/Fortsæt. Mangler: resterende kvote hos udbyderne |

@@ -214,3 +214,69 @@ def test_pause_og_fortsaet_for_opgave_i_koe_og_for_plan(users, fake):
                     break
             assert d["job"]["status"] == "succeeded" and len(await children(p["id"])) == 3
     run(scenario())
+
+
+BLEND = ('{"goal":"Ny kunde","steps":[{"id":"s1","agent":"research","task":"Find Byg ApS\' adresse"},'
+         '{"id":"s2","agent":"app","task":"Opret Byg ApS som kunde","depends":["s1"]},'
+         '{"id":"s3","agent":"business","task":"Skriv en velkomstmail til kunden","depends":["s2"]}]}')
+
+
+def test_blandet_plan_appen_udfoerer_sit_trin(users, monkeypatch):
+    _, a, b = users
+    f = Fake(plan=BLEND)
+    monkeypatch.setattr(service, "llm_factory", f.factory)
+    seen = []
+    orig = f.factory
+
+    def spy(db, agent):
+        inner = orig(db, agent)
+
+        async def llm(messages, tier, json_mode):
+            if messages[0]["content"].startswith("Du er JARVIS-manageren på serveren"):
+                seen.append(messages[0]["content"])
+            return await inner(messages, tier, json_mode)
+        return llm
+    monkeypatch.setattr(service, "llm_factory", spy)
+
+    async def scenario():
+        async with client() as c:
+            # uden device må planlæggeren ikke bruge appen: "app" findes ikke i listen → ét trin med assistenten
+            p0 = (await c.post("/api/plans", json={"goal": "Find Byg ApS og opret dem som kunde"}, headers=a)).json()
+            d0 = (await c.post(f"/api/jobs/{p0['id']}/advance", headers=a)).json()
+            assert "- app:" not in seen[-1] and [s["agent"] for s in d0["job"]["steps"]] == ["assistant"]
+            p = (await c.post("/api/plans", json={"goal": "Find Byg ApS og opret dem som kunde, og skriv en velkomstmail", "device": True}, headers=a)).json()
+            for _ in range(6):
+                d = (await c.post(f"/api/jobs/{p['id']}/advance", headers=a)).json()
+                if any(s["status"] == "device" for s in d["job"]["steps"]):
+                    break
+            assert "- app: Udføres i brugerens app" in seen[-1]
+            steps = d["job"]["steps"]
+            assert [s["status"] for s in steps] == ["done", "device", "pending"] and d["job"]["status"] == "waiting_steps"
+            assert "Konkurrenterne tager" in steps[1]["brief"]                                        # s1's resultat følger med til appen
+            assert not [k for k in await children(p["id"]) if k.agent == "app"]                    # ingen server-opgave til app-trinnet
+            url = f"/api/plans/{p['id']}/device-step"
+            assert (await c.post(url, json={"step": "s2", "device": "tlf", "claim": True}, headers=b)).status_code == 404   # B kan ikke
+            assert (await c.post(url, json={"step": "s2", "device": "tlf", "claim": True}, headers=a)).status_code == 200
+            assert (await c.post(url, json={"step": "s2", "device": "pc", "claim": True}, headers=a)).status_code == 409    # anden enhed
+            assert (await c.post(url, json={"step": "s1", "device": "tlf", "ok": True, "result": "x"}, headers=a)).status_code == 409
+            r = await c.post(url, json={"step": "s2", "device": "tlf", "ok": True, "result": "Kunden Byg ApS er oprettet (id 7)"}, headers=a)
+            assert r.status_code == 200, r.text
+            assert [s["status"] for s in r.json()["job"]["steps"]] == ["done", "done", "running"]       # s3 startede med det samme
+            assert (await c.post(url, json={"step": "s2", "device": "tlf", "ok": True, "result": "igen"}, headers=a)).status_code == 409
+            for _ in range(6):
+                d = (await c.post(f"/api/jobs/{p['id']}/advance", headers=a)).json()
+                if d["job"]["terminal"]:
+                    break
+            assert d["job"]["status"] == "succeeded" and d["job"]["review"]["device"] is True
+            biz = next(k for k in await children(p["id"]) if k.agent == "business")
+            assert "Kunden Byg ApS er oprettet (id 7)" in biz.goal                                    # appens resultat følger med videre
+            # stop en plan, mens et app-trin venter → trinnet springes over, og appen kan ikke aflevere bagefter
+            q = (await c.post("/api/plans", json={"goal": "Find Byg ApS og opret dem som kunde, og skriv en velkomstmail", "device": True}, headers=a)).json()
+            for _ in range(6):
+                d = (await c.post(f"/api/jobs/{q['id']}/advance", headers=a)).json()
+                if any(s["status"] == "device" for s in d["job"]["steps"]):
+                    break
+            stopped = (await c.post(f"/api/jobs/{q['id']}/cancel", headers=a)).json()
+            assert stopped["status"] == "cancelled" and stopped["steps"][1]["status"] == "skipped"
+            assert (await c.post(f"/api/plans/{q['id']}/device-step", json={"step": "s2", "device": "tlf", "ok": True, "result": "x"}, headers=a)).status_code == 409
+    run(scenario())

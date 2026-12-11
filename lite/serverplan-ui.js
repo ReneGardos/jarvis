@@ -1,9 +1,10 @@
 // Planer på serveren i chatten: opretter planen, viser et kort, der følger med, og lægger svaret i samtalen.
 // Mens appen er åben, skubber den planen (POST /api/jobs/{id}/advance – hvert kald kører højst ét trin).
 // Lukkes appen, skubber serverens hjerteslag planen videre; næste gang samtalen åbnes, hentes status og svar.
+// Blandede planer: trin i appens egne data (kunder, fakturaer …) udføres her i appen, mens planen følges.
 import { esc, save, toast } from "./core.js";
 import { api, isConnected, jobs } from "./account.js";
-import { AGENT_NAME, answerOnce, badge, nextWait, progress, snapshot, STEP_ICON, STEP_TEXT } from "./serverplan.js";
+import { AGENT_NAME, answerOnce, badge, deviceId, deviceOutcome, deviceSteps, nextWait, progress, snapshot, STEP_ICON, STEP_TEXT } from "./serverplan.js";
 
 const drivers = new Set();             // jobId'er, der skubbes lige nu (ét skub ad gangen pr. plan på denne enhed)
 let navigate = () => {};
@@ -83,6 +84,11 @@ async function drive(m, conv, onChange) {
         await sleep(nextWait({ failures }));
         continue;
       }
+      // blandet plan: trin, appen selv skal udføre (kunder, fakturaer …)
+      for (const st of deviceSteps(res.job)) {
+        const out = await runDeviceStep(m.jobId, st);
+        if (out?.job) res = { ...res, job: out.job, ran: true };
+      }
       m.snap = snapshot(res.job);
       repaint(m);
       if (res.job.terminal) {
@@ -98,9 +104,35 @@ async function drive(m, conv, onChange) {
   } finally { drivers.delete(m.jobId); }
 }
 
+/** Udfør ét app-trin her: gør krav på det, kør det med appens egne værktøjer, aflever resultatet.
+ *  Handlinger, der kræver et ja (ændre/slette, eksterne), godkendes ikke i baggrunden – de afvises, og trinnet siger hvorfor. */
+const deviceRuns = new Set();
+async function runDeviceStep(jobId, st) {
+  const key = jobId + ":" + st.id;
+  if (deviceRuns.has(key)) return null;
+  deviceRuns.add(key);
+  const url = `/api/plans/${jobId}/device-step`, dev = deviceId();
+  try {
+    try { await api(url, { method: "POST", body: { step: st.id, device: dev, claim: true } }); }
+    catch (e) { if (e?.status === 409) return null; throw e; }
+    let run = null;
+    try {
+      const [{ runTask, managerLimits }, { createTools }, core] = await Promise.all([import("./manager.js"), import("./tools.js"), import("./core.js")]);
+      const tools = createTools({ serverConnected: () => false });            // ingen server-agenter herfra: trinnet ER appens del
+      run = await runTask(st.task, { llm: (msgs, o) => core.generate(msgs, o), tools, context: core.managerContext?.(st.task) || "",
+        limits: { ...managerLimits(core.state.settings.manager || {}), maxSteps: 3 }, approve: async () => false });
+    } catch (e) { run = { status: "failed", answer: e?.message || "appen kunne ikke udføre trinnet" }; }
+    const out = deviceOutcome(run);
+    return await api(url, { method: "POST", body: { step: st.id, device: dev, ok: out.ok, result: out.result } });
+  } catch (e) {
+    if (e?.status !== 409) console.warn("app-trin:", e);
+    return null;
+  } finally { deviceRuns.delete(key); }
+}
+
 /** Opret planen på serveren og læg kortet i samtalen. Returnerer, så snart planen er oprettet. */
 export async function startServerPlan(text, conv, { onChange = () => {}, note = "" } = {}) {
-  const job = await api("/api/plans", { method: "POST", body: { goal: text } });
+  const job = await api("/api/plans", { method: "POST", body: { goal: text, device: true } });
   conv.messages.push({ role: "user", content: text, ts: Date.now() });
   if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
   const m = { role: "plan", jobId: job.id, request: text, note, ts: Date.now(), snap: snapshot(job) };

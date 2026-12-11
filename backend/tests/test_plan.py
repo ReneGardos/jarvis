@@ -87,3 +87,35 @@ def test_reservesvar_og_planlaegger_prompt():
     assert "- research: Finder fakta" in p and "JSON" in p and "depends" in p
     d = P.digest("Opgaven", _steps())
     assert d.startswith("Opgave: Opgaven") and "[s4] assistant" in d
+
+
+def test_blandet_plan_app_trin():
+    from datetime import datetime, timedelta, timezone
+    steps = [P.new_step("s1", "research", "Find firmaet Byg ApS' CVR"), P.new_step("s2", P.DEVICE_AGENT, "Opret Byg ApS som kunde", ["s1"]),
+             P.new_step("s3", "document", "Skriv en velkomstmail", ["s2"])]
+    steps[0]["status"], steps[0]["result"] = P.DONE, "CVR 12345678"
+    st = P.ready(steps)[0]
+    assert st["id"] == "s2"
+    now = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
+    P.hand_to_device(st, steps, "Opret Byg ApS som kunde og skriv en velkomstmail", now.isoformat())
+    assert st["status"] == P.DEVICE and "CVR 12345678" in st["brief"] and P.ready(steps) == []
+    assert not P.finished(steps)
+    # krav: én enhed ad gangen, kravet udløber
+    t = now.timestamp()
+    assert P.claim_device(st, "telefon", t) and not P.claim_device(st, "computer", t + 60)
+    assert P.claim_device(st, "telefon", t + 60) and P.claim_device(st, "computer", t + P.DEVICE_CLAIM_S + 61)
+    assert not P.claim_device(steps[0], "telefon", t)                                   # kun trin, der venter på appen
+    # resultat
+    assert P.device_result(st, True, "Kunden Byg ApS er oprettet") and st["status"] == P.DONE and "claim" not in st
+    assert not P.device_result(st, False, "igen")                                       # to gange tæller ikke
+    assert [s["id"] for s in P.ready(steps)] == ["s3"]
+    # fejl og udløb → det, der bygger på trinnet, springes over
+    s2 = dict(steps[1], status=P.DEVICE, since=(now - timedelta(hours=25)).isoformat())
+    s3 = dict(steps[2], status=P.PENDING, job_id=None)
+    lst = [steps[0], s2, s3]
+    assert P.expire_device(lst, now.timestamp()) == ["s2"] and "appen blev ikke åbnet" in s2["error"]
+    assert P.skip_blocked(lst) == ["s3"]
+    s4 = dict(steps[1], status=P.DEVICE, since=now.isoformat())
+    assert P.expire_device([s4], now.timestamp() + 3600) == []
+    assert P.device_result(s4, False, "") and s4["error"] == "appen kunne ikke udføre trinnet"
+    assert "Udføres i brugerens app" in P.DEVICE_DESC

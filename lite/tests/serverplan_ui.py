@@ -102,7 +102,7 @@ async def run(browser, name, viewport, stop=False):
     await page.fill("#input", ASK)
     await page.click("#sendBtn")
     await page.wait_for_selector(".plan-card[data-plan='41']", timeout=30000)
-    assert st["created"] == [{"goal": ASK}], st["created"]
+    assert st["created"] == [{"goal": ASK, "device": True}], st["created"]
     await page.wait_for_function("document.querySelector('.plan-card .run-steps')", timeout=30000)
     card = await page.inner_text(".plan-card")
     assert "Priser og prisnotat" in card and "Research" in card and "Forretning" in card and "Jarvis lavede en plan, fordi" in card, card
@@ -146,6 +146,78 @@ async def run(browser, name, viewport, stop=False):
     print(f"OK {name}")
 
 
+BLEND_ASK = "Find Byg ApS' adresse, opret dem som kunde og skriv en velkomstmail"
+
+
+async def run_blend(browser, name, viewport):
+    """Blandet plan: serveren venter på et app-trin → appen gør krav på det, udfører det og afleverer resultatet."""
+    ctx = await browser.new_context(viewport=viewport, service_workers="block")
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    st = {"posts": [], "done": False}
+    steps = lambda s2, s3: [{"id": "s1", "agent": "research", "task": "Find adressen", "status": "done"},
+                            {"id": "s2", "agent": "app", "task": "Opret Byg ApS som kunde", "status": s2,
+                             "brief": "Opret Byg ApS som kunde\nResultat fra trin s1: Industrivej 4, Viborg"},
+                            {"id": "s3", "agent": "business", "task": "Skriv velkomstmail", "status": s3}]
+    J = lambda status, s2, s3, result="": {"id": 42, "agent": "plan", "goal": BLEND_ASK, "status": status, "terminal": status == "succeeded",
+                                           "error": "", "result": result, "review": {"plan_goal": "Ny kunde", "device": True}, "steps": steps(s2, s3)}
+
+    async def api(route):
+        u = urlsplit(route.request.url)
+        h = {"content-type": "application/json", "access-control-allow-origin": "*"}
+        if route.request.method == "OPTIONS":
+            return await route.fulfill(status=204, headers={**h, "access-control-allow-headers": "*", "access-control-allow-methods": "*"})
+        if u.path == "/api/plans":
+            return await route.fulfill(status=200, headers=h, body=json.dumps({**J("queued", "pending", "pending"), "steps": []}))
+        if u.path == "/api/jobs/42/advance":
+            body = J("succeeded", "done", "done", "Byg ApS er oprettet som kunde, og velkomstmailen er skrevet.") if st["done"] else J("waiting_steps", "device", "pending")
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"job": body, "ran": None}))
+        if u.path == "/api/plans/42/device-step":
+            b = json.loads(route.request.post_data or "{}")
+            st["posts"].append(b)
+            if not b.get("claim"):
+                st["done"] = True
+                return await route.fulfill(status=200, headers=h, body=json.dumps({"job": J("waiting_steps", "done", "running")}))
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"job": J("waiting_steps", "device", "pending")}))
+        await route.abort()
+
+    async def chat(route):
+        body = json.loads(route.request.post_data or "{}")
+        h = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
+        out = '{"memories":[]}' if body.get("json") else "Kunden Byg ApS er oprettet."
+        await route.fulfill(status=200, headers=h, body=sse([{"text": out}, {"done": {"finish": "stop"}}]))
+
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) and "/api/chat" not in r.request.url else r.fallback())
+    await page.route(BASE + "**", serve)
+    await page.route(API + "/**", api)
+    await page.route("**/api/chat", chat)
+    await page.goto(BASE + "index.html")
+    await page.wait_for_selector("[data-tab=chat]", timeout=90000)
+    await page.wait_for_timeout(800)
+    for attempt in range(6):
+        await page.evaluate("document.querySelector('.sheet-wrap:not(.hidden) [data-close], #sheetClose')?.click(); document.querySelector('[data-tab=chat]').click()")
+        try:
+            await page.wait_for_selector("#composer #fnBtn", timeout=5000); break
+        except Exception:
+            if attempt == 5: raise
+    await page.evaluate(f"import('./serverplan-ui.js').then(m => import('./core.js').then(c => {{ const conv = c.state.conversations[0] || (c.state.conversations.unshift({{id: 'x', title: 'Ny samtale', messages: []}}), c.state.conversations[0]); return m.startServerPlan({json.dumps(BLEND_ASK)}, conv, {{}}); }}))")
+    for _ in range(60):
+        if st["done"]:
+            break
+        await page.wait_for_timeout(500)
+    claims = [p for p in st["posts"] if p.get("claim")]
+    results = [p for p in st["posts"] if not p.get("claim")]
+    dev = await page.evaluate("localStorage.getItem('jarvis_device_id')")
+    assert claims and claims[0]["step"] == "s2" and claims[0]["device"] == dev, st["posts"]
+    assert len(results) == 1 and results[0]["step"] == "s2" and results[0]["device"] == dev and isinstance(results[0]["ok"], bool), results
+    assert results[0]["result"], results                          # appen siger altid, hvad der skete
+    await ctx.close()
+    assert not errors, errors
+    print(f"OK {name}")
+
+
 async def main():
     if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
@@ -153,6 +225,7 @@ async def main():
         await run(browser, "telefon", {"width": 390, "height": 844})
         await run(browser, "computer", {"width": 1280, "height": 860})
         await run(browser, "telefon-stop", {"width": 390, "height": 844}, stop=True)
+        await run_blend(browser, "telefon-blandet", {"width": 390, "height": 844})
         await browser.close()
 
 

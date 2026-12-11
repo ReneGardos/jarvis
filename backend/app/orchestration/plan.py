@@ -6,7 +6,12 @@ tilstanden "waiting_steps", mens trinene kører. Disse funktioner afgør, hvad d
 hvilke trin er klar, hvilke må springes over, og om planen er færdig.
 
 Trinenes status:  pending (ikke startet) · running (opgaven er i gang eller i kø) · waiting (venter på brugerens ja)
-                  · done · failed · skipped (et trin, det byggede på, fejlede)
+                  · device (venter på, at brugerens app udfører trinnet) · done · failed · skipped (et trin, det byggede på, fejlede)
+
+Blandede planer: er planen startet fra appen, må et trin gå til agenten "app" – handlinger i appens egne data (kunder,
+fakturaer, medarbejdere, vagter), som server-agenterne ikke kan nå. Serveren laver ikke en opgave til trinnet; appen henter
+det, udfører det med sine egne værktøjer og sender resultatet tilbage. Er appen ikke åben inden for DEVICE_MAX_AGE, fejler
+trinnet med en forklaring (og det, der bygger på det, springes over).
 """
 from __future__ import annotations
 
@@ -22,7 +27,14 @@ DEP_CHARS = 2500          # så meget af et tidligere trins resultat følger med
 # Server-agenter, en plan må bruge (agenter, der styrer enheder eller computer, kan ikke nås ad denne vej).
 PLAN_AGENTS = ("research", "business", "finance", "marketing", "document", "planning", "sales", "legal", "assistant")
 
+DEVICE_AGENT = "app"
+DEVICE_DESC = ("Udføres i brugerens app: opret eller ret kunder, fakturakladder, tilbud, medarbejdere og vagter i appens egne data. "
+               "Brug KUN denne til sådanne handlinger – aldrig til research, tekst eller beregninger.")
+DEVICE_MAX_AGE_S = 24 * 3600
+DEVICE_CLAIM_S = 10 * 60      # et trin, en enhed er i gang med, kan ikke tages af en anden i så lang tid
+
 DONE, FAILED, SKIPPED, PENDING, RUNNING, WAITING = "done", "failed", "skipped", "pending", "running", "waiting"
+DEVICE = "device"
 FINAL = frozenset({DONE, FAILED, SKIPPED})
 
 
@@ -137,6 +149,51 @@ def ready(steps: list[dict]) -> list[dict]:
     by = {s["id"]: s for s in steps}
     return [s for s in steps if s["status"] == PENDING and not s.get("job_id")
             and all(by.get(d, {}).get("status") == DONE for d in s["depends"])]
+
+
+def hand_to_device(step: dict, steps: list[dict], request: str, now_iso: str) -> None:
+    """Et klart app-trin venter nu på appen. Opgaveteksten (med resultater fra tidligere trin) gemmes i trinnet."""
+    step["status"], step["since"], step["brief"] = DEVICE, now_iso, child_goal(step, steps, request)
+
+
+def claim_device(step: dict | None, device_id: str, now_ts: float) -> bool:
+    """Må denne enhed udføre trinnet nu? Kun ét krav ad gangen; et krav udløber efter DEVICE_CLAIM_S."""
+    if not step or step.get("status") != DEVICE:
+        return False
+    c = step.get("claim") or {}
+    if c.get("by") and c.get("by") != device_id and now_ts - float(c.get("at") or 0) < DEVICE_CLAIM_S:
+        return False
+    step["claim"] = {"by": device_id[:60], "at": now_ts}
+    return True
+
+
+def device_result(step: dict | None, ok: bool, text: str) -> bool:
+    """Appens svar på et trin. → true hvis det blev taget imod (trinnet ventede på appen)."""
+    if not step or step.get("status") != DEVICE:
+        return False
+    step["status"] = DONE if ok else FAILED
+    step["result"] = str(text or "")[:6000] if ok else ""
+    step["error"] = "" if ok else (str(text or "") or "appen kunne ikke udføre trinnet")[:400]
+    step.pop("claim", None)
+    return True
+
+
+def expire_device(steps: list[dict], now_ts: float, max_age_s: float = DEVICE_MAX_AGE_S) -> list[str]:
+    """App-trin, der har ventet for længe (appen blev ikke åbnet), fejler. → id'er."""
+    from datetime import datetime
+    out = []
+    for s in steps:
+        if s["status"] != DEVICE or not s.get("since"):
+            continue
+        try:
+            age = now_ts - datetime.fromisoformat(s["since"]).timestamp()
+        except ValueError:
+            continue
+        if age > max_age_s:
+            s["status"], s["error"] = FAILED, "appen blev ikke åbnet i tide – trinnet skal udføres i appen"
+            s.pop("claim", None)
+            out.append(s["id"])
+    return out
 
 
 def finished(steps: list[dict]) -> bool:

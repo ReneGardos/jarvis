@@ -2,6 +2,7 @@
 
 ## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v215) – 11. december 2026
 
+- Blandede planer: serveren klarer research og tekst, mens appen selv udfører trinnene i dine egne data (kunder, fakturaer, vagter).
 - Forbedringer: oversigt over Jarvis' åbne forslag til ændringer af sig selv.
 - CAD: eksport til STEP (Fusion, SolidWorks, Inventor, FreeCAD).
 - Fælles rate limiting på chat-serveren på tværs af alle instanser, når en gratis Upstash-store er sat op.
