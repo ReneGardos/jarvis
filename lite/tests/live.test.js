@@ -1,7 +1,7 @@
 // Live-overblik: rene funktioner. Kør: node --test tests/live.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detail, elapsed, flatten, forest, headline, merge, modelName, nextDelay, statusText, statusTone } from "../live.js";
+import { detail, elapsed, flatten, forest, headline, merge, modelName, nextDelay, num, statusText, statusTone, usage } from "../live.js";
 
 const NOW = Date.parse("2026-12-11T12:10:00Z");
 const J = (id, o = {}) => ({ id, goal: "Opgave " + id, name: "Agent", status: "running", attempt: 1, max_attempts: 2, steps: 0, tool: "", model: "",
@@ -63,4 +63,15 @@ test("uændret svar beholder billedet; ugyldigt svar vælter intet", () => {
   assert.equal(merge(a, b), b);
   assert.equal(merge(a, null), a); assert.equal(merge(a, { detail: "fejl" }), a);
   assert.equal(merge(null, { unchanged: true }), null);
+});
+
+test("forbrug: tal med tusindtalsadskiller, pr. opgave og pr. model det seneste døgn", () => {
+  assert.equal(num(18400), "18.400"); assert.equal(num(999), "999"); assert.equal(num(1234567), "1.234.567"); assert.equal(num(-5), "0"); assert.equal(num("x"), "0");
+  assert.equal(detail(J(1, { steps: 4, tool: "web_search", model: "x:gpt-oss-120b", tokens: 18400 }), NOW), "4 trin · web_search · gpt-oss-120b · 18.400 tokens · 3 min.");
+  const u = usage({ day: { hours: 24, calls: 47, tokens: 102160, models: [
+    { provider: "openai_compatible", model: "openai/gpt-oss-120b", calls: 41, tokens: 102000 }, { provider: "openai_compatible", model: "mistral-small-latest", calls: 6, tokens: 160 }] } });
+  assert.equal(u.text, "47 modelkald · 102.160 tokens");
+  assert.deepEqual(u.rows.map((r) => [r.name, r.text]), [["gpt-oss-120b", "41 kald · 102.000 tokens"], ["mistral-small-latest", "6 kald · 160 tokens"]]);
+  assert.deepEqual(usage({ day: { models: [] } }), { text: "Ingen modelkald det seneste døgn", rows: [] });
+  assert.deepEqual(usage(null).rows, []);                    // ældre server uden forbrug i billedet
 });

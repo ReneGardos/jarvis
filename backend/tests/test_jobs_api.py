@@ -239,6 +239,8 @@ def test_live_overblik_er_privat_og_sparer_data_naar_intet_er_aendret(users, fak
             assert [x["id"] for x in s["active"]] == [q["id"]] and s["active"][0]["status"] == "queued"
             assert [x["id"] for x in s["recent"]] == [done["id"]] and s["recent"][0]["status"] == "succeeded"
             assert s["queued"] == 1 and s["working"] == 0 and s["counts"]["succeeded"] == 1
+            assert s["day"]["hours"] == 24 and s["day"]["calls"] == 0 and s["day"]["models"] == []     # falsk model → intet forbrug bogført
+            assert s["active"][0]["calls"] == 0 and s["active"][0]["tokens"] == 0
             # samme version → næsten tomt svar; ny tilstand → nyt billede
             assert (await c.get(f"/api/jobs/live?v={s['version']}", headers=a)).json() == {"unchanged": True, "version": s["version"]}
             await c.post(f"/api/jobs/{q['id']}/cancel", headers=a)

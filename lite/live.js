@@ -45,6 +45,17 @@ export function flatten(nodes, level = 0, out = []) {
   return out;
 }
 
+/** 18400 → "18.400" (dansk tusindtalsadskiller, uden at afhænge af enhedens sprog) */
+export const num = (n) => String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+/** Forbrug det seneste døgn: {text, rows:[{name, calls, tokens, text}]} – tom liste, når intet er brugt. */
+export function usage(snapshot) {
+  const d = snapshot?.day;
+  const rows = (d?.models || []).map((m) => ({ name: modelName(`${m.provider}:${m.model}`), calls: m.calls, tokens: m.tokens,
+    text: `${num(m.calls)} kald · ${num(m.tokens)} tokens` }));
+  return { text: rows.length ? `${num(d.calls)} modelkald · ${num(d.tokens)} tokens` : "Ingen modelkald det seneste døgn", rows };
+}
+
 /** Linjen under opgaven: hvad sker der lige nu. */
 export function detail(j, now = Date.now()) {
   const parts = [];
@@ -55,6 +66,7 @@ export function detail(j, now = Date.now()) {
   if (j.steps) parts.push(`${j.steps} trin`);
   if (j.tool && j.status !== "waiting_approval") parts.push(j.tool);
   const m = modelName(j.model); if (m) parts.push(m);
+  if (j.tokens) parts.push(`${num(j.tokens)} tokens`);
   const t = elapsed(j.started_at, now); if (t) parts.push(t);
   return parts.join(" · ");
 }

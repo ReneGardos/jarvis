@@ -72,3 +72,18 @@ def test_versionen_skifter_kun_naar_noget_aendrer_sig():
 def test_stopper_vises_kun_paa_aabne_opgaver():
     s = live.snapshot([job(1, S.RUNNING, cancel_requested=True), job(2, S.CANCELLED, cancel_requested=True, finished_at=T0)])
     assert s["active"][0]["stopping"] is True and s["recent"][0]["stopping"] is False
+
+
+def test_forbrug_pr_opgave_og_pr_model_det_seneste_doegn():
+    day = live.usage_rows([("openai_compatible", "openai/gpt-oss-20b", 3, 100, 50), ("openai_compatible", "openai/gpt-oss-120b", 41, 90000, 12000),
+                           ("openai_compatible", "mistral-small-latest", 3, None, 10)])
+    assert [d["model"] for d in day] == ["openai/gpt-oss-120b", "mistral-small-latest", "openai/gpt-oss-20b"]
+    assert day[0] == {"provider": "openai_compatible", "model": "openai/gpt-oss-120b", "calls": 41, "tokens": 102000}
+    s = live.snapshot([job(1, S.RUNNING), job(2, S.QUEUED)], usage={1: {"calls": 7, "tokens": 18400}}, day=day)
+    by = {a["id"]: a for a in s["active"]}
+    assert (by[1]["calls"], by[1]["tokens"]) == (7, 18400) and (by[2]["calls"], by[2]["tokens"]) == (0, 0)
+    assert s["day"] == {"hours": 24, "models": day, "calls": 47, "tokens": 102160}
+    empty = live.snapshot([])
+    assert empty["day"] == {"hours": 24, "models": [], "calls": 0, "tokens": 0}
+    assert live.snapshot([job(1, S.RUNNING)], usage={1: {"calls": 8, "tokens": 1}})["version"] != live.snapshot([job(1, S.RUNNING)], usage={1: {"calls": 7, "tokens": 1}})["version"]
+    assert len(live.usage_rows([("p", f"m{i}", i, 1, 1) for i in range(40)])) == live.USAGE_ROWS

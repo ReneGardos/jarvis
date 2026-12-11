@@ -103,8 +103,21 @@ async def live_jobs(v: str = "", db: AsyncSession = Depends(get_db)):
                                 .where(UsageRecord.job_id.in_(open_ids)).order_by(UsageRecord.id.desc()).limit(400))
         for jid, provider, model in used.all():
             models.setdefault(jid, f"{provider}:{model}")          # nyeste kald pr. opgave
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import func
+    usage: dict[int, dict] = {}
+    if open_ids:
+        per = await db.execute(select(UsageRecord.job_id, func.count(),
+                                      func.coalesce(func.sum(UsageRecord.tokens_in + UsageRecord.tokens_out), 0))
+                               .where(UsageRecord.job_id.in_(open_ids)).group_by(UsageRecord.job_id))
+        usage = {jid: {"calls": n, "tokens": int(tok)} for jid, n, tok in per.all()}
+    # Forbrug pr. model det seneste døgn (alle modelkald på serveren – agenter, research, baggrundsjob)
+    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    day = await db.execute(select(UsageRecord.provider, UsageRecord.model, func.count(),
+                                  func.coalesce(func.sum(UsageRecord.tokens_in), 0), func.coalesce(func.sum(UsageRecord.tokens_out), 0))
+                           .where(UsageRecord.ts >= since).group_by(UsageRecord.provider, UsageRecord.model))
     names = {a.id: a.name for a in (await db.scalars(select(CustomAgent))).all()}
-    snap = live.snapshot(rows, names=names, models=models)
+    snap = live.snapshot(rows, names=names, models=models, usage=usage, day=live.usage_rows(day.all()))
     if v and v == snap["version"]:
         return {"unchanged": True, "version": v}
     return snap

@@ -5088,3 +5088,10 @@ details.card > summary::-webkit-details-marker { display: none; }
 @keyframes lvPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .lv-dot.live { animation: none; } }
 .lv-card > .row { margin-top: 10px; }
+.lv-usage { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; }
+.lv-usage summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-height: 44px; cursor: pointer; padding-top: 8px; }
+.lv-usage summary .lv-h { margin: 0; }
+.lv-usum { font-size: 13px; font-variant-numeric: tabular-nums; }
+.lv-urow { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.lv-urow .muted { font-size: 12px; font-variant-numeric: tabular-nums; }
+.lv-unote { font-size: 11.5px; margin: 8px 0 0; }

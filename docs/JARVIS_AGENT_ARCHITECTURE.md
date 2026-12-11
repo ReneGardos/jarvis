@@ -29,14 +29,17 @@ Siden **Live** (menuen → Agenter og Jarvis → Live, eller `#live`) viser, hva
 - **Realtid uden spild:** appen spørger `GET /api/jobs/live?v=<version>` hvert 2,5 sek., når noget kører (10 sek. i ro, pause når
   appen er skjult, sjældnere hvis serveren ikke svarer). Er intet ændret, svarer serveren kun "uændret", og siden tegnes ikke om.
   Det er forespørgsler og ikke en åben forbindelse (SSE): serveren kører på Vercel, hvor en forbindelse højst lever få minutter.
+- **Forbrug (v209):** tokens pr. åben opgave, og modelkald og tokens pr. model det seneste døgn (agenter og baggrundsopgaver på
+  serveren; chatten går uden om serveren og tæller ikke med). Hvor mange kald der er tilbage hos udbyderen, vises ikke – det oplyser
+  udbyderne ikke på en måde, serveren kan stole på.
 - **Styring:** Stop på åbne opgaver, Prøv igen på fejlede. Godkendelser, omfordeling og nye instrukser sker stadig under Agenter.
 - **Data:** kun brugerens egne opgaver fra opgave-motoren. Ingen opdigtede tal.
 
 Filer: `backend/app/orchestration/live.py`, ruten i `backend/app/api/routes/jobs.py`, `lite/live.js`, `lite/live-ui.js`.
-Tests: `backend/tests/test_live.py` (6), API-test i `test_jobs_api.py` (privat pr. bruger, "uændret"), `lite/tests/live.test.js` (7),
+Tests: `backend/tests/test_live.py` (7), API-test i `test_jobs_api.py` (privat pr. bruger, "uændret"), `lite/tests/live.test.js` (8),
 browsertesten `lite/tests/live_ui.py` (telefon, computer, ældre server).
 
-Ikke med endnu: tokenforbrug og kvoter pr. opgave i overblikket, pause/genoptag af en kørende opgave, og agent-til-agent-beskeder.
+Ikke med endnu: resterende kvote hos udbyderne, pause/genoptag af en kørende opgave, og agent-til-agent-beskeder.
 
 ## De 24 roller i specifikationen → eksisterende agenter
 

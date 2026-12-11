@@ -39,8 +39,8 @@ klassiske felter til andre udbydere), `registry.py` (cooldown op til et døgn, f
 
 ## Fase 6 – live agent-overblik: færdig og testet
 
-Siden Live med opgavegraf og automatisk opdatering. Se `JARVIS_AGENT_ARCHITECTURE.md`. Bevis: `backend/tests/test_live.py` (6),
-`test_jobs_api.py` (ny test), `lite/tests/live.test.js` (7), `lite/tests/live_ui.py`.
+Siden Live med opgavegraf og automatisk opdatering. Se `JARVIS_AGENT_ARCHITECTURE.md`. Bevis: `backend/tests/test_live.py` (7),
+`test_jobs_api.py` (ny test), `lite/tests/live.test.js` (8), `lite/tests/live_ui.py`.
 
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
@@ -69,7 +69,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v208. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v209. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

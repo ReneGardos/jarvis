@@ -2,9 +2,9 @@
 // og tegner kun om, når serveren melder en ændring – tiderne tæller videre i mellemtiden.
 import { esc, toast } from "./core.js";
 import { api, isConnected, jobs } from "./account.js";
-import { detail, elapsed, flatten, forest, headline, merge, nextDelay, statusText, statusTone } from "./live.js";
+import { detail, elapsed, flatten, forest, headline, merge, nextDelay, statusText, statusTone, usage } from "./live.js";
 
-let host = null, nav = null, snap = null, timer = null, tick = null, failures = 0, note = "", lastOk = 0;
+let host = null, nav = null, snap = null, timer = null, tick = null, failures = 0, note = "", lastOk = 0, usageOpen = false;
 
 const row = (j, level, now) => `<li class="lv-row" data-job="${j.id}" style="--lv:${Math.min(level, 4)}">
     ${level ? `<span class="lv-branch" aria-hidden="true"></span>` : ""}
@@ -33,6 +33,11 @@ function html(now = Date.now()) {
         : `<p class="muted lv-empty" id="lvEmpty">Ingen agenter arbejder lige nu. Giv en agent en opgave, så dukker den op her.</p>`) : ""}
       ${snap?.waiting ? `<div class="row"><button class="btn sm" type="button" id="lvApprove">Se hvad der venter på dig</button></div>` : ""}
       ${snap?.recent?.length ? `<h3 class="lv-h">Senest afsluttet</h3><ul class="lv-list" id="lvRecent">${snap.recent.map((j) => done(j, now)).join("")}</ul>` : ""}
+      ${snap?.day ? (() => { const u = usage(snap); return `<details class="lv-usage" id="lvUsage"${usageOpen ? " open" : ""}>
+        <summary><span class="lv-h">Forbrug det seneste døgn</span><span class="lv-usum" id="lvUsageSum">${esc(u.text)}</span></summary>
+        ${u.rows.length ? `<ul class="lv-list lv-ulist">${u.rows.map((r) => `<li class="lv-urow"><b>${esc(r.name)}</b><span class="muted">${esc(r.text)}</span></li>`).join("")}</ul>
+          <p class="muted lv-unote">Modelkald fra agenter og baggrundsopgaver på serveren. Chatten tæller ikke med her. Gratis-lofterne gælder pr. model hos udbyderen.</p>` : ""}
+      </details>`; })() : ""}
       <p class="muted lv-foot" id="lvFoot"></p>
       <div class="row"><button class="btn ghost sm" type="button" id="lvAgents">Åbn agenter</button></div>
     </div>`;
@@ -52,6 +57,7 @@ function draw() {
     load(true);
   }));
   host.querySelector("#lvAgents")?.addEventListener("click", () => nav?.("company"));
+  host.querySelector("#lvUsage")?.addEventListener("toggle", (e) => { usageOpen = e.target.open; });   // husk åben/lukket, når siden tegnes om
   host.querySelector("#lvApprove")?.addEventListener("click", () => nav?.("company"));
   foot();
 }

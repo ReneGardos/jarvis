@@ -24,10 +24,13 @@ def J(i, name, goal, status, **kw):
 def snap(version, active, recent=()):
     c = lambda *st: sum(1 for a in active if a["status"] in st)
     return {"version": version, "counts": {}, "working": c("running", "retrying", "reviewing"), "queued": c("queued"),
-            "waiting": c("waiting_approval"), "active": list(active), "recent": list(recent), "edges": []}
+            "waiting": c("waiting_approval"), "active": list(active), "recent": list(recent), "edges": [],
+            "day": {"hours": 24, "calls": 47, "tokens": 102160, "models": [
+                {"provider": "openai_compatible", "model": "openai/gpt-oss-120b", "calls": 41, "tokens": 102000},
+                {"provider": "openai_compatible", "model": "mistral-small-latest", "calls": 6, "tokens": 160}]}}
 
 
-BOSS = J(10, "Direktør", "Læg en plan for at få fem nye erhvervskunder i januar", "running", steps=3, tool="team_delegate",
+BOSS = J(10, "Direktør", "Læg en plan for at få fem nye erhvervskunder i januar", "running", steps=3, tool="team_delegate", calls=7, tokens=18400,
          model="openai_compatible:openai/gpt-oss-120b", started_at="2026-12-11T12:00:30+00:00")
 SALG = J(11, "Salg", "Find 20 virksomheder i Viborg med over 30 ansatte", "running", steps=1, tool="web_search", parent=10, depth=1,
          model="openai_compatible:mistral-small-latest", started_at="2026-12-11T12:01:00+00:00")
@@ -105,6 +108,11 @@ async def run(p, name, viewport, old=False):
         assert "Skal godkendes af dig" in await page.inner_text(".lv-row[data-job='12']")
         assert "Venter på tur" in await page.inner_text(".lv-row[data-job='13']")
         assert "Modellen svarede ikke" in await page.inner_text("#lvRecent")
+        assert "18.400 tokens" in await page.inner_text(".lv-row[data-job='10']")
+        assert "47 modelkald · 102.160 tokens" in await page.inner_text("#lvUsageSum")
+        await page.click("#lvUsage summary")
+        u = await page.inner_text("#lvUsage")
+        assert "gpt-oss-120b" in u and "41 kald · 102.000 tokens" in u and "Chatten tæller ikke med" in u, u
         if SHOTS: await page.screenshot(path=str(SHOTS / f"live-{name}.png"), full_page=True)
         # følger selv med – og tegner IKKE om, når intet er ændret
         await page.evaluate("document.querySelector(`.lv-row[data-job='10']`).dataset.mark = 'samme'")
@@ -120,6 +128,7 @@ async def run(p, name, viewport, old=False):
         assert st["cancel"] == [13]
         assert "Kontrollerer" in await page.inner_text(".lv-row[data-job='11']")
         assert "Stoppet" in await page.inner_text("#lvRecent")
+        assert await page.evaluate("document.querySelector('#lvUsage').open") is True      # forbruget blev ved med at være åbent, da siden blev tegnet om
         await page.click("[data-retry='7']")
         await page.wait_for_timeout(500)
         assert "/api/jobs/7/retry" in st["retry"], st["retry"]
