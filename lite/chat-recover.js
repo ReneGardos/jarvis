@@ -29,13 +29,15 @@ export function isUnfinished(m) {
  * Giver afbrudte svar en tydelig tilstand. Ændrer beskederne på stedet og returnerer, hvor mange der blev rettet.
  *   tomt svar        → fejlkort "Svaret blev afbrudt …" (+ Prøv igen på den sidste besked)
  *   delvist svar     → beholdes, markeres afkortet (interrupted) → "Fortsæt"
+ * inflight skal være læst, FØR brugeren kan nå at sende noget i denne session (se app.js) – ellers ville et svar,
+ * der er i gang lige nu, blive regnet som afbrudt.
  */
-export function recoverInterrupted(conversations, { inflight = null, now = Date.now(), staleMs = STALE_MS } = {}) {
+export function recoverInterrupted(conversations, { inflight = null, now = Date.now(), staleMs = STALE_MS, skip = null } = {}) {
   let n = 0;
   for (const c of conversations || []) {
     const mine = !!inflight && c.id === inflight.convId;
     for (const m of c.messages || []) {
-      if (!isUnfinished(m)) continue;
+      if (!isUnfinished(m) || m === skip) continue;                       // skip = svaret, der streames lige nu
       if (!mine && now - (Number(m.ts) || 0) <= staleMs) continue;       // måske skriver en anden enhed stadig
       if (String(m.content || "").trim()) { m.interrupted = true; m.finish = "length"; }
       else { m.content = ""; m.error = { msg: INTERRUPTED_MSG, code: "interrupted" }; }

@@ -2,6 +2,9 @@
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
+// Mærket fra FORRIGE session læses med det samme (før noget kan sendes) og ryddes – så et svar, brugeren når at starte,
+// mens appen stadig starter op, aldrig forveksles med et afbrudt svar.
+const bootInflight = readInflight(); clearInflight();
 import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts, readDocument } from "./docread.js";
 import { isVideo, videoAudio, videoText, videoToSheet } from "./media.js";
 import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, editedName, isEditRequest, splitForEdit } from "./docwrite.js";
@@ -2076,7 +2079,7 @@ document.addEventListener("click", (e) => {
   } catch {}
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
   // Svar, der var i gang, da appen sidst blev lukket/genindlæst: giv dem en tydelig tilstand (Prøv igen / Fortsæt) i stedet for en tom boble
-  try { if (recoverInterrupted(state.conversations, { inflight: readInflight() })) save("conversations"); clearInflight(); } catch (e) { console.warn("chat-genopretning:", e); }
+  try { if (recoverInterrupted(state.conversations, { inflight: bootInflight, skip: liveBot })) save("conversations"); } catch (e) { console.warn("chat-genopretning:", e); }
   if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }

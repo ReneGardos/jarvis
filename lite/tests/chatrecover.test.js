@@ -80,3 +80,11 @@ test("mellemresultater gemmes højst én gang pr. interval", () => {
   t = 2000; assert.equal(save(), true);
   assert.equal(n, 2);
 });
+
+test("svaret, der streames lige nu, røres aldrig – heller ikke hvis mærket peger på samtalen", () => {
+  const live = B();
+  const c = conv("c1", U("gammel"), B({ ts: NOW - STALE_MS - 5 }), U("ny"), live);
+  assert.equal(recoverInterrupted([c], { inflight: { convId: "c1", ts: NOW }, now: NOW, skip: live }), 1);
+  assert.equal(live.done, undefined); assert.equal(live.error, undefined);
+  assert.equal(c.messages[1].error.code, "interrupted");
+});
