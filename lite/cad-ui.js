@@ -7,7 +7,7 @@ import { toGLTF } from "./cad-edit.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, takeoff, thicknessOf } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
-import { duplicateProject, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
+import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
 import { annexChecks } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, windowPanes, addonPlacements, FRAME_COLORS, WINDOWS } from "./design.js";
@@ -96,6 +96,14 @@ const allSheets = (m) => {
 const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
+  // tegninger, agenterne har lavet på serveren (mens appen måske var lukket), kommer med i projektlisten
+  const imp = importBuilt(state.settings.cadProjects || [], state.cadProjects || [], state.settings.cadImported || []);
+  if (imp.added) {
+    state.settings.cadProjects = imp.list; state.settings.cadImported = imp.seen;
+    if (!state.settings.cadModel?.walls?.length) { state.settings.cadProjectId = imp.list[0].id; state.settings.cadModel = imp.list[0].model; }
+    save("settings");
+    setTimeout(() => toast(imp.added === 1 ? `Ny tegning fra Jarvis: ${imp.list[0].name} – findes under Alle projekter` : `${imp.added} nye tegninger fra Jarvis – findes under Alle projekter`), 300);
+  }
   if (state.settings.cadPane) { pane = state.settings.cadPane; delete state.settings.cadPane; model = null; save("settings"); }
   if (state.settings.cadModel?.walls?.length) autosave(!curProject());  // tegninger fra chat/Bolig havner også i et projekt
   host.innerHTML = `<div class="cad-app">

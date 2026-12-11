@@ -12,7 +12,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 3 | Chat-pålidelighed | 🟡 | Rettet: lofter, afbrudte svar, hæng. Mangler: besked gemt på serveren med request-id, genoptagelse af halve svar |
 | 4 | Én AI-motor, automatisk skift | 🟡 | Gateway, firewall og modelcenter er lavet. Mangler: agenterne på serveren gennem samme gateway; forbrug pr. udbyder i modelcentret |
 | 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer kører på serveren og overlever, at appen lukkes; blandede planer: trin i appens egne data (kunder, fakturaer …) udføres af appen. App-trin, der ændrer/sletter, spørger om dit ja på plankortet |
-| 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn, de 24 roller kortlagt (`JARVIS_AGENT_ARCHITECTURE.md`), gennemgang mellem agenter i planer. Tegning og billeder indgår i planer på serveren som app-trin (selve tegningen kræver, at appen er åben) |
+| 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn, de 24 roller kortlagt (`JARVIS_AGENT_ARCHITECTURE.md`), gennemgang mellem agenter i planer. Tegninger laves af Byggeteknik-agenten på serveren (også med appen lukket); billeder som app-trin |
 | 7 | Dashboard og design | 🟡 | Appen har tema, mobil- og computerlayout. Et samlet redesign efter specifikationens palette er ikke lavet |
 | 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Forbrug pr. opgave og pr. model, Pause/Fortsæt. Resterende kvote vises på AI-modeller, når udbyderen selv melder den (Groq) |
 | 8b | System-overblik | ✅ | Siden System: app, server, database, hjerteslag, agenter, computere, AI-udbydere og egen AI-server |

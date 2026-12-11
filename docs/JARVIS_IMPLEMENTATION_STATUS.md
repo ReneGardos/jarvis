@@ -166,6 +166,15 @@ gør den gamle adresse ugyldig; "Slå webhook fra" lukker den. Filer: `backend/a
 `routes/system.py`, `services/automation.py`, `lite/routines-ui.js`, `cron.js`, `account.js`. Bevis: `test_webhooks.py` (2),
 `test_webhooks_api.py` (Postgres, CI), `lite/tests/cron.test.js` (2); prøvet i browser på telefon og computer.
 
+## Fase 13b – tegning på serveren
+
+Ny server-agent **Byggeteknik** (`construction`, også tilladt i planer) med værktøjet `cad_build_project`: AI'en planlægger
+bygningen efter samme skema som appen, og mængder og kvalitetstjek beregnes med en Python-port af `lite/cad.js`
+(`backend/app/cad/model.py` – giver præcis appens tal for demohuset). Tegningen lægges forrest i brugerens synkroniserede
+`cadProjects` (rev + 1), og appen henter den ind i Tegnings projektliste (én gang; slettes den, kommer den ikke igen).
+Så kan en plan med tegning køre helt færdig, mens appen er lukket. Facader, snit, 3D og filer (DXF/IFC/STEP) laves i appen
+ud fra modellen, når tegningen åbnes. Bevis: `test_cad.py` (3), `test_cad_api.py` (Postgres, CI), `cadprojects.test.js` (+1).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -192,7 +201,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v224. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v225. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
@@ -207,7 +216,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 ## Næste trin
 
 1. Designsystem og gennemgang af hovedskærmene (telefon, iPad, computer) – bør aftales med René først, da det ændrer udseendet.
-2. CAD-motoren på serveren (Python), så selve tegningen også kan laves, mens appen er lukket – i dag er tegningen et app-trin i en blandet plan.
+2. (Lavet 11/12: tegning på serveren via Byggeteknik-agenten.) Næste: geometri-eksport (DXF/IFC/STEP) direkte fra serveren.
 4. Chat på serveren med request-id (lav værdi alene – appen genopretter allerede afbrudte svar).
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle

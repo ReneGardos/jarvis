@@ -379,3 +379,8 @@ from app.tools.company_tools import contact_guard, register_company_tools  # noq
 
 register_company_tools(registry)
 registry.tools["mail_send"].auto_ok = contact_guard("to")
+
+# ---------------- Tegning (CAD) på serveren ----------------
+from app.tools.cad_tools import register_cad_tools  # noqa: E402
+
+register_cad_tools(registry)
