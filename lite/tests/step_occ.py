@@ -6,10 +6,10 @@ import pathlib, subprocess, sys, tempfile
 
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
-from OCP.TopAbs import TopAbs_FACE
+from OCP.TopAbs import TopAbs_FACE, TopAbs_VERTEX
+from OCP.BRep import BRep_Tool
+from OCP.TopoDS import TopoDS
 from OCP.TopExp import TopExp_Explorer
-from OCP.Bnd import Bnd_Box
-from OCP.BRepBndLib import BRepBndLib
 
 LITE = pathlib.Path(__file__).resolve().parent.parent
 js = ("import('./cad.js').then(({toSTEP, demoHouse, mesh3d}) => { const m = demoHouse();"
@@ -27,11 +27,13 @@ with tempfile.TemporaryDirectory() as d:
     n, ex = 0, TopExp_Explorer(shape, TopAbs_FACE)
     while ex.More():
         n += 1; ex.Next()
-    box = Bnd_Box()
-    BRepBndLib.Add_s(shape, box)
-    lo, hi = box.CornerMin(), box.CornerMax()
-    x0, y0, z0, x1, y1, z1 = lo.X(), lo.Y(), lo.Z(), hi.X(), hi.Y(), hi.Z()
+    pts, vx = [], TopExp_Explorer(shape, TopAbs_VERTEX)          # hjørnepunkternes udstrækning (en Bnd_Box af plane flader er polstret)
+    while vx.More():
+        p = BRep_Tool.Pnt_s(TopoDS.Vertex_s(vx.Current()))
+        pts.append((p.X(), p.Y(), p.Z())); vx.Next()
+    x0, y0, z0 = (min(q[i] for q in pts) for i in range(3))
+    x1, y1, z1 = (max(q[i] for q in pts) for i in range(3))
     print(f"flader: {n} af {data['faces']} · størrelse {x1 - x0:.0f} × {y1 - y0:.0f} × {z1 - z0:.0f} mm")
     assert n >= data["faces"] * 0.95, (n, data["faces"])
-    assert 3000 < (x1 - x0) < 50000 and 2000 < (z1 - z0) < 15000, "mål i millimeter"
+    assert abs((x1 - x0) - 11000) < 1 and abs((y1 - y0) - 9000) < 1 and abs((z1 - z0) - 5750.934) < 1, "mål i millimeter som modellen"
 print("OK step")
