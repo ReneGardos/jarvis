@@ -9,25 +9,30 @@ export const THEMES = {
 /** Gamle temaer flyttes til det nye, der ligner mest. */
 const OLD = { nexus: "azur", reactor: "azur", gold: "guld", precision: "arktis" };
 export const MOTIONS = { calm: "Rolig", standard: "Standard", full: "Fuld" };
+/** Stil: "skarp" (standard fra v226 – samme HUD-sprog overalt, mindre glød) eller "klassisk" (som før). */
+export const STYLES = { skarp: "Skarp", klassisk: "Klassisk" };
 
 /** Gyldigt tema og bevægelse ud fra indstillingerne. Ren funktion. */
 export function lookOf(settings = {}) {
   const t = OLD[settings.theme] || settings.theme;
-  return { theme: THEMES[t] ? t : "holo", motion: MOTIONS[settings.motion] ? settings.motion : "standard" };
+  return { theme: THEMES[t] ? t : "holo", motion: MOTIONS[settings.motion] ? settings.motion : "standard",
+    style: STYLES[settings.look] ? settings.look : "skarp" };
 }
 
 export function applyLook(settings = {}) {
-  const { theme, motion } = lookOf(settings);
+  const { theme, motion, style } = lookOf(settings);
   const d = document.documentElement;
-  d.dataset.theme = theme; d.dataset.motion = motion;
+  d.dataset.theme = theme; d.dataset.motion = motion; d.dataset.look = style;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEMES[theme].color);
   document.dispatchEvent(new CustomEvent("theme-changed", { detail: { theme, motion } }));
 }
 
 /** Kort til Indstillinger. */
 export function lookCardHTML(settings = {}) {
-  const { theme, motion } = lookOf(settings);
+  const { theme, motion, style } = lookOf(settings);
   return `<div class="card"><h3 style="margin-top:0">Udseende</h3>
+    <div class="muted" style="font-size:12.5px;margin:0 0 6px">Stil</div>
+    <div class="segment" style="margin-bottom:12px">${Object.entries(STYLES).map(([k, v]) => `<button type="button" data-style-pick="${k}" class="${k === style ? "on" : ""}">${v}</button>`).join("")}</div>
     <div class="look-grid">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="look-opt ${k === theme ? "on" : ""}" data-theme-pick="${k}">
       <span class="look-sw sw-${k}"></span><b>${t.name}</b><small>${t.desc}</small></button>`).join("")}</div>
     <div class="muted" style="font-size:12.5px;margin:12px 0 6px">Bevægelse</div>
@@ -39,6 +44,10 @@ export function wireLook(scope, settings, save) {
   scope.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
     settings.theme = b.dataset.themePick; save(); applyLook(settings);
     scope.querySelectorAll("[data-theme-pick]").forEach((x) => x.classList.toggle("on", x === b));
+  }));
+  scope.querySelectorAll("[data-style-pick]").forEach((b) => (b.onclick = () => {
+    settings.look = b.dataset.stylePick; save(); applyLook(settings);
+    scope.querySelectorAll("[data-style-pick]").forEach((x) => x.classList.toggle("on", x === b));
   }));
   scope.querySelectorAll("[data-motion-pick]").forEach((b) => (b.onclick = () => {
     settings.motion = b.dataset.motionPick; save(); applyLook(settings);

@@ -5124,3 +5124,86 @@ details.card > summary::-webkit-details-marker { display: none; }
 /* Rutiner: webhook-adressen (vises én gang) */
 .rt-hook { display: grid; gap: 6px; margin-top: 8px; padding: 10px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 10px; }
 .rt-hook-url { display: block; font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+
+/* ============================================================================================================
+   SKARP NEXUS (standard fra v226) – samme HUD-identitet overalt, men strammere: én kortstil, ét tal-/etiketsprog,
+   mindre glød og sløring. Slås fra under Indstillinger → Udseende → Stil: Klassisk ([data-look="klassisk"]).
+   Bygger kun på temaets variabler (--accent, --panel …), så alle farvetemaer virker.
+   ============================================================================================================ */
+[data-look="skarp"] {
+  --sk-r: 3px;                                                        /* skarpe hjørner */
+  --sk-cut: 10px;                                                     /* afskåret hjørne på fliser og paneler */
+  --sk-line: color-mix(in srgb, var(--accent) 22%, transparent);
+  --sk-line-hi: color-mix(in srgb, var(--accent) 55%, transparent);
+  --sk-panel: color-mix(in srgb, var(--panel) 88%, #000 12%);
+  --sk-panel-hi: color-mix(in srgb, var(--accent) 7%, var(--sk-panel));
+  --sk-label: 600 10.5px/1.3 var(--mono);
+  --sk-tick: linear-gradient(var(--accent), var(--accent)) left 0 top 0 / 18px 2px no-repeat,
+             linear-gradient(var(--accent), var(--accent)) left 0 top 0 / 2px 18px no-repeat;
+}
+
+/* --- Fliser (tal): forsiden (.kpi) og Firma (.fk) ser ens ud --- */
+[data-look="skarp"] .kpi, [data-look="skarp"] .dash-v4 .kpi, [data-look="skarp"] .fk {
+  position: relative; border-radius: 0; background: var(--sk-panel); border: 1px solid var(--sk-line); box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none; text-align: left;
+  clip-path: polygon(var(--sk-cut) 0, 100% 0, 100% calc(100% - var(--sk-cut)), calc(100% - var(--sk-cut)) 100%, 0 100%, 0 var(--sk-cut)); }
+[data-look="skarp"] .kpi::before, [data-look="skarp"] .dash-v4 .kpi::before, [data-look="skarp"] .fk::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--sk-tick); filter: none; opacity: .85; }
+[data-look="skarp"] .dash-v4 .kpi:first-child { background: var(--sk-panel-hi); }
+[data-look="skarp"] .kpi:hover, [data-look="skarp"] .fk:hover:not(:disabled) { border-color: var(--sk-line-hi); transform: none; }
+[data-look="skarp"] .kpi-label, [data-look="skarp"] .dash-v4 .kpi-label, [data-look="skarp"] .fk span {
+  font: var(--sk-label); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+[data-look="skarp"] .kpi-value, [data-look="skarp"] .dash-v4 .kpi-value, [data-look="skarp"] .fk b {
+  font-family: var(--mono); font-weight: 600; font-size: 24px; letter-spacing: -.02em; color: var(--text); text-shadow: none;
+  font-variant-numeric: tabular-nums; }
+[data-look="skarp"] .fk.acc b { color: var(--accent-ink); }
+[data-look="skarp"] .kpi-spark polyline, [data-look="skarp"] .chart .ser polyline { filter: none; }
+
+/* --- Paneler og kort: tynd kant, skarpe hjørner, ingen sløring eller glød --- */
+[data-look="skarp"] .card, [data-look="skarp"] .dash-v4 .dash-panel, [data-look="skarp"] .cmdbar, [data-look="skarp"] .firm-head {
+  border-radius: var(--sk-r); background: var(--sk-panel); border: 1px solid var(--sk-line); box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-look="skarp"] .dash-v4 .dash-panel, [data-look="skarp"] .cmdbar { clip-path: none; }
+[data-look="skarp"] .dash-v4 .dash-panel::before, [data-look="skarp"] .cmdbar::before { background: var(--sk-tick); filter: none; opacity: .85; }
+[data-look="skarp"] .dash-v4 .dash-panel h2, [data-look="skarp"] .card > h3:first-child, [data-look="skarp"] .card > h2:first-child {
+  font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-ink); text-shadow: none; }
+[data-look="skarp"] .dash-v4 .dash-date { text-shadow: none; }
+
+/* --- Menu/indstillinger: én samlet liste med skarpe kanter og tydelig etiket --- */
+[data-look="skarp"] .set-gt { font: var(--sk-label); text-transform: uppercase; letter-spacing: .14em; color: var(--muted); margin: 0 2px 8px; }
+[data-look="skarp"] .set-row { background: var(--sk-panel); border-color: var(--sk-line); }
+[data-look="skarp"] .set-group > .set-row:first-of-type { border-top-left-radius: var(--sk-r); border-top-right-radius: var(--sk-r); }
+[data-look="skarp"] .set-group > .set-row:last-of-type { border-bottom-left-radius: var(--sk-r); border-bottom-right-radius: var(--sk-r); }
+[data-look="skarp"] .set-row:hover { background: var(--sk-panel-hi); }
+[data-look="skarp"] .set-row.on { background: var(--sk-panel-hi); box-shadow: inset 2px 0 0 var(--accent); }
+[data-look="skarp"] .set-ic { color: var(--accent-ink); }
+
+/* --- Knapper og felter: ét sprog --- */
+[data-look="skarp"] .btn { border-radius: var(--sk-r); }
+[data-look="skarp"] .btn:not(.ghost):not(.sub):not(.danger) { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+[data-look="skarp"] .btn:not(.ghost):not(.sub):not(.danger):hover { background: var(--accent-ink); }
+[data-look="skarp"] .btn.ghost { border-color: var(--sk-line-hi); }
+[data-look="skarp"] input:not([type=checkbox]):not([type=radio]):not([type=range]), [data-look="skarp"] textarea, [data-look="skarp"] select { border-radius: var(--sk-r); }
+[data-look="skarp"] input:focus-visible, [data-look="skarp"] textarea:focus-visible, [data-look="skarp"] select:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; }
+[data-look="skarp"] .biz-ask input { border-color: var(--sk-line); background: color-mix(in srgb, var(--bg) 70%, transparent); }
+
+/* --- Chat: skarp skrivelinje og bobler uden glød --- */
+[data-look="skarp"] .composer-box { border-radius: var(--sk-r); border-color: var(--sk-line-hi); background: var(--sk-panel); box-shadow: none; }
+[data-look="skarp"] .msg.user { border-radius: var(--sk-r) var(--sk-r) 0 var(--sk-r); background: color-mix(in srgb, var(--accent) 88%, #000); color: var(--on-accent); box-shadow: none; }
+[data-look="skarp"] .msg.bot, [data-look="skarp"] .msg.assistant { border-radius: var(--sk-r) var(--sk-r) var(--sk-r) 0; }
+[data-look="skarp"] .chip, [data-look="skarp"] .suggest button, [data-look="skarp"] .sugg { border-radius: var(--sk-r); }
+[data-look="skarp"] .plan-card { border-radius: var(--sk-r); border-color: var(--sk-line-hi); }
+
+/* --- Bundmenuen: skarp og rolig --- */
+[data-look="skarp"] .dock { border-radius: var(--sk-r); border-color: var(--sk-line-hi); box-shadow: 0 8px 28px rgba(0, 0, 0, .5); }
+
+/* --- Tegning: værktøjslinje og faner i samme sprog --- */
+[data-look="skarp"] .cad-mode, [data-look="skarp"] .cad-tools button { border-radius: var(--sk-r); }
+[data-look="skarp"] .dash-quick button { border-radius: var(--sk-r); background: var(--sk-panel); border-color: var(--sk-line); box-shadow: none; }
+[data-look="skarp"] .dash-quick button:hover { border-color: var(--sk-line-hi); background: var(--sk-panel-hi); }
+[data-look="skarp"] .dash-quick svg { color: var(--accent-ink); filter: none; }
+[data-look="skarp"] .starter { border-radius: var(--sk-r); background: var(--sk-panel); border-color: var(--sk-line); }
+[data-look="skarp"] .starter:hover { border-color: var(--sk-line-hi); }
+[data-look="skarp"] .btn.sub { border-radius: var(--sk-r); background: var(--sk-panel-hi); border-color: var(--sk-line); }
+[data-look="skarp"] .segment, [data-look="skarp"] .segment button { border-radius: var(--sk-r); }
+[data-look="skarp"] .fk b { font-size: 22px; }
