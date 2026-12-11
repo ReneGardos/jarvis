@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: API (sikkerhed, rate limiting, validering)
-        run: node --test tests/api.test.mjs
+        run: node --test tests/api.test.mjs tests/image.test.mjs tests/gateway.test.mjs
       - name: Egen AI-server (adgangsvagt)
         run: node --test selfhost/gate/server.test.mjs
       - name: Lite (beregnere, CAD, manager, værktøjer)
@@ -77,6 +77,8 @@ jobs:
         run: python lite/tests/smart_ui.py
       - name: Browsertest – Webstudie (byg, selvtest, forhåndsvisning, React, udgivelse)
         run: python lite/tests/web_ui.py
+      - name: AI-modelcenter (gateway-status, telefon + computer)
+        run: python lite/tests/aicenter_ui.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

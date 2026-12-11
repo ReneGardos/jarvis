@@ -75,6 +75,13 @@ CATALOG: dict[str, dict] = {
     "composio": {"name": "Composio (1.000+ apps)", "icon": "grid", "group": "Indhold", "auth": "auto",
                  "url": "https://connect.composio.dev/mcp",
                  "about": "Én forbindelse til YouTube, Instagram, Slack, Notion m.fl. Du vælger apps på din Composio-konto. Alt, der ændrer noget, kræver dit ja."},
+    # Phone Harness (github.com/phone-harness, MIT): en agent ser skærmen og trykker/skriver/swiper på en rigtig telefon.
+    # Den hostede MCP-server bruger Phone Harness' cloud-telefoner (koster pr. minut hos dem). Egen iPhone/Android kræver
+    # deres CLI på en Mac (iPhone Mirroring) eller adb – se docs/JARVIS_PHONE_HARNESS.md. Alle tryk/skrivninger er
+    # skrive-værktøjer og kræver derfor brugerens ja (confirm), som alle andre MCP-værktøjer.
+    "phoneharness": {"name": "Phone Harness (styr en telefon)", "icon": "headset", "group": "Telefon", "auth": "auto",
+                     "url": "https://mcp.phone-harness.com/mcp",
+                     "about": "Jarvis kan se skærmen og trykke, skrive og swipe på en telefon hos Phone Harness. Kræver din egen Phone Harness-konto (cloud-telefoner koster pr. minut hos dem). Hver handling kræver dit ja."},
     "bland": {"name": "Bland (telefonopkald)", "icon": "headset", "group": "Telefon", "auth": "token",
               "url": "https://api.bland.ai/v1/mcp", "key_help": "API-nøgle fra din Bland-konto (app.bland.ai → API Keys). Opkald koster pr. minut hos Bland.",
               "about": "Jarvis ringer op for dig på dansk – med din klonede stemme og dit eget nummer (Indstillinger → Stemme og telefon). Hvert opkald kræver dit ja."},

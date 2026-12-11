@@ -66,7 +66,9 @@ async def synthesize(text: str, lang: str = "da") -> tuple[bytes, str]:
     except Exception as e:
         log.warning("Piper utilgængelig (%s) – prøver cloud-TTS", e)
     from app.db.session import SessionLocal
-    from app.llm.registry import registry
+    from app.llm.registry import cost_policy, registry
+    if not cost_policy().paid_enabled:      # OpenAI-stemmen koster penge → aldrig som skjult reserve (pris-firewall)
+        raise RuntimeError("Ingen gratis TTS tilgængelig. Installer Piper-stemmen (betalt stemme er slået fra).")
     async with SessionLocal() as db:
         specs = [s for s in await registry.specs(db) if s.provider == "openai" and s.api_key]
     if not specs:

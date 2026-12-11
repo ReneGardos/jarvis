@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.security import SecretVault
 from app.db.models import ModelConfig, Secret, UsageRecord
-from app.llm import router
+from app.llm import costpolicy, router
 from app.llm.base import ChatResult, LLMProvider, ModelSpec
 from app.llm.providers import AnthropicProvider, OllamaProvider, OpenAIProvider
 
@@ -52,6 +52,13 @@ DEFAULT_MODELS = [
 ]
 
 
+def cost_policy(budget_dkk: float | None = None) -> costpolicy.CostPolicy:
+    """Pris-politikken fra miljøet (0 kr. og ingen betalte udbydere som standard)."""
+    return costpolicy.CostPolicy(allow_paid=_settings.ai_allow_paid_providers,
+                                 budget_dkk=_settings.cloud_budget_dkk_month if budget_dkk is None else budget_dkk,
+                                 extra_free_hosts=costpolicy.parse_hosts(_settings.ai_free_hosts))
+
+
 class Registry:
     def __init__(self):
         self._health: dict[str, tuple[float, bool]] = {}
@@ -82,12 +89,14 @@ class Registry:
         vault = SecretVault(_settings.master_key)
         rows = (await db.scalars(select(ModelConfig).where(ModelConfig.enabled.is_(True)))).all()
         secrets = {s.name: s.ciphertext for s in (await db.scalars(select(Secret))).all()}
+        pol = cost_policy()
         out = []
         for r in rows:
             key = vault.decrypt(secrets[r.secret_name]) if r.secret_name in secrets else ""
             out.append(ModelSpec(provider=r.provider, model=r.model, tier=r.tier, context_window=r.context_window,
                                  cost_in=r.cost_in_dkk_per_mtok, cost_out=r.cost_out_dkk_per_mtok,
-                                 capabilities=r.capabilities or [], base_url=r.base_url, api_key=key, id=r.id))
+                                 capabilities=r.capabilities or [], base_url=r.base_url, api_key=key, id=r.id,
+                                 free=costpolicy.spec_class(r.provider, r.model, r.base_url, pol) == "free"))
         return out
 
     async def available(self, specs: list[ModelSpec]) -> set[str]:
@@ -99,6 +108,11 @@ class Registry:
             ok = bool(s.api_key) if not s.is_local else await PROVIDERS[s.provider].health(s)
             self._health[k] = (time.time(), ok)
             return k, ok
+        # PRIS-FIREWALL: betalte modeller findes slet ikke for resten af systemet, medmindre ejeren har slået dem til.
+        # Alle veje til en model (chat, agenter, baggrundsjob, research) går gennem denne funktion.
+        pol = cost_policy()
+        specs = [s for s in specs
+                 if costpolicy.allowed(costpolicy.spec_class(s.provider, s.model, s.base_url, pol), pol)[0]]
         results = await asyncio.gather(*(check(s) for s in specs))
         now = time.time()
         return {k for k, ok in results if ok and self._cool.get(k, 0) <= now}
@@ -115,14 +129,17 @@ class Registry:
         prefs = await _get_pref(db)
         mode = await current_mode(db)
         return router.choose(specs, text, available=avail, cloud_spent=await self.cloud_spent_this_month(db),
-                             cloud_budget=prefs.get("cloud_budget_dkk", _settings.cloud_budget_dkk_month),
+                             # miljøets budget er det hårde loft; brugerens indstilling kan kun sænke det
+                             cloud_budget=min(float(prefs.get("cloud_budget_dkk", _settings.cloud_budget_dkk_month)),
+                                              _settings.cloud_budget_dkk_month),
                              forced=forced, prefer_cloud=prefs.get("prefer_cloud", False),
                              history_len=history_len, needs_tools=needs_tools, preferred_tier=tier,
                              mode=mode)
 
     async def record_usage(self, db: AsyncSession, spec: ModelSpec, tin: int, tout: int, agent: str = "") -> None:
         db.add(UsageRecord(provider=spec.provider, model=spec.model, tokens_in=tin, tokens_out=tout,
-                           cost_dkk=spec.cost(tin, tout), agent=agent, job_id=db.info.get("job_id")))
+                           cost_dkk=0.0 if spec.free else spec.cost(tin, tout),   # gratis niveau = 0 kr. (prisen er kun et styrkemål)
+                           agent=agent, job_id=db.info.get("job_id")))
         await db.commit()
 
     async def chat(self, db: AsyncSession, spec: ModelSpec, messages: list[dict], agent: str = "",

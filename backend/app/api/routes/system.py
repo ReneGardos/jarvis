@@ -200,7 +200,7 @@ class SecretIn(BaseModel):
 
 class ModelPrefs(BaseModel):
     prefer_cloud: bool = False
-    cloud_budget_dkk: float = 400
+    cloud_budget_dkk: float = 0     # 0 kr. som standard – betalt AI kræver også AI_ALLOW_PAID_PROVIDERS=true
     default_model: str | None = None
 
 
@@ -213,7 +213,17 @@ async def list_models(db: AsyncSession = Depends(get_db)):
     rows = (await db.scalars(select(ModelConfig).order_by(ModelConfig.tier, ModelConfig.id))).all()
     specs = await registry.specs(db)
     avail = await registry.available(specs)
-    return {"models": [{**_model(m), "available": f"{m.provider}:{m.model}" in avail} for m in rows],
+    from app.llm import costpolicy
+    from app.llm.registry import cost_policy
+    pol = cost_policy()
+
+    def _cls(m: ModelConfig) -> dict:
+        c = costpolicy.spec_class(m.provider, m.model, m.base_url, pol)
+        ok, why = costpolicy.allowed(c, pol)
+        return {"cost_class": c, "blocked_reason": "" if ok else why}
+
+    return {"models": [{**_model(m), **_cls(m), "available": f"{m.provider}:{m.model}" in avail} for m in rows],
+            "cost_policy": {"allow_paid": pol.allow_paid, "budget_dkk": pol.budget_dkk, "paid_enabled": pol.paid_enabled},
             "preferences": await _get(db, "models"),
             "providers": ["ollama", "openai", "anthropic", "openai_compatible"],
             "tiers": ["local_small", "local_large", "local_code", "cloud"]}

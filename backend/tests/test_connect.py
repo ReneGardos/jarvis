@@ -151,7 +151,7 @@ def test_google_bundle_scopes_email_and_names():
 
 
 def test_catalog_new_services_are_public_https_and_calls_need_confirmation():
-    for kind in ("openart", "composio", "bland"):
+    for kind in ("openart", "composio", "bland", "phoneharness"):
         cat = C.CATALOG[kind]
         assert C.safe_url(cat["url"], resolve=False).startswith("https://")
         assert cat["auth"] in ("auto", "token") and cat["about"] and cat["group"]

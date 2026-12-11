@@ -40,6 +40,7 @@ class ModelSpec:
     base_url: str = ""
     api_key: str = ""
     id: int | None = None
+    free: bool = False     # bekræftet gratis niveau (sættes af registret via costpolicy) – tæller ikke i budgettet
 
     @property
     def is_local(self) -> bool:

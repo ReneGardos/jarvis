@@ -5045,3 +5045,18 @@ details.card > summary::-webkit-details-marker { display: none; }
 .svc .acct-setup summary { color: var(--accent-ink); }
 .acct-microsoft { background: #0078d4; color: #fff; border-color: #0078d4; font-size: 16px; }
 .set-sec .conn-card > h3 { display: none; }
+
+/* AI-modelcenter (Indstillinger → AI-hjerne) */
+.ai-center .ai-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.ai-center .ai-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; min-height: 44px; }
+.ai-center .ai-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.ai-center .ai-dot.ok { background: #3ecf8e; }
+.ai-center .ai-dot.wait { background: #f0a020; }
+.ai-center .ai-main { display: grid; gap: 2px; min-width: 0; flex: 1; font-size: 13.5px; }
+.ai-center .ai-main .muted { font-size: 11.5px; overflow-wrap: anywhere; }
+.ai-center .ai-status { font-size: 12px; text-align: right; max-width: 46%; overflow-wrap: anywhere; }
+.ai-center .ai-route { margin: 4px 0; }
+.ai-center .own-state { margin: 0; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.ai-center .own-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.ai-center .own-state.ok::before { background: #3ecf8e; }
+.ai-center .own-state.bad::before { background: #f0a020; }

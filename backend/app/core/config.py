@@ -75,7 +75,12 @@ class Settings(BaseModel):
     ollama_embed_model: str = Field(default_factory=lambda: _env("OLLAMA_EMBED_MODEL", "nomic-embed-text"))
     openai_api_key: str = Field(default_factory=lambda: _env("OPENAI_API_KEY"))
     anthropic_api_key: str = Field(default_factory=lambda: _env("ANTHROPIC_API_KEY"))
-    cloud_budget_dkk_month: float = Field(default_factory=lambda: float(_env("CLOUD_BUDGET_DKK_MONTH", "400")))
+    # Pris-firewall (app/llm/costpolicy.py): 0 kr. som standard. Betalte udbydere kræver BÅDE tilladelse og budget.
+    cloud_budget_dkk_month: float = Field(default_factory=lambda: float(
+        _env("AI_MONTHLY_BUDGET_DKK") or _env("CLOUD_BUDGET_DKK_MONTH", "0")))
+    ai_allow_paid_providers: bool = Field(default_factory=lambda: _env("AI_ALLOW_PAID_PROVIDERS", "false").strip().lower()
+                                          in ("1", "true", "yes", "ja", "on"))
+    ai_free_hosts: str = Field(default_factory=lambda: _env("AI_FREE_HOSTS"))   # ekstra gratis-adresser, kommasepareret
 
     brave_api_key: str = Field(default_factory=lambda: _env("BRAVE_API_KEY"))
 

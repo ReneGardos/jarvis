@@ -1827,6 +1827,7 @@ async function renderMore(want = "") {
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAutoWeb" style="width:auto" ${state.settings.autoWeb !== false ? "checked" : ""}/> Søg selv på nettet, når spørgsmålet handler om noget aktuelt</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAnalysis" style="width:auto" ${state.settings.analysis !== false ? "checked" : ""}/> Regn og analysér med kode (analyse-værktøjet)</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setDeep" style="width:auto" ${state.settings.deepThink ? "checked" : ""}/> Tænk grundigere (langsommere svar)</label></div>
+      <div id="aiCenterSlot"></div>
       <div id="ownAiSlot"></div>
       <details class="card set-models" id="localModels" ${mode === "local" ? "open" : ""}><summary><b>Lokale modeller</b> <small class="muted">– bruges kun i Lokal-tilstand</small></summary>
       <div id="gpuBadge"></div>
@@ -1950,6 +1951,7 @@ async function renderMore(want = "") {
     new MutationObserver(acc).observe(slot, { childList: true, subtree: true });
   }).catch((e) => console.warn("forbindelser:", e));
   try { const ts = $("#trainSlot"); if (ts) wireTrainCard(ts); } catch (e) { console.warn("træning:", e); }
+  import("./ai-center-ui.js").then((A) => { const slot = $("#aiCenterSlot"); if (slot) A.wireAiCenter(slot); }).catch((e) => console.warn("ai-center:", e));
   import("./own-ai-ui.js").then((O) => { const slot = $("#ownAiSlot"); if (!slot) return; const draw = () => { slot.innerHTML = O.ownAiCardHTML(); O.wireOwnAi(slot, draw); updateHeader(); }; draw(); }).catch((e) => console.warn("own-ai:", e));
   try { wireLook(view(), state.settings, () => save("settings")); } catch (e) { console.warn("look:", e); }
   view().querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {

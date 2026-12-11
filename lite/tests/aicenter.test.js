@@ -1,0 +1,70 @@
+// AI-modelcenter: gatewayens tilstand → læsbare rækker. Kør: node --test tests/aicenter.test.js
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { headline, loadGateway, policyText, providerRows, routingRows, waitText } from "../ai-center.js";
+
+const P = (o) => ({ id: "groq", label: "Groq", class: "free", configured: true, enabled: true, reason: "", trains: false,
+  tiers: { reasoning: ["a", "b"], fast: ["b"], code: ["a"], vision: ["v"] }, cooling: [], pausedSeconds: 0, ...o });
+const ZERO = { budgetDkk: 0, allowPaid: false, allowUnverified: false, privateOnly: false };
+
+test("ventetid skrives i sekunder, minutter og timer", () => {
+  assert.equal(waitText(40), "om 40 sek.");
+  assert.equal(waitText(720), "om 12 min.");
+  assert.equal(waitText(3 * 3600), "om 3 t.");
+});
+
+test("politik: 0 kr. som standard; betalt kun når ejeren har slået det til med budget", () => {
+  assert.match(policyText(ZERO), /0 kr\.-politik/);
+  assert.match(policyText({ allowPaid: true, budgetDkk: 0 }), /0 kr\.-politik/);
+  assert.match(policyText({ allowPaid: true, budgetDkk: 150 }), /højst 150 kr/);
+});
+
+test("udbydere: klar, hviler delvist, loft nået, fejler, slået fra og ikke sat op", () => {
+  const rows = providerRows({ providers: [
+    P({}),
+    P({ id: "g2", cooling: [{ model: "a", seconds: 30 }] }),
+    P({ id: "g3", cooling: [{ model: "a", seconds: 900 }, { model: "b", seconds: 300 }, { model: "v", seconds: 400 }] }),
+    P({ id: "g4", pausedSeconds: 45 }),
+    P({ id: "cerebras", label: "Cerebras", class: "unverified", enabled: false, reason: "gratis-status er ikke bekræftet" }),
+    P({ id: "gemini", label: "Google Gemini", configured: false, enabled: false, trains: true }),
+  ] });
+  assert.deepEqual(rows.map((r) => r.tone), ["ok", "ok", "wait", "wait", "off", "off"]);
+  assert.equal(rows[0].status, "Klar");
+  assert.equal(rows[1].status, "Klar · 1 model hviler");
+  assert.equal(rows[2].status, "Loftet er nået – ledig om 5 min.");
+  assert.match(rows[3].status, /Fejler – prøves igen om 45 sek/);
+  assert.equal(rows[4].detail, "gratis-status er ikke bekræftet");
+  assert.equal(rows[5].status, "Ikke sat op");
+  assert.match(rows[0].detail, /Gratis niveau · 3 modeller/);
+});
+
+test("rute: første ledige model pr. niveau – hvilende modeller og fejlende udbydere springes over", () => {
+  const state = { providers: [
+    P({ cooling: [{ model: "a", seconds: 60 }] }),
+    P({ id: "gemini", label: "Gemini", tiers: { reasoning: ["g"], fast: ["g"], code: ["g"], vision: [] } }),
+  ] };
+  const r = Object.fromEntries(routingRows(state).map((x) => [x.tier, x.text]));
+  assert.equal(r.reasoning, "Groq · b");
+  assert.equal(r.code, "Gemini · g");                       // Groqs kodemodel "a" hviler → næste udbyder
+  assert.equal(r.vision, "Groq · v");
+  const none = routingRows({ providers: [P({ pausedSeconds: 30 })] });
+  assert.ok(none.every((x) => x.text === "Ingen ledig lige nu"));
+});
+
+test("overskrift: klar / alle hviler / intet sat op", () => {
+  assert.equal(headline({ providers: [P({}), P({ id: "x", pausedSeconds: 10 })] }).text, "1 udbyder klar · 1 hviler – Jarvis skifter selv");
+  assert.equal(headline({ providers: [P({ pausedSeconds: 10 })] }).tone, "wait");
+  assert.equal(headline({ providers: [P({ configured: false, enabled: false })] }).tone, "off");
+  assert.equal(headline(null).tone, "off");
+});
+
+test("hentning: ny server, gammel server (404), fejl og offline", async () => {
+  const url = "https://jarvis-ai.example/api/chat"; let asked = "";
+  const ok = await loadGateway(url, async (u) => { asked = u; return new Response(JSON.stringify({ providers: [], policy: ZERO }), { status: 200 }); });
+  assert.equal(asked, "https://jarvis-ai.example/api/models");
+  assert.equal(ok.ok, true);
+  assert.deepEqual(await loadGateway(url, async () => new Response("", { status: 404 })), { ok: false, reason: "old" });
+  assert.deepEqual(await loadGateway(url, async () => new Response("{}", { status: 500 })), { ok: false, reason: "error" });
+  assert.deepEqual(await loadGateway(url, async () => new Response("{}", { status: 200 })), { ok: false, reason: "error" });
+  assert.deepEqual(await loadGateway(url, async () => { throw new TypeError("Failed to fetch"); }), { ok: false, reason: "offline" });
+});
