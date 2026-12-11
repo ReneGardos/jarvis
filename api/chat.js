@@ -63,9 +63,14 @@ export function opener(list, payload, env = process.env, fetchFn = (...a) => fet
   const attempt = async (c) => {
     st.tried++;
     let res;
-    try { res = await call(c); } catch { st.allLimited = false; st.lastErr = "Kunne ikke nå AI-udbyderen"; noteFailure(c.provider); return "skip"; }
+    try { res = await call(c); } catch (e) {
+      st.allLimited = false; st.lastErr = "Kunne ikke nå AI-udbyderen"; noteFailure(c.provider);
+      console.warn(`[gateway] ${c.provider}:${c.model} netværk/timeout: ${String(e?.name || e).slice(0, 80)}`);   // aldrig nøgler i loggen
+      return "skip";
+    }
     if (res.ok && res.body) { noteQuota(c.provider, c.model, res.headers); return res; }
     st.lastErr = await res.text().catch(() => ""); st.lastStatus = res.status;
+    console.warn(`[gateway] ${c.provider}:${c.model} ${res.status}: ${st.lastErr.replace(/\s+/g, " ").slice(0, 240)}`);
     if (res.status === 413) { st.allLimited = false; return null; }   // for stor til modellens minutkvote → prøv en anden model
     if (res.status === 429 || /rate_limit|tokens per minute/i.test(st.lastErr)) {
       const w = retryAfterSeconds(st.lastErr, res.headers.get("retry-after"));
