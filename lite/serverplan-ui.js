@@ -48,6 +48,15 @@ export function renderPlanCard(m) {
     try { m.snap = snapshot(await jobs.cont(m.jobId)); save("conversations"); repaint(m); if (m._conv) drive(m, m._conv, m._onChange); }
     catch (err) { toast(err.message || "Kunne ikke fortsætte planen"); e.currentTarget.disabled = false; }
   });
+  if (m._approval) {
+    const a = m._approval, w = document.createElement("div");
+    w.className = "plan-approve run-approve";
+    w.innerHTML = `<div><b>Trin ${esc(a.step)} vil gøre noget, der kræver dit ja</b><div class="muted">${esc(approvalText(a))}${a.reason ? ` – ${esc(a.reason)}` : ""}</div></div>
+      <div class="row"><button class="btn sm" type="button" data-plan-yes>Godkend</button><button class="btn ghost sm" type="button" data-plan-no>Afvis</button></div>`;
+    w.querySelector("[data-plan-yes]").onclick = () => a.done(true);
+    w.querySelector("[data-plan-no]").onclick = () => a.done(false);
+    el.querySelector(".plan-foot").before(w);
+  }
   if (s?.steps?.some((x) => x.status === "waiting")) {
     const w = document.createElement("div");
     w.className = "row plan-approve";
@@ -86,7 +95,7 @@ async function drive(m, conv, onChange) {
       }
       // blandet plan: trin, appen selv skal udføre (kunder, fakturaer …)
       for (const st of deviceSteps(res.job)) {
-        const out = await runDeviceStep(m.jobId, st);
+        const out = await runDeviceStep(m.jobId, st, m);
         if (out?.job) res = { ...res, job: out.job, ran: true };
       }
       m.snap = snapshot(res.job);
@@ -104,10 +113,29 @@ async function drive(m, conv, onChange) {
   } finally { drivers.delete(m.jobId); }
 }
 
+/** Et app-trin vil ændre, slette eller gøre noget udadtil: spørg på plankortet. Intet svar inden for 10 min. = nej. */
+const APPROVAL_MS = 8 * 60 * 1000;                // inden kravet på trinnet (10 min.) udløber
+export function askApproval(m, st, req = {}) {
+  if (!m) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const done = (ok) => { clearTimeout(t); Object.defineProperty(m, "_approval", { value: null, enumerable: false, configurable: true, writable: true }); repaint(m); resolve(!!ok); };
+    const t = setTimeout(() => done(false), APPROVAL_MS);
+    Object.defineProperty(m, "_approval", { value: { step: st.id, tool: req.tool || "", args: req.args || {}, reason: req.reason || "", done },
+      enumerable: false, configurable: true, writable: true });                       // gemmes ikke i samtalen
+    repaint(m);
+    try { if (document.hidden && "Notification" in globalThis && Notification.permission === "granted") new Notification("Jarvis venter på dit ja", { body: approvalText(m._approval) }); } catch {}
+  });
+}
+export function approvalText(a) {
+  const args = Object.entries(a?.args || {}).filter(([, v]) => v !== "" && v != null).slice(0, 4)
+    .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v).slice(0, 60) : String(v).slice(0, 60)}`).join(", ");
+  return `${a?.tool || "handling"}${args ? ` (${args})` : ""}`;
+}
+
 /** Udfør ét app-trin her: gør krav på det, kør det med appens egne værktøjer, aflever resultatet.
- *  Handlinger, der kræver et ja (ændre/slette, eksterne), godkendes ikke i baggrunden – de afvises, og trinnet siger hvorfor. */
+ *  Handlinger, der kræver et ja (ændre/slette, eksterne), spørges der om på plankortet; svarer ingen inden for 8 min., afvises de. */
 const deviceRuns = new Set();
-async function runDeviceStep(jobId, st) {
+async function runDeviceStep(jobId, st, m = null) {
   const key = jobId + ":" + st.id;
   if (deviceRuns.has(key)) return null;
   deviceRuns.add(key);
@@ -120,7 +148,7 @@ async function runDeviceStep(jobId, st) {
       const [{ runTask, managerLimits }, { createTools }, core] = await Promise.all([import("./manager.js"), import("./tools.js"), import("./core.js")]);
       const tools = createTools({ serverConnected: () => false });            // ingen server-agenter herfra: trinnet ER appens del
       run = await runTask(st.task, { llm: (msgs, o) => core.generate(msgs, o), tools, context: core.managerContext?.(st.task) || "",
-        limits: { ...managerLimits(core.state.settings.manager || {}), maxSteps: 3 }, approve: async () => false });
+        limits: { ...managerLimits(core.state.settings.manager || {}), maxSteps: 3 }, approve: (req) => askApproval(m, st, req) });
     } catch (e) { run = { status: "failed", answer: e?.message || "appen kunne ikke udføre trinnet" }; }
     const out = deviceOutcome(run);
     return await api(url, { method: "POST", body: { step: st.id, device: dev, ok: out.ok, result: out.result } });
