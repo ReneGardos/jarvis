@@ -118,7 +118,8 @@ def test_blandet_plan_app_trin():
     s4 = dict(steps[1], status=P.DEVICE, since=now.isoformat())
     assert P.expire_device([s4], now.timestamp() + 3600) == []
     assert P.device_result(s4, False, "") and s4["error"] == "appen kunne ikke udføre trinnet"
-    assert "Udføres i brugerens app" in P.DEVICE_DESC and "tegn en bygning" in P.DEVICE_DESC and "illustration" in P.DEVICE_DESC
+    assert "Udføres i brugerens app" in P.DEVICE_DESC and "illustration" in P.DEVICE_DESC and "construction" in P.DEVICE_DESC
+    assert "construction" in P.PLAN_AGENTS
 
 
 def test_gennemgang_mellem_agenter():

@@ -20,6 +20,16 @@ export function upsertProject(list = [], id, model, { name, now = Date.now() } =
   return [p, ...list.filter((x) => x.id !== id)].slice(0, MAX);
 }
 export const removeProject = (list = [], id) => list.filter((p) => p.id !== id);
+
+/** Tegninger, som agenterne på serveren har lavet (synkroniseret i cadProjects med source "server"), lægges ind i
+ *  Tegnings projektliste – én gang hver, så en slettet tegning ikke kommer igen. → {list, seen, added}. Ren funktion. */
+export function importBuilt(list = [], built = [], seen = []) {
+  const known = new Set([...seen, ...list.map((p) => p.id)]);
+  const add = (built || []).filter((b) => b?.source === "server" && b.model?.walls?.length && !known.has(b.id))
+    .map((b) => ({ id: b.id, name: String(b.request || "Tegning fra Jarvis").replace(/\s+/g, " ").slice(0, 60), created: b.createdAt || Date.now(),
+      updated: b.createdAt || Date.now(), model: b.model, fromServer: true }));
+  return { list: add.length ? [...add, ...list].slice(0, MAX) : list, seen: [...new Set([...seen, ...add.map((p) => p.id)])].slice(-200), added: add.length };
+}
 export function duplicateProject(list = [], id, now = Date.now()) {
   const p = list.find((x) => x.id === id); if (!p) return list;
   return [{ ...structuredClone(p), id: newId(), name: p.name + " (kopi)", created: now, updated: now }, ...list].slice(0, MAX);
