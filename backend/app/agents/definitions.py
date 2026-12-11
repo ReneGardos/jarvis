@@ -74,6 +74,10 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              "skærmbilleder. Rapportér konkret hvad der virker, hvad der fejler (med fejltekst), og hvad der ikke kunne testes.",
              ["fs_list", "fs_read", "fs_search", "run_command", "fetch_url", "browser_read", "browser_screenshot", "memory_search"],
              tier="local_large", max_steps=10, icon="check"),
+    AgentDef("construction", "Byggeteknik-agent", "Tegner bygninger (plan, facader, snit, 3D) med mængder og vejledende budget.",
+             BASE + " Du er bygningskonstruktør. Brug cad_build_project til tegninger – giv den alle mål, tagform, døre og vinduer, "
+             "du kender (fx fra tidligere trin). Sig ærligt, hvis mål mangler, og hvilke antagelser du har gjort. Budgetter er vejledende.",
+             ["cad_build_project", "web_search", "fetch_url", "memory_search", "current_time"], icon="home", max_steps=5),
     AgentDef("document", "Document Agent", "Læser, analyserer, sammenfatter og opretter dokumenter.",
              BASE + " Du arbejder med brugerens dokumenter. Citer dokumentnavn og side/afsnit når du henviser.",
              ["document_search", "document_create", "memory_search"], icon="file"),

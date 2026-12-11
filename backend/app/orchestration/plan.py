@@ -25,11 +25,11 @@ MAX_STEPS = 6
 DEP_CHARS = 2500          # så meget af et tidligere trins resultat følger med til de trin, der bygger på det
 
 # Server-agenter, en plan må bruge (agenter, der styrer enheder eller computer, kan ikke nås ad denne vej).
-PLAN_AGENTS = ("research", "business", "finance", "marketing", "document", "planning", "sales", "legal", "assistant")
+PLAN_AGENTS = ("research", "business", "finance", "marketing", "document", "planning", "sales", "legal", "construction", "assistant")
 
 DEVICE_AGENT = "app"
 DEVICE_DESC = ("Udføres i brugerens app: opret eller ret kunder, fakturakladder, tilbud, medarbejdere og vagter i appens egne data; "
-               "tegn en bygning (plan, facader, snit, 3D med mængder og budget) i appens tegneprogram; lav en illustration/billede. "
+               "lav en illustration/billede i appen. (Tegninger af bygninger laver agenten construction på serveren.) "
                "Brug KUN denne til sådanne handlinger – aldrig til research, tekst eller beregninger. Giv trinnet alle mål og krav, "
                "det skal bruge (fx fra et tidligere research-trin).")
 DEVICE_MAX_AGE_S = 24 * 3600

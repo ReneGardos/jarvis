@@ -176,6 +176,13 @@ skrivelinje, genveje og forslag følger samme sprog. Bygger kun på temaets vari
 Udseende → Stil: Klassisk. Bevis: `tests/look_shots.py` (telefon + iPad, ingen vandret scroll, ingen JS-fejl – også i CI),
 `layout_audit.py`, `orb.test.js`/`studio.test.js`. Før/efter-billeder er gennemgået. Næste runde: rækkefølge og luft på forsiden på
 iPad, plankort og agentkort, Firma-undersider og Tegnings værktøjslinje.
+## Fase 13b – tegning på serveren
+Ny server-agent **Byggeteknik** (`construction`, også tilladt i planer) med værktøjet `cad_build_project`: AI'en planlægger
+bygningen efter samme skema som appen, og mængder og kvalitetstjek beregnes med en Python-port af `lite/cad.js`
+(`backend/app/cad/model.py` – giver præcis appens tal for demohuset). Tegningen lægges forrest i brugerens synkroniserede
+`cadProjects` (rev + 1), og appen henter den ind i Tegnings projektliste (én gang; slettes den, kommer den ikke igen).
+Så kan en plan med tegning køre helt færdig, mens appen er lukket. Facader, snit, 3D og filer (DXF/IFC/STEP) laves i appen
+ud fra modellen, når tegningen åbnes. Bevis: `test_cad.py` (3), `test_cad_api.py` (Postgres, CI), `cadprojects.test.js` (+1).
 
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
@@ -218,7 +225,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 ## Næste trin
 
 1. Designsystem og gennemgang af hovedskærmene (telefon, iPad, computer) – bør aftales med René først, da det ændrer udseendet.
-2. CAD-motoren på serveren (Python), så selve tegningen også kan laves, mens appen er lukket – i dag er tegningen et app-trin i en blandet plan.
+2. (Lavet 11/12: tegning på serveren via Byggeteknik-agenten.) Næste: geometri-eksport (DXF/IFC/STEP) direkte fra serveren.
 4. Chat på serveren med request-id (lav værdi alene – appen genopretter allerede afbrudte svar).
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle

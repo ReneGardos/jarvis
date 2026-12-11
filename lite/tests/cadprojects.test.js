@@ -16,3 +16,19 @@ test("projekter: gem, opdatér, kopi, slet og navn", () => {
   assert.ok(thumbSVG(m).includes("<line")); assert.ok(thumbSVG({ walls: [] }).includes("<rect"));
   let big = []; for (let i = 0; i < 50; i++) big = upsertProject(big, "x" + i, m, { now: i }); assert.equal(big.length, 40);
 });
+
+test("tegninger fra serverens agenter kommer med i projektlisten – én gang", async () => {
+  const { importBuilt } = await import("../cad-projects.js");
+  const m = { walls: [{ x1: 0, y1: 0, x2: 6000, y2: 0 }] };
+  const built = [{ id: "srv-1", source: "server", request: "Carport 6 x 4 m med skur", model: m, createdAt: 5 },
+    { id: "lok-1", request: "lokal", model: m }, { id: "srv-2", source: "server", request: "tom", model: {} }];
+  const a = importBuilt([{ id: "p1", name: "Mit hus", model: m }], built, []);
+  assert.equal(a.added, 1);
+  assert.deepEqual(a.list.map((p) => p.id), ["srv-1", "p1"]);
+  assert.equal(a.list[0].name, "Carport 6 x 4 m med skur"); assert.equal(a.list[0].fromServer, true);
+  assert.deepEqual(a.seen, ["srv-1"]);
+  const again = importBuilt(a.list, built, a.seen);
+  assert.equal(again.added, 0);
+  const deleted = importBuilt([{ id: "p1", name: "Mit hus", model: m }], built, a.seen);       // brugeren slettede den
+  assert.equal(deleted.added, 0);
+});
