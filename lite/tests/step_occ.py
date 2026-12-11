@@ -9,6 +9,10 @@ from OCP.STEPControl import STEPControl_Reader
 from OCP.TopAbs import TopAbs_FACE, TopAbs_VERTEX
 from OCP.BRep import BRep_Tool
 from OCP.TopoDS import TopoDS
+
+# navnene skiftede mellem OCP-versioner (Vertex_s → Vertex)
+AS_VERTEX = getattr(TopoDS, "Vertex_s", None) or getattr(TopoDS, "Vertex")
+PNT = getattr(BRep_Tool, "Pnt_s", None) or getattr(BRep_Tool, "Pnt")
 from OCP.TopExp import TopExp_Explorer
 
 LITE = pathlib.Path(__file__).resolve().parent.parent
@@ -29,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
         n += 1; ex.Next()
     pts, vx = [], TopExp_Explorer(shape, TopAbs_VERTEX)          # hjørnepunkternes udstrækning (en Bnd_Box af plane flader er polstret)
     while vx.More():
-        p = BRep_Tool.Pnt_s(TopoDS.Vertex_s(vx.Current()))
+        p = PNT(AS_VERTEX(vx.Current()))
         pts.append((p.X(), p.Y(), p.Z())); vx.Next()
     x0, y0, z0 = (min(q[i] for q in pts) for i in range(3))
     x1, y1, z1 = (max(q[i] for q in pts) for i in range(3))
