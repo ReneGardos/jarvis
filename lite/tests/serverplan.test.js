@@ -64,3 +64,7 @@ test("at oprette eller ændre kunder, fakturaer, medarbejdere og vagter kræver 
     assert.equal(planWhere(["research", "business"], true, t), "server", t);
   assert.equal(needsDevice(""), false);
 });
+
+test("planen på pause", () => {
+  assert.deepEqual(badge(snapshot(JOB({ status: "paused" }))), ["Sat på pause", ""]);
+});

@@ -2,10 +2,14 @@
 // Data kommer fra GET /api/jobs/live: åbne opgaver, de senest afsluttede, model, og hvem der gav opgaven videre.
 export const STATUS = {
   queued: ["I kø", "idle"], running: ["Arbejder", "live"], retrying: ["Prøver igen", "live"], reviewing: ["Kontrollerer", "live"],
-  waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "live"], succeeded: ["Færdig", "ok"], review_failed: ["Kontrol fejlede", "bad"],
+  waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "live"], paused: ["Sat på pause", "idle"], succeeded: ["Færdig", "ok"], review_failed: ["Kontrol fejlede", "bad"],
   failed: ["Fejlede", "bad"], timed_out: ["Tiden løb ud", "bad"], cancelled: ["Stoppet", "idle"],
 };
 export const statusText = (s) => (STATUS[s] || [s || "Ukendt", "idle"])[0];
+/** Kan sættes på pause / fortsættes (samme regler som serveren). */
+export const PAUSABLE = new Set(["queued", "running", "retrying", "reviewing", "waiting_steps"]);
+export const canPause = (j) => PAUSABLE.has(j?.status) && !j?.stopping;
+export const canContinue = (j) => j?.status === "paused";
 export const statusTone = (s) => (STATUS[s] || ["", "idle"])[1];
 
 /** "openai_compatible:openai/gpt-oss-120b" → "gpt-oss-120b" */
@@ -60,6 +64,7 @@ export function usage(snapshot) {
 export function detail(j, now = Date.now()) {
   const parts = [];
   if (j.status === "queued") { const w = elapsed(j.created_at, now); return w ? `Venter på tur · ${w}` : "Venter på tur"; }
+  if (j.status === "paused") return j.steps ? `${j.steps} trin gjort · fortsætter, hvor den slap` : "Fortsætter, hvor den slap";
   if (j.status === "waiting_approval") parts.push(j.approvals > 1 ? `${j.approvals} ting skal godkendes` : "Skal godkendes af dig");
   if (j.stopping) parts.push("stopper efter dette trin");
   if (j.status === "retrying" || j.attempt > 1) parts.push(`forsøg ${Math.max(1, j.attempt)} af ${Math.max(j.attempt, j.max_attempts || 1)}`);

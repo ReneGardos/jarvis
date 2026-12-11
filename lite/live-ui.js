@@ -2,7 +2,7 @@
 // og tegner kun om, når serveren melder en ændring – tiderne tæller videre i mellemtiden.
 import { esc, toast } from "./core.js";
 import { api, isConnected, jobs } from "./account.js";
-import { detail, elapsed, flatten, forest, headline, merge, nextDelay, statusText, statusTone, usage } from "./live.js";
+import { canContinue, canPause, detail, elapsed, flatten, forest, headline, merge, nextDelay, statusText, statusTone, usage } from "./live.js";
 
 let host = null, nav = null, snap = null, timer = null, tick = null, failures = 0, note = "", lastOk = 0, usageOpen = false;
 
@@ -12,7 +12,9 @@ const row = (j, level, now) => `<li class="lv-row" data-job="${j.id}" style="--l
     <span class="lv-main"><span class="lv-top"><b>${esc(j.name)}</b><span class="lv-st ${statusTone(j.status)}">${esc(statusText(j.status))}</span></span>
       <span class="lv-goal">${esc(j.goal)}</span>
       <span class="lv-sub muted" data-sub="${j.id}">${esc(detail(j, now))}</span></span>
-    ${j.stopping ? "" : `<button class="btn ghost sm lv-stop" type="button" data-stop="${j.id}" aria-label="Stop opgaven: ${esc(j.goal)}">Stop</button>`}</li>`;
+    <span class="lv-acts">${canPause(j) ? `<button class="btn ghost sm" type="button" data-pause="${j.id}" aria-label="Sæt på pause: ${esc(j.goal)}">Pause</button>` : ""}
+      ${canContinue(j) ? `<button class="btn sm" type="button" data-cont="${j.id}" aria-label="Fortsæt: ${esc(j.goal)}">Fortsæt</button>` : ""}
+      ${j.stopping ? "" : `<button class="btn ghost sm lv-stop" type="button" data-stop="${j.id}" aria-label="Stop opgaven: ${esc(j.goal)}">Stop</button>`}</span></li>`;
 
 const done = (j, now) => `<li class="lv-row lv-done" data-job="${j.id}">
     <span class="lv-dot ${statusTone(j.status)}" aria-hidden="true"></span>
@@ -50,6 +52,17 @@ function draw() {
     b.disabled = true;
     try { await jobs.cancel(Number(b.dataset.stop)); toast("Stopper opgaven"); } catch (e) { toast(e.message || "Kunne ikke stoppe opgaven"); b.disabled = false; }
     load(true);
+  }));
+  host.querySelectorAll("[data-pause]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { const j = await jobs.pause(Number(b.dataset.pause)); toast(j.status === "paused" ? "Sat på pause" : "Sættes på pause efter det aktuelle trin"); }
+    catch (e) { toast(e.message || "Kunne ikke sætte på pause"); b.disabled = false; }
+    load(true);
+  }));
+  host.querySelectorAll("[data-cont]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true; const id = Number(b.dataset.cont);
+    jobs.cont(id).catch((e) => toast(e.message || "Kunne ikke fortsætte")).finally(() => load(true));   // kan tage lidt tid: den kører videre
+    toast("Fortsætter"); setTimeout(() => load(true), 800);
   }));
   host.querySelectorAll("[data-retry]").forEach((b) => (b.onclick = async () => {
     b.disabled = true; const id = Number(b.dataset.retry);

@@ -178,3 +178,39 @@ def test_hjerteslaget_skubber_planer_naar_appen_er_lukket(users, fake):
             j = (await c.get(f"/api/jobs/{p['id']}", headers=a)).json()
         assert j["status"] == "succeeded" and len(await children(p["id"])) == 3
     run(scenario())
+
+
+def test_pause_og_fortsaet_for_opgave_i_koe_og_for_plan(users, fake):
+    _, a, b = users
+
+    async def scenario():
+        u = await uid("a@jarvis.test")
+        async with client() as c:
+            # almindelig opgave i kø
+            j = (await c.post("/api/jobs", json={"goal": "Lav en ugeplan", "agent": "planning", "run": False}, headers=a)).json()
+            assert (await c.post(f"/api/jobs/{j['id']}/pause", headers=b)).status_code == 404
+            r = await c.post(f"/api/jobs/{j['id']}/pause", headers=a)
+            assert r.status_code == 200 and r.json()["status"] == "paused", r.text
+            assert (await c.post(f"/api/jobs/{j['id']}/pause", headers=a)).status_code == 409
+            assert [x["id"] for x in (await c.get("/api/jobs/live", headers=a)).json()["active"]] == [j["id"]]
+            r = await c.post(f"/api/jobs/{j['id']}/continue", headers=a)
+            assert r.status_code == 200 and r.json()["status"] == "succeeded", r.text
+            assert (await c.post(f"/api/jobs/{j['id']}/continue", headers=a)).status_code == 409
+            # plan: pause → ingen nye trin, heller ikke fra hjerteslaget; fortsæt → færdig
+            p = (await c.post("/api/plans", json={"goal": "Undersøg priser og lav et tilbud"}, headers=a)).json()
+            await plans.advance(u, p["id"])
+            before = len(await children(p["id"]))
+            r = await c.post(f"/api/jobs/{p['id']}/pause", headers=a)
+            assert r.json()["status"] == "paused", r.text
+            d = (await c.post(f"/api/jobs/{p['id']}/advance", headers=a)).json()
+            assert d["job"]["status"] == "paused" and d["ran"] is None
+            await plans.run_waiting(budget_s=30)
+            kids = await children(p["id"])
+            assert len(kids) == before and all(k.status == "queued" for k in kids)       # intet kørte under pausen
+            assert (await c.post(f"/api/jobs/{p['id']}/continue", headers=a)).json()["status"] == "waiting_steps"
+            for _ in range(8):
+                d = (await c.post(f"/api/jobs/{p['id']}/advance", headers=a)).json()
+                if d["job"]["terminal"]:
+                    break
+            assert d["job"]["status"] == "succeeded" and len(await children(p["id"])) == 3
+    run(scenario())

@@ -1,7 +1,7 @@
 // Live-overblik: rene funktioner. Kør: node --test tests/live.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detail, elapsed, flatten, forest, headline, merge, modelName, nextDelay, num, statusText, statusTone, usage } from "../live.js";
+import { canContinue, canPause, detail, elapsed, flatten, forest, headline, merge, modelName, nextDelay, num, statusText, statusTone, usage } from "../live.js";
 
 const NOW = Date.parse("2026-12-11T12:10:00Z");
 const J = (id, o = {}) => ({ id, goal: "Opgave " + id, name: "Agent", status: "running", attempt: 1, max_attempts: 2, steps: 0, tool: "", model: "",
@@ -74,4 +74,14 @@ test("forbrug: tal med tusindtalsadskiller, pr. opgave og pr. model det seneste 
   assert.deepEqual(u.rows.map((r) => [r.name, r.text]), [["gpt-oss-120b", "41 kald · 102.000 tokens"], ["mistral-small-latest", "6 kald · 160 tokens"]]);
   assert.deepEqual(usage({ day: { models: [] } }), { text: "Ingen modelkald det seneste døgn", rows: [] });
   assert.deepEqual(usage(null).rows, []);                    // ældre server uden forbrug i billedet
+});
+
+test("pause og fortsæt: hvornår knapperne vises, og hvad linjen siger", () => {
+  for (const st of ["queued", "running", "retrying", "reviewing", "waiting_steps"]) assert.equal(canPause(J(1, { status: st })), true, st);
+  for (const st of ["waiting_approval", "paused", "succeeded", "failed", "cancelled"]) assert.equal(canPause(J(1, { status: st })), false, st);
+  assert.equal(canPause(J(1, { stopping: true })), false);
+  assert.equal(canContinue(J(1, { status: "paused" })), true); assert.equal(canContinue(J(1)), false);
+  assert.equal(statusText("paused"), "Sat på pause");
+  assert.equal(detail(J(1, { status: "paused", steps: 3 }), NOW), "3 trin gjort · fortsætter, hvor den slap");
+  assert.equal(detail(J(1, { status: "paused" }), NOW), "Fortsætter, hvor den slap");
 });

@@ -15,6 +15,19 @@ from app.orchestration import states as S
 from app.orchestration.qa import Verdict
 
 
+# Pause: et mærke i job.guidance (som ikke er en del af JobRecord, så en kørende proces aldrig overskriver det)
+# sammen med cancel_requested. Ingen databasemigration nødvendig.
+PAUSE_MARK = "pause"
+
+
+def is_pause(guidance) -> bool:
+    """Er der bedt om pause (og ikke fortsat siden)? Seneste ønske gælder. Ren funktion."""
+    for g in reversed(list(guidance or [])):
+        if isinstance(g, dict) and g.get(PAUSE_MARK) in (True, False):
+            return g[PAUSE_MARK] is True
+    return False
+
+
 class JobCancelled(Exception):
     pass
 
@@ -84,8 +97,17 @@ Reviewer = Callable[[str, str, list[dict]], Awaitable[Verdict]]
 
 class JobEngine:
     def __init__(self, runner: AgentRunner, reviewer: Reviewer | None,
-                 persist: Callable[[JobRecord], Awaitable[None]], cancel_requested: Callable[[], Awaitable[bool]]):
+                 persist: Callable[[JobRecord], Awaitable[None]], cancel_requested: Callable[[], Awaitable[bool]],
+                 pause_requested: Callable[[], Awaitable[bool]] | None = None):
         self.runner, self.reviewer, self.persist, self.cancel_requested = runner, reviewer, persist, cancel_requested
+        self.pause_requested = pause_requested
+
+    async def _stop(self, rec: JobRecord, note: str) -> None:
+        """Stop efter brugerens ønske: pause (arbejdet bevares og kan fortsættes) eller annullering."""
+        if self.pause_requested and await self.pause_requested():
+            await self._to(rec, S.PAUSED, "sat på pause af brugeren")
+        else:
+            await self._to(rec, S.CANCELLED, note)
 
     async def _to(self, rec: JobRecord, dst: str, note: str = "") -> None:
         S.check_transition(rec.status, dst)
@@ -100,7 +122,7 @@ class JobEngine:
         if rec.status != S.QUEUED:
             raise S.InvalidTransition(f"Kun ventende opgaver kan startes (status: {rec.status})")
         if await self.cancel_requested():
-            await self._to(rec, S.CANCELLED, "annulleret før start")
+            await self._stop(rec, "annulleret før start")
             return rec
         rec.started_at = rec.started_at or now()
         rec.finished_at = None
@@ -127,7 +149,7 @@ class JobEngine:
             try:
                 out = await asyncio.wait_for(self.runner(rec, feedback, should_stop, on_step), timeout=rec.timeout_s)
             except JobCancelled:
-                await self._to(rec, S.CANCELLED, "annulleret af brugeren")
+                await self._stop(rec, "annulleret af brugeren")
                 return rec
             except LoopDetected as e:            # et nyt forsøg ville gentage løkken – stop ærligt
                 rec.error = str(e)
@@ -159,7 +181,7 @@ class JobEngine:
 
             await self._to(rec, S.REVIEWING)
             if await self.cancel_requested():
-                await self._to(rec, S.CANCELLED, "annulleret under gennemgang")
+                await self._stop(rec, "annulleret under gennemgang")
                 return rec
             try:
                 verdict = await asyncio.wait_for(self.reviewer(rec.goal, rec.result, rec.steps), timeout=rec.timeout_s)

@@ -38,6 +38,8 @@ MAIL = J(12, "Kundeservice", "Skriv et udkast til en introduktionsmail", "waitin
 KØ = J(13, "Bogholder", "Afstem bilag for november", "queued")
 GAMMEL = J(7, "IT", "Tjek hjemmesidens hastighed", "failed", finished_at="2026-12-11T11:50:00+00:00", error="Modellen svarede ikke")
 S1 = snap("v1", [BOSS, SALG, MAIL, KØ], [GAMMEL])
+S1P = {**snap("v1p", [BOSS, SALG, MAIL, {**KØ, "status": "paused"}], [GAMMEL]), "day": S1["day"]}
+S1B = {**snap("v1b", [BOSS, SALG, MAIL, KØ], [GAMMEL]), "day": S1["day"]}
 S2 = snap("v2", [BOSS, {**SALG, "status": "reviewing", "steps": 4}, MAIL], [{**KØ, "status": "cancelled", "finished_at": "2026-12-11T12:05:00+00:00"}, GAMMEL])
 
 
@@ -57,7 +59,7 @@ async def run(p, name, viewport, old=False):
     page = await ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    st = {"snap": S1, "asked": [], "cancel": [], "retry": []}
+    st = {"snap": S1, "asked": [], "cancel": [], "retry": [], "paused": [], "continued": []}
 
     async def api(route):
         u = urlsplit(route.request.url)
@@ -71,6 +73,12 @@ async def run(p, name, viewport, old=False):
             st["asked"].append(v)
             body = {"unchanged": True, "version": v} if v == st["snap"]["version"] else st["snap"]
             return await route.fulfill(status=200, headers=h, body=json.dumps(body))
+        if u.path.endswith("/pause"):
+            st["paused"].append(int(u.path.split("/")[3])); st["snap"] = S1P
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"id": 13, "status": "paused"}))
+        if u.path.endswith("/continue"):
+            st["continued"].append(int(u.path.split("/")[3])); st["snap"] = S1B
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"id": 13, "status": "queued"}))
         if u.path.endswith("/cancel"):
             st["cancel"].append(int(u.path.split("/")[3])); st["snap"] = S2
             return await route.fulfill(status=200, headers=h, body="{}")
@@ -122,6 +130,14 @@ async def run(p, name, viewport, old=False):
         assert all(v == "v1" for v in st["asked"][n:]), st["asked"]         # med den version, den har
         assert await page.get_attribute(".lv-row[data-job='10']", "data-mark") == "samme"
         assert "Opdateret for" in await page.inner_text("#lvFoot")
+        # Pause → rækken viser pausen og Fortsæt; Fortsæt → i kø igen
+        await page.click("[data-pause='13']")
+        await page.wait_for_selector("[data-cont='13']", timeout=15000)
+        assert st["paused"] == [13] and "Sat på pause" in await page.inner_text(".lv-row[data-job='13']")
+        assert await page.locator("[data-pause='13']").count() == 0
+        await page.click("[data-cont='13']")
+        await page.wait_for_selector("[data-pause='13']", timeout=15000)
+        assert st["continued"] == [13] and "Venter på tur" in await page.inner_text(".lv-row[data-job='13']")
         # Stop → kaldet går til serveren, og det nye billede dukker op
         await page.click("[data-stop='13']")
         await page.wait_for_function("!document.querySelector(`#lvActive .lv-row[data-job='13']`)", timeout=15000)

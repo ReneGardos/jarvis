@@ -32,14 +32,19 @@ Siden **Live** (menuen → Agenter og Jarvis → Live, eller `#live`) viser, hva
 - **Forbrug (v209):** tokens pr. åben opgave, og modelkald og tokens pr. model det seneste døgn (agenter og baggrundsopgaver på
   serveren; chatten går uden om serveren og tæller ikke med). Hvor mange kald der er tilbage hos udbyderen, vises ikke – det oplyser
   udbyderne ikke på en måde, serveren kan stole på.
-- **Styring:** Stop på åbne opgaver, Prøv igen på fejlede. Godkendelser, omfordeling og nye instrukser sker stadig under Agenter.
+- **Styring:** Stop på åbne opgaver, Prøv igen på fejlede, og **Pause / Fortsæt** (v212). Godkendelser, omfordeling og nye
+  instrukser sker stadig under Agenter.
+- **Pause (v212):** en opgave i kø eller en plan sættes på pause med det samme; en opgave, der arbejder, pauser efter det aktuelle trin.
+  Det, der er gjort, bevares, og Fortsæt går videre derfra (med et frisk sæt forsøg). En plan på pause starter ingen nye trin – heller
+  ikke fra hjerteslaget – men trin, der allerede arbejder, gør deres trin færdigt. Ny tilstand `paused` (`PAUSABLE` i `states.py`);
+  `POST /api/jobs/{id}/pause` og `/continue`. Pause-ønsket gemmes som et mærke i `job.guidance`, så der kræves ingen databasemigration.
 - **Data:** kun brugerens egne opgaver fra opgave-motoren. Ingen opdigtede tal.
 
 Filer: `backend/app/orchestration/live.py`, ruten i `backend/app/api/routes/jobs.py`, `lite/live.js`, `lite/live-ui.js`.
 Tests: `backend/tests/test_live.py` (7), API-test i `test_jobs_api.py` (privat pr. bruger, "uændret"), `lite/tests/live.test.js` (8),
 browsertesten `lite/tests/live_ui.py` (telefon, computer, ældre server).
 
-Ikke med endnu: resterende kvote hos udbyderne, pause/genoptag af en kørende opgave, og agent-til-agent-beskeder.
+Ikke med endnu: resterende kvote hos udbyderne og agent-til-agent-beskeder.
 
 ## Én indgang: fordeleren og manageren (app v210)
 

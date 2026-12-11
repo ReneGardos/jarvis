@@ -28,13 +28,25 @@ export function renderPlanCard(m) {
     ${s?.error ? `<div class="warnbox plan-err">${esc(s.error)}</div>` : ""}
     ${m.offline ? `<div class="muted plan-note">Kan ikke nå serveren lige nu – planen kører videre dér, og kortet opdateres, når forbindelsen er tilbage.</div>` : ""}
     <div class="plan-foot"><span class="muted">${esc(progress(s))}${done ? "" : `${progress(s) ? " · " : ""}Kører videre, også hvis du lukker appen`}</span>
-      <span class="plan-acts">${done ? "" : `<button class="btn ghost sm" type="button" data-plan-stop="${m.jobId}">Stop</button>`}
+      <span class="plan-acts">${s?.status === "paused" ? `<button class="btn sm" type="button" data-plan-cont="${m.jobId}">Fortsæt</button>`
+        : !done && ["queued", "waiting_steps"].includes(s?.status) ? `<button class="btn ghost sm" type="button" data-plan-pause="${m.jobId}">Pause</button>` : ""}
+        ${done ? "" : `<button class="btn ghost sm" type="button" data-plan-stop="${m.jobId}">Stop</button>`}
         <button class="btn ghost sm" type="button" data-plan-live>Følg på Live</button></span></div>`;
   el.querySelector("[data-plan-stop]")?.addEventListener("click", async (e) => {
     e.currentTarget.disabled = true;
     try { await jobs.cancel(m.jobId); toast("Stopper planen"); } catch (err) { toast(err.message || "Kunne ikke stoppe planen"); e.currentTarget.disabled = false; }
   });
   el.querySelector("[data-plan-live]")?.addEventListener("click", () => navigate("live"));
+  el.querySelector("[data-plan-pause]")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try { m.snap = snapshot(await jobs.pause(m.jobId)); save("conversations"); repaint(m); toast("Planen er sat på pause"); }
+    catch (err) { toast(err.message || "Kunne ikke sætte planen på pause"); e.currentTarget.disabled = false; }
+  });
+  el.querySelector("[data-plan-cont]")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try { m.snap = snapshot(await jobs.cont(m.jobId)); save("conversations"); repaint(m); if (m._conv) drive(m, m._conv, m._onChange); }
+    catch (err) { toast(err.message || "Kunne ikke fortsætte planen"); e.currentTarget.disabled = false; }
+  });
   if (s?.steps?.some((x) => x.status === "waiting")) {
     const w = document.createElement("div");
     w.className = "row plan-approve";
@@ -52,6 +64,8 @@ function repaint(m) {
 
 /** Skub planen, til den er afsluttet, eller siden forlades / man logger ud. */
 async function drive(m, conv, onChange) {
+  Object.defineProperty(m, "_conv", { value: conv, enumerable: false, configurable: true, writable: true });   // gemmes ikke
+  Object.defineProperty(m, "_onChange", { value: onChange, enumerable: false, configurable: true, writable: true });
   if (drivers.has(m.jobId)) return;
   drivers.add(m.jobId);
   let failures = 0;
@@ -77,6 +91,7 @@ async function drive(m, conv, onChange) {
         break;
       }
       save("conversations", { local: true });
+      if (res.job.status === "paused") break;                  // på pause: intet at skubbe, før brugeren trykker Fortsæt
       const w = nextWait({ ran: res.ran });
       if (w) await sleep(w);
     }
@@ -99,5 +114,10 @@ export async function startServerPlan(text, conv, { onChange = () => {}, note = 
 /** Følg de planer i samtalen, der ikke er afsluttet (kaldes, når chatten tegnes). */
 export function resumePlans(conv, onChange) {
   if (!isConnected()) return;
-  for (const m of conv?.messages || []) if (m.role === "plan" && !m.snap?.terminal) drive(m, conv, onChange);
+  for (const m of conv?.messages || []) {
+    if (m.role !== "plan" || m.snap?.terminal) continue;
+    if (m.snap?.status === "paused") { Object.defineProperty(m, "_conv", { value: conv, enumerable: false, configurable: true, writable: true });
+      Object.defineProperty(m, "_onChange", { value: onChange, enumerable: false, configurable: true, writable: true }); continue; }
+    drive(m, conv, onChange);
+  }
 }

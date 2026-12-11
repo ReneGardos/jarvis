@@ -5,7 +5,7 @@ export const AGENT_NAME = { research: "Research", business: "Forretning", financ
 export const STEP_ICON = { pending: "○", running: "◌", waiting: "!", done: "✓", failed: "✕", skipped: "–" };
 export const STEP_TEXT = { pending: "Venter", running: "Arbejder", waiting: "Venter på dit ja", done: "Færdig", failed: "Fejlede", skipped: "Sprunget over" };
 const JOB = { queued: ["Starter", "acc"], running: ["Planlægger", "acc"], waiting_steps: ["Kører", "acc"], succeeded: ["Færdig", "ok"],
-  failed: ["Fejlede", "bad"], cancelled: ["Stoppet", ""], timed_out: ["Fejlede", "bad"], review_failed: ["Fejlede", "bad"], gone: ["Findes ikke længere", ""] };
+  paused: ["Sat på pause", ""], failed: ["Fejlede", "bad"], cancelled: ["Stoppet", ""], timed_out: ["Fejlede", "bad"], review_failed: ["Fejlede", "bad"], gone: ["Findes ikke længere", ""] };
 
 /** Det, kortet skal bruge (lille, så samtalen ikke bliver tung at synkronisere). */
 export function snapshot(job) {

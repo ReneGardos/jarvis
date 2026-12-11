@@ -185,6 +185,18 @@ async def advance(user_id: int, job_id: int) -> Job:
         return job
 
 
+async def pause(user_id: int, job_id: int) -> Job:
+    """Sæt planen på pause: ingen nye trin startes. Trin, der allerede arbejder, gør deres trin færdigt."""
+    async with user_session(SessionLocal, user_id) as db:
+        job = await db.scalar(select(Job).where(Job.id == job_id).with_for_update())
+        if job is None:
+            raise LookupError("Opgaven findes ikke")
+        if job.status in (S.QUEUED, S.WAITING_STEPS):
+            _log(job, S.PAUSED, "sat på pause af brugeren")
+            await db.commit()
+        return job
+
+
 async def claim_child(user_id: int, parent_id: int) -> int | None:
     """Gør krav på ét trin i kø, så kun én proces kører det. → job-id eller None."""
     async with user_session(SessionLocal, user_id) as db:

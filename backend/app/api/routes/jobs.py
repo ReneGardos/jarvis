@@ -251,6 +251,58 @@ async def run_queued(jid: int, user: User = Depends(current_user), db: AsyncSess
     return service.job_dict(await service.run_job(user.id, j.id))
 
 
+@router.post("/jobs/{jid}/pause")
+async def pause_job(jid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Sæt en opgave på pause. I kø eller en plan → med det samme. Arbejder den → efter det aktuelle trin."""
+    from datetime import datetime, timezone
+    j = await _get(db, jid)
+    if j.status not in S.PAUSABLE:
+        raise HTTPException(409, "Kun opgaver i gang eller i kø kan sættes på pause")
+    j.guidance = [*(j.guidance or []), {"at": datetime.now(timezone.utc).isoformat(), service.PAUSE_MARK: True}]
+    if j.agent == "plan" and j.status not in (S.QUEUED, S.WAITING_STEPS):
+        raise HTTPException(409, "Planen planlægger eller samler svaret lige nu – prøv igen om et øjeblik")
+    if j.agent == "plan":
+        await db.commit()
+        from app.orchestration import plans
+        return service.job_dict(await plans.pause(user.id, jid))
+    if j.status == S.QUEUED:                             # ingen proces arbejder på den
+        rec = service.to_record(j)
+        S.check_transition(rec.status, S.PAUSED)
+        rec.log.append({"from": rec.status, "to": S.PAUSED, "note": "sat på pause af brugeren"})
+        rec.status = S.PAUSED
+        service.apply(rec, j)
+    else:
+        j.cancel_requested = True                         # den kørende proces ser flaget før næste trin og pauser
+    await db.commit()
+    return service.job_dict(j)
+
+
+@router.post("/jobs/{jid}/continue")
+async def continue_job(jid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Fortsæt en opgave, der er sat på pause. Det, der allerede er gjort, bevares."""
+    from datetime import datetime, timezone
+    j = await _get(db, jid)
+    if j.status != S.PAUSED:
+        raise HTTPException(409, "Opgaven er ikke sat på pause")
+    await _check_agent(db, j.agent)
+    rec = service.to_record(j)
+    S.check_transition(rec.status, S.QUEUED)
+    rec.log.append({"from": rec.status, "to": S.QUEUED, "note": "fortsat af brugeren"})
+    rec.status, rec.attempts, rec.finished_at = S.QUEUED, 0, None
+    service.apply(rec, j)
+    j.cancel_requested = False
+    j.guidance = [*(j.guidance or []), {"at": datetime.now(timezone.utc).isoformat(), service.PAUSE_MARK: False}]
+    await db.commit()
+    if j.agent == "plan":                                 # planen fortsætter, hvor den slap (dens trin er bevaret)
+        return service.job_dict(await plans_resume(user.id, jid))
+    return service.job_dict(await service.run_job(user.id, j.id))
+
+
+async def plans_resume(user_id: int, jid: int):
+    from app.orchestration import plans
+    return await plans.advance(user_id, jid)
+
+
 @router.post("/jobs/{jid}/resume")
 async def resume_after_approval(jid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     """Fortsætter et job, når alle de handlinger det ventede på, er godkendt eller afvist."""

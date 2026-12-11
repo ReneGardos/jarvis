@@ -149,6 +149,8 @@ export const jobs = {
   retry: (id) => api(`/api/jobs/${id}/retry`, { method: "POST" }),
   run: (id) => api(`/api/jobs/${id}/run`, { method: "POST", timeoutMs: 290000 }),   // en opgave må tage op til ca. 4 min
   resume: (id) => api(`/api/jobs/${id}/resume`, { method: "POST" }),
+  pause: (id) => api(`/api/jobs/${id}/pause`, { method: "POST" }),
+  cont: (id) => api(`/api/jobs/${id}/continue`, { method: "POST", timeoutMs: 290000 }),   // fortsæt efter pause
   assign: (id, customAgentId) => api(`/api/jobs/${id}/assign`, { method: "POST", body: { custom_agent_id: customAgentId } }),
   forAgent: (customAgentId) => api(`/api/jobs?custom_agent_id=${customAgentId}`),
 };
@@ -295,7 +297,7 @@ export const KEY_PROVIDERS = [
 
 export const JOB_STATUS = {
   queued: ["I kø", ""], running: ["Arbejder", "acc"], retrying: ["Prøver igen", "warn"], reviewing: ["Kvalitetstjek", "acc"],
-  waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "acc"], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],
+  waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "acc"], paused: ["Sat på pause", ""], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],
   failed: ["Fejlede", "bad"], timed_out: ["Tiden løb ud", "bad"], cancelled: ["Annulleret", ""],
 };
 export const ROLE_LABEL = { super_admin: "ejer", org_admin: "administrator", user: "bruger", restricted: "begrænset" };
