@@ -9,6 +9,7 @@ from app.api.deps import current_user
 from app.db.models import Memory, User
 from app.db.session import get_db
 from app.memory.scoring import KINDS
+from app.memory import scoring
 from app.memory.service import memory_service
 from app.services.audit import audit
 
@@ -31,13 +32,14 @@ class MemoryPatch(BaseModel):
     tier: str | None = None
     pinned: bool | None = None
     tags: list[str] | None = None
+    confirm: bool | None = None          # "Passer": antagelsen er bekræftet
 
 
 def _out(m: Memory) -> dict:
     return {"id": m.id, "kind": m.kind, "content": m.content, "tier": m.tier, "importance": m.importance,
             "access_count": m.access_count, "pinned": m.pinned, "tags": m.tags, "created_at": m.created_at,
             "updated_at": m.updated_at, "expires_at": m.expires_at, "source_conversation_id": m.source_conversation_id,
-            "status": m.status, "source": m.source, "deduplicated": bool(getattr(m, "deduplicated", False))}
+            "status": m.status, "source": m.source, "assumption": scoring.is_assumption(m.tags), "deduplicated": bool(getattr(m, "deduplicated", False))}
 
 
 @router.get("")
@@ -102,6 +104,7 @@ async def approve(mid: int, db: AsyncSession = Depends(get_db)):
     if not m:
         raise HTTPException(404, "Mindet findes ikke")
     m.status = "active"
+    m.tags = scoring.confirm_tags(m.tags)          # godkendt af brugeren = bekræftet
     await db.commit()
     await db.refresh(m)
     await audit(db, "user", "memory.approve", str(mid))

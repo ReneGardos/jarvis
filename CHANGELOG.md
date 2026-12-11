@@ -2,6 +2,7 @@
 
 ## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v215) – 11. december 2026
 
+- Agenternes hukommelse på serveren skelner nu mellem det, du har sagt, og det, Jarvis har sluttet sig til – og bruger aldrig udløbne minder.
 - System-siden: om alle dele af Jarvis virker (app, server, database, hjerteslag, agenter, computere, AI) – `GET /api/system/health`.
 - **Chatten hænger ikke længere på én udbyder.** Serveren vælger selv mellem flere gratis AI-udbydere (Groq, Google Gemini, Mistral, OpenRouters gratis-modeller og din egen server) og skifter stille, når én har nået sit loft eller fejler. Hele samtalen følger med ved skiftet. Hver udbyder virker, så snart dens gratis nøgle ligger på serveren.
 - **Svar, der dør undervejs:** dør et svar, før der er kommet tekst, fortsætter Jarvis hos næste model uden at du mærker det. Dør det efter, får du det halve svar og en Prøv igen-knap – det bliver aldrig vist som færdigt. En udbyder, der ikke svarer, opgives efter 20 sekunder.

@@ -57,10 +57,32 @@ Eksisterende relaterede minder (opdatér i stedet for at duplikere – angiv "re
 
 Svar med JSON: {{"memories": [{{"kind": "preference|fact|project|decision|plan|person|task",
 "content": "kort selvstændig sætning på dansk", "importance": 0.0-1.0, "replaces": null eller id,
-"tags": ["..."]}}]}}. Returnér {{"memories": []}} hvis intet er værd at huske.
+"said": true hvis brugeren selv sagde det, false hvis du slutter det, "tags": ["..."]}}]}}. Gæt aldrig noget som sagt. Returnér {{"memories": []}} hvis intet er værd at huske.
 
 Samtale:
 {dialogue}"""
+
+
+ASSUMED = "antagelse"          # tag på minder, Jarvis har sluttet sig til (ikke sagt af brugeren) – ingen ny kolonne
+
+
+def is_assumption(tags) -> bool:
+    return ASSUMED in (tags or [])
+
+
+def confirm_tags(tags) -> list:
+    """Brugeren har bekræftet eller rettet mindet: det er ikke længere en antagelse."""
+    return [t for t in (tags or []) if t != ASSUMED]
+
+
+def is_expired(expires_at, pinned: bool, now) -> bool:
+    return bool(expires_at and not pinned and expires_at <= now)
+
+
+def context_line(kind: str, mid: int, content: str, source: str, tags) -> str:
+    """En linje i systemteksten. Antagelser og ting lært automatisk mærkes, så modellen vægter dem rigtigt."""
+    mark = " (antagelse – ikke bekræftet)" if is_assumption(tags) else (" (lært i en samtale)" if source == "auto" else "")
+    return f"- [{kind}#{mid}] {content}{mark}"
 
 
 def parse_extraction(raw: str) -> list[dict]:
@@ -87,5 +109,6 @@ def parse_extraction(raw: str) -> list[dict]:
         rep = item.get("replaces")
         out.append({"kind": kind, "content": content, "importance": max(0.0, min(1.0, imp)),
                     "replaces": int(rep) if isinstance(rep, (int, str)) and str(rep).isdigit() else None,
-                    "tags": [str(t)[:40] for t in item.get("tags", []) if t][:5]})
+                    "said": item.get("said") is not False,
+                    "tags": [str(t)[:40] for t in item.get("tags", []) if t and str(t) != ASSUMED][:5]})
     return out

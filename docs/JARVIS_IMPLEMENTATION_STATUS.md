@@ -84,8 +84,14 @@ Minder har nu type (om dig, firma, projekt, præference, midlertidig), sikkerhed
 eller det er sluttet – og kan aldrig selv markere noget som bekræftet. Antagelser mærkes i systemteksten ("antagelse – ikke
 bekræftet") og vægtes lavere; midlertidige minder udløber efter 7 dage og bruges ikke derefter (fastgjorte bliver). I listen kan en
 antagelse bekræftes med "Passer", og en rettelse gør den bekræftet. Ældre minder får fornuftige standardværdier. Filer:
-`lite/memkind.js`, `core.js`, `app.js`. Bevis: `memkind.test.js` (5), `settings_ui.py`. Serverens hukommelse (tabellen `memories`)
-har allerede `kind`, `source`, `status` og `expires_at`; at bruge dem på samme måde dér er ikke gjort i denne omgang.
+`lite/memkind.js`, `core.js`, `app.js`. Bevis: `memkind.test.js` (5), `settings_ui.py`.
+
+**Serveren (agenterne) gør nu det samme:** udtrækket skal sige, om brugeren selv sagde det (`said`). Det, modellen slutter sig til,
+gemmes med mærket `antagelse` (i den eksisterende `tags`-kolonne – ingen migration), vejer 30 % mindre, mærkes "(antagelse – ikke
+bekræftet)" i agenternes systemtekst og må aldrig erstatte noget, brugeren selv har sagt. Ting lært automatisk mærkes "(lært i en
+samtale)". Godkendelse, rettelse eller `PATCH {"confirm": true}` fjerner mærket; API'et viser `assumption`. Udløbne minder bruges
+ikke længere, heller ikke i tiden før den daglige oprydning. Filer: `backend/app/memory/scoring.py`, `service.py`,
+`routes/memory.py`. Bevis: `test_memory_certainty.py` (3), `test_memory_api.py` (nyt Postgres-scenarie, CI).
 
 ## Fase 39 – System-siden: færdig og testet
 
