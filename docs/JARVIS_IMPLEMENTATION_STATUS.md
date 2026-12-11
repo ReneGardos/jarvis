@@ -155,6 +155,17 @@ trin lykkedes). Indvendingerne (højst 5) sendes med til det samlede svar, som s
 `review.challenge`. Fejler gennemgangen, skrives svaret alligevel. Koster ét ekstra modelkald pr. plan (gratis modeller).
 Filer: `backend/app/orchestration/plan.py`, `plans.py`. Bevis: `test_plan.py` (+1), `test_plans_api.py` (indvendingen når frem).
 
+## Fase 17 – webhooks udefra
+
+En rutine kan nu startes udefra: knappen **Webhook** på en rutine laver en hemmelig adresse
+(`POST /api/hooks/{rutine}/{hemmelighed}`), som vises én gang – serveren gemmer kun en hash af den (i rutinens eksisterende
+`config`; ingen migration), og appen ser den aldrig igen. Det, der sendes med (JSON eller tekst, højst 8.000 tegn), gives til
+rutinen som ubetroede data – aldrig som instruktioner. Ny frekvens "Kun når den kaldes udefra" (rutinen planlægges ikke efter tid).
+Forkert hemmelighed og slåede-fra rutiner svarer 404; begrænset til 30 kald/min. pr. afsender og 20/min. pr. rutine. "Ny webhook"
+gør den gamle adresse ugyldig; "Slå webhook fra" lukker den. Filer: `backend/app/services/webhooks.py`, `routes/hooks.py`,
+`routes/system.py`, `services/automation.py`, `lite/routines-ui.js`, `cron.js`, `account.js`. Bevis: `test_webhooks.py` (2),
+`test_webhooks_api.py` (Postgres, CI), `lite/tests/cron.test.js` (2); prøvet i browser på telefon og computer.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -182,7 +193,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v220. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v221. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

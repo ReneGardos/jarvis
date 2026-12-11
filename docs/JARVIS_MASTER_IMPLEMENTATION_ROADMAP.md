@@ -24,7 +24,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 14 | Selvforbedring | 🟡 / 🔒 | Gren → PR → preview → godkendelse findes; ikke prøvet mod rigtig GitHub. Oversigt over åbne forslag på siden Forbedringer |
 | 15 | Phone Harness | 🟡 / 🔒 | Forbindelse via MCP er lagt ind; ikke bekræftet. Egen iPhone/Android via Mac/adb mangler |
 | 16 | Enheder | ✅ / 🟡 | Parring, hjemmebase, godkendelser findes under `/api/devices`. Specifikationens `/api/network/*`-navne er ikke indført (ville være en dublet) |
-| 17 | Automatik | ✅ | Tidsstyring og rutiner. Mangler: webhooks udefra, betingede forløb i en editor |
+| 17 | Automatik | ✅ | Tidsstyring, rutiner og webhooks udefra (Zapier, Make, n8n, Shopify …). Mangler: betingede forløb i en editor |
 | 18 | Research | ✅ | Kilder, kildekontrol, vidensgraf |
 | 19 | Dokumenter | ✅ | OCR sker via billed-AI (højst 4 sider pr. fil) |
 | 20 | Stemme | ✅ | Vækkeord og afbrydelse findes; tale-til-tekst bruger Groq |

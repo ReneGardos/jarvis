@@ -37,7 +37,12 @@ def _skip(run, a, out: str) -> None:
     run.finished_at = a.last_run_at
 
 
+WEBHOOK_ONLY = "webhook"      # cron-værdi for en rutine, der kun startes udefra (webhook) – aldrig efter tid
+
+
 def validate_cron(expr: str) -> None:
+    if expr == WEBHOOK_ONLY:
+        return
     CronTrigger.from_crontab(expr, timezone=TZ)  # kaster ValueError ved ugyldigt udtryk
 
 
@@ -81,8 +86,9 @@ async def active_user_ids() -> list[int]:
         return list((await s.scalars(select(User.id).where(User.status == "active"))).all())
 
 
-async def run_automation(automation_id: int) -> None:
-    """Kører én automation – altid som den bruger der ejer den, så den kun ser og skriver brugerens egne data."""
+async def run_automation(automation_id: int, payload=None) -> None:
+    """Kører én automation – altid som den bruger der ejer den, så den kun ser og skriver brugerens egne data.
+    payload: data fra en webhook udefra – gives videre som UBETROEDE data, aldrig som instruktioner."""
     from app.services.notify import notify
     owner = await _owner_of(automation_id)
     if owner is None:
@@ -96,10 +102,16 @@ async def run_automation(automation_id: int) -> None:
         await db.commit()
         try:
             cfg = a.config or {}
+            from app.services.webhooks import payload_text
+            incoming = payload_text(payload)
+            extra = ""
+            if incoming:
+                from app.core.injection import wrap_untrusted
+                extra = "\n\n" + wrap_untrusted(incoming, "en webhook udefra")[0]
             if a.kind == "daily_report":
                 out = await build_daily_report(db)
             elif a.kind == "notify":
-                out = cfg.get("message", a.name)
+                out = cfg.get("message", a.name) + (f"\n\nData: {incoming[:1500]}" if incoming else "")
             elif a.kind == "url_check":
                 from app.tools.web import fetch
                 page = await fetch(cfg["url"])
@@ -125,7 +137,7 @@ async def run_automation(automation_id: int) -> None:
                 if not agent:
                     raise ValueError("Rutinen mangler en agent")
                 lim = await jobs.limits_for(db, agent)
-                job = Job(goal=str(cfg.get("goal") or a.name)[:8000], agent=agent, timeout_s=lim.timeout_s,
+                job = Job(goal=str(cfg.get("goal") or a.name)[:6000] + extra, agent=agent, timeout_s=lim.timeout_s,
                           max_attempts=lim.max_attempts, qa=lim.qa, steps=[], log=[], pending_approvals=[],
                           custom_agent_id=cfg.get("custom_agent_id"), guidance=[], guidance_applied=0)
                 db.add(job)
@@ -159,7 +171,7 @@ async def run_automation(automation_id: int) -> None:
                 db.add(conv)
                 await db.commit()
                 parts = []
-                async for ev in chat(db, conv, cfg["prompt"], agent=cfg.get("agent")):
+                async for ev in chat(db, conv, cfg["prompt"] + extra, agent=cfg.get("agent")):
                     if ev.type == "token":
                         parts.append(ev.data["text"])
                 out = "".join(parts)
@@ -180,7 +192,7 @@ def schedule(a: Automation) -> None:
     job_id = f"automation-{a.id}"
     if scheduler.get_job(job_id):
         scheduler.remove_job(job_id)
-    if a.enabled:
+    if a.enabled and a.cron != WEBHOOK_ONLY:
         scheduler.add_job(run_automation, CronTrigger.from_crontab(a.cron, timezone=TZ), args=[a.id], id=job_id,
                           misfire_grace_time=600, coalesce=True, max_instances=1)
 

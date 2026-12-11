@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -386,7 +386,8 @@ class AutomationIn(BaseModel):
 
 def _auto(a: Automation) -> dict:
     job = auto.scheduler.get_job(f"automation-{a.id}") if auto.scheduler.running else None
-    return {"id": a.id, "name": a.name, "kind": a.kind, "cron": a.cron, "config": a.config, "enabled": a.enabled,
+    from app.services.webhooks import public_config
+    return {"id": a.id, "name": a.name, "kind": a.kind, "cron": a.cron, "config": public_config(a.config), "enabled": a.enabled,
             "last_run_at": a.last_run_at, "last_status": a.last_status, "last_output": a.last_output,
             "next_run_at": job.next_run_time if job else None}
 
@@ -404,7 +405,8 @@ async def create_automation(body: AutomationIn, db: AsyncSession = Depends(get_d
         auto.validate_cron(body.cron)
     except ValueError as e:
         raise HTTPException(400, f"Ugyldigt cron-udtryk: {e}")
-    a = Automation(**body.model_dump())
+    from app.services.webhooks import disable
+    a = Automation(**{**body.model_dump(), "config": disable(body.config)})      # hash'en kan kun sættes af serveren
     db.add(a)
     await db.commit()
     auto.schedule(a)
@@ -421,10 +423,38 @@ async def update_automation(aid: int, body: AutomationIn, db: AsyncSession = Dep
         auto.validate_cron(body.cron)
     except ValueError as e:
         raise HTTPException(400, f"Ugyldigt cron-udtryk: {e}")
+    from app.services.webhooks import disable
     for k, v in body.model_dump().items():
+        if k == "config":                                # behold webhook'en – appen ser og sender den aldrig
+            v = {**disable(v), **({"webhook": a.config["webhook"]} if (a.config or {}).get("webhook") else {})}
         setattr(a, k, v)
     await db.commit()
     auto.schedule(a)
+    return _auto(a)
+
+
+@router.post("/automations/{aid}/webhook")
+async def make_webhook(aid: int, request: Request, db: AsyncSession = Depends(get_db)):
+    """Lav (eller forny) en hemmelig adresse, der starter rutinen udefra. Adressen vises kun denne ene gang."""
+    from app.services import webhooks
+    a = await db.get(Automation, aid)
+    if not a:
+        raise HTTPException(404)
+    a.config, secret = webhooks.enable(a.config)
+    await db.commit()
+    await audit(db, "user", "automation.webhook", a.name)
+    base = str(request.base_url).rstrip("/")
+    return {"url": f"{base}/api/hooks/{a.id}/{secret}", "automation": _auto(a)}
+
+
+@router.delete("/automations/{aid}/webhook")
+async def drop_webhook(aid: int, db: AsyncSession = Depends(get_db)):
+    from app.services import webhooks
+    a = await db.get(Automation, aid)
+    if not a:
+        raise HTTPException(404)
+    a.config = webhooks.disable(a.config)
+    await db.commit()
     return _auto(a)
 
 

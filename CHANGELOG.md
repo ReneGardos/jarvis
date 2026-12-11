@@ -2,6 +2,7 @@
 
 ## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v215) – 11. december 2026
 
+- Rutiner kan startes udefra med en hemmelig webhook-adresse (fx fra Zapier, Make, n8n eller en webshop).
 - Planer: en kritisk kollega gennemgår agenternes resultater for modsigelser og huller, før svaret skrives.
 - AI-modeller viser, hvor mange kald der er tilbage hos udbyderen (når udbyderen selv melder det, fx Groq).
 - Blandede planer: serveren klarer research og tekst, mens appen selv udfører trinnene i dine egne data (kunder, fakturaer, vagter).

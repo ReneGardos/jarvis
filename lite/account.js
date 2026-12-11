@@ -171,6 +171,8 @@ export const automations = {
   update: (id, a) => api(`/api/automations/${id}`, { method: "PUT", body: a }),
   remove: (id) => api(`/api/automations/${id}`, { method: "DELETE" }),
   run: (id) => api(`/api/automations/${id}/run`, { method: "POST", timeoutMs: 290000 }),
+  webhook: (id) => api(`/api/automations/${id}/webhook`, { method: "POST" }),
+  dropWebhook: (id) => api(`/api/automations/${id}/webhook`, { method: "DELETE" }),
 };
 export const devices = {
   list: () => api("/api/devices"),
