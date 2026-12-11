@@ -1,0 +1,61 @@
+# Agenter – rollekort
+
+*11. december 2026. Opgjort fra `backend/app/agents/definitions.py` (23 definitioner), `backend/app/orchestration/` og
+`backend/app/services/teamwork.py`. Ingen agenter er oprettet, slettet eller omdøbt i denne omgang – dette er kortlægningen.*
+
+## Sådan hænger det sammen i dag
+
+- **Definition:** hver agent er en `AgentDef` med navn, systemtekst, liste af tilladte værktøjer, foretrukken modelklasse og et loft
+  på antal trin (6–12).
+- **Model:** agenter vælger aldrig selv udbyder. De beder registret om en model i en klasse; registret går gennem pris-firewallen.
+- **Værktøjer:** en agent kan kun kalde de værktøjer, der står på dens liste. Handlinger med konsekvens går gennem politik-motoren
+  og kan kræve brugerens ja.
+- **Opgaver:** hver kørsel er et job i opgave-motoren (kø, genforsøg, tidsgrænse, annullering, QA-runde, genoptagelse efter genstart).
+- **Samarbejde:** `team_delegate` (giv en opgave videre), `team_ask` (spørg en kollega), `board_read`/`board_post` (fælles tavle).
+- **Værn:** delegering højst 3 led dybt (`MAX_DEPTH`), samme værktøjskald med samme argumenter højst 3 gange (`LOOP_LIMIT`),
+  loft på trin pr. agent, forbrug bogføres pr. job.
+
+11 agenter kan vælges direkte fra chatten. 12 hører til agent-firmaet (direktør, afdelinger, sekretær) og vises ikke i chattens
+fordeling, så de ikke koster tokens i hver besked.
+
+## De 24 roller i specifikationen → eksisterende agenter
+
+| # | Rolle | Dækkes af | Dækning |
+|---|---|---|---|
+| 1 | Main JARVIS Manager | Orkestratoren på serveren + `executive` (Direktør) i agent-firmaet + manageren i appen | Delvis – tre steder, ikke én kerne |
+| 2 | Personal Assistant | `personal`, `secretary` | Fuld |
+| 3 | Research | `research` | Fuld |
+| 4 | Software Developer | `developer` | Fuld (filer og kommandoer i sandkasse) |
+| 5 | Frontend Developer | `developer` | Ingen særskilt agent – samme værktøjer; forskellen ville kun være systemteksten |
+| 6 | Backend Developer | `developer` | Som ovenfor |
+| 7 | DevOps | `it` | Delvis – kan tjekke og dokumentere, men har ingen udgivelses-værktøjer |
+| 8 | Security | `it` | Delvis – ingen sikkerhedsscanning som værktøj (scanninger kører i CI) |
+| 9 | QA and Testing | `qa` | Fuld |
+| 10 | Business | `business`, `executive`, `operations` | Fuld |
+| 11 | Financial Analysis | `finance`, `bookkeeping`, `data` | Fuld – flytter aldrig penge |
+| 12 | Marketing | `marketing` | Fuld |
+| 13 | SEO | `marketing` (har `seo_audit`), `it` | Fuld |
+| 14 | Social Media | `marketing` | Delvis – laver indhold; kan ikke udgive (ingen platform-forbindelser) |
+| 15 | CAD and Engineering | Ingen på serveren. CAD ligger i appen (`lite/cad*.js`) med sin egen faste arbejdsgang | Mangler som server-agent |
+| 16 | Architecture and Construction | Som 15; byggesag og BR18-beregnere ligger i appen | Mangler som server-agent |
+| 17 | Image Generation | Ingen. Billeder laves via `api/image.js` fra appen | Mangler som server-agent |
+| 18 | Video Production | Ingen | Mangler (kun via betalt forbindelse) |
+| 19 | Browser Automation | `browser` | Fuld, hvor en browser er til rådighed (selvhostet eller skycomputer) |
+| 20 | Document Intelligence | `document` | Fuld |
+| 21 | Phone | `support` og `secretary` (SMS via Mac), Bland-opkald som værktøj, Phone Harness som forbindelse | Delvis |
+| 22 | Device Management | `computer` (Mac). Enheder i hjemmet styres fra appen via hjemmebasen, ikke af en agent | Delvis |
+| 23 | Memory | Ingen særskilt agent – hukommelse er værktøjer (`memory_search`, `memory_save`), som de fleste agenter har, plus udtræk i baggrunden | Dækket som funktion |
+| 24 | Creative | `assistant`, `marketing`, `document` | Delvis – ingen agent med kreativt fokus |
+
+Ud over de 24 findes: `planning`, `sales`, `support`, `hr`, `procurement`, `legal`.
+
+## Vurdering
+
+Specifikationen siger selv, at rollerne er ansvar og ikke 24 processer. De fleste er dækket. Tre ting mangler reelt:
+
+1. **Én manager.** Planlægning og fordeling sker tre steder (appens manager, serverens orkestrator, agent-firmaets direktør).
+   Det er den vigtigste samling at lave, og den hænger sammen med at flytte chatten til serveren.
+2. **CAD og billeder som værktøjer på serveren**, så en server-agent kan bestille en tegning eller et billede. I dag kan kun appen.
+3. **Gennemgang mellem agenter** ud over QA-runden: at én agent kan udfordre en andens konklusion, før svaret afleveres.
+
+Frontend/Backend som to ekstra agenter anbefales ikke: de ville have samme værktøjer som `developer` og kun koste et ekstra valg.

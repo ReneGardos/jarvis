@@ -38,7 +38,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 2. **Chat på serveren:** request-id, besked gemt før modelkald, idempotens, genoptagelse. Flytter chatten bag samme opgave-motor som agenterne.
 3. **Agenterne gennem gatewayen:** én udbyder-liste og ét helbred for chat og agenter.
 4. **Live agent-oversigt i realtid** (SSE fra opgave-motoren) med opgavegraf.
-5. **Rollekort:** de 24 specialistroller → eksisterende agenter (`JARVIS_AGENT_ARCHITECTURE.md`).
+5. ~~Rollekort~~ – lavet: `JARVIS_AGENT_ARCHITECTURE.md`.
 6. **Design:** fælles designsystem og gennemgang af hovedskærmene på telefon, iPad og computer.
 7. Derefter modul for modul efter tabellen ovenfor.
 
@@ -49,7 +49,7 @@ chat-pålidelighed, Phone Harness og lokal drift. De øvrige emner er dækket af
 
 | Ønsket | Findes i dag som |
 |---|---|
-| `JARVIS_AGENT_ARCHITECTURE.md`, `JARVIS_TASK_ENGINE.md` | `ARCHITECTURE.md` |
+| `JARVIS_TASK_ENGINE.md` | `ARCHITECTURE.md` (agenter og rollekort står nu i `JARVIS_AGENT_ARCHITECTURE.md`) |
 | `JARVIS_UNIVERSAL_DEVICE_MANAGER.md` | `ENHEDER.md` |
 | `JARVIS_SECURITY.md` | `SECURITY.md` |
 | `JARVIS_MEMORY.md` | `ARCHITECTURE.md`, `INTELLIGENCE.md` |
