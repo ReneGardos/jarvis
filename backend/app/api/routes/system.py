@@ -63,6 +63,23 @@ async def overview(db: AsyncSession = Depends(get_db)):
     }
 
 
+@router.get("/system/health")
+async def system_health(db: AsyncSession = Depends(get_db)):
+    """System-overblikket: database, hjerteslag, brugerens opgaver og computere – vurderet ud fra rigtige tal."""
+    from app.db.models import Device, Job
+    from app.main import VERSION
+    from app.services import syshealth as H
+    now = datetime.now(timezone.utc)
+    hb = await _get(db, "heartbeat")
+    jobs = (await db.execute(select(Job.status, Job.heartbeat_at, Job.finished_at).order_by(Job.id.desc()).limit(300))).all()
+    devs = (await db.execute(select(Device.status, Device.last_seen_at, Device.name))).all()
+    return {"version": VERSION, "time": now.isoformat(), "database": {"tone": "ok", "text": "Svarer"},
+            "heartbeat": H.heartbeat_status(hb, now),
+            "jobs": H.jobs_status([{"status": r[0], "heartbeat_at": r[1], "finished_at": r[2]} for r in jobs], now),
+            "devices": H.devices_status([{"status": r[0], "last_seen_at": r[1], "name": r[2]} for r in devs], now),
+            "cloud_spent_month_dkk": round(await registry.cloud_spent_this_month(db), 2)}
+
+
 # ---------------- Agenter ----------------
 @router.get("/agents")
 async def list_agents(db: AsyncSession = Depends(get_db)):

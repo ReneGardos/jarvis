@@ -19,7 +19,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 10 | Hukommelse | ✅ / 🟡 | Type, sikkerhed (bekræftet/sagt/antagelse), kilde og udløb i appen. Mangler: det samme for serverens hukommelse |
 | 11 | Udvikling og computer | 🟡 / 🔒 | Kræver at GitHub forbindes én gang, og en E2B-nøgle til skycomputeren |
 | 12 | Firma | ✅ | Tilbud, fakturakladder, kunder findes. Betalinger er bevidst udeladt |
-| 13 | CAD | ✅ / 🟡 | DXF, IFC4, glTF testet. Mangler: STEP/STL/OBJ-eksport, DWG (kræver konverter), tolkning af uploadede tegninger |
+| 13 | CAD | ✅ / 🟡 | DXF (2D og 3D), IFC4, glTF, OBJ, STL, SVG og PDF-tegningssæt findes. Mangler: STEP, DWG (kræver licenseret konverter), tolkning af uploadede tegninger |
 | 14 | Selvforbedring | 🟡 / 🔒 | Gren → PR → preview → godkendelse findes; ikke prøvet mod rigtig GitHub. Oversigt over forslag mangler |
 | 15 | Phone Harness | 🟡 / 🔒 | Forbindelse via MCP er lagt ind; ikke bekræftet. Egen iPhone/Android via Mac/adb mangler |
 | 16 | Enheder | ✅ / 🟡 | Parring, hjemmebase, godkendelser findes under `/api/devices`. Specifikationens `/api/network/*`-navne er ikke indført (ville være en dublet) |

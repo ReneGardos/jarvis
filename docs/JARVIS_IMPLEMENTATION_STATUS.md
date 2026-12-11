@@ -87,6 +87,17 @@ antagelse bekræftes med "Passer", og en rettelse gør den bekræftet. Ældre mi
 `lite/memkind.js`, `core.js`, `app.js`. Bevis: `memkind.test.js` (5), `settings_ui.py`. Serverens hukommelse (tabellen `memories`)
 har allerede `kind`, `source`, `status` og `expires_at`; at bruge dem på samme måde dér er ikke gjort i denne omgang.
 
+## Fase 39 – System-siden: færdig og testet
+
+Ny side **System** (Agenter og Jarvis → System, `#system`, eller kommandoen "system"): én række pr. del af Jarvis – appen
+(version, offline), serveren, databasen, baggrundskørslen (hjerteslaget), agenter og opgaver, computere, AI-modeller og egen
+AI-server – hver med Virker / Bør ses på / Virker ikke / Ikke i brug og en forklaring på, hvad man kan gøre. Hver del tjekkes
+for sig, så én del, der er nede, ikke skjuler resten. Hjerteslaget gemmer nu sit tidspunkt og hvilke dele der fejlede
+(indstillingen `heartbeat` i den eksisterende `settings`-tabel – ingen ny tabel). Nyt endepunkt `GET /api/system/health` (kræver
+login; brugerens egne opgaver og computere). Filer: `backend/app/services/syshealth.py`, `automation.py`, `routes/system.py`,
+`lite/system.js`, `lite/system-ui.js`. Bevis: `test_syshealth.py` (3), `test_syshealth_api.py` (Postgres, CI), `system.test.js` (5),
+`system_ui.py` (telefon + computer, inkl. fejlscenarie).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -114,7 +125,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v215. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v216. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

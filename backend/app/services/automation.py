@@ -354,6 +354,19 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                     await periodic_maintenance()
                 except Exception as e:  # noqa: BLE001
                     out["maintenance"] = f"fejl: {type(e).__name__}"
+            try:                                    # husk hjerteslaget, så System-siden kan se, om baggrunden kører
+                from app.db.models import Setting
+                from app.services.syshealth import tick_errors
+                row = await lock_db.get(Setting, "heartbeat")
+                val = {"at": datetime.now(timezone.utc).isoformat(), "errors": tick_errors(out)}
+                if row:
+                    row.value = val
+                else:
+                    lock_db.add(Setting(key="heartbeat", value=val))
+                await lock_db.commit()
+            except Exception as e:  # noqa: BLE001
+                await lock_db.rollback()
+                out["heartbeat_saved"] = f"fejl: {type(e).__name__}"
         finally:
             if lock_db.bind.dialect.name == "postgresql":
                 await lock_db.execute(text("SELECT pg_advisory_unlock(727102)"))
