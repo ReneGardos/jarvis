@@ -178,3 +178,24 @@ def test_harvest_facts_and_docs():
     f = D.harvest_facts(case)
     assert f["boligareal"] == 126 and f["grundareal"] == 812 and f["vaerelser"] == 5 and f["byggeaar"] == 1962 and f["etager"] == 1
     assert D.harvest_docs(case) == ["https://m.dk/sag/123/salgsopstilling.pdf"]
+
+
+def test_bbr_punkt_vaelger_det_rigtige_hus():
+    """Naboens hus har samme størrelse og husnummer-tag mangler: BBR's eget punkt for huset afgør det."""
+    from app.services import dossier as D
+    assert D.parse_wkt_point("POINT(512345.67 6234567.8)") == [512345.67, 6234567.8]
+    assert D.parse_wkt_point("POINT Z (1 2 3)") == [1.0, 2.0]
+    assert D.parse_wkt_point({"type": "Point", "coordinates": [3, 4]}) == [3.0, 4.0]
+    assert D.parse_wkt_point(None) is None and D.parse_wkt_point("POLYGON((0 0,1 0,1 1))") is None
+    assert D.parse_buildings([{"byg021BygningensAnvendelse": "120", "byg404Koordinat": "POINT(10 20)"}])[0]["punkt"] == [10.0, 20.0]
+    sq = lambda x0, y0, w, h: [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]]
+    nabo = {"ring": sq(0, 8, 12, 10), "areal": 120, "osm_type": "house"}               # adressepunktet ligger tættest på naboen
+    hus = {"ring": sq(-30, 8, 12, 10), "areal": 120, "osm_type": "house"}
+    garage = {"ring": sq(-14, 10, 6, 6), "areal": 36, "osm_type": "garage"}
+    bbr = [{"anvendelse": "Fritliggende enfamiliehus", "anvendelse_kode": "120", "bebygget_m2": 120, "bolig_m2": 120, "punkt": [-24, 13]},
+           {"anvendelse": "Garage", "anvendelse_kode": "910", "bebygget_m2": 36, "punkt": [-11, 13]}]
+    assert D.main_bbr_point(bbr) == [-24, 13]
+    fp = D.classify_footprints([nabo, hus, garage], 2, 0, None, bbr, "Vej 3, 7430 Ikast")
+    assert fp["hus"]["ring"] == hus["ring"]
+    # uden punkt: som før (ingen ændring for ældre data)
+    assert D.main_bbr_point([{"anvendelse_kode": "120", "bebygget_m2": 120}]) is None

@@ -29,6 +29,28 @@ export function pxRingToUtm(px, bbox, S, bbrArea = null) {
   return ring.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
 }
 
+/** BBR's eget punkt for hovedhuset (UTM32) – ligger på selve huset, i modsætning til adressepunktet ved vejen. Ren funktion. */
+export function mainHousePoint(d) {
+  const bol = (d?.bygninger || []).filter((b) => Array.isArray(b.punkt) && !String(b.anvendelse_kode || "").startsWith("9") && !String(b.anvendelse_kode || "").startsWith("585"));
+  if (!bol.length) return null;
+  return bol.sort((a, b) => ((b.bolig_m2 || 0) * 10 + (b.bebygget_m2 || 0)) - ((a.bolig_m2 || 0) * 10 + (a.bebygget_m2 || 0)))[0].punkt;
+}
+export function pointInRing([x, y], ring) {
+  let ins = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+}
+/** Ligger omridsets midte på ejendommens egen grund? (Uden kendt grund: ja.) Ren funktion. */
+export function onOwnPlot(ring, d) {
+  const plot = d?.matrikel?.omrids;
+  if (!Array.isArray(plot) || plot.length < 3 || !ring?.length) return true;
+  const c = ring.reduce((q, p) => [q[0] + p[0] / ring.length, q[1] + p[1] / ring.length], [0, 0]);
+  return pointInRing(c, plot);
+}
+
 /** Fornuftstjek af AI'ens omrids: mindst 4 hjørner, inden for billedet, 20–1500 m² og nær midten. Ren funktion. */
 export function plausibleRing(px, S, mPerPx) {
   if (!Array.isArray(px) || px.length < 4 || px.some((p) => !Array.isArray(p) || p.length < 2 || !p.every(Number.isFinite))) return false;
@@ -49,11 +71,13 @@ export async function traceFromAerial(d, { api, generate, aiOk = true, seedPx = 
   const S = air.size || 768, c = document.createElement("canvas"); c.width = S; c.height = S; const g = c.getContext("2d");
   const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error("Luftfotoet kunne ikke vises")); im.src = air.data; }); g.drawImage(im, 0, 0, S, S);
   const mpp0 = air.m_pr_px || (air.bbox[2] - air.bbox[0]) / S, bbr0 = (d.bygninger || []).find((b) => b.bolig_m2) || d.bygninger?.[0];
+  const pt = mainHousePoint(d);
+  if (!seedPx && pt) seedPx = [(pt[0] - air.bbox[0]) / mpp0, (air.bbox[3] - pt[1]) / mpp0];   // BBR's punkt ligger på huset
   // 1) Mål omridset direkte på pixelsene (ingen AI): taget ved adressen findes og gøres retvinklet
   try {
     const seg = segmentHouse(g.getImageData(0, 0, S, S).data, S, mpp0, seedPx || [S / 2, S / 2], { bbrArea: bbr0?.bebygget_m2 || null, searchM: seedPx ? 5 : 14 });
     const ratio = seg && bbr0?.bebygget_m2 ? seg.area / bbr0.bebygget_m2 : 1;
-    if (seg && (seedPx ? seg.conf >= 0.25 && ratio > 0.35 && ratio < 3 : seg.conf >= 0.45 && ratio > 0.55 && ratio < 1.9)) {
+    if (seg && onOwnPlot(pxRingToUtm(seg.ringPx, air.bbox, S, null), d) && (seedPx ? seg.conf >= 0.25 && ratio > 0.35 && ratio < 3 : seg.conf >= 0.45 && ratio > 0.55 && ratio < 1.9)) {
       const ring = pxRingToUtm(seg.ringPx, air.bbox, S, null);
       d.omrids_manuelt = ring; d.omrids_kilde = "Luftfoto (målt)"; d.omrids_maal = { conf: seg.conf, area: seg.area, why: seg.why };
       return { ok: true, ring, seg, air };
@@ -75,6 +99,7 @@ export async function traceFromAerial(d, { api, generate, aiOk = true, seedPx = 
   }
   if (!ai) throw new Error(`AI'en kunne ikke finde huset på luftfotoet (${lastErr}) – tegn omridset selv i Ejendomsmappen`);
   const ring = pxRingToUtm(ai.omrids_px, air.bbox, S, bbr?.bebygget_m2 || null);
+  if (!onOwnPlot(ring, d)) throw new Error("AI'en tegnede en bygning uden for grunden (formentlig naboens hus) – tryk på taget af dit eget hus, eller tegn omridset selv");
   d.omrids_manuelt = ring; d.omrids_kilde = "AI-luftfoto";
   const tagMap = { saddeltag: "saddeltag", valm: "valm", fladt: "fladt", ensidigt: "ensidigt" };
   if (ai.tag?.type && !d.luftfotoAI) d.luftfotoAI = { tag: { ...ai.tag, type: tagMap[ai.tag.type] || ai.tag.type }, noter: [`Omridset er tegnet af AI ud fra luftfotoet (sikkerhed: ${ai.sikkerhed || "?"}) – tjek det`] };
@@ -120,13 +145,15 @@ export async function autoHouse(d, { api, cal = null }) {
     // Den måling, der passer bedst med BBR og er mest sikker, vinder. Alle forsøg gemmes, så Jarvis kan lære af dem.
     const k = cal?.segScale || 1, order = (cal?.order || PARAMS.map((p) => p.key)).map((key) => PARAMS.find((p) => p.key === key)).filter(Boolean);
     const run = (U, searchM, P) => { const r = segmentHouse(data, S, mpp, [(U[0] - air.bbox[0]) / mpp, (air.bbox[3] - U[1]) / mpp], { bbrArea: A, searchM, tol: P.tol, step: P.step }); if (!r) return null; const raw = r.area, ring = scaleRing(pxRingToUtm(r.ringPx, air.bbox, S, null), k); return { ...r, raw, area: Math.round(raw * k * 10) / 10, ring, key: P.key }; };
-    const seeds = [[[d.adresse.x, d.adresse.y], imprecise ? 30 : 16]];
+    const pt = mainHousePoint(d);
+    const seeds = pt ? [[pt, 6]] : [];                         // BBR's punkt ligger på huset – adressepunktet ofte ved vejen
+    seeds.push([[d.adresse.x, d.adresse.y], imprecise ? 30 : 16]);
     if (osm) seeds.push([osm.reduce((q, p) => [q[0] + p[0] / osm.length, q[1] + p[1] / osm.length], [0, 0]), 6]);
-    const cand = [], score = (c) => fitOf(c.area, A) * c.conf;
+    const cand = [], score = (c) => fitOf(c.area, A) * c.conf * (pt && pointInRing(pt, c.ring) ? 1.4 : 1);
     const t0 = Date.now();
     for (const [n, P] of order.entries()) {
       if (n >= 1 && Date.now() - t0 > 6000) break; // langsom telefon: brug det vi har
-      for (const [U, sm] of seeds) { const c = run(U, sm, P); if (c) { cand.push(c); if (!(forsoeg[P.key] && score({ ...c, area: forsoeg[P.key] * k }) < score(c))) forsoeg[P.key] = c.raw; } }
+      for (const [U, sm] of seeds) { const c = run(U, sm, P); if (c && !onOwnPlot(c.ring, d)) continue; if (c) { cand.push(c); if (!(forsoeg[P.key] && score({ ...c, area: forsoeg[P.key] * k }) < score(c))) forsoeg[P.key] = c.raw; } }
       const best = cand.sort((a, b) => score(b) - score(a))[0];
       if (n >= 1 && best && A && fitOf(best.area, A) > 0.9 && best.conf >= 0.6) break; // godt nok – spar tid
       await new Promise((r) => setTimeout(r, 0));

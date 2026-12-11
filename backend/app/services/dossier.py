@@ -207,10 +207,22 @@ def parse_buildings(nodes: list[dict]) -> list[dict]:
             "tag": TAG.get(code(b.get("byg033Tagdaekningsmateriale")), "") or None,
             "varme": VARME.get(code(b.get("byg056Varmeinstallation")), "") or None,
             "braendsel": BRAENDSEL.get(code(b.get("byg057Opvarmningsmiddel")), "") or None,
+            "punkt": parse_wkt_point(b.get("byg404Koordinat")),     # BBR's eget punkt for bygningen (UTM32) – ligger på huset
             "asbest": code(b.get("byg036AsbestholdigtMateriale")) not in ("", "0", "1") or "asbest" in (TAG.get(code(b.get("byg033Tagdaekningsmateriale")), "") + YDERVAEG.get(code(b.get("byg032YdervaeggensMateriale")), "")).lower(),
         })
     # Største boligbygning først
     return sorted(out, key=lambda x: -((x["bolig_m2"] or 0) * 10 + (x["bebygget_m2"] or 0)))
+
+
+def parse_wkt_point(w: Any) -> list[float] | None:
+    """WKT POINT eller GeoJSON-punkt → [x, y] (UTM32). Ren funktion."""
+    if isinstance(w, dict) and isinstance(w.get("coordinates"), (list, tuple)) and len(w["coordinates"]) >= 2:
+        try:
+            return [float(w["coordinates"][0]), float(w["coordinates"][1])]
+        except (TypeError, ValueError):
+            return None
+    m = re.search(r"POINT\s*Z?\s*\(\s*([-\d.eE]+)\s+([-\d.eE]+)", w) if isinstance(w, str) else None
+    return [float(m.group(1)), float(m.group(2))] if m else None
 
 
 def parse_wkt_polygon(w: Any) -> list[list[float]] | None:
@@ -390,6 +402,14 @@ def pick_house(cands: list[dict], x: float, y: float, bbr: list[dict], dist) -> 
     return max(cands, key=score)
 
 
+def main_bbr_point(bbr: list[dict]) -> list[float] | None:
+    """Punktet for hovedhuset i BBR (største boligbygning; udhuse/garager tæller ikke). Ren funktion."""
+    bol = [b for b in (bbr or []) if b.get("punkt") and not str(b.get("anvendelse_kode") or "").startswith(("9", "585"))]
+    if not bol:
+        return None
+    return max(bol, key=lambda b: ((b.get("bolig_m2") or 0) * 10 + (b.get("bebygget_m2") or 0)))["punkt"]
+
+
 def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[float]] | None, bbr: list[dict], adresse: str = "") -> dict:
     """Hvilken bygning er huset, og hvilke er udhuse på samme grund? Matcher udhuse med BBR (garage/carport/udhus) på areal. Ren funktion."""
     if not blds:
@@ -400,10 +420,17 @@ def classify_footprints(blds: list[dict], x: float, y: float, grund: list[list[f
     on = [b for b in blds if grund and point_in_poly(*centroid(b["ring"]), grund)] if grund else [b for b in blds if dist(b) < 45]
     if not on:
         on = [min(blds, key=dist)]
-    # Huset: bygning med samme vej og husnummer i OSM, ellers den der indeholder adressepunktet, ellers den største tæt på
+    # Huset: den bygning, BBR's eget punkt for hovedhuset ligger i (sikrest), ellers samme vej og husnummer i OSM,
+    # ellers den der indeholder adressepunktet, ellers den største tæt på
     vej, nr = split_address(adresse)
+    main = main_bbr_point(bbr)
+    hit = [b for b in blds if main and point_in_poly(main[0], main[1], b["ring"])]
     tagged = [b for b in blds if nr and b.get("husnr") == nr and (not b.get("vej") or not vej or b["vej"] == vej) and dist(b) < 150]
-    if tagged:
+    if hit:
+        hus = min(hit, key=lambda b: b["areal"])           # inderste, hvis omrids overlapper
+        if hus not in on:
+            on = list({id(b): b for b in on + [hus]}.values())
+    elif tagged:
         hus = max(tagged, key=lambda b: b["areal"])
         if hus not in on:
             on = [b for b in blds if dist(b) < 60 and (not grund or point_in_poly(*centroid(b["ring"]), grund))] + [hus]
@@ -524,7 +551,11 @@ async def matrikel_bbr(db, x: float, y: float) -> dict:
             gid = [g["id_lokalId"] for g in gr if g.get("id_lokalId")]
             if gid:
                 fields = "byg021BygningensAnvendelse byg026Opfoerelsesaar byg027OmTilbygningsaar byg032YdervaeggensMateriale byg033Tagdaekningsmateriale byg038SamletBygningsareal byg039BygningensSamledeBoligAreal byg040BygningensSamledeErhvervsAreal byg041BebyggetAreal byg054AntalEtager byg056Varmeinstallation byg057Opvarmningsmiddel status"
-                bn = SD.nodes(await SD.gql(db, "BBR", f'''{{ BBR_Bygning(first: 20, virkningstid: "{t}", where: {{ grund: {{ in: [{SD._ids(gid)}] }} }}) {{ nodes {{ {fields} }} }} }}'''), "BBR_Bygning")
+                q = lambda f: f'''{{ BBR_Bygning(first: 20, virkningstid: "{t}", where: {{ grund: {{ in: [{SD._ids(gid)}] }} }}) {{ nodes {{ {f} }} }} }}'''  # noqa: E731
+                try:                                     # med bygningens eget punkt; kender registret ikke feltet, hentes uden
+                    bn = SD.nodes(await SD.gql(db, "BBR", q(fields + " byg404Koordinat")), "BBR_Bygning")
+                except RuntimeError:
+                    bn = SD.nodes(await SD.gql(db, "BBR", q(fields)), "BBR_Bygning")
                 byg = parse_buildings([b for b in bn if str(b.get("status") or "6") in ("6", "Opført", "")] or bn)
     return {"matrikel": mat, "bygninger": byg}
 
