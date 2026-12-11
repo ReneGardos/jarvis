@@ -200,6 +200,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 2. Gratis nøgler på `jarvis-ai`: `GEMINI_KEY` (aistudio.google.com) og `MISTRAL_KEY` (console.mistral.ai). Valgfrit `OPENROUTER_KEY`.
    De samme to nøgler lægges også ind i appen under Konto → Nøgler, så agenterne får dem.
 3. Phone Harness-konto, hvis telefonstyring ønskes.
+3a. Agenternes reserver: `GEMINI_API_KEY` og `MISTRAL_API_KEY` på `jarvis-backend` i Vercel (eller i appen under Konto → Nøgler).
 3b. Valgfrit: gratis Upstash Redis-store → `UPSTASH_REDIS_REST_URL` og `UPSTASH_REDIS_REST_TOKEN` på `jarvis-ai` (fælles rate limiting).
 4. Fra tidligere: Forbind GitHub (selvforbedring), E2B-nøgle (skycomputer), `CRON_SECRET`.
 
