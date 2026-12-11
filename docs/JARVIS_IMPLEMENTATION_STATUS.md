@@ -135,8 +135,8 @@ så må planlæggeren bruge agenten `app`. Når sådan et trin er klar, laver se
 videre. Kun én enhed kan udføre et trin (kravet udløber efter 10 min.). Er appen ikke åben inden for 24 timer, fejler trinnet med
 en forklaring, og det, der bygger på det, springes over. Stoppes planen, springes ventende app-trin over.
 Tidligere blev hele planen kørt i appen, når beskeden nævnte kunder eller fakturaer – nu kører resten på serveren.
-**Begrænsning:** handlinger, der kræver brugerens ja (ændre, slette, eksterne), godkendes ikke i baggrunden – de afvises, og trinnet
-siger hvorfor. Filer: `backend/app/orchestration/plan.py`, `plans.py`, `routes/jobs.py`, `lite/serverplan.js`, `serverplan-ui.js`.
+Handlinger, der kræver brugerens ja (ændre, slette, eksterne), vises på plankortet med Godkend/Afvis (og en notifikation, hvis
+appen er i baggrunden og notifikationer er slået til); svarer ingen inden for 8 minutter, afvises de, og trinnet siger hvorfor. Filer: `backend/app/orchestration/plan.py`, `plans.py`, `routes/jobs.py`, `lite/serverplan.js`, `serverplan-ui.js`.
 Bevis: `test_plan.py` (+1), `test_plans_api.py` (blandet plan mod Postgres i CI), `serverplan.test.js` (+1),
 `serverplan_ui.py` (appen gør krav på og afleverer trinnet).
 
@@ -192,7 +192,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v221. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v223. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 
@@ -207,7 +207,6 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 
 1. Designsystem og gennemgang af hovedskærmene (telefon, iPad, computer) – bør aftales med René først, da det ændrer udseendet.
 2. CAD og billeder som værktøjer på serveren, så planer med tegninger også kan køre, når appen er lukket.
-3. Godkendelse af app-trin i blandede planer, der ændrer eller sletter (i dag afvises de i baggrunden).
 4. Chat på serveren med request-id (lav værdi alene – appen genopretter allerede afbrudte svar).
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle

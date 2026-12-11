@@ -213,6 +213,19 @@ async def run_blend(browser, name, viewport):
     assert claims and claims[0]["step"] == "s2" and claims[0]["device"] == dev, st["posts"]
     assert len(results) == 1 and results[0]["step"] == "s2" and results[0]["device"] == dev and isinstance(results[0]["ok"], bool), results
     assert results[0]["result"], results                          # appen siger altid, hvad der skete
+    # et app-trin, der vil ændre noget, spørger på plankortet – Godkend svarer ja
+    await page.evaluate("""import('./serverplan-ui.js').then(m => import('./core.js').then(c => {
+      const msg = c.state.conversations.flatMap(x => x.messages).find(x => x.role === 'plan' && x.jobId === 42);
+      window.__ans = 'venter';
+      if (!document.querySelector(".plan-card[data-plan='42']")) document.body.appendChild(m.renderPlanCard(msg));   // kortet vises i samtalen
+      m.askApproval(msg, { id: 's2' }, { tool: 'customer_update', args: { navn: 'Byg ApS', email: 'info@byg.dk' }, reason: 'ændrer en kunde' }).then(v => { window.__ans = v; });
+    }))""")
+    await page.wait_for_selector("[data-plan-yes]", timeout=10000)
+    box = await page.inner_text(".plan-approve")
+    assert "Trin s2" in box and "customer_update" in box and "Byg ApS" in box and "ændrer en kunde" in box, box
+    await page.evaluate("document.querySelector('[data-plan-yes]').click()")
+    await page.wait_for_function("window.__ans === true", timeout=5000)
+    assert await page.locator("[data-plan-yes]").count() == 0
     await ctx.close()
     assert not errors, errors
     print(f"OK {name}")

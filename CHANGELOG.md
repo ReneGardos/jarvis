@@ -1,8 +1,9 @@
 # Changelog
 
-## Rettelser efter udgivelsen (app v222) – 11. december 2026
+## Rettelser efter udgivelsen (app v223) – 11. december 2026
 
 - **Luftfoto målte nogle gange det forkerte hus.** Målingen startede ved adressepunktet, som ofte ligger ved vejen – så Jarvis kunne ramme naboens hus eller garagen, især når de var lige store. Nu bruges BBR's eget punkt for huset (`byg404Koordinat`), og et omrids, hvis midte ligger uden for ejendommens egen grund, afvises. Det gælder både kortets bygningsomrids, målingen på pixels og AI-omridset.
+- Blandede planer: et trin i appen, der vil ændre eller slette noget, spørger nu om dit ja på plankortet i stedet for at blive afvist.
 - Chat-serveren logger nu, hvorfor en AI-udbyder afviser et kald (udbyder, model, status, fejltekst – aldrig nøgler).
 
 ## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v215) – 11. december 2026
