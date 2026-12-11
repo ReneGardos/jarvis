@@ -5207,3 +5207,22 @@ details.card > summary::-webkit-details-marker { display: none; }
 [data-look="skarp"] .btn.sub { border-radius: var(--sk-r); background: var(--sk-panel-hi); border-color: var(--sk-line); }
 [data-look="skarp"] .segment, [data-look="skarp"] .segment button { border-radius: var(--sk-r); }
 [data-look="skarp"] .fk b { font-size: 22px; }
+
+/* --- Skarp Nexus, runde 2: agenter, Live/System, rutiner, Firma-kort og Tegnings værktøjslinje --- */
+[data-look="skarp"] .ac-switch, [data-look="skarp"] .ag2 .ac-switch, [data-look="skarp"] .ax-tabs { border-radius: var(--sk-r); border-color: var(--sk-line); background: var(--sk-panel); }
+[data-look="skarp"] .ac-switch button, [data-look="skarp"] .ag2 .ac-switch button, [data-look="skarp"] .ax-tabs button { border-radius: 2px; }
+[data-look="skarp"] .ac-switch button.on, [data-look="skarp"] .ag2 .ac-switch button.on, [data-look="skarp"] .ax-tabs button.on {
+  background: var(--sk-panel-hi); color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
+[data-look="skarp"] .ag2-firmbtn, [data-look="skarp"] .firm-card { border-radius: var(--sk-r); border-color: var(--sk-line); background: var(--sk-panel); box-shadow: none; }
+[data-look="skarp"] .ac-starts button, [data-look="skarp"] .ag2 .ac-starts { border-radius: var(--sk-r); }
+[data-look="skarp"] .ag2 .ac-starts { background: var(--sk-panel); box-shadow: inset 0 0 0 1px var(--sk-line); }
+[data-look="skarp"] .ac-go { color: var(--accent-ink); }
+[data-look="skarp"] .ax-composer { border-radius: var(--sk-r); border-color: var(--sk-line-hi); background: var(--sk-panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+[data-look="skarp"] .lv-row { border-radius: var(--sk-r); }
+[data-look="skarp"] .lv-head { font-family: var(--mono); letter-spacing: .04em; }
+[data-look="skarp"] .lv-st { font: var(--sk-label); letter-spacing: .04em; }
+[data-look="skarp"] .pe-wrap { border-radius: var(--sk-r); border-color: var(--sk-line-hi); }
+[data-look="skarp"] .pe-tb { border-radius: 2px; }
+[data-look="skarp"] .pe-tb[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
+[data-look="skarp"] .cad-tabs button[aria-selected="true"] { color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
+[data-look="skarp"] .pill { border-radius: 2px; }

@@ -122,7 +122,10 @@ export function logActivity(kind, key) {
 
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-go-page]"); if (b) go(b.dataset.goPage); });
+// En side, der åbnes, mens appen stadig starter op, bliver startsiden (ellers blev den overskrevet af forsiden).
+let booted = false, earlyTab = null;
 export function go(t) {
+  if (!booted && !go._boot) earlyTab = t;      // navigation under opstarten vinder over startsiden
   if (serverAccess(t) === false) { toast("Du har ikke adgang til denne del. Spørg ejeren."); t = "home"; }
   // Beregnere og guidede værktøjer er ikke sider – åbn dem som i menuen (fx fra et link eller en genvej)
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
@@ -2167,7 +2170,9 @@ document.addEventListener("click", (e) => {
   else if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
   // Første gang på telefonen: start i "Kom i gang" (mail, Digital Post, bank, kalender, beskeder) – kun én gang.
   const firstRun = !hashView && !shared && !wantsVoice && !state.settings.forbind?.seen && isMobile();
-  if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || (firstRun ? "forbind" : "home")); } catch (e) { showFatal("Kunne ikke starte: " + e.message); return; }
+  go._boot = true;
+  if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || earlyTab || (firstRun ? "forbind" : "home")); } catch (e) { go._boot = false; showFatal("Kunne ikke starte: " + e.message); return; }
+  go._boot = false; booted = true;
   try { dropTempChats(); } catch {}
   if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
   else try { startSync(); } catch (e) { console.warn("sync:", e); }

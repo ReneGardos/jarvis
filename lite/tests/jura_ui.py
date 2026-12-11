@@ -78,15 +78,31 @@ async def run(browser, name, viewport, mobile):
     await page.route("**/api/search**", search)
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab=chat]")
-    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
-    await page.wait_for_selector("#composer")
+    for attempt in range(6):                     # chatten kan blive tegnet om lige efter opstart – prøv igen, til den står
+        await page.evaluate("document.querySelector('.sheet-wrap:not(.hidden) [data-close], #sheetClose')?.click(); document.querySelector('[data-tab=chat]').click()")
+        try:
+            await page.wait_for_selector("#composer #input", timeout=5000)
+            break
+        except Exception:
+            if attempt == 5:
+                raise
 
     async def send(text):
-        await page.fill("#input", text)
+        for attempt in range(4):                 # skrivefeltet kan blive udskiftet, mens vi skriver
+            try:
+                await page.fill("#input", text, timeout=5000)
+                break
+            except Exception:
+                if attempt == 3:
+                    raise
+                await page.wait_for_timeout(500)
         await page.evaluate("document.querySelector('#composer').requestSubmit()")
 
     await send("Min udlejer vil ikke betale mit depositum tilbage. Hvad kan jeg gøre?")
-    await page.wait_for_selector("#chat .jura-card .jura-frister", timeout=20000)
+    try:
+        await page.wait_for_selector("#chat .jura-card .jura-frister", timeout=20000)
+    except Exception:
+        print("CHAT:", (await page.evaluate("document.querySelector('#chat')?.innerText || '(ingen chat)'"))[-600:]); print("PROMPTS:", len(seen["prompts"])); raise
     assert any("case_analyze" in p for p in seen["prompts"]), "jura-værktøjerne blev ikke sendt med i prompten"
     html = await page.inner_html("#chat .jura-card")
     for need in ["Udlejer skal betale depositum tilbage", "retsinformation.dk/eli/lta/2024/927", "ikke verificeret", "Send skriftligt krav", "Huslejenævnet", "ikke advokat"]:

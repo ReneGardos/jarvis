@@ -174,8 +174,9 @@ hjørner, ét hjørnemærke, mono-tal uden glød, små mono-etiketter), kort og 
 sløring, menuen har tydelige sektionsetiketter og en accentstreg på det valgte, knapper er ensfarvede uden gradient-glød, chatbobler,
 skrivelinje, genveje og forslag følger samme sprog. Bygger kun på temaets variabler, så alle farvetemaer virker. Kan slås fra under
 Udseende → Stil: Klassisk. Bevis: `tests/look_shots.py` (telefon + iPad, ingen vandret scroll, ingen JS-fejl – også i CI),
-`layout_audit.py`, `orb.test.js`/`studio.test.js`. Før/efter-billeder er gennemgået. Næste runde: rækkefølge og luft på forsiden på
-iPad, plankort og agentkort, Firma-undersider og Tegnings værktøjslinje.
+`layout_audit.py`, `orb.test.js`/`studio.test.js`. Før/efter-billeder er gennemgået. Runde 2 (v227): agentsiderne (faneskift, firmakort, forslag, skrivefelt), Live, System,
+rutiner og Tegnings værktøjslinje/faner. Samtidig rettet en opstartsfejl: en side åbnet under opstarten blev overskrevet af
+forsiden (`booted`/`earlyTab` i `app.js`) – det var også årsagen til, at `jura_ui.py` og `studio_firma_ui.py` fejlede af og til.
 ## Fase 13b – tegning på serveren
 Ny server-agent **Byggeteknik** (`construction`, også tilladt i planer) med værktøjet `cad_build_project`: AI'en planlægger
 bygningen efter samme skema som appen, og mængder og kvalitetstjek beregnes med en Python-port af `lite/cad.js`
@@ -210,7 +211,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v226. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v227. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

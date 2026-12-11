@@ -1,10 +1,12 @@
 # Changelog
 
-## Rettelser efter udgivelsen (app v226) – 11. december 2026
+## Rettelser efter udgivelsen (app v227) – 11. december 2026
 
 - **Luftfoto målte nogle gange det forkerte hus.** Målingen startede ved adressepunktet, som ofte ligger ved vejen – så Jarvis kunne ramme naboens hus eller garagen, især når de var lige store. Nu bruges BBR's eget punkt for huset (`byg404Koordinat`), og et omrids, hvis midte ligger uden for ejendommens egen grund, afvises. Det gælder både kortets bygningsomrids, målingen på pixels og AI-omridset.
 - Blandede planer: et trin i appen, der vil ændre eller slette noget, spørger nu om dit ja på plankortet i stedet for at blive afvist.
 - Agenternes Gemini- og Mistral-nøgler kan nu også lægges i Vercel (`GEMINI_API_KEY`/`MISTRAL_API_KEY` på `jarvis-backend`), ligesom Groq-nøglen.
+- Skarp Nexus, runde 2: agentsiderne, Live, System, rutiner og Tegnings værktøjslinje i samme stil.
+- **Rettet:** åbnede man en side (fx Chat), mens appen stadig startede op, blev man sendt tilbage til forsiden. Nu bliver den side, du åbnede, stående.
 - **Nyt udseende: Skarp Nexus.** Samme high-tech-stil overalt, men strammere – ens tal-fliser på forsiden og i Firma, skarpe kort, tydelige etiketter, mindre glød. Kan slås fra under Udseende → Stil: Klassisk.
 - **Tegninger laves nu på serveren:** en ny Byggeteknik-agent tegner bygningen (samme model og beregninger som appen) og lægger den i dine synkroniserede tegninger – den dukker op under Tegning → Alle projekter, også selv om appen var lukket, mens planen kørte.
 - Planer med tegning (CAD) eller billeder kører nu på serveren som blandede planer: research, beregninger og tekst på serveren, selve tegningen/billedet som et trin i appen (med appens tegneprogram). Før kørte hele planen i appen, og et app-trin kunne ikke tegne.
