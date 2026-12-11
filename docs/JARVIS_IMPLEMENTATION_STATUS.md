@@ -170,16 +170,15 @@ gør den gamle adresse ugyldig; "Slå webhook fra" lukker den. Filer: `backend/a
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
 
-## Tests kørt 11. december 2026
+## Tests kørt 11. december 2026 (aften)
 
 | Suite | Resultat |
 |---|---|
-| `npm run test:api` (API + billeder + gateway) | 69 af 69 |
-| `cd lite && node --test tests/*.test.js` | 679 af 679 |
-| `backend/tests/test_costpolicy.py` lokalt | 7 bestået, 2 sprunget over (kræver SQLAlchemy – kører i CI) |
-| Eksisterende router-tests fra `test_core.py` mod den ændrede router | 5 af 5 |
-| `lite/tests/aicenter_ui.py`, `lite/tests/settings_ui.py` | bestået lokalt |
-| CI på grenen (backend med Postgres, 25 browsertests, frontend-build) | se PR'en |
+| `npm run test:api` (API + billeder + gateway) | 71 af 71 |
+| `cd lite && node --test tests/*.test.js` | 731 af 731 |
+| Backend mod Postgres i CI (`backend`-jobbet) | 408 af 408 (efter rettelse af ét for snævert tjek i hukommelsestesten) |
+| Browsertests i CI (`lite-ui`), inkl. System, blandede planer og STEP i OpenCascade (63 af 63 flader, 11.000 × 9.000 × 5.751 mm) | alle bestået (`81b0122`) |
+| Lokalt i browser: `system_ui.py`, `serverplan_ui.py` (4 scenarier), Forbedringer og Rutiner/webhook | bestået |
 
 ## Ikke gjort i denne omgang
 
@@ -206,8 +205,10 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 
 ## Næste trin
 
-Køreplanens punkt 2, resten: chat på serveren (request-id, besked gemt på serveren før modelkald, idempotens på serveren).
-Genoptagelse efter genindlæsning er lavet i appen, og agenterne har fået samme skifte-regler som chatten. Agent-overblikket i realtid og alle tre trin af den fælles manager er lavet. Pause og fortsæt er lavet. Derefter: designsystemet og hovedskærmene.
+1. Designsystem og gennemgang af hovedskærmene (telefon, iPad, computer) – bør aftales med René først, da det ændrer udseendet.
+2. CAD og billeder som værktøjer på serveren, så planer med tegninger også kan køre, når appen er lukket.
+3. Godkendelse af app-trin i blandede planer, der ændrer eller sletter (i dag afvises de i baggrunden).
+4. Chat på serveren med request-id (lav værdi alene – appen genopretter allerede afbrudte svar).
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle
 arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes. Det skyldes ikke koden i PR'en.
