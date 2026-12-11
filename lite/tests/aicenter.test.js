@@ -68,3 +68,15 @@ test("hentning: ny server, gammel server (404), fejl og offline", async () => {
   assert.deepEqual(await loadGateway(url, async () => new Response("{}", { status: 200 })), { ok: false, reason: "error" });
   assert.deepEqual(await loadGateway(url, async () => { throw new TypeError("Failed to fetch"); }), { ok: false, reason: "offline" });
 });
+
+test("resterende kvote, som udbyderen selv melder den", async () => {
+  const { quotaText } = await import("../ai-center.js");
+  assert.equal(quotaText(null), null);
+  assert.deepEqual(quotaText({ model: "openai/gpt-oss-120b", remaining: 870, limit: 1000 }), { text: "870 af 1.000 kald tilbage (gpt-oss-120b)", low: false });
+  assert.equal(quotaText({ remaining: 9, limit: 100 }).low, true);
+  const base = { id: "groq", label: "Groq", class: "free", configured: true, enabled: true, tiers: { reasoning: ["m"] }, cooling: [], pausedSeconds: 0 };
+  const [ok] = providerRows({ providers: [{ ...base, quota: { model: "m", remaining: 50, limit: 100 } }] });
+  assert.equal(ok.tone, "ok"); assert.match(ok.detail, /50 af 100 kald tilbage/);
+  const [low] = providerRows({ providers: [{ ...base, quota: { model: "m", remaining: 3, limit: 100 } }] });
+  assert.equal(low.tone, "wait"); assert.match(low.status, /kvoten er næsten brugt/);
+});

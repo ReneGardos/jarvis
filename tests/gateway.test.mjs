@@ -247,3 +247,18 @@ test("modelcenter: fremmede hjemmesider afvises", async () => {
   const r = await models(new Request("https://x/api/models", { method: "GET", headers: { origin: "https://evil.example" } }));
   assert.equal(r.status, 403);
 });
+
+test("kvote fra udbyderens headers huskes pr. udbyder og vises i status", async () => {
+  const P = await import("../api/_providers.js");
+  P.resetHealth();
+  const H = (o) => ({ get: (k) => (k in o ? String(o[k]) : null) });
+  assert.equal(P.noteQuota("groq", "m", H({}), 0), false);
+  assert.equal(P.noteQuota("groq", "openai/gpt-oss-120b", H({ "x-ratelimit-remaining-requests": 87, "x-ratelimit-limit-requests": 100 }), 1000), true);
+  assert.deepEqual(P.quotaOf("groq", 61_000), { model: "openai/gpt-oss-120b", remaining: 87, limit: 100, ageSeconds: 60 });
+  assert.equal(P.quotaOf("groq", 1000 + 7 * 3600 * 1000), null);                      // for gammel til at vise
+  assert.equal(P.noteQuota("mistral", "x", H({ "x-ratelimit-remaining": "abc", "x-ratelimit-limit": 5 })), false);
+  const st = P.gatewayState({ GROQ_KEY: "k" }, 2000);
+  assert.equal(st.providers.find((p) => p.id === "groq").quota.remaining, 87);
+  P.resetHealth();
+  assert.equal(P.quotaOf("groq"), null);
+});

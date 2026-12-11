@@ -19,6 +19,13 @@ export function policyText(p = {}) {
   return "0 kr.-politik: Jarvis bruger kun gratis AI og din egen server. Betalt AI er slået fra.";
 }
 
+/** Udbyderens egen melding om resterende kald → {text, low} (low = under 10 % tilbage). */
+export function quotaText(q) {
+  if (!q || !Number.isFinite(q.remaining) || !(q.limit > 0)) return null;
+  const n = (v) => v.toLocaleString("da-DK");
+  return { text: `${n(q.remaining)} af ${n(q.limit)} kald tilbage${q.model ? ` (${q.model.split("/").pop()})` : ""}`, low: q.remaining < q.limit * 0.1 };
+}
+
 /** Én række pr. udbyder: {id, name, tone: ok|wait|off, status, detail} */
 export function providerRows(state) {
   return (state?.providers || []).map((p) => {
@@ -34,7 +41,10 @@ export function providerRows(state) {
       const soonest = Math.min(...p.cooling.map((c) => c.seconds));
       return { id: p.id, name: p.label, tone: "wait", status: `Loftet er nået – ledig ${waitText(soonest)}`, detail: notes.join(" · ") };
     }
-    return { id: p.id, name: p.label, tone: "ok", status: resting ? `Klar · ${resting} ${resting === 1 ? "model hviler" : "modeller hviler"}` : "Klar", detail: notes.join(" · ") };
+    const q = quotaText(p.quota);
+    if (q) notes.push(q.text);
+    const tone = q?.low ? "wait" : "ok";
+    return { id: p.id, name: p.label, tone, status: (resting ? `Klar · ${resting} ${resting === 1 ? "model hviler" : "modeller hviler"}` : "Klar") + (q?.low ? " · kvoten er næsten brugt" : ""), detail: notes.join(" · ") };
   });
 }
 

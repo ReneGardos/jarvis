@@ -140,6 +140,14 @@ siger hvorfor. Filer: `backend/app/orchestration/plan.py`, `plans.py`, `routes/j
 Bevis: `test_plan.py` (+1), `test_plans_api.py` (blandet plan mod Postgres i CI), `serverplan.test.js` (+1),
 `serverplan_ui.py` (appen gør krav på og afleverer trinnet).
 
+## Fase 8 – resterende kvote hos udbyderne
+
+Gatewayen husker den kvote, udbyderen selv melder i svarets headers (`x-ratelimit-remaining-requests`/`-limit-requests` –
+Groq gør det; Gemini gør ikke), og `/api/models` viser den. Kortet AI-modeller skriver fx "870 af 1.000 kald tilbage
+(gpt-oss-120b)" og markerer udbyderen gul under 10 %. Tallet er pr. serverinstans og kun så friskt som seneste svar (vises ikke,
+hvis det er over 6 timer gammelt). Filer: `api/_providers.js` (`noteQuota`, `quotaOf`), `api/chat.js`, `lite/ai-center.js`.
+Bevis: `tests/gateway.test.mjs` (+1), `lite/tests/aicenter.test.js` (+1).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -167,7 +175,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v219. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v220. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

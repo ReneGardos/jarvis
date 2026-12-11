@@ -14,7 +14,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer kører på serveren og overlever, at appen lukkes; blandede planer: trin i appens egne data (kunder, fakturaer …) udføres af appen. Mangler: godkendelse af app-trin, der ændrer/sletter (afvises i baggrunden i dag) |
 | 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn. Mangler: de 24 roller kortlagt skriftligt mod de eksisterende agenter; agent-til-agent-gennemgang ud over QA |
 | 7 | Dashboard og design | 🟡 | Appen har tema, mobil- og computerlayout. Et samlet redesign efter specifikationens palette er ikke lavet |
-| 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Forbrug pr. opgave og pr. model, Pause/Fortsæt. Mangler: resterende kvote hos udbyderne |
+| 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Forbrug pr. opgave og pr. model, Pause/Fortsæt. Resterende kvote vises på AI-modeller, når udbyderen selv melder den (Groq) |
 | 8b | System-overblik | ✅ | Siden System: app, server, database, hjerteslag, agenter, computere, AI-udbydere og egen AI-server |
 | 9 | Vedvarende opgaver | ✅ / 🔒 | Motoren findes. Lange opgaver kræver en altid-tændt arbejder (lejet server) – Vercel stopper efter ca. 5 min. |
 | 10 | Hukommelse | ✅ | Type, sikkerhed (bekræftet/sagt/antagelse), kilde og udløb – i appen og i serverens hukommelse |

@@ -165,7 +165,28 @@ const breaker = new Map();             // udbyder → {fails, openUntil}
 export const BREAKER = { threshold: 3, openMs: 60_000 };
 const MAX_COOL_MS = 24 * 3600 * 1000;
 
-export function resetHealth() { cooldown.clear(); breaker.clear(); }
+const quota = new Map();               // udbyder → {model, remaining, limit, at} fra udbyderens egne svar-headers
+const QUOTA_MAX_AGE_MS = 6 * 3600 * 1000;
+export function resetHealth() { cooldown.clear(); breaker.clear(); quota.clear(); }
+
+/** Udbyderens resterende kvote, som den selv melder den (Groq/OpenAI-stil: x-ratelimit-remaining-requests og -limit-requests).
+ *  Pr. instans og kun så frisk som seneste svar – vises som et skøn, ikke en garanti. */
+export function noteQuota(provider, model, headers, now = Date.now()) {
+  const get = (k) => { try { return headers?.get?.(k) ?? null; } catch { return null; } };
+  for (const [r, l] of [["x-ratelimit-remaining-requests", "x-ratelimit-limit-requests"], ["x-ratelimit-remaining", "x-ratelimit-limit"]]) {
+    const remaining = Number(get(r)), limit = Number(get(l));
+    if (get(r) !== null && Number.isFinite(remaining) && Number.isFinite(limit) && limit > 0) {
+      quota.set(provider, { model, remaining: Math.max(0, Math.floor(remaining)), limit: Math.floor(limit), at: now });
+      return true;
+    }
+  }
+  return false;
+}
+export function quotaOf(provider, now = Date.now()) {
+  const q = quota.get(provider);
+  if (!q || now - q.at > QUOTA_MAX_AGE_MS) return null;
+  return { model: q.model, remaining: q.remaining, limit: q.limit, ageSeconds: Math.round((now - q.at) / 1000) };
+}
 export function coolDown(c, seconds, now = Date.now()) {
   cooldown.set(keyOf(c), now + Math.min(MAX_COOL_MS, Math.max(0, seconds) * 1000));
 }
@@ -217,7 +238,8 @@ export function gatewayState(env, now = Date.now()) {
     }
     const open = breakerOpenUntil(id);
     return { id, label: p.label, class: providerClass(id, e), configured: !!e[p.keyEnv], enabled: el.ok, reason: el.reason,
-      trains: !!p.trains, json: !!p.json, vision: tiers.vision.length > 0, tiers, cooling, pausedSeconds: open > now ? Math.ceil((open - now) / 1000) : 0 };
+      trains: !!p.trains, json: !!p.json, vision: tiers.vision.length > 0, tiers, cooling, pausedSeconds: open > now ? Math.ceil((open - now) / 1000) : 0,
+      quota: quotaOf(id, now) };
   });
   return { checked: CHECKED, policy: pol, order: providerOrder(e), providers };
 }

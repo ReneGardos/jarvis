@@ -8,7 +8,7 @@
 // beskeder og hårde lofter på tokens. Klienten vælger et NIVEAU (tier), aldrig et frit modelnavn.
 import { limit, clamp, clientIp, gate, hit, json, LIMITS, rateLimited, validateMessages } from "./_guard.js";
 import { candidates, coolDown, label, noteFailure, noteSuccess, orderByHealth, PROVIDERS, providerUrl, resetHealth,
-  retryAfterSeconds } from "./_providers.js";
+  noteQuota, retryAfterSeconds } from "./_providers.js";
 
 export const config = { runtime: "edge" };
 
@@ -64,7 +64,7 @@ export function opener(list, payload, env = process.env, fetchFn = (...a) => fet
     st.tried++;
     let res;
     try { res = await call(c); } catch { st.allLimited = false; st.lastErr = "Kunne ikke nå AI-udbyderen"; noteFailure(c.provider); return "skip"; }
-    if (res.ok && res.body) return res;
+    if (res.ok && res.body) { noteQuota(c.provider, c.model, res.headers); return res; }
     st.lastErr = await res.text().catch(() => ""); st.lastStatus = res.status;
     if (res.status === 413) { st.allLimited = false; return null; }   // for stor til modellens minutkvote → prøv en anden model
     if (res.status === 429 || /rate_limit|tokens per minute/i.test(st.lastErr)) {
