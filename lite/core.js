@@ -106,9 +106,21 @@ export function save(key, opts = {}) {
   // opts.local: gem kun på enheden (mellemresultater, mens et svar streames) – sendes ikke til de andre enheder endnu
   if (!opts.fromSync && !opts.local) saveHooks.forEach((fn) => { try { fn(key); } catch {} });
   clearTimeout(timers[key]);
-  timers[key] = setTimeout(() => kvSet(key, state[key]).catch((e) => toast("Kunne ikke gemme: " + e.message)), 250);
+  pendingSaves.add(key);
+  timers[key] = setTimeout(() => { pendingSaves.delete(key); kvSet(key, state[key]).catch((e) => toast("Kunne ikke gemme: " + e.message)); }, 250);
   if (key === "knowledge" || key === "memories") invalidateIndex();
 }
+/** Gem alt, der venter, med det samme – når appen skjules eller lukkes, ellers kan de sidste 250 ms gå tabt. */
+const pendingSaves = new Set();
+export function flushSaves() {
+  for (const key of [...pendingSaves]) { clearTimeout(timers[key]); pendingSaves.delete(key); kvSet(key, state[key]).catch(() => {}); }
+}
+try {
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flushSaves(); });
+    addEventListener("pagehide", flushSaves);
+  }
+} catch { /* ikke i en browser (tests) */ }
 export async function loadAll() {
   for (const k of KEYS) {
     const v = await kvGet(k);

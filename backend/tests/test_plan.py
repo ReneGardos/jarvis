@@ -1,0 +1,89 @@
+"""Planer på serveren: rene funktioner (ingen database)."""
+import pytest
+
+from app.orchestration import plan as P
+from app.orchestration import states as S
+
+ALLOWED = ["research", "business", "assistant"]
+
+
+def test_ny_tilstand_venter_paa_trin():
+    assert S.WAITING_STEPS in S.ALL and S.WAITING_STEPS not in S.ACTIVE and S.WAITING_STEPS not in S.TERMINAL
+    S.check_transition(S.RUNNING, S.WAITING_STEPS)
+    for dst in (S.RUNNING, S.CANCELLED, S.FAILED, S.QUEUED):
+        S.check_transition(S.WAITING_STEPS, dst)
+    with pytest.raises(S.InvalidTransition):
+        S.check_transition(S.WAITING_STEPS, S.SUCCEEDED)       # svaret skrives altid i "running" først
+
+
+def test_planen_laeses_og_renses():
+    goal, steps = P.parse_plan('Her: {"goal":"Priser","steps":[{"id":"s1","agent":"Research","task":"Find priser"},'
+                               '{"id":"s1","agent":"business","task":"Lav tilbud","depends":["s1","s9","s2"]}]}', ALLOWED)
+    assert goal == "Priser" and [s["id"] for s in steps] == ["s1", "s2"]
+    assert steps[1]["depends"] == ["s1"]                          # kun bagud – ingen ukendte eller fremadrettede
+    assert steps[0] == {"id": "s1", "agent": "research", "task": "Find priser", "depends": [], "job_id": None,
+                        "status": "pending", "result": "", "error": ""}
+    for bad, msg in [("ingen json", "mangler"), ('{"steps":[]}', "mangler"),
+                     ('{"steps":[{"agent":"computer","task":"x"}]}', "kan ikke bruges"),
+                     ('{"steps":[{"agent":"research","task":""}]}', "opgavebeskrivelse"),
+                     ('{"steps":' + str([{"agent": "research", "task": "x"}] * 7).replace("'", '"') + "}", "for mange")]:
+        with pytest.raises(ValueError, match=msg):
+            P.parse_plan(bad, ALLOWED)
+
+
+def _steps():
+    return [P.new_step("s1", "research", "Find priser"), P.new_step("s2", "research", "Find åbningstider"),
+            P.new_step("s3", "business", "Lav tilbud", ["s1"]), P.new_step("s4", "assistant", "Skriv mail", ["s3"])]
+
+
+def test_klar_kaerer_uafhaengige_trin_samtidig_og_venter_paa_afhaengigheder():
+    st = _steps()
+    assert [s["id"] for s in P.ready(st)] == ["s1", "s2"]
+    st[0]["job_id"], st[0]["status"] = 11, P.RUNNING
+    st[1]["job_id"], st[1]["status"] = 12, P.RUNNING
+    assert P.ready(st) == []                                       # ingen trin startes to gange
+    P.refresh(st, {11: {"status": S.SUCCEEDED, "result": "350 kr."}, 12: {"status": S.WAITING_APPROVAL}})
+    assert st[0]["status"] == P.DONE and st[0]["result"] == "350 kr." and st[1]["status"] == P.WAITING
+    assert [s["id"] for s in P.ready(st)] == ["s3"]
+    assert not P.finished(st)
+
+
+def test_fejlet_trin_springer_afhaengige_over_i_kaede_og_svaret_er_aerligt():
+    st = _steps()
+    for s, jid in zip(st[:2], (11, 12)):
+        s["job_id"], s["status"] = jid, P.RUNNING
+    P.refresh(st, {11: {"status": S.FAILED, "error": "Alle AI-modeller er travle"}, 12: {"status": S.SUCCEEDED, "result": "8–16"}})
+    assert P.skip_blocked(st) == ["s3", "s4"]
+    assert st[0]["error"] == "Alle AI-modeller er travle" and st[3]["status"] == P.SKIPPED
+    assert P.finished(st) and P.outcome(st) == "partial"
+    assert P.issues(st)[0] == "Trin s1 (research): Alle AI-modeller er travle"
+    assert "Fejlede" in P.fallback_answer(st) and "8–16" in P.fallback_answer(st)
+    assert P.outcome([dict(st[0])]) == "failed"
+    done = [dict(s, status=P.DONE) for s in st]
+    assert P.outcome(done) == "succeeded" and P.issues(done) == []
+
+
+def test_afsluttede_trin_aendres_ikke_igen_og_refresh_melder_aendring():
+    st = _steps()[:1]
+    st[0]["job_id"] = 11
+    assert P.refresh(st, {11: {"status": S.RUNNING}}) is True and st[0]["status"] == P.RUNNING
+    assert P.refresh(st, {11: {"status": S.RUNNING}}) is False
+    P.refresh(st, {11: {"status": S.SUCCEEDED, "result": "ok"}})
+    assert P.refresh(st, {11: {"status": S.FAILED, "error": "x"}}) is False and st[0]["status"] == P.DONE
+
+
+def test_trinnets_opgavetekst_faar_maalet_og_tidligere_resultater_med():
+    st = _steps()
+    st[0]["status"], st[0]["result"] = P.DONE, "Konkurrenterne tager 350–425 kr. " + "x" * 5000
+    g = P.child_goal(st[2], st, "Undersøg priserne og lav et tilbud til Viborg Tandklinik")
+    assert g.startswith("Lav tilbud") and "Viborg Tandklinik" in g and "Resultat fra trin s1 (research)" in g
+    assert "350–425 kr." in g and len(g) < P.DEP_CHARS + 1200
+    assert "Resultat fra" not in P.child_goal(st[0], st, "x")
+
+
+def test_reservesvar_og_planlaegger_prompt():
+    assert P.fallback("Gør noget") == [P.new_step("s1", "assistant", "Gør noget")]
+    p = P.planner_prompt({"research": "Finder fakta", "assistant": "Generel"})
+    assert "- research: Finder fakta" in p and "JSON" in p and "depends" in p
+    d = P.digest("Opgaven", _steps())
+    assert d.startswith("Opgave: Opgaven") and "[s4] assistant" in d

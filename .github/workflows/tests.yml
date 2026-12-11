@@ -85,6 +85,8 @@ jobs:
         run: python lite/tests/live_ui.py
       - name: Fordeleren – chat eller plan (flertrinsopgaver, /chat, slået fra)
         run: python lite/tests/route_ui.py
+      - name: Planer på serveren – kort, genindlæsning, svar én gang, Stop
+        run: python lite/tests/serverplan_ui.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

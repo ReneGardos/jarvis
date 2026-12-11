@@ -295,7 +295,7 @@ export const KEY_PROVIDERS = [
 
 export const JOB_STATUS = {
   queued: ["I kø", ""], running: ["Arbejder", "acc"], retrying: ["Prøver igen", "warn"], reviewing: ["Kvalitetstjek", "acc"],
-  waiting_approval: ["Venter på dig", "warn"], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],
+  waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "acc"], succeeded: ["Færdig", "ok"], review_failed: ["Fejl fundet i QA", "bad"],
   failed: ["Fejlede", "bad"], timed_out: ["Tiden løb ud", "bad"], cancelled: ["Annulleret", ""],
 };
 export const ROLE_LABEL = { super_admin: "ejer", org_admin: "administrator", user: "bruger", restricted: "begrænset" };

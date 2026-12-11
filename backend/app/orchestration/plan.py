@@ -1,0 +1,186 @@
+"""Planer på serveren (rene funktioner – ingen database, intet netværk).
+
+En plan er en forældre-opgave (agent = "plan"), hvis trin hver bliver en almindelig opgave hos en server-agent.
+Forælderen gemmer trinene i job.steps som [{id, agent, task, depends, job_id, status, result, error}] og hviler i
+tilstanden "waiting_steps", mens trinene kører. Disse funktioner afgør, hvad der skal ske næste gang planen skubbes:
+hvilke trin er klar, hvilke må springes over, og om planen er færdig.
+
+Trinenes status:  pending (ikke startet) · running (opgaven er i gang eller i kø) · waiting (venter på brugerens ja)
+                  · done · failed · skipped (et trin, det byggede på, fejlede)
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from app.orchestration import states as S
+
+PLAN_AGENT = "plan"
+MAX_STEPS = 6
+DEP_CHARS = 2500          # så meget af et tidligere trins resultat følger med til de trin, der bygger på det
+
+# Server-agenter, en plan må bruge (agenter, der styrer enheder eller computer, kan ikke nås ad denne vej).
+PLAN_AGENTS = ("research", "business", "finance", "marketing", "document", "planning", "sales", "legal", "assistant")
+
+DONE, FAILED, SKIPPED, PENDING, RUNNING, WAITING = "done", "failed", "skipped", "pending", "running", "waiting"
+FINAL = frozenset({DONE, FAILED, SKIPPED})
+
+
+def planner_prompt(agents: dict[str, str], max_steps: int = MAX_STEPS) -> str:
+    lines = "\n".join(f"- {k}: {v}" for k, v in agents.items())
+    return f"""Du er JARVIS-manageren på serveren. Du planlægger – du udfører ikke selv.
+Del brugerens opgave i så FÅ trin som muligt (1–{max_steps}). Hvert trin udføres af én agent:
+{lines}
+
+Regler:
+- Vælg den agent, hvis område passer bedst. Et simpelt spørgsmål = ét trin med "assistant".
+- Brug "depends", når et trin skal bruge resultatet af et tidligere trin. Trin uden afhængighed kan køre samtidig.
+- Skriv hvert trins "task" som en klar, selvstændig instruktion med alle konkrete detaljer fra brugeren (navne, beløb, datoer).
+Svar KUN med JSON: {{"goal":"kort mål","steps":[{{"id":"s1","agent":"…","task":"…","depends":[]}}]}}"""
+
+
+def _json(raw: str) -> dict | None:
+    text = str(raw or "")
+    for m in re.finditer(r"\{", text):
+        depth = 0
+        for j in range(m.start(), len(text)):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                try:
+                    out = json.loads(text[m.start():j + 1])
+                except ValueError:
+                    break
+                if isinstance(out, dict):
+                    return out
+                break
+    return None
+
+
+def parse_plan(raw: str, allowed: list[str] | tuple[str, ...], max_steps: int = MAX_STEPS) -> tuple[str, list[dict]]:
+    """Modellens svar → (mål, trin). ValueError med en forklaring, hvis planen ikke kan bruges."""
+    data = _json(raw)
+    if not data or not isinstance(data.get("steps"), list) or not data["steps"]:
+        raise ValueError("Planen mangler en liste af trin")
+    if len(data["steps"]) > max_steps:
+        raise ValueError(f"Planen har for mange trin (højst {max_steps})")
+    steps, seen = [], set()
+    for i, s in enumerate(data["steps"]):
+        s = s if isinstance(s, dict) else {}
+        sid = str(s.get("id") or "").strip()[:20]
+        sid = sid if sid and sid not in seen else f"s{i + 1}"
+        seen.add(sid)
+        agent, task = str(s.get("agent") or "").strip().lower(), str(s.get("task") or "").strip()
+        if agent not in allowed:
+            raise ValueError(f"Trin {sid}: agenten \"{agent}\" kan ikke bruges – vælg en af: {', '.join(allowed)}")
+        if not task:
+            raise ValueError(f"Trin {sid}: mangler en opgavebeskrivelse")
+        earlier = {x["id"] for x in steps}
+        deps = [str(d) for d in (s.get("depends") or []) if str(d) in earlier] if isinstance(s.get("depends"), list) else []
+        steps.append(new_step(sid, agent, task[:4000], deps))
+    goal = str(data.get("goal") or "").strip()[:200]
+    return goal, steps
+
+
+def new_step(sid: str, agent: str, task: str, depends: list[str] | None = None) -> dict:
+    return {"id": sid, "agent": agent, "task": task, "depends": list(depends or []), "job_id": None,
+            "status": PENDING, "result": "", "error": ""}
+
+
+def fallback(goal: str) -> list[dict]:
+    """Kunne der ikke laves en plan, løses opgaven som ét trin – den må aldrig bare dø."""
+    return [new_step("s1", "assistant", goal[:4000])]
+
+
+def status_of(job_status: str) -> str:
+    if job_status == S.SUCCEEDED:
+        return DONE
+    if job_status in S.TERMINAL:
+        return FAILED
+    if job_status == S.WAITING_APPROVAL:
+        return WAITING
+    return RUNNING
+
+
+def refresh(steps: list[dict], children: dict[int, dict]) -> bool:
+    """Læg børne-opgavernes tilstand ind i trinene. children: {job_id: {"status","result","error"}}. → ændret?"""
+    changed = False
+    for s in steps:
+        c = children.get(s.get("job_id")) if s.get("job_id") else None
+        if not c or s["status"] in FINAL:
+            continue
+        st = status_of(c.get("status", ""))
+        res = str(c.get("result") or "")[:6000] if st == DONE else s.get("result", "")
+        err = (str(c.get("error") or c.get("status") or "")[:400]) if st == FAILED else ""
+        if (st, res, err) != (s["status"], s.get("result", ""), s.get("error", "")):
+            s["status"], s["result"], s["error"] = st, res, err
+            changed = True
+    return changed
+
+
+def skip_blocked(steps: list[dict]) -> list[str]:
+    """Trin, der bygger på et fejlet eller sprunget trin, springes over (også i kæde). → id'er der blev sprunget over."""
+    out: list[str] = []
+    by = {s["id"]: s for s in steps}
+    moved = True
+    while moved:
+        moved = False
+        for s in steps:
+            if s["status"] == PENDING and any(by.get(d, {}).get("status") in (FAILED, SKIPPED) for d in s["depends"]):
+                s["status"], s["error"] = SKIPPED, "sprunget over, fordi et trin, det byggede på, ikke lykkedes"
+                out.append(s["id"])
+                moved = True
+    return out
+
+
+def ready(steps: list[dict]) -> list[dict]:
+    """Trin, der kan startes nu: ikke startet, og alt det bygger på er færdigt."""
+    by = {s["id"]: s for s in steps}
+    return [s for s in steps if s["status"] == PENDING and not s.get("job_id")
+            and all(by.get(d, {}).get("status") == DONE for d in s["depends"])]
+
+
+def finished(steps: list[dict]) -> bool:
+    return bool(steps) and all(s["status"] in FINAL for s in steps)
+
+
+def outcome(steps: list[dict]) -> str:
+    """succeeded (alle trin lykkedes) · partial (nogle) · failed (ingen)."""
+    done = sum(1 for s in steps if s["status"] == DONE)
+    return "succeeded" if done == len(steps) else "partial" if done else "failed"
+
+
+def child_goal(step: dict, steps: list[dict], request: str) -> str:
+    """Opgaveteksten til et trin: trinnet selv, det samlede mål, og resultaterne af de trin, det bygger på."""
+    by = {s["id"]: s for s in steps}
+    deps = [by[d] for d in step["depends"] if d in by]
+    parts = [step["task"], f"\nDette er ét trin i en større opgave fra brugeren: \"{request[:600]}\". Løs kun dit trin."]
+    for d in deps:
+        parts.append(f"\nResultat fra trin {d['id']} ({d['agent']}):\n{(d.get('result') or '')[:DEP_CHARS]}")
+    return "\n".join(parts)[:8000]
+
+
+def final_prompt() -> str:
+    return ("Du er Jarvis. Skriv det endelige svar til brugeren på dansk ud fra trinresultaterne nedenfor. Vær konkret og kort: "
+            "hvad er lavet, de vigtigste fund og tal, og hvad der IKKE kunne gøres og hvorfor. Opfind aldrig resultater, der ikke står "
+            "i trinresultaterne. Ingen emojis.")
+
+
+def digest(request: str, steps: list[dict]) -> str:
+    lines = [f"Opgave: {request[:2000]}", ""]
+    for s in steps:
+        body = s.get("result") or s.get("error") or "(intet)"
+        lines.append(f"[{s['id']}] {s['agent']} – {s['task'][:300]}\nStatus: {s['status']}\nResultat: {body[:3000]}\n")
+    return "\n".join(lines)[:14000]
+
+
+def fallback_answer(steps: list[dict]) -> str:
+    """Svar uden model (fx hvis alle modeller er travle): trinresultaterne, som de er."""
+    out = []
+    for s in steps:
+        mark = {DONE: "Færdig", FAILED: "Fejlede", SKIPPED: "Sprunget over"}.get(s["status"], s["status"])
+        out.append(f"**{s['task'][:160]}** ({mark})\n{(s.get('result') or s.get('error') or '')[:1500]}")
+    return "\n\n".join(out)
+
+
+def issues(steps: list[dict]) -> list[str]:
+    return [f"Trin {s['id']} ({s['agent']}): {s.get('error') or s['status']}" for s in steps if s["status"] != DONE]

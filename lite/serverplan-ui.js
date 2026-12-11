@@ -1,0 +1,103 @@
+// Planer på serveren i chatten: opretter planen, viser et kort, der følger med, og lægger svaret i samtalen.
+// Mens appen er åben, skubber den planen (POST /api/jobs/{id}/advance – hvert kald kører højst ét trin).
+// Lukkes appen, skubber serverens hjerteslag planen videre; næste gang samtalen åbnes, hentes status og svar.
+import { esc, save, toast } from "./core.js";
+import { api, isConnected, jobs } from "./account.js";
+import { AGENT_NAME, answerOnce, badge, nextWait, progress, snapshot, STEP_ICON, STEP_TEXT } from "./serverplan.js";
+
+const drivers = new Set();             // jobId'er, der skubbes lige nu (ét skub ad gangen pr. plan på denne enhed)
+let navigate = () => {};
+export function initPlanUI({ go } = {}) { navigate = go || navigate; }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function renderPlanCard(m) {
+  const el = document.createElement("div");
+  el.className = "msg bot run-card plan-card";
+  el.dataset.plan = m.jobId;
+  const s = m.snap, [bt, bc] = badge(s), done = s?.terminal;
+  el.innerHTML = `
+    <div class="run-head"><span class="run-title">Jarvis · plan på serveren</span><span class="badge ${bc}">${esc(bt)}</span></div>
+    <div class="run-goal">${esc(s?.goal || m.request || "")}</div>
+    ${m.note ? `<div class="muted plan-note">${esc(m.note)}</div>` : ""}
+    ${s?.steps?.length ? `<ol class="run-steps">${s.steps.map((st) => `
+      <li class="run-step ${st.status === "waiting" ? "pending" : esc(st.status)}" data-step="${esc(st.id)}">
+        <span class="run-ic">${STEP_ICON[st.status] || "○"}</span>
+        <div class="run-body"><div class="run-agent">${esc(AGENT_NAME[st.agent] || st.agent)} <span class="run-tier">${esc(STEP_TEXT[st.status] || st.status)}</span></div>
+          <div class="run-task">${esc(st.task)}</div></div></li>`).join("")}</ol>`
+      : `<div class="run-goal muted"><span class="work">Planlægger</span></div>`}
+    ${s?.error ? `<div class="warnbox plan-err">${esc(s.error)}</div>` : ""}
+    ${m.offline ? `<div class="muted plan-note">Kan ikke nå serveren lige nu – planen kører videre dér, og kortet opdateres, når forbindelsen er tilbage.</div>` : ""}
+    <div class="plan-foot"><span class="muted">${esc(progress(s))}${done ? "" : `${progress(s) ? " · " : ""}Kører videre, også hvis du lukker appen`}</span>
+      <span class="plan-acts">${done ? "" : `<button class="btn ghost sm" type="button" data-plan-stop="${m.jobId}">Stop</button>`}
+        <button class="btn ghost sm" type="button" data-plan-live>Følg på Live</button></span></div>`;
+  el.querySelector("[data-plan-stop]")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try { await jobs.cancel(m.jobId); toast("Stopper planen"); } catch (err) { toast(err.message || "Kunne ikke stoppe planen"); e.currentTarget.disabled = false; }
+  });
+  el.querySelector("[data-plan-live]")?.addEventListener("click", () => navigate("live"));
+  if (s?.steps?.some((x) => x.status === "waiting")) {
+    const w = document.createElement("div");
+    w.className = "row plan-approve";
+    w.innerHTML = `<span class="muted">Et trin venter på dit ja.</span><button class="btn sm" type="button">Se hvad der venter</button>`;
+    w.querySelector("button").onclick = () => navigate("company");
+    el.querySelector(".plan-foot").before(w);
+  }
+  return el;
+}
+
+function repaint(m) {
+  const el = document.querySelector(`[data-plan="${m.jobId}"]`);
+  if (el) el.replaceWith(renderPlanCard(m));
+}
+
+/** Skub planen, til den er afsluttet, eller siden forlades / man logger ud. */
+async function drive(m, conv, onChange) {
+  if (drivers.has(m.jobId)) return;
+  drivers.add(m.jobId);
+  let failures = 0;
+  try {
+    while (isConnected()) {
+      if (document.hidden) { await new Promise((r) => document.addEventListener("visibilitychange", r, { once: true })); continue; }
+      let res;
+      try {
+        res = await api(`/api/jobs/${m.jobId}/advance`, { method: "POST", timeoutMs: 290000 });
+        failures = 0; m.offline = false;
+      } catch (e) {
+        if (e?.status === 404 || e?.status === 400) { m.snap = { ...(m.snap || {}), status: "gone", terminal: true, steps: m.snap?.steps || [] }; save("conversations"); repaint(m); break; }
+        if (e?.status === 401) break;
+        failures++; m.offline = true; repaint(m);
+        await sleep(nextWait({ failures }));
+        continue;
+      }
+      m.snap = snapshot(res.job);
+      repaint(m);
+      if (res.job.terminal) {
+        if (answerOnce(conv, m.jobId, res.job)) { save("conversations"); onChange?.(); }
+        else save("conversations");
+        break;
+      }
+      save("conversations", { local: true });
+      const w = nextWait({ ran: res.ran });
+      if (w) await sleep(w);
+    }
+  } finally { drivers.delete(m.jobId); }
+}
+
+/** Opret planen på serveren og læg kortet i samtalen. Returnerer, så snart planen er oprettet. */
+export async function startServerPlan(text, conv, { onChange = () => {}, note = "" } = {}) {
+  const job = await api("/api/plans", { method: "POST", body: { goal: text } });
+  conv.messages.push({ role: "user", content: text, ts: Date.now() });
+  if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+  const m = { role: "plan", jobId: job.id, request: text, note, ts: Date.now(), snap: snapshot(job) };
+  conv.messages.push(m);
+  save("conversations");
+  onChange();
+  drive(m, conv, onChange);
+  return job;
+}
+
+/** Følg de planer i samtalen, der ikke er afsluttet (kaldes, når chatten tegnes). */
+export function resumePlans(conv, onChange) {
+  if (!isConnected()) return;
+  for (const m of conv?.messages || []) if (m.role === "plan" && !m.snap?.terminal) drive(m, conv, onChange);
+}

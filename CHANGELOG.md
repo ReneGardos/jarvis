@@ -1,6 +1,6 @@
 # Changelog
 
-## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v210) – 11. december 2026
+## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v211) – 11. december 2026
 
 - **Chatten hænger ikke længere på én udbyder.** Serveren vælger selv mellem flere gratis AI-udbydere (Groq, Google Gemini, Mistral, OpenRouters gratis-modeller og din egen server) og skifter stille, når én har nået sit loft eller fejler. Hele samtalen følger med ved skiftet. Hver udbyder virker, så snart dens gratis nøgle ligger på serveren.
 - **Svar, der dør undervejs:** dør et svar, før der er kommet tekst, fortsætter Jarvis hos næste model uden at du mærker det. Dør det efter, får du det halve svar og en Prøv igen-knap – det bliver aldrig vist som færdigt. En udbyder, der ikke svarer, opgives efter 20 sekunder.
@@ -8,6 +8,8 @@
 - **Genindlæsning midt i et svar (v206):** lukker eller genindlæser du appen, mens Jarvis svarer, står der ikke længere en tom boble bagefter. Din besked er gemt, og svaret viser "Svaret blev afbrudt" med Prøv igen – eller Fortsæt, hvis noget af svaret nåede at blive skrevet (det gemmes nu hvert 2. sekund undervejs).
 - **Agenterne står ikke stille, når Groq er brugt op (v207):** agenter og rutiner på serveren skifter nu model og udbyder ved loft, serverfejl, netværksfejl og ugyldig nøgle – ikke kun ved "travl". Et dagsloft huskes, så der ikke spildes kald. Læg en gratis Gemini- og Mistral-nøgle ind under Konto → Nøgler, så har agenterne to udbydere mere at skifte til.
 - **Jarvis laver selv en plan, når opgaven har flere trin (v210).** Du behøver ikke længere vælge Jarvis Manager eller skrive `/auto`. Skriver du fx "undersøg konkurrenternes priser, og opret derefter kunden …", laver Jarvis en plan og fordeler trinene – og siger på opgavekortet, hvorfor. Almindelige spørgsmål svares på som altid. Skriv `/chat` foran for at få et almindeligt svar, eller slå det fra under Agenter → Manager.
+- **Planer kører færdige på serveren (v211).** En opgave med flere trin, der ikke kræver tegning, kode, billeder eller ændringer i dine kunder og fakturaer, kører nu på serveren. Du kan lukke appen; planen går videre (hurtigt, mens appen er åben, ellers hvert 15. minut), og svaret står i chatten næste gang. Kortet viser trinene, og Stop stopper hele planen.
+- **Intet går tabt, når du skifter app:** ændringer, der lige var ved at blive gemt, gemmes nu med det samme, når appen skjules.
 - **Planen kan bruge agenterne på serveren (v210).** Et trin kan gives til en server-agent (fx research med kilder), og resultatet kommer tilbage i planen. Opgaven kan følges på siden Live og kører færdig, selv om du lukker appen.
 - **Ny side: Live (v208).** Se hvad agenterne laver lige nu: hvem arbejder, på hvad, med hvilket værktøj og hvilken model, og hvor længe. Opgaver, en agent har givet videre, står under den opgave, de kom fra. Siden følger selv med hvert par sekunder, og du kan stoppe en opgave eller prøve en fejlet igen. Find den i menuen under Agenter og Jarvis. Fra v209 viser den også forbruget: tokens pr. opgave og modelkald pr. model det seneste døgn.
 - **Nyt kort: Indstillinger → AI-hjerne → AI-modeller.** Viser hvilke udbydere der er klar, hvem der hviler og hvor længe, og hvem der svarer lige nu. Du skal ikke vælge noget.

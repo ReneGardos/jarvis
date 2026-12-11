@@ -65,10 +65,34 @@ Før skulle man selv vælge "Jarvis Manager" eller skrive `/auto` for at få en 
 - Tilbydes kun planlæggeren, når man er logget ind. Agenter, der styrer enheder (computer, browser), kan ikke nås ad denne vej.
 - Resultatet behandles som ubetroet indhold (det kan stamme fra internettet), så efterfølgende handlinger kræver godkendelse.
 
-**Trin 3 – ikke lavet:** selve planen bor stadig i appen. At flytte den til serveren (så hele planen overlever, at appen lukkes, og
-direktøren i agent-firmaet kommer ind under samme manager) er næste store skridt.
+**Trin 3 – planer på serveren (app v211).** En flertrinsopgave, der ikke kræver appens egne værktøjer, kører nu på serveren og
+bliver færdig, også hvis appen lukkes:
+
+- **Forælder og trin.** `POST /api/plans` opretter en plan-opgave (`agent = "plan"`). Første skub planlægger (én hurtig plan med
+  de server-agenter, brugeren har slået til; ugyldig plan → ét genforsøg, ellers ét trin med assistenten). Hvert trin bliver en
+  almindelig opgave hos sin agent, koblet til forælderen (`from_job`), med resultaterne af de trin, det bygger på. Trin uden
+  indbyrdes afhængighed kan køre samtidig. Forælderen hviler i den nye tilstand `waiting_steps`.
+- **Hvem skubber.** Appen, mens den er åben (`POST /api/jobs/{id}/advance` – hvert kald kører højst ét trin, så det holder sig under
+  serverens 5-minutters grænse), hjerteslaget hvert 15. minut (højst 3 trin pr. gang), og afslutningen af hvert trin.
+- **Ingen dobbelte trin.** Forælderens række låses (`SELECT … FOR UPDATE`), før trin startes, og et trin køres kun af den, der først
+  gør krav på det. Testet med fire samtidige skub.
+- **Til sidst** skrives det samlede svar ud fra trinresultaterne. Et fejlet trin springer de trin over, der byggede på det, og svaret
+  siger ærligt, hvad der mangler. Stop stopper planen og alle dens trin.
+- **I chatten** viser et kort trinene og følger med. Genindlæses eller lukkes appen, fortsætter kortet næste gang, og svaret lægges i
+  samtalen præcis én gang.
+- **Appen eller serveren?** Kræver opgaven CAD, kode, billeder, eller at kunder, fakturaer, medarbejdere eller vagter oprettes eller
+  ændres (appens egne data), kører planen i appen som før. Ellers på serveren, når man er logget ind.
+- **Hastighed:** med appen åben går planen frem trin for trin med det samme. Med appen lukket kun hvert 15. minut.
+
+Filer: `backend/app/orchestration/plan.py` (ren logik), `plans.py`, `states.py`, `service.py`, `routes/jobs.py`,
+`services/automation.py`, `lite/serverplan.js`, `lite/serverplan-ui.js`. Tests: `backend/tests/test_plan.py` (7),
+`backend/tests/test_plans_api.py` (6, Postgres), `lite/tests/serverplan.test.js` (6), browsertesten `lite/tests/serverplan_ui.py`.
+
+Ikke lavet: at serveren beder appen om at udføre et trin med appens værktøjer (blandede planer), og at direktøren i agent-firmaet
+bruger samme plan-motor. Begge vises dog i samme graf på Live.
 
 Tests: `lite/tests/route.test.js` (8), `lite/tests/managerserver.test.js` (6), browsertesten `lite/tests/route_ui.py`.
+
 Ikke prøvet med en rigtig model: hvor ofte fordeleren rammer rigtigt i daglig brug, er ikke målt.
 
 ## De 24 roller i specifikationen → eksisterende agenter

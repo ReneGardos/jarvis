@@ -11,7 +11,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 2 | Flere brugere og sikkerhed | ✅ / 🟡 | Global rate limiting på `jarvis-ai`; assistent-identitet samlet i ét skærmbillede |
 | 3 | Chat-pålidelighed | 🟡 | Rettet: lofter, afbrudte svar, hæng. Mangler: besked gemt på serveren med request-id, genoptagelse af halve svar |
 | 4 | Én AI-motor, automatisk skift | 🟡 | Gateway, firewall og modelcenter er lavet. Mangler: agenterne på serveren gennem samme gateway; forbrug pr. udbyder i modelcentret |
-| 5 | Jarvis-kernen (plan → delegér → kontrol) | 🟡 | Chatten fordeler selv flertrinsopgaver til manageren, og manageren kan bruge server-agenterne. Mangler: planen på serveren, så den overlever at appen lukkes |
+| 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer uden appens værktøjer kører på serveren og overlever, at appen lukkes. Mangler: blandede planer (server beder appen om et trin) |
 | 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn. Mangler: de 24 roller kortlagt skriftligt mod de eksisterende agenter; agent-til-agent-gennemgang ud over QA |
 | 7 | Dashboard og design | 🟡 | Appen har tema, mobil- og computerlayout. Et samlet redesign efter specifikationens palette er ikke lavet |
 | 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Forbrug pr. opgave og pr. model vises. Mangler: resterende kvote hos udbyderne, pause af kørende opgave |

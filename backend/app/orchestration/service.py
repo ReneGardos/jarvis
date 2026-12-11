@@ -157,6 +157,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
         job = await ctl.get(Job, job_id)
         if job is None:
             raise LookupError("Jobbet findes ikke")
+        if job.agent == "plan":                        # en plan køres af plan-motoren (orchestration/plans.py)
+            from app.orchestration import plans
+            return (await plans.pump(user_id, job_id))[0]
         rec = to_record(job)
 
         async def persist(r: JobRecord) -> None:
@@ -258,6 +261,9 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 await after_job(ctl, job)
             except Exception as e:  # noqa: BLE001 – tavle/rapport må aldrig vælte selve jobbet
                 log.info("Efterbehandling af firma-job %s fejlede: %s", job_id, e)
+        if any(isinstance(x, dict) and x.get("from_job") for x in (job.log or [])):
+            from app.orchestration import plans           # et trin i en plan er færdigt → skub planen videre
+            await plans.on_child_finished(user_id, job)
         if job.status == S.SUCCEEDED and job.result:
             # Husk fremgangsmåden, så lignende opgaver går hurtigere næste gang
             try:

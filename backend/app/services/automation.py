@@ -343,6 +343,12 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                     break
                 ran.append(jid)
             out["delegated_run"] = ran[0] if len(ran) == 1 else (ran or None)
+            if time.monotonic() - started < budget_s * 0.8:     # planer, der venter på trin (også når appen er lukket)
+                try:
+                    from app.orchestration.plans import run_waiting
+                    out["plan_steps_run"] = await run_waiting(budget_s=max(5.0, budget_s * 0.8 - (time.monotonic() - started)))
+                except Exception as e:  # noqa: BLE001
+                    out["plan_steps_run"] = f"fejl: {type(e).__name__}"
             if time.monotonic() - started < budget_s:
                 try:
                     await periodic_maintenance()

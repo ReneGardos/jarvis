@@ -3,6 +3,8 @@ import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { ESCAPE as ROUTE_ESCAPE, route as routeChat } from "./route.js";
+import { planWhere } from "./serverplan.js";
+import { initPlanUI, renderPlanCard, resumePlans, startServerPlan } from "./serverplan-ui.js";
 // Mærket fra FORRIGE session læses med det samme (før noget kan sendes) og ryddes – så et svar, brugeren når at starte,
 // mens appen stadig starter op, aldrig forveksles med et afbrudt svar.
 const bootInflight = readInflight(); clearInflight();
@@ -942,6 +944,7 @@ function renderChat() {
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
   draw();
+  try { resumePlans(conv, () => { draw(); }); } catch (e) { console.warn("planer:", e); }   // planer på serveren, der stadig kører
   if (pendingCalc) { conv.messages.push({ role: "calc", calc: pendingCalc, ts: Date.now() }); pendingCalc = null; save("conversations"); draw(); }
 
   // ---- Skrivefeltet ----
@@ -1255,6 +1258,15 @@ function renderChat() {
       } catch (e) { console.warn("fordeler:", e); }
       if (ROUTE_ESCAPE.test(text)) text = text.replace(ROUTE_ESCAPE, "");
     }
+    // Flertrinsopgaver uden CAD, kode eller billeder kører på serveren, så de bliver færdige, også hvis appen lukkes
+    if (!forced && routed?.to === "manager" && canAgent("manager") && planWhere(routed.domains, isConnected(), text) === "server") {
+      setSending(true);
+      try { await startServerPlan(text, conv, { onChange: () => { draw(); toBottom(); },
+        note: `Jarvis lavede en plan, fordi ${routed.reason}. Skriv /chat foran beskeden for et almindeligt svar.` }); }
+      catch (e) { console.warn("plan:", e); toast("⚠️ Kunne ikke starte planen på serveren: " + friendlyError(e)); }
+      finally { setSending(false); draw(); toBottom(); }
+      return;
+    }
     if (forced || routed?.to === "manager") {
       if (!canAgent("manager")) { toast("Du har ikke adgang til Jarvis Manager"); return; }
       setSending(true);
@@ -1439,6 +1451,7 @@ const fire = (el, act, i, extra = {}) => el.closest(".chat")?.dispatchEvent(new 
 
 let _saveT;
 function bubble(m, i, conv) {
+  if (m.role === "plan") return renderPlanCard(m);
   if (m.role === "run") { const v = (state.runs || []).find((r) => r.id === m.runId); if (v) return renderRunCard(v); const x = document.createElement("div"); x.className = "msg bot muted"; x.textContent = "(opgavekørsel ikke længere gemt)"; return x; }
   if (m.role === "calc") { const host = document.createElement("div"); inlineCalc(m.calc, host, (t) => { m.result = t; clearTimeout(_saveT); _saveT = setTimeout(() => save("conversations"), 400); }); return host.firstElementChild || host; }
   const el = document.createElement("div");
@@ -2154,6 +2167,7 @@ document.addEventListener("click", (e) => {
     }).catch(() => {});
   }
   initManagerUI({ go });
+  initPlanUI({ go });
   initStudio({ go });
   autoStartModel().catch((e) => console.warn("autostart:", e));
 })();

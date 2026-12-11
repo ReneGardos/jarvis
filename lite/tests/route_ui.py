@@ -11,7 +11,8 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
-BIG = "Undersøg hvad mine konkurrenter i Viborg tager for vinduespolering, og opret derefter kunden Viborg Tandklinik"
+# CAD + forretning → planen kører i appen (kræver appens tegneværktøjer). Planer på serveren: serverplan_ui.py
+BIG = "Tegn en carport på 6 x 4 meter, beregn materialelisten og opret derefter kunden Hansen"
 SMALL = "Hvad er forskellen på en ApS og et A/S, og hvad passer bedst til en lille virksomhed?"
 
 
@@ -108,7 +109,7 @@ async def run(browser, name, viewport, auto_plan=True):
         await page.wait_for_selector("#sendBtn:not(.stop)", timeout=30000)
         assert await page.locator(".run-card").count() == cards and "plan" not in kinds and "chat" in kinds, kinds
         last = await page.evaluate("[...document.querySelectorAll('.msg.user')].pop().innerText")
-        assert "/chat" not in last and "Undersøg hvad mine konkurrenter" in last, last
+        assert "/chat" not in last and "Tegn en carport" in last, last
     await page.wait_for_function("!document.querySelector('#view.vt-enter')", timeout=15000)
     over = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert over <= 1, over

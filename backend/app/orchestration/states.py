@@ -5,6 +5,7 @@ queued ─► running ─► reviewing ─► succeeded
    │         │  │         └───────► running         (reparationsrunde)
    │         │  ├────────► waiting_approval ─► running (godkendt) / cancelled
    │         │  ├────────► retrying ─► running        (fejl/timeout, forsøg tilbage)
+   │         │  ├────────► waiting_steps ─► running   (en plan venter på sine trin, derefter det samlede svar)
    │         │  └────────► failed / timed_out / cancelled
    └─────────┴── genoptages efter genstart (running/reviewing/retrying → queued) og ved manuel retry
 """
@@ -15,20 +16,23 @@ RUNNING = "running"
 RETRYING = "retrying"
 WAITING_APPROVAL = "waiting_approval"
 REVIEWING = "reviewing"
+WAITING_STEPS = "waiting_steps"     # en plan hviler, mens dens trin kører som egne opgaver (orchestration/plan.py)
 SUCCEEDED = "succeeded"
 REVIEW_FAILED = "review_failed"
 FAILED = "failed"
 TIMED_OUT = "timed_out"
 CANCELLED = "cancelled"
 
-ALL = (QUEUED, RUNNING, RETRYING, WAITING_APPROVAL, REVIEWING, SUCCEEDED, REVIEW_FAILED, FAILED, TIMED_OUT, CANCELLED)
+ALL = (QUEUED, RUNNING, RETRYING, WAITING_APPROVAL, REVIEWING, WAITING_STEPS, SUCCEEDED, REVIEW_FAILED, FAILED, TIMED_OUT,
+       CANCELLED)
 TERMINAL = frozenset({SUCCEEDED, REVIEW_FAILED, FAILED, TIMED_OUT, CANCELLED})
 ACTIVE = frozenset({RUNNING, RETRYING, REVIEWING})          # en proces arbejder på jobbet lige nu
 RETRYABLE = frozenset({FAILED, TIMED_OUT, CANCELLED, REVIEW_FAILED})  # brugeren kan starte forfra
 
 TRANSITIONS: dict[str, frozenset[str]] = {
     QUEUED: frozenset({RUNNING, CANCELLED}),
-    RUNNING: frozenset({REVIEWING, SUCCEEDED, WAITING_APPROVAL, RETRYING, FAILED, TIMED_OUT, CANCELLED, QUEUED}),
+    RUNNING: frozenset({REVIEWING, SUCCEEDED, WAITING_APPROVAL, RETRYING, FAILED, TIMED_OUT, CANCELLED, QUEUED, WAITING_STEPS}),
+    WAITING_STEPS: frozenset({RUNNING, CANCELLED, FAILED, QUEUED}),
     RETRYING: frozenset({RUNNING, CANCELLED, QUEUED, FAILED}),
     WAITING_APPROVAL: frozenset({RUNNING, CANCELLED, QUEUED}),
     REVIEWING: frozenset({SUCCEEDED, REVIEW_FAILED, RUNNING, FAILED, CANCELLED, QUEUED}),

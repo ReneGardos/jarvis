@@ -1,0 +1,180 @@
+"""Planer på serveren mod rigtig Postgres: planlægning, trin som egne opgaver, afhængigheder, samlet svar,
+ingen dobbelte trin ved samtidige skub, stop af hele planen, fejlede trin, hjerteslaget og isolation."""
+import asyncio
+import os
+
+import pytest
+
+pytest.importorskip("fastapi")
+if not os.environ.get("TEST_DATABASE_URL"):
+    pytest.skip("Kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
+
+from sqlalchemy import select  # noqa: E402
+
+from app.db.models import Job, User  # noqa: E402
+from app.db.session import SessionLocal  # noqa: E402
+from app.db.tenant import system_session  # noqa: E402
+from app.orchestration import plans, service  # noqa: E402
+from test_tenant_api import client, run, users  # noqa: E402,F401,F811
+
+PLAN = ('{"goal":"Priser og tilbud","steps":[{"id":"s1","agent":"research","task":"Find konkurrenternes priser"},'
+        '{"id":"s2","agent":"research","task":"Find åbningstider"},'
+        '{"id":"s3","agent":"business","task":"Lav et tilbud ud fra priserne","depends":["s1"]}]}')
+
+
+class Fake:
+    def __init__(self, plan=PLAN, fail=()):
+        self.plan, self.fail, self.goals, self.planned = plan, set(fail), [], 0
+
+    def factory(self, db, agent):
+        async def llm(messages, tier, json_mode):
+            sys_ = messages[0]["content"]
+            if sys_.startswith("Du er JARVIS-manageren på serveren"):
+                self.planned += 1
+                return self.plan
+            if sys_.startswith("Du er Jarvis. Skriv det endelige svar"):
+                return "Samlet svar: konkurrenterne tager 350–425 kr., og tilbuddet er lavet."
+            if "Du planlægger en opgave" in sys_:
+                return '{"trin": ["Gør det"]}'
+            if agent == "qa" and "kvalitetskontrollant" in messages[-1]["content"]:
+                return '{"ok": true, "issues": [], "summary": "ok"}'
+            goal = messages[-1]["content"]
+            self.goals.append((agent, goal))
+            if agent in self.fail:
+                raise RuntimeError("Alle AI-modeller er travle lige nu")
+            return {"research": "Konkurrenterne tager 350–425 kr.", "business": "Tilbud: 395 kr. pr. besøg."}.get(agent, "Færdig.")
+        return llm
+
+
+@pytest.fixture()
+def fake(monkeypatch):
+    f = Fake()
+    monkeypatch.setattr(service, "llm_factory", f.factory)
+    return f
+
+
+async def uid(email):
+    async with system_session(SessionLocal) as s:
+        return await s.scalar(select(User.id).where(User.email == email))
+
+
+async def children(parent_id):
+    async with system_session(SessionLocal) as s:
+        rows = (await s.scalars(select(Job).order_by(Job.id))).all()
+        return [j for j in rows if any(isinstance(x, dict) and x.get("from_job") == parent_id for x in (j.log or []))]
+
+
+def test_plan_koerer_til_ende_med_afhaengigheder_og_samlet_svar(users, fake):
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            p = (await c.post("/api/plans", json={"goal": "Undersøg konkurrenternes priser og lav derefter et tilbud"}, headers=a)).json()
+            assert p["status"] == "queued" and p["agent"] == "plan"
+            assert (await c.post(f"/api/jobs/{p['id']}/advance", headers=b)).status_code == 404     # B kan ikke skubbe A's plan
+            ran = []
+            for _ in range(10):
+                r = await c.post(f"/api/jobs/{p['id']}/advance", headers=a)
+                assert r.status_code == 200, r.text
+                d = r.json()
+                ran.append(d["ran"])
+                if d["job"]["terminal"]:
+                    break
+            j = d["job"]
+            assert j["status"] == "succeeded" and j["result"].startswith("Samlet svar") and j["review"]["ok"] is True
+            assert [s["status"] for s in j["steps"]] == ["done", "done", "done"] and fake.planned == 1
+            kids = await children(p["id"])
+            assert len(kids) == 3 and all(k.status == "succeeded" for k in kids)               # hvert trin præcis én gang
+            assert [x for x in ran if x] == [k.id for k in kids]
+            s3 = next(k for k in kids if k.agent == "business")
+            assert "Konkurrenterne tager 350–425 kr." in s3.goal                                # resultatet fra s1 fulgte med
+            live = (await c.get("/api/jobs/live", headers=a)).json()
+            assert sorted(e for e in live["edges"] if e[0] == p["id"]) == sorted([p["id"], k.id] for k in kids)
+            assert (await c.get(f"/api/jobs/{p['id']}", headers=b)).status_code == 404
+            assert (await c.get("/api/jobs/live", headers=b)).json()["recent"] == []
+    run(scenario())
+
+
+def test_samtidige_skub_starter_aldrig_et_trin_to_gange(users, fake):
+    async def scenario():
+        u = await uid("a@jarvis.test")
+        async with system_session(SessionLocal) as s:
+            j = plans.new_plan("Undersøg priser og lav et tilbud")
+            j.user_id = u
+            s.add(j)
+            await s.commit()
+            pid = j.id
+        await asyncio.gather(*(plans.advance(u, pid) for _ in range(4)))
+        kids = await children(pid)
+        assert sorted(k.agent for k in kids) == ["research", "research"]                    # s1 og s2 – ikke flere
+        assert fake.planned == 1
+        claims = await asyncio.gather(*(plans.claim_child(u, pid) for _ in range(4)))
+        got = [x for x in claims if x is not None]
+        assert len(got) == len(set(got)) <= 2                                                # ingen trin to gange
+    run(scenario())
+
+
+def test_stop_stopper_hele_planen_og_dens_trin(users, fake):
+    _, a, _ = users
+
+    async def scenario():
+        u = await uid("a@jarvis.test")
+        async with client() as c:
+            p = (await c.post("/api/plans", json={"goal": "Undersøg priser og lav et tilbud"}, headers=a)).json()
+            await plans.advance(u, p["id"])                                                  # planlagt, trin i kø
+            r = await c.post(f"/api/jobs/{p['id']}/cancel", headers=a)
+            assert r.status_code == 200 and r.json()["status"] == "cancelled", r.text
+            kids = await children(p["id"])
+            assert kids and all(k.status == "cancelled" for k in kids)
+            steps = r.json()["steps"]
+            assert next(s for s in steps if s["id"] == "s3")["status"] == "skipped"
+    run(scenario())
+
+
+def test_fejlet_trin_springer_afhaengige_over_og_svaret_siger_det(users, monkeypatch):
+    f = Fake()
+    f.fail = {"research"}
+    monkeypatch.setattr(service, "llm_factory", f.factory)
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            p = (await c.post("/api/plans", json={"goal": "Undersøg priser og lav et tilbud"}, headers=a)).json()
+            for _ in range(10):
+                d = (await c.post(f"/api/jobs/{p['id']}/advance", headers=a)).json()
+                if d["job"]["terminal"]:
+                    break
+            j = d["job"]
+            assert j["status"] == "failed" and j["error"] == "Ingen af planens trin lykkedes"
+            st = {s["id"]: s["status"] for s in j["steps"]}
+            assert st == {"s1": "failed", "s2": "failed", "s3": "skipped"}
+            assert j["review"]["ok"] is False and len(j["review"]["issues"]) == 3
+            assert not any(agent == "business" for agent, _ in f.goals)                     # det afhængige trin kørte aldrig
+    run(scenario())
+
+
+def test_ugyldig_plan_giver_et_trin_med_assistenten(users, monkeypatch):
+    f = Fake(plan='{"steps":[{"agent":"computer","task":"Slet filer"}]}')
+    monkeypatch.setattr(service, "llm_factory", f.factory)
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            p = (await c.post("/api/plans", json={"goal": "Hjælp mig med noget"}, headers=a)).json()
+            d = (await c.post(f"/api/jobs/{p['id']}/advance", headers=a)).json()
+            assert [s["agent"] for s in d["job"]["steps"]] == ["assistant"] and f.planned == 2   # ét genforsøg, så reserven
+    run(scenario())
+
+
+def test_hjerteslaget_skubber_planer_naar_appen_er_lukket(users, fake):
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            p = (await c.post("/api/plans", json={"goal": "Undersøg priser og lav et tilbud"}, headers=a)).json()
+        for _ in range(6):
+            await plans.run_waiting(budget_s=60, max_children=3)
+        async with client() as c:
+            j = (await c.get(f"/api/jobs/{p['id']}", headers=a)).json()
+        assert j["status"] == "succeeded" and len(await children(p["id"])) == 3
+    run(scenario())

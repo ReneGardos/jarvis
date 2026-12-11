@@ -29,6 +29,8 @@ class JobIn(BaseModel):
 
 
 async def _check_agent(db: AsyncSession, agent: str) -> service.Limits:
+    if agent == "plan":                                  # en plan bruger de server-agenter, brugeren har slået til
+        return service.Limits(True, 0, 240, 2, False)
     if agent not in AGENTS:
         raise HTTPException(400, f"Ukendt agent: {agent}")
     if agent in (await load_policy(db)).disabled_agents:
@@ -123,6 +125,34 @@ async def live_jobs(v: str = "", db: AsyncSession = Depends(get_db)):
     return snap
 
 
+class PlanIn(BaseModel):
+    goal: str = Field(min_length=5, max_length=8000)
+
+
+@router.post("/plans")
+async def create_plan(body: PlanIn, db: AsyncSession = Depends(get_db)):
+    """En opgave med flere trin, som serveren planlægger og fører igennem – også når appen er lukket.
+    Selve arbejdet sker, når planen skubbes: POST /api/jobs/{id}/advance (appen) eller hjerteslaget."""
+    from app.orchestration import plans
+    j = plans.new_plan(body.goal)
+    db.add(j)
+    await db.commit()
+    return service.job_dict(j)
+
+
+@router.post("/jobs/{jid}/advance")
+async def advance_plan(jid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Skub en plan: planlæg, start de trin der er klar, kør højst ét af dem, og skriv svaret når alt er færdigt.
+    Appen kalder det igen og igen, mens den er åben. → {"job": …, "ran": id på kørt trin eller null}"""
+    from app.orchestration import plans
+    j = await _get(db, jid)
+    if not plans.is_plan(j):
+        raise HTTPException(400, "Opgaven er ikke en plan")
+    await db.commit()                                    # slip læsningen, før plan-motoren låser rækken
+    job, ran = await plans.pump(user.id, jid)
+    return {"job": service.job_dict(job), "ran": ran}
+
+
 class AssignIn(BaseModel):
     custom_agent_id: int
 
@@ -159,6 +189,11 @@ async def cancel_job(jid: int, db: AsyncSession = Depends(get_db)):
     j = await _get(db, jid)
     if j.status in S.TERMINAL:
         raise HTTPException(409, "Opgaven er allerede afsluttet")
+    if j.agent == "plan" and j.status in (S.QUEUED, S.WAITING_STEPS):   # en plan stoppes med alle sine trin
+        from app.orchestration import plans
+        j.cancel_requested = True
+        await db.commit()
+        return service.job_dict(await plans.advance(service.current_user_id(db), jid))
     if j.status in (S.QUEUED, S.WAITING_APPROVAL):   # ingen proces arbejder på den – afslut med det samme
         rec = service.to_record(j)
         S.check_transition(rec.status, S.CANCELLED)

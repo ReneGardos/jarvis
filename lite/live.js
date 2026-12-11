@@ -2,7 +2,7 @@
 // Data kommer fra GET /api/jobs/live: åbne opgaver, de senest afsluttede, model, og hvem der gav opgaven videre.
 export const STATUS = {
   queued: ["I kø", "idle"], running: ["Arbejder", "live"], retrying: ["Prøver igen", "live"], reviewing: ["Kontrollerer", "live"],
-  waiting_approval: ["Venter på dig", "warn"], succeeded: ["Færdig", "ok"], review_failed: ["Kontrol fejlede", "bad"],
+  waiting_approval: ["Venter på dig", "warn"], waiting_steps: ["Venter på trin", "live"], succeeded: ["Færdig", "ok"], review_failed: ["Kontrol fejlede", "bad"],
   failed: ["Fejlede", "bad"], timed_out: ["Tiden løb ud", "bad"], cancelled: ["Stoppet", "idle"],
 };
 export const statusText = (s) => (STATUS[s] || [s || "Ukendt", "idle"])[0];

@@ -5095,3 +5095,12 @@ details.card > summary::-webkit-details-marker { display: none; }
 .lv-urow { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
 .lv-urow .muted { font-size: 12px; font-variant-numeric: tabular-nums; }
 .lv-unote { font-size: 11.5px; margin: 8px 0 0; }
+
+/* Plan på serveren (chatkort) */
+.plan-card .plan-note { font-size: 12px; margin-top: 4px; }
+.plan-card .plan-err { margin-top: 10px; font-size: 13px; }
+.plan-card .plan-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px;
+  padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
+.plan-card .plan-acts { display: flex; gap: 6px; }
+.plan-card .plan-acts .btn { min-height: 36px; }
+.plan-card .plan-approve { justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; }
