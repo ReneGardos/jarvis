@@ -247,6 +247,9 @@ label > input, label > select, label > textarea { margin-top: 6px; color: var(--
 .item { display: flex; gap: 12px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); } .item:last-child { border: 0; }
 .item .body { flex: 1; min-width: 0; } .item .sub { font-size: 12px; color: var(--muted); }
 .x { background: none; border: 0; color: var(--muted); font-size: 16px; padding: 2px 6px; cursor: pointer; } .x:hover { color: var(--bad); }
+/* Små ikonknapper (ret, slet, slå fra …): en usynlig trykflade på mindst 40 px, så de kan rammes med en finger, uden at
+   layoutet ændrer sig. Skjult på computer med mus, hvor de præcise små knapper er fine. */
+@media (pointer: coarse) { .x { position: relative; } .x::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); } }
 .result { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 13px 15px; margin-top: 12px; font-size: 14px; }
 .result b { font-size: 19px; color: var(--accent-ink); }
 .segment { display: flex; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 3px; gap: 3px; margin-bottom: 14px; overflow-x: auto; }
@@ -5106,3 +5109,5 @@ details.card > summary::-webkit-details-marker { display: none; }
 .plan-card .plan-approve { justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; }
 .lv-row .lv-acts { display: flex; flex-direction: column; gap: 6px; align-self: center; flex: none; }
 @media (min-width: 700px) { .lv-row .lv-acts { flex-direction: row; } }
+/* "Ny/Ret"-knappen i tegneværktøjet: høj nok til en finger */
+.cad-mode { min-height: 36px; }

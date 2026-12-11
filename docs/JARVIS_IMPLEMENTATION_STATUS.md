@@ -59,6 +59,15 @@ Ny tilstand `paused`, `JobEngine` pauser i stedet for at annullere, når der er 
 `plans.pause`, knapper på Live og plankortet. Bevis: `test_orchestration.py` (2 nye), `test_plans_api.py` (1 ny, Postgres),
 `live.test.js`, `serverplan.test.js`, `live_ui.py`.
 
+## Fase 3 – design og skærme (første del): layout-tjek og rettelser
+
+`lite/tests/layout_audit.py` gennemgår 14 hovedskærme (forside, chat, agenter, Live, indstillinger, forbindelser, opgaver, viden,
+dokumenter, firma, bolig, tegning, konto, enheder) på telefon (390 px), iPad (820 px) og computer (1440 px) og fejler ved vandret
+scroll eller fejl i appen; små trykflader rapporteres. Fundet og rettet: upload-knappen på Viden løb 79 px ud over skærmen på telefon;
+små ikonknapper (ret, slet, slå fra) fik en usynlig trykflade på 40 px på touch-skærme; "Ny/Ret" i tegneværktøjet blev højere;
+Live siger "Ingen forbindelse til serveren" i stedet for at stå på "Henter…". Et fuldt redesign efter specifikationens palette er
+ikke lavet – appen har allerede et mørkt, ensartet design, og en omlægning af alle skærme bør ske i en egen PR.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -86,7 +95,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v212. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v213. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

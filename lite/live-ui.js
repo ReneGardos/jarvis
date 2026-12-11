@@ -24,7 +24,7 @@ const done = (j, now) => `<li class="lv-row lv-done" data-job="${j.id}">
     ${["failed", "timed_out", "review_failed"].includes(j.status) ? `<button class="btn ghost sm" type="button" data-retry="${j.id}">Prøv igen</button>` : ""}</li>`;
 
 function html(now = Date.now()) {
-  const h = headline(snap);
+  const h = !snap && note ? { tone: "warn", text: "Ingen forbindelse til serveren" } : headline(snap);
   const flat = flatten(forest(snap));
   return `<h2>Live</h2>
     <p class="muted lv-lead">Hvad agenterne laver lige nu. Siden følger selv med.</p>

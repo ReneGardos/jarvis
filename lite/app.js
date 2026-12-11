@@ -1731,7 +1731,7 @@ function renderKnow() {
         <div class="row" style="margin-top:8px"><input id="kCat" class="grow" placeholder="Kategori (fx Tilbud, Materialer, BR18)" list="cats" />
           <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
           <button class="btn" id="kAdd">Gem viden</button></div>
-        <div class="row" style="margin-top:10px"><label class="btn sub" style="text-align:center">📄 Upload dokumenter (PDF, Word, Excel, PowerPoint, TXT, CSV)
+        <div class="row" style="margin-top:10px"><label class="btn sub" style="text-align:center;white-space:normal;max-width:100%;height:auto">📄 Upload dokumenter (PDF, Word, Excel, PowerPoint, TXT, CSV)
           <input type="file" id="kFile" multiple accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.json" hidden /></label></div>
       </div>
       <div class="segment"><button data-f="" class="${!filter ? "on" : ""}">Alle (${state.knowledge.length})</button>

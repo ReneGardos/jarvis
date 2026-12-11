@@ -87,6 +87,8 @@ jobs:
         run: python lite/tests/route_ui.py
       - name: Planer på serveren – kort, genindlæsning, svar én gang, Stop
         run: python lite/tests/serverplan_ui.py
+      - name: Layout-tjek – 14 hovedskærme på telefon, iPad og computer (ingen vandret scroll, ingen fejl)
+        run: python lite/tests/layout_audit.py
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20

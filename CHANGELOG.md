@@ -1,6 +1,6 @@
 # Changelog
 
-## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v212) – 11. december 2026
+## AI-gateway: flere gratis udbydere, 0 kr.-firewall og chat der ikke går i stå (app v213) – 11. december 2026
 
 - **Chatten hænger ikke længere på én udbyder.** Serveren vælger selv mellem flere gratis AI-udbydere (Groq, Google Gemini, Mistral, OpenRouters gratis-modeller og din egen server) og skifter stille, når én har nået sit loft eller fejler. Hele samtalen følger med ved skiftet. Hver udbyder virker, så snart dens gratis nøgle ligger på serveren.
 - **Svar, der dør undervejs:** dør et svar, før der er kommet tekst, fortsætter Jarvis hos næste model uden at du mærker det. Dør det efter, får du det halve svar og en Prøv igen-knap – det bliver aldrig vist som færdigt. En udbyder, der ikke svarer, opgives efter 20 sekunder.
@@ -9,6 +9,7 @@
 - **Agenterne står ikke stille, når Groq er brugt op (v207):** agenter og rutiner på serveren skifter nu model og udbyder ved loft, serverfejl, netværksfejl og ugyldig nøgle – ikke kun ved "travl". Et dagsloft huskes, så der ikke spildes kald. Læg en gratis Gemini- og Mistral-nøgle ind under Konto → Nøgler, så har agenterne to udbydere mere at skifte til.
 - **Jarvis laver selv en plan, når opgaven har flere trin (v210).** Du behøver ikke længere vælge Jarvis Manager eller skrive `/auto`. Skriver du fx "undersøg konkurrenternes priser, og opret derefter kunden …", laver Jarvis en plan og fordeler trinene – og siger på opgavekortet, hvorfor. Almindelige spørgsmål svares på som altid. Skriv `/chat` foran for at få et almindeligt svar, eller slå det fra under Agenter → Manager.
 - **Planer kører færdige på serveren (v211).** En opgave med flere trin, der ikke kræver tegning, kode, billeder eller ændringer i dine kunder og fakturaer, kører nu på serveren. Du kan lukke appen; planen går videre (hurtigt, mens appen er åben, ellers hvert 15. minut), og svaret står i chatten næste gang. Kortet viser trinene, og Stop stopper hele planen.
+- **Skærmene tjekket på telefon, iPad og computer (v213).** Upload-knappen på Viden gik ud over skærmen på telefonen, og de små ret/slet-knapper var svære at ramme med en finger – begge rettet. Et automatisk tjek af 14 hovedskærme i alle tre størrelser kører nu ved hver ændring.
 - **Pause og fortsæt (v212).** Opgaver og planer kan sættes på pause fra Live-siden eller plankortet og fortsættes senere, hvor de slap. En opgave, der arbejder, pauser efter det trin, den er i gang med.
 - **Intet går tabt, når du skifter app:** ændringer, der lige var ved at blive gemt, gemmes nu med det samme, når appen skjules.
 - **Planen kan bruge agenterne på serveren (v210).** Et trin kan gives til en server-agent (fx research med kilder), og resultatet kommer tilbage i planen. Opgaven kan følges på siden Live og kører færdig, selv om du lukker appen.
