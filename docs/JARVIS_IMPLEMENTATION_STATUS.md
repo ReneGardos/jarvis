@@ -77,6 +77,16 @@ svarstil (kort, grundig, punktform), sprog (dansk/engelsk) og egne instruktioner
 tokens). Filer: `lite/persona.js`, `lite/settings.js`, `lite/app.js`, `lite/onboarding.js`, `backend/app/services/persona.py`,
 `orchestration/service.py`, `plans.py`. Bevis: `persona.test.js` (4), `test_persona.py` (2), `settings.test.js`, `settings_ui.py`.
 
+## Fase 8 – hukommelse: klassificering, sikkerhed og udløb (appen)
+
+Minder har nu type (om dig, firma, projekt, præference, midlertidig), sikkerhed (bekræftet, du sagde det, antagelse) og kilde
+(tilføjet af dig, lært i en samtale, gemt af en agent). Modellen, der udtrækker minder, skal angive type og om brugeren sagde det
+eller det er sluttet – og kan aldrig selv markere noget som bekræftet. Antagelser mærkes i systemteksten ("antagelse – ikke
+bekræftet") og vægtes lavere; midlertidige minder udløber efter 7 dage og bruges ikke derefter (fastgjorte bliver). I listen kan en
+antagelse bekræftes med "Passer", og en rettelse gør den bekræftet. Ældre minder får fornuftige standardværdier. Filer:
+`lite/memkind.js`, `core.js`, `app.js`. Bevis: `memkind.test.js` (5), `settings_ui.py`. Serverens hukommelse (tabellen `memories`)
+har allerede `kind`, `source`, `status` og `expires_at`; at bruge dem på samme måde dér er ikke gjort i denne omgang.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -104,7 +114,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v214. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v215. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

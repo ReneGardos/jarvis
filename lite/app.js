@@ -3,6 +3,7 @@ import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { ESCAPE as ROUTE_ESCAPE, route as routeChat } from "./route.js";
+import { badgeText as memBadge } from "./memkind.js";
 import { LANGUAGES as PERSONA_LANGUAGES, normalize as normalizePersona, PERSONALITIES, STYLES as PERSONA_STYLES, toServer as personaToServer } from "./persona.js";
 import { planWhere } from "./serverplan.js";
 import { initPlanUI, renderPlanCard, resumePlans, startServerPlan } from "./serverplan-ui.js";
@@ -1970,9 +1971,10 @@ async function renderMore(want = "") {
 
   // Hukommelse
   const drawMems = () => {
-    $("#mems").innerHTML = state.memories.length ? state.memories.map((m) => `<div class="item" data-id="${m.id}"><div class="body">${esc(m.content)}
-      <div class="sub">${m.auto ? "lært automatisk" : "tilføjet af dig"} · ${new Date(m.createdAt).toLocaleDateString("da-DK")}</div></div>
-      <button class="x" data-pin title="Fastgør">${m.pinned ? "📌" : "📍"}</button><button class="x" data-edit>✏️</button><button class="x" data-del>✕</button></div>`).join("")
+    $("#mems").innerHTML = state.memories.length ? state.memories.map((m) => `<div class="item mem-item ${m.certainty === "antaget" ? "mem-guess" : ""}" data-id="${m.id}"><div class="body">${esc(m.content)}
+      <div class="sub">${esc(memBadge(m))} · ${new Date(m.createdAt).toLocaleDateString("da-DK")}</div></div>
+      ${m.certainty === "antaget" || (m.auto && m.certainty !== "bekraeftet") ? `<button class="btn ghost sm" type="button" data-ok title="Det passer">Passer</button>` : ""}
+      <button class="x" data-pin title="Fastgør">${m.pinned ? "📌" : "📍"}</button><button class="x" data-edit title="Ret">✏️</button><button class="x" data-del title="Slet">✕</button></div>`).join("")
       : `<div class="empty">Jarvis husker ikke noget om dig endnu.</div>`;
   };
   drawMems();
@@ -1980,10 +1982,11 @@ async function renderMore(want = "") {
     const id = e.target.closest("[data-id]")?.dataset.id; const m = state.memories.find((x) => x.id === id); if (!m) return;
     if (e.target.closest("[data-del]")) state.memories = state.memories.filter((x) => x.id !== id);
     if (e.target.closest("[data-pin]")) m.pinned = !m.pinned;
-    if (e.target.closest("[data-edit]")) { const t = prompt("Redigér:", m.content); if (t) m.content = t; }
+    if (e.target.closest("[data-ok]")) { m.certainty = "bekraeftet"; m.importance = Math.max(m.importance || 0.5, 0.7); }   // bekræftet af brugeren
+    if (e.target.closest("[data-edit]")) { const t = prompt("Redigér:", m.content); if (t) { m.content = t; m.certainty = "bekraeftet"; } }
     save("memories"); drawMems();
   };
-  $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
+  $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, certainty: "bekraeftet", source: "manuel", createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
   $("#setAutoWeb").onchange = (e) => { state.settings.autoWeb = e.target.checked; save("settings"); };
   $("#setAnalysis").onchange = (e) => { state.settings.analysis = e.target.checked; save("settings"); };

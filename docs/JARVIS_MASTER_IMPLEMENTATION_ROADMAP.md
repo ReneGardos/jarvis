@@ -16,7 +16,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 | 7 | Dashboard og design | 🟡 | Appen har tema, mobil- og computerlayout. Et samlet redesign efter specifikationens palette er ikke lavet |
 | 8 | Live agent-oversigt | ✅ / 🟡 | Siden Live: realtid, opgavegraf, Stop/Prøv igen. Forbrug pr. opgave og pr. model, Pause/Fortsæt. Mangler: resterende kvote hos udbyderne |
 | 9 | Vedvarende opgaver | ✅ / 🔒 | Motoren findes. Lange opgaver kræver en altid-tændt arbejder (lejet server) – Vercel stopper efter ca. 5 min. |
-| 10 | Hukommelse | ✅ / 🟡 | Kilde, dato og sletning findes. Mangler: klassificering (fakta/antagelse), udløb |
+| 10 | Hukommelse | ✅ / 🟡 | Type, sikkerhed (bekræftet/sagt/antagelse), kilde og udløb i appen. Mangler: det samme for serverens hukommelse |
 | 11 | Udvikling og computer | 🟡 / 🔒 | Kræver at GitHub forbindes én gang, og en E2B-nøgle til skycomputeren |
 | 12 | Firma | ✅ | Tilbud, fakturakladder, kunder findes. Betalinger er bevidst udeladt |
 | 13 | CAD | ✅ / 🟡 | DXF, IFC4, glTF testet. Mangler: STEP/STL/OBJ-eksport, DWG (kræver konverter), tolkning af uploadede tegninger |

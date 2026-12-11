@@ -5111,3 +5111,6 @@ details.card > summary::-webkit-details-marker { display: none; }
 @media (min-width: 700px) { .lv-row .lv-acts { flex-direction: row; } }
 /* "Ny/Ret"-knappen i tegneværktøjet: høj nok til en finger */
 .cad-mode { min-height: 36px; }
+/* Hukommelse: antagelser vises dæmpet, med "Passer"-knap */
+.mem-item.mem-guess .body { opacity: .82; }
+.mem-item .btn.sm { align-self: center; min-height: 34px; }
