@@ -12,7 +12,7 @@ OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/look")
 LOOK = sys.argv[2] if len(sys.argv) > 2 else ""
 BASE = "http://jarvis.test/"
 API = "https://jarvis-backend-gilt-seven.vercel.app"
-PAGES = ["home", "chat", "more", "firma", "tegning"]
+PAGES = (sys.argv[3].split(",") if len(sys.argv) > 3 else ["home", "chat", "more", "firma", "tegning"])
 DEVICES = {"telefon": {"width": 390, "height": 844}, "ipad": {"width": 820, "height": 1180}}
 CONV = [{"id": "c1", "title": "Carport til Hansen", "created": 1, "updated": 2, "messages": [
     {"role": "user", "content": "Tegn en carport på 6 × 4 m og lav et tilbud til Hansen"},
@@ -45,11 +45,13 @@ async def shoot(p, dev, vp, report):
         if route.request.method == "OPTIONS":
             return await route.fulfill(status=204, headers={**h, "access-control-allow-headers": "*", "access-control-allow-methods": "*"})
         u = urlsplit(route.request.url).path
+        if u in ("/api/auth/me", "/api/me"):
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"id": 1, "email": "rene@eksempel.dk", "name": "René", "role": "super_admin"}))
         if u == "/api/health":
             return await route.fulfill(status=200, headers=h, body=json.dumps({"version": "3.0", "database": True}))
         if u.startswith("/api/sync"):
             return await route.abort()
-        if u in ("/api/jobs", "/api/agents/registry", "/api/custom-agents"):
+        if u in ("/api/jobs", "/api/agent-registry", "/api/custom-agents") or "registry" in u:
             return await route.fulfill(status=200, headers=h, body="[]")
         return await route.fulfill(status=200, headers=h, body=json.dumps({"items": []}))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) else r.fallback())
