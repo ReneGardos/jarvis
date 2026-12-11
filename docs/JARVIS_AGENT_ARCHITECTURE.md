@@ -133,11 +133,13 @@ Ud over de 24 findes: `planning`, `sales`, `support`, `hr`, `procurement`, `lega
 
 ## Vurdering
 
-Specifikationen siger selv, at rollerne er ansvar og ikke 24 processer. De fleste er dækket. Tre ting mangler reelt:
+Specifikationen siger selv, at rollerne er ansvar og ikke 24 processer. De fleste er dækket. Status på de tre huller:
 
-1. **Én manager.** Planlægning og fordeling sker tre steder (appens manager, serverens orkestrator, agent-firmaets direktør).
-   Det er den vigtigste samling at lave, og den hænger sammen med at flytte chatten til serveren.
-2. **CAD og billeder som værktøjer på serveren**, så en server-agent kan bestille en tegning eller et billede. I dag kan kun appen.
-3. **Gennemgang mellem agenter** ud over QA-runden: at én agent kan udfordre en andens konklusion, før svaret afleveres.
+1. **Én manager – lavet.** Fordeleren i chatten sender flertrinsopgaver til én plan på serveren (blandede planer lader appen
+   udføre de trin, der kræver dens egne data). Agent-firmaets direktør findes stadig som sin egen indgang.
+2. **CAD og billeder som værktøjer på serveren – mangler.** I dag kan kun appen; planer med CAD eller billeder kører derfor i appen.
+3. **Gennemgang mellem agenter – lavet for planer.** Når mindst to trin er lykkedes, gennemgår en kritisk kollega (QA-agenten)
+   resultaterne for modsigelser, påstande uden belæg og uløste dele, før det samlede svar skrives. Svaret skal tage stilling til
+   hver indvending; indvendingerne gemmes i planens `review.challenge`.
 
 Frontend/Backend som to ekstra agenter anbefales ikke: de ville have samme værktøjer som `developer` og kun koste et ekstra valg.

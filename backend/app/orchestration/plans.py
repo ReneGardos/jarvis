@@ -102,8 +102,18 @@ async def _final_answer(user_id: int, job: Job, steps: list[dict]) -> str:
             sys_ = P.final_prompt()
             pb = await persona_block(work)
             sys_ = sys_ + ("\n\n" + pb if pb else "")
+            dig = P.digest(job.goal, steps)
+            if P.wants_challenge(steps):                  # en anden agent udfordrer resultaterne, før svaret skrives
+                try:
+                    raw = await service.llm_factory(work, "qa")(
+                        [{"role": "system", "content": P.challenge_prompt()}, {"role": "user", "content": dig}], "reasoning", True)
+                    issues = P.parse_challenge(raw if isinstance(raw, str) else getattr(raw, "text", str(raw)))
+                    job.review = {**(job.review or {}), "challenge": issues}
+                    dig = P.with_challenge(dig, issues)
+                except Exception as e:  # noqa: BLE001 – gennemgangen må aldrig stoppe svaret
+                    log.info("Plan %s: gennemgang sprunget over (%s)", job.id, e)
             out = await service.llm_factory(work, "assistant")(
-                [{"role": "system", "content": sys_}, {"role": "user", "content": P.digest(job.goal, steps)}], "reasoning", False)
+                [{"role": "system", "content": sys_}, {"role": "user", "content": dig}], "reasoning", False)
             out = out if isinstance(out, str) else getattr(out, "text", str(out))
             await work.commit()
             if out.strip():

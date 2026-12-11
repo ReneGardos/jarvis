@@ -119,3 +119,15 @@ def test_blandet_plan_app_trin():
     assert P.expire_device([s4], now.timestamp() + 3600) == []
     assert P.device_result(s4, False, "") and s4["error"] == "appen kunne ikke udføre trinnet"
     assert "Udføres i brugerens app" in P.DEVICE_DESC
+
+
+def test_gennemgang_mellem_agenter():
+    a, b = P.new_step("s1", "research", "Find priser"), P.new_step("s2", "business", "Lav tilbud", ["s1"])
+    assert not P.wants_challenge([dict(a, status=P.DONE), dict(b, status=P.FAILED)])
+    assert P.wants_challenge([dict(a, status=P.DONE), dict(b, status=P.DONE)])
+    assert P.parse_challenge('Her: {"issues": ["Prisen er 350 kr. i s1, men 395 kr. i s2", ""]}') == ["Prisen er 350 kr. i s1, men 395 kr. i s2"]
+    assert P.parse_challenge("ingen json") == [] and P.parse_challenge('{"issues": "x"}') == []
+    assert P.with_challenge("D", []) == "D"
+    out = P.with_challenge("D", ["Prisen passer ikke"])
+    assert out.startswith("D\n\nIndvendinger fra gennemgangen") and "- Prisen passer ikke" in out
+    assert "JSON" in P.challenge_prompt()

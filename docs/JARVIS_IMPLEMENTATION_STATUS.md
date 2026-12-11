@@ -148,6 +148,13 @@ Groq gør det; Gemini gør ikke), og `/api/models` viser den. Kortet AI-modeller
 hvis det er over 6 timer gammelt). Filer: `api/_providers.js` (`noteQuota`, `quotaOf`), `api/chat.js`, `lite/ai-center.js`.
 Bevis: `tests/gateway.test.mjs` (+1), `lite/tests/aicenter.test.js` (+1).
 
+## Fase 6 – gennemgang mellem agenter
+
+Før en plan på serveren skriver sit samlede svar, gennemgår QA-agenten trinresultaterne som en kritisk kollega (kun når mindst to
+trin lykkedes). Indvendingerne (højst 5) sendes med til det samlede svar, som skal tage stilling til hver, og gemmes i
+`review.challenge`. Fejler gennemgangen, skrives svaret alligevel. Koster ét ekstra modelkald pr. plan (gratis modeller).
+Filer: `backend/app/orchestration/plan.py`, `plans.py`. Bevis: `test_plan.py` (+1), `test_plans_api.py` (indvendingen når frem).
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.

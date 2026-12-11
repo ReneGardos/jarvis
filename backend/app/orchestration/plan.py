@@ -222,6 +222,35 @@ def final_prompt() -> str:
             "i trinresultaterne. Ingen emojis.")
 
 
+CHALLENGE_MIN_DONE = 2       # gennemgangen giver kun mening, når flere agenters resultater skal passe sammen
+
+
+def challenge_prompt() -> str:
+    return ("Du er en kritisk kollega, der gennemgår andre agenters arbejde, før svaret går til brugeren. Find KUN reelle problemer: "
+            "tal eller fakta, der modsiger hinanden mellem trinene, påstande uden belæg i trinresultaterne, og dele af opgaven, "
+            "der ikke er løst. Ingen stilkommentarer. Svar KUN med JSON: {\"issues\": [\"kort beskrivelse\", …]} – tom liste, hvis alt holder.")
+
+
+def wants_challenge(steps: list[dict]) -> bool:
+    return sum(1 for s in steps if s["status"] == DONE) >= CHALLENGE_MIN_DONE
+
+
+def parse_challenge(raw: str) -> list[str]:
+    data = _json(raw) or {}
+    items = data.get("issues") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [str(x).strip()[:300] for x in items if str(x).strip()][:5]
+
+
+def with_challenge(digest_text: str, issues: list[str]) -> str:
+    """Det samlede svar skal tage stilling til indvendingerne: rette, tage forbehold eller sige, hvad der mangler."""
+    if not issues:
+        return digest_text
+    return digest_text + "\n\nIndvendinger fra gennemgangen (tag stilling til hver – ret, tag forbehold, eller sig hvad der mangler):\n" + \
+        "\n".join(f"- {i}" for i in issues)
+
+
 def digest(request: str, steps: list[dict]) -> str:
     lines = [f"Opgave: {request[:2000]}", ""]
     for s in steps:

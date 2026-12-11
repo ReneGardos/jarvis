@@ -25,6 +25,7 @@ PLAN = ('{"goal":"Priser og tilbud","steps":[{"id":"s1","agent":"research","task
 class Fake:
     def __init__(self, plan=PLAN, fail=()):
         self.plan, self.fail, self.goals, self.planned = plan, set(fail), [], 0
+        self.challenged, self.final_inputs = 0, []
 
     def factory(self, db, agent):
         async def llm(messages, tier, json_mode):
@@ -33,7 +34,11 @@ class Fake:
                 self.planned += 1
                 return self.plan
             if sys_.startswith("Du er Jarvis. Skriv det endelige svar"):
+                self.final_inputs.append(messages[-1]["content"])
                 return "Samlet svar: konkurrenterne tager 350–425 kr., og tilbuddet er lavet."
+            if sys_.startswith("Du er en kritisk kollega"):
+                self.challenged += 1
+                return '{"issues": ["Tilbuddet nævner ikke, om prisen er med moms"]}'
             if "Du planlægger en opgave" in sys_:
                 return '{"trin": ["Gør det"]}'
             if agent == "qa" and "kvalitetskontrollant" in messages[-1]["content"]:
@@ -83,6 +88,8 @@ def test_plan_koerer_til_ende_med_afhaengigheder_og_samlet_svar(users, fake):
             j = d["job"]
             assert j["status"] == "succeeded" and j["result"].startswith("Samlet svar") and j["review"]["ok"] is True
             assert [s["status"] for s in j["steps"]] == ["done", "done", "done"] and fake.planned == 1
+            assert fake.challenged == 1 and j["review"]["challenge"] == ["Tilbuddet nævner ikke, om prisen er med moms"]
+            assert "Indvendinger fra gennemgangen" in fake.final_inputs[-1] and "moms" in fake.final_inputs[-1]
             kids = await children(p["id"])
             assert len(kids) == 3 and all(k.status == "succeeded" for k in kids)               # hvert trin præcis én gang
             assert [x for x in ran if x] == [k.id for k in kids]
