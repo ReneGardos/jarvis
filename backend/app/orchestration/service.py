@@ -236,6 +236,8 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 if plan is None:
                     sol = ""
                     try:
+                        if learn.is_bench(r.goal):
+                            raise LookupError("benchmark: ingen løsningshukommelse")
                         from app.memory.service import memory_service
                         hits = await memory_service.search(work, r.goal, limit=6, kind=learn.SOLUTION_KIND)
                         sol = learn.solutions_block([m.content for m in hits])
@@ -280,7 +282,7 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
         if any(isinstance(x, dict) and x.get("from_job") for x in (job.log or [])):
             from app.orchestration import plans           # et trin i en plan er færdigt → skub planen videre
             await plans.on_child_finished(user_id, job)
-        if job.status == S.SUCCEEDED and job.result:
+        if job.status == S.SUCCEEDED and job.result and not learn.is_bench(job.goal):
             # Husk fremgangsmåden, så lignende opgaver går hurtigere næste gang
             try:
                 from app.memory.service import memory_service

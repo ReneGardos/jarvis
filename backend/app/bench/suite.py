@@ -11,7 +11,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-PREFIX = "[Benchmark] "
+from app.orchestration.learn import BENCH_PREFIX as PREFIX  # samme mærke som løsningshukommelsen bruger
+
 MEMORY_CODE = "ZEBRA-4417"
 
 
