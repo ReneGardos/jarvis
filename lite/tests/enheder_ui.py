@@ -56,7 +56,7 @@ async def run(p, name, viewport):
     errors, calls = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
-    st = {"bridges": [], "devices": [], "approvals": [], "old": False}
+    st = {"bridges": [], "devices": [], "approvals": [], "old": False, "lg": False}
     BR = lambda i, n, online=True: {"id": i, "name": n, "platform": "linux", "version": "1.4.0", "online": online, "last_seen_at": "2026-12-12T17:00:00Z",  # noqa: E731
                                      "last_scan_at": "2026-12-12T17:00:00Z", "last_scan_error": "", "network": {"cidr": "192.168.1.0/24"},
                                      "scan_minutes": 15, "devices": 0, "online_devices": 0, "capabilities": ["net_scan"], "health": "ok" if online else "offline"}
@@ -81,6 +81,21 @@ async def run(p, name, viewport):
                    "last_scan_at": "2026-12-12T17:00:00Z", "health": "ok" if st["bridges"] else "none"}
         elif path == "/api/network/bridges":
             out = st["bridges"]
+        elif path == "/api/network/clouds":
+            out = [{"id": "lg", "label": "LG ThinQ", "auth": "token", "covers": "LG-hvidevarer: ovn, vaskemaskine", "how": "Lav en nøgle", "url": "https://connect-pat.lgthinq.com",
+                    "ready": True, "token_fallback": False, "connected": st["lg"], "bridge_id": 9 if st["lg"] else None, "error": ""},
+                   {"id": "homeconnect", "label": "Home Connect", "auth": "device", "covers": "Bosch, Siemens: ovn", "how": "Log ind", "url": "https://developer.home-connect.com",
+                    "ready": False, "token_fallback": False, "connected": False, "bridge_id": None, "error": ""},
+                   {"id": "smartthings", "label": "Samsung SmartThings", "auth": "oauth", "covers": "Samsung TV", "how": "Log ind", "url": "https://account.smartthings.com/tokens",
+                    "ready": False, "token_fallback": True, "connected": False, "bridge_id": None, "error": ""}]
+        elif path == "/api/network/clouds/lg/token":
+            if body.get("token") != "lg-nogle-1234567890":
+                code, out = 400, {"detail": "LG ThinQ: nøglen virker ikke længere – forbind igen"}
+            else:
+                st["lg"] = True
+                st["bridges"].append({**BR(9, "LG ThinQ"), "platform": "cloud", "cloud": "lg", "version": "sky"})
+                st["devices"].append(dev(95, "Ovn", "appliance", "Hvidevare", ["on", "off", "set", "status"], bridge=9, brand="LG", protocols=["lgthinq", "cloud"]))
+                out = {"bridge_id": 9, "name": "LG ThinQ", "found": 1, "new": 1, "updated": 0, "offline": 0, "events": []}
         elif path.startswith("/api/network/bridges/") and req.method == "PATCH":
             b = next(x for x in st["bridges"] if str(x["id"]) == path.rsplit("/", 1)[1])
             b.update({k: v for k, v in body.items() if k in ("name", "scan_minutes")})
@@ -148,13 +163,28 @@ async def run(p, name, viewport):
 
     # 1) ingen bro → fanen Broer med vejledning og kode til Pi, Mac og Windows
     await page.evaluate(open_page)
-    await page.wait_for_selector("#udmPair", timeout=60000)
-    assert "tilføj en bro" in (await page.inner_text("#udmBody")).lower()
+    await page.wait_for_selector("#udmPair", state="attached", timeout=60000)
+    assert "med en computer derhjemme" in (await page.inner_text("#udmBody")).lower()
+    await page.click("details:has(#udmPair) > summary")
     await page.click("#udmPair")
     await page.wait_for_selector("#udmPairOut .pair-code")
     txt = await page.inner_text("#udmPairOut")
     assert "hub.sh | bash -s -- ABCD2345" in txt and "get.sh | bash -s -- ABCD2345" in txt and "jarvis-mac pair ABCD2345" in txt, txt
     if SHOTS: await page.screenshot(path=str(SHOTS / f"udm-{name}-1-bro.png"), full_page=True)
+
+    # 1b) uden computer: LG via producentens sky (forkert nøgle → ærlig fejl, rigtig nøgle → apparater i registret)
+    assert "uden computer derhjemme" in (await page.inner_text("#udmBody")).lower()
+    assert "kræver ejeren" in await page.inner_text("[data-cloud=homeconnect]")
+    assert await page.locator("[data-cloud=smartthings] form").count() == 1          # personlig nøgle (24 t) uden ejerens opsætning
+    await page.fill("[data-ctoken=lg] input", "forkert-0000000000")
+    await page.click("[data-ctoken=lg] button")
+    await page.wait_for_function("document.querySelector('[data-cloud=lg] [data-cout]').textContent.includes('nøglen virker ikke')")
+    await page.fill("[data-ctoken=lg] input", "lg-nogle-1234567890")
+    await page.click("[data-ctoken=lg] button")
+    await page.wait_for_selector(".udm-dev[data-open='95']")
+    assert ("POST", "/api/network/clouds/lg/token", {"token": "lg-nogle-1234567890", "country": "DK"}) in calls
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"udm-{name}-1b-sky.png"), full_page=True)
+    st["bridges"], st["devices"], st["lg"] = [], [], False
 
     # 2) to broer (hjem + kontor) → overblik, søg på alle netværk
     st["bridges"] = [BR(5, "Hjemme"), BR(6, "Kontor")]

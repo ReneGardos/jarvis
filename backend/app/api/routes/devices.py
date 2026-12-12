@@ -39,7 +39,7 @@ async def catalog():
 
 @router.get("/devices", dependencies=USER)
 async def list_devices(db: AsyncSession = Depends(get_db)):
-    rows = (await db.scalars(select(Device).where(Device.status != "revoked").order_by(Device.id))).all()
+    rows = (await db.scalars(select(Device).where(Device.status != "revoked", Device.platform != "cloud").order_by(Device.id))).all()
     now = datetime.now(timezone.utc)
     return [_dev(d) for d in rows if d.status == "active" or (d.pair_expires_at and d.pair_expires_at > now)]
 
@@ -64,6 +64,9 @@ async def revoke(did: int, db: AsyncSession = Depends(get_db)):
     if not d:
         raise HTTPException(404, "Computeren findes ikke")
     d.status, d.token_hash = "revoked", ""
+    if d.platform == "cloud":                    # en skyforbindelse: slet også nøglen til producentens sky
+        from app.services import device_cloud as DC
+        await DC.save_cred(db, d.user_id, str((d.settings or {}).get("cloud", "")), None)
     await db.execute(update(DeviceAction).where(DeviceAction.device_id == did, DeviceAction.status.in_(("queued", "awaiting")))
                      .values(status="cancelled", error="Computeren blev fjernet"))
     await db.commit()
