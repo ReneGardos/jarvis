@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.tenant import tenant_of
 from app.db.models import Memory, Message, User
-from app.memory import scoring, textsearch
+from app.memory import embedder, scoring, textsearch
 from app.memory.vectorstore import point_id, vectors
 
 log = logging.getLogger("jarvis.memory")
@@ -49,6 +49,7 @@ class MemoryService:
         await db.refresh(m)
         m.deduplicated = False  # type: ignore[attr-defined]
         await self._index(m)
+        await self._embed(db, [m])
         return m
 
     @staticmethod
@@ -75,6 +76,44 @@ class MemoryService:
         except Exception as e:  # Qdrant/Ollama nede: hukommelsen gemmes stadig i Postgres
             log.warning("Kunne ikke indeksere minde %s: %s", m.id, e)
 
+    async def _embed(self, db: AsyncSession, items: list[Memory]) -> int:
+        """Semantisk vektor i Postgres (altid, når der er en nøgle – Qdrant er kun et valgfrit ekstra). Fejler stille."""
+        if not items or not embedder.available():
+            return 0
+        key = await embedder.api_key(db)
+        if not key:
+            return 0
+        try:
+            vecs = await embedder.embed_texts([m.content for m in items], key)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Embeddings fejlede (%s) – bruger nøgleordssøgning", type(e).__name__)
+            return 0
+        tag = embedder.model_tag()
+        for m, v in zip(items, vecs):
+            await db.execute(update(Memory).where(Memory.id == m.id).values(embedding=v, embed_model=tag))
+        await db.commit()
+        return len(vecs)
+
+    async def _semantic(self, db: AsyncSession, query: str, kind: str | None, limit: int) -> dict[int, float]:
+        """{minde-id: lighed} fra vektorerne i Postgres. Tom ved fejl eller når der ingen nøgle er."""
+        if not embedder.available():
+            return {}
+        key = await embedder.api_key(db)
+        if not key:
+            return {}
+        try:
+            qv = (await embedder.embed_texts([query], key, task="RETRIEVAL_QUERY", timeout=5.0))[0]
+        except Exception as e:  # noqa: BLE001
+            log.warning("Embedding af søgning fejlede (%s)", type(e).__name__)
+            return {}
+        q = select(Memory.id, Memory.embedding).where(
+            Memory.superseded_by.is_(None), Memory.status == "active", self._fresh(),
+            Memory.embed_model == embedder.model_tag())
+        if kind:
+            q = q.where(Memory.kind == kind)
+        rows = [(i, v) for i, v in (await db.execute(q.limit(5000))).all()]
+        return embedder.rank(qv, rows, limit=limit * 3)
+
     async def update(self, db: AsyncSession, memory_id: int, **fields) -> Memory | None:
         m = await db.get(Memory, memory_id)
         if not m:
@@ -89,6 +128,8 @@ class MemoryService:
         await db.commit()
         await db.refresh(m)
         await self._index(m)
+        if fields.get("content") is not None:
+            await self._embed(db, [m])
         return m
 
     async def delete(self, db: AsyncSession, memory_id: int) -> bool:
@@ -118,16 +159,26 @@ class MemoryService:
             rows = (await db.scalars(select(Memory).where(Memory.id.in_(list(sims)), Memory.superseded_by.is_(None),
                                                           Memory.status == "active", self._fresh()))).all()
         else:
+            # Uden Qdrant: nøgleord (bøjninger, delord) + betydning (vektorer i Postgres) – det bedste af de to tæller
+            sem = await self._semantic(db, query, kind, limit)
             terms = textsearch.search_terms(query)
-            if not terms:
-                return []
-            q = select(Memory).where(Memory.superseded_by.is_(None), Memory.status == "active", self._fresh(),
-                                     or_(*[Memory.content.ilike(f"%{t}%") for t in terms]))
-            if kind:
-                q = q.where(Memory.kind == kind)
-            rows = (await db.scalars(q.limit(300))).all()
+            rows = []
+            if terms:
+                q = select(Memory).where(Memory.superseded_by.is_(None), Memory.status == "active", self._fresh(),
+                                         or_(*[Memory.content.ilike(f"%{t}%") for t in terms]))
+                if kind:
+                    q = q.where(Memory.kind == kind)
+                rows = list((await db.scalars(q.limit(300))).all())
             sims = {m.id: textsearch.similarity(query, m.content + " " + " ".join(m.tags or [])) for m in rows}
             rows = [m for m in rows if sims[m.id] >= 0.3]
+            have = {m.id for m in rows}
+            extra = [i for i in sem if i not in have]
+            if extra:
+                rows += list((await db.scalars(select(Memory).where(Memory.id.in_(extra)))).all())
+            for i, v in sem.items():
+                sims[i] = max(sims.get(i, 0.0), v)
+            if not rows:
+                return []
         ranked = sorted(rows, key=lambda m: scoring.rank_score(scoring.Candidate(
             m.id, sims[m.id], m.importance, m.tier, m.last_accessed, m.created_at, m.pinned)), reverse=True)[:limit]
         now = datetime.now(timezone.utc)
@@ -200,7 +251,16 @@ class MemoryService:
                 await vectors.delete("memories", ids=[point_id("memory", i) for i in expired])
             except Exception:
                 pass
-        return {"expired_removed": len(expired)}
+        return {"expired_removed": len(expired), "embedded": await self.backfill(db)}
+
+    async def backfill(self, db: AsyncSession, batch: int = 64) -> int:
+        """Giver ældre minder (og minder fra før en modelskift) en vektor – lidt ad gangen i hvert hjerteslag."""
+        if not embedder.available():
+            return 0
+        todo = (await db.scalars(select(Memory).where(Memory.superseded_by.is_(None), Memory.status != "rejected",
+                                                      Memory.embed_model != embedder.model_tag())
+                                 .order_by(Memory.id.desc()).limit(batch))).all()
+        return await self._embed(db, list(todo))
 
 
 memory_service = MemoryService()
