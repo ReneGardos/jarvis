@@ -88,7 +88,8 @@ export async function renderHub(mount, { go }) {
       body.querySelector("#hubBack").onclick = () => draw();
       const subj = m.subject || item?.subject || "";
       body.querySelector("#hubAnswer").onclick = () => openComposer({ to: [m.from || item?.from].filter(Boolean), replyUid: `${source}|${uid}`, title: "Svar",
-        subject: /^\s*(re|sv|aw)\s*:/i.test(subj) ? subj : `Sv: ${subj}`, fromAccount: source });
+        subject: /^\s*(re|sv|aw)\s*:/i.test(subj) ? subj : `Sv: ${subj}`, fromAccount: source, mode: "reply",
+        original: { ...m, subject: subj, message: (m.thread || []).at(-1)?.text || m.message || m.text } });
       body.querySelector("#hubReply").onclick = () => { go("chat"); ask(`Lav et kort svar-udkast på denne mail (til ${m.account}). Send intet – jeg retter og sender selv.\n\nFra: ${m.from_name || ""} <${m.from || ""}>\nEmne: ${m.subject || ""}\n\n${String(m.message || m.text || "").slice(0, 4000)}`); };
     } catch (e) { toast(e.message || "Kunne ikke åbne mailen", 6000); draw(); }
   };

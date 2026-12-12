@@ -425,3 +425,14 @@ def test_bridge_never_runs_the_same_action_twice():
     agent.handle_batch(C(), [{"id": 991, "action": "battery"}], c)
     agent.handle_batch(C(), [{"id": 991, "action": "battery"}, {"id": 992, "action": "battery"}], c)
     assert reported == [991, 992]
+
+
+def test_keys_from_self_setup_never_shown_in_notifications(monkeypatch):
+    from jarvis_mac import autopilot as ap
+    told = []
+    monkeypatch.setattr(ap, "run", lambda *a, **k: {"result": "NØGLE: thinqpat_abcdef1234567890", "steps": 3, "log": []})
+    monkeypatch.setattr(A, "_tell", lambda ctx, t: told.append(t))
+    res = A.computer_task({"task": "lav nøgle", "start_url": "https://connect-pat.lgthinq.com"}, A.Ctx({**config.DEFAULTS}))
+    assert res["result"].endswith("1234567890")                  # serveren får nøglen …
+    assert told == ["Færdig: NØGLE: [skjult]"]                   # … men den vises aldrig i en notifikation
+

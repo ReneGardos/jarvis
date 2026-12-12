@@ -6,6 +6,35 @@
 - **Kernen er lettere:** 520 punkter på telefon i stedet for 1.400 (1.100 på computer), og gløden tegnes ikke længere som et filter oven på animationen.
 - **Tegner kun om, når noget er ændret:** Før blev hele kontrolcenteret bygget op forfra hvert 10. sekund. Nu sker det kun, når tallene faktisk har ændret sig.
 - Baggrunden følger siden i stedet for at stå fast, og de små bølger og blink animeres uden at flytte på resten af siden.
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v259) – 12. december 2026
+
+- **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
+- **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
+- **Jarvis skriver i mail-skriveren**: skriv kort hvad du vil sige ("ja tak, torsdag kl. 10") → Jarvis laver mailen i din tone. Knapper til Forbedr, Kortere, Længere, Venligere, Professionel, Ret stavning, Engelsk/Dansk – med Fortryd.
+- **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
+- **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
+- **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+## Mine ejendomme finder selv udgifter, lån og leje (app v258)
+
+- **Find alt automatisk:** én knap øverst på hver ejendom gennemgår banken (op til et år), mailen inkl. PDF-bilag og Regninger-siden på én gang. Du ser, hvad hver kilde gav (og en knap til at forbinde den, hvis den mangler), og vælger selv, hvad der lægges ind.
+- **Leje fra banken:** lejernes indbetalinger markerer måneder som betalt, og nye faste lejeindbetalinger foreslås som lejeindtægt.
+- **Mail læser nu PDF-bilag** (regninger, policer, terminsopkrævninger) for mailkonti forbundet med IMAP. Mailene søges parallelt, og Jarvis siger tydeligt fra, hvis mailen ikke svarer, i stedet for "fandt intet".
+- **Banken henter hele året** (før kun de nyeste 200 posteringer) og falder tilbage til 90 dage, hvis banken ikke giver mere. Udløbet samtykke siges tydeligt.
+- **Filer:** scannede PDF'er læses af billed-AI'en, Word-filer og Excel-bankudtog virker også.
+- **Flere ejendomme:** udgifter, der allerede står på en anden af dine ejendomme, foreslås ikke igen. Lån fundet i et dokument slås sammen med ydelsen fra banken.
+- **Chatten:** "find mine udgifter til Vestergade" åbner ejendommen og starter søgningen (estate_find).
+## Jarvis forbinder selv dine apparater (app v257, Jarvis til Mac 1.4.1)
+
+- **"Lad Jarvis gøre det"** ved LG ThinQ, Samsung SmartThings, Home Connect og Sonos (Enheder → Broer). Jarvis åbner producentens side i din egen browser på Mac'en, laver nøglen eller trykker Godkend, og serveren forbinder bagefter selv. Du logger kun ind, når den beder om det.
+- Ejeren kan lade Jarvis registrere Home Connect- og Sonos-appen. Jarvis gemmer nøglerne krypteret og går straks videre til godkendelsen.
+- Jarvis skriver aldrig adgangskoder og godkender aldrig login. Nøgler fjernes fra loggen og vises aldrig i notifikationer.
+
+## 3D: solstudie, dag/nat, rigtige mursten og have (app v256)
+
+- **Solstudie:** "☀ Sol" i 3D – vælg dato og klokkeslæt, eller afspil en hel dag. Solen står rigtigt for husets placering (bredde/længde fra adressen) og nordretning, med dansk sommertid, og skyggerne følger med. Genveje: Nu, 21. juni og 21. december.
+- **Dag og nat:** himmel og lys skifter med solhøjden, med tusmørke; om aftenen lyser vinduerne varmt.
+- **Facader med rigtigt materiale:** mursten i halvstensforbandt med fuger og farvespil (normalsten 228×54 mm), langformat tegl, lodrette/vandrette brædder, plader, zink med falser eller puds – efter det valgte facadedesign.
+- **Have:** græsplæne på grunden, hæk langs skellet (ikke mod vejen), terrasse ved havedøren og sti med trappesten til hoveddøren. Kan slås fra under Lag → Have.
 
 ## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v254)
 
@@ -27,7 +56,7 @@
 - **Hilsen og det, der haster, står i kernen:** "Godaften, René", hvad der kræver dig, og feltet "Spørg Jarvis". Feltet kan også lægge kort på forsiden ("læg vejret på forsiden"). Den gamle top med hilsen og søgefelt er væk, så intet står to gange.
 - **Tættere på telefonen:** AI-kernen er en strimmel, man stryger i, agenterne er en karrusel, og de fire målere står på én række.
 - **Mere liv:** en scan-linje glider over kernen, og panelerne glider ind, når forsiden åbnes.
-## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
+## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v254)
 
 - **Facaderne tegnes ud fra 3D-modellen:** hver ydervæg, gavl og tagflade projiceres ind på facaden og tegnes bagfra og frem. På et L-hus står fløjens gavl foran hovedtaget, hovedhusets gavl står ved siden af fløjen, og tage bagved skjules. Tagrender og nedløb sidder hvor tagfoden er.
 - **Snit** gennem et sammensat hus viser tagets rigtige profil, der hvor snittet ligger (fx hovedhusets gavl, der går over i fløjens lavere rygning).
@@ -48,7 +77,7 @@
 - **Husformen fra luftfotoet** bliver ikke længere rundet af til en perfekt firkant: manglende hjørner (L-hus, karnap) genkendes og tegnes som rene hak.
 - Målte rygninger fra luftfotoet (eller dit eget valg) bruges stadig pr. tagdel.
 
-## Enheder uden en computer derhjemme (app v248)
+## Enheder uden en computer derhjemme (app v250)
 
 - **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.
 - **LG ThinQ** virker med det samme: lav en personlig nøgle på connect-pat.lgthinq.com og indsæt den under Mere → Enheder → Broer → Uden computer derhjemme.
