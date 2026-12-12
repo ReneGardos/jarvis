@@ -2,6 +2,7 @@
 // lag i plantegningen og et detaljeret snit med fundament, gulv, vægge, loft, spær, tagdækning og udhæng.
 // Rene funktioner (ingen DOM) – alt kan testes i node. Mål i mm, y/z opad.
 import { bounds, estimate, section, wallGeom } from "./cad.js";
+import { roofPlan, roofHeightAt } from "./roof3d.js";
 import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
 
@@ -288,7 +289,38 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   // Tag
   const ru = uOf(build, "roof");
   let top = H;
-  if (flat) {
+  // Sammensat hus (L, T …), hvor snittet går gennem flere dele: tagets profil aflæses langs hele snittet
+  const rpl = flat ? null : roofPlan(m), crossed = rpl ? rpl.parts.filter((q) => (s.axis === "x" ? q.x0 - 1 <= s.pos && s.pos <= q.x1 + 1 : q.y0 - 1 <= s.pos && s.pos <= q.y1 + 1)) : [];
+  if (rpl && crossed.length >= 2) {
+    const rafter = roofL.find((l) => l.rafter) || { d: 195 }, raftD = rafter.d, coverT = roofL.filter((l) => l.vent && !l.rafter).reduce((t, l) => t + l.d, 0);
+    const lift = wallTop + 95 - H, eL = outL - oh, eR = outR + oh;
+    const zAtW = (u) => { const q = s.axis === "x" ? [s.pos, s.h0 + u] : [s.h0 + u, s.pos], z = roofHeightAt(m, rpl, q[0], q[1]); return z == null ? null : z + lift; };
+    const runs = []; let cur = null;
+    for (let u = eL; u <= eR + 1; u += 40) { const z = zAtW(Math.min(u, eR)); if (z == null) { cur = null; continue; } if (!cur) runs.push((cur = [])); cur.push([Math.min(u, eR), z]); }
+    const slopeK = (r, k) => { const a = r[Math.max(0, k - 1)], b = r[Math.min(r.length - 1, k + 1)]; return b[0] === a[0] ? 0 : (b[1] - a[1]) / (b[0] - a[0]); };
+    const band = (r, o0, o1, fill) => { // bånd med lodret tykkelse o/cos (følger hældningen)
+      const off = (k, o) => o * Math.sqrt(1 + slopeK(r, k) ** 2);
+      poly([...r.map(([u, z], k) => [u, z + off(k, o1)]), ...[...r].reverse().map(([u, z], k2) => { const k = r.length - 1 - k2; return [u, z + off(k, o0)]; })], fill);
+    };
+    for (const r0 of runs) {
+      const r = r0.filter((p, k) => k === 0 || k === r0.length - 1 || Math.abs((r0[k - 1][1] + r0[k + 1][1]) / 2 - p[1]) > 1.5);
+      if (r.length < 2) continue;
+      band(r, 0, raftD, rc.cold ? "#f8f8f6" : FILL.insulation);
+      if (!rc.cold) zig([r[0][0] + 300, r[0][1] + raftD / 2], [r.at(-1)[0] - 300, r.at(-1)[1] + raftD / 2], raftD * 0.6);
+      band(r, raftD + 2, raftD + 2 + 25, FILL.wood);
+      band(r, raftD + coverT - 30, raftD + coverT, FILL.tile);
+      top = Math.max(top, ...r.map(([, z]) => z + (raftD + coverT) * 1.3));
+      for (const ue of [r[0][0], r.at(-1)[0]]) { const z = r.find((p) => p[0] === ue)[1]; P.push(`<rect x="${(ue - 12).toFixed(0)}" y="${Y(z + raftD + coverT + 20).toFixed(0)}" width="25" height="${(raftD + coverT + 40).toFixed(0)}" fill="#c9a77a" stroke="#333" stroke-width="6"/>`); }
+    }
+    // Ydervægge, der står under en høj del af taget, er gavle: muren fortsætter op under taget
+    for (const c of extCuts) { const z = zAtW(c.u); if (z != null && z - (wallTop + 95) > 400) rect(c.u - c.th / 2, wallTop, c.u + c.th / 2, z, extL[0]); }
+    if (rc.cold) {
+      const ceil = roofL.filter((l) => l.ceiling); let zz = H;
+      for (const l of [...ceil].reverse()) { const z1 = zz + l.d; if (l.kind === "membrane") line(inL, zz, inR, zz, "#2563eb", 8, "40 25"); else { rect(inL, zz, inR, z1, l); if (l.kind === "insulation") zig([inL + 60, (zz + z1) / 2], [inR - 60, (zz + z1) / 2], l.d * 0.8); } zz = z1; }
+    }
+    const navn = crossed.map((q) => (q.i === 0 ? "hovedhuset" : "fløjen")).join(" og ");
+    note((outL + outR) / 2, top - 600, outR - 200, top + 700, [`${rc.navn}`, `Snittet går gennem ${navn} – tagets profil følger hver del`, `Spær ${dk(raftD)} mm`, `U = ${dk(ru.U, 3)} W/m²K (krav ${dk(ru.krav, 2)})`], "end");
+  } else if (flat) {
     let zz = wallTop + 95;
     const ls = [...roofL].reverse(); // nedefra og op
     for (const l of ls) { const z1 = zz + l.d; rect(outL - 300, zz, outR + 300, z1, l); if (l.kind === "insulation") zig([outL - 250, (zz + z1) / 2], [outR + 250, (zz + z1) / 2], l.d); zz = z1; }
