@@ -89,6 +89,8 @@ async def run(p, name, viewport, role="super_admin"):
     await page.click("[data-acct-add=google]")
     await page.wait_for_selector("#acctGoogleSetup[open]")
     assert (await page.input_value("#acctRedirect")).endswith("/api/connect/callback")
+    href = await page.get_attribute("#acctGoogleSetup ol a", "href")             # Googles personlige opsætning (én side, AI-agent-klient)
+    assert "auth/overview/personal" in href and "isAgent=true" in href and "clientType=web" in href, href
     await page.set_input_files("[data-acct-gjson]", files=[{"name": "client_secret.json", "mimeType": "application/json",
         "buffer": json.dumps({"web": {"client_id": "123-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-hemmelig-123"}}).encode()}])
     await page.wait_for_selector("[data-acct-add=google]:not([data-acct-setup])")

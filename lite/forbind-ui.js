@@ -404,7 +404,7 @@ const BODY = {
       </form>
       ${(ctx.catalog || []).some((it) => !it.ready) ? `<details class="fb-more"><summary>Til ejeren: nøgler der gør ét tryk muligt</summary>
         <ol class="fb-how">
-          <li><b>Google</b> (Gmail, Kalender, Drive, Kontakter): Google Cloud → <i>Personal mode onboarding</i> (ingen app-gennemgang) → kopiér klient-id og hemmelighed til <code>google_oauth_client_id</code> og <code>google_oauth_client_secret</code>. Godkendt redirect: <code>${esc(ctx.redirect)}</code></li>
+          <li><b>Google</b> (Gmail, Kalender, Drive, Kontakter): <a href="https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&amp;clientType=web&amp;isAgent=true" target="_blank" rel="noopener">Googles personlige opsætning</a> (én side, ingen app-gennemgang; type Web application, "AI-powered agent" slået til) → kopiér klient-id og hemmelighed til <code>google_oauth_client_id</code> og <code>google_oauth_client_secret</code>. Godkendt redirect: <code>${esc(ctx.redirect)}</code></li>
           <li><b>Bank</b>: gratis konto hos Enable Banking → ny produktions-app (redirect som ovenfor) → link dine egne konti → læg app-id og privatnøgle i <code>enablebanking_app_id</code> og <code>enablebanking_private_key</code>.</li>
         </ol><button class="btn sub sm" type="button" data-gostep="keys">Åbn Konto → Nøgler</button></details>` : ""}`;
     wireOneTap(el);
