@@ -6,3 +6,6 @@ useDefault = true
 [allowlist]
 description = "Fiktive testværdier"
 paths = ['''backend/tests/.*''', '''tests/.*\.mjs''', '''lite/tests/.*''']
+# LG ThinQ Connects app-nøgle er en offentlig konstant fra LG's eget open source-SDK (thinqconnect/const.py) – samme
+# værdi for alle, ikke en hemmelighed. Brugerens egen nøgle (PAT) gemmes krypteret på serveren og ligger aldrig i repoet.
+regexes = ['''v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3''']
