@@ -291,6 +291,29 @@ class OpenAIProvider(LLMProvider):
                 yield StreamChunk(done=True, tokens_in=tin, tokens_out=tout)
 
 
+class OwnAIProvider(OpenAIProvider):
+    """Renés egen AI-server (selfhost/: Ollama bag adgangsvagten gate/server.mjs). OpenAI-format på /v1/chat/completions,
+    Bearer-nøgle, modellen "auto" = serverens valgte model. Ingen Origin-header (vagten afviser fremmede Origins)."""
+    name = "own_ai"
+
+    def _url(self, spec):
+        base = (spec.base_url or "").rstrip("/")
+        if not base.startswith("https://") and not base.startswith("http://localhost") and not base.startswith("http://127."):
+            raise RuntimeError("Egen AI-server: adressen skal starte med https://")
+        return (base[:-3] if base.endswith("/v1") else base) + "/v1/chat/completions"
+
+    async def health(self, spec) -> bool:
+        base = (spec.base_url or "").rstrip("/")
+        if not base or not spec.api_key:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=4) as c:
+                r = await c.get((base[:-3] if base.endswith("/v1") else base) + "/health")
+                return r.status_code == 200
+        except Exception:
+            return False
+
+
 class AnthropicProvider(LLMProvider):
     name = "anthropic"
     URL = "https://api.anthropic.com/v1/messages"
