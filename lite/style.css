@@ -5499,3 +5499,13 @@ input[aria-invalid="true"] { border-color: var(--bad) !important; box-shadow: 0 
 .es-rent .linkbtn { padding: 0; font-size: inherit; }
 .job-perm { margin-bottom: 12px; }
 .job-perm p { margin: 0 0 8px; }
+
+/* Genveje og nøgletal som flytbare kort på forsiden */
+.dash-v4 .dash-panel .kpis { margin: 0; }
+.dash-v4 .dash-panel .dash-quick.in-card { margin: 0; }
+.dash-v4 .p-quick > header, .dash-v4 .p-kpis > header { min-height: 0; }
+/* Uden for redigering ligner Genveje og Nøgletal det de var: ingen titellinje, bare indholdet */
+.dash-v4 .dash-stage:not(.editing) .p-quick > header, .dash-v4 .dash-stage:not(.editing) .p-kpis > header { display: none; }
+.dash-v4 .dash-stage:not(.editing) .p-quick, .dash-v4 .dash-stage:not(.editing) .p-kpis { background: none; border-color: transparent; box-shadow: none; padding: 0; clip-path: none; }
+.dash-v4 .dash-stage:not(.editing) .p-quick::before, .dash-v4 .dash-stage:not(.editing) .p-quick::after,
+.dash-v4 .dash-stage:not(.editing) .p-kpis::before, .dash-v4 .dash-stage:not(.editing) .p-kpis::after { display: none; }

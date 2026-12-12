@@ -1,5 +1,11 @@
 # Changelog
 
+## Hele forsiden kan holdes og flyttes – også toppen
+
+- **Genveje og Nøgletal er nu kort:** Før var genvejsknapperne (Ny chat, Tegning …) og de fire nøgletal (Omsætning, Udestående, Åbne opgaver, Ulæst mail) faste felter øverst. Kun kortene længere nede kunne holdes og flyttes, så på telefonen skete der intet der, hvor man først holdt. Nu er de to almindelige kort øverst på forsiden. De ser ud som før, men kan holdes, trækkes, gøres større eller mindre og fjernes med −. Begge kan findes igen under ▦ → På forsiden.
+- **Hold hvor som helst:** Holder du på hilsenen, datoen eller et tomt sted på forsiden, går den også i redigering.
+- Eksisterende forsider får de to nye kort øverst én gang. Resten af rækkefølgen bevares.
+
 ## Én samlet mail i hele Jarvis (app v242) – 12. december 2026
 
 - **Ny mail-skriver overalt** (Mail, Indbakke, svar, opgaver, kunder, lejere, jobansøgninger og chatten): vælg afsenderkonto, flere modtagere, CC og BCC, emne, tekst og bilag. Forslag fra dine kunder, medarbejdere, lejere, leads og senest brugte modtagere; piletaster, Enter og indsæt af flere adresser på én gang virker. Dubletter og ugyldige adresser fanges, før noget sendes.
