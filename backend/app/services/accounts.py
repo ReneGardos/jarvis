@@ -46,8 +46,9 @@ ROLE_RANK = {"restricted": 0, "user": 1, "org_admin": 2, "super_admin": 3}
 
 
 def normalize_email(email: str) -> str:
+    from app.services.email_service import is_valid   # samme adressekontrol som resten af Jarvis
     e = (email or "").strip().lower()
-    if not EMAIL_RX.match(e):
+    if not EMAIL_RX.match(e) or not is_valid(e):
         raise ValueError("Ugyldig e-mailadresse")
     return e
 

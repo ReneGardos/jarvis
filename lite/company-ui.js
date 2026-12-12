@@ -1,5 +1,6 @@
 // Agent-HQ: sig hvad firmaet skal klare – direktøren fordeler det, afdelingerne løser det, du godkender det vigtige.
 // Mønstre: paperclip (organisation, budget, bestyrelse), agencycli (agenter vågner selv), Claude-subagenter (team_ask).
+import { isValidEmail, normalizeEmail } from "./email-kit.js";
 import { $, $$, esc, save, state, toast } from "./core.js";
 import { api, approvals, customAgents, isConnected, jobs, mode as modeApi, MODES } from "./account.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, deptLook, monogram, groupAgents, lastLine, localSignals, sparkBars, statusLine, stepText, suggestHires, suggestions, upcoming } from "./company.js";
@@ -452,9 +453,12 @@ async function openSettings() {
   });
   el.querySelector("#hqSettings").onsubmit = async (e) => {
     e.preventDefault(); const fd = new FormData(e.target);
+    const trusted = String(fd.get("trusted") || "").split(/[\n,;]/).map((x) => x.trim()).filter(Boolean).map((x) => (x.includes("@") ? normalizeEmail(x) : x));
+    const bad = trusted.filter((x) => (x.includes("@") ? !isValidEmail(x) : (x.replace(/\D/g, "").length < 8)));
+    if (bad.length) { toast(`Ret disse kontakter (mail eller telefonnummer): ${bad.slice(0, 3).join(", ")}`, 6000); return; }
     try {
       await api("/api/company/settings", { method: "PUT", body: { paused: fd.get("paused") === "on", invoice_frist: +fd.get("invoice_frist") || 8,
-        trusted: String(fd.get("trusted") || "").split(/[\n,]/).map((x) => x.trim()).filter(Boolean) } });
+        trusted: [...new Set(trusted)] } });
       toast("Indstillingerne er gemt"); closeDrawer(); refresh();
     } catch (err) { toast(err.message); }
   };

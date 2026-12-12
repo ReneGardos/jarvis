@@ -4,6 +4,7 @@
 //
 // Felter: name, agents (hvem må bruge det), description, params (navn → forklaring), risk (se manager.RISK),
 // taints (output stammer fra internettet og behandles som ubetroet), run(args, ctx).
+import { emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
 import { RISK } from "./manager.js";
 import { save, state, uid, saveProject } from "./core.js";
 import { uValue, stairs, wallMaterials, roof, daylight, ventilation, BR18_U, CO2_LIMITS } from "./calc.js";
@@ -156,8 +157,8 @@ export function createTools({ buildProject, backendUrl = () => state.settings.ba
   add("customer_create", ["business"], RISK.WRITE_LOCAL, "Opret en kunde.", { navn: "navn", kontakt: "valgfri", tlf: "valgfri", email: "valgfri", adresse: "valgfri" }, async (a) => {
     const navn = S(a.navn, 120); if (!navn) throw new Error("navn mangler");
     const dup = findCustomer(navn); if (dup && fold(dup.navn) === fold(navn)) return { findesAllerede: true, id: dup.id, navn: dup.navn };
-    if (a.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S(a.email))) throw new Error("email er ugyldig");
-    const c = { id: uid(), navn, kontakt: S(a.kontakt, 120), tlf: S(a.tlf, 40), email: S(a.email, 120), adresse: S(a.adresse, 200) };
+    if (a.email && !isValidEmail(normalizeEmail(S(a.email)))) throw new Error(`email er ugyldig: ${emailProblem(S(a.email))}`);
+    const c = { id: uid(), navn, kontakt: S(a.kontakt, 120), tlf: S(a.tlf, 40), email: a.email ? normalizeEmail(S(a.email, 120)) : "", adresse: S(a.adresse, 200) };
     B().customers.unshift(c); save("business"); return { oprettet: true, id: c.id, navn };
   });
   add("job_create", ["business"], RISK.WRITE_LOCAL, "Planlæg en opgave/vagt hos en kunde.", { kunde: "kundenavn eller id", dato: "ÅÅÅÅ-MM-DD", timer: "antal timer", beskrivelse: "hvad skal laves", medarbejder: "valgfri navn" }, async (a) => {

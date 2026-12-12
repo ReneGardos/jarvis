@@ -40,7 +40,7 @@ GITHUB_AUTH = "https://github.com/login/oauth/authorize"
 # Microsoft (Outlook/Hotmail/Live og arbejdskonti) – direkte, uden mellemmand. "common" = både private og arbejdskonti.
 MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
 MS_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
-MS_SCOPES = ["openid", "email", "profile", "offline_access", "User.Read", "Mail.Read", "Calendars.Read"]
+MS_SCOPES = ["openid", "email", "profile", "offline_access", "User.Read", "Mail.Read", "Mail.ReadWrite", "Mail.Send", "Calendars.Read"]
 GITHUB_TOKEN = "https://github.com/login/oauth/access_token"
 
 CATALOG: dict[str, dict] = {

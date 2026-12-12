@@ -113,15 +113,22 @@ MAX_ATTACH = 8_000_000
 
 
 def build_message(*, sender: str, display_name: str, to: list[str], subject: str, text: str,
-                  in_reply_to: str = "", references: str = "", attachments: list[dict] | None = None) -> EmailMessage:
+                  in_reply_to: str = "", references: str = "", attachments: list[dict] | None = None,
+                  cc: list[str] | None = None, bcc: list[str] | None = None) -> EmailMessage:
     to = [a.strip() for a in to if a and "@" in a]
+    cc = [a.strip() for a in (cc or []) if a and "@" in a]
+    bcc = [a.strip() for a in (bcc or []) if a and "@" in a]
     if not to:
         raise MailError("Mangler modtager")
-    if any(re.search(r"[\r\n]", x) for x in [subject, *to]):
+    if any(re.search(r"[\r\n]", x) for x in [subject, *to, *cc, *bcc]):
         raise MailError("Ugyldige tegn i modtager eller emne")
     m = EmailMessage()
     m["From"] = formataddr((display_name, sender)) if display_name else sender
     m["To"] = ", ".join(to)
+    if cc:
+        m["Cc"] = ", ".join(cc)
+    if bcc:   # smtplib og Gmail fjerner Bcc-linjen ved afsendelse; i en kladde bliver den stående (det er meningen)
+        m["Bcc"] = ", ".join(bcc)
     m["Subject"] = subject[:300]
     m["Message-ID"] = make_msgid(domain=sender.split("@")[-1])
     if in_reply_to:
@@ -246,6 +253,43 @@ def _send(cfg: dict, msg: EmailMessage) -> None:
         raise MailError("Afsendelse afvist – tjek app-adgangskoden") from None
     except (smtplib.SMTPException, OSError) as e:
         raise MailError(f"Kunne ikke sende: {e}") from None
+
+
+DRAFT_FOLDERS = ("Drafts", "[Gmail]/Drafts", "[Gmail]/Kladder", "Kladder", "INBOX.Drafts", "Draft")
+
+
+def _append_draft(cfg: dict, msg: EmailMessage) -> str:
+    """Læg mailen i kontoens kladdemappe (IMAP APPEND). Mappen findes via \\Drafts-mærket, ellers de gængse navne."""
+    import imaplib
+    import time
+    c = _imap(cfg)
+    try:
+        typ, rows = c.list()
+        names = []
+        for r in rows or []:
+            line = r.decode(errors="replace") if isinstance(r, bytes) else str(r)
+            mm = re.search(r'\(([^)]*)\) "[^"]*" (.+)$', line)
+            if mm:
+                names.append((mm.group(1), mm.group(2).strip().strip('"')))
+        folder = next((n for f, n in names if "\\drafts" in f.lower()), "") or next(
+            (n for want in DRAFT_FOLDERS for _, n in names if n.lower() == want.lower()), "")
+        if not folder:
+            raise MailError("Kontoen har ingen kladdemappe")
+        typ, _ = c.append(f'"{folder}"', "(\\Draft \\Seen)", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+        if typ != "OK":
+            raise MailError("Kladden kunne ikke gemmes")
+        return folder
+    except imaplib.IMAP4.error as e:
+        raise MailError(f"Kladden kunne ikke gemmes: {e}") from None
+    finally:
+        try:
+            c.logout()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+async def save_draft(cfg: dict, msg: EmailMessage) -> str:
+    return await asyncio.to_thread(_append_draft, cfg, msg)
 
 
 async def test_login(cfg: dict) -> None:

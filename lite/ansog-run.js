@@ -4,6 +4,7 @@
 // Logik, prompter og sikkerhedsregler ligger i ansog.js (rene funktioner).
 import { esc, generate as coreGenerate, save, state, uid } from "./core.js";
 import { api as srvApi, isConnected as srvConnected, mail as srvMail } from "./account.js";
+import { isValidEmail } from "./email-kit.js";
 import { md } from "./md.js";
 import { textPdf, toBase64 } from "./pdf.js";
 import * as A from "./ansog.js";
@@ -56,7 +57,16 @@ async function askJson(E, messages, max_tokens) {
   if (!j) throw new Error("AI'ens svar kunne ikke læses");
   return j;
 }
-async function mailReady(E) { try { const a = await E.mail.account(); return !!a?.connected; } catch { return false; } }
+// Kan der sendes? Enhver forbundet konto, der kan sende (Gmail via Google, Outlook, IMAP) – ikke kun hovedkontoen.
+async function mailReady(E) {
+  if (E.mail.accounts) { try { const l = await E.mail.accounts(); if (Array.isArray(l)) return l.some((a) => a.can_send); } catch {} }
+  try { const a = await E.mail.account(); return !!a?.connected; } catch { return false; }
+}
+// Har brugeren givet jobagenten lov til at sende selv (gemt på serveren, som også håndhæver det og dagsloftet)?
+async function autoAllowed(E) {
+  if (!E.mail.permissions) return true;           // ældre server: serveren afgør ved afsendelsen
+  try { const p = await E.mail.permissions(); return !!p?.standing?.jobs?.enabled; } catch { return true; }
+}
 
 /** PDF-bilag: ansøgningen + CV (uploadet PDF, ellers CV-teksten sat op som PDF). */
 export function attachments(s, r) {
@@ -69,14 +79,25 @@ export function attachments(s, r) {
   return out;
 }
 
-/** Send en færdig ansøgning (fra loggen eller lige skrevet). Opdaterer loggen. */
-export async function sendEntry(entry, deps = {}) {
-  const E = env(deps), s = jobSettings();
-  if (!entry.email) throw new Error("Der er ingen mailadresse til denne ansøgning");
-  const r = { ...entry, tekst: entry.tekst };
-  const sent = await E.mail.send({ to: [entry.email], subject: entry.emne || A.subjectOf(s, r, entry.type), text: A.mailBody(s, r), attachments: attachments(s, r) });
-  if (sent?.draft) return addLog({ ...entry, status: "kraever", grund: "Ligger som kladde i Gmail – tryk Send dér", kladde: sent.url || "", at: Date.now() });
+/** Mailen for en ansøgning (til den fælles mail-skriver eller til automatisk afsendelse). */
+export function entryMail(entry) {
+  const s = jobSettings(), r = { ...entry, tekst: entry.tekst };
+  return { to: [entry.email], subject: entry.emne || A.subjectOf(s, r, entry.type), text: A.mailBody(s, r), attachments: attachments(s, r) };
+}
+
+/** Skriv resultatet af en afsendelse i loggen. */
+export function recordSent(entry, sent) {
+  if (sent?.draft) return addLog({ ...entry, status: "kraever", grund: "Ligger som kladde i din mail – tryk Send dér", kladde: sent.url || "", at: Date.now() });
   return addLog({ ...entry, status: "sendt", grund: "", dato: A.today(), at: Date.now() });
+}
+
+/** Send en færdig ansøgning (fra loggen eller lige skrevet). auto = jobagentens stående tilladelse (tjekkes af serveren). */
+export async function sendEntry(entry, deps = {}, { auto = false } = {}) {
+  const E = env(deps);
+  if (!entry.email) throw new Error("Der er ingen mailadresse til denne ansøgning");
+  if (!isValidEmail(entry.email)) throw new Error(`Mailadressen ${entry.email} er ikke gyldig`);
+  const sent = await E.mail.send({ ...entryMail(entry), ...(auto ? { basis: "standing:jobs" } : {}) });
+  return recordSent(entry, sent);
 }
 
 /** Læs ét opslag/én virksomhed, skriv den personlige ansøgning, og send den, hvis reglerne tillader det. */
@@ -93,7 +114,8 @@ async function applyOne(E, s, cand, kind, ctx) {
   const d = A.decide(s, r, { mailOk: ctx.mailOk, left: ctx.left });
   const entry = A.logEntry({ id: uid(), kind, page, r, status: d.status === "send" ? "klar" : d.status, grund: d.grund });
   if (d.status !== "send") return addLog(entry);
-  try { const sent = await sendEntry(entry, ctx.deps); ctx.left--; return sent; }
+  if (!ctx.autoOk) return addLog({ ...entry, status: "klar", grund: "Klar – giv Jarvis lov til at sende selv under Jobsøgning, eller tryk Send" });
+  try { const sent = await sendEntry(entry, ctx.deps, { auto: true }); ctx.left--; return sent; }
   catch (e) { return addLog({ ...entry, status: "klar", grund: `Mailen kunne ikke sendes: ${String(e.message || e).slice(0, 120)}` }); }
 }
 
@@ -105,7 +127,7 @@ export async function runAgent(deps = {}, { antal = 0, q = "" } = {}) {
   if (miss.length) return { ok: false, openPage: "job", text: `Udfyld først ${miss.join(", ")} under Jobsøgning – så går jeg i gang.` };
   if (!s.aktiv) return { ok: false, openPage: "job", text: "Jobagenten er sat på pause under Jobsøgning." };
   if (!E.connected()) return { ok: false, text: OFFLINE };
-  const ctx = { mailOk: await mailReady(E), left: A.remaining(s, jobLog()), deps };
+  const ctx = { mailOk: await mailReady(E), autoOk: s.auto ? await autoAllowed(E) : false, left: A.remaining(s, jobLog()), deps };
   const want = Math.max(1, Math.min(+antal || s.max, s.max));
   const results = [];
   E.status("Søger efter stillinger …");
@@ -140,7 +162,7 @@ export async function applyUrl(deps = {}, { url = "", type = "job" } = {}) {
   const miss = A.missing(s).filter((m) => m !== "stillinger");
   if (miss.length) return { ok: false, openPage: "job", text: `Udfyld først ${miss.join(", ")} under Jobsøgning.` };
   if (!E.connected()) return { ok: false, text: OFFLINE };
-  const ctx = { mailOk: await mailReady(E), left: A.remaining(s, jobLog()), deps };
+  const ctx = { mailOk: await mailReady(E), autoOk: s.auto ? await autoAllowed(E) : false, left: A.remaining(s, jobLog()), deps };
   E.status("Læser opslaget og skriver ansøgningen …");
   const e = await applyOne(E, { ...s, minMatch: 0 }, { url: u, title: "" }, type === "uopfordret" ? "uopfordret" : "job", ctx);
   E.status("");

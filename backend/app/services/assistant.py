@@ -99,7 +99,7 @@ def auditor(db: AsyncSession):
 async def execute_approval(db: AsyncSession, approval: Approval) -> dict:
     """Udføres når brugeren har godkendt. Kører som brugerhandling (policy tillader det)."""
     ctx = ToolContext(actor="user", agent=approval.agent, conversation_id=approval.conversation_id, db=db,
-                      policy=await load_policy(db), audit=auditor(db))
+                      policy=await load_policy(db), audit=auditor(db), approval_id=approval.id)
     result = await tools.execute(ctx, approval.tool, approval.args)
     approval.status = "executed" if result.get("ok") else "failed"
     approval.result = result
