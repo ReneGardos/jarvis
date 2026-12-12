@@ -389,7 +389,8 @@ async def collect_user_data(db: AsyncSession, user: User) -> dict:
         if not issubclass(cls, Owned):
             continue
         rows = (await db.scalars(select(cls))).all()
-        cols = [c.key for c in mapper.column_attrs if not any(x in c.key for x in ("hash", "cipher", "secret", "token"))]
+        cols = [c.key for c in mapper.column_attrs
+                if not any(x in c.key for x in ("hash", "cipher", "secret", "token", "embedding"))]   # vektorer er ikke dine data
         out["data"][cls.__tablename__] = [{k: val(getattr(r, k)) for k in cols} for r in rows]
     return out
 
