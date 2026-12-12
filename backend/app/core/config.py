@@ -120,6 +120,9 @@ class Settings(BaseModel):
     # krypteret ind i databasen ved start – præcis som GROQ_API_KEY. Kan også lægges i appen under Konto → Nøgler.
     gemini_api_key: str = Field(default_factory=lambda: _env("GEMINI_API_KEY") or _env("GEMINI_KEY"))
     mistral_api_key: str = Field(default_factory=lambda: _env("MISTRAL_API_KEY") or _env("MISTRAL_KEY"))
+    # Egen AI-server (selfhost/): adresse + nøgle fra installationen. Kan også lægges ind i appen (Konto → Nøgler)
+    own_ai_url: str = Field(default_factory=lambda: _env("OWN_AI_URL"))
+    own_ai_key: str = Field(default_factory=lambda: _env("OWN_AI_KEY"))
     # Cookies på tværs af domæner (app på github.io, API på vercel.app) kræver SameSite=None; Secure
     cross_site_cookies: bool = Field(default_factory=lambda: _env("CROSS_SITE_COOKIES", "0") == "1")
 

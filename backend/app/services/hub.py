@@ -334,6 +334,26 @@ async def read(db, user_id: int, source: str, uid: str) -> dict:
     raise ValueError("Denne konto kan ikke læses som mail")
 
 
+async def create_calendar_event(db, user_id: int, *, title: str, start: datetime, end: datetime, description: str = "",
+                                location: str = "") -> dict | None:
+    """Opret en aftale i brugerens egen Google-kalender (Googles Calendar-forbindelse). None, hvis brugeren ikke har en."""
+    conn = next((c for c in await _conns(user_id) if c.get("kind") == "gcal" and c.get("via") != "composio"
+                 and c.get("status") in (None, "ok")), None)
+    if conn is None:
+        return None
+    tzname = get_settings().timezone
+    tz = ZoneInfo(tzname)
+    loc = lambda d: (d if d.tzinfo else d.replace(tzinfo=tz)).astimezone(tz).replace(tzinfo=None, microsecond=0).isoformat()  # noqa: E731
+    args = {"summary": title[:300], "startTime": loc(start), "endTime": loc(end), "timeZone": tzname}
+    if description:
+        args["description"] = description[:4000]
+    if location:
+        args["location"] = location[:300]
+    data = await _mcp_call(user_id, conn, "create_event", args)
+    return {"id": str(data.get("id") or data.get("eventId") or ""), "calendar": conn.get("account", "") or "Google Kalender",
+            "url": str(data.get("htmlLink") or data.get("viewUrl") or "")}
+
+
 async def agenda(db, user_id: int, *, start: datetime | None = None, days: int = 2) -> dict:
     """Samlet kalender fra start (default: i dag kl. 0) og `days` dage frem."""
     from app.services import calendar as cal

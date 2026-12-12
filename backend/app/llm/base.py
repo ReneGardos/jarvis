@@ -44,7 +44,8 @@ class ModelSpec:
 
     @property
     def is_local(self) -> bool:
-        return self.provider == "ollama"
+        """Kører på brugerens egen maskine/server (Ollama direkte eller Renés egen AI-server bag adgangsvagten)."""
+        return self.provider in ("ollama", "own_ai")
 
     def cost(self, tin: int, tout: int) -> float:
         return (tin * self.cost_in + tout * self.cost_out) / 1_000_000

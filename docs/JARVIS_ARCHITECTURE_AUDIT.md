@@ -43,8 +43,8 @@ I skyen bruges **ikke** Qdrant (søgning sker i Postgres uden vektordatabase), O
 | 6 | Ugyldig nøgle (401) hos en udbyder blev prøvet én gang pr. model | Lav | **Rettet** – hele udbyderen springes over |
 | 7 | Rate limiting på `jarvis-ai` er pr. edge-instans, ikke global | Middel | Åben – kræver en delt database (fx Upstash) |
 | 8 | `api/` udgives med hånden; en merge ændrer ikke den kørende chat-server | Middel | Åben – kræver Renés ja til automatisk udgivelse |
-| 9 | Tre gamle åbne pull requests (#25, #26, #34) med konflikter | Lav | Åben – bør lukkes eller flettes |
-| 10 | Kalenderen er én fælles CalDAV-konto i serverens miljø, ikke pr. bruger | Middel | Åben |
+| 9 | Tre gamle åbne pull requests (#25, #26, #34) med konflikter | Lav | **Lukket** 12/12 |
+| 10 | Kalenderen er én fælles CalDAV-konto i serverens miljø, ikke pr. bruger | Middel | **Rettet** 12/12 – agenterne bruger brugerens egen kalender (forbindelser); den fælles er reserve |
 | 11 | Agenterne på serveren kan højst arbejde ca. 3½ minut ad gangen (Vercel-grænse) og tikker hvert 15. minut | Middel | Åben – kræver en altid-tændt arbejder (lejet server) |
 | 12 | Backend-tests kan ikke køres i udviklingssandkassen (ingen pakkeinstallation) – de kører kun i CI | Lav | Vilkår |
 
@@ -53,7 +53,7 @@ I skyen bruges **ikke** Qdrant (søgning sker i Postgres uden vektordatabase), O
 - To chat-veje: appens chat går til `jarvis-ai` (`api/chat.js`); server-agenterne går gennem `backend/app/llm/`. De deler nu samme
   pris-regler, men er stadig to stykker kode. At samle dem (agenterne kalder gatewayen, eller omvendt) er næste skridt i AI-motoren.
 - To dashboards: `lite/` (i brug) og `frontend/` (ikke udgivet). `frontend/` bør enten udgives eller udfases – ikke videreudvikles parallelt.
-- Siderne `forbind` og `forbindelser` i appen overlapper (kendt fra statusnoterne).
+- Siderne `forbind` og `forbindelser` i appen overlappede – nu forbundet begge veje (12/12): guidekort øverst på Forbindelser, knap fra guiden.
 
 ## 5. Sikkerhed
 

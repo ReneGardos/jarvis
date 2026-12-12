@@ -1,6 +1,6 @@
 # Changelog
 
-## Én samlet mail i hele Jarvis (app v238) – 12. december 2026
+## Én samlet mail i hele Jarvis (app v240) – 12. december 2026
 
 - **Ny mail-skriver overalt** (Mail, Indbakke, svar, opgaver, kunder, lejere, jobansøgninger og chatten): vælg afsenderkonto, flere modtagere, CC og BCC, emne, tekst og bilag. Forslag fra dine kunder, medarbejdere, lejere, leads og senest brugte modtagere; piletaster, Enter og indsæt af flere adresser på én gang virker. Dubletter og ugyldige adresser fanges, før noget sendes.
 - **Send kræver altid et ekstra "Ja, send"**. Kladder kan gemmes uden. Agenter kan ikke sende selv – de går gennem Godkendelser (eller autonom tilstand til kendte kontakter med dagsloft, som før). Jobsøgningens "Send uden at spørge" er nu en tilladelse, serveren gemmer og håndhæver med dagsloftet.
@@ -9,6 +9,27 @@
 - **Alle mailfelter** (login, brugere, profil, kunder, firma, lejere, jobsøgning, forbindelser) får samme kontrol med en klar fejltekst; kundefelter advarer, hvis adressen allerede findes hos en anden kontakt. Opgaver med en mailadresse får en ✉-knap.
 - Mail-siden virker nu også med kun Google forbundet.
 - Gennemgang og status for hvert eneste mailsted: `docs/JARVIS_EMAIL_AUDIT.md`.
+## Kontrolcenter ◈ – hele Jarvis på én skærm
+
+- **Ny side "Kontrolcenter":** Den åbnes med ◈ på forsiden, fra menuen eller ved at skrive "kontrolcenter". Siden er holografisk, med mørk navy, cyan glaspaneler og hjørnemarkeringer, og den samler:
+  - AI-kernen
+  - 3D-kernen, der følger Jarvis' rigtige tilstand (Klar, Tænker, Svarer, Lytter, Taler, Udfører, Venter på dig og Fejl)
+  - et felt til at give Jarvis en opgave
+  - live-strømmen
+  - agenterne med deres aktuelle opgave
+  - dagens tidslinje (kalender og frister)
+  - hurtige kommandoer
+  - systemmonitoren
+  - hukommelsen
+  - AI-modellerne
+- **Kun rigtige tal:** Alt kommer fra serveren, AI-motoren, enheden og appens data. Det, en browser ikke kan måle (CPU-belastning, GPU, temperatur), vises som ikke tilgængeligt.
+- Hvert felt fører videre til siden, der styrer det. Opstillingen tilpasser sig til computer (3 kolonner), iPad (2) og iPhone (1).
+- Nye filer: `command.js`, `command-ui.js`, `docs/JARVIS_COMMAND_CENTER.md`. 6 nye tests.
+## Hullerne fra gennemgangen af master-prompten (app v238) – 12. december 2026
+
+- **STEP:** også gulv og tag er nu massive legemer (gulvplade 100 mm under gulvniveau, tagplader 250 mm under tagfladen, pulttagets gavle 300 mm). Hele huset kan måles som rumfang i FreeCAD, Fusion, SolidWorks m.fl.
+- **Forbindelser og Kom i gang hænger sammen:** Forbindelser viser guiden øverst (x af 8 klaret, næste trin), og guiden har en knap til alle konti og forbindelser.
+- **Agenternes kalender er din egen:** når agenterne ser på kalenderen, finder ledige tider eller opretter aftaler, bruger de din forbundne Google-kalender (før: kun Jarvis' egne aftaler på serveren, som ikke dukkede op i Google).
 
 ## STEP med massive vægge (app v237) – 12. december 2026
 

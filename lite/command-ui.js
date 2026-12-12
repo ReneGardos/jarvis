@@ -1,0 +1,204 @@
+// Kontrolcenteret: ét holografisk overblik over hele Jarvis – kernen, agenterne, dagens tidslinje, AI-modellerne,
+// hukommelsen og systemet. Alt hentes fra de rigtige kilder (serveren, AI-motoren, enheden, appens data);
+// hvert felt fører videre til den side, hvor man styrer det. Ingen opdigtede tal.
+import { CHAT_API, esc, state } from "./core.js";
+import { api, health, isConnected } from "./account.js";
+import { loadGateway, providerRows } from "./ai-center.js";
+import { ownAiConfig, testOwnAi } from "./own-ai.js";
+import { appVersion } from "./connections-ui.js";
+import { overall, rows as sysRows } from "./system.js";
+import { icon } from "./dash-pro.js";
+import { mountOrb } from "./orb.js";
+import * as Pulse from "./pulse.js";
+import { AGENT_STATUS, agentCards, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, QUICK, timeline } from "./command.js";
+
+const MEM_NAME = { fact: "Fakta", preference: "Præferencer", person: "Personer", project: "Projekter", episode: "Hændelser", skill: "Arbejdsgange", procedure: "Arbejdsgange", note: "Noter", firma: "Firma", projekt: "Projekter", praeference: "Præferencer" };
+let S = {}, host = null, nav = null, timers = [], unsub = null;
+
+/** Henter alt parallelt. Hver kilde for sig – én der fejler, skjuler ikke resten. */
+async function load(full = true) {
+  const logged = isConnected();
+  S.logged = logged;
+  S.online = navigator.onLine !== false;
+  const jobs = [];
+  if (full) {
+    jobs.push(appVersion().then((v) => (S.appVersion = v)));
+    jobs.push(loadGateway(CHAT_API).then((g) => (S.gateway = g)));
+    jobs.push(measureDevice().then((d) => (S.device = d)));
+    const own = ownAiConfig();
+    if (own) jobs.push(testOwnAi(own).then((r) => (S.own = r), () => (S.own = { ok: false })));
+  }
+  if (logged) {
+    if (full) {
+      const t0 = performance.now();
+      jobs.push(health().then((h) => { S.latency = performance.now() - t0; S.backend = { ok: true, version: h?.version, database: !!h?.database }; },
+        () => { S.latency = null; S.backend = { error: "offline" }; }));
+      jobs.push(api("/api/system/health", { timeoutMs: 20000 }).then((x) => (S.system = x), (e) => (S.system = { error: e?.status === 404 ? "old" : "offline" })));
+      jobs.push(api("/api/memory/stats", { timeoutMs: 15000 }).then((x) => (S.mem = x), () => (S.mem = null)));
+      jobs.push(api("/api/hub/agenda?days=1", { timeoutMs: 15000 }).then((h) => (S.events = Array.isArray(h?.events) ? h.events : []),
+        () => api("/api/calendar/events?days=1", { timeoutMs: 15000 }).then((e) => (S.events = Array.isArray(e) ? e : e?.events || []), () => (S.events = []))));
+    }
+    jobs.push(api("/api/agents", { timeoutMs: 15000 }).then((x) => (S.agents = Array.isArray(x) ? x : []), () => (S.agents = S.agents || [])));
+    jobs.push(api("/api/jobs/live", { timeoutMs: 15000 }).then((x) => { if (!x?.unchanged) S.snap = x; }, () => {}));
+    jobs.push(api("/api/notifications", { timeoutMs: 15000 }).then((x) => (S.notes = Array.isArray(x) ? x : []), () => (S.notes = S.notes || [])));
+  }
+  await Promise.all(jobs.map((p) => p.then(paint, paint)));
+  paint();
+}
+
+/** Det, enheden selv kan oplyse – intet gættes. */
+async function measureDevice() {
+  const d = { cores: navigator.hardwareConcurrency || null, deviceMemory: navigator.deviceMemory || null, online: navigator.onLine !== false };
+  try { const e = await navigator.storage?.estimate?.(); if (e?.quota) d.storage = { usage: e.usage || 0, quota: e.quota }; } catch {}
+  const pm = performance.memory;
+  if (pm?.jsHeapSizeLimit) d.heap = { used: pm.usedJSHeapSize, limit: pm.jsHeapSizeLimit };
+  const c = navigator.connection;
+  if (c) d.net = { type: c.effectiveType || c.type || "", downlink: c.downlink || null, rtt: c.rtt || null };
+  return d;
+}
+
+function sysList() {
+  return sysRows({ online: S.online, loggedIn: S.logged, appVersion: S.appVersion, backend: S.backend, system: S.system,
+    gateway: S.gateway ? (S.gateway.ok ? { ok: true, state: S.gateway.state } : S.gateway) : null, own: S.own || null });
+}
+
+const TONE = { ok: "ok", warn: "warn", bad: "bad", idle: "idle", wait: "idle", busy: "busy", off: "idle" };
+
+function html() {
+  const list = sysList(), o = overall(list);
+  const prov = S.gateway?.ok ? providerRows(S.gateway.state) : [];
+  const ready = prov.filter((p) => p.tone === "ok").length;
+  const working = S.snap?.working || 0;
+  const pState = coreState(Pulse.pulse.state, { serverDown: !!S.backend?.error, aiDown: S.gateway && !S.gateway.ok && S.gateway.reason !== "old" });
+  const mem = memorySummary(S.mem);
+  const memTotal = mem ? mem.total : (state.memories?.length ?? null);
+  const core = coreRows({ pulseState: pState, memTotal, voice: Pulse.pulse.state === "listening" ? "listening" : Pulse.pulse.state === "speaking" ? "speaking" : "off",
+    agentsWorking: working, aiReady: S.gateway ? ready : null, aiTotal: S.gateway ? prov.length : null, system: o });
+  const agents = agentCards(S.agents || [], S.snap, 6);
+  const line = timeline(state.tasks || [], S.events || [], new Date());
+  const feed = feedItems({ notifications: S.notes || [], snap: S.snap, systemRows: list });
+  const mon = monitorRows({ ...(S.device || {}), latencyMs: S.latency, online: S.online });
+  const now = new Date();
+  return `<div class="kc" data-core="${pState}">
+  <header class="kc-head">
+    <div class="kc-brand"><span class="kc-logo" aria-hidden="true"></span><div><b>JARVIS</b><small>KONTROLCENTER</small></div></div>
+    <div class="kc-status ${TONE[o.tone]}" role="status"><span class="kc-led"></span>SYSTEM · ${esc(o.text)}</div>
+    <div class="kc-clock" aria-label="Klokken"><small id="kcDate">${esc(now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" }))}</small><b id="kcTime">${hms(now)}</b></div>
+    <button type="button" class="kc-ref" id="kcRefresh" aria-label="Opdatér" title="Opdatér">↻</button>
+  </header>
+  ${!S.logged ? `<p class="kc-note">Du er ikke logget ind på serveren – agenter, hukommelse og notifikationer vises, når du logger ind under <button type="button" class="linkish" data-go="account">Konto</button>.</p>` : ""}
+  <div class="kc-grid">
+    <section class="kc-panel kc-core-list" aria-label="AI-kerne"><h3>AI-kerne</h3>
+      <ul>${core.map((r) => `<li><button type="button" data-go="${r.go}"><span class="kc-dot ${TONE[r.tone]}"></span><b>${esc(r.label)}</b><span>${esc(r.value)}</span></button></li>`).join("")}</ul></section>
+
+    <section class="kc-panel kc-orb-wrap" aria-label="Jarvis">
+      <div class="kc-orb" id="kcOrb"></div>
+      <div class="kc-orb-txt"><b>JARVIS</b><span id="kcCoreTxt" class="kc-state ${pState}">${esc(CORE_TEXT[pState] || "Klar")}</span><small>${S.appVersion ? "v" + esc(S.appVersion) : ""}</small></div>
+      <form class="kc-ask" id="kcAsk"><input id="kcAskIn" type="text" enterkeyhint="send" autocomplete="off" placeholder="Giv Jarvis en opgave – fx “analysér mit projekt”" aria-label="Giv Jarvis en opgave"/>
+        <button type="button" class="kc-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button><button type="submit" class="kc-send" aria-label="Send">→</button></form>
+    </section>
+
+    <section class="kc-panel kc-feed" aria-label="Live-strøm"><h3>Live-strøm <em class="kc-live">LIVE</em></h3>
+      ${feed.length ? `<ul>${feed.map((f) => `<li class="lv-${f.level}"><button type="button" ${f.go ? `data-go="${esc(f.go)}"` : ""}><span class="kc-tag ${f.level}">${f.level === "error" ? "FEJL" : f.level === "warn" ? "OBS" : "INFO"}</span><b>${esc(f.title)}</b>${f.sub ? `<span>${esc(f.sub)}</span>` : ""}</button></li>`).join("")}</ul>`
+        : `<p class="kc-empty">${S.logged ? "Intet nyt – alt kører, og intet venter på dig." : "Log ind for at se notifikationer."}</p>`}</section>
+
+    <section class="kc-panel kc-agents" aria-label="Aktive agenter"><h3>Agenter <button type="button" class="kc-more" data-go="agents">Alle →</button></h3>
+      ${agents.length ? `<div class="kc-agent-grid">${agents.map((a) => `<button type="button" class="kc-agent ${a.status}" data-go="${a.status === "working" || a.status === "waiting" ? "live" : "agents"}">
+        <span class="kc-agent-ic">${a.icon ? esc(a.icon) : icon("bot")}</span><span class="kc-agent-txt"><b>${esc(a.name)}</b><span><i class="kc-dot ${a.status === "working" ? "busy" : a.status === "waiting" ? "warn" : a.status === "disabled" ? "idle" : "ok"}"></i>${esc(AGENT_STATUS[a.status])}</span>
+        ${a.task ? `<small>${esc(a.task)}</small>` : ""}</span>${a.status === "working" ? `<span class="kc-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : ""}</button>`).join("")}</div>`
+        : `<p class="kc-empty">${S.logged ? "Henter agenter…" : "Agenterne bor på serveren – log ind for at se dem."}</p>`}</section>
+
+    <section class="kc-panel kc-time" aria-label="Dagens tidslinje"><h3>Dagens tidslinje <button type="button" class="kc-more" data-go="tasks">Opgaver →</button></h3>
+      ${line.length ? `<ol>${line.map((t) => `<li class="${t.state}"><time>${esc(t.time)}</time><span>${esc(t.title)}</span><em>${t.state === "done" ? "Ovre" : t.state === "late" ? "Forsinket" : t.kind === "event" ? "Aftale" : "Opgave"}</em></li>`).join("")}</ol>`
+        : `<p class="kc-empty">Ingen aftaler eller frister i dag.</p>`}</section>
+
+    <section class="kc-panel kc-quick" aria-label="Hurtige kommandoer"><h3>Hurtige kommandoer</h3>
+      <div>${QUICK.map((q) => `<button type="button" class="kc-q" ${q.go ? `data-go="${q.go}"` : `data-ask="${esc(q.ask)}"`}>${icon(q.icon)}<span>${esc(q.label)}</span></button>`).join("")}</div></section>
+
+    <section class="kc-panel kc-mon" aria-label="Systemmonitor"><h3>Systemmonitor <button type="button" class="kc-more" data-go="system">System →</button></h3>
+      <div class="kc-rings">${mon.slice(0, 4).map(ringHTML).join("")}</div>
+      <p class="kc-mon-note">${esc(mon[4].value)} · ${esc(mon[4].sub)}</p></section>
+
+    <section class="kc-panel kc-mem" aria-label="Hukommelse"><h3>Hukommelse <button type="button" class="kc-more" data-go="know">Åbn →</button></h3>
+      <div class="kc-mem-body">${constellation(memTotal || 0)}
+        <dl><div><dt>Minder</dt><dd>${memTotal == null ? "—" : memTotal.toLocaleString("da-DK")}</dd></div>
+        ${mem ? mem.top.map(([k, n]) => `<div><dt>${esc(MEM_NAME[k] || k)}</dt><dd>${n}</dd></div>`).join("") : `<div><dt>På enheden</dt><dd>${state.memories?.length || 0}</dd></div>`}
+        ${mem?.pending ? `<div class="warn"><dt>Venter på dig</dt><dd>${mem.pending}</dd></div>` : ""}</dl></div></section>
+
+    <section class="kc-panel kc-llm" aria-label="AI-modeller"><h3>AI-modeller <em class="kc-count">${S.gateway?.ok ? `${ready} klar` : ""}</em> <button type="button" class="kc-more" data-go="more">Styr →</button></h3>
+      ${S.gateway?.ok ? `<div class="kc-llm-grid">${prov.map((p) => `<div class="kc-llm-row ${TONE[p.tone] || "idle"}"><b>${esc(p.name)}</b><span>${esc(p.status)}</span></div>`).join("")}
+        ${S.own ? `<div class="kc-llm-row ${S.own.ok ? "ok" : "bad"}"><b>Egen AI-server</b><span>${S.own.ok ? "Klar" : "Svarer ikke"}</span></div>` : ""}</div>
+        <p class="kc-mon-note">Kun gratis modeller · skifter selv ved fejl eller loft</p>`
+        : `<p class="kc-empty">${!S.gateway ? "Tjekker AI-motoren…" : S.gateway.reason === "offline" ? "AI-motoren kan ikke nås lige nu." : "AI-motoren svarer ikke som ventet."}</p>`}</section>
+  </div>
+  <button type="button" class="kc-talk" data-go="voice"><span class="kc-talk-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><b>TAL MED JARVIS</b><small id="kcTalkTxt">${esc(Pulse.LABELS[Pulse.pulse.state] || "Klar")}</small></button>
+</div>`;
+}
+
+function ringHTML(m) {
+  const r = 34, c = 2 * Math.PI * r, p = m.pct == null ? 0 : m.pct;
+  return `<figure class="kc-ring ${m.tone}" title="${esc(m.sub)}"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="bg"/>
+    <circle cx="42" cy="42" r="${r}" class="fg" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p / 100)).toFixed(1)}"/></svg>
+    <figcaption><b>${esc(m.value)}</b><span>${esc(m.label)}</span></figcaption><small>${esc(m.sub)}</small></figure>`;
+}
+
+/** Lille stjernekort over hukommelsen – antallet af prikker følger antallet af minder (højst 16). */
+function constellation(n) {
+  const k = Math.max(3, Math.min(16, Math.round(Math.log2(n + 2) * 2.5)));
+  let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const pts = Array.from({ length: k }, () => [10 + rnd() * 140, 10 + rnd() * 70]);
+  const lines = pts.slice(1).map((p, i) => `<line x1="${pts[i][0].toFixed(0)}" y1="${pts[i][1].toFixed(0)}" x2="${p[0].toFixed(0)}" y2="${p[1].toFixed(0)}"/>`).join("");
+  return `<svg class="kc-const" viewBox="0 0 160 90" aria-hidden="true">${lines}${pts.map((p, i) => `<circle cx="${p[0].toFixed(0)}" cy="${p[1].toFixed(0)}" r="${i % 4 ? 2 : 3.2}" style="animation-delay:${(i * 0.37).toFixed(2)}s"/>`).join("")}</svg>`;
+}
+
+const hms = (d) => d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+let orbMounted = null;
+function paint() {
+  if (!host?.isConnected) return stop();
+  const keep = host.querySelector("#kcOrb");
+  const typed = host.querySelector("#kcAskIn")?.value || "";
+  const focus = document.activeElement?.id === "kcAskIn";
+  host.innerHTML = html();
+  // Kernen (3D-orben) genbruges, så den ikke starter forfra ved hver opdatering
+  const slot = host.querySelector("#kcOrb");
+  if (keep && orbMounted === keep) slot.replaceWith(keep);
+  else { try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: 1400 }); orbMounted = slot; } catch { orbMounted = null; } }
+  const inp = host.querySelector("#kcAskIn"); if (inp) { inp.value = typed; if (focus) inp.focus(); }
+  wire();
+}
+
+/** Sender opgaven til Jarvis i chatten – samme vej som resten af appen (fordeler → agenter → plan). */
+function ask(text) {
+  if (!text.trim()) return;
+  document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: text.trim() }));
+}
+
+function wire() {
+  host.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); const g = b.dataset.go; if (/^https?:/.test(g)) open(g, "_blank", "noopener"); else nav?.(g.replace(/^#\/?/, "")); }));
+  host.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => ask(b.dataset.ask)));
+  host.querySelector("#kcAsk")?.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); });
+  host.querySelector("#kcRefresh")?.addEventListener("click", () => load(true));
+}
+
+function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub = null; }
+
+export function renderCommand(root, { go } = {}) {
+  stop();
+  host = root; nav = go; orbMounted = null;
+  root.classList.add("kc-view");
+  paint();
+  load(true);
+  // Uret hvert sekund; agenter/opgaver hvert 10. sek.; resten hvert minut – kun mens siden er synlig.
+  timers.push(setInterval(() => { if (!host?.isConnected) return stop(); const t = host.querySelector("#kcTime"); if (t) t.textContent = hms(new Date()); }, 1000));
+  timers.push(setInterval(() => { if (!document.hidden) load(false); }, 10000));
+  timers.push(setInterval(() => { if (!document.hidden) load(true); }, 60000));
+  // Kernens tilstand følger pulsen med det samme (rigtige hændelser: AI'en tænker, stemmen lytter, agenter arbejder)
+  unsub = Pulse.onPulse((p) => {
+    if (!host?.isConnected) return stop();
+    const st = coreState(p.state, { serverDown: !!S.backend?.error });
+    const el = host.querySelector("#kcCoreTxt"); if (el) { el.textContent = CORE_TEXT[st] || "Klar"; el.className = `kc-state ${st}`; }
+    host.querySelector(".kc")?.setAttribute("data-core", st);
+    const t = host.querySelector("#kcTalkTxt"); if (t) t.textContent = Pulse.LABELS[p.state] || "Klar";
+  });
+}

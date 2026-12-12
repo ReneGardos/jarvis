@@ -1,6 +1,6 @@
 # Global mail-gennemgang og -opgradering (afsnit 24)
 
-*12. december 2026 · app v238 · gren `feat/global-email`*
+*12. december 2026 · app v240 · gren `feat/global-email`*
 
 Grundlag: afsnit 24 "Global Email Input & Integration Upgrade". Afsnit 1–23 (selve Mail Manager-specifikationen) blev ikke
 sendt med; den eksisterende side **Mail** er derfor brugt som Mail Manager og bygget ud med den fælles mail-skriver.
@@ -104,6 +104,6 @@ Status: ✅ opgraderet og testet · ➖ gennemgået, kun visning/tekst, intet at
 
 ## Hvad er prøvet, og hvad ikke
 
-- **Prøvet:** 6 nye servertests (kørt lokalt) + 3 HTTP-tests mod Postgres (CI); 761 app-tests; ny browsertest `email_ui.py` på telefon (390 px) og computer (1440 px) + `hub_ui`, `job_ui`, `users_ui`, `studio_firma_ui`, `forbind_ui`, `accounts_ui`, `chat_ui`, `settings_ui`, `settings_conn`, `mac_do_chat` lokalt.
+- **Prøvet:** 6 nye servertests (kørt lokalt) + 3 HTTP-tests mod Postgres (CI); 768 app-tests; ny browsertest `email_ui.py` på telefon (390 px) og computer (1440 px) + `hub_ui`, `job_ui`, `users_ui`, `studio_firma_ui`, `forbind_ui`, `accounts_ui`, `chat_ui`, `settings_ui`, `settings_conn`, `mac_do_chat` lokalt.
 - **Ikke prøvet mod rigtige servere:** Gmail-afsendelse via Googles API, Outlook via Graph og IMAP-kladdemapper. Gmail falder
   tilbage til en kladde (og siger det), hvis Google afviser. Outlook kræver, at du logger ind med Microsoft igen én gang.

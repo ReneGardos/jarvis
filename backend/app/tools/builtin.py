@@ -137,33 +137,72 @@ async def _task_update(ctx: ToolContext, a: dict):
 
 
 # ---------------- Kalender ----------------
-@reg("calendar_list", "Vis kalenderaftaler i et tidsrum.", {"start": "ISO-dato", "days": "antal dage (standard 1)"}, Risk.READ)
-async def _cal_list(ctx: ToolContext, a: dict):
+def _uid(ctx: ToolContext) -> int | None:
+    try:
+        from app.db.tenant import TENANT_KEY
+        return (ctx.db.info or {}).get(TENANT_KEY) if ctx.db is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def _events(ctx: ToolContext, start: datetime, end: datetime) -> list[dict]:
+    """Brugerens egne kalendere (Google/Outlook via forbindelser) + Jarvis' egne aftaler. Uden bruger: kun de egne."""
+    uid = _uid(ctx)
+    if uid:
+        from app.services import hub
+        days = max(1, -(-int((end - start).total_seconds()) // 86400))
+        ag = await hub.agenda(ctx.db, uid, start=start, days=days)
+        out = []
+        for e in ag["events"]:
+            try:
+                s0 = datetime.fromisoformat(str(e["start"]).replace("Z", "+00:00"))
+                e0 = datetime.fromisoformat(str(e.get("end") or e["start"]).replace("Z", "+00:00"))
+            except (ValueError, KeyError):
+                continue
+            s0, e0 = (s0 if s0.tzinfo else s0.replace(tzinfo=TZ)), (e0 if e0.tzinfo else e0.replace(tzinfo=TZ))
+            if e0 >= start and s0 <= end:
+                out.append({"id": e.get("id"), "title": e.get("title", ""), "start": s0, "end": e0, "location": e.get("location", ""),
+                            "calendar": e.get("account", ""), "all_day": bool(e.get("all_day"))})
+        return out
     from app.services.calendar import events_between
+    return [{"id": e.id, "title": e.title, "start": e.start, "end": e.end, "location": e.location, "calendar": e.calendar,
+             "all_day": bool(e.all_day)} for e in await events_between(ctx.db, start, end)]
+
+
+@reg("calendar_list", "Vis kalenderaftaler i et tidsrum (brugerens egne kalendere, fx Google).", {"start": "ISO-dato", "days": "antal dage (standard 1)"}, Risk.READ)
+async def _cal_list(ctx: ToolContext, a: dict):
     start = _dt(a.get("start")) or datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-    evs = await events_between(ctx.db, start, start + timedelta(days=int(a.get("days", 1))))
-    return [{"id": e.id, "title": e.title, "start": e.start.astimezone(TZ).isoformat(),
-             "end": e.end.astimezone(TZ).isoformat(), "location": e.location, "calendar": e.calendar} for e in evs]
+    evs = await _events(ctx, start, start + timedelta(days=int(a.get("days", 1))))
+    return [{"id": e["id"], "title": e["title"], "start": e["start"].astimezone(TZ).isoformat(),
+             "end": e["end"].astimezone(TZ).isoformat(), "location": e["location"], "calendar": e["calendar"]} for e in evs]
 
 
 @reg("calendar_free_slots", "Find ledige tidsrum på en dag.", {"date": "YYYY-MM-DD", "min_minutes": "minimum varighed",
      "from_hour": "start (standard 8)", "to_hour": "slut (standard 17)"}, Risk.READ)
 async def _cal_free(ctx: ToolContext, a: dict):
-    from app.services.calendar import events_between, find_free_slots
+    from app.services.calendar import find_free_slots
     d = datetime.fromisoformat(a["date"]).replace(tzinfo=TZ)
     ds, de = d.replace(hour=int(a.get("from_hour", 8))), d.replace(hour=int(a.get("to_hour", 17)))
-    evs = await events_between(ctx.db, ds, de)
-    slots = find_free_slots([(e.start, e.end) for e in evs if not e.all_day], ds, de, int(a.get("min_minutes", 30)))
+    evs = await _events(ctx, ds, de)
+    slots = find_free_slots([(e["start"], e["end"]) for e in evs if not e["all_day"]], ds, de, int(a.get("min_minutes", 30)))
     return [{"start": s.isoformat(), "end": e.isoformat()} for s, e in slots]
 
 
-@reg("calendar_create", "Opret en kalenderaftale (synkroniseres til Apple Kalender).",
+@reg("calendar_create", "Opret en kalenderaftale i brugerens egen kalender (Google, når den er forbundet).",
      {"title": "titel", "start": "ISO-tid", "end": "ISO-tid", "location": "", "description": ""}, Risk.MODIFY,
      summary=lambda a: f"Opret aftale '{a.get('title')}' {a.get('start')}–{a.get('end')}")
 async def _cal_create(ctx: ToolContext, a: dict):
-    from app.services.calendar import create_event
-    ev = await create_event(ctx.db, a["title"], _dt(a["start"]), _dt(a.get("end")), a.get("description", ""),
-                            a.get("location", ""))
+    from app.services.calendar import caldav_enabled, create_event
+    start = _dt(a["start"])
+    end = _dt(a.get("end")) or (start + timedelta(hours=1) if start else None)
+    uid = _uid(ctx)
+    if uid and not caldav_enabled() and start:
+        from app.services import hub
+        g = await hub.create_calendar_event(ctx.db, uid, title=a["title"], start=start, end=end,
+                                            description=a.get("description", ""), location=a.get("location", ""))
+        if g is not None:
+            return g
+    ev = await create_event(ctx.db, a["title"], start, _dt(a.get("end")), a.get("description", ""), a.get("location", ""))
     return {"id": ev.id, "calendar": ev.calendar}
 
 
