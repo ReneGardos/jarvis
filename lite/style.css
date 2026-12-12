@@ -5854,3 +5854,7 @@ main:has(.bx) { max-width: 1320px; }
 .yt-scenes { padding-left: 20px; margin: 6px 0; }
 .yt-scenes li { margin: 4px 0; overflow-wrap: anywhere; }
 .yt-chan label, .yt-new label { display: block; margin-top: 8px; }
+
+/* 3D: solstudie */
+.v3d-sunmenu{min-width:min(300px,80vw);display:grid;gap:8px}.v3d-sunmenu label{display:grid;gap:2px;font-size:12px}.v3d-sunmenu input[type=range]{width:100%}
+.v3d-sunbtns{display:flex;flex-wrap:wrap;gap:6px}.v3d-sunbtns button{flex:1;white-space:nowrap}
