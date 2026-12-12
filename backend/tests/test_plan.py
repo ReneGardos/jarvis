@@ -132,3 +132,30 @@ def test_gennemgang_mellem_agenter():
     out = P.with_challenge("D", ["Prisen passer ikke"])
     assert out.startswith("D\n\nIndvendinger fra gennemgangen") and "- Prisen passer ikke" in out
     assert "JSON" in P.challenge_prompt()
+
+
+def test_replan_merges_new_way_and_marks_replaced():
+    from app.orchestration import plan as P
+    steps = [P.new_step("s1", "research", "Find priser"), P.new_step("s2", "research", "Find åbningstider"),
+             P.new_step("s3", "business", "Lav tilbud", ["s1"]), P.new_step("s4", "document", "Lav pdf", ["s3"])]
+    steps[0].update(status=P.FAILED, error="travlt")
+    steps[1].update(status=P.DONE, result="9–17")
+    assert [s["id"] for s in P.replan_targets(steps)] == ["s1"]
+    text = P.replan_input("Priser og tilbud", steps)
+    assert "Lykkedes:" in text and "9–17" in text and "FEJL: travlt" in text
+    assert "GENPLANLÆGNING" in P.replan_prompt({"business": "forretning"})
+    _, new = P.parse_plan('{"steps":[{"id":"s1","agent":"business","task":"Tilbud ud fra skøn"},'
+                          '{"id":"s2","agent":"document","task":"PDF","depends":["s1"]}]}', ["business", "document"])
+    ids = P.merge_replan(steps, new, 1)
+    by = {s["id"]: s for s in steps}
+    assert ids == ["r1_s1", "r1_s2"] and by["r1_s2"]["depends"] == ["r1_s1"]
+    assert by["s1"]["replaced"] and by["s3"]["replaced"] and by["s4"]["replaced"]     # også i kæde
+    assert by["s3"]["status"] == P.SKIPPED and not by["s2"].get("replaced")
+    assert P.replan_targets(steps) == [] and [s["id"] for s in P.ready(steps)] == ["r1_s1"]
+    for s in steps:
+        if s["id"].startswith("r1_"):
+            s["status"] = P.DONE
+    assert P.outcome(steps) == "succeeded"                     # de erstattede trin tæller ikke som fejl
+    app_step = P.new_step("a1", P.DEVICE_AGENT, "Opret kunde")
+    app_step["status"] = P.FAILED
+    assert P.replan_targets([app_step]) == []                  # appen var bare lukket – ingen genplanlægning

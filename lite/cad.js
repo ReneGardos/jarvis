@@ -499,6 +499,55 @@ export function wallBoxes(m) {
 }
 // Kassens 6 sider som hjørne-indeks (bund, top, fire sider); retningen vendes udad i toSTEP
 const BOX_FACES = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+export const SLAB_T = 100, ROOF_T = 250, GABLE_T = 300;   // gulvplade, tagplade og gavltrekant (mm) i STEP-legemerne
+
+function polyArea(P) {
+  const n = faceNormal(P); if (!n) return 0;
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    x += a[1] * b[2] - a[2] * b[1]; y += a[2] * b[0] - a[0] * b[2]; z += a[0] * b[1] - a[1] * b[0];
+  }
+  return Math.abs(x * n[0] + y * n[1] + z * n[2]) / 2;
+}
+
+/**
+ * Gulv og tag som plader med tykkelse (til STEP som legemer): hver flade forskydes langs sin normal → et lukket prisme.
+ * Gulvet går nedad (under z = 0), tagpladerne indad/nedad fra tagfladen, gavltrekanter (pulttag) indad mod huset.
+ * → [{pts: [[x,y,z]…], faces: [[indeks…]…], volume}]
+ */
+export function plateSolids(m) {
+  const { vertices: V, faces: F, bounds: b } = mesh3d(m), H = m.wallHeight || 2600, out = [];
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  for (const f of F) {
+    // samme punkt kan stå to gange med hvert sit indeks (trekanter lavet som firkanter) – fjern efter koordinater
+    const P = [];
+    for (const i of f.v || []) { const p = V[i]; if (p && !P.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.01)) P.push(p); }
+    if (P.length < 3) continue;
+    const n = faceNormal(P);
+    if (!n) continue;
+    const top = Math.max(...P.map((p) => p[2]));
+    let t, dir;
+    if (f.g === "slab") { t = SLAB_T; dir = [0, 0, -1]; }
+    else if (f.g === "roof") { t = ROOF_T; dir = n[2] >= 0 ? n.map((v) => -v) : n; }
+    else if (f.g === "wall" && top > H + 1) {          // gavl over væghøjden (pulttagets sider)
+      t = GABLE_T;
+      const mid = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]);
+      dir = (cx - mid[0]) * n[0] + (cy - mid[1]) * n[1] >= 0 ? n : n.map((v) => -v);
+    } else continue;
+    const k = P.length, Q = P.map((p) => [r3(p[0] + dir[0] * t), r3(p[1] + dir[1] * t), r3(p[2] + dir[2] * t)]);
+    const faces = [[...Array(k).keys()], [...Array(k).keys()].map((i) => k + i)];
+    for (let i = 0; i < k; i++) faces.push([i, (i + 1) % k, k + ((i + 1) % k), k + i]);
+    const cos = Math.abs(n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2]);
+    out.push({ pts: [...P.map((p) => [...p]), ...Q], faces, volume: polyArea(P) * t * cos, kind: f.g === "wall" ? "gable" : f.g });
+  }
+  return out;
+}
+
+/** Alle legemer i STEP: væggenes kasser + gulv- og tagplader, i samme form ({pts, faces, volume, kind}). */
+export function stepSolids(m) {
+  return [...wallBoxes(m).map((b) => ({ pts: b.corners, faces: BOX_FACES, volume: b.volume, kind: "wall" })), ...plateSolids(m)];
+}
 
 export function toSTEP(m, meta = {}) {
   const { vertices: V, faces: F } = mesh3d(m);
@@ -536,22 +585,23 @@ export function toSTEP(m, meta = {}) {
     const plane = E(`PLANE('',#${ax})`);
     return E(`FACE_SURFACE('',(#${bound}),#${plane},.T.)`);
   };
-  // Væggene som massive legemer (FACETED_BREP: lukkede skaller af plane flader) – resten (gulv, tag) som flader
+  // Vægge, gulv og tag som massive legemer (FACETED_BREP: lukkede skaller af plane flader)
   const breps = [];
-  for (const b of wallBoxes(m)) {
-    const ids = b.corners.map(pt), c = b.corners.reduce((a, p) => [a[0] + p[0] / 8, a[1] + p[1] / 8, a[2] + p[2] / 8], [0, 0, 0]);
+  for (const so of stepSolids(m)) {
+    const ids = so.pts.map(pt), n0 = so.pts.length;
+    const c = so.pts.reduce((a, p) => [a[0] + p[0] / n0, a[1] + p[1] / n0, a[2] + p[2] / n0], [0, 0, 0]);
     const fs = [];
-    for (const f of BOX_FACES) {
-      let k = f, P = k.map((i) => b.corners[i]);
-      const n = faceNormal(P), mid = P.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
-      if (n && (mid[0] - c[0]) * n[0] + (mid[1] - c[1]) * n[1] + (mid[2] - c[2]) * n[2] < 0) { k = [...k].reverse(); P = k.map((i) => b.corners[i]); }
+    for (const f of so.faces) {
+      let k = f, P = k.map((i) => so.pts[i]);
+      const n = faceNormal(P), mid = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length, a[2] + p[2] / P.length], [0, 0, 0]);
+      if (n && (mid[0] - c[0]) * n[0] + (mid[1] - c[1]) * n[1] + (mid[2] - c[2]) * n[2] < 0) { k = [...k].reverse(); P = k.map((i) => so.pts[i]); }
       const id = planeFace(k.map((i) => ids[i]), P);
       if (id) fs.push(id);
     }
-    if (fs.length === 6) breps.push(E(`FACETED_BREP('',#${E(`CLOSED_SHELL('',${list(fs)})`)})`));
+    if (fs.length === so.faces.length) breps.push(E(`FACETED_BREP('',#${E(`CLOSED_SHELL('',${list(fs)})`)})`));
   }
-  for (const f of F) {
-    if (f.g === "wall" && breps.length) continue;                        // væggene står som legemer ovenfor
+  // Det, der ikke er blevet til legemer (fx en model uden vægge), skrives som flader som før
+  if (!breps.length) for (const f of F) {
     const idx = (f.v || []).filter((i, k, a) => V[i] && a.indexOf(i) === k);
     if (idx.length < 3) continue;
     const id = planeFace(idx.map(vid), idx.map((i) => V[i]));

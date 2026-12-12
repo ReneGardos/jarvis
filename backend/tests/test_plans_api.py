@@ -23,13 +23,17 @@ PLAN = ('{"goal":"Priser og tilbud","steps":[{"id":"s1","agent":"research","task
 
 
 class Fake:
-    def __init__(self, plan=PLAN, fail=()):
+    def __init__(self, plan=PLAN, fail=(), replan='{"goal":"","steps":[]}'):
         self.plan, self.fail, self.goals, self.planned = plan, set(fail), [], 0
+        self.replan, self.replanned = replan, 0
         self.challenged, self.final_inputs = 0, []
 
     def factory(self, db, agent):
         async def llm(messages, tier, json_mode):
             sys_ = messages[0]["content"]
+            if sys_.startswith("Du er JARVIS-manageren på serveren") and "GENPLANLÆGNING" in sys_:
+                self.replanned += 1
+                return self.replan
             if sys_.startswith("Du er JARVIS-manageren på serveren"):
                 self.planned += 1
                 return self.plan
@@ -157,6 +161,34 @@ def test_fejlet_trin_springer_afhaengige_over_og_svaret_siger_det(users, monkeyp
             assert st == {"s1": "failed", "s2": "failed", "s3": "skipped"}
             assert j["review"]["ok"] is False and len(j["review"]["issues"]) == 3
             assert not any(agent == "business" for agent, _ in f.goals)                     # det afhængige trin kørte aldrig
+            assert f.replanned == 1 and j["review"]["replans"] == 1                         # én ny vej blev forsøgt – ingen fandtes
+            assert any("ingen anden vej" in (x.get("note") or "") for x in j["log"])
+    run(scenario())
+
+
+def test_fejlet_trin_faar_en_ny_plan_for_resten(users, monkeypatch):
+    """Master-prompt §2/§11: fejler et trin, lægger kernen en anden vej for det, der mangler, i stedet for at give op."""
+    f = Fake(replan='{"goal":"Tilbud uden research","steps":[{"id":"s1","agent":"business",'
+                    '"task":"Lav tilbuddet ud fra et forsigtigt skøn over markedsprisen"}]}')
+    f.fail = {"research"}
+    monkeypatch.setattr(service, "llm_factory", f.factory)
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            p = (await c.post("/api/plans", json={"goal": "Undersøg priser og lav et tilbud"}, headers=a)).json()
+            for _ in range(14):
+                d = (await c.post(f"/api/jobs/{p['id']}/advance", headers=a)).json()
+                if d["job"]["terminal"]:
+                    break
+            j = d["job"]
+            assert j["status"] == "succeeded", j                       # delvist eller helt færdig – ikke opgivet
+            st = {s["id"]: s for s in j["steps"]}
+            new = [s for sid, s in st.items() if sid.startswith("r1_")]
+            assert len(new) == 1 and new[0]["agent"] == "business" and new[0]["status"] == "done"
+            assert any(st[x].get("replaced") for x in ("s1", "s2")) and st["s3"]["status"] == "skipped"
+            assert any(agent == "business" for agent, _ in f.goals) and f.replanned == 1
+            assert any("ny plan for resten" in (x.get("note") or "") for x in j["log"])
     run(scenario())
 
 

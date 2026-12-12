@@ -221,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v237. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v238. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Automatiske handlinger hænger ikke (12/12, v229)
 
@@ -292,3 +292,9 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 
 - `cad.js` `wallBoxes(m)` (kasser mellem åbninger + brystning/overligger) → `toSTEP` skriver `FACETED_BREP` med `CLOSED_SHELL` i en `FACETED_BREP_SHAPE_REPRESENTATION`; gulv og tag forbliver `SHELL_BASED_SURFACE_MODEL`.
 - Tests: `step.test.js` (lukkede kasser, udadvendte sider, rumfang = vægge minus huller), `step_occ.py` i CI (OpenCascade: antal legemer, `BRepCheck_Analyzer`, rumfang).
+
+## Huller fra gennemgangen (12/12, v238)
+
+- `cad.js`: `plateSolids` (gulv/tag/gavl som prismer), `stepSolids` (alle legemer); `toSTEP` skriver kun `FACETED_BREP` (løse flader kun, hvis der ingen legemer er). `step_occ.py` tjekker alle legemer mod OpenCascade.
+- `forbind-ui.js` `guideCardHTML()` øverst på Forbindelser; guidens fod har "Alle konti og forbindelser". Test i `forbind_ui.py`.
+- `tools/builtin.py`: `calendar_list` / `calendar_free_slots` læser `hub.agenda` (brugerens forbindelser + egne aftaler); `calendar_create` opretter i Google (`hub.create_calendar_event`, MCP `create_event`), når der ikke er en fælles CalDAV-konto. Den fælles CalDAV bevares som reserve. Test i `test_hub_api.py`.

@@ -26,6 +26,15 @@ def tools_used(steps: list[dict]) -> list[str]:
     return out[:12]
 
 
+BENCH_PREFIX = "[Benchmark] "
+
+
+def is_bench(goal: str) -> bool:
+    """Benchmark-opgaver kører i et "rent rum": de læser og gemmer ingen løsningshukommelse (ellers ville en tidligere
+    kørsels svar hjælpe den næste, og målingen ville være snyd)."""
+    return str(goal or "").startswith(BENCH_PREFIX)
+
+
 def solution_text(goal: str, steps: list[dict], result: str) -> str:
     tools = tools_used(steps)
     how = " → ".join(tools) if tools else "svaret direkte uden værktøjer"
