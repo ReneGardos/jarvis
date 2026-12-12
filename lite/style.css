@@ -5974,3 +5974,18 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
   .ek-sheet.max textarea { min-height: 40vh; }
 }
 @media (max-width: 759px) { .ek-max { display: none; } }
+/* ---------- Kontrolcenter: let at tegne (ingen sløring bag paneler, ingen filtre på det der bevæger sig) ---------- */
+.kc-panel { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(5, 16, 29, .94); box-shadow: 0 8px 22px rgba(0, 0, 0, .3); }
+.kc-orb-wrap { background: radial-gradient(circle at 50% 38%, rgba(42, 124, 255, .26), rgba(5, 16, 29, .94) 62%); }
+.kc-orb, .kc[data-core="error"] .kc-orb { filter: none; }
+.kc::before { position: absolute; inset: -20px -400px; background: radial-gradient(900px 500px at 50% 12%, rgba(42, 124, 255, .14), transparent 60%); }
+.kc-const circle { filter: none; animation: none; }
+.kc-ring .fg, .kc-ring.warn .fg { filter: none; }
+.kc-wave i, .kc-talk-wave i { height: 15px; transform-origin: bottom; animation-name: kcWaveT; will-change: transform; }
+@keyframes kcWaveT { 0%, 100% { transform: scaleY(.2); } 50% { transform: scaleY(1); } }
+.kc-scan { will-change: transform, opacity; }
+.kc-dot.busy, .kc-live, .kc-logo::after { will-change: opacity; }
+.kc-collapsed, .kc-status, .kc-ref { backdrop-filter: none; }
+@media (hover: none) { .kc-first .kc-panel { animation-duration: .25s; } .kc-scan { animation-duration: 10s; } }
+/* Kortene på forsiden: sløring bag den flydende værktøjslinje er dyr på telefon */
+@media (hover: none) { .dash-dock { backdrop-filter: none; background: rgba(5, 15, 25, .97); } }

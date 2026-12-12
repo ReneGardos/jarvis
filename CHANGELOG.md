@@ -1,5 +1,11 @@
 # Changelog
 
+## Forsiden hakker ikke længere på telefonen
+
+- **Ingen sløring bag panelerne:** De syv glaspaneler i kontrolcenteret slørede hver især det, der lå bag dem. Det er noget af det tungeste, en telefon kan tegne, især mens man ruller. Panelerne har nu en fast mørk baggrund og ser næsten ens ud.
+- **Kernen er lettere:** 520 punkter på telefon i stedet for 1.400 (1.100 på computer), og gløden tegnes ikke længere som et filter oven på animationen.
+- **Tegner kun om, når noget er ændret:** Før blev hele kontrolcenteret bygget op forfra hvert 10. sekund. Nu sker det kun, når tallene faktisk har ændret sig.
+- Baggrunden følger siden i stedet for at stå fast, og de små bølger og blink animeres uden at flytte på resten af siden.
 ## Mail som en rigtig mailklient, med Jarvis indbygget (app v259) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
