@@ -239,6 +239,7 @@ export function renderDashboard(mount, { go }) {
         ${icon("search", "ic cmd-ic")}
         <input id="cmdIn" type="text" autocomplete="off" enterkeyhint="send" aria-label="Spørg Jarvis eller skriv hvad du vil se på forsiden"
           placeholder="Spørg Jarvis – eller skriv fx “læg vejret på forsiden”"/>
+        <button type="button" class="cmd-mic cmd-3d" id="kcGo" aria-label="Åbn Kontrolcenteret" title="Kontrolcenter: hele Jarvis på én skærm">${icon("pulse")}</button>
         <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
         <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
       </form>
@@ -480,6 +481,7 @@ function wire(l) {
   });
   $("#dashAddTile")?.addEventListener("click", () => openForside(nav));
   $("#holoGo")?.addEventListener("click", openRoom);
+  $("#kcGo")?.addEventListener("click", () => nav("command"));
   $("#dashDone")?.addEventListener("click", () => { editing = false; redraw(); });
   $$("[data-menu]", host).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); cardMenu(b, b.dataset.menu, l); }));
   if (!editing) $$(".dash-panel > header", host).forEach((h) => {
