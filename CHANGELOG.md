@@ -1,12 +1,33 @@
 # Changelog
 
-## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v249)
+## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v252)
 
 - **Ny side YouTube-studie** (Værktøjer → YouTube-studie, eller skriv "lav en YouTube-video om …" i chatten). Du beskriver kanalen én gang: navn, emne, tone, format (Shorts eller almindelig video), sprog og hvor tit der skal udgives.
 - **Manus:** din valgte AI skriver titel, beskrivelse, tags og 5–16 scener. "Fyld ugen" laver manus til de næste planlagte udgivelser.
 - **Video uden betaling:** gratis AI-billeder (Pollinations, højst ét hvert 15. sek.) med langsom zoom, Jarvis' egen stemme på enheden og gule undertekster → én videofil, lavet på telefonen. Fejler et billede, bruges en farvebaggrund; er stemmen ikke klar, laves videoen uden tale, og det står på kortet.
 - **Godkendelseskø:** færdige videoer venter på dit **Ja**. Ja kopierer titel, beskrivelse og hashtags og deler videoen til YouTube-appen (eller henter den og åbner YouTube Studio). Intet lægges op uden dit ja.
 - Videoer gemmes på enheden og markeres som AI-lavet. Direkte upload uden at åbne YouTube kræver, at Google godkender appen (YouTube API-audit).
+## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
+
+- **Facaderne tegnes ud fra 3D-modellen:** hver ydervæg, gavl og tagflade projiceres ind på facaden og tegnes bagfra og frem. På et L-hus står fløjens gavl foran hovedtaget, hovedhusets gavl står ved siden af fløjen, og tage bagved skjules. Tagrender og nedløb sidder hvor tagfoden er.
+- **Snit** gennem et sammensat hus viser tagets rigtige profil, der hvor snittet ligger (fx hovedhusets gavl, der går over i fløjens lavere rygning).
+- **3D:** tagrender langs alle tagfødder, nedløbsrør ned ad muren, rygningssten og grater, og lukket udhæng (underbræt), så man ikke ser ind i murkronen.
+- Udhænget fjernes kun, hvor hele siden støder op til en anden del – en delvist fri side får sit udhæng.
+
+## Skyforbindelser gjort færdige (app v250)
+
+- **Jarvis holder selv sky-apparaterne opdateret:** LG, Home Connect, SmartThings og Sonos hentes igen hver time i baggrunden (interval kan vælges under broen). Nye apparater dukker op, og apparater uden forbindelse markeres offline – uden en computer derhjemme.
+- **Som ejer slår du Home Connect, SmartThings og Sonos til direkte i appen:** Enheder → Broer viser trinene, redirect-adressen og felterne til nøglerne. Tryk "Gem og slå til" – så kan alle forbinde.
+
+## Rigtige tage og rigtig husform i 3D og hologram (app v249)
+
+- **Tag pr. del af huset:** et L-, T- eller U-hus får ikke længere ét stort tag over hele den omsluttende firkant. Hovedhuset får sit eget tag, og fløje og tilbygninger får egne tage, hvis rygning løber væk fra huset og møder hovedtaget i en skotrende.
+- **Små fremspring** (karnap, bryggers) får et ensidigt tag. Valmtag, pulttag og fladt tag virker også på sammensatte huse.
+- **Gavlene lukkes** i facadens plan, og sokkel og gulv følger husets rigtige form – ingen plade i det tomme hjørne.
+- **Hologrammet** viser tagsten, rygning, tagfod og skotrender som lysende linjer, og arealet er husets rigtige areal (ikke rammens).
+- **Husformen fra luftfotoet** bliver ikke længere rundet af til en perfekt firkant: manglende hjørner (L-hus, karnap) genkendes og tegnes som rene hak.
+- Målte rygninger fra luftfotoet (eller dit eget valg) bruges stadig pr. tagdel.
+
 ## Enheder uden en computer derhjemme (app v248)
 
 - **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.

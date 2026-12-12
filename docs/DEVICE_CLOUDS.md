@@ -19,11 +19,11 @@ Det er en del af [Universal Device Manager](UNIVERSAL_DEVICE_MANAGER.md). Hver f
 * **Home Connect:** tryk **Forbind**, log ind på siden, der åbner, og godkend. Jarvis venter selv.
 * **SmartThings / Sonos:** tryk **Log ind**, godkend hos Samsung eller Sonos, og du er tilbage i Jarvis.
 
-**Hent enheder igen** henter listen på ny. **Afbryd forbindelsen** sletter nøglen.
+Jarvis henter selv listen igen hver time (du kan vælge interval under broen), så nye apparater dukker op, og apparater uden forbindelse markeres offline. **Hent enheder igen** gør det med det samme. **Afbryd forbindelsen** sletter nøglen.
 
 ## Ejeren (én gang pr. udbyder)
 
-Nøglerne lægges under **Konto → Nøgler**. Omdirigerings-adressen er:
+Du kan gøre det **direkte på Enheder → Broer**: som ejer ser du trinene, redirect-adressen og felterne til nøglerne under hver udbyder ("Slå … til"). Tryk **Gem og slå til**, så kan alle brugere forbinde. (Nøglerne kan også lægges under **Konto → Nøgler**.) Omdirigerings-adressen er:
 
 ```
 https://jarvis-backend-gilt-seven.vercel.app/api/network/clouds/callback

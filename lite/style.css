@@ -710,6 +710,9 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .udm-cloud { border-top: 1px solid var(--line); padding: 12px 0 4px; display: grid; gap: 6px; }
 .udm-cloud:first-of-type { border-top: 0; }
 .udm-cloudform { display: flex; gap: 8px; flex-wrap: wrap; } .udm-cloudform input { flex: 1 1 200px; min-width: 0; }
+.udm-owner { border: 1px dashed var(--accent-line); border-radius: var(--radius-sm); padding: 8px 12px; }
+.udm-owner summary { cursor: pointer; font-size: 13.5px; color: var(--accent-ink); }
+.udm-owner code { word-break: break-all; font-size: 12px; }
 
 /* ---- 3.3: mail ---- */
 .mail-row { width: 100%; text-align: left; background: none; border: 0; color: inherit; display: flex; gap: 10px; align-items: flex-start; }
