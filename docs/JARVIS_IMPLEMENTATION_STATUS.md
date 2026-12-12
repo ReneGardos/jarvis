@@ -317,5 +317,5 @@ hver i sin egen PR med test, merget efter grøn CI. Audit: projektdokumentet `ja
 
 **Fundet undervejs:** GitHubs planlagte hjerteslag (`cron-tick.yml`, hvert 15. min.) kører i praksis kun 1–3 gange i døgnet
 (GitHub nedprioriterer gratis planlagte kørsler). Alt i baggrunden (planer, uddelegerede opgaver, rutiner, oprydning) venter
-derfor i timevis. Gratis løsning: en ekstern cron-tjeneste (fx cron-job.org) der kalder `/api/cron` hvert 5.–15. minut med
-`CRON_SECRET` – kræver at René opretter kontoen og lægger hemmeligheden ind.
+derfor i timevis. Gratis løsning: en ekstern cron-tjeneste (fx cron-job.org) der kalder `/api/cron/tick` hvert 5.–15. minut med headeren `Authorization: Bearer <CRON_SECRET>` –
+kræver at René opretter kontoen og sætter `CRON_SECRET` (mindst 24 tegn) på Vercel.
