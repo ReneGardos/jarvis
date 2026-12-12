@@ -302,50 +302,66 @@ from app.tools.computer import register_computer_tools  # noqa: E402
 register_computer_tools(registry)
 
 
-# ---------------- Mail (brugerens egen konto) ----------------
-@reg("mail_inbox", "Se de seneste mails i brugerens indbakke (afsender, emne, dato). Kan søge og vise kun ulæste.",
+# ---------------- Mail – via den fælles mailtjeneste (alle forbundne konti) ----------------
+def _split(v) -> list[str]:
+    return [x.strip() for x in (v if isinstance(v, list) else str(v or "").replace(";", ",").split(",")) if str(x).strip()]
+
+
+@reg("mail_inbox", "Se de seneste mails fra alle brugerens forbundne mailkonti (afsender, emne, dato, uid). Kan søge og vise kun ulæste.",
      {"query": "søgeord i emne/afsender (valgfri)", "unread": "true for kun ulæste (valgfri)"}, Risk.READ, taints=True)
 async def _mail_inbox(ctx: ToolContext, a: dict):
-    from app.services import mail as M
-    cfg = await M.account_cfg(ctx.db)
-    if not cfg:
-        return {"error": "Ingen mailkonto forbundet. Brugeren kan forbinde en under Mere → Mail."}
-    items = await M.inbox(cfg, 15, str(a.get("unread", "")).lower() in ("true", "1", "ja"), str(a.get("query") or ""))
+    from app.db.tenant import tenant_of
+    from app.services import hub as H
+    res = await H.inbox(ctx.db, tenant_of(ctx.db), limit=15, unread=str(a.get("unread", "")).lower() in ("true", "1", "ja"),
+                        q=str(a.get("query") or ""))
+    if not res["accounts"]:
+        return {"error": "Ingen mailkonto forbundet. Brugeren kan forbinde en under Indstillinger → Konti og forbindelser."}
+    items = [{**m, "uid": f"{m['source']}|{m['uid']}"} for m in res["messages"]]
     wrapped, scan = wrap_untrusted(json.dumps(items, ensure_ascii=False, default=str), "indbakke")
     return {"mails": wrapped, "injection_warning": scan.suspicious}
 
 
-@reg("mail_read", "Læs en mail fra indbakken (uid fra mail_inbox).", {"uid": "mailens uid"}, Risk.READ, taints=True)
+@reg("mail_read", "Læs en mail (uid fra mail_inbox).", {"uid": "mailens uid"}, Risk.READ, taints=True)
 async def _mail_read(ctx: ToolContext, a: dict):
-    from app.services import mail as M
-    cfg = await M.account_cfg(ctx.db)
-    if not cfg:
-        return {"error": "Ingen mailkonto forbundet"}
-    m = await M.read(cfg, str(a.get("uid", "")))
-    keep = {k: m[k] for k in ("uid", "from_name", "from", "subject", "date", "message", "attachments")}
+    from app.db.tenant import tenant_of
+    from app.services import hub as H
+    uid = str(a.get("uid", ""))
+    src, raw = uid.split("|", 1) if "|" in uid else ("main", uid)
+    m = await H.read(ctx.db, tenant_of(ctx.db), src, raw)
+    keep = {k: m.get(k) for k in ("uid", "from_name", "from", "subject", "date", "message", "attachments")}
+    keep["uid"] = uid
     wrapped, scan = wrap_untrusted(json.dumps(keep, ensure_ascii=False, default=str), "mail")
     return {"mail": wrapped, "injection_warning": scan.suspicious}
 
 
+_MAIL_ARGS = {"to": "modtager(e), kommasepareret", "cc": "kopi til (valgfri)", "bcc": "skjult kopi til (valgfri)",
+              "subject": "emne (tomt ved svar)", "text": "brødtekst", "reply_to_uid": "uid på mailen der svares på (valgfri)"}
+
+
+def _email_req(a: dict):
+    from app.services import email_service as E
+    return E.EmailRequest(to=_split(a.get("to")), cc=_split(a.get("cc")), bcc=_split(a.get("bcc")), subject=str(a.get("subject") or ""),
+                          text=str(a.get("text", "")), reply_to_uid=str(a.get("reply_to_uid") or ""))
+
+
+@reg("mail_draft", "Skriv en mail som KLADDE i brugerens mailkonto (sendes ikke). Brug den, når brugeren selv skal se og sende.",
+     _MAIL_ARGS, Risk.WRITE_LOCAL, summary=lambda a: f"Kladde til {a.get('to', '')}: {str(a.get('subject') or 'svar')[:80]}")
+async def _mail_draft(ctx: ToolContext, a: dict):
+    from app.db.tenant import tenant_of
+    from app.services import email_service as E
+    r = await E.deliver(ctx.db, tenant_of(ctx.db), _email_req(a), mode="draft", actor=f"agent:{ctx.agent}")
+    return {"draft": True, "to": a.get("to"), "subject": r["subject"], "account": r["account"], "url": r["url"]}
+
+
 @reg("mail_send", "Send en mail eller et svar fra brugerens konto. Kræver brugerens godkendelse, medmindre agenten er autonom "
-     "og modtageren er en kendt kontakt (kunde/medarbejder/godkendt).",
-     {"to": "modtager(e), kommasepareret", "subject": "emne (tomt ved svar)", "text": "brødtekst",
-      "reply_to_uid": "uid på mailen der svares på (valgfri)"}, Risk.EXTERNAL,
-     summary=lambda a: f"Send mail til {a.get('to', '')}: {str(a.get('subject') or 'svar')[:80]}")
+     "og modtageren er en kendt kontakt (kunde/medarbejder/godkendt).", _MAIL_ARGS, Risk.EXTERNAL,
+     summary=lambda a: f"Send mail til {a.get('to', '')}{' (cc ' + str(a.get('cc')) + ')' if a.get('cc') else ''}: {str(a.get('subject') or 'svar')[:80]}")
 async def _mail_send(ctx: ToolContext, a: dict):
-    from app.services import mail as M
-    cfg = await M.account_cfg(ctx.db)
-    if not cfg:
-        return {"error": "Ingen mailkonto forbundet"}
-    in_reply_to = refs = ""
-    subject = str(a.get("subject") or "")
-    if a.get("reply_to_uid"):
-        orig = await M.read(cfg, str(a["reply_to_uid"]))
-        in_reply_to, refs, subject = orig["message_id"], orig["references"], subject or M.reply_subject(orig["subject"])
-    to = [x.strip() for x in str(a.get("to", "")).split(",") if x.strip()]
-    await M.send(cfg, M.build_message(sender=cfg["email"], display_name=cfg["display_name"], to=to, subject=subject,
-                                      text=str(a.get("text", "")), in_reply_to=in_reply_to, references=refs))
-    return {"sent": True, "to": to, "subject": subject}
+    from app.db.tenant import tenant_of
+    from app.services import email_service as E
+    r = await E.deliver(ctx.db, tenant_of(ctx.db), _email_req(a), mode="send", basis=ctx.basis, actor=f"agent:{ctx.agent}")
+    return {"sent": r["status"] == "sent", "draft": r["draft"], "to": a.get("to"), "subject": r["subject"], "account": r["account"],
+            "note": r["note"], "url": r["url"]}
 
 
 # ---------------- Agent-firma (paperclip-mønstret): uddeleger til teamet ----------------
@@ -419,7 +435,7 @@ async def _n8n_run(ctx: ToolContext, a: dict):
 from app.tools.company_tools import contact_guard, register_company_tools  # noqa: E402
 
 register_company_tools(registry)
-registry.tools["mail_send"].auto_ok = contact_guard("to")
+registry.tools["mail_send"].auto_ok = contact_guard("to", "cc", "bcc")
 
 # ---------------- Tegning (CAD) på serveren ----------------
 from app.tools.cad_tools import register_cad_tools  # noqa: E402

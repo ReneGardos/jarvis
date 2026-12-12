@@ -2,7 +2,9 @@
 // CV og om Jarvis må sende selv – og ser alle ansøgninger (sendt, klar, kræver dig). Selve arbejdet sker i ansog-run.js.
 import { $, $$, esc, save, state, toast } from "./core.js";
 import * as A from "./ansog.js";
-import { jobLog, jobSettings, logHtml, runAgent, sendEntry } from "./ansog-run.js";
+import { entryMail, jobLog, jobSettings, logHtml, recordSent, runAgent } from "./ansog-run.js";
+import { mail as srvMail, isConnected } from "./account.js";
+import { openComposer } from "./email-ui.js";
 
 let busy = false;
 
@@ -125,12 +127,31 @@ function wire(mount) {
     finally { busy = false; if (document.body.contains(mount) && document.body.dataset.tab === "job") redraw(); }
   });
   $("#jobMarket", mount)?.addEventListener("click", () => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: `Undersøg jobmarkedet for ${jobSettings().stillinger.join(", ") || "mit fag"} i Danmark.` })));
+  // "Send nu": ansøgningen åbnes i den fælles mail-skriver med bilag – du ser den og trykker selv "Ja, send"
   $$("[data-send]", mount).forEach((b) => b.addEventListener("click", async () => {
     const e = jobLog().find((x) => x.id === b.dataset.send); if (!e) return;
-    b.disabled = true; b.textContent = "Sender …";
-    try { await sendEntry(e); toast(`Sendt til ${e.email}`); } catch (err) { toast(err.message || String(err)); }
+    const r = await openComposer({ ...entryMail(e), title: `Ansøgning til ${e.virksomhed || e.email}` });
+    if (r) recordSent(e, r);
     redraw();
   }));
+  // "Send uden at spørge" er en stående tilladelse, som serveren gemmer og håndhæver (med dagsloftet)
+  const syncAuto = async (on) => {
+    if (!isConnected()) return;
+    try { await srvMail.setPermission("jobs", on, Math.min(30, jobSettings().max)); } catch (err) { toast(err.message || "Kunne ikke gemme tilladelsen", 6000); }
+  };
+  $("#jobAuto", mount)?.addEventListener("change", (ev) => syncAuto(ev.target.checked));
+  $("#jobMax", mount)?.addEventListener("change", () => { if (jobSettings().auto) syncAuto(true); });
+  if (jobSettings().auto && isConnected()) {
+    srvMail.permissions().then((p) => {
+      if (p?.standing?.jobs?.enabled || !document.body.contains(mount)) return;
+      const box = document.createElement("div");
+      box.className = "warnbox job-perm";
+      box.innerHTML = `<p>"Send uden at spørge" er slået til her, men serveren har ikke fået din tilladelse endnu – så lægges ansøgningerne klar i stedet.</p>
+        <button class="btn sm" type="button">Tillad automatisk afsendelse (højst ${Math.min(30, jobSettings().max)} om dagen)</button>`;
+      box.querySelector("button").onclick = async () => { await syncAuto(true); box.remove(); toast("Jarvis må nu sende ansøgninger selv"); };
+      mount.querySelector(".hq-kpi")?.closest("div")?.insertAdjacentElement("beforebegin", box) || mount.prepend(box);
+    }).catch(() => {});
+  }
   $$("[data-copy]", mount).forEach((b) => b.addEventListener("click", async () => {
     const e = jobLog().find((x) => x.id === b.dataset.copy); if (!e) return;
     try { await navigator.clipboard.writeText(e.tekst); toast("Ansøgningen er kopieret"); } catch { toast("Kunne ikke kopiere"); }

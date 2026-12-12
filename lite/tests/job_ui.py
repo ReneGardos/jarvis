@@ -64,6 +64,12 @@ async def setup(browser, viewport):
                 out = {"url": body.get("url"), "title": "Firma", "text": "Et firma. " * 30, "emails": []}
         elif path == "/api/mail/account":
             out = {"connected": True, "email": "mette@mail.dk"}
+        elif path == "/api/mail/accounts":
+            out = [{"id": "main", "address": "mette@mail.dk", "kind": "imap", "can_send": True, "can_draft": True, "default": True}]
+        elif path == "/api/mail/permissions":
+            if route.request.method == "PUT":
+                st["perm"] = json.loads(route.request.post_data or "{}")
+            out = {"actions": {"send": "approve"}, "standing": {"jobs": {"enabled": True, "daily_max": 5}}}
         elif path == "/api/mail/send":
             st["sent"].append(body)
             out = {"ok": True}
@@ -101,6 +107,7 @@ async def page_flow(browser):
     await page.wait_for_function("document.querySelector('.job-st.job-sendt')", timeout=60000)
     assert len(st["sent"]) == 1, st["sent"]
     m = st["sent"][0]
+    assert m.get("basis") == "standing:jobs", m              # jobagentens stående tilladelse – serveren håndhæver den
     assert m["to"] == ["job@coop.dk"] and m["confirm"] is True and len(m["attachments"]) == 2, m
     assert all(a["mime"] == "application/pdf" for a in m["attachments"])
     if SHOTS:

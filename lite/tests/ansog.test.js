@@ -122,14 +122,15 @@ test("PDF over flere sider", () => {
 test("hele turen fra chatten: finder, skriver, sender og logger (falsk server og mail)", async () => {
   const R = await import("../ansog-run.js");
   state.settings.jobsoeg = { ...S }; state.ansog = []; state.ansogFiles = {};
-  const sent = [];
+  const sent = [], perm = { on: true };
   const page = { url: "https://www.jobindex.dk/jobannonce/1/lager", title: "Lagermedarbejder til Coop Aarhus", text: "Coop søger lagermedarbejder i Aarhus. Truckcertifikat er et krav. Send ansøgning til job@coop.dk senest 2099-12-20. ".repeat(3), emails: ["job@coop.dk"] };
   const deps = {
     isConnected: () => true, onStatus: () => {},
     api: {
       search: async () => ({ answer: "", sources: [{ url: page.url, title: page.title, snippet: "Aarhus" }, { url: "https://www.jobindex.dk/jobsoegning?q=lager", title: "liste" }] }),
       post: async (p, body) => { assert.equal(p, "/api/ansog/side"); return body.url === page.url ? page : { url: body.url, title: "Firma", text: "Vi er et firma i Aarhus. ".repeat(20), emails: [] }; },
-      mail: { account: async () => ({ connected: true }), send: async (b) => { sent.push(b); return { ok: true }; } },
+      mail: { account: async () => ({ connected: false }), accounts: async () => [{ id: "gmail-1", can_send: true }],
+        permissions: async () => ({ standing: { jobs: { enabled: perm.on } } }), send: async (b) => { sent.push(b); return { ok: true }; } },
     },
     generate: async () => JSON.stringify({ titel: "Lagermedarbejder", virksomhed: "Coop", email: "job@coop.dk", ansoeg_via: "email", frist: "2099-12-20", match: 85, grund: "God match", krav_mangler: [], skal_bruge: [], emne: "Ansøgning: Lagermedarbejder – Mette Jensen", ansoegning: "Kære Coop\n\n" + "Jeg har fem års erfaring fra PostNord. ".repeat(12) + "\n\nMed venlig hilsen\nMette Jensen" }),
   };
@@ -137,6 +138,7 @@ test("hele turen fra chatten: finder, skriver, sender og logger (falsk server og
   assert.equal(r.ok, true, r.text);
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].to, ["job@coop.dk"]);
+  assert.equal(sent[0].basis, "standing:jobs");            // den stående tilladelse – serveren håndhæver den og dagsloftet
   assert.equal(sent[0].attachments.length, 2);
   assert.ok(sent[0].attachments.every((a) => a.mime === "application/pdf" && a.content_b64.length > 100));
   assert.equal(state.ansog[0].status, "sendt");
@@ -147,6 +149,10 @@ test("hele turen fra chatten: finder, skriver, sender og logger (falsk server og
   state.ansog = []; state.settings.jobsoeg = { ...S, auto: false };
   await R.runJob({ tool: "jobagent_run", antal: 1 }, deps);
   assert.equal(sent.length, 1); assert.equal(state.ansog[0].status, "klar");
+  // "Send selv" slået til i appen, men serveren har ikke fået tilladelsen → lægges klar, intet sendes
+  state.ansog = []; state.settings.jobsoeg = { ...S }; perm.on = false;
+  await R.runJob({ tool: "jobagent_run", antal: 1 }, deps);
+  assert.equal(sent.length, 1); assert.equal(state.ansog[0].status, "klar"); assert.match(state.ansog[0].grund, /lov til at sende/);
   // Pause
   state.settings.jobsoeg = { ...S, aktiv: false };
   assert.equal((await R.runJob({ tool: "jobagent_run" }, deps)).ok, false);

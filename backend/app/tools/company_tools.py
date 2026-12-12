@@ -35,12 +35,16 @@ async def add_to_collection(db, col: str, item: dict, key: str = "id") -> dict:
     return {"added": True}
 
 
-def contact_guard(field: str):
-    """Vagt til autonom afsendelse: alle modtagere skal være kendte kontakter, og dagsloftet må ikke være nået."""
+def contact_guard(*fields: str):
+    """Vagt til autonom afsendelse: ALLE modtagere (også CC/BCC) skal være kendte kontakter, og dagsloftet må ikke være nået."""
     async def guard(ctx: ToolContext, a: dict) -> tuple[bool, str]:
         from app.db.tenant import tenant_of
         from app.services import company as C
-        to = [C.norm_contact(x) for x in str(a.get(field, "")).split(",") if x.strip()]
+        vals = []
+        for f in fields:
+            v = a.get(f, "")
+            vals += [str(x) for x in v] if isinstance(v, list) else str(v or "").replace(";", ",").split(",")
+        to = [C.norm_contact(x) for x in vals if x.strip()]
         if not to:
             return False, "ingen modtager"
         known = await C.known_contacts(ctx.db)

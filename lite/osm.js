@@ -1,6 +1,7 @@
 // Jarvis' egen firmasøger: finder virksomheder i et område ud fra åbne kortdata (OpenStreetMap) – ingen konto, ingen betaling.
 // Erstatter en betalt "Google Maps-skraber". Data: © OpenStreetMap-bidragydere (ODbL). Dækningen er ujævn – nogle firmaer mangler.
 // Rene funktioner + ét opslag (findPlaces), der tager fetch som parameter, så det kan testes uden net.
+import { isValidEmail, normalizeEmail } from "./email-kit.js";
 
 export const KILDE = "© OpenStreetMap-bidragydere";
 
@@ -43,8 +44,8 @@ export function parseOsm(json) {
     if (!navn || seen.has(navn.toLowerCase())) continue;
     seen.add(navn.toLowerCase());
     const adr = [[t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(" "), [t["addr:postcode"], t["addr:city"]].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-    const email = String(t.email || t["contact:email"] || "").trim();
-    out.push({ navn: navn.slice(0, 80), telefon: String(t.phone || t["contact:phone"] || "").trim().slice(0, 30), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "",
+    const email = normalizeEmail(String(t.email || t["contact:email"] || "").split(/[;,\s]+/)[0]);
+    out.push({ navn: navn.slice(0, 80), telefon: String(t.phone || t["contact:phone"] || "").trim().slice(0, 30), email: isValidEmail(email) ? email : "",
       web: web(t.website || t["contact:website"]), adresse: adr, lat: e.lat ?? e.center?.lat ?? null, lon: e.lon ?? e.center?.lon ?? null });
   }
   // dem med kontaktoplysninger først

@@ -42,6 +42,8 @@ import { renderRoutines } from "./routines-ui.js";
 import { renderImprove } from "./improve-ui.js";
 import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
+import { installEmailInputs, openComposer } from "./email-ui.js";
+import { emailsInText } from "./email-kit.js";
 import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
@@ -1375,7 +1377,7 @@ document.addEventListener("click", (e) => {
 /** Beskriv et kamerabillede ud fra det, brugeren spurgte om (billed-AI'en). */
 const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
-const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), generate, see: seeCamera,
+const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
   places: (branche, omraade) => import("./osm.js").then((O) => O.findPlaces(branche, omraade)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
@@ -1722,12 +1724,14 @@ function renderTasks() {
       if (e.target.matches("input[type=checkbox]")) { t.done = e.target.checked; t.doneAt = Date.now(); save("tasks"); draw(); }
       if (e.target.closest("[data-del]")) { state.tasks = state.tasks.filter((x) => x.id !== id); save("tasks"); draw(); }
       if (e.target.closest("[data-ics]")) download(`${t.title.slice(0, 30)}.ics`, ics(t), "text/calendar");
+      if (e.target.closest("[data-mailto]")) openComposer({ to: emailsInText(t.title), subject: t.title.replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 120) });
     };
   };
   const item = (t) => `<div class="item" data-id="${t.id}"><input type="checkbox" ${t.done ? "checked" : ""} style="width:auto;margin-top:4px" />
     <div class="body"><div style="${t.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(t.title)}</div>
     <div class="sub"><span class="badge ${t.priority === 1 ? "bad" : t.priority === 2 ? "warn" : ""}">P${t.priority}</span>
     ${t.due ? `<span style="color:${!t.done && new Date(t.due) < new Date() ? "var(--bad)" : "inherit"}">${new Date(t.due).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })}</span>` : ""}</div></div>
+    ${!t.done && emailsInText(t.title).length ? `<button class="x" data-mailto title="Skriv mail til ${esc(emailsInText(t.title).join(", "))}" aria-label="Skriv mail">${ic("mail", 16)}</button>` : ""}
     ${t.due ? `<button class="x" data-ics title="Læg i kalender">${ic("calendar", 16)}</button>` : ""}<button class="x" data-del title="Slet">✕</button></div>`;
   draw();
 }
@@ -2106,6 +2110,9 @@ function showFatal(msg) {
   bar.textContent = "⚠️ " + String(msg).slice(0, 200);
 }
 addEventListener("error", (e) => { if (e.message && !/ResizeObserver|Script error/.test(e.message)) console.warn("fejl:", e.message); });
+// Fælles mail: alle mailfelter i appen får samme kontrol, og ethvert modul kan åbne mail-skriveren med en hændelse.
+installEmailInputs(document);
+addEventListener("jarvis:compose", (e) => openComposer(e.detail || {}));
 
 async function autoStartModel() {
   if (aiMode() === "server") { if (tab === "chat") renderChatAgain(); return; }

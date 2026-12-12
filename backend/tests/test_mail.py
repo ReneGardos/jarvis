@@ -105,6 +105,11 @@ def fakemail(monkeypatch):
 
     async def send(cfg, msg):
         state["sent"].append(msg)
+
+    async def save_draft(cfg, msg):
+        state.setdefault("drafts", []).append(msg)
+        return "Drafts"
+    monkeypatch.setattr(M, "save_draft", save_draft)
     monkeypatch.setattr(M, "test_login", test_login)
     monkeypatch.setattr(M, "inbox", inbox)
     monkeypatch.setattr(M, "read", read)
@@ -141,4 +146,49 @@ def test_mail_account_inbox_and_confirmed_send(users, fakemail):  # noqa: F811
             assert sent["In-Reply-To"] == "<abc@example.dk>" and "René" in sent["From"]
             assert (await c.delete("/api/mail/account", headers=a)).status_code == 200
             assert (await c.get("/api/mail/account", headers=a)).json() == {"connected": False}
+    run(scenario())
+
+
+def test_central_service_cc_bcc_drafts_and_standing_permission(users, fakemail):  # noqa: F811
+    """Den fælles mailtjeneste over HTTP: CC/BCC, dubletter, ugyldige adresser, kladder, afsenderkonti og jobsøgningens
+    stående tilladelse (kan ikke bruges, før brugeren slår den til – og har et dagsloft)."""
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            await c.put("/api/mail/account", json={"email": "rene@example.dk", "password": "abcdefghijklmnop", "provider": "gmail"}, headers=a)
+            acc = (await c.get("/api/mail/accounts", headers=a)).json()
+            assert acc[0]["id"] == "main" and acc[0]["can_send"] and acc[0]["default"]
+            r = await c.post("/api/mail/send", json={"to": ["Lone <lone@example.dk>", "lone@EXAMPLE.dk"], "cc": ["ole@example.dk"],
+                                                     "bcc": ["lone@example.dk", "kim@example.dk"], "subject": "Tilbud", "text": "Hej", "confirm": True}, headers=a)
+            assert r.status_code == 200 and r.json()["status"] == "sent" and r.json()["duplicates"] == ["lone@example.dk", "lone@example.dk"], r.text
+            m = fakemail["sent"][-1]
+            assert m["To"] == "lone@example.dk" and m["Cc"] == "ole@example.dk" and m["Bcc"] == "kim@example.dk"
+            bad = await c.post("/api/mail/send", json={"to": ["lone@example"], "text": "Hej", "confirm": True}, headers=a)
+            assert bad.status_code == 400 and "Ugyldig mailadresse" in bad.json()["detail"]
+            chk = (await c.post("/api/mail/check", json={"to": ["x@y.dk", "nej"]}, headers=a)).json()
+            assert chk["ok"] is False and "nej" in chk["error"]
+            # kladde: ingen godkendelse, lægges i kladdemappen
+            n = len(fakemail["sent"])
+            d = await c.post("/api/mail/draft", json={"to": ["lone@example.dk"], "text": "Udkast"}, headers=a)
+            assert d.status_code == 200 and d.json()["status"] == "draft" and len(fakemail["sent"]) == n and fakemail["drafts"]
+            # appen kan ikke påberåbe sig agenternes eller godkendelsernes begrundelser
+            for basis in ("approval:1", "standing:agent_known_contacts", "agent"):
+                r = await c.post("/api/mail/send", json={"to": ["lone@example.dk"], "text": "x", "basis": basis}, headers=a)
+                assert r.status_code == 403, (basis, r.text)
+            # jobsøgningens automatiske afsendelse: afvist indtil brugeren slår den til, derefter med dagsloft
+            job = {"to": ["job@firma.dk"], "subject": "Ansøgning", "text": "Ansøgning", "basis": "standing:jobs"}
+            assert (await c.post("/api/mail/send", json=job, headers=a)).status_code == 403
+            p = await c.put("/api/mail/permissions", json={"scope": "jobs", "enabled": True, "daily_max": 2}, headers=a)
+            assert p.status_code == 200 and p.json()["enabled"] is True
+            assert (await c.put("/api/mail/permissions", json={"scope": "agent_known_contacts", "enabled": True}, headers=a)).status_code == 403
+            perms = (await c.get("/api/mail/permissions", headers=a)).json()
+            assert perms["actions"]["send"] == "approve" and perms["standing"]["jobs"]["enabled"] is True
+            assert (await c.post("/api/mail/send", json=job, headers=a)).status_code == 200
+            assert (await c.post("/api/mail/send", json=job, headers=a)).status_code == 200
+            cap = await c.post("/api/mail/send", json=job, headers=a)
+            assert cap.status_code == 403 and "maksimum" in cap.json()["detail"]
+            # andre brugere påvirkes ikke
+            assert (await c.post("/api/mail/send", json=job, headers=b)).status_code in (403, 404)
+            assert (await c.get("/api/mail/permissions", headers=b)).json()["standing"]["jobs"]["enabled"] is False
     run(scenario())

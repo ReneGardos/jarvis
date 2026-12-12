@@ -22,6 +22,8 @@ class ToolContext:
     # Callbacks injiceres af laget ovenover (gør rammen testbar uden database)
     request_approval: Callable[["ToolContext", "Tool", dict, str], Awaitable[int]] | None = None
     audit: Callable[..., Awaitable[None]] | None = None
+    approval_id: int | None = None     # sat når brugeren har godkendt handlingen i Godkendelser
+    basis: str = ""                    # hvorfor handlingen må ske – sættes af rammen, aldrig af modellen (fx mail)
 
 
 @dataclass
@@ -79,6 +81,14 @@ class ToolRegistry:
             return {"ok": True, "pending_approval": approval_id,
                     "message": f"Handlingen afventer brugerens godkendelse (#{approval_id}). "
                                f"Fortæl brugeren det og fortsæt ikke som om den er udført."}
+        if ctx.approval_id:
+            ctx.basis = f"approval:{ctx.approval_id}"
+        elif ctx.actor == "user":
+            ctx.basis = "user"
+        elif res.decision == "allow_auto":
+            ctx.basis = "standing:agent_known_contacts"
+        else:
+            ctx.basis = f"policy:{res.decision}"   # fx "policy:allow" – udadrettede tjenester (mail) afviser den
         try:
             out = await tool.handler(ctx, args)
         except PermissionError as e:

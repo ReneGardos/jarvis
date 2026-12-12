@@ -1,6 +1,7 @@
 // Siden "Mine ejendomme": overblik over alle ejendomme og én side pr. ejendom med udgifter, lån, leje,
 // vedligehold og undersøgelser. Alt kan også gøres fra chatten (estate_add / estate_update / estate_overview).
 import { $, $$, esc, save, state, toast } from "./core.js";
+import { openComposer } from "./email-ui.js";
 let FIND = null;
 import("./estates-find.js").then((m) => { FIND = m; }).catch(() => {});
 import { CATS, FREQ_TXT, LOAN_TYPES, STATUS, TYPES, addItem, estateSummary, matchBills, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
@@ -140,13 +141,13 @@ function detailHTML(e) {
         <input name="bidrag_pct" inputmode="decimal" placeholder="Bidrag %"><input name="ydelse" inputmode="numeric" placeholder="Ydelse"><select name="frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal" }, "md")}</select>
         <select name="rentetype">${opts(LOAN_TYPES, "fast")}</select><label class="es-dl">Rentetilpasning<input name="rentetilpasning" type="date"></label><button class="btn sm">Tilføj</button></form>`,
     indtaegter: `${e.indtaegter.map((x) => { const st = rentStatus(x); return `<div class="card es-rent"><div class="es-rent-h"><div><b>${esc(x.navn)}</b>${x.lejer ? ` · ${esc(x.lejer)}` : ""}
-          <small>${kr(x.beloeb)} ${FREQ_TXT[x.frekvens] || ""}${x.fra ? ` · fra ${esc(x.fra)}` : ""}${x.til ? ` · til ${esc(x.til)}` : ""}${x.depositum ? ` · depositum ${kr(x.depositum)}` : ""}${x.telefon ? ` · ${esc(x.telefon)}` : ""}${x.email ? ` · ${esc(x.email)}` : ""}</small></div>
+          <small>${kr(x.beloeb)} ${FREQ_TXT[x.frekvens] || ""}${x.fra ? ` · fra ${esc(x.fra)}` : ""}${x.til ? ` · til ${esc(x.til)}` : ""}${x.depositum ? ` · depositum ${kr(x.depositum)}` : ""}${x.telefon ? ` · ${esc(x.telefon)}` : ""}${x.email ? ` · <button type="button" class="linkbtn" data-mail-to="${esc(x.email)}" data-mail-name="${esc(x.lejer || "")}" title="Skriv mail til lejeren">${esc(x.email)}</button>` : ""}</small></div>
           <button type="button" class="es-del" data-es-del="indtaegt:${x.id}" aria-label="Slet">✕</button></div>
         ${st.maaneder.length ? `<div class="es-pay">${st.maaneder.slice(-8).map((m) => `<button type="button" class="es-chip ${m.status}" data-pay="${x.id}:${m.maaned}" title="${m.status}">${m.maaned.slice(5)}/${m.maaned.slice(2, 4)}<small>${m.status === "betalt" ? "betalt" : m.status === "mangler" ? "mangler" : "–"}</small></button>`).join("")}</div>
           ${st.restance ? `<p class="neg es-small">Restance ${kr(st.restance)} (${st.ubetalt.length} md)</p>` : `<p class="pos es-small">Ingen restance</p>`}` : `<p class="muted es-small">Udfyld "fra"-dato for at følge betalingerne måned for måned.</p>`}</div>`; }).join("") || `<p class="muted" style="font-size:13px">Ingen lejere endnu.</p>`}
       <form class="es-add" data-add="indtaegt"><input name="navn" placeholder="Fx Husleje 1. sal"><input name="lejer" placeholder="Lejer"><input name="beloeb" inputmode="numeric" placeholder="Leje" required>
         <select name="frekvens">${opts({ md: "pr. md", kvartal: "pr. kvartal", aar: "pr. år" }, "md")}</select><label class="es-dl">Fra<input name="fra" type="date"></label><label class="es-dl">Udløber<input name="til" type="date"></label>
-        <input name="depositum" inputmode="numeric" placeholder="Depositum"><input name="telefon" placeholder="Telefon"><input name="email" placeholder="E-mail"><button class="btn sm">Tilføj lejer</button></form>`,
+        <input name="depositum" inputmode="numeric" placeholder="Depositum"><input name="telefon" placeholder="Telefon"><input name="email" type="email" data-ek="contact" autocomplete="off" placeholder="E-mail"><button class="btn sm">Tilføj lejer</button></form>`,
     regnskab: `<div class="es-add"><label class="es-small">År <select id="esYear">${[0, 1, 2, 3].map((k) => new Date().getFullYear() - k).map((y) => `<option ${y === repYear ? "selected" : ""}>${y}</option>`).join("")}</select></label>
         <button class="btn sub sm" type="button" id="esCsv">Hent som CSV (Excel)</button><button class="btn ghost sm" type="button" id="esRepAsk">Få Jarvis til at gennemgå det</button></div>
       <div class="card"><h3>Indtægter ${rep.aar}</h3>${rep.leje.map((l) => `<div class="es-kv"><span>${esc(l.navn)}${l.lejer ? ` (${esc(l.lejer)})` : ""}</span><b>${kr(l.beloeb)}${l.betalt != null ? ` <small class="muted">(betalt ${kr(l.betalt)})</small>` : ""}</b></div>`).join("") || `<p class="muted">Ingen.</p>`}
@@ -207,6 +208,7 @@ export function renderEstates(host) {
       const data = Object.fromEntries(new FormData(f).entries());
       try { update(e, (x) => addItem(x, f.dataset.add, data)); } catch (err) { toast(err.message); }
     }));
+    $$("[data-mail-to]", host).forEach((b) => (b.onclick = () => openComposer({ to: [b.dataset.mailName ? `${b.dataset.mailName} <${b.dataset.mailTo}>` : b.dataset.mailTo] })));
     $$("[data-es-del]", host).forEach((b) => (b.onclick = () => {
       const [kind, id] = b.dataset.esDel.split(":");
       const key = { udgift: "udgifter", laan: "laan", indtaegt: "indtaegter", opgave: "opgaver" }[kind];

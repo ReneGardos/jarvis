@@ -5443,3 +5443,59 @@ details.card > summary::-webkit-details-marker { display: none; }
   .kc-talk { display: none; } /* telefonen har allerede mikrofonen midt i bundmenuen */
 }
 @media (prefers-reduced-motion: reduce) { .kc *, .kc *::before, .kc *::after { animation: none !important; } }
+/* ---------- Fælles mail (email-ui.js): mailfelter, modtager-chips, forslag og mail-skriveren ---------- */
+.ek-err { display: block; min-height: 0; font-size: 12.5px; line-height: 1.35; margin-top: 4px; color: var(--bad); }
+.ek-err:empty { display: none; }
+.ek-err[data-kind="info"] { color: var(--warn); }
+input[aria-invalid="true"] { border-color: var(--bad) !important; box-shadow: 0 0 0 3px rgba(240, 107, 126, .14); }
+.ek-anchor { position: relative; display: block; flex: 1 1 140px; min-width: 120px; }
+.ek-list { position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+  background: var(--panel2); border: 1px solid var(--accent-line); border-radius: var(--radius-sm); box-shadow: var(--shadow), 0 0 0 1px var(--accent-soft);
+  max-height: 260px; overflow-y: auto; }
+.ek-list li { display: flex; flex-direction: column; gap: 1px; padding: 9px 11px; border-radius: 8px; cursor: pointer; min-height: 44px; justify-content: center; }
+.ek-list li b { font-weight: 600; font-size: 14px; color: var(--text); }
+.ek-list li small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ek-list li.on, .ek-list li:hover { background: var(--accent-soft); }
+.ek-field { display: flex; flex-direction: column; gap: 4px; }
+.ek-lab { font-size: 12.5px; color: var(--muted); }
+.ek-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; min-height: 46px; cursor: text;
+  background: var(--bg2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.ek-box:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ek-box input, .ek-box input:focus, .ek-box input:focus-visible { border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none !important;
+  padding: 6px 2px !important; min-height: 32px; width: 100%; }
+.ek-chips { display: contents; list-style: none; margin: 0; padding: 0; }
+.ek-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 3px 4px 3px 11px; border-radius: 999px; font-size: 13.5px;
+  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent-ink); }
+.ek-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.ek-chip button { border: 0; background: none; color: inherit; font-size: 17px; line-height: 1; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; }
+.ek-chip button:hover, .ek-chip button:focus-visible { background: rgba(255, 255, 255, .08); }
+.ek-chip.bad { background: rgba(240, 107, 126, .12); border-color: rgba(240, 107, 126, .5); color: var(--bad); }
+.ek-sheet { position: fixed; inset: 0; z-index: 900; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(3, 6, 10, .62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.ek-panel { width: 100%; max-width: 720px; max-height: 100dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  padding: calc(14px + var(--safe-t)) 16px calc(16px + var(--safe-b)); background: var(--panel); border: 1px solid var(--accent-line);
+  border-radius: 20px 20px 0 0; box-shadow: var(--shadow), 0 -1px 0 var(--accent-soft) inset; }
+.ek-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ek-head h2 { margin: 0; font-size: 19px; }
+.ek-panel > label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.ek-panel textarea { min-height: 180px; resize: vertical; }
+.ek-cc { display: flex; flex-direction: column; gap: 10px; }
+.ek-cc[hidden] { display: none; }
+.ek-cctoggle { align-self: flex-start; }
+.ek-att { margin: 0; font-size: 13px; color: var(--text-dim); }
+.ek-msg { font-size: 13.5px; min-height: 0; }
+.ek-msg:empty { display: none; }
+.ek-msg[data-kind="bad"] { color: var(--bad); }
+.ek-msg[data-kind="ask"] { color: var(--accent-ink); padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: var(--radius-sm); background: var(--accent-soft); }
+.ek-foot { display: flex; flex-direction: column; gap: 8px; position: sticky; bottom: calc(-16px - var(--safe-b)); padding: 10px 0 2px; background: var(--panel); }
+.ek-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.ek-foot .btn { min-height: 46px; min-width: 120px; }
+.bizform .ek-err, .es-add .ek-err { grid-column: 1 / -1; flex-basis: 100%; margin-top: -4px; }
+@media (min-width: 760px) {
+  .ek-sheet { align-items: center; padding: 24px; }
+  .ek-panel { border-radius: var(--radius); max-height: calc(100dvh - 48px); padding: 20px 22px; }
+}
+@media (max-width: 420px) { .ek-foot .btn { flex: 1; min-width: 0; } }
+.es-rent .linkbtn { padding: 0; font-size: inherit; }
+.job-perm { margin-bottom: 12px; }
+.job-perm p { margin: 0 0 8px; }

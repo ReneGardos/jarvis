@@ -1,5 +1,6 @@
 // Firma-handlinger som rene funktioner, så chatten kan oprette kunder, opgaver og fakturaer for dig.
 // Samme datamodel som Firma-siden (state.business). Ingen DOM – testes i node.
+import { emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9æøå ]+/g, " ").replace(/\s+/g, " ").trim();
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -24,6 +25,10 @@ export function upsertCustomer(b, f) {
   if (!String(f.navn || "").trim()) throw new Error("Kunden mangler et navn");
   const hit = findByName(b.customers, f.navn);
   const clean = Object.fromEntries(["navn", "kontakt", "tlf", "email", "adresse"].map((k) => [k, String(f[k] ?? "").trim().slice(0, 200)]).filter(([, v]) => v));
+  if (clean.email) {
+    clean.email = normalizeEmail(clean.email);
+    if (!isValidEmail(clean.email)) throw new Error(`${clean.email} er ikke en gyldig mailadresse: ${emailProblem(clean.email)}`);
+  }
   if (hit && norm(hit.navn) === norm(f.navn)) { const { navn, ...rest } = clean; Object.assign(hit, rest); return { customer: hit, created: false }; }
   const c = { id: newId(), ...clean, oprettet: new Date().toISOString().slice(0, 10) };
   b.customers.unshift(c);

@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import smtplib
-from email.message import EmailMessage
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,29 +30,24 @@ async def push(title: str, body: str, priority: str = "default", click: str = ""
         return False
 
 
-def _send_mail(subject: str, body: str) -> None:
-    msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = subject, _s.smtp_user, _s.notify_email
-    msg.set_content(body)
-    with smtplib.SMTP(_s.smtp_host, _s.smtp_port, timeout=20) as smtp:
-        smtp.starttls()
-        smtp.login(_s.smtp_user, _s.smtp_password)
-        smtp.send_message(msg)
-
-
 def smtp_configured() -> bool:
     return bool(_s.smtp_host and _s.smtp_user)
 
 
 def _send_mail_to(to: str, subject: str, body: str) -> None:
-    from email.message import EmailMessage
-    msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = subject, _s.smtp_user, to
-    msg.set_content(body)
+    """Jarvis' EGEN systemafsender (serverens SMTP fra miljøet): kontobekræftelse, nulstilling og notifikationer til ejeren.
+    Bevidst adskilt fra brugerens mailkonti (email_service): ingen brugerkonto, ingen godkendelse – kun faste
+    systembeskeder til en adresse, brugeren selv har opgivet. Beskeden bygges og tjekkes af den fælles mailbygger."""
+    from app.services import mail as M
+    msg = M.build_message(sender=_s.smtp_user, display_name="Jarvis", to=[to], subject=subject, text=body)
     with smtplib.SMTP(_s.smtp_host, _s.smtp_port, timeout=20) as smtp:
         smtp.starttls()
         smtp.login(_s.smtp_user, _s.smtp_password)
         smtp.send_message(msg)
+
+
+def _send_mail(subject: str, body: str) -> None:
+    _send_mail_to(_s.notify_email, subject, body)
 
 
 async def email_to(to: str, subject: str, body: str) -> bool:

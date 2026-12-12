@@ -2,6 +2,7 @@
 // skriv en kort, personlig mail i din egen stil → DU godkender og sender én ad gangen → hold styr på svar og opfølgning.
 // Ingen masseudsendelse: Jarvis sender aldrig uden dit tryk, og firmaer med reklamebeskyttelse i CVR kan ikke få en mail herfra.
 import { esc, save, state, uid } from "./core.js";
+import { emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
 
 export const MAX_ORD = 75;
 export const STATUS = ["ny", "udkast", "sendt", "svar", "moede", "nej"];
@@ -75,6 +76,7 @@ export function canMail(l) {
   if (!l) return { ok: false, grund: "Jeg kan ikke finde det lead" };
   if (l.reklamebeskyttet) return { ok: false, grund: `${l.navn} er reklamebeskyttet i CVR – jeg sender ikke salgsmails dertil. Ring i stedet${l.telefon ? ` på ${l.telefon}` : ""}, hvis I har en relation.` };
   if (!l.email) return { ok: false, grund: `${l.navn} har ingen mail i CVR${l.telefon ? ` – ring på ${l.telefon}` : ""}` };
+  if (!isValidEmail(normalizeEmail(l.email))) return { ok: false, grund: `${l.navn}s mail (${l.email}) er ikke gyldig: ${emailProblem(l.email)}` };
   if (!l.udkast?.text) return { ok: false, grund: `Der er ikke noget udkast til ${l.navn} endnu` };
   if (l.status === "nej") return { ok: false, grund: `${l.navn} har sagt nej tak` };
   return { ok: true };
