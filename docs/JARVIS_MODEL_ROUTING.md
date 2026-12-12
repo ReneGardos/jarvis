@@ -39,3 +39,16 @@ en gratis Mistral-nøgle på `jarvis-ai`.
 Ikke afprøvet. En M1 med 16 GB fælles hukommelse kan realistisk køre modeller på 4–9 GB i 4-bit kvantisering (klassen 4–12 mia.
 parametre) med brugbar hastighed; 14 mia. parametre og derover bliver trangt sammen med resten af systemet. `selfhost/install.sh` vælger
 allerede model efter hukommelse. Konkrete modelnavne og hastigheder skal måles på maskinen, før de skrives ned som anbefaling.
+
+## Egen AI-server for agenterne, privat tilstand og svartid (12. dec. 2026)
+
+- **Egen AI-server** (`own_ai`, `OwnAIProvider` i `llm/providers.py`): server-agenterne kan nu bruge Renés egen AI-server
+  (`selfhost/`, Ollama bag adgangsvagten) – OpenAI-format på `/v1/chat/completions` med Bearer-nøgle, modellen `auto`,
+  helbred via `/health`. Adresse og nøgle: `OWN_AI_URL`/`OWN_AI_KEY` på Vercel eller Konto → Nøgler (`own_ai_url`,
+  `own_ai_key`). Modellen slås til, når nøglen lægges ind. Regnes som lokal (gratis, privat) af pris-firewallen og routeren:
+  enkle opgaver går til den først, svære til gratis cloud, og den er reserve, når cloud-lofterne er nået.
+- **Privat tilstand** (`mode = "private"`, "Privat (kun egen AI)"): kun modeller på egen maskine/server. Svarer ingen, fejler
+  opgaven med en forklaring – den sendes aldrig til cloud, heller ikke ved manuelt valg.
+- **Svartid:** registret måler hver vellykket models svartid (glidende gennemsnit). Modeller, der i snit bruger over 20 sek.,
+  prøves efter de hurtigere i samme gruppe. Vises som `latency_s` i `/api/models`.
+- Test: `backend/tests/test_router_private.py`.
