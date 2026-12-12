@@ -363,7 +363,7 @@ async def _attach_cloud(db: AsyncSession, user_id: int, provider: str, cred: dic
         if len(rows) >= 8:
             raise HTTPException(429, "Højst 8 skyforbindelser")
         b = Device(name=DC.PROVIDERS[provider]["label"], platform="cloud", status="active", capabilities=["net_scan", "net_control", "net_play"],
-                   settings={"cloud": provider, "scan_minutes": 0}, version="sky", last_seen_at=datetime.now(timezone.utc))
+                   settings={"cloud": provider, "scan_minutes": 60}, version="sky", last_seen_at=datetime.now(timezone.utc))
         db.add(b)
         await db.commit()
     await DC.save_cred(db, user_id, provider, cred)
@@ -376,7 +376,7 @@ async def _attach_cloud(db: AsyncSession, user_id: int, provider: str, cred: dic
 
 
 @router.get("/clouds", dependencies=USER)
-async def clouds(db: AsyncSession = Depends(get_db)):
+async def clouds(request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     """Producenternes skyer: hvad de dækker, om ejeren har slået dem til, og om du er forbundet."""
     from app.services import device_cloud as DC
     ready = await DC.ready(db)
@@ -384,7 +384,10 @@ async def clouds(db: AsyncSession = Depends(get_db)):
                                                                                       Device.platform == "cloud"))).all()}
     return [{"id": p, "label": m["label"], "auth": m["auth"], "covers": m["covers"], "how": m["how"], "url": m["url"],
              "ready": ready[p], "token_fallback": p == "smartthings", "connected": p in mine,
-             "bridge_id": mine[p].id if p in mine else None, "error": mine[p].last_scan_error if p in mine else ""}
+             "bridge_id": mine[p].id if p in mine else None, "error": mine[p].last_scan_error if p in mine else "",
+             # ejeren får trinene til at slå udbyderen til (nøglenavne + redirect-adresse) – ingen hemmeligheder
+             **({"owner_keys": m["owner_keys"], "setup": m.get("setup", []), "redirect": _cloud_redirect(request)}
+                if (user.role or "") == "super_admin" and m["owner_keys"] else {})}
             for p, m in DC.PROVIDERS.items()]
 
 

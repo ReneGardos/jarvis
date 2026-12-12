@@ -1,6 +1,6 @@
 # Changelog
 
-## Mine ejendomme finder selv udgifter, lån og leje (app v249)
+## Mine ejendomme finder selv udgifter, lån og leje (app v252)
 
 - **Find alt automatisk:** én knap øverst på hver ejendom gennemgår banken (op til et år), mailen inkl. PDF-bilag og Regninger-siden på én gang. Du ser, hvad hver kilde gav (og en knap til at forbinde den, hvis den mangler), og vælger selv, hvad der lægges ind.
 - **Leje fra banken:** lejernes indbetalinger markerer måneder som betalt, og nye faste lejeindbetalinger foreslås som lejeindtægt.
@@ -9,6 +9,26 @@
 - **Filer:** scannede PDF'er læses af billed-AI'en, Word-filer og Excel-bankudtog virker også.
 - **Flere ejendomme:** udgifter, der allerede står på en anden af dine ejendomme, foreslås ikke igen. Lån fundet i et dokument slås sammen med ydelsen fra banken.
 - **Chatten:** "find mine udgifter til Vestergade" åbner ejendommen og starter søgningen (estate_find).
+## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
+
+- **Facaderne tegnes ud fra 3D-modellen:** hver ydervæg, gavl og tagflade projiceres ind på facaden og tegnes bagfra og frem. På et L-hus står fløjens gavl foran hovedtaget, hovedhusets gavl står ved siden af fløjen, og tage bagved skjules. Tagrender og nedløb sidder hvor tagfoden er.
+- **Snit** gennem et sammensat hus viser tagets rigtige profil, der hvor snittet ligger (fx hovedhusets gavl, der går over i fløjens lavere rygning).
+- **3D:** tagrender langs alle tagfødder, nedløbsrør ned ad muren, rygningssten og grater, og lukket udhæng (underbræt), så man ikke ser ind i murkronen.
+- Udhænget fjernes kun, hvor hele siden støder op til en anden del – en delvist fri side får sit udhæng.
+
+## Skyforbindelser gjort færdige (app v250)
+
+- **Jarvis holder selv sky-apparaterne opdateret:** LG, Home Connect, SmartThings og Sonos hentes igen hver time i baggrunden (interval kan vælges under broen). Nye apparater dukker op, og apparater uden forbindelse markeres offline – uden en computer derhjemme.
+- **Som ejer slår du Home Connect, SmartThings og Sonos til direkte i appen:** Enheder → Broer viser trinene, redirect-adressen og felterne til nøglerne. Tryk "Gem og slå til" – så kan alle forbinde.
+
+## Rigtige tage og rigtig husform i 3D og hologram (app v249)
+
+- **Tag pr. del af huset:** et L-, T- eller U-hus får ikke længere ét stort tag over hele den omsluttende firkant. Hovedhuset får sit eget tag, og fløje og tilbygninger får egne tage, hvis rygning løber væk fra huset og møder hovedtaget i en skotrende.
+- **Små fremspring** (karnap, bryggers) får et ensidigt tag. Valmtag, pulttag og fladt tag virker også på sammensatte huse.
+- **Gavlene lukkes** i facadens plan, og sokkel og gulv følger husets rigtige form – ingen plade i det tomme hjørne.
+- **Hologrammet** viser tagsten, rygning, tagfod og skotrender som lysende linjer, og arealet er husets rigtige areal (ikke rammens).
+- **Husformen fra luftfotoet** bliver ikke længere rundet af til en perfekt firkant: manglende hjørner (L-hus, karnap) genkendes og tegnes som rene hak.
+- Målte rygninger fra luftfotoet (eller dit eget valg) bruges stadig pr. tagdel.
 
 ## Enheder uden en computer derhjemme (app v248)
 

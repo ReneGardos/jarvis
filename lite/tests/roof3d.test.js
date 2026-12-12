@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { extLoop, roofPlan, buildRoof } from "../roof3d.js";
+import { mesh3d, estimate as stats } from "../cad.js";
+
+const ext = (pts) => pts.map((a, i) => { const b = pts[(i + 1) % pts.length]; return { x1: a[0], y1: a[1], x2: b[0], y2: b[1], thickness: 400, type: "ext", openings: [] }; });
+const L = ext([[0, 0], [14000, 0], [14000, 9000], [6000, 9000], [6000, 15000], [0, 15000]]); // hovedhus 14×9 + fløj 6×6 mod nord
+
+test("omridset findes fra ydervæggene – også når de er tegnet i tilfældig rækkefølge", () => {
+  const lp = extLoop({ walls: [L[3], L[0], L[5], L[2], L[1], L[4]] });
+  assert.equal(lp.length, 6);
+  assert.equal(extLoop({ walls: [{ x1: 0, y1: 0, x2: 3000, y2: 3000, type: "ext" }] }), null);
+});
+
+test("L-hus: to tage, fløjens rygning løber væk fra hovedhuset og møder hovedtaget i en skotrende", () => {
+  const m = { wallHeight: 2600, walls: L, roof: { type: "gable", pitch: 30, overhang: 500 } };
+  const pl = roofPlan(m);
+  assert.equal(pl.parts.length, 2);
+  const [main, wing] = pl.parts;
+  assert.equal(main.axis, "x"); assert.equal(wing.axis, "y"); assert.equal(wing.kind, "gable");
+  const mesh = mesh3d(m);
+  const roofV = mesh.groups.roof.flatMap((fi) => mesh.faces[fi].v.map((k) => mesh.vertices[k]));
+  // intet tag over det tomme hjørne (x 6–14 m, y 9–15 m)
+  assert.ok(!roofV.some(([x, y]) => x > 7000 && y > 10000), "tag over det tomme hjørne");
+  // fløjens rygning er lavere end hovedhusets og ender inde i hovedtaget (ikke ved væggen)
+  const maxZ = Math.max(...roofV.map((v) => v[2])), wingRidge = roofV.filter(([x, , ]) => x > 2900 && x < 3100).map((v) => v[2]);
+  assert.ok(Math.max(...wingRidge) < maxZ);
+  assert.ok(roofV.some(([x, y, z]) => Math.abs(x - 3000) < 5 && y < 9000 && y > 5000 && Math.abs(z - Math.max(...wingRidge)) < 5), "skotrenden når ind i hovedtaget");
+  // gulvet har ikke en plade i hjørnet
+  const slabV = mesh.groups.slab.flatMap((fi) => mesh.faces[fi].v.map((k) => mesh.vertices[k]));
+  assert.ok(!slabV.some(([x, y]) => x > 7000 && y > 10000));
+  // gavltrekanter findes, og tagsten-linjer genereres
+  assert.ok(mesh.lines.roof.length > 20);
+  assert.equal(stats(m).footprintArea, 162);
+});
+
+test("lille fremspring (karnap) får ensidigt tag, fladt tag følger formen", () => {
+  const bay = ext([[0, 0], [12000, 0], [12000, 8000], [7000, 8000], [7000, 9500], [4000, 9500], [4000, 8000], [0, 8000]]);
+  const pl = roofPlan({ wallHeight: 2600, walls: bay, roof: { type: "gable", pitch: 25 } });
+  assert.equal(pl.parts[1].kind, "mono");
+  const fl = roofPlan({ wallHeight: 2600, walls: L, roof: { type: "flat" } });
+  assert.ok(fl.parts.every((p) => p.kind === "flat"));
+  const faces = []; const r = buildRoof({ wallHeight: 2600, walls: L, roof: { type: "flat", overhang: 300 } }, fl, (x, y, z) => faces.push([x, y, z]) - 1, () => {});
+  assert.ok(r.area > 160 && r.area < 185, String(r.area));
+});
+
+test("valmtag og et simpelt rektangel virker stadig", () => {
+  const R = ext([[0, 0], [10000, 0], [10000, 8000], [0, 8000]]);
+  const mesh = mesh3d({ wallHeight: 2600, walls: R, roof: { type: "hip", pitch: 30 } });
+  assert.ok(mesh.groups.roof.length >= 4);
+  assert.equal(mesh3d({ wallHeight: 2600, walls: R, roof: { type: "gable", pitch: 30 } }).groups.roof.length, 2);
+});

@@ -1,7 +1,7 @@
 // Enheder (Universal Device Manager): alle netværk, alle enheder – overblik, kort, inventar, detaljer, broer og godkendelser.
 // Alt går gennem skyens register (/api/network); broerne derhjemme gør selve arbejdet. Ingen knap uden rigtig funktion bag.
 import { $, $$, esc, save, state, toast } from "./core.js";
-import { ApiError, devices, isConnected, network } from "./account.js";
+import { ApiError, devices, isConnected, network, platform } from "./account.js";
 import { ic } from "./icons.js";
 import { pairCommand } from "./computer-ui.js";
 import { CAT_ORDER, CAT_TITLE, KIND_ICON, LEVEL, commandOutcome, filterDevices, friendlyError, groupByCategory, hubCommand, idemKey, mapLayout } from "./enheder.js";
@@ -239,7 +239,7 @@ function drawBridges(body) {
         <span class="badge ${b.online ? "ok" : "bad"}">${b.online ? "online" : "offline"}</span></div>
       <p class="muted">${b.devices} enheder${b.network?.cidr ? ` · ${esc(b.network.cidr)}` : ""} · søgt ${esc(ago(b.last_scan_at))}${b.last_scan_error ? ` · <span class="bad-t">${esc(b.last_scan_error)}</span>` : ""}</p>
       <label class="udm-field">Navn <input data-bname maxlength="80" value="${esc(b.name)}"/></label>
-      ${b.cloud ? "" : `<label class="udm-field">Søg selv hvert <select data-bmin>${[[0, "aldrig (kun når du beder om det)"], [5, "5. minut"], [15, "15. minut"], [60, "time"], [360, "6. time"], [1440, "døgn"]].map(([v, l]) => `<option value="${v}" ${b.scan_minutes === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}
+      ${`<label class="udm-field">${b.cloud ? "Hent selv hvert" : "Søg selv hvert"} <select data-bmin>${[[0, "aldrig (kun når du beder om det)"], [5, "5. minut"], [15, "15. minut"], [60, "time"], [360, "6. time"], [1440, "døgn"]].map(([v, l]) => `<option value="${v}" ${b.scan_minutes === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}
       <div class="row udm-row"><button class="btn sm" type="button" data-bsave>Gem</button><button class="btn sub sm" type="button" data-bscan ${b.online ? "" : "disabled"}>${ic("search", 15)} ${b.cloud ? "Hent enheder igen" : "Søg nu"}</button>
         <button class="btn ghost sm" type="button" data-brevoke>${b.cloud ? "Afbryd forbindelsen" : "Fjern broen"}</button></div><div class="udm-out muted" data-bout></div></section>`).join("")}
     <details class="card"><summary><b>Med en computer derhjemme (bro): TV, højttalere, Chromecast, printere …</b></summary>
@@ -264,6 +264,18 @@ function drawBridges(body) {
 }
 
 // ------------------------------------------------------------------ producenternes skyer (ingen computer derhjemme)
+const KEY_LABEL = { homeconnect_client_id: "Client ID", smartthings_client_id: "OAuth Client Id", smartthings_client_secret: "Client Secret",
+  sonos_client_id: "Key", sonos_client_secret: "Secret" };
+
+/** Kun for ejeren: trinene og felterne til at slå en udbyder til (nøglerne gemmes krypteret på serveren). */
+function ownerSetup(c) {
+  return `<details class="udm-owner" ${c.auth === "device" ? "open" : ""}><summary>Slå ${esc(c.label)} til (kun dig som ejer, én gang)</summary>
+    <ol class="steps-mini">${c.setup.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+    ${c.auth === "oauth" ? `<p class="udm-small">Redirect-adresse: <code>${esc(c.redirect)}</code> <button class="btn ghost sm" type="button" data-copyredir="${esc(c.redirect)}">Kopiér</button></p>` : ""}
+    <a class="udm-small" href="${esc(c.url)}" target="_blank" rel="noopener">Åbn ${esc(new URL(c.url).hostname)} →</a>
+    <form class="udm-ownerform" data-okeys="${c.id}">${c.owner_keys.map((k) => `<label class="udm-field">${esc(KEY_LABEL[k] || k)} <input name="${esc(k)}" type="${k.endsWith("secret") ? "password" : "text"}" autocomplete="off" required minlength="8"/></label>`).join("")}
+      <button class="btn sm" type="submit">Gem og slå til</button></form></details>`;
+}
 const COUNTRIES = [["DK", "Danmark"], ["SE", "Sverige"], ["NO", "Norge"], ["DE", "Tyskland"], ["GB", "Storbritannien"], ["NL", "Holland"], ["US", "USA"]];
 
 function cloudSection() {
@@ -280,7 +292,8 @@ function cloudSection() {
         <button class="btn sm" type="submit">Forbind</button></form>
         <a class="udm-small" href="${esc(c.url)}" target="_blank" rel="noopener">Åbn ${esc(new URL(c.url).hostname)} →</a>
         ${c.token_fallback ? `<p class="muted udm-small">Samsung lader en personlig nøgle virke i 24 timer. Når ejeren slår Samsung-login til, bliver forbindelsen varig.</p>` : ""}`;
-    } else if (!c.ready) action = `<p class="muted udm-small">Ejeren af Jarvis slår det til én gang (gratis). Vejledning: docs/DEVICE_CLOUDS.md.</p>`;
+    } else if (!c.ready && c.setup) action = ownerSetup(c);
+    else if (!c.ready) action = `<p class="muted udm-small">Ejeren af Jarvis slår det til én gang (gratis). Bed ham om det.</p>`;
     else if (c.auth === "device") action = `<button class="btn sm" type="button" data-chc>Forbind</button><div class="udm-out" data-chcout></div>`;
     else action = `<button class="btn sm" type="button" data-coauth="${c.id}">Log ind med ${esc(c.label.replace("Samsung ", ""))}</button>`;
     return `<div class="udm-cloud" data-cloud="${c.id}"><div class="row udm-row"><b>${esc(c.label)}</b>${status}</div>
@@ -292,6 +305,16 @@ function cloudSection() {
 }
 
 function wireClouds(body) {
+  $$("[data-copyredir]", body).forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copyredir); toast("Kopieret"); } catch { toast("Markér og kopiér adressen"); } }));
+  $$("[data-okeys]", body).forEach((f) => (f.onsubmit = async (e) => {
+    e.preventDefault();
+    const out = $("[data-cout]", f.closest(".udm-cloud")), btn = $("button", f);
+    btn.disabled = true; out.textContent = "Gemmer…";
+    try {
+      for (const inp of $$("input", f)) await platform.setSecret(inp.name, inp.value.trim());
+      toast("Gemt – nu kan du forbinde"); load(true);
+    } catch (err) { out.textContent = errText(err); btn.disabled = false; }
+  }));
   $$("[data-ctoken]", body).forEach((f) => (f.onsubmit = async (e) => {
     e.preventDefault();
     const out = $("[data-cout]", f.closest(".udm-cloud")), btn = $("button", f), tok = $("input", f).value.trim();

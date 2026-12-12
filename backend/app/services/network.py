@@ -348,6 +348,38 @@ async def refresh_cloud(db, bridge) -> dict:
     return await sync_registry(db, bridge, items, full=True)
 
 
+def cloud_due(bridge, now=None) -> bool:
+    """Skal skyforbindelsen hentes igen (efter dens interval, standard 60 min.; 0 = kun når du beder om det)?"""
+    mins = int((getattr(bridge, "settings", None) or {}).get("scan_minutes", 60) or 0)
+    last = getattr(bridge, "last_scan_at", None)
+    return mins > 0 and (last is None or (now or _now()) - last >= timedelta(minutes=mins))
+
+
+async def refresh_due_clouds(limit: int = 5) -> dict:
+    """Til baggrundens hjerteslag: hent enhederne fra producenternes skyer, når deres interval er gået.
+    Så opdager Jarvis nye apparater, og apparater der går offline, uden en computer derhjemme."""
+    from sqlalchemy import select
+
+    from app.db.models import Device
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session, user_session
+    from app.services import device_cloud as DC
+    async with system_session(SessionLocal) as s:
+        rows = (await s.execute(select(Device.id, Device.user_id, Device.settings, Device.last_scan_at)
+                                .where(Device.status == "active", Device.platform == "cloud"))).all()
+    due = [r for r in rows if cloud_due(type("B", (), {"settings": r.settings, "last_scan_at": r.last_scan_at})())][:limit]
+    out = {"due": len(due), "ok": 0, "failed": 0}
+    for r in due:
+        async with user_session(SessionLocal, r.user_id) as s:
+            b = await s.get(Device, r.id)
+            try:
+                await refresh_cloud(s, b)
+                out["ok"] += 1
+            except (DC.CloudError, Exception):  # noqa: BLE001 – én fejlende udbyder må ikke stoppe hjerteslaget
+                out["failed"] += 1
+    return out
+
+
 async def expire_approvals(db) -> int:
     from sqlalchemy import update
 
