@@ -281,6 +281,15 @@ async def run(browser, name, viewport, mobile):
     await page.click("#fbHide")
     assert not await page.query_selector(".fb-home")
 
+    # 7) Forbindelser og Kom i gang hænger sammen: guidekortet står øverst (også når forsidekortet er skjult) og fører til guiden
+    await page.evaluate("import('./app.js').then(m => m.go('forbindelser'))")
+    await page.wait_for_selector(".fb-guide [data-go=forbind]")
+    await page.click(".fb-guide [data-go=forbind]")
+    await page.wait_for_selector(".fb-page .fb-foot [data-go=forbindelser]")
+    await page.click(".fb-page .fb-foot [data-go=forbindelser]")
+    await page.wait_for_selector("#connCard")
+    await no_hscroll("forbindelser")
+
     assert not errors, f"{name}: JavaScript-fejl: {errors}"
     await ctx.close()
     print(f"✓ {name}")

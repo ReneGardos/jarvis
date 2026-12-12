@@ -1,5 +1,11 @@
 # Changelog
 
+## Hullerne fra gennemgangen af master-prompten (app v238) – 12. december 2026
+
+- **STEP:** også gulv og tag er nu massive legemer (gulvplade 100 mm under gulvniveau, tagplader 250 mm under tagfladen, pulttagets gavle 300 mm). Hele huset kan måles som rumfang i FreeCAD, Fusion, SolidWorks m.fl.
+- **Forbindelser og Kom i gang hænger sammen:** Forbindelser viser guiden øverst (x af 8 klaret, næste trin), og guiden har en knap til alle konti og forbindelser.
+- **Agenternes kalender er din egen:** når agenterne ser på kalenderen, finder ledige tider eller opretter aftaler, bruger de din forbundne Google-kalender (før: kun Jarvis' egne aftaler på serveren, som ikke dukkede op i Google).
+
 ## STEP med massive vægge (app v237) – 12. december 2026
 
 - STEP-filen fra Tegning har nu **væggene som massive legemer** (lukkede kasser, én pr. vægstykke mellem døre og vinduer, plus brystning og overligger). De kan måles, skæres og bruges som rumfang i FreeCAD, Fusion, SolidWorks m.fl. Gulv og tag er stadig flader.

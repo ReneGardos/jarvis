@@ -16,9 +16,10 @@ PNT = getattr(BRep_Tool, "Pnt_s", None) or getattr(BRep_Tool, "Pnt")
 from OCP.TopExp import TopExp_Explorer
 
 LITE = pathlib.Path(__file__).resolve().parent.parent
-js = ("import('./cad.js').then(({toSTEP, demoHouse, mesh3d, wallBoxes}) => { const m = demoHouse(); const b = wallBoxes(m);"
-      " process.stdout.write(JSON.stringify({step: toSTEP(m, {name: 'Testhus'}), faces: mesh3d(m).faces.length,"
-      " solids: b.length, volume: b.reduce((a, x) => a + x.volume, 0)}))})")
+js = ("import('./cad.js').then(({toSTEP, demoHouse, stepSolids}) => { const m = demoHouse(); const b = stepSolids(m);"
+      " const P = b.flatMap((x) => x.pts), ext = (i) => Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i]));"
+      " process.stdout.write(JSON.stringify({step: toSTEP(m, {name: 'Testhus'}), faces: b.reduce((a, x) => a + x.faces.length, 0),"
+      " size: [ext(0), ext(1), ext(2)], solids: b.length, volume: b.reduce((a, x) => a + x.volume, 0)}))})")
 out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=LITE, capture_output=True, text=True, check=True).stdout
 import json
 data = json.loads(out)
@@ -40,8 +41,10 @@ with tempfile.TemporaryDirectory() as d:
     x1, y1, z1 = (max(q[i] for q in pts) for i in range(3))
     print(f"flader: {n} af {data['faces']} · størrelse {x1 - x0:.0f} × {y1 - y0:.0f} × {z1 - z0:.0f} mm")
     assert n >= data["faces"] * 0.95, (n, data["faces"])
-    assert abs((x1 - x0) - 11000) < 1 and abs((y1 - y0) - 9000) < 1 and abs((z1 - z0) - 5750.934) < 1, "mål i millimeter som modellen"
-    # væggene er massive legemer: rigtigt antal, gyldige (BRepCheck) og samlet rumfang som modellen
+    sx, sy, sz = data["size"]
+    assert abs((x1 - x0) - sx) < 1 and abs((y1 - y0) - sy) < 1 and abs((z1 - z0) - sz) < 1, ("mål i millimeter som modellen", data["size"])
+    assert abs(sx - 11000) < 1 and abs(sy - 9000) < 1, "huset med udhæng er 11 × 9 m"
+    # vægge, gulv og tag er massive legemer: rigtigt antal, gyldige (BRepCheck) og samlet rumfang som modellen
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.GProp import GProp_GProps
@@ -51,7 +54,7 @@ with tempfile.TemporaryDirectory() as d:
     ns, vol, sx = 0, 0.0, TopExp_Explorer(shape, TopAbs_SOLID)
     while sx.More():
         so = AS_SOLID(sx.Current())
-        assert BRepCheck_Analyzer(so).IsValid(), "et væg-legeme er ugyldigt"
+        assert BRepCheck_Analyzer(so).IsValid(), f"legeme nr. {ns + 1} er ugyldigt"
         gp = GProp_GProps(); VOL(so, gp); vol += abs(gp.Mass())
         ns += 1; sx.Next()
     print(f"legemer: {ns} af {data['solids']} · rumfang {vol / 1e9:.3f} m³ (model {data['volume'] / 1e9:.3f} m³)")
