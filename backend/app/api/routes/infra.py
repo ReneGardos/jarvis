@@ -843,6 +843,7 @@ async def new_project(body: ProjectIn, db: AsyncSession = Depends(get_db)):
     p = MediaProject(title=body.title or "Nyt projekt", kind=body.kind, aspect=body.aspect, spec=body.spec, status="draft")
     db.add(p)
     await db.commit()
+    await db.refresh(p)
     return _proj(p)
 
 

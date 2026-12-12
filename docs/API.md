@@ -136,3 +136,21 @@ Når AI'en vil udføre en handling over din tilladelsesgrænse, oprettes en godk
 | GET | `/api/voice/status` | system |
 | POST | `/api/maintenance/reindex` | system |
 | GET | `/api/health` | main |
+
+
+## Infrastruktur (`/api/infra`, `/api/phone-bridge`)
+
+Se [ZERO_COST_INFRASTRUCTURE_IMPLEMENTATION.md](ZERO_COST_INFRASTRUCTURE_IMPLEMENTATION.md#api). Alle `/api/infra/*` kræver login
+og ser kun brugerens egne data. `/api/phone-bridge/*` kræver telefonens egen nøgle (`Authorization: Bearer jph_…`).
+
+| Metode | Sti | Formål |
+|---|---|---|
+| GET | `/api/infra/status` · `/health` · `/zero-cost` · `/kinds` | Global oversigt, sundhed, 0 kr.-tabel, opgavetyper |
+| GET/POST | `/api/infra/tasks` · `/tasks/{id}` · `/tasks/{id}/{cancel\|pause\|resume\|retry}` · `/tasks/{id}/file` | Opgaver |
+| POST | `/api/infra/computer/{read\|screenshot\|extract\|workflow}` | Computer-motoren |
+| GET/POST/PATCH/DELETE | `/api/infra/phones` · `/phones/ios` · `/phones/android/pair` · `/phones/{id}` · `/phones/{id}/android/{op}` | Telefoner |
+| POST/GET | `/api/phone-bridge/ask` · `/share` · `/inbox` · `/workflow` · `/approvals/{id}/{approve\|reject}` | iPhone-genvejen |
+| GET/POST/PATCH/DELETE | `/api/infra/google/properties[/{id}[/sync\|/report\|/recommendations]]` · `/google/discover` | Google |
+| GET/POST/PUT/PATCH/DELETE | `/api/infra/social/platforms` · `/accounts` · `/trust` · `/posts[/{id}[/approve\|/request-approval]]` · `/generate` | Sociale medier |
+| GET/POST | `/api/infra/media/projects[/{id}/render\|/export\|/file]` · `/media/public` (signeret link) | Medier |
+| POST | `/api/infra/drain` (ejer) | Kør køen nu |

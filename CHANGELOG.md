@@ -1,5 +1,17 @@
 # Changelog
 
+## Infrastruktur: 0 kr.-drift med Mac'en som server (gren feature/zero-cost-infrastructure-upgrade)
+
+- **Fælles opgavekø** for alt, der ikke er en AI-agent: overlever genstart og nedbrud (checkpoints i Postgres), ingen dobbeltkørsel (idempotensnøgler), nye forsøg med stigende ventetid, og ærlig "uvist"-status, hvis noget måske allerede er sket.
+- **0 kr.-tilstand** (`ZERO_COST_MODE=true`, standard): betalt AI, E2B og betalte forbindelser (OpenArt, Phone Harness, Bland) er blokeret. Intet slettes.
+- **Computer:** browser på din egen server i stedet for E2B – læs, udtræk, skærmbilleder, forløb med godkendelse før alt, der sender, køber eller udgiver.
+- **Telefoner:** iPhone via Genveje ("Hey Siri, Spørg Jarvis", Del-arket, notifikationer) og Android via ADB på Mac'en (status, skærmbillede, apps, tryk – med tilladelser pr. telefon). Fjern adgang virker med det samme.
+- **Google:** Search Console og Analytics med rigtige tal, faldende søgninger, sider med lav klikrate, ugerapport og opfølgning på anbefalinger.
+- **Sociale medier:** udkast, kalender, godkendelse og udgivelse til Facebook, Instagram, LinkedIn, YouTube, TikTok, Pinterest og Google Business Profile via deres officielle API'er – med deres begrænsninger vist ærligt.
+- **Medier:** videoer med titelkort, billeder i bevægelse, dansk speak (Piper), undertekster og overgange – lokalt med FFmpeg, tilpasset Mac'ens hukommelse.
+- **Mac-server:** worker i docker-compose, healthchecks, logrotation, ressourcegrænser, launchd-autostart og scripts til start/stop/status/backup/gendannelse.
+- **Ny side Infrastruktur** i appen med alle seks motorer.
+
 ## Universal Device Manager 2.0: alle dine netværk, ét register (app v245, broen 1.4.0)
 
 - **Enheder er nu et rigtigt register i skyen.** Hver enhed huskes på tværs af søgninger med en fast identitet (ikke IP-adressen), så en ny IP ikke giver en dublet. Du ser, hvornår den sidst var online, hvad den er (med en sikkerhed i %), og præcis hvad Jarvis kan gøre med den.

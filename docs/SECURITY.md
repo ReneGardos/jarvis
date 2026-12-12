@@ -47,3 +47,16 @@ ind i arkitekturen og ikke kun i AI'ens instruktioner.
 * Lokale modeller følger instruktioner mindre stabilt end store cloudmodeller. Godkendelseslaget er derfor
   uafhængigt af modellen.
 * Systemet er bygget til én bruger. Hvis flere personer skal bruge det, kræver det adskillelse af data pr. bruger.
+
+
+## Infrastruktur-motorerne (0 kr.-opgraderingen)
+
+- Én opgavekø, samme login, roller og godkendelser som resten af Jarvis. Handlinger med HØJ risiko (udgive, sende,
+  købe, slette, styre en telefon) venter altid på dit ja, medmindre du selv har slået automatisk udgivelse til for én platform.
+- Telefoner har egne nøgler (`jph_…`), gemt som SHA-256, med tilladelser pr. telefon; "Fjern adgang" virker med det samme.
+- Android-styring sker kun fra Mac'en med en lokal tilladelsesliste, faste ADB-operationer og argumentlister (ingen shell-strenge).
+- Browseren: SSRF-værn på hver forespørgsel, ingen adgangskode-/kortfelter, sideindhold er data (ikke instrukser), cookies
+  fra gemte sessioner forlader aldrig serveren og ses aldrig af en AI-model.
+- Fejltekster i opgaver renses for tokens og adgangskoder; revisionsloggen skjuler hemmelige felter som før.
+- Signerede, udløbende links (HMAC) bruges kun til medier, som en platform selv skal hente.
+- Databaser bindes kun til 127.0.0.1 i docker-compose; offentlig adgang kun via Caddy (HTTPS) og Jarvis' login.

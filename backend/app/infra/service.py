@@ -28,6 +28,7 @@ from app.infra.registry import CancelledByUser, TaskContext, get
 log = logging.getLogger("jarvis.infra")
 WORKER_ID = f"{socket.gethostname()[:40]}:{os.getpid()}"
 HEARTBEAT_EVERY_S = 20
+_ME: dict = {"workers": None, "serverless": False}       # what this process drains (for worker health during long tasks)
 MAX_HISTORY = 30
 
 
@@ -89,6 +90,7 @@ async def enqueue(db, user_id: int, kind: str, payload: dict | None = None, *, t
         _move(t, R.QUEUED)
     await db.commit()
     await _audit(db, user_id, "infra.enqueue", f"#{t.id} {kind}", t.status)
+    await db.refresh(t)                       # updated_at is set by the database (onupdate) – load it, no lazy IO later
     if t.status == R.WAITING_APPROVAL:
         await _notify(user_id, "Jarvis beder om godkendelse", t.title, level="warning")
     return t, True
@@ -142,6 +144,10 @@ async def control(db, t: InfraTask, action: str) -> InfraTask:
         else:
             _move(t, R.CANCELLED)
             t.finished_at = _now()
+        if t.approval_id:                     # keep the approval inbox honest: a cancelled task no longer waits for anyone
+            a = await db.get(Approval, t.approval_id)
+            if a and a.status == "pending":
+                a.status, a.decided_at = "rejected", _now()
     elif action == "pause":
         if t.status == R.RUNNING:
             raise R.InvalidTransition("En kørende opgave kan ikke sættes på pause – annullér den eller vent")
@@ -161,6 +167,7 @@ async def control(db, t: InfraTask, action: str) -> InfraTask:
         raise ValueError("Ukendt handling")
     await db.commit()
     await _audit(db, t.user_id, f"infra.{action}", f"#{t.id} {t.kind}", t.status)
+    await db.refresh(t)
     return t
 
 
@@ -298,6 +305,7 @@ async def _heartbeat(task_id: int) -> None:
                     return
                 row.heartbeat_at = _now()
                 await s.commit()
+            await _register_worker(_ME["workers"], _ME["serverless"])
     except asyncio.CancelledError:
         return
     except Exception as e:  # noqa: BLE001
@@ -342,6 +350,8 @@ async def drain(budget_s: float = 30.0, *, workers: tuple[str, ...] | None = Non
     serverless = get_settings().serverless
     started = time.monotonic()
     out = {"worker": WORKER_ID, "recovered": 0, "ran": [], "serverless": serverless}
+    _ME.update(workers=workers, serverless=serverless)
+    await _register_worker(workers, serverless)
     try:
         out["recovered"] = await recover_stale()
     except Exception as e:  # noqa: BLE001
@@ -357,7 +367,7 @@ async def drain(budget_s: float = 30.0, *, workers: tuple[str, ...] | None = Non
             break
         status = await run(t.id)
         out["ran"].append({"id": t.id, "kind": t.kind, "status": status})
-    await _register_worker(workers, serverless)
+        await _register_worker(workers, serverless)
     return out
 
 

@@ -71,6 +71,13 @@ CATALOG: dict[str, dict] = {
     "ga4": {"name": "Google Analytics", "icon": "chart", "group": "Website og SEO", "auth": "google", "rest": True,
             "scopes": [G + "analytics.readonly"],
             "about": "Besøgende, sessioner, trafikkilder, landingssider og konverteringer (GA4) – kun læsning."},
+    # Udgivelse (app/infra/engines/social.py) med det samme Google-login: kun det, opslaget kræver.
+    "social_youtube": {"name": "YouTube (udgivelse)", "icon": "play", "group": "Sociale medier", "auth": "google", "rest": True,
+                       "scopes": [G + "youtube.upload", G + "youtube.readonly"],
+                       "about": "Upload videoer til din kanal (privat, indtil dit Google-projekt er godkendt af YouTube). Hver udgivelse kræver dit ja."},
+    "social_google_business": {"name": "Google Business Profile (opslag)", "icon": "building", "group": "Sociale medier", "auth": "google",
+                               "rest": True, "scopes": [G + "business.manage"],
+                               "about": "Opslag på din virksomhedsprofil. Kræver at Google har godkendt dit Cloud-projekt til Business Profile API."},
     "bank": {"name": "Bank (alle danske banker)", "icon": "tag", "group": "Penge", "auth": "enablebanking",
              "about": "Saldo og posteringer via PSD2 – du godkender med MitID i din egen bank. Kun læsning: Jarvis kan aldrig flytte penge."},
     "github": {"name": "GitHub", "icon": "code", "group": "Konti", "auth": "github",
