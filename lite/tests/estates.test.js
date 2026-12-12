@@ -127,3 +127,30 @@ test("chatten: husleje betalt, ny værdi, årsregnskab og salg", async () => {
   const s = await runControl({ tool: "estate_sale", ejendom: "vestergade" }, { isConnected: () => false });
   assert.match(s.text, /Sælger du Vestergade 12 for 2\.600\.000 kr/);
 });
+
+import { completeness } from "../estates.js";
+test("restance: kun fra første registrerede måned – ellers ingen falsk gæld", () => {
+  let e = addItem(normalizeEstate({ navn: "X", type: "udlejning" }), "indtaegt", { navn: "Leje", beloeb: 7800, frekvens: "md", fra: "2025-02-01" });
+  const id = e.indtaegter[0].id;
+  let st = rentStatus(e.indtaegter[0], T);
+  assert.equal(st.restance, 0); assert.equal(st.registreret, false);
+  assert.ok(st.maaneder.every((m) => m.status !== "mangler"));
+  e = setPayment(e, id, "2026-10"); st = rentStatus(e.indtaegter[0], T);
+  assert.deepEqual(st.ubetalt, ["2026-11", "2026-12"]); assert.equal(st.restance, 15600);
+  assert.equal(st.maaneder.find((m) => m.maaned === "2026-09").status, "ukendt");
+});
+
+test("oversigt: vægtede advarsler, oplysningsgrad, måned og egne boliger vs udlejning", () => {
+  const r = estateSummary(base(), T);
+  assert.equal(r.warn[0].niveau, "hoej"); assert.ok(r.warn.every((w) => w.tab));
+  assert.equal(r.rente_snit, 4);
+  assert.deepEqual(r.maaned, { drift: Math.round(28400 / 12), renter: 4000, afdrag: 2500, leje: 9500 });
+  assert.equal(r.egen, false);
+  const own = normalizeEstate({ navn: "Hjem", type: "bolig" });
+  const c = completeness(own, T); assert.ok(c.pct < 50); assert.ok(c.mangler.some((m) => m.tab === "udgifter"));
+  assert.equal(completeness(base(), T).pct, 100);
+  const P = portfolio([base(), addItem(own, "laan", { restgaeld: 1000000, rente_pct: 3, ydelse: 5000 })], T);
+  assert.equal(P.udlejning.antal, 1); assert.equal(P.egne.antal, 1);
+  assert.equal(P.udlejning.cashflowMd, Math.round(7600 / 12)); assert.equal(P.egne.udgiftMd, 5000);
+  assert.equal(P.renterAar, 48000 + 30000); assert.ok(P.warn.length >= 1);
+});
