@@ -221,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v235. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v236. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Automatiske handlinger hænger ikke (12/12, v229)
 
@@ -281,3 +281,9 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 - `lite/dxf-import.js` (+ `tests/dxfimport.test.js`, `tests/dxf_ui.py`): `parseDXF`, `mergeRuns`, `pairWalls`, `dxfToModel`. `cad-ui.js` `importDrawing()` sender DXF hertil, PDF til `drawing-import.js` (`classifyPage` + `readPlan`), fotos til `photoToCad`.
 - `backend/app/services/conditions.py` + `config.when` på rutiner; `system.py` `_clean_config` renser, `_auto` giver `when_text`; `automation.run_automation` springer over, når webhook-data ikke opfylder. App: `lite/when.js`, editor i `routines-ui.js`.
 - Nye dokumenter: `JARVIS_TASK_ENGINE.md`, `JARVIS_SECURITY.md`, `JARVIS_MEMORY.md`, `JARVIS_DEPLOYMENT.md`, `JARVIS_UNIVERSAL_DEVICE_MANAGER.md`, `JARVIS_TESTING.md`.
+
+## Chat på serveren (12/12, v236)
+
+- Backend: `ChatTurn` (`chat_turns`, migration `0016`), `routes/turns.py` (`POST /api/chat/turns`, `PATCH /{rid}`, `GET /open`, `GET /{rid}`).
+- App: `chat-turns.js` (`createTurn`, `applyServerTurns`); `app.js` `sendMessage` starter turnen før modelkaldet, `checkpoint` melder fremskridt, `finishBot` melder slut; ved opstart hentes `/open`.
+- Detaljer i `JARVIS_CHAT_RELIABILITY.md`.

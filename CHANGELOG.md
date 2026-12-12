@@ -1,5 +1,11 @@
 # Changelog
 
+## Chat på serveren (app v236) – 12. december 2026
+
+- Hver chatbesked får et id og gemmes på serveren, før AI'en svarer; svaret meldes undervejs og når det er færdigt. Sendes samme besked to gange (dobbelttryk, dårligt net), bliver det kun én på serveren.
+- Blev et svar afbrudt på én enhed (appen lukket), dukker det op på den næste enhed, du åbner Jarvis på, med **Fortsæt**.
+- Det gør ikke chatten langsommere: alt sker i baggrunden, og er serveren nede, virker chatten som før.
+
 ## Resten af master-prompten, runde 1 (app v235) – 12. december 2026
 
 - **Tegning → Importér tegning** tager nu også **DXF** fra andre CAD-programmer (AutoCAD, BricsCAD, LibreCAD …) og **PDF**. DXF læses præcist uden AI: vægge som parallelle streger (tykkelse aflæses), huller i væggene bliver døre og vinduer (efter dør-/vindueslag, ellers vindue i ydervæg og dør i indervæg), rumnavne kommer med, og meter/cm/mm genkendes. PDF læses via billed-AI (første side, der ligner en plantegning).

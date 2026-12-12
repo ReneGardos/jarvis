@@ -9,7 +9,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 |---|---|---|---|
 | 1 | Bevar projektet, stabil kerne | ✅ | Backup-gren, alle tests grønne. De gamle PR'er #25, #26 og #34 er lukket (12/12) |
 | 2 | Flere brugere og sikkerhed | ✅ / 🟡 | Assistent-identitet samlet under Din assistent (lavet). Global rate limiting er lavet og slår til, når en gratis Upstash-store sættes på `jarvis-ai` |
-| 3 | Chat-pålidelighed | 🟡 | Rettet: lofter, afbrudte svar, hæng. Mangler: besked gemt på serveren med request-id, genoptagelse af halve svar |
+| 3 | Chat-pålidelighed | ✅ / 🟡 | Rettet: lofter, afbrudte svar, hæng. Server først (12/12): request-id, besked gemt på serveren før modelkald, idempotens, mellemtilstand, genoptagelse fra en anden enhed. Mangler: at serveren selv skriver et svar færdigt, når appen lukkes |
 | 4 | Én AI-motor, automatisk skift | ✅ / 🟡 | Gateway, firewall og modelcenter. Agenterne bruger samme regler (Groq → Gemini → Mistral) med Gemini-nøgle på serveren (12/12). Modelcentret viser agenternes nøglestatus og forbrug pr. udbyder. Mangler: nøglerne ligger stadig to steder (chat og server) |
 | 5 | Jarvis-kernen (plan → delegér → kontrol) | ✅ / 🟡 | Chatten fordeler selv flertrinsopgaver; planer kører på serveren og overlever, at appen lukkes; blandede planer: trin i appens egne data (kunder, fakturaer …) udføres af appen. App-trin, der ændrer/sletter, spørger om dit ja på plankortet |
 | 6 | Agenter | ✅ / 🟡 | 23 definitioner, delegering, QA, løkkeværn, de 24 roller kortlagt (`JARVIS_AGENT_ARCHITECTURE.md`), gennemgang mellem agenter i planer. Tegninger laves af Byggeteknik-agenten på serveren (også med appen lukket); billeder som app-trin |
@@ -35,7 +35,7 @@ Forklaring: ✅ findes og er testet · 🟡 findes delvist · ⬜ mangler · �
 ## Næste trin, i rækkefølge
 
 1. ~~Udgiv gatewayen og læg en gratis Gemini-nøgle ind~~ – lavet (gateway udgivet 11/12, Gemini på serveren 12/12). Mistral er valgfri.
-2. **Chat på serveren:** request-id, besked gemt før modelkald, idempotens, genoptagelse. Flytter chatten bag samme opgave-motor som agenterne.
+2. ~~Chat på serveren~~ – lavet 12/12 (`chat_turns`, `lite/chat-turns.js`). Næste skridt her: serveren skriver selv svaret færdigt.
 3. ~~Agenterne med samme regler som chatten~~ – lavet (skift ved loft/fejl, Gemini og Mistral som gratis reserve). Nøglerne ligger stadig to steder.
 4. ~~Live agent-overblik med opgavegraf~~ – lavet (siden Live; forespørgsler med version i stedet for SSE, fordi serveren kører på Vercel).
 5. ~~Rollekort~~ – lavet: `JARVIS_AGENT_ARCHITECTURE.md`.
