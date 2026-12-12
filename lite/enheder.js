@@ -2,7 +2,9 @@
 // Selve søgningen og styringen sker på hjemmebasen (en computer, der står derhjemme – se mac/jarvis_mac/net.py);
 // appen når den gennem Jarvis-serveren, så det virker også, når telefonen ikke er på hjemmets wifi.
 
-export const KIND_ICON = { tv: "image", speaker: "volume", appliance: "box", hub: "home", printer: "file", light: "bulb", computer: "cpu", smart: "bolt", other: "grid" };
+export const KIND_ICON = { tv: "image", speaker: "volume", appliance: "box", hub: "home", printer: "file", light: "bulb", computer: "cpu", smart: "bolt", other: "grid",
+  phone: "chat", tablet: "book", camera: "eye", router: "globe", nas: "layers", console: "play", plug: "bolt", thermostat: "weather", sensor: "spark",
+  lock: "lock", alarm: "shield", cover: "home" };
 
 /** Knapper på en enhed, ud fra hvad hjemmebasen siger den kan. */
 export function buttonsFor(dev) {
@@ -107,4 +109,109 @@ export function groupDevices(list = []) {
 export function devicesCtx(list = []) {
   const usable = list.filter(isUsable).slice(0, 14);
   return usable.length ? `Enheder derhjemme: ${usable.map((d) => `${d.name} (${d.kind_label || d.kind})`).join(", ")}` : "";
+}
+
+// ====================================================================== Universal Device Manager 2.0 (registret i skyen)
+export const CAT_ORDER = ["tv", "speaker", "light", "plug", "thermostat", "cover", "appliance", "camera", "sensor", "lock", "alarm", "hub", "smart",
+  "printer", "computer", "nas", "router", "console", "phone", "tablet", "other"];
+export const CAT_TITLE = { tv: "TV og streaming", speaker: "Radio og højttalere", light: "Lys", plug: "Kontakter og stik", thermostat: "Varme",
+  cover: "Porte og gardiner", appliance: "Hvidevarer", camera: "Kameraer", sensor: "Sensorer", lock: "Låse", alarm: "Alarmer", hub: "Smarthjem",
+  smart: "Smarte enheder", printer: "Printere", computer: "Computere", nas: "Lager (NAS)", router: "Netværk", console: "Spillekonsoller",
+  phone: "Telefoner", tablet: "Tablets", other: "Ukendte enheder" };
+export const LEVEL = { 1: "Søgning", 2: "Læse", 3: "Styre", 4: "Følsom", 5: "Kritisk" };
+
+/** Søg og filtrér i registret. Ren funktion. */
+export function filterDevices(list = [], { q = "", category = "", status = "", bridge = "" } = {}) {
+  const ql = String(q).trim().toLowerCase();
+  return list.filter((d) => (!category || d.category === category) && (!bridge || String(d.bridge_id) === String(bridge))
+    && (!status || (status === "online" ? d.online : status === "offline" ? !d.online : status === "styrbar" ? d.controllable : status === "ukendt" ? d.category === "other" : true))
+    && (!ql || [d.name, d.discovered_name, d.ip, d.hostname, d.manufacturer, d.model, d.category_label, d.mac, d.bridge].join(" ").toLowerCase().includes(ql)));
+}
+
+/** Gruppér registret efter kategori i fast rækkefølge. */
+export function groupByCategory(list = []) {
+  return CAT_ORDER.map((k) => ({ kind: k, title: CAT_TITLE[k], items: list.filter((d) => (CAT_ORDER.includes(d.category) ? d.category : "other") === k) }))
+    .filter((g) => g.items.length);
+}
+
+/** Netværkskort: hver bro i midten af sin egen "ø", enhederne i en ring om den (kun den relation vi faktisk kender). */
+export function mapLayout(bridges = [], devices = [], { w = 720, h = 420 } = {}) {
+  const n = Math.max(1, bridges.length), nodes = [], links = [];
+  bridges.forEach((b, i) => {
+    const cx = Math.round((w / n) * (i + 0.5)), cy = Math.round(h / 2);
+    nodes.push({ id: `b${b.id}`, kind: "bridge", x: cx, y: cy, label: b.name, online: !!b.online });
+    const mine = devices.filter((d) => d.bridge_id === b.id).sort((x, y) => CAT_ORDER.indexOf(x.category) - CAT_ORDER.indexOf(y.category));
+    const per = 14, rings = Math.ceil(mine.length / per) || 1;
+    const maxR = Math.min(w / n / 2 - 24, h / 2 - 24);
+    mine.forEach((d, j) => {
+      const ring = Math.floor(j / per), inRing = Math.min(per, mine.length - ring * per);
+      const r = Math.max(48, maxR * ((ring + 1) / rings)), a = (2 * Math.PI * (j % per)) / inRing - Math.PI / 2 + ring * 0.3;
+      const x = Math.round(cx + r * Math.cos(a)), y = Math.round(cy + r * Math.sin(a));
+      nodes.push({ id: `d${d.id}`, kind: d.category, x, y, label: d.name, online: !!d.online, device: d.id });
+      links.push({ from: `b${b.id}`, to: `d${d.id}`, online: !!d.online && !!b.online });
+    });
+  });
+  return { nodes, links, w, h };
+}
+
+/** Find enheden, brugeren mener ("stue-tv", "tv'et", "radioen", id). Returnerer {device} eller {error}. */
+export function resolveDevice(list = [], want = "") {
+  const w = String(want || "").trim().toLowerCase();
+  if (!list.length) return { error: "Jeg kender ingen enheder endnu – bed mig finde enhederne først" };
+  if (!w) return { error: "Hvilken enhed? " + list.slice(0, 10).map((d) => d.name).join(", ") };
+  let hits = list.filter((d) => String(d.id) === w || d.name.toLowerCase() === w || (d.ip && d.ip === w));
+  if (!hits.length) hits = list.filter((d) => d.name.toLowerCase().includes(w) || w.includes(d.name.toLowerCase()));
+  if (!hits.length) {
+    const KIND = { tv: "tv", "tv'et": "tv", fjernsyn: "tv", fjernsynet: "tv", radio: "speaker", radioen: "speaker", højttaler: "speaker",
+      højttaleren: "speaker", højttalerne: "speaker", lys: "light", lyset: "light", lampe: "light", lampen: "light", printer: "printer",
+      printeren: "printer", kamera: "camera", kameraet: "camera", termostat: "thermostat", ovn: "appliance", ovnen: "appliance" };
+    const words = w.split(/[\s\-_]+/).filter((x) => x.length > 1);
+    hits = list.filter((d) => words.some((x) => `${d.name} ${d.manufacturer || ""} ${d.model || ""}`.toLowerCase().includes(x)));
+    if (!hits.length) { const kinds = new Set(words.map((x) => KIND[x]).filter(Boolean)); hits = list.filter((d) => kinds.has(d.category)); }
+  }
+  if (hits.length > 1) { const on = hits.filter((d) => d.controllable && d.online); if (on.length === 1) hits = on; }
+  if (hits.length === 1) return { device: hits[0] };
+  if (!hits.length) return { error: `Jeg kender ingen enhed, der hedder “${want}”. Jeg kender: ${list.slice(0, 10).map((d) => d.name).join(", ")}` };
+  return { error: `Flere enheder passer: ${hits.slice(0, 8).map((d) => d.name).join(", ")}. Hvilken?` };
+}
+
+/** Chat-kommando (chatCommand) → kommando til skyens API. */
+export function toServerCommand(c) {
+  if (!c || c.error) return null;
+  if (c.action === "net_mirror") return { command: "mirror" };
+  if (c.action === "net_play") return { command: "play_url", ...(c.args.url ? { url: c.args.url } : {}), ...(c.args.radio ? { radio: c.args.radio } : {}) };
+  return { command: c.args.command, ...(c.args.value !== undefined ? { value: c.args.value } : {}) };
+}
+
+/** Skyens svar på en kommando → ærlig tekst. Siger aldrig "udført" uden broens bekræftelse. */
+export function commandOutcome(r = {}, name = "") {
+  const n = r.device_name || name || "Enheden";
+  if (r.request_status === "awaiting_approval" || (r.status === "awaiting" && r.approval === "pending"))
+    return { ok: false, pending: true, text: `${n}: det er en følsom handling, så den venter på din godkendelse under Enheder → Godkendelser. Intet er gjort endnu.` };
+  if (r.status === "done") {
+    const res = r.result || {};
+    return { ok: true, text: resultText(r.action, { ...(r.args || {}), device: n }, { ...res, device: n }) };
+  }
+  if (r.status === "failed") return { ok: false, text: `${n}: ${friendlyError(r.error)}` };
+  if (r.status === "expired") return { ok: false, text: `${n}: broen hentede ikke kommandoen i tide. Er computeren derhjemme tændt?` };
+  if (r.status === "cancelled") return { ok: false, text: `${n}: kommandoen blev annulleret` };
+  return { ok: false, pending: true, text: `${n}: kommandoen er sendt, men broen har ikke bekræftet den endnu. Se resultatet under Enheder.` };
+}
+
+/** Kort tekst om registret til chatten (filter: online/offline/styrbare/printer …). */
+export function registryText(list = [], filter = "") {
+  const f = String(filter || "").toLowerCase();
+  const items = f === "offline" ? list.filter((d) => !d.online) : f === "online" ? list.filter((d) => d.online)
+    : /styr/.test(f) ? list.filter((d) => d.controllable) : CAT_ORDER.includes(f) ? list.filter((d) => d.category === f) : list;
+  if (!items.length) return f ? `Ingen enheder passer (${f}).` : "Registret er tomt – bed mig finde enhederne først.";
+  const nets = [...new Set(items.map((d) => d.bridge).filter(Boolean))];
+  return `${items.length} enheder${f ? ` (${f})` : ""}${nets.length > 1 ? ` på ${nets.length} netværk` : ""}:\n` + items.slice(0, 30).map((d) =>
+    `• ${d.name} – ${d.category_label}${d.manufacturer ? ` (${d.manufacturer}${d.model ? " " + d.model : ""})` : ""}${d.online ? "" : " · offline"}`
+    + `${nets.length > 1 ? ` · ${d.bridge}` : ""}${d.controllable ? "" : " · kan kun ses"}`).join("\n") + (items.length > 30 ? `\n… og ${items.length - 30} mere` : "");
+}
+
+/** Engangsnøgle, så samme kommando aldrig sendes to gange (dobbelttryk, genforbindelse). */
+export function idemKey(prefix = "app") {
+  const r = (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9-]/g, "");
+  return `${prefix}-${r}`.slice(0, 64);
 }

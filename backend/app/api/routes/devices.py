@@ -64,7 +64,7 @@ async def revoke(did: int, db: AsyncSession = Depends(get_db)):
     if not d:
         raise HTTPException(404, "Computeren findes ikke")
     d.status, d.token_hash = "revoked", ""
-    await db.execute(update(DeviceAction).where(DeviceAction.device_id == did, DeviceAction.status == "queued")
+    await db.execute(update(DeviceAction).where(DeviceAction.device_id == did, DeviceAction.status.in_(("queued", "awaiting")))
                      .values(status="cancelled", error="Computeren blev fjernet"))
     await db.commit()
     return {"ok": True}
@@ -212,6 +212,10 @@ async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(d
         a.status = "done" if body.ok else "failed"
         a.result, a.error = dv.trim_result(body.result), body.error
         a.finished_at = datetime.now(timezone.utc)
+        if a.action == "net_scan" and body.ok and isinstance(body.result.get("devices"), list):
+            from app.services import network as nw          # en søgning fra appen opdaterer også enhedsregistret
+            b = await s.get(Device, d.id)
+            await nw.sync_registry(s, b, body.result["devices"], full=True, network=body.result.get("network"))
         old = datetime.now(timezone.utc) - timedelta(days=dv.KEEP_DAYS)
         await s.execute(delete(DeviceAction).where(DeviceAction.device_id == d.id, DeviceAction.created_at < old))
         await s.commit()

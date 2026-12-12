@@ -46,7 +46,7 @@ import { installEmailInputs, openComposer } from "./email-ui.js";
 import { emailsInText } from "./email-kit.js";
 import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
-import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices } from "./account.js";
+import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices, network as srvNetwork } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
 import { api as serverApi, cachedUser, isConnected, isAdmin as isAdminAcc } from "./account.js";
@@ -1379,7 +1379,7 @@ const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser 
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
 const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
   places: (branche, omraade) => import("./osm.js").then((O) => O.findPlaces(branche, omraade)),   // Jarvis' egen firmasøger (åbne kortdata)
-  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, approvals: { list: () => srvApi("/api/approvals") },
+  api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, network: srvNetwork, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
     get: (path) => srvApi(path),
@@ -2159,6 +2159,7 @@ document.addEventListener("click", (e) => {
     import("./trader.js").then((T) => T.autoCheckAlerts({ get: (path) => srvApi(path) })).then((hits) => { if (hits?.length) toast(`Kursalarm: ${hits.map((h) => `${h.navn} er ${h.retning} ${h.graense}`).join(" · ")}`); }).catch(() => {}); }, 6000);
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
+  try { if (lsGet("jarvis_updated")) { lsDel("jarvis_updated"); setTimeout(() => toast("Jarvis er opdateret til nyeste version – se \"Nyt i Jarvis\" på forsiden"), 1200); } } catch {}
   try {
     if ("serviceWorker" in navigator && !PREVIEW) {
       const hadController = !!navigator.serviceWorker.controller;
@@ -2166,14 +2167,17 @@ document.addEventListener("click", (e) => {
         try { reg.update()?.catch?.(() => {}); } catch {}
         // Tjek for ny version hver gang appen kommer frem igen (en installeret app på telefonen genstarter sjældent)
         let lastCheck = Date.now();
-        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); try { reg.update()?.catch?.(() => {}); } catch {} } });
+        const check = () => { lastCheck = Date.now(); try { reg.update()?.catch?.(() => {}); } catch {} };
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 60000) check(); });
+        // Også mens appen står åben: nyt bliver live uden at man skal lukke den (hvert 10. minut, kun når den er synlig)
+        setInterval(() => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 9 * 60000) check(); }, 60000);
       }).catch(() => {});
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
         reloaded = true;
         // Genindlæs ikke midt i et svar eller en husanalyse – vent til Jarvis er færdig
-        const go2 = () => (liveBot || caseRuns.size ? setTimeout(go2, 1500) : location.reload()); go2();
+        const go2 = () => (liveBot || caseRuns.size ? setTimeout(go2, 1500) : (lsSet("jarvis_updated", "1"), location.reload())); go2();
       });
     }
   } catch {}

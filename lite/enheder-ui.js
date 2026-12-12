@@ -1,154 +1,316 @@
-// Enheder: find alt på hjemmenetværket og styr det – TV, radio, højttalere, streamingbokse. Virker også, når du er ude.
+// Enheder (Universal Device Manager): alle netværk, alle enheder – overblik, kort, inventar, detaljer, broer og godkendelser.
+// Alt går gennem skyens register (/api/network); broerne derhjemme gør selve arbejdet. Ingen knap uden rigtig funktion bag.
 import { $, $$, esc, save, state, toast } from "./core.js";
-import { ApiError, devices, isConnected } from "./account.js";
+import { ApiError, devices, isConnected, network } from "./account.js";
 import { ic } from "./icons.js";
 import { pairCommand } from "./computer-ui.js";
-import { buttonsFor, canPlay, friendlyError, groupDevices, hubCommand, isUsable, KIND_ICON, pickHub, playArgs, resultText } from "./enheder.js";
+import { CAT_ORDER, CAT_TITLE, KIND_ICON, LEVEL, commandOutcome, filterDevices, friendlyError, groupByCategory, hubCommand, idemKey, mapLayout } from "./enheder.js";
 
-let host, nav, hub = null, busy = false, pairTimer = null;
+const TABS = [["overblik", "Overblik"], ["kort", "Kort"], ["enheder", "Enheder"], ["broer", "Broer"], ["godkend", "Godkendelser"]];
+const KEYS = ["up", "down", "left", "right", "ok", "back", "home", "menu", "exit", "channel_up", "channel_down", "source", "info"];
+let host, tab = "overblik", busy = false, pairTimer = null, detail = null, lastScan = "";
+let data = { overview: null, bridges: [], devices: [], approvals: [] };
+let filt = { q: "", category: "", status: "", bridge: "" };
 
-const known = () => state.settings.homeDevices || [];
+const errText = (e) => friendlyError(e instanceof ApiError ? e.message : e?.message || String(e));
+const ago = (iso) => {
+  if (!iso) return "aldrig";
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  return s < 60 ? "lige nu" : s < 3600 ? `for ${Math.round(s / 60)} min. siden` : s < 86400 ? `for ${Math.round(s / 3600)} t. siden` : `for ${Math.round(s / 86400)} d. siden`;
+};
 
 export function renderEnheder(mount, { go }) {
-  host = mount; nav = go;
-  host.innerHTML = `<h2>Enheder</h2>
-    <p class="muted">Jarvis finder selv TV, radio, højttalere og andre enheder på dit hjemmenetværk og styrer dem – herfra, i chatten eller med stemmen. Det virker også, når du ikke er hjemme.</p>
-    <div id="enhBody"></div>`;
+  host = mount; detail = null;
+  host.innerHTML = `<div class="udm"><div class="udm-head"><h2>Enheder</h2>
+      <p class="muted">Alt på dine netværk – hjemme, kontor, sommerhus. Jarvis finder enhederne via en bro derhjemme og styrer dem, også når du er ude. Du ser præcis, hvad hver enhed kan.</p></div>
+    <nav class="udm-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" type="button" data-tab-udm="${k}" aria-selected="${k === tab}">${l}<span class="udm-count" data-count="${k}"></span></button>`).join("")}</nav>
+    <div id="udmBody" aria-live="polite"></div></div>`;
   if (!isConnected()) {
-    $("#enhBody").innerHTML = `<div class="card"><p>Enheder styres gennem din Jarvis-konto.</p><button class="btn sm" id="enhAcc" type="button">Log ind</button></div>`;
-    $("#enhAcc").onclick = () => go("account");
+    $("#udmBody").innerHTML = `<div class="card"><p>Enheder styres gennem din Jarvis-konto.</p><button class="btn sm" id="udmAcc" type="button">Log ind</button></div>`;
+    $("#udmAcc").onclick = () => go("account");
     return;
   }
+  $$("[data-tab-udm]", host).forEach((b) => (b.onclick = () => { tab = b.dataset.tabUdm; detail = null; draw(); }));
   load();
 }
 
-async function load() {
-  const body = $("#enhBody");
+async function load(quiet = false) {
+  const body = $("#udmBody");
   if (!body) return;
-  body.innerHTML = `<div class="muted">Henter…</div>`;
-  let list;
-  try { list = await devices.list(); }
-  catch (e) { body.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
-  hub = pickHub(list);
-  body.innerHTML = `${hub ? hubCard() : ""}${hub ? `<div id="enhMsg"></div><div id="enhList"></div>` : ""}${addHub(!hub)}`;
-  $("#enhPair")?.addEventListener("click", pair);
-  if (hub) {
-    $("#enhScan").onclick = () => scan();
-    draw();
-    if (hub.online && !known().length) scan();
+  if (!quiet) body.innerHTML = `<div class="muted">Henter…</div>`;
+  try {
+    const [overview, bridges, devs, approvals] = await Promise.all([network.overview(), network.bridges(), network.devices({ hidden: true }), network.approvals()]);
+    data = { overview, bridges, devices: devs, approvals };
+    state.settings.homeDevices = devs.filter((d) => !d.hidden).slice(0, 80).map((d) => ({ id: d.id, name: d.name, kind: d.category, kind_label: d.category_label, can: d.capabilities }));
+    save("settings");
+  } catch (e) {
+    body.innerHTML = /404|Not Found/i.test(String(e.message))
+      ? `<div class="warnbox">Serveren kender ikke enhedsregistret endnu. Prøv igen om et par minutter (den er ved at blive opdateret).</div>`
+      : `<div class="warnbox">${esc(errText(e))}</div>`;
+    return;
   }
+  if (!data.bridges.length && tab !== "broer") tab = "broer";
+  draw();
 }
 
-function hubCard() {
-  return `<section class="card">
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div><b>Hjemmebase: ${esc(hub.name)}</b><br><small class="muted">Computeren derhjemme, der taler med dine enheder</small></div>
-      <span class="badge ${hub.online ? "ok" : "warn"}">${hub.online ? "online" : "offline"}</span></div>
-    ${hub.online ? "" : `<p class="muted">Hjemmebasen svarer ikke. Den skal være tændt og på nettet, før Jarvis kan nå dine enheder.</p>`}
-    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button class="btn sm" id="enhScan" type="button" ${hub.online ? "" : "disabled"}>${ic("search", 15)} Find enheder</button></div>
-  </section>`;
-}
-
-function addHub(open) {
-  return `<details class="card" ${open ? "open" : ""}><summary><b>${open ? "Kom i gang: tilføj en hjemmebase" : "Tilføj hjemmebase"}</b></summary>
-    <p class="muted">Telefonen kan ikke selv se, hvad der er på dit netværk. Derfor skal én computer derhjemme være hjemmebase: den finder og styrer enhederne, og Jarvis når den over nettet – også når du er ude. Brug en Mac, eller en lille boks, der altid er tændt (fx Raspberry Pi).</p>
-    <ol class="steps-mini">
-      <li>Tryk <b>Lav kode</b>.</li>
-      <li>Kopiér linjen til computeren derhjemme, indsæt den i <b>Terminal</b> og tryk Enter. Den installerer, forbinder og starter selv.</li>
-      <li>Kom tilbage hertil – så finder Jarvis dine enheder.</li>
-    </ol>
-    <button class="btn sm" id="enhPair" type="button">Lav kode</button>
-    <div id="enhPairOut"></div>
-  </details>`;
-}
-
-function card(d) {
-  const btns = buttonsFor(d);
-  return `<div class="card enh" data-id="${esc(d.id)}">
-    <div class="row" style="gap:10px;align-items:center">
-      <span class="enh-ic">${ic(KIND_ICON[d.kind] || "grid", 20)}</span>
-      <div style="min-width:0;flex:1"><b>${esc(d.name)}</b><br>
-        <small class="muted">${esc([d.kind_label, d.brand, d.model].filter((x, i, a) => x && a.indexOf(x) === i).join(" · "))}</small></div>
-    </div>
-    ${d.how ? `<p class="muted enh-how">${esc(d.how)}</p>` : ""}
-    ${btns.length ? `<div class="row enh-btns">${btns.map((b) => `<button class="btn sub sm" type="button" data-b="${b.id}">${esc(b.label)}</button>`).join("")}</div>` : ""}
-    ${canPlay(d) ? `<form class="cmp-form enh-play"><input maxlength="300" placeholder="Radiokanal (fx P3) eller adresse (https://…)" aria-label="Afspil på ${esc(d.name)}"/><button class="btn sm" type="submit">Afspil</button></form>` : ""}
-    <div class="enh-out muted" aria-live="polite"></div>
-  </div>`;
+function counts() {
+  const pend = data.approvals.filter((a) => a.approval === "pending" && a.status === "awaiting").length;
+  const set = (k, v) => { const el = $(`[data-count="${k}"]`, host); if (el) el.textContent = v ? ` ${v}` : ""; };
+  set("enheder", data.devices.filter((d) => !d.hidden).length); set("broer", data.bridges.length); set("godkend", pend);
+  $$("[data-tab-udm]", host).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tabUdm === tab)));
 }
 
 function draw() {
-  const el = $("#enhList");
-  if (!el) return;
-  const list = known();
-  if (!list.length) { el.innerHTML = hub?.online ? "" : `<div class="empty">Ingen enheder endnu.</div>`; return; }
-  const usable = list.filter(isUsable).length;
-  el.innerHTML = `<p class="muted">${list.length} enheder fundet – ${usable} kan styres herfra.</p>` + groupDevices(list).map((g) => `<h3>${esc(g.title)}</h3>${g.items.map(card).join("")}`).join("");
-  $$(".enh", el).forEach((c) => {
-    const d = list.find((x) => x.id === c.dataset.id);
-    const out = $(".enh-out", c);
-    $$("[data-b]", c).forEach((b) => (b.onclick = () => {
-      const def = buttonsFor(d).find((x) => x.id === b.dataset.b);
-      if (def.action === "net_mirror") return run(out, b, "net_mirror", { device: d.id }, false);
-      run(out, b, "net_control", { device: d.id, command: def.command, ...(def.value ? { value: def.value } : {}) });
-    }));
-    const f = $(".enh-play", c);
-    if (f) f.onsubmit = (e) => {
-      e.preventDefault();
-      const args = playArgs(d.id, $("input", f).value);
-      if (!args) return toast("Skriv en radiokanal eller en adresse, der starter med https://");
-      run(out, $("button", f), "net_play", args);
+  counts();
+  const body = $("#udmBody");
+  if (!body) return;
+  if (detail) return drawDetail(body);
+  ({ overblik: drawOverview, kort: drawMap, enheder: drawInventory, broer: drawBridges, godkend: drawApprovals })[tab](body);
+}
+
+// ------------------------------------------------------------------ overblik
+function drawOverview(body) {
+  const o = data.overview || {};
+  const tiles = [["Broer", `${o.bridges_online ?? 0}/${o.bridges ?? 0}`, "online"], ["Enheder", o.devices ?? 0, "i registret"], ["Online", o.online ?? 0, ""],
+    ["Offline", o.offline ?? 0, ""], ["Ukendte", o.unknown ?? 0, "kun fundet"], ["Kan styres", o.controllable ?? 0, ""]];
+  const health = { ok: ["Alt kører", "ok"], warning: ["Advarsel", "warn"], offline: ["Broer offline", "bad"], none: ["Ingen bro", "warn"] }[o.health || "none"];
+  const offline = data.devices.filter((d) => !d.online && !d.hidden).slice(0, 6);
+  body.innerHTML = `<section class="udm-tiles">${tiles.map(([l, v, s]) => `<div class="udm-tile"><b>${esc(String(v))}</b><span>${l}</span>${s ? `<small>${s}</small>` : ""}</div>`).join("")}</section>
+    <section class="card"><div class="row udm-row"><b>Netværkets tilstand</b><span class="badge ${health[1]}">${health[0]}</span></div>
+      <p class="muted">Seneste søgning: ${esc(ago(o.last_scan_at))}${o.pending_approvals ? ` · <b>${o.pending_approvals} venter på din godkendelse</b>` : ""}</p>
+      <div class="row udm-row"><button class="btn sm" type="button" id="udmScanAll" ${data.bridges.some((b) => b.online) ? "" : "disabled"}>${ic("search", 15)} Søg på alle netværk</button>
+      ${o.pending_approvals ? `<button class="btn sub sm" type="button" data-go-tab="godkend">Se godkendelser</button>` : ""}</div>
+      <div class="udm-out muted" id="udmScanOut">${esc(lastScan)}</div></section>
+    ${data.bridges.map((b) => `<section class="card"><div class="row udm-row"><b>${esc(b.name)}</b><span class="badge ${b.health === "ok" ? "ok" : b.health === "warning" ? "warn" : "bad"}">${b.online ? "online" : "offline"}</span></div>
+      <p class="muted">${b.devices} enheder (${b.online_devices} online)${b.network?.cidr ? ` · netværk ${esc(b.network.cidr)}` : ""} · søgt ${esc(ago(b.last_scan_at))}${b.last_scan_error ? ` · <span class="bad-t">${esc(b.last_scan_error)}</span>` : ""}</p></section>`).join("")}
+    ${offline.length ? `<section class="card"><b>Offline lige nu</b><ul class="udm-list">${offline.map((d) => `<li><button class="linkrow" type="button" data-open="${d.id}">${esc(d.name)}</button> <small class="muted">${esc(d.category_label)} · set ${esc(ago(d.last_seen_at))}</small></li>`).join("")}</ul></section>` : ""}`;
+  $("#udmScanAll")?.addEventListener("click", (e) => scan(null, e.target.closest("button"), $("#udmScanOut")));
+  wireCommon(body);
+}
+
+// ------------------------------------------------------------------ kort
+function drawMap(body) {
+  const devs = data.devices.filter((d) => !d.hidden);
+  if (!data.bridges.length) { body.innerHTML = `<div class="empty">Tilføj en bro for at se kortet.</div>`; return; }
+  const w = 760, h = Math.max(360, 300 + Math.ceil(devs.length / data.bridges.length / 14) * 60);
+  const m = mapLayout(data.bridges, devs, { w, h });
+  const pos = Object.fromEntries(m.nodes.map((n) => [n.id, n]));
+  body.innerHTML = `<section class="card udm-mapcard"><p class="muted">Hver bro med de enheder, den har fundet. Streger viser kun den forbindelse, vi kender (bro ↔ enhed). Tryk på en enhed for detaljer.</p>
+    <svg class="udm-map" viewBox="0 0 ${w} ${h}" role="img" aria-label="Netværkskort med ${data.bridges.length} broer og ${devs.length} enheder">
+      ${m.links.map((l) => `<line class="udm-link ${l.online ? "on" : ""}" x1="${pos[l.from].x}" y1="${pos[l.from].y}" x2="${pos[l.to].x}" y2="${pos[l.to].y}"/>`).join("")}
+      ${m.nodes.map((n) => n.kind === "bridge"
+        ? `<g class="udm-node bridge ${n.online ? "on" : ""}"><circle cx="${n.x}" cy="${n.y}" r="26"/><text x="${n.x}" y="${n.y + 44}" text-anchor="middle">${esc(n.label.slice(0, 22))}</text></g>`
+        : `<g class="udm-node ${n.online ? "on" : ""}" data-open="${n.device}" tabindex="0" role="button" aria-label="${esc(n.label)}"><circle cx="${n.x}" cy="${n.y}" r="11"/><title>${esc(n.label)}</title><text x="${n.x}" y="${n.y + 24}" text-anchor="middle">${esc(n.label.slice(0, 14))}</text></g>`).join("")}
+    </svg>
+    <div class="udm-legend"><span class="on">online</span><span>offline</span></div></section>`;
+  $$("[data-open]", body).forEach((g) => { g.onclick = () => openDevice(+g.dataset.open); g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") openDevice(+g.dataset.open); }; });
+}
+
+// ------------------------------------------------------------------ inventar
+function drawInventory(body) {
+  const cats = CAT_ORDER.filter((c) => data.devices.some((d) => d.category === c));
+  body.innerHTML = `<section class="udm-filters">
+      <input type="search" id="udmQ" placeholder="Søg: navn, mærke, model, IP …" value="${esc(filt.q)}" aria-label="Søg i enheder"/>
+      <select id="udmCat" aria-label="Type"><option value="">Alle typer</option>${cats.map((c) => `<option value="${c}" ${filt.category === c ? "selected" : ""}>${esc(CAT_TITLE[c])}</option>`).join("")}</select>
+      <select id="udmStatus" aria-label="Status"><option value="">Alle</option>${[["online", "Online"], ["offline", "Offline"], ["styrbar", "Kan styres"], ["ukendt", "Ukendte"], ["skjult", "Skjulte"]].map(([v, l]) => `<option value="${v}" ${filt.status === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      ${data.bridges.length > 1 ? `<select id="udmBridge" aria-label="Netværk"><option value="">Alle netværk</option>${data.bridges.map((b) => `<option value="${b.id}" ${String(filt.bridge) === String(b.id) ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>` : ""}
+    </section><div id="udmInv"></div>`;
+  const redraw = () => {
+    const pool = filt.status === "skjult" ? data.devices.filter((d) => d.hidden) : data.devices.filter((d) => !d.hidden);
+    const list = filterDevices(pool, { ...filt, status: filt.status === "skjult" ? "" : filt.status });
+    $("#udmInv").innerHTML = !list.length ? `<div class="empty">${data.devices.length ? "Ingen enheder passer." : "Ingen enheder endnu – søg under Overblik."}</div>`
+      : groupByCategory(list).map((g) => `<h3>${esc(g.title)} <small class="muted">${g.items.length}</small></h3><div class="udm-grid">${g.items.map(row).join("")}</div>`).join("");
+    $$("[data-open]", $("#udmInv")).forEach((b) => (b.onclick = () => openDevice(+b.dataset.open)));
+  };
+  $("#udmQ").oninput = (e) => { filt.q = e.target.value; redraw(); };
+  $("#udmCat").onchange = (e) => { filt.category = e.target.value; redraw(); };
+  $("#udmStatus").onchange = (e) => { filt.status = e.target.value; redraw(); };
+  if ($("#udmBridge")) $("#udmBridge").onchange = (e) => { filt.bridge = e.target.value; redraw(); };
+  redraw();
+}
+
+function row(d) {
+  return `<button class="udm-dev ${d.online ? "" : "off"}" type="button" data-open="${d.id}">
+    <span class="enh-ic">${ic(KIND_ICON[d.category] || "grid", 18)}</span>
+    <span class="udm-dev-t"><b>${esc(d.name)}</b><small>${esc([d.manufacturer, d.model].filter(Boolean).join(" ") || d.category_label)}${d.ip ? ` · ${esc(d.ip)}` : ""}${data.bridges.length > 1 ? ` · ${esc(d.bridge)}` : ""}</small></span>
+    <span class="udm-dot ${d.online ? "on" : ""}" title="${d.online ? "online" : "offline"}"></span>
+    <span class="badge ${d.controllable ? "acc" : ""}">${d.controllable ? "kan styres" : "kun set"}</span></button>`;
+}
+
+// ------------------------------------------------------------------ detaljer
+async function openDevice(id) {
+  detail = { id, loading: true };
+  draw();
+  try { detail = await network.device(id); } catch (e) { detail = null; toast(errText(e), 5000); }
+  draw();
+}
+
+function drawDetail(body) {
+  if (detail.loading) { body.innerHTML = `<div class="muted">Henter…</div>`; return; }
+  const d = detail;
+  const acts = d.actions || [];
+  const info = [["Type", d.category_label], ["Mærke", d.manufacturer], ["Model", d.model], ["System", d.os], ["IP-adresse", d.ip], ["MAC-adresse", d.mac],
+    ["Værtsnavn", d.hostname], ["Netværk (bro)", d.bridge], ["Protokoller", (d.protocols || []).join(", ")], ["Sikkerhed for identifikation", `${Math.round((d.confidence || 0) * 100)} %`],
+    ["Tilstand", d.state], ["Først set", d.first_seen_at && new Date(d.first_seen_at).toLocaleString("da-DK")], ["Sidst set", ago(d.last_seen_at)]].filter(([, v]) => v);
+  const btn = (a) => {
+    const why = a.blocked ? "Spærret: det gør Jarvis aldrig" : !a.permitted ? `Kræver niveau ${a.level} (${LEVEL[a.level]}) – hæv tilladelsen nedenfor` : a.needs_approval ? "Følsom: du godkender bagefter" : "";
+    return `<button class="btn ${a.needs_approval ? "ghost" : "sub"} sm" type="button" data-cmd="${a.command}" ${a.permitted && !a.blocked && d.bridge_online ? "" : "disabled"} title="${esc(why)}">${esc(a.label)}${a.needs_approval ? " ⚠" : ""}</button>`;
+  };
+  const simple = acts.filter((a) => !["volume", "set", "play_url", "key"].includes(a.command));
+  const has = (c) => acts.find((a) => a.command === c && a.permitted && !a.blocked);
+  body.innerHTML = `<button class="btn ghost sm" type="button" id="udmBack">← Tilbage</button>
+    <section class="card udm-detail"><div class="row udm-row"><div class="row" style="gap:10px;align-items:center"><span class="enh-ic">${ic(KIND_ICON[d.category] || "grid", 22)}</span>
+      <div><h3 style="margin:0">${esc(d.name)}</h3><small class="muted">${esc(d.category_label)}${d.discovered_name && d.discovered_name !== d.name ? ` · fundet som “${esc(d.discovered_name)}”` : ""}</small></div></div>
+      <span class="badge ${d.online ? "ok" : ""}">${d.online ? "online" : "offline"}</span></div>
+      ${d.how ? `<p class="muted">${esc(d.how)}</p>` : ""}
+      ${d.bridge_online ? "" : `<div class="warnbox">Broen “${esc(d.bridge)}” er offline – enheden kan ikke styres lige nu.</div>`}
+      <h4>Det kan Jarvis</h4>
+      ${acts.length ? `<div class="row enh-btns">${simple.map(btn).join("")}</div>` : `<p class="muted">Enheden tilbyder ingen styring, Jarvis kan bruge. Den kan kun ses.</p>`}
+      ${has("volume") ? `<label class="udm-field">Lydstyrke <input type="range" min="0" max="100" step="5" id="udmVol" value="20"/><output id="udmVolOut">20</output><button class="btn sub sm" type="button" id="udmVolGo">Sæt</button></label>` : ""}
+      ${has("set") ? `<label class="udm-field">${d.category === "thermostat" ? "Temperatur (°C)" : "Lysstyrke (%)"} <input type="number" id="udmSet" min="${d.category === "thermostat" ? 5 : 1}" max="${d.category === "thermostat" ? 30 : 100}" value="${d.category === "thermostat" ? 21 : 60}"/><button class="btn sub sm" type="button" id="udmSetGo">Sæt</button></label>` : ""}
+      ${has("play_url") ? `<form class="cmp-form" id="udmPlay"><input maxlength="300" placeholder="Radiokanal (fx P3) eller https://…" aria-label="Afspil på ${esc(d.name)}"/><button class="btn sm" type="submit">Afspil</button></form>` : ""}
+      ${has("key") ? `<label class="udm-field">Fjernbetjening <select id="udmKey">${KEYS.map((k) => `<option>${k}</option>`).join("")}</select><button class="btn sub sm" type="button" id="udmKeyGo">Tryk</button></label>` : ""}
+      <div class="udm-out" id="udmOut" aria-live="polite"></div>
+      ${acts.some((a) => !a.permitted || a.blocked) ? `<p class="muted udm-small">Grå knapper: ${acts.filter((a) => !a.permitted || a.blocked).map((a) => `${esc(a.label)} (${a.blocked ? "aldrig" : `niveau ${a.level}`})`).join(", ")}.</p>` : ""}
+    </section>
+    <section class="card"><h4>Tilladelse og navn</h4>
+      <label class="udm-field">Navn <input id="udmName" maxlength="80" value="${esc(d.custom_name || "")}" placeholder="${esc(d.discovered_name || "")}"/></label>
+      <label class="udm-field">Jarvis må højst <select id="udmPerm">${[1, 2, 3, 4].map((l) => `<option value="${l}" ${d.permission_level === l ? "selected" : ""}>Niveau ${l} – ${LEVEL[l]}</option>`).join("")}</select></label>
+      <p class="muted udm-small">1 Søgning · 2 Læse status · 3 Almindelig styring · 4 Følsom (du godkender hver gang) · Låse op og slå alarm fra: aldrig.</p>
+      <label class="udm-check"><input type="checkbox" id="udmHide" ${d.hidden ? "checked" : ""}/> Skjul enheden i listerne</label>
+      <div class="row udm-row"><button class="btn sm" type="button" id="udmSave">Gem</button><button class="btn ghost sm" type="button" id="udmForget">Glem enheden</button></div></section>
+    <section class="card"><h4>Oplysninger</h4><dl class="udm-dl">${info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>
+      ${(d.drivers || []).length ? `<h4>Drivere</h4><ul class="udm-list">${d.drivers.map((x) => `<li><b>${esc(x.label || x.name)}</b> <small class="muted">${esc(x.auth || "")}${x.notes ? " · " + esc(x.notes) : ""}</small></li>`).join("")}</ul>` : ""}</section>
+    <section class="card"><h4>Seneste aktivitet</h4>${(d.activity || []).length ? `<ul class="udm-list">${d.activity.map((a) => `<li>${esc(a.summary)} <span class="badge ${a.status === "done" ? "ok" : a.status === "failed" ? "bad" : a.status === "awaiting" ? "warn" : ""}">${esc(statusText(a))}</span> <small class="muted">${esc(a.requested_by.startsWith("agent") ? "AI" : "dig")} · ${esc(new Date(a.created_at).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" }))}</small>${a.error ? `<br><small class="bad-t">${esc(a.error)}</small>` : ""}</li>`).join("")}</ul>` : `<p class="muted">Intet endnu.</p>`}</section>`;
+  $("#udmBack").onclick = () => { detail = null; draw(); };
+  const out = $("#udmOut");
+  $$("[data-cmd]", body).forEach((b) => (b.onclick = () => command(d, { command: b.dataset.cmd }, b, out)));
+  if ($("#udmVol")) { $("#udmVol").oninput = (e) => ($("#udmVolOut").textContent = e.target.value); $("#udmVolGo").onclick = (e) => command(d, { command: "volume", value: +$("#udmVol").value }, e.target, out); }
+  if ($("#udmSetGo")) $("#udmSetGo").onclick = (e) => command(d, { command: "set", value: +$("#udmSet").value }, e.target, out);
+  if ($("#udmKeyGo")) $("#udmKeyGo").onclick = (e) => command(d, { command: "key", value: $("#udmKey").value }, e.target, out);
+  if ($("#udmPlay")) $("#udmPlay").onsubmit = (e) => {
+    e.preventDefault();
+    const t = $("input", e.target).value.trim();
+    if (!t) return;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^https?:\/\/\S+$/i.test(t)) return toast("Kun radiokanaler og adresser, der starter med https://");
+    command(d, { command: "play_url", ...(/^https?:\/\//i.test(t) ? { url: t } : { radio: t.slice(0, 60) }) }, $("button", e.target), out);
+  };
+  $("#udmSave").onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      detail = { ...(await network.updateDevice(d.id, { name: $("#udmName").value.trim(), permission_level: +$("#udmPerm").value, hidden: $("#udmHide").checked })), actions: null };
+      toast("Gemt"); await load(true); await openDevice(d.id);
+    } catch (err) { toast(errText(err), 5000); e.target.disabled = false; }
+  };
+  $("#udmForget").onclick = async () => {
+    if (!confirm(`Glem ${d.name}? Den dukker op igen som ny, hvis broen finder den igen.`)) return;
+    try { await network.forget(d.id); toast("Glemt"); detail = null; tab = "enheder"; load(); } catch (err) { toast(errText(err), 5000); }
+  };
+}
+
+function statusText(a) {
+  return a.status === "awaiting" ? "venter på dig" : { queued: "i kø", running: "kører", done: "udført", failed: "fejlede", expired: "udløbet", cancelled: a.approval === "rejected" ? "afvist" : "annulleret" }[a.status] || a.status;
+}
+
+async function command(d, body, btn, out) {
+  if (busy) return;
+  busy = true; btn.disabled = true; out.textContent = "Sender til broen…";
+  try {
+    const r = await network.command(d.id, { ...body, idempotency_key: idemKey("ui"), wait: true });
+    out.textContent = commandOutcome(r, d.name).text;
+    if (r.request_status === "awaiting_approval") { await load(true); detail = null; tab = "godkend"; draw(); return; }
+  } catch (e) { out.textContent = errText(e); }
+  finally { busy = false; btn.disabled = false; }
+  try { const fresh = await network.device(d.id); $$(".udm-detail").length && (detail = fresh); } catch {}
+}
+
+// ------------------------------------------------------------------ broer
+function drawBridges(body) {
+  body.innerHTML = `${data.bridges.map((b) => `<section class="card udm-bridge" data-bridge="${b.id}">
+      <div class="row udm-row"><div><b>${esc(b.name)}</b><br><small class="muted">${esc(b.platform)}${b.version ? ` · version ${esc(b.version)}` : ""} · set ${esc(ago(b.last_seen_at))}</small></div>
+        <span class="badge ${b.online ? "ok" : "bad"}">${b.online ? "online" : "offline"}</span></div>
+      <p class="muted">${b.devices} enheder${b.network?.cidr ? ` · ${esc(b.network.cidr)}` : ""} · søgt ${esc(ago(b.last_scan_at))}${b.last_scan_error ? ` · <span class="bad-t">${esc(b.last_scan_error)}</span>` : ""}</p>
+      <label class="udm-field">Navn <input data-bname maxlength="80" value="${esc(b.name)}"/></label>
+      <label class="udm-field">Søg selv hvert <select data-bmin>${[[0, "aldrig (kun når du beder om det)"], [5, "5. minut"], [15, "15. minut"], [60, "time"], [360, "6. time"], [1440, "døgn"]].map(([v, l]) => `<option value="${v}" ${b.scan_minutes === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <div class="row udm-row"><button class="btn sm" type="button" data-bsave>Gem</button><button class="btn sub sm" type="button" data-bscan ${b.online ? "" : "disabled"}>${ic("search", 15)} Søg nu</button>
+        <button class="btn ghost sm" type="button" data-brevoke>Fjern broen</button></div><div class="udm-out muted" data-bout></div></section>`).join("")}
+    <details class="card" ${data.bridges.length ? "" : "open"}><summary><b>${data.bridges.length ? "Tilføj en bro (et netværk mere)" : "Kom i gang: tilføj en bro"}</b></summary>
+      <p class="muted">Telefonen kan ikke se, hvad der er på dit netværk. En <b>bro</b> er en computer på netværket, der altid er tændt – en Raspberry Pi, en Linux-boks, en Windows-pc eller din Mac. Den forbinder sig selv til Jarvis (ingen porte i routeren) og taler med enhederne. Én bro pr. netværk: hjem, kontor, værksted, sommerhus.</p>
+      <ol class="steps-mini"><li>Tryk <b>Lav kode</b>.</li><li>Kør linjen i Terminal på computeren på det netværk, du vil styre (Windows: se vejledningen <i>docs/NETWORK_BRIDGE_SETUP.md</i>).</li><li>Kom tilbage hertil – broen dukker op af sig selv.</li></ol>
+      <button class="btn sm" id="udmPair" type="button">Lav kode</button><div id="udmPairOut"></div></details>`;
+  $$("[data-bridge]", body).forEach((card) => {
+    const b = data.bridges.find((x) => String(x.id) === card.dataset.bridge), out = $("[data-bout]", card);
+    $("[data-bsave]", card).onclick = async (e) => {
+      e.target.disabled = true;
+      try { await network.updateBridge(b.id, { name: $("[data-bname]", card).value.trim() || b.name, scan_minutes: +$("[data-bmin]", card).value }); toast("Gemt – broen bruger det ved næste søgning"); load(true); }
+      catch (err) { out.textContent = errText(err); } finally { e.target.disabled = false; }
+    };
+    $("[data-bscan]", card).onclick = (e) => scan(b.id, e.target.closest("button"), out);
+    $("[data-brevoke]", card).onclick = async () => {
+      if (!confirm(`Fjern broen “${b.name}”? Dens nøgle virker ikke mere, ventende kommandoer annulleres, og dens enheder forsvinder fra listen.`)) return;
+      try { await devices.remove(b.id); toast("Broen er fjernet"); load(); } catch (err) { out.textContent = errText(err); }
     };
   });
+  $("#udmPair").onclick = pair;
 }
 
-async function run(out, btn, action, args, wait = true) {
-  if (busy || !hub) return;
-  busy = true; btn.disabled = true; out.textContent = "Sender…";
+async function scan(bridgeId, btn, out) {
+  if (busy) return;
+  busy = true; if (btn) btn.disabled = true; if (out) out.textContent = "Søger på netværket (5–25 sekunder)…";
   try {
-    const a = await devices.run(hub.id, action, args, wait);
-    if (!wait) out.textContent = `${hub.name} er i gang med at dele skærmen – det tager et øjeblik.`;
-    else if (a.status === "done") out.textContent = resultText(action, { ...args, device: a.result?.device || "Enheden" }, a.result || {});
-    else out.textContent = friendlyError(a.error || a.status);
-  } catch (e) { out.textContent = friendlyError(e instanceof ApiError ? e.message : e.message); }
-  finally { busy = false; btn.disabled = false; }
-}
-
-async function scan() {
-  if (busy || !hub) return;
-  const msg = $("#enhMsg"), btn = $("#enhScan");
-  busy = true; btn.disabled = true;
-  msg.innerHTML = `<div class="muted">Søger på netværket (ca. 5 sekunder)…</div>`;
-  try {
-    const a = await devices.run(hub.id, "net_scan", { seconds: 4 });
-    if (a.status !== "done") throw new Error(a.error || a.status);
-    state.settings.homeDevices = (a.result?.devices || []).slice(0, 60); save("settings");
-    msg.innerHTML = known().length ? "" : `<div class="warnbox">Jeg fandt ingen enheder. Hjemmebasen skal være på samme netværk (wifi) som dine enheder, og enhederne skal være tændt.</div>`;
-    draw();
-  } catch (e) { msg.innerHTML = `<div class="warnbox">${esc(friendlyError(e.message))}</div>`; }
-  finally { busy = false; btn.disabled = !hub.online; }
+    const r = await network.scan(bridgeId, true);
+    const txt = (r.scans || []).map((s) => `${s.bridge}: ${s.status === "done" ? `${s.devices ?? "?"} enheder` : s.status === "offline" ? "offline" : s.error || "svarede ikke i tide"}`).join(" · ");
+    lastScan = txt || "Ingen broer";
+    if (out) out.textContent = lastScan;
+    await load(true);
+  } catch (e) { if (out) out.textContent = errText(e); }
+  finally { busy = false; if (btn) btn.disabled = false; }
 }
 
 async function pair() {
   let r;
-  try { r = await devices.pair(); } catch (e) { return toast(e.message, 5000); }
+  try { r = await devices.pair(); } catch (e) { return toast(errText(e), 5000); }
   const mac = pairCommand(r.code), other = hubCommand(r.code);
-  $("#enhPairOut").innerHTML = `<div class="okbox">
-    <div>Kode: <b class="pair-code">${esc(r.code)}</b> <small class="muted">(gælder i 10 minutter)</small></div>
-    <p><b>Mac:</b></p><pre class="cmp-pre">${esc(mac)}</pre><button class="btn sub sm" data-copy="mac" type="button">Kopiér til Mac</button>
-    <p><b>Raspberry Pi / Linux:</b></p><pre class="cmp-pre">${esc(other)}</pre><button class="btn sub sm" data-copy="other" type="button">Kopiér til Pi/Linux</button>
-    <div class="muted" id="enhWait">Venter på hjemmebasen…</div></div>`;
-  $$("[data-copy]", host).forEach((b) => (b.onclick = async () => {
-    try { await navigator.clipboard.writeText(b.dataset.copy === "mac" ? mac : other); toast("Kopieret"); } catch { toast("Markér og kopiér teksten"); }
-  }));
+  const win = `py -m pip install "git+https://github.com/ReneGardos/jarvis.git#subdirectory=mac" && jarvis-mac pair ${r.code} && jarvis-mac run`;
+  $("#udmPairOut").innerHTML = `<div class="okbox"><div>Kode: <b class="pair-code">${esc(r.code)}</b> <small class="muted">(gælder i 10 minutter, kan bruges én gang)</small></div>
+    ${[["Raspberry Pi / Linux", other, "pi"], ["Mac", mac, "mac"], ["Windows (PowerShell)", win, "win"]].map(([l, cmd, k]) => `<p><b>${l}:</b></p><pre class="cmp-pre">${esc(cmd)}</pre><button class="btn sub sm" data-copy="${k}" type="button">Kopiér</button>`).join("")}
+    <div class="muted">Venter på broen…</div></div>`;
+  const cmds = { pi: other, mac, win };
+  $$("[data-copy]", host).forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(cmds[b.dataset.copy]); toast("Kopieret"); } catch { toast("Markér og kopiér teksten"); } }));
   clearInterval(pairTimer);
   const until = Date.now() + 10 * 60000;
   pairTimer = setInterval(async () => {
     if (!host?.isConnected || Date.now() > until) return clearInterval(pairTimer);
-    try {
-      const d = (await devices.list()).find((x) => x.id === r.device_id && x.status === "active");
-      if (d) { clearInterval(pairTimer); toast(`${d.name} er forbundet`); load(); }
-    } catch {}
+    try { if ((await devices.list()).find((x) => x.id === r.device_id && x.status === "active")) { clearInterval(pairTimer); toast("Broen er forbundet"); load(); } } catch {}
   }, 4000);
+}
+
+// ------------------------------------------------------------------ godkendelser
+function drawApprovals(body) {
+  const pend = data.approvals.filter((a) => a.status === "awaiting" && a.approval === "pending");
+  const done = data.approvals.filter((a) => !pend.includes(a)).slice(0, 15);
+  const card = (a, live) => `<section class="card udm-appr" data-cid="${a.id}"><div class="row udm-row"><b>${esc(a.device_name || "Enhed")}: ${esc(a.summary)}</b>
+      <span class="badge ${a.level >= 4 ? "warn" : ""}">Niveau ${a.level} · ${esc(a.level_name || LEVEL[a.level] || "")}</span></div>
+    <p class="muted">Bedt om af ${a.requested_by.startsWith("agent") ? `AI (${esc(a.requested_by.slice(6))})` : "dig"} · ${esc(new Date(a.created_at).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" }))}${live && a.expires_at ? ` · udløber ${esc(new Date(a.expires_at).toLocaleTimeString("da-DK", { timeStyle: "short" }))}` : ""}</p>
+    ${live ? `<div class="row udm-row"><button class="btn sm" type="button" data-approve>Godkend</button><button class="btn ghost sm" type="button" data-reject>Afvis</button></div>`
+      : `<span class="badge ${a.status === "done" ? "ok" : a.status === "failed" ? "bad" : ""}">${esc(statusText(a))}</span>${a.error ? ` <small class="bad-t">${esc(a.error)}</small>` : ""}`}
+    <div class="udm-out muted" data-aout></div></section>`;
+  body.innerHTML = `<p class="muted">Følsomme handlinger (kameraer, skærmdeling, computere, porte) bliver først sendt til broen, når du har godkendt dem her. AI'en kan aldrig godkende selv. Låse op og slå alarmer fra kan slet ikke lade sig gøre.</p>
+    ${pend.length ? pend.map((a) => card(a, true)).join("") : `<div class="empty">Intet venter på dig.</div>`}
+    ${done.length ? `<h3>Tidligere</h3>${done.map((a) => card(a, false)).join("")}` : ""}`;
+  $$("[data-cid]", body).forEach((c) => {
+    const id = +c.dataset.cid, out = $("[data-aout]", c);
+    const go = async (fn, b) => {
+      b.disabled = true;
+      try { const r = await fn(id); out.textContent = r.approval === "approved" ? "Godkendt – broen udfører den nu." : "Afvist."; setTimeout(() => load(true), 1500); }
+      catch (e) { out.textContent = errText(e); b.disabled = false; }
+    };
+    $("[data-approve]", c)?.addEventListener("click", (e) => go(network.approve, e.target));
+    $("[data-reject]", c)?.addEventListener("click", (e) => go(network.reject, e.target));
+  });
+}
+
+function wireCommon(body) {
+  $$("[data-open]", body).forEach((b) => (b.onclick = () => openDevice(+b.dataset.open)));
+  $$("[data-go-tab]", body).forEach((b) => (b.onclick = () => { tab = b.dataset.goTab; draw(); }));
 }

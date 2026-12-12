@@ -78,7 +78,7 @@ ACTIONS: dict[str, ActionSpec] = {
 }
 
 NET_COMMANDS = ("status", "play", "pause", "stop", "next", "previous", "volume", "volume_up", "volume_down", "mute", "unmute",
-                "on", "off", "key")
+                "on", "off", "key", "set", "open", "close", "snapshot")
 NET_KEYS = ("up", "down", "left", "right", "ok", "back", "home", "menu", "exit", "channel_up", "channel_down", "source", "info")
 
 # Opgaver, Jarvis ALDRIG løser selv – de kræver dig (MitID/bankapp). Tjekkes også på Mac'en.
@@ -135,7 +135,7 @@ def validate(action: str, args: dict) -> dict:
     if action == "net_scan":
         clean["seconds"] = max(2, min(12, int(float(clean.get("seconds") or 4))))
     if action.startswith("net_") and action != "net_scan":
-        clean["device"] = str(clean["device"]).strip()[:80]
+        clean["device"] = str(clean["device"]).strip()[:140]
     if action == "net_control":
         clean["command"] = str(clean["command"]).strip().lower()
         if clean["command"] not in NET_COMMANDS:
@@ -145,6 +145,13 @@ def validate(action: str, args: dict) -> dict:
                 clean["value"] = max(0, min(100, int(float(clean.get("value", "")))))
             except (TypeError, ValueError):
                 raise ValueError("Lydstyrke skal være et tal fra 0 til 100") from None
+        elif clean["command"] == "set":
+            try:
+                clean["value"] = float(str(clean.get("value", "")).replace(",", "."))
+            except (TypeError, ValueError):
+                raise ValueError("Angiv en værdi (fx lysstyrke i % eller temperatur)") from None
+            if not -50 <= clean["value"] <= 200:
+                raise ValueError("Værdien er uden for det tilladte område")
         elif clean["command"] == "key":
             clean["value"] = str(clean.get("value", "")).strip().lower()
             if clean["value"] not in NET_KEYS:

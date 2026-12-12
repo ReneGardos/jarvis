@@ -1,6 +1,7 @@
 // Kommandocentral: overblik bygget KUN af rigtige data på enheden (+ serverens jobs når du er logget ind).
 // Ingen tal opfindes: mangler der data, vises en tom tilstand med en vej videre.
 import { homeCardHTML, wireHomeCard } from "./forbind-ui.js";
+import { newestId, newsCardHTML } from "./whatsnew.js";
 import { $, $$, AGENTS, activeUser, esc, save, state, toast, userLabel } from "./core.js";
 import { cachedUser, isConnected, jobs as serverJobs, JOB_STATUS } from "./account.js";
 
@@ -261,6 +262,7 @@ export function renderDashboard(mount, { go }) {
       </div>
       </div>
     </section>
+    ${!editing ? newsCardHTML(state.settings.newsSeen) : ""}
     ${!editing ? resumeHTML() : ""}
     ${!editing ? homeCardHTML() : ""}
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
@@ -277,6 +279,8 @@ export function renderDashboard(mount, { go }) {
       ${editing ? "" : `<div class="dash-foot"><button type="button" class="btn sub" data-editdash>✎ Tilpas forsiden</button><button type="button" class="btn sub" data-addcard>+ Tilføj kort</button></div>
       <p class="dash-hint muted">Tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne det.<br><span class="dash-ver">Jarvis ${runningVersion() ? "v" + runningVersion() : ""}</span></p>`}`;
   wire(l);
+  host.querySelector("#wnClose")?.addEventListener("click", () => { state.settings.newsSeen = newestId(); save("settings"); renderDashboard(host, { go }); });
+  host.querySelectorAll("[data-wn-go]").forEach((b) => (b.onclick = () => go?.(b.dataset.wnGo)));
   $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));
   startHud();
   wireCustomWidgets(() => renderDashboard(host, { go }));
@@ -331,7 +335,7 @@ function editBar(l) {
   </div>`;
 }
 
-const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]];
+const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]];
 const BODY = {
   quick: () => `<nav class="dash-quick in-card" aria-label="Genveje">${QUICK_LINKS.map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}</nav>`,
   kpis: () => kpiStrip(computeKpis(state, new Date()), { mailUnread: isConnected() ? null : "off" }),

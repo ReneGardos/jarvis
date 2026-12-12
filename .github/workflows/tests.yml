@@ -59,6 +59,8 @@ jobs:
         run: python lite/tests/hub_ui.py
       - name: Fælles mail – skriver, modtagere, mailfelter overalt
         run: python lite/tests/email_ui.py
+      - name: 'Nyt i Jarvis på forsiden'
+        run: python lite/tests/whatsnew_ui.py
       - name: 'Fuld styring: Mac-opgave fra chatten + én installationskommando'
         run: python lite/tests/mac_do_chat.py
       - name: Jobsøgning (side og chat)
@@ -133,3 +135,11 @@ jobs:
       - name: Jarvis til Mac (autopilot, tilladelser, handlinger – uden Mac)
         working-directory: mac
         run: python -m pytest -q tests && bash -n get.sh && bash -n install.sh && bash -n hub.sh
+      - name: Netværksbro i Docker bygger og starter (uden parring stopper den med en forklaring)
+        working-directory: mac
+        run: |
+          docker build -q -t jarvis-bridge .
+          out=$(docker run --rm --network host jarvis-bridge 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q "JARVIS_PAIR_CODE"
+          docker run --rm --entrypoint python jarvis-bridge -c "from jarvis_mac import net, agent, config; print(len(net.drivers_info()), config.here(config.capabilities(config.DEFAULTS), mac=False))"

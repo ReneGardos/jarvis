@@ -1,5 +1,7 @@
 # Enheder derhjemme – TV, radio, højttalere og resten
 
+> **2.0:** Se [UNIVERSAL_DEVICE_MANAGER.md](UNIVERSAL_DEVICE_MANAGER.md) (register, flere netværk, tilladelser), [NETWORK_BRIDGE_SETUP.md](NETWORK_BRIDGE_SETUP.md) (Raspberry Pi, Linux, Windows, Docker), [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md) og [NETWORK_SECURITY.md](NETWORK_SECURITY.md). Siden hedder stadig **Mere → Enheder**; "hjemmebase" hedder nu **bro**.
+
 Jarvis kan selv finde enhederne på dit hjemmenetværk og styre dem – fra appen, chatten eller med stemmen, også når du ikke er hjemme.
 
 ## Sådan hænger det sammen
