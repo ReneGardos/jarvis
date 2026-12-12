@@ -154,7 +154,11 @@ async def ask(ctx, questions: list[dict]) -> list[dict]:
                 work.info["custom_agent_id"], work.info["delegation_depth"] = m.id, MAX_DEPTH   # ingen videre kæder
                 if m.mode:
                     work.info["mode"] = m.mode                                                # kloge poster → stærkeste model
-                sub = ToolContext(actor="agent", agent=m.base_agent, policy=replace(ctx.policy, autonomy=m.autonomy or "assist"),
+                # Kollegaen arbejder højst med kalderens frihed, og har kalderen læst ubetroet indhold (mail, web), gælder
+                # det også kollegaen – ellers kunne en indsprøjtet ordre "vaskes" gennem en kollega uden godkendelse.
+                from app.core.policy import stricter
+                sub = ToolContext(actor="agent", agent=m.base_agent, tainted=ctx.tainted,
+                                  policy=replace(ctx.policy, autonomy=stricter(ctx.policy.autonomy, m.autonomy)),
                                   db=work, request_approval=approval_requester(work), audit=auditor(work))
                 goal = jobs.with_instructions(task, m.name, m.instructions)
                 block = await context_block(work, m)
@@ -164,6 +168,8 @@ async def ask(ctx, questions: list[dict]) -> list[dict]:
                               set(ctx.policy.disabled_tools) | {"team_ask", "team_delegate"}, max_steps=ASK_STEPS),
                     ASK_TIMEOUT_S)
                 await work.commit()
+                if sub.tainted:
+                    ctx.tainted = True        # svaret bygger på ubetroet indhold → kalderens skrivninger kræver godkendelse
                 return {"agent": m.name, "svar": res.text[:4000], "værktøjer": [s["tool"] for s in res.steps][:10],
                         **({"venter_på_godkendelse": res.pending_approvals} if res.pending_approvals else {})}
         except asyncio.TimeoutError:

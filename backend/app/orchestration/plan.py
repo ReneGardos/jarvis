@@ -203,9 +203,67 @@ def finished(steps: list[dict]) -> bool:
 
 
 def outcome(steps: list[dict]) -> str:
-    """succeeded (alle trin lykkedes) · partial (nogle) · failed (ingen)."""
-    done = sum(1 for s in steps if s["status"] == DONE)
-    return "succeeded" if done == len(steps) else "partial" if done else "failed"
+    """succeeded (alle trin lykkedes) · partial (nogle) · failed (ingen). Trin, der er erstattet af en ny plan, tæller ikke."""
+    live = [s for s in steps if not s.get("replaced")]
+    done = sum(1 for s in live if s["status"] == DONE)
+    return "succeeded" if live and done == len(live) else "partial" if done else "failed"
+
+
+# ------------------------------------------------------------------ genplanlægning (master-prompt §2/§11)
+MAX_REPLANS = 1
+
+
+def replan_targets(steps: list[dict]) -> list[dict]:
+    """Fejlede trin, der ikke allerede er erstattet. Trin hos appen ('app') genplanlægges ikke (appen var bare lukket)."""
+    return [s for s in steps if s["status"] == FAILED and not s.get("replaced") and s.get("agent") != DEVICE_AGENT]
+
+
+def replan_prompt(agents: dict[str, str], max_steps: int = 3) -> str:
+    return planner_prompt(agents, max_steps) + """
+
+GENPLANLÆGNING: Et eller flere trin i den oprindelige plan fejlede. Du får opgaven, de trin der lykkedes (med resultat) og
+de trin der fejlede (med fejlen). Lav en NY plan KUN for det, der mangler – med en anden vej end den, der fejlede (en anden
+agent, en anden kilde eller en enklere opgave). Gentag ikke trin, der lykkedes. Kan opgaven ikke løses ad en anden vej,
+så svar med {"goal":"","steps":[]}."""
+
+
+def replan_input(request: str, steps: list[dict]) -> str:
+    ok = [s for s in steps if s["status"] == DONE]
+    bad = replan_targets(steps)
+    lines = [f"Opgave: {request[:2000]}", "", "Lykkedes:"]
+    lines += [f"- [{s['id']}] {s['agent']}: {s['task'][:200]} → {str(s.get('result') or '')[:600]}" for s in ok] or ["- (intet)"]
+    lines += ["", "Fejlede:"] + [f"- [{s['id']}] {s['agent']}: {s['task'][:300]} → FEJL: {str(s.get('error') or '')[:300]}" for s in bad]
+    return "\n".join(lines)[:8000]
+
+
+def merge_replan(steps: list[dict], new_steps: list[dict], round_no: int = 1) -> list[str]:
+    """De fejlede trin og alt, der ventede på dem, markeres som erstattet; de nye trin lægges til med unikke id'er
+    (r1_s1 …), og deres afhængigheder må pege på lykkede trin eller andre nye trin. → de nye id'er. Ren funktion."""
+    bad = {s["id"] for s in replan_targets(steps)}
+    by = {s["id"]: s for s in steps}
+    moved = True
+    while moved:                                       # alt, der (også i kæde) byggede på et fejlet trin
+        moved = False
+        for s in steps:
+            if s["id"] not in bad and s["status"] in (PENDING, SKIPPED) and any(d in bad for d in s["depends"]):
+                bad.add(s["id"])
+                moved = True
+    for sid in bad:
+        st = by[sid]
+        st["replaced"] = True
+        if st["status"] == PENDING:
+            st["status"], st["error"] = SKIPPED, "erstattet af en ny plan"
+    done = {s["id"] for s in steps if s["status"] == DONE}
+    ren = {ns["id"]: f"r{round_no}_{ns['id']}" for ns in new_steps}
+    out = []
+    for ns in new_steps:
+        deps = [ren[d] if d in ren else d for d in ns.get("depends") or []]
+        deps = [d for d in deps if d in done or d in ren.values()]
+        step = new_step(ren[ns["id"]], ns["agent"], ns["task"], deps)
+        step["replan"] = round_no
+        steps.append(step)
+        out.append(step["id"])
+    return out
 
 
 def child_goal(step: dict, steps: list[dict], request: str) -> str:

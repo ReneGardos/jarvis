@@ -149,6 +149,18 @@ async def approval_feedback(db: AsyncSession, ids: list[int]) -> str:
     return "Status for de handlinger du bad om godkendelse til:\n" + "\n".join(lines) + "\nFortsæt opgaven ud fra dette."
 
 
+def delegation_limits(log: list | None) -> tuple[str, bool]:
+    """(strengeste autonomi-loft, ubetroet?) fra uddelegerings-posterne i en opgaves log. Ren funktion."""
+    from app.core.policy import stricter
+    cap, tainted = "", False
+    for x in log or []:
+        if isinstance(x, dict) and ("cap" in x or x.get("tainted")):
+            if "cap" in x:
+                cap = stricter(cap, x["cap"]) if cap else stricter(x["cap"], x["cap"])
+            tainted = tainted or bool(x.get("tainted"))
+    return cap, tainted
+
+
 async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
     """Kører et job i kø til ende (eller til det venter på godkendelse). Kontrol-sessionen gemmer tilstanden;
     hvert forsøg får sin egen arbejds-session, så en timeout midt i et databasekald ikke ødelægger jobbets tilstand."""
@@ -205,10 +217,12 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                     work.info["delegation_depth"] = max([int(x.get("depth") or 0) for x in (r.log or []) if isinstance(x, dict)] or [0])
                 lim = await limits_for(work, r.agent)
                 policy = await load_policy(work)
-                if custom:
+                cap, tainted = delegation_limits(r.log)
+                if custom or cap:
                     from dataclasses import replace as _replace
-                    policy = _replace(policy, autonomy=custom_autonomy)
-                ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work,
+                    from app.core.policy import stricter
+                    policy = _replace(policy, autonomy=stricter(custom_autonomy if custom else policy.autonomy, cap or "auto"))
+                ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work, tainted=tainted,
                                   request_approval=approval_requester(work), audit=auditor(work))
                 memory_block = ""
                 try:
