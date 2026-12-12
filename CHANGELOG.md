@@ -1,5 +1,10 @@
 # Changelog
 
+## Nøgler og forbrug (app v231) – 12. december 2026
+
+- **Indstillinger → AI-hjerne → AI-modeller** viser nu også *Agenterne på serveren*: om Groq, Gemini og Mistral har en brugbar nøgle (Klar / Mangler nøgle / Ikke sat op) – uden at nøglen selv vises – og hvor meget hver udbyder er brugt de sidste 30 dage.
+- Lægger du en ny nøgle i Vercel (fx en ny `GEMINI_API_KEY`), tager serveren den nye i brug ved næste udgivelse. Før blev den første nøgle hængende.
+
 ## Skarp Nexus, runde 3 (app v230) – 12. december 2026
 
 - Firma: tal-fliserne flugter nu, også når en etiket fylder to linjer, og listeoverskrifter (Opgaver, Kunder …) står i samme stil som kortenes etiketter.

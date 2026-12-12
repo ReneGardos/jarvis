@@ -5061,6 +5061,7 @@ details.card > summary::-webkit-details-marker { display: none; }
 .ai-center .ai-main .muted { font-size: 11.5px; overflow-wrap: anywhere; }
 .ai-center .ai-status { font-size: 12px; text-align: right; max-width: 46%; overflow-wrap: anywhere; }
 .ai-center .ai-route { margin: 4px 0; }
+.ai-center .ai-sub { margin: 14px 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--text-dim); }
 .ai-center .own-state { margin: 0; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
 .ai-center .own-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
 .ai-center .own-state.ok::before { background: #3ecf8e; }
@@ -5248,3 +5249,4 @@ details.card > summary::-webkit-details-marker { display: none; }
 [data-look="skarp"] .plan-card .run-tier { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; padding: 1px 5px; border: 1px solid var(--sk-line); border-radius: var(--sk-r); }
 [data-look="skarp"] .plan-card .run-step.running { box-shadow: inset 2px 0 0 var(--accent); padding-left: 8px; }
 [data-look="skarp"] .plan-card .plan-approve { border: 1px solid var(--sk-line-hi); border-radius: var(--sk-r); padding: 8px 10px; background: var(--sk-panel-hi); }
+[data-look="skarp"] .ai-center .ai-sub { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-ink); }

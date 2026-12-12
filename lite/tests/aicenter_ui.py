@@ -12,6 +12,12 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
 AI = "https://jarvis-ai-steel-delta.vercel.app"
+API = "https://jarvis-backend-gilt-seven.vercel.app"
+GROQ, GEM = "https://api.groq.com/openai/v1", "https://generativelanguage.googleapis.com/v1beta/openai"
+BACK_MODELS = [{"provider": "openai_compatible", "model": "openai/gpt-oss-20b", "base_url": GROQ, "secret_name": "groq_api_key", "enabled": True, "available": True},
+               {"provider": "openai_compatible", "model": "gemini-flash-latest", "base_url": GEM, "secret_name": "gemini_api_key", "enabled": False, "available": False},
+               {"provider": "openai_compatible", "model": "mistral-small-latest", "base_url": "https://api.mistral.ai/v1", "secret_name": "mistral_api_key", "enabled": False, "available": False}]
+BACK_USAGE = [{"provider": "openai_compatible", "model": "openai/gpt-oss-20b", "calls": 12, "tokens_in": 9000, "tokens_out": 3400, "cost_dkk": 0}]
 TIERS = {"reasoning": ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"], "fast": ["openai/gpt-oss-20b"], "code": ["openai/gpt-oss-120b"], "vision": ["meta-llama/llama-4-scout-17b-16e-instruct"]}
 STATE = {"checked": "2026-12-11", "policy": {"budgetDkk": 0, "allowPaid": False, "allowUnverified": False, "privateOnly": False},
          "order": ["groq", "gemini", "mistral", "cerebras"], "providers": [
@@ -49,7 +55,21 @@ async def run(p, name, viewport, old=False):
             return await route.fulfill(status=404, headers=h, body="{}")
         await route.fulfill(status=200, headers=h, body=json.dumps(STATE))
 
-    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, AI)) else r.fallback())
+    async def back(route):
+        h = {"content-type": "application/json", "access-control-allow-origin": "*"}
+        if route.request.method == "OPTIONS":
+            return await route.fulfill(status=204, headers={**h, "access-control-allow-headers": "*", "access-control-allow-methods": "*"})
+        u = route.request.url.split("?")[0]
+        if u == API + "/api/models":
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"models": BACK_MODELS}))
+        if u == API + "/api/models/usage":
+            return await route.fulfill(status=200, headers=h, body=json.dumps(BACK_USAGE))
+        if u.startswith(API + "/api/sync"):
+            return await route.abort()
+        return await route.fulfill(status=200, headers=h, body="{}")
+
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, AI, API)) else r.fallback())
+    await page.route(API + "/**", back)
     await page.route(BASE + "**", serve)
     await page.route(AI + "/**", lambda r: ai(r) if r.request.url == AI + "/api/models" else r.abort())   # aldrig den rigtige server
     await page.goto(BASE + "index.html")
@@ -76,6 +96,12 @@ async def run(p, name, viewport, old=False):
         assert "træning" in await page.inner_text(".ai-row[data-provider=gemini]")
         assert "Ikke sat op" in await page.inner_text(".ai-row[data-provider=mistral]")
         assert "ikke bekræftet" in await page.inner_text(".ai-row[data-provider=cerebras]")
+        # Agenterne på serveren: hvem har nøgle, og hvad er brugt – uden at nøglen selv vises
+        await page.wait_for_selector("#aiAgents")
+        assert await page.get_attribute("#aiAgents .ai-row[data-key=groq_api_key]", "data-tone") == "ok"
+        assert "Ikke sat op" in await page.inner_text("#aiAgents .ai-row[data-key=gemini_api_key]")
+        assert "GEMINI_API_KEY" in await page.inner_text("#aiAgents .ai-row[data-key=gemini_api_key]")
+        assert "12 kald" in await page.inner_text("#aiAgents") and "12.400 tokens" in await page.inner_text("#aiAgents")
         await page.click("#aiCenter .ai-route summary")
         route_txt = await page.inner_text("#aiCenter .ai-route")
         assert "Groq · qwen/qwen3.8-27b" in route_txt, route_txt          # 120b hviler → næste model står forrest

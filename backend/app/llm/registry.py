@@ -76,6 +76,13 @@ def cost_policy(budget_dkk: float | None = None) -> costpolicy.CostPolicy:
                                  extra_free_hosts=costpolicy.parse_hosts(_settings.ai_free_hosts))
 
 
+def _stored(vault, ciphertext: str) -> str:
+    try:
+        return vault.decrypt(ciphertext)
+    except Exception:   # kan ikke læses (fx skiftet hovednøgle) → behandles som en anden nøgle
+        return ""
+
+
 class Registry:
     def __init__(self):
         self._health: dict[str, tuple[float, bool]] = {}
@@ -99,9 +106,16 @@ class Registry:
         for name, val in (("openai_api_key", _settings.openai_api_key), ("anthropic_api_key", _settings.anthropic_api_key),
                           ("groq_api_key", _settings.groq_api_key), ("gemini_api_key", _settings.gemini_api_key),
                           ("mistral_api_key", _settings.mistral_api_key)):
-            if val and not await db.scalar(select(Secret).where(Secret.name == name)):
+            if not val:
+                continue
+            row = await db.scalar(select(Secret).where(Secret.name == name))
+            if row is None:
                 db.add(Secret(name=name, ciphertext=vault.encrypt(val)))
                 await db.execute(ModelConfig.__table__.update().where(ModelConfig.secret_name == name).values(enabled=True))
+            elif _stored(vault, row.ciphertext) != val:
+                # Nøglen er skiftet i Vercel (fx en ny Gemini-nøgle): den nye vinder, så en gammel nøgle ikke bliver hængende
+                row.ciphertext = vault.encrypt(val)
+                self._health.clear()
         await db.commit()
 
     async def specs(self, db: AsyncSession) -> list[ModelSpec]:
