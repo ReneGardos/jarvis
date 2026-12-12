@@ -32,6 +32,8 @@ Har du Jarvis til Mac kørende, står der **Lad Jarvis gøre det** ved hver udby
 | Home Connect | Ejer: registrerer appen (Device Flow) og melder CLIENT_ID tilbage. Derefter åbner Jarvis godkendelsessiden og trykker Godkend. Serveren henter adgangen selv. |
 | Sonos | Ejer: registrerer integrationen med Jarvis' callback-adresse og melder nøgle og hemmelighed. Derefter godkendes kontoen. |
 
+**Uden nogen computer tændt:** er Mac'en slukket, kører Jarvis den samme opgave på **skycomputeren** (`services/cloudpc.py`, Chrome i skyen hos E2B). Appen viser skærmbilledet med knappen **Åbn skærmen** (live-visning). Beder Jarvis om login, logger du selv ind dér og trykker **Fortsæt**. Klik, der kan godkende, sende eller registrere noget, kræver dit **Ja**. Når nøglen er læst, forbinder serveren, og nøglen fjernes fra skycomputerens historik. Det kræver ejerens `e2b_api_key` (gratis start med kredit, derefter ca. 0,10 $ pr. time). Kun ejeren kan bruge den. Maskinen slukker selv efter højst 1 time. Routes: `POST /api/network/clouds/{p}/auto` (`via`: `mac` | `sky`, standard Mac først) og `POST /api/network/clouds/auto/next` (`godkend`).
+
 Grænser: Jarvis skriver aldrig adgangskoder, godkender aldrig login (MitID, 2-trin) og opretter ikke konti. Den beder dig logge ind og venter. Nøglen står på skærmen et øjeblik, så den passerer autopilotens trin-model. Bagefter gemmes den krypteret, og den fjernes fra resultatet, loggen og notifikationerne. Det er ikke afprøvet mod de rigtige producentsider, så siderne kan se anderledes ud. Melder Jarvis "fandt ikke nøglen", så brug felterne nedenfor.
 
 ## Ejeren (én gang pr. udbyder)
