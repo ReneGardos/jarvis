@@ -143,3 +143,17 @@ Specifikationen siger selv, at rollerne er ansvar og ikke 24 processer. De flest
    hver indvending; indvendingerne gemmes i planens `review.challenge`.
 
 Frontend/Backend som to ekstra agenter anbefales ikke: de ville have samme værktøjer som `developer` og kun koste et ekstra valg.
+
+## Kommandocentral, billed-agent og tænke-agent (12. dec. 2026)
+
+- **Kommandocentral** (siden Live, i stil med Renés forlæg): fem nøgletal (aktive agenter, løste opgaver, snit-tid, succesrate,
+  modelkald i døgnet), et kort pr. agent (status, opgaver, succes, snit-tid, hvad den laver, Pause/Fortsæt/Detaljer/Stop,
+  gitter eller liste) og et sidepanel med Aktivitet (søjler for 24 timer, ressourcer, seneste hændelser), Beskeder (tavlen +
+  hvem gav hvem en opgave) og Log (fejl). Alt regnes af serveren ud fra de seneste 100 opgaver i `live.py`
+  (`agents_overview`, `kpis`, `hourly`) – ingen opdigtede tal. Opgavegrafen og forbruget står under kortene som før.
+- **Billed-agent** (`vision`): værktøjet `image_analyze` henter et billede fra en offentlig adresse (SSRF-værn, højst 5 MB,
+  kun billedformater) og sender det til en model, der kan se billeder (Gemini gratis; i privat tilstand kun lokal). Svaret er
+  ubetroet. Kode: `backend/app/tools/vision.py`.
+- **Tænke-agent** (`reasoning`): ingen værktøjer ud over hukommelse/tid, foretrækker cloud (stærkere model), deler op, afvejer
+  og tjekker sit eget resultat. Begge kan bruges i planer.
+- Video-agent er bevidst ikke lavet: generering kræver en betalt tjeneste, og prompten forbyder agenter, der kun lader som om.

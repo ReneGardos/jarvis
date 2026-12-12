@@ -99,3 +99,55 @@ export function merge(prev, res) {
   if (res && res.unchanged) return prev || null;
   return res && Array.isArray(res.active) ? res : prev || null;
 }
+
+// ------------------------------------------------------------------ Kommandocentral (kort, nøgletal, søjler, beskeder)
+const pct = (x) => (x == null ? "–" : `${Math.round(x * 100)} %`);
+/** 75.3 → "1 min. 15 sek." · 8.2 → "8,2 sek." · null → "–" */
+export function secs(s) {
+  if (s == null || !Number.isFinite(Number(s))) return "–";
+  const v = Number(s);
+  if (v < 60) return `${String(Math.round(v * 10) / 10).replace(".", ",")} sek.`;
+  const m = Math.floor(v / 60), r = Math.round(v % 60);
+  return r ? `${m} min. ${r} sek.` : `${m} min.`;
+}
+
+/** De fem nøgletal øverst – kun tal serveren faktisk har målt. */
+export function kpiTiles(snapshot) {
+  const k = snapshot?.kpis || {};
+  return [
+    { id: "agents", label: "Aktive agenter", value: String(k.active_agents ?? 0), sub: `${(snapshot?.agents || []).length} kendte`, tone: "accent" },
+    { id: "done", label: "Opgaver løst", value: num(k.completed ?? 0), sub: k.failed ? `${num(k.failed)} fejlede` : "ingen fejl", tone: "ok" },
+    { id: "time", label: "Snit-tid", value: secs(k.avg_s), sub: "pr. opgave", tone: "warn" },
+    { id: "rate", label: "Succesrate", value: pct(k.success), sub: "af afsluttede", tone: "ok" },
+    { id: "calls", label: "Modelkald (døgn)", value: num(k.calls ?? 0), sub: `${num(k.tokens ?? 0)} tokens`, tone: "accent" },
+  ];
+}
+
+export const CARD_STATUS = { running: ["Kører", "live"], waiting: ["Venter på dig", "warn"], queued: ["I kø", "idle"], paused: ["Pause", "warn"], idle: ["Ledig", "idle"] };
+
+/** Kortets tre tal og linjen om, hvad agenten laver. */
+export function cardInfo(c) {
+  const [label, tone] = CARD_STATUS[c?.status] || CARD_STATUS.idle;
+  const doing = c?.status === "idle" ? (c?.tasks ? "Klar til næste opgave" : "Ingen opgaver endnu")
+    : c?.status === "paused" ? `På pause: ${c.goal}` : c?.status === "waiting" ? `Venter på dit ja: ${c.goal}`
+    : `${c.goal}${c.tool ? ` · ${c.tool}` : ""}`;
+  return { label, tone, doing, stats: [[num(c?.tasks ?? 0), "opgaver"], [pct(c?.success), "succes"], [secs(c?.avg_s), "snit-tid"]],
+    model: modelName(c?.model) };
+}
+
+/** Søjler: [{h (0–100), done, failed, label}] – højden er relativ til den største spand. */
+export function bars(hourly) {
+  const list = Array.isArray(hourly) ? hourly : [];
+  const max = Math.max(1, ...list.map((b) => (b.done || 0) + (b.failed || 0)));
+  return list.map((b, i) => { const n = (b.done || 0) + (b.failed || 0);
+    return { h: Math.round((n / max) * 100), done: b.done || 0, failed: b.failed || 0, label: `${(list.length - i) * 2} t. siden` }; });
+}
+
+/** Beskeder mellem agenterne: tavlen + hvem gav hvem en opgave (kanterne i opgavegrafen). Nyeste først. */
+export function messages(snapshot) {
+  const jobsById = new Map([...(snapshot?.active || []), ...(snapshot?.recent || [])].map((j) => [j.id, j]));
+  const handoffs = (snapshot?.edges || []).map(([p, c]) => ({ from: jobsById.get(p)?.name, to: jobsById.get(c)?.name, goal: jobsById.get(c)?.goal }))
+    .filter((x) => x.from && x.to).map((x) => ({ kind: "delegate", agent: x.from, text: `gav ${x.to} en opgave: ${x.goal}` }));
+  const posts = (snapshot?.board || []).map((b) => ({ kind: b.kind || "note", agent: b.agent, text: b.text, at: b.at }));
+  return [...handoffs, ...posts].slice(0, 14);
+}

@@ -2,9 +2,60 @@
 // og tegner kun om, når serveren melder en ændring – tiderne tæller videre i mellemtiden.
 import { esc, toast } from "./core.js";
 import { api, isConnected, jobs } from "./account.js";
-import { canContinue, canPause, detail, elapsed, flatten, forest, headline, merge, nextDelay, statusText, statusTone, usage } from "./live.js";
+import { bars, canContinue, canPause, cardInfo, detail, elapsed, flatten, forest, headline, kpiTiles, merge, messages, nextDelay, num, statusText, statusTone, usage } from "./live.js";
 
 let host = null, nav = null, snap = null, timer = null, tick = null, failures = 0, note = "", lastOk = 0, usageOpen = false;
+let view = "grid", side = "activity", openCard = "";
+
+const KPI_ICON = { agents: "◎", done: "✓", time: "◷", rate: "↗", calls: "⌁" };
+
+function kpis() {
+  return `<div class="cc-kpis" id="ccKpis">${kpiTiles(snap).map((t) => `<div class="cc-kpi ${t.tone}" data-kpi="${t.id}">
+    <span class="cc-ki" aria-hidden="true">${KPI_ICON[t.id]}</span><span><b>${esc(t.value)}</b><small>${esc(t.label)}</small><em>${esc(t.sub)}</em></span></div>`).join("")}</div>`;
+}
+
+function card(c) {
+  const i = cardInfo(c), job = c.job ? (snap?.active || []).find((j) => j.id === c.job) : null;
+  const initial = esc(String(c.name || "?").trim().charAt(0).toUpperCase());
+  return `<article class="cc-card ${i.tone}" data-card="${esc(c.key)}">
+    <header><span class="cc-av" aria-hidden="true">${initial}</span><span class="cc-nm"><b>${esc(c.name)}</b><small>${esc(c.agent)}${i.model ? ` · ${esc(i.model)}` : ""}</small></span>
+      <span class="cc-badge ${i.tone}">${esc(i.label)}</span></header>
+    <div class="cc-stats">${i.stats.map(([v, l]) => `<span><b>${esc(v)}</b><small>${esc(l)}</small></span>`).join("")}</div>
+    <p class="cc-doing"><span class="lv-dot ${i.tone}" aria-hidden="true"></span>${esc(i.doing)}</p>
+    ${openCard === c.key ? `<div class="cc-more">${job ? `<p class="muted">${esc(detail(job, Date.now()))}</p>` : ""}<p class="muted">${num(c.done)} løst · ${num(c.failed)} fejlede af de seneste ${num(c.tasks)}</p></div>` : ""}
+    <div class="cc-acts">
+      ${job && canPause(job) ? `<button class="btn ghost sm" type="button" data-pause="${job.id}">Pause</button>` : ""}
+      ${job && canContinue(job) ? `<button class="btn sm" type="button" data-cont="${job.id}">Fortsæt</button>` : ""}
+      <button class="btn ghost sm" type="button" data-more="${esc(c.key)}" aria-expanded="${openCard === c.key}">Detaljer</button>
+      ${job && !job.stopping ? `<button class="btn ghost sm lv-stop" type="button" data-stop="${job.id}">Stop</button>` : ""}
+    </div></article>`;
+}
+
+function sidePanel(now) {
+  const tabs = [["activity", "Aktivitet"], ["messages", "Beskeder"], ["log", "Log"]];
+  let body = "";
+  if (side === "activity") {
+    const b = bars(snap?.hourly);
+    const k = snap?.kpis || {};
+    body = `<section class="cc-box"><h4>Løste opgaver <span class="muted">seneste 24 t.</span></h4>
+        ${b.length ? `<div class="cc-bars" role="img" aria-label="Løste og fejlede opgaver de seneste 24 timer">${b.map((x) => `<span title="${esc(x.label)}: ${x.done} løst, ${x.failed} fejlede" style="--h:${x.h}%"><i style="--f:${x.done + x.failed ? Math.round((x.failed / (x.done + x.failed)) * 100) : 0}%"></i></span>`).join("")}</div>` : `<p class="muted">Ingen data endnu.</p>`}</section>
+      <section class="cc-box"><h4>Ressourcer</h4>
+        ${[["I gang", snap?.working || 0, (snap?.agents || []).length || 1], ["I kø", snap?.queued || 0, Math.max(5, snap?.queued || 0)], ["Venter på dig", snap?.waiting || 0, Math.max(3, snap?.waiting || 0)]]
+          .map(([l, v, m]) => `<div class="cc-res"><span>${l}</span><b>${num(v)}</b><span class="cc-meter"><i style="width:${Math.min(100, Math.round((v / m) * 100))}%"></i></span></div>`).join("")}
+        <p class="muted cc-small">${num(k.calls || 0)} modelkald · ${num(k.tokens || 0)} tokens det seneste døgn</p></section>
+      ${(snap?.recent || []).slice(0, 5).map((j) => `<div class="cc-event ${statusTone(j.status)}"><span class="lv-dot ${statusTone(j.status)}" aria-hidden="true"></span>
+        <span><b>${esc(statusText(j.status))}</b> ${esc(j.name)}: ${esc(j.goal)}<small class="muted">${j.finished_at ? `for ${esc(elapsed(j.finished_at, now))} siden` : ""}</small></span></div>`).join("")}`;
+  } else if (side === "messages") {
+    const m = messages(snap);
+    body = m.length ? m.map((x) => `<div class="cc-msg ${esc(x.kind)}"><b>${esc(x.agent)}</b> <span>${esc(x.text)}</span>${x.at ? `<small class="muted">${esc(String(x.at).slice(11, 16))}</small>` : ""}</div>`).join("")
+      : `<p class="muted">Ingen beskeder mellem agenterne endnu. Når de spørger hinanden, giver opgaver videre eller skriver på tavlen, står det her.</p>`;
+  } else {
+    const bad = (snap?.recent || []).filter((j) => j.error);
+    body = bad.length ? bad.map((j) => `<div class="cc-msg problem"><b>${esc(j.name)}</b> <span>${esc(j.error)}</span></div>`).join("")
+      : `<p class="muted">Ingen fejl blandt de seneste opgaver.</p>`;
+  }
+  return `<aside class="cc-side" id="ccSide"><div class="cc-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${side === k}" class="${side === k ? "on" : ""}">${l}</button>`).join("")}</div>${body}</aside>`;
+}
 
 const row = (j, level, now) => `<li class="lv-row" data-job="${j.id}" style="--lv:${Math.min(level, 4)}">
     ${level ? `<span class="lv-branch" aria-hidden="true"></span>` : ""}
@@ -26,8 +77,15 @@ const done = (j, now) => `<li class="lv-row lv-done" data-job="${j.id}">
 function html(now = Date.now()) {
   const h = !snap && note ? { tone: "warn", text: "Ingen forbindelse til serveren" } : headline(snap);
   const flat = flatten(forest(snap));
+  const cards = snap?.agents || [];
   return `<h2>Live</h2>
-    <p class="muted lv-lead">Hvad agenterne laver lige nu. Siden følger selv med.</p>
+    <p class="muted lv-lead">Kommandocentralen: hvad agenterne laver lige nu. Siden følger selv med.</p>
+    ${snap ? kpis() : ""}
+    <div class="cc-grid"><div class="cc-main">
+    ${snap ? `<div class="cc-hd"><h3>Agenter (${cards.length})</h3><div class="segment sm" role="radiogroup" aria-label="Visning">
+        <button type="button" data-view="grid" class="${view === "grid" ? "on" : ""}" aria-checked="${view === "grid"}" role="radio">Gitter</button>
+        <button type="button" data-view="list" class="${view === "list" ? "on" : ""}" aria-checked="${view === "list"}" role="radio">Liste</button></div></div>
+      ${cards.length ? `<div class="cc-cards ${view}" id="ccCards">${cards.map(card).join("")}</div>` : `<p class="muted">Ingen agenter har haft opgaver endnu.</p>`}` : ""}
     <div class="card lv-card" id="lvCard" aria-live="polite">
       <p class="lv-head"><span class="lv-dot ${h.tone}" aria-hidden="true"></span><b id="lvHead">${esc(h.text)}</b></p>
       ${note ? `<p class="lv-note" id="lvNote">${esc(note)}</p>` : ""}
@@ -42,7 +100,8 @@ function html(now = Date.now()) {
       </details>`; })() : ""}
       <p class="muted lv-foot" id="lvFoot"></p>
       <div class="row"><button class="btn ghost sm" type="button" id="lvAgents">Åbn agenter</button></div>
-    </div>`;
+    </div></div>
+    ${snap ? sidePanel(now) : ""}</div>`;
 }
 
 function draw() {
@@ -70,6 +129,9 @@ function draw() {
     load(true);
   }));
   host.querySelector("#lvAgents")?.addEventListener("click", () => nav?.("company"));
+  host.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { view = b.dataset.view; draw(); }));
+  host.querySelectorAll("[data-side]").forEach((b) => (b.onclick = () => { side = b.dataset.side; draw(); }));
+  host.querySelectorAll("[data-more]").forEach((b) => (b.onclick = () => { openCard = openCard === b.dataset.more ? "" : b.dataset.more; draw(); }));
   host.querySelector("#lvUsage")?.addEventListener("toggle", (e) => { usageOpen = e.target.open; });   // husk åben/lukket, når siden tegnes om
   host.querySelector("#lvApprove")?.addEventListener("click", () => nav?.("company"));
   foot();

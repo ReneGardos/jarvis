@@ -425,3 +425,9 @@ registry.tools["mail_send"].auto_ok = contact_guard("to")
 from app.tools.cad_tools import register_cad_tools  # noqa: E402
 
 register_cad_tools(registry)
+
+
+# ---------------- Billeder (Vision-agenten) ----------------
+from app.tools.vision import register as register_vision  # noqa: E402
+
+register_vision(reg)
