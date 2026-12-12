@@ -298,3 +298,9 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 - `cad.js`: `plateSolids` (gulv/tag/gavl som prismer), `stepSolids` (alle legemer); `toSTEP` skriver kun `FACETED_BREP` (løse flader kun, hvis der ingen legemer er). `step_occ.py` tjekker alle legemer mod OpenCascade.
 - `forbind-ui.js` `guideCardHTML()` øverst på Forbindelser; guidens fod har "Alle konti og forbindelser". Test i `forbind_ui.py`.
 - `tools/builtin.py`: `calendar_list` / `calendar_free_slots` læser `hub.agenda` (brugerens forbindelser + egne aftaler); `calendar_create` opretter i Google (`hub.create_calendar_event`, MCP `create_event`), når der ikke er en fælles CalDAV-konto. Den fælles CalDAV bevares som reserve. Test i `test_hub_api.py`.
+
+## Renés svar 12/12 aften
+
+- `frontend/` fjernet (ja). CI-jobbet `frontend` og `npm-deps` (npm audit af frontend) fjernet; `docker-compose.yml` har tjenesten `app` (Caddy file-server af `lite/` på :3000), `infra/Caddyfile` peger på `app:3000`.
+- Automatisk udgivelse af `jarvis-ai` (ja): `.github/workflows/deploy-gateway.yml` + `scripts/deploy-gateway.mjs` (filvalg testet i `tests/deploygateway.test.mjs`). Kræver GitHub-hemmeligheden `VERCEL_TOKEN`. Første udgivelse sender `stt.js`/`tts.js` fra main (kun skift til fælles `limit()`), resten er identisk med det, der kører.
+- `chat_turns` slettes ikke automatisk (nej).

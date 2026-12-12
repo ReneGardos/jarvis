@@ -66,12 +66,13 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
 
-  frontend:
-    build:
-      context: ./frontend
-      args:
-        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL-http://localhost:8000}
+  # Appen (lite/ – den samme som på GitHub Pages) serveres som statiske filer. Vælg serverens adresse i appen under Konto.
+  app:
+    image: caddy:2-alpine
     restart: unless-stopped
+    command: caddy file-server --root /srv --listen :3000
+    volumes:
+      - ./lite:/srv:ro
     depends_on: [backend]
     ports:
       - "127.0.0.1:3000:3000"

@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: API (sikkerhed, rate limiting, validering)
-        run: node --test tests/api.test.mjs tests/image.test.mjs tests/gateway.test.mjs
+        run: node --test tests/api.test.mjs tests/image.test.mjs tests/gateway.test.mjs tests/deploygateway.test.mjs
       - name: Egen AI-server (adgangsvagt)
         run: node --test selfhost/gate/server.test.mjs
       - name: Lite (beregnere, CAD, manager, værktøjer)
@@ -131,16 +131,3 @@ jobs:
       - name: Jarvis til Mac (autopilot, tilladelser, handlinger – uden Mac)
         working-directory: mac
         run: python -m pytest -q tests && bash -n get.sh && bash -n install.sh && bash -n hub.sh
-  frontend:
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: frontend } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm install --no-audit --no-fund
-      - name: TypeScript
-        run: npx tsc --noEmit
-      - name: Next.js build
-        run: npm run build
-        env: { NEXT_TELEMETRY_DISABLED: "1" }
