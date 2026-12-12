@@ -1,7 +1,8 @@
 // Indstillinger → "AI-modeller": overblik over gatewayen (udbydere, helbred, hvilende modeller, pris-politik).
 // Modelvalget sker automatisk på serveren – her er intet, man SKAL vælge.
 import { CHAT_API, esc } from "./core.js";
-import { headline, loadGateway, policyText, providerRows, routingRows } from "./ai-center.js";
+import { agentKeyRows, headline, loadGateway, policyText, providerRows, routingRows, usageRows, usageText } from "./ai-center.js";
+import { api, isConnected } from "./account.js";
 
 const FAIL = { old: "Serveren er ikke opdateret til den nye AI-gateway endnu – chatten virker som før.",
   offline: "Kunne ikke nå AI-serveren lige nu.", error: "AI-serveren svarede med en fejl." };
@@ -24,12 +25,35 @@ export function aiCenterHTML(res) {
     <div class="row"><button class="btn ghost sm" id="aiCenterReload" type="button">Opdatér</button></div></div>`;
 }
 
+/** Agenterne på serveren: hvilke gratis udbydere har en nøgle, og hvad er brugt de sidste 30 dage. Tom, hvis der ikke er data. */
+export function agentsHTML(agents) {
+  if (!agents?.models) return "";
+  const use = usageRows(agents.usage || [], agents.models);
+  return `<div class="ai-agents" id="aiAgents"><h4 class="ai-sub">Agenterne på serveren</h4>
+    <ul class="ai-list">${agentKeyRows(agents.models).map((r) => `<li class="ai-row" data-key="${esc(r.id)}" data-tone="${r.tone}">
+      <span class="ai-dot ${r.tone}"></span><span class="ai-main"><b>${esc(r.name)}</b><span class="muted">${esc(r.detail)}</span></span>
+      <span class="ai-status">${esc(r.status)}</span></li>`).join("")}</ul>
+    <h4 class="ai-sub">Forbrug de sidste 30 dage</h4>
+    ${use.length ? `<ul class="ai-list">${use.map((r) => `<li class="ai-row"><span class="ai-main"><b>${esc(r.name)}</b></span><span class="ai-status">${esc(usageText(r))}</span></li>`).join("")}</ul>`
+      : `<p class="muted" style="font-size:12.5px;margin:4px 0">Agenterne har ikke brugt AI de sidste 30 dage.</p>`}</div>`;
+}
+
+async function loadAgents() {
+  if (!isConnected()) return null;
+  try {
+    const [m, u] = await Promise.all([api("/api/models"), api("/api/models/usage?days=30").catch(() => [])]);
+    return m?.models ? { models: m.models, usage: Array.isArray(u) ? u : [] } : null;
+  } catch { return null; }
+}
+
 export function wireAiCenter(slot) {
   const draw = async () => {
     slot.innerHTML = aiCenterHTML(null);
-    const res = await loadGateway(CHAT_API);
+    const [res, agents] = await Promise.all([loadGateway(CHAT_API), loadAgents()]);
     if (!slot.isConnected) return;
     slot.innerHTML = aiCenterHTML(res);
+    const box = slot.querySelector("#aiCenter"), extra = agentsHTML(agents);
+    if (box && extra) (box.querySelector(".ai-policy") || box.lastElementChild).insertAdjacentHTML("beforebegin", extra);
     slot.querySelector("#aiCenterReload")?.addEventListener("click", draw);
   };
   draw();

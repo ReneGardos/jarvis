@@ -221,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v230. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v231. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Automatiske handlinger hænger ikke (12/12, v229)
 
@@ -252,3 +252,8 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 
 - Kun CSS sidst i style.css (`[data-look="skarp"]`): `.fk` som flex-kolonne, `.card > .row > h3`, `.sysbar` på én linje med fade, `.plan-card` (hjørnemærke, `.run-tier`, `.run-step.running`, `.plan-approve`).
 - `tests/look_shots.py` kan nu tage undersider: `firma:invoices,firma:jobs`.
+
+## Nøglestatus og forbrug pr. udbyder (12/12, v231)
+
+- `registry.seed`: en nøgle fra miljøet, der afviger fra den gemte, erstatter den (rotation); helbredscachen ryddes. Test: `test_env_keys.py`.
+- Modelcentret (`ai-center-ui.js`) henter `GET /api/models` og `/api/models/usage?days=30` fra backenden, når man er logget ind: `agentKeyRows` (klar/mangler nøgle pr. udbyder) og `usageRows` (forbrug pr. udbyder). Køreplanens punkt "forbrug pr. udbyder i modelcentret" er dermed lavet for agenterne.

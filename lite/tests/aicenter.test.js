@@ -80,3 +80,26 @@ test("resterende kvote, som udbyderen selv melder den", async () => {
   const [low] = providerRows({ providers: [{ ...base, quota: { model: "m", remaining: 3, limit: 100 } }] });
   assert.equal(low.tone, "wait"); assert.match(low.status, /kvoten er næsten brugt/);
 });
+
+test("agentKeyRows: Gemini klar, Mistral mangler nøgle, Groq ikke sat op – nøglen selv vises aldrig", async () => {
+  const { agentKeyRows } = await import("../ai-center.js");
+  const rows = agentKeyRows([
+    { secret_name: "gemini_api_key", enabled: true, available: true }, { secret_name: "gemini_api_key", enabled: true, available: true },
+    { secret_name: "mistral_api_key", enabled: true, available: false }]);
+  const by = Object.fromEntries(rows.map((r) => [r.name, r]));
+  assert.equal(by.Gemini.status, "Klar"); assert.equal(by.Gemini.detail, "2 modeller klar"); assert.equal(by.Gemini.tone, "ok");
+  assert.equal(by.Mistral.status, "Mangler nøgle"); assert.match(by.Mistral.detail, /MISTRAL_API_KEY/);
+  assert.equal(by.Groq.status, "Ikke sat op"); assert.match(by.Groq.detail, /GROQ_API_KEY/);
+});
+
+test("usageRows samler forbrug pr. udbyder og usageText skriver det på dansk", async () => {
+  const { usageRows, usageText } = await import("../ai-center.js");
+  const models = [{ provider: "openai_compatible", model: "gemini-flash-latest", base_url: "https://generativelanguage.googleapis.com/v1beta/openai" },
+    { provider: "openai_compatible", model: "openai/gpt-oss-20b", base_url: "https://api.groq.com/openai/v1" }];
+  const rows = usageRows([
+    { provider: "openai_compatible", model: "gemini-flash-latest", calls: 3, tokens_in: 1000, tokens_out: 200, cost_dkk: 0 },
+    { provider: "openai_compatible", model: "openai/gpt-oss-20b", calls: 5, tokens_in: 500, tokens_out: 500, cost_dkk: 0 },
+    { provider: "ollama", model: "llama3", calls: 1, tokens_in: 10, tokens_out: 10, cost_dkk: 0 }], models);
+  assert.deepEqual(rows.map((r) => [r.name, r.calls]), [["Groq", 5], ["Gemini", 3], ["Din egen server", 1]]);
+  assert.equal(usageText(rows[1]), "3 kald · 1.200 tokens · 0 kr.");
+});

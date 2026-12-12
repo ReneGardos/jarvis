@@ -83,3 +83,40 @@ export async function loadGateway(chatApi, fetchFn = fetch) {
     return Array.isArray(j?.providers) ? { ok: true, state: j } : { ok: false, reason: "error" };
   } catch { return { ok: false, reason: "offline" }; }
 }
+
+// --- Agenterne på serveren (backend: GET /api/models og /api/models/usage) ---
+// Nøglerne ligger på serveren og vises aldrig – her ses kun, OM hver udbyder har en brugbar nøgle.
+const AGENT_KEYS = [["groq_api_key", "Groq", "GROQ_API_KEY"], ["gemini_api_key", "Gemini", "GEMINI_API_KEY"], ["mistral_api_key", "Mistral", "MISTRAL_API_KEY"]];
+
+/** Én række pr. gratis udbyder for agenterne: {id, name, tone: ok|off, status, detail} */
+export function agentKeyRows(models = []) {
+  return AGENT_KEYS.map(([secret, name, env]) => {
+    const mine = models.filter((m) => m.secret_name === secret);
+    const ready = mine.filter((m) => m.enabled && m.available);
+    if (ready.length) return { id: secret, name, tone: "ok", status: "Klar", detail: `${ready.length} ${ready.length === 1 ? "model" : "modeller"} klar` };
+    if (mine.length && mine.some((m) => m.enabled)) return { id: secret, name, tone: "off", status: "Mangler nøgle", detail: `Læg ${env} på jarvis-backend i Vercel` };
+    return { id: secret, name, tone: "off", status: "Ikke sat op", detail: `Læg ${env} på jarvis-backend i Vercel` };
+  });
+}
+
+const PROVIDER_OF = (r) => /groq/i.test(r.base_url || r.model || "") ? "Groq" : /generativelanguage|gemini/i.test(r.base_url || r.model || "") ? "Gemini"
+  : /mistral/i.test(r.base_url || r.model || "") ? "Mistral" : r.provider === "ollama" ? "Din egen server" : r.provider || "Andet";
+
+/** Forbrug pr. udbyder (30 dage), størst først: {name, calls, tokens, cost} */
+export function usageRows(usage = [], models = []) {
+  const url = new Map(models.map((m) => [`${m.provider}:${m.model}`, m.base_url]));
+  const acc = new Map();
+  for (const u of usage || []) {
+    const name = PROVIDER_OF({ ...u, base_url: url.get(`${u.provider}:${u.model}`) || "" });
+    const a = acc.get(name) || { name, calls: 0, tokens: 0, cost: 0 };
+    a.calls += +u.calls || 0; a.tokens += (+u.tokens_in || 0) + (+u.tokens_out || 0); a.cost += +u.cost_dkk || 0;
+    acc.set(name, a);
+  }
+  return [...acc.values()].sort((a, b) => b.calls - a.calls);
+}
+
+/** "12.400 tokens · 31 kald · 0 kr." */
+export function usageText(r) {
+  const n = (v) => Math.round(v).toLocaleString("da-DK");
+  return `${n(r.calls)} kald · ${n(r.tokens)} tokens · ${r.cost ? r.cost.toFixed(2).replace(".", ",") + " kr." : "0 kr."}`;
+}

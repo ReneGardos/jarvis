@@ -35,3 +35,21 @@ def test_noegler_fra_miljoeet(users, monkeypatch):
             specs = [s for s in await R.registry.specs(db) if s.provider == "gemini" or "generativelanguage" in (s.base_url or "")]
             assert specs and specs[0].api_key == "g-test-noegle" and specs[0].free
     run(scenario())
+
+
+def test_ny_noegle_i_miljoeet_erstatter_den_gamle(users, monkeypatch):
+    monkeypatch.setattr(R._settings, "mistral_api_key", "")
+
+    async def scenario():
+        async with system_session(SessionLocal) as db:
+            await db.execute(Secret.__table__.delete().where(Secret.name == "gemini_api_key"))
+            await db.commit()
+            monkeypatch.setattr(R._settings, "gemini_api_key", "gammel-noegle")
+            await R.registry.seed(db)
+            monkeypatch.setattr(R._settings, "gemini_api_key", "ny-noegle")
+            await R.registry.seed(db)
+            specs = [s for s in await R.registry.specs(db) if "generativelanguage" in (s.base_url or "")]
+            assert specs and all(s.api_key == "ny-noegle" for s in specs)
+            n = len((await db.scalars(select(Secret).where(Secret.name == "gemini_api_key"))).all())
+            assert n == 1                                                                    # erstattet, ikke dubleret
+    run(scenario())
