@@ -38,6 +38,7 @@ import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
 import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
 import { cardTarget, openCardPage } from "./card-page.js";
 import { haptic } from "./native.js";
+import { runningVersion } from "./update.js";
 import { LIB } from "./widget-lib.js";
 import { HEIGHTS, defaultSize } from "./dash-layout.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
@@ -242,7 +243,7 @@ export function renderDashboard(mount, { go }) {
     <section class="dash-head has-hud pro">
       <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
       <div class="dash-text">
-      <div class="dash-date">${esc(date)}</div>
+      <div class="dash-date">${esc(date)}${editing ? "" : `<button type="button" class="dash-tilpas" data-editdash>✎ Tilpas</button>`}</div>
       <h1 class="dash-lead">${esc(h.lead)} <span class="dash-body">${esc(h.body)}</span></h1>
       ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
       <div class="hud-legend" id="hudLegend"></div>
@@ -275,7 +276,8 @@ export function renderDashboard(mount, { go }) {
         ${l.order.filter((k) => !l.hidden.includes(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
         ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
       ${editing ? `<div class="dash-dock" role="toolbar" aria-label="Redigér forsiden"><button type="button" class="btn sub" data-addcard>+ Tilføj</button><button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button></div>` : ""}
-      ${editing ? "" : `<p class="dash-hint muted">Tip: tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne kort.</p>`}`;
+      ${editing ? "" : `<div class="dash-foot"><button type="button" class="btn sub" data-editdash>✎ Tilpas forsiden</button><button type="button" class="btn sub" data-addcard>+ Tilføj kort</button></div>
+      <p class="dash-hint muted">Tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne det.<br><span class="dash-ver">Jarvis ${runningVersion() ? "v" + runningVersion() : ""}</span></p>`}`;
   wire(l);
   host.querySelector("#wnClose")?.addEventListener("click", () => { state.settings.newsSeen = newestId(); save("settings"); renderDashboard(host, { go }); });
   host.querySelectorAll("[data-wn-go]").forEach((b) => (b.onclick = () => go?.(b.dataset.wnGo)));
@@ -481,6 +483,7 @@ function wire(l) {
   wireResume();
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
   $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
+  $$("[data-editdash]", host).forEach((b) => (b.onclick = () => { editing = true; redraw(); window.scrollTo({ top: Math.max(0, ($("#dashGrid")?.getBoundingClientRect().top || 0) + scrollY - 140), behavior: "smooth" }); }));
   $("#dashAdd").onclick = () => openForside(nav);
   $("#cmdbar")?.addEventListener("submit", async (e) => {
     e.preventDefault();

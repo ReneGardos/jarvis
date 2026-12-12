@@ -36,7 +36,7 @@ async def run(p, name, viewport):
         except Exception:
             pass
     t = await page.inner_text("#wnCard")
-    assert "Nyt i Jarvis" in t and "Kommandocentral på Live" in t, t
+    assert "Nyt i Jarvis" in t and "Kommandocentral på Live" in t and "Bots" in t, t
     assert await page.locator("#wnCard [data-wn-go]").count() == 3
     assert await page.locator(".dash-quick [data-go='live']").count() == 1
     if SHOTS: await page.screenshot(path=str(SHOTS / f"nyt-{name}.png"))
@@ -47,7 +47,7 @@ async def run(p, name, viewport):
     await page.click("#wnClose")
     await page.wait_for_function("!document.querySelector('#wnCard')", timeout=10000)
     seen = await page.evaluate("import('./core.js').then(m => m.state.settings.newsSeen)")
-    assert seen == 7, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
+    assert seen == 8, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
     await page.evaluate("import('./app.js').then(m => m.go('chat'))")
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector(".dash-quick", timeout=20000)

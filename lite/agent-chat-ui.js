@@ -129,14 +129,14 @@ function turnHtml(t, i) {
   if (t.role === "user") return `<div class="ac-me" data-i="${i}">${esc(t.text)}</div>`;
   const a = agentLabel(t), w = isWorking(t);
   const appr = (t.steps || []).filter((s) => s.approval).pop();
-  return `<div class="ac-ag" data-i="${i}"><div class="ac-who">${tile(a.icon, a.tone, "sm")}<b>${esc(a.name)}</b>${t.auto ? `<small class="muted">valgt af Auto</small>` : ""}</div>
+  return `<div class="ac-ag" data-i="${i}"><div class="ac-who">${scope.who ? scope.who.html : tile(a.icon, a.tone, "sm")}<b>${esc(scope.who ? scope.who.name : a.name)}</b>${t.auto ? `<small class="muted">valgt af Auto</small>` : ""}</div>
     ${stepsHtml(t, w)}
     ${w && !(t.steps || []).length ? `<p class="ax-think"><span class="ax-dots" aria-hidden="true"><i></i><i></i><i></i></span>${t.jobId ? "Læser opgaven…" : "Går i gang…"}</p>` : ""}
     ${t.result ? `<div class="ac-md">${md(String(t.result))}</div>` : ""}
     ${t.error ? `<p class="ax-err">${esc(friendlyError(t.error))}</p>` : ""}
     ${t.status === "waiting_approval" ? `<div class="ax-ap ac-ap"><div class="ax-ap-t"><b>${esc(appr ? stepText(appr).replace(/ – venter på dit ja$/, "") : "Agenten vil gerne gøre noget, der kræver dit ja")}</b></div>
       <div class="ax-ap-row"><small>Kræver dit ja</small><div class="ax-ap-b">${appr ? `<button class="btn ghost sm" data-no="${appr.approval}" type="button">Afvis</button><button class="btn sm" data-ok="${appr.approval}" type="button">Godkend</button>` : ""}</div></div></div>` : ""}
-    ${t.terminal ? `<div class="ac-acts">${t.result ? `<button class="ac-act" data-copy="${i}" type="button">${ic("copy", 16)}Kopiér</button>` : ""}<button class="ac-act" data-again="${i}" type="button">${ic("refresh", 16)}Prøv igen</button></div>` : ""}
+    ${t.terminal ? `<div class="ac-acts">${t.result ? `<button class="ac-act" data-copy="${i}" type="button">${ic("copy", 16)}Kopiér</button>` : ""}<button class="ac-act" data-again="${i}" type="button">${ic("refresh", 16)}Prøv igen</button>${scope.onRoutine && t.status === "succeeded" ? `<button class="ac-act" data-routine="${i}" type="button">${ic("repeat", 16)}Gør til rutine</button>` : ""}</div>` : ""}
   </div>`;
 }
 
@@ -179,6 +179,9 @@ function wireTurn(el) {
   el.querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => decide(+b.dataset.ok, true, b));
   el.querySelectorAll("[data-no]").forEach((b) => b.onclick = () => decide(+b.dataset.no, false, b));
   el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(cur.turns[+b.dataset.copy].result); toast("Kopieret"); } catch { toast("Kunne ikke kopiere"); } });
+  el.querySelectorAll("[data-routine]").forEach((b) => b.onclick = () => {
+    const i = +b.dataset.routine, u = [...cur.turns.slice(0, i)].reverse().find((x) => x.role === "user" && !x.steer); if (u) scope.onRoutine?.(u.text);
+  });
   el.querySelectorAll("[data-again]").forEach((b) => b.onclick = () => {
     const i = +b.dataset.again, u = [...cur.turns.slice(0, i)].reverse().find((x) => x.role === "user"); if (u) send(u.text, cur.turns[i]);
   });

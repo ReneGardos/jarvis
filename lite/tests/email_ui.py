@@ -46,6 +46,8 @@ async def run(p, name, viewport, launch):
         if req.method == "OPTIONS":
             return await route.fulfill(status=204, headers=h)
         out = {}
+        if path.startswith("/api/sync"):          # ingen synk i testen (den falske server husker intet og ville tømme testdata)
+            return await route.fulfill(status=404, headers=h, body="{}")
         if path == "/api/mail/account":
             out = {"connected": False}
         elif path == "/api/mail/accounts":

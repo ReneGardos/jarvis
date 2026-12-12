@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v246) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v248) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
@@ -9,6 +9,12 @@
 - **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
 - **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
 
+## Appen opdaterer sig selv på iPhone – og en synlig Tilpas-knap
+
+- **Selvopdatering uden service worker:** iPhone-appen kører ingen service worker og kunne blive hængende på gamle filer. Nu tjekker appen ved start, og når den kommer frem igen, om der er udgivet en ny version. Er der det, henter den alle filer frisk uden om telefonens mellemlager og genindlæser én gang ("Opdaterer Jarvis til v…"). Aldrig midt i et svar.
+- **Versionsnummer nederst på forsiden** ("Jarvis v246"), så man kan se, hvilken udgave enheden kører.
+- **Synlige knapper:** "✎ Tilpas" ved datoen øverst og "✎ Tilpas forsiden" / "+ Tilføj kort" nederst. På telefonen var de gamle knapper skjult, så hold inde var eneste vej.
+- **iPhone-appen (kræver ny installation):** spørger altid serveren om en ny udgave ved start, og link-forhåndsvisning ved hold inde er slået fra i alle bygninger.
 ## Universal Device Manager 2.0: alle dine netværk, ét register (app v245, broen 1.4.0)
 
 - **Enheder er nu et rigtigt register i skyen.** Hver enhed huskes på tværs af søgninger med en fast identitet (ikke IP-adressen), så en ny IP ikke giver en dublet. Du ser, hvornår den sidst var online, hvad den er (med en sikkerhed i %), og præcis hvad Jarvis kan gøre med den.
