@@ -707,6 +707,9 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .udm-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--panel3); margin-right: 6px; }
 .udm-legend span.on::before { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .udm-link.on { animation: none; } }
+.udm-cloud { border-top: 1px solid var(--line); padding: 12px 0 4px; display: grid; gap: 6px; }
+.udm-cloud:first-of-type { border-top: 0; }
+.udm-cloudform { display: flex; gap: 8px; flex-wrap: wrap; } .udm-cloudform input { flex: 1 1 200px; min-width: 0; }
 
 /* ---- 3.3: mail ---- */
 .mail-row { width: 100%; text-align: left; background: none; border: 0; color: inherit; display: flex; gap: 10px; align-items: flex-start; }

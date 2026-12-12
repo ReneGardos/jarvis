@@ -198,6 +198,12 @@ export const network = {
   approvals: () => api("/api/network/approvals"),
   approve: (cid) => api(`/api/network/commands/${cid}/approve`, { method: "POST" }),
   reject: (cid) => api(`/api/network/commands/${cid}/reject`, { method: "POST" }),
+  // producenternes skyer – enheder uden en computer derhjemme
+  clouds: () => api("/api/network/clouds"),
+  cloudToken: (provider, token, country = "DK") => api(`/api/network/clouds/${provider}/token`, { method: "POST", body: { token, country }, timeoutMs: 90000 }),
+  cloudOauth: (provider) => api(`/api/network/clouds/${provider}/oauth`, { method: "POST" }),
+  hcStart: () => api("/api/network/clouds/homeconnect/start", { method: "POST" }),
+  hcPoll: (flow) => api("/api/network/clouds/homeconnect/poll", { method: "POST", body: { flow }, timeoutMs: 90000 }),
 };
 export const mail = {
   providers: () => api("/api/mail/providers"),

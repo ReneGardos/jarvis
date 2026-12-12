@@ -1,12 +1,19 @@
 # Changelog
 
-## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v248)
+## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v249)
 
 - **Ny side YouTube-studie** (Værktøjer → YouTube-studie, eller skriv "lav en YouTube-video om …" i chatten). Du beskriver kanalen én gang: navn, emne, tone, format (Shorts eller almindelig video), sprog og hvor tit der skal udgives.
 - **Manus:** din valgte AI skriver titel, beskrivelse, tags og 5–16 scener. "Fyld ugen" laver manus til de næste planlagte udgivelser.
 - **Video uden betaling:** gratis AI-billeder (Pollinations, højst ét hvert 15. sek.) med langsom zoom, Jarvis' egen stemme på enheden og gule undertekster → én videofil, lavet på telefonen. Fejler et billede, bruges en farvebaggrund; er stemmen ikke klar, laves videoen uden tale, og det står på kortet.
 - **Godkendelseskø:** færdige videoer venter på dit **Ja**. Ja kopierer titel, beskrivelse og hashtags og deler videoen til YouTube-appen (eller henter den og åbner YouTube Studio). Intet lægges op uden dit ja.
 - Videoer gemmes på enheden og markeres som AI-lavet. Direkte upload uden at åbne YouTube kræver, at Google godkender appen (YouTube API-audit).
+## Enheder uden en computer derhjemme (app v248)
+
+- **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.
+- **LG ThinQ** virker med det samme: lav en personlig nøgle på connect-pat.lgthinq.com og indsæt den under Mere → Enheder → Broer → Uden computer derhjemme.
+- **Home Connect** (Bosch, Siemens, Neff, Gaggenau …), **Samsung SmartThings** og **Sonos**: log ind direkte fra Jarvis, når ejeren har slået dem til én gang (se docs/DEVICE_CLOUDS.md). SmartThings kan også bruges med en personlig nøgle (Samsung lader den virke i 24 timer).
+- Apparaterne lægges i det samme register med samme tilladelser og godkendelser. **At tænde eller starte en ovn eller maskine på afstand kræver altid din godkendelse**; slukke og stoppe gør ikke. Låse og alarmer kan kun ses.
+- Jarvis kan kun det, apparatet selv tillader gennem producentens sky, og fjernstart skal være slået til på selve apparatet.
 
 ## Appen opdaterer sig selv på iPhone – og en synlig Tilpas-knap
 
