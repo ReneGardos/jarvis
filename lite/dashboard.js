@@ -43,6 +43,8 @@ import { HEIGHTS, defaultSize } from "./dash-layout.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
 
 export const WIDGETS = {
+  quick: "Genveje",
+  kpis: "Nøgletal",
   today: "I dag",
   inbox: "Indbakke",
   money: "Omsætning",
@@ -108,6 +110,7 @@ export function headline(d, name, hour) {
 
 /** Faste kort uden indhold skjules, indtil der er noget i dem (vises stadig i redigering). Ren funktion. */
 export function isEmptyCard(key, d) {
+  if (key === "kpis") return !kpisWorthShowing(computeKpis(state, new Date()));
   if (key === "chats") return !d.chats.length;
   if (key === "runs") return !d.runs.length;
   if (key === "server") return !isConnected();
@@ -125,11 +128,11 @@ export function attentionPills(d) {
 }
 
 /** Nye standardkort lægges lige efter "I dag" én gang, i stedet for nederst. Ren funktion. */
-export function placeNewCards(order, fresh = ["inbox", "money", "invoices"], seen = []) {
+export function placeNewCards(order, fresh = ["inbox", "money", "invoices"], seen = [], anchor = "today") {
   const add = fresh.filter((k) => !seen.includes(k) && order.includes(k));
   if (!add.length) return order;
   const rest = order.filter((k) => !add.includes(k));
-  const at = Math.max(0, rest.indexOf("today") + 1);
+  const at = anchor ? Math.max(0, rest.indexOf(anchor) + 1) : 0;
   return [...rest.slice(0, at), ...add, ...rest.slice(at)];
 }
 
@@ -154,10 +157,18 @@ export function layout(device = curDevice()) {
     if (fresh.length) { l.order = [...fresh.reverse(), ...l.order.filter((k) => !fresh.includes(k))]; saveLayout(l, device); }
   }
   const seen = state.settings.dashCardsSeen?.[device] || [];
-  const order = placeNewCards(l.order, ["inbox", "money", "invoices"], seen);
+  // Genveje og nøgletal var faste felter øverst; nu er de kort, der kan flyttes – de starter øverst.
+  let order = placeNewCards(l.order, ["quick", "kpis"], seen, null);
   if (order !== l.order) {
     l.order = order;
-    state.settings.dashCardsSeen = { ...(state.settings.dashCardsSeen || {}), [device]: [...new Set([...seen, "inbox", "money", "invoices"])] };
+    state.settings.dashCardsSeen = { ...(state.settings.dashCardsSeen || {}), [device]: [...new Set([...seen, "quick", "kpis"])] };
+    saveLayout(l, device);
+  }
+  const seen2 = state.settings.dashCardsSeen?.[device] || [];
+  order = placeNewCards(l.order, ["inbox", "money", "invoices"], seen2);
+  if (order !== l.order) {
+    l.order = order;
+    state.settings.dashCardsSeen = { ...(state.settings.dashCardsSeen || {}), [device]: [...new Set([...seen2, "inbox", "money", "invoices"])] };
     saveLayout(l, device);
   }
   return l;
@@ -244,9 +255,6 @@ export function renderDashboard(mount, { go }) {
         <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
         <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
       </form>
-      <nav class="dash-quick" aria-label="Genveje">
-        ${[["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]].map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}
-      </nav>
       <div class="dash-actions">
         <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
         <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
@@ -255,7 +263,6 @@ export function renderDashboard(mount, { go }) {
     </section>
     ${!editing ? newsCardHTML(state.settings.newsSeen) : ""}
     ${!editing ? resumeHTML() : ""}
-    ${!editing && kpisWorthShowing(kpis) ? kpiStrip(kpis, { mailUnread: isConnected() ? null : "off" }) : ""}
     ${!editing ? homeCardHTML() : ""}
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
     ${!editing && !state.settings.wlStarted && !myWidgets(state.settings.customWidgets).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
@@ -326,7 +333,10 @@ function editBar(l) {
   </div>`;
 }
 
+const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]];
 const BODY = {
+  quick: () => `<nav class="dash-quick in-card" aria-label="Genveje">${QUICK_LINKS.map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}</nav>`,
+  kpis: () => kpiStrip(computeKpis(state, new Date()), { mailUnread: isConnected() ? null : "off" }),
   today(d) {
     if (!d.openCount) return empty("Ingen åbne opgaver.", "Tilføj opgave", "tasks");
     const row = (t) => {
@@ -619,6 +629,7 @@ function removeCard(key) {
 /** Tryk på et kort: kortets egen side, hvis det har en – ellers en kortside, Jarvis laver til det.
  *  big: vis altid kortsiden (fra ⋯-menuen "Vis stort"). */
 function openCard(key, { big = false } = {}) {
+  if (key === "quick" && !big) return;   // Genveje er knapper – et tryk ved siden af dem gør ingenting
   const cw = WIDGETS[key] ? null : customOf(key);
   const target = cardTarget(key, cw);
   if (target && !big) return nav(target);
@@ -661,6 +672,19 @@ const HOLD_MS = 420;
 // Et klik lige efter "hold inde" må ikke også trykke på knappen under fingeren
 if (typeof document !== "undefined") document.addEventListener("click", (e) => { if (justLifted) { e.preventDefault(); e.stopPropagation(); } }, true);
 function wireLongPress() {
+  // Hold hvor som helst på forsiden (hilsen, kort øverst, tomme områder) → redigering. Kortene har deres eget greb nedenfor.
+  if (host && !host._holdWired) {
+    host._holdWired = true;
+    let t = null, x0 = 0, y0 = 0;
+    const cancel = () => { clearTimeout(t); t = null; };
+    host.addEventListener("pointerdown", (e) => {
+      if (editing || e.button > 0 || e.target.closest(".dash-panel, input, textarea, select, form, .dash-pills, .dash-dock, .edit-bar, [contenteditable]")) return;
+      x0 = e.clientX; y0 = e.clientY;
+      t = setTimeout(() => { t = null; if (!host?.isConnected || editing) return; haptic(); justLifted = true; setTimeout(() => (justLifted = false), 700); editing = true; redraw(); }, HOLD_MS);
+    });
+    host.addEventListener("pointermove", (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
+    ["pointerup", "pointercancel"].forEach((ev) => host.addEventListener(ev, cancel));
+  }
   $$(".dash-panel", host).forEach((p) => {
     let t = null, x0 = 0, y0 = 0, x = 0, y = 0, ring = null;
     const track = (e) => { x = e.clientX; y = e.clientY; if (t && Math.hypot(x - x0, y - y0) > 10) cancel(); };

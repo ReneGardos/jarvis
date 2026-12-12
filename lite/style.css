@@ -5507,3 +5507,12 @@ input[aria-invalid="true"] { border-color: var(--bad) !important; box-shadow: 0 
 .wn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .wn-list li { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .wn-list li > span { min-width: 0; } .wn-list small { display: block; color: var(--muted); font-size: 12.5px; }
+/* Genveje og nøgletal som flytbare kort på forsiden */
+.dash-v4 .dash-panel .kpis { margin: 0; }
+.dash-v4 .dash-panel .dash-quick.in-card { margin: 0; }
+.dash-v4 .p-quick > header, .dash-v4 .p-kpis > header { min-height: 0; }
+/* Uden for redigering ligner Genveje og Nøgletal det de var: ingen titellinje, bare indholdet */
+.dash-v4 .dash-stage:not(.editing) .p-quick > header, .dash-v4 .dash-stage:not(.editing) .p-kpis > header { display: none; }
+.dash-v4 .dash-stage:not(.editing) .p-quick, .dash-v4 .dash-stage:not(.editing) .p-kpis { background: none; border-color: transparent; box-shadow: none; padding: 0; clip-path: none; }
+.dash-v4 .dash-stage:not(.editing) .p-quick::before, .dash-v4 .dash-stage:not(.editing) .p-quick::after,
+.dash-v4 .dash-stage:not(.editing) .p-kpis::before, .dash-v4 .dash-stage:not(.editing) .p-kpis::after { display: none; }

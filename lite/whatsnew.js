@@ -3,11 +3,11 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 7, v: "v243", title: "Kommandocentral på Live", text: "Nøgletal, et kort pr. agent med Pause/Detaljer/Stop, og hvad agenterne siger til hinanden.", go: "live" },
-  { id: 6, v: "v243", title: "Mål hvor god Jarvis er", text: "Benchmark på System-siden: faste opgaver, succesrate, tid og pris – og udviklingen over tid.", go: "system" },
-  { id: 5, v: "v243", title: "Hukommelse der forstår betydning", text: "Jarvis finder minder ud fra mening, ikke kun samme ord (\"køretøj\" finder din Tesla).", go: "know" },
-  { id: 4, v: "v243", title: "Privat tilstand", text: "Kun din egen AI-server – intet sendes til cloud. Vælg \"Privat\" ved agenternes model.", go: "agents" },
-  { id: 3, v: "v243", title: "Billed-agent og tænke-agent", text: "Agenterne kan nu se på billeder og løse svære problemer trin for trin.", go: "agents" },
+  { id: 7, v: "v244", title: "Kommandocentral på Live", text: "Nøgletal, et kort pr. agent med Pause/Detaljer/Stop, og hvad agenterne siger til hinanden.", go: "live" },
+  { id: 6, v: "v244", title: "Mål hvor god Jarvis er", text: "Benchmark på System-siden: faste opgaver, succesrate, tid og pris – og udviklingen over tid.", go: "system" },
+  { id: 5, v: "v244", title: "Hukommelse der forstår betydning", text: "Jarvis finder minder ud fra mening, ikke kun samme ord (\"køretøj\" finder din Tesla).", go: "know" },
+  { id: 4, v: "v244", title: "Privat tilstand", text: "Kun din egen AI-server – intet sendes til cloud. Vælg \"Privat\" ved agenternes model.", go: "agents" },
+  { id: 3, v: "v244", title: "Billed-agent og tænke-agent", text: "Agenterne kan nu se på billeder og løse svære problemer trin for trin.", go: "agents" },
 ];
 
 /** De punkter, der ikke er set endnu (nyeste først, højst n). seen = højeste id, man har lukket. */
