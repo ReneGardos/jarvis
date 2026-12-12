@@ -18,3 +18,24 @@ os.environ.setdefault("UPLOAD_DIR", _tmp)
 os.environ.setdefault("BACKUP_DIR", _tmp)
 os.environ.setdefault("QDRANT_URL", "http://127.0.0.1:9")
 os.environ.setdefault("OLLAMA_URL", "http://127.0.0.1:9")
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _composio_key_ok(monkeypatch):
+    """Tests kalder aldrig Composio for at tjekke nøglen. En nøgle, der starter med "bad", regnes for afvist.
+    Den rigtige funktion ligger i CP._real_key_ok til test af selve tjekket."""
+    try:
+        from app.services import composio as CP
+    except Exception:
+        yield
+        return
+    if not hasattr(CP, "_real_key_ok"):
+        CP._real_key_ok = CP.key_ok
+
+    async def fake(key):
+        return bool(key) and not str(key).startswith("bad")
+    monkeypatch.setattr(CP, "key_ok", fake)
+    yield

@@ -221,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v232. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v233. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Automatiske handlinger hænger ikke (12/12, v229)
 
@@ -262,3 +262,9 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 
 - `connections-ui.js` `GOOGLE_PERSONAL` = `console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true` (Googles "Quick setup for personal use"). Virker kun for ejerens egen Google-konto; flere brugere kræver en almindelig app (link til Googles vejledning). Redirect: `/api/connect/callback`.
 - Status i Neon (kun navne): `composio_api_key` og `github_app` findes → GitHub og Google (via Composio) er allerede ét tryk; egen Google-klient vinder over Composio, når den er lagt ind.
+
+## Afvist Composio-nøgle (12/12, v233)
+
+- `composio.key_ok(key)`: ét `GET /auth_configs` (samme kald som login-flowet), husket 10 min i `_key_cache`; 401/403 → falsk, netværksfejl → sand. `_ready()` i `routes/connect.py` bruger det; kataloget får `composio_bad`.
+- Tests: conftest-fixture erstatter `key_ok` (nøgler der starter med "bad" er afvist), `test_composio.py` tester den rigtige funktion via `CP._real_key_ok`; `accounts_ui.py` scenarie "composio-afvist".
+- Live 12/12: Renés `composio_api_key` giver 401 hos Composio.

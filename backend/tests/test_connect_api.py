@@ -243,8 +243,15 @@ def test_microsoft_direct_login_and_own_app_beats_composio(users, monkeypatch): 
             assert r.status_code == 409 and "Microsoft" in r.json()["detail"]
             secrets.update({"microsoft_oauth_client_id": "ms-id", "microsoft_oauth_client_secret": "ms-hemmelig", "composio_api_key": "ck"})
             cat = (await c.get("/api/connect/catalog", headers=a)).json()
+            assert cat["composio_bad"] is False
             ms = next(i for i in cat["items"] if i["kind"] == "microsoft")
             assert ms["ready"] and ms["via"] == "" and cat["own"]["microsoft"] is True          # egen app vinder
+            secrets["composio_api_key"] = "bad-afvist"                                         # Composio afviser nøglen (401)
+            cat2 = (await c.get("/api/connect/catalog", headers=a)).json()
+            assert cat2["composio"] is False and cat2["composio_bad"] is True
+            assert next(i for i in cat2["items"] if i["kind"] == "microsoft")["ready"]             # egen app virker stadig
+            assert not any(i["ready"] for i in cat2["items"] if i["kind"] in ("notion", "slack", "dropbox"))
+            secrets["composio_api_key"] = "ck"
             r = await c.post("/api/connect/start", json={"kind": "microsoft"}, headers=a)
             u = urlparse(r.json()["auth_url"]); q = parse_qs(u.query)
             assert u.netloc == "login.microsoftonline.com" and "Mail.Read" in q["scope"][0] and "offline_access" in q["scope"][0] and q["prompt"] == ["select_account"]

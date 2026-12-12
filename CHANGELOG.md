@@ -1,5 +1,9 @@
 # Changelog
 
+## Død Composio-nøgle opdages (app v233) – 12. december 2026
+
+- Afviser Composio nøglen, tilbyder Jarvis ikke længere tjenesterne via Composio (Notion, Slack, Dropbox …), som ellers ville fejle ved tryk. Ejeren får en tydelig besked under Forbindelser. Google, Microsoft og GitHub med egne apps virker uændret. Tjekket huskes i 10 minutter, og et kort netværksudfald skjuler ikke noget.
+
 ## Google på én side (app v232) – 12. december 2026
 
 - Vejledningen "slå Google-login til" (Forbindelser → Google) bruger nu Googles personlige opsætning: én side, hvor Google selv opretter projektet, slår Gmail, Kalender, Drive og Kontakter (inkl. deres MCP-tjenester) til og laver en klient til en AI-agent. Den gamle vejledning manglede MCP-tjenesterne og "AI-powered agent", som Googles Gmail-forbindelse kræver i dag.

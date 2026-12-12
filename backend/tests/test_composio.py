@@ -120,3 +120,23 @@ def test_google_one_click_via_composio_then_inbox_and_agenda(users, monkeypatch)
             assert (await c.delete(f"/api/connect/{gm['id']}", headers=a)).status_code == 200
             assert cid1 in fake.deleted
     run(scenario())
+
+
+def test_afvist_noegle_huskes_og_netvaerksfejl_skjuler_ikke(monkeypatch):
+    """Composio afviser nøglen (401) → key_ok er falsk og huskes; kan Composio ikke nås → nøglen regnes for god."""
+    import asyncio
+    calls = []
+
+    async def rejected(key, method, path, *, json=None, params=None):
+        calls.append(path)
+        raise CP.ComposioError("Composio afviste nøglen – tjek composio_api_key")
+
+    async def offline(key, method, path, *, json=None, params=None):
+        raise OSError("netværk nede")
+    CP._key_cache.clear()
+    monkeypatch.setattr(CP, "api", rejected)
+    assert asyncio.run(CP._real_key_ok("ck_doed")) is False
+    assert asyncio.run(CP._real_key_ok("ck_doed")) is False and len(calls) == 1          # husket – ingen nyt kald
+    monkeypatch.setattr(CP, "api", offline)
+    assert asyncio.run(CP._real_key_ok("ck_anden")) is True
+    assert asyncio.run(CP._real_key_ok("")) is False
