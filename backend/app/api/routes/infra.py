@@ -333,6 +333,30 @@ async def adopt_android(body: AdoptIn, user: User = Depends(require_feature("com
     return {"phone_id": pid, "name": (a.result or {}).get("model") or "Android"}
 
 
+@router.post("/phones/ios")
+async def add_ios(body: IOSIn, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Creates the iPhone and shows its Shortcut token ONCE (only its SHA-256 is stored)."""
+    from app.infra.engines import phone as P
+    n = len((await db.scalars(select(Device.id).where(Device.platform.in_(P.PHONE_PLATFORMS), Device.status == "active"))).all())
+    if n >= 10:
+        raise HTTPException(429, "Højst 10 telefoner")
+    token = P.new_token()
+    d = Device(name=body.name.strip() or "iPhone", platform="ios", status="active", token_hash=P.sha(token), capabilities=[],
+               settings={"permissions": P.default_permissions("ios"), "workflows": []})
+    db.add(d)
+    await db.commit()
+    await audit(db, "user", "phone.add", f"ios:{d.id}")
+    base = str(request.base_url).rstrip("/")
+    return {"phone_id": d.id, "token": token, "endpoints": {"ask": f"{base}/api/phone-bridge/ask", "share": f"{base}/api/phone-bridge/share",
+                                                           "inbox": f"{base}/api/phone-bridge/inbox", "workflow": f"{base}/api/phone-bridge/workflow"},
+            "header": "Authorization: Bearer <token>", "guide": "docs/PHONE_BRIDGE.md#iphone"}
+
+
+@router.post("/phones/android/pair")
+async def pair_android(body: AndroidPairIn, user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
+    return await _enqueue(db, user, "phone.android.pair", body.model_dump(), title=f"Forbind {body.name}", approved=True)
+
+
 @router.patch("/phones/{pid}")
 async def update_phone(pid: int, body: PhonePatch, db: AsyncSession = Depends(get_db)):
     from app.infra.engines import phone as P
