@@ -83,6 +83,8 @@ jobs:
         run: python lite/tests/dxf_ui.py
       - name: Rutiner – betingelser ("kør kun, hvis …")
         run: python lite/tests/when_ui.py
+      - name: Chat på serveren (request-id før AI-kald, svar meldt, genoptag fra anden enhed, server nede)
+        run: python lite/tests/chatturns_ui.py
       - name: Chat – genindlæsning midt i et svar (Prøv igen / Fortsæt)
         run: python lite/tests/chatreload_ui.py
       - name: Live – agenternes opgaver i realtid med opgavegraf (telefon + computer)

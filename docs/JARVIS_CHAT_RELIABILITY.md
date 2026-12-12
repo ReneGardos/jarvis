@@ -46,13 +46,27 @@ Nu (`lite/chat-recover.js`):
 Tests: `lite/tests/chatrecover.test.js` (8) og browsertesten `lite/tests/chatreload_ui.py` (telefon + computer: genindlæs → Prøv igen
 virker uden dobbelt besked; genindlæs med delvist svar → Fortsæt forlænger samme svar).
 
-## Hvad der IKKE er lavet endnu
+## Chat på serveren – "server først" (12/12, app v236)
 
-Specifikationens fulde beskedforløb (request-id, brugerens besked gemt på serveren før modellen kaldes, mellemtilstand, idempotens på
-serveren) kræver, at chatten flyttes fra "enhed + synkronisering" til "server først". Det er et større skridt og står som næste punkt i
-køreplanen. I dag:
+- **Request-id:** hver besked får et id (`lite/chat-turns.js` `newRid`), som gemmes på brugerens besked (`rid`).
+- **Gemt før modelkald:** appen sender `POST /api/chat/turns {request_id, conv_id, text}`, før gatewayen kaldes. Det sker i
+  baggrunden, så chatten ikke venter på serveren (René bad om hurtig chat); kaldet afsendes dog før modelkaldet.
+- **Idempotens på serveren:** samme request-id to gange giver samme række (`duplicate: true`), også ved to samtidige kald
+  (unik nøgle pr. bruger, `uq_chat_turn_request`). Tabellen `chat_turns` (migration 0016, kun tilføjende).
+- **Mellemtilstand:** mens svaret skrives, sendes teksten højst hvert 4. sekund (`PATCH`, status `streaming`); den må kun
+  vokse, og et afsluttet svar åbnes ikke igen af en forsinket melding. Til sidst `done` / `error` / `stopped` med model og fejl.
+- **Genoptagelse:** ved start henter appen `GET /api/chat/turns/open`. Har serveren mere af et svar end enheden (fx skrevet på
+  en anden enhed, der blev lukket), og har serveren ikke hørt fra det i 2 minutter, overtages teksten og markeres afkortet →
+  **Fortsæt** (`applyServerTurns`).
+- **Serveren nede:** alt fejler stille; chatten virker som før (testet).
 
-- Samtaler gemmes på enheden (IndexedDB) med det samme og synkroniseres til serveren. En genindlæsning sletter ikke beskeder.
-- Der er intet request-id; dobbelt afsendelse forhindres i appen (én forespørgsel ad gangen), ikke på serveren.
-- Et afbrudt svar genoptages ikke automatisk – brugeren trykker Prøv igen eller Fortsæt.
+Tests: `lite/tests/chatturns.test.js` (4), `backend/tests/test_chat_turns_api.py` (Postgres), browsertesten
+`lite/tests/chatturns_ui.py` (rækkefølgen server → AI, færdigt svar meldt, genoptag fra anden enhed, server nede).
+
+## Hvad der stadig ikke er lavet
+
+- Selve modelkaldet går stadig fra appen til gatewayen (`api/`). Lukkes appen midt i et svar, skriver serveren ikke svaret
+  færdigt af sig selv – det kræver, at gatewayen eller backenden kører modelkaldet og gemmer det (en altid-tændt arbejder
+  eller lange Vercel-kald). Brugeren trykker Fortsæt.
+- Gamle rækker i `chat_turns` ryddes endnu ikke op automatisk.
 - "Hundredvis af forespørgsler i træk" er kun testet mod en efterlignet udbyder, ikke mod de rigtige.

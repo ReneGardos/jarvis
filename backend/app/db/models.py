@@ -381,6 +381,23 @@ class SyncDoc(Owned, Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class ChatTurn(Owned, Base, TimestampMixin):
+    """Én chatbesked og dens svar på serveren (server først): gemmes med request-id, FØR modellen kaldes, og opdateres
+    mens svaret skrives. Samme request-id to gange giver samme række (idempotens). Afbrudte svar kan genoptages fra
+    en anden enhed. Selve modelkaldet går stadig gennem chat-gatewayen (api/)."""
+    __tablename__ = "chat_turns"
+    __table_args__ = (UniqueConstraint("user_id", "request_id", name="uq_chat_turn_request"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(64))
+    conv_id: Mapped[str] = mapped_column(String(64), index=True)
+    user_text: Mapped[str] = mapped_column(Text, default="")
+    answer: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")    # pending / streaming / done / error / stopped
+    model: Mapped[str] = mapped_column(String(120), default="")
+    error: Mapped[str] = mapped_column(String(300), default="")
+    device: Mapped[str] = mapped_column(String(64), default="")
+
+
 class PushSubscription(Owned, Base):
     """En enheds abonnement på notifikationer (Web Push). Endpoint er unikt for enheden/browseren."""
     __tablename__ = "push_subscriptions"

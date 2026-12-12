@@ -2,6 +2,7 @@
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
+import { applyServerTurns, createTurn } from "./chat-turns.js";
 import { ESCAPE as ROUTE_ESCAPE, route as routeChat } from "./route.js";
 import { badgeText as memBadge } from "./memkind.js";
 import { LANGUAGES as PERSONA_LANGUAGES, normalize as normalizePersona, PERSONALITIES, STYLES as PERSONA_STYLES, toServer as personaToServer } from "./persona.js";
@@ -603,6 +604,8 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
   onToken, onThink: (t) => { bot.think = t.slice(-6000); onThink?.(bot.think); },
   onMeta: (meta) => { if (meta.switched === "local") { toast("Gratis-AI'en er optaget – skifter til din egen server"); return; } bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
 });
+const turnOf = new WeakMap();   // assistent-besked → dens række på serveren (chat-turns.js); aldrig gemt i samtalen
+const turnsOn = () => { try { return !PREVIEW && syncDeps().isConnected(); } catch { return false; } };
 function finishBot(bot, e) {
   if (e) {
     const partial = e.partial || bot.content || "";
@@ -613,6 +616,7 @@ function finishBot(bot, e) {
   if (!bot.content && !bot.error && !bot.stopped) bot.error = { msg: "AI'en sendte et tomt svar.", code: "empty" };
   bot.done = true; delete bot.status; delete bot.partial;
   clearInflight();                                        // svaret er afsluttet (færdigt, stoppet eller fejlet) – intet at genoprette
+  try { turnOf.get(bot)?.finish(bot); turnOf.delete(bot); } catch { /* serveren er valgfri */ }
 }
 
 // ---------------- Redigér dokumenter: Jarvis ændrer teksten og giver en ny Word-fil ----------------
@@ -683,8 +687,12 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   liveBot = bot;
   save("conversations");
   markInflight(conv.id);                                 // lukkes/genindlæses appen nu, ved næste start at dette svar blev afbrudt
+  // Server først: beskeden får et request-id og gemmes på serveren, før modellen kaldes (i baggrunden – venter ikke)
+  const turn = createTurn({ api: serverApi, enabled: turnsOn(), convId: conv.id, text: String(text || (files?.length ? files.map((f) => f.name).join(", ") : image ? "[billede]" : "")),
+    device: /iPad|iPhone|Android|Mac|Windows/.exec(globalThis.navigator?.userAgent || "")?.[0] || "" });
+  user.rid = turn.rid; turnOf.set(bot, turn); turn.start();
   // Mens svaret streames, gemmes det skrevne lokalt hvert par sekunder – så en genindlæsning ikke mister det hele
-  const checkpoint = throttle(() => { bot.partial = true; save("conversations", { local: true }); }, CHECKPOINT_MS);
+  const checkpoint = throttle(() => { bot.partial = true; save("conversations", { local: true }); turn.progress(bot.content); }, CHECKPOINT_MS);
   const status = (s) => { bot.status = s; onStatus?.(s); };
   // Småsnak ("hej", "tak") behøver hverken værktøjskassen eller et stort svar-budget – det sparer over halvdelen af forbruget.
   // Artefakter (sider/apps/SVG/diagrammer i et live-panel): "gør den grøn" er kort, men er IKKE småsnak, når der lige er bygget noget
@@ -2163,6 +2171,10 @@ document.addEventListener("click", (e) => {
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
   // Svar, der var i gang, da appen sidst blev lukket/genindlæst: giv dem en tydelig tilstand (Prøv igen / Fortsæt) i stedet for en tom boble
   try { if (recoverInterrupted(state.conversations, { inflight: bootInflight, skip: liveBot })) save("conversations"); } catch (e) { console.warn("chat-genopretning:", e); }
+  // … og svar, der blev afbrudt på en ANDEN enhed (eller som serveren har mere af): hent dem fra serveren i baggrunden
+  if (turnsOn()) serverApi("/api/chat/turns/open", { timeoutMs: 15000 }).then((turns) => {
+    if (Array.isArray(turns) && applyServerTurns(state.conversations, turns, { skip: liveBot })) { save("conversations"); try { if (document.querySelector("#chat") && !liveBot) renderChatAgain(); } catch {} }
+  }).catch(() => {});
   if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
