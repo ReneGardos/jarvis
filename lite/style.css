@@ -5228,3 +5228,23 @@ details.card > summary::-webkit-details-marker { display: none; }
 [data-look="skarp"] .pill { border-radius: 2px; }
 /* Beskeden vises med det samme, mens fordeleren bestemmer sig (erstattes af den rigtige boble et øjeblik efter) */
 .msg.user.pending { opacity: .75; }
+
+/* --- Skarp Nexus, runde 3: Firma, forsidens statuslinje og plankortet --- */
+/* Firmaets tal-fliser: tallet står i bund, så rækken flugter, også når en etiket fylder to linjer */
+[data-look="skarp"] .fk { display: flex; flex-direction: column; gap: 6px; min-height: 92px; }
+[data-look="skarp"] .fk b { margin-top: auto; }
+/* Listeoverskrifter inde i en række (Opgaver (3), Kunder (5) …) i samme stil som kortenes etiketter */
+[data-look="skarp"] .card > .row > h3:first-child {
+  font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-ink); }
+/* Forsidens statuslinje: én linje, der kan skubbes vandret, i stedet for et ur alene på næste linje */
+[data-look="skarp"] .sysbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+[data-look="skarp"] .sysbar::-webkit-scrollbar { display: none; }
+[data-look="skarp"] .sysbar .sb { flex: none; border-radius: var(--sk-r); }
+/* Plankortet: hjørnemærke som panelerne, statusmærke og trin i samme sprog */
+[data-look="skarp"] .plan-card { position: relative; background: var(--sk-panel); }
+[data-look="skarp"] .plan-card::before { content: ""; position: absolute; left: -1px; top: -1px; width: 22px; height: 2px; background: var(--accent); pointer-events: none; }
+[data-look="skarp"] .plan-card .run-head .badge { border-radius: var(--sk-r); font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; }
+[data-look="skarp"] .plan-card .run-step { border-top-color: var(--sk-line); }
+[data-look="skarp"] .plan-card .run-tier { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; padding: 1px 5px; border: 1px solid var(--sk-line); border-radius: var(--sk-r); }
+[data-look="skarp"] .plan-card .run-step.running { box-shadow: inset 2px 0 0 var(--accent); padding-left: 8px; }
+[data-look="skarp"] .plan-card .plan-approve { border: 1px solid var(--sk-line-hi); border-radius: var(--sk-r); padding: 8px 10px; background: var(--sk-panel-hi); }

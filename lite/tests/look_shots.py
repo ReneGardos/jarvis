@@ -64,6 +64,11 @@ async def shoot(p, dev, vp, report):
         await page.evaluate("document.querySelectorAll('.sheet-wrap:not(.hidden) [data-close], #sheetClose').forEach(b => b.click())")
         if pg == "chat":
             await page.evaluate("document.querySelector('[data-tab=chat]')?.click()")
+        elif ":" in pg:  # underside, fx firma:invoices
+            top, sub = pg.split(":", 1)
+            await page.evaluate(f"import('./app.js').then(m => m.go('{top}'))")
+            await page.wait_for_selector(f"[data-sub='{sub}']", state="attached", timeout=15000)
+            await page.evaluate(f"document.querySelector(\"[data-sub='{sub}']\").click()")
         else:
             await page.evaluate(f"import('./app.js').then(m => m.go('{pg}'))")
         await page.wait_for_timeout(1400)
@@ -73,7 +78,7 @@ async def shoot(p, dev, vp, report):
             pass
         over = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         report.append((dev, pg, over))
-        await page.screenshot(path=str(OUT / f"{dev}-{pg}.png"))
+        await page.screenshot(path=str(OUT / f"{dev}-{pg.replace(':', '-')}.png"))
     await b.close()
     return errors
 

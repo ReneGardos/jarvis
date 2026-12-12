@@ -221,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v229. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v230. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Automatiske handlinger hænger ikke (12/12, v229)
 
@@ -247,3 +247,8 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 
 Bemærk: Vercel-tjekket på PR'en fejler ("Resource provisioning failed") for preview-builds af `jarvis-backend`. Det gør det på alle
 arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes. Det skyldes ikke koden i PR'en.
+
+## Skarp Nexus, runde 3 (12/12, v230)
+
+- Kun CSS sidst i style.css (`[data-look="skarp"]`): `.fk` som flex-kolonne, `.card > .row > h3`, `.sysbar` på én linje med fade, `.plan-card` (hjørnemærke, `.run-tier`, `.run-step.running`, `.plan-approve`).
+- `tests/look_shots.py` kan nu tage undersider: `firma:invoices,firma:jobs`.
