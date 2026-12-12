@@ -1,5 +1,6 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
+import { roofPlan } from "./roof3d.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
@@ -1003,8 +1004,13 @@ async function draw3d(m) {
   } catch {}
   // Sokkel og gulve pr. rum
   for (const part of m.annex || m.roofParts ? roofGroups(m) : [m]) {
-    const pb = bounds({ walls: part.walls.filter((w) => w.type !== "int") }), t2 = (ext[0]?.thickness || 300) / 2, w0 = pb.w + 2 * t2 + 40, d0 = pb.d + 2 * t2 + 40;
-    const sok = new THREE.Mesh(new THREE.BoxGeometry(w0, 260, d0), mat(0x7b7d80, { roughness: 1 })); sok.position.set((pb.minX + pb.maxX) / 2, -140, -(pb.minY + pb.maxY) / 2); sok.receiveShadow = true; scene.add(sok); }
+    // soklen følger husets rigtige form: én blok pr. del (ikke en plade i det tomme hjørne af et L-hus)
+    const t2 = (ext[0]?.thickness || 300) / 2, pl = roofPlan(part), pb0 = bounds({ walls: part.walls.filter((w) => w.type !== "int") });
+    for (const r of pl ? pl.parts : [{ x0: pb0.minX, y0: pb0.minY, x1: pb0.maxX, y1: pb0.maxY }]) {
+      const w0 = r.x1 - r.x0 + 2 * t2 + 40, d0 = r.y1 - r.y0 + 2 * t2 + 40;
+      const sok = new THREE.Mesh(new THREE.BoxGeometry(w0, 260, d0), mat(0x7b7d80, { roughness: 1 })); sok.position.set((r.x0 + r.x1) / 2, -140, -(r.y0 + r.y1) / 2); sok.receiveShadow = true; scene.add(sok);
+    }
+  }
   try {
     for (const r of detectRooms(m, 100)) {
       const wet = /bad|toilet|bryggers|wc/i.test(r.name);
@@ -1051,7 +1057,9 @@ async function draw3d(m) {
     // Gavltrekanter (væggen op under taget) for sadel- og pulttag
     const rf = rmod.roof || {}, t2 = (ext[0]?.thickness || 300) / 2, tanP = Math.tan(((rf.pitch ?? 30) * Math.PI) / 180);
     const b = bR, ridgeX = rf.ridgeAxis === "x" || (!rf.ridgeAxis && b.w >= b.d);
-    if (rf.type === "gable" || !rf.type) {
+    if (me.roofPlanned) { // gavle og sidevægge kommer fra tagplanen (én pr. tagdel, i facadens plan)
+      for (const fi of me.groups.wall || []) { const p = me.faces[fi].v.map((i) => me.vertices[i]); if (!p.some((q) => q[2] > H0 + 1)) continue; tri(p[0], p[1], p[2]); if (p[2] !== p[3]) tri(p[0], p[2], p[3]); }
+    } else if (rf.type === "gable" || !rf.type) {
       const oh = rf.overhang ?? 400, e = Math.max(0, tanP * (oh - t2));
       const gable = (P0, P1, apex) => { const [a, c] = [P0, P1], a2 = [a[0], a[1], H0 + e], c2 = [c[0], c[1], H0 + e]; tri(a, c, c2); tri(a, c2, a2); tri(a2, c2, apex); };
       if (ridgeX) { const yc = (b.minY + b.maxY) / 2, zr = H0 + tanP * (b.d / 2 + oh);

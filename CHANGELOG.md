@@ -8,6 +8,20 @@
 - **Hilsen og det, der haster, står i kernen:** "Godaften, René", hvad der kræver dig, og feltet "Spørg Jarvis". Feltet kan også lægge kort på forsiden ("læg vejret på forsiden"). Den gamle top med hilsen og søgefelt er væk, så intet står to gange.
 - **Tættere på telefonen:** AI-kernen er en strimmel, man stryger i, agenterne er en karrusel, og de fire målere står på én række.
 - **Mere liv:** en scan-linje glider over kernen, og panelerne glider ind, når forsiden åbnes.
+## Skyforbindelser gjort færdige (app v250)
+
+- **Jarvis holder selv sky-apparaterne opdateret:** LG, Home Connect, SmartThings og Sonos hentes igen hver time i baggrunden (interval kan vælges under broen). Nye apparater dukker op, og apparater uden forbindelse markeres offline – uden en computer derhjemme.
+- **Som ejer slår du Home Connect, SmartThings og Sonos til direkte i appen:** Enheder → Broer viser trinene, redirect-adressen og felterne til nøglerne. Tryk "Gem og slå til" – så kan alle forbinde.
+
+## Rigtige tage og rigtig husform i 3D og hologram (app v249)
+
+- **Tag pr. del af huset:** et L-, T- eller U-hus får ikke længere ét stort tag over hele den omsluttende firkant. Hovedhuset får sit eget tag, og fløje og tilbygninger får egne tage, hvis rygning løber væk fra huset og møder hovedtaget i en skotrende.
+- **Små fremspring** (karnap, bryggers) får et ensidigt tag. Valmtag, pulttag og fladt tag virker også på sammensatte huse.
+- **Gavlene lukkes** i facadens plan, og sokkel og gulv følger husets rigtige form – ingen plade i det tomme hjørne.
+- **Hologrammet** viser tagsten, rygning, tagfod og skotrender som lysende linjer, og arealet er husets rigtige areal (ikke rammens).
+- **Husformen fra luftfotoet** bliver ikke længere rundet af til en perfekt firkant: manglende hjørner (L-hus, karnap) genkendes og tegnes som rene hak.
+- Målte rygninger fra luftfotoet (eller dit eget valg) bruges stadig pr. tagdel.
+
 ## Enheder uden en computer derhjemme (app v248)
 
 - **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.
