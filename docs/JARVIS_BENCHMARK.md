@@ -36,3 +36,7 @@ fejlinjektion mod produktion). Grok kan ikke kaldes automatisk (ingen gratis API
 
 Kode: `backend/app/bench/suite.py` (opgaver, kontrol, opsummering), `runner.py`, `api/routes/bench.py`.
 Test: `backend/tests/test_bench.py`.
+
+**I appen (12/12):** System-siden har kortet *Benchmark* (kun ejeren): "Kør hurtig runde" (7 opgaver) og "Med research"
+(research + planlægning), resultat pr. opgave og udviklingen i succesrate over de seneste kørsler. Benchmark-opgaver kører i et
+"rent rum": de hverken læser eller gemmer løsningshukommelse (ellers ville en tidligere kørsels svar hjælpe den næste).
