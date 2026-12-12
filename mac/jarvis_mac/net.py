@@ -28,6 +28,7 @@ import re
 import socket
 import ssl
 import struct
+import threading as _threading
 import time
 import urllib.error
 import urllib.parse
@@ -54,13 +55,26 @@ SERVICES = {
     "_ipp._tcp.local": "printer",
     "_homeconnect._tcp.local": "homeconnect",
     "_androidtvremote2._tcp.local": "androidtv",
+    "_companion-link._tcp.local": "apple",
+    "_device-info._tcp.local": "deviceinfo",
+    "_smb._tcp.local": "smb",
+    "_afpovertcp._tcp.local": "afp",
+    "_ssh._tcp.local": "ssh",
+    "_workstation._tcp.local": "workstation",
+    "_printer._tcp.local": "printer",
+    "_ipps._tcp.local": "printer",
+    "_amzn-wplay._tcp.local": "firetv",
+    "_rtsp._tcp.local": "rtsp",
+    "_axis-video._tcp.local": "camera",
 }
 
 KIND_LABEL = {"tv": "TV", "speaker": "Højttaler/radio", "appliance": "Hvidevare", "hub": "Smarthjem-central",
-              "printer": "Printer", "light": "Lys", "computer": "Computer", "smart": "Smart enhed", "other": "Anden enhed"}
+              "printer": "Printer", "light": "Lys", "computer": "Computer", "smart": "Smart enhed", "other": "Anden enhed",
+              "phone": "Telefon", "tablet": "Tablet", "camera": "Kamera", "router": "Router", "nas": "NAS/lager", "console": "Spillekonsol",
+              "plug": "Stikkontakt/kontakt", "thermostat": "Termostat", "sensor": "Sensor", "lock": "Lås", "alarm": "Alarm", "cover": "Port/gardin"}
 
 COMMANDS = ("status", "play", "pause", "stop", "next", "previous", "volume", "volume_up", "volume_down", "mute", "unmute",
-            "on", "off", "key")
+            "on", "off", "key", "set", "open", "close", "snapshot")
 KEYS = ("up", "down", "left", "right", "ok", "back", "home", "menu", "exit", "channel_up", "channel_down", "source", "info")
 
 
@@ -253,8 +267,11 @@ def mdns_devices(packets: list[tuple[str, list[dict]]]) -> list[dict]:
             d = found.setdefault((ip, proto), {"ip": ip, "protocols": [proto], "name": name[:80], "model": "", "brand": "",
                                                "ports": {}, "key": inst})
             d["model"] = d["model"] or t.get("md") or t.get("model") or t.get("am") or ""
+            if proto == "cast" and t.get("id"):
+                d["cast_id"] = t["id"][:64]
             if s:
                 d["ports"][proto] = s["port"]
+                d["hostname"] = d.get("hostname") or s["target"].rstrip(".")[:120]
     return list(found.values())
 
 
@@ -266,6 +283,78 @@ _TV = re.compile(r"\b(tv|television|fjernsyn|bravia|webos|tizen|chromecast|googl
                  r"oled|qled|shield)\b", re.I)
 _SPEAKER = re.compile(r"\b(speaker|højttaler|sonos|radio|audio|soundbar|receiver|forstærker|amplifier|homepod|audioaccessory|nest (mini|audio|hub)|"
                       r"google home|denver|bose|heos|denon|marantz|yamaha|musiccast|bluesound|b&o|beo\w+|harman|jbl|argon|pinell|tivoli)\b", re.I)
+
+
+_CAMERA = re.compile(r"\b(camera|kamera|ipcam|ip-?cam|axis|hikvision|reolink|dahua|foscam|amcrest|onvif|NetworkVideoTransmitter|doorbell|ring)\b", re.I)
+_ROUTER = re.compile(r"\b(router|InternetGatewayDevice|WANDevice|WANConnectionDevice|fritz!?box|unifi|ubiquiti|netgear|archer|zyxel|"
+                     r"technicolor|sagemcom|orbi|eero|deco|mesh)\b", re.I)
+_NAS = re.compile(r"\b(nas|synology|diskstation|qnap|truenas|freenas|unraid|wd ?my ?cloud|readynas)\b", re.I)
+_CONSOLE = re.compile(r"\b(playstation|ps[345]|xbox|nintendo|switch console)\b", re.I)
+_TABLET = re.compile(r"\b(ipad|galaxy ?tab|tablet|kindle|fire ?hd)\b", re.I)
+_PHONE = re.compile(r"\b(iphone|android|galaxy|pixel|oneplus|xiaomi|redmi|huawei|oppo|motorola|nokia|phone|telefon)\b", re.I)
+_COMPUTER = re.compile(r"\b(macbook\w*|imac\w*|mac ?mini|macmini|mac ?studio|mac ?pro|desktop-\w+|laptop-\w+|windows|ubuntu|debian|"
+                       r"raspberrypi|raspberry|thinkpad|workstation|pc)\b", re.I)
+
+
+def os_guess(d: dict) -> str:
+    """Styresystem, kun når det fremgår tydeligt af navn/model/tjenester (ellers tomt)."""
+    text = " ".join(str(d.get(k) or "") for k in ("name", "model", "hostname", "brand"))
+    p = set(d.get("protocols") or [])
+    for rx, os_ in ((r"ipad", "iPadOS"), (r"iphone", "iOS"), (r"macbook|imac|mac ?mini|macmini|mac ?studio|mac ?pro|macos", "macOS"),
+                    (r"desktop-|laptop-|windows", "Windows"), (r"android|galaxy|pixel|oneplus|xiaomi", "Android"),
+                    (r"webos", "webOS"), (r"tizen", "Tizen"), (r"raspberry|ubuntu|debian|linux", "Linux")):
+        if re.search(rx, text, re.I):
+            return os_
+    if "apple" in p and "deviceinfo" in p:
+        return "macOS"
+    return ""
+
+
+def is_random_mac(mac: str) -> bool:
+    """Telefoner bruger tilfældige ('lokalt administrerede') MAC-adresser pr. netværk – de er ikke en fast identitet."""
+    try:
+        return bool(int(str(mac).split(":")[0], 16) & 0x02)
+    except (ValueError, IndexError):
+        return False
+
+
+def stable_id(d: dict) -> str:
+    """Fast identitet på tværs af IP-skift. Bedste kilde først; IP bruges kun som sidste udvej."""
+    if d.get("ha_entity"):
+        return "ha:" + d["ha_entity"]
+    udn = str(d.get("udn") or (d.get("key") if str(d.get("key", "")).lower().startswith("uuid:") else "") or "").strip()
+    if udn:
+        return "udn:" + udn.lower().removeprefix("uuid:")[:80]
+    if d.get("cast_id"):
+        return "cast:" + str(d["cast_id"]).lower()
+    mac = str(d.get("mac") or "")
+    if mac and not is_random_mac(mac):
+        return "mac:" + mac.lower()
+    if d.get("key") and "._" in str(d["key"]):
+        return "mdns:" + str(d["key"]).lower()[:100]
+    if d.get("hostname"):
+        return "host:" + str(d["hostname"]).lower()[:100]
+    return "ip:" + str(d.get("ip") or "")
+
+
+def confidence(d: dict) -> float:
+    """Hvor sikkert er det, at vi ved, hvad enheden er (0–1)? Ærligt: kun ARP = lav."""
+    score = 0.15
+    if d.get("ha_entity"):
+        return 0.95
+    if d.get("udn") or d.get("cast_id"):
+        score += 0.35
+    if d.get("model"):
+        score += 0.2
+    if d.get("brand"):
+        score += 0.1
+    if d.get("protocols"):
+        score += 0.1
+    if d.get("hostname"):
+        score += 0.05
+    if d.get("kind", "other") != "other":
+        score += 0.05
+    return round(min(score, 0.95), 2)
 
 
 def classify(d: dict) -> str:
@@ -292,8 +381,26 @@ def classify(d: dict) -> str:
         return "light"
     if "airplay" in p:
         return "computer" if re.search(r"mac|imac", text, re.I) else "speaker"
+    if "rtsp" in p or "camera" in p or _CAMERA.search(text):
+        return "camera"
+    if _ROUTER.search(text):
+        return "router"
+    if _NAS.search(text):
+        return "nas"
+    if _CONSOLE.search(text):
+        return "console"
+    if _TABLET.search(text):
+        return "tablet"
+    if _PHONE.search(text):
+        return "phone"
+    if _COMPUTER.search(text) or p & {"workstation", "ssh"} or ("apple" in p and "deviceinfo" in p):
+        return "computer"
+    if p & {"smb", "afp"}:
+        return "nas" if not re.search(r"mac|imac|windows|desktop|laptop", text, re.I) else "computer"
     if p & {"homekit", "matter"}:
         return "smart"
+    if "firetv" in p:
+        return "tv"
     return "other"
 
 
@@ -308,7 +415,7 @@ def abilities(d: dict) -> list[str]:
         can += ["volume_step", "mute", "off", "key", "play", "pause"]
     if "cast" in p or "dlna" in p or "lg" in p:
         can.append("status")
-    if d.get("mac"):
+    if d.get("mac") and not is_random_mac(d["mac"]) and d.get("kind") in (None, "tv", "computer", "nas", "console", "other"):
         can.append("on")
     if "airplay" in p:
         can.append("mirror")
@@ -331,7 +438,7 @@ def merge(found: list[dict]) -> list[dict]:
             continue
         d = by_ip.setdefault(ip, {"ip": ip, "name": "", "brand": "", "model": "", "protocols": [], "services": {}, "ports": {},
                                   "types": [], "key": ""})
-        for k in ("brand", "model", "mac"):
+        for k in ("brand", "model", "mac", "hostname", "cast_id", "udn"):
             if f.get(k) and not d.get(k):
                 d[k] = f[k]
         name = (f.get("name") or "").strip()
@@ -356,6 +463,9 @@ def merge(found: list[dict]) -> list[dict]:
         d["id"] = dev_id(d["key"] or d["ip"])
         d["kind"] = classify(d)
         d["can"] = abilities(d)
+        d["stable_id"] = stable_id(d)
+        d["os"] = os_guess(d)
+        d["confidence"] = confidence(d)
         out.append(d)
     order = {"tv": 0, "speaker": 1, "appliance": 2, "hub": 3, "light": 4, "smart": 5, "printer": 6, "computer": 7, "other": 8}
     return sorted(out, key=lambda x: (order.get(x["kind"], 9), x["name"].lower()))
@@ -369,8 +479,11 @@ def brief(d: dict) -> dict:
     elif not [c for c in d.get("can", []) if c != "via_ha"]:
         how = "Fundet, men den tilbyder ingen åben styring på netværket."
     return {"id": d["id"], "name": d["name"], "kind": d["kind"], "kind_label": KIND_LABEL.get(d["kind"], "Enhed"),
-            "brand": d.get("brand", ""), "model": d.get("model", ""), "ip": d["ip"], "protocols": d.get("protocols", []),
-            "can": d.get("can", []), **({"how": how} if how else {})}
+            "brand": d.get("brand", ""), "model": d.get("model", ""), "ip": d.get("ip", ""), "protocols": d.get("protocols", []),
+            "can": d.get("can", []), "stable_id": d.get("stable_id") or stable_id(d), "mac": d.get("mac", ""),
+            "hostname": d.get("hostname", ""), "os": d.get("os", ""), "confidence": d.get("confidence", confidence(d)),
+            "state": d.get("state", ""), "services": sorted(set(d.get("protocols", [])) | set((d.get("services") or {}).keys()))[:20],
+            **({"how": how} if how else {})}
 
 
 def find_device(devices: list[dict], want: str) -> dict:
@@ -381,7 +494,7 @@ def find_device(devices: list[dict], want: str) -> dict:
     if not w:
         raise NetError("Hvilken enhed? " + ", ".join(d["name"] for d in devices[:12]))
     for d in devices:
-        if w in (d["id"], d["ip"]) or w == d["name"].lower():
+        if w in (d["id"], d.get("ip", ""), str(d.get("stable_id", "")).lower()) or w == d["name"].lower():
             return d
     hits = [d for d in devices if w in d["name"].lower() or d["name"].lower() in w]
     if not hits:
@@ -825,35 +938,221 @@ def scan_mdns(seconds: float = 3.0) -> list[dict]:
     return mdns_devices([(src, parse_dns(data)) for data, src in raw])
 
 
+def parse_proc_arp(text: str) -> dict[str, str]:
+    """Linux /proc/net/arp → {ip: mac} (findes også på Raspberry Pi uden 'arp'-kommandoen)."""
+    out = {}
+    for line in text.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 4 and parts[2] != "0x0" and re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", parts[3].lower()):
+            if parts[3].lower() not in ("00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"):
+                out[parts[0]] = parts[3].lower()
+    return out
+
+
 def arp_table(run=None) -> dict[str, str]:
     import subprocess
     try:
         p = (run or subprocess.run)(["arp", "-a"], capture_output=True, text=True, timeout=6)
-        return parse_arp(p.stdout or "")
+        got = parse_arp(p.stdout or "")
+        if got:
+            return got
     except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        with open("/proc/net/arp") as f:
+            return parse_proc_arp(f.read())
+    except OSError:
         return {}
 
 
-def scan(seconds: float = 4.0, *, ssdp=scan_ssdp, mdns=scan_mdns, arp=arp_table) -> list[dict]:
-    """Find alt på netværket. Husker godkendelser (TV-nøgler) og MAC-adresser fra tidligere."""
+def local_network() -> dict:
+    """Denne computers adresse og /24-netværk. Sender ingen pakker (UDP 'connect' vælger kun en rute)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s_:
+            s_.connect(("192.0.2.1", 9))          # TEST-NET-1: bruges kun til at finde den lokale adresse
+            ip = s_.getsockname()[0]
+    except OSError:
+        return {}
+    if not is_lan(ip):
+        return {}
+    net_ = ipaddress.ip_network(f"{ip}/24", strict=False)
+    return {"ip": ip, "cidr": str(net_)}
+
+
+def parse_nmap_grep(text: str) -> list[dict]:
+    """`nmap -sn -oG -` → [{ip, hostname}] for værter, der svarede."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"Host:\s+(\d{1,3}(?:\.\d{1,3}){3})\s+\(([^)]*)\)\s+Status:\s+Up", line)
+        if m and is_lan(m.group(1)):
+            out.append({"ip": m.group(1), "hostname": m.group(2).strip()})
+    return out
+
+
+def nmap_sweep(cidr: str, run=None) -> list[dict]:
+    """Valgfri ping-søgning med nmap – KUN på dette lokale /24-netværk, kun 'er du der?' (ingen port- eller login-forsøg)."""
+    import shutil
+    import subprocess
+    try:
+        net_ = ipaddress.ip_network(cidr, strict=False)
+    except ValueError:
+        return []
+    if not net_.is_private or net_.prefixlen < 24 or not (run or shutil.which("nmap")):
+        return []
+    try:
+        p = (run or subprocess.run)(["nmap", "-sn", "-n", "--max-retries", "1", "-T3", "-oG", "-", str(net_)],
+                                    capture_output=True, text=True, timeout=60)
+        return parse_nmap_grep(p.stdout or "")
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def resolve_hostnames(ips: list[str], timeout: float = 2.0, lookup=None) -> dict[str, str]:
+    """Omvendt DNS-opslag (routerens navne på enhederne). Tidsgrænse for det hele – hænger aldrig."""
+    from concurrent.futures import wait as _wait
+    lookup = lookup or (lambda ip: socket.gethostbyaddr(ip)[0])
+    ips = [ip for ip in dict.fromkeys(ips) if is_lan(ip)][:64]
+    if not ips:
+        return {}
+    out = {}
+    ex = ThreadPoolExecutor(max_workers=min(16, len(ips)))
+    futs = {ex.submit(lookup, ip): ip for ip in ips}
+    done, _ = _wait(futs, timeout=timeout)
+    for f in done:
+        try:
+            name = str(f.result() or "")
+        except Exception:  # noqa: BLE001 – intet navn er helt normalt
+            continue
+        if name and not re.fullmatch(r"[\d.]+", name):
+            out[futs[f]] = name[:120]
+    ex.shutdown(wait=False, cancel_futures=True)
+    return out
+
+
+def host_only(ip: str, mac: str = "", hostname: str = "") -> dict:
+    """En vært, der kun svarede på ARP/ping: vi ved, den er der, men ikke hvad den kan."""
+    d = {"ip": ip, "name": (hostname.split(".")[0] if hostname else "") or ip, "brand": "", "model": "", "protocols": [],
+         "services": {}, "ports": {}, "types": [], "key": "", "mac": mac, "hostname": hostname}
+    d["id"] = dev_id(("mac:" + mac) if mac and not is_random_mac(mac) else "ip:" + ip)
+    d["kind"] = classify(d)
+    d["can"] = abilities(d)
+    d["stable_id"] = stable_id(d)
+    d["os"] = os_guess(d)
+    d["confidence"] = confidence(d)
+    return d
+
+
+# ---------------------------------------------------------------------- Home Assistant-entiteter som enheder
+HA_KIND = {"light": "light", "switch": "plug", "fan": "plug", "input_boolean": "plug", "media_player": "speaker", "climate": "thermostat",
+           "sensor": "sensor", "binary_sensor": "sensor", "lock": "lock", "alarm_control_panel": "alarm", "camera": "camera",
+           "cover": "cover", "vacuum": "appliance", "water_heater": "appliance"}
+HA_CAN = {"light": ["on", "off", "set", "status"], "plug": ["on", "off", "status"], "thermostat": ["set", "on", "off", "status"],
+          "sensor": ["status"], "lock": ["status"], "alarm": ["status"], "camera": ["snapshot", "status"], "cover": ["open", "close", "status"],
+          "appliance": ["status"],
+          "speaker": ["on", "off", "play", "pause", "stop", "next", "previous", "volume", "mute", "status"]}
+
+
+def ha_entities(states: list, ha_ip: str = "", limit: int = 150) -> list[dict]:
+    """Home Assistant-entiteter → enheder i registret. Låse og alarmer kan kun ses – aldrig låses op eller slås fra."""
+    out = []
+    for st in states or []:
+        eid = str(st.get("entity_id", ""))
+        dom = eid.split(".", 1)[0]
+        kind = HA_KIND.get(dom)
+        if not kind or not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", eid):
+            continue
+        attrs = st.get("attributes") or {}
+        if dom in ("sensor", "binary_sensor") and not attrs.get("device_class"):
+            continue                                 # kun "rigtige" sensorer (temperatur, bevægelse, dør …)
+        if dom == "media_player" and re.search(r"tv|fjernsyn|bravia|webos|tizen", f"{eid} {attrs.get('friendly_name', '')}", re.I):
+            kind = "tv"
+        can = list(HA_CAN.get("speaker" if kind == "tv" else kind, ["status"]))
+        unit = attrs.get("unit_of_measurement") or ""
+        d = {"ip": ha_ip, "name": str(attrs.get("friendly_name") or eid)[:80], "brand": "", "model": dom, "protocols": ["homeassistant"],
+             "services": {}, "ports": {}, "types": [], "key": "", "kind": kind, "can": can, "ha_entity": eid,
+             "state": f"{st.get('state', '')}{(' ' + unit) if unit else ''}"[:60]}
+        d["id"] = dev_id("ha:" + eid)
+        d["stable_id"] = stable_id(d)
+        d["os"] = ""
+        d["confidence"] = confidence(d)
+        out.append(d)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def scan_ha(cfg: dict | None) -> list[dict]:
+    """Hent entiteter fra brugerens egen Home Assistant (nøglen bliver på denne computer)."""
+    cfg = cfg or {}
+    url, token = str(cfg.get("ha_url") or "").rstrip("/"), str(cfg.get("ha_token") or "")
+    if not url or not token:
+        return []
+    req = urllib.request.Request(url + "/api/states", headers={"Authorization": f"Bearer {token}"})
+    try:
+        with _opener().open(req, timeout=8) as r:
+            states = json.loads(r.read(5_000_000) or b"[]")
+    except (OSError, ValueError):
+        return []
+    host = host_of(url)
+    try:
+        ip = host if is_lan(host) else socket.gethostbyname(host)
+    except OSError:
+        ip = ""
+    return ha_entities(states, ip if is_lan(ip) else "")
+
+
+_SCAN_LOCK = _threading.Lock()
+
+
+def scan(seconds: float = 4.0, *, ssdp=scan_ssdp, mdns=scan_mdns, arp=arp_table, cfg: dict | None = None,
+         hosts=None, names=None, ha=None) -> list[dict]:
+    """Find alt på netværket: SSDP + mDNS + ARP (+ nmap, hvis slået til) + Home Assistant-entiteter.
+    Husker godkendelser (TV-nøgler) og MAC-adresser fra tidligere. Kun ét søg ad gangen."""
     seconds = max(2.0, min(float(seconds), 12.0))
-    with ThreadPoolExecutor(max_workers=2) as ex:
-        a, b = ex.submit(ssdp, seconds), ex.submit(mdns, seconds)
-        found = a.result() + b.result()
-    macs = arp()
-    for f in found:
-        if macs.get(f.get("ip", "")):
-            f["mac"] = macs[f["ip"]]
-    devices = merge(found)
-    store = load_store()
-    old = {d["id"]: d for d in store.get("devices", [])}
-    for d in devices:
-        if not d.get("mac") and old.get(d["id"], {}).get("mac"):       # slukket TV svarer ikke på ARP – husk adressen
-            d["mac"] = old[d["id"]]["mac"]
-            d["can"] = abilities(d)
-    store.update(devices=devices, ts=int(time.time()))
-    save_store(store)
-    return devices
+    cfg = cfg or {}
+    with _SCAN_LOCK:
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            a, b = ex.submit(ssdp, seconds), ex.submit(mdns, seconds)
+            h = ex.submit(hosts or (lambda: nmap_sweep(local_network().get("cidr", "")) if cfg.get("nmap") else []))
+            found = a.result() + b.result()
+            extra_hosts = h.result()
+        macs = arp()
+        for f in found:
+            if macs.get(f.get("ip", "")):
+                f["mac"] = macs[f["ip"]]
+        devices = merge(found)
+        seen_ips = {d["ip"] for d in devices}
+        me = local_network().get("ip") if hosts is None else None
+        host_names = {x["ip"]: x.get("hostname", "") for x in extra_hosts}
+        for ip in list(macs) + list(host_names):
+            if ip not in seen_ips and is_lan(ip) and ip != me and not ip.endswith(".255"):
+                devices.append(host_only(ip, macs.get(ip, ""), host_names.get(ip, "")))
+                seen_ips.add(ip)
+        need = [d["ip"] for d in devices if not d.get("hostname")]
+        for ip, name in (names or resolve_hostnames)(need).items():
+            for d in devices:
+                if d["ip"] == ip and not d.get("hostname"):
+                    d["hostname"] = name
+                    if d["name"] == ip:
+                        d["name"] = name.split(".")[0]
+                    d["kind"] = classify(d) if d["kind"] == "other" else d["kind"]
+                    d["os"] = d.get("os") or os_guess(d)
+                    d["stable_id"] = stable_id(d)
+                    d["confidence"] = confidence(d)
+        devices += (ha or scan_ha)(cfg)
+        store = load_store()
+        old = {d["id"]: d for d in store.get("devices", [])}
+        for d in devices:
+            if not d.get("mac") and old.get(d["id"], {}).get("mac"):       # slukket TV svarer ikke på ARP – husk adressen
+                d["mac"] = old[d["id"]]["mac"]
+                if "homeassistant" not in d.get("protocols", []):
+                    d["can"] = abilities(d)
+        store.update(devices=devices, ts=int(time.time()))
+        save_store(store)
+    order = {"tv": 0, "speaker": 1, "appliance": 2, "hub": 3, "light": 4, "plug": 5, "thermostat": 6, "cover": 7, "camera": 8,
+             "sensor": 9, "lock": 10, "alarm": 11, "smart": 12, "printer": 13, "computer": 14, "nas": 15, "router": 16,
+             "console": 17, "phone": 18, "tablet": 19, "other": 20}
+    return sorted(devices, key=lambda x: (order.get(x["kind"], 21), x["name"].lower()))
 
 
 # ====================================================================== styring
@@ -1078,6 +1377,46 @@ def wake(d: dict) -> dict:
     return {"done": "on", "note": "Tænd-signal sendt (kræver at 'tænd via netværk' er slået til på enheden)"}
 
 
+# ---------------------------------------------------------------------- driver-register
+class Driver:
+    """Én måde at tale med en slags enhed på. Nye integrationer = ny Driver + en funktion."""
+
+    def __init__(self, name, label, protocols, categories, actions, auth, run=None, notes=""):
+        self.name, self.label, self.protocols, self.categories = name, label, tuple(protocols), tuple(categories)
+        self.actions, self.auth, self.run, self.notes = tuple(actions), auth, run, notes
+
+    def info(self) -> dict:
+        return {"name": self.name, "label": self.label, "protocols": list(self.protocols), "categories": list(self.categories),
+                "actions": list(self.actions), "auth": self.auth, "notes": self.notes}
+
+
+MEDIA = ("play_url", "play", "pause", "stop", "next", "previous", "volume", "volume_up", "volume_down", "mute", "unmute", "status")
+DRIVERS: dict[str, Driver] = {
+    "cast": Driver("cast", "Google Cast", ["cast"], ["tv", "speaker"], MEDIA + ("off",), "ingen (åben på netværket)",
+                   lambda d, c, v, st: _cast_do(d, c, v), "Chromecast, Google TV, Nest-højttalere"),
+    "dlna": Driver("dlna", "DLNA/UPnP", ["dlna"], ["tv", "speaker"], MEDIA, "ingen (åben på netværket)",
+                   lambda d, c, v, st: _dlna_do(d, c, v), "De fleste TV, netradioer, forstærkere og Sonos"),
+    "samsung": Driver("samsung", "Samsung TV-fjernbetjening", ["samsung"], ["tv"],
+                      ("off", "volume_up", "volume_down", "mute", "unmute", "play", "pause", "stop", "next", "previous", "key"),
+                      "TV'et spørger én gang – du trykker Tillad", lambda d, c, v, st: _samsung_do(d, c, v, st), "Tizen-TV fra 2016 og nyere"),
+    "lg": Driver("lg", "LG webOS", ["lg"], ["tv"], ("off", "volume", "volume_up", "volume_down", "mute", "unmute", "play", "pause",
+                                                   "stop", "next", "previous", "key", "play_url", "status"),
+                 "TV'et spørger én gang – du trykker Ja", lambda d, c, v, st: _lg_do(d, c, v, st), "webOS-TV"),
+    "wol": Driver("wol", "Wake-on-LAN", ["wol"], ["tv", "computer", "nas", "console"], ("on",), "ingen",
+                  None, "Tænd – kræver at 'tænd via netværk' er slået til på enheden"),
+    "airplay": Driver("airplay", "AirPlay-skærmdeling", ["airplay"], ["tv", "speaker"], ("mirror",), "macOS Skærmdublering",
+                      None, "Kun når broen er en Mac (net_mirror)"),
+    "homeassistant": Driver("homeassistant", "Home Assistant", ["homeassistant"],
+                            ["light", "plug", "thermostat", "sensor", "lock", "alarm", "camera", "cover", "speaker", "tv", "appliance"],
+                            ("on", "off", "set", "open", "close", "snapshot", "status") + MEDIA, "Langtidsnøgle – kun på broen",
+                            None, "Låse kan aldrig låses op og alarmer aldrig slås fra"),
+}
+
+
+def drivers_info() -> list[dict]:
+    return [d.info() for d in DRIVERS.values()]
+
+
 # rækkefølge: hvilken protokol prøves først til hvad
 _ORDER = {"off": ("samsung", "lg", "cast"), "key": ("samsung", "lg"), "volume": ("cast", "dlna", "lg"),
           "play_url": ("cast", "dlna", "lg")}
@@ -1085,9 +1424,11 @@ _DEFAULT = ("cast", "dlna", "lg", "samsung")
 
 
 def control(d: dict, cmd: str, value=None, store: dict | None = None, drivers: dict | None = None) -> dict:
-    """Udfør en kommando på en enhed. Prøver enhedens protokoller i en fornuftig rækkefølge."""
+    """Udfør en kommando på en enhed. Prøver enhedens drivere i en fornuftig rækkefølge."""
     if cmd not in COMMANDS and cmd != "play_url":
         raise NetError(f"Ukendt kommando. Brug: {', '.join(COMMANDS)}")
+    if "homeassistant" in d.get("protocols", []):
+        raise NetError("Home Assistant-enheder styres gennem Home Assistant (ha_service)")
     if not is_lan(d.get("ip", "")):
         raise NetError("Jarvis taler kun med enheder på dit eget netværk")
     if cmd == "on":
@@ -1095,9 +1436,11 @@ def control(d: dict, cmd: str, value=None, store: dict | None = None, drivers: d
     if cmd == "volume" and value in (None, ""):
         raise NetError("Hvilken lydstyrke (0–100)?")
     store = store if store is not None else load_store()
-    drv = drivers or {"cast": _cast_do, "dlna": _dlna_do, "samsung": lambda d_, c, v: _samsung_do(d_, c, v, store),
-                      "lg": lambda d_, c, v: _lg_do(d_, c, v, store)}
-    have = [p for p in _ORDER.get(cmd, _DEFAULT) if p in d.get("protocols", [])]
+    if drivers is None:
+        drv = {k: (lambda r: (lambda d_, c, v: r(d_, c, v, store)))(x.run) for k, x in DRIVERS.items() if x.run}
+    else:
+        drv = drivers
+    have = [p for p in _ORDER.get(cmd, _DEFAULT) if p in d.get("protocols", []) and p in drv]
     if not have:
         if "via_ha" in d.get("can", []):
             raise NetError(f"{d['name']} har ingen åben styring på netværket. Den styres gennem Home Assistant med producentens konto")
@@ -1113,6 +1456,47 @@ def control(d: dict, cmd: str, value=None, store: dict | None = None, drivers: d
         except (OSError, ValueError, KeyError) as e:
             errors.append(f"{p}: {e}"[:160])
     raise NetError(errors[0] if len(errors) == 1 else " · ".join(dict.fromkeys(errors))[:400])
+
+
+HA_NEVER = {("lock", "unlock"), ("lock", "open"), ("alarm_control_panel", "alarm_disarm")}
+
+
+def ha_command(d: dict, cmd: str, value=None) -> tuple[str, dict]:
+    """Kommando på en Home Assistant-enhed → (handling, argumenter) til de eksisterende ha_*-handlinger. Ren funktion."""
+    eid = str(d.get("ha_entity") or "")
+    dom = eid.split(".", 1)[0]
+    if not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", eid):
+        raise NetError("Ukendt Home Assistant-enhed")
+    if cmd not in d.get("can", []) and not (cmd in ("volume_up", "volume_down", "unmute") and "volume" in d.get("can", [])):
+        if dom in ("lock", "alarm_control_panel"):
+            raise NetError("Jarvis låser aldrig op og slår aldrig alarmen fra – gør det selv i låsens eller alarmens app")
+        raise NetError(f"{d.get('name', eid)} kan ikke det")
+    if cmd == "status":
+        return "ha_states", {"filter": eid}
+    if cmd == "snapshot":
+        return "ha_camera", {"entity_id": eid}
+    svc, data = None, {}
+    if cmd in ("on", "off"):
+        svc = "turn_on" if cmd == "on" else "turn_off"
+    elif dom == "media_player":
+        svc = {"play": "media_play", "pause": "media_pause", "stop": "media_stop", "next": "media_next_track",
+               "previous": "media_previous_track", "volume_up": "volume_up", "volume_down": "volume_down"}.get(cmd)
+        if cmd == "volume":
+            svc, data = "volume_set", {"volume_level": max(0, min(100, int(float(value)))) / 100}
+        elif cmd in ("mute", "unmute"):
+            svc, data = "volume_mute", {"is_volume_muted": cmd == "mute"}
+    elif dom == "light" and cmd == "set":
+        svc, data = "turn_on", {"brightness_pct": max(1, min(100, int(float(value))))}
+    elif dom == "climate" and cmd == "set":
+        t = float(str(value).replace(",", "."))
+        if not 5 <= t <= 30:
+            raise NetError("Temperaturen skal være mellem 5 og 30 °C")
+        svc, data = "set_temperature", {"temperature": t}
+    elif dom == "cover" and cmd in ("open", "close"):
+        svc = "open_cover" if cmd == "open" else "close_cover"
+    if not svc or (dom, svc) in HA_NEVER:
+        raise NetError(f"{d.get('name', eid)} kan ikke det")
+    return "ha_service", {"domain": dom, "service": svc, "entity_id": eid, "data": data}
 
 
 # ====================================================================== radio
@@ -1147,9 +1531,9 @@ def radio_lookup(name: str, country: str = "DK", fetch=None) -> dict:
 
 # ====================================================================== handlinger (kaldes fra actions.py)
 def act_scan(a: dict, ctx) -> dict:
-    devices = scan(float(a.get("seconds") or 4))
-    return {"devices": [brief(d) for d in devices], "count": len(devices),
-            "text": summary(devices)}
+    devices = scan(float(a.get("seconds") or 4), cfg=getattr(ctx, "cfg", None))
+    return {"devices": [brief(d) for d in devices], "count": len(devices), "text": summary(devices),
+            "network": {**local_network(), "drivers": drivers_info()}}
 
 
 def summary(devices: list[dict]) -> str:
@@ -1164,24 +1548,36 @@ def summary(devices: list[dict]) -> str:
     return f"{len(devices)} enheder på netværket:\n" + "\n".join(lines)
 
 
+_CFG: dict = {}       # broens indstillinger (sættes af agent.py), så automatisk gen-søgning også tager Home Assistant med
+
+
 def _known(a: dict) -> tuple[dict, dict]:
     store = load_store()
     if not store.get("devices"):
-        scan(4)
+        scan(4, cfg=_CFG.get("cfg"))
         store = load_store()
     try:
         return find_device(store.get("devices", []), str(a.get("device") or "")), store
     except NetError:
         if time.time() - float(store.get("ts") or 0) < 120:
             raise
-        scan(4)                                   # måske er enheden kommet til siden sidst
+        scan(4, cfg=_CFG.get("cfg"))              # måske er enheden kommet til siden sidst
         store = load_store()
         return find_device(store.get("devices", []), str(a.get("device") or "")), store
 
 
 def act_control(a: dict, ctx) -> dict:
     d, store = _known(a)
-    return control(d, str(a.get("command") or "").lower(), a.get("value"), store)
+    cmd = str(a.get("command") or "").lower()
+    if "homeassistant" in d.get("protocols", []):
+        from jarvis_mac import actions as A          # genbrug de eksisterende Home Assistant-handlinger (og deres spærringer)
+        action, args = ha_command(d, cmd, a.get("value"))
+        try:
+            res = A.HANDLERS[action](args, ctx)
+        except A.ActionError as e:
+            raise NetError(str(e)) from None
+        return {**res, "via": "homeassistant", "device": d["name"], "done": cmd}
+    return control(d, cmd, a.get("value"), store)
 
 
 def act_play(a: dict, ctx) -> dict:

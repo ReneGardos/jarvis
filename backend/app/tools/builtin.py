@@ -301,6 +301,10 @@ from app.tools.computer import register_computer_tools  # noqa: E402
 
 register_computer_tools(registry)
 
+from app.tools.network import register_network_tools  # noqa: E402
+
+register_network_tools(registry)
+
 
 # ---------------- Mail – via den fælles mailtjeneste (alle forbundne konti) ----------------
 def _split(v) -> list[str]:

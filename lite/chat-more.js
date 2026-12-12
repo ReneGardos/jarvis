@@ -2,7 +2,7 @@
 // GitHub-spejder, backup, agent-virksomheden, godkendelser, rutiner, regninger, e-Boks og SMS.
 // Samme mønster som chat-actions.js: læsning sker automatisk, alt der ændrer eller sender noget kræver et tryk på Udfør.
 import { download, esc, exportAll, save, state, toast } from "./core.js";
-import { chatCommand, devicesCtx, friendlyError, pickHub, resultText } from "./enheder.js";
+import { chatCommand, commandOutcome, devicesCtx, friendlyError, idemKey, pickHub, registryText, resolveDevice, resultText, toServerCommand } from "./enheder.js";
 import { md } from "./md.js";
 import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
@@ -64,6 +64,7 @@ export const MORE_ACTIONS = {
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
   phone_call: { label: "Ring op", auto: false, server: true },
   devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
+  devices_list: { label: "Vis enheder", auto: true, server: true },
   device_do: { label: "Styr enhed", auto: false, server: true },
 };
 
@@ -93,11 +94,11 @@ Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i sted
 Opkald: {"tool":"phone_call","nummer":"+45… eller 8 cifre","opgave":"præcis hvad Jarvis skal opnå i opkaldet, med alle navne, tider og antal brugeren har givet"} – Jarvis ringer selv op via Bland (dansk, brugerens valgte opkaldsstemme). Brugeren godkender først. Find nummeret i kontakter/web, hvis det ikke er oplyst – gæt aldrig.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
 Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.
-Enheder derhjemme (TV, radio, højttalere, Chromecast, Sonos, Apple TV … på brugerens hjemmenetværk – virker også når brugeren ikke er hjemme): {"tool":"devices_find"} (find og vis enhederne – kører straks; brug den først, hvis du ikke kender enhedens navn) · {"tool":"device_do","enhed":"enhedens navn, fx Stue-TV","goer":"tænd|sluk|afspil|pause|stop|næste|forrige|lydstyrke|skru op|skru ned|lydløs|lyd til|status|radio|stream|del skærm|knap","vaerdi":"lydstyrke 0-100 · radiokanalens navn (fx P3) · https-adresse der skal vises · knap: home|back|up|down|left|right|ok"} – ovne og andre hvidevarer har ingen åben styring: de styres gennem Home Assistant (ha_service), og Jarvis tænder aldrig varme uden brugerens tryk`;
+Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), virker også når brugeren er ude: {"tool":"devices_find","netvaerk":"(valgfri) broens navn"} (søg nu – kører straks) · {"tool":"devices_list","filter":"online|offline|styrbare|tv|speaker|printer|camera|light|…","netvaerk":"(valgfri)"} (vis registret – kører straks; brug den til "hvad er offline", "find printere", "hvad kan du styre") · {"tool":"device_do","enhed":"enhedens navn","goer":"tænd|sluk|afspil|pause|stop|næste|forrige|lydstyrke|skru op|skru ned|lydløs|lyd til|status|radio|stream|del skærm|knap","vaerdi":"lydstyrke 0-100 · radiokanal (fx P3) · https-adresse · knap: home|back|up|down|left|right|ok"} – opfind aldrig enheder; sig først at noget er gjort, når svaret bekræfter det. Følsomme handlinger (kamera, skærmdeling, computere) venter på brugerens godkendelse; låse og alarmer kan aldrig låses op/slås fra`;
 
 export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
-  [/devices_find|device_do/, "enheder"],
+  [/devices_find|device_do|devices_list/, "enheder"],
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
   [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
@@ -174,7 +175,8 @@ export function describeMore(a) {
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
     case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
-    case "devices_find": return "på hjemmenetværket";
+    case "devices_find": return a.netvaerk ? `på ${a.netvaerk}` : "på alle netværk";
+    case "devices_list": return [a.filter, a.netvaerk].filter(Boolean).join(" · ") || "alle";
     case "device_do": return [a.enhed, a.goer, a.vaerdi].filter((x) => x != null && x !== "").join(" · ").slice(0, 120);
     case "connect_read": case "connect_do": return `${a.forbindelse || ""} · ${a.vaerktoej || ""}${a.args && Object.keys(a.args).length ? " " + JSON.stringify(a.args).slice(0, 80) : ""}`;
     case "jobagent_run": return a.q ? `${a.q}${a.antal ? ` · højst ${a.antal}` : ""}` : "efter dine indstillinger";
@@ -413,13 +415,55 @@ export async function runMore(a, deps) {
       return { ok: true, text: `${b.kreditor} (${kr(b.beloeb)}) er markeret som betalt` };
     }
     case "devices_find": {
+      const N = deps.api.network;
+      if (N) {
+        try {
+          const bridges = await N.bridges();
+          const want = String(a.netvaerk || "").toLowerCase();
+          const pick = want ? bridges.filter((x) => x.name.toLowerCase().includes(want)) : [];
+          if (want && !pick.length) return { ok: false, text: `Ingen bro hedder “${a.netvaerk}”. Broer: ${bridges.map((x) => x.name).join(", ") || "ingen endnu"}` };
+          const r = await N.scan(pick.length === 1 ? pick[0].id : null, true);
+          const list = await N.devices(pick.length === 1 ? { bridge_id: pick[0].id } : {});
+          state.settings.homeDevices = list.slice(0, 80).map((d) => ({ id: d.id, name: d.name, kind: d.category, kind_label: d.category_label, can: d.capabilities }));
+          save("settings");
+          const bad = (r.scans || []).filter((x) => x.status !== "done").map((x) => `${x.bridge}: ${x.status === "offline" ? "offline" : x.error || x.status}`);
+          return { ok: (r.scans || []).some((x) => x.status === "done"), openPage: "enheder",
+            text: registryText(list) + (bad.length ? `\n\nIkke opdateret: ${bad.join(" · ")}` : "") };
+        } catch (e) {
+          if (!/404|Not Found/i.test(String(e.message))) throw new Error(friendlyError(e.message));
+        }
+      }
       const r = await onHub(deps, "net_scan", {});
       state.settings.homeDevices = (r.devices || []).slice(0, 60); save("settings");
       return { ok: true, text: r.text || `${(r.devices || []).length} enheder fundet`, openPage: "enheder" };
     }
+    case "devices_list": {
+      const N = deps.api.network;
+      if (!N) return { ok: false, text: "Log ind på din Jarvis-konto for at se enhederne" };
+      const bridges = await N.bridges();
+      const want = String(a.netvaerk || "").toLowerCase();
+      const pick = want ? bridges.filter((x) => x.name.toLowerCase().includes(want)) : bridges;
+      if (!pick.length) return { ok: false, text: want ? `Ingen bro hedder “${a.netvaerk}”` : "Der er ingen bro endnu – tilføj en under Mere → Enheder → Broer" };
+      const list = (await N.devices()).filter((d) => pick.some((b) => b.id === d.bridge_id));
+      return { ok: true, text: registryText(list, a.filter), openPage: "enheder" };
+    }
     case "device_do": {
       const c = chatCommand(a);
       if (c.error) return { ok: false, text: c.error };
+      const N = deps.api.network;
+      if (N) {
+        let list = null;
+        try { list = await N.devices(); } catch (e) { if (!/404|Not Found/i.test(String(e.message))) throw new Error(friendlyError(e.message)); }
+        if (list) {
+          const hit = resolveDevice(list, c.args.device);
+          if (hit.error) return { ok: false, text: hit.error };
+          try {
+            const r = await N.command(hit.device.id, { ...toServerCommand(c), idempotency_key: idemKey("chat"), wait: true });
+            const o = commandOutcome(r, hit.device.name);
+            return { ok: o.ok, text: o.text, ...(o.pending ? { openPage: "enheder" } : {}) };
+          } catch (e) { return { ok: false, text: `${hit.device.name}: ${friendlyError(e.message)}` }; }
+        }
+      }
       if (c.action === "net_mirror") {
         const d = await onMacStart(deps, c.action, c.args);
         return { ok: true, text: `${d.name} deler nu sin skærm til ${c.args.device}. Det tager et øjeblik – resultatet står under Computer.`, openPage: "computer" };

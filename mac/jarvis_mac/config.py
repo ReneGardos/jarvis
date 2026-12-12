@@ -40,7 +40,9 @@ DEFAULTS = {
     "autopilot": True,               # 7.0: mus, rul, autopilot og e-Boks-login (kræver Tilgængelighed + Skærmoptagelse)
     "autonomy": "ask",               # "full" = Terminal-kommandoer køres uden dialog (farlige spørger altid). Sættes af --full
     "mitid_user": "",                # dit MitID-bruger-ID (ikke en kode) – så kan e-Boks-login udfylde det selv
-    "network": True,                 # find og styr enheder på hjemmenetværket (TV, radio, højttalere …) – se net.py
+    "network": True,
+    "network_scan_minutes": 15,      # automatisk søgning efter nye/forsvundne enheder (0 = fra). Kan ændres fra appen
+    "nmap": False,                   # valgfrit: nmap ping-søgning på dette /24-netværk (kræver at nmap er installeret)                 # find og styr enheder på hjemmenetværket (TV, radio, højttalere …) – se net.py
     "ha_token": "",                  # Home Assistant → din profil → Sikkerhed → Langtidsgyldig adgangstoken      # lokal model til stemmesvar, hvis Ollama kører (offline)
 }
 
@@ -65,7 +67,7 @@ def save(cfg: dict) -> None:
 NET_ACTIONS = ["net_scan", "net_control", "net_play", "net_mirror"]
 # Det eneste, der virker uden macOS: netværksenheder, Home Assistant og beskeder. Så kan hjemmebasen også være en
 # Raspberry Pi, en Linux-boks eller en Windows-pc, der altid er tændt.
-PORTABLE = {"ha_states", "ha_service", "net_scan", "net_control", "net_play"}
+PORTABLE = {"ha_states", "ha_service", "ha_overview", "ha_camera", "net_scan", "net_control", "net_play"}
 
 
 def is_mac() -> bool:

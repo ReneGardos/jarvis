@@ -182,6 +182,23 @@ export const devices = {
   log: (id) => api(`/api/devices/${id}/actions`),
   action: (aid) => api(`/api/device-actions/${aid}`),
 };
+// Universal Device Manager: enhedsregister, broer, kommandoer og godkendelser (se backend/app/api/routes/network.py)
+const q = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o || {})) if (v !== undefined && v !== null && v !== "") p.set(k, v); const s = p.toString(); return s ? `?${s}` : ""; };
+export const network = {
+  overview: () => api("/api/network/overview"),
+  bridges: () => api("/api/network/bridges"),
+  updateBridge: (id, body) => api(`/api/network/bridges/${id}`, { method: "PATCH", body }),
+  scan: (bridge_id = null, wait = true) => api("/api/network/scan", { method: "POST", body: { bridge_id, wait }, timeoutMs: 90000 }),
+  devices: (filters = {}) => api(`/api/network/devices${q(filters)}`),
+  device: (id) => api(`/api/network/devices/${id}`),
+  updateDevice: (id, body) => api(`/api/network/devices/${id}`, { method: "PATCH", body }),
+  forget: (id) => api(`/api/network/devices/${id}`, { method: "DELETE" }),
+  command: (id, body) => api(`/api/network/devices/${id}/actions`, { method: "POST", body }),
+  result: (cid) => api(`/api/network/commands/${cid}`),
+  approvals: () => api("/api/network/approvals"),
+  approve: (cid) => api(`/api/network/commands/${cid}/approve`, { method: "POST" }),
+  reject: (cid) => api(`/api/network/commands/${cid}/reject`, { method: "POST" }),
+};
 export const mail = {
   providers: () => api("/api/mail/providers"),
   account: () => api("/api/mail/account"),

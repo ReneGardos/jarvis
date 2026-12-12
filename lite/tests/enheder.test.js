@@ -118,3 +118,102 @@ test("siden er koblet på: menu, rute og service worker", () => {
   assert.match(read("app.js"), /enheder: \(\) => import\("\.\/enheder-ui\.js"\)/);
   assert.ok(read("sw.js").includes('"enheder.js", "enheder-ui.js"'));
 });
+
+// ---------------------------------------------------------------- Universal Device Manager 2.0
+import { commandOutcome, filterDevices, groupByCategory, idemKey, mapLayout, registryText, resolveDevice, toServerCommand } from "../enheder.js";
+
+const REG = [
+  { id: 1, bridge_id: 5, bridge: "Hjemme", name: "Stue-TV", category: "tv", category_label: "TV", manufacturer: "LG", model: "OLED", ip: "192.168.1.30", online: true, controllable: true },
+  { id: 2, bridge_id: 5, bridge: "Hjemme", name: "Køkken", category: "speaker", category_label: "Højttaler/radio", manufacturer: "Sonos", ip: "192.168.1.60", online: true, controllable: true },
+  { id: 3, bridge_id: 6, bridge: "Kontor", name: "HP LaserJet", category: "printer", category_label: "Printer", manufacturer: "HP", ip: "10.0.0.20", online: false, controllable: false },
+  { id: 4, bridge_id: 5, bridge: "Hjemme", name: "192.168.1.77", category: "other", category_label: "Ukendt enhed", ip: "192.168.1.77", online: true, controllable: false },
+];
+
+test("registret: søg, filtrér og gruppér", () => {
+  assert.deepEqual(filterDevices(REG, { q: "sonos" }).map((d) => d.id), [2]);
+  assert.deepEqual(filterDevices(REG, { status: "offline" }).map((d) => d.id), [3]);
+  assert.deepEqual(filterDevices(REG, { status: "styrbar" }).map((d) => d.id), [1, 2]);
+  assert.deepEqual(filterDevices(REG, { status: "ukendt" }).map((d) => d.id), [4]);
+  assert.deepEqual(filterDevices(REG, { bridge: "6" }).map((d) => d.id), [3]);
+  assert.deepEqual(filterDevices(REG, { q: "kontor" }).map((d) => d.id), [3]);           // søger også på netværkets navn
+  assert.deepEqual(groupByCategory(REG).map((g) => g.kind), ["tv", "speaker", "printer", "other"]);
+});
+
+test("kortet: én ø pr. bro, kun bro↔enhed-streger, alt inden for billedet", () => {
+  const m = mapLayout([{ id: 5, name: "Hjemme", online: true }, { id: 6, name: "Kontor", online: false }], REG, { w: 720, h: 420 });
+  assert.equal(m.nodes.filter((n) => n.kind === "bridge").length, 2);
+  assert.equal(m.links.length, 4);
+  assert.ok(m.links.every((l) => l.from.startsWith("b") && l.to.startsWith("d")));
+  assert.equal(m.links.find((l) => l.to === "d3").online, false);                         // broen er offline
+  assert.ok(m.nodes.every((n) => n.x >= 0 && n.x <= 720 && n.y >= 0 && n.y <= 420));
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: 100 + i, bridge_id: 5, name: `x${i}`, category: "other", online: true }));
+  const mm = mapLayout([{ id: 5, name: "Hjemme", online: true }], many);
+  assert.equal(new Set(mm.nodes.map((n) => `${n.x},${n.y}`)).size, mm.nodes.length, "ingen enheder oven i hinanden");
+});
+
+test("find den rigtige enhed ud fra det, brugeren siger", () => {
+  assert.equal(resolveDevice(REG, "tv'et").device.id, 1);
+  assert.equal(resolveDevice(REG, "køkken").device.id, 2);
+  assert.equal(resolveDevice(REG, "printeren").device.id, 3);
+  assert.equal(resolveDevice(REG, "1").device.id, 1);
+  assert.match(resolveDevice(REG, "garagen").error, /ingen enhed/);
+  assert.match(resolveDevice([], "tv").error, /finde enhederne først/);
+  const two = [...REG, { id: 9, name: "Sovevær-TV", category: "tv", online: true, controllable: true }];
+  assert.match(resolveDevice(two, "tv'et").error, /Flere enheder/);
+});
+
+test("chat → kommando til skyen, og ærlige svar tilbage", () => {
+  assert.deepEqual(toServerCommand(chatCommand({ enhed: "tv", goer: "lydstyrke", vaerdi: 30 })), { command: "volume", value: 30 });
+  assert.deepEqual(toServerCommand(chatCommand({ enhed: "tv", goer: "radio", vaerdi: "P3" })), { command: "play_url", radio: "P3" });
+  assert.deepEqual(toServerCommand(chatCommand({ enhed: "tv", goer: "stream", vaerdi: "https://x.dk/a.mp4" })), { command: "play_url", url: "https://x.dk/a.mp4" });
+  assert.deepEqual(toServerCommand(chatCommand({ enhed: "tv", goer: "del skærm" })), { command: "mirror" });
+  assert.deepEqual(toServerCommand(chatCommand({ enhed: "tv", goer: "sluk" })), { command: "off" });
+  assert.equal(toServerCommand({ error: "x" }), null);
+  assert.equal(commandOutcome({ status: "done", action: "net_control", args: { command: "volume", value: 30 }, result: { volume: 30 } }, "Stue-TV").text, "Stue-TV: lydstyrke 30");
+  const pend = commandOutcome({ request_status: "awaiting_approval", status: "awaiting", approval: "pending" }, "Indkørsel");
+  assert.ok(pend.pending && !pend.ok && /godkendelse/.test(pend.text) && /Intet er gjort/.test(pend.text));
+  const slow = commandOutcome({ status: "running" }, "Stue-TV");
+  assert.ok(!slow.ok && /ikke bekræftet/.test(slow.text));                               // aldrig "udført" før broen har svaret
+  assert.match(commandOutcome({ status: "failed", error: "TV'et sagde nej" }).text, /sagde nej/);
+  assert.match(commandOutcome({ status: "expired" }).text, /i tide/);
+  assert.match(registryText(REG, "offline"), /1 enheder \(offline\):\n• HP LaserJet/);
+  assert.match(registryText(REG), /4 enheder på 2 netværk/);
+  assert.match(registryText([], ""), /tomt/);
+  const k1 = idemKey("ui"), k2 = idemKey("ui");
+  assert.ok(k1 !== k2 && k1.startsWith("ui-") && k1.length <= 64 && /^[A-Za-z0-9-]+$/.test(k1));
+});
+
+test("chatten styrer via registret, venter ærligt på godkendelse og falder tilbage til broen på en gammel server", async () => {
+  const sent = [];
+  const network = {
+    bridges: async () => [{ id: 5, name: "Hjemme" }, { id: 6, name: "Kontor" }],
+    scan: async (bid) => { sent.push(["scan", bid]); return { scans: [{ bridge: "Hjemme", status: "done", devices: 3 }, { bridge: "Kontor", status: "offline" }] }; },
+    devices: async (f = {}) => (f.bridge_id ? REG.filter((d) => d.bridge_id === f.bridge_id) : REG),
+    command: async (id, body) => {
+      sent.push(["cmd", id, body]);
+      return body.command === "mirror" ? { request_status: "awaiting_approval", status: "awaiting", approval: "pending", device_name: "Stue-TV" }
+        : { status: "done", action: "net_control", args: { command: body.command, value: body.value }, result: { volume: body.value }, device_name: "Stue-TV" };
+    },
+  };
+  const deps = { api: { network, devices: { list: async () => [] } } };
+  const f = await runMore({ tool: "devices_find" }, deps);
+  assert.ok(f.ok && /4 enheder på 2 netværk/.test(f.text) && /Ikke opdateret: Kontor: offline/.test(f.text));
+  assert.deepEqual(sent.at(-1), ["scan", null]);
+  await runMore({ tool: "devices_find", netvaerk: "kontor" }, deps);
+  assert.deepEqual(sent.at(-1), ["scan", 6]);
+  const l = await runMore({ tool: "devices_list", filter: "printer" }, deps);
+  assert.match(l.text, /HP LaserJet/);
+  const r = await runMore({ tool: "device_do", enhed: "tv'et", goer: "lydstyrke", vaerdi: 25 }, deps);
+  assert.equal(r.text, "Stue-TV: lydstyrke 25");
+  assert.equal(sent.at(-1)[1], 1);
+  assert.ok(sent.at(-1)[2].idempotency_key.startsWith("chat-") && sent.at(-1)[2].wait === true);
+  const m = await runMore({ tool: "device_do", enhed: "tv'et", goer: "del skærm" }, deps);
+  assert.ok(!m.ok && /venter på din godkendelse/.test(m.text) && m.openPage === "enheder");
+  assert.match((await runMore({ tool: "device_do", enhed: "garagen", goer: "sluk" }, deps)).text, /ingen enhed/);
+  // gammel server uden /api/network → den gamle vej gennem broen
+  const old = { api: { network: { devices: async () => { throw new Error("404 Not Found"); } }, devices: { list: async () => [{ id: 7, name: "Mac", status: "active", online: true, capabilities: ["net_scan"] }],
+    run: async (id, action, args) => ({ status: "done", result: { device: "Stue-TV", volume: args.value } }) } } };
+  assert.equal((await runMore({ tool: "device_do", enhed: "Stue-TV", goer: "lydstyrke", vaerdi: 10 }, old)).text, "Stue-TV: lydstyrke 10");
+  assert.ok(MORE_ACTIONS.devices_list.auto && OWNER_TOOLS.has("devices_list"));
+  assert.match(MORE_HELP, /"tool":"devices_list"/);
+});

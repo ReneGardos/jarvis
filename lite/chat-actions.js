@@ -18,7 +18,7 @@ export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", teg
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
 /** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
 export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "phone_call", "mac_do", "company_hire", "agent_task",
-  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_draft", "mail_read", "mac", "devices_find", "device_do"]);
+  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_draft", "mail_read", "mac", "devices_find", "device_do", "devices_list"]);
 const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
