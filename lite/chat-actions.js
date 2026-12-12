@@ -18,7 +18,7 @@ export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", teg
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
 /** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
 export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "phone_call", "mac_do", "company_hire", "agent_task",
-  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_draft", "mail_read", "mac", "devices_find", "device_do", "devices_list"]);
+  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_draft", "mail_autoreply", "mail_read", "mac", "devices_find", "device_do", "devices_list"]);
 const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
@@ -38,7 +38,8 @@ export const ACTIONS = {
   mode_set: { label: "Skift model", auto: false, server: true },
   mail_check: { label: "Tjek mail", auto: true, server: true },
   mail_send: { label: "Send mail", auto: false, server: true },
-  mail_draft: { label: "Gem mailkladde", auto: true, server: true },   // kladder må altid laves – intet sendes
+  mail_draft: { label: "Gem mailkladde", auto: true, server: true },
+  mail_autoreply: { label: "Jarvis svarer på ulæste mails", auto: false, server: true },   // kladder må altid laves – intet sendes
   mac: { label: "Mac", auto: false, server: true },
   seo_audit: { label: "SEO-tjek", auto: true, server: true },
   customer_create: { label: "Kunde", auto: false },
@@ -119,7 +120,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
-{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","cc":"(valgfri)","bcc":"(valgfri)","subject":"…","text":"…","reply_to_uid":"…"} (brugeren ser mailen og trykker selv send) · {"tool":"mail_draft","to":"…","cc":"…","subject":"…","text":"…"} (gem som kladde i mailkontoen – sendes ikke) ·
+{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","cc":"(valgfri)","bcc":"(valgfri)","subject":"…","text":"…","reply_to_uid":"…"} (brugeren ser mailen og trykker selv send) · {"tool":"mail_draft","to":"…","cc":"…","subject":"…","text":"…"} (gem som kladde i mailkontoen – sendes ikke) · {"tool":"mail_autoreply"} (gå ulæste mails igennem og lav svar: kladder, eller send selv til kendte kontakter hvis brugeren har slået det til) ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
@@ -162,7 +163,7 @@ const GROUP_OF_LINE = [
   ...MORE_GROUPS,
   [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
-  [/mail_check|mail_send|mail_draft/, "mail"], [/seo_audit/, "web"],
+  [/mail_check|mail_send|mail_draft|mail_autoreply/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|område|kort\b|cases?\b|til salg|postnummer|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
@@ -430,6 +431,13 @@ export async function runControl(a, deps) {
       const sent = await api.mail.send(mailBody);
       if (sent?.draft) return { ok: true, text: `Mailen ligger som kladde i Gmail – åbn den og tryk Send${sent.url ? `: ${sent.url}` : ""}` };
       return { ok: true, text: "Mailen er sendt" };
+    }
+    case "mail_autoreply": {
+      const M = await import("./mail-ui.js");
+      const o = await M.runAuto({});
+      if (!o) return { ok: true, text: "Jarvis er allerede i gang med dine mails" };
+      const t = [o.sendt && `${o.sendt} svar sendt`, o.kladde && `${o.kladde} svarudkast ligger som kladder`, o.skip && `${o.skip} krævede ikke svar`, o.fejl && `${o.fejl} fejlede`].filter(Boolean).join(", ");
+      return { ok: true, text: t ? `${t}. Se dem under Mail → Jarvis svarer.` : "Ingen nye mails, der skal besvares." };
     }
     case "mail_draft": {
       const rc = checkRecipients({ to: a.to, cc: a.cc, bcc: a.bcc });
