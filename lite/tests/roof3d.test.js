@@ -50,3 +50,19 @@ test("valmtag og et simpelt rektangel virker stadig", () => {
   assert.ok(mesh.groups.roof.length >= 4);
   assert.equal(mesh3d({ wallHeight: 2600, walls: R, roof: { type: "gable", pitch: 30 } }).groups.roof.length, 2);
 });
+
+test("tegningerne følger det sammensatte tag: facade, snit og detaljesnit", async () => {
+  const { facadeProSVG } = await import("../cad-plan.js");
+  const { detailSectionSVG } = await import("../cad-build.js");
+  const { section } = await import("../cad.js");
+  const m = { units: "mm", wallHeight: 2600, walls: L, roof: { type: "gable", pitch: 30, overhang: 500 } };
+  // nord: fløjens gavl står foran hovedtaget → mindst to tagflader + en gavl i opstalten
+  const nord = facadeProSVG(m, "north");
+  assert.ok((nord.match(/<polygon/g) || []).length >= 5, "for få flader i nordfacaden");
+  assert.match(nord, /14,4\d m|14,8\d m|14,\d\d m/);
+  // snit på tværs gennem både hovedhus og fløj: profilen falder fra hovedhusets kip til fløjens lavere rygning
+  const s = section(m, "x", 0.2), zs = s.outline.map((p) => p[1]);
+  assert.ok(Math.max(...zs) > 5000 && zs.some((z) => z > 3500 && z < 5000));
+  const det = detailSectionSVG(m, { axis: "x", frac: 0.2 });
+  assert.match(det, /hovedhuset og fløjen/);
+});

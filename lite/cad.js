@@ -1,4 +1,4 @@
-import { roofPlan, buildRoof } from "./roof3d.js";
+import { roofPlan, buildRoof, roofHeightAt } from "./roof3d.js";
 // CAD-motor: parametrisk bygningsmodel → præcis geometri → DXF (2D + 3D), IFC4 og OBJ.
 // Alle mål i millimeter. Akseparallelle vægge (vandret/lodret), som dækker langt de fleste boligplaner.
 // Rene funktioner uden afhængigheder, så geometrien kan testes eksakt (node --test).
@@ -175,6 +175,14 @@ export function section(m, axis, frac = 0.5) {
     else if (roof.type === "hip") { const i = Math.min(width / 2, width / 2); outline = [[0, 0], [0, H], [i, ridgeH], [width - i, ridgeH], [width, H], [width, 0]]; }
     else outline = [[0, 0], [0, H], [width / 2, ridgeH], [width, H], [width, 0]];
   }
+  // Sammensat hus (L, T …): tagets profil aflæses i snittets placering – ikke ét tag over hele rammen
+  const plan = roofPlan(m);
+  if (plan && plan.parts.length > 1) {
+    const pr = [];
+    for (let u = 0; u <= width + 1; u += 50) { const z = roofHeightAt(m, plan, axis === "x" ? pos : h0 + u, axis === "x" ? h0 + u : pos); pr.push([Math.min(u, width), z == null ? 0 : z]); }
+    const simp = pr.filter((p, k) => k === 0 || k === pr.length - 1 || Math.abs((pr[k - 1][1] + pr[k + 1][1]) / 2 - p[1]) > 2);
+    outline = [[0, 0], ...simp, [width, 0]]; top = Math.max(H, ...simp.map((p) => p[1]));
+  }
   const cuts = [];
   for (const w of m.walls || []) {
     const a = axis === "x" ? w.x1 : w.y1, c = axis === "x" ? w.x2 : w.y2;
@@ -292,7 +300,7 @@ function dim(p0, p1, value, dir) {
 // ---------------- 3D-geometri (mesh: vertices + faces) ----------------
 /** Bygger en 3D-mesh af vægge (med huller), gulvplade og tag. Returnerer {vertices:[[x,y,z]], faces:[[i,j,k,...]], groups}. */
 export function mesh3d(m) {
-  const V = [], F = [], groups = {}, lines = { roof: [] };
+  const V = [], F = [], groups = {}, lines = { roof: [] }, marks = {};
   const addV = (x, y, z) => { V.push([r3(x), r3(y), r3(z)]); return V.length - 1; };
   const quad = (a, b, c, d, g) => { F.push({ v: [a, b, c, d], g }); (groups[g] ||= []).push(F.length - 1); };
 
@@ -334,8 +342,8 @@ export function mesh3d(m) {
     // gulvpladen følger husets form: én plade pr. del (L-, T- og U-huse får ikke et gulv i det tomme hjørne)
     for (const r of plan ? plan.parts : [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
   }
-  if (plan) buildRoof(m, plan, addV, quad, lines.roof); else addRoof(m, b, addV, quad);
-  return { vertices: V, faces: F, groups, bounds: b, lines, roofParts: plan?.parts.length || 1, roofPlanned: !!plan };
+  if (plan) buildRoof(m, plan, addV, quad, lines.roof, marks); else addRoof(m, b, addV, quad);
+  return { vertices: V, faces: F, groups, bounds: b, lines, marks, roofParts: plan?.parts.length || 1, roofPlanned: !!plan };
 }
 
 function addRoof(m, b, addV, quad) {
