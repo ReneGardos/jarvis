@@ -46,7 +46,11 @@ const FREQ_WORDS = [[/pr\.?\s*md|månedlig|per måned|hver måned|\/md/i, "md"],
 /** Find beløb og hvad de dækker i en regning/police/skattebillet. Ren funktion. */
 export function extractFromText(text, kilde = "tekst") {
   const t = String(text || "").replace(/ /g, " ");
-  const lines = t.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  // En linje med flere beløb ("forsikring 1.450 kr pr. kvartal, vand 400 kr/md") deles i dele, så hver udgift får sit eget beløb og sin egen frekvens
+  const countAmts = (l) => [...l.matchAll(AMT)].filter((m) => num(m[1]) >= 100).length;
+  const lines = t.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+    .flatMap((l) => (countAmts(l) > 1 ? l.split(/[;,]\s+|\s+og\s+|\s+\+\s+/).map((x) => x.trim()).filter(Boolean) : [l]));
+  const multi = lines.length > 1;
   const out = [];
   const head = lines.slice(0, 6).join(" ");
   const headCat = guessCategory(head);
@@ -60,8 +64,10 @@ export function extractFromText(text, kilde = "tekst") {
     if (kat === "andet" || (cat === "andet" && !total && !/kr|præmie|aconto|beløb|pris|betal/i.test(l))) continue;
     const beloeb = Math.abs(amts.at(-1));
     if (total) { totals.push({ l, kat, beloeb }); continue; }
-    const fq = (FREQ_WORDS.find(([re]) => re.test(l)) || FREQ_WORDS.find(([re]) => re.test(t)) || [null, kat === "skat" ? "halvaar" : kat === "forsikring" ? "aar" : "aar"])[1];
-    out.push({ navn: l.replace(AMT, "").replace(/\s{2,}/g, " ").replace(/[:\-–]\s*$/, "").slice(0, 60).trim() || CATS[kat].split(" (")[0], kategori: kat, beloeb, frekvens: fq, kilde });
+    const fq = (FREQ_WORDS.find(([re]) => re.test(l)) || (!multi && FREQ_WORDS.find(([re]) => re.test(t))) || [null, kat === "skat" ? "halvaar" : "aar"])[1];
+    const navn = l.replace(AMT, "").replace(/(?<![\p{L}])(kr\.?|dkk|i alt|pr\.?\s*(md|mdr|måned|kvartal|halvår|år)|om (året|måneden|kvartalet)|i (kvartalet|måneden)|månedlig\w*|kvartalsvis|halvårlig\w*|årlig\w*|hver måned)(?![\p{L}])|\/\s*(md|mdr|år|kvt)/giu, " ")
+      .replace(/\s{2,}/g, " ").replace(/[:\-–,.]\s*$/, "").trim().slice(0, 60);
+    out.push({ navn: navn ? navn[0].toUpperCase() + navn.slice(1) : CATS[kat].split(" (")[0], kategori: kat, beloeb, frekvens: fq, kilde });
   }
   // "I alt"-linjer bruges kun, når dokumentet ikke har specificerede linjer
   if (!out.length) for (const x of totals) {

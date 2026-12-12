@@ -5858,3 +5858,14 @@ main:has(.bx) { max-width: 1320px; }
 /* 3D: solstudie */
 .v3d-sunmenu{min-width:min(300px,80vw);display:grid;gap:8px}.v3d-sunmenu label{display:grid;gap:2px;font-size:12px}.v3d-sunmenu input[type=range]{width:100%}
 .v3d-sunbtns{display:flex;flex-wrap:wrap;gap:6px}.v3d-sunbtns button{flex:1;white-space:nowrap}
+/* Felter må aldrig blive bredere end deres kort (iOS giver dato-felter en indbygget minimumsbredde) */
+.es-wrap input, .es-wrap select, .es-wrap textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.es-wrap input[type=date] { width: 100%; -webkit-appearance: none; appearance: none; min-height: 44px; }
+.es-wrap .es-form > label, .es-wrap .es-add > *, .es-wrap .es-dl { min-width: 0; }
+.es-wrap .es-form { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+.es-new .es-form { grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); }
+/* Tilføj-formularer: rent gitter, så felterne ikke klemmes på smalle telefoner */
+.es-wrap form.es-add { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; align-items: end; }
+.es-wrap form.es-add > .btn:last-child { grid-column: 1 / -1; justify-self: stretch; min-height: 44px; }
+.es-wrap form.es-add .es-dl { display: grid; gap: 4px; }
+@media (max-width: 560px) { .es-wrap form.es-add > :is(select[name=kategori], input[name=navn], input[name=tekst]) { grid-column: 1 / -1; } }
