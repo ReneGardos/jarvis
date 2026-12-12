@@ -6,7 +6,7 @@
 - **Specifikation:** "JARVIS 3.0 Ultimate – Complete Master Development Prompt" (51 afsnit).
 - **Køreplan:** `JARVIS_MASTER_IMPLEMENTATION_ROADMAP.md`. **Audit:** `JARVIS_ARCHITECTURE_AUDIT.md`.
 
-## Afsnit 24 – global mail: færdig og testet (app v240)
+## Afsnit 24 – global mail: færdig og testet (app v242)
 
 Én mailtjeneste på serveren (`email_service.py`) for alt, der sender eller laver kladder; fælles mailfelter og mail-skriver i
 appen (`email-kit.js`, `email-ui.js`); én godkendelsesregel. Fuld opgørelse over alle 75 mailsteder: `JARVIS_EMAIL_AUDIT.md`.

@@ -53,6 +53,15 @@ async def run(p, name, viewport):
             return await route.fulfill(status=200, headers=h, body=json.dumps(st["sys"]))
         if u.path == "/api/jobs/live":
             return await route.fulfill(status=200, headers=h, body=json.dumps({"unchanged": True}))
+        if u.path == "/api/bench" and route.request.method == "GET":
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"tasks": [], "runs": []}))
+        if u.path == "/api/bench/run":
+            st["bench"] = json.loads(route.request.post_data or "{}")
+            run = {"at": "2026-12-12T19:30:00+00:00", "label": "", "summary": {"tasks": 2, "passed": 1, "success_rate": 0.5, "avg_seconds": 6.2,
+                   "recovery_rate": None, "model_calls": 4, "cost_dkk": 0},
+                   "results": [{"id": "code-read", "category": "kode", "ok": True, "seconds": 3.1, "attempts": 1, "status": "succeeded"},
+                               {"id": "tool-time", "category": "værktøjsbrug", "ok": False, "note": "brugte ikke current_time", "status": "succeeded"}]}
+            return await route.fulfill(status=200, headers=h, body=json.dumps(run))
         return await route.abort()
 
     async def ai(route):
@@ -81,6 +90,14 @@ async def run(p, name, viewport):
     assert "1 venter på dit ja" in await page.inner_text("[data-sys='jobs']")
     assert "MacBook" in await page.inner_text("[data-sys='devices']")
     assert "2 af 2 udbydere klar" in await page.inner_text("[data-sys='ai']")
+    # Benchmark (ejeren): kør en hurtig runde og se resultatet
+    await page.wait_for_selector("#benchRun")
+    assert "Ikke kørt endnu" in await page.inner_text("#benchCard")
+    await page.click("#benchRun")
+    await page.wait_for_function("document.querySelector('#benchSum')?.textContent.includes('1/2 bestået')", timeout=15000)
+    bc = await page.inner_text("#benchCard")
+    assert "50 %" in bc and "brugte ikke current_time" in bc and "0 kr." in bc, bc
+    assert st.get("bench") == {}, st.get("bench")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"system-{name}.png"), full_page=True)
     # noget går galt → Tjek igen viser det på de rigtige rækker
     st["sys"], st["ai_up"] = SICK, False

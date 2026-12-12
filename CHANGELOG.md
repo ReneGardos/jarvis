@@ -1,6 +1,6 @@
 # Changelog
 
-## Én samlet mail i hele Jarvis (app v240) – 12. december 2026
+## Én samlet mail i hele Jarvis (app v242) – 12. december 2026
 
 - **Ny mail-skriver overalt** (Mail, Indbakke, svar, opgaver, kunder, lejere, jobansøgninger og chatten): vælg afsenderkonto, flere modtagere, CC og BCC, emne, tekst og bilag. Forslag fra dine kunder, medarbejdere, lejere, leads og senest brugte modtagere; piletaster, Enter og indsæt af flere adresser på én gang virker. Dubletter og ugyldige adresser fanges, før noget sendes.
 - **Send kræver altid et ekstra "Ja, send"**. Kladder kan gemmes uden. Agenter kan ikke sende selv – de går gennem Godkendelser (eller autonom tilstand til kendte kontakter med dagsloft, som før). Jobsøgningens "Send uden at spørge" er nu en tilladelse, serveren gemmer og håndhæver med dagsloftet.

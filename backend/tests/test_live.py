@@ -87,3 +87,34 @@ def test_forbrug_pr_opgave_og_pr_model_det_seneste_doegn():
     assert empty["day"] == {"hours": 24, "models": [], "calls": 0, "tokens": 0}
     assert live.snapshot([job(1, S.RUNNING)], usage={1: {"calls": 8, "tokens": 1}})["version"] != live.snapshot([job(1, S.RUNNING)], usage={1: {"calls": 7, "tokens": 1}})["version"]
     assert len(live.usage_rows([("p", f"m{i}", i, 1, 1) for i in range(40)])) == live.USAGE_ROWS
+
+
+def test_kommandocentral_kort_noegletal_soejler_og_beskeder():
+    from datetime import timedelta
+    h = timedelta(hours=1)
+    rows = [  # nyeste først
+        job(6, S.RUNNING, agent="research", steps=[{"tool": "web_search"}]),
+        job(5, S.PAUSED, agent="business", custom_agent_id=9),
+        job(4, S.SUCCEEDED, agent="research", started_at=T0 - 3 * h, finished_at=T0 - 3 * h + timedelta(seconds=30)),
+        job(3, S.FAILED, agent="research", started_at=T0 - 5 * h, finished_at=T0 - 5 * h + timedelta(seconds=10)),
+        job(2, S.SUCCEEDED, agent="planning", started_at=T0 - 30 * h, finished_at=T0 - 30 * h + timedelta(seconds=20)),
+        job(1, S.CANCELLED, agent="planning", finished_at=T0 - 1 * h),
+    ]
+    s = live.snapshot(rows, names={9: "Salg"}, models={6: "openai_compatible:openai/gpt-oss-120b"},
+                      day=[{"provider": "x", "model": "y", "calls": 7, "tokens": 900}],
+                      board=[{"id": "p1", "at": "2026-12-11T11:00:00", "agent": "Salg", "kind": "result", "text": "Tilbud sendt", "x": 1}],
+                      now=T0)
+    cards = {c["key"]: c for c in s["agents"]}
+    r = cards["research"]
+    assert r["status"] == "running" and r["job"] == 6 and r["tool"] == "web_search" and r["model"].endswith("gpt-oss-120b")
+    assert r["tasks"] == 3 and r["done"] == 1 and r["failed"] == 1 and r["success"] == 0.5 and r["avg_s"] == 20.0
+    assert cards["c9"]["name"] == "Salg" and cards["c9"]["status"] == "paused"
+    assert cards["planning"]["status"] == "idle" and cards["planning"]["success"] == 1.0    # annulleret tæller ikke som fejl
+    assert [c["key"] for c in s["agents"]][0] == "research"                                   # arbejdende først
+    k = s["kpis"]
+    assert k == {"active_agents": 2, "completed": 2, "failed": 1, "success": 0.667, "avg_s": 20.0, "calls": 7, "tokens": 900}
+    assert len(s["hourly"]) == 12 and sum(b["done"] for b in s["hourly"]) == 1 and sum(b["failed"] for b in s["hourly"]) == 1
+    assert s["hourly"][-2]["done"] == 1                                                        # 3 timer siden → næstsidste spand
+    assert s["board"] == [{"id": "p1", "at": "2026-12-11T11:00:00", "agent": "Salg", "icon": None, "kind": "result",
+                           "text": "Tilbud sendt", "job": None}]
+    assert live.snapshot([])["agents"] == [] and live.snapshot([])["kpis"]["success"] is None

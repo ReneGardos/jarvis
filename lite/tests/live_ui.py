@@ -27,7 +27,17 @@ def snap(version, active, recent=()):
             "waiting": c("waiting_approval"), "active": list(active), "recent": list(recent), "edges": [],
             "day": {"hours": 24, "calls": 47, "tokens": 102160, "models": [
                 {"provider": "openai_compatible", "model": "openai/gpt-oss-120b", "calls": 41, "tokens": 102000},
-                {"provider": "openai_compatible", "model": "mistral-small-latest", "calls": 6, "tokens": 160}]}}
+                {"provider": "openai_compatible", "model": "mistral-small-latest", "calls": 6, "tokens": 160}]},
+            # Kommandocentralen (serveren regner det ud – se backend/app/orchestration/live.py)
+            "kpis": {"active_agents": 4, "completed": 128, "failed": 3, "success": 0.977, "avg_s": 42.6, "calls": 47, "tokens": 102160},
+            "agents": [{"key": f"c{a['id']}", "agent": "assistant", "custom_agent_id": a["id"], "name": a["name"],
+                        "status": {"waiting_approval": "waiting", "paused": "paused", "queued": "queued"}.get(a["status"], "running"),
+                        "job": a["id"], "goal": a["goal"], "tool": a["tool"], "model": a["model"], "tasks": 12 + a["id"], "done": 11,
+                        "failed": 1, "success": 0.917, "avg_s": 38.0} for a in active]
+                      + [{"key": "research", "agent": "research", "custom_agent_id": None, "name": "research", "status": "idle", "job": None,
+                          "goal": "", "tool": "", "model": "", "tasks": 30, "done": 29, "failed": 1, "success": 0.967, "avg_s": 61.2}],
+            "hourly": [{"done": d, "failed": f} for d, f in [(2, 0), (5, 1), (3, 0), (0, 0), (1, 0), (4, 0), (6, 1), (8, 0), (5, 0), (7, 1), (9, 0), (4, 0)]],
+            "board": [{"id": "p1", "at": "2026-12-11T12:03:00+00:00", "agent": "Salg", "kind": "result", "text": "20 virksomheder fundet i Viborg"}]}
 
 
 BOSS = J(10, "Direktør", "Læg en plan for at få fem nye erhvervskunder i januar", "running", steps=3, tool="team_delegate", calls=7, tokens=18400,
@@ -121,6 +131,23 @@ async def run(p, name, viewport, old=False):
         await page.click("#lvUsage summary")
         u = await page.inner_text("#lvUsage")
         assert "gpt-oss-120b" in u and "41 kald · 102.000 tokens" in u and "Chatten tæller ikke med" in u, u
+        # Kommandocentralen: nøgletal, et kort pr. agent med knapper, søjler og beskeder mellem agenterne
+        k = (await page.text_content("#ccKpis")) or ""
+        assert "128" in k and "98 %" in k and "42,6 sek." in k and "Aktive agenter" in k, k
+        assert await page.locator(".cc-card").count() == 5
+        c = await page.text_content(".cc-card[data-card='c11']")
+        assert "Salg" in c and "Kører" in c and "92 %" in c and "web_search" in c and "Stop" in c and "Pause" in c, c
+        assert "Ledig" in await page.text_content(".cc-card[data-card='research']")
+        assert await page.locator(".cc-bars span").count() == 12
+        await page.click("[data-side='messages']")
+        msg = await page.inner_text("#ccSide")
+        assert "20 virksomheder fundet i Viborg" in msg, msg
+        await page.click("[data-more='c11']")
+        assert "11 løst · 1 fejlede" in await page.text_content(".cc-card[data-card='c11']")
+        await page.click("[data-view='list']")
+        assert "list" in await page.get_attribute("#ccCards", "class")
+        await page.click("[data-view='grid']")
+        await page.click("[data-side='activity']")
         if SHOTS: await page.screenshot(path=str(SHOTS / f"live-{name}.png"), full_page=True)
         # følger selv med – og tegner IKKE om, når intet er ændret
         await page.evaluate("document.querySelector(`.lv-row[data-job='10']`).dataset.mark = 'samme'")

@@ -68,6 +68,16 @@ def evaluate(*, actor: str, agent: str | None, tool: str, risk: Risk, tainted: b
     return PolicyResult(Decision.ALLOW, "inden for automatisk tilladelse")
 
 
+AUTONOMY_RANK = {"suggest": 0, "assist": 1, "auto": 2}
+
+
+def stricter(a: str | None, b: str | None) -> str:
+    """Den mest begrænsende af to autonomi-niveauer. Bruges ved uddelegering: en agent kan aldrig få mere frihed ved at
+    bede en kollega om at gøre det (kollegaen arbejder højst med kalderens frihed)."""
+    a, b = (a if a in AUTONOMY_RANK else "assist"), (b if b in AUTONOMY_RANK else "assist")
+    return a if AUTONOMY_RANK[a] <= AUTONOMY_RANK[b] else b
+
+
 def autonomous_ok(risk: Risk, config: PolicyConfig) -> bool:
     """Må en handling, der ellers kræver godkendelse, udføres selvstændigt? Kun EXTERNAL i autonom tilstand –
     selve vagten (kendt modtager, dagsloft) ligger på værktøjet. Betaling, køb, sletning og sikkerhed: aldrig."""
