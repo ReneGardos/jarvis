@@ -467,6 +467,39 @@ export function faceNormal(P) {
   return L < 1e-9 ? null : [x / L, y / L, z / L];
 }
 
+/**
+ * Væggene som massive kasser (til STEP som legemer): én kasse pr. fuldhøjde-stykke mellem åbninger, plus brystning under
+ * og overligger over hver åbning. → [{corners: 8 punkter [x,y,z], volume mm³}]. Rene tal – testes i node.
+ */
+export function wallBoxes(m) {
+  const out = [];
+  for (const w of m.walls || []) {
+    const g = wallGeom(w);
+    if (!(g.len > 1)) continue;
+    const t = w.thickness || (w.type === "ext" ? 300 : 108), h = t / 2, H = m.wallHeight || 2600;
+    const box = (d0, d1, z0, z1) => {
+      if (d1 - d0 < 1 || z1 - z0 < 1) return;
+      const [x0, y0] = along(w, d0, g), [x1, y1] = along(w, d1, g);
+      const P = (x, y, s, z) => [r3(x + g.nx * h * s), r3(y + g.ny * h * s), r3(z)];
+      out.push({ corners: [P(x0, y0, -1, z0), P(x1, y1, -1, z0), P(x1, y1, 1, z0), P(x0, y0, 1, z0),
+        P(x0, y0, -1, z1), P(x1, y1, -1, z1), P(x1, y1, 1, z1), P(x0, y0, 1, z1)], volume: (d1 - d0) * t * (z1 - z0) });
+    };
+    let cursor = 0;
+    for (const o of [...(w.openings || [])].sort((a, b) => a.pos - b.pos)) {
+      const a = Math.max(cursor, o.pos - o.width / 2), b = Math.min(g.len, o.pos + o.width / 2), sill = o.sill || 0, top = Math.min(H, sill + o.height);
+      if (b <= a) continue;
+      box(cursor, a, 0, H);
+      if (sill > 0) box(a, b, 0, sill);
+      if (top < H) box(a, b, top, H);
+      cursor = b;
+    }
+    box(cursor, g.len, 0, H);
+  }
+  return out;
+}
+// Kassens 6 sider som hjørne-indeks (bund, top, fire sider); retningen vendes udad i toSTEP
+const BOX_FACES = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+
 export function toSTEP(m, meta = {}) {
   const { vertices: V, faces: F } = mesh3d(m);
   let id = 1;
@@ -487,31 +520,56 @@ export function toSTEP(m, meta = {}) {
   // flader
   const faces = [], ptIds = new Map();
   const vid = (i) => { if (!ptIds.has(i)) ptIds.set(i, pt(V[i])); return ptIds.get(i); };
-  for (const f of F) {
-    const idx = (f.v || []).filter((i, k, a) => V[i] && a.indexOf(i) === k);
-    if (idx.length < 3) continue;
-    const P = idx.map((i) => V[i]);
+  // én plan flade (POLY_LOOP på et PLANE) ud fra punkt-id'er og koordinater; null, hvis den er udartet
+  const planeFace = (ids, P) => {
     const n = faceNormal(P);
-    if (!n) continue;
+    if (!n) return null;
     let rx = [P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]];
     const d = rx[0] * n[0] + rx[1] * n[1] + rx[2] * n[2];                   // gør referenceretningen vinkelret på normalen
     rx = [rx[0] - d * n[0], rx[1] - d * n[1], rx[2] - d * n[2]];
     const L = Math.hypot(...rx);
-    if (L < 1e-9) continue;
+    if (L < 1e-9) return null;
     rx = rx.map((v) => v / L);
-    const loop = E(`POLY_LOOP('',${list(idx.map(vid))})`);
+    const loop = E(`POLY_LOOP('',${list(ids)})`);
     const bound = E(`FACE_OUTER_BOUND('',#${loop},.T.)`);
     const ax = E(`AXIS2_PLACEMENT_3D('',#${pt(P[0])},#${dir(n)},#${dir(rx)})`);
     const plane = E(`PLANE('',#${ax})`);
-    faces.push(E(`FACE_SURFACE('',(#${bound}),#${plane},.T.)`));
+    return E(`FACE_SURFACE('',(#${bound}),#${plane},.T.)`);
+  };
+  // Væggene som massive legemer (FACETED_BREP: lukkede skaller af plane flader) – resten (gulv, tag) som flader
+  const breps = [];
+  for (const b of wallBoxes(m)) {
+    const ids = b.corners.map(pt), c = b.corners.reduce((a, p) => [a[0] + p[0] / 8, a[1] + p[1] / 8, a[2] + p[2] / 8], [0, 0, 0]);
+    const fs = [];
+    for (const f of BOX_FACES) {
+      let k = f, P = k.map((i) => b.corners[i]);
+      const n = faceNormal(P), mid = P.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
+      if (n && (mid[0] - c[0]) * n[0] + (mid[1] - c[1]) * n[1] + (mid[2] - c[2]) * n[2] < 0) { k = [...k].reverse(); P = k.map((i) => b.corners[i]); }
+      const id = planeFace(k.map((i) => ids[i]), P);
+      if (id) fs.push(id);
+    }
+    if (fs.length === 6) breps.push(E(`FACETED_BREP('',#${E(`CLOSED_SHELL('',${list(fs)})`)})`));
+  }
+  for (const f of F) {
+    if (f.g === "wall" && breps.length) continue;                        // væggene står som legemer ovenfor
+    const idx = (f.v || []).filter((i, k, a) => V[i] && a.indexOf(i) === k);
+    if (idx.length < 3) continue;
+    const id = planeFace(idx.map(vid), idx.map((i) => V[i]));
+    if (id) faces.push(id);
   }
   const name = S(meta.name || "Jarvis-model");
   const origin = E(`AXIS2_PLACEMENT_3D('',#${pt([0, 0, 0])},#${dir([0, 0, 1])},#${dir([1, 0, 0])})`);
-  const shell = E(`OPEN_SHELL('',${list(faces)})`);
-  const sbsm = E(`SHELL_BASED_SURFACE_MODEL('',(#${shell}))`);
-  const msr = E(`MANIFOLD_SURFACE_SHAPE_REPRESENTATION(${name},(#${origin},#${sbsm}),#${ctx})`);
   const sr = E(`SHAPE_REPRESENTATION(${name},(#${origin}),#${ctx})`);
-  E(`SHAPE_REPRESENTATION_RELATIONSHIP('','',#${sr},#${msr})`);
+  if (faces.length) {
+    const shell = E(`OPEN_SHELL('',${list(faces)})`);
+    const sbsm = E(`SHELL_BASED_SURFACE_MODEL('',(#${shell}))`);
+    const msr = E(`MANIFOLD_SURFACE_SHAPE_REPRESENTATION(${name},(#${origin},#${sbsm}),#${ctx})`);
+    E(`SHAPE_REPRESENTATION_RELATIONSHIP('','',#${sr},#${msr})`);
+  }
+  if (breps.length) {
+    const fbsr = E(`FACETED_BREP_SHAPE_REPRESENTATION(${name},(#${origin},${breps.map((n) => "#" + n).join(",")}),#${ctx})`);
+    E(`SHAPE_REPRESENTATION_RELATIONSHIP('','',#${sr},#${fbsr})`);
+  }
 
   // produktstruktur (AP214)
   const appCtx = E("APPLICATION_CONTEXT('core data for automotive mechanical design processes')");

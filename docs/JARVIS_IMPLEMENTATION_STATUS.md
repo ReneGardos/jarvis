@@ -221,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v236. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v237. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Automatiske handlinger hænger ikke (12/12, v229)
 
@@ -287,3 +287,8 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 - Backend: `ChatTurn` (`chat_turns`, migration `0016`), `routes/turns.py` (`POST /api/chat/turns`, `PATCH /{rid}`, `GET /open`, `GET /{rid}`).
 - App: `chat-turns.js` (`createTurn`, `applyServerTurns`); `app.js` `sendMessage` starter turnen før modelkaldet, `checkpoint` melder fremskridt, `finishBot` melder slut; ved opstart hentes `/open`.
 - Detaljer i `JARVIS_CHAT_RELIABILITY.md`.
+
+## STEP med massive vægge (12/12, v237)
+
+- `cad.js` `wallBoxes(m)` (kasser mellem åbninger + brystning/overligger) → `toSTEP` skriver `FACETED_BREP` med `CLOSED_SHELL` i en `FACETED_BREP_SHAPE_REPRESENTATION`; gulv og tag forbliver `SHELL_BASED_SURFACE_MODEL`.
+- Tests: `step.test.js` (lukkede kasser, udadvendte sider, rumfang = vægge minus huller), `step_occ.py` i CI (OpenCascade: antal legemer, `BRepCheck_Analyzer`, rumfang).
