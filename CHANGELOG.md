@@ -1,5 +1,15 @@
 # Changelog
 
+## Én samlet mail i hele Jarvis (app v238) – 12. december 2026
+
+- **Ny mail-skriver overalt** (Mail, Indbakke, svar, opgaver, kunder, lejere, jobansøgninger og chatten): vælg afsenderkonto, flere modtagere, CC og BCC, emne, tekst og bilag. Forslag fra dine kunder, medarbejdere, lejere, leads og senest brugte modtagere; piletaster, Enter og indsæt af flere adresser på én gang virker. Dubletter og ugyldige adresser fanges, før noget sendes.
+- **Send kræver altid et ekstra "Ja, send"**. Kladder kan gemmes uden. Agenter kan ikke sende selv – de går gennem Godkendelser (eller autonom tilstand til kendte kontakter med dagsloft, som før). Jobsøgningens "Send uden at spørge" er nu en tilladelse, serveren gemmer og håndhæver med dagsloftet.
+- **Gmail sender nu rigtigt** (i samme tråd) i stedet for kun at lægge en kladde. Har Google ikke givet lov til at sende, bliver det en kladde, og Jarvis siger det. **Outlook / Microsoft 365 kan sende** (log ind med Microsoft igen én gang for at give lov).
+- Agenterne bruger alle dine mailkonti (før kun IMAP-hovedkontoen) og kan lave kladder.
+- **Alle mailfelter** (login, brugere, profil, kunder, firma, lejere, jobsøgning, forbindelser) får samme kontrol med en klar fejltekst; kundefelter advarer, hvis adressen allerede findes hos en anden kontakt. Opgaver med en mailadresse får en ✉-knap.
+- Mail-siden virker nu også med kun Google forbundet.
+- Gennemgang og status for hvert eneste mailsted: `docs/JARVIS_EMAIL_AUDIT.md`.
+
 ## STEP med massive vægge (app v237) – 12. december 2026
 
 - STEP-filen fra Tegning har nu **væggene som massive legemer** (lukkede kasser, én pr. vægstykke mellem døre og vinduer, plus brystning og overligger). De kan måles, skæres og bruges som rumfang i FreeCAD, Fusion, SolidWorks m.fl. Gulv og tag er stadig flader.

@@ -3,6 +3,8 @@
 import { $, $$, esc, toast } from "./core.js";
 import { ApiError, isConnected, mail } from "./account.js";
 import { prefillReply } from "./reply.js";
+import { openComposer } from "./email-ui.js";
+import { ic } from "./icons.js";
 
 const HELP = {
   gmail: "Gmail kræver 2-trinsbekræftelse. Lav en app-adgangskode på myaccount.google.com/apppasswords (16 tegn) og brug den her – ikke din normale adgangskode.",
@@ -31,7 +33,12 @@ export function renderMail(mount, { go }) {
     $("#toAcc").onclick = () => go("account");
     return;
   }
-  mail.account().then((a) => (a.connected ? inbox(a) : setup())).catch((e) => { $("#mBody").innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; });
+  // Hovedkonto (IMAP) – ellers de forbundne konti (Gmail via Google, Outlook, ekstra IMAP) gennem den fælles mailtjeneste
+  mail.account().then(async (a) => {
+    if (a.connected) return inbox(a);
+    const list = await mail.accounts().catch(() => []);
+    return list.length ? inbox({ email: list.map((x) => x.address).join(" · "), hub: true }) : setup();
+  }).catch((e) => { $("#mBody").innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; });
 }
 
 function setup() { mailSetupForm($("#mBody"), (a) => inbox(a)); }
@@ -69,16 +76,18 @@ export function mailSetupForm(el, onDone) {
 async function inbox(acc) {
   const body = $("#mBody");
   body.innerHTML = `
-    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap">
       <span class="muted">${esc(acc.email)}</span>
-      <button class="btn ghost sm" id="mOff" type="button">Afbryd forbindelse</button></div>
+      <span class="row" style="gap:6px"><button class="btn sm" id="mNew" type="button">${ic("mail", 15)} Ny mail</button>
+      ${acc.hub ? "" : `<button class="btn ghost sm" id="mOff" type="button">Afbryd forbindelse</button>`}</span></div>
     <form class="row" id="mSearch" style="gap:8px;margin-bottom:10px">
       <input id="mQ" placeholder="Søg i afsender eller emne" value="${esc(query)}" style="flex:1"/>
       <label class="switch"><input type="checkbox" id="mUnread" ${unreadOnly ? "checked" : ""}/> Kun ulæste</label>
       <button class="btn sub sm" type="submit">Søg</button></form>
     <div class="card" style="padding:4px 16px" id="mList"><div class="muted" style="padding:12px 0">Henter indbakken…</div></div>
     <div id="mRead"></div>`;
-  $("#mOff").onclick = async () => {
+  $("#mNew").onclick = () => openComposer({});
+  if ($("#mOff")) $("#mOff").onclick = async () => {
     if (!confirm("Afbryd forbindelsen til din mail? Adgangskoden slettes fra Jarvis.")) return;
     try { await mail.disconnect(); toast("Afbrudt"); setup(); } catch (e) { toast(e.message); }
   };
@@ -103,8 +112,10 @@ async function read(uid) {
     <h3>${esc(m.subject)}</h3>
     <div class="mail-text">${esc(m.message || m.text).replace(/\n/g, "<br>")}</div>
     ${m.attachments?.length ? `<div class="muted">Vedhæftet: ${esc(m.attachments.join(", "))}</div>` : ""}
-    <div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="mReply" type="button">Svar med Jarvis</button></div>
+    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" id="mReply" type="button">Svar med Jarvis</button>
+      <button class="btn sub" id="mAnswer" type="button">Svar selv</button></div>
   </article>`;
+  $("#mAnswer").onclick = () => openComposer({ to: [m.from], subject: /^\s*(re|sv|aw)\s*:/i.test(m.subject || "") ? m.subject : `Sv: ${m.subject || ""}`, replyUid: m.uid, title: "Svar" });
   $("#mReply").onclick = () => { prefillReply(m.message || m.text, { uid: m.uid, to: m.from, subject: m.subject, from: m.from_name || m.from }); nav("reply"); };
   el.scrollIntoView({ behavior: "smooth", block: "start" });
 }

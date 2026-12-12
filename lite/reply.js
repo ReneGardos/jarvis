@@ -2,7 +2,8 @@
 // Jarvis kan ikke læse andre apps' beskeder på iPhone (Apple tillader det ikke) – derfor deler du beskeden ind,
 // via Del-menuen, udklipsholderen eller ved at indsætte den. Svaret kopieres eller åbnes direkte i SMS/Mail.
 import { $, $$, esc, generate, save, searchMemories, state, toast } from "./core.js";
-import { mail as mailApi, devices as devApi } from "./account.js";
+import { devices as devApi } from "./account.js";
+import { openComposer } from "./email-ui.js";
 import { buildThreadPrompt, guessMe, myLines, parseThread, parseThreadAnswer, threadFromMac } from "./forbind.js";
 
 export const TONES = {
@@ -149,15 +150,12 @@ ${meta?.uid ? `<button class="btn sm" data-send="${i}" type="button">Send svar</
     used(t);
   }));
   $$("[data-share]", out).forEach((b) => (b.onclick = async () => { const t = text(b.dataset.share); try { await navigator.share({ text: t }); used(t); } catch {} }));
+  // Svaret åbnes i den fælles mail-skriver (afsender, CC/BCC, ret teksten) – Send kræver dér et ekstra "Ja, send".
   $$("[data-send]", out).forEach((b) => (b.onclick = async () => {
     const t = text(b.dataset.send);
-    if (!confirm(`Send dette svar til ${meta.to}?\n\n${t.slice(0, 400)}`)) return;
-    b.disabled = true; b.textContent = "Sender…";
-    try {
-      await mailApi.send({ to: [meta.to], text: t, reply_to_uid: meta.uid });
-      used(t); toast("Svaret er sendt");
-      b.textContent = "Sendt ✓";
-    } catch (e) { toast(e.message, 6000); b.disabled = false; b.textContent = "Send svar"; }
+    const r = await openComposer({ to: [meta.to], subject: meta.subject ? (/^\s*(re|sv|aw)\s*:/i.test(meta.subject) ? meta.subject : `Sv: ${meta.subject}`) : "",
+      text: t, replyUid: meta.uid, title: "Svar" });
+    if (r) { used(t); b.textContent = r.draft ? "Kladde ✓" : "Sendt ✓"; b.disabled = true; }
   }));
   $$("[data-open]", out).forEach((a) => (a.onclick = (e) => { e.preventDefault(); const t = text(a.dataset.open); used(t); location.href = channel === "mail" ? mailLink(t) : smsLink(t); }));
 }

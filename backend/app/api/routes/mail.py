@@ -13,6 +13,7 @@ from app.db.models import MailAccount
 from app.db.session import get_db
 from app.db.models import User
 from app.services import hub as H
+from app.services import email_service as E
 from app.services import mail as M
 from app.services.audit import audit
 
@@ -133,46 +134,101 @@ async def get_message(uid: str, db: AsyncSession = Depends(get_db), user: User =
 
 
 class SendIn(BaseModel):
-    to: list[str] = Field(min_length=1, max_length=20)
+    to: list[str] = Field(min_length=1, max_length=50)
+    cc: list[str] = Field(default_factory=list, max_length=50)
+    bcc: list[str] = Field(default_factory=list, max_length=50)
     subject: str = Field(default="", max_length=300)
     text: str = Field(min_length=1, max_length=50000)
     reply_to_uid: str = ""
+    from_account: str = Field(default="", max_length=120)
     confirm: bool = False
+    basis: str = Field(default="", max_length=60)       # "user" (standard ved confirm) eller "standing:jobs"
     attachments: list[dict] = Field(default_factory=list, max_length=5)
+
+
+def _req(body: SendIn) -> E.EmailRequest:
+    return E.EmailRequest(to=body.to, cc=body.cc, bcc=body.bcc, subject=body.subject, text=body.text, attachments=body.attachments,
+                          reply_to_uid=body.reply_to_uid, from_account=body.from_account)
+
+
+async def _deliver(db, user: User, body: SendIn, mode: str, basis: str) -> dict:
+    try:
+        return await E.deliver(db, user.id, _req(body), mode=mode, basis=basis, actor="user")
+    except E.EmailPermissionError as e:
+        raise HTTPException(403, str(e)) from None
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except PermissionError as e:
+        raise HTTPException(401, str(e)) from None
+    except (ValueError, E.EmailError, M.MailError) as e:
+        raise HTTPException(400, str(e)) from None
+    except Exception as e:  # noqa: BLE001 – tjenesten svarede ikke
+        raise HTTPException(502, str(getattr(e, "detail", "") or e)[:200]) from None
 
 
 @router.post("/send")
 async def send(body: SendIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    """Sender KUN når confirm=true (brugeren har trykket Send og bekræftet). Agenter går via godkendelser.
-    Uden hovedkonto: via en forbundet IMAP-konto – eller som kladde i Gmail (Googles Gmail-forbindelse kan ikke sende)."""
-    if not body.confirm:
+    """Alt sendes gennem den fælles mailtjeneste (email_service.deliver). Kræver confirm=true (brugeren trykkede Send og
+    bekræftede) eller en stående tilladelse, brugeren selv har slået til på serveren (basis="standing:jobs").
+    Agenter går via Godkendelser – de kan ikke bruge denne rute til at sende."""
+    basis = body.basis.strip()
+    if basis and basis not in {f"standing:{s}" for s in E.CLIENT_STANDING} | {"user"}:
+        raise HTTPException(403, "Den begrundelse kan ikke bruges herfra")
+    if not basis:
+        if not body.confirm:
+            raise HTTPException(400, "Afsendelse skal bekræftes")
+        basis = "user"
+    elif basis == "user" and not body.confirm:
         raise HTTPException(400, "Afsendelse skal bekræftes")
-    cfg = await M.account_cfg(db)
-    if not cfg or "|" in body.reply_to_uid:
-        src, raw = body.reply_to_uid.split("|", 1) if "|" in body.reply_to_uid else ("", "")
-        try:
-            r = await H.draft_or_send(db, user.id, to=body.to, subject=body.subject, text=body.text, reply_source=src, reply_uid=raw,
-                                      attachments=body.attachments)
-        except LookupError as e:
-            raise HTTPException(404, str(e)) from None
-        except (ValueError, M.MailError) as e:
-            raise HTTPException(400, str(e)) from None
-        except Exception as e:  # noqa: BLE001
-            raise HTTPException(502, str(getattr(e, "detail", "") or e)[:200]) from None
-        await audit(db, "user", "mail.draft" if r["draft"] else "mail.send", ", ".join(body.to)[:200], details={"subject": r["subject"][:200]})
-        return r
-    in_reply_to = refs = ""
-    subject = body.subject
+    return await _deliver(db, user, body, "send", basis)
+
+
+@router.post("/draft")
+async def draft(body: SendIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Gem som kladde hos udbyderen (Gmail, Outlook eller IMAP-kontoens kladdemappe). Kræver ingen godkendelse."""
+    return await _deliver(db, user, body, "draft", "")
+
+
+@router.get("/accounts")
+async def senders(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Afsenderkonti: id, adresse, slags, om den kan sende/lave kladder, standard."""
+    return await E.accounts(db, user.id)
+
+
+@router.get("/permissions")
+async def get_permissions(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    return {"actions": E.ACTIONS, "standing": {k: {"label": v, **(await E.granted(db, user.id)).get(k, {"enabled": False})}
+                                               for k, v in E.STANDING.items() if k in E.CLIENT_STANDING}}
+
+
+class StandingIn(BaseModel):
+    scope: str = Field(max_length=40)
+    enabled: bool
+    daily_max: int = Field(default=5, ge=1, le=E.JOBS_DAILY_MAX)
+
+
+@router.put("/permissions")
+async def put_permission(body: StandingIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Brugeren slår en stående tilladelse til/fra (fx jobsøgningens automatiske afsendelse). Logges."""
     try:
-        if body.reply_to_uid:
-            orig = await M.read(cfg, body.reply_to_uid)
-            in_reply_to, refs = orig["message_id"], orig["references"]
-            subject = subject or M.reply_subject(orig["subject"])
-        msg = M.build_message(sender=cfg["email"], display_name=cfg["display_name"], to=body.to, subject=subject,
-                              text=body.text, in_reply_to=in_reply_to, references=refs, attachments=body.attachments)
-        await M.send(cfg, msg)
-    except M.MailError as e:
-        raise HTTPException(400, str(e)) from None
-    await audit(db, "user", "mail.send", ", ".join(body.to)[:200],
-                details={"subject": subject, "attachments": [str(a.get("filename", ""))[:100] for a in body.attachments]})
-    return {"ok": True, "subject": subject, "draft": False, "url": ""}
+        perms = await E.set_standing(db, user.id, body.scope, body.enabled, body.daily_max)
+    except E.EmailPermissionError as e:
+        raise HTTPException(403, str(e)) from None
+    await audit(db, "user", "mail.permission", body.scope, decision="on" if body.enabled else "off", details={"daily_max": body.daily_max})
+    return perms[body.scope]
+
+
+class CheckIn(BaseModel):
+    to: list[str] = Field(default_factory=list, max_length=60)
+    cc: list[str] = Field(default_factory=list, max_length=60)
+    bcc: list[str] = Field(default_factory=list, max_length=60)
+
+
+@router.post("/check")
+async def check(body: CheckIn):
+    """Samme adressekontrol som ved afsendelse – uden at sende."""
+    try:
+        r = E.recipients(body.to, body.cc, body.bcc)
+        return {"ok": True, **r}
+    except E.EmailError as e:
+        return {"ok": False, "error": str(e)}

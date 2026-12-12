@@ -3,6 +3,7 @@ import { $$, esc, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { ic } from "./icons.js";
 import { accountChips, agendaDays, filterMail, mailWhen } from "./hub.js";
+import { openComposer } from "./email-ui.js";
 
 const ask = (text) => dispatchEvent(new CustomEvent("jarvis:ask", { detail: text }));
 let ui = { tab: "mail", source: "", unread: false, q: "" };
@@ -41,7 +42,7 @@ export async function renderHub(mount, { go }) {
           <span class="hub-from">${esc(m.from_name || m.from || "Ukendt")}</span><span class="hub-when">${esc(mailWhen(m.date))}</span>
           <span class="hub-subj">${esc(m.subject)}${m.count > 1 ? ` <small>(${m.count})</small>` : ""}</span>
           <span class="hub-acct">${esc(m.account)}${m.snippet ? ` · ${esc(m.snippet)}` : ""}</span></button></li>`).join("") || `<li class="muted hub-none">Ingen mails${ui.unread ? " ulæste" : ""}${ui.q ? " der matcher" : ""}.</li>`}</ul>
-      <div class="row hub-foot"><button class="btn sub sm" type="button" id="hubSum">${ic("spark", 15)} Hvad er vigtigt?</button><button class="btn ghost sm" type="button" id="hubReload">Opdatér</button><button class="btn ghost sm" type="button" data-go="forbindelser">Konti</button></div>`;
+      <div class="row hub-foot"><button class="btn sm" type="button" id="hubNew">${ic("mail", 15)} Ny mail</button><button class="btn sub sm" type="button" id="hubSum">${ic("spark", 15)} Hvad er vigtigt?</button><button class="btn ghost sm" type="button" id="hubReload">Opdatér</button><button class="btn ghost sm" type="button" data-go="forbindelser">Konti</button></div>`;
   };
   const calHTML = () => {
     const d = cache.agenda;
@@ -65,6 +66,7 @@ export async function renderHub(mount, { go }) {
     const q = mount.querySelector("#hubQ");
     if (q) q.onkeydown = (e) => { if (e.key === "Enter") { ui.q = q.value.trim(); cache.inbox = null; draw(); load(true); } };
     const rl = mount.querySelector("#hubReload"); if (rl) rl.onclick = () => { cache[ui.tab === "mail" ? "inbox" : "agenda"] = null; draw(); load(true); };
+    const nw = mount.querySelector("#hubNew"); if (nw) nw.onclick = () => openComposer({});
     const sum = mount.querySelector("#hubSum"); if (sum) sum.onclick = () => { go("chat"); ask("Gå mine mails igennem fra alle konti: hvad er vigtigt, hvad skal besvares, og er der regninger eller Digital Post?"); };
     const day = mount.querySelector("#hubDay"); if (day) day.onclick = () => { go("chat"); ask("Se på mine aftaler i dag og i morgen fra alle kalendere og mine opgaver. Hvordan skal jeg planlægge dagen?"); };
     $$("[data-open]", mount).forEach((b) => (b.onclick = () => openMail(...b.dataset.open.split("|"))));
@@ -81,9 +83,12 @@ export async function renderHub(mount, { go }) {
         <h3>${esc(m.subject || item?.subject || "(intet emne)")}</h3>
         <p class="muted">${esc(m.from_name || m.from || item?.from || "")}${m.from && m.from_name ? ` &lt;${esc(m.from)}&gt;` : ""} · ${esc(m.account || "")}${m.date ? " · " + esc(new Date(m.date).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })) : ""}</p>
         <div class="hub-text">${esc(String(m.message || m.text || "").slice(0, 20000))}</div>
-        <div class="row hub-foot"><button class="btn sm" type="button" id="hubReply">${ic("spark", 15)} Lav et svar</button>
+        <div class="row hub-foot"><button class="btn sm" type="button" id="hubAnswer">${ic("mail", 15)} Svar</button><button class="btn sub sm" type="button" id="hubReply">${ic("spark", 15)} Lav et svar</button>
           ${m.url || item?.url ? `<a class="btn ghost sm" href="${esc(m.url || item.url)}" target="_blank" rel="noopener">Åbn i Gmail</a>` : ""}</div></article>`;
       body.querySelector("#hubBack").onclick = () => draw();
+      const subj = m.subject || item?.subject || "";
+      body.querySelector("#hubAnswer").onclick = () => openComposer({ to: [m.from || item?.from].filter(Boolean), replyUid: `${source}|${uid}`, title: "Svar",
+        subject: /^\s*(re|sv|aw)\s*:/i.test(subj) ? subj : `Sv: ${subj}`, fromAccount: source });
       body.querySelector("#hubReply").onclick = () => { go("chat"); ask(`Lav et kort svar-udkast på denne mail (til ${m.account}). Send intet – jeg retter og sender selv.\n\nFra: ${m.from_name || ""} <${m.from || ""}>\nEmne: ${m.subject || ""}\n\n${String(m.message || m.text || "").slice(0, 4000)}`); };
     } catch (e) { toast(e.message || "Kunne ikke åbne mailen", 6000); draw(); }
   };

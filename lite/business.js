@@ -5,6 +5,8 @@ import { $, $$, esc, save, state, toast, uid } from "./core.js";
 import { attachAddressSuggest } from "./addr-suggest.js";
 if (typeof document !== "undefined") document.addEventListener("focusin", (e) => { if (e.target?.matches?.('input[data-f="adresse"]')) attachAddressSuggest(e.target); });
 import { ic } from "./icons.js";
+import { emailFieldsOk, openComposer } from "./email-ui.js";
+import { isValidEmail } from "./email-kit.js";
 import { invoicePdf } from "./pdf.js";
 import { agreementsView, moneyView, useBiz, weekView } from "./clean-ui.js";
 import { localSignals } from "./company.js";
@@ -187,7 +189,7 @@ function entity(body, key) {
   const hits = q ? list.filter((x) => Object.values(x).join(" ").toLowerCase().includes(q.toLowerCase())) : list;
   const custInfo = (c) => { const inv = cur.invoices.filter((i) => i.kunde === c.id); const tot = inv.filter((i) => i.status !== "kladde").reduce((s, i) => s + F.totals(i).ex, 0);
     const open = inv.filter((i) => i.status === "sendt").length; return inv.length ? `${inv.length} fakturaer · ${money(tot)}${open ? ` · ${open} ubetalt` : ""}` : ""; };
-  const form = (x = {}) => `<div class="bizform">${cfg.fields.map(([k, l, t], i) => `<input data-f="${k}" placeholder="${l}" aria-label="${l}" ${t === "number" ? 'type="number"' : ""} value="${esc(x[k] ?? "")}" ${i === 0 && !x.id ? "data-first" : ""}/>`).join("")}</div>`;
+  const form = (x = {}) => `<div class="bizform">${cfg.fields.map(([k, l, t], i) => `<input data-f="${k}" placeholder="${l}" aria-label="${l}" ${t === "number" ? 'type="number"' : ""}${k === "email" ? ` type="email" data-ek="contact" data-self="${esc(x.email || "")}" autocomplete="off"` : ""} value="${esc(x[k] ?? "")}" ${i === 0 && !x.id ? "data-first" : ""}/>`).join("")}</div>`;
   body.innerHTML = `<div class="card"><h3 style="margin-top:0">Ny ${cfg.one}</h3>${form()}
     <button class="btn" id="bizAdd" style="margin-top:8px" type="button">Tilføj</button></div>
     <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">${cfg.title} (${list.length})</h3>
@@ -195,14 +197,21 @@ function entity(body, key) {
     ${hits.length ? hits.map((x) => editing === x.id ? `<div class="item editing" data-row="${x.id}">${form(x)}<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" data-save="${x.id}" type="button">Gem</button><button class="btn ghost sm" data-cancel type="button">Annullér</button></div></div>`
       : `<div class="item linkrow"><button class="ent-open" data-edit="${x.id}" type="button"><div class="body"><b>${esc(x.navn || "(uden navn)")}</b><div class="sub">${cfg.fields.slice(1).map(([k]) => esc(x[k] || "")).filter(Boolean).join(" · ")}</div>
         ${key === "customers" && custInfo(x) ? `<div class="sub acc">${esc(custInfo(x))}</div>` : ""}</div></button>
+        ${isValidEmail(x.email) ? `<button class="x" data-mail-to="${esc(x.email)}" data-mail-name="${esc(x.kontakt || x.navn || "")}" title="Skriv mail til ${esc(x.email)}" aria-label="Skriv mail til ${esc(x.navn || x.email)}">${ic("mail", 16)}</button>` : ""}
+        ${key === "customers" && isValidEmail(x.email) ? `<button class="x" data-mail-hist="${esc(x.email)}" title="Mails med ${esc(x.navn || x.email)}" aria-label="Se mails med ${esc(x.navn || x.email)}">${ic("search", 16)}</button>` : ""}
         ${key === "customers" ? `<button class="x" data-inv-for="${x.id}" title="Ny faktura til kunden" aria-label="Ny faktura">＋</button>` : ""}<button class="x" data-del="${x.id}" aria-label="Slet">✕</button></div>`).join("") : `<div class="empty">${q ? "Ingen match." : "Ingen endnu."}</div>`}</div>`;
   const read = (scopeEl) => { const o = {}; cfg.fields.forEach(([k, , t]) => { const v = scopeEl.querySelector(`[data-f="${k}"]`).value.trim(); o[k] = t === "number" ? (+v || 0) : v; }); return o; };
-  $("#bizAdd").onclick = () => { const o = { id: uid(), ...read(body.querySelector(".card")) }; if (!o.navn) return toast("Udfyld navn"); list.unshift(o); persist(); re(); toast(`${o.navn} er tilføjet`); };
+  $("#bizAdd").onclick = () => { const o = { id: uid(), ...read(body.querySelector(".card")) }; if (!o.navn) return toast("Udfyld navn");
+    if (o.email && !emailFieldsOk(body.querySelector(".card"))) return; list.unshift(o); persist(); re(); toast(`${o.navn} er tilføjet`); };
   $("#entQ")?.addEventListener("input", (e) => { q = e.target.value; const pos = e.target.selectionStart; entity(body, key); const i = $("#entQ"); i?.focus(); i?.setSelectionRange(pos, pos); });
   $$("[data-edit]", body).forEach((b) => b.onclick = () => { editing = b.dataset.edit; entity(body, key); body.querySelector(".item.editing input")?.focus(); });
   $$("[data-cancel]", body).forEach((b) => b.onclick = () => { editing = null; entity(body, key); });
-  $$("[data-save]", body).forEach((b) => b.onclick = () => { const x = list.find((y) => y.id === b.dataset.save); const o = read(b.closest(".item")); if (!o.navn) return toast("Udfyld navn"); Object.assign(x, o, { updatedAt: Date.now() }); editing = null; persist(); re(); toast("Gemt"); });
+  $$("[data-save]", body).forEach((b) => b.onclick = () => { const x = list.find((y) => y.id === b.dataset.save); const o = read(b.closest(".item")); if (!o.navn) return toast("Udfyld navn");
+    if (o.email && !emailFieldsOk(b.closest(".item"))) return; Object.assign(x, o, { updatedAt: Date.now() }); editing = null; persist(); re(); toast("Gemt"); });
   $$("[data-inv-for]", body).forEach((b) => b.onclick = () => { draft.kunde = b.dataset.invFor; sub = "invoices"; re(); });
+  // Fælles mail: skriv til kontakten, eller se mailene med kunden i den samlede indbakke
+  $$("[data-mail-to]", body).forEach((b) => b.onclick = () => openComposer({ to: [b.dataset.mailName ? `${b.dataset.mailName} <${b.dataset.mailTo}>` : b.dataset.mailTo] }));
+  $$("[data-mail-hist]", body).forEach((b) => b.onclick = () => { dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Find mine mails med ${b.dataset.mailHist} i alle mailkonti og giv mig et kort overblik over samtalen: hvad er aftalt, og hvad mangler svar?` })); });
   $$("[data-del]", body).forEach((b) => b.onclick = () => { const i = list.findIndex((x) => x.id === b.dataset.del); if (i < 0 || !confirm(`Slet ${list[i].navn || cfg.one}?`)) return; list.splice(i, 1); persist(); re(); });
 }
 
@@ -330,7 +339,7 @@ function firmForm(f = {}, isNew = false) {
       <input data-f="cvr" placeholder="CVR" value="${esc(f.cvr || "")}" aria-label="CVR"/>
       <input data-f="adresse" placeholder="Adresse" value="${esc(f.adresse || "")}" aria-label="Adresse"/>
       <input data-f="tlf" placeholder="Telefon" value="${esc(f.tlf || "")}" aria-label="Telefon"/>
-      <input data-f="email" placeholder="E-mail" value="${esc(f.email || "")}" aria-label="E-mail"/>
+      <input data-f="email" type="email" data-ek="contact" data-self="${esc(f.email || "")}" autocomplete="off" placeholder="E-mail" value="${esc(f.email || "")}" aria-label="E-mail"/>
       <input data-f="bank" placeholder="Bank: reg. og konto" value="${esc(f.bank || "")}" aria-label="Bank"/>
       <input data-f="frist" type="number" min="1" max="90" placeholder="Betalingsfrist (dage)" value="${esc(String(f.frist || 8))}" aria-label="Betalingsfrist i dage"/>
     </div>
@@ -357,6 +366,7 @@ function settingsView(body) {
     ${f.id !== F.MAIN ? `<div class="card"><h3 style="margin-top:0">Slet firma</h3><p class="muted" style="font-size:12.5px">Sletter firmaet og alle dets kunder, opgaver, tilbud, fakturaer og udgifter. Kan ikke fortrydes.</p><button class="btn ghost" id="fsDel" type="button">Slet ${esc(f.navn)}</button></div>` : ""}`;
   wirePickers(body);
   $("#fsSave").onclick = () => {
+    if (!emailFieldsOk(body)) return;
     try {
       const o = readFirmForm(body, f); F.updateFirm(biz(), f.id, o);
       if (f.id === F.MAIN) { state.settings.company = { ...(state.settings.company || {}), navn: o.navn, adresse: o.adresse, cvr: o.cvr, tlf: o.tlf, email: o.email, bank: o.bank, frist: +o.frist || 8 }; save("settings"); }
@@ -379,6 +389,7 @@ function newFirmView(body) {
     const ico = F.iconFor(e.target.value); $$("[data-icon]", body).forEach((y) => y.classList.toggle("on", y.dataset.icon === ico)); });
   $("#nfCancel").onclick = () => { sub = "dash"; re(); };
   $("#nfSave").onclick = () => {
+    if (!emailFieldsOk(body)) return;
     try { const c = F.addFirm(biz(), readFirmForm(body, {})); save("business"); state.settings.activeFirm = c.id; save("settings"); sub = "dash"; re(); toast(`${c.navn} er oprettet`); }
     catch (e) { toast(e.message); }
   };

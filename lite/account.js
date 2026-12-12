@@ -189,7 +189,13 @@ export const mail = {
   disconnect: () => api("/api/mail/account", { method: "DELETE" }),
   inbox: (q = "", unread = false) => api(`/api/mail/inbox?limit=25${unread ? "&unread=true" : ""}${q ? "&q=" + encodeURIComponent(q) : ""}`),
   message: (uid) => api(`/api/mail/message/${encodeURIComponent(uid)}`),
+  // Alt går gennem serverens fælles mailtjeneste. send = brugeren har bekræftet (eller en stående tilladelse via basis).
   send: (body) => api("/api/mail/send", { method: "POST", body: { ...body, confirm: true } }),
+  draft: (body) => api("/api/mail/draft", { method: "POST", body }),
+  accounts: () => api("/api/mail/accounts"),
+  permissions: () => api("/api/mail/permissions"),
+  setPermission: (scope, enabled, daily_max = 5) => api("/api/mail/permissions", { method: "PUT", body: { scope, enabled, daily_max } }),
+  check: (body) => api("/api/mail/check", { method: "POST", body }),
 };
 export const scout = (topics = "") => api("/api/scout" + (topics ? `?topics=${encodeURIComponent(topics)}` : ""));
 

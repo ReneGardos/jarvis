@@ -1,6 +1,7 @@
 """HTTP-test af den personlige hub mod Postgres (CI): samlet indbakke og kalender fra flere konti, en konto der fejler, ekstra IMAP-konto."""
+import base64
+
 from app.services import connect as C
-from app.services import hub as H
 from test_tenant_api import client, run, users  # noqa: F401
 
 
@@ -73,7 +74,7 @@ def test_hub_inbox_agenda_and_extra_imap(users, monkeypatch):  # noqa: F811
 
 
 def test_mail_api_uses_gmail_connection_when_no_main_account(users, monkeypatch):  # noqa: F811
-    """Kun Google forbundet (ingen hovedkonto): /api/mail/inbox, /message og /send virker – svar bliver en kladde i Gmail."""
+    """Kun Google forbundet (ingen hovedkonto): /api/mail/inbox, /message, /send og /draft virker gennem den fælles mailtjeneste."""
     _, a, b = users
     calls = []
 
@@ -91,6 +92,14 @@ def test_mail_api_uses_gmail_connection_when_no_main_account(users, monkeypatch)
             return {"structuredContent": {"id": "d1", "viewUrl": "https://mail.google.com/mail/#drafts/d1"}}
         raise ValueError("ukendt")
     monkeypatch.setattr(C, "mcp", fake_mcp)
+    from app.services import email_service as E
+    posts, deny = [], {"on": False}
+
+    async def fake_post(url, token, body):
+        assert token == "AT"
+        posts.append((url, body))
+        return (403, {}) if deny["on"] else (200, {"id": "s1", "message": {"id": "s1"}})
+    monkeypatch.setattr(E, "http_post", fake_post)
 
     async def scenario():
         async with client() as c:
@@ -106,10 +115,28 @@ def test_mail_api_uses_gmail_connection_when_no_main_account(users, monkeypatch)
             assert lst[0]["uid"] == "gmail-1|t9" and lst[0]["subject"] == "Faktura 12" and lst[0]["snippet"] == "Betal senest" and lst[0]["unread"] and lst[0]["from"] == "x@orsted.dk"
             m = (await c.get("/api/mail/message/gmail-1|t9", headers=a)).json()
             assert m["text"] == "Betal 499 kr." and m["uid"] == "gmail-1|t9" and m["to"] == [] and m["attachments"] == []
+            # afsendelse går gennem den fælles mailtjeneste: Gmails eget API med brugerens login, i samme tråd
+            r = await c.post("/api/mail/send", json={"to": ["x@orsted.dk"], "cc": ["bogholder@firma.dk"], "text": "Tak, betalt.",
+                                                     "reply_to_uid": "gmail-1|t9", "confirm": True}, headers=a)
+            assert r.status_code == 200 and r.json()["status"] == "sent" and r.json()["draft"] is False and r.json()["provider"] == "gmail", r.text
+            url, body = posts[-1]
+            assert url.endswith("/messages/send") and body["threadId"] == "t9"
+            raw = base64.urlsafe_b64decode(body["raw"] + "==").decode()
+            assert "To: x@orsted.dk" in raw and "Cc: bogholder@firma.dk" in raw and "Subject: Sv: Faktura 12" in raw
+            # kladde: Gmails kladder
+            r = await c.post("/api/mail/draft", json={"to": ["x@orsted.dk"], "text": "Udkast"}, headers=a)
+            assert r.status_code == 200 and r.json()["status"] == "draft" and posts[-1][0].endswith("/drafts"), r.text
+            # ældre Google-login uden ret til at sende → ærlig kladde via Googles Gmail-forbindelse
+            deny["on"] = True
             r = await c.post("/api/mail/send", json={"to": ["x@orsted.dk"], "text": "Tak, betalt.", "reply_to_uid": "gmail-1|t9", "confirm": True}, headers=a)
-            assert r.status_code == 200 and r.json()["draft"] is True and r.json()["url"].endswith("/d1"), r.text
+            assert r.status_code == 200 and r.json()["draft"] is True and r.json()["url"].endswith("/d1") and "kladde" in r.json()["note"], r.text
             d = next(args for n, args in calls if n == "create_draft")
             assert d["replyToMessageId"] == "m9" and d["subject"] == "Sv: Faktura 12" and d["to"] == ["x@orsted.dk"]
+            # uden bekræftelse sendes intet
+            assert (await c.post("/api/mail/send", json={"to": ["x@orsted.dk"], "text": "x"}, headers=a)).status_code == 400
+            accts = (await c.get("/api/mail/accounts", headers=a)).json()
+            assert accts == [{"id": "gmail-1", "address": "rene@gmail.com", "kind": "gmail", "label": "rene@gmail.com (Gmail)",
+                              "can_send": True, "can_draft": True, "default": True}], accts
             # anden bruger ser ikke Renés Gmail
             assert (await c.get("/api/mail/inbox", headers=b)).status_code in (403, 404)
     run(scenario())

@@ -1,6 +1,7 @@
 // Chatten som kontrolpanel: AI'en foreslår handlinger som JSON-blokke, og her bliver de til kort i chatten.
 // Læsning (fx "tjek min mail", "hvad har jeg åbent på Mac'en") udføres automatisk; alt der ændrer eller sender
 // noget, kræver et tryk på "Udfør" (og afsendelse af mail kræver også bekræftelse).
+import { checkRecipients, deliveryText, emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
 import { esc, save, save as saveState, state, uid } from "./core.js";
 import { md } from "./md.js";
 import { cronFrom } from "./cron.js";
@@ -17,7 +18,7 @@ export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", teg
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
 /** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
 export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "phone_call", "mac_do", "company_hire", "agent_task",
-  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_read", "mac", "devices_find", "device_do"]);
+  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_draft", "mail_read", "mac", "devices_find", "device_do"]);
 const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
@@ -37,6 +38,7 @@ export const ACTIONS = {
   mode_set: { label: "Skift model", auto: false, server: true },
   mail_check: { label: "Tjek mail", auto: true, server: true },
   mail_send: { label: "Send mail", auto: false, server: true },
+  mail_draft: { label: "Gem mailkladde", auto: true, server: true },   // kladder må altid laves – intet sendes
   mac: { label: "Mac", auto: false, server: true },
   seo_audit: { label: "SEO-tjek", auto: true, server: true },
   customer_create: { label: "Kunde", auto: false },
@@ -116,7 +118,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
-{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","subject":"…","text":"…","reply_to_uid":"…"} ·
+{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","cc":"(valgfri)","bcc":"(valgfri)","subject":"…","text":"…","reply_to_uid":"…"} (brugeren ser mailen og trykker selv send) · {"tool":"mail_draft","to":"…","cc":"…","subject":"…","text":"…"} (gem som kladde i mailkontoen – sendes ikke) ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
@@ -158,7 +160,7 @@ const GROUP_OF_LINE = [
   ...MORE_GROUPS,
   [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
-  [/mail_check|mail_send/, "mail"], [/seo_audit/, "web"],
+  [/mail_check|mail_send|mail_draft/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|område|kort\b|cases?\b|til salg|postnummer|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
@@ -264,7 +266,7 @@ export function describe(a) {
     case "job_start": return a.goal || "";
     case "mode_set": return { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel" }[a.mode] || a.mode;
     case "mail_check": return a.query ? `søg “${a.query}”` : a.unread ? "ulæste" : "seneste";
-    case "mail_send": return `til ${a.to}${a.subject ? ` – ${a.subject}` : ""}`;
+    case "mail_send": case "mail_draft": return `til ${a.to}${a.cc ? ` (cc ${a.cc})` : ""}${a.subject ? ` – ${a.subject}` : ""}`;
     case "seo_audit": return a.url || "";
     case "customer_create": case "employee_create": return a.navn || "";
     case "job_create": return `${a.beskrivelse || "Opgave"}${a.kunde ? " for " + a.kunde : ""}${a.dato ? ", " + a.dato : ""}${a.timer ? `, ${a.timer} t` : ""}`;
@@ -411,12 +413,27 @@ export async function runControl(a, deps) {
       return { ok: true, text: list.length ? `${list.length} mails` : "Ingen mails", mails: list.slice(0, 8) };
     }
     case "mail_send": {
-      const to = String(a.to || "").split(",").map((x) => x.trim()).filter(Boolean);
-      if (!to.length || !a.text) return { ok: false, text: "Mangler modtager eller tekst" };
-      if (!deps.confirm(`Send mail til ${to.join(", ")}?\n\n${String(a.text).slice(0, 400)}`)) return { ok: false, text: "Ikke sendt" };
-      const sent = await api.mail.send({ to, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" });
+      // Samme adressekontrol som serveren. Med mail-skriveren (appen) ser brugeren hele mailen og trykker selv "Ja, send".
+      const rc = checkRecipients({ to: a.to, cc: a.cc, bcc: a.bcc });
+      if (!a.text) return { ok: false, text: "Mangler tekst" };
+      if (!rc.ok) return { ok: false, text: rc.errors[0] };
+      const mailBody = { to: rc.to, cc: rc.cc, bcc: rc.bcc, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" };
+      if (deps.compose) {
+        const res = await deps.compose({ ...mailBody, replyUid: mailBody.reply_to_uid });
+        return res ? { ok: true, text: deliveryText(res, rc.to) } : { ok: false, text: "Ikke sendt" };
+      }
+      const cc = rc.cc.length ? `\nCC: ${rc.cc.join(", ")}` : "", bcc = rc.bcc.length ? `\nBCC: ${rc.bcc.join(", ")}` : "";
+      if (!deps.confirm(`Send mail til ${rc.to.join(", ")}?${cc}${bcc}\n\n${String(a.text).slice(0, 400)}`)) return { ok: false, text: "Ikke sendt" };
+      const sent = await api.mail.send(mailBody);
       if (sent?.draft) return { ok: true, text: `Mailen ligger som kladde i Gmail – åbn den og tryk Send${sent.url ? `: ${sent.url}` : ""}` };
       return { ok: true, text: "Mailen er sendt" };
+    }
+    case "mail_draft": {
+      const rc = checkRecipients({ to: a.to, cc: a.cc, bcc: a.bcc });
+      if (!a.text) return { ok: false, text: "Mangler tekst" };
+      if (!rc.ok) return { ok: false, text: rc.errors[0] };
+      const d = await api.mail.draft({ to: rc.to, cc: rc.cc, bcc: rc.bcc, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" });
+      return { ok: true, text: `Kladden er gemt${d?.account ? ` i ${d.account}` : ""} – den er ikke sendt${d?.url ? `: ${d.url}` : ""}` };
     }
     case "customer_create": case "employee_create": case "job_create": case "job_status": case "invoice_create":
     case "invoice_from_jobs": case "invoice_status": case "firma_overview": {
@@ -561,6 +578,7 @@ export async function runControl(a, deps) {
     }
     case "company_set": {
       const keep = Object.fromEntries(["navn", "adresse", "cvr", "tlf", "email", "bank", "frist"].filter((k) => a[k] != null && a[k] !== "").map((k) => [k, k === "frist" ? (+a[k] || 8) : String(a[k]).slice(0, 200)]));
+      if (keep.email) { keep.email = normalizeEmail(keep.email); if (!isValidEmail(keep.email)) return { ok: false, text: `${keep.email} er ikke en gyldig mailadresse: ${emailProblem(keep.email)}` }; }
       const F = await import("./firms.js");
       const all = F.ensureFirms(state.business ||= {}, state.settings), fm = F.activeFirm(all, state.settings);
       F.updateFirm(all, fm.id, keep); save("business");
@@ -573,8 +591,9 @@ export async function runControl(a, deps) {
       const b = biz.ensure(F.scope(all, fm.id)), inv = b.invoices.find((i) => String(i.nr) === String(a.nr));
       if (!inv) return { ok: false, text: `Faktura ${a.nr} findes ikke` };
       const c = b.customers.find((x) => x.id === inv.kunde) || {};
-      const to = String(a.to || c.email || "").trim();
-      if (!to.includes("@")) return { ok: false, text: `Jeg mangler ${c.navn || "kundens"} e-mail – sig den, så gemmer jeg den på kunden` };
+      const to = normalizeEmail(String(a.to || c.email || ""));
+      if (!to) return { ok: false, text: `Jeg mangler ${c.navn || "kundens"} e-mail – sig den, så gemmer jeg den på kunden` };
+      if (!isValidEmail(to)) return { ok: false, text: `${to} er ikke en gyldig mailadresse: ${emailProblem(to)}` };
       const co = F.firmInfo(all, fm.id, state.settings), t = biz.invoiceTotals(inv);
       const pdf = invoicePdf(inv, c, co);
       const text = String(a.text || `Hej${c.kontakt ? " " + c.kontakt.split(" ")[0] : ""}\n\nHermed faktura nr. ${inv.nr} på ${Math.round(t.total).toLocaleString("da-DK")} kr. inkl. moms.\n\nMed venlig hilsen\n${co.navn || "Success Cleaning ApS"}`);

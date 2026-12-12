@@ -4,6 +4,7 @@
 // Kan også skrive alle andre slags ansøgninger (fond, uddannelse, praktik, bolig, kommune …).
 // Denne fil er ren logik: indstillinger, søgeord, prompter, validering af AI'ens svar og afgørelsen om at sende.
 // Ingen netværk og ingen DOM.
+import { isValidEmail } from "./email-kit.js";
 
 const str = (v, max = 400) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const text = (v, max = 8000) => String(v ?? "").replace(/\r/g, "").trim().slice(0, max);
@@ -129,7 +130,7 @@ export function candidates(sources = [], { s, log = [], kind = "job" } = {}) {
 export function findEmails(t) {
   const s = String(t || "").replace(/\s*(\[at\]|\(at\)|\{at\}| snabel-a )\s*/gi, "@").replace(/\s*(\[dot\]|\(dot\)|\[punktum\])\s*/gi, ".");
   const found = s.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi) || [];
-  return uniq(found.map((e) => e.toLowerCase().replace(/\.+$/, ""))).filter((e) =>
+  return uniq(found.map((e) => e.toLowerCase().replace(/\.+$/, ""))).filter((e) => isValidEmail(e) &&
     !/^(no-?reply|noreply|donotreply|do-not-reply|mailer-daemon|postmaster)@/.test(e) && !/\.(png|jpe?g|gif|svg|webp)$/.test(e) && !/@(example|eksempel|domain|sentry)\./.test(e)).slice(0, 8);
 }
 
