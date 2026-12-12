@@ -2,14 +2,13 @@
 
 *12. december 2026. Den fulde liste står i `.github/workflows/tests.yml`; her er overblikket og hvordan man kører dem.*
 
-## Fire lag
+## Tre lag
 
 | Lag | Hvor | Kør lokalt | Antal |
 |---|---|---|---|
 | Rene funktioner (JS) | `lite/tests/*.test.js`, `api/test/` | `cd lite && npm test` | ca. 745 |
 | Browsertests (Playwright) | `lite/tests/*_ui.py` | `python lite/tests/<navn>_ui.py` | 30+ skærme og forløb |
 | Server (pytest) | `backend/tests/` | `pytest` med `TEST_DATABASE_URL` sat til en Postgres | multi-bruger mod rigtig Postgres |
-| Frontend (Next.js) | `frontend/` | `npm run build` | typetjek + build |
 
 ## Regler
 

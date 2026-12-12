@@ -26,11 +26,11 @@ git clone <dit-repo> jarvis && cd jarvis
 Scriptet:
 1. genererer stærke hemmeligheder i `.env` (rettigheder 600),
 2. spørger efter din e-mail og adgangskode,
-3. starter Postgres, Qdrant, Ollama, SearXNG, backend og frontend,
+3. starter Postgres, Qdrant, Ollama, SearXNG, backend og appen,
 4. henter de lokale modeller og de danske/engelske stemmer,
 5. fjerner adgangskoden fra `.env` igen.
 
-Åbn derefter **http://localhost:3000** og log ind.
+Åbn derefter **http://localhost:3000** (samme app som på telefonen), vælg under **Konto** serverens adresse (`http://localhost:8000` eller din HTTPS-adresse), og log ind.
 
 ### NVIDIA-GPU
 Installer *NVIDIA Container Toolkit* og fjern kommentarerne under `ollama.deploy` i `docker-compose.yml`.
@@ -86,13 +86,13 @@ Stemmefunktionen kræver HTTPS på mobil (browsere giver kun mikrofonadgang på 
 
 **Anbefalet: Tailscale** (gratis, ingen åbne porte)
 1. Installer Tailscale på serveren og telefonen.
-2. Udgiv frontend og API på samme HTTPS-adresse:
+2. Udgiv appen og API på samme HTTPS-adresse:
    ```bash
    sudo tailscale serve --bg http://localhost:3000
    sudo tailscale serve --bg --set-path /api http://localhost:8000/api
    ```
 3. Sæt `FRONTEND_ORIGIN=https://<maskinnavn>.<tailnet>.ts.net` og `PUBLIC_API_URL=` (tom = samme adresse) i `.env`,
-   og byg igen: `docker compose up -d --build`.
+   og genstart: `docker compose up -d`.
 
 **Alternativ: eget domæne med Caddy**
 Sæt `JARVIS_DOMAIN=jarvis.ditdomæne.dk`, peg DNS på din IP, åbn port 80/443, sæt `PUBLIC_API_URL=https://jarvis.ditdomæne.dk`,

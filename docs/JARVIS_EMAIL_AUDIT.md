@@ -9,7 +9,7 @@ sendt med; den eksisterende side **Mail** er derfor brugt som Mail Manager og by
 
 | Krav | Status |
 |---|---|
-| A. Fuld gennemgang | 75 filer nævner mail. Alle er gennemgået (tabellen nedenfor). Gennemgangen er gentaget automatisk i to tests. |
+| A. Fuld gennemgang | 72 filer nævner mail (75 før det gamle dashboard blev fjernet). Alle er gennemgået (tabellen nedenfor). Gennemgangen er gentaget automatisk i to tests. |
 | B. Fælles komponenter | `lite/email-kit.js` (regler, rene funktioner) + `lite/email-ui.js` (felter, modtager-chips, mail-skriver). Login-felter får kun kontrol – ingen skriver, ingen forslag. |
 | C. AI-integration | Agenter bruger den fælles tjeneste (alle konti, kladde + send). Kunder/medarbejdere/lejere/leads/jobsøgning/senest brugte er kontaktforslag. Opgaver med mailadresse → ✉. Kunde → ✉ og "mails med kunden". Kunders mail bruges af mail-skriveren. |
 | D. Fælles mailtjeneste | `backend/app/services/email_service.py`: Gmail (API, tråd, fallback til kladde), Outlook/Microsoft 365 (Graph), IMAP/SMTP (hovedkonto + ekstra konti), flere konti, valg af afsender, kladder, bilag, fejl, leveringsstatus (`sent`/`draft`, message-id, link). |
@@ -38,8 +38,7 @@ kan ikke sende. Videresend og slet findes ikke som funktioner i Jarvis i dag; re
   nulstilling af adgangskode og notifikationer til ejeren. Den sender ikke fra brugerens konti og er ikke en handling,
   brugeren eller en agent vælger, så den går ikke gennem godkendelse. Den bruger nu den fælles mailbygger (header-kontrol),
   og dens to dobbelte SMTP-funktioner er slået sammen.
-- **`frontend/` (Next.js)** – det gamle dashboard er aldrig udgivet ("skrevet, aldrig kørt"). Login-feltet er allerede
-  `type="email"`; ikke ændret.
+- **`frontend/` (Next.js)** – det gamle dashboard er fjernet fra repoet (PR #187). Ingen mailfelter tilbage dér.
 - **`lite/web-core.js`** – kontaktformularen *i de hjemmesider, Jarvis bygger til dig*. Den hører til den udgivne side, ikke
   til Jarvis, og må ikke afhænge af Jarvis' moduler. Allerede `type="email"` + `required`.
 - **Composio-konti** – kan kun læses (`can_send: false`); Composio er valgfrit og fjernet fra standardopsætningen.
@@ -99,7 +98,7 @@ Status: ✅ opgraderet og testet · ➖ gennemgået, kun visning/tekst, intet at
 
 | Modul | Fil | Status |
 |---|---|---|
-| Gammelt dashboard | `frontend/app/login/page.tsx`, `(app)/layout.tsx`, `(app)/automations/page.tsx` | ⚪ ikke udgivet |
+| Gammelt dashboard | `frontend/` | fjernet i PR #187 |
 | Mac-app | `mac/jarvis_mac/net.py` | ➖ ingen mailfunktion |
 
 ## Hvad er prøvet, og hvad ikke

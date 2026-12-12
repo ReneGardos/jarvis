@@ -6,7 +6,7 @@
 |---|---|---|
 | **App** (`lite/`) | PWA på GitHub Pages: https://renegardos.github.io/jarvis/ | Live. Chat, Jarvis Manager, CAD, beregnere, virksomhed, brugere, stemme |
 | **AI-server** (`api/`) | Vercel-projektet `jarvis-ai` (Groq). Nøglen ligger som miljøvariablen `GROQ_KEY` | Live, hærdet |
-| **Fuld server** (`backend/` + `frontend/`) | Docker Compose på egen Mac/server | Klar, men ikke i drift endnu |
+| **Fuld server** (`backend/` + appen `lite/`) | Docker Compose på egen Mac/server | Klar, men ikke i drift endnu |
 
 **Test alt:** `npm test` (API + app) og `cd backend && python -m pytest -q`. CI kører det samme ved hvert push.
 
@@ -49,7 +49,6 @@ Din egen AI-assistent, som du ejer og kontrollerer. Den kører lokalt med open s
 ```
 jarvis/
 ├── backend/        FastAPI · SQLAlchemy · Alembic · tests/
-├── frontend/       Next.js 15 · React 19 · Tailwind
 ├── infra/          Caddyfile · SearXNG-konfiguration
 ├── scripts/        install · gen_secrets · pull_models · download_voices · backup · restore
 ├── docs/

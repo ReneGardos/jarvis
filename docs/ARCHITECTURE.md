@@ -4,7 +4,7 @@
 
 ```
                    ┌──────────── Klienter ────────────┐
-                   │ lite/ (PWA, GitHub Pages)  frontend/ (Next.js) │
+                   │ lite/ (PWA, GitHub Pages; selvhostet via Caddy) │
                    └───────┬───────────────────────┬────────────────┘
           chat/tale (Groq) │                       │ konti, data, opgaver
 ┌──────────────────────────▼──┐   ┌────────────────▼──────────────────────────┐
