@@ -1,5 +1,11 @@
 # Changelog
 
+## Oprydning og automatisk udgivelse af chatten – 12. december 2026
+
+- **Det gamle Next.js-dashboard (`frontend/`) er fjernet** (Renés ja). Det blev ikke brugt – appen er `lite/`. Selvhostet drift (Docker) serverer nu den samme app som telefonen.
+- **Chat-gatewayen udgives automatisk** (Renés ja), når der flettes til main og gatewayens tests er grønne – så snart GitHub-hemmeligheden `VERCEL_TOKEN` er lagt ind. Den betalte billedfunktion (`image.js`) udgives aldrig automatisk.
+- Gamle chatbeskeder på serveren slettes ikke automatisk (Renés valg).
+
 ## Kontrolcenter ◈ – hele Jarvis på én skærm
 
 - **Ny side "Kontrolcenter":** Den åbnes med ◈ på forsiden, fra menuen eller ved at skrive "kontrolcenter". Siden er holografisk, med mørk navy, cyan glaspaneler og hjørnemarkeringer, og den samler:

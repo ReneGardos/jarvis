@@ -1,0 +1,31 @@
+name: Udgiv chat-gatewayen (jarvis-ai)
+
+# Udgiver api/ til Vercel-projektet jarvis-ai, når der flettes til main – først efter gatewayens tests er grønne.
+# Kræver GitHub-hemmeligheden VERCEL_TOKEN (René lægger den ind). Uden den springes udgivelsen over uden fejl.
+# image.js (betalt billedtjeneste) udgives aldrig automatisk – se scripts/deploy-gateway.mjs.
+on:
+  push:
+    branches: [main]
+    paths: ["api/**", "scripts/deploy-gateway.mjs", ".github/workflows/deploy-gateway.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-gateway
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Gatewayens tests (sikkerhed, skift mellem udbydere, filvalg)
+        run: node --test tests/api.test.mjs tests/gateway.test.mjs tests/deploygateway.test.mjs
+      - name: Udgiv til Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node scripts/deploy-gateway.mjs

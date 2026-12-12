@@ -17,9 +17,9 @@ dest = pathlib.Path("/tmp/restore"); dest.mkdir(exist_ok=True)
 decrypt_backup(s.backup_dir / sys.argv[1], s.master_key, dest)
 print("Dekrypteret til", dest)
 PY
-docker compose stop frontend
+docker compose stop app
 docker compose exec -T backend sh -c 'PGPASSWORD="$(echo $DATABASE_URL | sed -E "s#.*://[^:]+:([^@]+)@.*#\1#")" \
   pg_restore --clean --if-exists --no-owner -h postgres -U jarvis -d jarvis /tmp/restore/database.dump'
 docker compose exec -T backend sh -c 'rm -rf /data/uploads/* && cp -a /tmp/restore/uploads/. /data/uploads/ 2>/dev/null || true; rm -rf /tmp/restore'
-docker compose restart backend frontend
+docker compose restart backend app
 echo "Gendannet. Hvis søgning mangler resultater: Systemindstillinger → Genindeksér (eller POST /api/maintenance/reindex)."
