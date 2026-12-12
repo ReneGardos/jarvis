@@ -21,6 +21,19 @@ Det er en del af [Universal Device Manager](UNIVERSAL_DEVICE_MANAGER.md). Hver f
 
 Jarvis henter selv listen igen hver time (du kan vælge interval under broen), så nye apparater dukker op, og apparater uden forbindelse markeres offline. **Hent enheder igen** gør det med det samme. **Afbryd forbindelsen** sletter nøglen.
 
+## Jarvis gør det selv
+
+Har du Jarvis til Mac kørende, står der **Lad Jarvis gøre det** ved hver udbyder. Autopiloten arbejder i din egen browser:
+
+| Udbyder | Hvad Jarvis gør |
+|---|---|
+| LG ThinQ | Åbner connect-pat.lgthinq.com, laver en personlig nøgle med adgang til apparaterne og melder den tilbage. Serveren tjekker nøglen og forbinder. |
+| SmartThings | Laver en personlig nøgle (24 t) på account.smartthings.com/tokens, eller trykker Godkend på Samsungs login-side, når ejeren har slået OAuth til. |
+| Home Connect | Ejer: registrerer appen (Device Flow) og melder CLIENT_ID tilbage. Derefter åbner Jarvis godkendelsessiden og trykker Godkend. Serveren henter adgangen selv. |
+| Sonos | Ejer: registrerer integrationen med Jarvis' callback-adresse og melder nøgle og hemmelighed. Derefter godkendes kontoen. |
+
+Grænser: Jarvis skriver aldrig adgangskoder, godkender aldrig login (MitID, 2-trin) og opretter ikke konti. Den beder dig logge ind og venter. Nøglen står på skærmen et øjeblik, så den passerer autopilotens trin-model. Bagefter gemmes den krypteret, og den fjernes fra resultatet, loggen og notifikationerne. Det er ikke afprøvet mod de rigtige producentsider, så siderne kan se anderledes ud. Melder Jarvis "fandt ikke nøglen", så brug felterne nedenfor.
+
 ## Ejeren (én gang pr. udbyder)
 
 Du kan gøre det **direkte på Enheder → Broer**: som ejer ser du trinene, redirect-adressen og felterne til nøglerne under hver udbyder ("Slå … til"). Tryk **Gem og slå til**, så kan alle brugere forbinde. (Nøglerne kan også lægges under **Konto → Nøgler**.) Omdirigerings-adressen er:

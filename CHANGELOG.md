@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v257) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v258) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
@@ -8,6 +8,12 @@
 - **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
 - **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
 - **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+## Jarvis forbinder selv dine apparater (app v257, Jarvis til Mac 1.4.1)
+
+- **"Lad Jarvis gøre det"** ved LG ThinQ, Samsung SmartThings, Home Connect og Sonos (Enheder → Broer). Jarvis åbner producentens side i din egen browser på Mac'en, laver nøglen eller trykker Godkend, og serveren forbinder bagefter selv. Du logger kun ind, når den beder om det.
+- Ejeren kan lade Jarvis registrere Home Connect- og Sonos-appen. Jarvis gemmer nøglerne krypteret og går straks videre til godkendelsen.
+- Jarvis skriver aldrig adgangskoder og godkender aldrig login. Nøgler fjernes fra loggen og vises aldrig i notifikationer.
+
 ## 3D: solstudie, dag/nat, rigtige mursten og have (app v256)
 
 - **Solstudie:** "☀ Sol" i 3D – vælg dato og klokkeslæt, eller afspil en hel dag. Solen står rigtigt for husets placering (bredde/længde fra adressen) og nordretning, med dansk sommertid, og skyggerne følger med. Genveje: Nu, 21. juni og 21. december.
