@@ -10,11 +10,14 @@ import { ic, ic as icon } from "./icons.js";
 import { firmContext, ideaContext, makeIdea } from "./agent-chat.js";
 import * as F from "./firms.js";
 import { mountAuto } from "./agent-auto.js";
+import { renderBots, updateBots } from "./bots-ui.js";
 
 /** Fanerne under Agenter. De fire sidste svarer til det, de store agent-apps har: research, kode, computer og faste opgaver. */
-const AREAS = [["firma", "Virksomhed", "Agenterne der driver dine virksomheder og idéer"], ["chat", "Assistent", "En agent til alt andet"], ["research", "Research", "Grundig undersøgelse med kilder"],
+const AREA_KEY = "jarvis_agent_area2";   // ny nøgle: Bots er standard for alle, også dem der før stod på en anden fane
+const AREAS = [["bots", "Bots", "Dine agenter som medarbejdere: én liste, én samtale pr. bot"], ["firma", "Virksomhed", "Agenterne der driver dine virksomheder og idéer"], ["chat", "Assistent", "En agent til alt andet"], ["research", "Research", "Grundig undersøgelse med kilder"],
   ["code", "Kode", "Skriver og retter kode"], ["computer", "Computer", "Arbejder på hjemmesider og din Mac"], ["auto", "Automatik", "Opgaver der kører af sig selv"]];
-let area = (() => { try { const a = localStorage.getItem("jarvis_agent_area"); return AREAS.some((x) => x[0] === a) ? a : "firma"; } catch { return "firma"; } })();
+let area = (() => { try { const a = localStorage.getItem(AREA_KEY); return AREAS.some((x) => x[0] === a) ? a : "bots"; } catch { return "bots"; } })();
+const setArea = (a) => { area = a; try { localStorage.setItem(AREA_KEY, a); } catch {} };
 
 /** Agent-fanerne (ud over Virksomhed og Automatik): hver er en samtale med en fast agent og sine egne samtaler. */
 const MODES_CFG = {
@@ -62,7 +65,7 @@ export async function renderCompany(mount, { go } = {}) {
   clearInterval(timer);
   if (!isConnected()) return offline();
   draw();                                   // vis med det samme (også uden svar fra serveren endnu)
-  try { data = await api("/api/company"); if (area === "firma" || (area === "auto" && !host.querySelector("#auGoal")?.value)) draw(); }
+  try { data = await api("/api/company"); if (area === "bots") updateBots(data); else if (area === "firma" || (area === "auto" && !host.querySelector("#auGoal")?.value)) draw(); }
   catch (e) { if (e.status !== 404) toast(`Kunne ikke hente firmaets agenter: ${e.message}`); }
   loadJobs();
   timer = setInterval(async () => {
@@ -102,7 +105,7 @@ const TOOLS = () => `<div class="ac-tools"><button class="iconbtn" id="acHist" t
   <button class="iconbtn" id="acNew" type="button" aria-label="Ny samtale" title="Ny samtale">${ic("edit", 20)}</button></div>`;
 function wireSwitch() {
   host.querySelector(".ac-switch .on")?.scrollIntoView({ block: "nearest", inline: "center" });
-  host.querySelectorAll("[data-area]").forEach((b) => b.onclick = () => { if (area === b.dataset.area) return; area = b.dataset.area; try { localStorage.setItem("jarvis_agent_area", area); } catch {} draw(); });
+  host.querySelectorAll("[data-area]").forEach((b) => b.onclick = () => { if (area === b.dataset.area) return; setArea(b.dataset.area); draw(); });
   host.querySelector("#acHist")?.addEventListener("click", openHistory);
   host.querySelector("#acNew")?.addEventListener("click", newChat);
 }
@@ -270,6 +273,8 @@ function drawAuto() {
 }
 
 function draw() {
+  if (area === "bots") return renderBots(host, { go: nav, data, onClassic: () => { setArea("firma"); draw(); },
+    reload: async () => { try { data = await api("/api/company"); updateBots(data); } catch {} } });
   area === "firma" ? drawBusiness() : area === "auto" ? drawAuto() : drawChat();
   // skrivefeltet skal stå helt i bund, også når samtalen er kort: mål hvor siden begynder
   const m = host.querySelector(".ag2-main"); if (m) m.style.setProperty("--ag-top", `${Math.round(m.getBoundingClientRect().top + scrollY)}px`);

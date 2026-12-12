@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 8, v: "v246", title: "Bots: dine agenter som medarbejdere", text: "Én liste med alle bots, en samtale pr. bot, grupper, rutiner og \"lær den noget\". Lav en ny bot ved bare at give den et navn.", go: "agents" },
   { id: 7, v: "v244", title: "Kommandocentral på Live", text: "Nøgletal, et kort pr. agent med Pause/Detaljer/Stop, og hvad agenterne siger til hinanden.", go: "live" },
   { id: 6, v: "v244", title: "Mål hvor god Jarvis er", text: "Benchmark på System-siden: faste opgaver, succesrate, tid og pris – og udviklingen over tid.", go: "system" },
   { id: 5, v: "v244", title: "Hukommelse der forstår betydning", text: "Jarvis finder minder ud fra mening, ikke kun samme ord (\"køretøj\" finder din Tesla).", go: "know" },
