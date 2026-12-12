@@ -1053,6 +1053,32 @@ async function draw3d(m) {
       roofParts.push(...addMesh(geomFrom(top), mat(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })));
       roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
       roofParts.push(...addMesh(geomFrom(side), mat(0xf4f1ea), false));
+      // Tagrender, nedløbsrør og rygningssten (fra tagplanen)
+      if (me.marks && !rflat) {
+        const V3 = (q) => new THREE.Vector3(q[0], q[2], -q[1]), up = new THREE.Vector3(0, 1, 0);
+        const rod = (A, B, r, material, seg = 12) => { const a3 = V3(A), b3 = V3(B), d = b3.clone().sub(a3), L = d.length(); if (L < 40) return; const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, seg), material); o.position.copy(a3).add(b3).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(up, d.normalize()); o.castShadow = true; scene.add(o); roofParts.push(o); };
+        const zinc = mat(0x9aa0a6, { roughness: 0.4, metalness: 0.5 }), capM = mat(coverC, { roughness: 0.8 }), ohR = rmod.roof?.overhang ?? 400, tW = (ext[0]?.thickness || 300) / 2;
+        for (const e of me.marks.eave || []) {
+          const [ox, oy] = e.out, sh = (q, k, dz) => [q[0] + ox * k, q[1] + oy * k, q[2] + dz];
+          rod(sh(e.a, 70, -70), sh(e.b, 70, -70), 70, zinc);                                   // tagrende
+          const L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]); if (L < 2500) continue;
+          const ux = (e.b[0] - e.a[0]) / L, uy = (e.b[1] - e.a[1]) / L;
+          for (const [q, sgn] of [[e.a, 1], [e.b, -1]]) {                                       // nedløb ved hver ende, ned langs muren
+            const g0 = [q[0] + ux * sgn * 300 + ox * 70, q[1] + uy * sgn * 300 + oy * 70, q[2] - 70], wallD = Math.max(60, ohR - tW - 60);
+            const p0 = [g0[0] - ox * (70 + wallD) , g0[1] - oy * (70 + wallD), q[2] - 380];
+            rod(g0, [p0[0], p0[1], g0[2] - 120], 40, zinc); rod([p0[0], p0[1], g0[2] - 120], [p0[0], p0[1], 60], 45, zinc);
+          }
+        }
+        // Lukket udhæng: underbræt fra sternen ind til muren, så man ikke ser ind i murkronen
+        const soff = [], pushT = (A, B, C) => { for (const z of [A, B, C]) soff.push(z[0], z[2], -z[1]); };
+        for (const e of me.marks.eave || []) {
+          const [ox, oy] = e.out, k = Math.max(0, ohR - tW), z = Math.min(e.a[2], e.b[2]) + 4;
+          const A = [e.a[0], e.a[1], z], B = [e.b[0], e.b[1], z], C = [e.b[0] - ox * k, e.b[1] - oy * k, z], D2 = [e.a[0] - ox * k, e.a[1] - oy * k, z];
+          pushT(A, B, C); pushT(A, C, D2);
+        }
+        if (soff.length) roofParts.push(...addMesh(geomFrom(soff), mat(0xf4f1ea, { roughness: 0.9 }), false));
+        for (const r of me.marks.ridge || []) { const lift = 230; rod([r.a[0], r.a[1], r.a[2] + lift], [r.b[0], r.b[1], r.b[2] + lift], 105, capM, 10); } // rygning/grater
+      }
     }
     // Gavltrekanter (væggen op under taget) for sadel- og pulttag
     const rf = rmod.roof || {}, t2 = (ext[0]?.thickness || 300) / 2, tanP = Math.tan(((rf.pitch ?? 30) * Math.PI) / 180);
