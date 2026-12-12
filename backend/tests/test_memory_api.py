@@ -143,3 +143,53 @@ def test_assumptions_are_marked_confirmed_and_expired_ones_unused(users):
             line = next(x for x in block.splitlines() if "René arbejder som håndværker" in x)
             assert line.endswith("René arbejder som håndværker (lært i en samtale)"), line             # bekræftet: ikke længere en antagelse
     run(scenario())
+
+
+def test_semantic_search_in_postgres_without_qdrant(users, monkeypatch):
+    """Uden Qdrant (som på Vercel): minder får en vektor, og en søgning finder dem på betydning – også uden fælles ord.
+    Falsk embedder: ord → begreb (bil/mad/familie)."""
+    from app.memory import embedder as E
+    concepts = {"bil": 0, "tesla": 0, "kører": 0, "køretøj": 0, "mad": 1, "spiser": 1, "pizza": 1, "søn": 2, "phillip": 2, "barn": 2}
+
+    async def fake_embed(texts, key, *, task="RETRIEVAL_DOCUMENT", transport=None, timeout=8.0):
+        out = []
+        for t in texts:
+            v = [0.01, 0.01, 0.01]
+            for w in t.lower().replace(".", " ").replace("?", " ").split():
+                if w in concepts:
+                    v[concepts[w]] += 1
+            out.append(E.normalize(v))
+        return out
+
+    async def key(db):
+        return "falsk-nøgle"
+    monkeypatch.setattr(E, "embed_texts", fake_embed)
+    monkeypatch.setattr(E, "api_key", key)
+    monkeypatch.setattr(E, "_cooldown_until", 0.0)
+
+    async def scenario():
+        async with client() as c:
+            await add(c, a, "René har en Tesla Model Y")
+            await add(c, a, "Phillip er 12 år")
+            await add(c, b, "Bents Tesla er rød")
+            hits = (await c.get("/api/memory", params={"q": "hvilket køretøj har jeg?"}, headers=a)).json()
+            assert [h["content"] for h in hits] == ["René har en Tesla Model Y"], hits
+            kid = (await c.get("/api/memory", params={"q": "hvor gammel er min søn?"}, headers=a)).json()
+            assert [h["content"] for h in kid] == ["Phillip er 12 år"], kid
+            assert (await c.get("/api/memory", params={"q": "pizza"}, headers=a)).json() == []
+            # B ser aldrig A's minder – heller ikke via vektorerne
+            assert [h["content"] for h in (await c.get("/api/memory", params={"q": "køretøj"}, headers=b)).json()] == ["Bents Tesla er rød"]
+        # Ældre minder uden vektor får én i hjerteslaget
+        async with system_session(SessionLocal) as s:
+            from app.db.models import Memory
+            await s.execute(Memory.__table__.update().values(embed_model=""))
+            await s.commit()
+            done = 0
+            for _ in range(20):
+                n = await memory_service.backfill(s)
+                done += n
+                if n == 0:
+                    break
+            assert done >= 3 and await memory_service.backfill(s) == 0
+    _, a, b = users
+    run(scenario())

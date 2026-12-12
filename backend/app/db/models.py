@@ -177,6 +177,9 @@ class Memory(Owned, Base, TimestampMixin):
     # 3.0: auto-udtrukne minder kan kræve godkendelse (pending) før assistenten bruger dem
     status: Mapped[str] = mapped_column(String(12), default="active", server_default="active", index=True)
     source: Mapped[str] = mapped_column(String(10), default="user", server_default="user")  # user / auto
+    # 0017: semantisk søgning i Postgres (se memory/embedder.py) – vektor som JSON + hvilken model der lavede den
+    embedding: Mapped[list | None] = mapped_column(JSON, nullable=True, deferred=True)
+    embed_model: Mapped[str] = mapped_column(String(60), default="", server_default="")
 
 
 # ---------- Projekter, opgaver, kalender ----------

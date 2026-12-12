@@ -24,3 +24,15 @@
 - Indhold fra nettet, mails og dokumenter bliver aldrig til *bekræftede* minder af sig selv.
 - Hver bruger har sin egen hukommelse; agenter ser kun ejerens.
 - Du kan se, rette og slette dine minder under Mere → Hukommelse.
+
+## Semantisk søgning i Postgres (12. dec. 2026, migration 0017)
+
+Før: semantisk søgning krævede Qdrant + Ollama-embeddings, som ikke findes på Vercel – i produktion søgte hukommelsen kun på
+ord. Nu: hvert minde får en vektor fra Googles gratis embedding-model (`gemini-embedding-001`, 256 dimensioner) med serverens
+eksisterende Gemini-nøgle, gemt som JSON i `memories.embedding` (+ `embed_model`). En søgning kombinerer nøgleord (bøjninger,
+delord) og betydning (cosinus ≥ 0,62) – den højeste lighed tæller, derefter den normale rangering (vigtighed, alder, fastgjort).
+Ingen pgvector-udvidelse kræves, så det virker på enhver Postgres. Ældre minder får en vektor i hjerteslaget (64 pr. bruger pr.
+kørsel). Ingen nøgle, loft eller netværksfejl → 5 minutters pause, og søgningen bruger nøgleord som før. Brugerisolation er den
+samme som for resten af tabellen (alle forespørgsler går gennem brugerens session). Qdrant er stadig et valgfrit ekstra.
+Kode: `backend/app/memory/embedder.py`, `service.py` (`_embed`, `_semantic`, `backfill`). Test: `tests/test_embedder.py`,
+`tests/test_memory_api.py::test_semantic_search_in_postgres_without_qdrant` (Postgres, CI).

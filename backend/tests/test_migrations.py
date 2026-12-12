@@ -48,13 +48,14 @@ def test_fresh_database_and_idempotent_rerun():
     wipe()
     run_migrations()
     run_migrations()  # anden kørsel må ikke fejle
-    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0016"
+    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0017"
     for t in OWNED:
         assert "user_id" in columns(t), t
     assert {"role", "status", "org_id"} <= columns("users")
     assert "name" in columns("assistants")
     assert {"status", "heartbeat_at", "cancel_requested"} <= columns("jobs")
     assert "max_steps" in columns("agent_settings")
+    assert {"embedding", "embed_model"} <= columns("memories")
 
 
 def test_concurrent_cold_starts_migrate_safely():
@@ -67,7 +68,7 @@ def test_concurrent_cold_starts_migrate_safely():
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for _ in range(3)]
     results = [(p.wait(timeout=180), p.stdout.read().decode()[-2000:]) for p in procs]
     assert all(rc == 0 for rc, _ in results), results
-    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0016"
+    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0017"
 
 
 def test_concurrent_first_start_creates_exactly_one_owner():
