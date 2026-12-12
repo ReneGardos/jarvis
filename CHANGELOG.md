@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v248) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v250) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
@@ -8,6 +8,22 @@
 - **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
 - **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
 - **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+## Rigtige tage og rigtig husform i 3D og hologram (app v249)
+
+- **Tag pr. del af huset:** et L-, T- eller U-hus får ikke længere ét stort tag over hele den omsluttende firkant. Hovedhuset får sit eget tag, og fløje og tilbygninger får egne tage, hvis rygning løber væk fra huset og møder hovedtaget i en skotrende.
+- **Små fremspring** (karnap, bryggers) får et ensidigt tag. Valmtag, pulttag og fladt tag virker også på sammensatte huse.
+- **Gavlene lukkes** i facadens plan, og sokkel og gulv følger husets rigtige form – ingen plade i det tomme hjørne.
+- **Hologrammet** viser tagsten, rygning, tagfod og skotrender som lysende linjer, og arealet er husets rigtige areal (ikke rammens).
+- **Husformen fra luftfotoet** bliver ikke længere rundet af til en perfekt firkant: manglende hjørner (L-hus, karnap) genkendes og tegnes som rene hak.
+- Målte rygninger fra luftfotoet (eller dit eget valg) bruges stadig pr. tagdel.
+
+## Enheder uden en computer derhjemme (app v250)
+
+- **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.
+- **LG ThinQ** virker med det samme: lav en personlig nøgle på connect-pat.lgthinq.com og indsæt den under Mere → Enheder → Broer → Uden computer derhjemme.
+- **Home Connect** (Bosch, Siemens, Neff, Gaggenau …), **Samsung SmartThings** og **Sonos**: log ind direkte fra Jarvis, når ejeren har slået dem til én gang (se docs/DEVICE_CLOUDS.md). SmartThings kan også bruges med en personlig nøgle (Samsung lader den virke i 24 timer).
+- Apparaterne lægges i det samme register med samme tilladelser og godkendelser. **At tænde eller starte en ovn eller maskine på afstand kræver altid din godkendelse**; slukke og stoppe gør ikke. Låse og alarmer kan kun ses.
+- Jarvis kan kun det, apparatet selv tillader gennem producentens sky, og fjernstart skal være slået til på selve apparatet.
 
 ## Appen opdaterer sig selv på iPhone – og en synlig Tilpas-knap
 

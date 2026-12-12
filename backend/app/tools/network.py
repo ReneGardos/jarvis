@@ -64,7 +64,15 @@ async def _scan(ctx: ToolContext, a: dict):
         return {"ok": False, "error": "Ingen netværksbro fundet. Bed brugeren tilføje en under Enheder → Broer."}
     res = []
     for b in bridges:
-        if not dv.is_online(b.last_seen_at):
+        if nw.is_cloud(b):
+            from app.services import device_cloud as DC
+            try:
+                r = await nw.refresh_cloud(ctx.db, b)
+                res.append({"network": b.name, "status": "færdig", "found": r["found"]})
+            except DC.CloudError as e:
+                res.append({"network": b.name, "status": "fejlede", "error": str(e)})
+            continue
+        if not nw.bridge_online(b):
             res.append({"network": b.name, "status": "offline"})
             continue
         act = await dv.enqueue(ctx.db, b, "net_scan", {"seconds": 4}, requested_by=f"agent:{ctx.agent}")
@@ -98,7 +106,7 @@ async def _control(ctx: ToolContext, a: dict):
         return {"ok": False, "error": "Flere enheder passer: " + ", ".join(f"{nw.display_name(r)} (id {r.id})" for r in hits[:8])}
     nd = hits[0]
     b: Device = bridges[nd.bridge_id]
-    if not dv.is_online(b.last_seen_at):
+    if not nw.bridge_online(b):
         return {"ok": False, "error": f"Broen “{b.name}” er offline"}
     try:
         act, status = await nw.request_command(ctx.db, nd, b, command, value=a.get("vaerdi", a.get("value")),

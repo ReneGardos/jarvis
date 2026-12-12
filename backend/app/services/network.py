@@ -64,12 +64,12 @@ def clean_found(item: dict) -> dict | None:
     if not isinstance(item, dict):
         return None
     sid = _s(item.get("stable_id"), 140)
-    if not re.fullmatch(r"(udn|cast|mac|mdns|host|ip|ha):[^\s]{1,135}", sid):
+    if not re.fullmatch(r"(udn|cast|mac|mdns|host|ip|ha|lg|hc|st|sonos):[^\s]{1,135}", sid):
         return None
     ip = _s(item.get("ip"), 45)
     if ip and not _is_lan(ip):
         return None
-    if not ip and not sid.startswith("ha:"):
+    if not ip and not sid.startswith(("ha:", "lg:", "hc:", "st:", "sonos:")):    # HA og producent-skyer har ingen IP
         return None
     mac = _s(item.get("mac"), 17).lower()
     if mac and not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
@@ -144,7 +144,25 @@ def level_for(category: str, command: str) -> int:
         return 4                                          # garageporte kan være en sikkerhedsrisiko
     if category in ("computer", "router", "nas", "phone", "tablet") and command != "on":
         return 4
+    if category == "appliance" and command in ("on", "set", "open"):
+        return 4                                          # tænde/starte en ovn eller maskine på afstand: du godkender hver gang
     return 3
+
+
+def is_cloud(bridge) -> bool:
+    return (getattr(bridge, "platform", "") or "") == "cloud"
+
+
+def cloud_provider(bridge) -> str:
+    return str((getattr(bridge, "settings", None) or {}).get("cloud", ""))
+
+
+def bridge_online(bridge) -> bool:
+    """En bro derhjemme er online, når den har meldt sig inden for 90 sek. En skyforbindelse er altid "online",
+    så længe den er aktiv – det er producentens sky, der svarer."""
+    if is_cloud(bridge):
+        return getattr(bridge, "status", "") == "active"
+    return dv.is_online(getattr(bridge, "last_seen_at", None))
 
 
 def allowed(capabilities: list, command: str) -> bool:
@@ -285,6 +303,8 @@ async def request_command(db, nd, bridge, command: str, *, value=None, url: str 
     db.add(a)
     await db.commit()
     await audit(db, actor, "network.command", target, status, {"level": level, "action": action, "id": a.id})
+    if status == "queued" and is_cloud(bridge):
+        await run_cloud(db, a, nd, bridge)
     if status == "awaiting_approval":
         try:
             from app.services.notify import notify
@@ -292,6 +312,40 @@ async def request_command(db, nd, bridge, command: str, *, value=None, url: str 
         except Exception:  # noqa: BLE001 – notifikation er en bonus
             pass
     return a, status
+
+
+async def run_cloud(db, a, nd, bridge) -> None:
+    """Udfør en kommando gennem producentens sky med det samme (der er ingen bro at sende den til)."""
+    from app.services import device_cloud as DC
+    args = a.args or {}
+    cmd = "play_url" if a.action == "net_play" else str(args.get("command", ""))
+    a.status, a.started_at = "running", _now()
+    await db.commit()
+    try:
+        res = await DC.execute(db, nd.user_id, cloud_provider(bridge), nd.stable_id, cmd, args.get("value"))
+        a.status, a.result = "done", {**res, "device": display_name(nd), "via": cloud_provider(bridge)}
+        if res.get("state"):
+            nd.state = str(res["state"])[:60]
+        bridge.last_seen_at, bridge.last_scan_error = _now(), ""
+    except DC.CloudError as e:
+        a.status, a.error = "failed", str(e)[:3900]
+    except Exception as e:  # noqa: BLE001 – en uventet fejl hos udbyderen skal vises, ikke vælte appen
+        a.status, a.error = "failed", f"{type(e).__name__}: {e}"[:500]
+    a.finished_at = _now()
+    await db.commit()
+
+
+async def refresh_cloud(db, bridge) -> dict:
+    """Hent enhederne fra producentens sky og læg dem i registret."""
+    from app.services import device_cloud as DC
+    try:
+        items = await DC.list_devices(db, bridge.user_id, cloud_provider(bridge))
+    except DC.CloudError as e:
+        bridge.last_scan_at, bridge.last_scan_error = _now(), str(e)[:300]
+        await db.commit()
+        raise
+    bridge.last_seen_at = _now()
+    return await sync_registry(db, bridge, items, full=True)
 
 
 async def expire_approvals(db) -> int:
@@ -321,6 +375,12 @@ async def decide(db, a, approve: bool, actor: str = "user") -> None:
     await db.commit()
     await audit(db, actor, "network.approval", f"#{a.id} {dv.summarize(a.action, a.args or {})}",
                 "approved" if approve else "rejected")
+    if approve:
+        from app.db.models import Device, NetworkDevice
+        bridge = await db.get(Device, a.device_id)
+        nd = await db.get(NetworkDevice, a.network_device_id) if a.network_device_id else None
+        if bridge is not None and nd is not None and is_cloud(bridge):
+            await run_cloud(db, a, nd, bridge)
 
 
 def command_dict(a, nd=None) -> dict:

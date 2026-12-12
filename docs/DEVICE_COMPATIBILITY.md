@@ -29,9 +29,20 @@ Kategorier: TV, højttaler/radio, lys, stik/kontakt, termostat, port/gardin, hvi
 
 Radiokanaler slås op i det åbne register radio-browser.info.
 
+## Uden computer derhjemme (producenternes skyer)
+
+| Udbyder | Enheder | Kan |
+|---|---|---|
+| LG ThinQ | LG-hvidevarer, aircondition, luftrensere | Det, apparatets profil tillader: tænd/sluk, start/stop, temperatur, status |
+| Home Connect | Bosch, Siemens, Neff, Gaggenau m.fl. | Tænd/sluk, stop program, ovn: varmluft ved valgt temperatur, status |
+| SmartThings | Samsung TV, Samsung-hvidevarer, SmartThings-enheder | Tænd/sluk, lydstyrke, lydløs, afspil/pause, lysstyrke/temperatur, status (låse/alarmer/kameraer: kun status) |
+| Sonos | Sonos-højttalere | Afspil, pause, næste/forrige, lydstyrke, lydløs, status |
+
+Se [DEVICE_CLOUDS.md](DEVICE_CLOUDS.md).
+
 ## Det kan Jarvis ikke
 
-* **Ovne, vaskemaskiner og andre hvidevarer** direkte. De har ingen åben lokal styring. De findes og vises, og kan styres gennem Home Assistant, hvis producentens integration er sat op dér.
+* **Ovne og hvidevarer uden producent-sky** (eller hvor fjernstart ikke er slået til på apparatet). LG-, Bosch/Siemens- og Samsung-apparater med wifi styres gennem producentens sky (se ovenfor). Andre mærker kun via Home Assistant.
 * **Låse op eller slå en alarm fra**. Det er spærret på alle niveauer, også for dig.
 * **Apple TV fjernbetjening** (Apple kræver parring med kode). Kun skærmdeling fra en Mac.
 * **Netflix, DR TV, Viaplay m.fl.** kan ikke startes med en adresse. "Afspil" virker for åbne lyd- og videostrømme.
