@@ -94,6 +94,31 @@ async def _make_plan(user_id: int, job: Job) -> tuple[str, list[dict], str]:
         return "", [P.new_step("s1", agent, job.goal[:4000])], f"Kunne ikke lave en plan ({err[:200]}) – løser opgaven som ét trin."
 
 
+async def _replan(user_id: int, job: Job, steps: list[dict], round_no: int) -> tuple[list[str], str]:
+    """Ny plan for det, der mangler, når trin er fejlet. Fejler genplanlægningen, går planen videre som før."""
+    async with user_session(SessionLocal, user_id) as work:
+        work.info["job_id"] = job.id
+        try:
+            agents = await usable_agents(work)
+            if not agents:
+                return [], "genplanlægning sprunget over: ingen agenter"
+            raw = await service.llm_factory(work, "planning")(
+                [{"role": "system", "content": P.replan_prompt(agents)}, {"role": "user", "content": P.replan_input(job.goal, steps)}],
+                "reasoning", True)
+            raw = raw if isinstance(raw, str) else getattr(raw, "text", str(raw))
+            data = P._json(raw) or {}
+            if not data.get("steps"):
+                await work.commit()
+                return [], "genplanlægning: ingen anden vej fundet"
+            _, new = P.parse_plan(raw, list(agents), max_steps=3)
+            await work.commit()
+        except Exception as e:  # noqa: BLE001 – planen må aldrig gå i stå af genplanlægningen
+            log.info("Plan %s: genplanlægning fejlede (%s)", job.id, e)
+            return [], f"genplanlægning fejlede: {type(e).__name__}"
+    ids = P.merge_replan(steps, new, round_no)
+    return ids, f"ny plan for resten efter fejl: {len(ids)} trin ({', '.join(ids)})"
+
+
 async def _final_answer(user_id: int, job: Job, steps: list[dict]) -> str:
     async with user_session(SessionLocal, user_id) as work:
         work.info["job_id"] = job.id
@@ -177,6 +202,14 @@ async def advance(user_id: int, job_id: int) -> Job:
         if job.status == S.WAITING_STEPS:
             P.refresh(steps, await _children(db, steps))
             P.expire_device(steps, _now().timestamp())
+            replans = int((job.review or {}).get("replans") or 0)
+            if P.replan_targets(steps) and replans < P.MAX_REPLANS:
+                # Et trin fejlede (efter agentens egne forsøg og rettelser): Master-kernen lægger en ny vej for resten
+                # i stedet for at give op. Højst én gang pr. plan, så en umulig opgave ikke kører i ring.
+                job.review = {**(job.review or {}), "replans": replans + 1}
+                await db.commit()
+                new_ids, note = await _replan(user_id, job, steps, replans + 1)
+                job.log = [*job.log, {"at": _now().isoformat(), "from": S.WAITING_STEPS, "to": S.WAITING_STEPS, "note": note}]
             P.skip_blocked(steps)
             for st in P.ready(steps):
                 if st["agent"] == P.DEVICE_AGENT:          # appen udfører trinnet (se device_step)

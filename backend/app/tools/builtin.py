@@ -348,7 +348,9 @@ async def _team_delegate(ctx: ToolContext, a: dict):
     if me and me == m.id:
         return {"error": "Du kan ikke uddelegere til dig selv"}
     lim = await jobs.limits_for(ctx.db, m.base_agent)
-    entry = {"at": datetime.now(timezone.utc).isoformat(), "to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}", "depth": depth, **({"from_agent": me} if me else {}),
+    # cap/tainted: den uddelegerede opgave arbejder højst med uddelegerens frihed og arver mærket for ubetroet indhold
+    entry = {"at": datetime.now(timezone.utc).isoformat(), "to": "queued", "note": f"uddelegeret af {ctx.agent or 'Jarvis'}", "depth": depth,
+             "cap": ctx.policy.autonomy, **({"tainted": True} if ctx.tainted else {}), **({"from_agent": me} if me else {}),
              **({"from_job": ctx.db.info["job_id"]} if ctx.db.info.get("job_id") else {})}   # forælder-opgaven (opgavegrafen)
     j = Job(goal=goal[:8000], agent=m.base_agent, timeout_s=lim.timeout_s, max_attempts=lim.max_attempts, qa=lim.qa, steps=[],
             log=[entry], pending_approvals=[], custom_agent_id=m.id, guidance=[], guidance_applied=0)

@@ -57,3 +57,18 @@ Betingelserne er faste sammenligninger – der køres aldrig kode fra brugeren.
 
 - Lange opgaver (over ca. 5 minutter i ét stræk) kræver en altid-tændt arbejder; på Vercel deles de op i trin.
 - Chatten selv kører endnu ikke gennem opgavemotoren (se `JARVIS_CHAT_RELIABILITY.md`).
+
+## Genplanlægning og rettigheder ved uddelegering (12. dec. 2026)
+
+- **Genplanlægning:** fejler et plantrin (efter agentens egne forsøg og rettelser), beder kernen planlæggeren om en anden
+  vej for det, der mangler (højst 3 nye trin, en anden agent/kilde/enklere opgave). De fejlede trin og alt, der ventede på
+  dem, markeres som erstattet; de nye trin (`r1_s1` …) kører som alle andre. Højst én genplanlægning pr. plan; finder
+  planlæggeren ingen anden vej, går planen videre som før. Erstattede trin tæller ikke som fejl i resultatet. App-trin
+  genplanlægges ikke. Kode: `orchestration/plan.py` (`replan_targets`, `replan_prompt`, `replan_input`, `merge_replan`),
+  `plans.py` (`_replan`). Test: `test_plan.py`, `test_plans_api.py`.
+- **Rettigheder ved uddelegering (master-prompt §13):** en agent kan aldrig få mere frihed ved at bede en kollega.
+  `team_ask` og `team_delegate` kører kollegaen med det strengeste af de to autonomi-niveauer (`policy.stricter`), og har
+  kalderen læst ubetroet indhold (web, mail, dokumenter), er kollegaen også "tainted" – så skrivninger kræver godkendelse.
+  Svar fra en tainted kollega gør kalderen tainted. Uddelegerede opgaver gemmer `cap`/`tainted` i loggen
+  (`service.delegation_limits`). Slåede-fra værktøjer gælder som før også for kollegaen. Test: `test_policy_delegation.py`,
+  `test_teamwork.py::test_delegation_never_grants_more_freedom`.

@@ -107,3 +107,46 @@ def test_company_agents_collaborate_end_to_end(users, firm):
             assert (await c.get("/api/company", headers=b)).json()["board"] == []
             assert (await c.get(f"/api/company/agents/{books['id']}", headers=b)).status_code == 404
     run(scenario())
+
+
+def test_delegation_never_grants_more_freedom(users, firm, monkeypatch):
+    """Master-prompt §13: en agent kan ikke omgå rettighederne ved at bede en kollega. Direktøren må kun foreslå (suggest),
+    bogholderen må handle selv (auto): både spørgsmålet (team_ask) og den uddelegerede opgave køres med 'suggest'."""
+    from sqlalchemy import update as sa_update
+
+    from app.db.models import CustomAgent
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session
+    from app.tools import framework
+    seen: list[tuple[str, str, bool]] = []
+    real = framework.ToolContext
+
+    def spy(*args, **kw):
+        ctx = real(*args, **kw)
+        seen.append((ctx.agent, ctx.policy.autonomy, ctx.tainted))
+        return ctx
+    monkeypatch.setattr(framework, "ToolContext", spy)
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            await c.post("/api/company/hire", json={"keys": ["direktor", "bogholder"]}, headers=a)
+            for col, data in (("business.invoices", INVOICES), ("business.customers", CUSTOMERS)):
+                await c.put(f"/api/sync/{col}", json={"base_rev": 0, "data": data}, headers=a)
+            agents = {x["department"]: x for x in (await c.get("/api/custom-agents", headers=a)).json()}
+            boss, books = agents["direktor"], agents["bogholder"]
+            async with system_session(SessionLocal) as s:
+                await s.execute(sa_update(CustomAgent).where(CustomAgent.id == boss["id"]).values(autonomy="suggest"))
+                await s.execute(sa_update(CustomAgent).where(CustomAgent.id == books["id"]).values(autonomy="auto"))
+                await s.commit()
+            j = (await c.post("/api/jobs", json={"goal": "Morgenmøde", "custom_agent_id": boss["id"], "qa": False}, headers=a)).json()
+            assert j["status"] == "succeeded", j
+            asked = [x for x in seen if x[0] == "bookkeeping"]
+            assert asked and all(aut == "suggest" for _, aut, _ in asked), seen      # team_ask: aldrig 'auto'
+            queued = [x for x in (await c.get("/api/jobs", headers=a)).json()
+                      if x["custom_agent_id"] == books["id"] and x["status"] == "queued"]
+            seen.clear()
+            d = (await c.post(f"/api/jobs/{queued[0]['id']}/run", headers=a)).json()
+            assert d["log"][0]["cap"] == "suggest"
+            assert [aut for ag, aut, _ in seen if ag == "bookkeeping"] == ["suggest"], seen   # uddelegeret: heller ikke 'auto'
+    run(scenario())
