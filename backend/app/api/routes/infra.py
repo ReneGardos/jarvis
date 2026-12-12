@@ -233,33 +233,104 @@ async def phones(db: AsyncSession = Depends(get_db)):
             online = bool(b and dv.is_online(b.last_seen_at))
         pend = sum(1 for t in tasks if (t.payload or {}).get("phone_id") == d.id)
         out.append(P.phone_public(d, online, pend))
+    last = await db.scalar(select(InfraTask).where(InfraTask.kind == "phone.android.discover").order_by(InfraTask.id.desc()).limit(1))
+    known = {(x.settings or {}).get("serial") for x in rows}
+    found = [f for f in ((last.result or {}).get("phones") or []) if f.get("id") not in known] if last and last.status == R.COMPLETED else []
     return {"phones": out, "bridges": [{"id": b.id, "name": b.name, "online": dv.is_online(b.last_seen_at),
-                                        "android": "android_pair" in (b.capabilities or [])} for b in bridges],
+                                        "android": "android_discover" in (b.capabilities or []) or "android_pair" in (b.capabilities or [])}
+                                       for b in bridges],
+            "found": found, "searching": bool(last and last.status in (R.QUEUED, R.RUNNING, R.RETRYING)),
+            "last_search": last.updated_at.isoformat() if last and last.updated_at else None,
+            "search_error": last.error if last and last.status == R.FAILED else "",
             "capabilities": P.CAPABILITIES}
 
 
-@router.post("/phones/ios")
-async def add_ios(body: IOSIn, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    """Creates the iPhone and shows its Shortcut token ONCE (only its SHA-256 is stored)."""
+# Interactive Android flow: talks to the computers directly (no worker/cron needed, works with the Vercel server too).
+async def _bridges_or_409(user: User) -> list:
     from app.infra.engines import phone as P
-    n = len((await db.scalars(select(Device.id).where(Device.platform.in_(P.PHONE_PLATFORMS), Device.status == "active"))).all())
-    if n >= 10:
-        raise HTTPException(429, "Højst 10 telefoner")
-    token = P.new_token()
-    d = Device(name=body.name.strip() or "iPhone", platform="ios", status="active", token_hash=P.sha(token), capabilities=[],
-               settings={"permissions": P.default_permissions("ios"), "workflows": []})
-    db.add(d)
-    await db.commit()
-    await audit(db, "user", "phone.add", f"ios:{d.id}")
-    base = str(request.base_url).rstrip("/")
-    return {"phone_id": d.id, "token": token, "endpoints": {"ask": f"{base}/api/phone-bridge/ask", "share": f"{base}/api/phone-bridge/share",
-                                                           "inbox": f"{base}/api/phone-bridge/inbox", "workflow": f"{base}/api/phone-bridge/workflow"},
-            "header": "Authorization: Bearer <token>", "guide": "docs/PHONE_BRIDGE.md#iphone"}
+    bridges = await P.android_bridges(user.id)
+    if not bridges:
+        raise HTTPException(409, "Ingen computer med Jarvis er online til at finde telefoner. Start Jarvis til Mac (1.5 eller nyere) – "
+                                 "så opdaterer den sig selv og finder telefonerne.")
+    return bridges
 
 
-@router.post("/phones/android/pair")
-async def pair_android(body: AndroidPairIn, user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
-    return await _enqueue(db, user, "phone.android.pair", body.model_dump(), title=f"Forbind {body.name}", approved=True)
+@router.post("/phones/android/discover")
+async def discover_android(user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
+    """Jarvis finds the phones itself: every computer with Jarvis looks on the home network (mDNS) and on USB.
+    Phones approved earlier are reconnected and registered; new ones are returned so the app can offer the QR code."""
+    import asyncio
+
+    from app.infra.engines import phone as P
+    from app.services import devices as dv
+    bridges = await _bridges_or_409(user)
+    acts = []
+    for b in bridges:
+        acts.append((b, (await dv.enqueue(db, b, "android_discover", {}, requested_by="user")).id))
+    results = await asyncio.gather(*(dv.wait_for(user.id, aid, timeout_s=25) for _, aid in acts))
+    found, added, errors = [], [], []
+    for (b, _), a in zip(acts, results):
+        if a is None or a.status != "done":
+            errors.append(f"{b.name}: {(a.error if a is not None else '') or 'svarede ikke i tide'}")
+            continue
+        for f in (a.result or {}).get("phones") or []:
+            f = {**f, "bridge_id": b.id, "bridge": b.name}
+            if f.get("approved"):
+                pid, created = await P.register_phone(user.id, b, f)
+                if created:
+                    added.append(f.get("model") or f["id"])
+            else:
+                found.append(f)
+    return {"found": found, "added": added, "errors": errors, "bridges": [b.name for b in bridges]}
+
+
+@router.post("/phones/android/qr")
+async def qr_android(user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
+    """One QR code for the phone to scan – no addresses, ports or codes to type. Valid for ~2.5 minutes."""
+    from app.infra.engines import phone as P
+    from app.services import devices as dv
+    b = (await _bridges_or_409(user))[0]
+    p = P.new_pairing()
+    a = await dv.enqueue(db, b, "android_qr_pair", {"name": p["name"], "password": p["password"], "wait": 150}, requested_by="user")
+    await audit(db, "user", "phone.android.qr", b.name)
+    return {"qr": p["qr"], "pairing_id": a.id, "bridge": b.name, "seconds": 150}
+
+
+@router.get("/phones/android/qr/{aid}")
+async def qr_status(aid: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Poll: waiting → done (the phone is registered) / failed (honest reason)."""
+    from app.db.models import DeviceAction
+    from app.infra.engines import phone as P
+    a = await db.get(DeviceAction, aid)
+    if not a or a.action != "android_qr_pair":
+        raise HTTPException(404, "Findes ikke")
+    if a.status in ("queued", "running"):
+        return {"status": "waiting"}
+    if a.status != "done":
+        return {"status": "failed", "error": a.error or "Parringen lykkedes ikke"}
+    b = await db.get(Device, a.device_id)
+    pid, _ = await P.register_phone(user.id, b, {**(a.result or {}), "transport": "wifi"}, explicit=True)
+    return {"status": "done", "phone_id": pid, "name": (a.result or {}).get("model") or "Android"}
+
+
+class AdoptIn(BaseModel):
+    bridge_id: int
+    id: str = Field(max_length=64)
+
+
+@router.post("/phones/android/adopt")
+async def adopt_android(body: AdoptIn, user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
+    """USB: the owner already tapped 'Allow' on the phone; one tap here approves it."""
+    from app.infra.engines import phone as P
+    from app.services import devices as dv
+    b = next((x for x in await _bridges_or_409(user) if x.id == body.bridge_id), None)
+    if not b:
+        raise HTTPException(409, "Computeren med telefonen er ikke online")
+    a = await dv.wait_for(user.id, (await dv.enqueue(db, b, "android_adopt", {"id": body.id}, requested_by="user")).id, timeout_s=25)
+    if a is None or a.status != "done":
+        raise HTTPException(400, (a.error if a is not None else "") or "Computeren svarede ikke i tide")
+    pid, _ = await P.register_phone(user.id, b, a.result or {}, explicit=True)
+    return {"phone_id": pid, "name": (a.result or {}).get("model") or "Android"}
 
 
 @router.patch("/phones/{pid}")

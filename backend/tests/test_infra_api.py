@@ -368,3 +368,69 @@ def test_agents_can_queue_engine_tasks_but_never_approve(users):  # noqa: F811
             assert st["kind"] == "cloud.health" and st["status"] == "queued"
             assert "error" in await registry.tools["google_report"].handler(ctx, {})                 # no data → says so, no numbers
     run(scenario())
+
+
+def test_android_phones_are_found_and_connected_without_typing_anything(users, monkeypatch):  # noqa: F811
+    _, A, B = users
+    from app.db.models import Device, DeviceAction
+    from app.services import devices as dv
+    script = {"android_discover": {"phones": [
+        {"id": "2B101FDH200A9F", "transport": "wifi", "address": "192.168.1.31:41234", "approved": True, "model": "Pixel 8"},
+        {"id": "R58USB01", "transport": "usb", "state": "device", "approved": False, "model": "Galaxy S23"}]}}
+
+    async def fake_wait(user_id, action_id, timeout_s=20.0):          # a simulated Mac that answers at once
+        async with system_session(SessionLocal) as s:
+            a = await s.get(DeviceAction, action_id)
+            if a.action in script:
+                a.status, a.result = "done", script[a.action]
+            await s.commit()
+            return a
+    monkeypatch.setattr(dv, "wait_for", fake_wait)
+
+    async def scenario():
+        uid = await _uid("a@jarvis.test")
+        token = dv.new_token()
+        async with client() as c:
+            assert (await c.post("/api/infra/phones/android/discover", headers=A)).status_code == 409   # no computer online yet
+            async with system_session(SessionLocal) as s:
+                s.add(Device(user_id=uid, name="MacBook", platform="mac", status="active", token_hash=dv.sha(token), capabilities=["look"],
+                             last_seen_at=datetime.now(timezone.utc)))
+                await s.commit()
+            assert (await c.post("/api/infra/phones/android/discover", headers=A)).status_code == 409   # old helper: no Android yet
+            # the helper (1.5) reports its new abilities when it starts – no new pairing needed
+            hb = await c.post("/api/device/heartbeat", json={"capabilities": ["look", "android_discover", "android_qr_pair", "android_adopt",
+                                                                             "android_info", "not_a_real_action"], "version": "1.5.0"},
+                              headers={"X-Device-Token": token})
+            assert hb.status_code == 200, hb.text
+            r = (await c.post("/api/infra/phones/android/discover", headers=A)).json()
+            assert r["added"] == ["Pixel 8"] and [f["id"] for f in r["found"]] == ["R58USB01"] and r["found"][0]["bridge"] == "MacBook"
+            again = (await c.post("/api/infra/phones/android/discover", headers=A)).json()
+            assert again["added"] == []                                                         # found again, never duplicated
+            phones = (await c.get("/api/infra/phones", headers=A)).json()["phones"]
+            pixel = next(p for p in phones if p["name"] == "Pixel 8")
+            assert pixel["platform"] == "android" and pixel["serial"] == "2B101FDH200A9F" and pixel["permissions"] == ["info"]
+            assert (await c.get("/api/infra/phones", headers=B)).json()["phones"] == []
+            # USB: one tap
+            script["android_adopt"] = {"id": "R58USB01", "model": "Galaxy S23", "transport": "usb"}
+            ad = await c.post("/api/infra/phones/android/adopt", json={"bridge_id": pixel["bridge_id"], "id": "R58USB01"}, headers=A)
+            assert ad.status_code == 200 and ad.json()["name"] == "Galaxy S23", ad.text
+            # Wi-Fi: a QR code, the phone scans it, the Mac pairs
+            q = (await c.post("/api/infra/phones/android/qr", headers=A)).json()
+            assert q["qr"].startswith("WIFI:T:ADB;S:jarvis-") and q["qr"].endswith(";;")
+            assert (await c.get(f"/api/infra/phones/android/qr/{q['pairing_id']}", headers=A)).json() == {"status": "waiting"}
+            assert (await c.get(f"/api/infra/phones/android/qr/{q['pairing_id']}", headers=B)).status_code == 404
+            async with system_session(SessionLocal) as s:
+                act = await s.get(DeviceAction, q["pairing_id"])
+                assert act.action == "android_qr_pair" and act.args["name"] in q["qr"]
+                act.status, act.result = "done", {"id": "NEWPHONE99", "model": "Pixel 9", "android": "16"}
+                await s.commit()
+            done = (await c.get(f"/api/infra/phones/android/qr/{q['pairing_id']}", headers=A)).json()
+            assert done["status"] == "done" and done["name"] == "Pixel 9"
+            again = (await c.get(f"/api/infra/phones/android/qr/{q['pairing_id']}", headers=A)).json()
+            assert again["phone_id"] == done["phone_id"]                                       # polling twice = one phone
+            # a removed phone is never added back behind the user's back
+            assert (await c.delete(f"/api/infra/phones/{pixel['id']}", headers=A)).json()["ok"]
+            assert (await c.post("/api/infra/phones/android/discover", headers=A)).json()["added"] == []
+            names = sorted(p["name"] for p in (await c.get("/api/infra/phones", headers=A)).json()["phones"])
+            assert names == ["Galaxy S23", "Pixel 9"]
+    run(scenario())

@@ -127,7 +127,7 @@ async def run_on_bridge(user_id: int, bridge, action: str, args: dict, timeout_s
     from app.db.tenant import user_session
     from app.services import devices as dv
     if action not in (bridge.capabilities or []):
-        raise R.Unsupported(f"Android er ikke slået til på '{bridge.name}'. Kør ./install.sh --android på Mac'en.")
+        raise R.Unsupported(f"'{bridge.name}' kan ikke Android endnu – opdatér Jarvis til Mac (version 1.5 eller nyere), så finder den telefoner af sig selv.")
     async with user_session(SessionLocal, user_id) as db:
         a = await dv.enqueue(db, bridge, action, args, requested_by="infra:phone")
         aid = a.id
@@ -221,6 +221,122 @@ async def android_pair(ctx: TaskContext) -> dict:
         db.add(d)
         await db.commit()
         return {"phone_id": d.id, "name": d.name, "model": info.get("model"), "android": info.get("android"), "battery": info.get("battery")}
+
+
+# ------------------------------------------------------------------ automatic discovery + QR pairing (no addresses, no codes)
+def new_pairing() -> dict:
+    """Name + password for the phone's 'Pair device with QR code' scanner (Android Studio uses the same format)."""
+    import string
+    alphabet = string.ascii_lowercase + string.digits
+    name = "jarvis-" + "".join(secrets.choice(alphabet) for _ in range(6))
+    pw = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
+    return {"name": name, "password": pw, "qr": f"WIFI:T:ADB;S:{name};P:{pw};;"}
+
+
+async def android_bridges(user_id: int, *, online_only: bool = True) -> list:
+    """Every computer of the user that can do Android (any Mac/PC/Pi with Jarvis' helper) – no choice needed."""
+    from sqlalchemy import select
+
+    from app.db.models import Device
+    from app.db.session import SessionLocal
+    from app.db.tenant import user_session
+    from app.services import devices as dv
+    async with user_session(SessionLocal, user_id) as db:
+        rows = (await db.scalars(select(Device).where(Device.status == "active", Device.platform.notin_((*PHONE_PLATFORMS, "cloud")))
+                                 .order_by(Device.last_seen_at.desc().nulls_last()))).all()
+    return [b for b in rows if "android_discover" in (b.capabilities or []) and (not online_only or dv.is_online(b.last_seen_at))]
+
+
+async def register_phone(user_id: int, bridge, found: dict, *, explicit: bool = False) -> tuple[int, bool]:
+    """Create (or refresh) the Device row for an approved phone. Returns (phone_id, created)."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.db.models import Device
+    from app.db.session import SessionLocal
+    from app.db.tenant import user_session
+    now = datetime.now(timezone.utc)
+    async with user_session(SessionLocal, user_id) as db:
+        rows = (await db.scalars(select(Device).where(Device.platform == "android"))).all()
+        matches = [x for x in rows if (x.settings or {}).get("serial") == found["id"]]
+        d = next((x for x in matches if x.status == "active"), None) or (matches[0] if matches and not explicit else None)
+        if d and d.status == "active":
+            d.last_seen_at = now
+            st = dict(d.settings or {})
+            st["bridge_id"] = bridge.id                  # the phone may now be closer to another computer
+            d.settings = st
+            await db.commit()
+            return d.id, False
+        if d and d.status == "revoked":
+            return d.id, False                           # removed by the user: never re-added behind their back
+        name = (found.get("model") or "Android").strip()[:80] or "Android"
+        d = Device(name=name, platform="android", status="active", capabilities=[], last_seen_at=now,
+                   version=str(found.get("android") or "")[:20],
+                   settings={"serial": found["id"], "bridge_id": bridge.id, "permissions": default_permissions("android"),
+                             "transport": found.get("transport", "")})
+        db.add(d)
+        await db.commit()
+        return d.id, True
+
+
+@handler("phone.android.discover", worker="phone", risk=R.LOW, description="Find Android-telefoner", timeout_s=120, max_attempts=2)
+async def android_discover(ctx: TaskContext) -> dict:
+    """Ask every Android-capable computer what it sees. Approved phones are (re)connected and registered by themselves;
+    new phones are listed so the app can show the QR code (Wi-Fi) or a one-tap approval (USB cable)."""
+    bridges = await android_bridges(ctx.user_id)
+    if not bridges:
+        raise R.Unsupported("Ingen computer med Jarvis er online til at finde telefoner. Start Jarvis til Mac (version 1.5 eller nyere).")
+    phones, added, errors = [], [], []
+    for b in bridges:
+        try:
+            res = await run_on_bridge(ctx.user_id, b, "android_discover", {}, timeout_s=60)
+        except R.TaskError as e:
+            errors.append(f"{b.name}: {e}")
+            continue
+        for f in res.get("phones") or []:
+            f = {**f, "bridge_id": b.id, "bridge": b.name}
+            if f.get("approved"):
+                pid, created = await register_phone(ctx.user_id, b, f)
+                f["phone_id"] = pid
+                if created:
+                    added.append(f.get("model") or f["id"])
+            phones.append(f)
+    return {"phones": phones, "added": added, "errors": errors, "bridges": [b.name for b in bridges]}
+
+
+def _v_qr(p: dict) -> dict:
+    import re as _re
+    name, pw = str(p.get("name") or ""), str(p.get("password") or "")
+    if not _re.fullmatch(r"jarvis-[a-z0-9]{6}", name) or not _re.fullmatch(r"[A-Za-z0-9]{8,20}", pw):
+        raise R.PermanentError("Ugyldig parringskode")
+    return {"name": name, "password": pw, "bridge_id": int(p.get("bridge_id") or 0)}
+
+
+@handler("phone.android.qr_pair", worker="phone", risk=R.MEDIUM, description="Forbind Android med QR-kode", validate=_v_qr,
+         timeout_s=240, max_attempts=1)
+async def android_qr_pair(ctx: TaskContext) -> dict:
+    bridges = await android_bridges(ctx.user_id)
+    if ctx.payload["bridge_id"]:
+        bridges = [b for b in bridges if b.id == ctx.payload["bridge_id"]] or bridges
+    if not bridges:
+        raise R.Unsupported("Ingen computer med Jarvis er online. Start Jarvis til Mac (version 1.5 eller nyere), og prøv igen.")
+    b = bridges[0]
+    res = await run_on_bridge(ctx.user_id, b, "android_qr_pair", {"name": ctx.payload["name"], "password": ctx.payload["password"], "wait": 150},
+                              timeout_s=200)
+    pid, _ = await register_phone(ctx.user_id, b, {**res, "transport": "wifi"}, explicit=True)
+    return {"phone_id": pid, "name": res.get("model") or "Android", "android": res.get("android"), "bridge": b.name}
+
+
+@handler("phone.android.adopt", worker="phone", risk=R.MEDIUM, description="Godkend Android i USB-kabel", timeout_s=90, max_attempts=1)
+async def android_adopt(ctx: TaskContext) -> dict:
+    bid, sid = int(ctx.payload.get("bridge_id") or 0), str(ctx.payload.get("id") or "")
+    b = next((x for x in await android_bridges(ctx.user_id) if x.id == bid), None)
+    if not b:
+        raise R.PermanentError("Computeren med telefonen er ikke online")
+    res = await run_on_bridge(ctx.user_id, b, "android_adopt", {"id": sid})
+    pid, _ = await register_phone(ctx.user_id, b, res, explicit=True)
+    return {"phone_id": pid, "name": res.get("model") or "Android", "bridge": b.name}
 
 
 @handler("phone.notify", worker="phone", risk=R.LOW, description="Send en notifikation til telefonen",

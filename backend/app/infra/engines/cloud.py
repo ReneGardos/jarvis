@@ -95,6 +95,17 @@ async def periodic(now: datetime | None = None) -> dict:
     async with system_session(SessionLocal) as db:
         props = (await db.execute(select(GoogleProperty.id, GoogleProperty.user_id, GoogleProperty.last_sync_at)
                                   .where(GoogleProperty.active.is_(True)))).all()
+    # Telefoner findes af sig selv: hvert 10. minut spørger brugerens computere, hvilke Android-telefoner de ser.
+    from app.db.models import Device
+    from app.services import devices as dv
+    async with system_session(SessionLocal) as db:
+        devs = (await db.execute(select(Device.user_id, Device.capabilities, Device.last_seen_at)
+                                 .where(Device.status == "active", Device.platform.notin_(("ios", "android", "cloud"))))).all()
+    slot = now.strftime("%Y%m%d%H") + str(now.minute // 10)
+    for uid in sorted({u for u, caps, seen in devs if "android_discover" in (caps or []) and dv.is_online(seen, now)}):
+        async with user_session(SessionLocal, uid) as db:
+            _, created = await enqueue(db, uid, "phone.android.discover", {}, idempotency_key=f"adisc-{slot}", title="Find telefoner")
+            made += int(created)
     for pid, uid, last in props:
         if last and now - last < timedelta(days=7):
             continue
@@ -102,4 +113,4 @@ async def periodic(now: datetime | None = None) -> dict:
             _, created = await enqueue(db, uid, "google.sync", {"property_id": pid, "notify": True, "week": week},
                                        idempotency_key=f"gsync-{pid}-{week}", title="Ugentlig Google-rapport")
             made += int(created)
-    return {"google_sync_enqueued": made}
+    return {"enqueued": made}

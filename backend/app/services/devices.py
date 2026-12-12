@@ -77,6 +77,10 @@ ACTIONS: dict[str, ActionSpec] = {
     "net_mirror": ActionSpec(3, "Del Mac'ens skærm til et TV (AirPlay)", ("device",), ("device",)),
     # Universal Phone Bridge: Android-telefoner via ADB på Mac'en (mac/jarvis_mac/android.py, app/infra/engines/phone.py)
     "android_devices": ActionSpec(0, "Find Android-telefoner (ADB)", ()),
+    "android_discover": ActionSpec(0, "Find Android-telefoner på netværket og genforbind de godkendte", ()),
+    "android_qr_pair": ActionSpec(3, "Par en Android-telefon med QR-kode (telefonens ejer scanner)", ("name", "password", "wait"),
+                                  ("name", "password")),
+    "android_adopt": ActionSpec(3, "Godkend en Android-telefon i USB-kabel", ("id",), ("id",)),
     "android_forget": ActionSpec(1, "Fjern en Android-telefon fra Mac'en", ("serial",), ("serial",)),
     "android_pair": ActionSpec(3, "Par en Android-telefon (Trådløs fejlretning)", ("host_port", "code"), ("host_port", "code")),
     "android_connect": ActionSpec(3, "Forbind en Android-telefon", ("host_port",), ("host_port",)),

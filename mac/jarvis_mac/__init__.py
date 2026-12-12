@@ -1,2 +1,2 @@
 """Jarvis til Mac – hjælperen der lader Jarvis se og styre din Mac (med godkendelse)."""
-VERSION = "1.4.0"
+VERSION = "1.5.0"

@@ -36,7 +36,8 @@ were used. Those adapters are tested with API-shaped mocked responses.
 |---|---|---|
 | iPhone: per-phone key, `/ask`, `/share`, `/inbox`, `/workflow`, approvals, permissions | IMPLEMENTED AND TESTED | `test_phone_bridge_ios_and_revocation` (HTTP) |
 | iPhone: the actual Shortcut on a real phone | IMPLEMENTED, HARDWARE TEST PENDING | guide in PHONE_BRIDGE.md |
-| Android over ADB via the Mac (pair, connect, info, screenshot, launch, input, files, notifications) | IMPLEMENTED, HARDWARE TEST PENDING | `mac/tests/test_android.py` with a fake `adb`; no real phone available |
+| Android over ADB via the Mac (info, screenshot, launch, input, files, notifications) | IMPLEMENTED, HARDWARE TEST PENDING | `mac/tests/test_android.py` with a fake `adb`; no real phone available |
+| Android found automatically (mDNS + USB), QR pairing, auto-reconnect by serial, ADB fetched automatically, periodic search | IMPLEMENTED, HARDWARE TEST PENDING | fake-`adb` tests on the Mac side, `test_android_phones_are_found_and_connected_without_typing_anything` (HTTP), QR decoded with OpenCV from the rendered page |
 | Revocation (immediate) | IMPLEMENTED AND TESTED | HTTP test; Android `android_forget` tested on the Mac side |
 | Unified device dashboard | IMPLEMENTED AND TESTED | `lite/tests/infra_ui.py` |
 | Android companion app / AccessibilityService | NOT IMPLEMENTED | would need a separate Android app; ADB covers the approved actions |

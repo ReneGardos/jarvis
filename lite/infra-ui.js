@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 import { ic } from "./icons.js";
 import { api, backendUrl, isConnected, token } from "./account.js";
+import { qrSvg } from "./qr.js";
 import { ENGINES, STATUS_TEXT, STATUS_TONE, engineLine, engineTone, globalRows, overall, scenesFromText, shortcutSteps } from "./infra.js";
 
 let host = null, st = null, err = "", busy = false, timer = null, open = "", extra = {}, flash = "";
@@ -61,15 +62,22 @@ function phoneBody(d) {
       <span class="infra-perms">${Object.entries(x.available_permissions || {}).map(([k, v]) => `<label class="chk"><input type="checkbox" data-perm="${x.id}" value="${k}" ${x.permissions.includes(k) ? "checked" : ""}> ${esc(v.label)} <small class="muted">${esc(v.risk)}</small></label>`).join("")}</span>
       <span class="row">${x.platform === "android" ? `<button class="btn ghost sm" data-android="${x.id}" data-op="info">Status</button><button class="btn ghost sm" data-android="${x.id}" data-op="screenshot">Skærmbillede</button>` : ""}
       <button class="btn ghost sm" data-revoke="${x.id}">Fjern adgang</button></span></span></li>`).join("");
-  const bridges = p.bridges.filter((b) => b.android);
-  return `${tokenBox}<ul class="lv-list">${list || row({ tone: "idle", name: "Ingen telefoner endnu", text: "Tilføj din iPhone eller Android herunder" })}</ul>
-    <div class="row"><button class="btn sm" type="button" data-add-ios>Tilføj iPhone (Genveje)</button></div>
-    <form class="infra-form" data-form="android"><h3 class="lv-h">Android via din Mac (ADB)</h3>
-      ${bridges.length ? `<select name="bridge_id">${bridges.map((b) => `<option value="${b.id}">${esc(b.name)}${b.online ? "" : " (offline)"}</option>`).join("")}</select>
-      <input name="pair" placeholder="Parring: 192.168.1.20:37099" required><input name="code" placeholder="6-cifret kode" inputmode="numeric" required>
-      <input name="connect" placeholder="Forbind: 192.168.1.20:41234" required><button class="btn sm">Forbind Android</button>`
-        : `<p class="muted">Kør <code>./install.sh --android</code> i mac-mappen på din Mac først (Jarvis til Mac skal være forbundet).</p>`}
-      <p class="muted">Telefonen: Udviklerindstillinger → Trådløs fejlretning → "Par enhed med parringskode". Fuld styring er slået fra, til du giver tilladelsen.</p></form>
+  const a = extra.android || {};
+  const found = (a.found || []).map((f) => `<li class="lv-row"><span class="lv-dot idle"></span><span class="lv-main">
+      <span class="lv-top"><b>${esc(f.model || (f.transport === "usb" ? "Android i kabel" : "Android på netværket"))}</b><span class="lv-st">${f.transport === "usb" ? "USB" : "Wi-Fi"} · ${esc(f.bridge || "")}</span></span>
+      <span class="row">${f.transport === "usb" ? (f.state === "device" ? `<button class="btn sm" data-adopt="${esc(f.id)}" data-bridge="${f.bridge_id}">Tilføj</button>`
+        : `<span class="lv-sub muted">Tryk "Tillad" på telefonen, og søg igen</span>`) : `<button class="btn sm" data-qr>Forbind med QR-kode</button>`}</span></span></li>`).join("");
+  const qr = a.qr ? `<div class="lv-note infra-qr"><div class="infra-qr-img">${qrSvg(a.qr)}</div>
+      <p><b>Scan koden med telefonen:</b> Indstillinger → Udviklerindstillinger → Trådløs fejlretning → <i>Par enhed med QR-kode</i>.</p>
+      <p class="muted">${esc(a.qrState || "Venter på telefonen …")}</p></div>` : "";
+  return `${tokenBox}<ul class="lv-list">${list || row({ tone: "idle", name: "Ingen telefoner endnu", text: "Jarvis leder selv efter Android-telefoner på dit netværk" })}</ul>
+    <div class="row"><button class="btn sm" type="button" data-add-ios>Tilføj iPhone (Genveje)</button>
+      <button class="btn sm" type="button" data-qr>Forbind Android</button>
+      <button class="btn ghost sm" type="button" data-find>${a.busy ? "Leder …" : "Find telefoner"}</button></div>
+    ${qr}
+    ${a.error ? `<p class="lv-note">${esc(a.error)}</p>` : ""}
+    ${found ? `<h3 class="lv-h">Fundet – ikke forbundet endnu</h3><ul class="lv-list">${found}</ul>` : (a.done && !a.error ? `<p class="muted">Ingen nye telefoner fundet${a.added?.length ? ` – tilføjet: ${esc(a.added.join(", "))}` : ""}.</p>` : "")}
+    <p class="muted">Første gang: slå <i>Trådløs fejlretning</i> til på telefonen (Udviklerindstillinger). Resten finder Jarvis selv – også når telefonen skifter adresse.</p>
     <details><summary class="muted">Hvad kan iPhone og Android?</summary>${["ios", "android"].map((k) => `<p><b>${k === "ios" ? "iPhone" : "Android"}</b></p>
       <ul>${(p.capabilities?.[k]?.supported || []).map((s) => `<li>✓ ${esc(s)}</li>`).join("")}${(p.capabilities?.[k]?.unsupported || []).map((s) => `<li class="muted">✗ ${esc(s)}</li>`).join("")}</ul>`).join("")}</details>
     ${tasksBlock(d)}`;
@@ -187,13 +195,45 @@ async function download(path, name) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
+async function findPhones() {
+  extra.android = { ...(extra.android || {}), busy: true, error: "", done: false }; paint();
+  try {
+    const r = await api("/api/infra/phones/android/discover", { method: "POST", timeoutMs: 60000 });
+    extra.android = { ...extra.android, busy: false, done: true, found: r.found, added: r.added, error: (r.errors || []).join(" · ") };
+  } catch (e) { extra.android = { ...extra.android, busy: false, done: true, found: [], error: e.message }; }
+  await load();
+}
+
+let qrTimer = null;
+async function startQr() {
+  clearTimeout(qrTimer);
+  try {
+    const r = await api("/api/infra/phones/android/qr", { method: "POST" });
+    extra.android = { ...(extra.android || {}), qr: r.qr, qrState: `Venter på telefonen … (${r.bridge})`, error: "" }; paint();
+    const until = Date.now() + (r.seconds + 20) * 1000;
+    const poll = async () => {
+      if (!host || !document.body.contains(host)) return;
+      let st;
+      try { st = await api(`/api/infra/phones/android/qr/${r.pairing_id}`); } catch (e) { st = { status: "failed", error: e.message }; }
+      if (st.status === "done") { extra.android = { ...extra.android, qr: "" }; flash = `${st.name} er forbundet.`; return load(); }
+      if (st.status === "failed" || Date.now() > until) { extra.android = { ...extra.android, qr: "", error: st.error || "Telefonen nåede ikke at scanne koden – prøv igen." }; return paint(); }
+      qrTimer = setTimeout(poll, 2000);
+    };
+    qrTimer = setTimeout(poll, 2000);
+  } catch (e) { extra.android = { ...(extra.android || {}), error: e.message }; paint(); }
+}
+
 function wire() {
   host.addEventListener("click", (e) => {
     const b = e.target.closest("button, input[type=checkbox]");
     if (!b) return;
     const ds = b.dataset;
     if (ds.refresh !== undefined) return load();
-    if (ds.open) { open = open === ds.open ? "" : ds.open; extra.newPhone = open === "phone" ? extra.newPhone : null; extra.report = ""; return load(); }
+    if (ds.open) {
+      open = open === ds.open ? "" : ds.open; extra.newPhone = open === "phone" ? extra.newPhone : null; extra.report = "";
+      if (open === "phone" && !extra.android?.done && !extra.android?.busy) { load().then(findPhones); return; }   // finder selv telefonerne
+      return load();
+    }
     if (ds.act) return act(() => api(`/api/infra/tasks/${ds.id}/${ds.act}`, { method: "POST" }));
     if (ds.file) return act(() => download(`/api/infra/tasks/${ds.file}/file`, `jarvis-${ds.file}`));
     if (ds.addIos !== undefined) return act(async () => { extra.newPhone = await api("/api/infra/phones/ios", { method: "POST", body: { name: "iPhone" } }); }, "iPhonen er tilføjet – opsæt genvejen nu.");
@@ -202,6 +242,9 @@ function wire() {
       const boxes = [...host.querySelectorAll(`[data-perm="${ds.perm}"]`)].filter((x) => x.checked).map((x) => x.value);
       return act(() => api(`/api/infra/phones/${ds.perm}`, { method: "PATCH", body: { permissions: boxes } }), "Tilladelser gemt.");
     }
+    if (ds.find !== undefined) return findPhones();
+    if (ds.qr !== undefined) return startQr();
+    if (ds.adopt) return act(() => api("/api/infra/phones/android/adopt", { method: "POST", body: { bridge_id: Number(ds.bridge), id: ds.adopt } }), "Telefonen er tilføjet.");
     if (ds.android) return act(() => api(`/api/infra/phones/${ds.android}/android/${ds.op}`, { method: "POST", body: {} }), "Sat i kø.");
     if (ds.gsync) return act(() => api(`/api/infra/google/properties/${ds.gsync}/sync`, { method: "POST" }), "Henter data fra Google …");
     if (ds.greport) return act(async () => { extra.report = (await api(`/api/infra/google/properties/${ds.greport}/report`)).report; });
@@ -220,7 +263,6 @@ function wire() {
     const v = Object.fromEntries(new FormData(f));
     const kind = f.dataset.form;
     if (kind === "computer") return act(() => api(`/api/infra/computer/${e.submitter?.value || "read"}`, { method: "POST", body: { url: v.url } }), "Sat i kø.");
-    if (kind === "android") return act(() => api("/api/infra/phones/android/pair", { method: "POST", body: { ...v, bridge_id: Number(v.bridge_id) } }), "Forbinder – godkend på telefonen, hvis den spørger.");
     if (kind === "gprop") return act(() => api("/api/infra/google/properties", { method: "POST", body: v }), "Websitet er gemt.");
     if (kind === "social") {
       const platforms = [...f.querySelectorAll("[name=platforms]:checked")].map((x) => x.value);

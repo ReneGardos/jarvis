@@ -150,7 +150,7 @@ async def claim(body: ClaimIn, request: Request):
         token = dv.new_token()
         d.status, d.token_hash, d.pair_code_hash = "active", dv.sha(token), ""
         d.name, d.platform, d.version = body.name.strip() or "Min Mac", body.platform, body.version
-        d.capabilities = [c for c in body.capabilities if c in dv.ACTIONS][:40]
+        d.capabilities = [c for c in body.capabilities if c in dv.ACTIONS][:80]
         d.last_seen_at = now
         await s.commit()
         return {"token": token, "device_id": d.id, "name": d.name}
@@ -226,9 +226,21 @@ async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(d
         return {"ok": True}
 
 
+class HeartbeatIn(BaseModel):
+    capabilities: list[str] | None = None
+    version: str = Field(default="", max_length=20)
+
+
 @router.post("/device/heartbeat")
-async def heartbeat(x_device_token: str | None = Header(default=None)):
+async def heartbeat(body: HeartbeatIn | None = None, x_device_token: str | None = Header(default=None)):
     d = await _device(x_device_token)
+    if body and body.capabilities is not None:     # hjælperen melder sine evner ved start (ny version = nye handlinger)
+        async with system_session(SessionLocal) as s:
+            row = await s.get(Device, d.id)
+            row.capabilities = [c for c in body.capabilities if c in dv.ACTIONS][:80]
+            if body.version:
+                row.version = body.version
+            await s.commit()
     return {"ok": True, "device_id": d.id, "name": d.name}
 
 

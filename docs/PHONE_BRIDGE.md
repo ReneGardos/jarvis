@@ -30,22 +30,31 @@ both already in JARVIS and used by every infra event.
 
 ## Android
 
-Uses Google's free **ADB** on the Mac (Jarvis til Mac). Nothing runs on the phone except Android itself.
+Jarvis finds Android phones by itself and builds the connection by itself. Nothing runs on the phone except Android.
 
-1. Mac: `cd mac && ./install.sh --android` (installs `android-platform-tools` with Homebrew and turns Android on).
-2. Phone: Settings → About → tap *Build number* 7× → Developer options → **Wireless debugging** → on.
-3. App: **Infrastruktur → Telefoner → Android**: choose the Mac, type the *pairing* address:port + 6-digit code from
-   "Pair device with pairing code", and the *connect* address:port from the Wireless debugging screen.
-   The phone itself asks the owner to allow the Mac the first time – this cannot be bypassed.
+**What happens automatically**
+* Jarvis til Mac (1.5+) fetches Google's free ADB (platform-tools) itself if it is missing – no Homebrew, no sudo – and
+  reports its new abilities when it starts (no new pairing of the Mac).
+* Phones with *Wireless debugging* announce themselves on the home network (mDNS). Every computer with Jarvis looks for
+  them when you open Infrastruktur → Telefoner, and every 10 minutes in the background.
+* Phones you have approved are reconnected and registered by themselves – also when the phone gets a new IP or port
+  (they are recognised by their serial number, not their address).
+* A phone in a USB cable where you tapped *Allow* shows up with a one-tap **Tilføj**.
 
-Operations: `info` (model, Android version, battery) · `screenshot` · `notifications` (titles only, opt-in on the Mac)
-· `pull` (DCIM/Pictures/Download/Documents/Movies only) · `launch` (package name) · `input` (tap/swipe/text/key)
-· `push` (into Download/Jarvis, ≤ 1 MB via the server).
-Default permission: `info` only. `input`, `launch` and `push` are **HIGH** and need the user's yes every time.
+**What only you can do (Android requires it, once per phone)**
+1. Turn on *Wireless debugging* (Settings → About → tap *Build number* 7× → Developer options → Wireless debugging).
+2. In the app tap **Forbind Android**; a QR code appears. On the phone: *Wireless debugging → Pair device with QR code*,
+   scan it. The Mac pairs, connects and the phone appears – no addresses, ports or 6-digit codes to type.
 
-Safety on the Mac, independent of the server: off by default, only phones on the Mac's allow-list, ADB is called
-with argument lists (never a shell string), only fixed operations, restricted file paths.
-AccessibilityService-based control is **not** implemented (it needs a companion app; see INTEGRATION_STATUS).
+Operations after that: `info` · `screenshot` · `notifications` (titles only, opt-in on the Mac) · `pull`
+(DCIM/Pictures/Download/Documents/Movies) · `launch` · `input` (tap/swipe/text/key) · `push`.
+Default permission: `info` only. `input`, `launch` and `push` are **HIGH** and need your yes every time.
+
+Safety on the Mac, independent of the server: only phones on the Mac's allow-list (added by QR pairing or USB approval)
+are ever addressed, ADB is called with argument lists (never a shell string), fixed operations only, restricted paths.
+A phone you removed is never added back automatically. AccessibilityService-based control is **not** implemented.
+
+Manual fallback (old way, still in the API): `POST /api/infra/phones/android/pair` with pairing address + code.
 
 ## Revocation
 
@@ -56,5 +65,6 @@ phone's open tasks and, for Android, tells the Mac to forget and disconnect the 
 
 * `401 Nøglen er ugyldig` – the phone was removed; add it again and update the shortcut header.
 * `403 … tilladelsen` – turn the permission on under Infrastruktur → Telefoner.
-* Android "Mac'en er ikke online" – start Jarvis til Mac; the task retries with backoff.
-* `adb pair` fails – the pairing port/code changes each time the dialog opens; use the current one.
+* "Ingen computer med Jarvis er online" – start Jarvis til Mac (1.5+).
+* QR code not picked up – the phone and the Mac must be on the same Wi-Fi; guest networks often block mDNS.
+* Phone not found – Wireless debugging switches itself off on some phones after a while; turn it on again.

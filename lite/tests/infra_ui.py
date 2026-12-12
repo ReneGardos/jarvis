@@ -60,7 +60,7 @@ async def run(p, name, viewport):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
-    calls = []
+    calls, polls = [], []
     h = {"content-type": "application/json", "access-control-allow-origin": "*"}
 
     async def api(route):
@@ -72,7 +72,18 @@ async def run(p, name, viewport):
                 "/api/infra/social/platforms": PLATFORMS, "/api/infra/social/posts": POSTS, "/api/infra/media/projects": [],
                 "/api/infra/zero-cost": {"zero_cost_mode": True, "services": [{"service": "e2b", "class": "paid", "engine": "computer", "note": "E2B", "active_allowed": False}]},
                 "/api/jobs/live": {"unchanged": True}}.get(u.path)
-        if m == "POST" and u.path == "/api/infra/phones/ios":
+        if m == "POST" and u.path == "/api/infra/phones/android/discover":
+            body = {"found": [{"id": "2B101FDH200A9F", "transport": "wifi", "address": "192.168.1.31:41234", "approved": False, "bridge_id": 1, "bridge": "MacBook"},
+                              {"id": "R58USB01", "transport": "usb", "state": "device", "model": "Galaxy S23", "approved": False, "bridge_id": 1, "bridge": "MacBook"}],
+                    "added": [], "errors": [], "bridges": ["MacBook"]}
+        elif m == "POST" and u.path == "/api/infra/phones/android/qr":
+            body = {"qr": "WIFI:T:ADB;S:jarvis-ab12cd;P:Xy7kQ2mN9p;;", "pairing_id": 77, "bridge": "MacBook", "seconds": 150}
+        elif u.path == "/api/infra/phones/android/qr/77":
+            polls.append(1)
+            body = {"status": "waiting"} if len(polls) < 2 else {"status": "done", "phone_id": 8, "name": "Pixel 8"}
+        elif m == "POST" and u.path == "/api/infra/phones/android/adopt":
+            body = {"phone_id": 9, "name": "Galaxy S23"}
+        elif m == "POST" and u.path == "/api/infra/phones/ios":
             body = {"phone_id": 4, "token": "jph_TESTNOEGLE_1234567890abcdef", "endpoints": {"ask": API + "/api/phone-bridge/ask", "share": API + "/api/phone-bridge/share"}}
         elif m in ("PATCH", "DELETE") and u.path.startswith("/api/infra/phones/"):
             body = {"ok": True, "permissions": []}
@@ -103,6 +114,20 @@ async def run(p, name, viewport):
     # Telefoner: tilføj iPhone → nøglen vises én gang + vejledning; tilladelse gemmes; fjern adgang
     await page.click("[data-open='phone']")
     await page.wait_for_selector("[data-revoke='3']")            # telefonerne er hentet (ikke kun den tomme ramme)
+    # Android: Jarvis leder selv, når panelet åbnes – ingen adresser eller koder at taste
+    await page.wait_for_selector("[data-adopt='R58USB01']", timeout=15000)
+    assert any(c[0] == "POST" and c[1] == "/api/infra/phones/android/discover" for c in calls)
+    pt = await page.inner_text("[data-engine='phone']")
+    assert "Galaxy S23" in pt and "fundet" in pt.lower() and "Parring:" not in pt and "6-cifret" not in pt, pt
+    await page.click("[data-adopt='R58USB01']")
+    await page.wait_for_function("document.querySelector('.lv-note')?.textContent.includes('Telefonen er tilføjet')", timeout=10000)
+    assert json.loads([c for c in calls if c[1] == "/api/infra/phones/android/adopt"][-1][2]) == {"bridge_id": 1, "id": "R58USB01"}
+    await page.click("[data-engine='phone'] .row [data-qr]")
+    await page.wait_for_selector(".infra-qr svg", timeout=10000)
+    assert "Par enhed med QR-kode" in await page.inner_text(".infra-qr")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"infra-{name}-android-qr.png"), full_page=False)
+    await page.wait_for_function("document.querySelector('.lv-note')?.textContent.includes('Pixel 8 er forbundet')", timeout=15000)
+    assert not await page.query_selector(".infra-qr")
     assert "sandkasse" in await page.text_content("[data-engine='phone']")
     await page.click("[data-add-ios]")
     await page.wait_for_selector(".infra-code")

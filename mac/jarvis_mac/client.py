@@ -57,5 +57,7 @@ class Client:
         """Send resultatet af en søgning til skyens enhedsregister. Svaret kan indeholde ny konfiguration."""
         return self.call("POST", "/api/device/network/sync", body, timeout=40) or {}
 
-    def heartbeat(self) -> dict:
-        return self.call("POST", "/api/device/heartbeat", {})
+    def heartbeat(self, capabilities: list[str] | None = None, version: str = "") -> dict:
+        """Melder liv – og (ved start) hvad Mac'en kan nu, så nye evner (fx Android) virker uden ny parring."""
+        body = {"capabilities": capabilities, "version": version} if capabilities is not None else {}
+        return self.call("POST", "/api/device/heartbeat", body)

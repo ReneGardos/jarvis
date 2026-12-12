@@ -98,6 +98,12 @@ def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep,
         net._CFG["cfg"] = cfg
         threading.Thread(target=Monitor(cfg, Client(cfg["server"], cfg["token"])).loop, args=(stop,), daemon=True,
                          name="jarvis-netmonitor").start()
+    try:                                         # meld hvad denne version kan (nye handlinger kræver ikke ny parring)
+        from jarvis_mac import VERSION
+        from jarvis_mac.config import capabilities, here
+        client.heartbeat(capabilities=here(capabilities(cfg)), version=VERSION)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Kunne ikke melde evner: %s", e)
     log.info("Jarvis til Mac kører – venter på opgaver fra %s", cfg["server"])
     if cfg.get("autopilot", True):          # macOS spørger om lov til skærm og mus/tastatur – for netop denne baggrundsproces
         try:
