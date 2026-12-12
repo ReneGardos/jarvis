@@ -5657,3 +5657,68 @@ main:has(.bx) { max-width: 1320px; }
 .dash-foot .btn { min-height: 44px; padding: 0 18px; }
 .dash-foot + .dash-hint { margin-top: 10px; }
 .dash-ver { opacity: .7; font-variant-numeric: tabular-nums; }
+
+/* ---------- Kontrolcenteret øverst på forsiden ---------- */
+.kc.kc-home { padding-bottom: 8px; margin-bottom: 18px; }
+.kc-home .kc-quick, .kc-home .kc-time, .kc-home .kc-talk { display: none; }
+.kc-home .kc-orb-wrap { min-height: 300px; }
+.kc-home .kc-grid { grid-template-areas:
+  "core core core orb orb orb orb orb orb feed feed feed"
+  "agents agents agents agents agents agents agents mon mon mon mon mon"
+  "mem mem mem mem llm llm llm llm llm llm llm llm"; }
+.kc-home .kc-rings { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+@container kc (max-width: 1060px) {
+  .kc-home .kc-grid { grid-template-areas: "orb orb" "core feed" "agents agents" "mon mon" "mem llm"; }
+  .kc-home .kc-rings { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container kc (max-width: 640px) {
+  .kc-home .kc-grid { grid-template-areas: "orb" "core" "feed" "agents" "mon" "mem" "llm"; }
+  .kc-home .kc-orb-wrap { min-height: 250px; }
+  .kc-home .kc-rings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kc-collapsed { width: 100%; display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; border: 1px solid rgba(62, 232, 255, .3); background: rgba(6, 18, 32, .72); color: #dff6ff; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.kc-collapsed b { letter-spacing: .14em; text-transform: uppercase; font-size: 12px; color: #3ee8ff; }
+.kc-collapsed .kc-logo { width: 22px; height: 22px; border: 2px solid #3ee8ff; border-radius: 50%; box-shadow: 0 0 10px #3ee8ff; flex: none; }
+.kc-collapsed .kc-logo::after { inset: 5px; }
+.kc-collapsed .kc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; }
+.kc-collapsed .kc-dot.warn { background: #fbbf24; } .kc-collapsed .kc-dot.bad { background: #f87171; } .kc-collapsed .kc-dot.idle { background: #64748b; }
+.kc-collapsed i { margin-left: auto; font-style: normal; color: rgba(190, 230, 255, .62); font-size: 12px; }
+/* Forsiden under kontrolcenteret: kernen og hilsenen står allerede ovenfor */
+#kcHome:has(.kc-home) + #dashHome :is(.dash-hud, .dash-lead, .dash-pills, .cmdbar, .sysbar, .hud-legend, .dash-actions) { display: none !important; }
+#kcHome:has(.kc-home) + #dashHome .dash-head { margin-bottom: 6px; padding-bottom: 0; min-height: 0; }
+#kcHome:has(.kc-home) + #dashHome .dash-date::before { content: "DINE KORT · "; letter-spacing: .14em; }
+.kc-home #kcRefresh { display: none; }
+
+/* ---------- Kontrolcenter på forsiden: hilsen i kernen, scan-linje og tæt telefon-opstilling ---------- */
+.kc-greet { text-align: center; margin-bottom: 4px; max-width: 100%; }
+.kc-greet h1 { margin: 0; font-size: clamp(22px, 3.2vw, 32px); line-height: 1.15; color: #effcff; text-shadow: 0 0 18px rgba(62, 232, 255, .35); }
+.kc-greet p { margin: 4px 0 0; font-size: 13.5px; color: var(--kc-dim); }
+.kc-pills { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.kc-pills .pill { font-size: 11px; }
+.kc-home .kc-orb-txt b { font-size: 15px; letter-spacing: .5em; opacity: .85; }
+.kc-home .kc-orb-wrap { padding-top: 18px; padding-bottom: 16px; }
+.kc-scan { position: absolute; left: 0; right: 0; top: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, transparent, rgba(62, 232, 255, .09) 70%, rgba(62, 232, 255, .28)); border-bottom: 1px solid rgba(62, 232, 255, .5); animation: kcScan 5s linear infinite; opacity: 0; }
+@keyframes kcScan { 0% { transform: translateY(-90px); opacity: 0; } 8% { opacity: 1; } 55% { opacity: 1; } 70%, 100% { transform: translateY(520px); opacity: 0; } }
+.kc-panel { transition: border-color .2s, box-shadow .2s; }
+.kc-first .kc-panel { animation: kcRise .45s cubic-bezier(.2, .8, .2, 1) both; }
+.kc-grid > .kc-panel:nth-child(2) { animation-delay: .05s; } .kc-grid > .kc-panel:nth-child(3) { animation-delay: .1s; } .kc-grid > .kc-panel:nth-child(4) { animation-delay: .15s; }
+.kc-grid > .kc-panel:nth-child(n+5) { animation-delay: .2s; }
+@keyframes kcRise { from { opacity: 0; transform: translateY(14px); } }
+@media (hover: hover) { .kc-panel:hover { border-color: rgba(62, 232, 255, .5); box-shadow: inset 0 0 28px rgba(62, 232, 255, .08), 0 14px 36px rgba(0, 0, 0, .45), 0 0 22px rgba(62, 232, 255, .12); } }
+@container kc (max-width: 640px) {
+  /* Telefon: AI-kerne som en strimmel man stryger i, agenter som karrusel, fire målere på én række */
+  .kc-home .kc-core-list { padding: 10px 0 10px 12px; } .kc-home .kc-core-list h3 { display: none; }
+  .kc-home .kc-core-list ul { display: flex; flex-direction: row; overflow-x: auto; gap: 8px; scrollbar-width: none; padding-right: 12px; scroll-snap-type: x proximity; }
+  .kc-home .kc-core-list ul::-webkit-scrollbar, .kc-home .kc-agent-grid::-webkit-scrollbar { display: none; }
+  .kc-home .kc-core-list li { flex: none; scroll-snap-align: start; }
+  .kc-home .kc-core-list button { grid-template-columns: auto auto; column-gap: 8px; row-gap: 0; padding: 8px 12px; white-space: nowrap; }
+  .kc-home .kc-core-list span:last-child { grid-column: 2; }
+  .kc-home .kc-agent-grid { display: flex; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 0 14px; }
+  .kc-home .kc-agent { flex: 0 0 68%; scroll-snap-align: start; }
+  .kc-home .kc-rings { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .kc-home .kc-ring > small { display: none; } .kc-home .kc-ring figcaption b { font-size: 11.5px; } .kc-home .kc-ring figcaption span { font-size: 8px; }
+  .kc-home .kc-feed li:nth-child(n+4) { display: none; }
+  .kc-home .kc-head { flex-wrap: nowrap; } .kc-home .kc-status { display: none; } .kc-home .kc-brand small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .kc-scan { display: none; } .kc-panel { animation: none; } }
+.kc-home .kc-orb-txt > b { display: none; }
