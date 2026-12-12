@@ -17,6 +17,9 @@ def clean_messages(messages: list[dict]) -> list[dict]:
     out = []
     for m in messages:
         c = m.get("content")
+        if isinstance(c, list) and c and all(isinstance(p, dict) and p.get("type") in ("text", "image_url") for p in c):
+            out.append({"role": m.get("role") or "user", "content": c})      # billede + tekst (Vision) sendes uændret
+            continue
         if not isinstance(c, str):
             c = "" if c is None else str(c)
         out.append({"role": m.get("role") or "user", "content": c if c.strip() else "(tomt svar)"})

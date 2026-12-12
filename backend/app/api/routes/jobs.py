@@ -119,7 +119,14 @@ async def live_jobs(v: str = "", db: AsyncSession = Depends(get_db)):
                                   func.coalesce(func.sum(UsageRecord.tokens_in), 0), func.coalesce(func.sum(UsageRecord.tokens_out), 0))
                            .where(UsageRecord.ts >= since).group_by(UsageRecord.provider, UsageRecord.model))
     names = {a.id: a.name for a in (await db.scalars(select(CustomAgent))).all()}
-    snap = live.snapshot(rows, names=names, models=models, usage=usage, day=live.usage_rows(day.all()))
+    from app.services.teamwork import board_items
+    try:
+        board = await board_items(db, 10)
+    except Exception:  # noqa: BLE001 – tavlen er en bonus
+        board = []
+    # Startede/afsluttede tider for kort og nøgletal (uden trin og log – listen her er let)
+    snap = live.snapshot(rows, names=names, models=models, usage=usage, day=live.usage_rows(day.all()), board=board,
+                         now=datetime.now(timezone.utc))
     if v and v == snap["version"]:
         return {"unchanged": True, "version": v}
     return snap

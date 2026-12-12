@@ -25,7 +25,8 @@ MAX_STEPS = 6
 DEP_CHARS = 2500          # så meget af et tidligere trins resultat følger med til de trin, der bygger på det
 
 # Server-agenter, en plan må bruge (agenter, der styrer enheder eller computer, kan ikke nås ad denne vej).
-PLAN_AGENTS = ("research", "business", "finance", "marketing", "document", "planning", "sales", "legal", "construction", "assistant")
+PLAN_AGENTS = ("research", "business", "finance", "marketing", "document", "planning", "sales", "legal", "construction", "assistant",
+               "vision", "reasoning")
 
 DEVICE_AGENT = "app"
 DEVICE_DESC = ("Udføres i brugerens app: opret eller ret kunder, fakturakladder, tilbud, medarbejdere og vagter i appens egne data; "
