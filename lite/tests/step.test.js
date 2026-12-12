@@ -1,7 +1,7 @@
 // STEP AP214-eksport. Kør: node --test tests/step.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { demoHouse, faceNormal, mesh3d, toSTEP, wallBoxes } from "../cad.js";
+import { demoHouse, faceNormal, mesh3d, plateSolids, stepSolids, toSTEP, wallBoxes } from "../cad.js";
 
 const parse = (s) => {
   const data = s.slice(s.indexOf("DATA;") + 5, s.lastIndexOf("ENDSEC;"));
@@ -24,8 +24,8 @@ test("filen er gyldig ISO 10303-21 med AP214-skema og produktstruktur", () => {
   const ents = parse(s);
   for (const [n, body] of ents) for (const r of body.matchAll(/#(\d+)/g)) assert.ok(ents.has(+r[1]), `#${n} peger på #${r[1]}, som ikke findes`);
   const kinds = [...ents.values()].map((b) => b.match(/^\(?([A-Z_]+)/)[1]);
-  for (const k of ["SHAPE_DEFINITION_REPRESENTATION", "PRODUCT_DEFINITION_SHAPE", "MANIFOLD_SURFACE_SHAPE_REPRESENTATION",
-    "SHELL_BASED_SURFACE_MODEL", "OPEN_SHELL", "APPLICATION_PROTOCOL_DEFINITION"]) assert.ok(kinds.includes(k), k);
+  for (const k of ["SHAPE_DEFINITION_REPRESENTATION", "PRODUCT_DEFINITION_SHAPE", "SHAPE_REPRESENTATION_RELATIONSHIP",
+    "FACETED_BREP_SHAPE_REPRESENTATION", "CLOSED_SHELL", "APPLICATION_PROTOCOL_DEFINITION"]) assert.ok(kinds.includes(k), k);
   assert.match(s, /SI_UNIT\(\.MILLI\.,\.METRE\.\)/);
   assert.ok(![...ents.values()].some((b) => /\d,|\(\d+\)|\d\)/.test(b.replace(/#\d+/g, "#").replace(/'[^']*'/g, "''").replace(/\d+\.\d*(E-?\d+)?/g, "R").replace(/\b(3|2000)\b/g, "N"))), "alle tal er REAL med punktum");
 });
@@ -34,8 +34,9 @@ test("hver flade er plan, har en enhedsnormal og alle 3D-modellens flader er med
   const m = demoHouse(), { vertices: V, faces: F } = mesh3d(m);
   const ents = parse(toSTEP(m));
   const surf = [...ents.values()].filter((b) => b.startsWith("FACE_SURFACE"));
-  // væggene er legemer (6 sider pr. kasse); gulv og tag er flader som før
-  assert.equal(surf.length, F.filter((f) => f.g !== "wall" && faceNormal(f.v.map((i) => V[i]))).length + 6 * wallBoxes(m).length);
+  // alt er legemer: én plan flade pr. side af hvert legeme (vægkasser, gulv- og tagplader)
+  assert.equal(surf.length, stepSolids(m).reduce((a, so) => a + so.faces.length, 0));
+  assert.ok(F.length > 0 && V.length > 0);
   const nums = (b) => b.match(/\(([^()]*)\)\)$/)[1].split(",").map(Number);
   for (const b of surf) {
     const [, boundRef, planeRef] = b.match(/\(#(\d+)\),#(\d+)/);
@@ -53,6 +54,25 @@ test("udartede flader springes over, og normalen følger omløbsretningen", () =
   assert.deepEqual(faceNormal([[0, 1, 0], [1, 1, 0], [1, 0, 0], [0, 0, 0]]), [0, 0, -1]);
 });
 
+test("gulv og tag er plader med tykkelse for alle tagtyper – gulvet under z = 0, taget under tagfladen", () => {
+  for (const type of ["gable", "hip", "mono", "flat"]) {
+    const m = demoHouse(); m.roof = { type, pitch: 30, overhang: 500 };
+    const pl = plateSolids(m), kinds = pl.map((p) => p.kind);
+    assert.equal(kinds.filter((k) => k === "slab").length, 1, type);
+    assert.ok(kinds.filter((k) => k === "roof").length >= 1, type);
+    if (type === "mono") assert.equal(kinds.filter((k) => k === "gable").length, 2);
+    const slab = pl.find((p) => p.kind === "slab");
+    assert.equal(Math.min(...slab.pts.map((p) => p[2])), -100); assert.equal(Math.max(...slab.pts.map((p) => p[2])), 0);
+    const roofTop = Math.max(...mesh3d(m).vertices.map((v) => v[2]));
+    for (const r of pl.filter((p) => p.kind === "roof")) assert.ok(Math.max(...r.pts.map((p) => p[2])) <= roofTop + 0.01, "taget stikker ikke op over tagfladen");
+    // gulvets rumfang = grundplan × 100 mm
+    const b = mesh3d(m).bounds;
+    assert.ok(Math.abs(slab.volume - b.w * b.d * 100) < 1, type);
+    const ents = parse(toSTEP(m));
+    assert.equal([...ents.values()].filter((x) => x.startsWith("FACETED_BREP(")).length, wallBoxes(m).length + pl.length, type);
+  }
+});
+
 test("væggene er massive legemer: lukkede kasser med udadvendte sider og det rigtige rumfang", () => {
   const m = demoHouse(), boxes = wallBoxes(m);
   // rumfang = væggenes fulde rumfang minus hullerne til døre og vinduer
@@ -61,13 +81,14 @@ test("væggene er massive legemer: lukkede kasser med udadvendte sider og det ri
   assert.ok(Math.abs(boxes.reduce((a, b) => a + b.volume, 0) - (full - holes)) < 1, "rumfang");
   const ents = parse(toSTEP(m));
   const kinds = [...ents.values()].map((b) => b.match(/^\(?([A-Z_0-9]+)/)[1]);
-  assert.equal(kinds.filter((k) => k === "FACETED_BREP").length, boxes.length);
+  assert.equal(kinds.filter((k) => k === "FACETED_BREP").length, stepSolids(m).length);
+  assert.ok(!kinds.includes("OPEN_SHELL"), "ingen løse flader tilbage");
   assert.ok(kinds.includes("FACETED_BREP_SHAPE_REPRESENTATION") && kinds.includes("CLOSED_SHELL"));
   const nums = (b) => b.match(/\(([^()]*)\)\)$/)[1].split(",").map(Number);
   for (const [id, body] of ents) {
     if (!body.startsWith("CLOSED_SHELL")) continue;
     const faceIds = [...body.matchAll(/#(\d+)/g)].map((r) => +r[1]);
-    assert.equal(faceIds.length, 6, "kassen har 6 sider");
+    assert.ok(faceIds.length >= 5, "et legeme har mindst 5 sider");
     const edges = new Map(), pts = [];
     const loops = faceIds.map((f) => {
       const bound = ents.get(+ents.get(f).match(/\(#(\d+)\)/)[1]);
@@ -82,7 +103,7 @@ test("væggene er massive legemer: lukkede kasser med udadvendte sider og det ri
     // hver sides normal peger væk fra kassens midte
     const c = pts.reduce((s, p) => [s[0] + p[0] / pts.length, s[1] + p[1] / pts.length, s[2] + p[2] / pts.length], [0, 0, 0]);
     for (const L of loops) {
-      const P = L.map((i) => nums(ents.get(i))), n = faceNormal(P), mid = P.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4, s[2] + p[2] / 4], [0, 0, 0]);
+      const P = L.map((i) => nums(ents.get(i))), n = faceNormal(P), mid = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length, s[2] + p[2] / P.length], [0, 0, 0]);
       assert.ok((mid[0] - c[0]) * n[0] + (mid[1] - c[1]) * n[1] + (mid[2] - c[2]) * n[2] > 0, `#${id}: siden vender indad`);
     }
   }

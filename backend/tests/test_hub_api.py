@@ -113,3 +113,52 @@ def test_mail_api_uses_gmail_connection_when_no_main_account(users, monkeypatch)
             # anden bruger ser ikke Renés Gmail
             assert (await c.get("/api/mail/inbox", headers=b)).status_code in (403, 404)
     run(scenario())
+
+
+def test_agenternes_kalender_bruger_brugerens_google_kalender(users, monkeypatch):  # noqa: F811
+    """calendar_list / calendar_free_slots læser Google-kalenderen via forbindelsen; calendar_create opretter i den."""
+    from sqlalchemy import select
+    from app.db.models import User
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session, user_session
+    import app.tools.builtin  # noqa: F401 – registrerer værktøjerne
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.core.config import get_settings
+    from app.tools.framework import ToolContext, registry
+    _, a, _b = users
+    calls = []
+
+    async def fake_mcp(url, token, method, params=None):
+        name, args = (params or {}).get("name"), (params or {}).get("arguments") or {}
+        calls.append((name, args))
+        if name == "list_events":
+            return {"structuredContent": {"events": [{"id": "e1", "summary": "Tandlæge", "start": {"dateTime": "2026-12-14T10:00:00+01:00"},
+                                                      "end": {"dateTime": "2026-12-14T11:00:00+01:00"}}]}}
+        if name == "create_event":
+            return {"structuredContent": {"id": "nyt-1", "htmlLink": "https://calendar.google.com/event?eid=nyt-1"}}
+        raise ValueError("ukendt")
+    monkeypatch.setattr(C, "mcp", fake_mcp)
+
+    async def scenario():
+        async with system_session(SessionLocal) as db:
+            uid = await db.scalar(select(User.id).where(User.email == "a@jarvis.test"))
+            await C.upsert(db, uid, {"id": "gcal-1", "kind": "gcal", "name": "Kalender – rene@gmail.com", "account": "rene@gmail.com",
+                                     "url": C.CATALOG["gcal"]["url"], "auth": {"type": "oauth", "access_token": "AT", "expires_at": 9e12},
+                                     "tools": [], "status": "ok"})
+        async with user_session(SessionLocal, uid) as db:
+            ctx = ToolContext(agent="personal", db=db)
+            lst = await registry.tools["calendar_list"].handler(ctx, {"start": "2026-12-14T00:00:00+01:00", "days": 1})
+            assert [e["title"] for e in lst] == ["Tandlæge"] and lst[0]["calendar"] == "rene@gmail.com"
+            free = await registry.tools["calendar_free_slots"].handler(ctx, {"date": "2026-12-14", "min_minutes": 60, "from_hour": 0, "to_hour": 23})
+            busy0, busy1 = datetime.fromisoformat("2026-12-14T10:00:00+01:00"), datetime.fromisoformat("2026-12-14T11:00:00+01:00")
+            spans = [(datetime.fromisoformat(x["start"]), datetime.fromisoformat(x["end"])) for x in free]
+            assert spans and not any(s0 < busy1 and e0 > busy0 for s0, e0 in spans), free                   # tandlægen er optaget
+            made = await registry.tools["calendar_create"].handler(ctx, {"title": "Møde med Hansen", "start": "2026-12-15T09:00:00+01:00"})
+            assert made["id"] == "nyt-1" and made["calendar"] == "rene@gmail.com" and made["url"].endswith("nyt-1")
+            args = next(a_ for n, a_ in calls if n == "create_event")
+            tz = get_settings().timezone
+            local = datetime.fromisoformat("2026-12-15T09:00:00+01:00").astimezone(ZoneInfo(tz)).replace(tzinfo=None)
+            assert args["summary"] == "Møde med Hansen" and args["timeZone"] == tz and args["startTime"] == local.isoformat(), args
+            assert datetime.fromisoformat(args["endTime"]) - datetime.fromisoformat(args["startTime"]) == (busy1 - busy0)   # 1 time
+    run(scenario())

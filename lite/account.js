@@ -164,7 +164,7 @@ export const mode = {
   get: () => api("/api/mode"),
   set: (m) => api("/api/mode", { method: "PUT", body: { mode: m } }),
 };
-export const MODES = { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel" };
+export const MODES = { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel", private: "Privat (kun egen AI)" };
 export const automations = {
   list: () => api("/api/automations"),
   create: (a) => api("/api/automations", { method: "POST", body: a }),
@@ -286,7 +286,7 @@ export const github = {
 };
 
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["gemini_api_key", "Google Gemini (gratis – reserve for agenterne)", ""], ["mistral_api_key", "Mistral (gratis – reserve for agenterne)", ""], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
+  ["groq_api_key", "Groq", "gsk_"], ["gemini_api_key", "Google Gemini (gratis – reserve for agenterne)", ""], ["mistral_api_key", "Mistral (gratis – reserve for agenterne)", ""], ["own_ai_url", "Egen AI-server – adresse (https://…, til agenterne)", "https://"], ["own_ai_key", "Egen AI-server – nøgle (fra installationen)", ""], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
   ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
   ["datafordeler_api_key", "Datafordeler API-nøgle (BBR/matrikel – gratis)", ""], ["datafordeler_client_id", "Datafordeler client id (EJF salgspriser)", ""],
   ["datafordeler_client_secret", "Datafordeler client secret (EJF salgspriser)", ""],

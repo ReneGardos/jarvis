@@ -110,12 +110,12 @@ const RENDER = { images: () => renderImages(view()), animationer: () => import("
   live: () => import("./live-ui.js").then((L) => L.renderLive(view(), { go })),
   system: () => import("./system-ui.js").then((S) => S.renderSystem(view(), { go })),
   command: () => import("./command-ui.js").then((C) => C.renderCommand(view(), { go })),
-  forbindelser: () => import("./connections-ui.js").then((C) => { view().innerHTML = `<h2>Forbindelser</h2><div id="connSlot"></div>
+  forbindelser: () => Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]).then(([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
-      <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og flere tjenester</button>
+      <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og Mac – trin for trin</button>
       <button class="btn sub" type="button" data-go-page="account">Nøgler (AI, E2B, Google, bank) og notifikationer</button>
       <button class="btn sub" type="button" data-go-page="more">Egen AI-server og stemme (Indstillinger)</button>
-      <button class="btn sub" type="button" data-go-page="computer">Jarvis til Mac – installér og styr</button></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); }) };
+      <button class="btn sub" type="button" data-go-page="computer">Jarvis til Mac – installér og styr</button></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); FB.wireHomeCard(view(), go); }) };
 /** Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke; kan slås fra under Rutiner). */
 export function logActivity(kind, key) {
   if (state.settings.learnPatterns === false) return;
