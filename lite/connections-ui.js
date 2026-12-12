@@ -123,6 +123,10 @@ export function wireVersion(root) {
 }
 
 
+// Googles personlige opsætning: projekt, API'er + MCP-tjenester og en OAuth-klient til en AI-agent på én side
+export const GOOGLE_PERSONAL = "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=web&isAgent=true";
+const GOOGLE_GUIDE = "https://developers.google.com/workspace/guides/configure-mcp-servers";
+
 // ---------- Konti: Google, GitHub, bank … med ét login (flere konti af samme slags er fint) ----------
 const ICON = { google: "G", github: "GH", bank: "kr", mail: "@", imap: "@", microsoft: "M", notion: "N", slack: "#", dropbox: "D", other: "＋" };
 let acctNote = "";
@@ -133,19 +137,21 @@ function accountsHTML({ conns, catalog, owner, redirect, composio }) {
   const rest = groupAccounts(conns).filter((g) => !big.has(g.provider));
   const adds = addButtons(catalog, { owner, composio }).filter((a) => !big.has(a.kind));
   const msRedirect = String(redirect || "");
-  const guide = { google: `<details class="acct-setup" id="acctGoogleSetup"><summary>Vejledning: slå Google-login til (ca. 5 min, én gang)</summary>
+  const guide = { google: `<details class="acct-setup" id="acctGoogleSetup"><summary>Vejledning: slå Google-login til (ca. 3 min, én gang)</summary>
+      <p class="muted acct-help">Googles personlige opsætning: én side, ingen app-gennemgang, og Google slår selv Gmail, Kalender, Drive og Kontakter til. Virker for din egen Google-konto.</p>
       <ol>
-        <li>Åbn <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud → Nyt projekt</a>, kald det "Jarvis", og tryk Opret.</li>
-        <li>Slå disse til (tryk Aktivér på hver): <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail</a>, <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Calendar</a>, <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Drive</a>, <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener">People</a> – samt deres <b>MCP API</b>-udgaver (søg "MCP" i biblioteket).</li>
-        <li>Under <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>: vælg <b>External</b>, udfyld navn og din e-mail, og tryk <b>Publish app</b> (ellers udløber login efter 7 dage). Første gang du logger ind, siger Google "Google har ikke bekræftet denne app" – tryk <b>Avanceret → Gå til Jarvis</b>. Det er normalt for din egen app.</li>
-        <li>Under <a href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noopener">Clients → Create client</a>: type <b>Web application</b>, og indsæt under "Authorized redirect URIs":
+        <li>Åbn <a href="${GOOGLE_PERSONAL}" target="_blank" rel="noopener">Google Cloud → personlig opsætning</a>, og log ind med den Google-konto, Jarvis skal bruge.</li>
+        <li>Under <b>Select Project</b>: opret et nyt projekt, og kald det "Jarvis".</li>
+        <li>Name: "Jarvis". Application type: <b>Web application</b>. Under <b>Authorized redirect URIs</b> tryk <b>+ Add URI</b>, og indsæt:
           <div class="row" style="margin:6px 0"><input readonly value="${esc(redirect || "")}" id="acctRedirect" style="font-size:12px"/><button class="btn sub sm" type="button" data-acct-copy="acctRedirect">Kopiér</button></div></li>
-        <li>Tryk <b>Download JSON</b> i dialogen, og vælg filen her – eller indsæt id og hemmelighed:
+        <li>Tjek at <b>Use this client for an AI-powered agent</b> er slået til, sæt flueben ved "I agree …", og tryk <b>Continue</b>.</li>
+        <li>Kopiér <b>Client ID</b> og <b>Client Secret</b>, og indsæt dem her – eller vælg den JSON-fil, Google lader dig hente:
           <div class="row" style="margin-top:6px"><label class="btn sub sm" style="cursor:pointer">Vælg JSON-fil<input type="file" accept=".json,application/json" hidden data-acct-gjson/></label></div>
           <div class="grid2" style="margin-top:6px"><input id="acctGid" placeholder="Klient-id (…apps.googleusercontent.com)" autocomplete="off" autocapitalize="off" spellcheck="false"/>
           <input id="acctGsec" type="password" placeholder="Klienthemmelighed" autocomplete="off"/></div>
           <button class="btn sm" type="button" data-acct-gsave style="margin-top:8px">Gem og slå Google-login til</button></li>
-      </ol></details>`, microsoft: `<details class="acct-setup" id="acctMsSetup"><summary>Vejledning: slå Microsoft-login til (ca. 5 min, én gang)</summary>
+      </ol>
+      <p class="muted acct-help">Skal flere personer (fx ansatte) logge ind med deres egen Google-konto, kræver det en almindelig app hos Google i stedet: <a href="${GOOGLE_GUIDE}" target="_blank" rel="noopener">Googles vejledning</a>.</p></details>`, microsoft: `<details class="acct-setup" id="acctMsSetup"><summary>Vejledning: slå Microsoft-login til (ca. 5 min, én gang)</summary>
       <p class="muted acct-help">Microsoft kræver siden 2024 en "mappe" (tenant) for at oprette apps. Har du Microsoft 365 til firmaet (arbejdskonto), så log ind med den. Med kun en privat Hotmail/Outlook-konto skal du først oprette en gratis <a href="https://azure.microsoft.com/free" target="_blank" rel="noopener">Azure-konto</a> (de beder om et kort til bekræftelse). Appen virker bagefter for både private og arbejdskonti.</p>
       <ol>
         <li>Åbn <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade" target="_blank" rel="noopener">Microsoft Entra → Ny app-registrering</a> og log ind med din Microsoft-konto. Navn: "Jarvis".</li>
@@ -161,6 +167,7 @@ function accountsHTML({ conns, catalog, owner, redirect, composio }) {
   const acctRow = (g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
         <div class="conn-body"><b>${esc(g.title.replace(/^GitHub – /, ""))}</b><small class="muted">${esc(g.status === "error" ? g.error : g.services.join(" · "))}</small></div>
         <button class="btn ghost sm" type="button" data-acct-del="${esc(g.ids.join(","))}" data-acct-name="${esc(g.title)}">Fjern</button></div>`;
+  const viaCp = (k) => (catalog || []).some((i) => i.kind === k && i.via === "composio");
   const setupNeeded = tiles.some((t) => t.state === "setup" && t.kind !== "github");
   return `<div class="acct">
     ${acctNote}
@@ -172,7 +179,8 @@ function accountsHTML({ conns, catalog, owner, redirect, composio }) {
       </div>
       ${t.accounts.length ? `<div class="acct-list">${t.accounts.map(acctRow).join("")}</div>` : ""}
       ${t.kind === "github" ? `<div class="svc-dev" data-gh-dev hidden></div>` : ""}
-      ${t.state === "setup" && guide[t.kind] ? guide[t.kind] : ""}
+      ${guide[t.kind] && (t.state === "setup" || (owner && viaCp(t.kind))) ? (t.state === "setup" ? guide[t.kind]
+        : guide[t.kind].replace(/<summary>[^<]*<\/summary>/, `<summary>Brug din egen ${t.kind === "google" ? "Google" : "Microsoft"}-app i stedet for Composio (ingen mellemmand)</summary>`)) : ""}
     </div>`).join("")}</div>
     ${rest.length ? `<div class="acct-list">${rest.map((g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
         <span class="acct-ic acct-${g.provider === "mail" ? "mail" : g.provider === "bank" ? "bank" : "other"}" aria-hidden="true">${ICON[g.provider]}</span>

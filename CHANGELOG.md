@@ -1,5 +1,10 @@
 # Changelog
 
+## Google på én side (app v232) – 12. december 2026
+
+- Vejledningen "slå Google-login til" (Forbindelser → Google) bruger nu Googles personlige opsætning: én side, hvor Google selv opretter projektet, slår Gmail, Kalender, Drive og Kontakter (inkl. deres MCP-tjenester) til og laver en klient til en AI-agent. Den gamle vejledning manglede MCP-tjenesterne og "AI-powered agent", som Googles Gmail-forbindelse kræver i dag.
+- **Rettet:** var Composio slået til, kunne ejeren ikke finde stedet at lægge sin egen Google-app ind. Nu står "Brug din egen Google-app i stedet for Composio" altid under Google for ejeren.
+
 ## Nøgler og forbrug (app v231) – 12. december 2026
 
 - **Indstillinger → AI-hjerne → AI-modeller** viser nu også *Agenterne på serveren*: om Groq, Gemini og Mistral har en brugbar nøgle (Klar / Mangler nøgle / Ikke sat op) – uden at nøglen selv vises – og hvor meget hver udbyder er brugt de sidste 30 dage.

@@ -22,14 +22,14 @@ async def serve(route):
     await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
 
 
-async def run(p, name, viewport, role="super_admin"):
+async def run(p, name, viewport, role="super_admin", cp=False):
     browser = await p.chromium.launch()
     ctx = await browser.new_context(viewport=viewport, service_workers="block")
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'%s',email:'r@x'}));" % role)
     page = await ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    st = {"google": False, "gh": True, "conns": [], "secrets": {}, "next": ["rene@gmail.com", "firma@success.dk"], "deleted": []}
+    st = {"google": False, "gh": True, "conns": [], "secrets": {}, "next": ["rene@gmail.com", "firma@success.dk"], "deleted": [], "cp": cp}
 
     async def api(route):
         req = route.request
@@ -41,9 +41,9 @@ async def run(p, name, viewport, role="super_admin"):
         if path == "/api/connect/catalog":
             g = {"google_oauth_client_id", "google_oauth_client_secret"} <= set(st["secrets"])
             ms = {"microsoft_oauth_client_id", "microsoft_oauth_client_secret"} <= set(st["secrets"])
-            out = {"redirect_uri": API + "/api/connect/callback", "composio": False, "own": {"google": g, "microsoft": ms, "github": st["gh"]}, "items": [
+            out = {"redirect_uri": API + "/api/connect/callback", "composio": st["cp"], "own": {"google": g, "microsoft": ms, "github": st["gh"]}, "items": [
                 {"kind": "microsoft", "name": "Outlook / Microsoft", "ready": ms, "auth": "microsoft"},
-                {"kind": "google", "name": "Google-konto", "ready": g, "bundle": G},
+                {"kind": "google", "name": "Google-konto", "ready": g or st["cp"], "bundle": G, "via": "composio" if st["cp"] and not g else ""},
                 {"kind": "github", "name": "GitHub", "ready": st["gh"]}, {"kind": "bank", "name": "Bank", "ready": False}]}
         elif path == "/api/connect" and req.method == "GET":
             out = st["conns"]
@@ -76,6 +76,18 @@ async def run(p, name, viewport, role="super_admin"):
     await page.goto(BASE + "index.html#forbindelser")
     await page.wait_for_selector("[data-svc=google]", timeout=90000)
 
+    if cp:
+        # Composio er slået til: ejeren kan stadig lægge sin egen Google-app ind (ingen mellemmand)
+        await page.wait_for_selector("#acctGoogleSetup")
+        assert "egen Google-app i stedet for Composio" in await page.inner_text("#acctGoogleSetup summary")
+        await page.click("#acctGoogleSetup summary")
+        await page.fill("#acctGid", "123-abc.apps.googleusercontent.com"); await page.fill("#acctGsec", "GOCSPX-hemmelig-123")
+        await page.click("[data-acct-gsave]")
+        await page.wait_for_function("!document.querySelector('#acctGoogleSetup')")
+        assert st["secrets"]["google_oauth_client_id"] == "123-abc.apps.googleusercontent.com"
+        await browser.close(); assert not errors, errors
+        return print(f"OK {name}")
+
     if role != "super_admin":
         # almindelig bruger: ingen opsætning, kun besked om at ejeren skal slå det til
         assert await page.locator("#acctGoogleSetup").count() == 0 and await page.locator("#acctOneClick").count() == 0
@@ -89,6 +101,8 @@ async def run(p, name, viewport, role="super_admin"):
     await page.click("[data-acct-add=google]")
     await page.wait_for_selector("#acctGoogleSetup[open]")
     assert (await page.input_value("#acctRedirect")).endswith("/api/connect/callback")
+    href = await page.get_attribute("#acctGoogleSetup ol a", "href")             # Googles personlige opsætning (én side, AI-agent-klient)
+    assert "auth/overview/personal" in href and "isAgent=true" in href and "clientType=web" in href, href
     await page.set_input_files("[data-acct-gjson]", files=[{"name": "client_secret.json", "mimeType": "application/json",
         "buffer": json.dumps({"web": {"client_id": "123-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-hemmelig-123"}}).encode()}])
     await page.wait_for_selector("[data-acct-add=google]:not([data-acct-setup])")
@@ -141,5 +155,6 @@ async def main():
         await run(p, "telefon", {"width": 390, "height": 844})
         await run(p, "computer", {"width": 1280, "height": 860})
         await run(p, "bruger", {"width": 390, "height": 844}, role="member")
+        await run(p, "composio", {"width": 390, "height": 844}, cp=True)
 
 asyncio.run(main())
