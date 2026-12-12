@@ -348,6 +348,28 @@ async def refresh_cloud(db, bridge) -> dict:
     return await sync_registry(db, bridge, items, full=True)
 
 
+async def attach_cloud(db, user_id: int, provider: str, cred: dict) -> dict:
+    """Gem nøglen, opret (eller genbrug) skybroen og hent enhederne. Bruges af appen og af den automatiske opsætning."""
+    from sqlalchemy import select
+
+    from app.db.models import Device
+    from app.services import device_cloud as DC
+    from app.services.audit import audit
+    rows = (await db.scalars(select(Device).where(Device.status == "active", Device.platform == "cloud"))).all()
+    b = next((x for x in rows if cloud_provider(x) == provider), None)
+    if b is None:
+        if len(rows) >= 8:
+            raise DC.CloudError("Højst 8 skyforbindelser")
+        b = Device(name=DC.PROVIDERS[provider]["label"], platform="cloud", status="active", capabilities=["net_scan", "net_control", "net_play"],
+                   settings={"cloud": provider, "scan_minutes": 60}, version="sky", last_seen_at=_now())
+        db.add(b)
+        await db.commit()
+    await DC.save_cred(db, user_id, provider, cred)
+    res = await refresh_cloud(db, b)
+    await audit(db, "user", "network.cloud.connect", provider, details={"found": res["found"]})
+    return {"bridge_id": b.id, "name": b.name, **res}
+
+
 def cloud_due(bridge, now=None) -> bool:
     """Skal skyforbindelsen hentes igen (efter dens interval, standard 60 min.; 0 = kun når du beder om det)?"""
     mins = int((getattr(bridge, "settings", None) or {}).get("scan_minutes", 60) or 0)

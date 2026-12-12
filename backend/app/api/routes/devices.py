@@ -215,6 +215,12 @@ async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(d
         a.status = "done" if body.ok else "failed"
         a.result, a.error = dv.trim_result(body.result), body.error
         a.finished_at = datetime.now(timezone.utc)
+        if (a.requested_by or "").startswith("cloudsetup:"):
+            from app.services import cloud_setup as CS     # Jarvis satte en producent-sky op: forbind og fjern nøglen fra loggen
+            try:
+                await CS.finish(s, a)
+            except Exception as e:  # noqa: BLE001
+                a.result = {"setup": {"ok": False, "message": f"{type(e).__name__}: {e}"[:300]}}
         if a.action == "net_scan" and body.ok and isinstance(body.result.get("devices"), list):
             from app.services import network as nw          # en søgning fra appen opdaterer også enhedsregistret
             b = await s.get(Device, d.id)
@@ -291,7 +297,9 @@ async def device_tell(body: TellIn, x_device_token: str | None = Header(default=
     from app.services import webpush
     async with user_session(SessionLocal, d.user_id) as s:
         try:
-            r = await webpush.send_to_user(s, body.title, body.text, "/jarvis/#computer", tag="mac")
+            import re as _re          # nøgler, som autopiloten har læst under en opsætning, sendes aldrig som push
+            text = _re.sub(r"(N[ØO]GLE|CLIENT_ID|CLIENT_SECRET)\s*:\s*\S+", r"\1: [skjult]", body.text)
+            r = await webpush.send_to_user(s, body.title, text, "/jarvis/#computer", tag="mac")
         except Exception as e:  # noqa: BLE001 – push er en bonus; Mac'en viser også beskeden selv
             return {"ok": False, "error": str(e)[:200]}
     return {"ok": True, **r}

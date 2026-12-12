@@ -10,7 +10,7 @@ const TABS = [["overblik", "Overblik"], ["kort", "Kort"], ["enheder", "Enheder"]
 const KEYS = ["up", "down", "left", "right", "ok", "back", "home", "menu", "exit", "channel_up", "channel_down", "source", "info"];
 let host, tab = "overblik", busy = false, pairTimer = null, detail = null, lastScan = "";
 let data = { overview: null, bridges: [], devices: [], approvals: [], clouds: [] };
-let hcTimer = null;
+let hcTimer = null, autoTimer = null;
 let filt = { q: "", category: "", status: "", bridge: "" };
 
 const errText = (e) => friendlyError(e instanceof ApiError ? e.message : e?.message || String(e));
@@ -296,8 +296,10 @@ function cloudSection() {
     else if (!c.ready) action = `<p class="muted udm-small">Ejeren af Jarvis slår det til én gang (gratis). Bed ham om det.</p>`;
     else if (c.auth === "device") action = `<button class="btn sm" type="button" data-chc>Forbind</button><div class="udm-out" data-chcout></div>`;
     else action = `<button class="btn sm" type="button" data-coauth="${c.id}">Log ind med ${esc(c.label.replace("Samsung ", ""))}</button>`;
+    const auto = !c.connected && c.auto ? `<button class="btn sm udm-auto" type="button" data-cauto="${c.id}">${ic("spark", 15)} Lad Jarvis gøre det</button>
+      <small class="muted udm-small">Jarvis åbner siden på din Mac og klarer resten selv. Du logger kun ind, hvis den beder om det.</small>` : "";
     return `<div class="udm-cloud" data-cloud="${c.id}"><div class="row udm-row"><b>${esc(c.label)}</b>${status}</div>
-      <small class="muted">${esc(c.covers)}</small>${action}<div class="udm-out" data-cout></div></div>`;
+      <small class="muted">${esc(c.covers)}</small>${auto}${action}<div class="udm-out" data-cout></div></div>`;
   };
   return `<section class="card udm-clouds"><h3 style="margin-top:0">Uden computer derhjemme</h3>
     <p class="muted">Har dine apparater wifi, er de allerede forbundet til producentens sky. Jarvis styrer dem gennem den – ligesom Google Home og Alexa – også når du er ude. Ingen computer, ingen bro.</p>
@@ -305,6 +307,28 @@ function cloudSection() {
 }
 
 function wireClouds(body) {
+  $$("[data-cauto]", body).forEach((b) => (b.onclick = async () => {
+    const row = b.closest(".udm-cloud"), out = $("[data-cout]", row);
+    b.disabled = true;
+    let r;
+    try { r = await network.cloudAuto(b.dataset.cauto, $("select", row)?.value || "DK"); }
+    catch (err) { out.textContent = errText(err); b.disabled = false; return; }
+    out.textContent = r.message;
+    clearInterval(autoTimer);
+    let id = r.action_id;
+    const until = Date.now() + 15 * 60000;
+    autoTimer = setInterval(async () => {
+      if (!host?.isConnected || Date.now() > until) return clearInterval(autoTimer);
+      let a;
+      try { a = await devices.action(id); } catch { return; }
+      if (a.status === "queued" || a.status === "running") return;
+      const setup = a.result?.setup || {};
+      if (setup.ok && /slået til/.test(setup.message || "")) { out.textContent = setup.message; await load(true); return; }   // næste trin kører selv
+      clearInterval(autoTimer);
+      out.textContent = setup.message || (a.status === "done" ? "Færdig" : friendlyError(a.error));
+      if (setup.ok) { toast(setup.message, 6000); load(); } else b.disabled = false;
+    }, 5000);
+  }));
   $$("[data-copyredir]", body).forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copyredir); toast("Kopieret"); } catch { toast("Markér og kopiér adressen"); } }));
   $$("[data-okeys]", body).forEach((f) => (f.onsubmit = async (e) => {
     e.preventDefault();

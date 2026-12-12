@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jarvis-mac"
-version = "1.4.0"
+version = "1.4.1"
 description = "Jarvis til Mac – lader Jarvis se og styre din Mac, med godkendelse"
 requires-python = ">=3.9"
 dependencies = ["certifi"]

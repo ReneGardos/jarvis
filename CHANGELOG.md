@@ -1,5 +1,11 @@
 # Changelog
 
+## Jarvis forbinder selv dine apparater (app v257, Jarvis til Mac 1.4.1)
+
+- **"Lad Jarvis gøre det"** ved LG ThinQ, Samsung SmartThings, Home Connect og Sonos (Enheder → Broer). Jarvis åbner producentens side i din egen browser på Mac'en, laver nøglen eller trykker Godkend, og serveren forbinder bagefter selv. Du logger kun ind, når den beder om det.
+- Ejeren kan lade Jarvis registrere Home Connect- og Sonos-appen. Jarvis gemmer nøglerne krypteret og går straks videre til godkendelsen.
+- Jarvis skriver aldrig adgangskoder og godkender aldrig login. Nøgler fjernes fra loggen og vises aldrig i notifikationer.
+
 ## 3D: solstudie, dag/nat, rigtige mursten og have (app v256)
 
 - **Solstudie:** "☀ Sol" i 3D – vælg dato og klokkeslæt, eller afspil en hel dag. Solen står rigtigt for husets placering (bredde/længde fra adressen) og nordretning, med dansk sommertid, og skyggerne følger med. Genveje: Nu, 21. juni og 21. december.
