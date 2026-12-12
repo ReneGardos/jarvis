@@ -5974,3 +5974,10 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
   .ek-sheet.max textarea { min-height: 40vh; }
 }
 @media (max-width: 759px) { .ek-max { display: none; } }
+/* Mail: opsummering og links */
+.mx-sum dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+.mx-sum dt { color: var(--accent-ink); font-size: 12.5px; font-weight: 600; padding-top: 2px; }
+.mx-sum dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.mx-sum dd.due { color: var(--warn); font-weight: 600; }
+.mx-text a, .mx-sum a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .mx-sum dl { grid-template-columns: 1fr; } .mx-sum dt { padding-top: 6px; } }

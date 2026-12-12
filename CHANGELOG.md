@@ -1,5 +1,12 @@
 # Changelog
 
+## Mail: skarpere opsummering, klikbare links og "Løs det" (app v261) – 12. december 2026
+
+- **Opsummér** giver nu et fast, kort format – *Kort*, *Du skal*, *Frist*, *Vigtigt* – med mailens egne navne, tal, datoer og fejltekster, og uden almindelige råd som "tjek loggene" eller "kontakt support".
+- **✦ Løs det**: Jarvis tager mailen med i chatten, undersøger og løser det med sine værktøjer – eller siger præcis, hvad du skal gøre, med de rigtige links.
+- Links i mails og opsummeringer kan klikkes (åbner i ny fane).
+- **Rettet (server):** jarvis-backend bygger kun fra `main`. Hver preview-build bad Neon om en ny databasegren, og gratisplanens 10 grene var brugt (9 gamle preview-grene), så alle preview-builds fejlede med "Resource provisioning failed". Produktionen var ikke ramt.
+
 ## Mail som en rigtig mailklient, med Jarvis indbygget (app v259) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
