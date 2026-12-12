@@ -130,6 +130,17 @@ export async function xlsxText(files) {
   return list.filter((s) => !s.hidden && files.has(s.path)).map((s) => tableBlock(s.name, sheetRows(files.get(s.path), shared, isDate))).filter(Boolean).join("\n\n");
 }
 
+/** Rækkerne i første synlige ark af en .xlsx (fx et bankudtog fra netbanken). */
+export async function xlsxRows(buf) {
+  const files = await unzip(buf, ZIP_PARTS.xlsx);
+  const shared = [...(files.get("xl/sharedStrings.xml") || "").matchAll(/<si>([\s\S]*?)<\/si>/g)]
+    .map((m) => [...m[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => unxml(t[1])).join(""));
+  const path = [...files.keys()].filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)))[0];
+  return path ? sheetRows(files.get(path), shared, dateStyles(files.get("xl/styles.xml"))) : [];
+}
+/** Rækker → semikolon-CSV (så samme CSV-læser kan bruges). */
+export const rowsToCsv = (rows) => rows.filter((r) => r.some((c) => String(c).trim())).map((r) => r.map((c) => /[;"\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c)).join(";")).join("\n");
+
 // ---------------- Tabeller: tekst + præcise nøgletal ----------------
 /** "1.234,50", "1234.5", "kr. 1.200", "12 %" → tal (eller null). */
 export function parseNum(s) {

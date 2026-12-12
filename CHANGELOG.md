@@ -1,5 +1,15 @@
 # Changelog
 
+## Mine ejendomme finder selv udgifter, lån og leje (app v249)
+
+- **Find alt automatisk:** én knap øverst på hver ejendom gennemgår banken (op til et år), mailen inkl. PDF-bilag og Regninger-siden på én gang. Du ser, hvad hver kilde gav (og en knap til at forbinde den, hvis den mangler), og vælger selv, hvad der lægges ind.
+- **Leje fra banken:** lejernes indbetalinger markerer måneder som betalt, og nye faste lejeindbetalinger foreslås som lejeindtægt.
+- **Mail læser nu PDF-bilag** (regninger, policer, terminsopkrævninger) for mailkonti forbundet med IMAP. Mailene søges parallelt, og Jarvis siger tydeligt fra, hvis mailen ikke svarer, i stedet for "fandt intet".
+- **Banken henter hele året** (før kun de nyeste 200 posteringer) og falder tilbage til 90 dage, hvis banken ikke giver mere. Udløbet samtykke siges tydeligt.
+- **Filer:** scannede PDF'er læses af billed-AI'en, Word-filer og Excel-bankudtog virker også.
+- **Flere ejendomme:** udgifter, der allerede står på en anden af dine ejendomme, foreslås ikke igen. Lån fundet i et dokument slås sammen med ydelsen fra banken.
+- **Chatten:** "find mine udgifter til Vestergade" åbner ejendommen og starter søgningen (estate_find).
+
 ## Enheder uden en computer derhjemme (app v248)
 
 - **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.

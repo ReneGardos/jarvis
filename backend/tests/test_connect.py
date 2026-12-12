@@ -158,3 +158,24 @@ def test_catalog_new_services_are_public_https_and_calls_need_confirmation():
     # et opkald er aldrig "kun læsning" – det skal igennem brugerens ja
     assert not C.is_readonly({"name": "send_call"})
     assert not C.is_readonly({"name": "create_video"})
+
+
+def test_bank_transactions_many_rows_direction_and_90_day_fallback(monkeypatch):
+    """Mine ejendomme henter et helt år: flere sider, filter på retning, og 90 dage hvis banken afviser mere."""
+    calls = []
+
+    async def fake_eb(db, method, path, params=None, **kw):
+        calls.append(dict(params or {}))
+        if params.get("date_from") < "2026-06-01" and not params.get("continuation_key") and len(calls) == 1:
+            raise ValueError("Banken svarede 400: date_from too old")
+        page = int(params.get("continuation_key") or 0)
+        txs = [{"transaction_amount": {"amount": "100", "currency": "DKK"}, "credit_debit_indicator": "DBIT" if i % 2 else "CRDT",
+                "booking_date": f"2026-0{1 + page % 9}-{10 + i:02d}", "remittance_information": [f"Post {page}-{i}"]} for i in range(10)]
+        return {"transactions": txs, "continuation_key": str(page + 1) if page < 29 else None}
+
+    monkeypatch.setattr(C, "eb", fake_eb)
+    conn = {"kind": "bank", "accounts": [{"uid": "a1", "name": "Løn"}]}
+    rows = json.loads(asyncio.run(C.bank_call(None, conn, "bank_transactions", {"dage": 400, "retning": "ud", "max": 1000})))
+    assert calls[0]["date_from"] < calls[1]["date_from"]          # først 400 dage, så 90
+    assert len(rows) == 25 * 5 and all(r["beloeb"] < 0 for r in rows)   # højst 25 sider × 5 udgifter
+    assert rows == sorted(rows, key=lambda r: r["dato"], reverse=True)

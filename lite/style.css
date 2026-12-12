@@ -4087,6 +4087,7 @@ body[data-tab="bolig"] [data-blmode="kort"] > :not(#blKort):not(.bl-mode) { disp
 .es-cand { display: grid; grid-template-columns: 22px 2fr 1.4fr 110px 120px; grid-template-areas: "c n k b f" ". s s s s"; gap: 6px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
 .es-cand > input[type=checkbox] { grid-area: c; width: 18px; height: 18px; }
 .es-cand > [data-cf$=":navn"] { grid-area: n; } .es-cand > [data-cf$=":kategori"] { grid-area: k; } .es-cand > [data-cf$=":beloeb"] { grid-area: b; } .es-cand > [data-cf$=":frekvens"] { grid-area: f; }
+.es-cand > [data-af$=":navn"] { grid-area: n; } .es-cand > [data-af$=":kategori"] { grid-area: k; } .es-cand > [data-af$=":beloeb"] { grid-area: b; } .es-cand > [data-af$=":frekvens"] { grid-area: f; } .es-cand > small { grid-area: s; }
 .es-cand > input:not([type=checkbox]), .es-cand > select { min-width: 0; width: 100%; }
 .es-cand small { grid-area: s; color: var(--muted); font-size: 11.5px; }
 .es-check summary { cursor: pointer; padding: 2px 0; }
@@ -5654,3 +5655,16 @@ main:has(.bx) { max-width: 1320px; }
 .dash-foot .btn { min-height: 44px; padding: 0 18px; }
 .dash-foot + .dash-hint { margin-top: 10px; }
 .dash-ver { opacity: .7; font-variant-numeric: tabular-nums; }
+
+/* Mine ejendomme: Find alt automatisk */
+.es-auto { border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, var(--line)); }
+.es-auto-h { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.es-auto-h h3 { margin: 0 0 4px; } .es-auto-h .btn { flex: none; }
+.es-auto h4 { margin: 14px 0 6px; font-size: 14px; }
+.es-prog { color: var(--accent-ink); }
+.es-src { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.es-srcchip { font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); }
+.es-srcchip.ok { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.es-srcchip.bad { border-color: color-mix(in srgb, var(--err, #e5484d) 45%, var(--line)); }
+.es-srcchip .linkbtn, .es-find .linkbtn { display: inline; padding: 0; font-size: inherit; }
+label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; height: 18px; margin-top: 2px; }
