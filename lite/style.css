@@ -5735,3 +5735,9 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 }
 @media (prefers-reduced-motion: reduce) { .kc-scan { display: none; } .kc-panel { animation: none; } }
 .kc-home .kc-orb-txt > b { display: none; }
+/* YouTube-studie */
+.yt-ep { margin-top: 12px; }
+.yt-video { display: block; width: 100%; max-width: 100%; max-height: 60vh; margin-top: 10px; border-radius: 12px; background: #000; }
+.yt-scenes { padding-left: 20px; margin: 6px 0; }
+.yt-scenes li { margin: 4px 0; overflow-wrap: anywhere; }
+.yt-chan label, .yt-new label { display: block; margin-top: 8px; }
