@@ -109,6 +109,26 @@ def test_cloud_refresh_schedule():
     assert all(DC.PROVIDERS[p].get("setup") for p in ("homeconnect", "smartthings", "sonos"))
 
 
+def test_self_setup_goals_parse_and_scrub():
+    from app.services import cloud_setup as CS
+    from app.services import devices as dv
+    for kind in ("lg_token", "st_pat", "hc_app", "sonos_app", "oauth_approve", "hc_approve"):
+        task, url = CS.goal_for(kind, label="Sonos", redirect="https://x/api/network/clouds/callback", url="https://api.sonos.com/login")
+        assert url.startswith("https://") and "ALDRIG adgangskoder" in task
+        dv.validate("computer_task", {"task": task, "start_url": url, "max_steps": 45})      # går igennem serverens egne regler
+    assert "https://x/api/network/clouds/callback" in CS.goal_for("sonos_app", redirect="https://x/api/network/clouds/callback")[0]
+    assert CS.parse("lg_token", "Færdig.\nNØGLE: thinqpat_abcdef1234567890") == {"token": "thinqpat_abcdef1234567890"}
+    assert CS.parse("lg_token", "Jeg fandt ingen nøgle") == {}
+    assert CS.parse("sonos_app", "CLIENT_ID: 1234-abcd-5678 CLIENT_SECRET: s3cr3t-value") == {"client_id": "1234-abcd-5678", "client_secret": "s3cr3t-value"}
+    assert CS.parse("hc_app", "CLIENT_ID: ABCDEF123456") == {"client_id": "ABCDEF123456"}
+    assert CS.parse("oauth_approve", "GODKENDT") == {"approved": True}
+    res = {"result": "NØGLE: thinqpat_abcdef1234567890", "log": ["skrev thinqpat_abcdef1234567890"], "steps": 9}
+    clean = CS.scrub(res, ["thinqpat_abcdef1234567890"])
+    assert "thinqpat_abcdef1234567890" not in str(clean) and clean["steps"] == 9
+    with pytest.raises(ValueError):
+        CS.goal_for("ukendt")
+
+
 # ------------------------------------------------------------------ HTTP mod Postgres
 if not os.environ.get("TEST_DATABASE_URL"):
     pytest.skip("Resten kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
@@ -248,5 +268,45 @@ def test_heartbeat_refreshes_due_clouds(users, fake_cloud):  # noqa: F811
             assert out["ok"] >= 1 and len([x for x in fake_cloud if x[1] == "/devices"]) == n + 1
             assert (await nw.refresh_due_clouds())["due"] == 0                      # lige hentet → ikke igen før om en time
             await c.delete(f"/api/devices/{bid}", headers=a)
+    run(scenario())
+
+
+def test_jarvis_sets_up_lg_by_itself_on_the_mac(users, fake_cloud):  # noqa: F811
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            assert (await c.post("/api/network/clouds/lg/auto", json={"country": "DK"}, headers=a)).status_code == 409   # ingen Mac
+            code = (await c.post("/api/devices/pair", headers=a)).json()["code"]
+            mac = (await c.post("/api/device/claim", json={"code": code, "name": "Renés Mac", "capabilities": ["computer_task", "look"]})).json()
+            tok = {"X-Device-Token": mac["token"]}
+            lg = next(x for x in (await c.get("/api/network/clouds", headers=a)).json() if x["id"] == "lg")
+            assert lg["auto"] is True
+            r = (await c.post("/api/network/clouds/lg/auto", json={"country": "DK"}, headers=a)).json()
+            assert r["kind"] == "lg_token" and r["device"] == "Renés Mac"
+            got = (await c.get("/api/device/next?wait=0", headers=tok)).json()
+            assert got[0]["action"] == "computer_task" and got[0]["args"]["start_url"] == "https://connect-pat.lgthinq.com"
+            assert "ALDRIG adgangskoder" in got[0]["args"]["task"]
+            # Mac'en melder nøglen → serveren forbinder selv og sletter nøglen fra loggen
+            await c.post(f"/api/device/actions/{got[0]['id']}/result", json={"ok": True, "result": {
+                "result": "NØGLE: lg-token-123456789", "log": ["læste lg-token-123456789"], "steps": 11}}, headers=tok)
+            done = (await c.get(f"/api/device-actions/{r['action_id']}", headers=a)).json()
+            assert done["result"]["setup"]["ok"] is True and "2 apparater" in done["result"]["setup"]["message"], done
+            assert "lg-token-123456789" not in json.dumps(done)
+            assert next(x for x in (await c.get("/api/network/clouds", headers=a)).json() if x["id"] == "lg")["connected"]
+            assert len((await c.get("/api/network/devices", headers=a)).json()) == 2
+            assert (await c.get(f"/api/device-actions/{r['action_id']}", headers=b)).status_code == 404
+            # almindelige brugere kan ikke få Jarvis til at registrere ejerens apps
+            assert (await c.post("/api/network/clouds/homeconnect/auto", json={}, headers=a)).status_code == 409
+            # forkert/ingen nøgle fundet → ærlig besked, intet forbundet
+            r2 = (await c.post("/api/network/clouds/smartthings/auto", json={}, headers=a)).json()
+            assert r2["kind"] == "st_pat"
+            got = (await c.get("/api/device/next?wait=0", headers=tok)).json()
+            await c.post(f"/api/device/actions/{got[0]['id']}/result", json={"ok": True, "result": {"result": "Siden krævede login"}}, headers=tok)
+            d2 = (await c.get(f"/api/device-actions/{r2['action_id']}", headers=a)).json()
+            assert d2["result"]["setup"]["ok"] is False and "fandt ikke nøglen" in d2["result"]["setup"]["message"]
+            for br in (await c.get("/api/network/bridges", headers=a)).json():
+                await c.delete(f"/api/devices/{br['id']}", headers=a)
+            await c.delete(f"/api/devices/{mac['device_id']}", headers=a)
     run(scenario())
 

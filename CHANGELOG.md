@@ -1,6 +1,6 @@
 # Changelog
 
-## Mine ejendomme finder selv udgifter, lån og leje (app v255)
+## Mine ejendomme finder selv udgifter, lån og leje (app v258)
 
 - **Find alt automatisk:** én knap øverst på hver ejendom gennemgår banken (op til et år), mailen inkl. PDF-bilag og Regninger-siden på én gang. Du ser, hvad hver kilde gav (og en knap til at forbinde den, hvis den mangler), og vælger selv, hvad der lægges ind.
 - **Leje fra banken:** lejernes indbetalinger markerer måneder som betalt, og nye faste lejeindbetalinger foreslås som lejeindtægt.
@@ -9,6 +9,19 @@
 - **Filer:** scannede PDF'er læses af billed-AI'en, Word-filer og Excel-bankudtog virker også.
 - **Flere ejendomme:** udgifter, der allerede står på en anden af dine ejendomme, foreslås ikke igen. Lån fundet i et dokument slås sammen med ydelsen fra banken.
 - **Chatten:** "find mine udgifter til Vestergade" åbner ejendommen og starter søgningen (estate_find).
+## Jarvis forbinder selv dine apparater (app v257, Jarvis til Mac 1.4.1)
+
+- **"Lad Jarvis gøre det"** ved LG ThinQ, Samsung SmartThings, Home Connect og Sonos (Enheder → Broer). Jarvis åbner producentens side i din egen browser på Mac'en, laver nøglen eller trykker Godkend, og serveren forbinder bagefter selv. Du logger kun ind, når den beder om det.
+- Ejeren kan lade Jarvis registrere Home Connect- og Sonos-appen. Jarvis gemmer nøglerne krypteret og går straks videre til godkendelsen.
+- Jarvis skriver aldrig adgangskoder og godkender aldrig login. Nøgler fjernes fra loggen og vises aldrig i notifikationer.
+
+## 3D: solstudie, dag/nat, rigtige mursten og have (app v256)
+
+- **Solstudie:** "☀ Sol" i 3D – vælg dato og klokkeslæt, eller afspil en hel dag. Solen står rigtigt for husets placering (bredde/længde fra adressen) og nordretning, med dansk sommertid, og skyggerne følger med. Genveje: Nu, 21. juni og 21. december.
+- **Dag og nat:** himmel og lys skifter med solhøjden, med tusmørke; om aftenen lyser vinduerne varmt.
+- **Facader med rigtigt materiale:** mursten i halvstensforbandt med fuger og farvespil (normalsten 228×54 mm), langformat tegl, lodrette/vandrette brædder, plader, zink med falser eller puds – efter det valgte facadedesign.
+- **Have:** græsplæne på grunden, hæk langs skellet (ikke mod vejen), terrasse ved havedøren og sti med trappesten til hoveddøren. Kan slås fra under Lag → Have.
+
 ## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v254)
 
 - **Ny side YouTube-studie** (Værktøjer → YouTube-studie, eller skriv "lav en YouTube-video om …" i chatten). Du beskriver kanalen én gang: navn, emne, tone, format (Shorts eller almindelig video), sprog og hvor tit der skal udgives.
