@@ -7,7 +7,7 @@ export const DEVICES = { mobile: "Mobil", tablet: "iPad", desktop: "Computer" };
 export const COLS = { mobile: 2, tablet: 2, desktop: 3 };
 export const HEIGHTS = ["compact", "normal", "tall"];
 /** Standardbredde: fuld bredde på telefon, ellers 1 kolonne (store kort 2). Ren funktion. */
-export const defaultSize = (key, device) => (device === "mobile" ? 2 : ["agents", "runs", "money"].includes(key) ? 2 : 1);
+export const defaultSize = (key, device) => device === "mobile" ? 2 : ["kpis", "quick"].includes(key) ? 3 : ["agents", "runs", "money"].includes(key) ? 2 : 1;
 export const PREVIEW_WIDTH = { mobile: 390, tablet: 820, desktop: null };
 
 export function deviceOf(width) {

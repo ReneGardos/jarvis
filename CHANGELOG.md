@@ -1,5 +1,11 @@
 # Changelog
 
+## Hele forsiden kan holdes og flyttes – også toppen
+
+- **Genveje og Nøgletal er nu kort:** Før var genvejsknapperne (Ny chat, Tegning …) og de fire nøgletal (Omsætning, Udestående, Åbne opgaver, Ulæst mail) faste felter øverst. Kun kortene længere nede kunne holdes og flyttes, så på telefonen skete der intet der, hvor man først holdt. Nu er de to almindelige kort øverst på forsiden. De ser ud som før, men kan holdes, trækkes, gøres større eller mindre og fjernes med −. Begge kan findes igen under ▦ → På forsiden.
+- **Hold hvor som helst:** Holder du på hilsenen, datoen eller et tomt sted på forsiden, går den også i redigering.
+- Eksisterende forsider får de to nye kort øverst én gang. Resten af rækkefølgen bevares.
+
 ## Oprydning og automatisk udgivelse af chatten – 12. december 2026
 
 - **Det gamle Next.js-dashboard (`frontend/`) er fjernet** (Renés ja). Det blev ikke brugt – appen er `lite/`. Selvhostet drift (Docker) serverer nu den samme app som telefonen.

@@ -42,3 +42,11 @@ test("kortmenuens søgning tåler store bogstaver, accenter og flere ord", () =>
   assert.deepEqual(catalogGroups(ITEMS, { cat: "custom" })[0].items.map((x) => x.k), ["note"]);
   assert.deepEqual(catCounts(ITEMS), { net: 1, proj: 1, custom: 1, all: 3 });
 });
+
+import { placeNewCards } from "../dashboard.js";
+test("Genveje og Nøgletal lægges øverst én gang på en eksisterende forside", () => {
+  const o = ["today", "inbox", "money", "quick", "kpis"];
+  assert.deepEqual(placeNewCards(o, ["quick", "kpis"], [], null), ["quick", "kpis", "today", "inbox", "money"]);
+  assert.equal(placeNewCards(o, ["quick", "kpis"], ["quick", "kpis"], null), o);
+  assert.equal(defaultSize("kpis", "desktop"), 3); assert.equal(defaultSize("quick", "mobile"), 2);
+});
