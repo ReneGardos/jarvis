@@ -19,7 +19,18 @@ _DEEP = re.compile(r"\b(analys|strategi|strategy|sammenlign|compare|vurder|evalu
 
 
 # Tilstande som brugeren (eller en navngiven agent) kan vælge – som Atticus' "Billigst/Balanceret/Mest kapabel".
-MODES = {"cheap": "Billigst", "balanced": "Balanceret", "best": "Mest kapabel"}
+MODES = {"cheap": "Billigst", "balanced": "Balanceret", "best": "Mest kapabel", "private": "Privat (kun egen AI)"}
+PRIVATE_NONE = ("Privat tilstand: ingen egen/lokal AI-model svarer lige nu. Start din egen AI-server (Indstillinger → "
+                "Egen AI-server) eller skift tilstand – private opgaver sendes aldrig til cloud.")
+SLOW_S = 20.0      # en model, der i snit bruger mere end dette pr. svar, prøves efter de hurtigere i samme gruppe
+
+
+def by_speed(group: list[ModelSpec], latency: dict[str, float] | None) -> list[ModelSpec]:
+    """Bevarer rækkefølgen (pris/styrke), men flytter de målt langsomme modeller bagerst. Ren funktion."""
+    if not latency:
+        return group
+    slow = lambda m: latency.get(f"{m.provider}:{m.model}", 0.0) > SLOW_S  # noqa: E731
+    return [m for m in group if not slow(m)] + [m for m in group if slow(m)]
 
 
 def normalize_mode(mode: str | None) -> str:
@@ -59,10 +70,24 @@ def is_code_task(text: str) -> bool:
 def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spent: float,
            cloud_budget: float, forced: str | None = None, prefer_cloud: bool = False,
            history_len: int = 0, needs_tools: bool = False, doc_tokens: int = 0,
-           preferred_tier: str | None = None, mode: str | None = None) -> RouteDecision:
-    """available: nøgler 'provider:model' for modeller der svarer lige nu."""
+           preferred_tier: str | None = None, mode: str | None = None,
+           latency: dict[str, float] | None = None) -> RouteDecision:
+    """available: nøgler 'provider:model' for modeller der svarer lige nu. latency: målt svartid (sek.) pr. model.
+    mode="private": KUN modeller på brugerens egen maskine/server – ellers en fejl, aldrig cloud."""
     key = lambda m: f"{m.provider}:{m.model}"  # noqa: E731
-    usable = [m for m in models if key(m) in available]
+    usable = by_speed([m for m in models if key(m) in available], latency)
+    if mode == "private":
+        local = [m for m in usable if m.is_local]
+        if forced:
+            m = next((x for x in local if key(x) == forced or x.model == forced), None)
+            if m:
+                return RouteDecision(m, 0, "valgt manuelt (privat)")
+        if not local:
+            raise RuntimeError(PRIVATE_NONE)
+        c = estimate_complexity(text, history_len=history_len, needs_tools=needs_tools, doc_tokens=doc_tokens)
+        want = "local_small" if preferred_tier == "local_small" or c <= 2 else "local_large"
+        pick = next((m for m in local if m.tier == want), None) or next((m for m in local if m.tier == "local_large"), local[0])
+        return RouteDecision(pick, c, "privat: kun egen AI")
     if forced:
         for m in models:
             if key(m) == forced or m.model == forced:
@@ -83,6 +108,7 @@ def choose(models: list[ModelSpec], text: str, *, available: set[str], cloud_spe
     cloud = [m for m in by_tier("cloud") if m.free or budget_ok]
     # Billigste cloud først
     cloud.sort(key=lambda m: m.cost_in + m.cost_out)
+    cloud = by_speed(cloud, latency)          # målt langsomme modeller prøves sidst
 
     # Tilstand: billigst = laveste pris (lokal først); mest kapabel = den stærkeste cloudmodel inden for budget.
     # Pris bruges som mål for styrke, fordi den er kendt for alle modeller. Intern klassifikation (local_small) røres ikke.
