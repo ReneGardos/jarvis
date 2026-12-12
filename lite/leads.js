@@ -258,7 +258,8 @@ export async function leadSend(a, deps) {
   if (!ok.ok) return { ok: false, text: ok.grund };
   const text = a.tekst ? trimWords(a.tekst, 200) : l.udkast.text;
   if (!deps.confirm?.(`Send til ${l.navn} <${l.email}>?\n\nEmne: ${l.udkast.subject}\n\n${text}\n\nDu står selv inde for, at du må kontakte dem.`)) return { ok: false, text: "Ikke sendt" };
-  await deps.api.mail.send({ to: [l.email], subject: l.udkast.subject || "", text, reply_to_uid: "" });
+  const sent = await deps.api.mail.send({ to: [l.email], subject: l.udkast.subject || "", text, reply_to_uid: "" });
+  if (sent?.draft) return { ok: true, text: `Mailen til ${l.navn} ligger som kladde i Gmail – tryk Send dér${sent.url ? `: ${sent.url}` : ""}.` };
   l.status = "sendt"; l.sendt = today(); l.antal_sendt = (l.antal_sendt || 0) + 1; save("settings");
   return { ok: true, text: `Sendt til ${l.navn}. Jeg minder dig om opfølgning om 5 dage, når du beder om "mine leads".` };
 }

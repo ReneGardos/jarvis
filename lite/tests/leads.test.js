@@ -89,3 +89,12 @@ test("chatten får lead-værktøjerne ved de rigtige ord, og send kræver Udfør
   const { ACTIONS } = await import("../chat-actions.js");
   assert.equal(ACTIONS.lead_send.auto, false); assert.equal(ACTIONS.mail_send.auto, false);
 });
+
+test("uden hovedkonto bliver mail til en kladde i Gmail – chatten siger det i stedet for 'sendt'", async () => {
+  const deps = { isConnected: () => true, confirm: () => true,
+    api: { mail: { send: async () => ({ ok: true, draft: true, url: "https://mail.google.com/mail/#drafts/d1", subject: "Sv: Tilbud" }) } } };
+  const r = await runControl({ tool: "mail_send", to: "kunde@x.dk", text: "Tak for tilbuddet", reply_to_uid: "gmail-1|t9" }, deps);
+  assert.ok(r.ok, r.text); assert.match(r.text, /kladde i Gmail/); assert.match(r.text, /drafts\/d1/); assert.doesNotMatch(r.text, /er sendt/);
+  const s = await runControl({ tool: "mail_send", to: "kunde@x.dk", text: "Hej" }, { ...deps, api: { mail: { send: async () => ({ ok: true, draft: false }) } } });
+  assert.equal(s.text, "Mailen er sendt");
+});

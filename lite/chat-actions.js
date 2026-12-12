@@ -414,7 +414,8 @@ export async function runControl(a, deps) {
       const to = String(a.to || "").split(",").map((x) => x.trim()).filter(Boolean);
       if (!to.length || !a.text) return { ok: false, text: "Mangler modtager eller tekst" };
       if (!deps.confirm(`Send mail til ${to.join(", ")}?\n\n${String(a.text).slice(0, 400)}`)) return { ok: false, text: "Ikke sendt" };
-      await api.mail.send({ to, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" });
+      const sent = await api.mail.send({ to, subject: a.subject || "", text: String(a.text), reply_to_uid: a.reply_to_uid || "" });
+      if (sent?.draft) return { ok: true, text: `Mailen ligger som kladde i Gmail – åbn den og tryk Send${sent.url ? `: ${sent.url}` : ""}` };
       return { ok: true, text: "Mailen er sendt" };
     }
     case "customer_create": case "employee_create": case "job_create": case "job_status": case "invoice_create":
@@ -578,8 +579,12 @@ export async function runControl(a, deps) {
       const pdf = invoicePdf(inv, c, co);
       const text = String(a.text || `Hej${c.kontakt ? " " + c.kontakt.split(" ")[0] : ""}\n\nHermed faktura nr. ${inv.nr} på ${Math.round(t.total).toLocaleString("da-DK")} kr. inkl. moms.\n\nMed venlig hilsen\n${co.navn || "Success Cleaning ApS"}`);
       if (!deps.confirm(`Send faktura ${inv.nr} (${Math.round(t.total).toLocaleString("da-DK")} kr. inkl. moms) som PDF til ${to}?\n\n${text.slice(0, 300)}`)) return { ok: false, text: "Ikke sendt" };
-      await api.mail.send({ to: [to], subject: `Faktura ${inv.nr} fra ${co.navn || "Success Cleaning ApS"}`, text,
+      const sent = await api.mail.send({ to: [to], subject: `Faktura ${inv.nr} fra ${co.navn || "Success Cleaning ApS"}`, text,
         attachments: [{ filename: `faktura-${inv.nr}.pdf`, mime: "application/pdf", content_b64: toBase64(pdf) }] });
+      if (sent?.draft) {
+        if (!c.email && c.id) { c.email = to; save("business"); }
+        return { ok: true, text: `Faktura ${inv.nr} ligger som kladde i Gmail med PDF'en vedhæftet – tryk Send i Gmail${sent.url ? `: ${sent.url}` : ""}. Den markeres som sendt, når du siger til.` };
+      }
       if (inv.status === "kladde") inv.status = "sendt";
       if (!c.email && c.id) c.email = to;
       save("business");
