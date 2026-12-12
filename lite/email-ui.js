@@ -5,7 +5,8 @@
 //  * recipientField – modtagerfelt med "chips", flere modtagere, forslag, tastatur og skærmlæser.
 //  * openComposer – den fælles mail-skriver (Fra, Til, CC, BCC, emne, tekst, bilag) med Gem kladde og Send.
 //    Send kræver et ekstra tryk ("Ja, send") – afsendelsen går altid gennem serverens fælles mailtjeneste.
-import { esc, save, state, toast } from "./core.js";
+import { esc, generate, save, state, toast } from "./core.js";
+import * as A from "./mail-ai.js";
 import { mail as mailApi, isConnected } from "./account.js";
 import {
   checkRecipients, contactWithEmail, deliveryText, emailProblem, gatherContacts, isValidEmail, labelOf, normalizeEmail,
@@ -181,41 +182,123 @@ export function recipientField({ label = "Til", name = "to", value = [], placeho
 
 // ------------------------------------------------------------------ den fælles mail-skriver
 let openNow = null;
+const UNDO_MS = 5000;
+
+const readFile = (f) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = bad; r.readAsDataURL(f); });
+const me = () => ({ navn: state.settings.profile?.navn || "", firma: state.settings.company?.navn || state.settings.profile?.firma || "" });
+const aiOpts = () => ({ me: me(), tone: state.settings.mailTone || "venlig", extra: state.settings.mailRules || "" });
 
 /**
  * Åbn mail-skriveren. opts: { to, cc, bcc, subject, text, attachments:[{filename,mime,content_b64}], replyUid, fromAccount,
- *   title, onDone(result) }. Returnerer et løfte, der løses med serverens svar (eller null, hvis brugeren lukker).
+ *   mode: "new"|"reply"|"replyAll"|"forward", original (mailen der svares på/videresendes), title, onDone(result) }.
+ * Returnerer et løfte, der løses med serverens svar (eller null, hvis brugeren lukker).
  */
 export function openComposer(opts = {}) {
   if (openNow) openNow.close(null);
   if (!isConnected()) { toast("Log ind på din Jarvis-konto for at sende mail"); return Promise.resolve(null); }
   return new Promise((resolve) => {
+    const mode = opts.mode || (opts.replyUid ? "reply" : "new");
+    const orig = opts.original || null;
+    const sig = state.settings.mailSignature || "";
+    const saved = mode === "new" && !opts.to?.length && !opts.text && state.settings.mailDraftLocal?.text ? state.settings.mailDraftLocal : null;
+    let attach = [...(opts.attachments || [])];
+    const quote = orig && (mode === "reply" || mode === "replyAll") ? A.quoteFor(orig) : "";
+    const fwd = orig && mode === "forward" ? A.forwardBlock(orig) : "";
+    const startText = saved ? saved.text : (opts.text != null ? opts.text : "") + (sig && mode === "new" && !opts.text ? `\n\n${sig}` : "");
     const dlg = document.createElement("div");
     dlg.className = "ek-sheet"; dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-modal", "true"); dlg.setAttribute("aria-labelledby", "ekTitle");
     const hasCc = !!((opts.cc || []).length || (opts.bcc || []).length);
+    const title = opts.title || { reply: "Svar", replyAll: "Svar alle", forward: "Videresend", new: "Ny mail" }[mode];
     dlg.innerHTML = `<div class="ek-panel">
-      <header class="ek-head"><h2 id="ekTitle">${esc(opts.title || (opts.replyUid ? "Svar" : "Ny mail"))}</h2><button type="button" class="x ek-close" aria-label="Luk">✕</button></header>
+      <header class="ek-head"><h2 id="ekTitle">${esc(title)}</h2>
+        <span class="ek-head-r"><button type="button" class="x ek-max" aria-label="Større" title="Større">⤢</button><button type="button" class="x ek-close" aria-label="Luk">✕</button></span></header>
       <label class="ek-from">Fra<select id="ekFrom" aria-label="Afsenderkonto"><option value="">Henter dine konti…</option></select></label>
       <div class="ek-rcpt"></div>
       <button type="button" class="btn ghost sm ek-cctoggle" ${hasCc ? "hidden" : ""} aria-expanded="${hasCc}">CC / BCC</button>
       <div class="ek-cc" ${hasCc ? "" : "hidden"}></div>
-      <label class="ek-subj">Emne<input id="ekSubj" maxlength="300" value="${esc(opts.subject || "")}" placeholder="${opts.replyUid ? "Sv: (sættes automatisk)" : "Emne"}"/></label>
-      <label class="ek-body">Tekst<textarea id="ekText" rows="9" maxlength="50000">${esc(opts.text || "")}</textarea></label>
-      ${(opts.attachments || []).length ? `<p class="ek-att">📎 ${opts.attachments.map((a) => esc(a.filename || "bilag")).join(", ")}</p>` : ""}
+      <label class="ek-subj">Emne<input id="ekSubj" maxlength="300" value="${esc(saved?.subject || opts.subject || "")}" placeholder="Emne"/></label>
+      <section class="ek-ai" aria-label="Skriv med Jarvis">
+        <div class="ek-ai-row"><span class="ek-ai-ico" aria-hidden="true">✦</span>
+          <input id="ekAsk" placeholder="${orig && mode !== "forward" ? "Hvad vil du svare? Fx “ja tak, torsdag kl. 10”" : "Fortæl Jarvis, hvad mailen skal sige"}" aria-label="Fortæl Jarvis, hvad mailen skal sige"/>
+          <button type="button" class="btn sm" id="ekWrite">${orig && mode !== "forward" ? "Lav svar" : "Skriv"}</button></div>
+        <div class="ek-ai-chips" role="group" aria-label="Omskriv teksten">
+          ${[["forbedr", "Forbedr"], ["kortere", "Kortere"], ["laengere", "Længere"], ["venligere", "Venligere"], ["professionel", "Professionel"], ["stavning", "Ret stavning"], ["engelsk", "Engelsk"], ["dansk", "Dansk"]]
+            .map(([k, l]) => `<button type="button" class="chip" data-rw="${k}">${l}</button>`).join("")}
+          <button type="button" class="chip ek-undo" id="ekUndo" hidden>↶ Fortryd</button></div>
+      </section>
+      <label class="ek-body">Tekst<textarea id="ekText" rows="10" maxlength="50000">${esc(startText)}</textarea></label>
+      ${quote || fwd ? `<details class="ek-quote"><summary>${quote ? "Den oprindelige mail sendes med som citat" : "Den videresendte mail"}</summary><pre>${esc(quote || fwd)}</pre></details>` : ""}
+      <div class="ek-attach"><ul class="ek-files"></ul>
+        <label class="btn ghost sm ek-addfile">📎 Vedhæft<input type="file" id="ekFile" multiple accept="${A.ATTACH_MIME.join(",")}" hidden/></label>
+        <button type="button" class="btn ghost sm" id="ekSig">${sig ? "Signatur" : "＋ Signatur"}</button></div>
       <div class="ek-foot"><div class="ek-msg" aria-live="polite"></div>
-        <div class="ek-btns"><button type="button" class="btn ghost" id="ekDraft">Gem kladde</button><button type="button" class="btn" id="ekSend">Send</button></div></div>
+        <div class="ek-btns"><button type="button" class="btn ghost" id="ekDraft">Gem kladde</button><button type="button" class="btn" id="ekSend" title="Ctrl/⌘ + Enter">Send</button></div></div>
     </div>`;
     document.body.appendChild(dlg);
     const $q = (s) => dlg.querySelector(s);
     const msg = (t, kind = "") => { const m = $q(".ek-msg"); m.textContent = t; m.dataset.kind = kind; };
     const f = {};
     const clearBad = () => { const m = $q(".ek-msg"); if (m?.dataset.kind === "bad") msg(""); };
-    const others = (me) => ["to", "cc", "bcc"].filter((k) => k !== me && f[k]).flatMap((k) => f[k].list()).map((x) => x.toLowerCase());
-    const to = f.to = recipientField({ label: "Til", name: "to", value: opts.to || [], exclude: () => others("to"), onChange: clearBad });
+    const others = (meK) => ["to", "cc", "bcc"].filter((k) => k !== meK && f[k]).flatMap((k) => f[k].list()).map((x) => x.toLowerCase());
+    const to = f.to = recipientField({ label: "Til", name: "to", value: saved?.to || opts.to || [], exclude: () => others("to"), onChange: clearBad });
     const cc = f.cc = recipientField({ label: "CC", name: "cc", value: opts.cc || [], placeholder: "Kopi til", exclude: () => others("cc"), onChange: clearBad });
     const bcc = f.bcc = recipientField({ label: "BCC", name: "bcc", value: opts.bcc || [], placeholder: "Skjult kopi til", exclude: () => others("bcc"), onChange: clearBad });
     $q(".ek-rcpt").appendChild(to.el); $q(".ek-cc").append(cc.el, bcc.el);
     $q(".ek-cctoggle").onclick = (e) => { $q(".ek-cc").hidden = false; e.target.hidden = true; cc.input.focus(); };
+    $q(".ek-max").onclick = () => dlg.classList.toggle("max");
+    if (saved) msg("Din usendte mail er hentet frem igen.");
+    // ---- bilag
+    const drawFiles = () => {
+      $q(".ek-files").innerHTML = attach.map((a, i) => `<li class="ek-file"><span>📄 ${esc(a.filename || "bilag")}</span><button type="button" data-rmf="${i}" aria-label="Fjern ${esc(a.filename || "bilag")}">×</button></li>`).join("");
+    };
+    drawFiles();
+    $q(".ek-files").onclick = (e) => { const b = e.target.closest("[data-rmf]"); if (b) { attach.splice(+b.dataset.rmf, 1); drawFiles(); } };
+    $q("#ekFile").onchange = async (e) => {
+      const files = [...(e.target.files || [])]; e.target.value = "";
+      const p = A.attachProblem(attach, files); if (p) return msg(p, "bad");
+      for (const file of files) attach.push({ filename: file.name.slice(0, 100), mime: file.type, content_b64: await readFile(file) });
+      drawFiles(); msg("");
+    };
+    // ---- signatur
+    $q("#ekSig").onclick = () => {
+      const cur = state.settings.mailSignature || "";
+      const v = prompt("Din signatur (sættes under nye mails og svar):", cur || `Venlig hilsen\n${me().navn}${me().firma ? "\n" + me().firma : ""}`);
+      if (v == null) return;
+      state.settings.mailSignature = v.trim(); save("settings");
+      const t = $q("#ekText");
+      t.value = cur && t.value.includes(cur) ? t.value.replace(cur, v.trim()) : A.withSignature(t.value, v.trim());
+      $q("#ekSig").textContent = "Signatur";
+    };
+    // ---- Jarvis skriver
+    let before = null;
+    const ai = async (messages, label) => {
+      const t = $q("#ekText");
+      dlg.classList.add("ai-busy"); msg(`Jarvis ${label}…`);
+      try {
+        const out = A.cleanText(await generate(messages, { temperature: 0.5, max_tokens: 900 }));
+        if (!out) throw new Error("Jarvis gav ikke noget svar – prøv igen");
+        before = t.value;
+        const sigNow = state.settings.mailSignature || "";
+        t.value = sigNow ? A.withSignature(out, sigNow) : out;
+        $q("#ekUndo").hidden = false; msg("");
+        t.dispatchEvent(new Event("input", { bubbles: true }));
+      } catch (e) { msg(e.message || "Jarvis kunne ikke skrive lige nu", "bad"); }
+      finally { dlg.classList.remove("ai-busy"); }
+    };
+    const stripSig = (t) => { const s0 = state.settings.mailSignature || ""; return s0 ? t.replace(s0, "").trim() : t.trim(); };
+    $q("#ekWrite").onclick = () => {
+      const ask = $q("#ekAsk").value.trim(), draft = stripSig($q("#ekText").value);
+      if (!ask && !draft && !(orig && mode !== "forward")) { $q("#ekAsk").focus(); return msg("Skriv kort, hvad mailen skal sige", "bad"); }
+      ai(A.writePrompt({ instruction: ask, to: to.list(), subject: $q("#ekSubj").value, draft, reply: mode === "forward" ? null : orig, ...aiOpts() }), "skriver");
+    };
+    $q("#ekAsk").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $q("#ekWrite").click(); } };
+    dlg.querySelectorAll("[data-rw]").forEach((b) => (b.onclick = () => {
+      const t = stripSig($q("#ekText").value);
+      if (!t) return msg("Der er ingen tekst at omskrive endnu – brug “Skriv” først", "bad");
+      ai(A.rewritePrompt(b.dataset.rw, t, aiOpts()), "omskriver");
+    }));
+    $q("#ekUndo").onclick = () => { if (before == null) return; $q("#ekText").value = before; before = null; $q("#ekUndo").hidden = true; };
+    // ---- afsenderkonti
     let accounts = [];
     mailApi.accounts().then((list) => {
       accounts = Array.isArray(list) ? list : [];
@@ -225,23 +308,35 @@ export function openComposer(opts = {}) {
       const pref = opts.fromAccount || (opts.replyUid?.includes("|") ? opts.replyUid.split("|")[0] : opts.replyUid ? "main" : "");
       sel.innerHTML = usable.map((a) => `<option value="${esc(a.id)}" ${a.id === pref || (!usable.some((x) => x.id === pref) && a.default) ? "selected" : ""}>${esc(a.label)}${a.can_send ? "" : " – kun kladde"}</option>`).join("");
     }).catch(() => { $q("#ekFrom").innerHTML = `<option value="">Standardkonto</option>`; });
-    let armed = false;
-    const body = () => ({ to: to.get(), cc: cc.get(), bcc: bcc.get(), subject: $q("#ekSubj").value.trim(), text: $q("#ekText").value,
-      reply_to_uid: opts.replyUid || "", from_account: $q("#ekFrom").value || "", attachments: opts.attachments || [] });
+    // ---- send / kladde
+    let armed = false, timer = null, sent = false;
+    const body = () => ({ to: to.get(), cc: cc.get(), bcc: bcc.get(), subject: $q("#ekSubj").value.trim(),
+      text: A.composeBody($q("#ekText").value, { quote, forward: fwd }), reply_to_uid: mode === "forward" ? "" : opts.replyUid || "",
+      from_account: $q("#ekFrom").value || "", attachments: attach });
     const valid = (b) => {
       const r = checkRecipients(b);
       if (!r.ok) { msg(r.errors[0], "bad"); return null; }
-      if (!b.text.trim()) { msg("Skriv en tekst", "bad"); $q("#ekText").focus(); return null; }
+      if (!$q("#ekText").value.trim() && !fwd) { msg("Skriv en tekst – eller lad Jarvis skrive den", "bad"); $q("#ekText").focus(); return null; }
       return { ...b, to: r.to, cc: r.cc, bcc: r.bcc };
     };
     const finish = (r, b) => {
+      sent = true;
       const names = { ...to.names(), ...cc.names(), ...bcc.names() };
-      rememberRecipients(state.settings, [...b.to, ...b.cc, ...b.bcc], names); save("settings");
+      rememberRecipients(state.settings, [...b.to, ...b.cc, ...b.bcc], names);
+      if (mode === "new") delete state.settings.mailDraftLocal;
+      save("settings");
       toast(deliveryText(r, b.to), 5000);
       close(r); opts.onDone?.(r);
     };
     const busy = (on) => { $q("#ekSend").disabled = on; $q("#ekDraft").disabled = on; };
+    const resetSend = () => { armed = false; clearInterval(timer); timer = null; $q("#ekSend").textContent = "Send"; $q("#ekSend").disabled = false; };
+    const doSend = async (b) => {
+      busy(true); msg("Sender…");
+      try { finish(await mailApi.send(b), b); }
+      catch (e) { busy(false); resetSend(); msg(e.message || "Kunne ikke sende", "bad"); }
+    };
     $q("#ekSend").onclick = async () => {
+      if (timer) { resetSend(); msg("Afsendelsen er fortrudt – mailen er ikke sendt."); return; }       // "Fortryd" under nedtællingen
       const b = valid(body()); if (!b) return;
       const acct = accounts.find((a) => a.id === b.from_account);
       if (acct && !acct.can_send) { msg("Den konto kan kun lave kladder – vælg en anden afsender eller tryk Gem kladde", "bad"); return; }
@@ -249,12 +344,17 @@ export function openComposer(opts = {}) {
         armed = true;
         const n = b.to.length + b.cc.length + b.bcc.length;
         $q("#ekSend").textContent = "Ja, send";
-        msg(`Send til ${n === 1 ? b.to[0] : n + " modtagere"}${acct ? " fra " + acct.address : ""}? Tryk "Ja, send" for at sende.`, "ask");
+        msg(`Send til ${n === 1 ? b.to[0] : n + " modtagere"}${acct ? " fra " + acct.address : ""}${b.attachments.length ? ` med ${b.attachments.length} bilag` : ""}? Tryk "Ja, send".`, "ask");
         return;
       }
-      busy(true); msg("Sender…");
-      try { finish(await mailApi.send(b), b); }
-      catch (e) { busy(false); armed = false; $q("#ekSend").textContent = "Send"; msg(e.message || "Kunne ikke sende", "bad"); }
+      // Fortryd-vindue: 5 sekunder, før mailen faktisk sendes
+      let left = UNDO_MS / 1000;
+      $q("#ekSend").textContent = `Fortryd (${left})`; msg("Sender om et øjeblik …", "ask");
+      timer = setInterval(() => {
+        left -= 1;
+        if (left > 0) { $q("#ekSend").textContent = `Fortryd (${left})`; return; }
+        clearInterval(timer); timer = null; doSend(b);
+      }, 1000);
     };
     $q("#ekDraft").onclick = async () => {
       const b = valid(body()); if (!b) return;
@@ -262,15 +362,28 @@ export function openComposer(opts = {}) {
       try { finish(await mailApi.draft(b), b); }
       catch (e) { busy(false); msg(e.message || "Kunne ikke gemme kladden", "bad"); }
     };
-    // et skift i modtagere eller tekst nulstiller "Ja, send"
-    dlg.addEventListener("input", () => { if (armed) { armed = false; $q("#ekSend").textContent = "Send"; msg(""); } else clearBad(); });
-    const onKey = (e) => { if (e.key === "Escape" && !dlg.querySelector(".ek-list:not([hidden])")) close(null); };
-    const close = (r) => { dlg.remove(); removeEventListener("keydown", onKey); openNow = null; resolve(r); };
+    dlg.addEventListener("input", (e) => {
+      if (e.target.id === "ekAsk") return;
+      if (armed && !timer) { armed = false; $q("#ekSend").textContent = "Send"; msg(""); } else clearBad();
+    });
+    const onKey = (e) => {
+      if (e.key === "Escape" && !dlg.querySelector(".ek-list:not([hidden])")) close(null);
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $q("#ekSend").click(); }
+    };
+    const close = (r) => {
+      if (timer) { clearInterval(timer); timer = null; }
+      // Ny mail lukket uden at sende: gem teksten på enheden, så den ikke går tabt
+      if (!sent && mode === "new" && $q("#ekText").value.trim() && $q("#ekText").value.trim() !== sig.trim()) {
+        state.settings.mailDraftLocal = { to: to.list(), subject: $q("#ekSubj").value, text: $q("#ekText").value, at: Date.now() }; save("settings");
+        toast("Mailen er gemt her på enheden – den kommer frem, næste gang du trykker Ny mail");
+      }
+      dlg.remove(); removeEventListener("keydown", onKey); openNow = null; resolve(r);
+    };
     addEventListener("keydown", onKey);
     $q(".ek-close").onclick = () => close(null);
     dlg.addEventListener("mousedown", (e) => { if (e.target === dlg) close(null); });
     openNow = { close };
-    (opts.to?.length ? (opts.text ? $q("#ekSend") : $q("#ekText")) : to.input).focus();
+    (opts.to?.length || saved?.to?.length ? (orig && mode !== "forward" ? $q("#ekAsk") : $q("#ekText")) : to.input).focus();
   });
 }
 

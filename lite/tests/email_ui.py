@@ -46,6 +46,8 @@ async def run(p, name, viewport, launch):
         if req.method == "OPTIONS":
             return await route.fulfill(status=204, headers=h)
         out = {}
+        if path.startswith("/api/sync"):          # ingen synk i testen (den falske server husker intet og ville tømme testdata)
+            return await route.fulfill(status=404, headers=h, body="{}")
         if path == "/api/mail/account":
             out = {"connected": False}
         elif path == "/api/mail/accounts":
@@ -63,14 +65,41 @@ async def run(p, name, viewport, launch):
             out = {"ok": True, "status": "draft", "draft": True, "subject": b.get("subject"), "account": "rene@gmail.com", "url": "https://mail.google.com/mail/#drafts/d1"}
         elif path == "/api/hub/inbox":
             out = {"accounts": [{"source": "gmail-1", "account": "rene@gmail.com", "kind": "gmail", "error": ""}],
-                   "messages": [{"uid": "t9", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Tilbud", "date": "2026-12-12T08:00:00Z", "unread": True}]}
+                   "messages": [{"uid": "t9", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Tilbud", "date": "2026-12-12T08:00:00Z", "unread": True},
+                                {"uid": "t10", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Nøgle", "date": "2026-12-12T07:00:00Z", "unread": True}]}
         elif path == "/api/hub/message":
-            out = {"uid": "t9", "subject": "Tilbud", "from_name": "Lone Jensen", "from": "lone@byg.dk", "account": "rene@gmail.com", "message": "Kan I torsdag?"}
+            out = {"uid": "t9", "subject": "Tilbud", "from_name": "Lone Jensen", "from": "lone@byg.dk", "account": "rene@gmail.com", "message": "Kan I torsdag?",
+                   "kind": "gmail", "url": "https://mail.google.com/x", "to": ["rene@gmail.com", "ole@firma.dk"], "cc": ["kim@lejer.dk"],
+                   "thread": [{"from": "rene@gmail.com", "from_name": "René", "date": "2026-12-11T08:00:00Z", "to": ["lone@byg.dk"], "text": "Hej Lone, her er tilbuddet."},
+                              {"from": "lone@byg.dk", "from_name": "Lone Jensen", "date": "2026-12-12T08:00:00Z", "to": ["rene@gmail.com", "ole@firma.dk"], "cc": ["kim@lejer.dk"],
+                               "text": "Kan I torsdag?\n\nDen 11. dec. skrev René:\n> Hej Lone, her er tilbuddet.\n> Mvh"}]}
+        elif path == "/api/mail/permissions":
+            if req.method == "PUT":
+                st["perm"] = json.loads(req.post_data)
+            out = {"actions": {"send": "approve"}, "standing": {"auto_reply": {"enabled": bool(st.get("perm", {}).get("enabled"))}}}
         elif path in ("/api/devices", "/api/calendar/events", "/api/connect"):
             out = []
         await route.fulfill(status=200, headers=h, body=json.dumps(out))
 
-    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) else r.fallback())
+    async def chat(route):
+        body = json.loads(route.request.post_data or "{}")
+        prompt = json.dumps(body.get("messages", []), ensure_ascii=False)
+        st.setdefault("prompts", []).append(prompt)
+        if "needs_user" in prompt:
+            text = json.dumps({"reply": True, "why": "spørgsmål om tid", "needs_user": False, "text": "Hej Lone\n\nJa, torsdag passer fint."})
+        elif "replies" in prompt:
+            text = json.dumps({"replies": [{"label": "Ja tak", "text": "Hej Lone\n\nJa tak, torsdag passer."}, {"label": "Ikke torsdag", "text": "Hej Lone\n\nTorsdag går ikke – fredag?"}, {"label": "Spørg ind", "text": "Hej Lone\n\nHvad tid tænker du?"}]})
+        elif "markant kortere" in prompt:
+            text = "Ja, torsdag passer."
+        elif "Opsummér" in prompt:
+            text = "• Lone spørger om torsdag\n• Svar hende"
+        else:
+            text = "Hej Lone\n\nTak for din mail. Ja, torsdag kl. 10 passer os fint.\n\nVenlig hilsen"
+        sse = "".join(f"data: {json.dumps(e)}\n\n" for e in [{"text": text}, {"done": {"finish": "stop"}}])
+        await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body=sse)
+
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) and "/api/chat" not in r.request.url else r.fallback())
+    await page.route("**/api/chat", chat)
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
 
@@ -87,11 +116,11 @@ async def run(p, name, viewport, launch):
 
     # 1) Mail-siden med kun Google forbundet
     await go("mail")
-    await page.wait_for_selector("#mNew", timeout=60000)
-    await page.wait_for_selector(".mail-row")
-    assert await page.locator(".mail-row").count() == 1 and await page.locator("#mOff").count() == 0
+    await page.wait_for_selector("#mxNew", timeout=60000)
+    await page.wait_for_selector(".mx-row")
+    assert await page.locator(".mx-row").count() == 2
     # 2) Ny mail
-    await page.click("#mNew")
+    await page.click("#mxNew")
     await page.wait_for_selector(".ek-sheet")
     await page.wait_for_function("document.querySelector('#ekFrom option')?.value === 'gmail-1'")
     to = page.locator(".ek-field[data-name=to] input")
@@ -138,12 +167,67 @@ async def run(p, name, viewport, launch):
     recents = await page.evaluate("import('./core.js').then((m) => m.state.settings.mailRecents.map((r) => r.email))")
     assert {"lone@byg.dk", "ole@firma.dk", "kim@lejer.dk", "bogholder@firma.dk"} <= set(recents[:4]), recents
     # 2b) Kladde: ingen bekræftelse
-    await page.click("#mNew"); await page.wait_for_selector(".ek-sheet")
+    await page.click("#mxNew"); await page.wait_for_selector(".ek-sheet")
     await page.locator(".ek-field[data-name=to] input").fill("ny@kunde.dk")
     await page.fill("#ekText", "Udkast")
     await page.click("#ekDraft")
     await page.wait_for_selector(".ek-sheet", state="detached")
     assert st["draft"][-1]["to"] == ["ny@kunde.dk"] and len(st["send"]) == 1
+    # 2c) Mailklienten: hele tråden, svar alle med Jarvis, kortere, fortryd, citat, fortryd-send
+    await page.click(".mx-row >> nth=0")
+    await page.wait_for_selector(".mx-msg")
+    assert await page.locator(".mx-msg").count() == 2 and await page.locator(".mx-msg.open").count() == 1
+    assert "Vis citeret tekst" in await page.inner_text(".mx-msg.open")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-read.png"))
+    await page.click("[data-act=sum]"); await page.wait_for_selector(".mx-assist:not(.busy)")
+    assert "torsdag" in await page.inner_text("#mxAssist")
+    await page.click("[data-act=replyAll]")
+    await page.wait_for_selector(".ek-sheet")
+    assert await page.eval_on_selector_all(".ek-field[data-name=to] .ek-chip span", "els => els.map(e => e.textContent)") == ["Lone Jensen"]
+    assert await page.eval_on_selector_all(".ek-field[data-name=cc] .ek-chip span", "els => els.map(e => e.textContent)") == ["Ole Hansen", "Kim"]
+    assert await page.input_value("#ekSubj") == "Sv: Tilbud"
+    await page.fill("#ekAsk", "ja tak, torsdag kl. 10")
+    await page.click("#ekWrite")
+    await page.wait_for_function("document.querySelector('#ekText').value.includes('torsdag kl. 10')")
+    assert "ja tak, torsdag kl. 10" in st["prompts"][-1] and "Kan I torsdag" in st["prompts"][-1]
+    await page.click("[data-rw=kortere]")
+    await page.wait_for_function("document.querySelector('#ekText').value.startsWith('Ja, torsdag passer.')")
+    await page.click("#ekUndo")
+    assert "kl. 10" in await page.input_value("#ekText")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-ai.png"))
+    n = len(st["send"])
+    await page.click("#ekSend"); await page.click("#ekSend")
+    assert "Fortryd" in await page.inner_text("#ekSend")
+    await page.click("#ekSend")                      # fortryd
+    await page.wait_for_timeout(5600)
+    assert len(st["send"]) == n and "fortrudt" in await page.inner_text(".ek-msg")
+    await page.click("#ekSend"); await page.click("#ekSend")
+    await page.wait_for_selector(".ek-sheet", state="detached", timeout=15000)
+    b = st["send"][-1]
+    assert b["reply_to_uid"] == "gmail-1|t9" and b["cc"] == ["ole@firma.dk", "kim@lejer.dk"] and "> Kan I torsdag?" in b["text"] and "kl. 10" in b["text"], b
+    # hurtigsvar
+    await page.click("[data-act=quick]"); await page.wait_for_selector("[data-qr]")
+    assert await page.locator("[data-qr]").count() == 3
+    await page.click("[data-qr] >> nth=1"); await page.wait_for_selector(".ek-sheet")
+    assert "fredag" in await page.input_value("#ekText")
+    await page.click(".ek-close"); await page.wait_for_selector(".ek-sheet", state="detached")
+    # videresend
+    await page.click("[data-act=forward]"); await page.wait_for_selector(".ek-sheet")
+    assert await page.input_value("#ekSubj") == "Vs: Tilbud" and "Videresendt" in await page.text_content(".ek-quote")
+    await page.click(".ek-close"); await page.wait_for_selector(".ek-sheet", state="detached")
+    # Jarvis svarer: tilladelse gemmes på serveren, svaret sendes med den stående tilladelse
+    if await page.locator("#mxBack").is_visible(): await page.click("#mxBack")
+    await page.click("#mxAuto"); await page.wait_for_selector("#maRun")
+    await page.check("#maSend")
+    await page.wait_for_timeout(400)
+    assert st.get("perm", {}).get("scope") == "auto_reply" and st["perm"]["enabled"] is True
+    await page.click("#maRun")
+    await page.wait_for_selector(".mx-al.sendt", timeout=20000)
+    b = st["send"][-1]
+    assert b["basis"] == "standing:auto_reply" and b["reply_to_uid"] == "gmail-1|t10" and "torsdag passer fint" in b["text"], b
+    # mailen, du selv har åbnet (t9), besvares ikke automatisk
+    assert not [x for x in st["send"] if x.get("basis") and x["reply_to_uid"] == "gmail-1|t9"], st["send"]
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-auto.png"))
     # 3) Svar fra Indbakken
     await go("indbakke")
     await page.wait_for_selector(".hub-mail"); await page.click(".hub-mail")
@@ -156,8 +240,16 @@ async def run(p, name, viewport, launch):
     await page.wait_for_selector(".ek-sheet", state="detached")
     assert st["send"][-1]["reply_to_uid"] == "gmail-1|t9", st["send"][-1]
     # 4) Opgave med mailadresse
+    # (testens falske server synker tomme data ind efter et stykke tid – læg testdata ind igen)
+    await page.evaluate("""import('./core.js').then((m) => { m.state.tasks = [{ id: 't1', title: 'Send tilbud til lone@byg.dk om taget', priority: 2, done: false, createdAt: Date.now() }];
+      m.state.business = { ...(m.state.business || {}), customers: [{ id: 'c1', navn: 'Byg ApS', kontakt: 'Lone Jensen', email: 'lone@byg.dk' }], employees: [{ id: 'e1', navn: 'Ole Hansen', email: 'ole@firma.dk' }] }; })""")
     await go("tasks")
-    await page.wait_for_selector("[data-mailto]")
+    try:
+        await page.wait_for_selector("[data-mailto]", timeout=8000)
+    except Exception:
+        await page.screenshot(path="/tmp/eshots/debug.png")
+        print("DEBUG", await page.evaluate("document.body.dataset.tab + ' | ' + (document.querySelector('#view')?.innerText || '').slice(0,300) + ' | sheets=' + document.querySelectorAll('.ek-sheet').length"), flush=True)
+        raise
     await page.click("[data-mailto]")
     await page.wait_for_selector(".ek-sheet")
     assert await page.eval_on_selector_all(".ek-field[data-name=to] .ek-chip span", "els => els.map(e => e.textContent)") == ["Lone Jensen"]

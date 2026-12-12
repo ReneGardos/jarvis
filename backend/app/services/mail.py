@@ -99,12 +99,47 @@ def summary(msg: email.message.Message, uid: str, flags: str = "") -> dict:
             "date": when, "message_id": (msg.get("Message-ID") or "").strip(), "unread": "\\Seen" not in flags}
 
 
-def full(msg: email.message.Message, uid: str) -> dict:
+BILAG_MAX = 3            # højst så mange bilag læses pr. mail
+BILAG_CHARS = 20_000     # og højst så mange tegn i alt
+
+
+def attachment_texts(msg: email.message.Message) -> list[dict]:
+    """Teksten i mailens PDF- og tekstbilag (regninger, policer, terminsopkrævninger). Billeder springes over. Ren funktion."""
+    out, used = [], 0
+    for part in msg.walk():
+        name = dec(part.get_filename()) if part.get_filename() else ""
+        if not name or len(out) >= BILAG_MAX or used >= BILAG_CHARS:
+            continue
+        ctype = part.get_content_type()
+        raw = part.get_payload(decode=True) or b""
+        if not raw or len(raw) > MAX_ATTACH:
+            continue
+        text = ""
+        try:
+            if ctype == "application/pdf" or name.lower().endswith(".pdf"):
+                import io
+                from pypdf import PdfReader
+                reader = PdfReader(io.BytesIO(raw))
+                text = "\n".join((pg.extract_text() or "") for pg in reader.pages[:15])
+            elif ctype in ("text/plain", "text/csv") or name.lower().endswith((".txt", ".csv")):
+                text = raw.decode(part.get_content_charset() or "utf-8", errors="replace")
+        except Exception:  # noqa: BLE001 – et ødelagt bilag må ikke vælte mailen
+            text = ""
+        text = re.sub(r"[ \t]+", " ", text).strip()[: BILAG_CHARS - used]
+        if text:
+            out.append({"navn": name[:120], "tekst": text})
+            used += len(text)
+    return out
+
+
+def full(msg: email.message.Message, uid: str, bilag: bool = False) -> dict:
     d = summary(msg, uid)
     text = body_text(msg)
     d.update(to=[a for _, a in getaddresses([dec(msg.get("To"))]) if a], cc=[a for _, a in getaddresses([dec(msg.get("Cc"))]) if a],
              text=text, message=strip_quoted(text) or text, references=(msg.get("References") or "").strip(),
              attachments=[dec(p.get_filename()) for p in msg.walk() if p.get_filename()][:20])
+    if bilag:
+        d["bilag"] = attachment_texts(msg)
     return d
 
 
@@ -220,7 +255,7 @@ def _inbox(cfg: dict, limit: int, unread_only: bool, query: str) -> list[dict]:
             pass
 
 
-def _read(cfg: dict, uid: str) -> dict:
+def _read(cfg: dict, uid: str, bilag: bool = False) -> dict:
     if not re.fullmatch(r"\d{1,12}", str(uid)):
         raise MailError("Ugyldig mail")
     c = _imap(cfg)
@@ -230,7 +265,7 @@ def _read(cfg: dict, uid: str) -> dict:
         raw = next((r[1] for r in rows if isinstance(r, tuple)), None)
         if not raw:
             raise MailError("Mailen findes ikke længere")
-        return full(email.message_from_bytes(raw, policy=email.policy.compat32), str(uid))
+        return full(email.message_from_bytes(raw, policy=email.policy.compat32), str(uid), bilag)
     finally:
         try:
             c.logout()
@@ -303,8 +338,8 @@ async def inbox(cfg: dict, limit: int = 20, unread_only: bool = False, query: st
     return await asyncio.to_thread(_inbox, cfg, max(1, min(limit, 50)), unread_only, query)
 
 
-async def read(cfg: dict, uid: str) -> dict:
-    return await asyncio.to_thread(_read, cfg, uid)
+async def read(cfg: dict, uid: str, bilag: bool = False) -> dict:
+    return await asyncio.to_thread(_read, cfg, uid, bilag)
 
 
 async def send(cfg: dict, msg: EmailMessage) -> None:

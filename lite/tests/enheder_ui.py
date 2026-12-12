@@ -83,7 +83,7 @@ async def run(p, name, viewport):
             out = st["bridges"]
         elif path == "/api/network/clouds":
             out = [{"id": "lg", "label": "LG ThinQ", "auth": "token", "covers": "LG-hvidevarer: ovn, vaskemaskine", "how": "Lav en nøgle", "url": "https://connect-pat.lgthinq.com",
-                    "ready": True, "token_fallback": False, "connected": st["lg"], "bridge_id": 9 if st["lg"] else None, "error": ""},
+                    "ready": True, "token_fallback": False, "connected": st["lg"], "bridge_id": 9 if st["lg"] else None, "error": "", "auto": True},
                    {"id": "homeconnect", "label": "Home Connect", "auth": "device", "covers": "Bosch, Siemens: ovn", "how": "Log ind", "url": "https://developer.home-connect.com",
                     "ready": st.get("hc_ready", False), "token_fallback": False, "connected": False, "bridge_id": None, "error": "",
                     "owner_keys": ["homeconnect_client_id"], "setup": ["Opret konto", "Registrér app (Device Flow)", "Kopiér Client ID"],
@@ -146,6 +146,20 @@ async def run(p, name, viewport):
             ok = path.endswith("/approve")
             a.update(status="queued" if ok else "cancelled", approval="approved" if ok else "rejected")
             out = a
+        elif path == "/api/network/clouds/lg/auto":
+            st["auto_polls"] = 0
+            out = {"action_id": 777, "kind": "lg_token", "device": "Renés Mac", "message": "Jarvis arbejder på Renés Mac. Log ind i browseren, hvis den beder om det – resten klarer den selv."}
+        elif path == "/api/device-actions/777":
+            st["auto_polls"] = st.get("auto_polls", 0) + 1
+            if st["auto_polls"] < 2:
+                out = {"id": 777, "status": "running", "result": {}}
+            else:
+                if st["auto_polls"] == 2:
+                    st["lg"] = True
+                if st["lg"] and not any(b["id"] == 9 for b in st["bridges"]):
+                    st["bridges"].append({**BR(9, "LG ThinQ"), "platform": "cloud", "cloud": "lg", "version": "sky"})
+                    st["devices"].append(dev(95, "Ovn", "appliance", "Hvidevare", ["on", "off", "set", "status"], bridge=9, brand="LG", protocols=["lgthinq", "cloud"]))
+                out = {"id": 777, "status": "done", "result": {"result": "NØGLE: [gemt krypteret]", "setup": {"ok": True, "message": "LG ThinQ er forbundet: 1 apparater fundet"}}}
         elif path == "/api/secrets" and req.method == "PUT":
             if body.get("name") == "homeconnect_client_id":
                 st["hc_ready"] = True
@@ -187,6 +201,15 @@ async def run(p, name, viewport):
     await page.wait_for_selector("[data-cloud=homeconnect] [data-chc]")
     assert ("PUT", "/api/secrets", {"name": "homeconnect_client_id", "value": "HC-CLIENT-123456"}) in calls
     assert await page.locator("[data-cloud=smartthings] form").count() == 1          # personlig nøgle (24 t) uden ejerens opsætning
+    # Jarvis gør det selv på Mac'en
+    await page.click("[data-cauto=lg]")
+    await page.wait_for_function("document.querySelector('[data-cloud=lg] [data-cout]')?.textContent.includes('arbejder på')")
+    assert ("POST", "/api/network/clouds/lg/auto", {"country": "DK"}) in calls
+    await page.wait_for_function("document.querySelector('[data-cloud=lg]')?.textContent.includes('Forbundet') || document.body.textContent.includes('1 apparater fundet')", timeout=30000)
+    assert st["auto_polls"] >= 2
+    st["bridges"], st["devices"], st["lg"] = [], [], False
+    await page.evaluate(open_page)                                                   # åbn siden igen → henter frisk
+    await page.wait_for_selector("[data-ctoken=lg] input")
     await page.fill("[data-ctoken=lg] input", "forkert-0000000000")
     await page.click("[data-ctoken=lg] button")
     await page.wait_for_function("document.querySelector('[data-cloud=lg] [data-cout]').textContent.includes('nøglen virker ikke')")
