@@ -131,7 +131,7 @@ const GOOGLE_GUIDE = "https://developers.google.com/workspace/guides/configure-m
 const ICON = { google: "G", github: "GH", bank: "kr", mail: "@", imap: "@", microsoft: "M", notion: "N", slack: "#", dropbox: "D", other: "＋" };
 let acctNote = "";
 
-function accountsHTML({ conns, catalog, owner, redirect, composio }) {
+function accountsHTML({ conns, catalog, owner, redirect, composio, composioBad }) {
   const tiles = serviceTiles(conns, catalog, { owner });
   const big = new Set(["google", "microsoft", "github"]);
   const rest = groupAccounts(conns).filter((g) => !big.has(g.provider));
@@ -171,6 +171,7 @@ function accountsHTML({ conns, catalog, owner, redirect, composio }) {
   const setupNeeded = tiles.some((t) => t.state === "setup" && t.kind !== "github");
   return `<div class="acct">
     ${acctNote}
+    ${owner && composioBad ? `<p class="warnbox acct-cpbad" id="acctCpBad">Composio afviser nøglen (<code>composio_api_key</code>), så Notion, Slack og Dropbox via Composio kan ikke forbindes lige nu. Google, Microsoft og GitHub bruger dine egne apps og virker. Forny nøglen hos <a href="https://platform.composio.dev" target="_blank" rel="noopener">Composio</a>, eller fjern den under Konto → Nøgler.</p>` : ""}
     <div class="svc-list">${tiles.map((t) => `<div class="svc svc-${t.state}" data-svc="${t.kind}">
       <div class="svc-head">
         <span class="acct-ic acct-${t.kind}" aria-hidden="true">${ICON[t.kind]}</span>
@@ -221,7 +222,7 @@ async function wireAccounts(slot, { go, owner }) {
   const [conns, cat] = await Promise.all([safe(api("/api/connect")), safe(api("/api/connect/catalog"))]);
   if (!box.isConnected) return;
   if (!Array.isArray(cat?.items) || !cat.items.length) { box.innerHTML = ""; return; }   // ældre server uden Forbindelser – vis kun de gamle rækker
-  box.innerHTML = accountsHTML({ conns: Array.isArray(conns) ? conns : [], catalog: cat.items, owner, redirect: cat.redirect_uri, composio: !!cat.composio });
+  box.innerHTML = accountsHTML({ conns: Array.isArray(conns) ? conns : [], catalog: cat.items, owner, redirect: cat.redirect_uri, composio: !!cat.composio, composioBad: !!cat.composio_bad });
   drawDev(box);
   const redraw = () => wireAccounts(slot, { go, owner });
   box.querySelectorAll("[data-acct-add]").forEach((b) => (b.onclick = async () => {

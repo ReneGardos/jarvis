@@ -29,7 +29,7 @@ async def run(p, name, viewport, role="super_admin", cp=False):
     page = await ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    st = {"google": False, "gh": True, "conns": [], "secrets": {}, "next": ["rene@gmail.com", "firma@success.dk"], "deleted": [], "cp": cp}
+    st = {"google": False, "gh": True, "conns": [], "secrets": {}, "next": ["rene@gmail.com", "firma@success.dk"], "deleted": [], "cp": cp is True, "cpbad": cp == "bad"}
 
     async def api(route):
         req = route.request
@@ -41,7 +41,7 @@ async def run(p, name, viewport, role="super_admin", cp=False):
         if path == "/api/connect/catalog":
             g = {"google_oauth_client_id", "google_oauth_client_secret"} <= set(st["secrets"])
             ms = {"microsoft_oauth_client_id", "microsoft_oauth_client_secret"} <= set(st["secrets"])
-            out = {"redirect_uri": API + "/api/connect/callback", "composio": st["cp"], "own": {"google": g, "microsoft": ms, "github": st["gh"]}, "items": [
+            out = {"redirect_uri": API + "/api/connect/callback", "composio": st["cp"], "composio_bad": st.get("cpbad", False), "own": {"google": g, "microsoft": ms, "github": st["gh"]}, "items": [
                 {"kind": "microsoft", "name": "Outlook / Microsoft", "ready": ms, "auth": "microsoft"},
                 {"kind": "google", "name": "Google-konto", "ready": g or st["cp"], "bundle": G, "via": "composio" if st["cp"] and not g else ""},
                 {"kind": "github", "name": "GitHub", "ready": st["gh"]}, {"kind": "bank", "name": "Bank", "ready": False}]}
@@ -76,6 +76,13 @@ async def run(p, name, viewport, role="super_admin", cp=False):
     await page.goto(BASE + "index.html#forbindelser")
     await page.wait_for_selector("[data-svc=google]", timeout=90000)
 
+    if cp == "bad":
+        # Composio afviser nøglen: ejeren får besked, og Google kan sættes op med egen app
+        await page.wait_for_selector("#acctCpBad")
+        assert "afviser nøglen" in await page.inner_text("#acctCpBad")
+        assert await page.locator("[data-acct-add=google][data-acct-setup]").count() == 1
+        await browser.close(); assert not errors, errors
+        return print(f"OK {name}")
     if cp:
         # Composio er slået til: ejeren kan stadig lægge sin egen Google-app ind (ingen mellemmand)
         await page.wait_for_selector("#acctGoogleSetup")
@@ -156,5 +163,6 @@ async def main():
         await run(p, "computer", {"width": 1280, "height": 860})
         await run(p, "bruger", {"width": 390, "height": 844}, role="member")
         await run(p, "composio", {"width": 390, "height": 844}, cp=True)
+        await run(p, "composio-afvist", {"width": 390, "height": 844}, cp="bad")
 
 asyncio.run(main())

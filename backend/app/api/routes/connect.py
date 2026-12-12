@@ -35,9 +35,11 @@ async def _ready(db) -> dict:
     from app.services import composio as CP
     from app.services import github_app
     gh = all(await github_app.oauth_client(db))
-    cp = bool(await secret(db, CP.SECRET))
+    cp_key = await secret(db, CP.SECRET)
+    cp = bool(cp_key) and await CP.key_ok(cp_key)      # en afvist nøgle (401) tæller som ingen nøgle
     ms = bool(await secret(db, "microsoft_oauth_client_id")) and bool(await secret(db, "microsoft_oauth_client_secret"))
-    return {"google": g, "enablebanking": b, "github": gh, "microsoft": ms, "token": True, "auto": True, "composio": cp}
+    return {"google": g, "enablebanking": b, "github": gh, "microsoft": ms, "token": True, "auto": True, "composio": cp,
+            "composio_bad": bool(cp_key) and not cp}
 
 
 @router.get("/catalog")
@@ -56,7 +58,7 @@ async def catalog(request: Request):
     for i in items:                                  # egen app (ingen mellemmand) vinder over Composio
         if i["kind"] in own and own[i["kind"]]:
             i["via"] = ""
-    return {"redirect_uri": _redirect(request), "composio": cp, "own": own, "items": items}
+    return {"redirect_uri": _redirect(request), "composio": cp, "composio_bad": ready.get("composio_bad", False), "own": own, "items": items}
 
 
 @router.get("")

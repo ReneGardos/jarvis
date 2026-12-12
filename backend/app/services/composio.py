@@ -35,6 +35,8 @@ KIND_NAMES = {"gmail": "Gmail", "gcal": "Google Kalender", "outlook": "Outlook",
               "slack": "Slack", "dropbox": "Dropbox"}
 
 _auth_cache: dict[str, str] = {}
+_key_cache: dict[str, tuple[float, bool]] = {}    # nøglens fingeraftryk → (tidspunkt, virker)
+KEY_TTL = 600.0
 _schema_cache: dict[str, dict] = {}
 
 
@@ -51,6 +53,31 @@ async def _http():
     return httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0), follow_redirects=False)
 
 
+def _fp(key: str) -> str:
+    import hashlib
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+async def key_ok(key: str) -> bool:
+    """Virker nøglen? Ét billigt kald, husket i 10 min. Afviser Composio den (401/403), tilbydes Composio-tjenesterne ikke.
+    Kan Composio ikke nås, regnes nøglen for god (ingen grund til at skjule tjenester ved et kort netværksudfald)."""
+    if not key:
+        return False
+    fp, now = _fp(key), time.time()
+    hit = _key_cache.get(fp)
+    if hit and now - hit[0] < KEY_TTL:
+        return hit[1]
+    try:
+        await api(key, "GET", "/auth_configs", params={"toolkit_slug": "gmail", "is_composio_managed": True, "limit": 1})
+        ok = True
+    except ComposioError as e:
+        ok = "afviste nøglen" not in str(e)
+    except Exception:
+        ok = True
+    _key_cache[fp] = (now, ok)
+    return ok
+
+
 async def api(key: str, method: str, path: str, *, json: dict | None = None, params: dict | None = None) -> dict:
     if not key:
         raise ComposioError("Composio er ikke sat op (mangler nøglen composio_api_key)")
@@ -63,6 +90,7 @@ async def api(key: str, method: str, path: str, *, json: dict | None = None, par
         except ValueError:
             msg = r.text[:200]
         if r.status_code in (401, 403) and path.startswith(("/auth_configs", "/connected_accounts/link")):
+            _key_cache[_fp(key)] = (time.time(), False)
             raise ComposioError("Composio afviste nøglen – tjek composio_api_key")
         raise ComposioError(f"Composio svarede {r.status_code}: {str(msg or '')[:200]}")
     return r.json() if r.content else {}
