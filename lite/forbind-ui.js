@@ -70,6 +70,15 @@ export function homeCardHTML() {
       <button class="iconbtn" type="button" id="fbHide" aria-label="Skjul">${ic("close", 16)}</button></div>
   </section>`;
 }
+/** Samme kort øverst på Forbindelser – vises altid dér (også når alt er klaret), så de to sider hænger sammen. */
+export function guideCardHTML() {
+  const p = cachedProgress();
+  return `<section class="fb-home card fb-guide" aria-label="Kom i gang">
+    <div class="fb-ring" style="--p:${p.pct}"><span>${p.done}/${p.total}</span></div>
+    <div class="fb-home-txt"><b>${p.complete ? "Alt er forbundet" : "Kom i gang – trin for trin"}</b><span>${p.complete ? "Mail, kalender, bank, Digital Post, Mac og telefon." : p.next ? `Næste: ${esc(p.next.title)} – ${esc(p.next.sub)}` : "Næsten færdig"}</span></div>
+    <div class="fb-home-act"><button class="btn sm ${p.complete ? "ghost" : ""}" type="button" data-go="forbind">${p.complete ? "Se guiden" : "Fortsæt"}</button></div>
+  </section>`;
+}
 export function wireHomeCard(root, go) {
   const b = root.querySelector("#fbHide");
   if (b) b.onclick = () => { setF({ dismissed: true }); b.closest(".fb-home")?.remove(); toast("Du finder det igen under Menu → Kom i gang"); };
@@ -127,7 +136,8 @@ function draw() {
           <div class="fb-step-body" ${openId === r.id ? "" : "hidden"}></div>
         </li>`).join("")}
       </ol>
-      <div class="fb-foot"><button class="btn sub" type="button" data-go="status">${ic("grid", 16)} Se dit overblik</button></div>
+      <div class="fb-foot"><button class="btn sub" type="button" data-go="status">${ic("grid", 16)} Se dit overblik</button>
+        <button class="btn sub" type="button" data-go="forbindelser">${ic("bolt", 16)} Alle konti og forbindelser</button></div>
     </div>`;
   $$("[data-toggle]", host).forEach((b) => (b.onclick = () => { openId = openId === b.dataset.toggle ? "" : b.dataset.toggle; draw(); }));
   $$(".fb-foot [data-go]", host).forEach((b) => (b.onclick = () => nav(b.dataset.go)));
