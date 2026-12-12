@@ -116,7 +116,7 @@ export function renderDrawing(host) {
         <button type="button" id="cadHoloEdit">◈ Rediger som hologram</button>
         <button type="button" id="cadHolo">◈ Hologram – byg huset op fase for fase</button>
         <button type="button" id="cadDemo">Indsæt demohus</button>
-        <button type="button" id="cadPhoto">Foto af skitse → tegning</button>
+        <button type="button" id="cadPhoto">Importér tegning (foto, PDF eller DXF)</button>
         <button type="button" id="cadEdit">Skalér mål og tag</button>
         <button type="button" id="cadProjOpen">Byg komplet projekt (agenter)</button>
       </div></details>
@@ -126,7 +126,7 @@ export function renderDrawing(host) {
       <input id="cadPrompt" aria-label="Tegn eller ret med ord"/>
       <button class="cad-send" id="cadGen" type="submit" aria-label="Send">➤</button>
     </form>
-    <input type="file" id="cadPhotoFile" accept="image/*" style="display:none">
+    <input type="file" id="cadPhotoFile" accept="image/*,.pdf,application/pdf,.dxf,image/vnd.dxf" style="display:none">
     <div id="cadMsg" class="cad-msg muted" aria-live="polite"></div>
     <div id="cadEditor"></div>
     <div id="cadProjBox" hidden><div class="card"><div class="row"><input id="projReq" class="grow" placeholder="fx 'garage 6×6 m med saddeltag, port og dør – med materialeliste og budget'" /><button class="btn sm" id="projGo">Byg projekt</button></div>
@@ -193,7 +193,7 @@ export function renderDrawing(host) {
   $("#cadEdit").onclick = () => { closeMenu(); toggleEditor(); };
   $("#cadPhoto").onclick = () => { closeMenu(); $("#cadPhotoFile").click(); };
   $("#cadProjOpen").onclick = () => { closeMenu(); $("#cadProjBox").hidden = !$("#cadProjBox").hidden; };
-  $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) photoToCad(f); e.target.value = ""; };
+  $("#cadPhotoFile").onchange = (e) => { const f = e.target.files?.[0]; if (f) importDrawing(f); e.target.value = ""; };
 
   const holo = (edit) => import("./holo-cad.js").then((Hc) => Hc.openHologram({ model: getModel(), edit, onChange: (m) => { setModel(m); refresh(); }, aiEdit: aiEditModel }));
   $("#cadHolo").onclick = () => closeMenu() || holo(false);
@@ -636,6 +636,40 @@ async function aiGenerate() {
   } catch (e) {
     $("#cadMsg").textContent = "⚠️ " + e.message;
   }
+}
+
+// ---------------- Importér tegning: DXF (læses præcist), PDF (første side via billed-AI), foto ----------------
+async function importDrawing(file) {
+  const name = file.name || "";
+  if (/\.dxf$/i.test(name) || /dxf/i.test(file.type)) {
+    $("#cadMsg").textContent = "📐 Læser DXF-filen…";
+    try {
+      const { dxfToModel } = await import("./dxf-import.js");
+      const { model, check, stats } = dxfToModel(await file.text());
+      setModel(model); refresh();
+      $("#cadMsg").textContent = `✓ ${stats.walls} vægge (${stats.ext} ydervægge) og ${stats.openings} døre/vinduer læst fra ${name}.` +
+        (check.ok ? " Tjek dør/vindue-typerne og ret med ord." : " Tjek fejlene nedenfor og ret med ord.");
+    } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
+    return;
+  }
+  if (/\.pdf$/i.test(name) || /pdf/i.test(file.type)) {
+    if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
+    $("#cadMsg").textContent = "📄 Læser PDF'en og tegner…";
+    try {
+      const D = await import("./drawing-import.js");
+      const pages = await D.fileToPages(file);
+      // Første side, der ligner en plantegning (højst 3 sider tjekkes), ellers side 1
+      let page = pages[0];
+      for (const p of pages.slice(0, 3)) {
+        try { if ((await D.classifyPage(generate, p.url))?.type === "plantegning") { page = p; break; } } catch { /* prøv næste */ }
+      }
+      const { model, check } = await D.readPlan(generate, page.url, pages.length > 1 ? `Side ${page.page} af ${page.of}.` : "");
+      setModel(model); refresh();
+      $("#cadMsg").textContent = (check.ok ? "✓ Tegning lavet ud fra PDF'en" : "Tegning lavet ud fra PDF'en – tjek fejlene nedenfor") + (pages.length > 1 ? ` (side ${page.page} af ${page.of})` : "") + ". Tjek mål og ret med ord.";
+    } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
+    return;
+  }
+  return photoToCad(file);
 }
 
 // ---------------- Foto → CAD (vision) ----------------

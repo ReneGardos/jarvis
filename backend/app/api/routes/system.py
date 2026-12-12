@@ -384,12 +384,30 @@ class AutomationIn(BaseModel):
     enabled: bool = True
 
 
+def _clean_config(cfg: dict) -> dict:
+    """Webhook-hash kan kun sættes af serveren; betingelser ("kør kun, hvis …") renses til faste regler."""
+    from app.services import conditions
+    from app.services.webhooks import disable
+    out = disable(cfg)
+    if "when" in out:
+        w = conditions.normalize(out.get("when"))
+        out.pop("when", None)
+        if w:
+            out["when"] = w
+    return out
+
+
 def _auto(a: Automation) -> dict:
     job = auto.scheduler.get_job(f"automation-{a.id}") if auto.scheduler.running else None
     from app.services.webhooks import public_config
     return {"id": a.id, "name": a.name, "kind": a.kind, "cron": a.cron, "config": public_config(a.config), "enabled": a.enabled,
             "last_run_at": a.last_run_at, "last_status": a.last_status, "last_output": a.last_output,
-            "next_run_at": job.next_run_time if job else None}
+            "next_run_at": job.next_run_time if job else None, "when_text": _when_text(a.config)}
+
+
+def _when_text(cfg) -> str:
+    from app.services import conditions
+    return conditions.describe((cfg or {}).get("when"))
 
 
 @router.get("/automations")
@@ -405,8 +423,7 @@ async def create_automation(body: AutomationIn, db: AsyncSession = Depends(get_d
         auto.validate_cron(body.cron)
     except ValueError as e:
         raise HTTPException(400, f"Ugyldigt cron-udtryk: {e}")
-    from app.services.webhooks import disable
-    a = Automation(**{**body.model_dump(), "config": disable(body.config)})      # hash'en kan kun sættes af serveren
+    a = Automation(**{**body.model_dump(), "config": _clean_config(body.config)})      # hash'en kan kun sættes af serveren
     db.add(a)
     await db.commit()
     auto.schedule(a)
@@ -423,10 +440,9 @@ async def update_automation(aid: int, body: AutomationIn, db: AsyncSession = Dep
         auto.validate_cron(body.cron)
     except ValueError as e:
         raise HTTPException(400, f"Ugyldigt cron-udtryk: {e}")
-    from app.services.webhooks import disable
     for k, v in body.model_dump().items():
         if k == "config":                                # behold webhook'en – appen ser og sender den aldrig
-            v = {**disable(v), **({"webhook": a.config["webhook"]} if (a.config or {}).get("webhook") else {})}
+            v = {**_clean_config(v), **({"webhook": a.config["webhook"]} if (a.config or {}).get("webhook") else {})}
         setattr(a, k, v)
     await db.commit()
     auto.schedule(a)

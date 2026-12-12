@@ -1,5 +1,12 @@
 # Changelog
 
+## Resten af master-prompten, runde 1 (app v235) – 12. december 2026
+
+- **Tegning → Importér tegning** tager nu også **DXF** fra andre CAD-programmer (AutoCAD, BricsCAD, LibreCAD …) og **PDF**. DXF læses præcist uden AI: vægge som parallelle streger (tykkelse aflæses), huller i væggene bliver døre og vinduer (efter dør-/vindueslag, ellers vindue i ydervæg og dør i indervæg), rumnavne kommer med, og meter/cm/mm genkendes. PDF læses via billed-AI (første side, der ligner en plantegning).
+- **Rutiner: "kør kun, hvis …"** – rutiner, der startes udefra (webhook fra fx Shopify, Zapier, en formular), kan have betingelser: større/mindre end, er, indeholder, findes. Danske tal ("1.499,00 kr") forstås. Opfyldes betingelserne ikke, springes kørslen over uden besked.
+- Dokumenterne fra specifikationen er skrevet: opgavemotor, sikkerhed, hukommelse, udgivelse, enheder og test.
+- Gamle pull requests #25, #26 og #34 er lukket (kan genåbnes).
+
 ## Rettelse: åbne en Gmail-mail (12. december 2026)
 
 - **Rettet:** at åbne en mail fra Gmail gav "Invalid JSON payload received. Unknown name "id"". Jarvis sendte trådens id under et navn, Googles Gmail-forbindelse ikke kender – nu `threadId` (og ren tekst). Indbakken viser også emne og uddrag rigtigt, da Google lægger dem på hver besked i tråden.

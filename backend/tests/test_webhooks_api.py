@@ -42,3 +42,29 @@ def test_webhook_starter_rutinen(users):
             assert (await c.delete(f"/api/automations/{aid}/webhook", headers=a)).json()["config"].get("webhook") is None
             assert (await c.post(path, json={})).status_code == 404                         # slået fra
     run(scenario())
+
+
+def test_betinget_rutine_koerer_kun_naar_reglerne_holder(users):
+    """'Kør kun, hvis ordre.total > 1000 og kunde indeholder klinik' – ellers springes kørslen over uden besked."""
+    _, a, _b = users
+
+    async def scenario():
+        async with client() as c:
+            when = {"match": "all", "rules": [{"field": "ordre.total", "op": ">", "value": "1000"},
+                                              {"field": "kunde", "op": "contains", "value": "klinik"},
+                                              {"field": "", "op": "=", "value": "x"}, {"field": "x", "op": "eval", "value": "1"}]}
+            r = await c.post("/api/automations", json={"name": "Stor ordre", "kind": "notify", "cron": "webhook",
+                                                       "config": {"message": "Stor ordre!", "when": when}}, headers=a)
+            assert r.status_code == 200, r.text
+            aid, item = r.json()["id"], r.json()
+            assert len(item["config"]["when"]["rules"]) == 2                                   # ugyldige regler fjernet
+            assert item["when_text"] == "ordre.total er større end 1000 og kunde indeholder klinik"
+            path = (await c.post(f"/api/automations/{aid}/webhook", headers=a)).json()["url"]
+            path = path[path.index("/api/hooks/"):]
+            assert (await c.post(path, json={"ordre": {"total": "499,00"}, "kunde": "Viborg Tandklinik"})).status_code == 200
+            got = next(i for i in (await c.get("/api/automations", headers=a)).json()["items"] if i["id"] == aid)
+            assert got["last_output"].startswith("Betingelsen var ikke opfyldt"), got["last_output"]
+            assert (await c.post(path, json={"ordre": {"total": "1.499,00 kr"}, "kunde": "Viborg Tandklinik"})).status_code == 200
+            got = next(i for i in (await c.get("/api/automations", headers=a)).json()["items"] if i["id"] == aid)
+            assert "Stor ordre!" in got["last_output"], got["last_output"]
+    run(scenario())

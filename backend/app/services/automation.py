@@ -108,6 +108,19 @@ async def run_automation(automation_id: int, payload=None) -> None:
             if incoming:
                 from app.core.injection import wrap_untrusted
                 extra = "\n\n" + wrap_untrusted(incoming, "en webhook udefra")[0]
+            if payload is not None and cfg.get("when"):
+                from app.services import conditions
+                data = payload
+                if isinstance(data, (str, bytes)):
+                    try:
+                        import json as _json
+                        data = _json.loads(data)
+                    except Exception:  # noqa: BLE001 – ren tekst: kun "indeholder" kan matche på feltet "tekst"
+                        data = {"tekst": data if isinstance(data, str) else data.decode("utf-8", "replace")}
+                if not conditions.passes(cfg["when"], data):
+                    _skip(run, a, "Betingelsen var ikke opfyldt: " + conditions.describe(cfg["when"]))
+                    await db.commit()
+                    return
             if a.kind == "daily_report":
                 out = await build_daily_report(db)
             elif a.kind == "notify":
