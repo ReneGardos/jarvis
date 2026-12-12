@@ -3818,7 +3818,8 @@ body[data-tab="bolig"] [data-blmode="kort"] > :not(#blKort):not(.bl-mode) { disp
   .sheet-grid [data-ic] .ic-svg { width: 22px; height: 22px; }
   .sheet-cat { margin-top: 14px; }
 }
-.dash-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-column: 1 / -1; overflow: visible; }
+.dash-quick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-column: 1 / -1; overflow: visible; }
+.dash-quick button { font-size: 10.5px; }
 .dash-quick button { min-width: 0; padding: 10px 2px; }
 .dash-quick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
@@ -5499,3 +5500,10 @@ input[aria-invalid="true"] { border-color: var(--bad) !important; box-shadow: 0 
 .es-rent .linkbtn { padding: 0; font-size: inherit; }
 .job-perm { margin-bottom: 12px; }
 .job-perm p { margin: 0 0 8px; }
+
+/* ---------- Nyt i Jarvis (forsiden) ---------- */
+.wn-card { margin: 0 0 12px; border-color: var(--accent-line); background: linear-gradient(135deg, rgba(109, 139, 245, .10), rgba(82, 194, 232, .06)); }
+.wn-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.wn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wn-list li { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.wn-list li > span { min-width: 0; } .wn-list small { display: block; color: var(--muted); font-size: 12.5px; }

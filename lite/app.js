@@ -2159,6 +2159,7 @@ document.addEventListener("click", (e) => {
     import("./trader.js").then((T) => T.autoCheckAlerts({ get: (path) => srvApi(path) })).then((hits) => { if (hits?.length) toast(`Kursalarm: ${hits.map((h) => `${h.navn} er ${h.retning} ${h.graense}`).join(" · ")}`); }).catch(() => {}); }, 6000);
   // Hvis en modelindlæsning ikke nåede at blive færdig sidst (fanen crashede), så husk det og nedgradér.
   try { const li = lsGet("jarvis_loading"); if (li) { lsSet("jarvis_crashed", li); lsDel("jarvis_loading"); } } catch {}
+  try { if (lsGet("jarvis_updated")) { lsDel("jarvis_updated"); setTimeout(() => toast("Jarvis er opdateret til nyeste version – se \"Nyt i Jarvis\" på forsiden"), 1200); } } catch {}
   try {
     if ("serviceWorker" in navigator && !PREVIEW) {
       const hadController = !!navigator.serviceWorker.controller;
@@ -2166,14 +2167,17 @@ document.addEventListener("click", (e) => {
         try { reg.update()?.catch?.(() => {}); } catch {}
         // Tjek for ny version hver gang appen kommer frem igen (en installeret app på telefonen genstarter sjældent)
         let lastCheck = Date.now();
-        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); try { reg.update()?.catch?.(() => {}); } catch {} } });
+        const check = () => { lastCheck = Date.now(); try { reg.update()?.catch?.(() => {}); } catch {} };
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 60000) check(); });
+        // Også mens appen står åben: nyt bliver live uden at man skal lukke den (hvert 10. minut, kun når den er synlig)
+        setInterval(() => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 9 * 60000) check(); }, 60000);
       }).catch(() => {});
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (reloaded || !hadController) return; // ny version overtog → hent den automatisk (kun for eksisterende brugere)
         reloaded = true;
         // Genindlæs ikke midt i et svar eller en husanalyse – vent til Jarvis er færdig
-        const go2 = () => (liveBot || caseRuns.size ? setTimeout(go2, 1500) : location.reload()); go2();
+        const go2 = () => (liveBot || caseRuns.size ? setTimeout(go2, 1500) : (lsSet("jarvis_updated", "1"), location.reload())); go2();
       });
     }
   } catch {}

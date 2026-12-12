@@ -1,6 +1,7 @@
 // Kommandocentral: overblik bygget KUN af rigtige data på enheden (+ serverens jobs når du er logget ind).
 // Ingen tal opfindes: mangler der data, vises en tom tilstand med en vej videre.
 import { homeCardHTML, wireHomeCard } from "./forbind-ui.js";
+import { newestId, newsCardHTML } from "./whatsnew.js";
 import { $, $$, AGENTS, activeUser, esc, save, state, toast, userLabel } from "./core.js";
 import { cachedUser, isConnected, jobs as serverJobs, JOB_STATUS } from "./account.js";
 
@@ -244,7 +245,7 @@ export function renderDashboard(mount, { go }) {
         <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
       </form>
       <nav class="dash-quick" aria-label="Genveje">
-        ${[["chat", "chat", "Ny chat"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]].map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}
+        ${[["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]].map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}
       </nav>
       <div class="dash-actions">
         <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
@@ -252,6 +253,7 @@ export function renderDashboard(mount, { go }) {
       </div>
       </div>
     </section>
+    ${!editing ? newsCardHTML(state.settings.newsSeen) : ""}
     ${!editing ? resumeHTML() : ""}
     ${!editing && kpisWorthShowing(kpis) ? kpiStrip(kpis, { mailUnread: isConnected() ? null : "off" }) : ""}
     ${!editing ? homeCardHTML() : ""}
@@ -268,6 +270,8 @@ export function renderDashboard(mount, { go }) {
       ${editing ? `<div class="dash-dock" role="toolbar" aria-label="Redigér forsiden"><button type="button" class="btn sub" data-addcard>+ Tilføj</button><button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button></div>` : ""}
       ${editing ? "" : `<p class="dash-hint muted">Tip: tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne kort.</p>`}`;
   wire(l);
+  host.querySelector("#wnClose")?.addEventListener("click", () => { state.settings.newsSeen = newestId(); save("settings"); renderDashboard(host, { go }); });
+  host.querySelectorAll("[data-wn-go]").forEach((b) => (b.onclick = () => go?.(b.dataset.wnGo)));
   $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));
   startHud();
   wireCustomWidgets(() => renderDashboard(host, { go }));

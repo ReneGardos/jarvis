@@ -1,0 +1,26 @@
+// "Nyt i Jarvis": det nyeste står på forsiden, indtil man har set det – så nye funktioner aldrig er usynlige.
+// Tilføj nye punkter ØVERST med et højere id (og samme version som SW-versionen, de kommer med). Ren logik + lille HTML.
+import { esc } from "./core.js";
+
+export const NEWS = [
+  { id: 7, v: "v243", title: "Kommandocentral på Live", text: "Nøgletal, et kort pr. agent med Pause/Detaljer/Stop, og hvad agenterne siger til hinanden.", go: "live" },
+  { id: 6, v: "v243", title: "Mål hvor god Jarvis er", text: "Benchmark på System-siden: faste opgaver, succesrate, tid og pris – og udviklingen over tid.", go: "system" },
+  { id: 5, v: "v243", title: "Hukommelse der forstår betydning", text: "Jarvis finder minder ud fra mening, ikke kun samme ord (\"køretøj\" finder din Tesla).", go: "know" },
+  { id: 4, v: "v243", title: "Privat tilstand", text: "Kun din egen AI-server – intet sendes til cloud. Vælg \"Privat\" ved agenternes model.", go: "agents" },
+  { id: 3, v: "v243", title: "Billed-agent og tænke-agent", text: "Agenterne kan nu se på billeder og løse svære problemer trin for trin.", go: "agents" },
+];
+
+/** De punkter, der ikke er set endnu (nyeste først, højst n). seen = højeste id, man har lukket. */
+export function unseen(seen = 0, n = 3, news = NEWS) {
+  return news.filter((x) => x.id > (Number(seen) || 0)).slice(0, n);
+}
+export const newestId = (news = NEWS) => Math.max(0, ...news.map((x) => x.id));
+
+export function newsCardHTML(seen) {
+  const items = unseen(seen);
+  if (!items.length) return "";
+  return `<section class="card wn-card" id="wnCard" aria-label="Nyt i Jarvis">
+    <div class="wn-head"><b>Nyt i Jarvis</b><button class="x" type="button" id="wnClose" aria-label="Luk – jeg har set det">×</button></div>
+    <ul class="wn-list">${items.map((x) => `<li><span><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span>
+      <button class="btn sm" type="button" data-wn-go="${esc(x.go)}">Åbn</button></li>`).join("")}</ul></section>`;
+}
