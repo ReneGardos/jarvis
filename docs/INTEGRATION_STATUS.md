@@ -35,7 +35,8 @@ were used. Those adapters are tested with API-shaped mocked responses.
 | Feature | Status | Evidence |
 |---|---|---|
 | iPhone: per-phone key, `/ask`, `/share`, `/inbox`, `/workflow`, approvals, permissions | IMPLEMENTED AND TESTED | `test_phone_bridge_ios_and_revocation` (HTTP) |
-| iPhone: the actual Shortcut on a real phone | IMPLEMENTED, HARDWARE TEST PENDING | guide in PHONE_BRIDGE.md |
+| iPhone: Mac builds + signs the two Shortcuts, QR links in the app, links expire/wipe | IMPLEMENTED, HARDWARE TEST PENDING | plist structure + signing call tested with a fake `shortcuts`; HTTP flow tested; not yet imported on a real iPhone |
+| Jarvis til Mac updates itself (1.6+), one-tap update for 1.4/1.5 | IMPLEMENTED, HARDWARE TEST PENDING | fake `git`/`pip` tests; HTTP test of the update action |
 | Android over ADB via the Mac (info, screenshot, launch, input, files, notifications) | IMPLEMENTED, HARDWARE TEST PENDING | `mac/tests/test_android.py` with a fake `adb`; no real phone available |
 | Android found automatically (mDNS + USB), QR pairing, auto-reconnect by serial, ADB fetched automatically, periodic search | IMPLEMENTED, HARDWARE TEST PENDING | fake-`adb` tests on the Mac side, `test_android_phones_are_found_and_connected_without_typing_anything` (HTTP), QR decoded with OpenCV from the rendered page |
 | Revocation (immediate) | IMPLEMENTED AND TESTED | HTTP test; Android `android_forget` tested on the Mac side |

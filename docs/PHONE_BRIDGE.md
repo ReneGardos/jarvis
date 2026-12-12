@@ -6,34 +6,37 @@ No paid phone service is used (Phone Harness and Bland stay blocked in zero-cost
 
 ## iPhone
 
-iOS does not let one app control another, so JARVIS never claims "remote control of the iPhone". What works:
-the **Shortcuts app** calls JARVIS over HTTPS with a per-phone key.
+iOS does not let one app control another, so JARVIS never claims "remote control of the iPhone". What works: two
+Shortcuts that call JARVIS with the phone's own key – and **your Mac builds and signs them for you**.
 
-1. App → **Infrastruktur → Telefoner → Tilføj iPhone**. The key (`jph_…`) is shown **once**; only its SHA-256 is stored.
-2. On the iPhone, create a shortcut "Spørg Jarvis":
-   * *Ask for Input* (Text)
-   * *Get Contents of URL* → `https://<your-server>/api/phone-bridge/ask`, Method **POST**, Header
-     `Authorization: Bearer jph_…`, Request Body **JSON** `{ "text": <Provided Input> }`
-   * *Get Dictionary Value* `text` → *Show Result* (or *Speak Text*)
-   * "Hey Siri, Spørg Jarvis" now works (voice via Siri dictation).
-3. Share sheet shortcut "Send til Jarvis": *Receive Text/URLs/Files from Share Sheet* → POST to
-   `/api/phone-bridge/share` with `{ "text": …, "url": … }` (or `filename` + `data_base64` for a file ≤ 10 MB).
-   Shared items become a to-do in **Opgaver**; files go to `data/infra/phone/<user>/inbox`.
-4. Optional: an iOS **Personal Automation** (time, arrival, Focus …) that runs a shortcut calling
-   `/api/phone-bridge/inbox` (notifications + pending approvals) or `/api/phone-bridge/workflow` (`{"automation_id": n}`).
+1. App → **Infrastruktur → Telefoner → Tilføj iPhone**.
+2. Your Mac (Jarvis til Mac 1.6+, macOS 12+, signed in with your Apple ID) builds *Spørg Jarvis* and *Send til Jarvis*
+   with the key inside and signs them (`shortcuts sign --mode anyone`).
+3. The app shows two QR codes. Scan them with the iPhone camera → Safari → **Tilføj genvej**. Done:
+   "Hey Siri, Spørg Jarvis", and *Send til Jarvis* in the share sheet (text and links become a to-do in Opgaver).
 
-Permissions per iPhone (default on: ask, share, notify; off: workflows, approvals). Routines must also be listed on
-the phone (`workflows`). Approving HIGH-risk actions from the phone needs the `approvals` permission.
+The links are signed and expire after 30 minutes; then the files (which contain the key) are wiped from the server.
+The key is stored only as SHA-256. No Mac online → the app shows the key and the manual steps instead:
+*Get Contents of URL* → `POST https://<server>/api/phone-bridge/ask`, header `Authorization: Bearer jph_…`, JSON
+`{"text": …}`; share sheet → `/api/phone-bridge/share`.
 
-**Push-style notifications (free):** ntfy (`NTFY_TOPIC`, free iOS/Android app) and Web Push to the installed PWA –
-both already in JARVIS and used by every infra event.
+Also available to a Shortcut: `/api/phone-bridge/inbox` (notifications, and pending approvals with the `approvals`
+permission) and `/api/phone-bridge/workflow` (`{"automation_id": n}`, routines allowed for that phone). Permissions per
+iPhone: ask, share, notify on; workflows, approvals off. Push notifications: ntfy and Web Push (already in JARVIS).
+
+## Jarvis til Mac updates itself
+
+From 1.6 the helper asks the server for the newest version when it starts and updates itself (`git pull` in
+`~/jarvis` + `pip install` in its own environment, then launchd restarts it; `auto_update` in its config).
+Older helpers (1.4/1.5) show **Opdatér** under Telefoner: one tap runs the same update through the helper's Terminal
+action (it may ask "OK" on the Mac). If neither is possible, run the install line from Mere → Computer once more.
 
 ## Android
 
 Jarvis finds Android phones by itself and builds the connection by itself. Nothing runs on the phone except Android.
 
 **What happens automatically**
-* Jarvis til Mac (1.5+) fetches Google's free ADB (platform-tools) itself if it is missing – no Homebrew, no sudo – and
+* Jarvis til Mac (1.5+, updates itself from 1.6) fetches Google's free ADB (platform-tools) itself if it is missing – no Homebrew, no sudo – and
   reports its new abilities when it starts (no new pairing of the Mac).
 * Phones with *Wireless debugging* announce themselves on the home network (mDNS). Every computer with Jarvis looks for
   them when you open Infrastruktur → Telefoner, and every 10 minutes in the background.

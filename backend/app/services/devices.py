@@ -16,6 +16,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 PAIR_TTL = timedelta(minutes=10)
+MAC_LATEST = "1.6.0"            # nyeste Jarvis til Mac (mac/jarvis_mac/__init__.py) – hjælperen opdaterer sig selv hertil
+# Til hjælpere fra før selvopdatering (1.4/1.5): hent koden, installér og genstart – via deres "shell"-handling (brugerens tryk)
+LEGACY_UPDATE_CMD = ('cd "$HOME/jarvis" && git pull --ff-only -q && "$HOME/.jarvis-mac/venv/bin/pip" install --quiet --upgrade ./mac '
+                     '&& (sleep 2; launchctl kickstart -k "gui/$(id -u)/dk.jarvis.mac") >/dev/null 2>&1 &')
+
+
+def version_tuple(v: str) -> tuple[int, ...]:
+    return tuple(int("".join(c for c in p if c.isdigit()) or 0) for p in str(v or "0").split("."))
 ONLINE_WINDOW = timedelta(seconds=90)
 EXPIRE_AFTER = timedelta(minutes=3)        # handlinger som computeren ikke har hentet → udløbet
 KEEP_DAYS = 7
@@ -76,6 +84,9 @@ ACTIONS: dict[str, ActionSpec] = {
     "net_play": ActionSpec(1, "Afspil en adresse eller en radiokanal på en enhed", ("device", "url", "radio", "title"), ("device",)),
     "net_mirror": ActionSpec(3, "Del Mac'ens skærm til et TV (AirPlay)", ("device",), ("device",)),
     # Universal Phone Bridge: Android-telefoner via ADB på Mac'en (mac/jarvis_mac/android.py, app/infra/engines/phone.py)
+    "iphone_shortcuts": ActionSpec(1, "Byg og signér iPhone-genvejene (Spørg Jarvis, Send til Jarvis)", ("base_url", "token"),
+                                   ("base_url", "token")),
+    "self_update": ActionSpec(2, "Opdatér Jarvis til Mac til nyeste version", ()),
     "android_devices": ActionSpec(0, "Find Android-telefoner (ADB)", ()),
     "android_discover": ActionSpec(0, "Find Android-telefoner på netværket og genforbind de godkendte", ()),
     "android_qr_pair": ActionSpec(3, "Par en Android-telefon med QR-kode (telefonens ejer scanner)", ("name", "password", "wait"),

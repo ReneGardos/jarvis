@@ -34,7 +34,7 @@ PHONES = {"phones": [{"id": 3, "name": "Renés iPhone", "platform": "ios", "stat
                       "share": {"label": "Del tekst, links og filer til Jarvis", "risk": "LOW"}, "notify": {"label": "Modtag notifikationer", "risk": "LOW"},
                       "workflows": {"label": "Start godkendte rutiner", "risk": "MEDIUM"}, "approvals": {"label": "Se og godkende ventende handlinger", "risk": "HIGH"}},
                       "capabilities": {}, "serial": "", "bridge_id": None, "pending_approvals": 0, "workflows": []}],
-          "bridges": [{"id": 1, "name": "MacBook", "online": True, "android": True}],
+          "bridges": [{"id": 1, "name": "MacBook", "online": True, "android": True, "version": "1.4.0", "outdated": True, "can_update": True}], "latest": "1.6.0",
           "capabilities": {"ios": {"supported": ["Spørg Jarvis"], "unsupported": ["Fjernstyring af andre apps eller skærmen (iOS' sandkasse tillader det ikke)"]},
                            "android": {"supported": ["Skærmbillede"], "unsupported": []}}}
 POSTS = {"posts": [], "calendar": {"draft": [{"id": 5, "title": "Jul", "body": "Glædelig jul", "platforms": ["facebook"], "status": "draft", "publications": []}],
@@ -84,7 +84,11 @@ async def run(p, name, viewport):
         elif m == "POST" and u.path == "/api/infra/phones/android/adopt":
             body = {"phone_id": 9, "name": "Galaxy S23"}
         elif m == "POST" and u.path == "/api/infra/phones/ios":
-            body = {"phone_id": 4, "token": "jph_TESTNOEGLE_1234567890abcdef", "endpoints": {"ask": API + "/api/phone-bridge/ask", "share": API + "/api/phone-bridge/share"}}
+            body = {"phone_id": 4, "token": "jph_TESTNOEGLE_1234567890abcdef", "shortcut_job": 55, "endpoints": {"ask": API + "/api/phone-bridge/ask", "share": API + "/api/phone-bridge/share"}}
+        elif u.path == "/api/infra/phones/ios/shortcuts/55":
+            body = {"status": "done", "links": {"spoerg": API + "/api/phone-bridge/shortcut/55/spoerg?e=1&s=abc", "send": API + "/api/phone-bridge/shortcut/55/send?e=1&s=abc"}}
+        elif m == "POST" and u.path == "/api/infra/computers/1/update":
+            body = {"ok": True, "action_id": 3, "via": "shell"}
         elif m in ("PATCH", "DELETE") and u.path.startswith("/api/infra/phones/"):
             body = {"ok": True, "permissions": []}
         elif m == "POST" and u.path == "/api/infra/media/projects":
@@ -129,9 +133,13 @@ async def run(p, name, viewport):
     await page.wait_for_function("document.querySelector('.lv-note')?.textContent.includes('Pixel 8 er forbundet')", timeout=15000)
     assert not await page.query_selector(".infra-qr")
     assert "sandkasse" in await page.text_content("[data-engine='phone']")
+    await page.click("[data-update='1']")
+    await page.wait_for_function("document.querySelector('.lv-note')?.textContent.includes('henter den nye version')", timeout=10000)
     await page.click("[data-add-ios]")
-    await page.wait_for_selector(".infra-code")
-    assert "jph_TESTNOEGLE_1234567890abcdef" in await page.inner_text(".infra-code")
+    await page.wait_for_selector(".infra-qrs svg", timeout=15000)                # Mac'en byggede genvejene → to QR-koder
+    links = await page.eval_on_selector_all(".infra-qrs a", "els => els.map(e => e.getAttribute('href'))")
+    assert links[0].endswith("/api/phone-bridge/shortcut/55/spoerg?e=1&s=abc") and len(links) == 2, links
+    assert "jph_TESTNOEGLE_1234567890abcdef" in await page.text_content(".infra-code")   # manuel opsætning ligger stadig klar
     assert "Hey Siri" in await page.inner_text("[data-engine='phone']")
     await page.click("[data-perm='3'][value='workflows']")
     await page.wait_for_function("document.querySelector('.lv-note')?.textContent.includes('Tilladelser gemt')", timeout=10000)

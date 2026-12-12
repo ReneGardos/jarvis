@@ -236,7 +236,9 @@ async def phones(db: AsyncSession = Depends(get_db)):
     last = await db.scalar(select(InfraTask).where(InfraTask.kind == "phone.android.discover").order_by(InfraTask.id.desc()).limit(1))
     known = {(x.settings or {}).get("serial") for x in rows}
     found = [f for f in ((last.result or {}).get("phones") or []) if f.get("id") not in known] if last and last.status == R.COMPLETED else []
-    return {"phones": out, "bridges": [{"id": b.id, "name": b.name, "online": dv.is_online(b.last_seen_at),
+    return {"phones": out, "latest": dv.MAC_LATEST, "bridges": [{"id": b.id, "name": b.name, "online": dv.is_online(b.last_seen_at),
+                                        "version": b.version, "outdated": dv.version_tuple(b.version) < dv.version_tuple(dv.MAC_LATEST),
+                                        "can_update": any(c in (b.capabilities or []) for c in ("self_update", "shell")),
                                         "android": "android_discover" in (b.capabilities or []) or "android_pair" in (b.capabilities or [])}
                                        for b in bridges],
             "found": found, "searching": bool(last and last.status in (R.QUEUED, R.RUNNING, R.RETRYING)),
@@ -250,8 +252,8 @@ async def _bridges_or_409(user: User) -> list:
     from app.infra.engines import phone as P
     bridges = await P.android_bridges(user.id)
     if not bridges:
-        raise HTTPException(409, "Ingen computer med Jarvis er online til at finde telefoner. Start Jarvis til Mac (1.5 eller nyere) – "
-                                 "så opdaterer den sig selv og finder telefonerne.")
+        raise HTTPException(409, "Ingen computer med Jarvis til Mac 1.5+ er online. Tænd Mac'en – står den som forældet under "
+                                 "Telefoner, så tryk Opdatér.")
     return bridges
 
 
@@ -347,9 +349,111 @@ async def add_ios(body: IOSIn, request: Request, user: User = Depends(current_us
     await db.commit()
     await audit(db, "user", "phone.add", f"ios:{d.id}")
     base = str(request.base_url).rstrip("/")
-    return {"phone_id": d.id, "token": token, "endpoints": {"ask": f"{base}/api/phone-bridge/ask", "share": f"{base}/api/phone-bridge/share",
+    if base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base and "testserver" not in base:
+        base = "https://" + base[len("http://"):]
+    shortcut_job = None
+    mac = await _shortcut_mac(db)                     # en Mac bygger og signerer genvejene → iPhonen trykker kun "Tilføj"
+    if mac and base.startswith("https://"):
+        from app.services import devices as dv
+        shortcut_job = (await dv.enqueue(db, mac, "iphone_shortcuts", {"base_url": base, "token": token}, requested_by="user")).id
+    return {"phone_id": d.id, "token": token, "shortcut_job": shortcut_job, "endpoints": {"ask": f"{base}/api/phone-bridge/ask", "share": f"{base}/api/phone-bridge/share",
                                                            "inbox": f"{base}/api/phone-bridge/inbox", "workflow": f"{base}/api/phone-bridge/workflow"},
             "header": "Authorization: Bearer <token>", "guide": "docs/PHONE_BRIDGE.md#iphone"}
+
+
+async def _shortcut_mac(db):
+    from app.services import devices as dv
+    rows = (await db.scalars(select(Device).where(Device.status == "active", Device.platform.notin_(("ios", "android", "cloud")))
+                             .order_by(Device.last_seen_at.desc().nulls_last()))).all()
+    return next((d for d in rows if "iphone_shortcuts" in (d.capabilities or []) and dv.is_online(d.last_seen_at)), None)
+
+
+SHORTCUT_TTL = 30 * 60
+SHORTCUT_FILES = {"spoerg": "Spørg Jarvis.shortcut", "send": "Send til Jarvis.shortcut"}
+
+
+def _shortcut_sig(aid: int, which: str, exp: int) -> str:
+    import hashlib
+    import hmac
+
+    from app.core.config import get_settings
+    return hmac.new(get_settings().jwt_secret.encode(), f"shortcut|{aid}|{which}|{exp}".encode(), hashlib.sha256).hexdigest()[:40]
+
+
+@router.get("/phones/ios/shortcuts/{aid}")
+async def ios_shortcuts(aid: int, request: Request, db: AsyncSession = Depends(get_db)):
+    """Poll after "Tilføj iPhone": waiting → done with two short-lived links to open on the iPhone."""
+    import time as _t
+
+    from app.db.models import DeviceAction
+    a = await db.get(DeviceAction, aid)
+    if not a or a.action != "iphone_shortcuts":
+        raise HTTPException(404, "Findes ikke")
+    if a.status in ("queued", "running"):
+        return {"status": "waiting"}
+    if a.status != "done" or not (a.result or {}).get("files"):
+        return {"status": "failed", "error": a.error or "Mac'en kunne ikke bygge genvejene"}
+    if (a.args or {}).get("token"):
+        a.args = {**a.args, "token": "[brugt]"}          # nøglen behøves ikke længere i handlingen
+        await db.commit()
+    age = _t.time() - (a.finished_at or a.created_at).timestamp()
+    if age > SHORTCUT_TTL:
+        return {"status": "expired", "error": "Linkene er udløbet – fjern iPhonen og tilføj den igen"}
+    exp = int((a.finished_at or a.created_at).timestamp()) + SHORTCUT_TTL
+    base = str(request.base_url).rstrip("/")
+    if base.startswith("http://") and "localhost" not in base and "127.0.0.1" not in base and "testserver" not in base:
+        base = "https://" + base[len("http://"):]
+    return {"status": "done", "links": {k: f"{base}/api/phone-bridge/shortcut/{aid}/{k}?e={exp}&s={_shortcut_sig(aid, k, exp)}"
+                                        for k in SHORTCUT_FILES}}
+
+
+@bridge.get("/shortcut/{aid}/{which}")
+async def shortcut_file(aid: int, which: str, e: int = 0, s: str = ""):
+    """Opened in Safari on the iPhone (no login there): signed, expires after 30 minutes, then the file is wiped."""
+    import hmac
+    import time as _t
+    from base64 import b64decode
+    from urllib.parse import quote
+
+    from fastapi.responses import Response
+
+    from app.db.models import DeviceAction
+    if which not in SHORTCUT_FILES or not hmac.compare_digest(_shortcut_sig(aid, which, e), s or ""):
+        raise HTTPException(403, "Ugyldigt link")
+    async with system_session(SessionLocal) as db:
+        a = await db.get(DeviceAction, aid)
+        files = ((a.result or {}).get("files") or {}) if a and a.action == "iphone_shortcuts" else {}
+        if e < _t.time():
+            if a and files:
+                a.result = {"files": {}, "expired": True}     # nøglen ligger i filen – slet den, når linket er udløbet
+                await db.commit()
+            raise HTTPException(410, "Linket er udløbet")
+        if not files.get(which):
+            raise HTTPException(404, "Findes ikke")
+        raw = b64decode(files[which])
+    name = SHORTCUT_FILES[which]
+    return Response(raw, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename=\"jarvis.shortcut\"; filename*=UTF-8''{quote(name)}",
+                             "Cache-Control": "no-store"})
+
+
+@router.post("/computers/{did}/update")
+async def update_computer(did: int, user: User = Depends(require_feature("computer")), db: AsyncSession = Depends(get_db)):
+    """Opdatér Jarvis til Mac til nyeste version. Nyere hjælpere gør det selv; ældre via deres Terminal-handling."""
+    from app.services import devices as dv
+    d = await db.get(Device, did)
+    if not d or d.status != "active" or d.platform in ("ios", "android", "cloud"):
+        raise HTTPException(404, "Computeren findes ikke")
+    caps = d.capabilities or []
+    if "self_update" in caps:
+        a = await dv.enqueue(db, d, "self_update", {}, requested_by="user")
+    elif "shell" in caps:
+        a = await dv.enqueue(db, d, "shell", {"command": dv.LEGACY_UPDATE_CMD}, requested_by="user")
+    else:
+        raise HTTPException(409, "Denne Mac kan ikke opdateres herfra. Kør installationslinjen fra Mere → Computer én gang til.")
+    await audit(db, "user", "computer.update", d.name)
+    return {"ok": True, "action_id": a.id, "via": "self_update" if "self_update" in caps else "shell",
+            "note": "Mac'en henter den nye version og genstarter. Spørger den på skærmen, så tryk OK."}
 
 
 @router.post("/phones/android/pair")

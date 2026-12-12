@@ -434,3 +434,61 @@ def test_android_phones_are_found_and_connected_without_typing_anything(users, m
             names = sorted(p["name"] for p in (await c.get("/api/infra/phones", headers=A)).json()["phones"])
             assert names == ["Galaxy S23", "Pixel 9"]
     run(scenario())
+
+
+def test_iphone_shortcuts_built_by_the_mac_and_old_macs_update_themselves(users):  # noqa: F811
+    _, A, B = users
+    import base64
+    from urllib.parse import urlsplit
+
+    from app.db.models import Device, DeviceAction
+    from app.services import devices as dv
+
+    async def scenario():
+        uid = await _uid("a@jarvis.test")
+        token = dv.new_token()
+        async with client() as c:
+            # no Mac online: iPhone is still added, manual setup only
+            r = (await c.post("/api/infra/phones/ios", json={"name": "iPhone"}, headers=A)).json()
+            assert r["token"].startswith("jph_") and r["shortcut_job"] is None
+            async with system_session(SessionLocal) as s:
+                s.add(Device(user_id=uid, name="MacBook", platform="mac", status="active", token_hash=dv.sha(token), version="1.4.0",
+                             capabilities=["look", "shell"], last_seen_at=datetime.now(timezone.utc)))
+                await s.commit()
+            # an old helper (1.4) learns that a new version exists and can be updated with one tap (via its Terminal action)
+            hb = (await c.post("/api/device/heartbeat", headers={"X-Device-Token": token})).json()
+            assert hb["latest"] == dv.MAC_LATEST
+            ph = (await c.get("/api/infra/phones", headers=A)).json()
+            mac = ph["bridges"][0]
+            assert mac["outdated"] and mac["can_update"] and ph["latest"] == dv.MAC_LATEST
+            up = (await c.post(f"/api/infra/computers/{mac['id']}/update", headers=A)).json()
+            assert up["via"] == "shell"
+            async with system_session(SessionLocal) as s:
+                act = await s.get(DeviceAction, up["action_id"])
+                assert act.action == "shell" and "git pull --ff-only" in act.args["command"] and "dk.jarvis.mac" in act.args["command"]
+            assert (await c.post(f"/api/infra/computers/{mac['id']}/update", headers=B)).status_code == 404
+            # the updated helper reports its new abilities → it now builds the iPhone shortcuts itself
+            await c.post("/api/device/heartbeat", json={"capabilities": ["look", "shell", "self_update", "iphone_shortcuts"], "version": "1.6.0"},
+                         headers={"X-Device-Token": token})
+            assert not (await c.get("/api/infra/phones", headers=A)).json()["bridges"][0]["outdated"]
+            assert (await c.post(f"/api/infra/computers/{mac['id']}/update", headers=A)).json()["via"] == "self_update"
+            r = (await c.post("/api/infra/phones/ios", json={"name": "Renés iPhone"}, headers=A)).json()
+            job = r["shortcut_job"]
+            assert job and (await c.get(f"/api/infra/phones/ios/shortcuts/{job}", headers=A)).json() == {"status": "waiting"}
+            async with system_session(SessionLocal) as s:
+                act = await s.get(DeviceAction, job)
+                assert act.args["token"] == r["token"] and act.args["base_url"].startswith("http")
+                act.status, act.finished_at = "done", datetime.now(timezone.utc)
+                act.result = {"files": {"spoerg": base64.b64encode(b"SIGNED-ASK").decode(), "send": base64.b64encode(b"SIGNED-SHARE").decode()}}
+                await s.commit()
+            assert (await c.get(f"/api/infra/phones/ios/shortcuts/{job}", headers=B)).status_code == 404
+            done = (await c.get(f"/api/infra/phones/ios/shortcuts/{job}", headers=A)).json()
+            assert done["status"] == "done" and set(done["links"]) == {"spoerg", "send"}
+            async with system_session(SessionLocal) as s:
+                assert (await s.get(DeviceAction, job)).args["token"] == "[brugt]"          # the plain key does not linger
+            u = urlsplit(done["links"]["spoerg"])
+            f = await c.get(u.path + "?" + u.query)                                         # opened on the iPhone: no login
+            assert f.status_code == 200 and f.content == b"SIGNED-ASK" and "shortcut" in f.headers["content-disposition"]
+            assert (await c.get(u.path + "?" + u.query.replace("s=", "s=x"))).status_code == 403
+            assert (await c.get(u.path.replace("/spoerg", "/send") + "?" + u.query)).status_code == 403   # signature is per file
+    run(scenario())

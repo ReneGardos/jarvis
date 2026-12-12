@@ -241,7 +241,7 @@ async def heartbeat(body: HeartbeatIn | None = None, x_device_token: str | None 
             if body.version:
                 row.version = body.version
             await s.commit()
-    return {"ok": True, "device_id": d.id, "name": d.name}
+    return {"ok": True, "device_id": d.id, "name": d.name, "latest": dv.MAC_LATEST}
 
 
 class AskIn(BaseModel):

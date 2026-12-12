@@ -273,7 +273,7 @@ def test_hub_on_other_computers_only_reports_what_works():
     assert {"net_scan", "net_control", "net_play", "net_mirror", "look"} <= set(caps)
     hub = config.here(caps, mac=False)
     from jarvis_mac.android import HANDLERS as ANDROID          # ADB virker på alle styresystemer (finder telefoner af sig selv)
-    assert set(hub) == {"ha_states", "ha_service", "ha_overview", "ha_camera", "net_scan", "net_control", "net_play"} | set(ANDROID)
+    assert set(hub) == {"ha_states", "ha_service", "ha_overview", "ha_camera", "net_scan", "net_control", "net_play", "self_update"} | set(ANDROID)
     assert config.here(caps, mac=True) == caps
     assert "Kontrolcenter" in net.mirror_goal("Stue TV") and "Stue TV" in net.mirror_goal("Stue TV")
 

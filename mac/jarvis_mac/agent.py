@@ -101,7 +101,13 @@ def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep,
     try:                                         # meld hvad denne version kan (nye handlinger kræver ikke ny parring)
         from jarvis_mac import VERSION
         from jarvis_mac.config import capabilities, here
-        client.heartbeat(capabilities=here(capabilities(cfg)), version=VERSION)
+        hb = client.heartbeat(capabilities=here(capabilities(cfg)), version=VERSION) or {}
+        from jarvis_mac.update import RESTART_CODE, maybe_update
+        if stop_after is None and maybe_update(cfg, str(hb.get("latest") or ""), VERSION, ctx):
+            log.info("Ny version installeret – genstarter")
+            raise SystemExit(RESTART_CODE)        # launchd (KeepAlive) starter den nye version
+    except SystemExit:
+        raise
     except Exception as e:  # noqa: BLE001
         log.warning("Kunne ikke melde evner: %s", e)
     log.info("Jarvis til Mac kører – venter på opgaver fra %s", cfg["server"])

@@ -54,8 +54,19 @@ function body(id, d) {
 
 function phoneBody(d) {
   const p = extra.phones || { phones: [], bridges: [] };
-  const tokenBox = extra.newPhone ? `<div class="lv-note"><b>Nøgle til genvejen (vises kun nu):</b><br><code class="infra-code">${esc(extra.newPhone.token)}</code>
-    <ol>${shortcutSteps(extra.newPhone).map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>` : "";
+  const sc = extra.shortcuts || {};
+  const auto = sc.links ? `<p><b>Åbn på iPhonen og tryk "Tilføj genvej":</b> scan koderne med kameraet (eller tryk på linkene, hvis du sidder på iPhonen).</p>
+      <div class="infra-qrs">${[["spoerg", "Spørg Jarvis"], ["send", "Send til Jarvis (Del-arket)"]].map(([k, label]) => `<div class="infra-qr">
+        <div class="infra-qr-img">${qrSvg(sc.links[k], 180)}</div><a href="${esc(sc.links[k])}">${esc(label)}</a></div>`).join("")}</div>
+      <p class="muted">Linkene virker i 30 minutter. Bagefter: "Hey Siri, Spørg Jarvis".</p>`
+    : sc.state ? `<p class="muted">${esc(sc.state)}</p>` : "";
+  const tokenBox = extra.newPhone ? `<div class="lv-note">${auto}
+    <details${sc.links ? "" : " open"}><summary>Manuel opsætning (nøglen vises kun nu)</summary><code class="infra-code">${esc(extra.newPhone.token)}</code>
+    <ol>${shortcutSteps(extra.newPhone).map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details></div>` : "";
+  const macs = (p.bridges || []).map((b) => `<li class="lv-row"><span class="lv-dot ${b.online ? (b.outdated ? "warn" : "ok") : "idle"}"></span><span class="lv-main">
+      <span class="lv-top"><b>${esc(b.name)}</b><span class="lv-st">Jarvis til Mac ${esc(b.version || "?")}</span></span>
+      ${b.outdated ? `<span class="lv-sub">Ny version ${esc(p.latest || "")}: finder selv telefoner, bygger iPhone-genveje og opdaterer sig selv fremover.</span>
+        ${b.can_update && b.online ? `<span class="row"><button class="btn sm" data-update="${b.id}">Opdatér</button></span>` : `<span class="lv-sub muted">${b.online ? "Kør installationslinjen fra Mere → Computer én gang til." : "Mac'en er ikke online."}</span>`}` : ""}</span></li>`).join("");
   const list = p.phones.map((x) => `<li class="lv-row"><span class="lv-dot ${x.online ? "ok" : "idle"}"></span><span class="lv-main">
       <span class="lv-top"><b>${esc(x.name)}</b><span class="lv-st">${x.platform === "ios" ? "iPhone" : "Android"}</span></span>
       <span class="lv-goal">${x.online ? "Online" : "Ikke set for nylig"}${x.last_seen_at ? " · sidst " + esc(x.last_seen_at.slice(0, 16).replace("T", " ")) : ""}${x.pending_approvals ? ` · ${x.pending_approvals} venter` : ""}</span>
@@ -70,7 +81,7 @@ function phoneBody(d) {
   const qr = a.qr ? `<div class="lv-note infra-qr"><div class="infra-qr-img">${qrSvg(a.qr)}</div>
       <p><b>Scan koden med telefonen:</b> Indstillinger → Udviklerindstillinger → Trådløs fejlretning → <i>Par enhed med QR-kode</i>.</p>
       <p class="muted">${esc(a.qrState || "Venter på telefonen …")}</p></div>` : "";
-  return `${tokenBox}<ul class="lv-list">${list || row({ tone: "idle", name: "Ingen telefoner endnu", text: "Jarvis leder selv efter Android-telefoner på dit netværk" })}</ul>
+  return `${tokenBox}${macs ? `<h3 class="lv-h">Computere, der forbinder telefonerne</h3><ul class="lv-list">${macs}</ul>` : ""}<ul class="lv-list">${list || row({ tone: "idle", name: "Ingen telefoner endnu", text: "Jarvis leder selv efter Android-telefoner på dit netværk" })}</ul>
     <div class="row"><button class="btn sm" type="button" data-add-ios>Tilføj iPhone (Genveje)</button>
       <button class="btn sm" type="button" data-qr>Forbind Android</button>
       <button class="btn ghost sm" type="button" data-find>${a.busy ? "Leder …" : "Find telefoner"}</button></div>
@@ -204,6 +215,18 @@ async function findPhones() {
   await load();
 }
 
+function pollShortcuts(id, tries = 0) {
+  setTimeout(async () => {
+    if (!host || !document.body.contains(host)) return;
+    let r;
+    try { r = await api(`/api/infra/phones/ios/shortcuts/${id}`); } catch (e) { r = { status: "failed", error: e.message }; }
+    if (r.status === "done") extra.shortcuts = { links: r.links };
+    else if (r.status === "waiting" && tries < 45) { pollShortcuts(id, tries + 1); return; }
+    else extra.shortcuts = { state: (r.error || "Mac'en svarede ikke") + " – brug den manuelle opsætning herunder." };
+    paint();
+  }, 2000);
+}
+
 let qrTimer = null;
 async function startQr() {
   clearTimeout(qrTimer);
@@ -236,7 +259,12 @@ function wire() {
     }
     if (ds.act) return act(() => api(`/api/infra/tasks/${ds.id}/${ds.act}`, { method: "POST" }));
     if (ds.file) return act(() => download(`/api/infra/tasks/${ds.file}/file`, `jarvis-${ds.file}`));
-    if (ds.addIos !== undefined) return act(async () => { extra.newPhone = await api("/api/infra/phones/ios", { method: "POST", body: { name: "iPhone" } }); }, "iPhonen er tilføjet – opsæt genvejen nu.");
+    if (ds.addIos !== undefined) return act(async () => {
+      extra.newPhone = await api("/api/infra/phones/ios", { method: "POST", body: { name: "iPhone" } });
+      extra.shortcuts = extra.newPhone.shortcut_job ? { state: "Mac'en bygger genvejene …" } : { state: "Ingen Mac online til at bygge genvejene – brug den manuelle opsætning herunder." };
+      if (extra.newPhone.shortcut_job) pollShortcuts(extra.newPhone.shortcut_job);
+    }, "iPhonen er tilføjet.");
+    if (ds.update) return act(() => api(`/api/infra/computers/${ds.update}/update`, { method: "POST" }), "Mac'en henter den nye version og genstarter. Spørger den på skærmen, så tryk OK.");
     if (ds.revoke && confirm("Fjern telefonens adgang til Jarvis med det samme?")) return act(() => api(`/api/infra/phones/${ds.revoke}`, { method: "DELETE" }), "Adgangen er fjernet.");
     if (ds.perm) {
       const boxes = [...host.querySelectorAll(`[data-perm="${ds.perm}"]`)].filter((x) => x.checked).map((x) => x.value);

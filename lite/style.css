@@ -5679,3 +5679,4 @@ main:has(.bx) { max-width: 1320px; }
 #infraRoot > .lv-card > .lv-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .infra-qr { display: grid; gap: 6px; justify-items: start; }
 .infra-qr-img svg { display: block; width: min(240px, 70vw); height: auto; border-radius: 6px; }
+.infra-qrs { display: flex; flex-wrap: wrap; gap: 12px; }
