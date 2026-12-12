@@ -1,5 +1,9 @@
 # Changelog
 
+## Rettelse: åbne en Gmail-mail (12. december 2026)
+
+- **Rettet:** at åbne en mail fra Gmail gav "Invalid JSON payload received. Unknown name "id"". Jarvis sendte trådens id under et navn, Googles Gmail-forbindelse ikke kender – nu `threadId` (og ren tekst). Indbakken viser også emne og uddrag rigtigt, da Google lægger dem på hver besked i tråden.
+
 ## Mail via Google-forbindelsen (app v234) – 12. december 2026
 
 - Composio er fjernet (nøglen slettet efter Renés ja).

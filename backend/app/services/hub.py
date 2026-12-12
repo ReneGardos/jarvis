@@ -89,8 +89,10 @@ def gmail_threads(data: dict, account: str, source: str) -> list[dict]:
             labels.update(m.get("labelIds") or [])
         labels.update(t.get("labelIds") or [])
         out.append({"uid": str(t["id"]), "source": source, "account": account, "kind": "gmail",
-                    "from_name": name, "from": addr, "subject": str(t.get("subject") or "(intet emne)")[:300],
-                    "snippet": re.sub(r"\s+", " ", str(t.get("snippet") or ""))[:240],
+                    "from_name": name, "from": addr,
+                    # Googles Thread har emne og uddrag på hver besked, ikke på tråden
+                    "subject": str(t.get("subject") or next((m.get("subject") for m in msgs if m.get("subject")), "") or "(intet emne)")[:300],
+                    "snippet": re.sub(r"\s+", " ", str(t.get("snippet") or last.get("snippet") or ""))[:240],
                     "date": _iso(last.get("date") or t.get("date") or last.get("internalDate")),
                     "unread": "UNREAD" in labels, "url": t.get("viewUrl") or last.get("viewUrl") or "",
                     "count": int(t.get("messageCount") or len(msgs) or 1)})
@@ -311,7 +313,7 @@ async def read(db, user_id: int, source: str, uid: str) -> dict:
         from app.services import composio as CP
         return await CP.gmail_read(await _composio_key(), conn, uid)
     if conn.get("kind") == "gmail":
-        data = await _mcp_call(user_id, conn, "get_thread", {"id": uid})
+        data = await _mcp_call(user_id, conn, "get_thread", {"threadId": uid, "messageFormat": "PLAIN_TEXT"})
         msgs = _first_list(data, "messages")
         last = msgs[-1] if msgs else data
         body = ""
@@ -325,7 +327,7 @@ async def read(db, user_id: int, source: str, uid: str) -> dict:
         sender = (last.get("sender") or last.get("from") or "") if isinstance(last, dict) else ""
         name, addr = parseaddr(sender if isinstance(sender, str) else "")
         mid = str(last.get("id") or last.get("messageId") or "") if isinstance(last, dict) else ""
-        return {"uid": uid, "source": source, "account": conn.get("account", ""), "kind": "gmail", "subject": data.get("subject") or "",
+        return {"uid": uid, "source": source, "account": conn.get("account", ""), "kind": "gmail", "subject": data.get("subject") or next((m.get("subject") for m in msgs if isinstance(m, dict) and m.get("subject")), "") or "",
                 "gmail_message_id": mid,
                 "from_name": name, "from": addr, "date": _iso(last.get("date")) if isinstance(last, dict) else None,
                 "message": body[:20000], "text": body[:20000], "url": data.get("viewUrl") or ""}

@@ -81,11 +81,12 @@ def test_mail_api_uses_gmail_connection_when_no_main_account(users, monkeypatch)
         name, args = (params or {}).get("name"), (params or {}).get("arguments") or {}
         calls.append((name, args))
         if name == "search_threads":
-            return {"structuredContent": {"threads": [{"id": "t9", "subject": "Faktura 12", "snippet": "Betal senest", "messages": [
-                {"id": "m9", "sender": "Ørsted <x@orsted.dk>", "date": "2026-12-12T08:00:00Z", "labelIds": ["UNREAD"]}]}]}}
+            # Googles rigtige form: emne og uddrag ligger på beskederne, ikke på tråden
+            return {"structuredContent": {"threads": [{"id": "t9", "messages": [
+                {"id": "m9", "subject": "Faktura 12", "snippet": "Betal senest", "sender": "Ørsted <x@orsted.dk>", "date": "2026-12-12T08:00:00Z", "labelIds": ["UNREAD"]}]}]}}
         if name == "get_thread":
-            assert args["id"] == "t9"
-            return {"structuredContent": {"subject": "Faktura 12", "messages": [{"id": "m9", "sender": "Ørsted <x@orsted.dk>", "plaintextBody": "Betal 499 kr."}]}}
+            assert args == {"threadId": "t9", "messageFormat": "PLAIN_TEXT"}, args                 # Google kender ikke "id"
+            return {"structuredContent": {"id": "t9", "messages": [{"id": "m9", "subject": "Faktura 12", "sender": "Ørsted <x@orsted.dk>", "plaintextBody": "Betal 499 kr."}]}}
         if name == "create_draft":
             return {"structuredContent": {"id": "d1", "viewUrl": "https://mail.google.com/mail/#drafts/d1"}}
         raise ValueError("ukendt")
@@ -102,7 +103,7 @@ def test_mail_api_uses_gmail_connection_when_no_main_account(users, monkeypatch)
                                          "url": C.CATALOG["gmail"]["url"], "auth": {"type": "oauth", "access_token": "AT", "expires_at": 9e12},
                                          "tools": [], "status": "ok"})
             lst = (await c.get("/api/mail/inbox?limit=10", headers=a)).json()
-            assert lst[0]["uid"] == "gmail-1|t9" and lst[0]["subject"] == "Faktura 12" and lst[0]["unread"] and lst[0]["from"] == "x@orsted.dk"
+            assert lst[0]["uid"] == "gmail-1|t9" and lst[0]["subject"] == "Faktura 12" and lst[0]["snippet"] == "Betal senest" and lst[0]["unread"] and lst[0]["from"] == "x@orsted.dk"
             m = (await c.get("/api/mail/message/gmail-1|t9", headers=a)).json()
             assert m["text"] == "Betal 499 kr." and m["uid"] == "gmail-1|t9" and m["to"] == [] and m["attachments"] == []
             r = await c.post("/api/mail/send", json={"to": ["x@orsted.dk"], "text": "Tak, betalt.", "reply_to_uid": "gmail-1|t9", "confirm": True}, headers=a)
