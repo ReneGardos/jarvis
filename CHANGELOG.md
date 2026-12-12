@@ -1,5 +1,9 @@
 # Changelog
 
+## STEP med massive vægge (app v237) – 12. december 2026
+
+- STEP-filen fra Tegning har nu **væggene som massive legemer** (lukkede kasser, én pr. vægstykke mellem døre og vinduer, plus brystning og overligger). De kan måles, skæres og bruges som rumfang i FreeCAD, Fusion, SolidWorks m.fl. Gulv og tag er stadig flader.
+
 ## Chat på serveren (app v236) – 12. december 2026
 
 - Hver chatbesked får et id og gemmes på serveren, før AI'en svarer; svaret meldes undervejs og når det er færdigt. Sendes samme besked to gange (dobbelttryk, dårligt net), bliver det kun én på serveren.

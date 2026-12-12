@@ -16,8 +16,9 @@ PNT = getattr(BRep_Tool, "Pnt_s", None) or getattr(BRep_Tool, "Pnt")
 from OCP.TopExp import TopExp_Explorer
 
 LITE = pathlib.Path(__file__).resolve().parent.parent
-js = ("import('./cad.js').then(({toSTEP, demoHouse, mesh3d}) => { const m = demoHouse();"
-      " process.stdout.write(JSON.stringify({step: toSTEP(m, {name: 'Testhus'}), faces: mesh3d(m).faces.length}))})")
+js = ("import('./cad.js').then(({toSTEP, demoHouse, mesh3d, wallBoxes}) => { const m = demoHouse(); const b = wallBoxes(m);"
+      " process.stdout.write(JSON.stringify({step: toSTEP(m, {name: 'Testhus'}), faces: mesh3d(m).faces.length,"
+      " solids: b.length, volume: b.reduce((a, x) => a + x.volume, 0)}))})")
 out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=LITE, capture_output=True, text=True, check=True).stdout
 import json
 data = json.loads(out)
@@ -40,4 +41,20 @@ with tempfile.TemporaryDirectory() as d:
     print(f"flader: {n} af {data['faces']} · størrelse {x1 - x0:.0f} × {y1 - y0:.0f} × {z1 - z0:.0f} mm")
     assert n >= data["faces"] * 0.95, (n, data["faces"])
     assert abs((x1 - x0) - 11000) < 1 and abs((y1 - y0) - 9000) < 1 and abs((z1 - z0) - 5750.934) < 1, "mål i millimeter som modellen"
+    # væggene er massive legemer: rigtigt antal, gyldige (BRepCheck) og samlet rumfang som modellen
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.GProp import GProp_GProps
+    from OCP import BRepGProp as _bg
+    VOL = getattr(_bg.BRepGProp, "VolumeProperties_s", None) or getattr(_bg.BRepGProp, "VolumeProperties")
+    AS_SOLID = getattr(TopoDS, "Solid_s", None) or getattr(TopoDS, "Solid")
+    ns, vol, sx = 0, 0.0, TopExp_Explorer(shape, TopAbs_SOLID)
+    while sx.More():
+        so = AS_SOLID(sx.Current())
+        assert BRepCheck_Analyzer(so).IsValid(), "et væg-legeme er ugyldigt"
+        gp = GProp_GProps(); VOL(so, gp); vol += abs(gp.Mass())
+        ns += 1; sx.Next()
+    print(f"legemer: {ns} af {data['solids']} · rumfang {vol / 1e9:.3f} m³ (model {data['volume'] / 1e9:.3f} m³)")
+    assert ns == data["solids"], (ns, data["solids"])
+    assert abs(vol - data["volume"]) / data["volume"] < 1e-3, (vol, data["volume"])
 print("OK step")
