@@ -90,8 +90,10 @@ class MemoryService:
             return 0
         tag = embedder.model_tag()
         for m, v in zip(items, vecs):
-            await db.execute(update(Memory).where(Memory.id == m.id).values(embedding=v, embed_model=tag))
+            m.embedding, m.embed_model = v, tag
         await db.commit()
+        for m in items:          # updated_at sættes af databasen – hent den, så objektet kan læses uden I/O bagefter
+            await db.refresh(m)
         return len(vecs)
 
     async def _semantic(self, db: AsyncSession, query: str, kind: str | None, limit: int) -> dict[int, float]:
