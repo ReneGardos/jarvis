@@ -120,7 +120,7 @@ async def get_message(uid: str, bilag: bool = False, db: AsyncSession = Depends(
     if "|" in uid:
         src, raw = uid.split("|", 1)
         try:
-            m = await H.read(db, user.id, src, raw, bilag)
+            m = await (H.read(db, user.id, src, raw, bilag) if bilag else H.read(db, user.id, src, raw))
         except (ValueError, LookupError) as e:
             raise HTTPException(404, str(e)) from None
         except Exception as e:  # noqa: BLE001 – tjenesten svarede ikke
@@ -129,7 +129,8 @@ async def get_message(uid: str, bilag: bool = False, db: AsyncSession = Depends(
         return {"to": [], "cc": [], "references": "", "message_id": "", "attachments": [], **m,
                 "uid": uid, "text": text, "message": m.get("message") or text}
     try:
-        return await M.read(await _cfg(db), uid, bilag)
+        cfg = await _cfg(db)
+        return await (M.read(cfg, uid, bilag) if bilag else M.read(cfg, uid))
     except M.MailError as e:
         raise HTTPException(502, str(e)) from None
 

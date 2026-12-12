@@ -300,12 +300,12 @@ async def read(db, user_id: int, source: str, uid: str, bilag: bool = False) -> 
         cfg = await M.account_cfg(db)
         if not cfg:
             raise ValueError("Ingen mailkonto forbundet")
-        return {**await M.read(cfg, uid, bilag), "source": "main", "account": cfg.get("email", "")}
+        return {**await (M.read(cfg, uid, bilag) if bilag else M.read(cfg, uid)), "source": "main", "account": cfg.get("email", "")}
     conn = next((c for c in await _conns(user_id) if c["id"] == source), None)
     if not conn:
         raise ValueError("Kontoen findes ikke længere")
     if conn.get("kind") == "imap":
-        return {**await M.read(imap_cfg(conn), uid, bilag), "source": source, "account": conn.get("account", "")}
+        return {**await (M.read(imap_cfg(conn), uid, bilag) if bilag else M.read(imap_cfg(conn), uid)), "source": source, "account": conn.get("account", "")}
     if conn.get("kind") == "outlook":
         from app.services import composio as CP
         return await CP.outlook_read(await _graph_get(user_id, conn), conn, uid)
