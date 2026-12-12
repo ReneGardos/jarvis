@@ -68,7 +68,7 @@ test("mail: søger, læser og finder udgifter; fejl uden mailkonto", async () =>
   const api = async (p) => {
     calls.push(p);
     if (p.startsWith("/api/mail/inbox")) return p.includes("q=forsikring") ? [{ uid: "7", subject: "Din forsikring", date: "2026-11-01" }] : [];
-    if (p === "/api/mail/message/7") return { subject: "Din forsikring", from_name: "Tryg", text: "Husforsikring Vestergade 12\nPræmie pr. kvartal 1.450 kr" };
+    if (p.startsWith("/api/mail/message/7")) return { subject: "Din forsikring", from_name: "Tryg", text: "Husforsikring Vestergade 12\nPræmie pr. kvartal 1.450 kr" };
   };
   const r = await fromMail(E(), { api });
   assert.equal(r.length, 1); assert.equal(r[0].kategori, "forsikring"); assert.equal(r[0].frekvens, "kvartal");
@@ -156,4 +156,77 @@ test("banken direkte: posteringer fra Forbindelser → faste betalinger og lån"
   assert.equal(loansFromTransactions(tx)[0].laangiver, "Totalkredit");
   await assert.rejects(bankTransactions({ api: async () => [] }), /Banken er ikke forbundet/);
   await assert.rejects(bankTransactions({ api: async () => { throw new Error("404 Not Found"); } }), /kender ikke bankforbindelser/);
+});
+
+import { autoFind, mailScan, mergeLoans, notOnOthers, pool, rentFromTransactions } from "../estates-find.js";
+import { rowsToCsv } from "../docread.js";
+
+const TX = [
+  { dato: "2026-01-02", beloeb: -1450, tekst: "Tryg Husforsikring" }, { dato: "2026-04-02", beloeb: -1450, tekst: "Tryg Husforsikring" }, { dato: "2026-07-01", beloeb: -1450, tekst: "Tryg Husforsikring" },
+  { dato: "2026-01-01", beloeb: -14820, tekst: "Totalkredit Terminsydelse" }, { dato: "2026-04-01", beloeb: -14820, tekst: "Totalkredit Terminsydelse" },
+  { dato: "2026-09-30", beloeb: 8500, tekst: "Mads Jensen husleje" }, { dato: "2026-11-01", beloeb: 8500, tekst: "MADS JENSEN" }, { dato: "2026-11-03", beloeb: 8500, tekst: "Anden person" },
+  { dato: "2026-10-01", beloeb: 6200, tekst: "Overførsel husleje Vestergade 12 st" }, { dato: "2026-11-01", beloeb: 6200, tekst: "Overførsel husleje Vestergade 12 st" },
+];
+
+test("leje: bankens indbetalinger markerer måneder betalt og finder nye lejere", () => {
+  const e = addItem(E(), "indtaegt", { navn: "Husleje 1. sal", lejer: "Mads Jensen", beloeb: 8500, frekvens: "md", fra: "2026-01-01" });
+  const r = rentFromTransactions(TX, e);
+  assert.deepEqual(r.betalinger.map((b) => b.maaned), ["2026-10", "2026-11"]);        // betalt 30/9 = oktobers leje
+  assert.equal(r.nye.length, 1); assert.equal(r.nye[0].beloeb, 6200); assert.equal(r.nye[0].frekvens, "md");
+});
+
+test("flere ejendomme: udgifter, der står på en anden ejendom, foreslås ikke igen", () => {
+  const other = addItem(normalizeEstate({ navn: "Sommerhus" }), "udgift", { kategori: "forsikring", beloeb: 1450, frekvens: "kvartal" });
+  assert.equal(notOnOthers([{ kategori: "forsikring", beloeb: 1450 }, { kategori: "vand", beloeb: 400 }], [other]).length, 1);
+  assert.equal(recurringFromTransactions(TX, E(), [other]).some((x) => x.kategori === "forsikring"), false);
+});
+
+test("lån: dokument + bank slås sammen; ydelse uden 'kr'", () => {
+  const l = extractLoans("Totalkredit lån nr. 123\nRestgæld 1.182.000 kr\nKuponrente 3,5 %\nBidragssats 0,75 %\nTerminsydelse 14.820,00\nFast rente");
+  assert.equal(l[0].ydelse, 14820);
+  const m = mergeLoans([{ laangiver: "Totalkredit", restgaeld: 1182000, ydelse: 0, kilde: "pdf" }], [{ laangiver: "Totalkredit", ydelse: 14820, frekvens: "kvartal", antal: 2, kilde: "bank" }]);
+  assert.deepEqual([m.length, m[0].ydelse, m[0].frekvens, m[0].kilde], [1, 14820, "kvartal", "pdf + bank"]);
+});
+
+test("mail: læser PDF-bilag, kører parallelt og siger fra, når mailen er nede", async () => {
+  assert.deepEqual(await pool([1, 2, 3, 4, 5], 2, async (x) => x * 2), [2, 4, 6, 8, 10]);
+  const api = async (p) => p.startsWith("/api/mail/inbox") ? (p.includes("q=vand") ? [{ uid: "9", subject: "Vandregning" }] : [])
+    : (assert.ok(p.includes("bilag=1")), { subject: "Vandregning", text: "Se bilag", bilag: [{ navn: "regning.pdf", tekst: "Vand og afløb aconto pr. kvartal 1.240,00 kr" }] });
+  const r = await fromMail(E(), { api });
+  assert.equal(r[0].kategori, "vand"); assert.equal(r[0].beloeb, 1240);
+  await assert.rejects(mailScan(["x"], { api: async () => { throw new Error("502 Login afvist"); } }), /Mailen svarede ikke: 502 Login afvist/);
+});
+
+test("find alt: bank + mail + regninger samlet, og en kilde må fejle", async () => {
+  const e = addItem(E(), "indtaegt", { navn: "Husleje", lejer: "Mads Jensen", beloeb: 8500, frekvens: "md", fra: "2026-01-01" });
+  const rows = TX.map((t) => ({ dato: t.dato, beloeb: t.beloeb, tekst: t.tekst, modpart: "" }));
+  const api = async (p) => {
+    if (p === "/api/connect") return [{ id: "b1", kind: "bank", status: "ok" }];
+    if (p === "/api/connect/call") return { text: JSON.stringify(rows) };
+    throw new Error("404 Ingen mailkonto forbundet");
+  };
+  const r = await autoFind(e, { api, bills: [{ id: "x", kreditor: "Viborg Kommune ejendomsskat", beloeb: 6400 }] });
+  assert.ok(r.udgifter.some((x) => x.kategori === "forsikring" && x.kilde === "bank"));
+  assert.ok(r.udgifter.some((x) => x.kilde === "Regninger"));
+  assert.equal(r.laan[0].laangiver, "Totalkredit");
+  assert.equal(r.leje.betalinger.length, 2);
+  assert.deepEqual(r.kilder.map((k) => [k.k, k.ok]), [["bank", true], ["mail", false], ["regninger", true]]);
+  assert.match(r.kilder[1].tekst, /Ingen mail forbundet/);
+});
+
+test("Excel-bankudtog: rækker → samme CSV-læser", () => {
+  const tx = parseBankCsv(rowsToCsv([["Dato", "Tekst", "Beløb"], ["2026-01-02", "Tryg; forsikring", "-1450,00"], ["2026-04-02", "Tryg; forsikring", "-1450,00"]]));
+  assert.equal(tx.length, 2); assert.equal(tx[0].tekst, "Tryg; forsikring"); assert.equal(tx[0].beloeb, -1450);
+});
+
+test("chatten: estate_find åbner ejendommen og starter søgningen", async () => {
+  state.estates = [E()];
+  const seen = [];
+  globalThis.addEventListener ||= () => {}; const orig = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (ev) => { seen.push([ev.type, ev.detail]); return true; };
+  try {
+    const r = await runControl({ tool: "estate_find", ejendom: "vestergade" }, { isConnected: () => true });
+    assert.equal(r.ok, true); assert.match(r.text, /banken, mailen/);
+    assert.deepEqual(seen.at(-1), ["jarvis:go", "ejendomme"]);
+  } finally { globalThis.dispatchEvent = orig; }
 });

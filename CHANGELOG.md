@@ -1,5 +1,14 @@
 # Changelog
 
+## Mine ejendomme finder selv udgifter, lån og leje (app v258)
+
+- **Find alt automatisk:** én knap øverst på hver ejendom gennemgår banken (op til et år), mailen inkl. PDF-bilag og Regninger-siden på én gang. Du ser, hvad hver kilde gav (og en knap til at forbinde den, hvis den mangler), og vælger selv, hvad der lægges ind.
+- **Leje fra banken:** lejernes indbetalinger markerer måneder som betalt, og nye faste lejeindbetalinger foreslås som lejeindtægt.
+- **Mail læser nu PDF-bilag** (regninger, policer, terminsopkrævninger) for mailkonti forbundet med IMAP. Mailene søges parallelt, og Jarvis siger tydeligt fra, hvis mailen ikke svarer, i stedet for "fandt intet".
+- **Banken henter hele året** (før kun de nyeste 200 posteringer) og falder tilbage til 90 dage, hvis banken ikke giver mere. Udløbet samtykke siges tydeligt.
+- **Filer:** scannede PDF'er læses af billed-AI'en, Word-filer og Excel-bankudtog virker også.
+- **Flere ejendomme:** udgifter, der allerede står på en anden af dine ejendomme, foreslås ikke igen. Lån fundet i et dokument slås sammen med ydelsen fra banken.
+- **Chatten:** "find mine udgifter til Vestergade" åbner ejendommen og starter søgningen (estate_find).
 ## Jarvis forbinder selv dine apparater (app v257, Jarvis til Mac 1.4.1)
 
 - **"Lad Jarvis gøre det"** ved LG ThinQ, Samsung SmartThings, Home Connect og Sonos (Enheder → Broer). Jarvis åbner producentens side i din egen browser på Mac'en, laver nøglen eller trykker Godkend, og serveren forbinder bagefter selv. Du logger kun ind, når den beder om det.
