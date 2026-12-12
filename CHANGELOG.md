@@ -1,5 +1,21 @@
 # Changelog
 
+## Kontrolcenter ◈ – hele Jarvis på én skærm
+
+- **Ny side "Kontrolcenter":** Den åbnes med ◈ på forsiden, fra menuen eller ved at skrive "kontrolcenter". Siden er holografisk, med mørk navy, cyan glaspaneler og hjørnemarkeringer, og den samler:
+  - AI-kernen
+  - 3D-kernen, der følger Jarvis' rigtige tilstand (Klar, Tænker, Svarer, Lytter, Taler, Udfører, Venter på dig og Fejl)
+  - et felt til at give Jarvis en opgave
+  - live-strømmen
+  - agenterne med deres aktuelle opgave
+  - dagens tidslinje (kalender og frister)
+  - hurtige kommandoer
+  - systemmonitoren
+  - hukommelsen
+  - AI-modellerne
+- **Kun rigtige tal:** Alt kommer fra serveren, AI-motoren, enheden og appens data. Det, en browser ikke kan måle (CPU-belastning, GPU, temperatur), vises som ikke tilgængeligt.
+- Hvert felt fører videre til siden, der styrer det. Opstillingen tilpasser sig til computer (3 kolonner), iPad (2) og iPhone (1).
+- Nye filer: `command.js`, `command-ui.js`, `docs/JARVIS_COMMAND_CENTER.md`. 6 nye tests.
 ## Hullerne fra gennemgangen af master-prompten (app v238) – 12. december 2026
 
 - **STEP:** også gulv og tag er nu massive legemer (gulvplade 100 mm under gulvniveau, tagplader 250 mm under tagfladen, pulttagets gavle 300 mm). Hele huset kan måles som rumfang i FreeCAD, Fusion, SolidWorks m.fl.
