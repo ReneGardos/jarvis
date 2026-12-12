@@ -32,11 +32,11 @@ struct JarvisWebView: UIViewRepresentable {
         web.allowsBackForwardNavigationGestures = false
         #if DEBUG
         if #available(iOS 16.4, *) { web.isInspectable = true }
-        web.allowsLinkPreview = false // "hold inde" på forsiden skal flytte kort, ikke åbne link-forhåndsvisning
         #endif
+        web.allowsLinkPreview = false // "hold inde" på forsiden skal flytte kort, ikke åbne link-forhåndsvisning
         context.coordinator.web = web
         context.coordinator.bridge = NativeBridge(webView: web)
-        web.load(URLRequest(url: url))
+        web.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData))   // spørg altid serveren, om der er en ny udgave
         return web
     }
 
@@ -61,7 +61,7 @@ struct JarvisWebView: UIViewRepresentable {
                 .receive(on: RunLoop.main)
                 .sink { [weak self] _ in
                     guard let self, let web = self.web else { return }
-                    web.load(URLRequest(url: self.parent.url))
+                    web.load(URLRequest(url: self.parent.url, cachePolicy: .reloadRevalidatingCacheData))
                 }
                 .store(in: &subs)
         }

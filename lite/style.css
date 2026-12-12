@@ -5645,3 +5645,9 @@ main:has(.bx) { max-width: 1320px; }
 .bx-mem li { display: flex; align-items: center; gap: 10px; }
 .bx-danger { color: var(--bad, #e0605a); }
 .bx-sheet .sd-sec { margin-top: 18px; } .bx-sheet .sd-sec h3 { margin: 0 0 4px; font-size: 14px; }
+/* Synlige knapper til at tilpasse forsiden (også på telefonen) + versionsnummer */
+.dash-tilpas { margin-left: 10px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--accent-line, var(--line-strong)); background: var(--accent-soft, transparent); color: var(--accent-ink, var(--accent)); font: 600 11.5px Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; cursor: pointer; vertical-align: middle; }
+.dash-foot { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 18px 0 0; }
+.dash-foot .btn { min-height: 44px; padding: 0 18px; }
+.dash-foot + .dash-hint { margin-top: 10px; }
+.dash-ver { opacity: .7; font-variant-numeric: tabular-nums; }
