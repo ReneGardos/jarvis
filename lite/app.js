@@ -967,6 +967,13 @@ function renderChat() {
     b.innerHTML = on ? ic("stop", 16) : ic("send", 18);
     b.classList.toggle("stop", on); b.setAttribute("aria-label", on ? "Stop" : "Send");
     $("#composerBox")?.classList.toggle("busy", on);
+    // Automatiske handlinger i det sidste svar startes først, når chatten ikke længere sender. Blev svaret tegnet et øjeblik
+    // før, ville de aldrig starte ("Henter…" for evigt) – så tegn igen, hvis der ligger handlinger, der ikke er kørt.
+    if (!on) setTimeout(() => {
+      const last = conv?.messages?.at(-1);
+      if (!sending && last?.role === "assistant" && /"tool"\s*:/.test(last.content || "") && !Object.keys(last.ctl || {}).length
+        && !Object.keys(last._running || {}).length && $("#chat")?.isConnected) draw();
+    }, 0);
   };
   const updateSend = () => { Object.assign(draft, { img: pendingImg, files: pendingFiles, text: ($("#input") || input).value }); $("#sendBtn")?.classList.toggle("ready", !!(input.value.trim() || pendingImg || pendingFiles.length)); };
   const drawAttach = () => {
@@ -1409,6 +1416,8 @@ async function runCtl(m, j, actions, el, conv = null) {
   trainNote({ g: groupOfTool(actions[j].tool), f: actions[j].tool, ok: !!r?.ok, ms: Date.now() - t0, err: r?.ok ? "" : r?.text, q: r?.ok ? "" : userText });
   const keep = { ...r }; if (keep.image) keep.image = null;          // skærmbilleder gemmes ikke i samtalen
   m.ctl[j] = keep; save("conversations");
+  // Chatten kan være tegnet om, mens handlingen kørte (fx når samtalen får sin titel) – opdatér den boble, der vises nu
+  if (!el.isConnected) el = [...document.querySelectorAll("#chat .msg")].find((x) => x._msg === m) || el;
   const card = el.querySelector(`[data-ctl="${j}"]`);
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
@@ -1497,6 +1506,7 @@ function bubble(m, i, conv) {
   const agentKey = m.agent || conv.agent;
   const cut = !live && (m.finish === "length" || m.stopped) && m.content && !m.error;
   el.className = "msg bot" + (live ? " live streaming" : "") + (m.error ? " has-error" : "");
+  el._msg = m;                                                        // så en færdig handling kan finde boblen igen
   el.dataset.i = i;
   const nv = !live && Array.isArray(m.versions) && m.versions.length > 1 ? m.versions.length : 0, vi = Math.min(m.vi ?? nv - 1, nv - 1);
   el.innerHTML = `<div class="msg-head"><span class="av">${ic(AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(AGENTS[agentKey]?.name || "Jarvis")}</b>

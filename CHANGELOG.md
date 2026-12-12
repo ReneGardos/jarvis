@@ -1,5 +1,9 @@
 # Changelog
 
+## Rettelse (app v229) – 12. december 2026
+
+- **Rettet:** en juridisk vurdering (og andre automatiske handlinger i et svar) kunne blive hængende på "Henter…". Svaret blev tegnet et øjeblik før chatten var færdig med at sende, og så startede handlingen aldrig. Nu tegnes svaret igen, så snart chatten er færdig, hvis der ligger handlinger, der ikke er startet – og et kort, der er tegnet om undervejs, får stadig resultatet.
+
 ## Rettelser efter udgivelsen (app v228) – 11. december 2026
 
 - **Luftfoto målte nogle gange det forkerte hus.** Målingen startede ved adressepunktet, som ofte ligger ved vejen – så Jarvis kunne ramme naboens hus eller garagen, især når de var lige store. Nu bruges BBR's eget punkt for huset (`byg404Koordinat`), og et omrids, hvis midte ligger uden for ejendommens egen grund, afvises. Det gælder både kortets bygningsomrids, målingen på pixels og AI-omridset.

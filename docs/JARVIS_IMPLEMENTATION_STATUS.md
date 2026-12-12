@@ -221,7 +221,13 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v228. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v229. Andre grene, der flettes først, skal have et højere nummer.
+
+## Automatiske handlinger hænger ikke (12/12, v229)
+
+- app.js `setSending(false)` tegner chatten igen, hvis det sidste svar har `"tool"`-blokke uden `ctl`/`_running` – før blev svaret tegnet, mens `sending` stadig var sand, og handlingen startede aldrig.
+- `runCtl` finder den nye boble (`el._msg === m`), hvis den gamle er taget ud af siden.
+- jura_ui: 9/10 grønne mod ca. 5/8 før.
 
 ## Eksterne blokeringer (kræver René)
 
