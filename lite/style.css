@@ -5989,3 +5989,5 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 @media (hover: none) { .kc-first .kc-panel { animation-duration: .25s; } .kc-scan { animation-duration: 10s; } }
 /* Kortene på forsiden: sløring bag den flydende værktøjslinje er dyr på telefon */
 @media (hover: none) { .dash-dock { backdrop-filter: none; background: rgba(5, 15, 25, .97); } }
+
+.v3d-heattxt{font-size:12px;line-height:1.5;display:grid;gap:4px}.v3d-legend{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:2px;align-items:center}.v3d-legend i{grid-column:1/-1;height:8px;border-radius:4px}.v3d-legend small{opacity:.75}

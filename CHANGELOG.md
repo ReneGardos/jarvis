@@ -1,5 +1,10 @@
 # Changelog
 
+## Soltimer på grunden + nordpil i 3D (app v262)
+
+- **Soltimer:** "🌤 Soltimer på grunden" i Sol-panelet regner for hver kvadratmeter af haven, hvor mange timer med direkte sol den får på den valgte dag – med skygge fra huset, taget, udhuse og hækken. Vises som farvekort på græsset (0–16 timer) med tal for terrassen og haven i gennemsnit. Skifter du dato, regnes det igen.
+- **Nordpil** på jorden ved huset, så solstudie og skygger kan læses.
+
 ## Forsiden hakker ikke længere på telefonen
 
 - **Ingen sløring bag panelerne:** De syv glaspaneler i kontrolcenteret slørede hver især det, der lå bag dem. Det er noget af det tungeste, en telefon kan tegne, især mens man ruller. Panelerne har nu en fast mørk baggrund og ser næsten ens ud.
