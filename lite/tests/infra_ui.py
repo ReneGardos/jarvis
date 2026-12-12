@@ -102,7 +102,7 @@ async def run(p, name, viewport):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"infra-{name}.png"), full_page=True)
     # Telefoner: tilføj iPhone → nøglen vises én gang + vejledning; tilladelse gemmes; fjern adgang
     await page.click("[data-open='phone']")
-    await page.wait_for_selector("[data-add-ios]")
+    await page.wait_for_selector("[data-revoke='3']")            # telefonerne er hentet (ikke kun den tomme ramme)
     assert "sandkasse" in await page.text_content("[data-engine='phone']")
     await page.click("[data-add-ios]")
     await page.wait_for_selector(".infra-code")
@@ -118,7 +118,8 @@ async def run(p, name, viewport):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"infra-{name}-telefoner.png"), full_page=True)
     # Medier: ny video → projekt + rendering
     await page.click("[data-open='media']")
-    await page.wait_for_selector("form[data-form='media']")
+    await page.wait_for_function("document.querySelector('[data-engine=media]')?.textContent.includes('Ingen projekter endnu')", timeout=10000)
+    await page.wait_for_function("!document.querySelector('[data-refresh]')?.textContent.includes('Henter')", timeout=10000)
     await page.fill("form[data-form='media'] [name=title]", "Jul")
     await page.fill("form[data-form='media'] [name=scenes]", "# Success Cleaning\nGlædelig jul fra os alle")
     await page.click("form[data-form='media'] button")
@@ -130,6 +131,7 @@ async def run(p, name, viewport):
     # Sociale medier: godkend en kladde
     await page.click("[data-open='social']")
     await page.wait_for_selector("[data-approve='5']")
+    await page.wait_for_function("!document.querySelector('[data-refresh]')?.textContent.includes('Henter')", timeout=10000)
     await page.click("[data-approve='5']")
     await page.wait_for_function("document.querySelector('.lv-note')?.textContent.includes('Godkendt')", timeout=10000)
     assert any(c[0] == "POST" and c[1] == "/api/infra/social/posts/5/approve" for c in calls)

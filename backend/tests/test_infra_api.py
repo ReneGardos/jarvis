@@ -346,3 +346,25 @@ def test_media_render_through_the_queue(users, monkeypatch, tmp_path):  # noqa: 
             assert (await c.get(f"/api/infra/media/projects/{p['id']}/file", headers=B)).status_code == 404
             assert (await c.get("/api/infra/media/public", params={"p": done["result"]["path"], "e": 9999999999, "s": "x"})).status_code == 403
     run(scenario())
+
+
+def test_agents_can_queue_engine_tasks_but_never_approve(users):  # noqa: F811
+    from app.db.tenant import user_session
+    from app.tools.builtin import registry
+    from app.tools.framework import ToolContext
+
+    async def scenario():
+        uid = await _uid("a@jarvis.test")
+        async with user_session(SessionLocal, uid) as db:
+            ctx = ToolContext(actor="agent", agent="marketing", db=db)
+            assert {"infra_run", "infra_task_status", "google_report"} <= set(registry.tools)
+            r = await registry.tools["infra_run"].handler(ctx, {"kind": "cloud.test_high", "payload": {"x": 9}})
+            assert r["status"] == "waiting_approval" and "godkendelse" in r["note"]           # the agent cannot skip the user's yes
+            ok = await registry.tools["infra_run"].handler(ctx, {"kind": "cloud.health"})
+            assert ok["status"] == "queued"
+            assert "kun brugeren" in (await registry.tools["infra_run"].handler(ctx, {"kind": "cloud.backup"}))["error"]
+            assert "error" in await registry.tools["infra_run"].handler(ctx, {"kind": "nope"})
+            st = await registry.tools["infra_task_status"].handler(ctx, {"task_id": ok["task_id"]})
+            assert st["kind"] == "cloud.health" and st["status"] == "queued"
+            assert "error" in await registry.tools["google_report"].handler(ctx, {})                 # no data → says so, no numbers
+    run(scenario())
