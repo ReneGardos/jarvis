@@ -103,6 +103,12 @@ class MemoryService:
         key = await embedder.api_key(db)
         if not key:
             return {}
+        # Baggrundskørslen (hjerteslaget) kan være forsinket i timevis på GitHubs gratis plan – derfor får nye/gamle
+        # minder uden vektor også en her, lidt ad gangen, så semantisk søgning virker med det samme.
+        try:
+            await self.backfill(db, batch=16)
+        except Exception as e:  # noqa: BLE001
+            log.info("Vektor-opfyldning ved søgning sprunget over (%s)", type(e).__name__)
         try:
             qv = (await embedder.embed_texts([query], key, task="RETRIEVAL_QUERY", timeout=5.0))[0]
         except Exception as e:  # noqa: BLE001

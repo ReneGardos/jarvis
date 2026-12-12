@@ -304,3 +304,23 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 - `frontend/` fjernet (ja). CI-jobbet `frontend` og `npm-deps` (npm audit af frontend) fjernet; `docker-compose.yml` har tjenesten `app` (Caddy file-server af `lite/` på :3000), `infra/Caddyfile` peger på `app:3000`.
 - Automatisk udgivelse af `jarvis-ai` (ja): `.github/workflows/deploy-gateway.yml` + `scripts/deploy-gateway.mjs` (filvalg testet i `tests/deploygateway.test.mjs`). Kræver GitHub-hemmeligheden `VERCEL_TOKEN`. Første udgivelse sender `stt.js`/`tts.js` fra main (kun skift til fælles `limit()`), resten er identisk med det, der kører.
 - `chat_turns` slettes ikke automatisk (nej).
+## "Ultimate Autonomous Multi-Agent"-prompten (12. december 2026, aften)
+
+René sendte en ny master-prompt (18 afsnit, 8 faser). Fase 1-audit: næsten alt fandtes allerede; 8 reelle huller blev lukket,
+hver i sin egen PR med test, merget efter grøn CI. Audit: projektdokumentet `jarvis-multiagent-audit`.
+
+| Hul | PR | Hvad | Test |
+|---|---|---|---|
+| 1 Semantisk hukommelse | #178, #189 | Gratis embeddings (gemini-embedding-001, 256 dim.) i `memories.embedding` (migration 0017, kørt live), søgning = nøgleord + betydning, opfyldning i hjerteslag og ved søgning | `test_embedder.py`, `test_memory_api.py` |
+| 2 Egen AI-server for agenterne | #179 | Udbyder `own_ai` (adgangsvagten, Bearer, `/health`), `OWN_AI_URL`/`OWN_AI_KEY` eller Konto → Nøgler | `test_router_private.py` |
+| 3 Benchmark | #180, #188 | 10 opgaver i 7 kategorier gennem de rigtige agenter, maskinel kontrol, succes/fejl/gendannelse/tid/pris; "rent rum"; kort på System-siden | `test_bench.py`, `bench.test.js`, `system_ui.py` |
+| 4 Router | #179 | Privat tilstand (kun egen AI, aldrig cloud), målt svartid flytter langsomme modeller bagerst | `test_router_private.py` |
+| 5 Genplanlægning | #181 | Fejlet plantrin → ny vej for resten (højst én gang) | `test_plan.py`, `test_plans_api.py` |
+| 6 Rettigheder ved uddelegering | #181 | Strengeste autonomi + arvet "tainted" i `team_ask`/`team_delegate` (to reelle huller lukket) | `test_policy_delegation.py`, `test_teamwork.py` |
+| 7 Kommandocentral | #184 | Live i stil med Renés forlæg: nøgletal, agentkort, aktivitet, beskeder, log | `test_live.py`, `commandcenter.test.js`, `live_ui.py` |
+| 8 Agenter | #184 | Billed-agent (`image_analyze`) og tænke-agent; video bevidst ikke (kræver betalt tjeneste) | `test_vision.py` |
+
+**Fundet undervejs:** GitHubs planlagte hjerteslag (`cron-tick.yml`, hvert 15. min.) kører i praksis kun 1–3 gange i døgnet
+(GitHub nedprioriterer gratis planlagte kørsler). Alt i baggrunden (planer, uddelegerede opgaver, rutiner, oprydning) venter
+derfor i timevis. Gratis løsning: en ekstern cron-tjeneste (fx cron-job.org) der kalder `/api/cron/tick` hvert 5.–15. minut med headeren `Authorization: Bearer <CRON_SECRET>` –
+kræver at René opretter kontoen og sætter `CRON_SECRET` (mindst 24 tegn) på Vercel.
