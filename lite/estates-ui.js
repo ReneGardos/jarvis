@@ -203,7 +203,8 @@ function autoHTML(e) {
 function findHTML(e) {
   const items = cands.id === e.id ? cands.items : [];
   return det("find", `<b>Find udgifterne automatisk</b> <small class="muted">mail, bank, PDF, e-Boks</small>`, `
-      <p class="muted es-small">Jarvis leder selv – du vælger bagefter, hvad der lægges ind. <button type="button" class="linkbtn" data-es-autogo>Søg i bank og mail på én gang</button></p>
+      <p class="muted es-small">Jarvis leder selv – du vælger bagefter, hvad der lægges ind.</p>
+      <button type="button" class="btn sm es-autogo" data-es-autogo>Søg i bank og mail på én gang</button>
       <div class="es-find-btns">
         <button type="button" class="es-tool" data-find="mail"><b>Søg i mail</b><small>Regninger, policer, acontoopkrævninger</small></button>
         <button type="button" class="es-tool" data-find="bank"><b>Hent fra banken</b><small>Forbundet bank – faste betalinger det seneste år</small></button>
@@ -232,7 +233,8 @@ function checkHTML(e) {
 function loanFindHTML(e) {
   const items = lcands.id === e.id ? lcands.items : [];
   return det("lfind", `<b>Find lånene automatisk</b> <small class="muted">mail, bank, PDF, dagens renter</small>`, `
-      <p class="muted es-small">Rente, bidrag, restgæld, ydelse og rentetype – fra terminsopkrævninger, årsopgørelser og lånetilbud. Du vælger, hvad der lægges ind. <button type="button" class="linkbtn" data-es-autogo>Søg i bank og mail på én gang</button></p>
+      <p class="muted es-small">Rente, bidrag, restgæld, ydelse og rentetype – fra terminsopkrævninger, årsopgørelser og lånetilbud. Du vælger, hvad der lægges ind.</p>
+      <button type="button" class="btn sm es-autogo" data-es-autogo>Søg i bank og mail på én gang</button>
       <div class="es-find-btns">
         <button type="button" class="es-tool" data-lfind="mail"><b>Søg i mail</b><small>Terminsopkrævning, årsopgørelse, realkredit</small></button>
         <label class="es-tool"><b>PDF eller foto</b><small>Låneoversigt, terminsopkrævning – også scannede</small><input type="file" accept=".pdf,application/pdf,image/*,.txt,.docx" data-lfind-file multiple hidden></label>
