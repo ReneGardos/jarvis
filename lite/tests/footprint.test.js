@@ -35,7 +35,7 @@ test("hus fra omrids: rigtig form, fløj med dør, tag pr. del, udhuse", () => {
   assert.equal(ext.length, 6);
   const b = bounds({ walls: ext }), t = ext[0].thickness;
   assert.ok(Math.abs(b.w + t - 14000) <= 200 && Math.abs(b.d + t - 14000) <= 200, `${b.w} × ${b.d}`);
-  assert.equal(m.roofParts.length, 2); assert.equal(roofGroups(m).length, 2);
+  assert.equal(m.roofParts.length, 2); assert.equal(roofGroups(m).length, 1, "ét sammenhængende tag"); assert.equal(mesh3d(roofGroups(m)[0]).roofParts, 2, "med to tagdele");
   assert.ok(ext.some((w) => w.openings.some((o) => o.type === "door")), "hoveddør bevaret");
   assert.ok(m.walls.some((w) => w.type === "int" && w.openings.some((o) => o.type === "door" && o.width >= 900)), "dør til fløjen");
   assert.equal(m.site.udhuse.length, 1); assert.equal(m.site.udhuse[0].pts.length, 4);

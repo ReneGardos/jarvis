@@ -7,6 +7,43 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
  * data = RGBA (Uint8ClampedArray, S×S), mpp = meter pr. pixel, seed = [px, py] (adressepunktet), bbrArea = bebygget areal (m²) eller null.
  * Returnerer { ringPx: [[x,y],…] (retvinklet, mod uret i billedkoordinater), area, fill, conf, theta, why[] } eller null.
  */
+/**
+ * Find tomme hjørner i husets omskrevne rektangel (i det drejede gitter). Et hjørne tæller som "hak", når et tomt felt på mindst
+ * 1,2 m × 1,2 m og 4 m² ligger i hjørnet – kanternes støj (få celler) tæller ikke. Returnerer polygonen (u,v i celler) eller null.
+ */
+export function cornerNotches(M, N, c, s, u0, v0, u1, v1, m) {
+  const U = Math.round(u1 - u0), V = Math.round(v1 - v0); if (U < 8 || V < 8) return null;
+  const G = new Uint8Array(U * V);
+  for (let iv = 0; iv < V; iv++) for (let iu = 0; iu < U; iu++) {
+    const u = u0 + iu + 0.5, v = v0 + iv + 0.5, x = Math.round(u * c - v * s - 0.5), y = Math.round(u * s + v * c - 0.5);
+    G[iv * U + iu] = x >= 0 && y >= 0 && x < N && y < N ? M[y * N + x] : 0;
+  }
+  const minS = Math.ceil(1.2 / m), minA = 4 / (m * m), occ = (iu, iv) => G[iv * U + iu];
+  // største tomme rektangel i hjørnet: kolonner fra hjørnet, højden = tomme celler fra kanten (tolerer 1 fyldt celle pr. kolonne som støj)
+  const corner = (fu, fv) => {
+    let best = null, minH = Infinity;
+    for (let i = 0; i < U - minS; i++) {
+      const iu = fu ? U - 1 - i : i; let h = 0, hit = 0;
+      for (let j = 0; j < V; j++) { const iv = fv ? V - 1 - j : j; if (occ(iu, iv)) { if (++hit > 1) break; } h++; }
+      h = Math.max(0, h - hit); minH = Math.min(minH, h); if (minH < minS) break;
+      const a = (i + 1) * minH; if ((i + 1) >= minS && a >= minA && (!best || a > best.a * 1.02)) best = { a, du: i + 1, dv: minH };
+    }
+    return best;
+  };
+  const n = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+  if (!n.some(Boolean)) return null;
+  // to hak på samme side må ikke mødes (så er det bare et for stort rektangel) – behold det største
+  const fix = (i, j, k) => { if (n[i] && n[j] && n[i][k] + n[j][k] >= (k === "du" ? U : V) - minS) { if (n[i].a >= n[j].a) n[j] = null; else n[i] = null; } };
+  fix(0, 1, "du"); fix(3, 2, "du"); fix(0, 3, "dv"); fix(1, 2, "dv");
+  if (!n.some(Boolean)) return null;
+  const P = (iu, iv) => [u0 + iu, v0 + iv], out = [];
+  n[0] ? out.push(P(0, n[0].dv), P(n[0].du, n[0].dv), P(n[0].du, 0)) : out.push(P(0, 0));
+  n[1] ? out.push(P(U - n[1].du, 0), P(U - n[1].du, n[1].dv), P(U, n[1].dv)) : out.push(P(U, 0));
+  n[2] ? out.push(P(U, V - n[2].dv), P(U - n[2].du, V - n[2].dv), P(U - n[2].du, V)) : out.push(P(U, V));
+  n[3] ? out.push(P(n[3].du, V), P(n[3].du, V - n[3].dv), P(0, V - n[3].dv)) : out.push(P(0, V));
+  return out;
+}
+
 export function segmentHouse(data, S, mpp, seed, { bbrArea = null, searchM = 14, tol = 0.032, step: stepMax = 0.22 } = {}) {
   // 1) nedskaler til ca. 0,2 m/px og glat let
   const f = Math.max(1, Math.round(0.2 / mpp)), N = Math.floor(S / f), m = mpp * f;
@@ -130,7 +167,10 @@ export function segmentHouse(data, S, mpp, seed, { bbrArea = null, searchM = 14,
     for (let k = 0; k < N * N; k++) if (best.M[k]) { const x = k % N, y = (k - x) / N, u = x * c + y * s2, v = -x * s2 + y * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u + 1); v0 = Math.min(v0, v); v1 = Math.max(v1, v + 1); n++; }
     const rectFill = n / ((u1 - u0) * (v1 - v0));
     const toImg = (u, v) => [(u * c - v * s2) * f, (u * s2 + v * c) * f];
-    if (rectFill >= 0.88) { best.o = { ...best.o, ring: [toImg(u0, v0), toImg(u1, v0), toImg(u1, v1), toImg(u0, v1)], occFill: rectFill }; }
+    // Mangler der et hjørne (L-hus, karnap, fløj)? Så tegnes huset med hakket – ikke som en perfekt firkant.
+    const notch = rectFill < 0.985 ? cornerNotches(best.M, N, c, s2, u0, v0, u1, v1, m) : null;
+    if (notch) { best.o = { ...best.o, ring: notch.map(([u, v]) => toImg(u, v)), occFill: Math.min(0.99, rectFill + 0.08), notched: true }; }
+    else if (rectFill >= 0.88) { best.o = { ...best.o, ring: [toImg(u0, v0), toImg(u1, v0), toImg(u1, v1), toImg(u0, v1)], occFill: rectFill }; }
     else {
       const ring = best.o.ring, Ar = Math.abs(ring.reduce((sum, p, i) => { const q2 = ring[(i + 1) % ring.length]; return sum + p[0] * q2[1] - q2[0] * p[1]; }, 0)) / 2, Areg = n * f * f;
       const k2 = Math.sqrt(Areg / (Ar || 1));
