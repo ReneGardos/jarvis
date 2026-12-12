@@ -185,6 +185,16 @@ bygningen efter samme skema som appen, og mængder og kvalitetstjek beregnes med
 Så kan en plan med tegning køre helt færdig, mens appen er lukket. Facader, snit, 3D og filer (DXF/IFC/STEP) laves i appen
 ud fra modellen, når tegningen åbnes. Bevis: `test_cad.py` (3), `test_cad_api.py` (Postgres, CI), `cadprojects.test.js` (+1).
 
+## Chat-hastighed og opstart (12/12, v228)
+
+René: "når jeg skriver noget i chatten tager det lang tid før den viser det". Årsag: `submit` ventede på fordeleren
+(`route.js`), før beskeden blev tegnet; i tvivlstilfælde kaldte den en hurtig model uden tidsgrænse og med `max_tokens: 20`
+(en tænkende model giver ofte tomt svar dér), i appens fælles kø. Rettet: beskeden tegnes straks (`.msg.user.pending`),
+fordelerens kald har højst 2,5 sek. (`DECIDE_TIMEOUT_MS`), 200 tokens og kører som baggrundskald ved siden af køen; med en lokal
+model bruges kun reglerne. Samtidig fundet og rettet: `loadAll()` overskrev samtaler startet under opstarten → nu
+`mergeConversations` (den åbne samtale bevares, også tom). Bevis: `route.test.js` (+1), `bootmerge.test.js` (2),
+browsertests. Kendt, gammel ustabilitet: `jura_ui.py` hænger af og til på "Henter…" (også på main, ca. 3/8) – ikke undersøgt færdigt.
+
 ## Fase 14 – Phone Harness (første del): implementeret, ikke bekræftet
 
 Katalogpost i `backend/app/services/connect.py` + navn i `lite/forbind-ui.js`. Se `JARVIS_PHONE_HARNESS.md`.
@@ -211,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v227. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v228. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Eksterne blokeringer (kræver René)
 

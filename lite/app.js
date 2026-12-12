@@ -1254,6 +1254,15 @@ function renderChat() {
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
+    // Vis beskeden med det samme – fordeleren kan bruge et øjeblik, før svaret går i gang (næste draw() erstatter boblen)
+    try {
+      if (!conv.messages.length) chat.innerHTML = "";
+      const pend = document.createElement("div");
+      pend.className = "msg user pending";
+      pend.innerHTML = (img ? `<img class="msg-img" src="${img}" alt="Vedhæftet billede" />` : "") + `<span class="utext"></span>`;
+      pend.querySelector(".utext").textContent = text;
+      chat.appendChild(pend); toBottom(true);
+    } catch {}
     // JARVIS-manageren: autonom opgaveløsning. Vælg "Jarvis Manager", skriv /auto foran opgaven – eller lad fordeleren
     // (route.js) afgøre det: tydelige flertrinsopgaver planlægges, alt andet svarer chatten på som altid (/chat tvinger chat).
     const forced = agent === "manager" || /^\/auto\s+/i.test(text);
@@ -1261,7 +1270,9 @@ function renderChat() {
     if (!forced) {
       try {
         routed = await routeChat(text, { enabled: state.settings.autoPlan !== false, canManager: canAgent("manager"), agentIsDefault: agent !== "developer",
-          hasAttachment: !!img || files.length > 0, research: researchNext }, (m, o) => generate(m, o));
+          hasAttachment: !!img || files.length > 0, research: researchNext },
+          // ved siden af køen, så svaret aldrig venter på fordeleren; en lokal model kan kun én ting ad gangen → kun regler
+          aiMode() === "local" ? null : (m, o) => generate(m, { ...o, background: true }));
       } catch (e) { console.warn("fordeler:", e); }
       if (ROUTE_ESCAPE.test(text)) text = text.replace(ROUTE_ESCAPE, "");
     }
@@ -1275,7 +1286,7 @@ function renderChat() {
       return;
     }
     if (forced || routed?.to === "manager") {
-      if (!canAgent("manager")) { toast("Du har ikke adgang til Jarvis Manager"); return; }
+      if (!canAgent("manager")) { toast("Du har ikke adgang til Jarvis Manager"); draw(); return; }
       setSending(true);
       try { await runManagerInChat(text.replace(/^\/auto\s+/i, ""), conv, { onChange: () => { draw(); toBottom(); },
         note: forced ? "" : `Jarvis lavede en plan, fordi ${routed.reason}. Skriv /chat foran beskeden for et almindeligt svar.` }); }

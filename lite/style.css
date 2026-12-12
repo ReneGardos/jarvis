@@ -5226,3 +5226,5 @@ details.card > summary::-webkit-details-marker { display: none; }
 [data-look="skarp"] .pe-tb[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
 [data-look="skarp"] .cad-tabs button[aria-selected="true"] { color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
 [data-look="skarp"] .pill { border-radius: 2px; }
+/* Beskeden vises med det samme, mens fordeleren bestemmer sig (erstattes af den rigtige boble et øjeblik efter) */
+.msg.user.pending { opacity: .75; }
