@@ -1,7 +1,8 @@
 // Kontrolcenteret: ét holografisk overblik over hele Jarvis – kernen, agenterne, dagens tidslinje, AI-modellerne,
 // hukommelsen og systemet. Alt hentes fra de rigtige kilder (serveren, AI-motoren, enheden, appens data);
 // hvert felt fører videre til den side, hvor man styrer det. Ingen opdigtede tal.
-import { CHAT_API, esc, save, state } from "./core.js";
+import { activeUser, CHAT_API, esc, save, state, userLabel } from "./core.js";
+import { attentionPills, computeDashboard, headline } from "./dashboard.js";
 import { api, health, isConnected } from "./account.js";
 import { loadGateway, providerRows } from "./ai-center.js";
 import { ownAiConfig, testOwnAi } from "./own-ai.js";
@@ -13,7 +14,7 @@ import * as Pulse from "./pulse.js";
 import { AGENT_STATUS, agentCards, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, QUICK, timeline } from "./command.js";
 
 const MEM_NAME = { fact: "Fakta", preference: "Præferencer", person: "Personer", project: "Projekter", episode: "Hændelser", skill: "Arbejdsgange", procedure: "Arbejdsgange", note: "Noter", firma: "Firma", projekt: "Projekter", praeference: "Præferencer" };
-let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false;
+let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false, first = true;
 
 /** Henter alt parallelt. Hver kilde for sig – én der fejler, skjuler ikke resten. */
 async function load(full = true) {
@@ -80,7 +81,7 @@ function html() {
   const mon = monitorRows({ ...(S.device || {}), latencyMs: S.latency, online: S.online });
   const now = new Date();
   if (isHome && state.settings.kcHome === false) return `<button type="button" class="kc-collapsed" id="kcShow"><span class="kc-logo" aria-hidden="true"></span><b>Kontrolcenter</b><span class="kc-dot ${TONE[o.tone]}"></span><span>${esc(o.text)}${working ? ` · ${working} arbejder` : ""}</span><i>Vis ▾</i></button>`;
-  return `<div class="kc${isHome ? " kc-home" : ""}" data-core="${pState}">
+  return `<div class="kc${isHome ? " kc-home" : ""}${first ? " kc-first" : ""}" data-core="${pState}">
   <header class="kc-head">
     <div class="kc-brand"><span class="kc-logo" aria-hidden="true"></span><div><b>JARVIS</b><small>KONTROLCENTER</small></div></div>
     <div class="kc-status ${TONE[o.tone]}" role="status"><span class="kc-led"></span>SYSTEM · ${esc(o.text)}</div>
@@ -95,9 +96,11 @@ function html() {
 
     <section class="kc-panel kc-orb-wrap" aria-label="Jarvis">
       <div class="kc-orb" id="kcOrb"></div>
+      ${isHome ? greetHTML() : ""}
+      <div class="kc-scan" aria-hidden="true"></div>
       <div class="kc-orb-txt"><b>JARVIS</b><span id="kcCoreTxt" class="kc-state ${pState}">${esc(CORE_TEXT[pState] || "Klar")}</span><small>${S.appVersion ? "v" + esc(S.appVersion) : ""}</small></div>
-      <form class="kc-ask" id="kcAsk"><input id="kcAskIn" type="text" enterkeyhint="send" autocomplete="off" placeholder="Giv Jarvis en opgave – fx “analysér mit projekt”" aria-label="Giv Jarvis en opgave"/>
-        <button type="button" class="kc-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button><button type="submit" class="kc-send" aria-label="Send">→</button></form>
+      <form class="kc-ask" id="kcAsk"><input id="kcAskIn" type="text" enterkeyhint="send" autocomplete="off" placeholder="${isHome ? "Spørg Jarvis – eller “læg vejret på forsiden”" : "Giv Jarvis en opgave – fx “analysér mit projekt”"}" aria-label="Giv Jarvis en opgave"/>
+        ${isHome ? `<button type="button" class="kc-mic" id="kcHolo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>` : ""}<button type="button" class="kc-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button><button type="submit" class="kc-send" aria-label="Send">→</button></form>
     </section>
 
     <section class="kc-panel kc-feed" aria-label="Live-strøm"><h3>Live-strøm <em class="kc-live">LIVE</em></h3>
@@ -161,7 +164,7 @@ function paint() {
   const keep = host.querySelector("#kcOrb");
   const typed = host.querySelector("#kcAskIn")?.value || "";
   const focus = document.activeElement?.id === "kcAskIn";
-  host.innerHTML = html();
+  host.innerHTML = html(); first = false;
   // Kernen (3D-orben) genbruges, så den ikke starter forfra ved hver opdatering
   const slot = host.querySelector("#kcOrb");
   if (!slot) { orbMounted = null; return wire(); }
@@ -171,9 +174,22 @@ function paint() {
   wire();
 }
 
+/** Hilsen og det, der kræver opmærksomhed, øverst i kernen på forsiden. */
+function greetHTML() {
+  const now = new Date(), d = computeDashboard(state, now);
+  const name = (state.settings.profile?.navn || "").split(" ")[0];
+  const h = headline(d, activeUser() ? userLabel() : name, now.getHours());
+  const pills = attentionPills(d);
+  return `<div class="kc-greet"><h1>${esc(h.lead)}</h1>${h.body ? `<p>${esc(h.body)}</p>` : ""}
+    <div class="kc-pills">${pills.length ? pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("") : `<span class="pill ok">Intet presser sig på</span>`}</div></div>`;
+}
+
 /** Sender opgaven til Jarvis i chatten – samme vej som resten af appen (fordeler → agenter → plan). */
 function ask(text) {
   if (!text.trim()) return;
+  // På forsiden går feltet gennem forsidens egen kommandolinje, så “læg vejret på forsiden” lægger et kort på med det samme
+  const cmd = isHome && document.querySelector("#dashHome #cmdbar"), cin = cmd?.querySelector("#cmdIn");
+  if (cin) { cin.value = text.trim(); const i = host.querySelector("#kcAskIn"); if (i) i.value = ""; return cmd.requestSubmit(); }
   document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: text.trim() }));
 }
 
@@ -182,6 +198,7 @@ function wire() {
   host.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => ask(b.dataset.ask)));
   host.querySelector("#kcAsk")?.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); });
   host.querySelector("#kcRefresh")?.addEventListener("click", () => load(true));
+  host.querySelector("#kcHolo")?.addEventListener("click", () => document.querySelector("#dashHome #holoGo")?.click());
   host.querySelector("#kcHide")?.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); orbMounted = null; paint(); });
   host.querySelector("#kcShow")?.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); });
 }
@@ -190,7 +207,7 @@ function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub =
 
 export function renderCommand(root, { go, home = false } = {}) {
   stop();
-  host = root; nav = go; orbMounted = null; isHome = home;
+  host = root; nav = go; orbMounted = null; isHome = home; first = true;
   root.classList.add("kc-view");
   paint();
   load(true);
