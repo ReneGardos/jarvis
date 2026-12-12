@@ -123,10 +123,31 @@ try {
     addEventListener("pagehide", flushSaves);
   }
 } catch { /* ikke i en browser (tests) */ }
+/** Samtaler fra lageret + samtaler startet i hukommelsen, før lageret var læst (brugeren skrev under opstarten).
+ *  En samtale med beskeder går aldrig tabt; findes den begge steder, vinder den med flest beskeder. Ren funktion. */
+export function mergeConversations(stored = [], mem = [], keepId = null) {
+  const out = Array.isArray(stored) ? [...stored] : [];
+  for (const c of mem || []) {
+    if (!c?.id || (!c.messages?.length && c.id !== keepId)) continue;      // den åbne samtale beholdes, også tom
+    const i = out.findIndex((x) => x?.id === c.id);
+    if (i < 0) out.unshift(c);
+    else if ((out[i].messages?.length || 0) < c.messages.length) out[i] = c;
+  }
+  return out;
+}
+
 export async function loadAll() {
+  const memConvs = state.conversations, memCurrent = state.settings.currentConv;
   for (const k of KEYS) {
     const v = await kvGet(k);
     if (v !== undefined) state[k] = k === "settings" ? { ...state.settings, ...v } : v;
+  }
+  // Skrev brugeren, mens appen startede op, må den samtale ikke forsvinde – og den bliver ved med at være åben
+  const memOpen = memConvs?.find((c) => c?.id === memCurrent);
+  const merged = mergeConversations(state.conversations, memConvs, memOpen ? memCurrent : null);
+  if (merged.length !== (state.conversations || []).length || merged.some((c, i) => c !== state.conversations[i])) {
+    state.conversations = merged; save("conversations");
+    if (memOpen) { state.settings.currentConv = memOpen.id; save("settings"); }
   }
   if ((state.settings.seedVersion || 0) < SEED_VERSION) {
     // Installer/opdatér startviden uden at røre brugerens egen viden

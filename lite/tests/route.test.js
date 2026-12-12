@@ -56,7 +56,7 @@ test("tvivl: to områder uden rækkefølge → spørg en hurtig model; uden mode
   let seen = null;
   const yes = await route(t, {}, async (m, o) => { seen = { m, o }; return '{"plan": true}'; });
   assert.equal(yes.to, "manager"); assert.equal(yes.asked, true);
-  assert.equal(seen.o.tier, "fast"); assert.equal(seen.o.json, true); assert.ok(seen.o.max_tokens <= 20);
+  assert.equal(seen.o.tier, "fast"); assert.equal(seen.o.json, true); assert.ok(seen.o.max_tokens >= 100 && seen.o.max_tokens <= 300);   // tænkende modeller skal have plads til svaret
   assert.equal((await route(t, {}, async () => '{"plan": false}')).to, "chat");
 });
 
@@ -74,4 +74,16 @@ test("modellen fejler eller svarer uklart → chatten", async () => {
   assert.equal(await decideWithModel("x", async () => '{"plan":"true"}'), false);
   assert.equal(await decideWithModel("x", async () => 'Her: {"plan": true}'), true);
   assert.equal(await decideWithModel("x", async () => "{ødelagt"), false);
+});
+
+test("fordelerens model må højst tage 2,5 sek. – ellers svarer chatten", async () => {
+  const { decideWithModel, DECIDE_TIMEOUT_MS } = await import("../route.js");
+  assert.equal(DECIDE_TIMEOUT_MS, 2500);
+  const t0 = Date.now();
+  const slow = () => new Promise((res) => setTimeout(() => res('{"plan": true}'), 2000));
+  assert.equal(await decideWithModel("x", slow, 100), false);                 // for langsom → chat
+  assert.ok(Date.now() - t0 < 1000);
+  let opts;
+  assert.equal(await decideWithModel("x", async (_m, o) => { opts = o; return '{"plan": true}'; }, 100), true);
+  assert.ok(opts.max_tokens >= 100 && opts.tier === "fast" && opts.json === true);
 });

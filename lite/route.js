@@ -67,14 +67,18 @@ export const DECIDE_PROMPT = `Afgør om brugerens besked er en opgave med FLERE 
 (fx undersøg noget OG lav noget ud fra det), eller noget der kan besvares/løses i ét svar. Er du i tvivl, er det ét svar.
 Svar KUN med JSON: {"plan": true} eller {"plan": false}`;
 
-/** Tvivlsbåndet: ét lille kald til en hurtig model. Fejl eller uklart svar → chatten. llm(messages, opts) → tekst. */
-export async function decideWithModel(text, llm) {
+/** Tvivlsbåndet: ét lille kald til en hurtig model. Fejl, uklart svar eller over DECIDE_TIMEOUT_MS → chatten.
+ *  llm(messages, opts) → tekst. Brugeren må aldrig vente længe på, at fordeleren bestemmer sig. */
+export const DECIDE_TIMEOUT_MS = 2500;
+export async function decideWithModel(text, llm, timeoutMs = DECIDE_TIMEOUT_MS) {
+  let timer;
   try {
-    const raw = await llm([{ role: "system", content: DECIDE_PROMPT }, { role: "user", content: String(text).slice(0, 1500) }],
-      { tier: "fast", json: true, temperature: 0, max_tokens: 20 });
+    const call = llm([{ role: "system", content: DECIDE_PROMPT }, { role: "user", content: String(text).slice(0, 1500) }],
+      { tier: "fast", json: true, temperature: 0, max_tokens: 200, effort: "low" });     // tænkende modeller skal have plads til at svare
+    const raw = await Promise.race([call, new Promise((res) => { timer = setTimeout(() => res(""), timeoutMs); })]);
     const m = String(raw || "").match(/\{[\s\S]*\}/);
     return m ? JSON.parse(m[0]).plan === true : false;
-  } catch { return false; }
+  } catch { return false; } finally { clearTimeout(timer); }
 }
 
 /** Hele afgørelsen: regler, og kun i tvivl modellen. → {to: "chat" | "manager", reason, domains, asked} */
