@@ -5755,3 +5755,29 @@ main:has(.bx) { max-width: 1320px; }
 .es-wrap .es-due-row b, .es-wrap .es-due-row small { grid-column: auto; }
 .es-wrap .es-due-row > span:not(.es-day) { text-align: left; }
 .es-wrap .es-chk input { width: auto; flex: none; margin: 0; } .es-wrap .es-chk { justify-content: flex-start; text-align: left; }
+/* Mine ejendomme 4.1: muligheder, værdigraf, ny-formular, layout på computer */
+.es-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.es-grid > div:empty { display: none; }
+.es-a-cards { display: grid; gap: 10px; }
+@media (min-width: 1000px) {
+  .es-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start;
+    grid-template-areas: "hero hero" "warn mul" "cards cards" "month split" "chart due"; }
+  .es-a-hero { grid-area: hero; } .es-a-warn { grid-area: warn; } .es-a-mul { grid-area: mul; } .es-a-cards { grid-area: cards; }
+  .es-a-month { grid-area: month; } .es-a-split { grid-area: split; grid-template-columns: 1fr; } .es-a-chart { grid-area: chart; } .es-a-due { grid-area: due; }
+}
+.es-m { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; text-align: left; font: inherit; color: var(--text); padding: 10px 12px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ok, #2fb67c) 30%, var(--line)); background: color-mix(in srgb, var(--ok, #2fb67c) 6%, var(--panel2)); cursor: pointer; }
+.es-m:hover { border-color: color-mix(in srgb, var(--ok, #2fb67c) 60%, transparent); }
+.es-m-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font: 700 12px/1 inherit; color: var(--ok, #2fb67c); background: color-mix(in srgb, var(--ok, #2fb67c) 16%, transparent); }
+.es-m > span:last-child { display: grid; gap: 2px; } .es-m b { font-size: 12px; color: var(--muted); font-weight: 600; } .es-m strong { font-size: 13.5px; } .es-m small { font-size: 12px; color: var(--muted); }
+.es-mul h3 { display: flex; align-items: center; gap: 8px; }
+.es-chart-svg { width: 100%; height: 150px; display: block; margin: 8px 0 2px; overflow: visible; }
+.es-chart-svg .fill { fill: color-mix(in srgb, var(--accent) 13%, transparent); } .es-chart-svg .line { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.es-chart-svg circle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+.es-chart .es-qhead b small { font-weight: 500; font-size: 12px; }
+.es-new { border-color: var(--accent-line); } .es-new h3 { margin-top: 0; }
+.es-wrap .es-tabs { position: sticky; top: 64px; z-index: 5; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); background: color-mix(in srgb, var(--bg, #0b0d12) 82%, transparent); }
+.es-chart-svg circle.k { fill: var(--warn, #f0b429); stroke: var(--warn, #f0b429); } .dot.k { background: var(--warn, #f0b429); }
+.es-wrap .es-tabs { top: 60px; }
+.es-new .es-form { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.es-prelim { color: var(--warn, #f0b429) !important; }

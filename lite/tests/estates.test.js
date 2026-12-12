@@ -154,3 +154,18 @@ test("oversigt: vægtede advarsler, oplysningsgrad, måned og egne boliger vs ud
   assert.equal(P.udlejning.cashflowMd, Math.round(7600 / 12)); assert.equal(P.egne.udgiftMd, 5000);
   assert.equal(P.renterAar, 48000 + 30000); assert.ok(P.warn.length >= 1);
 });
+
+import { insights, valueHistory } from "../estates.js";
+test("værdi over tid og muligheder", () => {
+  const a = { navn: "A", koebspris: 1000000, koebsdato: "2019-01-01", vaerdi: 1500000, vaerdi_dato: "2026-01-01" };
+  const b = { navn: "B", koebspris: 500000, koebsdato: "2022-01-01" };
+  const h = valueHistory([a, b]);
+  assert.deepEqual(h.map((x) => [x.dato, x.vaerdi, x.koeb]), [["2019-01-01", 1000000, false], ["2022-01-01", 1500000, true], ["2026-01-01", 2000000, false]]);
+  let e = normalizeEstate({ navn: "C", vaerdi: 2000000 });
+  e = addItem(e, "laan", { navn: "F5", restgaeld: 1300000, rente_pct: 3, bidrag_pct: 0.8, ydelse: 6000, rentetype: "f5", rentetilpasning: "2027-01-01" });
+  e = addItem(e, "laan", { navn: "Banklån", restgaeld: 100000, rente_pct: 7, ydelse: 1500, rentetype: "bank" });
+  const m = insights(e, T);
+  assert.ok(m.some((x) => /under 60 %/.test(x.tekst) && x.beloeb === 200000));
+  assert.ok(m.some((x) => /Rentetilpasning/.test(x.tekst) && x.handling === "renter"));
+  assert.ok(m.some((x) => /Flyt Banklån/.test(x.tekst) && x.beloeb === 3200));
+});

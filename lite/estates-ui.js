@@ -4,7 +4,7 @@ import { $, $$, esc, save, state, toast } from "./core.js";
 import { openComposer } from "./email-ui.js";
 let FIND = null;
 import("./estates-find.js").then((m) => { FIND = m; }).catch(() => {});
-import { CATS, FREQ_TXT, LOAN_TYPES, STATUS, TYPES, addItem, estateSummary, matchBills, nextDue, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
+import { CATS, FREQ_TXT, LOAN_TYPES, STATUS, TYPES, addItem, estateSummary, insights, matchBills, nextDue, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
 const kk = (n) => { const v = Math.round(Number(n) || 0); return Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2).replace(".", ",")} mio` : v.toLocaleString("da-DK") + " kr"; };
@@ -12,7 +12,7 @@ const pct = (n) => (n == null ? "–" : `${String(n).replace(".", ",")} %`);
 const list = () => (state.estates ||= []);
 const persist = () => save("estates");
 let cands = { id: null, items: [], msg: "" }, lcands = { id: null, items: [], msg: "" };
-let openId = null, tab = "overblik", repYear = new Date().getFullYear(), shock = 2;
+let adding = false, openId = null, tab = "overblik", repYear = new Date().getFullYear(), shock = 2;
 
 function sparkSVG(vals) {
   if (vals.length < 2) return "";
@@ -49,7 +49,7 @@ function monthHTML(m, { egen, titel = "Pengene pr. måned" } = {}) {
   const seg = [["drift", "Drift", m.drift], ["renter", "Renter og bidrag", m.renter], ["afdrag", "Afdrag (opsparing)", m.afdrag]].filter((x) => x[2] > 0);
   const net = m.leje - ud;
   return `<div class="card es-month"><h3>${titel}</h3>
-    <div class="es-stack">${seg.map(([k, , v]) => `<i class="${k}" style="flex:${v}"></i>`).join("")}</div>
+    ${seg.length ? `<div class="es-stack">` : `<div hidden>`}${seg.map(([k, , v]) => `<i class="${k}" style="flex:${v}"></i>`).join("")}</div>
     <div class="es-legend">${seg.map(([k, l, v]) => `<span><i class="dot ${k}"></i>${l}<b>${kr(v)}</b></span>`).join("")}</div>
     <div class="es-sum">${m.leje ? `<span>Leje ind</span><b class="pos">${kr(m.leje)}</b>` : ""}<span>Ud i alt</span><b>${kr(ud)}</b>
       ${m.leje ? `<span>${egen === "mix" ? "Netto inkl. egne boliger" : "Tilbage pr. md"}</span><b class="${egen === "mix" ? "" : net < 0 ? "neg" : "pos"}">${signed(net)}</b>` : `<span>Reel udgift (uden afdrag)</span><b>${kr(m.drift + m.renter)}</b>`}</div>
@@ -86,16 +86,58 @@ function cardHTML(r, e) {
     <span class="es-q"><span class="es-qbar"><i style="width:${r.komplet.pct}%"></i></span><small>Oplysninger ${r.komplet.pct} %</small></span></button>`;
 }
 
+
+/** Konkrete muligheder (spar penge / gør nu) med handling. */
+function mulHTML(mul, { withName = false } = {}) {
+  if (!mul.length) return "";
+  const TAB = { laan: "laan", indtaegter: "indtaegter", renter: "laan", udlej: "undersoeg" };
+  return `<div class="card es-mul es-a-mul"><h3>Muligheder <span class="es-count">${mul.length}</span></h3><div class="es-wlist">${mul.slice(0, 5).map((m) => `<button type="button" class="es-m"
+      ${withName ? `data-es-open="${m.id}" data-es-totab="${TAB[m.handling] || "overblik"}"` : m.handling === "renter" || m.handling === "udlej" ? `data-es-ask="${m.handling}"` : `data-es-goto="${m.handling}"`}>
+      <span class="es-m-ic">${m.beloeb ? "kr" : "→"}</span><span>${withName ? `<b>${esc(m.ejendom)}</b>` : ""}<strong>${esc(m.tekst)}</strong><small>${esc(m.detalje)}</small></span></button>`).join("")}</div>
+    <p class="muted es-small">Overslag ud fra dine tal – ikke rådgivning. Spørg banken, før du handler.</p></div>`;
+}
+
+/** Stor værdigraf med akse-etiketter. */
+function chartHTML(h, titel = "Værdi over tid", stigning = null) {
+  if (h.length < 2) return "";
+  const W = 600, H = 150, v = h.map((x) => x.vaerdi), mn = Math.min(...v) * 0.97, mx = Math.max(...v) * 1.01;
+  const t0 = Date.parse(h[0].dato), t1 = Date.parse(h.at(-1).dato) || t0 + 1;
+  const xy = h.map((x) => [((Date.parse(x.dato) - t0) / Math.max(1, t1 - t0)) * W, H - 8 - (x.vaerdi - mn) / Math.max(1, mx - mn) * (H - 20)]);
+  const step = xy.map(([x, y], i) => (i ? `H${x.toFixed(1)}V${y.toFixed(1)}` : `M0,${y.toFixed(1)}`)).join("");
+  const ch = v.at(-1) - v[0], pc = v[0] ? Math.round(ch / v[0] * 1000) / 10 : 0;
+  const yrs = Math.max(0.1, (t1 - t0) / 3.156e10);
+  const aar = v[0] ? (Math.pow(v.at(-1) / v[0], 1 / yrs) - 1) * 100 : 0;
+  const koeb = h.some((x) => x.koeb);
+  const head = koeb && stigning != null ? `<b class="${stigning < 0 ? "neg" : "pos"}">${stigning > 0 ? "+" : ""}${kk(stigning)} <small>værdistigning</small></b>` : `<b class="${ch < 0 ? "neg" : "pos"}">${ch > 0 ? "+" : ""}${kk(ch)} <small>(${String(pc).replace(".", ",")} %)</small></b>`;
+  return `<div class="card es-chart es-a-chart"><div class="es-qhead"><h3>${titel}</h3>${head}</div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="es-chart-svg" role="img" aria-label="${esc(titel)}"><path class="fill" d="${step}V${H}H0Z"/><path class="line" d="${step}" vector-effect="non-scaling-stroke"/>
+      ${xy.map(([x, y], i) => `<circle class="${h[i].koeb ? "k" : ""}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${h[i].koeb ? 5 : 3}" vector-effect="non-scaling-stroke"><title>${dkDate(h[i].dato)}: ${kk(h[i].vaerdi)}${h[i].koeb ? " – køb af ejendom" : ""}</title></circle>`).join("")}</svg>
+    <div class="es-spark-lab"><span>${dkDate(h[0].dato)} · ${kk(v[0])}</span><span>${dkDate(h.at(-1).dato)} · ${kk(v.at(-1))}</span></div>
+    ${koeb ? `<p class="muted es-small"><i class="dot k"></i> Store prikker = køb af en ny ejendom (springet er købet, ikke værdistigning). Værdistigningen er nuværende værdi minus købspris for hver ejendom.</p>`
+      : yrs >= 1 ? `<p class="muted es-small">Svarer til ca. ${aar.toFixed(1).replace(".", ",")} % om året.</p>` : ""}</div>`;
+}
+
+function addFormHTML() {
+  return `<form class="card es-new" id="esNewForm"><h3>Ny ejendom</h3><div class="es-form">
+    <label class="wide">Adresse eller navn<input name="navn" required placeholder="Fx Vestergade 12, 8800 Viborg" autocomplete="off"></label>
+    <label>Type<select name="type">${opts(TYPES, "bolig")}</select></label><label>Status<select name="status">${opts(STATUS, "ejet")}</select></label>
+    <label>Købspris<input name="koebspris" inputmode="numeric" placeholder="fx 1.800.000"></label><label>Købt<input name="koebsdato" type="date"></label>
+    <label>Værdi i dag (hvis du ved den)<input name="vaerdi" inputmode="numeric"></label><label>Boligareal m²<input name="boligareal" inputmode="numeric"></label>
+    <label>Restgæld i alt<input name="restgaeld" inputmode="numeric" placeholder="valgfri"></label><label>Leje pr. md<input name="leje" inputmode="numeric" placeholder="hvis den udlejes"></label></div>
+    <p class="muted es-small">Resten (udgifter, lån, lejere) kan Jarvis finde bagefter fra mail, bank eller PDF.</p>
+    <div class="row" style="gap:6px"><button class="btn sm">Opret</button><button class="btn ghost sm" type="button" id="esNewCancel">Annullér</button></div></form>`;
+}
+
 function overviewHTML() {
   const P = portfolio(list());
   const rows = P.rows;
   const byId = (id) => list().find((x) => x.id === id);
   const head = `<div class="es-head"><div><h2>Mine ejendomme</h2>${rows.length ? `<small class="muted">${rows.length} ${rows.length === 1 ? "ejendom" : "ejendomme"} · oplysninger ${P.komplet} % udfyldt</small>` : ""}</div><button class="btn sm" id="esNew" type="button">＋ Tilføj</button></div>`;
-  if (!rows.length) return `${head}<div class="card es-empty"><h3>Hold styr på alle dine ejendomme</h3><p>Værdi, lån, alle driftsudgifter, leje, vedligehold og frister – samlet ét sted, med advarsler når noget mangler.</p>
+  if (!rows.length) return `${head}${adding ? addFormHTML() : ""}<div class="card es-empty"><h3>Hold styr på alle dine ejendomme</h3><p>Værdi, lån, alle driftsudgifter, leje, vedligehold og frister – samlet ét sted, med advarsler når noget mangler.</p>
       <p class="muted">Tryk <b>Tilføj</b> – eller skriv i chatten fx: <i>"Tilføj min ejendom Vestergade 12, 8800 Viborg, købt 2019 for 1,8 mio, udlejes for 8.500 kr/md"</i>.</p></div>${soldHTML()}`;
   const tot = P.vaerdi || 1;
-  return `${head}
-    <div class="card es-hero"><div class="es-hero-top"><div><small>Friværdi</small><b class="es-big">${kk(P.friv)}</b><small>af samlet værdi ${kk(P.vaerdi)}</small></div>
+  return `${head}${adding ? addFormHTML() : ""}<div class="es-grid">
+    <div class="card es-hero es-a-hero"><div class="es-hero-top"><div><small>Friværdi</small><b class="es-big">${kk(P.friv)}</b><small>af samlet værdi ${kk(P.vaerdi)}</small></div>
       ${P.stigning ? `<div class="es-hero-side"><small>Værdistigning siden køb</small><b class="${P.stigning < 0 ? "neg" : "pos"}">${P.stigning > 0 ? "+" : ""}${kk(P.stigning)}</b></div>` : ""}</div>
       ${equityBar(P.vaerdi, P.gaeld)}
       <div class="es-kpis">${P.rente_snit != null ? `<span><small>Gns. rente inkl. bidrag</small><b>${pct(P.rente_snit)}</b></span>` : ""}
@@ -104,17 +146,18 @@ function overviewHTML() {
         ${P.restance ? `<span><small>Ubetalt leje</small><b class="neg">${kr(P.restance)}</b></span>` : ""}</div>
       ${rows.length > 1 ? `<div class="es-alloc">${rows.map((r) => `<i style="flex:${Math.max(r.vaerdi, tot * 0.02)};background:${TYPE_CLR[byId(r.id).type]}" title="${esc(r.navn)}"></i>`).join("")}</div>
         <div class="es-legend">${rows.map((r) => `<span><i class="dot" style="background:${TYPE_CLR[byId(r.id).type]}"></i>${esc(r.navn)}<b>${Math.round(r.vaerdi / tot * 100)} %</b></span>`).join("")}</div>` : ""}</div>
-    ${warnHTML(P.warn, { withName: true })}
-    <div class="es-sec"><h3>Ejendomme</h3></div>
-    <div class="es-cards">${rows.map((r) => cardHTML(r, byId(r.id))).join("")}</div>
-    ${P.udlejning.antal || P.egne.antal ? `<div class="es-two">
+    <div class="es-a-warn">${warnHTML(P.warn, { withName: true })}</div>
+    ${mulHTML(P.muligheder, { withName: true })}
+    <div class="es-a-cards"><div class="es-sec"><h3>Ejendomme</h3></div><div class="es-cards">${rows.map((r) => cardHTML(r, byId(r.id))).join("")}</div></div>
+    ${P.udlejning.antal || P.egne.antal ? `<div class="es-two es-a-split">
       ${P.udlejning.antal ? `<div class="card es-split"><h3>Udlejning <small class="muted">${P.udlejning.antal}</small></h3>
         <div class="es-kv"><span>Leje pr. md</span><b>${kr(P.udlejning.lejeAar / 12)}</b><span>Cashflow pr. md</span><b class="${P.udlejning.cashflowMd < 0 ? "neg" : "pos"}">${signed(P.udlejning.cashflowMd)}</b>
         ${P.udlejning.brutto_pct != null ? `<span>Bruttoafkast</span><b>${pct(P.udlejning.brutto_pct)}</b>` : ""}</div></div>` : ""}
       ${P.egne.antal ? `<div class="card es-split"><h3>Egne boliger <small class="muted">${P.egne.antal}</small></h3>
         <div class="es-kv"><span>Koster pr. md</span><b>${kr(P.egne.udgiftMd)}</b><span>heraf afdrag (opsparing)</span><b>${kr(P.egne.afdragMd)}</b><span>Reel udgift pr. md</span><b>${kr(P.egne.udgiftMd - P.egne.afdragMd)}</b></div></div>` : ""}</div>` : ""}
-    ${monthHTML(P.maaned, { titel: "Hele porteføljen pr. måned", egen: P.egne.antal && P.udlejning.antal ? "mix" : P.egne.antal ? true : false })}
-    ${dueHTML(P.frister, true)}${soldHTML()}`;
+    <div class="es-a-month">${monthHTML(P.maaned, { titel: "Hele porteføljen pr. måned", egen: P.egne.antal && P.udlejning.antal ? "mix" : P.egne.antal ? true : false })}</div>
+    ${chartHTML(P.historik, "Porteføljens værdi", P.stigning)}
+    <div class="es-a-due">${dueHTML(P.frister, true)}</div></div>${soldHTML()}`;
 }
 const soldHTML = () => list().some((e) => e.status === "solgt") ? `<details class="card"><summary>Solgte ejendomme</summary>${list().filter((e) => e.status === "solgt").map((e) => `<button type="button" class="btn ghost sm" data-es-open="${e.id}">${esc(e.navn)}</button>`).join(" ")}</details>` : "";
 
@@ -199,12 +242,13 @@ function detailHTML(e) {
   const K = r.komplet;
   const body = {
     overblik: `<div class="card es-hero"><div class="es-hero-top"><div><small>Friværdi</small><b class="es-big">${kk(r.friv)}</b><small>af værdi ${kk(r.vaerdi)}${e.vaerdi_dato ? ` (${dkDate(e.vaerdi_dato)})` : e.vaerdi ? "" : " – købspris"}</small></div>
-          <div class="es-hero-side">${r.egen ? `<small>Koster pr. md</small><b>${kr(r.udgiftMd)}</b>` : r.lejeAar ? `<small>Cashflow pr. md</small><b class="${r.cashflowMd < 0 ? "neg" : "pos"}">${signed(r.cashflowMd)}</b>` : `<small>Udgifter pr. md</small><b>${kr(r.udgiftMd)}</b>`}</div></div>
+          <div class="es-hero-side">${r.egen ? `<small>Koster pr. md</small><b>${kr(r.udgiftMd)}</b>` : r.lejeAar ? `<small>Cashflow pr. md</small><b class="${r.cashflowMd < 0 ? "neg" : "pos"}">${signed(r.cashflowMd)}</b>` : `<small>Udgifter pr. md</small><b>${kr(r.udgiftMd)}</b>`}${K.pct < 60 ? `<small class="es-prelim">foreløbigt tal</small>` : ""}</div></div>
         ${equityBar(r.vaerdi, r.gaeld)}
         <div class="es-kpis">${r.rente_snit != null ? `<span><small>Rente inkl. bidrag</small><b>${pct(r.rente_snit)}</b></span>` : ""}${r.stigning ? `<span><small>Siden køb</small><b class="${r.stigning < 0 ? "neg" : "pos"}">${r.stigning > 0 ? "+" : ""}${kk(r.stigning)}</b></span>` : ""}
-          ${r.brutto_pct != null ? `<span><small>Bruttoafkast</small><b>${pct(r.brutto_pct)}</b></span>` : ""}${r.afkast_pct != null && r.lejeAar ? `<span><small>Afkast af friværdi</small><b>${pct(r.afkast_pct)}</b></span>` : ""}
+          ${r.brutto_pct != null ? `<span><small>Bruttoafkast</small><b>${pct(r.brutto_pct)}</b></span>` : ""}${r.afkast_pct != null && r.lejeAar && K.pct >= 60 ? `<span><small>Afkast af friværdi</small><b>${pct(r.afkast_pct)}</b></span>` : ""}
           ${r.kr_m2_aar ? `<span><small>Drift pr. m² pr. år</small><b>${kr(r.kr_m2_aar)}</b></span>` : ""}</div></div>
       ${warnHTML(r.warn, { max: 4 })}
+      ${mulHTML(insights(e, today))}
       ${monthHTML(r.maaned, { egen: r.egen })}
       ${K.pct < 100 ? `<div class="card es-qcard"><div class="es-qhead"><h3>Oplysninger</h3><b>${K.pct} %</b></div><span class="es-qbar"><i style="width:${K.pct}%"></i></span>
         <p class="muted es-small">Jo mere der er udfyldt, jo mere rigtige er tallene. Mangler:</p><div class="es-qmiss">${K.mangler.map((m) => `<button type="button" class="chip" data-es-goto="${m.tab}">${esc(m.tekst)} →</button>`).join("")}</div></div>` : ""}
@@ -305,11 +349,24 @@ export function renderEstates(host) {
       tab = g; if (g === "udgifter") openDet.add("find"); draw(); scrollTo({ top: 0 });
     }));
     const nb = $("#esNew", host);
-    if (nb) nb.onclick = () => {
-      const navn = prompt("Navn eller adresse på ejendommen"); if (!navn) return;
-      const ne = normalizeEstate({ navn, adresse: /\d{4}/.test(navn) ? navn : "" });
-      state.estates = [...list(), ne]; persist(); openId = ne.id; tab = "overblik"; draw();
-    };
+    if (nb) nb.onclick = () => { adding = !adding; draw(); if (adding) $("#esNewForm [name=navn]", host)?.focus(); };
+    const nf = $("#esNewForm", host);
+    if (nf) {
+      $("#esNewCancel", host).onclick = () => { adding = false; draw(); };
+      nf.onsubmit = (ev) => {
+        ev.preventDefault();
+        const d = Object.fromEntries(new FormData(nf).entries());
+        const navn = d.navn.trim(); if (!navn) return;
+        let ne = normalizeEstate({ navn: navn.split(",")[0], adresse: /\d{4}/.test(navn) ? navn : "", type: d.type, status: d.status, koebspris: d.koebspris, koebsdato: d.koebsdato, boligareal: d.boligareal });
+        try {
+          if (num(d.vaerdi)) ne = setValue(ne, d.vaerdi, "dig");
+          if (num(d.restgaeld)) ne = addItem(ne, "laan", { navn: "Lån", restgaeld: d.restgaeld });
+          if (num(d.leje)) ne = addItem(ne, "indtaegt", { navn: "Husleje", beloeb: d.leje, frekvens: "md" });
+        } catch (err) { return toast(err.message); }
+        state.estates = [...list(), ne]; persist(); adding = false; openId = ne.id; tab = "overblik"; draw(); scrollTo({ top: 0 });
+        toast(`${ne.navn} oprettet – udfyld det, der mangler`);
+      };
+    }
     if (!e) return;
     $("#esBack", host).onclick = () => { openId = null; openDet.clear(); draw(); };
     $$("[data-es-tab]", host).forEach((b) => (b.onclick = () => { tab = b.dataset.esTab; draw(); }));
@@ -438,6 +495,11 @@ export function renderEstates(host) {
     if (cv) cv.onclick = () => { const url = URL.createObjectURL(new Blob([reportCsv(yearReport(e, repYear), e.navn)], { type: "text/csv" })); const a = document.createElement("a"); a.href = url; a.download = `${e.navn.replace(/[^\wæøåÆØÅ -]/g, "")} ${repYear}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000); };
     const ra = $("#esRepAsk", host);
     if (ra) ra.onclick = () => dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Gennemgå årsregnskabet ${repYear} for min ejendom ${e.navn} (estate_overview): hvad ser forkert eller dyrt ud, hvad mangler, og hvilke fradrag/regler skal jeg være opmærksom på som udlejer i Danmark?` }));
+    $$("[data-es-ask]", host).forEach((b) => (b.onclick = () => {
+      const k = b.dataset.esAsk;
+      if (k === "udlej") return dispatchEvent(new CustomEvent("jarvis:ask", { detail: ASK.udlej(e) }));
+      tab = "laan"; draw(); $("[data-lfind=renter]", host)?.click();
+    }));
     $$("[data-es-do]", host).forEach((b) => (b.onclick = () => {
       const k = b.dataset.esDo;
       if (k === "mappe") {
