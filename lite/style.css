@@ -5651,3 +5651,10 @@ main:has(.bx) { max-width: 1320px; }
 .dash-foot .btn { min-height: 44px; padding: 0 18px; }
 .dash-foot + .dash-hint { margin-top: 10px; }
 .dash-ver { opacity: .7; font-variant-numeric: tabular-nums; }
+
+/* YouTube-studie */
+.yt-ep { margin-top: 12px; }
+.yt-video { display: block; width: 100%; max-width: 100%; max-height: 60vh; margin-top: 10px; border-radius: 12px; background: #000; }
+.yt-scenes { padding-left: 20px; margin: 6px 0; }
+.yt-scenes li { margin: 4px 0; overflow-wrap: anywhere; }
+.yt-chan label, .yt-new label { display: block; margin-top: 8px; }
