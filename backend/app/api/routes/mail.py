@@ -11,6 +11,8 @@ from app.core.config import get_settings
 from app.core.security import SecretVault
 from app.db.models import MailAccount
 from app.db.session import get_db
+from app.db.models import User
+from app.services import hub as H
 from app.services import mail as M
 from app.services.audit import audit
 
@@ -93,15 +95,37 @@ async def _cfg(db) -> dict:
 
 
 @router.get("/inbox")
-async def get_inbox(unread: bool = False, q: str = "", limit: int = 20, db: AsyncSession = Depends(get_db)):
-    try:
-        return await M.inbox(await _cfg(db), limit, unread, q)
-    except M.MailError as e:
-        raise HTTPException(502, str(e)) from None
+async def get_inbox(unread: bool = False, q: str = "", limit: int = 20, db: AsyncSession = Depends(get_db),
+                    user: User = Depends(current_user)):
+    """Hovedkontoen (IMAP), hvis der er en – ellers alle forbundne mailkonti (Gmail via Google, ekstra IMAP, Outlook).
+    Fra forbindelserne er uid "kilde|id", så /message og svar ved, hvor mailen kom fra."""
+    cfg = await M.account_cfg(db)
+    if cfg:
+        try:
+            return await M.inbox(cfg, limit, unread, q)
+        except M.MailError as e:
+            raise HTTPException(502, str(e)) from None
+    res = await H.inbox(db, user.id, limit=max(1, min(limit, 50)), unread=unread, q=q)
+    if not res["accounts"]:
+        raise HTTPException(404, "Ingen mailkonto forbundet")
+    if not res["messages"] and all(a.get("error") for a in res["accounts"]):
+        raise HTTPException(502, "; ".join(f"{a['account']}: {a['error']}" for a in res["accounts"])[:300])
+    return [{**m, "uid": f"{m['source']}|{m['uid']}"} for m in res["messages"]]
 
 
-@router.get("/message/{uid}")
-async def get_message(uid: str, db: AsyncSession = Depends(get_db)):
+@router.get("/message/{uid:path}")
+async def get_message(uid: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    if "|" in uid:
+        src, raw = uid.split("|", 1)
+        try:
+            m = await H.read(db, user.id, src, raw)
+        except (ValueError, LookupError) as e:
+            raise HTTPException(404, str(e)) from None
+        except Exception as e:  # noqa: BLE001 – tjenesten svarede ikke
+            raise HTTPException(502, str(getattr(e, "detail", "") or e)[:200]) from None
+        text = m.get("text") or m.get("message") or ""
+        return {"to": [], "cc": [], "references": "", "message_id": "", "attachments": [], **m,
+                "uid": uid, "text": text, "message": m.get("message") or text}
     try:
         return await M.read(await _cfg(db), uid)
     except M.MailError as e:
@@ -118,11 +142,25 @@ class SendIn(BaseModel):
 
 
 @router.post("/send")
-async def send(body: SendIn, db: AsyncSession = Depends(get_db)):
-    """Sender KUN når confirm=true (brugeren har trykket Send og bekræftet). Agenter går via godkendelser."""
+async def send(body: SendIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Sender KUN når confirm=true (brugeren har trykket Send og bekræftet). Agenter går via godkendelser.
+    Uden hovedkonto: via en forbundet IMAP-konto – eller som kladde i Gmail (Googles Gmail-forbindelse kan ikke sende)."""
     if not body.confirm:
         raise HTTPException(400, "Afsendelse skal bekræftes")
-    cfg = await _cfg(db)
+    cfg = await M.account_cfg(db)
+    if not cfg or "|" in body.reply_to_uid:
+        src, raw = body.reply_to_uid.split("|", 1) if "|" in body.reply_to_uid else ("", "")
+        try:
+            r = await H.draft_or_send(db, user.id, to=body.to, subject=body.subject, text=body.text, reply_source=src, reply_uid=raw,
+                                      attachments=body.attachments)
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from None
+        except (ValueError, M.MailError) as e:
+            raise HTTPException(400, str(e)) from None
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, str(getattr(e, "detail", "") or e)[:200]) from None
+        await audit(db, "user", "mail.draft" if r["draft"] else "mail.send", ", ".join(body.to)[:200], details={"subject": r["subject"][:200]})
+        return r
     in_reply_to = refs = ""
     subject = body.subject
     try:
@@ -136,5 +174,5 @@ async def send(body: SendIn, db: AsyncSession = Depends(get_db)):
     except M.MailError as e:
         raise HTTPException(400, str(e)) from None
     await audit(db, "user", "mail.send", ", ".join(body.to)[:200],
-                details={"subject": subject[:200], "attachments": [str(a.get("filename", ""))[:100] for a in body.attachments]})
-    return {"ok": True, "subject": subject}
+                details={"subject": subject, "attachments": [str(a.get("filename", ""))[:100] for a in body.attachments]})
+    return {"ok": True, "subject": subject, "draft": False, "url": ""}

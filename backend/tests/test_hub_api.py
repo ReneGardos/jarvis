@@ -70,3 +70,45 @@ def test_hub_inbox_agenda_and_extra_imap(users, monkeypatch):  # noqa: F811
             assert [m["subject"] for m in r["messages"]] == ["Tilbud"]
             assert next(x for x in r["accounts"] if x["kind"] == "imap")["error"]
     run(scenario())
+
+
+def test_mail_api_uses_gmail_connection_when_no_main_account(users, monkeypatch):  # noqa: F811
+    """Kun Google forbundet (ingen hovedkonto): /api/mail/inbox, /message og /send virker – svar bliver en kladde i Gmail."""
+    _, a, b = users
+    calls = []
+
+    async def fake_mcp(url, token, method, params=None):
+        name, args = (params or {}).get("name"), (params or {}).get("arguments") or {}
+        calls.append((name, args))
+        if name == "search_threads":
+            return {"structuredContent": {"threads": [{"id": "t9", "subject": "Faktura 12", "snippet": "Betal senest", "messages": [
+                {"id": "m9", "sender": "Ørsted <x@orsted.dk>", "date": "2026-12-12T08:00:00Z", "labelIds": ["UNREAD"]}]}]}}
+        if name == "get_thread":
+            assert args["id"] == "t9"
+            return {"structuredContent": {"subject": "Faktura 12", "messages": [{"id": "m9", "sender": "Ørsted <x@orsted.dk>", "plaintextBody": "Betal 499 kr."}]}}
+        if name == "create_draft":
+            return {"structuredContent": {"id": "d1", "viewUrl": "https://mail.google.com/mail/#drafts/d1"}}
+        raise ValueError("ukendt")
+    monkeypatch.setattr(C, "mcp", fake_mcp)
+
+    async def scenario():
+        async with client() as c:
+            assert (await c.get("/api/mail/inbox", headers=a)).status_code == 404            # intet forbundet endnu
+            from app.db.session import SessionLocal
+            from app.db.tenant import system_session
+            uid = (await c.get("/api/auth/me", headers=a)).json()["id"]
+            async with system_session(SessionLocal) as db:
+                await C.upsert(db, uid, {"id": "gmail-1", "kind": "gmail", "name": "Gmail – rene@gmail.com", "account": "rene@gmail.com",
+                                         "url": C.CATALOG["gmail"]["url"], "auth": {"type": "oauth", "access_token": "AT", "expires_at": 9e12},
+                                         "tools": [], "status": "ok"})
+            lst = (await c.get("/api/mail/inbox?limit=10", headers=a)).json()
+            assert lst[0]["uid"] == "gmail-1|t9" and lst[0]["subject"] == "Faktura 12" and lst[0]["unread"] and lst[0]["from"] == "x@orsted.dk"
+            m = (await c.get("/api/mail/message/gmail-1|t9", headers=a)).json()
+            assert m["text"] == "Betal 499 kr." and m["uid"] == "gmail-1|t9" and m["to"] == [] and m["attachments"] == []
+            r = await c.post("/api/mail/send", json={"to": ["x@orsted.dk"], "text": "Tak, betalt.", "reply_to_uid": "gmail-1|t9", "confirm": True}, headers=a)
+            assert r.status_code == 200 and r.json()["draft"] is True and r.json()["url"].endswith("/d1"), r.text
+            d = next(args for n, args in calls if n == "create_draft")
+            assert d["replyToMessageId"] == "m9" and d["subject"] == "Sv: Faktura 12" and d["to"] == ["x@orsted.dk"]
+            # anden bruger ser ikke Renés Gmail
+            assert (await c.get("/api/mail/inbox", headers=b)).status_code in (403, 404)
+    run(scenario())

@@ -324,10 +324,51 @@ async def read(db, user_id: int, source: str, uid: str) -> dict:
             body = json.dumps(data, ensure_ascii=False)[:4000]
         sender = (last.get("sender") or last.get("from") or "") if isinstance(last, dict) else ""
         name, addr = parseaddr(sender if isinstance(sender, str) else "")
+        mid = str(last.get("id") or last.get("messageId") or "") if isinstance(last, dict) else ""
         return {"uid": uid, "source": source, "account": conn.get("account", ""), "kind": "gmail", "subject": data.get("subject") or "",
+                "gmail_message_id": mid,
                 "from_name": name, "from": addr, "date": _iso(last.get("date")) if isinstance(last, dict) else None,
                 "message": body[:20000], "text": body[:20000], "url": data.get("viewUrl") or ""}
     raise ValueError("Denne konto kan ikke læses som mail")
+
+
+async def draft_or_send(db, user_id: int, *, to: list[str], subject: str, text: str, reply_source: str = "", reply_uid: str = "",
+                        attachments: list[dict] | None = None) -> dict:
+    """Svar/ny mail uden hovedkonto: IMAP-forbindelse → sendes; Gmail via Googles egen forbindelse → kladde i Gmail
+    (Googles Gmail-forbindelse kan ikke sende – brugeren trykker send i Gmail). Returnerer {ok, draft, url, subject}."""
+    from app.services import mail as M
+    conns = [c for c in await _conns(user_id) if c.get("status") in (None, "ok")]
+    conn = next((c for c in conns if c["id"] == reply_source), None) if reply_source else None
+    if conn is None:
+        conn = next((c for c in conns if c.get("kind") == "imap"), None) or next(
+            (c for c in conns if c.get("kind") == "gmail" and c.get("via") != "composio"), None)
+    if conn is None:
+        raise LookupError("Ingen mailkonto forbundet")
+    if conn.get("kind") == "imap":
+        cfg = imap_cfg(conn)
+        in_reply_to = refs = ""
+        if reply_uid and conn["id"] == reply_source:
+            orig = await M.read(cfg, reply_uid)
+            in_reply_to, refs = orig["message_id"], orig["references"]
+            subject = subject or M.reply_subject(orig["subject"])
+        msg = M.build_message(sender=cfg["email"], display_name=cfg.get("display_name", ""), to=to, subject=subject, text=text,
+                              in_reply_to=in_reply_to, references=refs, attachments=attachments or [])
+        await M.send(cfg, msg)
+        return {"ok": True, "draft": False, "subject": subject, "url": ""}
+    if conn.get("kind") != "gmail":
+        raise ValueError("Denne konto kan ikke sende mail")
+    args: dict = {"to": to, "subject": subject, "body": text}
+    if reply_uid and conn["id"] == reply_source:
+        orig = await read(db, user_id, reply_source, reply_uid)
+        if orig.get("gmail_message_id"):
+            args["replyToMessageId"] = orig["gmail_message_id"]
+        args["subject"] = subject or M.reply_subject(orig.get("subject") or "")
+    files = [{"filename": str(a.get("filename") or "bilag")[:100], "mimeType": str(a.get("mime") or "application/pdf"),
+              "content": str(a.get("content_b64") or "")} for a in (attachments or [])[:5] if a.get("content_b64")]
+    if files:
+        args["attachments"] = files
+    data = await _mcp_call(user_id, conn, "create_draft", args)
+    return {"ok": True, "draft": True, "subject": args["subject"], "url": str(data.get("viewUrl") or "")}
 
 
 async def agenda(db, user_id: int, *, start: datetime | None = None, days: int = 2) -> dict:

@@ -74,7 +74,8 @@ export async function sendEntry(entry, deps = {}) {
   const E = env(deps), s = jobSettings();
   if (!entry.email) throw new Error("Der er ingen mailadresse til denne ansøgning");
   const r = { ...entry, tekst: entry.tekst };
-  await E.mail.send({ to: [entry.email], subject: entry.emne || A.subjectOf(s, r, entry.type), text: A.mailBody(s, r), attachments: attachments(s, r) });
+  const sent = await E.mail.send({ to: [entry.email], subject: entry.emne || A.subjectOf(s, r, entry.type), text: A.mailBody(s, r), attachments: attachments(s, r) });
+  if (sent?.draft) return addLog({ ...entry, status: "kraever", grund: "Ligger som kladde i Gmail – tryk Send dér", kladde: sent.url || "", at: Date.now() });
   return addLog({ ...entry, status: "sendt", grund: "", dato: A.today(), at: Date.now() });
 }
 

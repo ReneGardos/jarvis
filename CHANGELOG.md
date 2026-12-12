@@ -1,5 +1,11 @@
 # Changelog
 
+## Mail via Google-forbindelsen (app v234) – 12. december 2026
+
+- Composio er fjernet (nøglen slettet efter Renés ja).
+- **Mail virker nu overalt med din Google-forbindelse**, også uden en separat mailkonto: chatten ("hvad er der i min indbakke?"), forsiden, Mail-siden, leads, ansøgninger og boligsøgningen læser fra Gmail (og ekstra IMAP/Outlook-konti).
+- Svar og nye mails via Gmail lægges som **kladde i Gmail** (Googles Gmail-forbindelse kan ikke sende) – Jarvis siger det og giver linket, så du trykker Send i Gmail. Fakturaer markeres først som sendt, når du siger til. Har du en ekstra IMAP-konto, sendes der direkte fra den.
+
 ## Død Composio-nøgle opdages (app v233) – 12. december 2026
 
 - Afviser Composio nøglen, tilbyder Jarvis ikke længere tjenesterne via Composio (Notion, Slack, Dropbox …), som ellers ville fejle ved tryk. Ejeren får en tydelig besked under Forbindelser. Google, Microsoft og GitHub med egne apps virker uændret. Tjekket huskes i 10 minutter, og et kort netværksudfald skjuler ikke noget.

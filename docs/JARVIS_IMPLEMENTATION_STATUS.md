@@ -221,7 +221,7 @@ agent-oversigten, redesign, og alt der kræver konti eller enheder.
 - **Groq strammer gratis-planen 14. december 2026** (10 kald/min., 100 kald/døgn pr. model ifølge to kilder).
 - **Ændret standard på serveren:** betalte modeller (Anthropic, OpenAI) bruges ikke længere, selv om der ligger en nøgle, medmindre
   `AI_ALLOW_PAID_PROVIDERS=true` og `AI_MONTHLY_BUDGET_DKK` er over 0. I produktion ligger der kun en Groq-nøgle, så intet ændrer sig dér.
-- Service worker er v233. Andre grene, der flettes først, skal have et højere nummer.
+- Service worker er v234. Andre grene, der flettes først, skal have et højere nummer.
 
 ## Automatiske handlinger hænger ikke (12/12, v229)
 
@@ -268,3 +268,10 @@ arbejdsgrene (også `feat/indstillinger`); produktions-builds fra `main` lykkes.
 - `composio.key_ok(key)`: ét `GET /auth_configs` (samme kald som login-flowet), husket 10 min i `_key_cache`; 401/403 → falsk, netværksfejl → sand. `_ready()` i `routes/connect.py` bruger det; kataloget får `composio_bad`.
 - Tests: conftest-fixture erstatter `key_ok` (nøgler der starter med "bad" er afvist), `test_composio.py` tester den rigtige funktion via `CP._real_key_ok`; `accounts_ui.py` scenarie "composio-afvist".
 - Live 12/12: Renés `composio_api_key` giver 401 hos Composio.
+
+## Mail via forbindelserne (12/12, v234)
+
+- `/api/mail/inbox`, `/message/{uid:path}` og `/send`: uden hovedkonto (`mail_accounts`) bruges `hub.inbox/read` på brugerens forbindelser; uid er `kilde|id`. `/send` uden hovedkonto → `hub.draft_or_send`: IMAP-forbindelse sender, Gmail-MCP laver `create_draft` (med `replyToMessageId` fra `get_thread`) og svarer `{draft: true, url}`.
+- App: `mail_send`, faktura-mail, leads og ansøgninger skelner kladde/sendt (`sent?.draft`).
+- Test: `test_hub_api.py::test_mail_api_uses_gmail_connection_when_no_main_account`, `leads.test.js`.
+- `composio_api_key` slettet i Neon 12/12 efter Renés besked "Composio fjern".
