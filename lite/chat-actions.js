@@ -394,7 +394,7 @@ export async function runControl(a, deps) {
     }
     case "agent_create": {
       const r = await api.customAgents.create({ name: String(a.name || "Min agent").slice(0, 60), base_agent: a.base_agent || "personal",
-        instructions: String(a.instructions || "").slice(0, 6000), mode: ["cheap", "balanced", "best"].includes(a.mode) ? a.mode : "" });
+        instructions: String(a.instructions || "").slice(0, 6000), mode: ["cheap", "balanced", "best", "private"].includes(a.mode) ? a.mode : "" });
       return { ok: true, text: `Agenten “${r.name}” er oprettet` };
     }
     case "job_start": {
