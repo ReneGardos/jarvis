@@ -6001,3 +6001,18 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 /* Kortene på forsiden: sløring bag den flydende værktøjslinje er dyr på telefon */
 @media (hover: none) { .dash-dock { backdrop-filter: none; background: rgba(5, 15, 25, .97); } }
 .es-wrap .es-autogo { width: 100%; min-height: 44px; margin: 4px 0 2px; }
+
+/* Mine ejendomme 6: baggrundstjek, frister → Opgaver, skat */
+.es-bg { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 10px; }
+.es-bg.has { border-color: color-mix(in srgb, var(--accent-ink) 45%, var(--line)); }
+.es-bg-t { flex: 1 1 220px; display: grid; gap: 2px; } .es-bg-t small { color: var(--muted); font-size: 12.5px; }
+.es-bg-b { display: flex; gap: 6px; flex-wrap: wrap; }
+.es-bg .linkbtn { padding: 0; }
+.es-flag.fund { background: color-mix(in srgb, var(--accent-ink) 18%, transparent); color: var(--accent-ink); }
+.es-due h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.es-due-all { padding: 0; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.es-task-b { display: block; margin-left: auto; margin-top: 2px; font: inherit; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--accent-ink); cursor: pointer; white-space: nowrap; }
+.es-tasked { display: block; font-size: 11.5px; color: var(--ok); font-weight: 500; }
+.es-tax-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 4px; }
+.es-tax-opts label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.es-tax-opts input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; }
