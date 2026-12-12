@@ -108,7 +108,7 @@ async def run(p, name, viewport, role="super_admin"):
     await page.wait_for_selector("#connCard [data-row=mail] [data-conn=mail]")
     assert await page.locator("[data-appver]").count() == 1                 # versionen står under Avanceret
     await page.click("#connCard [data-row=mail] [data-conn=mail]")
-    await page.wait_for_function("location.hash.includes('mail') || !!document.querySelector('#mBody')", timeout=15000)
+    await page.wait_for_function("location.hash.includes('mail') || !!document.querySelector('#mx')", timeout=15000)
     assert not errors, errors
     await browser.close()
     print(f"{name}: OK")
