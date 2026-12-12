@@ -95,7 +95,8 @@ function monoZ(p, x, y, base, tanP, oh) {
  * Byg taget som flader. addV(x,y,z) → id, quad(a,b,c,d,gruppe) (c===d giver en trekant). lines: valgfri liste til tagsten/lægter.
  * Returnerer tagets areal (m²) og antal dele.
  */
-export function buildRoof(m, plan, addV, quad, lines = null) {
+export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
+  const mk = (k, v) => marks && (marks[k] ||= []).push(v);
   const t2 = ((m.walls || []).find((w) => w.type === "ext")?.thickness || 300) / 2;
   const base = m.wallHeight || 2600, pitch = ((m.roof?.pitch ?? 30) * Math.PI) / 180, tanP = Math.tan(pitch), OH = m.roof?.overhang ?? 400;
   let area = 0;
@@ -106,7 +107,8 @@ export function buildRoof(m, plan, addV, quad, lines = null) {
     for (let k = 1; k < n; k++) { const t = k / n, a = eA.map((v, i) => v + (rA[i] - v) * t), b = eB.map((v, i) => v + (rB[i] - v) * t); L(a, b); }
   };
   for (const p of plan.parts) {
-    const oh = (s) => (p.joins[s] ? 0 : OH);
+    // ingen udhæng kun når (næsten) hele siden støder op til en anden del – ellers får den frie del af facaden sit udhæng
+    const oh = (s) => (p.joins[s] && p.joins[s].len >= 0.9 * (s[0] === "x" ? p.d : p.w) ? 0 : OH);
     const ex = { x0: p.x0 - oh("x0"), x1: p.x1 + oh("x1"), y0: p.y0 - oh("y0"), y1: p.y1 + oh("y1") };
     if (p.kind === "flat") {
       face([[ex.x0, ex.y0, base], [ex.x1, ex.y0, base], [ex.x1, ex.y1, base], [ex.x0, ex.y1, base]]);
@@ -114,6 +116,8 @@ export function buildRoof(m, plan, addV, quad, lines = null) {
     }
     if (p.kind === "mono") {
       const z = (x, y) => monoZ(p, x, y, base, tanP, OH), c = [[ex.x0, ex.y0], [ex.x1, ex.y0], [ex.x1, ex.y1], [ex.x0, ex.y1]].map(([x, y]) => [x, y, z(x, y)]);
+      { const low0 = p.lowSide || (p.axis === "x" ? "y0" : "x0"), z0 = base, o = { x0: [-1, 0], x1: [1, 0], y0: [0, -1], y1: [0, 1] }[low0];
+        const e = low0[0] === "x" ? [[ex[low0], ex.y0, z0], [ex[low0], ex.y1, z0]] : [[ex.x0, ex[low0], z0], [ex.x1, ex[low0], z0]]; mk("eave", { a: e[0], b: e[1], out: o }); }
       face(c); area += ((ex.x1 - ex.x0) * (ex.y1 - ex.y0)) / 1e6 / Math.cos(Math.atan(p.lowSide ? MONO_TAN : tanP));
       // trekantede sidevægge under den skrå flade (på vægmidten)
       const low = p.lowSide || (p.axis === "x" ? "y0" : "x0");
@@ -148,12 +152,14 @@ export function buildRoof(m, plan, addV, quad, lines = null) {
       const zE = zAt(vE), a = xy(E["0"].eu, vE, zE), b = xy(E["1"].eu, vE, zE);
       face(sgn < 0 ? [a, b, rB, rA] : [b, a, rA, rB]); battens(a, b, rA, rB);
       if (lines) L(a, b); // tagfod
+      mk("eave", { a, b, out: X ? [0, sgn] : [sgn, 0] });
       area += (Math.abs(E["1"].eu - E["0"].eu + (E["1"].ru - E["0"].ru)) / 2 * Math.hypot(Math.abs(vE - c), ridge - zE)) / 1e6;
     }
     if (lines) L(rA, rB); // rygning
+    if (Math.hypot(rA[0] - rB[0], rA[1] - rB[1]) > 50) mk("ridge", { a: rA, b: rB });
     for (const [k, , dir] of ends) {
       const e = E[k];
-      if (e.hip) { const vA = xy(e.eu, v0, zAt(v0)), vB = xy(e.eu, v1, zAt(v1)), r = k === "0" ? rA : rB; face(dir < 0 ? [vB, vA, r] : [vA, vB, r]); area += (Math.abs(v1 - v0) * Math.hypot(Math.abs(e.ru - e.eu), ridge - zAt(v0))) / 2 / 1e6; if (lines) { L(vA, r); L(vB, r); } }
+      if (e.hip) { const vA = xy(e.eu, v0, zAt(v0)), vB = xy(e.eu, v1, zAt(v1)), r = k === "0" ? rA : rB; face(dir < 0 ? [vB, vA, r] : [vA, vB, r]); mk("eave", { a: vA, b: vB, out: X ? [dir, 0] : [0, dir] }); mk("ridge", { a: vA, b: r }); mk("ridge", { a: vB, b: r }); area += (Math.abs(v1 - v0) * Math.hypot(Math.abs(e.ru - e.eu), ridge - zAt(v0))) / 2 / 1e6; if (lines) { L(vA, r); L(vB, r); } }
       else if (e.gable) { // gavltrekant i facadens plan, lukket ned til murkronen
         const uw = e.wall + dir * t2, vw0 = (X ? p.y0 : p.x0) - t2, vw1 = (X ? p.y1 : p.x1) + t2, zw = zAt(vw0);
         face([xy(uw, vw0, base), xy(uw, vw1, base), xy(uw, vw1, zw), xy(uw, vw0, zw)], "wall");
@@ -166,3 +172,18 @@ export function buildRoof(m, plan, addV, quad, lines = null) {
 
 /** Gulvpladen i husets rigtige form (ét rektangel pr. del) – ikke et rektangel over hele huset. */
 export function slabRects(m) { const pl = roofPlan(m); return pl ? pl.parts.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })) : null; }
+
+/** Tagets højde i et punkt (mm) – højeste tagflade over punktet, eller null hvis intet tag dækker. Bruges af snit. */
+export function roofHeightAt(m, plan, x, y) {
+  const base = m.wallHeight || 2600, tanP = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), OH = m.roof?.overhang ?? 400;
+  let best = null;
+  for (const p of plan.parts) {
+    // delens tag rækker udhænget ud, og for en fløj også ind over naboen (indtil skotrenden)
+    const ext = { x0: p.x0 - OH, x1: p.x1 + OH, y0: p.y0 - OH, y1: p.y1 + OH }, half = (p.axis === "x" ? p.d : p.w) / 2;
+    for (const [sd, j] of Object.entries(p.joins)) if (j.to < p.i) { if (sd === "x0") ext.x0 = p.x0 - half; if (sd === "x1") ext.x1 = p.x1 + half; if (sd === "y0") ext.y0 = p.y0 - half; if (sd === "y1") ext.y1 = p.y1 + half; }
+    if (x < ext.x0 || x > ext.x1 || y < ext.y0 || y > ext.y1) continue;
+    const z = surfaceZ(p, x, y, base, tanP, OH);
+    if (z >= base - 1 && (best == null || z > best)) best = z;
+  }
+  return best;
+}
