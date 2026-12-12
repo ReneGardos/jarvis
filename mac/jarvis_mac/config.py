@@ -40,6 +40,9 @@ DEFAULTS = {
     "autopilot": True,               # 7.0: mus, rul, autopilot og e-Boks-login (kræver Tilgængelighed + Skærmoptagelse)
     "autonomy": "ask",               # "full" = Terminal-kommandoer køres uden dialog (farlige spørger altid). Sættes af --full
     "mitid_user": "",                # dit MitID-bruger-ID (ikke en kode) – så kan e-Boks-login udfylde det selv
+    "android": False,                # Android via ADB (./install.sh --android): kræver Trådløs fejlretning på telefonen
+    "android_devices": [],           # telefoner, der er godkendt på denne Mac (sættes af android_connect)
+    "android_notifications": False,  # må Jarvis læse notifikationernes titler fra telefonen?
     "network": True,
     "network_scan_minutes": 15,      # automatisk søgning efter nye/forsvundne enheder (0 = fra). Kan ændres fra appen
     "nmap": False,                   # valgfrit: nmap ping-søgning på dette /24-netværk (kræver at nmap er installeret)                 # find og styr enheder på hjemmenetværket (TV, radio, højttalere …) – se net.py
@@ -67,7 +70,10 @@ def save(cfg: dict) -> None:
 NET_ACTIONS = ["net_scan", "net_control", "net_play", "net_mirror"]
 # Det eneste, der virker uden macOS: netværksenheder, Home Assistant og beskeder. Så kan hjemmebasen også være en
 # Raspberry Pi, en Linux-boks eller en Windows-pc, der altid er tændt.
-PORTABLE = {"ha_states", "ha_service", "ha_overview", "ha_camera", "net_scan", "net_control", "net_play"}
+PORTABLE = {"ha_states", "ha_service", "ha_overview", "ha_camera", "net_scan", "net_control", "net_play",
+            # ADB virker også på Linux/Windows (platform-tools findes til alle)
+            "android_forget", "android_devices", "android_pair", "android_connect", "android_info", "android_screenshot", "android_launch",
+            "android_input", "android_pull", "android_push", "android_notifications"}
 
 
 def is_mac() -> bool:
@@ -99,6 +105,9 @@ def _capabilities(cfg: dict) -> list[str]:
         caps += [x for x in ("click", "scroll", "computer_task", "eboks_fetch") if x not in caps]
     if "ha_states" in caps:              # nye læse-handlinger til Home Assistant følger med for dem, der allerede har HA slået til
         caps += [x for x in ("ha_overview", "ha_camera") if x not in caps]
+    if cfg.get("android"):
+        from jarvis_mac.android import HANDLERS as _ANDROID
+        caps += [x for x in _ANDROID if x not in caps]
     if "eboks_list" not in caps:
         caps.append("eboks_list")      # læser kun din egen e-Boks-mappe; fejler ærligt hvis den ikke findes
     return caps

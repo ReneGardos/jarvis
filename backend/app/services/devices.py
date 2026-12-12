@@ -75,7 +75,21 @@ ACTIONS: dict[str, ActionSpec] = {
                               ("device", "command", "value"), ("device", "command")),
     "net_play": ActionSpec(1, "Afspil en adresse eller en radiokanal på en enhed", ("device", "url", "radio", "title"), ("device",)),
     "net_mirror": ActionSpec(3, "Del Mac'ens skærm til et TV (AirPlay)", ("device",), ("device",)),
+    # Universal Phone Bridge: Android-telefoner via ADB på Mac'en (mac/jarvis_mac/android.py, app/infra/engines/phone.py)
+    "android_devices": ActionSpec(0, "Find Android-telefoner (ADB)", ()),
+    "android_forget": ActionSpec(1, "Fjern en Android-telefon fra Mac'en", ("serial",), ("serial",)),
+    "android_pair": ActionSpec(3, "Par en Android-telefon (Trådløs fejlretning)", ("host_port", "code"), ("host_port", "code")),
+    "android_connect": ActionSpec(3, "Forbind en Android-telefon", ("host_port",), ("host_port",)),
+    "android_info": ActionSpec(0, "Telefonens model, Android-version og batteri", ("serial",), ("serial",)),
+    "android_screenshot": ActionSpec(2, "Skærmbillede fra telefonen", ("serial",), ("serial",)),
+    "android_launch": ActionSpec(1, "Åbn en app på telefonen", ("serial", "package"), ("serial", "package")),
+    "android_input": ActionSpec(3, "Tryk, stryg, skriv eller tast på telefonen", ("serial", "kind", "x", "y", "x1", "y1", "x2", "y2", "text", "key"),
+                                ("serial", "kind")),
+    "android_pull": ActionSpec(2, "Hent en fil fra telefonen", ("serial", "path"), ("serial", "path")),
+    "android_push": ActionSpec(2, "Send en fil til telefonen (Hentet/Jarvis)", ("serial", "name", "data"), ("serial", "data")),
+    "android_notifications": ActionSpec(2, "Se titler på telefonens notifikationer", ("serial", "limit"), ("serial",)),
 }
+ANDROID_PUSH_MAX_B64 = 1_400_000           # ~1 MB fil – holder sig under grænsen for handlingers størrelse
 
 NET_COMMANDS = ("status", "play", "pause", "stop", "next", "previous", "volume", "volume_up", "volume_down", "mute", "unmute",
                 "on", "off", "key", "set", "open", "close", "snapshot")
@@ -86,6 +100,8 @@ NEVER = re.compile(r"(?<![\w])(betal|betale|betaler|overfør\w*|overfor\w*|mobil
                    r"skift\w* (min |mit |din )?(adgangskode|kodeord)|slet (min|mine|hele) (konto|disk)|formatér|formater)(?![\w])", re.I)
 
 STATUSES = ("queued", "running", "done", "failed", "expired", "cancelled")
+# Telefoner (app/infra/engines/phone.py) ligger i samme enhedsregister, men er ikke computere: de henter aldrig handlinger.
+PHONE_PLATFORMS = ("ios", "android")
 
 
 def validate(action: str, args: dict) -> dict:
@@ -99,7 +115,10 @@ def validate(action: str, args: dict) -> dict:
     for k in spec.args:
         if k in args and args[k] is not None:
             v = args[k]
-            clean[k] = v if isinstance(v, (int, float, bool)) else str(v)[:4000]
+            limit = ANDROID_PUSH_MAX_B64 if (action, k) == ("android_push", "data") else 4000
+            if limit != 4000 and len(str(v)) > limit:
+                raise ValueError("Filen er for stor til at sende via Jarvis (højst ca. 1 MB)")
+            clean[k] = v if isinstance(v, (int, float, bool)) else str(v)[:limit]
     missing = [k for k in spec.required if not str(clean.get(k, "")).strip()]
     if missing:
         raise ValueError(f"Mangler: {', '.join(missing)}")
@@ -223,7 +242,7 @@ async def online_device(db):
     from sqlalchemy import select
 
     from app.db.models import Device
-    d = await db.scalar(select(Device).where(Device.status == "active").order_by(Device.last_seen_at.desc().nulls_last()).limit(1))
+    d = await db.scalar(select(Device).where(Device.status == "active", Device.platform.notin_(PHONE_PLATFORMS)).order_by(Device.last_seen_at.desc().nulls_last()).limit(1))
     return d
 
 

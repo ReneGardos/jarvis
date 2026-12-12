@@ -684,6 +684,11 @@ HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
 }
 
 
+from jarvis_mac import android as _android  # noqa: E402
+
+HANDLERS.update(_android.HANDLERS)
+
+
 def execute(action: str, args: dict, ctx: Ctx) -> tuple[bool, dict, str]:
     """(ok, resultat, fejl). Kontrollerer at handlingen er slået til på DENNE Mac."""
     from jarvis_mac.config import capabilities
@@ -693,7 +698,7 @@ def execute(action: str, args: dict, ctx: Ctx) -> tuple[bool, dict, str]:
         return False, {}, f"'{action}' er slået fra på denne Mac"
     try:
         return True, HANDLERS[action](args or {}, ctx), ""
-    except ActionError as e:
+    except (ActionError, _android.AdbError) as e:
         return False, {}, str(e)
     except subprocess.TimeoutExpired:
         return False, {}, "Tog for lang tid"

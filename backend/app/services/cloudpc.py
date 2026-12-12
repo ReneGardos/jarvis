@@ -237,6 +237,18 @@ async def _save(db, user_id: int, state: dict) -> None:
     await db.commit()
 
 
+ZERO_COST_TEXT = ("E2B-skycomputeren er slået fra, fordi Jarvis kører i 0 kr.-tilstand (ZERO_COST_MODE=true). "
+                  "Brug den lokale Computer-motor i stedet (Infrastruktur → Computer), som kører gratis på din Mac. "
+                  "Din E2B-nøgle er ikke slettet.")
+
+
+def _zero_cost_guard() -> None:
+    """E2B er en betalt tjeneste: valgfri og slået fra i 0 kr.-tilstand. Stop virker altid (så en kørende maskine kan slukkes)."""
+    from app.core.config import get_settings
+    if get_settings().zero_cost_mode:
+        raise SetupNeeded(ZERO_COST_TEXT)
+
+
 async def _api_key(db) -> str:
     from app.services.appbuilder import secret
     try:
@@ -377,6 +389,7 @@ async def arkiv(db, user_id: int, *, adresse: str = "", kommune: str = "", url: 
     else:
         res = await run(db, user_id, godkend=godkend)
     if res.get("status") == "faerdig":
+        _zero_cost_guard()
         key = await _api_key(db)
         st = await _load(db, user_id)
         box = await asyncio.to_thread(_connect, key, st["sandbox_id"])
@@ -389,7 +402,13 @@ async def status(db, user_id: int) -> dict:
     st = await _load(db, user_id)
     alive = bool(st.get("sandbox_id")) and time.time() - st.get("startet", 0) < LIFETIME - 60
     return {"koerer": alive, "opgave": st.get("opgave"), "venter": st.get("pending"), "live_url": st.get("live_url") if alive else None,
-            "view_url": st.get("view_url") if alive else None, "trin": st.get("history", [])[-15:], "noegle": await _has_key(db)}
+            "view_url": st.get("view_url") if alive else None, "trin": st.get("history", [])[-15:], "noegle": await _has_key(db),
+            "zero_cost": _zero_cost_on()}
+
+
+def _zero_cost_on() -> bool:
+    from app.core.config import get_settings
+    return get_settings().zero_cost_mode
 
 
 async def _has_key(db) -> bool:
@@ -415,6 +434,7 @@ async def stop(db, user_id: int) -> dict:
 
 async def run(db, user_id: int, *, opgave: str | None = None, godkend: bool | None = None, ny: bool = False) -> dict:
     """Start/fortsæt en opgave. Returnerer trin, skærmbillede, live-link og evt. et spørgsmål/godkendelse."""
+    _zero_cost_guard()
     key = await _api_key(db)
     st = await _load(db, user_id)
     t0 = time.time()

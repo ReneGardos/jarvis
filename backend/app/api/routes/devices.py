@@ -39,7 +39,8 @@ async def catalog():
 
 @router.get("/devices", dependencies=USER)
 async def list_devices(db: AsyncSession = Depends(get_db)):
-    rows = (await db.scalars(select(Device).where(Device.status != "revoked").order_by(Device.id))).all()
+    rows = (await db.scalars(select(Device).where(Device.status != "revoked", Device.platform.notin_(dv.PHONE_PLATFORMS))
+                             .order_by(Device.id))).all()
     now = datetime.now(timezone.utc)
     return [_dev(d) for d in rows if d.status == "active" or (d.pair_expires_at and d.pair_expires_at > now)]
 
@@ -49,7 +50,7 @@ async def start_pairing(db: AsyncSession = Depends(get_db)):
     """Laver en engangskode (10 min). Koden vises kun her; serveren gemmer den hashet."""
     now = datetime.now(timezone.utc)
     await db.execute(delete(Device).where(Device.status == "pairing", Device.pair_expires_at < now))
-    if len((await db.scalars(select(Device.id).where(Device.status == "active"))).all()) >= 10:
+    if len((await db.scalars(select(Device.id).where(Device.status == "active", Device.platform.notin_(dv.PHONE_PLATFORMS)))).all()) >= 10:
         raise HTTPException(429, "Højst 10 computere")
     code = dv.new_pair_code()
     d = Device(status="pairing", pair_code_hash=dv.sha(code), pair_expires_at=now + dv.PAIR_TTL, capabilities=[])

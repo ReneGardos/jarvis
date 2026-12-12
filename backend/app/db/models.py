@@ -587,3 +587,94 @@ class IntelEdge(Owned, Base):
     evidence: Mapped[list] = mapped_column(JSON, default=list)        # IntelDocument-id'er
     report_id: Mapped[int | None] = mapped_column(ForeignKey("intel_reports.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- Zero-cost infrastructure (docs/ZERO_COST_INFRASTRUCTURE_IMPLEMENTATION.md) ----------
+class InfraTask(Owned, Base, TimestampMixin):
+    """En opgave i den fælles infrastruktur-kørsel (computer, telefon, Google, sociale medier, medier, cloud).
+    Overlever genstart: tilstand, checkpoint og hvert forsøg (history = TaskExecution) gemmes her.
+    Tilstande: app/infra/runtime.py. Samme idempotensnøgle for samme bruger → samme opgave (aldrig to kørsler)."""
+    __tablename__ = "infra_tasks"
+    __table_args__ = (UniqueConstraint("user_id", "idempotency_key", name="uq_infra_task_idem"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(60), index=True)
+    worker: Mapped[str] = mapped_column(String(20), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    risk: Mapped[int] = mapped_column(Integer, default=0)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    error_kind: Mapped[str] = mapped_column(String(20), default="")
+    idempotency_key: Mapped[str] = mapped_column(String(80))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    run_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    checkpoint: Mapped[dict] = mapped_column(JSON, default=dict)
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    approval_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    locked_by: Mapped[str] = mapped_column(String(80), default="")
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GoogleProperty(Owned, Base, TimestampMixin):
+    """Et website/en virksomhedsprofil med egne Google-data (Search Console-egenskab og GA4-egenskab). Flere pr. bruger."""
+    __tablename__ = "google_properties"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    site_url: Mapped[str] = mapped_column(String(300), default="")          # fx "sc-domain:successcleaning.dk" eller "https://…/"
+    ga4_property: Mapped[str] = mapped_column(String(40), default="")       # fx "properties/123456789"
+    gsc_conn_id: Mapped[str] = mapped_column(String(40), default="")        # forbindelse i app/services/connect (krypteret token)
+    ga4_conn_id: Mapped[str] = mapped_column(String(40), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)              # seneste rigtige data (aldrig opdigtet)
+    recommendations: Mapped[list] = mapped_column(JSON, default=list)       # [{id, text, status, created, implemented_at, baseline}]
+
+
+class SocialPost(Owned, Base, TimestampMixin):
+    """Et opslag til en eller flere platforme. Kladde → afventer godkendelse → planlagt → udgivet / fejlet."""
+    __tablename__ = "social_posts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    platforms: Mapped[list] = mapped_column(JSON, default=list)
+    variants: Mapped[dict] = mapped_column(JSON, default=dict)              # {platform: {"text", "hashtags", "title"}}
+    media: Mapped[list] = mapped_column(JSON, default=list)                 # [{"asset_id" | "url", "kind"}]
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    profile: Mapped[str] = mapped_column(String(120), default="")           # firma/profil (fx "Success Cleaning")
+
+
+class SocialPublication(Owned, Base, TimestampMixin):
+    """Ét forsøg på at udgive ét opslag på én platform. Unik pr. (opslag, platform) → aldrig dobbelt udgivelse."""
+    __tablename__ = "social_publications"
+    __table_args__ = (UniqueConstraint("post_id", "platform", name="uq_social_pub_post_platform"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("social_posts.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(20), default="pending")      # pending/publishing/published/failed/uncertain
+    external_id: Mapped[str] = mapped_column(String(200), default="")
+    url: Mapped[str] = mapped_column(String(500), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    task_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class MediaProject(Owned, Base, TimestampMixin):
+    """Et medieprojekt (video, billede, lyd): manuskript, scener, aktiver og renderingens metadata."""
+    __tablename__ = "media_projects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="video")
+    aspect: Mapped[str] = mapped_column(String(8), default="9:16")
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)  # draft/rendering/done/failed
+    spec: Mapped[dict] = mapped_column(JSON, default=dict)                  # {"script", "scenes": [...], "voice", "subtitles"}
+    assets: Mapped[list] = mapped_column(JSON, default=list)                # [{"id","kind","path","bytes","meta"}]
+    output: Mapped[dict] = mapped_column(JSON, default=dict)                # {"path","width","height","seconds","bytes","engine"}

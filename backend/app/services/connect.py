@@ -64,6 +64,13 @@ CATALOG: dict[str, dict] = {
                 "url": "https://people.googleapis.com/mcp/v1",
                 "scopes": [G + "userinfo.profile", G + "contacts.readonly"],
                 "about": "Slå navne, numre og mails op, når du skriver til nogen."},
+    # Google-data til websites (app/infra/engines/google.py): officielle REST-API'er, kun læsning. Ingen MCP-adresse.
+    "gsc": {"name": "Google Search Console", "icon": "search", "group": "Website og SEO", "auth": "google", "rest": True,
+            "scopes": [G + "webmasters.readonly"],
+            "about": "Søgeord, klik, visninger, CTR og placering for dine websites – kun læsning."},
+    "ga4": {"name": "Google Analytics", "icon": "chart", "group": "Website og SEO", "auth": "google", "rest": True,
+            "scopes": [G + "analytics.readonly"],
+            "about": "Besøgende, sessioner, trafikkilder, landingssider og konverteringer (GA4) – kun læsning."},
     "bank": {"name": "Bank (alle danske banker)", "icon": "tag", "group": "Penge", "auth": "enablebanking",
              "about": "Saldo og posteringer via PSD2 – du godkender med MitID i din egen bank. Kun læsning: Jarvis kan aldrig flytte penge."},
     "github": {"name": "GitHub", "icon": "code", "group": "Konti", "auth": "github",
@@ -93,6 +100,11 @@ READ_WORDS = re.compile(r"^(get|list|search|read|find|fetch|query|lookup|describ
 
 
 # ---------------------------------------------------------------- rene hjælpere (testes i tests/test_connect.py)
+def _zero_cost() -> bool:
+    from app.core.config import get_settings
+    return get_settings().zero_cost_mode
+
+
 def safe_url(url: str, resolve: bool = True) -> str:
     """Kun https og kun offentlige adresser (ingen 10.x, 127.x, metadata-tjenester …)."""
     u = urlparse(str(url or "").strip())
@@ -554,6 +566,10 @@ async def bank_call(db, conn: dict, tool: str, args: dict) -> str:
 
 # ---------------------------------------------------------------- samlet kald fra chatten/appen
 async def call(db, user_id: int, conn: dict, tool: str, args: dict, confirmed: bool = False) -> dict:
+    from app.infra import zerocost
+    ok, why = zerocost.connector_allowed(conn.get("kind", ""), zero_cost=_zero_cost())
+    if not ok:                                        # betalt tjeneste i 0 kr.-tilstand: aldrig kaldt, aldrig stille reserve
+        raise ValueError(why)
     t = next((x for x in conn.get("tools") or [] if x.get("name") == tool), None)
     if not t:
         raise ValueError(f"{conn.get('name')} har intet værktøj der hedder {tool}")
