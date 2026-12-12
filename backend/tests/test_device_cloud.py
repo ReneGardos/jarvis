@@ -97,6 +97,18 @@ def test_remote_start_of_appliances_always_needs_approval():
     assert "r%3Adevices%3A%2A" in DC.oauth_url("smartthings", "cid", "https://x/cb", "st")
 
 
+def test_cloud_refresh_schedule():
+    from datetime import datetime, timedelta, timezone
+    now = datetime(2026, 12, 12, 20, 0, tzinfo=timezone.utc)
+    B = lambda settings, last: type("B", (), {"settings": settings, "last_scan_at": last})()  # noqa: E731
+    assert nw.cloud_due(B({"scan_minutes": 60}, None), now)
+    assert not nw.cloud_due(B({"scan_minutes": 60}, now - timedelta(minutes=30)), now)
+    assert nw.cloud_due(B({"scan_minutes": 60}, now - timedelta(minutes=61)), now)
+    assert nw.cloud_due(B({}, now - timedelta(hours=2)), now)                 # standard: hver time
+    assert not nw.cloud_due(B({"scan_minutes": 0}, None), now)               # 0 = kun når du beder om det
+    assert all(DC.PROVIDERS[p].get("setup") for p in ("homeconnect", "smartthings", "sonos"))
+
+
 # ------------------------------------------------------------------ HTTP mod Postgres
 if not os.environ.get("TEST_DATABASE_URL"):
     pytest.skip("Resten kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
@@ -195,3 +207,46 @@ def test_oauth_clouds_explain_missing_owner_setup(users):  # noqa: F811
             cb = await c.get("/api/network/clouds/callback?code=x&state=findes-ikke-0000000000000", follow_redirects=False)
             assert cb.status_code == 302 and "enhed_fejl" in cb.headers["location"]
     run(scenario())
+
+
+def test_owner_sees_setup_and_can_switch_a_cloud_on(users):  # noqa: F811
+    owner, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            hc = next(x for x in (await c.get("/api/network/clouds", headers=owner)).json() if x["id"] == "homeconnect")
+            assert not hc["ready"] and hc["owner_keys"] == ["homeconnect_client_id"] and hc["setup"]
+            sonos = next(x for x in (await c.get("/api/network/clouds", headers=owner)).json() if x["id"] == "sonos")
+            assert sonos["redirect"].endswith("/api/network/clouds/callback")
+            mine = next(x for x in (await c.get("/api/network/clouds", headers=a)).json() if x["id"] == "homeconnect")
+            assert "setup" not in mine and "owner_keys" not in mine                  # almindelige brugere ser ikke ejerens trin
+            assert (await c.put("/api/secrets", json={"name": "homeconnect_client_id", "value": "HC-CLIENT-123456"}, headers=owner)).status_code == 200
+            hc = next(x for x in (await c.get("/api/network/clouds", headers=a)).json() if x["id"] == "homeconnect")
+            assert hc["ready"] is True
+            await c.delete("/api/secrets/homeconnect_client_id", headers=owner)
+    run(scenario())
+
+
+def test_heartbeat_refreshes_due_clouds(users, fake_cloud):  # noqa: F811
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            r = await c.post("/api/network/clouds/lg/token", json={"token": "lg-token-123456789", "country": "DK"}, headers=a)
+            bid = r.json()["bridge_id"]
+            from sqlalchemy import update
+
+            from app.db.models import Device
+            from app.db.session import SessionLocal
+            from app.db.tenant import system_session
+            async with system_session(SessionLocal) as s:
+                from datetime import datetime, timedelta, timezone
+                await s.execute(update(Device).where(Device.id == bid).values(last_scan_at=datetime.now(timezone.utc) - timedelta(hours=2)))
+                await s.commit()
+            n = len([x for x in fake_cloud if x[1] == "/devices"])
+            out = await nw.refresh_due_clouds()
+            assert out["ok"] >= 1 and len([x for x in fake_cloud if x[1] == "/devices"]) == n + 1
+            assert (await nw.refresh_due_clouds())["due"] == 0                      # lige hentet → ikke igen før om en time
+            await c.delete(f"/api/devices/{bid}", headers=a)
+    run(scenario())
+
