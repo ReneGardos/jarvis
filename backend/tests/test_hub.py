@@ -64,3 +64,14 @@ def test_gmail_query_and_window():
 def test_iso_handles_many_formats():
     assert H._iso("Mon, 07 Dec 2026 10:00:00 +0100").startswith("2026-12-07T10:00:00+01:00")
     assert H._iso("1765000000") and H._iso(None) is None and H._iso("vrøvl") is None
+
+
+def test_gmail_thread_and_recipients_for_the_mail_client():
+    from app.services import hub as H
+    msgs = [{"id": "m1", "sender": "René <rene@gmail.com>", "date": "2026-12-11T08:00:00Z", "to": "Lone <lone@byg.dk>", "plaintextBody": "Her er tilbuddet"},
+            {"id": "m2", "sender": "Lone <lone@byg.dk>", "date": "2026-12-12T08:00:00Z", "toRecipients": ["rene@gmail.com", {"email": "ole@byg.dk"}],
+             "cc": "kim@byg.dk", "plaintextBody": "Kan I torsdag?"}, "skrald"]
+    t = H.gmail_thread(msgs)
+    assert [x["from"] for x in t] == ["rene@gmail.com", "lone@byg.dk"] and t[1]["text"] == "Kan I torsdag?"
+    assert t[0]["to"] == ["lone@byg.dk"] and t[1]["to"] == ["rene@gmail.com", "ole@byg.dk"] and t[1]["cc"] == ["kim@byg.dk"]
+    assert H._addrs({}, "to") == [] and H._addrs("x", "to") == []

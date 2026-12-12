@@ -357,22 +357,10 @@ def _cloud_redirect(request) -> str:
 async def _attach_cloud(db: AsyncSession, user_id: int, provider: str, cred: dict) -> dict:
     """Gem nøglen, opret (eller genbrug) skybroen og hent enhederne."""
     from app.services import device_cloud as DC
-    rows = (await db.scalars(select(Device).where(Device.status == "active", Device.platform == "cloud"))).all()
-    b = next((x for x in rows if nw.cloud_provider(x) == provider), None)
-    if b is None:
-        if len(rows) >= 8:
-            raise HTTPException(429, "Højst 8 skyforbindelser")
-        b = Device(name=DC.PROVIDERS[provider]["label"], platform="cloud", status="active", capabilities=["net_scan", "net_control", "net_play"],
-                   settings={"cloud": provider, "scan_minutes": 60}, version="sky", last_seen_at=datetime.now(timezone.utc))
-        db.add(b)
-        await db.commit()
-    await DC.save_cred(db, user_id, provider, cred)
     try:
-        res = await nw.refresh_cloud(db, b)
+        return await nw.attach_cloud(db, user_id, provider, cred)
     except DC.CloudError as e:
-        raise HTTPException(400, str(e)) from None
-    await audit(db, "user", "network.cloud.connect", provider, details={"found": res["found"]})
-    return {"bridge_id": b.id, "name": b.name, **res}
+        raise HTTPException(429 if "Højst" in str(e) else 400, str(e)) from None
 
 
 @router.get("/clouds", dependencies=USER)
@@ -380,11 +368,14 @@ async def clouds(request: Request, user: User = Depends(current_user), db: Async
     """Producenternes skyer: hvad de dækker, om ejeren har slået dem til, og om du er forbundet."""
     from app.services import device_cloud as DC
     ready = await DC.ready(db)
+    mac = await dv.online_device(db)
+    auto = bool(mac and dv.is_online(mac.last_seen_at) and "computer_task" in (mac.capabilities or []))
     mine = {nw.cloud_provider(b): b for b in (await db.scalars(select(Device).where(Device.status == "active",
                                                                                       Device.platform == "cloud"))).all()}
     return [{"id": p, "label": m["label"], "auth": m["auth"], "covers": m["covers"], "how": m["how"], "url": m["url"],
              "ready": ready[p], "token_fallback": p == "smartthings", "connected": p in mine,
              "bridge_id": mine[p].id if p in mine else None, "error": mine[p].last_scan_error if p in mine else "",
+             "auto": auto and (ready[p] or m["auth"] == "token" or p == "smartthings" or (p in ("homeconnect", "sonos") and (user.role or "") == "super_admin")),
              # ejeren får trinene til at slå udbyderen til (nøglenavne + redirect-adresse) – ingen hemmeligheder
              **({"owner_keys": m["owner_keys"], "setup": m.get("setup", []), "redirect": _cloud_redirect(request)}
                 if (user.role or "") == "super_admin" and m["owner_keys"] else {})}
@@ -472,6 +463,61 @@ async def cloud_oauth(provider: str, request: Request, user: User = Depends(curr
     state = _secrets.token_urlsafe(24)
     await C.put_state(db, state, {"user_id": user.id, "kind": f"cloud:{provider}", "redirect": redirect})
     return {"auth_url": DC.oauth_url(provider, keys[DC.PROVIDERS[provider]["owner_keys"][0]], redirect, state)}
+
+
+class AutoIn(BaseModel):
+    country: str = Field(default="DK", min_length=2, max_length=2)
+
+
+@router.post("/clouds/{provider}/auto", dependencies=USER)
+async def cloud_auto(provider: str, body: AutoIn, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Lad Jarvis sætte forbindelsen op selv – på din Mac, i din egen browser. Du logger kun ind, hvis siden beder om det."""
+    import secrets as _secrets
+
+    from app.services import cloud_setup as CS
+    from app.services import connect as C
+    from app.services import device_cloud as DC
+    if provider not in DC.PROVIDERS:
+        raise HTTPException(404, "Ukendt udbyder")
+    mac = await dv.online_device(db)
+    if not mac or not dv.is_online(mac.last_seen_at) or "computer_task" not in (mac.capabilities or []):
+        raise HTTPException(409, "Jarvis sætter det op på din Mac – den skal være tændt med Jarvis til Mac (Mere → Computer). "
+                                 "Uden Mac: indsæt nøglen selv her på siden.")
+    ready = (await DC.ready(db))[provider]
+    owner = (user.role or "") == "super_admin"
+    redirect = _cloud_redirect(request)
+    extra, url = {}, ""
+    if provider == "lg":
+        kind, extra = "lg_token", {"country": body.country.upper()}
+    elif provider == "homeconnect":
+        if not ready and not owner:
+            raise HTTPException(409, "Ejeren af Jarvis skal slå Home Connect til først")
+        if ready:
+            try:
+                j = await DC.hc_start(db)
+            except DC.CloudError as e:
+                raise HTTPException(409, str(e)) from None
+            kind, url, extra = "hc_approve", j.get("verification_uri_complete") or j.get("verification_uri"), {"device_code": j["device_code"]}
+        else:
+            kind = "hc_app"
+    elif provider == "sonos":
+        if not ready and not owner:
+            raise HTTPException(409, "Ejeren af Jarvis skal slå Sonos til først")
+        kind = "oauth_approve" if ready else "sonos_app"
+    else:                                                     # SmartThings: login hvis slået til, ellers personlig nøgle (24 t)
+        kind = "oauth_approve" if ready else "st_pat"
+    if kind == "oauth_approve":
+        keys = await DC.owner_keys(db, provider)
+        state = _secrets.token_urlsafe(24)
+        await C.put_state(db, state, {"user_id": user.id, "kind": f"cloud:{provider}", "redirect": redirect})
+        url = DC.oauth_url(provider, keys[DC.PROVIDERS[provider]["owner_keys"][0]], redirect, state)
+    try:
+        a = await CS.enqueue(db, mac, user, provider, kind, url=url, redirect=redirect, extra=extra)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    await audit(db, "user", "network.cloud.auto", f"{provider}:{kind}", details={"mac": mac.id})
+    return {"action_id": a.id, "kind": kind, "device": mac.name,
+            "message": f"Jarvis arbejder på {mac.name}. Log ind i browseren, hvis den beder om det – resten klarer den selv."}
 
 
 public_router = APIRouter(prefix="/api/network", tags=["network"])

@@ -18,7 +18,7 @@ export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", teg
   computer: "Computer", reply: "Svar", meeting: "Møde", know: "Viden", improve: "Forbedringer", account: "Konto", pages: "Mine sider", apps: "Apps", ...MORE_PAGES };
 /** Kun ejeren må disse (private data: regninger, SMS, e-Boks, agent-firmaet, brugere, indstillinger). */
 export const OWNER_TOOLS = new Set(["cloud_pc", "bill_add", "bill_list", "bill_paid", "eboks_check", "sms_read", "sms_send", "phone_call", "mac_do", "company_hire", "agent_task",
-  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_draft", "mail_read", "mac", "devices_find", "device_do", "devices_list"]);
+  "agent_autonomy", "approval_decide", "data_export", "mail_check", "mail_send", "mail_draft", "mail_autoreply", "mail_read", "mac", "devices_find", "device_do", "devices_list"]);
 const OWNER_PAGES = new Set(["users", "more", "bills", "company"]);
 const KINDS = { daily_report: "Dagsoverblik", agent_prompt: "Fast spørgsmål", agent_job: "Agent-opgave", web_watch: "Overvåg side",
   github_scout: "GitHub-spejder", notify: "Påmindelse" };
@@ -38,7 +38,8 @@ export const ACTIONS = {
   mode_set: { label: "Skift model", auto: false, server: true },
   mail_check: { label: "Tjek mail", auto: true, server: true },
   mail_send: { label: "Send mail", auto: false, server: true },
-  mail_draft: { label: "Gem mailkladde", auto: true, server: true },   // kladder må altid laves – intet sendes
+  mail_draft: { label: "Gem mailkladde", auto: true, server: true },
+  mail_autoreply: { label: "Jarvis svarer på ulæste mails", auto: false, server: true },   // kladder må altid laves – intet sendes
   mac: { label: "Mac", auto: false, server: true },
   seo_audit: { label: "SEO-tjek", auto: true, server: true },
   customer_create: { label: "Kunde", auto: false },
@@ -95,6 +96,7 @@ export const ACTIONS = {
   estate_report: { label: "Årsregnskab for ejendom", auto: true },
   estate_sale: { label: "Hvis du sælger", auto: true },
   estate_check: { label: "Udgiftstjek", auto: true },
+  estate_find: { label: "Find udgifter og lån automatisk", auto: true },
   property_comps: { label: "Naboernes salgspriser", auto: true },
   agreement_create: { label: "Fast aftale", auto: false },
   week_plan: { label: "Ugeplan", auto: true },
@@ -118,7 +120,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
-{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","cc":"(valgfri)","bcc":"(valgfri)","subject":"…","text":"…","reply_to_uid":"…"} (brugeren ser mailen og trykker selv send) · {"tool":"mail_draft","to":"…","cc":"…","subject":"…","text":"…"} (gem som kladde i mailkontoen – sendes ikke) ·
+{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","cc":"(valgfri)","bcc":"(valgfri)","subject":"…","text":"…","reply_to_uid":"…"} (brugeren ser mailen og trykker selv send) · {"tool":"mail_draft","to":"…","cc":"…","subject":"…","text":"…"} (gem som kladde i mailkontoen – sendes ikke) · {"tool":"mail_autoreply"} (gå ulæste mails igennem og lav svar: kladder, eller send selv til kendte kontakter hvis brugeren har slået det til) ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
@@ -129,7 +131,7 @@ Overblik: {"tool":"waiting"} (alt der venter på brugerens ja: udkast, opfølgni
 Annoncer (opret/ændr ALDRIG annoncer; opfind ikke priser, tal eller konkurrentens annoncer): {"tool":"ads_research","konkurrent":"firmanavn","tilbud":"hvad brugeren sælger"} (hvad siger konkurrenten + link til Metas annoncebibliotek) · {"tool":"ads_rewrite","tekst":"brugerens annonce","maal":"fx flere opkald"} (3 varianter) ·
 Leads (find kunder; send ALDRIG uden brugerens tryk, og kun ét firma ad gangen – ingen masseudsendelse; opfind ikke firmaer): {"tool":"lead_find","branche":"tømrer","omraade":"Viborg","antal":6,"tilbud":"hvad brugeren sælger (hvis nævnt)"} (søger, slår op i CVR, giver score 0-10) · {"tool":"lead_add","navn":"firmanavn eller CVR"} · {"tool":"lead_list"} (overblik + hvem der skal følges op på; ét firma: "lead":"navn") · {"tool":"lead_draft","lead":"navn","tilbud":"…"} (mail under 75 ord i brugerens stil; "opfoelgning":true) · {"tool":"lead_send","lead":"navn"} (sender udkastet – kræver Udfør) · {"tool":"lead_meeting","lead":"navn","tid":"YYYY-MM-DDTHH:MM","minutter":30} (noterer mødet + kalenderfil; sender ingen invitation) · {"tool":"lead_replies"} (tjekker indbakken for svar fra dem, der er skrevet til) · {"tool":"lead_status","lead":"navn","status":"svar|moede|nej","note":"…"} · fjern: "slet":true ·
 Trader (kun PAPIR – læg aldrig rigtige ordrer, lov aldrig gevinst, gengiv tallene og forbeholdet): {"tool":"trade_scan","symboler":["novo","AAPL"]} (uden symboler = overvågningslisten; finder udbrud/oversolgt + forslag til stop og mål) · {"tool":"trade_sim","symbol":"novo","stop":0,"maal":0,"dage":10} (tidsmaskinen: afspiller handlen 10.000 gange; uden stop/maal bruges forslaget) · {"tool":"trade_risk","symbol":"novo","konto":100000,"risiko_pct":1,"stop":0,"maal":0} (hvor mange stk.) · {"tool":"trade_alert","symbol":"novo","over":800} eller "under":650 · vis/tjek: {"tool":"trade_alert"} · slet: "slet":"novo|alle" · {"tool":"trade_news","symbol":"novo"} (nyheder + stemning) · dagsbudget: {"tool":"trade_paper","max_handler":3,"max_tab_pct":2} · {"tool":"trade_paper","koeb":"novo","antal":10} · "saelg":"novo","antal":"alt" · status: {"tool":"trade_paper"} · "nulstil":true ·
-Mine ejendomme (ejede ejendomme, drift og økonomi): {"tool":"estate_add","navn":"…","adresse":"…","type":"bolig|udlejning|erhverv|sommerhus|grund|projekt","koebspris":0,"koebsdato":"ÅÅÅÅ-MM-DD","vaerdi":0,"boligareal":0,"husleje":0,"restgaeld":0,"rente_pct":0,"ydelse":0} · {"tool":"estate_update","ejendom":"navn/adresse","udgift":{"kategori":"skat|forsikring|renovation|vand|el|varme|forening|vedligehold|service|admin|skorsten|internet|andet","navn":"…","beloeb":0,"frekvens":"md|kvartal|halvaar|aar|engang","dato":"næste betaling ÅÅÅÅ-MM-DD"},"laan":{"navn":"…","laangiver":"…","restgaeld":0,"rente_pct":0,"bidrag_pct":0,"ydelse":0,"frekvens":"md|kvartal","rentetype":"fast|f1|f3|f5|fkort|rentemax|bank","afdragsfri":false,"rentetilpasning":"ÅÅÅÅ-MM-DD"},"indtaegt":{"navn":"Husleje","beloeb":0,"frekvens":"md","lejer":"…","til":"ÅÅÅÅ-MM-DD"},"opgave":{"tekst":"…","forfald":"ÅÅÅÅ-MM-DD","pris":0},"betaling":{"lejer":"…","maaned":"ÅÅÅÅ-MM","status":"betalt|mangler"},"felter":{"vaerdi":0,"status":"ejet|koeb|salg|solgt"},"undersoegelse":{"titel":"…","tekst":"resultatet"}} (lister er tilladt; send kun det nye; lejer kan have "fra","til","depositum","telefon","email") · {"tool":"estate_overview","ejendom":"(valgfri)"} · {"tool":"estate_report","ejendom":"…","aar":2026} (årsregnskab) · {"tool":"estate_sale","ejendom":"…","pris":0} (hvad får jeg ved salg) · {"tool":"estate_check","ejendom":"…"} (gennemgå alle udgifter: hvad mangler, hvad er usædvanligt, hvor findes det). Når brugeren giver udgifter i fri tekst eller fra en indsat regning/police, læg dem ind med estate_update (en liste af udgifter). Brug dem når brugeren nævner sine egne ejendomme, udgifter, lån, lejere eller vedligehold – gem resultatet af en undersøgelse med "undersoegelse" ·
+Mine ejendomme (ejede ejendomme, drift og økonomi): {"tool":"estate_add","navn":"…","adresse":"…","type":"bolig|udlejning|erhverv|sommerhus|grund|projekt","koebspris":0,"koebsdato":"ÅÅÅÅ-MM-DD","vaerdi":0,"boligareal":0,"husleje":0,"restgaeld":0,"rente_pct":0,"ydelse":0} · {"tool":"estate_update","ejendom":"navn/adresse","udgift":{"kategori":"skat|forsikring|renovation|vand|el|varme|forening|vedligehold|service|admin|skorsten|internet|andet","navn":"…","beloeb":0,"frekvens":"md|kvartal|halvaar|aar|engang","dato":"næste betaling ÅÅÅÅ-MM-DD"},"laan":{"navn":"…","laangiver":"…","restgaeld":0,"rente_pct":0,"bidrag_pct":0,"ydelse":0,"frekvens":"md|kvartal","rentetype":"fast|f1|f3|f5|fkort|rentemax|bank","afdragsfri":false,"rentetilpasning":"ÅÅÅÅ-MM-DD"},"indtaegt":{"navn":"Husleje","beloeb":0,"frekvens":"md","lejer":"…","til":"ÅÅÅÅ-MM-DD"},"opgave":{"tekst":"…","forfald":"ÅÅÅÅ-MM-DD","pris":0},"betaling":{"lejer":"…","maaned":"ÅÅÅÅ-MM","status":"betalt|mangler"},"felter":{"vaerdi":0,"status":"ejet|koeb|salg|solgt"},"undersoegelse":{"titel":"…","tekst":"resultatet"}} (lister er tilladt; send kun det nye; lejer kan have "fra","til","depositum","telefon","email") · {"tool":"estate_overview","ejendom":"(valgfri)"} · {"tool":"estate_report","ejendom":"…","aar":2026} (årsregnskab) · {"tool":"estate_sale","ejendom":"…","pris":0} (hvad får jeg ved salg) · {"tool":"estate_check","ejendom":"…"} (gennemgå alle udgifter: hvad mangler, hvad er usædvanligt, hvor findes det) · {"tool":"estate_find","ejendom":"…"} (find selv udgifter, lån og lejebetalinger i bank, mail inkl. PDF-bilag og regninger – brug den når brugeren beder dig finde/hente sine udgifter, lån eller renter automatisk). Når brugeren giver udgifter i fri tekst eller fra en indsat regning/police, læg dem ind med estate_update (en liste af udgifter). Brug dem når brugeren nævner sine egne ejendomme, udgifter, lån, lejere eller vedligehold – gem resultatet af en undersøgelse med "undersoegelse" ·
 Boligkort: {"tool":"property_area","omraade":"8800 Viborg","radius_km":3,"annoncer":"brugerens besked","max_pris":0,"kategori":"hus","maal_margin":15} – viser et KORT over området og gennemgår boligerne (lokalplan, byggeret, markedspris, renovering, maks. bud) og rangerer de bedste cases. Brug når brugeren vil finde/sammenligne boliger i et område, eller har indsat en søgeside/liste med flere boliger (så "annoncer":"brugerens besked"). Uden omraade bruges det område, brugeren har tegnet på kortet ·
 Bolig: {"tool":"property_analyze","adresse":"…","annonce":"brugerens besked","koebspris":0,"boligareal":0,"grund":0,"tilbyg_m2":0,"renovering":0,"beboer":false,"maal_margin":15,"ny":false} – FØRSTEVALG når brugeren nævner en konkret bolig, adresse, annonce eller købscase: slår lokalplan/byggeret og marked op, regner casen og maks. bud. Har brugeren indsat en annonce eller et link-tekst, skriv "annonce":"brugerens besked" (kopiér ikke teksten). Udelad felter du ikke kender – den aktive sag huskes, så ved opfølgning ("hvad hvis 40 m²", "byd 2,1 mio") send KUN det der ændres. "ny":true = ny bolig ·
 {"tool":"property_comps","solgte":"brugerens besked"} (brugeren har indsat en liste over solgte boliger → kr/m² bruges i sagen) ·
@@ -161,7 +163,7 @@ const GROUP_OF_LINE = [
   ...MORE_GROUPS,
   [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
-  [/mail_check|mail_send|mail_draft/, "mail"], [/seo_audit/, "web"],
+  [/mail_check|mail_send|mail_draft|mail_autoreply/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|område|kort\b|cases?\b|til salg|postnummer|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
@@ -287,7 +289,7 @@ export function describe(a) {
     case "estate_update": return [a.ejendom, a.udgift && "udgift", a.laan && "lån", a.indtaegt && "leje", a.opgave && "opgave", a.felter && Object.keys(a.felter).join(", "), a.undersoegelse && "undersøgelse"].filter(Boolean).join(" · ");
     case "estate_overview": return String(a.ejendom || "alle ejendomme");
     case "estate_report": return `${a.ejendom || ""} ${a.aar || ""}`.trim();
-    case "estate_sale": case "estate_check": return String(a.ejendom || "");
+    case "estate_sale": case "estate_check": case "estate_find": return String(a.ejendom || "");
     case "property_area": return [typeof a.omraade === "string" ? a.omraade : a.omraade ? "tegnet område" : "dit område", a.annoncer ? "boliger fra søgesiden" : ""].filter(Boolean).join(" · ");
     case "business_plan": case "idea_test": return String(a.ide || a.idé || "").slice(0, 120);
     case "business_update": return Object.entries(a.aendringer || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "den aktive plan";
@@ -430,6 +432,13 @@ export async function runControl(a, deps) {
       if (sent?.draft) return { ok: true, text: `Mailen ligger som kladde i Gmail – åbn den og tryk Send${sent.url ? `: ${sent.url}` : ""}` };
       return { ok: true, text: "Mailen er sendt" };
     }
+    case "mail_autoreply": {
+      const M = await import("./mail-ui.js");
+      const o = await M.runAuto({});
+      if (!o) return { ok: true, text: "Jarvis er allerede i gang med dine mails" };
+      const t = [o.sendt && `${o.sendt} svar sendt`, o.kladde && `${o.kladde} svarudkast ligger som kladder`, o.skip && `${o.skip} krævede ikke svar`, o.fejl && `${o.fejl} fejlede`].filter(Boolean).join(", ");
+      return { ok: true, text: t ? `${t}. Se dem under Mail → Jarvis svarer.` : "Ingen nye mails, der skal besvares." };
+    }
     case "mail_draft": {
       const rc = checkRecipients({ to: a.to, cc: a.cc, bcc: a.bcc });
       if (!a.text) return { ok: false, text: "Mangler tekst" };
@@ -557,9 +566,9 @@ export async function runControl(a, deps) {
       const S = await import("./skycomputer.js");
       return S.runCloudPc(a, api);
     }
-    case "estate_add": case "estate_update": case "estate_overview": case "estate_report": case "estate_sale": case "estate_check": {
+    case "estate_add": case "estate_update": case "estate_overview": case "estate_report": case "estate_sale": case "estate_check": case "estate_find": {
       const E = await import("./estates-chat.js");
-      return { estate_add: E.estateAdd, estate_update: E.estateUpdate, estate_overview: E.estateOverview, estate_report: E.estateReport, estate_sale: E.estateSale, estate_check: E.estateCheck }[a.tool](a);
+      return { estate_add: E.estateAdd, estate_update: E.estateUpdate, estate_overview: E.estateOverview, estate_report: E.estateReport, estate_sale: E.estateSale, estate_check: E.estateCheck, estate_find: E.estateFind }[a.tool](a);
     }
     case "property_area": {
       const K = await import("./bolig-kort.js");

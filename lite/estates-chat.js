@@ -95,3 +95,13 @@ export async function estateCheck(a) {
   return { ok: true, text: `${e.navn}: ${C.mangler} faste udgifter mangler, ${C.afvigelser} afviger, ${C.tjek} skal tjekkes.\n${lines.join("\n")}\nJarvis kan selv lede: Mine ejendomme → ${e.navn} → Udgifter → Find udgifterne (mail, bankudtog som CSV, PDF/foto, e-Boks via Mac).`,
     html: `<ul style="font-size:13px">${C.rows.map((r) => `<li>${r.status === "ok" ? "✓" : r.status === "mangler" ? "✕" : "?"} <b>${esc(r.navn)}</b>${r.aar ? ` ${kr(r.aar)}/år` : ""}${r.status !== "ok" && r.typisk ? ` <span class="muted">(typisk ${kr(r.typisk[0])}–${kr(r.typisk[1])})</span>` : ""}${r.note ? ` – ${esc(r.note)}` : ""}</li>`).join("")}</ul>${goBtn}` };
 }
+
+/** Chatten: "find mine udgifter/lån til X" → åbn ejendommen og søg i bank, mail (med PDF-bilag) og regninger. */
+export async function estateFind(a) {
+  const e = findEstate(list(), a.ejendom || a.navn || a.adresse) || (list().length === 1 ? list()[0] : null);
+  if (!e) return { ok: false, text: list().length ? `Hvilken ejendom? Du har: ${list().map((x) => x.navn).join(", ")}.` : "Du har ingen ejendomme endnu – tilføj en først (estate_add)." };
+  const UI = await import("./estates-ui.js");
+  UI.requestAutoFind(e.id);
+  dispatchEvent(new CustomEvent("jarvis:go", { detail: "ejendomme" }));
+  return { ok: true, text: `Jeg leder nu efter udgifter, lån og lejebetalinger for ${e.navn} i banken, mailen (inkl. PDF-bilag) og dine regninger. Resultatet står øverst på siden Mine ejendomme – vælg dér, hvad der skal lægges ind.` };
+}
