@@ -52,7 +52,7 @@ def parse_hosts(raw: str) -> frozenset[str]:
 
 def spec_class(provider: str, model: str, base_url: str = "", policy: CostPolicy | None = None) -> str:
     """'local' | 'free' | 'paid' for én model."""
-    if provider == "ollama":
+    if provider in ("ollama", "own_ai"):
         return "local"
     if provider != "openai_compatible":
         return "paid"                        # openai, anthropic og alt ukendt

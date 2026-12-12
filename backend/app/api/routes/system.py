@@ -239,16 +239,18 @@ async def list_models(db: AsyncSession = Depends(get_db)):
         ok, why = costpolicy.allowed(c, pol)
         return {"cost_class": c, "blocked_reason": "" if ok else why}
 
-    return {"models": [{**_model(m), **_cls(m), "available": f"{m.provider}:{m.model}" in avail} for m in rows],
+    lat = registry.latency()
+    return {"models": [{**_model(m), **_cls(m), "available": f"{m.provider}:{m.model}" in avail,
+                        "latency_s": lat.get(f"{m.provider}:{m.model}")} for m in rows],
             "cost_policy": {"allow_paid": pol.allow_paid, "budget_dkk": pol.budget_dkk, "paid_enabled": pol.paid_enabled},
             "preferences": await _get(db, "models"),
-            "providers": ["ollama", "openai", "anthropic", "openai_compatible"],
+            "providers": ["ollama", "own_ai", "openai", "anthropic", "openai_compatible"],
             "tiers": ["local_small", "local_large", "local_code", "cloud"]}
 
 
 @router.post("/models", dependencies=[SUPER_ADMIN])
 async def add_model(body: ModelIn, db: AsyncSession = Depends(get_db)):
-    if body.provider not in ("ollama", "openai", "anthropic", "openai_compatible"):
+    if body.provider not in ("ollama", "own_ai", "openai", "anthropic", "openai_compatible"):
         raise HTTPException(400, "Ukendt udbyder")
     m = ModelConfig(**body.model_dump())
     db.add(m)

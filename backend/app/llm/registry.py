@@ -13,7 +13,7 @@ from app.core.security import SecretVault
 from app.db.models import ModelConfig, Secret, UsageRecord
 from app.llm import costpolicy, router
 from app.llm.base import ChatResult, LLMProvider, ModelSpec
-from app.llm.providers import AnthropicProvider, OllamaProvider, OpenAIProvider
+from app.llm.providers import AnthropicProvider, OllamaProvider, OpenAIProvider, OwnAIProvider
 
 _settings = get_settings()
 ollama = OllamaProvider(_settings.ollama_url)
@@ -22,10 +22,15 @@ PROVIDERS: dict[str, LLMProvider] = {
     "openai": OpenAIProvider(),
     "openai_compatible": OpenAIProvider(),
     "anthropic": AnthropicProvider(),
+    "own_ai": OwnAIProvider(),
 }
 
 # Standardmodeller der oprettes ved første opstart. Priser i DKK pr. 1M tokens (ca., opdatér i UI).
 DEFAULT_MODELS = [
+    # Renés egen AI-server (selfhost/). Adressen lægges i nøglen own_ai_url, adgangsnøglen i own_ai_key. Privat og gratis:
+    # bruges til private opgaver og som reserve, når de gratis cloudmodeller har nået deres loft.
+    dict(provider="own_ai", model="auto", label="Egen AI-server", tier="local_large", context_window=32768,
+         secret_name="own_ai_key", capabilities=["chat", "tools", "reasoning", "code"], enabled=False),
     dict(provider="ollama", model=_settings.ollama_default_model, label="Lokal – hurtig", tier="local_small",
          context_window=16384, capabilities=["chat", "tools"]),
     dict(provider="ollama", model=_settings.ollama_large_model, label="Lokal – stor", tier="local_large",
@@ -87,6 +92,15 @@ class Registry:
     def __init__(self):
         self._health: dict[str, tuple[float, bool]] = {}
         self._cool: dict[str, float] = {}          # model → tidspunkt hvor "rate limit" er overstået
+        self._lat: dict[str, float] = {}           # model → glidende gennemsnit af svartid i sekunder (kun vellykkede kald)
+
+    def observe(self, spec: ModelSpec, seconds: float) -> None:
+        k = f"{spec.provider}:{spec.model}"
+        old = self._lat.get(k)
+        self._lat[k] = round(seconds if old is None else old * 0.7 + seconds * 0.3, 2)
+
+    def latency(self) -> dict[str, float]:
+        return dict(self._lat)
 
     def cool(self, spec: ModelSpec, seconds: float) -> None:
         # Op til et døgn: et dagsloft hos en gratis udbyder skal huskes, så der ikke spildes kald på en model, der er lukket
@@ -105,7 +119,8 @@ class Registry:
         vault = SecretVault(_settings.master_key)
         for name, val in (("openai_api_key", _settings.openai_api_key), ("anthropic_api_key", _settings.anthropic_api_key),
                           ("groq_api_key", _settings.groq_api_key), ("gemini_api_key", _settings.gemini_api_key),
-                          ("mistral_api_key", _settings.mistral_api_key)):
+                          ("mistral_api_key", _settings.mistral_api_key), ("own_ai_key", _settings.own_ai_key),
+                          ("own_ai_url", _settings.own_ai_url)):
             if not val:
                 continue
             row = await db.scalar(select(Secret).where(Secret.name == name))
@@ -126,10 +141,13 @@ class Registry:
         out = []
         for r in rows:
             key = vault.decrypt(secrets[r.secret_name]) if r.secret_name in secrets else ""
+            base_url = r.base_url
+            if r.provider == "own_ai" and not base_url and "own_ai_url" in secrets:
+                base_url = _stored(vault, secrets["own_ai_url"])
             out.append(ModelSpec(provider=r.provider, model=r.model, tier=r.tier, context_window=r.context_window,
                                  cost_in=r.cost_in_dkk_per_mtok, cost_out=r.cost_out_dkk_per_mtok,
-                                 capabilities=r.capabilities or [], base_url=r.base_url, api_key=key, id=r.id,
-                                 free=costpolicy.spec_class(r.provider, r.model, r.base_url, pol) == "free"))
+                                 capabilities=r.capabilities or [], base_url=base_url, api_key=key, id=r.id,
+                                 free=costpolicy.spec_class(r.provider, r.model, base_url, pol) == "free"))
         return out
 
     async def available(self, specs: list[ModelSpec]) -> set[str]:
@@ -167,7 +185,7 @@ class Registry:
                                               _settings.cloud_budget_dkk_month),
                              forced=forced, prefer_cloud=prefs.get("prefer_cloud", False),
                              history_len=history_len, needs_tools=needs_tools, preferred_tier=tier,
-                             mode=mode)
+                             mode=mode, latency=self._lat)
 
     async def record_usage(self, db: AsyncSession, spec: ModelSpec, tin: int, tout: int, agent: str = "") -> None:
         db.add(UsageRecord(provider=spec.provider, model=spec.model, tokens_in=tin, tokens_out=tout,
@@ -177,7 +195,9 @@ class Registry:
 
     async def chat(self, db: AsyncSession, spec: ModelSpec, messages: list[dict], agent: str = "",
                    **kw) -> ChatResult:
+        t0 = time.monotonic()
         res = await PROVIDERS[spec.provider].chat(spec, messages, **kw)
+        self.observe(spec, time.monotonic() - t0)
         await self.record_usage(db, spec, res.tokens_in, res.tokens_out, agent)
         return res
 
