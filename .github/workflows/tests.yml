@@ -79,6 +79,10 @@ jobs:
         run: python lite/tests/web_ui.py
       - name: AI-modelcenter (gateway-status, telefon + computer)
         run: python lite/tests/aicenter_ui.py
+      - name: Tegning – importér DXF
+        run: python lite/tests/dxf_ui.py
+      - name: Rutiner – betingelser ("kør kun, hvis …")
+        run: python lite/tests/when_ui.py
       - name: Chat – genindlæsning midt i et svar (Prøv igen / Fortsæt)
         run: python lite/tests/chatreload_ui.py
       - name: Live – agenternes opgaver i realtid med opgavegraf (telefon + computer)

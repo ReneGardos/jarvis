@@ -3,6 +3,7 @@ import { $, $$, esc, save, state, toast } from "./core.js";
 import { ApiError, automations, customAgents, isConnected, MODES, registry } from "./account.js";
 import { analyze, insights } from "./patterns.js";
 import { cronFrom, describeCron, FREQS } from "./cron.js";
+import { describeWhen, needsValue, ruleRowHTML, whenFrom } from "./when.js";
 
 const KIND_LABEL = { agent_job: "Agent-opgave", agent_prompt: "Spørgsmål til Jarvis", daily_report: "Dagsoverblik",
   web_watch: "Overvåg webside", github_scout: "GitHub-spejder", url_check: "Tjek webside", notify: "Påmindelse" };
@@ -119,6 +120,12 @@ async function serverPart() {
             <select id="rtDay" hidden>${WEEKDAYS.map((d, i) => `<option value="${i}" ${i === 1 ? "selected" : ""}>${d}</option>`).join("")}</select>
             <input id="rtTime" type="time" value="07:00"/>
           </div>
+          <div id="rtWhen" class="rt-when" hidden>
+            <p class="muted" style="font-size:12.5px;margin:4px 0">Kør kun, hvis dataene udefra opfylder (valgfrit). Felter skrives som i dataene, fx <code>ordre.total</code> eller <code>kunde.navn</code>.</p>
+            <select id="rtMatch" aria-label="Alle eller mindst én"><option value="all">Alle betingelser skal passe</option><option value="any">Mindst én skal passe</option></select>
+            <div id="rtRules"></div>
+            <button class="btn ghost sm" type="button" id="rtAddRule">+ Betingelse</button>
+          </div>
           <button class="btn" type="submit">Opret rutine</button>
         </form>
       </details>
@@ -158,7 +165,15 @@ async function serverPart() {
     $("#rtDay").hidden = $("#rtFreq").value !== "weekly";
   };
   $("#rtKind").onchange = fields;
-  $("#rtFreq").onchange = () => { $("#rtDay").hidden = $("#rtFreq").value !== "weekly"; };
+  const whenUI = () => { const hook = $("#rtFreq").value === "webhook"; $("#rtWhen").hidden = !hook; $("#rtTime").hidden = hook; };
+  $("#rtFreq").onchange = () => { $("#rtDay").hidden = $("#rtFreq").value !== "weekly"; whenUI(); };
+  $("#rtAddRule").onclick = () => { if ($$(".rt-rule", host).length < 10) $("#rtRules").insertAdjacentHTML("beforeend", ruleRowHTML(esc)); };
+  $("#rtRules").onclick = (e) => { if (e.target.closest("[data-w-del]")) e.target.closest(".rt-rule").remove(); };
+  $("#rtRules").onchange = (e) => {
+    const sel = e.target.closest("[data-w=op]");
+    if (sel) { const v = sel.closest(".rt-rule").querySelector("[data-w=value]"); v.hidden = !needsValue(sel.value); }
+  };
+  whenUI();
   fields();
 
   $("#rtForm").onsubmit = async (e) => {
@@ -173,6 +188,10 @@ async function serverPart() {
     if (kind === "web_watch") { config.url = $("#rtUrl").value.trim(); const c = $("#rtContains").value.trim(); if (c) config.contains = c; }
     if (kind === "github_scout") { const t = $("#rtTopics").value.split(",").map((x) => x.trim()).filter(Boolean); if (t.length) config.topics = t; }
     if (kind === "notify") config.message = $("#rtMsg").value.trim();
+    if ($("#rtFreq").value === "webhook") {
+      const w = whenFrom($$(".rt-rule", host).map((r) => ({ field: r.querySelector("[data-w=field]").value, op: r.querySelector("[data-w=op]").value, value: r.querySelector("[data-w=value]").value })), $("#rtMatch").value);
+      if (w) config.when = w;
+    }
     const cron = cronFrom({ freq: $("#rtFreq").value, time: $("#rtTime").value, weekday: +$("#rtDay").value });
     if (await act(() => automations.create({ name: $("#rtName").value.trim(), kind, cron, config, enabled: true }), "Rutine oprettet")) serverPart();
   };
@@ -222,7 +241,7 @@ function row(a) {
   return `<div class="item rt-row ${a.enabled ? "" : "off"}">
     <span class="st-light ${st}" style="margin-top:7px"></span>
     <div class="body"><b>${esc(a.name)}</b>
-      <div class="sub">${esc(KIND_LABEL[a.kind] || a.kind)} · ${esc(describeCron(a.cron))}${a.config?.webhook ? " · kan startes udefra" : ""}${a.enabled ? "" : " · sat på pause"}</div>
+      <div class="sub">${esc(KIND_LABEL[a.kind] || a.kind)} · ${esc(describeCron(a.cron))}${a.config?.webhook ? " · kan startes udefra" : ""}${a.when_text || a.config?.when ? ` · kun hvis ${esc(a.when_text || describeWhen(a.config.when))}` : ""}${a.enabled ? "" : " · sat på pause"}</div>
       ${a.last_output ? `<details><summary class="sub">Seneste: ${a.last_run_at ? esc(new Date(a.last_run_at).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" })) : ""}</summary><div class="job-result">${esc(a.last_output.slice(0, 1500))}</div></details>` : ""}
     </div>
     <div class="job-side">
