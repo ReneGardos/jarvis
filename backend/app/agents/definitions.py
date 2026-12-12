@@ -44,9 +44,12 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              BASE + " Du styrer brugerens computer gennem computer_*-værktøjerne. Se altid først (computer_look) før du "
              "skriver eller trykker taster, så du ved hvilken app der er i front. Tag små skridt og tjek resultatet. "
              "Indtastning, genveje og terminal kræver brugerens godkendelse – forklar kort hvad du vil gøre og hvorfor. "
-             "Gør aldrig noget med betaling, adgangskoder eller sletning af filer.",
-             ["computer_look", "computer_open", "computer_home", "computer_files", "computer_input", "computer_shell", "memory_search",
-              "current_time"], tier="cloud", max_steps=10, icon="cpu"),
+             "Gør aldrig noget med betaling, adgangskoder eller sletning af filer. "
+             "Enheder på netværket (TV, højttalere, lys, printere …): brug network_devices til at finde dem, network_scan til at "
+             "søge igen og network_control til at styre dem. Opfind aldrig enheder eller resultater, og sig først at noget er "
+             "gjort, når værktøjet svarer ok. Følsomme handlinger venter på brugerens godkendelse – sig det ærligt.",
+             ["computer_look", "computer_open", "computer_home", "computer_files", "computer_input", "computer_shell", "network_devices",
+              "network_scan", "network_control", "memory_search", "current_time"], tier="cloud", max_steps=10, icon="cpu"),
     AgentDef("business", "Business Agent", "Forretningsstrategi, forretningsmodeller og konkurrentanalyse.",
              BASE + " Du er erfaren strategikonsulent. Brug data, vær konkret og prioriter handlinger efter effekt.",
              ["web_search", "fetch_url", "memory_search", "document_search", "document_create", "team_status", "team_delegate", "n8n_run"],

@@ -53,7 +53,7 @@ class Monitor:
 
     def run_once(self) -> dict:
         from jarvis_mac import net
-        body = {"network": self.network() or {}, "scanned_at": int(time.time()), "full": True}
+        body = {"network": self.network() or {}, "scanned_at": int(time.time()), "full": True, "drivers": net.drivers_info()}
         try:
             body["devices"] = [net.brief(d) for d in self.scan()]
         except Exception as e:  # noqa: BLE001 – en fejlet søgning skal meldes, ikke vælte broen

@@ -1532,8 +1532,8 @@ def radio_lookup(name: str, country: str = "DK", fetch=None) -> dict:
 # ====================================================================== handlinger (kaldes fra actions.py)
 def act_scan(a: dict, ctx) -> dict:
     devices = scan(float(a.get("seconds") or 4), cfg=getattr(ctx, "cfg", None))
-    return {"devices": [brief(d) for d in devices], "count": len(devices),
-            "text": summary(devices)}
+    return {"devices": [brief(d) for d in devices], "count": len(devices), "text": summary(devices),
+            "network": {**local_network(), "drivers": drivers_info()}}
 
 
 def summary(devices: list[dict]) -> str:

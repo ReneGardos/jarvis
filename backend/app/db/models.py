@@ -449,6 +449,41 @@ class Device(Owned, Base, TimestampMixin):
     capabilities: Mapped[list] = mapped_column(JSON, default=list)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     version: Mapped[str] = mapped_column(String(20), default="")
+    # 2.0 netværksbro: indstillinger fra appen (fx scan_minutes) og hvad broen sidst meldte om sit netværk
+    settings: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    network: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    last_scan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_scan_error: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+
+class NetworkDevice(Owned, Base, TimestampMixin):
+    """En enhed, som en netværksbro har fundet på sit netværk (TV, højttaler, printer, HA-lys …).
+    Identitet = (bro, stable_id) – aldrig IP-adressen alene, da den kan skifte."""
+    __tablename__ = "network_devices"
+    __table_args__ = (UniqueConstraint("bridge_id", "stable_id", name="uq_network_device_bridge_stable"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bridge_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
+    stable_id: Mapped[str] = mapped_column(String(140))
+    name: Mapped[str] = mapped_column(String(80), default="", server_default="")            # dit eget navn ("" = fundet navn)
+    discovered_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    ip: Mapped[str] = mapped_column(String(45), default="", server_default="")
+    mac: Mapped[str] = mapped_column(String(17), default="", server_default="")
+    hostname: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    manufacturer: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    model: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    category: Mapped[str] = mapped_column(String(20), default="other", server_default="other", index=True)
+    os: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    protocols: Mapped[list] = mapped_column(JSON, default=list)
+    capabilities: Mapped[list] = mapped_column(JSON, default=list)
+    services: Mapped[list] = mapped_column(JSON, default=list)
+    state: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    confidence: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    online: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true(), index=True)
+    permission_level: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class DeviceAction(Owned, Base):
@@ -466,6 +501,13 @@ class DeviceAction(Owned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 2.0: kommandoer til enheder på netværket (bruges også som "NetworkCommand")
+    network_device_id: Mapped[int | None] = mapped_column(ForeignKey("network_devices.id", ondelete="SET NULL"), nullable=True,
+                                                          index=True)
+    level: Mapped[int] = mapped_column(Integer, default=0, server_default="0")              # tilladelsesniveau 1–5
+    approval: Mapped[str] = mapped_column(String(12), default="", server_default="")         # "" / pending / approved / rejected
+    idempotency_key: Mapped[str] = mapped_column(String(64), default="", server_default="", index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # ---------- 3.3: Personlig mail (IMAP/SMTP med app-adgangskode) ----------
