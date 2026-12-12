@@ -169,7 +169,7 @@ export function applyRoofMeasure(m0, d) {
   for (let i = 0; i < n; i++) {
     const t = tm.length === n ? tm[i] : null, ridge = valg[i] || (t && t.conf >= 0.45 ? t.ridge : null);
     if (!ridge) continue;
-    if (parts) parts[i].ridgeAxis = ridge; else m.roof.ridgeAxis = ridge;
+    if (parts) { parts[i].ridgeAxis = ridge; parts[i].maalt = true; } else m.roof.ridgeAxis = ridge;
   }
   if (parts) { m.roofParts = parts; m.roof.ridgeAxis = parts[0].ridgeAxis; }
   const main = tm.length === n ? tm[0] : null;
@@ -187,7 +187,9 @@ export function applyRoofMeasure(m0, d) {
 export function roofGroups(m) {
   const t = (m.walls || []).find((w) => w.type !== "int")?.thickness || 400;
   const base = { units: "mm", wallHeight: m.wallHeight || 2600, slab: false, build: m.build };
-  const parts = m.roofParts?.length ? m.roofParts.map((r) => ({ ...base, roof: { ...(m.roof || {}), ridgeAxis: r.ridgeAxis }, walls: rectWalls(r, t) })) : [mainModel(m)];
+  // Hele huset som ét sammenhængende tag (hovedhus + fløje med skotrender) – målte rygninger ligger i m.roofParts og bruges af roof3d
+  const parts = [{ ...mainModel(m), roofParts: m.roofParts }];
+  void t; void base; void rectWalls;
   const a = annexModel(m);
   return a ? [...parts, a] : parts;
 }
