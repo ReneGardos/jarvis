@@ -1,7 +1,7 @@
 // Find ejendommens udgifter automatisk: tjekliste over alle typiske udgifter, og forslag fundet i mail, bankudtog (CSV),
 // PDF/foto og indsat tekst. Brugeren vælger, hvad der lægges ind – intet gemmes uden et tryk.
 // Rene funktioner øverst (testes i node); net/AI kommer ind som deps.
-import { CATS, FREQ, LENDERS, LOAN_TYPES, guessCategory, guessLoanType, normalizeEstate, num, perYear } from "./estates.js";
+import { CATS, FREQ, LENDERS, LOAN_TYPES, guessCategory, guessLoanType, matchBills, normalizeEstate, num, perYear } from "./estates.js";
 
 // ---------------- Tjekliste ----------------
 /** Typiske årlige beløb for et dansk enfamiliehus (2026, groft). [min, max] eller funktion af m²/værdi. */
@@ -61,7 +61,7 @@ export function extractFromText(text, kilde = "tekst") {
     const beloeb = Math.abs(amts.at(-1));
     if (total) { totals.push({ l, kat, beloeb }); continue; }
     const fq = (FREQ_WORDS.find(([re]) => re.test(l)) || FREQ_WORDS.find(([re]) => re.test(t)) || [null, kat === "skat" ? "halvaar" : kat === "forsikring" ? "aar" : "aar"])[1];
-    out.push({ navn: l.replace(AMT, "").replace(/\s{2,}/g, " ").replace(/[:\-–]\s*$/, "").slice(0, 60).trim() || CATS[kat].split(" (")[0], kategori: kat, beloeb, frekvens: fq, kilde });
+    out.push({ navn: l.replace(AMT, "").replace(/(^|\s)(kr\.?|dkk|,-)(?=\s|$)/gi, " ").replace(/\b(pr\.?|per|om)\s*(md|måned|kvartal|kvt|halvår|år)\b\.?/gi, "").replace(/\s{2,}/g, " ").replace(/[:\-–]\s*$/, "").slice(0, 60).trim() || CATS[kat].split(" (")[0], kategori: kat, beloeb, frekvens: fq, kilde });
   }
   // "I alt"-linjer bruges kun, når dokumentet ikke har specificerede linjer
   if (!out.length) for (const x of totals) {
@@ -114,7 +114,7 @@ const norm = (t) => String(t).toLowerCase().replace(/\d{2,}[\d./-]*/g, "").repla
 const FREQ_BY_DAYS = (d) => (d >= 25 && d <= 36 ? "md" : d >= 80 && d <= 100 ? "kvartal" : d >= 170 && d <= 200 ? "halvaar" : d >= 340 && d <= 390 ? "aar" : null);
 
 /** Find faste betalinger i et bankudtog og hvad de sandsynligvis er. Ren funktion. */
-export function recurringFromTransactions(txs, estate = null) {
+export function recurringFromTransactions(txs, estate = null, others = []) {
   // Kun vejnavn/ejendomsnavn – ikke bynavnet (ellers ligner alle køb i byen en ejendomsudgift)
   const words = estate ? [...new Set(`${estate.navn} ${String(estate.adresse || "").split(",")[0]}`.toLowerCase().match(/[a-zæøå]{5,}/g) || [])] : [];
   const groups = {};
@@ -132,7 +132,7 @@ export function recurringFromTransactions(txs, estate = null) {
     const amts = g.map((t) => Math.abs(t.beloeb)).sort((a, b) => a - b);
     out.push({ navn: g[0].tekst.slice(0, 60), kategori: cat, beloeb: Math.round(amts[Math.floor(amts.length / 2)]), frekvens: freq || "engang", antal: g.length, sidst: ds.at(-1), kilde: "bank" });
   }
-  return out.sort((a, b) => perYear(b.beloeb, b.frekvens) - perYear(a.beloeb, a.frekvens));
+  return notOnOthers(out, others).sort((a, b) => perYear(b.beloeb, b.frekvens) - perYear(a.beloeb, a.frekvens));
 }
 
 /** Fjern forslag, ejendommen allerede har (samme kategori og ca. samme beløb). Ren funktion. */
@@ -149,63 +149,88 @@ export function dedupe(cands, e0) {
 // ---------------- Mail ----------------
 export const MAIL_QUERIES = ["ejendomsskat", "grundskyld", "forsikring", "renovation", "vand", "fjernvarme", "elregning", "grundejerforening", "acontoopkrævning", "skorstensfejer"];
 
-/** Søg i mailen efter ejendommens udgifter. deps: { api, generate? }. Returnerer forslag. */
-export async function fromMail(e, deps, { max = 8 } = {}) {
-  const adr = (e.adresse || "").split(",")[0];
-  const qs = [...MAIL_QUERIES, ...(adr ? [adr] : [])];
-  const seen = new Map();
-  for (const q of qs) {
-    try { for (const m of await deps.api(`/api/mail/inbox?${new URLSearchParams({ q, limit: 5 })}`)) if (!seen.has(m.uid)) seen.set(m.uid, m); } catch (err) { if (/404|Ingen mailkonto/i.test(err.message || "")) throw new Error("Ingen mail forbundet – forbind den under Mail"); }
-  }
+/** Kør fn over items med højst n ad gangen (mailserveren må ikke få 20 kald på én gang). */
+export async function pool(items, n, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } }));
+  return out;
+}
+
+const NO_MAIL = (err) => /404|Ingen mailkonto/i.test(err?.message || "");
+
+/** Søg i mailen og læs de nyeste træf – med teksten fra PDF-bilag (regninger kommer næsten altid som bilag).
+ *  Returnerer [{ uid, subject, text }]. Kaster kun, når ingen søgning lykkedes. */
+export async function mailScan(queries, deps, { max = 10, perQuery = 5, onProgress } = {}) {
+  const seen = new Map(); let ok = 0, lastErr = null;
+  await pool(queries, 4, async (q) => {
+    try { for (const m of (await deps.api(`/api/mail/inbox?${new URLSearchParams({ q, limit: perQuery })}`)) || []) if (m?.uid && !seen.has(m.uid)) seen.set(m.uid, m); ok++; }
+    catch (err) { lastErr = err; }
+  });
+  if (!ok) throw new Error(NO_MAIL(lastErr) || !lastErr ? "Ingen mail forbundet – forbind den under Mail" : `Mailen svarede ikke: ${lastErr.message}`);
   const msgs = [...seen.values()].sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, max);
-  const out = [];
-  for (const m of msgs) {
+  let done = 0;
+  const read = await pool(msgs, 3, async (m) => {
     try {
-      const full = await deps.api(`/api/mail/message/${encodeURIComponent(m.uid)}`);
-      const text = `${full.subject || m.subject || ""}\n${full.from_name || m.from_name || ""}\n${full.text || full.body || ""}`;
-      let found = extractFromText(text, `mail: ${(m.subject || "").slice(0, 40)}`);
-      if (!found.length && deps.generate) found = await extractWithAI(text, deps.generate, `mail: ${(m.subject || "").slice(0, 40)}`);
-      out.push(...found);
-    } catch { /* spring mailen over */ }
+      const full = await deps.api(`/api/mail/message/${encodeURIComponent(m.uid)}?bilag=1`);
+      const bilag = (full.bilag || []).map((x) => `\n=== Bilag: ${x.navn} ===\n${x.tekst}`).join("");
+      return { uid: m.uid, subject: full.subject || m.subject || "", text: `${full.subject || m.subject || ""}\n${full.from_name || m.from_name || ""}\n${full.text || full.body || ""}${bilag}`, bilag: (full.bilag || []).length };
+    } catch { return null; } finally { onProgress?.(`læser mail ${++done}/${msgs.length}`); }
+  });
+  return read.filter(Boolean);
+}
+
+const AI_MAX = 4;   // højst så mange AI-opslag pr. søgning (koster kvote)
+
+/** Søg i mailen efter ejendommens udgifter. deps: { api, generate? }. Returnerer forslag. */
+export async function fromMail(e, deps, opts = {}) {
+  const adr = (e.adresse || "").split(",")[0];
+  const msgs = await mailScan([...MAIL_QUERIES, ...(adr ? [adr] : [])], deps, { max: 10, ...opts });
+  const out = []; let ai = 0;
+  for (const m of msgs) {
+    const kilde = `mail: ${m.subject.slice(0, 40)}`;
+    let found = extractFromText(m.text, kilde);
+    if (!found.length && deps.generate && ai < AI_MAX && /kr|beløb|præmie|aconto|opkrævning/i.test(m.text)) { ai++; try { found = await extractWithAI(m.text, deps.generate, kilde); } catch { /* AI svarede ikke */ } }
+    out.push(...found);
   }
   return out;
 }
 
-// ---------------- Fil (PDF/foto/CSV/tekst) ----------------
-let _pdfjs = null;
-async function pdfText(file) {
-  if (!_pdfjs) {
-    _pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs");
-    _pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.worker.min.mjs";
-  }
-  const doc = await _pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
-  let out = "";
-  for (let p = 1; p <= Math.min(doc.numPages, 20); p++) { const tc = await (await doc.getPage(p)).getTextContent(); out += tc.items.map((it) => it.str).join(" ") + "\n"; }
-  return out.trim();
-}
+// ---------------- Fil (PDF/foto/CSV/Excel/Word/tekst) ----------------
 function imgDataUrl(file, max = 1400) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = () => rej(new Error("Kunne ikke læse billedet")); img.src = URL.createObjectURL(file); });
 }
+const OCR_PROMPT = "Skriv al tekst på billedet af dokumentet (regning, police, låneopgørelse) af præcist – især beløb, procentsatser, perioder og afsender. Kun teksten.";
+const ocrWith = (generate) => async (url) => generate([{ role: "system", content: OCR_PROMPT }, { role: "user", content: [{ type: "text", text: "Læs dokumentet." }, { type: "image_url", image_url: { url } }] }], { max_tokens: 1400, temperature: 0 });
+const isCsv = (f) => /\.csv$/i.test(f.name || "") || f.type === "text/csv";
+const isXlsx = (f) => /\.xlsx$/i.test(f.name || "");
 
-/** Læs en fil og find udgifter. CSV = bankudtog; PDF/tekst = regning/police; foto = AI læser teksten. */
+/** Excel-bankudtog → posteringer (første ark). */
+async function xlsxTransactions(file) {
+  const D = await import("./docread.js");
+  return parseBankCsv(D.rowsToCsv(await D.xlsxRows(await file.arrayBuffer())));
+}
+
+/** Læs en fil og find udgifter. CSV/Excel = bankudtog; PDF/Word/tekst = regning/police; foto og scannet PDF = AI læser teksten. */
 export async function fromFile(file, e, deps = {}) {
   const name = file.name || "fil";
-  if (/\.csv$/i.test(name) || file.type === "text/csv") return { kind: "bank", items: recurringFromTransactions(parseBankCsv(await file.text()), e) };
+  if (isCsv(file)) return { kind: "bank", items: recurringFromTransactions(parseBankCsv(await file.text()), e, deps.others) };
+  if (isXlsx(file)) { const tx = await xlsxTransactions(file); if (tx.length >= 3) return { kind: "bank", items: recurringFromTransactions(tx, e, deps.others) }; }
   const text = await fileText(file, deps);
   let items = extractFromText(text, name);
-  if (deps.generate && items.length < 2) { const ai = await extractWithAI(text, deps.generate, name); items = [...items, ...ai]; }
+  if (deps.generate && items.length < 2) { try { items = [...items, ...await extractWithAI(text, deps.generate, name)]; } catch { /* AI svarede ikke */ } }
   return { kind: "dokument", items };
 }
 
 async function fileText(file, deps = {}) {
-  const name = file.name || "fil";
   let text = "";
   if (/^image\//.test(file.type)) {
     if (!deps.generate) throw new Error("AI'en er ikke klar til at læse billeder");
-    text = await deps.generate([{ role: "system", content: "Skriv al tekst på billedet af dokumentet (regning, police, låneopgørelse) af præcist – især beløb, procentsatser, perioder og afsender. Kun teksten." },
-      { role: "user", content: [{ type: "text", text: "Læs dokumentet." }, { type: "image_url", image_url: { url: await imgDataUrl(file) } }] }], { max_tokens: 1200, temperature: 0 });
-  } else if (/\.pdf$/i.test(name) || file.type === "application/pdf") text = await pdfText(file);
-  else text = await file.text();
+    text = await ocrWith(deps.generate)(await imgDataUrl(file));
+  } else if (/\.(pdf|docx|xlsx|odt|rtf)$/i.test(file.name || "") || file.type === "application/pdf") {
+    const D = await import("./docread.js");
+    const r = await D.readDocument(file, { ocr: deps.generate ? ocrWith(deps.generate) : undefined, ocrPages: 3 });
+    text = r.text.replace(/\[(Side|Dias) \d+\]/g, "");
+  } else text = await file.text();
   if (!String(text).trim()) throw new Error("Ingen tekst i filen (scannet PDF? Tag et foto i stedet)");
   return text;
 }
@@ -227,7 +252,7 @@ export function extractLoans(text, kilde = "tekst") {
     const rente = PCT(new RegExp(`(?:kuponrente|nominel\\s*rente|rentesats|lånerente|rente)\\D{0,25}?${NUM}\\s*%`, "i"), p);
     const bidrag = PCT(new RegExp(`bidrag\\w*\\D{0,25}?${NUM}\\s*%`, "i"), p);
     const rest = KR(new RegExp(`(?:obligationsrestgæld|kontantrestgæld|restgæld|hovedstol|lånebeløb|restskyld)\\D{0,30}?${NUM}\\s*(?:kr|dkk)?`, "i"), p);
-    const ydelse = KR(new RegExp(`(?:terminsydelse|ydelse|at betale|månedlig betaling|kvartalsvis betaling)[^\\d%]{0,30}?${NUM}\\s*(?:kr|dkk)`, "i"), p);
+    const ydelse = KR(new RegExp(`(?:terminsydelse|ydelse|at betale|månedlig betaling|kvartalsvis betaling)[^\\d%]{0,30}?(?!(?:19|20)\\d\\d\\b)${NUM}(?!\\s*%)(?=\\s*(?:kr|dkk|$|\\n|\\s))`, "i"), p);
     if (!(rest > 1000 || ydelse > 100) || !(rente || bidrag || rest)) continue;
     const fq = /pr\.?\s*md|måned/i.test(p) ? "md" : /kvartal|termin/i.test(p) ? "kvartal" : "md";
     const tp = guessLoanType(p);
@@ -277,44 +302,137 @@ export function dedupeLoans(cands, e0) {
 
 export const LOAN_QUERIES = ["terminsopkrævning", "realkredit", "restgæld", "rentetilpasning", "årsopgørelse lån", "Totalkredit", "Nykredit", "Realkredit Danmark", "boliglån"];
 
-/** Søg i mailen efter lånene. */
-export async function loansFromMail(e, deps, { max = 8 } = {}) {
-  const seen = new Map();
-  for (const q of LOAN_QUERIES) {
-    try { for (const m of await deps.api(`/api/mail/inbox?${new URLSearchParams({ q, limit: 4 })}`)) if (!seen.has(m.uid)) seen.set(m.uid, m); } catch (err) { if (/404|Ingen mailkonto/i.test(err.message || "")) throw new Error("Ingen mail forbundet – forbind den under Mail"); }
-  }
-  const out = [];
-  for (const m of [...seen.values()].sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, max)) {
-    try {
-      const full = await deps.api(`/api/mail/message/${encodeURIComponent(m.uid)}`);
-      const text = `${full.subject || ""}\n${full.from_name || ""}\n${full.text || ""}`;
-      let found = extractLoans(text, `mail: ${(m.subject || "").slice(0, 40)}`);
-      if (!found.length && deps.generate && /rente|restgæld|ydelse/i.test(text)) found = await extractLoansWithAI(text, deps.generate, `mail: ${(m.subject || "").slice(0, 40)}`);
-      out.push(...found);
-    } catch { /* spring over */ }
+/** Søg i mailen efter lånene (inkl. PDF-bilag som terminsopkrævninger). */
+export async function loansFromMail(e, deps, opts = {}) {
+  const msgs = await mailScan(LOAN_QUERIES, deps, { max: 10, perQuery: 4, ...opts });
+  const out = []; let ai = 0;
+  for (const m of msgs) {
+    const kilde = `mail: ${m.subject.slice(0, 40)}`;
+    let found = extractLoans(m.text, kilde);
+    if (!found.length && deps.generate && ai < AI_MAX && /rente|restgæld|ydelse/i.test(m.text)) { ai++; try { found = await extractLoansWithAI(m.text, deps.generate, kilde); } catch { /* AI svarede ikke */ } }
+    out.push(...found);
   }
   return out;
 }
 
 /** Læs fil for lån: CSV = bankudtog, PDF/foto/tekst = låneopgørelse. */
 export async function loansFromFile(file, deps = {}) {
-  if (/\.csv$/i.test(file.name || "") || file.type === "text/csv") return loansFromTransactions(parseBankCsv(await file.text()));
+  if (isCsv(file)) return loansFromTransactions(parseBankCsv(await file.text()));
+  if (isXlsx(file)) { const tx = await xlsxTransactions(file); if (tx.length >= 3) return loansFromTransactions(tx); }
   const text = await fileText(file, deps);
   let items = extractLoans(text, file.name);
-  if (!items.length && deps.generate) items = await extractLoansWithAI(text, deps.generate, file.name);
+  if (!items.length && deps.generate) { try { items = await extractLoansWithAI(text, deps.generate, file.name); } catch { /* AI svarede ikke */ } }
   return items;
 }
 
 
 // ---------------- Banken direkte (Enable Banking via Forbindelser) ----------------
-/** Bankposteringer fra den forbundne bank (kun læsning). deps.api = account.api. Kaster med en forståelig besked. */
+/** Bankposteringer fra den forbundne bank (kun læsning). deps.api = account.api. Kaster med en forståelig besked.
+ *  Resultatet har .fra (ældste dato), så siden kan sige, hvis banken kun gav 90 dage. */
 export async function bankTransactions(deps, dage = 400) {
   let conns = [];
   try { conns = await deps.api("/api/connect"); } catch (err) { throw new Error(/404/.test(err.message || "") ? "Serveren kender ikke bankforbindelser endnu – prøv igen senere" : err.message); }
-  const bank = (conns || []).find((c) => c.kind === "bank" && c.status !== "login");
-  if (!bank) throw new Error("Banken er ikke forbundet – forbind den under Kom i gang → Bank (MitID, kun læseadgang)");
-  const r = await deps.api("/api/connect/call", { method: "POST", body: { conn: bank.id, tool: "bank_transactions", args: { dage } } });
+  const banks = (conns || []).filter((c) => c.kind === "bank");
+  const bank = banks.find((c) => c.status !== "login");
+  if (!bank) throw new Error(banks.length ? "Bankens samtykke er udløbet – forbind banken igen under Kom i gang → Bank" : "Banken er ikke forbundet – forbind den under Kom i gang → Bank (MitID, kun læseadgang)");
+  let r;
+  try { r = await deps.api("/api/connect/call", { method: "POST", body: { conn: bank.id, tool: "bank_transactions", args: { dage, max: 3000 } } }); }
+  catch (err) { throw new Error(/401|log ind/i.test(err.message || "") ? "Bankens samtykke er udløbet – forbind banken igen under Kom i gang → Bank" : `Banken svarede ikke: ${err.message}`); }
   let rows = [];
   try { rows = JSON.parse(r.text || "[]"); } catch { throw new Error("Banken svarede ikke med posteringer"); }
-  return rows.map((x) => ({ dato: String(x.dato || "").slice(0, 10), tekst: `${x.modpart || ""} ${x.tekst || ""}`.trim().slice(0, 120), beloeb: Number(x.beloeb) || 0 })).filter((x) => x.dato && x.beloeb);
+  if (!Array.isArray(rows)) throw new Error("Banken svarede ikke med posteringer");
+  const out = rows.map((x) => ({ dato: String(x.dato || "").slice(0, 10), tekst: `${x.modpart || ""} ${x.tekst || ""}`.trim().slice(0, 120), beloeb: Number(x.beloeb) || 0 })).filter((x) => x.dato && x.beloeb);
+  out.fra = out.reduce((m, x) => (x.dato < m ? x.dato : m), "9999");
+  return out;
+}
+
+// ---------------- Leje: indbetalinger fra lejerne ----------------
+const monthOf = (d) => { const [y, m, day] = d.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + (day >= 24 ? 1 : 0), 1)); return t.toISOString().slice(0, 7); };   // betalt sidst på måneden = næste måneds leje
+const nameWords = (s) => (String(s || "").toLowerCase().match(/[a-zæøå]{3,}/g) || []).filter((w) => !["og", "the", "aps", "husleje", "leje"].includes(w));
+
+/** Find lejeindbetalinger i banken: hvilke måneder er betalt pr. lejer, og nye faste indbetalinger der ligner husleje. Ren funktion. */
+export function rentFromTransactions(txs, e0) {
+  const e = normalizeEstate(e0);
+  const inc = txs.filter((t) => t.beloeb > 0).sort((a, b) => a.dato.localeCompare(b.dato));
+  const used = new Set(), betalinger = [];
+  for (const x of e.indtaegter.filter((i) => i.frekvens === "md" && num(i.beloeb) > 0)) {
+    const ws = nameWords(x.lejer), B = num(x.beloeb);
+    for (const t of inc) {
+      if (used.has(t)) continue;
+      const txt = t.tekst.toLowerCase(), near = Math.abs(t.beloeb - B) <= Math.max(50, B * 0.03), exact = Math.abs(t.beloeb - B) <= Math.max(1, B * 0.002);
+      const who = ws.some((w) => txt.includes(w));
+      if (!(near && (who || (exact && /leje|husleje/.test(txt))) || (exact && who))) continue;
+      const maaned = monthOf(t.dato);
+      if ((x.fra && maaned < x.fra.slice(0, 7)) || (x.til && maaned > x.til.slice(0, 7))) continue;
+      if (betalinger.some((b) => b.id === x.id && b.maaned === maaned)) continue;
+      used.add(t);
+      if ((x.betalinger || {})[maaned] !== "betalt") betalinger.push({ id: x.id, navn: x.navn, lejer: x.lejer, maaned, beloeb: t.beloeb, dato: t.dato });
+    }
+  }
+  // Nye faste indbetalinger, der ligner leje (mindst 2 måneder, ca. samme beløb)
+  const street = [...new Set(String(e.adresse || e.navn).split(",")[0].toLowerCase().match(/[a-zæøå]{5,}/g) || [])];
+  const groups = {};
+  for (const t of inc) if (!used.has(t) && t.beloeb >= 1500 && (/husleje|leje\b|lejer/i.test(t.tekst) || street.some((w) => t.tekst.toLowerCase().includes(w)))) (groups[norm(t.tekst)] ||= []).push(t);
+  const nye = Object.values(groups).filter((g) => g.length >= 2).map((g) => {
+    const ds = g.map((t) => t.dato).sort(), gaps = ds.slice(1).map((d, i) => (Date.parse(d) - Date.parse(ds[i])) / 864e5).sort((a, b) => a - b);
+    const amts = g.map((t) => t.beloeb).sort((a, b) => a - b);
+    return { navn: "Husleje", lejer: g[0].tekst.replace(/husleje|leje/gi, "").replace(/\s+/g, " ").trim().slice(0, 40), beloeb: Math.round(amts[Math.floor(amts.length / 2)]), frekvens: FREQ_BY_DAYS(gaps[Math.floor(gaps.length / 2)]) || "md", fra: ds[0].slice(0, 8) + "01", antal: g.length, kilde: "bank" };
+  }).filter((x) => !e.indtaegter.some((i) => Math.abs(num(i.beloeb) - x.beloeb) <= Math.max(50, x.beloeb * 0.03)));
+  return { betalinger, nye };
+}
+
+// ---------------- Flere ejendomme ----------------
+/** Fjern forslag, der allerede står på en ANDEN af brugerens ejendomme (samme kategori og ca. samme beløb). Ren funktion. */
+export function notOnOthers(cands, others = []) {
+  const all = others.map(normalizeEstate);
+  return cands.filter((c) => !all.some((o) => o.udgifter.some((u) => u.kategori === c.kategori && Math.abs(num(u.beloeb) - num(c.beloeb)) <= Math.max(50, num(c.beloeb) * 0.05))));
+}
+
+/** Slå lån fundet i dokumenter sammen med ydelser fundet i banken (samme långiver eller ca. samme ydelse). Ren funktion. */
+export function mergeLoans(doc = [], bank = []) {
+  const out = doc.map((l) => ({ ...l }));
+  for (const b of bank) {
+    const hit = out.find((l) => (b.laangiver && l.laangiver === b.laangiver && (!l.ydelse || Math.abs(l.ydelse - b.ydelse) <= Math.max(300, b.ydelse * 0.1))) || (l.ydelse && Math.abs(l.ydelse - b.ydelse) <= Math.max(100, b.ydelse * 0.03)));
+    if (hit) { if (!hit.ydelse) { hit.ydelse = b.ydelse; hit.frekvens = b.frekvens; } hit.antal = b.antal; hit.kilde = `${hit.kilde} + bank`; }
+    else out.push(b);
+  }
+  return out;
+}
+
+// ---------------- Find alt automatisk ----------------
+/** Kør alle kilder på én gang: banken, mailen (med PDF-bilag) og Regninger-siden.
+ *  deps: { api, generate?, bills?, others?, onProgress? }. Returnerer forslag + status pr. kilde – fejl i én kilde stopper ikke de andre. */
+export async function autoFind(e0, deps) {
+  const e = normalizeEstate(e0), say = deps.onProgress || (() => {});
+  const kilder = [], udg = [], laanDoc = []; let laanBank = [], leje = { betalinger: [], nye: [] };
+  const adr = (e.adresse || "").split(",")[0];
+  const [bank, mail] = await Promise.allSettled([
+    (async () => { say("henter bankposteringer…"); return bankTransactions(deps); })(),
+    (async () => mailScan([...MAIL_QUERIES, ...LOAN_QUERIES, ...(adr ? [adr] : [])], deps, { max: 14, perQuery: 4, onProgress: say }))(),
+  ]);
+  if (bank.status === "fulfilled") {
+    const tx = bank.value;
+    udg.push(...recurringFromTransactions(tx, e)); laanBank = loansFromTransactions(tx); leje = rentFromTransactions(tx, e);
+    const days = tx.length ? Math.round((Date.now() - Date.parse(tx.fra)) / 864e5) : 0;
+    kilder.push({ k: "bank", ok: true, tekst: tx.length ? `${tx.length} posteringer${days ? ` (${days < 120 ? "kun de seneste ~3 måneder – banken gav ikke mere" : `${Math.round(days / 30)} måneder`})` : ""}` : "ingen posteringer" });
+  } else kilder.push({ k: "bank", ok: false, tekst: bank.reason?.message || "fejl" });
+  if (mail.status === "fulfilled") {
+    let ai = 0, bilag = 0;
+    for (const m of mail.value) {
+      const kilde = `mail: ${m.subject.slice(0, 40)}`; bilag += m.bilag || 0;
+      let u = extractFromText(m.text, kilde), l = extractLoans(m.text, kilde);
+      if (!u.length && !l.length && deps.generate && ai < AI_MAX && /kr|rente|restgæld|præmie|aconto|opkrævning/i.test(m.text)) {
+        ai++;
+        try { [u, l] = /rente|restgæld|terminsydelse/i.test(m.text) ? [[], await extractLoansWithAI(m.text, deps.generate, kilde)] : [await extractWithAI(m.text, deps.generate, kilde), []]; } catch { /* AI svarede ikke */ }
+      }
+      // En låneopgørelse er ikke en driftsudgift
+      udg.push(...(l.length ? u.filter((x) => !["andet"].includes(x.kategori) && !/rente|ydelse|lån/i.test(x.navn)) : u)); laanDoc.push(...l);
+    }
+    kilder.push({ k: "mail", ok: true, tekst: `${mail.value.length} mails læst${bilag ? `, ${bilag} bilag` : ""}` });
+  } else kilder.push({ k: "mail", ok: false, tekst: mail.reason?.message || "fejl" });
+  const bills = matchBills(e, deps.bills || []).map((b) => ({ navn: b.kreditor, kategori: b.kategori, beloeb: num(b.beloeb), frekvens: b.kategori === "forsikring" ? "kvartal" : b.kategori === "skat" ? "halvaar" : "aar", kilde: "Regninger" }));
+  if (bills.length) { udg.push(...bills); kilder.push({ k: "regninger", ok: true, tekst: `${bills.length} regninger` }); }
+  const others = deps.others || [];
+  const before = dedupe(udg, e), udgifter = notOnOthers(before, others);
+  return { udgifter, andre: before.length - udgifter.length, laan: dedupeLoans(mergeLoans(laanDoc, laanBank), e), leje, kilder };
 }

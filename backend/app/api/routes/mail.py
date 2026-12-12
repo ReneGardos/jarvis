@@ -115,11 +115,12 @@ async def get_inbox(unread: bool = False, q: str = "", limit: int = 20, db: Asyn
 
 
 @router.get("/message/{uid:path}")
-async def get_message(uid: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+async def get_message(uid: str, bilag: bool = False, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """bilag=1: teksten fra PDF-/tekstbilag kommer med (kun IMAP-konti) – bruges af Mine ejendomme til regninger."""
     if "|" in uid:
         src, raw = uid.split("|", 1)
         try:
-            m = await H.read(db, user.id, src, raw)
+            m = await (H.read(db, user.id, src, raw, bilag) if bilag else H.read(db, user.id, src, raw))
         except (ValueError, LookupError) as e:
             raise HTTPException(404, str(e)) from None
         except Exception as e:  # noqa: BLE001 – tjenesten svarede ikke
@@ -128,7 +129,8 @@ async def get_message(uid: str, db: AsyncSession = Depends(get_db), user: User =
         return {"to": [], "cc": [], "references": "", "message_id": "", "attachments": [], **m,
                 "uid": uid, "text": text, "message": m.get("message") or text}
     try:
-        return await M.read(await _cfg(db), uid)
+        cfg = await _cfg(db)
+        return await (M.read(cfg, uid, bilag) if bilag else M.read(cfg, uid))
     except M.MailError as e:
         raise HTTPException(502, str(e)) from None
 

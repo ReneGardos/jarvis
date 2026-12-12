@@ -217,3 +217,30 @@ def test_auto_reply_only_known_contacts_only_replies(users, fakemail):  # noqa: 
             perms = (await c.get("/api/mail/permissions", headers=a)).json()
             assert perms["standing"]["auto_reply"]["enabled"] is True and perms["standing"]["jobs"]["enabled"] is False
     run(scenario())
+
+
+def _pdf(text: str) -> bytes:
+    """Mindste gyldige PDF med én linje tekst (til test af bilag)."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out)); out += f"{i} 0 obj\n".encode() + o + b"\nendobj\n"
+    x = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
+    return out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF".encode()
+
+
+def test_attachment_texts_reads_pdf_bills():
+    from email.message import EmailMessage
+    from app.services import mail as M
+    m = EmailMessage(); m["Subject"] = "Din opkraevning"; m.set_content("Se vedhaeftede")
+    m.add_attachment(_pdf("Husforsikring 1.450,00 kr pr. kvartal"), maintype="application", subtype="pdf", filename="police.pdf")
+    m.add_attachment(b"\x89PNG", maintype="image", subtype="png", filename="logo.png")
+    got = M.attachment_texts(m)
+    assert [b["navn"] for b in got] == ["police.pdf"] and "1.450,00" in got[0]["tekst"]
+    d = M.full(m, "7", bilag=True)
+    assert d["bilag"][0]["navn"] == "police.pdf" and "bilag" not in M.full(m, "7")

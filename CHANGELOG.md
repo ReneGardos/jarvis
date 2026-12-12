@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v258) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v259) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
@@ -8,6 +8,15 @@
 - **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
 - **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
 - **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+## Mine ejendomme finder selv udgifter, lån og leje (app v258)
+
+- **Find alt automatisk:** én knap øverst på hver ejendom gennemgår banken (op til et år), mailen inkl. PDF-bilag og Regninger-siden på én gang. Du ser, hvad hver kilde gav (og en knap til at forbinde den, hvis den mangler), og vælger selv, hvad der lægges ind.
+- **Leje fra banken:** lejernes indbetalinger markerer måneder som betalt, og nye faste lejeindbetalinger foreslås som lejeindtægt.
+- **Mail læser nu PDF-bilag** (regninger, policer, terminsopkrævninger) for mailkonti forbundet med IMAP. Mailene søges parallelt, og Jarvis siger tydeligt fra, hvis mailen ikke svarer, i stedet for "fandt intet".
+- **Banken henter hele året** (før kun de nyeste 200 posteringer) og falder tilbage til 90 dage, hvis banken ikke giver mere. Udløbet samtykke siges tydeligt.
+- **Filer:** scannede PDF'er læses af billed-AI'en, Word-filer og Excel-bankudtog virker også.
+- **Flere ejendomme:** udgifter, der allerede står på en anden af dine ejendomme, foreslås ikke igen. Lån fundet i et dokument slås sammen med ydelsen fra banken.
+- **Chatten:** "find mine udgifter til Vestergade" åbner ejendommen og starter søgningen (estate_find).
 ## Jarvis forbinder selv dine apparater (app v257, Jarvis til Mac 1.4.1)
 
 - **"Lad Jarvis gøre det"** ved LG ThinQ, Samsung SmartThings, Home Connect og Sonos (Enheder → Broer). Jarvis åbner producentens side i din egen browser på Mac'en, laver nøglen eller trykker Godkend, og serveren forbinder bagefter selv. Du logger kun ind, når den beder om det.

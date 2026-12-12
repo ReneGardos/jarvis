@@ -500,8 +500,8 @@ BANK_TOOLS = [
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "bank_balances", "description": "Saldo på alle eller én konto.", "annotations": {"readOnlyHint": True},
      "inputSchema": {"type": "object", "properties": {"konto": {"type": "string"}}}},
-    {"name": "bank_transactions", "description": "Posteringer (standard: sidste 30 dage). Søg evt. på tekst.", "annotations": {"readOnlyHint": True},
-     "inputSchema": {"type": "object", "properties": {"konto": {"type": "string"}, "dage": {"type": "integer"}, "q": {"type": "string"}}}},
+    {"name": "bank_transactions", "description": "Posteringer (standard: sidste 30 dage, højst 400). Søg evt. på tekst; retning ud/ind; max antal (standard 200).", "annotations": {"readOnlyHint": True},
+     "inputSchema": {"type": "object", "properties": {"konto": {"type": "string"}, "dage": {"type": "integer"}, "q": {"type": "string"}, "retning": {"type": "string", "enum": ["ud", "ind"]}, "max": {"type": "integer"}}}},
 ]
 
 
@@ -538,17 +538,31 @@ async def bank_call(db, conn: dict, tool: str, args: dict) -> str:
         return json.dumps(out, ensure_ascii=False)
     if tool == "bank_transactions":
         from datetime import date, timedelta
-        days = max(1, min(int(args.get("dage") or 30), 365))
+        days = max(1, min(int(args.get("dage") or 30), 400))
+        limit = max(1, min(int(args.get("max") or 200), 3000))
+        way = str(args.get("retning") or "").lower()          # "ud" = kun udgifter, "ind" = kun indbetalinger
         rows = []
-        for a in pick[:3]:
-            params, n = {"date_from": (date.today() - timedelta(days=days)).isoformat()}, 0
-            while n < 5:
-                j = await eb(db, "GET", f"/accounts/{a['uid']}/transactions", params=params)
-                rows += [{**r, "konto": a.get("name") or a.get("iban", "")[-4:]} for r in tx_rows(j.get("transactions") or [], str(args.get("q") or ""))]
-                if not j.get("continuation_key"):
-                    break
-                params["continuation_key"], n = j["continuation_key"], n + 1
-        return json.dumps(rows[:200], ensure_ascii=False)
+        for a in pick[:5]:
+            konto = a.get("name") or a.get("iban", "")[-4:]
+            for span in ([days, 90] if days > 90 else [days]):     # mange banker giver kun 90 dage uden nyt samtykke
+                params, n, got = {"date_from": (date.today() - timedelta(days=span)).isoformat()}, 0, []
+                try:
+                    while n < 25:
+                        j = await eb(db, "GET", f"/accounts/{a['uid']}/transactions", params=params)
+                        got += [{**r, "konto": konto} for r in tx_rows(j.get("transactions") or [], str(args.get("q") or ""))]
+                        if not j.get("continuation_key"):
+                            break
+                        params["continuation_key"], n = j["continuation_key"], n + 1
+                except ValueError:
+                    if span != days or days <= 90:
+                        raise
+                    continue
+                rows += got
+                break
+        if way in ("ud", "ind"):
+            rows = [r for r in rows if (r["beloeb"] < 0) == (way == "ud")]
+        rows.sort(key=lambda r: r["dato"], reverse=True)
+        return json.dumps(rows[:limit], ensure_ascii=False)
     raise ValueError(f"Ukendt bankværktøj: {tool}")
 
 
