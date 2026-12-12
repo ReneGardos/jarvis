@@ -100,13 +100,38 @@ export function estateSummary(e0, today = new Date().toISOString().slice(0, 10))
   if (rest > 0) adv.push(`Restance: ${Math.round(rest).toLocaleString("da-DK")} kr i ubetalt leje`);
   if (!e.vaerdi && e.koebspris) adv.push("Værdien er ikke opdateret siden købet");
   else if (e.vaerdi_dato && e.vaerdi_dato < addDays(today, -365)) adv.push("Værdien er over et år gammel – opdatér den");
+  // Advarsler med vægt (hoej/mellem/lav) og hvilken fane der løser dem – siden sorterer og grupperer efter dem
+  const warn = adv.map((t) => ({ tekst: t,
+    niveau: /Restance|Negativt cashflow|forsinkede|Belåning/.test(t) ? "hoej" : /Mangler udgifter|mangler rentesats|uden registreret leje/.test(t) ? "mellem" : "lav",
+    tab: /Restance|leje/i.test(t) ? "indtaegter" : /rentesats|Belåning/.test(t) ? "laan" : /Mangler udgifter/.test(t) ? "udgifter" : /opgaver/.test(t) ? "opgaver" : "overblik" }));
+  const rang = { hoej: 0, mellem: 1, lav: 2 };
+  warn.sort((a, b) => rang[a.niveau] - rang[b.niveau]);
+  const rente_snit = gaeld && !e.laan.some((l) => num(l.restgaeld) > 0 && !num(l.rente_pct)) ? Math.round(renterAar / gaeld * 1000) / 10 : null;
+  const egen = (e.type === "bolig" || e.type === "sommerhus") && !lejeAar;
   const r = (x) => Math.round(x);
-  return { id: e.id, navn: e.navn, vaerdi: r(vaerdi), gaeld: r(gaeld), friv: r(friv), ltv: ltv == null ? null : Math.round(ltv * 10) / 10,
+  return { id: e.id, navn: e.navn, type: e.type, egen, warn, komplet: completeness(e, today), rente_snit,
+    maaned: { drift: r(driftAar / 12), renter: r(renterAar / 12), afdrag: r(afdragAar / 12), leje: r(lejeAar / 12) }, vaerdi: r(vaerdi), gaeld: r(gaeld), friv: r(friv), ltv: ltv == null ? null : Math.round(ltv * 10) / 10,
     driftAar: r(driftAar), drift: Object.fromEntries(Object.entries(drift).map(([k, v]) => [k, r(v)])), engang: r(engang),
     ydelseAar: r(ydelseAar), renterAar: r(renterAar), afdragAar: r(afdragAar), lejeAar: r(lejeAar),
     resultatAar: r(resultatAar), cashflowAar: r(cashflowAar), cashflowMd: r(cashflowAar / 12), udgiftMd: r((driftAar + ydelseAar) / 12),
     afkast_pct: afkast == null ? null : Math.round(afkast * 10) / 10, brutto_pct: brutto == null ? null : Math.round(brutto * 10) / 10,
     stigning: r(stigning), kr_m2_aar: e.boligareal ? r(driftAar / e.boligareal) : null, restance: r(rest), frister, advarsler: adv };
+}
+
+/** Hvor komplette er oplysningerne? 0–100 % + hvad der mangler, og hvilken fane det udfyldes på. Ren funktion. */
+export function completeness(e0, today = new Date().toISOString().slice(0, 10)) {
+  const e = normalizeEstate(e0);
+  const tjek = [
+    [!!e.adresse, "Adresse", "stamdata"],
+    [e.boligareal > 0 || e.type === "grund", "Boligareal", "stamdata"],
+    [e.koebspris > 0, "Købspris", "stamdata"],
+    [e.vaerdi > 0 && (!e.vaerdi_dato || e.vaerdi_dato >= addDays(today, -365)), "Værdi fra det seneste år", "overblik"],
+  ];
+  if (e.type !== "grund") for (const k of EXPECTED) tjek.push([e.udgifter.some((u) => u.kategori === k), CATS[k].split(" (")[0], "udgifter"]);
+  if (e.laan.length) tjek.push([e.laan.every((l) => num(l.restgaeld) > 0 && num(l.rente_pct) > 0), "Restgæld og rente på alle lån", "laan"]);
+  if (e.type === "udlejning" || e.type === "erhverv") tjek.push([e.indtaegter.length > 0, "Leje", "indtaegter"]);
+  const ok = tjek.filter((t) => t[0]).length;
+  return { pct: Math.round(ok / tjek.length * 100), mangler: tjek.filter((t) => !t[0]).map(([, tekst, tab]) => ({ tekst, tab })) };
 }
 
 /** Hele porteføljen. Ren funktion. */
@@ -115,11 +140,24 @@ export function portfolio(list = [], today) {
   const rows = act.map((e) => estateSummary(e, today));
   const sum = (k) => rows.reduce((a, x) => a + (x[k] || 0), 0);
   const v = sum("vaerdi"), g = sum("gaeld");
+  const leje = rows.filter((x) => !x.egen), egne = rows.filter((x) => x.egen);
+  const sumOf = (rs, k) => rs.reduce((a, x) => a + (x[k] || 0), 0);
+  const renterAar = sum("renterAar");
+  const rang = { hoej: 0, mellem: 1, lav: 2 };
   return { antal: rows.length, vaerdi: v, gaeld: g, friv: v - g, ltv: v ? Math.round(g / v * 1000) / 10 : null,
+    renterAar, afdragAar: sum("afdragAar"), stigning: sum("stigning"), restance: sum("restance"),
+    rente_snit: g && rows.every((x) => !x.gaeld || x.rente_snit != null) ? Math.round(renterAar / g * 1000) / 10 : null,
+    maaned: { drift: Math.round(sum("driftAar") / 12), renter: Math.round(renterAar / 12), afdrag: Math.round(sum("afdragAar") / 12), leje: Math.round(sum("lejeAar") / 12) },
+    udlejning: { antal: leje.length, cashflowMd: Math.round(sumOf(leje, "cashflowAar") / 12), lejeAar: sumOf(leje, "lejeAar"),
+      brutto_pct: sumOf(leje, "vaerdi") && sumOf(leje, "lejeAar") ? Math.round(sumOf(leje, "lejeAar") / sumOf(leje, "vaerdi") * 1000) / 10 : null },
+    egne: { antal: egne.length, udgiftMd: Math.round(sumOf(egne, "udgiftMd")), afdragMd: Math.round(sumOf(egne, "afdragAar") / 12) },
+    komplet: rows.length ? Math.round(rows.reduce((a, x) => a + x.komplet.pct, 0) / rows.length) : 0,
+    warn: rows.flatMap((x) => x.warn.map((w) => ({ ...w, ejendom: x.navn, id: x.id }))).sort((a, b) => rang[a.niveau] - rang[b.niveau]),
     driftAar: sum("driftAar"), ydelseAar: sum("ydelseAar"), lejeAar: sum("lejeAar"), resultatAar: sum("resultatAar"),
     cashflowMd: Math.round(sum("cashflowAar") / 12), udgiftMd: Math.round((sum("driftAar") + sum("ydelseAar")) / 12),
     frister: rows.flatMap((x) => x.frister.map((f) => ({ ...f, ejendom: x.navn, id: x.id }))).sort((a, b) => a.dato.localeCompare(b.dato)),
-    advarsler: rows.flatMap((x) => x.advarsler.map((t) => ({ ejendom: x.navn, id: x.id, tekst: t }))), rows };
+    advarsler: rows.flatMap((x) => x.advarsler.map((t) => ({ ejendom: x.navn, id: x.id, tekst: t }))),
+    muligheder: act.flatMap((e) => insights(e, today).map((m) => ({ ...m, ejendom: e.navn, id: e.id }))), historik: valueHistory(act), rows };
 }
 
 /** Tilføj en post fra chatten/siden. type: udgift | laan | indtaegt | opgave | undersoegelse. Ren funktion (returnerer ny ejendom). */
@@ -173,8 +211,13 @@ export function rentStatus(i, today = new Date().toISOString().slice(0, 10)) {
   const end = i.til && i.til < today ? i.til : today;
   const mdr = monthsBetween(i.fra, end).slice(-24);
   const bet = i.betalinger || {};
-  const ubetalt = mdr.filter((k) => bet[k] !== "betalt" && (k < ym(today) || Number(today.slice(8, 10)) > 5));   // forfald d. 1., 5 dages frist
-  return { maaneder: mdr.map((k) => ({ maaned: k, status: bet[k] || (ubetalt.includes(k) ? "mangler" : "ikke forfalden") })), ubetalt, restance: ubetalt.length * num(i.beloeb) };
+  // Måneder før den første registrerede betaling er "ukendt" – ellers bliver en lejer, man først begynder at følge nu,
+  // regnet som skyldig i al leje siden indflytning. Er intet registreret endnu, regnes der ingen restance.
+  const forste = Object.keys(bet).filter((k) => /^\d{4}-\d{2}$/.test(k)).sort()[0];
+  const forfalden = (k) => k < ym(today) || Number(today.slice(8, 10)) > 5;   // forfald d. 1., 5 dages frist
+  const ubetalt = forste ? mdr.filter((k) => k >= forste && bet[k] !== "betalt" && forfalden(k)) : [];
+  return { maaneder: mdr.map((k) => ({ maaned: k, status: bet[k] || (ubetalt.includes(k) ? "mangler" : forfalden(k) ? "ukendt" : "ikke forfalden") })),
+    ubetalt, restance: ubetalt.length * num(i.beloeb), registreret: !!forste };
 }
 
 /** Marker en husleje som betalt/ikke betalt. Ren funktion (ny ejendom). */
@@ -276,4 +319,52 @@ export function guessLoanType(t) {
   const s = String(t).toLowerCase();
   return /f-?kort|cibor|cita|kort rente|variabel/.test(s) ? "fkort" : /\bf1\b|1-årig|1 år/.test(s) ? "f1" : /\bf3\b|3-årig/.test(s) ? "f3" : /\bf5\b|5-årig/.test(s) ? "f5"
     : /renteloft|rentemax|cap/.test(s) ? "rentemax" : /fast rente|fastforrentet|obligationslån|\d,\d+\s*%\s*(?:20[3-5]\d)/.test(s) ? "fast" : /banklån|boliglån|privatlån|bank/.test(s) ? "bank" : "andet";
+}
+
+// ---------------- Værdi over tid for hele porteføljen ----------------
+/** Samlet værdi pr. dato: for hver ejendom bruges den senest kendte værdi (købsprisen fra købsdatoen). Ren funktion. */
+export function valueHistory(list = []) {
+  const act = list.map(normalizeEstate).filter((e) => e.status !== "solgt");
+  const pts = act.map((e) => {
+    const p = e.vaerdier.map((v) => ({ dato: v.dato, vaerdi: num(v.vaerdi) }));
+    if (e.koebspris && e.koebsdato && !p.some((v) => v.dato === e.koebsdato)) p.push({ dato: e.koebsdato, vaerdi: e.koebspris });
+    if (e.vaerdi && e.vaerdi_dato && !p.some((v) => v.dato === e.vaerdi_dato)) p.push({ dato: e.vaerdi_dato, vaerdi: e.vaerdi });
+    return p.filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v.dato) && v.vaerdi > 0).sort((a, b) => a.dato.localeCompare(b.dato));
+  });
+  const datoer = [...new Set(pts.flat().map((v) => v.dato))].sort();
+  const koeb = new Set(act.filter((e) => e.koebsdato).map((e) => e.koebsdato));
+  return datoer.map((d) => ({ dato: d, koeb: koeb.has(d) && d !== datoer[0], vaerdi: Math.round(pts.reduce((a, p) => { const k = p.filter((v) => v.dato <= d).at(-1); return a + (k ? k.vaerdi : 0); }, 0)) }));
+}
+
+// ---------------- Muligheder: konkrete råd med beløb ----------------
+/** Ting der kan spare penge eller bør gøres nu – med et anslået beløb og en handling. Ren funktion. */
+export function insights(e0, today = new Date().toISOString().slice(0, 10)) {
+  const e = normalizeEstate(e0);
+  const r = estateSummary(e, today);
+  const out = [];
+  const rk = e.laan.filter((l) => l.rentetype !== "bank" && num(l.restgaeld) > 0);
+  // Belåningsgrænser: realkreditinstitutterne sænker typisk bidragssatsen under 80, 60 og 40 %
+  if (r.vaerdi && r.gaeld && rk.some((l) => num(l.bidrag_pct) > 0)) {
+    const t = [80, 60, 40].find((x) => r.ltv > x);
+    if (t) {
+      const need = Math.round(r.gaeld - t / 100 * r.vaerdi);
+      if (need > 0 && need <= r.gaeld * 0.15) out.push({ tekst: `Afdrag ${need.toLocaleString("da-DK")} kr, så kommer belåningen under ${t} %`, detalje: "Realkreditinstitutterne giver typisk lavere bidragssats under 80, 60 og 40 % – spørg banken, hvad du sparer.", handling: "laan", beloeb: need });
+    }
+  }
+  for (const l of e.laan) {
+    if (l.rentetilpasning && l.rentetilpasning >= today && l.rentetilpasning <= addDays(today, 150))
+      out.push({ tekst: `Rentetilpasning på ${l.navn} ${l.rentetilpasning.split("-").reverse().join("/")}`, detalje: "Tjek dagens renter og overvej fast rente eller en anden løbetid i god tid.", handling: "renter" });
+    if (l.rentetype === "fast" && num(l.rente_pct) >= 4 && num(l.restgaeld) > 0)
+      out.push({ tekst: `${l.navn}: fast rente på ${String(l.rente_pct).replace(".", ",")} %`, detalje: "Er renten på nye fastforrentede lån faldet mindst ca. 1 %-point, kan det betale sig at omlægge ned.", handling: "renter" });
+  }
+  const bank = e.laan.filter((l) => l.rentetype === "bank" && num(l.restgaeld) > 0 && num(l.rente_pct) > 0);
+  const rkRente = rk.length ? rk.reduce((a, l) => a + num(l.restgaeld) * (num(l.rente_pct) + num(l.bidrag_pct)), 0) / rk.reduce((a, l) => a + num(l.restgaeld), 0) : 4.5;
+  for (const l of bank) {
+    const spar = Math.round(num(l.restgaeld) * (num(l.rente_pct) - rkRente) / 100);
+    if (spar > 2000 && (r.ltv == null || r.ltv < 80)) out.push({ tekst: `Flyt ${l.navn} ind i realkreditlånet – ca. ${spar.toLocaleString("da-DK")} kr/år`, detalje: `Banklånet koster ${String(l.rente_pct).replace(".", ",")} % mod ca. ${rkRente.toFixed(1).replace(".", ",")} % i realkredit, og belåningen er under 80 %. Omkostninger ved omlægning er ikke regnet med.`, handling: "laan", beloeb: spar });
+  }
+  if (r.brutto_pct != null && r.brutto_pct < 4 && e.type !== "bolig") out.push({ tekst: `Bruttoafkast kun ${String(r.brutto_pct).replace(".", ",")} %`, detalje: "Under ca. 4 % er udlejningen svag i forhold til værdien – tjek om lejen følger markedet.", handling: "udlej" });
+  for (const i of e.indtaegter) if (i.til && i.til >= today && i.til <= addDays(today, 90))
+    out.push({ tekst: `Lejekontrakten med ${i.lejer || i.navn} udløber ${i.til.split("-").reverse().join("/")}`, detalje: "Forlæng, genudlej eller varsl en lejeregulering i god tid.", handling: "indtaegter" });
+  return out;
 }

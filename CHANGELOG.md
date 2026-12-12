@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v255) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v257) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
@@ -8,6 +8,13 @@
 - **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
 - **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
 - **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+## 3D: solstudie, dag/nat, rigtige mursten og have (app v256)
+
+- **Solstudie:** "☀ Sol" i 3D – vælg dato og klokkeslæt, eller afspil en hel dag. Solen står rigtigt for husets placering (bredde/længde fra adressen) og nordretning, med dansk sommertid, og skyggerne følger med. Genveje: Nu, 21. juni og 21. december.
+- **Dag og nat:** himmel og lys skifter med solhøjden, med tusmørke; om aftenen lyser vinduerne varmt.
+- **Facader med rigtigt materiale:** mursten i halvstensforbandt med fuger og farvespil (normalsten 228×54 mm), langformat tegl, lodrette/vandrette brædder, plader, zink med falser eller puds – efter det valgte facadedesign.
+- **Have:** græsplæne på grunden, hæk langs skellet (ikke mod vejen), terrasse ved havedøren og sti med trappesten til hoveddøren. Kan slås fra under Lag → Have.
+
 ## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v254)
 
 - **Ny side YouTube-studie** (Værktøjer → YouTube-studie, eller skriv "lav en YouTube-video om …" i chatten). Du beskriver kanalen én gang: navn, emne, tone, format (Shorts eller almindelig video), sprog og hvor tit der skal udgives.
