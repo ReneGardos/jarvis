@@ -1077,6 +1077,14 @@ async function draw3d(m) {
           pushT(A, B, C); pushT(A, C, D2);
         }
         if (soff.length) roofParts.push(...addMesh(geomFrom(soff), mat(0xf4f1ea, { roughness: 0.9 }), false));
+        // Tagstensrækker: lægtelinjerne fra tagplanen lagt på tagfladens overside (tR målt vinkelret ⇒ tR/cos lodret)
+        if (me.lines?.roof?.length) {
+          const kz = tR / Math.cos(((rmod.roof?.pitch ?? 30) * Math.PI) / 180) + 4, lp = [];
+          for (const L of me.lines.roof) lp.push(L[0], L[2] + kz, -L[1], L[3], L[5] + kz, -L[4]);
+          const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+          const ls = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: new THREE.Color(coverC).multiplyScalar(0.55), transparent: true, opacity: 0.7, clippingPlanes: clips }));
+          scene.add(ls); roofParts.push(ls);
+        }
         for (const r of me.marks.ridge || []) { const lift = 230; rod([r.a[0], r.a[1], r.a[2] + lift], [r.b[0], r.b[1], r.b[2] + lift], 105, capM, 10); } // rygning/grater
       }
     }

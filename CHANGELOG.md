@@ -1,5 +1,10 @@
 # Changelog
 
+## Detaljesnit gennem flere husdele + tagsten i 3D (app v253)
+
+- **Detaljesnittet** (med spær, lægter, tagsten og isolering) følger nu tagets rigtige profil, når snittet går gennem både hovedhus og fløj. Gavlvægge føres op under taget, hvor taget er højt.
+- **3D-taget** har tagstensrækker, så tagfladen ikke ser ud som en glat plade.
+
 ## Kontrolcenteret er nu selve forsiden
 
 - **Forsiden åbner med kontrolcenteret øverst:** 3D-kernen, AI-kerne, live-strøm, agenter, systemmonitor, hukommelse og AI-modeller. Før lå det gemt bag en lille knap, så forsiden så ud som før.
