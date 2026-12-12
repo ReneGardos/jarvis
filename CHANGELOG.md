@@ -5,6 +5,13 @@
 - **Forsiden åbner med kontrolcenteret øverst:** 3D-kernen, AI-kerne, live-strøm, agenter, systemmonitor, hukommelse og AI-modeller. Før lå det gemt bag en lille knap, så forsiden så ud som før.
 - Dine egne kort (genveje, nøgletal, I dag, Indbakke …) ligger lige under og kan stadig flyttes, ændres og fjernes.
 - Kontrolcenteret kan foldes sammen med ▴ øverst til højre og foldes ud igen. Valget huskes.
+## Enheder uden en computer derhjemme (app v248)
+
+- **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.
+- **LG ThinQ** virker med det samme: lav en personlig nøgle på connect-pat.lgthinq.com og indsæt den under Mere → Enheder → Broer → Uden computer derhjemme.
+- **Home Connect** (Bosch, Siemens, Neff, Gaggenau …), **Samsung SmartThings** og **Sonos**: log ind direkte fra Jarvis, når ejeren har slået dem til én gang (se docs/DEVICE_CLOUDS.md). SmartThings kan også bruges med en personlig nøgle (Samsung lader den virke i 24 timer).
+- Apparaterne lægges i det samme register med samme tilladelser og godkendelser. **At tænde eller starte en ovn eller maskine på afstand kræver altid din godkendelse**; slukke og stoppe gør ikke. Låse og alarmer kan kun ses.
+- Jarvis kan kun det, apparatet selv tillader gennem producentens sky, og fjernstart skal være slået til på selve apparatet.
 
 ## Appen opdaterer sig selv på iPhone – og en synlig Tilpas-knap
 
