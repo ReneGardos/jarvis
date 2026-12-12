@@ -167,6 +167,7 @@ function accountsHTML({ conns, catalog, owner, redirect, composio }) {
   const acctRow = (g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
         <div class="conn-body"><b>${esc(g.title.replace(/^GitHub – /, ""))}</b><small class="muted">${esc(g.status === "error" ? g.error : g.services.join(" · "))}</small></div>
         <button class="btn ghost sm" type="button" data-acct-del="${esc(g.ids.join(","))}" data-acct-name="${esc(g.title)}">Fjern</button></div>`;
+  const viaCp = (k) => (catalog || []).some((i) => i.kind === k && i.via === "composio");
   const setupNeeded = tiles.some((t) => t.state === "setup" && t.kind !== "github");
   return `<div class="acct">
     ${acctNote}
@@ -178,7 +179,8 @@ function accountsHTML({ conns, catalog, owner, redirect, composio }) {
       </div>
       ${t.accounts.length ? `<div class="acct-list">${t.accounts.map(acctRow).join("")}</div>` : ""}
       ${t.kind === "github" ? `<div class="svc-dev" data-gh-dev hidden></div>` : ""}
-      ${t.state === "setup" && guide[t.kind] ? guide[t.kind] : ""}
+      ${guide[t.kind] && (t.state === "setup" || (owner && viaCp(t.kind))) ? (t.state === "setup" ? guide[t.kind]
+        : guide[t.kind].replace(/<summary>[^<]*<\/summary>/, `<summary>Brug din egen ${t.kind === "google" ? "Google" : "Microsoft"}-app i stedet for Composio (ingen mellemmand)</summary>`)) : ""}
     </div>`).join("")}</div>
     ${rest.length ? `<div class="acct-list">${rest.map((g) => `<div class="acct-row ${g.status === "error" ? "bad" : ""}">
         <span class="acct-ic acct-${g.provider === "mail" ? "mail" : g.provider === "bank" ? "bank" : "other"}" aria-hidden="true">${ICON[g.provider]}</span>
