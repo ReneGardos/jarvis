@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v250) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v251) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
