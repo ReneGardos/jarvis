@@ -22,16 +22,6 @@ jobs:
         run: pip-audit -r backend/requirements.txt --progress-spinner off
       - name: pip-audit (backend, lokal udgave)
         run: pip-audit -r backend/requirements-local.txt --progress-spinner off
-  npm-deps:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - name: npm audit (frontend, kun drift-afhængigheder)
-        working-directory: frontend
-        run: npm install --package-lock-only --ignore-scripts && npm audit --omit=dev --audit-level=high
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10

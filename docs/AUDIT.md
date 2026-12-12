@@ -10,7 +10,7 @@
 | `lite/` | Vanilla JS-moduler, IndexedDB, service worker | ~5.500 linjer, 64 tests | GitHub Pages (live) |
 | `api/` | Vercel Edge-funktioner (chat, tale) → Groq | 3 filer, 15 tests | Vercel `jarvis-ai` (live) |
 | `backend/` | FastAPI, SQLAlchemy 2, Alembic, Postgres, Qdrant, Ollama | ~4.000 linjer, 52 tests | Ingen steder |
-| `frontend/` | Next.js 15, React 19, Tailwind | 17 sider | Ingen steder (bygger i CI) |
+| `frontend/` | Next.js 15, React 19, Tailwind | 17 sider | Ingen steder – **fjernet 12/12 2026** efter Renés ja (appen er `lite/`) |
 | `infra/`, `docker-compose.yml` | Caddy, SearXNG, Postgres, Qdrant, Ollama | — | Ingen steder |
 | CI | `tests.yml` (alle suiter), `pages.yml` (udgiv app) | — | GitHub Actions |
 
