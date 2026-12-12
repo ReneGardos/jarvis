@@ -48,7 +48,9 @@ def test_only_approved_reasons_may_send():
     with pytest.raises(E.EmailPermissionError, match="ikke slået til"):
         E.check_basis("send", "standing:jobs", granted={})
     assert E.check_basis("send", "standing:jobs", granted={"jobs": {"enabled": True}}) == "standing:jobs"
-    assert E.CLIENT_STANDING == {"jobs"}             # appen kan aldrig selv påberåbe sig agent-tilladelsen
+    assert E.CLIENT_STANDING == {"jobs", "auto_reply"}   # appen kan aldrig selv påberåbe sig agent-tilladelsen
+    with pytest.raises(E.EmailPermissionError, match="Automatiske svar"):
+        E.check_basis("send", "standing:auto_reply", granted={"jobs": {"enabled": True}})
 
 
 def test_message_has_cc_and_bcc():

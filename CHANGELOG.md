@@ -1,5 +1,14 @@
 # Changelog
 
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v246) – 12. december 2026
+
+- **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
+- **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
+- **Jarvis skriver i mail-skriveren**: skriv kort hvad du vil sige ("ja tak, torsdag kl. 10") → Jarvis laver mailen i din tone. Knapper til Forbedr, Kortere, Længere, Venligere, Professionel, Ret stavning, Engelsk/Dansk – med Fortryd.
+- **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
+- **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
+- **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+
 ## Universal Device Manager 2.0: alle dine netværk, ét register (app v245, broen 1.4.0)
 
 - **Enheder er nu et rigtigt register i skyen.** Hver enhed huskes på tværs af søgninger med en fast identitet (ikke IP-adressen), så en ny IP ikke giver en dublet. Du ser, hvornår den sidst var online, hvad den er (med en sikkerhed i %), og præcis hvad Jarvis kan gøre med den.

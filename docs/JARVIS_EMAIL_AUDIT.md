@@ -106,3 +106,14 @@ Status: ✅ opgraderet og testet · ➖ gennemgået, kun visning/tekst, intet at
 - **Prøvet:** 6 nye servertests (kørt lokalt) + 3 HTTP-tests mod Postgres (CI); 772 app-tests; ny browsertest `email_ui.py` på telefon (390 px) og computer (1440 px) + `hub_ui`, `job_ui`, `users_ui`, `studio_firma_ui`, `forbind_ui`, `accounts_ui`, `chat_ui`, `settings_ui`, `settings_conn`, `mac_do_chat` lokalt.
 - **Ikke prøvet mod rigtige servere:** Gmail-afsendelse via Googles API, Outlook via Graph og IMAP-kladdemapper. Gmail falder
   tilbage til en kladde (og siger det), hvis Google afviser. Outlook kræver, at du logger ind med Microsoft igen én gang.
+
+## Tilføjet 12/12 aften: mailklienten (app v246)
+
+- `lite/mail-ui.js` er nu en rigtig mailklient (indbakke fra alle konti, hele tråde, svar / svar alle / videresend, hurtigsvar,
+  opsummering, opgave) og "Jarvis svarer". `lite/mail-ai.js` har logikken og prompts (rene funktioner, `tests/mailai.test.js`).
+- Mail-skriveren (`email-ui.js`) har Jarvis-skrivning og omskrivning, bilag, signatur, fortryd-send og lokal kladde.
+- Ny stående tilladelse **`standing:auto_reply`**: kun når brugeren har slået den til, kun som svar på en mail (`reply_to_uid`),
+  kun når ALLE modtagere er kendte kontakter (`company.known_contacts`), og under dagsloftet. Alt andet bliver kladder.
+  Test: `test_mail.py::test_auto_reply_only_known_contacts_only_replies`, `mailai.test.js`, `email_ui.py`.
+- `hub.read` for Gmail giver nu hele tråden (`thread`) og Til/CC (`test_hub.py`).
+- Grænse: "Jarvis svarer" kører, mens appen er åben (der er ingen altid-tændt server). Mails markeres ikke som læst i Gmail.

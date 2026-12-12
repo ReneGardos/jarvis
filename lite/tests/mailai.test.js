@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as A from "../mail-ai.js";
+
+const M = { from: "lone@byg.dk", from_name: "Lone Jensen", date: "2026-12-12T08:00:00Z", subject: "Tilbud på tag",
+  to: ["rene@gmail.com", "ole@byg.dk"], cc: ["kim@byg.dk", "Rene@Gmail.com"], message: "Hej René\nKan I torsdag?" };
+
+test("emner, initialer og farve", () => {
+  assert.equal(A.replySubject("Tilbud"), "Sv: Tilbud"); assert.equal(A.replySubject("SV: Tilbud"), "SV: Tilbud");
+  assert.equal(A.forwardSubject("Tilbud"), "Vs: Tilbud"); assert.equal(A.forwardSubject("Fwd: x"), "Fwd: x");
+  assert.equal(A.initials("Lone Marie Jensen"), "LJ"); assert.equal(A.initials("", "kim@x.dk"), "K");
+  assert.equal(A.hueOf("a@b.dk"), A.hueOf("A@B.dk"));
+});
+
+test("svar alle: afsender i Til, resten i CC – uden mig selv og dubletter", () => {
+  assert.deepEqual(A.replyAll(M, ["rene@gmail.com"]), { to: ["lone@byg.dk"], cc: ["ole@byg.dk", "kim@byg.dk"] });
+});
+
+test("citat, videresend og deling af citeret tekst", () => {
+  const q = A.quoteFor(M);
+  assert.match(q, /skrev Lone Jensen <lone@byg.dk>:/); assert.match(q, /^> Hej René$/m);
+  const f = A.forwardBlock(M);
+  assert.match(f, /Videresendt mail/); assert.match(f, /Emne: Tilbud på tag/); assert.match(f, /Kan I torsdag\?/);
+  const s = A.splitQuoted("Ja tak\n\nDen 12. dec. 2026 skrev Lone:\n> Kan I?\n> Hilsen");
+  assert.equal(s.main, "Ja tak"); assert.match(s.quoted, /^Den 12/);
+  assert.deepEqual(A.splitQuoted("Bare tekst"), { main: "Bare tekst", quoted: "" });
+  assert.equal(A.composeBody("Ja\n\n", { quote: "> x" }), "Ja\n\n> x");
+});
+
+test("signatur sættes på én gang", () => {
+  assert.equal(A.withSignature("Hej", "Mvh René"), "Hej\n\nMvh René");
+  assert.equal(A.withSignature("Hej\n\nMvh René", "Mvh René"), "Hej\n\nMvh René");
+  assert.equal(A.withSignature("Hej", ""), "Hej");
+});
+
+test("automatiske afsendere og kandidater til Jarvis svarer", () => {
+  assert.ok(A.isAutomated({ from: "no-reply@bank.dk" })); assert.ok(A.isAutomated({ from: "a@b.dk", subject: "Ugens nyhedsbrev" }));
+  assert.ok(!A.isAutomated(M));
+  const msgs = [{ ...M, uid: "1", source: "g", unread: true }, { ...M, uid: "2", source: "g", unread: false }, { from: "noreply@x.dk", uid: "3", source: "g", unread: true },
+    { ...M, uid: "4", source: "g", unread: true }, { from: "rene@gmail.com", uid: "5", source: "g", unread: true }];
+  assert.deepEqual(A.autoCandidates(msgs, { done: ["g|4"], me: ["rene@gmail.com"] }).map((m) => m.uid), ["1"]);
+});
+
+test("prompts indeholder mailen, tonen og brugerens regler – og forbyder at opfinde", () => {
+  const o = { me: { navn: "René", firma: "Success Cleaning" }, tone: "professionel", extra: "Åbent 7-16" };
+  const w = A.writePrompt({ instruction: "ja tak torsdag", reply: M, ...o });
+  assert.match(w[0].content, /René.*Success Cleaning/); assert.match(w[0].content, /professionel/); assert.match(w[0].content, /Åbent 7-16/); assert.match(w[0].content, /Opfind aldrig/);
+  assert.match(w[1].content, /ja tak torsdag/); assert.match(w[1].content, /Kan I torsdag/);
+  assert.match(A.rewritePrompt("kortere", "lang tekst")[1].content, /kortere/);
+  assert.match(A.autoReplyPrompt(M)[1].content, /needs_user/);
+  assert.match(A.summaryPrompt({ subject: "x", thread: [{ from: "a@b.dk", text: "én" }, { from: "c@d.dk", text: "to" }] })[1].content, /én[\s\S]*---[\s\S]*to/);
+});
+
+test("AI-svar tolkes robust", () => {
+  assert.deepEqual(A.parseQuickReplies('Her: {"replies":[{"label":"Ja","text":"Hej Lone\\nJa tak."},"Nej tak, desværre"]}').map((r) => r.label), ["Ja", "Nej tak, desværre"]);
+  assert.deepEqual(A.parseQuickReplies("vrøvl"), []);
+  assert.deepEqual(A.parseAutoReply('{"reply":true,"why":"spørgsmål","needs_user":false,"text":"Emne: x\\n\\nHej Lone\\n\\n[Dit navn]"}'), { reply: true, why: "spørgsmål", needs_user: false, text: "Hej Lone" });
+  assert.equal(A.parseAutoReply('{"reply":false,"why":"reklame"}').reply, false);
+  assert.equal(A.parseAutoReply("vrøvl").reply, false);
+  assert.equal(A.cleanText("```\nHej\n```"), "Hej");
+});
+
+test("bilag: typer, antal og størrelse", () => {
+  assert.equal(A.attachProblem([], [{ name: "a.pdf", type: "application/pdf", size: 1000 }]), "");
+  assert.match(A.attachProblem([], [{ name: "a.exe", type: "application/x-msdownload", size: 10 }]), /kan ikke vedhæftes/);
+  assert.match(A.attachProblem([], [{ name: "a.pdf", type: "application/pdf", size: 9_000_000 }]), /8 MB/);
+  assert.match(A.attachProblem([1, 2, 3, 4, 5].map(() => ({ mime: "application/pdf", content_b64: "" })), [{ name: "b.pdf", type: "application/pdf", size: 1 }]), /Højst 5/);
+});
+
+test("Jarvis svarer: kendt kontakt sendes, ukendt bliver kladde, reklame springes over, intet behandles to gange", async () => {
+  const { state } = await import("../core.js");
+  state.settings.mailAuto = { on: true, send: true, max: 10, last: 0, done: [], log: [] };
+  state.settings.mailSignature = "Mvh René";
+  const { runAuto } = await import("../mail-ui.js");
+  const inbox = { messages: [
+    { source: "gmail-1", uid: "t1", from: "lone@byg.dk", from_name: "Lone", subject: "Torsdag?", unread: true },
+    { source: "gmail-1", uid: "t2", from: "ny@fremmed.dk", subject: "Pris?", unread: true },
+    { source: "gmail-1", uid: "t3", from: "kim@x.dk", subject: "Kvittering", unread: true },
+    { source: "gmail-1", uid: "t4", from: "no-reply@bank.dk", subject: "Kontoudtog", unread: true }] };
+  const sent = [], drafts = [];
+  const deps = {
+    inbox, me: ["rene@gmail.com"],
+    get: async (p) => ({ thread: [{ from: p.includes("t1") ? "lone@byg.dk" : p.includes("t2") ? "ny@fremmed.dk" : "kim@x.dk", text: "Kan I komme?" }] }),
+    generate: async (msgs) => /Kvittering/.test(msgs[1].content) ? '{"reply":false,"why":"kvittering"}' : '{"reply":true,"why":"spørgsmål","needs_user":false,"text":"Hej\\n\\nJa, det kan vi."}',
+    mail: {
+      send: async (b) => { if (b.to[0] !== "lone@byg.dk") throw new Error("Ukendt modtager – svaret er ikke sendt automatisk"); sent.push(b); return { status: "sent", draft: false }; },
+      draft: async (b) => { drafts.push(b); return { status: "draft", draft: true, url: "https://mail.google.com/x" }; },
+    },
+  };
+  const out = await runAuto({ quiet: true, deps });
+  assert.deepEqual(out, { sendt: 1, kladde: 1, skip: 1, fejl: 0 });
+  assert.equal(sent[0].basis, "standing:auto_reply"); assert.equal(sent[0].reply_to_uid, "gmail-1|t1"); assert.equal(sent[0].subject, "Sv: Torsdag?");
+  assert.match(sent[0].text, /Ja, det kan vi\.\n\nMvh René\n\n.*skrev/s);
+  assert.equal(drafts[0].to[0], "ny@fremmed.dk"); assert.ok(!drafts[0].basis);
+  assert.deepEqual(state.settings.mailAuto.log.map((x) => x.status).sort(), ["kladde", "sendt", "skip"]);
+  // anden runde: intet nyt
+  const again = await runAuto({ quiet: true, deps });
+  assert.deepEqual(again, { sendt: 0, kladde: 0, skip: 0, fejl: 0 });
+  // "send selv" slået fra → alt bliver kladder
+  state.settings.mailAuto = { on: true, send: false, done: [], log: [] }; sent.length = 0; drafts.length = 0;
+  await runAuto({ quiet: true, deps });
+  assert.equal(sent.length, 0); assert.equal(drafts.length, 2);
+});

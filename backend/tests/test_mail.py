@@ -192,3 +192,28 @@ def test_central_service_cc_bcc_drafts_and_standing_permission(users, fakemail):
             assert (await c.post("/api/mail/send", json=job, headers=b)).status_code in (403, 404)
             assert (await c.get("/api/mail/permissions", headers=b)).json()["standing"]["jobs"]["enabled"] is False
     run(scenario())
+
+
+def test_auto_reply_only_known_contacts_only_replies(users, fakemail):  # noqa: F811
+    """'Jarvis svarer': kun når brugeren har slået det til, kun som svar på en mail og kun til kendte kontakter."""
+    _, a, _ = users
+
+    async def scenario():
+        async with client() as c:
+            await c.put("/api/mail/account", json={"email": "rene@example.dk", "password": "abcdefghijklmnop", "provider": "gmail"}, headers=a)
+            reply = {"to": ["lone@example.dk"], "text": "Ja, torsdag passer.", "reply_to_uid": "42", "basis": "standing:auto_reply"}
+            r = await c.post("/api/mail/send", json=reply, headers=a)
+            assert r.status_code == 403 and "Automatiske svar" in r.json()["detail"], r.text
+            assert (await c.put("/api/mail/permissions", json={"scope": "auto_reply", "enabled": True, "daily_max": 5}, headers=a)).status_code == 200
+            r = await c.post("/api/mail/send", json=reply, headers=a)                       # lone er ikke kendt endnu
+            assert r.status_code == 403 and "Ukendt modtager" in r.json()["detail"], r.text
+            await c.put("/api/company/settings", json={"trusted": ["lone@example.dk"]}, headers=a)
+            n = len(fakemail["sent"])
+            r = await c.post("/api/mail/send", json=reply, headers=a)
+            assert r.status_code == 200 and len(fakemail["sent"]) == n + 1, r.text
+            # ikke et svar → afvist; ukendt i CC → afvist
+            assert (await c.post("/api/mail/send", json={**reply, "reply_to_uid": ""}, headers=a)).status_code == 403
+            assert (await c.post("/api/mail/send", json={**reply, "cc": ["fremmed@x.dk"]}, headers=a)).status_code == 403
+            perms = (await c.get("/api/mail/permissions", headers=a)).json()
+            assert perms["standing"]["auto_reply"]["enabled"] is True and perms["standing"]["jobs"]["enabled"] is False
+    run(scenario())

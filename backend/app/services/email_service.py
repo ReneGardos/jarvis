@@ -31,8 +31,9 @@ ACTIONS = {"read": "allow", "analyze": "allow", "draft": "allow", "send": "appro
 STANDING = {
     "jobs": "Jobsøgning må sende ansøgninger selv (højst dagens maksimum)",
     "agent_known_contacts": "Autonome agenter må skrive til kendte kontakter (dagsloft)",
+    "auto_reply": "Jarvis må svare selv på mails fra kendte kontakter (kunder, medarbejdere, betroede) – kun svar, dagsloft",
 }
-CLIENT_STANDING = {"jobs"}           # de stående tilladelser appen selv må påberåbe sig – resten sættes af serveren
+CLIENT_STANDING = {"jobs", "auto_reply"}           # de stående tilladelser appen selv må påberåbe sig – resten sættes af serveren
 JOBS_DAILY_MAX = 30
 MAX_RECIPIENTS = 50
 
@@ -63,7 +64,8 @@ def check_basis(action: str, basis: str, *, granted: dict | None = None) -> str:
         if scope == "agent_known_contacts":
             return b                        # kun værktøjsrammen sætter denne (efter kendt-modtager-vagten)
         if not (granted or {}).get(scope, {}).get("enabled"):
-            raise EmailPermissionError("Automatisk afsendelse er ikke slået til – slå den til under Jobsøgning")
+            raise EmailPermissionError("Automatisk afsendelse er ikke slået til – slå den til under Jobsøgning" if scope == "jobs"
+                                       else "Automatiske svar er ikke slået til – slå dem til under Mail → Jarvis svarer")
         return b
     raise EmailPermissionError("Afsendelse kræver din godkendelse")
 
@@ -320,11 +322,21 @@ async def deliver(db, user_id: int, req: EmailRequest, *, mode: str = "send", ba
         raise EmailError("Ukendt handling")
     perms = await granted(db, user_id) if mode == "send" else {}
     why = check_basis(mode, basis, granted=perms)
-    if mode == "send" and why == "standing:jobs":
-        cap = int((perms.get("jobs") or {}).get("daily_max") or 5)
+    if mode == "send" and why in ("standing:jobs", "standing:auto_reply"):
+        scope = why.split(":", 1)[1]
+        cap = int((perms.get(scope) or {}).get("daily_max") or 5)
         if await _sent_today(db, user_id, why) >= cap:
-            raise EmailPermissionError(f"Dagens maksimum på {cap} automatiske ansøgninger er nået")
+            raise EmailPermissionError(f"Dagens maksimum på {cap} automatiske {'ansøgninger' if scope == 'jobs' else 'svar'} er nået")
     rc = recipients(req.to, req.cc, req.bcc)
+    if mode == "send" and why == "standing:auto_reply":
+        # Automatiske svar: KUN som svar på en mail, og KUN til kendte kontakter (alle modtagere, også CC/BCC)
+        if not req.reply_to_uid:
+            raise EmailPermissionError("Automatiske svar må kun svare på en mail")
+        from app.services import company as C
+        known = await C.known_contacts(db)
+        unknown = [a for a in rc["to"] + rc["cc"] + rc["bcc"] if C.norm_contact(a) not in known]
+        if unknown:
+            raise EmailPermissionError(f"Ukendt modtager – svaret er ikke sendt automatisk: {', '.join(unknown)[:120]}")
     text = (req.text or "").strip()
     if not text:
         raise EmailError("Mailen er tom")

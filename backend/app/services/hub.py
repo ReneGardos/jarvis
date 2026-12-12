@@ -293,6 +293,37 @@ async def inbox(db, user_id: int, *, limit: int = 30, unread: bool = False, q: s
     return {"accounts": accounts, "messages": merge_mail([r for _, r, _ in results], limit)}
 
 
+def _addrs(m, *keys) -> list[str]:
+    """Adresser fra et felt, der kan være tekst ("A <a@x>, b@y") eller en liste. Ren funktion."""
+    from email.utils import getaddresses
+    if not isinstance(m, dict):
+        return []
+    for k in keys:
+        v = m.get(k)
+        if isinstance(v, str) and v.strip():
+            return [a for _, a in getaddresses([v]) if "@" in a][:50]
+        if isinstance(v, list) and v:
+            out = []
+            for x in v:
+                s = x if isinstance(x, str) else (x.get("email") or x.get("address") or "") if isinstance(x, dict) else ""
+                out += [a for _, a in getaddresses([s]) if "@" in a]
+            return out[:50]
+    return []
+
+
+def gmail_thread(msgs: list) -> list[dict]:
+    """Hele samtalen (ældste først) til læsevisningen: afsender, dato og tekst for hver besked. Ren funktion."""
+    out = []
+    for m in msgs[-25:]:
+        if not isinstance(m, dict):
+            continue
+        body = next((m[k] for k in ("plaintextBody", "textBody", "body", "text", "snippet") if isinstance(m.get(k), str) and m[k].strip()), "")
+        name, addr = parseaddr(str(m.get("sender") or m.get("from") or ""))
+        out.append({"id": str(m.get("id") or ""), "from_name": name, "from": addr, "date": _iso(m.get("date")),
+                    "to": _addrs(m, "to", "toRecipients", "recipients"), "cc": _addrs(m, "cc", "ccRecipients"), "text": body[:12000]})
+    return out
+
+
 async def read(db, user_id: int, source: str, uid: str) -> dict:
     """Læs én mail fra en bestemt kilde."""
     from app.services import mail as M
@@ -327,8 +358,9 @@ async def read(db, user_id: int, source: str, uid: str) -> dict:
         sender = (last.get("sender") or last.get("from") or "") if isinstance(last, dict) else ""
         name, addr = parseaddr(sender if isinstance(sender, str) else "")
         mid = str(last.get("id") or last.get("messageId") or "") if isinstance(last, dict) else ""
+        to, cc = _addrs(last, "to", "toRecipients", "recipients"), _addrs(last, "cc", "ccRecipients")
         return {"uid": uid, "source": source, "account": conn.get("account", ""), "kind": "gmail", "subject": data.get("subject") or next((m.get("subject") for m in msgs if isinstance(m, dict) and m.get("subject")), "") or "",
-                "gmail_message_id": mid,
+                "gmail_message_id": mid, "to": to, "cc": cc, "thread": gmail_thread(msgs),
                 "from_name": name, "from": addr, "date": _iso(last.get("date")) if isinstance(last, dict) else None,
                 "message": body[:20000], "text": body[:20000], "url": data.get("viewUrl") or ""}
     raise ValueError("Denne konto kan ikke læses som mail")
