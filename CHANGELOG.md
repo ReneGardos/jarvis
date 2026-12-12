@@ -1,6 +1,6 @@
 # Changelog
 
-## Mine ejendomme finder selv udgifter, lån og leje (app v252)
+## Mine ejendomme finder selv udgifter, lån og leje (app v254)
 
 - **Find alt automatisk:** én knap øverst på hver ejendom gennemgår banken (op til et år), mailen inkl. PDF-bilag og Regninger-siden på én gang. Du ser, hvad hver kilde gav (og en knap til at forbinde den, hvis den mangler), og vælger selv, hvad der lægges ind.
 - **Leje fra banken:** lejernes indbetalinger markerer måneder som betalt, og nye faste lejeindbetalinger foreslås som lejeindtægt.
@@ -9,6 +9,19 @@
 - **Filer:** scannede PDF'er læses af billed-AI'en, Word-filer og Excel-bankudtog virker også.
 - **Flere ejendomme:** udgifter, der allerede står på en anden af dine ejendomme, foreslås ikke igen. Lån fundet i et dokument slås sammen med ydelsen fra banken.
 - **Chatten:** "find mine udgifter til Vestergade" åbner ejendommen og starter søgningen (estate_find).
+## Detaljesnit gennem flere husdele + tagsten i 3D (app v253)
+
+- **Detaljesnittet** (med spær, lægter, tagsten og isolering) følger nu tagets rigtige profil, når snittet går gennem både hovedhus og fløj. Gavlvægge føres op under taget, hvor taget er højt.
+- **3D-taget** har tagstensrækker, så tagfladen ikke ser ud som en glat plade.
+
+## Kontrolcenteret er nu selve forsiden
+
+- **Forsiden åbner med kontrolcenteret øverst:** 3D-kernen, AI-kerne, live-strøm, agenter, systemmonitor, hukommelse og AI-modeller. Før lå det gemt bag en lille knap, så forsiden så ud som før.
+- Dine egne kort (genveje, nøgletal, I dag, Indbakke …) ligger lige under og kan stadig flyttes, ændres og fjernes.
+- Kontrolcenteret kan foldes sammen med ▴ øverst til højre og foldes ud igen. Valget huskes.
+- **Hilsen og det, der haster, står i kernen:** "Godaften, René", hvad der kræver dig, og feltet "Spørg Jarvis". Feltet kan også lægge kort på forsiden ("læg vejret på forsiden"). Den gamle top med hilsen og søgefelt er væk, så intet står to gange.
+- **Tættere på telefonen:** AI-kernen er en strimmel, man stryger i, agenterne er en karrusel, og de fire målere står på én række.
+- **Mere liv:** en scan-linje glider over kernen, og panelerne glider ind, når forsiden åbnes.
 ## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
 
 - **Facaderne tegnes ud fra 3D-modellen:** hver ydervæg, gavl og tagflade projiceres ind på facaden og tegnes bagfra og frem. På et L-hus står fløjens gavl foran hovedtaget, hovedhusets gavl står ved siden af fløjen, og tage bagved skjules. Tagrender og nedløb sidder hvor tagfoden er.
