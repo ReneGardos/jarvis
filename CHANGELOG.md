@@ -1,5 +1,12 @@
 # Changelog
 
+## Appen opdaterer sig selv på iPhone – og en synlig Tilpas-knap
+
+- **Selvopdatering uden service worker:** iPhone-appen kører ingen service worker og kunne blive hængende på gamle filer. Nu tjekker appen ved start, og når den kommer frem igen, om der er udgivet en ny version. Er der det, henter den alle filer frisk uden om telefonens mellemlager og genindlæser én gang ("Opdaterer Jarvis til v…"). Aldrig midt i et svar.
+- **Versionsnummer nederst på forsiden** ("Jarvis v244"), så man kan se, hvilken udgave enheden kører.
+- **Synlige knapper:** "✎ Tilpas" ved datoen øverst og "✎ Tilpas forsiden" / "+ Tilføj kort" nederst. På telefonen var de gamle knapper skjult, så hold inde var eneste vej.
+- **iPhone-appen (kræver ny installation):** spørger altid serveren om en ny udgave ved start, og link-forhåndsvisning ved hold inde er slået fra i alle bygninger.
+
 ## Hele forsiden kan holdes og flyttes – også toppen
 
 - **Genveje og Nøgletal er nu kort:** Før var genvejsknapperne (Ny chat, Tegning …) og de fire nøgletal (Omsætning, Udestående, Åbne opgaver, Ulæst mail) faste felter øverst. Kun kortene længere nede kunne holdes og flyttes, så på telefonen skete der intet der, hvor man først holdt. Nu er de to almindelige kort øverst på forsiden. De ser ud som før, men kan holdes, trækkes, gøres større eller mindre og fjernes med −. Begge kan findes igen under ▦ → På forsiden.

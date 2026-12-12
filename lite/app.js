@@ -2177,6 +2177,13 @@ document.addEventListener("click", (e) => {
       });
     }
   } catch {}
+  // Selvopdatering uden service worker (iPhone-appen): ny udgivet version → hent filerne frisk og genindlæs
+  if (!PREVIEW && location.protocol.startsWith("http")) import("./update.js").then((U) => {
+    const run = () => U.checkUpdate({ native: isNative(), canReload: () => !liveBot && !caseRuns.size, onStart: (v) => toast(`Opdaterer Jarvis til v${v}…`, 6000) }).catch(() => {});
+    setTimeout(run, 2500);
+    let last = Date.now();
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - last > 60000) { last = Date.now(); run(); } });
+  }).catch(() => {});
   try { await loadAll(); } catch (e) { console.warn("loadAll:", e); }
   // Svar, der var i gang, da appen sidst blev lukket/genindlæst: giv dem en tydelig tilstand (Prøv igen / Fortsæt) i stedet for en tom boble
   try { if (recoverInterrupted(state.conversations, { inflight: bootInflight, skip: liveBot })) save("conversations"); } catch (e) { console.warn("chat-genopretning:", e); }

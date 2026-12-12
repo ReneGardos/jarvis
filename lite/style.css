@@ -5509,3 +5509,10 @@ input[aria-invalid="true"] { border-color: var(--bad) !important; box-shadow: 0 
 .dash-v4 .dash-stage:not(.editing) .p-quick, .dash-v4 .dash-stage:not(.editing) .p-kpis { background: none; border-color: transparent; box-shadow: none; padding: 0; clip-path: none; }
 .dash-v4 .dash-stage:not(.editing) .p-quick::before, .dash-v4 .dash-stage:not(.editing) .p-quick::after,
 .dash-v4 .dash-stage:not(.editing) .p-kpis::before, .dash-v4 .dash-stage:not(.editing) .p-kpis::after { display: none; }
+
+/* Synlige knapper til at tilpasse forsiden (også på telefonen) + versionsnummer */
+.dash-tilpas { margin-left: 10px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--accent-line, var(--line-strong)); background: var(--accent-soft, transparent); color: var(--accent-ink, var(--accent)); font: 600 11.5px Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; cursor: pointer; vertical-align: middle; }
+.dash-foot { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 18px 0 0; }
+.dash-foot .btn { min-height: 44px; padding: 0 18px; }
+.dash-foot + .dash-hint { margin-top: 10px; }
+.dash-ver { opacity: .7; font-variant-numeric: tabular-nums; }
