@@ -7,6 +7,13 @@
 - **Tegner kun om, når noget er ændret:** Før blev hele kontrolcenteret bygget op forfra hvert 10. sekund. Nu sker det kun, når tallene faktisk har ændret sig.
 - Baggrunden følger siden i stedet for at stå fast, og de små bølger og blink animeres uden at flytte på resten af siden.
 
+## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v254)
+
+- **Ny side YouTube-studie** (Værktøjer → YouTube-studie, eller skriv "lav en YouTube-video om …" i chatten). Du beskriver kanalen én gang: navn, emne, tone, format (Shorts eller almindelig video), sprog og hvor tit der skal udgives.
+- **Manus:** din valgte AI skriver titel, beskrivelse, tags og 5–16 scener. "Fyld ugen" laver manus til de næste planlagte udgivelser.
+- **Video uden betaling:** gratis AI-billeder (Pollinations, højst ét hvert 15. sek.) med langsom zoom, Jarvis' egen stemme på enheden og gule undertekster → én videofil, lavet på telefonen. Fejler et billede, bruges en farvebaggrund; er stemmen ikke klar, laves videoen uden tale, og det står på kortet.
+- **Godkendelseskø:** færdige videoer venter på dit **Ja**. Ja kopierer titel, beskrivelse og hashtags og deler videoen til YouTube-appen (eller henter den og åbner YouTube Studio). Intet lægges op uden dit ja.
+- Videoer gemmes på enheden og markeres som AI-lavet. Direkte upload uden at åbne YouTube kræver, at Google godkender appen (YouTube API-audit).
 ## Detaljesnit gennem flere husdele + tagsten i 3D (app v253)
 
 - **Detaljesnittet** (med spær, lægter, tagsten og isolering) følger nu tagets rigtige profil, når snittet går gennem både hovedhus og fløj. Gavlvægge føres op under taget, hvor taget er højt.

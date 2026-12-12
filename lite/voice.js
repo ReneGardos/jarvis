@@ -247,6 +247,8 @@ function localSpeech(text) {
     L.worker.postMessage({ type: "speak", id, text: forSpeech(text), opts: localVoiceOpts() });
   });
 }
+/** Jarvis' egen stemme på enheden som WAV (til fx YouTube-studiet). null hvis stemmen ikke er klar. */
+export const speakLocal = (text) => localSpeech(text);
 /** Hvor længe venter vi med at prøve serverens stemme igen efter en fejl? Ren funktion. */
 export function ttsBackoff(status) { return status === 429 ? 10 * 60_000 : status === 501 || status === 403 || status === 401 ? 60 * 60_000 : 2 * 60_000; }
 
