@@ -374,6 +374,12 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                     out["plan_steps_run"] = await run_waiting(budget_s=max(5.0, budget_s * 0.8 - (time.monotonic() - started)))
                 except Exception as e:  # noqa: BLE001
                     out["plan_steps_run"] = f"fejl: {type(e).__name__}"
+            if time.monotonic() - started < budget_s * 0.9:     # apparater i producenternes skyer (ingen computer derhjemme)
+                try:
+                    from app.services.network import refresh_due_clouds
+                    out["device_clouds"] = await refresh_due_clouds()
+                except Exception as e:  # noqa: BLE001
+                    out["device_clouds"] = f"fejl: {type(e).__name__}"
             if time.monotonic() - started < budget_s:
                 try:
                     await periodic_maintenance()

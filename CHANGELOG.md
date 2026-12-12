@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v251) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v254) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
@@ -8,6 +8,31 @@
 - **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
 - **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
 - **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+## Detaljesnit gennem flere husdele + tagsten i 3D (app v253)
+
+- **Detaljesnittet** (med spær, lægter, tagsten og isolering) følger nu tagets rigtige profil, når snittet går gennem både hovedhus og fløj. Gavlvægge føres op under taget, hvor taget er højt.
+- **3D-taget** har tagstensrækker, så tagfladen ikke ser ud som en glat plade.
+
+## Kontrolcenteret er nu selve forsiden
+
+- **Forsiden åbner med kontrolcenteret øverst:** 3D-kernen, AI-kerne, live-strøm, agenter, systemmonitor, hukommelse og AI-modeller. Før lå det gemt bag en lille knap, så forsiden så ud som før.
+- Dine egne kort (genveje, nøgletal, I dag, Indbakke …) ligger lige under og kan stadig flyttes, ændres og fjernes.
+- Kontrolcenteret kan foldes sammen med ▴ øverst til højre og foldes ud igen. Valget huskes.
+- **Hilsen og det, der haster, står i kernen:** "Godaften, René", hvad der kræver dig, og feltet "Spørg Jarvis". Feltet kan også lægge kort på forsiden ("læg vejret på forsiden"). Den gamle top med hilsen og søgefelt er væk, så intet står to gange.
+- **Tættere på telefonen:** AI-kernen er en strimmel, man stryger i, agenterne er en karrusel, og de fire målere står på én række.
+- **Mere liv:** en scan-linje glider over kernen, og panelerne glider ind, når forsiden åbnes.
+## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v254)
+
+- **Facaderne tegnes ud fra 3D-modellen:** hver ydervæg, gavl og tagflade projiceres ind på facaden og tegnes bagfra og frem. På et L-hus står fløjens gavl foran hovedtaget, hovedhusets gavl står ved siden af fløjen, og tage bagved skjules. Tagrender og nedløb sidder hvor tagfoden er.
+- **Snit** gennem et sammensat hus viser tagets rigtige profil, der hvor snittet ligger (fx hovedhusets gavl, der går over i fløjens lavere rygning).
+- **3D:** tagrender langs alle tagfødder, nedløbsrør ned ad muren, rygningssten og grater, og lukket udhæng (underbræt), så man ikke ser ind i murkronen.
+- Udhænget fjernes kun, hvor hele siden støder op til en anden del – en delvist fri side får sit udhæng.
+
+## Skyforbindelser gjort færdige (app v250)
+
+- **Jarvis holder selv sky-apparaterne opdateret:** LG, Home Connect, SmartThings og Sonos hentes igen hver time i baggrunden (interval kan vælges under broen). Nye apparater dukker op, og apparater uden forbindelse markeres offline – uden en computer derhjemme.
+- **Som ejer slår du Home Connect, SmartThings og Sonos til direkte i appen:** Enheder → Broer viser trinene, redirect-adressen og felterne til nøglerne. Tryk "Gem og slå til" – så kan alle forbinde.
+
 ## Rigtige tage og rigtig husform i 3D og hologram (app v249)
 
 - **Tag pr. del af huset:** et L-, T- eller U-hus får ikke længere ét stort tag over hele den omsluttende firkant. Hovedhuset får sit eget tag, og fløje og tilbygninger får egne tage, hvis rygning løber væk fra huset og møder hovedtaget i en skotrende.

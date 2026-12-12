@@ -107,7 +107,7 @@ Status: ✅ opgraderet og testet · ➖ gennemgået, kun visning/tekst, intet at
 - **Ikke prøvet mod rigtige servere:** Gmail-afsendelse via Googles API, Outlook via Graph og IMAP-kladdemapper. Gmail falder
   tilbage til en kladde (og siger det), hvis Google afviser. Outlook kræver, at du logger ind med Microsoft igen én gang.
 
-## Tilføjet 12/12 aften: mailklienten (app v251)
+## Tilføjet 12/12 aften: mailklienten (app v254)
 
 - `lite/mail-ui.js` er nu en rigtig mailklient (indbakke fra alle konti, hele tråde, svar / svar alle / videresend, hurtigsvar,
   opsummering, opgave) og "Jarvis svarer". `lite/mail-ai.js` har logikken og prompts (rene funktioner, `tests/mailai.test.js`).

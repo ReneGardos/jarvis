@@ -85,7 +85,9 @@ async def run(p, name, viewport):
             out = [{"id": "lg", "label": "LG ThinQ", "auth": "token", "covers": "LG-hvidevarer: ovn, vaskemaskine", "how": "Lav en nøgle", "url": "https://connect-pat.lgthinq.com",
                     "ready": True, "token_fallback": False, "connected": st["lg"], "bridge_id": 9 if st["lg"] else None, "error": ""},
                    {"id": "homeconnect", "label": "Home Connect", "auth": "device", "covers": "Bosch, Siemens: ovn", "how": "Log ind", "url": "https://developer.home-connect.com",
-                    "ready": False, "token_fallback": False, "connected": False, "bridge_id": None, "error": ""},
+                    "ready": st.get("hc_ready", False), "token_fallback": False, "connected": False, "bridge_id": None, "error": "",
+                    "owner_keys": ["homeconnect_client_id"], "setup": ["Opret konto", "Registrér app (Device Flow)", "Kopiér Client ID"],
+                    "redirect": API + "/api/network/clouds/callback"},
                    {"id": "smartthings", "label": "Samsung SmartThings", "auth": "oauth", "covers": "Samsung TV", "how": "Log ind", "url": "https://account.smartthings.com/tokens",
                     "ready": False, "token_fallback": True, "connected": False, "bridge_id": None, "error": ""}]
         elif path == "/api/network/clouds/lg/token":
@@ -144,6 +146,10 @@ async def run(p, name, viewport):
             ok = path.endswith("/approve")
             a.update(status="queued" if ok else "cancelled", approval="approved" if ok else "rejected")
             out = a
+        elif path == "/api/secrets" and req.method == "PUT":
+            if body.get("name") == "homeconnect_client_id":
+                st["hc_ready"] = True
+            out = {"ok": True}
         elif path == "/api/devices/pair":
             out = {"code": "ABCD2345", "device_id": 5}
         elif path == "/api/devices":
@@ -175,6 +181,11 @@ async def run(p, name, viewport):
     # 1b) uden computer: LG via producentens sky (forkert nøgle → ærlig fejl, rigtig nøgle → apparater i registret)
     assert "uden computer derhjemme" in (await page.inner_text("#udmBody")).lower()
     assert "kræver ejeren" in await page.inner_text("[data-cloud=homeconnect]")
+    # ejeren slår Home Connect til direkte i appen (nøglen gemmes krypteret på serveren)
+    await page.fill("[data-okeys=homeconnect] input[name=homeconnect_client_id]", "HC-CLIENT-123456")
+    await page.click("[data-okeys=homeconnect] button")
+    await page.wait_for_selector("[data-cloud=homeconnect] [data-chc]")
+    assert ("PUT", "/api/secrets", {"name": "homeconnect_client_id", "value": "HC-CLIENT-123456"}) in calls
     assert await page.locator("[data-cloud=smartthings] form").count() == 1          # personlig nøgle (24 t) uden ejerens opsætning
     await page.fill("[data-ctoken=lg] input", "forkert-0000000000")
     await page.click("[data-ctoken=lg] button")

@@ -31,15 +31,24 @@ PROVIDERS = {
     "homeconnect": {"label": "Home Connect", "auth": "device", "owner_keys": ["homeconnect_client_id"],
                     "covers": "Bosch, Siemens, Neff, Gaggenau, Constructa, Balay: ovn, opvasker, vaskemaskine, tørretumbler, kaffemaskine, emhætte, køleskab",
                     "how": "Tryk Forbind, åbn linket og log ind med din Home Connect-konto (SingleKey ID). Indtast koden, Jarvis viser.",
-                    "url": "https://developer.home-connect.com"},
+                    "url": "https://developer.home-connect.com",
+                    "setup": ["Opret en gratis konto på developer.home-connect.com med samme e-mail som din Home Connect-app (SingleKey ID).",
+                              "Applications → Register Application: OAuth Flow = Device Flow, Home Connect User Account for Testing = din Home Connect-e-mail.",
+                              "Kopiér Client ID herind (homeconnect_client_id)."]},
     "smartthings": {"label": "Samsung SmartThings", "auth": "oauth", "owner_keys": ["smartthings_client_id", "smartthings_client_secret"],
                     "covers": "Samsung TV, Samsung-hvidevarer og alt andet, du har i SmartThings-appen (lys, stik, sensorer …)",
                     "how": "Tryk Forbind og log ind med din Samsung-konto. (Uden ejerens opsætning: personlig nøgle fra "
                            "account.smartthings.com/tokens – Samsung lader den kun virke i 24 timer.)",
-                    "url": "https://account.smartthings.com/tokens"},
+                    "url": "https://account.smartthings.com/tokens",
+                    "setup": ["Installér SmartThings CLI og kør: smartthings apps:create → OAuth-In App.",
+                              "Redirect URI = adressen nedenfor. Scopes: r:devices:*, x:devices:*, r:locations:*.",
+                              "Kopiér OAuth Client Id og Client Secret herind."]},
     "sonos": {"label": "Sonos", "auth": "oauth", "owner_keys": ["sonos_client_id", "sonos_client_secret"],
               "covers": "Sonos-højttalere: afspil, pause, næste, lydstyrke, lydløs",
-              "how": "Tryk Forbind og log ind med din Sonos-konto.", "url": "https://integration.sonos.com"},
+              "how": "Tryk Forbind og log ind med din Sonos-konto.", "url": "https://integration.sonos.com",
+              "setup": ["Opret en konto på integration.sonos.com → New Control Integration → opret en API key.",
+                        "Tilføj redirect-adressen nedenfor under API key → Redirect URIs.",
+                        "Kopiér Key og Secret herind."]},
 }
 CLOUD_PREFIX = {"lg": "lg", "homeconnect": "hc", "smartthings": "st", "sonos": "sonos"}
 
