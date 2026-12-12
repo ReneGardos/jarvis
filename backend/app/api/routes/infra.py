@@ -224,7 +224,7 @@ async def phones(db: AsyncSession = Depends(get_db)):
     from app.services import devices as dv
     rows = (await db.scalars(select(Device).where(Device.platform.in_(P.PHONE_PLATFORMS), Device.status == "active").order_by(Device.id))).all()
     tasks = (await db.scalars(select(InfraTask).where(InfraTask.worker == "phone", InfraTask.status == R.WAITING_APPROVAL))).all()
-    bridges = (await db.scalars(select(Device).where(Device.status == "active", Device.platform.notin_(P.PHONE_PLATFORMS)))).all()
+    bridges = (await db.scalars(select(Device).where(Device.status == "active", Device.platform.notin_((*P.PHONE_PLATFORMS, "cloud"))))).all()
     out = []
     for d in rows:
         online = dv.is_online(d.last_seen_at)

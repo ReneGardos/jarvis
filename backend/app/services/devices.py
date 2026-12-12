@@ -169,7 +169,7 @@ def validate(action: str, args: dict) -> dict:
                 clean["value"] = float(str(clean.get("value", "")).replace(",", "."))
             except (TypeError, ValueError):
                 raise ValueError("Angiv en værdi (fx lysstyrke i % eller temperatur)") from None
-            if not -50 <= clean["value"] <= 200:
+            if not -50 <= clean["value"] <= 300:
                 raise ValueError("Værdien er uden for det tilladte område")
         elif clean["command"] == "key":
             clean["value"] = str(clean.get("value", "")).strip().lower()
@@ -242,7 +242,9 @@ async def online_device(db):
     from sqlalchemy import select
 
     from app.db.models import Device
-    d = await db.scalar(select(Device).where(Device.status == "active", Device.platform.notin_(PHONE_PLATFORMS)).order_by(Device.last_seen_at.desc().nulls_last()).limit(1))
+    # telefoner og skyforbindelser er ikke computere – de henter aldrig handlinger
+    d = await db.scalar(select(Device).where(Device.status == "active", Device.platform.notin_((*PHONE_PLATFORMS, "cloud")))
+                        .order_by(Device.last_seen_at.desc().nulls_last()).limit(1))
     return d
 
 

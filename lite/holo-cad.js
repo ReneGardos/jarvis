@@ -3,6 +3,7 @@
 // Rene funktioner øverst (testes i node); three.js hentes først, når hologrammet åbnes.
 import { esc, state } from "./core.js";
 import { bounds, demoHouse, mesh3d, wallGeom, along } from "./cad.js";
+import { roofPlan } from "./roof3d.js";
 import * as E from "./holo-edit.js";
 import { detectRooms } from "./cad-plan.js";
 
@@ -79,7 +80,8 @@ export function holoModel(st = {}) {
 export function holoFacts(m) {
   const b = bounds(m), w = (b.maxX - b.minX) / 1000, d = (b.maxY - b.minY) / 1000;
   const openings = (m.walls || []).reduce((a, x) => a + (x.openings || []).length, 0);
-  return { w: +w.toFixed(1), d: +d.toFixed(1), area: Math.round(w * d), walls: (m.walls || []).length, openings, h: +((m.wallHeight || 2500) / 1000).toFixed(1) };
+  const pl = roofPlan(m), area = pl ? pl.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : w * d; // husets rigtige form, ikke rammen
+  return { w: +w.toFixed(1), d: +d.toFixed(1), area: Math.round(area), dele: pl?.parts.length || 1, walls: (m.walls || []).length, openings, h: +((m.wallHeight || 2500) / 1000).toFixed(1) };
 }
 
 // ---------------- visning ----------------
@@ -99,7 +101,7 @@ export async function openHologram({ model, hands = false, edit = false, onChang
       <button type="button" class="hr-btn" id="hcEdit" aria-pressed="false">✎ Rediger</button>
       <button type="button" class="hr-btn" id="hcHands" aria-pressed="false">✋ Hænder</button>
       <button type="button" class="hr-btn" id="hcClose" aria-label="Luk hologrammet">✕</button></div>
-    <div class="hc-facts">${f.w} × ${f.d} m · ${f.area} m² · ${f.walls} vægge · ${f.openings} åbninger · højde ${f.h} m${pick.demo ? "<br><span>Lav en tegning under Tegning for at se din egen</span>" : ""}</div>
+    <div class="hc-facts">${f.w} × ${f.d} m · ${f.area} m² · ${f.walls} vægge · ${f.openings} åbninger · højde ${f.h} m${f.dele > 1 ? ` · ${f.dele} tagdele` : ""}${pick.demo ? "<br><span>Lav en tegning under Tegning for at se din egen</span>" : ""}</div>
     <div class="hc-time">
       <button type="button" class="hr-btn" id="hcPlay" aria-label="Byg op">▶ Byg op</button>
       <input type="range" id="hcT" min="0" max="${PHASES.length}" step="0.01" value="${PHASES.length}" aria-label="Byggefase"/>
@@ -252,7 +254,16 @@ function buildGeometry() {
     return grp;
   };
   for (const [g, idx] of Object.entries(mesh.groups)) {
-    if (g !== "wall") { const grp = mk(g, idx); root.add(grp); groups[g] = grp; continue; }
+    if (g !== "wall") {
+      const grp = mk(g, idx); root.add(grp); groups[g] = grp;
+      // Taget: tagsten/lægter, rygning, tagfod og skotrender som tynde lysende linjer – så tagets form kan læses
+      if (g === "roof" && mesh.lines?.roof?.length) {
+        const lp = []; for (const L of mesh.lines.roof) lp.push(...P(L.slice(0, 3)), ...P(L.slice(3, 6)));
+        const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
+        grp.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: "#7fd6ff", transparent: true, opacity: 0.32, depthWrite: false })));
+      }
+      continue;
+    }
     // Vægge: én undergruppe pr. væg, så de kan skilles ad hver for sig
     const per = new Map();
     for (const fi of idx) { const vs = mesh.faces[fi].v.map((k) => mesh.vertices[k]), wi = nearestWall(H.m, vs.reduce((q, v) => q + v[0], 0) / 4, vs.reduce((q, v) => q + v[1], 0) / 4); (per.get(wi) || per.set(wi, []).get(wi)).push(fi); }
@@ -453,7 +464,7 @@ function commit(m, msg) {
   try { if (H.onChange) H.onChange(m); else { state.settings.cadModel = m; import("./core.js").then((c) => c.save("settings")); } } catch {}
   if (msg) say(msg);
 }
-function paintFacts() { const f = holoFacts(H.m), el = H.el.querySelector(".hc-facts"); if (el) el.innerHTML = `${f.w} × ${f.d} m · ${f.area} m² · ${f.walls} vægge · ${f.openings} åbninger · højde ${f.h} m`; }
+function paintFacts() { const f = holoFacts(H.m), el = H.el.querySelector(".hc-facts"); if (el) el.innerHTML = `${f.w} × ${f.d} m · ${f.area} m² · ${f.walls} vægge · ${f.openings} åbninger · højde ${f.h} m${f.dele > 1 ? ` · ${f.dele} tagdele` : ""}`; }
 function tryDo(fn, msg) { try { commit(fn(H.m), msg); } catch (e) { say(e.message); } }
 function paintTools() {
   const sel = H.sel, box = H.el.querySelector("#hcTools"), head = H.el.querySelector("#hcSel");

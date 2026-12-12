@@ -205,7 +205,7 @@ async def android_pair(ctx: TaskContext) -> dict:
     p = ctx.payload
     async with user_session(SessionLocal, ctx.user_id) as db:
         bridge = await db.get(Device, p["bridge_id"])
-        if not bridge or bridge.status != "active" or bridge.platform in PHONE_PLATFORMS:
+        if not bridge or bridge.status != "active" or bridge.platform in (*PHONE_PLATFORMS, "cloud"):
             raise R.PermanentError("Vælg den Mac, telefonen skal forbindes til")
         if not dv.is_online(bridge.last_seen_at):
             raise R.PermanentError("Mac'en er ikke online – start Jarvis til Mac og prøv igen")

@@ -287,7 +287,8 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
 }
 
 // ---------------- Facader ----------------
-import { facade } from "./cad.js";
+import { facade, mesh3d } from "./cad.js";
+import { extLoop } from "./roof3d.js";
 const SIDE_NAME = { south: "syd", north: "nord", east: "øst", west: "vest" };
 
 /**
@@ -295,30 +296,102 @@ const SIDE_NAME = { south: "syd", north: "nord", east: "øst", west: "vest" };
  * døre, tag med tagsten/udhæng, tagrende og nedløb, koter og titel.
  */
 export function facadeProSVG(m, side, { title } = {}) {
-  const f = facade(m, side), H = m.wallHeight || 2600, roof = m.roof || { type: "flat" };
-  const t = (m.walls?.find((w) => w.type !== "int")?.thickness || 300) / 2, oh = roof.overhang ?? 400;
-  const W = f.width + 2 * t, X = (u) => u + t, Y = (z) => -z;   // u fra væggens yderside
-  const flat = !roof.type || roof.type === "flat", mono = roof.type === "mono" || roof.type === "shed";
-  const hip = roof.type === "hip", top = f.top;
-  const eaveSide = f.outline.length === 4 && Math.abs(f.outline[1][1] - f.outline[2][1]) < 1 && f.outline[1][1] > H + 1; // rektangel op til ryg
-  const gableEnd = !flat && !hip && !mono && f.outline.length === 5;
-  const id = "f" + Math.random().toString(36).slice(2, 7), brick = (m.build?.ext || "hulmur") === "hulmur";
-  const P = [], defs = [];
+  // Opstalt af 3D-modellen: hver ydervæg, gavl og tagflade projiceres ind på facadeplanet og tegnes bagfra og frem,
+  // så en fløjs gavl står foran hovedhusets tag, og tage, der ligger bag, skjules. Virker for L-, T- og U-huse.
+  const H = m.wallHeight || 2600, roof = m.roof || { type: "flat" }, oh = roof.overhang ?? 400;
+  const t = (m.walls?.find((w) => w.type !== "int")?.thickness || 300) / 2, flat = !roof.type || roof.type === "flat";
+  const b = bounds(m), Y = (z) => -z;
+  const V = { south: { u: (x, y) => x - (b.minX - t), d: (x, y) => y, dir: [0, 1] }, north: { u: (x, y) => (b.maxX + t) - x, d: (x, y) => -y, dir: [0, -1] },
+    east: { u: (x, y) => y - (b.minY - t), d: (x, y) => -x, dir: [-1, 0] }, west: { u: (x, y) => (b.maxY + t) - y, d: (x, y) => x, dir: [1, 0] } }[side];
+  const W = side === "south" || side === "north" ? b.w + 2 * t : b.d + 2 * t;
+  const id = "f" + Math.random().toString(36).slice(2, 7);
+  const P = [], defs = [], items = [];
   const D = designOf(m), FC = facadeOf(m), CV = coverOf(m), frameC = FRAME_COLORS[D.window.color]?.color || "#f4f4f2";
   defs.push(facadePattern(`${id}b`, FC), coverPattern(`${id}t`, CV));
-  const wallFill = `url(#${id}b)`; void brick;
+  const wallFill = `url(#${id}b)`, roofFill = flat ? (CV.pattern === "green" ? "#6b6f74" : "#3a3f47") : `url(#${id}t)`;
   const pts = (arr) => arr.map(([u, z]) => `${u.toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
+  const proj = (q) => [V.u(q[0], q[1]), q[2]], depth = (q) => V.d(q[0], q[1]);
+  const areaOf = (ps) => Math.abs(ps.reduce((a, p, k) => { const n = ps[(k + 1) % ps.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
+  // Ydervæggene der vender mod beskueren (udad bestemt af husets omrids)
+  const loop = extLoop(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  const inside = (x, y) => { if (!loop) return Math.hypot(x - cx, y - cy) < 1; let c = false; for (let k = 0, l = loop.length - 1; k < loop.length; l = k++) { const [xi, yi] = loop[k], [xj, yj] = loop[l]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  let minU = Infinity, maxU = -Infinity, top = H;
+  for (const w of m.walls || []) {
+    if (w.type === "int") continue;
+    let g; try { g = wallGeom(w); } catch { continue; }
+    const mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
+    let sg = loop ? (inside(mx + g.nx * 60, my + g.ny * 60) ? -1 : 1) : Math.sign((mx - cx) * g.nx + (my - cy) * g.ny) || 1;
+    const nx = g.nx * sg, ny = g.ny * sg;
+    if (nx * V.dir[0] + ny * V.dir[1] > -0.5) continue; // vender ikke mod os
+    const A = [w.x1 - g.ux * t + nx * t, w.y1 - g.uy * t + ny * t], B = [w.x2 + g.ux * t + nx * t, w.y2 + g.uy * t + ny * t];
+    const ua = V.u(...A), ub = V.u(...B), u0 = Math.min(ua, ub), u1 = Math.max(ua, ub), dd = V.d(...A);
+    minU = Math.min(minU, u0); maxU = Math.max(maxU, u1);
+    items.push({ d: dd, draw: () => {
+      P.push(`<polygon points="${pts([[u0, 0], [u0, H], [u1, H], [u1, 0]])}" fill="${wallFill}" stroke="#1d1d1d" stroke-width="20"${w.phase === "ny" ? ' style="stroke:#c62828"' : ""}/>`);
+      P.push(`<rect x="${(u0 - 20).toFixed(0)}" y="${Y(150)}" width="${(u1 - u0 + 40).toFixed(0)}" height="300" fill="#8c8e90" stroke="#1d1d1d" stroke-width="14"/>`);
+    } });
+    for (const o of w.openings || []) {
+      const c0 = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], uc = V.u(...c0);
+      const oo = { u: uc - o.width / 2, sill: o.sill || 0, w: o.width, h: o.height, type: o.type, style: o.style };
+      items.push({ d: dd - 5, draw: () => drawOpening(oo) });
+    }
+  }
+  // Gavle, tagflader og tagrender fra 3D-modellen
+  const mesh = mesh3d(m), tR = 260;
+  for (const [g0, fis] of Object.entries(mesh.groups)) for (const fi of fis) {
+    if (g0 !== "roof" && g0 !== "wall") continue;
+    let q = mesh.faces[fi].v.map((k) => mesh.vertices[k]); q = q.filter((p, k) => q.findIndex((z) => z[0] === p[0] && z[1] === p[1] && z[2] === p[2]) === k);
+    if (q.length < 3 || (g0 === "wall" && !q.some((p) => p[2] > H + 1))) continue;
+    const pr = q.map(proj), dd = q.reduce((a, p) => a + depth(p), 0) / q.length;
+    top = Math.max(top, ...q.map((p) => p[2]));
+    if (g0 === "wall") { // gavl: samme mur som væggen under, uden streg ved remmen
+      const pg = pr.map(([u, z]) => [u, z <= H + 1 ? z - 14 : z]);
+      if (areaOf(pr) > 2e4) items.push({ d: dd - 2, draw: () => P.push(`<polygon points="${pts(pg)}" fill="${wallFill}" stroke="${wallFill}" stroke-width="2"/>`) }); continue; }
+    if (areaOf(pr) > 2e4) {
+      items.push({ d: dd, draw: () => {
+        P.push(`<polygon points="${pts(pr)}" fill="${roofFill}" stroke="#1d1d1d" stroke-width="16"/>`);
+        // tagrende langs tagfoden når den ligger parallelt med facaden
+        const zMin = Math.min(...q.map((p) => p[2]));
+        for (let k = 0; k < q.length; k++) {
+          const a = q[k], c = q[(k + 1) % q.length], pa = pr[k], pc = pr[(k + 1) % q.length];
+          if (Math.abs(a[2] - zMin) > 5 || Math.abs(c[2] - zMin) > 5 || Math.abs(pa[0] - pc[0]) < 300 || flat) continue;
+          const g1 = Math.min(pa[0], pc[0]) - 40, g2 = Math.max(pa[0], pc[0]) + 40;
+          P.push(`<rect x="${g1.toFixed(0)}" y="${Y(zMin + 40).toFixed(0)}" width="${(g2 - g1).toFixed(0)}" height="140" rx="60" fill="#9aa0a6" stroke="#1d1d1d" stroke-width="10"/>`);
+          for (const u of [g1 + 160, g2 - 260]) P.push(`<rect x="${u.toFixed(0)}" y="${Y(zMin - 100).toFixed(0)}" width="100" height="${(zMin - 100 + 150).toFixed(0)}" fill="#9aa0a6" stroke="#1d1d1d" stroke-width="8"/>`);
+        }
+      } });
+    } else {
+      // tagfladen ses fra kanten (gavlenden): tegn den som et skråt bånd med tykkelse og sternbræt – foran gavlen
+      const ord = pr.map((p, k) => [p, q[k]]).sort((x, y) => x[0][1] - y[0][1]), lo = ord[0][0], hi = ord.at(-1)[0];
+      if (Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) < 200) continue;
+      const dn = Math.min(...q.map(depth)) - 10;
+      items.push({ d: dn, draw: () => P.push(`<polygon points="${pts([lo, hi, [hi[0], hi[1] + tR], [lo[0], lo[1] + tR]])}" fill="${roofFill}" stroke="#1d1d1d" stroke-width="16"/>`,
+        `<line x1="${lo[0].toFixed(0)}" y1="${Y(lo[1] + 20).toFixed(0)}" x2="${hi[0].toFixed(0)}" y2="${Y(hi[1] + 20).toFixed(0)}" stroke="#f4f1ea" stroke-width="60"/>`) });
+    }
+  }
+  if (!Number.isFinite(minU)) { minU = 0; maxU = W; }
   // Terræn
-  P.push(`<rect x="${-2000}" y="${Y(-150)}" width="${W + 4000}" height="900" fill="#e9e3d4"/><line x1="-2000" y1="${Y(-150)}" x2="${W + 2000}" y2="${Y(-150)}" stroke="#5b4b33" stroke-width="22"/>`);
-  // Væg (gavl som trekant/rampe, ellers til remmen)
-  let wallPoly;
-  if (gableEnd || mono) wallPoly = [[0, 0], ...f.outline.slice(1, -1).map(([u, z], i, a) => [i === 0 ? 0 : i === a.length - 1 ? W : X(u), z]), [W, 0]];
-  else wallPoly = [[0, 0], [0, H], [W, H], [W, 0]];
-  P.push(`<polygon points="${pts(wallPoly)}" fill="${wallFill}" stroke="#1d1d1d" stroke-width="22"/>`);
-  // Sokkel
-  P.push(`<rect x="-20" y="${Y(150)}" width="${W + 40}" height="300" fill="#8c8e90" stroke="#1d1d1d" stroke-width="14"/>`);
-  // Åbninger
-  for (const o of f.openings) {
+  P.push(`<rect x="${minU - 2000}" y="${Y(-150)}" width="${maxU - minU + 4000}" height="900" fill="#e9e3d4"/><line x1="${minU - 2000}" y1="${Y(-150)}" x2="${maxU + 2000}" y2="${Y(-150)}" stroke="#5b4b33" stroke-width="22"/>`);
+  // Bagfra og frem
+  items.sort((x, y) => y.d - x.d).forEach((it) => it.draw());
+  if (flat && !mesh.groups.roof?.length) P.push(`<rect x="${minU - 300}" y="${Y(H + 400)}" width="${maxU - minU + 600}" height="400" fill="${roofFill}" stroke="#1d1d1d" stroke-width="18"/>`);
+  // Koter
+  const kx = maxU + oh + 900, kotes = [[-150, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 50 ? [[top, flat ? "Tag" : "Kip"]] : [])];
+  for (const [kz, label] of kotes) {
+    const yy = Y(kz);
+    P.push(`<path d="M${kx - 70} ${yy - 105} L${kx + 70} ${yy - 105} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/><line x1="${kx - 160}" y1="${yy}" x2="${kx + 700}" y2="${yy}" stroke="#111" stroke-width="6"/><text x="${kx + 140}" y="${yy - 40}" font-size="170" fill="#111">${label} ${kz >= 0 ? "+" : ""}${(kz / 1000).toFixed(2).replace(".", ",")}</text>`);
+  }
+  // Mål under facaden
+  const Wt = maxU - minU;
+  P.push(`<line x1="${minU}" y1="${Y(-700)}" x2="${maxU}" y2="${Y(-700)}" stroke="#333" stroke-width="8"/>${[minU, maxU].map((u) => `<line x1="${u - 60}" y1="${Y(-700) + 60}" x2="${u + 60}" y2="${Y(-700) - 60}" stroke="#333" stroke-width="12"/>`).join("")}<text x="${(minU + maxU) / 2}" y="${Y(-700) + 220}" font-size="190" text-anchor="middle" fill="#111">${(Wt / 1000).toFixed(2).replace(".", ",")} m</text>`);
+  const minX = minU - oh - 1200, maxX = kx + 1600, maxZ = top + 1100, minZ = -1300;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-facade" viewBox="${minX} ${-maxZ} ${maxX - minX} ${maxZ - minZ}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Facade ${SIDE_NAME[side]}">
+    <defs>${defs.join("")}</defs><rect x="${minX}" y="${-maxZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#fff"/>${P.join("")}
+    <text x="${minX + 200}" y="${-maxZ + 280}" font-size="210" font-weight="700" fill="#111">${esc(title || `Facade mod ${SIDE_NAME[side]}`)}</text></svg>`;
+
+  function drawOpening(o) {
+    const X = (u) => u;
+
     const x = X(o.u), z0 = o.sill, w = o.w, h = o.h, fr = 70;
     P.push(`<rect x="${x.toFixed(0)}" y="${Y(z0 + h).toFixed(0)}" width="${w}" height="${h}" fill="${frameC}" stroke="#1d1d1d" stroke-width="16"/>`);
     const glass = (gx, gz, gw, gh) => P.push(`<rect x="${gx.toFixed(0)}" y="${Y(gz + gh).toFixed(0)}" width="${Math.max(0, gw).toFixed(0)}" height="${Math.max(0, gh).toFixed(0)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="9"/>`,
@@ -341,42 +414,7 @@ export function facadeProSVG(m, side, { title } = {}) {
       else if (ws.opening === "side") for (const p of panes.filter((q, i) => i % Math.max(1, ws.rows) === ws.rows - 1 || ws.rows === 1)) P.push(`<path d="M${p.x.toFixed(0)} ${Y(p.z + p.h).toFixed(0)} L${(p.x + p.w).toFixed(0)} ${Y(p.z + p.h / 2).toFixed(0)} L${p.x.toFixed(0)} ${Y(p.z).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="5" stroke-dasharray="40 30" opacity=".55"/>`);
       P.push(`<rect x="${(x - 40).toFixed(0)}" y="${Y(z0).toFixed(0)}" width="${w + 80}" height="45" fill="#6d7075" stroke="#1d1d1d" stroke-width="8"/>`);
     }
-  }
-  // Tag
-  const tR = 260, tan = Math.tan(((roof.pitch ?? 30) * Math.PI) / 180), zEave = H - Math.max(0, tan * (oh - t)) * 0;
-  if (flat) {
-    P.push(`<rect x="${-300}" y="${Y(H + 400)}" width="${W + 600}" height="400" fill="${CV.pattern === "green" ? "#6b6f74" : "#3a3f47"}" stroke="#1d1d1d" stroke-width="18"/>`);
-    if (CV.pattern === "green") P.push(`<rect x="-300" y="${Y(H + 520)}" width="${W + 600}" height="130" fill="url(#${id}t)" stroke="#1d1d1d" stroke-width="10"/>`);
-  } else if (gableEnd) {
-    // Gavl: tagfladerne ses fra enden som skrå bånd med udhæng
-    const apex = [W / 2, top], run = W / 2 + oh, drop = tan * oh;
-    const L0 = [-oh, H - drop], R0 = [W + oh, H - drop];
-    P.push(`<polygon points="${pts([L0, apex, R0, [R0[0], R0[1] + tR], [apex[0], apex[1] + tR], [L0[0], L0[1] + tR]])}" fill="url(#${id}t)" stroke="#1d1d1d" stroke-width="18"/>`,
-      `<polygon points="${pts([L0, apex, R0, [R0[0] - 60, R0[1] + 25], [apex[0], apex[1] - 60], [L0[0] + 60, L0[1] + 25]])}" fill="#f4f1ea" stroke="#1d1d1d" stroke-width="10"/>`);
-    void run;
-  } else {
-    // Langside (tagfod) eller valm/pult: tagfladen set forfra
-    const roofPts = (eaveSide || hip) ? f.outline.slice(1, -1).map(([u, z], i, a) => [i === 0 ? -oh : i === a.length - 1 ? W + oh : X(u) + (i < a.length / 2 ? -oh * 0.2 : oh * 0.2), z]) : [[-oh, H], [W + oh, H]];
-    const base = [[W + oh, H - tan * oh * 0.4], [-oh, H - tan * oh * 0.4]];
-    const roofPoly = eaveSide ? [[-oh, H - 80], [-oh, top], [W + oh, top], [W + oh, H - 80]] : [...roofPts.map(([u, z], i, a) => [u, i === 0 || i === a.length - 1 ? H - 80 : z])];
-    P.push(`<polygon points="${pts(roofPoly)}" fill="url(#${id}t)" stroke="#1d1d1d" stroke-width="18"/>`);
-    // Tagrende og nedløb
-    P.push(`<rect x="${-oh - 40}" y="${Y(H - 40)}" width="${W + 2 * oh + 80}" height="140" rx="60" fill="#9aa0a6" stroke="#1d1d1d" stroke-width="10"/>`);
-    for (const u of [-oh + 120, W + oh - 220]) P.push(`<rect x="${u.toFixed(0)}" y="${Y(H - 100)}" width="100" height="${H - 100 + 150}" fill="#9aa0a6" stroke="#1d1d1d" stroke-width="8"/>`);
-    void base; void zEave;
-  }
-  // Koter
-  const kx = W + oh + 900, kotes = [[-150, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 50 ? [[top, flat ? "Tag" : "Kip"]] : [])];
-  for (const [kz, label] of kotes) {
-    const yy = Y(kz);
-    P.push(`<path d="M${kx - 70} ${yy - 105} L${kx + 70} ${yy - 105} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/><line x1="${kx - 160}" y1="${yy}" x2="${kx + 700}" y2="${yy}" stroke="#111" stroke-width="6"/><text x="${kx + 110}" y="${yy - 35}" font-size="120" fill="#111">${kz >= 0 ? "+" : "−"}${dk(Math.abs(kz) / 1000, 3)} ${label}</text>`);
-  }
-  // Mål under facaden
-  P.push(`<line x1="0" y1="${Y(-700)}" x2="${W}" y2="${Y(-700)}" stroke="#333" stroke-width="8"/>${[0, W].map((u) => `<line x1="${u - 60}" y1="${Y(-700) + 60}" x2="${u + 60}" y2="${Y(-700) - 60}" stroke="#333" stroke-width="12"/>`).join("")}<text x="${W / 2}" y="${Y(-700) - 50}" font-size="150" text-anchor="middle" fill="#222">${Math.round(W)}</text>`);
-  const minX = -oh - 1200, maxX = kx + 1600, maxZ = top + 1100, minZ = -1300;
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-facade" viewBox="${minX} ${-maxZ} ${maxX - minX} ${maxZ - minZ}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Facade ${SIDE_NAME[side]}">
-    <defs>${defs.join("")}</defs><rect x="${minX}" y="${-maxZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#fff"/>${P.join("")}
-    <text x="${minX + 200}" y="${-maxZ + 280}" font-size="210" font-weight="700" fill="#111">${esc(title || `Facade mod ${SIDE_NAME[side]}`)}</text></svg>`;
+    }
 }
 
 // ---------------- Situationsplan 1:200 ----------------

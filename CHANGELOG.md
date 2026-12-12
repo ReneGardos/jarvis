@@ -12,6 +12,41 @@
 - **Mac-server:** worker i docker-compose, healthchecks, logrotation, ressourcegrænser, launchd-autostart og scripts til start/stop/status/backup/gendannelse.
 - **Ny side Infrastruktur** i appen med alle seks motorer.
 
+## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
+
+- **Facaderne tegnes ud fra 3D-modellen:** hver ydervæg, gavl og tagflade projiceres ind på facaden og tegnes bagfra og frem. På et L-hus står fløjens gavl foran hovedtaget, hovedhusets gavl står ved siden af fløjen, og tage bagved skjules. Tagrender og nedløb sidder hvor tagfoden er.
+- **Snit** gennem et sammensat hus viser tagets rigtige profil, der hvor snittet ligger (fx hovedhusets gavl, der går over i fløjens lavere rygning).
+- **3D:** tagrender langs alle tagfødder, nedløbsrør ned ad muren, rygningssten og grater, og lukket udhæng (underbræt), så man ikke ser ind i murkronen.
+- Udhænget fjernes kun, hvor hele siden støder op til en anden del – en delvist fri side får sit udhæng.
+
+## Skyforbindelser gjort færdige (app v250)
+
+- **Jarvis holder selv sky-apparaterne opdateret:** LG, Home Connect, SmartThings og Sonos hentes igen hver time i baggrunden (interval kan vælges under broen). Nye apparater dukker op, og apparater uden forbindelse markeres offline – uden en computer derhjemme.
+- **Som ejer slår du Home Connect, SmartThings og Sonos til direkte i appen:** Enheder → Broer viser trinene, redirect-adressen og felterne til nøglerne. Tryk "Gem og slå til" – så kan alle forbinde.
+
+## Rigtige tage og rigtig husform i 3D og hologram (app v249)
+
+- **Tag pr. del af huset:** et L-, T- eller U-hus får ikke længere ét stort tag over hele den omsluttende firkant. Hovedhuset får sit eget tag, og fløje og tilbygninger får egne tage, hvis rygning løber væk fra huset og møder hovedtaget i en skotrende.
+- **Små fremspring** (karnap, bryggers) får et ensidigt tag. Valmtag, pulttag og fladt tag virker også på sammensatte huse.
+- **Gavlene lukkes** i facadens plan, og sokkel og gulv følger husets rigtige form – ingen plade i det tomme hjørne.
+- **Hologrammet** viser tagsten, rygning, tagfod og skotrender som lysende linjer, og arealet er husets rigtige areal (ikke rammens).
+- **Husformen fra luftfotoet** bliver ikke længere rundet af til en perfekt firkant: manglende hjørner (L-hus, karnap) genkendes og tegnes som rene hak.
+- Målte rygninger fra luftfotoet (eller dit eget valg) bruges stadig pr. tagdel.
+
+## Enheder uden en computer derhjemme (app v248)
+
+- **Ovn, vaskemaskine, opvasker, aircondition, Samsung-TV og Sonos styres nu gennem producentens egen sky** – ligesom Google Home og Alexa gør. Ingen computer, ingen bro derhjemme, og det virker også, når du er ude.
+- **LG ThinQ** virker med det samme: lav en personlig nøgle på connect-pat.lgthinq.com og indsæt den under Mere → Enheder → Broer → Uden computer derhjemme.
+- **Home Connect** (Bosch, Siemens, Neff, Gaggenau …), **Samsung SmartThings** og **Sonos**: log ind direkte fra Jarvis, når ejeren har slået dem til én gang (se docs/DEVICE_CLOUDS.md). SmartThings kan også bruges med en personlig nøgle (Samsung lader den virke i 24 timer).
+- Apparaterne lægges i det samme register med samme tilladelser og godkendelser. **At tænde eller starte en ovn eller maskine på afstand kræver altid din godkendelse**; slukke og stoppe gør ikke. Låse og alarmer kan kun ses.
+- Jarvis kan kun det, apparatet selv tillader gennem producentens sky, og fjernstart skal være slået til på selve apparatet.
+
+## Appen opdaterer sig selv på iPhone – og en synlig Tilpas-knap
+
+- **Selvopdatering uden service worker:** iPhone-appen kører ingen service worker og kunne blive hængende på gamle filer. Nu tjekker appen ved start, og når den kommer frem igen, om der er udgivet en ny version. Er der det, henter den alle filer frisk uden om telefonens mellemlager og genindlæser én gang ("Opdaterer Jarvis til v…"). Aldrig midt i et svar.
+- **Versionsnummer nederst på forsiden** ("Jarvis v246"), så man kan se, hvilken udgave enheden kører.
+- **Synlige knapper:** "✎ Tilpas" ved datoen øverst og "✎ Tilpas forsiden" / "+ Tilføj kort" nederst. På telefonen var de gamle knapper skjult, så hold inde var eneste vej.
+- **iPhone-appen (kræver ny installation):** spørger altid serveren om en ny udgave ved start, og link-forhåndsvisning ved hold inde er slået fra i alle bygninger.
 ## Universal Device Manager 2.0: alle dine netværk, ét register (app v245, broen 1.4.0)
 
 - **Enheder er nu et rigtigt register i skyen.** Hver enhed huskes på tværs af søgninger med en fast identitet (ikke IP-adressen), så en ny IP ikke giver en dublet. Du ser, hvornår den sidst var online, hvad den er (med en sikkerhed i %), og præcis hvad Jarvis kan gøre med den.
