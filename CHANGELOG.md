@@ -1,5 +1,11 @@
 # Changelog
 
+## Skarp Nexus, runde 3 (app v230) – 12. december 2026
+
+- Firma: tal-fliserne flugter nu, også når en etiket fylder to linjer, og listeoverskrifter (Opgaver, Kunder …) står i samme stil som kortenes etiketter.
+- Forsiden på iPad: statuslinjen (Jarvis, agenter, online, ur) holder sig på én linje i stedet for at lægge uret alene på næste linje.
+- Plankortet: hjørnemærke som panelerne, skarpe statusmærker, og det trin, der kører, er markeret med en streg.
+
 ## Rettelse (app v229) – 12. december 2026
 
 - **Rettet:** en juridisk vurdering (og andre automatiske handlinger i et svar) kunne blive hængende på "Henter…". Svaret blev tegnet et øjeblik før chatten var færdig med at sende, og så startede handlingen aldrig. Nu tegnes svaret igen, så snart chatten er færdig, hvis der ligger handlinger, der ikke er startet – og et kort, der er tegnet om undervejs, får stadig resultatet.
