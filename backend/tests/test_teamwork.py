@@ -110,8 +110,8 @@ def test_company_agents_collaborate_end_to_end(users, firm):
 
 
 def test_delegation_never_grants_more_freedom(users, firm, monkeypatch):
-    """Master-prompt §13: en agent kan ikke omgå rettighederne ved at bede en kollega. Direktøren må kun foreslå (suggest),
-    bogholderen må handle selv (auto): både spørgsmålet (team_ask) og den uddelegerede opgave køres med 'suggest'."""
+    """Master-prompt §13: en agent kan ikke omgå rettighederne ved at bede en kollega. Direktøren har standard-frihed (assist),
+    bogholderen må handle selv (auto): både spørgsmålet (team_ask) og den uddelegerede opgave køres med 'assist'."""
     from sqlalchemy import update as sa_update
 
     from app.db.models import CustomAgent
@@ -136,17 +136,17 @@ def test_delegation_never_grants_more_freedom(users, firm, monkeypatch):
             agents = {x["department"]: x for x in (await c.get("/api/custom-agents", headers=a)).json()}
             boss, books = agents["direktor"], agents["bogholder"]
             async with system_session(SessionLocal) as s:
-                await s.execute(sa_update(CustomAgent).where(CustomAgent.id == boss["id"]).values(autonomy="suggest"))
+                await s.execute(sa_update(CustomAgent).where(CustomAgent.id == boss["id"]).values(autonomy="assist"))
                 await s.execute(sa_update(CustomAgent).where(CustomAgent.id == books["id"]).values(autonomy="auto"))
                 await s.commit()
             j = (await c.post("/api/jobs", json={"goal": "Morgenmøde", "custom_agent_id": boss["id"], "qa": False}, headers=a)).json()
             assert j["status"] == "succeeded", j
             asked = [x for x in seen if x[0] == "bookkeeping"]
-            assert asked and all(aut == "suggest" for _, aut, _ in asked), seen      # team_ask: aldrig 'auto'
+            assert asked and all(aut == "assist" for _, aut, _ in asked), seen       # team_ask: aldrig 'auto'
             queued = [x for x in (await c.get("/api/jobs", headers=a)).json()
                       if x["custom_agent_id"] == books["id"] and x["status"] == "queued"]
             seen.clear()
             d = (await c.post(f"/api/jobs/{queued[0]['id']}/run", headers=a)).json()
-            assert d["log"][0]["cap"] == "suggest"
-            assert [aut for ag, aut, _ in seen if ag == "bookkeeping"] == ["suggest"], seen   # uddelegeret: heller ikke 'auto'
+            assert d["log"][0]["cap"] == "assist"
+            assert [aut for ag, aut, _ in seen if ag == "bookkeeping"] == ["assist"], seen    # uddelegeret: heller ikke 'auto'
     run(scenario())
