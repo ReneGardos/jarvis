@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/ReneGardos/jarvis/main/mac/hub.sh | bash -s -- KODE
 #
-# KODE får du i Jarvis-appen: Mere → Enheder → Tilføj hjemmebase. Har du en Mac, så brug get.sh i stedet (den kan det samme og mere).
+# KODE får du i Jarvis-appen: Mere → Enheder → Broer → Lav kode. Har du en Mac, så brug get.sh i stedet (den kan det samme og mere).
 # Kører du den igen, opdateres hjemmebasen (dine indstillinger og godkendelser bevares).
 set -euo pipefail
 CODE="${1:-}"
@@ -41,7 +41,7 @@ if [ -n "$CODE" ]; then
   "$VENV/bin/jarvis-mac" pair "$CODE"
 fi
 if ! grep -q '"token": "jdv_' "$HOME_DIR/config.json" 2>/dev/null; then
-  echo "Hjemmebasen er ikke forbundet endnu: lav en kode i appen (Mere → Enheder → Tilføj hjemmebase) og kør kommandoen igen med koden."
+  echo "Hjemmebasen er ikke forbundet endnu: lav en kode i appen (Mere → Enheder → Broer → Lav kode) og kør kommandoen igen med koden."
   exit 1
 fi
 
@@ -68,4 +68,4 @@ UNITEOF
 else
   echo "✓ Installeret. Start hjemmebasen med:  $VENV/bin/jarvis-mac run   (lad vinduet stå åbent)"
 fi
-echo "  Prøv i appen: Mere → Enheder → Find enheder."
+echo "  Prøv i appen: Mere → Enheder → Overblik → Søg på alle netværk."

@@ -1,0 +1,15 @@
+# Jarvis netværksbro. Første gang:  JARVIS_PAIR_CODE=KODE docker compose -f mac/docker-compose.bridge.yml up -d
+# Derefter starter den selv (også efter strømafbrydelse). Opdatér:  git pull && docker compose -f mac/docker-compose.bridge.yml up -d --build
+services:
+  bridge:
+    build: .
+    container_name: jarvis-bridge
+    network_mode: host          # nødvendigt: enheder findes med multicast på dit eget netværk
+    restart: unless-stopped
+    environment:
+      JARVIS_PAIR_CODE: ${JARVIS_PAIR_CODE:-}
+      JARVIS_BRIDGE_NAME: ${JARVIS_BRIDGE_NAME:-Netværksbro}
+    volumes:
+      - jarvis-bridge:/data     # broens nøgle og godkendelser fra TV (kun på denne maskine)
+volumes:
+  jarvis-bridge:

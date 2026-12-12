@@ -1,5 +1,17 @@
 # Changelog
 
+## Universal Device Manager 2.0: alle dine netværk, ét register (app v245, broen 1.4.0)
+
+- **Enheder er nu et rigtigt register i skyen.** Hver enhed huskes på tværs af søgninger med en fast identitet (ikke IP-adressen), så en ny IP ikke giver en dublet. Du ser, hvornår den sidst var online, hvad den er (med en sikkerhed i %), og præcis hvad Jarvis kan gøre med den.
+- **Flere netværk på én konto:** hjem, kontor, værksted, sommerhus – én **bro** pr. netværk. Broen kan være en Raspberry Pi, en Linux-boks, en Windows-pc, Docker eller din Mac. Du behøver ikke en Mac, der altid er tændt.
+- **Ny side Enheder** med Overblik (antal, online/offline, helbred), Kort (hver bro med sine enheder), Enheder (søg og filtrér på type, status og netværk), detaljer pr. enhed og Godkendelser.
+- **Tilladelser i fem niveauer:** søgning, læse, styre, følsom (kamera, skærmdeling, computere – du godkender hver gang) og kritisk (låse op, slå alarm fra – altid spærret). Du sætter loftet pr. enhed. AI'en kan aldrig godkende selv.
+- **Finder mere:** værtsnavne, ARP-værter, valgfri nmap-ping, flere typer (telefon, tablet, computer, kamera, router, NAS, konsol …) og Home Assistant-entiteter (lys, stik, termostater, sensorer, kameraer, låse og alarmer kan kun ses).
+- **Overvåger selv:** broen søger med det interval, du vælger i appen, og straks hvis den skifter netværk. Nye, forsvundne og flyttede enheder registreres.
+- **I chatten:** "hvad er offline?", "find printere", "søg på kontornetværket", "skru ned for tv'et". Jarvis siger først, at noget er gjort, når broen har bekræftet det.
+- **Agenterne** har fået `network_devices`, `network_scan` og `network_control`.
+- Ingen åbne porte i routeren; broen forbinder sig selv udad. Se `docs/NETWORK_SECURITY.md`.
+
 ## Hele forsiden kan holdes og flyttes – også toppen
 
 - **Genveje og Nøgletal er nu kort:** Før var genvejsknapperne (Ny chat, Tegning …) og de fire nøgletal (Omsætning, Udestående, Åbne opgaver, Ulæst mail) faste felter øverst. Kun kortene længere nede kunne holdes og flyttes, så på telefonen skete der intet der, hvor man først holdt. Nu er de to almindelige kort øverst på forsiden. De ser ud som før, men kan holdes, trækkes, gøres større eller mindre og fjernes med −. Begge kan findes igen under ▦ → På forsiden.
