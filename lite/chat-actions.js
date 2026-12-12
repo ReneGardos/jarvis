@@ -125,6 +125,7 @@ Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
 Marked: {"tool":"market_analyze","symbol":"AAPL|novo|btc|eth","type":"aktie|krypto"} – kurs, nøgletal, nyheder og et signal testet på historikken. Lov aldrig at noget stiger; gengiv resultatets sandsynlighed, træfprocent og forbehold, og sig at det ikke er rådgivning ·
 Animation (30 skabeloner til korte lodrette videoer; brug brugerens egne ord og tal – opfind ikke tal): {"tool":"animate","type":"rute|overskrift|lag|klaptavle|soejleby|graf|globus|svaerm|foer_efter|gitter|blaatryk|papir|lancering|notifikationer|flow|blaek|slag|taeller|hologram|streg|tid|hoejdekort|neon|partikler|drejeskive|pengestak|kvittering|isbjerg|tjekliste|terminal","titel":"…","under":"…","punkter":["…"],"tal":[1,2]} (åbner siden Animationer, hvor den spiller og kan gemmes som video) ·
+YouTube-video (manus i YouTube-studiet; brugeren godkender før noget lægges op): {"tool":"youtube_video","ide":"…","kanal_emne":"(kun hvis kanalen ikke har et emne)"}
 Overblik: {"tool":"waiting"} (alt der venter på brugerens ja: udkast, opfølgning, tilbud, fakturaer, alarmer + ugens tal) · {"tool":"quote_stats"} (hvor mange tilbud blev til ordrer) ·
 Annoncer (opret/ændr ALDRIG annoncer; opfind ikke priser, tal eller konkurrentens annoncer): {"tool":"ads_research","konkurrent":"firmanavn","tilbud":"hvad brugeren sælger"} (hvad siger konkurrenten + link til Metas annoncebibliotek) · {"tool":"ads_rewrite","tekst":"brugerens annonce","maal":"fx flere opkald"} (3 varianter) ·
 Leads (find kunder; send ALDRIG uden brugerens tryk, og kun ét firma ad gangen – ingen masseudsendelse; opfind ikke firmaer): {"tool":"lead_find","branche":"tømrer","omraade":"Viborg","antal":6,"tilbud":"hvad brugeren sælger (hvis nævnt)"} (søger, slår op i CVR, giver score 0-10) · {"tool":"lead_add","navn":"firmanavn eller CVR"} · {"tool":"lead_list"} (overblik + hvem der skal følges op på; ét firma: "lead":"navn") · {"tool":"lead_draft","lead":"navn","tilbud":"…"} (mail under 75 ord i brugerens stil; "opfoelgning":true) · {"tool":"lead_send","lead":"navn"} (sender udkastet – kræver Udfør) · {"tool":"lead_meeting","lead":"navn","tid":"YYYY-MM-DDTHH:MM","minutter":30} (noterer mødet + kalenderfil; sender ingen invitation) · {"tool":"lead_replies"} (tjekker indbakken for svar fra dem, der er skrevet til) · {"tool":"lead_status","lead":"navn","status":"svar|moede|nej","note":"…"} · fjern: "slet":true ·
@@ -293,6 +294,7 @@ export function describe(a) {
     case "business_update": return Object.entries(a.aendringer || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "den aktive plan";
     case "market_analyze": return String(a.symbol || "").toUpperCase();
     case "animate": return String(a.titel || a.type || "");
+    case "youtube_video": return String(a.ide || a.idea || "");
     case "waiting": case "quote_stats": return "";
     case "ads_research": return String(a.konkurrent || a.firma || "");
     case "ads_rewrite": return String(a.tekst || "").slice(0, 40);
@@ -546,6 +548,7 @@ export async function runControl(a, deps) {
       return { business_plan: F.businessPlan, idea_test: F.ideaTest, business_update: F.businessUpdate, market_analyze: F.marketAnalyze }[a.tool](a, api);
     }
     case "animate": { const A = await import("./anim-ui.js"); return A.animateTool(a, deps); }
+    case "youtube_video": { const Y = await import("./yt-studio-ui.js"); return Y.youtubeTool(a, deps); }
     case "waiting": case "quote_stats": { const W = await import("./waiting.js"); return a.tool === "waiting" ? W.waitingTool(a, { ...deps, api }) : W.quoteStatsTool(); }
     case "ads_research": case "ads_rewrite": { const A = await import("./ads.js"); return (a.tool === "ads_research" ? A.adsResearch : A.adsRewrite)(a, { ...deps, api }); }
     case "lead_replies": case "lead_meeting":

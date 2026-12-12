@@ -1,6 +1,6 @@
 # Changelog
 
-## Mail som en rigtig mailklient, med Jarvis indbygget (app v254) – 12. december 2026
+## Mail som en rigtig mailklient, med Jarvis indbygget (app v255) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).
 - **Svar, Svar alle, Videresend** – svar alle udfylder CC (uden dig selv), videresend tager hele mailen med; svar citerer den oprindelige mail.
@@ -8,6 +8,13 @@
 - **Hurtigsvar** (tre færdige svar at vælge imellem) og **Opsummér** på hver mail; **＋ Opgave** lægger mailen i Opgaver.
 - **Vedhæft filer** (PDF, billeder, tekst, CSV – op til 8 MB), **signatur**, større skrivevindue, Ctrl/⌘+Enter, og **5 sekunders fortryd** efter "Ja, send". En ny mail, du lukker uden at sende, gemmes på enheden.
 - **✦ Jarvis svarer**: går ulæste mails igennem, springer reklamer, nyhedsbreve og notifikationer over og skriver svar. Svarene lægges som kladder – eller sendes selv til dine **kendte kontakter**, hvis du slår det til (serveren tjekker modtagerne, at det er et svar, og dagsloftet). Kører også af sig selv hvert kvarter, mens appen er åben. Mails, du selv har åbnet, røres ikke. Kan også startes fra chatten.
+## YouTube-studie: videoer der laves af sig selv – du siger bare ja (app v254)
+
+- **Ny side YouTube-studie** (Værktøjer → YouTube-studie, eller skriv "lav en YouTube-video om …" i chatten). Du beskriver kanalen én gang: navn, emne, tone, format (Shorts eller almindelig video), sprog og hvor tit der skal udgives.
+- **Manus:** din valgte AI skriver titel, beskrivelse, tags og 5–16 scener. "Fyld ugen" laver manus til de næste planlagte udgivelser.
+- **Video uden betaling:** gratis AI-billeder (Pollinations, højst ét hvert 15. sek.) med langsom zoom, Jarvis' egen stemme på enheden og gule undertekster → én videofil, lavet på telefonen. Fejler et billede, bruges en farvebaggrund; er stemmen ikke klar, laves videoen uden tale, og det står på kortet.
+- **Godkendelseskø:** færdige videoer venter på dit **Ja**. Ja kopierer titel, beskrivelse og hashtags og deler videoen til YouTube-appen (eller henter den og åbner YouTube Studio). Intet lægges op uden dit ja.
+- Videoer gemmes på enheden og markeres som AI-lavet. Direkte upload uden at åbne YouTube kræver, at Google godkender appen (YouTube API-audit).
 ## Detaljesnit gennem flere husdele + tagsten i 3D (app v253)
 
 - **Detaljesnittet** (med spær, lægter, tagsten og isolering) følger nu tagets rigtige profil, når snittet går gennem både hovedhus og fløj. Gavlvægge føres op under taget, hvor taget er højt.
