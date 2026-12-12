@@ -113,5 +113,6 @@ async def health():
 for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents, jobs, company, cron, sync, push, devices, mail, system, bolig, n8n, business, markets, cloudpc, legal, connect, hub, ansog, intel, phone, turns, bench, network):
     app.include_router(r.router)
 app.include_router(network.bridge_router)
+app.include_router(network.public_router)
 app.include_router(connect.public_router)
 app.include_router(hooks.router)

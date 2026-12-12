@@ -2,7 +2,7 @@
 
 Jarvis finder og styrer enhederne på dine netværk (hjem, kontor, værksted, sommerhus) fra appen, chatten og agenterne. Det virker også, når du ikke er hjemme. Alt bygger videre på den eksisterende computerstyring (`Device`/`DeviceAction`), så der ikke findes to agent-systemer side om side.
 
-Se også: [NETWORK_BRIDGE_SETUP.md](NETWORK_BRIDGE_SETUP.md) · [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md) · [NETWORK_SECURITY.md](NETWORK_SECURITY.md)
+Se også: [DEVICE_CLOUDS.md](DEVICE_CLOUDS.md) (uden computer derhjemme) · [NETWORK_BRIDGE_SETUP.md](NETWORK_BRIDGE_SETUP.md) · [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md) · [NETWORK_SECURITY.md](NETWORK_SECURITY.md)
 
 ## Arkitektur
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,12 +35,13 @@ def _is_bridge(d: Device) -> bool:
 
 def _bridge_dict(d: Device, counts: dict) -> dict:
     c = counts.get(d.id, {})
-    return {"id": d.id, "name": d.name, "platform": d.platform, "version": d.version, "online": dv.is_online(d.last_seen_at),
+    return {"id": d.id, "name": d.name, "platform": d.platform, "version": d.version, "online": nw.bridge_online(d),
+            "cloud": nw.cloud_provider(d) if nw.is_cloud(d) else "",
             "last_seen_at": d.last_seen_at, "last_scan_at": d.last_scan_at, "last_scan_error": d.last_scan_error,
             "network": {k: v for k, v in (d.network or {}).items() if k in ("ip", "cidr")},
             "scan_minutes": int((d.settings or {}).get("scan_minutes", 15)), "devices": c.get("total", 0),
             "online_devices": c.get("online", 0), "capabilities": d.capabilities or [],
-            "health": "offline" if not dv.is_online(d.last_seen_at) else ("warning" if d.last_scan_error else "ok")}
+            "health": "offline" if not nw.bridge_online(d) else ("warning" if d.last_scan_error else "ok")}
 
 
 async def _counts(db: AsyncSession) -> dict:
@@ -87,7 +88,7 @@ async def overview(db: AsyncSession = Depends(get_db)):
     await nw.expire_approvals(db)
     pending = await db.scalar(select(func.count()).select_from(DeviceAction).where(DeviceAction.status == "awaiting"))
     last = max((b.last_scan_at for b in bridges if b.last_scan_at), default=None)
-    online_bridges = sum(1 for b in bridges if dv.is_online(b.last_seen_at))
+    online_bridges = sum(1 for b in bridges if nw.bridge_online(b))
     return {"bridges": len(bridges), "bridges_online": online_bridges, "devices": len(rows),
             "online": sum(1 for r in rows if r.online), "offline": sum(1 for r in rows if not r.online),
             "unknown": sum(1 for r in rows if r.category == "other"),
@@ -134,7 +135,15 @@ async def scan(body: ScanIn, user: User = Depends(current_user), db: AsyncSessio
         raise HTTPException(404, "Der er ingen bro endnu – tilføj en under Enheder → Broer")
     out = []
     for b in targets:
-        if not dv.is_online(b.last_seen_at):
+        if nw.is_cloud(b):                               # producentens sky: hent listen nu
+            from app.services import device_cloud as DC
+            try:
+                r = await nw.refresh_cloud(db, b)
+                out.append({"bridge_id": b.id, "bridge": b.name, "status": "done", "devices": r["found"], "cloud": True})
+            except DC.CloudError as e:
+                out.append({"bridge_id": b.id, "bridge": b.name, "status": "failed", "error": str(e), "cloud": True})
+            continue
+        if not nw.bridge_online(b):
             out.append({"bridge_id": b.id, "bridge": b.name, "status": "offline"})
             continue
         a = await dv.enqueue(db, b, "net_scan", {"seconds": 4}, requested_by="user")
@@ -144,7 +153,7 @@ async def scan(body: ScanIn, user: User = Depends(current_user), db: AsyncSessio
     await audit(db, "user", "network.scan", ",".join(str(x["bridge_id"]) for x in out))
     if body.wait:
         for x in out:
-            if x["status"] != "queued":
+            if x["status"] != "queued" or x.get("cloud"):
                 continue
             done = await dv.wait_for(user.id, x["action_id"], 25)
             x["status"] = done.status if done else "queued"
@@ -185,7 +194,7 @@ async def device_detail(nid: int, db: AsyncSession = Depends(get_db)):
     nd, b = await _nd(db, nid)
     d = nw.device_dict(nd, b.name)
     d["actions"] = nw.actions_for(d)
-    d["bridge_online"] = dv.is_online(b.last_seen_at)
+    d["bridge_online"] = nw.bridge_online(b)
     drivers = (b.network or {}).get("drivers") or []
     d["drivers"] = [x for x in drivers if isinstance(x, dict) and set(x.get("protocols") or []) & set(nd.protocols or [])]
     rows = (await db.scalars(select(DeviceAction).where(DeviceAction.network_device_id == nd.id)
@@ -241,7 +250,7 @@ async def device_action(nid: int, body: CommandIn, user: User = Depends(current_
     if DEFAULT_WINDOW.hit(f"netcmd:{user.id}", ((30, 60.0), (600, 3600.0))) > 0:
         raise HTTPException(429, "For mange kommandoer på kort tid – vent lidt")
     nd, b = await _nd(db, nid)
-    if not dv.is_online(b.last_seen_at):
+    if not nw.bridge_online(b):
         raise HTTPException(409, f"Broen “{b.name}” er offline – computeren derhjemme skal være tændt og på nettet")
     try:
         a, status = await nw.request_command(db, nd, b, body.command, value=body.value, url=body.url, radio=body.radio,
@@ -330,3 +339,166 @@ async def bridge_sync(body: SyncIn, x_device_token: str | None = Header(default=
         if res["events"]:
             await audit(s, f"bridge:{b.id}", "network.sync", b.name, details={k: res[k] for k in ("new", "offline", "found")})
         return {**res, "scan_minutes": int((b.settings or {}).get("scan_minutes", 15)), "server_time": datetime.now(timezone.utc)}
+
+
+# ------------------------------------------------------------------ producenternes skyer (ingen computer derhjemme)
+class CloudIn(BaseModel):
+    token: str = Field(default="", max_length=4000)
+    country: str = Field(default="DK", min_length=2, max_length=2)
+
+
+def _cloud_redirect(request) -> str:
+    base = str(request.base_url).rstrip("/")
+    if base.startswith("http://") and not any(h in base for h in ("localhost", "127.0.0.1", "testserver")):
+        base = "https://" + base[len("http://"):]
+    return base + "/api/network/clouds/callback"
+
+
+async def _attach_cloud(db: AsyncSession, user_id: int, provider: str, cred: dict) -> dict:
+    """Gem nøglen, opret (eller genbrug) skybroen og hent enhederne."""
+    from app.services import device_cloud as DC
+    rows = (await db.scalars(select(Device).where(Device.status == "active", Device.platform == "cloud"))).all()
+    b = next((x for x in rows if nw.cloud_provider(x) == provider), None)
+    if b is None:
+        if len(rows) >= 8:
+            raise HTTPException(429, "Højst 8 skyforbindelser")
+        b = Device(name=DC.PROVIDERS[provider]["label"], platform="cloud", status="active", capabilities=["net_scan", "net_control", "net_play"],
+                   settings={"cloud": provider, "scan_minutes": 0}, version="sky", last_seen_at=datetime.now(timezone.utc))
+        db.add(b)
+        await db.commit()
+    await DC.save_cred(db, user_id, provider, cred)
+    try:
+        res = await nw.refresh_cloud(db, b)
+    except DC.CloudError as e:
+        raise HTTPException(400, str(e)) from None
+    await audit(db, "user", "network.cloud.connect", provider, details={"found": res["found"]})
+    return {"bridge_id": b.id, "name": b.name, **res}
+
+
+@router.get("/clouds", dependencies=USER)
+async def clouds(db: AsyncSession = Depends(get_db)):
+    """Producenternes skyer: hvad de dækker, om ejeren har slået dem til, og om du er forbundet."""
+    from app.services import device_cloud as DC
+    ready = await DC.ready(db)
+    mine = {nw.cloud_provider(b): b for b in (await db.scalars(select(Device).where(Device.status == "active",
+                                                                                      Device.platform == "cloud"))).all()}
+    return [{"id": p, "label": m["label"], "auth": m["auth"], "covers": m["covers"], "how": m["how"], "url": m["url"],
+             "ready": ready[p], "token_fallback": p == "smartthings", "connected": p in mine,
+             "bridge_id": mine[p].id if p in mine else None, "error": mine[p].last_scan_error if p in mine else ""}
+            for p, m in DC.PROVIDERS.items()]
+
+
+@router.post("/clouds/{provider}/token", dependencies=USER)
+async def cloud_token(provider: str, body: CloudIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Forbind med en personlig nøgle: LG ThinQ (varig) eller SmartThings (Samsung lader den kun virke 24 timer)."""
+    import uuid as _uuid
+
+    from app.services import device_cloud as DC
+    tok = body.token.strip()
+    if provider not in ("lg", "smartthings") or len(tok) < 16 or not all(ch.isprintable() and not ch.isspace() for ch in tok):
+        raise HTTPException(400, "Indsæt hele nøglen (uden mellemrum)")
+    country = body.country.upper()
+    if not country.isalpha():
+        raise HTTPException(400, "Landekode som DK")
+    if provider == "lg":
+        cid = f"jarvis-{_uuid.uuid4()}"
+        try:
+            await DC.verify_lg(tok, country, cid)
+        except DC.CloudError as e:
+            raise HTTPException(400, str(e)) from None
+        cred = {"access_token": tok, "country": country, "client_id": cid}
+    else:
+        import time as _t
+        cred = {"access_token": tok, "expires_at": _t.time() + 86000, "pat": True}
+    return await _attach_cloud(db, user.id, provider, cred)
+
+
+@router.post("/clouds/homeconnect/start", dependencies=USER)
+async def hc_start(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Home Connect: få en kode, som du taster ind på Home Connects side (ingen adgangskode gennem Jarvis)."""
+    from app.services import connect as C
+    from app.services import device_cloud as DC
+    try:
+        j = await DC.hc_start(db)
+    except DC.CloudError as e:
+        raise HTTPException(409, str(e)) from None
+    import secrets as _secrets
+    flow = _secrets.token_urlsafe(24)
+    await C.put_state(db, flow, {"user_id": user.id, "kind": "homeconnect", "device_code": j["device_code"]})
+    return {"flow": flow, "user_code": j.get("user_code"), "verification_uri": j.get("verification_uri"),
+            "verification_uri_complete": j.get("verification_uri_complete"), "interval": int(j.get("interval") or 5),
+            "expires_in": int(j.get("expires_in") or 300)}
+
+
+class FlowIn(BaseModel):
+    flow: str = Field(min_length=20, max_length=80)
+
+
+@router.post("/clouds/homeconnect/poll", dependencies=USER)
+async def hc_poll(body: FlowIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    from app.services import connect as C
+    from app.services import device_cloud as DC
+    st = await C._read(db, f"cstate:{body.flow}")
+    if not st or st.get("user_id") != user.id or st.get("kind") != "homeconnect":
+        raise HTTPException(400, "Login-forløbet er udløbet – tryk Forbind igen")
+    try:
+        cred = await DC.hc_poll(db, st["device_code"])
+    except DC.CloudError as e:
+        await C.take_state(db, body.flow)
+        raise HTTPException(400, str(e)) from None
+    if cred is None:
+        return {"pending": True}
+    await C.take_state(db, body.flow)
+    return await _attach_cloud(db, user.id, "homeconnect", cred)
+
+
+@router.post("/clouds/{provider}/oauth", dependencies=USER)
+async def cloud_oauth(provider: str, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    import secrets as _secrets
+
+    from app.services import connect as C
+    from app.services import device_cloud as DC
+    if provider not in ("smartthings", "sonos"):
+        raise HTTPException(404, "Ukendt udbyder")
+    keys = await DC.owner_keys(db, provider)
+    redirect = _cloud_redirect(request)
+    if not all(keys.values()):
+        raise HTTPException(409, f"{DC.PROVIDERS[provider]['label']}-login er ikke slået til endnu: ejeren registrerer Jarvis én gang "
+                                 f"({DC.PROVIDERS[provider]['url']}) og lægger {' og '.join(DC.PROVIDERS[provider]['owner_keys'])} ind "
+                                 f"under Konto → Nøgler. Omdirigerings-adresse: {redirect}")
+    state = _secrets.token_urlsafe(24)
+    await C.put_state(db, state, {"user_id": user.id, "kind": f"cloud:{provider}", "redirect": redirect})
+    return {"auth_url": DC.oauth_url(provider, keys[DC.PROVIDERS[provider]["owner_keys"][0]], redirect, state)}
+
+
+public_router = APIRouter(prefix="/api/network", tags=["network"])
+
+
+@public_router.get("/clouds/callback")
+async def cloud_callback(code: str = "", state: str = "", error: str = ""):
+    """Brugeren kommer tilbage fra Samsung/Sonos. Uden token – identiteten ligger i den engangs state."""
+    from urllib.parse import quote
+
+    from fastapi.responses import RedirectResponse
+
+    from app.core.config import get_settings
+    from app.db.tenant import system_session
+    from app.services import connect as C
+    from app.services import device_cloud as DC
+    app_url = get_settings().public_app_url.rstrip("/") + "/"
+    back = lambda err="", ok="": RedirectResponse(app_url + (f"?enhed_fejl={quote(err[:160])}" if err else f"?enhed_forbundet={quote(ok)}") + "#enheder", 302)  # noqa: E731
+    async with system_session(SessionLocal) as s:
+        st = await C.take_state(s, state)
+    if not st or not str(st.get("kind", "")).startswith("cloud:"):
+        return back("Login-forløbet er udløbet – prøv igen")
+    if error or not code:
+        return back(f"Login blev afbrudt ({error or 'ingen kode'})")
+    provider = st["kind"].split(":", 1)[1]
+    async with user_session(SessionLocal, st["user_id"]) as s:
+        try:
+            cred = await DC.oauth_exchange(s, provider, code, st["redirect"])
+            await _attach_cloud(s, st["user_id"], provider, cred)
+        except (DC.CloudError, HTTPException) as e:
+            return back(getattr(e, "detail", None) or str(e))
+    return back(ok=provider)
+
