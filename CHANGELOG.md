@@ -1,5 +1,11 @@
 # Changelog
 
+## Kontrolcenteret er nu selve forsiden
+
+- **Forsiden åbner med kontrolcenteret øverst:** 3D-kernen, AI-kerne, live-strøm, agenter, systemmonitor, hukommelse og AI-modeller. Før lå det gemt bag en lille knap, så forsiden så ud som før.
+- Dine egne kort (genveje, nøgletal, I dag, Indbakke …) ligger lige under og kan stadig flyttes, ændres og fjernes.
+- Kontrolcenteret kan foldes sammen med ▴ øverst til højre og foldes ud igen. Valget huskes.
+
 ## Appen opdaterer sig selv på iPhone – og en synlig Tilpas-knap
 
 - **Selvopdatering uden service worker:** iPhone-appen kører ingen service worker og kunne blive hængende på gamle filer. Nu tjekker appen ved start, og når den kommer frem igen, om der er udgivet en ny version. Er der det, henter den alle filer frisk uden om telefonens mellemlager og genindlæser én gang ("Opdaterer Jarvis til v…"). Aldrig midt i et svar.

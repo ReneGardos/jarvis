@@ -5651,3 +5651,32 @@ main:has(.bx) { max-width: 1320px; }
 .dash-foot .btn { min-height: 44px; padding: 0 18px; }
 .dash-foot + .dash-hint { margin-top: 10px; }
 .dash-ver { opacity: .7; font-variant-numeric: tabular-nums; }
+
+/* ---------- Kontrolcenteret øverst på forsiden ---------- */
+.kc.kc-home { padding-bottom: 8px; margin-bottom: 18px; }
+.kc-home .kc-quick, .kc-home .kc-time, .kc-home .kc-talk, .kc-home .kc-ask { display: none; }
+.kc-home .kc-orb-wrap { min-height: 300px; }
+.kc-home .kc-grid { grid-template-areas:
+  "core core core orb orb orb orb orb orb feed feed feed"
+  "agents agents agents agents agents agents agents mon mon mon mon mon"
+  "mem mem mem mem llm llm llm llm llm llm llm llm"; }
+.kc-home .kc-rings { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+@container kc (max-width: 1060px) {
+  .kc-home .kc-grid { grid-template-areas: "orb orb" "core feed" "agents agents" "mon mon" "mem llm"; }
+  .kc-home .kc-rings { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container kc (max-width: 640px) {
+  .kc-home .kc-grid { grid-template-areas: "orb" "core" "feed" "agents" "mon" "mem" "llm"; }
+  .kc-home .kc-orb-wrap { min-height: 250px; }
+  .kc-home .kc-rings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kc-collapsed { width: 100%; display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; border: 1px solid rgba(62, 232, 255, .3); background: rgba(6, 18, 32, .72); color: #dff6ff; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.kc-collapsed b { letter-spacing: .14em; text-transform: uppercase; font-size: 12px; color: #3ee8ff; }
+.kc-collapsed .kc-logo { width: 22px; height: 22px; border: 2px solid #3ee8ff; border-radius: 50%; box-shadow: 0 0 10px #3ee8ff; flex: none; }
+.kc-collapsed .kc-logo::after { inset: 5px; }
+.kc-collapsed .kc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; }
+.kc-collapsed .kc-dot.warn { background: #fbbf24; } .kc-collapsed .kc-dot.bad { background: #f87171; } .kc-collapsed .kc-dot.idle { background: #64748b; }
+.kc-collapsed i { margin-left: auto; font-style: normal; color: rgba(190, 230, 255, .62); font-size: 12px; }
+/* Forsiden under kontrolcenteret: kernen og hilsenen står allerede ovenfor */
+#kcHome:has(.kc-home) + #dashHome .dash-hud, #kcHome:has(.kc-home) + #dashHome .dash-lead { display: none; }
+.kc-home #kcRefresh { display: none; }

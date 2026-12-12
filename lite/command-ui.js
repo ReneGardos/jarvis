@@ -1,7 +1,7 @@
 // Kontrolcenteret: ét holografisk overblik over hele Jarvis – kernen, agenterne, dagens tidslinje, AI-modellerne,
 // hukommelsen og systemet. Alt hentes fra de rigtige kilder (serveren, AI-motoren, enheden, appens data);
 // hvert felt fører videre til den side, hvor man styrer det. Ingen opdigtede tal.
-import { CHAT_API, esc, state } from "./core.js";
+import { CHAT_API, esc, save, state } from "./core.js";
 import { api, health, isConnected } from "./account.js";
 import { loadGateway, providerRows } from "./ai-center.js";
 import { ownAiConfig, testOwnAi } from "./own-ai.js";
@@ -13,7 +13,7 @@ import * as Pulse from "./pulse.js";
 import { AGENT_STATUS, agentCards, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, QUICK, timeline } from "./command.js";
 
 const MEM_NAME = { fact: "Fakta", preference: "Præferencer", person: "Personer", project: "Projekter", episode: "Hændelser", skill: "Arbejdsgange", procedure: "Arbejdsgange", note: "Noter", firma: "Firma", projekt: "Projekter", praeference: "Præferencer" };
-let S = {}, host = null, nav = null, timers = [], unsub = null;
+let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false;
 
 /** Henter alt parallelt. Hver kilde for sig – én der fejler, skjuler ikke resten. */
 async function load(full = true) {
@@ -79,11 +79,13 @@ function html() {
   const feed = feedItems({ notifications: S.notes || [], snap: S.snap, systemRows: list });
   const mon = monitorRows({ ...(S.device || {}), latencyMs: S.latency, online: S.online });
   const now = new Date();
-  return `<div class="kc" data-core="${pState}">
+  if (isHome && state.settings.kcHome === false) return `<button type="button" class="kc-collapsed" id="kcShow"><span class="kc-logo" aria-hidden="true"></span><b>Kontrolcenter</b><span class="kc-dot ${TONE[o.tone]}"></span><span>${esc(o.text)}${working ? ` · ${working} arbejder` : ""}</span><i>Vis ▾</i></button>`;
+  return `<div class="kc${isHome ? " kc-home" : ""}" data-core="${pState}">
   <header class="kc-head">
     <div class="kc-brand"><span class="kc-logo" aria-hidden="true"></span><div><b>JARVIS</b><small>KONTROLCENTER</small></div></div>
     <div class="kc-status ${TONE[o.tone]}" role="status"><span class="kc-led"></span>SYSTEM · ${esc(o.text)}</div>
     <div class="kc-clock" aria-label="Klokken"><small id="kcDate">${esc(now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" }))}</small><b id="kcTime">${hms(now)}</b></div>
+    ${isHome ? `<button type="button" class="kc-ref" id="kcHide" aria-label="Skjul kontrolcenteret" title="Skjul">▴</button>` : ""}
     <button type="button" class="kc-ref" id="kcRefresh" aria-label="Opdatér" title="Opdatér">↻</button>
   </header>
   ${!S.logged ? `<p class="kc-note">Du er ikke logget ind på serveren – agenter, hukommelse og notifikationer vises, når du logger ind under <button type="button" class="linkish" data-go="account">Konto</button>.</p>` : ""}
@@ -162,6 +164,7 @@ function paint() {
   host.innerHTML = html();
   // Kernen (3D-orben) genbruges, så den ikke starter forfra ved hver opdatering
   const slot = host.querySelector("#kcOrb");
+  if (!slot) { orbMounted = null; return wire(); }
   if (keep && orbMounted === keep) slot.replaceWith(keep);
   else { try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: 1400 }); orbMounted = slot; } catch { orbMounted = null; } }
   const inp = host.querySelector("#kcAskIn"); if (inp) { inp.value = typed; if (focus) inp.focus(); }
@@ -179,13 +182,15 @@ function wire() {
   host.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => ask(b.dataset.ask)));
   host.querySelector("#kcAsk")?.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); });
   host.querySelector("#kcRefresh")?.addEventListener("click", () => load(true));
+  host.querySelector("#kcHide")?.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); orbMounted = null; paint(); });
+  host.querySelector("#kcShow")?.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); });
 }
 
 function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub = null; }
 
-export function renderCommand(root, { go } = {}) {
+export function renderCommand(root, { go, home = false } = {}) {
   stop();
-  host = root; nav = go; orbMounted = null;
+  host = root; nav = go; orbMounted = null; isHome = home;
   root.classList.add("kc-view");
   paint();
   load(true);
