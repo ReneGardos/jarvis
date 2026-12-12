@@ -43,7 +43,7 @@ PROVIDERS = {
 }
 CLOUD_PREFIX = {"lg": "lg", "homeconnect": "hc", "smartthings": "st", "sonos": "sonos"}
 
-LG_API_KEY = "v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3"     # fast nøgle fra LG's officielle SDK (thinqconnect/const.py)
+LG_API_KEY = "v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3"  # gitleaks:allow – offentlig konstant fra LG's SDK (thinqconnect/const.py)
 LG_AMERICAS = {"US", "CA", "MX", "BR", "AR", "CL", "CO", "PE", "UY", "PY", "BO", "EC", "VE", "CR", "PA", "GT", "HN", "SV", "NI", "DO",
                "PR", "JM", "TT", "BS", "BB"}
 LG_ASIA = {"KR", "JP", "CN", "HK", "TW", "SG", "MY", "TH", "VN", "PH", "ID", "IN", "AU", "NZ", "BD", "KH", "LA", "LK", "MM", "NP"}
