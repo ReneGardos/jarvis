@@ -632,7 +632,9 @@ def computer_task(a, ctx):
     task = str(a["task"])
     steps = max(3, min(60, int(float(a.get("max_steps") or 30))))
     res = ap.run(task, ctx, _ask(ctx), lambda t: _tell(ctx, t), start_url=str(a.get("start_url") or ""), max_steps=steps)
-    _tell(ctx, "Færdig: " + res["result"][:160])
+    import re
+    shown = re.sub(r"(N[ØO]GLE|CLIENT_ID|CLIENT_SECRET)\s*:\s*\S+", r"\1: [skjult]", res["result"])   # nøgler vises aldrig i notifikationer
+    _tell(ctx, "Færdig: " + shown[:160])
     return res
 
 
