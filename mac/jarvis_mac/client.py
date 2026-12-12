@@ -53,5 +53,9 @@ class Client:
         self.call("POST", f"/api/device/actions/{action_id}/result", {"ok": ok, "result": result, "error": error[:3900]},
                   timeout=60)
 
+    def sync_network(self, body: dict) -> dict:
+        """Send resultatet af en søgning til skyens enhedsregister. Svaret kan indeholde ny konfiguration."""
+        return self.call("POST", "/api/device/network/sync", body, timeout=40) or {}
+
     def heartbeat(self) -> dict:
         return self.call("POST", "/api/device/heartbeat", {})
