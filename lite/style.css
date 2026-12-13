@@ -6107,6 +6107,65 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .es-tax-opts label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .es-tax-opts input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; }
 
+/* ---------- Mine ejendomme 7: roligere, mere præmium udseende ---------- */
+.es-wrap { gap: 18px; margin-inline: auto; }
+.es-wrap:has(.es-tabs) { max-width: 860px; }
+[data-look="skarp"] .es-wrap .card, .es-wrap .card {
+  border-radius: 16px; padding: 20px 22px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012) 42%), var(--panel);
+  box-shadow: 0 1px 0 rgba(255,255,255,.05) inset, 0 10px 28px -14px rgba(0,0,0,.6); }
+[data-look="skarp"] .es-wrap .card > h3:first-child, .es-wrap .card h3 {
+  font: 600 12.5px/1.3 var(--font); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+.es-wrap .es-hero { padding: 24px 24px 20px; gap: 18px; border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.01)), var(--panel); }
+.es-big { font-size: clamp(38px, 9vw, 52px); font-weight: 700; letter-spacing: -.03em; }
+.es-hero-side b { font-size: 24px; }
+.es-kpis { gap: 14px 18px; padding-top: 16px; }
+.es-kpis b, .es-tabsum b { font-size: 17px; }
+.es-kpis small, .es-tabsum small, .es-hero-top small { font-size: 12.5px; }
+.es-eq { height: 14px; border-radius: 8px; } .es-stack { height: 16px; border-radius: 8px; }
+.es-w, .es-m, .es-wrap .es-row { border-radius: 12px; padding: 13px 15px; }
+.es-wrap .es-row, .es-w { transition: border-color .18s, background .18s, transform .18s; }
+.es-w:hover, .es-m:hover { transform: translateY(-1px); }
+.es-card { border-radius: 18px; padding: 18px 18px 16px 22px; gap: 8px; transition: transform .2s, border-color .2s, box-shadow .2s;
+  background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.012)), var(--panel);
+  box-shadow: 0 1px 0 rgba(255,255,255,.05) inset, 0 14px 30px -18px rgba(0,0,0,.7); }
+.es-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--es-c, var(--accent)) 55%, var(--line)); box-shadow: 0 18px 34px -16px rgba(0,0,0,.75); }
+.es-card::before { width: 5px; }
+.es-card-name { font-size: 19px; letter-spacing: -.01em; }
+.es-card-nums b { font-size: 16px; }
+.es-type-chip { padding: 3px 10px; }
+.es-tile { border-radius: 14px; padding: 14px; }
+.es-wrap .es-tabs { border-radius: 14px; padding: 4px; gap: 2px; }
+.es-wrap .es-tabs button { padding: 10px 14px; border-radius: 10px; min-height: 40px; font-size: 14px; }
+.es-wrap .btn { border-radius: 11px; min-height: 40px; }
+.es-wrap .btn.sm { min-height: 36px; }
+.es-wrap .es-cand, .es-wrap .es-lcand { border-radius: 14px; padding: 12px; gap: 8px; }
+.es-wrap .es-cand > input:not([type=checkbox]), .es-wrap .es-cand > select, .es-wrap .es-lcand input, .es-wrap .es-lcand select { padding: 9px 11px; font-size: 14px; border-radius: 10px; min-height: 40px; }
+.es-srcchip { border-radius: 12px; padding: 7px 12px; line-height: 1.35; }
+.es-srcchip.bad { background: color-mix(in srgb, var(--err, #e5484d) 9%, transparent); }
+.es-srcchip.ok { background: color-mix(in srgb, var(--ok, #2fb67c) 8%, transparent); }
+.es-auto { background: radial-gradient(110% 120% at 100% 0%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 55%), var(--panel); }
+.es-due-row { padding: 10px 0; }
+.es-day { width: 46px; height: 46px; border-radius: 12px; }
+.es-bar i { height: 10px; border-radius: 6px; }
+.es-qbar, .es-mini { height: 7px; border-radius: 4px; } .es-qbar i, .es-mini i { border-radius: 4px; }
+.es-sum { padding-top: 12px; } .es-sum, .es-kv { font-size: 14.5px; }
+.es-title h2 { font-size: clamp(26px, 6vw, 34px); letter-spacing: -.02em; }
+.es-head h2 { font-size: clamp(26px, 6vw, 34px); letter-spacing: -.02em; }
+.es-wrap .chip { border-radius: 999px; padding: 7px 13px; }
+@media (max-width: 560px) {
+  .es-wrap { gap: 14px; }
+  [data-look="skarp"] .es-wrap .card, .es-wrap .card { padding: 16px 16px; border-radius: 16px; }
+  .es-wrap .es-hero { padding: 20px 18px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .es-card, .es-w, .es-m { transition: none; } .es-card:hover, .es-w:hover, .es-m:hover { transform: none; } }
+.es-body, .es-a-warn, .es-a-month, .es-a-split, .es-a-due, .es-a-mul, .es-a-chart, .es-a-hero { display: grid; gap: 18px; align-content: start; }
+.es-a-cards { gap: 14px; }
+@media (max-width: 560px) { .es-body, .es-a-warn, .es-a-month, .es-a-split, .es-a-due, .es-a-mul, .es-a-chart, .es-a-hero { gap: 14px; } }
+.es-wrap .es-two { gap: 18px; } .es-wrap .es-two .card { height: 100%; }
+.es-flag { padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); font-weight: 600; }
+.es-flag.fund { color: var(--accent-ink, var(--accent)); }
 /* ---------- Forsiden: paneler under dine kort, og skillet i redigering ---------- */
 #kcBelow { container-type: inline-size; container-name: kc; }
 #kcBelow:empty { display: none; }

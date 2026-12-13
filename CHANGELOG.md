@@ -1,5 +1,13 @@
 # Changelog
 
+## Mine ejendomme: nyt, mere præmium udseende (app v270)
+
+- Blødere hjørner, mere luft mellem kortene, større tal og en tydeligere forside med lys glød.
+- Roligere overskrifter, pænere knapper og felter, og fundene i "Find alt" er nemmere at læse.
+- På computer står en ejendom nu i en smallere, centreret kolonne i stedet for at strække sig over hele skærmen.
+- Ejendomskortene løfter sig, når du peger på dem.
+
+
 ## Mail ser ud som en rigtig mail-app (app v269) – 13. december 2026
 
 - Læsevisningen er lavet om: én slank bjælke med ikoner (tilbage, svar, svar alle, videresend og ⋯ for Opgaver, Åbn i Gmail, Kopiér), mindre emne, og Jarvis som tre små knapper (Opsummér, Hurtigsvar, Løs det) i stedet for syv store knapper i fire rækker.
