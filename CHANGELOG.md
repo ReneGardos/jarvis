@@ -1,5 +1,13 @@
 # Changelog
 
+## Kontrolcenteret: flyt og skjul paneler, svar ja/nej i live-strømmen, roligere opdatering
+
+- **Panelerne kan flyttes og skjules:** Tryk ✎ øverst i kontrolcenteret, eller hold fingeren på et panel. Hvert panel får ↑ ↓ og et rødt −. Skjulte paneler står nederst som "+ Navn" og kan hentes igen. Dagens tidslinje og Hurtige kommandoer kan nu også lægges på. Opstillingen huskes pr. bruger.
+- **Ja/nej direkte i live-strømmen:** Når en agent venter på dit ja, står handlingen med knapperne "Ja, gør det" og "Nej". Du behøver ikke skifte side.
+- **Kun det ændrede panel tegnes om:** Før blev hele kontrolcenteret bygget op, når ét tal ændrede sig. Nu skiftes kun det panel, hvis indhold er ændret. Kernen og de andre paneler står stille.
+- **Agent-panelet tilpasser sig skærmen:** Agenterne fylder pladsen ud (to pr. række på telefon, arbejdende agenter i fuld bredde), navne og opgaver brydes i stedet for at blive skåret af, og kortet reagerer straks på tryk. Tryk på en ledig agent udfylder "Spørg Jarvis" med agentens navn, så du kan skrive opgaven med det samme.
+- **Rettet:** Forsiden kunne rulles sidelæns på telefonen, fordi kontrolcenterets baggrund stak ud over skærmen.
+- 2 nye tests.
 ## Soltimer på grunden + nordpil i 3D (app v263)
 
 - **Soltimer:** "🌤 Soltimer på grunden" i Sol-panelet regner for hver kvadratmeter af haven, hvor mange timer med direkte sol den får på den valgte dag – med skygge fra huset, taget, udhuse og hækken. Vises som farvekort på græsset (0–16 timer) med tal for terrassen og haven i gennemsnit. Skifter du dato, regnes det igen.
