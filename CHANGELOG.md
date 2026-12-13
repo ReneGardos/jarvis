@@ -1,12 +1,18 @@
 # Changelog
 
-## Mail: skarpere opsummering, klikbare links og "Løs det" (app v261) – 12. december 2026
+## Mail: skarpere opsummering, klikbare links og "Løs det" (app v262) – 12. december 2026
 
 - **Opsummér** giver nu et fast, kort format – *Kort*, *Du skal*, *Frist*, *Vigtigt* – med mailens egne navne, tal, datoer og fejltekster, og uden almindelige råd som "tjek loggene" eller "kontakt support".
 - **✦ Løs det**: Jarvis tager mailen med i chatten, undersøger og løser det med sine værktøjer – eller siger præcis, hvad du skal gøre, med de rigtige links.
 - Links i mails og opsummeringer kan klikkes (åbner i ny fane).
 - **Rettet (server):** jarvis-backend bygger kun fra `main`. Hver preview-build bad Neon om en ny databasegren, og gratisplanens 10 grene var brugt (9 gamle preview-grene), så alle preview-builds fejlede med "Resource provisioning failed". Produktionen var ikke ramt.
 
+## Forsiden hakker ikke længere på telefonen
+
+- **Ingen sløring bag panelerne:** De syv glaspaneler i kontrolcenteret slørede hver især det, der lå bag dem. Det er noget af det tungeste, en telefon kan tegne, især mens man ruller. Panelerne har nu en fast mørk baggrund og ser næsten ens ud.
+- **Kernen er lettere:** 520 punkter på telefon i stedet for 1.400 (1.100 på computer), og gløden tegnes ikke længere som et filter oven på animationen.
+- **Tegner kun om, når noget er ændret:** Før blev hele kontrolcenteret bygget op forfra hvert 10. sekund. Nu sker det kun, når tallene faktisk har ændret sig.
+- Baggrunden følger siden i stedet for at stå fast, og de små bølger og blink animeres uden at flytte på resten af siden.
 ## Mail som en rigtig mailklient, med Jarvis indbygget (app v259) – 12. december 2026
 
 - **Ny Mail-side**: alle konti i én indbakke med avatarer, ulæste og filtre pr. konto; på computer liste til venstre og mail til højre. Hele samtalen vises (ældre beskeder kan foldes ud, citeret tekst er foldet sammen).

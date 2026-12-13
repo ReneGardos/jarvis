@@ -14,7 +14,7 @@ import * as Pulse from "./pulse.js";
 import { AGENT_STATUS, agentCards, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, QUICK, timeline } from "./command.js";
 
 const MEM_NAME = { fact: "Fakta", preference: "Præferencer", person: "Personer", project: "Projekter", episode: "Hændelser", skill: "Arbejdsgange", procedure: "Arbejdsgange", note: "Noter", firma: "Firma", projekt: "Projekter", praeference: "Præferencer" };
-let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false, first = true;
+let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false, first = true, lastSig = "";
 
 /** Henter alt parallelt. Hver kilde for sig – én der fejler, skjuler ikke resten. */
 async function load(full = true) {
@@ -164,12 +164,16 @@ function paint() {
   const keep = host.querySelector("#kcOrb");
   const typed = host.querySelector("#kcAskIn")?.value || "";
   const focus = document.activeElement?.id === "kcAskIn";
-  host.innerHTML = html(); first = false;
+  // Tegn kun om, når noget faktisk er ændret (uret opdateres for sig) – ellers arbejder telefonen hvert 10. sekund for ingenting
+  const next = html(), sig = next.replace(/id="kcTime">[^<]*</, "");
+  if (sig === lastSig && host.firstElementChild) return;
+  lastSig = sig;
+  host.innerHTML = next; first = false;
   // Kernen (3D-orben) genbruges, så den ikke starter forfra ved hver opdatering
   const slot = host.querySelector("#kcOrb");
   if (!slot) { orbMounted = null; return wire(); }
   if (keep && orbMounted === keep) slot.replaceWith(keep);
-  else { try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: 1400 }); orbMounted = slot; } catch { orbMounted = null; } }
+  else { try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: (host.clientWidth || 360) < 700 ? 520 : 1100 }); orbMounted = slot; } catch { orbMounted = null; } }
   const inp = host.querySelector("#kcAskIn"); if (inp) { inp.value = typed; if (focus) inp.focus(); }
   wire();
 }
@@ -199,7 +203,7 @@ function wire() {
   host.querySelector("#kcAsk")?.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); });
   host.querySelector("#kcRefresh")?.addEventListener("click", () => load(true));
   host.querySelector("#kcHolo")?.addEventListener("click", () => document.querySelector("#dashHome #holoGo")?.click());
-  host.querySelector("#kcHide")?.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); orbMounted = null; paint(); });
+  host.querySelector("#kcHide")?.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); orbMounted = null; lastSig = ""; paint(); });
   host.querySelector("#kcShow")?.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); });
 }
 
@@ -207,7 +211,7 @@ function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub =
 
 export function renderCommand(root, { go, home = false } = {}) {
   stop();
-  host = root; nav = go; orbMounted = null; isHome = home; first = true;
+  host = root; nav = go; orbMounted = null; isHome = home; first = true; lastSig = "";
   root.classList.add("kc-view");
   paint();
   load(true);
