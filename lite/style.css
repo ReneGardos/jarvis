@@ -6106,6 +6106,16 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .es-tax-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 4px; }
 .es-tax-opts label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .es-tax-opts input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; }
+
+/* ---------- Forsiden: paneler under dine kort, og skillet i redigering ---------- */
+#kcBelow { container-type: inline-size; container-name: kc; }
+#kcBelow:empty { display: none; }
+.kc-below-wrap { margin-top: 18px; padding-bottom: 8px; }
+.kc-below-wrap .kc-hidden-row { margin-top: 14px; }
+.kc-cards-mark { grid-column: 1 / -1; padding: 10px 12px; border-radius: 12px; border: 1px dashed rgba(62, 232, 255, .45); color: #3ee8ff; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-align: center; background: rgba(62, 232, 255, .05); }
+.kc-home .kc-flow > .kc-cards-mark { grid-column: 1 / -1; }
+/* Telefon: agent-panelet øverst på forsiden viser højst 4 agenter (de arbejdende først) – resten under "Alle →" */
+@container kc (max-width: 640px) { .kc-home .kc-agent-grid > .kc-agent:nth-child(n+5) { display: none; } }
 /* ---------- Mail: læsevisning som en rigtig mail-app (ikonbjælke, Jarvis-chips, svarbjælke over menuen) ---------- */
 .mx-read { gap: 14px; }
 .mx-bar { display: flex; align-items: center; gap: 2px; position: sticky; top: 0; z-index: 4; margin: -6px -6px 0; padding: 6px;

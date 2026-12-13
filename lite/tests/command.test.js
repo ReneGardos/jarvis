@@ -54,17 +54,24 @@ test("hukommelse i tal og hurtige kommandoer der alle gør noget", () => {
 });
 
 import { movePanel, panelLayout, togglePanel } from "../command.js";
-test("paneler på forsiden: standard, flyt, skjul og vis – og nye paneler kommer med", () => {
+test("paneler på forsiden: kernen, live-strømmen og agenterne over dine kort, systemets tal under – og man kan flytte forbi kortene", () => {
   const l = panelLayout(null);
-  assert.deepEqual(l.shown, ["orb", "core", "feed", "agents", "mon", "mem", "llm"]);
+  assert.deepEqual(l.top, ["orb", "feed", "agents"]);
+  assert.deepEqual(l.below, ["core", "mon", "mem", "llm"]);
   assert.deepEqual(l.hidden, ["time", "quick"]);
-  assert.deepEqual(movePanel(l, "feed", -1).shown.slice(0, 3), ["orb", "feed", "core"]);
-  assert.equal(movePanel(l, "orb", -1), l);
+  const down = movePanel(l, "agents", 1);              // agenter ned forbi dine kort
+  assert.deepEqual(down.top, ["orb", "feed"]); assert.equal(down.below[0], "agents");
+  assert.deepEqual(movePanel(movePanel(l, "feed", 1), "feed", 1).below.slice(0, 1), ["feed"]);
+  assert.equal(movePanel(l, "orb", -1), l); assert.equal(movePanel(l, "cards", 1), l);
   const h = togglePanel(l, "mon", false);
   assert.ok(!h.shown.includes("mon") && h.hidden.includes("mon"));
-  assert.equal(togglePanel(h, "time", true).shown.at(-1) === "time" || togglePanel(h, "time", true).shown.includes("time"), true);
-  assert.deepEqual(panelLayout({ order: ["llm", "ukendt"], hidden: [] }).shown[0], "llm");
-  assert.equal(panelLayout({ order: ["llm"], hidden: [] }).shown.length, 9);
+  assert.ok(togglePanel(h, "time", true).shown.includes("time"));
+  assert.ok(!togglePanel(l, "cards", false).hidden.includes("cards"));
+});
+test("ældre gemt opstilling uden skillet: dine kort kommer efter kernen, live-strømmen og agenterne", () => {
+  const l = panelLayout({ order: ["orb", "feed", "core", "agents", "mon", "mem", "llm", "time"], hidden: ["quick"] });
+  assert.deepEqual(l.top, ["orb", "feed", "core", "agents"]); assert.deepEqual(l.below, ["mon", "mem", "llm", "time"]);
+  assert.deepEqual(panelLayout({ order: ["llm"], hidden: [] }).shown.length, 9);
 });
 test("ja/nej i live-strømmen: godkendelser kommer først og erstatter den generelle 'venter på dit ja'", () => {
   const f = feedItems({ approvals: [{ id: 7, agent: "sales", tool: "mail_send", summary: "Send tilbud til Hansen", reason: "Kunden bad om det" }], snap: { active: [{ status: "waiting_approval", goal: "x" }] } });

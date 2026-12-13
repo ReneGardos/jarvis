@@ -1,12 +1,18 @@
 # Changelog
 
-## Mail ser ud som en rigtig mail-app (app v268) – 13. december 2026
+## Mail ser ud som en rigtig mail-app (app v269) – 13. december 2026
 
 - Læsevisningen er lavet om: én slank bjælke med ikoner (tilbage, svar, svar alle, videresend og ⋯ for Opgaver, Åbn i Gmail, Kopiér), mindre emne, og Jarvis som tre små knapper (Opsummér, Hurtigsvar, Løs det) i stedet for syv store knapper i fire rækker.
 - Afsender og tid står pænt på én linje (ingen overlap), "til mig" i stedet for din egen adresse, og automatiske afsendere vises med navn (notifications@github.com → GitHub).
 - Svar-bjælken ligger nu over bundmenuen på telefonen: stor "Svar"-knap + ikoner for svar alle og videresend.
 - Ingen emoji-ikoner længere (pilene blev vist som emoji på iPhone) – rigtige ikoner i mailen og mail-skriveren.
 - **Rettet:** en side, der fejlede efter man var gået videre, kunne lægge sin fejlboks på den nye side.
+## Bedre rækkefølge på forsiden (især telefonen)
+
+- **Dine kort kommer meget tidligere:** Før stod alle syv paneler i kontrolcenteret først, og dine egne kort (genveje, nøgletal, I dag, Indbakke) begyndte på 4.-5. skærm. Nu er rækkefølgen kernen, live-strømmen, agenterne, **dine kort**, og nederst AI-kerne, systemmonitor, hukommelse og AI-modeller.
+- **Du bestemmer selv:** Under ✎ står "Her kommer dine kort" som et skille. Paneler kan flyttes forbi det med ↑ ↓, både op over kortene og ned under dem. Gamle gemte opstillinger får skillet sat ind efter kernen, live-strømmen og agenterne.
+- **Intet står to gange:** Agenter-kortet blandt dine kort skjules, når kontrolcenteret viser agenterne, og kommer tilbage, hvis du skjuler panelet eller folder kontrolcenteret sammen.
+- På telefonen viser agent-panelet højst 4 agenter, de arbejdende først. Resten ligger under "Alle →".
 
 ## Mine ejendomme: ugentligt tjek, prisstigninger, skat og frister i Opgaver (app v267)
 
