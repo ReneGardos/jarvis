@@ -70,3 +70,14 @@ test("ja/nej i live-strømmen: godkendelser kommer først og erstatter den gener
   const f = feedItems({ approvals: [{ id: 7, agent: "sales", tool: "mail_send", summary: "Send tilbud til Hansen", reason: "Kunden bad om det" }], snap: { active: [{ status: "waiting_approval", goal: "x" }] } });
   assert.equal(f.length, 1); assert.equal(f[0].approve, 7); assert.equal(f[0].title, "Send tilbud til Hansen");
 });
+
+import { agentIcon, taskLabel } from "../command.js";
+test("agentkort: ikonnavne fra serveren bliver til ikoner (ikke tekst), og tjek-ind-opgaver forkortes", () => {
+  assert.deepEqual(agentIcon("calendar"), { name: "calendar" });
+  assert.deepEqual(agentIcon("sparkles"), { name: "spark" });
+  assert.deepEqual(agentIcon(""), { name: "bot" });
+  assert.deepEqual(agentIcon("🔎"), { text: "🔎" });
+  assert.equal(taskLabel("Tjek-ind som Sekretær. Dit mål: Hold Renés indbakke under kontrol. Og mere til."), "Tjek-ind: Hold Renés indbakke under kontrol.");
+  assert.equal(taskLabel("Find priser"), "Find priser");
+  assert.ok(taskLabel("x".repeat(300)).length <= 110);
+});

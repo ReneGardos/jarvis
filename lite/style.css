@@ -6083,3 +6083,4 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 }
 @container kc (max-width: 340px) { .kc-home .kc-agent-grid, .kc-agent-grid { grid-template-columns: 1fr; } }
 .kc::before { inset: -20px 0; } #kcHome { overflow-x: clip; }
+.kc-agent-ic { overflow: hidden; } .kc-agent-ic .ic-svg { width: 18px; height: 18px; }

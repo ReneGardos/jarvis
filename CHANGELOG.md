@@ -1,5 +1,10 @@
 # Changelog
 
+## Agent-panelet: rigtige ikoner og kortere opgavetekst
+
+- **Rettet:** Agenternes ikoner blev vist som tekst ("calendar", "briefcase", "megaphone") oven i agentens navn. Serveren sender ikonets navn, og det tegnes nu som et rigtigt ikon.
+- Tjek-ind-opgaver forkortes: "Tjek-ind som Sekretær. Dit mål: Hold …" bliver til "Tjek-ind: Hold …".
+
 ## Kontrolcenteret: flyt og skjul paneler, svar ja/nej i live-strømmen, roligere opdatering
 
 - **Panelerne kan flyttes og skjules:** Tryk ✎ øverst i kontrolcenteret, eller hold fingeren på et panel. Hvert panel får ↑ ↓ og et rødt −. Skjulte paneler står nederst som "+ Navn" og kan hentes igen. Dagens tidslinje og Hurtige kommandoer kan nu også lægges på. Opstillingen huskes pr. bruger.
