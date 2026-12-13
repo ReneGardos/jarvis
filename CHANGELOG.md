@@ -8,6 +8,11 @@
 - **Agent-panelet tilpasser sig skærmen:** Agenterne fylder pladsen ud (to pr. række på telefon, arbejdende agenter i fuld bredde), navne og opgaver brydes i stedet for at blive skåret af, og kortet reagerer straks på tryk. Tryk på en ledig agent udfylder "Spørg Jarvis" med agentens navn, så du kan skrive opgaven med det samme.
 - **Rettet:** Forsiden kunne rulles sidelæns på telefonen, fordi kontrolcenterets baggrund stak ud over skærmen.
 - 2 nye tests.
+## Soltimer på grunden + nordpil i 3D (app v263)
+
+- **Soltimer:** "🌤 Soltimer på grunden" i Sol-panelet regner for hver kvadratmeter af haven, hvor mange timer med direkte sol den får på den valgte dag – med skygge fra huset, taget, udhuse og hækken. Vises som farvekort på græsset (0–16 timer) med tal for terrassen og haven i gennemsnit. Skifter du dato, regnes det igen.
+- **Nordpil** på jorden ved huset, så solstudie og skygger kan læses.
+
 ## Infrastruktur: 0 kr.-drift med Mac'en som server (gren feature/zero-cost-infrastructure-upgrade)
 
 - **Fælles opgavekø** for alt, der ikke er en AI-agent: overlever genstart og nedbrud (checkpoints i Postgres), ingen dobbeltkørsel (idempotensnøgler), nye forsøg med stigende ventetid, og ærlig "uvist"-status, hvis noget måske allerede er sket.
