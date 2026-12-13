@@ -4,6 +4,7 @@
 #   ./install.sh --voice    – også håndfri "Hey Jarvis" (henter ~1 GB modeller første gang)
 #   ./install.sh --browser  – også AI-styret browser (browser-use 1.0.8 + Chromium; kræver Python 3.11+)
 #   ./install.sh --messages – også SMS/iMessage via Beskeder (læs og svar). Kræver "Fuld diskadgang".
+#   ./install.sh --android  – også Android-telefoner via ADB (Trådløs fejlretning). Installerer platform-tools med Homebrew.
 #   ./install.sh --roest    – Røst: naturlig dansk menneskestemme på Mac'en (gratis, ~2–3 GB; kræver Python 3.10–3.12)
 #   ./install.sh --full     – ALT til fuld styring: skærm, mus/tastatur, autopilot, Terminal, SMS (bruges af get.sh)
 #   ./install.sh --uninstall
@@ -99,6 +100,18 @@ c["messages"] = True
 config.save(c)
 print("     SMS/iMessage er slået til. Giv Python 'Fuld diskadgang': Systemindstillinger → Anonymitet og sikkerhed → Fuld diskadgang.")
 print("     Jarvis spørger her på Mac'en før hver SMS – undtagen til numre i 'sms_auto_contacts' i ~/.jarvis-mac/config.json.")
+PY
+fi
+
+if [ "${1:-}" = "--android" ]; then
+  command -v adb >/dev/null 2>&1 || { echo "     Installerer Android platform-tools (ADB)…"; brew install --cask android-platform-tools || brew install android-platform-tools || true; }
+  "$VENV/bin/python" - <<'PY'
+from jarvis_mac import config
+c = config.load()
+c["android"] = True
+config.save(c)
+print("     Android via ADB er slået til. Slå 'Trådløs fejlretning' til på telefonen (Indstillinger → Udviklerindstillinger),")
+print("     og forbind den fra Jarvis-appen → Infrastruktur → Telefoner. Telefonen spørger selv første gang.")
 PY
 fi
 

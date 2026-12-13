@@ -58,7 +58,13 @@ async def catalog(request: Request):
     for i in items:                                  # egen app (ingen mellemmand) vinder over Composio
         if i["kind"] in own and own[i["kind"]]:
             i["via"] = ""
-    return {"redirect_uri": _redirect(request), "composio": cp, "composio_bad": ready.get("composio_bad", False), "own": own, "items": items}
+    from app.infra import zerocost
+    zc = get_settings().zero_cost_mode
+    for i in items:                                  # 0 kr.-tilstand: betalte tjenester vises, men kan ikke forbindes
+        ok, why = zerocost.connector_allowed(i["kind"], zero_cost=zc)
+        if not ok:
+            i["ready"], i["blocked"] = False, why
+    return {"redirect_uri": _redirect(request), "zero_cost": zc, "composio": cp, "composio_bad": ready.get("composio_bad", False), "own": own, "items": items}
 
 
 @router.get("")
@@ -112,6 +118,10 @@ async def start(body: StartIn, request: Request, user: User = Depends(current_us
     cat = C.CATALOG.get(body.kind) or ({"auth": "composio", **CP.PROVIDERS[body.kind]} if body.kind in CP.PROVIDERS else None)
     if not cat:
         raise HTTPException(400, "Ukendt forbindelse")
+    from app.infra import zerocost
+    ok, why = zerocost.connector_allowed(body.kind, zero_cost=get_settings().zero_cost_mode)
+    if not ok:
+        raise HTTPException(403, why)
     redirect = _redirect(request)
     async with system_session(SessionLocal) as db:
         if len(await C.load(db, user.id)) >= C.MAX_CONNS:
@@ -333,6 +343,12 @@ async def callback(state: str = "", code: str = "", error: str = "", error_descr
                     await C.replace_account(db, st["user_id"], conn)
                     await audit(db, "user", "connect.add", "microsoft", user_id=st["user_id"])
                     return back("microsoft", extra=f"&konto={quote(account)}" if account else "")
+                if C.CATALOG.get(st["kind"], {}).get("rest"):  # Search Console / Analytics: REST-API, intet MCP-værktøjskatalog
+                    conn = {"id": C.new_id(st["kind"]), "kind": st["kind"], "name": C.conn_name(st["kind"], account), "account": account,
+                            "url": "", "auth": auth, "tools": [], "since": int(time.time()), "status": "ok"}
+                    await C.replace_account(db, st["user_id"], conn)
+                    await audit(db, "user", "connect.add", st["kind"], user_id=st["user_id"])
+                    return back(st["kind"], extra=f"&konto={quote(account)}" if account else "")
                 bundle = C.CATALOG.get(st["kind"], {}).get("bundle")
                 if bundle:                                   # Google-konto: én godkendelse → alle tjenesterne
                     ok, errors = [], []

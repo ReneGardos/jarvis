@@ -49,14 +49,16 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              "søge igen og network_control til at styre dem. Opfind aldrig enheder eller resultater, og sig først at noget er "
              "gjort, når værktøjet svarer ok. Følsomme handlinger venter på brugerens godkendelse – sig det ærligt.",
              ["computer_look", "computer_open", "computer_home", "computer_files", "computer_input", "computer_shell", "network_devices",
-              "network_scan", "network_control", "memory_search", "current_time"], tier="cloud", max_steps=10, icon="cpu"),
+              "network_scan", "network_control", "memory_search", "current_time", "infra_run", "infra_task_status"], tier="cloud",
+             max_steps=10, icon="cpu"),
     AgentDef("business", "Business Agent", "Forretningsstrategi, forretningsmodeller og konkurrentanalyse.",
              BASE + " Du er erfaren strategikonsulent. Brug data, vær konkret og prioriter handlinger efter effekt.",
              ["web_search", "fetch_url", "memory_search", "document_search", "document_create", "team_status", "team_delegate", "n8n_run"],
              tier="local_large", icon="briefcase"),
     AgentDef("marketing", "Marketing Agent", "Markedsføring, SEO, indhold og kampagner.",
              BASE + " Du er marketing- og SEO-specialist. Giv konkrete forslag til søgeord, indhold og kanaler.",
-             ["web_search", "fetch_url", "seo_audit", "memory_search", "document_create"], icon="megaphone"),
+             ["web_search", "fetch_url", "seo_audit", "memory_search", "document_create", "google_report", "infra_run", "infra_task_status"],
+             icon="megaphone"),
     AgentDef("finance", "Finance Agent", "Budgetter, økonomiske analyser og beregninger.",
              BASE + " Du er økonomisk analytiker. Vis beregninger tydeligt. Du giver ikke investeringsrådgivning, men "
              "fakta og scenarier. Økonomiske handlinger må aldrig udføres uden godkendelse.",

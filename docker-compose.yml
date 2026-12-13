@@ -2,6 +2,11 @@
 # Alle tjenester binder kun til localhost; eksponering udadtil sker via Caddy (HTTPS).
 name: jarvis
 
+# Fælles logning for alle tjenester: roterende JSON-logs (max 3 × 10 MB pr. tjeneste), så Mac'ens disk aldrig fyldes.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -16,6 +21,8 @@ services:
       test: ["CMD-SHELL", "pg_isready -U jarvis -d jarvis"]
       interval: 10s
       retries: 5
+    logging: *logging
+    deploy: { resources: { limits: { memory: 1g } } }
 
   qdrant:
     image: qdrant/qdrant:v1.12.4
@@ -25,12 +32,22 @@ services:
     volumes:
       - qdrant:/qdrant/storage
       - ./data/backups/qdrant:/qdrant/snapshots
+    logging: *logging
+    deploy: { resources: { limits: { memory: 1g } } }
 
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
     volumes:
       - ollama:/root/.ollama
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    # På en Mac med Apple Silicon kører Ollama hurtigst NATIVT (Metal-GPU) – Docker på macOS har ingen GPU-adgang.
+    # Se docs/MAC_SERVER.md: installér Ollama.app og sæt OLLAMA_URL=http://host.docker.internal:11434 i .env.
     # Fjern kommentarerne for NVIDIA-GPU:
     # deploy:
     #   resources:
@@ -44,6 +61,8 @@ services:
       - ./infra/searxng:/etc/searxng
     environment:
       SEARXNG_BASE_URL: http://searxng:8080/
+    logging: *logging
+    deploy: { resources: { limits: { memory: 512m } } }
 
   backend:
     build: ./backend
@@ -52,12 +71,16 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://jarvis:${POSTGRES_PASSWORD}@postgres:5432/jarvis
       QDRANT_URL: http://qdrant:6333
-      OLLAMA_URL: http://ollama:11434
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       SEARXNG_URL: http://searxng:8080
+      JARVIS_DATA_DIR: /data/infra
+      # Infrastruktur-opgaverne køres af "worker" nedenfor, så API'et forbliver hurtigt.
+      INFRA_WORKER_IN_API: "0"
     volumes:
       - ./data/uploads:/data/uploads
       - ./data/voice-models:/data/voice-models
       - ./data/backups:/data/backups
+      - ./data/infra:/data/infra
       # Projektmapper AI'en må arbejde i (skrivebeskyttet som standard):
       - ${WORKSPACE_HOST_PATH:-./data/workspace}:/workspace
     depends_on:
@@ -65,6 +88,47 @@ services:
       qdrant: { condition: service_started }
     ports:
       - "127.0.0.1:8000:8000"
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    deploy: { resources: { limits: { memory: 2g } } }
+
+  # Fælles infrastruktur-arbejder (app/infra): browser-, medie-, Google-, sociale-, telefon- og cloud-opgaver.
+  # Samme image som backend. Overlever genstart: opgaver og checkpoints ligger i Postgres. SIGTERM = pæn nedlukning.
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "app.infra.worker"]
+    stop_grace_period: 60s
+    environment:
+      DATABASE_URL: postgresql+asyncpg://jarvis:${POSTGRES_PASSWORD}@postgres:5432/jarvis
+      QDRANT_URL: http://qdrant:6333
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      SEARXNG_URL: http://searxng:8080
+      JARVIS_DATA_DIR: /data/infra
+      JARVIS_SCHEDULER: "0"
+    volumes:
+      - ./data/uploads:/data/uploads
+      - ./data/voice-models:/data/voice-models
+      - ./data/backups:/data/backups
+      - ./data/infra:/data/infra
+    depends_on:
+      postgres: { condition: service_healthy }
+      backend: { condition: service_started }
+    logging: *logging
+    healthcheck:
+      # Arbejderen melder sig i databasen ved hver runde; sund = meldt inden for 3 minutter fra denne container.
+      test: ["CMD", "python", "-m", "app.infra.worker", "--health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    # 16 GB M1: plads til Chromium + FFmpeg-rendering uden at kvæle Mac'en (sæt højere/lavere efter behov)
+    deploy: { resources: { limits: { memory: 4g, cpus: "4" } } }
 
   # Appen (lite/ – den samme som på GitHub Pages) serveres som statiske filer. Vælg serverens adresse i appen under Konto.
   app:
@@ -76,6 +140,7 @@ services:
     depends_on: [backend]
     ports:
       - "127.0.0.1:3000:3000"
+    logging: *logging
 
   caddy:
     image: caddy:2-alpine
@@ -87,6 +152,7 @@ services:
       - caddy:/data
     environment:
       JARVIS_DOMAIN: ${JARVIS_DOMAIN:-jarvis.local}
+    logging: *logging
 
 volumes:
   pgdata:

@@ -24,7 +24,8 @@ function html() {
           <span class="lv-goal">${esc(r.text)}</span>${r.hint ? `<span class="lv-sub muted">${esc(r.hint)}</span>` : ""}</span></li>`).join("")}</ul>
       <div class="row"><button class="btn sm" type="button" id="sysAgain"${busy ? " disabled" : ""}>${busy ? "Tjekker…" : "Tjek igen"}</button>
         <button class="btn ghost sm" type="button" id="sysLive">Live</button>
-        <button class="btn ghost sm" type="button" id="sysAi">AI-modeller</button></div>
+        <button class="btn ghost sm" type="button" id="sysAi">AI-modeller</button>
+        <button class="btn ghost sm" type="button" data-go-page="infrastruktur">Infrastruktur</button></div>
     </div>
     ${cachedUser()?.role === "super_admin" && isConnected() ? benchCard() : ""}`;
 }
