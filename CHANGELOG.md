@@ -1,5 +1,12 @@
 # Changelog
 
+## Kontrolcenteret: flyt og skjul paneler, svar ja/nej i live-strømmen, roligere opdatering
+
+- **Panelerne kan flyttes og skjules:** Tryk ✎ øverst i kontrolcenteret, eller hold fingeren på et panel. Hvert panel får ↑ ↓ og et rødt −. Skjulte paneler står nederst som "+ Navn" og kan hentes igen. Dagens tidslinje og Hurtige kommandoer kan nu også lægges på. Opstillingen huskes pr. bruger.
+- **Ja/nej direkte i live-strømmen:** Når en agent venter på dit ja, står handlingen med knapperne "Ja, gør det" og "Nej". Du behøver ikke skifte side.
+- **Kun det ændrede panel tegnes om:** Før blev hele kontrolcenteret bygget op, når ét tal ændrede sig. Nu skiftes kun det panel, hvis indhold er ændret. Kernen og de andre paneler står stille.
+- 2 nye tests.
+
 ## Forsiden hakker ikke længere på telefonen
 
 - **Ingen sløring bag panelerne:** De syv glaspaneler i kontrolcenteret slørede hver især det, der lå bag dem. Det er noget af det tungeste, en telefon kan tegne, især mens man ruller. Panelerne har nu en fast mørk baggrund og ser næsten ens ud.

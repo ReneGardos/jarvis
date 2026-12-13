@@ -90,10 +90,12 @@ export function timeline(tasks = [], events = [], now = new Date()) {
 const hm = (d) => `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
 
 /** Den levende strøm: notifikationer, opgaver der venter på dig, fejlede opgaver og systemadvarsler – nyeste først. */
-export function feedItems({ notifications = [], snap = null, systemRows = [] } = {}) {
+export function feedItems({ notifications = [], snap = null, systemRows = [], approvals = [] } = {}) {
   const out = [];
+  // Handlinger, en agent vil udføre, og som venter på dit ja – de kan besvares direkte i strømmen
+  for (const a of approvals) out.push({ level: "warn", title: a.summary || `${a.agent || "En agent"} vil bruge ${a.tool || "et værktøj"}`, sub: a.reason || "", approve: a.id, go: "", ts: a.created_at || "" });
   for (const r of systemRows) if (r.tone === "bad" || r.tone === "warn") out.push({ level: r.tone === "bad" ? "error" : "warn", title: `${r.name}: ${r.text}`, sub: r.hint || "", go: "system", ts: "" });
-  for (const j of snap?.active || []) if (j.status === "waiting_approval") out.push({ level: "warn", title: "Venter på dit ja", sub: j.goal, go: "live", ts: j.created_at || "" });
+  for (const j of snap?.active || []) if (j.status === "waiting_approval" && !approvals.length) out.push({ level: "warn", title: "Venter på dit ja", sub: j.goal, go: "live", ts: j.created_at || "" });
   for (const j of (snap?.recent || []).slice(0, 4)) if (j.error && j.status !== "cancelled") out.push({ level: "error", title: `Fejlede: ${j.name || j.agent}`, sub: j.goal, go: "live", ts: j.finished_at || "" });
   for (const n of notifications.slice(0, 8)) out.push({ level: n.level === "error" ? "error" : n.level === "warning" || n.level === "warn" ? "warn" : "info", title: n.title, sub: n.body || "", go: n.link || "", ts: n.ts || "", read: n.read });
   return out.slice(0, 7);
@@ -130,3 +132,22 @@ export const QUICK = [
   { id: "routine", label: "Kør en rutine", icon: "repeat", go: "routines" },
   { id: "agent", label: "Opret en agent", icon: "bot", go: "agents" },
 ];
+
+/** Panelerne i kontrolcenteret på forsiden – de kan flyttes og skjules. */
+export const PANELS = { orb: "Kernen", core: "AI-kerne", feed: "Live-strøm", agents: "Agenter", mon: "Systemmonitor", mem: "Hukommelse", llm: "AI-modeller", time: "Dagens tidslinje", quick: "Hurtige kommandoer" };
+const DEFAULT_HIDDEN = ["time", "quick"];
+/** Gemt opstilling → gyldig rækkefølge og skjulte paneler (nye paneler kommer med, ukendte fjernes). Ren funktion. */
+export function panelLayout(saved) {
+  const ids = Object.keys(PANELS);
+  const order = [...new Set([...(saved?.order || []).filter((k) => ids.includes(k)), ...ids])];
+  const hidden = (saved ? saved.hidden || [] : DEFAULT_HIDDEN).filter((k) => ids.includes(k));
+  return { order, hidden, shown: order.filter((k) => !hidden.includes(k)) };
+}
+/** Flyt et panel ét trin blandt de viste. dir: -1 op, +1 ned. Ren funktion. */
+export function movePanel(layout, id, dir) {
+  const shown = layout.shown, i = shown.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= shown.length) return layout;
+  const s2 = [...shown]; [s2[i], s2[j]] = [s2[j], s2[i]];
+  return panelLayout({ order: [...s2, ...layout.hidden], hidden: layout.hidden });
+}
+export const togglePanel = (layout, id, show) => panelLayout({ order: show ? [...layout.shown, ...layout.order.filter((k) => !layout.shown.includes(k))] : layout.order, hidden: show ? layout.hidden.filter((k) => k !== id) : [...new Set([...layout.hidden, id])] });
