@@ -5798,7 +5798,7 @@ main:has(.bx) { max-width: 1320px; }
 .es-srcchip .linkbtn, .es-find .linkbtn { display: inline; padding: 0; font-size: inherit; }
 label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; height: 18px; margin-top: 2px; }
 /* ---------- Kontrolcenteret øverst på forsiden ---------- */
-.kc.kc-home { padding-bottom: 8px; margin-bottom: 18px; }
+.kc.kc-home { padding-bottom: 8px; margin-bottom: 18px; overflow-x: clip; }   /* pynt/strimler må ikke gøre forsiden bredere end skærmen */
 .kc-home .kc-quick, .kc-home .kc-time, .kc-home .kc-talk { display: none; }
 .kc-home .kc-orb-wrap { min-height: 300px; }
 .kc-home .kc-grid { grid-template-areas:
