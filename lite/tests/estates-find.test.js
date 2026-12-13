@@ -158,6 +158,12 @@ test("banken direkte: posteringer fra Forbindelser → faste betalinger og lån"
   await assert.rejects(bankTransactions({ api: async () => { throw new Error("404 Not Found"); } }), /kender ikke bankforbindelser/);
 });
 
+test("tekst med flere udgifter på én linje bliver til flere forslag med hver sin frekvens", async () => {
+  const { extractFromText } = await import("../estates-find.js");
+  const r = extractFromText("Forsikring 1.450 kr pr. kvartal, vand 400 kr/md, renovation 3.200 kr om året");
+  assert.deepEqual(r.map((x) => [x.navn, x.kategori, x.beloeb, x.frekvens]), [["Forsikring", "forsikring", 1450, "kvartal"], ["Vand", "vand", 400, "md"], ["Renovation", "renovation", 3200, "aar"]]);
+});
+
 import { autoFind, mailScan, mergeLoans, notOnOthers, pool, rentFromTransactions } from "../estates-find.js";
 import { rowsToCsv } from "../docread.js";
 
