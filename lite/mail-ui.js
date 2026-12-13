@@ -193,8 +193,8 @@ async function openMail(source, uid) {
         <span class="mx-msg-who"><b>${esc(x.from_name || x.from || "")}</b>${x.from_name ? ` <small>&lt;${esc(x.from)}&gt;</small>` : ""}
         <small class="mx-msg-to">${(x.to || []).length ? `til ${esc(x.to.join(", "))}` : ""}${(x.cc || []).length ? ` · cc ${esc(x.cc.join(", "))}` : ""}</small></span>
         <time>${esc(fullDate(x.date))}</time></button>
-      <div class="mx-msg-b"><div class="mx-text">${esc(main || "(tom mail)")}</div>
-        ${quoted ? `<details class="mx-q"><summary>Vis citeret tekst</summary><div class="mx-text">${esc(quoted)}</div></details>` : ""}</div></article>`;
+      <div class="mx-msg-b"><div class="mx-text">${A.linkify(esc(main || "(tom mail)"))}</div>
+        ${quoted ? `<details class="mx-q"><summary>Vis citeret tekst</summary><div class="mx-text">${A.linkify(esc(quoted))}</div></details>` : ""}</div></article>`;
   };
   r.innerHTML = `<div class="mx-read">
     <div class="mx-read-top"><button type="button" class="btn ghost sm mx-back" id="mxBack">← Indbakke</button>
@@ -205,6 +205,7 @@ async function openMail(source, uid) {
       <button type="button" class="btn sub sm" data-act="forward">↪ Videresend</button>
       <button type="button" class="btn sub sm" data-act="quick">✦ Hurtigsvar</button>
       <button type="button" class="btn ghost sm" data-act="sum">✦ Opsummér</button>
+      <button type="button" class="btn ghost sm" data-act="handle" title="Jarvis undersøger mailen og løser det – eller siger præcis, hvad du skal gøre">✦ Løs det</button>
       <button type="button" class="btn ghost sm" data-act="task">＋ Opgave</button>
       ${m.url ? `<a class="btn ghost sm" href="${esc(m.url)}" target="_blank" rel="noopener">Åbn i ${m.kind === "gmail" || /google/.test(m.url) ? "Gmail" : "mailen"}</a>` : ""}</div>
     <div id="mxAssist"></div>
@@ -221,6 +222,7 @@ async function openMail(source, uid) {
     forward: () => openComposer({ mode: "forward", original: lastMsg, subject: A.forwardSubject(m.subject), fromAccount: source, attachments: [], onDone: () => load(true) }),
     quick: () => quickReplies(lastMsg, replyOpts),
     sum: () => summarize(m),
+    handle: () => { nav("chat"); dispatchEvent(new CustomEvent("jarvis:ask", { detail: A.handlePrompt({ ...lastMsg, account: m.account, key }) })); },
     task: () => {
       state.tasks.unshift({ id: newId(), title: `Svar ${m.from_name || m.from}: ${m.subject || ""}`.slice(0, 200), priority: 2, due: null, done: false, createdAt: Date.now(), mail: key });
       save("tasks"); toast("Lagt i Opgaver");
@@ -246,8 +248,11 @@ async function summarize(m) {
   const box = $("#mxAssist");
   box.innerHTML = `<div class="mx-assist busy">✦ Jarvis læser…</div>`;
   try {
-    const t = A.cleanText(await generate(A.summaryPrompt(m), { temperature: 0.2, max_tokens: 500 }));
-    box.innerHTML = `<div class="mx-assist"><b>Kort fortalt</b><div class="mx-text">${esc(t)}</div></div>`;
+    const rows = A.parseSummary(await generate(A.summaryPrompt(m), { temperature: 0.1, max_tokens: 400 }));
+    if (!rows.length) throw new Error("Jarvis kunne ikke opsummere mailen – prøv igen");
+    box.innerHTML = `<div class="mx-assist mx-sum"><b>Kort fortalt</b><dl>${rows.map((r) => `${r.label ? `<dt>${esc(r.label)}</dt>` : ""}<dd class="${r.label === "Frist" ? "due" : ""}">${A.linkify(esc(r.text))}</dd>`).join("")}</dl>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="mxHandle">✦ Løs det med Jarvis</button></div></div>`;
+    box.querySelector("#mxHandle").onclick = () => host.querySelector('[data-act="handle"]')?.click();
   } catch (e) { box.innerHTML = `<div class="warnbox">${esc(e.message || "Kunne ikke opsummere")}</div>`; }
 }
 

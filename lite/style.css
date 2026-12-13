@@ -5798,7 +5798,7 @@ main:has(.bx) { max-width: 1320px; }
 .es-srcchip .linkbtn, .es-find .linkbtn { display: inline; padding: 0; font-size: inherit; }
 label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; height: 18px; margin-top: 2px; }
 /* ---------- Kontrolcenteret øverst på forsiden ---------- */
-.kc.kc-home { padding-bottom: 8px; margin-bottom: 18px; }
+.kc.kc-home { padding-bottom: 8px; margin-bottom: 18px; overflow-x: clip; }   /* pynt/strimler må ikke gøre forsiden bredere end skærmen */
 .kc-home .kc-quick, .kc-home .kc-time, .kc-home .kc-talk { display: none; }
 .kc-home .kc-orb-wrap { min-height: 300px; }
 .kc-home .kc-grid { grid-template-areas:
@@ -6084,6 +6084,28 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 @container kc (max-width: 340px) { .kc-home .kc-agent-grid, .kc-agent-grid { grid-template-columns: 1fr; } }
 .kc::before { inset: -20px 0; } #kcHome { overflow-x: clip; }
 .kc-agent-ic { overflow: hidden; } .kc-agent-ic .ic-svg { width: 18px; height: 18px; }
+/* Mail: opsummering og links */
+.mx-sum dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+.mx-sum dt { color: var(--accent-ink); font-size: 12.5px; font-weight: 600; padding-top: 2px; }
+.mx-sum dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.mx-sum dd.due { color: var(--warn); font-weight: 600; }
+.mx-text a, .mx-sum a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .mx-sum dl { grid-template-columns: 1fr; } .mx-sum dt { padding-top: 6px; } }
+
+/* Mine ejendomme 6: baggrundstjek, frister → Opgaver, skat */
+.es-bg { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 10px; }
+.es-bg.has { border-color: color-mix(in srgb, var(--accent-ink) 45%, var(--line)); }
+.es-bg-t { flex: 1 1 220px; display: grid; gap: 2px; } .es-bg-t small { color: var(--muted); font-size: 12.5px; }
+.es-bg-b { display: flex; gap: 6px; flex-wrap: wrap; }
+.es-bg .linkbtn { padding: 0; }
+.es-flag.fund { background: color-mix(in srgb, var(--accent-ink) 18%, transparent); color: var(--accent-ink); }
+.es-due h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.es-due-all { padding: 0; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.es-task-b { display: block; margin-left: auto; margin-top: 2px; font: inherit; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--accent-ink); cursor: pointer; white-space: nowrap; }
+.es-tasked { display: block; font-size: 11.5px; color: var(--ok); font-weight: 500; }
+.es-tax-opts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 4px; }
+.es-tax-opts label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.es-tax-opts input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; }
 
 /* ---------- Forsiden: paneler under dine kort, og skillet i redigering ---------- */
 #kcBelow { container-type: inline-size; container-name: kc; }

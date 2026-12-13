@@ -92,7 +92,7 @@ async def run(p, name, viewport, launch):
         elif "markant kortere" in prompt:
             text = "Ja, torsdag passer."
         elif "Opsummér" in prompt:
-            text = "• Lone spørger om torsdag\n• Svar hende"
+            text = "Kort: Lone spørger, om I kan komme torsdag.\nDu skal: Svare ja eller nej.\nVigtigt: Se https://byg.dk/tilbud?id=1&x=2"
         else:
             text = "Hej Lone\n\nTak for din mail. Ja, torsdag kl. 10 passer os fint.\n\nVenlig hilsen"
         sse = "".join(f"data: {json.dumps(e)}\n\n" for e in [{"text": text}, {"done": {"finish": "stop"}}])
@@ -181,6 +181,8 @@ async def run(p, name, viewport, launch):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-read.png"))
     await page.click("[data-act=sum]"); await page.wait_for_selector(".mx-assist:not(.busy)")
     assert "torsdag" in await page.inner_text("#mxAssist")
+    assert await page.eval_on_selector_all(".mx-sum dt", "els => els.map(e => e.textContent)") == ["Kort", "Du skal", "Vigtigt"]
+    assert await page.get_attribute(".mx-sum a", "href") == "https://byg.dk/tilbud?id=1&x=2"
     await page.click("[data-act=replyAll]")
     await page.wait_for_selector(".ek-sheet")
     assert await page.eval_on_selector_all(".ek-field[data-name=to] .ek-chip span", "els => els.map(e => e.textContent)") == ["Lone Jensen"]
