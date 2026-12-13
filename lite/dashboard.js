@@ -38,6 +38,7 @@ import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
 import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
 import { cardTarget, openCardPage } from "./card-page.js";
 import { haptic } from "./native.js";
+import { panelLayout } from "./command.js";
 import { runningVersion } from "./update.js";
 import { LIB } from "./widget-lib.js";
 import { HEIGHTS, defaultSize } from "./dash-layout.js";
@@ -110,6 +111,11 @@ export function headline(d, name, hour) {
 }
 
 /** Faste kort uden indhold skjules, indtil der er noget i dem (vises stadig i redigering). Ren funktion. */
+/** På forsiden viser kontrolcenteret allerede agenterne – så står kortet "Agenter" ikke to gange. */
+function shownInControl(key) {
+  if (key !== "agents" || host?.id !== "dashHome" || state.settings.kcHome === false) return false;
+  return panelLayout(state.settings.kcLayout?.[dashOwner()]).shown.includes("agents");
+}
 export function isEmptyCard(key, d) {
   if (key === "kpis") return !kpisWorthShowing(computeKpis(state, new Date()));
   if (key === "chats") return !d.chats.length;
@@ -273,7 +279,7 @@ export function renderDashboard(mount, { go }) {
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
       <div class="dash-grid ${l.mode === "free" ? "free" : "packed"}" id="dashGrid" data-cols="${COLS[curDevice()]}">
-        ${l.order.filter((k) => !l.hidden.includes(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
+        ${l.order.filter((k) => !l.hidden.includes(k) && !shownInControl(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
         ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
       ${editing ? `<div class="dash-dock" role="toolbar" aria-label="Redigér forsiden"><button type="button" class="btn sub" data-addcard>+ Tilføj</button><button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button></div>` : ""}
       ${editing ? "" : `<div class="dash-foot"><button type="button" class="btn sub" data-editdash>✎ Tilpas forsiden</button><button type="button" class="btn sub" data-addcard>+ Tilføj kort</button></div>
@@ -477,6 +483,8 @@ async function loadServer() {
 }
 
 function redraw() { renderDashboard(host, { go: nav }); }
+/** Kontrolcenteret har ændret hvilke paneler der vises → kortene tegnes om (fx kommer Agenter-kortet tilbage). */
+export function refreshDashboard() { if (host?.isConnected) redraw(); }
 
 function wire(l) {
   $$("[data-go]", host).forEach((b) => (b.onclick = () => nav(b.dataset.go)));
