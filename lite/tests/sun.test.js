@@ -21,3 +21,21 @@ test("solretning i modellen følger husets nordretning", () => {
   const [x2, y2] = sunDir(0, 90, [0, 1]); assert.ok(x2 > 0.99 && Math.abs(y2) < 1e-9);               // øst = +x
   const [x3, y3] = sunDir(0, 0, [1, 0]); assert.ok(x3 > 0.99 && Math.abs(y3) < 1e-9);                // huset drejet: nord = +x
 });
+
+test("soltimer: huset skygger mod nord, syd får sol hele dagen", async () => {
+  const { rasterHeights, inShadow, sunHours, dayOfYear } = await import("../sun.js");
+  // en klods 10 × 10 m, 5 m høj (to tagflader som trekanter + fire vægge)
+  const B = (x, y, z) => [x, y, z], tris = [[B(0, 0, 5000), B(10000, 0, 5000), B(10000, 10000, 5000)], [B(0, 0, 5000), B(10000, 10000, 5000), B(0, 10000, 5000)], [B(0, 0, 0), B(10000, 0, 0), B(10000, 0, 5000)], [B(0, 10000, 0), B(10000, 10000, 0), B(10000, 10000, 5000)]];
+  const hf = rasterHeights(tris, { x0: -20000, y0: -20000, x1: 30000, y1: 40000 }, 250);
+  assert.ok(hf.max >= 4999);
+  assert.ok(inShadow(hf, 5000, 13000, 0, [0, -0.85, 0.5]), "nord for huset ved middagssol mod syd");
+  assert.ok(!inShadow(hf, 5000, -3000, 0, [0, -0.85, 0.5]), "syd for huset");
+  const { hours, dayLength } = sunHours(hf, [[5000, -6000, 0], [5000, 13000, 0], [5000, 30000, 0]], { n: dayOfYear(11, 21), lat: 56.1, lon: 9.2 });
+  assert.ok(Math.abs(hours[0] - dayLength) < 0.3, `syd ${hours[0]} af ${dayLength}`);
+  assert.ok(hours[1] < 1, `lige nord for huset om vinteren: ${hours[1]}`);
+  assert.ok(hours[2] > hours[1], "længere væk får mere sol");
+  const sommer = sunHours(hf, [[5000, 13000, 0]], { n: dayOfYear(5, 21), lat: 56.1, lon: 9.2 });
+  assert.ok(sommer.hours[0] > 5, `nordsiden om sommeren: ${sommer.hours[0]}`);
+  // jordpunkter lidt under nul (terræn i 3D) må ikke skygges af tomme celler
+  assert.ok(!inShadow(hf, 5000, -6000, -100, [0, -0.85, 0.18]), "tom celle skyggede");
+});

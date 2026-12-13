@@ -1,9 +1,10 @@
 // Kontrolcenteret: ét holografisk overblik over hele Jarvis – kernen, agenterne, dagens tidslinje, AI-modellerne,
 // hukommelsen og systemet. Alt hentes fra de rigtige kilder (serveren, AI-motoren, enheden, appens data);
 // hvert felt fører videre til den side, hvor man styrer det. Ingen opdigtede tal.
-import { activeUser, CHAT_API, esc, save, state, userLabel } from "./core.js";
+import { activeUser, CHAT_API, esc, save, state, toast, userLabel } from "./core.js";
 import { attentionPills, computeDashboard, headline } from "./dashboard.js";
-import { api, health, isConnected } from "./account.js";
+import { api, approvals, health, isConnected } from "./account.js";
+import { dashOwner } from "./who.js";
 import { loadGateway, providerRows } from "./ai-center.js";
 import { ownAiConfig, testOwnAi } from "./own-ai.js";
 import { appVersion } from "./connections-ui.js";
@@ -11,10 +12,11 @@ import { overall, rows as sysRows } from "./system.js";
 import { icon } from "./dash-pro.js";
 import { mountOrb } from "./orb.js";
 import * as Pulse from "./pulse.js";
-import { AGENT_STATUS, agentCards, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, QUICK, timeline } from "./command.js";
+import { ic } from "./icons.js";
+import { AGENT_STATUS, agentCards, agentIcon, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, movePanel, panelLayout, PANELS, QUICK, timeline, togglePanel } from "./command.js";
 
 const MEM_NAME = { fact: "Fakta", preference: "Præferencer", person: "Personer", project: "Projekter", episode: "Hændelser", skill: "Arbejdsgange", procedure: "Arbejdsgange", note: "Noter", firma: "Firma", projekt: "Projekter", praeference: "Præferencer" };
-let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false, first = true, lastSig = "";
+let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false, first = true, kcEdit = false;
 
 /** Henter alt parallelt. Hver kilde for sig – én der fejler, skjuler ikke resten. */
 async function load(full = true) {
@@ -41,6 +43,7 @@ async function load(full = true) {
     }
     jobs.push(api("/api/agents", { timeoutMs: 15000 }).then((x) => (S.agents = Array.isArray(x) ? x : []), () => (S.agents = S.agents || [])));
     jobs.push(api("/api/jobs/live", { timeoutMs: 15000 }).then((x) => { if (!x?.unchanged) S.snap = x; }, () => {}));
+    jobs.push(approvals.list().then((r) => (S.appr = (Array.isArray(r) ? r : r?.approvals || r?.items || []).filter((x) => !x.status || x.status === "pending").slice(0, 5)), () => (S.appr = S.appr || [])));
     jobs.push(api("/api/notifications", { timeoutMs: 15000 }).then((x) => (S.notes = Array.isArray(x) ? x : []), () => (S.notes = S.notes || [])));
   }
   await Promise.all(jobs.map((p) => p.then(paint, paint)));
@@ -77,7 +80,7 @@ function html() {
     agentsWorking: working, aiReady: S.gateway ? ready : null, aiTotal: S.gateway ? prov.length : null, system: o });
   const agents = agentCards(S.agents || [], S.snap, 6);
   const line = timeline(state.tasks || [], S.events || [], new Date());
-  const feed = feedItems({ notifications: S.notes || [], snap: S.snap, systemRows: list });
+  const feed = feedItems({ notifications: S.notes || [], snap: S.snap, systemRows: list, approvals: S.appr || [] });
   const mon = monitorRows({ ...(S.device || {}), latencyMs: S.latency, online: S.online });
   const now = new Date();
   if (isHome && state.settings.kcHome === false) return `<button type="button" class="kc-collapsed" id="kcShow"><span class="kc-logo" aria-hidden="true"></span><b>Kontrolcenter</b><span class="kc-dot ${TONE[o.tone]}"></span><span>${esc(o.text)}${working ? ` · ${working} arbejder` : ""}</span><i>Vis ▾</i></button>`;
@@ -86,6 +89,7 @@ function html() {
     <div class="kc-brand"><span class="kc-logo" aria-hidden="true"></span><div><b>JARVIS</b><small>KONTROLCENTER</small></div></div>
     <div class="kc-status ${TONE[o.tone]}" role="status"><span class="kc-led"></span>SYSTEM · ${esc(o.text)}</div>
     <div class="kc-clock" aria-label="Klokken"><small id="kcDate">${esc(now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" }))}</small><b id="kcTime">${hms(now)}</b></div>
+    ${isHome ? `<button type="button" class="kc-ref${kcEdit ? " on" : ""}" id="kcEdit" aria-label="Tilpas kontrolcenteret" aria-pressed="${kcEdit}" title="Flyt eller skjul paneler">${kcEdit ? "✓" : "✎"}</button>` : ""}
     ${isHome ? `<button type="button" class="kc-ref" id="kcHide" aria-label="Skjul kontrolcenteret" title="Skjul">▴</button>` : ""}
     <button type="button" class="kc-ref" id="kcRefresh" aria-label="Opdatér" title="Opdatér">↻</button>
   </header>
@@ -104,12 +108,14 @@ function html() {
     </section>
 
     <section class="kc-panel kc-feed" aria-label="Live-strøm"><h3>Live-strøm <em class="kc-live">LIVE</em></h3>
-      ${feed.length ? `<ul>${feed.map((f) => `<li class="lv-${f.level}"><button type="button" ${f.go ? `data-go="${esc(f.go)}"` : ""}><span class="kc-tag ${f.level}">${f.level === "error" ? "FEJL" : f.level === "warn" ? "OBS" : "INFO"}</span><b>${esc(f.title)}</b>${f.sub ? `<span>${esc(f.sub)}</span>` : ""}</button></li>`).join("")}</ul>`
+      ${feed.length ? `<ul>${feed.map((f) => f.approve != null
+        ? `<li class="lv-warn kc-appr"><div><span class="kc-tag warn">JA?</span><b>${esc(f.title)}</b>${f.sub ? `<span>${esc(f.sub)}</span>` : ""}</div><div class="kc-yn"><button type="button" class="yes" data-yes="${esc(String(f.approve))}">Ja, gør det</button><button type="button" data-no="${esc(String(f.approve))}">Nej</button></div></li>`
+        : `<li class="lv-${f.level}"><button type="button" ${f.go ? `data-go="${esc(f.go)}"` : ""}><span class="kc-tag ${f.level}">${f.level === "error" ? "FEJL" : f.level === "warn" ? "OBS" : "INFO"}</span><b>${esc(f.title)}</b>${f.sub ? `<span>${esc(f.sub)}</span>` : ""}</button></li>`).join("")}</ul>`
         : `<p class="kc-empty">${S.logged ? "Intet nyt – alt kører, og intet venter på dig." : "Log ind for at se notifikationer."}</p>`}</section>
 
     <section class="kc-panel kc-agents" aria-label="Aktive agenter"><h3>Agenter <button type="button" class="kc-more" data-go="agents">Alle →</button></h3>
-      ${agents.length ? `<div class="kc-agent-grid">${agents.map((a) => `<button type="button" class="kc-agent ${a.status}" data-go="${a.status === "working" || a.status === "waiting" ? "live" : "agents"}">
-        <span class="kc-agent-ic">${a.icon ? esc(a.icon) : icon("bot")}</span><span class="kc-agent-txt"><b>${esc(a.name)}</b><span><i class="kc-dot ${a.status === "working" ? "busy" : a.status === "waiting" ? "warn" : a.status === "disabled" ? "idle" : "ok"}"></i>${esc(AGENT_STATUS[a.status])}</span>
+      ${agents.length ? `<div class="kc-agent-grid">${agents.map((a) => `<button type="button" class="kc-agent ${a.status}" ${a.status === "working" || a.status === "waiting" ? `data-go="live"` : a.status === "disabled" ? `data-go="agents"` : `data-agent="${esc(a.name)}"`} title="${a.status === "standby" || a.status === "planning" ? "Giv " + esc(a.name) + " en opgave" : esc(AGENT_STATUS[a.status])}">
+        <span class="kc-agent-ic">${agentIc(a.icon)}</span><span class="kc-agent-txt"><b>${esc(a.name)}</b><span><i class="kc-dot ${a.status === "working" ? "busy" : a.status === "waiting" ? "warn" : a.status === "disabled" ? "idle" : "ok"}"></i>${esc(AGENT_STATUS[a.status])}</span>
         ${a.task ? `<small>${esc(a.task)}</small>` : ""}</span>${a.status === "working" ? `<span class="kc-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : ""}</button>`).join("")}</div>`
         : `<p class="kc-empty">${S.logged ? "Henter agenter…" : "Agenterne bor på serveren – log ind for at se dem."}</p>`}</section>
 
@@ -140,6 +146,7 @@ function html() {
 </div>`;
 }
 
+function agentIc(v) { const i = agentIcon(v); return i.text ? esc(i.text) : ic(i.name, 18); }
 function ringHTML(m) {
   const r = 34, c = 2 * Math.PI * r, p = m.pct == null ? 0 : m.pct;
   return `<figure class="kc-ring ${m.tone}" title="${esc(m.sub)}"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="bg"/>
@@ -159,23 +166,60 @@ function constellation(n) {
 const hms = (d) => d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 let orbMounted = null;
+const P_CLASS = { "kc-orb-wrap": "orb", "kc-core-list": "core", "kc-feed": "feed", "kc-agents": "agents", "kc-mon": "mon", "kc-mem": "mem", "kc-llm": "llm", "kc-time": "time", "kc-quick": "quick" };
+const myLayout = () => panelLayout(state.settings.kcLayout?.[dashOwner()]);
+const saveLayout = (l) => { state.settings.kcLayout = { ...(state.settings.kcLayout || {}), [dashOwner()]: { order: l.order, hidden: l.hidden } }; save("settings"); };
+
+/** Giver panelerne navn og – på forsiden – brugerens egen rækkefølge, skjulte paneler og redigeringsknapper. */
+function arrange(root) {
+  const grid = root.querySelector(".kc-grid"); if (!grid) return;
+  for (const sec of grid.children) for (const c of sec.classList) if (P_CLASS[c]) sec.dataset.p = P_CLASS[c];
+  if (!isHome) return;
+  const l = myLayout(), by = Object.fromEntries([...grid.children].map((c) => [c.dataset.p, c]));
+  grid.classList.add("kc-flow");
+  grid.replaceChildren(...l.shown.map((k) => by[k]).filter(Boolean));
+  if (!kcEdit) return;
+  root.classList.add("kc-editing");
+  l.shown.forEach((k, i) => by[k]?.insertAdjacentHTML("afterbegin", `<div class="kc-edit-bar"><span>${esc(PANELS[k])}</span><button type="button" data-kmv="-1" data-k="${k}" ${i === 0 ? "disabled" : ""} aria-label="Flyt ${esc(PANELS[k])} op">↑</button><button type="button" data-kmv="1" data-k="${k}" ${i === l.shown.length - 1 ? "disabled" : ""} aria-label="Flyt ${esc(PANELS[k])} ned">↓</button><button type="button" class="minus" data-khide="${k}" aria-label="Skjul ${esc(PANELS[k])}">−</button></div>`));
+  grid.insertAdjacentHTML("afterend", `<div class="kc-hidden-row">${l.hidden.map((k) => `<button type="button" data-kshow="${k}">+ ${esc(PANELS[k])}</button>`).join("")}<button type="button" class="done" id="kcEditDone">✓ Færdig</button></div>`);
+}
+const noClock = (h) => h.replace(/id="kcTime">[^<]*</, "");
+const partsOf = (root) => [root.querySelector(":scope > .kc-head"), ...root.querySelectorAll(":scope > .kc-grid > [data-p]")].filter(Boolean);
+const structure = (root) => root.className.replace(" kc-first", "") + "|" + [...root.children].map((c) => c.className.split(" ")[0]).join(",") + "|" + [...root.querySelectorAll(":scope > .kc-grid > [data-p]")].map((c) => c.dataset.p).join(",") + "|" + (root.querySelector(".kc-hidden-row")?.innerHTML || "") + (root.querySelector(".kc-grid") ? "" : root.innerHTML);
+
+function mountCore(slot) {
+  try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: (host.clientWidth || 360) < 700 ? 520 : 1100 }); orbMounted = slot; } catch { orbMounted = null; }
+}
+
+/** Tegner kontrolcenteret. Første gang hele siden; derefter kun de paneler, hvis indhold faktisk er ændret. */
 function paint() {
   if (!host?.isConnected) return stop();
-  const keep = host.querySelector("#kcOrb");
-  const typed = host.querySelector("#kcAskIn")?.value || "";
-  const focus = document.activeElement?.id === "kcAskIn";
-  // Tegn kun om, når noget faktisk er ændret (uret opdateres for sig) – ellers arbejder telefonen hvert 10. sekund for ingenting
-  const next = html(), sig = next.replace(/id="kcTime">[^<]*</, "");
-  if (sig === lastSig && host.firstElementChild) return;
-  lastSig = sig;
-  host.innerHTML = next; first = false;
-  // Kernen (3D-orben) genbruges, så den ikke starter forfra ved hver opdatering
-  const slot = host.querySelector("#kcOrb");
-  if (!slot) { orbMounted = null; return wire(); }
-  if (keep && orbMounted === keep) slot.replaceWith(keep);
-  else { try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: (host.clientWidth || 360) < 700 ? 520 : 1100 }); orbMounted = slot; } catch { orbMounted = null; } }
-  const inp = host.querySelector("#kcAskIn"); if (inp) { inp.value = typed; if (focus) inp.focus(); }
-  wire();
+  const tpl = document.createElement("template"); tpl.innerHTML = html();
+  const next = tpl.content.firstElementChild;
+  arrange(next);
+  const sig = structure(next), cur = host.firstElementChild;
+  const keep = host.querySelector("#kcOrb"), inp0 = host.querySelector("#kcAskIn"), typed = inp0?.value || "", focus = document.activeElement === inp0 && !!inp0;
+  const reuseOrb = (scope) => { const slot = scope.querySelector("#kcOrb"); if (!slot) return; if (keep && orbMounted === keep) slot.replaceWith(keep); else mountCore(slot); };
+  const restoreAsk = () => { const i = host.querySelector("#kcAskIn"); if (i && typed) i.value = typed; if (i && focus) i.focus(); };
+  if (!cur || cur._sig !== sig) {
+    for (const el of partsOf(next)) el._sig = noClock(el.outerHTML);
+    next._sig = sig;
+    host.replaceChildren(next); first = false;
+    if (next.querySelector("#kcOrb")) reuseOrb(next); else orbMounted = null;
+    restoreAsk(); wire(next);
+    return;
+  }
+  cur.setAttribute("data-core", next.getAttribute("data-core") || "");
+  const old = partsOf(cur), fresh = partsOf(next);
+  fresh.forEach((el, i) => {
+    const s = noClock(el.outerHTML), o = old[i];
+    if (!o || o._sig === s) return;
+    el._sig = s;
+    if (el.dataset.p === "orb") reuseOrb(el);
+    o.replaceWith(el);
+    if (el.dataset.p === "orb") restoreAsk();
+    wire(el);
+  });
 }
 
 /** Hilsen og det, der kræver opmærksomhed, øverst i kernen på forsiden. */
@@ -197,21 +241,57 @@ function ask(text) {
   document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: text.trim() }));
 }
 
-function wire() {
-  host.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); const g = b.dataset.go; if (/^https?:/.test(g)) open(g, "_blank", "noopener"); else nav?.(g.replace(/^#\/?/, "")); }));
-  host.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => ask(b.dataset.ask)));
-  host.querySelector("#kcAsk")?.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); });
-  host.querySelector("#kcRefresh")?.addEventListener("click", () => load(true));
-  host.querySelector("#kcHolo")?.addEventListener("click", () => document.querySelector("#dashHome #holoGo")?.click());
-  host.querySelector("#kcHide")?.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); orbMounted = null; lastSig = ""; paint(); });
-  host.querySelector("#kcShow")?.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); });
+async function decide(id, ok, btn) {
+  btn.closest(".kc-yn")?.querySelectorAll("button").forEach((x) => (x.disabled = true));
+  try {
+    if (ok) { const r = await approvals.approve(id); toast(r?.ok === false ? "Godkendt, men det fejlede: " + (r.error || "") : "Godkendt og udført"); }
+    else { await approvals.reject(id); toast("Afvist"); }
+    S.appr = (S.appr || []).filter((a) => String(a.id) !== String(id));
+  } catch (e) { toast(e?.message || "Det lykkedes ikke – prøv igen"); }
+  paint(); load(false);
 }
+function setEdit(on) { kcEdit = on; paint(); }
+function changeLayout(fn) { saveLayout(fn(myLayout())); paint(); }
+
+function wire(scope = host) {
+  const all = (sel) => [...(scope.matches?.(sel) ? [scope] : []), ...scope.querySelectorAll(sel)];
+  all("[data-go]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); if (kcEdit) return; const g = b.dataset.go; if (/^https?:/.test(g)) open(g, "_blank", "noopener"); else nav?.(g.replace(/^#\/?/, "")); }));
+  all("[data-ask]").forEach((b) => b.addEventListener("click", () => ask(b.dataset.ask)));
+  // Tryk på en ledig agent → skriv opgaven med det samme (feltet i kernen udfyldes og får fokus)
+  all("[data-agent]").forEach((b) => b.addEventListener("click", () => {
+    if (kcEdit) return;
+    const i = host.querySelector("#kcAskIn");
+    if (!i || i.offsetParent === null) return ask(`Jeg vil give ${b.dataset.agent}-agenten en opgave:`);
+    i.value = `${b.dataset.agent}-agenten: `; i.scrollIntoView({ block: "center", behavior: "smooth" }); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
+  }));
+  all("[data-yes]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.yes, true, b)));
+  all("[data-no]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.no, false, b)));
+  all("#kcAsk").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); }));
+  all("#kcRefresh").forEach((b) => b.addEventListener("click", () => load(true)));
+  all("#kcHolo").forEach((b) => b.addEventListener("click", () => document.querySelector("#dashHome #holoGo")?.click()));
+  all("#kcHide").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); kcEdit = false; orbMounted = null; paint(); }));
+  all("#kcShow").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); }));
+  all("#kcEdit").forEach((b) => b.addEventListener("click", () => setEdit(!kcEdit)));
+  all("#kcEditDone").forEach((b) => b.addEventListener("click", () => setEdit(false)));
+  all("[data-kmv]").forEach((b) => b.addEventListener("click", () => changeLayout((l) => movePanel(l, b.dataset.k, +b.dataset.kmv))));
+  all("[data-khide]").forEach((b) => b.addEventListener("click", () => changeLayout((l) => togglePanel(l, b.dataset.khide, false))));
+  all("[data-kshow]").forEach((b) => b.addEventListener("click", () => changeLayout((l) => togglePanel(l, b.dataset.kshow, true))));
+  // Hold fingeren på et panel → tilpas (flyt/skjul), ligesom på kortene nedenunder
+  if (isHome && !kcEdit) all(".kc-panel").forEach((p) => {
+    let t = null, x0 = 0, y0 = 0; const cancel = () => { clearTimeout(t); t = null; };
+    p.addEventListener("pointerdown", (e) => { if (e.target.closest("input, textarea")) return; x0 = e.clientX; y0 = e.clientY; t = setTimeout(() => { t = null; held = Date.now(); setEdit(true); }, 450); });
+    p.addEventListener("pointermove", (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => p.addEventListener(ev, cancel));
+  });
+}
+let held = 0;
+if (typeof document !== "undefined") document.addEventListener("click", (e) => { if (Date.now() - held < 600 && e.target.closest?.("#kcHome")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub = null; }
 
 export function renderCommand(root, { go, home = false } = {}) {
   stop();
-  host = root; nav = go; orbMounted = null; isHome = home; first = true; lastSig = "";
+  host = root; nav = go; orbMounted = null; isHome = home; first = true; kcEdit = false;
   root.classList.add("kc-view");
   paint();
   load(true);
