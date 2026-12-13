@@ -62,7 +62,12 @@ const aiOpts = () => ({ me: { navn: state.settings.profile?.navn || "", firma: s
 const auto = () => (state.settings.mailAuto ||= { on: false, send: false, max: 10, last: 0, done: [], log: [] });
 const myAddrs = () => accounts.map((a) => a.address);
 const avatar = (name, email) => `<span class="mx-av" style="--h:${A.hueOf(email || name)}" aria-hidden="true">${esc(A.initials(name, email))}</span>`;
-const fullDate = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("da-DK", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+const shortDate = (iso) => {
+  const d = new Date(iso); if (Number.isNaN(d.getTime())) return "";
+  const now = new Date(), t = d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return t;
+  return d.toLocaleDateString("da-DK", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + " " + t;
+};
 
 export function renderMail(mount, { go }) {
   host = mount; nav = go;
@@ -146,7 +151,7 @@ function drawList() {
   const rows = filtered();
   list.innerHTML = (errs.length ? `<li class="warnbox mx-err">${errs.map((a) => `${esc(a.account)}: ${esc(a.error)}`).join("<br>")}</li>` : "") + (data?.error ? `<li class="warnbox mx-err">${esc(data.error)}</li>` : "") +
     (rows.map((m) => { const key = `${m.source}|${m.uid}`, d = done.get(key); return `<li><button type="button" class="mx-row ${m.unread ? "unread" : ""} ${ui.open === key ? "on" : ""}" data-open="${esc(key)}">
-      ${avatar(m.from_name, m.from)}<span class="mx-r-main"><span class="mx-r-top"><b class="mx-from">${esc(m.from_name || m.from || "Ukendt")}</b><time>${esc(when(m.date))}</time></span>
+      ${avatar(A.displayName(m.from_name, m.from), m.from)}<span class="mx-r-main"><span class="mx-r-top"><b class="mx-from">${esc(A.displayName(m.from_name, m.from))}</b><time>${esc(when(m.date))}</time></span>
       <span class="mx-subj">${esc(m.subject || "(intet emne)")}${m.count > 1 ? ` <small>(${m.count})</small>` : ""}</span>
       <span class="mx-snip">${d ? `<em class="mx-tag ${d.status}">${esc({ sendt: "Jarvis svarede", kladde: "Svarudkast klar", skip: "Intet svar nødvendigt", fejl: "Fejl" }[d.status] || "")}</em> ` : ""}${esc(m.snippet || (accts.length > 1 ? m.account : "") || "")}</span></span></button></li>`; }).join("")
       || `<li class="muted mx-none">Ingen mails${ui.filter === "ulaeste" ? " ulæste" : ""}${ui.q ? " der matcher" : ""}.</li>`);
@@ -188,30 +193,48 @@ async function openMail(source, uid) {
   const msgHtml = (x, i) => {
     const { main, quoted } = A.splitQuoted(x.text || "");
     const open = i === thread.length - 1;
+    const who = A.displayName(x.from_name, x.from);
+    const rcpt = [(x.to || []).length ? `til ${x.to.map((e) => (myAddrs().some((a) => a.toLowerCase() === e.toLowerCase()) ? "mig" : e)).join(", ")}` : "",
+      (x.cc || []).length ? `cc ${x.cc.join(", ")}` : ""].filter(Boolean).join(" · ");
     return `<article class="mx-msg ${open ? "open" : ""}" data-i="${i}">
-      <button type="button" class="mx-msg-h" aria-expanded="${open}">${avatar(x.from_name, x.from)}
-        <span class="mx-msg-who"><b>${esc(x.from_name || x.from || "")}</b>${x.from_name ? ` <small>&lt;${esc(x.from)}&gt;</small>` : ""}
-        <small class="mx-msg-to">${(x.to || []).length ? `til ${esc(x.to.join(", "))}` : ""}${(x.cc || []).length ? ` · cc ${esc(x.cc.join(", "))}` : ""}</small></span>
-        <time>${esc(fullDate(x.date))}</time></button>
+      <button type="button" class="mx-msg-h" aria-expanded="${open}">${avatar(who, x.from)}
+        <span class="mx-msg-who"><span class="mx-msg-l1"><b>${esc(who)}</b><time>${esc(shortDate(x.date))}</time></span>
+        <small class="mx-msg-l2">${open ? esc(x.from || "") + (rcpt ? ` · ${esc(rcpt)}` : "") : esc(A.splitQuoted(x.text || "").main.replace(/\s+/g, " ").slice(0, 90))}</small></span></button>
       <div class="mx-msg-b"><div class="mx-text">${A.linkify(esc(main || "(tom mail)"))}</div>
-        ${quoted ? `<details class="mx-q"><summary>Vis citeret tekst</summary><div class="mx-text">${A.linkify(esc(quoted))}</div></details>` : ""}</div></article>`;
+        ${quoted ? `<details class="mx-q"><summary>···</summary><div class="mx-text">${A.linkify(esc(quoted))}</div></details>` : ""}</div></article>`;
   };
+  const sender = A.displayName(m.from_name, m.from);
+  const iconBtn = (act, icon, label, cls = "") => `<button type="button" class="mx-ib ${cls}" data-act="${act}" aria-label="${label}" title="${label}">${ic(icon, 21)}<span>${label}</span></button>`;
   r.innerHTML = `<div class="mx-read">
-    <div class="mx-read-top"><button type="button" class="btn ghost sm mx-back" id="mxBack">← Indbakke</button>
-      <h3>${esc(m.subject || "(intet emne)")}</h3><small class="muted">${esc(m.account || "")}${thread.length > 1 ? ` · ${thread.length} beskeder` : ""}</small></div>
-    <div class="mx-actions" role="toolbar" aria-label="Handlinger">
-      <button type="button" class="btn sm" data-act="reply">↩ Svar</button>
-      <button type="button" class="btn sub sm" data-act="replyAll">↩↩ Svar alle</button>
-      <button type="button" class="btn sub sm" data-act="forward">↪ Videresend</button>
-      <button type="button" class="btn sub sm" data-act="quick">✦ Hurtigsvar</button>
-      <button type="button" class="btn ghost sm" data-act="sum">✦ Opsummér</button>
-      <button type="button" class="btn ghost sm" data-act="handle" title="Jarvis undersøger mailen og løser det – eller siger præcis, hvad du skal gøre">✦ Løs det</button>
-      <button type="button" class="btn ghost sm" data-act="task">＋ Opgave</button>
-      ${m.url ? `<a class="btn ghost sm" href="${esc(m.url)}" target="_blank" rel="noopener">Åbn i ${m.kind === "gmail" || /google/.test(m.url) ? "Gmail" : "mailen"}</a>` : ""}</div>
+    <div class="mx-bar" role="toolbar" aria-label="Handlinger">
+      <button type="button" class="mx-ib mx-back" id="mxBack" aria-label="Tilbage til indbakken">${ic("back", 22)}<span>Indbakke</span></button>
+      <span class="mx-bar-sp"></span>
+      ${iconBtn("reply", "mreply", "Svar")}${iconBtn("replyAll", "mreplyall", "Svar alle")}${iconBtn("forward", "mforward", "Videresend")}
+      <span class="mx-more-w"><button type="button" class="mx-ib" id="mxMore" aria-haspopup="menu" aria-expanded="false" aria-label="Mere">${ic("dots", 21)}<span>Mere</span></button>
+        <div class="mx-menu" id="mxMenu" role="menu" hidden>
+          <button type="button" role="menuitem" data-act="task">${ic("check", 18)} Læg i Opgaver</button>
+          ${m.url ? `<a role="menuitem" href="${esc(m.url)}" target="_blank" rel="noopener">${ic("external", 18)} Åbn i ${m.kind === "gmail" || /google/.test(m.url) ? "Gmail" : "mailprogrammet"}</a>` : ""}
+          <button type="button" role="menuitem" data-act="copy">${ic("copy", 18)} Kopiér teksten</button>
+        </div></span>
+    </div>
+    <header class="mx-head"><h3>${esc(m.subject || "(intet emne)")}</h3>
+      <small>${esc(m.account || "")}${thread.length > 1 ? ` · ${thread.length} beskeder` : ""}</small></header>
+    <div class="mx-ai" role="group" aria-label="Jarvis">
+      <button type="button" class="mx-chip" data-act="sum">${ic("spark", 16)} Opsummér</button>
+      <button type="button" class="mx-chip" data-act="quick">${ic("spark", 16)} Hurtigsvar</button>
+      <button type="button" class="mx-chip" data-act="handle" title="Jarvis undersøger mailen og løser det – eller siger præcis, hvad du skal gøre">${ic("spark", 16)} Løs det</button>
+    </div>
     <div id="mxAssist"></div>
     <div class="mx-thread">${thread.map(msgHtml).join("")}</div>
-    <div class="mx-replybar"><button type="button" class="mx-replybox" data-act="reply">Svar ${esc(m.from_name || m.from || "")} …</button></div>
+    <div class="mx-replybar">
+      <button type="button" class="mx-rb" data-act="reply">${ic("mreply", 18)} Svar ${esc(sender.split(" ")[0])}</button>
+      <button type="button" class="mx-rb mx-rb-s" data-act="replyAll" aria-label="Svar alle" title="Svar alle">${ic("mreplyall", 19)}<span>Svar alle</span></button>
+      <button type="button" class="mx-rb mx-rb-s" data-act="forward" aria-label="Videresend" title="Videresend">${ic("mforward", 19)}<span>Videresend</span></button>
+    </div>
   </div>`;
+  const menu = $("#mxMenu"), more = $("#mxMore");
+  more.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute("aria-expanded", String(!menu.hidden)); };
+  r.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#mxMenu, #mxMore")) { menu.hidden = true; more.setAttribute("aria-expanded", "false"); } });
   $("#mxBack").onclick = back;
   $$(".mx-msg-h", r).forEach((b) => (b.onclick = () => { const a = b.closest(".mx-msg"); a.classList.toggle("open"); b.setAttribute("aria-expanded", a.classList.contains("open")); }));
   const lastMsg = { ...m, from: last.from || m.from, from_name: last.from_name || m.from_name, date: last.date || m.date, message: last.text || m.message, text: last.text || m.text };
@@ -224,9 +247,10 @@ async function openMail(source, uid) {
     sum: () => summarize(m),
     handle: () => { nav("chat"); dispatchEvent(new CustomEvent("jarvis:ask", { detail: A.handlePrompt({ ...lastMsg, account: m.account, key }) })); },
     task: () => {
-      state.tasks.unshift({ id: newId(), title: `Svar ${m.from_name || m.from}: ${m.subject || ""}`.slice(0, 200), priority: 2, due: null, done: false, createdAt: Date.now(), mail: key });
-      save("tasks"); toast("Lagt i Opgaver");
+      state.tasks.unshift({ id: newId(), title: `Svar ${sender}: ${m.subject || ""}`.slice(0, 200), priority: 2, due: null, done: false, createdAt: Date.now(), mail: key });
+      save("tasks"); toast("Lagt i Opgaver"); menu.hidden = true;
     },
+    copy: async () => { menu.hidden = true; try { await navigator.clipboard.writeText(lastMsg.text || lastMsg.message || ""); toast("Teksten er kopieret"); } catch { toast("Kunne ikke kopiere"); } },
   };
   $$("[data-act]", r).forEach((b) => (b.onclick = () => act[b.dataset.act]()));
   r.scrollTop = 0;

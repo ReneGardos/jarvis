@@ -7,6 +7,7 @@
 //    Send kræver et ekstra tryk ("Ja, send") – afsendelsen går altid gennem serverens fælles mailtjeneste.
 import { esc, generate, save, state, toast } from "./core.js";
 import * as A from "./mail-ai.js";
+import { ic } from "./icons.js";
 import { mail as mailApi, isConnected } from "./account.js";
 import {
   checkRecipients, contactWithEmail, deliveryText, emailProblem, gatherContacts, isValidEmail, labelOf, normalizeEmail,
@@ -211,14 +212,14 @@ export function openComposer(opts = {}) {
     const title = opts.title || { reply: "Svar", replyAll: "Svar alle", forward: "Videresend", new: "Ny mail" }[mode];
     dlg.innerHTML = `<div class="ek-panel">
       <header class="ek-head"><h2 id="ekTitle">${esc(title)}</h2>
-        <span class="ek-head-r"><button type="button" class="x ek-max" aria-label="Større" title="Større">⤢</button><button type="button" class="x ek-close" aria-label="Luk">✕</button></span></header>
+        <span class="ek-head-r"><button type="button" class="x ek-max" aria-label="Større" title="Større">${ic("expand", 18)}</button><button type="button" class="x ek-close" aria-label="Luk">✕</button></span></header>
       <label class="ek-from">Fra<select id="ekFrom" aria-label="Afsenderkonto"><option value="">Henter dine konti…</option></select></label>
       <div class="ek-rcpt"></div>
       <button type="button" class="btn ghost sm ek-cctoggle" ${hasCc ? "hidden" : ""} aria-expanded="${hasCc}">CC / BCC</button>
       <div class="ek-cc" ${hasCc ? "" : "hidden"}></div>
       <label class="ek-subj">Emne<input id="ekSubj" maxlength="300" value="${esc(saved?.subject || opts.subject || "")}" placeholder="Emne"/></label>
       <section class="ek-ai" aria-label="Skriv med Jarvis">
-        <div class="ek-ai-row"><span class="ek-ai-ico" aria-hidden="true">✦</span>
+        <div class="ek-ai-row"><span class="ek-ai-ico" aria-hidden="true">${ic("spark", 18)}</span>
           <input id="ekAsk" placeholder="${orig && mode !== "forward" ? "Hvad vil du svare? Fx “ja tak, torsdag kl. 10”" : "Fortæl Jarvis, hvad mailen skal sige"}" aria-label="Fortæl Jarvis, hvad mailen skal sige"/>
           <button type="button" class="btn sm" id="ekWrite">${orig && mode !== "forward" ? "Lav svar" : "Skriv"}</button></div>
         <div class="ek-ai-chips" role="group" aria-label="Omskriv teksten">
@@ -229,7 +230,7 @@ export function openComposer(opts = {}) {
       <label class="ek-body">Tekst<textarea id="ekText" rows="10" maxlength="50000">${esc(startText)}</textarea></label>
       ${quote || fwd ? `<details class="ek-quote"><summary>${quote ? "Den oprindelige mail sendes med som citat" : "Den videresendte mail"}</summary><pre>${esc(quote || fwd)}</pre></details>` : ""}
       <div class="ek-attach"><ul class="ek-files"></ul>
-        <label class="btn ghost sm ek-addfile">📎 Vedhæft<input type="file" id="ekFile" multiple accept="${A.ATTACH_MIME.join(",")}" hidden/></label>
+        <label class="btn ghost sm ek-addfile">${ic("clip", 16)} Vedhæft<input type="file" id="ekFile" multiple accept="${A.ATTACH_MIME.join(",")}" hidden/></label>
         <button type="button" class="btn ghost sm" id="ekSig">${sig ? "Signatur" : "＋ Signatur"}</button></div>
       <div class="ek-foot"><div class="ek-msg" aria-live="polite"></div>
         <div class="ek-btns"><button type="button" class="btn ghost" id="ekDraft">Gem kladde</button><button type="button" class="btn" id="ekSend" title="Ctrl/⌘ + Enter">Send</button></div></div>
@@ -249,7 +250,7 @@ export function openComposer(opts = {}) {
     if (saved) msg("Din usendte mail er hentet frem igen.");
     // ---- bilag
     const drawFiles = () => {
-      $q(".ek-files").innerHTML = attach.map((a, i) => `<li class="ek-file"><span>📄 ${esc(a.filename || "bilag")}</span><button type="button" data-rmf="${i}" aria-label="Fjern ${esc(a.filename || "bilag")}">×</button></li>`).join("");
+      $q(".ek-files").innerHTML = attach.map((a, i) => `<li class="ek-file">${ic("file", 15)}<span>${esc(a.filename || "bilag")}</span><button type="button" data-rmf="${i}" aria-label="Fjern ${esc(a.filename || "bilag")}">×</button></li>`).join("");
     };
     drawFiles();
     $q(".ek-files").onclick = (e) => { const b = e.target.closest("[data-rmf]"); if (b) { attach.splice(+b.dataset.rmf, 1); drawFiles(); } };
