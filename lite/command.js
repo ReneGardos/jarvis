@@ -133,24 +133,31 @@ export const QUICK = [
   { id: "agent", label: "Opret en agent", icon: "bot", go: "agents" },
 ];
 
-/** Panelerne i kontrolcenteret på forsiden – de kan flyttes og skjules. */
+/** Panelerne i kontrolcenteret på forsiden – de kan flyttes og skjules. "cards" er skillet: dine egne kort står dér. */
 export const PANELS = { orb: "Kernen", core: "AI-kerne", feed: "Live-strøm", agents: "Agenter", mon: "Systemmonitor", mem: "Hukommelse", llm: "AI-modeller", time: "Dagens tidslinje", quick: "Hurtige kommandoer" };
+const CARDS = "cards";
+// Standard: kernen, det der venter på dig og agenterne øverst – så dine kort – og systemets tal nederst
+const DEFAULT_ORDER = ["orb", "feed", "agents", CARDS, "core", "mon", "mem", "llm", "time", "quick"];
 const DEFAULT_HIDDEN = ["time", "quick"];
-/** Gemt opstilling → gyldig rækkefølge og skjulte paneler (nye paneler kommer med, ukendte fjernes). Ren funktion. */
+/** Gemt opstilling → gyldig rækkefølge, skjulte paneler, og hvad der står over/under dine kort. Ren funktion. */
 export function panelLayout(saved) {
-  const ids = Object.keys(PANELS);
-  const order = [...new Set([...(saved?.order || []).filter((k) => ids.includes(k)), ...ids])];
-  const hidden = (saved ? saved.hidden || [] : DEFAULT_HIDDEN).filter((k) => ids.includes(k));
-  return { order, hidden, shown: order.filter((k) => !hidden.includes(k)) };
+  const ids = [...Object.keys(PANELS), CARDS];
+  let order = (saved?.order || DEFAULT_ORDER).filter((k) => ids.includes(k));
+  // Ældre gemte opstillinger kendte ikke skillet: dine kort sættes ind efter kernen og live-strømmen
+  if (!order.includes(CARDS)) { const at = Math.max(order.indexOf("orb"), order.indexOf("feed"), order.indexOf("agents")) + 1 || 3; order.splice(Math.min(at, order.length), 0, CARDS); }
+  order = [...new Set([...order, ...DEFAULT_ORDER.filter((k) => ids.includes(k))])];
+  const hidden = (saved ? saved.hidden || [] : DEFAULT_HIDDEN).filter((k) => k !== CARDS && ids.includes(k));
+  const seq = order.filter((k) => !hidden.includes(k)), cut = seq.indexOf(CARDS);
+  return { order, hidden, seq, shown: seq.filter((k) => k !== CARDS), top: seq.slice(0, cut), below: seq.slice(cut + 1) };
 }
-/** Flyt et panel ét trin blandt de viste. dir: -1 op, +1 ned. Ren funktion. */
+/** Flyt et panel ét trin (også forbi dine kort). dir: -1 op, +1 ned. Ren funktion. */
 export function movePanel(layout, id, dir) {
-  const shown = layout.shown, i = shown.indexOf(id), j = i + dir;
-  if (i < 0 || j < 0 || j >= shown.length) return layout;
-  const s2 = [...shown]; [s2[i], s2[j]] = [s2[j], s2[i]];
+  const seq = layout.seq, i = seq.indexOf(id), j = i + dir;
+  if (id === CARDS || i < 0 || j < 0 || j >= seq.length) return layout;
+  const s2 = [...seq]; [s2[i], s2[j]] = [s2[j], s2[i]];
   return panelLayout({ order: [...s2, ...layout.hidden], hidden: layout.hidden });
 }
-export const togglePanel = (layout, id, show) => panelLayout({ order: show ? [...layout.shown, ...layout.order.filter((k) => !layout.shown.includes(k))] : layout.order, hidden: show ? layout.hidden.filter((k) => k !== id) : [...new Set([...layout.hidden, id])] });
+export const togglePanel = (layout, id, show) => panelLayout({ order: layout.order, hidden: show ? layout.hidden.filter((k) => k !== id) : [...new Set([...layout.hidden, id])] });
 
 /** Kort, læsbar opgavetekst: "Tjek-ind som Sekretær. Dit mål: Hold …" → "Tjek-ind: Hold …" (første sætning). Ren funktion. */
 export function taskLabel(goal) {
