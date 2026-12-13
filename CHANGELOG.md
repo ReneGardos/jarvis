@@ -1,5 +1,12 @@
 # Changelog
 
+## Mine ejendomme: nyt, mere præmium udseende (app v268)
+
+- Blødere hjørner, mere luft mellem kortene, større tal og en tydeligere forside med lys glød.
+- Roligere overskrifter, pænere knapper og felter, og fundene i "Find alt" er nemmere at læse.
+- På computer står en ejendom nu i en smallere, centreret kolonne i stedet for at strække sig over hele skærmen.
+- Ejendomskortene løfter sig, når du peger på dem.
+
 ## Mine ejendomme: ugentligt tjek, prisstigninger, skat og frister i Opgaver (app v267)
 
 - **Jarvis tjekker selv bank og mail hver uge**, når du åbner Mine ejendomme. Nye fund vises øverst ("6 nye fund") og som mærke på ejendommen. Tryk "Tjek nu" for at tjekke med det samme. Baggrundstjekket bruger ikke AI-kvote.
