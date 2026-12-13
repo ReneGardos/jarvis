@@ -177,7 +177,7 @@ async def run(p, name, viewport, launch):
     await page.click(".mx-row >> nth=0")
     await page.wait_for_selector(".mx-msg")
     assert await page.locator(".mx-msg").count() == 2 and await page.locator(".mx-msg.open").count() == 1
-    assert "Vis citeret tekst" in await page.inner_text(".mx-msg.open")
+    assert await page.locator(".mx-msg.open details.mx-q").count() == 1      # citeret tekst er foldet sammen
     if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-read.png"))
     await page.click("[data-act=sum]"); await page.wait_for_selector(".mx-assist:not(.busy)")
     assert "torsdag" in await page.inner_text("#mxAssist")
