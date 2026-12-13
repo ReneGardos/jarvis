@@ -5990,6 +5990,7 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .kc-orb-wrap { background: radial-gradient(circle at 50% 38%, rgba(42, 124, 255, .26), rgba(5, 16, 29, .94) 62%); }
 .kc-orb, .kc[data-core="error"] .kc-orb { filter: none; }
 .kc::before { position: absolute; inset: -20px -400px; background: radial-gradient(900px 500px at 50% 12%, rgba(42, 124, 255, .14), transparent 60%); }
+.kc { overflow-x: clip; }   /* gløden ovenfor går 400 px ud til siderne – den må ikke gøre siden bredere (vandret scroll på telefon) */
 .kc-const circle { filter: none; animation: none; }
 .kc-ring .fg, .kc-ring.warn .fg { filter: none; }
 .kc-wave i, .kc-talk-wave i { height: 15px; transform-origin: bottom; animation-name: kcWaveT; will-change: transform; }
