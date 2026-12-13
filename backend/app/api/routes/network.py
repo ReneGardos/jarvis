@@ -370,12 +370,17 @@ async def clouds(request: Request, user: User = Depends(current_user), db: Async
     ready = await DC.ready(db)
     mac = await dv.online_device(db)
     auto = bool(mac and dv.is_online(mac.last_seen_at) and "computer_task" in (mac.capabilities or []))
+    from app.services import cloud_setup as _CS
+    sky = await _CS.sky_ready(db, user)
+    via = _CS.pick_via(None, mac_online=auto, sky_ready=sky)
+    auto = via is not None
     mine = {nw.cloud_provider(b): b for b in (await db.scalars(select(Device).where(Device.status == "active",
                                                                                       Device.platform == "cloud"))).all()}
     return [{"id": p, "label": m["label"], "auth": m["auth"], "covers": m["covers"], "how": m["how"], "url": m["url"],
              "ready": ready[p], "token_fallback": p == "smartthings", "connected": p in mine,
              "bridge_id": mine[p].id if p in mine else None, "error": mine[p].last_scan_error if p in mine else "",
              "auto": auto and (ready[p] or m["auth"] == "token" or p == "smartthings" or (p in ("homeconnect", "sonos") and (user.role or "") == "super_admin")),
+             "auto_via": via,
              # ejeren får trinene til at slå udbyderen til (nøglenavne + redirect-adresse) – ingen hemmeligheder
              **({"owner_keys": m["owner_keys"], "setup": m.get("setup", []), "redirect": _cloud_redirect(request)}
                 if (user.role or "") == "super_admin" and m["owner_keys"] else {})}
@@ -467,11 +472,17 @@ async def cloud_oauth(provider: str, request: Request, user: User = Depends(curr
 
 class AutoIn(BaseModel):
     country: str = Field(default="DK", min_length=2, max_length=2)
+    via: str | None = Field(default=None, pattern="^(mac|sky)$")
+
+
+class AutoNextIn(BaseModel):
+    godkend: bool | None = None
 
 
 @router.post("/clouds/{provider}/auto", dependencies=USER)
 async def cloud_auto(provider: str, body: AutoIn, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    """Lad Jarvis sætte forbindelsen op selv – på din Mac, i din egen browser. Du logger kun ind, hvis siden beder om det."""
+    """Lad Jarvis sætte forbindelsen op selv – på din Mac (din egen browser) eller, uden computer, på skycomputeren.
+    Du logger kun ind, hvis siden beder om det."""
     import secrets as _secrets
 
     from app.services import cloud_setup as CS
@@ -480,9 +491,11 @@ async def cloud_auto(provider: str, body: AutoIn, request: Request, user: User =
     if provider not in DC.PROVIDERS:
         raise HTTPException(404, "Ukendt udbyder")
     mac = await dv.online_device(db)
-    if not mac or not dv.is_online(mac.last_seen_at) or "computer_task" not in (mac.capabilities or []):
-        raise HTTPException(409, "Jarvis sætter det op på din Mac – den skal være tændt med Jarvis til Mac (Mere → Computer). "
-                                 "Uden Mac: indsæt nøglen selv her på siden.")
+    mac_ok = bool(mac and dv.is_online(mac.last_seen_at) and "computer_task" in (mac.capabilities or []))
+    via = CS.pick_via(body.via, mac_online=mac_ok, sky_ready=await CS.sky_ready(db, user))
+    if via is None:
+        raise HTTPException(409, "Jarvis kan gøre det på din Mac (tænd Jarvis til Mac) eller på skycomputeren uden nogen computer "
+                                 "(ejeren slår den til med en E2B-nøgle under Konto → Nøgler). Ellers: indsæt nøglen selv her på siden.")
     ready = (await DC.ready(db))[provider]
     owner = (user.role or "") == "super_admin"
     redirect = _cloud_redirect(request)
@@ -511,13 +524,40 @@ async def cloud_auto(provider: str, body: AutoIn, request: Request, user: User =
         state = _secrets.token_urlsafe(24)
         await C.put_state(db, state, {"user_id": user.id, "kind": f"cloud:{provider}", "redirect": redirect})
         url = DC.oauth_url(provider, keys[DC.PROVIDERS[provider]["owner_keys"][0]], redirect, state)
+    if via == "sky":
+        await audit(db, "user", "network.cloud.auto", f"{provider}:{kind}", details={"via": "sky"})
+        return await _sky_call(CS.sky_start(db, user, provider, kind, url=url, redirect=redirect, extra=extra))
     try:
         a = await CS.enqueue(db, mac, user, provider, kind, url=url, redirect=redirect, extra=extra)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     await audit(db, "user", "network.cloud.auto", f"{provider}:{kind}", details={"mac": mac.id})
-    return {"action_id": a.id, "kind": kind, "device": mac.name,
+    return {"via": "mac", "action_id": a.id, "kind": kind, "device": mac.name,
             "message": f"Jarvis arbejder på {mac.name}. Log ind i browseren, hvis den beder om det – resten klarer den selv."}
+
+
+async def _sky_call(coro):
+    from app.services import cloudpc as CP
+    from app.services import device_cloud as DC
+    try:
+        return await coro
+    except CP.SetupNeeded as e:
+        raise HTTPException(409, str(e)) from None
+    except DC.CloudError as e:
+        raise HTTPException(409, str(e)) from None
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001 – E2B/netværk
+        raise HTTPException(502, f"Skycomputeren fejlede: {e}"[:300]) from None
+
+
+@router.post("/clouds/auto/next", dependencies=USER)
+async def cloud_auto_next(body: AutoNextIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Skycomputeren: du har logget ind på skærmen (eller svaret ja/nej) → Jarvis arbejder videre."""
+    from app.services import cloud_setup as CS
+    if not await CS.sky_ready(db, user):
+        raise HTTPException(409, "Skycomputeren er ikke slået til")
+    return await _sky_call(CS.sky_continue(db, user, godkend=body.godkend))
 
 
 public_router = APIRouter(prefix="/api/network", tags=["network"])

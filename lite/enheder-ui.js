@@ -296,8 +296,11 @@ function cloudSection() {
     else if (!c.ready) action = `<p class="muted udm-small">Ejeren af Jarvis slår det til én gang (gratis). Bed ham om det.</p>`;
     else if (c.auth === "device") action = `<button class="btn sm" type="button" data-chc>Forbind</button><div class="udm-out" data-chcout></div>`;
     else action = `<button class="btn sm" type="button" data-coauth="${c.id}">Log ind med ${esc(c.label.replace("Samsung ", ""))}</button>`;
+    const sky = c.auto_via === "sky";
     const auto = !c.connected && c.auto ? `<button class="btn sm udm-auto" type="button" data-cauto="${c.id}">${ic("spark", 15)} Lad Jarvis gøre det</button>
-      <small class="muted udm-small">Jarvis åbner siden på din Mac og klarer resten selv. Du logger kun ind, hvis den beder om det.</small>` : "";
+      <small class="muted udm-small">${sky
+        ? "Jarvis gør det på sin skycomputer – ingen computer derhjemme skal være tændt. Log ind på skærmen, hvis den beder om det."
+        : "Jarvis åbner siden på din Mac og klarer resten selv. Du logger kun ind, hvis den beder om det."}</small>` : "";
     return `<div class="udm-cloud" data-cloud="${c.id}"><div class="row udm-row"><b>${esc(c.label)}</b>${status}</div>
       <small class="muted">${esc(c.covers)}</small>${auto}${action}<div class="udm-out" data-cout></div></div>`;
   };
@@ -306,13 +309,43 @@ function cloudSection() {
     ${list.map(row).join("")}</section>`;
 }
 
+// Skycomputeren: vis skærmen, lad brugeren logge ind / svare, og arbejd videre, til forbindelsen er oprettet.
+async function skySetup(r, out, btn, rounds = 0) {
+  if (!host?.isConnected) return;
+  const before = r.setup_before?.message ? `<p class="ok-t udm-small">${esc(r.setup_before.message)}</p>` : "";
+  if (r.setup) {
+    out.innerHTML = `<p class="${r.setup.ok ? "ok-t" : "bad-t"} udm-small">${esc(r.setup.message)}</p>`;
+    if (r.setup.ok) { toast(r.setup.message, 6000); load(); } else btn.disabled = false;
+    return;
+  }
+  const auto = (r.status === "pause" || r.status === "arbejder") && rounds < 6;
+  const shot = r.billede && /^data:image\/(jpeg|png);base64,/.test(r.billede) ? `<img class="udm-skyshot" alt="Skycomputerens skærm" src="${r.billede}"/>` : "";
+  const live = r.live_url && /^https:\/\//.test(r.live_url) ? `<a class="btn sm" href="${esc(r.live_url)}" target="_blank" rel="noopener" data-skylive>${ic("eye", 14)} Åbn skærmen</a>` : "";
+  const btns = r.status === "godkend"
+    ? `<button class="btn sm" type="button" data-skynext="ja">Ja</button><button class="btn sm ghost" type="button" data-skynext="nej">Nej</button>`
+    : r.status === "udloebet" ? "" : auto ? "" : `<button class="btn sm" type="button" data-skynext="">Fortsæt</button>`;
+  out.innerHTML = `${before}<p class="udm-small">${esc(r.tekst || "Jarvis arbejder …")}</p>${shot}<div class="row udm-row">${live}${btns}</div>`;
+  if (r.status === "udloebet") { btn.disabled = false; return; }
+  const next = async (godkend) => {
+    $$("[data-skynext]", out).forEach((x) => (x.disabled = true));
+    let n;
+    try { n = await network.cloudAutoNext(godkend); }
+    catch (err) { out.insertAdjacentHTML("beforeend", `<p class="bad-t udm-small">${esc(errText(err))}</p>`); btn.disabled = false; return; }
+    skySetup(n, out, btn, godkend === null && auto ? rounds + 1 : 0);
+  };
+  $$("[data-skynext]", out).forEach((x) => (x.onclick = () => next(x.dataset.skynext === "ja" ? true : x.dataset.skynext === "nej" ? false : null)));
+  if (auto) next(null);
+}
+
 function wireClouds(body) {
   $$("[data-cauto]", body).forEach((b) => (b.onclick = async () => {
     const row = b.closest(".udm-cloud"), out = $("[data-cout]", row);
     b.disabled = true;
     let r;
+    out.textContent = "Jarvis starter …";
     try { r = await network.cloudAuto(b.dataset.cauto, $("select", row)?.value || "DK"); }
     catch (err) { out.textContent = errText(err); b.disabled = false; return; }
+    if (r.via === "sky") return skySetup(r, out, b);
     out.textContent = r.message;
     clearInterval(autoTimer);
     let id = r.action_id;
