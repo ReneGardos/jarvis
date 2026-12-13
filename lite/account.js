@@ -204,7 +204,8 @@ export const network = {
   cloudOauth: (provider) => api(`/api/network/clouds/${provider}/oauth`, { method: "POST" }),
   hcStart: () => api("/api/network/clouds/homeconnect/start", { method: "POST" }),
   hcPoll: (flow) => api("/api/network/clouds/homeconnect/poll", { method: "POST", body: { flow }, timeoutMs: 90000 }),
-  cloudAuto: (provider, country = "DK") => api(`/api/network/clouds/${provider}/auto`, { method: "POST", body: { country } }),
+  cloudAuto: (provider, country = "DK", via = null) => api(`/api/network/clouds/${provider}/auto`, { method: "POST", body: { country, ...(via ? { via } : {}) }, timeoutMs: 300000 }),
+  cloudAutoNext: (godkend = null) => api("/api/network/clouds/auto/next", { method: "POST", body: { godkend }, timeoutMs: 300000 }),
 };
 export const mail = {
   providers: () => api("/api/mail/providers"),

@@ -127,6 +127,16 @@ def test_self_setup_goals_parse_and_scrub():
     assert "thinqpat_abcdef1234567890" not in str(clean) and clean["steps"] == 9
     with pytest.raises(ValueError):
         CS.goal_for("ukendt")
+    # uden Mac: skycomputeren får samme opgave, men med dens egne værktøjer (ask i stedet for tell+wait)
+    for kind in ("lg_token", "st_pat", "hc_app", "sonos_app", "oauth_approve", "hc_approve"):
+        task, url = CS.goal_for(kind, label="Sonos", redirect="https://x/cb", url="https://login.x/a", via="sky")
+        assert task.startswith(f"Åbn først {url} med goto") and "tell" not in task and "på din Mac" not in task
+        assert "ALDRIG adgangskoder" in task and ("hvor svar er" in task)
+    assert CS.pick_via(None, mac_online=True, sky_ready=True) == "mac"
+    assert CS.pick_via(None, mac_online=False, sky_ready=True) == "sky"
+    assert CS.pick_via(None, mac_online=False, sky_ready=False) is None
+    assert CS.pick_via("sky", mac_online=True, sky_ready=True) == "sky"
+    assert CS.pick_via("mac", mac_online=False, sky_ready=True) is None
 
 
 # ------------------------------------------------------------------ HTTP mod Postgres
@@ -308,5 +318,56 @@ def test_jarvis_sets_up_lg_by_itself_on_the_mac(users, fake_cloud):  # noqa: F81
             for br in (await c.get("/api/network/bridges", headers=a)).json():
                 await c.delete(f"/api/devices/{br['id']}", headers=a)
             await c.delete(f"/api/devices/{mac['device_id']}", headers=a)
+    run(scenario())
+
+
+def test_jarvis_sets_up_lg_without_any_computer_on_the_skycomputer(users, fake_cloud, monkeypatch):  # noqa: F811
+    from app.services import cloudpc as CP
+    owner, a, _ = users
+    seen = []
+
+    async def fake_run(db, user_id, *, opgave=None, godkend=None, ny=False):
+        seen.append({"opgave": opgave, "godkend": godkend})
+        if opgave:
+            await CP._save(db, user_id, {"opgave": opgave, "history": []})
+            return {"status": "spoergsmaal", "tekst": "Log ind på LG ThinQ på skærmen, og tryk Fortsæt", "live_url": "https://6080-box.e2b.app/vnc.html",
+                    "billede": "data:image/jpeg;base64,AAAA", "trin": [{"handling": "goto", "beskrivelse": "åbner connect-pat", "resultat": "ok"}]}
+        step = {"handling": "done", "beskrivelse": "", "resultat": "NØGLE: lg-token-123456789", "tanke": "nøglen lg-token-123456789 står på siden"}
+        await CP._save(db, user_id, {"opgave": None, "history": [step]})
+        return {"status": "faerdig", "tekst": "NØGLE: lg-token-123456789", "trin": [step], "live_url": "https://6080-box.e2b.app/vnc.html"}
+    monkeypatch.setattr(CP, "run", fake_run)
+
+    async def scenario():
+        async with client() as c:
+            lg = next(x for x in (await c.get("/api/network/clouds", headers=owner)).json() if x["id"] == "lg")
+            assert lg["auto"] is False and lg["auto_via"] is None                         # hverken Mac eller skycomputer endnu
+            r = await c.post("/api/network/clouds/lg/auto", json={}, headers=owner)
+            assert r.status_code == 409 and "skycomputeren" in r.json()["detail"]
+            assert (await c.put("/api/secrets", json={"name": "e2b_api_key", "value": "e2b_test_0000000000"}, headers=owner)).status_code == 200
+            lg = next(x for x in (await c.get("/api/network/clouds", headers=owner)).json() if x["id"] == "lg")
+            assert lg["auto"] is True and lg["auto_via"] == "sky"
+            mine = next(x for x in (await c.get("/api/network/clouds", headers=a)).json() if x["id"] == "lg")
+            assert mine["auto"] is False                                                   # skycomputeren koster penge → kun ejeren
+            # 1) Jarvis åbner LG på skycomputeren og beder om login
+            r = (await c.post("/api/network/clouds/lg/auto", json={"country": "DK"}, headers=owner)).json()
+            assert r["via"] == "sky" and r["status"] == "spoergsmaal" and r["live_url"].startswith("https://")
+            assert "connect-pat.lgthinq.com" in seen[0]["opgave"] and "tell" not in seen[0]["opgave"]
+            # 2) René har logget ind → Fortsæt → nøglen læses, LG forbindes, nøglen fjernes overalt
+            r = (await c.post("/api/network/clouds/auto/next", json={"godkend": None}, headers=owner)).json()
+            assert r["setup"]["ok"] is True and "2 apparater" in r["setup"]["message"], r
+            assert "lg-token-123456789" not in json.dumps(r)
+            names = [x["name"] for x in (await c.get("/api/secrets", headers=owner)).json()]
+            assert not any(n.startswith(("devcloud:", "cloudsetup:")) for n in names)       # Jarvis' egne nøgler vises ikke i listen
+            st = (await c.get("/api/cloudpc/status", headers=owner)).json()
+            assert "lg-token-123456789" not in json.dumps(st)
+            assert next(x for x in (await c.get("/api/network/clouds", headers=owner)).json() if x["id"] == "lg")["connected"]
+            # opsætningen er afsluttet → et nyt Fortsæt siger det ærligt
+            again = (await c.post("/api/network/clouds/auto/next", json={}, headers=owner)).json()
+            assert again["status"] == "udloebet"
+            assert (await c.post("/api/network/clouds/auto/next", json={}, headers=a)).status_code == 409
+            for br in (await c.get("/api/network/bridges", headers=owner)).json():
+                await c.delete(f"/api/devices/{br['id']}", headers=owner)
+            await c.post("/api/cloudpc/stop", headers=owner)
+            await c.delete("/api/secrets/e2b_api_key", headers=owner)
     run(scenario())
 

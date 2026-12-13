@@ -14,6 +14,13 @@
 
 ## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
 
+## Jarvis forbinder dine apparater uden nogen computer tændt (app v262)
+
+- **"Lad Jarvis gøre det" virker nu også uden Mac:** er Jarvis til Mac ikke tændt, gør Jarvis det på sin skycomputer (Chrome i skyen). Du ser skærmen i appen, logger ind på "Åbn skærmen", når den beder om det, og trykker Fortsæt. Resten klarer Jarvis selv: den laver nøglen, registrerer appen eller trykker Tillad, og serveren forbinder.
+- Mac'en bruges stadig først, når den er tændt, fordi du ofte allerede er logget ind i din egen browser.
+- Skycomputeren kræver ejerens E2B-nøgle (Konto → Nøgler). Den slukker selv efter højst 1 time. Nøgler fjernes fra dens historik, og Jarvis skriver aldrig i adgangskodefelter.
+- Rettet: Jarvis' egne krypterede apparat-forbindelser vises ikke længere i ejerens nøgleliste.
+
 ## Forsiden hakker ikke længere på telefonen
 
 - **Ingen sløring bag panelerne:** De syv glaspaneler i kontrolcenteret slørede hver især det, der lå bag dem. Det er noget af det tungeste, en telefon kan tegne, især mens man ruller. Panelerne har nu en fast mørk baggrund og ser næsten ens ud.
