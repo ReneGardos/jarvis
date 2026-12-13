@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -278,7 +279,19 @@ async def start() -> None:
     scheduler.add_job(check_reminders, "interval", minutes=1, id="reminders", replace_existing=True)
     scheduler.add_job(periodic_maintenance, "interval", minutes=15, id="maintenance", replace_existing=True)
     scheduler.add_job(nightly_backup, CronTrigger(hour=3, minute=17, timezone=TZ), id="backup", replace_existing=True)
+    # Fælles infrastruktur-kørsel (app/infra): computer-, telefon-, Google-, sociale-, medie- og cloud-opgaver.
+    # Kan slås fra her (INFRA_WORKER_IN_API=0), når en separat arbejder kører (docker-compose "worker" / launchd).
+    if os.environ.get("INFRA_WORKER_IN_API", "1") != "0":
+        scheduler.add_job(infra_drain, "interval", seconds=15, id="infra", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.start()
+
+
+async def infra_drain() -> None:
+    from app.infra.service import drain
+    try:
+        await drain(budget_s=12.0)
+    except Exception:  # noqa: BLE001
+        log.exception("infra drain fejlede")
 
 
 def is_due(cron: str, last_run: datetime | None, created: datetime | None, now: datetime) -> bool:
@@ -380,6 +393,13 @@ async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
                     out["device_clouds"] = await refresh_due_clouds()
                 except Exception as e:  # noqa: BLE001
                     out["device_clouds"] = f"fejl: {type(e).__name__}"
+            if time.monotonic() - started < budget_s * 0.9:     # infrastruktur-opgaver (kun dem, der ikke kræver Mac'en)
+                try:
+                    from app.infra.service import drain as infra_drain_once
+                    r = await infra_drain_once(budget_s=max(3.0, budget_s * 0.9 - (time.monotonic() - started)), max_tasks=5)
+                    out["infra"] = {"ran": len(r["ran"]), "recovered": r["recovered"]}
+                except Exception as e:  # noqa: BLE001
+                    out["infra"] = f"fejl: {type(e).__name__}"
             if time.monotonic() - started < budget_s:
                 try:
                     await periodic_maintenance()

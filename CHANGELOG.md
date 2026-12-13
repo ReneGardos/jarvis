@@ -1,9 +1,30 @@
 # Changelog
 
-## Soltimer på grunden + nordpil i 3D (app v262)
+## Soltimer på grunden + nordpil i 3D (app v263)
 
 - **Soltimer:** "🌤 Soltimer på grunden" i Sol-panelet regner for hver kvadratmeter af haven, hvor mange timer med direkte sol den får på den valgte dag – med skygge fra huset, taget, udhuse og hækken. Vises som farvekort på græsset (0–16 timer) med tal for terrassen og haven i gennemsnit. Skifter du dato, regnes det igen.
 - **Nordpil** på jorden ved huset, så solstudie og skygger kan læses.
+
+## Infrastruktur: 0 kr.-drift med Mac'en som server (gren feature/zero-cost-infrastructure-upgrade)
+
+- **Fælles opgavekø** for alt, der ikke er en AI-agent: overlever genstart og nedbrud (checkpoints i Postgres), ingen dobbeltkørsel (idempotensnøgler), nye forsøg med stigende ventetid, og ærlig "uvist"-status, hvis noget måske allerede er sket.
+- **0 kr.-tilstand** (`ZERO_COST_MODE=true`, standard): betalt AI, E2B og betalte forbindelser (OpenArt, Phone Harness, Bland) er blokeret. Intet slettes.
+- **Computer:** browser på din egen server i stedet for E2B – læs, udtræk, skærmbilleder, forløb med godkendelse før alt, der sender, køber eller udgiver.
+- **Telefoner:** iPhone via Genveje ("Hey Siri, Spørg Jarvis", Del-arket, notifikationer) og Android via ADB på Mac'en (status, skærmbillede, apps, tryk – med tilladelser pr. telefon). Fjern adgang virker med det samme.
+- **Google:** Search Console og Analytics med rigtige tal, faldende søgninger, sider med lav klikrate, ugerapport og opfølgning på anbefalinger.
+- **Sociale medier:** udkast, kalender, godkendelse og udgivelse til Facebook, Instagram, LinkedIn, YouTube, TikTok, Pinterest og Google Business Profile via deres officielle API'er – med deres begrænsninger vist ærligt.
+- **Medier:** videoer med titelkort, billeder i bevægelse, dansk speak (Piper), undertekster og overgange – lokalt med FFmpeg, tilpasset Mac'ens hukommelse.
+- **Mac-server:** worker i docker-compose, healthchecks, logrotation, ressourcegrænser, launchd-autostart og scripts til start/stop/status/backup/gendannelse.
+- **Ny side Infrastruktur** i appen med alle seks motorer.
+
+## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
+
+## Jarvis forbinder dine apparater uden nogen computer tændt (app v262)
+
+- **"Lad Jarvis gøre det" virker nu også uden Mac:** er Jarvis til Mac ikke tændt, gør Jarvis det på sin skycomputer (Chrome i skyen). Du ser skærmen i appen, logger ind på "Åbn skærmen", når den beder om det, og trykker Fortsæt. Resten klarer Jarvis selv: den laver nøglen, registrerer appen eller trykker Tillad, og serveren forbinder.
+- Mac'en bruges stadig først, når den er tændt, fordi du ofte allerede er logget ind i din egen browser.
+- Skycomputeren kræver ejerens E2B-nøgle (Konto → Nøgler). Den slukker selv efter højst 1 time. Nøgler fjernes fra dens historik, og Jarvis skriver aldrig i adgangskodefelter.
+- Rettet: Jarvis' egne krypterede apparat-forbindelser vises ikke længere i ejerens nøgleliste.
 
 ## Forsiden hakker ikke længere på telefonen
 

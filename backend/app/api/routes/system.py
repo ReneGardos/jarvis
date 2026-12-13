@@ -72,7 +72,7 @@ async def system_health(db: AsyncSession = Depends(get_db)):
     now = datetime.now(timezone.utc)
     hb = await _get(db, "heartbeat")
     jobs = (await db.execute(select(Job.status, Job.heartbeat_at, Job.finished_at).order_by(Job.id.desc()).limit(300))).all()
-    devs = (await db.execute(select(Device.status, Device.last_seen_at, Device.name))).all()
+    devs = (await db.execute(select(Device.status, Device.last_seen_at, Device.name).where(Device.platform.notin_(("ios", "android"))))).all()
     return {"version": VERSION, "time": now.isoformat(), "database": {"tone": "ok", "text": "Svarer"},
             "heartbeat": H.heartbeat_status(hb, now),
             "jobs": H.jobs_status([{"status": r[0], "heartbeat_at": r[1], "finished_at": r[2]} for r in jobs], now),
@@ -191,6 +191,9 @@ async def reject(aid: int, db: AsyncSession = Depends(get_db)):
     if not a or a.status != "pending":
         raise HTTPException(400, "Godkendelsen findes ikke eller er allerede behandlet")
     a.status, a.decided_at = "rejected", datetime.now(timezone.utc)
+    if (a.agent or "").startswith("infra:"):           # infrastruktur-opgave: afvist → annulleret
+        from app.infra.service import reject_from_approval
+        await reject_from_approval(db, a)
     await audit(db, "user", "approval.reject", f"#{aid} {a.tool}")
     return {"ok": True}
 
@@ -321,7 +324,7 @@ async def list_secrets(db: AsyncSession = Depends(get_db)):
 
 
 INTERNAL_SECRETS = {"vapid_private_key", "github_app", "github_app_state"}
-INTERNAL_PREFIXES = ("connect:", "cstate:")      # brugernes forbindelser (tokens) og login-tilstande – aldrig i nøglelisten
+INTERNAL_PREFIXES = ("connect:", "cstate:", "devcloud:", "cloudsetup:")   # brugernes forbindelser, login-tilstande og apparat-skyer – aldrig i nøglelisten
 
 
 def _internal(name: str) -> bool:

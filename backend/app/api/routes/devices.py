@@ -39,7 +39,8 @@ async def catalog():
 
 @router.get("/devices", dependencies=USER)
 async def list_devices(db: AsyncSession = Depends(get_db)):
-    rows = (await db.scalars(select(Device).where(Device.status != "revoked", Device.platform != "cloud").order_by(Device.id))).all()
+    rows = (await db.scalars(select(Device).where(Device.status != "revoked", Device.platform.notin_((*dv.PHONE_PLATFORMS, "cloud")))
+                             .order_by(Device.id))).all()
     now = datetime.now(timezone.utc)
     return [_dev(d) for d in rows if d.status == "active" or (d.pair_expires_at and d.pair_expires_at > now)]
 
@@ -49,7 +50,7 @@ async def start_pairing(db: AsyncSession = Depends(get_db)):
     """Laver en engangskode (10 min). Koden vises kun her; serveren gemmer den hashet."""
     now = datetime.now(timezone.utc)
     await db.execute(delete(Device).where(Device.status == "pairing", Device.pair_expires_at < now))
-    if len((await db.scalars(select(Device.id).where(Device.status == "active"))).all()) >= 10:
+    if len((await db.scalars(select(Device.id).where(Device.status == "active", Device.platform.notin_(dv.PHONE_PLATFORMS)))).all()) >= 10:
         raise HTTPException(429, "Højst 10 computere")
     code = dv.new_pair_code()
     d = Device(status="pairing", pair_code_hash=dv.sha(code), pair_expires_at=now + dv.PAIR_TTL, capabilities=[])
@@ -149,7 +150,7 @@ async def claim(body: ClaimIn, request: Request):
         token = dv.new_token()
         d.status, d.token_hash, d.pair_code_hash = "active", dv.sha(token), ""
         d.name, d.platform, d.version = body.name.strip() or "Min Mac", body.platform, body.version
-        d.capabilities = [c for c in body.capabilities if c in dv.ACTIONS][:40]
+        d.capabilities = [c for c in body.capabilities if c in dv.ACTIONS][:80]
         d.last_seen_at = now
         await s.commit()
         return {"token": token, "device_id": d.id, "name": d.name}
@@ -231,10 +232,22 @@ async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(d
         return {"ok": True}
 
 
+class HeartbeatIn(BaseModel):
+    capabilities: list[str] | None = None
+    version: str = Field(default="", max_length=20)
+
+
 @router.post("/device/heartbeat")
-async def heartbeat(x_device_token: str | None = Header(default=None)):
+async def heartbeat(body: HeartbeatIn | None = None, x_device_token: str | None = Header(default=None)):
     d = await _device(x_device_token)
-    return {"ok": True, "device_id": d.id, "name": d.name}
+    if body and body.capabilities is not None:     # hjælperen melder sine evner ved start (ny version = nye handlinger)
+        async with system_session(SessionLocal) as s:
+            row = await s.get(Device, d.id)
+            row.capabilities = [c for c in body.capabilities if c in dv.ACTIONS][:80]
+            if body.version:
+                row.version = body.version
+            await s.commit()
+    return {"ok": True, "device_id": d.id, "name": d.name, "latest": dv.MAC_LATEST}
 
 
 class AskIn(BaseModel):

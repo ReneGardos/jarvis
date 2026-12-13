@@ -305,6 +305,11 @@ from app.tools.network import register_network_tools  # noqa: E402
 
 register_network_tools(registry)
 
+# ---------------- Infrastruktur (app/infra): de seks motorer som agent-værktøjer ----------------
+from app.tools.infra_tools import register_infra_tools  # noqa: E402
+
+register_infra_tools(registry)
+
 
 # ---------------- Mail – via den fælles mailtjeneste (alle forbundne konti) ----------------
 def _split(v) -> list[str]:

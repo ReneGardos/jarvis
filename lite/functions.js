@@ -323,6 +323,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Agenter og Jarvis", id: "live", kind: "view", icon: "bolt", label: "Live", sub: "Hvad agenterne laver lige nu" },
   { cat: "Agenter og Jarvis", id: "command", kind: "view", icon: "spark", label: "Kontrolcenter", sub: "Hele Jarvis på én skærm – agenter, AI, hukommelse, system" },
   { cat: "Agenter og Jarvis", id: "system", kind: "view", icon: "bolt", label: "System", sub: "Virker alle dele af Jarvis?" },
+  { cat: "Agenter og Jarvis", id: "infrastruktur", kind: "view", icon: "layers", label: "Infrastruktur", sub: "Computer, telefoner, Google, sociale medier, medier og Mac-server" },
   { cat: "Agenter og Jarvis", id: "forbindelser", kind: "view", icon: "key", label: "Forbindelser", sub: "Mail, konti, bank, Mac" },
 ];
 
