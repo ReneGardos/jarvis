@@ -1,6 +1,6 @@
 // Chatten → Mine ejendomme: tilføj ejendomme og poster, og giv overblik. Alt gemmes lokalt og synkroniseres.
 import { esc, save, state } from "./core.js";
-import { CATS, TYPES, addItem, estateSummary, findEstate, normalizeEstate, num, portfolio, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
+import { CATS, TYPES, addItem, taxPortfolio, taxYear, estateSummary, findEstate, normalizeEstate, num, portfolio, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
 const list = () => (state.estates ||= []);
@@ -75,8 +75,10 @@ export function estateOverview(a) {
 
 export function estateReport(a) {
   const e = findEstate(list(), a.ejendom); if (!e) return { ok: false, text: "Hvilken ejendom?" };
-  const r = yearReport(e, Number(a.aar) || new Date().getFullYear());
-  return { ok: true, text: `${e.navn} ${r.aar}: indtægter ${kr(r.indtaegter)}, udgifter ${kr(r.udgifter_i_alt)} + renter ${kr(r.renter)} → resultat ${kr(r.resultat)}. Udgifter: ${Object.entries(r.udgifter).map(([k, v]) => `${CATS[k]?.split(" (")[0] || k} ${kr(v)}`).join(", ")}. ${r.note}`,
+  const aar = Number(a.aar) || new Date().getFullYear(), r = yearReport(e, aar), par = !!state.settings?.esSkat?.par;
+  const T = taxYear(e, aar, { par }), P = taxPortfolio(list(), aar, { par });
+  const skat = T.linjer.length ? ` Skat (overslag): ${T.linjer.map(([l, v]) => `${l} ${kr(v)}`).join("; ")}.${list().length > 1 ? ` Alle ejendomme: renter ${kr(P.renter)} → rentefradrag ca. ${kr(P.fradrag)}.` : ""} ${T.note}` : "";
+  return { ok: true, text: `${e.navn} ${r.aar}: indtægter ${kr(r.indtaegter)}, udgifter ${kr(r.udgifter_i_alt)} + renter og bidrag ${kr(r.renter)} → resultat ${kr(r.resultat)}. Udgifter: ${Object.entries(r.udgifter).map(([k, v]) => `${CATS[k]?.split(" (")[0] || k} ${kr(v)}`).join(", ")}.${skat} ${r.note}`,
     html: `<div class="bl-kpis"><div><b>${kr(r.indtaegter)}</b><small>Indtægter ${r.aar}</small></div><div><b>${kr(r.udgifter_i_alt + r.renter)}</b><small>Udgifter inkl. renter</small></div><div><b>${kr(r.resultat)}</b><small>Resultat</small></div></div>${goBtn}` };
 }
 

@@ -31,7 +31,7 @@ export function normalizeEstate(e = {}) {
     koebspris: num(e.koebspris), koebsdato: String(e.koebsdato || "").slice(0, 10), vaerdi: num(e.vaerdi), vaerdi_dato: String(e.vaerdi_dato || "").slice(0, 10),
     boligareal: num(e.boligareal), grund: num(e.grund), noter: String(e.noter || "").slice(0, 4000),
     udgifter: list("udgifter"), laan: list("laan"), indtaegter: list("indtaegter"), opgaver: list("opgaver"), undersoegelser: list("undersoegelser"),
-    vaerdier: list("vaerdier"),
+    vaerdier: list("vaerdier"), skat: { platform: !!e.skat?.platform },
     created: e.created || Date.now(), updated: e.updated || Date.now(),
   };
 }
@@ -284,16 +284,60 @@ export function yearReport(e0, aar = new Date().getFullYear()) {
     const v = u.frekvens === "engang" ? (String(u.dato || "").startsWith(y) ? num(u.beloeb) : 0) : perYear(u.beloeb, u.frekvens);
     if (v) udg[u.kategori || "andet"] = (udg[u.kategori || "andet"] || 0) + v;
   }
-  const renter = e.laan.reduce((a, l) => a + num(l.restgaeld) * num(l.rente_pct) / 100, 0);
+  const renter = e.laan.reduce((a, l) => a + num(l.restgaeld) * (num(l.rente_pct) + num(l.bidrag_pct)) / 100, 0);   // bidrag er også fradragsberettiget
   const ind = leje.reduce((a, x) => a + x.beloeb, 0), ud = Object.values(udg).reduce((a, b) => a + b, 0);
   return { aar: Number(y), leje, indtaegter: Math.round(ind), udgifter: Object.fromEntries(Object.entries(udg).map(([k, v]) => [k, Math.round(v)])), udgifter_i_alt: Math.round(ud),
     renter: Math.round(renter), resultat: Math.round(ind - ud - renter),
     note: "Overslag ud fra registrerede poster. Renter er beregnet af restgælden; brug årsopgørelsen fra banken. Udlejning af egen bolig/værelse og sommerhus har egne skatteregler (bundfradrag) – tjek med SKAT/revisor." };
 }
 
+// ---------------- Skat (overslag) ----------------
+/** Satser for indkomståret 2026 (skat.dk / Skatteministeriet). Rentefradragets værdi er ca.-tal (afhænger af kommunen). */
+export const TAX = { aar: 2026, rente_lav: 0.33, rente_hoej: 0.25, graense: 50000, graense_par: 100000,
+  sommer_privat: 13800, sommer_platform: 50200, bolig_privat: 13800, bolig_platform: 35100, andel: 0.6 };
+
+/** Renter og bidrag for et år (restgæld × (rente + bidrag)). Ren funktion. */
+export const yearInterest = (e0) => Math.round(normalizeEstate(e0).laan.reduce((a, l) => a + num(l.restgaeld) * (num(l.rente_pct) + num(l.bidrag_pct)) / 100, 0));
+
+/** Skatteværdi af rentefradraget: ca. 33 % op til grænsen og ca. 25 % over (grænsen gælder alle dine renter tilsammen). Ren funktion. */
+export function interestRelief(renter, { par = false } = {}) {
+  const g = par ? TAX.graense_par : TAX.graense, r = Math.max(0, num(renter));
+  return Math.round(Math.min(r, g) * TAX.rente_lav + Math.max(0, r - g) * TAX.rente_hoej);
+}
+
+/** Skatteoverslag for én ejendom og ét år: tal til årsopgørelsen/revisor – ikke rådgivning. Ren funktion. */
+export function taxYear(e0, aar = new Date().getFullYear(), { par = false } = {}) {
+  const e = normalizeEstate(e0), rep = yearReport(e, aar), renter = yearInterest(e), leje = rep.indtaegter;
+  const out = { aar: rep.aar, renter, fradrag: interestRelief(renter, { par }), leje, linjer: [], note: "" };
+  if (e.type === "sommerhus" && leje) {
+    const bund = e.skat.platform ? TAX.sommer_platform : TAX.sommer_privat, skattepligtig = Math.round(Math.max(0, leje - bund) * TAX.andel);
+    out.metode = "bundfradrag"; out.skattepligtig = skattepligtig;
+    out.linjer = [["Lejeindtægt (inkl. forbrug)", leje], [`Bundfradrag ${e.skat.platform ? "via bureau/platform" : "privat udlejning"}`, -Math.min(leje, bund)], ["Skattepligtigt (60 % af resten) – rubrik 37", skattepligtig]];
+    out.note = `Sommerhus: bundfradrag ${kr0(TAX.sommer_privat)} (privat) eller ${kr0(TAX.sommer_platform)} (bureau/platform, der indberetter) i ${TAX.aar}; 60 % af resten beskattes. Du kan i stedet vælge regnskabsmæssigt fradrag (så kan du ikke skifte tilbage).`;
+  } else if (["udlejning", "erhverv"].includes(e.type) && leje) {
+    const overskud = leje - rep.udgifter_i_alt;
+    out.metode = "regnskab"; out.skattepligtig = overskud;
+    out.linjer = [["Lejeindtægt", leje], ["Driftsudgifter", -rep.udgifter_i_alt], ["Overskud før renter", overskud], ["Renter og bidrag (kapitalindkomst)", -renter], ["Resultat efter renter", overskud - renter]];
+    out.note = "Udlejningsejendom: overskud før renter er som udgangspunkt personlig indkomst, renterne trækkes fra i kapitalindkomsten. Virksomhedsordningen/kapitalafkastordningen kan give en anden skat – tal med en revisor.";
+  } else if (leje) {
+    out.metode = "egen"; out.note = `Udlejning af egen bolig eller værelse: bundfradrag ${kr0(TAX.bolig_privat)} (uden platform) eller ${kr0(TAX.bolig_platform)} (via platform, der indberetter) i ${TAX.aar} – eller en regel med 1,33 % af ejendomsværdien / regnskab. Tjek skat.dk.`;
+  }
+  if (renter) out.linjer.push(["Anslået skatteværdi af rentefradraget", out.fradrag]);
+  return out;
+}
+
+/** Samlet for alle ejendomme: renter og rentefradrag (grænsen gælder samlet). Ren funktion. */
+export function taxPortfolio(list = [], aar, opt = {}) {
+  const rows = list.map(normalizeEstate).filter((e) => e.status !== "solgt").map((e) => ({ id: e.id, navn: e.navn, ...taxYear(e, aar, opt) }));
+  const renter = rows.reduce((a, r) => a + r.renter, 0);
+  return { rows, renter, fradrag: interestRelief(renter, opt), skattepligtig_sommerhus: rows.filter((r) => r.metode === "bundfradrag").reduce((a, r) => a + r.skattepligtig, 0),
+    overskud_udlejning: rows.filter((r) => r.metode === "regnskab").reduce((a, r) => a + r.skattepligtig, 0) };
+}
+const kr0 = (n) => Math.round(n).toLocaleString("da-DK") + " kr";
+
 export function reportCsv(r, navn = "") {
   const rows = [["Ejendom", navn], ["År", r.aar], [], ["Indtægter", ""], ...r.leje.map((l) => [`${l.navn}${l.lejer ? " (" + l.lejer + ")" : ""}`, l.beloeb]), ["I alt", r.indtaegter], [],
-    ["Udgifter", ""], ...Object.entries(r.udgifter).map(([k, v]) => [CATS[k] || k, v]), ["Renter (anslået)", r.renter], ["I alt", r.udgifter_i_alt + r.renter], [], ["Resultat", r.resultat]];
+    ["Udgifter", ""], ...Object.entries(r.udgifter).map(([k, v]) => [CATS[k] || k, v]), ["Renter og bidrag (anslået)", r.renter], ["I alt", r.udgifter_i_alt + r.renter], [], ["Resultat", r.resultat]];
   return "\ufeff" + rows.map((x) => x.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
 }
 

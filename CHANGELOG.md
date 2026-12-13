@@ -1,5 +1,13 @@
 # Changelog
 
+## Mine ejendomme: ugentligt tjek, prisstigninger, skat og frister i Opgaver (app v267)
+
+- **Jarvis tjekker selv bank og mail hver uge**, når du åbner Mine ejendomme. Nye fund vises øverst ("6 nye fund") og som mærke på ejendommen. Tryk "Tjek nu" for at tjekke med det samme. Baggrundstjekket bruger ikke AI-kvote.
+- **Prisstigninger:** banken viser, når en fast udgift er ændret (fx forsikringen er steget fra 1.450 til 1.610 kr. i kvartalet), og du kan opdatere beløbet med ét tryk.
+- **Flere ejendomme:** et fund i banken eller mailen foreslås kun på én ejendom (den, hvis adresse står i teksten, eller den, der mangler den slags udgift). Mails og regninger, der nævner en anden af dine ejendomme, springes over.
+- **Skat (overslag)** under Regnskab: anslået skatteværdi af rentefradraget (ca. 33 % op til 50.000 kr./100.000 kr. for ægtepar, ca. 25 % derover), sommerhus med bundfradrag (13.800 kr. privat / 50.200 kr. via bureau i 2026, 60 % af resten beskattes) og overskud ved udlejning før og efter renter. Også i chatten (årsregnskab).
+- **Frister → Opgaver:** betalinger, rentetilpasning og lejekontrakter kan lægges i Opgaver med påmindelse – én ad gangen eller alle på én gang.
+- Renter i årsregnskabet tæller nu også bidragssatsen med.
 ## Mail: skarpere opsummering, klikbare links og "Løs det" (app v266) – 12. december 2026
 
 - **Opsummér** giver nu et fast, kort format – *Kort*, *Du skal*, *Frist*, *Vigtigt* – med mailens egne navne, tal, datoer og fejltekster, og uden almindelige råd som "tjek loggene" eller "kontakt support".

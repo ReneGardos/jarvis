@@ -236,3 +236,61 @@ test("chatten: estate_find åbner ejendommen og starter søgningen", async () =>
     assert.deepEqual(seen.at(-1), ["jarvis:go", "ejendomme"]);
   } finally { globalThis.dispatchEvent = orig; }
 });
+
+import { belongs, findCount, priceChanges, autoFindAll } from "../estates-find.js";
+import { interestRelief, taxPortfolio, taxYear, TAX } from "../estates.js";
+
+test("prisændringer: banken viser en højere forsikring end den registrerede", () => {
+  let e = addItem(E(), "udgift", { navn: "Tryg husforsikring", kategori: "forsikring", beloeb: 1450, frekvens: "kvartal" });
+  const tx = [["2026-04-02", -1450], ["2026-07-01", -1450], ["2026-10-01", -1610]].map(([dato, beloeb]) => ({ dato, beloeb, tekst: "Tryg Husforsikring" }));
+  const c = priceChanges(tx, e);
+  assert.deepEqual([c.length, c[0].fra, c[0].til, c[0].aar_diff], [1, 1450, 1610, 640]);
+  e = addItem(E(), "udgift", { navn: "Forsikring", kategori: "forsikring", beloeb: 1610, frekvens: "kvartal" });
+  assert.equal(priceChanges(tx, e).length, 0);
+});
+
+test("mail til flere ejendomme: hører til, en anden eller uklart", () => {
+  const a = E(), b = normalizeEstate({ navn: "Sommerhus", adresse: "Klitvej 3, 6960 Hvide Sande" });
+  assert.equal(belongs("Forsikring Vestergade 12", a, [b]), "ja");
+  assert.equal(belongs("Forsikring Klitvej 3", a, [b]), "nej");
+  assert.equal(belongs("Forsikring", a, [b]), "?");
+});
+
+test("baggrundstjek: banken og mailen hentes kun én gang for alle ejendomme", async () => {
+  let calls = 0, inbox = 0;
+  const api = async (p) => {
+    if (p === "/api/connect") return [{ id: "b", kind: "bank", status: "ok" }];
+    if (p === "/api/connect/call") { calls++; return { text: JSON.stringify([{ dato: "2026-01-02", beloeb: -1450, tekst: "Husforsikring", modpart: "Tryg" }, { dato: "2026-04-02", beloeb: -1450, tekst: "Husforsikring", modpart: "Tryg" }]) }; }
+    if (p.startsWith("/api/mail/inbox")) { inbox++; return []; }
+  };
+  const r = await autoFindAll([E(), normalizeEstate({ navn: "Sommerhus", adresse: "Klitvej 3" })], { api });
+  assert.equal(Object.keys(r).length, 2); assert.equal(calls, 1);
+  assert.ok(inbox <= MAIL_COUNT + 2);
+  assert.equal(findCount(Object.values(r)[0]) >= 1, true);
+});
+const MAIL_COUNT = 19;
+
+test("skat: rentefradrag, sommerhus med bundfradrag og udlejning", () => {
+  assert.equal(interestRelief(60000), Math.round(50000 * TAX.rente_lav + 10000 * TAX.rente_hoej));
+  assert.equal(interestRelief(60000, { par: true }), Math.round(60000 * TAX.rente_lav));
+  let s = normalizeEstate({ navn: "Sommerhus", type: "sommerhus" });
+  s = addItem(s, "indtaegt", { navn: "Leje", beloeb: 80000, frekvens: "aar" });
+  assert.equal(taxYear(s, 2026).skattepligtig, Math.round((80000 - 13800) * 0.6));
+  assert.equal(taxYear({ ...s, skat: { platform: true } }, 2026).skattepligtig, Math.round((80000 - 50200) * 0.6));
+  let u = addItem(E(), "indtaegt", { navn: "Husleje", beloeb: 10000, frekvens: "md", fra: "2026-01-01" });
+  u = addItem(u, "udgift", { kategori: "skat", beloeb: 20000, frekvens: "aar" });
+  u = addItem(u, "laan", { navn: "Lån", restgaeld: 1000000, rente_pct: 4, bidrag_pct: 0.5 });
+  const t = taxYear(u, 2026);
+  assert.equal(t.metode, "regnskab"); assert.equal(t.skattepligtig, 120000 - 20000); assert.equal(t.renter, 45000);
+  assert.equal(taxPortfolio([u, s], 2026).renter, 45000);
+});
+
+test("flere ejendomme: et bankfund foreslås kun på én ejendom", async () => {
+  const a = E(), b = addItem(normalizeEstate({ navn: "Sommerhus", adresse: "Klitvej 3", type: "sommerhus" }), "udgift", { kategori: "vand", beloeb: 300, frekvens: "md" });
+  const api = async (p) => p === "/api/connect" ? [{ id: "b", kind: "bank", status: "ok" }] : p === "/api/connect/call"
+    ? { text: JSON.stringify([["2026-01-02", -1450, "Husforsikring"], ["2026-04-02", -1450, "Husforsikring"], ["2026-01-05", -900, "Viborg Vand aconto"], ["2026-04-05", -900, "Viborg Vand aconto"]].map(([dato, beloeb, tekst]) => ({ dato, beloeb, tekst, modpart: "" }))) } : [];
+  const r = await autoFindAll([a, b], { api });
+  const n = (id, k) => r[id].udgifter.filter((x) => x.kategori === k).length;
+  assert.equal(n(a.id, "forsikring") + n(b.id, "forsikring"), 1);
+  assert.equal(n(a.id, "vand"), 1);                 // sommerhuset har allerede vand → Vestergade får den
+});
