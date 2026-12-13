@@ -5,7 +5,6 @@
 - **Opsummér** giver nu et fast, kort format – *Kort*, *Du skal*, *Frist*, *Vigtigt* – med mailens egne navne, tal, datoer og fejltekster, og uden almindelige råd som "tjek loggene" eller "kontakt support".
 - **✦ Løs det**: Jarvis tager mailen med i chatten, undersøger og løser det med sine værktøjer – eller siger præcis, hvad du skal gøre, med de rigtige links.
 - Links i mails og opsummeringer kan klikkes (åbner i ny fane).
-- **Rettet:** forsiden kunne scrolles vandret på telefon – kontrolcenterets baggrundsglød gik 400 px ud til siderne.
 - **Rettet (server):** jarvis-backend bygger kun fra `main`. Hver preview-build bad Neon om en ny databasegren, og gratisplanens 10 grene var brugt (9 gamle preview-grene), så alle preview-builds fejlede med "Resource provisioning failed". Produktionen var ikke ramt.
 ## Agent-panelet: rigtige ikoner og kortere opgavetekst
 
