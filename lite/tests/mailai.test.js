@@ -101,3 +101,21 @@ test("Jarvis svarer: kendt kontakt sendes, ukendt bliver kladde, reklame springe
   await runAuto({ quiet: true, deps });
   assert.equal(sent.length, 0); assert.equal(drafts.length, 2);
 });
+
+test("opsummering: konkret format uden almindelige råd, og tolkning", () => {
+  const p = A.summaryPrompt({ from: "notifications@vercel.com", subject: "Deployment failed", message: "Resource provisioning failed" });
+  assert.match(p[0].content, /ALDRIG almindelige råd/); assert.match(p[1].content, /Kort:.*\n.*Du skal:/s);
+  assert.deepEqual(A.parseSummary("Kort: Preview-builds fejler.\nDu skal: Intet\nVigtigt: Resource provisioning failed\nfortsat linje"), [
+    { label: "Kort", text: "Preview-builds fejler." }, { label: "Du skal", text: "Intet" }, { label: "Vigtigt", text: "Resource provisioning failed fortsat linje" }]);
+  assert.deepEqual(A.parseSummary("bare tekst"), [{ label: "", text: "bare tekst" }]);
+  assert.match(A.handlePrompt({ from: "a@b.dk", subject: "Fejl", message: "x", key: "g|1" }), /løs det, hvis du kan[\s\S]*Emne: Fejl[\s\S]*g\|1/);
+});
+
+test("links i mails bliver klikbare – sikkert", () => {
+  const { esc } = { esc: (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;") };
+  const out = A.linkify(esc('Se https://vercel.com/x/dpl_1?a=1&b=2. Og "https://evil.dk" <script>'));
+  assert.match(out, /<a href="https:\/\/vercel\.com\/x\/dpl_1\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"/);
+  assert.match(out, /<\/a>\. Og &quot;<a href="https:\/\/evil\.dk"[^>]*>https:\/\/evil\.dk<\/a>&quot; &lt;script&gt;/);
+  assert.equal(A.linkify("ingen links her"), "ingen links her");
+  assert.doesNotMatch(A.linkify(esc("javascript:alert(1)")), /<a/);
+});

@@ -123,11 +123,65 @@ Kræver den et svar, så skriv det. Kan du ikke svare uden oplysninger, du ikke 
 Svar som JSON: {"reply": true|false, "why": "kort grund", "needs_user": true|false, "text": "mailteksten"}${mailCtx(m)}` }];
 }
 
-/** Opsummering af en mail/tråd: kernen, hvad der bliver spurgt om, frister. */
+/** Opsummering af en mail/tråd: præcis og konkret – fakta fra mailen, ikke almindelige råd. */
 export function summaryPrompt(m) {
-  const thread = (m.thread || []).length > 1 ? m.thread.map((x) => `${x.from_name || x.from}: ${String(x.text || "").slice(0, 2000)}`).join("\n---\n") : String(m.message || m.text || "");
-  return [{ role: "system", content: "Du opsummerer e-mails på dansk. Kort, konkret, ingen indledning." },
-    { role: "user", content: `Opsummér i højst 4 punkter (start hvert punkt med "• "): hvad handler det om, hvad bliver jeg bedt om, frister/datoer/beløb, og hvad jeg bør gøre.\n\nEmne: ${m.subject || ""}\n\n${thread.slice(0, 12000)}` }];
+  const thread = (m.thread || []).length > 1 ? m.thread.map((x) => `${x.from_name || x.from} (${x.date || ""}): ${String(x.text || "").slice(0, 2500)}`).join("\n---\n") : String(m.message || m.text || "");
+  return [{ role: "system", content: [
+    "Du opsummerer e-mails på dansk for en travl person. Vær konkret: brug mailens egne navne, tal, beløb, datoer, projekter og fejltekster.",
+    "Skriv ALDRIG almindelige råd, mailen ikke selv giver (fx 'tjek loggene', 'kontakt support', 'handl snarest'). Ingen indledning, ingen gentagelser.",
+    "Er det en automatisk besked (systemfejl, kvittering, nyhedsbrev), så sig det. Står der ikke noget om en frist, så skriv ikke en.",
+  ].join("\n") },
+  { role: "user", content: `Opsummér mailen i præcis dette format (udelad linjer der ikke passer, højst 70 ord i alt):
+Kort: <én sætning: hvad er sket / hvad vil afsenderen>
+Du skal: <det konkrete, mailen beder om – eller "Intet">
+Frist: <dato/tid, kun hvis mailen nævner en>
+Vigtigt: <beløb, tal, navne eller fejltekst der betyder noget>
+
+Fra: ${m.from_name || ""} <${m.from || ""}>
+Emne: ${m.subject || ""}
+
+${thread.slice(0, 12000)}` }];
+}
+
+/** Opsummeringens linjer → [{label, text}] (labels: Kort, Du skal, Frist, Vigtigt). Ren funktion. */
+export function parseSummary(raw = "") {
+  const out = [];
+  for (const line of cleanText(raw).split("\n")) {
+    const m = line.replace(/^[•*\-\s]+/, "").match(/^(Kort|Du skal|Frist|Vigtigt)\s*:\s*(.+)$/i);
+    if (m) out.push({ label: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), text: m[2].trim() });
+    else if (line.trim() && out.length) out[out.length - 1].text += " " + line.trim();
+    else if (line.trim()) out.push({ label: "", text: line.trim() });
+  }
+  return out.filter((x) => x.text && !/^(intet|ingen)\.?$/i.test(x.text) || x.label === "Du skal");
+}
+
+/** Opgaven til chatten, når Jarvis skal tage fat i mailen (undersøge, løse eller sige præcis hvad du skal gøre). */
+export function handlePrompt(m) {
+  const body = String(m.message || m.text || "").slice(0, 6000);
+  return `Tag fat i denne mail for mig. Find ud af, hvad den egentlig handler om, og løs det, hvis du kan med dine værktøjer.
+Kan du ikke selv løse det, så sig præcis hvad jeg skal gøre (trin for trin, med de rigtige links fra mailen) – ingen almindelige råd.
+Skal der svares, så lav et udkast som kladde (send ikke).
+
+Fra: ${m.from_name || ""} <${m.from || ""}>
+Emne: ${m.subject || ""}
+Konto: ${m.account || ""} · uid: ${m.key || ""}
+
+${body}`;
+}
+
+/** Gør http(s)-links i ALLEREDE escapet tekst klikbare (åbner i ny fane). Ren funktion. */
+export function linkify(escaped = "") {
+  return String(escaped).replace(/\bhttps?:\/\/(?:(?!&quot;|&#39;|&#x27;|&lt;|&gt;)[^\s<>"'])+/g, (m) => {
+    const u = m.replace(/[.,;:!?)\]]+$/, ""), tail = m.slice(u.length);
+    return link(u) + tail;
+  });
+  function link(u) {
+    const href = u.replace(/&amp;/g, "&");
+    let host = "";
+    try { host = new URL(href).hostname.replace(/^www\./, ""); } catch { return u; }
+    const label = u.length > 60 ? `${host}/…` : u;
+    return `<a href="${u}" target="_blank" rel="noopener noreferrer" title="${u}">${label}</a>`;
+  }
 }
 
 /** Ren mailtekst fra AI'en: fjern kodeblokke, "Emne:"-linjer og en evt. signatur-pladsholder. */
