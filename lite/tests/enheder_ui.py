@@ -89,7 +89,8 @@ async def run(p, name, viewport):
                     "owner_keys": ["homeconnect_client_id"], "setup": ["Opret konto", "Registrér app (Device Flow)", "Kopiér Client ID"],
                     "redirect": API + "/api/network/clouds/callback"},
                    {"id": "smartthings", "label": "Samsung SmartThings", "auth": "oauth", "covers": "Samsung TV", "how": "Log ind", "url": "https://account.smartthings.com/tokens",
-                    "ready": False, "token_fallback": True, "connected": False, "bridge_id": None, "error": ""}]
+                    "ready": False, "token_fallback": True, "connected": st.get("st", False), "bridge_id": None, "error": "",
+                    "auto": not st.get("st", False), "auto_via": "sky"}]
         elif path == "/api/network/clouds/lg/token":
             if body.get("token") != "lg-nogle-1234567890":
                 code, out = 400, {"detail": "LG ThinQ: nøglen virker ikke længere – forbind igen"}
@@ -146,6 +147,17 @@ async def run(p, name, viewport):
             ok = path.endswith("/approve")
             a.update(status="queued" if ok else "cancelled", approval="approved" if ok else "rejected")
             out = a
+        elif path == "/api/network/clouds/smartthings/auto":
+            out = {"via": "sky", "provider": "smartthings", "kind": "st_pat", "status": "spoergsmaal",
+                   "tekst": "Log ind på SmartThings på skærmen (tryk Åbn skærmen), og tryk Fortsæt, når du er inde",
+                   "live_url": "https://6080-box.e2b.app/vnc.html", "billede": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "trin": []}
+        elif path == "/api/network/clouds/auto/next":
+            st["sky_next"] = st.get("sky_next", 0) + 1
+            if st["sky_next"] == 1:
+                out = {"via": "sky", "status": "pause", "tekst": "Jarvis arbejder videre …", "trin": []}
+            else:
+                st["st"] = True
+                out = {"via": "sky", "status": "faerdig", "tekst": "NØGLE: [gemt krypteret]", "setup": {"ok": True, "message": "Samsung SmartThings er forbundet: 1 apparater fundet"}}
         elif path == "/api/network/clouds/lg/auto":
             st["auto_polls"] = 0
             out = {"action_id": 777, "kind": "lg_token", "device": "Renés Mac", "message": "Jarvis arbejder på Renés Mac. Log ind i browseren, hvis den beder om det – resten klarer den selv."}
@@ -209,6 +221,19 @@ async def run(p, name, viewport):
     assert st["auto_polls"] >= 2
     st["bridges"], st["devices"], st["lg"] = [], [], False
     await page.evaluate(open_page)                                                   # åbn siden igen → henter frisk
+    # uden computer: skycomputeren – log ind på skærmen, Fortsæt, Jarvis arbejder videre af sig selv til den er forbundet
+    await page.wait_for_selector("[data-cauto=smartthings]")
+    assert "ingen computer derhjemme" in (await page.inner_text("[data-cloud=smartthings]"))
+    await page.click("[data-cauto=smartthings]")
+    await page.wait_for_selector("[data-cloud=smartthings] [data-skylive]")
+    assert await page.get_attribute("[data-cloud=smartthings] [data-skylive]", "href") == "https://6080-box.e2b.app/vnc.html"
+    assert await page.locator("[data-cloud=smartthings] img.udm-skyshot").count() == 1
+    await page.click("[data-cloud=smartthings] [data-skynext]")
+    await page.wait_for_function("document.body.textContent.includes('SmartThings er forbundet')")
+    await page.wait_for_function("document.querySelector('[data-cloud=smartthings] .badge')?.textContent.includes('forbundet')")
+    assert st["sky_next"] == 2 and ("POST", "/api/network/clouds/auto/next", {"godkend": None}) in calls
+    st["st"], st["sky_next"] = False, 0
+    await page.evaluate(open_page)
     await page.wait_for_selector("[data-ctoken=lg] input")
     await page.fill("[data-ctoken=lg] input", "forkert-0000000000")
     await page.click("[data-ctoken=lg] button")

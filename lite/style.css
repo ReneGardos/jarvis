@@ -6002,6 +6002,29 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 /* Kortene på forsiden: sløring bag den flydende værktøjslinje er dyr på telefon */
 @media (hover: none) { .dash-dock { backdrop-filter: none; background: rgba(5, 15, 25, .97); } }
 .es-wrap .es-autogo { width: 100%; min-height: 44px; margin: 4px 0 2px; }
+.udm-skyshot{display:block;width:100%;max-width:520px;border-radius:10px;border:1px solid var(--line,#ffffff22);margin:8px 0}
+/* ---------- Infrastruktur (infra-ui.js): seks motorer i samme holografiske stil som System/Live ---------- */
+.infra-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.infra-panel { padding: 0; overflow: hidden; }
+.infra-head { all: unset; box-sizing: border-box; display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px; cursor: pointer; }
+.infra-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.infra-head .fn-ic { color: var(--accent); flex: none; margin-top: 2px; }
+.infra-body { padding: 0 12px 12px; border-top: 1px solid var(--line); }
+.infra-form { display: grid; gap: 8px; margin: 10px 0; }
+.infra-form input, .infra-form select, .infra-form textarea { width: 100%; box-sizing: border-box; min-width: 0; }
+.infra-perms { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0; }
+.infra-perms label.chk, .infra-panel label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.infra-perms label.chk input, .infra-panel label.chk input { width: auto; margin: 0; }
+.infra-cal { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 10px 0; }
+.infra-col { display: grid; gap: 6px; align-content: start; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13px; }
+.infra-post { display: grid; gap: 3px; padding: 6px; border-radius: var(--radius-sm); background: var(--accent-soft); overflow-wrap: anywhere; }
+.infra-code { display: block; margin: 6px 0; padding: 8px; border-radius: var(--radius-sm); background: var(--panel); overflow-wrap: anywhere; user-select: all; }
+.infra-report { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; padding: 10px; border-radius: var(--radius-sm); background: var(--panel); font-size: 13px; }
+.infra-body details { margin: 8px 0; }
+#infraRoot > .lv-card > .lv-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.infra-qr { display: grid; gap: 6px; justify-items: start; }
+.infra-qr-img svg { display: block; width: min(240px, 70vw); height: auto; border-radius: 6px; }
+.infra-qrs { display: flex; flex-wrap: wrap; gap: 12px; }
 /* Mail: opsummering og links */
 .mx-sum dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
 .mx-sum dt { color: var(--accent-ink); font-size: 12.5px; font-weight: 600; padding-top: 2px; }

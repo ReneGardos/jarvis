@@ -76,7 +76,8 @@ DEFAULT_MODELS = [
 
 def cost_policy(budget_dkk: float | None = None) -> costpolicy.CostPolicy:
     """Pris-politikken fra miljøet (0 kr. og ingen betalte udbydere som standard)."""
-    return costpolicy.CostPolicy(allow_paid=_settings.ai_allow_paid_providers,
+    # ZERO_COST_MODE vinder altid: betalte udbydere er slået fra, uanset AI_ALLOW_PAID_PROVIDERS (nøgler slettes ikke).
+    return costpolicy.CostPolicy(allow_paid=_settings.ai_allow_paid_providers and not _settings.zero_cost_mode,
                                  budget_dkk=_settings.cloud_budget_dkk_month if budget_dkk is None else budget_dkk,
                                  extra_free_hosts=costpolicy.parse_hosts(_settings.ai_free_hosts))
 
