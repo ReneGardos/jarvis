@@ -54,7 +54,7 @@ export function agentCards(agents = [], snap = null, limit = 6) {
   const rows = agents.map((a) => {
     const j = busy.get(a.key);
     const status = !a.enabled ? "disabled" : j ? (j.status === "waiting_approval" ? "waiting" : j.status === "queued" ? "planning" : "working") : "standby";
-    return { key: a.key, name: a.name || a.key, icon: a.icon || "", status, task: j?.goal || "", calls: a.calls || 0, model: j?.model || "" };
+    return { key: a.key, name: a.name || a.key, icon: a.icon || "", status, task: taskLabel(j?.goal), calls: a.calls || 0, model: j?.model || "" };
   });
   const order = { working: 0, waiting: 1, planning: 2, standby: 3, disabled: 4 };
   rows.sort((a, b) => order[a.status] - order[b.status] || b.calls - a.calls);
@@ -151,3 +151,18 @@ export function movePanel(layout, id, dir) {
   return panelLayout({ order: [...s2, ...layout.hidden], hidden: layout.hidden });
 }
 export const togglePanel = (layout, id, show) => panelLayout({ order: show ? [...layout.shown, ...layout.order.filter((k) => !layout.shown.includes(k))] : layout.order, hidden: show ? layout.hidden.filter((k) => k !== id) : [...new Set([...layout.hidden, id])] });
+
+/** Kort, læsbar opgavetekst: "Tjek-ind som Sekretær. Dit mål: Hold …" → "Tjek-ind: Hold …" (første sætning). Ren funktion. */
+export function taskLabel(goal) {
+  let t = String(goal || "").replace(/\s+/g, " ").trim();
+  const m = /^Tjek-ind som [^.]{1,40}\.\s*(?:Dit mål:\s*)?(.*)$/i.exec(t);
+  if (m) t = "Tjek-ind: " + (m[1].split(/(?<=[.!?])\s/)[0] || "").trim();
+  return t.length > 110 ? t.slice(0, 107).trimEnd() + "…" : t;
+}
+/** Agentens ikon: serveren sender et ikonnavn ("calendar"); egne agenter kan have en emoji. Ren funktion → {name} eller {text}. */
+export function agentIcon(v) {
+  const s = String(v || "").trim();
+  if (!s) return { name: "bot" };
+  if (/^[a-z][a-z0-9_-]*$/.test(s)) return { name: { sparkles: "spark", brain: "brain" }[s] || s };
+  return { text: [...s].slice(0, 2).join("") };
+}

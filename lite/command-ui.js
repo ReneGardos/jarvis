@@ -12,7 +12,8 @@ import { overall, rows as sysRows } from "./system.js";
 import { icon } from "./dash-pro.js";
 import { mountOrb } from "./orb.js";
 import * as Pulse from "./pulse.js";
-import { AGENT_STATUS, agentCards, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, movePanel, panelLayout, PANELS, QUICK, timeline, togglePanel } from "./command.js";
+import { ic } from "./icons.js";
+import { AGENT_STATUS, agentCards, agentIcon, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, movePanel, panelLayout, PANELS, QUICK, timeline, togglePanel } from "./command.js";
 
 const MEM_NAME = { fact: "Fakta", preference: "Præferencer", person: "Personer", project: "Projekter", episode: "Hændelser", skill: "Arbejdsgange", procedure: "Arbejdsgange", note: "Noter", firma: "Firma", projekt: "Projekter", praeference: "Præferencer" };
 let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false, first = true, kcEdit = false;
@@ -114,7 +115,7 @@ function html() {
 
     <section class="kc-panel kc-agents" aria-label="Aktive agenter"><h3>Agenter <button type="button" class="kc-more" data-go="agents">Alle →</button></h3>
       ${agents.length ? `<div class="kc-agent-grid">${agents.map((a) => `<button type="button" class="kc-agent ${a.status}" ${a.status === "working" || a.status === "waiting" ? `data-go="live"` : a.status === "disabled" ? `data-go="agents"` : `data-agent="${esc(a.name)}"`} title="${a.status === "standby" || a.status === "planning" ? "Giv " + esc(a.name) + " en opgave" : esc(AGENT_STATUS[a.status])}">
-        <span class="kc-agent-ic">${a.icon ? esc(a.icon) : icon("bot")}</span><span class="kc-agent-txt"><b>${esc(a.name)}</b><span><i class="kc-dot ${a.status === "working" ? "busy" : a.status === "waiting" ? "warn" : a.status === "disabled" ? "idle" : "ok"}"></i>${esc(AGENT_STATUS[a.status])}</span>
+        <span class="kc-agent-ic">${agentIc(a.icon)}</span><span class="kc-agent-txt"><b>${esc(a.name)}</b><span><i class="kc-dot ${a.status === "working" ? "busy" : a.status === "waiting" ? "warn" : a.status === "disabled" ? "idle" : "ok"}"></i>${esc(AGENT_STATUS[a.status])}</span>
         ${a.task ? `<small>${esc(a.task)}</small>` : ""}</span>${a.status === "working" ? `<span class="kc-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : ""}</button>`).join("")}</div>`
         : `<p class="kc-empty">${S.logged ? "Henter agenter…" : "Agenterne bor på serveren – log ind for at se dem."}</p>`}</section>
 
@@ -145,6 +146,7 @@ function html() {
 </div>`;
 }
 
+function agentIc(v) { const i = agentIcon(v); return i.text ? esc(i.text) : ic(i.name, 18); }
 function ringHTML(m) {
   const r = 34, c = 2 * Math.PI * r, p = m.pct == null ? 0 : m.pct;
   return `<figure class="kc-ring ${m.tone}" title="${esc(m.sub)}"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="bg"/>
