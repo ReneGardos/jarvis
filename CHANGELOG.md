@@ -1,5 +1,13 @@
 # Changelog
 
+## Mail ser ud som en rigtig mail-app (app v267) – 13. december 2026
+
+- Læsevisningen er lavet om: én slank bjælke med ikoner (tilbage, svar, svar alle, videresend og ⋯ for Opgaver, Åbn i Gmail, Kopiér), mindre emne, og Jarvis som tre små knapper (Opsummér, Hurtigsvar, Løs det) i stedet for syv store knapper i fire rækker.
+- Afsender og tid står pænt på én linje (ingen overlap), "til mig" i stedet for din egen adresse, og automatiske afsendere vises med navn (notifications@github.com → GitHub).
+- Svar-bjælken ligger nu over bundmenuen på telefonen: stor "Svar"-knap + ikoner for svar alle og videresend.
+- Ingen emoji-ikoner længere (pilene blev vist som emoji på iPhone) – rigtige ikoner i mailen og mail-skriveren.
+- **Rettet:** en side, der fejlede efter man var gået videre, kunne lægge sin fejlboks på den nye side.
+
 ## Mail: skarpere opsummering, klikbare links og "Løs det" (app v266) – 12. december 2026
 
 - **Opsummér** giver nu et fast, kort format – *Kort*, *Du skal*, *Frist*, *Vigtigt* – med mailens egne navne, tal, datoer og fejltekster, og uden almindelige råd som "tjek loggene" eller "kontakt support".

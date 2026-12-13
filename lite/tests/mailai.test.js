@@ -119,3 +119,13 @@ test("links i mails bliver klikbare – sikkert", () => {
   assert.equal(A.linkify("ingen links her"), "ingen links her");
   assert.doesNotMatch(A.linkify(esc("javascript:alert(1)")), /<a/);
 });
+
+test("afsendernavn: navn, ellers firmaet bag maskine-adresser", () => {
+  assert.equal(A.displayName("Lone Jensen", "lone@byg.dk"), "Lone Jensen");
+  assert.equal(A.displayName("", "notifications@github.com"), "GitHub");
+  assert.equal(A.displayName("", "no-reply@vercel.com"), "Vercel");
+  assert.equal(A.displayName("", "noreply@em.mitid.dk"), "MitID");
+  assert.equal(A.displayName("", "info@blaabaer.dk"), "Blaabaer");
+  assert.equal(A.displayName("", "lone@byg.dk"), "lone@byg.dk");
+  assert.equal(A.displayName("lone@byg.dk", "lone@byg.dk"), "lone@byg.dk");
+});

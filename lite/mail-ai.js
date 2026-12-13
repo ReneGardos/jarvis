@@ -239,3 +239,19 @@ export function attachProblem(files = [], add = []) {
   if (size > 8_000_000) return "Bilagene må højst fylde 8 MB i alt";
   return "";
 }
+
+const BRANDS = { github: "GitHub", vercel: "Vercel", google: "Google", microsoft: "Microsoft", apple: "Apple", linkedin: "LinkedIn", facebookmail: "Facebook",
+  mitid: "MitID", "e-boks": "e-Boks", borger: "Borger.dk", skat: "Skattestyrelsen", mobilepay: "MobilePay", danskebank: "Danske Bank" };
+/** Navn at vise for en afsender: navnet – ellers firmaet bag en maskine-adresse (notifications@github.com → GitHub) – ellers adressen. */
+export function displayName(name = "", email = "") {
+  const n = String(name || "").replace(/^["']|["']$/g, "").trim();
+  if (n && n.toLowerCase() !== String(email).toLowerCase()) return n;
+  const e = String(email || "");
+  const [local, dom = ""] = e.split("@");
+  if (NOREPLY.test(e) || /^(notifications?|noreply|no-reply|info|support|hello|team|mail)$/i.test(local)) {
+    const parts = dom.toLowerCase().split(".").filter((x) => !["mail", "email", "em", "e", "notify", "notifications", "news", "www"].includes(x));
+    const base = parts.length >= 2 ? parts[parts.length - 2] : parts[0] || "";
+    if (base) return BRANDS[base] || base.charAt(0).toUpperCase() + base.slice(1);
+  }
+  return e || "Ukendt";
+}

@@ -147,7 +147,8 @@ export function go(t) {
   if (t !== "code" && t !== "web") document.body.classList.remove("web-full");
   try {
     const r = RENDER[t]();
-    if (r && typeof r.catch === "function") r.catch((e) => pageError(t, e));
+    // En side, der fejler EFTER man er gået videre (asynkront), må ikke lægge sin fejlboks på den nye side
+    if (r && typeof r.catch === "function") r.catch((e) => (tab === t ? pageError(t, e) : console.warn("side " + t + " (forladt):", e)));
   } catch (e) { pageError(t, e); }
   document.dispatchEvent(new CustomEvent("jarvis-nav", { detail: t }));
   if (t !== "chat") window.scrollTo(0, 0);   // chatten ruller selv ned til det seneste svar
