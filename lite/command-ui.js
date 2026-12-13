@@ -2,7 +2,7 @@
 // hukommelsen og systemet. Alt hentes fra de rigtige kilder (serveren, AI-motoren, enheden, appens data);
 // hvert felt fører videre til den side, hvor man styrer det. Ingen opdigtede tal.
 import { activeUser, CHAT_API, esc, save, state, toast, userLabel } from "./core.js";
-import { attentionPills, computeDashboard, headline } from "./dashboard.js";
+import { attentionPills, computeDashboard, headline, refreshDashboard } from "./dashboard.js";
 import { api, approvals, health, isConnected } from "./account.js";
 import { dashOwner } from "./who.js";
 import { loadGateway, providerRows } from "./ai-center.js";
@@ -170,22 +170,29 @@ const P_CLASS = { "kc-orb-wrap": "orb", "kc-core-list": "core", "kc-feed": "feed
 const myLayout = () => panelLayout(state.settings.kcLayout?.[dashOwner()]);
 const saveLayout = (l) => { state.settings.kcLayout = { ...(state.settings.kcLayout || {}), [dashOwner()]: { order: l.order, hidden: l.hidden } }; save("settings"); };
 
-/** Giver panelerne navn og – på forsiden – brugerens egen rækkefølge, skjulte paneler og redigeringsknapper. */
+/** Giver panelerne navn og – på forsiden – brugerens egen rækkefølge: panelerne over dine kort står i det øverste gitter,
+ *  dem under dine kort i et gitter til sidst (flyttes ned under kortene ved tegning). Plus redigeringsknapper. */
 function arrange(root) {
   const grid = root.querySelector(".kc-grid"); if (!grid) return;
   for (const sec of grid.children) for (const c of sec.classList) if (P_CLASS[c]) sec.dataset.p = P_CLASS[c];
   if (!isHome) return;
   const l = myLayout(), by = Object.fromEntries([...grid.children].map((c) => [c.dataset.p, c]));
   grid.classList.add("kc-flow");
-  grid.replaceChildren(...l.shown.map((k) => by[k]).filter(Boolean));
+  grid.replaceChildren(...l.top.map((k) => by[k]).filter(Boolean));
+  const bg = document.createElement("div"); bg.className = "kc-grid kc-flow kc-below-grid";
+  bg.replaceChildren(...l.below.map((k) => by[k]).filter(Boolean));
+  root.appendChild(bg);
   if (!kcEdit) return;
   root.classList.add("kc-editing");
-  l.shown.forEach((k, i) => by[k]?.insertAdjacentHTML("afterbegin", `<div class="kc-edit-bar"><span>${esc(PANELS[k])}</span><button type="button" data-kmv="-1" data-k="${k}" ${i === 0 ? "disabled" : ""} aria-label="Flyt ${esc(PANELS[k])} op">↑</button><button type="button" data-kmv="1" data-k="${k}" ${i === l.shown.length - 1 ? "disabled" : ""} aria-label="Flyt ${esc(PANELS[k])} ned">↓</button><button type="button" class="minus" data-khide="${k}" aria-label="Skjul ${esc(PANELS[k])}">−</button></div>`));
-  grid.insertAdjacentHTML("afterend", `<div class="kc-hidden-row">${l.hidden.map((k) => `<button type="button" data-kshow="${k}">+ ${esc(PANELS[k])}</button>`).join("")}<button type="button" class="done" id="kcEditDone">✓ Færdig</button></div>`);
+  l.seq.forEach((k, i) => k !== "cards" && by[k]?.insertAdjacentHTML("afterbegin", `<div class="kc-edit-bar"><span>${esc(PANELS[k])}</span><button type="button" data-kmv="-1" data-k="${k}" ${i === 0 ? "disabled" : ""} aria-label="Flyt ${esc(PANELS[k])} op">↑</button><button type="button" data-kmv="1" data-k="${k}" ${i === l.seq.length - 1 ? "disabled" : ""} aria-label="Flyt ${esc(PANELS[k])} ned">↓</button><button type="button" class="minus" data-khide="${k}" aria-label="Skjul ${esc(PANELS[k])}">−</button></div>`));
+  grid.insertAdjacentHTML("beforeend", `<div class="kc-cards-mark">▼ Her kommer dine kort – flyt paneler forbi med ↑ ↓</div>`);
+  if (l.below.length) bg.insertAdjacentHTML("afterbegin", `<div class="kc-cards-mark">▲ Dine kort står ovenfor</div>`);
+  root.insertAdjacentHTML("beforeend", `<div class="kc-hidden-row">${l.hidden.map((k) => `<button type="button" data-kshow="${k}">+ ${esc(PANELS[k])}</button>`).join("")}<button type="button" class="done" id="kcEditDone">✓ Færdig</button></div>`);
 }
 const noClock = (h) => h.replace(/id="kcTime">[^<]*</, "");
-const partsOf = (root) => [root.querySelector(":scope > .kc-head"), ...root.querySelectorAll(":scope > .kc-grid > [data-p]")].filter(Boolean);
-const structure = (root) => root.className.replace(" kc-first", "") + "|" + [...root.children].map((c) => c.className.split(" ")[0]).join(",") + "|" + [...root.querySelectorAll(":scope > .kc-grid > [data-p]")].map((c) => c.dataset.p).join(",") + "|" + (root.querySelector(".kc-hidden-row")?.innerHTML || "") + (root.querySelector(".kc-grid") ? "" : root.innerHTML);
+const partsOf = (root, extra = null) => [root.querySelector(":scope > .kc-head"), ...root.querySelectorAll(":scope > .kc-grid > [data-p]"), ...(extra ? extra.querySelectorAll(":scope > .kc-grid > [data-p]") : [])].filter(Boolean);
+const structure = (root) => root.className.replace(" kc-first", "") + "|" + [...root.children].map((c) => c.className.split(" ")[0]).join(",") + "|" + [...root.querySelectorAll(":scope > .kc-grid")].map((g) => [...g.querySelectorAll(":scope > [data-p]")].map((c) => c.dataset.p).join(",")).join("/") + "|" + (root.querySelector(".kc-hidden-row")?.innerHTML || "") + (root.querySelector(".kc-grid") ? "" : root.innerHTML);
+const belowHost = () => (isHome ? document.querySelector("#kcBelow") : null);
 
 function mountCore(slot) {
   try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: (host.clientWidth || 360) < 700 ? 520 : 1100 }); orbMounted = slot; } catch { orbMounted = null; }
@@ -201,16 +208,25 @@ function paint() {
   const keep = host.querySelector("#kcOrb"), inp0 = host.querySelector("#kcAskIn"), typed = inp0?.value || "", focus = document.activeElement === inp0 && !!inp0;
   const reuseOrb = (scope) => { const slot = scope.querySelector("#kcOrb"); if (!slot) return; if (keep && orbMounted === keep) slot.replaceWith(keep); else mountCore(slot); };
   const restoreAsk = () => { const i = host.querySelector("#kcAskIn"); if (i && typed) i.value = typed; if (i && focus) i.focus(); };
+  const bh = belowHost();
   if (!cur || cur._sig !== sig) {
     for (const el of partsOf(next)) el._sig = noClock(el.outerHTML);
     next._sig = sig;
+    wire(next);
+    // Panelerne under dine kort flyttes ned under kortene (egen ramme med samme udseende)
+    const moveDown = [...next.querySelectorAll(":scope > .kc-below-grid, :scope > .kc-hidden-row")].filter((e) => e.matches(".kc-hidden-row") || e.children.length);
+    if (bh) {
+      if (moveDown.length) { const w = document.createElement("div"); w.className = `kc kc-home kc-below-wrap${kcEdit ? " kc-editing" : ""}${first ? " kc-first" : ""}`; w.append(...moveDown); bh.replaceChildren(w); }
+      else bh.replaceChildren();
+    }
+    next.querySelectorAll(":scope > .kc-below-grid").forEach((e) => e.remove());
     host.replaceChildren(next); first = false;
     if (next.querySelector("#kcOrb")) reuseOrb(next); else orbMounted = null;
-    restoreAsk(); wire(next);
+    restoreAsk();
     return;
   }
   cur.setAttribute("data-core", next.getAttribute("data-core") || "");
-  const old = partsOf(cur), fresh = partsOf(next);
+  const old = partsOf(cur, bh?.firstElementChild || null), fresh = partsOf(next);
   fresh.forEach((el, i) => {
     const s = noClock(el.outerHTML), o = old[i];
     if (!o || o._sig === s) return;
@@ -251,7 +267,11 @@ async function decide(id, ok, btn) {
   paint(); load(false);
 }
 function setEdit(on) { kcEdit = on; paint(); }
-function changeLayout(fn) { saveLayout(fn(myLayout())); paint(); }
+function changeLayout(fn) {
+  const before = myLayout().shown.includes("agents");
+  saveLayout(fn(myLayout())); paint();
+  if (before !== myLayout().shown.includes("agents")) refreshDashboard();
+}
 
 function wire(scope = host) {
   const all = (sel) => [...(scope.matches?.(sel) ? [scope] : []), ...scope.querySelectorAll(sel)];
@@ -269,8 +289,8 @@ function wire(scope = host) {
   all("#kcAsk").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); }));
   all("#kcRefresh").forEach((b) => b.addEventListener("click", () => load(true)));
   all("#kcHolo").forEach((b) => b.addEventListener("click", () => document.querySelector("#dashHome #holoGo")?.click()));
-  all("#kcHide").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); kcEdit = false; orbMounted = null; paint(); }));
-  all("#kcShow").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); }));
+  all("#kcHide").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); kcEdit = false; orbMounted = null; paint(); refreshDashboard(); }));
+  all("#kcShow").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); refreshDashboard(); }));
   all("#kcEdit").forEach((b) => b.addEventListener("click", () => setEdit(!kcEdit)));
   all("#kcEditDone").forEach((b) => b.addEventListener("click", () => setEdit(false)));
   all("[data-kmv]").forEach((b) => b.addEventListener("click", () => changeLayout((l) => movePanel(l, b.dataset.k, +b.dataset.kmv))));
@@ -285,7 +305,7 @@ function wire(scope = host) {
   });
 }
 let held = 0;
-if (typeof document !== "undefined") document.addEventListener("click", (e) => { if (Date.now() - held < 600 && e.target.closest?.("#kcHome")) { e.preventDefault(); e.stopPropagation(); } }, true);
+if (typeof document !== "undefined") document.addEventListener("click", (e) => { if (Date.now() - held < 600 && e.target.closest?.("#kcHome, #kcBelow")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub = null; }
 

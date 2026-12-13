@@ -1,5 +1,12 @@
 # Changelog
 
+## Bedre rækkefølge på forsiden (især telefonen)
+
+- **Dine kort kommer meget tidligere:** Før stod alle syv paneler i kontrolcenteret først, og dine egne kort (genveje, nøgletal, I dag, Indbakke) begyndte på 4.-5. skærm. Nu er rækkefølgen kernen, live-strømmen, agenterne, **dine kort**, og nederst AI-kerne, systemmonitor, hukommelse og AI-modeller.
+- **Du bestemmer selv:** Under ✎ står "Her kommer dine kort" som et skille. Paneler kan flyttes forbi det med ↑ ↓, både op over kortene og ned under dem. Gamle gemte opstillinger får skillet sat ind efter kernen, live-strømmen og agenterne.
+- **Intet står to gange:** Agenter-kortet blandt dine kort skjules, når kontrolcenteret viser agenterne, og kommer tilbage, hvis du skjuler panelet eller folder kontrolcenteret sammen.
+- På telefonen viser agent-panelet højst 4 agenter, de arbejdende først. Resten ligger under "Alle →".
+
 ## Agent-panelet: rigtige ikoner og kortere opgavetekst
 
 - **Rettet:** Agenternes ikoner blev vist som tekst ("calendar", "briefcase", "megaphone") oven i agentens navn. Serveren sender ikonets navn, og det tegnes nu som et rigtigt ikon.
