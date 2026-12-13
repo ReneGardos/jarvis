@@ -81,6 +81,8 @@ class Settings(BaseModel):
     ai_allow_paid_providers: bool = Field(default_factory=lambda: _env("AI_ALLOW_PAID_PROVIDERS", "false").strip().lower()
                                           in ("1", "true", "yes", "ja", "on"))
     ai_free_hosts: str = Field(default_factory=lambda: _env("AI_FREE_HOSTS"))   # ekstra gratis-adresser, kommasepareret
+    # 0 kr.-tilstand (app/infra/zerocost.py): blokerer betalte AI-udbydere, E2B og betalte forbindelser. Standard: TIL.
+    zero_cost_mode: bool = Field(default_factory=lambda: _env("ZERO_COST_MODE", "true").lower() not in ("0", "false", "no", "nej", "off"))
 
     brave_api_key: str = Field(default_factory=lambda: _env("BRAVE_API_KEY"))
 

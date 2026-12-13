@@ -52,3 +52,32 @@ test("hukommelse i tal og hurtige kommandoer der alle gør noget", () => {
   assert.equal(memorySummary(null), null);
   assert.ok(QUICK.every((q) => q.go || q.ask));
 });
+
+import { movePanel, panelLayout, togglePanel } from "../command.js";
+test("paneler på forsiden: standard, flyt, skjul og vis – og nye paneler kommer med", () => {
+  const l = panelLayout(null);
+  assert.deepEqual(l.shown, ["orb", "core", "feed", "agents", "mon", "mem", "llm"]);
+  assert.deepEqual(l.hidden, ["time", "quick"]);
+  assert.deepEqual(movePanel(l, "feed", -1).shown.slice(0, 3), ["orb", "feed", "core"]);
+  assert.equal(movePanel(l, "orb", -1), l);
+  const h = togglePanel(l, "mon", false);
+  assert.ok(!h.shown.includes("mon") && h.hidden.includes("mon"));
+  assert.equal(togglePanel(h, "time", true).shown.at(-1) === "time" || togglePanel(h, "time", true).shown.includes("time"), true);
+  assert.deepEqual(panelLayout({ order: ["llm", "ukendt"], hidden: [] }).shown[0], "llm");
+  assert.equal(panelLayout({ order: ["llm"], hidden: [] }).shown.length, 9);
+});
+test("ja/nej i live-strømmen: godkendelser kommer først og erstatter den generelle 'venter på dit ja'", () => {
+  const f = feedItems({ approvals: [{ id: 7, agent: "sales", tool: "mail_send", summary: "Send tilbud til Hansen", reason: "Kunden bad om det" }], snap: { active: [{ status: "waiting_approval", goal: "x" }] } });
+  assert.equal(f.length, 1); assert.equal(f[0].approve, 7); assert.equal(f[0].title, "Send tilbud til Hansen");
+});
+
+import { agentIcon, taskLabel } from "../command.js";
+test("agentkort: ikonnavne fra serveren bliver til ikoner (ikke tekst), og tjek-ind-opgaver forkortes", () => {
+  assert.deepEqual(agentIcon("calendar"), { name: "calendar" });
+  assert.deepEqual(agentIcon("sparkles"), { name: "spark" });
+  assert.deepEqual(agentIcon(""), { name: "bot" });
+  assert.deepEqual(agentIcon("🔎"), { text: "🔎" });
+  assert.equal(taskLabel("Tjek-ind som Sekretær. Dit mål: Hold Renés indbakke under kontrol. Og mere til."), "Tjek-ind: Hold Renés indbakke under kontrol.");
+  assert.equal(taskLabel("Find priser"), "Find priser");
+  assert.ok(taskLabel("x".repeat(300)).length <= 110);
+});

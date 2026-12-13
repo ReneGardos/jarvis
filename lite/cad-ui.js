@@ -1,7 +1,7 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
 import { roofPlan } from "./roof3d.js";
-import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear } from "./sun.js";
+import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
@@ -144,7 +144,7 @@ export function renderDrawing(host) {
           <span class="v3d-gap"></span><details class="v3d-lay"><summary>Lag ▾</summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="xray" class="tg" type="button" aria-pressed="false" title="Gennemsigtige vægge">Røntgen</button><button data-v="explode" class="tg" type="button" aria-pressed="false" title="Løft taget">Løft tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="garden" class="tg" type="button" aria-pressed="true" title="Græs, hæk, terrasse og sti">Have</button><button data-v="phase" class="tg" type="button" aria-pressed="true" title="Nye bygningsdele i rødt">Ny (rød)</button></div></details><details class="v3d-lay v3d-sun"><summary>☀ Sol ▾</summary><div class="v3d-laymenu v3d-sunmenu">
             <label>Dato <input id="v3dDay" type="range" min="1" max="365" aria-label="Dato"></label><label>Tid <input id="v3dHour" type="range" min="0" max="24" step="0.25" aria-label="Klokkeslæt"></label>
             <div class="v3d-sunbtns"><button id="v3dPlay" type="button">▶ Afspil dagen</button><button data-sun="nu" type="button">Nu</button><button data-sun="sommer" type="button">21. juni</button><button data-sun="vinter" type="button">21. dec.</button></div>
-            <small id="v3dSunTxt" class="muted"></small></div></details><button data-v="sec" class="tg" type="button" aria-pressed="false">Snit A</button><button data-v="walk" class="tg" type="button" aria-pressed="false">Gå ind</button><button data-v="measure" class="tg" type="button" aria-pressed="false" title="Mål mellem to punkter">📏 Mål</button><button data-v="full" type="button">Fuld</button>
+            <button id="v3dHeat" type="button" class="tg" aria-pressed="false">🌤 Soltimer på grunden</button><small id="v3dSunTxt" class="muted"></small><div id="v3dHeatTxt" class="v3d-heattxt" hidden></div></div></details><button data-v="sec" class="tg" type="button" aria-pressed="false">Snit A</button><button data-v="walk" class="tg" type="button" aria-pressed="false">Gå ind</button><button data-v="measure" class="tg" type="button" aria-pressed="false" title="Mål mellem to punkter">📏 Mål</button><button data-v="full" type="button">Fuld</button>
           <label class="v3d-cut">Højde <input id="v3dCut" type="range" min="0" max="100" value="100" aria-label="Snithøjde"></label>
         </div></div>
       <p class="muted cad-note">Drej med én finger · zoom med to fingre eller hjulet · panorér med to fingre eller højreklik. "Højde" skærer huset vandret, "Snit A" skærer det lodret, og "Gå ind" lader dig gå rundt indenfor.</p></section>
@@ -1206,7 +1206,7 @@ async function draw3d(m) {
     scene.add(ao); roofParts.push(...ao.children.filter((o) => o.position.y > (m.wallHeight || 2600)));
   } catch (e) { console.warn("tilvalg:", e); }
   // Have: græsplæne på grunden, hæk langs skellet (ikke mod vejen), terrasse ved havedøren og sti til hoveddøren
-  const gardenObjs = [];
+  const gardenObjs = []; let terracePt = null;
   try {
     const gadd = (o) => { o.receiveShadow = true; scene.add(o); gardenObjs.push(o); return o; };
     const gp = m.site?.grundPts;
@@ -1230,9 +1230,20 @@ async function draw3d(m) {
       const me = gadd(new THREE.Mesh(new THREE.BoxGeometry(wid, hgt, dep), new THREE.MeshStandardMaterial({ color, roughness: 0.95 })));
       me.position.set(c[0] + g.nx * k, -150 + hgt / 2, -(c[1] + g.ny * k)); me.rotation.y = Math.atan2(g.uy, g.ux); return me; };
     const garden = doors.filter((d) => d.o.width >= 1400).sort((a, b2) => b2.o.width - a.o.width)[0], front = doors.find((d) => d.o.width < 1400);
+    if (garden) { const { w, g, o, sg } = garden, k = sg * ((w.thickness || 300) / 2 + 1700); terracePt = [w.x1 + g.ux * o.pos + g.nx * k, w.y1 + g.uy * o.pos + g.ny * k]; }
     if (garden && !hasDeck) { slab(garden, garden.o.width + 2600, 3400, 0xb9b4aa); slab(garden, garden.o.width + 2600, 3400, 0x9d978c, 4).position.y = -85; }
     if (front) { slab(front, 1300, 6000, 0xd6cdb8, 40); slab(front, 1700, 1000, 0x8a8f94, 120); }
   } catch (e) { console.warn("have:", e); }
+  // Nordpil på jorden ved husets hjørne – så solstudie og soltimer kan læses
+  try {
+    const [nx2, ny2] = northOf(m), ang = Math.atan2(ny2, nx2), Ls = Math.max(1800, R * 0.12), ax = b.maxX + Ls * 1.4, ay = b.maxY + Ls * 0.6;
+    const sh = new THREE.Shape([new THREE.Vector2(Ls, 0), new THREE.Vector2(-Ls * 0.5, Ls * 0.42), new THREE.Vector2(-Ls * 0.22, 0), new THREE.Vector2(-Ls * 0.5, -Ls * 0.42)]);
+    const ag = new THREE.ShapeGeometry(sh); ag.rotateZ(ang); ag.rotateX(-Math.PI / 2);
+    const arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xc0392b, side: THREE.DoubleSide })); arrow.position.set(ax, -120, -ay); scene.add(arrow);
+    const c2 = document.createElement("canvas"); c2.width = c2.height = 128; const g2 = c2.getContext("2d"); g2.fillStyle = "#c0392b"; g2.font = "bold 96px system-ui,sans-serif"; g2.textAlign = "center"; g2.textBaseline = "middle"; g2.fillText("N", 64, 70);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c2), depthTest: false })); sp.scale.set(Ls * 0.9, Ls * 0.9, 1);
+    sp.position.set(ax + nx2 * Ls * 1.6, 300, -(ay + ny2 * Ls * 1.6)); scene.add(sp);
+  } catch (e) { console.warn("nordpil:", e); }
   // Grundens skel som linje på terrænet
   if (m.site?.grundPts?.length > 2) {
     const g = new THREE.BufferGeometry().setFromPoints([...m.site.grundPts, m.site.grundPts[0]].map(([x, y]) => new THREE.Vector3(x, -140, -y)));
@@ -1268,13 +1279,56 @@ async function draw3d(m) {
     const el2 = document.getElementById("v3dSunTxt"); if (el2) el2.textContent = tx2;
     const dI = document.getElementById("v3dDay"), hI = document.getElementById("v3dHour"); if (dI) dI.value = sunSt.n; if (hI) hI.value = sunSt.hour;
   };
-  const sunSet = (patch) => { Object.assign(sunSt, patch); applySun(); render(); clearTimeout(sunSt._t); sunSt._t = setTimeout(() => { delete sunSt._t; save("settings"); }, 600); };
+  let onDay = null;
+  const sunSet = (patch) => { Object.assign(sunSt, patch); applySun(); render(); if ("n" in patch) onDay?.(); clearTimeout(sunSt._t); sunSt._t = setTimeout(() => { delete sunSt._t; save("settings"); }, 600); };
   { const dI = document.getElementById("v3dDay"), hI = document.getElementById("v3dHour"), pl = document.getElementById("v3dPlay");
     if (dI) dI.oninput = () => sunSet({ n: +dI.value }); if (hI) hI.oninput = () => sunSet({ hour: +hI.value });
     document.querySelectorAll("[data-sun]").forEach((bt) => (bt.onclick = () => { const k = bt.dataset.sun, d2 = new Date(); sunSet(k === "nu" ? { n: dayOfYear(d2.getMonth(), d2.getDate()), hour: d2.getHours() + d2.getMinutes() / 60 } : k === "sommer" ? { n: dayOfYear(5, 21) } : { n: dayOfYear(11, 21) }); }));
     if (pl) pl.onclick = () => { if (sunSt.playing) { sunSt.playing = false; pl.textContent = "▶ Afspil dagen"; return; } sunSt.playing = true; pl.textContent = "⏸ Stop"; let h = 4;
       const step = () => { if (!sunSt.playing || !view3d) return; h += 0.06; if (h > 23) { sunSt.playing = false; pl.textContent = "▶ Afspil dagen"; return; } sunSet({ hour: Math.round(h * 4) / 4 }); requestAnimationFrame(step); }; step(); }; }
   sunSt.playing = false; delete sunSt._t; applySun();
+  // Soltimer på grunden: højdekort af alt, der kaster skygge (hus, tag, udhuse, hæk), og direkte sol hvert halve time på dagen
+  let heat = null;
+  const heatColor = (h) => { const st = [[0, [30, 58, 138]], [3, [14, 165, 233]], [6, [34, 197, 94]], [9, [250, 204, 21]], [12, [249, 115, 22]], [16, [220, 38, 38]]]; let k = 0; while (k < st.length - 2 && h > st[k + 1][0]) k++; const [h0, c0] = st[k], [h1, c1] = st[k + 1], t = Math.max(0, Math.min(1, (h - h0) / (h1 - h0))); return c0.map((v, i) => Math.round(v + (c1[i] - v) * t)); };
+  const clearHeat = () => { if (heat?.mesh) { scene.remove(heat.mesh); heat.mesh.geometry.dispose(); heat.mesh.material.map.dispose(); heat.mesh.material.dispose(); } heat = null; const ht = document.getElementById("v3dHeatTxt"); if (ht) ht.hidden = true; };
+  const runHeat = async () => {
+    const btn = document.getElementById("v3dHeat"), ht = document.getElementById("v3dHeatTxt"); if (btn) btn.textContent = "⏳ Regner …";
+    await new Promise((r) => setTimeout(r, 30));
+    const tris = [], v = new THREE.Vector3();
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.castShadow || !o.visible || !o.geometry?.attributes?.position) return;
+      const pa = o.geometry.attributes.position, ix = o.geometry.index, P = (i) => { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); return [v.x, -v.z, v.y]; };
+      const n = ix ? ix.count : pa.count; for (let i = 0; i + 2 < n; i += 3) tris.push(ix ? [P(ix.getX(i)), P(ix.getX(i + 1)), P(ix.getX(i + 2))] : [P(i), P(i + 1), P(i + 2)]);
+    });
+    const gp = m.site?.grundPts?.length > 2 ? m.site.grundPts : null, pad = 10000;
+    const box = gp ? { x0: Math.min(...gp.map((p) => p[0])), y0: Math.min(...gp.map((p) => p[1])), x1: Math.max(...gp.map((p) => p[0])), y1: Math.max(...gp.map((p) => p[1])) } : { x0: b.minX - pad, y0: b.minY - pad, x1: b.maxX + pad, y1: b.maxY + pad };
+    const big = { x0: box.x0 - 25000, y0: box.y0 - 25000, x1: box.x1 + 25000, y1: box.y1 + 25000 }, hf = rasterHeights(tris, big, 400);
+    const cell = Math.max(700, Math.ceil(Math.max(box.x1 - box.x0, box.y1 - box.y0) / 70)), nx = Math.ceil((box.x1 - box.x0) / cell), ny = Math.ceil((box.y1 - box.y0) / cell);
+    const pin = (x, y) => { if (!gp) return true; let c = false; for (let i = 0, j = gp.length - 1; i < gp.length; j = i++) { const [xi, yi] = gp[i], [xj, yj] = gp[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+    const pts = [], idx = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = box.x0 + (i + 0.5) * cell, y = box.y0 + (j + 0.5) * cell, k = Math.floor((y - big.y0) / 400) * hf.nx + Math.floor((x - big.x0) / 400); if (!pin(x, y) || hf.h[k] > 300) continue; pts.push([x, y, -100]); idx.push(j * nx + i); }
+    const opt = { n: sunSt.n, lat: ll.lat, lon: ll.lon, north, step: 0.5 }, hours = new Array(pts.length); let dayLength = 0;
+    for (let a = 0; a < pts.length; a += 300) { const r = sunHours(hf, pts.slice(a, a + 300), opt); r.hours.forEach((h, k) => (hours[a + k] = h)); dayLength = r.dayLength; if (btn) btn.textContent = `⏳ ${Math.round((a / pts.length) * 100)} %`; await new Promise((r2) => setTimeout(r2, 0)); }
+    const data = new Uint8Array(nx * ny * 4);
+    idx.forEach((q, k) => { const [r, g2, b2] = heatColor(hours[k]); data.set([r, g2, b2, 190], q * 4); });
+    clearHeat();
+    const tex = new THREE.DataTexture(data, nx, ny, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    const pg = new THREE.PlaneGeometry(nx * cell, ny * cell); pg.rotateX(-Math.PI / 2);
+    const me2 = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+    me2.position.set(box.x0 + (nx * cell) / 2, -135, -(box.y0 + (ny * cell) / 2)); me2.renderOrder = 2; scene.add(me2);
+    heat = { mesh: me2, n: sunSt.n };
+    const avg = hours.length ? hours.reduce((q, h) => q + h, 0) / hours.length : 0, dk1 = (x) => x.toFixed(1).replace(".", ",");
+    let tTxt = ""; if (terracePt) { const r = sunHours(hf, [[terracePt[0], terracePt[1], -50]], opt); tTxt = `terrassen <b>${dk1(r.hours[0])} t</b> · `; }
+    const [mo, da] = dateOfDay(sunSt.n), MONS = ["jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."];
+    if (ht) { ht.hidden = false; ht.innerHTML = `<b>Soltimer ${da}. ${MONS[mo]}</b> (dagen er ${dk1(dayLength)} t): ${tTxt}haven i gns. <b>${dk1(avg)} t</b><span class="v3d-legend"><i style="background:linear-gradient(90deg,#1e3a8a,#0ea5e9,#22c55e,#facc15,#f97316,#dc2626)"></i><small>0</small><small>6</small><small>12</small><small>16 t</small></span>`; }
+    if (btn) { btn.textContent = "🌤 Soltimer på grunden"; btn.setAttribute("aria-pressed", "true"); }
+    render();
+  };
+  { const hb = document.getElementById("v3dHeat"); if (hb) hb.onclick = () => (heat ? (clearHeat(), hb.setAttribute("aria-pressed", "false"), render()) : runHeat().catch((e) => { toast("Soltimer: " + e.message); hb.textContent = "🌤 Soltimer på grunden"; })); }
+  const sunSet0 = sunSet; let heatT = 0;
+  // ny dato → soltimerne regnes igen (kort pause, så skyderen ikke hakker)
+  onDay = () => { if (heat) { clearTimeout(heatT); heatT = setTimeout(() => runHeat().catch(() => {}), 400); } }; void sunSet0;
   // Loft (kun synligt når du går rundt indenfor)
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1 }));
   ceiling.rotation.x = Math.PI / 2; ceiling.position.set(cx, (m.wallHeight || 2600) - 5, cz); ceiling.visible = false; scene.add(ceiling);

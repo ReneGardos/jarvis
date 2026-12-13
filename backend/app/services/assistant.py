@@ -98,6 +98,9 @@ def auditor(db: AsyncSession):
 
 async def execute_approval(db: AsyncSession, approval: Approval) -> dict:
     """Udføres når brugeren har godkendt. Kører som brugerhandling (policy tillader det)."""
+    if (approval.agent or "").startswith("infra:"):   # infrastruktur-opgave (app/infra): godkendt → sættes i kø
+        from app.infra.service import approve_from_approval
+        return await approve_from_approval(db, approval)
     ctx = ToolContext(actor="user", agent=approval.agent, conversation_id=approval.conversation_id, db=db,
                       policy=await load_policy(db), audit=auditor(db), approval_id=approval.id)
     result = await tools.execute(ctx, approval.tool, approval.args)

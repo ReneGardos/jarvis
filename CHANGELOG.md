@@ -1,6 +1,6 @@
 # Changelog
 
-## Mine ejendomme: ugentligt tjek, prisstigninger, skat og frister i Opgaver (app v263)
+## Mine ejendomme: ugentligt tjek, prisstigninger, skat og frister i Opgaver (app v266)
 
 - **Jarvis tjekker selv bank og mail hver uge**, når du åbner Mine ejendomme. Nye fund vises øverst ("6 nye fund") og som mærke på ejendommen. Tryk "Tjek nu" for at tjekke med det samme. Baggrundstjekket bruger ikke AI-kvote.
 - **Prisstigninger:** banken viser, når en fast udgift er ændret (fx forsikringen er steget fra 1.450 til 1.610 kr. i kvartalet), og du kan opdatere beløbet med ét tryk.
@@ -8,6 +8,38 @@
 - **Skat (overslag)** under Regnskab: anslået skatteværdi af rentefradraget (ca. 33 % op til 50.000 kr./100.000 kr. for ægtepar, ca. 25 % derover), sommerhus med bundfradrag (13.800 kr. privat / 50.200 kr. via bureau i 2026, 60 % af resten beskattes) og overskud ved udlejning før og efter renter. Også i chatten (årsregnskab).
 - **Frister → Opgaver:** betalinger, rentetilpasning og lejekontrakter kan lægges i Opgaver med påmindelse – én ad gangen eller alle på én gang.
 - Renter i årsregnskabet tæller nu også bidragssatsen med.
+## Agent-panelet: rigtige ikoner og kortere opgavetekst
+
+- **Rettet:** Agenternes ikoner blev vist som tekst ("calendar", "briefcase", "megaphone") oven i agentens navn. Serveren sender ikonets navn, og det tegnes nu som et rigtigt ikon.
+- Tjek-ind-opgaver forkortes: "Tjek-ind som Sekretær. Dit mål: Hold …" bliver til "Tjek-ind: Hold …".
+
+## Kontrolcenteret: flyt og skjul paneler, svar ja/nej i live-strømmen, roligere opdatering
+
+- **Panelerne kan flyttes og skjules:** Tryk ✎ øverst i kontrolcenteret, eller hold fingeren på et panel. Hvert panel får ↑ ↓ og et rødt −. Skjulte paneler står nederst som "+ Navn" og kan hentes igen. Dagens tidslinje og Hurtige kommandoer kan nu også lægges på. Opstillingen huskes pr. bruger.
+- **Ja/nej direkte i live-strømmen:** Når en agent venter på dit ja, står handlingen med knapperne "Ja, gør det" og "Nej". Du behøver ikke skifte side.
+- **Kun det ændrede panel tegnes om:** Før blev hele kontrolcenteret bygget op, når ét tal ændrede sig. Nu skiftes kun det panel, hvis indhold er ændret. Kernen og de andre paneler står stille.
+- **Agent-panelet tilpasser sig skærmen:** Agenterne fylder pladsen ud (to pr. række på telefon, arbejdende agenter i fuld bredde), navne og opgaver brydes i stedet for at blive skåret af, og kortet reagerer straks på tryk. Tryk på en ledig agent udfylder "Spørg Jarvis" med agentens navn, så du kan skrive opgaven med det samme.
+- **Rettet:** Forsiden kunne rulles sidelæns på telefonen, fordi kontrolcenterets baggrund stak ud over skærmen.
+- 2 nye tests.
+## Soltimer på grunden + nordpil i 3D (app v263)
+
+- **Soltimer:** "🌤 Soltimer på grunden" i Sol-panelet regner for hver kvadratmeter af haven, hvor mange timer med direkte sol den får på den valgte dag – med skygge fra huset, taget, udhuse og hækken. Vises som farvekort på græsset (0–16 timer) med tal for terrassen og haven i gennemsnit. Skifter du dato, regnes det igen.
+- **Nordpil** på jorden ved huset, så solstudie og skygger kan læses.
+
+## Infrastruktur: 0 kr.-drift med Mac'en som server (gren feature/zero-cost-infrastructure-upgrade)
+
+- **Fælles opgavekø** for alt, der ikke er en AI-agent: overlever genstart og nedbrud (checkpoints i Postgres), ingen dobbeltkørsel (idempotensnøgler), nye forsøg med stigende ventetid, og ærlig "uvist"-status, hvis noget måske allerede er sket.
+- **0 kr.-tilstand** (`ZERO_COST_MODE=true`, standard): betalt AI, E2B og betalte forbindelser (OpenArt, Phone Harness, Bland) er blokeret. Intet slettes.
+- **Computer:** browser på din egen server i stedet for E2B – læs, udtræk, skærmbilleder, forløb med godkendelse før alt, der sender, køber eller udgiver.
+- **Telefoner:** iPhone via Genveje ("Hey Siri, Spørg Jarvis", Del-arket, notifikationer) og Android via ADB på Mac'en (status, skærmbillede, apps, tryk – med tilladelser pr. telefon). Fjern adgang virker med det samme.
+- **Google:** Search Console og Analytics med rigtige tal, faldende søgninger, sider med lav klikrate, ugerapport og opfølgning på anbefalinger.
+- **Sociale medier:** udkast, kalender, godkendelse og udgivelse til Facebook, Instagram, LinkedIn, YouTube, TikTok, Pinterest og Google Business Profile via deres officielle API'er – med deres begrænsninger vist ærligt.
+- **Medier:** videoer med titelkort, billeder i bevægelse, dansk speak (Piper), undertekster og overgange – lokalt med FFmpeg, tilpasset Mac'ens hukommelse.
+- **Mac-server:** worker i docker-compose, healthchecks, logrotation, ressourcegrænser, launchd-autostart og scripts til start/stop/status/backup/gendannelse.
+- **Ny side Infrastruktur** i appen med alle seks motorer.
+
+## Facader som rigtige opstalter + tagrender og lukket udhæng i 3D (app v251)
+
 ## Jarvis forbinder dine apparater uden nogen computer tændt (app v262)
 
 - **"Lad Jarvis gøre det" virker nu også uden Mac:** er Jarvis til Mac ikke tændt, gør Jarvis det på sin skycomputer (Chrome i skyen). Du ser skærmen i appen, logger ind på "Åbn skærmen", når den beder om det, og trykker Fortsæt. Resten klarer Jarvis selv: den laver nøglen, registrerer appen eller trykker Tillad, og serveren forbinder.

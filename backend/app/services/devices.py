@@ -16,6 +16,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 PAIR_TTL = timedelta(minutes=10)
+MAC_LATEST = "1.6.0"            # nyeste Jarvis til Mac (mac/jarvis_mac/__init__.py) – hjælperen opdaterer sig selv hertil
+# Til hjælpere fra før selvopdatering (1.4/1.5): hent koden, installér og genstart – via deres "shell"-handling (brugerens tryk)
+LEGACY_UPDATE_CMD = ('cd "$HOME/jarvis" && git pull --ff-only -q && "$HOME/.jarvis-mac/venv/bin/pip" install --quiet --upgrade ./mac '
+                     '&& (sleep 2; launchctl kickstart -k "gui/$(id -u)/dk.jarvis.mac") >/dev/null 2>&1 &')
+
+
+def version_tuple(v: str) -> tuple[int, ...]:
+    return tuple(int("".join(c for c in p if c.isdigit()) or 0) for p in str(v or "0").split("."))
 ONLINE_WINDOW = timedelta(seconds=90)
 EXPIRE_AFTER = timedelta(minutes=3)        # handlinger som computeren ikke har hentet → udløbet
 KEEP_DAYS = 7
@@ -75,7 +83,28 @@ ACTIONS: dict[str, ActionSpec] = {
                               ("device", "command", "value"), ("device", "command")),
     "net_play": ActionSpec(1, "Afspil en adresse eller en radiokanal på en enhed", ("device", "url", "radio", "title"), ("device",)),
     "net_mirror": ActionSpec(3, "Del Mac'ens skærm til et TV (AirPlay)", ("device",), ("device",)),
+    # Universal Phone Bridge: Android-telefoner via ADB på Mac'en (mac/jarvis_mac/android.py, app/infra/engines/phone.py)
+    "iphone_shortcuts": ActionSpec(1, "Byg og signér iPhone-genvejene (Spørg Jarvis, Send til Jarvis)", ("base_url", "token"),
+                                   ("base_url", "token")),
+    "self_update": ActionSpec(2, "Opdatér Jarvis til Mac til nyeste version", ()),
+    "android_devices": ActionSpec(0, "Find Android-telefoner (ADB)", ()),
+    "android_discover": ActionSpec(0, "Find Android-telefoner på netværket og genforbind de godkendte", ()),
+    "android_qr_pair": ActionSpec(3, "Par en Android-telefon med QR-kode (telefonens ejer scanner)", ("name", "password", "wait"),
+                                  ("name", "password")),
+    "android_adopt": ActionSpec(3, "Godkend en Android-telefon i USB-kabel", ("id",), ("id",)),
+    "android_forget": ActionSpec(1, "Fjern en Android-telefon fra Mac'en", ("serial",), ("serial",)),
+    "android_pair": ActionSpec(3, "Par en Android-telefon (Trådløs fejlretning)", ("host_port", "code"), ("host_port", "code")),
+    "android_connect": ActionSpec(3, "Forbind en Android-telefon", ("host_port",), ("host_port",)),
+    "android_info": ActionSpec(0, "Telefonens model, Android-version og batteri", ("serial",), ("serial",)),
+    "android_screenshot": ActionSpec(2, "Skærmbillede fra telefonen", ("serial",), ("serial",)),
+    "android_launch": ActionSpec(1, "Åbn en app på telefonen", ("serial", "package"), ("serial", "package")),
+    "android_input": ActionSpec(3, "Tryk, stryg, skriv eller tast på telefonen", ("serial", "kind", "x", "y", "x1", "y1", "x2", "y2", "text", "key"),
+                                ("serial", "kind")),
+    "android_pull": ActionSpec(2, "Hent en fil fra telefonen", ("serial", "path"), ("serial", "path")),
+    "android_push": ActionSpec(2, "Send en fil til telefonen (Hentet/Jarvis)", ("serial", "name", "data"), ("serial", "data")),
+    "android_notifications": ActionSpec(2, "Se titler på telefonens notifikationer", ("serial", "limit"), ("serial",)),
 }
+ANDROID_PUSH_MAX_B64 = 1_400_000           # ~1 MB fil – holder sig under grænsen for handlingers størrelse
 
 NET_COMMANDS = ("status", "play", "pause", "stop", "next", "previous", "volume", "volume_up", "volume_down", "mute", "unmute",
                 "on", "off", "key", "set", "open", "close", "snapshot")
@@ -86,6 +115,8 @@ NEVER = re.compile(r"(?<![\w])(betal|betale|betaler|overfør\w*|overfor\w*|mobil
                    r"skift\w* (min |mit |din )?(adgangskode|kodeord)|slet (min|mine|hele) (konto|disk)|formatér|formater)(?![\w])", re.I)
 
 STATUSES = ("queued", "running", "done", "failed", "expired", "cancelled")
+# Telefoner (app/infra/engines/phone.py) ligger i samme enhedsregister, men er ikke computere: de henter aldrig handlinger.
+PHONE_PLATFORMS = ("ios", "android")
 
 
 def validate(action: str, args: dict) -> dict:
@@ -99,7 +130,10 @@ def validate(action: str, args: dict) -> dict:
     for k in spec.args:
         if k in args and args[k] is not None:
             v = args[k]
-            clean[k] = v if isinstance(v, (int, float, bool)) else str(v)[:4000]
+            limit = ANDROID_PUSH_MAX_B64 if (action, k) == ("android_push", "data") else 4000
+            if limit != 4000 and len(str(v)) > limit:
+                raise ValueError("Filen er for stor til at sende via Jarvis (højst ca. 1 MB)")
+            clean[k] = v if isinstance(v, (int, float, bool)) else str(v)[:limit]
     missing = [k for k in spec.required if not str(clean.get(k, "")).strip()]
     if missing:
         raise ValueError(f"Mangler: {', '.join(missing)}")
@@ -223,7 +257,8 @@ async def online_device(db):
     from sqlalchemy import select
 
     from app.db.models import Device
-    d = await db.scalar(select(Device).where(Device.status == "active", Device.platform != "cloud")   # skyforbindelser er ikke computere
+    # telefoner og skyforbindelser er ikke computere – de henter aldrig handlinger
+    d = await db.scalar(select(Device).where(Device.status == "active", Device.platform.notin_((*PHONE_PLATFORMS, "cloud")))
                         .order_by(Device.last_seen_at.desc().nulls_last()).limit(1))
     return d
 

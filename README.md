@@ -17,6 +17,18 @@
 
 **Jarvis Manager:** vælg "Jarvis Manager" som assistent i appen, eller skriv `/auto` foran en opgave. Se [CHANGELOG.md](CHANGELOG.md).
 
+## Infrastruktur – 0 kr. om måneden, Mac'en som server
+
+Seks motorer på én fælles, genstartssikker opgavekø (Postgres): **Computer** (Playwright/Chromium i stedet for E2B),
+**Telefoner** (iPhone via Genveje, Android via ADB på Mac'en), **Google** (Search Console + Analytics), **Sociale medier**
+(officielle API'er, godkendelse før udgivelse), **Medier** (FFmpeg, Piper, Whisper, ComfyUI – lokalt) og **Mac-server/cloud**
+(launchd, sundhed, backup). `ZERO_COST_MODE=true` er standard og blokerer alt betalt uden at slette nøgler.
+I appen: **Infrastruktur** (+-menuen, kommandopaletten eller System-siden).
+
+- Opsætning: [docs/ZERO_COST_SETUP.md](docs/ZERO_COST_SETUP.md) · Mac-server: [docs/MAC_SERVER.md](docs/MAC_SERVER.md)
+- Motorer: [Computer](docs/COMPUTER_ENGINE.md) · [Telefoner](docs/PHONE_BRIDGE.md) · [Google](docs/GOOGLE_ENGINE.md) · [Sociale medier](docs/SOCIAL_ENGINE.md) · [Medier](docs/MEDIA_ENGINE.md)
+- Arkitektur og status: [implementering](docs/ZERO_COST_INFRASTRUCTURE_IMPLEMENTATION.md) · [audit](docs/ZERO_COST_INFRASTRUCTURE_AUDIT.md) · [status pr. integration](docs/INTEGRATION_STATUS.md)
+
 ---
 
 
