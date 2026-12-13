@@ -113,7 +113,7 @@ function html() {
         : `<p class="kc-empty">${S.logged ? "Intet nyt – alt kører, og intet venter på dig." : "Log ind for at se notifikationer."}</p>`}</section>
 
     <section class="kc-panel kc-agents" aria-label="Aktive agenter"><h3>Agenter <button type="button" class="kc-more" data-go="agents">Alle →</button></h3>
-      ${agents.length ? `<div class="kc-agent-grid">${agents.map((a) => `<button type="button" class="kc-agent ${a.status}" data-go="${a.status === "working" || a.status === "waiting" ? "live" : "agents"}">
+      ${agents.length ? `<div class="kc-agent-grid">${agents.map((a) => `<button type="button" class="kc-agent ${a.status}" ${a.status === "working" || a.status === "waiting" ? `data-go="live"` : a.status === "disabled" ? `data-go="agents"` : `data-agent="${esc(a.name)}"`} title="${a.status === "standby" || a.status === "planning" ? "Giv " + esc(a.name) + " en opgave" : esc(AGENT_STATUS[a.status])}">
         <span class="kc-agent-ic">${a.icon ? esc(a.icon) : icon("bot")}</span><span class="kc-agent-txt"><b>${esc(a.name)}</b><span><i class="kc-dot ${a.status === "working" ? "busy" : a.status === "waiting" ? "warn" : a.status === "disabled" ? "idle" : "ok"}"></i>${esc(AGENT_STATUS[a.status])}</span>
         ${a.task ? `<small>${esc(a.task)}</small>` : ""}</span>${a.status === "working" ? `<span class="kc-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>` : ""}</button>`).join("")}</div>`
         : `<p class="kc-empty">${S.logged ? "Henter agenter…" : "Agenterne bor på serveren – log ind for at se dem."}</p>`}</section>
@@ -255,6 +255,13 @@ function wire(scope = host) {
   const all = (sel) => [...(scope.matches?.(sel) ? [scope] : []), ...scope.querySelectorAll(sel)];
   all("[data-go]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); if (kcEdit) return; const g = b.dataset.go; if (/^https?:/.test(g)) open(g, "_blank", "noopener"); else nav?.(g.replace(/^#\/?/, "")); }));
   all("[data-ask]").forEach((b) => b.addEventListener("click", () => ask(b.dataset.ask)));
+  // Tryk på en ledig agent → skriv opgaven med det samme (feltet i kernen udfyldes og får fokus)
+  all("[data-agent]").forEach((b) => b.addEventListener("click", () => {
+    if (kcEdit) return;
+    const i = host.querySelector("#kcAskIn");
+    if (!i || i.offsetParent === null) return ask(`Jeg vil give ${b.dataset.agent}-agenten en opgave:`);
+    i.value = `${b.dataset.agent}-agenten: `; i.scrollIntoView({ block: "center", behavior: "smooth" }); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length);
+  }));
   all("[data-yes]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.yes, true, b)));
   all("[data-no]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.no, false, b)));
   all("#kcAsk").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); }));

@@ -6062,3 +6062,22 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .kc-yn .yes { background: #34d399; border-color: #34d399; color: #03231a; }
 .kc-yn button:disabled { opacity: .5; }
 @container kc (max-width: 640px) { .kc-home .kc-feed li.kc-appr:nth-child(n) { display: block; } }
+
+/* ---------- Agent-panelet: fylder pladsen ud, viser alle agenter og svarer med det samme på tryk ---------- */
+.kc-agent-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.kc-agent { min-height: 72px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .08s, border-color .12s, background .12s; }
+.kc-agent:active { transform: scale(.96); border-color: #3ee8ff; background: rgba(62, 232, 255, .16); }
+.kc-agent-txt { flex: 1; }
+.kc-agent-txt b { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.kc-agent-txt small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.kc-agent[data-agent]::after { content: "+"; margin-left: auto; align-self: center; width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(62, 232, 255, .4); color: #3ee8ff; font-size: 16px; }
+@container kc (max-width: 1060px) { .kc-agent-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+@container kc (max-width: 640px) {
+  .kc-home .kc-agent-grid, .kc-agent-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; gap: 8px; }
+  .kc-home .kc-agent { flex: initial; min-height: 78px; padding: 10px 8px; gap: 8px; }
+  .kc-agent-ic { width: 30px; height: 30px; font-size: 15px; }
+  .kc-agent[data-agent]::after { display: none; }
+  .kc-agent.working, .kc-agent.waiting { grid-column: 1 / -1; }
+}
+@container kc (max-width: 340px) { .kc-home .kc-agent-grid, .kc-agent-grid { grid-template-columns: 1fr; } }
+.kc::before { inset: -20px 0; } #kcHome { overflow-x: clip; }
