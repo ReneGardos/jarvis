@@ -75,3 +75,41 @@ def test_gmail_thread_and_recipients_for_the_mail_client():
     assert [x["from"] for x in t] == ["rene@gmail.com", "lone@byg.dk"] and t[1]["text"] == "Kan I torsdag?"
     assert t[0]["to"] == ["lone@byg.dk"] and t[1]["to"] == ["rene@gmail.com", "ole@byg.dk"] and t[1]["cc"] == ["kim@byg.dk"]
     assert H._addrs({}, "to") == [] and H._addrs("x", "to") == []
+
+
+def _b64u(s: str) -> str:
+    import base64
+    return base64.urlsafe_b64encode(s.encode()).decode().rstrip("=")
+
+
+def test_gmail_api_thread_gives_html_text_attachments_and_headers():
+    """Gmails eget API (format=full): mails vises i originalform – HTML (renset), tekst, bilag og rigtige modtagere."""
+    msg = {"id": "m2", "labelIds": ["UNREAD", "INBOX"], "payload": {"mimeType": "multipart/mixed", "headers": [
+        {"name": "From", "value": "=?utf-8?q?Lone_J=C3=B8rgensen?= <lone@byg.dk>"}, {"name": "To", "value": "René <rene@gmail.com>, ole@byg.dk"},
+        {"name": "Cc", "value": "kim@byg.dk"}, {"name": "Subject", "value": "Tilbud på tag"}, {"name": "Date", "value": "Sat, 12 Dec 2026 09:15:00 +0100"},
+        {"name": "Message-ID", "value": "<abc@byg.dk>"}],
+        "parts": [{"mimeType": "multipart/alternative", "parts": [
+            {"mimeType": "text/plain", "headers": [{"name": "Content-Type", "value": 'text/plain; charset="utf-8"'}], "body": {"data": _b64u("Hej René\nKan I torsdag?")}},
+            {"mimeType": "text/html", "body": {"data": _b64u('<div onclick="x()"><b>Hej René</b><script>alert(1)</script><img src="https://x/a.png"></div>')}}]},
+            {"mimeType": "application/pdf", "filename": "tilbud.pdf", "body": {"attachmentId": "att1", "size": 12345}},
+            {"mimeType": "image/png", "filename": "logo.png", "headers": [{"name": "Content-ID", "value": "<logo>"}], "body": {"attachmentId": "att2", "size": 99}}]}}
+    first = {"id": "m1", "payload": {"mimeType": "text/html", "headers": [{"name": "From", "value": "rene@gmail.com"}, {"name": "Subject", "value": "Tilbud på tag"}],
+             "body": {"data": _b64u("<p>Her er tilbuddet</p>")}}}
+    t = H.gmail_rest_parse({"id": "t1", "messages": [first, msg]})
+    assert [x["from"] for x in t["thread"]] == ["rene@gmail.com", "lone@byg.dk"]
+    assert t["thread"][0]["text"] == "Her er tilbuddet" and t["thread"][0]["html"] == "<p>Her er tilbuddet</p>"
+    assert t["from_name"] == "Lone Jørgensen" and t["subject"] == "Tilbud på tag" and t["date"].startswith("2026-12-12T09:15")
+    assert t["to"] == ["rene@gmail.com", "ole@byg.dk"] and t["cc"] == ["kim@byg.dk"] and t["message_id"] == "<abc@byg.dk>"
+    assert t["text"] == "Hej René\nKan I torsdag?" and "<b>Hej René</b>" in t["html"] and "script" not in t["html"] and "onclick" not in t["html"]
+    assert t["attachments"] == ["tilbud.pdf"] and t["gmail_message_id"] == "m2" and t["thread"][1]["unread"] is True
+    assert t["thread"][1]["attachments"][0] == {"filename": "tilbud.pdf", "mime": "application/pdf", "size": 12345, "id": "att1", "inline": False}
+    assert H.gmail_rest_parse({"messages": []}) == {"thread": []}
+
+
+def test_gmail_inbox_uses_newest_message_and_plain_text_snippets():
+    data = {"threads": [{"id": "t1", "messages": [
+        {"sender": "Ny <ny@x.dk>", "date": "2026-12-12T10:00:00Z", "subject": "Re: Tilbud", "snippet": "Det &#39;nye&#39; svar &amp; mere"},
+        {"sender": "Gammel <g@x.dk>", "date": "2026-12-11T10:00:00Z", "subject": "Tilbud", "snippet": "første"}]}]}
+    m = H.gmail_threads(data, "rene@gmail.com", "gmail-1")[0]
+    assert m["from"] == "ny@x.dk" and m["snippet"] == "Det 'nye' svar & mere" and m["date"].startswith("2026-12-12")
+    assert m["subject"] == "Tilbud" or m["subject"] == "Re: Tilbud"

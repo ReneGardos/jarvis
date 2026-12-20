@@ -248,10 +248,19 @@ export function displayName(name = "", email = "") {
   if (n && n.toLowerCase() !== String(email).toLowerCase()) return n;
   const e = String(email || "");
   const [local, dom = ""] = e.split("@");
-  if (NOREPLY.test(e) || /^(notifications?|noreply|no-reply|info|support|hello|team|mail)$/i.test(local)) {
+  if (NOREPLY.test(e) || /^(notifications?|noreply|no-reply|info|support|hello|team|mail|nyhed(er)?|news(letter)?|nyhedsbrev|kundeservice|service|ordre|order|faktura|invoice|billing)$/i.test(local)) {
     const parts = dom.toLowerCase().split(".").filter((x) => !["mail", "email", "em", "e", "notify", "notifications", "news", "www"].includes(x));
     const base = parts.length >= 2 ? parts[parts.length - 2] : parts[0] || "";
     if (base) return BRANDS[base] || base.charAt(0).toUpperCase() + base.slice(1);
   }
   return e || "Ukendt";
+}
+
+/** "1,2 MB" / "340 kB". */
+export function fileSize(n = 0) {
+  const b = Number(n) || 0;
+  if (!b) return "";
+  if (b < 1000) return `${b} B`;
+  if (b < 1_000_000) return `${Math.round(b / 1000)} kB`;
+  return `${(b / 1_000_000).toLocaleString("da-DK", { maximumFractionDigits: 1 })} MB`;
 }

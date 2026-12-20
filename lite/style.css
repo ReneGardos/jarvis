@@ -6338,3 +6338,16 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 @media (max-width: 700px) { .bk-map-big { height: min(42vh, 340px); } }
 .bk-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .bk-act .btn { margin-top: 0; }
+/* Mail: HTML-mails i originalform (hvid "papir"-flade som i Mail/Gmail), bilag */
+.mx-msg-b:has(.mx-html) { padding: 0 10px 12px; }
+.mx-html { position: relative; border-radius: 12px; overflow: hidden; background: #fff; }
+.mx-frame { display: block; width: 100%; min-height: 80px; border: 0; background: #fff; color-scheme: light; }
+.mx-qbtn { margin: 6px 12px 12px; padding: 0 12px; height: 26px; border: 0; border-radius: 8px; background: #eef1f4; color: #57606a; letter-spacing: .1em; cursor: pointer; }
+.mx-att { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mx-file { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-height: 48px; padding: 8px 14px 8px 10px; border-radius: 12px;
+  border: 1px solid var(--line-strong); background: var(--panel2); color: var(--text); text-align: left; cursor: pointer; }
+.mx-file:hover { border-color: var(--accent-line); }
+.mx-file span { display: flex; flex-direction: column; min-width: 0; }
+.mx-file b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.mx-file small { font-size: 12px; color: var(--muted); }
+.mx-att-names { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; color: var(--text-dim); }
