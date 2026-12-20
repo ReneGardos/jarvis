@@ -131,15 +131,15 @@ test("chatten: naboernes salgspriser sættes ind i sagen", async () => {
 
 import { bookmarklet, shortcutJs } from "../bolig.js";
 
-test("ét tryk fra boligportalen: bogmærket sender sidens tekst til ?bolig=", () => {
+test("ét tryk fra boligportalen: bogmærket sender sidens tekst til #bolig=", () => {
   const b = bookmarklet("https://x.io/jarvis/");
   let opened = "";
   const fn = new Function("document", "location", "window", b.replace(/^javascript:/, ""));
   fn({ querySelector: () => ({ innerText: "Kontantpris 2.495.000 kr\n\n\n\nBoligareal 132 m²" }), body: {} }, { href: "https://www.boligsiden.dk/adresse/x" }, { open: (u) => { opened = u; } });
-  assert.match(opened, /^https:\/\/x\.io\/jarvis\/\?bolig=/);
-  const txt = decodeURIComponent(opened.split("?bolig=")[1]);
+  assert.match(opened, /^https:\/\/x\.io\/jarvis\/#bolig=/);
+  const txt = decodeURIComponent(opened.split("#bolig=")[1]);
   assert.match(txt, /boligsiden\.dk[\s\S]*Kontantpris 2\.495\.000 kr\n\nBoligareal/);
-  assert.match(shortcutJs("https://x.io/"), /completion\('https:\/\/x\.io\/\?bolig='/);
+  assert.match(shortcutJs("https://x.io/"), /completion\('https:\/\/x\.io\/#bolig='/);
 });
 
 test("boliganalyse bruger naboernes handler fra Datafordeleren", async () => {

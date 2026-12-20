@@ -3,6 +3,12 @@
 // rot i grader mod uret: 0/90/180/270). Rene funktioner – testes i node.
 
 export const CATALOG = {
+  loftslem:   { navn: "Loftslem", w: 600, d: 1200, h: 20, kat: "Teknik", color: 0xe9e6de },
+  radiator:   { navn: "Radiator", w: 1000, d: 110, h: 600, kat: "Teknik", color: 0xf2f2f0 },
+  teknik:     { navn: "Varmeunit/teknikskab", w: 600, d: 600, h: 2000, kat: "Teknik", color: 0xdfe3e6 },
+  tumbler:    { navn: "Tørretumbler", w: 600, d: 600, h: 850, kat: "Bryggers", color: 0xf2f2f0 },
+  opvask:     { navn: "Opvaskemaskine", w: 600, d: 600, h: 850, kat: "Køkken", color: 0xd9dde0 },
+  komfur:     { navn: "Komfur/ovn", w: 600, d: 600, h: 900, kat: "Køkken", color: 0x3a3d42 },
   seng2:      { navn: "Dobbeltseng", w: 1800, d: 2000, h: 500, kat: "Sove", color: 0xe8e2d8 },
   seng1:      { navn: "Enkeltseng", w: 900, d: 2000, h: 500, kat: "Sove", color: 0xe8e2d8 },
   natbord:    { navn: "Natbord", w: 450, d: 400, h: 500, kat: "Sove", color: 0xb08a5e },
@@ -121,6 +127,8 @@ export function autoFurnish(m, rooms) {
       else { put("seng2", x1 - p - 1000, cy, 90); if (d > 3600) put("garderobe", cx, y0 + p + 300, 0); }
     } else if (/værelse|vaerelse/.test(nm) && w > 2000 && d > 2200) {
       put("seng1", x0 + p + 450, y1 - p - 1000, 0); if (w > 2600) put("skrivebord", x1 - p - 700, y0 + p + 350, 180);
+    } else if (/alrum/.test(nm) && rooms.some((q) => /^(køkken|koekken)$/i.test(q.name.trim()))) { // huset har et særskilt køkken → alrummet er spise-/opholdsstue
+      put("spisebord", cx, cy, longX ? 0 : 90); if (Math.max(w, d) > 5200) put("sofa", longX ? x0 + p + 1100 : cx, longX ? cy : y0 + p + 450, longX ? 90 : 180);
     } else if (/alrum/.test(nm)) {
       put("koekken", x0 + p + 1200, y1 - p - 300, 0); if (w > 5000 && d > 3500) put("koekkenoe", x0 + p + 1200, cy - 300, 0);
       if (w > 5500) put("spisebord", x1 - p - 1500, cy, 0); put("koeleskab", x0 + p + 2400 + 330, y1 - p - 325, 0);
@@ -131,6 +139,9 @@ export function autoFurnish(m, rooms) {
     } else if (/spise/.test(nm)) put("spisebord", cx, cy, longX ? 0 : 90);
     else if (/bad/.test(nm) && w > 1500 && d > 1500) {
       put("bruser", x1 - p - 450, y1 - p - 450); put("toilet", x0 + p + 200 + 100, y0 + p + 325, 180); put("haandvask", x0 + p + 300 + 100, y1 - p - 225, 0);
+    } else if (/bad/.test(nm) && Math.min(w, d) >= 1000 && Math.max(w, d) >= 2200) { // smalt bad: bruser i den ene ende, toilet i den anden, håndvask imellem
+      if (longX) { put("bruser", x1 - 500, cy); put("toilet", x0 + p + 330, cy, 90); put("haandvask", cx - 200, y1 - p - 225, 0); }
+      else { put("bruser", cx, y1 - 500); put("toilet", cx, y0 + p + 330, 180); put("haandvask", x0 + p + 225, cy - 200, 90); }
     } else if (/toilet/.test(nm)) { put("toilet", cx, y1 - p - 325, 0); put("haandvask", cx, y0 + p + 225, 180); }
     else if (/bryggers|vask/.test(nm) && w > 1300) { put("vask", x0 + p + 300, y1 - p - 300); put("vask", x0 + p + 950, y1 - p - 300); }
     else if (/kontor/.test(nm)) put("skrivebord", cx, y1 - p - 350, 0);

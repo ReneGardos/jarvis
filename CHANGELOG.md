@@ -1,12 +1,36 @@
 # Changelog
 
-## Mails vises som de er lavet (app v276) – 20. december 2026
+## Mails vises som de er lavet (app v279) – 20. december 2026
 
 - **Gmail-mails hentes nu i originalform** direkte fra Gmail: nyhedsbreve, ordrer, notifikationer og alt med layout vises med billeder, tabeller og links – ikke som en klump tekst med lange links (eller rå data, når teksten manglede).
 - Mailen vises på en hvid flade i en lukket ramme: ingen scripts, ingen formularer, links åbner i en ny fane. Brede nyhedsbreve skaleres ned, så de passer på telefonen. Citeret tekst er skjult bag "···".
 - **Bilag** vises under mailen med navn og størrelse og kan åbnes med ét tryk.
 - Indbakken: afsender, dato og uddrag kommer fra trådens nyeste besked, og uddrag med "&#39;" og "&amp;" vises som almindelig tekst.
 - Rigtige Til/Cc og Message-ID fra Gmail, så svar havner i den rigtige tråd.
+## El, ventilation og åbent køkken (app v278)
+
+- **Ny fane "El & vent." under Tegning:** el-plan med stikkontakter, lampeudtag og afbrydere pr. rum, faste tilslutninger (komfur 400 V, ovn, opvask, vask, tumbler), gruppeliste til eltavlen og HPFI. Ventilation med luftmængder (grundluftskifte 0,3 l/s pr. m², udsugning i køkken, bad, toilet og bryggers), anlægstype efter byggeår, indblæsning/udsugning pr. rum og skønnet kanallængde. Udskrift og SVG.
+- **Åbent køkken:** ligger køkkenet inde i huset uden vindue, åbnes væggen mod stuen/alrummet, så det får dagslys.
+- **Sammenhængstjek:** yderdør, bad/toilet, og om køkkenet ligger ved stue eller spiseplads.
+- Garderobeskab i entréen og loftslem i gangen.
+
+## Boliganalyse: handlingsplan med billigste materialer og maskiner (app v277)
+
+- **Ny handlingsplan for renovering** (chat: "lav en handlingsplan for renoveringen", knappen **Handlingsplan** på hver bolig på kortet og på Bolig-siden): hvilke arbejder der skal laves og i hvilken rækkefølge (riv ned → tag/vinduer/isolering → el/VVS/varme → bad/køkken → gulve/maling), materialer med mængder og pris nyt og brugt, maskiner med anbefaling (lej, eller køb brugt og sælg igen), budget for gør-det-selv nyt, gør-det-selv brugt og håndværkere, buffer (15 %, 20 % før 1960) og timer/uger.
+- Hvert materiale og hver maskine har links til **Facebook Marketplace, DBA, genbrug, byggemarkeder og udlejning i nærheden**.
+- **Billigste fund:** Tryk på "Send til Jarvis"-bogmærket på en søgning på Facebook Marketplace eller DBA. Jarvis læser annoncerne på telefonen (ingen AI-kvote), kobler dem til planens materialer og maskiner og viser de tre billigste med besparelsen i forhold til ny pris. Jarvis henter aldrig selv fra Facebook eller DBA.
+- **Bogmærket rettet:** "Send til Jarvis" sender nu siden efter `#` i stedet for `?`, så lange søgesider ikke bliver afvist af serveren. Kopiér bogmærke-/genvejskoden igen under Bolig → Købscase → "Send en bolig …" (det gamle bogmærke virker stadig på korte sider).
+- Boligkortet på telefon: kortet er lavere, så resultaterne kan ses, knapperne står på én række, og der er et link til, hvordan bogmærket laves. "Regn casen" tager nu byggeår og energimærke med.
+- Planen sætter renoveringsbeløbet i købscasen, så margin og maks. bud regnes med det.
+- Autoriserede dele (el, vand/afløb, varmepumpe), asbest før 1986, vådrumsregler, tilskud og håndværkerfradrag står i planen. Priserne er vejledende 2026-niveau inkl. moms.
+
+## Huset er færdigt indeni (app v276)
+
+- **Inventar sættes ind automatisk** i huse tegnet fra en adresse: køkken, køleskab, bad (bruser, toilet, håndvask – også i smalle badeværelser), senge, sofa, vaskemaskiner.
+- **Radiatorer under vinduerne** i huse før 2005 med vandbåren varme (nyere huse regnes med gulvvarme), og **varmeunit/teknikskab** i bryggers efter BBR's varmekilde (fjernvarme, varmepumpe, gas/olie).
+- **Vindue i alle opholdsrum** med ydervæg, **terrassedøren er en rigtig dør** (skyde-/terrassedør i stedet for et vindue fra gulv til loft), og **bryggerset får en bagdør**.
+- **Rumtjek:** dagslys (glasareal i % af gulvareal) og redningsåbning pr. rum; rum uden ydervæg eller med for lidt lys vises på sagskortet.
+
 ## Roligere forside og oprydning (app v275) – 20. december 2026
 
 - **Forsiden er ca. 30 % kortere på telefon:** kernen er mindre, dine kort kommer lige efter live-strømmen, og agenterne står under dine kort. AI-kerne, systemmonitor, hukommelse og AI-modeller er skjult som standard (de står på Live og System, og kan hentes ind igen med ✎). Gamle gemte opstillinger skiftes én gang til den nye standard.
