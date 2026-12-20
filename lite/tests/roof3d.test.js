@@ -66,3 +66,32 @@ test("tegningerne følger det sammensatte tag: facade, snit og detaljesnit", asy
   const det = detailSectionSVG(m, { axis: "x", frac: 0.2 });
   assert.match(det, /hovedhuset og fløjen/);
 });
+
+test("tagrapport: flader, hældning, kantlængder, spild og materialer", async () => {
+  const { roofReport, roofReportSVG } = await import("../roof3d.js");
+  const R = ext([[0, 0], [10000, 0], [10000, 8000], [0, 8000]]);
+  // simpelt sadeltag 30°, udhæng 0,5 m: to flader á 11 m × (4,5/cos30) = 57,2 m²
+  const r = roofReport({ wallHeight: 2600, walls: R, roof: { type: "gable", pitch: 30, overhang: 500 } });
+  assert.equal(r.flader.length, 2); assert.ok(Math.abs(r.areal - 114.3) < 0.6, String(r.areal));
+  assert.deepEqual(r.flader.map((f) => f.haeldning), [30, 30]); assert.deepEqual(r.flader.map((f) => f.retning).sort(), ["N", "S"]);
+  assert.equal(r.kanter.ridge.m, 11); assert.equal(r.kanter.eave.m, 22); assert.equal(r.kanter.rake.antal, 4); assert.ok(Math.abs(r.kanter.rake.m - 4 * 4.5 / Math.cos(Math.PI / 6)) < 0.2);
+  assert.ok(!r.kanter.valley && !r.kanter.hip); assert.equal(r.spild_pct, 8);
+  assert.ok(r.materialer.find((x) => /Tagsten/.test(x.post)).maengde > 1150);
+  // L-hus: fire flader, to skotrender; valm: grater
+  const l = roofReport({ wallHeight: 2600, walls: L, roof: { type: "gable", pitch: 30, overhang: 500 } });
+  assert.equal(l.flader.length, 4); assert.equal(l.kanter.valley.antal, 2); assert.ok(l.spild_pct > 8);
+  const h = roofReport({ wallHeight: 2600, walls: R, roof: { type: "hip", pitch: 30, overhang: 500 } });
+  assert.equal(h.kanter.hip.antal, 4); assert.equal(h.flader.length, 4); assert.ok(!h.kanter.rake);
+  const f = roofReport({ wallHeight: 2600, walls: R, roof: { type: "flat", overhang: 300 } });
+  assert.equal(f.flader[0].haeldning, 0); assert.match(f.materialer[0].post, /Tagpap/);
+  assert.match(roofReportSVG(l), /Skotrende/);
+});
+
+test("tagrapport: fløjens tag tæller ikke dobbelt hvor det skærer ind i hovedtaget", async () => {
+  const { roofReport } = await import("../roof3d.js");
+  const l = roofReport({ wallHeight: 2600, walls: L, roof: { type: "gable", pitch: 30, overhang: 500 } });
+  // hovedhus 14×9 + fløj 6×6 med 0,5 m udhæng: vandret ca. (15×10 + 7×6,5 − overlap) ⇒ skrå flade ≈ grundflade med udhæng / cos30
+  const plan = 15 * 10 + 7 * 6.5 - 0.5 * 7, forventet = plan / Math.cos(Math.PI / 6);
+  assert.ok(Math.abs(l.areal - forventet) / forventet < 0.06, `${l.areal} mod ca. ${forventet.toFixed(1)}`);
+  assert.ok(l.flader[0].areal !== l.flader[1].areal, "hovedtagets to flader skal være forskellige");
+});
