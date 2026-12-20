@@ -60,3 +60,14 @@ test("diagnose: kompakt rapport uden billeder", async () => {
   assert.deepEqual(r.osm.ring[2], [10, 12]); assert.equal(r.model.ydre, 1);
   assert.ok(JSON.stringify(r).length < 2500 && !JSON.stringify(r).includes("xxxx"));
 });
+
+test("rum-guide: dit valg styrer rumlisten og huset tegnes om", async () => {
+  const { roomChoice, roomList, houseFromDossier } = await import("../ejendom.js");
+  const d = { adresse: { adresse: "Testvej 1" }, bygninger: [{ bebygget_m2: 140, bolig_m2: 140, etager: 1, opfoert: 1972 }] };
+  const g = roomChoice(d); assert.ok(g.gaet && g.sov >= 3 && g.bryggers && !g.alrum);
+  d.rumValg = { sov: 2, bad: 2, bryggers: false, toilet: false, kontor: true, alrum: true };
+  const navne = roomList(roomChoice(d)).map((r) => r.navn);
+  assert.deepEqual(navne, ["Entré", "Køkken-alrum", "Stue", "Bad", "Soveværelse", "Værelse", "Bad", "Kontor"]);
+  const lab = (houseFromDossier(d).model.labels || []).map((l) => String(l.text || l.navn || "")).join("|");
+  assert.match(lab, /Kontor/); assert.ok(!/Bryggers/.test(lab));
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## Rum-guide på sagskortet (app v273)
+
+- **🛏 Ret rummene:** vælg antal soveværelser og badeværelser, og slå køkken-alrum, bryggers, gæstetoilet og kontor til eller fra. Jarvis tegner planen om inde i husets rigtige omrids med det samme – som guiderne i de store plantegningsprogrammer.
+
 ## Officielle omrids, højdemodel og ortofoto – som de professionelle tagmålere (app v272)
 
 - **GeoDanmarks officielle bygningsomrids** (dem kommunerne selv bruger) hentes nu og vinder over OpenStreetMap.
