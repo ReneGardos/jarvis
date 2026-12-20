@@ -66,7 +66,17 @@ async def run(p, name, viewport, launch):
         elif path == "/api/hub/inbox":
             out = {"accounts": [{"source": "gmail-1", "account": "rene@gmail.com", "kind": "gmail", "error": ""}],
                    "messages": [{"uid": "t9", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Tilbud", "date": "2026-12-12T08:00:00Z", "unread": True},
-                                {"uid": "t10", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Nøgle", "date": "2026-12-12T07:00:00Z", "unread": True}]}
+                                {"uid": "t10", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Nøgle", "date": "2026-12-12T07:00:00Z", "unread": True},
+                                {"uid": "t11", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "", "from": "nyhed@shop.dk", "subject": "Ugens nyhedsbrev", "date": "2026-12-11T07:00:00Z", "unread": True}]}
+        elif path == "/api/hub/message" and "uid=t11" in req.url:
+            wide = '<table width="680" style="width:680px"><tr><td style="background:#123;color:#fff;padding:20px"><h1>Ugens tilbud</h1><img src="https://shop.dk/x.png" onerror="parent.document.title=\'HACK\'"><a href="https://shop.dk/tilbud">Se tilbud</a></td></tr></table>'
+            out = {"uid": "t11", "subject": "Ugens nyhedsbrev", "from": "nyhed@shop.dk", "account": "rene@gmail.com", "kind": "gmail", "text": "Ugens tilbud", "message": "Ugens tilbud",
+                   "thread": [{"id": "m11", "from": "nyhed@shop.dk", "date": "2026-12-11T07:00:00Z", "to": ["rene@gmail.com"], "text": "Ugens tilbud",
+                               "html": wide + "<script>parent.document.title='HACK'</script><div class='gmail_quote'>GAMMEL TEKST</div>",
+                               "attachments": [{"filename": "katalog.pdf", "mime": "application/pdf", "size": 1250000, "id": "att1", "inline": False}]}]}
+        elif path == "/api/hub/attachment":
+            st["att"] = req.url
+            return await route.fulfill(status=200, headers={"content-type": "application/pdf", "access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body=b"%PDF-1.4 test")
         elif path == "/api/hub/message":
             out = {"uid": "t9", "subject": "Tilbud", "from_name": "Lone Jensen", "from": "lone@byg.dk", "account": "rene@gmail.com", "message": "Kan I torsdag?",
                    "kind": "gmail", "url": "https://mail.google.com/x", "to": ["rene@gmail.com", "ole@firma.dk"], "cc": ["kim@lejer.dk"],
@@ -118,7 +128,7 @@ async def run(p, name, viewport, launch):
     await go("mail")
     await page.wait_for_selector("#mxNew", timeout=60000)
     await page.wait_for_selector(".mx-row")
-    assert await page.locator(".mx-row").count() == 2
+    assert await page.locator(".mx-row").count() == 3
     # 2) Ny mail
     await page.click("#mxNew")
     await page.wait_for_selector(".ek-sheet")
@@ -173,6 +183,24 @@ async def run(p, name, viewport, launch):
     await page.click("#ekDraft")
     await page.wait_for_selector(".ek-sheet", state="detached")
     assert st["draft"][-1]["to"] == ["ny@kunde.dk"] and len(st["send"]) == 1
+    # 2b2) HTML-mail i originalform: lukket ramme uden scripts, skaleret til skærmen, citat skjult, bilag kan åbnes
+    await page.click(".mx-row >> nth=2")
+    await page.wait_for_selector("iframe.mx-frame")
+    fr = page.locator("iframe.mx-frame")
+    assert "allow-scripts" not in (await fr.get_attribute("sandbox")) and "allow-forms" not in (await fr.get_attribute("sandbox"))
+    await page.wait_for_function("(() => { const f = document.querySelector('iframe.mx-frame'); return f && f.contentDocument?.body?.innerText.includes('Ugens tilbud') && f.offsetHeight > 100; })()", timeout=10000)
+    assert await page.evaluate("document.title") != "HACK"
+    frame = page.frame_locator("iframe.mx-frame")
+    assert not await frame.locator(".gmail_quote").is_visible()
+    assert await frame.locator("a", has_text="Se tilbud").get_attribute("href") == "https://shop.dk/tilbud"
+    fits = await page.evaluate("(() => { const f = document.querySelector('iframe.mx-frame'); return f.contentDocument.documentElement.scrollWidth <= f.clientWidth + 6; })()")
+    assert fits, "HTML-mailen er bredere end skærmen"
+    assert "Shop" in await page.inner_text(".mx-msg.open .mx-msg-l1 b")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-html.png"))
+    await page.click("[data-att='0:0']")
+    await page.wait_for_function("1"); await page.wait_for_timeout(500)
+    assert "msg=m11" in st.get("att", "") and "id=att1" in st["att"], st.get("att")
+    if await page.locator("#mxBack").is_visible(): await page.click("#mxBack")
     # 2c) Mailklienten: hele tråden, svar alle med Jarvis, kortere, fortryd, citat, fortryd-send
     await page.click(".mx-row >> nth=0")
     await page.wait_for_selector(".mx-msg")

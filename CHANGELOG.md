@@ -1,5 +1,12 @@
 # Changelog
 
+## Mails vises som de er lavet (app v279) – 20. december 2026
+
+- **Gmail-mails hentes nu i originalform** direkte fra Gmail: nyhedsbreve, ordrer, notifikationer og alt med layout vises med billeder, tabeller og links – ikke som en klump tekst med lange links (eller rå data, når teksten manglede).
+- Mailen vises på en hvid flade i en lukket ramme: ingen scripts, ingen formularer, links åbner i en ny fane. Brede nyhedsbreve skaleres ned, så de passer på telefonen. Citeret tekst er skjult bag "···".
+- **Bilag** vises under mailen med navn og størrelse og kan åbnes med ét tryk.
+- Indbakken: afsender, dato og uddrag kommer fra trådens nyeste besked, og uddrag med "&#39;" og "&amp;" vises som almindelig tekst.
+- Rigtige Til/Cc og Message-ID fra Gmail, så svar havner i den rigtige tråd.
 ## El, ventilation og åbent køkken (app v278)
 
 - **Ny fane "El & vent." under Tegning:** el-plan med stikkontakter, lampeudtag og afbrydere pr. rum, faste tilslutninger (komfur 400 V, ovn, opvask, vask, tumbler), gruppeliste til eltavlen og HPFI. Ventilation med luftmængder (grundluftskifte 0,3 l/s pr. m², udsugning i køkken, bad, toilet og bryggers), anlægstype efter byggeår, indblæsning/udsugning pr. rum og skønnet kanallængde. Udskrift og SVG.

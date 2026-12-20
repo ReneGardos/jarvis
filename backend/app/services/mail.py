@@ -76,6 +76,30 @@ def body_text(msg: email.message.Message) -> str:
     return out[:MAX_BODY]
 
 
+MAX_HTML = 400_000
+
+
+def clean_html(s: str) -> str:
+    """Mailens HTML til visning i en lukket ramme (sandbox uden scripts). Fjerner det, der aldrig skal med: scripts,
+    iframes, objekter, formularer, meta-refresh og on*-håndtag. Ren funktion."""
+    s = re.sub(r"(?is)<(script|iframe|object|embed|applet|frame|frameset|noscript)\b.*?</\1\s*>", "", s or "")
+    s = re.sub(r"(?is)<(script|iframe|object|embed|applet|frame|frameset|base|link\b[^>]*rel=[\"']?import)[^>]*>", "", s)
+    s = re.sub(r"(?is)<meta[^>]+http-equiv[^>]*>", "", s)
+    s = re.sub(r"(?is)</?form\b[^>]*>", "", s)
+    s = re.sub(r"(?i)\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", s)
+    s = re.sub(r"(?i)(href|src)\s*=\s*([\"'])\s*(javascript|vbscript|data:text/html)[^\"']*\2", r'\1="#"', s)
+    return s[:MAX_HTML]
+
+
+def body_html(msg: email.message.Message) -> str:
+    """HTML-versionen af en mail (renset), hvis den har én."""
+    for part in (msg.walk() if msg.is_multipart() else [msg]):
+        if part.get_content_type() == "text/html" and not part.get_filename():
+            raw = part.get_payload(decode=True) or b""
+            return clean_html(raw.decode(part.get_content_charset() or "utf-8", errors="replace"))
+    return ""
+
+
 def strip_quoted(text: str) -> str:
     """Fjerner citeret tidligere korrespondance ("Den … skrev:", "> …"), så AI'en ser selve beskeden."""
     lines, out = text.splitlines(), []
@@ -136,7 +160,7 @@ def full(msg: email.message.Message, uid: str, bilag: bool = False) -> dict:
     d = summary(msg, uid)
     text = body_text(msg)
     d.update(to=[a for _, a in getaddresses([dec(msg.get("To"))]) if a], cc=[a for _, a in getaddresses([dec(msg.get("Cc"))]) if a],
-             text=text, message=strip_quoted(text) or text, references=(msg.get("References") or "").strip(),
+             text=text, html=body_html(msg), message=strip_quoted(text) or text, references=(msg.get("References") or "").strip(),
              attachments=[dec(p.get_filename()) for p in msg.walk() if p.get_filename()][:20])
     if bilag:
         d["bilag"] = attachment_texts(msg)
