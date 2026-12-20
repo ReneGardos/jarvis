@@ -6236,3 +6236,4 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 
 .cc-rum{margin:8px 0;padding:8px 12px;border:1px solid var(--line,#2a3140);border-radius:12px;font-size:13px}.cc-rum summary{cursor:pointer;font-weight:600}.cc-rumrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
 .cc-step{display:inline-flex;align-items:center;gap:6px}.cc-step button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line,#2a3140);background:transparent;color:inherit;font-size:16px}.cc-step b{min-width:14px;text-align:center}
+.tg-t table{min-width:0}
