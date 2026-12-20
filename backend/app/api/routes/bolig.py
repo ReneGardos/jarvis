@@ -44,12 +44,46 @@ async def dossier(adresse: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/luftfoto")
-async def luftfoto(x: float, y: float, r: float = 40):
+async def luftfoto(x: float, y: float, r: float = 40, db: AsyncSession = Depends(get_db)):
     """Luftfoto over et punkt i UTM32 (ETRS89/zone 32) som data-URL med bbox – til omrids og AI-analyse."""
     from app.services import dossier as D
     if not (400000 < x < 900000 and 6000000 < y < 6450000):
         raise HTTPException(400, "Koordinaten ligger ikke i Danmark")
-    return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0))))
+    return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0)), db=db))
+
+
+@router.get("/hoejder")
+async def hoejder(x: float, y: float, r: float = 32, db: AsyncSession = Depends(get_db)):
+    """Bygningshøjder (overflade minus terræn) fra Danmarks Højdemodel om et punkt i UTM32 – til tagform, hældning og omrids."""
+    from app.services import geodk
+    return await _safe(geodk.heights(db, x, y, max(12, min(60, r)), 128))
+
+
+@router.get("/kilder")
+async def kilder(adresse: str, db: AsyncSession = Depends(get_db)):
+    """Selvtest: hvilke datakilder virker for adressen lige nu – og hvad svarer de?"""
+    import time
+    from app.services import dossier as D, geodk
+    g = await _safe(P.geocode(adresse))
+    x, y = P.wgs84_to_utm32(g["lat"], g["lon"])
+    out = {"adresse": g.get("adresse"), "praecis": g.get("praecis"), "noegle": bool(await geodk.api_key(db)), "kilder": {}}
+
+    async def tjek(navn, coro, vis):
+        t0 = time.time()
+        try:
+            r = await coro
+            out["kilder"][navn] = {"ok": True, "ms": round((time.time() - t0) * 1000), "svar": vis(r)}
+        except Exception as e:  # noqa: BLE001
+            out["kilder"][navn] = {"ok": False, "ms": round((time.time() - t0) * 1000), "fejl": str(e)[:200]}
+    import httpx
+    await tjek("GeoDanmark bygninger", geodk.buildings(db, x, y), lambda r: f"{len(r)} bygninger, største {max((b['areal'] for b in r), default=0)} m²")
+    await tjek("Højdemodel (DHM)", geodk.heights(db, x, y, 24, 64), lambda r: f"{r['n']}×{r['m']} celler")
+    await tjek("Ortofoto (GeoDanmark)", geodk.ortho(db, D.aerial_bbox(x, y, 30), 256), lambda r: f"{len(r) // 1024} kB")
+    await tjek("BBR og matrikel", D.matrikel_bbr(db, x, y), lambda r: f"{len(r.get('bygninger') or [])} bygninger i BBR, grund {((r.get('matrikel') or {}).get('grundareal'))} m²")
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
+        await tjek("OpenStreetMap omrids", D.footprints(c, g["lat"], g["lon"]), lambda r: f"{len(r)} bygninger")
+    await tjek("Luftfoto (Esri, reserve)", D.aerial(x, y, 30, 256), lambda r: r.get("kilde"))
+    return out
 
 
 @router.get("/plantegninger")

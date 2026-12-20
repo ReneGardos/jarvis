@@ -3,7 +3,7 @@
 import { esc, generate, aiReady, save, state, toast } from "./core.js";
 import { api } from "./account.js";
 import { traceFromAerial } from "./aerial.js";
-import { autoHouseSmart, checkOf } from "./house-auto.js";
+import { measureAll, autoHouseSmart, checkOf } from "./house-auto.js";
 import { measureDossier } from "./aerial-measure.js";
 import { houseFromDossier, addExtension } from "./ejendom.js";
 import { thumbSVG } from "./cad-projects.js";
@@ -353,7 +353,8 @@ export function caseCardHTML(card) {
     ${f ? `<div class="cc-kpis"><div><span>Bebygget</span><b>${dk(f.bebygget_efter)} m²</b></div><div><span>Grund</span><b>${f.grund ? dk(f.grund, 0) + " m²" : "–"}</b></div><div><span>Byggeret ledig</span><b>${f.rest_m2 != null ? dk(f.rest_m2, 0) + " m²" : "–"}</b></div>${m?.annex ? `<div><span>Tilbygning</span><b>${dk(f.tilbygning)} m² · ${kr(f.guide.inklMoms)}</b></div>` : `<div><span>Skel</span><b>${f.skel_m != null ? dk(f.skel_m) + " m" : "–"}</b></div>`}</div>` : ""}
     ${flags.length ? `<ul class="cc-flags">${flags.map((x) => `<li class="${x.type}">${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
     ${d?._air?.data ? `<figure class="cc-proof"><canvas data-proof width="320" height="320" aria-label="Luftfoto med det målte omrids"></canvas><figcaption><b>Sådan så Jarvis huset</b><span><i class="p-hus"></i> brugt omrids</span>${d.fodaftryk?.hus?.ring ? `<span><i class="p-kort"></i> kortets bygning</span>` : ""}<span><i class="p-adr"></i> adressepunkt</span><small>Passer det ikke? Åbn Ejendomsmappen → 📏 Mål huset – så lærer Jarvis af rettelsen.</small></figcaption></figure>` : ""}
-    <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], kort_: null, manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
+    ${card.kilder ? `<div class="cc-kilder"><b>Datakilder for adressen</b>${card.kilder.fejl ? `<p class="cc-err">${esc(card.kilder.fejl)}</p>` : `${card.kilder.noegle ? "" : `<p class="cc-err">Datafordeler API-nøglen mangler. Den er gratis og giver de officielle bygningsomrids, højdemodellen (tagform og hældning), skarpt ortofoto og BBR. Opret den på datafordeler.dk → Administration → IT-system → API-nøgle, og indsæt den under Konto → Nøgler → "Datafordeler API-nøgle".</p>`}<ul>${Object.entries(card.kilder.kilder || {}).map(([k, v]) => `<li class="${v.ok ? "ok" : "bad"}">${v.ok ? "✅" : "❌"} <b>${esc(k)}</b> – ${esc(v.ok ? String(v.svar) : v.fejl)} <small>(${v.ms} ms)</small></li>`).join("")}</ul>`}</div>` : ""}
+    <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], "højdemodel": ["ok", "Husets form fundet i Danmarks Højdemodel"], kort_: null, manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
       if (card.omridsGrund && om[0] !== "warn") om[1] = card.omridsGrund;
       const kl = m?.site?.kloak, tm = state.settings.ejendom?.last?.tagMaal?.tag?.[0], TY = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" };
       const roofChip = tm && m?.roof ? `<span class="${tm.conf >= 0.6 ? "ok" : "warn"}">📐 Tag målt: ${TY[m.roof.type] || m.roof.type}, rygning ${m.roof.ridgeAxis === "x" ? "langs" : "på tværs"} (${Math.round(tm.conf * 100)} %)</span>` : "";
@@ -364,7 +365,7 @@ export function caseCardHTML(card) {
       const bgChip = card.bg ? `<span class="ai">⏳ ${esc(card.bg)} (huset er allerede tegnet)</span>` : "";
       return usik + bgChip + tjekChip + planChip + roofChip + dele + `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
     ${card.arkiv ? `<div class="cc-arkiv${card.arkiv.run ? " run" : card.arkiv.fejl ? " err" : " ok"}"><span>${card.arkiv.run ? "⏳" : card.arkiv.fejl ? "ℹ️" : "📄"}</span><span>${esc(card.arkiv.tekst)}${card.arkiv.live ? ` <a href="${esc(card.arkiv.live)}" target="_blank" rel="noopener">Se skycomputeren ↗</a>` : ""}</span></div>` : ""}
-    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn ghost sm" type="button" data-cc="diag" title="Kopiér en teknisk rapport om, hvad Jarvis fandt">🩺 Diagnose</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
+    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn ghost sm" type="button" data-cc="kilder" title="Test hvilke datakilder der virker for adressen">🔌 Datakilder</button><button class="btn ghost sm" type="button" data-cc="diag" title="Kopiér en teknisk rapport om, hvad Jarvis fandt">🩺 Diagnose</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
     <div class="cc-folder"><span>Sagsmappe:</span>${Object.entries(PURPOSES).map(([k, p]) => `<button type="button" class="cc-chip${k === card.purpose ? " on" : ""}" data-ccp="${k}">${esc(p.kort)}</button>`).join("")}<button class="btn sm" type="button" data-cc="zip">⬇ ZIP</button></div>
     <p class="cc-hint">Skriv fx <i>“lav en tilbygning på 25 m² mod syd”</i>, <i>“gør stuen 1 meter længere”</i> eller <i>“lav et tilbud til Hansen”</i> – så retter jeg sagen. ${esc(P.navn)} er valgt.</p></div>`;
 }
@@ -390,7 +391,7 @@ export function diagnose(card, d, m) {
     udhuse: (d?.fodaftryk?.udhuse || []).slice(0, 8).map((u) => [u.type, u.areal, rel(u.ring)?.[0]]),
     maalt: d?.omrids_maalt, valg: d?.omrids_valg, kilde: d?.omrids_kilde, brugt: rel(d?.omrids_manuelt), brugtAreal: ar(d?.omrids_manuelt),
     luft: d?._air ? { bbox: d._air.bbox?.map(Math.round), mpp: d._air.m_pr_px, kilde: d._air.kilde, kb: Math.round((d._air.data?.length || 0) / 1365) } : null,
-    tag: d?.tagMaal?.tag, tagValg: d?.tagValg, dele: d?.deleTyper, grund: d?.matrikel?.grundareal, salg: d?.salgFakta, planFakta: d?.planFakta, ai: aiReady(),
+    tag: d?.tagMaal?.tag, tagKilde: d?.tagMaal?.kilde, eave: d?.tagMaal?.eave, fpKilde: d?.fodaftryk_kilde, dhm: d?._dhm ? "ok" : d?.dhmFejl || null, fejl: d?.fejl, tagValg: d?.tagValg, dele: d?.deleTyper, grund: d?.matrikel?.grundareal, kilder: card?.kilder, salg: d?.salgFakta, planFakta: d?.planFakta, ai: aiReady(),
     model: m && { ydre: ext.length, indre: (m.walls || []).length - ext.length, hjoerner: ext.map((w) => [Math.round(w.x1 / 100) / 10, Math.round(w.y1 / 100) / 10]), tag: m.roof, tagdele: m.roofParts?.map((r) => [r.x0, r.y0, r.x1, r.y1, r.ridgeAxis]), rum: (m.labels || []).map((l) => l.text || l.navn).slice(0, 20), noter: (m.meta?.noter || m.notes || []).slice(0, 5), theta: m.site?.frame?.theta },
   };
 }
@@ -430,6 +431,11 @@ export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
     if (act === "kloak") { state.settings.cadPane = "kloak"; save("settings"); return goto("tegning"); }
     if (act === "holo") { const m = modelFor(d); return import("./holo-cad.js").then((H) => H.openHologram({ model: m, edit: true, onChange: (x) => { setModel(x); paint(); } })); }
     if (act === "map" || act === "arch") { state.settings.boligMode = "mappe"; save("settings"); goto("bolig"); if (act === "arch") setTimeout(() => document.querySelector(".cs-arch")?.scrollIntoView({ behavior: "smooth", block: "start" }), 700); return; }
+    if (act === "kilder") {
+      b.disabled = true; b.textContent = "Tester …";
+      try { msg.card.kilder = await api(`/api/property/kilder?adresse=${encodeURIComponent(msg.card.adresse)}`, { timeoutMs: 90000 }); } catch (err) { msg.card.kilder = { fejl: err.message }; }
+      onChange?.(); paint(); return;
+    }
     if (act === "diag") {
       const txt = JSON.stringify(diagnose(msg.card, d, d ? modelFor(d, { create: false }) : null));
       try { await navigator.clipboard.writeText(txt); toast("🩺 Diagnosen er kopieret – indsæt den i en besked til udvikleren"); }
@@ -467,7 +473,7 @@ export async function runCase(card, api, { onStep } = {}) {
     // Mål taget (rygningens retning) og bygningerne på luftfotoet
     if (d.adresse?.x && !d.tagMaal) {
       card.stepText = "Måler taget og bygningerne på luftfotoet …"; onStep?.();
-      try { if (!d._air?.bbox) d._air = await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`, { timeoutMs: 30000 }); await within(measureDossier(d, houseFromDossier), 20000, "Tagmålingen"); } catch {}
+      try { if (!d._air?.bbox) d._air = await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`, { timeoutMs: 30000 }); await within(measureAll(d, houseFromDossier), 20000, "Tagmålingen"); } catch {}
       card.stepText = null;
     }
     let { model } = houseFromDossier(d);

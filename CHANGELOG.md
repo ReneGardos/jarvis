@@ -1,5 +1,13 @@
 # Changelog
 
+## Officielle omrids, højdemodel og ortofoto – som de professionelle tagmålere (app v272)
+
+- **GeoDanmarks officielle bygningsomrids** (dem kommunerne selv bruger) hentes nu og vinder over OpenStreetMap.
+- **Danmarks Højdemodel** (laserscanning, 0,4 m): tagtype (sadel, valm, pult, fladt), rygningens retning, taghældning i grader, tagfodens højde og husets højeste punkt måles i højdedata i stedet for at blive gættet ud fra farver på et foto. Murhøjden sættes efter målingen.
+- **Huset findes i højdemodellen**, når kortet ikke har omridset: plane flader over 2 m ved adressen (træer sorteres fra).
+- **GeoDanmarks forårs-ortofoto** (10-12,5 cm, lodret) bruges som luftfoto; Esri er reserve.
+- **🔌 Datakilder** på sagskortet tester hver kilde for adressen og viser, hvad der virker. Alle de nye kilder kræver den gratis Datafordeler API-nøgle under Konto → Nøgler.
+
 ## Diagnose-knap på sagskortet (app v271)
 
 - **🩺 Diagnose** på sagskortet kopierer en kort teknisk rapport: hvad BBR, kortet og luftfoto-målingen sagde, hvilket omrids der blev brugt, tagmålingen, fejl undervejs og hvad der blev tegnet. Ingen billeder. Bruges til at finde ud af, hvorfor et bestemt hus bliver tegnet forkert.

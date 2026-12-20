@@ -67,7 +67,7 @@ export function houseFromDossier(d) {
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
   if (fp) m = applyFootprint(m, fp);
   const notes = [
-    fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
+    fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Højdemodel (målt)" ? "Danmarks Højdemodel (laserscanning)" : d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : (d.fodaftryk_kilde === "GeoDanmark" ? "GeoDanmarks officielle bygningsomrids" : "kortets bygningsomrids")} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
       : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
     ins.note,
     ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
@@ -179,6 +179,14 @@ export function applyRoofMeasure(m0, d) {
     if (main.type === "flat") m.roof.pitch = 2; else if ((m.roof.pitch || 0) < 15) m.roof.pitch = 25;
     if (m.build) m.build = { ...m.build, roof: main.type === "flat" ? "fladt" : m.build.roof === "fladt" ? "koldtloft" : m.build.roof };
   }
+  const dhm = d.tagMaal?.kilde === "Danmarks Højdemodel";
+  if (dhm && main && !valg.type) {
+    m.roof.type = main.type; if (main.pitch) m.roof.pitch = main.type === "flat" ? 2 : main.pitch;
+    if (m.build) m.build = { ...m.build, roof: main.type === "flat" ? "fladt" : m.build.roof === "fladt" ? "koldtloft" : m.build.roof };
+    const et = (d.bygninger || [])[0]?.etager || 1, eave = d.tagMaal.eave;
+    if (eave && et <= 1 && eave >= 2.1 && eave <= 3.6) m.wallHeight = Math.round(eave * 10) * 100;
+    notes.push(`Taget er målt i Danmarks Højdemodel (laserscanning): ${TYP[m.roof.type] || (m.roof.type === "mono" ? "ensidigt tag" : m.roof.type)}${main.type !== "flat" ? `, hældning ${main.pitch}°` : ""}, tagfod ${String(eave).replace(".", ",")} m og højeste punkt ${String(d.tagMaal.top).replace(".", ",")} m over terræn.`);
+  } else
   if (main) notes.push(`Taget målt på luftfotoet: ${TYP[m.roof.type] || m.roof.type}, rygning ${m.roof.ridgeAxis === "x" ? "langs" : "på tværs af"} huset (sikkerhed ${Math.round(main.conf * 100)} %).`);
   return { model: m, notes };
 }

@@ -6231,3 +6231,5 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 @media (max-width: 599px) { .mx-rb-s { flex: 0 0 52px; padding: 0; } .mx-rb-s span { display: none; } }
 @media (min-width: 900px) { .mx-bar .mx-back { display: none; } }
 .mx-tools .btn { display: inline-flex; align-items: center; gap: 7px; }
+
+.cc-kilder{margin:8px 0;padding:10px 12px;border:1px solid var(--line,#2a3140);border-radius:12px;font-size:13px}.cc-kilder ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:4px}.cc-kilder li.bad{color:#e0a23a}.cc-kilder small{opacity:.6}
