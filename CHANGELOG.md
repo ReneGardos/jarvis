@@ -1,5 +1,12 @@
 # Changelog
 
+## Huset er færdigt indeni (app v276)
+
+- **Inventar sættes ind automatisk** i huse tegnet fra en adresse: køkken, køleskab, bad (bruser, toilet, håndvask – også i smalle badeværelser), senge, sofa, vaskemaskiner.
+- **Radiatorer under vinduerne** i huse før 2005 med vandbåren varme (nyere huse regnes med gulvvarme), og **varmeunit/teknikskab** i bryggers efter BBR's varmekilde (fjernvarme, varmepumpe, gas/olie).
+- **Vindue i alle opholdsrum** med ydervæg, **terrassedøren er en rigtig dør** (skyde-/terrassedør i stedet for et vindue fra gulv til loft), og **bryggerset får en bagdør**.
+- **Rumtjek:** dagslys (glasareal i % af gulvareal) og redningsåbning pr. rum; rum uden ydervæg eller med for lidt lys vises på sagskortet.
+
 ## Roligere forside og oprydning (app v275) – 20. december 2026
 
 - **Forsiden er ca. 30 % kortere på telefon:** kernen er mindre, dine kort kommer lige efter live-strømmen, og agenterne står under dine kort. AI-kerne, systemmonitor, hukommelse og AI-modeller er skjult som standard (de står på Live og System, og kan hentes ind igen med ✎). Gamle gemte opstillinger skiftes én gang til den nye standard.
