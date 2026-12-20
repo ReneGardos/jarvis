@@ -39,6 +39,7 @@ async def run(p, name, viewport):
     browser = await p.chromium.launch()
     ctx = await browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")
+    await ctx.add_init_script("addEventListener('jarvis:ask', (e) => (window.__asks ||= []).push(String(e.detail)));")
     page = await ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: None if "sandboxed" in str(e) else errors.append(str(e)))
@@ -56,7 +57,7 @@ async def run(p, name, viewport):
     assert len(fund) >= 100, len(fund)
     assert fund[0]["titel"] == "Dannebrogsvindue 3-lag 120x120" and fund[0]["pris"] == 1200 and fund[0]["kilde"] == "Facebook Marketplace", fund[0]
     assert "bolig=" not in await page.evaluate("location.href"), "adressen skal ryddes"
-    await page.wait_for_function("document.querySelector('#view').innerText.includes('annoncer fra Facebook Marketplace')", timeout=30000)
+    await page.wait_for_function("(window.__asks || []).some((t) => t.includes('annoncer fra Facebook Marketplace'))", timeout=30000)
 
     # 2) Bolig-siden
     await page.evaluate("import('./app.js').then((m) => m.go('bolig'))")
