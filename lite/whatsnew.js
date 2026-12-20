@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 9, v: "v275", title: "Roligere forside", text: "Forsiden viser det vigtigste først, og en fejl står kun ét sted. Agenternes arbejde ses på Live, systemets tal på System – eller hent dem ind på forsiden med ✎.", go: "live" },
   { id: 8, v: "v246", title: "Bots: dine agenter som medarbejdere", text: "Én liste med alle bots, en samtale pr. bot, grupper, rutiner og \"lær den noget\". Lav en ny bot ved bare at give den et navn.", go: "agents" },
   { id: 7, v: "v244", title: "Kommandocentral på Live", text: "Nøgletal, et kort pr. agent med Pause/Detaljer/Stop, og hvad agenterne siger til hinanden.", go: "live" },
   { id: 6, v: "v244", title: "Mål hvor god Jarvis er", text: "Benchmark på System-siden: faste opgaver, succesrate, tid og pris – og udviklingen over tid.", go: "system" },
@@ -17,8 +18,8 @@ export function unseen(seen = 0, n = 3, news = NEWS) {
 }
 export const newestId = (news = NEWS) => Math.max(0, ...news.map((x) => x.id));
 
-export function newsCardHTML(seen) {
-  const items = unseen(seen);
+export function newsCardHTML(seen, n = 3) {
+  const items = unseen(seen, n);
   if (!items.length) return "";
   return `<section class="card wn-card" id="wnCard" aria-label="Nyt i Jarvis">
     <div class="wn-head"><b>Nyt i Jarvis</b><button class="x" type="button" id="wnClose" aria-label="Luk – jeg har set det">×</button></div>

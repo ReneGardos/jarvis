@@ -8,3 +8,6 @@ __pycache__/
 *.jarvis-bak
 forbindelseskode.txt
 selfhost/.env
+
+# Skærmbilleder fra browsertests hører ikke hjemme i roden (send dem til en mappe uden for repoet)
+/*.png
