@@ -631,7 +631,7 @@ async def _stitch_tiles(c, bb3857: list[float], size: int) -> bytes:
     return out.getvalue()
 
 
-async def aerial(x: float, y: float, r: float = 40, size: int = 768) -> dict:
+async def aerial(x: float, y: float, r: float = 40, size: int = 768, db=None) -> dict:
     """Luftfoto (ortofoto) over grunden. bbox er altid UTM32, så bygningsomrids kan lægges præcist ovenpå.
     Prøver Esri-eksport i UTM32, så i Web Mercator (begge værter), og til sidst sammensatte fliser."""
     import base64
@@ -644,6 +644,13 @@ async def aerial(x: float, y: float, r: float = 40, size: int = 768) -> dict:
     tries = [(h, {"bbox": ",".join(map(str, bb)), "bboxSR": "25832", "imageSR": "25832"}) for h in ESRI_HOSTS[:1]] + \
             [(h, {"bbox": ",".join(f"{v:.2f}" for v in bbm), "bboxSR": "3857", "imageSR": "3857"}) for h in ESRI_HOSTS]
     errs = []
+    if db is not None:  # officielt forårs-ortofoto (10-12,5 cm, lodret) når Datafordeler-nøglen findes
+        try:
+            from app.services import geodk
+            img = await geodk.ortho(db, bb, size)
+            return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(img).decode(), "kilde": "Luftfoto: GeoDanmark forårs-ortofoto (Klimadatastyrelsen)"}
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"GeoDanmark: {str(e)[:60]}")
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
         for host, p in tries:
             try:
@@ -805,6 +812,26 @@ async def listing_plans(adresse: str) -> dict:
             "note": None if res["plantegninger"] else ("Annoncen har ingen markeret plantegning – billederne gennemgås af AI'en" if res["andre"] else "Ingen billeder i annoncerne")}
 
 
+async def _geodk_buildings(db, x: float, y: float) -> list[dict]:
+    from app.services import geodk
+    return await geodk.buildings(db, x, y)
+
+
+def merge_sources(gdk: list[dict], osm: list[dict]) -> list[dict]:
+    """GeoDanmark-omrids med husnummer/type lånt fra det OSM-omrids, hvis midtpunkt ligger i bygningen. Ren funktion."""
+    out = []
+    for b in gdk:
+        hit = next((o for o in osm if point_in_poly(*centroid(o["ring"]), b["ring"])), None)
+        nb = dict(b)
+        if hit:
+            nb["husnr"], nb["vej"] = hit.get("husnr"), hit.get("vej")
+            if hit.get("osm_type") and hit["osm_type"] != "yes" and b.get("osm_type") == "yes":
+                nb["osm_type"] = hit["osm_type"]
+            nb["etager"], nb["tagform"] = hit.get("etager"), hit.get("tagform")
+        out.append(nb)
+    return out
+
+
 async def dossier(db, adresse: str) -> dict:
     import httpx
     from app.services import property as P
@@ -813,7 +840,7 @@ async def dossier(db, adresse: str) -> dict:
     fejl: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
         tasks = {"plan": P.plan_at(g["lat"], g["lon"]), "geo": geo_at(c, g["lat"], g["lon"], x, y), "mat": matrikel_bbr(db, x, y), "salg": boligsiden(c, g),
-                 "byg": footprints(c, g["lat"], g["lon"]), "arkiv": archive_links(g.get("kommune") or "")}
+                 "byg": footprints(c, g["lat"], g["lon"]), "gdk": _geodk_buildings(db, x, y), "arkiv": archive_links(g.get("kommune") or "")}
         res = dict(zip(tasks, await asyncio.gather(*tasks.values(), return_exceptions=True)))
     for k, v in res.items():
         if isinstance(v, Exception):
@@ -822,7 +849,11 @@ async def dossier(db, adresse: str) -> dict:
     mb = {"matrikel": None, "bygninger": []} if isinstance(res["mat"], Exception) else res["mat"]
     salg = {} if isinstance(res["salg"], Exception) else res["salg"]
     mat, byg = mb["matrikel"], mb["bygninger"]
-    fp = classify_footprints([] if isinstance(res["byg"], Exception) else res["byg"], x, y, (mat or {}).get("omrids"), byg, adresse)
+    # Officielle GeoDanmark-omrids vinder over OpenStreetMap; husnumre fra OSM bruges stadig til at pege det rigtige hus ud
+    osm_b = [] if isinstance(res["byg"], Exception) else res["byg"]
+    gdk_b = [] if isinstance(res["gdk"], Exception) else res["gdk"]
+    blds = merge_sources(gdk_b, osm_b) if gdk_b else osm_b
+    fp = classify_footprints(blds, x, y, (mat or {}).get("omrids"), byg, adresse)
     grund = (mat or {}).get("grundareal") or ((salg.get("adresse") or {}).get("grundareal"))
     # Etageareal til bebyggelsesprocenten: beboelse og erhverv (garager, carporte og udhuse under 50 m² tæller ikke med)
     eksist = sum((b.get("samlet_m2") or b.get("bolig_m2") or b.get("bebygget_m2") or 0) for b in byg if not str(b.get("anvendelse_kode") or "").startswith("9")) \
@@ -834,5 +865,6 @@ async def dossier(db, adresse: str) -> dict:
         "kilder": ["OpenStreetMap (adresse)", "Plandata.dk", "Datafordeleren: Matriklen og BBR", "GEUS jordartskort", "Miljøstyrelsens støjkort", "Miljøportalen (jordforurening)", "Boligsiden (uofficiel)", "OpenStreetMap/GeoDanmark (bygningsomrids)"],
         "hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    d["fodaftryk_kilde"] = "GeoDanmark" if gdk_b else ("OpenStreetMap" if osm_b else None)
     d["vurdering"] = summarize(d)
     return d

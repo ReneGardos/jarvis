@@ -6288,3 +6288,4 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .ec-after { margin: 10px 2px 0; }
 .composer-box textarea:focus { border-color: transparent; box-shadow: none; background: transparent; }
 #chat .ec ul, #chat .ec li { margin: 0; padding-left: 0; list-style: none; } #chat .ec .ec-warn li { padding-left: 14px; }
+.cc-kilder{margin:8px 0;padding:10px 12px;border:1px solid var(--line,#2a3140);border-radius:12px;font-size:13px}.cc-kilder ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:4px}.cc-kilder li.bad{color:#e0a23a}.cc-kilder small{opacity:.6}

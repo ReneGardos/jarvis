@@ -52,3 +52,11 @@ test("sikkerhedsnet: afslag om Google Earth-mål fanges, adressen huskes fra sam
   assert.ok(C.wantsHouseDrawing("lav plantegningen")); assert.ok(!C.wantsHouseDrawing("hvad er en plantegning?"));
   assert.equal(C.lastAddress(["Find plantegning over Danmarksgade 31 i ikast", "ok"]), "Danmarksgade 31, Ikast");
 });
+
+test("diagnose: kompakt rapport uden billeder", async () => {
+  const { diagnose } = await import("../case-ui.js");
+  const d = { adresse: { adresse: "Testvej 1", x: 100, y: 200 }, bygninger: [{ anvendelse: "Hus", bebygget_m2: 120 }], fodaftryk: { hus: { areal: 120, ring: [[100, 200], [110, 200], [110, 212], [100, 212]] } }, _air: { bbox: [1, 2, 3, 4], data: "x".repeat(5000) } };
+  const r = diagnose({ omrids: "kort" }, d, { walls: [{ x1: 0, y1: 0, x2: 1000, y2: 0, type: "ext" }], roof: { type: "gable" } });
+  assert.deepEqual(r.osm.ring[2], [10, 12]); assert.equal(r.model.ydre, 1);
+  assert.ok(JSON.stringify(r).length < 2500 && !JSON.stringify(r).includes("xxxx"));
+});

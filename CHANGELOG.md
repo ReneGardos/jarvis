@@ -1,12 +1,24 @@
 # Changelog
 
-## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v271)
+## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v273)
 
 - **"Find alt" sker nu i chatten:** Bed Jarvis finde udgifter, lån eller husleje, så søger den selv i bank, mail og regninger og viser fundene som et kort i chatten. Før blev du sendt væk til en anden side. Tryk "Læg alle ind" eller "Vælg selv". Uden ejendomsnavn søger den i alle ejendomme.
 - **Ærlig besked, når noget mangler:** Kortet viser, hvad banken og mailen gav, og tilbyder at forbinde dem, hvis de ikke kunne læses.
 - **Pæne kort i stedet for tekstvægge:** Overblik, regnskab, udgiftstjek og salgsberegning vises som kort med store tal og knapper – ikke som en lang tekst efterfulgt af de samme tal igen.
 - **Jarvis forstår flere måder at spørge på:** "Har lejeren betalt?", "Hvad er min friværdi?", "Hvad koster huset om måneden?" og lignende gav før chatten ingen adgang til ejendommene.
 - Skrivefeltet har ikke længere dobbelt ramme, når du skriver.
+
+## Officielle omrids, højdemodel og ortofoto – som de professionelle tagmålere (app v272)
+
+- **GeoDanmarks officielle bygningsomrids** (dem kommunerne selv bruger) hentes nu og vinder over OpenStreetMap.
+- **Danmarks Højdemodel** (laserscanning, 0,4 m): tagtype (sadel, valm, pult, fladt), rygningens retning, taghældning i grader, tagfodens højde og husets højeste punkt måles i højdedata i stedet for at blive gættet ud fra farver på et foto. Murhøjden sættes efter målingen.
+- **Huset findes i højdemodellen**, når kortet ikke har omridset: plane flader over 2 m ved adressen (træer sorteres fra).
+- **GeoDanmarks forårs-ortofoto** (10-12,5 cm, lodret) bruges som luftfoto; Esri er reserve.
+- **🔌 Datakilder** på sagskortet tester hver kilde for adressen og viser, hvad der virker. Alle de nye kilder kræver den gratis Datafordeler API-nøgle under Konto → Nøgler.
+
+## Diagnose-knap på sagskortet (app v271)
+
+- **🩺 Diagnose** på sagskortet kopierer en kort teknisk rapport: hvad BBR, kortet og luftfoto-målingen sagde, hvilket omrids der blev brugt, tagmålingen, fejl undervejs og hvad der blev tegnet. Ingen billeder. Bruges til at finde ud af, hvorfor et bestemt hus bliver tegnet forkert.
 
 ## Mine ejendomme: nyt, mere præmium udseende (app v270)
 
