@@ -36,6 +36,25 @@ const WALL = (v = "") => (/træ|bindingsværk/i.test(v) ? "traeskelet" : /letbet
  * Det eksisterende hus som CAD-model ud fra ejendomsmappen. Grundplanen er et kvalificeret gæt (BBR har areal, ikke
  * omrids): et rektangel i forholdet ca. 1,7:1 og et rumprogram ud fra boligareal og antal værelser.
  */
+/** Rumvalget for huset: dit eget valg (d.rumValg) oven på et gæt ud fra BBR/salgsannonce. Ren funktion. */
+export function roomChoice(d) {
+  const b = (d.bygninger || []).find((x) => (x.bolig_m2 || 0) > 0) || d.bygninger?.[0] || {}, bs = { ...(d.salg?.adresse || {}), ...(d.salgFakta || {}) };
+  const etager = Math.max(1, Math.round(b.etager || 1)), bolig = b.bolig_m2 || bs.boligareal || 130, year = b.opfoert || bs.byggeaar || 1975, per = bolig / etager;
+  const rooms = Math.max(2, Math.round(bs.vaerelser || bolig / 26));
+  const gaet = { sov: Math.max(1, rooms - 1), bad: Math.max(1, Math.round(bs.bad || 1)), toilet: per > 125 || (bs.toiletter || 0) > (bs.bad || 1), bryggers: per > 100, kontor: false, alrum: year >= 2000 };
+  return { ...gaet, ...(d.rumValg || {}), gaet: !d.rumValg };
+}
+/** Rumvalg → rumliste til planmotoren. Ren funktion. */
+export function roomList(c) {
+  const rum = [{ navn: "Entré" }, { navn: c.alrum ? "Køkken-alrum" : "Køkken" }, { navn: "Stue" }, { navn: "Bad" }, { navn: "Soveværelse" }];
+  for (let i = 1; i < Math.max(1, Math.min(8, c.sov)); i++) rum.push({ navn: "Værelse" });
+  for (let i = 1; i < Math.max(1, Math.min(4, c.bad)); i++) rum.push({ navn: "Bad" });
+  if (c.kontor) rum.push({ navn: "Kontor" });
+  if (c.bryggers) rum.push({ navn: "Bryggers" });
+  if (c.toilet) rum.push({ navn: "Toilet" });
+  return rum;
+}
+
 export function houseFromDossier(d) {
   const b = (d.bygninger || []).find((x) => (x.bolig_m2 || 0) > 0) || d.bygninger?.[0] || {};
   const bs = d.salg?.adresse || {};
@@ -45,10 +64,7 @@ export function houseFromDossier(d) {
   const year = b.opfoert || bs.byggeaar || 1975;
   const W = Math.max(6, Math.round(Math.sqrt(foot * 1.7) * 10) / 10), D = Math.max(5, Math.round((foot / W) * 10) / 10);
   const rooms = Math.max(2, Math.round(bs.vaerelser || bolig / 26));
-  const rum = [{ navn: "Entré" }, { navn: year >= 2000 ? "Køkken-alrum" : "Køkken" }, { navn: "Stue" }, { navn: "Bad" }, { navn: "Soveværelse" }];
-  for (let i = 0; i < Math.max(0, rooms - 2); i++) rum.push({ navn: "Værelse" });
-  if (bolig / etager > 100) rum.push({ navn: "Bryggers" });
-  if (bolig / etager > 125) rum.push({ navn: "Toilet" });
+  const rum = roomList(roomChoice(d));
   const roof = ROOF(b.tag, year);
   const build = { ext: WALL(b.ydervaeg), roof: roof.type === "flat" ? "fladt" : "koldtloft", floor: "terraen", ins: {} };
   const ins = insulationByYear(year); build.ins = { ext: ins.ext, roof: ins.roof, floor: ins.floor };
@@ -67,7 +83,7 @@ export function houseFromDossier(d) {
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
   if (fp) m = applyFootprint(m, fp);
   const notes = [
-    fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : "kortets bygningsomrids"} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
+    fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Højdemodel (målt)" ? "Danmarks Højdemodel (laserscanning)" : d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : (d.fodaftryk_kilde === "GeoDanmark" ? "GeoDanmarks officielle bygningsomrids" : "kortets bygningsomrids")} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
       : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
     ins.note,
     ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
@@ -179,6 +195,14 @@ export function applyRoofMeasure(m0, d) {
     if (main.type === "flat") m.roof.pitch = 2; else if ((m.roof.pitch || 0) < 15) m.roof.pitch = 25;
     if (m.build) m.build = { ...m.build, roof: main.type === "flat" ? "fladt" : m.build.roof === "fladt" ? "koldtloft" : m.build.roof };
   }
+  const dhm = d.tagMaal?.kilde === "Danmarks Højdemodel";
+  if (dhm && main && !valg.type) {
+    m.roof.type = main.type; if (main.pitch) m.roof.pitch = main.type === "flat" ? 2 : main.pitch;
+    if (m.build) m.build = { ...m.build, roof: main.type === "flat" ? "fladt" : m.build.roof === "fladt" ? "koldtloft" : m.build.roof };
+    const et = (d.bygninger || [])[0]?.etager || 1, eave = d.tagMaal.eave;
+    if (eave && et <= 1 && eave >= 2.1 && eave <= 3.6) m.wallHeight = Math.round(eave * 10) * 100;
+    notes.push(`Taget er målt i Danmarks Højdemodel (laserscanning): ${TYP[m.roof.type] || (m.roof.type === "mono" ? "ensidigt tag" : m.roof.type)}${main.type !== "flat" ? `, hældning ${main.pitch}°` : ""}, tagfod ${String(eave).replace(".", ",")} m og højeste punkt ${String(d.tagMaal.top).replace(".", ",")} m over terræn.`);
+  } else
   if (main) notes.push(`Taget målt på luftfotoet: ${TYP[m.roof.type] || m.roof.type}, rygning ${m.roof.ridgeAxis === "x" ? "langs" : "på tværs af"} huset (sikkerhed ${Math.round(main.conf * 100)} %).`);
   return { model: m, notes };
 }

@@ -7,7 +7,7 @@ import { api, isConnected } from "./account.js";
 import { addExtension, houseFromDossier, partsOf } from "./ejendom.js";
 import { measureDossier, PART_TYPES, dimsOf } from "./aerial-measure.js";
 import { traceFromAerial } from "./aerial.js";
-import { autoHouseSmart, learnFromManual, checkHTML } from "./house-auto.js";
+import { measureAll, autoHouseSmart, learnFromManual, checkHTML } from "./house-auto.js";
 import { openMeasure } from "./measure-ui.js";
 import { archiveCardHTML, caseFolderCardHTML, modelFor, wireArchive, wireCaseFolder } from "./case-ui.js";
 
@@ -172,7 +172,7 @@ export function mountDossier(host) {
       air = d._air && d._air.bbox ? d._air : await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`); d._air = air; persist(d); paintAir(d);
       // Mål taget og bygningerne på billedet (hurtigt, ingen AI)
       if (!d.omrids_valg) { try { await autoHouseSmart(d, { api }); d.tagMaal = null; persist(d); paintAir(d); } catch (e) { console.warn("omrids:", e); } }
-      if (!d.tagMaal) { try { await measureDossier(d, houseFromDossier); persist(d); paintAir(d); paintParts(d); } catch (e) { console.warn("måling:", e); } }
+      if (!d.tagMaal) { try { await measureAll(d, houseFromDossier); persist(d); paintAir(d); paintParts(d); } catch (e) { console.warn("måling:", e); } }
     }
     catch (e) { box.innerHTML = `<p class="muted" style="padding:12px">⚠️ Luftfoto: ${esc(e.message)}</p>`; }
   };
@@ -183,7 +183,7 @@ export function mountDossier(host) {
     box.querySelectorAll("[data-flip]").forEach((b) => (b.onclick = () => { const i = +b.dataset.flip, t = d.tagMaal?.tag?.[i]; const cur = d.tagValg?.[i] || t?.ridge || "x"; d.tagValg = { ...(d.tagValg || {}), [i]: cur === "x" ? "y" : "x" }; flipLine(d, i); persist(d); paintAir(d); paintParts(d); toast("Rygningen er vendt – byg huset igen i Tegning for at se det"); }));
     const ts = box.querySelector("[data-rooftype]"); if (ts) ts.onchange = () => { d.tagValg = { ...(d.tagValg || {}), type: ts.value || undefined }; if (!ts.value) delete d.tagValg.type; persist(d); paintParts(d); };
     box.querySelectorAll("[data-part]").forEach((sel) => (sel.onchange = () => { d.deleTyper = { ...(d.deleTyper || {}), [sel.dataset.part]: sel.value }; persist(d); paintParts(d); toast(`Bygning ${+sel.dataset.part + 2}: ${sel.value}`);
-      if (sel.value === "Del af huset" || d.tagMaal) { d.tagMaal = null; measureDossier(d, houseFromDossier).then(() => { persist(d); paintAir(d); paintParts(d); }).catch(() => {}); } }));
+      if (sel.value === "Del af huset" || d.tagMaal) { d.tagMaal = null; measureAll(d, houseFromDossier).then(() => { persist(d); paintAir(d); paintParts(d); }).catch(() => {}); } }));
   };
   const flipLine = (d, i) => { const ln = d.tagMaal?.lines?.[i]; if (!ln) return; const c = [(ln[0][0] + ln[1][0]) / 2, (ln[0][1] + ln[1][1]) / 2], h = [(ln[1][0] - ln[0][0]) / 2, (ln[1][1] - ln[0][1]) / 2]; d.tagMaal.lines[i] = [[c[0] + h[1], c[1] - h[0]], [c[0] - h[1], c[1] + h[0]]]; };
   const analyse = async (d, btn) => {
@@ -241,7 +241,7 @@ export function mountDossier(host) {
         openMeasure({ air: sharp, ring, title: d.adresse?.adresse || "Mål huset", bbrArea: bbr?.bebygget_m2 || null, onSave: async (r, as) => {
           if (as === "hus") { d.omrids_manuelt = r; d.omrids_kilde = "manuelt"; toast("Husets omrids er gemt – Jarvis lærer af din måling"); learnFromManual(d, r, { api }).then(() => { persist(d); const bx = document.getElementById("ejParts"); if (bx) bx.innerHTML = partsHTML(d); }); }
           else { const u = [...(d.fodaftryk?.udhuse || [])]; u.push({ ring: r, areal: Math.round(Math.abs(r.reduce((s2, a, i) => { const q = r[(i + 1) % r.length]; return s2 + a[0] * q[1] - q[0] * a[1]; }, 0)) / 2), type: as }); d.fodaftryk = { ...(d.fodaftryk || {}), udhuse: u }; d.deleTyper = { ...(d.deleTyper || {}), [u.length - 1]: as }; toast(`${as} er gemt`); }
-          d.tagMaal = null; try { await measureDossier(d, houseFromDossier); } catch {}
+          d.tagMaal = null; try { await measureAll(d, houseFromDossier); } catch {}
           persist(d); show(d);
         } });
       } catch (err) { toast("⚠️ " + err.message); }
@@ -253,13 +253,13 @@ export function mountDossier(host) {
       box.addEventListener("click", async (ev) => {
         box.classList.remove("ej-tap"); b.classList.remove("on");
         const r = box.getBoundingClientRect(), S = air.size || 768, seed = [((ev.clientX - r.left) / r.width) * S, ((ev.clientY - r.top) / r.height) * S];
-        try { const t = await traceFromAerial(d, { api, generate, aiOk: false, seedPx: seed }); d.tagMaal = null; await measureDossier(d, houseFromDossier); persist(d); show(d); toast(`Huset er målt ud fra dit tryk: ${t.seg?.area || "?"} m²`); }
+        try { const t = await traceFromAerial(d, { api, generate, aiOk: false, seedPx: seed }); d.tagMaal = null; await measureAll(d, houseFromDossier); persist(d); show(d); toast(`Huset er målt ud fra dit tryk: ${t.seg?.area || "?"} m²`); }
         catch (err) { toast("⚠️ " + err.message + " – prøv at trykke et andet sted på taget"); }
       }, { once: true });
     };
     out.querySelector('[data-air="seg"]').onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true; b.textContent = "Måler …";
-      try { const r = await traceFromAerial(d, { api, generate, aiOk: false }); d.tagMaal = null; await measureDossier(d, houseFromDossier); persist(d); show(d); toast(`Husets form målt på luftfotoet: ${r.seg?.area || "?"} m² (sikkerhed ${Math.round((r.seg?.conf || 0) * 100)} %)`); }
+      try { const r = await traceFromAerial(d, { api, generate, aiOk: false }); d.tagMaal = null; await measureAll(d, houseFromDossier); persist(d); show(d); toast(`Husets form målt på luftfotoet: ${r.seg?.area || "?"} m² (sikkerhed ${Math.round((r.seg?.conf || 0) * 100)} %)`); }
       catch (err) { toast("⚠️ " + err.message); b.disabled = false; b.textContent = "📐 Mål husets form"; }
     };
     out.querySelector('[data-ej="json"]').onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" })); a.download = "ejendomsmappe.json"; a.click(); };
