@@ -5,7 +5,7 @@ import { api } from "./account.js";
 import { traceFromAerial } from "./aerial.js";
 import { measureAll, autoHouseSmart, checkOf } from "./house-auto.js";
 import { measureDossier } from "./aerial-measure.js";
-import { houseFromDossier, addExtension } from "./ejendom.js";
+import { houseFromDossier, addExtension, roomChoice } from "./ejendom.js";
 import { thumbSVG } from "./cad-projects.js";
 import { PURPOSES, downloadZip, caseFacts, reportHTML } from "./case-folder.js";
 import { fileToPages, classifyPage, readPlan, readSewer, mergePlan, sewerLengths, SEWER_STYLE, WELL_NAME } from "./drawing-import.js";
@@ -354,6 +354,8 @@ export function caseCardHTML(card) {
     ${flags.length ? `<ul class="cc-flags">${flags.map((x) => `<li class="${x.type}">${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
     ${d?._air?.data ? `<figure class="cc-proof"><canvas data-proof width="320" height="320" aria-label="Luftfoto med det målte omrids"></canvas><figcaption><b>Sådan så Jarvis huset</b><span><i class="p-hus"></i> brugt omrids</span>${d.fodaftryk?.hus?.ring ? `<span><i class="p-kort"></i> kortets bygning</span>` : ""}<span><i class="p-adr"></i> adressepunkt</span><small>Passer det ikke? Åbn Ejendomsmappen → 📏 Mål huset – så lærer Jarvis af rettelsen.</small></figcaption></figure>` : ""}
     ${card.kilder ? `<div class="cc-kilder"><b>Datakilder for adressen</b>${card.kilder.fejl ? `<p class="cc-err">${esc(card.kilder.fejl)}</p>` : `${card.kilder.noegle ? "" : `<p class="cc-err">Datafordeler API-nøglen mangler. Den er gratis og giver de officielle bygningsomrids, højdemodellen (tagform og hældning), skarpt ortofoto og BBR. Opret den på datafordeler.dk → Administration → IT-system → API-nøgle, og indsæt den under Konto → Nøgler → "Datafordeler API-nøgle".</p>`}<ul>${Object.entries(card.kilder.kilder || {}).map(([k, v]) => `<li class="${v.ok ? "ok" : "bad"}">${v.ok ? "✅" : "❌"} <b>${esc(k)}</b> – ${esc(v.ok ? String(v.svar) : v.fejl)} <small>(${v.ms} ms)</small></li>`).join("")}</ul>`}</div>` : ""}
+    ${d ? (() => { const c = roomChoice(d), st = (k, navn, min, max) => `<span class="cc-step"><span>${navn}</span><button type="button" data-rum="${k}:-1" ${c[k] <= min ? "disabled" : ""} aria-label="Færre ${navn}">−</button><b>${c[k]}</b><button type="button" data-rum="${k}:1" ${c[k] >= max ? "disabled" : ""} aria-label="Flere ${navn}">+</button></span>`, tg = (k, navn) => `<button type="button" class="cc-chip${c[k] ? " on" : ""}" data-rum="${k}:t" aria-pressed="${!!c[k]}">${navn}</button>`;
+      return `<details class="cc-rum"${card.rumOpen ? " open" : ""}><summary>🛏 Ret rummene${c.gaet ? " <small>(gættet ud fra BBR)</small>" : ""}</summary><div class="cc-rumrow">${st("sov", "Soveværelser", 1, 8)}${st("bad", "Badeværelser", 1, 4)}</div><div class="cc-rumrow">${tg("alrum", "Køkken-alrum")}${tg("bryggers", "Bryggers")}${tg("toilet", "Gæstetoilet")}${tg("kontor", "Kontor")}</div><small class="muted">Jarvis tegner planen om inde i husets omrids med det samme.</small></details>`; })() : ""}
     <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], "højdemodel": ["ok", "Husets form fundet i Danmarks Højdemodel"], kort_: null, manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
       if (card.omridsGrund && om[0] !== "warn") om[1] = card.omridsGrund;
       const kl = m?.site?.kloak, tm = state.settings.ejendom?.last?.tagMaal?.tag?.[0], TY = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" };
@@ -391,7 +393,7 @@ export function diagnose(card, d, m) {
     udhuse: (d?.fodaftryk?.udhuse || []).slice(0, 8).map((u) => [u.type, u.areal, rel(u.ring)?.[0]]),
     maalt: d?.omrids_maalt, valg: d?.omrids_valg, kilde: d?.omrids_kilde, brugt: rel(d?.omrids_manuelt), brugtAreal: ar(d?.omrids_manuelt),
     luft: d?._air ? { bbox: d._air.bbox?.map(Math.round), mpp: d._air.m_pr_px, kilde: d._air.kilde, kb: Math.round((d._air.data?.length || 0) / 1365) } : null,
-    tag: d?.tagMaal?.tag, tagKilde: d?.tagMaal?.kilde, eave: d?.tagMaal?.eave, fpKilde: d?.fodaftryk_kilde, dhm: d?._dhm ? "ok" : d?.dhmFejl || null, fejl: d?.fejl, tagValg: d?.tagValg, dele: d?.deleTyper, grund: d?.matrikel?.grundareal, kilder: card?.kilder, salg: d?.salgFakta, planFakta: d?.planFakta, ai: aiReady(),
+    tag: d?.tagMaal?.tag, tagKilde: d?.tagMaal?.kilde, eave: d?.tagMaal?.eave, fpKilde: d?.fodaftryk_kilde, dhm: d?._dhm ? "ok" : d?.dhmFejl || null, fejl: d?.fejl, tagValg: d?.tagValg, dele: d?.deleTyper, rum: d?.rumValg, grund: d?.matrikel?.grundareal, kilder: card?.kilder, salg: d?.salgFakta, planFakta: d?.planFakta, ai: aiReady(),
     model: m && { ydre: ext.length, indre: (m.walls || []).length - ext.length, hjoerner: ext.map((w) => [Math.round(w.x1 / 100) / 10, Math.round(w.y1 / 100) / 10]), tag: m.roof, tagdele: m.roofParts?.map((r) => [r.x0, r.y0, r.x1, r.y1, r.ridgeAxis]), rum: (m.labels || []).map((l) => l.text || l.navn).slice(0, 20), noter: (m.meta?.noter || m.notes || []).slice(0, 5), theta: m.site?.frame?.theta },
   };
 }
@@ -422,6 +424,13 @@ export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
   const paint = () => { slot.innerHTML = caseCardHTML(msg.card); try { paintProof(slot.querySelector("[data-proof]"), state.settings.ejendom?.last); } catch (e) { console.warn("bevis:", e); } };
   paint();
   slot.onclick = async (e) => {
+    const rb = e.target.closest("[data-rum]");
+    if (rb) {
+      const d0 = state.settings.ejendom?.last; if (!d0) return; const [k, op] = rb.dataset.rum.split(":"), c = roomChoice(d0); delete c.gaet;
+      c[k] = op === "t" ? !c[k] : Math.max(1, c[k] + +op); d0.rumValg = c; msg.card.rumOpen = true; msg.card.planKilde = null;
+      try { let m2 = houseFromDossier(d0).model; if (msg.card.annex) m2 = annexFromIntent(m2, msg.card.annex).model; state.settings.cadModel = m2; state.settings.cadProjectId = null; save("settings"); } catch (err) { toast("⚠️ " + err.message); }
+      onChange?.(); paint(); return;
+    }
     const b = e.target.closest("[data-cc],[data-ccp]"); if (!b) return;
     const d = state.settings.ejendom?.last, act = b.dataset.cc;
     if (b.dataset.ccp) { msg.card.purpose = b.dataset.ccp; state.settings.casePurpose = b.dataset.ccp; save("settings"); onChange?.(); paint(); return; }
