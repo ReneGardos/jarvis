@@ -65,7 +65,7 @@ export function homeCardHTML() {
   if (p.complete) return "";
   return `<section class="fb-home card" aria-label="Kom i gang">
     <div class="fb-ring" style="--p:${p.pct}"><span>${p.done}/${p.total}</span></div>
-    <div class="fb-home-txt"><b>Forbind dit liv til Jarvis</b><span>${p.next ? `Næste: ${esc(p.next.title)} – ${esc(p.next.sub)}` : "Næsten færdig"}</span></div>
+    <div class="fb-home-txt"><b>Kom i gang med Jarvis</b><span>${p.next ? `Næste: ${esc(p.next.title)} – ${esc(p.next.sub)}` : "Næsten færdig"}</span></div>
     <div class="fb-home-act"><button class="btn sm" type="button" data-go="forbind">Fortsæt</button>
       <button class="iconbtn" type="button" id="fbHide" aria-label="Skjul">${ic("close", 16)}</button></div>
   </section>`;

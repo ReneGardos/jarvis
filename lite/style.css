@@ -6237,6 +6237,20 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .cc-rum{margin:8px 0;padding:8px 12px;border:1px solid var(--line,#2a3140);border-radius:12px;font-size:13px}.cc-rum summary{cursor:pointer;font-weight:600}.cc-rumrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
 .cc-step{display:inline-flex;align-items:center;gap:6px}.cc-step button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line,#2a3140);background:transparent;color:inherit;font-size:16px}.cc-step b{min-width:14px;text-align:center}
 .tg-t table{min-width:0}
+/* ---- Gennemgang 20/12: roligere forside på telefon, én samlet statuslinje, større trykflader ---- */
+.kc-alert { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid rgba(248, 113, 113, .35); background: rgba(248, 113, 113, .08); }
+.kc-alert > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.kc-alert b { font-size: 14px; color: var(--text); letter-spacing: 0; }
+.kc-alert span:not(.kc-dot) { font-size: 12.5px; color: var(--muted); }
+.kc-alert .btn { flex: none; min-height: 40px; }
+.kc[data-core="error"] .kc-state.error { color: var(--muted); }
+.kc-more { min-height: 36px; padding-inline: 10px; }
+.wn-head .x, .wl-welcome .x { min-width: 40px; min-height: 40px; }
+@media (max-width: 699px) {
+  .kc-home .kc-orb-wrap { min-height: 0; padding-top: 14px; padding-bottom: 14px; }
+  .kc-home .kc-orb { min-height: 132px; }
+}
 
 /* Renoveringsplan (reno-plan.js) */
 .rp-card h4 { margin: 14px 0 6px; font-size: 14px; }
