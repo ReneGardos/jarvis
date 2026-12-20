@@ -187,7 +187,8 @@ async function openMail(source, uid) {
   catch (e) { r.innerHTML = `<div class="warnbox">${esc(e.message || "Kunne ikke åbne mailen")}</div>`; return; }
   if (ui.open !== key) return;
   m = { ...item, ...m, source, uid, key };
-  const thread = (m.thread || []).length ? m.thread : [{ from_name: m.from_name, from: m.from, date: m.date, to: m.to || [], cc: m.cc || [], text: m.message || m.text || "" }];
+  const thread = (m.thread || []).length ? m.thread : [{ from_name: m.from_name, from: m.from, date: m.date, to: m.to || [], cc: m.cc || [],
+    text: m.text || m.message || "", html: m.html || "", attachments: m.attachments || [] }];
   const last = thread.at(-1);
   m.to = m.to?.length ? m.to : last.to || []; m.cc = m.cc?.length ? m.cc : last.cc || [];
   const msgHtml = (x, i) => {
@@ -200,8 +201,11 @@ async function openMail(source, uid) {
       <button type="button" class="mx-msg-h" aria-expanded="${open}">${avatar(who, x.from)}
         <span class="mx-msg-who"><span class="mx-msg-l1"><b>${esc(who)}</b><time>${esc(shortDate(x.date))}</time></span>
         <small class="mx-msg-l2">${open ? esc(x.from || "") + (rcpt ? ` · ${esc(rcpt)}` : "") : esc(A.splitQuoted(x.text || "").main.replace(/\s+/g, " ").slice(0, 90))}</small></span></button>
-      <div class="mx-msg-b"><div class="mx-text">${A.linkify(esc(main || "(tom mail)"))}</div>
-        ${quoted ? `<details class="mx-q"><summary>···</summary><div class="mx-text">${A.linkify(esc(quoted))}</div></details>` : ""}</div></article>`;
+      <div class="mx-msg-b">${x.html ? `<div class="mx-html" data-html="${i}"></div>` : `<div class="mx-text">${A.linkify(esc(main || "(tom mail)"))}</div>
+        ${quoted ? `<details class="mx-q"><summary>···</summary><div class="mx-text">${A.linkify(esc(quoted))}</div></details>` : ""}`}
+        ${(x.attachments || []).filter((a) => a && typeof a === "object" && !a.inline).length ? `<div class="mx-att">${x.attachments.filter((a) => typeof a === "object" && !a.inline).map((a, j) =>
+          `<button type="button" class="mx-file" data-att="${i}:${j}" title="Åbn ${esc(a.filename)}">${ic("file", 18)}<span><b>${esc(a.filename)}</b><small>${esc(A.fileSize(a.size))}</small></span></button>`).join("")}</div>`
+          : (x.attachments || []).filter((a) => typeof a === "string").length ? `<p class="mx-att-names">${ic("clip", 15)} ${esc(x.attachments.join(", "))}</p>` : ""}</div></article>`;
   };
   const sender = A.displayName(m.from_name, m.from);
   const iconBtn = (act, icon, label, cls = "") => `<button type="button" class="mx-ib ${cls}" data-act="${act}" aria-label="${label}" title="${label}">${ic(icon, 21)}<span>${label}</span></button>`;
@@ -232,6 +236,11 @@ async function openMail(source, uid) {
       <button type="button" class="mx-rb mx-rb-s" data-act="forward" aria-label="Videresend" title="Videresend">${ic("mforward", 19)}<span>Videresend</span></button>
     </div>
   </div>`;
+  $$("[data-html]", r).forEach((el) => mountHtml(el, thread[+el.dataset.html].html));
+  $$("[data-att]", r).forEach((b) => (b.onclick = () => {
+    const [i, j] = b.dataset.att.split(":").map(Number), x = thread[i], a = x.attachments.filter((y) => typeof y === "object" && !y.inline)[j];
+    openAttachment(source, x.id, a, b);
+  }));
   const menu = $("#mxMenu"), more = $("#mxMore");
   more.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; more.setAttribute("aria-expanded", String(!menu.hidden)); };
   r.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#mxMenu, #mxMore")) { menu.hidden = true; more.setAttribute("aria-expanded", "false"); } });
@@ -254,6 +263,62 @@ async function openMail(source, uid) {
   };
   $$("[data-act]", r).forEach((b) => (b.onclick = () => act[b.dataset.act]()));
   r.scrollTop = 0;
+}
+
+// ------------------------------------------------------------------ HTML-mails i en lukket ramme
+const MAIL_CSS = `html,body{margin:0;background:#fff;color:#1f2328}body{padding:16px;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:100%}
+img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}a{color:#0b63ce}
+.gmail_quote,blockquote.gmail_quote,blockquote[type=cite],#appendonsend,div[id^=divRplyFwdMsg],div[id^=divRplyFwdMsg]~*{display:none}
+body.q .gmail_quote,body.q blockquote,body.q #appendonsend,body.q div[id^=divRplyFwdMsg],body.q div[id^=divRplyFwdMsg]~*{display:revert}`;
+
+/** Mailens egen HTML i en iframe uden scripts, formularer og plugins. Links åbner i en ny fane. Højden følger indholdet,
+ *  og en for bred mail (typisk 600-700 px nyhedsbreve) skaleres ned, så den passer på telefonen. */
+function mountHtml(el, html) {
+  const f = document.createElement("iframe");
+  f.className = "mx-frame"; f.title = "Mailens indhold";
+  f.setAttribute("sandbox", "allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+  f.setAttribute("referrerpolicy", "no-referrer");
+  f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<base target="_blank"><style>${MAIL_CSS}</style></head><body>${html}</body></html>`;
+  el.appendChild(f);
+  const hasQuote = /gmail_quote|blockquote|divRplyFwdMsg|appendonsend/i.test(html);
+  if (hasQuote) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "mx-qbtn"; b.textContent = "···"; b.title = "Vis citeret tekst";
+    b.onclick = () => { const d = f.contentDocument; d?.body.classList.toggle("q"); fit(); };
+    el.appendChild(b);
+  }
+  const fit = () => {
+    const d = f.contentDocument; if (!d?.body) return;
+    d.body.style.zoom = "";
+    const w = f.clientWidth || el.clientWidth, sw = d.documentElement.scrollWidth;
+    if (sw > w + 4 && w > 0) d.body.style.zoom = String(Math.max(0.4, w / sw));
+    f.style.height = Math.min(Math.ceil(d.documentElement.scrollHeight * 1) + 2, 20000) + "px";
+  };
+  f.addEventListener("load", () => {
+    fit();
+    const d = f.contentDocument;
+    d?.addEventListener("load", fit, true);           // billeder, der indlæses senere
+    try { new ResizeObserver(fit).observe(d.body); } catch {}
+    setTimeout(fit, 400); setTimeout(fit, 1500);
+  });
+}
+
+async function openAttachment(source, msgId, a, btn) {
+  if (!a?.id) return toast("Bilaget kan ikke hentes herfra – åbn mailen i Gmail");
+  btn.disabled = true;
+  try {
+    const { backendUrl, token } = await import("./account.js");
+    const res = await fetch(`${backendUrl()}/api/hub/attachment?${new URLSearchParams({ source, msg: msgId, id: a.id, name: a.filename })}`,
+      { headers: { Authorization: "Bearer " + token() }, credentials: "omit" });
+    if (!res.ok) throw new Error(res.status === 404 ? "Bilaget findes ikke længere" : `Kunne ikke hente bilaget (${res.status})`);
+    const url = URL.createObjectURL(await res.blob());
+    const w = window.open(url, "_blank", "noopener");
+    if (!w) { const l = document.createElement("a"); l.href = url; l.download = a.filename; l.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { toast(e.message || "Kunne ikke hente bilaget"); }
+  finally { btn.disabled = false; }
 }
 
 async function quickReplies(m, replyOpts) {

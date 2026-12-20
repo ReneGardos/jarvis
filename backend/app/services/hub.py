@@ -71,6 +71,11 @@ def _iso(v) -> str | None:
         return None
 
 
+def _unesc(s: str) -> str:
+    import html as _h
+    return _h.unescape(s or "").replace("\u200c", "").replace("\u034f", "").strip()
+
+
 def gmail_threads(data: dict, account: str, source: str) -> list[dict]:
     """Gmail `search_threads` → samme form som IMAP-indbakken (+ konto og kilde)."""
     out = []
@@ -78,6 +83,9 @@ def gmail_threads(data: dict, account: str, source: str) -> list[dict]:
         if not isinstance(t, dict) or not t.get("id"):
             continue
         msgs = [m for m in t.get("messages") or [] if isinstance(m, dict)]
+        # Den nyeste besked bestemmer afsender, dato og uddrag (uanset hvilken rækkefølge tjenesten sender dem i)
+        if all(_iso(m.get("date") or m.get("internalDate")) for m in msgs):
+            msgs.sort(key=lambda m: _iso(m.get("date") or m.get("internalDate")) or "")
         last = msgs[-1] if msgs else {}
         sender = last.get("sender") or last.get("from") or t.get("sender") or ""
         if isinstance(sender, dict):
@@ -91,8 +99,9 @@ def gmail_threads(data: dict, account: str, source: str) -> list[dict]:
         out.append({"uid": str(t["id"]), "source": source, "account": account, "kind": "gmail",
                     "from_name": name, "from": addr,
                     # Googles Thread har emne og uddrag på hver besked, ikke på tråden
-                    "subject": str(t.get("subject") or next((m.get("subject") for m in msgs if m.get("subject")), "") or "(intet emne)")[:300],
-                    "snippet": re.sub(r"\s+", " ", str(t.get("snippet") or last.get("snippet") or ""))[:240],
+                    "subject": _unesc(str(t.get("subject") or next((m.get("subject") for m in msgs if m.get("subject")), "") or "(intet emne)"))[:300],
+                    # Gmails uddrag er HTML-kodet (&#39; &amp;) – vis det som almindelig tekst
+                    "snippet": _unesc(re.sub(r"\s+", " ", str(last.get("snippet") or t.get("snippet") or "")))[:240],
                     "date": _iso(last.get("date") or t.get("date") or last.get("internalDate")),
                     "unread": "UNREAD" in labels, "url": t.get("viewUrl") or last.get("viewUrl") or "",
                     "count": int(t.get("messageCount") or len(msgs) or 1)})
@@ -293,6 +302,99 @@ async def inbox(db, user_id: int, *, limit: int = 30, unread: bool = False, q: s
     return {"accounts": accounts, "messages": merge_mail([r for _, r, _ in results], limit)}
 
 
+GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me/"
+
+
+async def gmail_api_get(user_id: int, conn: dict, path: str) -> dict:
+    """GET mod Gmails eget API med brugerens Google-login (samme login som Gmail-forbindelsen)."""
+    from urllib.parse import quote
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session
+    async with system_session(SessionLocal) as db:
+        token = await C.fresh_token(db, user_id, conn)
+    head, _, query = path.partition("?")
+    url = GMAIL_API + "/".join(quote(x, safe="") for x in head.split("/")) + (f"?{query}" if query else "")
+    async with await C._http() as client:
+        r = await client.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+    if r.status_code >= 400:
+        raise ValueError(f"Gmail svarede {r.status_code}")
+    return r.json()
+
+
+def _b64(data: str) -> bytes:
+    import base64
+    return base64.urlsafe_b64decode((data or "") + "=" * (-len(data or "") % 4))
+
+
+def _charset(part: dict) -> str:
+    for h in part.get("headers") or []:
+        if str(h.get("name", "")).lower() == "content-type":
+            m = re.search(r'charset="?([\w.-]+)', str(h.get("value", "")), re.I)
+            if m:
+                return m.group(1)
+    return "utf-8"
+
+
+def gmail_message_parts(payload: dict) -> dict:
+    """Én Gmail-besked (format=full) → {text, html, attachments}. Bilag har id, så de kan hentes senere. Ren funktion."""
+    from app.services import mail as M
+    out = {"text": "", "html": "", "attachments": []}
+
+    def walk(p: dict):
+        mime = str(p.get("mimeType") or "").lower()
+        body = p.get("body") or {}
+        name = p.get("filename") or ""
+        if name:
+            out["attachments"].append({"filename": name[:200], "mime": mime, "size": int(body.get("size") or 0),
+                                       "id": str(body.get("attachmentId") or ""), "inline": any(
+                                           str(h.get("name", "")).lower() == "content-id" for h in p.get("headers") or [])})
+        elif mime in ("text/plain", "text/html") and body.get("data"):
+            txt = _b64(body["data"]).decode(_charset(p), errors="replace")
+            key = "text" if mime == "text/plain" else "html"
+            if not out[key]:
+                out[key] = txt
+        for c in p.get("parts") or []:
+            walk(c)
+    walk(payload or {})
+    out["html"] = M.clean_html(out["html"]) if out["html"] else ""
+    if not out["text"] and out["html"]:
+        out["text"] = M.html_to_text(out["html"])
+    out["text"] = out["text"][:M.MAX_BODY]
+    return out
+
+
+def gmail_rest_parse(thread: dict) -> dict:
+    """En Gmail-tråd (users.threads.get, format=full) → læsevisningens form: emne, afsender, modtagere, dato, tekst,
+    HTML og bilag for hver besked (ældste først) + felterne fra den seneste besked øverst. Ren funktion."""
+    from app.services import mail as M
+    msgs = [m for m in (thread.get("messages") or []) if isinstance(m, dict)][-25:]
+    out, budget = [], 1_500_000
+    for m in msgs:
+        pl = m.get("payload") or {}
+        hd = {str(h.get("name", "")).lower(): str(h.get("value", "")) for h in pl.get("headers") or []}
+        name, addr = parseaddr(M.dec(hd.get("from", "")))
+        parts = gmail_message_parts(pl)
+        html = parts["html"] if len(parts["html"]) <= budget else ""
+        budget -= len(html)
+        try:
+            when = parsedate_to_datetime(hd["date"]).isoformat() if hd.get("date") else _iso(m.get("internalDate"))
+        except Exception:  # noqa: BLE001
+            when = None
+        out.append({"id": str(m.get("id") or ""), "from_name": name, "from": addr, "date": when,
+                    "to": _addrs({"to": M.dec(hd.get("to", ""))}, "to"), "cc": _addrs({"cc": M.dec(hd.get("cc", ""))}, "cc"),
+                    "subject": M.dec(hd.get("subject", "")), "message_id": hd.get("message-id", "").strip(),
+                    "references": hd.get("references", "").strip(), "text": parts["text"][:12000], "html": html,
+                    "attachments": parts["attachments"][:20], "unread": "UNREAD" in (m.get("labelIds") or [])})
+    if not out:
+        return {"thread": []}
+    last = out[-1]
+    subject = next((x["subject"] for x in out if x["subject"]), "")
+    return {"thread": out, "subject": subject, "from_name": last["from_name"], "from": last["from"], "date": last["date"],
+            "to": last["to"], "cc": last["cc"], "gmail_message_id": last["id"], "message_id": last["message_id"],
+            "references": last["references"], "text": last["text"], "message": M.strip_quoted(last["text"]) or last["text"],
+            "html": last["html"], "attachments": [a["filename"] for a in last["attachments"] if not a["inline"]]}
+
+
 def _addrs(m, *keys) -> list[str]:
     """Adresser fra et felt, der kan være tekst ("A <a@x>, b@y") eller en liste. Ren funktion."""
     from email.utils import getaddresses
@@ -344,6 +446,15 @@ async def read(db, user_id: int, source: str, uid: str, bilag: bool = False) -> 
         from app.services import composio as CP
         return await CP.gmail_read(await _composio_key(), conn, uid)
     if conn.get("kind") == "gmail":
+        # Først Gmails eget API: hele tråden i originalform (HTML, tekst, bilag, rigtige modtagere). Ellers Googles Gmail-MCP.
+        try:
+            t = gmail_rest_parse(await gmail_api_get(user_id, conn, f"threads/{uid}?format=full"))
+            if t["thread"]:
+                return {**t, "uid": uid, "source": source, "account": conn.get("account", ""), "kind": "gmail",
+                        "url": f"https://mail.google.com/mail/u/0/#all/{uid}"}
+        except Exception as e:  # noqa: BLE001 – fald tilbage til MCP
+            import logging
+            logging.getLogger("jarvis.hub").info("Gmail API read faldt tilbage til MCP: %s", str(e)[:160])
         data = await _mcp_call(user_id, conn, "get_thread", {"threadId": uid, "messageFormat": "PLAIN_TEXT"})
         msgs = _first_list(data, "messages")
         last = msgs[-1] if msgs else data
