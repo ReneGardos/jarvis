@@ -1,5 +1,13 @@
 # Changelog
 
+## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v271)
+
+- **"Find alt" sker nu i chatten:** Bed Jarvis finde udgifter, lån eller husleje, så søger den selv i bank, mail og regninger og viser fundene som et kort i chatten. Før blev du sendt væk til en anden side. Tryk "Læg alle ind" eller "Vælg selv". Uden ejendomsnavn søger den i alle ejendomme.
+- **Ærlig besked, når noget mangler:** Kortet viser, hvad banken og mailen gav, og tilbyder at forbinde dem, hvis de ikke kunne læses.
+- **Pæne kort i stedet for tekstvægge:** Overblik, regnskab, udgiftstjek og salgsberegning vises som kort med store tal og knapper – ikke som en lang tekst efterfulgt af de samme tal igen.
+- **Jarvis forstår flere måder at spørge på:** "Har lejeren betalt?", "Hvad er min friværdi?", "Hvad koster huset om måneden?" og lignende gav før chatten ingen adgang til ejendommene.
+- Skrivefeltet har ikke længere dobbelt ramme, når du skriver.
+
 ## Mine ejendomme: nyt, mere præmium udseende (app v270)
 
 - Blødere hjørner, mere luft mellem kortene, større tal og en tydeligere forside med lys glød.
