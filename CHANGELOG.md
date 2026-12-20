@@ -1,12 +1,28 @@
 # Changelog
 
-## Mails vises som de er lavet (app v274) – 20. december 2026
+## Mails vises som de er lavet (app v276) – 20. december 2026
 
 - **Gmail-mails hentes nu i originalform** direkte fra Gmail: nyhedsbreve, ordrer, notifikationer og alt med layout vises med billeder, tabeller og links – ikke som en klump tekst med lange links (eller rå data, når teksten manglede).
 - Mailen vises på en hvid flade i en lukket ramme: ingen scripts, ingen formularer, links åbner i en ny fane. Brede nyhedsbreve skaleres ned, så de passer på telefonen. Citeret tekst er skjult bag "···".
 - **Bilag** vises under mailen med navn og størrelse og kan åbnes med ét tryk.
 - Indbakken: afsender, dato og uddrag kommer fra trådens nyeste besked, og uddrag med "&#39;" og "&amp;" vises som almindelig tekst.
 - Rigtige Til/Cc og Message-ID fra Gmail, så svar havner i den rigtige tråd.
+## Roligere forside og oprydning (app v275) – 20. december 2026
+
+- **Forsiden er ca. 30 % kortere på telefon:** kernen er mindre, dine kort kommer lige efter live-strømmen, og agenterne står under dine kort. AI-kerne, systemmonitor, hukommelse og AI-modeller er skjult som standard (de står på Live og System, og kan hentes ind igen med ✎). Gamle gemte opstillinger skiftes én gang til den nye standard.
+- **En fejl står ét sted:** er serveren, AI-motoren eller nettet nede, står det i én statuslinje øverst med "Prøv igen". Live-strømmen, kernen ("Offline" i stedet for røde "FEJL") og kortet Server-opgaver gentager det ikke længere, og "Intet presser sig på" vises ikke samtidig.
+- **Højst ét kom-i-gang-kort ad gangen:** Kom i gang → Nyt i Jarvis (kun det nyeste) → Gør forsiden din.
+- **Samme navne overalt:** siden bag fanen Agenter hedder nu Agenter (ikke Bots), "Ny agent", Live hedder ikke også "Kommandocentralen", og Indstillinger → Forbindelser.
+- Større trykflader på "Alle →" og luk-krydser. Content-Security-Policy (`object-src 'none'; base-uri 'self'`).
+- **Repo:** 117 testskærmbilleder (115 MB) fjernet fra roden og spærret i `.gitignore`. README beskriver, hvordan Jarvis faktisk kører i dag. Gamle statusfiler peger på `docs/JARVIS_IMPLEMENTATION_STATUS.md`.
+
+## Tagrapport som de professionelle tagmålinger (app v274)
+
+- **Ny fane "Tag" under Tegning:** tagplan set oppefra med nummererede flader (areal, hældning, hvilken vej de vender), og alle kanter farvet efter type med længde: rygning, grat, skotrende, tagfod, vindskede og inddækning.
+- **Spild og materialer:** foreslået spildprocent efter tagets kompleksitet, spildtabel, og mængder for tagsten, undertag, lægter, rygningssten, skotrende, tagrender, nedløb, rendejern, sternbrædder og tagfodsblik.
+- **Udskriv** som tagrapport, eller hent tagplan (SVG) og mængder (CSV). Er taget målt i Danmarks Højdemodel, bygger rapporten på den målte hældning.
+- Hvor en fløj skærer ind i hovedtaget, tælles arealet ikke dobbelt.
+
 ## Rum-guide på sagskortet (app v273)
 
 - **🛏 Ret rummene:** vælg antal soveværelser og badeværelser, og slå køkken-alrum, bryggers, gæstetoilet og kontor til eller fra. Jarvis tegner planen om inde i husets rigtige omrids med det samme – som guiderne i de store plantegningsprogrammer.

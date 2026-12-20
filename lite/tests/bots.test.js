@@ -59,7 +59,7 @@ test("listen: status fra live, sortering og sektioner", () => {
   assert.equal(rows[1].name, "Salg"); assert.equal(rows[1].status, "waiting"); assert.equal(rows[1].preview, "Venter på dit ja");
   const r = rows.find((x) => x.key === "research"); assert.equal(r.status, "done"); assert.equal(r.preview, "Rapport klar"); assert.equal(r.time, "nu");
   const sec = B.sections(rows);
-  assert.deepEqual(sec.map(([n, l]) => [n, l.length]), [["Dine bots", 5], ["Grupper", 1], ["Firmaet", 1]]);
+  assert.deepEqual(sec.map(([n, l]) => [n, l.length]), [["Dine agenter", 5], ["Grupper", 1], ["Firmaet", 1]]);
 });
 
 test("grupper og samtale-rum", () => {

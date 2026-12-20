@@ -14,7 +14,7 @@ import { renderBots, updateBots } from "./bots-ui.js";
 
 /** Fanerne under Agenter. De fire sidste svarer til det, de store agent-apps har: research, kode, computer og faste opgaver. */
 const AREA_KEY = "jarvis_agent_area2";   // ny nøgle: Bots er standard for alle, også dem der før stod på en anden fane
-const AREAS = [["bots", "Bots", "Dine agenter som medarbejdere: én liste, én samtale pr. bot"], ["firma", "Virksomhed", "Agenterne der driver dine virksomheder og idéer"], ["chat", "Assistent", "En agent til alt andet"], ["research", "Research", "Grundig undersøgelse med kilder"],
+const AREAS = [["bots", "Agenter", "Dine agenter som medarbejdere: én liste, én samtale pr. agent"], ["firma", "Virksomhed", "Agenterne der driver dine virksomheder og idéer"], ["chat", "Assistent", "En agent til alt andet"], ["research", "Research", "Grundig undersøgelse med kilder"],
   ["code", "Kode", "Skriver og retter kode"], ["computer", "Computer", "Arbejder på hjemmesider og din Mac"], ["auto", "Automatik", "Opgaver der kører af sig selv"]];
 let area = (() => { try { const a = localStorage.getItem(AREA_KEY); return AREAS.some((x) => x[0] === a) ? a : "bots"; } catch { return "bots"; } })();
 const setArea = (a) => { area = a; try { localStorage.setItem(AREA_KEY, a); } catch {} };
