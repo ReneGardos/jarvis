@@ -1,5 +1,11 @@
 # Changelog
 
+## Rettet: "AI-udbyderen svarede med en fejl"
+
+- **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.
+- **Rettelse på serveren:** Forespørgslen gøres nu så lille, at den passer, før den sendes – først ved at sætte lidt mindre plads af til svaret, og om nødvendigt ved at lade de ældste beskeder i en lang samtale ude (systemprompten og din nyeste besked bevares altid). Afviser en model den alligevel, prøves samme model igen med en mindre forespørgsel.
+- Fejlbeskeden viser nu den rigtige årsag i stedet for den sidste udbyders fejl.
+
 ## Mine ejendomme: nyt, mere præmium udseende (app v270)
 
 - Blødere hjørner, mere luft mellem kortene, større tal og en tydeligere forside med lys glød.
