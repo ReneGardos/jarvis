@@ -1,6 +1,6 @@
 # Changelog
 
-## Boliganalyse: handlingsplan med billigste materialer og maskiner (app v274)
+## Boliganalyse: handlingsplan med billigste materialer og maskiner (app v275)
 
 - **Ny handlingsplan for renovering** (chat: "lav en handlingsplan for renoveringen", knappen **Handlingsplan** på hver bolig på kortet og på Bolig-siden): hvilke arbejder der skal laves og i hvilken rækkefølge (riv ned → tag/vinduer/isolering → el/VVS/varme → bad/køkken → gulve/maling), materialer med mængder og pris nyt og brugt, maskiner med anbefaling (lej, eller køb brugt og sælg igen), budget for gør-det-selv nyt, gør-det-selv brugt og håndværkere, buffer (15 %, 20 % før 1960) og timer/uger.
 - Hvert materiale og hver maskine har links til **Facebook Marketplace, DBA, genbrug, byggemarkeder og udlejning i nærheden**.
@@ -9,6 +9,13 @@
 - Boligkortet på telefon: kortet er lavere, så resultaterne kan ses, knapperne står på én række, og der er et link til, hvordan bogmærket laves. "Regn casen" tager nu byggeår og energimærke med.
 - Planen sætter renoveringsbeløbet i købscasen, så margin og maks. bud regnes med det.
 - Autoriserede dele (el, vand/afløb, varmepumpe), asbest før 1986, vådrumsregler, tilskud og håndværkerfradrag står i planen. Priserne er vejledende 2026-niveau inkl. moms.
+
+## Tagrapport som de professionelle tagmålinger (app v274)
+
+- **Ny fane "Tag" under Tegning:** tagplan set oppefra med nummererede flader (areal, hældning, hvilken vej de vender), og alle kanter farvet efter type med længde: rygning, grat, skotrende, tagfod, vindskede og inddækning.
+- **Spild og materialer:** foreslået spildprocent efter tagets kompleksitet, spildtabel, og mængder for tagsten, undertag, lægter, rygningssten, skotrende, tagrender, nedløb, rendejern, sternbrædder og tagfodsblik.
+- **Udskriv** som tagrapport, eller hent tagplan (SVG) og mængder (CSV). Er taget målt i Danmarks Højdemodel, bygger rapporten på den målte hældning.
+- Hvor en fløj skærer ind i hovedtaget, tælles arealet ikke dobbelt.
 
 ## Rum-guide på sagskortet (app v273)
 

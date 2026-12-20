@@ -101,23 +101,28 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
   const base = m.wallHeight || 2600, pitch = ((m.roof?.pitch ?? 30) * Math.PI) / 180, tanP = Math.tan(pitch), OH = m.roof?.overhang ?? 400;
   let area = 0;
   const L = (a, b) => lines && lines.push([...a, ...b]);
-  const face = (pts, g = "roof") => { const ids = pts.map((p) => addV(...p)); quad(ids[0], ids[1], ids[2], ids[3] ?? ids[2], g); };
+  let curPart = 0;
+  const face = (pts, g = "roof") => { const ids = pts.map((p) => addV(...p)); quad(ids[0], ids[1], ids[2], ids[3] ?? ids[2], g); if (g === "roof") mk("facet", { pts, del: curPart }); };
   const battens = (eA, eB, rA, rB) => { // lægter parallelt med tagfoden hver 35. cm op ad fladen
     if (!lines) return; const len = Math.hypot(rA[0] - eA[0], rA[1] - eA[1], rA[2] - eA[2]), n = Math.floor(len / 350);
     for (let k = 1; k < n; k++) { const t = k / n, a = eA.map((v, i) => v + (rA[i] - v) * t), b = eB.map((v, i) => v + (rB[i] - v) * t); L(a, b); }
   };
   for (const p of plan.parts) {
+    curPart = p.i;
     // ingen udhæng kun når (næsten) hele siden støder op til en anden del – ellers får den frie del af facaden sit udhæng
     const oh = (s) => (p.joins[s] && p.joins[s].len >= 0.9 * (s[0] === "x" ? p.d : p.w) ? 0 : OH);
     const ex = { x0: p.x0 - oh("x0"), x1: p.x1 + oh("x1"), y0: p.y0 - oh("y0"), y1: p.y1 + oh("y1") };
     if (p.kind === "flat") {
       face([[ex.x0, ex.y0, base], [ex.x1, ex.y0, base], [ex.x1, ex.y1, base], [ex.x0, ex.y1, base]]);
+      for (const [sd, a, b] of [["y0", [ex.x0, ex.y0, base], [ex.x1, ex.y0, base]], ["y1", [ex.x0, ex.y1, base], [ex.x1, ex.y1, base]], ["x0", [ex.x0, ex.y0, base], [ex.x0, ex.y1, base]], ["x1", [ex.x1, ex.y0, base], [ex.x1, ex.y1, base]]]) if (!p.joins[sd]) mk("kant", { a, b });
       area += ((ex.x1 - ex.x0) * (ex.y1 - ex.y0)) / 1e6; continue;
     }
     if (p.kind === "mono") {
       const z = (x, y) => monoZ(p, x, y, base, tanP, OH), c = [[ex.x0, ex.y0], [ex.x1, ex.y0], [ex.x1, ex.y1], [ex.x0, ex.y1]].map(([x, y]) => [x, y, z(x, y)]);
       { const low0 = p.lowSide || (p.axis === "x" ? "y0" : "x0"), z0 = base, o = { x0: [-1, 0], x1: [1, 0], y0: [0, -1], y1: [0, 1] }[low0];
         const e = low0[0] === "x" ? [[ex[low0], ex.y0, z0], [ex[low0], ex.y1, z0]] : [[ex.x0, ex[low0], z0], [ex.x1, ex[low0], z0]]; mk("eave", { a: e[0], b: e[1], out: o }); }
+      { const low1 = p.lowSide || (p.axis === "x" ? "y0" : "x0"), E4 = low1[0] === "y" ? [[c[0], c[3]], [c[1], c[2]], low1 === "y0" ? [c[3], c[2]] : [c[0], c[1]]] : [[c[0], c[1]], [c[3], c[2]], low1 === "x0" ? [c[1], c[2]] : [c[0], c[3]]];
+        mk("rake", { a: E4[0][0], b: E4[0][1] }); mk("rake", { a: E4[1][0], b: E4[1][1] }); mk(p.lowSide ? "inddaekning" : "kant", { a: E4[2][0], b: E4[2][1] }); }
       face(c); area += ((ex.x1 - ex.x0) * (ex.y1 - ex.y0)) / 1e6 / Math.cos(Math.atan(p.lowSide ? MONO_TAN : tanP));
       // trekantede sidevægge under den skrå flade (på vægmidten)
       const low = p.lowSide || (p.axis === "x" ? "y0" : "x0");
@@ -159,12 +164,13 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
     if (Math.hypot(rA[0] - rB[0], rA[1] - rB[1]) > 50) mk("ridge", { a: rA, b: rB });
     for (const [k, , dir] of ends) {
       const e = E[k];
-      if (e.hip) { const vA = xy(e.eu, v0, zAt(v0)), vB = xy(e.eu, v1, zAt(v1)), r = k === "0" ? rA : rB; face(dir < 0 ? [vB, vA, r] : [vA, vB, r]); mk("eave", { a: vA, b: vB, out: X ? [dir, 0] : [0, dir] }); mk("ridge", { a: vA, b: r }); mk("ridge", { a: vB, b: r }); area += (Math.abs(v1 - v0) * Math.hypot(Math.abs(e.ru - e.eu), ridge - zAt(v0))) / 2 / 1e6; if (lines) { L(vA, r); L(vB, r); } }
+      if (e.hip) { const vA = xy(e.eu, v0, zAt(v0)), vB = xy(e.eu, v1, zAt(v1)), r = k === "0" ? rA : rB; face(dir < 0 ? [vB, vA, r] : [vA, vB, r]); mk("eave", { a: vA, b: vB, out: X ? [dir, 0] : [0, dir] }); mk("hip", { a: vA, b: r }); mk("hip", { a: vB, b: r }); area += (Math.abs(v1 - v0) * Math.hypot(Math.abs(e.ru - e.eu), ridge - zAt(v0))) / 2 / 1e6; if (lines) { L(vA, r); L(vB, r); } }
       else if (e.gable) { // gavltrekant i facadens plan, lukket ned til murkronen
         const uw = e.wall + dir * t2, vw0 = (X ? p.y0 : p.x0) - t2, vw1 = (X ? p.y1 : p.x1) + t2, zw = zAt(vw0);
         face([xy(uw, vw0, base), xy(uw, vw1, base), xy(uw, vw1, zw), xy(uw, vw0, zw)], "wall");
         face([xy(uw, vw0, zw), xy(uw, vw1, zw), xy(uw, c, ridge)], "wall");
-      } else if (lines) { L(xy(e.eu, v0, zAt(v0)), xy(e.ru, c, ridge)); L(xy(e.eu, v1, zAt(v1)), xy(e.ru, c, ridge)); } // skotrender
+        { const r = k === "0" ? rA : rB; mk("rake", { a: xy(e.eu, v0, zAt(v0)), b: r }); mk("rake", { a: xy(e.eu, v1, zAt(v1)), b: r }); }
+      } else { const va = xy(e.eu, v0, zAt(v0)), vb = xy(e.eu, v1, zAt(v1)), r = xy(e.ru, c, ridge); mk("valley", { a: va, b: r }); mk("valley", { a: vb, b: r }); mk("cut", { pts: [va, vb, r], del: p.joins[k === "0" ? (X ? "x0" : "y0") : (X ? "x1" : "y1")].to }); if (lines) { L(va, r); L(vb, r); } } // skotrender
     }
   }
   return { area: Math.round(area * 10) / 10, dele: plan.parts.length };
@@ -186,4 +192,70 @@ export function roofHeightAt(m, plan, x, y) {
     if (z >= base - 1 && (best == null || z > best)) best = z;
   }
   return best;
+}
+
+// ---------------- Tagrapport (som de professionelle tagmålinger: flader, hældning, længder pr. kanttype, spild og materialer) ----------------
+const len3 = (e) => Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) / 1000;
+const KOMPAS = ["N", "NØ", "Ø", "SØ", "S", "SV", "V", "NV"];
+/**
+ * Tagrapport for en model. north = nord i modellens plan (enhedsvektor).
+ * Returnerer { areal, grundareal, flader:[{nr, areal, haeldning, retning}], kanter:{type:{navn, m, antal}}, linjer, spild_pct, spildtabel, materialer }.
+ */
+export function roofReport(m, { north = [0, 1], stenPrM2 = 10 } = {}) {
+  const plan = roofPlan(m); if (!plan) return null;
+  const marks = {}; buildRoof(m, plan, (x, y, z) => [x, y, z], () => {}, null, marks);
+  const flader = (marks.facet || []).map((f) => {
+    const p = f.pts.filter((q, k) => f.pts.findIndex((z) => z[0] === q[0] && z[1] === q[1] && z[2] === q[2]) === k); let nx = 0, ny = 0, nz = 0;
+    for (let k = 0; k < p.length; k++) { const a = p[k], b = p[(k + 1) % p.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+    const A = Math.hypot(nx, ny, nz) / 2 / 1e6, sg = nz < 0 ? -1 : 1, hx = nx * sg, hy = ny * sg, haeld = (Math.atan2(Math.hypot(hx, hy), Math.abs(nz)) * 180) / Math.PI;
+    let retning = "–"; if (haeld > 1.5) { const E = [north[1], -north[0]], az = ((Math.atan2(hx * E[0] + hy * E[1], hx * north[0] + hy * north[1]) * 180) / Math.PI + 360) % 360; retning = KOMPAS[Math.round(az / 45) % 8]; }
+    return { del: f.del, areal: Math.round(A * 10) / 10, haeldning: Math.round(haeld), retning, pts: p };
+  }).filter((f) => f.areal > 0.05).map((f, i) => ({ nr: i + 1, ...f }));
+  // Hvor en fløj skærer ind i hovedtaget, dækker fløjens tag en trekant af hovedtagets flade og et stykke af dets tagfod – trækkes fra
+  let eaveCut = 0;
+  for (const c of marks.cut || []) {
+    const [a, b, r0] = c.pts, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [r0[0] - a[0], r0[1] - a[1], r0[2] - a[2]];
+    const A = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2 / 1e6, mid = [(a[0] + b[0] + r0[0]) / 3, (a[1] + b[1] + r0[1]) / 3];
+    const inside = (f) => { let cnt = false; const p = f.pts; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > mid[1]) !== (p[j][1] > mid[1]) && mid[0] < ((p[j][0] - p[i][0]) * (mid[1] - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) cnt = !cnt; return cnt; };
+    const f = flader.find((x) => x.del === c.del && inside(x)); if (f) { f.areal = Math.round(Math.max(0, f.areal - A) * 10) / 10; eaveCut += Math.hypot(u[0], u[1]) / 1000; }
+  }
+  const NAVN = { ridge: "Rygning", hip: "Grat", valley: "Skotrende", eave: "Tagfod", rake: "Vindskede/gavlkant", kant: "Tagkant", inddaekning: "Inddækning mod mur" };
+  const kanter = {}, linjer = [];
+  for (const [t, navn] of Object.entries(NAVN)) for (const e of marks[t] || []) { const L = len3(e); if (L < 0.05) continue; (kanter[t] ||= { navn, m: 0, antal: 0 }); kanter[t].m += L; kanter[t].antal++; linjer.push({ type: t, a: e.a, b: e.b, m: Math.round(L * 100) / 100 }); }
+  if (kanter.eave && eaveCut) kanter.eave.m = Math.max(0, kanter.eave.m - eaveCut);
+  for (const k of Object.values(kanter)) k.m = Math.round(k.m * 10) / 10;
+  const areal = Math.round(flader.reduce((q, f) => q + f.areal, 0) * 10) / 10, K = (t) => kanter[t]?.m || 0;
+  const flat = flader.every((f) => f.haeldning < 6);
+  const spild_pct = flat ? 5 : Math.min(22, 8 + (kanter.valley?.antal || 0) + (kanter.hip?.antal || 0) + (flader.length > 4 ? 2 : 0));
+  const spildtabel = [0, 5, 10, 12, 15, 20].map((p) => ({ pct: p, areal: Math.round(areal * (1 + p / 100) * 10) / 10 }));
+  const medSpild = areal * (1 + spild_pct / 100), nedloeb = Math.max(2, (marks.eave || []).filter((e) => len3(e) > 2.5).length);
+  const materialer = flat ? [
+    { post: "Tagpap/tagdug, 2 lag", maengde: Math.round(medSpild), enhed: "m²" }, { post: "Kantprofil/sternkapsel", maengde: Math.ceil(K("kant")), enhed: "m" }, { post: "Tagbrønde/nedløb", maengde: nedloeb, enhed: "stk" }]
+    : [{ post: `Tagsten inkl. ${Math.round(spild_pct)} % spild (${stenPrM2} stk/m²)`, maengde: Math.ceil(medSpild * stenPrM2), enhed: "stk" }, { post: "Undertag", maengde: Math.ceil(areal * 1.1), enhed: "m²" },
+      { post: "Lægter 38×73 (c/c ca. 33 cm)", maengde: Math.ceil((areal / 0.33) * 1.05), enhed: "m" }, { post: "Afstandslister 25×50", maengde: Math.ceil((areal / 0.9) * 1.05), enhed: "m" },
+      { post: "Rygningssten (rygning + grater)", maengde: Math.ceil((K("ridge") + K("hip")) * 3), enhed: "stk" }, ...(K("valley") ? [{ post: "Skotrende (zink/alu)", maengde: Math.ceil(K("valley") * 1.1), enhed: "m" }] : []),
+      { post: "Tagrende", maengde: Math.ceil(K("eave")), enhed: "m" }, { post: "Nedløbsrør", maengde: nedloeb, enhed: "stk" }, { post: "Rendejern (c/c 60 cm)", maengde: Math.ceil(K("eave") / 0.6), enhed: "stk" },
+      { post: "Vindskeder/sternbrædder", maengde: Math.ceil(K("rake") + K("eave")), enhed: "m" }, { post: "Tagfodsblik", maengde: Math.ceil(K("eave")), enhed: "m" },
+      ...(K("inddaekning") ? [{ post: "Inddækning mod mur", maengde: Math.ceil(K("inddaekning")), enhed: "m" }] : [])];
+  const grundareal = Math.round(plan.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) * 10) / 10;
+  const hov = [...flader].sort((a, b) => b.areal - a.areal)[0];
+  return { areal, grundareal, dele: plan.parts.length, hovedhaeldning: hov?.haeldning ?? 0, flader, kanter, linjer, spild_pct: Math.round(spild_pct), spildtabel, materialer, north };
+}
+
+const FARVE = { ridge: "#d62828", hip: "#f77f00", valley: "#1d6fd6", eave: "#2a9d4b", rake: "#7b2cbf", kant: "#555", inddaekning: "#b08900" };
+/** Tagplan set oppefra: nummererede flader med areal og hældning, kanter farvet efter type med længde, signaturforklaring og nordpil. */
+export function roofReportSVG(r, { title = "Tagplan" } = {}) {
+  if (!r) return "";
+  const P = r.flader.flatMap((f) => f.pts), x0 = Math.min(...P.map((p) => p[0])), x1 = Math.max(...P.map((p) => p[0])), y0 = Math.min(...P.map((p) => p[1])), y1 = Math.max(...P.map((p) => p[1]));
+  const pad = 2600, W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad + 1800, X = (x) => x - x0 + pad, Y = (y) => y1 - y + pad + 900, fs = Math.max(300, Math.round(W / 38));
+  const SH = ["#f3ead8", "#e8dcc2", "#f7f0e2", "#e2d6bb", "#efe6d2", "#e9e1cf"], dk = (v) => String(v).replace(".", ",");
+  const fac = r.flader.map((f, i) => { const cx = f.pts.reduce((q, p) => q + p[0], 0) / f.pts.length, cy = f.pts.reduce((q, p) => q + p[1], 0) / f.pts.length;
+    return `<polygon points="${f.pts.map((p) => `${X(p[0]).toFixed(0)},${Y(p[1]).toFixed(0)}`).join(" ")}" fill="${SH[i % SH.length]}" stroke="#bbb" stroke-width="12"/><circle cx="${X(cx).toFixed(0)}" cy="${Y(cy).toFixed(0)}" r="${fs * 0.95}" fill="#fff" stroke="#333" stroke-width="14"/><text x="${X(cx).toFixed(0)}" y="${(Y(cy) + fs * 0.35).toFixed(0)}" font-size="${fs}" font-weight="700" text-anchor="middle">${f.nr}</text><text x="${X(cx).toFixed(0)}" y="${(Y(cy) + fs * 2.2).toFixed(0)}" font-size="${fs * 0.78}" text-anchor="middle" fill="#333">${dk(f.areal)} m² · ${f.haeldning}°</text>`; }).join("");
+  const lin = r.linjer.map((l) => { const ax = X(l.a[0]), ay = Y(l.a[1]), bx = X(l.b[0]), by = Y(l.b[1]), mx = (ax + bx) / 2, my = (ay + by) / 2;
+    return `<line x1="${ax.toFixed(0)}" y1="${ay.toFixed(0)}" x2="${bx.toFixed(0)}" y2="${by.toFixed(0)}" stroke="${FARVE[l.type]}" stroke-width="${l.type === "valley" ? 46 : 60}" stroke-linecap="round"${l.type === "valley" ? ' stroke-dasharray="160 110"' : ""}/>${l.m >= 1 ? `<text x="${mx.toFixed(0)}" y="${(my - fs * 0.3).toFixed(0)}" font-size="${fs * 0.72}" text-anchor="middle" fill="${FARVE[l.type]}" stroke="#fff" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="600">${dk(l.m.toFixed(1))}</text>` : ""}`; }).join("");
+  const ks = Object.entries(r.kanter), leg = ks.map(([t, k], i) => `<g transform="translate(${(pad * 0.4 + (i * (W - pad * 0.8)) / Math.max(1, ks.length)).toFixed(0)},${H - 800})"><line x1="0" y1="0" x2="500" y2="0" stroke="${FARVE[t]}" stroke-width="60"/><text x="0" y="${fs * 1.3}" font-size="${fs * 0.66}">${k.navn} ${dk(k.m)} m</text></g>`).join("");
+  const [nx, ny] = r.north, ang = (Math.atan2(nx, ny) * 180) / Math.PI;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cad-roofplan" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${title}"><rect width="${W}" height="${H}" fill="#fff"/>
+    <text x="${pad * 0.4}" y="${fs * 2}" font-size="${fs * 1.2}" font-weight="700">${title} – ${dk(r.areal)} m² tagflade</text>${fac}${lin}${leg}
+    <g transform="translate(${W - pad * 0.6},${pad * 0.8}) rotate(${ang.toFixed(1)})"><path d="M0 -700 L260 300 L0 120 L-260 300 Z" fill="#c0392b"/><text x="0" y="-800" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#c0392b">N</text></g></svg>`;
 }
