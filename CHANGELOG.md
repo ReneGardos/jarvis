@@ -1,5 +1,12 @@
 # Changelog
 
+## El, ventilation og åbent køkken (app v278)
+
+- **Ny fane "El & vent." under Tegning:** el-plan med stikkontakter, lampeudtag og afbrydere pr. rum, faste tilslutninger (komfur 400 V, ovn, opvask, vask, tumbler), gruppeliste til eltavlen og HPFI. Ventilation med luftmængder (grundluftskifte 0,3 l/s pr. m², udsugning i køkken, bad, toilet og bryggers), anlægstype efter byggeår, indblæsning/udsugning pr. rum og skønnet kanallængde. Udskrift og SVG.
+- **Åbent køkken:** ligger køkkenet inde i huset uden vindue, åbnes væggen mod stuen/alrummet, så det får dagslys.
+- **Sammenhængstjek:** yderdør, bad/toilet, og om køkkenet ligger ved stue eller spiseplads.
+- Garderobeskab i entréen og loftslem i gangen.
+
 ## Boliganalyse: handlingsplan med billigste materialer og maskiner (app v277)
 
 - **Ny handlingsplan for renovering** (chat: "lav en handlingsplan for renoveringen", knappen **Handlingsplan** på hver bolig på kortet og på Bolig-siden): hvilke arbejder der skal laves og i hvilken rækkefølge (riv ned → tag/vinduer/isolering → el/VVS/varme → bad/køkken → gulve/maling), materialer med mængder og pris nyt og brugt, maskiner med anbefaling (lej, eller køb brugt og sælg igen), budget for gør-det-selv nyt, gør-det-selv brugt og håndværkere, buffer (15 %, 20 % før 1960) og timer/uger.
