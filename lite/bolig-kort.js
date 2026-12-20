@@ -138,7 +138,7 @@ export function openCase(b) {
   if (!b) return;
   const s = S();
   s.case = { adresse: b.adresse, koebspris: b.pris, boligareal: b.boligareal, grund: b.grund || undefined, m2pris: s.scan?.m2pris || undefined,
-    tilbyg_m2: b.vurdering?.tilbyg_m2 || 0, renovering: b.vurdering?.renovering || 0 };
+    tilbyg_m2: b.vurdering?.tilbyg_m2 || 0, renovering: b.vurdering?.renovering || 0, opfoert: b.opfoert || undefined, energimaerke: b.energimaerke || undefined };
   s.kilder = { koebspris: "søgesiden", boligareal: "søgesiden", m2pris: "kommunens gennemsnit" }; s.adresse = b.adresse;
   state.settings.boligMode = "case"; save("settings");
   dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Regn købscasen for ${b.adresse} (pris ${b.pris} kr, ${b.boligareal} m², grund ${b.grund || "?"} m²) og sig hvad jeg skal byde.` }));
@@ -159,7 +159,7 @@ export function resultsHtml(r, { kortId = "" } = {}) {
         <div class="bk-body"><b>${esc(b.adresse)}</b><div class="bk-sub">${mio(b.pris)} · ${b.boligareal || "?"} m²${b.grund ? ` · grund ${b.grund} m²` : ""}${b.opfoert ? ` · ${b.opfoert}` : ""}${b.energimaerke ? ` · ${esc(b.energimaerke)}` : ""}${b.lokalplan ? ` · lokalplan ${esc(b.lokalplan)}` : ""}</div>
           <div class="bk-nums"><span>Margin <b>${String(v.margin_pct).replace(".", ",")} %</b></span><span>Fortjeneste <b>${mio(v.fortjeneste)}</b></span><span>Maks. bud <b>${mio(v.maks_bud)}</b></span>${v.tilbyg_m2 ? `<span>+${v.tilbyg_m2} m²</span>` : ""}</div>
           <div class="bk-why">${esc(v.hvorfor.join(" · "))}</div>
-          <button type="button" class="btn sub sm" data-bkcase="${list.indexOf(b)}">Regn casen</button> <button type="button" class="btn ghost sm" data-bkplan="${esc(planAsk(b))}">Handlingsplan</button></div></li>`; }).join("")}</ol>`
+          <div class="bk-act"><button type="button" class="btn sub sm" data-bkcase="${list.indexOf(b)}">Regn casen</button><button type="button" class="btn ghost sm" data-bkplan="${esc(planAsk(b))}">Handlingsplan</button></div></div></li>`; }).join("")}</ol>`
       : `<p class="muted" style="font-size:13px">${list.length ? "Boligerne mangler pris eller areal." : "Ingen boliger i området endnu. Send en søgeside fra Boligsiden/Boliga med bogmærket – eller indsæt listen – så gennemgår Jarvis dem alle."}</p>`}
     ${r.ikke_fundet?.length ? `<p class="muted" style="font-size:12px">Kunne ikke finde: ${esc(r.ikke_fundet.join(", "))}</p>` : ""}
     ${r.uden_for ? `<p class="muted" style="font-size:12px">${r.uden_for} bolig(er) lå uden for området og er sorteret fra.</p>` : ""}
@@ -219,7 +219,7 @@ export async function renderKort(host) {
       <select id="bkKat" aria-label="Boligtype"><option value="hus">Hus</option><option value="lejlighed">Ejerlejlighed</option><option value="fritidshus">Fritidshus</option></select>
       <button class="btn sm" id="bkScan" type="button" ${on ? "" : "disabled"}>Find de bedste cases</button></div>
     <details class="bk-in" ${s.boliger?.length ? "" : "open"}><summary>Boliger at gennemgå (${s.boliger?.length || 0})</summary>
-      <p class="muted" style="font-size:12.5px">Åbn en søgning på Boligsiden/Boliga for området og tryk på dit "Send til Jarvis"-bogmærke – eller kopiér søgesiden og indsæt den her. Jarvis gennemgår alle boligerne: lokalplan, byggeret, markedspris, renovering og maks. bud.</p>
+      <p class="muted" style="font-size:12.5px">Åbn en søgning på Boligsiden/Boliga for området og tryk på dit "Send til Jarvis"-bogmærke – eller kopiér søgesiden og indsæt den her. Jarvis gennemgår alle boligerne: lokalplan, byggeret, markedspris, renovering og maks. bud. <a href="#" id="bkHow">Sådan laver du bogmærket</a></p>
       <textarea id="bkTxt" rows="4" placeholder="Indsæt søgesiden eller en liste med boliger"></textarea>
       <button class="btn sub sm" id="bkRead" type="button">Læs boligerne</button></details>
     <div id="bkOut">${s.scan ? resultsHtml(s.scan) : ""}</div>
@@ -230,6 +230,7 @@ export async function renderKort(host) {
   const M = await mountMap(el, { area, boliger: s.scan?.boliger, editable: true, boligerRef: () => S().scan?.boliger,
     onArea: (a) => { area = a; s.kortOmraade = a; save("settings"); } }).catch((e) => { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return null; });
   attachAddressSuggest($("#bkQ"), { types: "alle", onPick: () => $("#bkFind")?.click() });
+  $("#bkHow").onclick = (e) => { e.preventDefault(); document.querySelector('[data-blm="case"]')?.click(); setTimeout(() => { const d = document.querySelector(".bl-send"); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } }, 80); };
   $("#bkR").oninput = (e) => { s.radiusKm = +e.target.value; $("#bkRv").textContent = `${s.radiusKm} km`; save("settings"); };
   $("#bkFind").onclick = async () => {
     const q = $("#bkQ").value.trim(); if (!q) return toast("Skriv et postnummer eller en by");

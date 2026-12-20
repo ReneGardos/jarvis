@@ -6263,3 +6263,7 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .rp-mask li { border-top: 1px solid rgba(127,127,127,.15); padding: 6px 0; }
 .rp-mrow { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .rp-mrow span { white-space: nowrap; font-weight: 600; }
+/* Boligkort på telefon: lavere kort, så resultaterne kan ses; knapperne på én række */
+@media (max-width: 700px) { .bk-map-big { height: min(42vh, 340px); } }
+.bk-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.bk-act .btn { margin-top: 0; }

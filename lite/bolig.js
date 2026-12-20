@@ -325,8 +325,8 @@ export function dealHtml(d) {
 const appUrl = () => (typeof location !== "undefined" ? location.origin + location.pathname.replace(/[^/]*$/, "") : "https://renegardos.github.io/jarvis/");
 /** JavaScript der læser den side brugeren ser (kun tekst, max ~6.500 tegn). Ren funktion. */
 export const PAGE_GRAB = `var m=document.querySelector('main')||document.body;var t=(m.innerText||'').replace(/\\n{3,}/g,'\\n\\n').slice(0,15000);`;
-export const bookmarklet = (url = appUrl()) => `javascript:(()=>{${PAGE_GRAB}window.open('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t))})()`;
-export const shortcutJs = (url = appUrl()) => `${PAGE_GRAB}completion('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t));`;
+export const bookmarklet = (url = appUrl()) => `javascript:(()=>{${PAGE_GRAB}window.open('${url}#bolig='+encodeURIComponent(location.href+'\\n'+t))})()`;
+export const shortcutJs = (url = appUrl()) => `${PAGE_GRAB}completion('${url}#bolig='+encodeURIComponent(location.href+'\\n'+t));`;
 
 // ---------------- Siden ----------------
 const S = () => (state.settings.bolig ||= {});

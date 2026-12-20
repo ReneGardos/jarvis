@@ -2212,13 +2212,16 @@ document.addEventListener("click", (e) => {
   // Del-menu (Android/Chrome: share_target) og genveje: ?share_text=… → Svar, #reply/#tasks → den side
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
-  const wantsVoice = /voice/i.test(location.hash + location.search);
+  const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
   const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|chat|agents|apps|company|forbind|status|indbakke)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
-  const markedTxt = (qs.get("bolig") || shared || "").trim();
+  // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker
+  let hashBolig = ""; if (location.hash.startsWith("#bolig=")) { try { hashBolig = decodeURIComponent(location.hash.slice(7)); } catch { hashBolig = location.hash.slice(7); } }
+  const fraBogmaerke = hashBolig || qs.get("bolig") || "";
+  const markedTxt = (fraBogmaerke || shared || "").trim();
   const erMarked = MARKED_SHARE.test(markedTxt.split("\n")[0] || "");
-  const boligTxt = erMarked ? markedTxt : (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
+  const boligTxt = erMarked ? markedTxt : (fraBogmaerke || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
   if (erMarked) { history.replaceState(null, "", location.pathname);
     // Facebook Marketplace, DBA m.fl. sendt med "Send til Jarvis": læs annoncerne lokalt → handlingsplanen finder de billigste
     import("./reno-plan.js").then((R) => {
