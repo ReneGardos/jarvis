@@ -1,5 +1,6 @@
 // Ejendom → CAD: byg det eksisterende hus ud fra BBR (areal, etager, tag, ydervæg, opførelsesår), tegn en tilbygning
 // på en valgt facade og lav en opførelsesplan med faser, timer, materialer og pris. Rene funktioner (testes i node).
+import { completeInterior } from "./interior.js";
 import { normalizeProgram, programToModel, ROOM_TYPES, roomType } from "./plan.js";
 import { applyBuild, layersOf, thicknessOf, DEFAULT_BUILD } from "./cad-build.js";
 import { fitModel, frameOf, insetRect, orthogonalize, rectangles, rectWalls, wallsFromPolygon } from "./footprint.js";
@@ -111,6 +112,8 @@ export function houseFromDossier(d) {
   if (d.luftfotoAI) { const r = applyAerialAI(m, d.luftfotoAI); m = r.model; notes.push(...r.notes); }
   // Taget målt på luftfotoet (rygningens retning pr. bygningsdel og tagform) – og brugerens egne rettelser
   if (fp) { const r = applyRoofMeasure(m, d); m = r.model; notes.push(...r.notes); }
+  // Gør huset færdigt indeni: vinduer i alle opholdsrum, terrassedør, bagdør, køkken, bad, senge, radiatorer og teknik
+  try { const it = completeInterior(m, { varme: b.varme || "", year }); m = it.model; m.meta = { ...(m.meta || {}), rumtjek: it.checks }; notes.push(...it.notes); } catch (e) { console.warn("indretning:", e); }
   // Kloak: kommunens tegning, hvis den er aflæst – ellers et forslag (separatsystem), så kloakplanen altid findes
   if (d.kloak?.ledninger?.length) m.site.kloak = d.kloak;
   else { try { m.site.kloak = sewerProposal(m); if (m.site.kloak) notes.push("Kloakken er et forslag (separatsystem) – hent kommunens kloaktegning for den rigtige."); } catch {} }
