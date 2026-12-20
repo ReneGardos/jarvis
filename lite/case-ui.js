@@ -364,7 +364,7 @@ export function caseCardHTML(card) {
       const bgChip = card.bg ? `<span class="ai">⏳ ${esc(card.bg)} (huset er allerede tegnet)</span>` : "";
       return usik + bgChip + tjekChip + planChip + roofChip + dele + `<span class="${om[0]}">${om[0] === "warn" ? "⚠" : om[0] === "ai" ? "🤖" : "✓"} ${esc(om[1])}</span>${kl ? `<span class="${kl.forslag ? "ai" : "ok"}">${kl.forslag ? "🧩 Kloakforslag – kommunens kloaktegning hentes" : "✓ Kloak fra kommunens tegning"}</span>` : ""}`; })()}</div>
     ${card.arkiv ? `<div class="cc-arkiv${card.arkiv.run ? " run" : card.arkiv.fejl ? " err" : " ok"}"><span>${card.arkiv.run ? "⏳" : card.arkiv.fejl ? "ℹ️" : "📄"}</span><span>${esc(card.arkiv.tekst)}${card.arkiv.live ? ` <a href="${esc(card.arkiv.live)}" target="_blank" rel="noopener">Se skycomputeren ↗</a>` : ""}</span></div>` : ""}
-    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
+    <div class="cc-acts"><button class="btn sm" type="button" data-cc="cad">📐 Åbn tegningen</button><button class="btn sub sm" type="button" data-cc="holo">◈ Hologram</button><button class="btn ghost sm" type="button" data-cc="diag" title="Kopiér en teknisk rapport om, hvad Jarvis fandt">🩺 Diagnose</button><button class="btn sub sm" type="button" data-cc="kloak">🚰 Kloakplan</button><button class="btn sub sm" type="button" data-cc="map">🏠 Ejendomsmappe</button>${card.arkiv?.run ? "" : `<button class="btn sub sm" type="button" data-cc="auto">🤖 Hent tegninger fra arkivet</button>`}<button class="btn sub sm" type="button" data-cc="arch">📄 Arkivkortet</button></div>
     <div class="cc-folder"><span>Sagsmappe:</span>${Object.entries(PURPOSES).map(([k, p]) => `<button type="button" class="cc-chip${k === card.purpose ? " on" : ""}" data-ccp="${k}">${esc(p.kort)}</button>`).join("")}<button class="btn sm" type="button" data-cc="zip">⬇ ZIP</button></div>
     <p class="cc-hint">Skriv fx <i>“lav en tilbygning på 25 m² mod syd”</i>, <i>“gør stuen 1 meter længere”</i> eller <i>“lav et tilbud til Hansen”</i> – så retter jeg sagen. ${esc(P.navn)} er valgt.</p></div>`;
 }
@@ -375,6 +375,24 @@ function cardArchive(card, d, onStep) {
   return autoArchive(d, api, { onProgress: (p) => { card.arkiv = { tekst: p.tekst, run: true, live: p.live || card.arkiv?.live }; onStep?.(); } })
     .then((r) => { card.arkiv = { tekst: r.tekst, done: true }; onStep?.(); })
     .catch((e) => { card.arkiv = { tekst: e.message, fejl: true, live: e.live }; onStep?.(); });
+}
+
+/** Teknisk rapport om én adresse: hvad kilderne sagde, hvad der blev målt, og hvad der blev tegnet. Ingen billeder, ingen persondata ud over adressen. Ren funktion. */
+export function diagnose(card, d, m) {
+  const ax = d?.adresse?.x, ay = d?.adresse?.y, rel = (r) => (r && ax ? r.map(([x, y]) => [Math.round((x - ax) * 10) / 10, Math.round((y - ay) * 10) / 10]) : null);
+  const ar = (r) => (r?.length >= 3 ? Math.round(Math.abs(r.reduce((q, a, i) => { const b = r[(i + 1) % r.length]; return q + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2 * 10) / 10 : null);
+  const ext = (m?.walls || []).filter((w) => w.type !== "int");
+  return {
+    v: 1, kort: card && { omrids: card.omrids, grund: card.omridsGrund, err: card.err, omridsErr: card.omridsErr, plan: card.planKilde, planErr: card.planErr, tjek: card.tjek, ark: card.arkTekst || card.arkErr },
+    adr: d?.adresse && { a: d.adresse.adresse, praecis: d.adresse.praecis, kilde: d.adresse.kilde },
+    bbr: (d?.bygninger || []).slice(0, 6).map((b) => [b.anvendelse, b.bebygget_m2, b.bolig_m2, b.etager, b.opfoert, b.tag]),
+    osm: d?.fodaftryk?.hus && { areal: d.fodaftryk.hus.areal, type: d.fodaftryk.hus.type, ring: rel(d.fodaftryk.hus.ring) },
+    udhuse: (d?.fodaftryk?.udhuse || []).slice(0, 8).map((u) => [u.type, u.areal, rel(u.ring)?.[0]]),
+    maalt: d?.omrids_maalt, valg: d?.omrids_valg, kilde: d?.omrids_kilde, brugt: rel(d?.omrids_manuelt), brugtAreal: ar(d?.omrids_manuelt),
+    luft: d?._air ? { bbox: d._air.bbox?.map(Math.round), mpp: d._air.m_pr_px, kilde: d._air.kilde, kb: Math.round((d._air.data?.length || 0) / 1365) } : null,
+    tag: d?.tagMaal?.tag, tagValg: d?.tagValg, dele: d?.deleTyper, grund: d?.matrikel?.grundareal, salg: d?.salgFakta, planFakta: d?.planFakta, ai: aiReady(),
+    model: m && { ydre: ext.length, indre: (m.walls || []).length - ext.length, hjoerner: ext.map((w) => [Math.round(w.x1 / 100) / 10, Math.round(w.y1 / 100) / 10]), tag: m.roof, tagdele: m.roofParts?.map((r) => [r.x0, r.y0, r.x1, r.y1, r.ridgeAxis]), rum: (m.labels || []).map((l) => l.text || l.navn).slice(0, 20), noter: (m.meta?.noter || m.notes || []).slice(0, 5), theta: m.site?.frame?.theta },
+  };
 }
 
 /** Bevisbilledet: luftfotoet beskåret om huset med det omrids, Jarvis brugte (grønt), kortets bygning (blå stiplet) og adressepunktet. */
@@ -412,6 +430,12 @@ export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
     if (act === "kloak") { state.settings.cadPane = "kloak"; save("settings"); return goto("tegning"); }
     if (act === "holo") { const m = modelFor(d); return import("./holo-cad.js").then((H) => H.openHologram({ model: m, edit: true, onChange: (x) => { setModel(x); paint(); } })); }
     if (act === "map" || act === "arch") { state.settings.boligMode = "mappe"; save("settings"); goto("bolig"); if (act === "arch") setTimeout(() => document.querySelector(".cs-arch")?.scrollIntoView({ behavior: "smooth", block: "start" }), 700); return; }
+    if (act === "diag") {
+      const txt = JSON.stringify(diagnose(msg.card, d, d ? modelFor(d, { create: false }) : null));
+      try { await navigator.clipboard.writeText(txt); toast("🩺 Diagnosen er kopieret – indsæt den i en besked til udvikleren"); }
+      catch { prompt("Kopiér diagnosen:", txt); }
+      return;
+    }
     if (act === "zip") {
       try { const r = downloadZip({ d, m: modelFor(d), purpose: msg.card.purpose, company: state.settings.company || {}, kunde: msg.card.kunde || "", extras: sameAddr(ARCHIVE.addr, d?.adresse?.adresse) ? ARCHIVE.files : [] }); toast(`✓ ${r.name} (${r.count} filer)`); }
       catch (err) { toast("⚠️ " + err.message); }
