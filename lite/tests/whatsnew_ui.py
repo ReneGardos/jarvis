@@ -29,6 +29,8 @@ async def run(p, name, viewport):
     await page.route(BASE + "**", serve)
     await page.goto(BASE + "index.html")
     await page.wait_for_function("document.querySelector('#view') && document.querySelector('#view').children.length > 0", timeout=90000)
+    # Forsiden viser højst ét kom-i-gang-kort, og "Kom i gang" går forud – her er det lukket, så nyhederne vises
+    await page.evaluate("import('./core.js').then(m => { m.state.settings.forbind = { ...(m.state.settings.forbind || {}), dismissed: true }; })")
     for _ in range(3):
         await page.evaluate("import('./app.js').then(m => m.go('home'))")
         try:
@@ -36,8 +38,8 @@ async def run(p, name, viewport):
         except Exception:
             pass
     t = await page.inner_text("#wnCard")
-    assert "Nyt i Jarvis" in t and "Kommandocentral på Live" in t and "Bots" in t, t
-    assert await page.locator("#wnCard [data-wn-go]").count() == 3
+    assert "Nyt i Jarvis" in t and "Roligere forside" in t, t
+    assert await page.locator("#wnCard [data-wn-go]").count() == 1                 # kun det nyeste – forsiden skal være kort
     assert await page.locator(".dash-quick [data-go='live']").count() == 1
     if SHOTS: await page.screenshot(path=str(SHOTS / f"nyt-{name}.png"))
     await page.click("#wnCard [data-wn-go='live']")
@@ -47,7 +49,7 @@ async def run(p, name, viewport):
     await page.click("#wnClose")
     await page.wait_for_function("!document.querySelector('#wnCard')", timeout=10000)
     seen = await page.evaluate("import('./core.js').then(m => m.state.settings.newsSeen)")
-    assert seen == 8, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
+    assert seen == 9, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
     await page.evaluate("import('./app.js').then(m => m.go('chat'))")
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector(".dash-quick", timeout=20000)

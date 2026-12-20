@@ -32,22 +32,20 @@ I appen: **Infrastruktur** (+-menuen, kommandopaletten eller System-siden).
 ---
 
 
-Din egen AI-assistent, som du ejer og kontrollerer. Den kører lokalt med open source-modeller og bruger cloudmodeller
-(Anthropic/OpenAI) som supplement inden for et fast månedsbudget.
+Din egen AI-assistent på dansk – bygget til en bygningskonstruktør med eget firma og egne ejendomme.
 
-**Funktioner**
-* Chat med streaming, 8 specialagenter (Personal, Research, Developer, Business, Marketing, Finance, Planning, Document) og en hovedassistent der fordeler opgaver
-* Hukommelse med kort- og langtidshukommelse, automatisk udtræk og fuld kontrol over at se, rette, fastgøre og slette
-* Kalender med tovejs-synk til Apple iCloud (CalDAV), opgaver med prioritet, deadlines og påmindelser, projekter, dags- og ugeplaner
-* Stemme med wake word "Jarvis", løbende samtale, afbrydelse, dansk/engelsk, lokal Whisper og Piper – virker på computer og mobil
-* Internet research via lokal SearXNG (Google, Bing, DuckDuckGo m.fl.) med kildehenvisninger og gemte rapporter
-* Dokumenter: PDF, Word, Excel, PowerPoint, TXT, CSV, kode og billeder – søgning, resuméer og oprettelse af nye dokumenter
-* AI-programmør der arbejder i dine projektmapper med kontrolleret filadgang, godkendelse og automatisk backup
-* Automatiseringer (cron): dagsrapporter, agent-prompts, overvågning af websider og påmindelser – med push til mobil
-* Model Management: lokale og cloudmodeller, automatisk valg efter kompleksitet, budgetloft, forbrugsoversigt og krypterede nøgler
-* Sikkerhed: login, krypterede hemmeligheder, policy-motor, godkendelser, beskyttelse mod prompt injection, aktivitetslog og krypteret natlig backup
+**Sådan kører den i dag (december 2026)**
+* **App** (`lite/`): PWA på GitHub Pages – forside med kontrolcenter, chat og tale, mail (Gmail), kalender, opgaver,
+  Firma (kunder, tilbud, fakturaer), Mine ejendomme, byggesag, tegning/3D og agenter. Udgives automatisk ved push til `main`.
+* **Chat-gateway** (`api/` → Vercel `jarvis-ai`): gratis AI-udbydere (Groq → Gemini → Mistral) med fallback og rate limiting.
+  Gratisplanerne har et loft pr. minut og pr. døgn.
+* **Server** (`backend/` → Vercel `jarvis-backend`, database i Neon): agenter, godkendelser, hukommelse, MCP-forbindelser
+  (Google), enheder og rutiner. Baggrundsarbejdet startes af et hjerteslag (`/api/cron/tick`).
+* **Valgfrit:** egen AI-server (`selfhost/`), Jarvis til Mac (`mac/`) og den fulde Docker-installation nedenfor.
 
-**Kom i gang:** `./scripts/install.sh` → http://localhost:3000. Se [docs/INSTALL.md](docs/INSTALL.md).
+Status og åbne punkter: [docs/JARVIS_IMPLEMENTATION_STATUS.md](docs/JARVIS_IMPLEMENTATION_STATUS.md) (den eneste statusfil, der holdes ajour).
+
+**Fuld installation på egen maskine (valgfri):** `./scripts/install.sh` → http://localhost:3000. Se [docs/INSTALL.md](docs/INSTALL.md).
 
 | Dokument | Indhold |
 |---|---|

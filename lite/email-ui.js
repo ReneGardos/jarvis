@@ -305,7 +305,7 @@ export function openComposer(opts = {}) {
       accounts = Array.isArray(list) ? list : [];
       const sel = $q("#ekFrom");
       const usable = accounts.filter((a) => a.can_send || a.can_draft);
-      if (!usable.length) { sel.innerHTML = `<option value="">Ingen mailkonto forbundet</option>`; msg("Forbind en mailkonto under Indstillinger → Konti og forbindelser.", "bad"); return; }
+      if (!usable.length) { sel.innerHTML = `<option value="">Ingen mailkonto forbundet</option>`; msg("Forbind en mailkonto under Indstillinger → Forbindelser.", "bad"); return; }
       const pref = opts.fromAccount || (opts.replyUid?.includes("|") ? opts.replyUid.split("|")[0] : opts.replyUid ? "main" : "");
       sel.innerHTML = usable.map((a) => `<option value="${esc(a.id)}" ${a.id === pref || (!usable.some((x) => x.id === pref) && a.default) ? "selected" : ""}>${esc(a.label)}${a.can_send ? "" : " – kun kladde"}</option>`).join("");
     }).catch(() => { $q("#ekFrom").innerHTML = `<option value="">Standardkonto</option>`; });
