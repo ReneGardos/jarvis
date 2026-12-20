@@ -1,12 +1,28 @@
 # Changelog
 
-## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v275)
+## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v277)
 
 - **"Find alt" sker nu i chatten:** Bed Jarvis finde udgifter, lån eller husleje, så søger den selv i bank, mail og regninger og viser fundene som et kort i chatten. Før blev du sendt væk til en anden side. Tryk "Læg alle ind" eller "Vælg selv". Uden ejendomsnavn søger den i alle ejendomme.
 - **Ærlig besked, når noget mangler:** Kortet viser, hvad banken og mailen gav, og tilbyder at forbinde dem, hvis de ikke kunne læses.
 - **Pæne kort i stedet for tekstvægge:** Overblik, regnskab, udgiftstjek og salgsberegning vises som kort med store tal og knapper – ikke som en lang tekst efterfulgt af de samme tal igen.
 - **Jarvis forstår flere måder at spørge på:** "Har lejeren betalt?", "Hvad er min friværdi?", "Hvad koster huset om måneden?" og lignende gav før chatten ingen adgang til ejendommene.
 - Skrivefeltet har ikke længere dobbelt ramme, når du skriver.
+
+## Huset er færdigt indeni (app v276)
+
+- **Inventar sættes ind automatisk** i huse tegnet fra en adresse: køkken, køleskab, bad (bruser, toilet, håndvask – også i smalle badeværelser), senge, sofa, vaskemaskiner.
+- **Radiatorer under vinduerne** i huse før 2005 med vandbåren varme (nyere huse regnes med gulvvarme), og **varmeunit/teknikskab** i bryggers efter BBR's varmekilde (fjernvarme, varmepumpe, gas/olie).
+- **Vindue i alle opholdsrum** med ydervæg, **terrassedøren er en rigtig dør** (skyde-/terrassedør i stedet for et vindue fra gulv til loft), og **bryggerset får en bagdør**.
+- **Rumtjek:** dagslys (glasareal i % af gulvareal) og redningsåbning pr. rum; rum uden ydervæg eller med for lidt lys vises på sagskortet.
+
+## Roligere forside og oprydning (app v275) – 20. december 2026
+
+- **Forsiden er ca. 30 % kortere på telefon:** kernen er mindre, dine kort kommer lige efter live-strømmen, og agenterne står under dine kort. AI-kerne, systemmonitor, hukommelse og AI-modeller er skjult som standard (de står på Live og System, og kan hentes ind igen med ✎). Gamle gemte opstillinger skiftes én gang til den nye standard.
+- **En fejl står ét sted:** er serveren, AI-motoren eller nettet nede, står det i én statuslinje øverst med "Prøv igen". Live-strømmen, kernen ("Offline" i stedet for røde "FEJL") og kortet Server-opgaver gentager det ikke længere, og "Intet presser sig på" vises ikke samtidig.
+- **Højst ét kom-i-gang-kort ad gangen:** Kom i gang → Nyt i Jarvis (kun det nyeste) → Gør forsiden din.
+- **Samme navne overalt:** siden bag fanen Agenter hedder nu Agenter (ikke Bots), "Ny agent", Live hedder ikke også "Kommandocentralen", og Indstillinger → Forbindelser.
+- Større trykflader på "Alle →" og luk-krydser. Content-Security-Policy (`object-src 'none'; base-uri 'self'`).
+- **Repo:** 117 testskærmbilleder (115 MB) fjernet fra roden og spærret i `.gitignore`. README beskriver, hvordan Jarvis faktisk kører i dag. Gamle statusfiler peger på `docs/JARVIS_IMPLEMENTATION_STATUS.md`.
 
 ## Tagrapport som de professionelle tagmålinger (app v274)
 

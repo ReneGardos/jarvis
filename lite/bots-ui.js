@@ -45,10 +45,10 @@ const subLine = (b) => (b.status === "idle" ? b.title : `${B.STATUS_TEXT[b.statu
 
 function shell() {
   const b = current();
-  return `<section class="hq ag2 bx show-${phone}"><h2 class="visually-hidden">Bots</h2>
-    <aside class="bx-roster" aria-label="Dine bots">
-      <header class="bx-rh"><b>Bots</b><div><button class="iconbtn" id="bxGroup" type="button" aria-label="Ny gruppe" title="Ny gruppe: flere bots i én samtale">${ic("people", 20)}</button>
-        <button class="btn sm" id="bxNew" type="button">${ic("plus", 16)} Ny bot</button></div></header>
+  return `<section class="hq ag2 bx show-${phone}"><h2 class="visually-hidden">Agenter</h2>
+    <aside class="bx-roster" aria-label="Dine agenter">
+      <header class="bx-rh"><b>Agenter</b><div><button class="iconbtn" id="bxGroup" type="button" aria-label="Ny gruppe" title="Ny gruppe: flere agenter i én samtale">${ic("people", 20)}</button>
+        <button class="btn sm" id="bxNew" type="button">${ic("plus", 16)} Ny agent</button></div></header>
       <div class="bx-list" id="bxList">${listHtml()}</div>
       <footer class="bx-rf"><button class="linkbtn" id="bxLive" type="button">Live-overblik</button><button class="linkbtn" id="bxClassic" type="button">Virksomhed og indstillinger</button></footer>
     </aside>
@@ -147,7 +147,7 @@ function sheet(title, sub, body, wire) {
 
 function openNew() {
   if (!isConnected()) { toast("Log ind for at lave dine egne bots"); return opts.go?.("account"); }
-  sheet("Ny bot", "Giv den et navn – så ved den, hvad den skal", `
+  sheet("Ny agent", "Giv den et navn – så ved den, hvad den skal", `
     <form class="bx-form" id="bnForm"><label><span>Navn</span><input name="n" maxlength="60" autocomplete="off" placeholder="Fx Mail-bot, Salg, Research …" required/></label>
       <div class="bx-guess" id="bnGuess"></div>
       <label><span>Noget den skal vide? (valgfrit)</span><textarea name="x" rows="2" maxlength="600" placeholder="Fx: skriv kort og uformelt, og svar altid på dansk"></textarea></label>
