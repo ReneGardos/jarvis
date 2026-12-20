@@ -85,8 +85,8 @@ def api_error(status: int, text: str) -> R.TaskError:
     low = (text or "").lower()
     if status == 403 and any(w in low for w in ("service_disabled", "accessnotconfigured", "has not been used in project", "is disabled")):
         m = re.search(r"https://console\.(?:developers|cloud)\.google\.com/apis/[^\s\"'\\]+", text or "")
-        where = f" Slå det til her: {m.group(0)}" if m else " Slå det til under APIs & Services i Google Cloud."
-        return R.PermanentError("Google-API'et er ikke slået til i dit Google Cloud-projekt endnu." + where +
+        where = f": {m.group(0)}." if m else " (APIs & Services i Google Cloud)."
+        return R.PermanentError("Et Google-API, Jarvis skal bruge, er ikke slået til i dit Google Cloud-projekt endnu" + where +
                                 " Vent et minut efter, og tryk Prøv igen.")
     if status == 429 or (status == 403 and any(w in low for w in ("quota", "ratelimit", "rate limit", "resource_exhausted"))):
         return R.TaskError(f"Googles kvote er brugt lige nu ({status}) – Jarvis prøver igen senere")

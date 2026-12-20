@@ -111,7 +111,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => import("
   dev: () => import("./dev-ui.js").then((D) => D.renderDev(view(), { go })), intel: () => import("./intel.js").then((I) => I.renderIntel(view())),
   live: () => import("./live-ui.js").then((L) => L.renderLive(view(), { go })),
   system: () => import("./system-ui.js").then((S) => S.renderSystem(view(), { go })),
-  infrastruktur: () => import("./infra-ui.js").then((I) => I.renderInfra(view(), { go })),
+  infrastruktur: () => import("./infra-home.js").then((I) => I.renderInfra(view(), { go })),
   command: () => import("./command-ui.js").then((C) => C.renderCommand(view(), { go })),
   forbindelser: () => Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]).then(([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
@@ -434,7 +434,7 @@ const CMD_ACTIONS = [
   { label: "Kontrolcenter: hele Jarvis på én skærm", icon: "◈", run: () => go("command") },
   { label: "Live: hvad agenterne laver lige nu", icon: "📡", run: () => go("live") },
   { label: "System: virker alt?", icon: "🩺", run: () => go("system") },
-  { label: "Infrastruktur: computer, telefoner, Google, sociale medier, medier og Mac-server", icon: "🛰️", run: () => go("infrastruktur") },
+  { label: "Infrastruktur: Google-tal, opslag, video og telefonen", icon: "🛰️", run: () => go("infrastruktur") },
   { label: "Animationer (30 skabeloner til video)", icon: "🎬", run: () => go("animationer") },
   { label: "YouTube-studie (videoer der laves automatisk)", icon: "📺", run: () => go("youtube") },
 ];
@@ -2212,7 +2212,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|chat|agents|apps|company|forbind|status|indbakke)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|chat|agents|apps|company|forbind|status|indbakke|infrastruktur)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
