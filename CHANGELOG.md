@@ -1,5 +1,28 @@
 # Changelog
 
+## Tagrapport som de professionelle tagmålinger (app v274)
+
+- **Ny fane "Tag" under Tegning:** tagplan set oppefra med nummererede flader (areal, hældning, hvilken vej de vender), og alle kanter farvet efter type med længde: rygning, grat, skotrende, tagfod, vindskede og inddækning.
+- **Spild og materialer:** foreslået spildprocent efter tagets kompleksitet, spildtabel, og mængder for tagsten, undertag, lægter, rygningssten, skotrende, tagrender, nedløb, rendejern, sternbrædder og tagfodsblik.
+- **Udskriv** som tagrapport, eller hent tagplan (SVG) og mængder (CSV). Er taget målt i Danmarks Højdemodel, bygger rapporten på den målte hældning.
+- Hvor en fløj skærer ind i hovedtaget, tælles arealet ikke dobbelt.
+
+## Rum-guide på sagskortet (app v273)
+
+- **🛏 Ret rummene:** vælg antal soveværelser og badeværelser, og slå køkken-alrum, bryggers, gæstetoilet og kontor til eller fra. Jarvis tegner planen om inde i husets rigtige omrids med det samme – som guiderne i de store plantegningsprogrammer.
+
+## Officielle omrids, højdemodel og ortofoto – som de professionelle tagmålere (app v272)
+
+- **GeoDanmarks officielle bygningsomrids** (dem kommunerne selv bruger) hentes nu og vinder over OpenStreetMap.
+- **Danmarks Højdemodel** (laserscanning, 0,4 m): tagtype (sadel, valm, pult, fladt), rygningens retning, taghældning i grader, tagfodens højde og husets højeste punkt måles i højdedata i stedet for at blive gættet ud fra farver på et foto. Murhøjden sættes efter målingen.
+- **Huset findes i højdemodellen**, når kortet ikke har omridset: plane flader over 2 m ved adressen (træer sorteres fra).
+- **GeoDanmarks forårs-ortofoto** (10-12,5 cm, lodret) bruges som luftfoto; Esri er reserve.
+- **🔌 Datakilder** på sagskortet tester hver kilde for adressen og viser, hvad der virker. Alle de nye kilder kræver den gratis Datafordeler API-nøgle under Konto → Nøgler.
+
+## Diagnose-knap på sagskortet (app v271)
+
+- **🩺 Diagnose** på sagskortet kopierer en kort teknisk rapport: hvad BBR, kortet og luftfoto-målingen sagde, hvilket omrids der blev brugt, tagmålingen, fejl undervejs og hvad der blev tegnet. Ingen billeder. Bruges til at finde ud af, hvorfor et bestemt hus bliver tegnet forkert.
+
 ## Mine ejendomme: nyt, mere præmium udseende (app v270)
 
 - Blødere hjørner, mere luft mellem kortene, større tal og en tydeligere forside med lys glød.
