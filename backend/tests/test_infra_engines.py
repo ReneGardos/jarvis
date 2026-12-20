@@ -49,6 +49,47 @@ def _q(q, clicks, impr, pos):
     return {"query": q, "page": q, "clicks": clicks, "impressions": impr, "ctr": clicks / impr if impr else 0, "position": pos}
 
 
+def test_disabled_google_api_says_how_to_turn_it_on_instead_of_asking_to_reconnect():
+    body = ('{"error": {"code": 403, "message": "Google Search Console API has not been used in project 123 before or it is disabled. '
+            'Enable it by visiting https://console.developers.google.com/apis/api/searchconsole.googleapis.com/overview?project=123 then retry.", '
+            '"status": "PERMISSION_DENIED", "details": [{"reason": "SERVICE_DISABLED"}]}}')
+    e = G.api_error(403, body)
+    assert isinstance(e, R.PermanentError) and not isinstance(e, R.AuthError)
+    assert "https://console.developers.google.com/apis/api/searchconsole.googleapis.com/overview?project=123" in str(e)
+    assert isinstance(G.api_error(403, '{"error": {"status": "PERMISSION_DENIED"}}'), R.AuthError)
+
+
+def test_websites_are_found_and_paired_without_typing_ids():
+    sites = [{"conn_id": "g", "site_url": "sc-domain:successcleaning.dk", "permission": "siteOwner"},
+             {"conn_id": "g", "site_url": "https://www.successcleaning.dk/", "permission": "siteOwner"},
+             {"conn_id": "g", "site_url": "https://andet.dk/", "permission": "siteUnverifiedUser"},
+             {"conn_id": "g", "site_url": "https://renegardos.dk/", "permission": "siteFullUser"}]
+    props = [{"conn_id": "a", "property": "properties/2", "name": "René Gardos"},
+             {"conn_id": "a", "property": "properties/1", "name": "Success Cleaning – GA4"},
+             {"conn_id": "a", "property": "properties/9", "name": "Testside"}]
+    out = G.match_properties(sites, props)
+    assert [o["name"] for o in out] == ["successcleaning.dk", "renegardos.dk", "Testside"]
+    assert out[0]["ga4_property"] == "properties/1" and out[0]["site_url"] == "sc-domain:successcleaning.dk"
+    assert out[1]["ga4_property"] == "properties/2" and out[2]["site_url"] == "" and out[2]["ga4_property"] == "properties/9"
+    one = G.match_properties([{"conn_id": "g", "site_url": "https://x.dk/"}], [{"conn_id": "a", "property": "properties/5", "name": "Min butik"}])
+    assert one == [{"name": "x.dk", "site_url": "https://x.dk/", "gsc_conn_id": "g", "ga4_property": "properties/5", "ga4_conn_id": "a"}]
+    assert G.match_properties([], []) == [] and G.site_domain("https://WWW.Eks.dk/side") == "eks.dk"
+
+
+def test_overview_only_shows_real_numbers():
+    assert G.overview({}) == {"period": None, "fetched_at": None, "search": None, "visits": None, "top_queries": [], "almost": [],
+                              "sources": [], "advice": []}
+    snap = {"period": {"current": "a – b"}, "search": {"compare": {"current": {"clicks": 50}, "change_pct": {"clicks": -10.0}}},
+            "queries": [{"query": "q", "clicks": 5, "impressions": 100, "position": 3.2, "ctr": 0.05}],
+            "analytics": {"totals": {"activeUsers": 40.4, "sessions": 60.0}, "change_pct": {"sessions": 5.0}, "trend": {"direction": "stigende"},
+                          "sources": [{"sessionSourceMedium": "google / organic", "sessions": 30.0}]},
+            "recommendations": [{"id": "r1", "text": "Gør noget", "status": "open"}, {"id": "r2", "text": "x", "status": "dismissed"}]}
+    o = G.overview(snap)
+    assert o["search"]["now"]["clicks"] == 50 and o["visits"]["users"] == 40 and o["visits"]["trend"] == "stigende"
+    assert o["top_queries"] == [{"query": "q", "clicks": 5, "impressions": 100, "position": 3.2}]
+    assert o["sources"] == [{"source": "google / organic", "sessions": 30}] and [a["id"] for a in o["advice"]] == ["r1"]
+
+
 def test_analysis_declining_low_ctr_striking_distance_and_compare():
     prev = [_q("vinduespudser", 50, 1000, 3), _q("hovedrengøring", 40, 800, 4), _q("lille", 5, 100, 9)]
     cur = [_q("vinduespudser", 20, 900, 5.5), _q("hovedrengøring", 41, 820, 4)]

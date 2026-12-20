@@ -14,6 +14,7 @@ reason. The analysis functions below are pure and only ever look at rows the API
 from __future__ import annotations
 
 import math
+import re
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
@@ -82,6 +83,11 @@ def ga4_rows(resp: dict) -> list[dict]:
 def api_error(status: int, text: str) -> R.TaskError:
     """Google error → our error class. Quota errors (429, or 403 with a quota/rate reason) are transient."""
     low = (text or "").lower()
+    if status == 403 and any(w in low for w in ("service_disabled", "accessnotconfigured", "has not been used in project", "is disabled")):
+        m = re.search(r"https://console\.(?:developers|cloud)\.google\.com/apis/[^\s\"'\\]+", text or "")
+        where = f" Slå det til her: {m.group(0)}" if m else " Slå det til under APIs & Services i Google Cloud."
+        return R.PermanentError("Google-API'et er ikke slået til i dit Google Cloud-projekt endnu." + where +
+                                " Vent et minut efter, og tryk Prøv igen.")
     if status == 429 or (status == 403 and any(w in low for w in ("quota", "ratelimit", "rate limit", "resource_exhausted"))):
         return R.TaskError(f"Googles kvote er brugt lige nu ({status}) – Jarvis prøver igen senere")
     kind = R.classify_http(status)
@@ -238,6 +244,64 @@ def weekly_report(name: str, snap: dict) -> str:
     if not cur and not ga.get("totals"):
         lines.append("Ingen data endnu – forbind Search Console og/eller Analytics for dette website.")
     return "\n".join(lines)
+
+
+def site_domain(site_url: str) -> str:
+    """sc-domain:eksempel.dk / https://www.eksempel.dk/ → eksempel.dk (pure)."""
+    s = (site_url or "").lower().removeprefix("sc-domain:")
+    s = re.sub(r"^https?://", "", s).split("/")[0]
+    return s.removeprefix("www.")
+
+
+def _plain(name: str) -> str:
+    """"René Gardos" → "renegardos" (pure)."""
+    import unicodedata
+    s = unicodedata.normalize("NFKD", name.lower())
+    return re.sub(r"[^a-z0-9]", "", "".join(ch for ch in s if not unicodedata.combining(ch)))
+
+
+def match_properties(sites: list[dict], props: list[dict]) -> list[dict]:
+    """Pair Search Console sites with GA4 properties so the user never types an id (pure).
+    A GA4 property belongs to a site when its name contains the site's domain or its brand word; with exactly one of each
+    they are paired. Unpaired GA4 properties become their own entries. At most 8 websites."""
+    out, used = [], set()
+    seen = set()
+    for s in sites:
+        dom = site_domain(s.get("site_url", ""))
+        if not dom or dom in seen or s.get("permission") == "siteUnverifiedUser":
+            continue
+        seen.add(dom)
+        stem = _plain(dom.split(".")[0])
+        hit = next((p for p in props if p.get("property") not in used and
+                    (dom in (p.get("name") or "").lower() or (len(stem) >= 4 and stem in _plain(p.get("name") or "")))), None)
+        out.append({"name": dom, "site_url": s["site_url"], "gsc_conn_id": s.get("conn_id", ""),
+                    "ga4_property": (hit or {}).get("property", ""), "ga4_conn_id": (hit or {}).get("conn_id", "")})
+        if hit:
+            used.add(hit["property"])
+    free = [p for p in props if p.get("property") not in used]
+    if len(out) == 1 and not out[0]["ga4_property"] and len(free) == 1:
+        out[0].update(ga4_property=free[0]["property"], ga4_conn_id=free[0].get("conn_id", ""))
+        free = []
+    out += [{"name": p.get("name") or p["property"], "site_url": "", "gsc_conn_id": "", "ga4_property": p["property"],
+             "ga4_conn_id": p.get("conn_id", "")} for p in free if p.get("property")]
+    return out[:8]
+
+
+def overview(snap: dict) -> dict:
+    """What the phone shows for one website: headline numbers, best queries, nearly-there queries, top advice (pure)."""
+    snap = snap or {}
+    c = (snap.get("search") or {}).get("compare") or {}
+    ga = snap.get("analytics") or {}
+    t = ga.get("totals") or {}
+    return {"period": (snap.get("period") or {}).get("current"), "fetched_at": snap.get("fetched_at"),
+            "search": {"now": c.get("current"), "change_pct": c.get("change_pct")} if c else None,
+            "visits": {"users": round(t.get("activeUsers", 0)), "sessions": round(t.get("sessions", 0)),
+                       "change_pct": {k: (ga.get("change_pct") or {}).get(k) for k in ("activeUsers", "sessions")},
+                       "trend": (ga.get("trend") or {}).get("direction")} if t else None,
+            "top_queries": [{k: r.get(k) for k in ("query", "clicks", "impressions", "position")} for r in (snap.get("queries") or [])[:5]],
+            "almost": [{k: r.get(k) for k in ("query", "impressions", "position")} for r in (snap.get("striking_distance") or [])[:5]],
+            "sources": [{"source": r.get("sessionSourceMedium"), "sessions": round(r.get("sessions", 0))} for r in (ga.get("sources") or [])[:5]],
+            "advice": [{"id": r["id"], "text": r["text"]} for r in (snap.get("recommendations") or []) if r.get("status") == "open"][:5]}
 
 
 # ------------------------------------------------------------------ HTTP (official APIs)

@@ -343,6 +343,13 @@ async def callback(state: str = "", code: str = "", error: str = "", error_descr
                     await C.replace_account(db, st["user_id"], conn)
                     await audit(db, "user", "connect.add", "microsoft", user_id=st["user_id"])
                     return back("microsoft", extra=f"&konto={quote(account)}" if account else "")
+                if C.CATALOG.get(st["kind"], {}).get("rest") and C.CATALOG[st["kind"]].get("bundle"):  # Google-tal: to REST-forbindelser
+                    for k in C.CATALOG[st["kind"]]["bundle"]:
+                        await C.replace_account(db, st["user_id"], {"id": C.new_id(k), "kind": k, "name": C.conn_name(k, account),
+                                                                    "account": account, "url": "", "auth": dict(auth), "tools": [],
+                                                                    "since": int(time.time()), "status": "ok"})
+                    await audit(db, "user", "connect.add", st["kind"], user_id=st["user_id"])
+                    return RedirectResponse(app + f"?forbundet={quote(st['kind'])}#infrastruktur", 302)
                 if C.CATALOG.get(st["kind"], {}).get("rest"):  # Search Console / Analytics: REST-API, intet MCP-værktøjskatalog
                     conn = {"id": C.new_id(st["kind"]), "kind": st["kind"], "name": C.conn_name(st["kind"], account), "account": account,
                             "url": "", "auth": auth, "tools": [], "since": int(time.time()), "status": "ok"}
