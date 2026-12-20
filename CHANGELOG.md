@@ -1,5 +1,9 @@
 # Changelog
 
+## Diagnose-knap på sagskortet (app v271)
+
+- **🩺 Diagnose** på sagskortet kopierer en kort teknisk rapport: hvad BBR, kortet og luftfoto-målingen sagde, hvilket omrids der blev brugt, tagmålingen, fejl undervejs og hvad der blev tegnet. Ingen billeder. Bruges til at finde ud af, hvorfor et bestemt hus bliver tegnet forkert.
+
 ## Mine ejendomme: nyt, mere præmium udseende (app v270)
 
 - Blødere hjørner, mere luft mellem kortene, større tal og en tydeligere forside med lys glød.
