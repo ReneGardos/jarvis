@@ -157,6 +157,8 @@ export function mergeCase({ prev = {}, input = {}, listing = null, lookup = null
   if (base.tilbyg_m2 == null && rest > 15) { base.tilbyg_m2 = Math.min(Math.floor(rest), 40); kilder.tilbyg_m2 = "forslag ud fra byggeretten"; antagelser.push(`Tilbygning på ${base.tilbyg_m2} m² (byggeretten giver ca. ${rest} m²)`); }
   if (mk && kilder.m2pris !== "dig" && kilder.m2pris !== "naboernes handler") antagelser.push(`m²-pris = kommunens gennemsnit (${mk.omraade}); naboernes handler giver et skarpere tal`);
   if (base.tilbyg_m2 && !base.tilbyg_pris_m2) antagelser.push(`Byggepris ${SATSER.tilbyg_m2.toLocaleString("da-DK")} kr/m² inkl. moms`);
+  if (kilder.standard === "handlingsplanen" && base.standard > 1) antagelser.push(`Nyrenoveret sælges ca. ${Math.round((base.standard - 1) * 100)} % over områdets m²-pris (ret "Standard efter", hvis du er uenig)`);
+  if (kilder.renovering === "handlingsplanen" && base.renovering > 0) antagelser.push(`Renovering ${Math.round(base.renovering).toLocaleString("da-DK")} kr fra handlingsplanen`);
   if (!base.rente_pct) antagelser.push("Rente 4,5 %, 20 % udbetaling, 12 måneder");
   const mangler = [["koebspris", "købspris"], ["boligareal", "boligareal (m²)"], ["m2pris", "områdets kr/m² (adresse, kommune eller naboernes salgspriser)"]].filter(([k]) => !(base[k] > 0)).map(([, l]) => l);
   return { sag: base, kilder, mangler, antagelser };

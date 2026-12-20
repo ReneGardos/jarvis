@@ -43,3 +43,25 @@ def test_mangler_data_og_rangering():
     r = K.rank([{"vurdering": {"score": 40}}, {"vurdering": {"score": None}}, {"vurdering": {"score": 80}}])
     assert [x["vurdering"]["score"] for x in r] == [80, 40, None]
     assert K.num("2.495.000 kr") == 2495000 and K.num("1,9") == 1.9
+
+
+def test_handlingsplanens_renovering_og_standard_bruges_i_scoren():
+    base = {"pris": 1_600_000, "boligareal": 130, "energimaerke": "E", "opfoert": 1972}
+    grov = K.score_listing(base, 20000)
+    plan = K.score_listing({**base, "renovering": 250_000, "standard": 1.06, "reno_mode": "selv"}, 20000)
+    assert grov["renovering"] == 130 * 2800 and plan["renovering"] == 250_000
+    assert plan["salgspris"] == round(130 * 20000 * 1.06) and plan["standard"] == 1.06
+    assert plan["fortjeneste"] > grov["fortjeneste"]
+    assert any("handlingsplanen" in w for w in plan["hvorfor"]) and any("antagelse" in w for w in plan["hvorfor"])
+    assert K.score_listing({**base, "standard": 9}, 20000)["standard"] == 1.2          # vilde tal klippes
+    assert any("ukendt" in w for w in K.score_listing({"pris": 1_600_000, "boligareal": 130}, 20000)["hvorfor"])
+
+
+def test_koordinater_fra_appen_og_praecise_photon_traef():
+    assert K.given_point({"lat": 56.45, "lon": 9.4, "adresse": "X"})["kilde"] == "appen"
+    assert K.given_point({"lat": 40, "lon": 2}) is None and K.given_point({}) is None
+    f = lambda nr, pn: {"features": [{"properties": {"countrycode": "DK", "street": "Vestergade", "housenumber": nr, "postcode": pn, "city": "Viborg"}, "geometry": {"coordinates": [9.4, 56.45]}}]}
+    assert K.photon_exact(f("12", "8800"), "Vestergade 12, 8800 Viborg")["lat"] == 56.45
+    assert K.photon_exact(f("14", "8800"), "Vestergade 12, 8800 Viborg") is None      # forkert husnummer
+    assert K.photon_exact(f("12", "8000"), "Vestergade 12, 8800 Viborg") is None      # forkert postnummer
+    assert K.photon_exact(f("12", "8800"), "Vestergade, Viborg") is None              # uden nummer/postnr → Nominatim

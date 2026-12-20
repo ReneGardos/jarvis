@@ -135,18 +135,22 @@ export function buildPlan(input = {}) {
   const grundplan = boligareal / etager;
   const h = { boligareal, etager, grundplan, omkreds: 4 * Math.sqrt(grundplan) * 1.1, opfoert: Math.round(num(input.opfoert)) || 0,
     energimaerke: String(input.energimaerke || "").trim().slice(0, 1).toUpperCase() };
-  const valgt = pickWork(h, input.projekter);
-  const selv = input.selv !== false;
+  const fravalg = (Array.isArray(input.fravalg) ? input.fravalg : []).filter((id) => ARBEJDER[id]);
+  const maengder = Object.fromEntries(Object.entries(input.maengder || {}).filter(([id, q]) => ARBEJDER[id] && num(q) > 0).map(([id, q]) => [id, num(q)]));
+  const alle = pickWork(h, input.projekter);
+  let valgt = alle.filter((id) => !fravalg.includes(id));
+  if (valgt.length === 1 && valgt[0] === "affald") valgt = [];          // intet at rive ned, når alt andet er valgt fra
+  const selv = input.selv !== false && input.selv !== "false";
   const timerUge = Math.max(4, num(input.timer_uge) || 15);
   const maskDage = {};
   const arbejder = valgt.map((id) => {
-    const w = ARBEJDER[id], q = w.mngd(h, valgt);
+    const w = ARBEJDER[id], std = w.mngd(h, valgt), q = maengder[id] || std;
     const mat = w.m.map((x) => { const antal = Math.ceil(q * x.pr), ny = antal * x.pris, brugt = x.brugt ? Math.round(ny * x.brugt) : ny;
       return { navn: x.navn, antal, enhed: x.enhed, stk_pris: x.pris, ny, brugt, brugt_ok: x.brugt > 0, soeg: x.soeg }; });
     for (const [mid, f] of w.mask) { const d = Math.ceil(f(q) || 0); if (d > 0) maskDage[mid] = (maskDage[mid] || 0) + d; }
     const matNy = mat.reduce((s, x) => s + x.ny, 0), matBrugt = mat.reduce((s, x) => s + x.brugt, 0);
     const timer = Math.round(w.t * q), hv = Math.round(w.hv * q);
-    return { id, navn: w.navn, fase: w.fase, maengde: q, enhed: w.enhed, materialer: mat, mat_ny: matNy, mat_brugt: matBrugt, timer, haandvaerker: hv,
+    return { id, navn: w.navn, fase: w.fase, maengde: q, std_maengde: std, enhed: w.enhed, materialer: mat, mat_ny: matNy, mat_brugt: matBrugt, timer, haandvaerker: hv,
       autoriseret: w.kunAut ? hv : (w.aut || 0), kun_autoriseret: !!w.kunAut, note: w.note, maskiner: w.mask.map(([mid]) => mid).filter((mid) => maskDage[mid]) };
   });
   const maskiner = Object.entries(maskDage).map(([id, d]) => machineChoice(id, d)).filter(Boolean);
@@ -163,8 +167,33 @@ export function buildPlan(input = {}) {
   const FASER = { 1: "Ryd og riv ned", 2: "Klimaskærm: tag, vinduer, facade, isolering", 3: "Installationer: el, VVS, varme (autoriseret)", 4: "Rum: bad og køkken", 5: "Overflader: gulve og maling" };
   const faser = [...new Set(arbejder.map((a) => a.fase))].map((f) => ({ fase: f, navn: FASER[f], arbejder: arbejder.filter((a) => a.fase === f).map((a) => a.navn),
     uger: Math.max(1, Math.ceil(arbejder.filter((a) => a.fase === f).reduce((s, a) => s + (a.kun_autoriseret ? 20 : a.timer), 0) / timerUge)) }));
-  return { ok: true, h, selv, timer_uge: timerUge, arbejder, maskiner, budget, faser, adresse: input.adresse || "", pris_aar: PRIS_AAR };
+  const p = { ok: true, h, selv, timer_uge: timerUge, arbejder, maskiner, budget, faser, adresse: input.adresse || "", pris_aar: PRIS_AAR,
+    fravalgt: alle.filter((id) => !valgt.includes(id) && id !== "affald").map((id) => ({ id, navn: ARBEJDER[id].navn })),
+    input: { boligareal, opfoert: h.opfoert, energimaerke: h.energimaerke, etager, projekter: input.projekter || "", selv, timer_uge: timerUge, adresse: input.adresse || "",
+      fravalg, maengder, sag: !!input.sag } };
+  p.standard = standardFor(p);
+  return p;
 }
+
+/** Hvor meget over områdets gennemsnitlige m²-pris en nyrenoveret bolig kan sælges (faktor). Et forsigtigt skøn, højst 8 % –
+ *  kommunens gennemsnit dækker både slidte og nye huse. Kan rettes i købscasen ("Standard efter"). */
+export function standardFor(p) {
+  const ids = new Set((p?.arbejder || []).map((a) => a.id));
+  let f = 1;
+  f += ids.has("bad") && ids.has("koekken") ? 0.04 : ids.has("bad") || ids.has("koekken") ? 0.02 : 0;
+  f += ids.has("gulv") && ids.has("maling") ? 0.02 : ids.has("gulv") || ids.has("maling") ? 0.01 : 0;
+  const energi = ["vinduer", "loft", "varme", "tag"].filter((id) => ids.has(id)).length;
+  f += energi >= 2 ? 0.02 : energi === 1 ? 0.01 : 0;
+  return Math.round(Math.min(1.08, f) * 100) / 100;
+}
+
+/** Hurtigt tal til boligkortets score: samme plan som handlingsplanen. mode: "selv" | "haandvaerker". */
+export function renoQuick(b, mode = "selv") {
+  const p = buildPlan({ boligareal: b.boligareal, opfoert: b.opfoert, energimaerke: b.energimaerke, selv: mode !== "haandvaerker" });
+  return p.ok ? { renovering: p.budget.total, standard: p.standard, reno_mode: mode === "haandvaerker" ? "haandvaerker" : "selv" } : null;
+}
+
+export const planKey = (adresse) => String(adresse || "").toLowerCase().replace(/\s+/g, " ").trim();
 
 // ---------------- Hvor finder man det billigst ----------------
 const enc = encodeURIComponent;
@@ -191,6 +220,32 @@ export function parseOffers(text) {
   const kilde = /facebook/i.test(first) ? "Facebook Marketplace" : /dba\.dk/i.test(first) ? "DBA" : /guloggratis/i.test(first) ? "GulogGratis" : /genbyg/i.test(first) ? "Genbyg" : /lauritz/i.test(first) ? "Lauritz" : "annonce";
   const lines = raw.split(/\n+/).map((l) => l.trim()).filter((l) => l && !/^https?:\/\//.test(l));
   const out = [], seen = new Set();
+  // DBA m.fl.: hver annonce slutter med "Gå til annoncen". Titlen står lige FØR prisen (ny visning) eller lige efter (ældre visning).
+  if (lines.filter((l) => /^gå til annoncen$/i.test(l)).length >= 2) {
+    const TID = /\s*(\d+\s*(?:min|t|timer?|dage?|dag|uger?|mdr?|måneder?)\.?)$/i;
+    let blok = [];
+    const flush = () => {
+      const pi = blok.findIndex((l) => PRIS_LINJE.test(l));
+      const betalt = blok.some((l) => /^betalt placering$/i.test(l));
+      if (pi >= 0 && !betalt) {
+        const ok = (l) => l && l.length >= 3 && l.length <= 120 && !PRIS_LINJE.test(l) && !STOEJ.test(l) && /[a-zæøå]{3}/i.test(l);
+        const titel = ok(blok[pi - 1]) ? blok[pi - 1] : ok(blok[pi + 1]) ? blok[pi + 1] : "";
+        const pris = /^gratis$/i.test(blok[pi]) ? 0 : num(((blok[pi].match(/(\d{1,3}(?:[.,\s]\d{3})*|\d+)/) || [])[1] || "").replace(/[,.\s](?=\d{3}\b)/g, ""));
+        let sted = "";
+        for (let k = pi + 1; k < blok.length; k++) {
+          if (blok[k] === titel) continue;
+          const m = blok[k].match(TID);
+          if (m) { sted = blok[k].slice(0, m.index).trim() || (blok[k - 1] !== titel && k - 1 > pi ? blok[k - 1] : ""); break; }
+        }
+        const key = `${titel.toLowerCase()}|${pris}`;
+        if (titel && pris <= 500000 && !seen.has(key)) { seen.add(key); out.push({ titel: titel.slice(0, 120), pris, sted: sted.slice(0, 50), kilde }); }
+      }
+      blok = [];
+    };
+    for (const l of lines) { if (/^gå til annoncen$/i.test(l)) flush(); else if (!/^føj til favoritter/i.test(l)) blok.push(l); }
+    flush();
+    return out;
+  }
   const prisAf = (l) => (/^gratis$/i.test(l) ? 0 : num(((l.match(/(\d{1,3}(?:[.,\s]\d{3})*|\d+)/) || [])[1] || "").replace(/[,.\s](?=\d{3}\b)/g, "")));
   const titleOk = (l) => l && l.length >= 3 && l.length <= 120 && !PRIS_LINJE.test(l) && !STOEJ.test(l) && /[a-zæøå]{3}/i.test(l);
   for (let i = 0; i < lines.length; i++) {
@@ -215,6 +270,7 @@ export function parseOffers(text) {
   return out;
 }
 
+const IKKE = /dukkehus|legetøj|lego|playmobil|reservedel|tætningsliste|hængsel|greb\b|håndtag|søges|købes|bytte[sr]?\b|model\s?tog|miniature|gardin|persienne|rullegardin|plakat|bog\b|bøger/i;
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-zæøå0-9 ]/g, " ");
 /** Kobl annoncerne til planens materialer og maskiner: de billigste 3 pr. ting, med besparelse i forhold til ny pris. */
 export function matchOffers(plan, offers = []) {
@@ -224,7 +280,11 @@ export function matchOffers(plan, offers = []) {
   for (const mk of plan.maskiner) { const M = MASKINER[mk.id]; if (M.brugt) things.push({ type: "maskine", arbejde: "Maskiner", navn: M.navn, soeg: M.soeg, ny_stk: M.ny, enhed: "stk" }); }
   const used = new Set();
   return things.map((t) => {
-    const hits = offers.map((o, i) => ({ ...o, i })).filter((o) => !used.has(o.i) && t.soeg.some((s) => norm(o.titel).includes(norm(s).trim())));
+    // Sorter støj fra: "1 kr." (= giv et bud), reservedele, legetøj, efterlysninger og udlejning tæller ikke som billigste fund
+    const stk = t.enhed === "stk" || t.enhed === "sæt";
+    const gulv = stk ? Math.max(25, t.ny_stk * 0.03) : 10;
+    const hits = offers.map((o, i) => ({ ...o, i })).filter((o) => !used.has(o.i) && (o.pris === 0 || o.pris >= gulv) && !IKKE.test(o.titel)
+      && (t.type === "maskine" || !/udlej|til leje/i.test(o.titel)) && t.soeg.some((s) => norm(o.titel).includes(norm(s).trim())));
     const best = hits.sort((a, b) => a.pris - b.pris).slice(0, 3);
     best.forEach((o) => used.add(o.i));
     return { ...t, fund: best.map((o) => ({ titel: o.titel, pris: o.pris, sted: o.sted, kilde: o.kilde,
@@ -246,26 +306,33 @@ export function planText(p) {
 export function planHtml(p, { fund = [], postnr = "" } = {}) {
   if (!p.ok) return "";
   const b = p.budget, matched = matchOffers(p, fund);
-  const lnk = (soeg, maskine) => sourceLinks(soeg, { postnr, maskine }).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.navn)}</a>`).join(" · ");
-  const head = `<div class="rp-hero"><div><b>${kr(b.total)}</b><small>budget inkl. ${b.buffer_pct} % buffer (${p.selv ? "gør det selv + brugt" : "håndværkere"})</small></div>
+  const lnk = (soeg, maskine) => sourceLinks(soeg, { postnr, maskine }).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.navn)}</a>`).join("");
+  const span = (lo, hi) => (lo === hi ? kr(lo) : `${kr(lo)}–${kr(hi)}`);
+  const aendret = p.input.fravalg.length || Object.keys(p.input.maengder).length;
+  const head = `<div class="seg rp-mode" role="tablist" aria-label="Hvem laver arbejdet"><button type="button" data-rp-selv="1" aria-selected="${p.selv}">Jeg laver selv arbejdet</button><button type="button" data-rp-selv="0" aria-selected="${!p.selv}">Håndværkere</button></div>
+    <div class="rp-hero"><div><b>${kr(b.total)}</b><small>budget inkl. ${b.buffer_pct} % buffer (${p.selv ? "gør det selv + brugt" : "håndværkere"})</small></div>
     <div><b>${kr(b.selv_brugt)}</b><small>gør det selv, brugt hvor muligt</small></div>
     <div><b>${kr(b.selv_ny)}</b><small>gør det selv, alt nyt</small></div>
     <div><b>${kr(b.haandvaerker)}</b><small>med håndværkere</small></div>
     ${p.selv ? `<div><b>${b.timer} t</b><small>eget arbejde ≈ ${b.uger} uger</small></div>` : ""}</div>
-    <p class="muted rp-small">Brugt sparer ca. <b>${kr(b.spar_brugt)}</b>, eget arbejde ca. <b>${kr(b.spar_selv)}</b> i forhold til håndværkere. Vejledende ${p.pris_aar}-priser inkl. moms – tjek altid.</p>`;
-  const faser = `<h4>Rækkefølge</h4><ol class="rp-faser">${p.faser.map((f) => `<li><b>${esc(f.navn)}</b> – ${esc(f.arbejder.join(", "))} <span class="muted">(ca. ${f.uger} uge${f.uger > 1 ? "r" : ""})</span></li>`).join("")}</ol>`;
-  const arb = p.arbejder.map((a) => `<details class="rp-work"><summary><b>${esc(a.navn)}</b> · ${a.maengde} ${esc(a.enhed)} · ${a.kun_autoriseret ? `${kr(a.haandvaerker)} (autoriseret)` : `${kr(a.mat_brugt + a.autoriseret)}–${kr(a.mat_ny + a.autoriseret)} selv / ${kr(a.haandvaerker)} håndværker`}</summary>
-      ${a.materialer.length ? `<table class="rp-tab"><thead><tr><th>Materiale</th><th>Mængde</th><th>Ny</th><th>Brugt (skøn)</th></tr></thead><tbody>${a.materialer.map((m) => `<tr><td>${esc(m.navn)}<div class="rp-links">${lnk(m.soeg)}</div></td><td>${m.antal} ${esc(m.enhed)}</td><td>${kr(m.ny)}</td><td>${m.brugt_ok ? kr(m.brugt) : "køb nyt"}</td></tr>`).join("")}</tbody></table>` : ""}
+    <p class="muted rp-small">Brugt sparer ca. <b>${kr(b.spar_brugt)}</b>, eget arbejde ca. <b>${kr(b.spar_selv)}</b> i forhold til håndværkere. Vejledende ${p.pris_aar}-priser inkl. moms – tjek altid.${p.standard > 1 ? ` Som nyrenoveret regner købscasen med en salgspris ca. ${Math.round((p.standard - 1) * 100)} % over områdets gennemsnit (antagelse).` : ""}</p>`;
+  const faser = p.faser.length ? `<h4>Rækkefølge</h4><ol class="rp-faser">${p.faser.map((f) => `<li><b>${esc(f.navn)}</b> – ${esc(f.arbejder.join(", "))} <span class="muted">(ca. ${f.uger} uge${f.uger > 1 ? "r" : ""})</span></li>`).join("")}</ol>` : "";
+  const arb = p.arbejder.map((a) => `<div class="rp-row"><input type="checkbox" data-rp-work="${a.id}" checked aria-label="${esc(a.navn)} er med i planen"/><details class="rp-work" data-rp-id="${a.id}"><summary><b>${esc(a.navn)}</b> · ${a.maengde} ${esc(a.enhed)} · ${a.kun_autoriseret ? `${kr(a.haandvaerker)} (autoriseret)` : `${span(a.mat_brugt + a.autoriseret, a.mat_ny + a.autoriseret)} selv / ${kr(a.haandvaerker)} håndværker`}</summary>
+      <label class="rp-qty">Mængde <input type="number" inputmode="decimal" min="1" step="1" data-rp-qty="${a.id}" value="${a.maengde}" aria-label="Mængde for ${esc(a.navn)}"/> ${esc(a.enhed)}${a.maengde !== a.std_maengde ? ` <span class="muted">(Jarvis' skøn: ${a.std_maengde})</span>` : ""}</label>
+      ${a.materialer.length ? `<table class="rp-tab"><thead><tr><th>Materiale</th><th>Antal</th><th>Ny</th><th>Brugt (skøn)</th></tr></thead><tbody>${a.materialer.map((m) => `<tr><td>${esc(m.navn)}<div class="rp-links">${lnk(m.soeg)}</div></td><td>${m.antal} ${esc(m.enhed)}</td><td>${kr(m.ny)}</td><td>${m.brugt_ok ? kr(m.brugt) : "køb nyt"}</td></tr>`).join("")}</tbody></table>` : ""}
       ${a.autoriseret && !a.kun_autoriseret ? `<p class="rp-small">Autoriseret del (el/VVS): ca. ${kr(a.autoriseret)}</p>` : ""}
       ${a.timer && !a.kun_autoriseret ? `<p class="rp-small">Eget arbejde: ca. ${a.timer} timer.</p>` : ""}
-      ${a.note ? `<p class="rp-small rp-note">${esc(a.note)}</p>` : ""}</details>`).join("");
+      ${a.note ? `<p class="rp-small rp-note">${esc(a.note)}</p>` : ""}</details></div>`).join("")
+    + p.fravalgt.map((a) => `<div class="rp-row rp-off"><input type="checkbox" data-rp-work="${a.id}" aria-label="${esc(a.navn)} er ikke med i planen"/><span>${esc(a.navn)} <small class="muted">– valgt fra</small></span></div>`).join("");
   const mask = p.maskiner.length ? `<h4>Maskiner og udstyr</h4><ul class="rp-mask">${p.maskiner.map((m) => { const M = MASKINER[m.id]; return `<li><div class="rp-mrow"><b>${esc(m.navn)}</b><span>${kr(m.pris)}</span></div>
       <div class="rp-small">${M.fast ? `Bestil ${m.dage} stk` : m.valg === "koeb" ? `Køb brugt (ca. ${kr(m.koeb_brugt)}) og sælg igen – ${m.dage} dages leje ville koste ${kr(m.leje)}` : `Lej i ${m.dage} dag${m.dage > 1 ? "e" : ""}`}</div>
       <div class="rp-links">${lnk(M.soeg, true)}</div></li>`; }).join("")}</ul>` : "";
-  const fundHtml = matched.length ? `<h4>Billigste fund fra dine annoncer</h4><ul class="rp-fund">${matched.map((t) => `<li><b>${esc(t.navn)}</b> <span class="muted">(${esc(t.arbejde)})</span><ul>${t.fund.map((o) => `<li>${o.pris ? kr(o.pris) : "Gratis"} – ${esc(o.titel)}${o.sted ? `, ${esc(o.sted)}` : ""} <span class="muted">(${esc(o.kilde)})</span>${o.spar ? ` · <b>spar ca. ${kr(o.spar)}</b> mod ny` : ""}</li>`).join("")}</ul></li>`).join("")}</ul>`
-    : `<p class="rp-small muted">${fund.length ? `Ingen af de ${fund.length} annoncer passede til planens materialer – søg på de præcise ord fra listen ovenfor.` : "Åbn et af linkene til Facebook Marketplace eller DBA og tryk på dit <b>Send til Jarvis</b>-bogmærke (Bolig → Send en bolig …). Så finder Jarvis de billigste annoncer og regner besparelsen ud."}</p>`;
+  const fundHtml = matched.length ? `<h4>Billigste fund fra dine annoncer</h4><ul class="rp-fund">${matched.map((t) => `<li><b>${esc(t.navn)}</b> <span class="muted">(${esc(t.arbejde)}${t.fund[0].spar != null ? ` · ny ca. ${kr(t.ny_stk)}` : ""})</span><ul>${t.fund.map((o) => `<li>${o.pris ? kr(o.pris) : "Gratis"} – ${esc(o.titel)}${o.sted ? `, ${esc(o.sted)}` : ""} <span class="muted">(${esc(o.kilde)})</span></li>`).join("")}</ul></li>`).join("")}</ul><p class="rp-small muted">Tjek mål, stand og antal – en annonce er ikke altid det samme som det, planen regner med.</p>`
+    : `<p class="rp-small muted">${fund.length ? `Ingen af de ${fund.length} annoncer passede til planens materialer – søg på de præcise ord fra listen ovenfor.` : "Åbn et af linkene til Facebook Marketplace eller DBA og tryk på dit <b>Send til Jarvis</b>-bogmærke (Bolig → Købscase → Send en bolig …). Så finder Jarvis de billigste annoncer til hvert materiale."}</p>`;
   const tjek = `<h4>Før du køber</h4><ul class="rp-small"><li>Få 2–3 tilbud på de autoriserede dele (el, VVS, varmepumpe) – og på hele jobbet, så du kender prisen for ikke at gøre det selv.</li><li>Brugt: se varen, mål efter, og betal først ved afhentning (MobilePay). Facebook-handler har ingen køberbeskyttelse.</li><li>Tjek tilskud på sparenergi.dk og håndværkerfradrag på skat.dk, før arbejdet går i gang.</li><li>Huse før 1986: asbest- og PCB-prøve før nedrivning.</li></ul>`;
-  return `<div class="card rp-card"><h3 style="margin-top:0">Handlingsplan${p.adresse ? ` – ${esc(p.adresse)}` : ""}</h3>${head}${faser}<h4>Arbejder, materialer og priser</h4>${arb}${mask}${fundHtml}${tjek}</div>`;
+  const knapper = `<div class="rp-act"><button type="button" class="btn sub sm" data-rp-csv>Hent indkøbsliste (regneark)</button>${aendret ? `<button type="button" class="btn ghost sm" data-rp-reset>Nulstil til Jarvis' forslag</button>` : ""}</div>
+    <p class="rp-small muted">Sæt flueben ved de arbejder, der skal med, og ret mængderne. Planen gemmes på boligen${p.input.sag ? " og opdaterer renoveringen i købscasen" : ""}.</p>`;
+  return `<div class="card rp-card" data-rp="${esc(JSON.stringify(p.input))}" data-rp-postnr="${esc(postnr)}"><h3 style="margin-top:0">Handlingsplan${p.adresse ? ` – ${esc(p.adresse)}` : ""}</h3>${head}${faser}<h4>Arbejder, materialer og priser</h4>${arb || `<p class="muted rp-small">Ingen arbejder valgt.</p>`}${knapper}${mask}${fundHtml}${tjek}</div>`;
 }
 
 /** Indkøbsliste som CSV (til regneark). */
@@ -282,18 +349,71 @@ export function renoPlanAction(a = {}, s = {}) {
   const c = s.case || {};
   const nyBolig = a.boligareal && c.boligareal && Math.abs(num(a.boligareal) - num(c.boligareal)) > 2 && !a.brug_sagen;
   const src = nyBolig ? {} : c;
+  const adresse = a.adresse || (nyBolig ? "" : c.adresse || "");
+  const harProjekter = Array.isArray(a.projekter) ? a.projekter.length > 0 : !!a.projekter;
+  const gemt = (s.planer || {})[planKey(adresse)] || {};
   const input = { boligareal: a.boligareal || src.boligareal, opfoert: a.opfoert || src.opfoert, energimaerke: a.energimaerke || src.energimaerke,
-    etager: a.etager, projekter: a.projekter, selv: a.selv, timer_uge: a.timer_uge, adresse: a.adresse || (nyBolig ? "" : c.adresse || "") };
+    etager: a.etager, projekter: harProjekter ? a.projekter : gemt.projekter, selv: a.selv ?? gemt.selv ?? (s.renoMode !== "haandvaerker"), timer_uge: a.timer_uge || gemt.timer_uge, adresse,
+    fravalg: harProjekter ? [] : gemt.fravalg, maengder: harProjekter ? {} : gemt.maengder, sag: !nyBolig && num(c.boligareal) > 0 };
   const p = buildPlan(input);
   if (!p.ok) return { ok: false, text: `${planText(p)} Skriv fx "lav en handlingsplan for 120 m², opført 1968, energimærke E".` };
   const postnr = (String(p.adresse).match(/\b(\d{4})\b/) || [])[1] || a.postnr || "";
   const fund = Array.isArray(s.fund) ? s.fund : [];
   let text = planText(p);
+  if (!p.h.opfoert && !p.h.energimaerke && !harProjekter) text += "\nJeg kender ikke byggeår eller energimærke, så arbejderne er et gæt – sig hvad der skal laves, eller vælg fra i planen.";
   const matched = matchOffers(p, fund);
-  if (matched.length) { const spar = matched.reduce((t, m) => t + (m.fund[0]?.spar || 0), 0); text += `\nFandt billige annoncer til ${matched.length} ting${spar ? ` – op til ca. ${kr(spar)} under ny pris` : ""}.`; }
-  const gem = { plan: { ...input, total: p.budget.total, at: Date.now() } };
-  if (!nyBolig && c.boligareal && p.budget.total > 0) { gem.renovering = p.budget.total; text += `\nRenoveringen i købscasen er sat til ${kr(p.budget.total)} fra planen.`; }
+  if (matched.length) text += `\nFandt billige annoncer til ${matched.length} ting i dine ${fund.length} gemte annoncer.`;
+  const gem = { plan: { ...p.input, total: p.budget.total, at: Date.now() } };
+  if (p.input.sag && p.budget.total > 0) { gem.renovering = p.budget.total; gem.standard = p.standard; text += `\nRenoveringen i købscasen er sat til ${kr(p.budget.total)} fra planen${p.standard > 1 ? `, og salgsprisen regnes ${Math.round((p.standard - 1) * 100)} % over områdets gennemsnit som nyrenoveret (antagelse – kan rettes)` : ""}.`; }
   return { ok: true, text, html: planHtml(p, { fund, postnr }), plan: p, gem };
+}
+
+/** Læg planens tal i boligsagen (renovering + standard) og gem rettelserne på adressen. s = state.settings.bolig. */
+export function applyPlan(s, p) {
+  if (!p?.ok) return;
+  const i = p.input, key = planKey(i.adresse);
+  if (key) {
+    const all = (s.planer ||= {});
+    all[key] = { fravalg: i.fravalg, maengder: i.maengder, selv: i.selv, projekter: i.projekter, timer_uge: i.timer_uge, at: Date.now() };
+    const keys = Object.keys(all); if (keys.length > 30) keys.sort((x, y) => (all[x].at || 0) - (all[y].at || 0)).slice(0, keys.length - 30).forEach((k) => delete all[k]);
+  }
+  s.plan = { ...i, total: p.budget.total, at: Date.now() };
+  if (i.sag && s.case) {
+    const k = (s.kilder ||= {});
+    s.case.renovering = p.budget.total; k.renovering = "handlingsplanen";
+    if (k.standard !== "dig") { s.case.standard = p.standard; k.standard = "handlingsplanen"; }
+  }
+}
+
+// I browseren: flueben, mængder, "selv/håndværkere", nulstil og indkøbsliste virker direkte på kortet (også i chatten)
+if (typeof document !== "undefined") {
+  const rerender = async (card, change) => {
+    let input; try { input = JSON.parse(card.dataset.rp); } catch { return; }
+    change(input);
+    const p = buildPlan(input); if (!p.ok) return;
+    const { state, save } = await import("./core.js");
+    const s = (state.settings.bolig ||= {});
+    applyPlan(s, p); s.renoMode = p.selv ? "selv" : "haandvaerker"; save("settings");
+    const open = [...card.querySelectorAll("details[open][data-rp-id]")].map((d) => d.dataset.rpId);
+    const box = document.createElement("div"); box.innerHTML = planHtml(p, { fund: s.fund || [], postnr: card.dataset.rpPostnr || "" });
+    const ny = box.firstElementChild; open.forEach((id) => { const d = ny.querySelector(`details[data-rp-id="${id}"]`); if (d) d.open = true; });
+    card.replaceWith(ny);
+    dispatchEvent(new CustomEvent("jarvis:plan", { detail: { total: p.budget.total } }));
+  };
+  document.addEventListener("change", (e) => {
+    const t = e.target, card = t.closest?.(".rp-card[data-rp]"); if (!card) return;
+    if (t.matches("[data-rp-work]")) rerender(card, (i) => { const id = t.dataset.rpWork; i.fravalg = t.checked ? (i.fravalg || []).filter((x) => x !== id) : [...new Set([...(i.fravalg || []), id])]; });
+    else if (t.matches("[data-rp-qty]")) rerender(card, (i) => { const q = num(t.value); i.maengder = { ...(i.maengder || {}) }; if (q > 0) i.maengder[t.dataset.rpQty] = q; else delete i.maengder[t.dataset.rpQty]; });
+  });
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest?.("[data-rp-selv],[data-rp-reset],[data-rp-csv]"), card = t?.closest(".rp-card[data-rp]"); if (!card) return;
+    if (t.matches("[data-rp-selv]")) rerender(card, (i) => { i.selv = t.dataset.rpSelv === "1"; });
+    else if (t.matches("[data-rp-reset]")) rerender(card, (i) => { i.fravalg = []; i.maengder = {}; });
+    else { let input; try { input = JSON.parse(card.dataset.rp); } catch { return; }
+      const p = buildPlan(input), a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\ufeff" + shoppingCsv(p)], { type: "text/csv;charset=utf-8" }));
+      a.download = `indkoebsliste-${planKey(input.adresse).replace(/[^a-z0-9æøå]+/g, "-") || "renovering"}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  });
 }
 
 /** Gem annoncer fra en søgeside (nyeste først, ingen dubletter, højst 150). */

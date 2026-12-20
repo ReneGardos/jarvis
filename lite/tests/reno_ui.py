@@ -37,7 +37,7 @@ async def serve(route):
 
 async def run(p, name, viewport):
     browser = await p.chromium.launch()
-    ctx = await browser.new_context(viewport=viewport, service_workers="block")
+    ctx = await browser.new_context(viewport=viewport, service_workers="block", accept_downloads=True)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")
     page = await ctx.new_page()
     errors = []
@@ -85,6 +85,28 @@ async def run(p, name, viewport):
     over = await page.evaluate("[...document.querySelectorAll('.rp-card *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length")
     assert over == 0, f"{over} elementer stikker ud over skærmen"
     assert await page.locator(".rp-fund li li").count() >= 3
+    # Ret planen direkte på kortet: fravælg badet, ret antal vinduer, skift til håndværkere – købscasen følger med
+    reno0 = html["reno"]
+    await page.uncheck('[data-rp-work="bad"]')
+    await page.wait_for_selector('.rp-off [data-rp-work="bad"]')
+    reno1 = await page.evaluate("import('./core.js').then((m) => m.state.settings.bolig.case.renovering)")
+    assert reno1 < reno0, (reno0, reno1)
+    await page.evaluate("document.querySelector('details[data-rp-id=vinduer]').open = true")
+    await page.fill('[data-rp-qty="vinduer"]', "6"); await page.press('[data-rp-qty="vinduer"]', "Tab")
+    await page.wait_for_function("document.querySelector('[data-rp-qty=\"vinduer\"]')?.value === '6' && document.querySelector('.rp-card').textContent.includes(\"Jarvis' skøn\")")
+    assert await page.evaluate("document.querySelector('details[data-rp-id=vinduer]').open"), "åbne afsnit skal blive åbne"
+    await page.click('[data-rp-selv="0"]')
+    await page.wait_for_selector('[data-rp-selv="0"][aria-selected="true"]')
+    st = await page.evaluate("import('./core.js').then((m) => { const b = m.state.settings.bolig; return { reno: b.case.renovering, std: b.case.standard, gemt: b.planer['vestergade 12, 8800 viborg'], mode: b.renoMode }; })")
+    assert st["reno"] > reno1 and st["gemt"]["fravalg"] == ["bad"] and st["gemt"]["maengder"] == {"vinduer": 6} and st["mode"] == "haandvaerker" and st["std"] > 1, st
+    async with page.expect_download() as dl:
+        await page.click("[data-rp-csv]")
+    csv = pathlib.Path(await (await dl.value).path()).read_text(encoding="utf-8-sig")
+    assert csv.startswith('"Arbejde"') and "Vindue" in csv and "Fliser" not in csv, csv[:200]
+    w = await page.evaluate("document.documentElement.scrollWidth")
+    assert w <= viewport["width"] + 1, f"Planen er {w} px bred efter rettelser"
+    await page.click("[data-rp-reset]")
+    await page.wait_for_selector('[data-rp-work="bad"]:checked')
     assert await page.locator(".rp-links a[href*='facebook.com/marketplace']").count() > 10
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"reno-{name}.png"), full_page=True)

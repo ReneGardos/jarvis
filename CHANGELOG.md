@@ -1,5 +1,15 @@
 # Changelog
 
+## Bolig: ret handlingsplanen, samme tal i score og plan, rigtige søgesider (app v278)
+
+- **Ret planen selv:** sæt flueben ved de arbejder, der skal med, ret mængderne, og skift mellem "Jeg laver selv arbejdet" og "Håndværkere". Planen gemmes på boligen og opdaterer købscasen med det samme. Ny knap **Hent indkøbsliste (regneark)**.
+- **Samme renoveringstal overalt:** scoren på boligkortet bruger nu handlingsplanens tal i stedet for et groft skøn pr. m². Vælg på kortet, om du selv laver arbejdet eller bruger håndværkere. Hver bolig viser renoveringsbeløbet.
+- **Nyrenoveret sælges lidt dyrere:** købscasen og scoren regner med 1–8 % over områdets gennemsnit, afhængigt af hvor meget der renoveres. Det er en antagelse, den står i svaret, og du kan rette den i "Standard efter".
+- **Boliga-søgesider læses rigtigt:** prisen står før adressen på Boliga, så hver bolig fik naboens pris. Rettet og tjekket mod en rigtig søgning i 8800 Viborg. Adresser med stednavn ("Østervang 19, Sparkær") og liggetid ("12 dg.", "8 md.") læses nu, og byggegrunde sorteres fra.
+- **DBA-søgninger læses rigtigt:** titlen står før prisen på DBA. Rettet og tjekket mod en rigtig søgning. Betalte placeringer, "1 kr."-annoncer, legetøj og reservedele tæller ikke som billigste fund.
+- **Hurtigere gennemgang:** adresser slås op fire ad gangen, og koordinater huskes, så næste gennemgang af de samme boliger ikke slår dem op igen.
+- Browsertesten af handlingsplanen kører nu automatisk ved hver ændring.
+
 ## Boliganalyse: handlingsplan med billigste materialer og maskiner (app v277)
 
 - **Ny handlingsplan for renovering** (chat: "lav en handlingsplan for renoveringen", knappen **Handlingsplan** på hver bolig på kortet og på Bolig-siden): hvilke arbejder der skal laves og i hvilken rækkefølge (riv ned → tag/vinduer/isolering → el/VVS/varme → bad/køkken → gulve/maling), materialer med mængder og pris nyt og brugt, maskiner med anbefaling (lej, eller køb brugt og sælg igen), budget for gør-det-selv nyt, gør-det-selv brugt og håndværkere, buffer (15 %, 20 % før 1960) og timer/uger.

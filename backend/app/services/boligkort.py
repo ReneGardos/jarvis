@@ -103,14 +103,17 @@ def score_listing(x: dict, m2pris: float, rest_m2: float | None = None, maal_mar
         return {"score": None, "mangler": [k for k, v in (("pris", pris), ("boligareal", m2), ("områdepris", m2pris)) if not v > 0]}
     em = str(x.get("energimaerke") or "")[:1].upper()
     aar = int(num(x.get("opfoert")))
-    reno = m2 * (RENO_M2.get(em, 1500) + (800 if 0 < aar < 1960 else 0))
+    # Appens handlingsplan (arbejde for arbejde) vinder over det grove skøn pr. m², så score og plan bruger samme tal
+    plan_reno = num(x.get("renovering"))
+    reno = plan_reno if plan_reno > 0 else m2 * (RENO_M2.get(em, 1500) + (800 if 0 < aar < 1960 else 0))
+    std = min(1.2, max(0.9, num(x.get("standard")) or 1.0))      # nyrenoveret sælges typisk lidt over områdets gennemsnit
     vaerdi_nu = m2 * m2pris
     rabat = 1 - pris / vaerdi_nu
     tilbyg = min(40.0, max(0.0, rest_m2 or 0)) if (rest_m2 or 0) >= 15 else 0.0
     # Tilbygning kun hvis den betaler sig (m²-pris > byggepris)
     if tilbyg and m2pris < TILBYG_M2 * 1.05:
         tilbyg = 0.0
-    salg = (m2 + tilbyg) * m2pris
+    salg = (m2 + tilbyg) * m2pris * std
     omk = reno + tilbyg * TILBYG_M2 + (pris + salg) * OMK_PCT / 2
     fortjeneste = salg - pris - omk
     margin = fortjeneste / (pris + omk) * 100
@@ -126,10 +129,16 @@ def score_listing(x: dict, m2pris: float, rest_m2: float | None = None, maal_mar
         pts += 4; why.append(f"{dage:.0f} dage til salg – plads til forhandling")
     if num(x.get("prisfald")) > 0:
         pts += 3; why.append("prisen er sat ned")
-    if em in ("E", "F", "G"):
+    if plan_reno > 0:
+        why.append(f"renovering {plan_reno / 1000:.0f}k fra handlingsplanen ({'du laver selv arbejdet' if str(x.get('reno_mode') or 'selv') == 'selv' else 'håndværkere'})")
+    elif em in ("E", "F", "G"):
         why.append(f"energimærke {em}: renovering regnet med")
+    if not em and not aar:
+        why.append("byggeår og energimærke ukendt – renoveringen er et gæt")
+    if std > 1.001:
+        why.append(f"sælges ca. {(std - 1) * 100:.0f} % over områdets snit som nyrenoveret (antagelse)")
     return {"score": round(max(0, min(100, pts))), "vaerdi_nu": round(vaerdi_nu), "rabat_pct": round(rabat * 100, 1), "renovering": round(reno),
-            "tilbyg_m2": round(tilbyg), "salgspris": round(salg), "fortjeneste": round(fortjeneste), "margin_pct": round(margin, 1),
+            "tilbyg_m2": round(tilbyg), "standard": round(std, 3), "salgspris": round(salg), "fortjeneste": round(fortjeneste), "margin_pct": round(margin, 1),
             "maks_bud": round(max(0, maks_bud) / 5000) * 5000, "hvorfor": why}
 
 
@@ -147,20 +156,56 @@ async def reverse(lat: float, lon: float) -> dict:
             "by": ad.get("city") or ad.get("town") or ad.get("village") or ad.get("suburb") or ""}
 
 
-async def _geo_many(items: list[dict]) -> list[dict]:
-    """Nominatim tillader 1 opslag pr. sekund – derfor i rækkefølge (cache gør gentagelser gratis)."""
+def given_point(x: dict) -> dict | None:
+    """Koordinat sendt med fra appen (fra en tidligere gennemgang) → intet opslag. Ren funktion."""
+    try:
+        lat, lon = float(x.get("lat")), float(x.get("lon"))
+    except (TypeError, ValueError):
+        return None
+    if 54 < lat < 58 and 7 < lon < 16:
+        return {"lat": lat, "lon": lon, "adresse": str(x.get("adresse") or ""), "kilde": "appen"}
+    return None
+
+
+def photon_exact(data: dict, adr: str) -> dict | None:
+    """Photon-træf tæller kun, når husnummer og postnummer er de samme som i adressen. Ren funktion."""
     from app.services import property as P
-    out = []
-    for i, x in enumerate(items):
-        adr = str(x.get("adresse") or "").strip()
+    sq = P.split_query(adr)
+    if not (sq["nr"] and sq["postnr"]):
+        return None
+    r = P.parse_photon(data, sq["postnr"], sq["nr"])
+    if not r or str(r.get("postnr")) != sq["postnr"]:
+        return None
+    nr = (r.get("adresse") or "").split(",")[0].rsplit(" ", 1)[-1].lower().replace(" ", "")
+    return r if nr == sq["nr"].lower().replace(" ", "") else None
+
+
+async def _geo_many(items: list[dict]) -> list[dict]:
+    """Hurtigst først: 1) koordinater fra appen, 2) Photon (4 ad gangen, kun præcise træf), 3) resten via Nominatim, som kun
+    tillader 1 opslag pr. sekund – derfor i rækkefølge."""
+    from app.services import property as P
+    out: list[dict | None] = [given_point(x) for x in items]
+    sem = asyncio.Semaphore(4)
+
+    async def fast(i: int) -> None:
+        adr = str(items[i].get("adresse") or "").strip()
         if not adr:
-            out.append(None)
-            continue
+            return
+        async with sem:
+            try:
+                data = await P._get("https://photon.komoot.io/api/", {"q": adr, "limit": 6, "bbox": P.DK_BBOX}, ttl=30 * 86400, as_json=True)
+                out[i] = photon_exact(data, adr)
+            except Exception:  # noqa: BLE001
+                out[i] = None
+
+    await asyncio.gather(*(fast(i) for i in range(len(items)) if out[i] is None))
+    rest = [i for i in range(len(items)) if out[i] is None and str(items[i].get("adresse") or "").strip()]
+    for k, i in enumerate(rest):
         try:
-            out.append(await P.geocode(adr))
+            out[i] = await P.geocode(str(items[i]["adresse"]).strip())
         except Exception:  # noqa: BLE001
-            out.append(None)
-        if i < len(items) - 1:
+            out[i] = None
+        if k < len(rest) - 1:
             await asyncio.sleep(1.05)
     return out
 
