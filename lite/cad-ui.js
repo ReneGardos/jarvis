@@ -95,7 +95,7 @@ const allSheets = (m) => {
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
-const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["tag", "Tag"], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
+const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["tag", "Tag"], ["inst", "El & vent."], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
   // tegninger, agenterne har lavet på serveren (mens appen måske var lukket), kommer med i projektlisten
@@ -162,6 +162,7 @@ export function renderDrawing(host) {
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
     <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
     <section class="cad-pane" data-p="tag"><div id="cadTag"></div></section>
+    <section class="cad-pane" data-p="inst"><div id="cadInst"></div></section>
     <section class="cad-pane" data-p="kloak"><div id="cadKloak"></div></section>
     <section class="cad-pane" data-p="eksport"><div id="cadExpKpi" class="cad-kpi"></div>
       <div class="cad-exp">
@@ -292,6 +293,7 @@ function renderPane(m) {
   else if (pane === "tilbyg") renderAnnex(m);
   else if (pane === "kloak") renderKloak(m);
   else if (pane === "tag") renderTag(m);
+  else if (pane === "inst") renderInst(m);
   else if (pane === "rum") renderRooms(m);
 }
 
@@ -317,6 +319,27 @@ function renderTag(m) {
   $("#tgSvg").onclick = () => download("tagplan.svg", svg, "image/svg+xml");
   $("#tgCsv").onclick = () => download("tagrapport.csv", [["Post", "Mængde", "Enhed"], ["Tagflade", r.areal, "m2"], ...Object.values(r.kanter).map((k) => [k.navn, k.m, "m"]), ...r.materialer.map((x) => [x.post, x.maengde, x.enhed])].map((row) => row.join(";")).join("\n"), "text/csv");
   $("#tgPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Tagrapport</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:150mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}h1{font-size:18px}</style><h1>Tagrapport${m.site?.adresse ? " – " + esc(m.site.adresse) : ""}</h1><p>Tagflade ${dk1(r.areal)} m² · ${r.flader.length} flader · hældning ${r.hovedhaeldning}° · foreslået spild ${r.spild_pct} %</p>${svg}${tables()}`); w.document.close(); setTimeout(() => w.print(), 300); };
+}
+/** El-plan og ventilation – vejledende projektforslag. */
+let instLag = { el: true, vent: true };
+function renderInst(m0) {
+  const host = $("#cadInst"); if (!host) return;
+  Promise.all([import("./install.js"), import("./interior.js")]).then(([I]) => {
+    let m = m0; if (!m.meta?.rum?.length) { try { m = { ...m, meta: { ...(m.meta || {}), rum: detectRooms(m).map((r) => ({ name: r.name, bbox: r.bbox, areal: Math.round((r.area > 500 ? r.area / 1e6 : r.area) * 10) / 10 })) } }; } catch {} }
+    if (!m.meta?.rum?.length) { host.innerHTML = `<div class="empty">Tegn rum med navne først – så foreslår Jarvis el og ventilation.</div>`; return; }
+    const year = m.meta?.opfoert || 1975, el = I.elPlan(m), v = I.ventPlan(m, { year }), dk1 = (x) => String(x).replace(".", ",");
+    const svg = I.installSVG(m, el, v, { lag: instLag, title: `Installationer${m.site?.adresse ? " – " + m.site.adresse.split(",")[0] : ""}` });
+    host.innerHTML = `<div class="kl-bar"><div class="seg"><button type="button" data-il="el" aria-selected="${instLag.el}">⚡ El</button><button type="button" data-il="vent" aria-selected="${instLag.vent}">💨 Ventilation</button></div><button class="btn sm" type="button" id="inPrint">🖨 Udskriv</button><button class="btn sub sm" type="button" id="inSvg">⬇ Plan (SVG)</button></div>
+      <p class="kl-note">🧩 Vejledende <b>forslag</b> ud fra rummenes type og størrelse. El skal udføres af en autoriseret elinstallatør, og ventilationen dimensioneres endeligt af montøren.</p>
+      <div class="cad-kpi"><div><span>Stikkontakter</span><b>${el.total.stik}</b></div><div><span>Lampeudtag</span><b>${el.total.lamper}</b></div><div><span>Grupper i tavlen</span><b>${el.total.grupper}</b></div><div><span>Luftmængde</span><b>${dk1(v.krav_ls)} l/s</b></div></div>
+      <div class="kl-sheet">${svg}</div>
+      <div class="cad-take tg-t"><table><thead><tr><th>Rum</th><th class="n">Stik</th><th class="n">Lamper</th></tr></thead><tbody>${el.rum.map((r) => `<tr><td>${esc(r.navn)} <small class="muted">${dk1(r.areal)} m²${r.faste.length ? " · " + esc(r.faste.join(", ")) : ""}</small></td><td class="n">${r.stik}</td><td class="n">${r.lamper}</td></tr>`).join("")}</tbody></table></div>
+      <div class="cad-take tg-t"><table><thead><tr><th>Gruppe i eltavlen (${esc(el.tavle?.rum || "")})</th><th class="n">Sikring</th></tr></thead><tbody>${el.grupper.map((g) => `<tr><td>${esc(g.navn)}</td><td class="n">${g.sikring}</td></tr>`).join("")}<tr><td>Fejlstrømsafbryder (HPFI)</td><td class="n">${el.total.hpfi} stk.</td></tr></tbody></table></div>
+      <div class="cad-take tg-t"><table><thead><tr><th>Ventilation</th><th class="n">Luft</th></tr></thead><tbody><tr><td><b>${esc(v.system)}</b><br><small class="muted">${esc(v.begrundelse)}</small></td><td class="n">${dk1(v.krav_ls)} l/s<br><small>${v.m3h} m³/h</small></td></tr><tr><td>Grundluftskifte (0,3 l/s pr. m² · ${dk1(v.areal)} m²)</td><td class="n">${dk1(v.grund_ls)} l/s</td></tr>${v.punkter.map((p) => `<tr><td>${p.type === "udsug" ? "Udsugning" : "Indblæsning"} – ${esc(p.navn)}</td><td class="n">${p.ls} l/s</td></tr>`).join("")}<tr><td>Kanaler (skøn)</td><td class="n">${v.kanal_m} m</td></tr></tbody></table></div>`;
+    host.querySelectorAll("[data-il]").forEach((b) => (b.onclick = () => { instLag = { ...instLag, [b.dataset.il]: !instLag[b.dataset.il] }; renderInst(getModel()); }));
+    $("#inSvg").onclick = () => download("installationer.svg", svg, "image/svg+xml");
+    $("#inPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Installationer</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:150mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}</style>${svg}${[...host.querySelectorAll(".cad-take")].map((t) => t.outerHTML).join("")}`); w.document.close(); setTimeout(() => w.print(), 300); };
+  }).catch((e) => { host.innerHTML = `<div class="empty">Installationerne kunne ikke beregnes: ${esc(e.message)}</div>`; });
 }
 function renderKloak(m) {
   const host = $("#cadKloak"); if (!host) return;

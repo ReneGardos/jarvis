@@ -6307,3 +6307,34 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
   .kc-home .kc-orb-wrap { min-height: 0; padding-top: 14px; padding-bottom: 14px; }
   .kc-home .kc-orb { min-height: 132px; }
 }
+
+/* Renoveringsplan (reno-plan.js) */
+.rp-card h4 { margin: 14px 0 6px; font-size: 14px; }
+.rp-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.rp-hero > div { background: var(--panel2, rgba(127,127,127,.08)); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.rp-hero b { display: block; font-size: 17px; }
+.rp-hero small { display: block; font-size: 11.5px; opacity: .75; }
+.rp-small { font-size: 12.5px; }
+.rp-note { border-left: 3px solid var(--accent, #4f7cff); padding-left: 8px; }
+.rp-faser { padding-left: 20px; font-size: 13px; margin: 0; }
+.rp-work { border-top: 1px solid rgba(127,127,127,.2); padding: 6px 0; }
+.rp-work summary { cursor: pointer; font-size: 13px; }
+.rp-tab { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; table-layout: fixed; }
+.rp-tab th, .rp-tab td { text-align: left; padding: 5px 4px; border-bottom: 1px solid rgba(127,127,127,.15); vertical-align: top; overflow-wrap: anywhere; }
+.rp-tab th:first-child, .rp-tab td:first-child { width: 44%; }
+.rp-links { font-size: 11.5px; margin-top: 2px; }
+.rp-links a { white-space: nowrap; }
+.rp-fund { font-size: 13px; padding-left: 18px; }
+.rp-fund ul { padding-left: 16px; margin: 2px 0 6px; }
+.rp-mask { list-style: none; padding: 0; margin: 0; }
+.rp-mask li { border-top: 1px solid rgba(127,127,127,.15); padding: 6px 0; }
+.rp-mrow { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.rp-mrow span { white-space: nowrap; font-weight: 600; }
+.rp-mask { list-style: none; padding: 0; margin: 0; }
+.rp-mask li { border-top: 1px solid rgba(127,127,127,.15); padding: 6px 0; }
+.rp-mrow { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.rp-mrow span { white-space: nowrap; font-weight: 600; }
+/* Boligkort på telefon: lavere kort, så resultaterne kan ses; knapperne på én række */
+@media (max-width: 700px) { .bk-map-big { height: min(42vh, 340px); } }
+.bk-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.bk-act .btn { margin-top: 0; }

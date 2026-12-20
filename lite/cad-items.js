@@ -3,6 +3,7 @@
 // rot i grader mod uret: 0/90/180/270). Rene funktioner – testes i node.
 
 export const CATALOG = {
+  loftslem:   { navn: "Loftslem", w: 600, d: 1200, h: 20, kat: "Teknik", color: 0xe9e6de },
   radiator:   { navn: "Radiator", w: 1000, d: 110, h: 600, kat: "Teknik", color: 0xf2f2f0 },
   teknik:     { navn: "Varmeunit/teknikskab", w: 600, d: 600, h: 2000, kat: "Teknik", color: 0xdfe3e6 },
   tumbler:    { navn: "Tørretumbler", w: 600, d: 600, h: 850, kat: "Bryggers", color: 0xf2f2f0 },
