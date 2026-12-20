@@ -90,6 +90,7 @@ export const ACTIONS = {
   cloud_pc: { label: "Skycomputer", auto: true, server: true },
   property_analyze: { label: "Boliganalyse", auto: true },
   property_area: { label: "Boligkort – bedste cases", auto: true, server: true },
+  reno_plan: { label: "Renovering – handlingsplan og budget", auto: true },
   estate_add: { label: "Ny ejendom", auto: true },
   estate_update: { label: "Opdatér ejendom", auto: true },
   estate_overview: { label: "Mine ejendomme", auto: true },
@@ -134,6 +135,7 @@ Trader (kun PAPIR – læg aldrig rigtige ordrer, lov aldrig gevinst, gengiv tal
 Mine ejendomme (ejede ejendomme, drift og økonomi): {"tool":"estate_add","navn":"…","adresse":"…","type":"bolig|udlejning|erhverv|sommerhus|grund|projekt","koebspris":0,"koebsdato":"ÅÅÅÅ-MM-DD","vaerdi":0,"boligareal":0,"husleje":0,"restgaeld":0,"rente_pct":0,"ydelse":0} · {"tool":"estate_update","ejendom":"navn/adresse","udgift":{"kategori":"skat|forsikring|renovation|vand|el|varme|forening|vedligehold|service|admin|skorsten|internet|andet","navn":"…","beloeb":0,"frekvens":"md|kvartal|halvaar|aar|engang","dato":"næste betaling ÅÅÅÅ-MM-DD"},"laan":{"navn":"…","laangiver":"…","restgaeld":0,"rente_pct":0,"bidrag_pct":0,"ydelse":0,"frekvens":"md|kvartal","rentetype":"fast|f1|f3|f5|fkort|rentemax|bank","afdragsfri":false,"rentetilpasning":"ÅÅÅÅ-MM-DD"},"indtaegt":{"navn":"Husleje","beloeb":0,"frekvens":"md","lejer":"…","til":"ÅÅÅÅ-MM-DD"},"opgave":{"tekst":"…","forfald":"ÅÅÅÅ-MM-DD","pris":0},"betaling":{"lejer":"…","maaned":"ÅÅÅÅ-MM","status":"betalt|mangler"},"felter":{"vaerdi":0,"status":"ejet|koeb|salg|solgt"},"undersoegelse":{"titel":"…","tekst":"resultatet"}} (lister er tilladt; send kun det nye; lejer kan have "fra","til","depositum","telefon","email") · {"tool":"estate_overview","ejendom":"(valgfri)"} · {"tool":"estate_report","ejendom":"…","aar":2026} (årsregnskab + skatteoverslag: rentefradrag, bundfradrag for sommerhus, overskud ved udlejning) · {"tool":"estate_sale","ejendom":"…","pris":0} (hvad får jeg ved salg) · {"tool":"estate_check","ejendom":"…"} (gennemgå alle udgifter: hvad mangler, hvad er usædvanligt, hvor findes det) · {"tool":"estate_find","ejendom":"…"} (find selv udgifter, lån og lejebetalinger i bank, mail inkl. PDF-bilag og regninger – brug den når brugeren beder dig finde/hente sine udgifter, lån eller renter automatisk). Når brugeren giver udgifter i fri tekst eller fra en indsat regning/police, læg dem ind med estate_update (en liste af udgifter). Brug dem når brugeren nævner sine egne ejendomme, udgifter, lån, lejere eller vedligehold – gem resultatet af en undersøgelse med "undersoegelse" ·
 Boligkort: {"tool":"property_area","omraade":"8800 Viborg","radius_km":3,"annoncer":"brugerens besked","max_pris":0,"kategori":"hus","maal_margin":15} – viser et KORT over området og gennemgår boligerne (lokalplan, byggeret, markedspris, renovering, maks. bud) og rangerer de bedste cases. Brug når brugeren vil finde/sammenligne boliger i et område, eller har indsat en søgeside/liste med flere boliger (så "annoncer":"brugerens besked"). Uden omraade bruges det område, brugeren har tegnet på kortet ·
 Bolig: {"tool":"property_analyze","adresse":"…","annonce":"brugerens besked","koebspris":0,"boligareal":0,"grund":0,"tilbyg_m2":0,"renovering":0,"beboer":false,"maal_margin":15,"ny":false} – FØRSTEVALG når brugeren nævner en konkret bolig, adresse, annonce eller købscase: slår lokalplan/byggeret og marked op, regner casen og maks. bud. Har brugeren indsat en annonce eller et link-tekst, skriv "annonce":"brugerens besked" (kopiér ikke teksten). Udelad felter du ikke kender – den aktive sag huskes, så ved opfølgning ("hvad hvis 40 m²", "byd 2,1 mio") send KUN det der ændres. "ny":true = ny bolig ·
+{"tool":"reno_plan","boligareal":0,"opfoert":0,"energimaerke":"","etager":1,"projekter":["bad","køkken","gulv"],"selv":true,"timer_uge":15} – KOMPLET HANDLINGSPLAN for en renovering: hvilke arbejder og i hvilken rækkefølge, materialer med mængder og priser (nyt og brugt), maskiner (lej eller køb brugt og sælg igen), budget (gør det selv vs. håndværkere, buffer) og tidsplan, med links til Facebook Marketplace, DBA, genbrug og byggemarkeder. Brug når brugeren vil vide, hvad en renovering kræver/koster, vil have en indkøbsliste/handlingsplan, eller vil finde de billigste materialer. Uden tal bruges den aktive boligsag; uden projekter vælger Jarvis ud fra alder og energimærke. Annoncer brugeren har sendt fra Marketplace/DBA med bogmærket kobles automatisk på. Opfind ikke priser ud over værktøjets ·
 {"tool":"property_comps","solgte":"brugerens besked"} (brugeren har indsat en liste over solgte boliger → kr/m² bruges i sagen) ·
 {"tool":"property_screen","region":"Region Syddanmark (valgfri)","kategori":"hus|lejlighed|fritidshus"} (find områder med gode købscases) · {"tool":"property_market","omraade":"Odense","kategori":"hus"} (m²-priser, udvikling, salgstid) ·
 {"tool":"property_lookup","adresse":"…","grund":800,"areal":140} (lokalplan, bebyggelsesprocent, hvor meget der må bygges til, markedet) ·
@@ -161,12 +163,12 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 // Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
 const GROUP_OF_LINE = [
   ...MORE_GROUPS,
-  [/property_|deal_calc|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
+  [/property_|deal_calc|reno_plan|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send|mail_draft|mail_autoreply/, "mail"], [/seo_audit/, "web"],
 ];
 const GROUP_WORDS = {
-  bolig: /bolig|hus\b|huse|lejlighed|område|kort\b|cases?\b|til salg|postnummer|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|marked|investering|købe|sælge|ejendom|bebyggelse/i,
+  bolig: /bolig|hus\b|huse|lejlighed|område|kort\b|cases?\b|til salg|postnummer|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|renover|istandsæt|handlingsplan|materiale|byggemateriale|marketplace|dba\b|genbrug|brugt|maskine|stillads|håndværker|gør.det.selv|badeværelse|vinduer|isoler|tagsten|marked|investering|købe|sælge|ejendom|bebyggelse/i,
   ejendom: /ejendom|udlejning|udlejer|lejer\b|husleje|restance|depositum|regnskab|rente|renter|bidrag|terminsydelse|omlæg|udgift|udgifter|regning|police|aconto|fjernvarme|sælge|salg af|ejendomsskat|grundskyld|realkredit|restgæld|forsikring|renovation|vedligehold|friværdi|cashflow|sommerhus|min bolig|mit hus|mine huse/i,
   forretning: /forretningsplan|business ?plan|forretnings|idé|\bide\b|startup|virksomhed|iværksæt|pitch|investor|markedsanalyse|konkurrent|budget|hvad hvis|abonnement|kunder/i,
   skypc: /skycomputer|virtuel|cloud ?pc|desktop|computer|browser|hjemmeside|på nettet|klik|udfyld|formular|book|bestil|find .* (på|hos)|sammenlign priser|log ind|fortsæt|godkend|\bja\b|sluk/i,
@@ -285,6 +287,7 @@ export function describe(a) {
     case "web_search": return a.q || "";
     case "property_analyze": case "deal_calc": return a.adresse || (a.annonce ? "annoncen" : "") || [a.koebspris && `${Number(a.koebspris).toLocaleString("da-DK")} kr`, a.tilbyg_m2 && `+${a.tilbyg_m2} m²`].filter(Boolean).join(", ") || "den aktive sag";
     case "property_comps": return "kr/m² fra solgte boliger";
+    case "reno_plan": return [a.adresse, a.boligareal && `${a.boligareal} m²`, Array.isArray(a.projekter) ? a.projekter.join(", ") : a.projekter].filter(Boolean).join(" · ") || "den aktive bolig";
     case "estate_add": return String(a.navn || a.adresse || "");
     case "estate_update": return [a.ejendom, a.udgift && "udgift", a.laan && "lån", a.indtaegt && "leje", a.opgave && "opgave", a.felter && Object.keys(a.felter).join(", "), a.undersoegelse && "undersøgelse"].filter(Boolean).join(" · ");
     case "estate_overview": return String(a.ejendom || "alle ejendomme");
@@ -577,6 +580,13 @@ export async function runControl(a, deps) {
     case "deal_calc": case "property_analyze": {
       const B = await import("./bolig.js");
       return B.analyzeProperty(a, { api, isConnected: deps.isConnected, generate: deps.generate, userText: deps.userText });
+    }
+    case "reno_plan": {
+      const R = await import("./reno-plan.js");
+      const s = (state.settings.bolig ||= {});
+      const r = R.renoPlanAction(a, s);
+      if (r.ok) { s.plan = r.gem.plan; if (r.gem.renovering && s.case) { s.case.renovering = r.gem.renovering; (s.kilder ||= {}).renovering = "handlingsplanen"; } save("settings"); }
+      return { ok: r.ok, text: r.text, html: r.html };
     }
     case "property_comps": {
       const B = await import("./bolig.js");
