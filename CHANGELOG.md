@@ -1,5 +1,13 @@
 # Changelog
 
+## Boliganalyse: handlingsplan med billigste materialer og maskiner (app v274)
+
+- **Ny handlingsplan for renovering** (chat: "lav en handlingsplan for renoveringen", knappen **Handlingsplan** på hver bolig på kortet og på Bolig-siden): hvilke arbejder der skal laves og i hvilken rækkefølge (riv ned → tag/vinduer/isolering → el/VVS/varme → bad/køkken → gulve/maling), materialer med mængder og pris nyt og brugt, maskiner med anbefaling (lej, eller køb brugt og sælg igen), budget for gør-det-selv nyt, gør-det-selv brugt og håndværkere, buffer (15 %, 20 % før 1960) og timer/uger.
+- Hvert materiale og hver maskine har links til **Facebook Marketplace, DBA, genbrug, byggemarkeder og udlejning i nærheden**.
+- **Billigste fund:** Tryk på "Send til Jarvis"-bogmærket på en søgning på Facebook Marketplace eller DBA. Jarvis læser annoncerne på telefonen (ingen AI-kvote), kobler dem til planens materialer og maskiner og viser de tre billigste med besparelsen i forhold til ny pris. Jarvis henter aldrig selv fra Facebook eller DBA.
+- Planen sætter renoveringsbeløbet i købscasen, så margin og maks. bud regnes med det.
+- Autoriserede dele (el, vand/afløb, varmepumpe), asbest før 1986, vådrumsregler, tilskud og håndværkerfradrag står i planen. Priserne er vejledende 2026-niveau inkl. moms.
+
 ## Rum-guide på sagskortet (app v273)
 
 - **🛏 Ret rummene:** vælg antal soveværelser og badeværelser, og slå køkken-alrum, bryggers, gæstetoilet og kontor til eller fra. Jarvis tegner planen om inde i husets rigtige omrids med det samme – som guiderne i de store plantegningsprogrammer.

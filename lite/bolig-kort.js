@@ -65,6 +65,10 @@ export function loadLeaflet() {
   }));
 }
 
+/** Tekst til chatten: komplet renoveringsplan (materialer, maskiner, budget) for én bolig. */
+export const planAsk = (b) => `Lav en komplet handlingsplan for renoveringen af ${b.adresse} (reno_plan): ${b.boligareal || "?"} m²${b.opfoert ? `, opført ${b.opfoert}` : ""}${b.energimaerke ? `, energimærke ${b.energimaerke}` : ""}.`;
+if (typeof document !== "undefined") document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-bkplan]"); if (b) dispatchEvent(new CustomEvent("jarvis:ask", { detail: b.dataset.bkplan })); });
+
 export const scoreColor = (s) => (s == null ? "#8a8f98" : s >= 70 ? "#2fb67c" : s >= 55 ? "#9bc53d" : s >= 40 ? "#f0b429" : "#e5484d");
 
 function popupHtml(b, i) {
@@ -155,7 +159,7 @@ export function resultsHtml(r, { kortId = "" } = {}) {
         <div class="bk-body"><b>${esc(b.adresse)}</b><div class="bk-sub">${mio(b.pris)} · ${b.boligareal || "?"} m²${b.grund ? ` · grund ${b.grund} m²` : ""}${b.opfoert ? ` · ${b.opfoert}` : ""}${b.energimaerke ? ` · ${esc(b.energimaerke)}` : ""}${b.lokalplan ? ` · lokalplan ${esc(b.lokalplan)}` : ""}</div>
           <div class="bk-nums"><span>Margin <b>${String(v.margin_pct).replace(".", ",")} %</b></span><span>Fortjeneste <b>${mio(v.fortjeneste)}</b></span><span>Maks. bud <b>${mio(v.maks_bud)}</b></span>${v.tilbyg_m2 ? `<span>+${v.tilbyg_m2} m²</span>` : ""}</div>
           <div class="bk-why">${esc(v.hvorfor.join(" · "))}</div>
-          <button type="button" class="btn sub sm" data-bkcase="${list.indexOf(b)}">Regn casen</button></div></li>`; }).join("")}</ol>`
+          <button type="button" class="btn sub sm" data-bkcase="${list.indexOf(b)}">Regn casen</button> <button type="button" class="btn ghost sm" data-bkplan="${esc(planAsk(b))}">Handlingsplan</button></div></li>`; }).join("")}</ol>`
       : `<p class="muted" style="font-size:13px">${list.length ? "Boligerne mangler pris eller areal." : "Ingen boliger i området endnu. Send en søgeside fra Boligsiden/Boliga med bogmærket – eller indsæt listen – så gennemgår Jarvis dem alle."}</p>`}
     ${r.ikke_fundet?.length ? `<p class="muted" style="font-size:12px">Kunne ikke finde: ${esc(r.ikke_fundet.join(", "))}</p>` : ""}
     ${r.uden_for ? `<p class="muted" style="font-size:12px">${r.uden_for} bolig(er) lå uden for området og er sorteret fra.</p>` : ""}
