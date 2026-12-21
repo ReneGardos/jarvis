@@ -481,3 +481,27 @@ test("fælles grænse: ingen store → kun lokal; store tæller på tværs; nede
   assert.equal((await limit("lok", L1, { env, fetchFn: count, now: 2 })).ok, false);
   assert.equal(calls, 1);                                               // lokal grænse nået → storen spørges ikke
 });
+
+test("chat: for stor samtale (413) → forkortes og samme model prøves igen", async () => {
+  const { compactMessages } = await import("../api/chat.js");
+  let n = 0;
+  fakeGroq(() => (++n === 1 ? new Response('{"error":{"message":"Request too large for model on tokens per minute (TPM)"}}', { status: 413 }) : sse(["ok"])));
+  const history = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x".repeat(2000) }));
+  const messages = [{ role: "system", content: "S".repeat(6000) }, ...history, { role: "user", content: "ØKONOMI kontantpris 4.295.000" }];
+  const r = await chat(post({ messages }));
+  assert.equal(r.status, 200);
+  assert.equal(calls.length, 2);
+  const [a, b] = calls.map((c) => JSON.parse(c.body));
+  assert.equal(a.model, b.model);                                     // samme model, mindre samtale
+  const len = (ms) => ms.reduce((t, m) => t + String(m.content).length, 0);
+  assert.ok(len(b.messages) <= 15_000 && len(b.messages) < len(a.messages));
+  assert.equal(b.messages[0].role, "system");
+  assert.equal(b.messages.at(-1).content, "ØKONOMI kontantpris 4.295.000");
+  // ren funktion: lille samtale røres ikke; billeder bevares
+  const small = [{ role: "user", content: "hej" }];
+  assert.equal(compactMessages(small), small);
+  const img = [{ role: "system", content: "S".repeat(20000) }, { role: "user", content: [{ type: "text", text: "hvad er det?" }, { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAA" } }] }];
+  const out = compactMessages(img);
+  assert.ok(out[0].content.length < 15_000);
+  assert.equal(out[1].content[1].type, "image_url");
+});

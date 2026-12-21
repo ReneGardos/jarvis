@@ -23,9 +23,10 @@ export const PROVIDERS = {
     // Hver liste slutter med modeller, der har deres EGEN kvote – så en travl/opbrugt model ikke giver fejl i chatten.
     // Modeller kontoen ikke har (fx udfasede) springes automatisk over.
     tiers: {
-      reasoning: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"],
-      fast: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],
-      code: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"],
+      // llama-3.3-70b-versatile og llama-3.1-8b-instant fjernet 21/12-2026: Groq svarer 404 model_not_found.
+      reasoning: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
+      fast: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
+      code: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
       vision: [
         "meta-llama/llama-4-scout-17b-16e-instruct",
         "meta-llama/llama-4-maverick-17b-128e-instruct",
