@@ -52,7 +52,7 @@ export function normalizeProgram(p = {}) {
     .filter((r) => r.type !== "gang")
     .slice(0, 16);
   if (!rum.length) throw new Error("Rumprogrammet er tomt – skriv hvilke rum huset skal have");
-  return { _norm: true, keepOrder: !!p.keepOrder, rum, bredde: num(p.bredde), dybde: num(p.dybde), tag: p.tag || p.roof || "gable", haeldning: num(p.haeldning) || 25, navn: p.navn || p.titel || "" };
+  return { _norm: true, keepOrder: !!p.keepOrder, rum, bredde: num(p.bredde), dybde: num(p.dybde), tag: p.tag || p.roof || "gable", haeldning: num(p.haeldning) || 25, navn: p.navn || p.titel || "", indgang: p.indgang === "midt" ? "midt" : "" };
 }
 const num = (v) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : 0; };
 
@@ -67,8 +67,11 @@ Får du et eksisterende rumprogram og en ændring, så returnér HELE det nye ru
 export function layoutProgram(prog) {
   const p = prog._norm ? prog : normalizeProgram(prog);
   const byType = (a, b) => (p.keepOrder ? 0 : ROOM_TYPES[a.type].order - ROOM_TYPES[b.type].order);   // brugerens rækkefølge ved træk og slip
+  // Plantype "midt": entréen ligger midt på langsiden i soverumsbåndet (indgang fra den modsatte side af stue og terrasse)
+  const midt = p.indgang === "midt" && p.rum.some((r) => r.type === "entre") && p.rum.filter((r) => ROOM_TYPES[r.type].zone === "A").length >= 2;
   const A = p.rum.filter((r) => ROOM_TYPES[r.type].zone === "A").sort(byType);
-  const B = p.rum.filter((r) => ROOM_TYPES[r.type].zone === "B").sort(byType);
+  const B = p.rum.filter((r) => ROOM_TYPES[r.type].zone === "B" && !(midt && r.type === "entre")).sort(byType);
+  if (midt) { const e = p.rum.find((r) => r.type === "entre"); A.splice(Math.ceil(A.length / 2), 0, { ...e, m2: Math.max(e.m2, 6), zone: "A" }); }
   const sum = (xs) => xs.reduce((s, r) => s + r.m2, 0);
   const two = A.length && B.length;
   const corridor = two && A.length >= 2 ? 1200 : 0;
@@ -156,7 +159,7 @@ export function programToModel(prog) {
   // Døre fra hvert rum til gangen (eller til fællesrummet når der ikke er gang)
   for (const r of rooms) {
     if (r.type === "gang") continue;
-    const zoneA = ROOM_TYPES[r.type].zone === "A";
+    const zoneA = (r.zone || ROOM_TYPES[r.type].zone) === "A";
     let w = null, y = 0;
     if (r.col && r.type !== "entre") {
       // Søjlerum: toilet → entré (væggen ovenover), bryggers → nabo-rummet mod øst
@@ -183,7 +186,8 @@ export function programToModel(prog) {
   // Hoveddør: i entréen mod syd – ellers for enden af gangen mod vest – ellers i første rum mod syd
   const entre = rooms.find((r) => r.type === "entre"), gang = rooms.find((r) => r.type === "gang");
   const S = walls[2], W = walls[3];
-  if (entre && entre.col) add(W, posOn(W, 0, entre.y + entre.d / 2), { width: 1000, height: 2100, sill: 0, type: "door", front: true, into: [1, 0], room: entre.navn });
+  if (entre && entre.zone === "A" && entre.y === 0) add(walls[0], posOn(walls[0], entre.x + entre.w / 2, 0), { width: 1000, height: 2100, sill: 0, type: "door", front: true, into: [0, 1], room: entre.navn });
+  else if (entre && entre.col) add(W, posOn(W, 0, entre.y + entre.d / 2), { width: 1000, height: 2100, sill: 0, type: "door", front: true, into: [1, 0], room: entre.navn });
   else if (entre && entre.y + entre.d === D) add(S, posOn(S, entre.x + entre.w / 2, D), { width: 1000, height: 2100, sill: 0, type: "door", front: true, into: [0, -1], room: entre.navn });
   else if (gang) add(W, posOn(W, 0, gang.y + gang.d / 2), { width: 1000, height: 2100, sill: 0, type: "door", front: true, into: [1, 0], room: "Gang" });
   else { const f = rooms.find((r) => r.y + r.d === D) || rooms[0]; add(S, posOn(S, f.x + f.w / 2, D), { width: 1000, height: 2100, sill: 0, type: "door", front: true, into: [0, -1], room: f.navn }); }
