@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../core.js";
-import { buildPlan, pickWork, machineChoice, parseOffers, matchOffers, mergeOffers, planHtml, renoPlanAction, shoppingCsv, sourceLinks } from "../reno-plan.js";
+import { applyPlan, renoQuick, standardFor, buildPlan, pickWork, machineChoice, parseOffers, matchOffers, mergeOffers, planHtml, renoPlanAction, shoppingCsv, sourceLinks } from "../reno-plan.js";
 import { runControl, describe as describeAction } from "../chat-actions.js";
 
 test("gammelt hus med dårligt energimærke → klimaskærm, installationer, bad/køkken og overflader i rigtig rækkefølge", () => {
@@ -79,7 +79,7 @@ test("annoncer kobles til planens materialer/maskiner med besparelse", () => {
   const p = buildPlan({ boligareal: 128, opfoert: 1972, energimaerke: "E" });
   const m = matchOffers(p, parseOffers(FB));
   const vindue = m.find((t) => /Vindue/.test(t.navn));
-  assert.equal(vindue.fund[0].spar, 5800);
+  assert.equal(vindue.fund[0].pris, 1200);
   assert.ok(m.find((t) => /Rullestillads/.test(t.navn)));
   const html = planHtml(p, { fund: parseOffers(FB), postnr: "8800" });
   assert.match(html, /Billigste fund/);
@@ -121,4 +121,98 @@ test("chat-værktøjet reno_plan gemmer planen og opdaterer købscasen", async (
   assert.ok(state.settings.bolig.case.renovering > 0);
   assert.equal(state.settings.bolig.kilder.renovering, "handlingsplanen");
   assert.match(describeAction({ tool: "reno_plan", boligareal: 100 }), /100 m²/);
+});
+
+// Rigtig opbygning fra dba.dk (set 20/12-2026): titel før pris, sted og tid på hver sin linje eller sat sammen, betalte placeringer blandet ind
+const DBA = `https://www.dba.dk/recommerce/forsale/search?q=vinduer
+16.082 resultater
+AEG kondenstørretumbler
+2.500 kr.
+AEG
+Valby
+6 dage
+Betalt placering
+Føj til favoritter
+Gå til annoncen
+Nor48 kitfals topstyrede vinduer, hvid og sort, 975 × 585 mm
+500 kr.
+Silkeborg
+54 min.
+Føj til favoritter
+Gå til annoncen
+Vinduer/facadevinduer mål 87 x 219 cm
+300 kr.
+Langå59 min.
+Bygbrugt
+Føj til favoritter
+Gå til annoncen
++6000 vinduer/døre på lager, bevaringsværdige
+1 kr.
+Roskilde
+22 t.
+Klassiske Vinduer
+Føj til favoritter
+Gå til annoncen
+Lundby dukkehus, Reservedele: vinduer
+12 kr.
+Lundby
+Hvidovre
+1 t.
+Føj til favoritter
+Gå til annoncen`;
+
+test("DBA-søgeside: titel før pris, sted, betalt placering springes over", () => {
+  const o = parseOffers(DBA);
+  assert.deepEqual(o.map((x) => [x.titel.slice(0, 22), x.pris, x.sted]), [["Nor48 kitfals topstyred", 500, "Silkeborg"].map((v, i) => (i ? v : "Nor48 kitfals topstyred".slice(0, 22))),
+    ["Vinduer/facadevinduer m", 300, "Langå"].map((v, i) => (i ? v : "Vinduer/facadevinduer m".slice(0, 22))), ["+6000 vinduer/døre på l".slice(0, 22), 1, "Roskilde"], ["Lundby dukkehus, Reser".slice(0, 22), 12, "Hvidovre"]]);
+  assert.ok(o.every((x) => x.kilde === "DBA"));
+});
+
+test("billigste fund: 1 kr.-annoncer, dukkehuse og reservedele tæller ikke", () => {
+  const p = buildPlan({ boligareal: 128, opfoert: 1972, energimaerke: "E" });
+  const m = matchOffers(p, parseOffers(DBA));
+  assert.deepEqual(m[0].fund.map((f) => f.pris), [300, 500]);
+});
+
+test("planen kan rettes: fravalg, mængder og håndværkere – og nulstilles", () => {
+  const base = buildPlan({ boligareal: 128, opfoert: 1972, energimaerke: "E" });
+  const p = buildPlan({ ...base.input, fravalg: ["bad", "el"], maengder: { vinduer: 6 } });
+  assert.ok(!p.arbejder.some((a) => a.id === "bad" || a.id === "el"));
+  assert.deepEqual(p.fravalgt.map((a) => a.id), ["el", "bad"]);
+  assert.equal(p.arbejder.find((a) => a.id === "vinduer").maengde, 6);
+  assert.ok(p.budget.total < base.budget.total);
+  assert.ok(buildPlan({ ...base.input, selv: false }).budget.total > base.budget.total * 2);
+  assert.equal(buildPlan({ ...p.input, fravalg: [], maengder: {} }).budget.total, base.budget.total);
+  const html = planHtml(p);
+  assert.match(html, /data-rp-work="bad"(?! checked)/);
+  assert.match(html, /data-rp-qty="vinduer" value="6"/);
+  assert.match(html, /data-rp-csv/);
+  assert.deepEqual(JSON.parse(html.match(/data-rp="([^"]+)"/)[1].replace(/&quot;/g, '"')).fravalg, ["bad", "el"]);
+  // alt valgt fra → ingen container alene
+  assert.equal(buildPlan({ boligareal: 80, projekter: "maling", fravalg: ["maling"] }).arbejder.length, 0);
+});
+
+test("nyrenoveret løfter salgsprisen forsigtigt (højst 8 %) – og kortets score bruger planens tal", () => {
+  assert.equal(standardFor(buildPlan({ boligareal: 100, projekter: "maling" })), 1.01);
+  assert.equal(standardFor(buildPlan({ boligareal: 100, projekter: ["bad", "køkken", "gulv", "maling", "vinduer", "loft"] })), 1.08);
+  const b = { boligareal: 128, opfoert: 1972, energimaerke: "E" };
+  const q = renoQuick(b, "selv"), h = renoQuick(b, "haandvaerker");
+  assert.equal(q.renovering, buildPlan(b).budget.total);
+  assert.ok(h.renovering > q.renovering && h.reno_mode === "haandvaerker");
+  assert.equal(renoQuick({}, "selv"), null);
+});
+
+test("applyPlan gemmer rettelserne på adressen og lægger tallene i købscasen (din egen standard vinder)", () => {
+  const s = { case: { adresse: "Vestergade 12, 8800 Viborg", boligareal: 128, opfoert: 1972 }, kilder: {} };
+  const r = renoPlanAction({}, s); applyPlan(s, r.plan);
+  assert.equal(s.case.renovering, r.plan.budget.total);
+  assert.equal(s.case.standard, r.plan.standard);
+  const p2 = buildPlan({ ...r.plan.input, fravalg: ["koekken"] }); applyPlan(s, p2);
+  assert.deepEqual(s.planer["vestergade 12, 8800 viborg"].fravalg, ["koekken"]);
+  // næste gang huskes fravalget
+  assert.ok(!renoPlanAction({}, s).plan.arbejder.some((a) => a.id === "koekken"));
+  // nye projekter fra brugeren nulstiller rettelserne
+  assert.ok(renoPlanAction({ projekter: ["køkken"] }, s).plan.arbejder.some((a) => a.id === "koekken"));
+  s.kilder.standard = "dig"; s.case.standard = 1.2; applyPlan(s, p2);
+  assert.equal(s.case.standard, 1.2);
 });

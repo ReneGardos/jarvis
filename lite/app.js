@@ -2219,16 +2219,17 @@ document.addEventListener("click", (e) => {
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker
   let hashBolig = ""; if (location.hash.startsWith("#bolig=")) { try { hashBolig = decodeURIComponent(location.hash.slice(7)); } catch { hashBolig = location.hash.slice(7); } }
   const fraBogmaerke = hashBolig || qs.get("bolig") || "";
+  let afterBoot = null;        // spørgsmål til chatten, der først stilles, når appen er helt startet (ellers kan det gå tabt på en langsom enhed)
   const markedTxt = (fraBogmaerke || shared || "").trim();
   const erMarked = MARKED_SHARE.test(markedTxt.split("\n")[0] || "");
   const boligTxt = erMarked ? markedTxt : (fraBogmaerke || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
   if (erMarked) { history.replaceState(null, "", location.pathname);
     // Facebook Marketplace, DBA m.fl. sendt med "Send til Jarvis": læs annoncerne lokalt → handlingsplanen finder de billigste
-    import("./reno-plan.js").then((R) => {
+    afterBoot = import("./reno-plan.js").then((R) => {
       const fund = R.parseOffers(markedTxt), b = (state.settings.bolig ||= {});
       b.fund = R.mergeOffers(b.fund || [], fund); save("settings");
       const kilde = fund[0]?.kilde || "søgesiden";
-      dispatchEvent(new CustomEvent("jarvis:ask", { detail: fund.length ? `Find de billigste materialer og maskiner til min renoveringsplan i de ${fund.length} annoncer fra ${kilde} (reno_plan).` : `Jeg sendte en side fra ${kilde}, men der var ingen annoncer med pris. Lav handlingsplanen for renoveringen (reno_plan).` }));
+      return (fund.length ? `Find de billigste materialer og maskiner til min renoveringsplan i de ${fund.length} annoncer fra ${kilde} (reno_plan).` : `Jeg sendte en side fra ${kilde}, men der var ingen annoncer med pris. Lav handlingsplanen for renoveringen (reno_plan).`);
     }); }
   else if (boligTxt) { history.replaceState(null, "", location.pathname); const mange = (boligTxt.match(/\d{1,2}[.\s]\d{3}[.\s]\d{3}\s*kr/gi) || []).length >= 3;
     if (mange) import("./bolig-kort.js").then((K) => {
@@ -2244,6 +2245,7 @@ document.addEventListener("click", (e) => {
   go._boot = true;
   if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || earlyTab || (firstRun ? "forbind" : "home")); } catch (e) { go._boot = false; showFatal("Kunne ikke starte: " + e.message); return; }
   go._boot = false; booted = true;
+  afterBoot?.then((q) => { if (q) dispatchEvent(new CustomEvent("jarvis:ask", { detail: q })); }).catch((e) => console.warn("bolig:", e));
   try { dropTempChats(); } catch {}
   if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
   else try { startSync(); } catch (e) { console.warn("sync:", e); }
