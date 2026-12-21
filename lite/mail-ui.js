@@ -4,7 +4,8 @@
 // at svare kendte kontakter (serveren tjekker modtagerne og dagsloftet).
 import { $, $$, esc, generate, save, state, toast, uid as newId } from "./core.js";
 import { ApiError, api, isConnected, mail } from "./account.js";
-import { openComposer } from "./email-ui.js";
+import { openComposer, sendChecked } from "./email-ui.js";
+import { deliveryText } from "./email-kit.js";
 import { ic } from "./icons.js";
 import * as A from "./mail-ai.js";
 
@@ -153,7 +154,7 @@ function drawList() {
     (rows.map((m) => { const key = `${m.source}|${m.uid}`, d = done.get(key); return `<li><button type="button" class="mx-row ${m.unread ? "unread" : ""} ${ui.open === key ? "on" : ""}" data-open="${esc(key)}">
       ${avatar(A.displayName(m.from_name, m.from), m.from)}<span class="mx-r-main"><span class="mx-r-top"><b class="mx-from">${esc(A.displayName(m.from_name, m.from))}</b><time>${esc(when(m.date))}</time></span>
       <span class="mx-subj">${esc(m.subject || "(intet emne)")}${m.count > 1 ? ` <small>(${m.count})</small>` : ""}</span>
-      <span class="mx-snip">${d ? `<em class="mx-tag ${d.status}">${esc({ sendt: "Jarvis svarede", kladde: "Svarudkast klar", skip: "Intet svar nødvendigt", fejl: "Fejl" }[d.status] || "")}</em> ` : ""}${esc(m.snippet || (accts.length > 1 ? m.account : "") || "")}</span></span></button></li>`; }).join("")
+      <span class="mx-snip">${ui.drafts?.[key]?.text ? `<em class="mx-tag kladde">Kladde</em> ` : ""}${d ? `<em class="mx-tag ${d.status}">${esc({ sendt: "Jarvis svarede", kladde: "Svarudkast klar", skip: "Intet svar nødvendigt", fejl: "Fejl" }[d.status] || "")}</em> ` : ""}${esc(m.snippet || (accts.length > 1 ? m.account : "") || "")}</span></span></button></li>`; }).join("")
       || `<li class="muted mx-none">Ingen mails${ui.filter === "ulaeste" ? " ulæste" : ""}${ui.q ? " der matcher" : ""}.</li>`);
   $$("[data-open]", list).forEach((b) => (b.onclick = () => openMail(...b.dataset.open.split("|"))));
   wireReaderEmpty();
@@ -230,8 +231,10 @@ async function openMail(source, uid) {
     </div>
     <div id="mxAssist"></div>
     <div class="mx-thread">${thread.map(msgHtml).join("")}</div>
+    <div id="mxCompose"></div>
     <div class="mx-replybar">
       <button type="button" class="mx-rb" data-act="reply">${ic("mreply", 18)} Svar ${esc(sender.split(" ")[0])}</button>
+      <button type="button" class="mx-rb mx-rb-j" data-act="jarvis" title="Jarvis læser tråden og skriver svaret – du retter og sender">${ic("spark", 17)} <span class="l">Lad Jarvis svare</span><span class="s">Jarvis</span></button>
       <button type="button" class="mx-rb mx-rb-s" data-act="replyAll" aria-label="Svar alle" title="Svar alle">${ic("mreplyall", 19)}<span>Svar alle</span></button>
       <button type="button" class="mx-rb mx-rb-s" data-act="forward" aria-label="Videresend" title="Videresend">${ic("mforward", 19)}<span>Videresend</span></button>
     </div>
@@ -248,11 +251,121 @@ async function openMail(source, uid) {
   $$(".mx-msg-h", r).forEach((b) => (b.onclick = () => { const a = b.closest(".mx-msg"); a.classList.toggle("open"); b.setAttribute("aria-expanded", a.classList.contains("open")); }));
   const lastMsg = { ...m, from: last.from || m.from, from_name: last.from_name || m.from_name, date: last.date || m.date, message: last.text || m.message, text: last.text || m.text };
   const replyOpts = (extra = {}) => ({ mode: "reply", original: lastMsg, to: [lastMsg.from].filter(Boolean), subject: A.replySubject(m.subject), replyUid: key, fromAccount: source, onDone: () => load(true), ...extra });
+  // ---- Svar direkte under tråden (som i Gmail): skriv selv, eller lad Jarvis skrive ud fra hele tråden
+  const UNDO_S = 5, drafts = (ui.drafts ||= {});
+  const openReply = (mode = "reply", { text = null, write: autoWrite = false } = {}) => {
+    const box = $("#mxCompose"), read = $(".mx-read", r); if (!box) return;
+    const ra = mode === "replyAll" ? A.replyAll(lastMsg, myAddrs()) : { to: [lastMsg.from].filter(Boolean), cc: [] };
+    const acct = accounts.find((a) => a.id === source), sig = state.settings.mailSignature || "";
+    const jd = (auto().log || []).find((x) => x.key === key && x.status === "kladde" && x.text);
+    const start = text != null ? text : drafts[key]?.text ?? (jd ? jd.text : "");
+    const label = (e) => (String(e).toLowerCase() === String(lastMsg.from || "").toLowerCase() ? sender : e);
+    const sendLabel = acct && !acct.can_send ? "Gem som kladde" : "Send";
+    read.classList.add("composing");
+    box.innerHTML = `<section class="mx-compose" aria-label="${mode === "replyAll" ? "Svar alle" : "Svar"}">
+      <header class="mx-c-h">${ic(mode === "replyAll" ? "mreplyall" : "mreply", 18)}
+        <span class="mx-c-to"><b>${esc(ra.to.map(label).join(", ") || "(ingen modtager)")}</b>${ra.cc.length ? `<small>cc ${esc(ra.cc.join(", "))}</small>` : ""}</span>
+        <button type="button" class="mx-c-ib" id="mxcBig" aria-label="Åbn i stor skriver" title="Stor skriver: ret modtagere, emne og bilag">${ic("expand", 17)}</button>
+        <button type="button" class="mx-c-ib" id="mxcClose" aria-label="Luk svaret">✕</button></header>
+      <div class="mx-c-ai"><span class="mx-c-spark" aria-hidden="true">${ic("spark", 17)}</span>
+        <input id="mxcAsk" placeholder="Hvad vil du svare? Fx “ja tak, torsdag kl. 10”" aria-label="Fortæl Jarvis, hvad du vil svare" enterkeyhint="go"/>
+        <button type="button" class="mx-c-write" id="mxcWrite">Skriv svaret</button></div>
+      <textarea id="mxcText" rows="4" placeholder="Skriv dit svar – eller lad Jarvis skrive det" aria-label="Dit svar"></textarea>
+      <div class="mx-c-re" id="mxcRe" role="group" aria-label="Ret teksten" hidden>
+        ${[["kortere", "Kortere"], ["venligere", "Venligere"], ["professionel", "Mere formel"], ["igen", "Prøv igen"]].map(([k, l]) => `<button type="button" class="chip" data-re="${k}">${l}</button>`).join("")}
+        <button type="button" class="chip" id="mxcUndo" hidden>Fortryd</button></div>
+      <p class="mx-c-msg" id="mxcMsg" role="status" aria-live="polite"></p>
+      <footer class="mx-c-f"><button type="button" class="btn" id="mxcSend">${sendLabel}</button>
+        ${sendLabel === "Send" ? `<button type="button" class="btn sub" id="mxcDraft">Gem kladde</button>` : ""}
+        <small class="mx-c-from">${esc(m.account ? `fra ${m.account}` : "")}</small></footer></section>`;
+    const q = (sel) => box.querySelector(sel), ta = q("#mxcText");
+    let prev = null, lastAsk = "", timer = null, working = false;
+    const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(Math.max(ta.scrollHeight + 2, 110), 380)}px`; };
+    const msg = (t, cls = "") => { const el = q("#mxcMsg"); if (el) { el.textContent = t; el.className = `mx-c-msg ${cls}`; } };
+    const setText = (t) => { ta.value = t; if (t.trim()) drafts[key] = { text: t, mode }; else delete drafts[key]; grow(); q("#mxcRe").hidden = !t.trim(); };
+    const busy = (on, t = "") => {
+      working = on; q(".mx-compose")?.classList.toggle("busy", on);
+      ["#mxcWrite", "#mxcSend", "#mxcDraft"].forEach((x) => { const b = q(x); if (b) b.disabled = on; });
+      $$("[data-re]", box).forEach((b) => (b.disabled = on));
+      if (t || on) msg(t, on ? "busy" : "");
+    };
+    const stripSig = (t) => (sig && t.trim().endsWith(sig.trim()) ? t.trim().slice(0, -sig.trim().length).trimEnd() : t);
+    const warnBlanks = () => {
+      const bl = A.blanks(ta.value);
+      if (bl.length) msg(`Jarvis mangler ${bl.length === 1 ? "en oplysning" : `${bl.length} oplysninger`} fra dig: ${bl.join(" · ")}. Ret [UDFYLD …] i teksten, før du sender.`, "ask");
+      return bl.length;
+    };
+    const ai = async (prompt, okMsg) => {
+      if (working) return;
+      busy(true, "✦ Jarvis skriver…");
+      try {
+        const out = A.cleanText(await generate(prompt, { temperature: 0.5, max_tokens: 900 }));
+        if (!out) throw new Error("Jarvis kom ikke med et svar – prøv igen");
+        if (!box.isConnected || !q("#mxcText")) return;
+        prev = ta.value; q("#mxcUndo").hidden = false;
+        setText(A.withSignature(out, sig)); busy(false);
+        if (!warnBlanks()) msg(okMsg);
+      } catch (e) { if (q("#mxcText")) { busy(false); msg(e.message || "Jarvis kunne ikke skrive lige nu", "bad"); } }
+    };
+    const write = (ask = "") => { lastAsk = ask; return ai(A.replyPrompt({ thread, subject: m.subject, instruction: ask, mine: myAddrs(), to: sender, ...aiOpts() }), "Jarvis har skrevet svaret. Læs det igennem – ret det, eller tryk Send."); };
+    const body = () => ({ to: ra.to, cc: ra.cc, bcc: [], subject: A.replySubject(m.subject), text: A.composeBody(A.withSignature(ta.value.trim(), sig), { quote: A.quoteFor(lastMsg) }), reply_to_uid: key, from_account: source, attachments: [] });
+    const close = () => { if (timer) { clearInterval(timer); timer = null; } if (!ta.value.trim()) delete drafts[key]; box.innerHTML = ""; read.classList.remove("composing"); drawList(); };
+    const done = (res, draft) => {
+      const sentText = ta.value.trim(), asDraft = draft || !!res?.draft; delete drafts[key];
+      if (jd) { jd.status = asDraft ? "kladde" : "sendt"; save("settings"); }
+      toast(deliveryText(res || {}, ra.to), 5000);
+      if (q("#mxcText")) {
+        box.innerHTML = ""; read.classList.remove("composing");
+        if (!asDraft) $(".mx-thread", r)?.insertAdjacentHTML("beforeend", `<article class="mx-msg open mx-sent"><div class="mx-msg-h">${avatar("Dig", m.account)}<span class="mx-msg-who"><span class="mx-msg-l1"><b>Dig</b><time>lige nu</time></span><small class="mx-msg-l2">til ${esc(ra.to.map(label).join(", "))} · sendt</small></span></div><div class="mx-msg-b"><div class="mx-text">${A.linkify(esc(sentText))}</div></div></article>`);
+      }
+      load(true);
+    };
+    const deliver = async (draft) => {
+      const b = body();
+      busy(true, draft ? "Gemmer kladde…" : "Sender…");
+      try { done(await sendChecked(b, { draft }), draft); }
+      catch (e) { if (q("#mxcText")) { busy(false); q("#mxcSend").textContent = sendLabel; msg(e.message || "Det lykkedes ikke", "bad"); } else toast(e.message || "Mailen blev ikke sendt", 6000); }
+    };
+    const ready = () => {
+      if (!ta.value.trim()) { msg("Skriv et svar – eller tryk “Skriv svaret”, så gør Jarvis det", "bad"); ta.focus(); return false; }
+      if (A.blanks(ta.value).length) { warnBlanks(); q("#mxcMsg").classList.add("bad"); return false; }
+      if (!ra.to.length) { msg("Der er ingen afsender at svare – åbn den store skriver og vælg modtager", "bad"); return false; }
+      return true;
+    };
+    q("#mxcSend").onclick = () => {
+      if (timer) { clearInterval(timer); timer = null; q("#mxcSend").textContent = sendLabel; ta.readOnly = false; return msg("Fortrudt – mailen er ikke sendt."); }
+      if (!ready()) return;
+      if (sendLabel !== "Send") return deliver(true);
+      let left = UNDO_S; ta.readOnly = true;
+      q("#mxcSend").textContent = `Fortryd (${left})`; msg(`Sender til ${ra.to.map(label).join(", ")} om et øjeblik…`, "ask");
+      timer = setInterval(() => {
+        left -= 1;
+        if (left > 0) { if (q("#mxcSend")) q("#mxcSend").textContent = `Fortryd (${left})`; return; }
+        clearInterval(timer); timer = null; ta.readOnly = false; deliver(false);
+      }, 1000);
+    };
+    if (q("#mxcDraft")) q("#mxcDraft").onclick = () => { if (!timer && ready()) deliver(true); };
+    q("#mxcWrite").onclick = () => write(q("#mxcAsk").value.trim());
+    q("#mxcAsk").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); q("#mxcWrite").click(); } };
+    $$("[data-re]", box).forEach((b) => (b.onclick = () => (b.dataset.re === "igen" ? write(lastAsk || q("#mxcAsk").value.trim()) : ai(A.rewritePrompt(b.dataset.re, stripSig(ta.value), aiOpts()), "Teksten er rettet."))));
+    q("#mxcUndo").onclick = () => { if (prev != null) { setText(prev); prev = null; q("#mxcUndo").hidden = true; msg("Fortrudt."); } };
+    q("#mxcClose").onclick = close;
+    q("#mxcBig").onclick = () => { const t = ta.value; delete drafts[key]; ta.value = ""; close(); openComposer(replyOpts({ mode, to: ra.to, cc: ra.cc, text: t })); };
+    ta.oninput = () => { if (ta.value.trim()) drafts[key] = { text: ta.value, mode }; else delete drafts[key]; grow(); q("#mxcRe").hidden = !ta.value.trim(); if (!timer && !working) msg(""); };
+    ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); q("#mxcSend").click(); } };
+    setText(start);
+    if (jd && start === jd.text) msg("Jarvis har allerede skrevet et udkast til denne mail. Ret det, eller tryk Send.");
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (autoWrite && !start.trim()) write("");
+    else { if (autoWrite) msg("Der står allerede et svar. Tryk “Prøv igen” for et nyt."); ta.focus({ preventScroll: true }); }
+  };
+
   const act = {
-    reply: () => openComposer(replyOpts()),
-    replyAll: () => { const ra = A.replyAll(lastMsg, myAddrs()); openComposer(replyOpts({ mode: "replyAll", to: ra.to, cc: ra.cc })); },
+    reply: () => openReply("reply"),
+    replyAll: () => openReply("replyAll"),
+    jarvis: () => openReply("reply", { write: true }),
     forward: () => openComposer({ mode: "forward", original: lastMsg, subject: A.forwardSubject(m.subject), fromAccount: source, attachments: [], onDone: () => load(true) }),
-    quick: () => quickReplies(lastMsg, replyOpts),
+    quick: () => quickReplies(lastMsg, (text) => openReply("reply", { text })),
     sum: () => summarize(m),
     handle: () => { nav("chat"); dispatchEvent(new CustomEvent("jarvis:ask", { detail: A.handlePrompt({ ...lastMsg, account: m.account, key }) })); },
     task: () => {
@@ -263,6 +376,7 @@ async function openMail(source, uid) {
   };
   $$("[data-act]", r).forEach((b) => (b.onclick = () => act[b.dataset.act]()));
   r.scrollTop = 0;
+  if (drafts[key]?.text) openReply(drafts[key].mode || "reply");
 }
 
 // ------------------------------------------------------------------ HTML-mails i en lukket ramme
@@ -321,7 +435,7 @@ async function openAttachment(source, msgId, a, btn) {
   finally { btn.disabled = false; }
 }
 
-async function quickReplies(m, replyOpts) {
+async function quickReplies(m, useReply) {
   const box = $("#mxAssist");
   box.innerHTML = `<div class="mx-assist busy">✦ Jarvis finder på svar…</div>`;
   try {
@@ -329,7 +443,7 @@ async function quickReplies(m, replyOpts) {
     if (!list.length) throw new Error("Jarvis kom ikke med forslag – prøv igen");
     box.innerHTML = `<div class="mx-assist"><b>Hurtigsvar</b> <small class="muted">tryk for at åbne, rette og sende</small>
       <div class="mx-qr">${list.map((x, i) => `<button type="button" class="mx-qr-i" data-qr="${i}"><b>${esc(x.label)}</b><span>${esc(x.text.slice(0, 180))}${x.text.length > 180 ? "…" : ""}</span></button>`).join("")}</div></div>`;
-    $$("[data-qr]", box).forEach((b) => (b.onclick = () => openComposer(replyOpts({ text: A.withSignature(list[+b.dataset.qr].text, state.settings.mailSignature || "") }))));
+    $$("[data-qr]", box).forEach((b) => (b.onclick = () => { useReply(A.withSignature(list[+b.dataset.qr].text, state.settings.mailSignature || "")); box.innerHTML = ""; }));
   } catch (e) { box.innerHTML = `<div class="warnbox">${esc(e.message || "Jarvis kunne ikke svare lige nu")}</div>`; }
 }
 

@@ -6309,3 +6309,48 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .rp-mode button { flex: 1; border: 0; background: transparent; color: inherit; padding: 8px 6px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; opacity: .7; }
 .rp-mode button[aria-selected="true"] { background: var(--accent, #4f7cff); color: #04121a; opacity: 1; font-weight: 600; }
 .rp-links { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+
+/* ---------- Mail: svar direkte under tråden (som i Gmail) + Jarvis skriver svaret ---------- */
+.mx-rb-j { flex: 1.3; border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.mx-rb-j .s { display: none; }
+.mx-read.composing .mx-replybar { display: none; }
+.mx-compose { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; border: 1px solid var(--accent-line);
+  background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.01) 50%), var(--panel); box-shadow: 0 14px 34px -18px rgba(0,0,0,.7); }
+.mx-compose.busy { border-color: var(--accent); }
+.mx-c-h { display: flex; align-items: center; gap: 10px; color: var(--muted); min-width: 0; }
+.mx-c-h > svg { flex: none; }
+.mx-c-to { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mx-c-to b { color: var(--text); font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-c-to small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-c-ib { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; font-size: 15px; }
+.mx-c-ib:hover, .mx-c-ib:focus-visible { background: var(--panel2); color: var(--text); }
+.mx-c-ai { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 12px; border-radius: 14px; border: 1px solid var(--accent-line); background: var(--accent-soft); }
+.mx-c-spark { flex: none; color: var(--accent-ink); display: grid; }
+.mx-compose.busy .mx-c-spark { animation: mxSpin 1.2s linear infinite; }
+@keyframes mxSpin { to { transform: rotate(360deg); } }
+.mx-c-ai input, [data-look="skarp"] .mx-c-ai input { flex: 1; min-width: 0; height: 38px; border: 0; background: none; box-shadow: none; padding: 0; color: var(--text); font: inherit; font-size: 14.5px; outline: none; }
+.mx-c-ai input::placeholder { color: var(--muted); }
+.mx-c-write { flex: none; height: 38px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font: 600 13.5px/1 inherit; cursor: pointer; white-space: nowrap; }
+.mx-c-write:disabled { opacity: .55; cursor: default; }
+.mx-compose textarea, [data-look="skarp"] .mx-compose textarea { width: 100%; min-height: 110px; max-height: 380px; resize: none; border: 0; background: none; box-shadow: none; padding: 4px 2px; color: var(--text);
+  font: inherit; font-size: 15.5px; line-height: 1.6; outline: none; border-radius: 0; }
+.mx-compose textarea:focus { border: 0; box-shadow: none; background: none; }
+.mx-compose textarea[readonly] { opacity: .7; }
+.mx-c-re { display: flex; gap: 6px; flex-wrap: wrap; }
+.mx-c-re[hidden] { display: none; }
+.mx-c-re .chip { border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+.mx-c-msg { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); min-height: 0; }
+.mx-c-msg:empty { display: none; }
+.mx-c-msg.busy { color: var(--accent-ink); animation: mxPulse 1.4s ease-in-out infinite; }
+.mx-c-msg.ask { color: var(--accent-ink); } .mx-c-msg.bad { color: var(--bad); }
+.mx-c-f { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mx-c-f .btn, [data-look="skarp"] .mx-c-f .btn { border-radius: 12px; min-height: 44px; }
+.mx-c-f #mxcSend { min-width: 116px; }
+.mx-c-from { margin-left: auto; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mx-sent { border-color: var(--accent-line); }
+@media (max-width: 899px) {
+  .mx-read.composing .mx-thread { padding-bottom: 0; }
+  .mx-compose { margin-bottom: 120px; scroll-margin-bottom: 130px; }
+}
+@media (max-width: 599px) { .mx-rb-j { flex: 0 0 auto; padding: 0 12px; } .mx-rb-j .l { display: none; } .mx-rb-j .s { display: inline; } .mx-c-from { display: none; } .mx-c-f .btn { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { .mx-compose.busy .mx-c-spark, .mx-c-msg.busy { animation: none; } }

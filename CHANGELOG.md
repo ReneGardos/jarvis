@@ -1,5 +1,14 @@
 # Changelog
 
+## Mail: svar som i Gmail – og Jarvis skriver svaret (app v284)
+
+- **Svar direkte under mailen:** "Svar" og "Svar alle" åbner et svarfelt lige under tråden, ligesom i Gmail, i stedet for et stort vindue. Den store skriver (modtagere, emne, bilag) er ét tryk væk.
+- **Lad Jarvis svare:** Ét tryk, så læser Jarvis hele tråden og skriver svaret. Du kan også skrive et par stikord ("ja tak, torsdag kl. 10"), så laver den resten. Ret med Kortere, Venligere, Mere formel eller Prøv igen.
+- **Jarvis gætter ikke:** Mangler den en pris, en dato eller en beslutning, står der [UDFYLD: …] i teksten, og mailen kan ikke sendes, før du har rettet det.
+- **Send med fortryd:** Du har 5 sekunder til at fortryde, og det sendte svar vises med det samme i tråden.
+- **Kladder bliver liggende:** Det, du har skrevet, står der stadig, når du kommer tilbage til mailen. Har "Jarvis svarer" allerede lavet et udkast, ligger det klar i svarfeltet.
+- Hurtigsvar lægges i svarfeltet, så du kan rette før du sender.
+
 ## Bolig: ret handlingsplanen, samme tal i score og plan, rigtige søgesider (app v280)
 
 - **Ret planen selv:** sæt flueben ved de arbejder, der skal med, ret mængderne, og skift mellem "Jeg laver selv arbejdet" og "Håndværkere". Planen gemmes på boligen og opdaterer købscasen med det samme. Ny knap **Hent indkøbsliste (regneark)**.

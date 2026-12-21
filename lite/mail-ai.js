@@ -91,6 +91,36 @@ export function writePrompt({ instruction = "", to = [], subject = "", draft = "
       (draft.trim() ? `\n\nBrugerens udkast, som skal bruges:\n${draft.slice(0, 6000)}` : "") + mailCtx(reply) + "\n\nSvar KUN med mailteksten." }];
 }
 
+/** Tråden som tekst til AI'en: de nyeste beskeder, ældste først, uden citeret gammel tekst. "mig" markerer brugerens egne. */
+export function threadCtx(thread = [], me = [], { max = 5, per = 1800 } = {}) {
+  const mine = new Set((me || []).map((a) => String(a).toLowerCase()));
+  return (thread || []).slice(-max).map((x, i, arr) => {
+    const own = mine.has(String(x.from || "").toLowerCase());
+    const body = (splitQuoted(x.text || x.message || "").main || "").trim().slice(0, i === arr.length - 1 ? per * 3 : per);
+    return `[${i + 1}] Fra: ${own ? "mig (brugeren)" : `${x.from_name || ""} <${x.from || ""}>`.trim()}${x.date ? ` · ${String(x.date).slice(0, 16).replace("T", " ")}` : ""}\n${body || "(ingen tekst)"}`;
+  }).join("\n\n");
+}
+
+/** Jarvis skriver svaret på en mail ud fra HELE tråden. Uden instruks finder den selv ud af, hvad der skal svares. */
+export function replyPrompt({ thread = [], subject = "", instruction = "", mine = [], to = "", ...o } = {}) {
+  const how = String(instruction || "").trim()
+    ? `Det skal svaret sige (brugerens egne ord – gør dem til en færdig mail): ${String(instruction).trim().slice(0, 1500)}`
+    : "Brugeren har ikke sagt, hvad der skal svares. Svar på det, der bliver spurgt om eller bedt om i den nyeste besked. Bekræft kun det, der allerede fremgår af tråden. Mangler du en oplysning eller en beslutning fra brugeren (pris, dato, ja/nej), så skriv [UDFYLD: hvad der mangler] præcis dér i teksten i stedet for at gætte.";
+  return [{ role: "system", content: system(o) },
+    { role: "user", content: `Skriv mit svar på den nyeste besked i tråden${to ? ` (til ${to})` : ""}. ${how}
+Hold det kort og naturligt – som et svar i en samtale, ikke et brev. Gentag ikke det, afsenderen skrev.
+
+Emne: ${subject || "(intet emne)"}
+
+Tråden (ældste først):
+${threadCtx(thread, mine)}
+
+Svar KUN med mailteksten.` }];
+}
+
+/** Steder i et Jarvis-svar, brugeren selv skal udfylde: [UDFYLD: …]. */
+export function blanks(text = "") { return [...String(text).matchAll(/\[UDFYLD:?\s*([^\]]*)\]/gi)].map((m) => m[1].trim() || "mangler"); }
+
 export const REWRITES = {
   forbedr: "Gør teksten bedre: klarere, bedre flow og korrekt sprog. Bevar indhold og længde.",
   kortere: "Gør teksten markant kortere uden at miste det vigtige.",
