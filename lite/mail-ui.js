@@ -398,7 +398,7 @@ async function openMail(source, uid) {
 }
 
 // ------------------------------------------------------------------ HTML-mails i en lukket ramme
-const MAIL_CSS = `html,body{margin:0;background:#fff;color:#1f2328}body{padding:16px;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:100%}
+const MAIL_CSS = `html,body{margin:0;background:#fff;color:#1f2328;height:auto!important;min-height:0!important;max-height:none!important}body{padding:16px;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:100%}
 img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}a{color:#0b63ce}
 .gmail_quote,blockquote.gmail_quote,blockquote[type=cite],#appendonsend,div[id^=divRplyFwdMsg],div[id^=divRplyFwdMsg]~*{display:none}
 body.q .gmail_quote,body.q blockquote,body.q #appendonsend,body.q div[id^=divRplyFwdMsg],body.q div[id^=divRplyFwdMsg]~*{display:revert}`;
@@ -412,29 +412,47 @@ function mountHtml(el, html) {
   f.setAttribute("referrerpolicy", "no-referrer");
   f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
-<base target="_blank"><style>${MAIL_CSS}</style></head><body>${html}</body></html>`;
+<base target="_blank"><style>${MAIL_CSS}</style></head><body>${fixedHeights(html)}</body></html>`;
   el.appendChild(f);
   const hasQuote = /gmail_quote|blockquote|divRplyFwdMsg|appendonsend/i.test(html);
+  let grows = 0, since = 0, ro = null, queued = false;
+  const fit = (fromObserver) => {
+    const d = f.contentDocument; if (!d?.body) return;
+    d.body.style.zoom = "";
+    const w = f.clientWidth || el.clientWidth, sw = d.documentElement.scrollWidth;
+    if (sw > w + 4 && w > 0) d.body.style.zoom = String(Math.max(0.4, w / sw));
+    const now = parseFloat(f.style.height) || 0;
+    const h = Math.min(Math.ceil(d.documentElement.scrollHeight) + 2, 20000);
+    if (Math.abs(h - now) <= 2) return;
+    // Mails med "100 % høj"-layout vokser med rammen: stop, når højden bliver ved med at stige af sig selv.
+    if (fromObserver === true && h > now) {
+      const t = performance.now();
+      if (t - since > 2000) { since = t; grows = 0; }
+      if (++grows > 6) { ro?.disconnect(); ro = null; return; }
+    }
+    f.style.height = h + "px";
+  };
+  const queue = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fit(true); }); };
   if (hasQuote) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "mx-qbtn"; b.textContent = "···"; b.title = "Vis citeret tekst";
     b.onclick = () => { const d = f.contentDocument; d?.body.classList.toggle("q"); fit(); };
     el.appendChild(b);
   }
-  const fit = () => {
-    const d = f.contentDocument; if (!d?.body) return;
-    d.body.style.zoom = "";
-    const w = f.clientWidth || el.clientWidth, sw = d.documentElement.scrollWidth;
-    if (sw > w + 4 && w > 0) d.body.style.zoom = String(Math.max(0.4, w / sw));
-    f.style.height = Math.min(Math.ceil(d.documentElement.scrollHeight * 1) + 2, 20000) + "px";
-  };
   f.addEventListener("load", () => {
     fit();
     const d = f.contentDocument;
-    d?.addEventListener("load", fit, true);           // billeder, der indlæses senere
-    try { new ResizeObserver(fit).observe(d.body); } catch {}
-    setTimeout(fit, 400); setTimeout(fit, 1500);
+    d?.addEventListener("load", () => fit(), true);           // billeder, der indlæses senere
+    try { ro = new ResizeObserver(queue); ro.observe(d.body); } catch {}
+    setTimeout(() => fit(), 400); setTimeout(() => fit(), 1500);
   });
+}
+
+/** Højder i vh/100 % får mailen til at vokse med rammen – gør dem automatiske. */
+export function fixedHeights(html) {
+  return String(html || "")
+    .replace(/((?:min-|max-)?height)\s*:\s*[\d.]+\s*(?:vh|dvh|svh|lvh|%)/gi, "$1:auto")
+    .replace(/(<(?:table|td|div|body|html|center)\b[^>]*?)\sheight\s*=\s*["']?100%["']?/gi, "$1");
 }
 
 async function openAttachment(source, msgId, a, btn) {

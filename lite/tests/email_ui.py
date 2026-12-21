@@ -69,7 +69,7 @@ async def run(p, name, viewport, launch):
                                 {"uid": "t10", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Nøgle", "date": "2026-12-12T07:00:00Z", "unread": True},
                                 {"uid": "t11", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "", "from": "nyhed@shop.dk", "subject": "Ugens nyhedsbrev", "date": "2026-12-11T07:00:00Z", "unread": True}]}
         elif path == "/api/hub/message" and "uid=t11" in req.url:
-            wide = '<table width="680" style="width:680px"><tr><td style="background:#123;color:#fff;padding:20px"><h1>Ugens tilbud</h1><img src="https://shop.dk/x.png" onerror="parent.document.title=\'HACK\'"><a href="https://shop.dk/tilbud">Se tilbud</a></td></tr></table>'
+            wide = '<div style="min-height:100vh;height:100%"><table height="100%" width="680" style="width:680px;height:100%"><tr><td style="background:#123;color:#fff;padding:20px"><h1>Ugens tilbud</h1><img src="https://shop.dk/x.png" onerror="parent.document.title=\'HACK\'"><a href="https://shop.dk/tilbud">Se tilbud</a></td></tr></table></div>'
             out = {"uid": "t11", "subject": "Ugens nyhedsbrev", "from": "nyhed@shop.dk", "account": "rene@gmail.com", "kind": "gmail", "text": "Ugens tilbud", "message": "Ugens tilbud",
                    "thread": [{"id": "m11", "from": "nyhed@shop.dk", "date": "2026-12-11T07:00:00Z", "to": ["rene@gmail.com"], "text": "Ugens tilbud",
                                "html": wide + "<script>parent.document.title='HACK'</script><div class='gmail_quote'>GAMMEL TEKST</div>",
@@ -198,6 +198,11 @@ async def run(p, name, viewport, launch):
     assert await frame.locator("a", has_text="Se tilbud").get_attribute("href") == "https://shop.dk/tilbud"
     fits = await page.evaluate("(() => { const f = document.querySelector('iframe.mx-frame'); return f.contentDocument.documentElement.scrollWidth <= f.clientWidth + 6; })()")
     assert fits, "HTML-mailen er bredere end skærmen"
+    # "100 % høj"-mails må ikke vokse med rammen (siden blev ved med at blive længere og hakkede)
+    h1 = await page.evaluate("document.querySelector('iframe.mx-frame').offsetHeight")
+    await page.wait_for_timeout(1500)
+    h2 = await page.evaluate("document.querySelector('iframe.mx-frame').offsetHeight")
+    assert h2 == h1 and h2 < 1500, f"mailen vokser: {h1} -> {h2}"
     assert "Shop" in await page.inner_text(".mx-msg.open .mx-msg-l1 b")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-html.png"))
     await page.click("[data-att='0:0']")
@@ -239,6 +244,7 @@ async def run(p, name, viewport, launch):
     assert "kl. 10" in await page.input_value("#mxcText")
     # Send: 5 sekunders fortryd – og Fortryd stopper afsendelsen
     n = len(st["send"])
+    await page.evaluate("document.querySelector('#mxcSend').scrollIntoView({block: 'center'})"); await page.wait_for_timeout(300)
     await page.click("#mxcSend")
     assert "Fortryd" in await page.inner_text("#mxcSend")
     await page.click("#mxcSend")

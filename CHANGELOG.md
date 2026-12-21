@@ -1,5 +1,13 @@
 # Changelog
 
+## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
+
+- **Mail følger nu Jarvis' tema** (mørk, dine farver og skrift) i stedet for Gmails hvide flade. Opbygningen er stadig som Gmail: søgefelt, chips, rækker med bogstav-avatarer, "til mig ▾", Svar-knapper og Skriv-knap.
+- **Siden blev ved med at blive længere og hakkede:** nyhedsbreve med "100 % høj"-layout fik rammen om mailen til at vokse i ring (390 → 3.000+ px). Nu fryses højden, og mailen bliver præcis så høj som indholdet.
+- **Computer:** mail er nu en fast side som Gmail – kun listen og mailen ruller, ikke hele siden. Topbjælken dækker ikke længere emnet, og Send-knappen bliver ikke skåret af.
+- Temaets bevægende scanlinje er slået fra på mailsiden, så den ikke tegnes om hele tiden.
+- Skriveren: bundlinjen er ikke længere gennemsigtig (Gem kladde lå oven i Vedhæft).
+
 ## Mail ser ud som Gmail (app v285) – 21. december 2026
 
 - **Indbakken** som i Gmail: lys flade, søgefelt øverst, filtre som chips (Alle, Ulæste, konti, Jarvis svarer), runde farvede bogstav-avatarer, fed skrift for ulæste, afsender og tid på samme linje, emne og uddrag under.
