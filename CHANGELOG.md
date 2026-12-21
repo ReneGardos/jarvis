@@ -1,5 +1,11 @@
 # Changelog
 
+## Ny plantype, tegningstjek og versioner (app v282)
+
+- **Ny plantype – indgang midt på langsiden:** entréen ligger i soverumssiden med hoveddør mod vejen, mens stue og terrasse vender mod haven. Planforslagene viser nu op til seks forslag fordelt på to plantyper.
+- **🩺 Tjek tegningen for fejl** (menuen ••• under Tegning): finder vægge uden længde, dobbelte vægge, hjørner der ikke mødes, skæve vægge og åbninger uden for væggen eller oven i hinanden – og retter dem med ét tryk. Løse ender i ydervæggen, manglende yderdør og skrå vægge meldes.
+- **🕘 Versioner:** de seneste 8 versioner af tegningen gemmes automatisk med en log over, hvad der er ændret (fx "+1 vindue · tag 30° → 40°"). Gendan en tidligere version med ét tryk.
+
 ## Planforslag: flere måder at lægge rummene på (app v281)
 
 - **🧩 Planforslag på sagskortet:** Jarvis lægger de samme rum ud på op til fire måder i husets omrids, giver hvert forslag point og en kort begrundelse, og viser dem som små plantegninger. Tryk for at vælge et andet.

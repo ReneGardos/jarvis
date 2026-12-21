@@ -5,7 +5,7 @@ import { houseFromDossier } from "./ejendom.js";
 import { roomFacades } from "./interior.js";
 import { northOf } from "./sun.js";
 
-export const VALG = [{ id: "a", flipX: false, flipY: false }, { id: "b", flipX: true, flipY: false }, { id: "c", flipX: false, flipY: true }, { id: "d", flipX: true, flipY: true }];
+export const VALG = [["a", false, false], ["b", true, false], ["c", false, true], ["d", true, true]].flatMap(([id, flipX, flipY]) => [{ id, flipX, flipY, indgang: "" }, { id: id + "m", flipX, flipY, indgang: "midt" }]);
 const RET = (n, f) => { const s = -(f.nx * n[0] + f.ny * n[1]), e = f.nx * n[1] - f.ny * n[0]; return { syd: s, vest: -e, navn: Math.abs(s) >= Math.abs(e) ? (s > 0 ? "syd" : "nord") : e > 0 ? "øst" : "vest" }; };
 
 /** Vurder en færdig model. Returnerer { score (0-100), grunde: [tekst], fakta }. */
@@ -31,10 +31,10 @@ export function scorePlan(m) {
 /** Alle planforslag for ejendommen, bedste først. */
 export function planVariants(d) {
   const out = [];
-  for (const v of VALG) { try { const m = houseFromDossier({ ...d, planValg: v }).model, s = scorePlan(m); out.push({ id: v.id, valg: { flipX: v.flipX, flipY: v.flipY }, model: m, ...s }); } catch (e) { console.warn("planforslag:", e); } }
+  for (const v of VALG) { try { const m = houseFromDossier({ ...d, planValg: v }).model, s = scorePlan(m); out.push({ id: v.id, valg: { flipX: v.flipX, flipY: v.flipY, indgang: v.indgang }, type: v.indgang === "midt" ? "Indgang midt på langsiden" : "Indgang i gavlen", model: m, ...s }); } catch (e) { console.warn("planforslag:", e); } }
   out.sort((a, b) => b.score - a.score);
   // ens resultater (symmetrisk hus) slås sammen
-  return out.filter((x, i) => !out.slice(0, i).some((y) => y.score === x.score && y.grunde.join() === x.grunde.join()) || i === 0);
+  return out.filter((x, i) => !out.slice(0, i).some((y) => y.score === x.score && y.grunde.join() === x.grunde.join() && y.type === x.type) || i === 0).slice(0, 6);
 }
 /** Vælg selv det bedste forslag, medmindre brugeren har valgt. Returnerer det valgte forslag eller null. */
 export function pickBestPlan(d) {
