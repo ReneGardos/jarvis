@@ -102,7 +102,8 @@ def test_gmail_api_thread_gives_html_text_attachments_and_headers():
     assert t["to"] == ["rene@gmail.com", "ole@byg.dk"] and t["cc"] == ["kim@byg.dk"] and t["message_id"] == "<abc@byg.dk>"
     assert t["text"] == "Hej René\nKan I torsdag?" and "<b>Hej René</b>" in t["html"] and "script" not in t["html"] and "onclick" not in t["html"]
     assert t["attachments"] == ["tilbud.pdf"] and t["gmail_message_id"] == "m2" and t["thread"][1]["unread"] is True
-    assert t["thread"][1]["attachments"][0] == {"filename": "tilbud.pdf", "mime": "application/pdf", "size": 12345, "id": "att1", "inline": False}
+    assert t["thread"][1]["attachments"][0] == {"filename": "tilbud.pdf", "mime": "application/pdf", "size": 12345, "id": "att1", "inline": False, "cid": "", "data": None}
+    assert t["thread"][1]["attachments"][1]["cid"] == "logo" and t["thread"][1]["attachments"][1]["inline"] is True
     assert H.gmail_rest_parse({"messages": []}) == {"thread": []}
 
 
@@ -113,3 +114,30 @@ def test_gmail_inbox_uses_newest_message_and_plain_text_snippets():
     m = H.gmail_threads(data, "rene@gmail.com", "gmail-1")[0]
     assert m["from"] == "ny@x.dk" and m["snippet"] == "Det 'nye' svar & mere" and m["date"].startswith("2026-12-12")
     assert m["subject"] == "Tilbud" or m["subject"] == "Re: Tilbud"
+
+
+
+def test_inline_cid_images_are_embedded_and_raw_data_never_leaves():
+    import asyncio
+    import base64
+    png = base64.urlsafe_b64encode(b"\x89PNG fake").decode().rstrip("=")
+    msg = {"id": "m1", "payload": {"mimeType": "multipart/related", "headers": [{"name": "From", "value": "shop@x.dk"}], "parts": [
+        {"mimeType": "text/html", "body": {"data": _b64u('<img src="cid:logo@x"><img src="CID:big@x"><p>Hej</p>')}},
+        {"mimeType": "image/png", "headers": [{"name": "Content-ID", "value": "<logo@x>"}], "body": {"data": png, "size": 10}},
+        {"mimeType": "image/png", "headers": [{"name": "Content-ID", "value": "<big@x>"}], "body": {"attachmentId": "a2", "size": 50}}]}}
+    t = H.gmail_rest_parse({"messages": [msg]})
+    calls = []
+
+    async def fake_get(uid, conn, path):
+        calls.append(path)
+        return {"data": png}
+    orig = H.gmail_api_get
+    H.gmail_api_get = fake_get
+    try:
+        t = asyncio.run(H.embed_inline_images(1, {}, t))
+    finally:
+        H.gmail_api_get = orig
+    html = t["thread"][0]["html"]
+    assert html.count("data:image/png;base64,") == 2 and "cid:" not in html.lower() and t["html"] == html
+    assert calls == ["messages/m1/attachments/a2"]
+    assert all("data" not in a for a in t["thread"][0]["attachments"])
