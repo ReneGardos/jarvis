@@ -1,5 +1,11 @@
 # Changelog
 
+## Planforslag: flere måder at lægge rummene på (app v281)
+
+- **🧩 Planforslag på sagskortet:** Jarvis lægger de samme rum ud på op til fire måder i husets omrids, giver hvert forslag point og en kort begrundelse, og viser dem som små plantegninger. Tryk for at vælge et andet.
+- **Point gives for** stue og terrassedør mod sol (syd/vest ud fra husets rigtige nordretning), indgang mod vejen, terrasse mod haven, soverum mod den kølige side og et rent rumtjek.
+- **Det bedste forslag vælges automatisk**, når en adresse tegnes – så stuen ikke længere tilfældigt havner mod nord. Dit eget valg huskes.
+
 ## Bolig: ret handlingsplanen, samme tal i score og plan, rigtige søgesider (app v280)
 
 - **Ret planen selv:** sæt flueben ved de arbejder, der skal med, ret mængderne, og skift mellem "Jeg laver selv arbejdet" og "Håndværkere". Planen gemmes på boligen og opdaterer købscasen med det samme. Ny knap **Hent indkøbsliste (regneark)**.
