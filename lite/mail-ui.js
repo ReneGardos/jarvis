@@ -106,24 +106,26 @@ async function load(force = false) {
 }
 
 function draw() {
+  const me = (myAddrs()[0] || state.settings.profile?.navn || "?").trim();
   $("#mx").innerHTML = `
-    <header class="mx-top">
-      <h2>Mail</h2>
-      <div class="mx-tools">
-        <button class="btn sm" type="button" id="mxNew">${ic("mail", 16)} Ny mail</button>
-        <button class="btn sub sm" type="button" id="mxAuto">✦ Jarvis svarer${auto().on ? ` <b class="mx-on">til</b>` : ""}</button>
-        <button class="btn ghost sm" type="button" id="mxReload" aria-label="Opdatér">↻</button></div>
+    <header class="mx-top gm-top">
+      <form class="gm-search" id="mxSearch" role="search">
+        <span class="gm-search-ic" aria-hidden="true">${ic("search", 20)}</span>
+        <input type="search" id="mxQ" placeholder="Søg i mail" value="${esc(ui.q)}" aria-label="Søg i mail" enterkeyhint="search"/>
+        <button type="button" class="gm-icon" id="mxReload" aria-label="Opdatér" title="Opdatér">${ic("refresh", 20)}</button>
+        <span class="gm-me" style="--h:${A.hueOf(me)}" title="${esc(myAddrs().join(", "))}">${esc(A.initials("", me))}</span>
+      </form>
+      <div class="mx-filters" id="mxFilters"></div>
     </header>
     <div class="mx-grid ${ui.view === "read" ? "reading" : ""}">
       <section class="mx-listpane" aria-label="Indbakke">
-        <form class="mx-search" id="mxSearch" role="search"><input type="search" id="mxQ" placeholder="Søg i alle konti" value="${esc(ui.q)}" aria-label="Søg i mail"/></form>
-        <div class="mx-filters" id="mxFilters"></div>
+        <div class="gm-label" id="mxLabel">Indbakke</div>
         <ul class="mx-list" id="mxList"><li class="muted mx-loading">Henter…</li></ul>
       </section>
       <section class="mx-reader" id="mxReader" aria-live="polite">${readerEmpty()}</section>
-    </div>`;
+    </div>
+    <button class="gm-fab" type="button" id="mxNew" aria-label="Skriv ny mail">${ic("edit", 22)}<span>Skriv</span></button>`;
   $("#mxNew").onclick = () => openComposer({ onDone: () => load(true) });
-  $("#mxAuto").onclick = () => { ui.open = null; ui.view = "read"; showAuto(); };
   $("#mxReload").onclick = () => { $("#mxList").innerHTML = `<li class="muted mx-loading">Henter…</li>`; load(true); };
   $("#mxSearch").onsubmit = (e) => { e.preventDefault(); ui.q = $("#mxQ").value.trim(); load(true); };
 }
@@ -144,8 +146,11 @@ function drawList() {
   const msgs = data?.messages || [], unread = msgs.filter((m) => m.unread).length;
   const accts = (data?.accounts || []);
   $("#mxFilters").innerHTML = [["alle", "Alle"], ["ulaeste", `Ulæste${unread ? ` <b>${unread}</b>` : ""}`], ...(accts.length > 1 ? accts.map((a) => [a.source, esc(a.account)]) : [])]
-    .map(([k, l]) => `<button type="button" class="chip ${ui.filter === k ? "on" : ""}" data-f="${esc(k)}">${l}</button>`).join("");
+    .map(([k, l]) => `<button type="button" class="chip ${ui.filter === k ? "on" : ""}" data-f="${esc(k)}">${l}</button>`).join("")
+    + `<button type="button" class="chip gm-jarvis" id="mxAuto">${ic("spark", 15)} Jarvis svarer${auto().on ? ` <b class="mx-on">til</b>` : ""}</button>`;
   $$("[data-f]", host).forEach((b) => (b.onclick = () => { ui.filter = b.dataset.f; drawList(); }));
+  $("#mxAuto").onclick = () => { ui.open = null; ui.view = "read"; showAuto(); };
+  const lab = $("#mxLabel"); if (lab) lab.textContent = ui.q ? `Søgeresultater for “${ui.q}”` : ui.filter === "ulaeste" ? "Ulæste" : ui.filter === "alle" ? "Indbakke" : (accts.find((a) => a.source === ui.filter)?.account || "Indbakke");
   const errs = accts.filter((a) => a.error);
   const done = new Map((auto().log || []).map((x) => [x.key, x]));
   const rows = filtered();
@@ -191,38 +196,49 @@ async function openMail(source, uid) {
     text: m.text || m.message || "", html: m.html || "", attachments: m.attachments || [] }];
   const last = thread.at(-1);
   m.to = m.to?.length ? m.to : last.to || []; m.cc = m.cc?.length ? m.cc : last.cc || [];
+  const isMe = (e) => myAddrs().some((a) => a.toLowerCase() === String(e || "").toLowerCase());
   const msgHtml = (x, i) => {
     const { main, quoted } = A.splitQuoted(x.text || "");
     const open = i === thread.length - 1;
-    const who = A.displayName(x.from_name, x.from);
-    const rcpt = [(x.to || []).length ? `til ${x.to.map((e) => (myAddrs().some((a) => a.toLowerCase() === e.toLowerCase()) ? "mig" : e)).join(", ")}` : "",
-      (x.cc || []).length ? `cc ${x.cc.join(", ")}` : ""].filter(Boolean).join(" · ");
+    const who = isMe(x.from) ? "mig" : A.displayName(x.from_name, x.from);
+    const to = (x.to || []).map((e) => (isMe(e) ? "mig" : A.displayName("", e).split("@")[0]));
+    const files = (x.attachments || []).filter((a) => a && typeof a === "object" && !a.inline);
     return `<article class="mx-msg ${open ? "open" : ""}" data-i="${i}">
-      <button type="button" class="mx-msg-h" aria-expanded="${open}">${avatar(who, x.from)}
-        <span class="mx-msg-who"><span class="mx-msg-l1"><b>${esc(who)}</b><time>${esc(shortDate(x.date))}</time></span>
-        <small class="mx-msg-l2">${open ? esc(x.from || "") + (rcpt ? ` · ${esc(rcpt)}` : "") : esc(A.splitQuoted(x.text || "").main.replace(/\s+/g, " ").slice(0, 90))}</small></span></button>
+      <div class="gm-mh">
+        <button type="button" class="mx-msg-h" aria-expanded="${open}">${avatar(who === "mig" ? "Mig" : who, x.from)}
+          <span class="mx-msg-who"><span class="mx-msg-l1"><b>${esc(who)}</b><time>${esc(shortDate(x.date))}</time></span>
+          <small class="mx-msg-l2 gm-snip">${esc(main.replace(/\s+/g, " ").slice(0, 110))}</small></span></button>
+        <span class="gm-mh-act">${open ? `<button type="button" class="gm-icon" data-act="reply" aria-label="Svar" title="Svar">${ic("mreply", 20)}</button>` : ""}</span>
+      </div>
+      <button type="button" class="gm-to" aria-expanded="false" data-det="${i}">til ${esc(to.length ? to.slice(0, 3).join(", ") + (to.length > 3 ? ` +${to.length - 3}` : "") : "ukendt")}${(x.cc || []).length ? `, cc ${esc(String(x.cc.length))}` : ""} ▾</button>
+      <dl class="gm-det" id="mxDet${i}" hidden>
+        <dt>Fra</dt><dd>${esc(x.from_name ? `${x.from_name} <${x.from}>` : x.from || "")}</dd>
+        ${(x.to || []).length ? `<dt>Til</dt><dd>${esc(x.to.join(", "))}</dd>` : ""}
+        ${(x.cc || []).length ? `<dt>Cc</dt><dd>${esc(x.cc.join(", "))}</dd>` : ""}
+        ${x.date ? `<dt>Dato</dt><dd>${esc(new Date(x.date).toLocaleString("da-DK", { dateStyle: "long", timeStyle: "short" }))}</dd>` : ""}
+        <dt>Konto</dt><dd>${esc(m.account || "")}</dd>
+      </dl>
       <div class="mx-msg-b">${x.html ? `<div class="mx-html" data-html="${i}"></div>` : `<div class="mx-text">${A.linkify(esc(main || "(tom mail)"))}</div>
         ${quoted ? `<details class="mx-q"><summary>···</summary><div class="mx-text">${A.linkify(esc(quoted))}</div></details>` : ""}`}
-        ${(x.attachments || []).filter((a) => a && typeof a === "object" && !a.inline).length ? `<div class="mx-att">${x.attachments.filter((a) => typeof a === "object" && !a.inline).map((a, j) =>
-          `<button type="button" class="mx-file" data-att="${i}:${j}" title="Åbn ${esc(a.filename)}">${ic("file", 18)}<span><b>${esc(a.filename)}</b><small>${esc(A.fileSize(a.size))}</small></span></button>`).join("")}</div>`
+        ${files.length ? `<div class="mx-att">${files.map((a, j) =>
+          `<button type="button" class="mx-file" data-att="${i}:${j}" title="Åbn ${esc(a.filename)}"><span class="gm-ftype">${esc((a.filename.split(".").pop() || "").slice(0, 4).toUpperCase())}</span><span><b>${esc(a.filename)}</b><small>${esc(A.fileSize(a.size))}</small></span></button>`).join("")}</div>`
           : (x.attachments || []).filter((a) => typeof a === "string").length ? `<p class="mx-att-names">${ic("clip", 15)} ${esc(x.attachments.join(", "))}</p>` : ""}</div></article>`;
   };
-  const sender = A.displayName(m.from_name, m.from);
-  const iconBtn = (act, icon, label, cls = "") => `<button type="button" class="mx-ib ${cls}" data-act="${act}" aria-label="${label}" title="${label}">${ic(icon, 21)}<span>${label}</span></button>`;
   r.innerHTML = `<div class="mx-read">
     <div class="mx-bar" role="toolbar" aria-label="Handlinger">
       <button type="button" class="mx-ib mx-back" id="mxBack" aria-label="Tilbage til indbakken">${ic("back", 22)}<span>Indbakke</span></button>
       <span class="mx-bar-sp"></span>
-      ${iconBtn("reply", "mreply", "Svar")}${iconBtn("replyAll", "mreplyall", "Svar alle")}${iconBtn("forward", "mforward", "Videresend")}
       <span class="mx-more-w"><button type="button" class="mx-ib" id="mxMore" aria-haspopup="menu" aria-expanded="false" aria-label="Mere">${ic("dots", 21)}<span>Mere</span></button>
         <div class="mx-menu" id="mxMenu" role="menu" hidden>
+          <button type="button" role="menuitem" data-act="replyAll">${ic("mreplyall", 18)} Svar til alle</button>
+          <button type="button" role="menuitem" data-act="forward">${ic("mforward", 18)} Videresend</button>
           <button type="button" role="menuitem" data-act="task">${ic("check", 18)} Læg i Opgaver</button>
           ${m.url ? `<a role="menuitem" href="${esc(m.url)}" target="_blank" rel="noopener">${ic("external", 18)} Åbn i ${m.kind === "gmail" || /google/.test(m.url) ? "Gmail" : "mailprogrammet"}</a>` : ""}
           <button type="button" role="menuitem" data-act="copy">${ic("copy", 18)} Kopiér teksten</button>
         </div></span>
     </div>
-    <header class="mx-head"><h3>${esc(m.subject || "(intet emne)")}</h3>
-      <small>${esc(m.account || "")}${thread.length > 1 ? ` · ${thread.length} beskeder` : ""}</small></header>
+    <header class="mx-head"><h3>${esc(m.subject || "(intet emne)")} <span class="gm-chip-label">Indbakke</span></h3>
+      ${thread.length > 1 ? `<small>${thread.length} beskeder</small>` : ""}</header>
     <div class="mx-ai" role="group" aria-label="Jarvis">
       <button type="button" class="mx-chip" data-act="sum">${ic("spark", 16)} Opsummér</button>
       <button type="button" class="mx-chip" data-act="quick">${ic("spark", 16)} Hurtigsvar</button>
@@ -230,12 +246,14 @@ async function openMail(source, uid) {
     </div>
     <div id="mxAssist"></div>
     <div class="mx-thread">${thread.map(msgHtml).join("")}</div>
-    <div class="mx-replybar">
-      <button type="button" class="mx-rb" data-act="reply">${ic("mreply", 18)} Svar ${esc(sender.split(" ")[0])}</button>
-      <button type="button" class="mx-rb mx-rb-s" data-act="replyAll" aria-label="Svar alle" title="Svar alle">${ic("mreplyall", 19)}<span>Svar alle</span></button>
-      <button type="button" class="mx-rb mx-rb-s" data-act="forward" aria-label="Videresend" title="Videresend">${ic("mforward", 19)}<span>Videresend</span></button>
+    <div class="mx-replybar gm-replies">
+      <button type="button" class="mx-rb" data-act="reply">${ic("mreply", 18)}<span>Svar</span></button>
+      <button type="button" class="mx-rb" data-act="replyAll">${ic("mreplyall", 18)}<span>Svar til alle</span></button>
+      <button type="button" class="mx-rb" data-act="forward">${ic("mforward", 18)}<span>Videresend</span></button>
     </div>
   </div>`;
+  const sender = A.displayName(m.from_name, m.from);
+  $$("[data-det]", r).forEach((b) => (b.onclick = () => { const d = $(`#mxDet${b.dataset.det}`); d.hidden = !d.hidden; b.setAttribute("aria-expanded", String(!d.hidden)); }));
   $$("[data-html]", r).forEach((el) => mountHtml(el, thread[+el.dataset.html].html));
   $$("[data-att]", r).forEach((b) => (b.onclick = () => {
     const [i, j] = b.dataset.att.split(":").map(Number), x = thread[i], a = x.attachments.filter((y) => typeof y === "object" && !y.inline)[j];
@@ -261,7 +279,7 @@ async function openMail(source, uid) {
     },
     copy: async () => { menu.hidden = true; try { await navigator.clipboard.writeText(lastMsg.text || lastMsg.message || ""); toast("Teksten er kopieret"); } catch { toast("Kunne ikke kopiere"); } },
   };
-  $$("[data-act]", r).forEach((b) => (b.onclick = () => act[b.dataset.act]()));
+  $$("[data-act]", r).forEach((b) => (b.onclick = () => { menu.hidden = true; more.setAttribute("aria-expanded", "false"); act[b.dataset.act](); }));
   r.scrollTop = 0;
 }
 

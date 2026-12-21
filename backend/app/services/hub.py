@@ -344,10 +344,11 @@ def gmail_message_parts(payload: dict) -> dict:
         mime = str(p.get("mimeType") or "").lower()
         body = p.get("body") or {}
         name = p.get("filename") or ""
-        if name:
-            out["attachments"].append({"filename": name[:200], "mime": mime, "size": int(body.get("size") or 0),
-                                       "id": str(body.get("attachmentId") or ""), "inline": any(
-                                           str(h.get("name", "")).lower() == "content-id" for h in p.get("headers") or [])})
+        cid = next((str(h.get("value", "")).strip().strip("<>") for h in p.get("headers") or [] if str(h.get("name", "")).lower() == "content-id"), "")
+        if name or (cid and mime.startswith("image/")):
+            out["attachments"].append({"filename": (name or cid)[:200], "mime": mime, "size": int(body.get("size") or 0),
+                                       "id": str(body.get("attachmentId") or ""), "inline": bool(cid), "cid": cid,
+                                       "data": body.get("data") if cid and body.get("data") else None})
         elif mime in ("text/plain", "text/html") and body.get("data"):
             txt = _b64(body["data"]).decode(_charset(p), errors="replace")
             key = "text" if mime == "text/plain" else "html"
@@ -361,6 +362,47 @@ def gmail_message_parts(payload: dict) -> dict:
         out["text"] = M.html_to_text(out["html"])
     out["text"] = out["text"][:M.MAX_BODY]
     return out
+
+
+INLINE_MAX, INLINE_TOTAL = 600_000, 3_000_000
+
+
+async def embed_inline_images(user_id: int, conn: dict, parsed: dict) -> dict:
+    """Indlejrede billeder (cid:) i HTML-mails hentes og sættes ind som data-URI, så logoer og billeder vises."""
+    import base64
+    budget = INLINE_TOTAL
+    for x in parsed.get("thread") or []:
+        html = x.get("html") or ""
+        if "cid:" not in html.lower():
+            continue
+        jobs = []
+        for a in x.get("attachments") or []:
+            if not (isinstance(a, dict) and a.get("cid") and str(a.get("mime", "")).startswith("image/")) or a.get("size", 0) > INLINE_MAX:
+                continue
+            if f"cid:{a['cid']}".lower() not in html.lower():
+                continue
+            jobs.append(a)
+        async def fetch(a):
+            if a.get("data"):
+                return a, a["data"]
+            d = await gmail_api_get(user_id, conn, f"messages/{x['id']}/attachments/{a['id']}")
+            return a, d.get("data") or ""
+        for res in await asyncio.gather(*[fetch(a) for a in jobs[:12]], return_exceptions=True):
+            if isinstance(res, Exception):
+                continue
+            a, data = res
+            raw = _b64(data)
+            if not raw or len(raw) > budget:
+                continue
+            budget -= len(raw)
+            uri = f"data:{a['mime']};base64," + base64.b64encode(raw).decode()
+            html = re.sub(re.escape("cid:" + a["cid"]), uri, html, flags=re.I)
+        x["html"] = html
+    for x in parsed.get("thread") or []:      # rå billeddata sendes aldrig med til appen
+        x["attachments"] = [{k: v for k, v in a.items() if k != "data"} for a in x.get("attachments") or []]
+    if parsed.get("thread"):
+        parsed["html"] = parsed["thread"][-1].get("html", "")
+    return parsed
 
 
 def gmail_rest_parse(thread: dict) -> dict:
@@ -450,6 +492,7 @@ async def read(db, user_id: int, source: str, uid: str, bilag: bool = False) -> 
         try:
             t = gmail_rest_parse(await gmail_api_get(user_id, conn, f"threads/{uid}?format=full"))
             if t["thread"]:
+                t = await embed_inline_images(user_id, conn, t)
                 return {**t, "uid": uid, "source": source, "account": conn.get("account", ""), "kind": "gmail",
                         "url": f"https://mail.google.com/mail/u/0/#all/{uid}"}
         except Exception as e:  # noqa: BLE001 – fald tilbage til MCP

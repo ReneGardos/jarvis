@@ -1,5 +1,13 @@
 # Changelog
 
+## Mail ser ud som Gmail (app v284) – 21. december 2026
+
+- **Indbakken** som i Gmail: lys flade, søgefelt øverst, filtre som chips (Alle, Ulæste, konti, Jarvis svarer), runde farvede bogstav-avatarer, fed skrift for ulæste, afsender og tid på samme linje, emne og uddrag under.
+- **"Skriv"-knappen** nederst til højre på telefonen og øverst til højre på computeren.
+- **Læsevisningen** som i Gmail: emne med "Indbakke"-mærke, afsender med "til mig ▾" (tryk for Fra/Til/Cc/Dato), svar-pil ved den nyeste besked, og knapperne **Svar · Svar til alle · Videresend** under mailen. Mere (⋮): Svar til alle, Videresend, Opgaver, Åbn i Gmail, Kopiér.
+- **Skriveren** som Gmails: Fra, Til, Cc/Bcc og Emne som linjer, stor skriveflade og blå Send-knap. Jarvis-hjælpen ligger i en diskret boks.
+- **Billeder inde i mailen** (logoer og billeder sendt med mailen) vises nu.
+- Bilag vises som Gmails bilagskort med filtype.
 ## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v283)
 
 - **"Find alt" sker nu i chatten:** Bed Jarvis finde udgifter, lån eller husleje, så søger den selv i bank, mail og regninger og viser fundene som et kort i chatten. Før blev du sendt væk til en anden side. Tryk "Læg alle ind" eller "Vælg selv". Uden ejendomsnavn søger den i alle ejendomme.

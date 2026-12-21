@@ -127,8 +127,11 @@ async def run(p, name, viewport, launch):
     # 1) Mail-siden med kun Google forbundet
     await go("mail")
     await page.wait_for_selector("#mxNew", timeout=60000)
-    await page.wait_for_selector(".mx-row")
-    assert await page.locator(".mx-row").count() == 3
+    await page.wait_for_function("document.querySelectorAll('.mx-row').length >= 3", timeout=20000)
+    n_rows = await page.locator(".mx-row").count()
+    assert n_rows == 3, n_rows
+    if SHOTS:
+        await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"email-{name}-list.png"))
     # 2) Ny mail
     await page.click("#mxNew")
     await page.wait_for_selector(".ek-sheet")
@@ -211,7 +214,7 @@ async def run(p, name, viewport, launch):
     assert "torsdag" in await page.inner_text("#mxAssist")
     assert await page.eval_on_selector_all(".mx-sum dt", "els => els.map(e => e.textContent)") == ["Kort", "Du skal", "Vigtigt"]
     assert await page.get_attribute(".mx-sum a", "href") == "https://byg.dk/tilbud?id=1&x=2"
-    await page.click("[data-act=replyAll]")
+    await page.click(".gm-replies [data-act=replyAll]")
     await page.wait_for_selector(".ek-sheet")
     assert await page.eval_on_selector_all(".ek-field[data-name=to] .ek-chip span", "els => els.map(e => e.textContent)") == ["Lone Jensen"]
     assert await page.eval_on_selector_all(".ek-field[data-name=cc] .ek-chip span", "els => els.map(e => e.textContent)") == ["Ole Hansen", "Kim"]
@@ -242,7 +245,7 @@ async def run(p, name, viewport, launch):
     assert "fredag" in await page.input_value("#ekText")
     await page.click(".ek-close"); await page.wait_for_selector(".ek-sheet", state="detached")
     # videresend
-    await page.click("[data-act=forward]"); await page.wait_for_selector(".ek-sheet")
+    await page.click(".gm-replies [data-act=forward]"); await page.wait_for_selector(".ek-sheet")
     assert await page.input_value("#ekSubj") == "Vs: Tilbud" and "Videresendt" in await page.text_content(".ek-quote")
     await page.click(".ek-close"); await page.wait_for_selector(".ek-sheet", state="detached")
     # Jarvis svarer: tilladelse gemmes på serveren, svaret sendes med den stående tilladelse
