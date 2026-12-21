@@ -44,19 +44,55 @@ export function groqPayload(model, { messages, temperature, max_tokens, json, ef
   return p;
 }
 
+// ---------------- Slankning: samtalen skal kunne være i gratis-kvoten ----------------
+// Groqs gratisniveau afviser hele forespørgslen (413), når den er større end modellens minutkvote (7.000–8.000 tokens).
+// Systemprompt + historik + boligkort o.l. kan let blive 9.000 tokens. Så forkorter vi samtalen og prøver igen.
+// ~3 tegn pr. token på dansk (forsigtigt skøn) → 15.000 tegn ≈ 5.000 tokens + plads til svaret.
+export const COMPACT_BUDGET_CHARS = 15_000;
+const textOf = (m) => (typeof m.content === "string" ? m.content
+  : Array.isArray(m.content) ? m.content.map((p) => (p && p.type === "text" ? String(p.text || "") : "")).join("") : "");
+const sizeOf = (list) => list.reduce((n, m) => n + textOf(m).length, 0);
+const cut = (s, max) => {
+  if (s.length <= max) return s;
+  const head = Math.max(0, Math.floor(max * 0.7)), tail = Math.max(0, max - head - 20);
+  return s.slice(0, head) + "\n…(forkortet)…\n" + (tail ? s.slice(-tail) : "");
+};
+const withText = (m, max) => {
+  if (typeof m.content === "string") return { ...m, content: cut(m.content, max) };
+  if (!Array.isArray(m.content)) return m;
+  return { ...m, content: m.content.map((p) => (p && p.type === "text" ? { ...p, text: cut(String(p.text || ""), max) } : p)) };
+};
+
+/** Forkorter en samtale til højst `budget` tegn. Beholder systemprompten (evt. forkortet) og den sidste besked;
+ *  lange ældre beskeder afkortes, de ældste droppes først. Billeder bevares. Ren funktion. */
+export function compactMessages(messages, budget = COMPACT_BUDGET_CHARS) {
+  if (!Array.isArray(messages) || sizeOf(messages) <= budget) return messages;
+  const sys = messages[0]?.role === "system" ? messages[0] : null;
+  const last = messages[messages.length - 1];
+  let mid = messages.slice(sys ? 1 : 0, -1).map((m) => withText(m, 1200));
+  let sysM = sys, lastM = last;
+  const total = () => sizeOf([...(sysM ? [sysM] : []), ...mid, lastM]);
+  while (mid.length && total() > budget) mid.shift();                       // ældste først
+  if (total() > budget) lastM = withText(lastM, Math.max(3000, Math.floor(budget * 0.4)));
+  if (sysM && total() > budget) sysM = withText(sysM, Math.max(2000, budget - sizeOf([...mid, lastM])));
+  if (total() > budget) lastM = withText(lastM, Math.max(1500, budget - sizeOf(sysM ? [sysM] : [])));
+  return [...(sysM ? [sysM] : []), ...mid, lastM];
+}
+
 /**
  * Åbner et svar hos den første kandidat, der kan. Husker lofter (cooldown) og fejl (afbryder) undervejs.
  * Returnerer et objekt med next(): Promise<{res, cand} | null> – kaldes igen, hvis et svar dør, før der er kommet tekst.
  */
 export function opener(list, payload, env = process.env, fetchFn = (...a) => fetch(...a)) {
-  const st = { lastErr: "", lastStatus: 502, minWait: Infinity, allLimited: true, tried: 0, i: 0, dead: new Set() };
+  const st = { lastErr: "", lastStatus: 502, minWait: Infinity, allLimited: true, tried: 0, i: 0, dead: new Set(), compacted: false };
+  let pl = payload;
   const order = orderByHealth(list);
   const call = async (c) => {
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), CONNECT_TIMEOUT_MS);
     try {
       return await fetchFn(providerUrl(c.provider, env), { method: "POST", signal: ctrl.signal,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${env[PROVIDERS[c.provider].keyEnv]}` },
-        body: JSON.stringify(groqPayload(c.model, payload)) });
+        body: JSON.stringify(groqPayload(c.model, pl)) });
     } finally { clearTimeout(t); }
   };
   /** true = svar åbnet · null = prøv næste model · "skip" = prøv næste udbyder */
@@ -71,7 +107,19 @@ export function opener(list, payload, env = process.env, fetchFn = (...a) => fet
     if (res.ok && res.body) { noteQuota(c.provider, c.model, res.headers); return res; }
     st.lastErr = await res.text().catch(() => ""); st.lastStatus = res.status;
     console.warn(`[gateway] ${c.provider}:${c.model} ${res.status}: ${st.lastErr.replace(/\s+/g, " ").slice(0, 240)}`);
-    if (res.status === 413) { st.allLimited = false; return null; }   // for stor til modellens minutkvote → prøv en anden model
+    if (res.status === 413) {                        // for stor til modellens minutkvote
+      st.allLimited = false;
+      if (!st.compacted) {                           // første gang: forkort samtalen og prøv SAMME model igen
+        st.compacted = true;
+        const before = sizeOf(pl.messages), small = compactMessages(pl.messages);
+        if (sizeOf(small) < before) {
+          pl = { ...pl, messages: small };
+          console.warn(`[gateway] samtalen forkortet ${before} → ${sizeOf(small)} tegn (gratis-kvote)`);
+          return "again";
+        }
+      }
+      return null;                                   // ellers → prøv en anden model
+    }
     if (res.status === 429 || /rate_limit|tokens per minute/i.test(st.lastErr)) {
       const w = retryAfterSeconds(st.lastErr, res.headers.get("retry-after"));
       coolDown(c, w); st.minWait = Math.min(st.minWait, w);
@@ -90,6 +138,7 @@ export function opener(list, payload, env = process.env, fetchFn = (...a) => fet
         const c = order[st.i++];
         if (st.dead.has(c.provider)) continue;
         const r = await attempt(c);
+        if (r === "again") { st.i--; continue; }
         if (r === "skip") { st.dead.add(c.provider); continue; }
         if (r) return { res: r, cand: c };
       }
@@ -101,8 +150,9 @@ export function opener(list, payload, env = process.env, fetchFn = (...a) => fet
       await sleep(Math.ceil(st.minWait * 1000) + 250);
       const c = orderByHealth(list.filter((x) => !st.dead.has(x.provider)))[0];
       if (!c) return null;
-      const r = await attempt(c);
-      return r && r !== "skip" ? { res: r, cand: c } : null;
+      let r = await attempt(c);
+      if (r === "again") r = await attempt(c);
+      return r && r !== "skip" && r !== "again" ? { res: r, cand: c } : null;
     },
   };
 }
