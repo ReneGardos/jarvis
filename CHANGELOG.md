@@ -1,5 +1,12 @@
 # Changelog
 
+## Bolig: Jarvis søger selv på DBA (app v282)
+
+- Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
+- Samme søgeord slås højst op hver 6. time, og serveren gemmer hvert svar i en time, så DBA ikke belastes.
+- "Gives væk" læses som gratis.
+- **Ikke automatisk:** Facebook Marketplace (kræver dit login) og Boliga (deres robots.txt forbyder automatiske postnummer-søgninger og AI-robotter). De virker fortsat med "Send til Jarvis"-bogmærket fra din egen browser.
+
 ## Planforslag: flere måder at lægge rummene på (app v281)
 
 - **🧩 Planforslag på sagskortet:** Jarvis lægger de samme rum ud på op til fire måder i husets omrids, giver hvert forslag point og en kort begrundelse, og viser dem som små plantegninger. Tryk for at vælge et andet.
