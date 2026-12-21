@@ -9,6 +9,27 @@
 - **Kladder bliver liggende:** Det, du har skrevet, står der stadig, når du kommer tilbage til mailen. Har "Jarvis svarer" allerede lavet et udkast, ligger det klar i svarfeltet.
 - Hurtigsvar lægges i svarfeltet, så du kan rette før du sender.
 
+## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v283)
+
+- **"Find alt" sker nu i chatten:** Bed Jarvis finde udgifter, lån eller husleje, så søger den selv i bank, mail og regninger og viser fundene som et kort i chatten. Før blev du sendt væk til en anden side. Tryk "Læg alle ind" eller "Vælg selv". Uden ejendomsnavn søger den i alle ejendomme.
+- **Ærlig besked, når noget mangler:** Kortet viser, hvad banken og mailen gav, og tilbyder at forbinde dem, hvis de ikke kunne læses.
+- **Pæne kort i stedet for tekstvægge:** Overblik, regnskab, udgiftstjek og salgsberegning vises som kort med store tal og knapper – ikke som en lang tekst efterfulgt af de samme tal igen.
+- **Jarvis forstår flere måder at spørge på:** "Har lejeren betalt?", "Hvad er min friværdi?", "Hvad koster huset om måneden?" og lignende gav før chatten ingen adgang til ejendommene.
+- Skrivefeltet har ikke længere dobbelt ramme, når du skriver.
+
+
+## Ny plantype, tegningstjek og versioner (app v282)
+
+- **Ny plantype – indgang midt på langsiden:** entréen ligger i soverumssiden med hoveddør mod vejen, mens stue og terrasse vender mod haven. Planforslagene viser nu op til seks forslag fordelt på to plantyper.
+- **🩺 Tjek tegningen for fejl** (menuen ••• under Tegning): finder vægge uden længde, dobbelte vægge, hjørner der ikke mødes, skæve vægge og åbninger uden for væggen eller oven i hinanden – og retter dem med ét tryk. Løse ender i ydervæggen, manglende yderdør og skrå vægge meldes.
+- **🕘 Versioner:** de seneste 8 versioner af tegningen gemmes automatisk med en log over, hvad der er ændret (fx "+1 vindue · tag 30° → 40°"). Gendan en tidligere version med ét tryk.
+
+## Planforslag: flere måder at lægge rummene på (app v281)
+
+- **🧩 Planforslag på sagskortet:** Jarvis lægger de samme rum ud på op til fire måder i husets omrids, giver hvert forslag point og en kort begrundelse, og viser dem som små plantegninger. Tryk for at vælge et andet.
+- **Point gives for** stue og terrassedør mod sol (syd/vest ud fra husets rigtige nordretning), indgang mod vejen, terrasse mod haven, soverum mod den kølige side og et rent rumtjek.
+- **Det bedste forslag vælges automatisk**, når en adresse tegnes – så stuen ikke længere tilfældigt havner mod nord. Dit eget valg huskes.
+
 ## Bolig: ret handlingsplanen, samme tal i score og plan, rigtige søgesider (app v280)
 
 - **Ret planen selv:** sæt flueben ved de arbejder, der skal med, ret mængderne, og skift mellem "Jeg laver selv arbejdet" og "Håndværkere". Planen gemmes på boligen og opdaterer købscasen med det samme. Ny knap **Hent indkøbsliste (regneark)**.

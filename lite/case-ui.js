@@ -3,6 +3,7 @@
 import { esc, generate, aiReady, save, state, toast } from "./core.js";
 import { api } from "./account.js";
 import { traceFromAerial } from "./aerial.js";
+import { planVariants, pickBestPlan } from "./plan-variants.js";
 import { measureAll, autoHouseSmart, checkOf } from "./house-auto.js";
 import { measureDossier } from "./aerial-measure.js";
 import { houseFromDossier, addExtension, roomChoice } from "./ejendom.js";
@@ -356,6 +357,9 @@ export function caseCardHTML(card) {
     ${card.kilder ? `<div class="cc-kilder"><b>Datakilder for adressen</b>${card.kilder.fejl ? `<p class="cc-err">${esc(card.kilder.fejl)}</p>` : `${card.kilder.noegle ? "" : `<p class="cc-err">Datafordeler API-nøglen mangler. Den er gratis og giver de officielle bygningsomrids, højdemodellen (tagform og hældning), skarpt ortofoto og BBR. Opret den på datafordeler.dk → Administration → IT-system → API-nøgle, og indsæt den under Konto → Nøgler → "Datafordeler API-nøgle".</p>`}<ul>${Object.entries(card.kilder.kilder || {}).map(([k, v]) => `<li class="${v.ok ? "ok" : "bad"}">${v.ok ? "✅" : "❌"} <b>${esc(k)}</b> – ${esc(v.ok ? String(v.svar) : v.fejl)} <small>(${v.ms} ms)</small></li>`).join("")}</ul>`}</div>` : ""}
     ${d ? (() => { const c = roomChoice(d), st = (k, navn, min, max) => `<span class="cc-step"><span>${navn}</span><button type="button" data-rum="${k}:-1" ${c[k] <= min ? "disabled" : ""} aria-label="Færre ${navn}">−</button><b>${c[k]}</b><button type="button" data-rum="${k}:1" ${c[k] >= max ? "disabled" : ""} aria-label="Flere ${navn}">+</button></span>`, tg = (k, navn) => `<button type="button" class="cc-chip${c[k] ? " on" : ""}" data-rum="${k}:t" aria-pressed="${!!c[k]}">${navn}</button>`;
       return `<details class="cc-rum"${card.rumOpen ? " open" : ""}><summary>🛏 Ret rummene${c.gaet ? " <small>(gættet ud fra BBR)</small>" : ""}</summary><div class="cc-rumrow">${st("sov", "Soveværelser", 1, 8)}${st("bad", "Badeværelser", 1, 4)}</div><div class="cc-rumrow">${tg("alrum", "Køkken-alrum")}${tg("bryggers", "Bryggers")}${tg("toilet", "Gæstetoilet")}${tg("kontor", "Kontor")}</div><small class="muted">Jarvis tegner planen om inde i husets omrids med det samme.</small></details>`; })() : ""}
+    ${d ? (() => { let vs = card._vs; if (!vs) { try { vs = planVariants(d); } catch { vs = []; } Object.defineProperty(card, "_vs", { value: vs, writable: true, enumerable: false, configurable: true }); }
+      if (vs.length < 2) return ""; const cur = d.planValg || {}, isCur = (v) => !!v.valg.flipX === !!cur.flipX && !!v.valg.flipY === !!cur.flipY && (v.valg.indgang || "") === (cur.indgang || "");
+      return `<details class="cc-plan"${card.planOpen ? " open" : ""}><summary>🧩 Planforslag <small>(${vs.length} måder at lægge rummene på – ${cur.bruger ? "dit valg" : "Jarvis har valgt det bedste"})</small></summary><div class="cc-planrow">${vs.map((v, i) => `<button type="button" class="cc-planopt${isCur(v) ? " on" : ""}" data-plan="${v.id}" aria-pressed="${isCur(v)}"><span class="cc-planth">${thumbSVG(v.model, 110)}</span><b>${i === 0 ? "★ " : ""}${v.score} point</b><small class="cc-plantype">${esc(v.type || "")}</small><small>${esc(v.grunde.slice(0, 3).join(" · "))}</small></button>`).join("")}</div><small class="muted">Point gives for stue og terrasse mod sol, indgang mod vejen, terrasse mod haven og soverum mod den kølige side.</small></details>`; })() : ""}
     <div class="cc-src">${(() => { const om = { kort: ["ok", "Husets form fra kortets bygningsomrids"], "AI-luftfoto": ["ai", "Husets form tegnet af AI ud fra luftfotoet – tjek den"], luftfoto: ["ok", "Husets form målt på luftfotoet"], "højdemodel": ["ok", "Husets form fundet i Danmarks Højdemodel"], kort_: null, manuelt: ["ok", "Husets form fra dit omrids"], gæt: ["warn", `Husets form er et gæt ud fra BBR${card.omridsErr ? " (" + card.omridsErr.split(" – ")[0] + ")" : ""} – tegn omridset i Ejendomsmappen`] }[card.omrids || (m?.site?.frame ? "kort" : "gæt")] || ["ok", ""];
       if (card.omridsGrund && om[0] !== "warn") om[1] = card.omridsGrund;
       const kl = m?.site?.kloak, tm = state.settings.ejendom?.last?.tagMaal?.tag?.[0], TY = { gable: "saddeltag", hip: "valmtag", flat: "fladt tag", mono: "ensidigt tag" };
@@ -395,7 +399,7 @@ export function diagnose(card, d, m) {
     udhuse: (d?.fodaftryk?.udhuse || []).slice(0, 8).map((u) => [u.type, u.areal, rel(u.ring)?.[0]]),
     maalt: d?.omrids_maalt, valg: d?.omrids_valg, kilde: d?.omrids_kilde, brugt: rel(d?.omrids_manuelt), brugtAreal: ar(d?.omrids_manuelt),
     luft: d?._air ? { bbox: d._air.bbox?.map(Math.round), mpp: d._air.m_pr_px, kilde: d._air.kilde, kb: Math.round((d._air.data?.length || 0) / 1365) } : null,
-    tag: d?.tagMaal?.tag, tagKilde: d?.tagMaal?.kilde, eave: d?.tagMaal?.eave, fpKilde: d?.fodaftryk_kilde, dhm: d?._dhm ? "ok" : d?.dhmFejl || null, fejl: d?.fejl, tagValg: d?.tagValg, dele: d?.deleTyper, rum: d?.rumValg, grund: d?.matrikel?.grundareal, kilder: card?.kilder, salg: d?.salgFakta, planFakta: d?.planFakta, ai: aiReady(),
+    tag: d?.tagMaal?.tag, tagKilde: d?.tagMaal?.kilde, eave: d?.tagMaal?.eave, fpKilde: d?.fodaftryk_kilde, dhm: d?._dhm ? "ok" : d?.dhmFejl || null, fejl: d?.fejl, tagValg: d?.tagValg, dele: d?.deleTyper, rum: d?.rumValg, plan: d?.planValg, grund: d?.matrikel?.grundareal, kilder: card?.kilder, salg: d?.salgFakta, planFakta: d?.planFakta, ai: aiReady(),
     model: m && { ydre: ext.length, indre: (m.walls || []).length - ext.length, hjoerner: ext.map((w) => [Math.round(w.x1 / 100) / 10, Math.round(w.y1 / 100) / 10]), tag: m.roof, tagdele: m.roofParts?.map((r) => [r.x0, r.y0, r.x1, r.y1, r.ridgeAxis]), rum: (m.labels || []).map((l) => l.text || l.navn).slice(0, 20), noter: (m.meta?.noter || m.notes || []).slice(0, 5), theta: m.site?.frame?.theta },
   };
 }
@@ -426,10 +430,18 @@ export function mountCaseCard(slot, msg, { onChange, rerun } = {}) {
   const paint = () => { slot.innerHTML = caseCardHTML(msg.card); try { paintProof(slot.querySelector("[data-proof]"), state.settings.ejendom?.last); } catch (e) { console.warn("bevis:", e); } };
   paint();
   slot.onclick = async (e) => {
+    const pv = e.target.closest("[data-plan]");
+    if (pv) {
+      const d0 = state.settings.ejendom?.last; if (!d0) return; const v = (msg.card._vs || []).find((x) => x.id === pv.dataset.plan); if (!v) return;
+      d0.planValg = { ...v.valg, bruger: true, score: v.score }; msg.card.planKilde = null; msg.card.planOpen = true;
+      let m2 = v.model; try { if (msg.card.annex) m2 = annexFromIntent(m2, msg.card.annex).model; } catch {}
+      state.settings.cadModel = m2; state.settings.cadProjectId = null; save("settings"); toast("Planforslaget er valgt"); onChange?.(); paint(); return;
+    }
     const rb = e.target.closest("[data-rum]");
     if (rb) {
       const d0 = state.settings.ejendom?.last; if (!d0) return; const [k, op] = rb.dataset.rum.split(":"), c = roomChoice(d0); delete c.gaet;
-      c[k] = op === "t" ? !c[k] : Math.max(1, c[k] + +op); d0.rumValg = c; msg.card.rumOpen = true; msg.card.planKilde = null;
+      c[k] = op === "t" ? !c[k] : Math.max(1, c[k] + +op); d0.rumValg = c; msg.card.rumOpen = true; msg.card.planKilde = null; msg.card._vs = null;
+      try { pickBestPlan(d0); } catch {}
       try { let m2 = houseFromDossier(d0).model; if (msg.card.annex) m2 = annexFromIntent(m2, msg.card.annex).model; state.settings.cadModel = m2; state.settings.cadProjectId = null; save("settings"); } catch (err) { toast("⚠️ " + err.message); }
       onChange?.(); paint(); return;
     }
@@ -487,6 +499,7 @@ export async function runCase(card, api, { onStep } = {}) {
       try { if (!d._air?.bbox) d._air = await api(`/api/property/luftfoto?x=${d.adresse.x}&y=${d.adresse.y}&r=40`, { timeoutMs: 30000 }); await within(measureAll(d, houseFromDossier), 20000, "Tagmålingen"); } catch {}
       card.stepText = null;
     }
+    try { const bp = pickBestPlan(d); if (bp) card.planScore = bp.score; } catch (e) { console.warn("planforslag:", e); }
     let { model } = houseFromDossier(d);
     if (card.annex) model = annexFromIntent(model, card.annex).model;
     try { const cc = checkOf(d); card.tjek = { tekst: cc.tekst, tillid: cc.tillid, noter: cc.noter.slice(0, 3) }; st.last = d; } catch {}
