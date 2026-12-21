@@ -33,7 +33,7 @@ export function roomChecks(m) {
     const ophold = OPHOLD.test(r.name), pct = areal ? (glas / areal) * 100 : 0;
     // redningsåbning (vejl.): fri åbning med højde + bredde ≥ 1,5 m, mindst 0,5 m på hver led, og højst 1,2 m over gulv – eller en dør til det fri
     const redning = ops.some((o) => o.type === "door" || (o.width >= 600 && o.height >= 600 && o.width + o.height >= 1500 + 300 && (o.sill || 0) <= 1200));
-    const note = !ophold ? "" : !runs.length ? "ligger inde i huset uden ydervæg – intet dagslys" : !wins.length ? "mangler vindue" : pct < 10 ? `lidt dagslys (${Math.round(pct)} % af gulvarealet – sigt efter 10-15 %)` : !redning ? "mangler redningsåbning" : "";
+    const note = !ophold ? "" : !runs.length ? "ligger inde i huset uden ydervæg – intet dagslys" : !wins.length ? "mangler vindue" : pct < 9.5 ? `lidt dagslys (${Math.round(pct)} % af gulvarealet – sigt efter 10-15 %)` : !redning ? "mangler redningsåbning" : "";
     return { navn: r.name, areal: Math.round(areal * 10) / 10, glas: Math.round(glas * 10) / 10, pct: Math.round(pct), vinduer: wins.length, redning, ydervaeg: runs.length > 0, ophold, ok: !note, note };
   });
 }
@@ -132,4 +132,15 @@ export function houseChecks(m) {
   const sov = rooms.filter((r) => /værelse|vaerelse|sove/i.test(r.name)), bad = rooms.filter((r) => /bad|toilet/i.test(r.name));
   if (sov.length && !bad.length) out.push({ navn: "Huset", ophold: true, ok: false, note: "mangler bad/toilet" });
   return out;
+}
+
+/** Rummenes facader: [{ navn, facader:[{ nx, ny (udad), len, doer, bredDoer, vindue, x, y }] }] – til vurdering af planforslag. */
+export function roomFacades(m) {
+  return detectRooms(m).map((r) => {
+    const rc = [(r.bbox.x0 + r.bbox.x1) / 2, (r.bbox.y0 + r.bbox.y1) / 2];
+    return { navn: r.name, areal: r.area > 500 ? r.area / 1e6 : r.area, facader: extRuns(m, r).map((run) => {
+      const { w, g } = run, mid = (run.d0 + run.d1) / 2, x = w.x1 + g.ux * mid, y = w.y1 + g.uy * mid, sg = Math.sign((x - rc[0]) * g.nx + (y - rc[1]) * g.ny) || 1, ops = (w.openings || []).filter((o) => inRun(o, run));
+      return { nx: g.nx * sg, ny: g.ny * sg, len: run.d1 - run.d0, x, y, doer: ops.some((o) => o.type === "door" && o.width < 1400), bredDoer: ops.some((o) => o.type === "door" && o.width >= 1400), vindue: ops.some(isWin) };
+    }) };
+  });
 }

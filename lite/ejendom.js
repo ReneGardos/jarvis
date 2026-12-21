@@ -37,6 +37,15 @@ const WALL = (v = "") => (/træ|bindingsværk/i.test(v) ? "traeskelet" : /letbet
  * Det eksisterende hus som CAD-model ud fra ejendomsmappen. Grundplanen er et kvalificeret gæt (BBR har areal, ikke
  * omrids): et rektangel i forholdet ca. 1,7:1 og et rumprogram ud fra boligareal og antal værelser.
  */
+/** Spejl en (rektangulær) planmodel på langs (flipX) og/eller på tværs (flipY). Åbningernes placering langs væggen følger med. Ren funktion. */
+export function flipModel(m0, { flipX = false, flipY = false } = {}) {
+  const b = bounds(m0), X = (x) => (flipX ? b.minX + b.maxX - x : x), Y = (y) => (flipY ? b.minY + b.maxY - y : y);
+  return { ...m0,
+    walls: m0.walls.map((w) => ({ ...w, x1: X(w.x1), y1: Y(w.y1), x2: X(w.x2), y2: Y(w.y2), openings: (w.openings || []).map((o) => ({ ...o })) })),
+    labels: (m0.labels || []).map((l) => ({ ...l, x: X(l.x), y: Y(l.y) })), items: (m0.items || []).map((t) => ({ ...t, x: X(t.x), y: Y(t.y) })),
+    rooms: (m0.rooms || []).map((r) => (r.w != null ? { ...r, x: flipX ? b.minX + b.maxX - r.x - r.w : r.x, y: flipY ? b.minY + b.maxY - r.y - r.d : r.y } : r)) };
+}
+
 /** Rumvalget for huset: dit eget valg (d.rumValg) oven på et gæt ud fra BBR/salgsannonce. Ren funktion. */
 export function roomChoice(d) {
   const b = (d.bygninger || []).find((x) => (x.bolig_m2 || 0) > 0) || d.bygninger?.[0] || {}, bs = { ...(d.salg?.adresse || {}), ...(d.salgFakta || {}) };
@@ -80,6 +89,7 @@ export function houseFromDossier(d) {
   const def = rum.map((r) => ROOM_TYPES[roomType(r.navn)]?.m2 || 12), k = (bolig / etager) * 0.88 * share / def.reduce((a, z) => a + z, 0);
   rum.forEach((r, i) => { r.m2 = Math.max(3, Math.round(def[i] * k * 10) / 10); });
   let m = programToModel(normalizeProgram({ navn: d.adresse?.adresse || "Eksisterende hus", rum, bredde: W, dybde: D, tag: roof.type, haeldning: roof.pitch || 25 }));
+  if (d.planValg && (d.planValg.flipX || d.planValg.flipY)) m = flipModel(m, d.planValg);   // valgt planforslag: spejlet på langs og/eller på tværs
   m = applyBuild(m, build);
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
   if (fp) m = applyFootprint(m, fp);
