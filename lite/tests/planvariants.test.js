@@ -23,3 +23,13 @@ test("planforslag: flere forslag, bedste først – stuen mod syd/haven og indga
   assert.equal(scorePlan(houseFromDossier(dd).model).score, vs[0].score);
   dd.planValg = { flipX: false, flipY: false, bruger: true }; assert.equal(pickBestPlan(dd), null);
 });
+
+test("plantype med indgang midt på langsiden: entré i soverumsbåndet med dør til gang og hoveddør mod vejen", async () => {
+  const { programToModel } = await import("../plan.js");
+  const m = programToModel({ rum: [{ navn: "Entré" }, { navn: "Køkken" }, { navn: "Stue" }, { navn: "Bad" }, { navn: "Soveværelse" }, { navn: "Værelse" }, { navn: "Værelse" }, { navn: "Bryggers" }, { navn: "Toilet" }], indgang: "midt" });
+  const e = m.rooms.find((r) => r.type === "entre"); assert.equal(e.y, 0, "entréen ligger i nordbåndet");
+  const front = m.walls[0].openings.find((o) => o.front); assert.ok(front && Math.abs(front.pos - (e.x + e.w / 2)) < 5, "hoveddør i entréens ydervæg");
+  assert.ok(m.walls.some((w) => w.type === "int" && w.openings.some((o) => o.room === e.navn)), "dør fra entré til gang");
+  const vs = planVariants(d()); assert.equal(vs[0].type, "Indgang midt på langsiden"); assert.ok(vs[0].score >= 90, String(vs[0].score));
+  assert.match(vs[0].grunde.join(" "), /Indgangen vender mod vejen/);
+});
