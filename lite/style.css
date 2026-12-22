@@ -910,7 +910,7 @@ a.src:hover { border-color: var(--accent-line); color: var(--text); }
 .hero-card:hover, .hero-card:focus-visible { border-color: var(--accent-line); background: var(--panel2); color: var(--text); transform: translateY(-1px); }
 
 /* Skrivefelt */
-.composer { padding: 14px 14px calc(86px + var(--safe-b)); background: linear-gradient(to top, var(--bg) 70%, rgba(11, 13, 18, 0)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.composer { padding: 14px 14px calc(100px + var(--safe-b)); background: linear-gradient(to top, var(--bg) 70%, rgba(11, 13, 18, 0)); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .composer-box { max-width: 820px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 22px; padding: 6px 8px 8px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .45); transition: border-color .2s, box-shadow .2s; }
 .composer-box:focus-within { border-color: var(--accent-line); box-shadow: 0 12px 40px rgba(0, 0, 0, .45), 0 0 0 3px rgba(82, 194, 232, .1); }
@@ -2256,7 +2256,7 @@ main:has(.dev) { max-width: 1500px; padding-bottom: calc(110px + var(--safe-b));
   .talk-fab:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(0, 0, 0, .5), 0 0 34px var(--accent-soft); }
   .talk-core { width: 46px; height: 46px; display: grid; place-items: center; }
   body[data-tab="voice"] .talk-fab, body.studio-open .talk-fab { display: none; }
-  body[data-tab="chat"] .talk-fab { bottom: calc(110px + var(--safe-b)); }
+  body[data-tab="chat"] .talk-fab { display: none; }   /* skrivefeltet har sin egen mikrofon – knappen dækkede svarene */
 }
 
 /* 4.15 Agenter: Virksomhed | Assistent – vælg firma/idé, én samtale med firmaets agenter */
@@ -6679,3 +6679,16 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
   .v3d-canvas { height: clamp(300px, calc(100dvh - 462px), 620px); }
   .cad-note-3d { display: none; }
 }
+
+/* ── Tegning: roligere faner (handlingsbjælke, nøgletal, noter og ark) ── */
+.cad-pane .kl-bar { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; margin-bottom: 4px; }
+.cad-pane .kl-bar::-webkit-scrollbar { display: none; }
+.cad-pane .kl-bar .btn, .cad-pane .kl-bar .seg { flex: 0 0 auto; }
+.cad-pane .kl-bar .btn { min-height: 38px; padding: 8px 13px; font-size: 13px; border-radius: 999px; white-space: nowrap; }
+.cad-pane .kl-note { border: 0; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: rgba(64, 224, 255, .06); color: var(--muted); font-size: 12.5px; line-height: 1.45; padding: 8px 12px; margin: 6px 0; }
+.cad-pane .cad-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel2); margin: 6px 0; }
+.cad-pane .cad-kpi > div { flex: none; border: 0; border-radius: 0; background: none; padding: 10px 10px 11px; text-align: center; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); min-width: 0; }
+.cad-pane .cad-kpi span { font-size: 9.5px; letter-spacing: .07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cad-pane .cad-kpi b { font-size: 15.5px; white-space: nowrap; }
+.cad-pane .kl-sheet { border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .08); margin: 8px 0; }
+@media (max-width: 460px) { .cad-pane .cad-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cad-pane .cad-kpi > div { padding: 8px 10px 9px; } }
