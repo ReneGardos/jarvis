@@ -181,13 +181,13 @@ export function renderDrawing(host) {
         <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button><button type="button" data-secv="2" aria-selected="false" hidden>Snit C-C · tilbygning</button><button type="button" data-secv="3" aria-selected="false">① Fundament 1:20</button><button type="button" data-secv="4" aria-selected="false">② Tagfod 1:20</button></div>
         <label class="cad-secpos">Placering <input id="secPos" type="range" min="5" max="95" value="50" aria-label="Snittets placering"></label>
         ${dl([["secSvg", "SVG (tegning)"], ["secDxf", "DXF (AutoCAD)"], ["secPrint", "Print / PDF"]])}</div>
-      <div id="cadSection" class="cad-sheet"></div>
+      <div class="cad-kpi" id="cadSecKpi"></div><div id="cadSection" class="cad-sheet"></div>
       <p class="muted cad-note">Snitlinjerne A og B vises i planen. Træk i "Placering" for at flytte snittet – tryk på tegningen for fuld skærm.</p></section>
     <section class="cad-pane" data-p="build"><div id="cadBuild"></div></section>
     <section class="cad-pane" data-p="facader"><div class="cad-bar">
         <div class="seg cad-seg" role="tablist">${[["all", "Alle"], ["south", "Syd"], ["east", "Øst"], ["north", "Nord"], ["west", "Vest"]].map(([k, l]) => `<button type="button" data-facv="${k}" aria-selected="${k === facView}">${l}</button>`).join("")}</div>
         ${dl([["facSvg", "SVG (tegning)"], ["facDxf", "DXF (AutoCAD)"], ["facPrint", "Print / PDF"]])}</div>
-      <div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
+      <div class="cad-kpi" id="cadFacKpi"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
     <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
     <section class="cad-pane" data-p="tag"><div id="cadTag"></div></section>
@@ -297,6 +297,7 @@ const closeMenu = () => { const d = document.querySelector(".cad-more"); if (d) 
 const closeDl = () => { document.querySelectorAll(".cad-dl[open]").forEach((d) => (d.open = false)); };
 
 // På brede skærme (iPad på langs, computer) står plan og 3D side om side og følger hinanden
+let camKeep = null;
 const splitOn = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches && (pane === "plan" || pane === "3d");
 function setPane(p, silent = false) {
   pane = p;
@@ -537,6 +538,7 @@ function facadeSVG(f) {
     <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${ops}${ground}${dimSVG(X, Y, f.width, f.top)}</svg></div>`;
 }
 function renderFacades(m) {
+  heightKpi("cadFacKpi", m, "fac");
   const host = $("#cadFacades"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="muted">Ingen vægge endnu.</div>`; return; }
   const NAME = { south: "Facade mod syd", east: "Facade mod øst", north: "Facade mod nord", west: "Facade mod vest" };
@@ -586,7 +588,23 @@ function printSheet(svg, title) {
   w.document.write(`<!doctype html><title>${esc(title)}</title><style>@page{size:A3 landscape;margin:8mm}body{margin:0}svg{max-width:100%;max-height:270mm;height:auto;display:block;margin:auto}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto}</style>${svg}`);
   w.document.close(); setTimeout(() => w.print(), 300);
 }
+// Nøgletal over snit og facader, så de vigtigste mål kan læses på en telefon uden at zoome ind på arket
+export function heightFacts(m) {
+  const q = estimate(m), b = bounds(m); let top = 0;
+  try { for (const v of mesh3d(m).vertices) if (v[2] > top) top = v[2]; } catch {}
+  const flat = !m.roof || m.roof.type === "flat";
+  return { vaeg: m.wallHeight || q.wallHeight || 0, kip: Math.round(top), pitch: flat ? 0 : m.roof.pitch || 0, dybde: Math.round(Math.min(b.w, b.d)), laengde: Math.round(Math.max(b.w, b.d)),
+    vinduer: q.windows, glas: q.windowArea, glasPct: q.footprintArea ? Math.round((q.windowArea / q.footprintArea) * 1000) / 10 : 0 };
+}
+function heightKpi(id, m, which) {
+  const el = $("#" + id); if (!el) return; if (!m.walls?.length) { el.innerHTML = ""; return; }
+  const f = heightFacts(m), mm = (v) => (v / 1000).toFixed(2).replace(".", ",") + " m", dk = (v) => String(v).replace(".", ",");
+  el.innerHTML = which === "snit"
+    ? `<div><span>Væghøjde</span><b>${mm(f.vaeg)}</b></div><div><span>Kiphøjde</span><b>${mm(f.kip)}</b></div><div><span>Taghældning</span><b>${f.pitch ? f.pitch + "°" : "Fladt"}</b></div><div><span>Husdybde</span><b>${mm(f.dybde)}</b></div>`
+    : `<div><span>Vinduer</span><b>${f.vinduer} stk.</b></div><div><span>Glasareal</span><b>${dk(f.glas)} m²</b></div><div${f.glasPct < 10 ? ' class="warn"' : ""} title="Tommelfingerregel: glasareal på mindst 10 % af gulvarealet giver godt dagslys"><span>Glas ift. gulv</span><b>${dk(f.glasPct)} %</b></div><div><span>Kiphøjde</span><b>${mm(f.kip)}</b></div>`;
+}
 function renderSection(m) {
+  heightKpi("cadSecKpi", m, "snit");
   const host = $("#cadSection"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="muted">Tegn mindst fire ydervægge for at få et snit.</div>`; return; }
   const cb = document.querySelector('[data-secv="2"]'); if (cb) { cb.hidden = !m.annex; if (!m.annex && secView === 2) { secView = 0; document.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.secv === "0"))); } }
@@ -1395,7 +1413,9 @@ async function draw3d(m) {
   const rad = Math.hypot(b.w, b.d, (m.wallHeight || 2600) * 2) / 2, hv = (40 * Math.PI) / 360, hh = Math.atan(Math.tan(hv) * (W / H));
   const fitD = Math.max(R * 1.2, (rad / Math.sin(Math.min(hv, hh))) * 1.02);
   let az = -0.75, el = 0.55, dist = fitD, tx = cx, ty = (m.wallHeight || 2600) * 0.6, tz = cz;
-  const render = () => renderer.render(scene, cam);
+  // Side om side: behold synsvinklen, når planen rettes, så 3D ikke hopper tilbage til start for hver ændring
+  if (camKeep && splitOn() && Math.hypot(camKeep.cx - cx, camKeep.cz - cz) < R) ({ az, el, dist, tx, ty, tz } = camKeep);
+  const render = () => { camKeep = { az, el, dist, tx, ty, tz, cx, cz }; renderer.render(scene, cam); };
   // Solstudie og dag/nat: solen står rigtigt for husets placering og nordretning; om natten lyser vinduerne
   const fr = m.site?.frame, ll = fr?.cx ? latLonOfUtm(fr.cx, fr.cy) : { lat: 56.1, lon: 9.5 }, north = northOf(m);
   const MON = ["jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."];
