@@ -58,6 +58,9 @@
 - **iPad:** Tale-knappen i bundmenuen stak et par millimeter op over skrivefeltets kant. Skrivefeltet sidder nu lidt højere, så de ikke rører hinanden.
 - **Computer:** Den runde "Tal"-knap nederst til højre lå oven på svarene og forslagene i chatten. Den er skjult i chatten, fordi skrivefeltet har sin egen mikrofon. På de andre sider er den der stadig.
 - Browsertesten tjekker nu på mobil, iPad og computer, at intet ligger oven på skrivefeltet.
+## v297 – Tag med struktur og plan + 3D side om side
+- **3D:** tagsten i rækker (skygge under hver række, små farveforskelle) og stående false på metaltag.
+- **Brede skærme:** plan og 3D står side om side på iPad på langs og computer; 3D følger med, når du retter i planen.
 
 ## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
 
