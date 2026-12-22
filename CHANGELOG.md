@@ -1,5 +1,10 @@
 # Changelog
 
+## v312 – Egen plantegning for hver etage
+- **Etagevælger** oven på planen (Stue / 1. sal / 2. sal), når huset har flere etager.
+- **Øvre etager** har egne indervægge, rumnavne, inventar og vinduer. Ydervæggene følger stueplanet.
+- **3D, snit og mængder** bruger etagens egen plan; hver etage har sin egen fortryd-historik.
+
 ## Nyt udseende i hele appen: Studio (app v311) – 22. december 2026
 
 - **Studio** er det nye standardtema: rolig grafit, tydelig skrift og én farve til det vigtige – samme stil som den nye Tegning. Det gælder alle sider: forside, chat, Firma, Bolig, agenter, opgaver og indstillinger.
