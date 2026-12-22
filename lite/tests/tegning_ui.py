@@ -97,10 +97,16 @@ async def run(browser, name, w, h, touch):
     cv = await page.locator("#view3d").bounding_box(); assert cv["height"] > h * 0.28 and cv["width"] > w * 0.5, (name, "huset er for lille", cv)
     btn = page.locator("[data-facade]:visible:not(.on)").nth(3); await btn.evaluate("e => e.scrollIntoView({ block: 'center' })"); await page.wait_for_timeout(300); key = await btn.get_attribute("data-facade")
     y0, before = (await btn.bounding_box())["y"], await page.evaluate(look)
-    await (btn.tap() if touch else btn.click()); await page.wait_for_timeout(900)
+    await (btn.tap() if touch else btn.click())
+    # GitHubs maskiner tegner 3D i software – vent på resultatet i stedet for en fast tid
+    await page.wait_for_function("k => document.querySelector(`[data-facade='${k}']`)?.getAttribute('aria-pressed') === 'true'", arg=key, timeout=20000)
     on = page.locator(f"[data-facade='{key}']")
-    assert await on.get_attribute("aria-pressed") == "true" and abs((await on.bounding_box())["y"] - y0) < 3, (name, "valget flyttede sig")
-    assert await page.evaluate(look) != before, (name, "huset skiftede ikke")
+    y1 = (await on.bounding_box())["y"]; assert abs(y1 - y0) < 3, (name, "valget flyttede sig", y0, y1)
+    for _ in range(40):
+        if await page.evaluate(look) != before: break
+        await page.wait_for_timeout(500)
+    else: raise AssertionError((name, "huset skiftede ikke"))
+    assert abs((await on.bounding_box())["y"] - y0) < 3, (name, "valget flyttede sig, da 3D var tegnet")
     assert await page.evaluate("document.querySelector('#view3d canvas') === window.__cv"), (name, "WebGL-fladen blev ikke genbrugt")
     assert await page.get_attribute("[data-v=roof]", "aria-pressed") == "false", (name, "til/fra-valg blev glemt")
     await page.evaluate("document.querySelector('[data-v=roof]').click()")
@@ -108,7 +114,11 @@ async def run(browser, name, w, h, touch):
     await press("[data-jump=Tag]"); await page.wait_for_timeout(500); before = await page.evaluate(look)
     same = await page.evaluate("""async () => { const r = document.querySelector('[data-pitch]'), { state } = await import('./core.js'), m = state.settings.cadModel;
       r.value = +r.value + 14; r.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(f => setTimeout(f, 700)); return state.settings.cadModel === m; }""")
-    assert same and await page.evaluate(look) != before, (name, "skyderen vises ikke i 3D")
+    for _ in range(40):
+        if await page.evaluate(look) != before: break
+        await page.wait_for_timeout(500)
+    else: raise AssertionError((name, "skyderen vises ikke i 3D"))
+    assert same, (name, "gemt, før skyderen blev sluppet")
 
     # Alle tegninger og projektdele
     for md in ("docs", "proj"):
