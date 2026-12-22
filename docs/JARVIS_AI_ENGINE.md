@@ -24,10 +24,11 @@ kun i modelcentret og i beskedens detaljer.
 
 | Udbyder | Miljøvariabel | Klasse | Bemærkning |
 |---|---|---|---|
-| Groq | `GROQ_KEY` | gratis | Første valg. Fem modeller i kæden, hver med egen kvote |
+| Mistral | `MISTRAL_KEY` | gratis | **Første valg, når nøglen er sat.** Kun open source-modeller (Apache 2.0): Mistral Large 3 og Small 3.2, også billeder. Gratisplanen: ca. 500.000 tokens/min. Indhold må bruges til træning |
+| Groq | `GROQ_KEY` | gratis | Første valg uden Mistral-nøgle, ellers reserve. Tre modeller i kæden, hver med egen kvote (8.000 tokens/min) |
 | Google Gemini | `GEMINI_KEY` | gratis | Flash og Flash-Lite. Også billeder. Indhold må bruges til træning på gratisniveauet |
-| Mistral | `MISTRAL_KEY` | gratis | Ingen billed-model i registret. Indhold må bruges til træning (kan fravælges hos Mistral) |
 | OpenRouter | `OPENROUTER_KEY` | gratis | **Kun** `openrouter/free` og modeller, der ender på `:free`. Ikke til JSON-svar |
+| NVIDIA | `NVIDIA_KEY` | ubekræftet | Open source-modeller fra build.nvidia.com, ca. 40 forespørgsler/min. Prøvetjeneste – slået fra, indtil `AI_ALLOW_UNVERIFIED_FREE_PROVIDERS=true` |
 | Cerebras | `CEREBRAS_KEY` | ubekræftet | Slået fra, indtil `AI_ALLOW_UNVERIFIED_FREE_PROVIDERS=true` |
 | Egen server | `AI_CUSTOM_URL` + `AI_CUSTOM_KEY` | egen | OpenAI-kompatibel, kun https (fx `selfhost/`) |
 
