@@ -107,7 +107,7 @@ async def run(browser, name, w, h, touch):
     # GitHubs maskiner tegner 3D i software – vent på resultatet i stedet for en fast tid
     await page.wait_for_function("k => document.querySelector(`[data-facade='${k}']`)?.getAttribute('aria-pressed') === 'true'", arg=key, timeout=20000)
     on = page.locator(f"[data-facade='{key}']")
-    y1 = (await on.bounding_box())["y"]; assert abs(y1 - y0) < 3, (name, "valget flyttede sig", y0, y1, r0, await page.evaluate(RECTS, key))
+    y1 = (await on.bounding_box())["y"]; print(name, y0, y1, r0[8], await page.evaluate("window.__dy")); assert abs(y1 - y0) < 3, (name, "valget flyttede sig", y0, y1, r0, await page.evaluate(RECTS, key))
     for _ in range(40):
         if await page.evaluate(look) != before: break
         await page.wait_for_timeout(500)

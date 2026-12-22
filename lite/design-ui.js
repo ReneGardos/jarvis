@@ -79,7 +79,7 @@ export function mountDesign(host, { get, set, after = () => {}, preview = () => 
     host.innerHTML = designHTML(painted);
     const nav = host.querySelector(".ds-nav"); if (nav) nav.scrollLeft = navX;
     const again = sel && host.querySelector(sel);
-    if (again) { again.focus({ preventScroll: true }); const pane = host.closest(".cad-pane"), hold = () => { const dy = again.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) pane?.scrollBy({ top: dy, behavior: "instant" }); }; hold(); requestAnimationFrame(() => again.isConnected && hold()); }
+    if (again) { again.focus({ preventScroll: true }); const pane = host.closest(".cad-pane"), hold = () => { const dy = again.getBoundingClientRect().top - y0; (window.__dy ||= []).push([dy, y0, pane?.scrollTop, host.offsetHeight, host.querySelector(".ds-head")?.offsetHeight, host.querySelector(".ds-nav")?.offsetHeight]); if (Math.abs(dy) > 1) pane?.scrollBy({ top: dy, behavior: "instant" }); }; hold(); requestAnimationFrame(() => again.isConnected && hold()); }
   };
   const jump = (name) => {
     SEC = name; host.parentElement?.classList.toggle("tek", name === "Teknik");
