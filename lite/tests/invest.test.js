@@ -57,3 +57,10 @@ test("børsernes åbningstid og 'for x min siden'", () => {
   assert.deepEqual(marketStatus(new Date("2026-12-26T12:00:00Z")).map((m) => m.aaben), [false, false, true]);   // lørdag
   assert.equal(ago(1000, 1000e3 + 30e3), "lige nu"); assert.equal(ago(1000, 1000e3 + 600e3), "for 10 min siden"); assert.equal(ago(0), "");
 });
+
+test("største bevægelser: samme papir vises kun én gang, selv om det står både på listen og i markedsoverblikket", async () => {
+  const { moversOf } = await import("../invest.js");
+  const m = moversOf([{ symbol: "btc", key: "bitcoin", navn: "BTC", kurs: 97850, aendring_pct: -3.2 }, { symbol: "btc", key: "btc", navn: "Bitcoin", kurs: 97850, aendring_pct: -3.2 },
+    { symbol: "NVDA", key: "nvda", kurs: 188.4, aendring_pct: 4.6 }, { symbol: "NVDA", key: "nvda", kurs: 188.5, aendring_pct: 4.7 }, { symbol: "X", key: "x", aendring_pct: 1 }, { symbol: "Y", key: "y", aendring_pct: 1 }]);
+  assert.deepEqual(m.map((q) => q.navn || q.symbol), ["NVDA", "BTC", "X", "Y"]);
+});
