@@ -6641,6 +6641,7 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 @media (max-width: 380px) { .cc .cc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc .cc-kpis div:nth-child(2) { border-right: 0; } .cc .cc-kpis div:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
 .cc.done > .cc-hint, .cc.done > .cc-flags, .cc.done > .cc-folder { margin-left: 14px !important; margin-right: 14px !important; width: auto; box-sizing: border-box; }
 .cc.done > .cc-flags { padding: 0; }
+.intel-table label.row { display: flex; flex-wrap: nowrap; align-items: center; } .intel-table input[type="checkbox"] { width: 18px; flex: 0 0 18px; margin: 0; }
 
 /* ── Tegning: ny navigation (fire grupper + faner som piller), visningsterning og 2D/3D-genvej ── */
 .cad-app { gap: 8px; }

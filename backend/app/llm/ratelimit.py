@@ -29,17 +29,19 @@ _NETWORK = {"TransportError", "TimeoutException", "TimeoutError", "ConnectionErr
 def failover_wait(exc: Exception) -> float | None:
     """Sekunder modellen skal hvile, hvis fejlen kan løses ved at skifte til en ANDEN model/udbyder – ellers None.
 
-    429 → udbyderens egen ventetid · 5xx og netværksfejl → 30 s · ugyldig nøgle (401/403) → 10 min ·
+    429 → udbyderens egen ventetid · 5xx og netværksfejl → 30 s · ugyldig nøgle (401/403) → 10 min · for stor til modellen (413) → 5 s ·
     modellen findes ikke (404) → 1 time. Fejl i selve forespørgslen (400, 422 …) giver None: en anden model
     ville fejle på samme måde. Ren funktion."""
     w = rate_limit_wait(exc)
     if w is not None:
         return w
     status = getattr(exc, "status", None)
-    if status in (401, 403):
+    if status in (401, 402, 403):       # 402: udbyderen kræver betaling
         return 600.0
     if status == 404:
         return 3600.0
+    if status == 413:                 # for stor til denne models loft – en model med mere plads kan godt (Gemini, Mistral, egen server)
+        return 5.0
     if isinstance(status, int) and status >= 500:
         return 30.0
     if {c.__name__ for c in type(exc).__mro__} & _NETWORK:
