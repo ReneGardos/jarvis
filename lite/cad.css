@@ -164,6 +164,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws[data-mode="build"] :is(.v3d-bar) { display: none; }
 .ws-grip { display: none; }
 .ds-wrap { display: block; }
+.ws .ws-design { overflow-anchor: none; } /* valget holdes på plads i design-ui.js */
 .ws .ds-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 14px 16px 10px; background: none; border: 0; }
 .ws .ds-cost { margin: 0; display: grid; gap: 2px; } .ws .ds-cost b { font-size: 21px; font-weight: 680; line-height: 1.15; font-variant-numeric: tabular-nums; } .ws .ds-cost span { font-size: 12px; color: var(--muted); }
 .ws .ds-kpis { display: flex; flex-wrap: wrap; gap: 4px 14px; }
