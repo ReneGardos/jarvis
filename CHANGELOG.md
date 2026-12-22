@@ -1,5 +1,11 @@
 # Changelog
 
+## Backend: sikkerhedsopdatering af Pillow og wcmatch
+
+- Pillow (GHSA-rr9w-vmjp-9cg9): der findes endnu ingen rettet udgave. Fejlen sidder i `ImageMath`, som hverken Jarvis eller dens pakker bruger, så den kan ikke ramme Jarvis. Sikkerhedstjekket springer netop den fejl over, indtil Pillow 13.1.0 udkommer – så skal Pillow opdateres og undtagelsen fjernes.
+- wcmatch (hentes med af e2b) skal være mindst 13.0: ældre udgaver kan låse processoren med særlige filnavnsmønstre (GHSA-5fhc-4v76-7q52).
+- Sikkerhedstjekket på GitHub bliver grønt igen.
+
 ## Investering: reserve, når kurskilden ikke svarer (app v301)
 
 - Svarer Yahoo ikke serveren, viser Investering nu **seneste lukkekurs fra Stooq** i stedet for "ingen kurs" – for amerikanske aktier, S&P 500, Nasdaq, DAX, guld og dollar/euro i kroner. Papirerne mærkes "lukkekurs", og siden siger det øverst.
