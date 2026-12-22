@@ -9,7 +9,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: |
-          pip index versions pillow; pip index versions wcmatch
-          pip install -q -r backend/requirements.txt pipdeptree
-          pipdeptree -r -p wcmatch
-          pip install "wcmatch>=13" ; pip check
+          pip install -q -r backend/requirements.txt pip-audit==2.7.3
+          D=$(python -c "import e2b,os;print(os.path.dirname(e2b.__path__[0]))")
+          echo "MARK"; grep -rln wcmatch $D/e2b $D/e2b_desktop || true
+          grep -rn "wcmatch" $D/e2b | grep import || true
+          grep -rln "ImageMath" $D/pptx $D/docx $D/openpyxl $D/pypdf $D/e2b_desktop || echo "ingen ImageMath"
+          cd backend && PYTHONPATH=. python -c "import sys,app.main,e2b_desktop;print('wcmatch indlaest:', 'wcmatch' in sys.modules, 'ImageMath:', 'PIL.ImageMath' in sys.modules)" || true
+          cd .. ; echo LOKAL; pip-audit -r backend/requirements-local.txt --progress-spinner off || true
+          curl -s https://api.osv.dev/v1/vulns/GHSA-5fhc-4v76-7q52 | python -c "import json,sys;d=json.load(sys.stdin);print(d.get('summary'));print(d.get('details','')[:1200]);print(d.get('database_specific'))"
