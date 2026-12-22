@@ -1,5 +1,11 @@
 # Changelog
 
+## v303 – Huse i to og tre etager
+- **Etager:** ⋯ → Etager skifter mellem 1, 2 og 3. Facaderne får fuld højde, stueplanets vinduer gentages ovenpå (døre bliver til vinduer), og taget løftes.
+- **Følger med overalt:** 3D, hologram, facader, snit (med etagedæk og kote pr. etage), arealer og mængder.
+- **Fra adresse:** siger BBR to etager, tegnes huset nu i to etager i stedet for kun stueplanet.
+- **Rettet:** vinduer over hinanden blev dækket af væggen i 3D.
+
 ## Backend: sikkerhedsopdatering af Pillow og wcmatch
 
 - Pillow (GHSA-rr9w-vmjp-9cg9): der findes endnu ingen rettet udgave. Fejlen sidder i `ImageMath`, som hverken Jarvis eller dens pakker bruger, så den kan ikke ramme Jarvis. Sikkerhedstjekket springer netop den fejl over, indtil Pillow 13.1.0 udkommer – så skal Pillow opdateres og undtagelsen fjernes.
