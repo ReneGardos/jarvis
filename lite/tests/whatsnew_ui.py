@@ -42,6 +42,8 @@ async def run(p, name, viewport):
     assert await page.locator("#wnCard [data-wn-go]").count() == 1                 # kun det nyeste – forsiden skal være kort
     assert await page.locator(".dash-quick [data-go='live']").count() == 1
     if SHOTS: await page.screenshot(path=str(SHOTS / f"nyt-{name}.png"))
+    assert await page.evaluate("document.querySelector('#wnCard').offsetHeight") <= 60   # én smal linje, så kortene kommer først
+    await page.click("#wnCard summary")                                           # teksten foldes ud
     await page.click("#wnCard [data-wn-go='more']")
     await page.wait_for_selector(".set-row", timeout=15000)
     await page.evaluate("import('./app.js').then(m => m.go('home'))")

@@ -1,5 +1,13 @@
 # Changelog
 
+## v312 – Roligere top på forsiden
+
+- **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.
+- **Kontrolcenter-linjen** følger det nye udseende og siger, hvad der ikke virker, i stedet for bare "Noget virker ikke".
+- **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
+- **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
+- **Jarvis har lagt mærke til** står nu under dine kort.
+
 ## Nyt udseende i hele appen: Studio (app v311) – 22. december 2026
 
 - **Studio** er det nye standardtema: rolig grafit, tydelig skrift og én farve til det vigtige – samme stil som den nye Tegning. Det gælder alle sider: forside, chat, Firma, Bolig, agenter, opgaver og indstillinger.
