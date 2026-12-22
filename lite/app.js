@@ -1072,6 +1072,13 @@ function renderChat() {
 
   $("#loadNow")?.addEventListener("click", quickLoad);
   chat.addEventListener("click", (e) => { const s = e.target.closest("[data-s]"); if (s) submit(s.dataset.s); });
+  const onRedraw = (e) => {
+    if (!document.body.contains(chat)) return document.removeEventListener("chat-redraw", onRedraw);
+    if (e.detail?.conv && e.detail.conv !== conv) return;
+    const keep = !e.detail?.bottom && !stick ? scrollY : null;
+    draw(); if (e.detail?.bottom) { stick = true; toBottom(true); } else if (keep != null) window.scrollTo(0, keep); else toBottom();
+  };
+  document.addEventListener("chat-redraw", onRedraw);
   const onTitle = (e) => { if (!document.body.contains(chat)) return document.removeEventListener("conv-title", onTitle); if (e.detail === conv.id) { const t = $("#convTitle .cbt-main"); if (t) t.textContent = conv.title; } };
   document.addEventListener("conv-title", onTitle);
   // Kladden gemmes pr. samtale, så en halvskrevet besked ikke forsvinder, når du skifter side
@@ -1201,7 +1208,7 @@ function renderChat() {
     const live = liveNode();
     const box = $("#composer .composer-box")?.getBoundingClientRect().top || innerHeight;
     if (live) live.style.minHeight = Math.max(0, Math.round(box - head - q.offsetHeight - 40)) + "px";
-    stick = false;
+    stick = false; opening = false;
     window.scrollTo({ top: scrollY + q.getBoundingClientRect().top - head - 12, behavior: slow ? "smooth" : "auto" });
   };
   const runLive = async (job) => {
@@ -1371,8 +1378,10 @@ function renderChat() {
   addEventListener("resize", onResize);
   // iPhone: hold fast i bunden, mens chatten vokser de første sekunder (billeder, skrift, beregnerkort, sideskift-animation)
   if ("ResizeObserver" in window) {
-    const ro = new ResizeObserver(() => { if (stick && document.body.contains(chat)) toBottom(true); });
-    ro.observe(chat); setTimeout(() => ro.disconnect(), 2500);
+    // Hele tiden (ikke kun de første sekunder): står du i bunden, og chatten bliver højere – fx billeder, tegninger,
+    // sagskort og kort der indlæses sent på iPad og computer – så følger den med. Ruller du selv op, slipper den.
+    const ro = new ResizeObserver(() => { if (!document.body.contains(chat)) return ro.disconnect(); if (stick) toBottom(true); });
+    ro.observe(chat);
   }
   chat.querySelectorAll("img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }); });
 }
@@ -1412,14 +1421,22 @@ export async function runVoiceActions(answer) {
 const caseRuns = new Map(), caseKey = (c) => String(c?.adresse || "").toLowerCase();
 function trackCase(card, job) { const k = caseKey(card), p = job().finally(() => { if (caseRuns.get(k) === p) caseRuns.delete(k); }); caseRuns.set(k, p); return p; }
 
+/** Tegn sagskortet for en besked igen – i den boble, der vises NU (chatten kan være tegnet om, mens analysen kører). */
+function repaintCase(m) {
+  const el = [...document.querySelectorAll("#chat .msg")].find((x) => x._msg === m);
+  const slot = el?.querySelector(".case-slot");
+  if (slot?._casePaint) slot._casePaint();
+}
+
 /** Start et sagskort i samtalen: alt om adressen hentes, husets form findes selv, huset tegnes. */
 // Chatvisningens tegnefunktioner – sættes af renderChat, så kort der startes uden for visningen kan tegne sig selv
 let chatUI = { draw() {}, toBottom() {}, chat: null };
 function startCaseCard(conv, ask) {
   const draw = () => { try { chatUI.draw(); } catch {} }, toBottom = (f) => { try { chatUI.toBottom(f); } catch {} }, chat = chatUI.chat || document.querySelector("#chat") || document.createElement("div");
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
-  conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
-  const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
+  conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations");
+  document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } }));   // tegn kortet med det samme
+  const repaint = () => repaintCase(bot);
   const run = () => trackCase(bot.card, async () => { const t0 = Date.now(); try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {}
     trainNote({ g: "hus", f: "sagskort", ok: bot.card.status === "done" && bot.card.omrids !== "gæt", ms: Date.now() - t0, err: bot.card.err || (bot.card.omrids === "gæt" ? "Husets form blev et gæt: " + (bot.card.omridsErr || "") : ""), q: bot.card.adresse }); save("conversations"); draw(); toBottom(true); });
   bot.card._rerun = run; run();
@@ -1442,6 +1459,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   m.ctl[j] = keep; save("conversations");
   // Chatten kan være tegnet om, mens handlingen kørte (fx når samtalen får sin titel) – opdatér den boble, der vises nu
   if (!el.isConnected) el = [...document.querySelectorAll("#chat .msg")].find((x) => x._msg === m) || el;
+  if (!el.isConnected) document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv } }));   // boblen findes ikke længere → tegn chatten
   const card = el.querySelector(`[data-ctl="${j}"]`);
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
@@ -1562,13 +1580,14 @@ function bubble(m, i, conv) {
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());
+    slot._casePaint = () => cc.paint();
     // Kortet blev afbrudt (appen genindlæste/opdaterede, eller samtalen blev synkroniseret) → fortsæt selv i stedet for at give op
     const lost = m.card.status === "run" && !m.card._rerun;
     if (m.card.bg && !m.card._rerun) m.card.bg = null; // baggrundsarbejdet blev afbrudt af en genindlæsning
-    if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); });
+    if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => repaintCase(m) }); } catch {} save("conversations"); repaintCase(m); });
     if (lost) {
       const going = caseRuns.get(caseKey(m.card));
-      if (going) going.then(() => { const d = state.settings.ejendom?.last; if (m.card.status === "run" && d) { m.card.status = "done"; m.card.steps = 7; m.card.adresse = d.adresse?.adresse || m.card.adresse; save("conversations"); cc.paint(); } });
+      if (going) going.then(() => { const d = state.settings.ejendom?.last; if (m.card.status === "run" && d) { m.card.status = "done"; m.card.steps = 7; m.card.adresse = d.adresse?.adresse || m.card.adresse; save("conversations"); repaintCase(m); } });
       else if ((m.card.resumes || 0) < 3) { m.card.resumes = (m.card.resumes || 0) + 1; m.card._rerun(); }
       else { m.card.status = "err"; m.card.err = "Blev afbrudt flere gange – tryk Prøv igen"; cc.paint(); }
     }

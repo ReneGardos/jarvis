@@ -1,6 +1,6 @@
 # Changelog
 
-## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v288)
+## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v290)
 
 - **Ny side Investering** (Mere → Salg og marked, kommandopaletten, eller `#invest`). Den opdaterer selv hvert minut, mens den er åben.
 - **Markedet nu:** C25, S&P 500, Nasdaq, Europa, DAX, VIX, renten, dollaren, guld, olie, Bitcoin og Ethereum med dagens ændring.
@@ -11,6 +11,22 @@
 - **Besked i løbet af dagen:** serveren tjekker listen og beholdningen og sender en notifikation, når en aktie flytter sig 3 % eller en mønt 6 % (én gang pr. papir pr. retning pr. dag).
 - Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
+
+## Rettet: "AI-udbyderen svarede med en fejl"
+
+- **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.
+- **Rettelse på serveren:** Forespørgslen gøres nu så lille, at den passer, før den sendes – først ved at sætte lidt mindre plads af til svaret, og om nødvendigt ved at lade de ældste beskeder i en lang samtale ude (systemprompten og din nyeste besked bevares altid). Afviser en model den alligevel, prøves samme model igen med en mindre forespørgsel.
+- Fejlbeskeden viser nu den rigtige årsag i stedet for den sidste udbyders fejl.
+
+## v288 – Chatten starter i bunden på iPad og computer; gadesøgningen vises med det samme
+
+- **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
+- **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
+- Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
 
 ## v287 – Husanalysen rettet ud fra de rigtige serverlogs
 - **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
