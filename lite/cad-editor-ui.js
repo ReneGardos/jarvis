@@ -187,7 +187,13 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     const labeled = new Set();
     const labels = layers.text ? (m.labels || []).map((l, k) => {
       const r = rooms.find((q) => q.name === l.text && !labeled.has(q)); if (r) labeled.add(r);
-      return `<text class="pe-label ${selected?.label === k ? "sel" : ""}" data-label="${k}" x="${l.x}" y="${-l.y}" font-size="${13 * s}" text-anchor="middle">${esc(l.text)}</text>${r ? `<text class="pe-area" x="${l.x}" y="${-l.y + 15 * s}" font-size="${11 * s}" text-anchor="middle">${r.area.toFixed(1).replace(".", ",")} m²</text>` : ""}`;
+      // Tilpas teksten til rummet: skrump den i små rum, forkort hvis den stadig ikke kan være der, og drop arealet i helt lave rum
+      let txt = l.text, fs = 13, showArea = !!r;
+      if (r) { const wpx = (r.bbox.x1 - r.bbox.x0) / s - 6, hpx = (r.bbox.y1 - r.bbox.y0) / s, need = (t, f) => t.length * f * 0.56;
+        if (need(txt, fs) > wpx) fs = Math.max(8.5, Math.floor((wpx / (txt.length * 0.56)) * 2) / 2);
+        if (need(txt, fs) > wpx) { const n = Math.max(2, Math.floor(wpx / (fs * 0.56)) - 1); txt = txt.length > n + 1 ? txt.slice(0, n) + "." : txt; }
+        if (hpx < 30 || wpx < 34) showArea = false; if (wpx < 16) txt = ""; }
+      return `<text class="pe-label ${selected?.label === k ? "sel" : ""}" data-label="${k}" x="${l.x}" y="${-l.y}" font-size="${fs * s}" text-anchor="middle">${esc(txt)}${txt !== l.text ? `<title>${esc(l.text)}</title>` : ""}</text>${showArea ? `<text class="pe-area" x="${l.x}" y="${-l.y + (fs + 2) * s}" font-size="${Math.min(11, fs - 1) * s}" text-anchor="middle">${r.area.toFixed(1).replace(".", ",")} m²</text>` : ""}`;
     }).join("") + rooms.filter((r) => !labeled.has(r)).map((r) => `<text class="pe-area" x="${r.lx}" y="${-r.ly}" font-size="${11 * s}" text-anchor="middle">${esc(r.name)} · ${r.area.toFixed(1).replace(".", ",")} m²</text>`).join("") : "";
     // Målkæder (åbninger, indervægge, ydermål) på alle facader
     let dims = "";

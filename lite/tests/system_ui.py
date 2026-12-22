@@ -101,9 +101,10 @@ async def run(p, name, viewport):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"system-{name}.png"), full_page=True)
     # noget går galt → Tjek igen viser det på de rigtige rækker
     st["sys"], st["ai_up"] = SICK, False
+    before = st["asked"]   # forsiden kan nå at have spurgt under opstarten – her tælles kun "Tjek igen"
     await page.click("#sysAgain")
     await page.wait_for_function("document.querySelector('#sysHead')?.textContent === 'Noget virker ikke'", timeout=20000)
-    assert st["asked"] == 2
+    assert st["asked"] == before + 1, (before, st["asked"])
     hb = await page.inner_text("[data-sys='heartbeat']")
     assert "Virker ikke" in hb and "95 min." in hb and "hvert 15. minut" in hb, hb
     assert "Chat-serveren kan ikke nås" in await page.inner_text("[data-sys='ai']")

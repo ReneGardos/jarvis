@@ -69,7 +69,7 @@ async def run(p, name, viewport, launch):
                                 {"uid": "t10", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "Lone Jensen", "from": "lone@byg.dk", "subject": "Nøgle", "date": "2026-12-12T07:00:00Z", "unread": True},
                                 {"uid": "t11", "source": "gmail-1", "account": "rene@gmail.com", "from_name": "", "from": "nyhed@shop.dk", "subject": "Ugens nyhedsbrev", "date": "2026-12-11T07:00:00Z", "unread": True}]}
         elif path == "/api/hub/message" and "uid=t11" in req.url:
-            wide = '<table width="680" style="width:680px"><tr><td style="background:#123;color:#fff;padding:20px"><h1>Ugens tilbud</h1><img src="https://shop.dk/x.png" onerror="parent.document.title=\'HACK\'"><a href="https://shop.dk/tilbud">Se tilbud</a></td></tr></table>'
+            wide = '<div style="min-height:100vh;height:100%"><table height="100%" width="680" style="width:680px;height:100%"><tr><td style="background:#123;color:#fff;padding:20px"><h1>Ugens tilbud</h1><img src="https://shop.dk/x.png" onerror="parent.document.title=\'HACK\'"><a href="https://shop.dk/tilbud">Se tilbud</a></td></tr></table></div>'
             out = {"uid": "t11", "subject": "Ugens nyhedsbrev", "from": "nyhed@shop.dk", "account": "rene@gmail.com", "kind": "gmail", "text": "Ugens tilbud", "message": "Ugens tilbud",
                    "thread": [{"id": "m11", "from": "nyhed@shop.dk", "date": "2026-12-11T07:00:00Z", "to": ["rene@gmail.com"], "text": "Ugens tilbud",
                                "html": wide + "<script>parent.document.title='HACK'</script><div class='gmail_quote'>GAMMEL TEKST</div>",
@@ -127,8 +127,11 @@ async def run(p, name, viewport, launch):
     # 1) Mail-siden med kun Google forbundet
     await go("mail")
     await page.wait_for_selector("#mxNew", timeout=60000)
-    await page.wait_for_selector(".mx-row")
-    assert await page.locator(".mx-row").count() == 3
+    await page.wait_for_function("document.querySelectorAll('.mx-row').length >= 3", timeout=20000)
+    n_rows = await page.locator(".mx-row").count()
+    assert n_rows == 3, n_rows
+    if SHOTS:
+        await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"email-{name}-list.png"))
     # 2) Ny mail
     await page.click("#mxNew")
     await page.wait_for_selector(".ek-sheet")
@@ -195,6 +198,11 @@ async def run(p, name, viewport, launch):
     assert await frame.locator("a", has_text="Se tilbud").get_attribute("href") == "https://shop.dk/tilbud"
     fits = await page.evaluate("(() => { const f = document.querySelector('iframe.mx-frame'); return f.contentDocument.documentElement.scrollWidth <= f.clientWidth + 6; })()")
     assert fits, "HTML-mailen er bredere end skærmen"
+    # "100 % høj"-mails må ikke vokse med rammen (siden blev ved med at blive længere og hakkede)
+    h1 = await page.evaluate("document.querySelector('iframe.mx-frame').offsetHeight")
+    await page.wait_for_timeout(1500)
+    h2 = await page.evaluate("document.querySelector('iframe.mx-frame').offsetHeight")
+    assert h2 == h1 and h2 < 1500, f"mailen vokser: {h1} -> {h2}"
     assert "Shop" in await page.inner_text(".mx-msg.open .mx-msg-l1 b")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-html.png"))
     await page.click("[data-att='0:0']")
@@ -211,38 +219,68 @@ async def run(p, name, viewport, launch):
     assert "torsdag" in await page.inner_text("#mxAssist")
     assert await page.eval_on_selector_all(".mx-sum dt", "els => els.map(e => e.textContent)") == ["Kort", "Du skal", "Vigtigt"]
     assert await page.get_attribute(".mx-sum a", "href") == "https://byg.dk/tilbud?id=1&x=2"
-    await page.click("[data-act=replyAll]")
-    await page.wait_for_selector(".ek-sheet")
-    assert await page.eval_on_selector_all(".ek-field[data-name=to] .ek-chip span", "els => els.map(e => e.textContent)") == ["Lone Jensen"]
-    assert await page.eval_on_selector_all(".ek-field[data-name=cc] .ek-chip span", "els => els.map(e => e.textContent)") == ["Ole Hansen", "Kim"]
-    assert await page.input_value("#ekSubj") == "Sv: Tilbud"
-    await page.fill("#ekAsk", "ja tak, torsdag kl. 10")
-    await page.click("#ekWrite")
-    await page.wait_for_function("document.querySelector('#ekText').value.includes('torsdag kl. 10')")
-    assert "ja tak, torsdag kl. 10" in st["prompts"][-1] and "Kan I torsdag" in st["prompts"][-1]
-    await page.click("[data-rw=kortere]")
-    await page.wait_for_function("document.querySelector('#ekText').value.startsWith('Ja, torsdag passer.')")
-    await page.click("#ekUndo")
-    assert "kl. 10" in await page.input_value("#ekText")
+    # Svar alle: svarfeltet åbner under tråden (som i Gmail) – ikke i et vindue
+    await page.click(".gm-replies [data-act=replyAll]")
+    await page.wait_for_selector(".mx-compose")
+    assert await page.locator(".ek-sheet").count() == 0
+    assert "Lone Jensen" in await page.inner_text(".mx-c-to b") and "ole@firma.dk" in await page.inner_text(".mx-c-to small")
+    assert not await page.locator(".mx-replybar").is_visible()
+    # Jarvis skriver svaret ud fra brugerens stikord – og får HELE tråden med
+    await page.fill("#mxcAsk", "ja tak, torsdag kl. 10")
+    await page.click("#mxcWrite")
+    await page.wait_for_function("document.querySelector('#mxcText').value.includes('torsdag kl. 10')")
+    assert "ja tak, torsdag kl. 10" in st["prompts"][-1] and "Kan I torsdag" in st["prompts"][-1] and "her er tilbuddet" in st["prompts"][-1] and "mig (brugeren)" in st["prompts"][-1]
+    await page.click("[data-re=kortere]")
+    await page.wait_for_function("document.querySelector('#mxcText').value.startsWith('Ja, torsdag passer.')")
+    await page.click("#mxcUndo")
+    assert "kl. 10" in await page.input_value("#mxcText")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-ai.png"))
+    # kladden bliver på mailen, hvis man lukker svaret eller går væk og kommer tilbage
+    await page.click("#mxcClose"); await page.wait_for_selector(".mx-compose", state="detached")
+    assert await page.locator(".mx-replybar").is_visible()
+    if name == "telefon": await page.click("#mxBack")
+    assert "Kladde" in await page.inner_text(".mx-row >> nth=0")
+    await page.click(".mx-row >> nth=0"); await page.wait_for_selector(".mx-compose")
+    assert "kl. 10" in await page.input_value("#mxcText")
+    # Send: 5 sekunders fortryd – og Fortryd stopper afsendelsen
     n = len(st["send"])
-    await page.click("#ekSend"); await page.click("#ekSend")
-    assert "Fortryd" in await page.inner_text("#ekSend")
-    await page.click("#ekSend")                      # fortryd
+    await page.evaluate("document.querySelector('#mxcSend').scrollIntoView({block: 'center'})"); await page.wait_for_timeout(300)
+    await page.click("#mxcSend")
+    assert "Fortryd" in await page.inner_text("#mxcSend")
+    await page.click("#mxcSend")
     await page.wait_for_timeout(5600)
-    assert len(st["send"]) == n and "fortrudt" in await page.inner_text(".ek-msg")
-    await page.click("#ekSend"); await page.click("#ekSend")
-    await page.wait_for_selector(".ek-sheet", state="detached", timeout=15000)
+    assert len(st["send"]) == n and "Fortrudt" in await page.inner_text("#mxcMsg")
+    await page.click("#mxcSend")
+    await page.wait_for_selector(".mx-compose", state="detached", timeout=15000)
     b = st["send"][-1]
-    assert b["reply_to_uid"] == "gmail-1|t9" and b["cc"] == ["ole@firma.dk", "kim@lejer.dk"] and "> Kan I torsdag?" in b["text"] and "kl. 10" in b["text"], b
-    # hurtigsvar
+    assert b["reply_to_uid"] == "gmail-1|t9" and b["to"] == ["lone@byg.dk"] and b["confirm"] is True and "> Kan I torsdag?" in b["text"] and "kl. 10" in b["text"], b
+    assert b["cc"] == ["ole@firma.dk", "kim@lejer.dk"], b
+    assert await page.locator(".mx-msg.mx-sent").count() == 1 and "kl. 10" in await page.inner_text(".mx-msg.mx-sent")
+    # "Lad Jarvis svare": ét tryk – Jarvis læser tråden og skriver selv
+    np = len(st["prompts"])
+    await page.click(".mx-replybar [data-act=jarvis]")
+    await page.wait_for_function("document.querySelector('#mxcText')?.value.includes('torsdag kl. 10')")
+    assert len(st["prompts"]) == np + 1 and "Brugeren har ikke sagt" in st["prompts"][-1]
+    assert await page.locator("#mxcRe").is_visible()
+    # tomt svar sendes ikke
+    await page.fill("#mxcText", ""); await page.click("#mxcSend")
+    assert "Skriv et svar" in await page.inner_text("#mxcMsg") and len(st["send"]) == n + 1
+    # stor skriver: teksten og modtagerne følger med
+    await page.fill("#mxcText", "Hej Lone\n\nVi ses.")
+    await page.click("#mxcBig"); await page.wait_for_selector(".ek-sheet")
+    assert "Vi ses." in await page.input_value("#ekText") and await page.input_value("#ekSubj") == "Sv: Tilbud"
+    assert await page.eval_on_selector_all(".ek-field[data-name=to] .ek-chip span", "els => els.map(e => e.textContent)") == ["Lone Jensen"]
+    await page.click(".ek-close"); await page.wait_for_selector(".ek-sheet", state="detached")
+    # hurtigsvar lægges i svarfeltet
     await page.click("[data-act=quick]"); await page.wait_for_selector("[data-qr]")
     assert await page.locator("[data-qr]").count() == 3
-    await page.click("[data-qr] >> nth=1"); await page.wait_for_selector(".ek-sheet")
-    assert "fredag" in await page.input_value("#ekText")
-    await page.click(".ek-close"); await page.wait_for_selector(".ek-sheet", state="detached")
+    await page.click("[data-qr] >> nth=1"); await page.wait_for_selector(".mx-compose")
+    assert "fredag" in await page.input_value("#mxcText")
+    w = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert w <= 1, f"vandret scroll {w}px med svarfeltet"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"email-{name}-svar.png"))
+    await page.fill("#mxcText", ""); await page.click("#mxcClose")
     # videresend
-    await page.click("[data-act=forward]"); await page.wait_for_selector(".ek-sheet")
+    await page.click(".gm-replies [data-act=forward]"); await page.wait_for_selector(".ek-sheet")
     assert await page.input_value("#ekSubj") == "Vs: Tilbud" and "Videresendt" in await page.text_content(".ek-quote")
     await page.click(".ek-close"); await page.wait_for_selector(".ek-sheet", state="detached")
     # Jarvis svarer: tilladelse gemmes på serveren, svaret sendes med den stående tilladelse

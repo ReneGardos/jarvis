@@ -1,11 +1,84 @@
 # Changelog
 
-## Bolig: Jarvis søger selv på DBA (app v282)
+## Bolig: Jarvis søger selv på DBA (app v291)
 
 - Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
 - Samme søgeord slås højst op hver 6. time, og serveren gemmer hvert svar i en time, så DBA ikke belastes.
 - "Gives væk" læses som gratis.
 - **Ikke automatisk:** Facebook Marketplace (kræver dit login) og Boliga (deres robots.txt forbyder automatiske postnummer-søgninger og AI-robotter). De virker fortsat med "Send til Jarvis"-bogmærket fra din egen browser.
+
+## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
+
+- **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.
+- **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Sider, der stadig er ved at blive hentet, når man går videre, startes heller ikke længere. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
+- Afprøvet: Live → Opgaver, Chat, Forside, Kontrolcenter og Mere. Ingen Live-indhold og ingen Live-kald efter skiftet. Den gamle version tegnede Live oven på siden 6 gange på 15 sekunder.
+## v290 – 3D-modellen og fanerne i Tegning
+- **3D:** himlen lyser huset op og spejler sig i ruderne, græs og terræn har struktur og fortsætter til horisonten, blød kontaktskygge under huset, træer i haven, blødere skygger.
+- **Fanerne:** handlingsknapper i én rullebar linje, nøgletal i ét samlet felt, rolige noter og tegningsark med ramme – mere tegning på skærmen.
+
+## Rettet: "AI-udbyderen svarede med en fejl"
+
+- **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.
+- **Rettelse på serveren:** Forespørgslen gøres nu så lille, at den passer, før den sendes – først ved at sætte lidt mindre plads af til svaret, og om nødvendigt ved at lade de ældste beskeder i en lang samtale ude (systemprompten og din nyeste besked bevares altid). Afviser en model den alligevel, prøves samme model igen med en mindre forespørgsel.
+- Fejlbeskeden viser nu den rigtige årsag i stedet for den sidste udbyders fejl.
+
+## v288 – Chatten starter i bunden på iPad og computer; gadesøgningen vises med det samme
+
+- **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
+- **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
+- Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
+
+## v287 – Husanalysen rettet ud fra de rigtige serverlogs
+- **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
+- **Bygningsomrids:** hentes nu fra OpenStreetMaps eget API først; Overpass-spejlene svarede "200 OK" med en fejlside og gav intet hus.
+- **Luftfoto:** Esri hentes i Web Mercator først (UTM-kaldet gav fejl 500 hver gang).
+- **Adresse:** "Danmarksgade 31, 7430 Ikast" i stedet for "31, Danmarksgade, Marienlund …" – salgsopslag søgte før kun på "31".
+- **Sagskortet:** nyt udseende (nøgletal i én linje, tjekliste, store knapper) og tydelig besked når Datafordeler-nøglen mangler.
+
+## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
+
+- **Mail følger nu Jarvis' tema** (mørk, dine farver og skrift) i stedet for Gmails hvide flade. Opbygningen er stadig som Gmail: søgefelt, chips, rækker med bogstav-avatarer, "til mig ▾", Svar-knapper og Skriv-knap.
+- **Siden blev ved med at blive længere og hakkede:** nyhedsbreve med "100 % høj"-layout fik rammen om mailen til at vokse i ring (390 → 3.000+ px). Nu fryses højden, og mailen bliver præcis så høj som indholdet.
+- **Computer:** mail er nu en fast side som Gmail – kun listen og mailen ruller, ikke hele siden. Topbjælken dækker ikke længere emnet, og Send-knappen bliver ikke skåret af.
+- Temaets bevægende scanlinje er slået fra på mailsiden, så den ikke tegnes om hele tiden.
+- Skriveren: bundlinjen er ikke længere gennemsigtig (Gem kladde lå oven i Vedhæft).
+
+## Mail ser ud som Gmail (app v285) – 21. december 2026
+
+- **Indbakken** som i Gmail: lys flade, søgefelt øverst, filtre som chips (Alle, Ulæste, konti, Jarvis svarer), runde farvede bogstav-avatarer, fed skrift for ulæste, afsender og tid på samme linje, emne og uddrag under.
+- **"Skriv"-knappen** nederst til højre på telefonen og øverst til højre på computeren.
+- **Læsevisningen** som i Gmail: emne med "Indbakke"-mærke, afsender med "til mig ▾" (tryk for Fra/Til/Cc/Dato), svar-pil ved den nyeste besked, og knapperne **Svar · Svar til alle · Videresend** under mailen. Mere (⋮): Svar til alle, Videresend, Opgaver, Åbn i Gmail, Kopiér.
+- **Skriveren** som Gmails: Fra, Til, Cc/Bcc og Emne som linjer, stor skriveflade og blå Send-knap. Jarvis-hjælpen ligger i en diskret boks.
+- **Billeder inde i mailen** (logoer og billeder sendt med mailen) vises nu.
+- Bilag vises som Gmails bilagskort med filtype.
+
+## Mail: svar som i Gmail – og Jarvis skriver svaret (app v284)
+
+- **Svar direkte under mailen:** "Svar" og "Svar alle" åbner et svarfelt lige under tråden, ligesom i Gmail, i stedet for et stort vindue. Den store skriver (modtagere, emne, bilag) er ét tryk væk.
+- **Lad Jarvis svare:** Ét tryk, så læser Jarvis hele tråden og skriver svaret. Du kan også skrive et par stikord ("ja tak, torsdag kl. 10"), så laver den resten. Ret med Kortere, Venligere, Mere formel eller Prøv igen.
+- **Jarvis gætter ikke:** Mangler den en pris, en dato eller en beslutning, står der [UDFYLD: …] i teksten, og mailen kan ikke sendes, før du har rettet det.
+- **Send med fortryd:** Du har 5 sekunder til at fortryde, og det sendte svar vises med det samme i tråden.
+- **Kladder bliver liggende:** Det, du har skrevet, står der stadig, når du kommer tilbage til mailen. Har "Jarvis svarer" allerede lavet et udkast, ligger det klar i svarfeltet.
+- Hurtigsvar lægges i svarfeltet, så du kan rette før du sender.
+
+## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v283)
+
+- **"Find alt" sker nu i chatten:** Bed Jarvis finde udgifter, lån eller husleje, så søger den selv i bank, mail og regninger og viser fundene som et kort i chatten. Før blev du sendt væk til en anden side. Tryk "Læg alle ind" eller "Vælg selv". Uden ejendomsnavn søger den i alle ejendomme.
+- **Ærlig besked, når noget mangler:** Kortet viser, hvad banken og mailen gav, og tilbyder at forbinde dem, hvis de ikke kunne læses.
+- **Pæne kort i stedet for tekstvægge:** Overblik, regnskab, udgiftstjek og salgsberegning vises som kort med store tal og knapper – ikke som en lang tekst efterfulgt af de samme tal igen.
+- **Jarvis forstår flere måder at spørge på:** "Har lejeren betalt?", "Hvad er min friværdi?", "Hvad koster huset om måneden?" og lignende gav før chatten ingen adgang til ejendommene.
+- Skrivefeltet har ikke længere dobbelt ramme, når du skriver.
+
+
+## Ny plantype, tegningstjek og versioner (app v282)
+
+- **Ny plantype – indgang midt på langsiden:** entréen ligger i soverumssiden med hoveddør mod vejen, mens stue og terrasse vender mod haven. Planforslagene viser nu op til seks forslag fordelt på to plantyper.
+- **🩺 Tjek tegningen for fejl** (menuen ••• under Tegning): finder vægge uden længde, dobbelte vægge, hjørner der ikke mødes, skæve vægge og åbninger uden for væggen eller oven i hinanden – og retter dem med ét tryk. Løse ender i ydervæggen, manglende yderdør og skrå vægge meldes.
+- **🕘 Versioner:** de seneste 8 versioner af tegningen gemmes automatisk med en log over, hvad der er ændret (fx "+1 vindue · tag 30° → 40°"). Gendan en tidligere version med ét tryk.
 
 ## Planforslag: flere måder at lægge rummene på (app v281)
 
