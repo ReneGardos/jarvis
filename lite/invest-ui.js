@@ -89,7 +89,7 @@ const tile = (q) => `<button type="button" class="iv-tile ${dir(q.aendring_pct)}
   <b>${q.fejl ? "–" : da(q.kurs)}</b>${chg(q.aendring_pct)}${sparkSvg(q.spark, dir(q.aendring_pct))}</button>`;
 
 const row = (q, extra = "") => `<li class="iv-row"><button type="button" class="iv-rowb" data-open="${esc(q.symbol)}">
-  <span class="iv-name"><b>${esc(q.navn || q.symbol)}</b><small>${esc(q.symbol)}${q.valuta ? ` · ${esc(q.valuta)}` : ""}</small></span>
+  <span class="iv-name"><b>${esc(q.navn || q.symbol)}</b><small>${esc(q.symbol)}${q.valuta ? ` · ${esc(q.valuta)}` : ""}${q.lukkekurs ? " · lukkekurs" : ""}</small></span>
   ${sparkSvg(q.spark, dir(q.aendring_pct))}
   <span class="iv-px"><b>${q.fejl ? "–" : da(q.kurs)}</b>${q.fejl ? `<small class="muted">ingen kurs</small>` : chg(q.aendring_pct)}</span></button>${extra}</li>`;
 
@@ -181,11 +181,11 @@ function paint(force = false) {
   if (!force && root.querySelector("form input:focus, form select:focus, form textarea:focus")) { pending = true; return; }
   pending = false;
   if (!isConnected()) { root.innerHTML = `<div class="card"><h3>Investering</h3><p>Log ind på serveren for at se kurser, nyheder og din beholdning.</p><button type="button" class="btn sm" data-act="login">Åbn Konto</button></div>`; return; }
-  const ms = marketStatus();
+  const ms = marketStatus(), gamle = [...D.over, ...D.kurser].filter((q) => q.lukkekurs).length;
   const head = `<div class="iv-head"><div><h2>Investering</h2><p class="muted iv-small"><span id="ivStatus"></span> · opdaterer selv hvert minut${D.realtid ? " · USA i realtid" : ""}</p></div>
     <button type="button" class="btn sub sm" data-act="refresh" aria-label="Opdater nu">↻</button></div>
     <div class="iv-chips">${ms.map((m) => `<span class="iv-chip ${m.aaben ? "on" : ""}">${esc(m.navn)} ${m.aaben ? "åben" : "lukket"}</span>`).join("")}</div>
-    ${D.fejl ? `<p class="iv-note">${esc(D.fejl)}</p>` : ""}`;
+    ${D.fejl ? `<p class="iv-note">${esc(D.fejl)}</p>` : ""}${gamle ? `<p class="iv-note">Kilden til dagens kurser svarer ikke for ${gamle} papir${gamle > 1 ? "er" : ""} – de viser seneste lukkekurs (mærket "lukkekurs").</p>` : ""}`;
   const body = detail ? detailHtml() : `${briefHtml()}
     <div class="card"><h3>Markedet nu</h3><div class="iv-tiles">${D.over.length ? D.over.map(tile).join("") : `<p class="muted">${D.at ? "Ingen kurser." : "Henter kurser …"}</p>`}</div></div>
     <div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${scanHtmlCard()}</div></div>
