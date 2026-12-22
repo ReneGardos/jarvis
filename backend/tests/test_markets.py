@@ -80,3 +80,14 @@ def test_stoerste_bevaegelser_udtynding_og_fakta_til_overblikket():
     assert len(t) <= 101 and t[0] == [0, 0] and t[-1] == [999, 999] and M.thin(pts[:5]) == pts[:5]
     f = M.brief_facts([{"navn": "S&P 500", "kurs": 6000, "aendring_pct": -1.2}], qs, [{"titel": "Fed holder renten", "kilde": "x"}])
     assert "S&P 500: 6000 (-1.20 %)" in f and "b: 2 (-5.00 %)" in f and "Fed holder renten" in f
+
+
+def test_reserve_naar_yahoo_ikke_svarer_seneste_lukkekurs_fra_stooq():
+    q = M.quote_from_closes(["2026-12-18", "2026-12-21", "2026-12-22"], [100.0, 100.0, 104.0])
+    assert q["kurs"] == 104.0 and q["forrige"] == 100.0 and q["aendring_pct"] == 4.0 and q["lukkekurs"] is True and q["spark"] == [100.0, 100.0, 104.0] and q["tid"] > 0
+    assert M.quote_from_closes([], []) == {} and "aendring_pct" not in M.quote_from_closes(["2026-12-22"], [5.0])
+    assert M.stooq_symbol(M.resolve("AAPL")) == "aapl.us" and M.stooq_symbol(M.resolve("novo")) == ""    # danske aktier har ingen reserve
+    assert M.stooq_symbol(M.resolve("^GSPC")) == "^spx" and M.stooq_symbol(M.resolve("^OMXC25")) == ""
+    d = [f"2026-{m:02d}-15" for m in range(1, 13)]
+    pts = M.points_from_closes(d, list(range(1, 13)), 31)
+    assert [p[1] for p in pts] == [11, 12] and M.points_from_closes(["x"], [1], 31) == []

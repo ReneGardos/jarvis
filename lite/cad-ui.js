@@ -199,12 +199,12 @@ export function renderDrawing(host) {
         <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button><button type="button" data-secv="2" aria-selected="false" hidden>Snit C-C · tilbygning</button><button type="button" data-secv="3" aria-selected="false">① Fundament 1:20</button><button type="button" data-secv="4" aria-selected="false">② Tagfod 1:20</button></div>
         <label class="cad-secpos">Placering <input id="secPos" type="range" min="5" max="95" value="50" aria-label="Snittets placering"></label>
         ${dl([["secSvg", "SVG (tegning)"], ["secDxf", "DXF (AutoCAD)"], ["secPrint", "Print / PDF"]])}</div>
-      <div id="cadSection" class="cad-sheet"></div>
+      <div class="cad-kpi" id="cadSecKpi"></div><div id="cadSection" class="cad-sheet"></div>
       <p class="muted cad-note">Snitlinjerne A og B vises i planen. Træk i "Placering" for at flytte snittet – tryk på tegningen for fuld skærm.</p></section>
     <section class="cad-pane" data-p="facader"><div class="cad-bar">
         <div class="seg cad-seg" role="tablist">${[["all", "Alle"], ["south", "Syd"], ["east", "Øst"], ["north", "Nord"], ["west", "Vest"]].map(([k, l]) => `<button type="button" data-facv="${k}" aria-selected="${k === facView}">${l}</button>`).join("")}</div>
         ${dl([["facSvg", "SVG (tegning)"], ["facDxf", "DXF (AutoCAD)"], ["facPrint", "Print / PDF"]])}</div>
-      <div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
+      <div class="cad-kpi" id="cadFacKpi"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
     <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
     <section class="cad-pane" data-p="tag"><div id="cadTag"></div></section>
@@ -568,6 +568,7 @@ function facadeSVG(f) {
     <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${ops}${ground}${dimSVG(X, Y, f.width, f.top)}</svg></div>`;
 }
 function renderFacades(m) {
+  heightKpi("cadFacKpi", m, "fac");
   const host = $("#cadFacades"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="muted">Ingen vægge endnu.</div>`; return; }
   const NAME = { south: "Facade mod syd", east: "Facade mod øst", north: "Facade mod nord", west: "Facade mod vest" };
@@ -617,7 +618,23 @@ function printSheet(svg, title) {
   w.document.write(`<!doctype html><title>${esc(title)}</title><style>@page{size:A3 landscape;margin:8mm}body{margin:0}svg{max-width:100%;max-height:270mm;height:auto;display:block;margin:auto}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto}</style>${svg}`);
   w.document.close(); setTimeout(() => w.print(), 300);
 }
+// Nøgletal over snit og facader, så de vigtigste mål kan læses på en telefon uden at zoome ind på arket
+export function heightFacts(m) {
+  const q = estimate(m), b = bounds(m); let top = 0;
+  try { for (const v of mesh3d(m).vertices) if (v[2] > top) top = v[2]; } catch {}
+  const flat = !m.roof || m.roof.type === "flat";
+  return { vaeg: m.wallHeight || q.wallHeight || 0, kip: Math.round(top), pitch: flat ? 0 : m.roof.pitch || 0, dybde: Math.round(Math.min(b.w, b.d)), laengde: Math.round(Math.max(b.w, b.d)),
+    vinduer: q.windows, glas: q.windowArea, glasPct: q.footprintArea ? Math.round((q.windowArea / q.footprintArea) * 1000) / 10 : 0 };
+}
+function heightKpi(id, m, which) {
+  const el = $("#" + id); if (!el) return; if (!m.walls?.length) { el.innerHTML = ""; return; }
+  const f = heightFacts(m), mm = (v) => (v / 1000).toFixed(2).replace(".", ",") + " m", dk = (v) => String(v).replace(".", ",");
+  el.innerHTML = which === "snit"
+    ? `<div><span>Væghøjde</span><b>${mm(f.vaeg)}</b></div><div><span>Kiphøjde</span><b>${mm(f.kip)}</b></div><div><span>Taghældning</span><b>${f.pitch ? f.pitch + "°" : "Fladt"}</b></div><div><span>Husdybde</span><b>${mm(f.dybde)}</b></div>`
+    : `<div><span>Vinduer</span><b>${f.vinduer} stk.</b></div><div><span>Glasareal</span><b>${dk(f.glas)} m²</b></div><div${f.glasPct < 10 ? ' class="warn"' : ""} title="Tommelfingerregel: glasareal på mindst 10 % af gulvarealet giver godt dagslys"><span>Glas ift. gulv</span><b>${dk(f.glasPct)} %</b></div><div><span>Kiphøjde</span><b>${mm(f.kip)}</b></div>`;
+}
 function renderSection(m) {
+  heightKpi("cadSecKpi", m, "snit");
   const host = $("#cadSection"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="muted">Tegn mindst fire ydervægge for at få et snit.</div>`; return; }
   const cb = document.querySelector('[data-secv="2"]'); if (cb) { cb.hidden = !m.annex; if (!m.annex && secView === 2) { secView = 0; document.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.secv === "0"))); } }
@@ -633,12 +650,16 @@ function roomsTable(m) {
   const wins = [];
   for (const w of m.walls) { let g; try { g = wallGeom(w); } catch { continue; } for (const o of w.openings || []) if (o.type !== "door") wins.push({ x: w.x1 + g.ux * o.pos, y: w.y1 + g.uy * o.pos, a: (o.width * o.height) / 1e6 * 0.75 }); }
   const OPH = /stue|køkken|koekken|alrum|værelse|vaerelse|sove|kontor|spise|ophold/i, tot = rooms.reduce((s, r) => s + r.area, 0);
+  let nOph = 0, nBad = 0;
   const rowsH = rooms.map((r, i) => {
     const b = r.bbox, glas = wins.filter((w) => w.x >= b.x0 - 450 && w.x <= b.x1 + 450 && w.y >= b.y0 - 450 && w.y <= b.y1 + 450).reduce((s, w) => s + w.a, 0);
-    const need = OPH.test(r.name) ? r.area * 0.1 : 0, ok = !need || glas >= need;
-    return `<tr><td><input class="rm-name" data-room="${i}" value="${esc(r.name)}" aria-label="Rummets navn"></td><td class="n">${String(r.area).replace(".", ",")} m²</td><td class="n">${glas ? String(Math.round(glas * 10) / 10).replace(".", ",") + " m²" : "–"}</td><td class="n">${need ? (ok ? '<span class="ok">✓</span>' : '<span class="bad" title="Under 10 % af gulvarealet">✕</span>') : ""}</td></tr>`;
+    const need = OPH.test(r.name) ? r.area * 0.1 : 0, ok = !need || glas >= need; if (need) nOph++; if (!ok) nBad++;
+    const mangler = ok ? "" : String(Math.max(0.1, Math.round((need - glas) * 10) / 10)).replace(".", ",");
+    return `<tr><td><input class="rm-name" data-room="${i}" value="${esc(r.name)}" aria-label="Rummets navn"></td><td class="n">${String(r.area).replace(".", ",")} m²</td><td class="n">${glas ? String(Math.round(glas * 10) / 10).replace(".", ",") + " m²" : "–"}</td><td class="n">${need ? (ok ? '<span class="ok">✓</span>' : '<span class="bad" title="Under 10 % af gulvarealet">✕ <small>+' + mangler + ' m²</small></span>') : ""}</td></tr>`;
   }).join("");
-  return `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Rum i tegningen</h3><span class="muted" style="font-size:12.5px">${rooms.length} rum · ${String(Math.round(tot * 10) / 10).replace(".", ",")} m² netto</span></div>
+  const dkn = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+  return `<div class="cad-kpi"><div><span>Rum</span><b>${rooms.length}</b></div><div><span>Nettoareal</span><b>${dkn(tot)} m²</b></div><div><span>Opholdsrum</span><b>${nOph}</b></div><div${nBad ? ' class="warn"' : ""} title="Opholdsrum hvor glasarealet er under 10 % af gulvarealet"><span>Mangler dagslys</span><b>${nBad ? nBad + " rum" : "Ingen"}</b></div></div>
+  <div class="card"><div class="row"><h3 class="grow" style="margin:0">Rum i tegningen</h3><span class="muted" style="font-size:12.5px">${rooms.length} rum · ${String(Math.round(tot * 10) / 10).replace(".", ",")} m² netto</span></div>
     <div class="cad-take"><table class="rm-tab"><thead><tr><th>Rum</th><th class="n">Areal</th><th class="n">Glas</th><th class="n">Lys</th></tr></thead><tbody>${rowsH}</tbody></table></div>
     <p class="muted cad-note" style="margin-top:6px">Rummene findes ud fra væggene og opdateres, når du flytter dem. Ret navnet direkte her. "Lys" tjekker dagslys: glasareal mindst 10 % af gulvarealet i opholdsrum.</p></div>`;
 }
