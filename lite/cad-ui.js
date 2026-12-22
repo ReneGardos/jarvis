@@ -1030,11 +1030,19 @@ async function draw3d(m) {
     vertexShader: "varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: "uniform vec3 top; uniform vec3 hor; varying float h; void main(){ float t = pow(clamp(h, 0.0, 1.0), 0.5); gl_FragColor = vec4(mix(hor, top, t), 1.0); }" });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(300000, 32, 16), skyM); sky.position.set(cx, -2000, cz); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+  // Himlen lyser også huset op (refleksioner i glas og blødt omgivelseslys) – som i de store 3D-programmer
+  let envTex = null;
+  try { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyM));
+    const eg = new THREE.Mesh(new THREE.CircleGeometry(100, 32), new THREE.MeshBasicMaterial({ color: 0x86977a })); eg.rotation.x = -Math.PI / 2; eg.position.y = -1; es.add(eg);
+    envTex = pm.fromScene(es, 0.04).texture; scene.environment = envTex; pm.dispose(); } catch {}
+  const noiseTex = (base, v, n = 256) => { const c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d"), im = g.createImageData(n, n); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < n * n; i++) { const k = 1 + (rnd() - 0.5) * v; im.data[i * 4] = Math.min(255, base[0] * k); im.data[i * 4 + 1] = Math.min(255, base[1] * k); im.data[i * 4 + 2] = Math.min(255, base[2] * k); im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const skyDay = new THREE.Color(0x4f8fd6), skyDusk = new THREE.Color(0x5b6fa8), skyNight = new THREE.Color(0x03070f);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa38a, 1.7); scene.add(hemi); let glassM = null;
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
   sun.position.set(cx + R * 0.9, R * 1.7, cz + R * 1.3); sun.target.position.set(cx, 0, cz); scene.add(sun, sun.target);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 3; sun.shadow.normalBias = 30;
   Object.assign(sun.shadow.camera, { left: -R * 1.5, right: R * 1.5, top: R * 1.5, bottom: -R * 1.5, near: 100, far: R * 6 }); sun.shadow.bias = -0.0005;
   const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e9), vclip = new THREE.Plane(new THREE.Vector3(1, 0, 0), 1e9), clips = [clip, vclip];
   const toGeom = (mesh, group) => {
@@ -1046,7 +1054,7 @@ async function draw3d(m) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
   };
-  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, clippingPlanes: clips, ...o });
+  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, envMapIntensity: 0.3, side: THREE.DoubleSide, clippingPlanes: clips, ...o });
   // Facade med rigtigt materiale: mursten i forbandt (fuger), langformat tegl, brædder, plader eller puds – tegnet i shaderen ud fra verdenskoordinater (mm)
   const FCd = facadeOf(m), PAT = { brick: 1, longbrick: 2, boardV: 3, boardH: 4, panel: 5, seam: 6, render: 7 }[FCd.pattern] || 7;
   const facadeMat = (color, o = {}) => {
@@ -1233,7 +1241,7 @@ async function draw3d(m) {
   }
   if (gpos.length) wallObjs.push(...addMesh(geomFrom(gpos), facadeMat(facade, { roughness: 0.95 })));
   // Vinduer med karm, glas og sålbænk; døre med karm og dørblad
-  const glass = glassM = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, clippingPlanes: clips });
+  const glass = glassM = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.32, roughness: 0.04, metalness: 0, envMapIntensity: 1.8, reflectivity: 0.9, side: THREE.DoubleSide, clippingPlanes: clips });
   const doorM = mat(0x4a3a2a), frameM = mat(frameC), sillM = mat(0x6d7075);
   const box = (w, h, d, material, x, y, z, ang) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); o.position.set(x, y, z); o.rotation.y = ang; o.castShadow = true; scene.add(o); return o; };
   for (const w of m.walls) {
@@ -1300,7 +1308,17 @@ async function draw3d(m) {
     const gp = m.site?.grundPts;
     if (gp?.length > 2) {
       const lawn = new THREE.ShapeGeometry(new THREE.Shape(gp.map(([x, y]) => new THREE.Vector2(x, y)))); lawn.rotateX(-Math.PI / 2);
-      gadd(new THREE.Mesh(lawn, new THREE.MeshStandardMaterial({ color: 0x7ea35c, roughness: 1 }))).position.y = -150;
+      const lawnT = noiseTex([150, 190, 104], 0.3); lawnT.repeat.set(1 / 1400, 1 / 1400);
+      gadd(new THREE.Mesh(lawn, new THREE.MeshStandardMaterial({ color: 0xffffff, map: lawnT, roughness: 1, envMapIntensity: 0.3 }))).position.y = -150;
+      // Træer i de hjørner af grunden, der ligger længst fra huset
+      const trunkM = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 1 }), leafM = new THREE.MeshStandardMaterial({ color: 0x4f8a3c, roughness: 1, flatShading: true, envMapIntensity: 0.4 }), leafM2 = new THREE.MeshStandardMaterial({ color: 0x3f7434, roughness: 1, flatShading: true, envMapIntensity: 0.4 });
+      const hb = bounds(m), hcx = (hb.minX + hb.maxX) / 2, hcy = (hb.minY + hb.maxY) / 2, gc = [gp.reduce((a, q) => a + q[0], 0) / gp.length, gp.reduce((a, q) => a + q[1], 0) / gp.length];
+      gp.map((q) => { const L = Math.hypot(gc[0] - q[0], gc[1] - q[1]) || 1; return [q[0] + ((gc[0] - q[0]) / L) * 2600, q[1] + ((gc[1] - q[1]) / L) * 2600]; })
+        .filter(([x, y]) => x < hb.minX - 2200 || x > hb.maxX + 2200 || y < hb.minY - 2200 || y > hb.maxY + 2200)
+        .sort((a, q) => Math.hypot(q[0] - hcx, q[1] - hcy) - Math.hypot(a[0] - hcx, a[1] - hcy)).slice(0, 3).forEach(([x, y], ti) => {
+          const k = 0.85 + ti * 0.18, tr = gadd(new THREE.Mesh(new THREE.CylinderGeometry(90 * k, 140 * k, 2400 * k, 8), trunkM)); tr.position.set(x, 1200 * k - 150, -y); tr.castShadow = true;
+          [[0, 3500, 1500], [520, 2850, 1100], [-470, 3000, 1050]].forEach(([dx, hy, r], i) => { const cr = gadd(new THREE.Mesh(new THREE.IcosahedronGeometry(r * k, 1), i ? leafM2 : leafM)); cr.position.set(x + dx * k, hy * k, -y + (i === 1 ? 320 : -220) * k); cr.castShadow = true; });
+        });
       const gcx = gp.reduce((a, p) => a + p[0], 0) / gp.length, gcy = gp.reduce((a, p) => a + p[1], 0) / gp.length, ap = m.site.addrPt;
       let street = -1; if (ap) { let bd = Infinity; gp.forEach((a, i) => { const q = gp[(i + 1) % gp.length], dx = q[0] - a[0], dy = q[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((ap[0] - a[0]) * dx + (ap[1] - a[1]) * dy) / L2)), dd = Math.hypot(ap[0] - a[0] - t * dx, ap[1] - a[1] - t * dy); if (dd < bd) { bd = dd; street = i; } }); }
       const hedgeM = new THREE.MeshStandardMaterial({ color: 0x3d6b35, roughness: 1 });
@@ -1338,7 +1356,13 @@ async function draw3d(m) {
     const ln = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xc0392b, dashSize: 600, gapSize: 300 })); ln.computeLineDistances(); scene.add(ln);
   }
   // Terræn
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(R * 6, 64), new THREE.MeshStandardMaterial({ color: MAT.ground, roughness: 1 }));
+  // Terrænet fortsætter ud til horisonten og toner ud i disen, i stedet for at ende i en skarp kant
+  const groundT = noiseTex([176, 190, 160], 0.16); groundT.repeat.set(R * 90 / 2600, R * 90 / 2600); scene.fog.near = R * 5; scene.fog.far = R * 30;
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(R * 45, 96), new THREE.MeshStandardMaterial({ color: 0xffffff, map: groundT, roughness: 1, envMapIntensity: 0.25 }));
+  { // Blød kontaktskygge under huset, så det står på jorden og ikke svæver
+    const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 26, 64, 64, 64); gr.addColorStop(0, "rgba(0,0,0,.5)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const cs = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 1.55, b.d * 1.55), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.3, toneMapped: false }));
+    cs.rotation.x = -Math.PI / 2; cs.position.set(cx, -138, cz); cs.renderOrder = 1; scene.add(cs); }
   ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -160, cz); ground.receiveShadow = true; scene.add(ground);
   const grid = new THREE.GridHelper(R * 6, Math.round(R * 6 / 1000), 0xb9c1b0, 0xc9cfbf); grid.position.set(cx, -155, cz); scene.add(grid);
   grid.material.transparent = true; if (m.site?.grundPts?.length > 2) grid.visible = false; // græsplænen erstatter rutenettet
@@ -1358,7 +1382,7 @@ async function draw3d(m) {
     const p = sunPosition({ n: sunSt.n, hour: sunSt.hour, lat: ll.lat, lon: ll.lon }), d = sunDir(Math.max(p.alt, 2), p.az, north);
     sun.position.set(cx + d[0] * R * 3, d[2] * R * 3, cz - d[1] * R * 3); sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld();
     const day = Math.max(0, Math.min(1, (p.alt + 3) / 15)), night = 1 - Math.max(0, Math.min(1, (p.alt + 8) / 10)), dusk = Math.max(0, 1 - Math.abs(p.alt - 3) / 9) * (1 - night);
-    sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = 0.25 + 1.45 * day;
+    sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = envTex ? 0.3 + 1.05 * day : 0.25 + 1.45 * day; scene.environment = night > 0.5 ? null : envTex;
     const bg = cNight.clone().lerp(cDay, 1 - night).lerp(cDusk, dusk * 0.7); scene.background = bg; scene.fog.color.copy(bg);
     skyM.uniforms.hor.value.copy(bg); skyM.uniforms.top.value.copy(skyNight.clone().lerp(skyDay, 1 - night).lerp(skyDusk, dusk * 0.6));
     grid.material.opacity = 0.15 + 0.85 * day;
