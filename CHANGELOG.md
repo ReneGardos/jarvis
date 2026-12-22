@@ -3,8 +3,15 @@
 ## Rettet: Live hoppede tilbage, når man gik til en anden side
 
 - **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.
-- **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
+- **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Sider, der stadig er ved at blive hentet, når man går videre, startes heller ikke længere. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
 - Afprøvet: Live → Opgaver, Chat, Forside, Kontrolcenter og Mere. Ingen Live-indhold og ingen Live-kald efter skiftet. Den gamle version tegnede Live oven på siden 6 gange på 15 sekunder.
+
+## v287 – Husanalysen rettet ud fra de rigtige serverlogs
+- **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
+- **Bygningsomrids:** hentes nu fra OpenStreetMaps eget API først; Overpass-spejlene svarede "200 OK" med en fejlside og gav intet hus.
+- **Luftfoto:** Esri hentes i Web Mercator først (UTM-kaldet gav fejl 500 hver gang).
+- **Adresse:** "Danmarksgade 31, 7430 Ikast" i stedet for "31, Danmarksgade, Marienlund …" – salgsopslag søgte før kun på "31".
+- **Sagskortet:** nyt udseende (nøgletal i én linje, tjekliste, store knapper) og tydelig besked når Datafordeler-nøglen mangler.
 
 ## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
 
