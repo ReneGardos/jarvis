@@ -2227,7 +2227,8 @@ document.addEventListener("click", (e) => {
   }).catch(() => {});
   if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
-  if (!state.settings.holoIntro) { state.settings.holoIntro = true; state.settings.theme = "holo"; save("settings"); }
+  // Studio (dec. 2026) er det nye udseende. Skiftes én gang; et andet tema kan vælges under Indstillinger → Udseende
+  if (!state.settings.studioIntro) { const had = state.settings.holoIntro && state.settings.theme && state.settings.theme !== "holo"; state.settings.studioIntro = state.settings.holoIntro = true; if (!had) state.settings.theme = "studio"; save("settings"); }
   try { applyLook(state.settings); } catch (e) { console.warn("look:", e); }
   try { applyPatches(); } catch (e) { console.warn("self-edit patches:", e); }
   try { updateHeader(); } catch (e) { console.warn(e); }
