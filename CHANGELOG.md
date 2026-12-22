@@ -1,12 +1,23 @@
 # Changelog
 
-## v312 – Roligere top på forsiden
+## v313 – Roligere top på forsiden
 
 - **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.
 - **Kontrolcenter-linjen** følger det nye udseende og siger, hvad der ikke virker, i stedet for bare "Noget virker ikke".
 - **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
 - **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
 - **Jarvis har lagt mærke til** står nu under dine kort.
+
+## Jarvis lytter hele tiden – og flere sider bygger sig op, mens du taler (app v312)
+
+- **Lyt hele tiden (overalt):** du kan tale videre, mens Jarvis tænker. Næste sætning bliver hørt og vist med det samme, og Jarvis svarer på dem i rækkefølge. Jarvis venter med at tale, til du er færdig med din sætning. Mikrofonen slukker ikke længere efter et par tavse runder – kun når du siger stop eller trykker. Kan slås fra under Tale og stemme ("Lyt hele tiden").
+- **Lærredet** lytter, så længe det er åbent.
+- **Sider der lytter med:** på Animationer, 3D-print og Studio går hver sætning direkte til siden, og den ændrer sig med det samme – uden chat og uden oplæsning:
+  - Animationer: "titlen skal være Sommerudsalg", "tilføj gratis fragt", "skift til klaptavle", "gem videoen".
+  - 3D-print: ny måde **Med ord** – "en knage til badeværelset, 6 cm høj", "gør den 1 cm bredere", "tilføj to skruehuller". Også med tekstfelt og fortryd.
+  - Studio: siden bygges, mens du taler ("lav en overskrift", "tilføj en graf over omsætningen").
+- Rettet: en optagelse kunne hænge, hvis Jarvis begyndte at tale, mens mikrofonen stadig var åben.
+- **Lærredets 3D** bruger nu 3D-biblioteket, der ligger i appen (virker uden net), og den flade tegning skjules rigtigt i 3D.
 
 ## Nyt udseende i hele appen: Studio (app v311) – 22. december 2026
 
@@ -61,6 +72,7 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - Svarer Yahoo ikke serveren, viser Investering nu **seneste lukkekurs fra Stooq** i stedet for "ingen kurs" – for amerikanske aktier, S&P 500, Nasdaq, DAX, guld og dollar/euro i kroner. Papirerne mærkes "lukkekurs", og siden siger det øverst.
 - Grafen (1 uge til 5 år) falder tilbage til daglige kurser fra Stooq på samme måde. Dagens forløb kan ikke vises uden Yahoo.
 - Danske aktier, C25, VIX, renten og olie har ingen reserve endnu.
+- **Markedsnyheder på dansk:** nyhederne på Investering kommer nu fra DR Penge, Børsen og MarketWatch (udgivernes egne RSS-feeds) i stedet for GDELT, som afviste serveren med "for mange forespørgsler". Danske aktier viser de overskrifter fra DR og Børsen, der nævner dem. Stemningsprikken forstår nu også danske ord (stiger, dykker, opjusterer, underskud …).
 ## v302 – Rum og Design
 - **Rum:** nøgletal øverst (antal rum, nettoareal, opholdsrum, rum der mangler dagslys) og hvor meget glas der mangler i hvert rum.
 - **Design:** stilarterne står i to kolonner med farvebånd, så der skal rulles halvt så meget.
@@ -115,6 +127,12 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
 
+
+## Trader i chatten: tidsmaskine, signaler og papirkonto som kort
+
+- **Tidsmaskinen** viser nu, hvor ofte handlen rammer målet, som ét stort tal med en bjælke over udfaldene (mål, ingen af delene, stop), en tydelig vurdering og indgang, stop og mål samlet. Knapperne "Hvor mange må jeg købe?" og "Prøv på papir" fører videre.
+- **Signaler på din liste** står som ét felt pr. papir med mærke (Udbrud, Oversolgt, Tæt på) og knappen "Test i tidsmaskinen".
+- **Positionsstørrelse, papirkonto, nyheder og kursalarmer** har fået samme kort i stedet for tabeller og lange tekster.
 
 ## Aktier i chatten: analysen som ét kort
 
