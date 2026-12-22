@@ -1,6 +1,6 @@
 # Changelog
 
-## Gratis billeder i chatten og på Billeder (app v288) – 22. december 2026
+## Gratis billeder i chatten og på Billeder (app v289) – 22. december 2026
 
 - **Chatten laver selv billeder**: "lav et billede af …" → nyt chatværktøj `image_make` kører med det samme (ingen Udfør)
   og viser billedet med Gem, Del og Redigér. Den gratis chat-AI skriver en detaljeret engelsk fotobeskrivelse først.
@@ -13,6 +13,22 @@
 - Billeder-siden brugte før `/api/image`, som aldrig er udgivet (betalt, holdt ude af `deploy-gateway.mjs`) → gav fejl. Den
   bruger nu den gratis motor. `api/image.js` ligger der stadig til en evt. betalt opgradering.
 - Manager-agenten "billede" har fået `image_photo_create`. Test: `lite/tests/imagegen.test.js`, browsertest `lite/tests/imagegen_ui.py` (i CI).
+## Rettet: "AI-udbyderen svarede med en fejl"
+
+- **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.
+- **Rettelse på serveren:** Forespørgslen gøres nu så lille, at den passer, før den sendes – først ved at sætte lidt mindre plads af til svaret, og om nødvendigt ved at lade de ældste beskeder i en lang samtale ude (systemprompten og din nyeste besked bevares altid). Afviser en model den alligevel, prøves samme model igen med en mindre forespørgsel.
+- Fejlbeskeden viser nu den rigtige årsag i stedet for den sidste udbyders fejl.
+
+## v288 – Chatten starter i bunden på iPad og computer; gadesøgningen vises med det samme
+
+- **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
+- **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
+- Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
+
 ## v287 – Husanalysen rettet ud fra de rigtige serverlogs
 - **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
 - **Bygningsomrids:** hentes nu fra OpenStreetMaps eget API først; Overpass-spejlene svarede "200 OK" med en fejlside og gav intet hus.
