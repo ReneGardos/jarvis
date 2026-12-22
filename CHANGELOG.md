@@ -1,5 +1,9 @@
 # Changelog
 
+## Rettet: Skycomputeren fik en forældet pakke
+
+- Kravet om wcmatch 13 fik serveren til at installere en gammel udgave af Skycomputerens pakke (1.0.2 i stedet for 2.7), som Jarvis ikke kan starte den med. Kravet er fjernet, og en test holder øje med det.
+
 ## v303 – Hurtigere test, sikrere udgivelse og en rettelse på Enheder
 
 - **Enheder:** søgte man, mens siden stadig hentede, kunne et gammelt svar lægge sig oven på de nye tal. Nu tegnes kun det nyeste. (Det var også grunden til, at testen fejlede en gang imellem.)
