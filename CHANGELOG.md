@@ -1,13 +1,22 @@
 # Changelog
 
-## Investering: sammenlign, hent beholdning ind, fordeling og regnskabsdatoer (app v292)
+## Investering: sammenlign, hent beholdning ind, fordeling og regnskabsdatoer (app v296)
 
 - **Sammenlign papirer:** Vælg op til fire fra din liste og se, hvem der har klaret sig bedst over 1 måned, 6 måneder, 1 år eller 5 år – alle regnet i procent fra samme startdag.
 - **Hent din beholdning ind på én gang:** Eksportér fra Nordnet eller Saxo (eller et regneark), vælg filen, og Jarvis læser navn, antal og købskurs. Du kan også bare skrive "10 NVDA 100". Symboler, Jarvis kun har gættet ud fra navnet, er markeret, så du kan rette dem først. Filen bliver på din enhed.
 - **Fordeling:** Se, hvor meget hvert papir og hver valuta fylder – med besked, hvis tre papirer er næsten det hele, eller hvis det meste ligger i dollar.
 - **Kommende regnskaber:** Hvornår selskaberne på din liste aflægger regnskab, nærmeste først. Kræver den gratis Finnhub-nøgle og dækker kun amerikanske aktier.
 
-## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v290)
+## Intelligence Engine 1.1 – prøvet mod de rigtige kilder (app v295)
+
+- **Søgeplan:** spørgsmålet laves om til søgeord på dansk og engelsk, og hver kilde får dem, den forstår. Før fik engelske databaser den danske sætning og svarede ofte intet.
+- **Relevans før pålidelighed:** kilder, der ikke handler om emnet, ryger ud. Før kunne en fin, men irrelevant artikel ligge øverst.
+- **Rapporten bliver skrevet:** store undersøgelser var for store til Groqs minutloft og endte som en linkliste. Nu holdes størrelsen, og for store opgaver går videre til en model med mere plads – også for de andre server-agenter.
+- **Ærlig påstandskontrol:** en kildehenvisning er ikke længere nok til "Verificeret". Tal og indhold holdes op mod kildens tekst, og en AI-sammenfatning tæller aldrig som kilde.
+- **Reparerede kilder:** data.gov (nyt API), Marginalia (nyt API), Common Crawl (ældre indeks som reserve), PubMed (resuméer og relevans), GitHub (relevans i stedet for flest stjerner).
+- **Test alle kilder** i Intelligence Center, og en ugentlig live-prøve i GitHub Actions.
+
+## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v294)
 
 - **Ny side Investering** (Mere → Salg og marked, kommandopaletten, eller `#invest`). Den opdaterer selv hvert minut, mens den er åben.
 - **Markedet nu:** C25, S&P 500, Nasdaq, Europa, DAX, VIX, renten, dollaren, guld, olie, Bitcoin og Ethereum med dagens ændring.
@@ -19,6 +28,21 @@
 - Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
 
+## Bolig: Jarvis søger selv på DBA (app v293)
+
+- Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
+- Samme søgeord slås højst op hver 6. time, og serveren gemmer hvert svar i en time, så DBA ikke belastes.
+- "Gives væk" læses som gratis.
+- **Ikke automatisk:** Facebook Marketplace (kræver dit login) og Boliga (deres robots.txt forbyder automatiske postnummer-søgninger og AI-robotter). De virker fortsat med "Send til Jarvis"-bogmærket fra din egen browser.
+
+## Lærred: Jarvis tegner, mens du taler (app v292)
+
+- **Sig "tegn en raket"** (eller skriv det i chatten) → lærredet åbner, og Jarvis begynder at tegne med det samme. Figurerne kommer frem én ad gangen, mens AI'en skriver.
+- **Bliv ved med at tale:** på lærredet lytter Jarvis hele tiden. Hver sætning tegnes for sig, mens mikrofonen allerede hører den næste – den venter ikke på et svar og læser ikke op. "Giv den røde finner", "flere vinduer", "gør flammerne større" bygger videre på tegningen.
+- **"Lav det om til 3D"** → samme tegning som 3D-model (drej med fingeren). **"Lav det om til en video"** → Jarvis finder på en bevægelse (raketten letter) og afspiller den. **"Gem"** gemmer billede eller video. Også: "fortryd", "start forfra", "tilbage til 2D", "stop".
+- Tegn selv med fingeren (✏️). Kortere pause (1 sek.) før en sætning sendes på lærredet, og Jarvis stopper ikke efter få sekunders stilhed.
+- Byggetegninger ("tegn plantegningen", "carport", "tilbygning") går stadig til Tegning/CAD.
+- Findes under Mere → Værktøjer → Lærred, i søgningen og med "åbn lærredet".
 
 ## AI: Mistral (open source) som hovedmodel, NVIDIA som reserve
 

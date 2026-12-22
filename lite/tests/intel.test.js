@@ -54,6 +54,15 @@ test("intel: værktøjet er registreret i chatten og kræver login", async () =>
   assert.equal(off.ok, false);
 });
 
+test("intel: påstande vises med ærlig status og grund, og en rapport uden AI siger det", () => {
+  const h = resultHtml({ ...RES, claims: [{ text: "4711 servere [1]", sources: [1], status: "weak", reason: "tallet 4711 står ikke i kilden" }, { text: "x [1]", sources: [1], status: "unchecked" }] });
+  assert.match(h, /tallet 4711 står ikke i kilden/);
+  assert.match(h, /Ikke efterprøvet/);
+  assert.match(h, /\(0\/2 efterprøvet\)/);
+  assert.match(resultHtml({ ...RES, ai: false }), /Ingen AI-model kunne skrive rapporten/);
+  assert.ok(!/Ingen AI-model/.test(resultHtml(RES)));
+});
+
 test("intel: graf tegner bekræftede og udledte relationer forskelligt; forudindstillinger dækker sektionerne", () => {
   const svg = graphSvg({ nodes: [{ id: 1, name: "xz", kind: "product" }, { id: 2, name: "Tukaani", kind: "company" }],
     edges: [{ src: 1, dst: 2, relation: "fra", confirmed: true }, { src: 2, dst: 1, relation: "ejer", confirmed: false }] });

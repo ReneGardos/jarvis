@@ -49,7 +49,7 @@ def test_intel_flow(users, monkeypatch):  # noqa: F811
             r = await c.post("/api/intel/research", json={"query": "CVE-2024-3094 xz backdoor", "depth": "quick"}, headers=a)
             assert r.status_code == 200, r.text
             res = r.json()
-            assert res["id"] and res["sources"] and res["claims"]
+            assert res["id"] and res["sources"] and res["ai"] is False
             rid = res["id"]
             full = (await c.get(f"/api/intel/reports/{rid}", headers=a)).json()
             assert full["source_list"][0]["url"] and full["expires_at"]           # opbevaringstid sat (30 dage)

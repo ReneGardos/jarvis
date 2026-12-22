@@ -132,6 +132,26 @@ async def providers(db: AsyncSession = Depends(get_db), user: User = Depends(cur
             "daily_limit": DAILY_LIMIT}
 
 
+_last_probe: dict[int, float] = {}
+
+
+@router.post("/probe", summary="Test alle kilder live fra serveren")
+async def probe(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    import time
+
+    import httpx
+
+    from app.intel.probe import all_sources
+    wait = 120 - (time.time() - _last_probe.get(user.id, 0))
+    if wait > 0:
+        raise HTTPException(429, f"Kilderne er lige testet – prøv igen om {int(wait) + 1} sekunder")
+    _last_probe[user.id] = time.time()
+    pr = await S.prefs(db, user.id)
+    async with httpx.AsyncClient(timeout=22, headers={"User-Agent": P.UA}) as c:
+        rows = await all_sources(P.Ctx(client=c, keys=await _keys(db), feeds=pr.get("feeds") or []), 22)
+    return {"results": rows, "ok": sum(r["state"] == "ok" for r in rows), "tried": sum(r["state"] != "skip" for r in rows)}
+
+
 @router.get("/settings")
 async def get_settings_(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     return await S.prefs(db, user.id)
@@ -225,15 +245,18 @@ async def report(rid: int, db: AsyncSession = Depends(get_db)):
     return r
 
 
+CLAIM_LABELS = {"verified": "Efterprøvet", "single": "Én kilde", "weak": "Svag", "unchecked": "Ikke efterprøvet", "unsupported": "Uden belæg"}
+
+
 def to_markdown(r: dict) -> str:
     v = r.get("verification") or {}
     head = [f"# Research: {r['query']}", "", f"*Dybde: {r['depth']} · {r.get('created_at', '')[:16]} · kilder: {r['sources']} · "
-            f"primære {v.get('primary', 0)}, bekræftede {v.get('corroborated', 0)}, enkelt {v.get('single', 0)}, ubekræftede {v.get('unverified', 0)}*", ""]
+            f"primære {v.get('primary', 0)}, omtalt af flere {v.get('corroborated', 0)}, enkelt {v.get('single', 0)}, ubekræftede {v.get('unverified', 0)}*", ""]
     claims = r.get("claims") or []
     tail = []
     if claims:
         tail = ["", "## Påstandskontrol", "| Status | Påstand | Kilder |", "|---|---|---|"]
-        tail += [f"| {c['status']} | {c['text'].replace('|', '/')[:200]} | {', '.join(map(str, c['sources']))} |" for c in claims]
+        tail += [f"| {CLAIM_LABELS.get(c['status'], c['status'])}{' (' + c['reason'] + ')' if c.get('reason') else ''} | {c['text'].replace('|', '/')[:200]} | {', '.join(map(str, c['sources']))} |" for c in claims]
     return "\n".join(head) + r.get("report", "") + "\n".join(tail) + "\n"
 
 
