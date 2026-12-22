@@ -1,6 +1,6 @@
 # Changelog
 
-## v290 – Chatten: intet dækker skrivefeltet eller svarene
+## v291 – Chatten: intet dækker skrivefeltet eller svarene
 
 - **iPad:** Tale-knappen i bundmenuen stak et par millimeter op over skrivefeltets kant. Skrivefeltet sidder nu lidt højere, så de ikke rører hinanden.
 - **Computer:** Den runde "Tal"-knap nederst til højre lå oven på svarene og forslagene i chatten. Den er skjult i chatten, fordi skrivefeltet har sin egen mikrofon. På de andre sider er den der stadig.
