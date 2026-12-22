@@ -13,6 +13,7 @@ import { iso } from "./clean-ops.js";
 import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
 import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { voiceFind } from "./voice-nav.js";
+import * as Sketch from "./sketch-ui.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, playBlob, recordOnce, releaseForSpeech, stopPlayer, unlockInGesture, vadStep } from "./mic.js";
 export { LISTEN, speechLevel, vadStep, chunkSpeech, newSentences } from "./mic.js";
@@ -54,6 +55,7 @@ function setPhase(p) {
   const l = $("#vLabel"); if (l) { delete l.dataset.dead; l.textContent = V.on ? (LABEL[p] || "") : LABEL.off; }
   const t = $("#vToggle"); if (t) t.hidden = !V.on;
   try { document.body.dataset.voice = V.on ? p : "off"; } catch {}
+  try { Sketch.micState(); } catch {}
   drawMini();
 }
 
@@ -446,7 +448,8 @@ async function listen() {
   const tOpen = performance.now();
   try { await openMic(); trace("mic", { ok: true, ms: Math.round(performance.now() - tOpen), ...micState() }); } catch (e) { trace("mic", { ok: false, err: e.message }); heard(e.message); return stopVoice(); }
   if (!V.on) return;
-  const st = { floor: V.floor };
+  // På lærredet er en kortere pause nok: hver bid tegnes for sig, så det føles levende, og intet går tabt, hvis en sætning deles.
+  const st = { floor: V.floor, pauseMs: Sketch.live() ? 1000 : 0 };
   let spoke = false, peak = 0, overlap = false;      // overlap = Jarvis talte selv under optagelsen (så er det hans egen stemme)
   V.recording = true; V.sendNow = false;
   const res = await recordOnce({
@@ -475,11 +478,34 @@ async function listen() {
   if (!res.blob || res.blob.size < 1200 || !spoke || weak || tooShort) {
     if (spoke && (weak || tooShort) && V.sendNowUsed) heard("Jeg hørte ikke noget – tal lidt højere eller tættere på.");
     V.idle++;
-    if (V.idle >= 3) { heard("Jeg hørte ikke noget i et stykke tid, så jeg stopper. Tryk igen, når du vil tale."); return stopVoice(); }
+    // På lærredet kigger man ofte bare på tegningen et stykke tid – så lytter Jarvis meget længere, før den stopper.
+    if (V.idle >= (Sketch.live() ? 40 : 3)) { heard("Jeg hørte ikke noget i et stykke tid, så jeg stopper. Tryk igen, når du vil tale."); return stopVoice(); }
     return listen();
   }
   V.idle = 0;
+  // Lærredet: lyt videre MED DET SAMME, mens sætningen bliver til tekst og tegnes. Så kan du blive ved med at tale.
+  if (Sketch.live()) { const b = res.blob, ty = res.type; V.sketchWork = (V.sketchWork || Promise.resolve()).then(() => sketchTurn(b, ty)).catch(() => {}); return listen(); }
   await transcribe(res.blob, res.type);
+}
+
+/** Én sætning på lærredet: tekst → tegning. Ingen oplæsning og ingen venten – mikrofonen lytter allerede igen. */
+async function sketchTurn(blob, type) {
+  if (!V.on) return;
+  const t0 = performance.now();
+  const r = await stt(blob, type);
+  trace("stt", { ok: !r.error, chars: (r.text || "").length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0), sketch: true, ...(r.q || {}) });
+  if (r.error) { heard("Talegenkendelsen fejlede: " + r.error); return; }
+  const text = r.text && !(r.q?.sec > 0 && r.q.sec < 0.6) && !echoOfPrompt(r.text, sttVocabulary(state)) ? r.text : "";
+  if (!text || !V.on) return;
+  bubble("du", text);
+  sketchText(text);
+}
+function sketchText(text) {
+  if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
+  const found = voiceFind(text, state);
+  if (found && found.view !== "laerred") { trace("find", { kind: found.kind, view: found.view }); try { commandDeps().go(found.view); } catch {} bubble("jarvis", found.say); return; }
+  trace("sketch", { chars: text.length });
+  Sketch.hear(text);                                  // køres i lærredets egen kø – vi venter ikke på den
 }
 
 // iOS-appen: talegenkendelse på selve telefonen (lyden forlader ikke enheden, ingen server-kald)
@@ -492,8 +518,9 @@ async function listenNative() {
   stopPulse();
   if (!V.on) return;
   if (text.trim()) bubble("du", text.trim());
-  if (!text.trim()) { V.idle++; if (V.idle >= 3) return stopVoice(); return listen(); }   // 3× stilhed → stop
+  if (!text.trim()) { V.idle++; if (V.idle >= (Sketch.live() ? 40 : 3)) return stopVoice(); return listen(); }   // 3× stilhed → stop (lærredet: længere)
   V.idle = 0;
+  if (Sketch.live()) { sketchText(text.trim()); return listen(); }   // lærredet: tegn imens, lyt videre med det samme
   setPhase("thinking");
   await handle(text.trim());
 }
@@ -530,6 +557,14 @@ async function handle(text) {
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
+  // "Tegn en raket" → lærredet åbner, og Jarvis begynder at tegne med det samme. Ingen oplæsning: vi lytter videre straks.
+  if (Sketch.wantsSketch(text)) {
+    trace("sketch", { open: true });
+    try { commandDeps().go("laerred"); } catch {}
+    bubble("jarvis", "Jeg tegner – bare fortæl videre.");
+    Sketch.hear(text);
+    return next();
+  }
   const found = voiceFind(text, state);
   if (found) {
     trace("find", { kind: found.kind, view: found.view });
@@ -593,8 +628,8 @@ export async function startVoice() {
   V.on = true; V.idle = 0; trace("start", { page: !!$("#vLog"), brief: briefDue(), eng: voiceEngine(), call: callMode(), localReady: L.ready });
   loadServerVoices();
   if (voiceEngine() === "local" || state.settings.voiceLocalOnce) prepareLocalVoice();   // læs stemmen ind med det samme, så første svar kan høres
-  if (isNative()) { setPhase("listening"); if (briefDue()) await briefing(); if (V.on) listen(); return; }
-  if (briefDue()) {
+  if (isNative()) { setPhase("listening"); if (briefDue() && !Sketch.live()) await briefing(); if (V.on) listen(); return; }
+  if (briefDue() && !Sketch.live()) {
     // Første gang i dag: overblikket læses op MED DET SAMME i selve trykket (det kræver iPhone), og bagefter lytter Jarvis.
     unlockInGesture();
     await briefing();

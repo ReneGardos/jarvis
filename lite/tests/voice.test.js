@@ -266,3 +266,9 @@ test("nedsampling: tale bevares, lyde over 8 kHz fjernes i stedet for at blive t
   }
   assert.equal(downsample(tone(1000, 16000), 16000).length, 16000);                                // samme frekvens: uændret
 });
+
+test("lærredet: kortere pause før en sætning sendes (st.pauseMs)", () => {
+  const run = (pauseMs) => { const st = { floor: 0.001, pauseMs }; let out; for (let ms = 0; ms <= 4000; ms += 50) { out = vadStep(st, { lv: ms < 1500 ? 0.2 : 0.001, ms, alive: true }); if (out.stop) return ms; } return -1; };
+  assert.ok(run(1000) < 2600 && run(1000) > 2400, String(run(1000)));
+  assert.ok(run(0) > 3200, "standard er stadig " + LISTEN.pauseMs + " ms: " + run(0));
+});

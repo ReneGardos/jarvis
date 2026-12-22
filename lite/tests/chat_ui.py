@@ -288,6 +288,16 @@ async def run(browser, name, viewport, mobile):
     late = await page.evaluate("[Math.round(scrollY), document.documentElement.scrollHeight - innerHeight]")
     assert late[0] >= late[1] - 40, f"sent indlæst indhold skubbede chatten væk fra bunden: {late}"
 
+    # intet ligger oven på skrivefeltet eller svarene: docken (med tale-knappen) og "Tal"-knappen på computer
+    geo = await page.evaluate("""(() => { const box = document.querySelector('#composer .composer-box').getBoundingClientRect();
+        const vis = (e) => e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+        const dock = document.querySelector('.dock'); const parts = vis(dock) ? [...dock.querySelectorAll('*')].map((e) => e.getBoundingClientRect()).filter((b) => b.width) : [];
+        const fab = document.getElementById('talkFab');
+        return { boxBottom: Math.round(box.bottom), dockTop: parts.length ? Math.round(Math.min(...parts.map((b) => b.top))) : null, fab: vis(fab) }; })()""")
+    print(name, geo)
+    assert geo["dockTop"] is None or geo["dockTop"] >= geo["boxBottom"] - 1, f"docken dækker skrivefeltet: {geo}"
+    assert not geo["fab"], "Tal-knappen må ikke ligge oven på chatten (skrivefeltet har sin egen mikrofon)"
+
     assert not errors, errors
     print(f"{name}: OK ({state['calls']} chatkald)")
     await ctx.close()

@@ -23,7 +23,7 @@ export function vadStep(st, { lv, ms, alive, sendNow = false }) {
   if (lv > thr) { st.loudMs = (st.loudMs || 0) + dt; st.lastLoud = ms; if (!st.spokeAt && st.loudMs > 120) st.spokeAt = ms; }
   else if (!st.spokeAt) { st.loudMs = Math.max(0, (st.loudMs || 0) - dt / 2); st.floor = st.floor * 0.95 + lv * 0.05; }
   const stop = sendNow
-    || (st.spokeAt && ms - st.lastLoud > LISTEN.pauseMs && ms - st.spokeAt > LISTEN.minSpeechMs)
+    || (st.spokeAt && ms - st.lastLoud > (st.pauseMs || LISTEN.pauseMs) && ms - st.spokeAt > LISTEN.minSpeechMs)
     || ms > (alive ? LISTEN.maxMs : LISTEN.deadMs)
     || (alive && !st.spokeAt && ms > LISTEN.idleMs);
   return { stop: !!stop, spoke: !!st.spokeAt || !alive || sendNow, hearing: !!st.spokeAt };
