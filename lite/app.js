@@ -138,7 +138,9 @@ export function go(t) {
   document.body.dataset.tab = t;
   const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "forbindelser", "job", "intel", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
-  view().innerHTML = "";
+  // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
+  // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
+  { const old = view(); const fresh = old.cloneNode(false); fresh.onclick = null; old.replaceWith(fresh); }
   // En side må ikke efterlade tilstand på #view: Boligs fane-valg (data-blmode) skjulte ellers indholdet på ALLE andre sider bagefter
   for (const k of Object.keys(view().dataset)) delete view().dataset[k];
   logActivity("view", t);
