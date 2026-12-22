@@ -228,6 +228,8 @@ def resolve(symbol: str, kind: str = "") -> dict:
     if low in DK:
         return {"type": "aktie", "yahoo": DK[low], "stooq": "", "navn": s.title()}
     t = s.upper().replace(" ", "")
+    if t.startswith("^") or "=" in t:              # indeks, valuta, råvarer: kun Yahoo
+        return {"type": "aktie", "yahoo": t, "stooq": "", "navn": t}
     stooq = t.lower() if "." in t else f"{t.lower()}.us"
     return {"type": "aktie", "yahoo": t, "stooq": "" if t.endswith(".CO") else stooq, "navn": t}
 
@@ -363,3 +365,256 @@ async def analyze(db, symbol: str, kind: str = "") -> dict:
     return {"symbol": sym, "kilde": src, "teknisk": tech, "backtest": bt, "nyheder": ny, "vurdering": verdict(tech, bt, ny),
             "historik": [{"d": d[i], "c": round(c[i], 4)} for i in range(0, len(c), step)] + [{"d": d[-1], "c": round(c[-1], 4)}],
             "seneste": {d[i]: round(c[i], 4) for i in range(max(0, len(c) - 400), len(c))}}
+
+
+# ======================= Investeringssiden: løbende kurser, grafer, overblik, nyheder =======================
+# Kurser i løbet af dagen: krypto fra CoinGecko (ca. 1 min), amerikanske aktier fra Finnhub hvis nøglen er sat (realtid),
+# ellers Yahoo Finance-diagrammet (børskurser typisk 15 min forsinkede). Hvert svar gemmes i 60 sekunder.
+OVERVIEW = [("OMX C25", "^OMXC25"), ("S&P 500", "^GSPC"), ("Nasdaq", "^IXIC"), ("Europa 50", "^STOXX50E"), ("Tyskland DAX", "^GDAXI"),
+            ("VIX (uro)", "^VIX"), ("USA-rente 10 år", "^TNX"), ("Dollar i kroner", "DKK=X"), ("Guld", "GC=F"), ("Olie (Brent)", "BZ=F"),
+            ("Bitcoin", "btc"), ("Ethereum", "eth")]
+RANGES = {"1d": ("1d", "5m", "1"), "5d": ("5d", "30m", "7"), "1mo": ("1mo", "1d", "30"), "6mo": ("6mo", "1d", "180"), "1y": ("1y", "1d", "365"), "5y": ("5y", "1wk", "1825")}
+MAX_QUOTES = 30
+
+
+def sym_key(sym: dict) -> str:
+    return (sym.get("id") or sym.get("yahoo") or "").lower()
+
+
+def parse_yahoo_quote(j: dict) -> dict:
+    """Seneste kurs, ændring siden sidste lukning og dagens forløb fra Yahoo-diagrammet. Ren funktion."""
+    res = (j.get("chart", {}).get("result") or [None])[0] or {}
+    meta = res.get("meta") or {}
+    ts = res.get("timestamp") or []
+    cl = ((res.get("indicators", {}).get("quote") or [{}])[0].get("close") or [])
+    pts = [(int(t), float(v)) for t, v in zip(ts, cl) if v is not None]
+    kurs = meta.get("regularMarketPrice") or (pts[-1][1] if pts else None)
+    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+    if kurs is None:
+        return {}
+    kurs = float(kurs)
+    out = {"kurs": round(kurs, 4), "valuta": meta.get("currency") or "", "navn": meta.get("shortName") or meta.get("longName") or "",
+           "tid": int(meta.get("regularMarketTime") or (pts[-1][0] if pts else 0)), "boers": meta.get("exchangeName") or "",
+           "spark": [round(v, 4) for _, v in pts[:: max(1, len(pts) // 40)]] if pts else []}
+    if prev:
+        out["forrige"] = round(float(prev), 4)
+        out["aendring_pct"] = round((kurs / float(prev) - 1) * 100, 2)
+    return out
+
+
+def parse_cg_simple(j: dict, cid: str) -> dict:
+    x = (j or {}).get(cid) or {}
+    if x.get("usd") is None:
+        return {}
+    out = {"kurs": float(x["usd"]), "valuta": "USD", "tid": int(x.get("last_updated_at") or 0), "spark": []}
+    if x.get("usd_24h_change") is not None:
+        ch = float(x["usd_24h_change"])
+        out["aendring_pct"] = round(ch, 2)
+        out["forrige"] = round(out["kurs"] / (1 + ch / 100), 6) if ch > -100 else None
+    if x.get("dkk") is not None:
+        out["kurs_dkk"] = float(x["dkk"])
+    return out
+
+
+def parse_chart(j: dict) -> list[list]:
+    """[[unix-sekunder, kurs], …] fra Yahoo-diagrammet. Ren funktion."""
+    res = (j.get("chart", {}).get("result") or [None])[0] or {}
+    cl = ((res.get("indicators", {}).get("quote") or [{}])[0].get("close") or [])
+    return [[int(t), round(float(v), 4)] for t, v in zip(res.get("timestamp") or [], cl) if v is not None]
+
+
+def thin(points: list, n: int = 240) -> list:
+    if len(points) <= n:
+        return points
+    step = len(points) / n
+    out = [points[int(i * step)] for i in range(n)]
+    if out[-1] != points[-1]:
+        out.append(points[-1])
+    return out
+
+
+def movers(quotes: list[dict], n: int = 6) -> list[dict]:
+    """Største bevægelser i dag (begge veje). Ren funktion."""
+    ok = [q for q in quotes if isinstance(q.get("aendring_pct"), (int, float))]
+    return sorted(ok, key=lambda q: -abs(q["aendring_pct"]))[:n]
+
+
+async def _crypto_quotes(db, syms: list[dict]) -> dict[str, dict]:
+    if not syms:
+        return {}
+    key = await _secret(db, "coingecko_api_key")
+    ids = ",".join(sorted({s["id"] for s in syms}))
+    try:
+        j = await _get("https://api.coingecko.com/api/v3/simple/price", {"ids": ids, "vs_currencies": "usd,dkk", "include_24hr_change": "true", "include_last_updated_at": "true"},
+                       ttl=60, headers={"x-cg-demo-api-key": key} if key else None)
+    except Exception:  # noqa: BLE001
+        return {}
+    return {s["id"]: {**q, "kilde": "CoinGecko"} for s in syms if (q := parse_cg_simple(j, s["id"]))}
+
+
+async def _stock_quote(db, sym: dict, fk: str) -> dict:
+    y = sym["yahoo"]
+    q: dict = {}
+    try:
+        q = parse_yahoo_quote(await _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{y}", {"range": "1d", "interval": "5m"}, ttl=60))
+        if q:
+            q["kilde"] = "Yahoo Finance (kan være 15 min forsinket)"
+    except Exception:  # noqa: BLE001
+        q = {}
+    if fk and re.fullmatch(r"[A-Z]{1,5}", y):          # amerikansk aktie: realtid fra Finnhub
+        try:
+            f = await _get("https://finnhub.io/api/v1/quote", {"symbol": y, "token": fk}, ttl=30)
+            if f.get("c"):
+                q = {**q, "kurs": float(f["c"]), "forrige": float(f.get("pc") or 0) or q.get("forrige"), "tid": int(f.get("t") or q.get("tid") or 0),
+                     "valuta": q.get("valuta") or "USD", "kilde": "Finnhub (realtid)", "spark": q.get("spark", [])}
+                if q.get("forrige"):
+                    q["aendring_pct"] = round((q["kurs"] / q["forrige"] - 1) * 100, 2)
+        except Exception:  # noqa: BLE001
+            pass
+    return q
+
+
+async def quotes(db, symbols: list[str]) -> dict:
+    """Kurser lige nu for en liste af papirer og mønter."""
+    import asyncio
+    names = [s.strip()[:40] for s in symbols if s and s.strip()][:MAX_QUOTES]
+    syms = [(n, resolve(n)) for n in dict.fromkeys(names)]
+    cg = await _crypto_quotes(db, [s for _, s in syms if s["type"] == "krypto"])
+    fk = await _secret(db, "finnhub_api_key")
+    sem = asyncio.Semaphore(5)
+
+    async def one(name: str, sym: dict) -> dict:
+        base = {"symbol": name, "key": sym_key(sym), "type": sym["type"], "navn": sym["navn"]}
+        if sym["type"] == "krypto":
+            q = cg.get(sym["id"]) or {}
+        else:
+            async with sem:
+                q = await _stock_quote(db, sym, fk)
+        if not q:
+            return {**base, "fejl": "ingen kurs"}
+        navn = q.pop("navn", "") or base["navn"]
+        return {**base, **q, "navn": base["navn"] if sym["type"] == "krypto" or name.lower() in DK else navn}
+
+    rows = await asyncio.gather(*(one(n, s) for n, s in syms))
+    return {"kurser": list(rows), "tid": int(time.time()), "realtid_usa": bool(fk)}
+
+
+async def overview(db) -> dict:
+    r = await quotes(db, [s for _, s in OVERVIEW])
+    label = {s.lower(): n for n, s in OVERVIEW}
+    for q in r["kurser"]:
+        q["navn"] = label.get(q["symbol"].lower(), q["navn"])
+    return r
+
+
+async def chart(db, symbol: str, rng: str = "1mo") -> dict:
+    sym = resolve(symbol)
+    yr, interval, days = RANGES.get(rng, RANGES["1mo"])
+    if sym["type"] == "krypto":
+        key = await _secret(db, "coingecko_api_key")
+        j = await _get(f"https://api.coingecko.com/api/v3/coins/{sym['id']}/market_chart", {"vs_currency": "usd", "days": days},
+                       ttl=120 if rng == "1d" else 900, headers={"x-cg-demo-api-key": key} if key else None)
+        pts = [[int(t / 1000), round(float(v), 6)] for t, v in j.get("prices") or []]
+        return {"symbol": sym, "interval": rng, "punkter": thin(pts), "valuta": "USD", "kilde": "CoinGecko"}
+    j = await _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym['yahoo']}", {"range": yr, "interval": interval}, ttl=60 if rng == "1d" else 900)
+    meta = ((j.get("chart", {}).get("result") or [None])[0] or {}).get("meta") or {}
+    return {"symbol": sym, "interval": rng, "punkter": thin(parse_chart(j)), "valuta": meta.get("currency") or "", "forrige": meta.get("chartPreviousClose"),
+            "kilde": "Yahoo Finance"}
+
+
+async def market_news(db, limit: int = 14) -> list[dict]:
+    """Markedsnyheder: Finnhub (hvis nøgle) ellers GDELT. Stemning efter ordliste (ingen AI-kvote)."""
+    out: list[dict] = []
+    fk = await _secret(db, "finnhub_api_key")
+    if fk:
+        try:
+            j = await _get("https://finnhub.io/api/v1/news", {"category": "general", "token": fk}, ttl=300)
+            out += [{"titel": x.get("headline", ""), "url": x.get("url", ""), "kilde": x.get("source", ""), "tid": int(x.get("datetime") or 0)} for x in j[: limit * 2]]
+        except Exception:  # noqa: BLE001
+            pass
+    if len(out) < 6:
+        try:
+            j = await _get("https://api.gdeltproject.org/api/v2/doc/doc", {"query": '("stock market" OR stocks OR "federal reserve" OR bitcoin) sourcelang:english', "mode": "artlist",
+                                                                         "format": "json", "maxrecords": str(limit * 2), "timespan": "1d", "sort": "datedesc"}, ttl=600)
+            for a in j.get("articles", []):
+                sd = a.get("seendate") or ""
+                try:
+                    t = int(datetime.strptime(sd, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).timestamp())
+                except ValueError:
+                    t = 0
+                out.append({"titel": a.get("title", ""), "url": a.get("url", ""), "kilde": a.get("domain", ""), "tid": t})
+        except Exception:  # noqa: BLE001
+            pass
+    seen, uniq = set(), []
+    for n in out:
+        k = n["titel"].lower()[:60]
+        if n["titel"] and n["url"].startswith("http") and k not in seen:
+            seen.add(k)
+            n["sentiment"] = lexical_sentiment(n["titel"])
+            uniq.append(n)
+    return sorted(uniq, key=lambda n: -n["tid"])[:limit]
+
+
+def brief_facts(over: list[dict], watch: list[dict], headlines: list[dict]) -> str:
+    """De tal og overskrifter, AI'en må bygge dagens markedsoverblik på. Ren funktion."""
+    def line(q: dict) -> str:
+        return f"{q.get('navn') or q.get('symbol')}: {q.get('kurs')} ({q['aendring_pct']:+.2f} %)"
+    a = [line(q) for q in over if isinstance(q.get("aendring_pct"), (int, float))]
+    b = [line(q) for q in movers(watch, 8)]
+    c = [f"- {n['titel']} ({n.get('kilde', '')})" for n in headlines[:10]]
+    return "MARKEDET NU:\n" + "\n".join(a) + ("\n\nBRUGERENS LISTE (største bevægelser):\n" + "\n".join(b) if b else "") + ("\n\nOVERSKRIFTER:\n" + "\n".join(c) if c else "")
+
+
+async def brief(db, symbols: list[str]) -> dict:
+    """Kort AI-overblik: hvad flytter markedet lige nu – kun ud fra de hentede tal og overskrifter."""
+    over = (await overview(db))["kurser"]
+    watch = (await quotes(db, symbols))["kurser"] if symbols else []
+    heads = await market_news(db, 10)
+    facts = brief_facts(over, watch, heads)
+    ck = "brief:" + ",".join(sorted(s.lower() for s in symbols))
+    hit = _cache.get(ck)
+    if hit and time.time() - hit[0] < 1200:
+        return {**hit[1], "gemt": True}
+    tekst, metode = "", "tal"
+    try:
+        from app.services.businessplan import ask_json
+        j = await ask_json(db, "Du er markedsanalytiker og skriver til en dansk privatinvestor. Brug KUN tallene og overskrifterne nedenfor – opfind intet. "
+                               "Svar KUN med JSON: {\"overblik\":\"3-4 korte sætninger på dansk: hvordan bevæger markedet sig i dag, og hvad ser ud til at drive det\","
+                               "\"hold_oeje\":[\"op til 3 korte punkter om, hvad på brugerens liste der bevæger sig mest og den sandsynlige grund, hvis en overskrift forklarer det\"]}. "
+                               "Giv ingen købs- eller salgsanbefalinger.", facts, max_tokens=500)
+        tekst = str(j.get("overblik") or "")[:900]
+        punkter = [str(x)[:240] for x in (j.get("hold_oeje") or [])][:3]
+        metode = "AI"
+    except Exception:  # noqa: BLE001
+        punkter = []
+    if not tekst:
+        op = [q for q in over if (q.get("aendring_pct") or 0) > 0]
+        tekst = f"{len(op)} af {len([q for q in over if 'aendring_pct' in q])} markeder er oppe i dag." if over else ""
+    out = {"overblik": tekst, "hold_oeje": punkter, "metode": metode, "tid": int(time.time()),
+           "forbehold": "Overblik ud fra offentlige kurser og overskrifter. Ikke investeringsrådgivning."}
+    _cache[ck] = (time.time(), out)
+    return out
+
+
+async def fundamentals(db, symbol: str) -> dict:
+    """Nøgletal og næste regnskab (kræver Finnhub-nøgle; kun amerikanske aktier på gratis-planen)."""
+    sym = resolve(symbol)
+    fk = await _secret(db, "finnhub_api_key")
+    if sym["type"] != "aktie" or not fk or not re.fullmatch(r"[A-Z]{1,5}", sym["yahoo"]):
+        return {"ok": False, "grund": "ingen nøgle" if not fk else "kun amerikanske aktier"}
+    out: dict = {"ok": True, "kilde": "Finnhub"}
+    try:
+        m = (await _get("https://finnhub.io/api/v1/stock/metric", {"symbol": sym["yahoo"], "metric": "all", "token": fk}, ttl=6 * 3600)).get("metric") or {}
+        pick = {"pe": "peTTM", "markedsvaerdi_mio": "marketCapitalization", "udbytte_pct": "dividendYieldIndicatedAnnual", "hoej_52u": "52WeekHigh", "lav_52u": "52WeekLow",
+                "eps_vaekst_pct": "epsGrowthTTMYoy", "omsaetning_vaekst_pct": "revenueGrowthTTMYoy", "margin_pct": "netProfitMarginTTM", "beta": "beta"}
+        out["tal"] = {k: round(float(m[v]), 2) for k, v in pick.items() if isinstance(m.get(v), (int, float))}
+    except Exception:  # noqa: BLE001
+        out["tal"] = {}
+    try:
+        today = date.today()
+        j = await _get("https://finnhub.io/api/v1/calendar/earnings", {"symbol": sym["yahoo"], "from": today.isoformat(), "to": date.fromordinal(today.toordinal() + 120).isoformat(), "token": fk}, ttl=6 * 3600)
+        nxt = sorted((x.get("date") for x in j.get("earningsCalendar") or [] if x.get("date")))
+        out["naeste_regnskab"] = nxt[0] if nxt else ""
+    except Exception:  # noqa: BLE001
+        out["naeste_regnskab"] = ""
+    return out

@@ -1,0 +1,152 @@
+"""Browsertest: siden Investering (telefon + computer) mod en efterlignet server.
+Markedet nu, AI-overblik, liste (tilføj/fjern), beholdning med værdi i kroner, største bevægelser, nyheder,
+en side pr. papir med graf, perioder, nøgletal og kursalarm – uden vandret scroll.
+
+Kør:  python lite/tests/invest_ui.py [mappe-til-skærmbilleder]
+"""
+import asyncio, json, mimetypes, pathlib, sys, urllib.parse
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+BASE = "http://jarvis.test/"
+API = "https://jarvis-backend-gilt-seven.vercel.app"
+T0 = 1766410000
+SP = [100, 101, 99, 102, 104, 103, 106]
+
+
+def quote(sym):
+    table = {"novo": ("Novo", "novo-b.co", 412.5, -2.1, "DKK"), "vestas": ("Vestas", "vws.co", 151.2, 1.4, "DKK"), "mærsk": ("Mærsk", "maersk-b.co", 11250, 0.3, "DKK"),
+             "aapl": ("Apple Inc.", "aapl", 251.3, 0.8, "USD"), "nvda": ("NVIDIA Corporation", "nvda", 188.4, 4.6, "USD"), "btc": ("BTC", "bitcoin", 97850, -3.2, "USD"),
+             "dkk=x": ("USD/DKK", "dkk=x", 7.0, 0.1, "DKK"), "eurdkk=x": ("EUR/DKK", "eurdkk=x", 7.46, 0.0, "DKK"), "tsla": ("Tesla, Inc.", "tsla", 420.0, -6.5, "USD")}
+    k = sym.lower()
+    if k not in table:
+        return {"symbol": sym, "key": k, "type": "aktie", "navn": sym, "fejl": "ingen kurs"}
+    n, key, kurs, ch, val = table[k]
+    return {"symbol": sym, "key": key, "type": "krypto" if k == "btc" else "aktie", "navn": n, "kurs": kurs, "aendring_pct": ch, "forrige": round(kurs / (1 + ch / 100), 4), "valuta": val, "tid": T0,
+            "spark": [kurs * x / 106 for x in (SP if ch >= 0 else SP[::-1])], "kilde": "Yahoo Finance (kan være 15 min forsinket)"}
+
+
+OVER = [{"symbol": s, "key": s.lower(), "type": "aktie", "navn": n, "kurs": k, "aendring_pct": c, "valuta": "", "tid": T0, "spark": SP if c >= 0 else SP[::-1]} for n, s, k, c in [
+    ("OMX C25", "^OMXC25", 1712.4, -0.6), ("S&P 500", "^GSPC", 6890.2, 0.4), ("Nasdaq", "^IXIC", 23110.5, 0.9), ("Europa (STOXX 50)", "^STOXX50E", 5720.1, -0.2), ("Tyskland (DAX)", "^GDAXI", 24010.0, 0.1),
+    ("VIX (uro)", "^VIX", 15.2, -3.0), ("USA 10-årig rente", "^TNX", 4.12, 0.5), ("Dollar i kroner", "DKK=X", 7.0, 0.1), ("Guld", "GC=F", 4310.0, 0.7), ("Olie (Brent)", "BZ=F", 62.4, -1.1), ("Bitcoin", "btc", 97850, -3.2), ("Ethereum", "eth", 3320, -2.4)]]
+ANALYZE = {"symbol": {"type": "aktie", "yahoo": "NVDA", "navn": "NVDA"}, "kilde": "Stooq",
+           "teknisk": {"kurs": 188.4, "dato": "2026-12-22", "afkast": {"1u": 3.1, "1m": 8.2, "3m": 14.0, "1aar": 41.5}, "sma50": 176.2, "sma200": 150.9, "rsi14": 66.4, "rsi_tekst": "neutral",
+                       "volatilitet_pct": 38.0, "max_fald_1aar_pct": -27.0, "trend": "optrend", "top_1aar": 195.0, "bund_1aar": 96.0},
+           "backtest": {"ok": True, "traeffer_pct": 54.0, "naivt_pct": 58.0, "paalidelig": False, "sandsynlighed_op": 57},
+           "nyheder": {"score": 0.3, "metode": "AI", "opsummering": "Nyhederne handler mest om stærk efterspørgsel efter AI-chips.", "items": [
+               {"titel": "Nvidia beats expectations on data center demand", "url": "https://example.com/a", "kilde": "example.com", "dato": "20261222", "sentiment": 0.6}]},
+           "vurdering": {"retning": "neutral (usikker)", "sandsynlighed_op": 57, "noter": ["Signalet har ingen dokumenteret fordel her (54 % træf mod 58 % ved bare at gætte) – brug det ikke som købssignal."], "forbehold": "Ikke investeringsrådgivning."},
+           "historik": [], "seneste": {}}
+
+
+async def serve(route):
+    path = route.request.url[len(BASE):].split("?")[0].split("#")[0] or "index.html"
+    f = ROOT / path
+    if not f.is_file():
+        return await route.fulfill(status=404, body="")
+    ctype = "text/javascript" if f.suffix in (".js", ".mjs") else (mimetypes.guess_type(str(f))[0] or "application/octet-stream")
+    await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
+
+
+async def run(p, name, viewport):
+    browser = await p.chromium.launch()
+    ctx = await browser.new_context(viewport=viewport, service_workers="block")
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")
+    page = await ctx.new_page()
+    errors, calls = [], []
+    page.on("pageerror", lambda e: None if "sandboxed" in str(e) else errors.append(str(e)))
+
+    async def api(route):
+        req = route.request
+        u = urllib.parse.urlparse(req.url); q = urllib.parse.parse_qs(u.query)
+        h = {"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
+        if req.method == "OPTIONS":
+            return await route.fulfill(status=204, headers=h)
+        calls.append(u.path)
+        out, code = {}, 200
+        if u.path == "/api/markets/overview":
+            out = {"kurser": OVER, "tid": T0, "realtid_usa": False}
+        elif u.path == "/api/markets/quotes":
+            out = {"kurser": [quote(s) for s in q["symbols"][0].split(",")], "tid": T0, "realtid_usa": False}
+        elif u.path == "/api/markets/news":
+            out = {"nyheder": [{"titel": "Stocks rally as inflation cools", "url": "https://example.com/1", "kilde": "example.com", "tid": T0, "sentiment": 1.0},
+                               {"titel": "Bitcoin drops after record run", "url": "https://example.com/2", "kilde": "example.org", "tid": T0 - 3600, "sentiment": -1.0}]}
+        elif u.path == "/api/markets/brief":
+            out = {"overblik": "De amerikanske indeks er svagt oppe, mens C25 og krypto falder.", "hold_oeje": ["NVIDIA stiger 4,6 % efter stærke tal."], "metode": "AI", "tid": T0, "forbehold": "x"}
+        elif u.path == "/api/markets/chart":
+            n = 60 if q["range"][0] != "1d" else 30
+            out = {"symbol": {"navn": "NVDA"}, "interval": q["range"][0], "punkter": [[T0 - (n - i) * 3600, 150 + i * 0.6 + (i % 5)] for i in range(n)], "valuta": "USD", "forrige": 180.1, "kilde": "Yahoo Finance"}
+        elif u.path == "/api/markets/analyze":
+            out = ANALYZE
+        elif u.path == "/api/markets/fundamentals":
+            out = {"ok": True, "kilde": "Finnhub", "tal": {"pe": 48.2, "markedsvaerdi_mio": 4600000, "udbytte_pct": 0.02, "omsaetning_vaekst_pct": 62.0, "margin_pct": 55.1}, "naeste_regnskab": "2027-02-24"}
+        else:
+            code = 404
+        await route.fulfill(status=code, headers=h, body=json.dumps(out))
+
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) else r.fallback())
+    await page.route(BASE + "**", serve)
+    await page.route(API + "/**", api)
+    await page.goto(BASE + "index.html#invest")
+    await page.wait_for_selector("#ivRoot .iv-tile", timeout=90000)
+    wide = lambda: page.evaluate("document.documentElement.scrollWidth")  # noqa: E731
+
+    # Overblik: 12 markeder, AI-overblik, liste med 6 papirer, bevægelser, nyheder
+    assert await page.locator(".iv-tile").count() == 12
+    await page.wait_for_function("document.querySelector('.iv-brief').textContent.includes('svagt oppe')")
+    assert await page.locator("[data-del-watch]").count() == 6
+    txt = await page.inner_text("#ivRoot")
+    for must in ("Største bevægelser i dag", "Stocks rally", "NVIDIA Corporation", "+4,60 %", "Ikke investeringsrådgivning"):
+        assert must.lower() in txt.lower(), f"mangler: {must}"
+    assert await wide() <= viewport["width"] + 1, f"Overblik er {await wide()} px"
+
+    # Listen: tilføj og fjern
+    await page.fill('form[data-form="watch"] input', "TSLA"); await page.press('form[data-form="watch"] input', "Enter")
+    await page.wait_for_function("document.querySelector('#ivRoot').innerText.includes('Tesla, Inc.')")
+    await page.click('[data-del-watch="TSLA"]')
+    assert await page.locator("[data-del-watch]").count() == 6
+
+    # Beholdning: 10 NVDA købt til 100 USD + 0,1 BTC → kroner
+    await page.click('[data-act="add"]')
+    await page.fill('form[data-form="hold"] [name=sym]', "NVDA"); await page.fill('form[data-form="hold"] [name=antal]', "10"); await page.fill('form[data-form="hold"] [name=kurs]', "100")
+    await page.press('form[data-form="hold"] [name=kurs]', "Enter")
+    await page.wait_for_selector(".iv-hero")
+    await page.wait_for_function("document.querySelector('.iv-hero').textContent.includes('13.188')")      # 10 × 188,4 × 7
+    hero = await page.inner_text(".iv-hero")
+    assert "+6.188" in hero and "+88,40 %" in hero, hero
+    st = await page.evaluate("import('./core.js').then((m) => ({ h: m.state.settings.invest.holdings.length, last: m.state.settings.trader.last.nvda }))")
+    assert st == {"h": 1, "last": 188.4}, st
+    assert await wide() <= viewport["width"] + 1
+    if SHOTS:
+        await page.screenshot(path=str(SHOTS / f"invest-{name}.png"), full_page=True)
+
+    # Et papir: graf, perioder, nøgletal, målt signal, nyheder, kursalarm
+    await page.click('.iv-rowb[data-open="NVDA"] >> nth=0')
+    await page.wait_for_selector("svg.iv-chart", timeout=30000)
+    await page.wait_for_function("document.querySelector('.iv-detail').textContent.includes('Næste regnskab')")
+    d = await page.inner_text(".iv-detail")
+    assert "optrend" in d and "P/E" in d and "48,2" in d and "2027-02-24" in d and "Ingen dokumenteret fordel" in d and "AI-chips" in d, d[:600]
+    await page.click('[data-range="1d"]')
+    await page.wait_for_selector('[data-range="1d"][aria-selected="true"]'); await page.wait_for_selector("svg.iv-chart .prev", state="attached")
+    await page.click('[data-act="alarm"]'); await page.fill('form[data-form="alarm"] [name=graense]', "200"); await page.press('form[data-form="alarm"] [name=graense]', "Enter")
+    al = await page.evaluate("import('./core.js').then((m) => m.state.settings.trader.alerts)")
+    assert len(al) == 1 and al[0]["key"] == "nvda" and al[0]["graense"] == 200 and al[0]["retning"] == "over", al
+    assert await wide() <= viewport["width"] + 1, f"Papirsiden er {await wide()} px"
+    over = await page.evaluate("[...document.querySelectorAll('#ivRoot *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length")
+    assert over == 0, f"{over} elementer stikker ud"
+    if SHOTS:
+        await page.screenshot(path=str(SHOTS / f"invest-papir-{name}.png"), full_page=True)
+    await page.click('[data-act="back"]'); await page.wait_for_selector(".iv-tile")
+    assert "/api/markets/quotes" in calls and "/api/markets/chart" in calls
+    assert not errors, errors
+    await browser.close()
+    print(f"OK {name}")
+
+
+async def main():
+    async with async_playwright() as p:
+        await run(p, "telefon", {"width": 390, "height": 844})
+        await run(p, "computer", {"width": 1280, "height": 800})
+
+asyncio.run(main())

@@ -6603,3 +6603,50 @@ main:has(.mx) { max-width: 1440px; padding: 0 0 calc(120px + var(--safe-b)); }
 
 /* Mail er lange sider med mange billeder: drop temaets bevægende scanlinje her, så siden ikke skal tegnes om hele tiden (hakkede). */
 body:has(.mx)::after { animation: none !important; display: none !important; }
+
+/* Investering (invest-ui.js) */
+.iv { display: grid; gap: 12px; }
+.iv h3 { margin: 0 0 8px; font-size: 15px; } .iv h4 { margin: 14px 0 6px; font-size: 13.5px; }
+.iv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.iv-head h2 { margin: 0; font-size: 20px; }
+.iv-small { font-size: 12px; margin: 4px 0 0; }
+.iv-foot { text-align: center; padding: 4px 8px 12px; }
+.iv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.iv-chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.iv-chip.on { color: var(--ok); border-color: rgba(79, 209, 161, .4); }
+.iv-chip.on::before { content: "● "; font-size: 9px; }
+.iv-note { font-size: 12.5px; border-left: 3px solid var(--warn, #e9b949); padding: 2px 0 2px 8px; margin: 8px 0; }
+.iv-brief p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; } .iv-brief ul { margin: 0 0 6px; padding-left: 18px; font-size: 13px; }
+.iv-chg { font-size: 12.5px; font-weight: 600; white-space: nowrap; } .iv-chg.up, .iv .up > b { color: var(--ok); } .iv-chg.down, .iv .down > b { color: var(--bad); } .iv-chg.flat { color: var(--muted); }
+.iv-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.iv-tile { display: grid; gap: 2px; text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px 6px; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.iv-tile > b { font-size: 16px; color: var(--text) !important; } .iv-tn { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-spark { display: block; width: 100%; height: 26px; } .iv-spark path { fill: none; stroke: var(--muted); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.iv-spark.up path { stroke: var(--ok); } .iv-spark.down path { stroke: var(--bad); }
+.iv-cols { display: grid; gap: 12px; } .iv-cols > div { display: grid; gap: 12px; align-content: start; min-width: 0; }
+@media (min-width: 900px) { .iv-cols { grid-template-columns: 1fr 1fr; } }
+.iv-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.iv-row { display: flex; align-items: center; border-top: 1px solid var(--line); } .iv-row:first-child { border-top: 0; }
+.iv-rowb { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 70px auto; align-items: center; gap: 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 9px 2px; cursor: pointer; }
+.iv-name { min-width: 0; } .iv-name b, .iv-name small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .iv-name small { font-size: 11.5px; color: var(--muted); }
+.iv-px { text-align: right; display: grid; } .iv-px b { font-size: 14px; }
+.iv-row .iv-spark { width: 70px; }
+.iv-form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .iv-form input, .iv-form select { flex: 1 1 130px; min-width: 0; }
+.iv-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.iv-hero > div { background: var(--panel2); border-radius: 10px; padding: 8px 10px; min-width: 0; } .iv-hero b { display: block; font-size: 16px; } .iv-hero small { font-size: 11.5px; color: var(--muted); }
+.iv-news { list-style: none; margin: 0; padding: 0; } .iv-news li { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); } .iv-news li:first-child { border-top: 0; }
+.iv-news a { font-size: 13.5px; overflow-wrap: anywhere; } .iv-news small { grid-column: 2; font-size: 11.5px; }
+.iv-sent { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--muted); } .iv-sent.up { background: var(--ok); } .iv-sent.down { background: var(--bad); }
+.iv-dhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin: 10px 0 8px; } .iv-dhead h3 { margin: 0; font-size: 18px; }
+.iv-dpx { text-align: right; display: grid; } .iv-dpx b { font-size: 22px; } .iv-dpx small { font-size: 12px; color: var(--muted); font-weight: 400; }
+.iv-ranges { display: flex; gap: 4px; margin-bottom: 6px; } .iv-ranges button { flex: 1; background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: inherit; font-size: 12.5px; padding: 6px 0; cursor: pointer; }
+.iv-ranges button[aria-selected="true"] { background: var(--panel2); color: var(--text); border-color: var(--accent, #4f7cff); font-weight: 600; }
+.iv-chart { display: block; width: 100%; height: auto; } .iv-chart .line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; } .iv-chart text { font-size: 16px; fill: var(--muted); }
+.iv-chart.up .line { stroke: var(--ok); } .iv-chart.down .line { stroke: var(--bad); } .iv-chart.up .area { fill: rgba(79, 209, 161, .12); } .iv-chart.down .area { fill: rgba(240, 107, 126, .12); }
+.iv-chart.up .dot { fill: var(--ok); } .iv-chart.down .dot { fill: var(--bad); } .iv-chart .prev { stroke: var(--muted); stroke-dasharray: 4 4; stroke-width: 1; }
+.iv-empty { min-height: 120px; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.iv-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.iv-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.iv-stats > div { background: var(--panel2); border-radius: 9px; padding: 7px 9px; min-width: 0; } .iv-stats small { display: block; font-size: 11px; color: var(--muted); } .iv-stats b { font-size: 13.5px; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .iv-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .iv-tile { padding: 8px 8px 7px; } .iv-tile .iv-spark { display: none; } .iv-tile > b { font-size: 14px; } .iv-tile .iv-chg { font-size: 11.5px; } }
+.iv-tile > * { min-width: 0; } .iv-tile { overflow: hidden; }
