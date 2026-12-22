@@ -32,7 +32,7 @@ jobs:
         run: node --test tests/*.test.js
   lite-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35      # browsertestene tog 20 min. den 22/12-2026 og blev afbrudt af det gamle loft
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
