@@ -54,6 +54,7 @@ def _lang_name(lang: str) -> str:
 PROMPT_SOURCES = {"quick": 8, "standard": 12, "deep": 18, "advanced": 24}
 PROMPT_BIG = {"quick": 11000, "standard": 22000, "deep": 45000, "advanced": 60000}
 PROMPT_SMALL = 9500
+RETRY_PAUSE = 5.5      # modeller, der afviste den store prompt, hviler 5 sekunder (ratelimit.failover_wait) – vent, til de er klar igen
 
 
 def sources_block(results: list[dict], budget: int = 20000, plan: dict | None = None) -> tuple[str, int]:
@@ -145,6 +146,8 @@ async def write_report(llm, query: str, results: list[dict], plan: dict, depth: 
     for budget in dict.fromkeys((PROMPT_BIG[depth], PROMPT_SMALL)):
         if left() < 8:
             break
+        if calls:
+            await asyncio.sleep(min(RETRY_PAUSE, max(0.0, left() - 8)))
         use = results[: PROMPT_SOURCES[depth] if budget > PROMPT_SMALL else 8]
         block, shown = sources_block(use, budget, plan)
         msgs = [{"role": "system", "content": system},

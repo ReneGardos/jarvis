@@ -85,6 +85,9 @@ def routes():
             "doaj.org": {"results": []}, "eutils.ncbi": {"esearchresult": {"idlist": []}}}
 
 
+R.RETRY_PAUSE = 0          # testene skal ikke vente på, at modeller hviler
+
+
 def run(coro):
     return asyncio.run(coro)
 

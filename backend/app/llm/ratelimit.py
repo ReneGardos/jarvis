@@ -36,7 +36,7 @@ def failover_wait(exc: Exception) -> float | None:
     if w is not None:
         return w
     status = getattr(exc, "status", None)
-    if status in (401, 403):
+    if status in (401, 402, 403):       # 402: udbyderen kræver betaling
         return 600.0
     if status == 404:
         return 3600.0
