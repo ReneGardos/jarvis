@@ -93,7 +93,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     const extra = (m.site?.udhuse || []).flatMap((u) => u.pts);
     if (extra.length && m.walls?.length) { const xs = [b.minX, b.minX + b.w, ...extra.map((p) => p[0])], ys = [b.minY, b.minY + b.d, ...extra.map((p) => p[1])]; b = { minX: Math.min(...xs), minY: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys) }; }
     const r = svg.getBoundingClientRect(), aspect = r.width && r.height ? r.height / r.width : 0.75;
-    const pad = Math.max(b.w, b.d) * 0.18 + 800;
+    const pad = Math.max(b.w, b.d) * 0.2 + 1300;   // plads til akser og målkæder hele vejen rundt
     let w = b.w + pad * 2, h = b.d + pad * 2;
     if (h / w > aspect) w = h / aspect; else h = w * aspect;
     vb = { x: b.minX + b.w / 2 - w / 2, y: -(b.minY + b.d / 2) - h / 2, w, h };
@@ -675,7 +675,18 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   try { if (localStorage.getItem("jarvis_pe_cmd") === "1") wrap.classList.add("cmd-on"); } catch {}
   kb.classList.toggle("on", wrap.classList.contains("cmd-on"));
   kb.onclick = () => { const on = wrap.classList.toggle("cmd-on"); kb.classList.toggle("on", on); try { localStorage.setItem("jarvis_pe_cmd", on ? "1" : "0"); } catch {} if (on) $(".pe-cmd", host)?.focus(); };
-  new ResizeObserver(() => { if (host.isConnected) draw(); }).observe(svg);
+  // iPad drejet, delt skærm eller sidemenu åbnet/lukket: tilpas tegningen til den nye bredde
+  // (venter, til bredden er faldet til ro – sidemenuen glider ind i små trin)
+  let fitted = null, settle = 0;
+  new ResizeObserver(() => {
+    if (!host.isConnected) return;
+    draw(); clearTimeout(settle);
+    settle = setTimeout(() => {
+      const r = svg.getBoundingClientRect(); if (!r.width || !host.isConnected) return;
+      if (fitted && (Math.abs(r.width - fitted[0]) > 8 || Math.abs(r.height - fitted[1]) > 8)) { fit(); draw(); }
+      fitted = [r.width, r.height];
+    }, 140);
+  }).observe(svg);
 
   setTool("select");
   return {

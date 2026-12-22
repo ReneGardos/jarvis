@@ -6603,3 +6603,84 @@ main:has(.mx) { max-width: 1440px; padding: 0 0 calc(120px + var(--safe-b)); }
 
 /* Mail er lange sider med mange billeder: drop temaets bevægende scanlinje her, så siden ikke skal tegnes om hele tiden (hakkede). */
 body:has(.mx)::after { animation: none !important; display: none !important; }
+
+/* ---- Tegning og Design på iPad (alle retninger og delt skærm) ----
+   --cad-top = topbjælkens højde. Design måler på sin EGEN bredde (container), så sidemenu og delt skærm tæller med. */
+.cad-app { --cad-top: calc(58px + env(safe-area-inset-top, 0px)); }
+.cad-tabs { top: var(--cad-top); }
+#cadDesign { container: dsgn / inline-size; }
+.ds-wrap, .ds-secs { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.ds-side { position: sticky; top: calc(var(--cad-top) + 46px); z-index: 4; display: grid; gap: 8px; min-width: 0; padding-bottom: 8px; background: var(--bg); }
+.ds-head.card { margin: 0; padding: 10px; }
+.ds-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.ds-nav::-webkit-scrollbar { display: none; }
+.ds-nav button { flex: 0 0 auto; min-height: 40px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
+.ds-opt, .ds-style { touch-action: manipulation; }
+/* Smal/høj: huset ligger fast øverst, kompakt */
+@container dsgn (max-width: 819px) {
+  .ds-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px; align-items: center; }
+  .ds-prev svg { max-height: 190px; }
+  .ds-sum h3, .ds-sum > p { display: none; }
+  .ds-cost { margin-top: 6px; }
+  .ds-checks { max-height: 66px; overflow: auto; margin-top: 6px; }
+}
+@container dsgn (max-width: 520px) {
+  .ds-kpis .badge { font-size: 10.5px; padding: 3px 7px; }
+  .ds-cost b { font-size: 16px; display: block; } .ds-cost span { font-size: 11px; }
+  .ds-grid.styles { grid-template-columns: 1fr 1fr; }
+}
+/* Bred: huset fast til venstre, valgene ruller til højre */
+@container dsgn (min-width: 820px) {
+  .ds-wrap { grid-template-columns: minmax(300px, 40%) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .ds-head { grid-template-columns: 1fr; }
+  .ds-side { max-height: calc(100dvh - var(--cad-top) - 56px); overflow-y: auto; }
+  .ds-nav { flex-wrap: wrap; overflow: visible; }
+  .ds-grid.styles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+@media (min-width: 641px) {
+  /* Tegnefladen fylder den plads, skærmen har – bundlinjen er altid synlig */
+  .pe-svg { height: clamp(320px, calc(100dvh - 470px), 1000px); }
+  .v3d-canvas { height: clamp(320px, calc(100dvh - 375px), 1000px); }
+  .pe-tb { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+  .pe-tb span { font-size: 10px; letter-spacing: -.01em; }
+  .pe-toolbar { mask-image: none; -webkit-mask-image: none; }
+  .cad-facades { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+  #cadTag, #cadInst { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  #cadTag > *, #cadInst > * { grid-column: 1 / -1; min-width: 0; margin: 0; }
+  #cadTag > .tg-t, #cadInst > .tg-t { grid-column: auto; }
+  .tg-t table { min-width: 0; }
+  .kl-sheet svg { max-height: calc(100dvh - 300px); }
+}
+@media (min-width: 1024px) {
+  .cad-app { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .cad-app > * { grid-column: 1 / -1; }
+  .cad-app > .cad-top { grid-column: 1; } .cad-app > .cad-ask { grid-column: 2; }
+  .pe-svg { height: clamp(320px, calc(100dvh - 312px), 1100px); }
+  .v3d-canvas { height: clamp(320px, calc(100dvh - 215px), 1100px); }
+  body[data-tab="tegning"] .talk-fab { display: none; }   /* dækkede knapperne; Tale står i sidemenuen */
+}
+@media (max-width: 640px) {
+  .pe-toolbar { flex-wrap: wrap; mask-image: none; -webkit-mask-image: none; }
+  .pe-tb { flex: 1 0 44px; min-width: 44px; }
+  .pe-tb span { font-size: 9px; }
+}
+/* Finger og Apple Pencil: trykflader på mindst 44 px, og ingen kommandolinje, før man beder om den */
+@media (pointer: coarse) {
+  .cad-tabs button { min-height: 44px; }
+  .cad-app .btn, .cad-more > summary, .cad-dl > summary, .cad-holo-btn, .cad-mode, .cad-proj, .cad-seg button, .cad-secbar .seg button, .kl-bar .seg button, .cad-app select, .ds-nav button { min-height: 44px; }
+  .cad-more > summary, .cad-dl > summary { display: inline-flex; align-items: center; }
+  .cad-send { flex-basis: 44px; height: 44px; }
+  .pe-float button { width: 44px; height: 44px; }
+  .pe-toggle, .v3d-bar button, .v3d-lay > summary, .v3d-cut { min-height: 40px; }
+  .pe-show > summary, .v3d-lay > summary { display: inline-flex; align-items: center; }
+  .cad-app input[type="range"] { min-height: 36px; touch-action: pan-y; }
+  .pe-cmdline { display: none; } .pe-kbd { display: inline-block; }
+  .pe-full .pe-status { padding-bottom: 8px; }
+}
+@media (pointer: coarse) { .ds-opt, .ds-style { min-height: 44px; } }
+@media (min-width: 480px) and (max-width: 640px) { .pe-svg { height: clamp(300px, calc(100dvh - 560px), 800px); } }
+@media (min-width: 641px) and (max-width: 800px) { .pe-tb span { font-size: 9px; } }
+@media (min-width: 1024px) { .pe-svg { height: clamp(320px, calc(100dvh - 322px), 1100px); } }
+@media (min-width: 1024px) and (pointer: fine) { .pe-svg { height: clamp(320px, calc(100dvh - 390px), 1100px); } }
+.pe-full .pe-svg, .v3d-full .v3d-canvas { height: 100%; }
+@media (pointer: coarse) { .cad-app .chip { min-height: 44px; } .take-d > summary { min-height: 44px; line-height: 44px; padding-block: 0; } }

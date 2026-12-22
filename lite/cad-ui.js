@@ -483,7 +483,10 @@ function renderBuild(m) {
       <div class="cad-kpi" style="margin:8px 0"><div><span>Varmebehov (transmission)</span><b>${hl.kwh.toLocaleString("da-DK")} kWh/år</b></div><div><span>Pr. m²</span><b>${hl.pr_m2} kWh</b></div><div><span>Ca. pris (1 kr/kWh)</span><b>${hl.kr.toLocaleString("da-DK")} kr/år</b></div></div>
       <div class="cad-heatbars">${hl.parts.filter((p) => p.H > 0).sort((a, b) => b.H - a.H).map((p) => `<div class="hb"><span class="hb-n">${p.navn}</span><span class="hb-bar"><i style="width:${Math.max(2, p.andel * 100).toFixed(1)}%"></i></span><span class="hb-v">${Math.round(p.andel * 100)} %</span></div>`).join("")}</div>
       <p class="muted cad-note" style="margin-top:6px">Groft efter DS 418 med 2.906 graddage. Vinduer regnet med U 0,9 og døre 1,2. Ventilation, solvarme og varmt brugsvand er ikke med. Prøv at ændre isoleringen herunder – tallet følger med.</p></div>` : "";
-  host.innerHTML = `<div id="cadDesign"></div><details class="ds-sec ds-tech"><summary>Opbygning lag for lag, U-værdier og varmetab</summary><div class="ds-body">` + top + `<div class="cad-buildgrid">` + sum.map((x) => {
+  // Design-delen bliver stående mellem ændringer – ellers mister siden sin plads og hopper til toppen
+  if (!host.querySelector("#cadDesign")) host.innerHTML = `<div id="cadDesign"></div><div id="cadTech"></div>`;
+  const design = host.querySelector("#cadDesign");
+  host.querySelector("#cadTech").innerHTML = `<details class="ds-sec ds-tech"><summary>Opbygning lag for lag, U-værdier og varmetab</summary><div class="ds-body">` + top + `<div class="cad-buildgrid">` + sum.map((x) => {
     const main = x.layers.find((l) => l.ins);
     return `<div class="card cad-build" data-part="${x.part}">
       <div class="row"><b class="grow">${PART_NAME[x.part]}</b>${x.krav ? `<span class="badge ${x.ok ? "ok" : "bad"}">U ${dk(x.U, 3)} ${x.ok ? "≤" : ">"} ${dk(x.krav, 2)}</span>` : `<span class="badge">U ${dk(x.U, 2)}</span>`}</div>
@@ -494,8 +497,9 @@ function renderBuild(m) {
     </div>`;
   }).join("") + `</div><p class="muted cad-note">U-værdier regnes efter DS/EN ISO 6946 (forenklet; træandel vægtet, lag uden for ventileret hulrum tæller ikke). Krav: BR18 bilag 2, tabel 1 (mindstekrav for nybyggeri). Energirammen kræver typisk bedre værdier. Ydervæggenes tykkelse i planen følger opbygningen.</p></div></details>`;
   const tech = host.querySelector(".ds-tech"); if (renderBuild.techOpen) tech.open = true; tech.ontoggle = () => { renderBuild.techOpen = tech.open; };
-  import("./design-ui.js").then((DU) => DU.mountDesign($("#cadDesign"), { get: getModel, set: setModel, after: () => { refresh(); const t2 = host.querySelector(".ds-tech"); if (t2?.open) { renderBuild.techOpen = true; } } }));
-  const apply = (b) => { setModel(applyBuild(getModel(), b)); refresh(); renderBuild(getModel()); };
+  if (renderBuild.ui?.host === design) renderBuild.ui.sync();
+  else if (!design.dataset.loading) { design.dataset.loading = "1"; import("./design-ui.js").then((DU) => { if (design.isConnected) renderBuild.ui = DU.mountDesign(design, { get: getModel, set: setModel, after: () => refresh() }); }).catch(() => { delete design.dataset.loading; }); }
+  const apply = (b) => { setModel(applyBuild(getModel(), b)); refresh(); };
   host.querySelectorAll("[data-c]").forEach((sel) => (sel.onchange = () => { const ins = { ...(getModel().build?.ins || {}) }; delete ins[sel.dataset.c]; apply({ [sel.dataset.c]: sel.value, ins }); }));
   host.querySelectorAll("[data-ins]").forEach((r) => {
     r.oninput = () => { r.closest("label").querySelector("b").textContent = r.value + " mm"; };

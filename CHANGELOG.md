@@ -1,5 +1,14 @@
 # Changelog
 
+## Tegning og Design på iPad (app v287) – 22. december 2026
+
+- **Design hoppede til toppen, hver gang man valgte noget.** Nu bliver siden stående, og valget ligger stille under fingeren.
+- **Huset er altid synligt, mens du vælger:** fast til venstre på en liggende iPad og kompakt øverst på en stående iPad, i delt skærm og på telefon. Genveje (Stil, Tag, Facade, Vinduer …) springer direkte til afsnittet.
+- **Skyderne for taghældning og udhæng viser ændringen, mens du trækker.**
+- **Plan og 3D fylder den plads, skærmen har:** bundlinjen ligger ikke længere uden for skærmen, alle 15 værktøjer kan ses, og planen tilpasses, når du drejer iPad'en eller bruger delt skærm.
+- Fanerne bliver stående under topbjælken (de gled ind bag den). "Tal"-knappen dækker ikke længere 3D-knapperne.
+- Alle knapper i Tegning er mindst 40 px høje ved touch. Facader, Tag og El & vent. bruger to kolonner.
+
 ## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
 
 - **Mail følger nu Jarvis' tema** (mørk, dine farver og skrift) i stedet for Gmails hvide flade. Opbygningen er stadig som Gmail: søgefelt, chips, rækker med bogstav-avatarer, "til mig ▾", Svar-knapper og Skriv-knap.
