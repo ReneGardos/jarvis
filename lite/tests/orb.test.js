@@ -39,8 +39,9 @@ test("tilstande og farver", () => {
   assert.equal(_toRgb("rgba(1, 2, 3, .5)"), "1,2,3");
 });
 
-test("stil: Skarp er standard, Klassisk kan vælges, ukendt → Skarp", () => {
-  assert.equal(lookOf({}).style, "skarp");
-  assert.equal(lookOf({ look: "klassisk" }).style, "klassisk");
-  assert.equal(lookOf({ look: "noget" }).style, "skarp");
+test("stil: Studio har sin egen; i de andre temaer er Skarp standard, Klassisk kan vælges, ukendt → Skarp", () => {
+  assert.equal(lookOf({ look: "klassisk" }).style, "studio");
+  assert.equal(lookOf({ theme: "holo" }).style, "skarp");
+  assert.equal(lookOf({ theme: "holo", look: "klassisk" }).style, "klassisk");
+  assert.equal(lookOf({ theme: "holo", look: "noget" }).style, "skarp");
 });

@@ -100,8 +100,11 @@
 [data-theme="studio"] .dash-panel > header { border: 0; padding: 0; margin-bottom: 12px; }
 [data-theme="studio"] .dash-list li { border-color: var(--line); } [data-theme="studio"] .dash-add-tile { border-radius: 18px; border-color: var(--line-strong); }
 @media (max-width: 767px) { [data-theme="studio"] .kc-home .kc-orb { width: 64px; height: 64px; } [data-theme="studio"] .kc-home .kc-orb > * { transform: scale(.49); } [data-theme="studio"] .kc-home .kc-orb-wrap { gap: 4px 12px; } [data-theme="studio"] :is(.card, .dash-panel, .kc-panel) { padding: 16px; } }
-[data-theme="studio"] .dash-v4 .dash-date { font-size: 0; margin: 6px 0 12px; } [data-theme="studio"] .dash-v4 .dash-date::before { content: "Dine kort"; font: 680 19px Inter, system-ui, sans-serif; letter-spacing: -.015em; text-transform: none; color: var(--text); }
+[data-theme="studio"] body #kcHome + #dashHome .dash-date { font-size: 0; margin: 6px 0 12px; } [data-theme="studio"] body #kcHome + #dashHome .dash-date::before { content: "Dine kort"; font: 680 19px Inter, system-ui, sans-serif; letter-spacing: -.015em; text-transform: none; color: var(--text); }
 [data-theme="studio"] .kc-home .kc-grid > * { grid-column: 1 / -1; grid-area: auto / 1 / auto / -1; } [data-theme="studio"] .kc-home .kc-feed:has(.kc-empty) { display: none; }
 [data-theme="studio"] .kpi:first-child, [data-theme="studio"] .dash-v4 .kpi:first-child { background: var(--panel); border-color: transparent; } [data-theme="studio"] .kpi::after { display: none; }
 [data-theme="studio"] :is(.firm-drawer, .firm-nav, .firm-side) { background: var(--panel); border-color: transparent; }
 @media (min-width: 1180px) { [data-theme="studio"] :has(> .fk:nth-child(6)) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; } } @media (min-width: 700px) and (max-width: 1179px) { [data-theme="studio"] :has(> .fk:nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
+[data-theme="studio"] .sw-studio, .sw-studio { background: linear-gradient(135deg, #282e38 0 50%, #181c22 50%); box-shadow: inset 0 -8px 0 #37c0ea; }
+[data-theme="studio"] .dock .fab { border: 0; }
+@media (max-width: 560px) { [data-theme="studio"] .dash-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); } [data-theme="studio"] .dash-quick button { font-size: 13.5px; } }
