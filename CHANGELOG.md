@@ -1,6 +1,6 @@
 # Changelog
 
-## v295 – Kortene på forsiden og siderne bag dem er lavet om
+## v296 – Kortene på forsiden og siderne bag dem er lavet om
 
 - **Når du trykker på et kort**, får du nu en rigtig side i stedet for det samme lille kort på en tom flade:
   - **Vejr:** time for time i et døgn, 7 dage, vind, nedbør, UV og solopgang – og én sætning om, hvornår det regner.
@@ -10,6 +10,15 @@
 - **Kortene på forsiden:** ens, afrundede kort med almindelig skrift. Væk er "01 //"-numrene, skrivemaskineskriften, de stiplede linjer og de sekskantede ikoner. Hver korttype har sit eget ikon, krypto har små grafer, og elpris viser timen nu og den billigste.
 - **Rettet:** elpris-kortet kunne pege på en billig time, der ikke var med i grafen. "−0,0 %" vises ikke mere.
 - Alle tal kommer fra de samme gratis kilder som før. Ingen nye nøgler og ingen udgifter.
+
+## Intelligence Engine 1.1 – prøvet mod de rigtige kilder (app v295)
+
+- **Søgeplan:** spørgsmålet laves om til søgeord på dansk og engelsk, og hver kilde får dem, den forstår. Før fik engelske databaser den danske sætning og svarede ofte intet.
+- **Relevans før pålidelighed:** kilder, der ikke handler om emnet, ryger ud. Før kunne en fin, men irrelevant artikel ligge øverst.
+- **Rapporten bliver skrevet:** store undersøgelser var for store til Groqs minutloft og endte som en linkliste. Nu holdes størrelsen, og for store opgaver går videre til en model med mere plads – også for de andre server-agenter.
+- **Ærlig påstandskontrol:** en kildehenvisning er ikke længere nok til "Verificeret". Tal og indhold holdes op mod kildens tekst, og en AI-sammenfatning tæller aldrig som kilde.
+- **Reparerede kilder:** data.gov (nyt API), Marginalia (nyt API), Common Crawl (ældre indeks som reserve), PubMed (resuméer og relevans), GitHub (relevans i stedet for flest stjerner).
+- **Test alle kilder** i Intelligence Center, og en ugentlig live-prøve i GitHub Actions.
 
 ## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v294)
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Awaitable, Callable
 
 from app.intel import providers as P
+from app.intel import plan as PL
 from app.intel import safety, verify
 from app.intel.sources import CATEGORIES, dedupe
 
@@ -28,8 +29,8 @@ class Depth:
 
 
 DEPTHS = {
-    "quick": Depth("quick", "Hurtig søgning", 4, 5, 12, 0, 0, False, 25),
-    "standard": Depth("standard", "Standard research", 7, 6, 25, 3, 0, False, 70),
+    "quick": Depth("quick", "Hurtig søgning", 5, 6, 12, 2, 0, False, 45),
+    "standard": Depth("standard", "Standard research", 8, 6, 25, 4, 0, False, 90),
     "deep": Depth("deep", "Dyb research", 10, 8, 40, 6, 3, False, 160),
     "advanced": Depth("advanced", "Avanceret undersøgelse", 14, 10, 60, 8, 5, True, 250),
 }
@@ -55,7 +56,7 @@ def depth_of(name: str, overrides: dict | None = None) -> Depth:
 _RULES = [
     ("academic", r"\b(forskning|studie[rn]?|undersøgelse|videnskab|artikel|artikler|paper|papers|study|studies|research|journal|peer[- ]review|"
                  r"meta[- ]analy|klinisk|clinical|trial|doi|arxiv|preprint|citation|litteratur|literature|evidens|evidence)\w*"),
-    ("medical", r"\b(sygdom|medicin|behandling|patient|disease|treatment|drug|symptom|cancer|vaccine|virus|bakterie|bacteria|gen|gene|protein|sundhed|health)\w*"),
+    ("medical", r"\b(sygdom|medicin|behandling|patient|disease|treatment|drug|symptom|cancer|vaccine|virus|bakterie|bacteria|genetik|genetisk|genetic|protein|sundhed|health)\w*|\bgenes?\b"),
     ("archive", r"\b(historik|historisk|tidligere version|arkiv|archive|archived|wayback|old version|gammel side|history of the site|snapshot|"
                 r"var på siden|what did .* look like)\w*"),
     ("security", r"\b(cve-\d|sårbarhed|vulnerab|exploit|advisory|ransomware|malware|threat|trussel|att&ck|mitre|t\d{4}\b|patch|zero[- ]day|apt\d*)"),
@@ -162,8 +163,12 @@ Emit = Callable[[dict], Awaitable[None]] | None
 async def search(query: str, depth: Depth, *, categories: list[str] | None = None, keys: dict | None = None,
                  disabled: set[str] | None = None, only: list[str] | None = None, feeds: list[str] | None = None,
                  user_block: list[str] | None = None, user_allow: list[str] | None = None, emit: Emit = None,
-                 client=None, timeout_s: float = 18.0) -> dict:
-    chosen = select(query, depth, categories=categories, keys=keys, disabled=disabled, only=only, feeds=feeds)
+                 client=None, timeout_s: float = 18.0, plan: dict | None = None, resting: set[str] | None = None) -> dict:
+    plan = plan or PL.basic(query)
+    disabled = set(disabled or ()) | (resting or set())     # resting: kilder, der allerede har meldt loft/fejl i denne research
+    chosen = select(query if plan["en"] in query else f"{query} {plan['en']}", depth, categories=categories, keys=keys, disabled=disabled, only=only, feeds=feeds)
+    if categories is None and "darkweb" not in signals(query):        # kun brugerens egne ord kan åbne for Tor – aldrig AI'ens oversættelse
+        chosen = [p for p in chosen if P.BY_ID[p].category != "darkweb"]
     if emit:
         await emit({"type": "plan", "query": query, "providers": [{"id": p, "name": P.BY_ID[p].name, "category": P.BY_ID[p].category} for p in chosen]})
     own = client is None
@@ -171,7 +176,7 @@ async def search(query: str, depth: Depth, *, categories: list[str] | None = Non
         import httpx
         client = httpx.AsyncClient(timeout=timeout_s, headers={"User-Agent": P.UA})
     c = client
-    ctx = P.Ctx(client=c, keys=keys or {}, feeds=feeds or [])
+    ctx = P.Ctx(client=c, keys=keys or {}, feeds=feeds or [], en=plan["en"])
     status: list[dict] = []
 
     async def one(pid: str) -> list[dict]:
@@ -179,7 +184,7 @@ async def search(query: str, depth: Depth, *, categories: list[str] | None = Non
         if emit:
             await emit({"type": "provider_start", "provider": pid})
         try:
-            rows = await asyncio.wait_for(P.BY_ID[pid].fn(ctx, query, depth.per_provider), timeout=timeout_s)
+            rows = await asyncio.wait_for(P.BY_ID[pid].fn(ctx, PL.query_for(pid, plan), depth.per_provider), timeout=timeout_s)
             ms = int((time.monotonic() - t0) * 1000)
             P.record(pid, True, ms)
             status.append({"id": pid, "ok": True, "n": len(rows), "ms": ms})
@@ -188,9 +193,11 @@ async def search(query: str, depth: Depth, *, categories: list[str] | None = Non
             return rows
         except Exception as e:  # noqa: BLE001 – én kilde må aldrig vælte søgningen
             ms = int((time.monotonic() - t0) * 1000)
-            err = "tidsgrænse" if isinstance(e, asyncio.TimeoutError) else str(e)[:160] or type(e).__name__
+            err = "tidsgrænse" if isinstance(e, asyncio.TimeoutError) else (str(e).splitlines() or [""])[0][:160] or type(e).__name__
             P.record(pid, False, ms, err)
             status.append({"id": pid, "ok": False, "n": 0, "ms": ms, "error": err})
+            if resting is not None:
+                resting.add(pid)
             if emit:
                 await emit({"type": "provider_error", "provider": pid, "error": err})
             return []
@@ -204,9 +211,9 @@ async def search(query: str, depth: Depth, *, categories: list[str] | None = Non
     kept, removed = safety.filter_results(raw, user_block, user_allow)
     merged = dedupe(kept)
     verify.assess(merged)
-    merged.sort(key=lambda r: (r["confidence"], len(r.get("also_found_in", []))), reverse=True)
-    out = merged[: depth.max_sources]
+    ranked, off_topic = PL.rank(merged, plan)
+    out = ranked[: depth.max_sources]
     if emit:
-        await emit({"type": "collected", "raw": len(raw), "unique": len(merged), "removed": removed, "kept": len(out)})
+        await emit({"type": "collected", "raw": len(raw), "unique": len(merged), "removed": removed, "off_topic": off_topic, "kept": len(out)})
     return {"query": query, "categories": categories or classify(query), "providers": status, "results": out,
-            "stats": {"raw": len(raw), "unique": len(merged), "filtered": removed, "duplicates": len(kept) - len(merged)}}
+            "stats": {"raw": len(raw), "unique": len(merged), "filtered": removed, "off_topic": off_topic, "duplicates": len(kept) - len(merged)}}

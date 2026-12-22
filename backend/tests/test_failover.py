@@ -50,6 +50,7 @@ def test_hvilke_fejl_giver_skift():
     assert failover_wait(ConnectTimeout("ingen forbindelse")) == 30.0
     assert failover_wait(TimeoutError()) == 30.0
     # fejl i selve forespørgslen: en anden model ville fejle på samme måde → intet skift
+    assert failover_wait(_status(413)) == 5.0 and failover_wait(_status(402)) == 600.0        # for stor til Groqs loft → prøv en model med plads
     assert failover_wait(_status(400)) is None
     assert failover_wait(_status(422)) is None
     assert failover_wait(ValueError("x")) is None
