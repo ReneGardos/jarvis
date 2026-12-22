@@ -211,26 +211,27 @@ export function sourceLinks(soeg, { postnr = "", maskine = false } = {}) {
 
 // ---------------- Annoncer fra Marketplace/DBA m.fl. (tekst fra brugerens egen browser) ----------------
 export const MARKED_URL = /facebook\.com\/marketplace|dba\.dk|guloggratis\.dk|genbyg\.dk|lauritz\.com|reshopper|qxl\.dk|byggebasen/i;
-const PRIS_LINJE = /^(?:kr\.?\s*|dkk\s*)?(\d{1,3}(?:[.,\s]\d{3})*|\d+)(?:,-|,\d{2})?\s*(?:kr\.?|dkk|,-)?$|^gratis$/i;
+const PRIS_LINJE = /^(?:kr\.?\s*|dkk\s*)?(\d{1,3}(?:[.,\s]\d{3})*|\d+)(?:,-|,\d{2})?\s*(?:kr\.?|dkk|,-)?$|^gratis$|^gives væk$/i;
 const STOEJ = /^(gå til annoncen|føj til favoritter|betalt placering|fremhævet|sponsoreret|se mere|marketplace|til salg|send besked|\d+\s*(min|t|timer|dage?|uger?)\.?( siden)?|i dag|i går|kun afhentning|fiks færdig)$/i;
 
 export function parseOffers(text) {
   const raw = String(text || "").replace(/ /g, " ");
   const first = raw.split("\n")[0] || "";
   const kilde = /facebook/i.test(first) ? "Facebook Marketplace" : /dba\.dk/i.test(first) ? "DBA" : /guloggratis/i.test(first) ? "GulogGratis" : /genbyg/i.test(first) ? "Genbyg" : /lauritz/i.test(first) ? "Lauritz" : "annonce";
-  const lines = raw.split(/\n+/).map((l) => l.trim()).filter((l) => l && !/^https?:\/\//.test(l));
+  const alle = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(1);
+  const lines = alle.filter((l) => !/^https?:\/\//.test(l));
   const out = [], seen = new Set();
   // DBA m.fl.: hver annonce slutter med "Gå til annoncen". Titlen står lige FØR prisen (ny visning) eller lige efter (ældre visning).
   if (lines.filter((l) => /^gå til annoncen$/i.test(l)).length >= 2) {
     const TID = /\s*(\d+\s*(?:min|t|timer?|dage?|dag|uger?|mdr?|måneder?)\.?)$/i;
-    let blok = [];
+    let blok = [], url = "";
     const flush = () => {
       const pi = blok.findIndex((l) => PRIS_LINJE.test(l));
       const betalt = blok.some((l) => /^betalt placering$/i.test(l));
       if (pi >= 0 && !betalt) {
         const ok = (l) => l && l.length >= 3 && l.length <= 120 && !PRIS_LINJE.test(l) && !STOEJ.test(l) && /[a-zæøå]{3}/i.test(l);
         const titel = ok(blok[pi - 1]) ? blok[pi - 1] : ok(blok[pi + 1]) ? blok[pi + 1] : "";
-        const pris = /^gratis$/i.test(blok[pi]) ? 0 : num(((blok[pi].match(/(\d{1,3}(?:[.,\s]\d{3})*|\d+)/) || [])[1] || "").replace(/[,.\s](?=\d{3}\b)/g, ""));
+        const pris = /^(gratis|gives væk)$/i.test(blok[pi]) ? 0 : num(((blok[pi].match(/(\d{1,3}(?:[.,\s]\d{3})*|\d+)/) || [])[1] || "").replace(/[,.\s](?=\d{3}\b)/g, ""));
         let sted = "";
         for (let k = pi + 1; k < blok.length; k++) {
           if (blok[k] === titel) continue;
@@ -238,15 +239,15 @@ export function parseOffers(text) {
           if (m) { sted = blok[k].slice(0, m.index).trim() || (blok[k - 1] !== titel && k - 1 > pi ? blok[k - 1] : ""); break; }
         }
         const key = `${titel.toLowerCase()}|${pris}`;
-        if (titel && pris <= 500000 && !seen.has(key)) { seen.add(key); out.push({ titel: titel.slice(0, 120), pris, sted: sted.slice(0, 50), kilde }); }
+        if (titel && pris <= 500000 && !seen.has(key)) { seen.add(key); out.push({ titel: titel.slice(0, 120), pris, sted: sted.slice(0, 50), kilde, ...(url ? { url } : {}) }); }
       }
-      blok = [];
+      blok = []; url = "";
     };
-    for (const l of lines) { if (/^gå til annoncen$/i.test(l)) flush(); else if (!/^føj til favoritter/i.test(l)) blok.push(l); }
+    for (const l of alle) { if (/^https?:\/\//.test(l)) { if (!url && /\/item\/\d+/.test(l)) url = l.slice(0, 200); } else if (/^gå til annoncen$/i.test(l)) flush(); else if (!/^føj til favoritter/i.test(l)) blok.push(l); }
     flush();
     return out;
   }
-  const prisAf = (l) => (/^gratis$/i.test(l) ? 0 : num(((l.match(/(\d{1,3}(?:[.,\s]\d{3})*|\d+)/) || [])[1] || "").replace(/[,.\s](?=\d{3}\b)/g, "")));
+  const prisAf = (l) => (/^(gratis|gives væk)$/i.test(l) ? 0 : num(((l.match(/(\d{1,3}(?:[.,\s]\d{3})*|\d+)/) || [])[1] || "").replace(/[,.\s](?=\d{3}\b)/g, "")));
   const titleOk = (l) => l && l.length >= 3 && l.length <= 120 && !PRIS_LINJE.test(l) && !STOEJ.test(l) && /[a-zæøå]{3}/i.test(l);
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
@@ -287,7 +288,7 @@ export function matchOffers(plan, offers = []) {
       && (t.type === "maskine" || !/udlej|til leje/i.test(o.titel)) && t.soeg.some((s) => norm(o.titel).includes(norm(s).trim())));
     const best = hits.sort((a, b) => a.pris - b.pris).slice(0, 3);
     best.forEach((o) => used.add(o.i));
-    return { ...t, fund: best.map((o) => ({ titel: o.titel, pris: o.pris, sted: o.sted, kilde: o.kilde,
+    return { ...t, fund: best.map((o) => ({ titel: o.titel, pris: o.pris, sted: o.sted, kilde: o.kilde, url: o.url || "",
       spar: t.enhed === "stk" || t.enhed === "sæt" ? Math.max(0, t.ny_stk - o.pris) : null })) };
   }).filter((t) => t.fund.length);
 }
@@ -327,10 +328,10 @@ export function planHtml(p, { fund = [], postnr = "" } = {}) {
   const mask = p.maskiner.length ? `<h4>Maskiner og udstyr</h4><ul class="rp-mask">${p.maskiner.map((m) => { const M = MASKINER[m.id]; return `<li><div class="rp-mrow"><b>${esc(m.navn)}</b><span>${kr(m.pris)}</span></div>
       <div class="rp-small">${M.fast ? `Bestil ${m.dage} stk` : m.valg === "koeb" ? `Køb brugt (ca. ${kr(m.koeb_brugt)}) og sælg igen – ${m.dage} dages leje ville koste ${kr(m.leje)}` : `Lej i ${m.dage} dag${m.dage > 1 ? "e" : ""}`}</div>
       <div class="rp-links">${lnk(M.soeg, true)}</div></li>`; }).join("")}</ul>` : "";
-  const fundHtml = matched.length ? `<h4>Billigste fund fra dine annoncer</h4><ul class="rp-fund">${matched.map((t) => `<li><b>${esc(t.navn)}</b> <span class="muted">(${esc(t.arbejde)}${t.fund[0].spar != null ? ` · ny ca. ${kr(t.ny_stk)}` : ""})</span><ul>${t.fund.map((o) => `<li>${o.pris ? kr(o.pris) : "Gratis"} – ${esc(o.titel)}${o.sted ? `, ${esc(o.sted)}` : ""} <span class="muted">(${esc(o.kilde)})</span></li>`).join("")}</ul></li>`).join("")}</ul><p class="rp-small muted">Tjek mål, stand og antal – en annonce er ikke altid det samme som det, planen regner med.</p>`
-    : `<p class="rp-small muted">${fund.length ? `Ingen af de ${fund.length} annoncer passede til planens materialer – søg på de præcise ord fra listen ovenfor.` : "Åbn et af linkene til Facebook Marketplace eller DBA og tryk på dit <b>Send til Jarvis</b>-bogmærke (Bolig → Købscase → Send en bolig …). Så finder Jarvis de billigste annoncer til hvert materiale."}</p>`;
+  const fundHtml = matched.length ? `<h4>Billigste fund fra dine annoncer</h4><ul class="rp-fund">${matched.map((t) => `<li><b>${esc(t.navn)}</b> <span class="muted">(${esc(t.arbejde)}${t.fund[0].spar != null ? ` · ny ca. ${kr(t.ny_stk)}` : ""})</span><ul>${t.fund.map((o) => `<li>${o.pris ? kr(o.pris) : "Gratis"} – ${/^https:\/\/www\.dba\.dk\//.test(o.url) ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.titel)}</a>` : esc(o.titel)}${o.sted ? `, ${esc(o.sted)}` : ""} <span class="muted">(${esc(o.kilde)})</span></li>`).join("")}</ul></li>`).join("")}</ul><p class="rp-small muted">Tjek mål, stand og antal – en annonce er ikke altid det samme som det, planen regner med.</p>`
+    : `<p class="rp-small muted">${fund.length ? `Ingen af de ${fund.length} annoncer passede til planens materialer – søg på de præcise ord fra listen ovenfor.` : "Tryk <b>Søg på DBA nu</b>, så finder Jarvis selv de billigste annoncer. Facebook Marketplace kræver dit login: åbn et af linkene og tryk på dit <b>Send til Jarvis</b>-bogmærke."}</p>`;
   const tjek = `<h4>Før du køber</h4><ul class="rp-small"><li>Få 2–3 tilbud på de autoriserede dele (el, VVS, varmepumpe) – og på hele jobbet, så du kender prisen for ikke at gøre det selv.</li><li>Brugt: se varen, mål efter, og betal først ved afhentning (MobilePay). Facebook-handler har ingen køberbeskyttelse.</li><li>Tjek tilskud på sparenergi.dk og håndværkerfradrag på skat.dk, før arbejdet går i gang.</li><li>Huse før 1986: asbest- og PCB-prøve før nedrivning.</li></ul>`;
-  const knapper = `<div class="rp-act"><button type="button" class="btn sub sm" data-rp-csv>Hent indkøbsliste (regneark)</button>${aendret ? `<button type="button" class="btn ghost sm" data-rp-reset>Nulstil til Jarvis' forslag</button>` : ""}</div>
+  const knapper = `<div class="rp-act"><button type="button" class="btn sm" data-rp-dba>Søg på DBA nu</button><button type="button" class="btn sub sm" data-rp-csv>Hent indkøbsliste (regneark)</button>${aendret ? `<button type="button" class="btn ghost sm" data-rp-reset>Nulstil til Jarvis' forslag</button>` : ""}</div>
     <p class="rp-small muted">Sæt flueben ved de arbejder, der skal med, og ret mængderne. Planen gemmes på boligen${p.input.sag ? " og opdaterer renoveringen i købscasen" : ""}.</p>`;
   return `<div class="card rp-card" data-rp="${esc(JSON.stringify(p.input))}" data-rp-postnr="${esc(postnr)}"><h3 style="margin-top:0">Handlingsplan${p.adresse ? ` – ${esc(p.adresse)}` : ""}</h3>${head}${faser}<h4>Arbejder, materialer og priser</h4>${arb || `<p class="muted rp-small">Ingen arbejder valgt.</p>`}${knapper}${mask}${fundHtml}${tjek}</div>`;
 }
@@ -406,14 +407,53 @@ if (typeof document !== "undefined") {
     else if (t.matches("[data-rp-qty]")) rerender(card, (i) => { const q = num(t.value); i.maengder = { ...(i.maengder || {}) }; if (q > 0) i.maengder[t.dataset.rpQty] = q; else delete i.maengder[t.dataset.rpQty]; });
   });
   document.addEventListener("click", (e) => {
-    const t = e.target.closest?.("[data-rp-selv],[data-rp-reset],[data-rp-csv]"), card = t?.closest(".rp-card[data-rp]"); if (!card) return;
-    if (t.matches("[data-rp-selv]")) rerender(card, (i) => { i.selv = t.dataset.rpSelv === "1"; });
+    const t = e.target.closest?.("[data-rp-selv],[data-rp-reset],[data-rp-csv],[data-rp-dba]"), card = t?.closest(".rp-card[data-rp]"); if (!card) return;
+    if (t.matches("[data-rp-dba]")) {
+      let input; try { input = JSON.parse(card.dataset.rp); } catch { return; }
+      t.disabled = true; t.textContent = "Søger på DBA …";
+      Promise.all([import("./core.js"), import("./account.js")]).then(async ([{ state, save }, A]) => {
+        const s = (state.settings.bolig ||= {});
+        if (!A.isConnected()) { t.textContent = "Log ind på serveren for at søge"; return; }
+        const r = await autoSearch(buildPlan(input), s, A.api, { force: true }); save("settings");
+        t.textContent = r.soegt.length ? `Fandt ${r.nye} nye annoncer` : "DBA svarede ikke";
+        if (r.soegt.length) rerender(card, () => {});
+      }).catch(() => { t.disabled = false; t.textContent = "DBA svarede ikke – prøv igen"; });
+    }
+    else if (t.matches("[data-rp-selv]")) rerender(card, (i) => { i.selv = t.dataset.rpSelv === "1"; });
     else if (t.matches("[data-rp-reset]")) rerender(card, (i) => { i.fravalg = []; i.maengder = {}; });
     else { let input; try { input = JSON.parse(card.dataset.rp); } catch { return; }
       const p = buildPlan(input), a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob(["\ufeff" + shoppingCsv(p)], { type: "text/csv;charset=utf-8" }));
       a.download = `indkoebsliste-${planKey(input.adresse).replace(/[^a-z0-9æøå]+/g, "-") || "renovering"}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   });
+}
+
+/** Hvad Jarvis selv skal søge efter på DBA: de ting, hvor brugt sparer mest (højst 6 søgeord). */
+export function dbaQueries(p, max = 6) {
+  if (!p?.ok) return [];
+  const ting = [];
+  for (const a of p.arbejder) for (const m of a.materialer) if (m.brugt_ok) ting.push({ q: m.soeg[0], spar: m.ny - m.brugt });
+  for (const mk of p.maskiner) if (mk.valg === "koeb") ting.push({ q: MASKINER[mk.id].soeg[0], spar: mk.leje - mk.koeb_net });
+  const seen = new Set();
+  return ting.sort((a, b) => b.spar - a.spar).filter((t) => !seen.has(t.q) && seen.add(t.q)).slice(0, max).map((t) => t.q);
+}
+
+/** Jarvis søger selv på DBA (serveren henter den åbne søgeside; annoncerne læses her). s = state.settings.bolig.
+ *  Søgeord, der er slået op inden for 6 timer, springes over. Returnerer { soegt, nye, fejl }. */
+export async function autoSearch(p, s, api, { now = Date.now(), force = false } = {}) {
+  const at = (s.soegt ||= {}), alle = dbaQueries(p);
+  const qs = alle.filter((q) => force || now - (at[q] || 0) > 6 * 3600e3);
+  if (!qs.length) return { soegt: [], nye: 0, fejl: 0, ord: alle };
+  const r = await api.post("/api/property/market-search", { soeg: qs });
+  let nye = 0, fejl = 0; const soegt = [];
+  for (const x of r?.resultater || []) {
+    if (x.fejl || !x.tekst) { fejl++; continue; }
+    const fund = parseOffers(x.tekst);
+    const foer = (s.fund || []).length;
+    s.fund = mergeOffers(s.fund || [], fund); nye += Math.max(0, s.fund.length - foer);
+    at[x.q] = now; soegt.push(x.q);
+  }
+  return { soegt, nye, fejl, ord: alle };
 }
 
 /** Gem annoncer fra en søgeside (nyeste først, ingen dubletter, højst 150). */

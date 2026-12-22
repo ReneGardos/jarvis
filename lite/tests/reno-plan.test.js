@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../core.js";
-import { applyPlan, renoQuick, standardFor, buildPlan, pickWork, machineChoice, parseOffers, matchOffers, mergeOffers, planHtml, renoPlanAction, shoppingCsv, sourceLinks } from "../reno-plan.js";
+import { autoSearch, dbaQueries, applyPlan, renoQuick, standardFor, buildPlan, pickWork, machineChoice, parseOffers, matchOffers, mergeOffers, planHtml, renoPlanAction, shoppingCsv, sourceLinks } from "../reno-plan.js";
 import { runControl, describe as describeAction } from "../chat-actions.js";
 
 test("gammelt hus med dårligt energimærke → klimaskærm, installationer, bad/køkken og overflader i rigtig rækkefølge", () => {
@@ -215,4 +215,51 @@ test("applyPlan gemmer rettelserne på adressen og lægger tallene i købscasen 
   assert.ok(renoPlanAction({ projekter: ["køkken"] }, s).plan.arbejder.some((a) => a.id === "koekken"));
   s.kilder.standard = "dig"; s.case.standard = 1.2; applyPlan(s, p2);
   assert.equal(s.case.standard, 1.2);
+});
+
+// Det serveren sender tilbage: DBA's søgeside som tekstlinjer, med annoncens adresse før titlen
+const DBA_SERVER = `https://www.dba.dk/recommerce/forsale/search?q=vindue
+16.082 resultater
+https://www.dba.dk/recommerce/forsale/item/27797906
+Nor48 kitfals topstyrede vinduer, hvid og sort
+500 kr.
+Silkeborg
+54 min.
+Føj til favoritter
+Gå til annoncen
+https://www.dba.dk/recommerce/forsale/item/111
+Sidste chance - vindue gives væk
+Gives væk
+Fredericia
+6 dage
+Føj til favoritter
+Gå til annoncen`;
+
+test("Jarvis søger selv på DBA: de ting hvor brugt sparer mest, højst 6 søgeord, 6 timers hukommelse", async () => {
+  const p = buildPlan({ boligareal: 128, opfoert: 1972, energimaerke: "E" });
+  const q = dbaQueries(p);
+  assert.ok(q.length <= 6 && q.includes("vindue") && q.includes("køkken") && new Set(q).size === q.length, q.join());
+  const sent = [], api = { post: async (path, body) => { sent.push([path, body]); return { resultater: body.soeg.map((x) => (x === "vindue" ? { q: x, tekst: DBA_SERVER } : { q: x, fejl: "HTTPStatusError" })) }; } };
+  const s = {};
+  const r = await autoSearch(p, s, api, { now: 1e12 });
+  assert.equal(sent[0][0], "/api/property/market-search");
+  assert.deepEqual(r.soegt, ["vindue"]); assert.equal(r.nye, 2); assert.equal(r.fejl, q.length - 1);
+  assert.deepEqual(s.fund.map((o) => [o.pris, o.kilde, o.url]), [[500, "DBA", "https://www.dba.dk/recommerce/forsale/item/27797906"], [0, "DBA", "https://www.dba.dk/recommerce/forsale/item/111"]]);
+  await autoSearch(p, s, api, { now: 1e12 + 3600e3 });
+  assert.ok(!sent[1][1].soeg.includes("vindue"), "slået op for nylig → ikke igen");
+  await autoSearch(p, s, api, { now: 1e12 + 3600e3, force: true });
+  assert.ok(sent[2][1].soeg.includes("vindue"));
+  const html = planHtml(p, { fund: s.fund });
+  assert.match(html, /href="https:\/\/www\.dba\.dk\/recommerce\/forsale\/item\/27797906"/);
+  assert.match(html, /data-rp-dba/);
+});
+
+test("chatten: reno_plan søger selv og fortæller det", async () => {
+  state.settings.bolig = { case: { adresse: "Testvej 1, 8800 Viborg", boligareal: 100, opfoert: 1970 } };
+  const api = { post: async (_p, body) => ({ resultater: body.soeg.map((x) => ({ q: x, tekst: DBA_SERVER })) }) };
+  const r = await runControl({ tool: "reno_plan", projekter: ["vinduer"] }, { api, isConnected: () => true });
+  assert.match(r.text, /søgte selv på DBA efter vindue/);
+  assert.match(r.html, /Billigste fund/);
+  const off = await runControl({ tool: "reno_plan", projekter: ["vinduer"] }, { api: { post: async () => { throw new Error("net"); } }, isConnected: () => true });
+  assert.ok(off.ok);                                   // planen kommer stadig, selv om DBA ikke svarer
 });

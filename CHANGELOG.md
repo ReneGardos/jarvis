@@ -1,6 +1,53 @@
 # Changelog
 
-## v292 – Tag med struktur og plan + 3D side om side
+## Intelligence Engine 1.1 – prøvet mod de rigtige kilder (app v295)
+
+- **Søgeplan:** spørgsmålet laves om til søgeord på dansk og engelsk, og hver kilde får dem, den forstår. Før fik engelske databaser den danske sætning og svarede ofte intet.
+- **Relevans før pålidelighed:** kilder, der ikke handler om emnet, ryger ud. Før kunne en fin, men irrelevant artikel ligge øverst.
+- **Rapporten bliver skrevet:** store undersøgelser var for store til Groqs minutloft og endte som en linkliste. Nu holdes størrelsen, og for store opgaver går videre til en model med mere plads – også for de andre server-agenter.
+- **Ærlig påstandskontrol:** en kildehenvisning er ikke længere nok til "Verificeret". Tal og indhold holdes op mod kildens tekst, og en AI-sammenfatning tæller aldrig som kilde.
+- **Reparerede kilder:** data.gov (nyt API), Marginalia (nyt API), Common Crawl (ældre indeks som reserve), PubMed (resuméer og relevans), GitHub (relevans i stedet for flest stjerner).
+- **Test alle kilder** i Intelligence Center, og en ugentlig live-prøve i GitHub Actions.
+
+## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v294)
+
+- **Ny side Investering** (Mere → Salg og marked, kommandopaletten, eller `#invest`). Den opdaterer selv hvert minut, mens den er åben.
+- **Markedet nu:** C25, S&P 500, Nasdaq, Europa, DAX, VIX, renten, dollaren, guld, olie, Bitcoin og Ethereum med dagens ændring.
+- **Sådan bevæger markedet sig:** et kort AI-overblik, der kun bygger på de viste kurser og dagens overskrifter (gemmes i 20 minutter).
+- **Min liste** og **Største bevægelser i dag**; tryk på et papir for graf (1 dag til 5 år), nøgletal, det testede signal, nyheder med stemning, kursalarm og "Test en handel".
+- **Min beholdning:** skriv hvad du ejer, og se værdi i kroner, dagens bevægelse og gevinst siden køb. Advarer, når ét papir fylder over 40 %.
+- **Signaler på min liste:** udbrud, oversolgt og tæt-på-udbrud med forslag til stop og mål (samme måling som Trader).
+- **Besked i løbet af dagen:** serveren tjekker listen og beholdningen og sender en notifikation, når en aktie flytter sig 3 % eller en mønt 6 % (én gang pr. papir pr. retning pr. dag).
+- Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
+- Siden lægger ingen ordrer og er ikke investeringsrådgivning.
+
+## Bolig: Jarvis søger selv på DBA (app v293)
+
+- Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
+- Samme søgeord slås højst op hver 6. time, og serveren gemmer hvert svar i en time, så DBA ikke belastes.
+- "Gives væk" læses som gratis.
+- **Ikke automatisk:** Facebook Marketplace (kræver dit login) og Boliga (deres robots.txt forbyder automatiske postnummer-søgninger og AI-robotter). De virker fortsat med "Send til Jarvis"-bogmærket fra din egen browser.
+
+## Lærred: Jarvis tegner, mens du taler (app v292)
+
+- **Sig "tegn en raket"** (eller skriv det i chatten) → lærredet åbner, og Jarvis begynder at tegne med det samme. Figurerne kommer frem én ad gangen, mens AI'en skriver.
+- **Bliv ved med at tale:** på lærredet lytter Jarvis hele tiden. Hver sætning tegnes for sig, mens mikrofonen allerede hører den næste – den venter ikke på et svar og læser ikke op. "Giv den røde finner", "flere vinduer", "gør flammerne større" bygger videre på tegningen.
+- **"Lav det om til 3D"** → samme tegning som 3D-model (drej med fingeren). **"Lav det om til en video"** → Jarvis finder på en bevægelse (raketten letter) og afspiller den. **"Gem"** gemmer billede eller video. Også: "fortryd", "start forfra", "tilbage til 2D", "stop".
+- Tegn selv med fingeren (✏️). Kortere pause (1 sek.) før en sætning sendes på lærredet, og Jarvis stopper ikke efter få sekunders stilhed.
+- Byggetegninger ("tegn plantegningen", "carport", "tilbygning") går stadig til Tegning/CAD.
+- Findes under Mere → Værktøjer → Lærred, i søgningen og med "åbn lærredet".
+
+## AI: Mistral (open source) som hovedmodel, NVIDIA som reserve
+
+- **Mistral først:** Når `MISTRAL_KEY` ligger på Vercel-projektet `jarvis-ai`, svarer Jarvis med Mistrals open source-modeller (Mistral Large 3 og Small 3.2, Apache 2.0). Gratisplanen har ca. 500.000 tokens i minuttet mod Groqs 8.000, så lange samtaler giver ikke længere "for stor"-fejl. Mistral kan også se billeder. Uden nøglen kører alt som før med Groq forrest.
+- **Groq er reserve:** De to Llama-modeller, der svarede "findes ikke" (404), er fjernet fra listerne (samme rettelse som PR #233).
+- **NVIDIA som ekstra reserve:** Ny udbyder med open source-modeller fra build.nvidia.com (`NVIDIA_KEY`). Det er en prøvetjeneste, så den bruges kun, når `AI_ALLOW_UNVERIFIED_FREE_PROVIDERS=true` også er sat.
+## v291 – Chatten: intet dækker skrivefeltet eller svarene
+
+- **iPad:** Tale-knappen i bundmenuen stak et par millimeter op over skrivefeltets kant. Skrivefeltet sidder nu lidt højere, så de ikke rører hinanden.
+- **Computer:** Den runde "Tal"-knap nederst til højre lå oven på svarene og forslagene i chatten. Den er skjult i chatten, fordi skrivefeltet har sin egen mikrofon. På de andre sider er den der stadig.
+- Browsertesten tjekker nu på mobil, iPad og computer, at intet ligger oven på skrivefeltet.
+## v296 – Tag med struktur og plan + 3D side om side
 - **3D:** tagsten i rækker (skygge under hver række, små farveforskelle) og stående false på metaltag.
 - **Brede skærme:** plan og 3D står side om side på iPad på langs og computer; 3D følger med, når du retter i planen.
 

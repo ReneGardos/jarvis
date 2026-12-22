@@ -1,0 +1,24 @@
+# Prøver Intelligence Engine mod de rigtige kilder: når koden ændres, hver mandag, eller med håndkraft.
+name: Intelligence live
+on:
+  pull_request:
+    paths: ["backend/app/intel/**", "backend/scripts/intel_probe.py", ".github/workflows/intel-live.yml"]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r backend/requirements.txt
+      - name: Prøv alle kilder
+        env:
+          PYTHONPATH: backend
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python backend/scripts/intel_probe.py

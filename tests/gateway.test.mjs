@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import chat, { _resetCooldown, TIERS } from "../api/chat.js";
 import models from "../api/models.js";
 import { _resetBuckets } from "../api/_guard.js";
-import { BREAKER, candidates, eligible, gatewayState, modelsFor, noteFailure, orderByHealth, policy, providerUrl, resetHealth,
+import { BREAKER, PROVIDERS, candidates, eligible, gatewayState, modelsFor, noteFailure, orderByHealth, policy, providerUrl, resetHealth,
   retryAfterSeconds } from "../api/_providers.js";
 
 const ORIGIN = "https://renegardos.github.io";
-const KEYS = ["GROQ_KEY", "GEMINI_KEY", "MISTRAL_KEY", "OPENROUTER_KEY", "CEREBRAS_KEY", "AI_CUSTOM_KEY", "AI_CUSTOM_URL", "AI_CUSTOM_CLASS",
+const KEYS = ["NVIDIA_KEY", "NVIDIA_MODEL", "AI_PROVIDER_ORDER", "GROQ_KEY", "GEMINI_KEY", "MISTRAL_KEY", "OPENROUTER_KEY", "CEREBRAS_KEY", "AI_CUSTOM_KEY", "AI_CUSTOM_URL", "AI_CUSTOM_CLASS",
   "AI_CUSTOM_MODEL", "AI_ALLOW_PAID_PROVIDERS", "AI_ALLOW_UNVERIFIED_FREE_PROVIDERS", "AI_MONTHLY_BUDGET_DKK", "AI_PRIVATE_ONLY",
   "AI_PROVIDER_ORDER", "OPENROUTER_MODEL", "GEMINI_MODEL", "MISTRAL_MODEL"];
 let calls = [];
@@ -82,21 +82,45 @@ test("egenskaber: billeder kun til vision-modeller; JSON kun til udbydere med JS
   const env = { GROQ_KEY: "a", GEMINI_KEY: "b", MISTRAL_KEY: "c", OPENROUTER_KEY: "d" };
   const vis = candidates({ tier: "fast", images: true }, env);
   assert.deepEqual(vis.filter((c) => c.provider === "groq").map((c) => c.model), TIERS.vision);
-  assert.ok(!vis.some((c) => c.provider === "mistral"));                            // ingen vision-model hos Mistral i registret
+  assert.deepEqual(vis.filter((c) => c.provider === "mistral").map((c) => c.model), ["mistral-small-latest", "mistral-large-latest"]);
   assert.ok(vis.some((c) => c.provider === "gemini"));
   assert.ok(!candidates({ json: true }, env).some((c) => c.provider === "openrouter"));
   assert.ok(candidates({}, env).some((c) => c.provider === "openrouter"));
 });
 
-test("rækkefølge: Groq først som standard; AI_PROVIDER_ORDER kan ændre den", () => {
+test("rækkefølge: Groq først uden Mistral-nøgle; AI_PROVIDER_ORDER kan ændre den", () => {
   const env = { GROQ_KEY: "a", GEMINI_KEY: "b" };
   assert.equal(candidates({}, env)[0].provider, "groq");
   assert.equal(candidates({}, { ...env, AI_PROVIDER_ORDER: "gemini" })[0].provider, "gemini");
 });
 
+test("rækkefølge: Mistrals open source-model er hovedmodel, når MISTRAL_KEY er sat – Groq er reserven", () => {
+  const env = { GROQ_KEY: "a", MISTRAL_KEY: "m" };
+  const c = candidates({}, env);
+  assert.deepEqual([c[0].provider, c[0].model], ["mistral", "mistral-large-latest"]);
+  assert.ok(c.some((x) => x.provider === "groq"));
+  assert.equal(candidates({ tier: "fast" }, env)[0].model, "mistral-small-latest");
+  assert.ok(Object.values(PROVIDERS.mistral.tiers).flat().every((m) => /^mistral-(large|small)-latest$/.test(m)));   // kun Apache 2.0-modeller
+});
+
+test("NVIDIA: prøvetjeneste – kun med nøgle OG udtrykkelig tilladelse, og altid efter Mistral og Groq", () => {
+  const env = { GROQ_KEY: "a", MISTRAL_KEY: "m", NVIDIA_KEY: "n" };
+  assert.ok(!candidates({}, env).some((c) => c.provider === "nvidia"));
+  const on = candidates({}, { ...env, AI_ALLOW_UNVERIFIED_FREE_PROVIDERS: "true" });
+  const order = [...new Set(on.map((c) => c.provider))];
+  assert.deepEqual(order.slice(0, 3), ["mistral", "groq", "nvidia"]);
+  assert.equal(providerUrl("nvidia", env), "https://integrate.api.nvidia.com/v1/chat/completions");
+  assert.ok(!candidates({}, { ...env, AI_ALLOW_UNVERIFIED_FREE_PROVIDERS: "true", AI_PRIVATE_ONLY: "true" }).some((c) => c.provider === "nvidia"));
+});
+
+test("Groq: modeller, der svarer 404, er fjernet fra listerne", () => {
+  assert.ok(!Object.values(PROVIDERS.groq.tiers).flat().some((m) => /^llama-3\.(3-70b-versatile|1-8b-instant)$/.test(m)));
+});
+
 // ---------------- Automatisk skift mellem udbydere ----------------
 test("skift: Groq har nået loftet → næste gratis udbyder svarer, og HELE samtalen følger med", async () => {
   process.env.MISTRAL_KEY = "mistral-test";
+  process.env.AI_PROVIDER_ORDER = "groq,mistral";
   fake((url) => (host(url) === "api.mistral.ai" ? sse(["Success", " Cleaning"]) : limited("600")));
   const r = await chat(post({ messages: MSG }));
   assert.equal(r.status, 200);
@@ -108,6 +132,7 @@ test("skift: Groq har nået loftet → næste gratis udbyder svarer, og HELE sam
   assert.equal(m.headers.Authorization, "Bearer mistral-test");                     // hver udbyder får KUN sin egen nøgle
   assert.ok(calls.filter((c) => host(c.url) === "api.groq.com").every((c) => c.headers.Authorization === "Bearer groq-test"));
   assert.equal(m.body.reasoning_effort, undefined);                                 // udbyder-forskelle udjævnes i adapteren
+  delete process.env.AI_PROVIDER_ORDER;
 });
 
 test("skift: dagsloft (lang ventetid) huskes – næste besked går direkte til den ledige udbyder", async () => {
