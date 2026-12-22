@@ -15,12 +15,13 @@ from app.db.models import PushSubscription, SyncDoc, User
 from app.db.session import SessionLocal
 from app.db.tenant import system_session, user_session
 from app.services import webpush
-from app.services.brief import bill_reminders, brief_text, due_reminders, event_reminders, price_alerts  # noqa: F401  (genbruges af tests)
+from app.services.brief import bill_reminders, brief_text, due_reminders, event_reminders, market_moves, price_alerts  # noqa: F401  (genbruges af tests)
 
 log = logging.getLogger("jarvis.proactive")
 BRIEF_HOUR = 6           # tidligst kl. 6 lokal tid
 MAX_PUSHED = 300
 MAX_ALERT_SYMBOLS = 6     # højst så mange papirer slås op pr. bruger pr. kørsel
+MAX_MARKET_SYMBOLS = 15
 
 
 async def _alert_prices(db, alerts: list[dict]) -> dict[str, float]:
@@ -52,7 +53,7 @@ async def run_for_user(uid: int, now: datetime) -> dict:
             return out
         u = await db.get(User, uid)
         prefs = dict(u.preferences or {})
-        docs = await _docs(db, "tasks", "business.jobs", "business.invoices", "bills", "alerts")
+        docs = await _docs(db, "tasks", "business.jobs", "business.invoices", "bills", "alerts", "invest")
         tasks = docs.get("tasks", [])
         # Påmindelser
         if prefs.get("push_reminders", True):
@@ -80,6 +81,23 @@ async def run_for_user(uid: int, now: datetime) -> dict:
                 already.add(r["key"])
                 out["reminders"] += 1
             prefs["pushed_alerts"] = list(already)[-MAX_PUSHED:]
+        # Investering: store bevægelser på brugerens liste og beholdning i løbet af dagen (én besked pr. papir pr. retning pr. dag)
+        inv = next((x for x in docs.get("invest", []) if isinstance(x, dict)), None)
+        if inv and prefs.get("push_market", True):
+            syms = [str(x) for x in (inv.get("watch") or [])] + [str(h.get("sym") or "") for h in (inv.get("holdings") or []) if isinstance(h, dict)]
+            syms = [x for x in dict.fromkeys(syms) if x][:MAX_MARKET_SYMBOLS]
+            if syms:
+                try:
+                    from app.services import markets
+                    qs = (await markets.quotes(db, syms))["kurser"]
+                    already = set(prefs.get("pushed_market", []))
+                    for r in market_moves(qs, already, now.strftime("%Y-%m-%d"), float(inv.get("graense_aktie") or 3), float(inv.get("graense_krypto") or 6)):
+                        await webpush.send_to_user(db, r["title"], r["body"], "/jarvis/#invest", tag=f"marked-{r['key']}")
+                        already.add(r["key"])
+                        out["reminders"] += 1
+                    prefs["pushed_market"] = list(already)[-MAX_PUSHED:]
+                except Exception as e:  # noqa: BLE001 – en datakilde, der ikke svarer, må ikke stoppe de andre påmindelser
+                    log.info("Markedskurser kunne ikke hentes for bruger %s: %s", uid, e)
         # Aftaler fra alle kalendere (CalDAV + Google) – påmindelse ca. 45 min før
         events: list[dict] = []
         if prefs.get("push_events", True) or prefs.get("push_brief", True):

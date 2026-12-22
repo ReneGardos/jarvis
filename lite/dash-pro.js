@@ -215,13 +215,16 @@ const P = {
   home: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+  wallet: '<path d="M19 7V5a1.5 1.5 0 0 0-1.5-1.5h-12A2.5 2.5 0 0 0 3 6v12a2.5 2.5 0 0 0 2.5 2.5H19a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H5.5"/><path d="M16.5 13.7h.01"/>',
   cube: '<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
 };
 const KEY_ICON = { today: "check", inbox: "mail", money: "trend", invoices: "receipt", agents: "bot", runs: "pulse", business: "brief", chats: "chat", server: "server",
   weather: "sun", air: "wind", elpris: "bolt", fx: "coins", crypto: "coins", hn: "news", wiki: "book", mynews: "news", websearch: "news", github: "branch", devices: "laptop",
   mail: "mail", code: "code", revenue: "trend", topcustomers: "users", week: "calendar", taskstrend: "check", agentrate: "bot", ai: "spark", clock: "clock",
   countdown: "hourglass", holidays: "calendar", scratch: "note", focus: "target", goal: "target", actions: "grid", pages: "pages", uptime: "globe", source: "data",
-  note: "note", checklist: "check", links: "grid", tasks: "check", stat: "trend" };
+  note: "note", checklist: "check", links: "grid", tasks: "check", stat: "trend", kpis: "trend", quick: "grid",
+  venter: "bell", leadpipe: "users", tilbudkonv: "receipt", papirkonto: "wallet", kursalarmer: "pulse" };
 /** Et ikon som SVG. Ren funktion. */
 export function icon(name, cls = "ic") {
   const d = P[name] || P[KEY_ICON[name]] || P.grid;

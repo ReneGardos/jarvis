@@ -35,8 +35,9 @@ import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, mo
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { mail as srvMail } from "./account.js";
 import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
-import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
+import { buildMyDashboard, ctxFor, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
 import { cardTarget, openCardPage } from "./card-page.js";
+import { DETAIL, mountDetail } from "./widget-detail.js";
 import { haptic } from "./native.js";
 import { panelLayout } from "./command.js";
 import { runningVersion } from "./update.js";
@@ -655,20 +656,21 @@ function openCard(key, { big = false } = {}) {
   openCardPage({
     key, cw, go: nav, title: titleOf(key), iconName: cw ? (cw.type || cw.kind) : key,
     bodyHTML: cw ? widgetBody(cw) : panelBody || BODY[key]?.(computeDashboard(state, new Date())) || "",
-    at: +(host?.querySelector(`[data-w="${CSS.escape(key)}"] [data-lib]`)?.dataset.at || 0) || null,
+    at: spec && !spec.local ? +(host?.querySelector(`[data-w="${CSS.escape(key)}"] [data-lib]`)?.dataset.at || 0) || null : null,
     related,
     size: clampSize(l.size[key] || defaultSize(key, dev), cols),
     sizes: l.mode === "grid" && cols > 1 ? [1, 2, 3].slice(0, cols).map((n) => [n, dev === "mobile" ? ["", "Halv bredde", "Hel bredde"][n] : `${n} ${n === 1 ? "kolonne" : "kolonner"}`]) : [],
     onSize: (n) => { const c = layout(); c.size[key] = n; saveLayout(c); },
+    detail: spec && DETAIL[cw.type] ? (el, onMeta) => mountDetail(el, cw, () => ctxFor(cw), { onMeta }) : null,
     onMount: (body) => {
-      if (spec && !spec.local) refreshWidget(cw, libEl(), false);
+      if (spec) { hydrateLib(document.querySelector("#cardPage"), nav); }
       body.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { document.querySelector("#cardPage [data-cp=close]")?.click(); setTimeout(() => nav(b.dataset.go), 30); }));
       fitCharts(body);
     },
     onRefresh: spec && !spec.local ? () => refreshWidget(cw, libEl(), true) : null,
     onEdit: spec?.fields?.length ? () => openConfig(cw, () => redraw()) : cw && !spec ? () => { const t = prompt("Nyt navn:", cw.title); if (t) { cw.title = t.slice(0, 80); save("settings"); redraw(); } } : null,
-    onAsk: () => {
-      const txt = (document.querySelector("#cpBody")?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 600);
+    onAsk: (shown) => {
+      const txt = String(shown || "").replace(/\s+/g, " ").trim().slice(0, 600);
       const text = `Fortæl mig mere om mit kort “${titleOf(key)}”${spec ? ` (${spec.title})` : ""}. Det viser lige nu: ${txt || "intet"}. Hvad skal jeg være opmærksom på?`;
       nav("chat"); setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
     },
