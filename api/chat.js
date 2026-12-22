@@ -44,6 +44,51 @@ export function groqPayload(model, { messages, temperature, max_tokens, json, ef
   return p;
 }
 
+// ---------------- Passe til minutloftet ----------------
+// Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model – og ÉN forespørgsel tæller sit input PLUS
+// max_tokens. En lang systemprompt + historik + max_tokens 4096 kunne derfor blive afvist (413) hos ALLE modeller,
+// så chatten bare sagde "AI-udbyderen svarede med en fejl". Nu gør vi forespørgslen mindre, så den passer.
+export const TPM = { groq: 8000 };
+/** Groft skøn over tokens i beskederne (dansk tekst ≈ 3,2 tegn pr. token; billeder tæller ikke her). Ren funktion. */
+export function estTokens(messages = []) {
+  let chars = 0;
+  for (const m of messages) chars += typeof m.content === "string" ? m.content.length : (m.content || []).reduce((n, p) => n + (p.text ? p.text.length : 0), 0);
+  return Math.ceil(chars / 3.2) + messages.length * 6;
+}
+/** Skærer det ældste i samtalen væk (aldrig systemprompten eller den nyeste besked), til der er sparet `cut` tokens. Ren funktion. */
+export function trimMessages(messages, cut) {
+  const out = messages.map((m) => ({ ...m }));
+  let saved = 0;
+  // 1) dropper ældre beskeder mellem systemprompten og den nyeste besked
+  while (saved < cut && out.length > 2) {
+    const i = out[0].role === "system" ? 1 : 0;
+    if (i >= out.length - 1) break;
+    saved += estTokens([out[i]]); out.splice(i, 1);
+  }
+  // 2) stadig for stor: forkort systemprompten (det sidste af den er mindst vigtigt – værktøjslister o.l.)
+  if (saved < cut && out[0]?.role === "system" && typeof out[0].content === "string") {
+    const keep = Math.max(1500, out[0].content.length - Math.ceil((cut - saved) * 3.2) - 200);
+    if (keep < out[0].content.length) { saved += Math.ceil((out[0].content.length - keep) / 3.2); out[0].content = out[0].content.slice(0, keep) + "\n…"; }
+  }
+  return { messages: out, saved };
+}
+/** Gør en forespørgsel så lille, at den passer under et loft (input + max_tokens). Ren funktion. */
+export function fitPayload(payload, limit, { inputOnly = false, requested } = {}) {
+  const margin = 250;
+  const input = estTokens(payload.messages);
+  const need = (requested ?? (input + (inputOnly ? 0 : payload.max_tokens))) - limit + margin;
+  if (need <= 0) return payload;
+  let { max_tokens } = payload, messages = payload.messages, rest = need;
+  if (!inputOnly) { const room = Math.max(0, max_tokens - 900); const take = Math.min(room, rest); max_tokens -= take; rest -= take; }
+  if (rest > 0) messages = trimMessages(messages, rest).messages;
+  return { ...payload, messages, max_tokens };
+}
+/** "Limit 8000, Requested 8361" + om det er et input-loft (ITPM). Ren funktion. */
+export function parseTooLarge(text = "") {
+  const m = String(text).match(/Limit\s*(\d+),\s*Requested\s*(\d+)/i);
+  return m ? { limit: +m[1], requested: +m[2], inputOnly: /ITPM|input tokens/i.test(text) } : null;
+}
+
 /**
  * Åbner et svar hos den første kandidat, der kan. Husker lofter (cooldown) og fejl (afbryder) undervejs.
  * Returnerer et objekt med next(): Promise<{res, cand} | null> – kaldes igen, hvis et svar dør, før der er kommet tekst.
@@ -51,19 +96,28 @@ export function groqPayload(model, { messages, temperature, max_tokens, json, ef
 export function opener(list, payload, env = process.env, fetchFn = (...a) => fetch(...a)) {
   const st = { lastErr: "", lastStatus: 502, minWait: Infinity, allLimited: true, tried: 0, i: 0, dead: new Set() };
   const order = orderByHealth(list);
-  const call = async (c) => {
+  const call = async (c, pl) => {
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), CONNECT_TIMEOUT_MS);
     try {
       return await fetchFn(providerUrl(c.provider, env), { method: "POST", signal: ctrl.signal,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${env[PROVIDERS[c.provider].keyEnv]}` },
-        body: JSON.stringify(groqPayload(c.model, payload)) });
+        body: JSON.stringify(groqPayload(c.model, pl)) });
     } finally { clearTimeout(t); }
   };
   /** true = svar åbnet · null = prøv næste model · "skip" = prøv næste udbyder */
   const attempt = async (c) => {
+    // Passer forespørgslen til udbyderens minutloft FØR vi sender (sparer en afvisning)
+    let pl = TPM[c.provider] ? fitPayload(payload, TPM[c.provider]) : payload;
+    for (let shrink = 0; ; shrink++) {
+      const r = await attemptOnce(c, pl);
+      if (r?.tooLarge && shrink < 2) { pl = fitPayload(pl, r.tooLarge.limit, r.tooLarge); continue; }   // gør den mindre og prøv igen
+      return r?.tooLarge ? null : r;
+    }
+  };
+  const attemptOnce = async (c, pl) => {
     st.tried++;
     let res;
-    try { res = await call(c); } catch (e) {
+    try { res = await call(c, pl); } catch (e) {
       st.allLimited = false; st.lastErr = "Kunne ikke nå AI-udbyderen"; noteFailure(c.provider);
       console.warn(`[gateway] ${c.provider}:${c.model} netværk/timeout: ${String(e?.name || e).slice(0, 80)}`);   // aldrig nøgler i loggen
       return "skip";
@@ -71,7 +125,11 @@ export function opener(list, payload, env = process.env, fetchFn = (...a) => fet
     if (res.ok && res.body) { noteQuota(c.provider, c.model, res.headers); return res; }
     st.lastErr = await res.text().catch(() => ""); st.lastStatus = res.status;
     console.warn(`[gateway] ${c.provider}:${c.model} ${res.status}: ${st.lastErr.replace(/\s+/g, " ").slice(0, 240)}`);
-    if (res.status === 413) { st.allLimited = false; return null; }   // for stor til modellens minutkvote → prøv en anden model
+    if (res.status === 413 || /request too large/i.test(st.lastErr)) {                 // for stor til modellens minutloft
+      st.allLimited = false; st.tooLarge = true;
+      const tl = parseTooLarge(st.lastErr);
+      return tl ? { tooLarge: tl } : null;
+    }
     if (res.status === 429 || /rate_limit|tokens per minute/i.test(st.lastErr)) {
       const w = retryAfterSeconds(st.lastErr, res.headers.get("retry-after"));
       coolDown(c, w); st.minWait = Math.min(st.minWait, w);
@@ -141,7 +199,7 @@ export default async function handler(req) {
       const sec = Math.ceil(st.minWait);
       return json({ error: `Alle gratis AI-modeller er travle lige nu – prøv igen om ${sec} sekunder.`, code: "busy", retryAfter: sec }, 429, { ...cors, "Retry-After": String(sec) });
     }
-    const busy = st.lastStatus === 413;
+    const busy = st.lastStatus === 413 || st.tooLarge;
     return json({ error: busy ? "Beskeden er for lang til AI'en lige nu – prøv en kortere besked eller en ny samtale" : "AI-udbyderen svarede med en fejl", code: busy ? "busy" : "upstream", status: st.lastStatus, detail: st.lastErr.slice(0, 300) }, busy ? 429 : 502, cors);
   }
   const first = label(cur.cand);
