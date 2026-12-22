@@ -51,6 +51,13 @@
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
 
 
+## Aktier i chatten: analysen som ét kort
+
+- **Kort i stedet for tekstvæg:** Spørger du Jarvis om en aktie eller kryptovaluta, får du ét kort med kurs, afkast (1 uge til 1 år), graf, det målte signal, nøgletal og de vigtigste nyheder – ikke en lang tekst efterfulgt af de samme tal.
+- **Ærligt signal:** Kortet siger tydeligt, når signalet ikke har nogen målt fordel, og at det så ikke skal bruges som købssignal.
+- **Knapper:** "Åbn med graf" går direkte til papiret under Investering, "Følg" lægger det på din liste, og "Test en handel" prøver det i tidsmaskinen.
+- **Største bevægelser** viser ikke længere samme papir to gange.
+
 ## Investering: sammenlign, hent beholdning ind, fordeling og regnskabsdatoer
 
 - **Sammenlign papirer:** Vælg op til fire fra din liste og se, hvem der har klaret sig bedst over 1 måned, 6 måneder, 1 år eller 5 år – alle regnet i procent fra samme startdag.
