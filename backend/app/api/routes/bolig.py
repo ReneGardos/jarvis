@@ -134,3 +134,14 @@ class ScanIn(BaseModel):
 async def area_scan(body: ScanIn):
     """Gennemgå boligerne i et område (tegnet på kortet, cirkel eller postnummer/by) og rangér købscases."""
     return await _safe(BK.scan(body.omraade, body.boliger, body.kategori, body.maal_margin, body.max_pris))
+
+
+class MarketIn(BaseModel):
+    soeg: list[str] = Field(default_factory=list, max_length=12)
+
+
+@router.post("/market-search")
+async def market_search(body: MarketIn):
+    """Jarvis søger selv på DBA efter brugte materialer og maskiner til handlingsplanen (højst 6 søgninger, gemt i en time)."""
+    from app.services import marked
+    return await _safe(marked.search_many(body.soeg))
