@@ -3,7 +3,7 @@ import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toa
 import { roofPlan, roofReport, roofReportSVG } from "./roof3d.js";
 import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
-import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom } from "./cad.js";
+import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
@@ -156,6 +156,7 @@ export function renderDrawing(host) {
       <details class="cad-more"><summary class="ws-ib" aria-label="Flere muligheder">${IC.more}</summary><div class="cad-menu">
         <button type="button" id="cadProjects">Alle projekter</button>
         <button type="button" id="cadNew">Ny tom tegning</button>
+        <button type="button" id="cadFloors">Etager: ${floorsOf(getModel())} – skift</button>
         <button type="button" id="cadAudit">Tjek tegningen for fejl</button>
         <button type="button" id="cadVers">Versioner – hvad er ændret</button>
         <button type="button" id="cadHoloEdit">Rediger som hologram</button>
@@ -251,6 +252,7 @@ export function renderDrawing(host) {
   $("#cadProjChip").onclick = openProjects;
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
   $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
+  $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); setModel({ ...mm, floors: n }); refresh(); $("#cadFloors").textContent = `Etager: ${n} – skift`; toast(n === 1 ? "Huset er nu i ét plan" : `Huset er nu i ${n} etager – stueplanets vinduer er gentaget ovenpå`); };
   $("#cadAudit").onclick = () => { closeMenu(); openAudit(); };
   $("#cadVers").onclick = () => { closeMenu(); openVersions(); };
   $("#cadNew").onclick = () => { closeMenu(); setModel({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 500 }, walls: [], labels: [], build: getModel().build }); refresh(); setPane("plan"); toast("Tom tegning – vælg Ydervæg eller Rektangel og tegn"); };
@@ -623,14 +625,14 @@ export function heightFacts(m) {
   const q = estimate(m), b = bounds(m); let top = 0;
   try { for (const v of mesh3d(m).vertices) if (v[2] > top) top = v[2]; } catch {}
   const flat = !m.roof || m.roof.type === "flat";
-  return { vaeg: m.wallHeight || q.wallHeight || 0, kip: Math.round(top), pitch: flat ? 0 : m.roof.pitch || 0, dybde: Math.round(Math.min(b.w, b.d)), laengde: Math.round(Math.max(b.w, b.d)),
-    vinduer: q.windows, glas: q.windowArea, glasPct: q.footprintArea ? Math.round((q.windowArea / q.footprintArea) * 1000) / 10 : 0 };
+  return { floors: q.floors, vaeg: Math.round(q.wallHeight * 1000) || m.wallHeight || 0, kip: Math.round(top), pitch: flat ? 0 : m.roof.pitch || 0, dybde: Math.round(Math.min(b.w, b.d)), laengde: Math.round(Math.max(b.w, b.d)),
+    vinduer: q.windows, glas: q.windowArea, glasPct: q.floorArea ? Math.round((q.windowArea / q.floorArea) * 1000) / 10 : 0 };
 }
 function heightKpi(id, m, which) {
   const el = $("#" + id); if (!el) return; if (!m.walls?.length) { el.innerHTML = ""; return; }
   const f = heightFacts(m), mm = (v) => (v / 1000).toFixed(2).replace(".", ",") + " m", dk = (v) => String(v).replace(".", ",");
   el.innerHTML = which === "snit"
-    ? `<div><span>Væghøjde</span><b>${mm(f.vaeg)}</b></div><div><span>Kiphøjde</span><b>${mm(f.kip)}</b></div><div><span>Taghældning</span><b>${f.pitch ? f.pitch + "°" : "Fladt"}</b></div><div><span>Husdybde</span><b>${mm(f.dybde)}</b></div>`
+    ? `<div><span>${f.floors > 1 ? f.floors + " etager · facade" : "Væghøjde"}</span><b>${mm(f.vaeg)}</b></div><div><span>Kiphøjde</span><b>${mm(f.kip)}</b></div><div><span>Taghældning</span><b>${f.pitch ? f.pitch + "°" : "Fladt"}</b></div><div><span>Husdybde</span><b>${mm(f.dybde)}</b></div>`
     : `<div><span>Vinduer</span><b>${f.vinduer} stk.</b></div><div><span>Glasareal</span><b>${dk(f.glas)} m²</b></div><div${f.glasPct < 10 ? ' class="warn"' : ""} title="Tommelfingerregel: glasareal på mindst 10 % af gulvarealet giver godt dagslys"><span>Glas ift. gulv</span><b>${dk(f.glasPct)} %</b></div><div><span>Kiphøjde</span><b>${mm(f.kip)}</b></div>`;
 }
 function renderSection(m) {
@@ -1067,6 +1069,7 @@ async function draw3d(m, quick = false) {
   const host = $("#view3d");
   if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="empty">Ingen vægge endnu.</div>`; return; }
+  m = stacked(m);
   let THREE;
   try { THREE = await import(THREE_URL); } catch { return no3d(host, m); }
   if (!host.isConnected || quick && !view3d) return;

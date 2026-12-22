@@ -6895,3 +6895,15 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 
 /* Rum: manglende glas vises ved krydset */
 .rm-tab .bad small { font-size: 10.5px; font-weight: 600; margin-left: 2px; white-space: nowrap; }
+/* Kortsider til arbejdet: mål, omsætning, leads, tilbud, papirkonto, hjemmesider */
+.wd .is-money { font-size: clamp(38px, 11.5vw, 62px); } .wd-big2 { display: block; font-size: 30px; line-height: 1.15; font-weight: 680; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.wd-prog { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--wd-hair); overflow: hidden; margin-top: 8px; } .wd-prog i { display: block; height: 100%; min-width: 6px; border-radius: 5px; background: var(--accent); }
+.wd-chart .p { stroke: var(--wd-dim); stroke-width: 1.5; stroke-dasharray: 5 5; } .wd-key .line { height: 3px; width: 16px; vertical-align: 3px; background: var(--accent); } .wd-key .dash { height: 0; width: 16px; vertical-align: 4px; margin-left: 16px; border-radius: 0; border-top: 2px dashed var(--wd-dim); }
+.wd-link { display: inline-flex; align-items: center; min-height: 44px; margin: -11px -10px -11px 0; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 550; text-decoration: none; cursor: pointer; } .wd-empty + .wd-link { margin: 6px 0 0 -10px; }
+.wd-hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; } .wd-hbars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; font-size: 15.5px; } .wd-hbars b { font-weight: 620; font-variant-numeric: tabular-nums; }
+.wd-hbars i { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--wd-hair); overflow: hidden; } .wd-hbars u { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.wd-list li > span:first-child, .wd-list button > span:first-of-type { min-width: 0; overflow-wrap: anywhere; } .wd-list .r { flex: none; } .wd-list small { display: block; }
+.wd-list.is-tap li { padding: 0; } .wd-list.is-tap button { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 9px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .wd-list.is-tap button > span:first-of-type { flex: 1; }
+.wd-chev { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--wd-dim); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .wd-gap { height: 20px; }
+.wd-sec > .wd-tiles:has(> :nth-child(3):last-child) { gap: 12px; }
+@media (min-width: 768px) { .wd-prog { order: 1; margin-top: 14px; } }
