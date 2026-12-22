@@ -54,7 +54,37 @@ export const SCHEMA = `Du laver bygningsmodeller til CAD. Svar KUN med JSON i de
 Regler: ydervægge type "ext" (tykkelse 300), indervægge "int" (108). Åbninger: "pos" = afstand i mm fra vægstart til midten, "sill" = brystningshøjde (0 for døre, 900 for vinduer). Tag: "type" kan være "gable" (gavltag), "hip" (valmtag), "mono" (ensidet/pulttag, fx carport/skur) eller "flat" (fladt). Luk ydervæggene i en sammenhængende ring. Placer labels midt i rummene. Brug kun tal uden enheder.`;
 
 /** Deterministisk materiale-/mængdeberegning (ikke overladt til sprogmodellen). Alle arealer i m², volumen i m³. */
+// Flere etager: modellen tegnes som ét plan (stueplanet), og "floors" stabler den. Ydervæggene får fuld højde,
+// vinduerne gentages på hver etage (døre bliver til vinduer ovenpå), og et etagedæk på DECK mm lægges imellem.
+export const DECK = 300;
+// Åbninger samlet i lodrette søjler (samme plads på væggen, forskellig højde), så væggen kan deles rigtigt rundt om vinduer over hinanden
+export function openingColumns(openings, len = Infinity) {
+  const cols = [];
+  for (const o of [...(openings || [])].sort((p, q) => p.pos - q.pos || (p.sill || 0) - (q.sill || 0))) {
+    const a = Math.max(0, o.pos - o.width / 2), b = Math.min(len, o.pos + o.width / 2); if (b <= a) continue;
+    const gap = { z0: o.sill || 0, z1: (o.sill || 0) + o.height, o }, last = cols[cols.length - 1];
+    if (last && a < last.b - 1) { last.a = Math.min(last.a, a); last.b = Math.max(last.b, b); last.gaps.push(gap); } else cols.push({ a, b, gaps: [gap] });
+  }
+  for (const c of cols) c.gaps.sort((p, q) => p.z0 - q.z0);
+  return cols;
+}
+export function floorsOf(m) { return Math.max(1, Math.min(3, Math.round(m?.floors || 1))); }
+export function stacked(m) {
+  const n = floorsOf(m); if (!m || n < 2 || m._stacked) return m;
+  const H = m.wallHeight || 2600, step = H + DECK;
+  const walls = (m.walls || []).map((w) => {
+    if (w.type === "int" || !w.openings?.length) return w;
+    const extra = [];
+    for (let k = 1; k < n; k++) for (const o of w.openings) {
+      const door = o.type === "door", h = door ? Math.min(1300, o.height) : o.height, sill = (door ? 900 : o.sill || 0) + step * k;
+      extra.push({ ...o, type: door ? "window" : o.type, style: door ? undefined : o.style, height: h, sill, floor: k });
+    }
+    return { ...w, openings: [...w.openings, ...extra] };
+  });
+  return { ...m, walls, wallHeight: H * n + DECK * (n - 1), floorHeight: H, _stacked: true };
+}
 export function estimate(m) {
+  const floors = floorsOf(m), baseH = m?._stacked ? m.floorHeight : m?.wallHeight; m = stacked(m);
   const H = (m.wallHeight || 2600) / 1000;
   let extLen = 0, intLen = 0, extOpen = 0, intOpen = 0, winN = 0, winArea = 0, doorN = 0, doorArea = 0, wallVol = 0;
   for (const w of m.walls || []) {
@@ -83,7 +113,7 @@ export function estimate(m) {
   }
   const r1 = (v) => Math.round(v * 10) / 10;
   return {
-    footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H,
+    footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H, floors, floorArea: r1(foot * floors), floorHeight: (baseH || 2600) / 1000,
     extWallArea: r1(extLen * H - extOpen), intWallArea: r1(intLen * H - intOpen),
     roofArea: r1(roofArea), slabArea: m.slab === false ? 0 : r1(foot), wallVolume: Math.round(wallVol * 100) / 100,
     windows: winN, windowArea: r1(winArea), doors: doorN, doorArea: r1(doorArea),
@@ -153,6 +183,7 @@ export function facadeDXF(m, side) {
 /** Snittegning (vertikalt snit). axis "x" = snitplan vinkelret på X (vandret akse = Y); "y" omvendt.
  *  Default: snit vinkelret på rygningen gennem midten, så tagets form ses. Koordinater i mm (u vandret, z op). */
 export function section(m, axis, frac = 0.5) {
+  m = stacked(m);
   const b = bounds(m), H = m.wallHeight || 2600;
   const roof = m.roof || { type: "flat" };
   const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
@@ -300,6 +331,7 @@ function dim(p0, p1, value, dir) {
 // ---------------- 3D-geometri (mesh: vertices + faces) ----------------
 /** Bygger en 3D-mesh af vægge (med huller), gulvplade og tag. Returnerer {vertices:[[x,y,z]], faces:[[i,j,k,...]], groups}. */
 export function mesh3d(m) {
+  m = stacked(m);
   const V = [], F = [], groups = {}, lines = { roof: [] }, marks = {};
   const addV = (x, y, z) => { V.push([r3(x), r3(y), r3(z)]); return V.length - 1; };
   const quad = (a, b, c, d, g) => { F.push({ v: [a, b, c, d], g }); (groups[g] ||= []).push(F.length - 1); };
@@ -318,11 +350,11 @@ export function mesh3d(m) {
         const a = addV(x0 + sx, y0 + sy, z0), b = addV(x1 + sx, y1 + sy, z0), c = addV(x1 + sx, y1 + sy, z1), e = addV(x0 + sx, y0 + sy, z1);
         quad(a, b, c, e, "wall");
       };
-      for (const o of ops) {
-        const a = o.pos - o.width / 2, b = o.pos + o.width / 2, sill = o.sill || 0, top = sill + o.height;
+      for (const col of openingColumns(ops)) {
+        const { a, b } = col; let z = 0;
         if (a > cursor) panel(cursor, a, 0, H);         // fuld væg før åbning
-        if (sill > 0) panel(a, b, 0, sill);              // brystning under vindue
-        if (top < H) panel(a, b, top, H);                // over åbning
+        for (const g of col.gaps) { if (g.z0 > z) panel(a, b, z, Math.min(H, g.z0)); z = Math.max(z, g.z1); }   // brystning under vindue / væg mellem etagernes vinduer
+        if (z < H) panel(a, b, z, H);                    // over øverste åbning
         cursor = b;
       }
       if (cursor < gg.len) panel(cursor, gg.len, 0, H);
@@ -497,12 +529,12 @@ export function wallBoxes(m) {
         P(x0, y0, -1, z1), P(x1, y1, -1, z1), P(x1, y1, 1, z1), P(x0, y0, 1, z1)], volume: (d1 - d0) * t * (z1 - z0) });
     };
     let cursor = 0;
-    for (const o of [...(w.openings || [])].sort((a, b) => a.pos - b.pos)) {
-      const a = Math.max(cursor, o.pos - o.width / 2), b = Math.min(g.len, o.pos + o.width / 2), sill = o.sill || 0, top = Math.min(H, sill + o.height);
+    for (const col of openingColumns(w.openings, g.len)) {
+      const a = Math.max(cursor, col.a), b = col.b; let z = 0;
       if (b <= a) continue;
       box(cursor, a, 0, H);
-      if (sill > 0) box(a, b, 0, sill);
-      if (top < H) box(a, b, top, H);
+      for (const gp of col.gaps) { if (gp.z0 > z) box(a, b, z, Math.min(H, gp.z0)); z = Math.max(z, Math.min(H, gp.z1)); }
+      if (z < H) box(a, b, z, H);
       cursor = b;
     }
     box(cursor, g.len, 0, H);

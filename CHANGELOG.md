@@ -14,11 +14,26 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - Erstatter navigationen og 3D-visningen fra v289 og v290. Beholdt derfra: rumnavne, der tilpasser sig rummet, tagsten og false med struktur, og plan og 3D side om side på brede skærme (v297) og nøgletallene i Rum, Snit og Facader (v300 og v302).
 - Ny test: `lite/tests/tegning_ui.py` (syv skærme, rigtig WebGL).
 
+## v305 – Rigtige sider bag arbejdskortene
+
+- **Mål:** fremdrift dag for dag mod et jævnt tempo, hvad du mangler pr. dag, og hvilke fakturaer, opgaver, kunder eller vagter der tæller med.
+- **Omsætning:** 12 måneder, betalt og ikke betalt, og dine største kunder. Kortet åbner nu sin egen side i stedet for Firma.
+- **Leads:** fra fundet til møde, og en liste du kan filtrere på opfølgning, udkast og svar. Et tryk åbner firmaet i chatten.
+- **Tilbud → ordre, Papirkonto og Venter på dig** har også fået deres egne sider.
+- **Hjemmeside-status:** Jarvis husker målingerne på enheden og viser svartiden over tid, og hvornår siden ikke svarede.
+- **Rettet:** ugen på Mål-kortet begyndte om søndagen i dansk tid. Nu går den fra mandag til søndag.
+- **Rettet:** et spørgsmål sendt fra en anden side gik tabt, hvis man gik videre, lige før chatten nåede at sende det. Nu venter det og bliver sendt, når du åbner chatten igen. Bolig-siden fejlede også, hvis man forlod den, mens kortet blev hentet.
+
 ## v303 – Hurtigere test, sikrere udgivelse og en rettelse på Enheder
 
 - **Enheder:** søgte man, mens siden stadig hentede, kunne et gammelt svar lægge sig oven på de nye tal. Nu tegnes kun det nyeste. (Det var også grunden til, at testen fejlede en gang imellem.)
 - **Udgivelse:** ændringer tæt på hinanden annullerer ikke længere hinandens udgivelse af appen. Den, der er i gang, bliver færdig, og derefter udgives den nyeste.
 - **Test:** hver ændring testes én gang i stedet for to, og en ny ændring til samme PR stopper den gamle test, så køen bliver kortere.
+## v304 – Huse i to og tre etager
+- **Etager:** ⋯ → Etager skifter mellem 1, 2 og 3. Facaderne får fuld højde, stueplanets vinduer gentages ovenpå (døre bliver til vinduer), og taget løftes.
+- **Følger med overalt:** 3D, hologram, facader, snit (med etagedæk og kote pr. etage), arealer og mængder.
+- **Fra adresse:** siger BBR to etager, tegnes huset nu i to etager i stedet for kun stueplanet.
+- **Rettet:** vinduer over hinanden blev dækket af væggen i 3D.
 
 ## Backend: sikkerhedsopdatering af Pillow og wcmatch
 

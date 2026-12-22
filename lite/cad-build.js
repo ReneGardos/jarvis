@@ -1,7 +1,7 @@
 // Konstruktioner: lagopbygning af ydervæg, indervæg, tag/loft og terrændæk med isoleringstykkelse og U-værdi,
 // lag i plantegningen og et detaljeret snit med fundament, gulv, vægge, loft, spær, tagdækning og udhæng.
 // Rene funktioner (ingen DOM) – alt kan testes i node. Mål i mm, y/z opad.
-import { bounds, estimate, section, wallGeom } from "./cad.js";
+import { bounds, estimate, section, wallGeom, stacked, DECK } from "./cad.js";
 import { roofPlan, roofHeightAt } from "./roof3d.js";
 import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
@@ -174,6 +174,7 @@ const fmt = (l) => (/\d/.test(l.navn) || l.kind === "membrane" ? esc(l.navn) : `
  * isoleringstykkelser og U-værdier. Returnerer SVG-tekst.
  */
 export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } = {}) {
+  m = stacked(m);
   const build = { ...DEFAULT_BUILD, ...(m.build || {}) };
   // Med tilbygning: huset snittes for sig (frac regnes om fra hele tegningen), tilbygningen tegnes ved siden af i rødt
   const nyWalls = (m.walls || []).filter((w) => w.phase === "ny" && w.type !== "int");
@@ -466,6 +467,17 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
       `<text x="${kx + 110}" y="${yy - 40}" font-size="120" fill="#111">${kz >= 0 ? "+" : "−"}${dk(Math.abs(kz) / 1000, 3)} ${label}</text>`);
   }
   const roomMid = intCuts.length ? (() => { const xs = [inL, ...intCuts.map((c) => c.u).sort((a, b) => a - b), inR]; let best = [inL, inR]; for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > best[1] - best[0]) best = [xs[i - 1], xs[i]]; return (best[0] + best[1]) / 2; })() : (inL + inR) / 2;
+  if (m._stacked && m.floorHeight) {
+    // Flere etager: etagedæk tegnes mellem planerne, og hver etage får sin egen rumhøjde og kote
+    const fh = m.floorHeight, nF = Math.round((H + DECK) / (fh + DECK));
+    for (let k = 0; k < nF; k++) {
+      const z0 = k * (fh + DECK);
+      P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(z0 + fh / 2).toFixed(0)}" font-size="150" fill="#555" text-anchor="middle">${k ? k + ". sal" : "Stue"} · rumhøjde ${dk(fh / 1000, 2)} m</text>`);
+      if (k) P.push(`<rect x="${inL.toFixed(0)}" y="${Y(z0).toFixed(0)}" width="${(inR - inL).toFixed(0)}" height="${DECK}" fill="#d8cfbd" stroke="#111" stroke-width="10"/>`,
+        `<text x="${(inL + 250).toFixed(0)}" y="${(Y(z0) + DECK - 80).toFixed(0)}" font-size="120" fill="#111">Etagedæk ${DECK} mm</text>`,
+        `<line x1="${kx - 160}" y1="${Y(z0)}" x2="${kx + 600}" y2="${Y(z0)}" stroke="#111" stroke-width="6"/>`, `<text x="${kx + 110}" y="${Y(z0) - 40}" font-size="120" fill="#111">+${dk(z0 / 1000, 3)} ${k}. sal</text>`);
+    }
+  } else
   P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(H / 2).toFixed(0)}" font-size="150" fill="#555" text-anchor="middle">Rumhøjde ${dk(H / 1000, 2)} m</text>`);
 
   // Mål: rumhøjde, isolering, kip

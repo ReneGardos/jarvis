@@ -653,6 +653,7 @@ function openCard(key, { big = false } = {}) {
   const spec = cw?.kind === "lib" ? LIB[cw.type] : null;
   const related = spec ? Object.entries(LIB).filter(([k, x]) => x.cat === spec.cat && k !== cw.type && !myWidgets(state.settings.customWidgets).some((w) => w.type === k)).slice(0, 4).map(([k, x]) => ({ type: k, title: x.title, desc: x.desc })) : [];
   const libEl = () => document.querySelector(`#cpBody [data-lib]`);
+  const leave = (then) => { document.querySelector("#cardPage [data-cp=close]")?.click(); setTimeout(then, 30); };
   openCardPage({
     key, cw, go: nav, title: titleOf(key), iconName: cw ? (cw.type || cw.kind) : key,
     bodyHTML: cw ? widgetBody(cw) : panelBody || BODY[key]?.(computeDashboard(state, new Date())) || "",
@@ -661,7 +662,7 @@ function openCard(key, { big = false } = {}) {
     size: clampSize(l.size[key] || defaultSize(key, dev), cols),
     sizes: l.mode === "grid" && cols > 1 ? [1, 2, 3].slice(0, cols).map((n) => [n, dev === "mobile" ? ["", "Halv bredde", "Hel bredde"][n] : `${n} ${n === 1 ? "kolonne" : "kolonner"}`]) : [],
     onSize: (n) => { const c = layout(); c.size[key] = n; saveLayout(c); },
-    detail: spec && DETAIL[cw.type] ? (el, onMeta) => mountDetail(el, cw, () => ctxFor(cw), { onMeta }) : null,
+    detail: spec && DETAIL[cw.type] ? (el, onMeta) => mountDetail(el, cw, () => ctxFor(cw), { onMeta, onGo: (p) => leave(() => nav(p)), onAsk: (t) => leave(() => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: t }))) }) : null,
     onMount: (body) => {
       if (spec) { hydrateLib(document.querySelector("#cardPage"), nav); }
       body.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { document.querySelector("#cardPage [data-cp=close]")?.click(); setTimeout(() => nav(b.dataset.go), 30); }));
