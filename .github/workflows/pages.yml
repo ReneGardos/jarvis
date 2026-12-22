@@ -9,7 +9,9 @@ permissions:
   contents: read
   pages: write
   id-token: write
-concurrency: { group: pages, cancel-in-progress: true }
+# Den udgivelse, der er i gang, får lov at blive færdig; venter der flere, udgives kun den nyeste. Med "true" annullerede
+# merges tæt på hinanden hinandens udgivelse, så appen i værste fald slet ikke kom ud.
+concurrency: { group: pages, cancel-in-progress: false }
 jobs:
   test:
     runs-on: ubuntu-latest
