@@ -22,3 +22,52 @@ async def analyze(symbol: str, type: str = "", db: AsyncSession = Depends(get_db
         raise HTTPException(404, str(e)) from e
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"Datakilden svarede ikke: {e}"[:300]) from e
+
+
+async def _safe(coro):
+    try:
+        return await coro
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Datakilden svarede ikke: {e}"[:300]) from e
+
+
+def _list(symbols: str) -> list[str]:
+    return [x.strip()[:40] for x in (symbols or "").split(",") if x.strip()][: M.MAX_QUOTES]
+
+
+@router.get("/quotes")
+async def quotes(symbols: str, db: AsyncSession = Depends(get_db)):
+    """Kurser lige nu for en kommasepareret liste (højst 30)."""
+    lst = _list(symbols)
+    if not lst:
+        raise HTTPException(400, "Angiv mindst ét symbol")
+    return await _safe(M.quotes(db, lst))
+
+
+@router.get("/overview")
+async def overview(db: AsyncSession = Depends(get_db)):
+    return await _safe(M.overview(db))
+
+
+@router.get("/chart")
+async def chart(symbol: str, range: str = "1mo", db: AsyncSession = Depends(get_db)):  # noqa: A002
+    if not symbol.strip():
+        raise HTTPException(400, "Skriv et symbol")
+    return await _safe(M.chart(db, symbol.strip()[:40], range if range in M.RANGES else "1mo"))
+
+
+@router.get("/news")
+async def market_news(db: AsyncSession = Depends(get_db)):
+    return {"nyheder": await _safe(M.market_news(db))}
+
+
+@router.get("/brief")
+async def brief(symbols: str = "", db: AsyncSession = Depends(get_db)):
+    return await _safe(M.brief(db, _list(symbols)[:12]))
+
+
+@router.get("/fundamentals")
+async def fundamentals(symbol: str, db: AsyncSession = Depends(get_db)):
+    return await _safe(M.fundamentals(db, symbol.strip()[:40]))

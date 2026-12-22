@@ -1,3 +1,4 @@
+import { syncDoc as investDoc } from "./invest.js";
 // Synkronisering mellem enheder via Jarvis-serveren.
 //
 // Tre-vejs-fletning pr. element: vi husker et "fingeraftryk" af hvert element ved sidste synkronisering (basis).
@@ -33,6 +34,9 @@ export const COLLECTIONS = {
     set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings" },
   // Kursalarmer (Trader) – så serveren kan sende en besked, også når appen er lukket
   alerts: { get: (s) => s.settings.trader?.alerts || [], set: (s, v) => { (s.settings.trader ||= {}).alerts = Array.isArray(v) ? v : []; }, key: "settings" },
+  // Investering: listen og beholdningen – så serveren kan give besked om store bevægelser, når appen er lukket
+  invest: { get: (s) => [investDoc(s.settings)],
+    set: (s, v) => { const p = v.find((x) => x.id === "invest"); if (p) { if (Array.isArray(p.watch)) (s.settings.trader ||= {}).watch = p.watch; const i = (s.settings.invest ||= {}); if (Array.isArray(p.holdings)) i.holdings = p.holdings; if (p.graense_aktie) i.graense_aktie = p.graense_aktie; if (p.graense_krypto) i.graense_krypto = p.graense_krypto; } }, key: "settings" },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
     set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
 };

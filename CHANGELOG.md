@@ -1,5 +1,17 @@
 # Changelog
 
+## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v294)
+
+- **Ny side Investering** (Mere → Salg og marked, kommandopaletten, eller `#invest`). Den opdaterer selv hvert minut, mens den er åben.
+- **Markedet nu:** C25, S&P 500, Nasdaq, Europa, DAX, VIX, renten, dollaren, guld, olie, Bitcoin og Ethereum med dagens ændring.
+- **Sådan bevæger markedet sig:** et kort AI-overblik, der kun bygger på de viste kurser og dagens overskrifter (gemmes i 20 minutter).
+- **Min liste** og **Største bevægelser i dag**; tryk på et papir for graf (1 dag til 5 år), nøgletal, det testede signal, nyheder med stemning, kursalarm og "Test en handel".
+- **Min beholdning:** skriv hvad du ejer, og se værdi i kroner, dagens bevægelse og gevinst siden køb. Advarer, når ét papir fylder over 40 %.
+- **Signaler på min liste:** udbrud, oversolgt og tæt-på-udbrud med forslag til stop og mål (samme måling som Trader).
+- **Besked i løbet af dagen:** serveren tjekker listen og beholdningen og sender en notifikation, når en aktie flytter sig 3 % eller en mønt 6 % (én gang pr. papir pr. retning pr. dag).
+- Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
+- Siden lægger ingen ordrer og er ikke investeringsrådgivning.
+
 ## Bolig: Jarvis søger selv på DBA (app v293)
 
 - Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
