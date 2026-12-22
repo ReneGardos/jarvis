@@ -1,11 +1,20 @@
 # Changelog
 
-## Bolig: Jarvis søger selv på DBA (app v292)
+## Bolig: Jarvis søger selv på DBA (app v293)
 
 - Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
 - Samme søgeord slås højst op hver 6. time, og serveren gemmer hvert svar i en time, så DBA ikke belastes.
 - "Gives væk" læses som gratis.
 - **Ikke automatisk:** Facebook Marketplace (kræver dit login) og Boliga (deres robots.txt forbyder automatiske postnummer-søgninger og AI-robotter). De virker fortsat med "Send til Jarvis"-bogmærket fra din egen browser.
+
+## Lærred: Jarvis tegner, mens du taler (app v292)
+
+- **Sig "tegn en raket"** (eller skriv det i chatten) → lærredet åbner, og Jarvis begynder at tegne med det samme. Figurerne kommer frem én ad gangen, mens AI'en skriver.
+- **Bliv ved med at tale:** på lærredet lytter Jarvis hele tiden. Hver sætning tegnes for sig, mens mikrofonen allerede hører den næste – den venter ikke på et svar og læser ikke op. "Giv den røde finner", "flere vinduer", "gør flammerne større" bygger videre på tegningen.
+- **"Lav det om til 3D"** → samme tegning som 3D-model (drej med fingeren). **"Lav det om til en video"** → Jarvis finder på en bevægelse (raketten letter) og afspiller den. **"Gem"** gemmer billede eller video. Også: "fortryd", "start forfra", "tilbage til 2D", "stop".
+- Tegn selv med fingeren (✏️). Kortere pause (1 sek.) før en sætning sendes på lærredet, og Jarvis stopper ikke efter få sekunders stilhed.
+- Byggetegninger ("tegn plantegningen", "carport", "tilbygning") går stadig til Tegning/CAD.
+- Findes under Mere → Værktøjer → Lærred, i søgningen og med "åbn lærredet".
 
 ## AI: Mistral (open source) som hovedmodel, NVIDIA som reserve
 

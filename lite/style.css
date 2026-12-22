@@ -6692,3 +6692,32 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .cad-pane .cad-kpi b { font-size: 15.5px; white-space: nowrap; }
 .cad-pane .kl-sheet { border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .08); margin: 8px 0; }
 @media (max-width: 460px) { .cad-pane .cad-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cad-pane .cad-kpi > div { padding: 8px 10px 9px; } }
+
+/* ---------- Lærred: Jarvis tegner mens du taler (sketch-ui.js) ---------- */
+.skx { display: grid; gap: 10px; width: 100%; max-width: max(340px, min(1100px, calc((100dvh - 300px) * 10 / 7))); margin: 0 auto; grid-template-columns: minmax(0, 1fr); align-self: stretch; }
+.sk-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.sk-top h2 { margin: 0; font-size: 18px; }
+.sk-modes { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.sk-modes button { border: 0; background: none; color: var(--muted); padding: 6px 14px; border-radius: 999px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.sk-modes button.on { background: var(--accent, #6ea8ff); color: #06101f; font-weight: 600; }
+.sk-stage { position: relative; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #0b1220; }
+.sk-stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 10 / 7; touch-action: none; }
+.sk-3d { aspect-ratio: 10 / 7; }
+.sk-3d canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.sk-3dmsg { display: grid; place-items: center; height: 100%; margin: 0; color: var(--muted); }
+.sk-heard { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 10, 18, .72);
+  color: #fff; font-size: 14px; opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .25s; pointer-events: none; backdrop-filter: blur(6px); }
+.sk-heard.on { opacity: 1; transform: none; }
+.sk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sk-bar button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; }
+.sk-bar button.on { border-color: var(--accent, #6ea8ff); box-shadow: inset 0 0 0 1px var(--accent, #6ea8ff); }
+.sk-mic { font-weight: 600; }
+.sk-mic.on { background: #c62828 !important; border-color: #c62828 !important; color: #fff !important; animation: skPulse 1.6s ease-in-out infinite; }
+@keyframes skPulse { 50% { box-shadow: 0 0 0 6px rgba(198, 40, 40, .25); } }
+.sk-status { color: var(--muted); font-size: 13.5px; min-height: 1.2em; }
+.sk-spacer { flex: 1; }
+.sk-say { display: flex; gap: 8px; }
+.sk-say button { border: 0; border-radius: 10px; padding: 8px 16px; font: inherit; font-weight: 600; background: var(--accent); color: #06101f; cursor: pointer; }
+.sk-say input { flex: 1; min-width: 0; }
+.sk-hint { margin: 0 0 96px; font-size: 12.5px; }   /* plads til stemmebjælken nederst */
+@media (prefers-reduced-motion: reduce) { .sk-mic.on { animation: none; } }
