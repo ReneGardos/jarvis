@@ -1,5 +1,14 @@
 # Changelog
 
+## Intelligence Engine 1.1 – prøvet mod de rigtige kilder (app v288)
+
+- **Søgeplan:** spørgsmålet laves om til søgeord på dansk og engelsk, og hver kilde får dem, den forstår. Før fik engelske databaser den danske sætning og svarede ofte intet.
+- **Relevans før pålidelighed:** kilder, der ikke handler om emnet, ryger ud. Før kunne en fin, men irrelevant artikel ligge øverst.
+- **Rapporten bliver skrevet:** store undersøgelser var for store til Groqs minutloft og endte som en linkliste. Nu holdes størrelsen, og for store opgaver går videre til Gemini/Mistral – også for de andre server-agenter.
+- **Ærlig påstandskontrol:** en kildehenvisning er ikke længere nok til "Verificeret". Tal og indhold holdes op mod kildens tekst, og en AI-sammenfatning tæller aldrig som kilde.
+- **Reparerede kilder:** data.gov (nyt API), Marginalia (nyt API), Common Crawl (ældre indeks som reserve), PubMed (resuméer og relevans), GitHub (relevans i stedet for flest stjerner).
+- **Test alle kilder** i Intelligence Center, og en ugentlig live-prøve i GitHub Actions.
+
 ## v287 – Husanalysen rettet ud fra de rigtige serverlogs
 - **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
 - **Bygningsomrids:** hentes nu fra OpenStreetMaps eget API først; Overpass-spejlene svarede "200 OK" med en fejlside og gav intet hus.

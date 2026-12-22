@@ -110,6 +110,8 @@ async def fetch_best(results: list[dict], n: int, plan: dict, left: Callable[[],
     async def grab(r: dict) -> int:
         url = (r.get("meta") or {}).get("open_access")            # fri udgave frem for forlagets betalingsmur
         url = url if isinstance(url, str) and url.startswith("http") else r["url"]
+        if r["category"] == "academic" and url == r["url"] and r["provider"] != "doaj":
+            return 0          # forlagets landingsside er ofte tom eller spærret; resuméet fra registret er bedre
         if safety.fetchable(url):
             return 0
         try:
@@ -127,7 +129,7 @@ async def fetch_best(results: list[dict], n: int, plan: dict, left: Callable[[],
             r["fetch_error"] = str(e)[:120] or type(e).__name__
             return 0
 
-    for _ in range(2):
+    for _ in range(4):
         batch, todo = todo[: n - done], todo[n - done:]
         if not batch or left() < 4:
             break
@@ -214,6 +216,11 @@ async def run(query: str, *, depth: str = "standard", categories: list[str] | No
                 all_results.extend(r["results"])
 
         await hunt(0, plan)
+        if len(all_results) < 3 and not only:
+            short = PL.shorter(plan)
+            if short:
+                notes.append(f"Få fund – søgte også bredere på «{short['da']}».")
+                await hunt(1, short)
         if subs:
             await asyncio.gather(*(hunt(i, s) for i, s in enumerate(subs, 1)))
 

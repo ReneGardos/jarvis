@@ -30,6 +30,16 @@ def keywords(q: str, n: int = 10) -> str:
     return " ".join(w.strip(".,/-") for w in words[:n]) or q.strip()[:200]
 
 
+def shorter(plan: dict) -> dict | None:
+    """Mange kilder kræver ALLE ord. Gav planen næsten intet, prøves de to mest sigende (længste) ord. None = kan ikke kortes."""
+    def two(t: str) -> str:
+        w = t.split()
+        best = sorted(range(len(w)), key=lambda i: -len(w[i]))[:2]
+        return " ".join(w[i] for i in sorted(best))
+    p = {**plan, "q": two(plan["da"]), "da": two(plan["da"]), "en": two(plan["en"])}
+    return p if (p["da"], p["en"]) != (plan["da"], plan["en"]) else None
+
+
 def basic(q: str) -> dict:
     k = keywords(q)
     return {"q": q, "da": k, "en": k, "entity": "", "sub": [], "ai": False}

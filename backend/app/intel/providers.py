@@ -397,6 +397,19 @@ def parse_pubmed_summary(j: dict) -> list[dict]:
     return out
 
 
+def parse_pubmed_abstracts(xml_text: str) -> dict[str, str]:
+    """PubMed efetch → {pmid: resumé}. Dokumenttypen fjernes, og egne entiteter afvises (XML-bombe-værn)."""
+    if "<!ENTITY" in xml_text:
+        raise ValueError("uventet XML")
+    root = ET.fromstring(re.sub(r"<!DOCTYPE[^>]*>", "", xml_text, count=1).encode())
+    out = {}
+    for a in root.iter("PubmedArticle"):
+        text = " ".join(((t.get("Label") + ": ") if t.get("Label") else "") + "".join(t.itertext()) for t in a.iter("AbstractText"))
+        if text.strip():
+            out[a.findtext(".//PMID", "")] = clean(text)[:2500]
+    return out
+
+
 async def pubmed(ctx: Ctx, q: str, limit: int) -> list[dict]:
     base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
     extra = {"api_key": ctx.keys["ncbi_api_key"]} if ctx.keys.get("ncbi_api_key") else {}
@@ -405,7 +418,15 @@ async def pubmed(ctx: Ctx, q: str, limit: int) -> list[dict]:
     if not ids:
         return []
     j = await _get(ctx, "pubmed", base + "esummary.fcgi", params={"db": "pubmed", "id": ",".join(ids), "retmode": "json", "tool": "jarvis", "email": CONTACT, **extra})
-    return parse_pubmed_summary(j)[:limit]
+    rows = parse_pubmed_summary(j)[:limit]
+    try:        # oversigten har kun titlen – hent selve resuméerne, så der er noget at bygge på
+        xml = await _get(ctx, "pubmed", base + "efetch.fcgi", params={"db": "pubmed", "id": ",".join(ids), "retmode": "xml", "tool": "jarvis", "email": CONTACT, **extra}, as_text=True)
+        abstracts = parse_pubmed_abstracts(xml)
+    except Exception:  # noqa: BLE001 – uden resuméer er titlerne stadig brugbare
+        abstracts = {}
+    for r in rows:
+        r["snippet"] = abstracts.get(r["meta"]["pmid"]) or r["snippet"]
+    return rows
 
 
 def parse_europepmc(j: dict) -> list[dict]:

@@ -317,6 +317,16 @@ def test_prompten_holder_loftet_og_proeves_mindre_ved_fejl():
     assert body.startswith("## Kort svar") and calls == 2 and sizes[1] < 14000 and shown <= 8 and not notes
 
 
+def test_pubmed_resumeer_og_kortere_soegning():
+    xml = ('<?xml version="1.0" ?><!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD" "https://x/y.dtd"><PubmedArticleSet><PubmedArticle><MedlineCitation>'
+           '<PMID>7</PMID><Article><Abstract><AbstractText Label="RESULTS">Noise <i>was</i> 45 dB.</AbstractText></Abstract></Article></MedlineCitation></PubmedArticle></PubmedArticleSet>')
+    assert P.parse_pubmed_abstracts(xml) == {"7": "RESULTS: Noise was 45 dB."}
+    with pytest.raises(ValueError):
+        P.parse_pubmed_abstracts('<!DOCTYPE x [<!ENTITY a "b">]><x/>')
+    assert PL.shorter(PL.basic("støj varmepumper skadeligt helbredet"))["da"] == "varmepumper skadeligt"
+    assert PL.shorter(PL.basic("varmepumpe støj")) is None
+
+
 def test_datagov_nyt_katalog():
     r = P.parse_datagov({"results": [{"title": "Energy", "slug": "energy-1", "description": "d", "organization": {"name": "DOE"}}]})[0]
     assert r["url"].endswith("/dataset/energy-1") and r["source_name"] == "DOE"
