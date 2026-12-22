@@ -302,3 +302,4 @@ body .cad-app.ws :is(.btn, .card, .cad-kpi > div, .cad-mode, .cad-send, .seg, .s
   .ws[data-mode="plan"] .ws-split { position: absolute; z-index: 12; right: calc(var(--gap) + env(safe-area-inset-right, 0px)); bottom: calc(14px + var(--safe-b)); display: block; height: 44px; min-width: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--island); color: var(--text); font: 650 14px var(--ui); cursor: pointer; }
   .ws[data-split] .ws-split { color: var(--accent-ink) !important; border-color: var(--accent-line) !important; }
 }
+.ws .cad-kpi + .card { margin-top: 10px; }
