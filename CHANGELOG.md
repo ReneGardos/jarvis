@@ -1,6 +1,6 @@
 # Changelog
 
-## Lærred: Jarvis tegner, mens du taler (app v289)
+## Lærred: Jarvis tegner, mens du taler (app v291)
 
 - **Sig "tegn en raket"** (eller skriv det i chatten) → lærredet åbner, og Jarvis begynder at tegne med det samme. Figurerne kommer frem én ad gangen, mens AI'en skriver.
 - **Bliv ved med at tale:** på lærredet lytter Jarvis hele tiden. Hver sætning tegnes for sig, mens mikrofonen allerede hører den næste – den venter ikke på et svar og læser ikke op. "Giv den røde finner", "flere vinduer", "gør flammerne større" bygger videre på tegningen.
@@ -8,6 +8,15 @@
 - Tegn selv med fingeren (✏️). Kortere pause (1 sek.) før en sætning sendes på lærredet, og Jarvis stopper ikke efter få sekunders stilhed.
 - Byggetegninger ("tegn plantegningen", "carport", "tilbygning") går stadig til Tegning/CAD.
 - Findes under Mere → Værktøjer → Lærred, i søgningen og med "åbn lærredet".
+
+## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
+
+- **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.
+- **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Sider, der stadig er ved at blive hentet, når man går videre, startes heller ikke længere. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
+- Afprøvet: Live → Opgaver, Chat, Forside, Kontrolcenter og Mere. Ingen Live-indhold og ingen Live-kald efter skiftet. Den gamle version tegnede Live oven på siden 6 gange på 15 sekunder.
+## v290 – 3D-modellen og fanerne i Tegning
+- **3D:** himlen lyser huset op og spejler sig i ruderne, græs og terræn har struktur og fortsætter til horisonten, blød kontaktskygge under huset, træer i haven, blødere skygger.
+- **Fanerne:** handlingsknapper i én rullebar linje, nøgletal i ét samlet felt, rolige noter og tegningsark med ramme – mere tegning på skærmen.
 
 ## Rettet: "AI-udbyderen svarede med en fejl"
 
@@ -20,6 +29,10 @@
 - **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
 - **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
 - Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
 
 ## v287 – Husanalysen rettet ud fra de rigtige serverlogs
 - **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.

@@ -116,6 +116,11 @@ const allSheets = (m) => {
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
+// Fanerne samlet i fire faste grupper, så alt kan nås med to tryk uden at rulle sidelæns
+export const GROUPS = [["model", "Model", ["plan", "3d"]], ["ark", "Tegninger", ["snit", "facader", "tag"]], ["teknik", "Teknik", ["inst", "kloak", "rum"]], ["projekt", "Projekt", ["build", "tilbyg", "eksport"]]];
+export const groupOf = (p) => (GROUPS.find((g) => g[2].includes(p)) || GROUPS[0])[0];
+const GICON = { model: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>`, ark: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 13h7M9 17h7"/></svg>`, teknik: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></svg>`, projekt: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6l2 2h8v10H4z"/><path d="M12 13v4M10 15h4"/></svg>` };
+const lastIn = {};
 const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["tag", "Tag"], ["inst", "El & vent."], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
@@ -156,21 +161,22 @@ export function renderDrawing(host) {
     <div id="cadEditor"></div>
     <div id="cadProjBox" hidden><div class="card"><div class="row"><input id="projReq" class="grow" placeholder="fx 'garage 6×6 m med saddeltag, port og dør – med materialeliste og budget'" /><button class="btn sm" id="projGo">Byg projekt</button></div>
       <div id="projStatus" class="muted" style="margin-top:8px"></div><div id="cadProject" style="margin-top:8px"></div></div></div>
-    <nav class="cad-tabs" role="tablist">${PANES.map(([k, l]) => `<button role="tab" data-pane="${k}" aria-selected="${k === pane}">${l}</button>`).join("")}</nav>
-    <section class="cad-pane" data-p="plan"><div id="planEditor"></div><div id="cadKpi" class="cad-kpi"></div>
+    <div class="cad-navwrap"><nav class="cad-groups" aria-label="Områder">${GROUPS.map(([g, l]) => `<button type="button" data-group="${g}" aria-pressed="${g === groupOf(pane)}">${GICON[g]}<span>${l}</span></button>`).join("")}</nav>
+    <nav class="cad-tabs" role="tablist">${PANES.map(([k, l]) => `<button role="tab" data-pane="${k}" aria-selected="${k === pane}"${groupOf(k) === groupOf(pane) ? "" : " hidden"}>${l}</button>`).join("")}</nav></div>
+    <section class="cad-pane" data-p="plan"><div class="cad-planwrap"><div id="planEditor"></div><button class="v3d-swap" type="button" data-goto="3d" title="Se huset i 3D">3D</button></div><div id="cadKpi" class="cad-kpi"></div>
       <div class="cad-bar"><button class="btn sub sm" id="sheetOpen" type="button">📄 Tegningsark 1:100</button>${m0site() ? `<button class="btn sub sm" id="siteOpen" type="button">🗺 Situationsplan</button>` : ""}<span class="grow"></span>${dl([["sheetSvg", "Plan 1:100 (SVG)"], ["siteSvg", "Situationsplan (SVG)"], ["print2dB", "Print / PDF"]])}</div></section>
     <section class="cad-pane" data-p="3d"><div class="v3d" id="v3dWrap">
         <div id="view3d" class="v3d-canvas"></div>
         <div class="v3d-pad" aria-label="Gå"><button data-v="fw" type="button" aria-label="Frem">▲</button><button data-v="tl" type="button" aria-label="Drej til venstre">◀</button><button data-v="bw" type="button" aria-label="Tilbage">▼</button><button data-v="tr" type="button" aria-label="Drej til højre">▶</button></div>
-        <div class="v3d-bar">
-          <button data-v="iso" type="button">3D</button><button data-v="top" type="button">Top</button><button data-v="front" type="button">Syd</button><button data-v="side" type="button">Øst</button>
-          <span class="v3d-gap"></span><details class="v3d-lay"><summary>Lag ▾</summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="xray" class="tg" type="button" aria-pressed="false" title="Gennemsigtige vægge">Røntgen</button><button data-v="explode" class="tg" type="button" aria-pressed="false" title="Løft taget">Løft tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="garden" class="tg" type="button" aria-pressed="true" title="Græs, hæk, terrasse og sti">Have</button><button data-v="phase" class="tg" type="button" aria-pressed="true" title="Nye bygningsdele i rødt">Ny (rød)</button></div></details><details class="v3d-lay v3d-sun"><summary>☀ Sol ▾</summary><div class="v3d-laymenu v3d-sunmenu">
+        <div class="v3d-cube" aria-label="Visning"><button data-v="top" type="button" class="c-top" title="Set oppefra">Top</button><button data-v="front" type="button" class="c-front" title="Set fra syd">Syd</button><button data-v="side" type="button" class="c-side" title="Set fra øst">Øst</button><button data-v="iso" type="button" class="c-iso" title="Skråt ovenfra" aria-label="3D-visning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></button></div>
+        <button class="v3d-swap" type="button" data-goto="plan" title="Skift til plantegningen">2D</button>
+        <div class="v3d-bar"><details class="v3d-lay"><summary>Lag ▾</summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="xray" class="tg" type="button" aria-pressed="false" title="Gennemsigtige vægge">Røntgen</button><button data-v="explode" class="tg" type="button" aria-pressed="false" title="Løft taget">Løft tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="garden" class="tg" type="button" aria-pressed="true" title="Græs, hæk, terrasse og sti">Have</button><button data-v="phase" class="tg" type="button" aria-pressed="true" title="Nye bygningsdele i rødt">Ny (rød)</button></div></details><details class="v3d-lay v3d-sun"><summary>☀ Sol ▾</summary><div class="v3d-laymenu v3d-sunmenu">
             <label>Dato <input id="v3dDay" type="range" min="1" max="365" aria-label="Dato"></label><label>Tid <input id="v3dHour" type="range" min="0" max="24" step="0.25" aria-label="Klokkeslæt"></label>
             <div class="v3d-sunbtns"><button id="v3dPlay" type="button">▶ Afspil dagen</button><button data-sun="nu" type="button">Nu</button><button data-sun="sommer" type="button">21. juni</button><button data-sun="vinter" type="button">21. dec.</button></div>
             <button id="v3dHeat" type="button" class="tg" aria-pressed="false">🌤 Soltimer på grunden</button><small id="v3dSunTxt" class="muted"></small><div id="v3dHeatTxt" class="v3d-heattxt" hidden></div></div></details><button data-v="sec" class="tg" type="button" aria-pressed="false">Snit A</button><button data-v="walk" class="tg" type="button" aria-pressed="false">Gå ind</button><button data-v="measure" class="tg" type="button" aria-pressed="false" title="Mål mellem to punkter">📏 Mål</button><button data-v="full" type="button">Fuld</button>
           <label class="v3d-cut">Højde <input id="v3dCut" type="range" min="0" max="100" value="100" aria-label="Snithøjde"></label>
         </div></div>
-      <p class="muted cad-note">Drej med én finger · zoom med to fingre eller hjulet · panorér med to fingre eller højreklik. "Højde" skærer huset vandret, "Snit A" skærer det lodret, og "Gå ind" lader dig gå rundt indenfor.</p></section>
+      <p class="muted cad-note cad-note-3d">Drej med én finger · zoom og panorér med to</p></section>
     <section class="cad-pane" data-p="snit"><div class="cad-secbar">
         <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button><button type="button" data-secv="2" aria-selected="false" hidden>Snit C-C · tilbygning</button><button type="button" data-secv="3" aria-selected="false">① Fundament 1:20</button><button type="button" data-secv="4" aria-selected="false">② Tagfod 1:20</button></div>
         <label class="cad-secpos">Placering <input id="secPos" type="range" min="5" max="95" value="50" aria-label="Snittets placering"></label>
@@ -250,6 +256,8 @@ export function renderDrawing(host) {
   host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); if (secView < 2) $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); $("#secPos").disabled = secView >= 2; renderSection(getModel()); }));
   $("#secPos").oninput = (e) => { const m = getModel(), secs = sectionsOf(m).map((x) => ({ ...x })); secs[secView].frac = +e.target.value / 100; clearTimeout(secTimer); secTimer = setTimeout(() => { setModel({ ...getModel(), sections: secs }); renderSection(getModel()); editor?.redraw(); }, 60); };
   host.querySelectorAll("[data-pane]").forEach((b) => (b.onclick = () => setPane(b.dataset.pane)));
+  host.querySelectorAll(".cad-groups [data-group]").forEach((b) => (b.onclick = () => { const g = GROUPS.find((x) => x[0] === b.dataset.group); setPane(lastIn[g[0]] || g[2][0]); }));
+  host.querySelectorAll("[data-goto]").forEach((b) => (b.onclick = () => setPane(b.dataset.goto)));
   host.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => view3d?.action(b.dataset.v, b)));
   $("#v3dCut").oninput = (e) => view3d?.cut(+e.target.value / 100);
   host.addEventListener("click", (e) => {
@@ -290,7 +298,10 @@ const closeDl = () => { document.querySelectorAll(".cad-dl[open]").forEach((d) =
 
 function setPane(p, silent = false) {
   pane = p;
-  document.querySelectorAll(".cad-tabs [data-pane]").forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.pane === p)); if (b.dataset.pane === p) b.scrollIntoView?.({ inline: "center", block: "nearest", behavior: silent ? "auto" : "smooth" }); });
+  const g = groupOf(p); lastIn[g] = p;
+  document.querySelectorAll(".cad-groups [data-group]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.group === g)));
+  document.querySelectorAll(".cad-tabs [data-pane]").forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.pane === p)); b.hidden = groupOf(b.dataset.pane) !== g; });
+  document.querySelector(".cad-app")?.setAttribute("data-cur", p);
   document.querySelectorAll(".cad-pane").forEach((s) => (s.hidden = s.dataset.p !== p));
   if (p === "plan") editor?.fit();
   if (!silent) renderPane(getModel());
@@ -1014,10 +1025,24 @@ async function draw3d(m) {
   scene.background = new THREE.Color(0xe6edf4); scene.fog = new THREE.Fog(0xe6edf4, 80000, 220000);
   const b = bounds(m), cx = (b.minX + b.maxX) / 2, cz = -(b.minY + b.maxY) / 2, R = Math.max(b.w, b.d, 4000);
   const cam = new THREE.PerspectiveCamera(40, W / H, 50, 400000);
+  // Himmelhvælving med blød overgang fra horisont til zenit (i stedet for en ensfarvet flade)
+  const skyM = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color(0x4f8fd6) }, hor: { value: new THREE.Color(0xe6edf4) } },
+    vertexShader: "varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform vec3 top; uniform vec3 hor; varying float h; void main(){ float t = pow(clamp(h, 0.0, 1.0), 0.5); gl_FragColor = vec4(mix(hor, top, t), 1.0); }" });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(300000, 32, 16), skyM); sky.position.set(cx, -2000, cz); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+  // Himlen lyser også huset op (refleksioner i glas og blødt omgivelseslys) – som i de store 3D-programmer
+  let envTex = null;
+  try { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyM));
+    const eg = new THREE.Mesh(new THREE.CircleGeometry(100, 32), new THREE.MeshBasicMaterial({ color: 0x86977a })); eg.rotation.x = -Math.PI / 2; eg.position.y = -1; es.add(eg);
+    envTex = pm.fromScene(es, 0.04).texture; scene.environment = envTex; pm.dispose(); } catch {}
+  const noiseTex = (base, v, n = 256) => { const c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d"), im = g.createImageData(n, n); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < n * n; i++) { const k = 1 + (rnd() - 0.5) * v; im.data[i * 4] = Math.min(255, base[0] * k); im.data[i * 4 + 1] = Math.min(255, base[1] * k); im.data[i * 4 + 2] = Math.min(255, base[2] * k); im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const skyDay = new THREE.Color(0x4f8fd6), skyDusk = new THREE.Color(0x5b6fa8), skyNight = new THREE.Color(0x03070f);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa38a, 1.7); scene.add(hemi); let glassM = null;
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
   sun.position.set(cx + R * 0.9, R * 1.7, cz + R * 1.3); sun.target.position.set(cx, 0, cz); scene.add(sun, sun.target);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 3; sun.shadow.normalBias = 30;
   Object.assign(sun.shadow.camera, { left: -R * 1.5, right: R * 1.5, top: R * 1.5, bottom: -R * 1.5, near: 100, far: R * 6 }); sun.shadow.bias = -0.0005;
   const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e9), vclip = new THREE.Plane(new THREE.Vector3(1, 0, 0), 1e9), clips = [clip, vclip];
   const toGeom = (mesh, group) => {
@@ -1029,7 +1054,7 @@ async function draw3d(m) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
   };
-  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, clippingPlanes: clips, ...o });
+  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, envMapIntensity: 0.3, side: THREE.DoubleSide, clippingPlanes: clips, ...o });
   // Facade med rigtigt materiale: mursten i forbandt (fuger), langformat tegl, brædder, plader eller puds – tegnet i shaderen ud fra verdenskoordinater (mm)
   const FCd = facadeOf(m), PAT = { brick: 1, longbrick: 2, boardV: 3, boardH: 4, panel: 5, seam: 6, render: 7 }[FCd.pattern] || 7;
   const facadeMat = (color, o = {}) => {
@@ -1216,7 +1241,7 @@ async function draw3d(m) {
   }
   if (gpos.length) wallObjs.push(...addMesh(geomFrom(gpos), facadeMat(facade, { roughness: 0.95 })));
   // Vinduer med karm, glas og sålbænk; døre med karm og dørblad
-  const glass = glassM = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, clippingPlanes: clips });
+  const glass = glassM = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.32, roughness: 0.04, metalness: 0, envMapIntensity: 1.8, reflectivity: 0.9, side: THREE.DoubleSide, clippingPlanes: clips });
   const doorM = mat(0x4a3a2a), frameM = mat(frameC), sillM = mat(0x6d7075);
   const box = (w, h, d, material, x, y, z, ang) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); o.position.set(x, y, z); o.rotation.y = ang; o.castShadow = true; scene.add(o); return o; };
   for (const w of m.walls) {
@@ -1283,7 +1308,17 @@ async function draw3d(m) {
     const gp = m.site?.grundPts;
     if (gp?.length > 2) {
       const lawn = new THREE.ShapeGeometry(new THREE.Shape(gp.map(([x, y]) => new THREE.Vector2(x, y)))); lawn.rotateX(-Math.PI / 2);
-      gadd(new THREE.Mesh(lawn, new THREE.MeshStandardMaterial({ color: 0x7ea35c, roughness: 1 }))).position.y = -150;
+      const lawnT = noiseTex([150, 190, 104], 0.3); lawnT.repeat.set(1 / 1400, 1 / 1400);
+      gadd(new THREE.Mesh(lawn, new THREE.MeshStandardMaterial({ color: 0xffffff, map: lawnT, roughness: 1, envMapIntensity: 0.3 }))).position.y = -150;
+      // Træer i de hjørner af grunden, der ligger længst fra huset
+      const trunkM = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 1 }), leafM = new THREE.MeshStandardMaterial({ color: 0x4f8a3c, roughness: 1, flatShading: true, envMapIntensity: 0.4 }), leafM2 = new THREE.MeshStandardMaterial({ color: 0x3f7434, roughness: 1, flatShading: true, envMapIntensity: 0.4 });
+      const hb = bounds(m), hcx = (hb.minX + hb.maxX) / 2, hcy = (hb.minY + hb.maxY) / 2, gc = [gp.reduce((a, q) => a + q[0], 0) / gp.length, gp.reduce((a, q) => a + q[1], 0) / gp.length];
+      gp.map((q) => { const L = Math.hypot(gc[0] - q[0], gc[1] - q[1]) || 1; return [q[0] + ((gc[0] - q[0]) / L) * 2600, q[1] + ((gc[1] - q[1]) / L) * 2600]; })
+        .filter(([x, y]) => x < hb.minX - 2200 || x > hb.maxX + 2200 || y < hb.minY - 2200 || y > hb.maxY + 2200)
+        .sort((a, q) => Math.hypot(q[0] - hcx, q[1] - hcy) - Math.hypot(a[0] - hcx, a[1] - hcy)).slice(0, 3).forEach(([x, y], ti) => {
+          const k = 0.85 + ti * 0.18, tr = gadd(new THREE.Mesh(new THREE.CylinderGeometry(90 * k, 140 * k, 2400 * k, 8), trunkM)); tr.position.set(x, 1200 * k - 150, -y); tr.castShadow = true;
+          [[0, 3500, 1500], [520, 2850, 1100], [-470, 3000, 1050]].forEach(([dx, hy, r], i) => { const cr = gadd(new THREE.Mesh(new THREE.IcosahedronGeometry(r * k, 1), i ? leafM2 : leafM)); cr.position.set(x + dx * k, hy * k, -y + (i === 1 ? 320 : -220) * k); cr.castShadow = true; });
+        });
       const gcx = gp.reduce((a, p) => a + p[0], 0) / gp.length, gcy = gp.reduce((a, p) => a + p[1], 0) / gp.length, ap = m.site.addrPt;
       let street = -1; if (ap) { let bd = Infinity; gp.forEach((a, i) => { const q = gp[(i + 1) % gp.length], dx = q[0] - a[0], dy = q[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((ap[0] - a[0]) * dx + (ap[1] - a[1]) * dy) / L2)), dd = Math.hypot(ap[0] - a[0] - t * dx, ap[1] - a[1] - t * dy); if (dd < bd) { bd = dd; street = i; } }); }
       const hedgeM = new THREE.MeshStandardMaterial({ color: 0x3d6b35, roughness: 1 });
@@ -1321,7 +1356,13 @@ async function draw3d(m) {
     const ln = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xc0392b, dashSize: 600, gapSize: 300 })); ln.computeLineDistances(); scene.add(ln);
   }
   // Terræn
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(R * 6, 64), new THREE.MeshStandardMaterial({ color: MAT.ground, roughness: 1 }));
+  // Terrænet fortsætter ud til horisonten og toner ud i disen, i stedet for at ende i en skarp kant
+  const groundT = noiseTex([176, 190, 160], 0.16); groundT.repeat.set(R * 90 / 2600, R * 90 / 2600); scene.fog.near = R * 5; scene.fog.far = R * 30;
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(R * 45, 96), new THREE.MeshStandardMaterial({ color: 0xffffff, map: groundT, roughness: 1, envMapIntensity: 0.25 }));
+  { // Blød kontaktskygge under huset, så det står på jorden og ikke svæver
+    const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 26, 64, 64, 64); gr.addColorStop(0, "rgba(0,0,0,.5)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const cs = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 1.55, b.d * 1.55), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.3, toneMapped: false }));
+    cs.rotation.x = -Math.PI / 2; cs.position.set(cx, -138, cz); cs.renderOrder = 1; scene.add(cs); }
   ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -160, cz); ground.receiveShadow = true; scene.add(ground);
   const grid = new THREE.GridHelper(R * 6, Math.round(R * 6 / 1000), 0xb9c1b0, 0xc9cfbf); grid.position.set(cx, -155, cz); scene.add(grid);
   grid.material.transparent = true; if (m.site?.grundPts?.length > 2) grid.visible = false; // græsplænen erstatter rutenettet
@@ -1341,8 +1382,9 @@ async function draw3d(m) {
     const p = sunPosition({ n: sunSt.n, hour: sunSt.hour, lat: ll.lat, lon: ll.lon }), d = sunDir(Math.max(p.alt, 2), p.az, north);
     sun.position.set(cx + d[0] * R * 3, d[2] * R * 3, cz - d[1] * R * 3); sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld();
     const day = Math.max(0, Math.min(1, (p.alt + 3) / 15)), night = 1 - Math.max(0, Math.min(1, (p.alt + 8) / 10)), dusk = Math.max(0, 1 - Math.abs(p.alt - 3) / 9) * (1 - night);
-    sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = 0.25 + 1.45 * day;
+    sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = envTex ? 0.3 + 1.05 * day : 0.25 + 1.45 * day; scene.environment = night > 0.5 ? null : envTex;
     const bg = cNight.clone().lerp(cDay, 1 - night).lerp(cDusk, dusk * 0.7); scene.background = bg; scene.fog.color.copy(bg);
+    skyM.uniforms.hor.value.copy(bg); skyM.uniforms.top.value.copy(skyNight.clone().lerp(skyDay, 1 - night).lerp(skyDusk, dusk * 0.6));
     grid.material.opacity = 0.15 + 0.85 * day;
     glassM.emissive.setHex(0xffc46b); glassM.emissiveIntensity = night * 1.6; glassM.opacity = 0.32 + night * 0.5;
     const [mo, da] = dateOfDay(sunSt.n), hh = Math.floor(sunSt.hour), mm = Math.round((sunSt.hour - hh) * 60);

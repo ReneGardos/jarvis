@@ -6642,6 +6642,57 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .cc.done > .cc-hint, .cc.done > .cc-flags, .cc.done > .cc-folder { margin-left: 14px !important; margin-right: 14px !important; width: auto; box-sizing: border-box; }
 .cc.done > .cc-flags { padding: 0; }
 
+/* ── Tegning: ny navigation (fire grupper + faner som piller), visningsterning og 2D/3D-genvej ── */
+.cad-app { gap: 8px; }
+.cad-navwrap { position: sticky; top: 0; z-index: 6; display: grid; gap: 6px; padding: 6px 0 8px; background: linear-gradient(180deg, var(--bg) 82%, transparent); }
+.cad-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--line); }
+.cad-groups button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px 6px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: 600 11.5px Inter, system-ui, sans-serif; cursor: pointer; min-width: 0; transition: background .15s, color .15s; }
+.cad-groups button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.cad-groups button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cad-groups button[aria-pressed="true"] { background: var(--accent); color: #04121a; box-shadow: 0 4px 14px rgba(64, 224, 255, .25); }
+.cad-navwrap .cad-tabs { position: static; display: flex; gap: 6px; overflow: visible; border: 0; background: none; mask-image: none; -webkit-mask-image: none; }
+.cad-navwrap .cad-tabs button { flex: 1 1 0; min-width: 0; padding: 8px 6px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: 600 13px Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cad-navwrap .cad-tabs button[hidden] { display: none; }
+.cad-navwrap .cad-tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); background: rgba(64, 224, 255, .12); }
+.cad-planwrap, .v3d { position: relative; }
+.v3d-swap { position: absolute; left: 10px; top: 10px; z-index: 3; width: 46px; height: 46px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(10, 16, 24, .82); color: #fff; font: 700 14px Inter, system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+.cad-planwrap .v3d-swap { left: auto; right: 10px; top: auto; bottom: 10px; background: var(--accent); color: #04121a; border-color: transparent; }
+.v3d-cube { position: absolute; right: 10px; top: 10px; z-index: 3; display: grid; grid-template-columns: 42px 42px; grid-template-rows: 30px 42px; gap: 3px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .3)); }
+.v3d-cube button { border: 1px solid rgba(255, 255, 255, .18); background: rgba(10, 16, 24, .82); color: #fff; font: 700 11px Inter, system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px); padding: 0; }
+.v3d-cube .c-top { grid-column: 1 / 3; border-radius: 12px 12px 4px 4px; transform: perspective(120px) rotateX(28deg); transform-origin: bottom; }
+.v3d-cube .c-front { border-radius: 4px 4px 4px 12px; } .v3d-cube .c-side { border-radius: 4px 4px 12px 4px; background: rgba(28, 38, 52, .86); }
+.v3d-cube .c-iso { position: absolute; right: 0; top: 82px; width: 87px; height: 34px; border-radius: 10px; display: grid; place-items: center; }
+.v3d-cube .c-iso svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.v3d-cube button:active, .v3d-swap:active { transform: scale(.95); }
+.cad-note-3d { text-align: center; font-size: 12px; margin: 2px 0 0; }
+.cad-app .cad-pane { padding-bottom: 110px; }
+@media (max-width: 720px) {
+  .v3d-canvas { height: clamp(300px, calc(100dvh - 470px), 620px); }
+  .v3d-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+  .v3d-bar > button, .v3d-bar > details > summary { width: 100%; text-align: center; padding: 9px 4px; font-size: 12px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v3d-bar > details { min-width: 0; } .v3d-bar .v3d-gap { display: none; }
+  .v3d-bar .v3d-cut { grid-column: 1 / -1; }
+}
+.cad-planwrap .v3d-swap { top: 112px; bottom: auto; }
+@media (max-width: 720px) {
+  .cad-app[data-cur="3d"] .cad-ask, .cad-app[data-cur="3d"] #cadMsg:empty { display: none !important; }
+  .v3d-canvas { height: clamp(300px, calc(100dvh - 462px), 620px); }
+  .cad-note-3d { display: none; }
+}
+
+/* ── Tegning: roligere faner (handlingsbjælke, nøgletal, noter og ark) ── */
+.cad-pane .kl-bar { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; margin-bottom: 4px; }
+.cad-pane .kl-bar::-webkit-scrollbar { display: none; }
+.cad-pane .kl-bar .btn, .cad-pane .kl-bar .seg { flex: 0 0 auto; }
+.cad-pane .kl-bar .btn { min-height: 38px; padding: 8px 13px; font-size: 13px; border-radius: 999px; white-space: nowrap; }
+.cad-pane .kl-note { border: 0; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: rgba(64, 224, 255, .06); color: var(--muted); font-size: 12.5px; line-height: 1.45; padding: 8px 12px; margin: 6px 0; }
+.cad-pane .cad-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel2); margin: 6px 0; }
+.cad-pane .cad-kpi > div { flex: none; border: 0; border-radius: 0; background: none; padding: 10px 10px 11px; text-align: center; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); min-width: 0; }
+.cad-pane .cad-kpi span { font-size: 9.5px; letter-spacing: .07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cad-pane .cad-kpi b { font-size: 15.5px; white-space: nowrap; }
+.cad-pane .kl-sheet { border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .08); margin: 8px 0; }
+@media (max-width: 460px) { .cad-pane .cad-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cad-pane .cad-kpi > div { padding: 8px 10px 9px; } }
+
 /* ---------- Lærred: Jarvis tegner mens du taler (sketch-ui.js) ---------- */
 .skx { display: grid; gap: 10px; width: 100%; max-width: max(340px, min(1100px, calc((100dvh - 300px) * 10 / 7))); margin: 0 auto; grid-template-columns: minmax(0, 1fr); align-self: stretch; }
 .sk-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
