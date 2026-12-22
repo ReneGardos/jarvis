@@ -2,10 +2,15 @@
 name: Tests
 on:
   push:
+    branches: [main]      # grene testes via deres PR (sammen med main) – ellers kørte alt to gange og fyldte køen
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# Et nyt push til samme PR stopper den gamle kørsel. Main stoppes aldrig midt i.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   js:
     runs-on: ubuntu-latest
@@ -25,9 +30,23 @@ jobs:
       - name: Lite (beregnere, CAD, manager, værktøjer)
         working-directory: lite
         run: node --test tests/*.test.js
+  # Eget spor: rigtig 3D tegnes i software og tager flere minutter på GitHub
+  tegning-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
+        run: python lite/tests/tegning_ui.py
   lite-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -126,6 +145,8 @@ jobs:
         run: python lite/tests/invest_ui.py
       - name: Investering – sammenlign, import, fordeling og regnskaber (browser)
         run: python lite/tests/invest_plus_ui.py
+      - name: Aktier i chatten – analysen som kort, Følg og Åbn med graf (telefon + computer)
+        run: python lite/tests/aktie_chat_ui.py
       - name: Bolig – handlingsplan for renovering (bogmærke fra Marketplace, ret planen, indkøbsliste; telefon + computer)
         run: python lite/tests/reno_ui.py
       - name: Layout-tjek – 14 hovedskærme på telefon, iPad og computer (ingen vandret scroll, ingen fejl)

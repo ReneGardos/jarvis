@@ -63,7 +63,10 @@ export function rangeReturn(points) {
 
 /** Største bevægelser i dag (begge veje). */
 export function moversOf(quotes, n = 5) {
-  return (quotes || []).filter((q) => Number.isFinite(q.aendring_pct)).sort((a, b) => Math.abs(b.aendring_pct) - Math.abs(a.aendring_pct)).slice(0, n);
+  // Samme papir kan stå to gange (på listen som "btc" og i markedsoverblikket som "Bitcoin"): samme kurs og samme bevægelse = samme papir.
+  const seen = new Set(), sig = (q) => `${q.kurs}|${q.aendring_pct}`;
+  return (quotes || []).filter((q) => Number.isFinite(q.aendring_pct)).filter((q) => (seen.has(keyOf(q.key || q.symbol)) || (q.kurs != null && seen.has(sig(q))) ? false : (seen.add(keyOf(q.key || q.symbol)), seen.add(sig(q)), true)))
+    .sort((a, b) => Math.abs(b.aendring_pct) - Math.abs(a.aendring_pct)).slice(0, n);
 }
 
 /** Valutakurser til kroner ud fra de hentede kurser (DKK=X = dollar i kroner, EURDKK=X = euro i kroner). */

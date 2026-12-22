@@ -7,7 +7,7 @@ import { roofGroups } from "./ejendom.js";
 import { parseWords, wordsPrompt } from "./print3d-words.js";
 import { queue as voiceQueue, register as registerVoice } from "./live-voice.js";
 
-const THREE_URL = "https://esm.sh/three@0.160.0";
+const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appen, så 3D virker uden net
 const MODES = [["ord", "Med ord"], ["relief", "Relief"], ["litho", "Lithophane"], ["silhuet", "Silhuet"], ["ai", "AI-model"], ["skabelon", "Skabeloner"], ["hus", "Hus fra Tegning"]];
 let cur = null, view = null, img = null;
 const S = () => (state.settings.print3d ||= { mode: "relief", width: 100, depth: 3, base: 1.2, res: 160, thr: 50, invert: false, frame: 0, height: 5, material: "PLA", infill: 20, tpl: "aeske", tplv: {}, scale: 100 });

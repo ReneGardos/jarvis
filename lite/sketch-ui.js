@@ -8,7 +8,7 @@ import { register } from "./live-voice.js";
 import { H, W, applyOps, bounds, emptyScene, fileName, frameAt, center, outline, parseOps, partialAdds, pushUndo, bareOpen, sketchIntent, sketchPrompt, to3d, wantsSketch } from "./sketch.js";
 
 export { wantsSketch };
-const THREE_URL = "https://esm.sh/three@0.160.0";
+const THREE_URL = "./vendor/three.module.min.js"; // r160, ligger i appen (samme som 3D-print), så 3D virker uden net
 
 // Tegningen gemmes for sig selv på enheden (ikke i indstillingerne, som synkroniseres og kan blive skiftet ud undervejs).
 const KEY = "jarvis_sketch";

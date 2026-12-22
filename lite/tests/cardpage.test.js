@@ -5,7 +5,7 @@ import { cardFacts, cardTarget } from "../card-page.js";
 test("tryk på et kort: rigtig side hvis den findes, ellers kortside", () => {
   assert.equal(cardTarget("invoices"), "firma");
   assert.equal(cardTarget("inbox"), "mail");
-  assert.equal(cardTarget("cw:1", { kind: "lib", type: "revenue" }), "firma");
+  assert.equal(cardTarget("cw:1", { kind: "lib", type: "topcustomers" }), "firma");
   assert.equal(cardTarget("cw:2", { kind: "lib", type: "weather" }), null);
   assert.equal(cardTarget("cw:3", { kind: "note" }), null);
   assert.equal(cardTarget("cw:4", { kind: "tasks" }), "tasks");
@@ -57,4 +57,32 @@ test("hver stor kortside hører til en korttype, og de lokale kan tegnes med det
   for (const [k, c] of [["countdown", { label: "<b>Ferie", date: "2027-02-06" }], ["countdown", {}], ["holidays", {}], ["clock", { tz: "" }]]) {
     const html = DETAIL[k].render(DETAIL[k].load(c, ctx), c); assert.ok(html.length > 40); assert.ok(!html.includes("<b>Ferie"), "tekst escapes");
   }
+});
+
+import { siteStats } from "../widget-detail.js";
+import { checkSites, goalItems, goalProgress, uptimeLog } from "../widget-lib.js";
+
+test("mål: ugen går fra mandag til søndag i lokal tid, og siden viser præcis det, der tæller med", () => {
+  const now = new Date(2026, 11, 22, 15), job = (dato) => ({ dato, kunde: "a" });   // tirsdag
+  const st = { business: { customers: [{ id: "a", navn: "Holm" }], jobs: ["2026-12-20", "2026-12-21", "2026-12-27", "2026-12-28"].map(job) } };
+  const { days, items } = goalItems(st, { metric: "vagter" }, now);
+  assert.deepEqual([days[0], days.at(-1), days.length], ["2026-12-21", "2026-12-27", 7]);
+  assert.equal(goalProgress(st, { metric: "vagter", target: 5 }, now).value, 2); assert.equal(items.length, 2); assert.equal(items[0].title, "Holm");
+  const m = { business: { invoices: [{ nr: 1, dato: "2026-12-01", status: "sendt", linjer: [{ antal: 2, pris: 100 }] }, { nr: 2, dato: "2026-12-02", status: "kladde", linjer: [{ antal: 9, pris: 100 }] }] } };
+  const d = DETAIL.goal.load({ metric: "omsaetning", target: 1000 }, { state: m, now });
+  assert.equal(d.pts.at(-1).y, 250); assert.equal(d.g.value, 250); assert.equal(d.left, 9); assert.equal(d.days.length, 31);
+});
+test("hjemmeside-status gemmer målingerne på enheden og regner typisk svartid ud", async () => {
+  const m = new Map(), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  await checkSites(["https://a.dk"], async () => ({}), { store, now: 1 });
+  await checkSites(["https://a.dk"], async () => { throw new Error("x"); }, { store, now: 2 });
+  const l = uptimeLog("https://a.dk", store); assert.equal(l.length, 2); assert.equal(l[1][1], 0); assert.ok(l[0][1] >= 1);
+  const s = siteStats([[1, 100], [2, 0], [3, 300], [4, 200]]); assert.deepEqual([s.typ, s.pct, s.n, s.downs], [200, 75, 4, [2]]);
+  assert.deepEqual(uptimeLog("https://a.dk", { getItem: () => "ødelagt" }), []);
+});
+test("arbejdskortenes sider kan tegnes helt tomme, og et tryk på et udkast sender aldrig noget", () => {
+  const now = new Date(2026, 11, 22, 15), ctx = { state: { settings: {}, business: {} }, now };
+  for (const k of ["goal", "revenue", "venter", "leadpipe", "tilbudkonv", "papirkonto"]) { const h = DETAIL[k].render(DETAIL[k].load({ metric: "omsaetning", target: 10 }, ctx), {}); assert.ok(!/undefined|NaN/.test(h), k); }
+  const h = DETAIL.venter.render({ items: [{ type: "lead", vigtig: 2, titel: "Udkast til Holm", sig: "send mailen til Holm" }], w: {} });
+  assert.match(h, /data-wask="vis lead Holm"/); assert.ok(!h.includes("send mailen"));
 });

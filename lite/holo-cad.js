@@ -7,7 +7,7 @@ import { roofPlan } from "./roof3d.js";
 import * as E from "./holo-edit.js";
 import { detectRooms } from "./cad-plan.js";
 
-const THREE_URL = "https://esm.sh/three@0.160.0";
+const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appen, så 3D virker uden net
 export const PHASES = [["slab", "Fundament"], ["wall", "Vægge"], ["roof", "Tag"], ["openings", "Vinduer og døre"]];
 
 /** Hvor langt er hver fase nået ved tid p (0..4)? Ren funktion. */
