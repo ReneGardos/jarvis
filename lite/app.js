@@ -1373,7 +1373,7 @@ function renderChat() {
     if (act === "continue" && m) runLive(async (h) => { const p = continueMessage(conv, i, h); draw(); await p; }).then(() => { try { autoOpenLatest(conv); } catch {} });
     if (act === "follow") submit(e.detail.text);
   });
-  if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => submit(t), 60); }
+  if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => { if ($("#composer")) submit(t); else askQueue ??= t; }, 60); }   // gået videre inden? Så venter spørgsmålet, til chatten åbnes igen
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   toBottom(true);
   document.fonts?.ready?.then(() => { if (stick && document.body.contains(chat)) toBottom(true); });

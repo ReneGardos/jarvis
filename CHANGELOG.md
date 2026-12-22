@@ -8,7 +8,7 @@
 - **Tilbud → ordre, Papirkonto og Venter på dig** har også fået deres egne sider.
 - **Hjemmeside-status:** Jarvis husker målingerne på enheden og viser svartiden over tid, og hvornår siden ikke svarede.
 - **Rettet:** ugen på Mål-kortet begyndte om søndagen i dansk tid. Nu går den fra mandag til søndag.
-- **Rettet:** et spørgsmål sendt fra en anden side gik tabt, hvis man gik videre, lige før chatten nåede at sende det. Bolig-siden fejlede også, hvis man forlod den, mens kortet blev hentet.
+- **Rettet:** et spørgsmål sendt fra en anden side gik tabt, hvis man gik videre, lige før chatten nåede at sende det. Nu venter det og bliver sendt, når du åbner chatten igen. Bolig-siden fejlede også, hvis man forlod den, mens kortet blev hentet.
 
 ## Investering: reserve, når kurskilden ikke svarer (app v301)
 
