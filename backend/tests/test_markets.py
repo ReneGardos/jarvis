@@ -50,3 +50,33 @@ def test_resolve_og_parsere():
     d, c = M.parse_yahoo({"chart": {"result": [{"timestamp": [1764547200, 1764633600], "indicators": {"quote": [{"close": [700.0, None]}]}}]}})
     assert c == [700.0]
     assert M.lexical_sentiment("Novo shares surge after FDA approval") > 0 and M.lexical_sentiment("Bitcoin falls after exchange hack") < 0
+
+
+def test_yahoo_kurs_lige_nu_med_aendring_og_dagens_forloeb():
+    j = {"chart": {"result": [{"meta": {"regularMarketPrice": 110.0, "chartPreviousClose": 100.0, "currency": "USD", "shortName": "Apple Inc.", "regularMarketTime": 1766410000, "exchangeName": "NMS"},
+                              "timestamp": [1766400000, 1766400300, 1766400600], "indicators": {"quote": [{"close": [101.0, None, 110.0]}]}}]}}
+    q = M.parse_yahoo_quote(j)
+    assert q["kurs"] == 110.0 and q["forrige"] == 100.0 and q["aendring_pct"] == 10.0 and q["valuta"] == "USD" and q["spark"] == [101.0, 110.0]
+    assert M.parse_yahoo_quote({"chart": {"result": None}}) == {}
+    assert M.parse_chart(j) == [[1766400000, 101.0], [1766400600, 110.0]]
+
+
+def test_krypto_kurs_og_24_timers_aendring():
+    q = M.parse_cg_simple({"bitcoin": {"usd": 90000, "dkk": 630000, "usd_24h_change": -10.0, "last_updated_at": 1766410000}}, "bitcoin")
+    assert q["kurs"] == 90000 and q["aendring_pct"] == -10.0 and q["forrige"] == 100000 and q["kurs_dkk"] == 630000
+    assert M.parse_cg_simple({}, "bitcoin") == {}
+
+
+def test_indeks_og_valuta_slaas_kun_op_hos_yahoo():
+    assert M.resolve("^gspc") == {"type": "aktie", "yahoo": "^GSPC", "stooq": "", "navn": "^GSPC"}
+    assert M.resolve("DKK=X")["stooq"] == "" and M.sym_key(M.resolve("btc")) == "bitcoin"
+
+
+def test_stoerste_bevaegelser_udtynding_og_fakta_til_overblikket():
+    qs = [{"symbol": "a", "aendring_pct": 1.0, "kurs": 1}, {"symbol": "b", "aendring_pct": -5.0, "kurs": 2}, {"symbol": "c"}, {"symbol": "d", "aendring_pct": 3.0, "kurs": 3}]
+    assert [q["symbol"] for q in M.movers(qs, 2)] == ["b", "d"]
+    pts = [[i, i] for i in range(1000)]
+    t = M.thin(pts, 100)
+    assert len(t) <= 101 and t[0] == [0, 0] and t[-1] == [999, 999] and M.thin(pts[:5]) == pts[:5]
+    f = M.brief_facts([{"navn": "S&P 500", "kurs": 6000, "aendring_pct": -1.2}], qs, [{"titel": "Fed holder renten", "kilde": "x"}])
+    assert "S&P 500: 6000 (-1.20 %)" in f and "b: 2 (-5.00 %)" in f and "Fed holder renten" in f

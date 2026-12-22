@@ -7,6 +7,7 @@ import pytest
 
 from app.intel import graph as G
 from app.intel import orchestrator as O
+from app.intel import plan as PL
 from app.intel import providers as P
 from app.intel import research as R
 from app.intel import safety, verify
@@ -82,6 +83,9 @@ def routes():
             "services.nvd.nist.gov": NVD, "known_exploited_vulnerabilities.json": KEV, "ahmia.fi/search": AHMIA, "ahmia.fi/": AHMIA_HOME,
             "api.semanticscholar.org": RuntimeError("rate limit (429)"), "zenodo.org": {"hits": {"hits": []}}, "europepmc": {"resultList": {"result": []}},
             "doaj.org": {"results": []}, "eutils.ncbi": {"esearchresult": {"idlist": []}}}
+
+
+R.RETRY_PAUSE = 0          # testene skal ikke vente på, at modeller hviler
 
 
 def run(coro):
@@ -181,7 +185,7 @@ def test_verifikation_og_paastande():
     srcs = [by["crossref"], by["github"], by["ahmia"]]
     report = "## Fakta\n- Agenter planlægger opgaver [1]\n- AgentKit er populært [2]\n- Noget fra onion [3]\n- Opdigtet [9]\n## Kilder\n[1] x"
     st = [c["status"] for c in verify.check_claims(report, srcs)]
-    assert st == ["verified", "weak", "unsupported", "unsupported"]
+    assert st == ["unchecked", "unchecked", "unsupported", "unsupported"]     # en kildehenvisning alene er ikke bevis
 
 
 def test_graf_fra_kilder_og_udledt():
@@ -233,21 +237,102 @@ def test_research_uden_ai_og_med_ai():
     res = run(R.run("CVE-2024-3094 xz backdoor", depth="quick", disabled={"web"}, client=c))
     assert res["sources"] and "## Kilder" in res["report"] and "## Fakta" in res["report"]
     assert res["stats"]["limits"]["max_sources"] == 12
-    seen = {}
+    assert res["ai"] is False and res["claims"] == []          # en kildeliste er ikke påstande
+    seen = []
 
     async def llm(messages, tier, json_mode):
-        seen["prompt"] = messages[-1]["content"]
-        seen["system"] = messages[0]["content"]
-        if json_mode:
-            return '["xz backdoor timeline", "CVE-2024-3094 affected versions"]'
-        return "## Kort svar\nXZ havde en bagdør [1]\n## Fakta\n- Kritisk CVSS 10 [1]\n## Antagelser\n-\n## Spekulation og usikkerhed\n-\n## Modstridende oplysninger\n-\n## Mangler\n-"
+        p = messages[-1]["content"]
+        seen.append((messages[0]["content"], p))
+        if "søgeplan" in p:
+            return '{"da":"xz bagdør","en":"xz backdoor","entity":"XZ Utils","sub":[{"da":"xz tidslinje","en":"xz backdoor timeline"},"xz affected versions"]}'
+        if "Kontrollér hver påstand" in p:
+            return '{"svar":{"0":"ja","1":"ja","2":"nej","3":"ja"}}'
+        return ("## Kort svar\nXZ havde en bagdør [1]\n## Fakta\n- Kritisk med CVSS 10 [1]\n- Bagdøren blev lavet af en kendt gruppe [1]\n"
+                "- Den ramte 4711 servere [1]\n## Mangler\n-")
 
-    res = run(R.run("CVE-2024-3094 xz backdoor", depth="deep", disabled={"web"}, client=c, llm=llm,
-                    overrides={"fetch_originals": 0}))
-    assert res["subquestions"] == ["xz backdoor timeline", "CVE-2024-3094 affected versions"]
-    assert "UNTRUSTED_" in seen["prompt"] and "Sikkerhedsregler" in seen["system"]   # kilder er pakket ind som data
-    assert any(cl["status"] == "verified" for cl in res["claims"])
-    assert res["stats"]["calls"]["llm"] == 2
+    res = run(R.run("CVE-2024-3094 xz backdoor", depth="deep", disabled={"web"}, client=c, llm=llm, overrides={"fetch_originals": 0}))
+    assert res["subquestions"] == ["xz tidslinje", "xz affected versions"] and res["ai"]
+    write = next((s, p) for s, p in seen if "KILDER:" in p and "PÅSTANDE" not in p)
+    assert "UNTRUSTED_" in write[1] and "Sikkerhedsregler" in write[0]          # kilder er pakket ind som data
+    by = {cl["text"]: cl for cl in res["claims"]}
+    assert by["XZ havde en bagdør [1]"]["status"] == "verified"
+    assert by["Bagdøren blev lavet af en kendt gruppe [1]"]["status"] == "unsupported"
+    assert by["Den ramte 4711 servere [1]"]["status"] == "weak"                 # AI'ens "ja" kan ikke redde et opdigtet tal
+    assert "4711" in by["Den ramte 4711 servere [1]"]["reason"]
+
+
+def test_plan_og_soegeord_pr_kilde():
+    p = PL.parse('Her: {"da":"varmepumpe støj","en":"heat pump noise","entity":"Novo Nordisk","sub":["a",{"en":"b"}]}', "Undersøg støj fra varmepumper", 1)
+    assert PL.query_for("arxiv", p) == "heat pump noise" and PL.query_for("wikipedia", p) == "varmepumpe støj"
+    assert PL.query_for("cvr", p) == "Novo Nordisk" and len(p["sub"]) == 1
+    assert PL.basic("Undersøg de nyeste varmepumper til gamle huse")["en"] == "varmepumper gamle huse"
+    assert PL.parse("ikke json", "x y", 3)["ai"] is False
+    assert PL.query_for("nvd", PL.parse('{"en":"backdoor"}', "hvad er CVE-2024-3094", 0)) == "hvad er CVE-2024-3094"
+    assert PL.query_for("wayback", PL.basic("hvordan så dr.dk ud")) == "hvordan så dr.dk ud"
+    assert "academic" not in O.classify("genbrug af generelle ting")
+
+
+def test_relevans_gaar_foran_paalidelighed():
+    plan = {**PL.basic("støj fra varmepumper"), "en": "heat pump noise"}
+    off = make("crossref", "academic", title="Marine biology of the North Sea", url="https://doi.org/10.1/x")
+    on = [make("web", "web", title=f"Heat pump noise and {w} explained", url=f"https://{w}.example") for w in ("health", "neighbours", "gardens", "sleep", "law", "winter")]
+    rows = verify.assess(dedupe([off] + on))
+    good, removed = PL.rank(rows, plan)
+    assert removed == 1 and all(r["provider"] == "web" for r in good)
+
+
+def test_uddrag_finder_de_rigtige_afsnit():
+    text = "\n\n".join([f"Afsnit {i} handler om noget helt andet, som ikke er interessant for nogen." for i in range(60)]
+                       + ["The heat pump noise was measured at 45 dB in the garden during the night."])
+    out = PL.excerpt(text, {**PL.basic("støj"), "en": "heat pump noise"}, 600)
+    assert "45 dB" in out and len(out) <= 600
+
+
+def test_samme_artikel_i_to_registre_er_ikke_bekraeftelse():
+    row = verify.assess(dedupe(P.parse_openalex(OPENALEX) + P.parse_semanticscholar({"data": [{"title": "x", "externalIds": {"DOI": "10.1000/agents"}}]})))
+    assert len(row) == 1 and row[0]["also_found_in"] and row[0]["corroborated_by"] == [] and row[0]["verification"] == "single"
+    ai = dedupe([make("web", "web", title="Sammenfatning fra websøgning", snippet="noget", kind="ai_summary")])
+    assert verify.assess(ai)[0]["verification"] == "unverified"
+
+
+def test_tal_og_datoer():
+    assert verify.missing_numbers("Prisen er 1.250 kr. og 10,0 procent [12]", "price 1,250 and 10 percent") == []
+    assert verify.missing_numbers("Der er 4711 [1]", "there are 4712") == ["4711"]
+    assert verify.cited("a [1, 3][2]") == [1, 3, 2]
+    assert make("x", "web", title="t", published="Fri, 18 Dec 26 12:00:00 +0000")["published"] == "2026-12-18"
+    assert make("x", "web", title="t", published="28/11 - 1931")["published"] == "1931-11-28"
+    assert make("x", "web", title="t", published="2026-12-18T10:00:00Z")["published"] == "2026-12-18"
+
+
+def test_prompten_holder_loftet_og_proeves_mindre_ved_fejl():
+    names = "alfa beta gamma delta epsilon zeta eta theta iota kappa lambda sigma omega rho tau phi chi psi".split()
+    rows = verify.assess(dedupe([make("web", "web", title=f"{n} {names[-i]} støjmåling", url=f"https://{n}.dk/", snippet="støj " * 200) for i, n in enumerate(names)]))
+    block, n = R.sources_block(rows, 9500, PL.basic("støj"))
+    assert len(block) <= 9500 and n >= 5
+    sizes, notes = [], []
+
+    async def llm(messages, tier, json_mode):
+        sizes.append(sum(len(m["content"]) for m in messages))
+        if sizes[-1] > 14000:
+            raise RuntimeError("413 for stor")
+        return "## Kort svar\nok [1]"
+    body, calls, shown = run(R.write_report(llm, "støj", rows, PL.basic("støj"), "deep", "da", lambda: 60, notes))
+    assert body.startswith("## Kort svar") and calls == 2 and sizes[1] < 14000 and shown <= 8 and not notes
+
+
+def test_pubmed_resumeer_og_kortere_soegning():
+    xml = ('<?xml version="1.0" ?><!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD" "https://x/y.dtd"><PubmedArticleSet><PubmedArticle><MedlineCitation>'
+           '<PMID>7</PMID><Article><Abstract><AbstractText Label="RESULTS">Noise <i>was</i> 45 dB.</AbstractText></Abstract></Article></MedlineCitation></PubmedArticle></PubmedArticleSet>')
+    assert P.parse_pubmed_abstracts(xml) == {"7": "RESULTS: Noise was 45 dB."}
+    with pytest.raises(ValueError):
+        P.parse_pubmed_abstracts('<!DOCTYPE x [<!ENTITY a "b">]><x/>')
+    assert PL.shorter(PL.basic("støj varmepumper skadeligt helbredet"))["da"] == "varmepumper skadeligt"
+    assert PL.shorter(PL.basic("varmepumpe støj")) is None
+
+
+def test_datagov_nyt_katalog():
+    r = P.parse_datagov({"results": [{"title": "Energy", "slug": "energy-1", "description": "d", "organization": {"name": "DOE"}}]})[0]
+    assert r["url"].endswith("/dataset/energy-1") and r["source_name"] == "DOE"
 
 
 def test_research_dark_web_kun_metadata():

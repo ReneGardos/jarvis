@@ -48,10 +48,12 @@ jobs:
         with: { python-version: "3.12" }
       - name: Playwright + Chromium
         run: |
-          pip install playwright==1.49.1
+          pip install playwright==1.49.1 pillow
           python -m playwright install --with-deps chromium
       - name: Chat i browseren (svar, fejl → Prøv igen, afkortet → Fortsæt)
         run: python lite/tests/chat_ui.py
+      - name: Browsertest – gratis billeder i chat og Billeder
+        run: python lite/tests/imagegen_ui.py
       - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)
         run: python lite/tests/docs_ui.py
       - name: Studio (træk og slip + chat) og Firma (flere firmaer + menu) i browseren
@@ -72,6 +74,8 @@ jobs:
         run: python lite/tests/anim_ui.py
       - name: YouTube-studie (manus → video → godkendelse)
         run: python lite/tests/ytstudio_ui.py
+      - name: Lærred – tegner mens du taler, lytter videre, 3D og video
+        run: python lite/tests/sketch_ui.py
       - name: Konti med et login (Google, GitHub, flere konti)
         run: python lite/tests/accounts_ui.py
       - name: Indstillinger i browseren
@@ -130,6 +134,10 @@ jobs:
         run: python lite/tests/route_ui.py
       - name: Planer på serveren – kort, genindlæsning, svar én gang, Stop
         run: python lite/tests/serverplan_ui.py
+      - name: Investering – marked, liste, beholdning, graf og kursalarm (telefon + computer)
+        run: python lite/tests/invest_ui.py
+      - name: Investering – sammenlign, import, fordeling og regnskaber (browser)
+        run: python lite/tests/invest_plus_ui.py
       - name: Bolig – handlingsplan for renovering (bogmærke fra Marketplace, ret planen, indkøbsliste; telefon + computer)
         run: python lite/tests/reno_ui.py
       - name: Layout-tjek – 14 hovedskærme på telefon, iPad og computer (ingen vandret scroll, ingen fejl)

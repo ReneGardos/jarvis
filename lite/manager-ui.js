@@ -156,6 +156,7 @@ export function renderRunCard(view) {
 }
 
 function artifactHTML(a, i) {
+  if (a.type === "photo") return `<div class="run-art"><div class="run-art-h">Billede</div><div class="gen-slot" data-gal="${esc(a.gal)}"></div></div>`;
   if (a.type === "svg") return `<div class="run-art"><div class="run-art-h">${esc(a.title)}</div>
     <img class="run-svg" alt="${esc(a.title)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(a.svg)}" />
     <button class="btn sub sm" data-art="${i}" data-act="svg">Hent SVG</button></div>`;
