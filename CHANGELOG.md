@@ -1,6 +1,6 @@
 # Changelog
 
-## Tegning (CAD) bygget om fra bunden (app v290) – 22. december 2026
+## Tegning (CAD) bygget om fra bunden (app v291) – 22. december 2026
 
 Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, magicplan) – på telefon, iPad og computer.
 
@@ -11,7 +11,7 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - **3D er ny:** himmel, sol og bløde skygger, græs, træer, spejling i glas og zink, trægulv og fliser, rigtige møbler i stedet for klodser, lysninger i vindueshuller, blød drejning, dobbelttryk for at zoome ind, og visning fra alle fire verdenshjørner. "Gå ind" starter med det bedste kig i det største rum.
 - **3D virker uden net:** motoren (three.js r160, MIT) ligger nu i appen i stedet for at blive hentet fra en fremmed server. Gælder også hologram og 3D-print.
 - Rettet: siden hoppede til toppen ved hvert valg i Design; 3D glemte kamera og til/fra-valg ved hver ændring; hvert valg byggede 3D-programmerne forfra; gul isolering kunne ses i vindueshullerne.
-- Erstatter navigationen og 3D-visningen fra v289; rumnavne, der tilpasser sig rummet, er beholdt derfra.
+- Erstatter navigationen og 3D-visningen fra v289 og v290; rumnavne, der tilpasser sig rummet, er beholdt derfra.
 - Ny test: `lite/tests/tegning_ui.py` (syv skærme, rigtig WebGL).
 
 ## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
@@ -19,6 +19,9 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.
 - **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Sider, der stadig er ved at blive hentet, når man går videre, startes heller ikke længere. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
 - Afprøvet: Live → Opgaver, Chat, Forside, Kontrolcenter og Mere. Ingen Live-indhold og ingen Live-kald efter skiftet. Den gamle version tegnede Live oven på siden 6 gange på 15 sekunder.
+## v290 – 3D-modellen og fanerne i Tegning
+- **3D:** himlen lyser huset op og spejler sig i ruderne, græs og terræn har struktur og fortsætter til horisonten, blød kontaktskygge under huset, træer i haven, blødere skygger.
+- **Fanerne:** handlingsknapper i én rullebar linje, nøgletal i ét samlet felt, rolige noter og tegningsark med ramme – mere tegning på skærmen.
 
 ## Rettet: "AI-udbyderen svarede med en fejl"
 
