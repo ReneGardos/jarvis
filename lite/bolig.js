@@ -157,6 +157,8 @@ export function mergeCase({ prev = {}, input = {}, listing = null, lookup = null
   if (base.tilbyg_m2 == null && rest > 15) { base.tilbyg_m2 = Math.min(Math.floor(rest), 40); kilder.tilbyg_m2 = "forslag ud fra byggeretten"; antagelser.push(`Tilbygning på ${base.tilbyg_m2} m² (byggeretten giver ca. ${rest} m²)`); }
   if (mk && kilder.m2pris !== "dig" && kilder.m2pris !== "naboernes handler") antagelser.push(`m²-pris = kommunens gennemsnit (${mk.omraade}); naboernes handler giver et skarpere tal`);
   if (base.tilbyg_m2 && !base.tilbyg_pris_m2) antagelser.push(`Byggepris ${SATSER.tilbyg_m2.toLocaleString("da-DK")} kr/m² inkl. moms`);
+  if (kilder.standard === "handlingsplanen" && base.standard > 1) antagelser.push(`Nyrenoveret sælges ca. ${Math.round((base.standard - 1) * 100)} % over områdets m²-pris (ret "Standard efter", hvis du er uenig)`);
+  if (kilder.renovering === "handlingsplanen" && base.renovering > 0) antagelser.push(`Renovering ${Math.round(base.renovering).toLocaleString("da-DK")} kr fra handlingsplanen`);
   if (!base.rente_pct) antagelser.push("Rente 4,5 %, 20 % udbetaling, 12 måneder");
   const mangler = [["koebspris", "købspris"], ["boligareal", "boligareal (m²)"], ["m2pris", "områdets kr/m² (adresse, kommune eller naboernes salgspriser)"]].filter(([k]) => !(base[k] > 0)).map(([, l]) => l);
   return { sag: base, kilder, mangler, antagelser };
@@ -325,8 +327,8 @@ export function dealHtml(d) {
 const appUrl = () => (typeof location !== "undefined" ? location.origin + location.pathname.replace(/[^/]*$/, "") : "https://renegardos.github.io/jarvis/");
 /** JavaScript der læser den side brugeren ser (kun tekst, max ~6.500 tegn). Ren funktion. */
 export const PAGE_GRAB = `var m=document.querySelector('main')||document.body;var t=(m.innerText||'').replace(/\\n{3,}/g,'\\n\\n').slice(0,15000);`;
-export const bookmarklet = (url = appUrl()) => `javascript:(()=>{${PAGE_GRAB}window.open('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t))})()`;
-export const shortcutJs = (url = appUrl()) => `${PAGE_GRAB}completion('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t));`;
+export const bookmarklet = (url = appUrl()) => `javascript:(()=>{${PAGE_GRAB}window.open('${url}#bolig='+encodeURIComponent(location.href+'\\n'+t))})()`;
+export const shortcutJs = (url = appUrl()) => `${PAGE_GRAB}completion('${url}#bolig='+encodeURIComponent(location.href+'\\n'+t));`;
 
 // ---------------- Siden ----------------
 const S = () => (state.settings.bolig ||= {});
@@ -342,6 +344,7 @@ export function renderBolig(host) {
       <textarea id="blAsk" rows="4" placeholder="Annonce, adresse eller spørgsmål…"></textarea>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" id="blAskGo" type="button">Analysér</button>
         <button class="btn sub sm" id="blAskChat" type="button">Spørg Jarvis i chatten</button>
+        <button class="btn sub sm" id="blPlan" type="button">Handlingsplan: materialer, maskiner, budget</button>
         ${sagTxt ? `<button class="btn ghost sm" id="blNew" type="button">Ny bolig</button>` : ""}</div>
       ${sagTxt ? `<p class="muted" style="font-size:12px;margin:8px 0 0">Aktiv sag: <b>${esc(sagTxt)}</b>${s.last ? ` – ${esc(s.last)}` : ""}</p>` : ""}
       <div id="blAskOut" style="margin-top:10px"></div>
@@ -354,6 +357,7 @@ export function renderBolig(host) {
         <p style="font-size:13px;margin-top:10px"><b>iPhone:</b> Åbn Genveje → ny genvej → <i>Vis i delingsark</i> (input: Safari-websider) → handlingen <i>Kør JavaScript på webside</i> med koden herunder → <i>Åbn URL'er</i> med resultatet. Navngiv den "Send til Jarvis". Del derefter en bolig fra Safari og vælg genvejen.</p>
         <textarea id="blSc" rows="3" readonly style="font:12px var(--mono, monospace)">${esc(shortcutJs())}</textarea>
         <button class="btn sub sm" id="blScCopy" type="button">Kopiér genvejs-koden</button>
+        <p style="font-size:13px"><b>Billige materialer:</b> Samme bogmærke virker på en søgning på Facebook Marketplace eller DBA (fx "vinduer" eller "køkken"). Jarvis læser annoncerne og sætter de billigste ind i din handlingsplan med besparelsen i forhold til ny pris.</p>
         <p class="muted" style="font-size:12px">Deler du fra Boligsiden-appen på Android, eller deler du en tekst med "kontantpris", går den også direkte til boliganalysen.</p>
       </details></div>
     <details class="bl-manual"><summary>Manuelle værktøjer (områder, adresse, naboernes priser, købscase)</summary>
@@ -407,6 +411,7 @@ export function renderBolig(host) {
     el.innerHTML = st.klar ? "✓ Naboernes faktiske salgspriser hentes automatisk fra Datafordeleren." : `Naboernes faktiske salgspriser: ikke sat op endnu. ${esc(st.vejledning)}`; }).catch(() => {});
   const copy = (id) => { const t = $(id).value; (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Kopieret")).catch(() => { $(id).select(); toast("Markeret – kopiér med ⌘C"); }); };
   $("#blBmCopy").onclick = () => copy("#blBm"); $("#blScCopy").onclick = () => copy("#blSc");
+  $("#blPlan").onclick = () => { const t = $("#blAsk").value.trim(); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Lav en komplet handlingsplan for renoveringen (reno_plan)${t ? `: ${t.slice(0, 600)}` : sagTxt ? ` af ${sagTxt}` : ""} – materialer, maskiner, priser, budget og hvor jeg finder det billigst.` })); };
   $("#blAskChat").onclick = () => { const t = $("#blAsk").value.trim(); dispatchEvent(new CustomEvent("jarvis:ask", { detail: t ? `Analysér denne bolig:\n${t}` : "Analysér min aktive boligsag og sig hvad jeg skal byde" })); };
   if ($("#blNew")) $("#blNew").onclick = () => { s.case = {}; s.kilder = {}; s.last = ""; s.adresse = ""; s.lastLookup = null; save("settings"); renderBolig(host); };
   $("#blKat").value = s.kat || "hus";

@@ -79,7 +79,7 @@ function html(now = Date.now()) {
   const flat = flatten(forest(snap));
   const cards = snap?.agents || [];
   return `<h2>Live</h2>
-    <p class="muted lv-lead">Kommandocentralen: hvad agenterne laver lige nu. Siden følger selv med.</p>
+    <p class="muted lv-lead">Hvad agenterne laver lige nu. Siden følger selv med.</p>
     ${snap ? kpis() : ""}
     <div class="cc-grid"><div class="cc-main">
     ${snap ? `<div class="cc-hd"><h3>Agenter (${cards.length})</h3><div class="segment sm" role="radiogroup" aria-label="Visning">

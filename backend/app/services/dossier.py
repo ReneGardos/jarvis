@@ -373,6 +373,33 @@ def parse_overpass(body: Any, to_utm) -> list[dict]:
     return out
 
 
+OSM_API = "https://api.openstreetmap.org/api/0.6/map.json"
+
+
+def parse_osm_map(body: Any, to_utm) -> list[dict]:
+    """OSM API "map"-svar (noder + veje hver for sig) → samme bygningsliste som parse_overpass. Ren funktion."""
+    els = (body or {}).get("elements") or []
+    nodes = {e["id"]: e for e in els if e.get("type") == "node" and "lat" in e}
+    ways = []
+    for e in els:
+        if e.get("type") != "way" or "building" not in (e.get("tags") or {}):
+            continue
+        geom = [{"lat": nodes[n]["lat"], "lon": nodes[n]["lon"]} for n in e.get("nodes") or [] if n in nodes]
+        if len(geom) == len(e.get("nodes") or []):   # veje der rækker ud over udsnittet mangler noder – spring dem over
+            ways.append({"type": "way", "id": e["id"], "tags": e.get("tags"), "geometry": geom})
+    # adressepunkter (noder med husnummer) lånes ud til den bygning, de ligger i
+    out = parse_overpass({"elements": ways}, to_utm)
+    for nd in nodes.values():
+        t = nd.get("tags") or {}
+        if not t.get("addr:housenumber"):
+            continue
+        x, y = to_utm(nd["lat"], nd["lon"])
+        for b in out:
+            if not b.get("husnr") and point_in_poly(x, y, b["ring"]):
+                b["husnr"], b["vej"] = t["addr:housenumber"].strip().lower(), (t.get("addr:street") or "").strip().lower() or None
+    return out
+
+
 def split_address(adr: str) -> tuple[str, str]:
     """"Danmarksgade 31, 7430 Ikast" → ("danmarksgade", "31"). Ren funktion."""
     import re
@@ -565,10 +592,22 @@ async def footprints(client, lat: float, lon: float) -> list[dict]:
     from app.services import property as P
     q = f"[out:json][timeout:20];way[building](around:120,{lat:.6f},{lon:.6f});out tags geom;"
     errs = []
+    # 1) OpenStreetMaps eget API (kort-udsnit) – stabilt og hurtigt for et lille område. Overpass-spejlene er ofte nede
+    #    eller svarer "200 OK" med en fejlside, så de er kun reserve og får kort tid hver.
+    try:
+        import math
+        dlat, dlon = 110 / 111320, 110 / (111320 * math.cos(math.radians(lat)))
+        r = await client.get(OSM_API, params={"bbox": f"{lon - dlon:.6f},{lat - dlat:.6f},{lon + dlon:.6f},{lat + dlat:.6f}"}, headers={"User-Agent": UA, "Accept": "application/json"}, timeout=12)
+        r.raise_for_status()
+        return parse_osm_map(r.json(), P.wgs84_to_utm32)
+    except Exception as e:  # noqa: BLE001
+        errs.append(f"osm-api: {str(e)[:60] or type(e).__name__}")
     for url in OVERPASS_MIRRORS:
         try:
-            r = await client.post(url, data={"data": q}, headers={"User-Agent": UA}, timeout=18)
+            r = await client.post(url, data={"data": q}, headers={"User-Agent": UA}, timeout=8)
             r.raise_for_status()
+            if not r.text.lstrip().startswith("{"):
+                raise RuntimeError("fejlside i stedet for data")
             return parse_overpass(r.json(), P.wgs84_to_utm32)
         except Exception as e:  # noqa: BLE001
             errs.append(f"{url.split('/')[2]}: {str(e)[:60] or type(e).__name__}")
@@ -631,7 +670,7 @@ async def _stitch_tiles(c, bb3857: list[float], size: int) -> bytes:
     return out.getvalue()
 
 
-async def aerial(x: float, y: float, r: float = 40, size: int = 768) -> dict:
+async def aerial(x: float, y: float, r: float = 40, size: int = 768, db=None) -> dict:
     """Luftfoto (ortofoto) over grunden. bbox er altid UTM32, så bygningsomrids kan lægges præcist ovenpå.
     Prøver Esri-eksport i UTM32, så i Web Mercator (begge værter), og til sidst sammensatte fliser."""
     import base64
@@ -641,9 +680,17 @@ async def aerial(x: float, y: float, r: float = 40, size: int = 768) -> dict:
     import math
     lat, lon = utm32_to_wgs84(x, y); mx, my = merc(lat, lon); k = 1 / math.cos(math.radians(lat))
     bbm = [mx - r * k, my - r * k, mx + r * k, my + r * k]
-    tries = [(h, {"bbox": ",".join(map(str, bb)), "bboxSR": "25832", "imageSR": "25832"}) for h in ESRI_HOSTS[:1]] + \
-            [(h, {"bbox": ",".join(f"{v:.2f}" for v in bbm), "bboxSR": "3857", "imageSR": "3857"}) for h in ESRI_HOSTS]
+    # Web Mercator først: Esris eksport i UTM32 svarer konsekvent med fejl 500 og kostede 3-4 sekunder pr. opslag
+    tries = [(h, {"bbox": ",".join(f"{v:.2f}" for v in bbm), "bboxSR": "3857", "imageSR": "3857"}) for h in ESRI_HOSTS] + \
+            [(h, {"bbox": ",".join(map(str, bb)), "bboxSR": "25832", "imageSR": "25832"}) for h in ESRI_HOSTS[:1]]
     errs = []
+    if db is not None:  # officielt forårs-ortofoto (10-12,5 cm, lodret) når Datafordeler-nøglen findes
+        try:
+            from app.services import geodk
+            img = await geodk.ortho(db, bb, size)
+            return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(img).decode(), "kilde": "Luftfoto: GeoDanmark forårs-ortofoto (Klimadatastyrelsen)"}
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"GeoDanmark: {str(e)[:60]}")
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
         for host, p in tries:
             try:
@@ -668,7 +715,7 @@ async def boligsiden(client, adr: dict) -> dict:
     """Bedste forsøg: adressens egen side (handler, evt. annonce) og annoncer/handler i postnummeret."""
     out = {"adresse": None, "handler": [], "annoncer": [], "marked": {}}
     pn = (adr.get("postnr") or "").strip()
-    street = re.sub(r",.*", "", adr.get("adresse") or "").strip()
+    street = (f"{adr.get('vej', '')} {adr.get('husnr', '')}".strip() if adr.get("vej") else re.sub(r",.*", "", adr.get("adresse") or "").strip())
     if street:
         body = await _get(client, f"{BOLIGSIDEN}/search/addresses", {"text": street, "zipCodes": pn, "per_page": "5"})
         rows = _first(body, "addresses", "results") or []
@@ -773,7 +820,7 @@ async def listing_plans(adresse: str) -> dict:
     import httpx
     from app.services import property as P
     g = await P.geocode(adresse)
-    street = re.sub(r",.*", "", g.get("adresse") or adresse).strip()
+    street = f"{g.get('vej', '')} {g.get('husnr', '')}".strip() if g.get("vej") else re.sub(r",.*", "", g.get("adresse") or adresse).strip()
     imgs: list[dict] = []
     kilder: list[str] = []
     fakta: dict = {}
@@ -805,6 +852,26 @@ async def listing_plans(adresse: str) -> dict:
             "note": None if res["plantegninger"] else ("Annoncen har ingen markeret plantegning – billederne gennemgås af AI'en" if res["andre"] else "Ingen billeder i annoncerne")}
 
 
+async def _geodk_buildings(db, x: float, y: float) -> list[dict]:
+    from app.services import geodk
+    return await geodk.buildings(db, x, y)
+
+
+def merge_sources(gdk: list[dict], osm: list[dict]) -> list[dict]:
+    """GeoDanmark-omrids med husnummer/type lånt fra det OSM-omrids, hvis midtpunkt ligger i bygningen. Ren funktion."""
+    out = []
+    for b in gdk:
+        hit = next((o for o in osm if point_in_poly(*centroid(o["ring"]), b["ring"])), None)
+        nb = dict(b)
+        if hit:
+            nb["husnr"], nb["vej"] = hit.get("husnr"), hit.get("vej")
+            if hit.get("osm_type") and hit["osm_type"] != "yes" and b.get("osm_type") == "yes":
+                nb["osm_type"] = hit["osm_type"]
+            nb["etager"], nb["tagform"] = hit.get("etager"), hit.get("tagform")
+        out.append(nb)
+    return out
+
+
 async def dossier(db, adresse: str) -> dict:
     import httpx
     from app.services import property as P
@@ -813,7 +880,7 @@ async def dossier(db, adresse: str) -> dict:
     fejl: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
         tasks = {"plan": P.plan_at(g["lat"], g["lon"]), "geo": geo_at(c, g["lat"], g["lon"], x, y), "mat": matrikel_bbr(db, x, y), "salg": boligsiden(c, g),
-                 "byg": footprints(c, g["lat"], g["lon"]), "arkiv": archive_links(g.get("kommune") or "")}
+                 "byg": footprints(c, g["lat"], g["lon"]), "gdk": _geodk_buildings(db, x, y), "arkiv": archive_links(g.get("kommune") or "")}
         res = dict(zip(tasks, await asyncio.gather(*tasks.values(), return_exceptions=True)))
     for k, v in res.items():
         if isinstance(v, Exception):
@@ -822,7 +889,11 @@ async def dossier(db, adresse: str) -> dict:
     mb = {"matrikel": None, "bygninger": []} if isinstance(res["mat"], Exception) else res["mat"]
     salg = {} if isinstance(res["salg"], Exception) else res["salg"]
     mat, byg = mb["matrikel"], mb["bygninger"]
-    fp = classify_footprints([] if isinstance(res["byg"], Exception) else res["byg"], x, y, (mat or {}).get("omrids"), byg, adresse)
+    # Officielle GeoDanmark-omrids vinder over OpenStreetMap; husnumre fra OSM bruges stadig til at pege det rigtige hus ud
+    osm_b = [] if isinstance(res["byg"], Exception) else res["byg"]
+    gdk_b = [] if isinstance(res["gdk"], Exception) else res["gdk"]
+    blds = merge_sources(gdk_b, osm_b) if gdk_b else osm_b
+    fp = classify_footprints(blds, x, y, (mat or {}).get("omrids"), byg, adresse)
     grund = (mat or {}).get("grundareal") or ((salg.get("adresse") or {}).get("grundareal"))
     # Etageareal til bebyggelsesprocenten: beboelse og erhverv (garager, carporte og udhuse under 50 m² tæller ikke med)
     eksist = sum((b.get("samlet_m2") or b.get("bolig_m2") or b.get("bebygget_m2") or 0) for b in byg if not str(b.get("anvendelse_kode") or "").startswith("9")) \
@@ -834,5 +905,11 @@ async def dossier(db, adresse: str) -> dict:
         "kilder": ["OpenStreetMap (adresse)", "Plandata.dk", "Datafordeleren: Matriklen og BBR", "GEUS jordartskort", "Miljøstyrelsens støjkort", "Miljøportalen (jordforurening)", "Boligsiden (uofficiel)", "OpenStreetMap/GeoDanmark (bygningsomrids)"],
         "hentet": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    d["fodaftryk_kilde"] = "GeoDanmark" if gdk_b else ("OpenStreetMap" if osm_b else None)
+    try:
+        from app.services import geodk
+        d["noegle"] = bool(await geodk.api_key(db)) if db is not None else False
+    except Exception:  # noqa: BLE001
+        d["noegle"] = False
     d["vurdering"] = summarize(d)
     return d

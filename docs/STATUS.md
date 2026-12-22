@@ -1,3 +1,5 @@
+> **Forældet som samlet status.** Den løbende status står i [JARVIS_IMPLEMENTATION_STATUS.md](JARVIS_IMPLEMENTATION_STATUS.md). Denne fil er kun historik.
+
 # Status – JARVIS 3.0 (4. december 2026)
 
 Udvikling på `feat/jarvis3`; testede dele merges til `main` (PR #1 udgav app-delen).

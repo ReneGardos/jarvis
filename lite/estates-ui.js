@@ -20,6 +20,10 @@ const WEEK = 7 * 864e5;
 const fundOf = (id) => (state.settings?.esAuto?.fund || {})[id] || 0;
 /** Fra chatten: åbn ejendommen og start "Find alt automatisk" (estate_find). */
 export function requestAutoFind(id) { pendingAuto = id; openId = id; tab = "overblik"; }
+/** Fra chatten: åbn en bestemt ejendom. */
+export function openEstate(id, t = "overblik") { openId = id; tab = t; pendingAuto = null; }
+/** Fra chatten: vis fund, chatten allerede har hentet, så brugeren kan vælge til og fra. */
+export function showFind(id, res) { openId = id; tab = "overblik"; pendingAuto = null; auto = { id, running: false, progress: "", res }; bg.res[id] = res; }
 
 function sparkSVG(vals) {
   if (vals.length < 2) return "";

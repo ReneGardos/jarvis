@@ -1,6 +1,7 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
-import { roofPlan } from "./roof3d.js";
+import { roofPlan, roofReport, roofReportSVG } from "./roof3d.js";
+import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom } from "./cad.js";
 import { buildProject } from "./orchestrator.js";
@@ -31,6 +32,26 @@ function setModel(m) {
   if (m && !m.build && m.walls?.length) m = applyBuild(m, model?.build || state.settings.cadModel?.build || {});
   model = m; state.settings.cadModel = m; save("settings");
   autosave();
+  // Versionshistorik: en ny version, når tegningen faktisk er ændret (hurtige ændringer lægges sammen)
+  try { const k = state.settings.cadProjectId || "aktuel", H = (state.settings.cadHist ||= {}); H[k] = pushVersion(H[k], m, Date.now(), 8); const ks = Object.keys(H).sort((p, q) => (H[q][0]?.t || 0) - (H[p][0]?.t || 0)); for (const id of ks.slice(4)) delete H[id]; } catch (e) { console.warn("versioner:", e); }
+}
+function cadSheet(title, html, wire) {
+  document.getElementById("cadSheetOv")?.remove();
+  const ov = document.createElement("div"); ov.id = "cadSheetOv"; ov.className = "cad-ov";
+  ov.innerHTML = `<div class="cad-ovbox" role="dialog" aria-label="${esc(title)}"><div class="cad-ovhead"><b>${esc(title)}</b><button type="button" class="btn ghost sm" data-x aria-label="Luk">✕</button></div><div class="cad-ovbody">${html}</div></div>`;
+  ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-x]")) ov.remove(); });
+  document.body.appendChild(ov); wire?.(ov);
+}
+function openAudit() {
+  const r = auditModel(getModel());
+  cadSheet("Tegningstjek", r.ok ? `<p class="ok">✅ Ingen fejl fundet – tegningen er ren.</p>` : `<ul class="cad-issues">${r.issues.map((i) => `<li class="${i.kan_rettes ? "fix" : "warn"}">${i.kan_rettes ? "🔧" : "⚠️"} ${esc(i.tekst)}</li>`).join("")}</ul>${r.rettet ? `<p class="muted">🔧 = kan rettes automatisk. Tegningen er ikke ændret endnu.</p><button class="btn" type="button" data-fix>Ret ${r.rettet} ting automatisk</button>` : `<p class="muted">Disse skal rettes i hånden i Plan.</p>`}`,
+    (ov) => { const b = ov.querySelector("[data-fix]"); if (b) b.onclick = () => { setModel(r.model); refresh(); ov.remove(); toast(`🔧 ${r.rettet} ting rettet – fortryd under Versioner`); }; });
+}
+function openVersions() {
+  const k = state.settings.cadProjectId || "aktuel", h = state.settings.cadHist?.[k] || [];
+  const fmt = (t) => new Date(t).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  cadSheet("Versioner", h.length ? `<ul class="cad-vers">${h.map((v, i) => `<li><div><b>${fmt(v.t)}${i === 0 ? " · nu" : ""}</b><small>${esc((v.aendret || []).join(" · ") || "små ændringer")}</small><small class="muted">${v.f.ydre + v.f.indre} vægge · ${v.f.vinduer} vinduer · ${v.f.doere} døre · ${String(v.f.bredde).replace(".", ",")} × ${String(v.f.dybde).replace(".", ",")} m</small></div>${i ? `<button class="btn sub sm" type="button" data-rest="${i}">Gendan</button>` : ""}</li>`).join("")}</ul><p class="muted">De seneste ${h.length} versioner af denne tegning gemmes på enheden.</p>` : `<p class="muted">Ingen versioner endnu – de gemmes automatisk, når du ændrer tegningen.</p>`,
+    (ov) => ov.querySelectorAll("[data-rest]").forEach((b) => (b.onclick = () => { const v = h[+b.dataset.rest]; if (!v) return; setModel(JSON.parse(JSON.stringify(v.m))); refresh(); ov.remove(); toast("Versionen er gendannet"); })));
 }
 // ---------------- Projekter: den aktuelle tegning gemmes automatisk i det valgte projekt ----------------
 let saveT = null;
@@ -95,7 +116,7 @@ const allSheets = (m) => {
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
-const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
+const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["tag", "Tag"], ["inst", "El & vent."], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
   // tegninger, agenterne har lavet på serveren (mens appen måske var lukket), kommer med i projektlisten
@@ -115,6 +136,8 @@ export function renderDrawing(host) {
       <details class="cad-more"><summary aria-label="Flere muligheder">•••</summary><div class="cad-menu">
         <button type="button" id="cadProjects">📁 Alle projekter</button>
         <button type="button" id="cadNew">＋ Ny tom tegning</button>
+        <button type="button" id="cadAudit">🩺 Tjek tegningen for fejl</button>
+        <button type="button" id="cadVers">🕘 Versioner – hvad er ændret</button>
         <button type="button" id="cadHoloEdit">◈ Rediger som hologram</button>
         <button type="button" id="cadHolo">◈ Hologram – byg huset op fase for fase</button>
         <button type="button" id="cadDemo">Indsæt demohus</button>
@@ -161,6 +184,8 @@ export function renderDrawing(host) {
       <div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
     <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
+    <section class="cad-pane" data-p="tag"><div id="cadTag"></div></section>
+    <section class="cad-pane" data-p="inst"><div id="cadInst"></div></section>
     <section class="cad-pane" data-p="kloak"><div id="cadKloak"></div></section>
     <section class="cad-pane" data-p="eksport"><div id="cadExpKpi" class="cad-kpi"></div>
       <div class="cad-exp">
@@ -194,6 +219,8 @@ export function renderDrawing(host) {
   $("#cadProjChip").onclick = openProjects;
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
   $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
+  $("#cadAudit").onclick = () => { closeMenu(); openAudit(); };
+  $("#cadVers").onclick = () => { closeMenu(); openVersions(); };
   $("#cadNew").onclick = () => { closeMenu(); setModel({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 500 }, walls: [], labels: [], build: getModel().build }); refresh(); setPane("plan"); toast("Tom tegning – vælg Ydervæg eller Rektangel og tegn"); };
   $("#cadEdit").onclick = () => { closeMenu(); toggleEditor(); };
   $("#cadPhoto").onclick = () => { closeMenu(); $("#cadPhotoFile").click(); };
@@ -290,11 +317,55 @@ function renderPane(m) {
   else if (pane === "facader") renderFacades(m);
   else if (pane === "tilbyg") renderAnnex(m);
   else if (pane === "kloak") renderKloak(m);
+  else if (pane === "tag") renderTag(m);
+  else if (pane === "inst") renderInst(m);
   else if (pane === "rum") renderRooms(m);
 }
 
 // ---------------- Kloak: kloakplan 1:100, forslag eller kommunens tegning ----------------
 let kloakRegn = "faskine";
+/** Tagrapport: flader, hældning, kantlængder, spild og materialer – som en professionel tagmåling. */
+function renderTag(m) {
+  const host = $("#cadTag"); if (!host) return;
+  const cv = coverOf(m), sten = /tegl|vinge/i.test(cv.navn || "") ? 14 : 10, dk1 = (v) => String(v).replace(".", ",");
+  let r = null; try { r = roofReport(m, { north: northOf(m), stenPrM2: sten }); } catch (e) { console.warn("tagrapport:", e); }
+  if (!r) { host.innerHTML = `<div class="empty">Tagrapporten kræver, at ydervæggene danner et lukket, retvinklet omrids.</div>`; return; }
+  const d = state.settings.ejendom?.last, maalt = d?.tagMaal?.kilde === "Danmarks Højdemodel" && (d.adresse?.adresse || "").split(",")[0] === (m.site?.adresse || "").split(",")[0];
+  const svg = roofReportSVG(r, { title: `Tagplan${m.site?.adresse ? " – " + m.site.adresse.split(",")[0] : ""}` });
+  host.innerHTML = `<div class="kl-bar"><button class="btn sm" type="button" id="tgPrint">🖨 Udskriv tagrapport</button><button class="btn sub sm" type="button" id="tgSvg">⬇ Tagplan (SVG)</button><button class="btn sub sm" type="button" id="tgCsv">⬇ Mængder (CSV)</button></div>
+    <p class="kl-note">${maalt ? "📡 Tagform og hældning er målt i Danmarks Højdemodel (laserscanning)." : "📐 Beregnet ud fra tegningens tag. Ret tagtype og hældning under Design, hvis det ikke passer."} Længder er målt langs taget (ikke vandret).</p>
+    <div class="cad-kpi"><div><span>Tagflade</span><b>${dk1(r.areal)} m²</b></div><div><span>Flader</span><b>${r.flader.length}</b></div><div><span>Hældning</span><b>${r.hovedhaeldning}°</b></div><div><span>Foreslået spild</span><b>${r.spild_pct} %</b></div></div>
+    <div class="kl-sheet">${svg}</div>
+    <div class="cad-take tg-t"><table><thead><tr><th>Kant</th><th class="n">Længde</th></tr></thead><tbody>${Object.values(r.kanter).map((k) => `<tr><td>${esc(k.navn)} <small class="muted">(${k.antal} stk.)</small></td><td class="n">${dk1(k.m)} m</td></tr>`).join("")}</tbody></table></div>
+    <div class="cad-take tg-t"><table><thead><tr><th>Flade</th><th class="n">Areal</th><th class="n">Hældning</th></tr></thead><tbody>${r.flader.map((f) => `<tr><td>${f.nr} <small class="muted">mod ${f.retning}</small></td><td class="n">${dk1(f.areal)} m²</td><td class="n">${f.haeldning}°</td></tr>`).join("")}</tbody></table></div>
+    <div class="cad-take tg-t"><table><thead><tr><th>Med spild</th><th class="n">Tagareal</th></tr></thead><tbody>${r.spildtabel.map((x) => `<tr><td>${x.pct} %${x.pct === [0, 5, 10, 12, 15, 20].reduce((b2, p) => (Math.abs(p - r.spild_pct) < Math.abs(b2 - r.spild_pct) ? p : b2), 0) ? " <small class=\"muted\">(foreslået)</small>" : ""}</td><td class="n">${dk1(x.areal)} m²</td></tr>`).join("")}</tbody></table></div>
+    <div class="cad-take tg-t"><table><thead><tr><th>Materiale (${esc(cv.navn || "tag")})</th><th class="n">Mængde</th></tr></thead><tbody>${r.materialer.map((x) => `<tr><td>${esc(x.post)}</td><td class="n">${x.maengde.toLocaleString("da-DK")} ${x.enhed}</td></tr>`).join("")}</tbody></table></div>`;
+  const tables = () => [...host.querySelectorAll(".cad-take")].map((t) => t.outerHTML).join("");
+  $("#tgSvg").onclick = () => download("tagplan.svg", svg, "image/svg+xml");
+  $("#tgCsv").onclick = () => download("tagrapport.csv", [["Post", "Mængde", "Enhed"], ["Tagflade", r.areal, "m2"], ...Object.values(r.kanter).map((k) => [k.navn, k.m, "m"]), ...r.materialer.map((x) => [x.post, x.maengde, x.enhed])].map((row) => row.join(";")).join("\n"), "text/csv");
+  $("#tgPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Tagrapport</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:150mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}h1{font-size:18px}</style><h1>Tagrapport${m.site?.adresse ? " – " + esc(m.site.adresse) : ""}</h1><p>Tagflade ${dk1(r.areal)} m² · ${r.flader.length} flader · hældning ${r.hovedhaeldning}° · foreslået spild ${r.spild_pct} %</p>${svg}${tables()}`); w.document.close(); setTimeout(() => w.print(), 300); };
+}
+/** El-plan og ventilation – vejledende projektforslag. */
+let instLag = { el: true, vent: true };
+function renderInst(m0) {
+  const host = $("#cadInst"); if (!host) return;
+  Promise.all([import("./install.js"), import("./interior.js")]).then(([I]) => {
+    let m = m0; if (!m.meta?.rum?.length) { try { m = { ...m, meta: { ...(m.meta || {}), rum: detectRooms(m).map((r) => ({ name: r.name, bbox: r.bbox, areal: Math.round((r.area > 500 ? r.area / 1e6 : r.area) * 10) / 10 })) } }; } catch {} }
+    if (!m.meta?.rum?.length) { host.innerHTML = `<div class="empty">Tegn rum med navne først – så foreslår Jarvis el og ventilation.</div>`; return; }
+    const year = m.meta?.opfoert || 1975, el = I.elPlan(m), v = I.ventPlan(m, { year }), dk1 = (x) => String(x).replace(".", ",");
+    const svg = I.installSVG(m, el, v, { lag: instLag, title: `Installationer${m.site?.adresse ? " – " + m.site.adresse.split(",")[0] : ""}` });
+    host.innerHTML = `<div class="kl-bar"><div class="seg"><button type="button" data-il="el" aria-selected="${instLag.el}">⚡ El</button><button type="button" data-il="vent" aria-selected="${instLag.vent}">💨 Ventilation</button></div><button class="btn sm" type="button" id="inPrint">🖨 Udskriv</button><button class="btn sub sm" type="button" id="inSvg">⬇ Plan (SVG)</button></div>
+      <p class="kl-note">🧩 Vejledende <b>forslag</b> ud fra rummenes type og størrelse. El skal udføres af en autoriseret elinstallatør, og ventilationen dimensioneres endeligt af montøren.</p>
+      <div class="cad-kpi"><div><span>Stikkontakter</span><b>${el.total.stik}</b></div><div><span>Lampeudtag</span><b>${el.total.lamper}</b></div><div><span>Grupper i tavlen</span><b>${el.total.grupper}</b></div><div><span>Luftmængde</span><b>${dk1(v.krav_ls)} l/s</b></div></div>
+      <div class="kl-sheet">${svg}</div>
+      <div class="cad-take tg-t"><table><thead><tr><th>Rum</th><th class="n">Stik</th><th class="n">Lamper</th></tr></thead><tbody>${el.rum.map((r) => `<tr><td>${esc(r.navn)} <small class="muted">${dk1(r.areal)} m²${r.faste.length ? " · " + esc(r.faste.join(", ")) : ""}</small></td><td class="n">${r.stik}</td><td class="n">${r.lamper}</td></tr>`).join("")}</tbody></table></div>
+      <div class="cad-take tg-t"><table><thead><tr><th>Gruppe i eltavlen (${esc(el.tavle?.rum || "")})</th><th class="n">Sikring</th></tr></thead><tbody>${el.grupper.map((g) => `<tr><td>${esc(g.navn)}</td><td class="n">${g.sikring}</td></tr>`).join("")}<tr><td>Fejlstrømsafbryder (HPFI)</td><td class="n">${el.total.hpfi} stk.</td></tr></tbody></table></div>
+      <div class="cad-take tg-t"><table><thead><tr><th>Ventilation</th><th class="n">Luft</th></tr></thead><tbody><tr><td><b>${esc(v.system)}</b><br><small class="muted">${esc(v.begrundelse)}</small></td><td class="n">${dk1(v.krav_ls)} l/s<br><small>${v.m3h} m³/h</small></td></tr><tr><td>Grundluftskifte (0,3 l/s pr. m² · ${dk1(v.areal)} m²)</td><td class="n">${dk1(v.grund_ls)} l/s</td></tr>${v.punkter.map((p) => `<tr><td>${p.type === "udsug" ? "Udsugning" : "Indblæsning"} – ${esc(p.navn)}</td><td class="n">${p.ls} l/s</td></tr>`).join("")}<tr><td>Kanaler (skøn)</td><td class="n">${v.kanal_m} m</td></tr></tbody></table></div>`;
+    host.querySelectorAll("[data-il]").forEach((b) => (b.onclick = () => { instLag = { ...instLag, [b.dataset.il]: !instLag[b.dataset.il] }; renderInst(getModel()); }));
+    $("#inSvg").onclick = () => download("installationer.svg", svg, "image/svg+xml");
+    $("#inPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Installationer</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:150mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}</style>${svg}${[...host.querySelectorAll(".cad-take")].map((t) => t.outerHTML).join("")}`); w.document.close(); setTimeout(() => w.print(), 300); };
+  }).catch((e) => { host.innerHTML = `<div class="empty">Installationerne kunne ikke beregnes: ${esc(e.message)}</div>`; });
+}
 function renderKloak(m) {
   const host = $("#cadKloak"); if (!host) return;
   import("./kloak.js").then((K) => {
@@ -1123,7 +1194,7 @@ async function draw3d(m) {
           const ls = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: new THREE.Color(coverC).multiplyScalar(0.55), transparent: true, opacity: 0.7, clippingPlanes: clips }));
           scene.add(ls); roofParts.push(ls);
         }
-        for (const r of me.marks.ridge || []) { const lift = 230; rod([r.a[0], r.a[1], r.a[2] + lift], [r.b[0], r.b[1], r.b[2] + lift], 105, capM, 10); } // rygning/grater
+        for (const r of [...(me.marks.ridge || []), ...(me.marks.hip || [])]) { const lift = 230; rod([r.a[0], r.a[1], r.a[2] + lift], [r.b[0], r.b[1], r.b[2] + lift], 105, capM, 10); } // rygning/grater
       }
     }
     // Gavltrekanter (væggen op under taget) for sadel- og pulttag

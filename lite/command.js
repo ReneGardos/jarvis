@@ -4,7 +4,7 @@
 /** Tilstande for kernen i midten (fra pulsen) + fejl, hvis serveren eller AI'en er nede. */
 export const CORE_TEXT = {
   idle: "Klar", thinking: "Tænker", streaming: "Svarer", listening: "Lytter", speaking: "Taler",
-  acting: "Udfører", waiting: "Venter på dig", error: "Fejl",
+  acting: "Udfører", waiting: "Venter på dig", error: "Offline",
 };
 export function coreState(pulseState, { serverDown = false, aiDown = false } = {}) {
   if (pulseState && pulseState !== "idle") return pulseState;
@@ -90,8 +90,10 @@ export function timeline(tasks = [], events = [], now = new Date()) {
 const hm = (d) => `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
 
 /** Den levende strøm: notifikationer, opgaver der venter på dig, fejlede opgaver og systemadvarsler – nyeste først. */
-export function feedItems({ notifications = [], snap = null, systemRows = [], approvals = [] } = {}) {
+export function feedItems({ notifications = [], snap = null, systemRows = [], approvals = [], skipDown = false } = {}) {
   const out = [];
+  // Når forbindelsen er nede, står det ÉT sted (statuslinjen øverst) – ikke også som fejl her
+  if (skipDown) systemRows = systemRows.filter((r) => r.tone !== "bad");
   // Handlinger, en agent vil udføre, og som venter på dit ja – de kan besvares direkte i strømmen
   for (const a of approvals) out.push({ level: "warn", title: a.summary || `${a.agent || "En agent"} vil bruge ${a.tool || "et værktøj"}`, sub: a.reason || "", approve: a.id, go: "", ts: a.created_at || "" });
   for (const r of systemRows) if (r.tone === "bad" || r.tone === "warn") out.push({ level: r.tone === "bad" ? "error" : "warn", title: `${r.name}: ${r.text}`, sub: r.hint || "", go: "system", ts: "" });
@@ -99,6 +101,19 @@ export function feedItems({ notifications = [], snap = null, systemRows = [], ap
   for (const j of (snap?.recent || []).slice(0, 4)) if (j.error && j.status !== "cancelled") out.push({ level: "error", title: `Fejlede: ${j.name || j.agent}`, sub: j.goal, go: "live", ts: j.finished_at || "" });
   for (const n of notifications.slice(0, 8)) out.push({ level: n.level === "error" ? "error" : n.level === "warning" || n.level === "warn" ? "warn" : "info", title: n.title, sub: n.body || "", go: n.link || "", ts: n.ts || "", read: n.read });
   return out.slice(0, 7);
+}
+
+/** Én samlet besked, når noget grundlæggende er nede (serveren eller AI-motoren) – ellers null. Ren funktion. */
+export function outage({ online = true, logged = false, backend = null, gateway = null, rows = [] } = {}) {
+  if (online === false) return { text: "Du er offline", sub: "Jarvis viser det, der ligger på telefonen, og henter resten, når nettet er tilbage." };
+  const bad = (rows || []).filter((r) => r.tone === "bad");
+  const server = (logged && !!backend?.error) || bad.some((r) => /server/i.test(r.name || "")),
+    ai = (!!gateway && !gateway.ok && gateway.reason !== "old") || bad.some((r) => /AI|chat/i.test(r.name || ""));
+  if (server && ai) return { text: "Jarvis kan ikke nå serveren og AI-motoren", sub: "Prøver igen af sig selv hvert minut." };
+  if (server) return { text: "Serveren svarer ikke", sub: "Agenter, mail og synkronisering venter. Prøver igen af sig selv hvert minut." };
+  if (ai) return { text: "AI-motoren svarer ikke", sub: "Chatten kan være langsom eller fejle. Prøver igen af sig selv." };
+  if (bad.length) return { text: `${bad[0].name}: ${bad[0].text}`, sub: bad[0].hint || "Se System for detaljer." };
+  return null;
 }
 
 /** Hukommelsen i tal: i alt, pr. type, og hvor mange der venter på godkendelse. */
@@ -136,9 +151,13 @@ export const QUICK = [
 /** Panelerne i kontrolcenteret på forsiden – de kan flyttes og skjules. "cards" er skillet: dine egne kort står dér. */
 export const PANELS = { orb: "Kernen", core: "AI-kerne", feed: "Live-strøm", agents: "Agenter", mon: "Systemmonitor", mem: "Hukommelse", llm: "AI-modeller", time: "Dagens tidslinje", quick: "Hurtige kommandoer" };
 const CARDS = "cards";
-// Standard: kernen, det der venter på dig og agenterne øverst – så dine kort – og systemets tal nederst
-const DEFAULT_ORDER = ["orb", "feed", "agents", CARDS, "core", "mon", "mem", "llm", "time", "quick"];
-const DEFAULT_HIDDEN = ["time", "quick"];
+// Standard (v2, dec. 2026): kernen og det der venter på dig øverst – så dine kort – så agenterne.
+// Systemets tal (AI-kerne, systemmonitor, hukommelse, AI-modeller) bor på System-siden og kan hentes ind med ✎.
+const DEFAULT_ORDER = ["orb", "feed", CARDS, "agents", "core", "mon", "mem", "llm", "time", "quick"];
+const DEFAULT_HIDDEN = ["core", "mon", "mem", "llm", "time", "quick"];
+/** Versionen af standardopstillingen. Gemte opstillinger fra før v2 erstattes én gang af den nye, kortere forside. */
+export const LAYOUT_V = 2;
+export const currentSaved = (saved) => (saved && saved.v === LAYOUT_V ? saved : null);
 /** Gemt opstilling → gyldig rækkefølge, skjulte paneler, og hvad der står over/under dine kort. Ren funktion. */
 export function panelLayout(saved) {
   const ids = [...Object.keys(PANELS), CARDS];

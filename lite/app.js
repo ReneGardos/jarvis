@@ -888,7 +888,10 @@ let askQueue = null;
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 // Boligkort i chatten (også efter genindlæsning): hent kort-modulet, første gang et .bl-map dukker op
 if (typeof MutationObserver !== "undefined") { const mo = new MutationObserver(() => { if (document.querySelector(".bl-map[data-map]")) { mo.disconnect(); import("./bolig-kort.js").catch(() => {}); } }); mo.observe(document.documentElement, { childList: true, subtree: true }); }
+const MARKED_SHARE = /facebook\.com\/marketplace|dba\.dk|guloggratis\.dk|genbyg\.dk|lauritz\.com|byggebasen/i;
 const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|estate\.dk|danbolig\.dk|realmaeglerne\.dk|kontantpris|udbudspris/i;
+// Knapper i ejendomskort i chatten (også efter genindlæsning, hvor modulet ikke er hentet endnu)
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-es-chat]"); if (!b) return; e.preventDefault(); import("./estates-chat.js").then((E) => E.chatClick(b, { generate })).catch((err) => toast(err.message || "Det lykkedes ikke")); });
 addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
   const conv = currentConv();
@@ -942,6 +945,7 @@ function renderChat() {
   addEventListener("scroll", onScroll, { passive: true });
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
+  chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat };
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {
@@ -1067,6 +1071,13 @@ function renderChat() {
 
   $("#loadNow")?.addEventListener("click", quickLoad);
   chat.addEventListener("click", (e) => { const s = e.target.closest("[data-s]"); if (s) submit(s.dataset.s); });
+  const onRedraw = (e) => {
+    if (!document.body.contains(chat)) return document.removeEventListener("chat-redraw", onRedraw);
+    if (e.detail?.conv && e.detail.conv !== conv) return;
+    const keep = !e.detail?.bottom && !stick ? scrollY : null;
+    draw(); if (e.detail?.bottom) { stick = true; toBottom(true); } else if (keep != null) window.scrollTo(0, keep); else toBottom();
+  };
+  document.addEventListener("chat-redraw", onRedraw);
   const onTitle = (e) => { if (!document.body.contains(chat)) return document.removeEventListener("conv-title", onTitle); if (e.detail === conv.id) { const t = $("#convTitle .cbt-main"); if (t) t.textContent = conv.title; } };
   document.addEventListener("conv-title", onTitle);
   // Kladden gemmes pr. samtale, så en halvskrevet besked ikke forsvinder, når du skifter side
@@ -1196,7 +1207,7 @@ function renderChat() {
     const live = liveNode();
     const box = $("#composer .composer-box")?.getBoundingClientRect().top || innerHeight;
     if (live) live.style.minHeight = Math.max(0, Math.round(box - head - q.offsetHeight - 40)) + "px";
-    stick = false;
+    stick = false; opening = false;
     window.scrollTo({ top: scrollY + q.getBoundingClientRect().top - head - 12, behavior: slow ? "smooth" : "auto" });
   };
   const runLive = async (job) => {
@@ -1366,8 +1377,10 @@ function renderChat() {
   addEventListener("resize", onResize);
   // iPhone: hold fast i bunden, mens chatten vokser de første sekunder (billeder, skrift, beregnerkort, sideskift-animation)
   if ("ResizeObserver" in window) {
-    const ro = new ResizeObserver(() => { if (stick && document.body.contains(chat)) toBottom(true); });
-    ro.observe(chat); setTimeout(() => ro.disconnect(), 2500);
+    // Hele tiden (ikke kun de første sekunder): står du i bunden, og chatten bliver højere – fx billeder, tegninger,
+    // sagskort og kort der indlæses sent på iPad og computer – så følger den med. Ruller du selv op, slipper den.
+    const ro = new ResizeObserver(() => { if (!document.body.contains(chat)) return ro.disconnect(); if (stick) toBottom(true); });
+    ro.observe(chat);
   }
   chat.querySelectorAll("img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }); });
 }
@@ -1407,11 +1420,22 @@ export async function runVoiceActions(answer) {
 const caseRuns = new Map(), caseKey = (c) => String(c?.adresse || "").toLowerCase();
 function trackCase(card, job) { const k = caseKey(card), p = job().finally(() => { if (caseRuns.get(k) === p) caseRuns.delete(k); }); caseRuns.set(k, p); return p; }
 
+/** Tegn sagskortet for en besked igen – i den boble, der vises NU (chatten kan være tegnet om, mens analysen kører). */
+function repaintCase(m) {
+  const el = [...document.querySelectorAll("#chat .msg")].find((x) => x._msg === m);
+  const slot = el?.querySelector(".case-slot");
+  if (slot?._casePaint) slot._casePaint();
+}
+
 /** Start et sagskort i samtalen: alt om adressen hentes, husets form findes selv, huset tegnes. */
+// Chatvisningens tegnefunktioner – sættes af renderChat, så kort der startes uden for visningen kan tegne sig selv
+let chatUI = { draw() {}, toBottom() {}, chat: null };
 function startCaseCard(conv, ask) {
+  const draw = () => { try { chatUI.draw(); } catch {} }, toBottom = (f) => { try { chatUI.toBottom(f); } catch {} }, chat = chatUI.chat || document.querySelector("#chat") || document.createElement("div");
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
-  conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations"); draw(); toBottom(true);
-  const repaint = () => { const el = chat.querySelectorAll(".msg.bot .case-slot"); const s = el[el.length - 1]; if (s) s.dispatchEvent(new CustomEvent("case-repaint")); };
+  conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations");
+  document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } }));   // tegn kortet med det samme
+  const repaint = () => repaintCase(bot);
   const run = () => trackCase(bot.card, async () => { const t0 = Date.now(); try { await runCase(bot.card, serverApi, { onStep: repaint }); conv.caseAddr = bot.card.adresse; } catch {}
     trainNote({ g: "hus", f: "sagskort", ok: bot.card.status === "done" && bot.card.omrids !== "gæt", ms: Date.now() - t0, err: bot.card.err || (bot.card.omrids === "gæt" ? "Husets form blev et gæt: " + (bot.card.omridsErr || "") : ""), q: bot.card.adresse }); save("conversations"); draw(); toBottom(true); });
   bot.card._rerun = run; run();
@@ -1434,6 +1458,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   m.ctl[j] = keep; save("conversations");
   // Chatten kan være tegnet om, mens handlingen kørte (fx når samtalen får sin titel) – opdatér den boble, der vises nu
   if (!el.isConnected) el = [...document.querySelectorAll("#chat .msg")].find((x) => x._msg === m) || el;
+  if (!el.isConnected) document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv } }));   // boblen findes ikke længere → tegn chatten
   const card = el.querySelector(`[data-ctl="${j}"]`);
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
     <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
@@ -1554,13 +1579,14 @@ function bubble(m, i, conv) {
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());
+    slot._casePaint = () => cc.paint();
     // Kortet blev afbrudt (appen genindlæste/opdaterede, eller samtalen blev synkroniseret) → fortsæt selv i stedet for at give op
     const lost = m.card.status === "run" && !m.card._rerun;
     if (m.card.bg && !m.card._rerun) m.card.bg = null; // baggrundsarbejdet blev afbrudt af en genindlæsning
-    if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => cc.paint() }); } catch {} save("conversations"); cc.paint(); });
+    if (!m.card._rerun) m.card._rerun = () => trackCase(m.card, async () => { try { await runCase(m.card, serverApi, { onStep: () => repaintCase(m) }); } catch {} save("conversations"); repaintCase(m); });
     if (lost) {
       const going = caseRuns.get(caseKey(m.card));
-      if (going) going.then(() => { const d = state.settings.ejendom?.last; if (m.card.status === "run" && d) { m.card.status = "done"; m.card.steps = 7; m.card.adresse = d.adresse?.adresse || m.card.adresse; save("conversations"); cc.paint(); } });
+      if (going) going.then(() => { const d = state.settings.ejendom?.last; if (m.card.status === "run" && d) { m.card.status = "done"; m.card.steps = 7; m.card.adresse = d.adresse?.adresse || m.card.adresse; save("conversations"); repaintCase(m); } });
       else if ((m.card.resumes || 0) < 3) { m.card.resumes = (m.card.resumes || 0) + 1; m.card._rerun(); }
       else { m.card.status = "err"; m.card.err = "Blev afbrudt flere gange – tryk Prøv igen"; cc.paint(); }
     }
@@ -2211,12 +2237,26 @@ document.addEventListener("click", (e) => {
   // Del-menu (Android/Chrome: share_target) og genveje: ?share_text=… → Svar, #reply/#tasks → den side
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
-  const wantsVoice = /voice/i.test(location.hash + location.search);
+  const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
   const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|chat|agents|apps|company|forbind|status|indbakke)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
-  const boligTxt = (qs.get("bolig") || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
-  if (boligTxt) { history.replaceState(null, "", location.pathname); const mange = (boligTxt.match(/\d{1,2}[.\s]\d{3}[.\s]\d{3}\s*kr/gi) || []).length >= 3;
+  // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker
+  let hashBolig = ""; if (location.hash.startsWith("#bolig=")) { try { hashBolig = decodeURIComponent(location.hash.slice(7)); } catch { hashBolig = location.hash.slice(7); } }
+  const fraBogmaerke = hashBolig || qs.get("bolig") || "";
+  let afterBoot = null;        // spørgsmål til chatten, der først stilles, når appen er helt startet (ellers kan det gå tabt på en langsom enhed)
+  const markedTxt = (fraBogmaerke || shared || "").trim();
+  const erMarked = MARKED_SHARE.test(markedTxt.split("\n")[0] || "");
+  const boligTxt = erMarked ? markedTxt : (fraBogmaerke || (BOLIG_SHARE.test(shared) ? shared : "")).trim();
+  if (erMarked) { history.replaceState(null, "", location.pathname);
+    // Facebook Marketplace, DBA m.fl. sendt med "Send til Jarvis": læs annoncerne lokalt → handlingsplanen finder de billigste
+    afterBoot = import("./reno-plan.js").then((R) => {
+      const fund = R.parseOffers(markedTxt), b = (state.settings.bolig ||= {});
+      b.fund = R.mergeOffers(b.fund || [], fund); save("settings");
+      const kilde = fund[0]?.kilde || "søgesiden";
+      return (fund.length ? `Find de billigste materialer og maskiner til min renoveringsplan i de ${fund.length} annoncer fra ${kilde} (reno_plan).` : `Jeg sendte en side fra ${kilde}, men der var ingen annoncer med pris. Lav handlingsplanen for renoveringen (reno_plan).`);
+    }); }
+  else if (boligTxt) { history.replaceState(null, "", location.pathname); const mange = (boligTxt.match(/\d{1,2}[.\s]\d{3}[.\s]\d{3}\s*kr/gi) || []).length >= 3;
     if (mange) import("./bolig-kort.js").then((K) => {
       // Søgeside med mange boliger: læs dem lokalt og send kun en kort besked (sparer AI-kvoten)
       const list = K.parseListings(boligTxt), b = (state.settings.bolig ||= {});
@@ -2230,6 +2270,7 @@ document.addEventListener("click", (e) => {
   go._boot = true;
   if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : hashView || earlyTab || (firstRun ? "forbind" : "home")); } catch (e) { go._boot = false; showFatal("Kunne ikke starte: " + e.message); return; }
   go._boot = false; booted = true;
+  afterBoot?.then((q) => { if (q) dispatchEvent(new CustomEvent("jarvis:ask", { detail: q })); }).catch((e) => console.warn("bolig:", e));
   try { dropTempChats(); } catch {}
   if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
   else try { startSync(); } catch (e) { console.warn("sync:", e); }

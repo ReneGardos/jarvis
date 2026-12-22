@@ -245,6 +245,12 @@ export function renderDashboard(mount, { go }) {
   const date = raw.charAt(0).toUpperCase() + raw.slice(1);
   let sugg = [];
   try { sugg = habitSuggestions(); } catch {}
+  // Højst ÉT "kom i gang"-kort ad gangen: Kom i gang → Nyt i Jarvis → Gør forsiden din
+  const wlHTML = !state.settings.wlStarted && !myWidgets(state.settings.customWidgets).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
+      <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
+      <div class="wl-welcome-act"><button class="btn sm" id="wlBuild" type="button">✨ Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>
+      <button class="x" id="wlNo" type="button" aria-label="Ikke nu">×</button></div></section>` : "";
+  const promo = homeCardHTML() || newsCardHTML(state.settings.newsSeen, 1) || wlHTML;
   host.innerHTML = `
     <section class="dash-head has-hud pro">
       <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
@@ -268,14 +274,10 @@ export function renderDashboard(mount, { go }) {
       </div>
       </div>
     </section>
-    ${!editing ? newsCardHTML(state.settings.newsSeen) : ""}
     ${!editing ? resumeHTML() : ""}
-    ${!editing ? homeCardHTML() : ""}
+    ${!editing ? promo : ""}
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
-    ${!editing && !state.settings.wlStarted && !myWidgets(state.settings.customWidgets).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
-      <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
-      <div class="wl-welcome-act"><button class="btn sm" id="wlBuild" type="button">✨ Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>
-      <button class="x" id="wlNo" type="button" aria-label="Ikke nu">×</button></div></section>` : ""}
+
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
       <div class="dash-grid ${l.mode === "free" ? "free" : "packed"}" id="dashGrid" data-cols="${COLS[curDevice()]}">
@@ -477,8 +479,9 @@ async function loadServer() {
         }).join("")}</ul><button class="linkbtn" data-go="agents">Alle opgaver</button>`
       : `<div class="dash-empty"><p>Ingen server-opgaver endnu${u ? ` for ${esc(u.email)}` : ""}.</p><button class="btn sub sm" data-go="agents">Giv en agent en opgave</button></div>`);
     el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go)));
-  } catch (e) {
-    el.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`;
+  } catch {
+    // Selve nedbruddet står ÉT sted: statuslinjen øverst i kontrolcenteret. Her bare et roligt tomt kort.
+    el.innerHTML = `<p class="muted">Venter på serveren – opgaverne vises, når den svarer igen.</p>`;
   }
 }
 

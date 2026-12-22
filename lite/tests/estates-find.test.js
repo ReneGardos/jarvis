@@ -225,16 +225,43 @@ test("Excel-bankudtog: rækker → samme CSV-læser", () => {
   assert.equal(tx.length, 2); assert.equal(tx[0].tekst, "Tryg; forsikring"); assert.equal(tx[0].beloeb, -1450);
 });
 
-test("chatten: estate_find åbner ejendommen og starter søgningen", async () => {
-  state.estates = [E()];
-  const seen = [];
-  globalThis.addEventListener ||= () => {}; const orig = globalThis.dispatchEvent;
-  globalThis.dispatchEvent = (ev) => { seen.push([ev.type, ev.detail]); return true; };
+test("chatten: estate_find søger selv og viser fundene i chatten – uden at forlade den", async () => {
+  state.estates = [addItem(E(), "udgift", { navn: "Tryg husforsikring", kategori: "forsikring", beloeb: 1450, frekvens: "kvartal" })];
+  const { estateFind, applyFind, findHtml } = await import("../estates-chat.js");
+  const tx = [["2026-02-05", -2140, "Renovation og genbrug"], ["2026-08-05", -2140, "Renovation og genbrug"], ["2026-04-02", -1450, "Tryg Husforsikring"], ["2026-07-01", -1450, "Tryg Husforsikring"], ["2026-10-01", -1610, "Tryg Husforsikring"]]
+    .map(([dato, beloeb, tekst]) => ({ dato, beloeb, tekst }));
+  const api = async (path) => {
+    if (path === "/api/connect") return [{ id: "b1", kind: "bank", status: "ok" }];
+    if (path.startsWith("/api/connect/call")) return { ok: true, text: JSON.stringify(tx) };
+    if (path.startsWith("/api/mail/inbox")) return [];
+    return {};
+  };
+  const seen = []; globalThis.addEventListener ||= () => {}; const orig = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (ev) => { seen.push(ev.type); return true; };
   try {
-    const r = await runControl({ tool: "estate_find", ejendom: "vestergade" }, { isConnected: () => true });
-    assert.equal(r.ok, true); assert.match(r.text, /banken, mailen/);
-    assert.deepEqual(seen.at(-1), ["jarvis:go", "ejendomme"]);
+    const r = await estateFind({ ejendom: "vestergade" }, { api, generate: async () => "" });
+    assert.equal(r.ok, true); assert.match(r.text, /Fandt \d+ ting/); assert.match(r.text, /Intet er lagt ind endnu/);
+    assert.match(r.html, /data-es-chat="add:/); assert.match(r.html, /Renovation/); assert.match(r.html, /1\.610 kr/);
+    assert.equal(seen.includes("jarvis:go"), false, "chatten må ikke skifte side");
+    assert.equal(typeof r.lead, "string");
   } finally { globalThis.dispatchEvent = orig; }
+  // "Læg alle ind": udgiften kommer med, og det ændrede beløb rettes
+  const e0 = state.estates[0];
+  const R = { udgifter: [{ navn: "Renovation", kategori: "renovation", beloeb: 2140, frekvens: "halvaar" }], laan: [], leje: { betalinger: [], nye: [] }, aendringer: [{ id: e0.udgifter[0].id, navn: "Tryg", fra: 1450, til: 1610, frekvens: "kvartal", aar_diff: 640 }], kilder: [{ k: "bank", ok: true, tekst: "5 posteringer" }] };
+  const { estate, n, errs } = applyFind(e0, R);
+  assert.deepEqual([n.udgifter, n.aendringer, errs.length], [1, 1, 0]);
+  assert.equal(estate.udgifter.length, 2); assert.equal(estate.udgifter[0].beloeb, 1610);
+  assert.equal(e0.udgifter.length, 1, "originalen er uændret");
+  // Tomt resultat uden bank: siger ærligt hvorfor og tilbyder at forbinde
+  const tom = findHtml(e0, { udgifter: [], laan: [], leje: { betalinger: [], nye: [] }, aendringer: [], kilder: [{ k: "bank", ok: false, tekst: "Banken er ikke forbundet" }] });
+  assert.match(tom, /ingen nye fund/); assert.match(tom, /data-go-page="forbind"/); assert.doesNotMatch(tom, /data-es-chat="add:/);
+});
+
+test("chatten: almindelige formuleringer om ejendomme giver chatten værktøjerne", async () => {
+  const { groupsFor } = await import("../chat-actions.js"); const { needsActions } = await import("../budget.js");
+  for (const q of ["hvad koster huset om måneden", "har lejeren betalt", "hvad er min friværdi", "find renterne på mit realkreditlån", "hvordan går det med udlejningen", "hvad er forsikringen steget til"]) {
+    assert.ok(groupsFor(q).includes("ejendom"), q); assert.ok(needsActions(q), q);
+  }
 });
 
 import { belongs, findCount, priceChanges, autoFindAll } from "../estates-find.js";
