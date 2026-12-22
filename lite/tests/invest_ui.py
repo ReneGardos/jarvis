@@ -99,7 +99,9 @@ async def run(p, name, viewport):
     txt = await page.inner_text("#ivRoot")
     for must in ("Største bevægelser i dag", "Stocks rally", "NVIDIA Corporation", "+4,60 %", "Ikke investeringsrådgivning"):
         assert must.lower() in txt.lower(), f"mangler: {must}"
-    assert await wide() <= viewport["width"] + 1, f"Overblik er {await wide()} px"
+    if await wide() > viewport["width"] + 1:
+        bad = await page.evaluate("[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 6).map((e) => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right))")
+        raise AssertionError(f"Overblik er {await wide()} px: {bad}")
 
     # Listen: tilføj og fjern
     await page.fill('form[data-form="watch"] input', "TSLA"); await page.press('form[data-form="watch"] input', "Enter")

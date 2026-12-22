@@ -6687,3 +6687,6 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .iv-stats > div { background: var(--panel2); border-radius: 9px; padding: 7px 9px; min-width: 0; } .iv-stats small { display: block; font-size: 11px; color: var(--muted); } .iv-stats b { font-size: 13.5px; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .iv-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .iv-tile { padding: 8px 8px 7px; } .iv-tile .iv-spark { display: none; } .iv-tile > b { font-size: 14px; } .iv-tile .iv-chg { font-size: 11.5px; } }
 .iv-tile > * { min-width: 0; } .iv-tile { overflow: hidden; }
+.iv, .iv-cols { grid-template-columns: minmax(0, 1fr); } .iv > *, .iv-cols > div > * { min-width: 0; }
+@media (min-width: 900px) { .iv-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+#ivRoot { max-width: 100%; overflow-x: clip; }
