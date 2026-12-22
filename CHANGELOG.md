@@ -1,5 +1,15 @@
 # Changelog
 
+## Jarvis lytter hele tiden – og flere sider bygger sig op, mens du taler (app v303)
+
+- **Lyt hele tiden (overalt):** du kan tale videre, mens Jarvis tænker. Næste sætning bliver hørt og vist med det samme, og Jarvis svarer på dem i rækkefølge. Jarvis venter med at tale, til du er færdig med din sætning. Mikrofonen slukker ikke længere efter et par tavse runder – kun når du siger stop eller trykker. Kan slås fra under Tale og stemme ("Lyt hele tiden").
+- **Lærredet** lytter, så længe det er åbent.
+- **Sider der lytter med:** på Animationer, 3D-print og Studio går hver sætning direkte til siden, og den ændrer sig med det samme – uden chat og uden oplæsning:
+  - Animationer: "titlen skal være Sommerudsalg", "tilføj gratis fragt", "skift til klaptavle", "gem videoen".
+  - 3D-print: ny måde **Med ord** – "en knage til badeværelset, 6 cm høj", "gør den 1 cm bredere", "tilføj to skruehuller". Også med tekstfelt og fortryd.
+  - Studio: siden bygges, mens du taler ("lav en overskrift", "tilføj en graf over omsætningen").
+- Rettet: en optagelse kunne hænge, hvis Jarvis begyndte at tale, mens mikrofonen stadig var åben.
+
 ## Investering: reserve, når kurskilden ikke svarer (app v301)
 
 - Svarer Yahoo ikke serveren, viser Investering nu **seneste lukkekurs fra Stooq** i stedet for "ingen kurs" – for amerikanske aktier, S&P 500, Nasdaq, DAX, guld og dollar/euro i kroner. Papirerne mærkes "lukkekurs", og siden siger det øverst.

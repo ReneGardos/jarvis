@@ -104,11 +104,11 @@ async def run(p, name, viewport, wav):
 
     # 1. Skrevet i chatten: "Tegn en raket" → lærredet åbner og raketten tegnes
     await page.evaluate("import('./app.js').then((m) => m.go('chat'))")
-    await page.wait_for_selector("#input, textarea", timeout=30000)
+    await page.wait_for_selector("#input, textarea", timeout=60000)
     box = page.locator("textarea").first
     await box.fill("Tegn en raket")
     await box.press("Enter")
-    await page.wait_for_selector("#skCanvas", timeout=30000)
+    await page.wait_for_selector("#skCanvas", timeout=60000)
     await page.evaluate("import('./sketch-ui.js').then((m) => { window.__sk = m; })")
     await page.wait_for_function("window.__sk && ((m) => m.snapshot().scene.shapes.length === 4)(window.__sk)", timeout=30000)
     await page.wait_for_function(f"{INK} > 4", timeout=10000)

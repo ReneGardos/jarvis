@@ -4,6 +4,7 @@
 // · Finger/mus: tegn selv med pennen.
 // Tegningen gemmes på enheden (localStorage "jarvis_sketch"), så den er der, når du kommer tilbage.
 import { esc, generate } from "./core.js";
+import { register } from "./live-voice.js";
 import { H, W, applyOps, bounds, emptyScene, fileName, frameAt, center, outline, parseOps, partialAdds, pushUndo, bareOpen, sketchIntent, sketchPrompt, to3d, wantsSketch } from "./sketch.js";
 
 export { wantsSketch };
@@ -29,6 +30,7 @@ let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem
 /** Siden kan være tegnet om (fx ved sideskift-animationen) – brug altid den, der står på skærmen nu. */
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
 export const live = () => !!R();
+register({ name: "laerred", live, hear: (t) => { hear(t); } });
 
 let saveT = 0;
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S())); } catch {} }, 300); }
