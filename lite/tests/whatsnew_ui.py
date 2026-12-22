@@ -42,8 +42,8 @@ async def run(p, name, viewport):
     assert await page.locator("#wnCard [data-wn-go]").count() == 1                 # kun det nyeste – forsiden skal være kort
     assert await page.locator(".dash-quick [data-go='live']").count() == 1
     if SHOTS: await page.screenshot(path=str(SHOTS / f"nyt-{name}.png"))
-    await page.click("#wnCard [data-wn-go='live']")
-    await page.wait_for_selector("#lvCard, h2:has-text('Live')", timeout=15000)
+    await page.click("#wnCard [data-wn-go='tegning']")
+    await page.wait_for_selector(".cad-app", timeout=15000)
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector("#wnClose")
     await page.click("#wnClose")
