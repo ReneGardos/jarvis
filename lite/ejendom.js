@@ -92,12 +92,13 @@ export function houseFromDossier(d) {
   if (d.planValg && (d.planValg.flipX || d.planValg.flipY)) m = flipModel(m, d.planValg);   // valgt planforslag: spejlet på langs og/eller på tværs
   m = applyBuild(m, build);
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
+  if (etager > 1) m.floors = Math.min(3, etager);
   if (fp) m = applyFootprint(m, fp);
   const notes = [
     fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Højdemodel (målt)" ? "Danmarks Højdemodel (laserscanning)" : d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : (d.fodaftryk_kilde === "GeoDanmark" ? "GeoDanmarks officielle bygningsomrids" : "kortets bygningsomrids")} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
       : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
     ins.note,
-    ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
+    ...(etager > 1 ? [`BBR siger ${etager} etager – huset er tegnet i ${Math.min(3, etager)} etager med stueplanets indretning gentaget ovenpå. Ret antallet under ⋯ → Etager.`] : []),
   ];
   m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true };
   m.site = { grund: d.matrikel?.grundareal || bs.grundareal || null, byggeret: d.byggeret || null, adresse: d.adresse?.adresse || "" };

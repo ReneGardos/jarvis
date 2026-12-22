@@ -2,10 +2,15 @@
 name: Tests
 on:
   push:
+    branches: [main]      # grene testes via deres PR (sammen med main) – ellers kørte alt to gange og fyldte køen
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# Et nyt push til samme PR stopper den gamle kørsel. Main stoppes aldrig midt i.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   js:
     runs-on: ubuntu-latest

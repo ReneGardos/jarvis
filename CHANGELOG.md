@@ -1,6 +1,6 @@
 # Changelog
 
-## v303 – Rigtige sider bag arbejdskortene
+## v305 – Rigtige sider bag arbejdskortene
 
 - **Mål:** fremdrift dag for dag mod et jævnt tempo, hvad du mangler pr. dag, og hvilke fakturaer, opgaver, kunder eller vagter der tæller med.
 - **Omsætning:** 12 måneder, betalt og ikke betalt, og dine største kunder. Kortet åbner nu sin egen side i stedet for Firma.
@@ -9,6 +9,23 @@
 - **Hjemmeside-status:** Jarvis husker målingerne på enheden og viser svartiden over tid, og hvornår siden ikke svarede.
 - **Rettet:** ugen på Mål-kortet begyndte om søndagen i dansk tid. Nu går den fra mandag til søndag.
 - **Rettet:** et spørgsmål sendt fra en anden side gik tabt, hvis man gik videre, lige før chatten nåede at sende det. Nu venter det og bliver sendt, når du åbner chatten igen. Bolig-siden fejlede også, hvis man forlod den, mens kortet blev hentet.
+
+## v303 – Hurtigere test, sikrere udgivelse og en rettelse på Enheder
+
+- **Enheder:** søgte man, mens siden stadig hentede, kunne et gammelt svar lægge sig oven på de nye tal. Nu tegnes kun det nyeste. (Det var også grunden til, at testen fejlede en gang imellem.)
+- **Udgivelse:** ændringer tæt på hinanden annullerer ikke længere hinandens udgivelse af appen. Den, der er i gang, bliver færdig, og derefter udgives den nyeste.
+- **Test:** hver ændring testes én gang i stedet for to, og en ny ændring til samme PR stopper den gamle test, så køen bliver kortere.
+## v304 – Huse i to og tre etager
+- **Etager:** ⋯ → Etager skifter mellem 1, 2 og 3. Facaderne får fuld højde, stueplanets vinduer gentages ovenpå (døre bliver til vinduer), og taget løftes.
+- **Følger med overalt:** 3D, hologram, facader, snit (med etagedæk og kote pr. etage), arealer og mængder.
+- **Fra adresse:** siger BBR to etager, tegnes huset nu i to etager i stedet for kun stueplanet.
+- **Rettet:** vinduer over hinanden blev dækket af væggen i 3D.
+
+## Backend: sikkerhedsopdatering af Pillow og wcmatch
+
+- Pillow (GHSA-rr9w-vmjp-9cg9): der findes endnu ingen rettet udgave. Fejlen sidder i `ImageMath`, som hverken Jarvis eller dens pakker bruger, så den kan ikke ramme Jarvis. Sikkerhedstjekket springer netop den fejl over, indtil Pillow 13.1.0 udkommer – så skal Pillow opdateres og undtagelsen fjernes.
+- wcmatch (hentes med af e2b) skal være mindst 13.0: ældre udgaver kan låse processoren med særlige filnavnsmønstre (GHSA-5fhc-4v76-7q52).
+- Sikkerhedstjekket på GitHub bliver grønt igen.
 
 ## Investering: reserve, når kurskilden ikke svarer (app v301)
 
