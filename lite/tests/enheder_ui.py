@@ -253,7 +253,8 @@ async def run(p, name, viewport):
     await page.click("#udmScanAll")
     await page.wait_for_function("document.querySelector('#udmScanOut').textContent.includes('Hjemme: 4 enheder')")
     assert ("POST", "/api/network/scan", {"bridge_id": None, "wait": True}) in calls
-    await page.wait_for_selector(".udm-tile")
+    # Beskeden vises, lige før siden har hentet de nye tal – vent på tallene, ikke kun på felterne
+    await page.wait_for_function("[...document.querySelectorAll('.udm-tile')].some((t) => t.textContent.startsWith('5Enheder'))", timeout=20000)
     tiles = await page.inner_text(".udm-tiles")
     assert "5" in tiles and "Offline" in tiles, tiles
     assert "Ukendt vært" in await page.inner_text("#udmBody")            # offline-listen

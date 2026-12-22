@@ -41,17 +41,21 @@ export function renderEnheder(mount, { go }) {
   load();
 }
 
+let loadNo = 0;      // kun den nyeste hentning må tegne – ellers kan et langsomt, gammelt svar lægge sig oven på det nye
 async function load(quiet = false) {
+  const mine = ++loadNo;
   const body = $("#udmBody");
   if (!body) return;
   if (!quiet) body.innerHTML = `<div class="muted">Henter…</div>`;
   try {
     const [overview, bridges, devs, approvals, clouds] = await Promise.all([network.overview(), network.bridges(), network.devices({ hidden: true }),
       network.approvals(), network.clouds().catch(() => [])]);
+    if (mine !== loadNo) return;
     data = { overview, bridges, devices: devs, approvals, clouds };
     state.settings.homeDevices = devs.filter((d) => !d.hidden).slice(0, 80).map((d) => ({ id: d.id, name: d.name, kind: d.category, kind_label: d.category_label, can: d.capabilities }));
     save("settings");
   } catch (e) {
+    if (mine !== loadNo) return;
     body.innerHTML = /404|Not Found/i.test(String(e.message))
       ? `<div class="warnbox">Serveren kender ikke enhedsregistret endnu. Prøv igen om et par minutter (den er ved at blive opdateret).</div>`
       : `<div class="warnbox">${esc(errText(e))}</div>`;
