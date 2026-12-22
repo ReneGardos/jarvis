@@ -90,6 +90,7 @@ async def run(p, name, viewport):
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html#invest")
     await page.wait_for_selector("#ivRoot .iv-tile", timeout=90000)
+    await page.wait_for_function("!document.querySelector('.vt-enter')", timeout=15000)      # sideskift-animationen flytter siden et par pixel
     wide = lambda: page.evaluate("document.documentElement.scrollWidth")  # noqa: E731
 
     # Overblik: 12 markeder, AI-overblik, liste med 6 papirer, bevægelser, nyheder
