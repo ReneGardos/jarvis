@@ -1,5 +1,11 @@
 # Changelog
 
+## Investering: reserve, når kurskilden ikke svarer (app v300)
+
+- Svarer Yahoo ikke serveren, viser Investering nu **seneste lukkekurs fra Stooq** i stedet for "ingen kurs" – for amerikanske aktier, S&P 500, Nasdaq, DAX, guld og dollar/euro i kroner. Papirerne mærkes "lukkekurs", og siden siger det øverst.
+- Grafen (1 uge til 5 år) falder tilbage til daglige kurser fra Stooq på samme måde. Dagens forløb kan ikke vises uden Yahoo.
+- Danske aktier, C25, VIX, renten og olie har ingen reserve endnu.
+
 ## Gratis billeder i chatten og på Billeder (app v298) – 22. december 2026
 
 - **Chatten laver selv billeder**: "lav et billede af …" → nyt chatværktøj `image_make` kører med det samme (ingen Udfør)
