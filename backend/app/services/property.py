@@ -219,7 +219,12 @@ def parse_nominatim(items: list) -> dict | None:
     if not items:
         return None
     it = items[0]; ad = it.get("address") or {}
-    return {"lat": float(it["lat"]), "lon": float(it["lon"]), "adresse": it.get("display_name", ""),
+    # Pæn dansk adresse ("Danmarksgade 31, 7430 Ikast") i stedet for OSM's lange visningsnavn ("31, Danmarksgade, Marienlund, Ikast, …")
+    vej, nr = ad.get("road") or ad.get("pedestrian") or ad.get("residential") or "", ad.get("house_number") or ""
+    by = ad.get("city") or ad.get("town") or ad.get("village") or ""
+    pn = f"{ad.get('postcode', '')} {by}".strip()
+    pretty = ", ".join(x for x in [f"{vej} {nr}".strip(), pn] if x) if vej else it.get("display_name", "")
+    return {"lat": float(it["lat"]), "lon": float(it["lon"]), "adresse": pretty, "vej": vej, "husnr": nr,
             "postnr": ad.get("postcode", ""), "by": ad.get("city") or ad.get("town") or ad.get("village") or "",
             "kommune": (ad.get("municipality") or "").replace(" Kommune", ""), "kilde": "OpenStreetMap", "praecis": bool(ad.get("house_number"))}
 
