@@ -6,6 +6,7 @@ aldrig fra frontend.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -27,6 +28,7 @@ class Ctx:
     lang: str = "da"
     feeds: list[str] = field(default_factory=list)  # brugerens RSS-feeds
     db: object = None
+    en: str = ""                                    # engelsk udgave af søgeordene (til kilder med begge sprog)
 
 
 @dataclass
@@ -71,14 +73,27 @@ def record(pid: str, ok: bool, ms: int, err: str = "") -> None:
 
 async def _get(ctx: Ctx, pid: str, url: str, *, params=None, headers=None, as_text=False):
     hdr = {"User-Agent": UA, "Accept": "application/json" if not as_text else "*/*", **(headers or {})}
-    r = await ctx.client.get(url, params=params, headers=hdr, follow_redirects=True)
-    note_headers(pid, r.headers)
+    for attempt in range(2):
+        r = await ctx.client.get(url, params=params, headers=hdr, follow_redirects=True)
+        note_headers(pid, r.headers)
+        if attempt or r.status_code not in (429, 502, 503):
+            break
+        await asyncio.sleep(retry_delay(pid, r.headers))        # delte gratis lofter: ét høfligt forsøg mere
     if r.status_code == 429:
         raise RuntimeError("rate limit (429) – prøv igen senere")
     r.raise_for_status()
     if len(r.content) > MAX_BODY:
         raise ValueError("svaret er for stort")
     return r.text if as_text else r.json()
+
+
+def retry_delay(pid: str, headers) -> float:
+    """Ventetid før det ene ekstra forsøg. GDELT tillader ét kald pr. 5 sekunder. Ren funktion."""
+    try:
+        wait = float(headers.get("retry-after") or 0)
+    except (TypeError, ValueError):
+        wait = 0.0
+    return min(6.0, wait or (5.5 if pid == "gdelt" else 1.5))
 
 
 def find_domain(q: str) -> str:
@@ -97,8 +112,10 @@ async def web(ctx: Ctx, q: str, limit: int) -> list[dict]:
     """Jarvis' eksisterende websøgning: SearXNG → Brave (nøgle) → Groq-browsersøgning → DuckDuckGo."""
     from app.tools import web as W
     rows = await W.search(q, limit=limit, lang=ctx.lang, key=ctx.keys.get("groq_api_key") or None)
+    # Et svar uden adresse er en AI-sammenfatning, ikke en kilde – det mærkes, så det aldrig kan tælle som bevis
     return [make("web", "web", title=x.get("title", ""), url=x.get("url", ""), snippet=x.get("snippet", ""),
-                 source_name=x.get("engine", "web")) for x in rows if x.get("url") or x.get("snippet")]
+                 source_name=x.get("engine", "web") if x.get("url") else "AI-sammenfatning (ikke en kilde)",
+                 kind="page" if x.get("url") else "ai_summary") for x in rows if x.get("url") or x.get("snippet")]
 
 
 def parse_brave(j: dict) -> list[dict]:
@@ -121,11 +138,10 @@ def parse_wikipedia(j: dict, lang: str) -> list[dict]:
 async def wikipedia(ctx: Ctx, q: str, limit: int) -> list[dict]:
     out: list[dict] = []
     for lang in dict.fromkeys([ctx.lang, "en"]):
-        j = await _get(ctx, "wikipedia", f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page", params={"q": q, "limit": min(limit, 10)})
-        out += parse_wikipedia(j, lang)
-        if len(out) >= 3:
-            break
-    return out[:limit]
+        term = ctx.en if lang == "en" and ctx.en else q
+        j = await _get(ctx, "wikipedia", f"https://{lang}.wikipedia.org/w/rest.php/v1/search/page", params={"q": term[:300], "limit": min(limit, 10)})
+        out += parse_wikipedia(j, lang)[: max(2, limit // 2 + 1)]      # begge sprog: den engelske artikel er ofte den fyldigste
+    return out[:limit + 2]
 
 
 def parse_wikidata(j: dict) -> list[dict]:
@@ -175,8 +191,8 @@ def parse_marginalia(j: dict) -> list[dict]:
 
 
 async def marginalia(ctx: Ctx, q: str, limit: int) -> list[dict]:
-    key = ctx.keys.get("marginalia_api_key") or "public"
-    j = await _get(ctx, "marginalia", f"https://api.marginalia.nu/{quote(key)}/search/{quote(q[:200])}", params={"count": min(limit, 20)})
+    j = await _get(ctx, "marginalia", "https://api2.marginalia-search.com/search", params={"query": q[:200], "count": min(limit, 20)},
+                   headers={"API-Key": ctx.keys.get("marginalia_api_key") or "public"})
     return parse_marginalia(j)[:limit]
 
 
@@ -253,9 +269,14 @@ async def commoncrawl(ctx: Ctx, q: str, limit: int) -> list[dict]:
     if not target:
         return []
     coll = await _get(ctx, "commoncrawl", "https://index.commoncrawl.org/collinfo.json")
-    latest = coll[0]
-    text = await _get(ctx, "commoncrawl", latest["cdx-api"], params={"url": target, "output": "json", "limit": min(limit, 15)}, as_text=True)
-    return parse_cc_lines(text, latest.get("id", ""))[:limit]
+    last: Exception | None = None
+    for idx in coll[:3]:            # det nyeste indeks er ofte overbelastet lige efter udgivelsen → prøv de to før
+        try:
+            text = await _get(ctx, "commoncrawl", idx["cdx-api"], params={"url": target, "output": "json", "limit": min(limit, 15)}, as_text=True)
+            return parse_cc_lines(text, idx.get("id", ""))[:limit]
+        except Exception as e:  # noqa: BLE001
+            last = e
+    raise last or RuntimeError("intet indeks svarede")
 
 
 # ================================================================ C. Forskning
@@ -308,7 +329,8 @@ def parse_crossref(j: dict) -> list[dict]:
 
 
 async def crossref(ctx: Ctx, q: str, limit: int) -> list[dict]:
-    j = await _get(ctx, "crossref", "https://api.crossref.org/works", params={"query": q[:300], "rows": min(limit, 20), "mailto": CONTACT})
+    j = await _get(ctx, "crossref", "https://api.crossref.org/works", params={"query.bibliographic": q[:300], "rows": min(limit, 20), "mailto": CONTACT,
+                                                                                       "select": "title,DOI,URL,issued,abstract,container-title,type,author,publisher,is-referenced-by-count"})
     return parse_crossref(j)[:limit]
 
 
@@ -378,7 +400,7 @@ def parse_pubmed_summary(j: dict) -> list[dict]:
 async def pubmed(ctx: Ctx, q: str, limit: int) -> list[dict]:
     base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
     extra = {"api_key": ctx.keys["ncbi_api_key"]} if ctx.keys.get("ncbi_api_key") else {}
-    s = await _get(ctx, "pubmed", base + "esearch.fcgi", params={"db": "pubmed", "term": q[:300], "retmode": "json", "retmax": min(limit, 20), "tool": "jarvis", "email": CONTACT, **extra})
+    s = await _get(ctx, "pubmed", base + "esearch.fcgi", params={"db": "pubmed", "term": q[:300], "retmode": "json", "retmax": min(limit, 20), "sort": "relevance", "tool": "jarvis", "email": CONTACT, **extra})
     ids = (s.get("esearchresult") or {}).get("idlist", [])
     if not ids:
         return []
@@ -645,14 +667,22 @@ async def cvr(ctx: Ctx, q: str, limit: int) -> list[dict]:
     return parse_cvr(await _get(ctx, "cvr", "https://cvrapi.dk/api", params={**params, "country": "dk"}))[:limit]
 
 
-def parse_ckan(j: dict, provider: str, base: str, name: str) -> list[dict]:
-    return [make(provider, "osint", title=p.get("title", ""), url=f"{base}/dataset/{p.get('name')}", snippet=p.get("notes", ""), published=(p.get("metadata_modified") or "")[:10],
-                 source_name=(p.get("organization") or {}).get("title") or name, kind="dataset") for p in (j.get("result") or {}).get("results", [])]
+def parse_datagov(j: dict) -> list[dict]:
+    """data.gov's nye katalog (2026): /search?_format=json. Felterne læses tolerant."""
+    out = []
+    for p in j.get("results") or []:
+        d = p.get("dcat") if isinstance(p.get("dcat"), dict) else {}
+        org = p.get("organization")
+        out.append(make("datagov", "osint", title=p.get("title") or d.get("title", ""),
+                        url=f"https://catalog.data.gov/dataset/{p['slug']}" if p.get("slug") else p.get("url") or d.get("landingPage", ""),
+                        snippet=p.get("description") or p.get("notes") or d.get("description", ""), published=str(p.get("modified") or d.get("modified") or ""),
+                        source_name=(org.get("name") or org.get("title") if isinstance(org, dict) else org) or "data.gov", kind="dataset"))
+    return out
 
 
 async def datagov(ctx: Ctx, q: str, limit: int) -> list[dict]:
-    j = await _get(ctx, "datagov", "https://catalog.data.gov/api/3/action/package_search", params={"q": q[:200], "rows": min(limit, 20)})
-    return parse_ckan(j, "datagov", "https://catalog.data.gov", "data.gov")[:limit]
+    j = await _get(ctx, "datagov", "https://catalog.data.gov/search", params={"q": q[:200], "per_page": min(limit, 20), "_format": "json"})
+    return parse_datagov(j)[:limit]
 
 
 def parse_eudata(j: dict, lang: str) -> list[dict]:
@@ -688,7 +718,7 @@ def parse_github_repos(j: dict) -> list[dict]:
 
 async def github(ctx: Ctx, q: str, limit: int) -> list[dict]:
     clean_q = re.sub(r"\b(github|repo(sitory|s)?|open[- ]source|find|search|søg|newest|nyeste|seneste)\b", " ", q, flags=re.I).strip() or q
-    j = await _get(ctx, "github", "https://api.github.com/search/repositories", params={"q": clean_q[:250], "sort": "stars", "per_page": min(limit, 30)},
+    j = await _get(ctx, "github", "https://api.github.com/search/repositories", params={"q": clean_q[:250], "per_page": min(limit, 30)},
                    headers=_gh_headers(ctx))
     return parse_github_repos(j)[:limit]
 

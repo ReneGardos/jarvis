@@ -9,53 +9,42 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-import time
 
 import httpx
 
 from app.intel import providers as P
+from app.intel import research as R
+from app.intel.probe import all_sources
 from app.intel.safety import fetch_original
 
 MIN_OK = int(os.environ.get("INTEL_PROBE_MIN_OK", "15"))
-QUERIES = {
-    "wayback": "dr.dk", "commoncrawl": "example.com", "nvd": "CVE-2024-3094", "cisa_kev": "CVE-2024-3400", "cisa_advisories": "vulnerability",
-    "mitre_attack": "T1059", "osm": "Rådhuspladsen København", "cvr": "Novo Nordisk", "pubmed": "vitamin D depression",
-    "europepmc": "vitamin D depression", "github": "ai agent framework", "ahmia": "privacy library", "wikidata": "Novo Nordisk",
-    "wikipedia": "varmepumpe", "gdelt": "heat pump", "datagov": "energy", "eudata": "energy", "rss": "",
-}
-
-
-async def one(ctx: P.Ctx, p: P.Provider) -> tuple[str, str, int, int, str]:
-    q = QUERIES.get(p.id, "heat pump efficiency")
-    if p.fn is None or p.id == "rss" or (p.key_required and not ctx.keys.get(p.key)):
-        return p.id, "SKIP", 0, 0, "ingen nøgle/ikke tilgængelig"
-    t0 = time.monotonic()
-    try:
-        rows = await asyncio.wait_for(p.fn(ctx, q, 5), 30)
-        ms = int((time.monotonic() - t0) * 1000)
-        if not rows:
-            return p.id, "TOM", 0, ms, q
-        r = rows[0]
-        return p.id, "OK", len(rows), ms, f"{r['title'][:70]} | {r['url'][:70]} | uddrag {len(r['snippet'])} tegn | {r['published']}"
-    except Exception as e:  # noqa: BLE001
-        return p.id, "FEJL", 0, int((time.monotonic() - t0) * 1000), f"{type(e).__name__}: {str(e)[:160]}"
 
 
 async def main() -> int:
     keys = {"github_token": os.environ["GITHUB_TOKEN"]} if os.environ.get("GITHUB_TOKEN") else {}
     async with httpx.AsyncClient(timeout=25, headers={"User-Agent": P.UA}) as c:
-        rows = await asyncio.gather(*(one(P.Ctx(client=c, keys=keys), p) for p in P.PROVIDERS))
+        rows = await all_sources(P.Ctx(client=c, keys=keys), 30)
         facts = await asyncio.gather(P.wikidata_facts(P.Ctx(client=c), "Q818846"), return_exceptions=True)
     for r in rows:
-        print("%-17s %-5s n=%-3d %6d ms  %s" % r)
+        print("%-17s %-6s n=%-3d %6d ms  %s" % (r["id"], r["state"], r["n"], r["ms"], r["info"]))
     print("wikidata_sparql  ", facts[0] if isinstance(facts[0], Exception) else f"{len(facts[0])} fakta")
     try:
         doc = await fetch_original("https://en.wikipedia.org/wiki/Heat_pump", 3000)
         print("fetch_original    OK   ", doc["title"], len(doc["text"]), "tegn")
     except Exception as e:  # noqa: BLE001
         print("fetch_original    FEJL ", type(e).__name__, str(e)[:160])
-    ok = sum(1 for r in rows if r[1] == "OK")
-    tried = sum(1 for r in rows if r[1] != "SKIP")
+    # Hele forløbet uden AI – og med en håndskrevet søgeplan, som AI'en ellers laver: kommer der relevante kilder på et dansk spørgsmål?
+    async def planner(messages, tier, json_mode):
+        if not json_mode:
+            raise RuntimeError("ingen skrivemodel i prøven")
+        return '{"da":"varmepumpe støj helbred","en":"heat pump noise health","entity":"","sub":[]}'
+    for name, llm in (("uden plan", None), ("med plan", planner)):
+        res = await R.run("Undersøg om støj fra varmepumper er skadeligt for helbredet", depth="standard", llm=llm, keys=keys)
+        print(f"\n== {name}: {res['stats']}\n   {res['notes']}")
+        for x in res["sources"][:10]:
+            print(f"   {x['relevance']:.2f} {x['confidence']:.2f} {x['provider']:<16} {'læst ' if x.get('fetched') else '     '}{x['title'][:90]} {x.get('fetch_error', '')[:60]}")
+    ok = sum(1 for r in rows if r["state"] == "ok")
+    tried = sum(1 for r in rows if r["state"] != "skip")
     print(f"\n{ok} af {tried} kilder svarede med resultater")
     return 0 if ok >= MIN_OK else 1
 
