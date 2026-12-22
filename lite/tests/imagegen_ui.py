@@ -49,6 +49,8 @@ async def main():
         page = await ctx.new_page()
         errors, seen = [], {"poll": 0, "horde": [], "fail_poll": False, "chat_help": ""}
         page.on("pageerror", lambda e: errors.append(str(e)))
+        logs = []
+        page.on("console", lambda m: logs.append(m.type + ": " + m.text))
 
         async def chat(route):
             body = json.loads(route.request.post_data or "{}")
@@ -125,7 +127,13 @@ async def main():
 
         # 3) Redigér åbner billedet i Billeder
         await page.locator("#chat [data-gal-edit]").last.click()
-        await page.wait_for_selector("#ieCanvas", timeout=10000)
+        try:
+            await page.wait_for_selector("#ieCanvas", timeout=10000)
+        except Exception:
+            if SHOTS: await page.screenshot(path=str(SHOTS / "fejl-redigér.png"))
+            print("URL/hash:", page.url, "errors:", errors, "toast:", await page.evaluate("[...document.querySelectorAll('.toast,#toast')].map(t=>t.textContent).join('|')"))
+            print("\n".join(l for l in logs if "error" in l.lower())[:2000])
+            raise
         info = await page.inner_text("#ieInfo")
         assert "×" in info, info
         if SHOTS: await page.screenshot(path=str(SHOTS / "2-billeder.png"))

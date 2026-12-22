@@ -1,6 +1,6 @@
 # Changelog
 
-## Gratis billeder i chatten og på Billeder (app v289) – 22. december 2026
+## Gratis billeder i chatten og på Billeder (app v292) – 22. december 2026
 
 - **Chatten laver selv billeder**: "lav et billede af …" → nyt chatværktøj `image_make` kører med det samme (ingen Udfør)
   og viser billedet med Gem, Del og Redigér. Den gratis chat-AI skriver en detaljeret engelsk fotobeskrivelse først.
@@ -13,6 +13,21 @@
 - Billeder-siden brugte før `/api/image`, som aldrig er udgivet (betalt, holdt ude af `deploy-gateway.mjs`) → gav fejl. Den
   bruger nu den gratis motor. `api/image.js` ligger der stadig til en evt. betalt opgradering.
 - Manager-agenten "billede" har fået `image_photo_create`. Test: `lite/tests/imagegen.test.js`, browsertest `lite/tests/imagegen_ui.py` (i CI).
+## v291 – Chatten: intet dækker skrivefeltet eller svarene
+
+- **iPad:** Tale-knappen i bundmenuen stak et par millimeter op over skrivefeltets kant. Skrivefeltet sidder nu lidt højere, så de ikke rører hinanden.
+- **Computer:** Den runde "Tal"-knap nederst til højre lå oven på svarene og forslagene i chatten. Den er skjult i chatten, fordi skrivefeltet har sin egen mikrofon. På de andre sider er den der stadig.
+- Browsertesten tjekker nu på mobil, iPad og computer, at intet ligger oven på skrivefeltet.
+
+## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
+
+- **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.
+- **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Sider, der stadig er ved at blive hentet, når man går videre, startes heller ikke længere. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
+- Afprøvet: Live → Opgaver, Chat, Forside, Kontrolcenter og Mere. Ingen Live-indhold og ingen Live-kald efter skiftet. Den gamle version tegnede Live oven på siden 6 gange på 15 sekunder.
+## v290 – 3D-modellen og fanerne i Tegning
+- **3D:** himlen lyser huset op og spejler sig i ruderne, græs og terræn har struktur og fortsætter til horisonten, blød kontaktskygge under huset, træer i haven, blødere skygger.
+- **Fanerne:** handlingsknapper i én rullebar linje, nøgletal i ét samlet felt, rolige noter og tegningsark med ramme – mere tegning på skærmen.
+
 ## Rettet: "AI-udbyderen svarede med en fejl"
 
 - **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.

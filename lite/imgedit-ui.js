@@ -132,12 +132,20 @@ function controlsHTML(e) {
       <p class="muted" id="ieOut" style="font-size:12.5px;margin:8px 0 0"></p></details>`;
 }
 
+/** Appen giver hver side et nyt #view. Efter noget asynkront tegnes der i det aktuelle, hvis vi stadig er på Billeder. */
+function liveHost(host) {
+  if (host?.isConnected) return host;
+  if (typeof document === "undefined" || document.body?.dataset.tab !== "images") return null;
+  return document.getElementById("view");
+}
+const rerender = (host) => { const h = liveHost(host); if (h) renderImages(h); };
+
 export function renderImages(host) {
-  if (S.pending) { const p = S.pending; S.pending = null; fetch(p.dataUrl).then((r) => r.blob()).then((b) => load(b, p.name)).then(() => renderImages(host)).catch((e) => toast("⚠️ " + e.message)); }
+  if (S.pending) { const p = S.pending; S.pending = null; fetch(p.dataUrl).then((r) => r.blob()).then((b) => load(b, p.name)).then(() => rerender(host)).catch((e) => toast("⚠️ " + e.message)); }
   const e = cur();
   host.innerHTML = `
     <h2>Billeder</h2>
-    <p class="muted">Lav realistiske billeder med AI, eller redigér dine egne. Justeringer, beskæring og gem sker på din enhed; kun AI-delen bruger serveren.</p>
+    <p class="muted">Lav realistiske billeder med AI, eller redigér dine egne. AI-billeder er gratis (FLUX og fotorealistiske SDXL-modeller); justeringer, beskæring og gem sker på din enhed.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <button class="btn${S.full ? " ghost" : ""}" id="ieOpen">Vælg billede</button>
       <button class="btn ghost" id="ieCam">Tag foto</button>
@@ -164,7 +172,7 @@ export function renderImages(host) {
     <div class="card ie-drop" id="ieDrop"><p style="margin:0">Træk et billede hertil, eller vælg et ovenfor.</p>
       <p class="muted" style="font-size:12.5px;margin:6px 0 0">Beskær til Instagram/Facebook, auto-forbedr fotos fra opgaver, sæt vandmærke på og komprimér til hjemmesiden.</p></div>`}`;
 
-  const pick = async (f) => { if (!f) return; try { await load(f, f.name); renderImages(host); } catch (err) { toast("⚠️ " + (err.message || err)); } };
+  const pick = async (f) => { if (!f) return; try { await load(f, f.name); rerender(host); } catch (err) { toast("⚠️ " + (err.message || err)); } };
   $("#ieOpen", host).onclick = () => $("#ieFile", host).click();
   $("#ieCam", host).onclick = () => $("#ieCamIn", host).click();
   $("#ieFile", host).onchange = (ev) => pick(ev.target.files[0]);
@@ -335,12 +343,12 @@ function wireAI(host) {
       try { const { saveImage } = await import("./gallery.js"); await saveImage(j.images[0], { prompt, source: j.model }); } catch {}
       AI.last = `✓ ${Math.round((Date.now() - t0) / 1000)} s · ${j.model}`;
       $("#ieGenIn", host).value = "";
-      clearInterval(tick); AI.busy = false; renderImages(host);
+      clearInterval(tick); AI.busy = false; rerender(host);
       return;
     } catch (err) { out().textContent = "⚠️ " + (err.message || err); }
     clearInterval(tick); AI.busy = false; btns.forEach((b) => (b.disabled = false));
   };
   $("#ieAINew", host)?.addEventListener("click", () => run(false));
   $("#ieAIEdit", host)?.addEventListener("click", () => run(true));
-  $("#ieAIBack", host)?.addEventListener("click", async () => { const b = AI.versions.pop(); if (b) { await load(b, S.name); AI.last = "Forrige version gendannet"; renderImages(host); } });
+  $("#ieAIBack", host)?.addEventListener("click", async () => { const b = AI.versions.pop(); if (b) { await load(b, S.name); AI.last = "Forrige version gendannet"; rerender(host); } });
 }
