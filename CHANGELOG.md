@@ -1,6 +1,6 @@
 # Changelog
 
-## Gratis billeder i chatten og på Billeder (app v287) – 22. december 2026
+## Gratis billeder i chatten og på Billeder (app v288) – 22. december 2026
 
 - **Chatten laver selv billeder**: "lav et billede af …" → nyt chatværktøj `image_make` kører med det samme (ingen Udfør)
   og viser billedet med Gem, Del og Redigér. Den gratis chat-AI skriver en detaljeret engelsk fotobeskrivelse først.
@@ -13,6 +13,12 @@
 - Billeder-siden brugte før `/api/image`, som aldrig er udgivet (betalt, holdt ude af `deploy-gateway.mjs`) → gav fejl. Den
   bruger nu den gratis motor. `api/image.js` ligger der stadig til en evt. betalt opgradering.
 - Manager-agenten "billede" har fået `image_photo_create`. Test: `lite/tests/imagegen.test.js`, browsertest `lite/tests/imagegen_ui.py` (i CI).
+## v287 – Husanalysen rettet ud fra de rigtige serverlogs
+- **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
+- **Bygningsomrids:** hentes nu fra OpenStreetMaps eget API først; Overpass-spejlene svarede "200 OK" med en fejlside og gav intet hus.
+- **Luftfoto:** Esri hentes i Web Mercator først (UTM-kaldet gav fejl 500 hver gang).
+- **Adresse:** "Danmarksgade 31, 7430 Ikast" i stedet for "31, Danmarksgade, Marienlund …" – salgsopslag søgte før kun på "31".
+- **Sagskortet:** nyt udseende (nøgletal i én linje, tjekliste, store knapper) og tydelig besked når Datafordeler-nøglen mangler.
 
 ## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
 

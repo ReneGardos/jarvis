@@ -199,3 +199,16 @@ def test_bbr_punkt_vaelger_det_rigtige_hus():
     assert fp["hus"]["ring"] == hus["ring"]
     # uden punkt: som før (ingen ændring for ældre data)
     assert D.main_bbr_point([{"anvendelse_kode": "120", "bebygget_m2": 120}]) is None
+
+
+def test_parse_osm_map_builds_rings_and_borrows_house_numbers():
+    body = {"elements": [
+        {"type": "node", "id": 1, "lat": 56.0, "lon": 9.0}, {"type": "node", "id": 2, "lat": 56.0, "lon": 9.0002}, {"type": "node", "id": 3, "lat": 56.0001, "lon": 9.0002}, {"type": "node", "id": 4, "lat": 56.0001, "lon": 9.0},
+        {"type": "node", "id": 9, "lat": 56.00005, "lon": 9.0001, "tags": {"addr:housenumber": "31", "addr:street": "Danmarksgade"}},
+        {"type": "way", "id": 100, "nodes": [1, 2, 3, 4, 1], "tags": {"building": "house"}},
+        {"type": "way", "id": 101, "nodes": [1, 2, 77], "tags": {"building": "yes"}},
+        {"type": "way", "id": 102, "nodes": [1, 2], "tags": {"highway": "residential"}}]}
+    to_utm = lambda la, lo: ((lo - 9.0) * 62000, (la - 56.0) * 111320)
+    b = D.parse_osm_map(body, to_utm)
+    assert len(b) == 1 and b[0]["id"] == 100 and len(b[0]["ring"]) == 4 and 120 < b[0]["areal"] < 150
+    assert b[0]["husnr"] == "31" and b[0]["vej"] == "danmarksgade" and b[0]["osm_type"] == "house"
