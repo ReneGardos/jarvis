@@ -1,5 +1,11 @@
 # Changelog
 
+## v301 – Hurtigere test, sikrere udgivelse og en rettelse på Enheder
+
+- **Enheder:** søgte man, mens siden stadig hentede, kunne et gammelt svar lægge sig oven på de nye tal. Nu tegnes kun det nyeste. (Det var også grunden til, at testen fejlede en gang imellem.)
+- **Udgivelse:** ændringer tæt på hinanden annullerer ikke længere hinandens udgivelse af appen. Den, der er i gang, bliver færdig, og derefter udgives den nyeste.
+- **Test:** hver ændring testes én gang i stedet for to, og en ny ændring til samme PR stopper den gamle test, så køen bliver kortere.
+
 ## v300 – Nøgletal i Snit og Facader, roligt 3D-kamera
 - **Snit:** væghøjde, kiphøjde, taghældning og husdybde står over tegningen.
 - **Facader:** antal vinduer, glasareal, glas i forhold til gulv (advarer under 10 %) og kiphøjde.
