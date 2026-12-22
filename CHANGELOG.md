@@ -1,6 +1,6 @@
 # Changelog
 
-## Tegning (CAD) bygget om fra bunden (app v289) – 22. december 2026
+## Tegning (CAD) bygget om fra bunden (app v290) – 22. december 2026
 
 Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, magicplan) – på telefon, iPad og computer.
 
@@ -11,6 +11,7 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - **3D er ny:** himmel, sol og bløde skygger, græs, træer, spejling i glas og zink, trægulv og fliser, rigtige møbler i stedet for klodser, lysninger i vindueshuller, blød drejning, dobbelttryk for at zoome ind, og visning fra alle fire verdenshjørner. "Gå ind" starter med det bedste kig i det største rum.
 - **3D virker uden net:** motoren (three.js r160, MIT) ligger nu i appen i stedet for at blive hentet fra en fremmed server. Gælder også hologram og 3D-print.
 - Rettet: siden hoppede til toppen ved hvert valg i Design; 3D glemte kamera og til/fra-valg ved hver ændring; hvert valg byggede 3D-programmerne forfra; gul isolering kunne ses i vindueshullerne.
+- Erstatter navigationen og 3D-visningen fra v289; rumnavne, der tilpasser sig rummet, er beholdt derfra.
 - Ny test: `lite/tests/tegning_ui.py` (syv skærme, rigtig WebGL).
 
 ## Rettet: "AI-udbyderen svarede med en fejl"
@@ -24,6 +25,10 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
 - **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
 - Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
 
 ## v287 – Husanalysen rettet ud fra de rigtige serverlogs
 - **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.

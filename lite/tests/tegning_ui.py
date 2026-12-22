@@ -95,7 +95,7 @@ async def run(browser, name, w, h, touch):
     assert not (o := await page.evaluate(OVERLAP)), (name, "design", o)
     await press("[data-jump^=Facade]"); await page.wait_for_timeout(500)
     cv = await page.locator("#view3d").bounding_box(); assert cv["height"] > h * 0.28 and cv["width"] > w * 0.5, (name, "huset er for lille", cv)
-    btn = page.locator("[data-facade]:visible:not(.on)").nth(3); await btn.scroll_into_view_if_needed(); key = await btn.get_attribute("data-facade")
+    btn = page.locator("[data-facade]:visible:not(.on)").nth(3); await btn.evaluate("e => e.scrollIntoView({ block: 'center' })"); await page.wait_for_timeout(300); key = await btn.get_attribute("data-facade")
     y0, before = (await btn.bounding_box())["y"], await page.evaluate(look)
     await (btn.tap() if touch else btn.click()); await page.wait_for_timeout(900)
     on = page.locator(f"[data-facade='{key}']")
