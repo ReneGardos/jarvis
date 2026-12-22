@@ -1,10 +1,37 @@
 # Changelog
 
-## Rettet: Live hoppede tilbage, når man gik til en anden side
+## v290 – Kortene på forsiden og siderne bag dem er lavet om
+
+- **Når du trykker på et kort**, får du nu en rigtig side i stedet for det samme lille kort på en tom flade:
+  - **Vejr:** time for time i et døgn, 7 dage, vind, nedbør, UV og solopgang – og én sætning om, hvornår det regner.
+  - **Krypto:** graf for døgn, uge, måned og år, højeste og laveste pris, markedsværdi og rekord. Tryk på en mønt for at skifte.
+  - **Elpris:** hele døgnet i søjler, i dag og i morgen, og hvornår de tre billigste timer i træk er.
+  - **Valuta, luftkvalitet, nedtælling, helligdage og ur** har også fået deres egne sider.
+- **Kortene på forsiden:** ens, afrundede kort med almindelig skrift. Væk er "01 //"-numrene, skrivemaskineskriften, de stiplede linjer og de sekskantede ikoner. Hver korttype har sit eget ikon, krypto har små grafer, og elpris viser timen nu og den billigste.
+- **Rettet:** elpris-kortet kunne pege på en billig time, der ikke var med i grafen. "−0,0 %" vises ikke mere.
+- Alle tal kommer fra de samme gratis kilder som før. Ingen nye nøgler og ingen udgifter.
+
+## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
 
 - **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.
 - **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Sider, der stadig er ved at blive hentet, når man går videre, startes heller ikke længere. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
 - Afprøvet: Live → Opgaver, Chat, Forside, Kontrolcenter og Mere. Ingen Live-indhold og ingen Live-kald efter skiftet. Den gamle version tegnede Live oven på siden 6 gange på 15 sekunder.
+
+## Rettet: "AI-udbyderen svarede med en fejl"
+
+- **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.
+- **Rettelse på serveren:** Forespørgslen gøres nu så lille, at den passer, før den sendes – først ved at sætte lidt mindre plads af til svaret, og om nødvendigt ved at lade de ældste beskeder i en lang samtale ude (systemprompten og din nyeste besked bevares altid). Afviser en model den alligevel, prøves samme model igen med en mindre forespørgsel.
+- Fejlbeskeden viser nu den rigtige årsag i stedet for den sidste udbyders fejl.
+
+## v288 – Chatten starter i bunden på iPad og computer; gadesøgningen vises med det samme
+
+- **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
+- **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
+- Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
 
 ## v287 – Husanalysen rettet ud fra de rigtige serverlogs
 - **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
