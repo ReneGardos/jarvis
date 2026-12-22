@@ -116,6 +116,11 @@ const allSheets = (m) => {
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
+// Fanerne samlet i fire faste grupper, så alt kan nås med to tryk uden at rulle sidelæns
+export const GROUPS = [["model", "Model", ["plan", "3d"]], ["ark", "Tegninger", ["snit", "facader", "tag"]], ["teknik", "Teknik", ["inst", "kloak", "rum"]], ["projekt", "Projekt", ["build", "tilbyg", "eksport"]]];
+export const groupOf = (p) => (GROUPS.find((g) => g[2].includes(p)) || GROUPS[0])[0];
+const GICON = { model: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>`, ark: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 13h7M9 17h7"/></svg>`, teknik: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></svg>`, projekt: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6l2 2h8v10H4z"/><path d="M12 13v4M10 15h4"/></svg>` };
+const lastIn = {};
 const PANES = [["plan", "Plan"], ["3d", "3D"], ["snit", "Snit"], ["facader", "Facader"], ["tag", "Tag"], ["inst", "El & vent."], ["kloak", "Kloak"], ["rum", "Rum"], ["build", "Design"], ["tilbyg", "Tilbygning"], ["eksport", "Eksport"]];
 
 export function renderDrawing(host) {
@@ -156,21 +161,22 @@ export function renderDrawing(host) {
     <div id="cadEditor"></div>
     <div id="cadProjBox" hidden><div class="card"><div class="row"><input id="projReq" class="grow" placeholder="fx 'garage 6×6 m med saddeltag, port og dør – med materialeliste og budget'" /><button class="btn sm" id="projGo">Byg projekt</button></div>
       <div id="projStatus" class="muted" style="margin-top:8px"></div><div id="cadProject" style="margin-top:8px"></div></div></div>
-    <nav class="cad-tabs" role="tablist">${PANES.map(([k, l]) => `<button role="tab" data-pane="${k}" aria-selected="${k === pane}">${l}</button>`).join("")}</nav>
-    <section class="cad-pane" data-p="plan"><div id="planEditor"></div><div id="cadKpi" class="cad-kpi"></div>
+    <div class="cad-navwrap"><nav class="cad-groups" aria-label="Områder">${GROUPS.map(([g, l]) => `<button type="button" data-group="${g}" aria-pressed="${g === groupOf(pane)}">${GICON[g]}<span>${l}</span></button>`).join("")}</nav>
+    <nav class="cad-tabs" role="tablist">${PANES.map(([k, l]) => `<button role="tab" data-pane="${k}" aria-selected="${k === pane}"${groupOf(k) === groupOf(pane) ? "" : " hidden"}>${l}</button>`).join("")}</nav></div>
+    <section class="cad-pane" data-p="plan"><div class="cad-planwrap"><div id="planEditor"></div><button class="v3d-swap" type="button" data-goto="3d" title="Se huset i 3D">3D</button></div><div id="cadKpi" class="cad-kpi"></div>
       <div class="cad-bar"><button class="btn sub sm" id="sheetOpen" type="button">📄 Tegningsark 1:100</button>${m0site() ? `<button class="btn sub sm" id="siteOpen" type="button">🗺 Situationsplan</button>` : ""}<span class="grow"></span>${dl([["sheetSvg", "Plan 1:100 (SVG)"], ["siteSvg", "Situationsplan (SVG)"], ["print2dB", "Print / PDF"]])}</div></section>
     <section class="cad-pane" data-p="3d"><div class="v3d" id="v3dWrap">
         <div id="view3d" class="v3d-canvas"></div>
         <div class="v3d-pad" aria-label="Gå"><button data-v="fw" type="button" aria-label="Frem">▲</button><button data-v="tl" type="button" aria-label="Drej til venstre">◀</button><button data-v="bw" type="button" aria-label="Tilbage">▼</button><button data-v="tr" type="button" aria-label="Drej til højre">▶</button></div>
-        <div class="v3d-bar">
-          <button data-v="iso" type="button">3D</button><button data-v="top" type="button">Top</button><button data-v="front" type="button">Syd</button><button data-v="side" type="button">Øst</button>
-          <span class="v3d-gap"></span><details class="v3d-lay"><summary>Lag ▾</summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="xray" class="tg" type="button" aria-pressed="false" title="Gennemsigtige vægge">Røntgen</button><button data-v="explode" class="tg" type="button" aria-pressed="false" title="Løft taget">Løft tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="garden" class="tg" type="button" aria-pressed="true" title="Græs, hæk, terrasse og sti">Have</button><button data-v="phase" class="tg" type="button" aria-pressed="true" title="Nye bygningsdele i rødt">Ny (rød)</button></div></details><details class="v3d-lay v3d-sun"><summary>☀ Sol ▾</summary><div class="v3d-laymenu v3d-sunmenu">
+        <div class="v3d-cube" aria-label="Visning"><button data-v="top" type="button" class="c-top" title="Set oppefra">Top</button><button data-v="front" type="button" class="c-front" title="Set fra syd">Syd</button><button data-v="side" type="button" class="c-side" title="Set fra øst">Øst</button><button data-v="iso" type="button" class="c-iso" title="Skråt ovenfra" aria-label="3D-visning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></button></div>
+        <button class="v3d-swap" type="button" data-goto="plan" title="Skift til plantegningen">2D</button>
+        <div class="v3d-bar"><details class="v3d-lay"><summary>Lag ▾</summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="xray" class="tg" type="button" aria-pressed="false" title="Gennemsigtige vægge">Røntgen</button><button data-v="explode" class="tg" type="button" aria-pressed="false" title="Løft taget">Løft tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="garden" class="tg" type="button" aria-pressed="true" title="Græs, hæk, terrasse og sti">Have</button><button data-v="phase" class="tg" type="button" aria-pressed="true" title="Nye bygningsdele i rødt">Ny (rød)</button></div></details><details class="v3d-lay v3d-sun"><summary>☀ Sol ▾</summary><div class="v3d-laymenu v3d-sunmenu">
             <label>Dato <input id="v3dDay" type="range" min="1" max="365" aria-label="Dato"></label><label>Tid <input id="v3dHour" type="range" min="0" max="24" step="0.25" aria-label="Klokkeslæt"></label>
             <div class="v3d-sunbtns"><button id="v3dPlay" type="button">▶ Afspil dagen</button><button data-sun="nu" type="button">Nu</button><button data-sun="sommer" type="button">21. juni</button><button data-sun="vinter" type="button">21. dec.</button></div>
             <button id="v3dHeat" type="button" class="tg" aria-pressed="false">🌤 Soltimer på grunden</button><small id="v3dSunTxt" class="muted"></small><div id="v3dHeatTxt" class="v3d-heattxt" hidden></div></div></details><button data-v="sec" class="tg" type="button" aria-pressed="false">Snit A</button><button data-v="walk" class="tg" type="button" aria-pressed="false">Gå ind</button><button data-v="measure" class="tg" type="button" aria-pressed="false" title="Mål mellem to punkter">📏 Mål</button><button data-v="full" type="button">Fuld</button>
           <label class="v3d-cut">Højde <input id="v3dCut" type="range" min="0" max="100" value="100" aria-label="Snithøjde"></label>
         </div></div>
-      <p class="muted cad-note">Drej med én finger · zoom med to fingre eller hjulet · panorér med to fingre eller højreklik. "Højde" skærer huset vandret, "Snit A" skærer det lodret, og "Gå ind" lader dig gå rundt indenfor.</p></section>
+      <p class="muted cad-note cad-note-3d">Drej med én finger · zoom og panorér med to</p></section>
     <section class="cad-pane" data-p="snit"><div class="cad-secbar">
         <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button><button type="button" data-secv="2" aria-selected="false" hidden>Snit C-C · tilbygning</button><button type="button" data-secv="3" aria-selected="false">① Fundament 1:20</button><button type="button" data-secv="4" aria-selected="false">② Tagfod 1:20</button></div>
         <label class="cad-secpos">Placering <input id="secPos" type="range" min="5" max="95" value="50" aria-label="Snittets placering"></label>
@@ -250,6 +256,8 @@ export function renderDrawing(host) {
   host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); if (secView < 2) $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); $("#secPos").disabled = secView >= 2; renderSection(getModel()); }));
   $("#secPos").oninput = (e) => { const m = getModel(), secs = sectionsOf(m).map((x) => ({ ...x })); secs[secView].frac = +e.target.value / 100; clearTimeout(secTimer); secTimer = setTimeout(() => { setModel({ ...getModel(), sections: secs }); renderSection(getModel()); editor?.redraw(); }, 60); };
   host.querySelectorAll("[data-pane]").forEach((b) => (b.onclick = () => setPane(b.dataset.pane)));
+  host.querySelectorAll(".cad-groups [data-group]").forEach((b) => (b.onclick = () => { const g = GROUPS.find((x) => x[0] === b.dataset.group); setPane(lastIn[g[0]] || g[2][0]); }));
+  host.querySelectorAll("[data-goto]").forEach((b) => (b.onclick = () => setPane(b.dataset.goto)));
   host.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => view3d?.action(b.dataset.v, b)));
   $("#v3dCut").oninput = (e) => view3d?.cut(+e.target.value / 100);
   host.addEventListener("click", (e) => {
@@ -290,7 +298,10 @@ const closeDl = () => { document.querySelectorAll(".cad-dl[open]").forEach((d) =
 
 function setPane(p, silent = false) {
   pane = p;
-  document.querySelectorAll(".cad-tabs [data-pane]").forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.pane === p)); if (b.dataset.pane === p) b.scrollIntoView?.({ inline: "center", block: "nearest", behavior: silent ? "auto" : "smooth" }); });
+  const g = groupOf(p); lastIn[g] = p;
+  document.querySelectorAll(".cad-groups [data-group]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.group === g)));
+  document.querySelectorAll(".cad-tabs [data-pane]").forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.pane === p)); b.hidden = groupOf(b.dataset.pane) !== g; });
+  document.querySelector(".cad-app")?.setAttribute("data-cur", p);
   document.querySelectorAll(".cad-pane").forEach((s) => (s.hidden = s.dataset.p !== p));
   if (p === "plan") editor?.fit();
   if (!silent) renderPane(getModel());
@@ -1014,6 +1025,12 @@ async function draw3d(m) {
   scene.background = new THREE.Color(0xe6edf4); scene.fog = new THREE.Fog(0xe6edf4, 80000, 220000);
   const b = bounds(m), cx = (b.minX + b.maxX) / 2, cz = -(b.minY + b.maxY) / 2, R = Math.max(b.w, b.d, 4000);
   const cam = new THREE.PerspectiveCamera(40, W / H, 50, 400000);
+  // Himmelhvælving med blød overgang fra horisont til zenit (i stedet for en ensfarvet flade)
+  const skyM = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color(0x4f8fd6) }, hor: { value: new THREE.Color(0xe6edf4) } },
+    vertexShader: "varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform vec3 top; uniform vec3 hor; varying float h; void main(){ float t = pow(clamp(h, 0.0, 1.0), 0.5); gl_FragColor = vec4(mix(hor, top, t), 1.0); }" });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(300000, 32, 16), skyM); sky.position.set(cx, -2000, cz); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+  const skyDay = new THREE.Color(0x4f8fd6), skyDusk = new THREE.Color(0x5b6fa8), skyNight = new THREE.Color(0x03070f);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa38a, 1.7); scene.add(hemi); let glassM = null;
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
   sun.position.set(cx + R * 0.9, R * 1.7, cz + R * 1.3); sun.target.position.set(cx, 0, cz); scene.add(sun, sun.target);
@@ -1343,6 +1360,7 @@ async function draw3d(m) {
     const day = Math.max(0, Math.min(1, (p.alt + 3) / 15)), night = 1 - Math.max(0, Math.min(1, (p.alt + 8) / 10)), dusk = Math.max(0, 1 - Math.abs(p.alt - 3) / 9) * (1 - night);
     sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = 0.25 + 1.45 * day;
     const bg = cNight.clone().lerp(cDay, 1 - night).lerp(cDusk, dusk * 0.7); scene.background = bg; scene.fog.color.copy(bg);
+    skyM.uniforms.hor.value.copy(bg); skyM.uniforms.top.value.copy(skyNight.clone().lerp(skyDay, 1 - night).lerp(skyDusk, dusk * 0.6));
     grid.material.opacity = 0.15 + 0.85 * day;
     glassM.emissive.setHex(0xffc46b); glassM.emissiveIntensity = night * 1.6; glassM.opacity = 0.32 + night * 0.5;
     const [mo, da] = dateOfDay(sunSt.n), hh = Math.floor(sunSt.hour), mm = Math.round((sunSt.hour - hh) * 60);
