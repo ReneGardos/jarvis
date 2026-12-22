@@ -452,6 +452,51 @@ async def _crypto_quotes(db, syms: list[dict]) -> dict[str, dict]:
     return {s["id"]: {**q, "kilde": "CoinGecko"} for s in syms if (q := parse_cg_simple(j, s["id"]))}
 
 
+# Reserve, når Yahoo ikke svarer serveren: Stooq's daglige kurser (seneste lukkekurs, ikke kurser i løbet af dagen)
+STOOQ_ALT = {"^GSPC": "^spx", "^IXIC": "^ndq", "^GDAXI": "^dax", "GC=F": "xauusd", "DKK=X": "usddkk", "EURDKK=X": "eurdkk"}
+RANGE_DAYS = {"5d": 7, "1mo": 31, "6mo": 183, "1y": 366, "5y": 1830}
+
+
+def stooq_symbol(sym: dict) -> str:
+    return sym.get("stooq") or STOOQ_ALT.get(sym.get("yahoo", ""), "")
+
+
+def quote_from_closes(dates: list[str], closes: list[float]) -> dict:
+    """Kurs og ændring ud fra de to seneste lukkekurser. Ren funktion."""
+    if not closes:
+        return {}
+    out = {"kurs": round(float(closes[-1]), 4), "valuta": "", "spark": [round(float(v), 4) for v in closes[-30:]], "lukkekurs": True}
+    try:
+        out["tid"] = int(datetime.strptime(dates[-1], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()) + 17 * 3600
+    except (ValueError, IndexError):
+        out["tid"] = 0
+    if len(closes) > 1 and closes[-2]:
+        out["forrige"] = round(float(closes[-2]), 4)
+        out["aendring_pct"] = round((closes[-1] / closes[-2] - 1) * 100, 2)
+    return out
+
+
+def points_from_closes(dates: list[str], closes: list[float], days: int) -> list[list]:
+    """[[unix-sekunder, kurs], …] for de seneste `days` dage. Ren funktion."""
+    pts = []
+    for d, c in zip(dates, closes):
+        try:
+            pts.append([int(datetime.strptime(d, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()), round(float(c), 4)])
+        except ValueError:
+            continue
+    if not pts:
+        return []
+    cut = pts[-1][0] - days * 86400
+    return [p for p in pts if p[0] >= cut]
+
+
+async def _stooq_daily(sym: dict) -> tuple[list[str], list[float]]:
+    st = stooq_symbol(sym)
+    if not st:
+        return [], []
+    return parse_stooq(await _get("https://stooq.com/q/d/l/", {"s": st, "i": "d"}, ttl=900, as_json=False))
+
+
 async def _stock_quote(db, sym: dict, fk: str) -> dict:
     y = sym["yahoo"]
     q: dict = {}
@@ -461,6 +506,13 @@ async def _stock_quote(db, sym: dict, fk: str) -> dict:
             q["kilde"] = "Yahoo Finance (kan være 15 min forsinket)"
     except Exception:  # noqa: BLE001
         q = {}
+    if not q:                                          # Yahoo svarede ikke: vis seneste lukkekurs i stedet for ingenting
+        try:
+            q = quote_from_closes(*await _stooq_daily(sym))
+            if q:
+                q["kilde"] = "Stooq (seneste lukkekurs – ikke dagens kurs)"
+        except Exception:  # noqa: BLE001
+            q = {}
     if fk and re.fullmatch(r"[A-Z]{1,5}", y):          # amerikansk aktie: realtid fra Finnhub
         try:
             f = await _get("https://finnhub.io/api/v1/quote", {"symbol": y, "token": fk}, ttl=30)
@@ -516,10 +568,20 @@ async def chart(db, symbol: str, rng: str = "1mo") -> dict:
                        ttl=120 if rng == "1d" else 900, headers={"x-cg-demo-api-key": key} if key else None)
         pts = [[int(t / 1000), round(float(v), 6)] for t, v in j.get("prices") or []]
         return {"symbol": sym, "interval": rng, "punkter": thin(pts), "valuta": "USD", "kilde": "CoinGecko"}
-    j = await _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym['yahoo']}", {"range": yr, "interval": interval}, ttl=60 if rng == "1d" else 900)
-    meta = ((j.get("chart", {}).get("result") or [None])[0] or {}).get("meta") or {}
-    return {"symbol": sym, "interval": rng, "punkter": thin(parse_chart(j)), "valuta": meta.get("currency") or "", "forrige": meta.get("chartPreviousClose"),
-            "kilde": "Yahoo Finance"}
+    try:
+        j = await _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym['yahoo']}", {"range": yr, "interval": interval}, ttl=60 if rng == "1d" else 900)
+        pts = parse_chart(j)
+        if not pts:
+            raise ValueError("ingen punkter")
+        meta = ((j.get("chart", {}).get("result") or [None])[0] or {}).get("meta") or {}
+        return {"symbol": sym, "interval": rng, "punkter": thin(pts), "valuta": meta.get("currency") or "", "forrige": meta.get("chartPreviousClose"), "kilde": "Yahoo Finance"}
+    except Exception as e:  # noqa: BLE001 – reserve: daglige kurser fra Stooq (ingen graf for dagens forløb)
+        d, c = await _stooq_daily(sym)
+        pts = points_from_closes(d, c, RANGE_DAYS.get(rng, 31) if rng != "1d" else 7)
+        if not pts:
+            raise ValueError(f"Fandt ingen kurser for {sym['navn']}") from e
+        return {"symbol": sym, "interval": rng, "punkter": thin(pts), "valuta": "", "forrige": None,
+                "kilde": "Stooq (daglige lukkekurser)" + (" – dagens forløb kan ikke vises lige nu" if rng == "1d" else "")}
 
 
 async def market_news(db, limit: int = 14) -> list[dict]:

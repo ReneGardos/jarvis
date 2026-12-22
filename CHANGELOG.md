@@ -1,6 +1,6 @@
 # Changelog
 
-## v301 – Rigtige sider bag arbejdskortene
+## v303 – Rigtige sider bag arbejdskortene
 
 - **Mål:** fremdrift dag for dag mod et jævnt tempo, hvad du mangler pr. dag, og hvilke fakturaer, opgaver, kunder eller vagter der tæller med.
 - **Omsætning:** 12 måneder, betalt og ikke betalt, og dine største kunder. Kortet åbner nu sin egen side i stedet for Firma.
@@ -8,6 +8,15 @@
 - **Tilbud → ordre, Papirkonto og Venter på dig** har også fået deres egne sider.
 - **Hjemmeside-status:** Jarvis husker målingerne på enheden og viser svartiden over tid, og hvornår siden ikke svarede.
 - **Rettet:** ugen på Mål-kortet begyndte om søndagen i dansk tid. Nu går den fra mandag til søndag.
+
+## Investering: reserve, når kurskilden ikke svarer (app v301)
+
+- Svarer Yahoo ikke serveren, viser Investering nu **seneste lukkekurs fra Stooq** i stedet for "ingen kurs" – for amerikanske aktier, S&P 500, Nasdaq, DAX, guld og dollar/euro i kroner. Papirerne mærkes "lukkekurs", og siden siger det øverst.
+- Grafen (1 uge til 5 år) falder tilbage til daglige kurser fra Stooq på samme måde. Dagens forløb kan ikke vises uden Yahoo.
+- Danske aktier, C25, VIX, renten og olie har ingen reserve endnu.
+## v302 – Rum og Design
+- **Rum:** nøgletal øverst (antal rum, nettoareal, opholdsrum, rum der mangler dagslys) og hvor meget glas der mangler i hvert rum.
+- **Design:** stilarterne står i to kolonner med farvebånd, så der skal rulles halvt så meget.
 
 ## v300 – Nøgletal i Snit og Facader, roligt 3D-kamera
 - **Snit:** væghøjde, kiphøjde, taghældning og husdybde står over tegningen.
@@ -59,6 +68,13 @@
 - Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
 
+
+## Aktier i chatten: analysen som ét kort
+
+- **Kort i stedet for tekstvæg:** Spørger du Jarvis om en aktie eller kryptovaluta, får du ét kort med kurs, afkast (1 uge til 1 år), graf, det målte signal, nøgletal og de vigtigste nyheder – ikke en lang tekst efterfulgt af de samme tal.
+- **Ærligt signal:** Kortet siger tydeligt, når signalet ikke har nogen målt fordel, og at det så ikke skal bruges som købssignal.
+- **Knapper:** "Åbn med graf" går direkte til papiret under Investering, "Følg" lægger det på din liste, og "Test en handel" prøver det i tidsmaskinen.
+- **Største bevægelser** viser ikke længere samme papir to gange.
 
 ## Investering: sammenlign, hent beholdning ind, fordeling og regnskabsdatoer
 
