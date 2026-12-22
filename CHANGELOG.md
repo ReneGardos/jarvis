@@ -1,13 +1,17 @@
 # Changelog
 
-## Tegning og Design på iPad (app v287) – 22. december 2026
+## Tegning (CAD) bygget om fra bunden (app v288) – 22. december 2026
 
-- **Design hoppede til toppen, hver gang man valgte noget.** Nu bliver siden stående, og valget ligger stille under fingeren.
-- **Huset er altid synligt, mens du vælger:** fast til venstre på en liggende iPad og kompakt øverst på en stående iPad, i delt skærm og på telefon. Genveje (Stil, Tag, Facade, Vinduer …) springer direkte til afsnittet.
-- **Skyderne for taghældning og udhæng viser ændringen, mens du trækker.**
-- **Plan og 3D fylder den plads, skærmen har:** bundlinjen ligger ikke længere uden for skærmen, alle 15 værktøjer kan ses, og planen tilpasses, når du drejer iPad'en eller bruger delt skærm.
-- Fanerne bliver stående under topbjælken (de gled ind bag den). "Tal"-knappen dækker ikke længere 3D-knapperne.
-- Alle knapper i Tegning er mindst 40 px høje ved touch. Facader, Tag og El & vent. bruger to kolonner.
+Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, magicplan) – på telefon, iPad og computer.
+
+- **Tegningen er hele skærmen.** Topbjælke, sidemenu og dok er væk herinde; ‹ fører tilbage, hvor du kom fra. Knapperne ligger som få øer i kanten.
+- **Fem arbejdsflader i stedet for 11 faner:** Plan, 3D, Design, Tegninger (plan 1:100, snit, facader, tag, el og ventilation, kloak) og Projekt (rum, tilbygning, eksport).
+- **15 værktøjer samlet i 6 grupper:** Vælg, Væg, Åbning, Indret, Mål, Ret. Vejledningen står på selve tegningen med en Færdig-knap, og egenskaber kommer frem, når man vælger noget.
+- **Design foregår på huset i 3D:** vælg tegl, tag eller vinduer, og se huset skifte. Kameraet bliver, hvor du satte det, og taghældningen følger fingeren. Ét afsnit ad gangen i stedet for en side på 3.300–5.000 px.
+- **3D er ny:** himmel, sol og bløde skygger, græs, træer, spejling i glas og zink, trægulv og fliser, rigtige møbler i stedet for klodser, lysninger i vindueshuller, blød drejning, dobbelttryk for at zoome ind, og visning fra alle fire verdenshjørner. "Gå ind" starter med det bedste kig i det største rum.
+- **3D virker uden net:** motoren (three.js r160, MIT) ligger nu i appen i stedet for at blive hentet fra en fremmed server. Gælder også hologram og 3D-print.
+- Rettet: siden hoppede til toppen ved hvert valg i Design; 3D glemte kamera og til/fra-valg ved hver ændring; hvert valg byggede 3D-programmerne forfra; gul isolering kunne ses i vindueshullerne.
+- Ny test: `lite/tests/tegning_ui.py` (syv skærme, rigtig WebGL).
 
 ## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
 

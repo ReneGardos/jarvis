@@ -28,6 +28,16 @@ const TOOLS = [
   ["area", "Areal", I('<path d="M4 18L7 5l10 3 3 10z"/><path d="M9 13h4" />'), "AA"],
   ["erase", "Slet", I('<path d="M6 6l12 12M18 6L6 18"/>'), "S"],
 ];
+// Værktøjerne samlet i få grupper (som de store tegneapps): et tryk på gruppen vælger det senest brugte og viser resten
+const G = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const GROUPS = [
+  ["Vælg", ["select", "pan"], G('<path d="M5 3l14 8-6 1.5L10 19z"/>')],
+  ["Væg", ["ext", "int", "rect"], G('<path d="M4 5h16v14H4zM4 12h9v7M8 5v7"/>')],
+  ["Åbning", ["window", "door"], G('<path d="M5 20V5h10v15M3 20h18"/><path d="M12 12.5h.01"/>')],
+  ["Indret", ["item", "label"], G('<path d="M4 12V8a2 2 0 012-2h12a2 2 0 012 2v4"/><path d="M3 12h3v3h12v-3h3v6H3zM6 18v2M18 18v2"/>')],
+  ["Mål", ["measure", "dim", "area"], G('<path d="M4 16L16 4l4 4L8 20z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>')],
+  ["Ret", ["trim", "fillet", "erase"], G('<path d="M20 20H9l-5-5 9-9 7 7-7 7"/><path d="M8.500 10.500l7 7"/>')],
+];
 const PROMPT = {
   select: "Tryk på en væg, dør, vindue eller tekst. Træk i greb for at flytte/strække. Træk i tom flade for at panorere.",
   pan: "Træk for at panorere – knib for at zoome.",
@@ -51,22 +61,25 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   host.innerHTML = `
     <div class="pe-wrap">
       <div class="pe-toolbar" role="toolbar" aria-label="Tegneværktøjer">
-        ${TOOLS.map(([k, n, ic, sc]) => `<button class="pe-tb" data-tool="${k}" aria-pressed="${k === tool}" title="${n} (${sc})" aria-label="${n}">${ic}<span>${n.split(" ")[0]}</span></button>`).join("")}
+        ${GROUPS.map(([name, keys, ic], gi) => `<div class="pe-g"><button type="button" class="pe-gb" data-g="${gi}" aria-haspopup="true" aria-expanded="false" aria-label="${name}">${ic}<span>${name}</span></button>
+          <div class="pe-fly" hidden role="group" aria-label="${name}">${keys.map((key) => { const [k, n, i2, sc] = TOOLS.find((t) => t[0] === key); return `<button type="button" class="pe-tb" data-tool="${k}" aria-pressed="${k === tool}">${i2}<span>${n}</span><kbd>${sc}</kbd></button>`; }).join("")}</div></div>`).join("")}
       </div>
       <div class="pe-canvas">
         <svg class="pe-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plantegning – tegneflade"></svg>
         <div class="pe-hud" aria-live="polite"></div>
+        <div class="pe-tip" hidden><span></span><button type="button" data-done>Færdig</button></div>
         <div class="pe-float" role="toolbar" aria-label="Visning">
           <button type="button" data-act="undo" title="Fortryd (Ctrl+Z)" aria-label="Fortryd">${I('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>')}</button>
           <button type="button" data-act="redo" title="Gentag (Ctrl+Shift+Z)" aria-label="Gentag">${I('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>')}</button>
           <button type="button" data-act="fit" title="Zoom til alt (Z)" aria-label="Zoom til alt">${I('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 11h5"/>')}</button>
-          <button type="button" data-act="full" title="Fuld skærm" aria-label="Fuld skærm">${I('<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>')}</button>
         </div>
       </div>
       <div class="pe-status">
-        <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)">SNAP</button>
-        <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)">ORTHO</button>
-        <details class="pe-show"><summary class="pe-toggle">LAG ▾</summary><div class="pe-showmenu">
+        <details class="pe-show"><summary class="pe-laybtn" aria-label="Lag og hjælpelinjer">${G('<path d="M12 4l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/>')}<span>Lag</span></summary><div class="pe-showmenu">
+          <div class="pe-mh">Hjælp til at tegne</div>
+          <button class="pe-toggle on" data-tg="snap" title="Objektsnap (F3)"><i class="pe-sw" style="--c:#35c2ee"></i>Fang hjørner og midter</button>
+          <button class="pe-toggle on" data-tg="ortho" title="Ortho (F8)"><i class="pe-sw" style="--c:#35c2ee"></i>Kun vandret og lodret</button>
+          <div class="pe-mh">Vis på tegningen</div>
           <button class="pe-toggle" data-tg="photo" title="Luftfoto under tegningen (som en raster-underlægning)"><i class="pe-sw" style="--c:#6f8f4e"></i>Luftfoto</button>
           <button class="pe-toggle on" data-tg="axes" title="Modullinjer 1-2-3 / A-B-C"><i class="pe-sw" style="--c:#8fa3b8"></i>Akser</button>
           <button class="pe-toggle on" data-tg="tags" title="Dør- og vinduesmærker"><i class="pe-sw" style="--c:#5cc8ff"></i>Mærker V1/D1</button>
@@ -75,7 +88,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
           <button class="pe-toggle on" data-tg="rooms" data-c="#6fd3a8" title="Vis rum og areal"><i class="pe-sw" style="--c:#6fd3a8"></i>Rum og areal</button>
           <button class="pe-toggle on" data-tg="items" data-c="#9aa1ab" title="Vis møbler"><i class="pe-sw" style="--c:#9aa1ab"></i>Møbler</button>
           <button class="pe-toggle on" data-tg="grid" data-c="#3a4654" title="Vis gitter"><i class="pe-sw" style="--c:#3a4654"></i>Gitter</button></div></details>
-        <button class="pe-toggle pe-kbd" type="button" data-cmdtg title="Vis kommandolinjen">⌨ KOMMANDO</button>
+        <button class="pe-toggle pe-kbd" type="button" data-cmdtg title="Vis kommandolinjen">Kommando</button>
         <span class="pe-xy"></span>
       </div>
       <form class="pe-cmdline" autocomplete="off">
@@ -92,11 +105,12 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     let b = m.walls?.length ? bounds(m) : { minX: 0, minY: 0, w: 10000, d: 8000 };
     const extra = (m.site?.udhuse || []).flatMap((u) => u.pts);
     if (extra.length && m.walls?.length) { const xs = [b.minX, b.minX + b.w, ...extra.map((p) => p[0])], ys = [b.minY, b.minY + b.d, ...extra.map((p) => p[1])]; b = { minX: Math.min(...xs), minY: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys) }; }
-    const r = svg.getBoundingClientRect(), aspect = r.width && r.height ? r.height / r.width : 0.75;
-    const pad = Math.max(b.w, b.d) * 0.2 + 1300;   // plads til akser og målkæder hele vejen rundt
-    let w = b.w + pad * 2, h = b.d + pad * 2;
-    if (h / w > aspect) w = h / aspect; else h = w * aspect;
-    vb = { x: b.minX + b.w / 2 - w / 2, y: -(b.minY + b.d / 2) - h / 2, w, h };
+    // Plads til målkæder og akser (faste px) og til øerne med værktøjer, så intet ligger under en knap
+    const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, dimX = m.walls?.length ? (big ? 108 : 92) : 30, dimY = m.walls?.length ? (big ? 122 : 100) : 30;
+    const L = big ? 84 : 0, T = big ? 6 : 62, B = big ? 66 : 76;
+    const k = Math.max(b.w / Math.max(80, W - L - 2 * dimX), b.d / Math.max(80, H - T - B - 2 * dimY));
+    const w = W * k, h = H * k;
+    vb = { x: b.minX + b.w / 2 - w / 2 - (L / 2) * k, y: -(b.minY + b.d / 2) - h / 2 - ((T - B) / 2) * k, w, h };
   };
   fit();
 
@@ -113,7 +127,12 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     return [s.x, s.y];
   };
   const constrain = (p) => (start && orthoOn && (tool === "ext" || tool === "int") ? E.ortho(start, p) : p);
-  const setPrompt = (t) => { promptEl.textContent = t || (start ? nextPrompt() : PROMPT[tool]); };
+  // Vejledningen står på selve tegningen (før kun i kommandolinjen, som er skjult på telefon og iPad)
+  const setPrompt = (t) => {
+    const txt = t || (start ? nextPrompt() : PROMPT[tool]); promptEl.textContent = txt;
+    const tip = $(".pe-tip", host); tip.hidden = tool === "select" || tool === "pan"; tip.firstElementChild.textContent = txt;
+  };
+  const closeFly = () => host.querySelectorAll(".pe-fly").forEach((f) => { f.hidden = true; f.previousElementSibling.setAttribute("aria-expanded", "false"); });
   const nextPrompt = () => tool === "rect" ? "Modsat hjørne, eller bredde,højde (fx 6000,4000):" : tool === "measure" ? "Andet punkt:" : "Næste punkt, længde (fx 4500) eller C for at lukke:";
   const commit = (fn, msg) => {
     try {
@@ -325,7 +344,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     if (selected?.wall != null && m.walls[selected.wall]) {
       const i = selected.wall, w = m.walls[i];
       let len = 0; try { len = wallGeom(w).len; } catch {}
-      box.innerHTML = `<div class="pe-panel">
+      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button>
         <div class="row"><b class="grow">${w.type === "int" ? "Indervæg" : "Ydervæg"} ${i + 1}</b>
           <button class="btn ghost sm" data-p="copy" type="button">Kopiér</button><button class="btn danger sm" data-p="del" type="button">Slet</button></div>
         <div class="pe-fields">
@@ -334,7 +353,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
           <label>Længde<input data-f="len" type="number" inputmode="numeric" min="${E.MIN_WALL}" step="10" value="${Math.round(len)}"></label>
           <label>Flyt (mm)<input data-f="move" type="number" inputmode="numeric" step="10" placeholder="± vinkelret"></label>
         </div>
-        <div class="pe-sub">Rediger (som i BricsCAD)</div>
+        <div class="pe-sub">Rediger</div>
         <div class="pe-edit"><label>Afstand<input data-e="d" type="number" inputmode="numeric" step="50" value="1000"></label><label>Antal<input data-e="n" type="number" inputmode="numeric" min="1" max="50" value="3"></label>
           <div class="pe-ebtns">${[["offset", "Parallel", "O"], ["copy", "Kopiér", "CO"], ["array", "Række", "AR"], ["rotate", "Drej 90°", "RO"], ["mirror", "Spejl", "MI"], ["break", "Del i to", "BR"], ["join", "Saml", "J"], ["extend", "Forlæng", "EX"]].map(([k, l, c]) => `<button type="button" class="pe-eb" data-ed="${k}" title="${l} (${c})">${l}<small>${c}</small></button>`).join("")}</div></div>
         ${(w.openings || []).length ? `<div class="pe-sub">Åbninger</div>${w.openings.map((o, j) => `
@@ -365,7 +384,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       box.querySelectorAll("[data-p=delopen]").forEach((b) => (b.onclick = () => commit((mm) => E.removeOpening(mm, i, +b.closest("[data-j]").dataset.j))));
     } else if (selected?.open && m.walls[selected.open.i]?.openings?.[selected.open.j]) {
       const { i, j } = selected.open, o = m.walls[i].openings[j];
-      box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">${o.type === "door" ? "Dør" : "Vindue"}</b><button class="btn danger sm" data-p="delopen" type="button">Slet</button></div>
+      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">${o.type === "door" ? "Dør" : "Vindue"}</b><button class="btn danger sm" data-p="delopen" type="button">Slet</button></div>
         <label class="pe-style">Type<select data-ostyle>${Object.entries(o.type === "door" ? DSG.DOORS : DSG.WINDOWS).map(([k, v]) => `<option value="${k}"${(o.style || (o.type === "door" ? DSG.designOf(m).door : DSG.designOf(m).window.style)) === k ? " selected" : ""}>${v.navn}</option>`).join("")}</select></label>
         <div class="pe-fields">${[["pos", "Placering"], ["width", "Bredde"], ["height", "Højde"], ["sill", "Brystning"]].map(([k, l]) => `<label>${l}<input data-o="${k}" type="number" inputmode="numeric" step="10" value="${Math.round(o[k] || 0)}"></label>`).join("")}</div>
         <p class="muted pe-hint">Træk døren/vinduet langs væggen for at flytte det.</p></div>`;
@@ -377,7 +396,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       box.querySelector("[data-ostyle]").onchange = (ev) => commit((mm) => { const n = JSON.parse(JSON.stringify(mm)); n.walls[i].openings[j].style = ev.target.value; return n; }, "Type ændret");
     } else if (selected?.item && (m.items || []).some((t) => t.id === selected.item)) {
       const t = m.items.find((x) => x.id === selected.item), c = IT.CATALOG[t.type] || { navn: t.type };
-      box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">${esc(c.navn)}</b>
+      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">${esc(c.navn)}</b>
           <button class="btn sub sm" data-p="rot" type="button">Drej 90°</button><button class="btn danger sm" data-p="delitem" type="button">Slet</button></div>
         <div class="pe-fields"><label>Bredde<input data-i="w" type="number" inputmode="numeric" step="10" value="${t.w}"></label><label>Dybde<input data-i="d" type="number" inputmode="numeric" step="10" value="${t.d}"></label></div>
         <p class="muted pe-hint">Træk møblet for at flytte det · R drejer · Delete sletter.</p></div>`;
@@ -385,7 +404,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       box.querySelector("[data-p=delitem]").onclick = () => { if (commit((mm) => IT.removeItem(mm, t.id))) { selected = null; draw(); } };
       box.querySelectorAll("[data-i]").forEach((inp) => (inp.onchange = () => commit((mm) => IT.updateItem(mm, t.id, { [inp.dataset.i]: +inp.value }))));
     } else if (tool === "item") {
-      box.innerHTML = `<div class="pe-panel"><div class="row"><b class="grow">Møbler og inventar</b><button class="btn sub sm" data-p="auto" type="button">Møblér automatisk</button></div>
+      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">Møbler og inventar</b><button class="btn sub sm" data-p="auto" type="button">Møblér automatisk</button></div>
         ${IT.KATEGORIER.map((k) => `<div class="pe-sub">${k}</div><div class="pe-palette">${Object.entries(IT.CATALOG).filter(([, c]) => c.kat === k).map(([key, c]) => `<button type="button" class="pe-pal ${placeType === key ? "on" : ""}" data-pal="${key}"><svg viewBox="${-c.w / 2 - 80} ${-c.d / 2 - 80} ${c.w + 160} ${c.d + 160}" aria-hidden="true">${IT.symbolSVG({ id: "p", type: key, x: 0, y: 0, w: c.w, d: c.d, rot: 0 }, { sw: Math.max(c.w, c.d) / 40, cls: "pal-sym" })}</svg><span>${esc(c.navn)}</span></button>`).join("")}</div>`).join("")}</div>`;
       box.querySelector("[data-p=auto]").onclick = () => commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret – træk møblerne på plads");
       box.querySelectorAll("[data-pal]").forEach((b) => {
@@ -394,7 +413,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       });
     } else if (selected?.label != null && m.labels?.[selected.label]) {
       const k = selected.label;
-      box.innerHTML = `<div class="pe-panel"><div class="row"><label class="grow">Tekst<input data-t value="${esc(m.labels[k].text)}" maxlength="60"></label>
+      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><label class="grow">Tekst<input data-t value="${esc(m.labels[k].text)}" maxlength="60"></label>
         <button class="btn danger sm" data-p="dellabel" type="button">Slet</button></div><p class="muted pe-hint">Træk teksten for at flytte den.</p></div>`;
       box.querySelector("[data-t]").onchange = (e) => commit((mm) => E.addLabel(E.removeLabel(mm, k), [mm.labels[k].x, mm.labels[k].y], e.target.value));
       box.querySelector("[data-p=dellabel]").onclick = () => { if (commit((mm) => E.removeLabel(mm, k))) { selected = null; draw(); } };
@@ -644,16 +663,21 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", upH);
   }
 
+  const lastIn = GROUPS.map((g) => g[1][0]);
   function setTool(t) {
     tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; flash(""); if (tool !== "select") selected = null; if (t !== "item") placeType = null;
     host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === t)));
+    const gi = GROUPS.findIndex((g) => g[1].includes(t)); lastIn[gi] = t;
+    host.querySelectorAll(".pe-gb").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.g === gi)));
+    { const sp = host.querySelector(`.pe-gb[data-g="${gi}"] span`); if (sp) sp.textContent = t === "select" ? "Vælg" : TOOLS.find((x) => x[0] === t)[1].split(" ")[0]; }
+    host.querySelectorAll(".pe-gb").forEach((x) => { if (+x.dataset.g !== gi) x.querySelector("span").textContent = GROUPS[+x.dataset.g][0]; });
     svg.dataset.tool = t; setPrompt(); draw();
   }
   function toggle(k) {
     if (k === "snap") snapOn = !snapOn; else if (k === "ortho") orthoOn = !orthoOn; else layers[k] = !layers[k];
     const on = k === "snap" ? snapOn : k === "ortho" ? orthoOn : layers[k];
     host.querySelector(`[data-tg="${k}"]`)?.classList.toggle("on", on);
-    flash(`${k.toUpperCase()} ${on ? "til" : "fra"}`); setTimeout(() => flash(""), 900);
+    flash(`${({ snap: "Fang", ortho: "Lige streger", photo: "Luftfoto", axes: "Akser", tags: "Mærker", build: "Lag og isolering", dims: "Målkæder", rooms: "Rum", items: "Møbler", grid: "Gitter" })[k] || k} ${on ? "til" : "fra"}`); setTimeout(() => flash(""), 900);
     draw();
   }
   function act(a) {
@@ -667,7 +691,16 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     if (!m) return;
     set(m); selected = null; start = null; temp = null; draw();
   }
-  host.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
+  host.querySelectorAll("[data-tool].pe-tb").forEach((b) => (b.onclick = () => { closeFly(); setTool(b.dataset.tool); }));
+  host.querySelectorAll(".pe-gb").forEach((b) => (b.onclick = () => {
+    const fly = b.nextElementSibling, was = !fly.hidden, gi = +b.dataset.g; closeFly();
+    if (!GROUPS[gi][1].includes(tool)) setTool(lastIn[gi]);
+    if (!was) { fly.hidden = false; b.setAttribute("aria-expanded", "true"); }
+  }));
+  svg.addEventListener("pointerdown", () => { closeFly(); const d = host.querySelector(".pe-show[open]"); if (d) d.open = false; }, true);
+  host.querySelector("[data-done]").onclick = () => setTool("select");
+  // Luk-knap i egenskabspanelet (samme sted på alle skærme)
+  $(".pe-props", host).addEventListener("click", (e) => { if (e.target.closest("[data-close]")) { if (tool === "item") setTool("select"); else { selected = null; draw(); } } });
   host.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(b.dataset.act)));
   host.querySelectorAll("[data-tg]").forEach((b) => (b.onclick = () => toggle(b.dataset.tg)));
   // Kommandolinjen: altid synlig på computer, slås til på mobil (sparer plads og undgår tastaturet)

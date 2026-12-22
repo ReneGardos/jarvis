@@ -3,13 +3,12 @@
 import { esc } from "./core.js";
 import { estimate } from "./cad.js";
 import { applyBuild, buildSummary, CONSTRUCTIONS } from "./cad-build.js";
-import { facadeProSVG } from "./cad-plan.js";
 import * as D from "./design.js";
 
 const kr = (n) => Math.round(n).toLocaleString("da-DK") + " kr";
 const dk = (v, d = 2) => Number(v).toFixed(d).replace(".", ",");
 let n = 0;
-const OPEN = {}; // hvilke sektioner er foldet ud (huskes mellem genopbygninger)
+let SEC = "Stil – alt på én gang"; // det valgte afsnit (huskes mellem genopbygninger)
 const sw = (inner, w = 64, h = 44) => `<svg viewBox="0 0 ${w * 20} ${h * 20}" width="${w}" height="${h}" aria-hidden="true">${inner}</svg>`;
 
 function facadeSwatch(f) { const id = "dsf" + n++; return sw(`<defs>${D.facadePattern(id, f)}</defs><rect width="1280" height="880" fill="url(#${id})"/>`); }
@@ -38,9 +37,8 @@ export function designHTML(m) {
   const d = D.designOf(m), roof = m.roof || { type: "flat", pitch: 2 }, b = m.build || {}, q = (() => { try { return estimate(m); } catch { return null; } })();
   const cost = q ? D.designCost(m, q) : null, sum = buildSummary(m.build), checks = D.designChecks(m), uw = D.windowU(m);
   const pitch = roof.type === "flat" ? (roof.pitch ?? 2) : roof.pitch ?? 30;
-  const prev = previewSVG(m);
   const groups = (cat, attr, cur, swatch) => { const g = {}; for (const [k, v] of Object.entries(cat)) (g[v.group || ""] ||= []).push([k, v]); return Object.entries(g).map(([gn, items]) => `${gn ? `<div class="ds-gl">${esc(gn)}</div>` : ""}<div class="ds-grid sw">${items.map(([k, v]) => opt(attr, k, cur === k, v.navn, v.kr ? `${v.kr} kr/m²` : "", swatch(v))).join("")}</div>`).join(""); };
-  const names = [], sec = (t, body, open = true) => names.push(t) && `<details class="ds-sec" data-sec-name="${esc(t)}"${open ? " open" : ""}><summary>${t}</summary><div class="ds-body">${body}</div></details>`;
+  const names = [], sec = (t, body) => names.push(t) && `<section class="ds-sec" data-sec-name="${esc(t)}"${t === SEC ? "" : " hidden"}><div class="ds-body">${body}</div></section>`;
   const secs = `${sec("Stil – alt på én gang", `<div class="ds-grid styles">${Object.entries(D.STYLES).map(([k, s]) => `<button type="button" class="ds-style${d.style === k ? " on" : ""}" data-style="${k}"><span class="ds-chips"><i style="background:${D.FACADES[s.design.facade].color}"></i><i style="background:${D.COVERS[s.design.cover].color}"></i><i style="background:${D.FRAME_COLORS[s.design.window.color].color}"></i></span><b>${esc(s.navn)}</b><small>${esc(s.tekst)}</small></button>`).join("")}</div>`)}
     ${sec("Tag", `<div class="ds-grid">${Object.entries(D.ROOFS).map(([k, r]) => opt("data-roof", k, (roof.type || "flat") === k, r.navn, "", roofIcon(k))).join("")}</div>
       <div class="ds-sliders"><label>Hældning <b>${pitch}°</b><input type="range" data-pitch min="${roof.type === "flat" ? 1 : 5}" max="${roof.type === "flat" ? 5 : 60}" value="${pitch}"></label>
@@ -55,26 +53,23 @@ export function designHTML(m) {
     ${sec("Vinduer", `<div class="ds-grid">${Object.entries(D.WINDOWS).map(([k, w]) => opt("data-win", k, d.window.style === k, w.navn, "", windowIcon(k, D.FRAME_COLORS[d.window.color]?.color))).join("")}</div>
       <div class="ds-gl">Ramme</div><div class="ds-grid chips">${Object.entries(D.FRAMES).map(([k, f]) => opt("data-frame", k, d.window.frame === k, f.navn)).join("")}</div>
       <div class="ds-gl">Farve</div><div class="ds-grid chips">${Object.entries(D.FRAME_COLORS).map(([k, c]) => opt("data-wcol", k, d.window.color === k, c.navn, "", `<i class="ds-dot" style="background:${c.color}"></i>`)).join("")}</div>
-      <div class="ds-gl">Glas</div><div class="ds-grid chips">${Object.entries(D.GLASS).map(([k, g]) => opt("data-glass", k, d.window.glass === k, g.navn, `U ${dk(g.u)}`)).join("")}</div>`, false)}
-    ${sec("Døre", `<div class="ds-grid">${Object.entries(D.DOORS).map(([k, x]) => opt("data-door", k, d.door === k, x.navn, "", doorIcon(k))).join("")}</div>`, false)}
+      <div class="ds-gl">Glas</div><div class="ds-grid chips">${Object.entries(D.GLASS).map(([k, g]) => opt("data-glass", k, d.window.glass === k, g.navn, `U ${dk(g.u)}`)).join("")}</div>`)}
+    ${sec("Døre", `<div class="ds-grid">${Object.entries(D.DOORS).map(([k, x]) => opt("data-door", k, d.door === k, x.navn, "", doorIcon(k))).join("")}</div>`)}
     ${sec("Tilvalg – sæt på huset", `<div class="ds-grid addons">${Object.entries(D.ADDONS).map(([k, a]) => { const cur = D.addonsOf(m).find((x) => x.type === k); return `<div class="ds-addon${cur ? " on" : ""}"><button type="button" class="ds-opt${cur ? " on" : ""}" data-addon="${k}" aria-pressed="${!!cur}"><span class="ds-aic">${a.ikon}</span><span class="ds-l">${esc(a.navn)}</span><small>${esc(a.tekst)}</small></button>${cur && a.max > a.min ? `<label class="ds-an">${cur.n} ${a.unit}<input type="range" data-addn="${k}" min="${a.min}" max="${a.max}" value="${cur.n}"></label>` : ""}</div>`; }).join("")}</div>`)}
-    ${sec("Gulv", `<div class="ds-grid chips">${Object.entries(CONSTRUCTIONS.floor).map(([k, c]) => opt("data-part-floor", k, (b.floor || "terraen") === k, c.navn)).join("")}</div>`, false)}
-    ${cost ? sec("Pris for valgene", `<div class="cad-take"><table><tbody>${cost.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde ?? "").replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(cost.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Vejledende priser inkl. montage – få altid tilbud.</p>`, false) : ""}
+    ${sec("Gulv", `<div class="ds-grid chips">${Object.entries(CONSTRUCTIONS.floor).map(([k, c]) => opt("data-part-floor", k, (b.floor || "terraen") === k, c.navn)).join("")}</div>`)}
+    ${cost ? sec("Pris for valgene", `<div class="cad-take"><table><tbody>${cost.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde ?? "").replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(cost.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Vejledende priser inkl. montage – få altid tilbud.</p>`) : ""}
 `;
-  return `<div class="ds-wrap"><div class="ds-side"><div class="ds-head card"><div class="ds-prev">${prev}</div>
-      <div class="ds-sum"><h3>Design</h3><p class="muted">Tryk for at vælge – tegning, 3D, facader, snit, U-værdier og pris følger med.</p>
-        <div class="ds-kpis">${sum.filter((x) => x.krav).map((x) => `<span class="badge ${x.ok ? "ok" : "bad"}">${{ ext: "Væg", roof: "Tag", floor: "Gulv" }[x.part]} U ${dk(x.U, 3)}</span>`).join("")}<span class="badge">Vindue U ${dk(uw)}</span></div>
-        ${cost ? `<div class="ds-cost"><b>${kr(cost.total)}</b><span class="muted"> for facade, tag, vinduer og døre (ekskl. moms)</span></div>` : ""}
-        ${checks.length ? `<ul class="ds-checks">${checks.map((c) => `<li class="${c.level}">${esc(c.text)}</li>`).join("")}</ul>` : ""}</div></div>
-    <nav class="ds-nav" aria-label="Spring til">${names.map((t) => `<button type="button" data-jump="${esc(t)}">${esc(t.split(" – ")[0])}</button>`).join("")}</nav></div>
+  const cur = names.includes(SEC) || SEC === "Teknik" ? SEC : names[0], short = (t) => t.split(" – ")[0].replace(" og vægge", "").replace(" for valgene", "");
+  return `<div class="ds-wrap" data-cur="${esc(cur)}">
+    <div class="ds-head"><div class="ds-cost">${cost ? `<b>${kr(cost.total)}</b><span>facade, tag, vinduer og døre ekskl. moms</span>` : "<b>Design</b>"}</div>
+      <div class="ds-kpis">${sum.filter((x) => x.krav).map((x) => `<span class="ds-u ${x.ok ? "ok" : "bad"}" title="U-værdi – ${x.ok ? "opfylder" : "opfylder ikke"} BR18">${{ ext: "Væg", roof: "Tag", floor: "Gulv" }[x.part]} <b>${dk(x.U, 2)}</b></span>`).join("")}<span class="ds-u" title="U-værdi for vinduer">Vindue <b>${dk(uw)}</b></span></div></div>
+    <nav class="ds-nav" role="tablist" aria-label="Hvad vil du ændre?">${[...names, "Teknik"].map((t) => `<button type="button" role="tab" data-jump="${esc(t)}" aria-selected="${t === cur}">${esc(short(t))}</button>`).join("")}</nav>
+    ${checks.length ? `<ul class="ds-checks">${checks.map((c) => `<li class="${c.level}">${esc(c.text)}</li>`).join("")}</ul>` : ""}
     <div class="ds-secs">${secs}</div></div>`;
 }
 
-/** Kun facaden – bruges mens man trækker i en skyder. */
-const previewSVG = (m) => { try { return m.walls?.length ? facadeProSVG(m, "south", { title: "Facade mod syd" }) : ""; } catch { return ""; } };
-
 /** Tegn Design-fanen i host og håndtér klik. get/set = model; after() kaldes efter hver ændring (opdater tegning/3D). */
-export function mountDesign(host, { get, set, after = () => {} }) {
+export function mountDesign(host, { get, set, after = () => {}, preview = () => {} }) {
   let painted = null, raf = 0;
   /** Tegner om på stedet. Det, man lige har trykket på, bliver stående præcis under fingeren. */
   const paint = (el = null) => {
@@ -82,20 +77,18 @@ export function mountDesign(host, { get, set, after = () => {} }) {
     const key = el && [...el.attributes].find((a) => a.name.startsWith("data-")), sel = key ? `[${key.name}="${CSS.escape(key.value)}"]` : "", y0 = el?.getBoundingClientRect().top, navX = host.querySelector(".ds-nav")?.scrollLeft || 0;
     painted = get();
     host.innerHTML = designHTML(painted);
-    host.querySelectorAll(".ds-sec").forEach((x) => { const k = x.dataset.secName; if (OPEN[k] != null) x.open = OPEN[k]; x.ontoggle = () => { OPEN[k] = x.open; }; });
     const nav = host.querySelector(".ds-nav"); if (nav) nav.scrollLeft = navX;
     const again = sel && host.querySelector(sel);
-    if (again) { again.focus({ preventScroll: true }); const dy = again.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) scrollBy({ top: dy, behavior: "instant" }); }
+    if (again) { again.focus({ preventScroll: true }); const dy = again.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) host.closest(".cad-pane")?.scrollBy({ top: dy, behavior: "instant" }); }
   };
   const jump = (name) => {
-    const s = host.querySelector(`[data-sec-name="${CSS.escape(name)}"]`), side = host.querySelector(".ds-side"); if (!s) return;
-    s.open = true;
-    // I høj visning ligger huset fast over valgene – i bred visning ved siden af
-    const top = parseFloat(getComputedStyle(side).top) || 0, above = side.offsetWidth > host.offsetWidth * 0.8 ? side.offsetHeight : 0;
-    scrollTo({ top: scrollY + s.getBoundingClientRect().top - top - above - 10, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    SEC = name; host.parentElement?.classList.toggle("tek", name === "Teknik");
+    host.querySelectorAll(".ds-sec").forEach((x) => (x.hidden = x.dataset.secName !== name));
+    host.querySelectorAll("[data-jump]").forEach((x) => { const on = x.dataset.jump === name; x.setAttribute("aria-selected", String(on)); if (on) x.scrollIntoView({ inline: "center", block: "nearest" }); });
+    const sc = host.closest(".cad-pane"); if (sc) sc.scrollTop = 0;
   };
-  /** Huset følger skyderen, mens man trækker – uden at gemme før man slipper. */
-  const live = (r) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const p = host.querySelector(".ds-prev"); if (p) p.innerHTML = previewSVG(D.applyDesign(get(), { roof: r.dataset.pitch != null ? { pitch: +r.value } : { overhang: +r.value } }, { buildFn: applyBuild })); }); };
+  /** Huset i 3D følger skyderen, mens man trækker – der gemmes først, når man slipper. */
+  const live = (r) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => preview(D.applyDesign(get(), { roof: r.dataset.pitch != null ? { pitch: +r.value } : { overhang: +r.value } }, { buildFn: applyBuild }))); };
   let hit = null;
   const apply = (patch) => { cancelAnimationFrame(raf); set(D.applyDesign(get(), patch, { buildFn: applyBuild })); after(); paint(hit); };
   const build = (part, key) => { const m = get(), ins = { ...(m.build?.ins || {}) }; delete ins[part]; set(applyBuild(m, { [part]: key, ins })); after(); paint(hit); };
@@ -124,7 +117,7 @@ export function mountDesign(host, { get, set, after = () => {} }) {
     if (r.dataset.oh != null) return apply({ roof: { overhang: +r.value } });
     if (r.dataset.thick) { const m = get(); set(applyBuild(m, { ins: { ...(m.build?.ins || {}), [r.dataset.thick]: +r.value } })); after(); paint(r); }
   };
-  paint();
+  paint(); host.parentElement?.classList.toggle("tek", SEC === "Teknik");
   /** Kaldes, når tegningen er ændret et andet sted: tegner kun om, hvis noget faktisk er nyt. */
   return { host, sync: () => { if (get() !== painted) paint(); } };
 }
