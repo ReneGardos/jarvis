@@ -2,7 +2,11 @@
 // (time for time, valgbar periode, omregner …). Typer uden egen side viser kortets almindelige indhold i stort format.
 // load(cfg, ctx) → data · render(data, cfg) → html · wire(el, data, cfg, ctx) → knapper og grafer
 import { esc } from "./md.js";
-import { COIN_NAMES, danishHolidays, daysUntil, geocode, getJson, isoWeek, LIB, num, parseFx, pctText, price, TZ_NAME, weatherIcon, WMO } from "./widget-lib.js";
+import { snapshot, waitingItems, weekStats } from "./waiting.js";
+import { followUps, stats as leadStats } from "./leads.js";
+import { newPaper, paperValue } from "./trader.js";
+import { quoteStats } from "./firms.js";
+import { checkSites, COIN_NAMES, danishHolidays, daysUntil, geocode, getJson, goalItems, goalProgress, invoiceTotal, isoWeek, LIB, localDay, num, parseFx, pctText, price, revenueByMonth, siteUrls, TZ_NAME, uptimeLog, weatherIcon, WMO } from "./widget-lib.js";
 
 const tile = (label, value, sub = "") => `<div class="wd-tile"><span>${esc(label)}</span><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
 const tiles = (xs) => `<div class="wd-tiles">${xs.filter(Boolean).join("")}</div>`;
@@ -23,23 +27,23 @@ export function ticks(lo, hi, n = 3) {
 }
 
 /** Linjegraf med flade, akse, start/slut-etiketter og værdi under fingeren. pts: [{ x: tekst, y: tal }]. */
-export function drawLine(el, pts, { fmt = (v) => num(v), h = 200, up = null } = {}) {
+export function drawLine(el, pts, { fmt = (v) => num(v), h = 200, up = null, span = 0, pace = 0, labels = null } = {}) {
   const p = pts.filter((q) => Number.isFinite(q.y));
   if (p.length < 2) { el.innerHTML = `<p class="wd-empty">Ikke nok data til en graf endnu.</p>`; return; }
-  const W = Math.max(260, el.clientWidth || 320), lo0 = Math.min(...p.map((q) => q.y)), hi0 = Math.max(...p.map((q) => q.y)), pad = (hi0 - lo0) * 0.12 || Math.abs(hi0) * 0.02 || 1;
-  const lo = lo0 - pad, hi = hi0 + pad, tk = ticks(lo, hi, 3), R = 10 + Math.max(...tk.map((t) => fmt(t).length)) * 7, T = 10, B = 24;
-  const x = (i) => (i / (p.length - 1)) * (W - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
+  const W = Math.max(260, el.clientWidth || 320), N = Math.max(span, p.length), lo0 = Math.min(...p.map((q) => q.y), ...(pace ? [0] : [])), hi0 = Math.max(...p.map((q) => q.y), pace), pad = (hi0 - lo0) * 0.12 || Math.abs(hi0) * 0.02 || 1;
+  const lo = pace ? 0 : lo0 - pad, hi = hi0 + pad, tk = ticks(lo, hi, 3), R = 10 + Math.max(...tk.map((t) => fmt(t).length)) * 7, T = 10, B = 24;
+  const x = (i) => (i / (N - 1)) * (W - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
   const line = p.map((q, i) => `${x(i).toFixed(1)},${y(q.y).toFixed(1)}`).join(" ");
-  const n = Math.max(2, Math.min(p.length, Math.floor((W - R) / 78), 8)), at = [...new Set(Array.from({ length: n }, (_, k) => Math.round((k / (n - 1)) * (p.length - 1))))];
+  const n = Math.max(2, Math.min(N, Math.floor((W - R) / 78), 8)), at = [...new Set(Array.from({ length: n }, (_, k) => Math.round((k / (n - 1)) * (N - 1))))], end = x(p.length - 1).toFixed(1);
   el.className = `wd-chart ${up == null ? "" : up ? "is-up" : "is-down"}`;
   el.innerHTML = `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" aria-hidden="true">
     ${tk.map((t) => `<line class="g" x1="0" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text x="${W}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${esc(fmt(t))}</text>`).join("")}
-    <polygon class="a" points="0,${h - B} ${line} ${W - R},${h - B}"/><polyline class="l" points="${line}"/>
-    ${at.map((i, k) => `<text x="${x(i).toFixed(1)}" y="${h - 5}" text-anchor="${k === 0 ? "start" : k === at.length - 1 ? "end" : "middle"}">${esc(p[i].x)}</text>`).join("")}
+    <polygon class="a" points="0,${h - B} ${line} ${end},${h - B}"/>${pace ? `<line class="p" x1="0" x2="${W - R}" y1="${y(pace / N).toFixed(1)}" y2="${y(pace).toFixed(1)}"/>` : ""}<polyline class="l" points="${line}"/>
+    ${at.map((i, k) => `<text x="${x(i).toFixed(1)}" y="${h - 5}" text-anchor="${k === 0 ? "start" : k === at.length - 1 ? "end" : "middle"}">${esc(labels ? labels[i] : p[i].x)}</text>`).join("")}
     <g class="c" visibility="hidden"><line y1="${T}" y2="${h - B}"/><circle r="5"/></g></svg><output class="wd-tip" hidden></output>`;
   const g = el.querySelector(".c"), tip = el.querySelector(".wd-tip");
   const move = (e) => {
-    const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(p.length - 1, Math.round(((e.clientX - r.left) / (W - R)) * (p.length - 1))));
+    const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(p.length - 1, Math.round(((e.clientX - r.left) / (W - R)) * (N - 1))));
     g.setAttribute("visibility", "visible"); g.querySelector("line").setAttribute("x1", x(i)); g.querySelector("line").setAttribute("x2", x(i));
     g.querySelector("circle").setAttribute("cx", x(i)); g.querySelector("circle").setAttribute("cy", y(p[i].y));
     tip.hidden = false; tip.innerHTML = `<b>${esc(fmt(p[i].y))}</b> ${esc(p[i].full || p[i].x)}`;
@@ -54,7 +58,7 @@ export function drawBars(el, items, { fmt = (v) => num(v), h = 200 } = {}) {
   if (!items.length) { el.innerHTML = `<p class="wd-empty">Ingen data endnu.</p>`; return; }
   const W = Math.max(260, el.clientWidth || 320), lo = Math.min(0, ...items.map((q) => q.y)), hi = Math.max(...items.map((q) => q.y), lo + 0.01) * 1.05;
   const tk = ticks(lo, hi, 3), R = 10 + Math.max(...tk.map((t) => fmt(t).length)) * 7, T = 10, B = 24, bw = (W - R) / items.length;
-  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (h - T - B), every = Math.ceil(items.length / (W < 420 ? 6 : 12));
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (h - T - B), every = Math.ceil(items.length / Math.max(2, Math.min(W < 420 ? 6 : 12, Math.floor((W - R) / (Math.max(...items.map((q) => String(q.x).length)) * 7 + 22)))));
   el.innerHTML = `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" aria-hidden="true">
     ${tk.map((t) => `<line class="g" x1="0" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text x="${W}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${esc(fmt(t))}</text>`).join("")}
     ${items.map((q, i) => { const t = y(Math.max(0, q.y)), b = y(Math.min(0, q.y)), r = Math.min(4, bw / 3), w = Math.max(2, bw - 2), X = i * bw + 1, H = Math.max(2, b - t);
@@ -107,6 +111,28 @@ export function workdaysUntil(date, now = new Date()) {
 
 export const AQI = [[20, "God"], [40, "Rimelig"], [60, "Moderat"], [80, "Dårlig"], [100, "Meget dårlig"], [Infinity, "Ekstremt dårlig"]];
 export const aqiName = (v) => (Number.isFinite(+v) && v != null ? AQI.find(([m]) => v <= m)[1] : "Ukendt");
+
+// ---------------- små byggeklodser til arbejdskortene ----------------
+const dm = (d) => new Date(String(d).slice(0, 10) + "T12:00").toLocaleDateString("da-DK", { day: "numeric", month: "short" });
+const pæn = (t) => String(t || "").replace(/\b\d{4}-\d\d-\d\d\b/g, dm);
+const klok = (t) => new Date(t).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
+const tidspunkt = (t) => `${new Date(t).toLocaleDateString("da-DK", { day: "numeric", month: "short" })} kl. ${klok(t)}`;
+const empty = (t) => `<p class="wd-empty">${esc(t)}</p>`;
+const more = (n, max) => (n > max ? `<p class="wd-foot">+ ${num(n - max)} flere</p>` : "");
+const goBtn = (page, label) => `<button type="button" class="wd-link" data-go="${page}">${esc(label)}</button>`;
+const askB = (text, label) => `<button type="button" class="wd-link" data-wask="${esc(text)}">${esc(label)}</button>`;
+const CHEV = `<svg class="wd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>`;
+const hbars = (rows) => `<ul class="wd-hbars">${rows.map(([l, f, v]) => `<li><span>${esc(l)}</span><b>${esc(v)}</b><i><u style="width:${(Math.max(0, Math.min(1, f || 0)) * 100).toFixed(1)}%"></u></i></li>`).join("")}</ul>`;
+const pick = (el, b) => b.parentElement.querySelectorAll("[data-seg]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+const LEAD_TXT = { ny: "Ny", udkast: "Udkast klar", sendt: "Sendt", svar: "Har svaret", moede: "Møde aftalt", nej: "Ikke interesseret" };
+const GOAL_GO = { omsaetning: ["firma", "Åbn Firma", "Ingen fakturaer i denne måned endnu. Kladder tæller ikke med."], kunder: ["firma", "Åbn Firma", "Ingen nye kunder i denne måned endnu."],
+  vagter: ["firma", "Åbn Firma", "Ingen vagter i denne uge."], opgaver: ["tasks", "Åbn Opgaver", "Ingen løste opgaver i denne uge endnu."] };
+
+/** Målingerne samlet: typisk svartid (median), hvor ofte den svarede, og de seneste udfald. log: [[tid, ms|0]] */
+export function siteStats(log) {
+  const ok = log.filter(([, ms]) => ms > 0).map(([, ms]) => ms).sort((a, b) => a - b);
+  return { log, n: log.length, typ: ok.length ? ok[Math.floor((ok.length - 1) / 2)] : null, pct: log.length ? ok.length / log.length * 100 : 0, downs: log.filter(([, ms]) => !ms).slice(-3).map(([t]) => t) };
+}
 
 // ---------------- siderne ----------------
 const RANGES = [["1", "Døgn"], ["7", "Uge"], ["30", "Måned"], ["365", "År"]];
@@ -271,6 +297,145 @@ export const DETAIL = {
     },
   },
 
+  goal: {
+    local: true,
+    load(c, { state, now }) {
+      const g = goalProgress(state, c, now), { days, items } = goalItems(state, c, now), today = days.indexOf(localDay(now));
+      let sum = 0; const last = Math.max(today, ...items.map((x) => days.indexOf(x.day)));
+      const pts = days.slice(0, last + 1).map((d) => { sum += items.filter((x) => x.day === d).reduce((a, x) => a + x.n, 0); return { x: dm(d), full: dm(d), y: sum }; });
+      return { g, days, items, pts, left: days.length - today - 1 };
+    },
+    source: ({ days }) => `${dm(days[0])} – ${dm(days.at(-1))}`,
+    render({ g, items, left }, c) {
+      const f = (v) => (g.money ? `${num(v)} kr.` : num(v, v % 1 ? 1 : 0)), miss = Math.max(0, g.target - g.value), done = miss <= 0, per = left ? miss / left : miss, go = GOAL_GO[c.metric] || GOAL_GO.omsaetning;
+      const say = done ? "Målet er nået" : left ? `Du mangler ${f(miss)}` : `Sidste dag – du mangler ${f(miss)}`;
+      const small = done ? `${f(g.value - g.target)} over målet` : left ? `Det er ${g.money ? f(per) : num(per, 1)} om dagen de næste ${left} ${left === 1 ? "dag" : "dage"}` : "";
+      return `<section class="wd-hero"><div><b class="wd-huge ${g.money ? "is-money" : ""}">${f(g.value)}</b><p class="wd-lead">af ${f(g.target)}</p><p class="wd-sub">${esc(g.label)}${g.money ? " inkl. moms" : ""}</p></div>
+          <div class="wd-prog" role="img" aria-label="${num(g.value / g.target * 100)} % af målet"><i style="width:${Math.min(100, g.value / g.target * 100).toFixed(1)}%"></i></div>
+          <p class="wd-say ${done ? "good" : ""}">${esc(say)}${small ? `<small>${esc(small)}</small>` : ""}</p></section>
+        ${sec("Dag for dag", `${chartBox("wdChart", "Fremdrift dag for dag")}<p class="wd-key"><i class="line"></i>Dig<i class="dash"></i>Jævnt tempo mod målet</p>`)}
+        ${tiles([tile("Fremdrift", `${num(g.value / g.target * 100)} %`), tile("Prognose", f(Math.round(g.forecast)), c.metric === "vagter" ? "planlagt i alt" : "med samme tempo"), tile("Mangler", done ? "0" : f(miss)), tile("Dage tilbage", num(left))])}
+        ${sec("Det tæller med", items.length ? `<ul class="wd-list">${items.slice(0, 12).map((x) => `<li><span><b>${esc(x.title)}</b><small>${esc([dm(x.day), x.sub].filter(Boolean).join(" · "))}</small></span>${g.money ? `<span class="r"><b>${f(x.n)}</b></span>` : ""}</li>`).join("")}</ul>${more(items.length, 12)}` : empty(go[2]), goBtn(go[0], go[1]))}`;
+    },
+    wire(el, { g, days, pts }) {
+      const show = () => drawLine(el.querySelector("#wdChart"), pts, { span: days.length, pace: g.target, labels: days.map(dm), fmt: (v) => (g.money ? (v >= 1000 ? `${num(v / 1000, v % 1000 ? 1 : 0)} t.kr.` : `${num(v)} kr.`) : num(v, v % 1 ? 1 : 0)), h: 220 });
+      show(); return show;
+    },
+  },
+
+  revenue: {
+    local: true,
+    load(_c, { state, now }) {
+      const b = state.business || {}, ms = revenueByMonth(b, now, 12), from = ms[0].key, by = {};
+      for (const i of b.invoices || []) if (i.status !== "kladde" && String(i.dato || "") >= from) by[i.kunde] = (by[i.kunde] || 0) + invoiceTotal(i);
+      return { ms, top: Object.entries(by).map(([id, sum]) => ({ navn: (b.customers || []).find((x) => x.id === id)?.navn || "Kunde", sum })).sort((x, y) => y.sum - x.sum).slice(0, 6) };
+    },
+    source: () => "Dine fakturaer · inkl. moms",
+    render({ ms, top }) {
+      const cur = ms.at(-1), prev = ms.at(-2), sum = ms.reduce((a, m) => a + m.sum, 0), paid = ms.reduce((a, m) => a + m.paid, 0), max = top[0]?.sum || 1;
+      if (!sum) return `<section class="wd-sec">${empty("Der er ingen sendte fakturaer de sidste 12 måneder.")}${goBtn("firma", "Åbn Firma")}</section>`;
+      return `<section class="wd-hero"><div><b class="wd-huge is-money">${num(cur.sum)} kr.</b><p class="wd-lead">faktureret denne måned</p><p class="wd-sub">Sidste måned: ${num(prev.sum)} kr.</p></div></section>
+        ${sec("12 måneder", chartBox("wdChart", "Omsætning pr. måned"))}
+        ${tiles([tile("I alt", `${num(sum)} kr.`, "12 måneder"), tile("Betalt", `${num(paid)} kr.`), tile("Ikke betalt", `${num(sum - paid)} kr.`), tile("Snit pr. måned", `${num(sum / 12)} kr.`)])}
+        ${sec("Største kunder", hbars(top.map((t) => [t.navn, t.sum / max, `${num(t.sum)} kr.`])), goBtn("firma", "Åbn Firma"))}`;
+    },
+    wire(el, { ms }) {
+      const show = () => drawBars(el.querySelector("#wdChart"), ms.map((m, i) => ({ x: m.label, full: `${m.label} · ${num(m.paid)} kr. betalt`, y: m.sum, on: i === ms.length - 1 })), { fmt: (v) => (v >= 1000 ? `${num(v / 1000)} t.kr.` : `${num(v)} kr.`), h: 220 });
+      show(); return show;
+    },
+  },
+
+  venter: {
+    local: true,
+    load(_c, { state, now }) { const s = snapshot(state); return { items: waitingItems(s, now), w: weekStats(s, now) }; },
+    source: () => "Leads, tilbud, fakturaer og alarmer",
+    render({ items, w }) {
+      const li = (i) => { const l = i.type === "lead" && /^send mailen til /.test(i.sig || "") ? i.sig.replace(/^send mailen til /, "vis lead ") : i.sig;   // et tryk her må aldrig sende noget
+        return `<li><button type="button" ${l ? `data-wask="${esc(l)}"` : `data-go="firma"`}><span><b>${esc(pæn(i.titel))}</b><small>${esc(pæn(i.sub))}</small></span>${CHEV}</button></li>`; };
+      const grp = (t, v) => { const xs = items.filter((i) => i.vigtig === v); return xs.length ? sec(`${t} (${xs.length})`, `<ul class="wd-list is-tap">${xs.slice(0, 20).map(li).join("")}</ul>${more(xs.length, 20)}`) : ""; };
+      return `<section class="wd-hero"><div><b class="wd-huge">${items.length}</b><p class="wd-lead">${items.length ? "venter på dig" : "ting venter på dig"}</p></div></section>
+        ${grp("Haster", 3)}${grp("Tag dem, når du kan", 2)}${grp("Kladder", 1)}
+        ${sec("De seneste 7 dage", tiles([tile("Mails sendt", num(w.mails_sendt)), tile("Tilbud sendt", num(w.tilbud_sendt)), tile("Nye leads", num(w.leads_nye)), tile("Fakturaer sendt", num(w.fakturaer))]))}`;
+    },
+  },
+
+  leadpipe: {
+    local: true,
+    load(_c, { state, now }) { const l = state.settings?.leads?.list || [], fu = new Set(followUps(l, localDay(now)).map((x) => x.id)); return { l: [...l].sort((a, b) => (b.score || 0) - (a.score || 0)), st: leadStats(l), fu }; },
+    source: () => "Din kundejagt",
+    render({ l, st, fu }) {
+      if (!l.length) return `<section class="wd-sec">${empty("Du har ingen leads endnu. Fortæl Jarvis, hvem du vil sælge til, så finder han firmaerne og slår dem op i CVR.")}${askB("Find kunder til mit firma", "Find kunder")}</section>`;
+      const svar = st.svar + st.moede, m = l.length;
+      return `<section class="wd-hero"><div><b class="wd-huge">${m}</b><p class="wd-lead">${m === 1 ? "lead" : "leads"} i alt</p></div>
+          ${fu.size ? `<p class="wd-say">${fu.size === 1 ? "1 firma har" : `${fu.size} firmaer har`} ikke svaret i mindst 5 dage<small>Det er tid til en opfølgning</small></p>` : st.udkast ? `<p class="wd-say">${st.udkast === 1 ? "1 udkast er klar" : `${st.udkast} udkast er klar`}<small>Læs dem igennem, før de sendes</small></p>` : ""}</section>
+        ${sec("Fra fundet til møde", hbars([["Fundet", 1, num(m)], ["Skrevet til", st.sendt_i_alt / m, num(st.sendt_i_alt)], ["Har svaret", svar / m, num(svar)], ["Møde aftalt", st.moede / m, num(st.moede)]]) + (st.svar_pct == null ? "" : `<p class="wd-foot">${st.svar_pct} % af dem, du har skrevet til, har svaret.</p>`))}
+        <section class="wd-sec wd-focus"><header><h2>Firmaer</h2>${seg("Vis", [["alle", "Alle"], ["foelg", "Følg op"], ["udkast", "Udkast"], ["svar", "Svar"]], "alle")}</header><div data-f="list"></div></section>`;
+    },
+    wire(el, { l, fu }) {
+      const box = el.querySelector("[data-f=list]"); if (!box) return null;
+      const T = { alle: () => true, foelg: (x) => fu.has(x.id), udkast: (x) => x.status === "udkast", svar: (x) => x.status === "svar" || x.status === "moede" };
+      const show = (k) => { const xs = l.filter(T[k]); box.innerHTML = xs.length ? `<ul class="wd-list is-tap">${xs.slice(0, 40).map((x) => `<li><button type="button" data-wask="${esc(fu.has(x.id) ? `skriv opfølgning til ${x.navn}` : `vis lead ${x.navn}`)}"><span><b>${esc(x.navn)}</b><small>${esc([fu.has(x.id) ? "Følg op" : LEAD_TXT[x.status] || x.status, x.branche].filter(Boolean).join(" · "))}</small></span><span class="r"><b>${x.score ?? "–"}</b><small>af 10</small></span>${CHEV}</button></li>`).join("")}</ul>${more(xs.length, 40)}` : empty("Ingen lige nu."); };
+      el.querySelectorAll("[data-seg]").forEach((b) => (b.onclick = () => { pick(el, b); show(b.dataset.seg); })); show("alle"); return null;
+    },
+  },
+
+  tilbudkonv: {
+    local: true,
+    load(_c, { state, now }) { const s = snapshot(state); return { q: quoteStats({ quotes: s.quotes }, now), qs: [...s.quotes].sort((a, b) => String(b.dato || "").localeCompare(String(a.dato || ""))), navn: Object.fromEntries(s.customers.map((c) => [c.id, c.navn])), now }; },
+    source: () => "Dine tilbud · uden moms",
+    render({ q, qs, navn, now }) {
+      if (!q.i_alt) return `<section class="wd-sec">${empty("Du har ingen tilbud endnu.")}${goBtn("firma", "Lav et tilbud")}</section>`;
+      const sum = (x) => (x.linjer || []).reduce((a, l) => a + (+l.antal || 0) * (+l.pris || 0), 0), age = (x) => Math.max(0, -(daysUntil(x.dato, now) ?? 0));
+      const li = (x, sub) => `<li><button type="button" data-go="firma"><span><b>${esc(navn[x.kunde] || "Kunde")}</b><small>${esc(sub)}</small></span><span class="r"><b>${num(sum(x))} kr.</b></span>${CHEV}</button></li>`;
+      const ude = qs.filter((x) => x.status === "sendt").sort((a, b) => age(b) - age(a)), rest = qs.filter((x) => x.status !== "sendt"), max = Math.max(1, q.ude, q.accepteret, q.afvist, q.kladder);
+      return `<section class="wd-hero"><div><b class="wd-huge">${q.konvertering == null ? "–" : `${q.konvertering} %`}</b><p class="wd-lead">${q.konvertering == null ? "Ingen tilbud er afgjort endnu" : "af de afgjorte tilbud blev til ordrer"}</p></div>
+          ${q.foelg_op.length ? `<p class="wd-say">Følg op på ${q.foelg_op.length === 1 ? "1 tilbud" : `${q.foelg_op.length} tilbud`}<small>Sendt for mindst 7 dage siden uden svar</small></p>` : ""}</section>
+        ${sec("Status", hbars([["Venter på svar", q.ude / max, num(q.ude)], ["Vundet", q.accepteret / max, num(q.accepteret)], ["Afvist", q.afvist / max, num(q.afvist)], ["Kladder", q.kladder / max, num(q.kladder)]]))}
+        ${tiles([tile("Vundet", `${num(q.vundet_vaerdi)} kr.`), tile("Venter på svar", `${num(q.ude_vaerdi)} kr.`), tile("Snit pr. ordre", q.accepteret ? `${num(q.snit_vundet)} kr.` : "–")])}
+        ${ude.length ? sec("Venter på svar", `<ul class="wd-list is-tap">${ude.slice(0, 20).map((x) => li(x, `Tilbud ${x.nr} · sendt for ${age(x)} ${age(x) === 1 ? "dag" : "dage"} siden`)).join("")}</ul>`) : ""}
+        ${rest.length ? sec("Andre tilbud", `<ul class="wd-list is-tap">${rest.slice(0, 12).map((x) => li(x, `Tilbud ${x.nr} · ${{ accepteret: "vundet", afvist: "afvist", kladde: "kladde" }[x.status] || x.status}`)).join("")}</ul>${more(rest.length, 12)}`) : ""}`;
+    },
+  },
+
+  papirkonto: {
+    local: true,
+    load(_c, { state }) { const t = state.settings?.trader || {}, acc = t.paper || newPaper(); return { acc, v: paperValue(acc, t.last || {}), at: t.lastAt || "" }; },
+    source: ({ at }) => `Legepenge · ${at ? `kurser fra ${new Date(at).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "kurser er ikke hentet endnu"}`,
+    render({ acc, v }) {
+      const g = v.total - acc.start, cls = (n) => (n > 0 ? "is-up" : n < 0 ? "is-down" : ""), sg = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${num(Math.abs(n))}`, h = [...acc.handler].reverse();
+      return `<section class="wd-hero"><div><b class="wd-huge is-money">${num(v.total)}</b><p class="wd-lead ${cls(g)}">${sg(g)} (${pctText(v.afkast_pct) || "0,0 %"})</p><p class="wd-sub">Du startede med ${num(acc.start)}</p></div></section>
+        ${sec("Dine papirer", v.rows.length ? `<ul class="wd-list">${v.rows.map((r) => `<li><span><b>${esc(r.navn)}</b><small>${num(r.antal)} stk. · købt til ${num(r.snit, 2)}</small></span><span class="r"><b>${num(r.vaerdi)}</b><small class="${cls(r.gevinst)}">${sg(r.gevinst)} (${pctText(r.pct) || "0,0 %"})</small></span></li>`).join("")}</ul>` : empty("Du ejer ingen papirer. Skriv fx “køb 10 Novo på papir” i chatten."), askB("Vis min papirkonto", "Opdatér kurser"))}
+        ${v.lukkede > 1 ? sec("Samlet gevinst på solgte papirer", chartBox("wdChart", "Samlet realiseret gevinst")) : ""}
+        ${tiles([tile("Kontant", num(v.kontant)), tile("I papirer", num(v.total - v.kontant)), tile("Handler", num(v.handler)), tile("Solgt med gevinst", v.lukkede ? `${v.vundne} af ${v.lukkede}` : "–")])}
+        ${h.length ? sec("Seneste handler", `<ul class="wd-list">${h.slice(0, 10).map((x) => `<li><span><b>${x.side === "koeb" ? "Købt" : "Solgt"} ${esc(x.navn || x.key)}</b><small>${esc(dm(x.dato))} · ${num(x.antal)} stk. til ${num(x.kurs, 2)}</small></span>${x.gevinst == null ? "" : `<span class="r"><b class="${cls(x.gevinst)}">${sg(x.gevinst)}</b></span>`}</li>`).join("")}</ul>${more(h.length, 10)}`) : ""}
+        <p class="wd-foot">Ingen rigtige penge og ingen rigtige ordrer. Beløb regnes i hvert papirs egen valuta uden omregning. Ikke rådgivning.</p>`;
+    },
+    wire(el, { acc }) {
+      const box = el.querySelector("#wdChart"); if (!box) return null;
+      let s = 0; const pts = [{ x: "Start", y: 0 }, ...acc.handler.filter((x) => x.gevinst != null).map((x) => ({ x: dm(x.dato), full: `${dm(x.dato)} · ${x.navn || x.key}`, y: (s += x.gevinst) }))];
+      const show = () => drawLine(box, pts, { up: s >= 0, h: 200 }); show(); return show;
+    },
+  },
+
+  uptime: {
+    ttl: 60e3,
+    load: async (c, { fetch: f }) => (await checkSites(siteUrls(c), f)).map((r) => ({ ...r, ...siteStats(uptimeLog(r.url)) })),
+    source: () => "Målt fra denne enhed",
+    render(rs) {
+      const down = rs.filter((r) => !r.up), name = (r) => r.url.replace(/^https:\/\//, "").replace(/\/$/, "");
+      return `<section class="wd-hero"><div><b class="wd-big2 ${down.length ? "is-down" : "is-up"}">${down.length ? (down.length === 1 ? `${esc(name(down[0]))} svarer ikke` : `${down.length} af ${rs.length} svarer ikke`) : rs.length === 1 ? "Siden svarer" : "Alle sider svarer"}</b></div></section>
+        ${rs.map((r, i) => `<section class="wd-sec"><header><h2>${esc(name(r))}</h2><a class="wd-link" href="${esc(r.url)}" target="_blank" rel="noopener">Åbn siden</a></header>
+          ${tiles([tile("Svartid nu", r.up ? `${num(r.ms)} ms` : "Intet svar"), tile("Typisk", r.typ ? `${num(r.typ)} ms` : "–"), tile("Svarede", `${num(r.pct, r.pct % 1 ? 1 : 0)} %`, `af ${num(r.n)} ${r.n === 1 ? "måling" : "målinger"}`)])}
+          ${r.n > 1 ? `<div class="wd-gap"></div>${chartBox(`wdUp${i}`, `Svartid for ${name(r)}`)}` : ""}
+          ${r.downs.length ? `<p class="wd-foot">Svarede ikke: ${r.downs.map((t) => esc(tidspunkt(t))).join(", ")}</p>` : ""}</section>`).join("")}
+        <p class="wd-foot">Jarvis måler hvert 5. minut, mens forsiden er åben, så der er huller, når appen er lukket. Målingen viser, om serveren svarer – ikke om siden selv viser en fejl.</p>`;
+    },
+    wire(el, rs) {
+      const show = () => rs.forEach((r, i) => { const b = el.querySelector(`#wdUp${i}`); if (b) drawBars(b, r.log.slice(-40).map(([t, ms], k, a) => ({ x: klok(t), full: `${tidspunkt(t)}${ms ? "" : " · intet svar"}`, y: ms, on: k === a.length - 1 })), { fmt: (v) => `${num(v)} ms`, h: 170 }); });
+      show(); return show;
+    },
+  },
+
   clock: {
     local: true, live: true,
     load: (c, { now }) => ({ now, tz: c.tz }),
@@ -295,7 +460,7 @@ function pickers(el, onPick, onSeg) {
 
 const mem = new Map();
 /** Tegner kortets store side i el. Returnerer { refresh, stop }. onMeta(kilde, tidspunkt) opdaterer linjen under titlen. */
-export function mountDetail(el, w, ctx, { onMeta = () => {}, now = () => Date.now() } = {}) {
+export function mountDetail(el, w, ctx, { onMeta = () => {}, onGo = null, onAsk = null, now = () => Date.now() } = {}) {
   const D = DETAIL[w.type], key = w.type + JSON.stringify(w.cfg || {}); let redraw = null, tick = null, dead = false;
   const paint = (data, at) => { if (dead || !el.isConnected) return; el.innerHTML = D.render(data, w.cfg || {}); redraw = D.wire?.(el, data, w.cfg || {}, ctx()) || null; onMeta(D.source?.(data, w.cfg || {}) || "", at); };
   const run = async (force) => {
@@ -312,6 +477,8 @@ export function mountDetail(el, w, ctx, { onMeta = () => {}, now = () => Date.no
       else onMeta("Kunne ikke opdatere – viser de seneste tal", c.at);
     } finally { el.classList.remove("is-busy"); }
   };
+  // Knapper inde på siden (én lytter, så de også virker efter en opdatering)
+  el.addEventListener("click", (e) => { const b = e.target.closest("[data-go], [data-wask]"); if (b) (b.dataset.go ? onGo?.(b.dataset.go) : onAsk?.(b.dataset.wask)); });
   run(false);
   if (D.live) tick = setInterval(() => (el.isConnected ? run() : clearInterval(tick)), 1000);
   let W = innerWidth; const onSize = () => { if (innerWidth !== W) { W = innerWidth; redraw?.(); } };

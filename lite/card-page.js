@@ -6,7 +6,7 @@ import { CATS, LIB } from "./widget-lib.js";
 /** Faste kort og korttyper, der allerede har en rigtig side i appen. */
 const PAGE_OF = {
   kpis: "firma", today: "tasks", inbox: "mail", money: "firma", invoices: "firma", agents: "agents", runs: "agents", business: "firma", chats: "chat", server: "agents",
-  "lib:mail": "mail", "lib:revenue": "firma", "lib:topcustomers": "firma", "lib:week": "firma", "lib:taskstrend": "tasks", "lib:agentrate": "agents",
+  "lib:mail": "mail", "lib:topcustomers": "firma", "lib:week": "firma", "lib:taskstrend": "tasks", "lib:agentrate": "agents",
   "lib:pages": "pages", "lib:code": "code", "lib:devices": "computer", "kind:tasks": "tasks",
 };
 /** Hvor et tryk på kortet fører hen: navnet på en side, eller null = Jarvis laver en kortside. Ren funktion. */

@@ -30,9 +30,23 @@ jobs:
       - name: Lite (beregnere, CAD, manager, værktøjer)
         working-directory: lite
         run: node --test tests/*.test.js
+  # Eget spor: rigtig 3D tegnes i software og tager flere minutter på GitHub
+  tegning-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
+        run: python lite/tests/tegning_ui.py
   lite-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
