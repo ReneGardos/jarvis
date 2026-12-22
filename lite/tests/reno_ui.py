@@ -42,7 +42,7 @@ async def run(p, name, viewport):
     await ctx.add_init_script("addEventListener('jarvis:ask', (e) => (window.__asks ||= []).push(String(e.detail)));")
     page = await ctx.new_page()
     errors = []
-    page.on("pageerror", lambda e: None if "sandboxed" in str(e) else errors.append(str(e)))
+    page.on("pageerror", lambda e: None if "sandboxed" in str(e) else errors.append(str(e) + "\n" + (getattr(e, "stack", None) or "")))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback())
     await page.route(BASE + "**", serve)
 
