@@ -1001,6 +1001,7 @@ function renderChat() {
   };
   const updateSend = () => { Object.assign(draft, { img: pendingImg, files: pendingFiles, text: ($("#input") || input).value }); $("#sendBtn")?.classList.toggle("ready", !!(input.value.trim() || pendingImg || pendingFiles.length)); };
   const drawAttach = () => {
+    if (!$("#attach")) return; // siden er skiftet, mens filen eller svaret var på vej
     $("#attach").innerHTML = (pendingImg ? `<span class="att"><img src="${pendingImg}" alt="" /><button type="button" data-rm="img" aria-label="Fjern billede">✕</button></span>` : "")
       + pendingFiles.map((f, k) => `<span class="att file${f.loading ? " loading" : ""}">${ic("file", 15)}<span>${esc(f.name)}</span><small>${f.loading ? esc("læser… " + (f.progress || "")) : esc(fileSize(f))}</small><button type="button" data-rm="${k}" aria-label="Fjern fil">✕</button></span>`).join("");
     updateSend();
