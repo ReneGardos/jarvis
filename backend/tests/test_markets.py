@@ -91,3 +91,16 @@ def test_reserve_naar_yahoo_ikke_svarer_seneste_lukkekurs_fra_stooq():
     d = [f"2026-{m:02d}-15" for m in range(1, 13)]
     pts = M.points_from_closes(d, list(range(1, 13)), 31)
     assert [p[1] for p in pts] == [11, 12] and M.points_from_closes(["x"], [1], 31) == []
+
+
+def test_nyhedsfeed_laeses_og_danske_ord_giver_stemning():
+    xml = """<rss><channel><title>x</title>
+    <item><title>Novo stiger efter opjustering - Børsen</title><link>https://borsen.dk/nyheder/abc</link><pubDate>Tue, 22 Dec 2026 14:05:00 GMT</pubDate><source url="https://borsen.dk">Børsen</source></item>
+    <item><title><![CDATA[Vestas dykker &amp; advarer om underskud]]></title><link>https://example.dk/a</link><pubDate>ikke en dato</pubDate></item>
+    <item><title>Uden link</title></item><item><title>Farligt</title><link>javascript:alert(1)</link></item></channel></rss>"""
+    n = M.parse_rss(xml)
+    assert n == [{"titel": "Novo stiger efter opjustering", "url": "https://borsen.dk/nyheder/abc", "kilde": "Børsen", "tid": 1797948300},
+                 {"titel": "Vestas dykker & advarer om underskud", "url": "https://example.dk/a", "kilde": "", "tid": 0}]
+    assert M.lexical_sentiment(n[0]["titel"]) == 1.0 and M.lexical_sentiment(n[1]["titel"]) == -1.0
+    assert M.parse_rss("") == [] and len(M.parse_rss(xml, limit=1)) == 1
+    assert [x["titel"][:5] for x in M.about(n, "vestas")] == ["Vesta"] and M.about(n, "no") == [] and M.about(n, "Tas") == []
