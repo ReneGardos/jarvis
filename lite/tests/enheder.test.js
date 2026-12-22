@@ -115,7 +115,7 @@ test("device_do og devices_find går gennem hjemmebasen", async () => {
 test("siden er koblet på: menu, rute og service worker", () => {
   const read = (f) => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
   assert.match(read("index.html"), /data-tool="enheder"/);
-  assert.match(read("app.js"), /enheder: \(\) => import\("\.\/enheder-ui\.js"\)/);
+  assert.match(read("app.js"), /enheder: \(\) => onPage\(import\("\.\/enheder-ui\.js"\)/);
   assert.ok(read("sw.js").includes('"enheder.js", "enheder-ui.js"'));
 });
 
