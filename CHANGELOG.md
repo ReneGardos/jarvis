@@ -1,5 +1,10 @@
 # Changelog
 
+## v300 – Nøgletal i Snit og Facader, roligt 3D-kamera
+- **Snit:** væghøjde, kiphøjde, taghældning og husdybde står over tegningen.
+- **Facader:** antal vinduer, glasareal, glas i forhold til gulv (advarer under 10 %) og kiphøjde.
+- **Side om side:** 3D beholder synsvinklen, når du retter i planen.
+
 ## Gratis billeder i chatten og på Billeder (app v298) – 22. december 2026
 
 - **Chatten laver selv billeder**: "lav et billede af …" → nyt chatværktøj `image_make` kører med det samme (ingen Udfør)
