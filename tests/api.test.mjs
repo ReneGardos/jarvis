@@ -481,3 +481,40 @@ test("fælles grænse: ingen store → kun lokal; store tæller på tværs; nede
   assert.equal((await limit("lok", L1, { env, fetchFn: count, now: 2 })).ok, false);
   assert.equal(calls, 1);                                               // lokal grænse nået → storen spørges ikke
 });
+
+// ---------------- Minutloftet (8.000 tokens hos Groqs gratis niveau) ----------------
+import { fitPayload, trimMessages, estTokens, parseTooLarge } from "../api/chat.js";
+
+test("passer til minutloftet: max_tokens skæres ned, før der sendes", () => {
+  const messages = [{ role: "system", content: "x".repeat(16000) }, { role: "user", content: "hej" }];   // ≈5.000 tokens input
+  const p = fitPayload({ messages, max_tokens: 4096 }, 8000);
+  assert.ok(estTokens(p.messages) + p.max_tokens <= 8000, `${estTokens(p.messages)} + ${p.max_tokens}`);
+  assert.ok(p.max_tokens >= 900, "der skal stadig være plads til et ordentligt svar");
+  assert.equal(p.messages, messages, "beskederne røres ikke, når det er nok at skære i max_tokens");
+});
+
+test("passer til minutloftet: for lang samtale → de ældste beskeder droppes, systemprompt og nyeste besked bevares", () => {
+  const old = Array.from({ length: 10 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `gammel ${i} ` + "y".repeat(3000) }));
+  const messages = [{ role: "system", content: "SYSTEM " + "s".repeat(6000) }, ...old, { role: "user", content: "NYESTE spørgsmål" }];
+  const p = fitPayload({ messages, max_tokens: 2000 }, 8000);
+  assert.ok(estTokens(p.messages) + p.max_tokens <= 8000);
+  assert.match(p.messages[0].content, /^SYSTEM/);
+  assert.equal(p.messages.at(-1).content, "NYESTE spørgsmål");
+  assert.ok(p.messages.length < messages.length);
+  assert.equal(trimMessages([{ role: "user", content: "a" }], 100).messages.length, 1);
+});
+
+test("413 'Request too large' → samme model prøves igen med en mindre forespørgsel (ikke fejl i chatten)", async () => {
+  const sent = [];
+  fakeGroq((url, init) => {
+    const b = JSON.parse(init.body); sent.push(b);
+    if (sent.length === 1) return new Response(JSON.stringify({ error: { message: `Request too large for model \`${b.model}\` on tokens per minute (TPM): Limit 8000, Requested 9000, please reduce your message size` } }), { status: 413 });
+    return sse(["Svar"]);
+  });
+  const r = await chat(post({ messages: [{ role: "system", content: "z".repeat(9000) }, { role: "user", content: "hej" }], max_tokens: 4096 }));
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /"text":"Svar"/);
+  assert.equal(sent[1].model, sent[0].model, "samme model");
+  assert.ok(sent[1].max_tokens < sent[0].max_tokens, "mindre forespørgsel");
+  assert.deepEqual(parseTooLarge("on input tokens per minute (ITPM): Limit 7000, Requested 8635"), { limit: 7000, requested: 8635, inputOnly: true });
+});
