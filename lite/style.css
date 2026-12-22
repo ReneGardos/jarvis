@@ -6603,3 +6603,41 @@ main:has(.mx) { max-width: 1440px; padding: 0 0 calc(120px + var(--safe-b)); }
 
 /* Mail er lange sider med mange billeder: drop temaets bevægende scanlinje her, så siden ikke skal tegnes om hele tiden (hakkede). */
 body:has(.mx)::after { animation: none !important; display: none !important; }
+
+/* ── Sagskort for huset: nyt, roligt udseende (og fri af kontrolcentrets .cc-acts/.cc-kpis) ── */
+.cc.done { padding: 0; overflow: hidden; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(64,224,255,.07), rgba(64,224,255,0) 180px), var(--panel, rgba(8,20,30,.7)); }
+.cc.done > * { margin-left: 14px; margin-right: 14px; }
+.cc.done > .cc-head { margin: 0; padding: 16px 14px 12px; gap: 14px; border-bottom: 1px solid var(--line); }
+.cc.done .cc-head b { font-size: 17px; letter-spacing: -.01em; line-height: 1.25; }
+.cc.done .cc-head small { display: block; margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+.cc.done .cc-thumb { flex: 0 0 76px; height: 76px; border-radius: 14px; background: rgba(255,255,255,.04); display: grid; place-items: center; }
+.cc .cc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 0; margin-bottom: 0; margin-left: 0; margin-right: 0; border-bottom: 1px solid var(--line); }
+.cc .cc-kpis div { padding: 11px 6px 12px; border-radius: 0; background: none; border: 0; border-right: 1px solid var(--line); text-align: center; min-width: 0; }
+.cc .cc-kpis div:last-child { border-right: 0; }
+.cc .cc-kpis span { display: block; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc .cc-kpis b { display: block; margin-top: 3px; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc.done .cc-flags { margin-top: 12px; display: grid; gap: 6px; }
+.cc.done .cc-flags li { padding: 8px 11px; border-radius: 10px; font-size: 13px; }
+.cc-sec { margin-top: 14px; margin-bottom: 6px; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.cc.done .cc-src { display: grid; gap: 0; margin-top: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.cc.done .cc-src span { display: block; border: 0; border-radius: 0; padding: 9px 12px 9px 14px; font-size: 12.5px; line-height: 1.4; border-bottom: 1px solid var(--line); border-left: 3px solid rgba(63,185,80,.7); background: none; color: var(--text); }
+.cc.done .cc-src span:last-child { border-bottom: 0; }
+.cc.done .cc-src span.warn { border-left-color: #e3a13c; color: #f1cf95; }
+.cc.done .cc-src span.ai { border-left-color: var(--accent); }
+.cc.done .cc-rum, .cc.done .cc-plan { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0; background: none; }
+.cc.done .cc-rum > summary, .cc.done .cc-plan > summary { padding: 11px 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cc.done .cc-rum > summary small, .cc.done .cc-plan > summary small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.cc.done .cc-rum > :not(summary), .cc.done .cc-plan > :not(summary) { margin-left: 12px; margin-right: 12px; margin-bottom: 10px; }
+.cc .cc-acts { display: grid; grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.cc .cc-acts .btn { grid-column: span 2; min-width: 0; min-height: 46px; padding: 8px 6px; font-size: 12.5px; line-height: 1.25; white-space: normal; text-align: center; border-radius: 12px; justify-content: center; }
+.cc .cc-acts .btn:nth-child(1), .cc .cc-acts .btn:nth-child(2) { grid-column: span 3; min-height: 52px; font-size: 14.5px; font-weight: 650; }
+.cc.done .cc-folder { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cc.done .cc-hint { margin-bottom: 14px; }
+.cc-key { margin-top: 12px; padding: 12px 13px; border-radius: 12px; border: 1px solid rgba(227,161,60,.5); background: rgba(227,161,60,.09); font-size: 13px; line-height: 1.45; }
+.cc-key b { color: #f1cf95; } .cc-key p { margin: 5px 0 6px; color: var(--text); }
+.cc-key ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; } .cc-key a { color: var(--accent); }
+.cc.done .cc-proof { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.cc.done .cc-arkiv { margin-top: 8px; }
+@media (max-width: 380px) { .cc .cc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc .cc-kpis div:nth-child(2) { border-right: 0; } .cc .cc-kpis div:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
+.cc.done > .cc-hint, .cc.done > .cc-flags, .cc.done > .cc-folder { margin-left: 14px !important; margin-right: 14px !important; width: auto; box-sizing: border-box; }
+.cc.done > .cc-flags { padding: 0; }
