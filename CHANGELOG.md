@@ -1,5 +1,9 @@
 # Changelog
 
+## v301 – Rum og Design
+- **Rum:** nøgletal øverst (antal rum, nettoareal, opholdsrum, rum der mangler dagslys) og hvor meget glas der mangler i hvert rum.
+- **Design:** stilarterne står i to kolonner med farvebånd, så der skal rulles halvt så meget.
+
 ## v300 – Nøgletal i Snit og Facader, roligt 3D-kamera
 - **Snit:** væghøjde, kiphøjde, taghældning og husdybde står over tegningen.
 - **Facader:** antal vinduer, glasareal, glas i forhold til gulv (advarer under 10 %) og kiphøjde.
