@@ -37,52 +37,69 @@ export function cardFacts(cw, at, now = Date.now()) {
   return out;
 }
 
+/** "opdateret lige nu" / "opdateret for 5 min. siden". Ren funktion. */
+export function agoText(at, now = Date.now()) {
+  if (!at) return "";
+  const m = Math.round((now - at) / 60000);
+  return m < 1 ? "opdateret lige nu" : m < 60 ? `opdateret for ${m} min. siden` : m < 1440 ? `opdateret for ${Math.round(m / 60)} t. siden` : `opdateret for ${Math.round(m / 1440)} d. siden`;
+}
+
 /** Åbner kortsiden som en hel side ovenpå forsiden. Tilbage-knap og telefonens tilbage-greb lukker den.
- *  o: { key, title, cw, iconName, bodyHTML, related:[{type,title,desc}], onMount(el), onEdit, onRefresh, onRemove, onAsk, onAdd(type), onSize(size), size, sizes:[[v,label]], onClose } */
+ *  o: { key, title, cw, iconName, bodyHTML, at, detail(el, onMeta) → { refresh, stop }, related:[{type,title,desc}], onMount(el), onEdit, onRefresh, onRemove, onAsk, onAdd(type), onSize(size), size, sizes:[[v,label]], onClose } */
 export function openCardPage(o) {
   $("#cardPage")?.remove();
   const page = cardTarget(o.key, o.cw);
   const el = document.createElement("div");
-  el.id = "cardPage"; el.className = "card-page"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", o.title);
-  const facts = cardFacts(o.cw, o.at);
+  el.id = "cardPage"; el.className = `card-page${o.detail ? " has-detail" : ""}`; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.tabIndex = -1; el.setAttribute("aria-label", o.title);
+  const canRefresh = o.onRefresh || o.detail;
+  const back = `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`;
   el.innerHTML = `<header class="cp-top">
-      <button type="button" class="cp-back" data-cp="close" aria-label="Tilbage til forsiden"><span aria-hidden="true">←</span><span>Forsiden</span></button>
-      <span class="cp-title-sm">${esc(o.title)}</span>
-      ${o.onRefresh ? `<button type="button" class="x" data-cp="refresh" aria-label="Opdatér" title="Opdatér">↻</button>` : ""}</header>
+      <button type="button" class="cp-back" data-cp="close" aria-label="Tilbage til forsiden">${back}<span>Forsiden</span></button>
+      <span class="cp-title-sm" aria-hidden="true">${esc(o.title)}</span>
+      ${canRefresh ? `<button type="button" class="cp-round" data-cp="refresh" aria-label="Opdatér" title="Opdatér"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button>` : ""}
+      <button type="button" class="cp-round" data-cp="menu" aria-label="Flere muligheder" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button></header>
+    <div class="cp-menu" role="menu" hidden>
+      ${o.onEdit ? `<button type="button" role="menuitem" data-cp="edit">${o.cw?.kind === "lib" ? "Redigér kortet" : "Omdøb kortet"}</button>` : ""}
+      ${o.sizes?.length ? `<div class="cp-msize"><span>Bredde på forsiden</span><div class="segment">${o.sizes.map(([v, l]) => `<button type="button" data-size="${v}" class="${v === o.size ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>` : ""}
+      <button type="button" role="menuitem" class="danger" data-cp="remove">${o.cw ? "Slet kortet" : "Fjern fra forsiden"}</button></div>
     <div class="cp-scroll">
-      <section class="cp-hero"><span class="wl-ic cp-ic">${icon(o.iconName || o.key)}</span>
-        <div><h1>${esc(o.title)}</h1><p class="muted">${esc(facts[0][1])}${o.cw ? " · dit kort" : ""}</p></div></section>
-      <section class="cp-body card"><div class="dash-body" id="cpBody">${o.bodyHTML || ""}</div></section>
-      <section class="cp-actions">
-        ${page ? `<button type="button" class="btn" data-cp="page">Åbn ${esc(pageName(page))} →</button>` : ""}
-        ${o.onEdit ? `<button type="button" class="btn sub" data-cp="edit">${icon("edit")} Redigér</button>` : ""}
-        ${o.onAsk ? `<button type="button" class="btn sub" data-cp="ask">✨ Spørg Jarvis om det</button>` : ""}
-        <button type="button" class="btn ghost danger" data-cp="remove">${o.cw ? "Slet kortet" : "Fjern fra forsiden"}</button></section>
-      ${o.sizes?.length ? `<section class="cp-sec"><h3 class="wl-preview-label">Størrelse på forsiden</h3><div class="segment">${o.sizes.map(([v, l]) => `<button type="button" data-size="${v}" class="${v === o.size ? "on" : ""}">${esc(l)}</button>`).join("")}</div></section>` : ""}
-      <section class="cp-sec"><h3 class="wl-preview-label">Om kortet</h3><dl class="cp-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></section>
-      ${o.related?.length ? `<section class="cp-sec"><h3 class="wl-preview-label">Lignende kort · ét tryk lægger det på</h3><div class="cp-related">${o.related.map((r) => `<button type="button" class="wl-sugg-item" data-add="${esc(r.type)}"><span class="wl-ic">${icon(r.type)}</span><b>${esc(r.title)}</b><span>${esc(r.desc)}</span><i>+</i></button>`).join("")}</div></section>` : ""}
+      <div class="cp-hd"><h1>${esc(o.title)}</h1><p id="cpMeta">${esc(agoText(o.at).replace(/^./, (c) => c.toUpperCase()))}</p></div>
+      <div class="cp-main ${o.detail ? "wd" : "dash-body"}" id="cpBody">${o.detail ? "" : o.bodyHTML || ""}</div>
+      <div class="cp-actions">
+        ${page ? `<button type="button" class="btn" data-cp="page">Åbn ${esc(pageName(page))}</button>` : ""}
+        ${o.onAsk ? `<button type="button" class="btn sub" data-cp="ask">${icon("chat")} Spørg Jarvis om det</button>` : ""}
+        ${o.onEdit && o.cw?.kind === "lib" ? `<button type="button" class="btn sub" data-cp="edit">${icon("edit")} Redigér</button>` : ""}</div>
+      ${o.related?.length ? `<section class="cp-more-cards"><h2>Læg også på forsiden</h2><div>${o.related.map((r) => `<button type="button" data-add="${esc(r.type)}" title="${esc(r.desc)}"><span class="wl-ic">${icon(r.type)}</span><b>${esc(r.title)}</b><i aria-hidden="true">+</i></button>`).join("")}</div></section>` : ""}
     </div>`;
   document.body.appendChild(el);
-  document.body.classList.add("cp-open");
-  let closed = false;
+  document.body.classList.add("cardpage-open");
+  const main = el.querySelector("#cpBody"), meta = el.querySelector("#cpMeta"), menu = el.querySelector(".cp-menu"), mb = el.querySelector('[data-cp="menu"]');
+  let src = "", at = o.at || null, closed = false;
+  const showMeta = () => { const t = agoText(at); meta.textContent = [src, src ? t : t.replace(/^./, (c) => c.toUpperCase())].filter(Boolean).join(" · "); };
+  const metaTimer = setInterval(showMeta, 30000);
+  const ctl = o.detail ? o.detail(main, (s, t) => { src = s; at = t; showMeta(); }) : null;
+  const toggleMenu = (on) => { menu.hidden = !on; mb.setAttribute("aria-expanded", on); };
   const close = (fromPop) => {
     if (closed) return; closed = true;
+    clearInterval(metaTimer); ctl?.stop?.();
     removeEventListener("popstate", onPop); removeEventListener("keydown", onKey);
-    el.classList.add("cp-out"); document.body.classList.remove("cp-open");
+    el.classList.add("cp-out"); document.body.classList.remove("cardpage-open");
     setTimeout(() => el.remove(), 180);
     if (!fromPop && history.state?.cardPage) history.back();
     o.onClose?.();
   };
   const onPop = () => close(true);
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const onKey = (e) => { if (e.key === "Escape") (menu.hidden ? close() : toggleMenu(false)); };
   try { history.pushState({ ...(history.state || {}), cardPage: o.key }, ""); } catch {}
   addEventListener("popstate", onPop); addEventListener("keydown", onKey);
-  const act = { close: () => close(), refresh: () => o.onRefresh?.(el.querySelector("#cpBody")), edit: () => { close(); o.onEdit(); },
-    ask: () => { close(); o.onAsk(); }, remove: () => { close(); o.onRemove(); }, page: () => { close(); setTimeout(() => o.go(page), 30); } };
+  el.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".cp-menu, [data-cp='menu']")) toggleMenu(false); });
+  el.querySelector(".cp-scroll").addEventListener("scroll", (e) => el.classList.toggle("is-scrolled", e.target.scrollTop > 44), { passive: true });
+  const act = { close: () => close(), menu: () => toggleMenu(menu.hidden), refresh: () => (ctl ? ctl.refresh() : o.onRefresh?.(main)), edit: () => { close(); o.onEdit(); },
+    ask: () => { const t = main.innerText; close(); o.onAsk(t); }, remove: () => { close(); o.onRemove(); }, page: () => { close(); setTimeout(() => o.go(page), 30); } };
   el.querySelectorAll("[data-cp]").forEach((b) => (b.onclick = () => act[b.dataset.cp]?.()));
   el.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => { o.onSize?.(+b.dataset.size); el.querySelectorAll("[data-size]").forEach((x) => x.classList.toggle("on", x === b)); }));
   el.querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => { close(); o.onAdd?.(b.dataset.add); }));
-  o.onMount?.(el.querySelector("#cpBody"), el);
-  if (matchMedia("(hover: hover) and (pointer: fine)").matches) requestAnimationFrame(() => el.querySelector(".cp-back")?.focus({ preventScroll: true }));
+  if (!ctl) o.onMount?.(main, el);
+  if (matchMedia("(hover: hover) and (pointer: fine)").matches) requestAnimationFrame(() => el.focus({ preventScroll: true }));
   return { el, close };
 }

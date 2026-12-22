@@ -1,5 +1,16 @@
 # Changelog
 
+## v296 – Kortene på forsiden og siderne bag dem er lavet om
+
+- **Når du trykker på et kort**, får du nu en rigtig side i stedet for det samme lille kort på en tom flade:
+  - **Vejr:** time for time i et døgn, 7 dage, vind, nedbør, UV og solopgang – og én sætning om, hvornår det regner.
+  - **Krypto:** graf for døgn, uge, måned og år, højeste og laveste pris, markedsværdi og rekord. Tryk på en mønt for at skifte.
+  - **Elpris:** hele døgnet i søjler, i dag og i morgen, og hvornår de tre billigste timer i træk er.
+  - **Valuta, luftkvalitet, nedtælling, helligdage og ur** har også fået deres egne sider.
+- **Kortene på forsiden:** ens, afrundede kort med almindelig skrift. Væk er "01 //"-numrene, skrivemaskineskriften, de stiplede linjer og de sekskantede ikoner. Hver korttype har sit eget ikon, krypto har små grafer, og elpris viser timen nu og den billigste.
+- **Rettet:** elpris-kortet kunne pege på en billig time, der ikke var med i grafen. "−0,0 %" vises ikke mere.
+- Alle tal kommer fra de samme gratis kilder som før. Ingen nye nøgler og ingen udgifter.
+
 ## Intelligence Engine 1.1 – prøvet mod de rigtige kilder (app v295)
 
 - **Søgeplan:** spørgsmålet laves om til søgeord på dansk og engelsk, og hver kilde får dem, den forstår. Før fik engelske databaser den danske sætning og svarede ofte intet.
