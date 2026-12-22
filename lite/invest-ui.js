@@ -234,12 +234,17 @@ function onSubmit(e) {
   }
 }
 
+let wanted = null;
+/** Fra chatten: åbn Investering direkte på et bestemt papir. */
+export function requestOpen(sym) { wanted = String(sym || "").trim() || null; }
+
 export function renderInvest(el) {
   el.innerHTML = `<div id="ivRoot"></div>`;
   root = el.firstElementChild; detail = null; adding = false; pending = false;
   root.addEventListener("click", onClick); root.addEventListener("submit", onSubmit);
   root.addEventListener("focusout", () => setTimeout(() => { if (pending) paint(); }, 50));
   paint(); load();
+  if (wanted) { const s = wanted; wanted = null; openDetail(s); }
   clearInterval(timer);
   timer = setInterval(() => {
     if (!root?.isConnected || document.body.dataset.tab !== "invest") return void clearInterval(timer);
