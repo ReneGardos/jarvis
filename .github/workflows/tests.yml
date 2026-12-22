@@ -34,7 +34,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: Playwright + Chromium
         run: |
-          pip install playwright==1.49.1
+          pip install playwright==1.49.1 pillow
           python -m playwright install --with-deps chromium
       - name: Chat i browseren (svar, fejl → Prøv igen, afkortet → Fortsæt)
         run: python lite/tests/chat_ui.py

@@ -20,8 +20,8 @@ def jpeg():
         im = Image.new("RGB", (1024, 576), (96, 120, 150)); d = ImageDraw.Draw(im)
         d.rectangle([0, 380, 1024, 576], fill=(70, 90, 60)); d.ellipse([420, 120, 600, 300], fill=(240, 200, 90))
         b = io.BytesIO(); im.save(b, "JPEG", quality=90); return b.getvalue()
-    except ImportError:   # lille gyldig JPEG
-        return base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==") * 1
+    except ImportError:   # lille gyldig JPEG (CI har ikke Pillow)
+        return base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==") + b"\0" * 4000   # fyld, så den ikke ligner et tomt svar
 
 
 IMG = jpeg()
