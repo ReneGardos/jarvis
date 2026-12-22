@@ -3,8 +3,8 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 12, v: "v301", title: "Nyt udseende: Studio", text: "Hele appen er blevet roligere og tydeligere. Vil du have det gamle udseende, så vælg Holo under Indstillinger → Udseende.", go: "more" },
-  { id: 11, v: "v300", title: "Ny Tegning", text: "Tegningen fylder hele skærmen, værktøjerne er samlet i seks grupper, og Design foregår direkte på huset i 3D.", go: "tegning" },
+  { id: 12, v: "v311", title: "Nyt udseende: Studio", text: "Hele appen er blevet roligere og tydeligere. Vil du have det gamle udseende, så vælg Holo under Indstillinger → Udseende.", go: "more" },
+  { id: 11, v: "v310", title: "Ny Tegning", text: "Tegningen fylder hele skærmen, værktøjerne er samlet i seks grupper, og Design foregår direkte på huset i 3D.", go: "tegning" },
   { id: 10, v: "v298", title: "Jarvis laver billeder – gratis", text: "Skriv \"lav et billede af …\" i chatten, så laver Jarvis det selv (FLUX og fotorealistiske SDXL-modeller). Gem, del eller redigér det i Billeder.", go: "images" },
   { id: 9, v: "v275", title: "Roligere forside", text: "Forsiden viser det vigtigste først, og en fejl står kun ét sted. Agenternes arbejde ses på Live, systemets tal på System – eller hent dem ind på forsiden med ✎.", go: "live" },
   { id: 8, v: "v246", title: "Bots: dine agenter som medarbejdere", text: "Én liste med alle bots, en samtale pr. bot, grupper, rutiner og \"lær den noget\". Lav en ny bot ved bare at give den et navn.", go: "agents" },

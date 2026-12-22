@@ -110,3 +110,4 @@
 @media (max-width: 560px) { [data-theme="studio"] .dash-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); } [data-theme="studio"] .dash-quick button { font-size: 13.5px; } }
 [data-theme="studio"] #dashHome .dash-date { font-size: 0 !important; width: 100%; } [data-theme="studio"] #dashHome .dash-date::before { white-space: nowrap; } [data-theme="studio"] #dashHome .dash-tilpas { white-space: nowrap; flex: none; margin-left: auto; } [data-theme="studio"] #dashHome .dash-date::after { content: none; display: none; }
 [data-theme="studio"] #dashHome :is(.dash-head, .dash-text) { width: 100%; max-width: none; }
+[data-theme="studio"] body #kcHome + #dashHome .dash-head > .dash-text > .dash-date { grid-column: 1 / -1; }
