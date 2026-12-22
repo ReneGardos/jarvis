@@ -11,6 +11,7 @@ import { moveItem, paletteDrag, sortable } from "./dnd.js";
 import { firmPageBlocks, liveBlock } from "./live-blocks.js";
 import * as Pulse from "./pulse.js";
 import { widgetFrom } from "./chat-actions.js";
+import { queue as voiceQueue, register as registerVoice } from "./live-voice.js";
 
 setLiveResolver((b) => liveBlock(b, state));
 
@@ -20,6 +21,14 @@ const undo = new Map();   // side-id → tidligere blokke (kun i hukommelsen)
 
 export function initStudio(deps) { go = deps.go || go; }
 export const studioOpenId = () => openId;
+
+// Stemmen: når Studio er åben, går hver sætning direkte til Studios chat, og siden bygger sig op, mens du taler videre.
+const voiceQ = voiceQueue();
+registerVoice({
+  name: "studio",
+  live: () => !!(openId && root?.classList.contains("in") && document.body.classList.contains("studio-open")),
+  hear: (text) => { const id = openId; voiceQ(async () => { while (busy) await new Promise((r) => setTimeout(r, 150)); if (id && find(id)) await sendChat(text, id); }); },
+});
 
 const pages = () => state.settings.customPages || (state.settings.customPages = []);
 const find = (id) => pages().find((p) => p.id === id);
