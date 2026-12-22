@@ -96,12 +96,18 @@ async def run(browser, name, w, h, touch):
     await press("[data-jump^=Facade]"); await page.wait_for_timeout(500)
     cv = await page.locator("#view3d").bounding_box(); assert cv["height"] > h * 0.28 and cv["width"] > w * 0.5, (name, "huset er for lille", cv)
     btn = page.locator("[data-facade]:visible:not(.on)").nth(3); await btn.evaluate("e => e.scrollIntoView({ block: 'center' })"); await page.wait_for_timeout(300); key = await btn.get_attribute("data-facade")
-    y0, before = (await btn.bounding_box())["y"], await page.evaluate(look)
+    RECTS = "k => { const o = []; for (let e = document.querySelector(`[data-facade='${k}']`); e; e = e.parentElement) { const r = e.getBoundingClientRect(); o.push([e.className || e.tagName, r.top, r.height, e.scrollTop]); } return o; }"
+    y0 = -1
+    for _ in range(40):  # vent, til siden står stille (3D bliver tegnet i software på GitHub)
+        y = (await btn.bounding_box())["y"]
+        if y == y0: break
+        y0 = y; await page.wait_for_timeout(300)
+    before, r0 = await page.evaluate(look), await page.evaluate(RECTS, key)
     await (btn.tap() if touch else btn.click())
     # GitHubs maskiner tegner 3D i software – vent på resultatet i stedet for en fast tid
     await page.wait_for_function("k => document.querySelector(`[data-facade='${k}']`)?.getAttribute('aria-pressed') === 'true'", arg=key, timeout=20000)
     on = page.locator(f"[data-facade='{key}']")
-    y1 = (await on.bounding_box())["y"]; assert abs(y1 - y0) < 3, (name, "valget flyttede sig", y0, y1)
+    y1 = (await on.bounding_box())["y"]; assert abs(y1 - y0) < 3, (name, "valget flyttede sig", y0, y1, r0, await page.evaluate(RECTS, key))
     for _ in range(40):
         if await page.evaluate(look) != before: break
         await page.wait_for_timeout(500)

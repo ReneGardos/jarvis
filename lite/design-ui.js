@@ -70,12 +70,12 @@ export function designHTML(m) {
 
 /** Tegn Design-fanen i host og håndtér klik. get/set = model; after() kaldes efter hver ændring (opdater tegning/3D). */
 export function mountDesign(host, { get, set, after = () => {}, preview = () => {} }) {
-  let painted = null, raf = 0;
+  let painted = null, raf = 0, hit = null, hitY = null; // hitY: hvor det trykkede stod, FØR tegning og 3D blev opdateret
   /** Tegner om på stedet. Det, man lige har trykket på, bliver stående præcis under fingeren. */
   const paint = (el = null) => {
     if (!host.isConnected) return;
-    const key = el && [...el.attributes].find((a) => a.name.startsWith("data-")), sel = key ? `[${key.name}="${CSS.escape(key.value)}"]` : "", y0 = el?.getBoundingClientRect().top, navX = host.querySelector(".ds-nav")?.scrollLeft || 0;
-    painted = get();
+    const key = el && [...el.attributes].find((a) => a.name.startsWith("data-")), sel = key ? `[${key.name}="${CSS.escape(key.value)}"]` : "", y0 = el === hit && hitY != null ? hitY : el?.getBoundingClientRect().top, navX = host.querySelector(".ds-nav")?.scrollLeft || 0;
+    hitY = null; painted = get();
     host.innerHTML = designHTML(painted);
     const nav = host.querySelector(".ds-nav"); if (nav) nav.scrollLeft = navX;
     const again = sel && host.querySelector(sel);
@@ -89,12 +89,11 @@ export function mountDesign(host, { get, set, after = () => {}, preview = () => 
   };
   /** Huset i 3D følger skyderen, mens man trækker – der gemmes først, når man slipper. */
   const live = (r) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => preview(D.applyDesign(get(), { roof: r.dataset.pitch != null ? { pitch: +r.value } : { overhang: +r.value } }, { buildFn: applyBuild }))); };
-  let hit = null;
   const apply = (patch) => { cancelAnimationFrame(raf); set(D.applyDesign(get(), patch, { buildFn: applyBuild })); after(); paint(hit); };
   const build = (part, key) => { const m = get(), ins = { ...(m.build?.ins || {}) }; delete ins[part]; set(applyBuild(m, { [part]: key, ins })); after(); paint(hit); };
   host.onclick = (e) => {
     const t = e.target.closest("button"); if (!t || !host.contains(t)) return;
-    const ds = t.dataset; hit = t;
+    const ds = t.dataset; hit = t; hitY = t.getBoundingClientRect().top;
     if (ds.jump) return jump(ds.jump);
     if (ds.style) return apply({ style: ds.style });
     if (ds.roof) return apply({ roof: { type: ds.roof } });
@@ -111,7 +110,7 @@ export function mountDesign(host, { get, set, after = () => {}, preview = () => 
   };
   host.oninput = (e) => { const r = e.target; if (r.type === "range") { const b = r.closest("label")?.querySelector("b"); if (b) b.textContent = r.value + (r.dataset.pitch != null ? "°" : " mm"); if (r.dataset.addn) r.parentElement.firstChild.textContent = r.value + " " + D.ADDONS[r.dataset.addn].unit; if (r.dataset.pitch != null || r.dataset.oh != null) live(r); } };
   host.onchange = (e) => {
-    const r = e.target; if (r.type !== "range") return; hit = r;
+    const r = e.target; if (r.type !== "range") return; hit = r; hitY = r.getBoundingClientRect().top;
     if (r.dataset.addn) { set(D.setAddon(get(), r.dataset.addn, +r.value)); after(); paint(r); return; }
     if (r.dataset.pitch != null) return apply({ roof: { pitch: +r.value } });
     if (r.dataset.oh != null) return apply({ roof: { overhang: +r.value } });
