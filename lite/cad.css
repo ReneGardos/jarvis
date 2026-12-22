@@ -303,3 +303,4 @@ body .cad-app.ws :is(.btn, .card, .cad-kpi > div, .cad-mode, .cad-send, .seg, .s
   .ws[data-split] .ws-split { color: var(--accent-ink) !important; border-color: var(--accent-line) !important; }
 }
 .ws .cad-kpi + .card { margin-top: 10px; }
+@media (max-width: 1099px) { .ws[data-split][data-mode="plan"] .cad-pane[data-p="3d"] { display: none; } } /* iPad drejet: planen alene, også før cad-ui.js når at reagere */
