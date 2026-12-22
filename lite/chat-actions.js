@@ -709,7 +709,7 @@ export function resultHtml(r) {
   // Dokumenter vises som kort (appen sætter selve kortet ind, så det følger med, hvis dokumentet rettes)
   const docIds = [r.doc, ...(r.docs || [])].filter(Boolean);
   const docsHtml = docIds.map((id) => `<div data-doc-slot="${esc(id)}"></div>`).join("");
-  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${docsHtml}${esc((r.html && typeof r.lead === "string" ? r.lead : r.text) || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${docsHtml}${esc((r.html && typeof r.lead === "string" ? r.lead : r.text) || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.gal ? `<div class="gen-slot" data-gal="${esc(r.gal)}"></div>` : ""}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
 }
 
 /** Resultat af app_create/app_change som tekst. Ren funktion. */

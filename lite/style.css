@@ -6603,3 +6603,10 @@ main:has(.mx) { max-width: 1440px; padding: 0 0 calc(120px + var(--safe-b)); }
 
 /* Mail er lange sider med mange billeder: drop temaets bevægende scanlinje her, så siden ikke skal tegnes om hele tiden (hakkede). */
 body:has(.mx)::after { animation: none !important; display: none !important; }
+
+/* ---------------- Billeder lavet af Jarvis (gallery.js) ---------------- */
+.gen-slot { margin-top: 8px; }
+.gen-img { display: block; width: 100%; max-width: 520px; border-radius: 12px; background: var(--panel2); }
+.gen-acts { gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+.gen-src { font-size: 12px; }
+.ctl-prog { font-size: 12.5px; margin-top: 6px; }
