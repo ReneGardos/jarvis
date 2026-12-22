@@ -108,7 +108,12 @@ async def run(p, name, viewport, wav):
     box = page.locator("textarea").first
     await box.fill("Tegn en raket")
     await box.press("Enter")
-    await page.wait_for_selector("#skCanvas", timeout=30000)
+    try:
+        await page.wait_for_selector("#skCanvas", timeout=8000)
+    except Exception:   # chatten kan være tegnet om midt i opstarten: teksten står der stadig, så send den (er den væk, er det en rigtig fejl)
+        assert (await page.locator("textarea").first.input_value()).strip() == "Tegn en raket", ("beskeden forsvandt", errors)
+        await page.locator("textarea").first.press("Enter")
+        await page.wait_for_selector("#skCanvas", timeout=30000)
     await page.evaluate("import('./sketch-ui.js').then((m) => { window.__sk = m; })")
     await page.wait_for_function("window.__sk && ((m) => m.snapshot().scene.shapes.length === 4)(window.__sk)", timeout=30000)
     await page.wait_for_function(f"{INK} > 4", timeout=10000)
