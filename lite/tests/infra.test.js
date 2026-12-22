@@ -46,11 +46,18 @@ test("siden er koblet på: visning, menu (+), kommandopalet og service worker", 
   const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const fns = readFileSync(new URL("../functions.js", import.meta.url), "utf8");
   const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(app, /infrastruktur: \(\) => import\("\.\/infra-ui\.js"\)/);
+  assert.match(app, /infrastruktur: \(\) => onPage\(import\("\.\/infra-ui\.js"\)/);
   assert.match(app, /const VIEW_TOOLS = \[[^\]]*"infrastruktur"/);
   assert.match(fns, /id: "infrastruktur", kind: "view"/);
   assert.ok(sw.includes('"infra-ui.js"') && sw.includes('"infra.js"'));
   const ui = readFileSync(new URL("../infra-ui.js", import.meta.url), "utf8");
   for (const ep of ["/api/infra/status", "/api/infra/phones/ios", "/api/infra/google/properties", "/api/infra/social/posts", "/api/infra/media/projects", "/api/infra/zero-cost"])
     assert.ok(ui.includes(ep), ep);
+});
+
+test("ingen side kan tegne sig oven på den næste: #view udskiftes, og sene sider startes ikke", () => {
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const i = app.indexOf("const RENDER = {"), blk = app.slice(i, app.indexOf("\nfunction ", i));
+  assert.doesNotMatch(blk, /(?<!onPage\()import\("[^"]+"\)\.then\(\((\w)\) => \1\.render/);
+  assert.match(app, /old\.replaceWith\(fresh\)/);
 });
