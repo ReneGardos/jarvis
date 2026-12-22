@@ -116,8 +116,29 @@ async def run(p, name, viewport):
     print(f"OK {name}")
 
 
+async def skift_side(p):
+    """Man må skifte side, lige efter man har spurgt: spørgsmålet må ikke gå tabt."""
+    browser = await p.chromium.launch(); ctx = await browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")
+    page = await ctx.new_page(); errors = []
+    page.on("pageerror", lambda e: None if "sandboxed" in str(e) else errors.append(str(e)))
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await page.route(BASE + "**", serve)
+    await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000); await page.wait_for_timeout(1500)
+    moved = await page.evaluate("""async () => { const A = await import('./app.js');
+      return Promise.race([new Promise((r) => setTimeout(() => r(false), 15000)), new Promise((done) => {
+        const mo = new MutationObserver(() => { if ([...document.querySelectorAll('.msg.user')].some((m) => m.textContent.includes('tagrende'))) { mo.disconnect(); A.go('bolig'); done(true); } });
+        mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+        dispatchEvent(new CustomEvent('jarvis:ask', { detail: 'Hvad koster en tagrende i zink pr. meter?' }));
+      })]); }""")
+    await page.wait_for_timeout(2500)
+    gemt = await page.evaluate("import('./core.js').then((m) => m.state.conversations.some((c) => c.messages.some((x) => x.role === 'user' && x.content.includes('tagrende'))))")
+    assert moved and gemt and not errors, ("spørgsmålet gik tabt", moved, gemt, errors)
+    await browser.close(); print("OK skift side")
+
+
 async def main():
     async with async_playwright() as p:
+        await skift_side(p)
         await run(p, "telefon", {"width": 390, "height": 844})
         await run(p, "computer", {"width": 1280, "height": 800})
 
