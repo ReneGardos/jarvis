@@ -11,6 +11,10 @@
 - **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
 - **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
 - Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
 
 ## v287 – Husanalysen rettet ud fra de rigtige serverlogs
 - **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
