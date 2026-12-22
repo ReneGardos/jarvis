@@ -1,5 +1,9 @@
 # Changelog
 
+## v292 – Tag med struktur og plan + 3D side om side
+- **3D:** tagsten i rækker (skygge under hver række, små farveforskelle) og stående false på metaltag.
+- **Brede skærme:** plan og 3D står side om side på iPad på langs og computer; 3D følger med, når du retter i planen.
+
 ## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
 
 - **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.

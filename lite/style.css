@@ -6692,3 +6692,14 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .cad-pane .cad-kpi b { font-size: 15.5px; white-space: nowrap; }
 .cad-pane .kl-sheet { border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .08); margin: 8px 0; }
 @media (max-width: 460px) { .cad-pane .cad-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cad-pane .cad-kpi > div { padding: 8px 10px 9px; } }
+
+/* Plan og 3D side om side på brede skærme */
+@media (min-width: 1100px) {
+  .cad-app[data-split] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; column-gap: 14px; }
+  .cad-app[data-split] > * { grid-column: 1 / -1; }
+  .cad-app[data-split] > .cad-pane[data-p="plan"] { grid-column: 1; }
+  .cad-app[data-split] > .cad-pane[data-p="3d"] { grid-column: 2; position: sticky; top: 130px; }
+  .cad-app[data-split] .v3d-swap { display: none; }
+  .cad-app[data-split] .v3d-canvas { height: min(62vh, 640px); }
+}
+@media (min-width: 1100px) { .cad-app[data-split] .cad-navwrap .cad-tabs { display: none; } }
