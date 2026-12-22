@@ -1,5 +1,12 @@
 # Changelog
 
+## v287 – Husanalysen rettet ud fra de rigtige serverlogs
+- **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
+- **Bygningsomrids:** hentes nu fra OpenStreetMaps eget API først; Overpass-spejlene svarede "200 OK" med en fejlside og gav intet hus.
+- **Luftfoto:** Esri hentes i Web Mercator først (UTM-kaldet gav fejl 500 hver gang).
+- **Adresse:** "Danmarksgade 31, 7430 Ikast" i stedet for "31, Danmarksgade, Marienlund …" – salgsopslag søgte før kun på "31".
+- **Sagskortet:** nyt udseende (nøgletal i én linje, tjekliste, store knapper) og tydelig besked når Datafordeler-nøglen mangler.
+
 ## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
 
 - **Mail følger nu Jarvis' tema** (mørk, dine farver og skrift) i stedet for Gmails hvide flade. Opbygningen er stadig som Gmail: søgefelt, chips, rækker med bogstav-avatarer, "til mig ▾", Svar-knapper og Skriv-knap.
