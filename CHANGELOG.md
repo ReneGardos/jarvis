@@ -109,6 +109,12 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
 
 
+## Trader i chatten: tidsmaskine, signaler og papirkonto som kort
+
+- **Tidsmaskinen** viser nu, hvor ofte handlen rammer målet, som ét stort tal med en bjælke over udfaldene (mål, ingen af delene, stop), en tydelig vurdering og indgang, stop og mål samlet. Knapperne "Hvor mange må jeg købe?" og "Prøv på papir" fører videre.
+- **Signaler på din liste** står som ét felt pr. papir med mærke (Udbrud, Oversolgt, Tæt på) og knappen "Test i tidsmaskinen".
+- **Positionsstørrelse, papirkonto, nyheder og kursalarmer** har fået samme kort i stedet for tabeller og lange tekster.
+
 ## Aktier i chatten: analysen som ét kort
 
 - **Kort i stedet for tekstvæg:** Spørger du Jarvis om en aktie eller kryptovaluta, får du ét kort med kurs, afkast (1 uge til 1 år), graf, det målte signal, nøgletal og de vigtigste nyheder – ikke en lang tekst efterfulgt af de samme tal.
