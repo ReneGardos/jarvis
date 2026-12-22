@@ -1,6 +1,11 @@
 # Changelog
 
-## v303 – Huse i to og tre etager
+## v303 – Hurtigere test, sikrere udgivelse og en rettelse på Enheder
+
+- **Enheder:** søgte man, mens siden stadig hentede, kunne et gammelt svar lægge sig oven på de nye tal. Nu tegnes kun det nyeste. (Det var også grunden til, at testen fejlede en gang imellem.)
+- **Udgivelse:** ændringer tæt på hinanden annullerer ikke længere hinandens udgivelse af appen. Den, der er i gang, bliver færdig, og derefter udgives den nyeste.
+- **Test:** hver ændring testes én gang i stedet for to, og en ny ændring til samme PR stopper den gamle test, så køen bliver kortere.
+## v304 – Huse i to og tre etager
 - **Etager:** ⋯ → Etager skifter mellem 1, 2 og 3. Facaderne får fuld højde, stueplanets vinduer gentages ovenpå (døre bliver til vinduer), og taget løftes.
 - **Følger med overalt:** 3D, hologram, facader, snit (med etagedæk og kote pr. etage), arealer og mængder.
 - **Fra adresse:** siger BBR to etager, tegnes huset nu i to etager i stedet for kun stueplanet.
