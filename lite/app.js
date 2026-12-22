@@ -945,6 +945,7 @@ function renderChat() {
   addEventListener("scroll", onScroll, { passive: true });
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
+  chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat };
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {
@@ -1427,7 +1428,10 @@ function repaintCase(m) {
 }
 
 /** Start et sagskort i samtalen: alt om adressen hentes, husets form findes selv, huset tegnes. */
+// Chatvisningens tegnefunktioner – sættes af renderChat, så kort der startes uden for visningen kan tegne sig selv
+let chatUI = { draw() {}, toBottom() {}, chat: null };
 function startCaseCard(conv, ask) {
+  const draw = () => { try { chatUI.draw(); } catch {} }, toBottom = (f) => { try { chatUI.toBottom(f); } catch {} }, chat = chatUI.chat || document.querySelector("#chat") || document.createElement("div");
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };
   conv.messages.push(bot); conv.caseAddr = ask.adresse; save("conversations");
   document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } }));   // tegn kortet med det samme
