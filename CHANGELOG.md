@@ -1,5 +1,11 @@
 # Changelog
 
+## AI: Mistral (open source) som hovedmodel, NVIDIA som reserve
+
+- **Mistral først:** Når `MISTRAL_KEY` ligger på Vercel-projektet `jarvis-ai`, svarer Jarvis med Mistrals open source-modeller (Mistral Large 3 og Small 3.2, Apache 2.0). Gratisplanen har ca. 500.000 tokens i minuttet mod Groqs 8.000, så lange samtaler giver ikke længere "for stor"-fejl. Mistral kan også se billeder. Uden nøglen kører alt som før med Groq forrest.
+- **Groq er reserve:** De to Llama-modeller, der svarede "findes ikke" (404), er fjernet fra listerne (samme rettelse som PR #233).
+- **NVIDIA som ekstra reserve:** Ny udbyder med open source-modeller fra build.nvidia.com (`NVIDIA_KEY`). Det er en prøvetjeneste, så den bruges kun, når `AI_ALLOW_UNVERIFIED_FREE_PROVIDERS=true` også er sat.
+
 ## Rettet: "AI-udbyderen svarede med en fejl"
 
 - **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.
