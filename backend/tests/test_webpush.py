@@ -151,3 +151,17 @@ def test_price_alerts_fire_once_and_only_the_right_way():
     assert "BTC er under 50.000,00" in r[1]["body"]
     assert price_alerts(alerts, prices, {x["key"] for x in r}) == []                              # kun én gang
     assert price_alerts(alerts, {}, set()) == [] and price_alerts(None, prices, set()) == []       # ingen kurs → ingen alarm
+
+
+def test_market_moves_one_message_per_symbol_direction_and_day():
+    from app.services.brief import market_moves
+    qs = [{"key": "nvda", "navn": "NVIDIA", "type": "aktie", "kurs": 150.5, "valuta": "USD", "aendring_pct": 4.2},
+          {"key": "aapl", "navn": "Apple", "type": "aktie", "kurs": 200, "aendring_pct": 1.0},          # under grænsen
+          {"key": "bitcoin", "navn": "BTC", "type": "krypto", "kurs": 90000, "aendring_pct": -5.0},     # krypto kræver 6 %
+          {"key": "ethereum", "navn": "ETH", "type": "krypto", "kurs": 3000, "aendring_pct": -7.5}, {"key": "x"}]
+    r = market_moves(qs, set(), "2026-12-22")
+    assert [x["key"] for x in r] == ["2026-12-22|nvda|op", "2026-12-22|ethereum|ned"]
+    assert r[0]["title"] == "NVIDIA stiger 4,20 %" and "150,50 USD" in r[0]["body"] and "Ikke rådgivning" in r[0]["body"]
+    assert market_moves(qs, {x["key"] for x in r}, "2026-12-22") == []
+    assert len(market_moves(qs, {x["key"] for x in r}, "2026-12-23")) == 2                               # ny dag
+    assert len(market_moves(qs, set(), "2026-12-22", stock_pct=0.5, crypto_pct=4)) == 4

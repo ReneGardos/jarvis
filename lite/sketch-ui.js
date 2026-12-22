@@ -1,0 +1,365 @@
+// Siden "Lærred": Jarvis tegner, mens du taler – og skifter til 3D eller video, når du siger det.
+// · Tal: hver sætning bliver til små ændringer på tegningen med det samme. Mikrofonen lytter videre imens (se voice.js).
+// · Skriv: samme som at tale, i feltet under lærredet.
+// · Finger/mus: tegn selv med pennen.
+// Tegningen gemmes på enheden (localStorage "jarvis_sketch"), så den er der, når du kommer tilbage.
+import { esc, generate } from "./core.js";
+import { H, W, applyOps, bounds, emptyScene, fileName, frameAt, center, outline, parseOps, partialAdds, pushUndo, bareOpen, sketchIntent, sketchPrompt, to3d, wantsSketch } from "./sketch.js";
+
+export { wantsSketch };
+const THREE_URL = "https://esm.sh/three@0.160.0";
+
+// Tegningen gemmes for sig selv på enheden (ikke i indstillingerne, som synkroniseres og kan blive skiftet ud undervejs).
+const KEY = "jarvis_sketch";
+let SK = null;
+const S = () => {
+  if (SK) return SK;
+  try { const j = JSON.parse(localStorage.getItem(KEY) || "null"); if (j?.scene?.shapes) SK = j; } catch {}
+  return (SK ||= { scene: emptyScene(), mode: "2d" });
+};
+let root = null, deps = { go: () => {}, voiceTap: () => {}, voiceOn: () => false };
+let undo = [], queue = Promise.resolve(), pending = 0, raf = 0, born = new Map(), lastHeard = "", statusText = "";
+let three = null;   // { renderer, scene, camera, group, raf }
+let drag3d = null, wired3d = false;
+let video = { start: 0, raf: 0, rec: null };
+let pen = { on: false, color: "#ffd54f", pts: null };
+let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem én ad gangen)
+
+/** Er lærredet åbent lige nu? (Så lytter stemmen hele tiden og sender alt hertil.) */
+/** Siden kan være tegnet om (fx ved sideskift-animationen) – brug altid den, der står på skærmen nu. */
+const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
+export const live = () => !!R();
+
+let saveT = 0;
+function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S())); } catch {} }, 300); }
+function setStatus(t) { statusText = t; const el = R()?.querySelector("#skStatus"); if (el) el.textContent = t; }
+let heardT = 0;
+function showHeard(t) {
+  lastHeard = t; clearTimeout(heardT);
+  const el = R()?.querySelector("#skHeard"); if (!el) return;
+  el.textContent = t ? "“" + t + "”" : ""; el.classList.toggle("on", !!t);
+  if (t) heardT = setTimeout(() => { lastHeard = ""; R()?.querySelector("#skHeard")?.classList.remove("on"); }, 4500);   // forsvinder igen, så tegningen kan ses
+}
+
+// ---------- Side ----------
+export function renderSketch(view, d = {}) {
+  deps = { ...deps, ...d };
+  stopThree(); stopVideo();
+  view.innerHTML = `<section class="skx" aria-label="Lærred">
+    <header class="sk-top">
+      <h2 id="skTitle">${esc(S().scene.title || "Lærred")}</h2>
+      <div class="sk-modes" role="tablist">
+        ${[["2d", "Tegning"], ["3d", "3D"], ["video", "Video"]].map(([m, t]) => `<button type="button" role="tab" data-skmode="${m}">${t}</button>`).join("")}
+      </div>
+    </header>
+    <div class="sk-stage" id="skStage">
+      <canvas id="skCanvas" width="${W}" height="${H}" aria-label="Tegning"></canvas>
+      <div id="sk3d" class="sk-3d" hidden></div>
+      <div class="sk-heard" id="skHeard" aria-live="polite"></div>
+    </div>
+    <div class="sk-bar">
+      <button type="button" class="sk-mic" id="skMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
+      <span class="sk-status" id="skStatus" role="status"></span>
+      <span class="sk-spacer"></span>
+      <button type="button" data-sk="pen" title="Tegn selv med fingeren">✏️</button>
+      <button type="button" data-sk="undo" title="Fortryd">↶</button>
+      <button type="button" data-sk="clear" title="Start forfra">🗑</button>
+      <button type="button" data-sk="save" title="Gem">⬇︎</button>
+    </div>
+    <form class="sk-say" id="skForm"><input id="skInput" autocomplete="off" placeholder="Sig eller skriv: tegn en raket · giv den røde finner · lav den om til 3D · lav en video"><button type="submit">Tegn</button></form>
+    <p class="sk-hint muted">Tal bare løs – Jarvis lytter hele tiden og tegner videre for hver sætning. Sig “3D” eller “video” for at skifte.</p>
+  </section>`;
+  root = view.querySelector(".skx");
+  root.querySelector("#skMic").onclick = () => deps.voiceTap();
+  root.querySelector("#skForm").onsubmit = (e) => { e.preventDefault(); const i = root.querySelector("#skInput"); const t = i.value.trim(); if (!t) return; i.value = ""; hear(t); };
+  root.querySelectorAll("[data-skmode]").forEach((b) => (b.onclick = () => hear(b.dataset.skmode === "2d" ? "tilbage til 2d" : b.dataset.skmode === "3d" ? "lav det om til 3d" : "lav det om til en video", { quiet: true })));
+  root.querySelector('[data-sk="undo"]').onclick = () => hear("fortryd", { quiet: true });
+  root.querySelector('[data-sk="clear"]').onclick = () => hear("start forfra", { quiet: true });
+  root.querySelector('[data-sk="save"]').onclick = () => hear("gem", { quiet: true });
+  root.querySelector('[data-sk="pen"]').onclick = (e) => { pen.on = !pen.on; e.currentTarget.classList.toggle("on", pen.on); setStatus(pen.on ? "Tegn med fingeren" : ""); };
+  wirePen(root.querySelector("#skCanvas"));
+  showHeard(lastHeard); setStatus(statusText); micState();
+  showMode(S().mode || "2d", { silent: true });
+  return root;
+}
+
+/** Mikrofon-knappens udseende følger stemmen. Kaldes også fra voice.js, når stemmen starter/stopper. */
+export function micState() {
+  const b = R()?.querySelector("#skMic"); if (!b) return;
+  const on = !!deps.voiceOn(); b.classList.toggle("on", on); b.querySelector("span").textContent = on ? "Lytter" : "Tal";
+}
+
+// ---------- Det René siger (tale eller tekst) ----------
+/**
+ * Én sætning ind. Køres i rækkefølge (en kø), men kalderen venter ikke – så mikrofonen kan lytte videre imens.
+ * Returnerer et løfte, der er færdigt, når sætningen er tegnet.
+ */
+export function hear(text, { quiet = false } = {}) {
+  const t = String(text || "").trim(); if (!t) return Promise.resolve();
+  if (!quiet) showHeard(t);
+  pending++; setStatus(pending > 1 ? `Tegner … (${pending - 1} i kø)` : "Tegner …");
+  queue = queue.then(() => act(t)).catch((e) => { setStatus("Fejl: " + (e.message || e)); }).finally(() => { pending--; if (!pending && /^Tegner/.test(statusText)) setStatus(""); else if (pending) setStatus(`Tegner … (${pending} i kø)`); });
+  return queue;
+}
+
+async function act(text) {
+  const it = sketchIntent(text), s = S();
+  if (it.mode === "none") return;
+  if (it.mode === "stop") { deps.stopVoice?.(); setStatus("Stoppet. Tryk Tal for at fortsætte."); return; }
+  if (it.mode === "undo") { if (!undo.length) return setStatus("Intet at fortryde"); s.scene = undo.pop(); persist(); redraw(); return setStatus("Fortrudt"); }
+  if (it.mode === "clear") { undo = pushUndo(undo, s.scene); s.scene = emptyScene(); persist(); born.clear(); redraw(); return setStatus("Tomt lærred – sig hvad jeg skal tegne"); }
+  if (it.mode === "save") return saveIt();
+  if (it.mode === "2d") return showMode("2d");
+  if (it.mode === "3d") { if (!s.scene.shapes.length) return setStatus("Der er ikke tegnet noget endnu"); return showMode("3d"); }
+  if (it.mode === "video") {
+    if (!s.scene.shapes.length) return setStatus("Der er ikke tegnet noget endnu");
+    showMode("video", { silent: true });
+    setStatus("Laver videoen …");
+    await draw(text, { video: true });
+    playVideo();
+    return setStatus("Videoen kører – sig “gem” for at gemme den");
+  }
+  if (bareOpen(text)) { if (s.mode !== "2d") showMode("2d"); return setStatus("Sig hvad jeg skal tegne"); }
+  // Tegn: tegning og 3D opdateres; står vi i 3D eller video, bliver vi der og ser ændringen dér.
+  await draw(text, { video: s.mode === "video" });
+  if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo();
+}
+
+/** Spørg AI'en og læg ændringerne på tegningen. */
+async function draw(text, { video = false } = {}) {
+  const s = S();
+  let raw = "", shown = 0;
+  const base = s.scene;
+  const onToken = (full) => {                       // figurerne tegnes frem, efterhånden som de bliver skrevet
+    if (video) return;
+    const adds = partialAdds(full); if (adds.length <= shown) return;
+    const r = applyOps(base, { add: adds }); const now = performance.now();
+    r.added.slice(shown).forEach((id) => born.set(id, now));
+    shown = adds.length; preview = r.scene; redraw();
+  };
+  try { raw = await generate(sketchPrompt(s.scene, text, { video }), { json: true, temperature: 0.4, max_tokens: video ? 2200 : 1800, onToken }); }
+  catch (e) { preview = null; redraw(); setStatus("AI'en svarede ikke: " + (e.message || e)); return false; }
+  preview = null;
+  const ops = parseOps(raw);
+  if (!ops) { setStatus("Jeg forstod ikke svaret – sig det gerne igen"); return false; }
+  undo = pushUndo(undo, s.scene);
+  const r = applyOps(s.scene, ops);
+  s.scene = r.scene; persist();
+  const now = performance.now();
+  r.added.forEach((id, i) => { if (i >= shown) born.set(id, now + (i - shown) * 70); });
+  r.changed.forEach((id) => born.set(id, now));
+  const t = R()?.querySelector("#skTitle"); if (t) t.textContent = s.scene.title || "Lærred";
+  redraw();
+  return true;
+}
+
+// ---------- 2D ----------
+function paintShape(c, sh, k = 1) {
+  if (k <= 0) return;
+  c.save();
+  c.globalAlpha *= Math.min(1, k);
+  if (k < 1) { const [cx, cy] = center(sh); const z = 0.6 + 0.4 * k; c.translate(cx, cy); c.scale(z, z); c.translate(-cx, -cy); }
+  c.lineJoin = "round"; c.lineCap = "round";
+  if (sh.kind === "text") {
+    c.font = `600 ${sh.size}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillStyle = sh.fill; c.fillText(sh.text, sh.x, sh.y);
+  } else if (sh.kind === "line") {
+    c.beginPath(); sh.points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.strokeStyle = sh.stroke !== "none" ? sh.stroke : sh.fill !== "none" ? sh.fill : "#fff"; c.lineWidth = sh.width; c.stroke();
+  } else {
+    const p = outline(sh, 64); c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
+    if (sh.fill !== "none") { c.fillStyle = sh.fill; c.fill(); }
+    if (sh.stroke !== "none" && sh.width > 0) { c.strokeStyle = sh.stroke; c.lineWidth = sh.width; c.stroke(); }
+  }
+  c.restore();
+}
+
+function background(c, scene) {
+  c.fillStyle = scene.bg || "#0b1220"; c.fillRect(0, 0, W, H);
+  c.strokeStyle = "rgba(255,255,255,0.05)"; c.lineWidth = 1;
+  for (let x = 50; x < W; x += 50) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  for (let y = 50; y < H; y += 50) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+}
+
+function redraw() {
+  if (!R() || S().mode === "video") return;
+  cancelAnimationFrame(raf);
+  const cv = R().querySelector("#skCanvas"); if (!cv) return;
+  const c = cv.getContext("2d");
+  const tick = () => {
+    if (!cv.isConnected) return;
+    const scene = preview || S().scene, now = performance.now(); let busy = false;
+    background(c, scene);
+    if (!scene.shapes.length && !pen.pts) {
+      c.fillStyle = "rgba(255,255,255,0.35)"; c.font = "500 30px system-ui, sans-serif"; c.textAlign = "center";
+      c.fillText("Sig fx “tegn en raket”", W / 2, H / 2);
+    }
+    for (const sh of scene.shapes) {
+      const b = born.get(sh.id), k = b == null ? 1 : (now - b) / 380;
+      if (k < 1) busy = true; else if (b != null) born.delete(sh.id);
+      paintShape(c, sh, Math.max(0, k));
+    }
+    if (pen.pts?.length > 1) paintShape(c, { kind: "line", points: pen.pts, stroke: pen.color, fill: "none", width: 8 });
+    if (busy) raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function wirePen(cv) {
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
+  cv.addEventListener("pointerdown", (e) => { if (!pen.on || S().mode !== "2d") return; cv.setPointerCapture?.(e.pointerId); pen.pts = [at(e)]; e.preventDefault(); });
+  cv.addEventListener("pointermove", (e) => { if (!pen.pts) return; const p = at(e), l = pen.pts[pen.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { pen.pts.push(p); redraw(); } });
+  const end = () => {
+    if (!pen.pts) return;
+    const p = pen.pts; pen.pts = null;
+    if (p.length > 1) {
+      const step = Math.max(1, Math.ceil(p.length / 78));       // højst 80 punkter pr. streg
+      const s = S(); undo = pushUndo(undo, s.scene);
+      s.scene = applyOps(s.scene, { add: [{ kind: "line", id: "streg", points: p.filter((_, i) => i % step === 0 || i === p.length - 1), stroke: pen.color, width: 8, label: "din streg" }] }).scene;
+      persist();
+    }
+    redraw();
+  };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+}
+
+// ---------- Skift mellem tegning, 3D og video ----------
+function showMode(mode, { silent = false } = {}) {
+  const s = S(); s.mode = mode; persist();
+  if (!R()) return;
+  R().querySelectorAll("[data-skmode]").forEach((b) => { const on = b.dataset.skmode === mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+  R().dataset.mode = mode;
+  const cv = R().querySelector("#skCanvas"), box = root.querySelector("#sk3d");
+  stopVideo();
+  if (mode === "3d") { cv.hidden = true; box.hidden = false; build3d(); if (!silent) setStatus("3D – træk for at dreje"); return; }
+  stopThree(); box.hidden = true; cv.hidden = false;
+  if (mode === "video") { if (!silent) playVideo(); return; }
+  redraw(); if (!silent) setStatus("Tegning");
+}
+
+// ---------- 3D (three.js) ----------
+function stopThree() {
+  if (!three) return;
+  cancelAnimationFrame(three.raf); try { three.renderer.dispose(); } catch {}
+  three.ro?.disconnect(); three = null;
+}
+
+async function build3d() {
+  const box = R()?.querySelector("#sk3d"); if (!box) return;
+  let T;
+  try { T = await import(/* @vite-ignore */ THREE_URL); }
+  catch { box.innerHTML = `<p class="sk-3dmsg">3D kunne ikke hentes – tjek internetforbindelsen.</p>`; box.dataset.ready = "fejl"; return; }
+  if (!R() || S().mode !== "3d") return;
+  const model = to3d(S().scene);
+  if (!three) {
+    box.innerHTML = "";
+    const renderer = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    box.appendChild(renderer.domElement);
+    const scene = new T.Scene(); scene.background = new T.Color(S().scene.bg || "#0b1220");
+    const camera = new T.PerspectiveCamera(40, 1, 1, 20000);
+    scene.add(new T.HemisphereLight(0xffffff, 0x223344, 1.1));
+    const sun = new T.DirectionalLight(0xffffff, 1.4); sun.position.set(400, 700, 900); scene.add(sun);
+    const group = new T.Group(); scene.add(group);
+    three = { T, renderer, scene, camera, group, yaw: -0.5, pitch: 0.18, spin: true, raf: 0 };
+    renderer.domElement.addEventListener("pointerdown", (e) => { drag3d = [e.clientX, e.clientY, three.yaw, three.pitch]; three.spin = false; });
+    if (!wired3d) {                       // kun én gang – ellers hober lytterne sig op, hver gang 3D åbnes
+      wired3d = true;
+      addEventListener("pointermove", (e) => { if (!drag3d || !three) return; three.yaw = drag3d[2] + (e.clientX - drag3d[0]) * 0.01; three.pitch = Math.max(-1.2, Math.min(1.2, drag3d[3] + (e.clientY - drag3d[1]) * 0.01)); });
+      addEventListener("pointerup", () => { drag3d = null; });
+    }
+    const fit = () => { const w = box.clientWidth || 600, h = Math.round(w * (H / W)); renderer.setSize(w, h, false); renderer.domElement.style.width = "100%"; renderer.domElement.style.height = "auto"; camera.aspect = w / h; camera.updateProjectionMatrix(); };
+    three.ro = new ResizeObserver(fit); three.ro.observe(box); fit();
+    const loop = () => {
+      if (!three || !box.isConnected) return stopThree();
+      if (three.spin) three.yaw += 0.006;
+      const d = three.dist || 1500;
+      camera.position.set(Math.sin(three.yaw) * Math.cos(three.pitch) * d, Math.sin(three.pitch) * d, Math.cos(three.yaw) * Math.cos(three.pitch) * d);
+      camera.lookAt(0, 0, 0); renderer.render(scene, camera); three.raf = requestAnimationFrame(loop);
+    };
+    loop();
+  }
+  // Byg modellen (igen) af den nuværende tegning
+  const { group } = three;
+  for (const m of [...group.children]) { group.remove(m); m.geometry?.dispose(); m.material?.dispose(); }
+  for (const p of model.parts) {
+    const shape = new T.Shape(p.points.map(([x, y]) => new T.Vector2(x, y)));
+    const bev = Math.min(6, p.depth * 0.15);
+    const geo = new T.ExtrudeGeometry(shape, { depth: p.depth, bevelEnabled: p.depth > 12, bevelThickness: bev, bevelSize: bev * 0.8, bevelSegments: 2, curveSegments: 8 });
+    const mat = new T.MeshStandardMaterial({ color: p.color, roughness: 0.45, metalness: 0.15 });
+    const mesh = new T.Mesh(geo, mat); mesh.position.z = p.z; group.add(mesh);
+  }
+  three.scene.background = new T.Color(S().scene.bg || "#0b1220");
+  three.dist = model.size * 1.35 + 300;
+  box.dataset.ready = String(model.parts.length);
+}
+
+// ---------- Video ----------
+function stopVideo() { cancelAnimationFrame(video.raf); video.raf = 0; }
+
+function drawFrame(c, scene, t) {
+  background(c, scene);
+  const f = frameAt(scene, t);
+  for (const sh of scene.shapes) {
+    const m = f.get(sh.id); if (!m || m.alpha <= 0) continue;
+    const [cx, cy] = center(sh);
+    c.save(); c.globalAlpha = m.alpha;
+    c.translate(cx + m.dx, cy + m.dy); c.rotate((m.rot * Math.PI) / 180); c.scale(m.scale, m.scale); c.translate(-cx, -cy);
+    paintShape(c, sh, 1); c.restore();
+  }
+}
+
+function playVideo() {
+  if (!R()) return;
+  stopVideo();
+  const cv = R().querySelector("#skCanvas"), c = cv.getContext("2d"), scene = S().scene, len = (scene.seconds || 6) + 0.8;
+  video.start = performance.now();
+  const tick = (now) => {
+    if (!cv.isConnected || S().mode !== "video") return;
+    const t = ((now - video.start) / 1000) % len;
+    drawFrame(c, scene, Math.min(t, scene.seconds || 6));
+    video.raf = requestAnimationFrame(tick);
+  };
+  video.raf = requestAnimationFrame(tick);
+}
+
+/** Hvilket videoformat kan browseren optage? Ren funktion (til test). */
+export function pickMime(isSupported) {
+  return ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => { try { return isSupported(m); } catch { return false; } }) || "";
+}
+
+function download(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+async function saveIt() {
+  const s = S(); if (!s.scene.shapes.length) return setStatus("Der er ikke noget at gemme endnu");
+  if (s.mode === "3d" && three) {
+    three.renderer.render(three.scene, three.camera);
+    return new Promise((r) => three.renderer.domElement.toBlob((b) => { if (b) download(b, fileName(s.scene, "png")); setStatus("Billedet af 3D-modellen er gemt"); r(); }, "image/png"));
+  }
+  if (s.mode === "video") return recordVideo();
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+  background(c, s.scene); s.scene.shapes.forEach((sh) => paintShape(c, sh, 1));
+  return new Promise((r) => cv.toBlob((b) => { if (b) download(b, fileName(s.scene, "png")); setStatus("Tegningen er gemt"); r(); }, "image/png"));
+}
+
+async function recordVideo() {
+  const scene = S().scene, mime = pickMime((m) => globalThis.MediaRecorder?.isTypeSupported?.(m));
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+  if (!mime || !cv.captureStream) return setStatus("Denne browser kan ikke optage video – gem som billede i stedet");
+  setStatus("Optager videoen …");
+  const stream = cv.captureStream(30), chunks = [];
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise((r) => (rec.onstop = r));
+  rec.start(250);
+  const len = (scene.seconds || 6) + 0.6, t0 = performance.now();
+  await new Promise((r) => { const tick = (now) => { const t = (now - t0) / 1000; drawFrame(c, scene, Math.min(t, scene.seconds || 6)); if (t < len) requestAnimationFrame(tick); else r(); }; requestAnimationFrame(tick); });
+  rec.stop(); await done;
+  download(new Blob(chunks, { type: mime.split(";")[0] }), fileName(scene, mime.includes("mp4") ? "mp4" : "webm"));
+  setStatus("Videoen er gemt");
+}
+
+/** Til test og fejlfinding: nuværende scene og tilstand. */
+export const snapshot = () => ({ mode: S().mode, scene: S().scene, pending, bounds: bounds(S().scene) });
