@@ -756,7 +756,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const artCtx = small ? "" : latestArtifactCtx(history, text, { force: art });
   // Analyse-værktøj: modellen må skrive ```js-kør, som køres i en sandkasse – resultatet sendes tilbage, før det endelige svar
   const anal = !small && !voice && state.settings.analysis !== false && wantsAnalysis(text, docs);
-  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(image ? text + " (vedhæftet billede)" : text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
   const max_tokens = Math.max(helpIntent ? 2400 : 0, art ? 4096 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
@@ -1462,7 +1462,8 @@ async function runCtl(m, j, actions, el, conv = null) {
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
     const prevUser = at > 0 ? msgs.slice(Math.max(0, at - 8), at).reverse().find((x) => x.role === "user" && typeof x.image === "string") : null;
-    r = await runControl(actions[j], { ...ctlDeps(), userText, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
+    const progress = (txt) => { const c = (el.isConnected ? el : document).querySelector(`[data-ctl="${j}"]`); if (!c) return; let s = c.querySelector(".ctl-prog"); if (!s) { s = document.createElement("div"); s.className = "ctl-prog muted"; c.appendChild(s); } s.textContent = txt; };
+    r = await runControl(actions[j], { ...ctlDeps(), userText, progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
@@ -2196,7 +2197,8 @@ document.addEventListener("click", (e) => {
 });
 
 (async function boot() {
-  import("./docs-ui.js").then((D) => D.initDocs()).catch(() => {});      // dokument-kort i chatten + preview-lag
+  import("./docs-ui.js").then((D) => D.initDocs()).catch(() => {});
+  import("./gallery.js").then((G) => G.initGallery()).catch(() => {});      // dokument-kort i chatten + preview-lag
   // Kursalarmer tjekkes, når appen åbnes (højst hver halve time) – der er ingen baggrundstjeneste, så det sker kun, mens Jarvis er åben
   setTimeout(() => { if (!isConnected() || !state.settings.trader?.alerts?.some((x) => !x.ramt)) return;
     import("./trader.js").then((T) => T.autoCheckAlerts({ get: (path) => srvApi(path) })).then((hits) => { if (hits?.length) toast(`Kursalarm: ${hits.map((h) => `${h.navn} er ${h.retning} ${h.graense}`).join(" · ")}`); }).catch(() => {}); }, 6000);

@@ -1,5 +1,18 @@
 # Changelog
 
+## Gratis billeder i chatten og på Billeder (app v298) – 22. december 2026
+
+- **Chatten laver selv billeder**: "lav et billede af …" → nyt chatværktøj `image_make` kører med det samme (ingen Udfør)
+  og viser billedet med Gem, Del og Redigér. Den gratis chat-AI skriver en detaljeret engelsk fotobeskrivelse først.
+- **Gratis, direkte fra telefonen** (`lite/imagegen.js`) – ingen server, nøgle eller betaling: Pollinations (FLUX, 5–20 sek.)
+  først; svarer den ikke eller kræver nøgle, overtager AI Horde (frivilliges grafikkort, Juggernaut XL og andre
+  fotorealistiske SDXL-modeller, typisk 1–5 min. i kø). Status vises mens der ventes.
+- **Redigér med AI gratis**: Billeder-siden og chatten ("gør himlen mere orange" + vedhæftet billede) bruger AI Hordes
+  img2img. "Forrige version" fortryder.
+- **Billeder gemmes kun på enheden** (`lite/gallery.js`, IndexedDB), ikke i samtalen – så de sendes ikke med synkroniseringen.
+- Billeder-siden brugte før `/api/image`, som aldrig er udgivet (betalt, holdt ude af `deploy-gateway.mjs`) → gav fejl. Den
+  bruger nu den gratis motor. `api/image.js` ligger der stadig til en evt. betalt opgradering.
+- Manager-agenten "billede" har fået `image_photo_create`. Test: `lite/tests/imagegen.test.js`, browsertest `lite/tests/imagegen_ui.py` (i CI).
 ## v296 – Kortene på forsiden og siderne bag dem er lavet om
 
 - **Når du trykker på et kort**, får du nu en rigtig side i stedet for det samme lille kort på en tom flade:

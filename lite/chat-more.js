@@ -63,6 +63,7 @@ export const MORE_ACTIONS = {
   intel_research: { label: "Intelligence-research", auto: true, server: true },
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
   phone_call: { label: "Ring op", auto: false, server: true },
+  image_make: { label: "Laver billede", auto: true },
   devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
   devices_list: { label: "Vis enheder", auto: true, server: true },
   device_do: { label: "Styr enhed", auto: false, server: true },
@@ -71,7 +72,8 @@ export const MORE_ACTIONS = {
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
   company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", intel: "Intelligence Center", enheder: "Enheder" };
 
-export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
+export const MORE_HELP = `Billeder (gratis, laves direkte i appen – brug den ALTID når brugeren vil have et billede, foto, motiv, plakatbillede, produktbillede, baggrund eller lignende; skriv kun én kort sætning + blokken, aldrig "jeg kan ikke lave billeder"): {"tool":"image_make","prompt":"detaljeret ENGELSK fotobeskrivelse: motiv og handling, sted (danske detaljer når relevant), tid på dagen og lys, kamera og objektiv (fx 35mm, f/2.8), komposition, ægte materialer – tekst der skal stå i billedet i anførselstegn på originalsproget","format":"1:1|4:5|3:2|16:9|9:16","kvalitet":"auto|hurtig|kvalitet"} (auto = hurtig FLUX, ellers fotorealistisk SDXL i kø; "kvalitet" når brugeren vil have det mest fotorealistiske og kan vente et par minutter). Ændring af et vedhæftet/tidligere billede: samme blok + "rediger":true og "styrke":0.3-0.8 (lav = små ændringer). Logoer, ikoner og diagrammer laves stadig som SVG (image_svg_create).
+Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
 Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
 Møde: {"tool":"meeting_find","q":"søgeord"} (find møder, opsummering og handlingspunkter)
 Genvej: {"tool":"shortcut_create","trigger":"sætning","trin":["lynkommando", "…"]} (lynkommandoer uden AI, fx "åbn opgaver", "timer 25 min")
@@ -98,6 +100,7 @@ Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), vir
 
 export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
+  [/image_make/, "billede"],
   [/devices_find|device_do|devices_list/, "enheder"],
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
@@ -109,6 +112,7 @@ export const MORE_GROUPS = [
   [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"], [/phone_call/, "telefon"],
 ];
 export const MORE_WORDS = {
+  billede: /billed|foto|fotograf|motiv|plakat|wallpaper|baggrundsbillede|portræt|illustration|tegn (et|en|mig)|generer|nano banana|midjourney|realistisk|visualis/i,
   telefon: /\bring\w*|opkald|telefon|bestil bord|ringe op|ring op/i,
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
   svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
@@ -148,6 +152,7 @@ export function describeMore(a) {
     case "self_improve": return String(a.opgave || "").slice(0, 120);
     case "doc_create": return `${a.type || "dokument"}: ${String(a.titel || a.title || "").slice(0, 80)}`;
     case "doc_list": return a.q || "alle";
+    case "image_make": return `${a.rediger ? "redigerer: " : ""}${String(a.prompt || "").slice(0, 90)}${a.format ? ` (${a.format})` : ""}`;
     case "improve_method": return String(a.emne || "").slice(0, 100);
     case "lesson_save": return String(a.laering || "").slice(0, 100);
     case "look_set": return [a.tema, a.bevaegelse].filter(Boolean).join(" · ");
@@ -519,6 +524,24 @@ export async function runMore(a, deps) {
       }
       return { ok: true, text, html: `<details class="cn-raw"><summary>Data fra ${esc(r.conn)}</summary><pre>${esc(raw.slice(0, 4000))}</pre></details>` };
     }
+    case "image_make": {
+      const G = await import("./imagegen.js");
+      const prompt = String(a.prompt || a.beskrivelse || "").trim();
+      if (prompt.length < 3) return { ok: false, text: "Hvad skal billedet vise?" };
+      const edit = !!(a.rediger || a.edit);
+      const src = edit ? (deps.photos ? deps.photos()[0] : null) || (await lastGalleryImage()) : null;
+      if (edit && !src) return { ok: false, text: "Jeg fandt intet billede at ændre – vedhæft billedet og skriv, hvad der skal ændres." };
+      const fmt = G.ASPECTS[a.format] ? a.format : "1:1";
+      const t0 = Date.now();
+      try {
+        const r = await G.makeImage(prompt, { aspect: fmt, mode: ["hurtig", "kvalitet"].includes(a.kvalitet) ? a.kvalitet : "auto", image: src, strength: Number(a.styrke) || 0.55, onStatus: deps.progress });
+        const { saveImage } = await import("./gallery.js");
+        const gal = await saveImage(r.image, { prompt, source: r.source });
+        return { ok: true, text: `${edit ? "Ændret" : "Færdigt"} på ${Math.round((Date.now() - t0) / 1000)} sek. · ${r.source}`, gal };
+      } catch (e) {
+        return { ok: false, text: `${e.message || e}. Prøv igen om et øjeblik – de gratis tjenester har travlt indimellem.` };
+      }
+    }
     case "doc_create": {
       if (!deps.generate) return { ok: false, text: "Ingen AI-model tilgængelig" };
       if (!String(a.titel || a.title || a.brief || "").trim()) return { ok: false, text: "Hvad skal dokumentet handle om?" };
@@ -591,3 +614,8 @@ export function connectCtx(list = []) {
 
 /** Kendte enheder derhjemme som en linje til chatten (så modellen bruger de rigtige navne). */
 export const homeDevicesCtx = (list = []) => devicesCtx(list);
+
+/** Det seneste billede Jarvis har lavet (til "gør det lidt mere …"). */
+async function lastGalleryImage() {
+  try { const { listImages } = await import("./gallery.js"); return (await listImages(1))[0]?.image || null; } catch { return null; }
+}
