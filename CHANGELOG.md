@@ -45,6 +45,14 @@
 - Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
 
+
+## Investering: sammenlign, hent beholdning ind, fordeling og regnskabsdatoer
+
+- **Sammenlign papirer:** Vælg op til fire fra din liste og se, hvem der har klaret sig bedst over 1 måned, 6 måneder, 1 år eller 5 år – alle regnet i procent fra samme startdag.
+- **Hent din beholdning ind på én gang:** Eksportér fra Nordnet eller Saxo (eller et regneark), vælg filen, og Jarvis læser navn, antal og købskurs. Du kan også bare skrive "10 NVDA 100". Symboler, Jarvis kun har gættet ud fra navnet, er markeret, så du kan rette dem først. Filen bliver på din enhed.
+- **Fordeling:** Se, hvor meget hvert papir og hver valuta fylder – med besked, hvis tre papirer er næsten det hele, eller hvis det meste ligger i dollar.
+- **Kommende regnskaber:** Hvornår selskaberne på din liste aflægger regnskab, nærmeste først. Kræver den gratis Finnhub-nøgle og dækker kun amerikanske aktier.
+
 ## Bolig: Jarvis søger selv på DBA (app v293)
 
 - Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
