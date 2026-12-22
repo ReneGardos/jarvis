@@ -18,10 +18,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pip-audit==2.7.3
+      # GHSA-rr9w-vmjp-9cg9 (Pillow <= 13.0.0, ImageMath-division kan crashe): der findes ingen rettet udgave endnu
+      # (22/12-2026), og hverken Jarvis eller dens pakker bruger PIL.ImageMath (tjekket i CI). Fjern undtagelsen,
+      # og opdatér pillow i backend/requirements.txt, så snart Pillow 13.1.0 er udgivet.
       - name: pip-audit (backend, drift)
-        run: pip-audit -r backend/requirements.txt --progress-spinner off
+        run: pip-audit -r backend/requirements.txt --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: pip-audit (backend, lokal udgave)
-        run: pip-audit -r backend/requirements-local.txt --progress-spinner off
+        run: pip-audit -r backend/requirements-local.txt --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
