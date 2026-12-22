@@ -620,12 +620,16 @@ function roomsTable(m) {
   const wins = [];
   for (const w of m.walls) { let g; try { g = wallGeom(w); } catch { continue; } for (const o of w.openings || []) if (o.type !== "door") wins.push({ x: w.x1 + g.ux * o.pos, y: w.y1 + g.uy * o.pos, a: (o.width * o.height) / 1e6 * 0.75 }); }
   const OPH = /stue|køkken|koekken|alrum|værelse|vaerelse|sove|kontor|spise|ophold/i, tot = rooms.reduce((s, r) => s + r.area, 0);
+  let nOph = 0, nBad = 0;
   const rowsH = rooms.map((r, i) => {
     const b = r.bbox, glas = wins.filter((w) => w.x >= b.x0 - 450 && w.x <= b.x1 + 450 && w.y >= b.y0 - 450 && w.y <= b.y1 + 450).reduce((s, w) => s + w.a, 0);
-    const need = OPH.test(r.name) ? r.area * 0.1 : 0, ok = !need || glas >= need;
-    return `<tr><td><input class="rm-name" data-room="${i}" value="${esc(r.name)}" aria-label="Rummets navn"></td><td class="n">${String(r.area).replace(".", ",")} m²</td><td class="n">${glas ? String(Math.round(glas * 10) / 10).replace(".", ",") + " m²" : "–"}</td><td class="n">${need ? (ok ? '<span class="ok">✓</span>' : '<span class="bad" title="Under 10 % af gulvarealet">✕</span>') : ""}</td></tr>`;
+    const need = OPH.test(r.name) ? r.area * 0.1 : 0, ok = !need || glas >= need; if (need) nOph++; if (!ok) nBad++;
+    const mangler = ok ? "" : String(Math.max(0.1, Math.round((need - glas) * 10) / 10)).replace(".", ",");
+    return `<tr><td><input class="rm-name" data-room="${i}" value="${esc(r.name)}" aria-label="Rummets navn"></td><td class="n">${String(r.area).replace(".", ",")} m²</td><td class="n">${glas ? String(Math.round(glas * 10) / 10).replace(".", ",") + " m²" : "–"}</td><td class="n">${need ? (ok ? '<span class="ok">✓</span>' : '<span class="bad" title="Under 10 % af gulvarealet">✕ <small>+' + mangler + ' m²</small></span>') : ""}</td></tr>`;
   }).join("");
-  return `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Rum i tegningen</h3><span class="muted" style="font-size:12.5px">${rooms.length} rum · ${String(Math.round(tot * 10) / 10).replace(".", ",")} m² netto</span></div>
+  const dkn = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+  return `<div class="cad-kpi"><div><span>Rum</span><b>${rooms.length}</b></div><div><span>Nettoareal</span><b>${dkn(tot)} m²</b></div><div><span>Opholdsrum</span><b>${nOph}</b></div><div${nBad ? ' class="warn"' : ""} title="Opholdsrum hvor glasarealet er under 10 % af gulvarealet"><span>Mangler dagslys</span><b>${nBad ? nBad + " rum" : "Ingen"}</b></div></div>
+  <div class="card"><div class="row"><h3 class="grow" style="margin:0">Rum i tegningen</h3><span class="muted" style="font-size:12.5px">${rooms.length} rum · ${String(Math.round(tot * 10) / 10).replace(".", ",")} m² netto</span></div>
     <div class="cad-take"><table class="rm-tab"><thead><tr><th>Rum</th><th class="n">Areal</th><th class="n">Glas</th><th class="n">Lys</th></tr></thead><tbody>${rowsH}</tbody></table></div>
     <p class="muted cad-note" style="margin-top:6px">Rummene findes ud fra væggene og opdateres, når du flytter dem. Ret navnet direkte her. "Lys" tjekker dagslys: glasareal mindst 10 % af gulvarealet i opholdsrum.</p></div>`;
 }
