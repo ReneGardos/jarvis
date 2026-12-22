@@ -1,10 +1,15 @@
 # Changelog
 
-## Investering: reserve, når kurskilden ikke svarer (app v300)
+## Investering: reserve, når kurskilden ikke svarer (app v301)
 
 - Svarer Yahoo ikke serveren, viser Investering nu **seneste lukkekurs fra Stooq** i stedet for "ingen kurs" – for amerikanske aktier, S&P 500, Nasdaq, DAX, guld og dollar/euro i kroner. Papirerne mærkes "lukkekurs", og siden siger det øverst.
 - Grafen (1 uge til 5 år) falder tilbage til daglige kurser fra Stooq på samme måde. Dagens forløb kan ikke vises uden Yahoo.
 - Danske aktier, C25, VIX, renten og olie har ingen reserve endnu.
+
+## v300 – Nøgletal i Snit og Facader, roligt 3D-kamera
+- **Snit:** væghøjde, kiphøjde, taghældning og husdybde står over tegningen.
+- **Facader:** antal vinduer, glasareal, glas i forhold til gulv (advarer under 10 %) og kiphøjde.
+- **Side om side:** 3D beholder synsvinklen, når du retter i planen.
 
 ## Gratis billeder i chatten og på Billeder (app v298) – 22. december 2026
 
