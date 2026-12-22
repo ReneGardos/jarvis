@@ -296,14 +296,17 @@ export function renderDrawing(host) {
 const closeMenu = () => { const d = document.querySelector(".cad-more"); if (d) d.open = false; };
 const closeDl = () => { document.querySelectorAll(".cad-dl[open]").forEach((d) => (d.open = false)); };
 
+// På brede skærme (iPad på langs, computer) står plan og 3D side om side og følger hinanden
+const splitOn = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches && (pane === "plan" || pane === "3d");
 function setPane(p, silent = false) {
   pane = p;
   const g = groupOf(p); lastIn[g] = p;
   document.querySelectorAll(".cad-groups [data-group]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.group === g)));
   document.querySelectorAll(".cad-tabs [data-pane]").forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.pane === p)); b.hidden = groupOf(b.dataset.pane) !== g; });
   document.querySelector(".cad-app")?.setAttribute("data-cur", p);
-  document.querySelectorAll(".cad-pane").forEach((s) => (s.hidden = s.dataset.p !== p));
-  if (p === "plan") editor?.fit();
+  const split = splitOn(); document.querySelector(".cad-app")?.toggleAttribute("data-split", split);
+  document.querySelectorAll(".cad-pane").forEach((s) => (s.hidden = split ? s.dataset.p !== "plan" && s.dataset.p !== "3d" : s.dataset.p !== p));
+  if (p === "plan" || split) editor?.fit();
   if (!silent) renderPane(getModel());
 }
 function renderTakeoff(m) {
@@ -322,7 +325,7 @@ function renderTakeoff(m) {
 }
 function renderPane(m) {
   if (pane === "eksport") renderTakeoff(m);
-  if (pane === "3d") draw3d(m);
+  if (pane === "3d" || splitOn()) draw3d(m);
   else if (pane === "snit") renderSection(m);
   else if (pane === "build") renderBuild(m);
   else if (pane === "facader") renderFacades(m);
@@ -1057,6 +1060,26 @@ async function draw3d(m) {
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, envMapIntensity: 0.3, side: THREE.DoubleSide, clippingPlanes: clips, ...o });
   // Facade med rigtigt materiale: mursten i forbandt (fuger), langformat tegl, brædder, plader eller puds – tegnet i shaderen ud fra verdenskoordinater (mm)
   const FCd = facadeOf(m), PAT = { brick: 1, longbrick: 2, boardV: 3, boardH: 4, panel: 5, seam: 6, render: 7 }[FCd.pattern] || 7;
+  // Tagbelægning med struktur: tagsten i rækker (skygge under hver række, buet pande, små farveforskelle) eller stående false på metaltag
+  const roofMat = (color, o = {}, seam = false) => {
+    const mt = mat(color, o);
+    mt.onBeforeCompile = (sh) => {
+      sh.vertexShader = "varying vec3 vRP; varying vec3 vRN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vRP = (modelMatrix * vec4(transformed, 1.0)).xyz; vRN = normalize(mat3(modelMatrix) * objectNormal);");
+      sh.fragmentShader = "varying vec3 vRP; varying vec3 vRN;\nfloat rh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+  { vec3 n = normalize(vRN); float sl = sqrt(max(1.0 - n.y * n.y, 0.0));
+    if (sl > 0.12 && n.y > 0.2) {
+      vec2 hd = normalize(vec2(-n.z, n.x)); float h = dot(vRP.xz, hd), v = vRP.y / sl, aw = max(max(fwidth(h), fwidth(v)), 0.3);
+      vec3 c0 = diffuseColor.rgb, c = c0;
+      ${seam ? `float fx = mod(h, 520.0), far = smoothstep(40.0, 160.0, aw); float rib = 1.0 - smoothstep(14.0 - aw, 14.0 + aw, abs(fx - 260.0));
+      c = mix(c0 * (0.96 + 0.08 * rh(vec2(floor(h / 520.0), 3.0))), c0 * 1.28, rib * 0.7); c *= 1.0 - 0.22 * (1.0 - smoothstep(14.0, 44.0, abs(fx - 232.0))) * (1.0 - rib); c = mix(c, c0, far);`
+      : `float W = 300.0, C = 340.0, row = floor(v / C), fy = fract(v / C), hh = h + mod(row, 2.0) * W * 0.5, col = floor(hh / W), fx = fract(hh / W), far = smoothstep(70.0, 240.0, aw);
+      float pan = 0.84 + 0.2 * sin(fx * 3.14159), lap = 0.72 + 0.28 * smoothstep(0.0, 0.16, fy), tone = 0.9 + 0.2 * rh(vec2(row, col));
+      c = mix(c0 * pan * lap * tone, c0 * 0.93, far);`}
+      diffuseColor.rgb = c; } }`);
+    };
+    mt.customProgramCacheKey = () => "roof" + (seam ? "S" : "T");
+    return mt;
+  };
   const facadeMat = (color, o = {}) => {
     const mt = mat(color, o), joint = new THREE.Color(FCd.joint || FCd.line || "#888");
     mt.onBeforeCompile = (sh) => {
@@ -1184,7 +1207,7 @@ async function draw3d(m) {
         for (let k = 1; k < p.length - 1; k++) { push(top, q[0], q[k], q[k + 1]); push(under, p[0], p[k], p[k + 1]); }
         for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length]; push(side, a1, a2, b2); push(side, a1, b2, b1); }
       }
-      roofParts.push(...addMesh(geomFrom(top), mat(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })));
+      roofParts.push(...addMesh(geomFrom(top), (coverOf(m).pattern === "pv" || rflat ? mat : (c, o) => roofMat(c, o, coverOf(m).pattern === "seam"))(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })));
       roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
       roofParts.push(...addMesh(geomFrom(side), mat(0xf4f1ea), false));
       // Tagrender, nedløbsrør og rygningssten (fra tagplanen)

@@ -41,7 +41,7 @@ const ttlOf = (w) => { const s = LIB[w.type]; return s.ttlOf ? s.ttlOf(w.cfg) : 
 export const isStaleEntry = (e, ttl, now = Date.now()) => !e || now - e.t > ttl;
 
 // ---------------- kontekst til load() ----------------
-function ctxFor(w) {
+export function ctxFor(w) {
   const on = isConnected();
   return {
     fetch: (...a) => globalThis.fetch(...a), now: new Date(), state, widget: w,
