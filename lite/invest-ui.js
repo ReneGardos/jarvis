@@ -4,6 +4,8 @@ import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
 import { DEFAULT_WATCH } from "./trader.js";
+import { mergeHoldings } from "./invest-plus.js";
+import { mountPlus } from "./invest-plus-ui.js";
 
 const srv = { get: (p) => api(p), post: (p, body) => api(p, { method: "POST", body }) };
 const T = () => { const t = (state.settings.trader ||= {}); t.watch ||= [...DEFAULT_WATCH]; t.alerts ||= []; return t; };
@@ -176,7 +178,7 @@ let pending = false;
 /** Tegn siden. Mens du skriver i et felt, venter baggrundsopdateringer, så teksten ikke forsvinder (force = din egen handling). */
 function paint(force = false) {
   if (!root) return;
-  if (!force && root.querySelector("form input:focus, form select:focus")) { pending = true; return; }
+  if (!force && root.querySelector("form input:focus, form select:focus, form textarea:focus")) { pending = true; return; }
   pending = false;
   if (!isConnected()) { root.innerHTML = `<div class="card"><h3>Investering</h3><p>Log ind på serveren for at se kurser, nyheder og din beholdning.</p><button type="button" class="btn sm" data-act="login">Åbn Konto</button></div>`; return; }
   const ms = marketStatus();
@@ -187,9 +189,13 @@ function paint(force = false) {
   const body = detail ? detailHtml() : `${briefHtml()}
     <div class="card"><h3>Markedet nu</h3><div class="iv-tiles">${D.over.length ? D.over.map(tile).join("") : `<p class="muted">${D.at ? "Ingen kurser." : "Henter kurser …"}</p>`}</div></div>
     <div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${scanHtmlCard()}</div></div>
+    <div id="ivPlus"></div>
     ${newsHtml(D.news, "Markedsnyheder")}`;
   root.innerHTML = `<div class="iv">${head}${body}<p class="muted iv-small iv-foot">${esc(FORBEHOLD)}</p></div>`;
   paintStatus();
+  // Ekstra kort: sammenlign, fordeling, import fra Nordnet/Saxo og kommende regnskaber (invest-plus-ui.js holder selv sin tilstand)
+  if (!detail) mountPlus($("#ivPlus", root), { kurser: [...D.kurser, ...D.over.filter((q) => !D.kurser.some((k) => keyOf(k.symbol) === keyOf(q.symbol)))], watch: T().watch, holdings: I().holdings, srv,
+    addHoldings: (rows) => { const r = mergeHoldings(I().holdings, rows); I().holdings = r.holdings; persist(); paint(true); load(); return r; } });
 }
 
 function onClick(e) {
