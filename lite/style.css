@@ -6324,6 +6324,19 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
   background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.012) 45%), var(--panel); box-shadow: 0 1px 0 rgba(255,255,255,.05) inset, 0 10px 26px -16px rgba(0,0,0,.65);
   font-size: 14px; line-height: 1.4; color: var(--text); text-align: left; }
 .ec + .ec { margin-top: 12px; }
+/* Aktie-/kryptoanalysen i chatten (forretning.js marketHtml) */
+.mk-spark { width: 100%; height: 84px; display: block; }
+.mk-spark polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.mk-spark.up polyline { stroke: var(--ok, #2fb67c); } .mk-spark.down polyline { stroke: var(--err, #e5484d); }
+.mk-spark polygon { stroke: none; opacity: .13; } .mk-spark.up polygon { fill: var(--ok, #2fb67c); } .mk-spark.down polygon { fill: var(--err, #e5484d); }
+.mk-verdict { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; font-size: 14px; } .mk-verdict .ec-pill { min-width: 0; padding: 4px 12px; font-size: 12.5px; }
+.mk-sum { margin: 0; font-size: 14px; line-height: 1.5; }
+.mk-news { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.mk-news li { display: flex; gap: 9px; align-items: flex-start; } .mk-news li > span { display: grid; gap: 1px; min-width: 0; }
+.mk-news a { color: var(--text); text-decoration: none; overflow-wrap: anywhere; } .mk-news a:hover { text-decoration: underline; } .mk-news small { color: var(--muted); font-size: 12px; }
+.mk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--muted); } .mk-dot.pos { background: var(--ok, #2fb67c); } .mk-dot.neg { background: var(--err, #e5484d); }
+.mk-more summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; } .mk-more[open] summary { margin-bottom: 8px; }
+#chat .ec .mk-news li { padding-left: 0; }
 .ec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ec-h b { font-size: 16.5px; letter-spacing: -.01em; } .ec-h span { flex: none; font-size: 12.5px; color: var(--muted); }
 .ec-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
@@ -6940,3 +6953,11 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
   .cad-app[data-split] .v3d-canvas { height: min(62vh, 640px); }
 }
 @media (min-width: 1100px) { .cad-app[data-split] .cad-navwrap .cad-tabs { display: none; } }
+
+/* Rum: manglende glas vises ved krydset · Design: stilarter i to kolonner med farvebånd */
+.rm-tab .bad small { font-size: 10.5px; font-weight: 600; margin-left: 2px; white-space: nowrap; }
+.ds-grid.styles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.ds-style { padding: 0 0 10px; overflow: hidden; border-radius: 14px; align-content: start; gap: 6px; }
+.ds-style .ds-chips { width: 100%; gap: 0; } .ds-style .ds-chips i { flex: 1; height: 38px; border-radius: 0; box-shadow: none; }
+.ds-style b, .ds-style small { padding: 0 10px; } .ds-style small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.ds-style.on { box-shadow: 0 0 0 2px var(--accent); }
