@@ -129,7 +129,7 @@ export function daysUntil(date, now = new Date()) {
   return Math.round((Date.UTC(y, m - 1, d) - a) / 864e5);
 }
 
-const invoiceTotal = (i) => (i.linjer || []).reduce((a, l) => a + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25;
+export const invoiceTotal = (i) => (i.linjer || []).reduce((a, l) => a + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25;
 
 /** Faktureret omsætning pr. måned (inkl. moms) de seneste n måneder. */
 export function revenueByMonth(business, now = new Date(), n = 6) {
@@ -421,17 +421,27 @@ const QUICK = { "Tal med Jarvis": ["voice", "mic"], "Spørg Jarvis": ["chat", "c
   "Svar på besked": ["reply", "reply"], "Ny tegning": ["tegning", "ruler"], "Mail": ["mail", "mail"], "Møde": ["meeting", "calendar"], "Bolig & marked": ["bolig", "home"], "Byg en side": ["pages", "pages"], "Agenter": ["agents", "bot"] };
 
 /** Fremdrift mod et mål + prognose ud fra hvor langt man er i perioden. Ren funktion. */
+/** Dagens dato i lokal tid (toISOString er UTC, så i Danmark blev "mandag kl. 00" til søndag). */
+export const localDay = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+
+/** Perioden og det, der tæller med i målet: { days: [datoer], items: [{ day, n, title, sub, go }] }. Ren funktion. */
+export function goalItems(st = {}, c = {}, now = new Date()) {
+  const b = st.business || {}, week = c.metric === "opgaver" || c.metric === "vagter", kunde = (id) => (b.customers || []).find((x) => x.id === id)?.navn || "Kunde";
+  const first = week ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const n = week ? 7 : new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: n }, (_, i) => localDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)));
+  const made = (x) => (x.createdAt ? localDay(x.createdAt) : String(x.oprettet || "").slice(0, 10));
+  const all = c.metric === "opgaver" ? (st.tasks || []).filter((t) => t.done && t.doneAt).map((t) => ({ day: localDay(t.doneAt), n: 1, title: t.title || "Opgave" }))
+    : c.metric === "kunder" ? (b.customers || []).map((x) => ({ day: made(x), n: 1, title: x.navn || "Kunde" }))
+    : c.metric === "vagter" ? (b.jobs || []).map((j) => ({ day: String(j.dato || ""), n: 1, title: kunde(j.kunde), sub: j.beskrivelse || "" }))
+    : (b.invoices || []).filter((i) => i.status !== "kladde").map((i) => ({ day: String(i.dato || ""), n: invoiceTotal(i), title: kunde(i.kunde), sub: `Faktura ${i.nr ?? ""}` }));
+  return { days, items: all.filter((x) => x.day >= days[0] && x.day <= days[n - 1]).sort((x, y) => (x.day < y.day ? 1 : x.day > y.day ? -1 : 0)) };
+}
+
 export function goalProgress(st = {}, c = {}, now = new Date()) {
-  const b = st.business || {}, target = Math.max(1, +c.target || 1);
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const dow = (now.getDay() + 6) % 7, weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow), weekKey = dayKey(weekStart);
-  const weekEnd = dayKey(new Date(weekStart.getTime() + 6 * 864e5));
-  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  let value = 0, label = "", frac = 1, money = false;
-  if (c.metric === "opgaver") { value = (st.tasks || []).filter((t) => t.done && t.doneAt && dayKey(t.doneAt) >= weekKey).length; label = "løste opgaver denne uge"; frac = (dow + 1) / 7; }
-  else if (c.metric === "kunder") { value = (b.customers || []).filter((x) => String(x.oprettet || x.createdAt || "").slice(0, 7) === month || (x.createdAt && new Date(x.createdAt).toISOString().slice(0, 7) === month)).length; label = "nye kunder denne måned"; frac = now.getDate() / dim; }
-  else if (c.metric === "vagter") { value = (b.jobs || []).filter((j) => j.dato >= weekKey && j.dato <= weekEnd).length; label = "vagter denne uge"; frac = 1; }
-  else { value = (b.invoices || []).filter((i) => (i.dato || "").startsWith(month) && i.status !== "kladde").reduce((a, i) => a + (i.linjer || []).reduce((s2, l) => s2 + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25, 0); label = "omsætning denne måned"; frac = now.getDate() / dim; money = true; }
+  const { days, items } = goalItems(st, c, now), target = Math.max(1, +c.target || 1);
+  const [label, money] = { opgaver: ["løste opgaver denne uge", false], kunder: ["nye kunder denne måned", false], vagter: ["vagter denne uge", false] }[c.metric] || ["omsætning denne måned", true];
+  const value = items.reduce((a, x) => a + x.n, 0), frac = c.metric === "vagter" ? 1 : (days.indexOf(localDay(now)) + 1) / days.length;
   const forecast = frac > 0 ? value / frac : value;
   return { value, target, label, money, forecast, onTrack: forecast >= target };
 }
@@ -444,6 +454,20 @@ export async function pingUrl(url, f = globalThis.fetch, timeout = 8000) {
   catch { return { url, up: false, ms: null }; }
   finally { clearTimeout(timer); }
 }
+
+const UP_KEY = "jarvis-oppetid";
+const upStore = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+/** Målingerne for en adresse på denne enhed: [[tid, ms eller 0 når den ikke svarede], …] */
+export function uptimeLog(url, store = upStore()) { try { const l = JSON.parse(store?.getItem(UP_KEY) || "{}")[url]; return Array.isArray(l) ? l : []; } catch { return []; } }
+/** Mål adresserne og gem svaret (de seneste 200 pr. adresse). Er enheden selv uden net, gemmes intet. */
+export async function checkSites(urls, f, { store = upStore(), now = Date.now() } = {}) {
+  const rs = await Promise.all(urls.map((u) => pingUrl(u, f)));
+  if (rs.some((r) => r.up) || globalThis.navigator?.onLine !== false) {
+    try { const all = JSON.parse(store?.getItem(UP_KEY) || "{}"); for (const r of rs) all[r.url] = [...(all[r.url] || []), [now, r.up ? Math.max(1, r.ms) : 0]].slice(-200); store?.setItem(UP_KEY, JSON.stringify(all)); } catch { /* uden lager vises kun den seneste måling */ }
+  }
+  return rs;
+}
+export const siteUrls = (c) => { const urls = String(c.urls || "").split(/[\s,]+/).filter((u) => /^https:\/\//.test(u)).slice(0, 6); if (!urls.length) throw new Error("Skriv en https-adresse under ✎"); return urls; };
 
 // ---------------- selve biblioteket ----------------
 export const LIB = {
@@ -822,11 +846,7 @@ export const LIB = {
   uptime: {
     title: "Hjemmeside-status", cat: "proj", desc: "Er din hjemmeside oppe, og hvor hurtigt svarer den?", ttl: 5 * MIN,
     fields: [{ k: "urls", label: "Adresser (én pr. linje)", long: true, def: "https://successcleaning.dk" }],
-    async load(c, { fetch: f }) {
-      const urls = String(c.urls || "").split(/[\s,]+/).filter((u) => /^https:\/\//.test(u)).slice(0, 6);
-      if (!urls.length) throw new Error("Skriv en https-adresse under ✎");
-      return Promise.all(urls.map((u) => pingUrl(u, f)));
-    },
+    load: async (c, { fetch: f }) => checkSites(siteUrls(c), f),
     render(rs) {
       return list(rs.map((r) => row(`<span class="st-dot ${r.up ? "ok" : "bad"}"></span>${esc(r.url.replace(/^https:\/\//, ""))}`, r.up ? `${r.ms} ms` : "Svarer ikke"))) + note("Tjekkes hvert 5. minut, mens forsiden er åben");
     },

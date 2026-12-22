@@ -61,3 +61,9 @@ test("ingen side kan tegne sig oven på den næste: #view udskiftes, og sene sid
   assert.doesNotMatch(blk, /(?<!onPage\()import\("[^"]+"\)\.then\(\((\w)\) => \1\.render/);
   assert.match(app, /old\.replaceWith\(fresh\)/);
 });
+test("et spørgsmål til chatten går ikke tabt, når man går videre til en anden side", async () => {
+  const { readFileSync } = await import("node:fs"), src = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(src, /if \(\$\("#composer"\)\) submit\(t\); else askQueue \?\?= t;/);
+  assert.ok(!/\$\("#attach"\)\.innerHTML/.test(src), "drawAttach skal tåle, at chatten er væk");
+  assert.match(readFileSync(new URL("../bolig-kort.js", import.meta.url), "utf8"), /if \(!el\.isConnected\) return;/);
+});
