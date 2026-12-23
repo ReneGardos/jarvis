@@ -202,7 +202,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       return `<line class="pe-ophit ${sel ? "sel" : ""}" data-op="${i}:${j}" x1="${c[0] - g.ux * o.width / 2}" y1="${-(c[1] - g.uy * o.width / 2)}" x2="${c[0] + g.ux * o.width / 2}" y2="${-(c[1] + g.uy * o.width / 2)}" stroke-width="${Math.max((w.thickness || 300) + 120, 26 * s)}"/>`; }); }).join("");
     // Rum: flade, navn og areal (fundet ud fra væggene – opdateres når du flytter en væg)
     const rooms = layers.rooms && m.walls?.length >= 3 ? roomsOf(m) : [];
-    const roomFill = rooms.map((r) => `<rect class="pe-room" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`).join("");
+    // Rumflader i rummets rigtige form, tonet efter rumtype (vådrum blå, ophold varm, værelser neutral, gang mørk) – som på en salgsopstilling
+    const kindOf = (n) => (/bad|wc|toilet|bryggers|vask/i.test(n) ? "wet" : /stue|alrum|køkken|koekken|spise/i.test(n) ? "live" : /værelse|vaerelse|sove|kontor|kammer/i.test(n) ? "bed" : /gang|entr|forstue|hall|fordeling/i.test(n) ? "hall" : /udhus|udestue|garage|carport|depot|skur|vinterhave/i.test(n) ? "out" : "");
+    const roomFill = rooms.map((r) => (r.poly?.length >= 3 ? `<polygon class="pe-room ${kindOf(r.name || "")}" points="${r.poly.map((p) => `${p[0]},${-p[1]}`).join(" ")}"/>` : `<rect class="pe-room ${kindOf(r.name || "")}" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`)).join("");
     const labeled = new Set();
     const labels = layers.text ? (m.labels || []).map((l, k) => {
       const r = rooms.find((q) => q.name === l.text && !labeled.has(q)); if (r) labeled.add(r);
@@ -233,7 +235,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       for (const a of A.ys) { const x0 = bb.minX - far, x1 = bb.maxX + far; axes += `<line class="pe-axis" x1="${x0 + r}" y1="${-a.v}" x2="${x1 - r}" y2="${-a.v}"/>` + bub(x0, -a.v, a.label) + bub(x1, -a.v, a.label); }
     }
     // Dør- og vinduesmærker
-    const tagsSvg = layers.tags && layers.openings ? openingSchedule(m).tags.map((t) => t.door
+    // Zoomet helt ud (hele huset på en telefon) ligger mærkerne oven i rumnavnene – de vises, når der zoomes ind
+    const tagsSvg = layers.tags && layers.openings && s < 30 ? openingSchedule(m).tags.map((t) => t.door
       ? `<g class="pe-tag door${t.ny ? " ny" : ""}"><circle cx="${t.x}" cy="${-t.y}" r="${8.5 * s}"/><text x="${t.x}" y="${-t.y + 3.3 * s}" font-size="${8.5 * s}" text-anchor="middle">${t.code}</text></g>`
       : `<g class="pe-tag${t.ny ? " ny" : ""}"><rect x="${t.x - 10 * s}" y="${-t.y - 6.5 * s}" width="${20 * s}" height="${13 * s}" rx="${2 * s}"/><text x="${t.x}" y="${-t.y + 3.3 * s}" font-size="${8.5 * s}" text-anchor="middle">${t.code}</text></g>`).join("") : "";
     const leg = $(".pe-legend", host); if (leg) leg.hidden = !(m.walls || []).some((w) => w.phase === "ny");

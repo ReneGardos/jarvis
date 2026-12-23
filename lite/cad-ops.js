@@ -179,6 +179,16 @@ export function applyOp(model, op) {
       it.y = Math.round(Math.max(r.bbox.y0 + hd + 60, Math.min(r.bbox.y1 - hd - 60, it.y + (s === "n" ? mm : s === "s" ? -mm : 0))));
       return { m, tekst: `${navn} i ${r.navn} er flyttet mod ${SIDE_NAME[s]}.` };
     }
+    if (kind === "udestue" || kind === "tilbygning") {
+      // Gør rummet til en let tilbygning: glas fra gulv til tag i ydervæggene, tynde vægge, og markeret som tilbygning
+      const r = need(op.rum); let n = 0;
+      for (const sd of ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, r, sd)) { if (w.type !== "ext") continue; const [a, z] = span(w, r), L = z - a; if (L < 900) continue;
+        w.openings = (w.openings || []).filter((o) => o.type === "door" || o.pos < a || o.pos > z); const cnt = Math.max(1, Math.round(L / 1500)), bw = Math.floor((L - 300 - (cnt - 1) * 120) / cnt / 10) * 10;
+        for (let k = 0; k < cnt; k++) { const pos = a + 150 + bw / 2 + k * (bw + 120); if (fits(w, pos, bw)) { w.openings.push({ type: "window", width: bw, height: 1900, sill: 200, glasvaeg: true, pos: Math.round(pos) }); n++; } } w.openings.sort((p, q) => p.pos - q.pos); }
+      if (!n) throw new Error(`${r.navn} har ingen ydervæg med plads til glas.`);
+      m.meta = { ...(m.meta || {}), tilbygning: [...new Set([...(m.meta?.tilbygning || []), r.name || r.navn])] };
+      return { m, tekst: `${r.navn} er nu en let tilbygning med glas fra gulv til tag (${n} glaspartier).` };
+    }
     if (kind === "tag") {
       const T = { saddeltag: "gable", sadeltag: "gable", gable: "gable", valmtag: "hip", valm: "hip", hip: "hip", fladt: "flat", flat: "flat", fladttag: "flat", ensidig: "mono", mono: "mono" }, type = T[norm(op.type)] || m.roof?.type || "gable";
       const p = +op.haeldning; m.roof = { ...(m.roof || {}), type, ...(p >= 0 && p <= 60 && op.haeldning != null ? { pitch: Math.round(p) } : {}) };
@@ -223,6 +233,7 @@ Mulige ændringer (brug rummenes navne præcis som de står i listen):
 {"op":"flyt_moebel","rum":"Stue","type":"sofa","retning":"nord","mm":500}   {"op":"drej_moebel","rum":"Stue","type":"sofa"}
 {"op":"indret","rum":"Værelse 1"}   // møblér rummet efter dets type; uden "rum" = hele huset.   {"op":"ryd_moebler","rum":"Stue"}
 Møbeltyper: ${Object.keys(CATALOG).join(", ")}
+{"op":"udestue","rum":"Stue"}   // gør rummet til en let tilbygning/udestue med glasvægge
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"etager","antal":2}   {"op":"vaeghoejde","mm":2500}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
