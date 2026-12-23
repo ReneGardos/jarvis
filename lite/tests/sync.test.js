@@ -146,3 +146,17 @@ test("start med tomt eller ulæseligt lager sletter intet på serveren (minder, 
   const igen = await run(k(disk), () => true); assert.deepEqual(antal(), [2, 1, 1]);              // næste start med det rigtige lager
   igen.memories = igen.memories.filter((m) => m.id !== "m1"); await run(igen, () => true); assert.deepEqual(antal(), [1, 1, 1]);     // rigtige sletninger virker stadig
 });
+
+test("gendan fra sikkerhedskopi: kun det manglende kommer tilbage, og det nye røres ikke", async () => {
+  const { NAVNE, backups, restore, restoreItems } = await import("../sync.js");
+  assert.deepEqual(Object.keys(COLLECTIONS).filter((k) => !NAVNE[k]), []);                      // alle samlinger har et dansk navn
+  assert.deepEqual(restoreItems([{ id: "a", t: "ny" }], [{ id: "a", t: "gl" }, { id: "b" }]), { items: [{ id: "a", t: "ny" }, { id: "b" }], antal: 1 });
+  const state = { settings: { profile: { navn: "René", firma: "", om: "" } }, business: {}, memories: [{ id: "m9" }], tasks: [{ id: "t1" }] };
+  const dok = { "bak.memories": [{ id: "m1" }, { id: "m9" }], "bak.tasks": [{ id: "t1" }], "bak.profile": [{ id: "profile", navn: "R", om: "Tømrer" }], "bak.ukendt": [{ id: 1 }] };
+  const api = async (p) => (p === "/api/sync" ? { collections: Object.fromEntries([...Object.keys(dok), "tasks"].map((k) => [k, { rev: 1, updated_at: "2026-12-23T10:00:00Z" }])) } : { data: dok[p.split("/").pop()] });
+  assert.deepEqual((await backups({ api, state })).map((b) => [b.navn, b.antal]), [["Minder", 1], ["Profil", 1]]);
+  const gemt = []; assert.equal(await restore("memories", { api, state, save: (k) => gemt.push(k) }), 1);
+  assert.deepEqual(state.memories.map((m) => m.id), ["m9", "m1"]); assert.deepEqual(gemt, ["memories"]);
+  await restore("profile", { api, state, save() {} }); assert.deepEqual(state.settings.profile, { navn: "René", firma: "", om: "Tømrer" });
+  assert.deepEqual(await backups({ api, state }), []);
+});

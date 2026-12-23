@@ -41,7 +41,7 @@ export function attachSite(m, d) {
     fravalgt ? `${fravalgt} bygning${fravalgt > 1 ? "er" : ""} i nærheden er udeladt, fordi ${site.grundPts ? "de ligger uden for skellet" : "de sandsynligvis er naboens"}.` : null,
     turn ? "Tegningen lå på tværs af kortets hus, så det hele er drejet en kvart omgang, og nord kendes ikke." : null,
     afvig > 1.5 ? `Kortets hus er ${String(afvig).replace(".", ",")} m anderledes i ydermål end din tegning – tjek, at grunden ligger rigtigt om huset.` : null,
-    "Ligger det spejlvendt i forhold til virkeligheden, så sig det."].filter(Boolean);
+    "Ligger det forkert om huset? Sig eller skriv “spejlvend grunden”, “drej grunden 90 grader” eller “fjern skur 2”."].filter(Boolean);
   return { m: { ...m, site }, tekst: `${site.adresse || "Adressen"}: ${dele.join(" og ")} er lagt om huset.`, noter };
 }
 
