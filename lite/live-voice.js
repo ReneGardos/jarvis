@@ -40,7 +40,7 @@ export function unfinished(text) {
   const t = String(text || "").trim();
   if (!t || /[!?]$/.test(t)) return false;
   if (/(?:,|\.\.\.|…|-)$/.test(t)) return true;
-  const words = t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/).filter(Boolean);
+  const words = t.toLowerCase().replace(/(\p{L})['’´`-](?=\p{L})/gu, "$1").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/).filter(Boolean);
   return words.length > 0 && OPEN_END.has(words.at(-1));
 }
 /** Sæt to bidder sammen til én sætning. Ren funktion. */
