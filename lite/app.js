@@ -271,7 +271,7 @@ function askGuided(id) {
 
 /** Værktøjer der bare stiller Jarvis et spørgsmål i chatten. Tekst der slutter på ": " venter på, at du skriver resten. */
 export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: ", mineleads: "Vis mine leads", annoncer: "Undersøg annoncerne fra konkurrenten: ", annonceom: "Skriv min annonce om: ",
-  konvertering: "Hvor mange tilbud blev til ordrer", traderscan: "Scan mine aktier for udbrud", tidsmaskine: "Simulér en handel i: ", papirkonto: "Vis min papirkonto", kursalarm: "Tjek mine kursalarmer", aktier: "Analysér aktien: ",
+  konvertering: "Hvor mange tilbud blev til ordrer", traderscan: "Scan mine aktier for udbrud", tidsmaskine: "Simulér en handel i: ", papirkonto: "Vis min papirkonto", kursalarm: "Tjek mine kursalarmer", aktier: "Analysér aktien: ", investbud: "Hvad er dine bedste bud lige nu",
   dokument: "Lav et dokument: ", forretningsplan: "Lav en forretningsplan for: ", byggesag: "Lav en byggesag for adressen: ",
   lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
