@@ -233,3 +233,21 @@ export function parseOps(raw) {
   const ops = Array.isArray(j.aendringer) ? j.aendringer : Array.isArray(j.ændringer) ? j.ændringer : Array.isArray(j.ops) ? j.ops : [];
   return { ops: ops.filter((o) => o && typeof o === "object" && o.op), svar: String(j.svar || "").trim().slice(0, 300) };
 }
+
+/** Glasareal (m²) i et rums ydervægge – til dagslystjek. */
+export function roomGlass(m, r) {
+  let a = 0; for (const s of ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, r, s)) { if (w.type !== "ext") continue; const [p, q] = span(w, r); for (const o of w.openings || []) if (o.pos >= p && o.pos <= q) a += (o.width * (o.type === "door" ? (o.glas ? o.height * 0.7 : 0) : o.height)) / 1e6; }
+  return Math.round(a * 100) / 100;
+}
+/** Sider af rummet, der vender mod det fri (har ydervæg). */
+export function outerSides(m, r) { return ["s", "e", "w", "n"].filter((s) => wallsOnSide(m, r, s).some(({ w }) => w.type === "ext")).map((s) => SIDE_NAME[s]); }
+
+/** Er der en dør i væggen mellem to rum? */
+export function doorBetween(m, a, b) {
+  for (const s of ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, a, s)) { if (w.type !== "int") continue; const [p, q] = span(w, a), [p2, q2] = span(w, b), lo = Math.max(p, p2), hi = Math.min(q, q2);
+    const near = s === "n" ? Math.abs(b.bbox.y0 - a.bbox.y1) : s === "s" ? Math.abs(a.bbox.y0 - b.bbox.y1) : s === "e" ? Math.abs(b.bbox.x0 - a.bbox.x1) : Math.abs(a.bbox.x0 - b.bbox.x1);
+    if (near < 500 && hi > lo && (w.openings || []).some((o) => o.type === "door" && o.pos >= lo && o.pos <= hi)) return true; }
+  return false;
+}
+/** Har rummet en dør direkte ud til det fri? */
+export function outerDoor(m, r) { for (const s of ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, r, s)) { if (w.type !== "ext") continue; const [p, q] = span(w, r); if ((w.openings || []).some((o) => o.type === "door" && o.pos >= p && o.pos <= q)) return true; } return false; }

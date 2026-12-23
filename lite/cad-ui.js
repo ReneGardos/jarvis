@@ -7,6 +7,7 @@ import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA,
 import { levelView, mergeLevel, levelName } from "./levels.js";
 import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
 import { OPS_PROMPT, describeModel, parseOps, applyOps } from "./cad-ops.js";
+import { improvements, miniPlan } from "./plan-improve.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
@@ -120,9 +121,9 @@ const allSheets = (m) => {
   for (const sd of ["south", "east", "north", "west"]) { try { out.push(facadeProSVG(m, sd)); } catch {} }
   return out;
 };
-const PANE_NAME = { plan: "Plan", "3d": "3D", build: "Design", ark: "Plan 1:100", snit: "Snit", facader: "Facader", tag: "Tag", inst: "El og ventilation", kloak: "Kloak", rum: "Rum", tilbyg: "Tilbygning", eksport: "Eksport" };
+const PANE_NAME = { plan: "Plan", "3d": "3D", build: "Design", ark: "Plan 1:100", snit: "Snit", facader: "Facader", tag: "Tag", inst: "El og ventilation", kloak: "Kloak", forbedr: "Planløsning", rum: "Rum", tilbyg: "Tilbygning", eksport: "Eksport" };
 // Fem arbejdsflader i stedet for elleve faner i træk. "Design" er 3D-huset med valgene ved siden af.
-const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]], ["build", "Design", "swatch", ["build"]], ["docs", "Tegninger", "sheets", ["ark", "snit", "facader", "tag", "inst", "kloak"]], ["proj", "Projekt", "folder", ["rum", "tilbyg", "eksport"]]];
+const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]], ["build", "Design", "swatch", ["build"]], ["docs", "Tegninger", "sheets", ["ark", "snit", "facader", "tag", "inst", "kloak"]], ["proj", "Projekt", "folder", ["forbedr", "rum", "tilbyg", "eksport"]]];
 const modeOf = (p) => MODES.find((m) => m[3].includes(p)) || MODES[0], lastPane = Object.fromEntries(MODES.map((m) => [m[0], m[3][0]]));
 const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
@@ -244,6 +245,7 @@ export function renderDrawing(host) {
         ${dl([["facSvg", "SVG (tegning)"], ["facDxf", "DXF (AutoCAD)"], ["facPrint", "Print / PDF"]])}</div>
       <div class="cad-kpi" id="cadFacKpi"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
+    <section class="cad-pane" data-p="forbedr"><div id="cadImprove"></div></section>
     <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
     <section class="cad-pane" data-p="tag"><div id="cadTag"></div></section>
     <section class="cad-pane" data-p="inst"><div id="cadInst"></div></section>
@@ -401,6 +403,7 @@ function renderPane(m) {
   else if (pane === "snit") renderSection(m);
   else if (pane === "build") renderBuild(m);
   else if (pane === "facader") renderFacades(m);
+  else if (pane === "forbedr") renderImprove(m);
   else if (pane === "tilbyg") renderAnnex(m);
   else if (pane === "kloak") renderKloak(m);
   else if (pane === "tag") renderTag(m);
@@ -939,6 +942,28 @@ async function aiEditModel(cur, instruction) {
 }
 
 export { aiEditModel };
+
+// ---------------- Planløsning: forslag til et bedre hus ----------------
+function renderImprove(m) {
+  const host = $("#cadImprove"); if (!host) return;
+  if (!m.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller hent et hus først – så foreslår Jarvis forbedringer af planløsningen.</div>`; return; }
+  let list = []; try { list = improvements(m); } catch (e) { console.warn("plan-improve", e); }
+  const dkn = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+  host.innerHTML = `<div class="pi-head"><h3>Forslag til en bedre planløsning</h3><p class="muted">Jarvis har set på rummenes størrelse, lys og sammenhæng. Hvert forslag vises før og efter – tryk “Brug forslaget” for at tegne det ind. Du kan altid fortryde.</p></div>
+  ${list.length ? list.map((p, i) => `<article class="pi-card" data-pi="${i}">
+      <header><span class="pi-no">${i + 1}</span><h4>${esc(p.titel)}</h4></header>
+      <p>${esc(p.hvorfor)}</p>
+      <div class="pi-plans"><figure>${miniPlan(m, { w: 260 })}<figcaption>Nu</figcaption></figure><figure class="ny">${miniPlan(p.m, { w: 260, mark: p.tal.map((t) => t.navn) })}<figcaption>Forslag</figcaption></figure></div>
+      ${p.tal.length ? `<div class="cad-kpi">${p.tal.map((t) => `<div><span>${esc(t.navn)}</span><b>${dkn(t.foer)} → ${t.efter == null ? "–" : dkn(t.efter)} m²</b></div>`).join("")}</div>` : ""}
+      <ul class="pi-why">${p.gevinst.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>
+      <div class="row"><button class="btn primary" type="button" data-pi-use="${i}">Brug forslaget</button><button class="btn" type="button" data-pi-3d="${i}">Se i 3D</button></div>
+    </article>`).join("") : `<div class="card"><p>Jarvis fandt ingen oplagte forbedringer – rummene har fornuftige størrelser, lys og forbindelser.</p></div>`}
+  <div class="card pi-ask"><h4>Har du selv en idé?</h4><p class="muted">Skriv eller sig den, så tegner Jarvis den ind – fx “gør badet 3 meter bredt” eller “fjern væggen mellem køkken og stue”.</p><div class="row"><button class="btn" type="button" id="piAsk">✦ Skriv en ændring</button><button class="btn" type="button" id="piTalk">🎙 Sig det</button></div></div>`;
+  const use = (i, then) => { const p = list[i]; if (!p) return; setModel(p.m); refresh(); toast("✓ " + p.titel + " er tegnet ind – fortryd med ↶ i Plan"); then?.(); };
+  host.querySelectorAll("[data-pi-use]").forEach((b) => (b.onclick = () => use(+b.dataset.piUse, () => renderImprove(getModel()))));
+  host.querySelectorAll("[data-pi-3d]").forEach((b) => (b.onclick = () => use(+b.dataset.pi3d, () => setPane("3d"))));
+  $("#piAsk").onclick = () => $("#wsAsk")?.click(); $("#piTalk").onclick = () => $("#wsTalk")?.click();
+}
 
 // ---------------- Tal med Jarvis, mens du ser tegningen ----------------
 // Tryk på mikrofonen: sig en ændring, Jarvis udfører den, siger hvad han gjorde – og lytter igen, til du siger "stop".

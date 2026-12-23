@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scoreMoves, scoreMovesHtml, whatIf, whatIfHtml, digestHtml, scoreBlock, stress, stressHtml, backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
+import { snapshotValue, valueStats, valueHistHtml, checkup, checkupHtml, regimeHtml, thesisHtml, scoreMoves, scoreMovesHtml, whatIf, whatIfHtml, digestHtml, scoreBlock, stress, stressHtml, backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
 
 const idea = (o = {}) => ({ symbol: "NVDA", key: "nvda", navn: "NVDA", klasse: "amerikansk aktie", score: 81, type: "Momentum", risiko: "Middel", kurs: 188.4, afkast_3m: 14.2, afkast_1aar: 41.5,
   grunde: ["Op 42 % på et år", "Over både 50- og 200-dages snit (optrend)"], advarsler: ["RSI 80 – steget meget på kort tid"], spark: [1, 2, 3], ...o });
@@ -116,4 +116,62 @@ test("score i bevægelse og hvad nu hvis", () => {
   const wh = whatIfHtml({ sym: "novo", kr: 10000, foer, efter }, "Novo Nordisk");
   for (const must of [/10\.000 kr\. i Novo Nordisk/, /sænker udsvingene/, /24,3/, /20,1/, /class="up"/, /siger intet om, hvorvidt købet er en god idé/]) assert.match(wh, must);
   assert.match(whatIfHtml({ sym: "x", kr: 1, foer: efter, efter: foer }), /øger udsvingene/);
+});
+
+test("markedsklima, for og imod og tjek af beholdningen", () => {
+  const k = regimeHtml({ navn: "Modvind", bredde_pct: 20, optrend: 6, nedtrend: 15, steget_3m: 9, antal: 30, snit_score: 44, tekst: "Mange i nedtrend." });
+  for (const must of [/Markedsklima/, /class="iv-chg down">Modvind/, /6 af 30/, /15 i nedtrend/, /Mange i nedtrend/]) assert.match(k, must);
+  assert.equal(regimeHtml(null), "");
+  const t = thesisHtml({ metode: "AI", kort: "Stærk trend.", forbehold: "Ikke en anbefaling", for: [{ tekst: "Hævet <mål>", kilde: { titel: "Novo hæver", url: "https://a" } }], imod: [], hold_oeje: ["Regnskab 5/2"] });
+  for (const must of [/For og imod/, /Hævet &lt;mål&gt;/, /href="https:\/\/a"/, /betyder ikke, at der ingen risiko er/, /Regnskab 5\/2/, /Skrevet af AI/, /Ikke en anbefaling/]) assert.match(t, must);
+  assert.match(thesisHtml({ metode: "tal", for: [], imod: [{ tekst: "RSI 80" }] }), /AI svarede ikke/);
+  const risk = { udsving_pct: 38, beta: 1.5, spredning_gevinst_pct: 6, bidrag: [{ symbol: "NVDA", vaegt_pct: 45, andel_af_risiko_pct: 72 }, { symbol: "TSLA", vaegt_pct: 30, andel_af_risiko_pct: 20 }, { symbol: "novo", vaegt_pct: 25, andel_af_risiko_pct: 8 }],
+    foelges_ad: [{ a: "NVDA", b: "TSLA", korrelation: 0.81 }, { a: "NVDA", b: "novo", korrelation: 0.3 }] };
+  const res = { klima: { navn: "Modvind" }, alle: [{ symbol: "TSLA", navn: "Tesla", score: 28 }, { symbol: "NVDA", navn: "Nvidia", score: 80 }] };
+  const f = checkup(risk, res, { nvda: "Nvidia", tsla: "Tesla" });
+  assert.deepEqual(f.map((x) => x.titel), ["Ét papir fylder meget", "Store udsving", "Risikoen er skævt fordelt", "Papirer, der følges ad", "Lille effekt af spredningen", "Følsom over for markedet", "Papirer med lav score", "Markedet er i modvind"]);
+  assert.match(f[0].tekst, /Nvidia udgør 45 %/); assert.match(f[3].tekst, /Nvidia og Tesla/); assert.doesNotMatch(f[3].tekst, /novo/); assert.match(f[6].tekst, /Tesla \(28\)/); assert.match(f[6].tekst, /ikke en opfordring til at sælge/);
+  const ro = checkup({ udsving_pct: 14, beta: 0.9, spredning_gevinst_pct: 30, bidrag: [1, 2, 3, 4, 5].map((i) => ({ symbol: `S${i}`, vaegt_pct: 20, andel_af_risiko_pct: 20 })), foelges_ad: [] });
+  assert.equal(ro.length, 1); assert.equal(ro[0].niveau, 0); assert.match(ro[0].tekst, /ikke en garanti/);
+  assert.equal(checkup({ udsving_pct: 20, bidrag: [{ symbol: "A", vaegt_pct: 100, andel_af_risiko_pct: 100 }] })[0].titel, "Kun ét papir");
+  assert.deepEqual(checkup(null), []);
+  const h = checkupHtml(f);
+  assert.match(h, /Jarvis' tjek af min beholdning/); assert.match(h, /class="n2"/); assert.match(h, /ikke råd om at købe eller sælge/);
+});
+
+test("værdi over tid: ét tal pr. dag, statistik og kort", () => {
+  let h = snapshotValue([], 100000.4, "2026-12-20");
+  h = snapshotValue(h, 101000, "2026-12-20");                     // samme dag: overskrives
+  assert.deepEqual(h, [{ dato: "2026-12-20", v: 101000 }]);
+  assert.equal(snapshotValue(h, 101000, "2026-12-20"), h);          // uændret → samme liste (intet at gemme)
+  assert.equal(snapshotValue(h, 0, "2026-12-21"), h);
+  h = snapshotValue(snapshotValue(h, 104000, "2026-12-21"), 99000, "2026-12-22");
+  const st = valueStats(h);
+  assert.equal(st.kr, -2000); assert.equal(st.pct, -2); assert.equal(st.bedste.kr, 3000); assert.equal(st.vaerste.kr, -5000); assert.equal(st.fra_top_pct, -4.8); assert.equal(st.dage, 3);
+  assert.equal(valueStats(h.slice(0, 1)), null);
+  const html = valueHistHtml(h);
+  for (const must of [/Værdi over tid/, /-2\.000 kr/, /\+3\.000 kr/, /-5\.000 kr/, /ikke et rent afkast/, /<svg/]) assert.match(html, must);
+  assert.match(valueHistHtml(h.slice(0, 1)), /Kurven kommer/); assert.equal(valueHistHtml([]), "");
+  let lang = []; for (let k = 0; k < 450; k++) lang = snapshotValue(lang, 1000 + k, `d${k}`);
+  assert.equal(lang.length, 400);
+});
+
+test("chat-værktøjerne market_thesis og portfolio_check", async () => {
+  const { runControl, controlHelpFor } = await import("../chat-actions.js");
+  const { state } = await import("../core.js");
+  const T = { navn: "Novo Nordisk", score: 71, kort: "Stærk trend.", for: [{ tekst: "Over 200-dages snit" }], imod: [{ tekst: "Store udsving" }], hold_oeje: [], metode: "AI", forbehold: "Ikke en anbefaling om at købe eller sælge." };
+  const r = await runControl({ tool: "market_thesis", symbol: "novo" }, { api: { get: async (p) => { assert.equal(p, "/api/markets/thesis?symbol=novo"); return T; } }, isConnected: () => true });
+  assert.ok(r.ok); assert.match(r.text, /FOR: Over 200-dages snit\. IMOD: Store udsving/); assert.match(r.html, /For og imod/); assert.match(r.html, /data-mk="open:novo"/);
+  assert.equal((await runControl({ tool: "market_thesis" }, { api: {}, isConnected: () => true })).ok, false);
+  state.settings.invest = { holdings: [] };
+  const tom = await runControl({ tool: "portfolio_check" }, { api: {}, isConnected: () => true });
+  assert.equal(tom.ok, false); assert.match(tom.html, /tab:mine/);
+  state.settings.invest = { holdings: [{ id: "1", sym: "NVDA", antal: 10, kurs: 100 }] };
+  const sent = [];
+  const api = { get: async (p) => { sent.push(p); return { kurser: [{ symbol: "NVDA", key: "nvda", navn: "Nvidia", kurs: 200, valuta: "USD", aendring_pct: 1 }, { symbol: "DKK=X", key: "dkk=x", kurs: 7, valuta: "DKK" }] }; },
+    post: async (p, b) => { sent.push([p, b]); return { udsving_pct: 40, vaerste_dag_95_pct: 3.1, stoerste_fald_pct: -30, beta: 1.6, dage: 250, spredning_gevinst_pct: 0, bidrag: [{ symbol: "NVDA", vaegt_pct: 100, udsving_pct: 40, andel_af_risiko_pct: 100 }], foelges_ad: [], modsat: [], mangler: [] }; } };
+  const c = await runControl({ tool: "portfolio_check" }, { api, isConnected: () => true });
+  assert.ok(c.ok, c.text); assert.match(sent[0], /quotes\?symbols=NVDA%2CDKK%3DX/); assert.deepEqual(sent[1], ["/api/markets/risk", { positioner: [{ sym: "NVDA", vaerdi: 14000 }] }]);
+  assert.match(c.text, /Kun ét papir/); assert.match(c.text, /ingen råd om at købe eller sælge/); assert.match(c.html, /Jarvis' tjek/); assert.match(c.html, /Stresstest/); assert.doesNotMatch(c.html, /data-form="hvis"/);
+  assert.match(controlHelpFor("tjek min portefølje for risiko"), /portfolio_check/);
 });

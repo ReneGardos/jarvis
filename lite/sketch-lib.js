@@ -95,6 +95,19 @@ export const LIB = {
     E("sløjfe1", 38, 14, 12, 8, "#ffd54f"), E("sløjfe2", 62, 14, 12, 8, "#ffd54f")] },
 };
 
+/** Flertal ("tre træer", "to røde biler"). */
+export const PLURAL = { raket: ["raketter"], hus: ["huse"], træ: ["træer"], juletræ: ["juletræer"], sol: ["sole", "sole"], måne: ["måner"], sky: ["skyer"],
+  bil: ["biler"], båd: ["både", "skibe", "sejlbåde"], fly: ["fly", "flyvemaskiner"], stjerne: ["stjerner"], hjerte: ["hjerter"], blomst: ["blomster"],
+  kat: ["katte", "killinger"], hund: ["hunde", "hvalpe"], fisk: ["fisk"], menneske: ["mennesker", "personer", "mænd", "damer", "piger", "drenge", "børn"],
+  snemand: ["snemænd"], bjerg: ["bjerge"], regnbue: ["regnbuer"], gave: ["gaver", "pakker", "julegaver"] };
+const COUNT = { to: 2, tre: 3, fire: 4, fem: 5, seks: 6, syv: 7, otte: 8, ni: 9, ti: 10, nogle: 3, "et par": 2, par: 2, mange: 6 };
+/** Hvilken ting i flertal? Ren funktion. */
+export function libFindPlural(word) {
+  const w = String(word || "").toLowerCase();
+  for (const [k, v] of Object.entries(PLURAL)) if (v.includes(w)) return k;
+  return "";
+}
+
 // ---------- Farver i det, René siger ----------
 const COLORS = { rød: "#e53935", blå: "#1e88e5", grøn: "#43a047", gul: "#fdd835", sort: "#212121", hvid: "#fafafa", lilla: "#8e24aa", orange: "#fb8c00",
   pink: "#ec407a", lyserød: "#f48fb1", brun: "#6d4c41", grå: "#9e9e9e", guld: "#d4af37", sølv: "#c0c0c0", turkis: "#26c6da", lyseblå: "#81d4fa", mørkeblå: "#1a237e",
@@ -124,7 +137,7 @@ const boxOf = (f) => ({ x: f.x, y: f.y, w: f.w, h: f.h });
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 const clampBox = (b) => ({ ...b, x: Math.max(0, Math.min(W - b.w, b.x)), y: Math.max(0, Math.min(H - b.h, b.y)) });
 /** Fri plads til en boks af størrelse w × h: den plads på lærredet, der overlapper mindst med de andre ting. Ren funktion. */
-export function freeSpot(scene, w, h, prefer = null) {
+export function freeSpot(scene, w, h, prefer = null, ow = 0.05) {
   const others = Object.values(scene.objects || {}).map(boxOf);
   const looseB = scene.shapes.some((s) => !s.group) ? bounds({ ...scene, shapes: resolve(scene).filter((s) => !s.group) }) : null;
   if (looseB) others.push({ x: looseB.x0, y: looseB.y0, w: looseB.w, h: looseB.h });
@@ -137,7 +150,7 @@ export function freeSpot(scene, w, h, prefer = null) {
   for (const y0 of ys) for (const x0 of xs) {
     const b = clampBox({ x: x0, y: y0, w, h });
     const near = (px == null ? 0 : Math.abs(b.x + w / 2 - px)) + (py == null ? (prefer ? 0 : Math.abs(b.y - ground) * 1.5) : Math.abs(b.y + h / 2 - py));
-    const cost = others.reduce((a, o) => a + overlap(b, o), 0) * 0.05 + near + (!prefer ? Math.abs(b.x + w / 2 - W / 2) * 0.3 : 0);
+    const cost = others.reduce((a, o) => a + overlap(b, o), 0) * ow + near + (!prefer ? Math.abs(b.x + w / 2 - W / 2) * 0.3 : 0);
     if (!best || cost < best.cost) best = { ...b, cost };
   }
   return { x: best.x, y: best.y, w, h };
@@ -163,7 +176,8 @@ export function place(scene, w, h, where = "", kind = "") {
     }
   }
   const s = SPOT[ws];
-  if (s) return freeSpot(scene, w, h, [s[0] == null ? null : s[0] * W, s[1] == null ? null : s[1] * H]);
+  // et sted René har sagt, vejer mere end at undgå andre ting
+  if (s) return freeSpot(scene, w, h, [s[0] == null ? null : s[0] * W, s[1] == null ? null : s[1] * H], s[0] != null && s[1] != null ? 0.004 : 0.05);
   return freeSpot(scene, w, h, kind && LIB[kind].spot ? [LIB[kind].spot[0] == null ? null : LIB[kind].spot[0] * W, LIB[kind].spot[1] * H] : null);
 }
 
@@ -176,8 +190,11 @@ const NUM = { en: 1, et: 1, én: 1, ét: 1 };
 export function quickDraw(text, scene) {
   const t = String(text || "").toLowerCase().replace(/[.!?,;:"'“”]+/g, " ").replace(/\s+/g, " ").trim()
     .replace(/^(?:jarvis )?(?:kan du |vil du |prøv at |og |så )?(?:også )?(?:lige )?/, "");
-  const m = /^(?:tegn|tegne|lav|lave|tilføj|tilføje|sæt|sætte|indsæt|læg|kom med)(?: mig)? (en|et|én|ét) (.+)$/u.exec(t);
-  if (!m || !NUM[m[1]]) return null;
+  const m = /^(?:tegn|tegne|lav|lave|tilføj|tilføje|sæt|sætte|indsæt|læg|kom med)(?: mig)? (en|et|én|ét|to|tre|fire|fem|seks|syv|otte|ni|ti|nogle|et par|mange|\d{1,2}) (.+)$/u.exec(t);
+  if (!m) return null;
+  const count = NUM[m[1]] ? 1 : COUNT[m[1]] || Math.min(10, Math.max(1, parseInt(m[1], 10) || 0));
+  if (!count) return null;
+  if (count > 1) return quickMany(count, m[2], scene);
   // [størrelse] [farve] ting [hvor]
   let words = m[2].split(" "), size = 1, colour = "", colourWord = "";
   for (const two of ["lille bitte"]) if (words.slice(0, 2).join(" ") === two) { size = SIZE[two]; words = words.slice(2); }
@@ -196,6 +213,68 @@ export function quickDraw(text, scene) {
   const parts = libParts(kind, colour).map((p) => ({ ...p, id: n > 1 ? `${p.id}${n}` : p.id, group: name }));
   return { ops: { objects: [{ name, box: [Math.round(box.x), Math.round(box.y), w, h] }], add: parts, ...(scene.shapes.length ? {} : { title: kind[0].toUpperCase() + kind.slice(1) }) },
     say: `${colour ? m[3][0].toUpperCase() + m[3].slice(1) + " " : ""}${m[4]} tegnet`, name };
+}
+
+/** "tre røde biler til venstre" → flere ting på række. Ren funktion. */
+function quickMany(count, rest, scene) {
+  let words = rest.split(" "), size = 1, colour = "", colourWord = "";
+  if (SIZE[words[0]] && words.length > 1) { size = SIZE[words[0]]; words = words.slice(1); }
+  if (colorWord(words[0]) && words.length > 1) { colour = colorWord(words[0]); colourWord = words[0]; words = words.slice(1); }
+  if (SIZE[words[0]] && words.length > 1) { size = SIZE[words[0]]; words = words.slice(1); }
+  const kind = libFindPlural(words[0]); if (!kind) return null;
+  const where = words.slice(1).join(" ");
+  if (where && !SPOT[where] && !findObject(scene, where.split(" ").at(-1))) return null;
+  const [w0, h0] = LIB[kind].size, gap = 24;
+  // hele rækken skal kunne være der
+  const k = Math.min(size, (W * 0.92 - gap * (count - 1)) / (w0 * count), (H * 0.9) / h0);
+  const w = Math.round(w0 * k), h = Math.round(h0 * k), total = count * w + (count - 1) * gap;
+  const row = place(scene, total, h, where, kind);
+  const objects = [], add = [], taken = new Set(Object.keys(scene.objects || {}));
+  for (let i = 0; i < count; i++) {
+    let name = kind, n = 1; while (taken.has(name)) name = `${kind}${++n}`; taken.add(name);
+    // lidt liv: ting på himlen står ikke på en snor
+    const dy = LIB[kind].spot ? Math.round(Math.sin(i * 2.1) * h * 0.25) : 0;
+    objects.push({ name, box: [Math.round(row.x + i * (w + gap)), Math.round(Math.max(0, Math.min(H - h, row.y + dy))), w, h] });
+    add.push(...libParts(kind, colour).map((p) => ({ ...p, id: n > 1 ? `${p.id}${n}` : p.id, group: name })));
+  }
+  return { ops: { objects, add, ...(scene.shapes.length ? {} : { title: words[0][0].toUpperCase() + words[0].slice(1) }) },
+    say: `${count} ${colourWord ? colourWord + " " : ""}${words[0]} tegnet`, name: objects.at(-1).name };
+}
+
+/** "lav en til", "kopiér den", "en mere", "kopiér huset" → en kopi ved siden af. Ren funktion. */
+export function quickCopy(text, scene) {
+  const t = String(text || "").toLowerCase().replace(/[.!?,;:"'“”]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:jarvis )?(?:kan du |vil du |og )?(?:lige )?/, "");
+  const m = /^(?:(?:lav|tegn|tilføj) )?(?:en|et) (?:til|mere)(?: magen til)?$|^(?:kopiér|kopier|dupliker|duplikér|kopi af) ?(den her|det her|den|det|\p{L}+)?$/u.exec(t);
+  if (!m) return null;
+  const w = m[1];
+  const name = !w || /^(den|det|den her|det her)$/.test(w) ? (scene.last && scene.objects?.[scene.last] ? scene.last : "") : findObject(scene, w);
+  if (!name) return null;
+  const f = scene.objects[name], parts = scene.shapes.filter((x) => x.group === name);
+  const base = name.replace(/\d+$/, "");
+  let nn = base, n = 1; while (scene.objects[nn]) nn = `${base}${++n}`;
+  // nærmeste ledige plads til højre eller venstre, på samme jord
+  const others = Object.values(scene.objects).map(boxOf);
+  let x = null;
+  for (let step = 1; step <= 10 && x == null; step++) for (const dir of [1, -1]) {
+    const cx = f.x + dir * step * (f.w + 24) * (step > 1 ? 0.5 + step * 0.25 : 1);
+    if (cx < 0 || cx + f.w > W) continue;
+    const b = { x: cx, y: f.y, w: f.w, h: f.h };
+    if (others.every((o) => overlap(b, o) < f.w * f.h * 0.08)) { x = cx; break; }
+  }
+  if (x == null) x = freeSpot(scene, f.w, f.h, [null, null]).x;
+  return { ops: { objects: [{ name: nn, box: [Math.round(x), Math.round(f.y), Math.round(f.w), Math.round(f.h)], rot: f.rot, flip: f.flip }],
+    add: parts.map((p) => ({ ...p, points: p.points?.map((q) => [...q]), id: `${p.id.replace(/\d+$/, "")}${n}`, group: nn })) }, say: "Kopi lavet", name: nn };
+}
+
+/** "læg den forrest", "læg træet bagved", "send den bagerst" → { ops } uden AI. Ren funktion. */
+export function quickOrder(text, scene) {
+  const t = String(text || "").toLowerCase().replace(/[.!?,;:"'“”]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:jarvis )?(?:kan du |vil du )?(?:lige )?/, "");
+  const m = /^(?:læg|sæt|flyt|send|ryk|bring) (den her|det her|den|det|\p{L}+) (?:helt )?(?:i |til |om )?(forrest|foran|forgrunden|øverst|frem|bagerst|bagved|bag|baggrunden|bagud|nederst)(?: alt| det hele| alle)?$/u.exec(t);
+  if (!m) return null;
+  const name = /^(den|det|den her|det her)$/.test(m[1]) ? (scene.last && scene.objects?.[scene.last] ? scene.last : "") : findObject(scene, m[1]);
+  if (!name) return null;
+  const back = /bag|nederst/.test(m[2]);
+  return { ops: { order: [{ name, to: back ? "back" : "front" }] }, say: back ? "Lagt bagerst" : "Lagt forrest", name };
 }
 
 /** Hvilke dele er tingens "hovedfarve"? Bibliotekets main-dele, ellers delene med samme farve som den største del. Ren funktion. */
