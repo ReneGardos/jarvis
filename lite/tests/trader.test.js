@@ -94,6 +94,16 @@ test("fra chatten: scan, simulering, risiko, alarm og papirhandel – uden nogen
   assert.match(buy.text, /Købt 5 stk\. Novo Nordisk .* på PAPIR/); assert.match(buy.html, /Legepenge/);
   const sell = await runControl({ tool: "trade_paper", saelg: "novo", antal: "alt" }, deps);
   assert.match(sell.text, /Solgt 5 stk/); assert.equal(Object.keys(state.settings.trader.paper.pos).length, 0);
+  // Kort i stedet for tekstvæg: tallene står i kortet, teksten er kun til modellen
+  for (const r of [sc, sim, risk]) { assert.equal(r.lead, ""); assert.match(r.html, /class="ec trc"/); assert.doesNotMatch(r.html, /bl-kpis|<table/); }
+  assert.match(sc.html, /data-mk="sim:tsla"/, "opsætninger kan testes med ét tryk"); assert.match(sc.html, /ec-pill ok">Oversolgt/);
+  assert.match(sim.html, /<svg class="trd-bar"/); assert.doesNotMatch(sim.html + sc.html + risk.html, /style="/, "ingen inline-stil i kortene"); assert.match(sim.html, /data-mk="ask:Hvor mange Novo Nordisk må jeg købe/); assert.match(sim.html, /Positiv forventning|Negativ forventning|Omkring nul/);
+  assert.match(risk.html, /Køb højst/); assert.match(buy.lead, /Købt 5 stk/); assert.match(buy.html, /Åbne positioner <em>1<\/em>/);
+  const liste = await runControl({ tool: "trade_alert" }, deps);
+  assert.match(liste.html, /Kursalarmer/); assert.match(liste.html, /Ramt/);
+  const { newsHtml } = await import("../trader.js");
+  const nh = newsHtml("<b>X</b>", { score: -0.5, opsummering: "Sum" }, [{ titel: "<img onerror=1>", url: "javascript:alert(1)", kilde: "k" }, { titel: "God", url: "https://a.dk/x", sentiment: 0.6 }], "x");
+  assert.doesNotMatch(nh, /<b>X<\/b>|<img|javascript:/); assert.match(nh, /Overvejende negativ/); assert.match(nh, /href="https:\/\/a\.dk\/x"/); assert.match(nh, /data-mk="open:x"/);
   assert.equal((await runControl({ tool: "trade_paper", koeb: "novo", antal: 1e9 }, deps)).ok, false);
   assert.ok(api.calls.every((p) => p.startsWith("/api/markets/analyze")));                        // kun kurser – aldrig ordrer
 });

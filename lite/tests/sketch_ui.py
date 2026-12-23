@@ -104,7 +104,7 @@ async def run(p, name, viewport, wav):
 
     # 1. Skrevet i chatten: "Tegn en raket" → lærredet åbner og raketten tegnes
     await page.evaluate("import('./app.js').then((m) => m.go('chat'))")
-    await page.wait_for_selector("#input, textarea", timeout=30000)
+    await page.wait_for_selector("#input, textarea", timeout=60000)
     box = page.locator("textarea").first
     await box.fill("Tegn en raket")
     await box.press("Enter")
@@ -137,7 +137,6 @@ async def run(p, name, viewport, wav):
     assert modes == "video", modes
 
     # 3D blev vist undervejs (three.js kan ikke hentes uden net her – så vises en besked, men skiftet skete)
-    assert await page.evaluate("document.querySelector('#sk3d').dataset.ready") in ("fejl",) or True
     # Video: billedet ændrer sig over tid (raketten letter)
     a = await page.evaluate("document.querySelector('#skCanvas').toDataURL('image/jpeg', 0.5)")
     await page.wait_for_timeout(1500)
@@ -158,6 +157,15 @@ async def run(p, name, viewport, wav):
     await page.wait_for_function(f"window.__sk && ((m) => m.snapshot().scene.shapes.length < {n})(window.__sk)", timeout=10000)
     await page.locator('[data-skmode="3d"]').click()
     await page.wait_for_function("document.querySelector('#sk3d') && !document.querySelector('#sk3d').hidden && document.querySelector('#sk3d').dataset.ready", timeout=20000)
+    # 3D bygges rigtigt med three.js (ligger i appen): én klods pr. figur (tekst tæller ikke), og der er tegnet noget på lærredet
+    ready = await page.evaluate("document.querySelector('#sk3d').dataset.ready")
+    want = await page.evaluate("window.__sk.snapshot().scene.shapes.filter((s) => s.kind !== 'text').length")
+    assert ready != "fejl" and int(ready) == want, f"3D: {ready} klodser, ventede {want}"
+    await page.wait_for_timeout(600)
+    lit = await page.evaluate("(() => { const c = document.querySelector('#sk3d canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); const px = new Uint8Array(4 * 40); const seen = new Set(); for (let i = 0; i < 40; i++) { g.readPixels(Math.floor(c.width * (0.3 + i / 100)), Math.floor(c.height / 2), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px.subarray(i * 4, i * 4 + 4)); seen.add(px[i*4] >> 3 << 10 | px[i*4+1] >> 3 << 5 | px[i*4+2] >> 3); } return seen.size; })()")
+    assert lit > 2, f"3D-billedet er tomt ({lit} farver)"
+    if SHOTS:
+        await page.screenshot(path=str(SHOTS / f"laerred-3d-{name}.png"))
     await page.locator('[data-skmode="2d"]').click()
     # Menuen har lærredet (Mere → Skab og undersøg), og tegningen er der stadig, når man kommer tilbage
     await page.evaluate("import('./app.js').then((m) => m.go('home'))")

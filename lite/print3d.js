@@ -4,11 +4,35 @@ import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
 import * as G from "./print3d-geo.js";
 import { mesh3d } from "./cad.js";
 import { roofGroups } from "./ejendom.js";
+import { parseWords, wordsPrompt } from "./print3d-words.js";
+import { queue as voiceQueue, register as registerVoice } from "./live-voice.js";
 
 const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appen, så 3D virker uden net
-const MODES = [["relief", "Relief"], ["litho", "Lithophane"], ["silhuet", "Silhuet"], ["ai", "AI-model"], ["skabelon", "Skabeloner"], ["hus", "Hus fra Tegning"]];
+const MODES = [["ord", "Med ord"], ["relief", "Relief"], ["litho", "Lithophane"], ["silhuet", "Silhuet"], ["ai", "AI-model"], ["skabelon", "Skabeloner"], ["hus", "Hus fra Tegning"]];
 let cur = null, view = null, img = null;
 const S = () => (state.settings.print3d ||= { mode: "relief", width: 100, depth: 3, base: 1.2, res: 160, thr: 50, invert: false, frame: 0, height: 5, material: "PLA", infill: 20, tpl: "aeske", tplv: {}, scale: 100 });
+
+// Stemmen: når siden er åben, bygges og rettes modellen "Med ord" for hver sætning – du kan tale videre imens.
+const voiceQ = voiceQueue();
+registerVoice({ name: "print3d", live: () => !!document.getElementById("p3View"), hear: (text) => voiceQ(() => fromWords(text)) });
+
+/** Én sætning → ny eller rettet model. Bruges af både stemmen og feltet under "Med ord". */
+async function fromWords(text) {
+  const s = S(), msg = $("#p3Msg");
+  if (s.mode !== "ord") { s.mode = "ord"; save("settings"); document.querySelectorAll(".p3-modes [data-m]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.m === "ord"))); opts(); }
+  const said = $("#p3Said"); if (said) said.textContent = `“${text}”`;
+  if (!aiReady()) { if (msg) msg.textContent = "⚠️ AI'en er ikke klar – vælg Server under Indstillinger"; return; }
+  if (msg) msg.textContent = "🤖 Bygger …";
+  let raw = "";
+  try { raw = await generate(wordsPrompt(s.wordParts || [], s.wordName || "", text), { json: true, temperature: 0.25, max_tokens: 2500 }); }
+  catch (e) { if (msg) msg.textContent = "⚠️ " + (e.message || e); return; }
+  const r = parseWords(raw);
+  if (!r) { if (msg) msg.textContent = "⚠️ Jeg forstod ikke svaret – sig det gerne igen"; return; }
+  s.wordHist = [...(s.wordHist || []), { parts: s.wordParts || [], name: s.wordName || "" }].slice(-15);
+  s.wordParts = r.parts; s.wordName = r.name || s.wordName; save("settings");
+  opts(); await make();
+  if (msg && r.reply && !msg.textContent.startsWith("⚠️")) msg.textContent = r.reply;
+}
 
 export function renderPrint3d(host) {
   const s = S();
@@ -35,7 +59,10 @@ function opts() {
   const photo = `<button class="p3-drop${img ? " has" : ""}" id="p3Pick" type="button">${img ? `<img class="p3-thumb" src="${img.url}" alt="Valgt billede"><span><b>${esc(img.name)}</b><small>Tryk for at vælge et andet billede</small></span>` : `<span class="p3-drop-ic" aria-hidden="true">📷</span><span><b>Tag eller vælg et billede</b><small>Eller træk et billede herind</small></span>`}</button>`;
   const common = `${num("width", "Bredde (mm)", 1, 10, 300)}`;
   let html = "";
-  if (s.mode === "relief" || s.mode === "litho") html = `${photo}<div class="grid2" style="margin-top:8px">${common}${num("depth", s.mode === "litho" ? "Tykkelse-forskel (mm)" : "Relief-højde (mm)", 0.1, 0.2, 20)}${num("base", s.mode === "litho" ? "Mindste tykkelse (mm)" : "Bundplade (mm)", 0.1, 0.4, 10)}${num("res", "Opløsning (punkter)", 10, 40, 400)}
+  if (s.mode === "ord") html = `<form id="p3WordsForm" class="row" style="gap:6px"><input id="p3Words" placeholder="fx 'en knage til badeværelset, 6 cm høj' – eller tal" style="flex:1;min-width:0" autocomplete="off"><button class="btn sm" type="submit">Byg</button></form>
+      <p class="muted" id="p3Said" style="font-size:12.5px;margin:6px 0 0" aria-live="polite">🎤 Tryk på kuglen og beskriv tingen. Ret den bagefter: “gør den 1 cm bredere”, “tilføj to skruehuller”.</p>
+      ${(s.wordParts || []).length ? `<p class="muted" style="font-size:12px;margin:6px 0 0">${esc(s.wordName || "Model")}: ${s.wordParts.length} dele${(s.wordHist || []).length ? ` · <button class="btn sub sm" type="button" id="p3WordsUndo">↶ Fortryd</button>` : ""}</p>` : ""}`;
+  else if (s.mode === "relief" || s.mode === "litho") html = `${photo}<div class="grid2" style="margin-top:8px">${common}${num("depth", s.mode === "litho" ? "Tykkelse-forskel (mm)" : "Relief-højde (mm)", 0.1, 0.2, 20)}${num("base", s.mode === "litho" ? "Mindste tykkelse (mm)" : "Bundplade (mm)", 0.1, 0.4, 10)}${num("res", "Opløsning (punkter)", 10, 40, 400)}
       ${s.mode === "litho" ? num("frame", "Ramme (punkter)", 1, 0, 20) : ""}<label class="p3-chk"><input type="checkbox" data-k="invert"${s.invert ? " checked" : ""}> Byt om på lys/mørk</label></div>
       <p class="muted" style="font-size:12px">${s.mode === "litho" ? "Lithophane: print stående i hvid PLA med 100 % fyld – hold den op mod lyset, så ses billedet. Typisk 0,8 mm + 2,4 mm." : "Relief: mørke områder bliver høje. Godt til portrætter, kort og logoer."}</p>`;
   else if (s.mode === "silhuet") html = `${photo}<div class="grid2" style="margin-top:8px">${common}${num("height", "Højde (mm)", 0.5, 0.5, 100)}<label>Tærskel (%)<input type="range" data-k="thr" min="5" max="95" value="${s.thr}"></label>${num("res", "Opløsning (punkter)", 10, 40, 400)}
@@ -56,6 +83,8 @@ function opts() {
   box.querySelectorAll("[data-tv]").forEach((el) => (el.onchange = () => { (s.tplv[s.tpl] ||= {})[el.dataset.tv] = +el.value; save("settings"); make(); }));
   $("#p3Tpl")?.addEventListener("change", (e) => { s.tpl = e.target.value; save("settings"); opts(); make(); });
   $("#p3Hint")?.addEventListener("change", (e) => { s.hint = e.target.value; save("settings"); });
+  $("#p3WordsForm")?.addEventListener("submit", (e) => { e.preventDefault(); const i = $("#p3Words"); const t = i.value.trim(); if (!t) return; i.value = ""; voiceQ(() => fromWords(t)); });
+  $("#p3WordsUndo")?.addEventListener("click", () => { const h = (s.wordHist || []).pop(); if (!h) return; s.wordParts = h.parts; s.wordName = h.name; save("settings"); opts(); if (s.wordParts.length) make(); });
 }
 
 function loadImage(file) {
@@ -78,7 +107,10 @@ async function make() {
   try {
     let m, name;
     if (["relief", "litho", "silhuet", "ai"].includes(s.mode) && !img) { $("#p3File").click(); return; }
-    if (s.mode === "relief" || s.mode === "litho") {
+    if (s.mode === "ord") {
+      if (!(s.wordParts || []).length) { $("#p3Words")?.focus(); if (msg) msg.textContent = "Beskriv tingen først – skriv eller tal"; return; }
+      m = G.fromPrimitives(s.wordParts); if (!G.triCount(m)) throw new Error("Modellen blev tom – beskriv den igen"); name = s.wordName || "model";
+    } else if (s.mode === "relief" || s.mode === "litho") {
       const { g, w, h } = grayOf(s.res);
       m = G.heightmapSolid(G.blur(g, w, h, 1), w, h, { widthMm: s.width, depth: s.depth, base: s.base, invert: s.invert, frame: s.mode === "litho" ? s.frame : 0 });
       name = `${img.name}-${s.mode === "litho" ? "lithophane" : "relief"}`;

@@ -165,6 +165,7 @@ export function marketHtml(r, rec, sym = "") {
 export async function marketClick(btn) {
   const [act, sym] = String(btn.dataset.mk || "").split(/:(.*)/s); if (!sym) return;
   if (act === "open") { (await import("./invest-ui.js")).requestOpen(sym); return void dispatchEvent(new CustomEvent("jarvis:go", { detail: "invest" })); }
+  if (act === "ask") return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: sym }));
   if (act === "sim") return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Simulér en handel i ${sym} med de foreslåede niveauer (tidsmaskinen)` }));
   if (act === "watch") {
     const { addWatch } = await import("./invest.js"), { DEFAULT_WATCH } = await import("./trader.js"), { toast } = await import("./core.js");

@@ -6337,6 +6337,18 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .mk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--muted); } .mk-dot.pos { background: var(--ok, #2fb67c); } .mk-dot.neg { background: var(--err, #e5484d); }
 .mk-more summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; } .mk-more[open] summary { margin-bottom: 8px; }
 #chat .ec .mk-news li { padding-left: 0; }
+/* Trader-kortene i chatten (trader.js): tidsmaskine, positionsstørrelse, scanner, papirkonto, nyheder, alarmer */
+.trd-bar { display: block; width: 100%; height: 12px; border-radius: 7px; overflow: hidden; }
+.trd-bar .m { fill: var(--ok, #2fb67c); } .trd-bar .n { fill: color-mix(in srgb, var(--muted) 35%, transparent); } .trd-bar .s { fill: var(--err, #e5484d); }
+.trd-scan { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.trd-scan li { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); background: rgba(255,255,255,.025); justify-items: start; }
+.trd-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; } .trd-top > span { display: grid; gap: 1px; min-width: 0; }
+.trd-scan small { color: var(--muted); font-size: 12px; } .trd-scan em { font-style: normal; } .trd-scan p { margin: 0; font-size: 13.5px; line-height: 1.45; } .trd-scan p small { display: block; margin-top: 2px; }
+.trc .pos, .trc em.pos { color: var(--ok, #2fb67c); } .trc .neg, .trc em.neg { color: var(--err, #e5484d); } .trc .ec-list .r { display: grid; gap: 1px; }
+.trc .ec-pill:not(.ok):not(.bad):not(.tjek) { color: var(--muted); }
+#chat .ec .trd-scan li { padding-left: 14px; }
+/* På siden Investering ligger scannerens kort allerede i et kort */
+.iv .ec { margin-top: 0; padding: 0; border: 0; background: none; box-shadow: none; } .iv .ec > .ec-h { display: none; }
 .ec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ec-h b { font-size: 16.5px; letter-spacing: -.01em; } .ec-h span { flex: none; font-size: 12.5px; color: var(--muted); }
 .ec-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
@@ -6759,6 +6771,7 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .sk-stage { position: relative; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #0b1220; }
 .sk-stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 10 / 7; touch-action: none; }
 .sk-3d { aspect-ratio: 10 / 7; }
+.sk-stage canvas[hidden], .sk-3d[hidden] { display: none; }   /* ellers overstyrer display:block skjul-attributten */
 .sk-3d canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .sk-3dmsg { display: grid; place-items: center; height: 100%; margin: 0; color: var(--muted); }
 .sk-heard { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 10, 18, .72);

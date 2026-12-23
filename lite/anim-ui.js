@@ -1,10 +1,35 @@
 // Siden "Animationer": vælg en af de 30 skabeloner, skriv din egen tekst og dine tal, se den spille – og gem som video eller billede.
 // Alt sker på enheden (canvas). Video optages med browserens egen optager; findes den ikke, kan du stadig gemme et billede.
-import { $, esc, save, state, toast } from "./core.js";
+import { $, esc, generate, save, state, toast } from "./core.js";
 import { ANIMS, W, H, byId, drawFrame, norm } from "./anim.js";
+import { animVoicePrompt, applyAnimVoice, quickAnim } from "./anim-voice.js";
+import { queue as voiceQueue, register as registerVoice } from "./live-voice.js";
 
 const S = () => (state.settings.anim ||= { id: "overskrift", data: {} });
-let raf = 0, started = 0;
+let raf = 0, started = 0, lastView = null;
+
+// Stemmen: når siden er åben, ændrer hver sætning animationen med det samme ("skriv Sommerudsalg som titel", "skift til klaptavle").
+const voiceQ = voiceQueue();
+registerVoice({ name: "animationer", live: () => !!document.getElementById("animCv"), hear: (text) => voiceQ(() => animHear(text)) });
+
+async function animHear(text) {
+  const said = (t) => { const el = document.getElementById("animSaid"); if (el) el.textContent = t; };
+  said(`“${text}” …`);
+  const q = quickAnim(text), s = S();
+  if (q?.kind === "save") return document.getElementById("animRec")?.click();
+  if (q?.kind === "png") return document.getElementById("animPng")?.click();
+  if (q?.kind === "play") return document.getElementById("animPlay")?.click();
+  if (q?.kind === "template") { s.id = q.id; save("settings"); if (lastView?.isConnected) renderAnim(lastView); return said(`Skiftet til ${byId(q.id)?.navn}`); }
+  let raw = "";
+  try { raw = await generate(animVoicePrompt(s.id, s.data, text), { json: true, temperature: 0.3, max_tokens: 500 }); }
+  catch (e) { return said("AI'en svarede ikke: " + (e.message || e)); }
+  let ops = null; try { ops = JSON.parse(String(raw).slice(String(raw).indexOf("{"), String(raw).lastIndexOf("}") + 1)); } catch {}
+  const r = applyAnimVoice(s.id, s.data, ops);
+  if (!r.changed.length) return said(`Jeg forstod ikke, hvad der skulle ændres i “${text}”`);
+  s.id = r.id; s.data = r.data; save("settings");
+  if (lastView?.isConnected) renderAnim(lastView);
+  said(`Ændret: ${r.changed.join(", ")}`);
+}
 
 /** Hvilket videoformat kan denne browser optage? Ren funktion (til test). */
 export function pickMime(isSupported) {
@@ -50,9 +75,11 @@ async function record(canvas, btn) {
 const thumb = (a, on) => `<button class="anim-th${on ? " on" : ""}" data-anim="${a.id}" type="button" aria-pressed="${on}"><canvas width="${W / 3}" height="${H / 3}" data-th="${a.id}"></canvas><span>${esc(a.navn)}</span></button>`;
 
 export function renderAnim(view) {
+  lastView = view;
   const s = S(), a = byId(s.id) || ANIMS[0], d = s.data || {};
   view.innerHTML = `<h2>Animationer</h2>
     <p class="muted" style="margin-top:-6px">30 skabeloner. Vælg én, skriv din egen tekst, og gem den som video til Reels, Shorts eller en præsentation.</p>
+    <p class="muted anim-said" id="animSaid" aria-live="polite" style="font-size:12.5px;min-height:1.2em">🎤 Tryk på kuglen og sig fx “titlen skal være Sommerudsalg”, “tilføj gratis fragt” eller “skift til klaptavle”.</p>
     <div class="anim-wrap">
       <div class="anim-stage card"><canvas id="animCv" width="${W}" height="${H}" aria-label="Forhåndsvisning af ${esc(a.navn)}"></canvas>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="animPlay" type="button">Afspil igen</button><button class="btn sm" id="animRec" type="button">Gem video</button><button class="btn sub sm" id="animPng" type="button">Gem billede</button></div></div>
