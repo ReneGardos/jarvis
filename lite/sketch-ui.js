@@ -9,6 +9,7 @@ import { expandLib, LIB_NAMES, quickColor, quickCopy, quickDraw, quickOrder } fr
 import { BACK_NAMES, backColor, paintBack, quickBack } from "./sketch-back.js";
 import { moveScene, quickDrawMove, quickMove } from "./sketch-move.js";
 import { quickChain } from "./sketch-chain.js";
+import { glows, groundLine, hazeOf, landscape, moveBody } from "./sketch-3d.js";
 /** Alle kommandoer, der klares med det samme uden AI. */
 const quickAny = (t, sc) => quickBack(t) || quickMove(t, sc) || quickDrawMove(t, sc) || quickGroup(t, sc) || quickSplit(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
 import { H, W, applyOps, bounds, emptyScene, groupFrame, objectAt, objectBounds, quickGroup, quickSplit, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
@@ -160,6 +161,7 @@ async function act(text) {
     if (quick.ops.remove && s.scene.sel?.length) { s.scene = { ...s.scene, sel: s.scene.sel.filter((n) => s.scene.objects[n]) }; persist(); }
     const now = performance.now(); s.scene.shapes.filter((x) => x.group === quick.name).forEach((x) => born.set(x.id, now - 200));
     if (quick.ops.acts) {   // bevægelse ses i videoen; står alt stille igen, er vi tilbage ved tegningen
+      if (s.mode === "3d") { build3d(); return setStatus(quick.say); }       // i 3D bliver vi i 3D
       if (s.scene.acts?.length) { showMode("video", { silent: true }); playVideo(); return setStatus(`${quick.say} – sig “gem” for at gemme videoen`); }
       showMode("2d", { silent: true }); return setStatus(quick.say);
     }
@@ -173,7 +175,7 @@ async function act(text) {
     s.scene = chain.scene; picked = ""; persist();
     const t = R()?.querySelector("#skTitle"); if (t) t.textContent = s.scene.title || "Lærred";
     const now = performance.now(); s.scene.shapes.filter((x) => !had.has(x.id)).forEach((x, i) => born.set(x.id, now + i * 12));
-    if (chain.moved && s.scene.acts?.length) { showMode("video", { silent: true }); playVideo(); }
+    if (chain.moved && s.scene.acts?.length && s.mode !== "3d") { showMode("video", { silent: true }); playVideo(); }
     else if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo(); else redraw();
     return setStatus(chain.says.length > 3 ? `${chain.says.length} ønsker udført` : chain.says.join(" · "));
   }
@@ -409,8 +411,9 @@ async function build3d() {
     const camera = new T.PerspectiveCamera(40, 1, 1, 20000);
     scene.add(new T.HemisphereLight(0xffffff, 0x223344, 1.1));
     const sun = new T.DirectionalLight(0xffffff, 1.4); sun.position.set(400, 700, 900); scene.add(sun);
-    const group = new T.Group(); scene.add(group);
-    three = { T, renderer, scene, camera, group, yaw: -0.5, pitch: 0.18, spin: true, raf: 0 };
+    renderer.shadowMap.enabled = true; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -1400, right: 1400, top: 1400, bottom: -1400, near: 10, far: 4500 }); sun.shadow.bias = -0.002;
+    const group = new T.Group(), world = new T.Group(); scene.add(group, world);
+    three = { T, renderer, scene, camera, group, world, bodies: [], t0: performance.now(), yaw: -0.5, pitch: 0.18, spin: true, raf: 0 };
     renderer.domElement.addEventListener("pointerdown", (e) => { drag3d = [e.clientX, e.clientY, three.yaw, three.pitch]; three.spin = false; });
     if (!wired3d) {                       // kun én gang – ellers hober lytterne sig op, hver gang 3D åbnes
       wired3d = true;
@@ -422,24 +425,45 @@ async function build3d() {
     const loop = () => {
       if (!three || !box.isConnected) return stopThree();
       if (three.spin) three.yaw += 0.006;
-      const d = three.dist || 1500;
+      const d = three.dist || 1500, S3 = three.scene3;
+      if (three.floor) three.pitch = Math.max(0.03, three.pitch);        // ikke ned under jorden
+      if (S3?.acts?.length) {                                            // tingene bevæger sig også i 3D
+        const k = (((performance.now() - three.t0) / 1000) % (S3.seconds || 6)) / (S3.seconds || 6);
+        S3.acts.forEach((a, i) => {
+          const m = three.bodies[a.name], f = S3.objects?.[a.name]; if (!m || !f) return;
+          if (a.act === "blink") { const o = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(Math.PI * 8 * (a.laps || 1) * k)); m.traverse((x) => { if (x.material) { x.material.transparent = true; x.material.opacity = o; } }); return; }
+          const b = moveBody(f, a, k, a.name, i), h = m.userData.home;
+          m.position.set(h[0] + b.dx, h[1] + b.dy, b.dz); m.rotation.set(0, b.yaw, b.roll, "YXZ"); m.scale.set(b.sx, b.sy, 1);
+        });
+      }
       camera.position.set(Math.sin(three.yaw) * Math.cos(three.pitch) * d, Math.sin(three.pitch) * d, Math.cos(three.yaw) * Math.cos(three.pitch) * d);
       camera.lookAt(0, 0, 0); renderer.render(scene, camera); three.raf = requestAnimationFrame(loop);
     };
     loop();
   }
   // Byg modellen (igen) af den nuværende tegning
-  const { group } = three;
-  for (const m of [...group.children]) { group.remove(m); m.geometry?.dispose(); m.material?.dispose(); }
+  const { group, world } = three, s3 = S().scene;
+  for (const g of [group, world]) { g.traverse((m) => { m.geometry?.dispose(); m.material?.map?.dispose(); m.material?.dispose(); }); g.clear(); }
+  // hver ting er sin egen gruppe med midten i nul, så hele tingen kan flytte sig, dreje og vende
+  const bodies = {}; three.bodies = bodies; three.scene3 = s3;
+  const bodyOf = (name) => {
+    const f = name && s3.objects?.[name]; if (!f) return group;
+    if (!bodies[name]) { const g = new T.Group(), h = [f.x + f.w / 2 - model.cx, model.cy - f.y - f.h / 2]; g.userData.home = h; g.position.set(h[0], h[1], 0); group.add(g); bodies[name] = g; }
+    return bodies[name];
+  };
   for (const p of model.parts) {
     const shape = new T.Shape(p.points.map(([x, y]) => new T.Vector2(x, y)));
     const bev = Math.min(6, p.depth * 0.15);
     const geo = new T.ExtrudeGeometry(shape, { depth: p.depth, bevelEnabled: p.depth > 12, bevelThickness: bev, bevelSize: bev * 0.8, bevelSegments: 2, curveSegments: 8 });
-    const mat = new T.MeshStandardMaterial({ color: p.color, roughness: 0.45, metalness: 0.15 });
-    const mesh = new T.Mesh(geo, mat); mesh.position.z = p.z; group.add(mesh);
+    const lit = glows(p.group), mat = lit ? new T.MeshBasicMaterial({ color: p.color }) : new T.MeshStandardMaterial({ color: p.color, roughness: 0.6, metalness: 0.05 });
+    const mesh = new T.Mesh(geo, mat), body = bodyOf(p.group), home = body.userData.home || [0, 0];
+    mesh.position.set(-home[0], -home[1], p.z); mesh.castShadow = !lit; mesh.receiveShadow = !lit; body.add(mesh);
   }
   three.scene.background = new T.Color(backColor(S().scene));
-  three.dist = model.size * 1.35 + 300;
+  const line = groundLine(view(s3)); three.floor = line != null;
+  world.add(landscape(T, s3.back, line == null ? 0 : model.cy - line));
+  three.scene.fog = line == null ? null : new T.Fog(hazeOf(s3.back), 3200, 8800);
+  three.dist = Math.max(model.size * 1.35 + 300, s3.back || s3.acts?.length ? 1150 : 0);
   box.dataset.ready = String(model.parts.length);
 }
 
@@ -515,5 +539,7 @@ async function recordVideo() {
   setStatus("Videoen er gemt");
 }
 
+/** Til test: hvor er tingene i 3D lige nu? */
+export const bodies3d = () => Object.fromEntries(Object.entries(three?.bodies || {}).map(([n, m]) => [n, [...m.position.toArray().map((x) => Math.round(x * 10) / 10), +m.rotation.y.toFixed(2)]]));
 /** Til test og fejlfinding: nuværende scene og tilstand. */
 export const snapshot = () => ({ mode: S().mode, scene: S().scene, pending, bounds: bounds(view(S().scene)), shapes: view(S().scene).shapes, lastAi });

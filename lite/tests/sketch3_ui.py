@@ -9,6 +9,7 @@ Falsk AI. Tjekker (computer og telefon, med mus og med finger):
   7. "Sæt himmel og græs" uden AI, og "del gruppen op" giver huset og slottet tilbage, hvor de står.
   8. "Tegn en blå bil der kører", "solen står op og fuglen flyver" uden AI; videoen bevæger sig, kan gemmes og stoppes.
   9. "Tegn en strand med en palme og en båd, og tegn to fugle" uden AI; ét fortryd tager det hele.
+  10. 3D: landskabet er med, bilen kører rundt, og huset bliver stående.
   5. "Tegn tre stjerner på himlen", "kopiér huset", "læg den bagerst" uden AI, og drej-håndtaget drejer huset 90°.
 Kør:  python lite/tests/sketch3_ui.py [mappe-til-skærmbilleder]
 """
@@ -241,6 +242,25 @@ async def run(p, name, viewport, touch):
     assert await page.evaluate(f"{SN}.mode") == "video" and len(await page.evaluate(f"{SN}.scene.acts")) == 3
     if SHOTS:
         for i in range(2): await page.locator("#skCanvas").screenshot(path=str(SHOTS / f"chain{i + 2}-{name}.png")); await page.wait_for_timeout(330)
+    # 10: 3D med landskab og bevægelse
+    await say("Start forfra.")
+    await page.locator('[data-skmode="2d"]').click()
+    await say("Sæt himmel og græs, tegn et hus, en bil, et træ og en sol.")
+    await page.locator('[data-skmode="3d"]').click()
+    await page.wait_for_function("+document.querySelector('#sk3d').dataset.ready > 10", timeout=20000)
+    p0 = await page.evaluate("window.__sk.bodies3d()")
+    if SHOTS: await page.locator("#sk3d").screenshot(path=str(SHOTS / f"d3a-{name}.png"))
+    await say("Bilen kører og solen står op.")
+    assert await page.evaluate(f"{SN}.mode") == "3d", "vi bliver i 3D"
+    await page.wait_for_function("window.__sk.bodies3d().bil && window.__sk.bodies3d().bil[2] < -200", timeout=20000)
+    p1 = await page.evaluate("window.__sk.bodies3d()")
+    assert p1["hus"] == p0["hus"] and p1["træ"] == p0["træ"] and p1["bil"] != p0["bil"], (p0, p1)
+    if SHOTS: await page.locator("#sk3d").screenshot(path=str(SHOTS / f"d3b-{name}.png"))
+    for i, t in enumerate(["Gør det til nat.", "Skift baggrunden til en strand.", "Skift baggrunden til by.", "Skift baggrunden til sne."] if SHOTS else []):
+        await say(t); await page.wait_for_timeout(700); await page.locator("#sk3d").screenshot(path=str(SHOTS / f"d3{'cdef'[i]}-{name}.png"))
+    await say("Stop bevægelserne.")
+    assert not await page.evaluate(f"{SN}.scene.acts")
+    await page.locator('[data-skmode="2d"]').click()
     assert len(ai) == 1, ai
     w = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert w <= 1, f"vandret scroll {w}px"
