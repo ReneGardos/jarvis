@@ -194,6 +194,8 @@ export function renderDrawing(host) {
         <button type="button" id="cadProjects">Alle projekter</button>
         <button type="button" id="cadNew">Ny tom tegning</button>
         <button type="button" id="cadFloors">Etager: ${floorsOf(getModel())} – skift</button>
+        <button type="button" id="cadAddr">📍 Sæt adresse på tegningen (grund og udhuse)</button>
+        <button type="button" id="cadUdhus">🏚 Åbn et udhus som egen tegning</button>
         <button type="button" id="cadTraceCopy">📋 Kopiér aflæsning af billede</button>
         <button type="button" id="cadAudit">Tjek tegningen for fejl</button>
         <button type="button" id="cadVers">Versioner – hvad er ændret</button>
@@ -293,6 +295,18 @@ export function renderDrawing(host) {
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
   $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
   $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); setModel({ ...mm, floors: n }); refresh(); $("#cadFloors").textContent = `Etager: ${n} – skift`; toast(n === 1 ? "Huset er nu i ét plan" : `Huset er nu i ${n} etager – stueplanets vinduer er gentaget ovenpå`); };
+  $("#cadAddr").onclick = async () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
+    const adr = (prompt("Hvilken adresse ligger huset på?", cur.site?.adresse || "") || "").trim(); if (!adr) return;
+    $("#cadMsg").textContent = "⏳ Henter grund, udhuse og kortdata for " + adr + " …";
+    try { const { api } = await import("./account.js"), S = await import("./site-attach.js"), d = await api(`/api/property/dossier?adresse=${encodeURIComponent(adr)}`, { timeoutMs: 60000 }), r = S.attachSite(cur, d);
+      if (r.fejl) return ($("#cadMsg").textContent = "⚠️ " + r.fejl);
+      setModel(r.m); refresh(); $("#cadMsg").textContent = "✓ " + r.tekst + " " + r.noter.join(" ");
+    } catch (e) { $("#cadMsg").textContent = "⚠️ Adressen kunne ikke hentes: " + (e.message || e); } };
+  $("#cadUdhus").onclick = async () => { closeMenu(); const us = getModel().site?.udhuse || []; if (!us.length) return toast("Der er ingen udhuse på tegningen – sæt adressen på først");
+    let i = 0; if (us.length > 1) { const v = prompt("Hvilket udhus?\n" + us.map((u, k) => `${k + 1}: ${u.type}${u.areal ? " (" + u.areal + " m²)" : ""}`).join("\n"), "1"); i = Math.max(0, Math.min(us.length - 1, (parseInt(v, 10) || 1) - 1)); if (v == null) return; }
+    const S = await import("./site-attach.js"), um = S.outbuildingModel(us[i], i + 1); if (!um) return toast("Udhusets omrids kunne ikke bruges");
+    if (!confirm(`Åbn ${um.meta.navn} som egen tegning? Husets tegning ligger stadig under ⋯ → Versioner.`)) return;
+    setModel(um); refresh(); setPane("plan"); toast(um.meta.navn + " er åbnet som egen tegning"); };
   $("#cadTraceCopy").onclick = async () => { closeMenu(); const D = await import("./drawing-import.js"), r = D.lastTraceReport(); if (!r) return toast("Der er ikke tegnet noget op fra et billede endnu");
     const txt = JSON.stringify(r); try { await navigator.clipboard.writeText(txt); toast("Aflæsningen er kopieret – sæt den ind til Claude"); } catch { prompt("Kopiér teksten:", txt); } };
   $("#cadAudit").onclick = () => { closeMenu(); openAudit(); };

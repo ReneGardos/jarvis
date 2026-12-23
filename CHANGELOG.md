@@ -1,5 +1,10 @@
 # Changelog
 
+## v341 – Adresse på en optegnet tegning, og udhuse som egne tegninger
+- **📍 Sæt adresse på tegningen** (⋯ i Tegning): grunden og udhuse/garage hentes fra kortet og lægges om det hus, der er tegnet op fra et billede. Væggene røres ikke.
+- **🏚 Åbn et udhus som egen tegning:** udhusets omrids bliver til en lille plantegning med vægge, dør/port og tag.
+- Jarvis siger ligeud, når grunden er drejet, eller kortets hus ikke passer med tegningen.
+
 ## Lærred 14: flere ønsker i én sætning, og hjul, vinger og ben der bevæger sig (app v339)
 
 - **Flere ønsker på én gang, uden AI:** "tegn en strand med en palme og en båd", "tegn et hus, et træ og en sol", "tegn en bil og en sol, bilen kører og solen står op", "tegn et hus og gør det rødt". Fortryd tager det hele på én gang. Forstår Jarvis ikke alle led, får AI'en hele sætningen.

@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { attachSite, outbuildingModel } from "../site-attach.js";
+import { traceToModel } from "../plan-trace.js";
+import { HUS } from "./plantrace.test.js";
+import { validateModel, bounds } from "../cad.js";
+
+const hus = () => traceToModel(HUS, { aspect: 1300 / 1390, furnish: false });
+// Et adresseopslag: hus 14 × 8 m på en grund 30 × 25 m med et skur i hjørnet (UTM-meter)
+const ring = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+const dossier = (W = 14, D = 8) => ({ adresse: { adresse: "Testvej 1, 7430 Ikast", x: 500007, y: 6200004 }, bbr: { boligareal: W * D, etager: 1 }, matrikel: { grundareal: 750, omrids: ring(499990, 6199990, 500020, 6200015) },
+  fodaftryk: { hus: { ring: ring(500000, 6200000, 500000 + W, 6200000 + D), areal: W * D }, udhuse: [{ ring: ring(499992, 6199992, 499996, 6199995), areal: 12, type: "Skur" }] }, deleTyper: { 0: "Skur" } });
+
+test("adresse på en optegnet tegning: grund og udhus lægges om huset uden at røre væggene", () => {
+  const m = hus(), r = attachSite(m, dossier()); assert.ok(!r.fejl, r.fejl);
+  assert.deepEqual(r.m.walls, m.walls); assert.match(r.tekst, /Testvej 1.* grunden \(750 m²\) og 1 udhus/); assert.ok(validateModel(r.m).ok);
+  const b = bounds(m), g = r.m.site.grundPts, gx = g.map((p) => p[0]), gy = g.map((p) => p[1]);
+  assert.equal(g.length, 4); assert.ok(Math.min(...gx) < b.minX && Math.max(...gx) > b.maxX && Math.min(...gy) < b.minY && Math.max(...gy) > b.maxY, "huset ligger inde på grunden");
+  assert.ok(Math.abs(Math.max(...gx) - Math.min(...gx) - 30000) < 600, "grunden er 30 m bred"); assert.equal(r.m.site.udhuse.length, 1); assert.ok(r.m.site.udhuse[0].pts.length >= 4);
+  assert.ok(r.m.site.frame, "nord følger kortet, når tegningen ikke er drejet"); assert.match(r.noter.join(" "), /Nord og solens gang følger nu kortet/);
+});
+test("står det tegnede hus på højkant i forhold til kortet, drejes grunden – og nord loves ikke", () => {
+  const box = (W, D) => ({ wallHeight: 2500, walls: [[0, 0, W, 0], [W, 0, W, D], [W, D, 0, D], [0, D, 0, 0]].map(([x1, y1, x2, y2]) => ({ x1, y1, x2, y2, thickness: 300, type: "ext", openings: [] })) });
+  const r = attachSite(box(8000, 14000), dossier()); assert.ok(!r.fejl, r.fejl); const g = r.m.site.grundPts, gx = g.map((p) => p[0]);
+  assert.ok(Math.abs(Math.max(...gx) - Math.min(...gx) - 25000) < 600, "grunden er drejet: 25 m i bredden"); assert.equal(r.m.site.frame, undefined); assert.match(r.noter.join(" "), /drejet en kvart omgang/);
+  assert.ok(attachSite(box(14000, 8000), dossier()).m.site.frame);
+});
+test("uden tegning eller uden kortdata siges det ligeud", () => {
+  assert.match(attachSite({ walls: [] }, dossier()).fejl, /ingen tegning/); assert.match(attachSite(hus(), { adresse: { adresse: "x" }, bbr: { boligareal: 100 } }).fejl || "", /grund|bruges/);
+});
+test("et udhus fra kortet bliver sin egen lille plantegning", () => {
+  const r = attachSite(hus(), dossier()), u = outbuildingModel(r.m.site.udhuse[0], 1); assert.ok(u); assert.ok(validateModel(u).ok);
+  assert.equal(u.walls.length, 4); assert.equal(u.walls.flatMap((w) => w.openings).length, 1); assert.equal(u.labels[0].text, "Skur"); assert.equal(Math.min(...u.walls.map((w) => Math.min(w.x1, w.x2))), 0);
+  assert.equal(outbuildingModel({ pts: [[0, 0]] }), null); assert.equal(outbuildingModel({ type: "Garage", pts: [[0, 0], [6000, 0], [6000, 3500], [0, 3500]] }).walls.flatMap((w) => w.openings)[0].width, 2400);
+});
