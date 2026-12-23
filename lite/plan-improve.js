@@ -104,8 +104,20 @@ export function applyAll(m, list) {
 
 export const KATEGORIER = { ophold: "Ophold", sove: "Soveafdeling", bad: "Bad", lys: "Lys", praktisk: "Praktisk", fleks: "Fleksibilitet" };
 
+/** Hvad er forskellen på to huse? Vægge, åbninger, møbler og rumnavne – med plads, så det kan markeres på tegningen. */
+export function diffModel(a, b) {
+  const wk = (w) => [w.x1, w.y1, w.x2, w.y2].map((v) => Math.round(v / 20)).join(","), rk = (w) => [w.x2, w.y2, w.x1, w.y1].map((v) => Math.round(v / 20)).join(",");
+  const A = new Set((a?.walls || []).flatMap((w) => [wk(w), rk(w)])), B = new Set((b?.walls || []).flatMap((w) => [wk(w), rk(w)]));
+  const at = (w, o) => { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1; return [w.x1 + ((w.x2 - w.x1) / L) * o.pos, w.y1 + ((w.y2 - w.y1) / L) * o.pos]; };
+  const ops = (m) => (m?.walls || []).flatMap((w) => (w.openings || []).map((o) => { const [x, y] = at(w, o); return { x, y, type: o.type, width: o.width, w }; }));
+  const near = (list, p, tol = 250) => list.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < tol && q.type === p.type && Math.abs(q.width - p.width) < 60);
+  const oa = ops(a), ob = ops(b), ik = (t) => `${t.type}@${Math.round(t.x / 100)},${Math.round(t.y / 100)},${t.rot || 0}`, IA = new Set((a?.items || []).map(ik)), lk = (l) => `${l.text}@${Math.round(l.x / 300)},${Math.round(l.y / 300)}`, LA = new Set((a?.labels || []).map(lk));
+  return { nyeVaegge: (b?.walls || []).filter((w) => !A.has(wk(w))), vaekVaegge: (a?.walls || []).filter((w) => !B.has(wk(w))), nyeAabninger: ob.filter((o) => !near(oa, o)), vaekAabninger: oa.filter((o) => !near(ob, o)),
+    nyeMoebler: (b?.items || []).filter((t) => !IA.has(ik(t))), nyeNavne: (b?.labels || []).filter((l) => !LA.has(lk(l))) };
+}
+
 /** Lille plantegning (SVG) til før/efter – vægge, åbninger og rumnavne. */
-export function miniPlan(m, { w = 300, mark = [] } = {}) {
+export function miniPlan(m, { w = 300, mark = [], diff = null } = {}) {
   if (!m?.walls?.length) return "";
   const xs = m.walls.flatMap((q) => [q.x1, q.x2]), ys = m.walls.flatMap((q) => [q.y1, q.y2]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 500, W = x1 - x0 + pad * 2, H = y1 - y0 + pad * 2;
   const X = (x) => x - x0 + pad, Y = (y) => y1 - y + pad, esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -115,5 +127,12 @@ export function miniPlan(m, { w = 300, mark = [] } = {}) {
   const rooms = namedRooms(m), fs = Math.max(260, Math.min(520, W / 26));
   const fills = rooms.filter((r) => mark.includes(r.navn)).map((r) => `<rect x="${X(r.bbox.x0)}" y="${Y(r.bbox.y1)}" width="${r.bbox.x1 - r.bbox.x0}" height="${r.bbox.y1 - r.bbox.y0}" fill="rgba(64,224,255,.22)"/>`).join("");
   const labels = (m.labels || []).map((l) => `<text x="${X(l.x)}" y="${Y(l.y)}" font-size="${fs}" fill="#cfd8e3" text-anchor="middle" font-family="Inter, system-ui, sans-serif">${esc(l.text.length > 9 ? l.text.slice(0, 8) + "." : l.text)}</text>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="${w}" role="img" aria-label="Plantegning" style="max-width:100%;height:auto;display:block">${fills}${walls}${labels}</svg>`;
+  // Ændringerne tegnes oven på: nye vægge grønne, fjernede røde og stiplede, nye døre/vinduer og møbler med ring, nye rumnavne fremhævet
+  let dz = "";
+  if (diff) { const ring = (x, y, c) => `<circle cx="${X(x)}" cy="${Y(y)}" r="${Math.max(420, W / 34)}" fill="${c}" fill-opacity=".22" stroke="${c}" stroke-width="${Math.max(70, W / 190)}"/>`;
+    dz += diff.vaekVaegge.map((q) => `<line x1="${X(q.x1)}" y1="${Y(q.y1)}" x2="${X(q.x2)}" y2="${Y(q.y2)}" stroke="#ff6b6b" stroke-width="150" stroke-dasharray="320 220"/>`).join("");
+    dz += diff.nyeVaegge.map((q) => `<line x1="${X(q.x1)}" y1="${Y(q.y1)}" x2="${X(q.x2)}" y2="${Y(q.y2)}" stroke="#4ade80" stroke-width="${q.type === "int" ? 210 : 360}" stroke-linecap="square"/>`).join("");
+    dz += diff.nyeAabninger.map((o) => ring(o.x, o.y, o.type === "door" ? "#fbbf24" : "#40c8ff")).join("") + diff.nyeMoebler.map((t) => `<rect x="${X(t.x) - 260}" y="${Y(t.y) - 260}" width="520" height="520" rx="90" fill="#c084fc" fill-opacity=".85"/>`).join("");
+    dz += diff.nyeNavne.map((l) => `<text x="${X(l.x)}" y="${Y(l.y)}" font-size="${fs * 1.25}" font-weight="700" fill="#4ade80" text-anchor="middle" font-family="Inter, system-ui, sans-serif" stroke="#10151d" stroke-width="${fs * 0.22}" paint-order="stroke">${esc(l.text)}</text>`).join(""); }
+  return `<svg viewBox="0 0 ${W} ${H}" width="${w}" role="img" aria-label="Plantegning" style="max-width:100%;height:auto;display:block">${fills}${walls}${labels}${dz}</svg>`;
 }
