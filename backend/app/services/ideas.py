@@ -511,3 +511,29 @@ async def thesis(db, name: str) -> dict:
                forbehold="Skrevet ud fra målte kurstal og overskrifter alene – ingen regnskabsanalyse. Ikke en anbefaling om at købe eller sælge.")
     _cache[ck] = (time.time(), out)
     return out
+
+
+# ---------------- Gennemsnitslinjer til grafen ----------------
+def averages_for(punkter: list, dage: list[tuple[str, float]]) -> dict | None:
+    """50- og 200-dages snit på linje med grafens punkter (None, hvor der ikke er historik nok). dage = [(ÅÅÅÅ-MM-DD, kurs)]. Ren funktion."""
+    if len(dage) < 50 or not punkter:
+        return None
+    import bisect
+    datoer, xs = [d for d, _ in dage], [v for _, v in dage]
+    s50, s200 = M.sma(xs, 50), M.sma(xs, 200)
+    ix = [bisect.bisect_right(datoer, datetime.fromtimestamp(int(t), tz=timezone.utc).strftime("%Y-%m-%d")) - 1 for t, _ in punkter]
+    ud = lambda s: [round(s[i], 4) if i >= 0 and s[i] is not None else None for i in ix]  # noqa: E731
+    return {"50": ud(s50), "200": ud(s200)}
+
+
+async def chart(db, symbol: str, rng: str = "1mo") -> dict:
+    """Grafen fra markets.chart + gennemsnitslinjer på 1M, 6M og 1Å. Kan historikken ikke hentes, vises grafen uden linjer."""
+    out = await M.chart(db, symbol, rng)
+    if rng in ("1mo", "6mo", "1y"):
+        try:
+            snit = averages_for(out["punkter"], (await _points(db, symbol))[1])
+            if snit:
+                out = {**out, "snit": snit}
+        except Exception:  # noqa: BLE001
+            pass
+    return out

@@ -6863,6 +6863,7 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 /* ---------- Investering som egen app: faner, Jarvis' bud, nyhedsfilter (invest-ui.js, invest-bud.js) ---------- */
 .iv-tabs { position: sticky; top: var(--top-h, 62px); z-index: 5; display: flex; gap: 4px; padding: 4px; margin: 0 -2px; background: var(--bg, #0b0f14); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
 .iv-tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 460px) { .iv .iv-tabs { gap: 0; padding: 3px; } .iv .iv-tabs button { font-size: 12px; padding: 8px 5px; } }
 .iv-tabs button { flex: 1 0 auto; background: none; border: 0; border-radius: 9px; color: var(--muted); font: inherit; font-size: 13px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
 .iv-tabs button[aria-selected="true"] { background: var(--panel2); color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent, #4f7cff); }
 button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 11px; cursor: pointer; }
@@ -6909,6 +6910,12 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .ivw { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; } .ivw p { margin: 0 0 6px; }
 .ivw-t { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 6px; } .ivw-t th, .ivw-t td { padding: 4px 0; text-align: right; font-weight: 500; } .ivw-t tbody th, .ivw-t thead th:first-child { text-align: left; font-weight: 400; }
 .ivw-t thead th { font-size: 11px; color: var(--muted); } .ivw-t td.up { color: var(--ok); } .ivw-t td.down { color: var(--bad); }
+.iv-chart .snit { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; } .iv-chart .s50 { stroke: var(--warn, #e9b949); } .iv-chart .s200 { stroke: var(--accent, #4f7cff); }
+.ivb-key.ivf-50 { background: var(--warn, #e9b949); margin-left: 0; } .ivb-key.ivf-200 { background: var(--accent, #4f7cff); }
+.ivg-form ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; } .ivg-form li { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: 10px; align-items: center; }
+.ivg-form li label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivg-form li input { min-width: 0; width: 100%; text-align: right; }
+.ivo { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; align-items: end; } .ivo label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; } .ivo input { min-width: 0; width: 100%; }
+.ivf { display: block; width: 100%; height: auto; margin: 8px 0 4px; } .ivf text { font-size: 16px; fill: var(--muted); } .ivf .baand { fill: var(--accent, #4f7cff); opacity: .18; } .ivf .midt { fill: none; stroke: var(--accent, #4f7cff); stroke-width: 2.5; } .ivf .ind { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .ivs { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; } .ivs li small { grid-column: 2; text-align: right; font-size: 11px; }
 .ivt { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; } .ivt summary { cursor: pointer; } .ivt summary span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }

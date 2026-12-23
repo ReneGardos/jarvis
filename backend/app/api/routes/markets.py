@@ -56,7 +56,8 @@ async def overview(db: AsyncSession = Depends(get_db)):
 async def chart(symbol: str, range: str = "1mo", db: AsyncSession = Depends(get_db)):  # noqa: A002
     if not symbol.strip():
         raise HTTPException(400, "Skriv et symbol")
-    return await _safe(M.chart(db, symbol.strip()[:40], range if range in M.RANGES else "1mo"))
+    from app.services import ideas as I
+    return await _safe(I.chart(db, symbol.strip()[:40], range if range in M.RANGES else "1mo"))
 
 
 @router.get("/news")

@@ -3,6 +3,7 @@
 import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
+import { averagesText, bySymbol, normPlan, savingsHtml, targetHtml } from "./invest-plan.js";
 import { budHtml, budTeaser, checkup, checkupHtml, digestHtml, regimeHtml, thesisHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBadge, scoreBlock, sinceLast, snapshotPicks, snapshotValue, valueHistHtml } from "./invest-bud.js";
 import { DEFAULT_WATCH } from "./trader.js";
 import { mergeHoldings } from "./invest-plus.js";
@@ -17,7 +18,7 @@ let root = null, timer = null, busy = false;
 let D = { over: [], kurser: [], news: [], brief: null, at: 0, fejl: "", realtid: false };
 let detail = null;        // { sym, range, chart, an, fund, loading }
 let scan = null, adding = false;
-const TABS = [["overblik", "Overblik"], ["bud", "Jarvis' bud"], ["mine", "Mine papirer"], ["nyheder", "Nyheder"]];
+const TABS = [["overblik", "Overblik"], ["bud", "Jarvis' bud"], ["mine", "Mine papirer"], ["nyheder", "Nyheder"], ["plan", "Plan"]];
 let tab = "overblik", newsFilter = "alle";
 let budFilter = { klasse: "alle", risiko: "alle" };
 let R = { res: null, busy: false, fejl: "", hvis: null };
@@ -224,7 +225,8 @@ function detailHtml() {
     <div class="iv-dhead"><div><h3>${esc(navn)}</h3><small class="muted">${esc(d.sym)}${q.boers ? ` · ${esc(q.boers)}` : ""}</small></div>
       <div class="iv-dpx"><b>${da(q.kurs ?? tech.kurs)} <small>${esc(q.valuta || d.chart?.valuta || "")}</small></b>${chg(q.aendring_pct)}</div></div>
     <div class="iv-ranges" role="tablist" aria-label="Periode">${RANGES.map(([k, l]) => `<button type="button" data-range="${k}" aria-selected="${d.range === k}">${l}</button>`).join("")}</div>
-    ${d.loading || d.chartBusy ? `<div class="iv-empty">Henter graf …</div>` : d.fejl ? `<div class="iv-empty">${esc(d.fejl)}</div>` : chartSvg(d.chart?.punkter, { prev: d.range === "1d" ? d.chart?.forrige ?? q.forrige : null, range: d.range })}
+    ${d.loading || d.chartBusy ? `<div class="iv-empty">Henter graf …</div>` : d.fejl ? `<div class="iv-empty">${esc(d.fejl)}</div>` : chartSvg(d.chart?.punkter, { prev: d.range === "1d" ? d.chart?.forrige ?? q.forrige : null, range: d.range, snit: d.chart?.snit })}
+    ${d.chart?.snit && !d.loading && !d.chartBusy ? `<p class="iv-small muted"><span class="ivb-key ivf-50"></span> 50-dages snit <span class="ivb-key ivf-200"></span> 200-dages snit<br>${esc(averagesText(d.chart.punkter, d.chart.snit))}</p>` : ""}
     ${rr != null && !d.loading ? `<p class="iv-small muted">Perioden: ${chg(rr)} · ${esc(q.kilde || d.chart?.kilde || "")}${q.tid ? ` · ${esc(ago(q.tid))}` : ""}</p>` : ""}
     <div class="iv-acts"><button type="button" class="btn sub sm" data-act="${inWatch ? "unwatch" : "watch"}">${inWatch ? "Fjern fra listen" : "Tilføj til listen"}</button>
       <button type="button" class="btn sub sm" data-act="alarm">Kursalarm</button><button type="button" class="btn sub sm" data-act="thesis"${d.thesisBusy ? " disabled" : ""}>${d.thesisBusy ? "Analyserer …" : "For og imod"}</button><button type="button" class="btn sub sm" data-act="ask">Spørg Jarvis</button><button type="button" class="btn sub sm" data-act="sim">Test en handel</button></div>
@@ -265,6 +267,7 @@ function paint(force = false) {
     bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl, filter: budFilter, siden: sinceLast(I().bud || [], B.res) }),
     mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${valueHistHtml(I().holdings.length ? I().vaerdi || [] : [])}${riskCard()}${scanHtmlCard()}</div></div>
     <div id="ivPlus"></div>`,
+    plan: () => `<div class="iv-cols"><div>${targetHtml(bySymbol(portfolioValue(I().holdings, D.kurser).rows), I().maal || {}, I().maalIndskud || 0)}</div><div>${savingsHtml(I().opspar || {})}</div></div>`,
     nyheder: () => `${briefHtml()}${digestHtml(G.res)}<div class="iv-chips iv-filter" role="group" aria-label="Vis nyheder">${[["alle", "Alle"], ["da", "Danske"], ["int", "Internationale"], ["mine", "Om mine papirer"]].map(([k, l]) => `<button type="button" class="iv-chip${newsFilter === k ? " on" : ""}" data-news="${k}" aria-pressed="${newsFilter === k}">${l}</button>`).join("")}</div>
       ${nyh.length ? newsHtml(nyh, newsFilter === "mine" ? "Nyheder om mine papirer" : "Markedsnyheder", 30) : `<div class="card"><p class="muted">${D.news.length ? "Ingen overskrifter passer til filteret lige nu." : D.newsAt ? "Nyhedskilderne svarer ikke lige nu." : "Henter nyheder …"}</p></div>`}`,
   };
@@ -312,6 +315,11 @@ function onSubmit(e) {
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
   if (f.dataset.form === "hvis") { const kr = toNum(v.kr), sym = String(v.sym || "").trim(); if (!sym || !(kr > 0)) return void toast("Skriv et papir og et beløb"); return void loadWhatIf(sym, Math.round(kr)); }
+  if (f.dataset.form === "maal") {
+    I().maal = Object.fromEntries(Object.entries(v).filter(([k]) => k.startsWith("m:")).map(([k, x]) => [k.slice(2), Math.min(100, Math.max(0, toNum(x)))]).filter(([, x]) => x > 0));
+    I().maalIndskud = Math.max(0, Math.round(toNum(v.indskud))); persist(); return void paint(true);
+  }
+  if (f.dataset.form === "opspar") { I().opspar = normPlan(v); persist(); return void paint(true); }
   if (f.dataset.form === "watch") { const før = T().watch.length; T().watch = addWatch(T().watch, v.sym); if (T().watch.length === før) toast("Står allerede på listen"); persist(); paint(true); load(); }
   if (f.dataset.form === "hold") { const h = normHolding(v); if (!h.sym || !(h.antal > 0)) return void toast("Skriv symbol og antal"); I().holdings.push(h); adding = false; persist(); paint(true); load(); }
   if (f.dataset.form === "alarm" && detail) {

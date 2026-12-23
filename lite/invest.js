@@ -36,10 +36,11 @@ export function sparkPath(values, w = 80, h = 26) {
 export const sparkSvg = (values, cls = "") => { const d = sparkPath(values); return d ? `<svg class="iv-spark ${cls}" viewBox="0 0 80 26" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>` : `<span class="iv-spark"></span>`; };
 
 /** Stor graf: punkter [[unix-sek, kurs], …]. Linje + flade, stiplet linje ved sidste lukning, høj/lav og tidsakse. */
-export function chartSvg(points, { prev = null, range = "1mo", w = 640, h = 300 } = {}) {
+export function chartSvg(points, { prev = null, range = "1mo", w = 640, h = 300, snit = null } = {}) {
   const p = (points || []).filter((x) => Array.isArray(x) && Number.isFinite(x[1]));
   if (p.length < 2) return `<div class="iv-empty">Ingen kurser for perioden.</div>`;
-  const ys = p.map((x) => x[1]), lo = Math.min(...ys, prev ?? Infinity), hi = Math.max(...ys, prev ?? -Infinity), span = hi - lo || 1;
+  const linjer = ["50", "200"].filter((k) => snit?.[k]?.length === p.length && snit[k].some(Number.isFinite)), sv = linjer.flatMap((k) => snit[k].filter(Number.isFinite));
+  const ys = p.map((x) => x[1]), lo = Math.min(...ys, ...sv, prev ?? Infinity), hi = Math.max(...ys, ...sv, prev ?? -Infinity), span = hi - lo || 1;
   const padT = 20, padB = 30, X = (i) => (i / (p.length - 1)) * w, Y = (v) => padT + (1 - (v - lo) / span) * (h - padT - padB);
   const line = p.map((x, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(x[1]).toFixed(1)}`).join("");
   const up = p.at(-1)[1] >= (prev ?? p[0][1]);
@@ -48,6 +49,7 @@ export function chartSvg(points, { prev = null, range = "1mo", w = 640, h = 300 
   return `<svg class="iv-chart ${up ? "up" : "down"}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Kursgraf: fra ${da(p[0][1])} til ${da(p.at(-1)[1])}, høj ${da(Math.max(...ys))}, lav ${da(Math.min(...ys))}">
     <path class="area" d="${line}L${w},${h - padB}L0,${h - padB}Z"/>
     ${prev != null ? `<line class="prev" x1="0" x2="${w}" y1="${Y(prev).toFixed(1)}" y2="${Y(prev).toFixed(1)}"/>` : ""}
+    ${linjer.map((k) => { let pen = false; return `<path class="snit s${k}" d="${snit[k].map((v, i) => { if (!Number.isFinite(v)) { pen = false; return ""; } const c = pen ? "L" : "M"; pen = true; return `${c}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; }).join("")}"/>`; }).join("")}
     <path class="line" d="${line}"/>
     <circle class="dot" cx="${w - 3}" cy="${Y(p.at(-1)[1]).toFixed(1)}" r="3.5"/>
     <text x="4" y="15">${da(hi)}</text><text x="4" y="${h - padB - 4}">${da(lo)}</text>
