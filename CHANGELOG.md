@@ -1,5 +1,17 @@
 # Changelog
 
+## v358 – Planløsning tænker som en arkitekt
+
+- **Nye væglinjer:** en væg må stå, hvor der ingen væg er i dag. Et stort rum kan deles ca. 60/40, og en væg kan rykkes 0,5–1,5 m (fx et større soveværelse eller to lige store børneværelser).
+- **Køkkenet kan flyttes:** til det største opholdsrum, helst mod haven. Det gamle køkken bliver værelse eller kontor. Tegningen viser rørføringen, og prisen har egne poster for vand, afløb, el og genopsætning (Handyhand-bud + skøn, mærket).
+- **Køkken-alrummet møbleres om:** køkkenø når der er bredt nok, ellers halvø; spisebord og sofagruppe i hver sin zone – ikke foran døre og glaspartier.
+- **Vinduer og døre i ydervæg:** nyt hul og "eksisterende hul gøres større" prissættes hver for sig, og teksten siger, hvilket rum der får hvad.
+- **Gangen:** forlænges eller drejes, så nye værelser får dør fra gangen. Kan det ikke lade sig gøre, står det på varianten.
+- **Havesiden:** vælg Nord/Syd/Øst/Vest i fanen (gemmes i tegningen). Uden valg gættes den ud fra grunden eller de største vinduer. Terrassedør og sofagruppe lægges mod haven.
+- **Varianter:** dem, der ligner hinanden (under 2 m væg til forskel), sorteres fra – højst fire pr. idé.
+- **Moderne-tjek pr. variant:** viser, hvad der vindes og tabes, og hvorfor "Flest værelser" kan ende lavere. Børnebad/gæstebad tæller nu som bad.
+- Idéen "Køkkenet flytter" bruger den nye motor.
+
 ## v357 – Dørtjek: se og fjern døre, der ikke er på din plantegning
 
 - **Projekt → Rum** har fået en liste over alle døre med de rum, de forbinder (fx “Gang ↔ Bad”). “Vis” zoomer ind på døren i planen med en gul ring, ✕ fjerner den.

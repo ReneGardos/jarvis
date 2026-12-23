@@ -1,9 +1,11 @@
 // Forslag til en bedre planløsning: Jarvis ser på huset, som det er tegnet, og finder ændringer, der typisk
 // gør en bolig bedre – åbent køkken, større bad, mere dagslys, et rigtigt soveværelse. Hvert forslag er en række
 // små ændringer (cad-ops.js), så det kan vises før/efter og bruges med ét tryk. Rene funktioner (ingen DOM).
-import { applyOps, namedRooms, findRoom, roomGlass, outerSides, doorBetween, outerDoor } from "./cad-ops.js";
+import { applyOps, namedRooms as findRooms, findRoom, roomGlass, outerSides, doorBetween, outerDoor } from "./cad-ops.js";
 import { validateModel } from "./cad.js";
 
+// Rummene i en tegning findes ved at fylde planen ud – det er det tungeste regnestykke her, så svaret huskes pr. tegning (tegninger ændres aldrig på stedet)
+const RUM = new WeakMap(), namedRooms = (m) => { if (!m || typeof m !== "object") return findRooms(m); let r = RUM.get(m); if (!r) { r = findRooms(m); RUM.set(m, r); } return r; };
 const dk = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
 const LIVING = /stue|alrum|spisestue|opholds/i, KITCHEN = /køkken|koekken/i, BED = /værelse|vaerelse|sove|kammer/i, BATH = /^bad|badeværelse|toilet/i, HALL = /gang|entr|forstue|fordeling|hall/i, HABIT = /stue|alrum|værelse|vaerelse|sove|køkken|koekken|kontor|kammer/i;
 const adjacent = (a, b) => { const ox = Math.min(a.bbox.x1, b.bbox.x1) - Math.max(a.bbox.x0, b.bbox.x0), oy = Math.min(a.bbox.y1, b.bbox.y1) - Math.max(a.bbox.y0, b.bbox.y0);
@@ -32,7 +34,7 @@ export function modernScore(m) {
   P.push({ id: "alrum", navn: "Åbent køkken-alrum", ok: open, tekst: open ? "Køkken og ophold er ét rum." : "Køkkenet er lukket af fra opholdsrummene." });
   const have = [...kit, ...liv].some((r) => outerDoor(m, r));
   P.push({ id: "have", navn: "Direkte udgang til haven", ok: have, tekst: have ? "Der er dør ud fra et opholdsrum." : "Ingen dør fra stue eller køkken til det fri." });
-  const beds = rooms.filter((r) => BED.test(r.name)), baths = rooms.filter((r) => BATH.test(r.name) || /gæstebad|wc/i.test(r.name));
+  const beds = rooms.filter((r) => BED.test(r.name)), baths = rooms.filter((r) => ["bad", "wc"].includes(roleOf(r.name)));
   const suite = beds.some((b) => baths.some((t) => doorBetween(m, b, t)));
   P.push({ id: "suite", navn: "Forældreafdeling med eget bad", ok: suite, tekst: suite ? "Et soveværelse har direkte adgang til bad." : "Alle bade nås kun fra gangen." });
   const br = rooms.find((r) => /bryggers/i.test(r.name)), brOk = !!br && outerDoor(m, br);
@@ -145,7 +147,7 @@ export function miniPlan(m, { w = 300, mark = [], diff = null } = {}) {
 // =====================================================================================================
 import { estimate } from "./cad.js";
 import { PRICES } from "./cad-build.js";
-import { autoFurnish, addItem } from "./cad-items.js";
+import { autoFurnish, addItem, CATALOG } from "./cad-items.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const TOL = 90, INT_T = 108;
@@ -155,7 +157,7 @@ export const roleOf = (name) => (ROLES.find(([re]) => re.test(String(name || "")
 const CIRC = new Set(["entre", "gang"]), LIVE = new Set(["alrum", "stue", "koekken", "spise"]), HAB = new Set(["alrum", "stue", "koekken", "spise", "sove", "vaer", "kontor"]);
 const MIN_M2 = { vaer: 7.5, sove: 9.5, kontor: 5.5, bad: 3.4, wc: 1.5, depot: 2.2, gang: 1.5, entre: 2.5, alrum: 22, stue: 9, koekken: 6, spise: 5, bryggers: 3 };
 const MIN_W = { vaer: 2300, sove: 2700, kontor: 1900, bad: 1300, wc: 850, depot: 1100, gang: 950, entre: 1200, alrum: 3000, stue: 2800, koekken: 1900, spise: 1900, bryggers: 1300 };
-const FURN = { sove: "Soveværelse", vaer: "Værelse", kontor: "Kontor", bad: "Bad", wc: "Toilet", bryggers: "Bryggers", koekken: "Køkken", spise: "Spisestue", stue: "Stue" };
+const FURN = { sove: "Soveværelse", vaer: "Værelse", kontor: "Kontor", bad: "Bad", wc: "Toilet", bryggers: "Bryggers", koekken: "Køkken", spise: "Spiseplads", stue: "Stue" };   // "Spiseplads": autoFurnish læser "spisestue" som en stue
 
 // ---------------- Nettet ----------------
 function gridOf(m, addX = [], addY = []) {
@@ -175,14 +177,16 @@ const cellAt = (g, x, y) => { let i = -1, j = -1; for (let k = 0; k < g.nx; k++)
 const roomAt = (Q, x, y) => { const k = cellAt(Q.g, x, y); return k < 0 ? -1 : Q.cell[k]; };
 
 /** Huset som celler og rum: { m, g, cell[], rooms[{ id, navn, name, role, net }] } – eller null, hvis huset ikke kan lægges i et net. */
-export function basePlan(m) {
-  const g = gridOf(m); if (!g) return null;
+export function basePlan(m, { modul = 0 } = {}) {
+  let g = gridOf(m); if (!g) return null;
+  // Ekstra netlinjer i faste moduler, så en væg kan stå, hvor der ingen væglinje er i dag (mindst et halvt modul fra en eksisterende linje)
+  const ex = [], ey = []; if (modul >= 300) { for (const [arr, out] of [[g.xs, ex], [g.ys, ey]]) for (let i = 0; i < arr.length - 1; i++) for (let v = arr[i] + modul; v <= arr[i + 1] - modul * 0.5; v += modul) out.push(Math.round(v)); g = gridOf(m, ex, ey); }
   const { nx, ny, V, H } = g, n = nx * ny, cell = new Int16Array(n).fill(-2), st = [];
   const nb = (k) => { const i = k % nx, j = (k - i) / nx, out = []; if (i > 0 && !V[j * (nx + 1) + i]) out.push(k - 1); if (i < nx - 1 && !V[j * (nx + 1) + i + 1]) out.push(k + 1); if (j > 0 && !H[j * nx + i]) out.push(k - nx); if (j < ny - 1 && !H[(j + 1) * nx + i]) out.push(k + nx); return out; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const open = (i === 0 && !V[j * (nx + 1)]) || (i === nx - 1 && !V[j * (nx + 1) + nx]) || (j === 0 && !H[i]) || (j === ny - 1 && !H[ny * nx + i]); if (open && cell[j * nx + i] === -2) { cell[j * nx + i] = -1; st.push(j * nx + i); } }
   while (st.length) for (const q of nb(st.pop())) if (cell[q] === -2) { cell[q] = -1; st.push(q); }
   let id = 0; for (let k = 0; k < n; k++) if (cell[k] === -2) { cell[k] = id; st.push(k); while (st.length) for (const q of nb(st.pop())) if (cell[q] === -2) { cell[q] = id; st.push(q); } id++; }
-  const rooms = Array.from({ length: id }, (_, i) => ({ id: i, navn: "Rum", name: "Rum", role: "andet", net: 0 })), Q = { m, g, cell, rooms, ex: [], ey: [] };
+  const rooms = Array.from({ length: id }, (_, i) => ({ id: i, navn: "Rum", name: "Rum", role: "andet", net: 0 })), Q = { m, g, cell, rooms, ex, ey };
   for (const r of namedRooms(m)) { let k = roomAt(Q, r.lx ?? r.x, r.ly ?? r.y); if (k < 0) k = roomAt(Q, (r.bbox.x0 + r.bbox.x1) / 2, (r.bbox.y0 + r.bbox.y1) / 2); if (k >= 0 && rooms[k].navn === "Rum") Object.assign(rooms[k], { navn: r.navn, name: r.name, role: roleOf(r.name), net: r.area }); }
   return Q;
 }
@@ -204,9 +208,9 @@ function paint(Q, r, to, from = null) { const { nx, ny, xs, ys } = Q.g; let n = 
   return n; }
 const addRoom = (Q, navn, role, extra = {}) => { const id = Q.rooms.length; Q.rooms.push({ id, navn, name: navn, role, net: 0, ny: true, ...extra }); return id; };
 /** Største firkant af hele celler i rummet. */
-function bigRect(Q, id) { const { nx, ny, xs, ys } = Q.g; let best = null;
+function bigRect(Q, id, minShort = 0) { const { nx, ny, xs, ys } = Q.g; let best = null;
   for (let i0 = 0; i0 < nx; i0++) for (let j0 = 0; j0 < ny; j0++) { if (Q.cell[j0 * nx + i0] !== id) continue; let iMax = nx;
-    for (let j1 = j0; j1 < ny; j1++) { let i1 = i0; while (i1 < iMax && Q.cell[j1 * nx + i1] === id) i1++; iMax = i1; if (iMax === i0) break; const a = (xs[iMax] - xs[i0]) * (ys[j1 + 1] - ys[j0]); if (!best || a > best.a) best = { a, x0: xs[i0], y0: ys[j0], x1: xs[iMax], y1: ys[j1 + 1] }; } }
+    for (let j1 = j0; j1 < ny; j1++) { let i1 = i0; while (i1 < iMax && Q.cell[j1 * nx + i1] === id) i1++; iMax = i1; if (iMax === i0) break; const a = (xs[iMax] - xs[i0]) * (ys[j1 + 1] - ys[j0]); if (Math.min(xs[iMax] - xs[i0], ys[j1 + 1] - ys[j0]) < minShort) continue; if (!best || a > best.a) best = { a, x0: xs[i0], y0: ys[j0], x1: xs[iMax], y1: ys[j1 + 1] }; } }
   return best; }
 /** Alle kanter mellem celler, samlet til stykker: { v (lodret), k, a, b, p (rum vest/syd), q (rum øst/nord), t (2 = ydervæg) }. */
 function edgeRuns(Q) {
@@ -220,16 +224,74 @@ const sharedSegs = (E, a, b) => E.filter((e) => e.t !== 2 && ((e.p === a && e.q 
 const maxShared = (E, a, b) => { const s = sharedSegs(E, a, b)[0]; return s ? s.b - s.a : 0; };
 const extRunsOf = (E, id) => E.filter((e) => e.t === 2 && ((e.p === id && e.q < 0) || (e.q === id && e.p < 0))).map((e) => ({ ...e, side: e.v ? (e.p === id ? "e" : "w") : e.p === id ? "n" : "s" }));
 /** Holder rummet som rum? Sammenhængende, stort og bredt nok, og med ydervæg, hvis det er et opholdsrum. */
-function roomOk(Q, r, E) {
+function roomOk(Q, r, E, skipExt = false) {
   const a = grossOf(Q, r.id); if (!a) return true; if (r.role === "ude" || r.role === "andet") return true;
   if (a < (MIN_M2[r.role] || 2)) return false;
-  const br = bigRect(Q, r.id), short = Math.min(br.x1 - br.x0, br.y1 - br.y0); if (short < (MIN_W[r.role] || 1000)) return false;
+  const br = (LIVE.has(r.role) && bigRect(Q, r.id, MIN_W[r.role])) || bigRect(Q, r.id), short = Math.min(br.x1 - br.x0, br.y1 - br.y0); if (short < (MIN_W[r.role] || 1000)) return false;
   if (!LIVE.has(r.role) && !CIRC.has(r.role) && br.a / 1e6 < a * 0.72) return false;
-  if (HAB.has(r.role) && !extRunsOf(E, r.id).some((e) => e.b - e.a >= 1200)) return false;
+  if (!skipExt && HAB.has(r.role) && !extRunsOf(E, r.id).some((e) => e.b - e.a >= 1200)) return false;
   // sammenhængende?
   const { nx, ny } = Q.g, seen = new Set(), st = []; let first = -1, cnt = 0; for (let k = 0; k < nx * ny; k++) if (Q.cell[k] === r.id) { cnt++; if (first < 0) first = k; }
   st.push(first); seen.add(first); while (st.length) { const k = st.pop(), i = k % nx, j = (k - i) / nx; for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1]) if (q >= 0 && Q.cell[q] === r.id && !seen.has(q)) { seen.add(q); st.push(q); } }
   return seen.size === cnt;
+}
+
+// ---------------- Køkken-alrummet indrettes i zoner: køkken (med ø eller halvø), spiseplads og sofagruppe ----------------
+const KFIX = new Set(["koekken", "koeleskab", "koekkenoe", "komfur", "opvask"]), ROT = { n: 0, w: 90, s: 180, e: 270 }, SIDE_ROT = { 0: "n", 90: "w", 180: "s", 270: "e" };
+const boxOf = (t) => { const q = (((t.rot || 0) % 180) + 180) % 180 === 90, w = q ? t.d : t.w, d = q ? t.w : t.d; return { x0: t.x - w / 2, y0: t.y - d / 2, x1: t.x + w / 2, y1: t.y + d / 2 }; };
+const insetR = (b) => ({ x0: b.x0 + 170, y0: b.y0 + 170, x1: b.x1 - 170, y1: b.y1 - 170 });
+/**
+ * zones: de gamle rum, alrummet er sat sammen af: [{ oid, role, rect }]. Køkkenet bliver stående, hvis det ikke flyttes;
+ * ellers stilles det op i det rum, det flyttes til, så tæt på det gamle køkken som muligt (korteste rørføring).
+ * Returnerer { m, fakes (zoner til autoFurnish), oe: "ø" | "halvø" | null, zoner: [navne] }.
+ */
+function indretAlrum(m, Q, r, zones, opt, fraPt, E, oldOf) {
+  const id = r.id, moved = Q.facts?.koekkenFlyt, inR = (x, y) => roomAt(Q, x, y) === id;
+  const doors = m.walls.flatMap((w) => (w.openings || []).filter((o) => o.type === "door" || (o.sill || 0) < 500).map((o) => ({ ...openingAt(w, o), width: o.width })));
+  const P = (side, k, t, dist) => { const dir = side === "n" || side === "e" ? -1 : 1; return side === "e" || side === "w" ? [k + dir * dist, t] : [t, k + dir * dist]; };
+  const clear = (b, pad) => [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1], [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]].every(([x, y]) => inR(x, y)) && !(m.items || []).some((t) => { const c = boxOf(t); return c.x0 < b.x1 + pad && c.x1 > b.x0 - pad && c.y0 < b.y1 + pad && c.y1 > b.y0 - pad; }) && !doors.some((d) => d.x > b.x0 - 800 && d.x < b.x1 + 800 && d.y > b.y0 - 800 && d.y < b.y1 + 800);
+  const kz = zones.find((z) => (moved ? z.oid === moved.tilOid : z.role === "koekken")) || zones.find((z) => z.role === "alrum") || null; let row = null;
+  const kit = (m.items || []).filter((t) => t.type === "koekken" && inR(t.x, t.y)).sort((p, q) => q.w - p.w)[0];
+  if (kit) { const side = SIDE_ROT[(((kit.rot || 0) % 360) + 360) % 360] || "n", v = side === "e" || side === "w", dir = side === "n" || side === "e" ? 1 : -1, arr = v ? Q.g.xs : Q.g.ys; let k = v ? kit.x : kit.y, n = 0; while (n++ < 40 && inR(v ? k : kit.x, v ? kit.y : k)) k += dir * 50;
+    k = arr.reduce((p, q) => (Math.abs(q - k) < Math.abs(p - k) ? q : p)); row = { side, k, a: (v ? kit.y : kit.x) - kit.w / 2, b: (v ? kit.y : kit.x) + kit.w / 2 }; }
+  else if (kz) { // Køkkenrækken stilles op ad en væg i det rum, køkkenet flyttes til – så tæt på det gamle køkken som muligt (kortest rørføring), helst ikke foran en ydervæg
+    const c0 = fraPt || [(kz.rect.x0 + kz.rect.x1) / 2, (kz.rect.y0 + kz.rect.y1) / 2], L = 3000; let best = null;
+    const lines = new Map();   // vægstykker i samme flugt lægges sammen, selv om der ligger forskellige rum bag væggen
+    for (const e of E) { if ((e.p === id) === (e.q === id)) continue; const side = e.v ? (e.p === id ? "e" : "w") : e.p === id ? "n" : "s", v = e.v, k = e.k, ext = e.p < 0 || e.q < 0, key = side + "|" + k; if (!lines.has(key)) lines.set(key, { side, k, v, ts: [], ext: false }); const ln = lines.get(key);
+      for (let t = Math.ceil((e.a + 150) / 100) * 100; t <= e.b - 150; t += 100) { const [x, y] = P(side, k, t, 250); if (oldOf(x, y) === kz.oid && !doors.some((d) => Math.abs((v ? d.x : d.y) - k) < 220 && Math.abs((v ? d.y : d.x) - t) < d.width / 2 + 250)) { ln.ts.push(t); if (ext) ln.ext = true; } } }
+    for (const { side, k, v, ts, ext } of lines.values()) { ts.sort((p, q) => p - q); const runs = []; let s0 = null, prev = null; for (const t of ts) { if (s0 == null) s0 = t; else if (t - prev > 400) { runs.push([s0, prev]); s0 = t; } prev = t; } if (s0 != null) runs.push([s0, prev]);
+      for (const [st, en] of runs) { if (en - st < L - 100) continue; const want = (v ? c0[1] : c0[0]) - L / 2, a = Math.max(st, Math.min(en - L, want)), [cx, cy] = P(side, k, a + L / 2, 560), cost = Math.hypot(cx - c0[0], cy - c0[1]) + (ext ? 2500 : 0); if (!best || cost < best.cost) best = { cost, side, k, a }; } }
+    if (best) { m = addItem(m, "koekken", P(best.side, best.k, best.a + 1200, 560), { rot: ROT[best.side] }); m = addItem(m, "koeleskab", P(best.side, best.k, best.a + 2400 + 325, 585), { rot: ROT[best.side] }); row = { side: best.side, k: best.k, a: best.a, b: best.a + 2400, ny: true }; } }
+  if (row) { const v = row.side === "e" || row.side === "w", dir = row.side === "n" || row.side === "e" ? -1 : 1; let free = Infinity;
+    for (const t of [row.a + 150, (row.a + row.b) / 2, row.b - 150]) { let d = 0; while (d < 9000 && inR(...(v ? [row.k + dir * (d + 60), t] : [t, row.k + dir * (d + 60)]))) d += 100; free = Math.min(free, d); } row.free = free; }
+  const base = m, harOe = (m.items || []).some((t) => t.type === "koekkenoe" && inR(t.x, t.y));
+  const norm = (a, b) => ({ x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) });
+  const cut = (R, K) => [{ ...R, x1: Math.min(R.x1, K.x0) }, { ...R, x0: Math.max(R.x0, K.x1) }, { ...R, y1: Math.min(R.y1, K.y0) }, { ...R, y0: Math.max(R.y0, K.y1) }].filter((q) => q.x1 - q.x0 > 0 && q.y1 - q.y0 > 0).sort((p, q) => (q.x1 - q.x0) * (q.y1 - q.y0) - (p.x1 - p.x0) * (p.y1 - p.y0))[0];
+  const wd = (q) => q.x1 - q.x0, dp = (q) => q.y1 - q.y0, short = (q) => Math.min(wd(q), dp(q)), long = (q) => Math.max(wd(q), dp(q)), bb = bboxOf(Q, id), hv = opt.haveside;
+  const mod = (q) => (hv === "n" ? Math.abs(q.y1 - bb.y1) < 200 : hv === "s" ? Math.abs(q.y0 - bb.y0) < 200 : hv === "e" ? Math.abs(q.x1 - bb.x1) < 200 : hv === "w" ? Math.abs(q.x0 - bb.x0) < 200 : false);
+  const tryAdd = (list, pad = 120) => { let n = m; const boxes = []; for (const [type, pt, rot, over] of list) { const c = CATALOG[type], b = boxOf({ x: pt[0], y: pt[1], w: over?.w || c.w, d: c.d, rot }); if (!clear(b, pad) || boxes.some((o) => o.x0 < b.x1 + 100 && o.x1 > b.x0 - 100 && o.y0 < b.y1 + 100 && o.y1 > b.y0 - 100)) return false; boxes.push(b); n = addItem(n, type, pt, { rot, ...(over || {}) }); } m = n; return true; };
+  // Én opstilling: køkkenø (række 60 + gang 110 + ø 90 + passage 90 cm), ellers halvø for enden af rækken; spiseplads nærmest køkkenet; sofagruppe længst væk, helst mod haven
+  const stil = (medOe) => { m = base; let oe = harOe ? "ø" : null; const zoner = [], rw = row && { ...row };
+    if (rw && medOe && !harOe) { const rot = ROT[rw.side];
+      if (rw.free >= 3500) for (const dt of [0, 500, -500, 1000, -1000]) if (tryAdd([["koekkenoe", P(rw.side, rw.k, (rw.a + rw.b) / 2 + dt, 2410), rot]], 250)) { oe = "ø"; break; }
+      if (!oe && rw.free >= 2700) { const L = Math.max(1200, Math.min(1800, Math.round((rw.free - 260 - 900) / 100) * 100)); for (const t of [rw.b + 490, rw.a - 490]) if (tryAdd([["koekkenoe", P(rw.side, rw.k, t, 290 + L / 2), (rot + 90) % 360, { w: L, halvoe: true }]], 20)) { oe = "halvø"; rw[t > rw.b ? "b" : "a"] = t + (t > rw.b ? 450 : -450); break; } } }
+    let free = [];
+    for (const z of zones) { if (z !== kz || !rw) { free.push(z.rect); continue; } const K = norm(P(rw.side, rw.k, rw.a - 400, 0), P(rw.side, rw.k, rw.b + 400, oe === "ø" ? 3900 : 2400)), rest = cut(z.rect, K); if (rest) free.push(rest); }
+    free = free.flatMap((q) => (long(q) >= 6400 && short(q) >= 2800 ? (wd(q) >= dp(q) ? [{ ...q, x1: q.x0 + wd(q) / 2 }, { ...q, x0: q.x0 + wd(q) / 2 }] : [{ ...q, y1: q.y0 + dp(q) / 2 }, { ...q, y0: q.y0 + dp(q) / 2 }]) : [q]));
+    const kc = rw ? P(rw.side, rw.k, (rw.a + rw.b) / 2, 600) : [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2], dist = (q) => Math.hypot((q.x0 + q.x1) / 2 - kc[0], (q.y0 + q.y1) / 2 - kc[1]);
+    const canDine = free.filter((q) => short(q) >= 2300 && long(q) >= 2800).sort((p, q) => dist(p) - dist(q)), canSofa = free.filter((q) => short(q) >= 3350).sort((p, q) => mod(q) - mod(p) || dist(q) - dist(p));
+    let sofa = null, dine = null;
+    if (canSofa.length === 1 && canDine.length >= 2) { sofa = canSofa[0]; dine = canDine.find((q) => q !== sofa); } else { dine = canDine[0] || null; sofa = canSofa.find((q) => q !== dine) || null; }
+    if (dine) { const q = insetR(dine), cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2, rot = wd(q) >= dp(q) ? 0 : 90; let ok = false; for (const [dx, dy] of [[0, 0], [400, 0], [-400, 0], [0, 400], [0, -400], [800, 0], [-800, 0], [0, 800], [0, -800]]) if ((ok = tryAdd([["spisebord", [cx + dx, cy + dy], rot]]) || tryAdd([["spisebord", [cx + dx, cy + dy], 90 - rot]]))) break; if (ok) zoner.push("spiseplads"); }
+    if (sofa) { const q = insetR(sofa), opp = { n: "s", s: "n", e: "w", w: "e" }; let ok = false;
+      const sides = ["n", "s", "e", "w"].map((sd) => { const v = sd === "e" || sd === "w", k = sd === "n" ? q.y1 : sd === "s" ? q.y0 : sd === "e" ? q.x1 : q.x0, mid = v ? (q.y0 + q.y1) / 2 : (q.x0 + q.x1) / 2, depth = v ? wd(q) : dp(q), out = sd === "n" || sd === "e" ? 1 : -1, wall = !inR(...(v ? [k + out * 400, mid] : [mid, k + out * 400])); return { sd, k, mid, depth, wall }; }).sort((p, q2) => q2.wall - p.wall || q2.depth - p.depth);
+      for (const full of [true, false]) { for (const z of sides) { const dS = Math.min(z.depth - 470, 3300); for (const dt of [0, 400, -400, 800, -800]) { const list = [["sofa", P(z.sd, z.k, z.mid + dt, dS), ROT[opp[z.sd]]], ["sofabord", P(z.sd, z.k, z.mid + dt, dS - 1050), ROT[z.sd] % 180]]; if (full) list.push(["tvbord", P(z.sd, z.k, z.mid + dt, 220), ROT[z.sd]]); if ((ok = tryAdd(list))) break; } if (ok) break; } if (ok) break; }
+      if (ok) zoner.push("sofagruppe"); }
+    // En zone, der bliver til overs, får to lænestole (læsekrog), så den ikke står tom
+    for (const q of free) { if (q === dine || q === sofa || short(q) < 2200 || long(q) < 2600) continue; const cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2, lx = wd(q) >= dp(q); let n = 0; for (const sg of [-1, 1]) if (tryAdd([["lænestol", lx ? [cx + sg * 700, cy] : [cx, cy + sg * 700], lx ? (sg < 0 ? 270 : 90) : sg < 0 ? 0 : 180]], 100)) n++; if (n) { zoner.push("læsekrog"); break; } }
+    return { m, oe, zoner }; };
+  let res = stil(true); if (!res.zoner.includes("spiseplads") && res.oe && !harOe) { const uden = stil(false); if (uden.zoner.includes("spiseplads")) res = uden; }
+  return { m: res.m, fakes: [], oe: res.oe, zoner: res.zoner, row };
 }
 
 // ---------------- Fra rumfordeling til hus ----------------
@@ -246,11 +308,18 @@ function toModel(Q, Q0, opt = {}) {
   const need = E.filter((e) => (e.p >= 0 && e.q >= 0 && e.p !== e.q && e.t !== 2) || ((e.p < 0 || e.q < 0) && e.t === 1)).sort((p, q) => p.v - q.v || p.k - q.k || p.a - q.a), segs = [];
   for (const e of need) { const l = segs[segs.length - 1]; if (l && l.v === e.v && l.k === e.k && e.a <= l.b + 1) l.b = Math.max(l.b, e.b); else segs.push({ v: e.v, k: e.k, a: e.a, b: e.b }); }
   const tInt = m0.walls.find((w) => w.type === "int")?.thickness || INT_T;
+  // Hvad sker der med de gamle rum? cover: gammelt rum → nye rum, inv: nyt rum → gamle rum
+  const cover = {}, inv = {}; { const { nx, ny, xs, ys } = Q.g; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = Q.cell[j * nx + i]; if (c < 0) continue; const o = roomAt(Q0, (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2); if (o >= 0) { (cover[o] ||= new Set()).add(c); (inv[c] ||= new Set()).add(o); } } }
+  const same = (o, r) => o.role === r.role || (r.role === "alrum" && LIVE.has(o.role)), stays = (oid) => { const cs = cover[oid]; if (!cs || cs.size !== 1) return false; const r = R([...cs][0]), o = Q0.rooms[oid]; if (o.role === "ude" || o.role === "andet") return true; if (!same(o, r)) return false; return inv[r.id].size === 1 && Math.abs(grossOf(Q, r.id) - grossOf(Q0, oid)) < 0.3; };
+  // Køkkenet bliver stående i et nyt køkken-alrum (vand og afløb røres ikke) – medmindre forslaget flytter det
+  const fixStays = (oid, t) => { const cs = cover[oid]; return !Q.facts?.koekkenFlyt && KFIX.has(t.type) && cs?.size === 1 && R([...cs][0]).role === "alrum" && ["koekken", "alrum"].includes(Q0.rooms[oid].role); };
+  const kept = (m0.items || []).filter((t) => { const o = roomAt(Q0, t.x, t.y); return o < 0 || stays(o) || fixStays(o, t); }), fixBoxes = kept.filter((t) => KFIX.has(t.type)).map(boxOf);
   const walls = m0.walls.filter((w) => w.type !== "int").map(clone), ints = segs.map((s) => ({ s, w: s.v ? { x1: s.k, y1: s.a, x2: s.k, y2: s.b, thickness: tInt, type: "int", openings: [] } : { x1: s.a, y1: s.k, x2: s.b, y2: s.k, thickness: tInt, type: "int", openings: [] } }));
   // Døre
   const old = []; for (const w of m0.walls) if (w.type === "int") for (const o of w.openings || []) if (o.type === "door") old.push({ ...openingAt(w, o), width: o.width, v: Math.abs(w.x1 - w.x2) <= 5 });
+  const blocked = (s, c, width) => fixBoxes.some((b) => (s.v ? b.x0 < s.k + 500 && b.x1 > s.k - 500 && b.y0 < c + width / 2 + 150 && b.y1 > c - width / 2 - 150 : b.y0 < s.k + 500 && b.y1 > s.k - 500 && b.x0 < c + width / 2 + 150 && b.x1 > c - width / 2 - 150));
   const free = (iw, c, width) => c - width / 2 >= iw.s.a + 120 && c + width / 2 <= iw.s.b - 120 && iw.w.openings.every((o) => Math.abs(o.pos - (c - iw.s.a)) >= (o.width + width) / 2 + 150);
-  const put = (seg, c, width, extra = {}) => { const iw = ints.find((x) => x.s.v === seg.v && x.s.k === seg.k && x.s.a <= seg.a + 1 && x.s.b >= seg.b - 1); if (!iw || !free(iw, c, width)) return false; iw.w.openings.push({ type: "door", width, height: 2100, sill: 0, pos: Math.round(c - iw.s.a), ...extra }); iw.w.openings.sort((p, q) => p.pos - q.pos); return true; };
+  const put = (seg, c, width, extra = {}) => { const iw = ints.find((x) => x.s.v === seg.v && x.s.k === seg.k && x.s.a <= seg.a + 1 && x.s.b >= seg.b - 1); if (!iw || !free(iw, c, width) || (extra.ny && blocked(iw.s, c, width))) return false; iw.w.openings.push({ type: "door", width, height: 2100, sill: 0, pos: Math.round(c - iw.s.a), ...extra }); iw.w.openings.sort((p, q) => p.pos - q.pos); return true; };
   const links = new Set(), linked = (a, b) => links.has(Math.min(a, b) + ":" + Math.max(a, b));
   const door = (a, b) => { if (linked(a, b)) return true; const ra = R(a), rb = R(b), both = LIVE.has(ra.role) && LIVE.has(rb.role), width = both ? 1800 : [ra.role, rb.role].some((x) => x === "bad" || x === "wc" || x === "depot") ? 800 : 900, sg = sharedSegs(E, a, b), bb = bboxOf(Q, b), tx = (bb.x0 + bb.x1) / 2, ty = (bb.y0 + bb.y1) / 2;
     for (const s of sg) for (const d of old) { if (d.used || d.v !== s.v || Math.abs((s.v ? d.x : d.y) - s.k) > TOL) continue; const c = s.v ? d.y : d.x; if (c - d.width / 2 < s.a + 100 || c + d.width / 2 > s.b - 100) continue; if (put(s, c, both ? d.width : Math.min(d.width, width + 100))) { d.used = true; links.add(Math.min(a, b) + ":" + Math.max(a, b)); return true; } }
@@ -259,13 +328,16 @@ function toModel(Q, Q0, opt = {}) {
     return false; };
   const inner = live.filter((r) => r.role !== "ude"), root = inner.find((r) => r.role === "entre") || inner.find((r) => r.role === "gang") || [...inner].sort((p, q) => grossOf(Q, q.id) - grossOf(Q, p.id)).find((r) => LIVE.has(r.role)) || inner[0];
   if (!root) return null; const reached = new Set([root.id]);
-  const grow = (okRoom, okParent) => { for (;;) { let best = null; for (const r of inner) { if (reached.has(r.id) || !okRoom(r)) continue; for (const pid of reached) { const p = R(pid); if (!okParent(r, p)) continue; const len = maxShared(E, r.id, pid); if (len < 1060) continue; const sc = (CIRC.has(p.role) ? 100 : LIVE.has(p.role) ? 50 : 10) + Math.min(len, 3000) / 100; if (!best || sc > best.sc) best = { r, p, sc }; } }
-      if (!best) return; if (!door(best.r.id, best.p.id)) { best.r._fail = (best.r._fail || 0) + 1; if (best.r._fail > 3) return; continue; } reached.add(best.r.id); } };
+  const noDoor = new Set();
+  const grow = (okRoom, okParent) => { for (;;) { let best = null; for (const r of inner) { if (reached.has(r.id) || !okRoom(r)) continue; for (const pid of reached) { const p = R(pid); if (!okParent(r, p) || noDoor.has(r.id + ":" + pid)) continue; const len = maxShared(E, r.id, pid); if (len < 1060) continue; const sc = (CIRC.has(p.role) ? 100 : LIVE.has(p.role) ? 50 : 10) + Math.min(len, 3000) / 100; if (!best || sc > best.sc) best = { r, p, sc }; } }
+      if (!best) return; if (!door(best.r.id, best.p.id)) { noDoor.add(best.r.id + ":" + best.p.id); continue; } reached.add(best.r.id); } };
   grow((r) => CIRC.has(r.role), (r, p) => CIRC.has(p.role));
   grow((r) => CIRC.has(r.role) || LIVE.has(r.role), (r, p) => CIRC.has(p.role) || LIVE.has(p.role));
   for (let pass = 0; pass < 3; pass++) { grow((r) => r.via == null, (r, p) => CIRC.has(p.role)); grow((r) => r.via != null, (r, p) => p.id === r.via); }
   grow((r) => r.via == null && r.role !== "bad", (r, p) => LIVE.has(p.role));
   grow((r) => r.via != null, (r, p) => p.id === r.via);
+  // Sidste udvej: et rum, der kun ligger op ad et andet værelse, får dør derfra (gennemgang – som det ofte er i ældre huse)
+  const foerGennem = new Set(reached); grow((r) => r.via == null, (r, p) => !["bad", "wc", "ude", "depot"].includes(p.role)); const gennemgang = inner.filter((r) => !foerGennem.has(r.id) && reached.has(r.id)).map((r) => r.id);
   if (inner.some((r) => !reached.has(r.id))) return null;
   // Ekstra døre: gang/entré direkte ind i opholdsrummet, og bryggers til køkkenet
   for (const r of inner) for (const p of inner) { if (r.id >= p.id && !(r.role === "bryggers")) continue; const pair = (CIRC.has(r.role) && (p.role === "alrum" || p.role === "stue")) || (CIRC.has(p.role) && (r.role === "alrum" || r.role === "stue")) || (r.role === "bryggers" && (p.role === "alrum" || p.role === "koekken")); if (pair && !linked(r.id, p.id) && maxShared(E, r.id, p.id) >= 1200) door(r.id, p.id); }
@@ -280,11 +352,16 @@ function toModel(Q, Q0, opt = {}) {
   const spot = (run, width) => { const occ = onLine(run).flatMap((w) => (w.openings || []).map((o) => { const c = cOf(w, o); return [c - o.width / 2 - 350, c + o.width / 2 + 350]; })).sort((p, q) => p[0] - q[0]); let best = null, cur = run.a + 450; for (const [a0, b] of [...occ, [run.b - 450, Infinity]]) { const a = Math.min(a0, run.b - 450); if (a - cur >= width && (!best || a - cur > best[1] - best[0])) best = [cur, a]; cur = Math.max(cur, b); } return best ? (best[0] + best[1]) / 2 : null; };
   const addExt = (run, c, o) => { const w = onLine(run).find((x) => { const a = Math.min(run.v ? x.y1 : x.x1, run.v ? x.y2 : x.x2), b = Math.max(run.v ? x.y1 : x.x1, run.v ? x.y2 : x.x2); return c - o.width / 2 >= a + 150 && c + o.width / 2 <= b - 150; }); if (!w) return false; const s = run.v ? w.y1 : w.x1, dir = (run.v ? w.y2 - w.y1 : w.x2 - w.x1) >= 0 ? 1 : -1; (w.openings ||= []).push({ ...o, pos: Math.round((c - s) * dir), ny: true }); w.openings.sort((p, q) => p.pos - q.pos); return true; };
   const entrSide = extRunsOf(E, root.id)[0]?.side, glassOf = (o) => (o.width * (o.type === "door" ? (o.glas ? o.height * 0.7 : 0) : o.height)) / 1e6;
-  const main = [...inner].filter((r) => LIVE.has(r.role)).sort((p, q) => (q.role === "alrum") - (p.role === "alrum") || grossOf(Q, q.id) - grossOf(Q, p.id))[0];
+  const onHave = (r) => !!opt.haveside && extRunsOf(E, r.id).some((e) => e.side === opt.haveside && e.b - e.a >= 1200);
+  const main = [...inner].filter((r) => LIVE.has(r.role)).sort((p, q) => (q.role === "alrum") - (p.role === "alrum") || onHave(q) - onHave(p) || grossOf(Q, q.id) - grossOf(Q, p.id))[0];
   for (const r of inner) { if (!HAB.has(r.role)) continue; const runs = extRunsOf(E, r.id).sort((p, q) => (q.b - q.a) - (p.b - p.a)), area = grossOf(Q, r.id) * 0.92;
     if (r.ny || r.omdannet) for (const run of runs) for (const x of inRun(run)) if (x.o.type !== "door" && x.o.width < 800 && x.c - 600 >= run.a + 300 && x.c + 600 <= run.b - 300 && inRun(run).every((y) => y === x || y.o === x.o || Math.abs(y.c - x.c) >= (y.o.width + 1200) / 2 + 300)) Object.assign(x.o, { width: 1200, height: 1200, sill: 900, ny: true });
-    if (main && r.id === main.id && opt.have !== false && !runs.some((run) => inRun(run).some((x) => x.o.type === "door"))) for (const run of [...runs].sort((p, q) => (p.side === entrSide) - (q.side === entrSide) || (q.b - q.a) - (p.b - p.a))) { const c = spot(run, 1800); if (c != null && addExt(run, c, { type: "door", width: 1800, height: 2100, sill: 0, style: "skyde", glas: true })) break;  }
-    if (main && r.id === main.id && opt.have !== false && !runs.some((run) => inRun(run).some((x) => x.o.type === "door"))) { const win = runs.filter((run) => run.side !== entrSide).flatMap((run) => inRun(run)).filter((x) => x.o.type !== "door" && x.o.width >= 1100).sort((p, q) => q.o.width - p.o.width)[0]; if (win) Object.assign(win.o, { type: "door", height: 2100, sill: 0, style: "terrasse", glas: true, ny: true }); }
+    if (main && r.id === main.id && opt.have !== false) { const hv = opt.haveside || null, doorOn = (run) => inRun(run).some((x) => x.o.type === "door"), any = runs.some(doorOn), gRuns = runs.filter((run) => run.side === hv);
+      const tryDoor = (list) => { for (const run of list) { const c = spot(run, 1800); if (c != null && addExt(run, c, { type: "door", width: 1800, height: 2100, sill: 0, style: "skyde", glas: true })) return true; } return false; };
+      const tryWin = (list) => { const win = list.flatMap((run) => inRun(run)).filter((x) => x.o.type !== "door" && x.o.width >= 1100).sort((p, q) => q.o.width - p.o.width)[0]; if (!win) return false; Object.assign(win.o, { type: "door", height: 2100, sill: 0, style: "terrasse", glas: true, ny: true }); return true; };
+      const rest = [...runs].sort((p, q) => (p.side === entrSide) - (q.side === entrSide) || (q.b - q.a) - (p.b - p.a)), notEntr = rest.filter((run) => run.side !== entrSide);
+      if (hv && gRuns.length && !gRuns.some(doorOn) && (!any || opt.haveSikker)) { if (!(tryDoor(gRuns) || tryWin(gRuns)) && !any) tryDoor(rest) || tryWin(notEntr); }
+      else if (!any) tryDoor(rest) || tryWin(notEntr); }
     let glas = runs.reduce((s, run) => s + inRun(run).reduce((q, x) => q + glassOf(x.o), 0), 0), tries = 0;
     while (glas < area * 0.1 && tries++ < 4) { let done = false; for (const run of runs) { const wd = run.b - run.a > 3600 ? 1500 : 1200, c = spot(run, wd); if (c != null && addExt(run, c, { type: "window", width: wd, height: 1200, sill: 900 })) { glas += (wd * 1200) / 1e6; done = true; break; } } if (!done) break; }
   }
@@ -293,19 +370,15 @@ function toModel(Q, Q0, opt = {}) {
   // Rumnavne
   const labels = live.map((r) => { const b = bboxOf(Q, r.id), br = bigRect(Q, r.id), c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], p = roomAt(Q, c[0], c[1]) === r.id ? c : [(br.x0 + br.x1) / 2, (br.y0 + br.y1) / 2]; return { x: Math.round(p[0]), y: Math.round(p[1]), text: r.name }; });
   // Møbler: det, der står i uændrede rum, bliver stående; resten indrettes efter rummets nye brug
-  const cover = {}, inv = {}; { const { nx, ny, xs, ys } = Q.g; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = Q.cell[j * nx + i]; if (c < 0) continue; const o = roomAt(Q0, (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2); if (o >= 0) { (cover[o] ||= new Set()).add(c); (inv[c] ||= new Set()).add(o); } } }
-  const same = (o, r) => o.role === r.role || (r.role === "alrum" && LIVE.has(o.role)), stays = (oid) => { if (Q.rooms.some((x) => x.koekkenFra === oid)) return false; const cs = cover[oid]; if (!cs || cs.size !== 1) return false; const r = R([...cs][0]), o = Q0.rooms[oid]; if (o.role === "ude" || o.role === "andet") return true; if (!same(o, r)) return false; return r.role === "alrum" || (inv[r.id].size === 1 && Math.abs(grossOf(Q, r.id) - grossOf(Q0, oid)) < 0.3); };
-  let m = { ...clone({ ...m0, walls: [], labels: [], items: [] }), walls, labels, items: (m0.items || []).filter((t) => { const o = roomAt(Q0, t.x, t.y); return o < 0 || stays(o); }).map(clone) };
+  let m = { ...clone({ ...m0, walls: [], labels: [], items: [] }), walls, labels, items: kept.map(clone) };
   delete m.rooms; delete m.plan; delete m.program; if (m.meta?.rum) delete m.meta.rum;
   const oldAt = (k) => { const i = k % Q.g.nx, j = (k - i) / Q.g.nx; return roomAt(Q0, (Q.g.xs[i] + Q.g.xs[i + 1]) / 2, (Q.g.ys[j] + Q.g.ys[j + 1]) / 2); };
-  const inset = (b) => ({ x0: b.x0 + 170, y0: b.y0 + 170, x1: b.x1 - 170, y1: b.y1 - 170 }), fakes = [];
+  const inset = insetR, fakes = [], indret = {};
   for (const r of inner) {
-    if (r.role === "alrum") { let spise = m.items.some((t) => t.type === "spisebord" && roomAt(Q, t.x, t.y) === r.id);
-      for (const oid of inv[r.id] || []) { if (stays(oid)) continue; const o = Q0.rooms[oid], T = { ...Q, cell: Q.cell.map((c, k) => (c === r.id && oldAt(k) === oid ? r.id : -1)) }, br = bigRect(T, r.id); if (!br || br.a < 5e6) continue;
-        if (oid === r.koekkenFra) { // køkkenrækken op ad væggen mod det gamle køkken, hvor vand og afløb er tættest på
-          const sg = sharedSegs(E, r.id, r.koekkenVed).map((x) => ({ ...x, a: Math.max(x.a, x.v ? br.y0 : br.x0), b: Math.min(x.b, x.v ? br.y1 : br.x1) })).filter((x) => x.b - x.a >= 1500).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
-          if (sg) { const L = Math.min(3000, Math.floor((sg.b - sg.a - 300) / 100) * 100), sd = (sg.v ? (br.x0 + br.x1) / 2 : (br.y0 + br.y1) / 2) > sg.k ? 1 : -1, c = (sg.a + sg.b) / 2; m = addItem(m, "koekken", sg.v ? [sg.k + sd * 380, c] : [c, sg.k + sd * 380], { rot: sg.v ? 90 : 0, w: L }); continue; } }
-        const name = LIVE.has(o.role) ? FURN[o.role] || "Stue" : spise ? "" : "Spisestue"; if (name === "Spisestue") spise = true; if (name) fakes.push({ name, bbox: inset(br) }); }
+    if (r.role === "alrum") { if ([...(inv[r.id] || [])].every(stays)) continue; const zones = [];
+      for (const oid of inv[r.id] || []) { const T = { ...Q, cell: Q.cell.map((c, k) => (c === r.id && oldAt(k) === oid ? r.id : -1)) }, br = bigRect(T, r.id); if (br && br.a >= 4e6) zones.push({ oid, role: Q0.rooms[oid].role, rect: br }); }
+      const K0 = Q0.rooms.find((o) => o.role === "koekken"), kOld = K0 && (m0.items || []).find((t) => t.type === "koekken" && roomAt(Q0, t.x, t.y) === K0.id), kb = K0 && bboxOf(Q0, K0.id);
+      const res = indretAlrum(m, Q, r, zones, opt, kOld ? [kOld.x, kOld.y] : kb ? [(kb.x0 + kb.x1) / 2, (kb.y0 + kb.y1) / 2] : null, E, (x, y) => roomAt(Q0, x, y)); if (Q.facts?.koekkenFlyt && !res.row) return null; m = res.m; fakes.push(...res.fakes); Object.assign(indret, { oe: res.oe, zoner: res.zoner });
       continue; }
     if ([...(inv[r.id] || [])].some(stays)) continue;
     const br = bigRect(Q, r.id); if (!br) continue;
@@ -313,20 +386,12 @@ function toModel(Q, Q0, opt = {}) {
     if (FURN[r.role]) fakes.push({ name: FURN[r.role], bbox: inset(br) });
   }
   m = autoFurnish(m, fakes);
-  // Køkken-alrum: køkkenø foran køkkenrækken (hvis der er 80 cm fri bag den) og et spisebord, hvis der ikke står et
-  for (const r of inner.filter((x) => x.role === "alrum" && x.ny)) { const inA = (x, y) => roomAt(Q, x, y) === r.id, its = () => m.items.filter((t) => inA(t.x, t.y)), box = (t) => { const q = (t.rot || 0) % 180 === 90, hw = (q ? t.d : t.w) / 2, hd = (q ? t.w : t.d) / 2; return [t.x - hw, t.y - hd, t.x + hw, t.y + hd]; }, fri = (n, luft) => { const a = box(n); return its().every((t) => { const b = box(t); return a[0] - luft >= b[2] || a[2] + luft <= b[0] || a[1] - luft >= b[3] || a[3] + luft <= b[1]; }); };
-    const k = its().find((t) => t.type === "koekken");
-    if (k && !its().some((t) => t.type === "koekkenoe")) { const lod = (k.rot || 0) % 180 === 90; for (const sg of [1, -1]) { const at = (d) => (lod ? [k.x + sg * d, k.y] : [k.x, k.y + sg * d]), c = at(1650), far = at(2950); if ([at(900), c, far].every(([x, y]) => inA(x, y)) && fri({ x: c[0], y: c[1], w: 2000, d: 900, rot: k.rot || 0 }, 650)) { m = addItem(m, "koekkenoe", c, { rot: k.rot || 0 }); break; } } }
-    if (!its().some((t) => t.type === "spisebord")) { const br = bigRect(Q, r.id), lx = br.x1 - br.x0 >= br.y1 - br.y0; let sat = false;
-      for (const rot of lx ? [0, 90] : [90, 0]) for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { if (sat) break; const c = lx ? [br.x0 + (br.x1 - br.x0) * f, (br.y0 + br.y1) / 2] : [(br.x0 + br.x1) / 2, br.y0 + (br.y1 - br.y0) * f], n = { x: c[0], y: c[1], w: 1800, d: 900, rot }, bx = box(n);
-        if (fri(n, 450) && [[bx[0] - 650, bx[1] - 650], [bx[2] + 650, bx[1] - 650], [bx[0] - 650, bx[3] + 650], [bx[2] + 650, bx[3] + 650]].every(([x, y]) => inA(x, y))) { m = addItem(m, "spisebord", c, { rot }); sat = true; } } }
-  }
   for (const r of inner.filter((x) => x.kontor)) { const b = inset(bigRect(Q, r.id)); m = addItem(m, "reol", [b.x0 + 450, (b.y0 + b.y1) / 2], { rot: 90 }); if (r.gaest && b.x1 - b.x0 > 2600 && b.y1 - b.y0 > 2600) m = addItem(m, "seng1", [b.x1 - 520, b.y0 + 1050]); }
   for (const r of inner.filter((x) => x.role === "sove")) { const b = inset(bigRect(Q, r.id)); if (!Q.rooms.some((x) => x.walkin && x.via === r.id && grossOf(Q, x.id)) && !m.items.some((t) => t.type === "garderobe" && roomAt(Q, t.x, t.y) === r.id)) m = addItem(m, "garderobe", b.x1 - b.x0 >= b.y1 - b.y0 ? [b.x0 + 350, (b.y0 + b.y1) / 2] : [(b.x0 + b.x1) / 2, b.y0 + 350], { rot: b.x1 - b.x0 >= b.y1 - b.y0 ? 90 : 0 }); }
   try { if (!validateModel(m).ok) return null; } catch { return null; }
   const nr = namedRooms(m); if (nr.length !== live.length) return null;
   const rum = live.map((r) => { const hit = nr.find((x) => roomAt(Q, x.lx ?? x.x, x.ly ?? x.y) === r.id); return { id: r.id, navn: hit?.navn || r.navn, role: r.role, m2: hit?.area ?? Math.round(grossOf(Q, r.id) * 9) / 10, ny: !!r.ny || !!r.omdannet, sider: new Set(extRunsOf(E, r.id).map((e) => e.side)).size, bbox: bboxOf(Q, r.id) }; });
-  return { m, rum };
+  return { m, rum, indret, gennemgang };
 }
 
 // ---------------- Greb: de træk, en planløsning sættes sammen af ----------------
@@ -352,18 +417,6 @@ const gAlrum = (mode = "direct") => (Q) => {
   if (group.length < 2) return false;
   const id = addRoom(Q, "Køkken-alrum", "alrum"); Q.facts.alrum = { af: group.map((r) => ({ navn: r.navn, m2: netOf(Q, r) })), koekken: K.navn, koekkenM2: netOf(Q, K) };
   for (const r of group) repaint(Q, r.id, id);
-};
-/** Køkkenet flytter gennem væggen ind i opholdsrummet ved siden af; det gamle køkken bliver et værelse eller kontor. */
-const gFlytKoekken = (navn = "Værelse", mode = "direct") => (Q) => {
-  const K = firstOf(Q, "koekken"); if (!K) return false;
-  const E = edgeRuns(Q), cand = (set, skip) => liveRooms(Q).filter((r) => r !== skip && !set.includes(r) && LIVE.has(r.role) && set.some((s) => maxShared(E, s.id, r.id) >= 1200)), nb = cand([K], K); if (!nb.length) return false;
-  // det nye køkken lægges i det mindste naborum, der har mindst 1,8 m væg mod det gamle (korte rør)
-  const zone = nb.filter((r) => maxShared(E, K.id, r.id) >= 1800 && grossOf(Q, r.id) >= 6).sort((p, q) => grossOf(Q, p.id) - grossOf(Q, q.id))[0]; if (!zone) return false;
-  const group = [...nb]; if (mode === "wing") group.push(...cand(group, K)); if (group.length < 2) return false;
-  const id = addRoom(Q, "Køkken-alrum", "alrum", { koekkenFra: zone.id, koekkenVed: K.id });
-  Q.facts.alrum = { af: group.map((r) => ({ navn: r.navn, m2: netOf(Q, r) })), koekken: zone.navn, koekkenM2: netOf(Q, zone), flyt: true }; Q.facts.flyt = { fra: K.navn, m2: netOf(Q, K), til: zone.navn, nyt: navn };
-  for (const r of group) repaint(Q, r.id, id);
-  Object.assign(K, { name: navn, navn, role: navn === "Kontor" ? "kontor" : "vaer", omdannet: true, ...(navn === "Kontor" ? { kontor: true } : {}) });
 };
 /** Forældreafdeling: værelset op ad badet bliver soveværelse med dør til badet – evt. med walk-in taget fra opholdsrummet ved siden af. */
 const gSuite = (pick = 0, walkin = false) => (Q) => {
@@ -400,7 +453,11 @@ const gGangBad = () => (Q) => {
   return false;
 };
 const others = (Q) => liveRooms(Q).filter((r) => (r.role === "stue" || r.role === "spise") ).sort((p, q) => grossOf(Q, q.id) - grossOf(Q, p.id));
-const conv = (Q, r, navn, role, extra = {}) => { (Q.facts.konv ||= []).push({ fra: r.navn, m2: netOf(Q, r), til: navn }); Object.assign(r, { name: navn, navn, role, omdannet: true, ...extra }); };
+const conv = (Q, r, navn, role, extra = {}) => { (Q.facts.konv ||= []).push({ fra: r.navn, m2: netOf(Q, r), til: navn }); Object.assign(r, { fraNavn: r.navn, name: navn, navn, role, omdannet: true, ...extra }); };
+/** Bryggerset må ikke miste sin adgang: har det hverken gang eller opholdsrum som nabo, lægges det lille omdannede naborum til, så det får dør fra gangen. */
+const gBryggers = () => (Q) => { const E = edgeRuns(Q), adg = (id) => liveRooms(Q).some((h) => (CIRC.has(h.role) || LIVE.has(h.role)) && maxShared(E, id, h.id) >= 1060);
+  for (const B of liveRooms(Q).filter((r) => r.role === "bryggers")) { if (adg(B.id)) continue; const N = liveRooms(Q).find((r) => r.omdannet && r.fraNavn && ["kontor", "vaer"].includes(r.role) && grossOf(Q, r.id) < 9 && maxShared(E, B.id, r.id) >= 1200 && adg(r.id)); if (!N) return false;
+    Q.facts.konv = (Q.facts.konv || []).filter((k) => k.fra !== N.fraNavn); Q.facts.bryggers = { af: N.fraNavn, m2: Math.round((grossOf(Q, N.id) + grossOf(Q, B.id)) * 9) / 10 }; if (Q.facts.gang) for (const g of Q.facts.gang) if (g.tilId === N.id) { g.tilId = B.id; g.bryggers = true; } repaint(Q, N.id, B.id); B.omdannet = true; } };
 /** Opholdsrum uden for alrummet lukkes af som værelser (eller kontor, hvis de er små). */
 const gFlereVaer = () => (Q) => { const l = others(Q); if (!l.length) return false; for (const r of l) if (netOf(Q, r) >= 8) conv(Q, r, "Værelse", "vaer"); else conv(Q, r, "Kontor", "kontor", { kontor: true }); };
 /** Et opholdsrum uden for alrummet bliver kontor / gæsteværelse. hvilket: "stor" | "lille" | "alle". */
@@ -412,15 +469,78 @@ const gVaerTil = (navn, role = "vaer") => (Q) => { const b = liveRooms(Q).filter
 const gOpslug = () => (Q) => { const A = firstOf(Q, "alrum"); if (!A) return false; const E = edgeRuns(Q), beds = liveRooms(Q).filter((r) => r.role === "vaer" || r.role === "sove");
   const b = beds.filter((r) => maxShared(E, A.id, r.id) >= 2000).sort((p, q) => maxShared(E, A.id, q.id) - maxShared(E, A.id, p.id))[0]; if (!b || beds.length < 2) return false;
   Q.facts.opslugt = { navn: b.navn, m2: netOf(Q, b) }; repaint(Q, b.id, A.id); };
-/** Et nyt værelse skæres af enden på det største opholdsrum (kræver gang og ydervæg dér). */
-const gNytVaer = () => (Q) => {
-  for (const L of liveRooms(Q).filter((r) => ["stue", "spise", "alrum"].includes(r.role) && isRect(Q, r.id) && grossOf(Q, r.id) >= 26).sort((p, q) => grossOf(Q, q.id) - grossOf(Q, p.id))) { const bb = bboxOf(Q, L.id);
-    for (const d of [3000, 2700, 3300]) for (const side of ["w", "e", "s", "n"]) { const T = fork(Q), rr = side === "w" ? { ...bb, x1: bb.x0 + d } : side === "e" ? { ...bb, x0: bb.x1 - d } : side === "s" ? { ...bb, y1: bb.y0 + d } : { ...bb, y0: bb.y1 - d }, v = side === "w" || side === "e", k = line(T, v ? "x" : "y", side === "w" ? rr.x1 : side === "e" ? rr.x0 : side === "s" ? rr.y1 : rr.y0);
-      if (side === "w") rr.x1 = k; else if (side === "e") rr.x0 = k; else if (side === "s") rr.y1 = k; else rr.y0 = k; if (hitsOpening(T, v, k, v ? rr.y0 : rr.x0, v ? rr.y1 : rr.x1)) continue;
-      const id = addRoom(T, "Værelse", "vaer"); if (!paint(T, rr, id, [L.id])) continue; const E2 = edgeRuns(T);
-      if (!roomOk(T, T.rooms[id], E2) || !roomOk(T, T.rooms[L.id], E2) || grossOf(T, L.id) < 18 || !liveRooms(T).some((h) => CIRC.has(h.role) && maxShared(E2, id, h.id) >= 1060)) continue;
-      T.facts.nyt = { fra: L.navn, m2: Math.round(grossOf(T, id) * 9) / 10 }; adopt(Q, T); return; } }
-  return false;
+const circAdj = (Q, E, id) => liveRooms(Q).some((h) => CIRC.has(h.role) && maxShared(E, id, h.id) >= 1060);
+const r100 = (v) => Math.round(v / 100) * 100;
+/**
+ * Et stort opholdsrum deles med en ny væg (ca. 60/40 eller et fast værelsesmål): den lille del bliver et værelse.
+ * Væggen står, hvor der ingen væglinje er i dag. Værelset skal have ydervæg (så det kan få vindue); helst dør fra gangen.
+ */
+const gNytVaer = (navn = "Værelse", role = "vaer") => (Q) => {
+  const E0 = edgeRuns(Q); let best = null;
+  for (const L of liveRooms(Q).filter((r) => ["stue", "spise", "alrum"].includes(r.role) && isRect(Q, r.id) && grossOf(Q, r.id) >= 22)) { const bb = bboxOf(Q, L.id);
+    for (const side of ["w", "e", "s", "n"]) { const v = side === "w" || side === "e", len = v ? bb.x1 - bb.x0 : bb.y1 - bb.y0;
+      for (const d of [...new Set([r100(len * 0.4), 3000, 2700, 3300, 3600])].filter((x) => x >= 2400 && x <= len - 2800)) { const T = fork(Q), rr = side === "w" ? { ...bb, x1: bb.x0 + d } : side === "e" ? { ...bb, x0: bb.x1 - d } : side === "s" ? { ...bb, y1: bb.y0 + d } : { ...bb, y0: bb.y1 - d }, k = line(T, v ? "x" : "y", side === "w" ? rr.x1 : side === "e" ? rr.x0 : side === "s" ? rr.y1 : rr.y0);
+        if (side === "w") rr.x1 = k; else if (side === "e") rr.x0 = k; else if (side === "s") rr.y1 = k; else rr.y0 = k; if (hitsOpening(T, v, k, v ? rr.y0 : rr.x0, v ? rr.y1 : rr.x1)) continue;
+        const id = addRoom(T, navn, role, role === "kontor" ? { kontor: true } : {}); if (!paint(T, rr, id, [L.id])) continue; const E2 = edgeRuns(T);
+        if (!roomOk(T, T.rooms[id], E2) || !roomOk(T, T.rooms[L.id], E2, true) || grossOf(T, L.id) < 13) continue;
+        const circ = circAdj(T, E2, id), restExt = extRunsOf(E2, L.id).some((e) => e.b - e.a >= 1200), haveTabt = !!Q.have && extRunsOf(E0, L.id).some((e) => e.side === Q.have) && !extRunsOf(E2, L.id).some((e) => e.side === Q.have);
+        const real = v ? rr.x1 - rr.x0 : rr.y1 - rr.y0, sc = (circ ? 100 : 0) + (restExt ? 30 : 0) - (haveTabt ? 40 : 0) - Math.abs(grossOf(T, id) - 11) * 2;
+        if (!best || sc > best.sc) { T.facts.nyt = { navn, fra: L.navn, m2: Math.round(grossOf(T, id) * 9) / 10, andel: Math.round((real / len) * 100), viaGang: circ, id }; best = { sc, T }; } } } }
+  if (!best) return false; adopt(Q, best.T);
+};
+/** Flyt en væg 0,5–1,5 m: rummet S vokser ind i ét naborum. maal(a1, n1, N) giver en straf – mindst vinder. */
+function rykVaeg(Q, S, okRoles, maal, key) {
+  if (!S) return false; const a0 = grossOf(Q, S.id), bb = isRect(Q, S.id) ? bboxOf(Q, S.id) : bigRect(Q, S.id); if (!bb || ((bb.x1 - bb.x0) * (bb.y1 - bb.y0)) / 1e6 < a0 * 0.8) return false; let best = null;
+  for (const side of ["e", "w", "n", "s"]) for (const d of [500, 700, 900, 1100, 1300, 1500]) { const T = fork(Q), r = cutStrip(T, bb, side, d); if (!r) continue; const real = side === "e" || side === "w" ? r.x1 - r.x0 : r.y1 - r.y0; if (real < 450 || real > 1600) continue;
+    const ids = roomsIn(T, r); if (ids.length !== 1 || ids[0] < 0) continue; const N = T.rooms[ids[0]]; if (!okRoles.includes(N.role) || N.walkin) continue; const n0 = grossOf(T, N.id);
+    paint(T, r, S.id); const E2 = edgeRuns(T), a1 = grossOf(T, S.id), n1 = grossOf(T, N.id); if (!roomOk(T, T.rooms[S.id], E2) || !roomOk(T, N, E2) || n1 < n0 * 0.7) continue;
+    const pen = maal(a1, n1, N); if (pen == null) continue; if (!best || pen < best.pen) { T.facts[key] = { id: S.id, rum: S.navn, mm: Math.round(real / 50) * 50, fra: N.navn, foer: S.net || Math.round(a0 * 9) / 10, efter: Math.round(a1 * 9) / 10 }; best = { pen, T }; } }
+  if (!best) return false; adopt(Q, best.T);
+}
+/** Soveværelset bliver stort: væggen mod opholdsrummet rykkes. */
+const gRykSove = () => (Q) => rykVaeg(Q, liveRooms(Q).find((r) => r.role === "sove"), ["stue", "spise", "alrum"], (a1) => (a1 < 14.5 ? null : Math.abs(a1 - 17)), "ryk");
+/** Det mindste værelse får plads fra naboværelset, så de bliver nogenlunde lige store. */
+const gUdlign = () => (Q) => { const S = liveRooms(Q).filter((r) => r.role === "vaer" && !r.omdannet).sort((p, q) => grossOf(Q, p.id) - grossOf(Q, q.id))[0]; if (!S || grossOf(Q, S.id) >= 10.5) return false;
+  return rykVaeg(Q, S, ["vaer", "sove"], (a1, n1) => (n1 < 9.6 || a1 < 9.6 ? null : Math.abs(a1 - n1)), "udlign"); };
+/**
+ * Køkkenet flyttes til et andet rum (helst mod haven) og bliver til køkken-alrum sammen med opholdsrummene ved siden af.
+ * Det gamle køkken bliver værelse, kontor eller bryggers. Kræver nye vand- og afløbsføringer – det siges og prissættes.
+ */
+const gKoekkenFlyt = (mode = "direct", til = "vaer") => (Q) => {
+  const K = firstOf(Q, "koekken"); if (!K) return false; const E = edgeRuns(Q), hv = Q.have, ext = (r) => extRunsOf(E, r.id).filter((e) => e.b - e.a >= 1200), facing = (r) => !!hv && ext(r).some((e) => e.side === hv);
+  const liv = liveRooms(Q).filter((r) => r.id !== K.id && (r.role === "stue" || r.role === "spise")), nbs = (r, set = liv) => set.filter((x) => x !== r && maxShared(E, x.id, r.id) >= 1200), g = (r) => grossOf(Q, r.id);
+  const sc = (r) => g(r) + (facing(r) ? 12 : 0) + (nbs(r).some(facing) ? 6 : 0);
+  const T = liv.filter((r) => { const br = bigRect(Q, r.id); return g(r) >= 13 && ext(r).length && Math.min(br.x1 - br.x0, br.y1 - br.y0) >= 3000 && Math.max(br.x1 - br.x0, br.y1 - br.y0) >= 3700; }).sort((p, q) => sc(q) - sc(p))[0]; if (!T) return false;
+  let group = [T, ...nbs(T).sort((p, q) => facing(q) - facing(p) || g(q) - g(p))]; if (mode === "big") group = group.slice(0, 2); if (mode === "wing") group.push(...liv.filter((x) => !group.includes(x) && group.some((y) => maxShared(E, x.id, y.id) >= 1200)));
+  if (group.reduce((a, r) => a + g(r), 0) < 24) return false;
+  if (facing(K) && !group.some(facing)) return false;   // køkkenet ligger allerede mod haven – det flyttes ikke væk fra den
+  Q.facts.koekkenFlyt = { fra: K.navn, m2: netOf(Q, K), til: T.navn, tilM2: netOf(Q, T), tilOid: T.id, modHave: group.some(facing) };
+  const id = addRoom(Q, "Køkken-alrum", "alrum"); Q.facts.alrum = { af: group.map((r) => ({ navn: r.navn, m2: netOf(Q, r) })), koekken: T.navn, koekkenM2: netOf(Q, T), flyttet: true };
+  for (const r of group) repaint(Q, r.id, id);
+  const br = bigRect(Q, K.id), okV = g(K) >= 7.5 && Math.min(br.x1 - br.x0, br.y1 - br.y0) >= 2300 && ext(K).length > 0, set = (navn, role, extra = {}) => { Q.facts.koekkenFlyt.bliver = navn; Object.assign(K, { name: navn, navn, role, omdannet: true, ...extra }); };
+  if (til === "bryggers" && !liveRooms(Q).some((r) => r.role === "bryggers")) set("Bryggers", "bryggers"); else if (til === "kontor" || !okV) set("Kontor", "kontor", { kontor: true }); else set("Værelse", "vaer");
+};
+/**
+ * Gangen forlænges eller drejes, så nye og omdannede værelser får dør fra gang/fordeling i stedet for fra alrummet.
+ * Gangen må kun gå gennem opholdsrum og rum, forslaget selv har lavet om – og ingen rum må blive delt i to. Kan det ikke lade sig gøre, sker der intet.
+ */
+const gGang = () => (Q) => {
+  const todo = liveRooms(Q).filter((r) => ["vaer", "sove", "kontor"].includes(r.role) && (r.ny || r.omdannet)).map((r) => r.id);
+  for (const tid of todo) { const E = edgeRuns(Q), t = Q.rooms[tid]; if (circAdj(Q, E, tid)) continue; const tb = bboxOf(Q, tid); let best = null;
+    const okDonor = (S, c) => c >= 0 && (LIVE.has(S.rooms[c].role) || S.rooms[c].omdannet || S.rooms[c].ny) && !S.rooms[c].walkin && !["bad", "wc", "ude"].includes(S.rooms[c].role);
+    const tryStrip = (H, r, turn) => { if (r.x1 - r.x0 < 900 || r.y1 - r.y0 < 900) return; if (roomsIn(Q, r).some((c) => c !== H.id && !okDonor(Q, c))) return; const T = fork(Q); r = { x0: line(T, "x", r.x0), x1: line(T, "x", r.x1), y0: line(T, "y", r.y0), y1: line(T, "y", r.y1) }; if (r.x1 - r.x0 < 900 || r.y1 - r.y0 < 900) return;
+      const ids = roomsIn(T, r).filter((c) => c !== H.id); if (!ids.length || ids.some((c) => c < 0 || !(LIVE.has(T.rooms[c].role) || T.rooms[c].omdannet || T.rooms[c].ny) || T.rooms[c].walkin || ["bad", "wc", "ude"].includes(T.rooms[c].role))) return;
+      const lx = r.x1 - r.x0 >= r.y1 - r.y0; if (lx ? hitsOpening(T, false, r.y0, r.x0, r.x1) || hitsOpening(T, false, r.y1, r.x0, r.x1) : hitsOpening(T, true, r.x0, r.y0, r.y1) || hitsOpening(T, true, r.x1, r.y0, r.y1)) return;
+      const a0 = grossOf(T, H.id); if (!paint(T, r, H.id, ids)) return; const E2 = edgeRuns(T), taget = grossOf(T, H.id) - a0;
+      if (taget > 5.5 || maxShared(E2, H.id, tid) < 1060 || ![H.id, ...ids].every((c) => roomOk(T, T.rooms[c], E2))) return;
+      const cost = taget + (turn ? 1.5 : 0) + (ids.includes(tid) ? 2 : 0); if (!best || cost < best.cost) { (T.facts.gang ||= []).push({ tilId: tid, til: t.navn, gennem: ids.filter((c) => c !== tid).map((c) => Q.rooms[c].navn), m2: Math.round(taget * 10) / 10, drejet: turn }); best = { cost, T }; } };
+    for (const H of liveRooms(Q).filter((r) => CIRC.has(r.role))) { const hb = bigRect(Q, H.id); if (!hb) continue; const hz = hb.x1 - hb.x0 >= hb.y1 - hb.y0, w = Math.max(1000, Math.min(1300, hz ? hb.y1 - hb.y0 : hb.x1 - hb.x0));
+      const ends = (arr, lo, hi, extra) => [...new Set([...arr, ...extra])].filter((v) => v > lo && v < hi);
+      if (hz) { for (const e of ends(Q.g.xs, hb.x1 + 800, hb.x1 + 9000, [tb.x0 + 1100, tb.x1])) tryStrip(H, { x0: hb.x1, x1: e, y0: hb.y0, y1: hb.y1 }, false); for (const e of ends(Q.g.xs, hb.x0 - 9000, hb.x0 - 800, [tb.x1 - 1100, tb.x0])) tryStrip(H, { x0: e, x1: hb.x0, y0: hb.y0, y1: hb.y1 }, false);
+        for (const p of [hb.x0, hb.x1 - w, tb.x0 - w, tb.x1, tb.x0, tb.x1 - w].filter((v) => v >= hb.x0 - 1 && v + w <= hb.x1 + 1)) { for (const e of ends(Q.g.ys, hb.y1 + 800, hb.y1 + 7000, [tb.y0 + 1100, tb.y1])) tryStrip(H, { x0: p, x1: p + w, y0: hb.y1, y1: e }, true); for (const e of ends(Q.g.ys, hb.y0 - 7000, hb.y0 - 800, [tb.y1 - 1100, tb.y0])) tryStrip(H, { x0: p, x1: p + w, y0: e, y1: hb.y0 }, true); } }
+      else { for (const e of ends(Q.g.ys, hb.y1 + 800, hb.y1 + 9000, [tb.y0 + 1100, tb.y1])) tryStrip(H, { x0: hb.x0, x1: hb.x1, y0: hb.y1, y1: e }, false); for (const e of ends(Q.g.ys, hb.y0 - 9000, hb.y0 - 800, [tb.y1 - 1100, tb.y0])) tryStrip(H, { x0: hb.x0, x1: hb.x1, y0: e, y1: hb.y0 }, false);
+        for (const p of [hb.y0, hb.y1 - w, tb.y0 - w, tb.y1, tb.y0, tb.y1 - w].filter((v) => v >= hb.y0 - 1 && v + w <= hb.y1 + 1)) { for (const e of ends(Q.g.xs, hb.x1 + 800, hb.x1 + 7000, [tb.x0 + 1100, tb.x1])) tryStrip(H, { x0: hb.x1, x1: e, y0: p, y1: p + w }, true); for (const e of ends(Q.g.xs, hb.x0 - 7000, hb.x0 - 800, [tb.x1 - 1100, tb.x0])) tryStrip(H, { x0: e, x1: hb.x0, y0: p, y1: p + w }, true); } } }
+    if (best) adopt(Q, best.T); else (Q.facts.viaAlrum ||= []).push(tid); }
 };
 
 // ---------------- Hvad er ændret, og hvad koster det ----------------
@@ -430,15 +550,23 @@ function intIntervals(m) { const map = new Map();
   return map; }
 const minus = (A, B) => { const out = []; for (const [a, b] of A) { let cur = a; for (const [c, d] of B) { if (d <= cur || c >= b) continue; if (c > cur) out.push([cur, c]); cur = Math.max(cur, d); } if (cur < b) out.push([cur, b]); } return out.filter(([a, b]) => b - a >= 250); };
 const asWalls = (map, other) => [...map].flatMap(([key, l]) => minus(l, other.get(key) || []).map(([a, b]) => { const v = key[0] === "v", k = +key.slice(1); return v ? { x1: k, y1: a, x2: k, y2: b, type: "int", len: b - a } : { x1: a, y1: k, x2: b, y2: k, type: "int", len: b - a }; }));
+/** Hvor forskellige er to planløsninger? { m: meter indervæg, der ikke er fælles, navne: rumnavne, der står et andet sted, koekken: køkkenet står et andet sted }. */
+export function forskel(a, b) { const A = intIntervals(a), B = intIntervals(b), len = (l) => l.reduce((s, w) => s + w.len, 0), lk = (l) => `${l.text.replace(/\s*\d+$/, "")}@${Math.round(l.x / 600)},${Math.round(l.y / 600)}`, LA = new Set((a?.labels || []).map(lk));
+  return { m: Math.round((len(asWalls(A, B)) + len(asWalls(B, A))) / 100) / 10, navne: (b?.labels || []).filter((l) => !LA.has(lk(l))).length, koekken: !!koekkenFlyt(a, b) }; }
+/** Ligner to planløsninger hinanden så meget, at kun den ene skal vises? Under 2 m væg til forskel, og køkkenet står samme sted. */
+export const lignerHinanden = (a, b) => { const f = forskel(a, b); return f.m < 2 && !f.koekken; };
 /**
  * Forskellen på to huse, målt på selve væglinjerne (en væg, der kun er blevet kortere, tæller kun med det stykke, der er væk).
- * { vaek, nye (indervægsstykker), nyeDoere, lukkedeDoere, nytGlas, nyeYderdoere, nyeMoebler, nyeNavne }
+ * { vaek, nye (indervægsstykker), nyeDoere, lukkedeDoere, nytGlas, nyeYderdoere (begge med udvidet: true, hvis hullet fandtes i forvejen), koekken ({ fra, til, m } hvis køkkenet er flyttet), nyeMoebler, nyeNavne }
  */
+const kitOf = (m) => (m?.items || []).filter((t) => t.type === "koekken");
+/** Er køkkenet flyttet? { fra, til, m (rørføring målt langs væggene) } eller null. */
+export function koekkenFlyt(a, b) { const A = kitOf(a), B = kitOf(b); if (!A.length || !B.length || B.some((t) => A.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < 600))) return null; const f = A[0], t = B[0]; return { fra: { x: f.x, y: f.y }, til: { x: t.x, y: t.y }, m: Math.round((Math.abs(f.x - t.x) + Math.abs(f.y - t.y)) / 100) / 10 }; }
 export function planDiff(a, b) {
   const A = intIntervals(a), B = intIntervals(b), ops = (m, ext) => (m?.walls || []).filter((w) => (w.type !== "int") === ext).flatMap((w) => (w.openings || []).map((o) => ({ ...openingAt(w, o), type: o.type === "door" ? "door" : "window", width: o.width, height: o.height, glas: !!o.glas })));
   const near = (l, p) => l.some((q) => q.type === p.type && Math.hypot(q.x - p.x, q.y - p.y) < 200 && Math.abs(q.width - p.width) < 90), onWall = (map, p) => [...map].some(([key, l]) => { const v = key[0] === "v", k = +key.slice(1); return Math.abs((v ? p.x : p.y) - k) < 80 && l.some(([s, e]) => (v ? p.y : p.x) > s && (v ? p.y : p.x) < e); });
-  const ia = ops(a, false), ib = ops(b, false), ea = ops(a, true), eb = ops(b, true), d = diffModel(a, b), nyExt = eb.filter((o) => !near(ea, o));
-  return { vaek: asWalls(A, B), nye: asWalls(B, A), nyeDoere: ib.filter((o) => !near(ia, o)), lukkedeDoere: ia.filter((o) => !near(ib, o) && onWall(B, o)), nytGlas: nyExt.filter((o) => o.type !== "door"), nyeYderdoere: nyExt.filter((o) => o.type === "door"), nyeMoebler: d.nyeMoebler, nyeNavne: d.nyeNavne };
+  const ia = ops(a, false), ib = ops(b, false), ea = ops(a, true), eb = ops(b, true), d = diffModel(a, b), nyExt = eb.filter((o) => !near(ea, o)).map((o) => ({ ...o, udvidet: ea.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < Math.max(700, (q.width + o.width) / 2)) }));
+  return { vaek: asWalls(A, B), nye: asWalls(B, A), nyeDoere: ib.filter((o) => !near(ia, o)), lukkedeDoere: ia.filter((o) => !near(ib, o) && onWall(B, o)), nytGlas: nyExt.filter((o) => o.type !== "door"), nyeYderdoere: nyExt.filter((o) => o.type === "door"), koekken: koekkenFlyt(a, b), nyeMoebler: d.nyeMoebler, nyeNavne: d.nyeNavne };
 }
 
 /**
@@ -449,6 +577,9 @@ export function planDiff(a, b) {
  *  - Handyhand (bud på brugeropgaver, 2025 – tyndt grundlag, moms ikke oplyst): nedrivning af ikke-bærende væg på 10 m² 5.000–12.000 kr.; hul i mur til dørparti (2 m²) 7.200–8.000 kr.
  *    https://handyhand.dk/nedrivning/hvad-koster-nedrivning-af-ikke-baerende-vaeg/pris-data · https://handyhand.dk/murer/hvad-koster-hul-i-mur-til-nyt-doerparti/pris-data
  *  - Appens egne materialepriser (cad-build.js PRICES, ekskl. moms): dør 9.500 kr./stk., vindue 4.200 kr./m² – her lagt 25 % moms på.
+ *  - Handyhand (bud på brugeropgaver, feb. 2025 – tyndt grundlag, moms ikke oplyst), slået op 23. dec. 2026:
+ *    flytning af køkken og afløb / vandrør til nyt køkken: lignende opgaver 4.100–30.000 kr. https://handyhand.dk/vvs-arbejde/vand/hvad-koster-at-flytte-vandroer-til-nyt-koekken/pris-data
+ *    udskæring i mur, så 3 eksisterende vinduer kan blive større: 5.000–11.400 kr. (ca. 1.700–3.800 kr. pr. hul). https://handyhand.dk/murer/hvad-koster-udskaering-til-3-vinduer-i-mur/pris-data
  *  - "skøn" = ingen sikker kilde fundet; sat bredt.
  */
 export const OMBYG_PRISER = {
@@ -458,13 +589,15 @@ export const OMBYG_PRISER = {
   doer_stk: { pris: [Math.round(PRICES.doer_stk * 1.25 * 0.5), Math.round(PRICES.doer_stk * 1.25)], kilde: "appens dørpris + moms" },
   lukdoer_stk: { pris: [2500, 5000], kilde: "skøn" },
   glas_m2: { pris: [Math.round(PRICES.vindue_m2 * 1.25 + 3600), 15000], kilde: "appens vinduespris + moms, Handyhand (hul i mur)" },
-  glas_stk: { pris: [3000, 8000], kilde: "skøn" },
+  glas_stk: { pris: [3500, 9000], kilde: "Handyhand 2025 (hul i mur til dørparti 7.200–8.000 kr.) – tyndt grundlag" },
+  glas_udvid_stk: { pris: [1700, 3800], kilde: "Handyhand 2025 (udskæring til 3 større vinduer 5.000–11.400 kr.)" },
+  koekken_vvs: { pris: [4100, 30000], kilde: "Handyhand 2025 (bud på flytning af vand og afløb til køkken) – tyndt grundlag" },
+  koekken_roer_m: { pris: [800, 2000], kilde: "skøn" }, koekken_el: { pris: [6000, 15000], kilde: "skøn" }, koekken_montage: { pris: [8000, 25000], kilde: "skøn" },
   vaadrum_m2: { pris: [30000, 40000], kilde: "Bolius 2025" },
   baerende_stk: { pris: [25000, 70000], kilde: "skøn" }, ingenioer: { pris: [8000, 20000], kilde: "skøn" },
-  koekkenflyt_stk: { pris: [25000, 60000], kilde: "skøn" },
   finish_m2: { pris: [400, 900], kilde: "skøn" }, uforudset: { pris: [0.1, 0.15], kilde: "Bolius anbefaler ca. 10 %" },
 };
-export const PRISKILDER = [["Bolius: gipsvægge", "https://www.bolius.dk/indvendige-vaegge-af-gips-18952"], ["Bolius: pris på nyt badeværelse", "https://www.bolius.dk/hvor-meget-koster-et-nyt-badevaerelse-17458"], ["Handyhand: nedrivning af væg", "https://handyhand.dk/nedrivning/hvad-koster-nedrivning-af-ikke-baerende-vaeg/pris-data"], ["Handyhand: hul i mur til dør", "https://handyhand.dk/murer/hvad-koster-hul-i-mur-til-nyt-doerparti/pris-data"]];
+export const PRISKILDER = [["Bolius: gipsvægge", "https://www.bolius.dk/indvendige-vaegge-af-gips-18952"], ["Bolius: pris på nyt badeværelse", "https://www.bolius.dk/hvor-meget-koster-et-nyt-badevaerelse-17458"], ["Handyhand: nedrivning af væg", "https://handyhand.dk/nedrivning/hvad-koster-nedrivning-af-ikke-baerende-vaeg/pris-data"], ["Handyhand: hul i mur til dør", "https://handyhand.dk/murer/hvad-koster-hul-i-mur-til-nyt-doerparti/pris-data"], ["Handyhand: udskæring til større vinduer", "https://handyhand.dk/murer/hvad-koster-udskaering-til-3-vinduer-i-mur/pris-data"], ["Handyhand: vand og afløb til nyt køkken", "https://handyhand.dk/vvs-arbejde/vand/hvad-koster-at-flytte-vandroer-til-nyt-koekken/pris-data"]];
 
 /**
  * Omfang og groft prisinterval for at komme fra hus a til hus b.
@@ -485,78 +618,130 @@ export function scopeOf(a, b, d = planDiff(a, b)) {
   const ra = namedRooms(a), rb = namedRooms(b), wet = (r) => /^bad|badevær|wc|toilet|gæstebad|børnebad/i.test(r.name), inB = (r, p) => p.x > r.bbox.x0 && p.x < r.bbox.x1 && p.y > r.bbox.y0 && p.y < r.bbox.y1;
   const vaadrum = [], gamle = ra.filter(wet); let vaadFlyttet = false;
   for (const r of rb.filter(wet)) { const o = gamle.find((q) => inB(q, { x: (r.bbox.x0 + r.bbox.x1) / 2, y: (r.bbox.y0 + r.bbox.y1) / 2 })); if (!o) { vaadFlyttet = true; vaadrum.push({ navn: r.navn, m2: r.area, nyt: true }); } else if (Math.abs(o.area - r.area) > 0.4) vaadrum.push({ navn: r.navn, m2: r.area, foer: o.area }); }
-  const kit = (m) => (m.items || []).filter((t) => t.type === "koekken"), koekkenFlyttet = kit(a).length > 0 && kit(b).length > 0 && !kit(b).some((t) => kit(a).some((q) => Math.hypot(q.x - t.x, q.y - t.y) < 600));
+  const kf = d.koekken === undefined ? koekkenFlyt(a, b) : d.koekken, koekkenFlyttet = !!kf, ydre = [...d.nytGlas, ...d.nyeYderdoere], udvidede = ydre.filter((o) => o.udvidet).length, nyeHuller = ydre.length - udvidede;
   // Berørt gulvareal: rum, der ikke findes magen til i det gamle hus
   const sameRoom = (r) => ra.some((q) => q.name === r.name && Math.abs(q.area - r.area) < 0.3 && Math.abs(q.bbox.x0 - r.bbox.x0) < 150 && Math.abs(q.bbox.y0 - r.bbox.y0) < 150), beroert = Math.round(rb.filter((r) => !sameRoom(r)).reduce((s, r) => s + r.area, 0));
   const glasM2 = Math.round([...d.nytGlas, ...d.nyeYderdoere].reduce((s, o) => s + (o.width * o.height) / 1e6, 0) * 10) / 10, glasN = d.nytGlas.length + d.nyeYderdoere.length;
   const poster = [], add = (post, maengde, enhed, key, extra = {}) => { if (!(maengde > 0)) return; const [lo, hi] = P[key].pris; poster.push({ post, maengde: Math.round(maengde * 10) / 10, enhed, lav: Math.round(maengde * lo), hoej: Math.round(maengde * hi), kilde: P[key].kilde, ...extra }); };
   add("Indervægge rives ned", vaegVaek * H, "m²", "nedriv_m2"); add("Gulv, loft og vægender lukkes efter fjernede vægge", vaegVaek, "m", "reparation_lbm");
   add("Nye indervægge (gips, isoleret)", vaegNy * H, "m²", "gipsvaeg_m2"); add("Nye indvendige døre", d.nyeDoere.length, "stk.", "doer_stk"); add("Døråbninger lukkes", d.lukkedeDoere.length, "stk.", "lukdoer_stk");
-  add("Nye vinduer, glaspartier og yderdøre", glasM2, "m²", "glas_m2"); add("Hul i ydermur, overligger og tilslutning", glasN, "stk.", "glas_stk");
+  add("Nye vinduer, glaspartier og yderdøre", glasM2, "m²", "glas_m2"); add("Nyt hul i ydermur, overligger og tilslutning", nyeHuller, "stk.", "glas_stk"); add("Eksisterende vindueshul gøres større", udvidede, "stk.", "glas_udvid_stk");
+  if (kf) { add("Køkkenet flyttes: nyt vand og afløb (VVS)", 1, "stk.", "koekken_vvs"); add("Rørføring i gulv eller loft fra det gamle køkken", Math.max(2, kf.m), "m", "koekken_roer_m"); add("El til det nye køkken (komfur, stik, evt. ny gruppe)", 1, "stk.", "koekken_el"); add("Køkkenet tages ned og sættes op igen", 1, "stk.", "koekken_montage"); }
   add("Vådrum bygges om", vaadrum.reduce((s, r) => s + r.m2, 0), "m²", "vaadrum_m2");
   if (baerende.length) { add("Stålbjælke/understøtning, hvis væggen er bærende", baerende.length, "stk.", "baerende_stk", { kunHvis: true }); add("Ingeniør (statisk beregning)", 1, "stk.", "ingenioer", { kunHvis: true }); }
-  if (koekkenFlyttet) add("Køkkenet flyttes: vand, afløb og el føres hen til den nye plads", 1, "stk.", "koekkenflyt_stk");
   add("Maling, el og gulv i de berørte rum", beroert, "m²", "finish_m2");
   const sum = (k, alle) => poster.filter((p) => alle || !p.kunHvis).reduce((s, p) => s + p[k], 0), r5 = (v) => Math.round(v / 5000) * 5000;
   const lav = r5(sum("lav", false) * (1 + P.uforudset.pris[0])), hoej = r5(sum("hoej", true) * (1 + P.uforudset.pris[1]));
-  const grad = (baerende.length && vaadrum.length) || hoej >= 450000 || vaegVaek + vaegNy >= 18 ? "stor" : !baerende.length && !vaadrum.length && hoej < 200000 ? "let" : "mellem";
+  const grad = (baerende.length && vaadrum.length) || (kf && (baerende.length || vaadrum.length)) || hoej >= 450000 || vaegVaek + vaegNy >= 18 ? "stor" : !baerende.length && !vaadrum.length && !kf && hoej < 200000 ? "let" : "mellem";
   const noter = [];
   if (baerende.length) noter.push(`${baerende.length} af de fjernede vægstykker ${baerende.length > 1 ? "kan være" : "kan være"} bærende (${[...new Set(baerende.map((x) => x.grund))].join("; ")}). Få en ingeniør til at se på det, før noget rives ned – den høje pris regner med stålbjælke.`);
   if (vaadrum.length) noter.push(`${vaadrum.map((r) => r.navn).join(" og ")} bygges om med nyt gulv, afløb og vådrumssikring – det er den dyreste post pr. m².`);
   noter.push(vaadFlyttet ? "Et vådrum flytter plads – det kræver nye afløb i gulvet." : "Bad og wc bliver liggende, hvor afløbene er.");
-  noter.push(koekkenFlyttet ? "Køkkenet flytter plads. Flytning af vand, afløb og el er med som et skøn – nyt køkkeninventar er ikke med." : "Køkkenet bliver stående, hvor vand og afløb er. Nyt køkkeninventar er ikke med i prisen.");
-  return { vaegVaek, vaegNy, doere: d.nyeDoere.length, lukkede: d.lukkedeDoere.length, glas: glasN, glasM2, yderdoere: d.nyeYderdoere.length, vaadrum, vaadFlyttet, koekkenFlyttet, baerende, beroert, poster, lav, hoej, grad, noter };
+  noter.push(kf ? `Køkkenet flytter ca. ${String(kf.m).replace(".", ",")} m. Det kræver nye vand- og afløbsføringer (afløbet skal have fald hen til den eksisterende ledning) og ny el. Posterne er sat ud fra få bud og skøn – få en VVS-installatør til at se på afløb og gulvopbygning, før I beslutter det. Nyt køkkeninventar er ikke med i prisen.` : "Køkkenet bliver stående, hvor vand og afløb er. Nyt køkkeninventar er ikke med i prisen.");
+  if (nyeHuller) noter.push(`${nyeHuller} ${nyeHuller === 1 ? "nyt hul" : "nye huller"} i ydermuren til vindue eller dør: kræver overligger over hullet, og ændringer i facaden kan kræve byggetilladelse – spørg kommunen.`);
+  return { vaegVaek, vaegNy, doere: d.nyeDoere.length, lukkede: d.lukkedeDoere.length, glas: glasN, glasM2, nyeHuller, udvidede, yderdoere: d.nyeYderdoere.length, vaadrum, vaadFlyttet, koekkenFlyttet, koekken: kf, baerende, beroert, poster, lav, hoej, grad, noter };
 }
 export const GRAD = { let: "Let ombygning", mellem: "Mellem ombygning", stor: "Stor ombygning" };
 
-// ---------------- De fem idéer ----------------
+// ---------------- Havesiden ----------------
+export const HAVESIDER = [["n", "Nord"], ["s", "Syd"], ["e", "Øst"], ["w", "Vest"]];
+const SIDE_DK = { n: "nord", s: "syd", e: "øst", w: "vest" };
+export const sideNavn = (s) => SIDE_DK[s] || "";
+/** Gem brugerens valg af haveside i tegningen (m.meta.haveside = "n" | "s" | "e" | "w"; nord = større y). */
+export const medHaveside = (m, side) => ({ ...m, meta: { ...(m.meta || {}), haveside: SIDE_DK[side] ? side : undefined } });
+/**
+ * Hvor ligger haven? { side, kilde: "valgt" (brugeren har sagt det) | "grund" (siden med mest grund) | "gæt" (siden med mest glas i opholdsrummene), navn }.
+ */
+export function haveside(m) {
+  if (!m?.walls?.length) return { side: null, kilde: null, navn: "" };
+  const valgt = String(m.meta?.haveside || "").toLowerCase(); if (SIDE_DK[valgt]) return { side: valgt, kilde: "valgt", navn: SIDE_DK[valgt] };
+  const W = m.walls.filter((w) => w.type !== "int"), xs = W.flatMap((w) => [w.x1, w.x2]), ys = W.flatMap((w) => [w.y1, w.y2]), X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys), g = m.site?.grundPts;
+  if (g?.length >= 3) { const clip = (ax, val, sg) => { const out = []; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], ia = (a[ax] - val) * sg >= 0, ib = (b[ax] - val) * sg >= 0; if (ia) out.push(a); if (ia !== ib) { const t = (val - a[ax]) / (b[ax] - a[ax]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return Math.abs(out.reduce((s, a, i) => { const b = out[(i + 1) % out.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2e6; };
+    const A = { n: clip(1, Y1, 1), s: clip(1, Y0, -1), e: clip(0, X1, 1), w: clip(0, X0, -1) }, side = Object.keys(A).sort((p, q) => A[q] - A[p])[0]; if (A[side] > 0) return { side, kilde: "grund", navn: SIDE_DK[side], m2: Math.round(A[side]) }; }
+  let Q = null; try { Q = basePlan(m); } catch {} if (!Q) return { side: null, kilde: null, navn: "" };
+  const G = { n: 0, s: 0, e: 0, w: 0 };
+  for (const w of W) { const v = Math.abs(w.x1 - w.x2) <= 5; for (const o of w.openings || []) { const p = openingAt(w, o); for (const sg of [-1, 1]) { const id = roomAt(Q, p.x + (v ? sg * 250 : 0), p.y + (v ? 0 : sg * 250)); if (id >= 0 && LIVE.has(Q.rooms[id].role)) G[v ? (sg < 0 ? "e" : "w") : sg < 0 ? "n" : "s"] += (o.width * (o.type === "door" ? 2100 : o.height || 1200)) / 1e6 + (o.type === "door" ? 2 : 0); } } }
+  const side = Object.keys(G).sort((p, q) => G[q] - G[p])[0]; return G[side] > 0 ? { side, kilde: "gæt", navn: SIDE_DK[side] } : { side: null, kilde: null, navn: "" };
+}
+
+// ---------------- Idéerne ----------------
+// Varianterne står i prioriteret rækkefølge. Dem, der ligner en variant, der allerede er med, sorteres fra (lignerHinanden), og der vises højst fire pr. idé.
+// Et greb, der gerne må mislykkes (huset har fx intet værelse op ad badet): så springes det over. foerste: det første greb, der lykkes.
+const foerste = (...gs) => (Q) => { for (const g of gs) { const T = fork(Q); if (g(T) !== false) { adopt(Q, T); return; } } };
+const valgfri = foerste;
 const IDEER = [
   { id: "familie", titel: "Familiehuset", ide: "Stort køkken-alrum, forældreafdeling med eget bad og børnene for sig.", opt: { bryggersDoer: true },
-    varianter: [["Walk-in og børnebad", [gAlrum("direct"), gSuite(0, true), gBad2("Børnebad")]], ["Stuen med i alrummet", [gAlrum("wing"), gSuite(0, true), gBad2("Børnebad")]], ["Uden walk-in", [gAlrum("direct"), gSuite(0), gBad2("Børnebad")]], ["Forældre i den anden ende", [gAlrum("wing"), gSuite(1), gBad2("Børnebad")]]] },
+    varianter: [["Walk-in og børnebad", [gAlrum("direct"), foerste(gSuite(0, true), gSuite(0)), valgfri(gBad2("Børnebad"))]], ["Køkkenet flyttes mod haven", [gKoekkenFlyt("direct", "vaer"), valgfri(gSuite(0)), valgfri(gBad2("Børnebad")), gGang()]], ["Stort soveværelse", [gAlrum("direct"), gSuite(0), gRykSove(), valgfri(gBad2("Børnebad"))]], ["Stuen med i alrummet", [gAlrum("wing"), foerste(gSuite(0, true), gSuite(0)), valgfri(gBad2("Børnebad"))]],
+      ["Forældre i den anden ende", [gAlrum("wing"), gSuite(1), valgfri(gBad2("Børnebad"))]], ["Uden walk-in", [gAlrum("direct"), valgfri(gSuite(0)), valgfri(gBad2("Børnebad"))]], ["Kun køkken-alrum og børnebad", [gAlrum("big"), valgfri(gSuite(0)), gBad2("Børnebad")]]] },
   { id: "aaben", titel: "Det åbne hus", ide: "Ét stort oplevelsesrum med køkken, spiseplads og stue – og færre, større værelser.", opt: {},
-    varianter: [["Ét stort rum", [gAlrum("wing"), gOpslug(), gSuite(0)]], ["Med gæstebad", [gAlrum("wing"), gOpslug(), gSuite(0), gBad2("Gæstebad")]], ["Stuen for sig", [gAlrum("direct"), gOpslug(), gSuite(0)]], ["Alle værelser bevares", [gAlrum("wing"), gSuite(0)]]] },
+    varianter: [["Ét stort rum", [gAlrum("wing"), gOpslug(), valgfri(gSuite(0))]], ["Køkkenet flyttes mod haven", [gKoekkenFlyt("wing", "vaer"), valgfri(gSuite(0)), gGang()]], ["Stuen for sig", [gAlrum("direct"), gOpslug(), valgfri(gSuite(0))]], ["Stort soveværelse", [gAlrum("wing"), gSuite(0), gRykSove()]], ["Med gæstebad", [gAlrum("wing"), gOpslug(), valgfri(gSuite(0)), gBad2("Gæstebad")]], ["Alle værelser bevares", [gAlrum("wing"), valgfri(gSuite(0))]], ["Kompakt alrum", [gAlrum("big"), valgfri(gSuite(0))]]] },
   { id: "flest", titel: "Flest værelser", ide: "Kompakt køkken-alrum og så mange rum med dør som muligt.", opt: {},
-    varianter: [["Flest rum", [gAlrum("big"), gGangBad(), gBad2("Børnebad"), gFlereVaer()]], ["Større alrum", [gAlrum("direct"), gGangBad(), gBad2("Børnebad"), gFlereVaer()]], ["Uden nyt bad", [gAlrum("big"), gGangBad(), gFlereVaer()]], ["Nyt værelse af stuen", [gNytVaer(), gAlrum("direct"), gGangBad(), gBad2("Børnebad")]], ["Soveværelse med eget bad", [gAlrum("big"), gSuite(0), gBad2("Børnebad"), gFlereVaer()]]] },
-  { id: "koekken", titel: "Køkkenet flytter", ide: "Køkkenet rykker ind i opholdsrummet ved siden af – og det gamle køkken bliver et ekstra rum.", opt: {},
-    varianter: [["Ekstra værelse", [gFlytKoekken("Værelse"), gGangBad(), gBad2("Børnebad")]], ["Stuen med i alrummet", [gFlytKoekken("Værelse", "wing"), gSuite(0), gBad2("Børnebad")]], ["Kontor i det gamle køkken", [gFlytKoekken("Kontor"), gSuite(0), gBad2("Gæstebad")]], ["Kun køkkenet", [gFlytKoekken("Værelse"), gSuite(0)]]] },
+    varianter: [["Køkkenet flyttes – alle rum fra gangen", [gKoekkenFlyt("big", "vaer"), valgfri(gFlereVaer()), gGang(), gBryggers(), gGangBad(), valgfri(gBad2("Børnebad"))]], ["Nyt værelse af spisestuen", [gNytVaer(), gAlrum("direct"), gGangBad(), valgfri(gBad2("Børnebad")), gGang()]], ["Stuen bliver værelse", [gAlrum("big"), gGangBad(), valgfri(gBad2("Børnebad")), gFlereVaer(), gGang()]], ["Lige store værelser", [gAlrum("big"), valgfri(gSuite(0)), gUdlign(), valgfri(gFlereVaer()), gGang()]],
+      ["Større alrum", [gAlrum("direct"), gGangBad(), valgfri(gBad2("Børnebad")), gFlereVaer(), gGang()]], ["Uden nyt bad", [gAlrum("big"), gGangBad(), gFlereVaer(), gGang()]], ["Nyt værelse af stuen", [gNytVaer(), gAlrum("big"), gGangBad(), gGang()]], ["Soveværelse med eget bad", [gAlrum("big"), gSuite(0), valgfri(gBad2("Børnebad")), gFlereVaer(), gGang()]]] },
+  { id: "koekken", titel: "Køkkenet flytter", ide: "Køkkenet rykker ind i opholdsrummet – og det gamle køkken bliver et ekstra rum. Vand og afløb skal føres med, og det er prissat.", opt: {},
+    varianter: [["Ekstra værelse", [gKoekkenFlyt("direct", "vaer"), gGangBad(), valgfri(gBad2("Børnebad")), gGang()]], ["Kompakt alrum", [gKoekkenFlyt("big", "vaer"), valgfri(gSuite(0)), gGang(), gBryggers()]], ["Kontor i det gamle køkken", [gKoekkenFlyt("direct", "kontor"), valgfri(gSuite(0)), valgfri(gBad2("Gæstebad")), gGang()]], ["Kun køkkenet", [gKoekkenFlyt("direct", "vaer"), valgfri(gSuite(0)), gGang()]], ["Stuen med i alrummet", [gKoekkenFlyt("wing", "vaer"), valgfri(gSuite(0)), valgfri(gBad2("Børnebad")), gGang()]]] },
   { id: "hjemme", titel: "Hjemmearbejde", ide: "Et rigtigt kontor med dør – og et gæsteværelse med eget bad tæt ved.", opt: {},
-    varianter: [["Kontor i det største rum", [gAlrum("direct"), gKontor("stor"), gSuite(0), gVaerTil("Gæsteværelse"), gBad2("Gæstebad")]], ["Kontor ved køkkenet", [gAlrum("big"), gKontor("lille"), gSuite(0), gVaerTil("Gæsteværelse"), gBad2("Gæstebad")]], ["Gæsteværelse mod haven", [gAlrum("direct"), gKontor("stor", "Gæsteværelse"), gVaerTil("Kontor", "kontor"), gSuite(0), gBad2("Gæstebad")]], ["To arbejdspladser", [gAlrum("big"), gKontor("alle"), gSuite(0), gBad2("Gæstebad")]]] },
+    varianter: [["Kontor i det største rum", [gAlrum("direct"), gKontor("stor"), valgfri(gSuite(0)), valgfri(gVaerTil("Gæsteværelse")), valgfri(gBad2("Gæstebad")), gGang()]], ["Kontor i det gamle køkken", [gKoekkenFlyt("direct", "kontor"), valgfri(gSuite(0)), valgfri(gVaerTil("Gæsteværelse")), valgfri(gBad2("Gæstebad")), gGang()]], ["Kontor ved køkkenet", [gAlrum("big"), gKontor("lille"), valgfri(gSuite(0)), valgfri(gVaerTil("Gæsteværelse")), valgfri(gBad2("Gæstebad")), gGang()]], ["Nyt kontor af spisestuen", [gNytVaer("Kontor", "kontor"), gAlrum("direct"), valgfri(gSuite(0)), gGang()]],
+      ["Kontor i det mindste værelse", [gAlrum("direct"), gVaerTil("Kontor", "kontor"), valgfri(gSuite(0)), valgfri(gBad2("Gæstebad"))]], ["Gæsteværelse mod haven", [gAlrum("direct"), gKontor("stor", "Gæsteværelse"), gVaerTil("Kontor", "kontor"), valgfri(gSuite(0)), valgfri(gBad2("Gæstebad")), gGang()]], ["To arbejdspladser", [gAlrum("big"), gKontor("alle"), valgfri(gSuite(0)), valgfri(gBad2("Gæstebad")), gGang()]]] },
 ];
 const dkn = (v) => String(Math.round(v * 10) / 10).replace(".", ","), og = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " og " + l[l.length - 1] : l[0] || "");
-function tekster(id, f, res, m) {
-  const A = res.rum.find((r) => r.role === "alrum"), sov = res.rum.filter((r) => r.role === "sove" || r.role === "vaer").length, sov0 = namedRooms(m).filter((r) => ["sove", "vaer"].includes(roleOf(r.name))).length, kontor = res.rum.filter((r) => r.role === "kontor").length, P = [], lc = (s) => s.toLowerCase();
-  if (f.nyt) P.push(`Et nyt værelse på ca. ${dkn(f.nyt.m2)} m² skæres af ${lc(f.nyt.fra)}.`);
-  if (f.flyt) P.push(`Køkkenet flytter fra ${lc(f.flyt.fra)} ind i ${lc(f.flyt.til)}; det gamle køkken (${dkn(f.flyt.m2)} m²) bliver ${lc(f.flyt.nyt)}.`);
-  if (f.alrum && A) P.push(`Væggene mellem ${og(f.alrum.af.map((r) => lc(r.navn)))} fjernes – køkken-alrum på ${dkn(A.m2)} m².`);
+function tekster(id, f, res, m, diff, hv) {
+  const A = res.rum.find((r) => r.role === "alrum"), sov = res.rum.filter((r) => r.role === "sove" || r.role === "vaer").length, sov0 = namedRooms(m).filter((r) => ["sove", "vaer"].includes(roleOf(r.name))).length, kontor = res.rum.filter((r) => r.role === "kontor").length, P = [], lc = (s) => s.toLowerCase(), kf = f.koekkenFlyt, km = diff.koekken?.m;
+  const rumVed = (o) => { const hit = res.rum.map((r) => ({ r, d: Math.max(r.bbox.x0 - o.x, o.x - r.bbox.x1, r.bbox.y0 - o.y, o.y - r.bbox.y1, 0) })).filter((x) => x.d < 300 && x.r.role !== "ude").sort((p, q) => p.d - q.d)[0]?.r; if (!hit) return null; const b = hit.bbox, e = [["n", Math.abs(o.y - b.y1)], ["s", Math.abs(o.y - b.y0)], ["e", Math.abs(o.x - b.x1)], ["w", Math.abs(o.x - b.x0)]].sort((p, q) => p[1] - q[1])[0][0]; return { navn: hit.navn, side: e }; };
+  const mod = (s) => `mod ${SIDE_DK[s]}${hv?.side === s ? " (haven)" : ""}`;
+  if (kf) P.push(`Køkkenet flyttes fra ${lc(kf.fra)} til ${lc(kf.til)}${kf.modHave && hv?.side ? `, så køkken-alrummet ligger ud mod haven (${SIDE_DK[hv.side]})` : ""}. Det kræver nye vand- og afløbsføringer${km ? ` – ca. ${dkn(km)} m rør fra det gamle køkken` : ""} – og er prissat nedenfor.`);
+  const m2Af = (rid, alt) => res.rum.find((r) => r.id === rid)?.m2 ?? alt, nytNavn = f.nyt ? (f.nyt.navn === "Kontor" ? "det nye kontor" : "det nye værelse") : "";
+  if (f.nyt) P.push(`${f.nyt.fra} deles med en ny væg (${100 - f.nyt.andel}/${f.nyt.andel}): ${f.nyt.navn === "Kontor" ? "et nyt kontor" : "et nyt værelse"} på ${dkn(m2Af(f.nyt.id, f.nyt.m2))} m². Væggen står, hvor der ingen væg er i dag.`);
+  if (f.alrum && A) P.push(kf ? `${og(f.alrum.af.map((r) => r.navn))} bliver ét køkken-alrum på ${dkn(A.m2)} m².` : `Væggene mellem ${og(f.alrum.af.map((r) => lc(r.navn)))} fjernes – køkken-alrum på ${dkn(A.m2)} m².`);
+  if (kf) P.push(`Det gamle køkken (${dkn(kf.m2)} m²) bliver ${lc(kf.bliver)}.`);
+  if (res.indret?.zoner?.length || res.indret?.oe) P.push(`Køkken-alrummet indrettes i zoner: køkken${res.indret.oe ? ` med ${res.indret.oe === "ø" ? "køkkenø" : "halvø"}` : " (ikke bredt nok til køkkenø)"}${res.indret.zoner.length ? ", " + og(res.indret.zoner) : ""}.`);
   if (f.opslugt) P.push(`${f.opslugt.navn} (${dkn(f.opslugt.m2)} m²) lægges ind i opholdsrummet.`);
   if (f.suite) P.push(`${f.suite.bed} bliver soveværelse med egen dør til ${lc(f.suite.bad)}${f.suite.walkin ? ` og walk-in (taget fra ${lc(f.suite.walkin.fra)})` : " og garderobeskabe"}.`);
+  if (f.ryk) P.push(`Væggen mellem ${lc(f.ryk.rum)} og ${lc(f.ryk.fra)} rykkes ${dkn(f.ryk.mm / 1000)} m: soveværelset går fra ${dkn(f.ryk.foer)} til ${dkn(m2Af(f.ryk.id, f.ryk.efter))} m².`);
+  if (f.udlign) P.push(`Væggen mellem ${lc(f.udlign.rum)} og ${lc(f.udlign.fra)} rykkes ${dkn(f.udlign.mm / 1000)} m, så det mindste værelse går fra ${dkn(f.udlign.foer)} til ${dkn(m2Af(f.udlign.id, f.udlign.efter))} m².`);
   if (f.gangbad) P.push(`Gangen forlænges gennem ${lc(f.gangbad.fra)}, så ${lc(f.gangbad.bad)} får dør fra gangen.`);
+  const navnAf = (rid) => (f.nyt?.id === rid ? nytNavn.replace(/^d/, "D") : res.rum.find((r) => r.id === rid)?.navn);
+  for (const g of f.gang || []) { const til = navnAf(g.tilId) || g.til; P.push(`Gangen ${g.drejet ? "drejes" : "forlænges"}${g.gennem.length ? ` gennem ${og(g.gennem.map((x) => (kf && x === kf.bliver ? "det gamle køkken" : lc(x))))}` : ""} (${dkn(g.m2)} m² mere gang), så ${lc(til)} får dør fra gangen${g.bryggers ? "" : " i stedet for fra alrummet"}.`); }
+  if (f.bryggers) P.push(`${f.bryggers.af} lægges til bryggerset (${dkn(f.bryggers.m2)} m²), så det stadig har sin egen dør.`);
+  { const via = (f.viaAlrum || []).filter((x) => !(res.gennemgang || []).includes(x)).map(navnAf).filter(Boolean); if (via.length) P.push(`${og(via)} nås fra opholdsrummet – gangen kan ikke føres derhen uden at dele et rum i to.`); }
+  { const gg = (res.gennemgang || []).map(navnAf).filter(Boolean); if (gg.length) P.push(`${og(gg)} har kun et andet værelse som nabo og nås gennem det.`); }
   if (f.bad2) { const b = res.rum.find((r) => r.navn === f.bad2.navn || r.navn.startsWith(f.bad2.navn)); P.push(`${f.bad2.fra} (${dkn(f.bad2.foer)} m²) udvides til ${lc(f.bad2.navn)} på ${dkn(b?.m2 || 4)} m² med bruser.`); }
   for (const k of f.konv || []) P.push(`${k.fra} (${dkn(k.m2)} m²) bliver ${lc(k.til)}.`);
-  const kk = f.alrum && !f.flyt ? `${f.alrum.koekken} (${dkn(f.alrum.koekkenM2)} m²) ligger allerede op ad ${og(f.alrum.af.slice(1).map((r) => lc(r.navn)))}` : "";
+  for (const o of diff.nyeYderdoere) { const r = rumVed(o); if (r) P.push(`${o.udvidet ? "Vinduet" : "Ydervæggen"} i ${lc(r.navn)} ${mod(r.side)} ${o.udvidet ? "bliver til terrassedør" : `får en ny ${o.width >= 1500 ? "terrassedør" : "dør"} (nyt hul i ydermuren)`}.`); }
+  const vin = {}; for (const o of diff.nytGlas) { const r = rumVed(o); if (r) (vin[`${r.navn}|${r.side}|${o.udvidet ? 1 : 0}`] ||= []).push(o); }
+  for (const [k, l] of Object.entries(vin)) { const [navn, side, udv] = k.split("|"); P.push(+udv ? `${navn} får større vindue ${mod(side)} (hullet i ydermuren udvides).` : `${navn} får ${l.length > 1 ? l.length + " nye vinduer" : "nyt vindue"} ${mod(side)} (nyt hul i ydermuren) – ellers får rummet ikke lys nok.`); }
+  const kk = kf ? `${kf.til} (${dkn(kf.tilM2)} m²) er husets største opholdsrum${kf.modHave && hv?.side ? ` og ligger mod haven (${SIDE_DK[hv.side]})` : ""}. Flyttes køkkenet dertil, bliver køkken, spiseplads og stue ét rum på ${dkn(A?.m2 || 0)} m², og det gamle køkken bliver ${lc(kf.bliver || "værelse")}. Det kræver nye vand- og afløbsføringer${km ? ` (ca. ${dkn(km)} m)` : ""}, som er med i prisen`
+    : f.alrum ? `${f.alrum.koekken} (${dkn(f.alrum.koekkenM2)} m²) ligger allerede op ad ${og(f.alrum.af.slice(1).map((r) => lc(r.navn)))}` : "";
+  const uden = kf ? "" : ` kan laves uden at flytte vand og afløb`;
   const passer = {
-    familie: `${kk}, så et køkken-alrum på ${dkn(A?.m2 || 0)} m² kan laves uden at flytte vand og afløb. ${f.suite ? `${f.suite.bad} ligger væg i væg med ${lc(f.suite.bed)}, så forældreafdelingen ${f.suite.walkin ? "kun kræver en dør og et walk-in" : "kun kræver en dør"}` : ""}${f.bad2 ? `, og ${lc(f.bad2.fra)} kan vokse til et børnebad, hvor afløbet allerede er.` : "."}`,
-    aaben: `${kk}${f.opslugt ? `, og ${lc(f.opslugt.navn)} ligger lige ved siden af` : ""}. Samlet giver det ét rum på ${dkn(A?.m2 || 0)} m² med lys fra ${A?.sider || 2} sider – ${sov === sov0 ? `og alle ${sov} værelser bevares` : `og ${sov} værelse${sov === 1 ? "" : "r"} i stedet for ${sov0}`}.`,
-    flest: `Huset har ${sov0} værelser i dag. ${f.konv?.length ? `${og(f.konv.map((k) => k.fra))} har egne vinduer og kan lukkes af med en dør uden at røre ydervæggene` : "Der kan skæres et værelse af stuen"} – så bliver der ${sov} værelser${kontor ? ` og ${kontor === 1 ? "et kontor" : kontor + " kontorer"}` : ""}.${f.gangbad ? ` ${f.gangbad.bad} har i dag kun dør fra et værelse; med en længere gang kan alle bruge det.` : ""}`,
-    koekken: f.flyt ? `${f.flyt.til} ligger væg i væg med ${lc(f.flyt.fra)}, så køkkenet kan rykke gennem væggen med korte rør . Det gamle køkken (${dkn(f.flyt.m2)} m²) har allerede vindue og dør, så det kan bruges som ${lc(f.flyt.nyt)} uden at røre ydervæggene. Sammen med ${og(f.alrum.af.filter((r) => r.navn !== f.flyt.til).map((r) => lc(r.navn)))} bliver det nye køkken-alrum ${dkn(A?.m2 || 0)} m².` : "",
-    hjemme: `${f.konv?.[0] ? `${f.konv[0].fra} (${dkn(f.konv[0].m2)} m²) har eget vindue og ligger væk fra soveværelserne – det kan lukkes af som ${lc(f.konv[0].til)}` : ""}${f.konv?.[1] ? `, og ${lc(f.konv[1].fra)} bliver ${lc(f.konv[1].til)}` : ""}.${f.bad2 ? ` ${f.bad2.fra} ved entréen udvides til gæstebad, så gæster ikke skal gennem familiens bad.` : ""}`,
+    familie: `${kk}${kf ? "" : `, så et køkken-alrum på ${dkn(A?.m2 || 0)} m²${uden}`}. ${f.suite ? `${f.suite.bad} ligger væg i væg med ${lc(f.suite.bed)}, så forældreafdelingen ${f.suite.walkin ? "kun kræver en dør og et walk-in" : f.ryk ? `kun kræver en dør – og væggen mod ${lc(f.ryk.fra)} kan rykkes ${dkn(f.ryk.mm / 1000)} m, fordi der er plads at tage af` : "kun kræver en dør"}` : ""}${f.bad2 ? `, og ${lc(f.bad2.fra)} kan vokse til et børnebad, hvor afløbet allerede er.` : "."}`,
+    aaben: `${kk}${f.opslugt ? `, og ${lc(f.opslugt.navn)} ligger lige ved siden af` : ""}. ${kf ? "" : `Samlet giver det ét rum på ${dkn(A?.m2 || 0)} m² med lys fra ${A?.sider || 2} sider – `}${sov === sov0 ? `${kf ? "A" : "og a"}lle ${sov} værelser bevares` : `${kf ? "Huset får" : "og"} ${sov} værelse${sov === 1 ? "" : "r"} i stedet for ${sov0}`}.`,
+    flest: `Huset har ${sov0} værelser i dag. ${kf ? `${kk}. ` : ""}${f.nyt ? `${f.nyt.fra} er stor nok til at blive delt ${100 - f.nyt.andel}/${f.nyt.andel} med en ny væg${f.nyt.viaGang ? ", og det nye værelse får dør fra gangen" : ""}` : f.konv?.length ? `${og(f.konv.map((k) => k.fra))} har egne vinduer og kan lukkes af med en dør uden at røre ydervæggene` : kf ? "Det gamle køkken har eget vindue og ligger ved gangen" : "Værelserne kan få en bedre fordeling"} – så bliver der ${sov} værelser${kontor ? ` og ${kontor === 1 ? "et kontor" : kontor + " kontorer"}` : ""}.${f.gangbad ? ` ${f.gangbad.bad} har i dag kun dør fra et værelse; med en længere gang kan alle bruge det.` : ""}`,
+    koekken: kf ? `${kk}. Det gamle køkken (${dkn(kf.m2)} m²) har allerede vindue${f.gang?.length ? ", og gangen kan forlænges gennem det" : " og ligger ved gang og entré"}, så det kan bruges som ${lc(kf.bliver || "værelse")} uden at røre ydervæggene.` : "",
+    hjemme: `${kf ? `${kk}. ` : ""}${f.nyt ? `${f.nyt.fra} er stor nok til at blive delt ${100 - f.nyt.andel}/${f.nyt.andel}: den lille del får eget vindue og dør og kan bruges som kontor eller gæsteværelse` : f.konv?.[0] ? `${f.konv[0].fra} (${dkn(f.konv[0].m2)} m²) har eget vindue og ligger væk fra soveværelserne – det kan lukkes af som ${lc(f.konv[0].til)}` : ""}${f.konv?.[f.nyt ? 0 : 1] ? `, og ${lc(f.konv[f.nyt ? 0 : 1].fra)} bliver ${lc(f.konv[f.nyt ? 0 : 1].til)}` : ""}.${f.bad2 ? ` ${f.bad2.fra} ved entréen udvides til gæstebad, så gæster ikke skal gennem familiens bad.` : ""}`,
   }[id];
-  return { punkter: P, passer: (passer || "").replace(/^, /, "").replace(/\s+/g, " ").trim() };
+  return { punkter: P, passer: (passer || "").replace(/^[,. ]+/, "").replace(/\.\s*\./g, ".").replace(/\s+/g, " ").trim() };
 }
 const signatur = (m) => [...intIntervals(m)].map(([k, l]) => k + ":" + l.map((s) => s.map((v) => Math.round(v / 100)).join("-")).join("|")).sort().join(";") + "#" + (m.labels || []).map((l) => l.text + "@" + Math.round(l.x / 500) + "," + Math.round(l.y / 500)).sort().join(",");
+// Hvorfor et punkt i moderne-tjekket går tabt – sagt som det valg, forslaget træffer
+const TABT = { gang: "flere rum med egen dør kræver mere gang", suite: "soveværelset har ikke længere egen dør til badet", alrum: "køkken og ophold er ikke længere ét rum", have: "opholdsrummet har ikke længere dør til det fri", lys: "et rum får for lidt dagslys", kontor: "kontoret er blevet til værelse", bade: "der er kun ét toilet", bryggers: "bryggerset har ikke egen indgang" };
 
 /**
- * Hele nye planløsninger: [{ id, titel, ide, varianter: [{ id, navn, m, passer, punkter[], rum[], foer[], diff, omfang, score: { foer, efter }, vaegge }] }].
+ * Hele nye planløsninger: [{ id, titel, ide, varianter: [{ id, navn, m, passer, punkter[], rum[], foer[], diff, omfang, score: { foer, efter, vundet[], tabt[{ id, navn, tekst, fordi }] }, vaegge }] }].
+ * Varianter, der ligner en anden i samme idé, er sorteret fra; højst fire pr. idé. opt.haveside overstyrer tegningens haveside.
  * Tom liste, hvis huset ikke kan lægges i et net (skråvægge) eller mangler køkken.
  */
-export function storeForslag(m) {
+export function storeForslag(m, opt = {}) {
   if (!m?.walls?.length) return [];
   let Q0 = null; try { Q0 = basePlan(m); } catch { return []; } if (!Q0 || liveRooms(Q0).length < 4) return [];
-  const s0 = modernScore(m).score, foer = namedRooms(m).map((r) => ({ navn: r.navn, m2: r.area, role: roleOf(r.name) })), out = [], seen = new Set([signatur(m)]);
-  const pak = (navn, mm, extra) => { const sig = signatur(mm); if (seen.has(sig)) return null; seen.add(sig); const diff = planDiff(m, mm); return { navn, m: mm, foer, diff, omfang: scopeOf(m, mm, diff), score: { foer: s0, efter: modernScore(mm).score }, vaegge: diff.vaek.length + diff.nye.length, ...extra }; };
+  const hv = SIDE_DK[opt.haveside] ? { side: opt.haveside, kilde: "valgt", navn: SIDE_DK[opt.haveside] } : haveside(m); Q0.have = hv.side;
+  const sc0 = modernScore(m), s0 = sc0.score, foer = namedRooms(m).map((r) => ({ navn: r.navn, m2: r.area, role: roleOf(r.name) })), out = [], seen = new Set([signatur(m)]), alle = [];
+  const scoreOf = (mm) => { const s = modernScore(mm), var0 = (p) => sc0.punkter.find((o) => o.id === p.id)?.ok; return { foer: s0, efter: s.score, vundet: s.punkter.filter((p) => p.ok && !var0(p)).map((p) => p.navn), tabt: s.punkter.filter((p) => !p.ok && var0(p)).map((p) => ({ id: p.id, navn: p.navn, tekst: p.tekst, fordi: TABT[p.id] || "" })) }; };
+  const pak = (navn, mm, extra, diff = planDiff(m, mm)) => { const sig = signatur(mm); if (seen.has(sig)) return null; seen.add(sig); return { navn, m: mm, foer, diff, omfang: scopeOf(m, mm, diff), score: scoreOf(mm), vaegge: diff.vaek.length + diff.nye.length, ...extra }; };
+  const tag = (vs, v, pre) => { if (!v || vs.length >= 4 || vs.some((x) => lignerHinanden(x.m, v.m)) || alle.some((x) => { const f = forskel(x.m, v.m); return f.m < 0.5 && f.navne < 2 && !f.koekken; })) return; const u = { ...v, id: pre + "-" + (vs.length + 1) }; vs.push(u); alle.push(u); };
   for (const I of IDEER) { const vs = [];
-    for (const [navn, steps] of I.varianter) { let res = null; try { const Q = fork(Q0); Q.facts = {}; if (steps.every((s) => s(Q) !== false)) { res = toModel(Q, Q0, I.opt); if (res) res.facts = Q.facts; } } catch { res = null; }
-      if (!res) continue; const v = pak(navn, res.m, { rum: res.rum.map((r) => ({ navn: r.navn, m2: r.m2, role: r.role, ny: r.ny })), ...tekster(I.id, res.facts, res, m) }); if (v && v.vaegge >= 3) vs.push({ ...v, id: I.id + "-" + (vs.length + 1) }); }
+    for (const [navn, steps] of I.varianter) { if (vs.length >= 4) break; let res = null; try { const Q = fork(Q0); Q.facts = {}; if (steps.every((s) => s(Q) !== false)) { res = toModel(Q, Q0, { ...I.opt, haveside: hv.side, haveSikker: hv.kilde === "valgt" || hv.kilde === "grund" }); if (res) res.facts = Q.facts; } } catch (e) { if (opt.debug) console.warn(navn, e); res = null; }
+      if (!res) continue; const visNavn = res.facts.koekkenFlyt && !res.facts.koekkenFlyt.modHave ? navn.replace("mod haven", "til det største rum") : navn, diff = planDiff(m, res.m), v = pak(visNavn, res.m, { rum: res.rum.map((r) => ({ navn: r.navn, m2: r.m2, role: r.role, ny: r.ny })), indret: res.indret, ...tekster(I.id, res.facts, res, m, diff, hv) }, diff); if (v && v.vaegge >= 3) tag(vs, v, I.id); }
     if (vs.length) out.push({ id: I.id, titel: I.titel, ide: I.ide, varianter: vs }); }
   // Minimal ombygning: de små greb samlet – ingen rum flytter plads
   try { const list = improvements(m), vs = [], pick = (navn, f, passer) => { const l = list.filter(f); if (!l.length) return; const all = applyAll(m, l); if (!all.brugt.length) return; const rb = namedRooms(all.m);
@@ -577,7 +762,7 @@ export const FARVER = [["live", "Ophold og køkken"], ["bed", "Værelser"], ["we
  * Plantegning som SVG med rumflader farvet efter type, møbler, døre med slag, vinduer og rumnavne med m².
  * diff (planDiff): ændringerne tegnes oven på. side: "foer" viser det, der forsvinder (rødt); "efter" det nye (grønt, ringe om nye døre og glas).
  */
-export function planSvg(m, { diff = null, side = "efter", w = 640 } = {}) {
+export function planSvg(m, { diff = null, side = "efter", w = 640, have = null } = {}) {
   if (!m?.walls?.length) return "";
   const xs = m.walls.flatMap((q) => [q.x1, q.x2]), ys = m.walls.flatMap((q) => [q.y1, q.y2]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 420, W = x1 - x0 + pad * 2, H = y1 - y0 + pad * 2;
   const X = (x) => Math.round(x - x0 + pad), Y = (y) => Math.round(y1 - y + pad), esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -596,8 +781,13 @@ export function planSvg(m, { diff = null, side = "efter", w = 640 } = {}) {
   let dz = "";
   if (diff) { const ring = (o, c) => `<circle class="pi-mark" cx="${X(o.x)}" cy="${Y(o.y)}" r="${Math.max(520, o.width * 0.62)}" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="80"/>`, ln = (q, c, sw, dash = "") => `<line class="pi-mark" x1="${X(q.x1)}" y1="${Y(q.y1)}" x2="${X(q.x2)}" y2="${Y(q.y2)}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ""} stroke-linecap="butt"/>`;
     if (side === "foer") dz += diff.vaek.map((q) => ln(q, "#ff5d5d", 230, "300 170")).join("") + diff.lukkedeDoere.map((o) => ring(o, "#ff5d5d")).join("");
-    else dz += diff.vaek.map((q) => ln(q, "#ff5d5d", 70, "260 200")).join("") + diff.nye.map((q) => ln(q, "#4ade80", 250)).join("") + diff.nyeDoere.map((o) => ring(o, "#fbbf24")).join("") + [...diff.nytGlas, ...diff.nyeYderdoere].map((o) => ring(o, "#40c8ff")).join(""); }
-  return `<svg viewBox="0 0 ${W} ${H}" width="${w}" role="img" aria-label="${side === "foer" ? "Huset i dag" : "Forslaget"}" style="max-width:100%;height:auto;display:block">${fills}${items}${walls}${ops}${side === "efter" ? "" : dz}${labels}${side === "efter" ? dz : ""}</svg>`;
+    const K = diff.koekken, kt = (x, y, t) => `<text x="${X(x)}" y="${Y(y)}" font-size="250" font-weight="700" fill="#fb923c" text-anchor="middle" font-family="Inter, system-ui, sans-serif" paint-order="stroke" stroke="#10151d" stroke-width="60">${t}</text>`;
+    if (K && side === "foer") dz += `<circle class="pi-mark" cx="${X(K.fra.x)}" cy="${Y(K.fra.y)}" r="900" fill="#fb923c" fill-opacity=".16" stroke="#fb923c" stroke-width="70" stroke-dasharray="220 160"/>` + kt(K.fra.x, K.fra.y - 1250, "Køkkenet flyttes");
+    if (K && side !== "foer") dz += `<path class="pi-mark" d="M${X(K.fra.x)} ${Y(K.fra.y)}L${X(K.fra.x)} ${Y(K.til.y)}L${X(K.til.x)} ${Y(K.til.y)}" fill="none" stroke="#fb923c" stroke-width="70" stroke-dasharray="220 160"/><circle cx="${X(K.fra.x)}" cy="${Y(K.fra.y)}" r="150" fill="#fb923c"/><circle class="pi-mark" cx="${X(K.til.x)}" cy="${Y(K.til.y)}" r="900" fill="#fb923c" fill-opacity=".16" stroke="#fb923c" stroke-width="70"/>`;
+    if (side === "foer") {} else dz += diff.vaek.map((q) => ln(q, "#ff5d5d", 70, "260 200")).join("") + diff.nye.map((q) => ln(q, "#4ade80", 250)).join("") + diff.nyeDoere.map((o) => ring(o, "#fbbf24")).join("") + [...diff.nytGlas, ...diff.nyeYderdoere].map((o) => ring(o, "#40c8ff")).join(""); }
+  // Havesiden skrives langs den side af huset, haven ligger mod (nord er op)
+  let hv = ""; if (SIDE_DK[have]) { const [hx, hy, rot] = have === "n" ? [W / 2, 300, 0] : have === "s" ? [W / 2, H - 110, 0] : have === "e" ? [W - 110, H / 2, 90] : [300, H / 2, -90]; hv = `<text x="${hx}" y="${hy}" transform="rotate(${rot} ${hx} ${hy})" font-size="300" font-weight="700" letter-spacing="60" fill="#6ee7a0" text-anchor="middle" font-family="Inter, system-ui, sans-serif">HAVE</text>`; }
+  return `<svg viewBox="0 0 ${W} ${H}" width="${w}" role="img" aria-label="${side === "foer" ? "Huset i dag" : "Forslaget"}" style="max-width:100%;height:auto;display:block">${fills}${items}${walls}${ops}${side === "efter" ? "" : dz}${labels}${side === "efter" ? dz : ""}${hv}</svg>`;
 }
 
 /** Rummene som firkanter (til 3D-forhåndsvisningen): [{ navn, role, kind, rects: [{ x0, y0, x1, y1 }] }]. */
