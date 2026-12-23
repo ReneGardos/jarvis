@@ -38,8 +38,9 @@ test("fjern væggen mellem to rum: de bliver ét rum", () => {
 });
 test("omdøb, møbler, tag og etager – og ukendte rum forklares med de rigtige navne", () => {
   let m = hus(), r = applyOp(m, { op: "omdoeb", rum: "Værelse 2", til: "Kontor" }); assert.ok(!r.fejl, r.fejl); assert.ok(namedRooms(r.m).some((x) => x.navn === "Kontor"));
-  r = applyOp(m, { op: "moebel", rum: "Stue", type: "sofa" }); assert.ok(!r.fejl, r.fejl); assert.equal(r.m.items.length, 1);
-  r = applyOp(r.m, { op: "fjern_moebel", rum: "Stue" }); assert.equal(r.m.items.length, 0);
+  const n0 = m.items.length; r = applyOp(m, { op: "moebel", rum: "Udhus", type: "reol" }); assert.ok(!r.fejl, r.fejl); assert.equal(r.m.items.length, n0 + 1);
+  const inUdhus = (mm) => { const b = findRoom(namedRooms(mm), "Udhus").bbox; return mm.items.filter((t) => t.x > b.x0 && t.x < b.x1 && t.y > b.y0 && t.y < b.y1).length; };
+  r = applyOp(r.m, { op: "fjern_moebel", rum: "Udhus" }); assert.ok(!r.fejl, r.fejl); assert.equal(inUdhus(r.m), 0);
   r = applyOp(m, { op: "tag", type: "valmtag", haeldning: 35 }); assert.equal(r.m.roof.type, "hip"); assert.equal(r.m.roof.pitch, 35);
   assert.equal(applyOp(m, { op: "etager", antal: 2 }).m.floors, 2);
   assert.match(applyOp(m, { op: "omdoeb", rum: "Vinkælder", til: "x" }).fejl, /kan ikke finde rummet .*Bad/);
@@ -51,10 +52,31 @@ test("flere ændringer i ét svar; det der ikke kan lade sig gøre, forklares, r
   assert.deepEqual(parseOps("vrøvl").ops, []);
 });
 test("beskrivelsen til AI'en er kort og nævner rum, mål og naboer", () => {
-  const d = describeModel(hus()); assert.ok(d.length < 2600, "kort: " + d.length); assert.match(d, /- Bad: \d,\d × \d,\d m/); assert.match(d, /øst: Værelse/);
+  const d = describeModel(hus()); assert.ok(d.length < 4500, "kort: " + d.length); assert.match(d, /\[(dør|vindue) \d+cm/); assert.match(d, /Møbler: /); assert.match(d, /- Bad: \d,\d × \d,\d m/); assert.match(d, /øst: Værelse/);
 });
 
 test("billedhjælp tåler, at genkendelsen mislykkes (før gik chatten ned med 'id.kategori')", async () => {
   const IH = await import("../image-help.js");
   assert.deepEqual(IH.riskOf(null, "hvad er det"), []); assert.ok(IH.riskOf(null, "skift stikkontakten").includes("el")); assert.equal(IH.isPlanImage(null), false); assert.equal(IH.helpQuery(null, "fix"), "");
+});
+
+test("sæt et rum til en bestemt størrelse", () => {
+  const m = hus(), b0 = findRoom(namedRooms(m), "Bad").bbox, r = applyOp(m, { op: "stoerrelse", rum: "Bad", bredde: 3000 });
+  assert.ok(!r.fejl, r.fejl); const b = findRoom(namedRooms(r.m), "Bad").bbox; assert.ok(Math.abs(b.x1 - b.x0 - 3000) < 60, "bredde " + (b.x1 - b.x0)); assert.equal(b.y1 - b.y0, b0.y1 - b0.y0);
+  assert.match(applyOp(m, { op: "stoerrelse", rum: "Bad" }).fejl, /Hvor stort/);
+});
+test("flyt og udvid et vindue; rammer det hjørnet, siger Jarvis det", () => {
+  let m = hus(), r = applyOp(m, { op: "fjern_aabning", rum: "Stue", side: "øst", alle: true }); if (!r.fejl) m = r.m;
+  r = applyOp(m, { op: "vindue", rum: "Stue", side: "øst", bredde: 1000 }); assert.ok(!r.fejl, r.fejl); m = r.m;
+  const win = (mm) => { for (const w of mm.walls) for (const o of w.openings) if (o.width === 1000 || o.width === 1400) return o; };
+  const p0 = win(m).pos; r = applyOp(m, { op: "flyt_aabning", rum: "Stue", side: "øst", type: "vindue", mm: 300 }); assert.ok(!r.fejl, r.fejl); assert.equal(Math.abs(win(r.m).pos - p0), 300);
+  r = applyOp(m, { op: "aabning_bredde", rum: "Stue", side: "øst", type: "vindue", bredde: 1400 }); assert.ok(!r.fejl, r.fejl); assert.equal(win(r.m).width, 1400);
+  assert.match(applyOp(m, { op: "flyt_aabning", rum: "Stue", side: "øst", type: "vindue", mm: 5000 }).fejl, /kan ikke flyttes/);
+});
+test("møbler: ryd, indret, flyt og drej", () => {
+  let m = hus(), r = applyOp(m, { op: "ryd_moebler", rum: "Værelse 1" }); assert.ok(!r.fejl, r.fejl); const n1 = r.m.items.length; assert.ok(n1 < m.items.length);
+  r = applyOp(r.m, { op: "indret", rum: "Værelse 1" }); assert.ok(!r.fejl, r.fejl); assert.ok(r.m.items.length > n1);
+  const bed = (mm) => { const b = findRoom(namedRooms(mm), "Værelse 1").bbox; return mm.items.find((t) => /seng/.test(t.type) && t.x > b.x0 && t.x < b.x1 && t.y > b.y0 && t.y < b.y1); };
+  const y0 = bed(r.m).y, rot0 = bed(r.m).rot || 0; let q = applyOp(r.m, { op: "flyt_moebel", rum: "Værelse 1", type: bed(r.m).type, retning: "syd", mm: 300 }); assert.ok(!q.fejl, q.fejl); assert.ok(bed(q.m).y <= y0);
+  q = applyOp(r.m, { op: "drej_moebel", rum: "Værelse 1", type: bed(r.m).type }); assert.equal(bed(q.m).rot, (rot0 + 90) % 360);
 });

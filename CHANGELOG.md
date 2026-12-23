@@ -1,5 +1,10 @@
 # Changelog
 
+## v320 – Mere detaljeret optegning og flere ting at bede Jarvis om
+- **Inventar fra tegningen:** badekar, toilet, håndvask, bruser, køkken, køleskab, komfur, skabe, senge m.m. aflæses fra billedet og sættes samme sted. Rum uden aflæst inventar møbleres efter rumtype.
+- **Nye ting du kan sige:** “gør badet 3 meter bredt”, “flyt vinduet i stuen 40 cm mod øst”, “gør døren 1 meter bred”, “indret værelse 1”, “ryd møblerne i stuen”, “flyt sofaen mod nord”, “drej sengen”.
+- **Jarvis kender tegningen bedre:** han får nu at vide, hvilke døre, vinduer og møbler der er i hvert rum, så han kan forstå “vinduet” og “sofaen”.
+
 ## Design-studie: flyers, plakater, opslag, invitationer, CV og præsentationer – som Canva (app v319)
 
 - **Ny side: Design-studie** (Skab og undersøg → Design-studie). 14 skabeloner (flyer, plakat, Instagram-opslag og -citat, story, invitation, CV, visitkort, menukort, præsentation, gavekort/diplom, Facebook-cover, nyhedsbrev, tomt) i 6 farvepaletter, og 10 formater fra A4/A5/A3 til Instagram, story, 16:9 og visitkort.
