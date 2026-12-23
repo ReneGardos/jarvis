@@ -32,7 +32,7 @@ def test_overskrifter_flytter_scoren_hoejst_seks_point():
     op = I.news_adjust(idea, heads, "Novo")
     assert op["score"] == idea["score"] + 6 and "3 positive overskrifter det seneste døgn" in op["grunde"] and len(op["nyheder"]) == 2
     ned = I.news_adjust(idea, heads, "Vestas")
-    assert ned["score"] == idea["score"] - 3 and "1 negativ overskrift i dag" in ned["advarsler"]
+    assert ned["score"] == idea["score"] - 3 and "1 negativ overskrift det seneste døgn" in ned["advarsler"]
     assert I.news_adjust(idea, heads, "Carlsberg") is idea
 
 
