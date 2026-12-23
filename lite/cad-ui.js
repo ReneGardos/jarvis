@@ -660,7 +660,7 @@ function sectionSVG(s) {
   const X = (u) => u + pad, Y = (z) => s.top - z + pad;
   const poly = s.outline.map(([u, z]) => `${X(u).toFixed(0)},${Y(z).toFixed(0)}`).join(" ");
   const walls = s.cuts.map((c) => {
-    const x0 = X(c.u - c.th / 2), w = c.th, body = `<rect x="${x0.toFixed(0)}" y="${Y(c.height).toFixed(0)}" width="${w}" height="${c.height}" fill="#243" stroke="#123" stroke-width="30"/>`;
+    const x0 = X(c.u - c.th / 2), w = c.th, body = `<rect x="${x0.toFixed(0)}" y="${Y(c.height).toFixed(0)}" width="${w}" height="${c.height - (c.z0 || 0)}" fill="#243" stroke="#123" stroke-width="30"/>`;
     const gap = c.gap ? `<rect x="${x0.toFixed(0)}" y="${Y(c.gap.sill + c.gap.h).toFixed(0)}" width="${w}" height="${c.gap.h}" fill="#fff" stroke="${c.gap.type === "door" ? "#b8962e" : "#0a6f93"}" stroke-width="35"/>` : "";
     return body + gap;
   }).join("");

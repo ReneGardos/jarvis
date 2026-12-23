@@ -117,7 +117,7 @@ export function stacked(m) {
 export function estimate(m) {
   const floors = floorsOf(m), baseH = m?._stacked ? m.floorHeight : m?.wallHeight; m = stacked(m);
   const H = (m.wallHeight || 2600) / 1000;
-  let extLen = 0, intLen = 0, extOpen = 0, intOpen = 0, winN = 0, winArea = 0, doorN = 0, doorArea = 0, wallVol = 0;
+  let extLen = 0, extArea = 0, intLen = 0, extOpen = 0, intOpen = 0, winN = 0, winArea = 0, doorN = 0, doorArea = 0, wallVol = 0;
   for (const w of m.walls || []) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const L = g.len / 1000, t = (w.thickness || (w.type === "ext" ? 300 : 108)) / 1000;
@@ -127,7 +127,9 @@ export function estimate(m) {
       if (o.type === "door") { doorN++; doorArea += a; } else { winN++; winArea += a; }
     }
     const wH = w.h ? w.h / 1000 : H;
-    if (w.type === "int") { intLen += L * (wH / H); intOpen += oArea; } else { extLen += L; extOpen += oArea; }
+    // Ydervægsflade regnes pr. væg: en udestue er kun én etage høj, og husets facade over den tæller som ydervæg
+    if (w.facade) extArea += L * wH;
+    else if (w.type === "int") { intLen += L * (wH / H); intOpen += oArea; } else { extLen += L; extArea += L * wH; extOpen += oArea; }
     wallVol += Math.max(0, L * wH - oArea) * t;
   }
   const b = bounds(m), fw = b.w / 1000, fd = b.d / 1000, plan = roofPlan(m);
@@ -146,7 +148,7 @@ export function estimate(m) {
   const r1 = (v) => Math.round(v * 10) / 10;
   return {
     footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H, floors, floorArea: r1(foot * floors), floorHeight: (baseH || 2600) / 1000,
-    extWallArea: r1(extLen * H - extOpen), intWallArea: r1(intLen * H - intOpen),
+    extWallArea: r1(extArea - extOpen), intWallArea: r1(intLen * H - intOpen),
     roofArea: r1(roofArea), slabArea: m.slab === false ? 0 : r1(foot), wallVolume: Math.round(wallVol * 100) / 100,
     windows: winN, windowArea: r1(winArea), doors: doorN, doorArea: r1(doorArea),
   };
@@ -257,7 +259,8 @@ export function section(m, axis, frac = 0.5) {
     let g; try { g = wallGeom(w); } catch { continue; }
     let gap = null; const along = t * g.len;
     for (const o of w.openings || []) if (Math.abs(o.pos - along) <= o.width / 2) { gap = { sill: o.sill || 0, h: o.height, type: o.type }; break; }
-    cuts.push({ u: hx - h0, th, height: H, gap });
+    // højde = væggens top over terræn; z0 = hvor den begynder (husets facade over en udestue begynder ved første dæk)
+    cuts.push({ u: hx - h0, th, height: (w.z0 || 0) + (w.h || H), z0: w.z0 || 0, gap: w.z0 ? null : gap });
   }
   return { axis, pos, frac: f, h0, width, top, eave: H, outline, cuts, slopesAcross, ridgeX };
 }
@@ -270,7 +273,7 @@ export function sectionDXF(m, axis) {
   s += dxfLine([0, 0], [s0.width, 0], LAYERS.walls[0]);
   for (const c of s0.cuts) {
     const x0 = c.u - c.th / 2, x1 = c.u + c.th / 2;
-    s += dxfLine([x0, 0], [x0, c.height], LAYERS.walls[0]) + dxfLine([x1, 0], [x1, c.height], LAYERS.walls[0]) + dxfLine([x0, c.height], [x1, c.height], LAYERS.walls[0]);
+    s += dxfLine([x0, c.z0 || 0], [x0, c.height], LAYERS.walls[0]) + dxfLine([x1, c.z0 || 0], [x1, c.height], LAYERS.walls[0]) + dxfLine([x0, c.height], [x1, c.height], LAYERS.walls[0]);
     if (c.gap) { const lay = c.gap.type === "door" ? LAYERS.doors[0] : LAYERS.windows[0]; s += dxfLine([x0, c.gap.sill], [x1, c.gap.sill], lay) + dxfLine([x0, c.gap.sill + c.gap.h], [x1, c.gap.sill + c.gap.h], lay); }
   }
   s += dxfText(s0.width / 2, -500, 200, (s0.width / 1000).toFixed(2) + " m", LAYERS.dims[0]) + dxfText(-700, s0.top / 2, 200, (s0.top / 1000).toFixed(2) + " m", LAYERS.dims[0]);
