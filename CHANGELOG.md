@@ -1,5 +1,9 @@
 # Changelog
 
+## v331 – Ny fane: Planløsning, og udhus/udestue kommer med
+- **Planløsning (under Projekt):** Jarvis foreslår forbedringer af huset – åbent køkken-alrum, større bad, mere dagslys, to små værelser til ét soveværelse, bad direkte fra soveværelset, dør til bryggers, terrassedør. Hvert forslag vises før/efter med tal og forbehold, og tegnes ind med ét tryk.
+- **Lette rum fra billedet:** udhus, udestue og vinterhave med glas og stolper i stedet for tykke vægge findes nu også og markeres som tilbygning.
+
 ## Lærred 9: færdige ting, farv med et ord, tryk og træk (app v329)
 
 - **21 færdige ting** tegnes med det samme og pænt, uden at vente på AI: raket, hus, træ, juletræ, sol, måne, sky, bil, båd, fly, stjerne, hjerte, blomst, kat, hund, fisk, menneske, snemand, bjerg, regnbue og gave. Sig fx "tegn en rød bil til venstre", "sæt et træ ved siden af huset", "tilføj en lille sol på himlen" eller "tegn en kæmpe stjerne".

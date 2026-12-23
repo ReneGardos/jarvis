@@ -66,7 +66,25 @@ export function roomsFromPixels(gray, W, H, { dark = 115 } = {}) {
   }
   const idOf = new Map(keep.map((r, n) => [r.id, n]));
   const label = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return -1; for (let rad = 0; rad <= T * 3; rad += 2) for (const [dx, dy] of rad ? [[rad, 0], [-rad, 0], [0, rad], [0, -rad]] : [[0, 0]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const id = L[yy * W + xx]; if (id >= 0 && idOf.has(id)) return idOf.get(id); } return -1; };
-  return { regions: keep.map((r, n) => ({ id: n, area: r.area, rects: r.rects, cx: r.cx, cy: r.cy, bbox: { x0: r.x0, y0: r.y0, x1: r.x1 + 1, y1: r.y1 + 1 } })), T, W, H, label };
+  // Lette rum (udestue, udhus, vinterhave): ingen tykke vægge, kun glas og stolper – så de er "åbne" ovenfor.
+  // Her tæller de tynde streger (glas) også som afgrænsning, og der fyldes ud fra navnets plads. Rammer det billedkanten, er det ikke et rum.
+  let B2 = null;
+  const openRegion = (px0, py0) => {
+    if (!B2) { B2 = Bw.slice(); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!B2[i] && gray[i] < 200 && (lineH(x, y) || lineV(x, y))) B2[i] = 1; }
+      const src = B2.slice(), near = (la, lb, gap) => gap <= Gdoor && (la >= Lmin || lb >= Lmin) && la >= 2 && lb >= 2;
+      const closeAny = (len, at, set) => { let runs = [], x = 0; while (x < len) { if (!at(x)) { x++; continue; } let e = x; while (e < len && at(e)) e++; runs.push([x, e - 1]); x = e; } for (let i = 0; i + 1 < runs.length; i++) { const gap = runs[i + 1][0] - runs[i][1] - 1; if (gap > 0 && near(runs[i][1] - runs[i][0] + 1, runs[i + 1][1] - runs[i + 1][0] + 1, gap)) for (let k = runs[i][1] + 1; k < runs[i + 1][0]; k++) set(k); } };
+      for (let y = 0; y < H; y++) { const o = y * W; closeAny(W, (x) => src[o + x], (x) => (B2[o + x] = 1)); }
+      for (let x = 0; x < W; x++) closeAny(H, (y) => src[y * W + x], (y) => (B2[y * W + x] = 1)); }
+    let sx = Math.round(px0), sy = Math.round(py0); if (sx < 1 || sy < 1 || sx >= W - 1 || sy >= H - 1) return null;
+    if (B2[sy * W + sx]) { let found = false; for (let r = 2; r <= T * 4 && !found; r += 2) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) { const xx = sx + dx, yy = sy + dy; if (xx > 0 && yy > 0 && xx < W - 1 && yy < H - 1 && !B2[yy * W + xx] && L[yy * W + xx] < 0) { sx = xx; sy = yy; found = true; break; } } if (!found) return null; }
+    const seen = new Uint8Array(N), st = [sy * W + sx]; seen[st[0]] = 1; let area = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; const maxA = N * 0.14;
+    while (st.length) { const i = st.pop(), x = i % W, y = (i / W) | 0; if (x === 0 || y === 0 || x === W - 1 || y === H - 1) return null; if (++area > maxA) return null;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const j of [i - 1, i + 1, i - W, i + W]) if (!seen[j] && !B2[j] && L[j] < 0) { seen[j] = 1; st.push(j); } }
+    if (area < minArea || x1 - x0 < T * 3 || y1 - y0 < T * 3 || area < (x1 - x0) * (y1 - y0) * 0.55) return null;
+    return { x0, y0, x1: x1 + 1, y1: y1 + 1, area };
+  };
+  return { openRegion, regions: keep.map((r, n) => ({ id: n, area: r.area, rects: r.rects, cx: r.cx, cy: r.cy, bbox: { x0: r.x0, y0: r.y0, x1: r.x1 + 1, y1: r.y1 + 1 } })), T, W, H, label };
 }
 
 // AI'en skal kun pege på hvert rumnavn og læse målene – ikke tegne firkanter
@@ -88,7 +106,9 @@ const cap = (s) => { const t = String(s || "Rum").trim().toLowerCase(); return t
 export function labelRegions(px, labels) {
   const pts = (labels?.rum || []).map((l) => ({ navn: cap(l.navn), x: (+l.x / 1000) * px.W, y: (+l.y / 1000) * px.H, maal: Array.isArray(l.maal) ? l.maal : [] })).filter((l) => Number.isFinite(l.x) && Number.isFinite(l.y));
   const by = px.regions.map(() => []), tabt = [];
-  for (const p of pts) { const id = px.label(p.x, p.y); if (id >= 0) by[id].push(p); else tabt.push(p.navn); }
+  const lette = [];
+  for (const p of pts) { const id = px.label(p.x, p.y); if (id >= 0) { by[id].push(p); continue; }
+    const q = px.openRegion ? px.openRegion(p.x, p.y) : null; if (q) lette.push({ ...p, q }); else tabt.push(p.navn); }
   // Flader uden navn, der ligger helt op ad et navngivet rum uden væg imellem (køkkenbord, skab, badekar), hører til det rum
   const extra = px.regions.map(() => []), gone = new Set(), near = px.T * 0.9;
   const sideGap = (a, b) => { const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0); if (oy > 0 && ox <= 0) return { gap: -ox, len: oy }; if (ox > 0 && oy <= 0) return { gap: -oy, len: ox }; return ox > 0 && oy > 0 ? { gap: 0, len: Math.max(ox, oy) } : null; };
@@ -112,5 +132,7 @@ export function labelRegions(px, labels) {
       rum.push({ navn: best ? best.navn : "Rum", x0: (q.x0 / px.W) * 1000, y0: (q.y0 / px.H) * 1000, x1: (q.x1 / px.W) * 1000, y1: (q.y1 / px.H) * 1000, maal: best && mine ? best.maal : [], gruppe: id, vaeg: [true, true, true, true] });
     }
   });
-  return { rum, doere: [], vinduer: [], inventar: labels?.inventar || [], ude: labels?.ude || [], fundet: px.regions.length, tabt, unavngivne: unavngivne.length, pixel: true };
+  // lette rum (glas/stolper) kommer med som egne rum og markeres, så de kan behandles som tilbygning
+  lette.forEach((p, n) => rum.push({ navn: p.navn, x0: (p.q.x0 / px.W) * 1000, y0: (p.q.y0 / px.H) * 1000, x1: (p.q.x1 / px.W) * 1000, y1: (p.q.y1 / px.H) * 1000, maal: p.maal, gruppe: 1000 + n, vaeg: [true, true, true, true], let: true }));
+  return { rum, doere: [], vinduer: [], inventar: labels?.inventar || [], ude: labels?.ude || [], fundet: px.regions.length, tabt, lette: lette.map((p) => p.navn), unavngivne: unavngivne.length, pixel: true };
 }

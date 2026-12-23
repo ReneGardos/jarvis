@@ -53,7 +53,7 @@ export function parseTrace(raw) {
     x0 = clamp(x0, 0, 1000); x1 = clamp(x1, 0, 1000); y0 = clamp(y0, 0, 1000); y1 = clamp(y1, 0, 1000);
     if (x1 - x0 < 8 || y1 - y0 < 8) continue;
     const maal = (Array.isArray(r.maal) ? r.maal : []).map(parseMeasure).filter((v) => v > 0.4 && v < 40);
-    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}), ...(Number.isFinite(+r.gruppe) && r.gruppe !== null && r.gruppe !== "" ? { gruppe: +r.gruppe } : {}) });
+    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}), ...(r.let ? { let: true } : {}), ...(Number.isFinite(+r.gruppe) && r.gruppe !== null && r.gruppe !== "" ? { gruppe: +r.gruppe } : {}) });
   }
   const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const inventar = (Array.isArray(j?.inventar) ? j.inventar : []).map((p) => ({ type: String(p.type || "").toLowerCase().trim(), x: num(p.x), y: num(p.y), lodret: !!p.lodret })).filter((p) => p.type && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 60);
@@ -225,7 +225,7 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     }
     try { model = autoFurnish(model, detectRooms(model)); } catch { /* møblering er en ekstra – tegningen er vigtigst */ }
   }
-  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
+  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", tilbygning: [...new Set(R.filter((r) => r.let).map((r) => r.navn))], rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
 }
 
 /** Kort tjek af resultatet til brugeren: hvad blev fundet, og hvad bør ses efter. */
@@ -233,5 +233,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }

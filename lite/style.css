@@ -7086,3 +7086,17 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .gfx-layers .gfx-lname { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .gfx-layers button:not(.gfx-lname) { padding: 5px 7px !important; }
 .gfx-logobtn img { max-height: 50px; max-width: 100%; display: block; background: #fff; }
+
+/* Planløsning: forslag før/efter */
+.pi-head h3 { margin: 0 0 4px; font-size: 18px; } .pi-head p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; }
+.pi-card { border: 1px solid var(--line); border-radius: 18px; padding: 14px; margin-bottom: 12px; background: var(--panel2); --mp-bg: #10151d; }
+.pi-card header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; } .pi-card h4 { margin: 0; font-size: 16px; line-height: 1.25; }
+.pi-no { flex: 0 0 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #04121a; font-weight: 700; font-size: 13px; }
+.pi-card > p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.5; color: var(--text); }
+.pi-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.pi-plans figure { margin: 0; padding: 8px 6px 6px; border-radius: 12px; background: #10151d; border: 1px solid var(--line); }
+.pi-plans figure.ny { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(64, 224, 255, .25); }
+.pi-plans figcaption { margin-top: 4px; text-align: center; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); } .pi-plans .ny figcaption { color: var(--accent); }
+.pi-why { margin: 8px 0 12px; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.pi-card .row { gap: 8px; } .pi-card .row .btn { flex: 1; }
+.pi-ask h4 { margin: 0 0 4px; } .pi-ask p { margin: 0 0 10px; font-size: 13px; }
