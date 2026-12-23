@@ -19,13 +19,17 @@ export function roomsFromPixels(gray, W, H, { dark = 115 } = {}) {
   const Lmin = Math.max(14, Math.round(T * 2.2)), big = Math.max(W, H), Gdoor = Math.round(big * 0.1), Gcorner = Math.round(big * 0.066), Gwin = Math.round(big * 0.42);
   // Luk åbninger langs en linje: dør = hul mellem to vægstykker i forlængelse af hinanden; vindue = tynd streg hele vejen mellem to vægender
   const K = new Uint8Array(N);   // 1 = dørhul, 2 = vindue (til at aflæse åbningernes plads bagefter)
-  const closeLine = (len, at, set, light, anyInk) => {
+  // cross(k) = hvor langt det mørke rækker PÅ TVÆRS af linjen i punkt k. Et kort stykke tæller kun som tværvæg, hvis det er langt på tværs –
+  // ellers er det fed tekst ("VÆRELSE") eller et dørblad, og så er hullet ikke en dør.
+  const closeLine = (len, at, set, light, anyInk, cross) => {
     let runs = [], x = 0;
     while (x < len) { if (!at(x)) { x++; continue; } let e = x; while (e < len && at(e)) e++; runs.push([x, e - 1]); x = e; }
     for (let i = 0; i + 1 < runs.length; i++) {
       const [a0, a1] = runs[i], [b0, b1] = runs[i + 1], gap = b0 - a1 - 1, la = a1 - a0 + 1, lb = b1 - b0 + 1; if (gap <= 0) continue;
       // dør: hul mellem to vægstykker i forlængelse – eller mellem et vægstykke og en tværvæg (dør helt ude i hjørnet), hvis hullet er dør-stort
-      let ok = (gap <= Gdoor && la >= Lmin && lb >= Lmin) || (gap <= Gcorner && gap >= T * 3 && (la >= Lmin * 2 || lb >= Lmin * 2)), kind = 1;
+      // dørbladet sidder ofte fast på vægenden, så der ses et par vægtykkelser ind i stykket (dir = retningen ind i det)
+      const tvaer = (l, k, dir) => { if (l >= Lmin || !cross) return true; for (let q = 0; q < Math.min(l, T * 2); q++) if (cross(k + q * dir) >= Lmin) return true; return false; };
+      let ok = (gap <= Gdoor && la >= Lmin && lb >= Lmin) || (gap <= Gcorner && gap >= T * 3 && ((la >= Lmin * 2 && tvaer(lb, b0, 1)) || (lb >= Lmin * 2 && tvaer(la, a1, -1)))), kind = 1;
       { let c = 0; for (let k = a1 + 1; k < b0; k++) if (light(k)) c++; const win = c / gap >= 0.94; if (win && gap <= Gwin) { ok = true; kind = 2; }
         // et dørhul er tomt (dørbladet er tegnet ved siden af); er hullet fyldt med streger, er det et vindue
         else if (ok && anyInk) { let c2 = 0; for (let k = a1 + 1; k < b0; k++) if (anyInk(k)) c2++; if (c2 / gap >= 0.5) kind = 2; } }
@@ -37,8 +41,8 @@ export function roomsFromPixels(gray, W, H, { dark = 115 } = {}) {
   // tynd = lysere på BEGGE sider tre pixels væk (en gulvkant er kun lysere på den ene side)
   const lineH = (x, y) => { for (let d = -1; d <= 1; d++) { const v = g(x, y + d); if (v < 200 && Math.max(g(x, y + d - 3), g(x, y + d - 5), g(x, y + d - 7)) - v >= 20 && Math.max(g(x, y + d + 3), g(x, y + d + 5), g(x, y + d + 7)) - v >= 20) return true; } return false; };
   const lineV = (x, y) => { for (let d = -1; d <= 1; d++) { const v = g(x + d, y); if (v < 200 && Math.max(g(x + d - 3, y), g(x + d - 5, y), g(x + d - 7, y)) - v >= 20 && Math.max(g(x + d + 3, y), g(x + d + 5, y), g(x + d + 7, y)) - v >= 20) return true; } return false; };
-  for (let y = 0; y < H; y++) { const o = y * W; closeLine(W, (x) => B[o + x], (x, k) => { Bw[o + x] = 1; if (!K[o + x]) K[o + x] = k; }, (x) => lineH(x, y), (x) => lineH(x, y) || lineV(x, y)); }
-  for (let x = 0; x < W; x++) closeLine(H, (y) => B[y * W + x], (y, k) => { Bw[y * W + x] = 1; if (!K[y * W + x]) K[y * W + x] = k; }, (y) => lineV(x, y), (y) => lineV(x, y) || lineH(x, y));
+  for (let y = 0; y < H; y++) { const o = y * W; closeLine(W, (x) => B[o + x], (x, k) => { Bw[o + x] = 1; if (!K[o + x]) K[o + x] = k; }, (x) => lineH(x, y), (x) => lineH(x, y) || lineV(x, y), (x) => vr[o + x]); }
+  for (let x = 0; x < W; x++) closeLine(H, (y) => B[y * W + x], (y, k) => { Bw[y * W + x] = 1; if (!K[y * W + x]) K[y * W + x] = k; }, (y) => lineV(x, y), (y) => lineV(x, y) || lineH(x, y), (y) => hr[y * W + x]);
   // Åbningerne selv: sammenhængende lukkede stykker = én dør eller ét vindue, med plads og længde
   const openings = []; { const seenK = new Uint8Array(N);
     for (let i = 0; i < N; i++) { if (!K[i] || seenK[i]) continue; const kind = K[i], st = [i]; seenK[i] = 1; let x0 = W, x1 = 0, y0 = H, y1 = 0, n = 0;
@@ -47,6 +51,29 @@ export function roomsFromPixels(gray, W, H, { dark = 115 } = {}) {
       // en dør er 60-110 cm bred; kortere huller er tegnefejl i vægsamlinger, længere er åbne overgange mellem rum
       if (kind === 1 && (len < big * 0.04 || len > big * 0.085)) continue; if (kind === 2 && len < big * 0.035) continue;
       openings.push({ kind: kind === 1 ? "door" : "window", x: (x0 + x1 + 1) / 2, y: (y0 + y1 + 1) / 2, len, vertical: h > w }); } }
+  // Dørblad ved åbningen? Et dørblad er en tyk, skrå streg, der går ud fra væggen ved hullets ene ende (buen er tynd og tæller ikke).
+  // Tekst er for lille, møbler og mål er for tynde, og vægge er lange og lige – så kun dørblade bliver fundet.
+  const leafAt = (o) => {
+    const R = Math.round(o.len * 1.15), a0 = Math.round((o.vertical ? o.y : o.x) - o.len / 2 - T * 2), a1 = Math.round((o.vertical ? o.y : o.x) + o.len / 2 + T * 2), c = Math.round(o.vertical ? o.x : o.y), tk = Math.max(2, tmin - 1);
+    const X0 = Math.max(0, o.vertical ? c - R : a0), X1 = Math.min(W - 1, o.vertical ? c + R : a1), Y0 = Math.max(0, o.vertical ? a0 : c - R), Y1 = Math.min(H - 1, o.vertical ? a1 : c + R), w = X1 - X0 + 1, h = Y1 - Y0 + 1; if (w < 4 || h < 4) return false;
+    const cand = new Uint8Array(w * h);
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = y * W + x; if (!D[i] || Math.abs((o.vertical ? x : y) - c) <= T) continue; const lo = Math.min(hr[i], vr[i]), hi = Math.max(hr[i], vr[i]); if (lo >= tk && hi <= o.len * 0.7) cand[(y - Y0) * w + (x - X0)] = 1; }
+    for (let s0 = 0; s0 < cand.length; s0++) { if (cand[s0] !== 1) continue; const st = [s0]; cand[s0] = 2; let bx0 = w, bx1 = 0, by0 = h, by1 = 0, n = 0;
+      while (st.length) { const j = st.pop(), x = j % w, y = (j / w) | 0; n++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const q = yy * w + xx; if (cand[q] === 1) { cand[q] = 2; st.push(q); } } }
+      const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1; if (bw >= o.len * 0.35 && bh >= o.len * 0.35 && n >= o.len * 0.6 && n <= bw * bh * 0.5) return true; }
+    return false;
+  };
+  // Samme åbning aflæst flere gange (et vindue tegnet som et bånd giver både "vindue" i kanterne og et tomt "dørhul" i midten):
+  // slå dem sammen til én. Den er en dør, hvis der står et dørblad ved den – ellers et vindue.
+  { const same = (a, b) => a.vertical === b.vertical && Math.abs(a.vertical ? a.x - b.x : a.y - b.y) <= T * 2.5 && Math.min((a.vertical ? a.y : a.x) + a.len / 2, (b.vertical ? b.y : b.x) + b.len / 2) - Math.max((a.vertical ? a.y : a.x) - a.len / 2, (b.vertical ? b.y : b.x) - b.len / 2) >= Math.min(a.len, b.len) * 0.6;
+    const out = [];
+    for (const o of openings.sort((p, q) => q.len - p.len)) { const m = out.find((q) => same(q, o)); if (m) { m.kinds.add(o.kind); m.x = (m.x + o.x) / 2 * (m.vertical ? 1 : 0) + (m.vertical ? 0 : m.x); m.y = (m.y + o.y) / 2 * (m.vertical ? 0 : 1) + (m.vertical ? m.y : 0); } else out.push({ ...o, kinds: new Set([o.kind]) }); }
+    openings.length = 0;
+    for (const o of out) { const leaf = leafAt(o), { kinds, ...rest } = o;
+      // dør med tærskel-streger aflæses som "vindue" – dørbladet afgør det. Et "vindue" på dørstørrelse med dørblad er en dør.
+      const kind = kinds.has("window") ? (leaf && o.len <= big * 0.12 ? "door" : "window") : "door";
+      openings.push({ ...rest, kind, leaf }); } }
   // Ude: fyld fra billedkanten gennem alt, der ikke er spærring
   const L = new Int32Array(N).fill(-2), stack = [];   // -2 = ikke besøgt, -1 = ude/spærring, ≥0 = rum
   const push = (i) => { if (L[i] === -2 && !Bw[i]) { L[i] = -1; stack.push(i); } };
@@ -165,7 +192,7 @@ export function labelRegions(px, labels) {
   // lette rum (glas/stolper) kommer med som egne rum og markeres, så de kan behandles som tilbygning
   lette.forEach((p, n) => rum.push({ navn: p.navn, x0: (p.q.x0 / px.W) * 1000, y0: (p.q.y0 / px.H) * 1000, x1: (p.q.x1 / px.W) * 1000, y1: (p.q.y1 / px.H) * 1000, maal: p.maal, gruppe: 1000 + n, vaeg: [true, true, true, true], let: true }));
   // Døre og vinduer dér, hvor de er tegnet: hullerne i væggene, som blev lukket for at finde rummene
-  const doere = (px.openings || []).filter((o) => o.kind === "door").map((o) => ({ x: (o.x / px.W) * 1000, y: (o.y / px.H) * 1000 }));
+  const doere = (px.openings || []).filter((o) => o.kind === "door").map((o) => ({ x: (o.x / px.W) * 1000, y: (o.y / px.H) * 1000, b: o.vertical ? (o.len / px.H) * 1000 : (o.len / px.W) * 1000, ...(o.leaf === false ? { blad: false } : {}) }));
   const vinduer = (px.openings || []).filter((o) => o.kind === "window").map((o) => ({ x: (o.x / px.W) * 1000, y: (o.y / px.H) * 1000, b: o.vertical ? (o.len / px.H) * 1000 : (o.len / px.W) * 1000 }));
   return { rum, doere, vinduer, inventar: labels?.inventar || [], ude: labels?.ude || [], fundet: px.regions.length, tabt, lette: lette.map((p) => p.navn), unavngivne: unavngivne.length, pixel: true };
 }

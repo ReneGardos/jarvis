@@ -151,7 +151,7 @@ export function doorCheck(m) {
   const rooms = namedRooms(m), doere = [];
   (m?.walls || []).forEach((w, i) => { const g = wallGeom(w); (w.openings || []).forEach((o, j) => { if (o.type !== "door") return;
     const [x, y] = along(w, o.pos, g), rs = wallRooms(m, i, o.pos, rooms).filter(Boolean).map((r) => r.navn), yder = w.type !== "int";
-    doere.push({ i, j, x: Math.round(x), y: Math.round(y), bredde: o.width, yder, gaet: !!o.gaet, rum: rs, mellem: rs.length === 2 ? `${rs[0]} ↔ ${rs[1]}` : rs.length ? `${rs[0]} ↔ ${yder ? "ude" : "?"}` : yder ? "Yderdør" : "Indvendig dør" }); }); });
+    doere.push({ i, j, x: Math.round(x), y: Math.round(y), bredde: o.width, yder, gaet: !!o.gaet, aaben: !!o.open, hoved: !!o.hoved, rum: rs, mellem: rs.length === 2 ? `${rs[0]} ↔ ${rs[1]}` : rs.length ? `${rs[0]} ↔ ${yder ? "ude" : "?"}` : yder ? "Yderdør" : "Indvendig dør" }); }); });
   // To døre mellem de samme to rum er ofte én dør, der er aflæst eller sat to gange
   const par = {}; for (const d of doere) if (d.rum.length === 2) { const k = [...d.rum].sort().join("|"); (par[k] ||= []).push(d); }
   for (const l of Object.values(par)) if (l.length > 1) l.forEach((d) => (d.dobbelt = l.length));

@@ -55,7 +55,7 @@ export function parseTrace(raw) {
     const maal = (Array.isArray(r.maal) ? r.maal : []).map(parseMeasure).filter((v) => v > 0.4 && v < 40);
     rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}), ...(r.let ? { let: true } : {}), ...(Number.isFinite(+r.gruppe) && r.gruppe !== null && r.gruppe !== "" ? { gruppe: +r.gruppe } : {}) });
   }
-  const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder, ...(p.blad === false ? { blad: false } : {}) })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const inventar = (Array.isArray(j?.inventar) ? j.inventar : []).map((p) => ({ type: String(p.type || "").toLowerCase().trim(), x: num(p.x), y: num(p.y), lodret: !!p.lodret })).filter((p) => p.type && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 60);
   return { rum, doere: pts(j?.doere || j?.doors), vinduer: pts(j?.vinduer || j?.windows), inventar, ude: (j?.ude || []).map(String) };
 }
@@ -187,7 +187,12 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   const place = (w, pos, o) => { const L = len(w); let width = Math.min(o.width, L - 300); if (width < 600) return false; pos = clamp(pos, width / 2 + 130, L - width / 2 - 130); if (!free(w, pos, width)) return false; w.openings.push({ ...o, width, pos: Math.round(pos) }); return true; };
   const nearest = (p, type) => { const px = X(p.x * aspect), py = Y(p.y); let best = null; for (const w of walls) { if (type && w.type !== type) continue; const q = project(w, px, py); if (!best || q.dist < best.dist) best = { w, ...q }; } return best && best.dist < Math.max(700, ext * mmPer * 0.05) ? best : null; };
   const door = (ext) => ({ type: "door", width: ext ? 1000 : 900, height: 2100, sill: 0 }), win = (width) => ({ type: "window", width, height: 1200, sill: 900 });
-  for (const d of t.doere) { const hit = nearest(d, d.yder ? "ext" : null); if (hit) place(hit.w, hit.pos, door(hit.w.type === "ext")); }
+  // Et dørhul UDEN dørblad (kun fra pixel-aflæsning): i en ydervæg er det et vindue, hvor stregerne ikke kunne ses; i en indervæg en åben passage uden dør
+  const bredde = (d, w) => Math.round((d.b * mmPer * (w._s.v ? 1 : aspect)) / 50) * 50;
+  for (const d of t.doere) { const hit = nearest(d, d.yder ? "ext" : null); if (!hit) continue; const ext_ = hit.w.type === "ext";
+    if (d.blad === false && ext_) place(hit.w, hit.pos, win(clamp(bredde(d, hit.w) || 1200, 600, 3000)));
+    else if (d.blad === false) place(hit.w, hit.pos, { ...door(false), width: clamp(bredde(d, hit.w) || 900, 800, 2400), open: true });
+    else place(hit.w, hit.pos, door(ext_)); }
   for (const v of t.vinduer) { const hit = nearest(v, "ext"); if (hit) place(hit.w, hit.pos, win(clamp(Math.round((v.b * mmPer * (hit.w._s.v ? 1 : aspect)) / 100) * 100 || 1200, 600, 3000))); }
   // Mangler der døre/vinduer (AI'en så dem ikke), sættes fornuftige: en dør ind til hvert rum, et vindue i hvert opholdsrum med ydervæg
   const groups = [...new Set(R.map((_, n) => find(n)))], nameOf = (g) => R[g].navn, isHall = (g) => /gang|entr|forstue|fordeling|hall/i.test(nameOf(g));
@@ -196,7 +201,7 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   function mid(w, p) { const m = (p.a + p.b) / 2; return w._s.v ? Math.abs(Y(m) - w.y1) : Math.abs(X(m) - w.x1); }
   // Er dørene aflæst direkte på billedets vægge (plan-pixels), tegnes KUN dem, der står på tegningen – ingen gættede døre.
   // Ellers (AI-skitse uden døre) får hvert rum én dør, og den mærkes "gaet", så den kan kendes og fjernes igen.
-  const tegnede = walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), gaetDoere = !(trace?.pixel && tegnede > 0);
+  const tegnede = walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door" && !o.open).length, 0), gaetDoere = !(trace?.pixel && tegnede > 0);
   let gaet = 0;
   for (const g of groups) {
     if (!gaetDoere || hasDoor(g)) continue;
@@ -215,6 +220,15 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     const best = mine.sort((a, b) => partLen(b.p) - partLen(a.p))[0], small = wet.test(nameOf(g));
     place(best.w, mid(best.w, best.p), small ? { ...win(600), height: 600, sill: 1500 } : win(clamp(Math.round((partLen(best.p) * 0.45) / 100) * 100, 900, 2400)));
   }
+  // Hoveddøren: en entré har en dør til det fri. Er den ikke fundet, er "vinduet" i entréens ydervæg døren
+  // (en yderdør tegnes ofte med tærskel-streger og sideparti og ligner et vindue på billedet). Ellers sættes en dør i entréens ydervæg. Mærket "gaet".
+  for (const eg of groups.filter((g) => /entr|forstue|vindfang/i.test(nameOf(g)))) {
+    { const c = []; for (const w of walls) if (w.type === "ext") for (const p of w._s.parts) if (p.rooms.includes(eg)) c.push({ w, p });
+      let ok = false;
+      if (!c.length || c.some(({ w, p }) => w.openings.some((o) => o.type === "door" && Math.abs(mid(w, p) - o.pos) <= partLen(p) / 2))) continue;   // entréen har allerede sin yderdør
+      for (const { w, p } of c) { const k = w.openings.findIndex((o) => o.type !== "door" && !o.glasvaeg && Math.abs(mid(w, p) - o.pos) <= partLen(p) / 2); if (k < 0) continue; const o = w.openings[k]; w.openings[k] = { ...door(true), width: clamp(o.width, 800, 1000), pos: o.pos, gaet: true, hoved: true }; ok = true; break; }
+      if (!ok) for (const { w, p } of c.sort((x, y) => partLen(y.p) - partLen(x.p))) if (place(w, mid(w, p), { ...door(true), gaet: true, hoved: true })) { ok = true; break; }
+      if (ok) gaet++; } }
   for (const w of walls) { w.openings.sort((a, b) => a.pos - b.pos); delete w._s; }
   // 6) Rumnavne midt i (den største firkant af) hvert rum
   const labels = groups.flatMap((g) => { const mine = R.filter((_, n) => find(n) === g); return [...new Set(mine.map((r) => r.navn))].map((navn) => { const r = mine.filter((q) => q.navn === navn).sort((a, b) => sizeOf(b) - sizeOf(a))[0]; return { x: X((r.x0 + r.x1) / 2), y: Y((r.y0 + r.y1) / 2), text: navn }; }); });
@@ -245,5 +259,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre${m.meta.doereGaet ? ` (heraf ${m.meta.doereGaet} sat af Jarvis, fordi rummet ingen dør havde på tegningen)` : ""} · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre${m.meta.doereGaet ? ` (heraf ${m.meta.doereGaet} sat af Jarvis – se Projekt → Rum)` : ""} · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }
