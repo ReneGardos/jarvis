@@ -171,14 +171,6 @@ def rank(ideas: list[dict], top: int = 6, bottom: int = 3) -> tuple[list[dict], 
     return best, svage
 
 
-def yahoo_symbol(sym: dict, name: str) -> str:
-    """Yahoo-symbolet til historik. Mønter hedder TICKER-USD hos Yahoo (CoinGeckos gratis adgang giver højst 365 dage). Ren funktion."""
-    if sym["type"] != "krypto":
-        return sym["yahoo"]
-    tick = next((k for k, v in M.CRYPTO.items() if v == sym["id"] and len(k) <= 5), name)
-    return f"{tick.upper()}-USD"
-
-
 def daily(points: list, krypto: bool = False) -> list[tuple[str, float]]:
     """[[unix-sekunder, kurs], …] → [(ÅÅÅÅ-MM-DD, kurs)] med én kurs pr. dag (den seneste). Mønter handles også i weekenden; dér beholdes kun
     hverdage (og altid den allerseneste dag, så kursen er frisk i weekenden), så "12 måneder" og "50 dage" betyder det samme som for aktier, og dagene kan parres med aktiernes. Ren funktion."""
@@ -208,7 +200,7 @@ async def _points(db, name: str, rng: str = "2y") -> tuple[dict, list[tuple[str,
     sym = M.resolve(name)
     k = sym["type"] == "krypto"
     try:
-        j = await M._get(f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol(sym, name)}", {"range": rng, "interval": "1d"}, ttl=3600)
+        j = await M._get(f"https://query1.finance.yahoo.com/v8/finance/chart/{M.yahoo_symbol(sym, name)}", {"range": rng, "interval": "1d"}, ttl=3600)
         pts = daily(M.parse_chart(j), k)
     except Exception:  # noqa: BLE001
         if not k:

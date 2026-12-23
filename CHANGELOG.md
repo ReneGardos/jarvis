@@ -110,6 +110,7 @@
 - **Rettet i nyheder og analyse:** nyheder om amerikanske aktier og mønter findes nu på navnet (Nvidia, Bitcoin) i stedet for forkortelsen, og delord tæller ikke længere med ("Costs" er ikke Costco, "konkurrenter" er ikke renter). For og imod får igen 12-måneders afkastet, og sætninger, der ligner købs- eller salgsråd, fjernes. Kun det seneste døgns overskrifter flytter scoren.
 - **Rettet i Min beholdning:** gevinst "siden køb" regnes kun på papirer med købskurs (før talte de andre som gratis). Med mange papirer på listen hentes beholdning og valuta altid. Samme papir købt ad to gange lægges sammen i risikoen.
 - **Rettet i beskeder:** fredagens store bevægelser sendes ikke igen lørdag, søndag og på helligdage.
+- **Rettet for mønter:** 5-års grafen virker nu (Yahoo i stedet for CoinGecko, der kun giver et år), og afviser CoinGecko os, hentes møntkurserne fra Yahoo, så de ikke mangler i beholdningen.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)

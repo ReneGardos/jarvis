@@ -459,6 +459,20 @@ def sym_key(sym: dict) -> str:
     return (sym.get("id") or sym.get("yahoo") or "").lower()
 
 
+def yahoo_symbol(sym: dict, name: str = "") -> str:
+    """Yahoo-symbolet. Mønter hedder TICKER-USD hos Yahoo (CoinGeckos gratis adgang giver højst 365 dages historik). Ren funktion."""
+    if sym["type"] != "krypto":
+        return sym["yahoo"]
+    tick = next((k for k, v in CRYPTO.items() if v == sym["id"] and len(k) <= 5), name or sym.get("navn", ""))
+    return f"{tick.upper()}-USD"
+
+
+def stooq_currency(sym: dict) -> str:
+    """Stooq oplyser ikke valuta. Kun de børser, vi er sikre på; ellers "?" så papiret holdes ude af summen i stedet for at tælle som dollar."""
+    st = stooq_symbol(sym)
+    return "USD" if st.endswith(".us") else "EUR" if st.endswith(".de") else "?"
+
+
 def parse_yahoo_quote(j: dict) -> dict:
     """Seneste kurs, ændring siden sidste lukning og dagens forløb fra Yahoo-diagrammet. Ren funktion."""
     res = (j.get("chart", {}).get("result") or [None])[0] or {}
@@ -588,6 +602,7 @@ async def _stock_quote(db, sym: dict, fk: str) -> dict:
         try:
             q = quote_from_closes(*await _stooq_daily(sym))
             if q:
+                q["valuta"] = stooq_currency(sym)
                 q["kilde"] = "Stooq (seneste lukkekurs – ikke dagens kurs)"
         except Exception:  # noqa: BLE001
             q = {}
@@ -617,6 +632,14 @@ async def quotes(db, symbols: list[str]) -> dict:
         base = {"symbol": name, "key": sym_key(sym), "type": sym["type"], "navn": sym["navn"]}
         if sym["type"] == "krypto":
             q = cg.get(sym["id"]) or {}
+            if not q:                                  # CoinGecko afviste os (429 ses i drift): samme mønt hos Yahoo
+                try:
+                    async with sem:
+                        q = parse_yahoo_quote(await _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol(sym, name)}", {"range": "1d", "interval": "5m"}, ttl=60))
+                    if q:
+                        q["kilde"] = "Yahoo Finance"
+                except Exception:  # noqa: BLE001
+                    q = {}
         else:
             async with sem:
                 q = await _stock_quote(db, sym, fk)
@@ -641,11 +664,20 @@ async def chart(db, symbol: str, rng: str = "1mo") -> dict:
     sym = resolve(symbol)
     yr, interval, days = RANGES.get(rng, RANGES["1mo"])
     if sym["type"] == "krypto":
-        key = await _secret(db, "coingecko_api_key")
-        j = await _get(f"https://api.coingecko.com/api/v3/coins/{sym['id']}/market_chart", {"vs_currency": "usd", "days": days},
-                       ttl=120 if rng == "1d" else 900, headers={"x-cg-demo-api-key": key} if key else None)
-        pts = [[int(t / 1000), round(float(v), 6)] for t, v in j.get("prices") or []]
-        return {"symbol": sym, "interval": rng, "punkter": thin(pts), "valuta": "USD", "kilde": "CoinGecko"}
+        if rng != "5y":                                # uden nøgle giver CoinGecko højst 365 dage (ellers 401)
+            try:
+                key = await _secret(db, "coingecko_api_key")
+                j = await _get(f"https://api.coingecko.com/api/v3/coins/{sym['id']}/market_chart", {"vs_currency": "usd", "days": days},
+                               ttl=120 if rng == "1d" else 900, headers={"x-cg-demo-api-key": key} if key else None)
+                pts = [[int(t / 1000), round(float(v), 6)] for t, v in j.get("prices") or []]
+                if pts:
+                    return {"symbol": sym, "interval": rng, "punkter": thin(pts), "valuta": "USD", "kilde": "CoinGecko"}
+            except Exception:  # noqa: BLE001 – 429/401: prøv Yahoo nedenfor
+                pass
+        pts = parse_chart(await _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol(sym, symbol)}", {"range": yr, "interval": interval}, ttl=60 if rng == "1d" else 900))
+        if not pts:
+            raise ValueError(f"Fandt ingen kurser for {sym['navn']}")
+        return {"symbol": sym, "interval": rng, "punkter": thin(pts), "valuta": "USD", "kilde": "Yahoo Finance"}
     try:
         j = await _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym['yahoo']}", {"range": yr, "interval": interval}, ttl=60 if rng == "1d" else 900)
         pts = parse_chart(j)

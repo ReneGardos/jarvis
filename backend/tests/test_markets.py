@@ -104,3 +104,26 @@ def test_nyhedsfeed_laeses_og_danske_ord_giver_stemning():
     assert M.lexical_sentiment(n[0]["titel"]) == 1.0 and M.lexical_sentiment(n[1]["titel"]) == -1.0
     assert M.parse_rss("") == [] and len(M.parse_rss(xml, limit=1)) == 1
     assert [x["titel"][:5] for x in M.about(n, "vestas")] == ["Vesta"] and M.about(n, "no") == [] and M.about(n, "Tas") == []
+
+
+def test_moenter_falder_tilbage_til_yahoo_og_fem_aar_spoerger_ikke_coingecko(monkeypatch):
+    import asyncio
+    from app.services import markets as M
+    kald = []
+    async def get(url, params=None, **k):
+        kald.append(url)
+        if "coingecko" in url:
+            raise RuntimeError("429")
+        return {"chart": {"result": [{"meta": {"regularMarketPrice": 90000, "chartPreviousClose": 88000, "currency": "USD", "regularMarketTime": 1766361600},
+                                      "timestamp": [1, 2], "indicators": {"quote": [{"close": [88000, 90000]}]}}]}}
+    async def secret(db, name):
+        return ""
+    monkeypatch.setattr(M, "_get", get)
+    monkeypatch.setattr(M, "_secret", secret)
+    c = asyncio.run(M.chart(None, "btc", "5y"))
+    assert c["kilde"] == "Yahoo Finance" and len(c["punkter"]) == 2 and not any("coingecko" in u for u in kald) and "BTC-USD" in kald[0]
+    kald.clear()
+    assert asyncio.run(M.chart(None, "eth", "1mo"))["kilde"] == "Yahoo Finance" and "coingecko" in kald[0] and "ETH-USD" in kald[1]
+    q = asyncio.run(M.quotes(None, ["btc"]))["kurser"][0]
+    assert q["kurs"] == 90000 and q["key"] == "bitcoin" and q["type"] == "krypto" and q["valuta"] == "USD"
+    assert M.stooq_currency(M.resolve("NVDA")) == "USD" and M.stooq_currency(M.resolve("SAP.DE")) == "EUR" and M.stooq_currency(M.resolve("VOD.L")) == "?"
