@@ -9,6 +9,7 @@ scoren nogle få point. Listen viser altid HVORFOR, hvor stor risikoen er, og hv
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 import time
 
 from app.services import markets as M
@@ -177,21 +178,51 @@ def yahoo_symbol(sym: dict, name: str) -> str:
     return f"{tick.upper()}-USD"
 
 
-async def _closes(db, name: str, rng: str = "2y") -> tuple[dict, list[float]]:
+def daily(points: list, krypto: bool = False) -> list[tuple[str, float]]:
+    """[[unix-sekunder, kurs], …] → [(ÅÅÅÅ-MM-DD, kurs)] med én kurs pr. dag (den seneste). Mønter handles også i weekenden; dér beholdes kun
+    hverdage, så "12 måneder" og "50 dage" betyder det samme som for aktier, og dagene kan parres med aktiernes. Ren funktion."""
+    out: dict[str, float] = {}
+    for t, v in points or []:
+        d = datetime.fromtimestamp(int(t), tz=timezone.utc)
+        if krypto and d.weekday() >= 5:
+            continue
+        out[d.strftime("%Y-%m-%d")] = float(v)
+    return sorted(out.items())
+
+
+def align(series: dict[str, list[tuple[str, float]]], min_days: int = 60) -> dict[str, list[float]]:
+    """Behold kun de dage, ALLE papirer har en kurs for (børserne har forskellige helligdage), så afkast sammenlignes dag for dag.
+    Papirer med under `min_days` dage holdes ude af fællesmængden og returneres tomme. Ren funktion."""
+    ok = {n: dict(xs) for n, xs in series.items() if len(xs) >= min_days}
+    if not ok:
+        return {n: [] for n in series}
+    days = sorted(set.intersection(*(set(d) for d in ok.values())))
+    if len(days) < min_days:                               # for lidt overlap: brug hver serie for sig (gammel opførsel, parret bagfra)
+        return {n: [v for _, v in xs] for n, xs in series.items()}
+    return {n: ([ok[n][d] for d in days] if n in ok else []) for n in series}
+
+
+async def _points(db, name: str, rng: str = "2y") -> tuple[dict, list[tuple[str, float]]]:
     sym = M.resolve(name)
+    k = sym["type"] == "krypto"
     try:
         j = await M._get(f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol(sym, name)}", {"range": rng, "interval": "1d"}, ttl=3600)
-        xs = [p[1] for p in M.parse_chart(j)]
+        pts = daily(M.parse_chart(j), k)
     except Exception:  # noqa: BLE001
-        if sym["type"] != "krypto":
+        if not k:
             raise
-        xs = []
-    if not xs and sym["type"] == "krypto":             # reserve: CoinGecko, højst et år uden nøgle
+        pts = []
+    if not pts and k:                                      # reserve: CoinGecko, højst et år uden nøgle
         key = await M._secret(db, "coingecko_api_key")
         j = await M._get(f"https://api.coingecko.com/api/v3/coins/{sym['id']}/market_chart", {"vs_currency": "usd", "days": "365", "interval": "daily"},
                          ttl=3600, headers={"x-cg-demo-api-key": key} if key else None)
-        xs = [float(v) for _, v in j.get("prices") or []]
-    return sym, xs
+        pts = daily([[int(t) // 1000, v] for t, v in j.get("prices") or []], True)
+    return sym, pts
+
+
+async def _closes(db, name: str, rng: str = "2y") -> tuple[dict, list[float]]:
+    sym, pts = await _points(db, name, rng)
+    return sym, [v for _, v in pts]
 
 
 async def ideas(db, extra: list[str] | None = None) -> dict:
@@ -263,7 +294,7 @@ def corr(a: list[float], b: list[float]) -> float | None:
 def risk_stats(series: dict[str, list[float]], weights: dict[str, float], bench: list[float] | None = None) -> dict | None:
     """Risiko for en beholdning ud fra et års daglige kurser: udsving, værste dag (95 %), største fald, følsomhed over for S&P 500,
     hvor meget hvert papir bidrager, og hvilke papirer der følges ad. Vægte = andel af værdien. Ren funktion.
-    Dagene parres bagfra (børserne har ikke helt samme handelsdage) – tallene er derfor et overslag."""
+    Serierne skal dække de samme dage (se `align`)."""
     syms = [s for s in weights if weights[s] > 0 and len(series.get(s) or []) >= 60]
     if not syms:
         return None
@@ -318,13 +349,14 @@ async def portfolio_risk(db, positions: list[dict]) -> dict:
     async def one(name: str):
         async with sem:
             try:
-                return name, (await _closes(db, name, "1y"))[1]
+                return name, (await _points(db, name, "1y"))[1]
             except Exception:  # noqa: BLE001
                 return name, []
 
     rows = await asyncio.gather(*(one(s) for s, _ in pos), one("^GSPC"))
-    series = {n: xs for n, xs in rows[:-1]}
-    res = risk_stats(series, dict(pos), rows[-1][1])
+    alle = align({n: xs for n, xs in rows})              # samme dage for alle papirer og for S&P 500
+    series = {n: alle[n] for n, _ in rows[:-1]}
+    res = risk_stats(series, dict(pos), alle["^GSPC"])
     if not res:
         raise ValueError("Der var ikke kurser nok til at regne risikoen")
     res["mangler"] = [s for s, _ in pos if len(series.get(s) or []) < 60]
