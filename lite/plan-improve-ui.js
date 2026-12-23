@@ -1,6 +1,6 @@
 // Fanen Planløsning: hele nye planløsninger til huset – idé for idé, med flere varianter, før/efter-tegninger,
 // 3D-forhåndsvisning (uden at røre tegningen), pris og omfang. Regnearbejdet ligger i plan-improve.js; her er kun skærmen.
-import { modernScore, improvements, storeForslag, planSvg, planDiff, scopeOf, roomRects, haveside, medHaveside, HAVESIDER, GRAD, FARVER, PRISKILDER } from "./plan-improve.js";
+import { modernScore, improvements, storeForslag, planSvg, planDiff, scopeOf, roomRects, haveside, medHaveside, HAVESIDER, GRAD, FARVER, PRISKILDER, bygSelv, afOensker, harOensker, medOensker, STD_OENSKER, planStil, medStil, STILE, VALG, DANSKE } from "./plan-improve.js";
 import { mesh3d } from "./cad.js";
 import { CATALOG } from "./cad-items.js";
 
@@ -57,11 +57,18 @@ const CSS = `
 .pl-have small { flex: 1 1 180px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 .pl-tjek { margin: 0 0 12px; padding: 9px 11px; border-radius: 12px; background: rgba(255, 255, 255, .04); font-size: 12.5px; line-height: 1.5; } .pl-tjek b { font-size: 13.5px; margin-right: 6px; } .pl-tjek .op { color: #5fd47a; display: inline-block; margin-right: 8px; } .pl-tjek .ned { color: #ffb3b3; display: inline-block; margin-right: 8px; }
 .pl-tjek p { margin: 5px 0 0; color: var(--muted); } .pl-tjek.fald { background: rgba(227, 161, 60, .12); border: 1px solid rgba(227, 161, 60, .35); }
+.pl-have + .pl-have { margin-top: -4px; } .pl-have .seg.s4 { grid-template-columns: repeat(4, auto); }
+.pl-boks { border: 1px solid var(--line); border-radius: 14px; margin: 0 0 12px; background: var(--panel2); } .pl-boks > summary { cursor: pointer; padding: 10px 12px; font-weight: 650; font-size: 14px; list-style: none; display: flex; justify-content: space-between; gap: 8px; } .pl-boks > summary::-webkit-details-marker { display: none; } .pl-boks > summary i { font-style: normal; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.pl-boks .ind { padding: 0 12px 12px; display: grid; gap: 9px; } .pl-felt { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; } .pl-felt select { min-height: 40px; max-width: 58%; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
+.pl-felt input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); flex: 0 0 auto; } label.pl-felt { cursor: pointer; min-height: 40px; }
+.pl-boks p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; } .pl-boks ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; display: grid; gap: 4px; } .pl-boks ul small { color: var(--muted); } .pl-boks a { color: var(--accent); }
+.pl-ikke { margin: 0 0 12px; padding: 9px 11px; border-radius: 12px; background: rgba(255, 93, 93, .12); border: 1px solid rgba(255, 93, 93, .35); font-size: 13px; line-height: 1.45; }
+.pl-opf { margin: 0 0 12px; font-size: 13px; line-height: 1.5; } .pl-opf .op { color: #5fd47a; margin-right: 8px; display: inline-block; } .pl-opf .ned { color: #ffb3b3; margin-right: 8px; display: inline-block; }
 .pl-blink { animation: plBlink .55s ease-in-out infinite alternate; } @keyframes plBlink { from { opacity: 1; } to { opacity: .15; } }
 @media (min-width: 760px) { .pl-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pl-plans[data-vis] figure { display: block !important; } .pl-vis { display: none; } .pl-3d { display: block; margin-top: 10px; } .pl-3d canvas { height: 420px; } .pl-tip { display: none; } .pl-act { grid-template-columns: 1.3fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .pl-mark, .pl-blink { animation: none; } }`;
 
-const st = { m: null, F: [], smaa: [], sc: null, ide: 0, vari: {}, vis: "efter" };
+const st = { m: null, F: [], smaa: [], sc: null, ide: 0, vari: {}, vis: "efter", egen: null, aaben: {} };
 let v3 = null;   // den ene 3D-flade, fanen bruger (telefoner har kun få)
 
 /** Markeringer til Plan-fanen lige efter "Brug forslaget" (mm, y nedad, s = mm pr. skærmpunkt). */
@@ -105,18 +112,38 @@ export function renderImprove(host, m, api) {
   if (!document.getElementById("plCss")) { const s = document.createElement("style"); s.id = "plCss"; s.textContent = CSS; document.head.appendChild(s); }
   stop3d();
   if (!m?.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller hent et hus først – så foreslår Jarvis nye planløsninger.</div>`; return; }
-  if (st.m !== m) { st.m = m; st.vari = {}; st.vis = "efter"; try { st.hv = haveside(m); } catch { st.hv = {}; } try { st.sc = modernScore(m); } catch { st.sc = { score: 0, punkter: [] }; } try { st.F = storeForslag(m); } catch (e) { console.warn("planløsning", e); st.F = []; } try { st.smaa = improvements(m); } catch { st.smaa = []; } if (st.ide >= st.F.length) st.ide = 0; }
-  const { F, sc, smaa } = st, hv = st.hv || {}, I = F[st.ide], vi = I ? Math.min(st.vari[I.id] || 0, I.varianter.length - 1) : 0, v = I?.varianter[vi];
+  if (st.m !== m) { st.m = m; st.vari = {}; st.vis = "efter"; try { st.hv = haveside(m); } catch { st.hv = {}; } try { st.sc = modernScore(m); } catch { st.sc = { score: 0, punkter: [] }; } try { st.F = storeForslag(m); } catch (e) { console.warn("planløsning", e); st.F = []; } try { st.smaa = improvements(m); } catch { st.smaa = []; } try { st.stil = planStil(m); } catch { st.stil = { id: null }; }
+    // Dit eget forslag følger med, når tegningen kun har fået nyt valg (haveside, stil, ønsker)
+    const key = m.walls.length + "|" + (m.labels || []).map((l) => l.text).join(); if (key !== st.key) st.egen = null; st.key = key;
+    if (st.egen) { try { const r = bygSelv(m, st.egen.valg); st.egen = r.v ? { ...r, valg: st.egen.valg } : null; } catch { st.egen = null; } }
+    const o = m.meta?.planOensker; st.oensk = harOensker(o) ? { ...STD_OENSKER, ...o } : null; st.match = st.oensk ? afOensker(st.F, st.oensk).slice(0, 6) : [];
+    if (st.ide >= st.F.length + 2) st.ide = 0; }
+  // Fanerne: dine ønsker først (hvis du har sat nogen), så idéerne, og til sidst dit eget forslag
+  const hv = st.hv || {}, stil = st.stil || {}, sc = st.sc, smaa = st.smaa, F = [];
+  if (st.oensk && st.match.length) F.push({ id: "oensker", titel: "Dine ønsker", ide: `De forslag, der passer bedst til det, du har valgt${st.match.some((x) => x.alle) ? "" : " – ingen opfylder det hele"}.`, varianter: st.match.map((x) => ({ ...x.v, navn: `${x.ide.titel}: ${x.v.navn}`, opf: x })) });
+  F.push(...st.F); if (st.egen?.v) F.push({ id: "egen", titel: "Dit eget", ide: "Sat sammen af dine egne valg under “Ret forslaget”.", varianter: [st.egen.v] });
+  if (st.ide >= F.length) st.ide = 0;
+  const I = F[st.ide], vi = I ? Math.min(st.vari[I.id] || 0, I.varianter.length - 1) : 0, v = I?.varianter[vi];
   const use = (mm, titel, d) => { api.setModel(mm); api.refresh(); api.setPane("plan"); const n = antal(d); try { api.focusPlan?.(houseBox(mm), (s) => changeMarks(d, s)); } catch (e) { console.warn(e); } api.toast(`✓ ${titel} er tegnet ind${n ? ` – ${n} ændringer blinker på planen` : ""}. Fortryd med ↶.`); };
   host.innerHTML = `<div class="plw">
   <details class="pl-score"><summary><div class="pi-ring" style="--p:${sc.score}"><b>${sc.score}</b><small>af 100</small></div><div><b>Moderne-tjek: ${sc.score} af 100</b><small>${sc.punkter.filter((p) => p.ok).length} af ${sc.punkter.length} punkter er opfyldt i dag</small></div><i>Se punkter</i></summary>
     <ul class="pi-check">${sc.punkter.map((p) => `<li class="${p.ok ? "ok" : "no"}"><i>${p.ok ? "✓" : "✕"}</i><div><b>${esc(p.navn)}</b><small>${esc(p.tekst)}</small></div></li>`).join("")}</ul></details>
-  ${I ? `<h3 class="pl-h">Nye planløsninger til dit hus</h3><p class="pl-sub">${F.length} idéer med varianter, der er tydeligt forskellige. Bad og wc bliver, hvor de er. Vægge må stå nye steder, og nogle varianter flytter køkkenet eller sætter et nyt vindue i ydervæggen – det står på varianten og er med i prisen.</p>
+  ${I ? `<h3 class="pl-h">Nye planløsninger til dit hus</h3><p class="pl-sub">${st.F.length} idéer og ${st.F.reduce((n, x) => n + x.varianter.length, 0)} forslag, der er tydeligt forskellige. Bad og wc bliver, hvor de er. Vægge må stå nye steder, og nogle varianter flytter køkkenet eller sætter et nyt vindue i ydervæggen – det står på varianten og er med i prisen.</p>
   <div class="pl-have" role="group" aria-label="Havesiden"><b>Haven ligger mod</b><span class="seg">${HAVESIDER.map(([k, t]) => `<button type="button" data-pl-have="${k}" aria-pressed="${hv.side === k}">${t}</button>`).join("")}</span><small>${hv.kilde === "valgt" ? "Valgt af dig. Terrassedør og opholdsrum lægges mod haven." : hv.kilde === "grund" ? "Gættet ud fra grunden (siden med mest grund). Ret den, hvis det er forkert." : hv.side ? "Gættet ud fra de største vinduer. Vælg den rigtige side, så retter forslagene sig efter den." : "Vælg siden, så lægger forslagene terrassedør og opholdsrum mod haven."} Nord er op på tegningen.</small></div>
+  <div class="pl-have" role="group" aria-label="Stil"><b>Din stil</b><span class="seg s4">${Object.entries(STILE).map(([k, x]) => `<button type="button" data-pl-stil="${k}" aria-pressed="${stil.id === k}">${x.navn}</button>`).join("")}<button type="button" data-pl-stil="" aria-pressed="${!stil.id}">Ingen</button></span><small>${stil.id ? `${esc(STILE[stil.id].tekst)} ${stil.kilde === "indretning" ? "Taget fra din stil under Design → Indretning." : stil.kilde === "design" ? "Gættet ud fra husets design – ret den, hvis det er forkert." : ""} De forslag, der passer bedst, står først.` : "Vælg en stil, så står de forslag, der passer bedst til den, først – og hvert forslag siger hvorfor."}</small></div>
+  <details class="pl-boks" data-boks="oensk"${st.aaben.oensk ? " open" : ""}><summary>Dine ønsker <i>${st.oensk ? "Ret" : "Vælg selv"}</i></summary><div class="ind">
+    <div class="pl-felt"><span>Værelser (mindst)</span><select data-pl-o="vaer">${[[0, "Ligegyldigt"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]].map(([k, t]) => `<option value="${k}"${(st.oensk?.vaer || 0) === k ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+    ${[["kontor", "Kontor med dør"], ["bad2", "To bade"], ["suite", "Soveværelse med eget bad"]].map(([k, t]) => `<label class="pl-felt"><span>${t}</span><input type="checkbox" data-pl-o="${k}"${st.oensk?.[k] ? " checked" : ""}></label>`).join("")}
+    <div class="pl-felt"><span>Køkkenet</span><select data-pl-o="koekken">${[["lige", "Må gerne flyttes"], ["bliv", "Skal blive, hvor det er"], ["flyt", "Skal flyttes"]].map(([k, t]) => `<option value="${k}"${(st.oensk?.koekken || "lige") === k ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+    <div class="pl-felt"><span>Højst (den høje pris)</span><select data-pl-o="maxPris">${[[0, "Ingen grænse"], [200000, "200.000 kr."], [350000, "350.000 kr."], [500000, "500.000 kr."], [750000, "750.000 kr."], [1000000, "1 mio. kr."]].map(([k, t]) => `<option value="${k}"${(st.oensk?.maxPris || 0) === k ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+    <p>${st.oensk ? (st.match.length ? `${st.match.filter((x) => x.alle).length} forslag opfylder det hele. De bedste står under fanen “Dine ønsker”.` : "Ingen forslag at vise.") : "Vælg, hvad forslaget skal kunne – så samles de forslag, der passer bedst, i en fane for sig."}</p></div></details>
+  <details class="pl-boks" data-boks="dansk"${st.aaben.dansk ? " open" : ""}><summary>Det gør danske husejere typisk <i>Se</i></summary><div class="ind"><ul>${DANSKE.punkter.map(([a, b]) => `<li>${esc(a)} <small>→ ${esc(b)}</small></li>`).join("")}</ul><p>Kilder: ${DANSKE.kilder.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join(" · ")}. Bolius nævner også at nedlægge gang, vindfang eller bryggers og lægge bad og gæstetoilet sammen – det kan fanen ikke endnu.</p></div></details>
   <div class="pl-ideer" role="tablist">${F.map((x, i) => `<button type="button" role="tab" data-pl-ide="${i}" aria-selected="${i === st.ide}"><b>${esc(x.titel)}</b><small>${x.varianter.length} variant${x.varianter.length === 1 ? "" : "er"}</small></button>`).join("")}</div>
   <article class="pl-card" data-pl-id="${v.id}">
     <h4>${esc(I.titel)}</h4><p class="pl-ide">${esc(I.ide)}</p>
     <div class="pl-var" role="tablist" aria-label="Varianter">${I.varianter.map((x, i) => `<button type="button" role="tab" data-pl-var="${i}" aria-selected="${i === vi}"><span>${i + 1}</span>${esc(x.navn)}</button>`).join("")}</div>
+    ${v.opf ? `<div class="pl-opf">${v.opf.opfyldt.map((x) => `<span class="op">✓ ${esc(x)}</span>`).join(" ")} ${v.opf.mangler.map((x) => `<span class="ned">✕ ${esc(x)}</span>`).join(" ")}</div>` : ""}
+    ${I.id === "egen" && st.egen.ikke.length ? `<div class="pl-ikke"><b>Kunne ikke lade sig gøre i dette hus:</b> ${esc(st.egen.ikke.join("; "))}.</div>` : ""}
     <div class="pl-fit"><b>Derfor passer det til dit hus</b><p>${esc(v.passer)}</p></div>
     <div class="pl-vis" role="tablist" aria-label="Visning">${[["foer", "I dag"], ["efter", "Forslaget"], ["3d", "3D"]].map(([k, t]) => `<button type="button" role="tab" data-pl-vis="${k}" aria-selected="${st.vis === k}">${t}</button>`).join("")}</div>
     <div class="pl-plans" data-vis="${st.vis}"><figure class="foer" data-pl-flip="efter">${planSvg(m, { diff: v.diff, side: "foer", have: hv.side })}<figcaption>I dag</figcaption></figure><figure class="efter" data-pl-flip="foer">${planSvg(v.m, { diff: v.diff, have: hv.side })}<figcaption>Forslaget</figcaption></figure></div>
@@ -124,7 +151,11 @@ export function renderImprove(host, m, api) {
     <p class="pl-tip">Tryk på tegningen for at skifte mellem i dag og forslaget</p>
     ${legend(v.diff)}
     <ul class="pl-pkt">${v.punkter.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+    ${v.stil?.id ? `<div class="pl-tjek"><b>${esc(STILE[v.stil.id].navn)} stil ${v.stil.point}&nbsp;af&nbsp;5</b> ${v.stil.fordi.map((x) => `<span class="op">+ ${esc(x)}</span>`).join(" ")} ${v.stil.imod.map((x) => `<span class="ned">− ${esc(x)}</span>`).join(" ")}</div>` : ""}
     ${tjekHtml(v.score, I.id === "flest")}
+    ${v.valg ? `<details class="pl-boks" data-boks="ret"${st.aaben.ret ? " open" : ""}><summary>Ret forslaget <i>Slå greb til og fra</i></summary><div class="ind">
+      ${VALG.filter((x) => !x.kun || x.kun(v.valg)).map((x) => x.type === "ja" ? `<label class="pl-felt"><span>${esc(x.navn)}</span><input type="checkbox" data-pl-valg="${x.id}"${v.valg[x.id] ? " checked" : ""}></label>` : `<div class="pl-felt"><span>${esc(x.navn)}</span><select data-pl-valg="${x.id}">${x.muligheder.map(([k, t]) => `<option value="${k}"${String(v.valg[x.id] || "") === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`).join("")}
+      <p>Hver ændring bygger huset om med det samme og lægger resultatet i fanen “Dit eget”. Bad og wc flyttes ikke. Vil du rykke en bestemt væg, så brug forslaget og ret i Plan – eller sig det til Jarvis.</p></div></details>` : ""}
     ${rumHtml(v)}
     ${prisHtml(v.omfang)}
     <div class="pl-act"><button class="btn primary" type="button" id="plUse">Brug forslaget</button><div class="two"><button class="btn" type="button" id="pl3d">Se i 3D</button><button class="btn" type="button" id="plHolo">◈ Hologram</button></div></div>
@@ -134,6 +165,13 @@ export function renderImprove(host, m, api) {
   const q = (s) => host.querySelector(s), again = () => renderImprove(host, m, api);
   host.querySelectorAll("[data-pl-ide]").forEach((b) => (b.onclick = () => { st.ide = +b.dataset.plIde; again(); }));
   host.querySelectorAll("[data-pl-have]").forEach((b) => (b.onclick = () => { if (b.getAttribute("aria-pressed") === "true" && hv.kilde === "valgt") return; const mm = medHaveside(m, b.dataset.plHave); api.setModel(mm); api.toast(`Haven ligger mod ${b.textContent.toLowerCase()} – forslagene er regnet om.`); api.refresh(); }));
+  const gem = (mm, tekst) => { api.setModel(mm); api.toast(tekst); api.refresh(); };
+  host.querySelectorAll("details[data-boks]").forEach((d) => (d.ontoggle = () => { st.aaben[d.dataset.boks] = d.open; }));
+  host.querySelectorAll("[data-pl-stil]").forEach((b) => (b.onclick = () => { if (b.getAttribute("aria-pressed") === "true" && stil.kilde === "valgt") return; st.ide = 0; gem(medStil(m, b.dataset.plStil), b.dataset.plStil ? `${b.textContent} stil – de forslag, der passer bedst, står først.` : "Ingen stil valgt."); }));
+  host.querySelectorAll("[data-pl-o]").forEach((el) => (el.onchange = () => { const o = { ...STD_OENSKER, ...(st.oensk || {}) }, k = el.dataset.plO; o[k] = el.type === "checkbox" ? el.checked : k === "koekken" ? el.value : +el.value; st.aaben.oensk = true; st.ide = 0; gem(medOensker(m, o), harOensker(o) ? "Dine ønsker er gemt – de bedste forslag står først." : "Ønskerne er nulstillet."); }));
+  host.querySelectorAll("[data-pl-valg]").forEach((el) => (el.onchange = () => { const valg = { ...v.valg, [el.dataset.plValg]: el.type === "checkbox" ? el.checked : el.value }; let r; try { r = bygSelv(m, valg); } catch (e) { r = { v: null, ikke: [e.message] }; }
+    st.aaben.ret = true; if (!r.v) { api.toast("⚠️ " + r.ikke[r.ikke.length - 1]); el.type === "checkbox" ? (el.checked = !el.checked) : (el.value = String(v.valg[el.dataset.plValg] || "")); return; }
+    st.egen = { ...r, valg }; st.ide = F.findIndex((x) => x.id === "egen"); if (st.ide < 0) st.ide = F.length; st.vari.egen = 0; again(); if (r.ikke.length) api.toast("Bygget om – men ikke alt kunne lade sig gøre. Se øverst på kortet."); }));
   host.querySelectorAll("[data-pl-var]").forEach((b) => (b.onclick = () => { st.vari[I.id] = +b.dataset.plVar; again(); }));
   const setVis = (k) => { st.vis = k; q(".pl-plans").dataset.vis = k; host.querySelectorAll("[data-pl-vis]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.plVis === k))); q(".pl-tip").hidden = k === "3d"; if (k === "3d") start3d(q(".pl-3d"), m, v, api); else if (!wide()) stop3d(); };
   const wide = () => matchMedia("(min-width: 760px)").matches;
