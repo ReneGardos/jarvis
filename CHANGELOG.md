@@ -1,5 +1,16 @@
 # Changelog
 
+## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)
+
+- **✨ Elementer:** 8 figurer (stjerne, hjerte, pil, taleboble, sekskant, badge, diamant, kryds), 30 ikoner, QR-koder til et link og dit eget logo med ét tryk.
+- **Brandkit:** gem dine farver, skrifter og logo én gang ("Dit brand" i galleriet). "🎨 Brug dit brand" farver et helt design om og sørger for, at tekst og figurer stadig kan ses.
+- **☑︎ Vælg flere** (eller Shift-klik): justér venstre/midt/højre/top/bund, fordel jævnt, gruppér (Ctrl/Cmd+G), træk og slet flere på én gang.
+- **☰ Lag:** se alle elementer, flyt op/ned, skjul og lås.
+- **Fotos:** filtre (lysstyrke, kontrast, mætning, varme, sort/hvid). **Tekst:** kontur og skygge.
+- **Lav i flere formater:** én knap laver en kopi i fx Instagram, story, A4 eller YouTube-miniature. Nye formater: A6, YouTube-miniature, LinkedIn og Pinterest.
+- **8 nye skabeloner** (nu 22): YouTube-miniature, LinkedIn-opslag, Pinterest, kupon med QR, takkekort, julekort, prisliste og ugeplan.
+- Jarvis kan også bruge figurer, ikoner og QR-koder, når han designer med stemmen.
+
 ## Investering som sin egen app: faner, Jarvis' bud og flere nyheder (app v321)
 
 - **Fire faner:** Overblik, Jarvis' bud, Mine papirer og Nyheder. Siden husker, hvilken fane du stod på.

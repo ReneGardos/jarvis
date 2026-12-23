@@ -15,7 +15,16 @@ export const FORMATS = {
   slide: { label: "Præsentation 16:9", w: 1920, h: 1080, mm: [338.7, 190.5] },
   kort: { label: "Visitkort", w: 1004, h: 591, mm: [85, 50] },
   invitation: { label: "Invitation (A5 liggende)", w: 794, h: 559, mm: [210, 148] },
+  a6: { label: "Postkort A6", w: 559, h: 397, mm: [148, 105] },
+  yt: { label: "YouTube-miniature", w: 1280, h: 720, mm: [225.8, 127] },
+  li: { label: "LinkedIn-opslag", w: 1200, h: 627, mm: [211.7, 110.6] },
+  pin: { label: "Pinterest-pin", w: 1000, h: 1500, mm: [176.4, 264.6] },
 };
+
+/** Figurer (type "shape") – tegnes som en polygon ud fra boksen. */
+export const SHAPES = { star: "Stjerne", heart: "Hjerte", arrow: "Pil", bubble: "Taleboble", hexagon: "Sekskant", badge: "Mærke", diamond: "Rombe", cross: "Plus" };
+/** Ikoner (emoji som tekst – findes på alle enheder og kommer med i PDF'en som billede). */
+export const ICONS = ["⭐", "❤️", "✅", "📍", "📞", "✉️", "🌐", "🕒", "📅", "🎉", "🎄", "🎁", "☕", "🍽️", "🏠", "🚗", "🧹", "💡", "🔥", "⚡", "🌿", "☀️", "❄️", "🎵", "📸", "🛒", "💰", "🏆", "👍", "👉"];
 
 /** Skrifttyper (kun dem, alle telefoner og computere har – så designet ser ens ud overalt og i PDF'en). */
 export const FONTS = {
@@ -27,7 +36,7 @@ export const FONTS = {
   mono: { label: "Skrivemaskine", css: '"Courier New", Courier, monospace' },
 };
 
-export const TYPES = ["text", "rect", "ellipse", "triangle", "line", "image"];
+export const TYPES = ["text", "rect", "ellipse", "triangle", "line", "image", "shape", "qr"];
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const NAMED = { hvid: "#ffffff", sort: "#111111", rød: "#e53935", blå: "#1e66f5", grøn: "#2e7d32", gul: "#fbc02d", orange: "#fb8c00", lilla: "#7b1fa2", pink: "#ec407a", grå: "#9e9e9e", guld: "#c9a227", brun: "#6d4c41", turkis: "#00acc1", none: "none", ingen: "none", transparent: "none" };
 /** Gyldig farve eller reserve. Ren funktion. */
@@ -50,6 +59,8 @@ export function cleanEl(e, fmt = FORMATS.a4, id) {
     rot: num(e.rot, -360, 360, 0), opacity: num(e.opacity, 0, 1, 1) };
   if (e.name) o.name = String(e.name).slice(0, 30);
   if (e.lock) o.lock = true;
+  if (e.hidden) o.hidden = true;
+  if (e.group) o.group = cleanId(e.group);
   if (type === "text") {
     o.text = String(e.text ?? "").replace(/\r/g, "").slice(0, 2000);
     if (!o.text.trim()) return null;
@@ -64,6 +75,7 @@ export function cleanEl(e, fmt = FORMATS.a4, id) {
     o.upper = !!e.upper;
     if (e.bg) o.bg = color(e.bg, "none");
     if (e.shadow) o.shadow = true;
+    if (e.outline && color(e.outline, "none") !== "none") { o.outline = color(e.outline, "#000000"); o.outlineW = num(e.outlineW, 0.5, 40, Math.max(1, o.size * 0.06)); }
   } else if (type === "image") {
     o.src = safeSrc(e.src ?? e.url);
     if (e.query) o.query = String(e.query).slice(0, 80);
@@ -71,6 +83,15 @@ export function cleanEl(e, fmt = FORMATS.a4, id) {
     o.fit = e.fit === "contain" ? "contain" : "cover";
     o.radius = num(e.radius, 0, 2000, 0);
     if (e.credit) o.credit = String(e.credit).slice(0, 160);
+    const f = cleanFilter(e.filter); if (f) o.filter = f;
+  } else if (type === "qr") {
+    o.data = String(e.data ?? e.text ?? "").slice(0, 600);
+    if (!o.data.trim()) return null;
+    o.fill = color(e.fill ?? e.color, "#000000"); o.bg = color(e.bg, "#ffffff");
+    o.h = o.w = Math.max(o.w, o.h);
+  } else if (type === "shape") {
+    o.shape = SHAPES[e.shape] ? e.shape : "star";
+    o.fill = color(e.fill, "#fbc02d"); o.stroke = color(e.stroke, "none"); o.strokeW = num(e.strokeW ?? e.strokeWidth, 0, 80, 0);
   } else {
     o.fill = color(e.fill, type === "line" ? "none" : "#1e66f5");
     o.stroke = color(e.stroke, type === "line" ? "#111111" : "none");
@@ -80,6 +101,132 @@ export function cleanEl(e, fmt = FORMATS.a4, id) {
   }
   if (e.shadow && type !== "text") o.shadow = true;
   return o;
+}
+
+/** Billedfiltre: lysstyrke, kontrast, mætning (-100..100), sort/hvid, varme (-100..100). Null hvis intet er ændret. Ren funktion. */
+export function cleanFilter(f) {
+  if (!f || typeof f !== "object") return null;
+  const o = { bright: num(f.bright, -100, 100, 0), contrast: num(f.contrast, -100, 100, 0), sat: num(f.sat, -100, 100, 0), warm: num(f.warm, -100, 100, 0), gray: !!f.gray };
+  return o.bright || o.contrast || o.sat || o.warm || o.gray ? o : null;
+}
+
+/** Filtrér ét RGBA-billede (Uint8ClampedArray) på stedet. Ren funktion (ændrer kun data). */
+export function applyFilter(data, f) {
+  if (!f) return data;
+  const b = (f.bright || 0) * 2.55, c = 1 + (f.contrast || 0) / 100, s = 1 + (f.sat || 0) / 100, w = (f.warm || 0) * 0.5;
+  for (let i = 0; i < data.length; i += 4) {
+    let r = data[i], g = data[i + 1], bl = data[i + 2];
+    r = (r - 128) * c + 128 + b; g = (g - 128) * c + 128 + b; bl = (bl - 128) * c + 128 + b;
+    const l = 0.299 * r + 0.587 * g + 0.114 * bl;
+    if (f.gray) { r = g = bl = l; } else { r = l + (r - l) * s; g = l + (g - l) * s; bl = l + (bl - l) * s; }
+    data[i] = r + w; data[i + 1] = g; data[i + 2] = bl - w;
+  }
+  return data;
+}
+
+/** Omridset af en figur som punkter i boksen (x, y, w, h). Ren funktion. */
+export function shapePoints(kind, x, y, w, h) {
+  const cx = x + w / 2, cy = y + h / 2, P = [];
+  const ring = (n, rOut, rIn, rot = -Math.PI / 2) => { for (let i = 0; i < n * (rIn ? 2 : 1); i++) { const a = rot + (i * Math.PI * 2) / (n * (rIn ? 2 : 1)); const k = rIn && i % 2 ? rIn : rOut; P.push([cx + Math.cos(a) * (w / 2) * k, cy + Math.sin(a) * (h / 2) * k]); } };
+  if (kind === "star") ring(5, 1, 0.45);
+  else if (kind === "badge") ring(14, 1, 0.82);
+  else if (kind === "hexagon") ring(6, 1, 0, 0);
+  else if (kind === "diamond") P.push([cx, y], [x + w, cy], [cx, y + h], [x, cy]);
+  else if (kind === "cross") { const t = 0.33; P.push([x + w * t, y], [x + w * (1 - t), y], [x + w * (1 - t), y + h * t], [x + w, y + h * t], [x + w, y + h * (1 - t)], [x + w * (1 - t), y + h * (1 - t)], [x + w * (1 - t), y + h], [x + w * t, y + h], [x + w * t, y + h * (1 - t)], [x, y + h * (1 - t)], [x, y + h * t], [x + w * t, y + h * t]); }
+  else if (kind === "arrow") P.push([x, y + h * 0.3], [x + w * 0.62, y + h * 0.3], [x + w * 0.62, y], [x + w, cy], [x + w * 0.62, y + h], [x + w * 0.62, y + h * 0.7], [x, y + h * 0.7]);
+  else if (kind === "bubble") {
+    const bh = h * 0.78, r = Math.min(w, bh) * 0.18;
+    const arc = (ax, ay, a0) => { for (let i = 0; i <= 6; i++) { const a = a0 + (i * Math.PI) / 12; P.push([ax + Math.cos(a) * r, ay + Math.sin(a) * r]); } };
+    arc(x + w - r, y + r, -Math.PI / 2); arc(x + w - r, y + bh - r, 0);
+    P.push([x + w * 0.42, y + bh], [x + w * 0.2, y + h], [x + w * 0.26, y + bh]);
+    arc(x + r, y + bh - r, Math.PI / 2); arc(x + r, y + r, Math.PI);
+  } else if (kind === "heart") {
+    for (let i = 0; i < 48; i++) { const t = (i / 48) * Math.PI * 2; const hx = 16 * Math.sin(t) ** 3, hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)); P.push([cx + (hx / 34) * w, y + h * 0.42 + (hy / 32) * h]); }
+  }
+  return P;
+}
+
+// ---------- Flere elementer: justér, fordel, gruppér, lag ----------
+/** Rammen om flere elementer (uden drej). Ren funktion. */
+export function boundsOf(els) {
+  if (!els.length) return null;
+  const xs = els.flatMap((e) => corners(e).map((p) => p[0])), ys = els.flatMap((e) => corners(e).map((p) => p[1]));
+  const x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+/**
+ * Justér elementer: how = left|center|right|top|middle|bottom. Ét element justeres efter siden, flere efter hinanden.
+ * Returnerer [{ id, x, y }]. Ren funktion.
+ */
+export function alignEls(els, how, page) {
+  const b = els.length > 1 ? boundsOf(els) : { x: 0, y: 0, w: page.w, h: page.h };
+  return els.map((e) => {
+    const o = { id: e.id, x: e.x, y: e.y };
+    if (how === "left") o.x = b.x; if (how === "right") o.x = b.x + b.w - e.w; if (how === "center") o.x = b.x + (b.w - e.w) / 2;
+    if (how === "top") o.y = b.y; if (how === "bottom") o.y = b.y + b.h - e.h; if (how === "middle") o.y = b.y + (b.h - e.h) / 2;
+    return o;
+  });
+}
+/** Fordel elementer med lige stor afstand (axis "x" eller "y"). Ren funktion. */
+export function distributeEls(els, axis = "x") {
+  if (els.length < 3) return els.map((e) => ({ id: e.id, x: e.x, y: e.y }));
+  const k = axis === "x" ? "x" : "y", s = axis === "x" ? "w" : "h";
+  const sorted = [...els].sort((a, b) => a[k] - b[k]);
+  const first = sorted[0], last = sorted.at(-1), total = sorted.reduce((a, e) => a + e[s], 0);
+  const gap = (last[k] + last[s] - first[k] - total) / (sorted.length - 1);
+  let pos = first[k];
+  return sorted.map((e) => { const o = { id: e.id, x: e.x, y: e.y }; o[k] = pos; pos += e[s] + gap; return o; });
+}
+/** Alle id'er i samme gruppe som elementet (eller kun det selv). Ren funktion. */
+export function groupIds(page, id) {
+  const e = page.els.find((x) => x.id === id); if (!e) return [];
+  return e.group ? page.els.filter((x) => x.group === e.group).map((x) => x.id) : [id];
+}
+/** Flyt et element ét lag op/ned eller helt frem/tilbage. dir: up|down|front|back. Returnerer ny rækkefølge af elementer. Ren funktion. */
+export function moveLayer(els, id, dir) {
+  const a = [...els], i = a.findIndex((e) => e.id === id); if (i < 0) return a;
+  const [x] = a.splice(i, 1);
+  const j = dir === "front" ? a.length : dir === "back" ? 0 : dir === "up" ? Math.min(a.length, i + 1) : Math.max(0, i - 1);
+  a.splice(j, 0, x); return a;
+}
+
+/** Brug et brandkit på et design: farver (i rækkefølge) erstatter designets mest brugte farver, og overskrifter/brødtekst får brandets skrifter. Ren funktion. */
+export function applyBrand(design, brand) {
+  const cols = (brand?.colors || []).map((c) => color(c, "")).filter(Boolean);
+  const count = new Map();
+  for (const p of design.pages) for (const e of p.els) for (const c of [e.fill, e.color, e.stroke]) if (c && c !== "none" && !/^#(fff(fff)?|000(000)?|111111)$/i.test(c)) count.set(c, (count.get(c) || 0) + 1);
+  const top = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c).slice(0, cols.length);
+  const map = new Map(top.map((c, i) => [c, cols[i]]));
+  const sw = (c) => (c && map.has(c) ? map.get(c) : c);
+  const head = FONTS[brand?.head] ? brand.head : null, body = FONTS[brand?.body] ? brand.body : null;
+  // Bagved-farven for et element: den øverste figur under dets midte, ellers sidens baggrund.
+  const under = (els, i, bg) => { const e = els[i], cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+    for (let j = i - 1; j >= 0; j--) { const b = els[j]; if (!b.hidden && b.fill && b.fill !== "none" && b.type !== "text" && b.type !== "image" && cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) return b.fill; }
+    return bg; };
+  // Vælg den brandfarve (eller sort/hvid), der står klarest mod baggrunden.
+  const best = (bg, extra) => [...cols, ...extra].reduce((a, c) => (contrast(c, bg) > contrast(a, bg) ? c : a));
+  return { ...design, updatedAt: Date.now(), pages: design.pages.map((p) => {
+    const bg = p.gradient ? p.gradient.from : p.bg;
+    const els = p.els.map((e) => {
+      const o = { ...e };
+      for (const k of ["fill", "color", "stroke"]) if (o[k]) o[k] = sw(o[k]);
+      if (e.type === "text") { if (head && e.size >= 40) o.font = head; else if (body && e.size < 40) o.font = body; }
+      return o;
+    });
+    // Sørg for at intet forsvinder i baggrunden: figurer skal kunne ses, tekst skal kunne læses.
+    els.forEach((o, i) => {
+      const b = under(els, i, bg);
+      if (o.type === "text" && cols.length && contrast(o.color, b) < 3) o.color = best(b, ["#111111", "#ffffff"]);
+      else if (o.type !== "text" && o.type !== "image" && o.type !== "qr" && o.fill && o.fill !== "none" && cols.length && contrast(o.fill, b) < 1.4) o.fill = best(b, []);
+    });
+    return { ...p, els };
+  }) };
+}
+
+/** Kontrastforhold (1–21) mellem to farver, som i WCAG. Ren funktion. */
+export function contrast(a, b) {
+  const L = (c) => { let h = color(c, "#000000").slice(1); if (h.length === 3) h = [...h].map((x) => x + x).join(""); const v = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const x = L(a), y = L(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 /** Gør en hel side sikker. Ren funktion. */
@@ -248,7 +395,9 @@ export function designPrompt(design, said, { pageIdx = 0, fresh = false } = {}) 
 {"id":"titel","type":"text","x":0,"y":0,"w":0,"h":0,"text":"…","font":"${Object.keys(FONTS).join("|")}","size":64,"weight":400|700|900,"italic":false,"align":"left|center|right","color":"#rrggbb","lineHeight":1.2,"spacing":0,"upper":false,"bg":"#rrggbb (valgfri baggrund bag teksten)","shadow":false}
 {"id":"…","type":"rect","x":…,"y":…,"w":…,"h":…,"fill":"#rrggbb","stroke":"#rrggbb","strokeW":0,"radius":0,"opacity":1,"rot":0}
 {"type":"ellipse"|"triangle", samme felter som rect} · {"type":"line","x":…,"y":…,"w":længde,"h":1,"stroke":"#…","strokeW":4}
-{"id":"foto","type":"image","x":…,"y":…,"w":…,"h":…,"query":"engelske søgeord til et gratis foto","radius":0}
+{"id":"foto","type":"image","x":…,"y":…,"w":…,"h":…,"query":"engelske søgeord til et gratis foto","radius":0,"filter":{"bright":0,"contrast":0,"sat":0,"warm":0,"gray":false}}
+{"type":"shape","shape":"${Object.keys(SHAPES).join("|")}","x":…,"y":…,"w":…,"h":…,"fill":"#…"} · {"type":"qr","data":"https://…","x":…,"y":…,"w":200,"h":200}
+Ikoner er tekst med en emoji, fx {"type":"text","text":"📍","size":48}. Tekst kan have "outline":"#rrggbb" og "outlineW":4 (kontur). Elementer med samme "group" flyttes sammen.
 Sider: {"bg":"#rrggbb","gradient":{"from":"#…","to":"#…","angle":160} (valgfri),"els":[…]} – rækkefølgen er lagene (først = bagerst).`;
   const sys = fresh
     ? `Du er en dygtig grafisk designer (som i Canva). Lav et flot, professionelt design ud fra brugerens ønske. Tekst på dansk.
@@ -336,6 +485,10 @@ export function reformat(design, format, now = Date.now()) {
 export function newEl(kind, format, brand = {}) {
   const f = FORMATS[format] || FORMATS.a4, u = Math.min(f.w, f.h), c = (brand.colors || [])[0] || "#1e66f5";
   const mid = (w, h) => ({ x: (f.w - w) / 2, y: (f.h - h) / 2, w, h });
+  const ki = String(kind), ci = ki.indexOf(":"), k = ci < 0 ? ki : ki.slice(0, ci), arg = ci < 0 ? "" : ki.slice(ci + 1);
+  if (k === "shape" && SHAPES[arg]) return cleanEl({ type: "shape", shape: arg, fill: arg === "heart" ? "#e53935" : arg === "star" || arg === "badge" ? "#fbc02d" : c, ...mid(u * 0.3, arg === "arrow" ? u * 0.18 : u * 0.3) }, f);
+  if (k === "icon") return cleanEl({ type: "text", text: arg || "⭐", size: Math.round(u * 0.1), align: "center", ...mid(u * 0.14, u * 0.14) }, f);
+  if (k === "qr") return cleanEl({ type: "qr", data: arg || "https://", ...mid(u * 0.25, u * 0.25) }, f);
   if (kind === "heading") return cleanEl({ type: "text", text: "Overskrift", font: brand.font || "display", size: Math.round(u * 0.1), weight: 700, color: "#111111", ...mid(u * 0.8, u * 0.13) }, f);
   if (kind === "text") return cleanEl({ type: "text", text: "Skriv din tekst her", size: Math.round(u * 0.035), color: "#333333", lineHeight: 1.45, ...mid(u * 0.7, u * 0.1) }, f);
   if (kind === "rect") return cleanEl({ type: "rect", fill: c, radius: Math.round(u * 0.02), ...mid(u * 0.4, u * 0.25) }, f);
