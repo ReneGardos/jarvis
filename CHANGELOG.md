@@ -1,5 +1,8 @@
 # Changelog
 
+## App v359 – Bordet på telefonen: panelet er altid synligt
+- Panelets top lander ikke længere bag topbjælken, heller ikke i ældre browsere eller på langsomme telefoner.
+
 ## v358 – Planløsning tænker som en arkitekt
 
 - **Nye væglinjer:** en væg må stå, hvor der ingen væg er i dag. Et stort rum kan deles ca. 60/40, og en væg kan rykkes 0,5–1,5 m (fx et større soveværelse eller to lige store børneværelser).
