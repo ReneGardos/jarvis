@@ -3,7 +3,7 @@
 // det går galt på rigtige huse (40 vægge kan ikke være i svaret), og resten af tegningen blev ødelagt.
 // Rene funktioner (ingen DOM).
 import { detectRooms } from "./cad-plan.js";
-import { CATALOG, addItem } from "./cad-items.js";
+import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const len = (w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
@@ -121,7 +121,7 @@ export function applyOp(model, op) {
       return { m, tekst: `${r.navn} hedder nu ${til}.` };
     }
     if (kind === "moebel") {
-      const r = need(op.rum), type = Object.keys(CATALOG).find((k) => norm(k) === norm(op.type)) || Object.keys(CATALOG).find((k) => norm(CATALOG[k].name || CATALOG[k].navn || "") === norm(op.type));
+      const r = need(op.rum), type = Object.keys(CATALOG).find((k) => norm(k) === norm(op.type)) || Object.keys(CATALOG).find((k) => norm(CATALOG[k].navn || "") === norm(op.type)) || Object.keys(CATALOG).find((k) => norm(CATALOG[k].navn || "").includes(norm(op.type)) || norm(op.type).includes(norm(k)));
       if (!type) throw new Error(`"${op.type}" findes ikke i kataloget. Prøv fx: ${Object.keys(CATALOG).slice(0, 12).join(", ")}.`);
       return { m: addItem(m, type, [Math.round(r.x), Math.round(r.y)]), tekst: `${CATALOG[type].name || CATALOG[type].navn || type} sat i ${r.navn}.` };
     }
@@ -130,6 +130,54 @@ export function applyOp(model, op) {
       m.items = (m.items || []).filter((it) => !(it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1 && (!t || norm(it.type) === t)));
       if (before === m.items.length) throw new Error(`Der står ikke ${op.type ? "sådan et møbel" : "noget"} i ${r.navn}.`);
       return { m, tekst: `${before - m.items.length} møbel${before - m.items.length > 1 ? "er" : ""} fjernet fra ${r.navn}.` };
+    }
+    if (kind === "stoerrelse") {
+      // "gør badet 3 meter bredt": regnes om til at flytte en væg
+      const r = need(op.rum), bw = +op.bredde || 0, bd = +op.dybde || 0; if (!bw && !bd) throw new Error("Hvor stort skal rummet være? Sig bredde eller dybde i meter.");
+      let cur = m; const tekst = [];
+      for (const [want, v] of [[bw, true], [bd, false]]) {
+        if (!want) continue; const rr = findRoom(namedRooms(cur), r.navn) || r, now = v ? rr.bbox.x1 - rr.bbox.x0 : rr.bbox.y1 - rr.bbox.y0, mm = Math.round(want - now); if (Math.abs(mm) < 20) continue;
+        const pref = sideOf(op.side), sides = v ? (pref === "w" ? ["w", "e"] : ["e", "w"]) : pref === "s" ? ["s", "n"] : ["n", "s"]; let done = null;
+        for (const sd of sides) { const out = applyOp(cur, { op: "flyt_vaeg", rum: rr.navn, side: SIDE_NAME[sd], mm }); if (!out.fejl) { done = out; break; } }
+        if (!done) throw new Error(`Jeg kunne ikke ændre ${v ? "bredden" : "dybden"} på ${r.navn}.`);
+        cur = done.m; tekst.push(`${v ? "bredden" : "dybden"} er nu ${dk(want / 1000)} m`);
+      }
+      if (!tekst.length) throw new Error(`${r.navn} har allerede den størrelse.`);
+      return { m: cur, tekst: `${r.navn}: ${tekst.join(" og ")}.` };
+    }
+    if (kind === "flytaabning" || kind === "aabningbredde") {
+      const r = need(op.rum), s = sideOf(op.side), want = KINDS[norm(op.type)] || null, wide = kind === "aabningbredde";
+      for (const sd of s ? [s] : ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, r, sd)) {
+        const [a, z] = span(w, r), o = (w.openings || []).find((x) => x.pos >= a && x.pos <= z && (!want || (want === "door") === (x.type === "door"))); if (!o) continue;
+        const navn = o.type === "door" ? "Døren" : "Vinduet", rest = (w.openings || []).filter((x) => x !== o), ok = (pos, width) => pos - width / 2 >= 100 && pos + width / 2 <= len(w) - 100 && !rest.some((x) => Math.abs(x.pos - pos) < (x.width + width) / 2 + 100);
+        if (wide) { const b = Math.round(+op.bredde || 0); if (b < 500 || b > 5000) throw new Error("Bredden skal være mellem 0,5 og 5 m."); if (!ok(o.pos, b)) throw new Error(`Der er ikke plads til ${dk(b / 10)} cm dér.`); o.width = b; return { m, tekst: `${navn} i ${r.navn} er nu ${dk(b / 10)} cm bred${o.type === "door" ? "" : "t"}.` }; }
+        // retning: positiv = mod øst (vandrette vægge) eller mod nord (lodrette vægge)
+        const mm = Math.round(+op.mm || 0); if (!mm) throw new Error("Hvor langt skal den flyttes?");
+        const dir = isV(w) ? Math.sign(w.y2 - w.y1) : Math.sign(w.x2 - w.x1), pos = o.pos + mm * (dir || 1);
+        if (!ok(pos, o.width)) throw new Error(`${navn} kan ikke flyttes ${dk(Math.abs(mm) / 10)} cm – så rammer den et hjørne eller en anden åbning.`);
+        o.pos = Math.round(pos); w.openings.sort((p, q) => p.pos - q.pos);
+        return { m, tekst: `${navn} i ${r.navn} er flyttet ${dk(Math.abs(mm) / 10)} cm mod ${isV(w) ? (mm > 0 ? "nord" : "syd") : mm > 0 ? "øst" : "vest"}.` };
+      }
+      throw new Error(`Jeg fandt ${want === "door" ? "ingen dør" : want ? "intet vindue" : "ingen åbning"} i ${r.navn}${s ? " mod " + SIDE_NAME[s] : ""}.`);
+    }
+    if (kind === "indret" || kind === "rydmoebler") {
+      const r = op.rum ? need(op.rum) : null, inside = (it) => !r || (it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1), before = (m.items || []).length;
+      m.items = (m.items || []).filter((it) => !inside(it));
+      if (kind === "rydmoebler") { if (before === m.items.length) throw new Error("Der står ingen møbler dér."); return { m, tekst: `${before - m.items.length} møbler fjernet${r ? " fra " + r.navn : ""}.` }; }
+      const out = autoFurnish(m, r ? [r] : rooms), n = (out.items || []).length - m.items.length;
+      if (n <= 0) throw new Error(`Jeg ved ikke, hvordan ${r ? r.navn : "rummene"} skal indrettes – sig hvilke møbler der skal ind.`);
+      return { m: out, tekst: `${r ? r.navn : "Huset"} er indrettet med ${n} møbler.` };
+    }
+    if (kind === "flytmoebel" || kind === "drejmoebel") {
+      const r = need(op.rum), t = norm(op.type), it = (m.items || []).find((x) => x.x >= r.bbox.x0 && x.x <= r.bbox.x1 && x.y >= r.bbox.y0 && x.y <= r.bbox.y1 && (!t || norm(x.type) === t || norm(CATALOG[x.type]?.navn) === t));
+      if (!it) throw new Error(`Jeg kan ikke finde ${op.type ? "“" + op.type + "”" : "et møbel"} i ${r.navn}.`);
+      const navn = CATALOG[it.type]?.navn || it.type;
+      if (kind === "drejmoebel") { it.rot = (((it.rot || 0) + (Math.round((+op.grader || 90) / 90) * 90)) % 360 + 360) % 360; return { m, tekst: `${navn} i ${r.navn} er drejet.` }; }
+      const s = sideOf(op.retning || op.side), mm = Math.abs(Math.round(+op.mm || 500)); if (!s) throw new Error("Hvilken vej? Sig nord, syd, øst eller vest.");
+      const c = CATALOG[it.type] || { w: 600, d: 600 }, q = ((it.rot || 0) % 180) === 90, hw = (q ? c.d : c.w) / 2, hd = (q ? c.w : c.d) / 2;
+      it.x = Math.round(Math.max(r.bbox.x0 + hw + 60, Math.min(r.bbox.x1 - hw - 60, it.x + (s === "e" ? mm : s === "w" ? -mm : 0))));
+      it.y = Math.round(Math.max(r.bbox.y0 + hd + 60, Math.min(r.bbox.y1 - hd - 60, it.y + (s === "n" ? mm : s === "s" ? -mm : 0))));
+      return { m, tekst: `${navn} i ${r.navn} er flyttet mod ${SIDE_NAME[s]}.` };
     }
     if (kind === "tag") {
       const T = { saddeltag: "gable", sadeltag: "gable", gable: "gable", valmtag: "hip", valm: "hip", hip: "hip", fladt: "flat", flat: "flat", fladttag: "flat", ensidig: "mono", mono: "mono" }, type = T[norm(op.type)] || m.roof?.type || "gable";
@@ -153,7 +201,10 @@ export function applyOps(model, ops) {
 export function describeModel(m) {
   const rooms = namedRooms(m);
   const nb = (r, s) => rooms.filter((o) => o !== r && (s === "n" ? Math.abs(o.bbox.y0 - r.bbox.y1) < 500 : s === "s" ? Math.abs(r.bbox.y0 - o.bbox.y1) < 500 : s === "e" ? Math.abs(o.bbox.x0 - r.bbox.x1) < 500 : Math.abs(r.bbox.x0 - o.bbox.x1) < 500) && (s === "n" || s === "s" ? Math.min(o.bbox.x1, r.bbox.x1) - Math.max(o.bbox.x0, r.bbox.x0) > 300 : Math.min(o.bbox.y1, r.bbox.y1) - Math.max(o.bbox.y0, r.bbox.y0) > 300)).map((o) => o.navn);
-  const lines = rooms.map((r) => `- ${r.navn}: ${dk((r.bbox.x1 - r.bbox.x0) / 1000)} × ${dk((r.bbox.y1 - r.bbox.y0) / 1000)} m (${dk(r.area)} m²). ` + ["n", "s", "e", "w"].map((s) => `${SIDE_NAME[s]}: ${nb(r, s).join("+") || "ydervæg/ude"}`).join(", "));
+  // Åbninger og møbler pr. rum, så "flyt vinduet" og "drej sofaen" kan forstås
+  const open = (r, s) => { const out = []; for (const { w } of wallsOnSide(m, r, s)) { const [a, z] = span(w, r); for (const o of w.openings || []) if (o.pos >= a && o.pos <= z) out.push(`${o.type === "door" ? "dør" : "vindue"} ${dk(o.width / 10)}cm`); } return out; };
+  const things = (r) => (m.items || []).filter((it) => it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1).map((it) => it.type);
+  const lines = rooms.map((r) => `- ${r.navn}: ${dk((r.bbox.x1 - r.bbox.x0) / 1000)} × ${dk((r.bbox.y1 - r.bbox.y0) / 1000)} m (${dk(r.area)} m²). ` + ["n", "s", "e", "w"].map((s) => { const o = open(r, s); return `${SIDE_NAME[s]}: ${nb(r, s).join("+") || "ydervæg"}${o.length ? " [" + o.join(", ") + "]" : ""}`; }).join(", ") + (things(r).length ? `. Møbler: ${things(r).join(", ")}` : ""));
   return `Rum (bredde øst-vest × dybde nord-syd; nord er op på skærmen):\n${lines.join("\n")}\nTag: ${m.roof?.type || "gable"} ${m.roof?.pitch ?? ""}°. Etager: ${m.floors || 1}. Væghøjde: ${m.wallHeight || 2600} mm.`;
 }
 
@@ -165,7 +216,13 @@ Mulige ændringer (brug rummenes navne præcis som de står i listen):
 {"op":"fjern_aabning","rum":"Stue","side":"syd","type":"vindue"}   // type: "vindue" eller "doer"; "alle":true fjerner alle på den side
 {"op":"fjern_vaeg","mellem":["Køkken","Spisestue"]}
 {"op":"omdoeb","rum":"Værelse 2","til":"Kontor"}
+{"op":"stoerrelse","rum":"Bad","bredde":3000,"dybde":2500}   // mål i mm; kun det der bliver nævnt. "side" hvis brugeren siger hvilken væg der skal flyttes
+{"op":"flyt_aabning","rum":"Stue","side":"syd","type":"vindue","mm":400}   // mm > 0 = mod øst (på nord/syd-vægge) eller mod nord (på øst/vest-vægge)
+{"op":"aabning_bredde","rum":"Stue","side":"syd","type":"vindue","bredde":1800}
 {"op":"moebel","rum":"Stue","type":"sofa"}   {"op":"fjern_moebel","rum":"Stue","type":"sofa"}
+{"op":"flyt_moebel","rum":"Stue","type":"sofa","retning":"nord","mm":500}   {"op":"drej_moebel","rum":"Stue","type":"sofa"}
+{"op":"indret","rum":"Værelse 1"}   // møblér rummet efter dets type; uden "rum" = hele huset.   {"op":"ryd_moebler","rum":"Stue"}
+Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"etager","antal":2}   {"op":"vaeghoejde","mm":2500}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;

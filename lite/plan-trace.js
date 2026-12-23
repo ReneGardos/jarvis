@@ -6,7 +6,7 @@
 // men den kan ikke holde 40 vægge med millimetermål i hovedet – så bliver det et opdigtet hus.
 
 export const TRACE_PROMPT = `Du aflæser plantegninger. Svar KUN med JSON – ingen forklaring:
-{"rum":[{"navn":"Stue","x0":0,"y0":0,"x1":0,"y1":0,"maal":["4,00m"]}],"doere":[{"x":0,"y":0,"yder":false}],"vinduer":[{"x":0,"y":0,"b":0}],"ude":["Overdækket"]}
+{"rum":[{"navn":"Stue","x0":0,"y0":0,"x1":0,"y1":0,"maal":["4,00m"]}],"doere":[{"x":0,"y":0,"yder":false}],"vinduer":[{"x":0,"y":0,"b":0}],"inventar":[{"type":"badekar","x":0,"y":0,"lodret":true}],"ude":["Overdækket"]}
 Regler:
 - Koordinater er heltal 0-1000: x er promille af billedets BREDDE fra venstre, y er promille af billedets HØJDE fra toppen.
 - Tag ALLE indendørs rum med – også gang, entré, wc, bryggers, udhus, depot. Tæl efter: hvert navn på tegningen skal med.
@@ -15,7 +15,11 @@ Regler:
 - "maal": de mål der står trykt inde i rummet, præcis som de står (fx "3,46m"). Tom liste hvis ingen.
 - "doere": midten af hver dør. "yder": true for døre ud til det fri.
 - "vinduer": midten af hvert vindue i ydervæggen, "b" = vinduets længde i promille.
+- "inventar": det faste inventar der er TEGNET på planen, med midtpunkt. type er én af: badekar, bruser, toilet, haandvask, koekken (køkkenbord/skabsrække), koeleskab, komfur, vask (køkkenvask), vaskemaskine, garderobe (skab, ofte mærket "S"), seng, sofa, spisebord, pejs. "lodret": true hvis tingen er længst i billedets højde.
 - "ude": navne på udendørs/overdækkede arealer (terrasse, carport, overdækket) – de skal IKKE med i "rum".`;
+
+import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
+import { detectRooms } from "./cad-plan.js";
 
 const num = (v) => (Number.isFinite(+v) ? +v : NaN);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,7 +39,8 @@ export function parseTrace(raw) {
     rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal });
   }
   const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-  return { rum, doere: pts(j?.doere || j?.doors), vinduer: pts(j?.vinduer || j?.windows), ude: (j?.ude || []).map(String) };
+  const inventar = (Array.isArray(j?.inventar) ? j.inventar : []).map((p) => ({ type: String(p.type || "").toLowerCase().trim(), x: num(p.x), y: num(p.y), lodret: !!p.lodret })).filter((p) => p.type && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 60);
+  return { rum, doere: pts(j?.doere || j?.doors), vinduer: pts(j?.vinduer || j?.windows), inventar, ude: (j?.ude || []).map(String) };
 }
 
 /** "3,46m" / "3.46 m" / "346 cm" / "3460" → meter. */
@@ -70,7 +75,10 @@ export function scaleFromMeasures(rects) {
  * Byg en CAD-model ud fra de aflæste rum.
  * aspect = billedets bredde / højde (koordinaterne er promille af hver sin led). area = kendt boligareal i m² (bruges kun, hvis der ingen mål står på tegningen).
  */
-export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500 } = {}) {
+// Aflæst inventar → katalogets typer
+const ITEM_OF = { badekar: "badekar", bruser: "bruser", brus: "bruser", toilet: "toilet", wc: "toilet", haandvask: "haandvask", håndvask: "haandvask", koekken: "koekken", køkken: "koekken", koekkenbord: "koekken", koeleskab: "koeleskab", køleskab: "koeleskab", komfur: "komfur", kogeplade: "komfur", vask: "haandvask", koekkenvask: "haandvask", vaskemaskine: "vask", toerretumbler: "tumbler", tørretumbler: "tumbler", garderobe: "garderobe", skab: "garderobe", seng: "seng2", dobbeltseng: "seng2", enkeltseng: "seng1", sofa: "sofa", spisebord: "spisebord", skrivebord: "skrivebord" };
+
+export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, furnish = true } = {}) {
   const t = parseTrace(trace);
   if (t.rum.length < 2) return null;
   // 1) Ens enheder i begge led (promille af højden)
@@ -149,12 +157,28 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500 } 
   // 6) Rumnavne midt i (den største firkant af) hvert rum
   const labels = groups.map((g) => { const r = R.filter((_, n) => find(n) === g).sort((a, b) => sizeOf(b) - sizeOf(a))[0]; return { x: X((r.x0 + r.x1) / 2), y: Y((r.y0 + r.y1) / 2), text: r.navn }; });
   const m2 = Math.round((unitArea() * mmPer * mmPer) / 1e5) / 10;
-  return { walls, labels, items: [], wallHeight, slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", rum: groups.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
+  // 7) Inventar: det der er tegnet på planen sættes samme sted (holdt inde i sit rum); rum uden inventar møbleres efter rumtype
+  let model = { walls, labels, items: [], wallHeight, slab: true };
+  let sat = 0;
+  if (furnish) {
+    const boxes = R.map((r) => ({ x0: X(r.x0), x1: X(r.x1), y0: Y(r.y1), y1: Y(r.y0) }));
+    for (const it of t.inventar || []) {
+      const type = ITEM_OF[it.type.replace(/[^a-zæøå]/g, "")], c = CATALOG[type]; if (!c) continue;
+      let px = X(it.x * aspect), py = Y(it.y); const b = boxes.find((q) => px > q.x0 && px < q.x1 && py > q.y0 && py < q.y1); if (!b) continue;
+      const long = Math.max(c.w, c.d), short = Math.min(c.w, c.d), rot = (c.w >= c.d) === !!it.lodret ? 90 : 0, hw = (it.lodret ? short : long) / 2, hd = (it.lodret ? long : short) / 2, pad = 90;
+      if (b.x1 - b.x0 < hw * 2 + pad * 2 || b.y1 - b.y0 < hd * 2 + pad * 2) continue;   // tingen kan ikke være i rummet – så er aflæsningen forkert
+      px = clamp(px, b.x0 + hw + pad, b.x1 - hw - pad); py = clamp(py, b.y0 + hd + pad, b.y1 - hd - pad);
+      model = addItem(model, type, [Math.round(px), Math.round(py)], { rot }); sat++;
+    }
+    try { model = autoFurnish(model, detectRooms(model)); } catch { /* møblering er en ekstra – tegningen er vigtigst */ }
+  }
+  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", rum: groups.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
 }
 
 /** Kort tjek af resultatet til brugeren: hvad blev fundet, og hvad bør ses efter. */
 export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  const inv = (m.items || []).length;
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }
