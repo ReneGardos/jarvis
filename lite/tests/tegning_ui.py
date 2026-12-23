@@ -1,11 +1,11 @@
 """Tegning (CAD) på telefon, iPad (stående, liggende, delt skærm) og computer – med rigtig 3D (WebGL i software).
 
-- Tegningen fylder skærmen, og ingen øer af knapper dækker hinanden eller målene på planen.
+- Tegning ligger inde i appen (topbjælke, menu og dok er synlige); ⤢ slår fuld skærm til og fra. Ingen øer af knapper dækker hinanden eller målene på planen.
 - Værktøjsgrupperne virker: gruppe → menu → tegn en væg med to tryk → fortryd.
 - Design: huset i 3D er synligt, mens man vælger; valget bliver stående, og kameraet springer ikke.
 - Skyder: 3D følger med, men der gemmes først, når man slipper.
 - 3D: samme WebGL-flade genbruges, til/fra-valg huskes, visninger og "Gå ind" virker.
-- Alle dele: ingen vandret scroll, ingen fejl, trykflader mindst 40 px. Drejning tilpasser planen. Tilbage-knappen virker.
+- Alle dele: ingen vandret scroll, ingen fejl, trykflader mindst 40 px. Drejning tilpasser planen. Fuld skærm kan slås til og fra.
 
 Kør:  python lite/tests/tegning_ui.py [mappe-til-skærmbilleder]
 """
@@ -30,10 +30,10 @@ async def serve(route):
 SMALL = """() => [...document.querySelectorAll('.cad-app button, .cad-app summary, .cad-app select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 40 && !e.matches('.ws-grip'); })
   .map(e => (e.id || e.className || e.textContent).toString().slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().height))"""
 # Øer, der er synlige samtidig, må ikke ligge oven i hinanden eller uden for skærmen
-OVERLAP = """() => { const els = ['.ws-top', '.ws-modes', '.ws-sub', '.pe-toolbar', '.pe-float', '.pe-laybtn', '.v3d-bar', '.v3d-views', '.cad-ask', '.ws-end', '.cad-proj', '.ws-design'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');
+OVERLAP = """() => { const els = ['.ws-top', '.ws-modes', '.ws-sub', '.pe-toolbar', '.pe-float', '.pe-laybtn', '.lvl-sw', '.pe-tip', '.v3d-bar', '.v3d-views', '.cad-ask', '.ws-end', '.cad-proj', '.ws-design', '.top', '.dock', '.rail'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');
   const bad = [], R = els.map(([s, e]) => [s, e.getBoundingClientRect()]);
   for (const [s, r] of R) if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) bad.push('uden for: ' + s);
-  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const [a, p] = R[i], [b, q] = R[j]; if ((a === '.ws-top') && ['.ws-modes', '.ws-end', '.cad-proj'].includes(b)) continue;
+  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const [a, p] = R[i], [b, q] = R[j]; if (['.top', '.dock', '.rail'].includes(b) && document.body.classList.contains('cad-max')) continue; if (b === '.rail' && a === '.top' || a === '.top' && b === '.rail') continue; if ((a === '.ws-top') && ['.ws-modes', '.ws-end', '.cad-proj'].includes(b)) continue;
     if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) bad.push(a + ' × ' + b); } return bad; }"""
 
 
@@ -54,12 +54,31 @@ async def run(browser, name, w, h, touch):
     mode = lambda k: press(f".ws-modes [data-mode='{k}']")
     walls = lambda: page.evaluate("import('./core.js').then(m => m.state.settings.cadModel.walls.length)")
 
+    for _ in range(20):  # appen kan stadig være ved at starte op på en langsom maskine
+        if not await page.evaluate(OVERLAP): break
+        await page.wait_for_timeout(300)
     # Plan: hele huset med målkæder fri af øerne
     assert not (o := await page.evaluate(OVERLAP)), (name, "plan", o)
     hid = await page.evaluate("""() => { const c = document.querySelector('.pe-svg').getBoundingClientRect(), hits = [...document.querySelectorAll('.pe-svg .pe-wall, .pe-svg .pe-hit')].map(e => e.getBoundingClientRect()), isl = ['.pe-toolbar', '.pe-float', '.pe-laybtn'].map(s => document.querySelector(s).getBoundingClientRect());
       return { n: hits.length, out: hits.filter(r => r.left < c.left || r.right > c.right || r.top < c.top || r.bottom > c.bottom).length, under: hits.filter(r => isl.some(i => Math.min(i.right, r.right) - Math.max(i.left, r.left) > 0 && Math.min(i.bottom, r.bottom) - Math.max(i.top, r.top) > 0)).length }; }""")
     assert hid["n"] and not hid["out"] and not hid["under"], (name, "vægge skjult", hid)
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-plan.png"))
+
+    # Etagevælgeren er fri af de andre øer (to og tre etager), også når vejledningen vises
+    for n in (2, 3, 1):
+        await page.evaluate("document.querySelector('#cadFloors').click()"); await page.wait_for_timeout(300)
+        assert await page.locator(".lvl-sw button").count() == (n if n > 1 else 0), (name, "etager", n)
+        assert not (o := await page.evaluate(OVERLAP)), (name, "etager", n, o)
+
+    # Fuld skærm er slået fra som standard; ⤢ slår den til, og ‹ slår den fra
+    frame = "(() => { const r = document.querySelector('.ws-host').getBoundingClientRect(), v = (s) => { const e = document.querySelector(s); return !!e && e.getBoundingClientRect().height > 0 && getComputedStyle(e).display !== 'none'; }; return { full: Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2, top: r.top, menu: v('.dock') || v('.rail') }; })()"
+    f = await page.evaluate(frame); assert not f["full"] and f["top"] > 40 and f["menu"], (name, "skal ligge inde i appen", f)
+    await press("#wsFull"); await page.wait_for_timeout(500)
+    f = await page.evaluate(frame); assert f["full"], (name, "fuld skærm", f)
+    assert not (o := await page.evaluate(OVERLAP)), (name, "fuld skærm", o)
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-fuld.png"))
+    await press("#wsBack"); await page.wait_for_timeout(500)
+    f = await page.evaluate(frame); assert not f["full"] and f["menu"], (name, "fuld skærm kunne ikke slås fra", f)
 
     # Tegn en indervæg: gruppe → menu → to tryk → færdig → fortryd
     n0 = await walls()
@@ -94,7 +113,7 @@ async def run(browser, name, w, h, touch):
     await mode("build"); await page.wait_for_selector("[data-jump]"); await page.wait_for_timeout(900)
     assert not (o := await page.evaluate(OVERLAP)), (name, "design", o)
     await press("[data-jump^=Facade]"); await page.wait_for_timeout(500)
-    cv = await page.locator("#view3d").bounding_box(); assert cv["height"] > h * 0.28 and cv["width"] > w * 0.5, (name, "huset er for lille", cv)
+    box = await page.locator(".ws-host").bounding_box(); cv = await page.locator("#view3d").bounding_box(); assert cv["height"] > box["height"] * 0.28 and cv["width"] > box["width"] * 0.5, (name, "huset er for lille", cv)
     btn = page.locator("[data-facade]:visible:not(.on)").nth(3); await btn.evaluate("e => e.scrollIntoView({ block: 'center' })"); await page.wait_for_timeout(300); key = await btn.get_attribute("data-facade")
     RECTS = "k => { const o = []; for (let e = document.querySelector(`[data-facade='${k}']`); e; e = e.parentElement) { const r = e.getBoundingClientRect(); o.push([e.className || e.tagName, r.top, r.height, e.scrollTop]); } return o; }"
     y0 = -1
@@ -141,8 +160,11 @@ async def run(browser, name, w, h, touch):
     fit = await page.evaluate("(() => { const s = document.querySelector('.pe-svg'), r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.abs(r.width / r.height - v.width / v.height); })()")
     assert fit < 0.05, (name, "planen blev ikke tilpasset", fit)
     assert not (o := await page.evaluate(OVERLAP)), (name, "drejet", o)
-    await press("#wsBack"); await page.wait_for_timeout(500)
-    assert await page.evaluate("document.body.dataset.tab") == "chat", (name, "tilbage-knappen")
+    # Fuld skærm hænger ikke ved, når man går til en anden side og kommer igen
+    await press("#wsFull"); await page.evaluate("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(500)
+    assert await page.evaluate("[...document.querySelectorAll('.dock, .rail')].some(e => e.getBoundingClientRect().height > 0)"), (name, "menuen kom ikke tilbage")
+    await page.evaluate("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar"); await page.wait_for_timeout(500)
+    assert not (await page.evaluate(frame))["full"], (name, "startede i fuld skærm")
     assert not errors, (name, errors[:4])
     await ctx.close(); print("OK", name)
 

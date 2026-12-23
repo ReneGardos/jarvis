@@ -1,7 +1,12 @@
-/* Tegning (CAD) som fuldskærms-arbejdsflade: tegningen fylder alt, knapperne ligger som få øer i kanten.
+/* Tegning (CAD): arbejdsflade med få øer af knapper i kanten. Ligger normalt inde i appen (menu og dok er synlige);
+   knappen ⤢ slår fuld skærm til (body.cad-max). Layoutet følger fladens egen bredde (@container ws), ikke skærmens.
    Telefon: tilstande i bunden, værktøjer lige over. iPad/computer: tilstande øverst, værktøjer til venstre, egenskaber til højre. */
 body[data-tab="tegning"] { overflow: hidden; }
-body[data-tab="tegning"] :is(.dock, .talk-fab) { display: none !important; }
+body[data-tab="tegning"] .talk-fab, body.cad-max[data-tab="tegning"] .dock { display: none !important; }
+.ws-host { --sa-top: 0px; --sa-left: 0px; --sa-right: 0px; --sa-bottom: 0px; --safe-b: 0px; container: ws / size; contain: layout; position: fixed; margin: 0 !important; z-index: 5; overflow: hidden;
+  top: var(--ws-t, 67px); left: max(var(--ws-l, 0px), env(safe-area-inset-left, 0px)); right: max(var(--ws-r, 0px), env(safe-area-inset-right, 0px)); bottom: max(var(--ws-b, 0px), env(safe-area-inset-bottom, 0px)); }
+.ws-host.card { border: 1px solid rgba(255,255,255,.12); border-radius: 18px; }
+body.cad-max .ws-host { --sa-top: env(safe-area-inset-top, 0px); --sa-left: env(safe-area-inset-left, 0px); --sa-right: env(safe-area-inset-right, 0px); --sa-bottom: env(safe-area-inset-bottom, 0px); --safe-b: env(safe-area-inset-bottom, 0px); inset: 0; z-index: 45; border: 0; border-radius: 0; }
 body[data-tab="tegning"] #view { animation: none; }
 body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b)); z-index: 60; }
 
@@ -10,7 +15,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
   --text: #eef1f5; --text-dim: #c5ccd6; --muted: #929ca9; --accent: #37c0ea; --accent-ink: #9be3fa; --accent-soft: rgba(55,192,234,.17); --accent-line: rgba(55,192,234,.5);
   --ok: #58c98b; --warn: #e8b04b; --bad: #f0776c; --island: rgba(24,28,34,.94); --top-h: 56px; --bar-h: 0px; --gap: 12px;
   --ui: Inter, "Geist", system-ui, -apple-system, sans-serif;
-  position: fixed; inset: 0; z-index: 45; height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: 0; max-width: none;
+  position: absolute; inset: 0; height: 100%; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: 0; max-width: none;
   background: var(--bg); color: var(--text); font-family: var(--ui); font-size: 14px; letter-spacing: 0; text-transform: none; -webkit-user-select: none; user-select: none; }
 .ws :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 .ws *, .ws *::before { text-shadow: none; }
@@ -19,7 +24,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws svg { flex: none; }
 
 /* ---- Topbjælke ---- */
-.ws-top { grid-row: 1; position: relative; z-index: 30; display: flex; align-items: center; gap: 6px; min-height: var(--top-h); padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)); background: var(--panel); border-bottom: 1px solid var(--line); }
+.ws-top { grid-row: 1; position: relative; z-index: 30; display: flex; align-items: center; gap: 6px; min-height: var(--top-h); padding: var(--sa-top) max(8px, var(--sa-right)) 0 max(8px, var(--sa-left)); background: var(--panel); border-bottom: 1px solid var(--line); }
 .ws-ib { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--text-dim); cursor: pointer; padding: 0; margin: 0; list-style: none; }
 .ws-ib::-webkit-details-marker { display: none; }
 .ws-ib:hover, .cad-more[open] > .ws-ib { background: var(--panel3); color: var(--text); }
@@ -32,12 +37,12 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws-askbtn[aria-expanded="true"] { background: var(--accent-soft); }
 .ws .cad-more { position: relative; }
 .ws .cad-more > summary { padding: 0; border: 0; background: none; min-height: 0; }
-.ws .cad-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; min-width: 270px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 90px); overflow: auto; display: grid; gap: 2px; padding: 8px; background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+.ws .cad-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; min-width: 270px; max-width: calc(100cqw - 24px); max-height: calc(100cqh - 90px); overflow: auto; display: grid; gap: 2px; padding: 8px; background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
 .ws .cad-menu button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 500 14.5px var(--ui); text-align: left; cursor: pointer; }
 .ws .cad-menu button:hover { background: var(--panel3); }
 
 /* ---- De fem arbejdsflader ---- */
-.ws-modes { display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: var(--bg); position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 5px); transform: translateX(-50%); }
+.ws-modes { display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: var(--bg); position: absolute; left: 50%; top: calc(var(--sa-top) + 5px); transform: translateX(-50%); }
 .ws-modes button { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: 600 14px var(--ui); cursor: pointer; }
 .ws-modes button svg { width: 18px; height: 18px; }
 .ws-modes button:hover { color: var(--text); }
@@ -74,7 +79,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 
 /* ---- Øer (fælles for plan og 3D) ---- */
 .ws :is(.pe-toolbar, .pe-float, .v3d-bar, .v3d-views) { background: var(--island); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: 0 10px 34px rgba(0,0,0,.35); backdrop-filter: none; mask-image: none; -webkit-mask-image: none; }
-.ws :is(.pe-toolbar, .v3d-bar) { position: absolute; z-index: 10; left: calc(var(--gap) + env(safe-area-inset-left, 0px)); right: auto; top: 50%; bottom: auto; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px; overflow: visible; }
+.ws :is(.pe-toolbar, .v3d-bar) { position: absolute; z-index: 10; left: calc(var(--gap) + var(--sa-left)); right: auto; top: 50%; bottom: auto; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px; overflow: visible; }
 .ws :is(.pe-gb, .v3d-bar > button, .v3d-bar > button.tg, .v3d-lay > summary) { position: relative; width: 62px; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 0; margin: 0; border: 0; border-radius: 13px; background: none; color: var(--text-dim); font: 550 11.5px/1 var(--ui); cursor: pointer; list-style: none; backdrop-filter: none; opacity: 1; }
 .ws :is(.pe-gb, .v3d-bar > button, .v3d-lay > summary):hover { background: var(--panel3); color: var(--text); }
 .ws :is(.pe-gb[aria-pressed="true"], .v3d-bar > button.tg[aria-pressed="true"], .v3d-lay[open] > summary) { background: var(--accent-soft); color: var(--accent-ink); }
@@ -93,12 +98,12 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws .pe-wrap { display: block; background: #14181d; overflow: hidden; }
 .ws .pe-svg { position: absolute; inset: 0; width: 100%; height: 100% !important; background: #14181d; }
 .ws .pe-bg { fill: #14181d; }
-.ws .pe-float { right: calc(var(--gap) + env(safe-area-inset-right, 0px)); top: var(--gap); padding: 4px; border-radius: 15px; z-index: 9; }
+.ws .pe-float { right: calc(var(--gap) + var(--sa-right)); top: var(--gap); padding: 4px; border-radius: 15px; z-index: 9; }
 .ws .pe-float button { width: 44px; height: 44px; border-radius: 11px; color: var(--text-dim); }
-.ws .pe-status { position: absolute; z-index: 11; left: calc(var(--gap) + env(safe-area-inset-left, 0px)); bottom: calc(14px + var(--safe-b)); padding: 0; background: none; border: 0; overflow: visible; gap: 8px; display: flex; }
+.ws .pe-status { position: absolute; z-index: 11; left: calc(var(--gap) + var(--sa-left)); bottom: calc(14px + var(--safe-b)); padding: 0; background: none; border: 0; overflow: visible; gap: 8px; display: flex; }
 .ws .pe-laybtn, .ws .pe-status > .pe-kbd { display: flex !important; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 14px; background: var(--island); border: 1px solid var(--line-strong); color: var(--text-dim); font: 600 13.5px var(--ui); letter-spacing: 0; cursor: pointer; }
 .ws .pe-show[open] > .pe-laybtn, .ws .pe-status > .pe-kbd.on { color: var(--accent-ink); border-color: var(--accent-line); }
-.ws .pe-showmenu { left: 0; top: auto; bottom: calc(100% + 10px); max-height: min(560px, calc(100dvh - 180px)); overflow: auto; }
+.ws .pe-showmenu { left: 0; top: auto; bottom: calc(100% + 10px); max-height: min(560px, calc(100cqh - 180px)); overflow: auto; }
 .pe-mh { padding: 8px 10px 4px; font-size: 12.5px; color: var(--muted); }
 .ws .pe-showmenu .pe-toggle, .ws .v3d-laymenu > button { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 54px 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 500 14px var(--ui); letter-spacing: 0; text-align: left; opacity: 1; cursor: pointer; }
 .ws .pe-showmenu .pe-toggle:hover, .ws .v3d-laymenu > button:hover { background: var(--panel3); }
@@ -121,7 +126,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws #cadKpi { display: none; }
 
 /* Egenskaber: ø til højre, ark i bunden på telefon */
-.ws .pe-props { position: absolute; z-index: 13; right: calc(var(--gap) + env(safe-area-inset-right, 0px)); top: 76px; width: 316px; max-height: calc(100% - 100px); overflow: auto; margin: 0; background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+.ws .pe-props { position: absolute; z-index: 13; right: calc(var(--gap) + var(--sa-right)); top: 76px; width: 316px; max-height: calc(100% - 100px); overflow: auto; margin: 0; background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
 .ws .pe-props:empty { display: none; }
 .ws .pe-panel { position: relative; display: grid; gap: 12px; padding: 16px; background: none; border: 0; }
 .ws .pe-panel > .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-right: 44px; }
@@ -142,7 +147,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 /* ---- 3D ---- */
 .ws .v3d { position: absolute; inset: 0; border: 0; border-radius: 0; background: #dbe8f2; display: block; }
 .ws .v3d-canvas { position: absolute; inset: 0; height: auto; }
-.ws .v3d-views { position: absolute; z-index: 9; right: calc(var(--gap) + env(safe-area-inset-right, 0px)); top: var(--gap); display: flex; padding: 4px; border-radius: 15px; }
+.ws .v3d-views { position: absolute; z-index: 9; right: calc(var(--gap) + var(--sa-right)); top: var(--gap); display: flex; padding: 4px; border-radius: 15px; }
 .ws .v3d-views button { min-width: 46px; height: 44px; padding: 0 10px; border: 0; border-radius: 11px; background: none; color: var(--text-dim); font: 600 13.5px var(--ui); cursor: pointer; }
 .ws .v3d-views button:hover { background: var(--panel3); color: var(--text); }
 .ws .v3d-laymenu { padding: 8px; }
@@ -228,13 +233,13 @@ body .cad-app.ws .btn { min-height: 44px; padding: 0 16px; border: 0; border-rad
 .ws .kl-note { padding: 12px 14px; border: 0; border-radius: 12px; background: rgba(232,176,75,.12); color: #f0d7a5; font-size: 13px; line-height: 1.5; }
 
 /* Hologram kun hvor der er plads (findes også i menuen) */
-@media (max-width: 1099px) { .ws-holo { display: none; } }
+@container ws (max-width: 1099px) { .ws-holo { display: none; } }
 /* iPad stående: kun tekst i tilstandene */
-@media (min-width: 700px) and (max-width: 1099px) { .ws-modes button svg { display: none; } .ws-modes button { padding: 0 12px; } .ws-modes { position: static; transform: none; margin-left: auto; } .ws-end { margin-left: 0; } .ws .pe-status > .pe-kbd { display: none !important; } }
+@container ws (min-width: 700px) and (max-width: 1099px) { .ws-modes button svg { display: none; } .ws-modes button { padding: 0 12px; } .ws-modes { position: static; transform: none; margin-left: auto; } .ws-end { margin-left: 0; } .ws .pe-status > .pe-kbd { display: none !important; } }
 /* Lav skærm (iPad liggende, små bærbare): slankere værktøjsø */
-@media (min-width: 700px) and (max-height: 640px) { .ws :is(.pe-gb, .v3d-bar > button, .v3d-lay > summary) { min-height: 46px !important; } }
-@media (min-width: 1500px) { .ws .cad-ask { width: 520px; } }
-@media (min-width: 700px) and (max-width: 1000px) and (orientation: portrait) {
+@container ws (min-width: 700px) and (max-height: 640px) { .ws :is(.pe-gb, .v3d-bar > button, .v3d-lay > summary) { min-height: 46px !important; } }
+@container ws (min-width: 1500px) { .ws .cad-ask { width: 520px; } }
+@container ws (min-width: 700px) and (max-width: 1000px) and (orientation: portrait) {
   /* Stående iPad: huset øverst, valgene i bunden i to-tre kolonner */
   .ws[data-mode="build"] .cad-pane[data-p="3d"] { right: 0; bottom: 48%; }
   .ws .ws-design { left: 0; width: auto; top: 52%; border-left: 0; border-top: 1px solid var(--line-strong); }
@@ -242,7 +247,7 @@ body .cad-app.ws .btn { min-height: 44px; padding: 0 16px; border: 0; border-rad
 }
 
 /* ---- Telefon og smal delt skærm ---- */
-@media (max-width: 699px) {
+@container ws (max-width: 699px) {
   .ws { --top-h: 52px; --bar-h: calc(58px + var(--safe-b)); --gap: 10px; }
   .ws-modes { position: fixed; z-index: 31; left: 0; right: 0; top: auto; bottom: 0; transform: none; gap: 0; padding: 4px 6px calc(4px + var(--safe-b)); border-radius: 0; background: var(--panel); border-top: 1px solid var(--line); }
   .ws-modes button { flex: 1; flex-direction: column; justify-content: center; gap: 4px; height: 49px; padding: 0; font-size: 11.5px; line-height: 1; background: none !important; }
@@ -262,7 +267,7 @@ body .cad-app.ws .btn { min-height: 44px; padding: 0 16px; border: 0; border-rad
   .ws .pe-fly kbd { display: none; }
   .ws .pe-status { bottom: auto; top: var(--gap); left: var(--gap); } .ws .pe-status > .pe-kbd, .ws .pe-xy { display: none !important; }
   .ws .pe-laybtn { width: 52px; height: 52px; padding: 0; justify-content: center; border-radius: 15px; } .ws .pe-laybtn span { display: none; }
-  .ws .pe-showmenu { bottom: auto; top: calc(100% + 8px); max-height: calc(100dvh - 270px); width: min(300px, calc(100vw - 20px)); }
+  .ws .pe-showmenu { bottom: auto; top: calc(100% + 8px); max-height: calc(100cqh - 270px); width: min(300px, calc(100cqw - 20px)); }
   .pe-tip { top: auto; bottom: 82px; left: 10px; right: 10px; transform: none; max-width: none; } .pe-tip span { flex: 1; }
   .ws .pe-props { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 56%; border-radius: 20px 20px 0 0; border-inline: 0; border-bottom: 0; z-index: 22; }
   .ws .pe-palette { grid-template-columns: repeat(4, 1fr); }
@@ -279,28 +284,51 @@ body .cad-app.ws .btn { min-height: 44px; padding: 0 16px; border: 0; border-rad
 }
 @media (prefers-reduced-motion: reduce) { .ws *, .ws *::after { transition: none !important; } }
 body .cad-app.ws :is(.btn, .card, .cad-kpi > div, .cad-mode, .cad-send, .seg, .seg button, .chip, .ds-opt, .ds-style) { clip-path: none; }
-@media (max-width: 699px) { .ws :is(.cad-bar, .cad-secbar) .seg { flex: 1 1 0; min-width: 0; } .ws .cad-secbar .seg { flex-basis: 100%; } .ws .cad-facades { gap: 12px; } }
+@container ws (max-width: 699px) { .ws :is(.cad-bar, .cad-secbar) .seg { flex: 1 1 0; min-width: 0; } .ws .cad-secbar .seg { flex-basis: 100%; } .ws .cad-facades { gap: 12px; } }
 @media (pointer: coarse) { .ws .pe-status > .pe-kbd { display: none !important; } }
 .ws .cad-exp .card { margin: 0; } body .cad-app.ws .exp-fmt { font: 650 12px var(--ui); border: 0; border-radius: 10px; background: var(--panel3); color: var(--accent-ink); }
 .ws .cad-bar > .grow { display: none; }
 /* Telefon på tværs og meget lave vinduer */
-@media (min-width: 700px) and (max-height: 520px) {
-  .ws { --top-h: 50px; --gap: 8px; } .ws-modes { top: calc(env(safe-area-inset-top, 0px) + 2px); }
+@container ws (min-width: 700px) and (max-height: 520px) {
+  .ws { --top-h: 50px; --gap: 8px; } .ws-modes { top: calc(var(--sa-top) + 2px); }
   .ws :is(.pe-gb, .v3d-bar > button, .v3d-bar > button.tg, .v3d-lay > summary) { min-height: 44px !important; width: 58px; gap: 2px; font-size: 10.5px; } .ws :is(.pe-gb, .v3d-bar) svg { width: 19px; height: 19px; }
-  .ws .pe-status { left: calc(92px + env(safe-area-inset-left, 0px)); } .ws .cad-ask { width: min(340px, calc(100% - 420px)); }
-  .ws .pe-fly, .ws .v3d-laymenu { max-height: calc(100dvh - 80px); overflow: auto; } .ws .v3d-lay:nth-child(n+2) .v3d-laymenu { top: auto; bottom: -96px; }
+  .ws .pe-status { left: calc(92px + var(--sa-left)); } .ws .cad-ask { width: min(340px, calc(100% - 420px)); }
+  .ws .pe-fly, .ws .v3d-laymenu { max-height: calc(100cqh - 80px); overflow: auto; } .ws .v3d-lay:nth-child(n+2) .v3d-laymenu { top: auto; bottom: -96px; }
 }
 
 /* Plan og 3D side om side på brede skærme (iPad på langs, computer). Knappen "3D" skjuler eller viser 3D-siden. */
 .ws .ws-split { display: none; }
-@media (min-width: 1100px) {
+@container ws (min-width: 1100px) {
   .ws { --split: clamp(420px, 40%, 760px); }
   .ws[data-split] .cad-pane[data-p="plan"] { right: var(--split); }
   .ws[data-split] .cad-pane[data-p="3d"] { left: auto; width: var(--split); border-left: 1px solid var(--line-strong); }
   .ws[data-split] :is(.v3d-bar, .v3d-views) { display: none; }
   .ws[data-split] .cad-ask { left: calc((100% - var(--split)) / 2 + 60px); width: min(400px, calc(100% - var(--split) - 300px)); }
-  .ws[data-mode="plan"] .ws-split { position: absolute; z-index: 12; right: calc(var(--gap) + env(safe-area-inset-right, 0px)); bottom: calc(14px + var(--safe-b)); display: block; height: 44px; min-width: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--island); color: var(--text); font: 650 14px var(--ui); cursor: pointer; }
+  .ws[data-mode="plan"] .ws-split { position: absolute; z-index: 12; right: calc(var(--gap) + var(--sa-right)); bottom: calc(14px + var(--safe-b)); display: block; height: 44px; min-width: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--island); color: var(--text); font: 650 14px var(--ui); cursor: pointer; }
   .ws[data-split] .ws-split { color: var(--accent-ink) !important; border-color: var(--accent-line) !important; }
 }
 .ws .cad-kpi + .card { margin-top: 10px; }
-@media (max-width: 1099px) { .ws[data-split][data-mode="plan"] .cad-pane[data-p="3d"] { display: none; } } /* iPad drejet: planen alene, også før cad-ui.js når at reagere */
+@container ws (max-width: 1099px) { .ws[data-split][data-mode="plan"] .cad-pane[data-p="3d"] { display: none; } } /* iPad drejet: planen alene, også før cad-ui.js når at reagere */
+
+/* Inde i appen på telefon: fladerne står øverst som faner, så der ikke er to bundmenuer oven på hinanden */
+@container ws (max-width: 699px) {
+  body:not(.cad-max) .ws { --bar-h: 0px; }
+  body:not(.cad-max) .ws-top { flex-wrap: wrap; row-gap: 0; padding-bottom: 5px; }
+  body:not(.cad-max) .ws .cad-proj { flex: 1 1 0; }
+  body:not(.cad-max) .ws-modes { position: static; order: 9; flex: 1 0 100%; padding: 3px; border: 0; border-radius: 12px; background: var(--bg); }
+  body:not(.cad-max) .ws-modes button { height: 40px; font-size: 13px; } body:not(.cad-max) .ws-modes button svg { display: none; }
+  body:not(.cad-max) .ws-modes button[aria-selected="true"] { background: var(--panel3) !important; }
+}
+body:not(.cad-max) .ws-top #wsBack { display: none; }
+/* Telefon på tværs inde i appen: dokken viger (menuen ☰ er der stadig), og værktøjerne står i to kolonner */
+@media (max-height: 520px) and (min-width: 600px) { body[data-tab="tegning"] .dock { display: none !important; } }
+@container ws (min-width: 700px) and (max-height: 360px) {
+  .ws :is(.pe-toolbar, .v3d-bar) { display: grid; grid-template-columns: 1fr 1fr; }
+  .ws .pe-status { left: calc(160px + var(--sa-left)); }
+  .ws .ws-askbtn { display: grid !important; } .ws .cad-ask { display: none !important; } .ws.asking .cad-ask { display: flex !important; }
+}
+/* Etagevælger: øverst til venstre, fri af vejledningen og fortryd-knapperne */
+.ws .lvl-sw { left: calc(var(--gap) + var(--sa-left)); top: var(--gap); transform: none; flex-direction: row-reverse; z-index: 9; background: var(--island); border-color: var(--line-strong); backdrop-filter: none; }
+.ws .lvl-sw button { min-height: 42px; padding: 0 13px; color: var(--text-dim); font: 600 13.5px var(--ui); } .ws .lvl-sw button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+@container ws (max-width: 699px) { .ws .lvl-sw { left: 72px; } .ws .lvl-sw button { padding: 0 9px; } .ws .lvl-sw:has(:nth-child(3)) { left: var(--gap); top: calc(var(--gap) + 60px); flex-direction: column; } }
+@container ws (min-width: 700px) and (max-height: 520px) { .ws .lvl-sw { left: calc(160px + var(--sa-left)); } }

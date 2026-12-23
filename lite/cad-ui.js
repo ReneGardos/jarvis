@@ -124,6 +124,8 @@ const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]],
 const modeOf = (p) => MODES.find((m) => m[3].includes(p)) || MODES[0], lastPane = Object.fromEntries(MODES.map((m) => [m[0], m[3][0]]));
 const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
+  full: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>',
+  unfull: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>',
   back: ic('<path d="M15 5l-7 7 7 7"/>'), more: ic('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), send: ic('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   spark: ic('<path d="M11 4l1.700 5.300L18 11l-5.300 1.700L11 18l-1.700-5.300L4 11l5.300-1.700z"/><path d="M19 15v5M16.500 17.500h5"/>'), holo: ic('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M12 8l4 2.200v4L12 16.500 8 14.200v-4z"/>'),
   plan: ic('<path d="M4 4h16v16H4zM4 11h8M12 4v10M12 18v2"/>'), cube: ic('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>'), swatch: ic('<path d="M4 4h6v13a3 3 0 01-6 0z"/><path d="M10 8l4-4 4.500 4.500L9 18M13.500 14H20v6H7"/>'),
@@ -133,7 +135,35 @@ const IC = {
 };
 let fromPage = "home";
 document.addEventListener("jarvis-nav", (e) => { if (e.detail !== "tegning") fromPage = e.detail; });
-const cameFrom = () => fromPage || "home";
+// Tegning ligger inde i appen. ⤢ slår fuld skærm til; ‹, ⤢ og Esc slår den fra igen. Hver gang man åbner Tegning, starter den inde i appen.
+let full = false;
+function setFull(on) {
+  full = on; document.body.classList.toggle("cad-max", on);
+  const b = $("#wsFull"); if (b) { b.setAttribute("aria-pressed", String(on)); b.title = on ? "Luk fuld skærm" : "Fuld skærm"; b.setAttribute("aria-label", b.title); b.innerHTML = on ? IC.unfull : IC.full; }
+  dispatchEvent(new Event("jarvis:cadframe"));
+}
+/** Holder fladen på plads mellem topbjælke, sidemenu og dok – også når menuen foldes sammen, eller skærmen drejes. */
+function followFrame(box) {
+  const top = document.querySelector("header.top"), dock = document.querySelector("nav.dock"); let wide = null, seen = false;
+  const place = () => {
+    if (!box.isConnected && !seen) return;   // siden er ikke sat ind endnu
+    seen = true;
+    if (!box.isConnected) { ro?.disconnect(); mo?.disconnect(); removeEventListener("resize", place); removeEventListener("jarvis:cadframe", place); removeEventListener("keydown", esc); return; }
+    const t = top?.getBoundingClientRect(), d = dock?.getBoundingClientRect(), gap = innerWidth >= 700 && innerHeight > 520 ? 12 : 0, set = (k, v) => box.style.setProperty(k, Math.max(0, Math.round(v)) + "px");
+    set("--ws-t", (t?.height ? t.bottom : 0) + gap); const rail = document.querySelector("nav.rail"), rr = rail && getComputedStyle(rail).display !== "none" ? rail.getBoundingClientRect() : null;
+    set("--ws-l", Math.max(t?.width ? t.left : 0, rr?.width ? rr.right : 0) + gap); set("--ws-r", gap); set("--ws-b", d?.height ? innerHeight - d.top + 6 : gap);
+    box.classList.toggle("card", gap > 0);
+    const w = box.clientWidth >= 1100; if (wide !== null && w !== wide && pane === "plan") setPane("plan"); wide = w;   // plan og 3D side om side eller ej
+  };
+  const esc = (e) => { if (e.key === "Escape" && full && !e.defaultPrevented && !document.querySelector(".pe-fly:not([hidden]), .cad-more[open], .pe-tip:not([hidden]), dialog[open]")) setFull(false); };
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+  [top, dock, box].forEach((e) => e && ro?.observe(e));
+  // Sidemenuen kan komme til eller foldes sammen, efter Tegning er åbnet
+  const mo = typeof MutationObserver === "function" ? new MutationObserver(() => requestAnimationFrame(place)) : null;
+  mo?.observe(document.body, { childList: true, attributes: true, attributeFilter: ["class", "data-rail", "style"] }); mo?.observe(document.documentElement, { attributes: true });
+  addEventListener("resize", place); addEventListener("jarvis:cadframe", place); addEventListener("keydown", esc);
+  scrollTo(0, 0); place(); requestAnimationFrame(place); setTimeout(place, 400);
+}
 
 export function renderDrawing(host) {
   // tegninger, agenterne har lavet på serveren (mens appen måske var lukket), kommer med i projektlisten
@@ -146,14 +176,16 @@ export function renderDrawing(host) {
   }
   if (state.settings.cadPane) { pane = state.settings.cadPane; delete state.settings.cadPane; model = null; save("settings"); }
   if (state.settings.cadModel?.walls?.length) autosave(!curProject());  // tegninger fra chat/Bolig havner også i et projekt
-  host.innerHTML = `<div class="cad-app ws" data-mode="plan">
+  full = false; document.body.classList.remove("cad-max");
+  host.innerHTML = `<div class="ws-host"><div class="cad-app ws" data-mode="plan">
     <header class="ws-top">
-      <button type="button" class="ws-ib" id="wsBack" aria-label="Tilbage til Jarvis">${IC.back}</button>
+      <button type="button" class="ws-ib" id="wsBack" aria-label="Luk fuld skærm">${IC.back}</button>
       <button class="cad-proj" id="cadProjChip" type="button" title="Skift projekt"><b></b><small id="wsMeta"></small></button>
       <nav class="ws-modes" role="tablist" aria-label="Arbejdsflade">${MODES.map(([k, l, ic]) => `<button type="button" role="tab" data-mode="${k}">${IC[ic]}<span>${l}</span></button>`).join("")}</nav>
       <span class="ws-end">
       <button type="button" class="ws-ib ws-askbtn" id="wsAsk" aria-label="Ret tegningen med ord" aria-expanded="false">${IC.spark}</button>
       <button class="ws-ib ws-holo" id="cadHoloTop" type="button" title="Se og ret huset som hologram" aria-label="Hologram">${IC.holo}</button>
+      <button type="button" class="ws-ib" id="wsFull" aria-pressed="false" aria-label="Fuld skærm" title="Fuld skærm">${IC.full}</button>
       <details class="cad-more"><summary class="ws-ib" aria-label="Flere muligheder">${IC.more}</summary><div class="cad-menu">
         <button type="button" id="cadProjects">Alle projekter</button>
         <button type="button" id="cadNew">Ny tom tegning</button>
@@ -234,12 +266,12 @@ export function renderDrawing(host) {
       </div>
       <div id="cadTake"></div><div id="cadCheck"></div></section>
     </div>
-  </div>`;
-  $("#wsBack").onclick = () => dispatchEvent(new CustomEvent("jarvis:go", { detail: cameFrom() }));
-  $("#wsAsk").onclick = () => { const on = host.firstElementChild.classList.toggle("asking"); $("#wsAsk").setAttribute("aria-expanded", String(on)); if (on) $("#cadPrompt").focus(); };
-  $("#wsGrip").onclick = () => { const a = host.firstElementChild; a.dataset.sheet = a.dataset.sheet === "min" ? "" : "min"; };
+  </div></div>`;
+  $("#wsBack").onclick = $("#wsFull").onclick = () => setFull(!full);
+  followFrame(host.firstElementChild);
+  $("#wsAsk").onclick = () => { const on = $(".cad-app").classList.toggle("asking"); $("#wsAsk").setAttribute("aria-expanded", String(on)); if (on) $("#cadPrompt").focus(); };
+  $("#wsGrip").onclick = () => { const a = $(".cad-app"); a.dataset.sheet = a.dataset.sheet === "min" ? "" : "min"; };
   $("#wsSplit").onclick = toggleSplit;
-  if (typeof matchMedia === "function") matchMedia("(min-width: 1100px)").onchange = () => { if (pane === "plan" && host.isConnected) setPane("plan"); };   // iPad drejet
   host.querySelectorAll(".ws-modes [data-mode]").forEach((b) => (b.onclick = () => setPane(lastPane[b.dataset.mode])));
   // Kun én menu åben ad gangen, og et tryk ved siden af lukker den
   host.addEventListener("pointerdown", (e) => host.querySelectorAll("details.cad-more[open], details.v3d-lay[open], details.cad-dl[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }), true);
@@ -326,7 +358,7 @@ const closeMenu = () => { const d = document.querySelector(".cad-more"); if (d) 
 const closeDl = () => { document.querySelectorAll(".cad-dl[open]").forEach((d) => (d.open = false)); };
 
 // På brede skærme (iPad på langs, computer) står plan og 3D side om side og følger hinanden
-const splitOn = () => typeof matchMedia === "function" && matchMedia("(min-width: 1100px)").matches && pane === "plan" && !lsGetSplit();
+const splitOn = () => (document.querySelector(".ws-host")?.clientWidth || 0) >= 1100 && pane === "plan" && !lsGetSplit();
 const lsGetSplit = () => { try { return localStorage.getItem("jarvis_cad_split") === "0"; } catch { return false; } };
 function toggleSplit() { try { localStorage.setItem("jarvis_cad_split", lsGetSplit() ? "1" : "0"); } catch {} setPane("plan"); }
 function setPane(p, silent = false) {
