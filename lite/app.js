@@ -61,9 +61,18 @@ export async function syncNow() {
   if (st.changed && ["home", "tasks", "know", "firma", "agents"].includes(tab)) go(tab);
   return st;
 }
+// Hjerteslaget (agenter, rutiner, planer) slås også, når appen åbnes: GitHubs ur springer de fleste slag over.
+// Serveren gør kun noget, hvis det er over 12 minutter siden, og den arbejder videre, selv om appen lukkes.
+let nudgedAt = 0;
+function nudgeServer() {
+  if (!syncDeps().isConnected() || Date.now() - nudgedAt < 12 * 60000) return;
+  nudgedAt = Date.now();
+  serverApi("/api/system/nudge", { method: "POST", timeoutMs: 290000 }).catch(() => {});
+}
 function startSync() {
+  setTimeout(nudgeServer, 4000);
   saveHooks.add((key) => { if (SYNC_KEYS.has(key) && isConnected()) scheduleSync(syncDeps()); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { syncNow(); nudgeServer(); } });
   addEventListener("online", () => syncNow());
   syncNow();
 }

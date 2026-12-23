@@ -77,12 +77,14 @@ async def run(p, name, viewport):
                                {"titel": "Bitcoin drops after record run", "url": "https://example.com/2", "kilde": "example.org", "tid": T0 - 3600, "sentiment": -1.0}]}
         elif u.path == "/api/markets/brief":
             out = {"overblik": "De amerikanske indeks er svagt oppe, mens C25 og krypto falder.", "hold_oeje": ["NVIDIA stiger 4,6 % efter stærke tal."], "metode": "AI", "tid": T0, "forbehold": "x"}
+        elif u.path == "/api/markets/digest":
+            out = {"metode": "AI", "forbehold": "Læs artiklen.", "temaer": [{"tema": "Renter og inflation", "antal": 2, "resume": "Flere centralbanker ventes at sænke renten.", "overskrifter": [{"titel": "Fed signals cut", "url": "https://example.com/a", "kilde": "MarketWatch"}]}]}
         elif u.path == "/api/markets/risk":
             sent["risk"] = json.loads(req.post_data or "{}")
             out = {"udsving_pct": 24.3, "vaerste_dag_95_pct": 2.41, "stoerste_fald_pct": -18.2, "beta": 1.12, "dage": 250, "spredning_gevinst_pct": 22, "forbehold": "Regnet på det seneste års kurser.",
                    "bidrag": [{"symbol": p["sym"], "vaegt_pct": 50, "udsving_pct": 30, "andel_af_risiko_pct": 50} for p in sent["risk"]["positioner"][:2]], "foelges_ad": [], "modsat": [], "mangler": []}
         elif u.path == "/api/markets/ideas":
-            mk = lambda sym, navn, score, typ, risiko, kurs, g, a: {"symbol": sym, "key": sym.lower(), "navn": navn, "klasse": "amerikansk aktie", "valuta": "USD", "score": score, "type": typ, "risiko": risiko, "kurs": kurs, "dele": {"Momentum 3 mdr.": 9.5, "Trend": 8.0, "Udsving": -3.2},  # noqa: E731
+            mk = lambda sym, navn, score, typ, risiko, kurs, g, a: {"symbol": sym, "key": sym.lower(), "navn": navn, "klasse": "amerikansk aktie", "valuta": "USD", "score": score, "type": typ, "risiko": risiko, "kurs": kurs, "dele": {"Momentum 3 mdr.": 9.5, "Trend": 8.0, "Udsving": -3.2}, "score_uge_siden": score - 7, "score_aendring": 7,  # noqa: E731
                                                                    "afkast_3m": 14.2, "afkast_1aar": 41.5, "rsi": 66, "udsving_pct": 38, "fra_top_pct": -3, "grunde": g, "advarsler": a, "spark": SP}
             bud = [mk("NVDA", "NVDA", 84, "Momentum", "Middel", 188.4, ["Op 42 % på et år", "Over både 50- og 200-dages snit (optrend)"], ["RSI 80 – steget meget på kort tid"]),
                    mk("novo", "Novo", 71, "Momentum", "Lav", 412.5, ["Op 12 % på 3 måneder"], []), mk("btc", "BTC", 66, "Momentum", "Høj", 97850, ["Tæt på årets top"], ["Udsving 78 % om året – kursen kan flytte sig meget"]),
@@ -124,7 +126,7 @@ async def run(p, name, viewport):
     await page.click('.iv-tabs [data-tab="bud"]')
     await page.wait_for_selector(".ivb-card")
     bud = (await page.inner_text("#ivRoot")).lower()
-    for must in ("jarvis' bud lige nu", "op 42 % på et år", "risiko: middel", "rsi 80", "holder opskriften? efterprøvet", "2 af 3", "varmekort", "svagest lige nu", "ikke en anbefaling", "fra i morgen kan du se her", "2 papirer kunne ikke måles"):
+    for must in ("jarvis' bud lige nu", "op 42 % på et år", "risiko: middel", "rsi 80", "holder opskriften? efterprøvet", "2 af 3", "varmekort", "score i bevægelse", "på en uge", "svagest lige nu", "ikke en anbefaling", "fra i morgen kan du se her", "2 papirer kunne ikke måles"):
         assert must in bud, f"mangler på bud-fanen: {must}"
     assert await page.locator(".ivb-list >> nth=0 >> .ivb-card").count() == 4
     await page.click('[data-bud-k="krypto"]')
@@ -143,6 +145,8 @@ async def run(p, name, viewport):
     # Nyheder: filter på danske og på egne papirer
     await page.click('.iv-tabs [data-tab="nyheder"]')
     await page.wait_for_selector(".iv-filter")
+    await page.wait_for_selector(".ivt")
+    assert "flere centralbanker" in (await page.inner_text(".ivt")).lower()
     assert await page.locator(".iv-news li").count() == 3
     await page.click('[data-news="da"]'); assert await page.locator(".iv-news li").count() == 1
     await page.click('[data-news="mine"]'); assert "Novo stiger" in await page.inner_text(".iv-news")
@@ -178,9 +182,14 @@ async def run(p, name, viewport):
     await page.click('[data-act="risk"]')
     await page.wait_for_function("document.querySelector('#ivRoot').innerText.includes('Hvem står for risikoen')")
     risk = (await page.inner_text("#ivRoot")).lower()
-    for must in ("24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen"):
+    for must in ("24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen", "stresstest", "markedet falder 20 %"):
         assert must in risk, f"mangler i risiko: {must}"
     assert sent["risk"]["positioner"] == [{"sym": "NVDA", "vaerdi": 13188}], sent
+    await page.fill('form[data-form="hvis"] [name="sym"]', "novo"); await page.fill('form[data-form="hvis"] [name="kr"]', "5.000")
+    await page.click('form[data-form="hvis"] button')
+    await page.wait_for_selector(".ivw-t")
+    assert sent["risk"]["positioner"] == [{"sym": "NVDA", "vaerdi": 13188}, {"sym": "novo", "vaerdi": 5000}], sent
+    assert "hvis du lagde 5.000 kr. i novo" in (await page.inner_text(".ivw")).lower()
     assert await wide() <= viewport["width"] + 1
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"invest-{name}.png"), full_page=True)
@@ -190,7 +199,7 @@ async def run(p, name, viewport):
     await page.wait_for_selector("svg.iv-chart", timeout=30000)
     await page.wait_for_function("document.querySelector('.iv-detail').textContent.includes('Næste regnskab')")
     d = await page.inner_text(".iv-detail")
-    assert "optrend" in d and "P/E" in d and "48,2" in d and "2027-02-24" in d and "Ingen dokumenteret fordel" in d and "AI-chips" in d, d[:600]
+    assert "optrend" in d and "P/E" in d and "48,2" in d and "2027-02-24" in d and "Ingen dokumenteret fordel" in d and "AI-chips" in d and "84 af 100" in d and "Jarvis' måling" in d, d[:900]
     await page.click('[data-range="1d"]')
     await page.wait_for_selector('[data-range="1d"][aria-selected="true"]'); await page.wait_for_selector("svg.iv-chart .prev", state="attached")
     await page.click('[data-act="alarm"]'); await page.fill('form[data-form="alarm"] [name=graense]', "200"); await page.press('form[data-form="alarm"] [name=graense]', "Enter")

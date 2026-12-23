@@ -3,7 +3,7 @@
 import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
-import { budHtml, budTeaser, filterNews, heatHtml, pickRecord, priceMap, riskHtml, snapshotPicks } from "./invest-bud.js";
+import { budHtml, budTeaser, digestHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBlock, snapshotPicks } from "./invest-bud.js";
 import { DEFAULT_WATCH } from "./trader.js";
 import { mergeHoldings } from "./invest-plus.js";
 import { mountPlus } from "./invest-plus-ui.js";
@@ -20,7 +20,13 @@ let scan = null, adding = false;
 const TABS = [["overblik", "Overblik"], ["bud", "Jarvis' bud"], ["mine", "Mine papirer"], ["nyheder", "Nyheder"]];
 let tab = "overblik", newsFilter = "alle";
 let budFilter = { klasse: "alle", risiko: "alle" };
-let R = { res: null, busy: false, fejl: "" };                    // risiko i beholdningen
+let R = { res: null, busy: false, fejl: "", hvis: null };
+let G = { res: null, at: 0, busy: false };                       // dagens temaer i nyhederne
+async function loadDigest() {
+  if (G.busy || (G.res && Date.now() - G.at < 30 * 60e3)) return;
+  G.busy = true;
+  try { G = { res: await srv.get("/api/markets/digest"), at: Date.now(), busy: false }; paint(); } catch { G.busy = false; G.at = Date.now(); }
+}                    // risiko i beholdningen
 let B = { res: null, busy: false, fejl: "", at: 0 };          // Jarvis' bud (målt rangliste fra serveren)
 const anCache = new Map();
 
@@ -153,16 +159,30 @@ function riskCard() {
   const pv = portfolioValue(I().holdings, D.kurser), rows = pv.rows.filter((r) => r.vaerdi_dkk > 0);
   if (!rows.length) return "";
   const navne = Object.fromEntries(rows.map((r) => [keyOf(r.sym), r.navn]));
-  return `${R.res ? riskHtml(R.res, navne) : `<div class="card"><h3>Risiko i min beholdning</h3><p class="muted iv-small">Se hvor meget beholdningen svinger, hvad en dårlig dag koster, hvilke papirer der står for risikoen, og om de følges ad.</p>${R.fejl ? `<p class="iv-note">${esc(R.fejl)}</p>` : ""}</div>`}
+  return `${R.res ? riskHtml(R.res, navne, rows.reduce((a, r) => a + r.vaerdi_dkk, 0), R.hvis) : `<div class="card"><h3>Risiko i min beholdning</h3><p class="muted iv-small">Se hvor meget beholdningen svinger, hvad en dårlig dag koster, hvilke papirer der står for risikoen, og om de følges ad.</p>${R.fejl ? `<p class="iv-note">${esc(R.fejl)}</p>` : ""}</div>`}
     <button type="button" class="btn sub sm iv-more" data-act="risk" ${R.busy ? "disabled" : ""}>${R.busy ? "Regner …" : R.res ? "Regn risikoen igen" : "Mål risikoen"}</button>`;
 }
 
 async function loadRisk() {
   const pv = portfolioValue(I().holdings, D.kurser), pos = pv.rows.filter((r) => r.vaerdi_dkk > 0).map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) }));
   if (!pos.length || R.busy) return;
-  R = { res: R.res, busy: true, fejl: "" }; paint(true);
-  try { R = { res: await srv.post("/api/markets/risk", { positioner: pos }), busy: false, fejl: "" }; } catch (e) { R = { res: null, busy: false, fejl: e?.message || "Kunne ikke regne risikoen lige nu." }; }
+  R = { res: R.res, busy: true, fejl: "", hvis: null }; paint(true);
+  try { R = { res: await srv.post("/api/markets/risk", { positioner: pos }), busy: false, fejl: "", hvis: null }; } catch (e) { R = { res: null, busy: false, fejl: e?.message || "Kunne ikke regne risikoen lige nu.", hvis: null }; }
   paint();
+}
+
+/** Hvad nu hvis: samme beregning med et tænkt køb lagt oveni. Intet gemmes, og der handles ikke. */
+async function loadWhatIf(sym, kr) {
+  const pv = portfolioValue(I().holdings, D.kurser), pos = pv.rows.filter((r) => r.vaerdi_dkk > 0).map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) }));
+  if (!R.res || !pos.length || R.hvis?.busy) return;
+  const k = pos.findIndex((p) => keyOf(p.sym) === keyOf(sym));
+  const ny = k >= 0 ? pos.map((p, i) => (i === k ? { ...p, vaerdi: p.vaerdi + kr } : p)) : [...pos, { sym, vaerdi: kr }];
+  R.hvis = { sym, kr, busy: true }; paint(true);
+  try {
+    const efter = await srv.post("/api/markets/risk", { positioner: ny });
+    R.hvis = efter.mangler?.some((m) => keyOf(m) === keyOf(sym)) ? { sym, kr, fejl: `Der var ikke kurser nok til ${sym} – tjek symbolet.` } : { sym, kr, efter };
+  } catch (e) { R.hvis = { sym, kr, fejl: e?.message || "Kunne ikke regne det lige nu." }; }
+  paint(true);
 }
 
 function scanHtmlCard() {
@@ -204,6 +224,7 @@ function detailHtml() {
       ${v ? `<h4>Målt signal</h4><p><b>${esc(v.retning)}</b>${v.sandsynlighed_op != null ? ` · modellens sandsynlighed for stigning over 20 handelsdage: ${da(v.sandsynlighed_op, 0)} %` : ""}</p>
         ${bt?.ok ? `<p class="iv-small muted">Testet på kurser, modellen ikke har set: ${da(bt.traeffer_pct, 0)} % træf mod ${da(bt.naivt_pct, 0)} % ved bare at gætte "stiger". ${bt.paalidelig ? "" : "Ingen dokumenteret fordel – brug det ikke som købssignal."}</p>` : ""}
         ${v.noter?.length ? `<ul class="iv-small">${v.noter.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}` : ""}
+      ${scoreBlock(B.res, d.sym)}
       ${an.nyheder?.opsummering ? `<h4>Hvad siger nyhederne</h4><p>${esc(an.nyheder.opsummering)}</p>` : ""}` : d.loading ? `<p class="muted">Henter nøgletal og nyheder …</p>` : ""}
   </div>${an?.nyheder?.items?.length ? newsHtml(an.nyheder.items, `Nyheder om ${navn}`) : ""}`;
 }
@@ -230,7 +251,7 @@ function paint(force = false) {
     bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl, filter: budFilter }),
     mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${riskCard()}${scanHtmlCard()}</div></div>
     <div id="ivPlus"></div>`,
-    nyheder: () => `${briefHtml()}<div class="iv-chips iv-filter" role="group" aria-label="Vis nyheder">${[["alle", "Alle"], ["da", "Danske"], ["int", "Internationale"], ["mine", "Om mine papirer"]].map(([k, l]) => `<button type="button" class="iv-chip${newsFilter === k ? " on" : ""}" data-news="${k}" aria-pressed="${newsFilter === k}">${l}</button>`).join("")}</div>
+    nyheder: () => `${briefHtml()}${digestHtml(G.res)}<div class="iv-chips iv-filter" role="group" aria-label="Vis nyheder">${[["alle", "Alle"], ["da", "Danske"], ["int", "Internationale"], ["mine", "Om mine papirer"]].map(([k, l]) => `<button type="button" class="iv-chip${newsFilter === k ? " on" : ""}" data-news="${k}" aria-pressed="${newsFilter === k}">${l}</button>`).join("")}</div>
       ${nyh.length ? newsHtml(nyh, newsFilter === "mine" ? "Nyheder om mine papirer" : "Markedsnyheder", 30) : `<div class="card"><p class="muted">${D.news.length ? "Ingen overskrifter passer til filteret lige nu." : D.newsAt ? "Nyhedskilderne svarer ikke lige nu." : "Henter nyheder …"}</p></div>`}`,
   };
   const body = detail ? detailHtml() : (views[tab] || views.overblik)();
@@ -275,6 +296,7 @@ function onSubmit(e) {
   const f = e.target.closest("form[data-form]"); if (!f || !root.contains(f)) return;
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === "hvis") { const kr = toNum(v.kr), sym = String(v.sym || "").trim(); if (!sym || !(kr > 0)) return void toast("Skriv et papir og et beløb"); return void loadWhatIf(sym, Math.round(kr)); }
   if (f.dataset.form === "watch") { const før = T().watch.length; T().watch = addWatch(T().watch, v.sym); if (T().watch.length === før) toast("Står allerede på listen"); persist(); paint(true); load(); }
   if (f.dataset.form === "hold") { const h = normHolding(v); if (!h.sym || !(h.antal > 0)) return void toast("Skriv symbol og antal"); I().holdings.push(h); adding = false; persist(); paint(true); load(); }
   if (f.dataset.form === "alarm" && detail) {
@@ -289,6 +311,7 @@ function setTab(k) {
   tab = TABS.some(([x]) => x === k) ? k : "overblik"; detail = null; I().tab = tab; persist();
   paint(true); root?.scrollIntoView?.({ block: "start" });
   if (tab === "bud" || tab === "overblik") loadIdeas();
+  if (tab === "nyheder") loadDigest();
 }
 
 let wanted = null, wantedTab = null;
@@ -305,6 +328,7 @@ export function renderInvest(el) {
   tab = wantedTab || I().tab || "overblik"; wantedTab = null; if (!TABS.some(([x]) => x === tab)) tab = "overblik";
   paint(); load();
   if (tab === "bud" || tab === "overblik") loadIdeas();
+  if (tab === "nyheder") loadDigest();
   if (wanted) { const s = wanted; wanted = null; openDetail(s); }
   clearInterval(timer);
   timer = setInterval(() => {

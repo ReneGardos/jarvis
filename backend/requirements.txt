@@ -20,6 +20,6 @@ python-docx==1.1.2
 openpyxl==3.1.5
 python-pptx==1.0.2
 pillow==13.0.0
-e2b-desktop
-# e2b trækker wcmatch med; under 13.0 har den en ReDoS-fejl (GHSA-5fhc-4v76-7q52)
-wcmatch>=13.0
+# Skycomputeren bruger Sandbox.create() (SDK v2). Kræv IKKE wcmatch>=13 her: e2b 2.x tillader det ikke, og pip vælger så
+# stille en gammel e2b-desktop 1.0.2, hvor Skycomputeren ikke virker. wcmatch bruges kun til e2b-skabeloner, som Jarvis ikke bygger.
+e2b-desktop>=2.7,<3

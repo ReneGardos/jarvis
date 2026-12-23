@@ -63,6 +63,11 @@ async def overview(db: AsyncSession = Depends(get_db)):
     }
 
 
+@router.post("/system/nudge", summary="Slå hjerteslaget nu, hvis det er over 12 minutter siden")
+async def nudge():
+    return await auto.nudge()
+
+
 @router.get("/system/health")
 async def system_health(db: AsyncSession = Depends(get_db)):
     """System-overblikket: database, hjerteslag, brugerens opgaver og computere – vurderet ud fra rigtige tal."""
