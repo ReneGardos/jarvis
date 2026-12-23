@@ -283,3 +283,21 @@ export function doorBetween(m, a, b) {
 }
 /** Har rummet en dør direkte ud til det fri? */
 export function outerDoor(m, r) { for (const s of ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, r, s)) { if (w.type !== "ext") continue; const [p, q] = span(w, r); if ((w.openings || []).some((o) => o.type === "door" && o.pos >= p && o.pos <= q)) return true; } return false; }
+
+/** Er beskeden en rettelse til den tegning, der allerede ligger i Tegning? (bruges af chatten og talen) */
+export function looksLikeEdit(text, m) {
+  const t = String(text || "").toLowerCase().trim(); if (!m?.walls?.length || t.length < 6 || t.length > 260) return false;
+  if (/\b(adresse|matrikel|byggesag|ny tegning|tegn et (nyt )?hus|\d{4}\s+[a-zæøå])/i.test(t)) return false;   // nyt hus eller adresseopslag hører ikke til her
+  const verb = /(^|\s)(flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
+  const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
+  const thing = /væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  return verb && thing;
+}
+/** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
+export async function editWithAI(generate, m, text) {
+  const raw = await generate([{ role: "system", content: OPS_PROMPT + "\n\nHUSET LIGE NU:\n" + describeModel(m) }, { role: "user", content: text }], { temperature: 0.1, max_tokens: 700, json: true });
+  const { ops, svar } = parseOps(raw);
+  if (!ops.length) return { m, changed: false, tekst: svar || "Det forstod jeg ikke helt. Sig fx “flyt badets østvæg 50 cm”, “sæt et vindue i stuen mod syd” eller “del stuen”." };
+  const out = applyOps(m, ops);
+  return { m: out.m, changed: out.changed, tekst: [...out.gjort.map((t) => "✓ " + t), ...out.fejl.map((t) => "⚠️ " + t)].join("\n") };
+}

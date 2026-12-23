@@ -1,5 +1,9 @@
 # Changelog
 
+## v339 – Ret tegningen fra chatten og med tale
+- **Chat og tale:** når der ligger en tegning i Tegning, kan du skrive eller sige ændringen direkte i chatten – “flyt badets østvæg 50 cm”, “del stuen”, “gør stuen til en udestue”, “lav huset i to etager”. Jarvis udfører den og svarer med, hvad der blev ændret.
+- Almindelige spørgsmål, adresser og nye huse går stadig til den normale chat.
+
 ## Lærred 13: sæt tegningen i bevægelse med stemmen (app v336)
 
 - **Bevægelse uden AI:** "få bilen til at køre", "lad raketten lette", "solen står op og fuglene flyver", "få den til at hoppe". Tingene kan køre, gå, flyve, svømme, sejle, lette, lande, stå op, gå ned, falde, svæve, hoppe, danse, snurre, ryste, banke og blinke. Også "mod venstre", "hurtigt" og "langsomt".
