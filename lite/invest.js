@@ -83,7 +83,7 @@ export function normHolding(h = {}) {
 export function portfolioValue(holdings, quotes, fx = fxRates(quotes)) {
   const by = Object.fromEntries((quotes || []).map((q) => [keyOf(q.symbol), q]));
   const rows = [], mangler = [];
-  let vaerdi = 0, koeb = 0, dag = 0;
+  let vaerdi = 0, koeb = 0, dag = 0, medKoeb = 0, udenKoeb = 0;      // gevinst regnes KUN på papirer med købskurs – ellers tæller de andre som gratis
   for (const h of holdings || []) {
     const q = by[keyOf(h.sym)];
     if (!q?.kurs || !(h.antal > 0)) { rows.push({ ...h, navn: q?.navn || h.sym, mangler: true }); mangler.push(h.sym); continue; }
@@ -92,10 +92,10 @@ export function portfolioValue(holdings, quotes, fx = fxRates(quotes)) {
     const row = { ...h, navn: q.navn || h.sym, valuta: q.valuta || "", nu: q.kurs, aendring_pct: q.aendring_pct, vaerdi: val, gevinst: h.kurs ? val - cost : null,
       gevinst_pct: h.kurs ? Math.round((q.kurs / h.kurs - 1) * 10000) / 100 : null, dag: dagV, vaerdi_dkk: rate ? val * rate : null };
     rows.push(row);
-    if (rate) { vaerdi += val * rate; koeb += cost * rate; dag += dagV * rate; } else mangler.push(`${h.sym} (${q.valuta || "ukendt valuta"})`);
+    if (rate) { vaerdi += val * rate; dag += dagV * rate; if (h.kurs > 0) { koeb += cost * rate; medKoeb += val * rate; } else udenKoeb++; } else mangler.push(`${h.sym} (${q.valuta || "ukendt valuta"})`);
   }
   for (const r of rows) r.andel_pct = r.vaerdi_dkk && vaerdi ? Math.round((r.vaerdi_dkk / vaerdi) * 1000) / 10 : null;
-  return { rows, total: { vaerdi_dkk: vaerdi, koeb_dkk: koeb, gevinst_dkk: koeb ? vaerdi - koeb : null, gevinst_pct: koeb ? Math.round((vaerdi / koeb - 1) * 10000) / 100 : null,
+  return { rows, total: { vaerdi_dkk: vaerdi, koeb_dkk: koeb, gevinst_dkk: koeb ? medKoeb - koeb : null, gevinst_pct: koeb ? Math.round((medKoeb / koeb - 1) * 10000) / 100 : null, uden_koebskurs: udenKoeb,
     dag_dkk: dag, dag_pct: vaerdi - dag ? Math.round((dag / (vaerdi - dag)) * 10000) / 100 : null, stoerste_pct: Math.max(0, ...rows.map((r) => r.andel_pct || 0)) }, mangler };
 }
 
@@ -118,7 +118,11 @@ export function ago(tid, now = Date.now()) {
 export function symbolsToFetch(watch, holdings) {
   const out = [...(watch || []), ...(holdings || []).map((h) => h.sym)].filter(Boolean);
   const seen = new Set(), uniq = out.filter((s) => !seen.has(keyOf(s)) && seen.add(keyOf(s)));
-  return (holdings || []).length ? [...uniq, "DKK=X", "EURDKK=X"].slice(0, 30) : uniq.slice(0, 30);
+  if (!(holdings || []).length) return uniq.slice(0, 30);
+  // Serveren tager højst 30. Er der flere, ryger de sidste fra listen ud – aldrig beholdningen eller valutaen, for så bliver summen forkert.
+  const fx = ["DKK=X", "EURDKK=X"], ejer = new Set(holdings.map((h) => keyOf(h.sym)));
+  let plads = 30 - fx.length - uniq.filter((s) => ejer.has(keyOf(s))).length;
+  return [...uniq.filter((s) => ejer.has(keyOf(s)) || plads-- > 0).slice(0, 30 - fx.length), ...fx];
 }
 
 /** Det, der synkroniseres til serveren, så den kan sende besked om store bevægelser, når appen er lukket. */

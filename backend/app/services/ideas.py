@@ -349,7 +349,12 @@ def risk_stats(series: dict[str, list[float]], weights: dict[str, float], bench:
 async def portfolio_risk(db, positions: list[dict]) -> dict:
     """positions: [{sym, vaerdi}] (værdi i samme valuta, fx kroner). Henter et års kurser pr. papir + S&P 500."""
     pos = [(str(p.get("sym") or "").strip()[:40], float(p.get("vaerdi") or 0)) for p in positions or []]
-    pos = [(s, v) for s, v in pos if s and v > 0][:25]
+    samlet: dict[str, float] = {}
+    for s, v in pos:                                       # samme papir købt ad to gange står to gange i beholdningen: læg værdien sammen
+        if s and v > 0:
+            navn = next((x for x in samlet if x.lower() == s.lower()), s)
+            samlet[navn] = samlet.get(navn, 0.0) + v
+    pos = list(samlet.items())[:25]
     if not pos:
         raise ValueError("Ingen papirer med værdi")
     sem = asyncio.Semaphore(6)
