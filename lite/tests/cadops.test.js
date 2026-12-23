@@ -80,3 +80,9 @@ test("møbler: ryd, indret, flyt og drej", () => {
   const y0 = bed(r.m).y, rot0 = bed(r.m).rot || 0; let q = applyOp(r.m, { op: "flyt_moebel", rum: "Værelse 1", type: bed(r.m).type, retning: "syd", mm: 300 }); assert.ok(!q.fejl, q.fejl); assert.ok(bed(q.m).y <= y0);
   q = applyOp(r.m, { op: "drej_moebel", rum: "Værelse 1", type: bed(r.m).type }); assert.equal(bed(q.m).rot, (rot0 + 90) % 360);
 });
+
+test("gør et rum til udestue: glaspartier i ydervæggene og markeret som tilbygning", () => {
+  const m = hus(), r = applyOp(m, { op: "udestue", rum: "Stue" }); assert.ok(!r.fejl, r.fejl);
+  const glas = r.m.walls.flatMap((w) => w.openings).filter((o) => o.glasvaeg); assert.ok(glas.length >= 2, "glaspartier: " + glas.length); assert.ok(glas.every((o) => o.height === 1900 && o.sill === 200));
+  assert.deepEqual(r.m.meta.tilbygning, ["Stue"]); assert.ok(validateModel(r.m).ok); assert.match(applyOp(m, { op: "udestue", rum: "Gang" }).fejl, /ingen ydervæg/);
+});

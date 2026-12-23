@@ -1,5 +1,10 @@
 # Changelog
 
+## v333 – Tydeligere plantegning og udestue med glas
+- **Plan:** rummene er tonet efter type (bad, wc og bryggers blå; stue og køkken varm; værelser neutral; udhus grøn) og følger rummets rigtige form. Dør- og vinduesmærker skjules, når hele huset vises, og kommer frem ved zoom.
+- **Udestue/udhus:** lette rum fra billedet får glas fra gulv til tag mellem stolperne og tynde vægge – i plan og 3D.
+- **Sig det:** “gør stuen til en udestue” giver glasvægge og markerer rummet som tilbygning.
+
 ## Lærred 10: flere på én gang, kopi, lag og drej med fingeren (app v331)
 
 - **Flere på én gang:** "tegn tre træer", "tegn fem gule stjerner på himlen", "tegn to røde biler til venstre" (højst 10). De står pænt på række, og ting på himlen svæver lidt i forskellig højde.

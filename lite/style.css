@@ -7112,3 +7112,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .pi-why { margin: 8px 0 12px; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .pi-card .row { gap: 8px; } .pi-card .row .btn { flex: 1; }
 .pi-ask h4 { margin: 0 0 4px; } .pi-ask p { margin: 0 0 10px; font-size: 13px; }
+
+/* Plan: rumflader tonet efter rumtype */
+.pe-room.wet { fill: rgba(86, 156, 235, .26); } .pe-room.live { fill: rgba(236, 196, 130, .13); } .pe-room.bed { fill: rgba(200, 210, 225, .09); }
+.pe-room.hall { fill: rgba(255, 255, 255, .02); } .pe-room.out { fill: rgba(120, 200, 150, .13); }
