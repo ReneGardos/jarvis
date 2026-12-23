@@ -86,3 +86,18 @@ test("gør et rum til udestue: glaspartier i ydervæggene og markeret som tilbyg
   const glas = r.m.walls.flatMap((w) => w.openings).filter((o) => o.glasvaeg); assert.ok(glas.length >= 2, "glaspartier: " + glas.length); assert.ok(glas.every((o) => o.height === 1900 && o.sill === 200));
   assert.deepEqual(r.m.meta.tilbygning, ["Stue"]); assert.ok(validateModel(r.m).ok); assert.match(applyOp(m, { op: "udestue", rum: "Gang" }).fejl, /ingen ydervæg/);
 });
+
+// Åbent, vinklet rum: stue øverst + spisestue nedenunder uden væg imellem (som på Renés tegning), og et bad ved siden af
+const vinkel = () => traceToModel({ rum: [{ navn: "Stue", x0: 500, y0: 100, x1: 800, y1: 400, gruppe: 1, maal: ["4,00m"] }, { navn: "Spisestue", x0: 300, y0: 400, x1: 900, y1: 700, gruppe: 1 }, { navn: "Bad", x0: 100, y0: 400, x1: 300, y1: 700, gruppe: 2 }] }, { furnish: false });
+test("del et åbent, vinklet rum ved knækket – så stue og spisestue bliver hvert sit rum", () => {
+  const m = vinkel(); assert.equal(detectRooms(m).length, 2); const åben = namedRooms(m).find((r) => r.area * 1e6 < (r.bbox.x1 - r.bbox.x0) * (r.bbox.y1 - r.bbox.y0) * 0.9);
+  const r = applyOp(m, { op: "del_rum", rum: åben.navn }); assert.ok(!r.fejl, r.fejl); assert.match(r.tekst, /delt med en væg på 4,\d m med dør/);
+  const rooms = detectRooms(r.m); assert.equal(rooms.length, 3); assert.deepEqual(rooms.map((x) => x.name).sort(), ["Bad", "Spisestue", "Stue"]); assert.ok(validateModel(r.m).ok);
+  assert.match(applyOp(m, { op: "del_rum", rum: "Bad" }).fejl, /ren firkant/);
+});
+test("udestue får eget fladt tag, når den dækker en fløj", async () => {
+  const { roofPlan } = await import("../roof3d.js"); let m = applyOp(vinkel(), { op: "del_rum", rum: namedRooms(vinkel()).find((r) => r.area * 1e6 < (r.bbox.x1 - r.bbox.x0) * (r.bbox.y1 - r.bbox.y0) * 0.9).navn }).m;
+  m = { ...m, roof: { type: "gable", pitch: 25, overhang: 400 } }; const før = roofPlan(m).parts; assert.ok(før.length >= 2 && før.every((p) => p.kind !== "flat"));
+  const r = applyOp(m, { op: "udestue", rum: "Stue" }); assert.ok(!r.fejl, r.fejl); assert.equal(r.m.roofParts.length, 1);
+  const efter = roofPlan(r.m).parts; assert.equal(efter.filter((p) => p.kind === "flat").length, 1); assert.equal(efter[0].kind, "gable", "hovedhuset beholder sit tag");
+});

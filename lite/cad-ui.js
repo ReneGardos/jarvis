@@ -7,7 +7,7 @@ import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA,
 import { levelView, mergeLevel, levelName } from "./levels.js";
 import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
 import { OPS_PROMPT, describeModel, parseOps, applyOps } from "./cad-ops.js";
-import { improvements, miniPlan } from "./plan-improve.js";
+import { improvements, miniPlan, modernScore, applyAll, KATEGORIER } from "./plan-improve.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
@@ -944,24 +944,33 @@ async function aiEditModel(cur, instruction) {
 export { aiEditModel };
 
 // ---------------- Planløsning: forslag til et bedre hus ----------------
+let piCat = "alle";
 function renderImprove(m) {
   const host = $("#cadImprove"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller hent et hus først – så foreslår Jarvis forbedringer af planløsningen.</div>`; return; }
-  let list = []; try { list = improvements(m); } catch (e) { console.warn("plan-improve", e); }
-  const dkn = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
-  host.innerHTML = `<div class="pi-head"><h3>Forslag til en bedre planløsning</h3><p class="muted">Jarvis har set på rummenes størrelse, lys og sammenhæng. Hvert forslag vises før og efter – tryk “Brug forslaget” for at tegne det ind. Du kan altid fortryde.</p></div>
-  ${list.length ? list.map((p, i) => `<article class="pi-card" data-pi="${i}">
-      <header><span class="pi-no">${i + 1}</span><h4>${esc(p.titel)}</h4></header>
-      <p>${esc(p.hvorfor)}</p>
+  let list = [], sc = { score: 0, punkter: [] }; try { sc = modernScore(m); list = improvements(m); } catch (e) { console.warn("plan-improve", e); }
+  const dkn = (v) => String(Math.round(v * 10) / 10).replace(".", ","), cats = [...new Set(list.map((p) => p.kategori))], shown = list.filter((p) => piCat === "alle" || p.kategori === piCat);
+  const all = list.length > 1 ? applyAll(m, list) : null;
+  host.innerHTML = `<div class="pi-score"><div class="pi-ring" style="--p:${sc.score}"><b>${sc.score}</b><small>af 100</small></div><div><h3>Moderne-tjek</h3><p class="muted">Hvor tæt er huset på den måde, nye boliger indrettes på?</p></div></div>
+  <ul class="pi-check">${sc.punkter.map((p) => `<li class="${p.ok ? "ok" : "no"}"><i>${p.ok ? "✓" : "✕"}</i><div><b>${esc(p.navn)}</b><small>${esc(p.tekst)}</small></div></li>`).join("")}</ul>
+  ${all && all.brugt.length > 1 && all.score > sc.score ? `<div class="pi-all"><div><b>Det moderniserede hus</b><small>${all.brugt.length} forslag lagt sammen · moderne-tjek ${sc.score} → ${all.score}</small></div><button class="btn primary" type="button" id="piAll">Brug alle</button></div>` : ""}
+  <h3 class="pi-h">Forslag</h3>
+  ${cats.length > 1 ? `<div class="pi-cats" role="tablist"><button type="button" data-pi-cat="alle" aria-selected="${piCat === "alle"}">Alle (${list.length})</button>${cats.map((c) => `<button type="button" data-pi-cat="${c}" aria-selected="${piCat === c}">${KATEGORIER[c] || c}</button>`).join("")}</div>` : ""}
+  ${shown.length ? shown.map((p) => { const i = list.indexOf(p); return `<article class="pi-card">
+      <header><span class="pi-no">${i + 1}</span><h4>${esc(p.titel)}</h4>${p.score.efter > p.score.foer ? `<span class="pi-up">+${p.score.efter - p.score.foer}</span>` : ""}</header>
+      <p class="pi-princip">${esc(p.princip)}</p><p>${esc(p.hvorfor)}</p>
       <div class="pi-plans"><figure>${miniPlan(m, { w: 260 })}<figcaption>Nu</figcaption></figure><figure class="ny">${miniPlan(p.m, { w: 260, mark: p.tal.map((t) => t.navn) })}<figcaption>Forslag</figcaption></figure></div>
-      ${p.tal.length ? `<div class="cad-kpi">${p.tal.map((t) => `<div><span>${esc(t.navn)}</span><b>${dkn(t.foer)} → ${t.efter == null ? "–" : dkn(t.efter)} m²</b></div>`).join("")}</div>` : ""}
+      ${p.tal.length ? `<div class="cad-kpi">${p.tal.map((t) => `<div><span>${esc(t.navn)}</span><b>${dkn(t.foer)} → ${dkn(t.efter)} m²</b></div>`).join("")}</div>` : ""}
+      <details class="pi-det"><summary>Det bliver ændret (${p.gjort.length})</summary><ul>${p.gjort.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>
       <ul class="pi-why">${p.gevinst.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>
       <div class="row"><button class="btn primary" type="button" data-pi-use="${i}">Brug forslaget</button><button class="btn" type="button" data-pi-3d="${i}">Se i 3D</button></div>
-    </article>`).join("") : `<div class="card"><p>Jarvis fandt ingen oplagte forbedringer – rummene har fornuftige størrelser, lys og forbindelser.</p></div>`}
-  <div class="card pi-ask"><h4>Har du selv en idé?</h4><p class="muted">Skriv eller sig den, så tegner Jarvis den ind – fx “gør badet 3 meter bredt” eller “fjern væggen mellem køkken og stue”.</p><div class="row"><button class="btn" type="button" id="piAsk">✦ Skriv en ændring</button><button class="btn" type="button" id="piTalk">🎙 Sig det</button></div></div>`;
-  const use = (i, then) => { const p = list[i]; if (!p) return; setModel(p.m); refresh(); toast("✓ " + p.titel + " er tegnet ind – fortryd med ↶ i Plan"); then?.(); };
-  host.querySelectorAll("[data-pi-use]").forEach((b) => (b.onclick = () => use(+b.dataset.piUse, () => renderImprove(getModel()))));
-  host.querySelectorAll("[data-pi-3d]").forEach((b) => (b.onclick = () => use(+b.dataset.pi3d, () => setPane("3d"))));
+    </article>`; }).join("") : `<div class="card"><p>Jarvis fandt ingen oplagte forbedringer her – huset følger allerede de fleste moderne indretningsgreb.</p></div>`}
+  <div class="card pi-ask"><h4>Har du selv en idé?</h4><p class="muted">Skriv eller sig den, så tegner Jarvis den ind – fx “gør badet 3 meter bredt”, “del stuen”, “gør stuen til en udestue” eller “fjern væggen mellem køkken og stue”.</p><div class="row"><button class="btn" type="button" id="piAsk">✦ Skriv en ændring</button><button class="btn" type="button" id="piTalk">🎙 Sig det</button></div></div>`;
+  const use = (mm, titel, then) => { setModel(mm); refresh(); toast("✓ " + titel + " er tegnet ind – fortryd med ↶ i Plan"); then?.(); };
+  host.querySelectorAll("[data-pi-use]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.piUse]; if (p) use(p.m, p.titel, () => renderImprove(getModel())); }));
+  host.querySelectorAll("[data-pi-3d]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.pi3d]; if (p) use(p.m, p.titel, () => setPane("3d")); }));
+  host.querySelectorAll("[data-pi-cat]").forEach((b) => (b.onclick = () => { piCat = b.dataset.piCat; renderImprove(getModel()); }));
+  if ($("#piAll")) $("#piAll").onclick = () => use(all.m, "Det moderniserede hus", () => renderImprove(getModel()));
   $("#piAsk").onclick = () => $("#wsAsk")?.click(); $("#piTalk").onclick = () => $("#wsTalk")?.click();
 }
 

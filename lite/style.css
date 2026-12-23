@@ -7122,3 +7122,22 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 /* Plan: rumflader tonet efter rumtype */
 .pe-room.wet { fill: rgba(86, 156, 235, .26); } .pe-room.live { fill: rgba(236, 196, 130, .13); } .pe-room.bed { fill: rgba(200, 210, 225, .09); }
 .pe-room.hall { fill: rgba(255, 255, 255, .02); } .pe-room.out { fill: rgba(120, 200, 150, .13); }
+
+/* Planløsning: moderne-tjek og kategorier */
+.pi-score { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; } .pi-score h3 { margin: 0 0 2px; font-size: 18px; } .pi-score p { margin: 0; font-size: 13px; }
+.pi-ring { flex: 0 0 76px; height: 76px; border-radius: 50%; display: grid; place-content: center; text-align: center; background: radial-gradient(closest-side, var(--bg, #0b0f15) 78%, transparent 80%), conic-gradient(var(--accent) calc(var(--p) * 1%), rgba(255, 255, 255, .1) 0); }
+.pi-ring b { font-size: 24px; line-height: 1; } .pi-ring small { font-size: 10px; color: var(--muted); }
+.pi-check { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.pi-check li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-bottom: 1px solid var(--line); } .pi-check li:last-child { border-bottom: 0; }
+.pi-check i { flex: 0 0 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 700; margin-top: 1px; }
+.pi-check .ok i { background: rgba(63, 185, 80, .2); color: #5fd47a; } .pi-check .no i { background: rgba(227, 161, 60, .18); color: #f1cf95; }
+.pi-check b { display: block; font-size: 13.5px; } .pi-check small { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; }
+.pi-all { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--accent); background: rgba(64, 224, 255, .08); margin-bottom: 14px; }
+.pi-all div { flex: 1; min-width: 0; } .pi-all b { display: block; font-size: 14.5px; } .pi-all small { display: block; font-size: 12px; color: var(--muted); }
+.pi-h { margin: 4px 0 8px; font-size: 16px; }
+.pi-cats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 10px; } .pi-cats::-webkit-scrollbar { display: none; }
+.pi-cats button { flex: 0 0 auto; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); font: 600 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
+.pi-cats button[aria-selected="true"] { color: var(--text); border-color: var(--accent); background: rgba(64, 224, 255, .12); }
+.pi-up { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: rgba(63, 185, 80, .18); color: #5fd47a; font-size: 12px; font-weight: 700; }
+.pi-princip { font-style: italic; color: var(--muted) !important; border-left: 3px solid var(--accent); padding-left: 10px; }
+.pi-det { margin: 0 0 8px; font-size: 13px; } .pi-det summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 4px 0; } .pi-det ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); display: grid; gap: 3px; }

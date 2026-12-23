@@ -6,6 +6,11 @@
 - **Tegn og sæt i gang på én gang:** "tegn en blå bil der kører".
 - **Video:** bevægelsen vises med det samme og kører i ring; "gem" gemmer den som video. "Stop bilen" eller "stop bevægelserne" stopper igen. Solen står op bag horisonten, når der er en baggrund.
 - En fugl eller en ballon "til venstre" er nu i luften i stedet for på jorden.
+## v337 – Udestue findes selv, moderne-tjek og forslag som hele indretningsgreb
+- **Udhus/udestue:** findes nu direkte på billedet ud fra glas og stolper – også når AI'en ikke peger på det. Får glasvægge og eget fladt tag. Et stiplet overdækket areal tegnes ikke.
+- **Døre og vinduer fra billedet:** sættes dér, hvor de er tegnet (hullerne i væggene), i stedet for et gæt.
+- **Planløsning bygget om:** moderne-tjek med otte punkter og point, og forslag som hele greb – køkken-alrum, forældreafdeling, hjemmekontor, bryggers som praktisk indgang, glas fra gulv til loft, bad med bruseniche, gæstebad, terrassedør. Kategorier, “Brug alle” og liste over, hvad der ændres.
+- **Nye ting at sige:** “del stuen” (væg dér, hvor et åbent rum knækker) og “gør stuen til en udestue”.
 
 ## Lærred 12: baggrunde og del gruppen op (app v335)
 

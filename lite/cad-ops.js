@@ -187,7 +187,27 @@ export function applyOp(model, op) {
         for (let k = 0; k < cnt; k++) { const pos = a + 150 + bw / 2 + k * (bw + 120); if (fits(w, pos, bw)) { w.openings.push({ type: "window", width: bw, height: 1900, sill: 200, glasvaeg: true, pos: Math.round(pos) }); n++; } } w.openings.sort((p, q) => p.pos - q.pos); }
       if (!n) throw new Error(`${r.navn} har ingen ydervæg med plads til glas.`);
       m.meta = { ...(m.meta || {}), tilbygning: [...new Set([...(m.meta?.tilbygning || []), r.name || r.navn])] };
-      return { m, tekst: `${r.navn} er nu en let tilbygning med glas fra gulv til tag (${n} glaspartier).` };
+      m.roofParts = [...(m.roofParts || []), { x0: r.bbox.x0, y0: r.bbox.y0, x1: r.bbox.x1, y1: r.bbox.y1, type: "flat", tilbyg: true }];
+      return { m, tekst: `${r.navn} er nu en let tilbygning med glas fra gulv til tag (${n} glaspartier) og eget fladt tag.` };
+    }
+    if (kind === "delrum") {
+      // Del et åbent, vinklet rum med en væg dér, hvor det knækker (fx stue | spisestue).
+      // Knækket er et væghjørne inde i rummets omrids; hver mulig væg prøves, og den der giver præcis ét rum mere, bruges.
+      const r = need(op.rum), b = r.bbox, n0 = rooms.length, pad = 300;
+      const pts = new Map(); for (const w of m.walls) for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) if (x > b.x0 + pad && x < b.x1 - pad && y > b.y0 + pad && y < b.y1 - pad) pts.set(Math.round(x / 20) + "," + Math.round(y / 20), [x, y]);
+      const corners = [...pts.values()]; if (!corners.length) throw new Error(`${r.navn} er en ren firkant – der er ikke noget knæk at dele ved.`);
+      const hit = (v, dx, dy) => { let best = Infinity; for (const w of m.walls) { const vert = isV(w), hor = isH(w); if (dx && vert) { const t = (w.x1 - v[0]) * dx, lo = Math.min(w.y1, w.y2) - 80, hi = Math.max(w.y1, w.y2) + 80; if (t > 200 && v[1] >= lo && v[1] <= hi) best = Math.min(best, t); } if (dy && hor) { const t = (w.y1 - v[1]) * dy, lo = Math.min(w.x1, w.x2) - 80, hi = Math.max(w.x1, w.x2) + 80; if (t > 200 && v[0] >= lo && v[0] <= hi) best = Math.min(best, t); } } return best; };
+      const want = /vand|øst|vest|tværs/i.test(op.retning || "") ? true : /lod|nord|syd/i.test(op.retning || "") ? false : null, cands = [];
+      for (const v of corners) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (want != null && !!dx !== want) continue; const t = hit(v, dx, dy); if (!Number.isFinite(t) || t < 900) continue;
+        const end = [v[0] + dx * t, v[1] + dy * t], wall = { x1: Math.round(v[0]), y1: Math.round(v[1]), x2: Math.round(end[0]), y2: Math.round(end[1]), thickness: 108, type: "int", openings: [] };
+        const test = { ...m, walls: [...m.walls, wall] }, after = namedRooms(test); if (after.length !== n0 + 1) continue;
+        const names = new Set(after.map((x) => x.name)), nye = [...names].filter((x) => !rooms.some((q) => q.name === x)).length;
+        cands.push({ wall, len: t, toCorner: corners.some((c) => Math.hypot(c[0] - end[0], c[1] - end[1]) < 120), nye }); }
+      const cut = cands.sort((p, q) => q.nye - p.nye || q.toCorner - p.toCorner || p.len - q.len)[0];
+      if (!cut) throw new Error(`Jeg kunne ikke finde et sted at dele ${r.navn}.`);
+      if (!op.aaben && cut.len >= 1400) cut.wall.openings.push({ type: "door", width: Math.min(Math.round(+op.bredde || 900), Math.round(cut.len - 400)), height: 2100, sill: 0, pos: Math.round(cut.len / 2) });
+      m.walls.push(cut.wall);
+      return { m, tekst: `${r.navn} er delt med en væg på ${dk(cut.len / 1000)} m${cut.wall.openings.length ? " med dør" : ""}.` };
     }
     if (kind === "tag") {
       const T = { saddeltag: "gable", sadeltag: "gable", gable: "gable", valmtag: "hip", valm: "hip", hip: "hip", fladt: "flat", flat: "flat", fladttag: "flat", ensidig: "mono", mono: "mono" }, type = T[norm(op.type)] || m.roof?.type || "gable";
@@ -233,7 +253,8 @@ Mulige ændringer (brug rummenes navne præcis som de står i listen):
 {"op":"flyt_moebel","rum":"Stue","type":"sofa","retning":"nord","mm":500}   {"op":"drej_moebel","rum":"Stue","type":"sofa"}
 {"op":"indret","rum":"Værelse 1"}   // møblér rummet efter dets type; uden "rum" = hele huset.   {"op":"ryd_moebler","rum":"Stue"}
 Møbeltyper: ${Object.keys(CATALOG).join(", ")}
-{"op":"udestue","rum":"Stue"}   // gør rummet til en let tilbygning/udestue med glasvægge
+{"op":"del_rum","rum":"Stue"}   // sæt en væg (med dør) dér, hvor et åbent, vinklet rum knækker – fx mellem stue og spisestue. "aaben":true = uden dør
+{"op":"udestue","rum":"Stue"}   // gør rummet til en let tilbygning/udestue med glasvægge og eget fladt tag
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"etager","antal":2}   {"op":"vaeghoejde","mm":2500}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
