@@ -157,7 +157,10 @@ async def run(browser, name, w, h, touch):
 
     # Drej skærmen: planen tilpasses, og intet overlapper
     await mode("plan"); await page.set_viewport_size({"width": h, "height": w}); await page.wait_for_timeout(800)
-    fit = await page.evaluate("(() => { const s = document.querySelector('.pe-svg'), r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.abs(r.width / r.height - v.width / v.height); })()")
+    for _ in range(25):  # vent på omtegningen (langsom maskine)
+        fit = await page.evaluate("(() => { const s = document.querySelector('.pe-svg'), r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.abs(r.width / r.height - v.width / v.height); })()")
+        if fit < 0.05: break
+        await page.wait_for_timeout(200)
     assert fit < 0.05, (name, "planen blev ikke tilpasset", fit)
     assert not (o := await page.evaluate(OVERLAP)), (name, "drejet", o)
     # Fuld skærm hænger ikke ved, når man går til en anden side og kommer igen
