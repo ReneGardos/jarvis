@@ -144,19 +144,25 @@ function setFull(on) {
 }
 /** Holder fladen på plads mellem topbjælke, sidemenu og dok – også når menuen foldes sammen, eller skærmen drejes. */
 function followFrame(box) {
-  const top = document.querySelector("header.top"), dock = document.querySelector("nav.dock"); let wide = null;
+  const top = document.querySelector("header.top"), dock = document.querySelector("nav.dock"); let wide = null, seen = false;
   const place = () => {
-    if (!box.isConnected) { ro?.disconnect(); removeEventListener("resize", place); removeEventListener("jarvis:cadframe", place); removeEventListener("keydown", esc); return; }
+    if (!box.isConnected && !seen) return;   // siden er ikke sat ind endnu
+    seen = true;
+    if (!box.isConnected) { ro?.disconnect(); mo?.disconnect(); removeEventListener("resize", place); removeEventListener("jarvis:cadframe", place); removeEventListener("keydown", esc); return; }
     const t = top?.getBoundingClientRect(), d = dock?.getBoundingClientRect(), gap = innerWidth >= 700 && innerHeight > 520 ? 12 : 0, set = (k, v) => box.style.setProperty(k, Math.max(0, Math.round(v)) + "px");
-    set("--ws-t", (t?.height ? t.bottom : 0) + gap); set("--ws-l", (t?.width ? t.left : 0) + gap); set("--ws-r", gap); set("--ws-b", d?.height ? innerHeight - d.top + 6 : gap);
+    set("--ws-t", (t?.height ? t.bottom : 0) + gap); const rail = document.querySelector("nav.rail"), rr = rail && getComputedStyle(rail).display !== "none" ? rail.getBoundingClientRect() : null;
+    set("--ws-l", Math.max(t?.width ? t.left : 0, rr?.width ? rr.right : 0) + gap); set("--ws-r", gap); set("--ws-b", d?.height ? innerHeight - d.top + 6 : gap);
     box.classList.toggle("card", gap > 0);
     const w = box.clientWidth >= 1100; if (wide !== null && w !== wide && pane === "plan") setPane("plan"); wide = w;   // plan og 3D side om side eller ej
   };
   const esc = (e) => { if (e.key === "Escape" && full && !e.defaultPrevented && !document.querySelector(".pe-fly:not([hidden]), .cad-more[open], .pe-tip:not([hidden]), dialog[open]")) setFull(false); };
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
   [top, dock, box].forEach((e) => e && ro?.observe(e));
+  // Sidemenuen kan komme til eller foldes sammen, efter Tegning er åbnet
+  const mo = typeof MutationObserver === "function" ? new MutationObserver(() => requestAnimationFrame(place)) : null;
+  mo?.observe(document.body, { childList: true, attributes: true, attributeFilter: ["class", "data-rail", "style"] }); mo?.observe(document.documentElement, { attributes: true });
   addEventListener("resize", place); addEventListener("jarvis:cadframe", place); addEventListener("keydown", esc);
-  scrollTo(0, 0); place();
+  scrollTo(0, 0); place(); requestAnimationFrame(place); setTimeout(place, 400);
 }
 
 export function renderDrawing(host) {

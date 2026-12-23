@@ -54,6 +54,9 @@ async def run(browser, name, w, h, touch):
     mode = lambda k: press(f".ws-modes [data-mode='{k}']")
     walls = lambda: page.evaluate("import('./core.js').then(m => m.state.settings.cadModel.walls.length)")
 
+    for _ in range(20):  # appen kan stadig være ved at starte op på en langsom maskine
+        if not await page.evaluate(OVERLAP): break
+        await page.wait_for_timeout(300)
     # Plan: hele huset med målkæder fri af øerne
     assert not (o := await page.evaluate(OVERLAP)), (name, "plan", o)
     hid = await page.evaluate("""() => { const c = document.querySelector('.pe-svg').getBoundingClientRect(), hits = [...document.querySelectorAll('.pe-svg .pe-wall, .pe-svg .pe-hit')].map(e => e.getBoundingClientRect()), isl = ['.pe-toolbar', '.pe-float', '.pe-laybtn'].map(s => document.querySelector(s).getBoundingClientRect());
