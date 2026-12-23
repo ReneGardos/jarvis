@@ -21,6 +21,37 @@ export const DOC_TYPES = {
   gdpr_indsigt: { label: "GDPR-indsigt", plural: "GDPR-indsigter", icon: "file", hint: "se hvad et firma har om dig" },
 };
 export const SECTION_KINDS = ["text", "steps", "list", "facts", "table", "quote", "image"];
+/** Design-temaer til dokumenter (skrifttype, farve, forside). "klassisk" = det oprindelige udseende. */
+export const DESIGNS = {
+  klassisk: { label: "Klassisk", accent: "#1b1f24" },
+  moderne: { label: "Moderne", accent: "#2563eb" },
+  elegant: { label: "Elegant", accent: "#8a6d3b" },
+  farverig: { label: "Farverig", accent: "#e1306c" },
+  minimal: { label: "Minimal", accent: "#111111" },
+};
+/** Gyldigt design eller null. Ren funktion. */
+export function cleanDesign(d) {
+  if (!d || typeof d !== "object") return null;
+  const tema = DESIGNS[d.tema] ? d.tema : DESIGNS[d.theme] ? d.theme : "klassisk";
+  const farve = /^#[0-9a-f]{6}$/i.test(String(d.farve ?? d.accent ?? "")) ? String(d.farve ?? d.accent).toLowerCase() : DESIGNS[tema].accent;
+  return { tema, farve, forside: d.forside === true || d.cover === true };
+}
+/** Ekstra CSS til et design (lægges efter grund-CSS'en). Ren funktion. */
+export function designCss(d) {
+  const x = cleanDesign(d); if (!x) return "";
+  const a = x.farve;
+  const base = `h2{color:${a}} .steps>li::before{background:${a}} blockquote{border-left-color:${a}} th{border-bottom-color:${a}} .totals .sum{border-top-color:${a}} a{color:${a}} .kicker{color:${a}}`;
+  const theme = {
+    klassisk: "",
+    moderne: `body{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:16.5px} h1{font-weight:800;letter-spacing:-.02em} h2{font-weight:700;padding-bottom:6px;border-bottom:2px solid ${a}22} .meta li{background:${a}14}`,
+    elegant: `body{font-family:Georgia,"Times New Roman",serif;font-size:17.5px;line-height:1.7} h1,h2,h3,.kicker{font-family:Georgia,"Times New Roman",serif;font-weight:400} h1{font-size:40px;letter-spacing:.01em} h2{font-style:italic} .kicker{text-transform:uppercase;letter-spacing:.18em;font-size:11px}`,
+    farverig: `h1{color:${a};font-weight:800} h2{background:${a};color:#fff;display:inline-block;padding:4px 12px;border-radius:8px} .facts div{background:${a}12;border-color:${a}33} .meta li{background:${a}1c}`,
+    minimal: `body{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:16px;color:#222} h1{font-weight:300;font-size:38px} h2{font-weight:500;font-size:18px;text-transform:uppercase;letter-spacing:.08em} .meta li{background:none;border:1px solid #ddd}`,
+  }[x.tema];
+  const cover = x.forside ? `.doc>header{min-height:82vh;display:flex;flex-direction:column;justify-content:flex-end;padding:28px;border-radius:14px;background:linear-gradient(160deg,${a},${a}aa);color:#fff;margin-bottom:28px} .doc>header .kicker,.doc>header .sub{color:#ffffffd0} .doc>header .meta li{background:#ffffff22}
+@media print{.doc>header{min-height:250mm;break-after:page;border-radius:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}}` : "";
+  return `${base}\n${theme}\n${cover}\n@media print{h2,.steps>li::before,.facts div{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
+}
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const str = (v, max = 400) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const text = (v, max = 12000) => String(v ?? "").replace(/\r/g, "").trim().slice(0, max);
@@ -60,6 +91,7 @@ export function normalizeDoc(raw, { type, now = Date.now() } = {}) {
     coverQuery: str(r.cover_query ?? r.forsidebillede, 80),
     sources: arr(r.sources ?? r.kilder).slice(0, 30).map((s) => ({ title: str(s?.title ?? s, 160), url: safeUrl(s?.url) })).filter((s) => s.title),
     createdAt: +r.createdAt || now, updatedAt: now,
+    ...(cleanDesign(r.design) ? { design: cleanDesign(r.design) } : {}),
   };
 }
 
@@ -151,7 +183,7 @@ export function docHtml(doc, { company = null, customer = null } = {}) {
       <div class="totals"><div><span>I alt ekskl. moms</span><span>${kr(t.sub)} kr.</span></div><div><span>Moms 25 %</span><span>${kr(t.moms)} kr.</span></div><div class="sum"><span>I alt</span><span>${kr(t.total)} kr.</span></div></div>`;
   }
   const src = doc.sources?.length ? `<section class="sec sources"><h2>Kilder</h2><ol>${doc.sources.map((s) => `<li>${s.url ? `<a href="${esc(s.url)}">${esc(s.title)}</a>` : esc(s.title)}</li>`).join("")}</ol></section>` : "";
-  return `<!doctype html><html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(doc.title)}</title><style>${CSS}</style></head>
+  return `<!doctype html><html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(doc.title)}</title><style>${CSS}</style>${doc.design ? `<style>${designCss(doc.design)}</style>` : ""}</head>
 <body><article class="doc t-${esc(doc.type)}">${top}${offer}${doc.sections.map((s, i) => sectionHtml(s, i, doc)).join("")}${src}<p class="foot">Lavet med Jarvis · ${esc(date)}</p></article></body></html>`;
 }
 

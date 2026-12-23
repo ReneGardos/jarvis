@@ -1,6 +1,6 @@
 # Changelog
 
-## Investering som sin egen app: faner, Jarvis' bud og flere nyheder (app v316)
+## Investering som sin egen app: faner, Jarvis' bud og flere nyheder (app v318)
 
 - **Fire faner:** Overblik, Jarvis' bud, Mine papirer og Nyheder. Siden husker, hvilken fane du stod på.
 - **Jarvis' bud:** Jarvis måler selv ca. 30 store danske og amerikanske aktier og de største mønter plus din egen liste, og viser en rangliste med score 0–100, grunde, advarsler og risiko for hvert papir. Scoren bygger på momentum, trend, afstand til årets top, overophedning og udsving; dagens overskrifter kan flytte den højst 6 point.
@@ -8,6 +8,20 @@
 - **I chatten:** spørg "hvad er dine bedste bud?" og få ranglisten som kort.
 - **Nyheder:** egen fane med op til 30 overskrifter og filtre for danske, internationale og nyheder om dine egne papirer.
 - Ranglisten er en måling, ikke en anbefaling. Jarvis kender ikke din økonomi og lægger ingen ordrer.
+
+## Skriv: Jarvis skriver og designer et dokument, mens du taler – og gemmer det som PDF (app v316)
+
+- **Sig "skriv et brev til udlejeren om varmen"** (eller "lav en pdf til kunderne", "design en folder", "diktér") → siden **Skriv** åbner, og Jarvis begynder at skrive. Nye afsnit kommer frem, mens AI'en skriver.
+- **Tal videre:** "tilføj et afsnit om priser", "gør indledningen kortere", "fjern afsnit 3" – Jarvis bygger videre på dokumentet, mens mikrofonen lytter.
+- **Diktat:** sig "diktér", så skrives det, du siger, ordret. "Ny overskrift Priser", "punkt gratis fragt", "nyt afsnit", "slet sidste sætning", "stop diktat".
+- **Design:** fem temaer (Klassisk, Moderne, Elegant, Farverig, Minimal), egen farve og en forside – med stemmen ("gør det elegant") eller knapperne. Gratis billeder, når Jarvis foreslår dem.
+- **"Gem som PDF"** åbner udskriften, hvor du vælger Gem som PDF. Dokumentet gemmes løbende under Dokumenter. Fortryd og nyt dokument.
+- Findes i menuen (Skab og undersøg → Skriv), i søgningen og med "åbn skriveren".
+## v317 – Plantegning fra billede tegnes rigtigt op
+- **Ny metode:** AI'en peger rummene ud på billedet og læser de trykte mål; vægge, målestok, døre og vinduer regnes derefter ud i Jarvis. Før skrev AI'en selv alle vægge og digtede et andet hus.
+- **Alle rum med:** også gang, entré, wc, bryggers og udhus – og husets rigtige form med fremspring.
+- **Målestok fra de trykte mål** (fx "3,46m"); uden mål bruges et anslået areal.
+- **Besked bagefter:** hvor mange rum, m², døre og vinduer der blev fundet, og hvad der blev udeladt (fx overdækket terrasse).
 
 ## v315 – Billeder i chatten virker igen, og plantegninger kan tegnes op
 
