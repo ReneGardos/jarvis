@@ -70,6 +70,8 @@ export const ACTIONS = {
   business_update: { label: "Hvad hvis – forretningsplan", auto: true, server: true },
   market_analyze: { label: "Markedsanalyse", auto: true, server: true },
   market_ideas: { label: "Jarvis' bud – målt rangliste", auto: true, server: true },
+  market_thesis: { label: "For og imod – ét papir", auto: true, server: true },
+  portfolio_check: { label: "Tjek af min beholdning", auto: true, server: true },
   animate: { label: "Animation", auto: true },
   waiting: { label: "Venter på dig", auto: true },
   quote_stats: { label: "Tilbud – konvertering", auto: true },
@@ -128,6 +130,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
 Jarvis' bud: {"tool":"market_ideas"} – når brugeren spørger efter dine bedste bud, de bedste investeringer/aktier lige nu, hvad man skal kigge på eller købe. Værktøjet måler ca. 30 store danske og amerikanske aktier og mønter + brugerens liste og giver en rangliste med score, grunde, risiko og et tilbageblik. Gengiv den som en MÅLT rangliste, ikke en anbefaling; lov aldrig afkast, og find ikke selv på papirer ·
+{"tool":"market_thesis","symbol":"novo|NVDA|btc"} – argumenter FOR og IMOD ét papir ud fra målte tal og dagens overskrifter (med kilder). Brug den når brugeren spørger "skal jeg købe X", "hvad taler for/imod X", "er X en god aktie". Sig aldrig køb/sælg – gengiv begge sider. · {"tool":"portfolio_check"} – tjekker brugerens beholdning i Investering: udsving, en dårlig dag, skæve vægte, papirer der følges ad. Brug den ved "tjek min beholdning/portefølje", "hvor stor er min risiko", "er jeg spredt nok".
 Marked: {"tool":"market_analyze","symbol":"AAPL|novo|btc|eth","type":"aktie|krypto"} – kurs, nøgletal, nyheder og et signal testet på historikken. Lov aldrig at noget stiger; gengiv resultatets sandsynlighed, træfprocent og forbehold, og sig at det ikke er rådgivning ·
 Animation (30 skabeloner til korte lodrette videoer; brug brugerens egne ord og tal – opfind ikke tal): {"tool":"animate","type":"rute|overskrift|lag|klaptavle|soejleby|graf|globus|svaerm|foer_efter|gitter|blaatryk|papir|lancering|notifikationer|flow|blaek|slag|taeller|hologram|streg|tid|hoejdekort|neon|partikler|drejeskive|pengestak|kvittering|isbjerg|tjekliste|terminal","titel":"…","under":"…","punkter":["…"],"tal":[1,2]} (åbner siden Animationer, hvor den spiller og kan gemmes som video) ·
 YouTube-video (manus i YouTube-studiet; brugeren godkender før noget lægges op): {"tool":"youtube_video","ide":"…","kanal_emne":"(kun hvis kanalen ikke har et emne)"}
@@ -166,7 +169,7 @@ Brug kun handlinger når brugeren beder om noget der skal gøres. Opfind aldrig 
 // Værktøjsgrupper: kun de grupper der passer til samtalen sendes med (sparer ~1.000 tokens pr. besked → færre "rate limit").
 const GROUP_OF_LINE = [
   ...MORE_GROUPS,
-  [/property_|deal_calc|reno_plan|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|market_ideas|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
+  [/property_|deal_calc|reno_plan|Aktiv boligsag/, "bolig"], [/business_|idea_test|Aktiv forretningsplan/, "forretning"], [/estate_|Mine ejendomme|Brugerens ejendomme/, "ejendom"], [/market_analyze|market_ideas|market_thesis|portfolio_check|trade_/, "marked"], [/lead_find|lead_/, "leads"], [/"tool":"waiting"|ads_research/, "leads"], [/"tool":"animate"/, "anim"], [/cloud_pc|Skycomputer/, "skypc"], [/drawing_create/, "tegning"], [/agreement_create|week_plan|payroll|route_day/, "rengoering"],
   [/customer_create|job_create|job_status|invoice_|company_set|employee_create|firma_/, "firma"], [/n8n_run/, "n8n"], [/"tool":"mac"/, "mac"],
   [/mail_check|mail_send|mail_draft|mail_autoreply/, "mail"], [/seo_audit/, "web"],
 ];
@@ -301,6 +304,8 @@ export function describe(a) {
     case "business_update": return Object.entries(a.aendringer || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "den aktive plan";
     case "market_analyze": return String(a.symbol || "").toUpperCase();
     case "market_ideas": return "ca. 30 aktier og mønter + din liste";
+    case "market_thesis": return a.symbol || "";
+    case "portfolio_check": return "din beholdning i Investering";
     case "animate": return String(a.titel || a.type || "");
     case "youtube_video": return String(a.ide || a.idea || "");
     case "waiting": case "quote_stats": return "";
@@ -562,6 +567,24 @@ export async function runControl(a, deps) {
       const res = await api.get(`/api/markets/ideas?symbols=${encodeURIComponent((st.settings.trader?.watch || []).slice(0, 12).join(","))}`);
       const i = (st.settings.invest ||= {}), før = (i.bud || []).length; i.bud = Bud.snapshotPicks(i.bud || [], res); if (i.bud.length !== før) save("settings");
       return { ok: true, lead: "", text: Bud.budText(res), html: `${Bud.budChatHtml(res)}<p><button type="button" class="btn sub sm" data-mk="tab:bud">Åbn Jarvis' bud i Investering</button></p>` };
+    }
+    case "market_thesis": {
+      const sym = String(a.symbol || "").trim(); if (!sym) return { ok: false, text: "Hvilket papir? Skriv fx novo, NVDA eller btc." };
+      const Bud = await import("./invest-bud.js"), t = await api.get(`/api/markets/thesis?symbol=${encodeURIComponent(sym)}`);
+      const side = (k) => (t[k] || []).map((p) => p.tekst).join("; ") || "ingen punkter";
+      return { ok: true, lead: "", text: `${t.navn} (score ${t.score} af 100). ${t.kort || ""} FOR: ${side("for")}. IMOD: ${side("imod")}. ${t.forbehold} Gengiv begge sider og sig ikke køb eller sælg.`,
+        html: `<div class="ec"><h4>${esc(t.navn || sym)} · score ${t.score} af 100</h4>${Bud.thesisHtml(t)}<p><button type="button" class="btn sub sm" data-mk="open:${esc(sym)}">Åbn papiret i Investering</button></p></div>` };
+    }
+    case "portfolio_check": {
+      const [Bud, Inv, { state: st }] = await Promise.all([import("./invest-bud.js"), import("./invest.js"), import("./core.js")]);
+      const hold = st.settings.invest?.holdings || [];
+      if (!hold.length) return { ok: false, text: "Der står ingen papirer i beholdningen endnu. Tilføj dem under Investering → Mine papirer.", html: `<p><button type="button" class="btn sub sm" data-mk="tab:mine">Åbn Mine papirer</button></p>` };
+      const q = await api.get(`/api/markets/quotes?symbols=${encodeURIComponent(Inv.symbolsToFetch([], hold).join(","))}`);
+      const pv = Inv.portfolioValue(hold, q.kurser || []), rows = pv.rows.filter((r) => r.vaerdi_dkk > 0);
+      if (!rows.length) return { ok: false, text: "Jeg kunne ikke hente kurser til beholdningen lige nu." };
+      const risk = await api.post("/api/markets/risk", { positioner: rows.map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) })) });
+      const navne = Object.fromEntries(rows.map((r) => [Inv.keyOf(r.sym), r.navn])), fund = Bud.checkup(risk, null, navne);
+      return { ok: true, lead: "", text: Bud.checkupText(fund, risk), html: `${Bud.checkupHtml(fund)}${Bud.riskHtml(risk, navne, rows.reduce((x, r) => x + r.vaerdi_dkk, 0), false)}<p><button type="button" class="btn sub sm" data-mk="tab:mine">Åbn Mine papirer</button></p>` };
     }
     case "business_plan": case "idea_test": case "business_update": case "market_analyze": {
       const F = await import("./forretning.js");
