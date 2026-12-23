@@ -42,3 +42,11 @@ test("seenText husker hvad billedet viste til opfølgende spørgsmål", () => {
   assert.equal(seenText({ ting: "blandingsbatteri", maerke: "Grohe", model: "", tilstand: "skadet", skade: "drypper", tekst: "" }), "[Billedet viste: blandingsbatteri – Grohe; skade: drypper]");
   assert.equal(seenText(null), "");
 });
+
+import { isPlanImage, planReply, wantsPlanDrawn } from "../image-help.js";
+test("plantegning på et billede: genkendes, og ønsket om at få den tegnet forstås", () => {
+  assert.ok(isPlanImage({ ting: "Plantegning af et enfamiliehus" })); assert.ok(isPlanImage({ ting: "bolig", soeg: "house floor plan" })); assert.ok(!isPlanImage({ ting: "opvaskemaskine" })); assert.ok(!isPlanImage(null));
+  for (const t of ["tegn den", "Tegn den op i CAD", "lav den til en 3D model", "kan du gentegne? tegn den", "importer den som tegning"]) assert.ok(wantsPlanDrawn(t), t);
+  for (const t of ["", "hvad er det?", "hvor stor er stuen på tegningen", "tjek tegningen", "er der fejl i tegningen", "lav et tilbud"]) assert.ok(!wantsPlanDrawn(t), t);
+  assert.match(planReply({ ting: "plantegning", tekst: "STUE 4,00 m" }), /STUE 4,00 m/);
+});

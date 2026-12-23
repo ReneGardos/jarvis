@@ -483,7 +483,7 @@ test("fælles grænse: ingen store → kun lokal; store tæller på tværs; nede
 });
 
 // ---------------- Minutloftet (8.000 tokens hos Groqs gratis niveau) ----------------
-import { fitPayload, trimMessages, estTokens, parseTooLarge } from "../api/chat.js";
+import { fitPayload, trimMessages, estTokens, parseTooLarge, countImages, IMAGE_TOKENS } from "../api/chat.js";
 
 test("passer til minutloftet: max_tokens skæres ned, før der sendes", () => {
   const messages = [{ role: "system", content: "x".repeat(16000) }, { role: "user", content: "hej" }];   // ≈5.000 tokens input
@@ -517,4 +517,18 @@ test("413 'Request too large' → samme model prøves igen med en mindre foresp�
   assert.equal(sent[1].model, sent[0].model, "samme model");
   assert.ok(sent[1].max_tokens < sent[0].max_tokens, "mindre forespørgsel");
   assert.deepEqual(parseTooLarge("on input tokens per minute (ITPM): Limit 7000, Requested 8635"), { limit: 7000, requested: 8635, inputOnly: true });
+});
+
+test("billede + lang systemprompt: skæres til, så to billedkald kan nås inden for Groqs 7.000 input-tokens i minuttet", async () => {
+  const sent = [];
+  fakeGroq((url, init) => { sent.push(JSON.parse(init.body)); return sse(["En plantegning"]); });
+  const img = { type: "image_url", image_url: { url: "data:image/jpeg;base64,/9j/4AAQ" } };
+  const r = await chat(post({ messages: [{ role: "system", content: "ROLLE " + "s".repeat(17400) + " SIDSTE REGEL" }, { role: "user", content: [{ type: "text", text: "Hvad viser billedet?" }, img] }], max_tokens: 4096 }));
+  assert.equal(r.status, 200); assert.match(await r.text(), /En plantegning/);
+  assert.equal(sent.length, 1, "afvises ikke først");
+  const b = sent[0];
+  assert.equal(b.model, "qwen/qwen3.8-27b"); assert.equal(countImages(b.messages), 1, "billedet er stadig med");
+  assert.ok(estTokens(b.messages) + IMAGE_TOKENS <= 4000, String(estTokens(b.messages)));
+  assert.ok(b.max_tokens >= 3000 && estTokens(b.messages) + IMAGE_TOKENS + b.max_tokens <= 8000);
+  assert.match(b.messages[0].content, /^ROLLE/); assert.match(b.messages[0].content, /SIDSTE REGEL$/);
 });

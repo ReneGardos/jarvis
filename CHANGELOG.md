@@ -1,5 +1,11 @@
 # Changelog
 
+## v315 – Billeder i chatten virker igen, og plantegninger kan tegnes op
+
+- **Fejlen:** "billedforståelse kræver en vision-model". Groq har kun én åben billedmodel tilbage (qwen3.8), og beskeden var 292 tokens for lang til dens loft på 7.000 pr. minut. AI-serveren holder nu billedkald på højst 4.000 tokens, så to kald kan nås i samme minut, og de døde modeller er fjernet.
+- **Plantegning som billede:** Jarvis genkender den og tilbyder at tegne den op. "Tegn den op" laver et nyt projekt i Tegning. Man kan også skrive "tegn den" sammen med billedet.
+- Tests: `tests/api.test.mjs`, `lite/tests/image_plan_ui.py`.
+
 ## v314 – Tegning: fuld skærm er nu et valg
 
 - Tegning ligger inde i appen igen, så topbjælke, menu og dok er synlige. Knappen ⤢ øverst til højre slår fuld skærm til; ⤢, ‹ eller Esc slår den fra. Tegning starter altid inde i appen.

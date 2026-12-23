@@ -49,6 +49,11 @@ export function groqPayload(model, { messages, temperature, max_tokens, json, ef
 // max_tokens. En lang systemprompt + historik + max_tokens 4096 kunne derfor blive afvist (413) hos ALLE modeller,
 // så chatten bare sagde "AI-udbyderen svarede med en fejl". Nu gør vi forespørgslen mindre, så den passer.
 export const TPM = { groq: 8000 };
+// Billeder: Groq regner hvert billede som 2.048 tokens, og qwen3.8 har et loft på 7.000 INPUT-tokens pr. minut.
+// Appen ser ofte på billedet to gange (hvad er det? → svar), så hvert kald holdes på højst 4.000 – ellers afvises nr. to.
+export const IMAGE_TOKENS = 2048;
+export const VISION_INPUT = { groq: 4000 };
+export const countImages = (messages = []) => messages.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.filter((p) => p.type === "image_url").length : 0), 0);
 /** Groft skøn over tokens i beskederne (dansk tekst ≈ 3,2 tegn pr. token; billeder tæller ikke her). Ren funktion. */
 export function estTokens(messages = []) {
   let chars = 0;
@@ -67,8 +72,9 @@ export function trimMessages(messages, cut) {
   }
   // 2) stadig for stor: forkort systemprompten (det sidste af den er mindst vigtigt – værktøjslister o.l.)
   if (saved < cut && out[0]?.role === "system" && typeof out[0].content === "string") {
-    const keep = Math.max(1500, out[0].content.length - Math.ceil((cut - saved) * 3.2) - 200);
-    if (keep < out[0].content.length) { saved += Math.ceil((out[0].content.length - keep) / 3.2); out[0].content = out[0].content.slice(0, keep) + "\n…"; }
+    // Midten skæres ud: rollen står først, og reglerne for netop denne opgave (fx billedhjælp) står sidst
+    const sys = out[0].content, keep = Math.max(1500, sys.length - Math.ceil((cut - saved) * 3.2) - 200);
+    if (keep < sys.length) { saved += Math.ceil((sys.length - keep) / 3.2); const head = Math.round(keep * 0.45); out[0].content = sys.slice(0, head) + "\n…\n" + sys.slice(sys.length - (keep - head)); }
   }
   return { messages: out, saved };
 }
@@ -107,7 +113,13 @@ export function opener(list, payload, env = process.env, fetchFn = (...a) => fet
   /** true = svar åbnet · null = prøv næste model · "skip" = prøv næste udbyder */
   const attempt = async (c) => {
     // Passer forespørgslen til udbyderens minutloft FØR vi sender (sparer en afvisning)
-    let pl = TPM[c.provider] ? fitPayload(payload, TPM[c.provider]) : payload;
+    let pl = payload;
+    const imgs = VISION_INPUT[c.provider] ? countImages(payload.messages) : 0;
+    if (imgs) {
+      const text = Math.max(900, VISION_INPUT[c.provider] - imgs * IMAGE_TOKENS);
+      pl = fitPayload(payload, text, { inputOnly: true });
+      pl = { ...pl, max_tokens: Math.min(pl.max_tokens, Math.max(900, (TPM[c.provider] || 8000) - text - imgs * IMAGE_TOKENS - 250)) };
+    } else if (TPM[c.provider]) pl = fitPayload(payload, TPM[c.provider]);
     for (let shrink = 0; ; shrink++) {
       const r = await attemptOnce(c, pl);
       if (r?.tooLarge && shrink < 2) { pl = fitPayload(pl, r.tooLarge.limit, r.tooLarge); continue; }   // gør den mindre og prøv igen
