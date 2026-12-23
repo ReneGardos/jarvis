@@ -1,6 +1,6 @@
 // Fanen Planløsning: hele nye planløsninger til huset – idé for idé, med flere varianter, før/efter-tegninger,
 // 3D-forhåndsvisning (uden at røre tegningen), pris og omfang. Regnearbejdet ligger i plan-improve.js; her er kun skærmen.
-import { modernScore, improvements, storeForslag, planSvg, planDiff, scopeOf, roomRects, GRAD, FARVER, PRISKILDER } from "./plan-improve.js";
+import { modernScore, improvements, storeForslag, planSvg, planDiff, scopeOf, roomRects, haveside, medHaveside, HAVESIDER, GRAD, FARVER, PRISKILDER } from "./plan-improve.js";
 import { mesh3d } from "./cad.js";
 import { CATALOG } from "./cad-items.js";
 
@@ -51,6 +51,12 @@ const CSS = `
 .pl-rum { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; font-size: 12.5px; margin: 6px 0; } .pl-rum div { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--line); padding: 3px 0; } .pl-rum .ny { color: #4ade80; font-weight: 650; } .pl-rum h5 { grid-column: span 1; margin: 0 0 2px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .pl-act { display: grid; grid-template-columns: 1fr; gap: 8px; } .pl-act .btn { width: 100%; justify-content: center; } .pl-act .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pl-smaa { margin-bottom: 14px; } .pl-smaa > summary { cursor: pointer; font-weight: 650; font-size: 15px; padding: 8px 0; } .pl-lille { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); } .pl-lille div { flex: 1; min-width: 0; } .pl-lille b { display: block; font-size: 14px; } .pl-lille small { color: var(--muted); font-size: 12.5px; line-height: 1.35; display: block; }
+.pl-have { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 12px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); font-size: 13px; }
+.pl-have > b { font-size: 13.5px; } .pl-have .seg { display: inline-grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.pl-have .seg button { padding: 7px 12px; border: 0; background: none; color: var(--muted); font: 650 13px Inter, system-ui, sans-serif; cursor: pointer; } .pl-have .seg button + button { border-left: 1px solid var(--line); } .pl-have .seg button[aria-pressed="true"] { background: #6ee7a0; color: #04121a; }
+.pl-have small { flex: 1 1 180px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.pl-tjek { margin: 0 0 12px; padding: 9px 11px; border-radius: 12px; background: rgba(255, 255, 255, .04); font-size: 12.5px; line-height: 1.5; } .pl-tjek b { font-size: 13.5px; margin-right: 6px; } .pl-tjek .op { color: #5fd47a; display: inline-block; margin-right: 8px; } .pl-tjek .ned { color: #ffb3b3; display: inline-block; margin-right: 8px; }
+.pl-tjek p { margin: 5px 0 0; color: var(--muted); } .pl-tjek.fald { background: rgba(227, 161, 60, .12); border: 1px solid rgba(227, 161, 60, .35); }
 .pl-blink { animation: plBlink .55s ease-in-out infinite alternate; } @keyframes plBlink { from { opacity: 1; } to { opacity: .15; } }
 @media (min-width: 760px) { .pl-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pl-plans[data-vis] figure { display: block !important; } .pl-vis { display: none; } .pl-3d { display: block; margin-top: 10px; } .pl-3d canvas { height: 420px; } .pl-tip { display: none; } .pl-act { grid-template-columns: 1.3fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .pl-mark, .pl-blink { animation: none; } }`;
@@ -67,15 +73,21 @@ const houseBox = (m) => { const xs = m.walls.flatMap((w) => [w.x1, w.x2]), ys = 
 const antal = (d) => d.vaek.length + d.nye.length + d.nyeDoere.length + d.nytGlas.length + d.nyeYderdoere.length;
 
 function legend(d) {
-  const ch = [[d.nye.length, "#4ade80", "ny væg", ""], [d.vaek.length, "#ff5d5d", "væg væk", ""], [d.nyeDoere.length, "#fbbf24", d.nyeDoere.length === 1 ? "ny dør" : "nye døre", "r"], [d.nytGlas.length + d.nyeYderdoere.length, "#40c8ff", "nyt glas / dør ud", "r"]].filter((x) => x[0]);
-  return `<div class="pl-legend">${ch.map(([n, c, t, k]) => `<span><i class="${k}" style="background:${c}"></i><b>${n}</b> ${t}</span>`).join("")}${FARVER.slice(0, 4).map((f) => `<span><i style="background:${f.farve}"></i>${f.navn}</span>`).join("")}</div>`;
+  const ch = [[d.koekken ? 1 : 0, "#fb923c", "køkkenet flyttes – nyt vand og afløb", "r"], [d.nye.length, "#4ade80", "ny væg", ""], [d.vaek.length, "#ff5d5d", "væg væk", ""], [d.nyeDoere.length, "#fbbf24", d.nyeDoere.length === 1 ? "ny dør" : "nye døre", "r"], [d.nytGlas.length + d.nyeYderdoere.length, "#40c8ff", "nyt glas / dør ud", "r"]].filter((x) => x[0]);
+  return `<div class="pl-legend">${ch.map(([n, c, t, k]) => `<span><i class="${k}" style="background:${c}"></i>${t.startsWith("køkkenet") ? "" : `<b>${n}</b> `}${t}</span>`).join("")}${FARVER.slice(0, 4).map((f) => `<span><i style="background:${f.farve}"></i>${f.navn}</span>`).join("")}</div>`;
+}
+/** Moderne-tjekket for varianten – og hvorfor, hvis den mister punkter eller ender lavere end i dag. */
+function tjekHtml(sc, flest) {
+  const tabt = sc.tabt || [], vundet = sc.vundet || [], fald = sc.efter < sc.foer;
+  const hvorfor = tabt.length ? `${fald ? "Lavere end i dag, fordi" : "Mister point, fordi"} ${tabt.map((t) => `${t.fordi || t.navn.toLowerCase()} (${t.navn.toLowerCase()}: ${t.tekst.replace(/\.$/, "").toLowerCase()})`).join("; ")}.${flest ? " Det er prisen for flere værelser – tjekket måler moderne indretning, ikke antal rum." : ""}` : "";
+  return `<div class="pl-tjek${fald ? " fald" : ""}"><b>Moderne-tjek ${sc.foer}&nbsp;→&nbsp;${sc.efter}</b> ${vundet.map((n) => `<span class="op">+ ${esc(n)}</span>`).join(" ")} ${tabt.map((t) => `<span class="ned">− ${esc(t.navn)}</span>`).join(" ")}${hvorfor ? `<p>${esc(hvorfor)}</p>` : ""}</div>`;
 }
 function prisHtml(o) {
-  const omf = [o.vaegVaek && `${dk(o.vaegVaek)} m indervæg væk`, o.vaegNy && `${dk(o.vaegNy)} m ny indervæg`, o.doere && `${o.doere} ${o.doere === 1 ? "ny dør" : "nye døre"}`, o.lukkede && `${o.lukkede} dør${o.lukkede === 1 ? "" : "e"} lukkes`, o.glas && `${o.glas} nye vinduer/glasdøre (${dk(o.glasM2)} m²)`, o.vaadrum.length ? `Vådrum bygges om: ${o.vaadrum.map((r) => `${r.navn} ${dk(r.m2)} m²`).join(", ")}` : "Vådrum røres ikke"].filter(Boolean);
+  const omf = [o.vaegVaek && `${dk(o.vaegVaek)} m indervæg væk`, o.vaegNy && `${dk(o.vaegNy)} m ny indervæg`, o.doere && `${o.doere} ${o.doere === 1 ? "ny dør" : "nye døre"}`, o.lukkede && `${o.lukkede} dør${o.lukkede === 1 ? "" : "e"} lukkes`, o.glas && `${o.glas} ${o.glas === 1 ? "nyt vindue/glasdør" : "nye vinduer/glasdøre"} (${dk(o.glasM2)} m²)`, o.nyeHuller && `${o.nyeHuller} ${o.nyeHuller === 1 ? "nyt hul" : "nye huller"} i ydermur`, o.udvidede && `${o.udvidede} vindueshul${o.udvidede === 1 ? "" : "ler"} gøres større`, o.vaadrum.length ? `Vådrum bygges om: ${o.vaadrum.map((r) => `${r.navn} ${dk(r.m2)} m²`).join(", ")}` : "Vådrum røres ikke"].filter(Boolean);
   return `<section class="pl-pris"><header><b>Pris og omfang</b><span class="pl-grad ${o.grad}">${GRAD[o.grad]}</span></header>
     <div class="pl-kr">${o.hoej ? `${kr(o.lav)}–${kr(o.hoej)} kr. <small>inkl. moms</small>` : "Ingen byggearbejde"}</div>
     <p class="pl-groft">Groft overslag ud fra tegningens mål og vejledende enhedspriser – ikke et tilbud. Få mindst to tilbud, før du beslutter noget.</p>
-    <div class="pl-omf">${omf.map((x) => `<span>${esc(x)}</span>`).join("")}${o.baerende.length ? `<span class="adv">⚠ ${o.baerende.length} væg${o.baerende.length === 1 ? "" : "stykker"} kan være bærende</span>` : ""}</div>
+    <div class="pl-omf">${omf.map((x) => `<span>${esc(x)}</span>`).join("")}${o.koekken ? `<span class="adv">⚠ Køkkenet flyttes ca. ${dk(o.koekken.m)} m – nyt vand, afløb og el er med i prisen</span>` : ""}${o.baerende.length ? `<span class="adv">⚠ ${o.baerende.length} væg${o.baerende.length === 1 ? "" : "stykker"} kan være bærende</span>` : ""}</div>
     <details class="pl-det"><summary>Sådan er prisen regnet</summary>
       <table class="pl-tab"><tr><th>Post</th><th>Mængde</th><th>Kr.</th></tr>${o.poster.map((p) => `<tr><td>${esc(p.post)}${p.kunHvis ? " <small>kun i den høje pris</small>" : ""}<small>${esc(p.kilde)}</small></td><td>${dk(p.maengde)} ${p.enhed}</td><td>${kr(p.lav)}–${kr(p.hoej)}</td></tr>`).join("")}
       <tr><td>Uforudset</td><td>10–15 %</td><td></td></tr></table>
@@ -93,24 +105,26 @@ export function renderImprove(host, m, api) {
   if (!document.getElementById("plCss")) { const s = document.createElement("style"); s.id = "plCss"; s.textContent = CSS; document.head.appendChild(s); }
   stop3d();
   if (!m?.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller hent et hus først – så foreslår Jarvis nye planløsninger.</div>`; return; }
-  if (st.m !== m) { st.m = m; st.vari = {}; st.vis = "efter"; try { st.sc = modernScore(m); } catch { st.sc = { score: 0, punkter: [] }; } try { st.F = storeForslag(m); } catch (e) { console.warn("planløsning", e); st.F = []; } try { st.smaa = improvements(m); } catch { st.smaa = []; } if (st.ide >= st.F.length) st.ide = 0; }
-  const { F, sc, smaa } = st, I = F[st.ide], vi = I ? Math.min(st.vari[I.id] || 0, I.varianter.length - 1) : 0, v = I?.varianter[vi];
+  if (st.m !== m) { st.m = m; st.vari = {}; st.vis = "efter"; try { st.hv = haveside(m); } catch { st.hv = {}; } try { st.sc = modernScore(m); } catch { st.sc = { score: 0, punkter: [] }; } try { st.F = storeForslag(m); } catch (e) { console.warn("planløsning", e); st.F = []; } try { st.smaa = improvements(m); } catch { st.smaa = []; } if (st.ide >= st.F.length) st.ide = 0; }
+  const { F, sc, smaa } = st, hv = st.hv || {}, I = F[st.ide], vi = I ? Math.min(st.vari[I.id] || 0, I.varianter.length - 1) : 0, v = I?.varianter[vi];
   const use = (mm, titel, d) => { api.setModel(mm); api.refresh(); api.setPane("plan"); const n = antal(d); try { api.focusPlan?.(houseBox(mm), (s) => changeMarks(d, s)); } catch (e) { console.warn(e); } api.toast(`✓ ${titel} er tegnet ind${n ? ` – ${n} ændringer blinker på planen` : ""}. Fortryd med ↶.`); };
   host.innerHTML = `<div class="plw">
   <details class="pl-score"><summary><div class="pi-ring" style="--p:${sc.score}"><b>${sc.score}</b><small>af 100</small></div><div><b>Moderne-tjek: ${sc.score} af 100</b><small>${sc.punkter.filter((p) => p.ok).length} af ${sc.punkter.length} punkter er opfyldt i dag</small></div><i>Se punkter</i></summary>
     <ul class="pi-check">${sc.punkter.map((p) => `<li class="${p.ok ? "ok" : "no"}"><i>${p.ok ? "✓" : "✕"}</i><div><b>${esc(p.navn)}</b><small>${esc(p.tekst)}</small></div></li>`).join("")}</ul></details>
-  ${I ? `<h3 class="pl-h">Nye planløsninger til dit hus</h3><p class="pl-sub">${F.length} idéer med flere varianter. Ydervægge, bad og wc bliver, hvor de er – resten af huset lægges om.</p>
+  ${I ? `<h3 class="pl-h">Nye planløsninger til dit hus</h3><p class="pl-sub">${F.length} idéer med varianter, der er tydeligt forskellige. Bad og wc bliver, hvor de er. Vægge må stå nye steder, og nogle varianter flytter køkkenet eller sætter et nyt vindue i ydervæggen – det står på varianten og er med i prisen.</p>
+  <div class="pl-have" role="group" aria-label="Havesiden"><b>Haven ligger mod</b><span class="seg">${HAVESIDER.map(([k, t]) => `<button type="button" data-pl-have="${k}" aria-pressed="${hv.side === k}">${t}</button>`).join("")}</span><small>${hv.kilde === "valgt" ? "Valgt af dig. Terrassedør og opholdsrum lægges mod haven." : hv.kilde === "grund" ? "Gættet ud fra grunden (siden med mest grund). Ret den, hvis det er forkert." : hv.side ? "Gættet ud fra de største vinduer. Vælg den rigtige side, så retter forslagene sig efter den." : "Vælg siden, så lægger forslagene terrassedør og opholdsrum mod haven."} Nord er op på tegningen.</small></div>
   <div class="pl-ideer" role="tablist">${F.map((x, i) => `<button type="button" role="tab" data-pl-ide="${i}" aria-selected="${i === st.ide}"><b>${esc(x.titel)}</b><small>${x.varianter.length} variant${x.varianter.length === 1 ? "" : "er"}</small></button>`).join("")}</div>
   <article class="pl-card" data-pl-id="${v.id}">
     <h4>${esc(I.titel)}</h4><p class="pl-ide">${esc(I.ide)}</p>
     <div class="pl-var" role="tablist" aria-label="Varianter">${I.varianter.map((x, i) => `<button type="button" role="tab" data-pl-var="${i}" aria-selected="${i === vi}"><span>${i + 1}</span>${esc(x.navn)}</button>`).join("")}</div>
     <div class="pl-fit"><b>Derfor passer det til dit hus</b><p>${esc(v.passer)}</p></div>
     <div class="pl-vis" role="tablist" aria-label="Visning">${[["foer", "I dag"], ["efter", "Forslaget"], ["3d", "3D"]].map(([k, t]) => `<button type="button" role="tab" data-pl-vis="${k}" aria-selected="${st.vis === k}">${t}</button>`).join("")}</div>
-    <div class="pl-plans" data-vis="${st.vis}"><figure class="foer" data-pl-flip="efter">${planSvg(m, { diff: v.diff, side: "foer" })}<figcaption>I dag</figcaption></figure><figure class="efter" data-pl-flip="foer">${planSvg(v.m, { diff: v.diff })}<figcaption>Forslaget</figcaption></figure></div>
+    <div class="pl-plans" data-vis="${st.vis}"><figure class="foer" data-pl-flip="efter">${planSvg(m, { diff: v.diff, side: "foer", have: hv.side })}<figcaption>I dag</figcaption></figure><figure class="efter" data-pl-flip="foer">${planSvg(v.m, { diff: v.diff, have: hv.side })}<figcaption>Forslaget</figcaption></figure></div>
     <div class="pl-3d"><div class="pl-3dmsg">Henter 3D …</div></div>
     <p class="pl-tip">Tryk på tegningen for at skifte mellem i dag og forslaget</p>
     ${legend(v.diff)}
     <ul class="pl-pkt">${v.punkter.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+    ${tjekHtml(v.score, I.id === "flest")}
     ${rumHtml(v)}
     ${prisHtml(v.omfang)}
     <div class="pl-act"><button class="btn primary" type="button" id="plUse">Brug forslaget</button><div class="two"><button class="btn" type="button" id="pl3d">Se i 3D</button><button class="btn" type="button" id="plHolo">◈ Hologram</button></div></div>
@@ -119,6 +133,7 @@ export function renderImprove(host, m, api) {
   <div class="card pi-ask"><h4>Har du selv en idé?</h4><p class="muted">Skriv eller sig den, så tegner Jarvis den ind – fx “gør badet 3 meter bredt”, “del stuen” eller “fjern væggen mellem køkken og stue”.</p><div class="row"><button class="btn" type="button" id="piAsk">✦ Skriv en ændring</button><button class="btn" type="button" id="piTalk">🎙 Sig det</button></div></div></div>`;
   const q = (s) => host.querySelector(s), again = () => renderImprove(host, m, api);
   host.querySelectorAll("[data-pl-ide]").forEach((b) => (b.onclick = () => { st.ide = +b.dataset.plIde; again(); }));
+  host.querySelectorAll("[data-pl-have]").forEach((b) => (b.onclick = () => { if (b.getAttribute("aria-pressed") === "true" && hv.kilde === "valgt") return; const mm = medHaveside(m, b.dataset.plHave); api.setModel(mm); api.toast(`Haven ligger mod ${b.textContent.toLowerCase()} – forslagene er regnet om.`); api.refresh(); }));
   host.querySelectorAll("[data-pl-var]").forEach((b) => (b.onclick = () => { st.vari[I.id] = +b.dataset.plVar; again(); }));
   const setVis = (k) => { st.vis = k; q(".pl-plans").dataset.vis = k; host.querySelectorAll("[data-pl-vis]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.plVis === k))); q(".pl-tip").hidden = k === "3d"; if (k === "3d") start3d(q(".pl-3d"), m, v, api); else if (!wide()) stop3d(); };
   const wide = () => matchMedia("(min-width: 760px)").matches;
