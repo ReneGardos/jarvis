@@ -23,3 +23,16 @@ test("René 23/12 på iPad: de tre sætninger, der gik galt", () => {
 test("nærmeste navn: kun når ét ligner klart mest", () => {
   assert.equal(nearest("bordetx", [["a", "bordet"], ["b", "kortet"]]), "a"); assert.equal(nearest("kontet", [["a", "kortet"], ["b", "konten"]]), ""); assert.equal(nearest("abc", [["a", "abcde"]]), "");
 });
+
+test("René 23/12 på iPhone: ordret, hvad talegenkendelsen skrev", async () => {
+  const { unclear, readTolk, tolkPrompt } = await import("../tolk.js");
+  assert.ok(wantsSketch(wish("Tejn Reket")), wish("Tejn Reket")); assert.equal(wish("Tejn Reket"), "tegn en raket"); assert.equal(wish("tegn raketten"), "tegn raketten");
+  assert.equal(wish("Tegnet billede af en raket."), "tegn en raket."); assert.equal(wish("Læv en PDF-fil."), "lav en PDF-fil."); assert.ok(wantsBoard(wish("Læv en PDF-fil.")));
+  for (const t of ["Læv et billede, Henrik Hedt.", "En raket."]) { assert.ok(unclear(t), t); assert.ok(!wantsSketch(wish(t)), "den tager tolken"); }
+  assert.equal(readTolk('{"ordre":"tegn en raket","sikker":85}'), "tegn en raket"); assert.equal(readTolk('{"ordre":"slet alt","sikker":30}'), ""); assert.equal(readTolk("øh"), "");
+  assert.match(tolkPrompt("En raket.", ["René: Læv et billede"])[1].content, /Læv et billede/);
+  assert.ok(!unclear("hvad er klokken") && !unclear("Hvor meget har jeg tjent?") && !unclear("tak") && !unclear("og hvad med solnedgangen"));
+});
+test("almindelige sætninger bliver ikke rettet i stykker", () => {
+  for (const t of ["hvis du får tid, så ring til Hansen", "lov mig at du husker det", "tegnet på bagsiden er rødt", "tegn en hund", "lav en 3D-tegning af en bil", "vis mig et billede af en ørn", "sæt grafen ind i pdf'en", "tegn stolen", "lag på lag"]) assert.equal(wish(t), t, t);
+});

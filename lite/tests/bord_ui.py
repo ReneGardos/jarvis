@@ -69,6 +69,8 @@ async def voice(p, wav):
     # René på iPad 23/12: de sætninger, der gik galt
     first = ["Åben lærede.", "Jeg vil gerne have, at du tegner en raket.", "Kan du gøre den rød?"]
     todo = first + ["Åben bordet."]
+    # og på iPhone kl. 23.44: ordret, hvad talegenkendelsen skrev
+    phone = ["Tejn Reket", "Læv et billede, Henrik Hedt."]
     second = ["Lav en graf med januar 10, februar 20 og marts 35.", "Lav en 3D-tegning af en bil.", "Lav en PDF.", "Sæt grafen og tegningen ind i PDF'en.", "Vis dokumentet."]
 
     async def stt(route):
@@ -78,13 +80,26 @@ async def voice(p, wav):
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route("**/api/**", lambda r: r.fulfill(status=500 if "/api/tts" in r.request.url else 200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}"))
+    tolk = []
+    async def chat(route):
+        m = json.loads(route.request.post_data or "{}").get("messages", [])
+        if "Du retter dansk tale" in str(m[0].get("content")): tolk.append(m[-1]["content"]); out = '{"ordre":"tegn en raket","sikker":88}'
+        else: out = '{"memories":[]}'
+        await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body=sse(out))
+    await page.route("**/api/chat", chat)
     await page.route("**/api/stt**", stt)
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("Promise.all([import('./core.js'), import('./app.js'), import('./voice.js'), import('./bord-ui.js')]).then(([c, a, v, b]) => { window.__v = v; window.__bd = b; c.state.settings.voiceEngine = 'device'; c.state.settings.voiceBrief = false; a.go('home'); })")
     await page.wait_for_function("window.__v"); await page.evaluate("window.__v.voiceTap()")
     await page.wait_for_selector(".bord", timeout=60000)
     sk = await page.evaluate("import('./sketch-ui.js').then((m) => m.snapshot().scene)"); assert sk["objects"].get("raket"), (heard, list(sk["objects"]))
-    todo += second
+    # forfra fra talesiden: "Tejn Reket" uden AI, og "Læv et billede, Henrik Hedt." gennem tolken
+    for t in phone:
+        await page.evaluate("window.__v.stopVoice()"); await page.evaluate("window.__bd.hear('luk alt', { quiet: true })"); await page.evaluate("import('./app.js').then((m) => m.go('voice'))"); await page.wait_for_function("!document.querySelector('.bord')")
+        todo.append(t); await page.evaluate("window.__v.voiceTap()")
+        await page.wait_for_function("window.__bd.snapshot().board.panels[0]?.scene?.objects.raket && document.querySelector('.bord')", timeout=60000)
+    assert len(tolk) == 1 and "Henrik Hedt" in tolk[0], tolk
+    await page.evaluate("window.__bd.hear('luk alt', { quiet: true })"); todo += second
     try:
         await page.wait_for_function("(() => { const b = window.__bd.snapshot().board, d = b.panels.find((p) => p.kind === 'dok'); return b.panels.length === 3 && d.doc.sections.length === 2 && b.focus === d.id && !!document.querySelector('.bord'); })()", timeout=90000)
     except Exception:
