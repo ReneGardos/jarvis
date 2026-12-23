@@ -6891,6 +6891,10 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .ivr { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivr li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) 3em; column-gap: 8px; align-items: center; } .ivr li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivr li b { text-align: right; } .ivr li small { grid-column: 2 / -1; font-size: 11px; }
 .ivb-meter.lav .fg { fill: var(--bad); }
+.ivb-score small.iv-chg { display: block; font-size: 10.5px; white-space: nowrap; }
+.ivw { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; } .ivw p { margin: 0 0 6px; }
+.ivw-t { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 6px; } .ivw-t th, .ivw-t td { padding: 4px 0; text-align: right; font-weight: 500; } .ivw-t tbody th, .ivw-t thead th:first-child { text-align: left; font-weight: 400; }
+.ivw-t thead th { font-size: 11px; color: var(--muted); } .ivw-t td.up { color: var(--ok); } .ivw-t td.down { color: var(--bad); }
 .ivs { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; } .ivs li small { grid-column: 2; text-align: right; font-size: 11px; }
 .ivt { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; } .ivt summary { cursor: pointer; } .ivt summary span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
