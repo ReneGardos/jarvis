@@ -27,7 +27,10 @@ export function attachSite(m, d) {
     const gap = Math.max(B.minX - cx, cx - B.maxX, B.minY - cy, cy - B.maxY, 0); return { ...u, pts, _c: [cx, cy], _gap: gap }; }).filter((u) => u.pts.length >= 3);
   const kept = site.grundPts ? all.filter((u) => inside(u._c, site.grundPts)) : all.filter((u) => u._gap <= 10000).sort((p, q) => p._gap - q._gap).slice(0, 3);
   const fravalgt = all.length - kept.length;
-  site.udhuse = kept.map(({ _c, _gap, ...u }) => u);
+  // Kortet kalder ofte alt "Anneks" eller "Bygning". Giv et bedre navn ud fra størrelsen – og nummerér, hvis flere hedder det samme.
+  const named = kept.map(({ _c, _gap, ...u }) => ({ ...u, type: buildingName(u) })), count = {};
+  for (const u of named) count[u.type] = (count[u.type] || 0) + 1; const seen = {};
+  site.udhuse = named.map((u) => (count[u.type] > 1 ? { ...u, type: `${u.type} ${(seen[u.type] = (seen[u.type] || 0) + 1)}` } : u));
   if (s.addrPt) site.addrPt = T(s.addrPt);
   // Verdenshjørner kan kun føres med, når tegningen ikke er drejet (ellers ville nordpil og sol pege forkert)
   if (!site.grundPts && !site.udhuse.length) return { fejl: "Kortet har ikke skellet for den adresse, og der ligger ingen udhuse tæt på huset – der er ikke noget at lægge ind. (Skellet kræver Datafordeler-nøglen under Konto → Nøgler.)" };
@@ -40,6 +43,13 @@ export function attachSite(m, d) {
     afvig > 1.5 ? `Kortets hus er ${String(afvig).replace(".", ",")} m anderledes i ydermål end din tegning – tjek, at grunden ligger rigtigt om huset.` : null,
     "Ligger det spejlvendt i forhold til virkeligheden, så sig det."].filter(Boolean);
   return { m: { ...m, site }, tekst: `${site.adresse || "Adressen"}: ${dele.join(" og ")} er lagt om huset.`, noter };
+}
+
+/** Navn til en bygning på grunden: kortets eget navn, hvis det siger noget – ellers et gæt ud fra areal og form. */
+export function buildingName(u) {
+  const t = String(u?.type || "").trim(); if (/garage|carport|skur|drivhus|udestue|vinterhave|redskab|værksted|stald|lade/i.test(t)) return t.charAt(0).toUpperCase() + t.slice(1);
+  const xs = (u?.pts || []).map((p) => p[0]), ys = (u?.pts || []).map((p) => p[1]), w = xs.length ? (Math.max(...xs) - Math.min(...xs)) / 1000 : 0, d = ys.length ? (Math.max(...ys) - Math.min(...ys)) / 1000 : 0, a = +u?.areal || w * d;
+  if (a && a < 12) return "Skur"; if (a < 22) return "Udhus"; if (a <= 48 && Math.min(w, d) >= 2.8 && Math.max(w, d) >= 5) return "Garage"; if (a <= 48) return "Udhus"; return "Anneks";
 }
 
 /** Et udhus fra kortet som sin egen lille plantegning (vægge langs omridset, port/dør og navn). */
