@@ -33,6 +33,7 @@ export function siteParts(m) {
 // Den side af huset, der ligger nærmest vejen (adressepunktet), ellers nærmeste skel, ellers syd
 function roadSide(m, hb) {
   const a = m.site?.addrPt, pb = plotBox(m), cx = (hb.x0 + hb.x1) / 2, cy = (hb.y0 + hb.y1) / 2;
+  if (a && pb) return Object.entries({ s: Math.abs(a[1] - pb.y0), n: Math.abs(a[1] - pb.y1), w: Math.abs(a[0] - pb.x0), e: Math.abs(a[0] - pb.x1) }).sort((p, q) => p[1] - q[1])[0][0];   // det skel, adressepunktet ligger ved
   if (a) { const dx = a[0] - cx, dy = a[1] - cy; if (Math.hypot(dx, dy) > 2000) return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "e" : "w") : dy > 0 ? "n" : "s"; }
   if (pb) { const d = { s: hb.y0 - pb.y0, n: pb.y1 - hb.y1, w: hb.x0 - pb.x0, e: pb.x1 - hb.x1 }; return Object.entries(d).filter(([, v]) => v > 1500).sort((p, q) => p[1] - q[1])[0]?.[0] || "s"; }
   return "s";
@@ -46,7 +47,10 @@ function roadSide(m, hb) {
 export function addSiteElement(m, type, opts = {}) {
   const T = SITE_TYPES[type]; if (!T) return { fejl: "Ukendt element – vælg terrasse eller indkørsel." };
   if (!m?.walls?.length) return { fejl: "Der er intet hus at lægge den ved." };
-  const hb = houseBox(m), pb = plotBox(m), ved = opts.ved || null;
+  const pb = plotBox(m), ved = opts.ved || null;
+  // Indkørslen hører til garagen/carporten, hvis der er en på grunden (og der ikke er bedt om en bestemt side): fra porten ud til skel
+  const gar = type === "indkoersel" && !ved && !opts.side ? (m.site?.udhuse || []).find((u) => /garage|carport/i.test(u.type || "") && u.pts?.length > 2) : null;
+  const hb = gar ? { x0: Math.min(...gar.pts.map((p) => p[0])), y0: Math.min(...gar.pts.map((p) => p[1])), x1: Math.max(...gar.pts.map((p) => p[0])), y1: Math.max(...gar.pts.map((p) => p[1])) } : houseBox(m);
   let side = SIDE_KEY[String(opts.side || "").toLowerCase()] || null;
   const other = siteParts(m).find((e) => e.type !== type)?.side;
   if (!side) side = type === "indkoersel" ? roadSide(m, hb) : other === "s" ? "w" : "s";
@@ -56,15 +60,13 @@ export function addSiteElement(m, type, opts = {}) {
   // Plads fra facaden ud til skel
   const edge = side === "s" ? hb.y0 : side === "n" ? hb.y1 : side === "w" ? hb.x0 : hb.x1;
   const free = pb ? (side === "s" ? edge - pb.y0 : side === "n" ? pb.y1 - edge : side === "w" ? edge - pb.x0 : pb.x1 - edge) : Infinity;
-  if (free < 1000) return { fejl: `Der er ikke plads mod ${SIDE_NAME[side]} – huset ligger tæt på skel.` };
+  if (free < 1000) return { fejl: `Der er ikke plads mod ${SIDE_NAME[side]} – ${gar ? "garagen" : "huset"} ligger tæt på skel.` };
   if (type === "indkoersel") dybde = Number.isFinite(free) && !opts.dybde ? Math.round(free) : Math.min(dybde, free);
   else dybde = Math.min(dybde, Math.round(free - 300));
   // Langs facaden: ud for rummet, ellers midt på huset (terrasse) eller ved hjørnet (indkørsel)
   const a0 = horiz ? hb.x0 : hb.y0, a1 = horiz ? hb.x1 : hb.y1, lim0 = pb ? (horiz ? pb.x0 : pb.y0) + 200 : -Infinity, lim1 = pb ? (horiz ? pb.x1 : pb.y1) - 200 : Infinity;
   let mid = ved ? (horiz ? (ved.x0 + ved.x1) / 2 : (ved.y0 + ved.y1) / 2) : type === "indkoersel" ? a1 - bredde / 2 : (a0 + a1) / 2;
-  // Indkørslen lægges mod en garage/carport, hvis der er en på grunden
-  const gar = type === "indkoersel" && !ved ? (m.site?.udhuse || []).find((u) => /garage|carport/i.test(u.type || "") && u.pts?.length) : null;
-  if (gar) { const g = gar.pts.reduce((s, p) => s + (horiz ? p[0] : p[1]), 0) / gar.pts.length; mid = g; }
+  if (gar) { mid = (a0 + a1) / 2; bredde = Math.min(bredde, a1 - a0); }
   if (type === "terrasse" && bredde <= a1 - a0) mid = clamp(mid, a0 + bredde / 2, a1 - bredde / 2);   // terrassen rager ikke ud over husets hjørne
   bredde = Math.min(bredde, lim1 - lim0);
   mid = clamp(mid, lim0 + bredde / 2, lim1 - bredde / 2);
@@ -72,7 +74,7 @@ export function addSiteElement(m, type, opts = {}) {
   const el = { id: uid(), type, side, ...(horiz ? { x0: lo, x1: hi, y0: side === "s" ? Math.round(edge - dybde) : Math.round(edge), y1: side === "s" ? Math.round(edge) : Math.round(edge + dybde) } : { y0: lo, y1: hi, x0: side === "w" ? Math.round(edge - dybde) : Math.round(edge), x1: side === "w" ? Math.round(edge) : Math.round(edge + dybde) }) };
   const n = clone(m); n.site = { ...(n.site || {}) };
   n.site.elementer = [...(n.site.elementer || []).filter((e) => !(e.type === type && e.side === side)), el];
-  return { m: n, el, tekst: `${T.navn} på ${dk(bredde / 1000)} × ${dk(dybde / 1000)} m (${dk((bredde * dybde) / 1e6)} m²) er lagt mod ${SIDE_NAME[side]}${pb ? "" : " – skellet kendes ikke, så tjek selv pladsen"}.` };
+  return { m: n, el, tekst: `${T.navn} på ${dk(bredde / 1000)} × ${dk(dybde / 1000)} m (${dk((bredde * dybde) / 1e6)} m²) er lagt ${gar ? `foran ${String(gar.type).toLowerCase().replace(/e?$/, "en")} mod` : "mod"} ${SIDE_NAME[side]}${pb ? "" : " – skellet kendes ikke, så tjek selv pladsen"}.` };
 }
 
 /** Fjern elementer af en type (evt. kun på én side). Returnerer { m, tekst } eller { fejl }. */

@@ -115,14 +115,20 @@ test("grund: terrasse lægges op ad facaden og holdes inden for skel", () => {
   assert.match(addSiteElement({ ...base, site: { grundPts: [[-500, -500], [12500, -500], [12500, 12000], [-500, 12000]] } }, "terrasse", { side: "syd" }).fejl, /ikke plads/);
 });
 
-test("grund: indkørsel går fra huset ud til skel og sigter mod garagen", () => {
-  const base = { ...vinkelhus(), site: { grundPts: [[-9000, -7000], [21000, -7000], [21000, 17000], [-9000, 17000]], addrPt: [6000, -9000], udhuse: [{ type: "Garage", pts: [[14500, -6000], [19500, -6000], [19500, 0], [14500, 0]] }] } };
+test("grund: indkørsel går fra huset ud til skel – eller fra garagen, hvis der er en", () => {
+  const grundPts = [[-9000, -7000], [21000, -7000], [21000, 17000], [-9000, 17000]];
+  const base = { ...vinkelhus(), site: { grundPts, addrPt: [6000, -9000], udhuse: [{ type: "Garage", pts: [[14500, -3000], [19500, -3000], [19500, 3000], [14500, 3000]] }] } };
   const r = addSiteElement(base, "indkoersel");
   const el = siteParts(r.m)[0];
   assert.equal(el.side, "s");              // vejen (adressepunktet) ligger mod syd
-  assert.equal(el.y0, -7000); assert.equal(el.y1, -150);   // hele vejen ud til skel
-  assert.equal((el.x0 + el.x1) / 2, 17000); assert.equal(el.x1 - el.x0, 3500);   // ud for garagen
-  assert.equal(el.belaegning, "Belægningssten");
+  assert.equal(el.y0, -7000); assert.equal(el.y1, -3000);   // fra garagens port ud til skel
+  assert.equal((el.x0 + el.x1) / 2, 17000); assert.equal(el.x1 - el.x0, 3500);   // midt for garagen
+  assert.equal(el.belaegning, "Belægningssten"); assert.match(r.tekst, /foran garagen mod syd/);
+  // Uden garage: fra huset ud til skel på den side, vejen ligger
+  const ug = siteParts(addSiteElement({ ...base, site: { grundPts, addrPt: [6000, -9000] } }, "indkoersel").m)[0];
+  assert.equal(ug.side, "s"); assert.equal(ug.y1, -150); assert.equal(ug.y0, -7000); assert.equal(ug.x1, 12150);   // ved husets hjørne
+  // Bedt om en bestemt side: så gælder den, også selv om der er en garage
+  assert.equal(siteParts(addSiteElement(base, "indkoersel", { side: "vest" }).m)[0].x1, -150);
   // Uden grund-data: standardmål og en bemærkning
   const uden = addSiteElement(vinkelhus(), "indkoersel", { side: "øst" });
   assert.match(uden.tekst, /skellet kendes ikke/); assert.equal(siteParts(uden.m)[0].x0, 12150); assert.equal(siteParts(uden.m)[0].x1, 18150);
@@ -132,7 +138,7 @@ test("grund: indkørsel går fra huset ud til skel og sigter mod garagen", () =>
   const f = removeSiteElement(r.m, "indkoersel"); assert.equal(siteParts(f.m).length, 0); assert.match(removeSiteElement(f.m, "indkoersel").fejl, /ingen indkørsel/);
   // Hologram og tegning kan vise dem
   assert.equal(inspect(r.m, { kind: "site", i: 0 }).titel, "Indkørsel"); assert.equal(siteGeometry(r.m).dele.length, 1);
-  assert.match(sitePartsSVG(r.m), /Indkørsel 24 m²/); assert.equal(sitePartsSVG(vinkelhus()), "");
+  assert.match(sitePartsSVG(r.m), /Indkørsel 14 m²/); assert.equal(sitePartsSVG(vinkelhus()), "");
 });
 
 test("hologram: før/efter viser kun det stykke væg, der reelt forsvinder", () => {
