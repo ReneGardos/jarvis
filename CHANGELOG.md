@@ -1,6 +1,12 @@
 # Changelog
 
-## v339 – Ret tegningen fra chatten og med tale
+## Lærred 14: flere ønsker i én sætning, og hjul, vinger og ben der bevæger sig (app v339)
+
+- **Flere ønsker på én gang, uden AI:** "tegn en strand med en palme og en båd", "tegn et hus, et træ og en sol", "tegn en bil og en sol, bilen kører og solen står op", "tegn et hus og gør det rødt". Fortryd tager det hele på én gang. Forstår Jarvis ikke alle led, får AI'en hele sætningen.
+- **Levende dele:** hjulene drejer, når bilen, bussen eller lastbilen kører, fuglens og sommerfuglens vinger slår, og hunden og mennesket bevæger benene.
+- Når der er mange ting, står de på række på jorden i stedet for at svæve, og sol, måne og skyer bliver på himlen.
+- På telefonen vises det, du sagde, på én linje, så det dækker mindre af tegningen.
+## v340 – Ret tegningen fra chatten og med tale
 - **Chat og tale:** når der ligger en tegning i Tegning, kan du skrive eller sige ændringen direkte i chatten – “flyt badets østvæg 50 cm”, “del stuen”, “gør stuen til en udestue”, “lav huset i to etager”. Jarvis udfører den og svarer med, hvad der blev ændret.
 - Almindelige spørgsmål, adresser og nye huse går stadig til den normale chat.
 

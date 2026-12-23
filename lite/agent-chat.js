@@ -35,6 +35,18 @@ export function pickAgent(text) {
   return "assistant";
 }
 
+// Hverdagsting (mail, kalender, regninger …), som kun den personlige assistent har værktøjerne til
+const EVERYDAY = /\b(mail(s|en|ene)?|e-?mails?|indbakke(n)?|ulæste|kalende(r|ren)|aftale(r|n)?|møde(r|t)?|påmind\w*|regning(er|en)?|e-?boks|sms('er)?|opgave(r|n)?|huskeliste|vejret)\b/i;
+const CODEY = RULES[0][1];
+
+/** Hvilken persona skal svare på netop denne besked? En samtale med Programmøren svarer stadig selv på kode,
+ *  men "Nogle vigtige mails?" går til den personlige assistent (ellers gætter kodemodellen på mail-id'er). */
+export function turnAgent(base, text) {
+  const t = String(text || "");
+  if (base === "developer" && EVERYDAY.test(t) && !CODEY.test(t)) return "personal";
+  return base;
+}
+
 const clip = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 
 /** Byg opgaveteksten med samtalen indtil nu, så agenten husker konteksten (jobs er ét skud hver). */
