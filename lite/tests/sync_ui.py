@@ -12,6 +12,15 @@ API = "https://jarvis-backend-gilt-seven.vercel.app"
 USER = {"id": 1, "email": "test@example.dk", "name": "Test", "role": "super_admin", "preferences": {"onboarded": True}}
 
 
+async def vent(page, js, hvad, sek=30):
+    """Vent, til udtrykket er sandt. page.wait_for_function duer ikke her: et løfte (import(...).then) tæller som sandt, før det er færdigt."""
+    for _ in range(sek * 5):
+        if await page.evaluate(js):
+            return
+        await page.wait_for_timeout(200)
+    raise AssertionError(f"skete ikke inden {sek} s: {hvad}")
+
+
 async def main():
     docs = {"memories": {"rev": 1, "data": [{"id": f"m{i}", "text": f"Minde {i}", "createdAt": i} for i in range(6)]},
             "bak.tasks": {"rev": 1, "data": [{"id": "gl1", "title": "Ring til tømmerhandlen", "done": False}, {"id": "gl2", "title": "Bestil gips", "done": False}]}}
@@ -60,15 +69,16 @@ async def main():
         minder = "import('./core.js').then((m) => m.state.memories.filter((x) => /^m\\d$/.test(x.id)).length === 6)"
 
         await page.goto(BASE + "index.html")
-        await page.wait_for_function(minder, timeout=60000)                       # de gemte minder er hentet ned
-        await page.wait_for_function("import('./core.js').then((m) => !!m.state.settings.syncMark)", timeout=30000)
-        await page.wait_for_timeout(1500)
+        await vent(page, minder, "minderne hentes", 60)                       # de gemte minder er hentet ned
+        await vent(page, "!!JSON.parse(localStorage.getItem('jarvis_sync_meta') || '{}').last", "synkronisering færdig")
+        await page.wait_for_timeout(1500)                                          # telefonens lager skrives
         # Lageret med data forsvinder, men synkroniseringens hukommelse (localStorage) bliver
         await page.goto(BASE + "manifest.webmanifest")
         assert await page.evaluate("!!localStorage.getItem('jarvis_sync_meta')")
         await page.evaluate("new Promise((r, x) => { const d = indexedDB.deleteDatabase('jarvis-lite'); d.onsuccess = r; d.onerror = x; d.onblocked = x; })")
         await page.goto(BASE + "index.html")
-        await page.wait_for_function(minder, timeout=60000)
+        await vent(page, "import('./sync.js').then((m) => !m.status.running && m.status.last > performance.timeOrigin)", "ny synkronisering færdig", 60)
+        await vent(page, minder, "minderne hentes igen", 15)
         assert len(docs["memories"]["data"]) >= 6, docs["memories"]                  # intet er slettet på serveren
         print("OK tomt lager sletter intet")
 
@@ -77,7 +87,7 @@ async def main():
         await page.wait_for_selector("[data-bak=tasks]", timeout=20000)
         assert "Opgaver: 2" in await page.inner_text("#accBak")
         await page.evaluate("document.querySelector('[data-bak=tasks]').click()")
-        await page.wait_for_function("import('./core.js').then((m) => m.state.tasks.some((t) => t.id === 'gl2'))", timeout=15000)
+        await vent(page, "import('./core.js').then((m) => m.state.tasks.some((t) => t.id === 'gl2'))", "opgaverne gendannes")
         await page.wait_for_function("!document.querySelector('[data-bak=tasks]')", timeout=15000)
         # Slet kopierne helt (en ny, der mangler noget)
         docs["bak.bills"] = {"rev": 1, "data": [{"id": "b1"}]}
