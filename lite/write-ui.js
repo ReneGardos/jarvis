@@ -7,7 +7,7 @@ import { esc, generate, state } from "./core.js";
 import { DESIGNS, docHtml } from "./docs.js";
 import { register, queue } from "./live-voice.js";
 import { partialAdds } from "./sketch.js";
-import { applyWriteOps, blankDoc, dictate, docFileName, wantsWrite, writeIntent, writePrompt } from "./write.js";
+import { applyWriteOps, blankDoc, dictate, docFileName, wantsToDesign, wantsWrite, writeIntent, writePrompt } from "./write.js";
 
 export { wantsWrite };
 const KEY = "jarvis_write_doc";   // id på det dokument, du er i gang med
@@ -53,6 +53,7 @@ export function renderWrite(view, d = {}) {
       <span class="sk-spacer"></span>
       <button type="button" data-wr="undo" title="Fortryd">↶</button>
       <button type="button" data-wr="new" title="Nyt dokument">＋</button>
+      <button type="button" data-wr="design" title="Åbn dokumentet i Design-studiet og design det frit som i Canva">🎨 Design</button>
       <button type="button" data-wr="pdf" class="wr-pdf">Gem som PDF</button>
     </div>
     <div class="wr-stage"><iframe id="wrFrame" class="wr-frame" title="Dokumentet" sandbox="allow-same-origin"></iframe><div class="sk-heard" id="wrHeard" aria-live="polite"></div></div>
@@ -65,6 +66,7 @@ export function renderWrite(view, d = {}) {
   root.querySelector("#wrForm").onsubmit = (e) => { e.preventDefault(); const i = root.querySelector("#wrInput"); const t = i.value.trim(); if (!t) return; i.value = ""; hear(t); };
   root.querySelector('[data-wr="undo"]').onclick = () => hear("fortryd", { quiet: true });
   root.querySelector('[data-wr="new"]').onclick = () => hear("nyt dokument", { quiet: true });
+  root.querySelector('[data-wr="design"]').onclick = () => hear("åbn i design-studiet", { quiet: true });
   root.querySelector('[data-wr="pdf"]').onclick = () => hear("gem som pdf", { quiet: true });
   root.querySelector("#wrDesign").onchange = (e) => q(() => setDesign({ tema: e.target.value, farve: DESIGNS[e.target.value].accent }));
   root.querySelector("#wrColor").onchange = (e) => q(() => setDesign({ farve: e.target.value }));
@@ -111,6 +113,16 @@ function paint(doc = cur, { soon = false } = {}) {
 
 // ---------- Det René siger ----------
 /** Én sætning ind (tale eller tekst). Køres i rækkefølge; kalderen venter ikke. */
+
+async function toDesign(doc) {
+  if (!doc?.sections?.length && !doc?.title) return setStatus("Skriv noget først – så laver jeg det om til et design");
+  const G = await import("./grafik-ui.js");
+  const d = G.fromDoc(doc);
+  G.openDesign(d, { status: `“${doc.title}” er nu et design på ${d.pages.length} ${d.pages.length > 1 ? "sider" : "side"} – flyt, ret og pynt som i Canva` });
+  setStatus("Åbnet i Design-studiet");
+  deps.go?.("grafik");
+}
+
 export function hear(text, { quiet = false } = {}) {
   const t = String(text || "").trim(); if (!t) return Promise.resolve();
   if (!quiet) showHeard(t);
@@ -120,6 +132,7 @@ export function hear(text, { quiet = false } = {}) {
 
 async function act(text) {
   const doc = await current();
+  if (wantsToDesign(text)) return toDesign(doc);
   const it = writeIntent(text, { dictating });
   if (it.mode === "none") return;
   if (it.mode === "stop") { deps.stopVoice?.(); return setStatus("Stoppet. Tryk Tal for at fortsætte."); }

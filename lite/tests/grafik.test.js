@@ -187,3 +187,69 @@ test("brand: intet forsvinder i baggrunden, og kontrast udregnes som WCAG", asyn
   assert.ok(g.contrast(by("t").color, by("s").fill) >= 3);
   assert.ok(g.contrast(by("h").color, "#f4d35e") >= 3, by("h").color);
 });
+
+test("Design-studie 3: links, animation, video-kommando", async () => {
+  const g = await import("../grafik.js");
+  assert.equal(g.safeLink("jarvis.dk"), "https://jarvis.dk");
+  assert.equal(g.safeLink("www.jarvis.dk/kontakt"), "https://www.jarvis.dk/kontakt");
+  assert.equal(g.safeLink("rene@jarvis.dk"), "mailto:rene@jarvis.dk");
+  assert.equal(g.safeLink("+45 12 34 56 78"), "tel:+4512345678");
+  assert.equal(g.safeLink("javascript:alert(1)"), "");
+  assert.equal(g.safeLink("data:text/html,x"), "");
+  const d = g.cleanDesign({ format: "ig", pages: [{ anim: "pop", dur: 99, els: [{ type: "text", text: "Hej", link: "jarvis.dk" }, { type: "rect", link: "javascript:x" }] }, { anim: "kaboom" }] });
+  assert.equal(d.pages[0].anim, "pop"); assert.equal(d.pages[0].dur, 15);
+  assert.equal(d.pages[1].anim, undefined);
+  assert.equal(d.pages[0].els[0].link, "https://jarvis.dk"); assert.equal(d.pages[0].els[1].link, undefined);
+  assert.equal(g.pageDur(d.pages[0]), 15); assert.equal(g.pageDur(d.pages[1]), 3);
+  const off = g.applyOps(d, { page: 1, anim: "none" }).design; assert.equal(off.pages[0].anim, undefined);
+  const on = g.applyOps(d, { page: 2, anim: "rise", dur: 5 }).design; assert.equal(on.pages[1].anim, "rise"); assert.equal(on.pages[1].dur, 5);
+  // elementer kommer ind ét ad gangen og står stille til sidst
+  for (const a of Object.keys(g.ANIMS)) {
+    const end = g.animAt(a, 10, 3, 5, { type: "text", text: "Hej med dig" });
+    assert.deepEqual([end.a, end.dx, end.dy, end.s, end.chars], [1, 0, 0, 1, 1], a);
+  }
+  assert.equal(g.animAt("fade", 0, 0, 3).a, 0);
+  assert.ok(g.animAt("rise", 0.2, 0, 3).dy > 0);
+  assert.ok(g.animAt("fade", 0.2, 0, 3).a > g.animAt("fade", 0.2, 2, 3).a, "første element kommer først");
+  assert.ok(g.animAt("type", 0.3, 0, 1, { type: "text", text: "En lang overskrift her" }).chars < 1);
+  assert.equal(g.designIntent("gem den som video").mode, "video");
+  assert.equal(g.designIntent("eksportér som mp4").mode, "video");
+  assert.equal(g.designIntent("animer det").mode, "ai");
+});
+
+test("Design-studie 3: fjern baggrund på et foto med ensfarvet baggrund", async () => {
+  const g = await import("../grafik.js");
+  const w = 60, h = 40, data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, inside = (x - 30) ** 2 + (y - 20) ** 2 < 12 ** 2, n = ((x * 7 + y * 13) % 9) - 4;   // lidt støj i baggrunden
+    data.set(inside ? [200, 40, 40, 255] : [235 + n, 235 + n, 230 + n, 255], i);
+  }
+  const part = g.removeBg(data, w, h, 30);
+  assert.ok(part > 0.6 && part < 0.95, part);
+  assert.equal(data[(0 * w + 0) * 4 + 3], 0, "hjørnet er gennemsigtigt");
+  assert.equal(data[(20 * w + 30) * 4 + 3], 255, "tingen i midten er der stadig");
+  // et billede uden ensfarvet kant: meget lidt fjernes
+  const rnd = new Uint8ClampedArray(w * h * 4); let s = 7;
+  for (let i = 0; i < rnd.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; rnd[i] = i % 4 === 3 ? 255 : (s >> 16) & 255; }
+  assert.ok(g.removeBg(rnd, w, h, 10) < 0.05);
+});
+
+test("Design-studie 3: et Skriv-dokument bliver til et design på flere A4-sider", async () => {
+  const { docToDesign } = await import("../grafik-templates.js");
+  const { wantsToDesign } = await import("../write.js");
+  const doc = { title: "Årsrapport 2026", subtitle: "Sådan gik det", meta: { Forfatter: "René" }, coverQuery: "office team",
+    sections: [{ kind: "text", title: "Indledning", md: "Dette er en **lang** sætning. ".repeat(250) }, { kind: "list", title: "Punkter", items: ["Et", "To"] },
+      { kind: "steps", items: ["Først", "Så"] }, { kind: "table", title: "Tal", head: ["År", "Kr."], rows: [["2025", "10"], ["2026", "12"]] },
+      { kind: "quote", md: "Godt gået" }, { kind: "facts", title: "Fakta", items: [["Ansatte", "12"]] }] };
+  const d = docToDesign(doc, "jul");
+  assert.equal(d.format, "a4"); assert.equal(d.title, "Årsrapport 2026");
+  assert.ok(d.pages.length >= 3, d.pages.length);
+  assert.ok(d.pages[0].els.some((e) => e.type === "image" && e.query === "office team"));
+  assert.ok(d.pages[0].els.some((e) => e.type === "text" && e.text === "Årsrapport 2026"));
+  const texts = d.pages.flatMap((p) => p.els.filter((e) => e.type === "text").map((e) => e.text)).join("\n");
+  for (const want of ["Indledning", "•  Et", "1. Først", "2025", "“Godt gået”", "Ansatte: 12", "Forfatter: René"]) assert.ok(texts.includes(want), want);
+  assert.ok(!texts.includes("**"), "markdown fjernes");
+  for (const p of d.pages) for (const e of p.els) assert.ok(e.y + e.h <= 1123 + 1, `${e.id} går ud over siden`);
+  assert.ok(wantsToDesign("åbn i design-studiet")); assert.ok(wantsToDesign("lav det om til et design")); assert.ok(wantsToDesign("design det i Canva"));
+  assert.ok(!wantsToDesign("skriv et brev til udlejeren"));
+});

@@ -1,5 +1,14 @@
 # Changelog
 
+## Design-studie 3: video, fjern baggrund, links og søgbar tekst i PDF – og Skriv-dokumenter i Design-studiet (app v324)
+
+- **🎬 Video:** giv hver side en animation (tone frem, glid op, pop, skub ind, skrivemaskine) og et antal sekunder, se den med ▶ Afspil, og gem hele designet som video (MP4, eller WebM i browsere uden MP4). Sig også "gem den som video".
+- **✂️ Fjern baggrund** på et foto med ensfarvet baggrund (en vare på et bord, en person foran en væg), helt på telefonen, med en styrke du kan skrue på.
+- **Links:** giv en tekst, figur eller et billede et link (hjemmeside, mail eller telefon). Det kan klikkes i PDF'en, og det kan QR-koder også.
+- **Søgbar PDF:** teksten ligger nu som rigtig tekst i PDF'en, så du kan søge i den og kopiere fra den, og designet ser stadig ud præcis som på skærmen.
+- **Skriv → Design-studie:** knappen 🎨 Design i Skriv (eller "åbn i design-studiet") laver dokumentet om til et design på A4-sider med forside, overskrifter, punkter, tabeller, citater og faktabokse og sidetal, så du kan rette det frit som i Canva.
+- Escape fravælger det valgte element.
+
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)
 
 - **✨ Elementer:** 8 figurer (stjerne, hjerte, pil, taleboble, sekskant, badge, diamant, kryds), 30 ikoner, QR-koder til et link og dit eget logo med ét tryk.

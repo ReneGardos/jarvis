@@ -237,4 +237,65 @@ export function recolor(design, fromId, toId) {
     els: pg.els.map((e) => ({ ...e, ...(e.fill ? { fill: sw(e.fill) } : {}), ...(e.stroke ? { stroke: sw(e.stroke) } : {}), ...(e.color ? { color: sw(e.color) } : {}), ...(e.bg ? { bg: sw(e.bg) } : {}) })) })) };
 }
 
+/** Hvor høj en tekst bliver ca. (tegnbredde ≈ 0,5 × størrelse). Ren funktion. */
+const estH = (text, size, w, lh = 1.4) => String(text).split("\n").reduce((n, ln) => n + Math.max(1, Math.ceil((ln.length * size * 0.5) / w)), 0) * size * lh;
+const plain = (md) => String(md || "").replace(/\*\*|__|`|^#+\s*/gm, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim();
+
+/**
+ * Et Skriv-dokument (brev, rapport, artikel …) som et færdigt design i A4: forside med titel og evt. billede,
+ * derefter afsnittene med overskrifter, punktlister, faktabokse, citater og tabeller – fordelt på så mange sider, der skal til.
+ * Alt kan derefter rettes som i Canva. Ren funktion.
+ */
+export function docToDesign(doc, paletteId = "hav", now = Date.now()) {
+  const p = PALETTES[paletteId] || PALETTES.hav, W = 794, H = 1123, M = 72, CW = W - 2 * M, BOT = H - 80;
+  const pages = [];
+  // forside
+  const cover = [];
+  const img = doc.cover?.url || doc.coverQuery;
+  if (img) cover.push(I({ id: "forside_foto", x: 0, y: 0, w: W, h: 620, ...(doc.cover?.url ? { src: doc.cover.url, credit: doc.cover.credit || "" } : { query: doc.coverQuery }) }), R({ id: "forside_tone", x: 0, y: 0, w: W, h: 620, fill: p.dark, opacity: 0.25 }));
+  const ty = img ? 680 : 300;
+  if (!img) cover.push(E({ id: "forside_cirkel", x: W - 330, y: H - 360, w: 560, h: 560, fill: p.main, opacity: 0.9 }), E({ id: "forside_cirkel2", x: W - 170, y: H - 520, w: 240, h: 240, fill: p.accent, opacity: 0.95 }));
+  cover.push(R({ id: "forside_streg", x: M, y: ty - 30, w: 90, h: 8, fill: p.accent, radius: 4 }),
+    T({ id: "titel", x: M, y: ty, w: CW, h: estH(doc.title, 60, CW, 1.05), text: doc.title || "Dokument", font: "display", size: 60, color: img ? p.dark : p.text, lineHeight: 1.05 }));
+  if (doc.subtitle) cover.push(T({ id: "undertitel", x: M, y: ty + estH(doc.title, 60, CW, 1.05) + 24, w: CW, h: estH(doc.subtitle, 28, CW), text: doc.subtitle, size: 28, color: img ? p.dark : p.text, opacity: 0.85 }));
+  const meta = Object.entries(doc.meta || {}).map(([k, v]) => `${k}: ${v}`).join("   ·   ");
+  if (meta) cover.push(T({ id: "meta", x: M, y: H - 120, w: CW, h: 40, text: meta, size: 14, color: img ? p.dark : p.text, opacity: 0.7 }));
+  pages.push({ bg: img ? p.light : p.bg, els: cover });
+  // indhold
+  let els = [], y = M, n = 0;
+  const flush = () => { if (els.length) pages.push({ bg: "#ffffff", els }); els = []; y = M; };
+  const id = (k) => `${k}_${++n}`;
+  const put = (h, make) => { if (y + h > BOT && els.length) flush(); make(y); y += h; };
+  const para = (text, o = {}) => { const size = o.size || 15, w = o.w || CW, h = estH(text, size, w, o.lh || 1.5);
+    // et afsnit, der ikke kan være på det, der er tilbage af siden, deles ved en sætning
+    if (h > Math.max(BOT - y, (BOT - M) * 0.5) && text.length > 200) { const mid = text.length >> 1, cut = text.lastIndexOf(". ", mid) > 40 ? text.lastIndexOf(". ", mid) + 1 : text.lastIndexOf(" ", mid);
+      if (cut > 0) { para(text.slice(0, cut).trim(), { ...o, after: 4 }); para(text.slice(cut).trim(), o); return; } }
+    put(h + (o.after ?? 14), (yy) => els.push(T({ id: id(o.k || "tekst"), x: o.x ?? M, y: yy, w, h, text, size, color: o.color || "#222222", lineHeight: o.lh || 1.5, ...(o.extra || {}) }))); };
+  for (const sec of doc.sections || []) {
+    if (sec.title) { put(10, () => {}); para(sec.title, { size: 26, k: "overskrift", color: p.dark, lh: 1.15, after: 10, extra: { weight: 700, font: "serif" } }); }
+    if (sec.image?.url || sec.imageQuery) put(330, (yy) => els.push(I({ id: id("billede"), x: M, y: yy, w: CW, h: 310, radius: 10, ...(sec.image?.url ? { src: sec.image.url, credit: sec.image.credit || "" } : { query: sec.imageQuery }) })));
+    if (sec.kind === "quote") { const t = "“" + plain(sec.md) + "”", h = estH(t, 22, CW - 40, 1.35);
+      put(h + 30, (yy) => { els.push(R({ id: id("citatstreg"), x: M, y: yy, w: 6, h, fill: p.accent }), T({ id: id("citat"), x: M + 24, y: yy, w: CW - 24, h, text: t, size: 22, font: "serif", italic: true, color: p.main, lineHeight: 1.35 })); }); }
+    else if (sec.md) for (const para_ of plain(sec.md).split(/\n{2,}/)) para(para_);
+    if (sec.kind === "facts" && sec.items?.length) { const t = sec.items.map(([a, b]) => `${a}: ${b}`).join("\n"), h = estH(t, 15, CW - 48, 1.6) + 40;
+      put(h + 18, (yy) => { els.push(R({ id: id("faktaboks"), x: M, y: yy, w: CW, h, fill: p.light, radius: 12 }), T({ id: id("fakta"), x: M + 24, y: yy + 20, w: CW - 48, h: h - 40, text: t, size: 15, color: p.dark, lineHeight: 1.6 })); }); }
+    else if (sec.items?.length) sec.items.forEach((it, i) => para((sec.kind === "steps" ? `${i + 1}. ` : "•  ") + plain(it), { after: 6, x: M + 12, w: CW - 12 }));
+    if (sec.kind === "table" && sec.rows?.length) {
+      const cols = Math.max(sec.head?.length || 0, ...sec.rows.map((r) => r.length)), cw = CW / cols;
+      const row = (cells, head) => { const h = Math.max(...cells.map((c) => estH(c, 13, cw - 16, 1.35))) + 16;
+        put(h, (yy) => { els.push(R({ id: id("rad"), x: M, y: yy, w: CW, h, fill: head ? p.main : els.length % 2 ? "#f4f4f4" : "#ffffff" }));
+          cells.forEach((c, j) => c && els.push(T({ id: id("celle"), x: M + j * cw + 8, y: yy + 8, w: cw - 16, h: h - 16, text: c, size: 13, weight: head ? 700 : 400, color: head ? "#ffffff" : "#222222", lineHeight: 1.35 }))); }); };
+      if (sec.head?.length) row(sec.head, true);
+      sec.rows.forEach((r) => row(r, false)); put(16, () => {});
+    }
+  }
+  if (doc.lines?.length) { const total = doc.lines.reduce((a, l) => a + l.antal * l.pris, 0);
+    doc.lines.forEach((l) => para(`${l.tekst} – ${l.antal} ${l.enhed} × ${l.pris.toLocaleString("da-DK")} kr.`, { after: 6 }));
+    para(`I alt: ${total.toLocaleString("da-DK")} kr.`, { size: 20, extra: { weight: 700 }, color: p.dark }); }
+  flush();
+  // sidetal
+  pages.forEach((pg, i) => { if (i) pg.els.push(T({ id: `sidetal_${i}`, x: M, y: H - 52, w: CW, h: 20, text: `${doc.title || ""} · ${i + 1}`, size: 11, color: "#888888", align: "right" })); });
+  return cleanDesign({ title: doc.title || "Dokument", format: "a4", pages }, now);
+}
+
 export { FORMATS };
