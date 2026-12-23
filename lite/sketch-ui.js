@@ -8,6 +8,7 @@ import { register } from "./live-voice.js";
 import { expandLib, LIB_NAMES, quickColor, quickCopy, quickDraw, quickOrder } from "./sketch-lib.js";
 import { BACK_NAMES, backColor, paintBack, quickBack } from "./sketch-back.js";
 import { moveScene, quickDrawMove, quickMove } from "./sketch-move.js";
+import { quickChain } from "./sketch-chain.js";
 /** Alle kommandoer, der klares med det samme uden AI. */
 const quickAny = (t, sc) => quickBack(t) || quickMove(t, sc) || quickDrawMove(t, sc) || quickGroup(t, sc) || quickSplit(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
 import { H, W, applyOps, bounds, emptyScene, groupFrame, objectAt, objectBounds, quickGroup, quickSplit, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
@@ -37,7 +38,7 @@ let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
 export const live = () => !!R();
 register({ name: "laerred", live, hear: (t) => { hear(t); },
-  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ. Tegn tre træer og fem stjerner. Lav en til, kopiér den, læg den forrest, læg den bagerst. Flyt det hele, gør dem større, gruppér dem, gruppen, del gruppen op. Få bilen til at køre, lad raketten lette, solen står op, fuglene flyver, få den til at hoppe, stop bevægelserne. Sæt himmel og græs, gør det til nat, solnedgang, strand, sne, fjern baggrunden. Tegn et slot, en palme, en sommerfugl, en ballon, en bus, en lastbil, et hegn.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
+  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ. Tegn tre træer og fem stjerner. Lav en til, kopiér den, læg den forrest, læg den bagerst. Flyt det hele, gør dem større, gruppér dem, gruppen, del gruppen op. Tegn en strand med en palme og en båd. Få bilen til at køre, lad raketten lette, solen står op, fuglene flyver, få den til at hoppe, stop bevægelserne. Sæt himmel og græs, gør det til nat, solnedgang, strand, sne, fjern baggrunden. Tegn et slot, en palme, en sommerfugl, en ballon, en bus, en lastbil, et hegn.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
 
 let saveT = 0;
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S())); } catch {} }, 300); }
@@ -114,7 +115,7 @@ export function hear(text, { quiet = false } = {}) {
   if (!quiet) showHeard(t);
   // Sætninger, der kommer, mens Jarvis tegner, samles til én besked – så "tegn et hus" + "med rød dør" bliver ét ønske.
   const it = sketchIntent(t);
-  if (it.mode === "draw" && waiting && !quickAny(t, S().scene)) { waiting.text += ". " + t; return waiting.done; }
+  if (it.mode === "draw" && waiting && !quickAny(t, S().scene) && !quickChain(t, S().scene, quickAny)) { waiting.text += ". " + t; return waiting.done; }
   pending++; setStatus(pending > 1 ? `Tegner … (${pending - 1} i kø)` : "Tegner …");
   const job = { text: t };
   if (it.mode === "draw") waiting = job;
@@ -164,6 +165,17 @@ async function act(text) {
     }
     if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo(); else redraw();
     return setStatus(quick.say);
+  }
+  // Flere ønsker i én sætning ("tegn en strand med en palme og en båd"): også uden AI, og ét tryk på fortryd tager det hele.
+  const chain = quickChain(text, s.scene, quickAny);
+  if (chain) {
+    undo = pushUndo(undo, s.scene); const had = new Set(s.scene.shapes.map((x) => x.id));
+    s.scene = chain.scene; picked = ""; persist();
+    const t = R()?.querySelector("#skTitle"); if (t) t.textContent = s.scene.title || "Lærred";
+    const now = performance.now(); s.scene.shapes.filter((x) => !had.has(x.id)).forEach((x, i) => born.set(x.id, now + i * 12));
+    if (chain.moved && s.scene.acts?.length) { showMode("video", { silent: true }); playVideo(); }
+    else if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo(); else redraw();
+    return setStatus(chain.says.length > 3 ? `${chain.says.length} ønsker udført` : chain.says.join(" · "));
   }
   // Tegn: tegning og 3D opdateres; står vi i 3D eller video, bliver vi der og ser ændringen dér.
   await draw(text, { video: s.mode === "video" });
