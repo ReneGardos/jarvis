@@ -1,5 +1,13 @@
 # Changelog
 
+## v325 – Roligere top på forsiden
+
+- **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.
+- **Kontrolcenter-linjen** følger det nye udseende og siger, hvad der ikke virker, i stedet for bare "Noget virker ikke".
+- **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
+- **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
+- **Jarvis har lagt mærke til** står nu under dine kort.
+
 ## Design-studie 3: video, fjern baggrund, links og søgbar tekst i PDF – og Skriv-dokumenter i Design-studiet (app v324)
 
 - **🎬 Video:** giv hver side en animation (tone frem, glid op, pop, skub ind, skrivemaskine) og et antal sekunder, se den med ▶ Afspil, og gem hele designet som video (MP4, eller WebM i browsere uden MP4). Sig også "gem den som video".
