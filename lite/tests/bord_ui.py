@@ -127,6 +127,14 @@ async def run(p, name, viewport, touch):
     async def shot(n):
         if SHOTS:
             await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"{name}-{n}.png"))
+    async def seen(top):
+        """Panelets top er synlig under topbjælken (telefon)."""
+        y = None
+        for _ in range(60):
+            y = await page.evaluate("(() => { const e = document.querySelector('.bd-panel.active .bd-head'); return [e.getBoundingClientRect().top, scrollY, document.scrollingElement.scrollHeight, innerHeight, e.parentNode.dataset.kind, document.querySelector('.bord').dataset.focus, [...document.querySelectorAll('.bd-panel')].map((q) => q.dataset.kind + ':' + Math.round(q.getBoundingClientRect().height)).join()]; })()")
+            if 50 <= y[0] < top: return
+            await page.wait_for_timeout(250)
+        raise AssertionError(f"panelet er ikke synligt: {y}")
     INK = "(k) => { const c = document.querySelector(`.bd-panel[data-kind=${k}] canvas`); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 4 * 37) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; return h; }"
 
     # 1 – fra chatten
@@ -140,10 +148,10 @@ async def run(p, name, viewport, touch):
     await say("lav en pdf"); await page.wait_for_selector(".bd-page", timeout=20000); await page.wait_for_timeout(500)
     tom = await page.evaluate(INK, "dok"); await shot("1-tre")
     if name == "telefon":
-        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 200; })()", timeout=8000)
+        await seen(200)
     if name == "telefon":
         await page.evaluate("window.__bd.hear('vis dokumentet')"); await page.wait_for_timeout(400); await page.evaluate("scrollBy(0, 66)")
-        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 200; })()", timeout=8000); await say("vis det hele")
+        await seen(200); await say("vis det hele")
     # 3
     await say("sæt grafen og tegningen ind i pdf'en"); await page.wait_for_timeout(1500)
     b = await B(); assert [s.get("ref") for s in b["panels"][2]["doc"]["sections"]] == ["p1", "p2"], b["panels"][2]["doc"]
@@ -180,7 +188,7 @@ async def run(p, name, viewport, touch):
     await say("kan du hjælpe mig med at overskue hvad jeg bruger penge på"); b = await B(); assert ai == ["dok", "plan"] and kinds(b) == ["dok", "graf"], (ai, kinds(b)); await shot("4-ai")
     x, y = b["panels"]; assert x["x"] + x["w"] <= y["x"] + .001 or y["x"] + y["w"] <= x["x"] + .001 or x["y"] + x["h"] <= y["y"] + .001 or y["y"] + y["h"] <= x["y"] + .001, "panelerne ligger oven i hinanden"
     if name == "telefon":
-        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 500; })()", timeout=8000)
+        await seen(500)
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")

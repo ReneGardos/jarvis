@@ -238,8 +238,8 @@ const front = (id) => { const e = els.get(id); e?.parentNode?.append(e); };
 let showT = 0;
 /** Telefon: rul panelet frem – og ret efter, hvis siden flyttede sig imens (animation, 3D der bliver klar). Rører man selv skærmen, slipper vi. */
 function show(id) {
-  if (!narrow()) return; clearTimeout(showT); let left = 4, free = false; const stop = () => { free = true; }; addEventListener("touchstart", stop, { once: true, passive: true }); addEventListener("wheel", stop, { once: true, passive: true });
-  const go = () => { const el = els.get(id); if (free || !el?.isConnected) return; const y = el.getBoundingClientRect().top, room = document.scrollingElement.scrollHeight - innerHeight - scrollY; if (left === 4 || y < 55 || (y > 110 && room > 4)) el.scrollIntoView({ behavior: "smooth", block: "start" }); if (--left) showT = setTimeout(go, 700); };
+  if (!narrow()) return; clearTimeout(showT); let left = 5, free = false; const stop = () => { free = true; }; addEventListener("touchstart", stop, { once: true, passive: true }); addEventListener("wheel", stop, { once: true, passive: true });
+  const go = () => { const el = els.get(id); if (free || !el?.isConnected) return; const y = el.getBoundingClientRect().top, room = document.scrollingElement.scrollHeight - innerHeight - scrollY; if (left === 5 || y < 55 || (y > 110 && room > 4)) el.scrollIntoView({ behavior: left === 5 ? "smooth" : "instant", block: "start" }); if (--left) showT = setTimeout(go, left === 4 ? 900 : 600); };   // første gang blødt; bagefter direkte på plads
   showT = setTimeout(go, 60);
 }
 /** Sætningen gælder tegningen: uden AI, når det kan lade sig gøre – ellers tegner AI'en, mens man ser på. */

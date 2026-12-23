@@ -1,5 +1,8 @@
 # Changelog
 
+## App v357 – Bordet på telefonen: springer direkte på plads
+- Når et panel er rullet for langt på en langsom telefon, springer siden direkte på plads i stedet for at starte det bløde rul forfra.
+
 ## v356 – Snit gennem udestuen
 
 - Det detaljerede snit (med lag og koter) viser nu huset for sig i huse med flere etager, og udestuen tegnes som et lavt omrids med glasvæg og fladt tag ved siden af, når snittet går igennem den. Før blev ydervæg og etagedæk tegnet helt ud over udestuen.
