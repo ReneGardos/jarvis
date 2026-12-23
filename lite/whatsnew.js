@@ -3,6 +3,8 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 12, v: "v311", title: "Nyt udseende: Studio", text: "Hele appen er blevet roligere og tydeligere. Vil du have det gamle udseende, så vælg Holo under Indstillinger → Udseende.", go: "more" },
+  { id: 11, v: "v310", title: "Ny Tegning", text: "Bedre plads til tegningen (tryk ⤢ for fuld skærm), værktøjerne er samlet i seks grupper, og Design foregår direkte på huset i 3D.", go: "tegning" },
   { id: 10, v: "v298", title: "Jarvis laver billeder – gratis", text: "Skriv \"lav et billede af …\" i chatten, så laver Jarvis det selv (FLUX og fotorealistiske SDXL-modeller). Gem, del eller redigér det i Billeder.", go: "images" },
   { id: 9, v: "v275", title: "Roligere forside", text: "Forsiden viser det vigtigste først, og en fejl står kun ét sted. Agenternes arbejde ses på Live, systemets tal på System – eller hent dem ind på forsiden med ✎.", go: "live" },
   { id: 8, v: "v246", title: "Bots: dine agenter som medarbejdere", text: "Én liste med alle bots, en samtale pr. bot, grupper, rutiner og \"lær den noget\". Lav en ny bot ved bare at give den et navn.", go: "agents" },
@@ -19,11 +21,17 @@ export function unseen(seen = 0, n = 3, news = NEWS) {
 }
 export const newestId = (news = NEWS) => Math.max(0, ...news.map((x) => x.id));
 
-export function newsCardHTML(seen, n = 3) {
+/** Én smal linje på forsiden; et tryk folder teksten ud. Bruges også til "Gør forsiden din". body er færdig HTML. */
+export function nudgeHTML({ id = "", label, title, body, closeId, closeLabel }) {
+  return `<section class="card nudge" ${id ? `id="${id}"` : ""} aria-label="${esc(label)}">
+    <details><summary class="nudge-row"><b>${esc(label)}</b><span class="nudge-t">${esc(title)}</span><svg class="nudge-chev down" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
+      <div class="nudge-in">${body}</div></details>
+    <button class="nudge-x" type="button" id="${closeId}" aria-label="${esc(closeLabel)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></section>`;
+}
+
+export function newsCardHTML(seen, n = 1) {
   const items = unseen(seen, n);
   if (!items.length) return "";
-  return `<section class="card wn-card" id="wnCard" aria-label="Nyt i Jarvis">
-    <div class="wn-head"><b>Nyt i Jarvis</b><button class="x" type="button" id="wnClose" aria-label="Luk – jeg har set det">×</button></div>
-    <ul class="wn-list">${items.map((x) => `<li><span><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span>
-      <button class="btn sm" type="button" data-wn-go="${esc(x.go)}">Åbn</button></li>`).join("")}</ul></section>`;
+  return nudgeHTML({ id: "wnCard", label: "Nyt i Jarvis", title: items[0].title, closeId: "wnClose", closeLabel: "Luk – jeg har set det",
+    body: items.map((x, i) => `${i ? `<b>${esc(x.title)}</b>` : ""}<p>${esc(x.text)}</p><button class="btn sm" type="button" data-wn-go="${esc(x.go)}">Åbn</button>`).join("") });
 }

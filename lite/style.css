@@ -3885,6 +3885,23 @@ body[data-tab="bolig"] [data-blmode="kort"] > :not(#blKort):not(.bl-mode) { disp
 .rs-txt { display: grid; gap: 1px; min-width: 0; }
 .rs-txt small { font-size: 11.5px; color: var(--muted); }
 .rs-txt b { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Én smal linje over kortene (Kom i gang · Nyt i Jarvis · Gør forsiden din) i stedet for et helt kort */
+[data-theme] .card.nudge { position: relative; display: block; margin: 0 0 12px; padding: 0; background-image: none; }
+.nudge-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 52px 0 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; list-style: none; box-sizing: border-box; } .nudge-row::-webkit-details-marker { display: none; }
+.nudge-row b { flex: none; font-weight: 620; } .nudge-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+.nudge-n { flex: none; color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+.nudge-chev { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--text-dim); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s; } .nudge details[open] .nudge-chev { transform: rotate(180deg); } .nudge details[open] .nudge-t { white-space: normal; }
+.nudge-x { position: absolute; top: 2px; right: 4px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--text-dim); cursor: pointer; } .nudge-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.nudge-in { padding: 0 16px 14px; } .nudge-in p { margin: 0 0 12px; color: var(--text-dim); font-size: 14px; line-height: 1.5; } .nudge-in .btn { margin-right: 8px; }
+@media (prefers-reduced-motion: reduce) { .nudge-chev { transition: none; } }
+/* "Fortsæt hvor du slap" på telefon: én række, man kan skubbe til siden, i stedet for tre høje rækker */
+@media (max-width: 767px) {
+  .dash-resume .rs-list { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px; scroll-padding: 16px; scroll-snap-type: x proximity; scrollbar-width: none; } .dash-resume .rs-list::-webkit-scrollbar { display: none; }
+  .dash-resume .rs-item { flex: 0 0 auto; min-width: 150px; max-width: 72%; scroll-snap-align: start; padding: 9px 14px 9px 10px; }
+}
+.dash-sugg { margin-top: 18px; }
+.kc-ctxt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .kc-collapsed :is(b, i) { flex: none; }
+[data-theme="holo"] .card.nudge { border-radius: 16px; clip-path: none; } [data-theme="holo"] .card.nudge::before, [data-theme="holo"] .card.nudge::after { display: none; }
 @media (max-width: 560px) {
   /* Mindre støj øverst: ingen statusrække (prikken i topbjælken viser status), mindre kugle og dato */
   .dash-v4 .sysbar, .dash-v4 .hud-legend { display: none !important; }
@@ -6337,6 +6354,18 @@ label.es-chk-row { cursor: pointer; } label.es-chk-row > input { width: 18px; he
 .mk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--muted); } .mk-dot.pos { background: var(--ok, #2fb67c); } .mk-dot.neg { background: var(--err, #e5484d); }
 .mk-more summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; } .mk-more[open] summary { margin-bottom: 8px; }
 #chat .ec .mk-news li { padding-left: 0; }
+/* Trader-kortene i chatten (trader.js): tidsmaskine, positionsstørrelse, scanner, papirkonto, nyheder, alarmer */
+.trd-bar { display: block; width: 100%; height: 12px; border-radius: 7px; overflow: hidden; }
+.trd-bar .m { fill: var(--ok, #2fb67c); } .trd-bar .n { fill: color-mix(in srgb, var(--muted) 35%, transparent); } .trd-bar .s { fill: var(--err, #e5484d); }
+.trd-scan { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.trd-scan li { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); background: rgba(255,255,255,.025); justify-items: start; }
+.trd-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; } .trd-top > span { display: grid; gap: 1px; min-width: 0; }
+.trd-scan small { color: var(--muted); font-size: 12px; } .trd-scan em { font-style: normal; } .trd-scan p { margin: 0; font-size: 13.5px; line-height: 1.45; } .trd-scan p small { display: block; margin-top: 2px; }
+.trc .pos, .trc em.pos { color: var(--ok, #2fb67c); } .trc .neg, .trc em.neg { color: var(--err, #e5484d); } .trc .ec-list .r { display: grid; gap: 1px; }
+.trc .ec-pill:not(.ok):not(.bad):not(.tjek) { color: var(--muted); }
+#chat .ec .trd-scan li { padding-left: 14px; }
+/* På siden Investering ligger scannerens kort allerede i et kort */
+.iv .ec { margin-top: 0; padding: 0; border: 0; background: none; box-shadow: none; } .iv .ec > .ec-h { display: none; }
 .ec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ec-h b { font-size: 16.5px; letter-spacing: -.01em; } .ec-h span { flex: none; font-size: 12.5px; color: var(--muted); }
 .ec-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
@@ -6749,57 +6778,6 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .cc.done > .cc-flags { padding: 0; }
 .intel-table label.row { display: flex; flex-wrap: nowrap; align-items: center; } .intel-table input[type="checkbox"] { width: 18px; flex: 0 0 18px; margin: 0; }
 
-/* ── Tegning: ny navigation (fire grupper + faner som piller), visningsterning og 2D/3D-genvej ── */
-.cad-app { gap: 8px; }
-.cad-navwrap { position: sticky; top: 0; z-index: 6; display: grid; gap: 6px; padding: 6px 0 8px; background: linear-gradient(180deg, var(--bg) 82%, transparent); }
-.cad-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--line); }
-.cad-groups button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px 6px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: 600 11.5px Inter, system-ui, sans-serif; cursor: pointer; min-width: 0; transition: background .15s, color .15s; }
-.cad-groups button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
-.cad-groups button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.cad-groups button[aria-pressed="true"] { background: var(--accent); color: #04121a; box-shadow: 0 4px 14px rgba(64, 224, 255, .25); }
-.cad-navwrap .cad-tabs { position: static; display: flex; gap: 6px; overflow: visible; border: 0; background: none; mask-image: none; -webkit-mask-image: none; }
-.cad-navwrap .cad-tabs button { flex: 1 1 0; min-width: 0; padding: 8px 6px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: 600 13px Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cad-navwrap .cad-tabs button[hidden] { display: none; }
-.cad-navwrap .cad-tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); background: rgba(64, 224, 255, .12); }
-.cad-planwrap, .v3d { position: relative; }
-.v3d-swap { position: absolute; left: 10px; top: 10px; z-index: 3; width: 46px; height: 46px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(10, 16, 24, .82); color: #fff; font: 700 14px Inter, system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
-.cad-planwrap .v3d-swap { left: auto; right: 10px; top: auto; bottom: 10px; background: var(--accent); color: #04121a; border-color: transparent; }
-.v3d-cube { position: absolute; right: 10px; top: 10px; z-index: 3; display: grid; grid-template-columns: 42px 42px; grid-template-rows: 30px 42px; gap: 3px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .3)); }
-.v3d-cube button { border: 1px solid rgba(255, 255, 255, .18); background: rgba(10, 16, 24, .82); color: #fff; font: 700 11px Inter, system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px); padding: 0; }
-.v3d-cube .c-top { grid-column: 1 / 3; border-radius: 12px 12px 4px 4px; transform: perspective(120px) rotateX(28deg); transform-origin: bottom; }
-.v3d-cube .c-front { border-radius: 4px 4px 4px 12px; } .v3d-cube .c-side { border-radius: 4px 4px 12px 4px; background: rgba(28, 38, 52, .86); }
-.v3d-cube .c-iso { position: absolute; right: 0; top: 82px; width: 87px; height: 34px; border-radius: 10px; display: grid; place-items: center; }
-.v3d-cube .c-iso svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
-.v3d-cube button:active, .v3d-swap:active { transform: scale(.95); }
-.cad-note-3d { text-align: center; font-size: 12px; margin: 2px 0 0; }
-.cad-app .cad-pane { padding-bottom: 110px; }
-@media (max-width: 720px) {
-  .v3d-canvas { height: clamp(300px, calc(100dvh - 470px), 620px); }
-  .v3d-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px; }
-  .v3d-bar > button, .v3d-bar > details > summary { width: 100%; text-align: center; padding: 9px 4px; font-size: 12px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .v3d-bar > details { min-width: 0; } .v3d-bar .v3d-gap { display: none; }
-  .v3d-bar .v3d-cut { grid-column: 1 / -1; }
-}
-.cad-planwrap .v3d-swap { top: 112px; bottom: auto; }
-@media (max-width: 720px) {
-  .cad-app[data-cur="3d"] .cad-ask, .cad-app[data-cur="3d"] #cadMsg:empty { display: none !important; }
-  .v3d-canvas { height: clamp(300px, calc(100dvh - 462px), 620px); }
-  .cad-note-3d { display: none; }
-}
-
-/* ── Tegning: roligere faner (handlingsbjælke, nøgletal, noter og ark) ── */
-.cad-pane .kl-bar { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; margin-bottom: 4px; }
-.cad-pane .kl-bar::-webkit-scrollbar { display: none; }
-.cad-pane .kl-bar .btn, .cad-pane .kl-bar .seg { flex: 0 0 auto; }
-.cad-pane .kl-bar .btn { min-height: 38px; padding: 8px 13px; font-size: 13px; border-radius: 999px; white-space: nowrap; }
-.cad-pane .kl-note { border: 0; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: rgba(64, 224, 255, .06); color: var(--muted); font-size: 12.5px; line-height: 1.45; padding: 8px 12px; margin: 6px 0; }
-.cad-pane .cad-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel2); margin: 6px 0; }
-.cad-pane .cad-kpi > div { flex: none; border: 0; border-radius: 0; background: none; padding: 10px 10px 11px; text-align: center; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); min-width: 0; }
-.cad-pane .cad-kpi span { font-size: 9.5px; letter-spacing: .07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cad-pane .cad-kpi b { font-size: 15.5px; white-space: nowrap; }
-.cad-pane .kl-sheet { border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .08); margin: 8px 0; }
-@media (max-width: 460px) { .cad-pane .cad-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cad-pane .cad-kpi > div { padding: 8px 10px 9px; } }
-
 /* ---------- Lærred: Jarvis tegner mens du taler (sketch-ui.js) ---------- */
 .skx { display: grid; gap: 10px; width: 100%; max-width: max(340px, min(1100px, calc((100dvh - 300px) * 10 / 7))); margin: 0 auto; grid-template-columns: minmax(0, 1fr); align-self: stretch; }
 .sk-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
@@ -6810,6 +6788,7 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .sk-stage { position: relative; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #0b1220; }
 .sk-stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 10 / 7; touch-action: none; }
 .sk-3d { aspect-ratio: 10 / 7; }
+.sk-stage canvas[hidden], .sk-3d[hidden] { display: none; }   /* ellers overstyrer display:block skjul-attributten */
 .sk-3d canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .sk-3dmsg { display: grid; place-items: center; height: 100%; margin: 0; color: var(--muted); }
 .sk-heard { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 10, 18, .72);
@@ -6874,6 +6853,44 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .iv-stats > div { background: var(--panel2); border-radius: 9px; padding: 7px 9px; min-width: 0; } .iv-stats small { display: block; font-size: 11px; color: var(--muted); } .iv-stats b { font-size: 13.5px; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .iv-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .iv-tile { padding: 8px 8px 7px; } .iv-tile .iv-spark { display: none; } .iv-tile > b { font-size: 14px; } .iv-tile .iv-chg { font-size: 11.5px; } }
 .iv-tile > * { min-width: 0; } .iv-tile { overflow: hidden; }
+
+/* ---------- Investering som egen app: faner, Jarvis' bud, nyhedsfilter (invest-ui.js, invest-bud.js) ---------- */
+.iv-tabs { position: sticky; top: var(--top-h, 62px); z-index: 5; display: flex; gap: 4px; padding: 4px; margin: 0 -2px; background: var(--bg, #0b0f14); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
+.iv-tabs::-webkit-scrollbar { display: none; }
+.iv-tabs button { flex: 1 0 auto; background: none; border: 0; border-radius: 9px; color: var(--muted); font: inherit; font-size: 13px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
+.iv-tabs button[aria-selected="true"] { background: var(--panel2); color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent, #4f7cff); }
+button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 11px; cursor: pointer; }
+.iv-filter .iv-chip.on { color: var(--text); border-color: var(--accent, #4f7cff); background: var(--panel2); } .iv-filter .iv-chip.on::before { content: none; }
+.iv-more { justify-self: start; }
+.ivb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ivb-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); min-width: 0; }
+.ivb-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.ivb-nr { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--accent, #4f7cff); color: #04121a; }
+.ivb-card.weak .ivb-nr { background: var(--line); color: var(--text); }
+.ivb-name b, .ivb-name small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivb-name small { font-size: 11.5px; color: var(--muted); }
+.ivb-score { text-align: right; } .ivb-score b { display: block; font-size: 22px; line-height: 1; } .ivb-score small { font-size: 10.5px; color: var(--muted); }
+.ivb-meter { display: block; width: 100%; height: 6px; } .ivb-meter .bg { fill: var(--line); } .ivb-meter .fg { fill: var(--ok); } .ivb-card.weak .ivb-meter .fg { fill: var(--bad); }
+.ivb-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.ivb-pill { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.ivb-pill.up, .ivb-pill.ok { color: var(--ok); border-color: rgba(79, 209, 161, .4); } .ivb-pill.down, .ivb-pill.hot { color: var(--bad); border-color: rgba(240, 107, 126, .45); } .ivb-pill.mid { color: var(--warn, #e9b949); border-color: rgba(233, 185, 73, .4); }
+.ivb-why, .ivb-warn { margin: 0; padding: 0; list-style: none; font-size: 13px; display: grid; gap: 3px; }
+.ivb-why li::before { content: "＋ "; color: var(--ok); font-weight: 700; } .ivb-warn li::before { content: "! "; color: var(--bad); font-weight: 700; }
+.ivb-news { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.ivb-mini { border-top: 1px solid var(--line); } .ivb-mini:first-child { border-top: 0; }
+.iv-rowb.ivb-rec { grid-template-columns: minmax(0, 1fr) auto; }
+.ivb-dele { font-size: 12.5px; } .ivb-dele summary { cursor: pointer; color: var(--muted); } .ivb-dele ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.ivb-dele li { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(40px, 1fr) 3.4em; gap: 8px; align-items: center; } .ivb-dele li b { text-align: right; }
+.ivb-dele svg { width: 100%; height: 8px; } .ivb-dele .mid { fill: var(--line); } .ivb-dele .pos { fill: var(--ok); } .ivb-dele .neg { fill: var(--bad); }
+.ivh-h { margin: 8px 0 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.ivh { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; }
+.ivh-t { display: grid; gap: 1px; padding: 7px 6px; border: 0; border-radius: 8px; font: inherit; color: var(--text); text-align: left; cursor: pointer; min-width: 0; background: var(--panel2); }
+.ivh-t b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivh-t small { font-size: 11.5px; }
+.ivh-t.u2 { background: rgba(79, 209, 161, .42); } .ivh-t.u1 { background: rgba(79, 209, 161, .2); } .ivh-t.d1 { background: rgba(240, 107, 126, .2); } .ivh-t.d2 { background: rgba(240, 107, 126, .45); }
+.ivb-bt { display: block; width: 100%; height: 90px; margin: 8px 0 4px; } .ivb-bt line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; } .ivb-bt .top { fill: var(--accent, #4f7cff); } .ivb-bt .alle { fill: var(--muted); opacity: .55; }
+.ivb-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 3px 0 6px; } .ivb-key.ivb-k1 { background: var(--accent, #4f7cff); margin-left: 0; } .ivb-key.ivb-k2 { background: var(--muted); opacity: .55; }
+.ivr { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.ivr li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) 3em; column-gap: 8px; align-items: center; } .ivr li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivr li b { text-align: right; } .ivr li small { grid-column: 2 / -1; font-size: 11px; }
+.ivr svg { width: 100%; height: 8px; } .ivr .bg { fill: var(--line); } .ivr .fg { fill: var(--warn, #e9b949); }
 
 /* ---------- Investering: sammenlign, fordeling, import og kommende regnskaber (invest-plus-ui.js) ---------- */
 #ivPlus:empty { display: none; }
@@ -6943,21 +6960,124 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 [data-look="skarp"] .dock { border-radius: 24px; }
 @media (min-width: 720px) { .wd-pick { grid-template-columns: minmax(330px, 1fr) minmax(0, 1.35fr); } }
 [data-theme="holo"] .kc-pills { margin-top: 12px; }
-/* Plan og 3D side om side på brede skærme */
-@media (min-width: 1100px) {
-  .cad-app[data-split] { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; column-gap: 14px; }
-  .cad-app[data-split] > * { grid-column: 1 / -1; }
-  .cad-app[data-split] > .cad-pane[data-p="plan"] { grid-column: 1; }
-  .cad-app[data-split] > .cad-pane[data-p="3d"] { grid-column: 2; position: sticky; top: 130px; }
-  .cad-app[data-split] .v3d-swap { display: none; }
-  .cad-app[data-split] .v3d-canvas { height: min(62vh, 640px); }
-}
-@media (min-width: 1100px) { .cad-app[data-split] .cad-navwrap .cad-tabs { display: none; } }
 
-/* Rum: manglende glas vises ved krydset · Design: stilarter i to kolonner med farvebånd */
+/* Rum: manglende glas vises ved krydset */
 .rm-tab .bad small { font-size: 10.5px; font-weight: 600; margin-left: 2px; white-space: nowrap; }
-.ds-grid.styles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.ds-style { padding: 0 0 10px; overflow: hidden; border-radius: 14px; align-content: start; gap: 6px; }
-.ds-style .ds-chips { width: 100%; gap: 0; } .ds-style .ds-chips i { flex: 1; height: 38px; border-radius: 0; box-shadow: none; }
-.ds-style b, .ds-style small { padding: 0 10px; } .ds-style small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
-.ds-style.on { box-shadow: 0 0 0 2px var(--accent); }
+/* Kortsider til arbejdet: mål, omsætning, leads, tilbud, papirkonto, hjemmesider */
+.wd .is-money { font-size: clamp(38px, 11.5vw, 62px); } .wd-big2 { display: block; font-size: 30px; line-height: 1.15; font-weight: 680; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.wd-prog { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--wd-hair); overflow: hidden; margin-top: 8px; } .wd-prog i { display: block; height: 100%; min-width: 6px; border-radius: 5px; background: var(--accent); }
+.wd-chart .p { stroke: var(--wd-dim); stroke-width: 1.5; stroke-dasharray: 5 5; } .wd-key .line { height: 3px; width: 16px; vertical-align: 3px; background: var(--accent); } .wd-key .dash { height: 0; width: 16px; vertical-align: 4px; margin-left: 16px; border-radius: 0; border-top: 2px dashed var(--wd-dim); }
+.wd-link { display: inline-flex; align-items: center; min-height: 44px; margin: -11px -10px -11px 0; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 550; text-decoration: none; cursor: pointer; } .wd-empty + .wd-link { margin: 6px 0 0 -10px; }
+.wd-hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; } .wd-hbars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; font-size: 15.5px; } .wd-hbars b { font-weight: 620; font-variant-numeric: tabular-nums; }
+.wd-hbars i { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--wd-hair); overflow: hidden; } .wd-hbars u { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.wd-list li > span:first-child, .wd-list button > span:first-of-type { min-width: 0; overflow-wrap: anywhere; } .wd-list .r { flex: none; } .wd-list small { display: block; }
+.wd-list.is-tap li { padding: 0; } .wd-list.is-tap button { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 9px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .wd-list.is-tap button > span:first-of-type { flex: 1; }
+.wd-chev { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--wd-dim); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .wd-gap { height: 20px; }
+.wd-sec > .wd-tiles:has(> :nth-child(3):last-child) { gap: 12px; }
+@media (min-width: 768px) { .wd-prog { order: 1; margin-top: 14px; } }
+
+/* Etagevælger oven på plantegningen */
+.lvl-sw { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; gap: 3px; padding: 4px; border-radius: 14px; background: rgba(14, 18, 26, .86); border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(10px); box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+.lvl-sw[hidden] { display: none; }
+.lvl-sw button { border: 0; background: none; color: #aab3c2; font: 600 12.5px Inter, system-ui, sans-serif; padding: 7px 14px; border-radius: 10px; cursor: pointer; white-space: nowrap; }
+.lvl-sw button[aria-selected="true"] { background: var(--accent, #40e0ff); color: #04121a; }
+.cad-pane[data-p="plan"] { position: relative; }
+
+/* ---------- Skriv: Jarvis skriver og designer et dokument mens du taler (write-ui.js) ---------- */
+.wrx { display: grid; gap: 10px; width: 100%; max-width: 980px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+.wr-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wr-top h2 { margin: 0; font-size: 18px; flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-design { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.wr-design select { padding: 5px 8px; }
+.wr-color input { width: 34px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+.wr-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wr-bar button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; }
+.wr-bar button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.wr-bar .wr-pdf { background: var(--accent); color: #06101f; border-color: transparent; font-weight: 600; }
+.wr-stage { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.wr-frame { display: block; width: 100%; height: max(420px, calc(100dvh - 330px)); border: 0; background: #fff; }
+.wrx .sk-hint { margin-bottom: 96px; }
+.wr-bar .sk-status { flex: 1 1 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-bar .sk-spacer { display: none; }
+
+/* Tal med Jarvis i Tegning */
+.ws-talkbtn.on { color: #04121a; background: var(--accent, #40e0ff); box-shadow: 0 0 0 4px rgba(64, 224, 255, .22); }
+.ws-talkbtn.busy { animation: talkPulse 1s ease-in-out infinite; }
+@keyframes talkPulse { 50% { box-shadow: 0 0 0 9px rgba(64, 224, 255, .08); } }
+.cad-talk { position: absolute; left: 12px; right: 12px; top: 64px; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 14px; border-radius: 16px; background: rgba(12, 18, 28, .94); border: 1px solid rgba(64, 224, 255, .45); box-shadow: 0 12px 30px rgba(0, 0, 0, .45); backdrop-filter: blur(12px); font-size: 14px; line-height: 1.35; color: #eef3f8; cursor: pointer; }
+.cad-talk i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: #40e0ff; }
+.cad-talk.lyt i { animation: talkDot 1s ease-in-out infinite; } .cad-talk.arb i { background: #e3a13c; } .cad-talk.svar i { background: #3fb950; }
+@keyframes talkDot { 50% { transform: scale(1.7); opacity: .5; } }
+.cad-talk span { flex: 1; min-width: 0; } .cad-talk b { flex: 0 0 auto; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 255, 255, .1); }
+@media (prefers-reduced-motion: reduce) { .ws-talkbtn.busy, .cad-talk.lyt i { animation: none; } }
+.ws-talkbtn svg { width: 22px; height: 22px; display: block; }
+.ws-talkbtn.on { box-shadow: 0 0 0 3px rgba(64, 224, 255, .22); }
+.cad-talk { top: auto; bottom: calc(176px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---------- Design-studie (grafik-ui.js) – som Canva ---------- */
+.gfx { display: grid; gap: 10px; width: 100%; max-width: 1280px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+.gfx-gal h2 { margin: 0 0 4px; font-size: 20px; } .gfx-gal h3 { margin: 18px 0 8px; font-size: 15px; }
+.gfx-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.gfx-chips button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.gfx-chips button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx-chips i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.gfx-chips.small button { padding: 5px 8px; }
+.gfx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.gfx-card { position: relative; display: grid; gap: 4px; text-align: left; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 14px; padding: 8px; font: inherit; cursor: pointer; }
+.gfx-card .gfx-open { all: unset; display: grid; gap: 4px; cursor: pointer; }
+.gfx-card b { font-size: 13.5px; } .gfx-card small { color: var(--muted); font-size: 12px; }
+.gfx-th { display: grid; place-items: center; height: 150px; background: #0000001a; border-radius: 10px; overflow: hidden; }
+.gfx-th canvas { max-width: 100%; max-height: 150px; width: auto !important; height: auto !important; box-shadow: 0 2px 10px #0004; }
+.gfx-del { position: absolute; top: 6px; right: 6px; border: 0; border-radius: 50%; width: 26px; height: 26px; background: #000a; color: #fff; cursor: pointer; }
+.gfx-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gfx-top button, .gfx-tools button, .gfx-tools .gfx-file, .gfx-props button, .gfx-props .gfx-file, .gfx-pages button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 7px 11px; font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.gfx-top .gfx-pdf { background: var(--accent); color: #06101f; border-color: transparent; font-weight: 600; }
+.gfx-title { flex: 1 1 160px; min-width: 0; font-weight: 600; }
+.gfx-top select { width: auto; flex: 0 1 200px; min-width: 120px; }
+.gfx-bar button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; }
+.gfx-tools { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.gfx-work { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; align-items: start; }
+.gfx-stage { position: relative; display: grid; place-items: center; background: repeating-conic-gradient(#ffffff08 0 25%, #0000 0 50%) 0 0 / 22px 22px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+.gfx-stage canvas { display: block; box-shadow: 0 6px 30px #0006; touch-action: none; cursor: default; }
+.gfx-edit { position: absolute; z-index: 2; background: #ffffffee; border: 2px solid #1e88ff; border-radius: 4px; padding: 0; resize: none; outline: none; overflow: hidden; }
+.gfx-props { display: grid; gap: 8px; border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 12px; font-size: 13.5px; }
+.gfx-props h4 { margin: 2px 0; font-size: 14px; }
+.gfx-props label { display: grid; gap: 4px; color: var(--muted); }
+.gfx-props textarea, .gfx-props select, .gfx-props input[type=number] { width: 100%; }
+.gfx-props input[type=color] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
+.gfx-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: end; }
+.gfx-row label { flex: 1; }
+.gfx-row label:has(> input[type=range]) { min-width: 120px; display: flex; flex-direction: column; gap: 2px; }
+.gfx-props button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx-props .danger { color: #ff6b6b; }
+.gfx-props .small, .gfx-gal .small { font-size: 12px; }
+.gfx-pages { display: flex; gap: 8px; overflow-x: auto; padding: 2px; }
+.gfx-pg { display: grid; place-items: center; gap: 2px; min-width: 64px; }
+.gfx-pg.on { border-color: var(--accent) !important; box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx-pg canvas { width: auto !important; height: 46px !important; }
+.gfx-pg.add { font-size: 18px; }
+.gfx-bar { display: flex; align-items: center; gap: 8px; }
+.gfx-bar .sk-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfx > .sk-say { margin-bottom: 96px; }
+@media (max-width: 860px) { .gfx-work { grid-template-columns: minmax(0, 1fr); } .gfx-stage { padding: 8px; } }
+.gfx-props .gfx-check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.gfx-props .gfx-check input { width: 18px; height: 18px; margin: 0; }
+.gfx-brand { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 12px; background: var(--panel); }
+.gfx-brand summary { cursor: pointer; font-weight: 600; }
+.gfx-brand .gfx-row { margin-top: 8px; }
+.gfx-brand label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.gfx-brand input[type=color] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
+.gfx-brand .gfx-file, .gfx-brand button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 7px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.gfx-logo { height: 40px; max-width: 120px; object-fit: contain; background: #fff; border-radius: 6px; padding: 3px; }
+.gfx-tools button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; }
+.gfx-icons button { padding: 4px !important; font-size: 20px; display: grid; place-items: center; min-height: 40px; }
+.gfx-icons canvas { width: 28px; height: 28px; }
+.gfx-props .gfx-back { justify-self: start; }
+.gfx-align button { flex: 1; padding: 6px 0 !important; }
+.gfx-layers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+.gfx-layers li { display: flex; gap: 4px; align-items: center; }
+.gfx-layers li.on .gfx-lname { border-color: var(--accent); }
+.gfx-layers .gfx-lname { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.gfx-layers button:not(.gfx-lname) { padding: 5px 7px !important; }
+.gfx-logobtn img { max-height: 50px; max-width: 100%; display: block; background: #fff; }

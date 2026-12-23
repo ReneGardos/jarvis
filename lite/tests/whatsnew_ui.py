@@ -38,18 +38,20 @@ async def run(p, name, viewport):
         except Exception:
             pass
     t = await page.inner_text("#wnCard")
-    assert "Nyt i Jarvis" in t and "Jarvis laver billeder" in t, t
+    assert "Nyt i Jarvis" in t and "Nyt udseende" in t, t
     assert await page.locator("#wnCard [data-wn-go]").count() == 1                 # kun det nyeste – forsiden skal være kort
     assert await page.locator(".dash-quick [data-go='live']").count() == 1
     if SHOTS: await page.screenshot(path=str(SHOTS / f"nyt-{name}.png"))
-    await page.click("#wnCard [data-wn-go='images']")
-    await page.wait_for_selector("#ieOpen", timeout=15000)
+    assert await page.evaluate("document.querySelector('#wnCard').offsetHeight") <= 60   # én smal linje, så kortene kommer først
+    await page.click("#wnCard summary")                                           # teksten foldes ud
+    await page.click("#wnCard [data-wn-go='more']")
+    await page.wait_for_selector(".set-row", timeout=15000)
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector("#wnClose")
     await page.click("#wnClose")
     await page.wait_for_function("!document.querySelector('#wnCard')", timeout=10000)
     seen = await page.evaluate("import('./core.js').then(m => m.state.settings.newsSeen)")
-    assert seen == 10, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
+    assert seen == 12, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
     await page.evaluate("import('./app.js').then(m => m.go('chat'))")
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector(".dash-quick", timeout=20000)

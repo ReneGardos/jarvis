@@ -248,6 +248,7 @@ export async function renderKort(host) {
   let area = s.kortOmraade?.type ? s.kortOmraade : null;
   const M = await mountMap(el, { area, boliger: s.scan?.boliger, editable: true, boligerRef: () => S().scan?.boliger,
     onArea: (a) => { area = a; s.kortOmraade = a; save("settings"); } }).catch((e) => { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return null; });
+  if (!el.isConnected) return;   // man er gået til en anden side, mens kortet blev hentet
   attachAddressSuggest($("#bkQ"), { types: "alle", onPick: () => $("#bkFind")?.click() });
   $("#bkHow").onclick = (e) => { e.preventDefault(); document.querySelector('[data-blm="case"]')?.click(); setTimeout(() => { const d = document.querySelector(".bl-send"); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } }, 80); };
   $("#bkR").oninput = (e) => { s.radiusKm = +e.target.value; $("#bkRv").textContent = `${s.radiusKm} km`; save("settings"); };

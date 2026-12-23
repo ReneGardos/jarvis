@@ -1,0 +1,81 @@
+from app.services import ideas as I
+
+
+def serie(start, daglig_pct, n=400, hak=0.0):
+    xs, v = [], start
+    for i in range(n):
+        v *= 1 + daglig_pct / 100 + (hak if i % 2 else -hak)
+        xs.append(v)
+    return xs
+
+
+def test_stigende_papir_scorer_hoejt_med_grunde_og_faldende_lavt_med_advarsler():
+    op = I.score_idea(serie(100, 0.12, hak=0.006))
+    ned = I.score_idea(serie(100, -0.15))
+    assert op["score"] >= 70 and op["type"] == "Momentum" and any("optrend" in g for g in op["grunde"]) and any("år" in g for g in op["grunde"])
+    assert ned["score"] <= 30 and ned["type"] == "Svag" and any("nedtrend" in a for a in ned["advarsler"]) and not ned["grunde"]
+    assert I.score_idea([1.0] * 50) is None                       # for lidt historik
+    assert 0 <= I.score_idea(serie(100, 3.0, 300))["score"] <= 100
+
+
+def test_store_udsving_giver_hoej_risiko_og_lavere_score():
+    rolig, vild = I.score_idea(serie(100, 0.1)), I.score_idea(serie(100, 0.1, hak=0.04))
+    assert rolig["risiko"] == "Lav" and vild["risiko"] == "Høj" and vild["score"] < rolig["score"]
+    assert any("Udsving" in a for a in vild["advarsler"])
+    assert I.score_idea(serie(100, 0.1, hak=0.04), krypto=True)["score"] > vild["score"]      # krypto tåler flere udsving, før det trækker ned
+
+
+def test_overskrifter_flytter_scoren_hoejst_seks_point():
+    idea = I.score_idea(serie(100, 0.05))
+    heads = [{"titel": "Novo stiger efter opjustering", "url": "https://x/1", "sentiment": 1.0}, {"titel": "Novo rekord", "url": "https://x/2", "sentiment": 1.0},
+             {"titel": "Novo vækst", "url": "https://x/3", "sentiment": 1.0}, {"titel": "Vestas dykker", "url": "https://x/4", "sentiment": -1.0}]
+    op = I.news_adjust(idea, heads, "Novo")
+    assert op["score"] == idea["score"] + 6 and "3 positive overskrifter i dag" in op["grunde"] and len(op["nyheder"]) == 2
+    ned = I.news_adjust(idea, heads, "Vestas")
+    assert ned["score"] == idea["score"] - 3 and "1 negativ overskrift i dag" in ned["advarsler"]
+    assert I.news_adjust(idea, heads, "Carlsberg") is idea
+
+
+def test_rangliste_hoejst_en_hoej_risiko_i_top_tre_og_svage_for_sig():
+    mk = lambda s, r, n: {"symbol": n, "score": s, "risiko": r, "udsving_pct": 80 if r == "Høj" else 20}  # noqa: E731
+    best, svage = I.rank([mk(95, "Høj", "a"), mk(90, "Høj", "b"), mk(85, "Høj", "c"), mk(80, "Lav", "d"), mk(75, "Middel", "e"), mk(50, "Lav", "f"), mk(30, "Lav", "g"), mk(20, "Høj", "h")])
+    assert [i["symbol"] for i in best[:3]].count("a") == 1 and sum(1 for i in best[:3] if i["risiko"] == "Høj") == 1
+    assert {i["symbol"] for i in best} == {"a", "b", "c", "d", "e"}             # under 55 er ikke et bud
+    assert [i["symbol"] for i in svage] == ["h", "g"]
+
+
+def test_tilbageblik_sammenligner_toppen_med_alle():
+    series = {f"op{i}": serie(100, 0.10 + i * 0.01) for i in range(6)} | {f"ned{i}": serie(100, -0.10 - i * 0.01) for i in range(6)}
+    t = I.lookback(series, set(), days=63, top=3)
+    assert t["antal"] == 12 and t["top_snit_pct"] > t["alle_snit_pct"] > t["bund_snit_pct"] and all(s.startswith("op") for s in t["top"])
+    assert I.lookback({"a": serie(100, 0.1)}, set()) is None
+
+
+def test_score_kan_laeses_del_for_del_og_moenter_hentes_fra_yahoo():
+    i = I.score_idea(serie(100, 0.12, hak=0.006))
+    assert set(i["dele"]) == {"Momentum 12 mdr.", "Momentum 3 mdr.", "Trend", "Afstand til top", "Overophedet", "Udsving"}
+    assert abs(50 + sum(i["dele"].values()) - i["score"]) <= 0.6 and i["dele"]["Trend"] == 8.0 and "afkast_1d" in i
+    n = I.news_adjust(i, [{"titel": "Novo rekord", "url": "https://x", "sentiment": 1.0}], "Novo")
+    assert n["dele"]["Dagens nyheder"] == 3.0
+    from app.services import markets as M
+    assert I.yahoo_symbol(M.resolve("btc"), "btc") == "BTC-USD" and I.yahoo_symbol(M.resolve("sol"), "sol") == "SOL-USD" and I.yahoo_symbol(M.resolve("novo"), "novo").endswith(".CO")
+
+
+def test_efterproevning_maaned_for_maaned():
+    series = {f"op{i}": serie(100, 0.10 + i * 0.01, 520, hak=0.004) for i in range(6)} | {f"ned{i}": serie(100, -0.10 - i * 0.01, 520, hak=0.004) for i in range(6)}
+    b = I.backtest_monthly(series, set(), top=3)
+    assert b["perioder"] == 12 and b["slog_snittet"] == 12 and b["forskel_pct"] > 0 and b["raekke"][0]["maaneder_siden"] == 12 and b["raekke"][-1]["maaneder_siden"] == 1
+    assert I.backtest_monthly({"a": serie(100, 0.1)}, set()) is None
+
+
+def test_risiko_i_beholdning_udsving_vaerste_dag_fald_beta_og_spredning():
+    import math
+    a = [100 * (1 + 0.02 * math.sin(i / 3)) * (1.0005 ** i) for i in range(300)]
+    b = [100 * (1 - 0.02 * math.sin(i / 3)) * (1.0005 ** i) for i in range(300)]          # svinger modsat a
+    r = I.risk_stats({"a": a, "b": b}, {"a": 50, "b": 50}, a)
+    alene = I.risk_stats({"a": a}, {"a": 100}, a)
+    assert r["udsving_pct"] < alene["udsving_pct"] / 5 and r["spredning_gevinst_pct"] > 80          # modsatte udsving udligner hinanden
+    assert alene["beta"] == 1.0 and alene["korrelation_sp500"] == 1.0 and alene["stoerste_fald_pct"] < 0 and alene["vaerste_dag_95_pct"] > 0
+    assert r["foelges_ad"][0]["korrelation"] < -0.9 and r["modsat"] and r["bidrag"][0]["vaegt_pct"] == 50.0
+    assert I.risk_stats({"a": a[:20]}, {"a": 1}) is None and I.risk_stats({"a": a}, {"a": 0}) is None
+    assert round(sum(x["andel_af_risiko_pct"] for x in I.risk_stats({"a": a, "b": [v * 1.5 for v in a]}, {"a": 30, "b": 70})["bidrag"])) == 100

@@ -179,8 +179,8 @@ def summary(dates: list[str], xs: list[float]) -> dict:
             "top_1aar": round(max(xs[-yr:]), 4), "bund_1aar": round(min(xs[-yr:]), 4)}
 
 
-POS = re.compile(r"\b(beat|beats|surge|soar|rall(y|ies)|record|upgrade|strong|growth|profit|approval|approved|bullish|gain|jumps?|stiger|rekord|vækst|opjuster|godkend)\w*", re.I)
-NEG = re.compile(r"\b(miss|plunge|crash|fall|falls|drop|downgrade|weak|loss|lawsuit|probe|fraud|bearish|hack|ban|recall|falder|tab|nedjuster|sagsøg|bøde)\w*", re.I)
+POS = re.compile(r"\b(beat|beats|surge|soar|rall(y|ies)|record|upgrade|strong|growth|profit|approval|approved|bullish|gain|jumps?|stiger|stigning|rekord|vækst|opjuster|godkend|overskud|hæver|løfter|fremgang|optur|brager)\w*", re.I)
+NEG = re.compile(r"\b(miss|plunge|crash|fall|falls|drop|downgrade|weak|loss|lawsuit|probe|fraud|bearish|hack|ban|recall|falder|fald|tab|nedjuster|sagsøg|bøde|dykker|styrtdyk|underskud|sænker|fyrer|advar|konkurs|nedtur|skuffe)\w*", re.I)
 
 
 def lexical_sentiment(title: str) -> float:
@@ -281,6 +281,57 @@ async def history(db, sym: dict) -> tuple[list[str], list[float], str]:
     raise ValueError(f"Fandt ingen kurser for {sym['navn']}. " + "; ".join(errs)[:200])
 
 
+def parse_rss(xml: str, limit: int = 20) -> list[dict]:
+    """Nyhedsfeed (RSS) → [{titel, url, kilde, tid}]. Læses med mønstre, ikke en XML-fortolker (feedet er fremmed tekst). Ren funktion."""
+    import html as _html
+    from email.utils import parsedate_to_datetime
+    out = []
+    for item in re.findall(r"(?is)<item\b.*?</item>", xml or "")[: limit * 2]:
+        def tag(name: str) -> str:
+            m = re.search(rf"(?is)<{name}\b[^>]*>(.*?)</{name}>", item)
+            v = m.group(1) if m else ""
+            v = re.sub(r"(?is)<!\[CDATA\[(.*?)\]\]>", r"\1", v)
+            return _html.unescape(re.sub(r"(?s)<[^>]+>", "", v)).strip()
+        titel, url, kilde = tag("title"), tag("link"), tag("source")
+        if kilde and titel.endswith(f" - {kilde}"):          # nogle feeds sætter kilden efter titlen
+            titel = titel[: -len(kilde) - 3].strip()
+        try:
+            tid = int(parsedate_to_datetime(tag("pubDate")).timestamp())
+        except (TypeError, ValueError):
+            tid = 0
+        if titel and url.startswith("http"):
+            out.append({"titel": titel[:240], "url": url[:600], "kilde": kilde[:60], "tid": tid})
+    return out[:limit]
+
+
+# Udgivernes egne RSS-feeds (lavet til at blive læst af feedlæsere). Danske først.
+FEEDS = [("DR Penge", "https://www.dr.dk/nyheder/service/feeds/penge", "da"), ("Børsen", "https://borsen.dk/rss", "da"),
+         ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "en")]
+
+
+async def feed_news(sprog: str = "", limit: int = 10) -> list[dict]:
+    """Overskrifter fra udgivernes RSS-feeds (10 min cache). sprog "da"/"en" eller tom for alle."""
+    out: list[dict] = []
+    for navn, url, lang in FEEDS:
+        if sprog and lang != sprog:
+            continue
+        try:
+            for n in parse_rss(await _get(url, None, ttl=600, as_json=False), limit):
+                out.append({**n, "kilde": n["kilde"] or navn, "sprog": lang})
+        except Exception:  # noqa: BLE001 – et feed, der ikke svarer, må ikke stoppe de andre
+            continue
+    return out
+
+
+def about(items: list[dict], navn: str) -> list[dict]:
+    """De overskrifter, der nævner papiret (fra ordets start, uanset store/små bogstaver). Ren funktion."""
+    n = (navn or "").strip()
+    if len(n) < 3:
+        return []
+    pat = re.compile(rf"(?<![\wæøåÆØÅ]){re.escape(n)}", re.I)
+    return [x for x in items if pat.search(x.get("titel", ""))]
+
+
 async def news(db, sym: dict, limit: int = 12) -> list[dict]:
     q = {"bitcoin": "bitcoin", "ethereum": "ethereum"}.get(sym.get("id", ""), sym.get("navn", ""))
     out: list[dict] = []
@@ -290,6 +341,12 @@ async def news(db, sym: dict, limit: int = 12) -> list[dict]:
             today = date.today()
             j = await _get("https://finnhub.io/api/v1/company-news", {"symbol": sym["yahoo"], "from": date.fromordinal(today.toordinal() - 14).isoformat(), "to": today.isoformat(), "token": fk})
             out += [{"titel": x.get("headline", ""), "url": x.get("url", ""), "kilde": x.get("source", ""), "dato": datetime.fromtimestamp(x.get("datetime", 0), timezone.utc).strftime("%Y-%m-%d")} for x in j[:limit]]
+        except Exception:  # noqa: BLE001
+            pass
+    if len(out) < 5 and sym.get("yahoo", "").endswith(".CO"):      # danske papirer: det, de danske erhvervsfeeds skriver om dem
+        try:
+            for n in about(await feed_news("da", 30), sym.get("navn", "")):
+                out.append({"titel": n["titel"], "url": n["url"], "kilde": n["kilde"], "dato": datetime.fromtimestamp(n["tid"], timezone.utc).strftime("%Y-%m-%d") if n["tid"] else ""})
         except Exception:  # noqa: BLE001
             pass
     if len(out) < 5:
@@ -594,6 +651,8 @@ async def market_news(db, limit: int = 14) -> list[dict]:
             out += [{"titel": x.get("headline", ""), "url": x.get("url", ""), "kilde": x.get("source", ""), "tid": int(x.get("datetime") or 0)} for x in j[: limit * 2]]
         except Exception:  # noqa: BLE001
             pass
+    if len(out) < 6:                                   # udgivernes egne feeds: danske erhvervsnyheder + internationale markedsnyheder
+        out += await feed_news("", 10)
     if len(out) < 6:
         try:
             j = await _get("https://api.gdeltproject.org/api/v2/doc/doc", {"query": '("stock market" OR stocks OR "federal reserve" OR bitcoin) sourcelang:english', "mode": "artlist",
