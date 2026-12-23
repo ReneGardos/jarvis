@@ -1,8 +1,15 @@
 # Changelog
 
-## v355 – Snit gennem udestuen
+## v356 – Snit gennem udestuen
 
 - Det detaljerede snit (med lag og koter) viser nu huset for sig i huse med flere etager, og udestuen tegnes som et lavt omrids med glasvæg og fladt tag ved siden af, når snittet går igennem den. Før blev ydervæg og etagedæk tegnet helt ud over udestuen.
+
+## App v355 – Jarvis forstår, som man taler (fra Renés iPad)
+- "Jeg vil gerne have, at du tegner en raket" åbner nu Lærredet og tegner. Før endte den i billedtjenesten. Det samme med "kan du lave …", "du skal …", "jeg kunne godt tænke mig …" og "jeg vil gerne have en graf over …".
+- "Åben lærede" og "Åben lader" (lærredet hørt forkert) åbner Lærredet. "Åben" tæller som "åbn", og sidenavne, der er hørt lidt forkert, genkendes, når ét navn ligner klart mest.
+- Talegenkendelsen får navnene Lærredet, Bordet og Design-studiet med, så de lettere høres rigtigt.
+- Når de gratis billedtjenester har travlt, siger Jarvis det på dansk og foreslår at tegne selv.
+- Bordet: på telefonen retter siden selv efter, hvis et panel rullede for langt; på iPad er luk-knappen ikke længere klippet af.
 
 ## v354 – Udestuen i ét plan også på facadetegningerne
 
