@@ -1,5 +1,9 @@
 # Changelog
 
+## v342 – Forslagene viser nu, hvad der ændres
+- **Stor forslagstegning med markeringer:** nye vægge grønne, fjernede røde og stiplede, nye døre gule, nyt glas blåt, nye møbler lilla og nye rumnavne fremhævet – med forklaring under tegningen. Før så “Nu” og “Forslag” ens ud.
+- **“Brug forslaget”** åbner planen bagefter, så ændringen ses med det samme.
+
 ## v341 – Adresse på en optegnet tegning, og udhuse som egne tegninger
 - **📍 Sæt adresse på tegningen** (⋯ i Tegning): grunden og udhuse/garage hentes fra kortet og lægges om det hus, der er tegnet op fra et billede. Væggene røres ikke.
 - **🏚 Åbn et udhus som egen tegning:** udhusets omrids bliver til en lille plantegning med vægge, dør/port og tag.

@@ -7,7 +7,7 @@ import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA,
 import { levelView, mergeLevel, levelName } from "./levels.js";
 import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
 import { OPS_PROMPT, describeModel, parseOps, applyOps } from "./cad-ops.js";
-import { improvements, miniPlan, modernScore, applyAll, KATEGORIER } from "./plan-improve.js";
+import { improvements, miniPlan, modernScore, applyAll, diffModel, KATEGORIER } from "./plan-improve.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
@@ -973,7 +973,8 @@ function renderImprove(m) {
   ${shown.length ? shown.map((p) => { const i = list.indexOf(p); return `<article class="pi-card">
       <header><span class="pi-no">${i + 1}</span><h4>${esc(p.titel)}</h4>${p.score.efter > p.score.foer ? `<span class="pi-up">+${p.score.efter - p.score.foer}</span>` : ""}</header>
       <p class="pi-princip">${esc(p.princip)}</p><p>${esc(p.hvorfor)}</p>
-      <div class="pi-plans"><figure>${miniPlan(m, { w: 260 })}<figcaption>Nu</figcaption></figure><figure class="ny">${miniPlan(p.m, { w: 260, mark: p.tal.map((t) => t.navn) })}<figcaption>Forslag</figcaption></figure></div>
+      ${(() => { const d = diffModel(m, p.m), n = [d.nyeVaegge.length && `<i style="background:#4ade80"></i>${d.nyeVaegge.length} ny/flyttet væg`, d.vaekVaegge.length && `<i style="background:#ff6b6b"></i>${d.vaekVaegge.length} væg væk/flyttet`, d.nyeAabninger.filter((o) => o.type === "door").length && `<i style="background:#fbbf24"></i>${d.nyeAabninger.filter((o) => o.type === "door").length} ny dør`, d.nyeAabninger.filter((o) => o.type !== "door").length && `<i style="background:#40c8ff"></i>${d.nyeAabninger.filter((o) => o.type !== "door").length} nyt glas`, d.nyeMoebler.length && `<i style="background:#c084fc"></i>${d.nyeMoebler.length} møbler`, d.nyeNavne.length && `<i style="background:#4ade80;border-radius:2px"></i>${d.nyeNavne.length} nyt rumnavn`].filter(Boolean);
+        return `<figure class="pi-big">${miniPlan(p.m, { w: 520, mark: p.tal.map((t) => t.navn), diff: d })}<figcaption>Forslaget – ændringerne er markeret</figcaption></figure><div class="pi-legend">${n.map((x) => `<span>${x}</span>`).join("")}</div><details class="pi-det"><summary>Se huset som det er nu</summary><figure class="pi-big nu">${miniPlan(m, { w: 520 })}</figure></details>`; })()}
       ${p.tal.length ? `<div class="cad-kpi">${p.tal.map((t) => `<div><span>${esc(t.navn)}</span><b>${dkn(t.foer)} → ${dkn(t.efter)} m²</b></div>`).join("")}</div>` : ""}
       <details class="pi-det"><summary>Det bliver ændret (${p.gjort.length})</summary><ul>${p.gjort.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>
       <ul class="pi-why">${p.gevinst.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>
@@ -981,10 +982,11 @@ function renderImprove(m) {
     </article>`; }).join("") : `<div class="card"><p>Jarvis fandt ingen oplagte forbedringer her – huset følger allerede de fleste moderne indretningsgreb.</p></div>`}
   <div class="card pi-ask"><h4>Har du selv en idé?</h4><p class="muted">Skriv eller sig den, så tegner Jarvis den ind – fx “gør badet 3 meter bredt”, “del stuen”, “gør stuen til en udestue” eller “fjern væggen mellem køkken og stue”.</p><div class="row"><button class="btn" type="button" id="piAsk">✦ Skriv en ændring</button><button class="btn" type="button" id="piTalk">🎙 Sig det</button></div></div>`;
   const use = (mm, titel, then) => { setModel(mm); refresh(); toast("✓ " + titel + " er tegnet ind – fortryd med ↶ i Plan"); then?.(); };
-  host.querySelectorAll("[data-pi-use]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.piUse]; if (p) use(p.m, p.titel, () => renderImprove(getModel())); }));
+  // Efter “Brug forslaget” vises planen, så ændringen kan ses med det samme
+  host.querySelectorAll("[data-pi-use]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.piUse]; if (p) use(p.m, p.titel, () => setPane("plan")); }));
   host.querySelectorAll("[data-pi-3d]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.pi3d]; if (p) use(p.m, p.titel, () => setPane("3d")); }));
   host.querySelectorAll("[data-pi-cat]").forEach((b) => (b.onclick = () => { piCat = b.dataset.piCat; renderImprove(getModel()); }));
-  if ($("#piAll")) $("#piAll").onclick = () => use(all.m, "Det moderniserede hus", () => renderImprove(getModel()));
+  if ($("#piAll")) $("#piAll").onclick = () => use(all.m, "Det moderniserede hus", () => setPane("plan"));
   $("#piAsk").onclick = () => $("#wsAsk")?.click(); $("#piTalk").onclick = () => $("#wsTalk")?.click();
 }
 
