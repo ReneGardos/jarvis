@@ -228,7 +228,9 @@ async def ideas(db, extra: list[str] | None = None) -> dict:
         series[name] = xs
         if k:
             krypto.add(name)
-        idea = news_adjust(idea, heads, sym["navn"])
+        før = score_idea(xs[:-5], k)                       # samme måling for en uge (5 handelsdage) siden – uden nyheder
+        uge = {"score_uge_siden": før["score"], "score_aendring": idea["score"] - før["score"]} if før else {}
+        idea = {**news_adjust(idea, heads, sym["navn"]), **uge}
         out.append({"symbol": name, "key": M.sym_key(sym), "navn": sym["navn"], "klasse": "krypto" if k else "dansk aktie" if sym.get("yahoo", "").endswith(".CO") else "amerikansk aktie",
                     "valuta": "USD" if k or not sym.get("yahoo", "").endswith(".CO") else "DKK", "spark": [round(v, 4) for v in xs[-60:]], **idea})
     best, svage = rank(out)

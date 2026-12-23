@@ -87,3 +87,9 @@ def test_temaer_sorterer_overskrifter_uden_ai():
     r = I.themes(heads)
     assert r[0]["tema"] == "Renter og inflation" and r[0]["antal"] == 2 and [x["tema"] for x in r[1:]] == ["AI og teknologi", "Krypto"]      # Nvidia tæller kun i det første tema, den passer til
     assert all("Vejret" not in o["titel"] for x in r for o in x["overskrifter"]) and I.themes([]) == []
+
+
+def test_score_for_en_uge_siden_kan_regnes_paa_samme_serie():
+    xs = serie(100, 0.12, hak=0.006)
+    nu, foer = I.score_idea(xs), I.score_idea(xs[:-5])
+    assert nu and foer and abs(nu["score"] - foer["score"]) <= 15

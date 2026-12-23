@@ -20,7 +20,7 @@ let scan = null, adding = false;
 const TABS = [["overblik", "Overblik"], ["bud", "Jarvis' bud"], ["mine", "Mine papirer"], ["nyheder", "Nyheder"]];
 let tab = "overblik", newsFilter = "alle";
 let budFilter = { klasse: "alle", risiko: "alle" };
-let R = { res: null, busy: false, fejl: "" };
+let R = { res: null, busy: false, fejl: "", hvis: null };
 let G = { res: null, at: 0, busy: false };                       // dagens temaer i nyhederne
 async function loadDigest() {
   if (G.busy || (G.res && Date.now() - G.at < 30 * 60e3)) return;
@@ -159,16 +159,30 @@ function riskCard() {
   const pv = portfolioValue(I().holdings, D.kurser), rows = pv.rows.filter((r) => r.vaerdi_dkk > 0);
   if (!rows.length) return "";
   const navne = Object.fromEntries(rows.map((r) => [keyOf(r.sym), r.navn]));
-  return `${R.res ? riskHtml(R.res, navne, rows.reduce((a, r) => a + r.vaerdi_dkk, 0)) : `<div class="card"><h3>Risiko i min beholdning</h3><p class="muted iv-small">Se hvor meget beholdningen svinger, hvad en dårlig dag koster, hvilke papirer der står for risikoen, og om de følges ad.</p>${R.fejl ? `<p class="iv-note">${esc(R.fejl)}</p>` : ""}</div>`}
+  return `${R.res ? riskHtml(R.res, navne, rows.reduce((a, r) => a + r.vaerdi_dkk, 0), R.hvis) : `<div class="card"><h3>Risiko i min beholdning</h3><p class="muted iv-small">Se hvor meget beholdningen svinger, hvad en dårlig dag koster, hvilke papirer der står for risikoen, og om de følges ad.</p>${R.fejl ? `<p class="iv-note">${esc(R.fejl)}</p>` : ""}</div>`}
     <button type="button" class="btn sub sm iv-more" data-act="risk" ${R.busy ? "disabled" : ""}>${R.busy ? "Regner …" : R.res ? "Regn risikoen igen" : "Mål risikoen"}</button>`;
 }
 
 async function loadRisk() {
   const pv = portfolioValue(I().holdings, D.kurser), pos = pv.rows.filter((r) => r.vaerdi_dkk > 0).map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) }));
   if (!pos.length || R.busy) return;
-  R = { res: R.res, busy: true, fejl: "" }; paint(true);
-  try { R = { res: await srv.post("/api/markets/risk", { positioner: pos }), busy: false, fejl: "" }; } catch (e) { R = { res: null, busy: false, fejl: e?.message || "Kunne ikke regne risikoen lige nu." }; }
+  R = { res: R.res, busy: true, fejl: "", hvis: null }; paint(true);
+  try { R = { res: await srv.post("/api/markets/risk", { positioner: pos }), busy: false, fejl: "", hvis: null }; } catch (e) { R = { res: null, busy: false, fejl: e?.message || "Kunne ikke regne risikoen lige nu.", hvis: null }; }
   paint();
+}
+
+/** Hvad nu hvis: samme beregning med et tænkt køb lagt oveni. Intet gemmes, og der handles ikke. */
+async function loadWhatIf(sym, kr) {
+  const pv = portfolioValue(I().holdings, D.kurser), pos = pv.rows.filter((r) => r.vaerdi_dkk > 0).map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) }));
+  if (!R.res || !pos.length || R.hvis?.busy) return;
+  const k = pos.findIndex((p) => keyOf(p.sym) === keyOf(sym));
+  const ny = k >= 0 ? pos.map((p, i) => (i === k ? { ...p, vaerdi: p.vaerdi + kr } : p)) : [...pos, { sym, vaerdi: kr }];
+  R.hvis = { sym, kr, busy: true }; paint(true);
+  try {
+    const efter = await srv.post("/api/markets/risk", { positioner: ny });
+    R.hvis = efter.mangler?.some((m) => keyOf(m) === keyOf(sym)) ? { sym, kr, fejl: `Der var ikke kurser nok til ${sym} – tjek symbolet.` } : { sym, kr, efter };
+  } catch (e) { R.hvis = { sym, kr, fejl: e?.message || "Kunne ikke regne det lige nu." }; }
+  paint(true);
 }
 
 function scanHtmlCard() {
@@ -282,6 +296,7 @@ function onSubmit(e) {
   const f = e.target.closest("form[data-form]"); if (!f || !root.contains(f)) return;
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === "hvis") { const kr = toNum(v.kr), sym = String(v.sym || "").trim(); if (!sym || !(kr > 0)) return void toast("Skriv et papir og et beløb"); return void loadWhatIf(sym, Math.round(kr)); }
   if (f.dataset.form === "watch") { const før = T().watch.length; T().watch = addWatch(T().watch, v.sym); if (T().watch.length === før) toast("Står allerede på listen"); persist(); paint(true); load(); }
   if (f.dataset.form === "hold") { const h = normHolding(v); if (!h.sym || !(h.antal > 0)) return void toast("Skriv symbol og antal"); I().holdings.push(h); adding = false; persist(); paint(true); load(); }
   if (f.dataset.form === "alarm" && detail) {

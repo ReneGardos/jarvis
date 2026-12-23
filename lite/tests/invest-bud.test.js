@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { digestHtml, scoreBlock, stress, stressHtml, backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
+import { scoreMoves, scoreMovesHtml, whatIf, whatIfHtml, digestHtml, scoreBlock, stress, stressHtml, backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
 
 const idea = (o = {}) => ({ symbol: "NVDA", key: "nvda", navn: "NVDA", klasse: "amerikansk aktie", score: 81, type: "Momentum", risiko: "Middel", kurs: 188.4, afkast_3m: 14.2, afkast_1aar: 41.5,
   grunde: ["Op 42 % på et år", "Over både 50- og 200-dages snit (optrend)"], advarsler: ["RSI 80 – steget meget på kort tid"], spark: [1, 2, 3], ...o });
@@ -100,4 +100,20 @@ test("stresstest, måling på papirsiden og dagens temaer", () => {
   const d = digestHtml({ metode: "AI", forbehold: "Læs artiklen", temaer: [{ tema: "Renter og inflation", antal: 2, resume: "Flere centralbanker ventes at sænke renten.", overskrifter: [{ titel: "Fed <cut>", url: "https://a", kilde: "MarketWatch" }] }, { tema: "Krypto", antal: 1, overskrifter: [{ titel: "Bitcoin", url: "https://b" }] }] });
   for (const must of [/Dagens temaer/, /2 overskrifter/, /1 overskrift</, /Flere centralbanker/, /Fed &lt;cut&gt;/, /skrevet af AI/, /rel="noopener"/]) assert.match(d, must);
   assert.equal(digestHtml({ temaer: [] }), "");
+});
+
+test("score i bevægelse og hvad nu hvis", () => {
+  const res = { alle: [{ symbol: "A", navn: "Alfa", score: 70, score_uge_siden: 58, score_aendring: 12 }, { symbol: "B", navn: "Beta", score: 60, score_uge_siden: 58, score_aendring: 2 }, { symbol: "C", navn: "Ceres", score: 30, score_uge_siden: 41, score_aendring: -11 }, { symbol: "D", navn: "Delta", score: 55, score_uge_siden: 50, score_aendring: 5 }, { symbol: "E", navn: "Uden", score: 50 }] };
+  const m = scoreMoves(res);
+  assert.deepEqual(m.op.map((i) => i.symbol), ["A", "D"]); assert.deepEqual(m.ned.map((i) => i.symbol), ["C"]);
+  const h = scoreMovesHtml(res);
+  assert.match(h, /score 58 → 70/); assert.match(h, /\+12/); assert.match(h, /-11/); assert.match(h, /ikke et løfte/); assert.doesNotMatch(h, /Beta/);
+  assert.equal(scoreMovesHtml({ alle: [res.alle[1], res.alle[4]] }), "");
+  const foer = { udsving_pct: 24.3, vaerste_dag_95_pct: 2.41, beta: 1.12, spredning_gevinst_pct: 22 }, efter = { udsving_pct: 20.1, vaerste_dag_95_pct: 2.0, beta: 1.12, spredning_gevinst_pct: 31 };
+  const w = whatIf(foer, efter);
+  assert.deepEqual(w.map((r) => r.bedre), [true, true, null, true]);
+  assert.equal(whatIf(efter, foer)[0].bedre, false); assert.deepEqual(whatIf(null, efter), []);
+  const wh = whatIfHtml({ sym: "novo", kr: 10000, foer, efter }, "Novo Nordisk");
+  for (const must of [/10\.000 kr\. i Novo Nordisk/, /sænker udsvingene/, /24,3/, /20,1/, /class="up"/, /siger intet om, hvorvidt købet er en god idé/]) assert.match(wh, must);
+  assert.match(whatIfHtml({ sym: "x", kr: 1, foer: efter, efter: foer }), /øger udsvingene/);
 });
