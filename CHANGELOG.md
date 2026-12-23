@@ -73,6 +73,8 @@
 - **Jarvis' tjek af min beholdning:** faste regler finder skæve vægte, papirer der følges ad, store udsving, høj beta og papirer med lav score.
 - **Værdi over tid:** Jarvis gemmer beholdningens værdi hver dag og viser kurven, bedste og værste dag.
 - **I chatten:** "hvad taler for og imod Novo?" giver For og imod-kortet, og "tjek min beholdning" giver tjekket og risikoen direkte i chatten.
+- **Nyt siden sidst** på Jarvis' bud: hvem er kommet ind blandt de fem øverste, og hvem er røget ud, siden du sidst kiggede.
+- **Score på Min liste:** hvert papir, Jarvis har målt, viser sin score ved navnet.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)

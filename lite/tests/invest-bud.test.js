@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { snapshotValue, valueStats, valueHistHtml, checkup, checkupHtml, regimeHtml, thesisHtml, scoreMoves, scoreMovesHtml, whatIf, whatIfHtml, digestHtml, scoreBlock, stress, stressHtml, backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
+import { sinceLast, sinceLastHtml, scoreBadge, snapshotValue, valueStats, valueHistHtml, checkup, checkupHtml, regimeHtml, thesisHtml, scoreMoves, scoreMovesHtml, whatIf, whatIfHtml, digestHtml, scoreBlock, stress, stressHtml, backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
 
 const idea = (o = {}) => ({ symbol: "NVDA", key: "nvda", navn: "NVDA", klasse: "amerikansk aktie", score: 81, type: "Momentum", risiko: "Middel", kurs: 188.4, afkast_3m: 14.2, afkast_1aar: 41.5,
   grunde: ["Op 42 % på et år", "Over både 50- og 200-dages snit (optrend)"], advarsler: ["RSI 80 – steget meget på kort tid"], spark: [1, 2, 3], ...o });
@@ -174,4 +174,16 @@ test("chat-værktøjerne market_thesis og portfolio_check", async () => {
   assert.ok(c.ok, c.text); assert.match(sent[0], /quotes\?symbols=NVDA%2CDKK%3DX/); assert.deepEqual(sent[1], ["/api/markets/risk", { positioner: [{ sym: "NVDA", vaerdi: 14000 }] }]);
   assert.match(c.text, /Kun ét papir/); assert.match(c.text, /ingen råd om at købe eller sælge/); assert.match(c.html, /Jarvis' tjek/); assert.match(c.html, /Stresstest/); assert.doesNotMatch(c.html, /data-form="hvis"/);
   assert.match(controlHelpFor("tjek min portefølje for risiko"), /portfolio_check/);
+});
+
+test("nyt siden sidst og score-mærke på listen", () => {
+  const hist = [{ dato: "2026-12-21", bud: [{ sym: "X", navn: "Gammel", score: 60 }] }, { dato: "2026-12-22", bud: [{ sym: "NVDA", navn: "Nvidia", kurs: 100, score: 80 }, { sym: "TSLA", navn: "Tesla", kurs: 50, score: 66 }] }, { dato: "2026-12-23", bud: [{ sym: "Y", navn: "I dag", score: 1 }] }];
+  const res = { bud: [{ symbol: "NVDA", navn: "Nvidia", score: 82 }, { symbol: "novo", navn: "Novo", score: 70 }], alle: [{ symbol: "NVDA", key: "nvda", score: 82 }, { symbol: "novo", score: 70 }, { symbol: "TSLA", score: 38 }] };
+  const d = sinceLast(hist, res, "2026-12-23");
+  assert.equal(d.dato, "2026-12-22"); assert.deepEqual(d.nye.map((x) => x.sym), ["novo"]); assert.deepEqual(d.ude, [{ sym: "TSLA", navn: "Tesla", score_foer: 66, score: 38 }]);
+  const h = sinceLastHtml(d);
+  assert.match(h, /Nyt siden mandag|Nyt siden tirsdag/); assert.match(h, /Novo <small>score 70/); assert.match(h, /Tesla <small>66 → 38/); assert.match(h, /ikke at det skal sælges/);
+  assert.equal(sinceLast([], res), null); assert.equal(sinceLast(hist.slice(2), res, "2026-12-23"), null);
+  assert.equal(sinceLastHtml({ dato: "2026-12-22", nye: [], ude: [] }), "");
+  assert.match(scoreBadge(res, "nvda"), /ivb-badge up[^>]*>82</); assert.match(scoreBadge(res, "TSLA"), /ivb-badge down/); assert.equal(scoreBadge(res, "AAPL"), ""); assert.equal(scoreBadge(null, "x"), "");
 });
