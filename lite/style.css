@@ -6801,7 +6801,7 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
   .sk-bar { gap: 6px; }
   .sk-bar button { padding: 7px 9px; }
   .sk-bar .sk-status { order: 9; flex-basis: 100%; min-height: 0; }
-  .sk-heard { left: 8px; right: 8px; bottom: 8px; padding: 5px 9px; font-size: 13px; }
+  .sk-heard { left: 8px; right: 8px; bottom: 8px; padding: 5px 9px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 .sk-mic { font-weight: 600; }
 .sk-mic.on { background: #c62828 !important; border-color: #c62828 !important; color: #fff !important; animation: skPulse 1.6s ease-in-out infinite; }

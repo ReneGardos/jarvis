@@ -8,6 +8,7 @@ Falsk AI. Tjekker (computer og telefon, med mus og med finger):
   6. Vælg flere med ☑︎: "gør dem mindre", træk dem samlet, "gruppér dem", "flyt gruppen".
   7. "Sæt himmel og græs" uden AI, og "del gruppen op" giver huset og slottet tilbage, hvor de står.
   8. "Tegn en blå bil der kører", "solen står op og fuglen flyver" uden AI; videoen bevæger sig, kan gemmes og stoppes.
+  9. "Tegn en strand med en palme og en båd, og tegn to fugle" uden AI; ét fortryd tager det hele.
   5. "Tegn tre stjerner på himlen", "kopiér huset", "læg den bagerst" uden AI, og drej-håndtaget drejer huset 90°.
 Kør:  python lite/tests/sketch3_ui.py [mappe-til-skærmbilleder]
 """
@@ -225,6 +226,21 @@ async def run(p, name, viewport, touch):
         assert size > 20000, size
     await say("Stop bevægelserne.")
     assert await page.evaluate(f"{SN}.mode") == "2d" and not await page.evaluate(f"{SN}.scene.acts")
+    # 9: flere ønsker i én sætning, uden AI; ét fortryd tager det hele; hjulene drejer
+    await say("Start forfra.")
+    await say("Tegn en strand med en palme og en båd, og tegn to fugle.")
+    assert set(await page.evaluate(f"Object.keys({SN}.scene.objects)")) == {"palme", "båd", "fugl", "fugl2"} and await page.evaluate(f"{SN}.scene.back") == "strand"
+    if SHOTS: await page.wait_for_timeout(700); await page.locator("#skCanvas").screenshot(path=str(SHOTS / f"chain0-{name}.png"))
+    await say("Fortryd.")
+    assert await page.evaluate(f"{SN}.scene.shapes.length") == 0
+    await say("Sæt himmel og græs, tegn et hus, en bil, et slot, et træ og en sol.")
+    assert len(await page.evaluate(f"Object.keys({SN}.scene.objects)")) == 5
+    if SHOTS: await page.wait_for_timeout(1500); await page.locator("#skCanvas").screenshot(path=str(SHOTS / f"chain1-{name}.png"))
+    await say("Start forfra.")
+    await say("Tegn en stor bil, en hund og en fugl, og få bilen til at køre og hunden til at gå og fuglen til at flyve.")
+    assert await page.evaluate(f"{SN}.mode") == "video" and len(await page.evaluate(f"{SN}.scene.acts")) == 3
+    if SHOTS:
+        for i in range(2): await page.locator("#skCanvas").screenshot(path=str(SHOTS / f"chain{i + 2}-{name}.png")); await page.wait_for_timeout(330)
     assert len(ai) == 1, ai
     w = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert w <= 1, f"vandret scroll {w}px"

@@ -200,7 +200,8 @@ export function freeSpot(scene, w, h, prefer = null, ow = 0.05) {
   const ground = Math.max(0, Math.min(H - h, H * 0.9 - h));
   // prefer: [x, y] – null = "ligegyldigt". Uden y står tingen på jorden; uden x vælges den friese plads.
   const px = prefer?.[0] ?? null, py = prefer ? prefer[1] : null;
-  const ys = py == null && prefer ? [ground] : Array.from({ length: 6 }, (_, i) => (i / 5) * (H - h));
+  // uden sted står tingen altid på jorden (også når der er fyldt), og det, der hører til på himlen, bliver oppe
+  const ys = py == null ? [ground] : Array.from({ length: 6 }, (_, i) => (i / 5) * (H - h)).filter((y, i) => !i || py > H * 0.4 || y + h / 2 < H * 0.5);
   const xs = Array.from({ length: 11 }, (_, i) => (i / 10) * (W - w));
   let best = null;
   for (const y0 of ys) for (const x0 of xs) {

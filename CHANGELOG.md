@@ -1,5 +1,12 @@
 # Changelog
 
+## Lærred 14: flere ønsker i én sætning, og hjul, vinger og ben der bevæger sig (app v339)
+
+- **Flere ønsker på én gang, uden AI:** "tegn en strand med en palme og en båd", "tegn et hus, et træ og en sol", "tegn en bil og en sol, bilen kører og solen står op", "tegn et hus og gør det rødt". Fortryd tager det hele på én gang. Forstår Jarvis ikke alle led, får AI'en hele sætningen.
+- **Levende dele:** hjulene drejer, når bilen, bussen eller lastbilen kører, fuglens og sommerfuglens vinger slår, og hunden og mennesket bevæger benene.
+- Når der er mange ting, står de på række på jorden i stedet for at svæve, og sol, måne og skyer bliver på himlen.
+- På telefonen vises det, du sagde, på én linje, så det dækker mindre af tegningen.
+
 ## Lærred 13: sæt tegningen i bevægelse med stemmen (app v336)
 
 - **Bevægelse uden AI:** "få bilen til at køre", "lad raketten lette", "solen står op og fuglene flyver", "få den til at hoppe". Tingene kan køre, gå, flyve, svømme, sejle, lette, lande, stå op, gå ned, falde, svæve, hoppe, danse, snurre, ryste, banke og blinke. Også "mod venstre", "hurtigt" og "langsomt".

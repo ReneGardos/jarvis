@@ -129,6 +129,36 @@ export function moveFrame(f, a, k, name = "", i = 0, horizon = H) {
   if (a.act === "puls") { const s = 1 + 0.16 * Math.abs(Math.sin(TAU * 4 * laps * k)); o.w = f.w * s; o.h = f.h * s; o.x -= (o.w - f.w) / 2; o.y -= (o.h - f.h) / 2; }
   return o;
 }
+// ---------- Dele, der lever: hjul, vinger og ben ----------
+const kindOf = (name) => name.replace(/\d+$/, "");
+/** Delene af en ting i bevægelse: hjulene drejer (eger), vingerne slår, og benene går. Koordinater er 0–100 inde i tingen. Ren funktion. */
+export function liveParts(parts, a, f, k) {
+  const laps = a.laps || 1, kind = kindOf(a.name), base = (id) => id.replace(/\d+$/, "");
+  if (a.act === "kør") {
+    const turn = TAU * 5 * laps * k, out = [];
+    for (const s of parts) {
+      out.push(s);
+      if (s.kind !== "circle" || !s.id.startsWith("fælg")) continue;
+      for (let j = 0; j < 2; j++) {   // to eger på tværs af fælgen; radius i højden regnes om, så hjulet er rundt
+        const v = turn + (j * Math.PI) / 2, dx = Math.cos(v) * s.r * 0.9, dy = (Math.sin(v) * s.r * 0.9 * f.w) / f.h;
+        out.push({ id: `${s.id}_ege${j}`, group: s.group, kind: "line", points: [[s.cx - dx, s.cy - dy], [s.cx + dx, s.cy + dy]], stroke: "#455a64", fill: "none", width: 1.2 });
+      }
+    }
+    return out;
+  }
+  if (["flyv", "svæv"].includes(a.act) && (kind === "fugl" || kind === "sommerfugl")) {
+    const beat = Math.cos(TAU * 12 * laps * k);
+    if (kind === "fugl") return parts.map((s) => (s.id.startsWith("vinge") && s.points ? { ...s, points: s.points.map(([x, y]) => [x, 54 + (y - 54) * beat]) } : s));   // op og ned om skulderen
+    const q = 0.6 + 0.4 * beat;                                                       // sommerfuglen folder vingerne ind mod kroppen
+    return parts.map((s) => (/^(vinge|prik)/.test(s.id) && s.cx != null ? { ...s, cx: 50 + (s.cx - 50) * q, ...(s.rx ? { rx: s.rx * q } : { r: s.r * q }) } : s));
+  }
+  if (a.act === "gå") return parts.map((s) => {
+    if (s.kind !== "rect" || base(s.id) !== "ben") return s;
+    const d = Math.sin(TAU * 6 * laps * k) * 9 * (/2$/.test(s.id) ? -1 : 1) * Math.min(1.6, f.h / f.w);   // hoften står fast, foden svinger
+    return { ...s, kind: "polygon", points: [[s.x, s.y], [s.x + s.w, s.y], [s.x + s.w + d, s.y + s.h], [s.x + d, s.y + s.h]] };
+  });
+  return parts;
+}
 /** Hele scenen på tidspunkt t (sekunder): rammerne er flyttet, og det, der blinker, har en gennemsigtighed i "fades". Ren funktion. */
 export function moveScene(scene, t) {
   if (!scene.acts?.length) return scene;
@@ -139,5 +169,10 @@ export function moveScene(scene, t) {
     else objects[a.name] = moveFrame(f, a, k, a.name, i, horizon);
     if (a.act === "op" || a.act === "ned") behind.push(a.name);
   });
-  return { ...scene, objects, fades, behind, horizon };   // behind: tegnes først og kun over horisonten
+  const live = new Map(scene.acts.map((a) => [a.name, a]));
+  const shapes = scene.shapes.flatMap((s) => {
+    const a = s.group && live.get(s.group); if (!a || !["kør", "flyv", "svæv", "gå"].includes(a.act) || !objects[s.group]) return [s];
+    return liveParts([s], a, objects[s.group], k);
+  });
+  return { ...scene, shapes, objects, fades, behind, horizon };   // behind: tegnes først og kun over horisonten
 }
