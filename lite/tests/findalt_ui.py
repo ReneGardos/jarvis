@@ -14,7 +14,7 @@ TOOLS = re.findall(r'data-tool="([a-z0-9]+)"', HTML)
 APP = (ROOT / "app.js").read_text()
 VIEWS = set(re.findall(r'"([a-z0-9]+)"', re.search(r"const VIEW_TOOLS = \[(.*?)\];", APP, re.S).group(1)))
 ASK = dict(re.findall(r'([a-z0-9]+): *"([^"]*)"', re.search(r"export const ASK_TOOLS = \{(.*?)\};", APP, re.S).group(1)))
-CATS = ["Dig", "Virksomhed", "Byggeri og bolig", "Beregnere", "Hjælp og tjek", "Salg og marked", "Rengøring", "Skab og undersøg", "Jarvis og agenter", "Indstillinger og konto"]
+CATS = ["Dig", "Virksomhed", "Byggeri og bolig", "Beregnere", "Hjælp og tjek", "Investering", "Salg og marked", "Rengøring", "Skab og undersøg", "Jarvis og agenter", "Indstillinger og konto"]
 
 
 async def serve(route):

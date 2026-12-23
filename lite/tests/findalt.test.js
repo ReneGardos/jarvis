@@ -10,7 +10,7 @@ const appSrc = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const ASK = Object.fromEntries([...(appSrc.match(/export const ASK_TOOLS = \{([\s\S]*?)\};/)?.[1] || "").matchAll(/([a-z0-9]+): *"([^"]*)"/g)].map((m) => [m[1], m[2]]));
 const WANT = { venter: "waiting", leads: "lead_find", mineleads: "lead_list", annoncer: "ads_research", annonceom: "ads_rewrite", konvertering: "quote_stats", traderscan: "trade_scan",
-  tidsmaskine: "trade_sim", papirkonto: "trade_paper", kursalarm: "trade_alert", aktier: "market_analyze", dokument: "doc_create", forretningsplan: "business_plan",
+  tidsmaskine: "trade_sim", papirkonto: "trade_paper", kursalarm: "trade_alert", aktier: "market_analyze", investbud: "market_ideas", dokument: "doc_create", forretningsplan: "business_plan",
   lovopslag: "law_lookup", aftaletjek: "contract_review", klagebrev: "legal_letter", minesager: "case_list", skycomputer: "cloud_pc" };
 
 test("menuens spørge-genveje: findes i menuen og giver chatten det rigtige værktøj", () => {
