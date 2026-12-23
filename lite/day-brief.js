@@ -102,7 +102,7 @@ export function sttVocabulary(s) {
   return [...new Set(names)].join(", ").slice(0, 400);
 }
 
-const PROMPT_WORDS = "jarvis rené success cleaning rengøring faktura tilbud kunde medarbejder opgave br18 tegning tilbygning odense";
+const PROMPT_WORDS = "jarvis rené success cleaning rengøring faktura tilbud kunde medarbejder opgave br18 tegning tilbygning odense lærredet bordet design studiet";
 /** Har talegenkendelsen bare gentaget ordlisten (det gør Whisper ved stilhed)? Ren funktion. */
 export function echoOfPrompt(text, vocab = "") {
   const norm = (x) => String(x || "").toLowerCase().replace(/[^a-zæøå0-9 ]+/g, " ").split(/\s+/).filter(Boolean);

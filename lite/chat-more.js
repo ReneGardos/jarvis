@@ -547,7 +547,8 @@ export async function runMore(a, deps) {
         const gal = await saveImage(r.image, { prompt, source: r.source });
         return { ok: true, text: `${edit ? "Ændret" : "Færdigt"} på ${Math.round((Date.now() - t0) / 1000)} sek. · ${r.source}`, gal };
       } catch (e) {
-        return { ok: false, text: `${e.message || e}. Prøv igen om et øjeblik – de gratis tjenester har travlt indimellem.` };
+        if (e.tried) console.warn(e.message);
+        return { ok: false, text: e.tried ? "De gratis billedtjenester har travlt lige nu. Prøv igen om lidt – eller sig “tegn …”, så tegner jeg det selv på Lærredet." : `${e.message || e}. Prøv igen om et øjeblik.` };
       }
     }
     case "doc_create": {
