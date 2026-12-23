@@ -83,6 +83,8 @@ jobs:
         run: python lite/tests/sketch_ui.py
       - name: Lærred 2 – hele sætninger, ting der hænger sammen, flyt/større/drej uden AI (computer + telefon)
         run: python lite/tests/sketch2_ui.py
+      - name: Lærred 3 – færdige ting, farve, tryk for at vælge, træk og hjørne (computer + telefon)
+        run: python lite/tests/sketch3_ui.py
       - name: Lyt hele tiden + sider der lytter med (Animationer, 3D-print, Studio)
         run: python lite/tests/live_pages_ui.py
       - name: Skriv – Jarvis skriver, designer og gemmer som PDF mens du taler (telefon + computer)

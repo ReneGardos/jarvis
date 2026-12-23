@@ -1,9 +1,18 @@
 # Changelog
 
+## Lærred 9: færdige ting, farv med et ord, tryk og træk (app v329)
+
+- **21 færdige ting** tegnes med det samme og pænt, uden at vente på AI: raket, hus, træ, juletræ, sol, måne, sky, bil, båd, fly, stjerne, hjerte, blomst, kat, hund, fisk, menneske, snemand, bjerg, regnbue og gave. Sig fx "tegn en rød bil til venstre", "sæt et træ ved siden af huset", "tilføj en lille sol på himlen" eller "tegn en kæmpe stjerne".
+- **Farv uden AI:** "gør huset blåt", "farv bilen grøn", "mal den lilla".
+- **Tryk for at vælge:** tryk på en ting, så får den en blå ramme, og "den" er nu den ting, når du taler. **Træk** for at flytte den, og **træk i det blå hjørne** for at gøre den større eller mindre. Fortryd virker.
+- Større og mindre: tingen bliver stående på jorden i stedet for at vokse ned under den.
+- AI'en bruger også de færdige ting ("tegn en blå bil der kører" → bilen fra biblioteket plus det, AI'en selv tilføjer).
+
 ## "Nogle vigtige mails?" virker i chatten (app v328) – 23. december 2026
 
 - **Fejlen "Ingen mailkonto forbundet"**, selvom Gmail er forbundet: modellen sendte en skabelon (`{{last_unread_uid}}`) som mail-id, og uden kontonavn i id'et ledte serveren efter en gammel IMAP-konto. Nu genkendes skabeloner: chatten viser i stedet dine vigtige ulæste mails, serveren svarer "ugyldigt mail-id", og agent-værktøjet beder modellen hente indbakken først.
 - **Vigtige mails = mails fra mennesker:** "vigtige mails" sorterer notifikationer (fx GitHub), nyhedsbreve og no-reply fra og viser ulæste først – både i chatten (`mail_check` med `important`) og for agenterne (`mail_inbox` med `important`).
+
 ## Tale & tegning 8: Jarvis hører hele sætningen og tegner præcis det, du siger (app v327)
 
 - **Hele sætninger:** holder du en tænkepause midt i en sætning ("tegn en raket med … røde finner"), venter Jarvis på resten og sender det hele som ét ønske. Pausen, før en sætning sendes på sider, der lytter med, er 1,4 sek. i stedet for 1 sek.
