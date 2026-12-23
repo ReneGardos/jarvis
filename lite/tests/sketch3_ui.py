@@ -1,0 +1,153 @@
+"""Browsertest: Lærred 9 – færdige ting, farve, tryk for at vælge, træk for at flytte og hjørnet for at skalere.
+
+Falsk AI. Tjekker (computer og telefon, med mus og med finger):
+  1. "Tegn et hus", "sæt et træ ved siden af huset", "tilføj en lille sol på himlen", "gør huset blåt" sker uden AI.
+  2. Tryk på træet vælger det (stiplet ramme); "gør den større" virker så på træet.
+  3. Træk flytter træet; træk i det blå hjørne gør det større; fortryd virker.
+  4. "Tegn en blå bil der kører" går til AI'en, som bruger biblioteket ("lib").
+Kør:  python lite/tests/sketch3_ui.py [mappe-til-skærmbilleder]
+"""
+import asyncio, json, math, mimetypes, pathlib, struct, sys, tempfile, time, wave
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+BASE = "http://localhost:5194/"   # localhost = sikker adresse, så browseren giver adgang til mikrofonen
+INK = "(() => { const c = document.querySelector('#skCanvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 61) seen.add(d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4); return seen.size; })()"
+
+CAR = {"title": "Bil", "lib": [{"kind": "bil", "name": "bil", "box": [40, 470, 300, 140], "color": "#1e88e5"}]}
+
+
+def speech_wav(path):
+    """Tale-lignende bidder (1,4 s) med korte tænkepauser (1,8 s) – som når man taler i halve sætninger."""
+    rate = 48000
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        frames = bytearray()
+        for i in range(int(rate * 3.2)):
+            t = i / rate
+            a = 0.0
+            if 0.4 <= t < 1.8:
+                u = (t - 0.4) % 0.24
+                syl = math.sin(math.pi * u / 0.18) if u < 0.18 else 0
+                a = 0.35 * syl * (0.6 * math.sin(2 * math.pi * 190 * t) + 0.3 * math.sin(2 * math.pi * 870 * t) + 0.1 * math.sin(2 * math.pi * 2300 * t))
+            frames += struct.pack("<h", int(max(-1, min(1, a)) * 32000))
+        w.writeframes(bytes(frames))
+
+
+async def serve(route):
+    path = route.request.url[len(BASE):].split("?")[0].split("#")[0] or "index.html"
+    f = ROOT / path
+    if not f.is_file():
+        return await route.fulfill(status=404, body="")
+    ctype = "text/javascript" if f.suffix in (".js", ".mjs") else (mimetypes.guess_type(str(f))[0] or "application/octet-stream")
+    await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
+
+
+def sse(parts):
+    return "".join("data: " + json.dumps(p, ensure_ascii=False) + "\n\n" for p in parts)
+
+
+
+
+async def run(p, name, viewport, touch):
+    browser = await p.chromium.launch()
+    ctx = await browser.new_context(viewport=viewport, service_workers="block", has_touch=touch, is_mobile=touch)
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
+    page = await ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    ai = []
+
+    async def chat(route):
+        body = json.loads(route.request.post_data or "{}")
+        h = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
+        msgs = json.dumps(body.get("messages", []), ensure_ascii=False)
+        if "Du tegner på et lærred" not in msgs:
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
+        ai.append(body["messages"][-1]["content"].split("Brugeren siger:")[-1].strip())
+        assert '"lib"' in body["messages"][0]["content"] and "juletræ" in body["messages"][0]["content"]
+        text = json.dumps(CAR, ensure_ascii=False)
+        await route.fulfill(status=200, headers=h, body=sse([{"text": text[:40]}, {"text": text[40:]}, {"done": {"finish": "stop"}}]))
+
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
+    await page.route(BASE + "**", serve)
+    await page.route("**/api/chat", chat)
+    await page.route("**/api/**", lambda r: r.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}")
+                     if "/api/chat" not in r.request.url else r.fallback())
+    await page.goto(BASE + "index.html")
+    await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
+    await page.evaluate("import('./app.js').then((m) => m.go('laerred'))")
+    await page.wait_for_selector("#skCanvas", timeout=30000)
+    await page.evaluate("import('./sketch-ui.js').then((m) => { window.__sk = m; })")
+    await page.wait_for_function("window.__sk", timeout=10000)
+    SN = "window.__sk.snapshot()"
+    say = lambda t: page.evaluate(f"window.__sk.hear({json.dumps(t)})")
+
+    # 1: færdige ting og farve uden AI
+    for t in ["Tegn et hus.", "Sæt et træ ved siden af huset.", "Tilføj en lille sol på himlen.", "Gør huset blåt."]:
+        await say(t)
+    sc = await page.evaluate(f"{SN}.scene")
+    assert set(sc["objects"]) == {"hus", "træ", "sol"}, sc["objects"]
+    assert next(s for s in sc["shapes"] if s["id"] == "mur")["fill"] == "#1e88e5"
+    assert not ai, ai
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"laerred3-ting-{name}.png"))
+
+    # canvas-punkt → skærm-punkt
+    async def screen(x, y):
+        await page.locator("#skCanvas").scroll_into_view_if_needed()
+        b = await page.locator("#skCanvas").bounding_box()
+        return b["x"] + x / 1000 * b["width"], b["y"] + y / 700 * b["height"]
+    async def tap(x, y):
+        sx, sy = await screen(x, y)
+        if touch: await page.touchscreen.tap(sx, sy)
+        else: await page.mouse.click(sx, sy)
+    async def drag(x0, y0, x1, y1):
+        a = await screen(x0, y0); b = await screen(x1, y1)
+        await page.mouse.move(*a); await page.mouse.down(); await page.mouse.move(*b, steps=8); await page.mouse.up()
+
+    # 2: tryk på træet vælger det; "gør den større" virker på træet
+    tr = sc["objects"]["træ"]
+    await tap(tr["x"] + tr["w"] / 2, tr["y"] + tr["h"] * 0.3)
+    await page.wait_for_function(f"{SN}.scene.last === 'træ'", timeout=5000)
+    w0 = tr["w"]
+    await say("Gør den større.")
+    assert abs((await page.evaluate(f"{SN}.scene.objects['træ'].w")) - w0 * 1.3) < 1
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"laerred3-valgt-{name}.png"))
+
+    # 3: træk flytter, hjørnet skalerer, fortryd
+    f = await page.evaluate(f"{SN}.scene.objects['træ']")
+    cx, cy = f["x"] + f["w"] / 2, f["y"] + f["h"] * 0.3
+    await drag(cx, cy, cx - 150, cy - 40)
+    f2 = await page.evaluate(f"{SN}.scene.objects['træ']")
+    assert abs((f2["x"] - f["x"]) + 150) < 6 and abs((f2["y"] - f["y"]) + 40) < 6, (f, f2)
+    bb = await page.evaluate("import('./sketch.js').then((m) => m.objectBounds(window.__sk.snapshot().scene, 'træ'))")
+    await drag(bb["x1"] + 8, bb["y1"] + 8, bb["x1"] + 60, bb["y1"] + 60)
+    f3 = await page.evaluate(f"{SN}.scene.objects['træ']")
+    assert f3["w"] > f2["w"] * 1.1, (f2, f3)
+    await page.locator('[data-sk="undo"]').click()
+    assert abs((await page.evaluate(f"{SN}.scene.objects['træ'].w")) - f2["w"]) < 1, "fortryd"
+
+    # 4: AI med biblioteket
+    await say("Tegn en blå bil der kører.")
+    await page.wait_for_function(f"!!{SN}.scene.objects.bil", timeout=20000)
+    assert len(ai) == 1 and "bil der kører" in ai[0], ai
+    car = await page.evaluate(f"{SN}.scene.shapes.find((s) => s.id === 'krop' && s.group === 'bil').fill")
+    assert car == "#1e88e5", car
+    if SHOTS:
+        await page.wait_for_timeout(600)
+        await page.screenshot(path=str(SHOTS / f"laerred3-bil-{name}.png"))
+    w = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    assert w <= 1, f"vandret scroll {w}px"
+    assert not errors, errors
+    print("ok", name)
+    await browser.close()
+
+
+async def main():
+    if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
+    async with async_playwright() as p:
+        await run(p, "computer", {"width": 1280, "height": 900}, False)
+        await run(p, "telefon", {"width": 390, "height": 844}, True)
+
+asyncio.run(main())
