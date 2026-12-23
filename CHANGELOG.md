@@ -1,10 +1,13 @@
 # Changelog
 
-## v327 – Agenterne giver ikke op, når AI'en holder pause
+## Tale & tegning 8: Jarvis hører hele sætningen og tegner præcis det, du siger (app v327)
 
-- Er alle gratis modeller ved deres minutloft, venter en agent nu op til 75 sekunder i stedet for at fejle med det samme.
-- Lange værktøjssvar forkortes, når de ikke passer til Groqs loft på 8.000 tokens. Før blev opgaven afvist.
-- Hjerteslaget slås også, når appen åbnes, hvis det er over 12 minutter siden. GitHubs ur kører kun 3-5 gange i døgnet.
+- **Hele sætninger:** holder du en tænkepause midt i en sætning ("tegn en raket med … røde finner"), venter Jarvis på resten og sender det hele som ét ønske. Pausen, før en sætning sendes på sider, der lytter med, er 1,4 sek. i stedet for 1 sek.
+- **Talegenkendelsen kender siden:** på Lærred, Skriv og Design-studie får den sidens ord ("tegn", "spejlvend", "raket", "gem som PDF" …) i stedet for firma-ord som "rengøring" og "faktura", så den gætter rigtigt. Korte kommandoer bliver ikke længere smidt væk, fordi de ligner ordlisten.
+- **Tegningen hænger sammen:** hver ting (raket, hus, træ …) har sin egen ramme, og delene tegnes inde i den, så vinduer, døre og finner sidder, hvor de skal, og cirkler forbliver runde.
+- **Præcist og med det samme, uden AI:** "flyt raketten til venstre", "lidt op", "læg den i midten", "øverst til højre", "gør den større/mindre/bredere/dobbelt så stor", "drej den 45 grader", "spejlvend huset", "slet træet". "Den" er den ting, du sidst talte om.
+- **AI'en gør præcis det, du beder om:** den ser tingene med deres placering og bruger dem til "ved siden af", "under" og "på", flytter og skalerer hele ting i stedet for hver del for sig, og sætninger, der kommer, mens den tegner, slås sammen til ét ønske.
+- Gamle tegninger virker som før.
 
 ## v325 – Roligere top på forsiden
 
