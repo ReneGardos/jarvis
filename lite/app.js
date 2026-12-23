@@ -20,7 +20,7 @@ import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, STT_API, friendlyError,
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks, serverAccess,
-  isStale, PREVIEW,
+  isStale, PREVIEW, storage,
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
@@ -54,7 +54,7 @@ import { api as serverApi, cachedUser, isConnected, isAdmin as isAdminAcc } from
 // ---------------- Synkronisering mellem enheder ----------------
 // Kun ejerens data synkroniseres (ikke lokale familieprofiler), og kun når der er logget ind på serveren.
 const SYNC_KEYS = new Set(Object.values(COLLECTIONS).map((c) => c.key));
-const syncDeps = () => ({ api: serverApi, state, save, isConnected: () => isConnected() && !activeUser(), userKey: cachedUser()?.email || "?" });
+const syncDeps = () => ({ api: serverApi, state, save, isConnected: () => isConnected() && !activeUser() && !PREVIEW, trusted: () => !storage.failed, userKey: cachedUser()?.email || "?" });
 export async function syncNow() {
   const st = await syncAll(syncDeps());
   if (st.changed && ["home", "tasks", "know", "firma", "agents"].includes(tab)) go(tab);

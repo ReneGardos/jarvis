@@ -164,11 +164,22 @@ const emit = () => listeners.forEach((fn) => { try { fn(status); } catch {} });
  * Én samling ad gangen; en 409 betyder at en anden enhed skrev imens → hent igen, flet, prøv igen (maks. 3 gange).
  */
 export async function syncAll(deps) {
-  const { api, state, save, isConnected, userKey } = deps;
+  const { api, state, save, isConnected, userKey, trusted } = deps;
   if (!isConnected() || status.running) return status;
   status.running = true; status.error = null; status.conflicts = 0; status.skipped = []; emit();
   const meta = readMeta();
   const mine = (meta[userKey] ||= { base: {} });
+  // Basis ("hvad var her sidst") ligger i localStorage, dataene i IndexedDB. Forsvinder dataene, eller kan de ikke læses (iOS hænger af og til),
+  // ligner det, at brugeren har slettet alt – og så blev alt slettet på serveren. Derfor: samme mærke skal ligge begge steder, og lageret skal
+  // være læst uden fejl. Ellers bruges basis ikke: intet slettes, og det gemte hentes ned igen.
+  const ok = !trusted || trusted();
+  const marks = (state.settings ||= {}).syncMark;
+  if (!ok || !mine.mark || marks?.[userKey] !== mine.mark) {
+    mine.base = {};
+    mine.mark = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    if (ok) state.settings.syncMark = { ...(marks || {}), [userKey]: mine.mark };      // ved læsefejl gemmes mærket ikke, så næste start også er forsigtig
+  }
+  const nytMaerke = state.settings.syncMark !== marks;
   const touched = new Set();
   try {
     for (const [name, c] of Object.entries(COLLECTIONS)) {
@@ -196,7 +207,7 @@ export async function syncAll(deps) {
         break;
       }
     }
-    for (const k of touched) save(k, { fromSync: true });
+    for (const k of new Set([...touched, ...(nytMaerke ? ["settings"] : [])])) save(k, { fromSync: true });
     status.changed = touched.size > 0;
     status.last = Date.now();
     meta.last = status.last;
