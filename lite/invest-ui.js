@@ -3,7 +3,7 @@
 import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
-import { budHtml, budTeaser, digestHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBlock, snapshotPicks } from "./invest-bud.js";
+import { budHtml, budTeaser, checkup, checkupHtml, digestHtml, regimeHtml, thesisHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBlock, snapshotPicks } from "./invest-bud.js";
 import { DEFAULT_WATCH } from "./trader.js";
 import { mergeHoldings } from "./invest-plus.js";
 import { mountPlus } from "./invest-plus-ui.js";
@@ -20,7 +20,7 @@ let scan = null, adding = false;
 const TABS = [["overblik", "Overblik"], ["bud", "Jarvis' bud"], ["mine", "Mine papirer"], ["nyheder", "Nyheder"]];
 let tab = "overblik", newsFilter = "alle";
 let budFilter = { klasse: "alle", risiko: "alle" };
-let R = { res: null, busy: false, fejl: "" };
+let R = { res: null, busy: false, fejl: "", hvis: null };
 let G = { res: null, at: 0, busy: false };                       // dagens temaer i nyhederne
 async function loadDigest() {
   if (G.busy || (G.res && Date.now() - G.at < 30 * 60e3)) return;
@@ -159,16 +159,39 @@ function riskCard() {
   const pv = portfolioValue(I().holdings, D.kurser), rows = pv.rows.filter((r) => r.vaerdi_dkk > 0);
   if (!rows.length) return "";
   const navne = Object.fromEntries(rows.map((r) => [keyOf(r.sym), r.navn]));
-  return `${R.res ? riskHtml(R.res, navne, rows.reduce((a, r) => a + r.vaerdi_dkk, 0)) : `<div class="card"><h3>Risiko i min beholdning</h3><p class="muted iv-small">Se hvor meget beholdningen svinger, hvad en dårlig dag koster, hvilke papirer der står for risikoen, og om de følges ad.</p>${R.fejl ? `<p class="iv-note">${esc(R.fejl)}</p>` : ""}</div>`}
+  return `${R.res ? checkupHtml(checkup(R.res, B.res, navne)) : ""}${R.res ? riskHtml(R.res, navne, rows.reduce((a, r) => a + r.vaerdi_dkk, 0), R.hvis) : `<div class="card"><h3>Risiko i min beholdning</h3><p class="muted iv-small">Se hvor meget beholdningen svinger, hvad en dårlig dag koster, hvilke papirer der står for risikoen, og om de følges ad.</p>${R.fejl ? `<p class="iv-note">${esc(R.fejl)}</p>` : ""}</div>`}
     <button type="button" class="btn sub sm iv-more" data-act="risk" ${R.busy ? "disabled" : ""}>${R.busy ? "Regner …" : R.res ? "Regn risikoen igen" : "Mål risikoen"}</button>`;
 }
 
 async function loadRisk() {
   const pv = portfolioValue(I().holdings, D.kurser), pos = pv.rows.filter((r) => r.vaerdi_dkk > 0).map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) }));
   if (!pos.length || R.busy) return;
-  R = { res: R.res, busy: true, fejl: "" }; paint(true);
-  try { R = { res: await srv.post("/api/markets/risk", { positioner: pos }), busy: false, fejl: "" }; } catch (e) { R = { res: null, busy: false, fejl: e?.message || "Kunne ikke regne risikoen lige nu." }; }
+  R = { res: R.res, busy: true, fejl: "", hvis: null }; paint(true);
+  try { R = { res: await srv.post("/api/markets/risk", { positioner: pos }), busy: false, fejl: "", hvis: null }; } catch (e) { R = { res: null, busy: false, fejl: e?.message || "Kunne ikke regne risikoen lige nu.", hvis: null }; }
   paint();
+}
+
+const thesisCache = new Map();
+async function loadThesis() {
+  const d = detail; if (!d || d.thesisBusy) return;
+  const hit = thesisCache.get(keyOf(d.sym)); if (hit) { d.thesis = hit; return void paint(true); }
+  d.thesisBusy = true; d.thesisFejl = ""; paint(true);
+  try { d.thesis = await srv.get(`/api/markets/thesis?symbol=${encodeURIComponent(d.sym)}`); thesisCache.set(keyOf(d.sym), d.thesis); } catch (e) { d.thesisFejl = e?.message || "Kunne ikke lave analysen lige nu."; }
+  d.thesisBusy = false; if (detail === d) paint(true);
+}
+
+/** Hvad nu hvis: samme beregning med et tænkt køb lagt oveni. Intet gemmes, og der handles ikke. */
+async function loadWhatIf(sym, kr) {
+  const pv = portfolioValue(I().holdings, D.kurser), pos = pv.rows.filter((r) => r.vaerdi_dkk > 0).map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) }));
+  if (!R.res || !pos.length || R.hvis?.busy) return;
+  const k = pos.findIndex((p) => keyOf(p.sym) === keyOf(sym));
+  const ny = k >= 0 ? pos.map((p, i) => (i === k ? { ...p, vaerdi: p.vaerdi + kr } : p)) : [...pos, { sym, vaerdi: kr }];
+  R.hvis = { sym, kr, busy: true }; paint(true);
+  try {
+    const efter = await srv.post("/api/markets/risk", { positioner: ny });
+    R.hvis = efter.mangler?.some((m) => keyOf(m) === keyOf(sym)) ? { sym, kr, fejl: `Der var ikke kurser nok til ${sym} – tjek symbolet.` } : { sym, kr, efter };
+  } catch (e) { R.hvis = { sym, kr, fejl: e?.message || "Kunne ikke regne det lige nu." }; }
+  paint(true);
 }
 
 function scanHtmlCard() {
@@ -199,9 +222,10 @@ function detailHtml() {
     ${d.loading || d.chartBusy ? `<div class="iv-empty">Henter graf …</div>` : d.fejl ? `<div class="iv-empty">${esc(d.fejl)}</div>` : chartSvg(d.chart?.punkter, { prev: d.range === "1d" ? d.chart?.forrige ?? q.forrige : null, range: d.range })}
     ${rr != null && !d.loading ? `<p class="iv-small muted">Perioden: ${chg(rr)} · ${esc(q.kilde || d.chart?.kilde || "")}${q.tid ? ` · ${esc(ago(q.tid))}` : ""}</p>` : ""}
     <div class="iv-acts"><button type="button" class="btn sub sm" data-act="${inWatch ? "unwatch" : "watch"}">${inWatch ? "Fjern fra listen" : "Tilføj til listen"}</button>
-      <button type="button" class="btn sub sm" data-act="alarm">Kursalarm</button><button type="button" class="btn sub sm" data-act="ask">Spørg Jarvis</button><button type="button" class="btn sub sm" data-act="sim">Test en handel</button></div>
+      <button type="button" class="btn sub sm" data-act="alarm">Kursalarm</button><button type="button" class="btn sub sm" data-act="thesis"${d.thesisBusy ? " disabled" : ""}>${d.thesisBusy ? "Analyserer …" : "For og imod"}</button><button type="button" class="btn sub sm" data-act="ask">Spørg Jarvis</button><button type="button" class="btn sub sm" data-act="sim">Test en handel</button></div>
     ${d.alarm ? `<form class="iv-form" data-form="alarm"><select name="retning" aria-label="Retning"><option value="over">Når kursen er over</option><option value="under">Når kursen er under</option></select>
       <input name="graense" inputmode="decimal" placeholder="Kurs" required aria-label="Kurs"/><button class="btn sm">Sæt alarm</button></form>` : ""}
+    ${d.thesisFejl ? `<p class="iv-note">${esc(d.thesisFejl)}</p>` : ""}${thesisHtml(d.thesis)}${scoreBlock(B.res, d.sym)}
     ${an ? `<h4>Nøgletal</h4><div class="iv-stats">${stat("Trend", tech.trend)}${stat("RSI (14)", tech.rsi14 != null ? `${da(tech.rsi14, 0)} · ${tech.rsi_tekst || ""}` : null)}${stat("1 uge", tech.afkast?.["1u"] != null ? pct(tech.afkast["1u"]) : null)}${stat("1 måned", tech.afkast?.["1m"] != null ? pct(tech.afkast["1m"]) : null)}${stat("3 måneder", tech.afkast?.["3m"] != null ? pct(tech.afkast["3m"]) : null)}${stat("1 år", tech.afkast?.["1aar"] != null ? pct(tech.afkast["1aar"]) : null)}
       ${stat("Udsving p.a.", tech.volatilitet_pct != null ? `${da(tech.volatilitet_pct, 0)} %` : null)}${stat("Største fald (1 år)", tech.max_fald_1aar_pct != null ? `${da(tech.max_fald_1aar_pct, 0)} %` : null)}${stat("50-dages snit", tech.sma50 != null ? da(tech.sma50) : null)}${stat("200-dages snit", tech.sma200 != null ? da(tech.sma200) : null)}${stat("1 år høj/lav", tech.top_1aar != null ? `${da(tech.top_1aar)} / ${da(tech.bund_1aar)}` : null)}
       ${stat("P/E", tal.pe != null ? da(tal.pe, 1) : null)}${stat("Markedsværdi", tal.markedsvaerdi_mio != null ? `${da(tal.markedsvaerdi_mio / 1000, 1)} mia USD` : null)}${stat("Udbytte", tal.udbytte_pct != null ? `${da(tal.udbytte_pct, 2)} %` : null)}${stat("Omsætningsvækst", tal.omsaetning_vaekst_pct != null ? pct(tal.omsaetning_vaekst_pct) : null)}
@@ -210,7 +234,6 @@ function detailHtml() {
       ${v ? `<h4>Målt signal</h4><p><b>${esc(v.retning)}</b>${v.sandsynlighed_op != null ? ` · modellens sandsynlighed for stigning over 20 handelsdage: ${da(v.sandsynlighed_op, 0)} %` : ""}</p>
         ${bt?.ok ? `<p class="iv-small muted">Testet på kurser, modellen ikke har set: ${da(bt.traeffer_pct, 0)} % træf mod ${da(bt.naivt_pct, 0)} % ved bare at gætte "stiger". ${bt.paalidelig ? "" : "Ingen dokumenteret fordel – brug det ikke som købssignal."}</p>` : ""}
         ${v.noter?.length ? `<ul class="iv-small">${v.noter.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}` : ""}
-      ${scoreBlock(B.res, d.sym)}
       ${an.nyheder?.opsummering ? `<h4>Hvad siger nyhederne</h4><p>${esc(an.nyheder.opsummering)}</p>` : ""}` : d.loading ? `<p class="muted">Henter nøgletal og nyheder …</p>` : ""}
   </div>${an?.nyheder?.items?.length ? newsHtml(an.nyheder.items, `Nyheder om ${navn}`) : ""}`;
 }
@@ -232,7 +255,7 @@ function paint(force = false) {
   const tabs = `<nav class="iv-tabs" role="tablist" aria-label="Investering">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${!detail && tab === k}">${l}</button>`).join("")}</nav>`;
   const marked = `<div class="card"><h3>Markedet nu</h3><div class="iv-tiles">${D.over.length ? D.over.map(tile).join("") : `<p class="muted">${D.at ? "Ingen kurser." : "Henter kurser …"}</p>`}</div></div>`;
   const views = {
-    overblik: () => `${briefHtml()}${marked}<div class="iv-cols"><div>${budTeaser(B.res, B.busy)}</div><div>${moversHtml()}</div></div>${heatHtml(B.res)}
+    overblik: () => `${briefHtml()}${marked}${regimeHtml(B.res?.klima)}<div class="iv-cols"><div>${budTeaser(B.res, B.busy)}</div><div>${moversHtml()}</div></div>${heatHtml(B.res)}
       ${D.news.length ? `${newsHtml(D.news.slice(0, 5), "Seneste nyheder")}<button type="button" class="btn sub sm iv-more" data-tab="nyheder">Alle nyheder</button>` : ""}`,
     bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl, filter: budFilter }),
     mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${riskCard()}${scanHtmlCard()}</div></div>
@@ -265,6 +288,7 @@ function onClick(e) {
   if (a === "refresh") { if (tab === "bud") loadIdeas(true); return void load(); }
   if (a === "bud") { e.preventDefault(); return void loadIdeas(true); }
   if (a === "risk") return void loadRisk();
+  if (a === "thesis") return void loadThesis();
   if (a === "back") { detail = null; return void paint(true); }
   if (a === "add") { adding = true; return void paint(true); }
   if (a === "add-cancel") { adding = false; return void paint(true); }
@@ -282,6 +306,7 @@ function onSubmit(e) {
   const f = e.target.closest("form[data-form]"); if (!f || !root.contains(f)) return;
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === "hvis") { const kr = toNum(v.kr), sym = String(v.sym || "").trim(); if (!sym || !(kr > 0)) return void toast("Skriv et papir og et beløb"); return void loadWhatIf(sym, Math.round(kr)); }
   if (f.dataset.form === "watch") { const før = T().watch.length; T().watch = addWatch(T().watch, v.sym); if (T().watch.length === før) toast("Står allerede på listen"); persist(); paint(true); load(); }
   if (f.dataset.form === "hold") { const h = normHolding(v); if (!h.sym || !(h.antal > 0)) return void toast("Skriv symbol og antal"); I().holdings.push(h); adding = false; persist(); paint(true); load(); }
   if (f.dataset.form === "alarm" && detail) {

@@ -5,6 +5,7 @@ Falsk AI. Tjekker (computer og telefon, med mus og med finger):
   2. Tryk på træet vælger det (stiplet ramme); "gør den større" virker så på træet.
   3. Træk flytter træet; træk i det blå hjørne gør det større; fortryd virker.
   4. "Tegn en blå bil der kører" går til AI'en, som bruger biblioteket ("lib").
+  5. "Tegn tre stjerner på himlen", "kopiér huset", "læg den bagerst" uden AI, og drej-håndtaget drejer huset 90°.
 Kør:  python lite/tests/sketch3_ui.py [mappe-til-skærmbilleder]
 """
 import asyncio, json, math, mimetypes, pathlib, struct, sys, tempfile, time, wave
@@ -137,6 +138,26 @@ async def run(p, name, viewport, touch):
     if SHOTS:
         await page.wait_for_timeout(600)
         await page.screenshot(path=str(SHOTS / f"laerred3-bil-{name}.png"))
+    # 5: flertal, kopi, lag og drej-håndtaget
+    await say("Tegn tre stjerner på himlen.")
+    stars = await page.evaluate(f"Object.keys({SN}.scene.objects).filter((n) => n.startsWith('stjerne'))")
+    assert len(stars) == 3, stars
+    await say("Kopiér huset.")
+    assert await page.evaluate(f"!!{SN}.scene.objects.hus2")
+    await say("Læg den bagerst.")
+    assert await page.evaluate(f"{SN}.scene.shapes[0].group") == "hus2"
+    assert len(ai) == 1, ai
+    hb = await page.evaluate("import('./sketch.js').then((m) => m.objectBounds(window.__sk.snapshot().scene, 'hus'))")
+    await tap(hb["cx"], hb["y0"] + hb["h"] * 0.75)
+    await page.wait_for_function(f"{SN}.scene.last === 'hus'", timeout=5000)
+    hb = await page.evaluate("import('./sketch.js').then((m) => m.objectBounds(window.__sk.snapshot().scene, 'hus'))")
+    f = await page.evaluate(f"{SN}.scene.objects.hus")
+    cx, cy = f["x"] + f["w"] / 2, f["y"] + f["h"] / 2
+    # træk drej-prikken (over midten) en kvart omgang med uret: til højre for midten
+    await drag(hb["cx"], hb["y0"] - 46, cx + 200, cy)
+    rot = await page.evaluate(f"{SN}.scene.objects.hus.rot")
+    assert abs(((rot % 360) + 360) % 360 - 90) < 0.5, rot
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"laerred3-drej-{name}.png"))
     w = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert w <= 1, f"vandret scroll {w}px"
     assert not errors, errors

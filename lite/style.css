@@ -6891,6 +6891,15 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .ivr { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivr li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) 3em; column-gap: 8px; align-items: center; } .ivr li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivr li b { text-align: right; } .ivr li small { grid-column: 2 / -1; font-size: 11px; }
 .ivb-meter.lav .fg { fill: var(--bad); }
+.ivk h3 { margin-bottom: 8px; } .ivk-bar { display: block; width: 100%; height: 8px; margin-bottom: 8px; } .ivk-bar .mid { fill: var(--line); } .ivk-bar .pos { fill: var(--ok); } .ivk-bar .neg { fill: var(--bad); }
+.ivth { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; } .ivth h4 { margin-top: 0; } .ivth h5 { margin: 8px 0 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.ivth-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 16px; } .ivth-src { font-size: 11px; white-space: nowrap; }
+.ivc { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; } .ivc li { display: grid; gap: 2px; padding-left: 10px; border-left: 3px solid var(--ok); font-size: 13px; }
+.ivc li.n1 { border-left-color: var(--warn, #e9b949); } .ivc li.n2 { border-left-color: var(--bad); } .ivc li span { color: var(--muted); }
+.ivb-score small.iv-chg { display: block; font-size: 10.5px; white-space: nowrap; }
+.ivw { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; } .ivw p { margin: 0 0 6px; }
+.ivw-t { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 6px; } .ivw-t th, .ivw-t td { padding: 4px 0; text-align: right; font-weight: 500; } .ivw-t tbody th, .ivw-t thead th:first-child { text-align: left; font-weight: 400; }
+.ivw-t thead th { font-size: 11px; color: var(--muted); } .ivw-t td.up { color: var(--ok); } .ivw-t td.down { color: var(--bad); }
 .ivs { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; } .ivs li small { grid-column: 2; text-align: right; font-size: 11px; }
 .ivt { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; } .ivt summary { cursor: pointer; } .ivt summary span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }

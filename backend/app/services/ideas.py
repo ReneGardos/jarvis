@@ -228,11 +228,13 @@ async def ideas(db, extra: list[str] | None = None) -> dict:
         series[name] = xs
         if k:
             krypto.add(name)
-        idea = news_adjust(idea, heads, sym["navn"])
+        før = score_idea(xs[:-5], k)                       # samme måling for en uge (5 handelsdage) siden – uden nyheder
+        uge = {"score_uge_siden": før["score"], "score_aendring": idea["score"] - før["score"]} if før else {}
+        idea = {**news_adjust(idea, heads, sym["navn"]), **uge}
         out.append({"symbol": name, "key": M.sym_key(sym), "navn": sym["navn"], "klasse": "krypto" if k else "dansk aktie" if sym.get("yahoo", "").endswith(".CO") else "amerikansk aktie",
                     "valuta": "USD" if k or not sym.get("yahoo", "").endswith(".CO") else "DKK", "spark": [round(v, 4) for v in xs[-60:]], **idea})
     best, svage = rank(out)
-    res = {"bud": best, "svage": svage, "alle": [{k: v for k, v in i.items() if k != "spark"} for i in sorted(out, key=lambda i: -i["score"])],
+    res = {"klima": regime(out), "bud": best, "svage": svage, "alle": [{k: v for k, v in i.items() if k != "spark"} for i in sorted(out, key=lambda i: -i["score"])],
            "tilbageblik": lookback(series, krypto), "efterproevning": backtest_monthly(series, krypto), "univers": len(out), "sprunget_over": len(names) - len(out), "tid": int(time.time()),
            "metode": "Score 0–100 ud fra momentum (12 måneder uden den seneste, og 3 måneder), trend (50- og 200-dages snit), afstand til årets top, overophedning (RSI) og udsving. Dagens overskrifter kan flytte scoren højst 6 point.",
            "forbehold": "En målt rangliste, ikke en anbefaling. Papirer, der er steget, kan falde igen – især dem med høj risiko. Jarvis kender ikke din økonomi og lægger ingen ordrer."}
@@ -378,4 +380,83 @@ async def digest(db) -> dict:
     out = {"temaer": rows[:6], "antal_overskrifter": len(heads), "metode": metode, "tid": int(time.time()),
            "forbehold": "Temaerne er dannet ud fra overskrifter alene – læs artiklen, før du handler på den."}
     _digest.update(t=time.time(), v=out)
+    return out
+
+
+# ---------------- Markedsklima ----------------
+def regime(ideas: list[dict]) -> dict | None:
+    """Markedsklimaet ud fra bredden i de målte papirer: hvor mange ligger i optrend (over både 50- og 200-dages snit), hvor mange i nedtrend,
+    og hvor mange er steget på 3 måneder. Ren funktion."""
+    xs = [i for i in ideas or [] if isinstance(i.get("dele"), dict)]
+    if len(xs) < 8:
+        return None
+    n = len(xs)
+    op = sum(1 for i in xs if i["dele"].get("Trend", 0) > 0)
+    ned = sum(1 for i in xs if i["dele"].get("Trend", 0) < 0)
+    plus3 = sum(1 for i in xs if (i.get("afkast_3m") or 0) > 0)
+    bredde = round(op / n * 100)
+    navn = "Medvind" if bredde >= 60 and ned / n <= 0.2 else "Modvind" if ned / n >= 0.45 or bredde <= 25 else "Blandet"
+    tekst = {"Medvind": "De fleste målte papirer ligger i optrend. Høje score er mere almindelige i sådan et marked – og kan vende hurtigt, hvis stemningen skifter.",
+             "Modvind": "Mange af de målte papirer ligger i nedtrend. Momentum-signaler fejler oftere, når markedet som helhed falder.",
+             "Blandet": "Der er nogenlunde lige mange papirer i optrend og nedtrend – markedet peger ikke tydeligt i én retning."}[navn]
+    return {"navn": navn, "bredde_pct": bredde, "optrend": op, "nedtrend": ned, "steget_3m": plus3, "antal": n, "snit_score": round(sum(i["score"] for i in xs) / n), "tekst": tekst}
+
+
+# ---------------- For og imod: AI-analyse af ét papir, kun ud fra målte tal og overskrifter ----------------
+def thesis_facts(navn: str, idea: dict, heads: list[dict]) -> str:
+    """Fakta-teksten til AI'en. Overskrifterne får numre, så svaret kan henvise til dem. Ren funktion."""
+    tal = [f"Papir: {navn}", f"Score {idea['score']} af 100 ({idea.get('type', '')}, risiko {idea.get('risiko', '')})",
+           f"Afkast: 1 uge {idea.get('afkast_1u')} %, 3 måneder {idea.get('afkast_3m')} %, 12 måneder {idea.get('afkast_12m')} %",
+           f"RSI {idea.get('rsi')}, udsving om året {idea.get('udsving_pct')} %, afstand til årets top {idea.get('fra_top_pct')} %, største fald det seneste år {idea.get('stoerste_fald_pct')} %",
+           "Scorens dele: " + ", ".join(f"{k} {v:+}" for k, v in (idea.get("dele") or {}).items())]
+    hs = [f"[{k + 1}] {str(h.get('titel'))[:160]}" for k, h in enumerate(heads[:8])]
+    return "\n".join(tal) + "\nOVERSKRIFTER:\n" + ("\n".join(hs) if hs else "(ingen)")
+
+
+def thesis_clean(j: dict, heads: list[dict]) -> dict:
+    """Ryd AI-svaret: højst 4 punkter pr. side, korte tekster, og kildenumre skal pege på en rigtig overskrift. Ren funktion."""
+    def punkter(key: str) -> list[dict]:
+        out = []
+        for p in (j.get(key) or [])[:4]:
+            if isinstance(p, str):
+                p = {"tekst": p}
+            if not isinstance(p, dict) or not str(p.get("tekst") or "").strip():
+                continue
+            k = p.get("kilde")
+            h = heads[k - 1] if isinstance(k, int) and 1 <= k <= min(len(heads), 8) else None
+            out.append({"tekst": str(p["tekst"])[:260], **({"kilde": {"titel": str(h.get("titel"))[:160], "url": h.get("url", "")}} if h and h.get("url") else {})})
+        return out
+    return {"kort": str(j.get("kort") or "")[:400], "for": punkter("for"), "imod": punkter("imod"), "hold_oeje": [str(x)[:200] for x in (j.get("hold_oeje") or []) if isinstance(x, str)][:3]}
+
+
+async def thesis(db, name: str) -> dict:
+    """For og imod for ét papir. AI'en får KUN de målte tal og overskrifterne; uden AI vises målingens egne grunde og advarsler."""
+    name = str(name or "").strip()[:40]
+    ck = "thesis:" + name.lower()
+    hit = _cache.get(ck)
+    if hit and time.time() - hit[0] < 3600:
+        return {**hit[1], "gemt": True}
+    sym, xs = await _closes(db, name)
+    idea = score_idea(xs, sym["type"] == "krypto")
+    if not idea:
+        raise ValueError("Der er for kort kurshistorik til at analysere papiret")
+    try:
+        heads = await M.news(db, sym, 8)
+    except Exception:  # noqa: BLE001
+        heads = []
+    out = {"kort": "", "for": [{"tekst": g} for g in idea["grunde"]], "imod": [{"tekst": a} for a in idea["advarsler"]], "hold_oeje": [], "metode": "tal"}
+    try:
+        from app.services.businessplan import ask_json
+        j = await ask_json(db, "Du er aktieanalytiker og skriver til en dansk privatinvestor. Brug KUN tallene og overskrifterne nedenfor – opfind ingen tal, begivenheder eller kursmål. "
+                               "Svar KUN med JSON: {\"kort\":\"2 sætninger: hvad kendetegner papiret lige nu\",\"for\":[{\"tekst\":\"kort argument for\",\"kilde\":<nummer på overskrift eller null>}],"
+                               "\"imod\":[{\"tekst\":\"kort argument imod / risiko\",\"kilde\":<nummer eller null>}],\"hold_oeje\":[\"op til 3 ting at holde øje med\"]}. "
+                               "Højst 4 punkter pr. side, og mindst ét imod. Skriv ALDRIG køb, sælg eller hold, og lov ingen kursudvikling.", thesis_facts(sym["navn"], idea, heads), max_tokens=700)
+        ren = thesis_clean(j, heads)
+        if ren["for"] or ren["imod"]:
+            out = {**ren, "metode": "AI"}
+    except Exception:  # noqa: BLE001
+        pass
+    out.update(symbol=name, navn=sym["navn"], score=idea["score"], tid=int(time.time()),
+               forbehold="Skrevet ud fra målte kurstal og overskrifter alene – ingen regnskabsanalyse. Ikke en anbefaling om at købe eller sælge.")
+    _cache[ck] = (time.time(), out)
     return out

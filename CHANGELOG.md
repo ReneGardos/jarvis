@@ -1,6 +1,13 @@
 # Changelog
 
-## v331 – Ny fane: Planløsning, og udhus/udestue kommer med
+## Lærred 10: flere på én gang, kopi, lag og drej med fingeren (app v331)
+
+- **Flere på én gang:** "tegn tre træer", "tegn fem gule stjerner på himlen", "tegn to røde biler til venstre" (højst 10). De står pænt på række, og ting på himlen svæver lidt i forskellig højde.
+- **Kopi:** "lav en til", "kopiér huset" eller "kopiér den" laver en kopi på nærmeste ledige plads ved siden af.
+- **Lag:** "læg den forrest", "læg træet bagerst", "send den bagud".
+- **Drej-håndtag:** den valgte ting har en blå prik over sig. Træk i den for at dreje, og den klikker fast på hver 15. grad.
+- "I midten" og andre steder, du siger, bliver nu overholdt, også hvis der står noget i forvejen.
+## v332 – Ny fane: Planløsning, og udhus/udestue kommer med
 - **Planløsning (under Projekt):** Jarvis foreslår forbedringer af huset – åbent køkken-alrum, større bad, mere dagslys, to små værelser til ét soveværelse, bad direkte fra soveværelset, dør til bryggers, terrassedør. Hvert forslag vises før/efter med tal og forbehold, og tegnes ind med ét tryk.
 - **Lette rum fra billedet:** udhus, udestue og vinterhave med glas og stolper i stedet for tykke vægge findes nu også og markeres som tilbygning.
 
@@ -59,6 +66,11 @@
 - MarketWatch-nyheder hentes fra den nye adresse.
 - **Stresstest** i risikokortet: hvad koster en dårlig dag eller et markedsfald på 10, 20 og 30 % i kroner.
 - **Jarvis' måling** på papirsiden: score, plads på listen og hvad der trækker op og ned.
+- **Score i bevægelse:** hvilke papirer er på vej op og ned i scoren i forhold til for en uge siden – og en lille pil på hvert bud.
+- **Hvad nu hvis?** i risikokortet: skriv et papir og et beløb og se, hvordan udsving, en dårlig dag, beta og spredning ville ændre sig. Intet købes, og intet gemmes.
+- **Markedsklima:** medvind, blandet eller modvind – ud fra hvor mange af de målte papirer der ligger i optrend og nedtrend.
+- **For og imod** på papirsiden: AI skriver argumenter for og imod ud fra de målte tal og dagens overskrifter, med link til den overskrift, punktet bygger på. Siger aldrig køb eller sælg.
+- **Jarvis' tjek af min beholdning:** faste regler finder skæve vægte, papirer der følges ad, store udsving, høj beta og papirer med lav score.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)

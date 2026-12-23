@@ -90,6 +90,88 @@ export function stressHtml(r, total) {
     <p class="muted iv-small">Regnet på en beholdning på ${da(total, 0)} kr.${Number.isFinite(r.beta) ? ` Markedsfald er ganget med beta ${da(r.beta, 2)} – et overslag, ikke en grænse: det kan gå værre.` : ""}</p>`;
 }
 
+const trendTxt = (d) => (Number.isFinite(d) && Math.abs(d) >= 3 ? `<small class="iv-chg ${dir(d)}">${d > 0 ? "▲ +" : "▼ "}${d} på en uge</small>` : "");
+
+/** Hvem er på vej op og ned i scoren i forhold til for en uge siden (mindst 3 point)? Ren funktion. */
+export function scoreMoves(res, n = 3) {
+  const xs = (res?.alle || []).filter((i) => Number.isFinite(i.score_aendring) && Math.abs(i.score_aendring) >= 3);
+  return { op: xs.filter((i) => i.score_aendring > 0).sort((a, b) => b.score_aendring - a.score_aendring).slice(0, n), ned: xs.filter((i) => i.score_aendring < 0).sort((a, b) => a.score_aendring - b.score_aendring).slice(0, n) };
+}
+
+export function scoreMovesHtml(res) {
+  const m = scoreMoves(res);
+  if (!m.op.length && !m.ned.length) return "";
+  const li = (i) => `<li class="iv-row"><button type="button" class="iv-rowb ivb-rec" data-open="${esc(i.symbol)}"><span class="iv-name"><b>${esc(i.navn)}</b><small>score ${i.score_uge_siden} → ${i.score}</small></span><span class="iv-px"><b class="iv-chg ${dir(i.score_aendring)}">${i.score_aendring > 0 ? "+" : ""}${i.score_aendring}</b></span></button></li>`;
+  return `<div class="card"><h3>Score i bevægelse</h3>${m.op.length ? `<h4 class="ivh-h">På vej op den seneste uge</h4><ul class="iv-list">${m.op.map(li).join("")}</ul>` : ""}${m.ned.length ? `<h4 class="ivh-h">På vej ned den seneste uge</h4><ul class="iv-list">${m.ned.map(li).join("")}</ul>` : ""}
+    <p class="muted iv-small">Samme måling i dag og for fem handelsdage siden (uden dagens nyheder). En stigende score er ikke et løfte om stigende kurs.</p></div>`;
+}
+
+/** Hvad nu hvis: sammenlign risikoen før og efter et tænkt køb. Ren funktion → rækker. */
+export function whatIf(before, after) {
+  if (!before || !after) return [];
+  const row = (navn, k, dec, lavere) => (Number.isFinite(before[k]) && Number.isFinite(after[k]) ? { navn, foer: before[k], efter: after[k], dec, bedre: Math.abs(after[k] - before[k]) < 10 ** -dec / 2 ? null : (after[k] < before[k]) === lavere } : null);
+  return [row("Udsving om året (%)", "udsving_pct", 1, true), row("En dårlig dag (%)", "vaerste_dag_95_pct", 2, true), row("Beta mod S&P 500", "beta", 2, true), row("Spredningen dæmper udsving med (%)", "spredning_gevinst_pct", 0, false)].filter(Boolean);
+}
+
+export function whatIfHtml(h, navn) {
+  const rows = whatIf(h?.foer, h?.efter);
+  if (!rows.length) return "";
+  const ud = rows[0], txt = ud.bedre == null ? "ændrer næsten ikke udsvingene" : ud.bedre ? "sænker udsvingene" : "øger udsvingene";
+  return `<div class="ivw"><p><b>Hvis du lagde ${da(h.kr, 0)} kr. i ${esc(navn || h.sym)}</b> – det ${txt} i beholdningen.</p>
+    <table class="ivw-t"><thead><tr><th></th><th>Nu</th><th>Med købet</th></tr></thead><tbody>${rows.map((r) => `<tr><th>${esc(r.navn)}</th><td>${da(r.foer, r.dec)}</td><td class="${r.bedre == null ? "" : r.bedre ? "up" : "down"}">${da(r.efter, r.dec)}</td></tr>`).join("")}</tbody></table>
+    <p class="muted iv-small">Kun en beregning af risiko ud fra det seneste års kurser – den siger intet om, hvorvidt købet er en god idé.</p></div>`;
+}
+
+/** Markedsklima (res.klima): bredden i de målte papirer. */
+export function regimeHtml(k) {
+  if (!k) return "";
+  const cls = k.navn === "Medvind" ? "up" : k.navn === "Modvind" ? "down" : "flat";
+  return `<div class="card ivk"><h3>Markedsklima: <span class="iv-chg ${cls}">${esc(k.navn)}</span></h3>
+    <svg class="ivk-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${k.optrend} i optrend, ${k.nedtrend} i nedtrend af ${k.antal}"><rect class="mid" width="100" height="8" rx="3"/><rect class="pos" width="${(k.optrend / k.antal) * 100}" height="8" rx="3"/><rect class="neg" x="${100 - (k.nedtrend / k.antal) * 100}" width="${(k.nedtrend / k.antal) * 100}" height="8" rx="3"/></svg>
+    <p class="iv-small">${k.optrend} af ${k.antal} målte papirer i optrend · ${k.nedtrend} i nedtrend · ${k.steget_3m} steget på 3 måneder · snit-score ${k.snit_score}</p>
+    <p class="muted iv-small">${esc(k.tekst)}</p></div>`;
+}
+
+/** For og imod for ét papir (svaret fra /api/markets/thesis). */
+export function thesisHtml(t) {
+  if (!t) return "";
+  const li = (p, cls) => `<li class="${cls}">${esc(p.tekst)}${p.kilde?.url ? ` <a class="ivth-src" href="${esc(p.kilde.url)}" target="_blank" rel="noopener" title="${esc(p.kilde.titel)}">kilde</a>` : ""}</li>`;
+  return `<div class="ivth"><h4>For og imod</h4>${t.kort ? `<p>${esc(t.kort)}</p>` : ""}
+    <div class="ivth-cols"><div><h5>Taler for</h5>${t.for?.length ? `<ul class="ivb-why">${t.for.map((p) => li(p, "pro")).join("")}</ul>` : `<p class="muted iv-small">Målingen finder ikke noget, der taler tydeligt for lige nu.</p>`}</div>
+      <div><h5>Taler imod</h5>${t.imod?.length ? `<ul class="ivb-why">${t.imod.map((p) => li(p, "con")).join("")}</ul>` : `<p class="muted iv-small">Ingen advarsler i målingen – det betyder ikke, at der ingen risiko er.</p>`}</div></div>
+    ${t.hold_oeje?.length ? `<h5>Hold øje med</h5><ul class="iv-small">${t.hold_oeje.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <p class="muted iv-small">${t.metode === "AI" ? "Skrevet af AI. " : "AI svarede ikke – her er målingens egne punkter. "}${esc(t.forbehold || "")}</p></div>`;
+}
+
+/** Jarvis' tjek af beholdningen: faste regler på risikoberegningen + dagens måling. Ren funktion → fund sorteret efter alvor.
+ *  risk = svaret fra /api/markets/risk, res = /api/markets/ideas (må mangle), navne = { key: navn }. */
+export function checkup(risk, res = null, navne = {}) {
+  if (!risk?.bidrag?.length) return [];
+  const n = (s) => navne[keyOf(s)] || s, out = [], add = (niveau, titel, tekst) => out.push({ niveau, titel, tekst });
+  const top = [...risk.bidrag].sort((a, b) => b.vaegt_pct - a.vaegt_pct)[0];
+  if (risk.bidrag.length === 1) add(2, "Kun ét papir", `Hele beholdningen står i ${n(top.symbol)}. Der er ingen spredning til at dæmpe et fald.`);
+  else if (top.vaegt_pct >= 40) add(2, "Ét papir fylder meget", `${n(top.symbol)} udgør ${da(top.vaegt_pct, 0)} % af beholdningen.`);
+  else if (top.vaegt_pct >= 25) add(1, "Ét papir fylder en del", `${n(top.symbol)} udgør ${da(top.vaegt_pct, 0)} % af beholdningen.`);
+  for (const b of risk.bidrag) if (b.andel_af_risiko_pct >= 30 && b.andel_af_risiko_pct >= b.vaegt_pct * 1.5) add(1, "Risikoen er skævt fordelt", `${n(b.symbol)} fylder ${da(b.vaegt_pct, 0)} % men står for ${da(b.andel_af_risiko_pct, 0)} % af udsvingene.`);
+  const par = (risk.foelges_ad || []).filter((p) => p.korrelation >= 0.75);
+  if (par.length) add(1, "Papirer, der følges ad", `${par.map((p) => `${n(p.a)} og ${n(p.b)}`).join(", ")} bevæger sig næsten ens – de spreder ikke risikoen ret meget.`);
+  if (risk.bidrag.length > 1 && risk.spredning_gevinst_pct < 10) add(1, "Lille effekt af spredningen", "Papirerne svinger næsten i takt, så beholdningen opfører sig som ét papir.");
+  if (risk.udsving_pct >= 35) add(2, "Store udsving", `Beholdningen har svinget ca. ${da(risk.udsving_pct, 0)} % om året – fald på en tredjedel eller mere er set ved det niveau.`);
+  if (Number.isFinite(risk.beta) && risk.beta >= 1.4) add(1, "Følsom over for markedet", `Beta ${da(risk.beta, 2)}: falder markedet 10 %, har beholdningen typisk fulgt med ned med ca. ${da(risk.beta * 10, 0)} %.`);
+  const maalt = new Map((res?.alle || []).map((i) => [keyOf(i.symbol), i]));
+  const svage = risk.bidrag.map((b) => maalt.get(keyOf(b.symbol))).filter((i) => i && i.score <= 40);
+  if (svage.length) add(1, "Papirer med lav score", `${svage.map((i) => `${i.navn} (${i.score})`).join(", ")} ligger lavt i Jarvis' måling lige nu. Det er en måling af kursens bevægelser, ikke en opfordring til at sælge.`);
+  if (res?.klima?.navn === "Modvind") add(1, "Markedet er i modvind", "Mange af de målte papirer ligger i nedtrend lige nu.");
+  if (!out.length) add(0, "Ingen røde flag i målingen", "Vægte, spredning og udsving ligger inden for de grænser, Jarvis tjekker. Det er ikke en garanti mod tab.");
+  return out.sort((a, b) => b.niveau - a.niveau);
+}
+
+export function checkupHtml(fund) {
+  if (!fund?.length) return "";
+  return `<div class="card"><h3>Jarvis' tjek af min beholdning</h3><ul class="ivc">${fund.map((f) => `<li class="n${f.niveau}"><b>${esc(f.titel)}</b><span>${esc(f.tekst)}</span></li>`).join("")}</ul>
+    <p class="muted iv-small">Faste regler på det seneste års kurser og dagens måling. Jarvis kender ikke din økonomi eller tidshorisont – det er observationer, ikke råd om at købe eller sælge.</p></div>`;
+}
+
 /** Jarvis' måling af ét papir til papirsiden: score, plads på listen og delene. */
 export function scoreBlock(res, sym) {
   const alle = res?.alle || [], k = alle.findIndex((i) => keyOf(i.symbol) === keyOf(sym) || i.key === keyOf(sym));
@@ -111,7 +193,7 @@ export function digestHtml(d) {
 
 const RTXT = (v) => (v >= 30 ? "højt" : v >= 18 ? "middel" : "lavt");
 /** Risiko i beholdningen (svaret fra /api/markets/risk). navne: { symbol: navn }. */
-export function riskHtml(r, navne = {}, total = 0) {
+export function riskHtml(r, navne = {}, total = 0, hvis = null) {
   if (!r) return "";
   const n = (s) => esc(navne[keyOf(s)] || s);
   return `<div class="card"><h3>Risiko i min beholdning</h3>
@@ -121,6 +203,8 @@ export function riskHtml(r, navne = {}, total = 0) {
     ${r.foelges_ad?.length ? `<p class="iv-small">Følges mest ad: ${r.foelges_ad.filter((p) => p.korrelation >= 0.5).map((p) => `${n(p.a)} og ${n(p.b)} (${da(p.korrelation, 2)})`).join(", ") || "ingen papirer følges tæt ad"}.${r.modsat?.length ? ` Går mest hver sin vej: ${r.modsat.map((p) => `${n(p.a)} og ${n(p.b)} (${da(p.korrelation, 2)})`).join(", ")}.` : ""}</p>` : ""}
     <p class="iv-small">${r.spredning_gevinst_pct >= 15 ? `Spredningen sænker udsvingene med ca. ${da(r.spredning_gevinst_pct, 0)} % i forhold til papirerne hver for sig.` : "Papirerne svinger næsten i takt – spredningen dæmper ikke udsvingene ret meget."}</p>
     ${stressHtml(r, total)}
+    <h4>Hvad nu hvis?</h4><form class="iv-form" data-form="hvis"><input name="sym" placeholder="Papir, fx novo, MSFT, btc" required aria-label="Papir"/><input name="kr" inputmode="decimal" placeholder="Beløb i kr." required aria-label="Beløb i kroner"/><button class="btn sub sm"${hvis?.busy ? " disabled" : ""}>${hvis?.busy ? "Regner …" : "Regn"}</button></form>
+    ${hvis?.fejl ? `<p class="iv-note">${esc(hvis.fejl)}</p>` : ""}${hvis?.efter ? whatIfHtml({ ...hvis, foer: r }, navne[keyOf(hvis.sym)]) : ""}
     ${r.mangler?.length ? `<p class="muted iv-small">Ikke med (for få kurser): ${r.mangler.map(esc).join(", ")}.</p>` : ""}
     <p class="muted iv-small">${esc(r.forbehold || "")} Regnet på ${r.dage} handelsdage.</p></div>`;
 }
@@ -130,7 +214,7 @@ export function ideaCard(i, nr, { compact = false, weak = false, chat = false } 
   if (compact) return `<li class="ivb-mini"><button type="button" class="iv-rowb" data-open="${esc(i.symbol)}"><span class="iv-name"><b>${nr}. ${esc(i.navn)}</b><small>${esc(i.grunde?.[0] || i.advarsler?.[0] || i.klasse || "")}</small></span>
     ${sparkSvg(i.spark, dir(i.afkast_3m))}<span class="iv-px"><b>${i.score}</b><small class="muted">score</small></span></button></li>`;
   return `<li class="ivb-card${weak ? " weak" : ""}"><div class="ivb-top"><span class="ivb-nr">${nr}</span><div class="ivb-name"><b>${esc(i.navn)}</b><small>${esc(i.symbol)} · ${esc(i.klasse || "")}</small></div>
-      <div class="ivb-score"><b>${i.score}</b><small>af 100</small></div></div>
+      <div class="ivb-score"><b>${i.score}</b><small>af 100</small>${trendTxt(i.score_aendring)}</div></div>
     ${meter}
     <div class="ivb-pills">${pill(i.type, i.type === "Momentum" ? "up" : i.type === "Svag" ? "down" : "")}${pill(`Risiko: ${i.risiko}`, RISK[i.risiko] || "")}${pill(`3 mdr. ${pct(i.afkast_3m)}`)}${pill(`1 år ${pct(i.afkast_1aar)}`)}</div>
     ${i.grunde?.length ? `<ul class="ivb-why">${i.grunde.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}
@@ -158,12 +242,12 @@ export function budHtml(res, { record = null, busy = false, fejl = "", filter = 
   const tb = res.efterproevning ? backtestHtml(res.efterproevning) : t ? `<div class="card"><h3>Holdt opskriften sidst?</h3><p class="iv-small">De ${t.top_antal} papirer, der havde højest score for ${t.dage} handelsdage siden, har siden givet <b class="iv-chg ${dir(t.top_snit_pct)}">${pct(t.top_snit_pct)}</b> i snit.
       Alle ${t.antal} papirer gav <b>${pct(t.alle_snit_pct)}</b>, og de ${t.top_antal} laveste gav <b class="iv-chg ${dir(t.bund_snit_pct)}">${pct(t.bund_snit_pct)}</b>.</p>
     <p class="muted iv-small">${t.top_snit_pct > t.alle_snit_pct ? "Denne gang klarede toppen sig bedre end gennemsnittet." : "Denne gang klarede toppen sig IKKE bedre end gennemsnittet."} Ét tilbageblik er ikke et bevis – det kan gå omvendt næste gang.</p></div>` : "";
-  return `<div class="card ivb"><h3>Jarvis' bud lige nu</h3>
+  return `${regimeHtml(res.klima)}<div class="card ivb"><h3>Jarvis' bud lige nu</h3>
       <p class="muted iv-small">${res.univers} aktier og mønter målt${res.tid ? ` kl. ${new Date(res.tid * 1000).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}` : ""} · <a href="#" data-act="bud">Mål igen</a></p>
       ${filtre}
       ${f.bud.length ? `<ol class="ivb-list">${f.bud.map((i, k) => ideaCard(i, k + 1)).join("")}</ol>` : `<p>${f.filtreret ? `Ingen af de ${f.antal} papirer i dette udsnit scorer 55 eller mere lige nu.` : "Ingen papirer scorer højt nok lige nu (55 eller mere). Det er også et svar: markedet giver ikke et tydeligt signal."}</p>`}
       <p class="iv-note">${esc(res.forbehold || "")}</p></div>
-    ${recordHtml(record)}${tb}${heatHtml(res)}
+    ${scoreMovesHtml(res)}${recordHtml(record)}${tb}${heatHtml(res)}
     ${f.svage.length ? `<div class="card ivb"><h3>Svagest lige nu</h3><ol class="ivb-list">${f.svage.map((i, k) => ideaCard(i, k + 1, { weak: true })).join("")}</ol></div>` : ""}
     <div class="card"><h3>Sådan laver Jarvis listen</h3><p class="iv-small">${esc(res.metode || "")}</p>
       <details class="iv-small"><summary>Alle ${res.alle?.length || 0} papirer efter score</summary><ul class="iv-list">${(res.alle || []).map((i) => `<li class="iv-row"><button type="button" class="iv-rowb ivb-rec" data-open="${esc(i.symbol)}"><span class="iv-name"><b>${esc(i.navn)}</b><small>${esc(i.type || "")} · risiko ${esc(String(i.risiko).toLowerCase())}</small></span><span class="iv-px"><b>${i.score}</b></span></button></li>`).join("")}</ul></details>
