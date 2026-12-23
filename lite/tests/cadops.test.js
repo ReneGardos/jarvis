@@ -101,3 +101,13 @@ test("udestue får eget fladt tag, når den dækker en fløj", async () => {
   const r = applyOp(m, { op: "udestue", rum: "Stue" }); assert.ok(!r.fejl, r.fejl); assert.equal(r.m.roofParts.length, 1);
   const efter = roofPlan(r.m).parts; assert.equal(efter.filter((p) => p.kind === "flat").length, 1); assert.equal(efter[0].kind, "gable", "hovedhuset beholder sit tag");
 });
+
+test("chatten genkender rettelser til tegningen – men ikke almindelige spørgsmål eller nye huse", async () => {
+  const { looksLikeEdit, editWithAI } = await import("../cad-ops.js"); const m = hus();
+  for (const t of ["flyt badets østvæg 50 cm", "Sæt et vindue i stuen mod syd", "fjern væggen mellem køkken og spisestue", "gør stuen til en udestue", "del stuen", "drej sofaen", "lav huset i to etager", "gør bryggerset større"]) assert.ok(looksLikeEdit(t, m), t);
+  for (const t of ["hvad koster et nyt tag?", "hej", "tegn et hus på Danmarksgade 31, 7430 Ikast", "hvordan er vejret", "sæt en alarm kl. 7", "lav en byggesag for adressen"]) assert.ok(!looksLikeEdit(t, m), t);
+  assert.ok(!looksLikeEdit("flyt badets østvæg", null)); assert.ok(!looksLikeEdit("flyt badets østvæg", { walls: [] }));
+  const ja = await editWithAI(async (msgs) => { assert.match(msgs[0].content, /HUSET LIGE NU:[\s\S]*- Bad:/); return JSON.stringify({ aendringer: [{ op: "flyt_vaeg", rum: "Bad", side: "øst", mm: 500 }], svar: "ok" }); }, m, "flyt badets østvæg 50 cm");
+  assert.ok(ja.changed); assert.match(ja.tekst, /✓ Bad: væggen mod øst er flyttet 50 cm ud/); assert.ok(validateModel(ja.m).ok);
+  const nej = await editWithAI(async () => JSON.stringify({ aendringer: [], svar: "Hvilket værelse mener du?" }), m, "gør værelset større"); assert.equal(nej.changed, false); assert.equal(nej.tekst, "Hvilket værelse mener du?"); assert.equal(nej.m, m);
+});

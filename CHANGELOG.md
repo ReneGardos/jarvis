@@ -6,6 +6,9 @@
 - **Levende dele:** hjulene drejer, når bilen, bussen eller lastbilen kører, fuglens og sommerfuglens vinger slår, og hunden og mennesket bevæger benene.
 - Når der er mange ting, står de på række på jorden i stedet for at svæve, og sol, måne og skyer bliver på himlen.
 - På telefonen vises det, du sagde, på én linje, så det dækker mindre af tegningen.
+## v340 – Ret tegningen fra chatten og med tale
+- **Chat og tale:** når der ligger en tegning i Tegning, kan du skrive eller sige ændringen direkte i chatten – “flyt badets østvæg 50 cm”, “del stuen”, “gør stuen til en udestue”, “lav huset i to etager”. Jarvis udfører den og svarer med, hvad der blev ændret.
+- Almindelige spørgsmål, adresser og nye huse går stadig til den normale chat.
 
 ## Lærred 13: sæt tegningen i bevægelse med stemmen (app v336)
 

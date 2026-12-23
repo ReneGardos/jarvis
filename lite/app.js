@@ -746,6 +746,19 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (autoWeb) bot.autoWeb = true;
     try { webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
+  // Ret den tegning, der ligger i Tegning, direkte fra chatten eller med tale: “flyt badets østvæg 50 cm”, “del stuen”, “gør stuen til en udestue”
+  if (!image && state.settings.cadModel?.walls?.length) {
+    const CO = await import("./cad-ops.js");
+    if (CO.looksLikeEdit(text, state.settings.cadModel)) {
+      let err = null; status("Retter tegningen…");
+      try { const out = await CO.editWithAI(generate, state.settings.cadModel, text);
+        if (out.changed) { state.settings.cadModel = out.m; save("settings"); bot.plan = "klar"; }
+        bot.content = out.changed ? `${out.tekst}\n\nTegningen er opdateret – åbn **Tegning** for at se den, eller sig den næste ændring.` : out.tekst;
+      } catch (e) { err = e; }
+      finishBot(bot, err); liveBot = null; save("conversations");
+      return bot.error ? "Beklager – " + bot.error.msg : bot.content;
+    }
+  }
   // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
   if (image && IH.wantsPlanDrawn(text)) {
     let err = null;
