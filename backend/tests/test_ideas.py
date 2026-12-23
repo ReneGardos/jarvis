@@ -93,3 +93,23 @@ def test_score_for_en_uge_siden_kan_regnes_paa_samme_serie():
     xs = serie(100, 0.12, hak=0.006)
     nu, foer = I.score_idea(xs), I.score_idea(xs[:-5])
     assert nu and foer and abs(nu["score"] - foer["score"]) <= 15
+
+
+def test_markedsklima_ud_fra_bredden():
+    mk = lambda trend, a3: {"score": 60, "afkast_3m": a3, "dele": {"Trend": trend}}  # noqa: E731
+    med = I.regime([mk(8.0, 5)] * 8 + [mk(-10.0, -5)] * 2)
+    assert med["navn"] == "Medvind" and med["bredde_pct"] == 80 and med["optrend"] == 8 and med["steget_3m"] == 8
+    assert I.regime([mk(-10.0, -5)] * 6 + [mk(8.0, 5)] * 4)["navn"] == "Modvind"
+    assert I.regime([mk(8.0, 5)] * 5 + [mk(0.0, 1)] * 2 + [mk(-10.0, -5)] * 3)["navn"] == "Blandet"
+    assert I.regime([mk(8.0, 5)] * 3) is None
+
+
+def test_for_og_imod_fakta_og_oprydning_af_ai_svar():
+    idea = I.score_idea(serie(100, 0.12, hak=0.006))
+    heads = [{"titel": "Novo hæver forventningerne", "url": "https://a"}, {"titel": "Uden link", "url": ""}]
+    f = I.thesis_facts("Novo Nordisk", idea, heads)
+    assert "Papir: Novo Nordisk" in f and "[1] Novo hæver" in f and "Scorens dele:" in f and "Trend +8.0" in f
+    ren = I.thesis_clean({"kort": "x" * 900, "for": [{"tekst": "Stærk trend", "kilde": 1}, {"tekst": "Opdigtet kilde", "kilde": 7}, "Ren tekst", {"tekst": ""}, {"tekst": "5"}, {"tekst": "6"}],
+                          "imod": [{"tekst": "Dyr", "kilde": 2}], "hold_oeje": ["Regnskab", 4]}, heads)
+    assert len(ren["kort"]) == 400 and len(ren["for"]) == 3 and ren["for"][0]["kilde"]["url"] == "https://a" and "kilde" not in ren["for"][1] and ren["for"][2]["tekst"] == "Ren tekst"
+    assert "kilde" not in ren["imod"][0] and ren["hold_oeje"] == ["Regnskab"]          # overskrift uden link kan ikke være kilde
