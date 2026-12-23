@@ -36,7 +36,7 @@ export function parseTrace(raw) {
     x0 = clamp(x0, 0, 1000); x1 = clamp(x1, 0, 1000); y0 = clamp(y0, 0, 1000); y1 = clamp(y1, 0, 1000);
     if (x1 - x0 < 8 || y1 - y0 < 8) continue;
     const maal = (Array.isArray(r.maal) ? r.maal : []).map(parseMeasure).filter((v) => v > 0.4 && v < 40);
-    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal });
+    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}) });
   }
   const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const inventar = (Array.isArray(j?.inventar) ? j.inventar : []).map((p) => ({ type: String(p.type || "").toLowerCase().trim(), x: num(p.x), y: num(p.y), lodret: !!p.lodret })).filter((p) => p.type && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 60);
@@ -50,6 +50,37 @@ export function parseMeasure(s) {
   if (/mm$/.test(t) || v >= 400) return v / 1000;
   if (/cm$/.test(t) || (v >= 40 && !/m$/.test(t))) return v / 100;
   return v;
+}
+
+/**
+ * Ret rummenes kanter ind efter de vægge, der faktisk er tegnet på billedet.
+ * AI'en peger kun cirka (ofte 1-3 % ved siden af); her findes den mørke vægstreg nærmest hver kant, og kanten lægges midt i væggen.
+ * gray = lysstyrke 0-255 pr. pixel (række for række), W × H pixels. Returnerer en ny aflæsning + hvor mange kanter der blev rettet.
+ */
+export function refineTrace(trace, gray, W, H, { dark = 110, win = 0.035 } = {}) {
+  const t = parseTrace(trace); if (!gray || !W || !H || gray.length < W * H) return { ...t, rettet: 0 };
+  const isDark = (x, y) => gray[y * W + x] < dark; let rettet = 0;
+  // Find vægstregen nærmest "pos" (i pixels) på tværs af retningen, målt langs [a,b]
+  const snap = (vertical, pos, a, b) => {
+    const size = vertical ? W : H, span = Math.max(4, Math.round((vertical ? W : H) * win)), more = Math.ceil(span * 0.7), lo = Math.max(0, Math.round(pos - span) - more), hi = Math.min(size - 1, Math.round(pos + span) + more);   // lidt ekstra til hver side, så en væg i kanten af søgefeltet måles i fuld tykkelse
+    const a0 = Math.max(0, Math.round(a)), b0 = Math.min((vertical ? H : W) - 1, Math.round(b)), n = b0 - a0 + 1; if (n < 6) return pos;
+    const frac = [];
+    for (let k = lo; k <= hi; k++) { let c = 0; for (let j = a0; j <= b0; j++) if (vertical ? isDark(k, j) : isDark(j, k)) c++; frac.push(c / n); }
+    // sammenhængende bånd af mørke linjer = en væg; en dør- eller vinduesåbning må gerne bryde den (derfor 35 %)
+    const bands = []; let start = -1;
+    for (let i = 0; i <= frac.length; i++) { const on = i < frac.length && frac[i] >= 0.35; if (on && start < 0) start = i; if (!on && start >= 0) { bands.push([start, i - 1]); start = -1; } }
+    if (!bands.length) return pos;
+    const best = bands.map(([s, e]) => ({ c: lo + (s + e) / 2, w: e - s + 1 })).filter((b2) => b2.w >= 3 && Math.abs(b2.c - pos) <= span + b2.w / 2).sort((p, q) => Math.abs(p.c - pos) - Math.abs(q.c - pos))[0];
+    if (!best) return pos; rettet++; hit = true; return best.c;
+  };
+  let hit = false; const edge = (...a) => { hit = false; const v = snap(...a); return [v, hit]; };
+  const rum = t.rum.map((r) => {
+    const x0 = (r.x0 / 1000) * W, x1 = (r.x1 / 1000) * W, y0 = (r.y0 / 1000) * H, y1 = (r.y1 / 1000) * H, mx = (x1 - x0) * 0.12, my = (y1 - y0) * 0.12;
+    const [nx0, a0] = edge(true, x0, y0 + my, y1 - my), [nx1, a2] = edge(true, x1, y0 + my, y1 - my), [ny0, a1] = edge(false, y0, x0 + mx, x1 - mx), [ny1, a3] = edge(false, y1, x0 + mx, x1 - mx);
+    // "vaeg" husker, hvilke kanter (x0, y0, x1, y1) der står på en tegnet væg – så to rum med samme navn ikke smelter sammen, når der er en væg imellem
+    return { ...r, x0: (nx0 / W) * 1000, x1: (nx1 / W) * 1000, y0: (ny0 / H) * 1000, y1: (ny1 / H) * 1000, vaeg: [a0, a1, a2, a3] };
+  });
+  return { ...t, rum, rettet };
 }
 
 // Saml næsten ens koordinater til én fælles linje (væggene i billedet har tykkelse, så naborum rører ikke helt hinanden)
@@ -109,7 +140,9 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   const touch = (a, b) => (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > tol && (a.y1 === b.y0 || b.y1 === a.y0)) || (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > tol && (a.x1 === b.x0 || b.x1 === a.x0));
   // …men kun når AI'en tegnede dem helt sammen. Er der et mellemrum (en væg) mellem to rum med samme navn, er det to rum – fx tre værelser på række.
   const rawGap = (a, b) => Math.max(Math.max(a.raw[0], b.raw[0]) - Math.min(a.raw[2], b.raw[2]), Math.max(a.raw[1], b.raw[1]) - Math.min(a.raw[3], b.raw[3]));
-  R.forEach((a, i) => R.forEach((b, j) => { if (i < j && a.navn === b.navn && touch(a, b) && rawGap(a, b) < ext * 0.004) group[find(j)] = find(i); }));
+  const wallBetween = (a, b) => { if (!a.vaeg && !b.vaeg) return false; const A = a.vaeg || [], B = b.vaeg || [];
+    return a.x1 === b.x0 ? A[2] || B[0] : b.x1 === a.x0 ? A[0] || B[2] : a.y1 === b.y0 ? A[3] || B[1] : b.y1 === a.y0 ? A[1] || B[3] : false; };
+  R.forEach((a, i) => R.forEach((b, j) => { if (i < j && a.navn === b.navn && touch(a, b) && !wallBetween(a, b) && (a.vaeg || b.vaeg || rawGap(a, b) < ext * 0.004)) group[find(j)] = find(i); }));
   const gid = (k) => (k < 0 ? -1 : find(k)), at = (i, j) => (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1 ? -1 : gid(grid[i][j]));
   // 4) Kanter: mellem rum og ude = ydervæg, mellem to forskellige rum = indervæg
   const segs = [];   // { v: lodret?, k: fast koordinat, a, b, type, rooms:[g1,g2] }
@@ -180,5 +213,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }

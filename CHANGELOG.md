@@ -10,6 +10,10 @@
 - **Lav i flere formater:** én knap laver en kopi i fx Instagram, story, A4 eller YouTube-miniature. Nye formater: A6, YouTube-miniature, LinkedIn og Pinterest.
 - **8 nye skabeloner** (nu 22): YouTube-miniature, LinkedIn-opslag, Pinterest, kupon med QR, takkekort, julekort, prisliste og ugeplan.
 - Jarvis kan også bruge figurer, ikoner og QR-koder, når han designer med stemmen.
+## v323 – Væggene måles på selve billedet
+- **Præcisere optegning:** når AI'en har peget rummene ud, finder Jarvis de sorte vægstreger på billedet og lægger hver rumkant midt i væggen. Tynde streger fra møbler og skabe tæller ikke som vægge.
+- **Afprøvet på en rigtig plantegning** med bevidst skæve firkanter (op til 1,8 % ved siden af): fejlen på rummenes areal faldt fra ca. 22 % til ca. 10 %, og alle 13 rum kom med hver gang.
+- **To rum med samme navn** smelter ikke længere sammen, når der er en væg imellem dem.
 
 ## Investering som sin egen app: faner, Jarvis' bud og flere nyheder (app v321)
 

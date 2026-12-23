@@ -2,7 +2,7 @@
 // huset "som det er" (vægge, døre, vinduer, rum) skaleret efter det rigtige omrids, og en kloaktegning bliver til
 // ledninger og brønde på situationsplanen. AI'en aflæser billedet; tilpasningen er rene funktioner (testes i node).
 import { bounds, SCHEMA, validateModel } from "./cad.js";
-import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
+import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary, refineTrace } from "./plan-trace.js";
 
 const PDFJS = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.mjs";
 const PDFJS_WORKER = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.worker.mjs";
@@ -127,13 +127,24 @@ export async function classifyPage(generate, url) {
 function aspectOf(url) {
   return new Promise((res) => { try { if (typeof Image === "undefined") return res(1); const im = new Image(); im.onload = () => res(im.width && im.height ? im.width / im.height : 1); im.onerror = () => res(1); im.src = url; } catch { res(1); } });
 }
+// Billedet som gråtoner (kun i browseren), nedskaleret så det går hurtigt – bruges til at måle væggene
+function grayOf(url, max = 1100) {
+  return new Promise((res) => { try { if (typeof Image === "undefined" || typeof document === "undefined") return res(null); const im = new Image();
+    im.onload = () => { try { const k = Math.min(1, max / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k)), c = document.createElement("canvas"); c.width = w; c.height = h;
+      const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h);
+      for (let p = 0, q = 0; p < d.length; p += 4, q++) out[q] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; res({ gray: out, w, h, aspect: im.width / im.height }); } catch { res(null); } };
+    im.onerror = () => res(null); im.src = url; } catch { res(null); } });
+}
+/** Plantegning fra billede: AI'en peger rummene ud, væggene måles på billedet, og modellen regnes ud (plan-trace.js). null hvis der ikke kunne findes rum. */
+export async function traceFromImage(generate, url, hint = "") {
+  let tr = parseTrace(await generate([{ role: "system", content: TRACE_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs alle rum på denne plantegning. Tæl navnene på tegningen og tag hvert eneste rum med.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 3500 }));
+  const px = await grayOf(url); let aspect = px?.aspect || (await aspectOf(url));
+  if (px) { try { const fine = refineTrace(tr, px.gray, px.w, px.h); if (traceToModel(fine, { aspect, furnish: false })) tr = fine; } catch { /* målingen er en forbedring – aflæsningen bruges, som den er */ } }
+  const tm = traceToModel(tr, { aspect }), check = tm && validateModel(tm);
+  return tm && check.ok ? { model: tm, check, summary: traceSummary(tm, tr) } : null;
+}
 export async function readPlan(generate, url, hint = "") {
-  // 1) AI'en peger rummene ud, og vægge, målestok, døre og vinduer regnes ud fra dem (plan-trace.js) – så kommer alle rum og den rigtige form med
-  try {
-    const tr = parseTrace(await generate([{ role: "system", content: TRACE_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs alle rum på denne plantegning. Tæl navnene på tegningen og tag hvert eneste rum med.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 3500 }));
-    const tm = traceToModel(tr, { aspect: await aspectOf(url) }), check = tm && validateModel(tm);
-    if (tm && check.ok) return { model: tm, check, summary: traceSummary(tm, tr) };
-  } catch (e) { if (e?.code === "stopped") throw e; }
+  try { const out = await traceFromImage(generate, url, hint); if (out) return out; } catch (e) { if (e?.code === "stopped") throw e; }
   // 2) Reserve: AI'en skriver modellen direkte
   const m = parseJSON(await generate([{ role: "system", content: PLAN_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs plantegningen.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.1, max_tokens: 3500 }));
   if (!m.walls?.length) throw new Error("Kunne ikke aflæse vægge på tegningen – prøv en tydeligere side");

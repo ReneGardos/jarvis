@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTrace, parseMeasure, scaleFromMeasures, traceToModel, traceSummary } from "../plan-trace.js";
+import { parseTrace, parseMeasure, scaleFromMeasures, traceToModel, traceSummary, refineTrace } from "../plan-trace.js";
 import { validateModel, estimate, mesh3d } from "../cad.js";
 import { detectRooms } from "../cad-plan.js";
 
@@ -10,7 +10,7 @@ export const HUS = { rum: [
   px("BAD", 22, 658, 245, 932, ["2,51m", "3,44m"]), px("VÆRELSE", 252, 658, 606, 932, ["4,21m", "3,46m"]), px("SPISESTUE", 614, 658, 1218, 932, ["7,16m", "3,37m"]),
   px("STUE", 752, 348, 1068, 652, ["4,00m"]), px("UDHUS", 560, 348, 744, 650, ["2,28m"]),
   px("GANG", 250, 942, 736, 1036, ["6,05m", "1,11m"]), px("ENTRÉ", 532, 1042, 736, 1300, ["3,51m"]),
-  px("VÆRELSE", 22, 942, 245, 1300, ["2,51m", "4,11m"]), px("VÆRELSE", 256, 1044, 474, 1300, ["2,89m", "2,91m"]), px("WC", 482, 1156, 528, 1300, ["1,51m"]),
+  px("VÆRELSE", 22, 942, 245, 1300, ["2,51m", "4,11m"]), px("VÆRELSE", 256, 1044, 474, 1300, ["2,89m", "2,91m"]), px("WC", 482, 1156, 585, 1300, ["1,51m"]),
   px("KØKKEN", 744, 942, 958, 1300, ["2,50m", "4,02m"]), px("SPISESTUE", 964, 942, 1218, 1124, ["2,01m"]), px("BRYGGERS", 964, 1132, 1218, 1300, ["2,81m", "2,00m"]) ],
   doere: [{ x: 500, y: 935 / 1.39 }], vinduer: [{ x: 700, y: 250, b: 230 }], ude: ["Overdækket"] };
 
@@ -57,4 +57,25 @@ test("inventar tegnet på planen sættes i det rigtige rum, og resten møbleres 
 test("uden mål på tegningen bruges det kendte areal, og for få rum giver ingen model", () => {
   const t = { rum: HUS.rum.map((r) => ({ ...r, maal: [] })) }, m = traceToModel(t, { aspect: 1300 / 1390, area: 140 });
   assert.ok(Math.abs(estimate(m).footprintArea - 140) < 12); assert.equal(m.meta.maalFundet, false); assert.equal(traceToModel({ rum: [HUS.rum[0]] }), null);
+});
+
+// Et tegnet billede: to rum side om side med 8 px tykke vægge og en døråbning i skillevæggen
+function billede() {
+  const W = 400, H = 300, g = new Uint8Array(W * H).fill(235), rect = (x0, y0, x1, y1, v = 20) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y * W + x] = v; };
+  rect(40, 40, 360, 47); rect(40, 253, 360, 260); rect(40, 40, 47, 260); rect(353, 40, 360, 260); rect(196, 40, 203, 260); rect(196, 120, 203, 160, 235);   // ydervægge, skillevæg, døråbning
+  rect(60, 60, 110, 62, 150);   // et møbel i tynd grå streg – må ikke forveksles med en væg
+  return { g, W, H };
+}
+test("vægge måles på billedet: skæve firkanter fra AI'en rettes ind til midten af væggen", () => {
+  const { g, W, H } = billede(), skaev = { rum: [{ navn: "Stue", x0: 135, y0: 180, x1: 470, y1: 820, maal: ["4,00m"] }, { navn: "Køkken", x0: 525, y0: 170, x1: 880, y1: 840 }] };
+  const f = refineTrace(skaev, g, W, H); assert.equal(f.rettet, 8);
+  const px = (r) => [r.x0 * W / 1000, r.y0 * H / 1000, r.x1 * W / 1000, r.y1 * H / 1000].map((v) => Math.round(v * 2) / 2);
+  assert.deepEqual(px(f.rum[0]), [43.5, 43.5, 199.5, 256.5]); assert.deepEqual(px(f.rum[1]), [199.5, 43.5, 356.5, 256.5]);
+  assert.equal(f.rum[0].x1, f.rum[1].x0, "de to rum deler nu præcis samme væg");
+  const m = traceToModel(f, { aspect: W / H, furnish: false }); assert.equal(detectRooms(m).length, 2); assert.equal(m.walls.filter((w) => w.type === "int").length, 1);
+});
+test("uden billede, eller hvor der ingen væg er i nærheden, lades aflæsningen være", () => {
+  const { g, W, H } = billede(), t = { rum: [{ navn: "Stue", x0: 600, y0: 400, x1: 700, y1: 600 }, { navn: "Bad", x0: 135, y0: 180, x1: 470, y1: 820 }] };
+  assert.equal(refineTrace(t, null, 0, 0).rettet, 0); const f = refineTrace(t, g, W, H);
+  assert.deepEqual([f.rum[0].x0, f.rum[0].y0, f.rum[0].x1, f.rum[0].y1], [600, 400, 700, 600], "firkant midt i et rum røres ikke");
 });
