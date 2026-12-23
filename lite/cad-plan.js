@@ -47,7 +47,16 @@ export function detectRooms(m, cell = 50) {
     const area = (f.n * c * c) / 1e6;
     if (area < 0.6) continue;
     const toX = (i) => minX + (i + 0.5) * c, toY = (j) => minY + (j + 0.5) * c;
-    rooms.push({ area: Math.round(area * 10) / 10, x: toX(f.sx / f.n), y: toY(f.sy / f.n), cells: f.n, val: grid[k],
+    // Rummets rigtige form som få rektangler (rækker med samme udstrækning slås sammen) – til gulve og vægflader i vinklede rum
+    const rects = [], v = grid[k]; let open = [];
+    for (let j = f.by0; j <= f.by1 + 1; j++) {
+      const runs = []; if (j <= f.by1) for (let i = f.bx0; i <= f.bx1; i++) if (grid[j * nx + i] === v) { let e = i; while (e + 1 <= f.bx1 && grid[j * nx + e + 1] === v) e++; runs.push([i, e]); i = e; }
+      const next = [];
+      for (const o of open) { const hit = runs.find((q) => q[0] === o.i0 && q[1] === o.i1 && !q.used); if (hit) { hit.used = true; next.push(o); } else rects.push({ x0: minX + o.i0 * c, x1: minX + (o.i1 + 1) * c, y0: minY + o.j0 * c, y1: minY + j * c }); }
+      for (const q of runs) if (!q.used) next.push({ i0: q[0], i1: q[1], j0: j });
+      open = next;
+    }
+    rooms.push({ area: Math.round(area * 10) / 10, x: toX(f.sx / f.n), y: toY(f.sy / f.n), cells: f.n, val: grid[k], rects: rects.filter((q) => (q.x1 - q.x0) * (q.y1 - q.y0) > 4 * c * c),
       bbox: { x0: toX(f.bx0), y0: toY(f.by0), x1: toX(f.bx1), y1: toY(f.by1) }, _at: (x, y) => { const i = Math.floor((x - minX) / c), j = Math.floor((y - minY) / c); return i >= 0 && j >= 0 && i < nx && j < ny && grid[j * nx + i] === grid[k]; } });
   }
   // Navngiv rum ud fra tekster/rum i modellen
