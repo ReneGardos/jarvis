@@ -1,4 +1,5 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
+import { turnAgent } from "./agent-chat.js";
 import { md, hidePartialTable, nextReveal } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
@@ -704,7 +705,8 @@ export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst høj
 - Kræver noget en lang forklaring, så giv konklusionen først og tilbyd at uddybe.
 - Lyder det, brugeren sagde, mærkeligt eller afbrudt (talegenkendelsen kan høre forkert), så sig kort, hvad du forstod, og spørg, om det er rigtigt.`;
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
-  const agent = conv.agent || state.settings.agent;
+  const base = conv.agent || state.settings.agent, picked = turnAgent(base, text);
+  const agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten
   const history = historyOf(conv);                       // før den nye besked tilføjes
   const user = { role: "user", content: text, ts: Date.now(), ...(image ? { image } : {}), ...(files?.length ? { files } : {}) };
   conv.messages.push(user);

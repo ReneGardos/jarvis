@@ -87,3 +87,12 @@ test("Automatik: en fast opgave bygges rigtigt til serveren", async () => {
   assert.equal(whoOf({ config: { custom_agent_id: 7 } }, [{ id: 7, name: "Bogholder", department: "bogholder" }]).name, "Bogholder");
   assert.equal(PRESETS.length, 3);
 });
+
+test("turnAgent: mail og kalender i en kodesamtale går til den personlige assistent, kode bliver hos Programmøren", async () => {
+  const { turnAgent } = await import("../agent-chat.js");
+  assert.equal(turnAgent("developer", "Nogle vigtige mails?"), "personal");
+  assert.equal(turnAgent("developer", "Hvad har jeg i kalenderen i morgen?"), "personal");
+  assert.equal(turnAgent("developer", "Ret fejlen i koden der sender mails"), "developer");
+  assert.equal(turnAgent("developer", "Lav en hjemmeside"), "developer");
+  assert.equal(turnAgent("research", "Nogle vigtige mails?"), "research");
+});
