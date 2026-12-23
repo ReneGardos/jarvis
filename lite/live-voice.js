@@ -16,6 +16,9 @@ export function active() {
   return null;
 }
 
+/** Stemmen har skiftet tilstand (lytter/tænker/taler/slukket) – siderne kan opdatere deres mikrofonknap. */
+export function phaseChanged() { for (const p of pages) { try { p.phase?.(); } catch {} } }
+
 /** Navnene på de sider, der kan lytte med (til hjælpetekster og test). */
 export const names = () => pages.map((p) => p.name);
 
