@@ -167,5 +167,5 @@ async function start3d(box, m0, v, api) {
   cv.addEventListener("wheel", (e) => { e.preventDefault(); S.dist = Math.max(R * 0.7, Math.min(R * 3.5, S.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { ...on, passive: false });
   box.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { for (const k of ["foer", "efter"]) G[k].visible = k === b.dataset.s; box.querySelectorAll("[data-s]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }));
   box.querySelector("[data-tag]").onclick = (e) => { const b = e.currentTarget, onNow = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(onNow)); for (const k of ["foer", "efter"]) { const t = G[k].getObjectByName("tag"); if (t) t.visible = onNow; } };
-  v3 = { renderer, off, raf: 0, scene, cam }; addEventListener("resize", size, on); size(); frame();
+  v3 = { renderer, off, raf: 0, scene, cam }; addEventListener("resize", size, on); size(); S.dist = (R * 2.3) / Math.max(0.6, Math.min(1.3, cam.aspect)); frame();   // på en smal telefon skal kameraet længere væk, så hele huset er med
 }
