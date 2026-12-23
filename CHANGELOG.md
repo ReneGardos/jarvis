@@ -1,5 +1,11 @@
 # Changelog
 
+## v336 – Udestue findes selv, moderne-tjek og forslag som hele indretningsgreb
+- **Udhus/udestue:** findes nu direkte på billedet ud fra glas og stolper – også når AI'en ikke peger på det. Får glasvægge og eget fladt tag. Et stiplet overdækket areal tegnes ikke.
+- **Døre og vinduer fra billedet:** sættes dér, hvor de er tegnet (hullerne i væggene), i stedet for et gæt.
+- **Planløsning bygget om:** moderne-tjek med otte punkter og point, og forslag som hele greb – køkken-alrum, forældreafdeling, hjemmekontor, bryggers som praktisk indgang, glas fra gulv til loft, bad med bruseniche, gæstebad, terrassedør. Kategorier, “Brug alle” og liste over, hvad der ændres.
+- **Nye ting at sige:** “del stuen” (væg dér, hvor et åbent rum knækker) og “gør stuen til en udestue”.
+
 ## Lærred 12: baggrunde og del gruppen op (app v335)
 
 - **Baggrunde uden AI:** "sæt himmel og græs", "gør det til nat", "skift baggrunden til en strand". Der er ni: himmel og græs, nat, solnedgang, strand, hav, sne, rummet, ørken og by. "Gør baggrunden blå" giver en ren farve, og "fjern baggrunden" tager den væk. De er med i video og gemte billeder; 3D får himlens farve.

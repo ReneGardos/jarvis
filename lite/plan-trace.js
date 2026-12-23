@@ -230,6 +230,9 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     }
     try { model = autoFurnish(model, detectRooms(model)); } catch { /* møblering er en ekstra – tegningen er vigtigst */ }
   }
+  // Tilbygningens rum får eget fladt tag (roof3d.js)
+  const tilbygRects = R.filter((r) => r.let).map((r) => ({ x0: X(r.x0), x1: X(r.x1), y0: Y(r.y1), y1: Y(r.y0), type: "flat", tilbyg: true }));
+  if (tilbygRects.length) model = { ...model, roofParts: tilbygRects };
   return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", tilbygning: [...new Set(R.filter((r) => r.let).map((r) => r.navn))], rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
 }
 

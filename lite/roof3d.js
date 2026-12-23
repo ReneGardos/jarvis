@@ -72,6 +72,9 @@ export function roofPlan(m) {
     const p = parts.map((q) => [q, ov(q, r) / (q.w * q.d)]).sort((a, b) => b[1] - a[1])[0];
     if (p && p[1] > 0.5 && p[0].i > 0 && p[0].kind !== "flat") { p[0].axis = r.ridgeAxis; if (p[0].kind === "mono") p[0].kind = "gable"; }
   }
+  // Tilbygninger (udestue, udhus) med eget fladt tag: en fløj, der for mere end halvdelen er dækket af tilbygningens rum, får fladt tag
+  const flats = (m.roofParts || []).filter((r) => r.type === "flat" && r.tilbyg);
+  if (flats.length) for (const p of parts) { if (p.i === 0) continue; const cov = flats.reduce((a, r) => a + ov(p, r), 0) / (p.w * p.d); if (cov > 0.5) { p.kind = "flat"; p.tilbyg = true; } }
   return { parts, mainAxis, type };
 }
 
