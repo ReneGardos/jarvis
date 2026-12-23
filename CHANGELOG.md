@@ -2,6 +2,7 @@
 
 ## App v357 – Bordet på telefonen: springer direkte på plads
 - Når et panel er rullet for langt på en langsom telefon, springer siden direkte på plads i stedet for at starte det bløde rul forfra.
+- Panelets top lander ikke længere bag topbjælken i ældre browsere.
 
 ## v356 – Snit gennem udestuen
 
