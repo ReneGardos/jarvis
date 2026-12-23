@@ -18,7 +18,7 @@ test("huset lægges i et net: 13 rum med roller, ude er ude", () => {
   assert.equal(basePlan({ walls: [{ x1: 0, y1: 0, x2: 3000, y2: 2000, type: "ext" }] }), null, "skråvægge kan ikke lægges i net");
 });
 test("Renés hus får fem idéer med flere varianter hver", () => {
-  assert.deepEqual(F.map((I) => I.id), ["familie", "aaben", "flest", "hjemme", "minimal"]);
+  assert.deepEqual(F.map((I) => I.id), ["familie", "aaben", "flest", "koekken", "hjemme", "minimal"]);
   for (const I of F) assert.ok(I.varianter.length >= 3, `${I.titel}: ${I.varianter.length} varianter`);
   assert.equal(new Set(alle.map(({ v }) => v.id)).size, alle.length);
 });
@@ -54,6 +54,12 @@ test("familiehuset: køkken-alrum, soveværelse med dør til bad, børnebad hvor
   assert.ok(!n.includes("Wc") && !n.includes("Køkken")); assert.match(v.passer, /uden at flytte vand og afløb/); assert.ok(v.score.efter > v.score.foer);
   assert.ok(v.m.items.some((t) => t.type === "koekkenoe") && v.m.items.some((t) => t.type === "spisebord"), "køkken-alrummet har køkkenø og spisebord");
   assert.ok(v.m.items.some((t) => t.type === "koekken") && v.m.items.some((t) => t.type === "seng2") && v.m.items.filter((t) => t.type === "garderobe").length >= 2);
+});
+test("køkkenet flytter: nyt køkken op ad den gamle køkkenvæg, det gamle køkken bliver værelse, og flytningen er med i prisen", () => {
+  const I = F.find((x) => x.id === "koekken"), v = I.varianter[0], k0 = m.items.find((t) => t.type === "koekken"), k1 = v.m.items.filter((t) => t.type === "koekken");
+  assert.equal(k1.length, 1); assert.ok(Math.hypot(k1[0].x - k0.x, k1[0].y - k0.y) > 1500 && Math.hypot(k1[0].x - k0.x, k1[0].y - k0.y) < 4500, "flyttet, men kun gennem væggen");
+  assert.ok(!v.rum.some((r) => r.navn === "Køkken") && v.rum.filter((r) => r.role === "vaer" || r.role === "sove").length === 4);
+  assert.ok(v.omfang.koekkenFlyttet && v.omfang.poster.some((p) => /Køkkenet flyttes/.test(p.post))); assert.match(v.passer, /korte rør/);
 });
 test("forskellen måles på væglinjerne: en afkortet væg tæller kun med det stykke, der er væk", () => {
   const v = F[0].varianter[2], d = planDiff(m, v.m);
