@@ -194,10 +194,14 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   const hasDoor = (g) => walls.some((w) => w.openings.some((o) => o.type === "door" && w._s.parts.some((p) => p.rooms.includes(g) && Math.abs(mid(w, p) - o.pos) <= partLen(p) / 2 + 1)));
   function partLen(p) { return (p.b - p.a) * mmPer; }
   function mid(w, p) { const m = (p.a + p.b) / 2; return w._s.v ? Math.abs(Y(m) - w.y1) : Math.abs(X(m) - w.x1); }
+  // Er dørene aflæst direkte på billedets vægge (plan-pixels), tegnes KUN dem, der står på tegningen – ingen gættede døre.
+  // Ellers (AI-skitse uden døre) får hvert rum én dør, og den mærkes "gaet", så den kan kendes og fjernes igen.
+  const tegnede = walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), gaetDoere = !(trace?.pixel && tegnede > 0);
+  let gaet = 0;
   for (const g of groups) {
-    if (hasDoor(g)) continue;
+    if (!gaetDoere || hasDoor(g)) continue;
     const opts = []; for (const w of walls) for (const p of w._s.parts) if (p.rooms.includes(g)) { const other = p.rooms[0] === g ? p.rooms[1] : p.rooms[0]; opts.push({ w, p, other, score: (other >= 0 && isHall(other) ? 3 : other >= 0 ? 2 : isHall(g) ? 1 : 0) * 1e6 + partLen(p) }); }
-    for (const o of opts.sort((a, b) => b.score - a.score)) { if (o.score < 1e6) break; if (place(o.w, mid(o.w, o.p), door(o.w.type === "ext"))) break; }
+    for (const o of opts.sort((a, b) => b.score - a.score)) { if (o.score < 1e6) break; if (place(o.w, mid(o.w, o.p), { ...door(o.w.type === "ext"), gaet: true })) { gaet++; break; } }
   }
   // Lette rum (udestue, udhus med glas): ydervæggene er glas fra gulv til tag mellem stolperne
   const letG = new Set(R.map((r, n) => (r.let ? find(n) : -1)).filter((g) => g >= 0));
@@ -233,7 +237,7 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   // Tilbygningens rum får eget fladt tag (roof3d.js)
   const tilbygRects = R.filter((r) => r.let).map((r) => ({ x0: X(r.x0), x1: X(r.x1), y0: Y(r.y1), y1: Y(r.y0), type: "flat", tilbyg: true }));
   if (tilbygRects.length) model = { ...model, roofParts: tilbygRects };
-  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", tilbygning: [...new Set(R.filter((r) => r.let).map((r) => r.navn))], rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
+  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", doereTegnet: tegnede, doereGaet: gaet, tilbygning: [...new Set(R.filter((r) => r.let).map((r) => r.navn))], rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
 }
 
 /** Kort tjek af resultatet til brugeren: hvad blev fundet, og hvad bør ses efter. */
@@ -241,5 +245,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre${m.meta.doereGaet ? ` (heraf ${m.meta.doereGaet} sat af Jarvis, fordi rummet ingen dør havde på tegningen)` : ""} · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }

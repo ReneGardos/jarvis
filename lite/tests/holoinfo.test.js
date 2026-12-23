@@ -153,3 +153,31 @@ test("hologram: før/efter viser kun det stykke væg, der reelt forsvinder", () 
   const ny = compareMarks(demoHouse(), { ...demoHouse(), walls: [...demoHouse().walls, I(1000, 5000, 3000, 5000)] });
   assert.equal(ny.nye.length, 1); assert.equal(ny.vaek.length, 0); assert.equal(ny.nye[0].x2 - ny.nye[0].x1, 2000);
 });
+
+// ---- Flyt, slet og pris for terrasse/indkørsel; hologram i flere etager ----
+import { moveSiteElement, removeSiteById, siteCost } from "../site-elements.js";
+import { designCost } from "../design.js";
+import { estimate } from "../cad.js";
+import { totH, holoFacts } from "../holo-cad.js";
+
+test("grund: terrassen kan flyttes (bliver på grunden), slettes og får en pris", () => {
+  const base = { ...vinkelhus(), site: { grundPts: [[-9000, -7000], [21000, -7000], [21000, 17000], [-9000, 17000]] } };
+  const m = addSiteElement(base, "terrasse", { side: "syd", bredde: 6000, dybde: 4000 }).m, id = siteParts(m)[0].id;
+  const f = siteParts(moveSiteElement(m, id, [-4020, 3010]))[0];
+  assert.deepEqual([f.x0, f.x1, f.y0, f.y1], [-7000, -1000, 1000, 5000]);   // midten snapper til 50 mm, størrelsen bevares
+  const k = siteParts(moveSiteElement(m, id, [-50000, -50000]))[0];
+  assert.deepEqual([k.x0, k.y0, k.x1 - k.x0, k.y1 - k.y0], [-9000, -7000, 6000, 4000]);   // holdes inde i skellets hjørne
+  assert.equal(moveSiteElement(m, "findes-ikke", [0, 0]), m); assert.equal(siteParts(m)[0].y1, -150);   // originalen er urørt
+  assert.equal(siteParts(removeSiteById(m, id)).length, 0); assert.equal(removeSiteById(m, "x"), m);
+  const to = addSiteElement(m, "indkoersel", { side: "øst", bredde: 3500, dybde: 6000 }).m;
+  assert.deepEqual(siteCost(to).map((r) => [r.mængde, r.enhed, r.beløb]), [[24, "m²", 38400], [21, "m²", 18900]]);
+  assert.deepEqual(siteCost(base), []);
+  const uden = designCost(base, estimate(base)).total, med = designCost(to, estimate(to));
+  assert.equal(med.total - uden, 38400 + 18900); assert.ok(med.rows.some((r) => /^Terrasse/.test(r.post)));
+});
+
+test("hologram: højden følger antal etager", () => {
+  const m = vinkelhus();
+  assert.equal(totH(m), 2600); assert.equal(totH({ ...m, floors: 2 }), 5500); assert.equal(totH({ ...m, floors: 3 }), 8400);
+  assert.equal(holoFacts({ ...m, floors: 2 }).h, 5.5); assert.equal(holoFacts({ ...m, floors: 2 }).etager, 2); assert.equal(holoFacts(m).etager, 1);
+});
