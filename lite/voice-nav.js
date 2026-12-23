@@ -8,6 +8,7 @@ const PAGES = [
   ["mail", "mailen|mails|mail|indbakken|indbakke"], ["know", "vidensbasen|vidensbase|viden|dokumenterne|dokumenter"],
   ["routines", "rutinerne|rutiner"], ["meeting", "mødet|møder|møde|referat"], ["pages", "mine sider|siderne"], ["apps", "mine apps|apps"],
   ["code", "kodeværkstedet|kodeværksted|koden|kode"], ["account", "kontoen|konto|indstillingerne|indstillinger"], ["shortcuts", "genvejene|genveje"],
+  ["bord", "bordet|arbejdsbordet|jarvis-bordet|jarvisbordet|iron man"],
   ["laerred", "lærredet|lærred|paint|tegneprogrammet|tegneprogram|tegnebrættet"],
   ["skriv", "skriveren|skrivesiden|tekstbehandlingen|tekstbehandling|word"],
   ["grafik", "designstudiet|design-studiet|designstudie|canva|designeren"],
