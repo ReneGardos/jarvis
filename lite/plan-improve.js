@@ -294,7 +294,7 @@ function toModel(Q, Q0, opt = {}) {
   const labels = live.map((r) => { const b = bboxOf(Q, r.id), br = bigRect(Q, r.id), c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], p = roomAt(Q, c[0], c[1]) === r.id ? c : [(br.x0 + br.x1) / 2, (br.y0 + br.y1) / 2]; return { x: Math.round(p[0]), y: Math.round(p[1]), text: r.name }; });
   // Møbler: det, der står i uændrede rum, bliver stående; resten indrettes efter rummets nye brug
   const cover = {}, inv = {}; { const { nx, ny, xs, ys } = Q.g; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = Q.cell[j * nx + i]; if (c < 0) continue; const o = roomAt(Q0, (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2); if (o >= 0) { (cover[o] ||= new Set()).add(c); (inv[c] ||= new Set()).add(o); } } }
-  const same = (o, r) => o.role === r.role || (r.role === "alrum" && LIVE.has(o.role)), stays = (oid) => { const cs = cover[oid]; if (!cs || cs.size !== 1) return false; const r = R([...cs][0]), o = Q0.rooms[oid]; if (o.role === "ude" || o.role === "andet") return true; if (!same(o, r)) return false; return r.role === "alrum" || (inv[r.id].size === 1 && Math.abs(grossOf(Q, r.id) - grossOf(Q0, oid)) < 0.3); };
+  const same = (o, r) => o.role === r.role || (r.role === "alrum" && LIVE.has(o.role)), stays = (oid) => { if (Q.rooms.some((x) => x.koekkenFra === oid)) return false; const cs = cover[oid]; if (!cs || cs.size !== 1) return false; const r = R([...cs][0]), o = Q0.rooms[oid]; if (o.role === "ude" || o.role === "andet") return true; if (!same(o, r)) return false; return r.role === "alrum" || (inv[r.id].size === 1 && Math.abs(grossOf(Q, r.id) - grossOf(Q0, oid)) < 0.3); };
   let m = { ...clone({ ...m0, walls: [], labels: [], items: [] }), walls, labels, items: (m0.items || []).filter((t) => { const o = roomAt(Q0, t.x, t.y); return o < 0 || stays(o); }).map(clone) };
   delete m.rooms; delete m.plan; delete m.program; if (m.meta?.rum) delete m.meta.rum;
   const oldAt = (k) => { const i = k % Q.g.nx, j = (k - i) / Q.g.nx; return roomAt(Q0, (Q.g.xs[i] + Q.g.xs[i + 1]) / 2, (Q.g.ys[j] + Q.g.ys[j + 1]) / 2); };
@@ -302,6 +302,9 @@ function toModel(Q, Q0, opt = {}) {
   for (const r of inner) {
     if (r.role === "alrum") { let spise = m.items.some((t) => t.type === "spisebord" && roomAt(Q, t.x, t.y) === r.id);
       for (const oid of inv[r.id] || []) { if (stays(oid)) continue; const o = Q0.rooms[oid], T = { ...Q, cell: Q.cell.map((c, k) => (c === r.id && oldAt(k) === oid ? r.id : -1)) }, br = bigRect(T, r.id); if (!br || br.a < 5e6) continue;
+        if (oid === r.koekkenFra) { // køkkenrækken op ad væggen mod det gamle køkken, hvor vand og afløb er tættest på
+          const sg = sharedSegs(E, r.id, r.koekkenVed).map((x) => ({ ...x, a: Math.max(x.a, x.v ? br.y0 : br.x0), b: Math.min(x.b, x.v ? br.y1 : br.x1) })).filter((x) => x.b - x.a >= 1500).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
+          if (sg) { const L = Math.min(3000, Math.floor((sg.b - sg.a - 300) / 100) * 100), sd = (sg.v ? (br.x0 + br.x1) / 2 : (br.y0 + br.y1) / 2) > sg.k ? 1 : -1, c = (sg.a + sg.b) / 2; m = addItem(m, "koekken", sg.v ? [sg.k + sd * 380, c] : [c, sg.k + sd * 380], { rot: sg.v ? 90 : 0, w: L }); continue; } }
         const name = LIVE.has(o.role) ? FURN[o.role] || "Stue" : spise ? "" : "Spisestue"; if (name === "Spisestue") spise = true; if (name) fakes.push({ name, bbox: inset(br) }); }
       continue; }
     if ([...(inv[r.id] || [])].some(stays)) continue;
@@ -349,6 +352,18 @@ const gAlrum = (mode = "direct") => (Q) => {
   if (group.length < 2) return false;
   const id = addRoom(Q, "Køkken-alrum", "alrum"); Q.facts.alrum = { af: group.map((r) => ({ navn: r.navn, m2: netOf(Q, r) })), koekken: K.navn, koekkenM2: netOf(Q, K) };
   for (const r of group) repaint(Q, r.id, id);
+};
+/** Køkkenet flytter gennem væggen ind i opholdsrummet ved siden af; det gamle køkken bliver et værelse eller kontor. */
+const gFlytKoekken = (navn = "Værelse", mode = "direct") => (Q) => {
+  const K = firstOf(Q, "koekken"); if (!K) return false;
+  const E = edgeRuns(Q), cand = (set, skip) => liveRooms(Q).filter((r) => r !== skip && !set.includes(r) && LIVE.has(r.role) && set.some((s) => maxShared(E, s.id, r.id) >= 1200)), nb = cand([K], K); if (!nb.length) return false;
+  // det nye køkken lægges i det mindste naborum, der har mindst 1,8 m væg mod det gamle (korte rør)
+  const zone = nb.filter((r) => maxShared(E, K.id, r.id) >= 1800 && grossOf(Q, r.id) >= 6).sort((p, q) => grossOf(Q, p.id) - grossOf(Q, q.id))[0]; if (!zone) return false;
+  const group = [...nb]; if (mode === "wing") group.push(...cand(group, K)); if (group.length < 2) return false;
+  const id = addRoom(Q, "Køkken-alrum", "alrum", { koekkenFra: zone.id, koekkenVed: K.id });
+  Q.facts.alrum = { af: group.map((r) => ({ navn: r.navn, m2: netOf(Q, r) })), koekken: zone.navn, koekkenM2: netOf(Q, zone), flyt: true }; Q.facts.flyt = { fra: K.navn, m2: netOf(Q, K), til: zone.navn, nyt: navn };
+  for (const r of group) repaint(Q, r.id, id);
+  Object.assign(K, { name: navn, navn, role: navn === "Kontor" ? "kontor" : "vaer", omdannet: true, ...(navn === "Kontor" ? { kontor: true } : {}) });
 };
 /** Forældreafdeling: værelset op ad badet bliver soveværelse med dør til badet – evt. med walk-in taget fra opholdsrummet ved siden af. */
 const gSuite = (pick = 0, walkin = false) => (Q) => {
@@ -446,6 +461,7 @@ export const OMBYG_PRISER = {
   glas_stk: { pris: [3000, 8000], kilde: "skøn" },
   vaadrum_m2: { pris: [30000, 40000], kilde: "Bolius 2025" },
   baerende_stk: { pris: [25000, 70000], kilde: "skøn" }, ingenioer: { pris: [8000, 20000], kilde: "skøn" },
+  koekkenflyt_stk: { pris: [25000, 60000], kilde: "skøn" },
   finish_m2: { pris: [400, 900], kilde: "skøn" }, uforudset: { pris: [0.1, 0.15], kilde: "Bolius anbefaler ca. 10 %" },
 };
 export const PRISKILDER = [["Bolius: gipsvægge", "https://www.bolius.dk/indvendige-vaegge-af-gips-18952"], ["Bolius: pris på nyt badeværelse", "https://www.bolius.dk/hvor-meget-koster-et-nyt-badevaerelse-17458"], ["Handyhand: nedrivning af væg", "https://handyhand.dk/nedrivning/hvad-koster-nedrivning-af-ikke-baerende-vaeg/pris-data"], ["Handyhand: hul i mur til dør", "https://handyhand.dk/murer/hvad-koster-hul-i-mur-til-nyt-doerparti/pris-data"]];
@@ -479,6 +495,7 @@ export function scopeOf(a, b, d = planDiff(a, b)) {
   add("Nye vinduer, glaspartier og yderdøre", glasM2, "m²", "glas_m2"); add("Hul i ydermur, overligger og tilslutning", glasN, "stk.", "glas_stk");
   add("Vådrum bygges om", vaadrum.reduce((s, r) => s + r.m2, 0), "m²", "vaadrum_m2");
   if (baerende.length) { add("Stålbjælke/understøtning, hvis væggen er bærende", baerende.length, "stk.", "baerende_stk", { kunHvis: true }); add("Ingeniør (statisk beregning)", 1, "stk.", "ingenioer", { kunHvis: true }); }
+  if (koekkenFlyttet) add("Køkkenet flyttes: vand, afløb og el føres hen til den nye plads", 1, "stk.", "koekkenflyt_stk");
   add("Maling, el og gulv i de berørte rum", beroert, "m²", "finish_m2");
   const sum = (k, alle) => poster.filter((p) => alle || !p.kunHvis).reduce((s, p) => s + p[k], 0), r5 = (v) => Math.round(v / 5000) * 5000;
   const lav = r5(sum("lav", false) * (1 + P.uforudset.pris[0])), hoej = r5(sum("hoej", true) * (1 + P.uforudset.pris[1]));
@@ -487,7 +504,7 @@ export function scopeOf(a, b, d = planDiff(a, b)) {
   if (baerende.length) noter.push(`${baerende.length} af de fjernede vægstykker ${baerende.length > 1 ? "kan være" : "kan være"} bærende (${[...new Set(baerende.map((x) => x.grund))].join("; ")}). Få en ingeniør til at se på det, før noget rives ned – den høje pris regner med stålbjælke.`);
   if (vaadrum.length) noter.push(`${vaadrum.map((r) => r.navn).join(" og ")} bygges om med nyt gulv, afløb og vådrumssikring – det er den dyreste post pr. m².`);
   noter.push(vaadFlyttet ? "Et vådrum flytter plads – det kræver nye afløb i gulvet." : "Bad og wc bliver liggende, hvor afløbene er.");
-  noter.push(koekkenFlyttet ? "Køkkenet flytter plads – nyt vand, afløb og el er ikke med i prisen." : "Køkkenet bliver stående, hvor vand og afløb er. Nyt køkkeninventar er ikke med i prisen.");
+  noter.push(koekkenFlyttet ? "Køkkenet flytter plads. Flytning af vand, afløb og el er med som et skøn – nyt køkkeninventar er ikke med." : "Køkkenet bliver stående, hvor vand og afløb er. Nyt køkkeninventar er ikke med i prisen.");
   return { vaegVaek, vaegNy, doere: d.nyeDoere.length, lukkede: d.lukkedeDoere.length, glas: glasN, glasM2, yderdoere: d.nyeYderdoere.length, vaadrum, vaadFlyttet, koekkenFlyttet, baerende, beroert, poster, lav, hoej, grad, noter };
 }
 export const GRAD = { let: "Let ombygning", mellem: "Mellem ombygning", stor: "Stor ombygning" };
@@ -500,6 +517,8 @@ const IDEER = [
     varianter: [["Ét stort rum", [gAlrum("wing"), gOpslug(), gSuite(0)]], ["Med gæstebad", [gAlrum("wing"), gOpslug(), gSuite(0), gBad2("Gæstebad")]], ["Stuen for sig", [gAlrum("direct"), gOpslug(), gSuite(0)]], ["Alle værelser bevares", [gAlrum("wing"), gSuite(0)]]] },
   { id: "flest", titel: "Flest værelser", ide: "Kompakt køkken-alrum og så mange rum med dør som muligt.", opt: {},
     varianter: [["Flest rum", [gAlrum("big"), gGangBad(), gBad2("Børnebad"), gFlereVaer()]], ["Større alrum", [gAlrum("direct"), gGangBad(), gBad2("Børnebad"), gFlereVaer()]], ["Uden nyt bad", [gAlrum("big"), gGangBad(), gFlereVaer()]], ["Nyt værelse af stuen", [gNytVaer(), gAlrum("direct"), gGangBad(), gBad2("Børnebad")]], ["Soveværelse med eget bad", [gAlrum("big"), gSuite(0), gBad2("Børnebad"), gFlereVaer()]]] },
+  { id: "koekken", titel: "Køkkenet flytter", ide: "Køkkenet rykker ind i opholdsrummet ved siden af – og det gamle køkken bliver et ekstra rum.", opt: {},
+    varianter: [["Ekstra værelse", [gFlytKoekken("Værelse"), gGangBad(), gBad2("Børnebad")]], ["Stuen med i alrummet", [gFlytKoekken("Værelse", "wing"), gSuite(0), gBad2("Børnebad")]], ["Kontor i det gamle køkken", [gFlytKoekken("Kontor"), gSuite(0), gBad2("Gæstebad")]], ["Kun køkkenet", [gFlytKoekken("Værelse"), gSuite(0)]]] },
   { id: "hjemme", titel: "Hjemmearbejde", ide: "Et rigtigt kontor med dør – og et gæsteværelse med eget bad tæt ved.", opt: {},
     varianter: [["Kontor i det største rum", [gAlrum("direct"), gKontor("stor"), gSuite(0), gVaerTil("Gæsteværelse"), gBad2("Gæstebad")]], ["Kontor ved køkkenet", [gAlrum("big"), gKontor("lille"), gSuite(0), gVaerTil("Gæsteværelse"), gBad2("Gæstebad")]], ["Gæsteværelse mod haven", [gAlrum("direct"), gKontor("stor", "Gæsteværelse"), gVaerTil("Kontor", "kontor"), gSuite(0), gBad2("Gæstebad")]], ["To arbejdspladser", [gAlrum("big"), gKontor("alle"), gSuite(0), gBad2("Gæstebad")]]] },
 ];
@@ -507,17 +526,19 @@ const dkn = (v) => String(Math.round(v * 10) / 10).replace(".", ","), og = (l) =
 function tekster(id, f, res, m) {
   const A = res.rum.find((r) => r.role === "alrum"), sov = res.rum.filter((r) => r.role === "sove" || r.role === "vaer").length, sov0 = namedRooms(m).filter((r) => ["sove", "vaer"].includes(roleOf(r.name))).length, kontor = res.rum.filter((r) => r.role === "kontor").length, P = [], lc = (s) => s.toLowerCase();
   if (f.nyt) P.push(`Et nyt værelse på ca. ${dkn(f.nyt.m2)} m² skæres af ${lc(f.nyt.fra)}.`);
+  if (f.flyt) P.push(`Køkkenet flytter fra ${lc(f.flyt.fra)} ind i ${lc(f.flyt.til)}; det gamle køkken (${dkn(f.flyt.m2)} m²) bliver ${lc(f.flyt.nyt)}.`);
   if (f.alrum && A) P.push(`Væggene mellem ${og(f.alrum.af.map((r) => lc(r.navn)))} fjernes – køkken-alrum på ${dkn(A.m2)} m².`);
   if (f.opslugt) P.push(`${f.opslugt.navn} (${dkn(f.opslugt.m2)} m²) lægges ind i opholdsrummet.`);
   if (f.suite) P.push(`${f.suite.bed} bliver soveværelse med egen dør til ${lc(f.suite.bad)}${f.suite.walkin ? ` og walk-in (taget fra ${lc(f.suite.walkin.fra)})` : " og garderobeskabe"}.`);
   if (f.gangbad) P.push(`Gangen forlænges gennem ${lc(f.gangbad.fra)}, så ${lc(f.gangbad.bad)} får dør fra gangen.`);
   if (f.bad2) { const b = res.rum.find((r) => r.navn === f.bad2.navn || r.navn.startsWith(f.bad2.navn)); P.push(`${f.bad2.fra} (${dkn(f.bad2.foer)} m²) udvides til ${lc(f.bad2.navn)} på ${dkn(b?.m2 || 4)} m² med bruser.`); }
   for (const k of f.konv || []) P.push(`${k.fra} (${dkn(k.m2)} m²) bliver ${lc(k.til)}.`);
-  const kk = f.alrum ? `${f.alrum.koekken} (${dkn(f.alrum.koekkenM2)} m²) ligger allerede op ad ${og(f.alrum.af.slice(1).map((r) => lc(r.navn)))}` : "";
+  const kk = f.alrum && !f.flyt ? `${f.alrum.koekken} (${dkn(f.alrum.koekkenM2)} m²) ligger allerede op ad ${og(f.alrum.af.slice(1).map((r) => lc(r.navn)))}` : "";
   const passer = {
     familie: `${kk}, så et køkken-alrum på ${dkn(A?.m2 || 0)} m² kan laves uden at flytte vand og afløb. ${f.suite ? `${f.suite.bad} ligger væg i væg med ${lc(f.suite.bed)}, så forældreafdelingen ${f.suite.walkin ? "kun kræver en dør og et walk-in" : "kun kræver en dør"}` : ""}${f.bad2 ? `, og ${lc(f.bad2.fra)} kan vokse til et børnebad, hvor afløbet allerede er.` : "."}`,
     aaben: `${kk}${f.opslugt ? `, og ${lc(f.opslugt.navn)} ligger lige ved siden af` : ""}. Samlet giver det ét rum på ${dkn(A?.m2 || 0)} m² med lys fra ${A?.sider || 2} sider – ${sov === sov0 ? `og alle ${sov} værelser bevares` : `og ${sov} værelse${sov === 1 ? "" : "r"} i stedet for ${sov0}`}.`,
     flest: `Huset har ${sov0} værelser i dag. ${f.konv?.length ? `${og(f.konv.map((k) => k.fra))} har egne vinduer og kan lukkes af med en dør uden at røre ydervæggene` : "Der kan skæres et værelse af stuen"} – så bliver der ${sov} værelser${kontor ? ` og ${kontor === 1 ? "et kontor" : kontor + " kontorer"}` : ""}.${f.gangbad ? ` ${f.gangbad.bad} har i dag kun dør fra et værelse; med en længere gang kan alle bruge det.` : ""}`,
+    koekken: f.flyt ? `${f.flyt.til} ligger væg i væg med ${lc(f.flyt.fra)}, så køkkenet kan rykke gennem væggen med korte rør . Det gamle køkken (${dkn(f.flyt.m2)} m²) har allerede vindue og dør, så det kan bruges som ${lc(f.flyt.nyt)} uden at røre ydervæggene. Sammen med ${og(f.alrum.af.filter((r) => r.navn !== f.flyt.til).map((r) => lc(r.navn)))} bliver det nye køkken-alrum ${dkn(A?.m2 || 0)} m².` : "",
     hjemme: `${f.konv?.[0] ? `${f.konv[0].fra} (${dkn(f.konv[0].m2)} m²) har eget vindue og ligger væk fra soveværelserne – det kan lukkes af som ${lc(f.konv[0].til)}` : ""}${f.konv?.[1] ? `, og ${lc(f.konv[1].fra)} bliver ${lc(f.konv[1].til)}` : ""}.${f.bad2 ? ` ${f.bad2.fra} ved entréen udvides til gæstebad, så gæster ikke skal gennem familiens bad.` : ""}`,
   }[id];
   return { punkter: P, passer: (passer || "").replace(/^, /, "").replace(/\s+/g, " ").trim() };

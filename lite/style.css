@@ -7242,3 +7242,10 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
   .bd-dock { position: sticky; bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 5; margin-bottom: 110px; padding: 8px; border-radius: 14px; background: color-mix(in srgb, var(--panel, #14181f) 92%, transparent); backdrop-filter: blur(10px); }
 }
 @media (prefers-reduced-motion: reduce) { .bd-panel, .bd-panel.in, .bd-core, .bd-lines path { animation: none; transition: none; } }
+
+/* Dørtjek under Projekt → Rum */
+.dr-list { display: grid; gap: 6px; }
+.dr-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.dr-row:first-child { border-top: 0; }
+.dr-t { flex: 1; min-width: 0; display: grid; } .dr-t b { font-size: 14px; overflow-wrap: anywhere; } .dr-t small { color: var(--muted); font-size: 12px; }
+.dr-row .btn { min-height: 40px; min-width: 44px; }

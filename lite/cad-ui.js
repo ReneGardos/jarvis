@@ -10,7 +10,8 @@ import { OPS_PROMPT, describeModel, parseOps, applyOps } from "./cad-ops.js";
 import { renderImprove as renderImproveUI } from "./plan-improve-ui.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
-import { toGLTF } from "./cad-edit.js";
+import { toGLTF, removeOpening } from "./cad-edit.js";
+import { doorCheck, removeGuessedDoors } from "./holo-info.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, takeoff, thicknessOf } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
@@ -741,9 +742,26 @@ function roomsTable(m) {
     <div class="cad-take"><table class="rm-tab"><thead><tr><th>Rum</th><th class="n">Areal</th><th class="n">Glas</th><th class="n">Lys</th></tr></thead><tbody>${rowsH}</tbody></table></div>
     <p class="muted cad-note" style="margin-top:6px">Rummene findes ud fra væggene og opdateres, når du flytter dem. Ret navnet direkte her. "Lys" tjekker dagslys: glasareal mindst 10 % af gulvarealet i opholdsrum.</p></div>`;
 }
+// Dørtjek: alle døre på en liste med de rum, de forbinder – vis i planen eller fjern med ét tryk
+function doorsCard(m) {
+  let d; try { d = doorCheck(m); } catch { return ""; }
+  if (!m.walls?.length || (!d.doere.length && !d.udenDoer.length)) return "";
+  return `<div class="card dr-card"><div class="row"><b class="grow">Dørtjek · ${d.doere.length} døre</b>${d.gaet ? `<button class="btn sub sm" id="drGaet" type="button">Fjern de ${d.gaet}, Jarvis har sat</button>` : ""}</div>
+    <p class="muted" style="font-size:12.5px;margin:4px 0 8px">Hold listen op mod din rigtige plantegning. “Vis” peger døren ud i planen, ✕ fjerner den (fortryd med ↶ i Plan).</p>
+    <div class="dr-list">${d.doere.map((x, k) => `<div class="dr-row"><span class="dr-t"><b>${esc(x.mellem)}</b><small>${Math.round(x.bredde / 10)} cm${x.yder ? " · yderdør" : ""}${x.gaet ? " · sat af Jarvis" : ""}${x.dobbelt ? ` · ${x.dobbelt} døre mellem de samme rum` : ""}</small></span>
+      <button class="btn sub sm" data-dr-vis="${k}" type="button">Vis</button><button class="btn ghost sm" data-dr-del="${k}" type="button" aria-label="Fjern døren ${esc(x.mellem)}">✕</button></div>`).join("")}</div>
+    ${d.udenDoer.length ? `<p class="muted" style="font-size:12.5px;margin:8px 0 0">Uden dør: ${esc(d.udenDoer.join(", "))}. Sig fx “sæt en dør mellem gang og bad”.</p>` : ""}</div>`;
+}
+function bindDoors(host) {
+  const d = (() => { try { return doorCheck(getModel()); } catch { return { doere: [] }; } })();
+  host.querySelectorAll("[data-dr-vis]").forEach((b) => (b.onclick = () => { const x = d.doere[+b.dataset.drVis]; if (!x) return; setPane("plan");
+    setTimeout(() => editor?.focus?.({ minX: x.x - 2500, minY: x.y - 2500, w: 5000, d: 5000 }, (s) => `<circle cx="${x.x}" cy="${-x.y}" r="${Math.max(700, 26 * s)}" fill="rgba(251,191,36,.18)" stroke="#fbbf24" stroke-width="${3 * s}"/>`), 60); }));
+  host.querySelectorAll("[data-dr-del]").forEach((b) => (b.onclick = () => { const x = d.doere[+b.dataset.drDel]; if (!x) return; try { setModel(removeOpening(getModel(), x.i, x.j)); refresh(); renderRooms(getModel()); toast(`Døren ${x.mellem} er fjernet – fortryd med ↶ i Plan`); } catch (e) { toast(e.message); } }));
+  const g = host.querySelector("#drGaet"); if (g) g.onclick = () => { setModel(removeGuessedDoors(getModel())); refresh(); renderRooms(getModel()); toast("Dørene, Jarvis selv havde sat, er fjernet – fortryd med ↶ i Plan"); };
+}
 function renderRooms(m) {
   const host = $("#cadRooms"); if (!host) return;
-  const top = roomsTable(m);
+  const top = doorsCard(m) + roomsTable(m);
   const bindNames = () => host.querySelectorAll(".rm-name").forEach((inp) => (inp.onchange = () => {
     const r = detectRooms(getModel())[+inp.dataset.room]; if (!r) return;
     const cx = (r.bbox.x0 + r.bbox.x1) / 2, cy = (r.bbox.y0 + r.bbox.y1) / 2, mm = getModel(), labels = [...(mm.labels || [])];
@@ -751,7 +769,7 @@ function renderRooms(m) {
     if (k >= 0) labels[k] = { ...labels[k], text: inp.value.trim() || labels[k].text }; else labels.push({ x: cx, y: cy, text: inp.value.trim() });
     setModel({ ...mm, labels }); refresh(); toast("Rum omdøbt");
   }));
-  if (!m.program?.rum?.length) { host.innerHTML = top; bindNames(); return; }
+  if (!m.program?.rum?.length) { host.innerHTML = top; bindNames(); bindDoors(host); return; }
   const p = m.program;
   const opts = (t) => Object.entries(ROOM_TYPES).filter(([k]) => k !== "gang").map(([k, v]) => `<option value="${k}" ${k === t ? "selected" : ""}>${v.navn}</option>`).join("");
   host.innerHTML = top + `<div class="card"><div class="row"><b class="grow">Rumprogram (byg tegningen om ud fra rum)</b>
@@ -770,7 +788,7 @@ function renderRooms(m) {
       <label class="muted" style="font-size:12.5px">Dybde <input id="rmD" type="number" step="0.1" min="0" value="${p.dybde || ""}" placeholder="auto" style="width:72px"/> m</label>
       <select id="rmRoof" aria-label="Tag"><option value="gable">Saddeltag</option><option value="hip">Valmtag</option><option value="mono">Ensidig</option><option value="flat">Fladt</option></select>
     </div></div>`;
-  $("#rmRoof").value = p.tag || "gable"; bindNames();
+  $("#rmRoof").value = p.tag || "gable"; bindNames(); bindDoors(host);
   const apply = (fn) => { const np = structuredClone(p); fn(np); try { setModel(programToModel(normalizeProgram(np))); refresh(); } catch (e) { toast(e.message); } };
   host.querySelectorAll(".rm-row input, .rm-row select").forEach((el) => el.addEventListener("change", () => {
     const i = +el.closest(".rm-row").dataset.i, k = el.dataset.k;

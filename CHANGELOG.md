@@ -1,8 +1,12 @@
 # Changelog
 
-## App v357 – Bordet på telefonen: springer direkte på plads
-- Når et panel er rullet for langt på en langsom telefon, springer siden direkte på plads i stedet for at starte det bløde rul forfra.
-- Panelets top lander ikke længere bag topbjælken i ældre browsere.
+## App v358 – Bordet på telefonen: panelet er altid synligt
+- Panelets top lander ikke længere bag topbjælken, heller ikke i ældre browsere eller på langsomme telefoner.
+
+## v357 – Dørtjek: se og fjern døre, der ikke er på din plantegning
+
+- **Projekt → Rum** har fået en liste over alle døre med de rum, de forbinder (fx “Gang ↔ Bad”). “Vis” zoomer ind på døren i planen med en gul ring, ✕ fjerner den.
+- Døre, Jarvis selv har sat, og to døre mellem de samme rum er mærket, og gættede døre kan fjernes med ét tryk. Rum uden dør nævnes nederst.
 
 ## v356 – Snit gennem udestuen
 
