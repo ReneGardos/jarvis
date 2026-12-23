@@ -56,7 +56,7 @@ const heatCls = (p) => (!Number.isFinite(p) ? "h0" : p >= 2 ? "u2" : p >= 0.4 ? 
 export function heatHtml(res) {
   const xs = (res?.alle || []).filter((i) => Number.isFinite(i.afkast_1d));
   if (xs.length < 6) return "";
-  const grp = [["dansk aktie", "Danske aktier"], ["amerikansk aktie", "Amerikanske aktier"], ["krypto", "Krypto"]];
+  const grp = [["dansk aktie", "Danske aktier"], ["amerikansk aktie", "Amerikanske aktier"], ["krypto", "Krypto"], ["andet", "Andre"]];
   return `<div class="card"><h3>Varmekort</h3>${grp.map(([k, l]) => { const g = xs.filter((i) => i.klasse === k).sort((a, b) => b.afkast_1d - a.afkast_1d); return g.length ? `<h4 class="ivh-h">${l}</h4><div class="ivh">${g.map((i) => `<button type="button" class="ivh-t ${heatCls(i.afkast_1d)}" data-open="${esc(i.symbol)}" aria-label="${esc(i.navn)} ${pct(i.afkast_1d)}"><b>${esc(String(i.navn).slice(0, 12))}</b><small>${pct(i.afkast_1d)}</small></button>`).join("")}</div>` : ""; }).join("")}
     <p class="muted iv-small">Farven viser seneste dags bevægelse (lukkekurs mod dagen før). Tryk på et felt for graf og nyheder.</p></div>`;
 }
