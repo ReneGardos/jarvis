@@ -21,6 +21,21 @@ def test_is_due_catches_up_once_and_respects_last_run():
     assert not is_due("not a cron", None, None, NOW)
 
 
+def test_to_uafhaengige_noegler_og_ingen_svage(monkeypatch):
+    from app.api.routes import cron
+    from app.core import config
+    s = config.get_settings()
+    monkeypatch.setattr(s, "cron_secret", "a" * 40)
+    monkeypatch.setattr(s, "cron_secret_clock", "b" * 40)
+    assert cron._authorized("Bearer " + "a" * 40) and cron._authorized("Bearer " + "b" * 40)
+    assert not cron._authorized("Bearer " + "c" * 40) and not cron._authorized(None) and not cron._authorized("Bearer ")
+    monkeypatch.setattr(s, "cron_secret_clock", "kort")                    # for svag → tæller ikke
+    assert not cron._authorized("Bearer kort") and cron._authorized("Bearer " + "a" * 40)
+    monkeypatch.setattr(s, "cron_secret", "")
+    monkeypatch.setattr(s, "cron_secret_clock", "")
+    assert not cron._authorized("Bearer ") and not cron._authorized(None)
+
+
 if os.environ.get("TEST_DATABASE_URL"):
     from test_tenant_api import client, run, users  # noqa: E402,F401,F811
     from app.core import config
