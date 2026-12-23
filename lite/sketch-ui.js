@@ -6,9 +6,10 @@
 import { esc, generate } from "./core.js";
 import { register } from "./live-voice.js";
 import { expandLib, LIB_NAMES, quickColor, quickCopy, quickDraw, quickOrder } from "./sketch-lib.js";
+import { BACK_NAMES, backColor, paintBack, quickBack } from "./sketch-back.js";
 /** Alle kommandoer, der klares med det samme uden AI. */
-const quickAny = (t, sc) => quickGroup(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
-import { H, W, applyOps, bounds, emptyScene, groupFrame, objectAt, objectBounds, quickGroup, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
+const quickAny = (t, sc) => quickBack(t) || quickGroup(t, sc) || quickSplit(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
+import { H, W, applyOps, bounds, emptyScene, groupFrame, objectAt, objectBounds, quickGroup, quickSplit, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
 
 export { wantsSketch };
 const THREE_URL = "./vendor/three.module.min.js"; // r160, ligger i appen (samme som 3D-print), så 3D virker uden net
@@ -35,7 +36,7 @@ let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
 export const live = () => !!R();
 register({ name: "laerred", live, hear: (t) => { hear(t); },
-  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ. Tegn tre træer og fem stjerner. Lav en til, kopiér den, læg den forrest, læg den bagerst. Flyt det hele, gør dem større, gruppér dem, gruppen. Tegn et slot, en palme, en sommerfugl, en ballon, en bus, en lastbil, et hegn.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
+  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ. Tegn tre træer og fem stjerner. Lav en til, kopiér den, læg den forrest, læg den bagerst. Flyt det hele, gør dem større, gruppér dem, gruppen, del gruppen op. Sæt himmel og græs, gør det til nat, solnedgang, strand, sne, fjern baggrunden. Tegn et slot, en palme, en sommerfugl, en ballon, en bus, en lastbil, et hegn.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
 
 let saveT = 0;
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S())); } catch {} }, 300); }
@@ -145,9 +146,10 @@ async function act(text) {
   const quick = quickAny(text, s.scene);
   if (quick) {
     undo = pushUndo(undo, s.scene);
-    const r = applyOps(s.scene, quick.ops); s.scene = { ...r.scene, last: quick.ops.remove ? r.scene.last : quick.name }; persist();
+    const r = applyOps(s.scene, quick.ops); s.scene = { ...r.scene, last: quick.ops.remove || !quick.name ? r.scene.last : quick.name }; persist();
     if (r.added.length) { const t = R()?.querySelector("#skTitle"); if (t) t.textContent = s.scene.title || "Lærred"; }
-    picked = quick.ops.remove ? "" : picked && s.scene.objects[picked] ? quick.name : picked;
+    picked = quick.ops.remove ? "" : picked && s.scene.objects[picked] && quick.name ? quick.name : picked;
+    if (quick.ops.split) { picked = ""; multi = true; R()?.querySelector('[data-sk="multi"]')?.classList.add("on"); }   // delene er valgt bagefter
     if (quick.ops.merge) { s.scene = { ...s.scene, sel: [] }; picked = quick.name; multi = false; R()?.querySelector('[data-sk="multi"]')?.classList.remove("on"); persist(); }
     if (quick.ops.remove && s.scene.sel?.length) { s.scene = { ...s.scene, sel: s.scene.sel.filter((n) => s.scene.objects[n]) }; persist(); }
     const now = performance.now(); s.scene.shapes.filter((x) => x.group === quick.name).forEach((x) => born.set(x.id, now - 200));
@@ -172,7 +174,7 @@ async function draw(text, { video = false } = {}) {
     r.added.slice(shown).forEach((id) => born.set(id, now));
     shown = r.added.length; preview = r.scene; redraw();
   };
-  try { raw = await generate(sketchPrompt(s.scene, text, { video, lib: LIB_NAMES }), { json: true, temperature: 0.4, max_tokens: video ? 2200 : 1800, onToken }); }
+  try { raw = await generate(sketchPrompt(s.scene, text, { video, lib: LIB_NAMES, backs: BACK_NAMES }), { json: true, temperature: 0.4, max_tokens: video ? 2200 : 1800, onToken }); }
   catch (e) { preview = null; redraw(); setStatus("AI'en svarede ikke: " + (e.message || e)); return false; }
   preview = null;
   const ops = parseOps(raw);
@@ -210,6 +212,7 @@ function paintShape(c, sh, k = 1) {
 }
 
 function background(c, scene) {
+  if (paintBack(c, scene.back)) return;
   c.fillStyle = scene.bg || "#0b1220"; c.fillRect(0, 0, W, H);
   c.strokeStyle = "rgba(255,255,255,0.05)"; c.lineWidth = 1;
   for (let x = 50; x < W; x += 50) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
@@ -240,13 +243,17 @@ function redraw() {
     const many = (sc.sel || []).filter((n) => sc.objects?.[n]);
     if (many.length > 1 && !pen.on) {
       c.save(); c.setLineDash([8, 6]); c.strokeStyle = "#ffd54f"; c.lineWidth = 3;
-      for (const n of many) { const b = objectBounds(sc, n); c.strokeRect(b.x0 - 6, b.y0 - 6, b.w + 12, b.h + 12); }
+      for (const n of many) {   // mørk linje under den gule, så rammen også ses på himmel, sand og sne
+        const b = objectBounds(sc, n), box = [b.x0 - 6, b.y0 - 6, b.w + 12, b.h + 12];
+        c.save(); c.setLineDash([]); c.strokeStyle = "rgba(11,18,32,.65)"; c.lineWidth = 5; c.strokeRect(...box); c.restore(); c.strokeRect(...box);
+      }
       const G = groupFrame(sc, many); c.setLineDash([]); c.strokeStyle = "rgba(255,213,79,.5)"; c.lineWidth = 2; c.strokeRect(G.x - 14, G.y - 14, G.w + 28, G.h + 28);
-      c.fillStyle = "rgba(11,18,32,0.75)"; c.font = "600 18px system-ui, sans-serif"; const label = `${many.length} valgt`, tw = c.measureText(label).width;
+      c.fillStyle = "rgba(11,18,32,0.75)"; c.font = "600 18px system-ui, sans-serif"; c.textAlign = "left"; const label = `${many.length} valgt`, tw = c.measureText(label).width;
       c.fillRect(G.x - 14, G.y - 44, tw + 16, 26); c.fillStyle = "#ffe082"; c.fillText(label, G.x - 6, G.y - 25); c.restore();
     } else if (picked && sc.objects?.[picked] && !pen.on) {
       const b = objectBounds(sc, picked);
-      c.save(); c.setLineDash([10, 7]); c.strokeStyle = "#4fc3f7"; c.lineWidth = 3; c.strokeRect(b.x0 - 8, b.y0 - 8, b.w + 16, b.h + 16); c.setLineDash([]);
+      c.save(); c.strokeStyle = "rgba(11,18,32,.65)"; c.lineWidth = 5; c.strokeRect(b.x0 - 8, b.y0 - 8, b.w + 16, b.h + 16);
+      c.setLineDash([10, 7]); c.strokeStyle = "#4fc3f7"; c.lineWidth = 3; c.strokeRect(b.x0 - 8, b.y0 - 8, b.w + 16, b.h + 16); c.setLineDash([]);
       c.fillStyle = "#4fc3f7"; c.fillRect(b.x1 + 8 - 12, b.y1 + 8 - 12, 24, 24);
       // drej-håndtag: rund prik over midten
       c.strokeStyle = "#4fc3f7"; c.lineWidth = 3; c.beginPath(); c.moveTo(b.cx, b.y0 - 8); c.lineTo(b.cx, b.y0 - 34); c.stroke();
@@ -377,7 +384,7 @@ async function build3d() {
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     box.appendChild(renderer.domElement);
-    const scene = new T.Scene(); scene.background = new T.Color(S().scene.bg || "#0b1220");
+    const scene = new T.Scene(); scene.background = new T.Color(backColor(S().scene));
     const camera = new T.PerspectiveCamera(40, 1, 1, 20000);
     scene.add(new T.HemisphereLight(0xffffff, 0x223344, 1.1));
     const sun = new T.DirectionalLight(0xffffff, 1.4); sun.position.set(400, 700, 900); scene.add(sun);
@@ -410,7 +417,7 @@ async function build3d() {
     const mat = new T.MeshStandardMaterial({ color: p.color, roughness: 0.45, metalness: 0.15 });
     const mesh = new T.Mesh(geo, mat); mesh.position.z = p.z; group.add(mesh);
   }
-  three.scene.background = new T.Color(S().scene.bg || "#0b1220");
+  three.scene.background = new T.Color(backColor(S().scene));
   three.dist = model.size * 1.35 + 300;
   box.dataset.ready = String(model.parts.length);
 }

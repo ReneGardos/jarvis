@@ -1,5 +1,11 @@
 # Changelog
 
+## Lærred 12: baggrunde og del gruppen op (app v335)
+
+- **Baggrunde uden AI:** "sæt himmel og græs", "gør det til nat", "skift baggrunden til en strand". Der er ni: himmel og græs, nat, solnedgang, strand, hav, sne, rummet, ørken og by. "Gør baggrunden blå" giver en ren farve, og "fjern baggrunden" tager den væk. De er med i video og gemte billeder; 3D får himlens farve.
+- **Del op:** "del gruppen op" giver tingene tilbage, hvor de står nu, også efter at gruppen er flyttet, gjort større eller drejet.
+- Rammen om valgte ting kan nu ses på lyse baggrunde, og "2 valgt" står rigtigt i sin boks.
+
 ## Lærred 11: vælg flere, "det hele", gruppér og 10 nye ting (app v334)
 
 - **Vælg flere:** tryk på ☑︎ (eller hold Shift) og tryk på de ting, der skal med. De får gul ramme og kan trækkes samlet. Sig så fx "gør dem større", "flyt dem til venstre", "gør dem røde", "drej dem" eller "slet dem". Afstanden mellem dem skalerer med.

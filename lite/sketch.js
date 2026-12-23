@@ -153,6 +153,7 @@ export function cleanShape(s, id) {
     stroke: color(s.stroke, kind === "line" ? "#e3f2fd" : "none"), width: num(s.width ?? s.lineWidth, 0, 40, kind === "line" ? 6 : 3),
     depth: num(s.depth, 0, 400, kind === "line" || kind === "text" ? 8 : 40), z: num(s.z, -50, 50, 0), label: String(s.label || "").slice(0, 40) };
   const g = objName(s.group ?? s.object); if (g) o.group = g;
+  if (Array.isArray(s.from) && s.from.length) o.from = s.from.map(objName).filter(Boolean).slice(-6);   // hvilke ting delen kom fra (så en gruppe kan deles op)
   if (kind === "rect") Object.assign(o, { x: num(s.x, -200, W + 200, 0), y: num(s.y, -200, H + 200, 0), w: num(s.w, 1, W * 2, 100), h: num(s.h, 1, H * 2, 100), r: num(s.r, 0, 200, 0) });
   if (kind === "circle") Object.assign(o, { cx: num(s.cx, -200, W + 200, W / 2), cy: num(s.cy, -200, H + 200, H / 2), r: num(s.r, 1, 800, 50) });
   if (kind === "ellipse") Object.assign(o, { cx: num(s.cx, -200, W + 200, W / 2), cy: num(s.cy, -200, H + 200, H / 2), rx: num(s.rx, 1, 800, 80), ry: num(s.ry, 1, 800, 50) });
@@ -179,7 +180,8 @@ export function applyOps(scene, ops) {
   const res = { added: [], changed: [], removed: [] };
   if (!ops || typeof ops !== "object") return { scene: out, ...res };
   if (typeof ops.title === "string" && ops.title.trim()) out.title = ops.title.trim().slice(0, 60);
-  if (ops.bg) out.bg = color(ops.bg, out.bg);
+  if (ops.bg) { out.bg = color(ops.bg, out.bg); if (ops.back === undefined) delete out.back; }   // en ren farve afløser et landskab
+  if (ops.back !== undefined) { const b = cleanId(ops.back).toLowerCase(); if (b && b !== "ingen" && b !== "none") out.back = b; else delete out.back; }
   const ids = new Set(out.shapes.map((s) => s.id));
   let n = out.shapes.length;
   const fresh = (base) => { let id = base; while (ids.has(id)) id = `${base}${++n}`; ids.add(id); return id; };
@@ -228,6 +230,7 @@ export function applyOps(scene, ops) {
     const mine = out.shapes.filter((x) => x.group === name), rest = out.shapes.filter((x) => x.group !== name);
     out.shapes = o.to === "back" ? [...mine, ...rest] : [...rest, ...mine]; res.moved = [...(res.moved || []), name];
   }
+  if (ops.split) { const n = findObject(out, ops.split); if (n && canSplit(out, n)) { const g = splitObject(out, n); out.shapes = g.shapes; out.objects = g.objects; out.sel = g.sel; res.objects = [...(res.objects || []), ...g.sel]; } }
   // saml flere ting til én
   if (ops.merge && Array.isArray(ops.merge.names)) {
     const names = ops.merge.names.map((n) => findObject(out, n)).filter(Boolean);
@@ -285,7 +288,7 @@ export function describe(scene) {
 }
 
 /** Beskeder til AI'en: én sætning ad gangen → små ændringer i JSON. Ren funktion. */
-export function sketchPrompt(scene, said, { video = false, lib = [] } = {}) {
+export function sketchPrompt(scene, said, { video = false, lib = [], backs = [] } = {}) {
   const sys = `Du tegner på et lærred, mens brugeren taler dansk. Lærredet er ${W} bredt og ${H} højt, (0,0) er øverst til venstre.
 Tegningen består af TING (en raket, et hus, et træ, en sol …). Hver ting har en ramme "box":[x,y,w,h] på lærredet, og dens dele
 tegnes i tingens EGNE koordinater fra 0 til 100 (0,0 = rammens øverste venstre hjørne, 100,100 = nederste højre). Så passer delene altid sammen.
@@ -297,7 +300,8 @@ Svar KUN med JSON:
  "transform":[{"name":"raket","dx":0,"dy":0,"scale":1,"rotate":0,"flip":false,"to":[x,y]}],  ← flyt/skalér/drej/spejlvend HELE tingen
  "order":[{"name":"træ","to":"front"|"back"}],             ← læg en ting forrest/bagerst
  "merge":{"names":["hus","træ"],"name":"hjem"},              ← saml flere ting til én
- "remove":["id eller ting-navn"], "bg":"#rrggbb"${video ? ',"motion":[…],"seconds":6' : ""}${lib.length ? `,
+ "remove":["id eller ting-navn"], "bg":"#rrggbb"${backs.length ? `, "back":"${backs.join("|")}"   ← færdigt landskab bag tegningen ("" = intet)
+` : ""}${video ? ',"motion":[…],"seconds":6' : ""}${lib.length ? `,
  "lib":[{"kind":"bil","name":"bil","box":[x,y,w,h],"color":"#rrggbb"}]   ← FÆRDIGE ting, tegnet pænt: ${lib.join(", ")}` : ""}}
 Dele: {"kind":"rect","x","y","w","h","r"} · {"kind":"circle","cx","cy","r"} · {"kind":"ellipse","cx","cy","rx","ry"} · {"kind":"polygon","points":[[x,y],…]}
 · {"kind":"line","points":[[x,y],…],"width":2} · {"kind":"text","text":"…","x","y","size":10}.
@@ -572,24 +576,56 @@ function quickMany_(t, scene, who) {
   return { ops: { transform: spreadTransform(scene, who, rest) }, say: q.say, name: who.at(-1), names: who };
 }
 
+/** En figur i lærredets koordinater → 0–100 inde i rammen G (modsat af resolve). Ren funktion. */
+function toLocal(r, G) {
+  const sx = G.w / 100, sy = G.h / 100, k = Math.sqrt(sx * sy), U = (x) => ((x - G.x) / G.w) * 100, V = (y) => ((y - G.y) / G.h) * 100;
+  if (r.kind === "rect") return { ...r, x: U(r.x), y: V(r.y), w: r.w / sx, h: r.h / sy, r: (r.r || 0) / k };
+  if (r.kind === "circle") return { ...r, cx: U(r.cx), cy: V(r.cy), r: r.r / sx };
+  if (r.kind === "ellipse") return { ...r, cx: U(r.cx), cy: V(r.cy), rx: r.rx / sx, ry: r.ry / sy };
+  if (r.kind === "text") return { ...r, x: U(r.x), y: V(r.y), size: r.size / sy };
+  return { ...r, points: r.points.map(([x, y]) => [U(x), V(y)]), ...(r.kind === "line" ? { width: r.width / k } : {}) };
+}
+/** Kan tingen deles op (er den lavet af "gruppér")? Ren funktion. */
+export const canSplit = (scene, name) => scene.shapes.some((s) => s.group === name && s.from?.length);
+/** Del en gruppe op i de ting, den blev lavet af – hvor de står nu, også efter flyt, skalér og drej. Ren funktion. */
+export function splitObject(scene, group) {
+  if (!scene.objects?.[group] || !canSplit(scene, group)) return scene;
+  const flat = resolve(scene), objects = { ...scene.objects }, names = new Map(); delete objects[group];
+  for (const s of scene.shapes) if (s.group === group) {
+    const was = s.from?.at(-1) || group; if (names.has(was)) continue;
+    let nn = was, n = 1; const base = was.replace(/\d+$/, "") || was; while (objects[nn]) nn = `${base}${++n}`;
+    const b = bounds({ shapes: flat.filter((_, i) => scene.shapes[i].group === group && (scene.shapes[i].from?.at(-1) || group) === was) });
+    objects[nn] = { x: b.x0, y: b.y0, w: Math.max(4, b.w), h: Math.max(4, b.h), rot: 0, flip: false }; names.set(was, nn);
+  }
+  const shapes = scene.shapes.map((s, i) => {
+    if (s.group !== group) return s;
+    const nn = names.get(s.from?.at(-1) || group), o = { ...toLocal(flat[i], objects[nn]), group: nn }, rest = (s.from || []).slice(0, -1);
+    if (rest.length) o.from = rest; else delete o.from;
+    return o;
+  });
+  const made = [...names.values()];
+  return { ...scene, shapes, objects, last: made.at(-1), sel: made };
+}
+/** "del gruppen op", "opløs gruppen", "skil dem ad" → { ops } uden AI. Ren funktion. */
+export function quickSplit(text, scene) {
+  const t = norm(text).replace(/^(?:jarvis )?(?:kan du |vil du )?(?:lige )?/, "");
+  const m = /^(?:del|skil|split|opløs|opdel|afgruppér|afgrupper)(?: (den her|det her|den|det|dem|\p{L}+\d*))?(?: (?:op|ad))?(?: igen)?$/u.exec(t);
+  if (!m) return null;
+  const groups = Object.keys(scene.objects || {}).filter((n) => canSplit(scene, n));
+  const name = !m[1] || /^(den|det|dem|den her|det her)$/.test(m[1]) ? (groups.includes(scene.last) ? scene.last : groups.length === 1 ? groups[0] : "") : findObject(scene, m[1]);
+  if (!name || !groups.includes(name)) return null;
+  const sel = splitObject(scene, name).sel;
+  return { ops: { split: name }, say: `Delt op i ${sel.length} ting`, name: sel.at(-1), names: sel };
+}
+
 /** Saml flere ting til én ting (fx "gruppér huset og træet"): delene regnes om til den nye rammes 0–100. Ren funktion. */
 export function mergeObjects(scene, names, newName = "") {
   const list = names.filter((n) => scene.objects?.[n]); if (list.length < 2) return scene;
   const G = groupFrame(scene, list);
   let name = objName(newName) || "gruppe", n = 1; const base = name;
   while (scene.objects[name] && !list.includes(name)) name = `${base}${++n}`;
-  const sx = G.w / 100, sy = G.h / 100, k = Math.sqrt(sx * sy), U = (x) => ((x - G.x) / G.w) * 100, V = (y) => ((y - G.y) / G.h) * 100;
   const flat = resolve(scene), mine = new Set(list);
-  const shapes = scene.shapes.map((s, i) => {
-    if (!mine.has(s.group)) return s;
-    const r = flat[i], o = { ...r, group: name };
-    if (r.kind === "rect") Object.assign(o, { x: U(r.x), y: V(r.y), w: r.w / sx, h: r.h / sy, r: (r.r || 0) / k });
-    else if (r.kind === "circle") Object.assign(o, { cx: U(r.cx), cy: V(r.cy), r: r.r / sx });
-    else if (r.kind === "ellipse") Object.assign(o, { cx: U(r.cx), cy: V(r.cy), rx: r.rx / sx, ry: r.ry / sy });
-    else if (r.kind === "text") Object.assign(o, { x: U(r.x), y: V(r.y), size: r.size / sy });
-    else { o.points = r.points.map(([x, y]) => [U(x), V(y)]); if (r.kind === "line") o.width = r.width / k; }
-    return o;
-  });
+  const shapes = scene.shapes.map((s, i) => (mine.has(s.group) ? { ...toLocal(flat[i], G), group: name, from: [...(s.from || []), s.group].slice(-6) } : s));
   const objects = { ...scene.objects }; for (const n of list) delete objects[n];
   objects[name] = G;
   return { ...scene, shapes, objects, last: name, sel: [] };
