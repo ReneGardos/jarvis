@@ -133,6 +133,7 @@
 - **Ny fane: Plan.** *Min målfordeling:* skriv, hvor mange procent hvert papir skal fylde, og se afstanden i kroner – og hvordan nye penge kan fordeles uden at sælge noget. *Opsparing:* se et dårligt, et middel og et godt forløb, risikoen for tab og hvad omkostningerne koster. Alle antagelser er dine egne.
 - **Gennemsnitslinjer på grafen:** 50- og 200-dages snit på 1M, 6M og 1Å, med afstand og seneste krydsning.
 - **Vigtig rettelse i synkroniseringen:** en ny enhed (eller en telefon, hvor browserens lager er ryddet) kunne tømme beholdning, liste, profil og jobprofil på serveren og på dine andre enheder. Nu hentes det gemte altid først, og to enheders rettelser lægges sammen.
+- **Vigtig rettelse i synkroniseringen (2):** kunne telefonens lager ikke læses ved start, så det ud, som om alt var slettet – og minder, opgaver og samtaler blev slettet på serveren. Nu slettes intet, medmindre lageret er læst uden fejl; det gemte hentes ned igen.
 - **Målfordeling, opsparing, værdi over tid og Jarvis' tidligere bud** følger nu med til dine andre enheder.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 

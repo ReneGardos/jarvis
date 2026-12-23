@@ -129,3 +129,20 @@ test("almindelige rettelser og sletninger følger stadig med, og samtidige køb 
   a.state.settings.invest.holdings = []; await a.sync(); await b.sync(); assert.deepEqual(b.state.settings.invest.holdings, []);        // slettet med vilje på én enhed → også væk på den anden
   b.state.settings.profile.om = ""; await b.sync(); await a.sync(); assert.equal(a.state.settings.profile.om, "");
 });
+
+test("start med tomt eller ulæseligt lager sletter intet på serveren (minder, opgaver, samtaler)", async () => {
+  const server = {}, k = (x) => JSON.parse(JSON.stringify(x)), ls = {};
+  globalThis.localStorage = { getItem: (a) => ls[a] ?? null, setItem: (a, v) => { ls[a] = v; }, removeItem: (a) => { delete ls[a]; } };
+  const api = async (p, o = {}) => { const n = p.split("/").pop(); server[n] ??= { rev: 0, data: [] }; if (o.method === "PUT") { server[n] = { rev: server[n].rev + 1, data: k(o.body.data) }; return { rev: server[n].rev }; } return k(server[n]); };
+  const run = async (state, trusted) => { const r = await syncAll({ api, state, save() {}, isConnected: () => true, userKey: "u", trusted }); assert.equal(r.error, null); return state; };
+  const antal = () => ["memories", "tasks", "conversations"].map((n) => server[n].data.length);
+  const fuld = await run({ settings: {}, business: {}, tasks: [{ id: "t1" }], memories: [{ id: "m1", text: "a" }, { id: "m2", text: "b" }], conversations: [{ id: "c1", messages: [{ ts: 1, role: "user", content: "hej" }] }] });
+  const disk = k(fuld);                                                                       // det, der ligger på telefonen
+  assert.deepEqual(antal(), [2, 1, 1]);
+  const tom = await run({ settings: {}, business: {}, tasks: [], memories: [], conversations: [] });        // lageret er væk
+  assert.deepEqual(antal(), [2, 1, 1]); assert.equal(tom.memories.length, 2);
+  const halv = k(disk); halv.memories = []; await run(halv, () => false);                       // indstillingerne kom med, men minderne kunne ikke læses
+  assert.deepEqual(antal(), [2, 1, 1]); assert.equal(halv.memories.length, 2);
+  const igen = await run(k(disk), () => true); assert.deepEqual(antal(), [2, 1, 1]);              // næste start med det rigtige lager
+  igen.memories = igen.memories.filter((m) => m.id !== "m1"); await run(igen, () => true); assert.deepEqual(antal(), [1, 1, 1]);     // rigtige sletninger virker stadig
+});
