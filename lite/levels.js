@@ -1,6 +1,6 @@
 // Etager: hver øvre etage kan have sin egen plan (indervægge, rumnavne, inventar og vinduer).
 // Ydervæggene er fælles for hele huset og rettes i stueplanet.
-import { upperOpenings, floorsOf, bounds, DECK } from "./cad.js";
+import { upperOpenings, floorsOf, bounds, DECK, annexRects } from "./cad.js";
 import { slabRects } from "./roof3d.js";
 import { itemBox } from "./cad-items.js";
 
@@ -47,7 +47,8 @@ export function deckPlates(m) {
   const n = floorsOf(m); if (!m?.walls?.length || n < 2) return [];
   const H = floorH(m), step = H + DECK, b = bounds({ walls: m.walls.filter((w) => w.type !== "int") });
   const base = slabRects(m) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }], out = [];
-  for (let k = 1; k < n; k++) { const holes = stairHoles(m, k); let rects = base.map((r) => ({ ...r })); for (const h of holes) rects = rects.flatMap((r) => cut(r, h)); out.push({ k, z0: step * k - DECK, z1: step * k, rects, holes }); }
+  // intet dæk over udestuen (den er i ét plan)
+  for (let k = 1; k < n; k++) { const holes = stairHoles(m, k); let rects = base.map((r) => ({ ...r })); for (const h of [...annexRects(m).map((a) => ({ x0: a.x0 - 300, y0: a.y0 - 300, x1: a.x1 + 300, y1: a.y1 + 300 })), ...holes]) rects = rects.flatMap((r) => cut(r, h)); out.push({ k, z0: step * k - DECK, z1: step * k, rects, holes }); }
   return out;
 }
 /** Inventar på øvre etager med højden (z, mm) af det gulv, det står på. */
