@@ -258,6 +258,15 @@ async def run(p, name, viewport, touch):
     if SHOTS: await page.locator("#sk3d").screenshot(path=str(SHOTS / f"d3b-{name}.png"))
     for i, t in enumerate(["Gør det til nat.", "Skift baggrunden til en strand.", "Skift baggrunden til by.", "Skift baggrunden til sne."] if SHOTS else []):
         await say(t); await page.wait_for_timeout(700); await page.locator("#sk3d").screenshot(path=str(SHOTS / f"d3{'cdef'[i]}-{name}.png"))
+    if not touch:   # "gem" i 3D, mens noget bevæger sig, giver en film; "gem billedet" giver et billede
+        async with page.expect_download(timeout=60000) as dl:
+            await say("Gem den.")
+        d = await dl.value; size = pathlib.Path(await d.path()).stat().st_size
+        assert d.suggested_filename.split(".")[-1] in ("mp4", "webm") and size > 20000, (d.suggested_filename, size)
+        if SHOTS: await d.save_as(str(SHOTS / ("film." + d.suggested_filename.split(".")[-1])))
+        async with page.expect_download(timeout=30000) as dl:
+            await say("Gem billedet.")
+        assert (await dl.value).suggested_filename.endswith(".png")
     await say("Stop bevægelserne.")
     assert not await page.evaluate(f"{SN}.scene.acts")
     await page.locator('[data-skmode="2d"]').click()
