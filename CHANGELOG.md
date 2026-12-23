@@ -7,6 +7,11 @@
 - **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
 - **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
 - **Jarvis har lagt mærke til** står nu under dine kort.
+## v326 – Jarvis finder selv rummene på billedet
+- **Ny hovedmetode:** Jarvis finder væggene på selve billedet (de tykke, mørke streger), lukker dør- og vinduesåbninger og måler hvert rum direkte. AI'en skal kun sætte navne på og læse de trykte mål – ikke tegne rummene.
+- **Afprøvet på en rigtig plantegning:** alle rum findes med de rigtige kanter, også når AI'en peger 2,5 % ved siden af. Åbne rum (køkken + spisestue) bliver ét rum med begge navne.
+- **Reserve – anden gennemgang:** når rummene er aflæst, får AI'en listen og skal finde dem, der mangler på billedet (gang, wc, bryggers og det tredje værelse bliver oftest overset).
+- **📋 Kopiér aflæsning af billede** (under ⋯ i Tegning): kopierer, hvad AI'en så, hvad der blev rettet, og hvad resultatet blev – til fejlsøgning. Selve billedet er ikke med.
 
 ## Design-studie 3: video, fjern baggrund, links og søgbar tekst i PDF – og Skriv-dokumenter i Design-studiet (app v324)
 

@@ -1,0 +1,116 @@
+// Find rummene på en plantegning ud fra selve billedet – uden AI.
+// Væggene er de tykke, mørke streger. Dør- og vinduesåbninger lukkes, alt uden for huset fyldes ud fra billedkanten,
+// og det der er tilbage er rum. AI'en skal bagefter kun sætte NAVNE på (et punkt pr. rum) – det er den god til;
+// at tegne firkanter om rummene er den dårlig til.
+// Rene funktioner (ingen DOM): gray = lysstyrke 0-255 pr. pixel, række for række.
+
+/** Rum fundet i billedet: { regions: [{ id, area, rects: [{x0,y0,x1,y1}] (pixels), cx, cy }], T (vægtykkelse i px), label(x,y) → region-id eller -1 }. */
+export function roomsFromPixels(gray, W, H, { dark = 115 } = {}) {
+  const N = W * H; if (!gray || gray.length < N || W < 40 || H < 40) return null;
+  const D = new Uint8Array(N); for (let i = 0; i < N; i++) D[i] = gray[i] < dark ? 1 : 0;
+  // Løbelængder vandret og lodret → kun streger der er tykke i begge retninger er vægge (tekst, møbler og målstreger er tynde)
+  const hr = new Uint16Array(N), vr = new Uint16Array(N);
+  for (let y = 0; y < H; y++) { let x = 0; while (x < W) { if (!D[y * W + x]) { x++; continue; } let e = x; while (e < W && D[y * W + e]) e++; for (let k = x; k < e; k++) hr[y * W + k] = Math.min(65535, e - x); x = e; } }
+  for (let x = 0; x < W; x++) { let y = 0; while (y < H) { if (!D[y * W + x]) { y++; continue; } let e = y; while (e < H && D[e * W + x]) e++; for (let k = y; k < e; k++) vr[k * W + x] = Math.min(65535, e - y); y = e; } }
+  const thin = []; for (let i = 0; i < N; i++) if (D[i]) { const t = Math.min(hr[i], vr[i]); if (t >= 3) thin.push(t); }
+  if (thin.length < 200) return null;
+  thin.sort((a, b) => a - b); const T = Math.max(3, thin[Math.floor(thin.length * 0.35)]), tmin = Math.max(3, Math.round(T * 0.45));
+  const B = new Uint8Array(N); for (let i = 0; i < N; i++) if (D[i] && hr[i] >= tmin && vr[i] >= tmin) B[i] = 1;   // B = spærring (vægge)
+  const Lmin = Math.max(14, Math.round(T * 2.2)), big = Math.max(W, H), Gdoor = Math.round(big * 0.1), Gcorner = Math.round(big * 0.066), Gwin = Math.round(big * 0.42);
+  // Luk åbninger langs en linje: dør = hul mellem to vægstykker i forlængelse af hinanden; vindue = tynd streg hele vejen mellem to vægender
+  const closeLine = (len, at, set, light) => {
+    let runs = [], x = 0;
+    while (x < len) { if (!at(x)) { x++; continue; } let e = x; while (e < len && at(e)) e++; runs.push([x, e - 1]); x = e; }
+    for (let i = 0; i + 1 < runs.length; i++) {
+      const [a0, a1] = runs[i], [b0, b1] = runs[i + 1], gap = b0 - a1 - 1, la = a1 - a0 + 1, lb = b1 - b0 + 1; if (gap <= 0) continue;
+      // dør: hul mellem to vægstykker i forlængelse – eller mellem et vægstykke og en tværvæg (dør helt ude i hjørnet), hvis hullet er dør-stort
+      let ok = (gap <= Gdoor && la >= Lmin && lb >= Lmin) || (gap <= Gcorner && gap >= T * 3 && (la >= Lmin * 2 || lb >= Lmin * 2));
+      if (!ok && gap <= Gwin) { let c = 0; for (let k = a1 + 1; k < b0; k++) if (light(k)) c++; ok = c / gap >= 0.94; }
+      if (ok) for (let k = a1 + 1; k < b0; k++) set(k);
+    }
+  };
+  // En vinduesstreg er en TYND streg: mørkere end det, der ligger en vægtykkelse til begge sider. Et farvet gulv (blåt bad, gråt udhus) er lige mørkt hele vejen og tæller ikke.
+  const Bw = B.slice(), g = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 255 : gray[y * W + x]);
+  // tynd = lysere på BEGGE sider tre pixels væk (en gulvkant er kun lysere på den ene side)
+  const lineH = (x, y) => { for (let d = -1; d <= 1; d++) { const v = g(x, y + d); if (v < 200 && Math.max(g(x, y + d - 3), g(x, y + d - 5), g(x, y + d - 7)) - v >= 20 && Math.max(g(x, y + d + 3), g(x, y + d + 5), g(x, y + d + 7)) - v >= 20) return true; } return false; };
+  const lineV = (x, y) => { for (let d = -1; d <= 1; d++) { const v = g(x + d, y); if (v < 200 && Math.max(g(x + d - 3, y), g(x + d - 5, y), g(x + d - 7, y)) - v >= 20 && Math.max(g(x + d + 3, y), g(x + d + 5, y), g(x + d + 7, y)) - v >= 20) return true; } return false; };
+  for (let y = 0; y < H; y++) { const o = y * W; closeLine(W, (x) => B[o + x], (x) => (Bw[o + x] = 1), (x) => lineH(x, y)); }
+  for (let x = 0; x < W; x++) closeLine(H, (y) => B[y * W + x], (y) => (Bw[y * W + x] = 1), (y) => lineV(x, y));
+  // Ude: fyld fra billedkanten gennem alt, der ikke er spærring
+  const L = new Int32Array(N).fill(-2), stack = [];   // -2 = ikke besøgt, -1 = ude/spærring, ≥0 = rum
+  const push = (i) => { if (L[i] === -2 && !Bw[i]) { L[i] = -1; stack.push(i); } };
+  for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+  const flood = (id) => { while (stack.length) { const i = stack.pop(), x = i % W; if (x > 0 && L[i - 1] === -2 && !Bw[i - 1]) { L[i - 1] = id; stack.push(i - 1); } if (x < W - 1 && L[i + 1] === -2 && !Bw[i + 1]) { L[i + 1] = id; stack.push(i + 1); } if (i >= W && L[i - W] === -2 && !Bw[i - W]) { L[i - W] = id; stack.push(i - W); } if (i < N - W && L[i + W] === -2 && !Bw[i + W]) { L[i + W] = id; stack.push(i + W); } } };
+  flood(-1);
+  const regions = []; const minArea = N * 0.0012;
+  for (let i = 0; i < N; i++) {
+    if (L[i] !== -2 || Bw[i]) continue; const id = regions.length; L[i] = id; stack.push(i); let before = 0; flood(id);
+    let area = 0, sx = 0, sy = 0, x0 = W, x1 = 0, y0 = H, y1 = 0;
+    // (tælles i ét gennemløb nedenfor – billigt nok for et par håndfulde rum)
+    regions.push({ id, area, sx, sy, x0, x1, y0, y1, before });
+  }
+  for (let i = 0; i < N; i++) { const id = L[i]; if (id < 0) continue; const r = regions[id], x = i % W, y = (i / W) | 0; r.area++; r.sx += x; r.sy += y; if (x < r.x0) r.x0 = x; if (x > r.x1) r.x1 = x; if (y < r.y0) r.y0 = y; if (y > r.y1) r.y1 = y; }
+  const keep = regions.filter((r) => r.area >= minArea && r.x1 - r.x0 > T * 3 && r.y1 - r.y0 > T * 3);
+  // Hvert rum som en eller flere firkanter (L- og T-formede rum deles i bånd, hvor bredden skifter)
+  const tolB = Math.max(4, Math.round(T * 1.6));
+  for (const r of keep) {
+    const rows = []; for (let y = r.y0; y <= r.y1; y++) { let a = -1, b = -1; for (let x = r.x0; x <= r.x1; x++) if (L[y * W + x] === r.id) { if (a < 0) a = x; b = x; } if (a >= 0) rows.push([y, a, b]); }
+    const bands = []; let cur = null;
+    for (const [y, a, b] of rows) { if (cur && Math.abs(a - cur.a) <= tolB && Math.abs(b - cur.b) <= tolB) { cur.y1 = y; cur.as.push(a); cur.bs.push(b); } else { cur = { y0: y, y1: y, a, b, as: [a], bs: [b] }; bands.push(cur); } }
+    const med = (v) => { const s = [...v].sort((p, q) => p - q); return s[s.length >> 1]; };
+    let rects = bands.filter((bd) => bd.y1 - bd.y0 + 1 >= Math.max(6, T * 2)).map((bd) => ({ x0: med(bd.as), x1: med(bd.bs) + 1, y0: bd.y0, y1: bd.y1 + 1 }));
+    if (!rects.length) rects = [{ x0: r.x0, x1: r.x1 + 1, y0: r.y0, y1: r.y1 + 1 }];
+    // bånd der ligger lige over hinanden med et smalt overgangsstykke imellem strækkes, så de mødes
+    rects.sort((p, q) => p.y0 - q.y0); for (let i = 0; i + 1 < rects.length; i++) { const g = rects[i + 1].y0 - rects[i].y1; if (g > 0 && g <= T * 4) { const m = Math.round((rects[i].y1 + rects[i + 1].y0) / 2); rects[i].y1 = m; rects[i + 1].y0 = m; } }
+    r.rects = rects; r.cx = r.sx / r.area; r.cy = r.sy / r.area;
+  }
+  const idOf = new Map(keep.map((r, n) => [r.id, n]));
+  const label = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return -1; for (let rad = 0; rad <= T * 3; rad += 2) for (const [dx, dy] of rad ? [[rad, 0], [-rad, 0], [0, rad], [0, -rad]] : [[0, 0]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const id = L[yy * W + xx]; if (id >= 0 && idOf.has(id)) return idOf.get(id); } return -1; };
+  return { regions: keep.map((r, n) => ({ id: n, area: r.area, rects: r.rects, cx: r.cx, cy: r.cy, bbox: { x0: r.x0, y0: r.y0, x1: r.x1 + 1, y1: r.y1 + 1 } })), T, W, H, label };
+}
+
+// AI'en skal kun pege på hvert rumnavn og læse målene – ikke tegne firkanter
+export const LABEL_PROMPT = `Du aflæser en plantegning. Svar KUN med JSON – ingen forklaring:
+{"rum":[{"navn":"Stue","x":0,"y":0,"maal":["4,00m"]}],"inventar":[{"type":"badekar","x":0,"y":0,"lodret":true}],"ude":["Overdækket"]}
+Regler:
+- Koordinater er heltal 0-1000: x er promille af billedets BREDDE fra venstre, y er promille af billedets HØJDE fra toppen.
+- "rum": ét punkt for HVERT rumnavn, der står på tegningen – punktet er midt på selve navnet. Står "Værelse" tre steder, skal der være tre punkter. Tag alt med: gang, entré, wc, bryggers, udhus, depot.
+- "maal": de mål der står trykt i samme rum, præcis som de står (fx "3,46m"). Højdeangivelser som "H:2,25m" skal IKKE med.
+- "inventar": det faste inventar der er TEGNET, med midtpunkt. type er én af: badekar, bruser, toilet, haandvask, koekken, koeleskab, komfur, vask, vaskemaskine, garderobe (skab, ofte mærket "S"), seng, sofa, spisebord. "lodret": true hvis tingen er længst i billedets højde.
+- "ude": navne på udendørs/overdækkede arealer (terrasse, carport, overdækket) – de skal IKKE med i "rum".`;
+
+const cap = (s) => { const t = String(s || "Rum").trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+
+/**
+ * Sæt AI'ens navne på de fundne rum → en aflæsning, traceToModel kan bygge hus af.
+ * Et åbent rum med flere navne (køkken + spisestue uden væg imellem) deles efter, hvilket navn hver firkant ligger nærmest – uden væg imellem.
+ */
+export function labelRegions(px, labels) {
+  const pts = (labels?.rum || []).map((l) => ({ navn: cap(l.navn), x: (+l.x / 1000) * px.W, y: (+l.y / 1000) * px.H, maal: Array.isArray(l.maal) ? l.maal : [] })).filter((l) => Number.isFinite(l.x) && Number.isFinite(l.y));
+  const by = px.regions.map(() => []), tabt = [];
+  for (const p of pts) { const id = px.label(p.x, p.y); if (id >= 0) by[id].push(p); else tabt.push(p.navn); }
+  // Flader uden navn, der ligger helt op ad et navngivet rum uden væg imellem (køkkenbord, skab, badekar), hører til det rum
+  const extra = px.regions.map(() => []), gone = new Set(), near = px.T * 0.9;
+  const sideGap = (a, b) => { const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0); if (oy > 0 && ox <= 0) return { gap: -ox, len: oy }; if (ox > 0 && oy <= 0) return { gap: -oy, len: ox }; return ox > 0 && oy > 0 ? { gap: 0, len: Math.max(ox, oy) } : null; };
+  for (let pass = 0; pass < 2; pass++) px.regions.forEach((r, id) => {
+    if (by[id].length || gone.has(id)) return; let best = null;
+    px.regions.forEach((o, oid) => { if (oid === id || gone.has(oid) || (!by[oid].length && !extra[oid].length)) return; for (const q of r.rects) for (const k of [...o.rects, ...extra[oid]]) { const g = sideGap(q, k); if (g && g.gap <= near && g.len > px.T * 2 && (!best || g.len > best.len)) best = { oid, len: g.len }; } });
+    if (best && by[best.oid].length) { extra[best.oid].push(...r.rects); gone.add(id); }
+  });
+  const rum = [], unavngivne = [];
+  px.regions.forEach((r0, id) => {
+    if (gone.has(id)) return; const r = { ...r0, rects: [...r0.rects, ...extra[id]] };
+    const names = by[id]; if (!names.length) { if (r.area < px.W * px.H * 0.012) return; unavngivne.push(id); }
+    const used = new Set();
+    for (const q of r.rects) {
+      const cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2;
+      const inside = names.filter((p) => p.x >= q.x0 && p.x <= q.x1 && p.y >= q.y0 && p.y <= q.y1), pool = inside.length ? inside : names;
+      const best = pool.length ? pool.reduce((a, b) => (Math.hypot(b.x - cx, b.y - cy) < Math.hypot(a.x - cx, a.y - cy) ? b : a)) : null;
+      // mål hører til den firkant, navnet står i – ellers til den første firkant med det navn
+      const mine = best && !used.has(best) && (inside.includes(best) || !names.some((p) => p === best && r.rects.some((o) => o !== q && best.x >= o.x0 && best.x <= o.x1 && best.y >= o.y0 && best.y <= o.y1)));
+      if (best && mine) used.add(best);
+      rum.push({ navn: best ? best.navn : "Rum", x0: (q.x0 / px.W) * 1000, y0: (q.y0 / px.H) * 1000, x1: (q.x1 / px.W) * 1000, y1: (q.y1 / px.H) * 1000, maal: best && mine ? best.maal : [], gruppe: id, vaeg: [true, true, true, true] });
+    }
+  });
+  return { rum, doere: [], vinduer: [], inventar: labels?.inventar || [], ude: labels?.ude || [], fundet: px.regions.length, tabt, unavngivne: unavngivne.length, pixel: true };
+}

@@ -193,6 +193,7 @@ export function renderDrawing(host) {
         <button type="button" id="cadProjects">Alle projekter</button>
         <button type="button" id="cadNew">Ny tom tegning</button>
         <button type="button" id="cadFloors">Etager: ${floorsOf(getModel())} – skift</button>
+        <button type="button" id="cadTraceCopy">📋 Kopiér aflæsning af billede</button>
         <button type="button" id="cadAudit">Tjek tegningen for fejl</button>
         <button type="button" id="cadVers">Versioner – hvad er ændret</button>
         <button type="button" id="cadHoloEdit">Rediger som hologram</button>
@@ -290,6 +291,8 @@ export function renderDrawing(host) {
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
   $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
   $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); setModel({ ...mm, floors: n }); refresh(); $("#cadFloors").textContent = `Etager: ${n} – skift`; toast(n === 1 ? "Huset er nu i ét plan" : `Huset er nu i ${n} etager – stueplanets vinduer er gentaget ovenpå`); };
+  $("#cadTraceCopy").onclick = async () => { closeMenu(); const D = await import("./drawing-import.js"), r = D.lastTraceReport(); if (!r) return toast("Der er ikke tegnet noget op fra et billede endnu");
+    const txt = JSON.stringify(r); try { await navigator.clipboard.writeText(txt); toast("Aflæsningen er kopieret – sæt den ind til Claude"); } catch { prompt("Kopiér teksten:", txt); } };
   $("#cadAudit").onclick = () => { closeMenu(); openAudit(); };
   $("#cadVers").onclick = () => { closeMenu(); openVersions(); };
   $("#cadNew").onclick = () => { closeMenu(); setModel({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 500 }, walls: [], labels: [], build: getModel().build }); refresh(); setPane("plan"); toast("Tom tegning – vælg Ydervæg eller Rektangel og tegn"); };
