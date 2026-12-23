@@ -320,7 +320,25 @@ async def run_one_delegated() -> int | None:
     return pick.id
 
 
-async def tick(budget_s: float = 45.0, max_automations: int = 20) -> dict:
+NUDGE_AFTER = timedelta(minutes=12)
+
+
+async def nudge() -> dict:
+    """Appen er åben: slå hjerteslaget nu, hvis det er for længe siden. GitHubs ur springer de fleste slag over."""
+    from app.db.models import Setting
+    async with system_session(SessionLocal) as db:
+        row = await db.get(Setting, "heartbeat")
+        try:
+            at = datetime.fromisoformat(str((row.value or {}).get("at"))) if row else None
+        except ValueError:
+            at = None
+    if at and datetime.now(timezone.utc) - at < NUDGE_AFTER:
+        return {"ran": False}
+    out = await tick()
+    return {"ran": not out.get("skipped")}
+
+
+async def tick(budget_s: float = 75.0, max_automations: int = 20) -> dict:
     """Ét 'hjerteslag' i serverless-drift: påmindelser, forfaldne automationer og vedligehold.
     Beskyttet mod overlap med en Postgres advisory lock (to samtidige kald → det andet gør intet)."""
     import time

@@ -26,5 +26,7 @@ def test_system_health(users):
             h = (await c.get("/api/system/health", headers=a)).json()
             assert h["heartbeat"]["at"] and h["heartbeat"]["tone"] in ("ok", "warn")
             assert h["jobs"]["queued"] == 1
+            assert (await c.post("/api/system/nudge")).status_code == 401
+            assert (await c.post("/api/system/nudge", headers=a)).json() == {"ran": False}          # lige slået → intet at gøre
             assert (await c.get("/api/system/health", headers=b)).json()["jobs"]["queued"] == 0     # B ser ikke A's opgaver
     run(scenario())

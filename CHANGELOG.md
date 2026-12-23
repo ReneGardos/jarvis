@@ -1,5 +1,11 @@
 # Changelog
 
+## v327 – Agenterne giver ikke op, når AI'en holder pause
+
+- Er alle gratis modeller ved deres minutloft, venter en agent nu op til 75 sekunder i stedet for at fejle med det samme.
+- Lange værktøjssvar forkortes, når de ikke passer til Groqs loft på 8.000 tokens. Før blev opgaven afvist.
+- Hjerteslaget slås også, når appen åbnes, hvis det er over 12 minutter siden. GitHubs ur kører kun 3-5 gange i døgnet.
+
 ## v325 – Roligere top på forsiden
 
 - **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.

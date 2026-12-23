@@ -16,7 +16,7 @@ permissions:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - name: Kald serveren (hjerteslag eller selvtest)
         env:
@@ -28,6 +28,6 @@ jobs:
             SECRET=$(curl -sS --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=jarvis-cron" | python3 -c 'import sys,json; print(json.load(sys.stdin)["value"])')
           fi
-          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 100 -H "Authorization: Bearer $SECRET" "$URL/api/cron/$WHAT")
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 290 -H "Authorization: Bearer $SECRET" "$URL/api/cron/$WHAT")
           head -c 4000 /tmp/out.json; echo
           test "$code" = "200"
