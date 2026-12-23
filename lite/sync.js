@@ -220,6 +220,37 @@ export async function syncAll(deps) {
   return status;
 }
 
+// ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
+export const NAVNE = { tasks: "Opgaver", conversations: "Samtaler", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+  ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
+  "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
+
+/** Læg det manglende fra en kopi tilbage. Det, du har nu, ændres ikke. → { items, antal } (antal = det, der kommer tilbage). Ren funktion. */
+export function restoreItems(nu = [], kopi = [], combine) {
+  if (combine) {
+    const l = nu[0] || {}, r = kopi[0]; if (!r) return { items: nu, antal: 0 };
+    const x = combine(l, r); return { items: [x], antal: hash(strip(x)) === hash(strip(l)) ? 0 : 1 };
+  }
+  const har = new Set(nu.map(idOf)), mangler = kopi.filter((x) => x && !har.has(idOf(x)));
+  return { items: [...nu, ...mangler], antal: mangler.length };
+}
+
+/** Hvad kan gendannes? → [{ name, navn, antal, dato }] */
+export async function backups({ api, state }) {
+  const m = (await api("/api/sync")).collections || {}, out = [];
+  for (const k of Object.keys(m).filter((x) => x.startsWith("bak.") && COLLECTIONS[x.slice(4)])) {
+    const name = k.slice(4), c = COLLECTIONS[name], d = await api(`/api/sync/${k}`), { antal } = restoreItems(c.get(state) || [], d.data || [], c.combine);
+    if (antal) out.push({ name, navn: NAVNE[name] || name, antal, dato: m[k].updated_at });
+  }
+  return out;
+}
+
+export async function restore(name, { api, state, save }) {
+  const c = COLLECTIONS[name], d = await api(`/api/sync/bak.${name}`), r = restoreItems(c.get(state) || [], d.data || [], c.combine);
+  if (r.antal) { c.set(state, r.items); save(c.key); }
+  return r.antal;
+}
+
 let timer = null;
 /** Planlæg en synkronisering kort efter en ændring (samler mange hurtige ændringer til én). */
 export function scheduleSync(deps, ms = 4000) {

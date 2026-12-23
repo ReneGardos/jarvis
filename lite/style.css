@@ -6916,6 +6916,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .ivg-form li label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivg-form li input { min-width: 0; width: 100%; text-align: right; }
 .ivo { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; align-items: end; } .ivo label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; } .ivo input { min-width: 0; width: 100%; }
 .ivf { display: block; width: 100%; height: auto; margin: 8px 0 4px; } .ivf text { font-size: 16px; fill: var(--muted); } .ivf .baand { fill: var(--accent, #4f7cff); opacity: .18; } .ivf .midt { fill: none; stroke: var(--accent, #4f7cff); stroke-width: 2.5; } .ivf .ind { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.acc-bak { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 8px; } .acc-bakr { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .ivs { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; } .ivs li small { grid-column: 2; text-align: right; font-size: 11px; }
 .ivt { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; } .ivt summary { cursor: pointer; } .ivt summary span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
