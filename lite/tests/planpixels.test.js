@@ -43,3 +43,29 @@ test("hele vejen: billede → rum fra vægge → navne fra AI → model (i brows
   const D = await import("../drawing-import.js"); let n = 0;
   const out = await D.traceFromImage(async () => (++n, "ingen json"), "x"); assert.equal(out, null); assert.ok(n >= 1);
 });
+
+// Renés plantegning (23. dec.): vinduer tegnet som et gråt bånd blev til døre, fed tekst og dørblade gav falske døre, og hoveddøren blev et vindue.
+function tegning2() {
+  const W = 600, H = 440, g = new Uint8Array(W * H).fill(255), box = (x0, y0, x1, y1, v) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y * W + x] = v; };
+  const skraa = (x0, y0, n, dx, dy, t = 5) => { for (let k = 0; k < n; k++) box(x0 + k * dx, y0 + k * dy, x0 + k * dx + t - 1, y0 + k * dy + t - 1, 20); };
+  box(50, 50, 549, 389, 228);
+  box(50, 50, 549, 59, 20); box(50, 380, 549, 389, 20); box(50, 50, 59, 389, 20); box(540, 50, 549, 389, 20);   // ydervægge (10 px)
+  box(300, 50, 305, 389, 20); box(50, 215, 300, 220, 20);                                                       // indervægge
+  // Vindue som bånd i sydvæggen: lysegråt bånd med en tynd streg i hver kant – midten er tom
+  box(120, 380, 220, 389, 215); box(120, 381, 220, 382, 120); box(120, 387, 220, 388, 120);
+  // Indvendig dør med dørblad (tyk skrå streg) i den vandrette indervæg
+  box(150, 215, 200, 220, 228); skraa(152, 176, 34, 1, 1);
+  // Hoveddør i nordvæggen: tærskel-streger som et vindue, men med dørblad
+  box(400, 50, 450, 59, 228); box(400, 51, 450, 51, 120); box(400, 58, 450, 58, 120); skraa(400, 62, 36, 1, 1);
+  // Fed tekst tæt på en væg (tykke, korte streger) – må ikke blive til en dør mellem teksten og væggen
+  for (let x = 330; x < 400; x += 11) { box(x, 300, x + 3, 312, 30); box(x, 300, x + 8, 303, 30); }
+  return { g, W, H };
+}
+test("døre og vinduer fra billedet: bånd-vinduer er vinduer, dørblad afgør døren, og tekst giver ingen dør", () => {
+  const { g, W, H } = tegning2(), px = roomsFromPixels(g, W, H), o = px.openings;
+  const ved = (x, y) => o.filter((q) => Math.abs(q.x - x) < 30 && Math.abs(q.y - y) < 12);
+  assert.deepEqual(ved(170, 385).map((q) => q.kind), ["window"], "sydvinduet er ét vindue – ikke også en dør: " + JSON.stringify(ved(170, 385)));
+  assert.deepEqual(ved(175, 217).map((q) => q.kind), ["door"], "den indvendige dør");
+  assert.deepEqual(ved(425, 55).map((q) => q.kind), ["door"], "hoveddøren med tærskel-streger er en dør, fordi der står et dørblad: " + JSON.stringify(ved(425, 55)));
+  assert.equal(o.length, 3, "ingen falske åbninger ved teksten eller dørbladene: " + JSON.stringify(o));
+});

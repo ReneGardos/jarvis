@@ -1,5 +1,32 @@
 # Changelog
 
+## App v363 – Indretning: gulve, vægge og møbler i rigtige mål – i plan og 3D
+- **Ny fane Indretning** (Tegning → Design → Indretning): vælg stil (Dansk design, Nordisk lys, Mørk og moderne, Klassisk), og gulv og vægge rum for rum.
+- **Gulve i rigtigt mål**: egeplanker, douglas, sildeben, parket, klinker 60 × 60 / 30 × 60 / 120 × 60, tern, terrazzo, beton m.fl. – tegnet i målestok både på plantegningen og i 3D.
+- **Vægge**: maling i farver, fliser (10 × 20, 60 × 60 …) og egelameller. Døre og vinduer er skåret fri. Badet får fliser og klinker som standard.
+- **"Indret hele huset"**: køkken, sofa, spisebord, senge, bad – plus tæppe, lamper, skænk, pendel og planter. 18 nye møbler i typiske handelsmål. Intet stilles foran en dør.
+- **Hvor trangt bliver det?** Fri plads omkring møblerne måles (fx 80 cm bag en spisestol, 110 cm foran køkkenet). Smalle og trange steder vises med mål på tegningen og i en liste.
+- **Mål inde i huset**: i 3D viser ét tryk den fri bredde og længde dér og højden til loftet; to tryk giver afstanden imellem. Virker også, mens man går rundt. Måletallene har nu fast størrelse på skærmen.
+- **Sig det**: "klinker i badet", "sildeben i stuen", "mal værelse 1 grøn", "indret huset i dansk design" – forstås uden AI, så det virker med det samme, også i chatten og med 🎙.
+- **Materialeliste**: m² gulv og vægfliser pr. materiale, med spild og antal klinker.
+- Gulve og vægflader følger nu rummets rigtige form i vinklede rum (før: en firkant, der kunne stikke ud gennem væggen i 3D).
+
+## v362 – Plantegning fra billede: vinduer bliver ikke til døre, og hoveddøren kommer med
+
+Fundet ved at køre aflæsningen på Renés egen plantegning:
+- **Vinduer blev til døre.** Et vindue tegnet som et gråt bånd blev aflæst både som vindue (kanterne) og som dørhul (midten), og døren vandt. Nu slås de sammen til ét vindue.
+- **Falske døre** opstod mellem en væg og fed tekst (“VÆRELSE”) eller et dørblad. De tæller ikke længere som vægge.
+- **Hoveddøren blev et vindue.** En entré uden yderdør får nu sin dør dér, hvor “vinduet” i entréens ydervæg stod (mærket “sat af Jarvis”). En åbning med dørblad er en dør, også når den har tærskel-streger.
+- **Åben passage** (fx gang → entré uden dør) tegnes som en åbning uden dørblad i stedet for en dør. Et hul uden dørblad i en ydervæg er et vindue.
+- På Renés plantegning giver det nu de 10 døre, der er tegnet (hoveddør, bryggers, bad, wc, tre værelser, to til spisestuen, køkken/bryggers) + passagen gang/entré. Udhusets dør i glasvæggen findes ikke endnu.
+- Gælder tegninger, der tegnes op fra nu af – upload plantegningen igen.
+
+## App v361 – Jarvis forstår, når talegenkendelsen staver forkert (fra Renés iPhone)
+- "Læv en PDF-fil", "Tejn Reket" og "Tegnet billede af en raket" bliver til "lav en PDF-fil" og "tegn en raket".
+- Talegenkendelsen får nu eksempler på de almindelige ordrer med, også uden for Lærredet og Bordet, så den lettere staver dem rigtigt.
+- **Tolken:** er en kort sætning ikke til at genkende ("Læv et billede, Henrik Hedt"), gætter en hurtig AI på, hvad der blev sagt, ud fra lyden og det, der blev sagt før. Jarvis viser "Jeg forstod: …". Den kan kun tegne, vise og åbne – aldrig sende, slette eller betale.
+- "Tegn raket" uden "en" virker.
+
 ## App v360 – Ét samlet Bord: sig det, og det sker dér
 - **Alt samles på Bordet.** "Tegn en raket", "lav en flyer til julefrokosten", "skriv et brev til udlejeren", "vis mine opgaver" og "hvor mange liter er en kubikmeter?" kommer frem som paneler på samme side. Man bliver ikke sendt rundt.
 - Nye paneler: **Design** (flyer, plakat, opslag, invitation, præsentation), **Lister** (egne opgaver, regninger, fakturaer, kunder, besøg) og **Svar** på spørgsmål.

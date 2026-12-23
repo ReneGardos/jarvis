@@ -305,6 +305,7 @@ Handlinger:
 {"op":"insert","from":["p1"],"to":"p2"} (id "$ny" = det panel, du lige har lavet) · {"op":"pass","id":"p1","text":"det, der skal ændres i tegningen, på dansk"}
 {"op":"mode","id":"p1","mode":"2d|3d|video"} · {"op":"focus","id":"p1"} · {"op":"close","ids":["p1"]} · {"op":"export","id":"p2","as":"pdf|png|film"}
 DOKUMENT = {"title":"…","subtitle":"…","sections":[{"title":"overskrift","md":"brødtekst (afsnit adskilt af tom linje)"},{"title":"…","items":["punkt","punkt"]},{"ref":"p1","title":"billedtekst"}]}
+Talegenkendelsen hører ofte forkert og staver efter lyden ("Læv en graf" = lav en graf, "Tejn Reket" = tegn en raket). Gæt på det, der lyder sådan.
 Regler: Skriv rigtig, færdig tekst på dansk – ingen pladsholdere. Kender du ikke tallene til en graf, så brug dit bedste skøn og skriv "(anslået)" i titlen.
 Er det bare snak eller et spørgsmål, så svar kort i "say"; kræver svaret mere end én sætning, så læg det i et "svar"-panel.`;
   return [{ role: "system", content: sys }, { role: "user", content: `${describeBoard(board)}\n\nRené siger: "${String(said || "").slice(0, 1500)}"` }];
