@@ -1,6 +1,16 @@
 # Changelog
 
-## v312 – Egen plantegning for hver etage
+## Jarvis lytter hele tiden – og flere sider bygger sig op, mens du taler (app v312)
+
+- **Lyt hele tiden (overalt):** du kan tale videre, mens Jarvis tænker. Næste sætning bliver hørt og vist med det samme, og Jarvis svarer på dem i rækkefølge. Jarvis venter med at tale, til du er færdig med din sætning. Mikrofonen slukker ikke længere efter et par tavse runder – kun når du siger stop eller trykker. Kan slås fra under Tale og stemme ("Lyt hele tiden").
+- **Lærredet** lytter, så længe det er åbent.
+- **Sider der lytter med:** på Animationer, 3D-print og Studio går hver sætning direkte til siden, og den ændrer sig med det samme – uden chat og uden oplæsning:
+  - Animationer: "titlen skal være Sommerudsalg", "tilføj gratis fragt", "skift til klaptavle", "gem videoen".
+  - 3D-print: ny måde **Med ord** – "en knage til badeværelset, 6 cm høj", "gør den 1 cm bredere", "tilføj to skruehuller". Også med tekstfelt og fortryd.
+  - Studio: siden bygges, mens du taler ("lav en overskrift", "tilføj en graf over omsætningen").
+- Rettet: en optagelse kunne hænge, hvis Jarvis begyndte at tale, mens mikrofonen stadig var åben.
+- **Lærredets 3D** bruger nu 3D-biblioteket, der ligger i appen (virker uden net), og den flade tegning skjules rigtigt i 3D.
+## v313 – Egen plantegning for hver etage
 - **Etagevælger** oven på planen (Stue / 1. sal / 2. sal), når huset har flere etager.
 - **Øvre etager** har egne indervægge, rumnavne, inventar og vinduer. Ydervæggene følger stueplanet.
 - **3D, snit og mængder** bruger etagens egen plan; hver etage har sin egen fortryd-historik.
