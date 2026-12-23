@@ -15,6 +15,7 @@ import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } fr
 import { voiceFind } from "./voice-nav.js";
 import * as Sketch from "./sketch-ui.js";
 import * as Live from "./live-voice.js";
+import { wantsWrite } from "./write.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, playBlob, recordOnce, releaseForSpeech, stopPlayer, unlockInGesture, vadStep } from "./mic.js";
 export { LISTEN, speechLevel, vadStep, chunkSpeech, newSentences } from "./mic.js";
@@ -58,7 +59,7 @@ function setPhase(p) {
   const l = $("#vLabel"); if (l) { delete l.dataset.dead; l.textContent = V.on ? (LABEL[p] || "") : LABEL.off; }
   const t = $("#vToggle"); if (t) t.hidden = !V.on;
   try { document.body.dataset.voice = V.on ? p : "off"; } catch {}
-  try { Sketch.micState(); } catch {}
+  try { Sketch.micState(); Live.phaseChanged(); } catch {}
   drawMini();
 }
 
@@ -606,6 +607,14 @@ async function handle(text) {
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
+  // "Skriv et brev til …" / "lav en pdf" / "diktér" → Skriv-siden åbner og begynder at skrive; vi lytter videre straks.
+  if (wantsWrite(text)) {
+    trace("page", { open: "skriv" });
+    try { commandDeps().go("skriv"); } catch {}
+    bubble("jarvis", "Jeg skriver – bare fortæl videre.");
+    const W = await import("./write-ui.js"); W.hear(text);
+    return next();
+  }
   // "Tegn en raket" → lærredet åbner, og Jarvis begynder at tegne med det samme. Ingen oplæsning: vi lytter videre straks.
   if (Sketch.wantsSketch(text)) {
     trace("sketch", { open: true });

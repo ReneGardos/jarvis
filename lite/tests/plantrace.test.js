@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseTrace, parseMeasure, scaleFromMeasures, traceToModel, traceSummary } from "../plan-trace.js";
+import { validateModel, estimate, mesh3d } from "../cad.js";
+import { detectRooms } from "../cad-plan.js";
+
+// Renés rigtige plantegning (1300 × 1390 px), aflæst som en billedmodel ville gøre det: firkanter i pixels med små huller ved væggene
+const px = (navn, x0, y0, x1, y1, maal = []) => ({ navn, x0: Math.round(x0 / 1.3), y0: Math.round(y0 / 1.39), x1: Math.round(x1 / 1.3), y1: Math.round(y1 / 1.39), maal });
+export const HUS = { rum: [
+  px("BAD", 22, 658, 245, 932, ["2,51m", "3,44m"]), px("VÆRELSE", 252, 658, 606, 932, ["4,21m", "3,46m"]), px("SPISESTUE", 614, 658, 1218, 932, ["7,16m", "3,37m"]),
+  px("STUE", 752, 348, 1068, 652, ["4,00m"]), px("UDHUS", 560, 348, 744, 650, ["2,28m"]),
+  px("GANG", 250, 942, 736, 1036, ["6,05m", "1,11m"]), px("ENTRÉ", 532, 1042, 736, 1300, ["3,51m"]),
+  px("VÆRELSE", 22, 942, 245, 1300, ["2,51m", "4,11m"]), px("VÆRELSE", 256, 1044, 474, 1300, ["2,89m", "2,91m"]), px("WC", 482, 1156, 528, 1300, ["1,51m"]),
+  px("KØKKEN", 744, 942, 958, 1300, ["2,50m", "4,02m"]), px("SPISESTUE", 964, 942, 1218, 1124, ["2,01m"]), px("BRYGGERS", 964, 1132, 1218, 1300, ["2,81m", "2,00m"]) ],
+  doere: [{ x: 500, y: 935 / 1.39 }], vinduer: [{ x: 700, y: 250, b: 230 }], ude: ["Overdækket"] };
+
+test("mål læses i meter uanset skrivemåde", () => {
+  assert.equal(parseMeasure("3,46m"), 3.46); assert.equal(parseMeasure("346 cm"), 3.46); assert.equal(parseMeasure("3460"), 3.46); assert.equal(parseMeasure("H:2,25m"), 0);
+});
+test("svaret fra AI'en renses: vendte hjørner, tal uden for billedet og skrot", () => {
+  const t = parseTrace('```json\n{"rum":[{"navn":"stue","x0":500,"y0":400,"x1":100,"y1":100},{"navn":"x","x0":"a"},{"navn":"prik","x0":1,"y0":1,"x1":3,"y1":3}],"doere":[{"x":1,"y":2},{"x":"?"}]}\n```');
+  assert.equal(t.rum.length, 1); assert.deepEqual([t.rum[0].x0, t.rum[0].y0, t.rum[0].x1, t.rum[0].y1], [100, 100, 500, 400]); assert.equal(t.rum[0].navn, "Stue"); assert.equal(t.doere.length, 1);
+});
+test("målestokken findes ud fra de trykte mål, selv om nogle mål hører til en anden led", () => {
+  const s = scaleFromMeasures(parseTrace(HUS).rum.map((r) => ({ ...r, x0: r.x0 * (1300 / 1390), x1: r.x1 * (1300 / 1390) })));
+  assert.ok(s > 13 && s < 19, "ca. 16 mm pr. promille af billedhøjden: " + s);
+});
+test("Renés hus: alle rum med, rigtig størrelse og form – ikke et opdigtet kvadrat", () => {
+  const m = traceToModel(HUS, { aspect: 1300 / 1390 });
+  assert.ok(m, "model bygget"); const v = validateModel(m); assert.ok(v.ok, JSON.stringify(v.errors || v));
+  const rooms = detectRooms(m); assert.equal(rooms.length, 13, "13 lukkede rum: " + rooms.map((r) => r.name).join(","));
+  const q = estimate(m); assert.ok(q.footprintArea > 125 && q.footprintArea < 160, "ca. 140 m²: " + q.footprintArea);
+  const xs = m.walls.flatMap((w) => [w.x1, w.x2]), ys = m.walls.flatMap((w) => [w.y1, w.y2]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...ys) - Math.min(...ys);
+  assert.ok(W > 13500 && W < 16000, "ca. 14 m bred: " + W); assert.ok(D > 10500 && D < 13000, "ca. 11 m dyb med stuen: " + D);
+  assert.ok(m.walls.filter((w) => w.type === "ext").length >= 8, "huset er ikke en firkant – stue og udhus springer frem");
+  const bad = rooms.find((r) => r.name === "Bad"); assert.ok(bad && bad.area > 7.5 && bad.area < 10.5, "bad ca. 8,6 m²: " + bad?.area);
+  assert.equal(m.labels.filter((l) => l.text === "Værelse").length, 3);
+});
+test("hvert rum får en dør, opholdsrum får vindue, og huset kan bygges i 3D", () => {
+  const m = traceToModel(HUS, { aspect: 1300 / 1390 });
+  const doors = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), wins = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
+  assert.ok(doors >= 10, "døre: " + doors); assert.ok(wins >= 7, "vinduer: " + wins);
+  for (const w of m.walls) for (const o of w.openings) assert.ok(o.pos - o.width / 2 >= 100 && o.pos + o.width / 2 <= Math.hypot(w.x2 - w.x1, w.y2 - w.y1) - 100, "åbning inden for væggen");
+  assert.ok(mesh3d(m).vertices.length > 100); assert.match(traceSummary(m, HUS), /13 rum .* målestok fra de trykte mål .* udeladt: Overdækket/);
+});
+test("et L-formet rum tegnet som to firkanter helt op ad hinanden bliver ét rum", () => {
+  const m = traceToModel({ rum: [{ navn: "Stue", x0: 100, y0: 100, x1: 500, y1: 400, maal: ["4,00m"] }, { navn: "Stue", x0: 100, y0: 400, x1: 300, y1: 700 }, { navn: "Bad", x0: 304, y0: 404, x1: 500, y1: 700 }] });
+  assert.equal(detectRooms(m).length, 2); assert.equal(m.labels.length, 2);
+});
+test("uden mål på tegningen bruges det kendte areal, og for få rum giver ingen model", () => {
+  const t = { rum: HUS.rum.map((r) => ({ ...r, maal: [] })) }, m = traceToModel(t, { aspect: 1300 / 1390, area: 140 });
+  assert.ok(Math.abs(estimate(m).footprintArea - 140) < 12); assert.equal(m.meta.maalFundet, false); assert.equal(traceToModel({ rum: [HUS.rum[0]] }), null);
+});

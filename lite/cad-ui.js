@@ -5,6 +5,7 @@ import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf } from "./cad.js";
 import { levelView, mergeLevel, levelName } from "./levels.js";
+import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
@@ -863,6 +864,7 @@ async function importDrawing(file) {
 
 // ---------------- Foto → CAD (vision) ----------------
 // Skalerer billedet ned, så forespørgslen er lille og hurtig (vision-model: Llama-4-Scout på serveren).
+let lastAspect = 1;
 function fileToScaledDataURL(file, max = 1100) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -871,6 +873,7 @@ function fileToScaledDataURL(file, max = 1100) {
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      lastAspect = c.width / c.height;
       resolve(c.toDataURL("image/jpeg", 0.85));
     };
     img.onerror = () => reject(new Error("Kunne ikke læse billedet"));
@@ -882,7 +885,19 @@ async function photoToCad(file) {
   if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
   $("#cadMsg").textContent = "📷 Analyserer billedet og tegner…";
   try {
-    const dataUrl = await fileToScaledDataURL(file);
+    const dataUrl = await fileToScaledDataURL(file, 1600), aspect = lastAspect;
+    // 1) Plantegning: AI'en peger rummene ud, og vægge, målestok, døre og vinduer regnes ud fra dem (plan-trace.js).
+    //    Det holder alle rum og den rigtige form – i stedet for at AI'en digter væggene selv.
+    try {
+      const rawT = await generate([{ role: "system", content: TRACE_PROMPT }, { role: "user", content: [{ type: "text", text: "Aflæs alle rum på denne plantegning. Tæl navnene på tegningen og tag hvert eneste rum med." }, { type: "image_url", image_url: { url: dataUrl } }] }], { temperature: 0, max_tokens: 3500 });
+      const tr = parseTrace(rawT), tm = traceToModel(tr, { aspect });
+      if (tm && validateModel(tm).ok) {
+        setModel(tm); refresh();
+        $("#cadMsg").textContent = "✓ Tegnet op efter billedet: " + traceSummary(tm, tr) + ". Sammenlign med din tegning, og ret det der ikke passer.";
+        return;
+      }
+    } catch (e) { console.warn("plan-trace", e); }
+    // 2) Reserve (skitse, facadefoto eller en tegning uden tydelige rum): AI'en laver modellen direkte
     const sys = `${SCHEMA}\n\nDu er en bygningskonstruktør. Analysér det vedhæftede billede (plantegning, skitse eller facadefoto). Aflæs rum, vægge, døre, vinduer og mål. Hvis mål ikke står på tegningen, estimér realistiske mål i millimeter. Returnér KUN bygningsmodellen som JSON i skemaet ovenfor – ingen forklaring.`;
     const userContent = [
       { type: "text", text: "Lav en redigerbar CAD-model ud fra denne tegning/billede." },
