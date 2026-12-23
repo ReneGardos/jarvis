@@ -748,7 +748,7 @@ function doorsCard(m) {
   if (!m.walls?.length || (!d.doere.length && !d.udenDoer.length)) return "";
   return `<div class="card dr-card"><div class="row"><b class="grow">Dørtjek · ${d.doere.length} døre</b>${d.gaet ? `<button class="btn sub sm" id="drGaet" type="button">Fjern de ${d.gaet}, Jarvis har sat</button>` : ""}</div>
     <p class="muted" style="font-size:12.5px;margin:4px 0 8px">Hold listen op mod din rigtige plantegning. “Vis” peger døren ud i planen, ✕ fjerner den (fortryd med ↶ i Plan).</p>
-    <div class="dr-list">${d.doere.map((x, k) => `<div class="dr-row"><span class="dr-t"><b>${esc(x.mellem)}</b><small>${Math.round(x.bredde / 10)} cm${x.yder ? " · yderdør" : ""}${x.gaet ? " · sat af Jarvis" : ""}${x.dobbelt ? ` · ${x.dobbelt} døre mellem de samme rum` : ""}</small></span>
+    <div class="dr-list">${d.doere.map((x, k) => `<div class="dr-row"><span class="dr-t"><b>${esc(x.mellem)}</b><small>${Math.round(x.bredde / 10)} cm${x.aaben ? " · åben passage uden dør" : ""}${x.hoved ? " · hoveddør" : x.yder ? " · yderdør" : ""}${x.gaet ? " · sat af Jarvis" : ""}${x.dobbelt ? ` · ${x.dobbelt} døre mellem de samme rum` : ""}</small></span>
       <button class="btn sub sm" data-dr-vis="${k}" type="button">Vis</button><button class="btn ghost sm" data-dr-del="${k}" type="button" aria-label="Fjern døren ${esc(x.mellem)}">✕</button></div>`).join("")}</div>
     ${d.udenDoer.length ? `<p class="muted" style="font-size:12.5px;margin:8px 0 0">Uden dør: ${esc(d.udenDoer.join(", "))}. Sig fx “sæt en dør mellem gang og bad”.</p>` : ""}</div>`;
 }

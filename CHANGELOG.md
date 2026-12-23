@@ -5,7 +5,9 @@
 Fundet ved at køre aflæsningen på Renés egen plantegning:
 - **Vinduer blev til døre.** Et vindue tegnet som et gråt bånd blev aflæst både som vindue (kanterne) og som dørhul (midten), og døren vandt. Nu slås de sammen til ét vindue.
 - **Falske døre** opstod mellem en væg og fed tekst (“VÆRELSE”) eller et dørblad. De tæller ikke længere som vægge.
-- **Hoveddøren blev et vindue.** En åbning med dørblad er nu en dør, også når den har tærskel-streger. Finder Jarvis slet ingen yderdør, bliver entréens vindue til hoveddøren (mærket “sat af Jarvis”).
+- **Hoveddøren blev et vindue.** En entré uden yderdør får nu sin dør dér, hvor “vinduet” i entréens ydervæg stod (mærket “sat af Jarvis”). En åbning med dørblad er en dør, også når den har tærskel-streger.
+- **Åben passage** (fx gang → entré uden dør) tegnes som en åbning uden dørblad i stedet for en dør. Et hul uden dørblad i en ydervæg er et vindue.
+- På Renés plantegning giver det nu de 10 døre, der er tegnet (hoveddør, bryggers, bad, wc, tre værelser, to til spisestuen, køkken/bryggers) + passagen gang/entré. Udhusets dør i glasvæggen findes ikke endnu.
 - Gælder tegninger, der tegnes op fra nu af – upload plantegningen igen.
 
 ## App v360 – Ét samlet Bord: sig det, og det sker dér

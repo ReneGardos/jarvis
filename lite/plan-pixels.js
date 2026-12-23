@@ -27,8 +27,9 @@ export function roomsFromPixels(gray, W, H, { dark = 115 } = {}) {
     for (let i = 0; i + 1 < runs.length; i++) {
       const [a0, a1] = runs[i], [b0, b1] = runs[i + 1], gap = b0 - a1 - 1, la = a1 - a0 + 1, lb = b1 - b0 + 1; if (gap <= 0) continue;
       // dør: hul mellem to vægstykker i forlængelse – eller mellem et vægstykke og en tværvæg (dør helt ude i hjørnet), hvis hullet er dør-stort
-      const tvaer = (l, k) => l >= Lmin || !cross || cross(k) >= Lmin;
-      let ok = (gap <= Gdoor && la >= Lmin && lb >= Lmin) || (gap <= Gcorner && gap >= T * 3 && ((la >= Lmin * 2 && tvaer(lb, b0)) || (lb >= Lmin * 2 && tvaer(la, a1)))), kind = 1;
+      // dørbladet sidder ofte fast på vægenden, så der ses et par vægtykkelser ind i stykket (dir = retningen ind i det)
+      const tvaer = (l, k, dir) => { if (l >= Lmin || !cross) return true; for (let q = 0; q < Math.min(l, T * 2); q++) if (cross(k + q * dir) >= Lmin) return true; return false; };
+      let ok = (gap <= Gdoor && la >= Lmin && lb >= Lmin) || (gap <= Gcorner && gap >= T * 3 && ((la >= Lmin * 2 && tvaer(lb, b0, 1)) || (lb >= Lmin * 2 && tvaer(la, a1, -1)))), kind = 1;
       { let c = 0; for (let k = a1 + 1; k < b0; k++) if (light(k)) c++; const win = c / gap >= 0.94; if (win && gap <= Gwin) { ok = true; kind = 2; }
         // et dørhul er tomt (dørbladet er tegnet ved siden af); er hullet fyldt med streger, er det et vindue
         else if (ok && anyInk) { let c2 = 0; for (let k = a1 + 1; k < b0; k++) if (anyInk(k)) c2++; if (c2 / gap >= 0.5) kind = 2; } }
@@ -69,10 +70,10 @@ export function roomsFromPixels(gray, W, H, { dark = 115 } = {}) {
     const out = [];
     for (const o of openings.sort((p, q) => q.len - p.len)) { const m = out.find((q) => same(q, o)); if (m) { m.kinds.add(o.kind); m.x = (m.x + o.x) / 2 * (m.vertical ? 1 : 0) + (m.vertical ? 0 : m.x); m.y = (m.y + o.y) / 2 * (m.vertical ? 0 : 1) + (m.vertical ? m.y : 0); } else out.push({ ...o, kinds: new Set([o.kind]) }); }
     openings.length = 0;
-    for (const o of out) { const leaf = (o.kinds.has("window") || o.kinds.size > 1) ? leafAt(o) : null, { kinds, ...rest } = o;
+    for (const o of out) { const leaf = leafAt(o), { kinds, ...rest } = o;
       // dør med tærskel-streger aflæses som "vindue" – dørbladet afgør det. Et "vindue" på dørstørrelse med dørblad er en dør.
       const kind = kinds.has("window") ? (leaf && o.len <= big * 0.12 ? "door" : "window") : "door";
-      openings.push({ ...rest, kind, ...(leaf ? { leaf: true } : {}) }); } }
+      openings.push({ ...rest, kind, leaf }); } }
   // Ude: fyld fra billedkanten gennem alt, der ikke er spærring
   const L = new Int32Array(N).fill(-2), stack = [];   // -2 = ikke besøgt, -1 = ude/spærring, ≥0 = rum
   const push = (i) => { if (L[i] === -2 && !Bw[i]) { L[i] = -1; stack.push(i); } };
@@ -191,7 +192,7 @@ export function labelRegions(px, labels) {
   // lette rum (glas/stolper) kommer med som egne rum og markeres, så de kan behandles som tilbygning
   lette.forEach((p, n) => rum.push({ navn: p.navn, x0: (p.q.x0 / px.W) * 1000, y0: (p.q.y0 / px.H) * 1000, x1: (p.q.x1 / px.W) * 1000, y1: (p.q.y1 / px.H) * 1000, maal: p.maal, gruppe: 1000 + n, vaeg: [true, true, true, true], let: true }));
   // Døre og vinduer dér, hvor de er tegnet: hullerne i væggene, som blev lukket for at finde rummene
-  const doere = (px.openings || []).filter((o) => o.kind === "door").map((o) => ({ x: (o.x / px.W) * 1000, y: (o.y / px.H) * 1000 }));
+  const doere = (px.openings || []).filter((o) => o.kind === "door").map((o) => ({ x: (o.x / px.W) * 1000, y: (o.y / px.H) * 1000, b: o.vertical ? (o.len / px.H) * 1000 : (o.len / px.W) * 1000, ...(o.leaf === false ? { blad: false } : {}) }));
   const vinduer = (px.openings || []).filter((o) => o.kind === "window").map((o) => ({ x: (o.x / px.W) * 1000, y: (o.y / px.H) * 1000, b: o.vertical ? (o.len / px.H) * 1000 : (o.len / px.W) * 1000 }));
   return { rum, doere, vinduer, inventar: labels?.inventar || [], ude: labels?.ude || [], fundet: px.regions.length, tabt, lette: lette.map((p) => p.navn), unavngivne: unavngivne.length, pixel: true };
 }

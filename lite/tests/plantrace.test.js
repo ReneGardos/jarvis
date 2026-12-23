@@ -125,3 +125,17 @@ test("hoveddør: findes ingen yderdør, bliver entréens vindue til døren", () 
   const m2 = traceToModel({ ...t, doere: [...HUS.doere, { x: 634 / 1.3, y: 1300 / 1.39, yder: true }] }, { aspect: 1300 / 1390 });
   assert.equal(ext(m2).filter((o) => o.hoved).length, 0); assert.equal(ext(m2).filter((o) => o.type === "door").length, 1);
 });
+
+test("dørhul uden dørblad: vindue i en ydervæg, åben passage i en indervæg; entréen får sin dør, selv om huset har en anden yderdør", () => {
+  const all = (m) => m.walls.flatMap((w) => (w.openings || []).map((o) => ({ ...o, wt: w.type })));
+  // Hul uden blad i sydvæggen ud for køkkenet (744–958 px) og i væggen mellem gang og entré (x = 736, y 942–1036)
+  const t = { ...HUS, pixel: true, doere: [...HUS.doere, { x: 850 / 1.3, y: 1300 / 1.39, b: 60, blad: false }, { x: 736 / 1.3, y: 990 / 1.39, b: 60, blad: false }, { x: 1218 / 1.3, y: 1216 / 1.39, yder: true }],
+    vinduer: [{ x: 634 / 1.3, y: 1300 / 1.39, b: 40 }] };
+  const m = traceToModel(t, { aspect: 1300 / 1390 }), o = all(m);
+  assert.ok(validateModel(m).ok);
+  assert.equal(o.filter((q) => q.open).length, 1); assert.equal(o.find((q) => q.open).wt, "int");                 // åben passage, ikke en dør
+  const yd = o.filter((q) => q.type === "door" && q.wt === "ext");
+  assert.equal(yd.length, 2, "bryggersdøren og hoveddøren – hullet i sydvæggen er blevet et vindue");
+  assert.equal(yd.filter((q) => q.hoved).length, 1);
+  assert.equal(m.meta.doereTegnet, 2);                                                                             // den indvendige dør og bryggersdøren; passagen tæller ikke
+});
