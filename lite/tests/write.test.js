@@ -4,8 +4,8 @@ import { applyWriteOps, blankDoc, describeDoc, dictate, docFileName, wantsWrite,
 import { cleanDesign, designCss, docHtml, normalizeDoc } from "../docs.js";
 
 test("skriv … / lav en pdf / diktér åbner Skriv – andre ting gør ikke", () => {
-  for (const t of ["Skriv en tekst om vores nye rengøringsservice", "Lav et pdf dokument til kunderne", "design en folder", "diktér", "Jarvis, kan du skrive et brev til udlejer", "åbn skriveren", "skriv et referat af mødet", "lav en invitation til julefrokost"]) assert.ok(wantsWrite(t), t);
-  for (const t of ["skriv en besked til Mette", "hvad er klokken", "lav et tilbud til Hansen", "tegn en raket", "skriv til Peter at jeg kommer"]) assert.ok(!wantsWrite(t), t);
+  for (const t of ["Skriv en tekst om vores nye rengøringsservice", "Lav et pdf dokument til kunderne", "diktér", "Jarvis, kan du skrive et brev til udlejer", "åbn skriveren", "skriv et referat af mødet", "skriv en artikel om grill"]) assert.ok(wantsWrite(t), t);
+  for (const t of ["design en folder", "lav en invitation til julefrokost", "skriv en besked til Mette", "hvad er klokken", "lav et tilbud til Hansen", "tegn en raket", "skriv til Peter at jeg kommer"]) assert.ok(!wantsWrite(t), t);
 });
 
 test("på Skriv-siden: pdf, fortryd, nyt, diktat, design – resten skrives", () => {

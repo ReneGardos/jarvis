@@ -1,5 +1,15 @@
 # Changelog
 
+## Design-studie: flyers, plakater, opslag, invitationer, CV og præsentationer – som Canva (app v318)
+
+- **Ny side: Design-studie** (Skab og undersøg → Design-studie). 14 skabeloner (flyer, plakat, Instagram-opslag og -citat, story, invitation, CV, visitkort, menukort, præsentation, gavekort/diplom, Facebook-cover, nyhedsbrev, tomt) i 6 farvepaletter, og 10 formater fra A4/A5/A3 til Instagram, story, 16:9 og visitkort.
+- **Ret som i Canva:** tryk for at vælge, træk for at flytte (klikker på sidens midte og kanter), træk i hjørnet for at skalere, drej med håndtaget, dobbelttryk på en tekst for at skrive i den. Panel med skrift (6 skrifttyper), størrelse, fed/kursiv/versaler, justering, farver, kant, runde hjørner, gennemsigtighed, forrest/bagerst, kopiér, lås og slet. Baggrund med farve eller forløb, hele paletter med ét tryk, flere sider, fortryd/gentag (også Ctrl/Cmd+Z), piletaster.
+- **Billeder:** dine egne (skaleres ned på telefonen) eller gratis fotos (Wikimedia) ud fra et søgeord.
+- **Jarvis designer med stemmen:** "lav en plakat til julefrokosten" → studiet åbner, og designet bygger sig op, mens AI'en skriver. Bliv ved: "gør titlen guld og større", "tilføj et billede af en kop kaffe", "lav en side mere", "skift til Instagram-opslag".
+- **Gem som rigtig PDF** (i papirstørrelsen, fx A3 = 297 × 420 mm, ca. 200 dpi) og **PNG** – uden udskriftsvindue; på telefonen via Del-arket. PDF-biblioteket (pdf-lib, MIT) ligger i appen, så det virker uden net.
+- Dine designs gemmes på enheden under "Mine designs".
+- "Skriv" tager stadig breve, rapporter, artikler m.m.; flyers, plakater, invitationer, foldere og CV går nu til Design-studiet.
+
 ## Skriv: Jarvis skriver og designer et dokument, mens du taler – og gemmer det som PDF (app v316)
 
 - **Sig "skriv et brev til udlejeren om varmen"** (eller "lav en pdf til kunderne", "design en folder", "diktér") → siden **Skriv** åbner, og Jarvis begynder at skrive. Nye afsnit kommer frem, mens AI'en skriver.
