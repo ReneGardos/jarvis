@@ -795,8 +795,8 @@ export const STILE = {
   klassisk: { navn: "Klassisk", tekst: "Rum for sig: køkken med dør, stue for sig, flere rum der kan lukkes af.", glasMaal: 0.1 },
   familie: { navn: "Familie", tekst: "Voksen- og børneafdeling, to bade og mange værelser med dør.", glasMaal: 0.1 },
 };
-/** Stilen for tegningen: valgt i fanen (m.meta.planStil), ellers gættet ud fra husets design (Tegning → Design), ellers ingen. */
-export function planStil(m) { const v = m?.meta?.planStil; if (STILE[v]) return { id: v, kilde: "valgt" }; const w = m?.design?.window?.style, f = String(m?.design?.facade || "");
+/** Stilen for tegningen: valgt i fanen (m.meta.planStil), ellers den stil, der er valgt under Design → Indretning (m.finish.stil), ellers gættet ud fra husets design, ellers ingen. */
+export function planStil(m) { const v = m?.meta?.planStil; if (STILE[v]) return { id: v, kilde: "valgt" }; const fs = m?.finish?.stil; if (fs === "dansk" || fs === "lys") return { id: "nordisk", kilde: "indretning" }; if (fs === "klassisk") return { id: "klassisk", kilde: "indretning" }; const w = m?.design?.window?.style, f = String(m?.design?.facade || "");
   if (/^trae_|puds_hvid/.test(f) || ["panorama", "fag1", "baand"].includes(w)) return { id: "nordisk", kilde: "design" }; if (["dannebrog", "sprosser"].includes(w)) return { id: "klassisk", kilde: "design" }; return { id: null, kilde: null }; }
 export const medStil = (m, id) => ({ ...m, meta: { ...(m.meta || {}), planStil: STILE[id] ? id : undefined } });
 /** Hvor godt passer en variant til stilen? { point (0–5), fordi: [..], imod: [..] } */

@@ -236,7 +236,7 @@ test("ønsker: forslagene måles mod det, brugeren vil have, og de bedste står 
 });
 test("stil: nordisk sætter de åbne forslag først, klassisk sætter rum for sig først – og hvert forslag siger hvorfor", () => {
   assert.deepEqual(Object.keys(STILE), ["nordisk", "klassisk", "familie"]); assert.equal(planStil(m).id, null); assert.deepEqual(planStil(medStil(m, "nordisk")), { id: "nordisk", kilde: "valgt" }); assert.equal(medStil(m, "x").meta.planStil, undefined);
-  assert.equal(planStil({ ...m, design: { facade: "trae_sort", window: { style: "fag1" } } }).id, "nordisk"); assert.equal(planStil({ ...m, design: { window: { style: "dannebrog" } } }).id, "klassisk");
+  assert.equal(planStil({ ...m, design: { facade: "trae_sort", window: { style: "fag1" } } }).id, "nordisk"); assert.equal(planStil({ ...m, design: { window: { style: "dannebrog" } } }).id, "klassisk"); assert.deepEqual(planStil({ ...m, finish: { stil: "lys" } }), { id: "nordisk", kilde: "indretning" }); assert.equal(planStil({ ...m, finish: { stil: "klassisk" } }).id, "klassisk"); assert.equal(planStil(medStil({ ...m, finish: { stil: "klassisk" } }, "familie")).id, "familie");
   assert.ok(alle.every(({ v }) => v.stil.id === null && v.stil.point === 0), "uden stil: ingen stilpoint");
   const N = storeForslag(medStil(m, "nordisk")), K = storeForslag(m, { stil: "klassisk" }), Fa = storeForslag(m, { stil: "familie" });
   const top = N[0].varianter[0]; assert.ok(top.stil.point >= 4 && top.rum.some((r) => r.role === "alrum") && top.stil.fordi.some((x) => /ét rum/.test(x)), JSON.stringify(top.stil)); assert.notEqual(N[0].id, "klassisk");

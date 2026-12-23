@@ -7129,6 +7129,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 
 /* Plan: rumflader tonet efter rumtype */
 .pe-room.wet { fill: rgba(86, 156, 235, .26); } .pe-room.live { fill: rgba(236, 196, 130, .13); } .pe-room.bed { fill: rgba(200, 210, 225, .09); }
+.pe-floor { opacity: .5; }
 .pe-room.hall { fill: rgba(255, 255, 255, .02); } .pe-room.out { fill: rgba(120, 200, 150, .13); }
 
 /* Planløsning: moderne-tjek og kategorier */
