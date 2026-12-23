@@ -3,7 +3,7 @@
 import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
-import { budHtml, budTeaser, filterNews, pickRecord, priceMap, snapshotPicks } from "./invest-bud.js";
+import { budHtml, budTeaser, filterNews, heatHtml, pickRecord, priceMap, riskHtml, snapshotPicks } from "./invest-bud.js";
 import { DEFAULT_WATCH } from "./trader.js";
 import { mergeHoldings } from "./invest-plus.js";
 import { mountPlus } from "./invest-plus-ui.js";
@@ -19,6 +19,8 @@ let detail = null;        // { sym, range, chart, an, fund, loading }
 let scan = null, adding = false;
 const TABS = [["overblik", "Overblik"], ["bud", "Jarvis' bud"], ["mine", "Mine papirer"], ["nyheder", "Nyheder"]];
 let tab = "overblik", newsFilter = "alle";
+let budFilter = { klasse: "alle", risiko: "alle" };
+let R = { res: null, busy: false, fejl: "" };                    // risiko i beholdningen
 let B = { res: null, busy: false, fejl: "", at: 0 };          // Jarvis' bud (målt rangliste fra serveren)
 const anCache = new Map();
 
@@ -146,6 +148,23 @@ function moversHtml() {
   return `<div class="card"><h3>Største bevægelser i dag</h3><ul class="iv-list">${m.map((q) => row(q)).join("")}</ul></div>`;
 }
 
+/** Risiko i beholdningen: regnes først, når du trykker (et års kurser pr. papir). */
+function riskCard() {
+  const pv = portfolioValue(I().holdings, D.kurser), rows = pv.rows.filter((r) => r.vaerdi_dkk > 0);
+  if (!rows.length) return "";
+  const navne = Object.fromEntries(rows.map((r) => [keyOf(r.sym), r.navn]));
+  return `${R.res ? riskHtml(R.res, navne) : `<div class="card"><h3>Risiko i min beholdning</h3><p class="muted iv-small">Se hvor meget beholdningen svinger, hvad en dårlig dag koster, hvilke papirer der står for risikoen, og om de følges ad.</p>${R.fejl ? `<p class="iv-note">${esc(R.fejl)}</p>` : ""}</div>`}
+    <button type="button" class="btn sub sm iv-more" data-act="risk" ${R.busy ? "disabled" : ""}>${R.busy ? "Regner …" : R.res ? "Regn risikoen igen" : "Mål risikoen"}</button>`;
+}
+
+async function loadRisk() {
+  const pv = portfolioValue(I().holdings, D.kurser), pos = pv.rows.filter((r) => r.vaerdi_dkk > 0).map((r) => ({ sym: r.sym, vaerdi: Math.round(r.vaerdi_dkk) }));
+  if (!pos.length || R.busy) return;
+  R = { res: R.res, busy: true, fejl: "" }; paint(true);
+  try { R = { res: await srv.post("/api/markets/risk", { positioner: pos }), busy: false, fejl: "" }; } catch (e) { R = { res: null, busy: false, fejl: e?.message || "Kunne ikke regne risikoen lige nu." }; }
+  paint();
+}
+
 function scanHtmlCard() {
   return `<div class="card"><h3>Signaler på min liste</h3>
     <p class="muted iv-small">Jarvis måler hvert papir på listen: udbrud over 20-dages toppen, oversolgt (RSI) og afstand til toppen – med forslag til stop og mål, du kan teste i tidsmaskinen først.</p>
@@ -206,10 +225,10 @@ function paint(force = false) {
   const tabs = `<nav class="iv-tabs" role="tablist" aria-label="Investering">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${!detail && tab === k}">${l}</button>`).join("")}</nav>`;
   const marked = `<div class="card"><h3>Markedet nu</h3><div class="iv-tiles">${D.over.length ? D.over.map(tile).join("") : `<p class="muted">${D.at ? "Ingen kurser." : "Henter kurser …"}</p>`}</div></div>`;
   const views = {
-    overblik: () => `${briefHtml()}${marked}<div class="iv-cols"><div>${budTeaser(B.res, B.busy)}</div><div>${moversHtml()}</div></div>
+    overblik: () => `${briefHtml()}${marked}<div class="iv-cols"><div>${budTeaser(B.res, B.busy)}</div><div>${moversHtml()}</div></div>${heatHtml(B.res)}
       ${D.news.length ? `${newsHtml(D.news.slice(0, 5), "Seneste nyheder")}<button type="button" class="btn sub sm iv-more" data-tab="nyheder">Alle nyheder</button>` : ""}`,
-    bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl }),
-    mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${scanHtmlCard()}</div></div>
+    bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl, filter: budFilter }),
+    mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${riskCard()}${scanHtmlCard()}</div></div>
     <div id="ivPlus"></div>`,
     nyheder: () => `${briefHtml()}<div class="iv-chips iv-filter" role="group" aria-label="Vis nyheder">${[["alle", "Alle"], ["da", "Danske"], ["int", "Internationale"], ["mine", "Om mine papirer"]].map(([k, l]) => `<button type="button" class="iv-chip${newsFilter === k ? " on" : ""}" data-news="${k}" aria-pressed="${newsFilter === k}">${l}</button>`).join("")}</div>
       ${nyh.length ? newsHtml(nyh, newsFilter === "mine" ? "Nyheder om mine papirer" : "Markedsnyheder", 30) : `<div class="card"><p class="muted">${D.news.length ? "Ingen overskrifter passer til filteret lige nu." : D.newsAt ? "Nyhedskilderne svarer ikke lige nu." : "Henter nyheder …"}</p></div>`}`,
@@ -223,7 +242,9 @@ function paint(force = false) {
 }
 
 function onClick(e) {
-  const t = e.target.closest("[data-open],[data-act],[data-range],[data-del-watch],[data-del-hold],[data-tab],[data-news],[data-bud-sim],[data-bud-watch]"); if (!t || !root.contains(t)) return;
+  const t = e.target.closest("[data-open],[data-act],[data-range],[data-del-watch],[data-del-hold],[data-tab],[data-news],[data-bud-sim],[data-bud-watch],[data-bud-k],[data-bud-r]"); if (!t || !root.contains(t)) return;
+  if (t.dataset.budK) { budFilter = { ...budFilter, klasse: t.dataset.budK }; return void paint(true); }
+  if (t.dataset.budR) { budFilter = { ...budFilter, risiko: t.dataset.budR }; return void paint(true); }
   if (t.dataset.tab) return void setTab(t.dataset.tab);
   if (t.dataset.news) { newsFilter = t.dataset.news; return void paint(true); }
   if (t.dataset.budSim) return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Simulér en handel i ${t.dataset.budSim} med de foreslåede niveauer (tidsmaskinen)` }));
@@ -236,6 +257,7 @@ function onClick(e) {
   if (a === "brief") { e.preventDefault(); D.brief = null; paint(true); return void loadBrief(); }
   if (a === "refresh") { if (tab === "bud") loadIdeas(true); return void load(); }
   if (a === "bud") { e.preventDefault(); return void loadIdeas(true); }
+  if (a === "risk") return void loadRisk();
   if (a === "back") { detail = null; return void paint(true); }
   if (a === "add") { adding = true; return void paint(true); }
   if (a === "add-cancel") { adding = false; return void paint(true); }

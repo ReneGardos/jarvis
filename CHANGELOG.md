@@ -22,6 +22,16 @@
 - **Skriv → Design-studie:** knappen 🎨 Design i Skriv (eller "åbn i design-studiet") laver dokumentet om til et design på A4-sider med forside, overskrifter, punkter, tabeller, citater og faktabokse og sidetal, så du kan rette det frit som i Canva.
 - Escape fravælger det valgte element.
 
+## Investering: mere avanceret – varmekort, score del for del, efterprøvning og risiko
+
+- **Rettet:** Bitcoin, Ethereum og Solana manglede i Jarvis' bud, fordi CoinGecko afviste den lange historik. Kurserne hentes nu fra Yahoo (CoinGecko er reserve).
+- **Sådan er scoren regnet:** hvert bud kan foldes ud, så du ser, hvad der trækker op og ned.
+- **Filtre** på Jarvis' bud: danske, USA, krypto – og lav, middel eller høj risiko.
+- **Varmekort** over alle målte papirer, farvet efter seneste dags bevægelse.
+- **Efterprøvning måned for måned:** slog de højeste score gennemsnittet de seneste op til 12 måneder? Vises også, når svaret er nej.
+- **Risiko i min beholdning:** udsving, en dårlig dag, største fald, beta mod S&P 500, hvem der står for risikoen, og hvilke papirer der følges ad.
+- MarketWatch-nyheder hentes fra den nye adresse.
+
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)
 
 - **✨ Elementer:** 8 figurer (stjerne, hjerte, pil, taleboble, sekskant, badge, diamant, kryds), 30 ikoner, QR-koder til et link og dit eget logo med ét tryk.

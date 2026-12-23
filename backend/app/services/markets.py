@@ -306,7 +306,7 @@ def parse_rss(xml: str, limit: int = 20) -> list[dict]:
 
 # Udgivernes egne RSS-feeds (lavet til at blive læst af feedlæsere). Danske først.
 FEEDS = [("DR Penge", "https://www.dr.dk/nyheder/service/feeds/penge", "da"), ("Børsen", "https://borsen.dk/rss", "da"),
-         ("MarketWatch", "https://feeds.marketwatch.com/marketwatch/topstories/", "en")]
+         ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "en")]
 
 
 async def feed_news(sprog: str = "", limit: int = 10) -> list[dict]:
