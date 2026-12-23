@@ -111,3 +111,13 @@ test("chatten genkender rettelser til tegningen – men ikke almindelige spørgs
   assert.ok(ja.changed); assert.match(ja.tekst, /✓ Bad: væggen mod øst er flyttet 50 cm ud/); assert.ok(validateModel(ja.m).ok);
   const nej = await editWithAI(async () => JSON.stringify({ aendringer: [], svar: "Hvilket værelse mener du?" }), m, "gør værelset større"); assert.equal(nej.changed, false); assert.equal(nej.tekst, "Hvilket værelse mener du?"); assert.equal(nej.m, m);
 });
+
+test("grund og udhuse fra kortet kan drejes, spejlvendes, fjernes og omdøbes med ord", async () => {
+  const { looksLikeEdit } = await import("../cad-ops.js"); const m = { ...hus(), site: { adresse: "x", frame: { theta: 0 }, grundPts: [[-5000, -5000], [25000, -5000], [25000, 20000], [-5000, 20000]], udhuse: [{ type: "Skur 1", pts: [[-4000, -4000], [-1000, -4000], [-1000, -1000], [-4000, -1000]] }, { type: "Garage", pts: [[18000, 12000], [24000, 12000], [24000, 18000], [18000, 18000]] }] } };
+  const b0 = m.site.udhuse[0].pts[0]; let r = applyOp(m, { op: "spejl_grund", akse: "øst-vest" }); assert.ok(!r.fejl, r.fejl); assert.notEqual(r.m.site.udhuse[0].pts[0][0], b0[0]); assert.equal(r.m.site.udhuse[0].pts[0][1], b0[1]); assert.equal(r.m.site.frame, undefined); assert.deepEqual(r.m.walls, m.walls);
+  r = applyOp(m, { op: "drej_grund", grader: 180 }); const back = applyOp(r.m, { op: "drej_grund", grader: 180 }); assert.deepEqual(back.m.site.grundPts, m.site.grundPts, "to halve omgange giver udgangspunktet");
+  r = applyOp(m, { op: "fjern_udhus", navn: "skur" }); assert.ok(!r.fejl, r.fejl); assert.deepEqual(r.m.site.udhuse.map((u) => u.type), ["Garage"]);
+  r = applyOp(m, { op: "omdoeb_udhus", navn: "Garage", til: "Carport" }); assert.equal(r.m.site.udhuse[1].type, "Carport"); assert.match(applyOp(m, { op: "fjern_udhus", navn: "drivhus" }).fejl, /På grunden står: Skur 1, Garage/);
+  assert.match(applyOp(hus(), { op: "spejl_grund" }).fejl, /sæt adressen på først/); assert.match(describeModel(m), /På grunden \(fra kortet\): skel tegnet; bygninger: Skur 1, Garage/);
+  for (const t of ["spejlvend grunden", "drej grunden 90 grader", "fjern skur 2", "garagen er en carport, omdøb den"]) assert.ok(looksLikeEdit(t, m), t);
+});

@@ -1,11 +1,25 @@
 # Changelog
 
-## v351 – Samtaler fra telefonen dukker op på iPad'en med det samme
+## v352 – Samtaler fra telefonen dukker op på iPad'en med det samme
 
 - **Rettet:** Når iPad'en hentede samtaler fra telefonen, blev chatten ikke tegnet om. Man så den gamle udgave (uden telefonens seneste beskeder), og telefonens nye samtaler kom først i menuen, når man gik ud og ind af chatten. Nu vises de med det samme, og chatten står ved sidste svar.
 - **Rettet:** Skrev man videre i den gamle udgave, kunne beskeden havne i en kopi, der ikke blev gemt. Nu flettes de, så intet går tabt – heller ikke et svar, der blev færdigt, mens synkroniseringen kørte.
 - **Nyt:** Åbner du appen (eller kommer tilbage efter mere end 5 minutter) i en tom "Ny samtale", åbner Jarvis den samtale, du sidst skrev i – også hvis det var på telefonen. Har du selv lige trykket "Ny samtale" eller er i gang med at skrive, bliver du, hvor du er.
 - Ny browsertest (`sync_chat_ui.py`) med en iPad: fejlen kan genskabes med den gamle kode og er væk med den nye.
+## App v351 – Bordet: sig det, og det kommer frem
+- Ny side **Bordet**: ét arbejdsbord, hvor tegninger, 3D, grafer, billeder og PDF-dokumenter kommer frem som paneler, når man siger det – og mikrofonen lytter videre imens.
+- "Lav en graf med januar 10, februar 20 og marts 35", "lav en 3D-tegning af en bil", "lav en pdf", "vis mig et billede af en ørn", "lav en graf over min omsætning" (egne tal fra appen).
+- "Sæt grafen og tegningen ind i pdf'en" – eller træk panelet over på dokumentet. Dokumentet er levende: ret grafen, og siden retter sig. Lukkes grafen, bliver billedet stående.
+- Grafer: søjler, linje, lagkage, tabel og 3D. "Tilføj april 50", "sæt januar til 12", "lav grafen om til en lagkage". Tal fra AI er mærket "tjek dem".
+- "Gør grafen større", "flyt den til venstre", "luk tegningen", "vis det hele", "ryd op", "fortryd", "gem pdf'en".
+- Virker fra chatten, stemmen på enhver side og Lærredet (tegningen følger med over). Bordet huskes til næste gang.
+- Rettet: sætninger, der slutter på "pdf'en", blev opfattet som halve ("… en"), så Jarvis ventede og blandede dem sammen med den næste. Det gjaldt også Skriv og Design-studiet.
+- Lærredets maler og 3D-visning er delt ud i egne filer, så de kan bruges begge steder.
+- Kendt begrænsning: ikke afprøvet på en rigtig iPhone eller med den rigtige AI endnu – kun i testbrowser med falske svar.
+
+## v350 – Ret grund og udhuse med ord
+- **Sig eller skriv:** “spejlvend grunden”, “drej grunden 90 grader”, “fjern skur 2”, “omdøb udhuset til carport” – når kortets grund og bygninger ligger forkert om det tegnede hus.
+- **Adresseforslag:** et tomt svar (fx ved dårlig forbindelse) huskes ikke længere, så forslagene kommer, når man skriver videre.
 
 ## v349 – Hologram i flere etager, flyt terrassen med fingeren
 
@@ -180,6 +194,7 @@
 - **Ny fane: Plan.** *Min målfordeling:* skriv, hvor mange procent hvert papir skal fylde, og se afstanden i kroner – og hvordan nye penge kan fordeles uden at sælge noget. *Opsparing:* se et dårligt, et middel og et godt forløb, risikoen for tab og hvad omkostningerne koster. Alle antagelser er dine egne.
 - **Gennemsnitslinjer på grafen:** 50- og 200-dages snit på 1M, 6M og 1Å, med afstand og seneste krydsning.
 - **Vigtig rettelse i synkroniseringen:** en ny enhed (eller en telefon, hvor browserens lager er ryddet) kunne tømme beholdning, liste, profil og jobprofil på serveren og på dine andre enheder. Nu hentes det gemte altid først, og to enheders rettelser lægges sammen.
+- **Sikkerhedskopi:** forsvinder meget på én gang, gemmer serveren den forrige udgave i ca. 30 dage. Under Konto → Synkronisering kan du gendanne det eller slette kopien helt.
 - **Vigtig rettelse i synkroniseringen (2):** kunne telefonens lager ikke læses ved start, så det ud, som om alt var slettet – og minder, opgaver og samtaler blev slettet på serveren. Nu slettes intet, medmindre lageret er læst uden fejl; det gemte hentes ned igen.
 - **Målfordeling, opsparing, værdi over tid og Jarvis' tidligere bud** følger nu med til dine andre enheder.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
