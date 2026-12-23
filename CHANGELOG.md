@@ -1,6 +1,6 @@
 # Changelog
 
-## v353 – Udestuen i ét plan også på facadetegningerne
+## v354 – Udestuen i ét plan også på facadetegningerne
 
 - **Facader:** i huse med flere etager tegnes udestuen nu lav med sit eget flade tag, og husets facade ses ovenover.
 - **Mængder:** ydervægsarealet regner udestuen i én etage (før blev den talt i fuld højde).
