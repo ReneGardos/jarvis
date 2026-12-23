@@ -210,6 +210,23 @@ export function applyOp(model, op) {
       m.walls.push(cut.wall);
       return { m, tekst: `${r.navn} er delt med en væg på ${dk(cut.len / 1000)} m${cut.wall.openings.length ? " med dør" : ""}.` };
     }
+    if (kind === "drejgrund" || kind === "spejlgrund" || kind === "fjernudhus" || kind === "omdoebudhus") {
+      // Grund og udhuse fra kortet: drej, spejlvend, fjern eller omdøb – når kortet ikke ligger rigtigt om det tegnede hus
+      const site = m.site || {}, us = site.udhuse || []; if (!site.grundPts?.length && !us.length) throw new Error("Der er ingen grund eller udhuse på tegningen – sæt adressen på først (⋯ → Sæt adresse på tegningen).");
+      if (kind === "fjernudhus" || kind === "omdoebudhus") {
+        const want = norm(op.navn || op.udhus || op.rum), i = us.findIndex((u) => norm(u.type) === want) >= 0 ? us.findIndex((u) => norm(u.type) === want) : us.findIndex((u) => want && norm(u.type).includes(want));
+        if (i < 0) throw new Error(`Jeg kan ikke finde "${op.navn || op.udhus || ""}". På grunden står: ${us.map((u) => u.type).join(", ") || "ingen udhuse"}.`);
+        if (kind === "omdoebudhus") { const til = String(op.til || "").trim().slice(0, 30); if (!til) throw new Error("Hvad skal det hedde?"); const gl = us[i].type; us[i] = { ...us[i], type: til }; m.site = { ...site, udhuse: us }; return { m, tekst: `${gl} hedder nu ${til}.` }; }
+        const gl = us[i].type; m.site = { ...site, udhuse: us.filter((_, k) => k !== i) }; return { m, tekst: `${gl} er fjernet fra grunden.` };
+      }
+      const xs = m.walls.flatMap((w) => [w.x1, w.x2]), ys = m.walls.flatMap((w) => [w.y1, w.y2]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      let T, tekst;
+      if (kind === "drejgrund") { const k = ((Math.round((+op.grader || 90) / 90) % 4) + 4) % 4; if (!k) throw new Error("Hvor meget skal grunden drejes? Sig 90, 180 eller 270 grader.");
+        T = ([x, y]) => { let dx = x - cx, dy = y - cy; for (let n = 0; n < k; n++) [dx, dy] = [-dy, dx]; return [Math.round(cx + dx), Math.round(cy + dy)]; }; tekst = `Grund og udhuse er drejet ${k * 90}° om huset.`; }
+      else { const lodret = /nord|syd|op|ned|lodret|y/i.test(op.akse || op.retning || ""); T = ([x, y]) => (lodret ? [x, Math.round(2 * cy - y)] : [Math.round(2 * cx - x), y]); tekst = `Grund og udhuse er spejlvendt ${lodret ? "nord-syd" : "øst-vest"}.`; }
+      const ny = { ...site, udhuse: us.map((u) => ({ ...u, pts: (u.pts || []).map(T) })) }; if (site.grundPts?.length) ny.grundPts = site.grundPts.map(T); if (site.addrPt) ny.addrPt = T(site.addrPt); delete ny.frame;
+      m.site = ny; return { m, tekst: tekst + " Nord følger ikke længere kortet." };
+    }
     if (kind === "tag") {
       const T = { saddeltag: "gable", sadeltag: "gable", gable: "gable", valmtag: "hip", valm: "hip", hip: "hip", fladt: "flat", flat: "flat", fladttag: "flat", ensidig: "mono", mono: "mono" }, type = T[norm(op.type)] || m.roof?.type || "gable";
       const p = +op.haeldning; m.roof = { ...(m.roof || {}), type, ...(p >= 0 && p <= 60 && op.haeldning != null ? { pitch: Math.round(p) } : {}) };
@@ -242,7 +259,7 @@ export function describeModel(m) {
   const open = (r, s) => { const out = []; for (const { w } of wallsOnSide(m, r, s)) { const [a, z] = span(w, r); for (const o of w.openings || []) if (o.pos >= a && o.pos <= z) out.push(`${o.type === "door" ? "dør" : "vindue"} ${dk(o.width / 10)}cm`); } return out; };
   const things = (r) => (m.items || []).filter((it) => it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1).map((it) => it.type);
   const lines = rooms.map((r) => `- ${r.navn}: ${dk((r.bbox.x1 - r.bbox.x0) / 1000)} × ${dk((r.bbox.y1 - r.bbox.y0) / 1000)} m (${dk(r.area)} m²). ` + ["n", "s", "e", "w"].map((s) => { const o = open(r, s); return `${SIDE_NAME[s]}: ${nb(r, s).join("+") || "ydervæg"}${o.length ? " [" + o.join(", ") + "]" : ""}`; }).join(", ") + (things(r).length ? `. Møbler: ${things(r).join(", ")}` : ""));
-  return `Rum (bredde øst-vest × dybde nord-syd; nord er op på skærmen):\n${lines.join("\n")}\nTag: ${m.roof?.type || "gable"} ${m.roof?.pitch ?? ""}°. Etager: ${m.floors || 1}. Væghøjde: ${m.wallHeight || 2600} mm.`;
+  return `Rum (bredde øst-vest × dybde nord-syd; nord er op på skærmen):\n${lines.join("\n")}${m.site?.udhuse?.length || m.site?.grundPts?.length ? `\nPå grunden (fra kortet): ${m.site.grundPts?.length ? "skel tegnet" : "skel mangler"}; bygninger: ${(m.site.udhuse || []).map((u) => u.type).join(", ") || "ingen"}.` : ""}\nTag: ${m.roof?.type || "gable"} ${m.roof?.pitch ?? ""}°. Etager: ${m.floors || 1}. Væghøjde: ${m.wallHeight || 2600} mm.`;
 }
 
 export const OPS_PROMPT = `Du retter en plantegning ud fra det, brugeren siger. Svar KUN med JSON: {"aendringer":[...],"svar":"kort sætning på dansk"}
@@ -264,6 +281,8 @@ Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"udestue","rum":"Stue"}   // gør rummet til en let tilbygning/udestue med glasvægge og eget fladt tag
 {"op":"terrasse","side":"syd","bredde":6000,"dybde":4000,"rum":"Stue"}   // terrasse på grunden op ad huset; "rum" = ud for det rum; mål og side kun hvis de bliver nævnt.   {"op":"fjern_terrasse"}
 {"op":"indkoersel","side":"øst","bredde":3500}   // indkørsel fra huset ud til skel.   {"op":"fjern_indkoersel"}
+{"op":"drej_grund","grader":90}   {"op":"spejl_grund","akse":"øst-vest|nord-syd"}   // når grund og udhuse fra kortet ligger forkert om huset
+{"op":"fjern_udhus","navn":"Skur 2"}   {"op":"omdoeb_udhus","navn":"Udhus","til":"Carport"}   // bygninger på grunden (ikke rum i huset)
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"etager","antal":2}   {"op":"vaeghoejde","mm":2500}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
@@ -297,9 +316,9 @@ export function outerDoor(m, r) { for (const s of ["n", "s", "e", "w"]) for (con
 export function looksLikeEdit(text, m) {
   const t = String(text || "").toLowerCase().trim(); if (!m?.walls?.length || t.length < 6 || t.length > 260) return false;
   if (/\b(adresse|matrikel|byggesag|ny tegning|tegn et (nyt )?hus|\d{4}\s+[a-zæøå])/i.test(t)) return false;   // nyt hus eller adresseopslag hører ikke til her
-  const verb = /(^|\s)(flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
+  const verb = /(^|\s)(flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
-  const thing = /væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */

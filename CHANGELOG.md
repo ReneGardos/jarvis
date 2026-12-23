@@ -1,5 +1,9 @@
 # Changelog
 
+## v350 – Ret grund og udhuse med ord
+- **Sig eller skriv:** “spejlvend grunden”, “drej grunden 90 grader”, “fjern skur 2”, “omdøb udhuset til carport” – når kortets grund og bygninger ligger forkert om det tegnede hus.
+- **Adresseforslag:** et tomt svar (fx ved dårlig forbindelse) huskes ikke længere, så forslagene kommer, når man skriver videre.
+
 ## v349 – Hologram i flere etager, flyt terrassen med fingeren
 
 - **Hologram:** døre er gule og vinduer lyseblå, så de kan kendes fra hinanden. Huse i flere etager vises med etagedæk (med trappehul), og højde, mål og tryk-felter følger alle etager.
