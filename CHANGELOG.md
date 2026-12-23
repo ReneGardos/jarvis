@@ -1,5 +1,10 @@
 # Changelog
 
+## v346 – Adresse på tegningen: kun egne udhuse, forslag til adressen, og boksen kan lukkes
+- **Naboernes bygninger** blev talt med som anekser. Nu tages kun bygninger inden for skellet med – eller højst tre tæt på huset, når skellet ikke kan hentes. Jarvis skriver, hvor mange der er udeladt.
+- **Adressefeltet** har forslag, mens du skriver (samme som i Ejendomsmappen), i stedet for en tom boks.
+- **Beskedboksen** over tegningen lukkes med et tryk, og resultatet vises i et vindue med luk-knap.
+
 ## v345 – Tegning: møbler ovenpå, trappehul og terrasse/indkørsel
 
 - **Øvre etager i 3D:** etagedæk med trægulv mellem etagerne, møblerne på 1. og 2. sal vises, og trappen laver hul i dækket og når helt op til næste gulv.

@@ -299,13 +299,19 @@ export function renderDrawing(host) {
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
   $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
   $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); setModel({ ...mm, floors: n }); refresh(); $("#cadFloors").textContent = `Etager: ${n} – skift`; toast(n === 1 ? "Huset er nu i ét plan" : `Huset er nu i ${n} etager – stueplanets vinduer er gentaget ovenpå`); };
-  $("#cadAddr").onclick = async () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
-    const adr = (prompt("Hvilken adresse ligger huset på?", cur.site?.adresse || "") || "").trim(); if (!adr) return;
-    $("#cadMsg").textContent = "⏳ Henter grund, udhuse og kortdata for " + adr + " …";
-    try { const { api } = await import("./account.js"), S = await import("./site-attach.js"), d = await api(`/api/property/dossier?adresse=${encodeURIComponent(adr)}`, { timeoutMs: 60000 }), r = S.attachSite(cur, d);
-      if (r.fejl) return ($("#cadMsg").textContent = "⚠️ " + r.fejl);
-      setModel(r.m); refresh(); $("#cadMsg").textContent = "✓ " + r.tekst + " " + r.noter.join(" ");
-    } catch (e) { $("#cadMsg").textContent = "⚠️ Adressen kunne ikke hentes: " + (e.message || e); } };
+  // Beskedboksen over tegningen kan altid lukkes med et tryk
+  { const msg = $("#cadMsg"); if (msg && !msg.dataset.luk) { msg.dataset.luk = "1"; msg.title = "Tryk for at lukke"; msg.addEventListener("click", () => (msg.textContent = "")); } }
+  $("#cadAddr").onclick = () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
+    cadSheet("Sæt adresse på tegningen", `<p class="muted" style="margin:0 0 10px">Skriv adressen – vælg et af forslagene. Jarvis henter skel og udhuse på grunden og lægger dem om huset.</p>
+      <form id="cadAddrForm" autocomplete="off" style="display:grid;gap:10px"><input id="cadAddrIn" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(cur.site?.adresse || "")}" style="width:100%"/><button class="btn primary" type="submit">Hent grund og udhuse</button></form><p id="cadAddrMsg" class="muted" style="margin:10px 0 0" aria-live="polite"></p>`, async (ov) => {
+      const inp = ov.querySelector("#cadAddrIn"), out = ov.querySelector("#cadAddrMsg"), form = ov.querySelector("#cadAddrForm");
+      try { const { attachAddressSuggest } = await import("./addr-suggest.js"); attachAddressSuggest(inp, { onPick: () => form.requestSubmit() }); } catch {}
+      setTimeout(() => inp.focus(), 60);
+      form.onsubmit = async (e) => { e.preventDefault(); const adr = inp.value.trim(); if (!adr) return; out.textContent = "⏳ Henter kortdata for " + adr + " …"; form.querySelector("button").disabled = true;
+        try { const { api } = await import("./account.js"), S = await import("./site-attach.js"), d = await api(`/api/property/dossier?adresse=${encodeURIComponent(adr)}`, { timeoutMs: 60000 }), r = S.attachSite(getModel(), d);
+          if (r.fejl) { out.textContent = "⚠️ " + r.fejl; form.querySelector("button").disabled = false; return; }
+          setModel(r.m); refresh(); ov.remove(); cadSheet("Adressen er sat på", `<p>✓ ${esc(r.tekst)}</p><ul class="pi-why">${r.noter.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`);
+        } catch (err) { out.textContent = "⚠️ Adressen kunne ikke hentes: " + (err.message || err); form.querySelector("button").disabled = false; } }; }); };
   $("#cadUdhus").onclick = async () => { closeMenu(); const us = getModel().site?.udhuse || []; if (!us.length) return toast("Der er ingen udhuse på tegningen – sæt adressen på først");
     let i = 0; if (us.length > 1) { const v = prompt("Hvilket udhus?\n" + us.map((u, k) => `${k + 1}: ${u.type}${u.areal ? " (" + u.areal + " m²)" : ""}`).join("\n"), "1"); i = Math.max(0, Math.min(us.length - 1, (parseInt(v, 10) || 1) - 1)); if (v == null) return; }
     const S = await import("./site-attach.js"), um = S.outbuildingModel(us[i], i + 1); if (!um) return toast("Udhusets omrids kunne ikke bruges");
