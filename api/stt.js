@@ -17,8 +17,15 @@ const BASE_PROMPT = { da: "Hej Jarvis. Det er René. Vi taler dansk om rengørin
 /** Har Whisper bare gentaget prompten (sker ved stilhed)? Ren funktion. */
 export function echoesPrompt(text, prompt) {
   const w = (x) => String(x || "").toLowerCase().replace(/[^a-zæøå0-9 ]+/g, " ").split(/\s+/).filter((y) => y.length > 1);
-  const t = w(text), known = new Set(w(prompt));
-  return t.length >= 3 && t.filter((x) => known.has(x)).length / t.length >= 0.85;
+  const t = w(text), p = w(prompt), known = new Set(p);
+  if (t.length < 3) return false;
+  // Et ægte ekko er en lang stump af ordlisten ord for ord. Korte kommandoer, der tilfældigvis bruger ordlistens ord
+  // ("tegn en raket" på lærredet, hvor ordlisten er tegne-ord), er rigtig tale.
+  let run = 0, at = 0;
+  for (let i = 0; i < t.length; i++) for (let j = 0; j < p.length; j++) { let k = 0; while (t[i + k] && t[i + k] === p[j + k]) k++; if (k > run) { run = k; at = j; } }
+  // ordlistens begyndelse ("Hej Jarvis, det er René") er det, Whisper oftest gentager ved stilhed
+  if (at <= 1 && run >= 4 && run >= t.length * 0.7) return true;
+  return run >= Math.min(6, Math.max(4, p.length - 1)) || (t.length >= 6 && t.filter((x) => known.has(x)).length / t.length >= 0.85);
 }
 
 // Hvad Whisper finder på, når der kun er stilhed eller støj (lært af undertekster i træningsdata).
@@ -71,10 +78,17 @@ export function pickBetter(a, b) {
   return score(b) > score(a) + 0.05 ? "b" : "a";
 }
 
-/** Ordlisten til Whisper: faste fagord + navne fra appen. Kort, fordi Whisper kun læser de sidste ~224 tokens. Ren funktion. */
-export function buildPrompt(lang, extra = "") {
-  const clean = String(extra || "").replace(/[\u0000-\u001f<>{}]/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
-  return [BASE_PROMPT[lang] || BASE_PROMPT.da, clean].filter(Boolean).join(" ");
+const GREET = { da: "Hej Jarvis. Det er René.", en: "Hi Jarvis, it's René." };
+const tidy = (x, n) => String(x || "").replace(/[\u0000-\u001f<>{}]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+/**
+ * Ordlisten til Whisper: faste fagord + navne fra appen. Kort, fordi Whisper kun læser de sidste ~224 tokens. Ren funktion.
+ * ctx: hvad der tales om lige nu (fx tegne-ord på lærredet). Så erstatter den firma-ordene, der ellers trækker
+ * udskriften mod "rengøring" og "faktura", når René siger "raket" eller "spejlvend".
+ */
+export function buildPrompt(lang, extra = "", ctx = "") {
+  const c = tidy(ctx, 500);
+  const base = c ? `${GREET[lang] || GREET.da} ${c}` : BASE_PROMPT[lang] || BASE_PROMPT.da;
+  return [base, tidy(extra, c ? 200 : 400)].filter(Boolean).join(" ");
 }
 
 export default async function handler(req) {
@@ -99,7 +113,7 @@ export default async function handler(req) {
   const langIn = (q.get("lang") || "da").toLowerCase();
   const lang = LANGS.has(langIn) ? langIn : "da";
   const ext = /mp4|m4a/.test(ct) ? "m4a" : /ogg/.test(ct) ? "ogg" : /wav/.test(ct) ? "wav" : /mpeg|mp3/.test(ct) ? "mp3" : "webm";
-  const prompt = buildPrompt(lang, q.get("prompt") || "");
+  const prompt = buildPrompt(lang, q.get("prompt") || "", q.get("ctx") || "");
 
   const form = (model, withPrompt) => {
     const fd = new FormData();

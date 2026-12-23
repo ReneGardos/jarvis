@@ -1,9 +1,17 @@
 # Changelog
 
-## "Nogle vigtige mails?" virker i chatten (app v326) – 23. december 2026
+## "Nogle vigtige mails?" virker i chatten (app v328) – 23. december 2026
 
 - **Fejlen "Ingen mailkonto forbundet"**, selvom Gmail er forbundet: modellen sendte en skabelon (`{{last_unread_uid}}`) som mail-id, og uden kontonavn i id'et ledte serveren efter en gammel IMAP-konto. Nu genkendes skabeloner: chatten viser i stedet dine vigtige ulæste mails, serveren svarer "ugyldigt mail-id", og agent-værktøjet beder modellen hente indbakken først.
 - **Vigtige mails = mails fra mennesker:** "vigtige mails" sorterer notifikationer (fx GitHub), nyhedsbreve og no-reply fra og viser ulæste først – både i chatten (`mail_check` med `important`) og for agenterne (`mail_inbox` med `important`).
+## Tale & tegning 8: Jarvis hører hele sætningen og tegner præcis det, du siger (app v327)
+
+- **Hele sætninger:** holder du en tænkepause midt i en sætning ("tegn en raket med … røde finner"), venter Jarvis på resten og sender det hele som ét ønske. Pausen, før en sætning sendes på sider, der lytter med, er 1,4 sek. i stedet for 1 sek.
+- **Talegenkendelsen kender siden:** på Lærred, Skriv og Design-studie får den sidens ord ("tegn", "spejlvend", "raket", "gem som PDF" …) i stedet for firma-ord som "rengøring" og "faktura", så den gætter rigtigt. Korte kommandoer bliver ikke længere smidt væk, fordi de ligner ordlisten.
+- **Tegningen hænger sammen:** hver ting (raket, hus, træ …) har sin egen ramme, og delene tegnes inde i den, så vinduer, døre og finner sidder, hvor de skal, og cirkler forbliver runde.
+- **Præcist og med det samme, uden AI:** "flyt raketten til venstre", "lidt op", "læg den i midten", "øverst til højre", "gør den større/mindre/bredere/dobbelt så stor", "drej den 45 grader", "spejlvend huset", "slet træet". "Den" er den ting, du sidst talte om.
+- **AI'en gør præcis det, du beder om:** den ser tingene med deres placering og bruger dem til "ved siden af", "under" og "på", flytter og skalerer hele ting i stedet for hver del for sig, og sætninger, der kommer, mens den tegner, slås sammen til ét ønske.
+- Gamle tegninger virker som før.
 
 ## v325 – Roligere top på forsiden
 
@@ -12,6 +20,11 @@
 - **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
 - **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
 - **Jarvis har lagt mærke til** står nu under dine kort.
+## v326 – Jarvis finder selv rummene på billedet
+- **Ny hovedmetode:** Jarvis finder væggene på selve billedet (de tykke, mørke streger), lukker dør- og vinduesåbninger og måler hvert rum direkte. AI'en skal kun sætte navne på og læse de trykte mål – ikke tegne rummene.
+- **Afprøvet på en rigtig plantegning:** alle rum findes med de rigtige kanter, også når AI'en peger 2,5 % ved siden af. Åbne rum (køkken + spisestue) bliver ét rum med begge navne.
+- **Reserve – anden gennemgang:** når rummene er aflæst, får AI'en listen og skal finde dem, der mangler på billedet (gang, wc, bryggers og det tredje værelse bliver oftest overset).
+- **📋 Kopiér aflæsning af billede** (under ⋯ i Tegning): kopierer, hvad AI'en så, hvad der blev rettet, og hvad resultatet blev – til fejlsøgning. Selve billedet er ikke med.
 
 ## Design-studie 3: video, fjern baggrund, links og søgbar tekst i PDF – og Skriv-dokumenter i Design-studiet (app v324)
 
@@ -21,6 +34,16 @@
 - **Søgbar PDF:** teksten ligger nu som rigtig tekst i PDF'en, så du kan søge i den og kopiere fra den, og designet ser stadig ud præcis som på skærmen.
 - **Skriv → Design-studie:** knappen 🎨 Design i Skriv (eller "åbn i design-studiet") laver dokumentet om til et design på A4-sider med forside, overskrifter, punkter, tabeller, citater og faktabokse og sidetal, så du kan rette det frit som i Canva.
 - Escape fravælger det valgte element.
+
+## Investering: mere avanceret – varmekort, score del for del, efterprøvning og risiko
+
+- **Rettet:** Bitcoin, Ethereum og Solana manglede i Jarvis' bud, fordi CoinGecko afviste den lange historik. Kurserne hentes nu fra Yahoo (CoinGecko er reserve).
+- **Sådan er scoren regnet:** hvert bud kan foldes ud, så du ser, hvad der trækker op og ned.
+- **Filtre** på Jarvis' bud: danske, USA, krypto – og lav, middel eller høj risiko.
+- **Varmekort** over alle målte papirer, farvet efter seneste dags bevægelse.
+- **Efterprøvning måned for måned:** slog de højeste score gennemsnittet de seneste op til 12 måneder? Vises også, når svaret er nej.
+- **Risiko i min beholdning:** udsving, en dårlig dag, største fald, beta mod S&P 500, hvem der står for risikoen, og hvilke papirer der følges ad.
+- MarketWatch-nyheder hentes fra den nye adresse.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)
 
