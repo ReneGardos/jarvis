@@ -3,6 +3,7 @@
 // · Skriv: samme som at tale, i feltet under lærredet.
 // · Finger/mus: tegn selv med pennen.
 // Tegningen gemmes på enheden (localStorage "jarvis_sketch"), så den er der, når du kommer tilbage.
+import { wish } from "./say.js";
 import { esc, generate } from "./core.js";
 import { register } from "./live-voice.js";
 import { expandLib, LIB_NAMES, quickColor, quickCopy, quickDraw, quickOrder } from "./sketch-lib.js";
@@ -117,7 +118,7 @@ export function micState() {
  * Returnerer et løfte, der er færdigt, når sætningen er tegnet.
  */
 export function hear(text, { quiet = false } = {}) {
-  const t = String(text || "").trim(); if (!t) return Promise.resolve();
+  const t = wish(text); if (!t) return Promise.resolve();
   // "lav en graf …" / "lav en pdf" / "vis et billede af …" mens lærredet er åbent: tag tegningen med over på Bordet
   if (!quiet && deps.go && ["graf", "dok", "billede"].includes(boardKind(t))) return import("./bord-ui.js").then((B) => { B.adopt(S().scene, S().mode); deps.go("bord"); return B.hear(t); });
   if (!quiet) showHeard(t);
