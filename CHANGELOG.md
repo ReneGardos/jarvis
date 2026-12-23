@@ -7,6 +7,9 @@
 - **Lag:** "læg den forrest", "læg træet bagerst", "send den bagud".
 - **Drej-håndtag:** den valgte ting har en blå prik over sig. Træk i den for at dreje, og den klikker fast på hver 15. grad.
 - "I midten" og andre steder, du siger, bliver nu overholdt, også hvis der står noget i forvejen.
+## v332 – Ny fane: Planløsning, og udhus/udestue kommer med
+- **Planløsning (under Projekt):** Jarvis foreslår forbedringer af huset – åbent køkken-alrum, større bad, mere dagslys, to små værelser til ét soveværelse, bad direkte fra soveværelset, dør til bryggers, terrassedør. Hvert forslag vises før/efter med tal og forbehold, og tegnes ind med ét tryk.
+- **Lette rum fra billedet:** udhus, udestue og vinterhave med glas og stolper i stedet for tykke vægge findes nu også og markeres som tilbygning.
 
 ## Lærred 9: færdige ting, farv med et ord, tryk og træk (app v329)
 
