@@ -52,6 +52,7 @@ test("familiehuset: køkken-alrum, soveværelse med dør til bad, børnebad hvor
   const v = F[0].varianter[0], n = v.rum.map((r) => r.navn);
   assert.ok(n.includes("Køkken-alrum") && n.includes("Soveværelse") && n.includes("Børnebad") && n.includes("Walk-in"), n.join());
   assert.ok(!n.includes("Wc") && !n.includes("Køkken")); assert.match(v.passer, /uden at flytte vand og afløb/); assert.ok(v.score.efter > v.score.foer);
+  assert.ok(v.m.items.some((t) => t.type === "koekkenoe") && v.m.items.some((t) => t.type === "spisebord"), "køkken-alrummet har køkkenø og spisebord");
   assert.ok(v.m.items.some((t) => t.type === "koekken") && v.m.items.some((t) => t.type === "seng2") && v.m.items.filter((t) => t.type === "garderobe").length >= 2);
 });
 test("forskellen måles på væglinjerne: en afkortet væg tæller kun med det stykke, der er væk", () => {
