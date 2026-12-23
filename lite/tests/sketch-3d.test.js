@@ -27,3 +27,17 @@ test("3D: jorden ligger under det, der står længst nede, og delene kender dere
   assert.equal(groundLine(m.view(m.applyOps(sc, { back: "rum" }).scene)), null);
   const t = m.to3d(m.view(sc)); assert.ok(t.parts.every((p) => p.group === "bil") && Number.isFinite(t.cx));
 });
+
+test("3D: hjul, vinger og ben lever, går op i filmens længde, og kun hos de ting, det passer til", async () => {
+  const { partLife, partTurn, easier } = await import("../sketch-3d.js");
+  assert.equal(partLife("bil2", "kør", "fælg12").how, "hjul"); assert.equal(partLife("hund", "gå", "ben1").how, "ben"); assert.equal(partLife("fugl", "flyv", "vinge").how, "vinge"); assert.equal(partLife("sommerfugl", "svæv", "prik2").how, "fold");
+  for (const [n, a, id] of [["bil", "hop", "fælg1"], ["stol", "gå", "ben1"], ["fly", "flyv", "vinge"], ["bil", "kør", "krop"]]) assert.equal(partLife(n, a, id), null);
+  for (const how of ["hjul", "ben", "vinge", "fold"]) for (const laps of [1, 2]) partTurn(how, 0, laps).forEach((v, i) => { const e = partTurn(how, 1, laps)[i]; assert.ok(Math.abs(Math.sin(v) - Math.sin(e)) < 1e-6 && Math.abs(Math.cos(v) - Math.cos(e)) < 1e-6, how); });
+  assert.ok(partTurn("hjul", 0.01)[2] < 0, "ruller fremad (mod højre)");
+  assert.equal(easier(60, 0), 1); assert.equal(easier(60, 1), 2); assert.equal(easier(60, 2), 2); assert.equal(easier(16, 1), 1);
+});
+
+test("gem: som film eller billede", () => {
+  for (const [t, as] of [["gem", ""], ["Gem den.", ""], ["gem den som video", "video"], ["gem filmen", "video"], ["gem videoen", "video"], ["gem billedet", "image"], ["gem det som et billede", "image"], ["kan du gemme den som mp4", "video"]]) { const r = m.sketchIntent(t); assert.equal(r.mode, "save", t); assert.equal(r.as, as, t); }
+  for (const t of ["lav en video", "gem huset bag træet"]) assert.notEqual(m.sketchIntent(t).mode, "save", t);
+});

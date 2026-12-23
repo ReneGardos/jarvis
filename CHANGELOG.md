@@ -1,5 +1,11 @@
 # Changelog
 
+## Lærred 16: gem 3D som film, og hjul, vinger og ben lever i 3D (app v346)
+
+- **3D som film:** sig "gem den", mens noget bevæger sig i 3D, så får du en film. Står alt stille, giver "gem den som video" en tur hele vejen rundt om tegningen. "Gem billedet" giver altid et billede. På telefonen kommer knappen **Del film**, så den kan lægges i Fotos.
+- **Levende dele i 3D:** hjulene drejer, fuglens og sommerfuglens vinger slår, og hunden og mennesket går.
+- Hakker 3D på en telefon, skruer den selv ned for opløsning og skygger.
+
 ## v345 – Tegning: møbler ovenpå, trappehul og terrasse/indkørsel
 
 - **Øvre etager i 3D:** etagedæk med trægulv mellem etagerne, møblerne på 1. og 2. sal vises, og trappen laver hul i dækket og når helt op til næste gulv.

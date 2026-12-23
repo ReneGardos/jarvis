@@ -42,7 +42,8 @@ export function sketchIntent(text) {
   if (/^(?:jarvis )?(?:stop|stop med at lytte|hold op|det var det|tak det var det|slut|færdig nu|luk lærredet)$/i.test(t)) return { mode: "stop", text: t };
   if (/^(?:jarvis )?(?:fortryd|fortryd det|tilbage|nej fortryd|tag det sidste væk|slet det sidste|fjern det sidste)$/i.test(t)) return { mode: "undo", text: t };
   if (/^(?:jarvis )?(?:start forfra|ryd lærredet|ryd det hele|slet det hele|ny tegning|tomt lærred|blankt lærred)$/i.test(t)) return { mode: "clear", text: t };
-  if (/^(?:jarvis )?(?:gem|gem (?:den|det|tegningen|billedet|videoen)|download (?:den|det)|hent (?:den|det))$/i.test(t)) return { mode: "save", text: t };
+  const sv = /^(?:jarvis )?(?:kan du )?(?:gem|gemme|download|hent)(?: (den|det|tegningen|billedet|videoen|filmen|et billede|en video|en film))?(?: (?:som|i) (?:en |et )?(video|film|mp4|billede|foto|png|fotos))?$/i.exec(t);
+  if (sv) return { mode: "save", text: t, as: /video|film|mp4/.test(`${sv[1]} ${sv[2]}`) ? "video" : /billede|foto|png/.test(`${sv[1]} ${sv[2]}`) ? "image" : "" };
   const to = "(?:lav|gør|lave|gøre|lav den|lav det|gør den|gør det|lav tegningen|vis|vis den|vis det|skift|hop|gå|lav om|om)";
   if (rx("3d|3-d|tre d|tredimensionel|tredimensionelt|i 3d|i rummet|model").test(t) && new RegExp(to, "i").test(t)) return { mode: "3d", text: t };
   if (/^(?:3d|3-d|tre d)$/i.test(t)) return { mode: "3d", text: t };
