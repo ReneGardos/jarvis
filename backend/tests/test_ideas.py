@@ -30,9 +30,9 @@ def test_overskrifter_flytter_scoren_hoejst_seks_point():
     heads = [{"titel": "Novo stiger efter opjustering", "url": "https://x/1", "sentiment": 1.0}, {"titel": "Novo rekord", "url": "https://x/2", "sentiment": 1.0},
              {"titel": "Novo vækst", "url": "https://x/3", "sentiment": 1.0}, {"titel": "Vestas dykker", "url": "https://x/4", "sentiment": -1.0}]
     op = I.news_adjust(idea, heads, "Novo")
-    assert op["score"] == idea["score"] + 6 and "3 positive overskrifter i dag" in op["grunde"] and len(op["nyheder"]) == 2
+    assert op["score"] == idea["score"] + 6 and "3 positive overskrifter det seneste døgn" in op["grunde"] and len(op["nyheder"]) == 2
     ned = I.news_adjust(idea, heads, "Vestas")
-    assert ned["score"] == idea["score"] - 3 and "1 negativ overskrift i dag" in ned["advarsler"]
+    assert ned["score"] == idea["score"] - 3 and "1 negativ overskrift det seneste døgn" in ned["advarsler"]
     assert I.news_adjust(idea, heads, "Carlsberg") is idea
 
 
@@ -120,7 +120,7 @@ def test_dage_parres_paa_dato_og_moenter_uden_weekend():
     start = 1766361600                                     # mandag 22/12-2025 00:00 UTC
     pts = [[start + i * dag, 100 + i] for i in range(14)]
     d = I.daily(pts, krypto=True)
-    assert len(d) == 10 and d[0] == ("2025-12-22", 100.0) and d[5][0] == "2025-12-29"          # to weekender er væk
+    assert len(d) == 11 and d[-1] == ("2026-01-04", 113.0) and d[0] == ("2025-12-22", 100.0) and d[5][0] == "2025-12-29"          # weekender er væk, men den seneste dag (søndag) beholdes
     assert len(I.daily(pts)) == 14 and I.daily([[start, 1], [start + 3600, 2]]) == [("2025-12-22", 2.0)]
     a = [(f"d{i:03}", 100.0 + i) for i in range(100)]
     b = [(f"d{i:03}", 50.0 + i) for i in range(100) if i % 10]                                  # b mangler hver tiende dag (helligdage)
@@ -128,3 +128,50 @@ def test_dage_parres_paa_dato_og_moenter_uden_weekend():
     assert len(r["a"]) == len(r["b"]) == 90 and r["kort"] == [] and r["a"][0] == 101.0 and r["b"][0] == 51.0
     uden = I.align({"a": a[:70], "b": [(f"x{i}", 1.0) for i in range(70)]})                     # intet overlap → hver for sig
     assert len(uden["a"]) == 70 and len(uden["b"]) == 70 and I.align({"a": a[:5]}) == {"a": []}
+
+
+def test_nyheder_findes_paa_rigtige_navne_og_ikke_paa_delord():
+    from app.services import markets as M
+    h = lambda *ts: [{"titel": x, "url": "https://x"} for x in ts]  # noqa: E731
+    find = lambda s, *ts: [x["titel"] for x in M.about(h(*ts), M.names(M.resolve(s)))]  # noqa: E731
+    assert find("COST", "Costs are rising", "Costco beats estimates") == ["Costco beats estimates"]
+    assert find("NVDA", "Nvidia's record", "Nvidias rekord", "NVIDIA up") == ["Nvidia's record", "Nvidias rekord", "NVIDIA up"]
+    assert find("btc", "Bitcoin falls") and find("V", "Visa beats") and not find("META", "Metal prices", "meta analysis")
+    assert find("novo", "Novonesis opjusterer", "Novo-aktien falder", "Novo Nordisks nye pille") == ["Novo-aktien falder", "Novo Nordisks nye pille"]
+    assert not find("tryg", "Tryghed for pensionister") and M.names(M.resolve("SAP.DE")) == ["SAP.DE"]
+
+
+def test_temaer_tager_ikke_delord():
+    tema = lambda x: [r["tema"] for r in I.themes([{"titel": x, "url": "https://x"}])]  # noqa: E731
+    for x in ("Konkurrenter presser Netto", "CEO told staff to return", "Market turmoil hits Europe", "Dansk vinder af milliardkontrakt"):
+        assert tema(x) == [], x
+    assert tema("Rentefald på vej") == ["Renter og inflation"] and tema("Fed holds steady") == ["Renter og inflation"] and tema("AI-aktier stiger") == ["AI og teknologi"]
+    assert tema("Olieprisen stiger") == ["Energi og råvarer"] and tema("Trump varsler straftold") == ["Handel og politik"] and tema("Danske Bank ansætter") == ["Danske selskaber"]
+
+
+def test_ai_fakta_har_alle_tal_og_raad_smides_vaek():
+    assert "None" not in I.thesis_facts("X", I.score_idea(serie(100, 0.12, hak=0.006)), [])
+    r = I.thesis_clean({"kort": "Du bør købe aktien.", "for": ["Køb nu", "Selskabet vil købe egne aktier"], "imod": ["Vi anbefaler at sælge"], "hold_oeje": ["Sælg aktien ved 100", "Regnskab"]}, [])
+    assert r == {"kort": "", "for": [{"tekst": "Selskabet vil købe egne aktier"}], "imod": [], "hold_oeje": ["Regnskab"]}
+
+
+def test_ideas_hele_vejen_dubletter_valuta_og_gamle_nyheder(monkeypatch):
+    import asyncio
+    import time
+    from app.services import markets as M
+    async def closes(db, name, rng="2y"):
+        if name == "AMD":
+            raise RuntimeError("ingen kurser")
+        return M.resolve(name), serie(100, 0.1, 520, hak=0.006)
+    async def feed(sprog="", limit=10):
+        nu = int(time.time())
+        return [{"titel": "Nvidia rekord", "url": "https://a", "tid": nu - 60}, {"titel": "Tesla rekord", "url": "https://b", "tid": nu - 5 * 86400}]
+    monkeypatch.setattr(I, "_closes", closes)
+    monkeypatch.setattr(M, "feed_news", feed)
+    I._cache.clear()
+    r = asyncio.run(I.ideas(None, ["NOVO-B.CO", "SAP.DE"]))
+    I._cache.clear()
+    a = {x["symbol"]: x for x in r["alle"]}
+    assert r["sprunget_over"] == 1 and "NOVO-B.CO" not in a                          # kun AMD mangler; dubletten tæller ikke som fejl
+    assert a["NVDA"]["navn"] == "Nvidia" and a["NVDA"]["valuta"] == "USD" and a["novo"]["valuta"] == "DKK" and a["SAP.DE"]["klasse"] == "andet" and a["SAP.DE"]["valuta"] == ""
+    assert a["NVDA"]["dele"]["Dagens nyheder"] == 3.0 and "Dagens nyheder" not in a["TSLA"]["dele"]      # fem dage gammel overskrift flytter ikke scoren
