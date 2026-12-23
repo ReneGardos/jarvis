@@ -1,5 +1,10 @@
 # Changelog
 
+## v346 – Hologram i flere etager, flyt terrassen med fingeren
+
+- **Hologram:** døre er gule og vinduer lyseblå, så de kan kendes fra hinanden. Huse i flere etager vises med etagedæk (med trappehul), og højde, mål og tryk-felter følger alle etager.
+- **Terrasse og indkørsel** kan trækkes rundt i planen med værktøjet Vælg (de bliver på grunden) og slettes med Ret → viskelæder. De er med i “Pris for valgene” under Design (vejledende: terrasse 1.600 kr/m², indkørsel 900 kr/m² ekskl. moms).
+
 ## v345 – Tegning: møbler ovenpå, trappehul og terrasse/indkørsel
 
 - **Øvre etager i 3D:** etagedæk med trægulv mellem etagerne, møblerne på 1. og 2. sal vises, og trappen laver hul i dækket og når helt op til næste gulv.

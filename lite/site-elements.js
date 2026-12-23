@@ -85,11 +85,26 @@ export function removeSiteElement(m, type, side = null) {
   return { m: n, tekst: `${SITE_TYPES[type].navn} er fjernet.` };
 }
 
+/** Flyt et element, så dets midte ligger i [x, y] (mm). Størrelsen bevares, og det holdes inde på grunden. */
+export function moveSiteElement(m, id, [x, y]) {
+  const i = (m?.site?.elementer || []).findIndex((e) => e.id === id); if (i < 0) return m;
+  const n = clone(m), e = n.site.elementer[i], w = e.x1 - e.x0, d = e.y1 - e.y0, pb = plotBox(m);
+  let cx = Math.round(x / 50) * 50, cy = Math.round(y / 50) * 50;
+  if (pb && pb.x1 - pb.x0 >= w && pb.y1 - pb.y0 >= d) { cx = clamp(cx, pb.x0 + w / 2, pb.x1 - w / 2); cy = clamp(cy, pb.y0 + d / 2, pb.y1 - d / 2); }
+  Object.assign(e, { x0: Math.round(cx - w / 2), x1: Math.round(cx + w / 2), y0: Math.round(cy - d / 2), y1: Math.round(cy + d / 2) });
+  return n;
+}
+/** Fjern ét element ud fra dets id. */
+export function removeSiteById(m, id) { if (!(m?.site?.elementer || []).some((e) => e.id === id)) return m; const n = clone(m); n.site.elementer = n.site.elementer.filter((e) => e.id !== id); return n; }
+/** Vejledende pris (ekskl. moms) for elementerne på grunden – samme form som de andre prisrækker. */
+export const SITE_KR = { terrasse: 1600, indkoersel: 900 };
+export function siteCost(m) { return siteParts(m).map((e) => ({ post: `${e.navn} (${e.belaegning.toLowerCase()})`, mængde: e.areal, enhed: "m²", beløb: Math.round(e.areal * SITE_KR[e.type]) })); }
+
 /** Elementerne som SVG-figurer i modelkoordinater (y vendt), til plan og situationsplan. */
-export function sitePartsSVG(m, { Y = (y) => -y, fs = 300, stroke = 25 } = {}) {
+export function sitePartsSVG(m, { Y = (y) => -y, fs = 300, stroke = 25, sel = null } = {}) {
   return siteParts(m).map((e) => {
     const x = e.x0, y = Y(e.y1), w = e.x1 - e.x0, h = e.y1 - e.y0, lines = [];
     if (e.type === "terrasse") for (let k = 1; k * 300 < (w > h ? h : w); k++) lines.push(w > h ? `M${x} ${y + k * 300}h${w}` : `M${x + k * 300} ${y}v${h}`);
-    return `<g class="site-el site-${e.type}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${e.color}" fill-opacity="${e.type === "terrasse" ? 0.35 : 0.28}" stroke="${e.color}" stroke-width="${stroke}"/>${lines.length ? `<path d="${lines.join("")}" stroke="${e.color}" stroke-opacity=".55" stroke-width="${stroke * 0.5}" fill="none"/>` : ""}<text x="${x + w / 2}" y="${y + h / 2 + fs * 0.35}" font-size="${fs}" text-anchor="middle" fill="currentColor" font-family="Inter, system-ui, sans-serif">${e.navn} ${dk(e.areal)} m²</text></g>`;
+    return `<g class="site-el site-${e.type}${sel === e.id ? " sel" : ""}" data-site="${e.id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${e.color}" fill-opacity="${e.type === "terrasse" ? 0.35 : 0.28}" stroke="${e.color}" stroke-width="${stroke}"/>${lines.length ? `<path d="${lines.join("")}" stroke="${e.color}" stroke-opacity=".55" stroke-width="${stroke * 0.5}" fill="none"/>` : ""}<text x="${x + w / 2}" y="${y + h / 2 + fs * 0.35}" font-size="${fs}" text-anchor="middle" fill="currentColor" font-family="Inter, system-ui, sans-serif">${e.navn} ${dk(e.areal)} m²</text></g>`;
   }).join("");
 }
