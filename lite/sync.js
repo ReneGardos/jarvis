@@ -1,10 +1,19 @@
-import { syncDoc as investDoc } from "./invest.js";
+import { combineInvest, syncDoc as investDoc } from "./invest.js";
 // Synkronisering mellem enheder via Jarvis-serveren.
 //
 // Tre-vejs-fletning pr. element: vi husker et "fingeraftryk" af hvert element ved sidste synkronisering (basis).
 // Så kan vi skelne "slettet her" fra "nyt derovre" og "ændret begge steder" – i stedet for at lade sidste skrivning
 // vinde blindt. Samtaler flettes som forening af beskeder, så ingen besked går tabt. Store vedhæftninger
 // (billeder som data-URL) bliver på enheden og sendes ikke til serveren.
+
+const harVaerdi = (v) => v != null && v !== "" && v !== 0 && !(typeof v === "object" && !Object.keys(v).length);
+/** Samling med ét fast dokument (profil, investering …): flet felt for felt, så en tom enhed ALDRIG overskriver det, der er gemt.
+ *  foerst = den side, der vinder, når begge har skrevet noget i feltet. Ren funktion. */
+export function combineDoc(foerst = {}, anden = {}) {
+  const out = { ...anden, ...foerst };
+  for (const k of Object.keys(out)) if (!harVaerdi(foerst[k]) && harVaerdi(anden[k])) out[k] = anden[k];
+  return out;
+}
 
 /** Samlinger der synkroniseres. Lokale indstillinger, lokale brugerprofiler (PIN-koder) og cache følger ikke med. */
 export const COLLECTIONS = {
@@ -31,14 +40,17 @@ export const COLLECTIONS = {
   "business.quotes": { get: (s) => s.business?.quotes, set: (s, v) => { s.business.quotes = v; }, key: "business" },
   "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
   jobsoeg: { get: (s) => (s.settings.jobsoeg ? [{ id: "jobsoeg", ...s.settings.jobsoeg }] : []),
-    set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings" },
+    set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings", combine: combineDoc },
   // Kursalarmer (Trader) – så serveren kan sende en besked, også når appen er lukket
   alerts: { get: (s) => s.settings.trader?.alerts || [], set: (s, v) => { (s.settings.trader ||= {}).alerts = Array.isArray(v) ? v : []; }, key: "settings" },
   // Investering: listen og beholdningen – så serveren kan give besked om store bevægelser, når appen er lukket
   invest: { get: (s) => [investDoc(s.settings)],
-    set: (s, v) => { const p = v.find((x) => x.id === "invest"); if (p) { if (Array.isArray(p.watch)) (s.settings.trader ||= {}).watch = p.watch; const i = (s.settings.invest ||= {}); if (Array.isArray(p.holdings)) i.holdings = p.holdings; if (p.graense_aktie) i.graense_aktie = p.graense_aktie; if (p.graense_krypto) i.graense_krypto = p.graense_krypto; } }, key: "settings" },
+    set: (s, v) => { const p = v.find((x) => x.id === "invest"); if (p) { if (Array.isArray(p.watch)) (s.settings.trader ||= {}).watch = p.watch; const i = (s.settings.invest ||= {}); if (Array.isArray(p.holdings)) i.holdings = p.holdings; if (p.graense_aktie) i.graense_aktie = p.graense_aktie; if (p.graense_krypto) i.graense_krypto = p.graense_krypto; if (p.maal) i.maal = p.maal; if (p.maalIndskud != null) i.maalIndskud = p.maalIndskud; if (p.opspar && Object.keys(p.opspar).length) i.opspar = p.opspar; } }, key: "settings", combine: combineInvest },
+  // Investering: historik pr. dag (beholdningens værdi og Jarvis' bud) – ét element pr. dag, så to enheder kan lægge sammen
+  investhist: { get: (s) => [...(s.settings.invest?.vaerdi || []).map((x) => ({ id: `v:${x.dato}`, ...x })), ...(s.settings.invest?.bud || []).map((x) => ({ id: `b:${x.dato}`, ...x }))],
+    set: (s, v) => { const i = (s.settings.invest ||= {}), del = (p) => v.filter((x) => String(x.id).startsWith(p) && x.dato).map(({ id, ...x }) => x).sort((a, b) => (a.dato < b.dato ? -1 : 1)); i.vaerdi = del("v:"); i.bud = del("b:"); }, key: "settings" },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
-    set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
+    set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings", combine: combineDoc },
 };
 
 // ---------------- rene hjælpere (testes i node) ----------------
@@ -96,9 +108,10 @@ export function mergeMessages(a = [], b = []) {
  * @param local   elementer på denne enhed
  * @param remote  elementer på serveren
  * @param base    { id: fingeraftryk } fra sidste synkronisering (tom første gang)
+ * @param combine  fletter ét dokument felt for felt (foerst, anden) i stedet for at vælge en hel side
  * @returns { items, base, conflicts }
  */
-export function merge3(local = [], remote = [], base = {}, kind) {
+export function merge3(local = [], remote = [], base = {}, kind, combine) {
   const L = new Map(local.map((x) => [idOf(x), x]));
   const R = new Map(remote.map((x) => [idOf(x), x]));
   const order = [...L.keys(), ...[...R.keys()].filter((k) => !L.has(k))];
@@ -114,7 +127,8 @@ export function merge3(local = [], remote = [], base = {}, kind) {
       else if (b && hr === b) pick = l;                       // kun ændret her
       else {                                                  // ændret begge steder (eller ingen basis)
         conflicts += b ? 1 : 0;
-        if (kind === "conversation") {
+        if (combine) pick = b ? combine(l, r) : combine(r, l);   // første gang på enheden vinder det gemte; ellers det, du lige har rettet her
+        else if (kind === "conversation") {
           const newer = stamp(r) > stamp(l) ? reattach(r, l) : l;
           pick = { ...newer, messages: mergeMessages(l.messages, reattach(r, l).messages) };
         } else pick = stamp(r) > stamp(l) ? reattach(r, l) : l;
@@ -163,7 +177,7 @@ export async function syncAll(deps) {
       const local = all.filter((x) => !x.temp);
       let remote = await api(`/api/sync/${name}`);
       for (let attempt = 0; attempt < 3; attempt++) {
-        const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind);
+        const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind, c.combine);
         status.conflicts += m.conflicts;
         const changedRemote = hash(strip(m.items)) !== hash(strip(remote.data || []));
         const changedLocal = hash(strip(m.items)) !== hash(strip(local));

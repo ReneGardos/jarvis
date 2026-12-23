@@ -47,7 +47,7 @@ test("største bevægelser, hvad der hentes, og det serveren får", () => {
   assert.deepEqual(symbolsToFetch(["novo", "NVDA"], [{ sym: "nvda" }, { sym: "btc" }]), ["novo", "NVDA", "btc", "DKK=X", "EURDKK=X"]);
   assert.deepEqual(symbolsToFetch(["novo"], []), ["novo"]);
   const d = syncDoc({ trader: { watch: ["novo"] }, invest: { holdings: [{ id: "h1", sym: "btc", antal: 0.5, kurs: 50000, hemmelig: 1 }] } });
-  assert.deepEqual(d, { id: "invest", watch: ["novo"], holdings: [{ id: "h1", sym: "btc", antal: 0.5, kurs: 50000, dato: "" }], graense_aktie: 3, graense_krypto: 6 });
+  assert.deepEqual(d, { id: "invest", watch: ["novo"], holdings: [{ id: "h1", sym: "btc", antal: 0.5, kurs: 50000, dato: "" }], graense_aktie: 3, graense_krypto: 6, maal: {}, maalIndskud: 0, opspar: {} });
 });
 
 test("børsernes åbningstid og 'for x min siden'", () => {

@@ -3,6 +3,7 @@
 
 export const FORBEHOLD = "Kurser og nyheder fra offentlige kilder – børskurser kan være op til 15 min forsinkede. Signaler er regnet på historiske kurser. Ikke investeringsrådgivning.";
 export const MAX_WATCH = 25;
+export const DEFAULT_WATCH = ["novo", "vestas", "mærsk", "AAPL", "NVDA", "btc"];      // listen på en ny enhed
 export const RANGES = [["1d", "1D"], ["5d", "1U"], ["1mo", "1M"], ["6mo", "6M"], ["1y", "1Å"], ["5y", "5Å"]];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -129,4 +130,19 @@ export function symbolsToFetch(watch, holdings) {
 
 /** Det, der synkroniseres til serveren, så den kan sende besked om store bevægelser, når appen er lukket. */
 export const syncDoc = (settings) => ({ id: "invest", watch: (settings.trader?.watch || []).slice(0, MAX_WATCH), holdings: (settings.invest?.holdings || []).map((h) => ({ id: h.id, sym: h.sym, antal: h.antal, kurs: h.kurs, dato: h.dato || "" })),
-  graense_aktie: settings.invest?.graense_aktie || 3, graense_krypto: settings.invest?.graense_krypto || 6 });
+  graense_aktie: settings.invest?.graense_aktie || 3, graense_krypto: settings.invest?.graense_krypto || 6,
+  maal: settings.invest?.maal || {}, maalIndskud: settings.invest?.maalIndskud || 0, opspar: settings.invest?.opspar || {} });
+
+/** Flet to enheders investering uden at miste noget: beholdning og liste lægges sammen, resten tages fra `foerst`, hvis den har noget.
+ *  Et papir, der er slettet på én enhed, mens den anden også er ændret, kommer derfor tilbage – hellere det end at det forsvinder. */
+export function combineInvest(foerst = {}, anden = {}) {
+  const fyldt = (v) => v != null && !(typeof v === "object" && !Object.keys(v).length), ids = new Set((foerst.holdings || []).map((h) => h.id));
+  const std = anden.holdings?.length ? [] : DEFAULT_WATCH.map(keyOf);        // en urørt ny enhed skal ikke lægge standardlisten oven i din egen
+  const out = { ...anden, ...foerst, holdings: [...(foerst.holdings || []), ...(anden.holdings || []).filter((h) => !ids.has(h.id))] };
+  out.watch = [...(foerst.watch || [])];
+  for (const w of anden.watch || []) if (!std.includes(keyOf(w))) out.watch = out.watch.length < MAX_WATCH ? addWatch(out.watch, w) : out.watch;
+  if (!out.watch.length) out.watch = [...(anden.watch || [])];
+  for (const k of ["maal", "opspar"]) if (!fyldt(foerst[k]) && fyldt(anden[k])) out[k] = anden[k];
+  if (!foerst.maalIndskud) out.maalIndskud = anden.maalIndskud || 0;
+  return out;
+}

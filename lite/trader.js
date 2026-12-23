@@ -2,6 +2,7 @@
 // Alt regnes på enheden ud fra de daglige lukkekurser, serveren allerede henter til market_analyze (/api/markets/analyze → seneste).
 // Jarvis lægger ALDRIG rigtige ordrer – papirkontoen er legepenge. Ikke rådgivning.
 import { esc, save, state } from "./core.js";
+import { DEFAULT_WATCH } from "./invest.js";
 
 const num = (v) => { const t = String(v ?? "").replace(/\s/g, "").replace(",", "."); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 const pos = (v) => { const n = num(v); return n > 0 ? n : null; };   // 0 fra modellen betyder "ikke angivet"
@@ -231,7 +232,7 @@ export function alertsHtml(alerts, prices = {}) {
     "", `Alarmer tjekkes, når du åbner Jarvis, og på dagens lukkekurs, hvis du har slået notifikationer til.`);
 }
 
-export const DEFAULT_WATCH = ["novo", "vestas", "mærsk", "AAPL", "NVDA", "btc"];
+export { DEFAULT_WATCH };
 // Tåler en halvt udfyldt post (fx kun `alerts`, hentet fra en anden enhed via synkronisering)
 const T = () => { const t = (state.settings.trader ||= {}); t.watch ||= [...DEFAULT_WATCH]; t.alerts ||= []; t.paper ||= newPaper(); return t; };
 const cache = new Map();   // nøgle → {t, data} (10 min), så scan + simulering ikke henter det samme to gange
