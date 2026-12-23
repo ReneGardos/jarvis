@@ -17,7 +17,8 @@ const q = queue();
 
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".wrx")));
 export const live = () => !!R();
-register({ name: "skriv", live, hear: (t) => { hear(t); }, phase: () => micState() });
+register({ name: "skriv", live, hear: (t) => { hear(t); }, phase: () => micState(),
+  vocab: () => "Vi skriver et dokument sammen. Skriv et brev til udlejeren om varmen. Tilføj et afsnit om priser, gør det kortere, mere formelt, ny overskrift, punktopstilling. Gem som PDF. Åbn i Design-studiet." });
 
 // ---------- Dokumentet ----------
 const D = () => import("./docs-ui.js");
