@@ -532,3 +532,14 @@ test("billede + lang systemprompt: skæres til, så to billedkald kan nås inden
   assert.ok(b.max_tokens >= 3000 && estTokens(b.messages) + IMAGE_TOKENS + b.max_tokens <= 8000);
   assert.match(b.messages[0].content, /^ROLLE/); assert.match(b.messages[0].content, /SIDSTE REGEL$/);
 });
+
+test("stt: sidens ord (ctx) erstatter firma-ordene, og korte kommandoer er ikke ekko", async () => {
+  const { buildPrompt, echoesPrompt } = await import("../api/stt.js");
+  const p = buildPrompt("da", "René, Mette", "Vi tegner på lærredet. Tegn en raket. Gør den større, flyt den til venstre.");
+  assert.ok(p.startsWith("Hej Jarvis. Det er René. Vi tegner på lærredet."));
+  assert.ok(!/rengøring|faktura/i.test(p)); assert.ok(p.includes("Mette"));
+  assert.ok(buildPrompt("da", "").includes("rengøring"), "uden ctx: som før");
+  for (const t of ["Tegn en raket.", "Gør den større.", "flyt den til venstre"]) assert.ok(!echoesPrompt(t, p), t);
+  assert.ok(echoesPrompt("Vi tegner på lærredet. Tegn en raket. Gør den større", p));
+  assert.ok(echoesPrompt("Hej Jarvis. Det er René.", p));
+});

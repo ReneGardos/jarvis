@@ -59,3 +59,11 @@ test("3D-print med ord: dele gøres sikre og beskrives, svaret læses", () => {
   assert.match(sys.content, /byg VIDERE/i); assert.match(user.content, /\("Knage"\)/); assert.match(user.content, /gør den højere/);
   assert.match(wordsPrompt([], "", "en knage")[1].content, /ingen model endnu/);
 });
+
+test("halve sætninger: vent på resten, og sæt dem sammen", async () => {
+  const L = await import("../live-voice.js");
+  for (const t of ["Tegn en raket med", "Tegn en raket med.", "og så", "Tegn et hus,", "Lav en", "øh"]) assert.ok(L.unfinished(t), t);
+  for (const t of ["Tegn en raket.", "gør den større", "Gem den.", "Slet det.", "flyt den til venstre", "Hvad er klokken?"]) assert.ok(!L.unfinished(t), t);
+  assert.equal(L.joinParts("Tegn en raket med.", "Røde finner."), "Tegn en raket med røde finner.");
+  assert.equal(L.joinParts("", "Hej"), "Hej");
+});

@@ -5,7 +5,7 @@
 // Tegningen gemmes på enheden (localStorage "jarvis_sketch"), så den er der, når du kommer tilbage.
 import { esc, generate } from "./core.js";
 import { register } from "./live-voice.js";
-import { H, W, applyOps, bounds, emptyScene, fileName, frameAt, center, outline, parseOps, partialAdds, pushUndo, bareOpen, sketchIntent, sketchPrompt, to3d, wantsSketch } from "./sketch.js";
+import { H, W, applyOps, bounds, emptyScene, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
 
 export { wantsSketch };
 const THREE_URL = "./vendor/three.module.min.js"; // r160, ligger i appen (samme som 3D-print), så 3D virker uden net
@@ -15,7 +15,7 @@ const KEY = "jarvis_sketch";
 let SK = null;
 const S = () => {
   if (SK) return SK;
-  try { const j = JSON.parse(localStorage.getItem(KEY) || "null"); if (j?.scene?.shapes) SK = j; } catch {}
+  try { const j = JSON.parse(localStorage.getItem(KEY) || "null"); if (j?.scene?.shapes) { SK = j; SK.scene.objects ||= {}; } } catch {}
   return (SK ||= { scene: emptyScene(), mode: "2d" });
 };
 let root = null, deps = { go: () => {}, voiceTap: () => {}, voiceOn: () => false };
@@ -30,7 +30,8 @@ let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem
 /** Siden kan være tegnet om (fx ved sideskift-animationen) – brug altid den, der står på skærmen nu. */
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
 export const live = () => !!R();
-register({ name: "laerred", live, hear: (t) => { hear(t); } });
+register({ name: "laerred", live, hear: (t) => { hear(t); },
+  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
 
 let saveT = 0;
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S())); } catch {} }, 300); }
@@ -99,10 +100,18 @@ export function micState() {
 export function hear(text, { quiet = false } = {}) {
   const t = String(text || "").trim(); if (!t) return Promise.resolve();
   if (!quiet) showHeard(t);
+  // Sætninger, der kommer, mens Jarvis tegner, samles til én besked – så "tegn et hus" + "med rød dør" bliver ét ønske.
+  const it = sketchIntent(t);
+  if (it.mode === "draw" && waiting && !quickOps(t, S().scene)) { waiting.text += ". " + t; return waiting.done; }
   pending++; setStatus(pending > 1 ? `Tegner … (${pending - 1} i kø)` : "Tegner …");
-  queue = queue.then(() => act(t)).catch((e) => { setStatus("Fejl: " + (e.message || e)); }).finally(() => { pending--; if (!pending && /^Tegner/.test(statusText)) setStatus(""); else if (pending) setStatus(`Tegner … (${pending} i kø)`); });
-  return queue;
+  const job = { text: t };
+  if (it.mode === "draw") waiting = job;
+  job.done = queue = queue.then(() => { if (waiting === job) waiting = null; return act(job.text); })
+    .catch((e) => { setStatus("Fejl: " + (e.message || e)); })
+    .finally(() => { pending--; if (!pending && /^Tegner/.test(statusText)) setStatus(""); else if (pending) setStatus(`Tegner … (${pending} i kø)`); });
+  return job.done;
 }
+let waiting = null, lastAi = null;
 
 async function act(text) {
   const it = sketchIntent(text), s = S();
@@ -122,6 +131,15 @@ async function act(text) {
     return setStatus("Videoen kører – sig “gem” for at gemme den");
   }
   if (bareOpen(text)) { if (s.mode !== "2d") showMode("2d"); return setStatus("Sig hvad jeg skal tegne"); }
+  // Flyt / større / mindre / drej / spejlvend / slet en ting: præcist og med det samme, uden AI.
+  const quick = quickOps(text, s.scene);
+  if (quick) {
+    undo = pushUndo(undo, s.scene);
+    const r = applyOps(s.scene, quick.ops); s.scene = { ...r.scene, last: quick.ops.remove ? r.scene.last : quick.name }; persist();
+    const now = performance.now(); s.scene.shapes.filter((x) => x.group === quick.name).forEach((x) => born.set(x.id, now - 200));
+    if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo(); else redraw();
+    return setStatus(quick.say);
+  }
   // Tegn: tegning og 3D opdateres; står vi i 3D eller video, bliver vi der og ser ændringen dér.
   await draw(text, { video: s.mode === "video" });
   if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo();
@@ -135,7 +153,7 @@ async function draw(text, { video = false } = {}) {
   const onToken = (full) => {                       // figurerne tegnes frem, efterhånden som de bliver skrevet
     if (video) return;
     const adds = partialAdds(full); if (adds.length <= shown) return;
-    const r = applyOps(base, { add: adds }); const now = performance.now();
+    const r = applyOps(base, { objects: partialList(full, "objects"), add: adds }); const now = performance.now();
     r.added.slice(shown).forEach((id) => born.set(id, now));
     shown = adds.length; preview = r.scene; redraw();
   };
@@ -143,6 +161,7 @@ async function draw(text, { video = false } = {}) {
   catch (e) { preview = null; redraw(); setStatus("AI'en svarede ikke: " + (e.message || e)); return false; }
   preview = null;
   const ops = parseOps(raw);
+  lastAi = { said: text, ops };
   if (!ops) { setStatus("Jeg forstod ikke svaret – sig det gerne igen"); return false; }
   undo = pushUndo(undo, s.scene);
   const r = applyOps(s.scene, ops);
@@ -189,7 +208,7 @@ function redraw() {
   const c = cv.getContext("2d");
   const tick = () => {
     if (!cv.isConnected) return;
-    const scene = preview || S().scene, now = performance.now(); let busy = false;
+    const scene = view(preview || S().scene), now = performance.now(); let busy = false;
     background(c, scene);
     if (!scene.shapes.length && !pen.pts) {
       c.fillStyle = "rgba(255,255,255,0.35)"; c.font = "500 30px system-ui, sans-serif"; c.textAlign = "center";
@@ -251,7 +270,7 @@ async function build3d() {
   try { T = await import(/* @vite-ignore */ THREE_URL); }
   catch { box.innerHTML = `<p class="sk-3dmsg">3D kunne ikke hentes – tjek internetforbindelsen.</p>`; box.dataset.ready = "fejl"; return; }
   if (!R() || S().mode !== "3d") return;
-  const model = to3d(S().scene);
+  const model = to3d(view(S().scene));
   if (!three) {
     box.innerHTML = "";
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -313,7 +332,7 @@ function drawFrame(c, scene, t) {
 function playVideo() {
   if (!R()) return;
   stopVideo();
-  const cv = R().querySelector("#skCanvas"), c = cv.getContext("2d"), scene = S().scene, len = (scene.seconds || 6) + 0.8;
+  const cv = R().querySelector("#skCanvas"), c = cv.getContext("2d"), scene = view(S().scene), len = (scene.seconds || 6) + 0.8;
   video.start = performance.now();
   const tick = (now) => {
     if (!cv.isConnected || S().mode !== "video") return;
@@ -342,12 +361,12 @@ async function saveIt() {
   }
   if (s.mode === "video") return recordVideo();
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
-  background(c, s.scene); s.scene.shapes.forEach((sh) => paintShape(c, sh, 1));
+  background(c, s.scene); view(s.scene).shapes.forEach((sh) => paintShape(c, sh, 1));
   return new Promise((r) => cv.toBlob((b) => { if (b) download(b, fileName(s.scene, "png")); setStatus("Tegningen er gemt"); r(); }, "image/png"));
 }
 
 async function recordVideo() {
-  const scene = S().scene, mime = pickMime((m) => globalThis.MediaRecorder?.isTypeSupported?.(m));
+  const scene = view(S().scene), mime = pickMime((m) => globalThis.MediaRecorder?.isTypeSupported?.(m));
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
   if (!mime || !cv.captureStream) return setStatus("Denne browser kan ikke optage video – gem som billede i stedet");
   setStatus("Optager videoen …");
@@ -364,4 +383,4 @@ async function recordVideo() {
 }
 
 /** Til test og fejlfinding: nuværende scene og tilstand. */
-export const snapshot = () => ({ mode: S().mode, scene: S().scene, pending, bounds: bounds(S().scene) });
+export const snapshot = () => ({ mode: S().mode, scene: S().scene, pending, bounds: bounds(view(S().scene)), shapes: view(S().scene).shapes, lastAi });

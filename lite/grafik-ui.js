@@ -23,7 +23,8 @@ const q = queue();
 
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".gfx")));
 export const live = () => !!R();
-register({ name: "grafik", live, hear: (t) => { hear(t); }, phase: () => micState() });
+register({ name: "grafik", live, hear: (t) => { hear(t); }, phase: () => micState(),
+  vocab: () => `Vi designer i Design-studiet. Lav en plakat til julefrokosten, en flyer, et Instagram-opslag. Gør titlen større og guld, skift baggrunden, tilføj et billede, et logo, en QR-kode. Lav en side mere. Gem som PDF, gem som video.${cur?.title ? " Designet hedder " + cur.title + "." : ""}` });
 
 // ---------- Lager (på enheden) ----------
 function load() {
