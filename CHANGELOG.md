@@ -1,5 +1,9 @@
 # Changelog
 
+## "Nogle vigtige mails?" virker i chatten (app v328) – 23. december 2026
+
+- **Fejlen "Ingen mailkonto forbundet"**, selvom Gmail er forbundet: modellen sendte en skabelon (`{{last_unread_uid}}`) som mail-id, og uden kontonavn i id'et ledte serveren efter en gammel IMAP-konto. Nu genkendes skabeloner: chatten viser i stedet dine vigtige ulæste mails, serveren svarer "ugyldigt mail-id", og agent-værktøjet beder modellen hente indbakken først.
+- **Vigtige mails = mails fra mennesker:** "vigtige mails" sorterer notifikationer (fx GitHub), nyhedsbreve og no-reply fra og viser ulæste først – både i chatten (`mail_check` med `important`) og for agenterne (`mail_inbox` med `important`).
 ## Tale & tegning 8: Jarvis hører hele sætningen og tegner præcis det, du siger (app v327)
 
 - **Hele sætninger:** holder du en tænkepause midt i en sætning ("tegn en raket med … røde finner"), venter Jarvis på resten og sender det hele som ét ønske. Pausen, før en sætning sendes på sider, der lytter med, er 1,4 sek. i stedet for 1 sek.

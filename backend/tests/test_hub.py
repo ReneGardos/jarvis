@@ -141,3 +141,14 @@ def test_inline_cid_images_are_embedded_and_raw_data_never_leaves():
     assert html.count("data:image/png;base64,") == 2 and "cid:" not in html.lower() and t["html"] == html
     assert calls == ["messages/m1/attachments/a2"]
     assert all("data" not in a for a in t["thread"][0]["attachments"])
+
+
+def test_chat_mail_tools_reject_template_uids_and_filter_automated_mail():
+    from app.tools.builtin import is_automated, valid_mail_uid
+    for u in ("{{last_unread_uid}}", "", "…", "<uid>", "x|{{a}}", "seneste mail"):
+        assert not valid_mail_uid(u), u
+    for u in ("gmail-1|18c2ab", "main|5", "123", "outlook-2|AAMkAG+x/y="):
+        assert valid_mail_uid(u), u
+    assert is_automated({"from": "notifications@github.com", "subject": "[ReneGardos/jarvis] Run failed"})
+    assert is_automated({"from": "shop@shop.dk", "subject": "Ugens nyhedsbrev"})
+    assert not is_automated({"from": "lone@byg.dk", "subject": "Tilbud på tag"})
