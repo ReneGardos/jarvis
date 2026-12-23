@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
+import { digestHtml, scoreBlock, stress, stressHtml, backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
 
 const idea = (o = {}) => ({ symbol: "NVDA", key: "nvda", navn: "NVDA", klasse: "amerikansk aktie", score: 81, type: "Momentum", risiko: "Middel", kurs: 188.4, afkast_3m: 14.2, afkast_1aar: 41.5,
   grunde: ["Op 42 % på et år", "Over både 50- og 200-dages snit (optrend)"], advarsler: ["RSI 80 – steget meget på kort tid"], spark: [1, 2, 3], ...o });
@@ -83,4 +83,21 @@ test("avanceret: score del for del, filtre, varmekort, efterprøvning og risiko"
     foelges_ad: [{ a: "NVDA", b: "novo", korrelation: 0.62 }], modsat: [], mangler: ["XYZ"] }, { nvda: "Nvidia" });
   for (const must of [/24 %/, /middel/, /−2,4 %/, /-18 %|−18 %/, /1,12/, /Nvidia/, /71 %/, /fylder 40 %/, /Nvidia og novo \(0,62\)/, /ca\. 22 %/, /XYZ/, /250 handelsdage/]) assert.match(r, must);
   assert.equal(riskHtml(null), "");
+});
+
+test("stresstest, måling på papirsiden og dagens temaer", () => {
+  const r = { vaerste_dag_95_pct: 2.4, stoerste_fald_pct: -18, beta: 1.5 };
+  assert.deepEqual(stress(r, 100000).map((x) => x.kr), [-2400, -15000, -30000, -45000, -18000]);
+  assert.equal(stress({ ...r, beta: 4 }, 1000).at(-2).kr, -1000);                       // aldrig mere end hele beholdningen
+  assert.equal(stress({ vaerste_dag_95_pct: 2, stoerste_fald_pct: -5 }, 1000).length, 2);  // uden beta: ingen markedsfald
+  assert.deepEqual(stress(r, 0), []);
+  const h = stressHtml(r, 100000);
+  assert.match(h, /Markedet falder 20 %/); assert.match(h, /-30\.000 kr\.|−30\.000 kr\./); assert.match(h, /det kan gå værre/);
+  const res = { alle: [{ symbol: "NVDA", key: "nvda", score: 84, type: "Momentum", risiko: "Middel", grunde: ["Op 42 % på et år"], advarsler: ["RSI 80"], dele: { Trend: 8 } }, { symbol: "TSLA", key: "tsla", score: 24, type: "Svag", risiko: "Høj" }] };
+  const b = scoreBlock(res, "nvda");
+  for (const must of [/84 af 100/, /nr\. 1 af 2/, /Op 42 %/, /RSI 80/, /Sådan er scoren regnet/, /ikke en anbefaling/]) assert.match(b, must);
+  assert.match(scoreBlock(res, "TSLA"), /ivb-meter lav/); assert.equal(scoreBlock(res, "AAPL"), ""); assert.equal(scoreBlock(null, "x"), "");
+  const d = digestHtml({ metode: "AI", forbehold: "Læs artiklen", temaer: [{ tema: "Renter og inflation", antal: 2, resume: "Flere centralbanker ventes at sænke renten.", overskrifter: [{ titel: "Fed <cut>", url: "https://a", kilde: "MarketWatch" }] }, { tema: "Krypto", antal: 1, overskrifter: [{ titel: "Bitcoin", url: "https://b" }] }] });
+  for (const must of [/Dagens temaer/, /2 overskrifter/, /1 overskrift</, /Flere centralbanker/, /Fed &lt;cut&gt;/, /skrevet af AI/, /rel="noopener"/]) assert.match(d, must);
+  assert.equal(digestHtml({ temaer: [] }), "");
 });
