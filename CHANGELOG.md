@@ -1,5 +1,14 @@
 # Changelog
 
+## Investering som sin egen app: faner, Jarvis' bud og flere nyheder (app v316)
+
+- **Fire faner:** Overblik, Jarvis' bud, Mine papirer og Nyheder. Siden husker, hvilken fane du stod på.
+- **Jarvis' bud:** Jarvis måler selv ca. 30 store danske og amerikanske aktier og de største mønter plus din egen liste, og viser en rangliste med score 0–100, grunde, advarsler og risiko for hvert papir. Scoren bygger på momentum, trend, afstand til årets top, overophedning og udsving; dagens overskrifter kan flytte den højst 6 point.
+- **Ærligt regnskab:** Jarvis gemmer dagens fem øverste bud og viser fra dagen efter, hvordan de er gået – også når de går dårligt. "Holdt opskriften sidst?" viser, hvordan toppen for tre måneder siden har klaret sig mod alle papirer. "Svagest lige nu" viser bunden af listen.
+- **I chatten:** spørg "hvad er dine bedste bud?" og få ranglisten som kort.
+- **Nyheder:** egen fane med op til 30 overskrifter og filtre for danske, internationale og nyheder om dine egne papirer.
+- Ranglisten er en måling, ikke en anbefaling. Jarvis kender ikke din økonomi og lægger ingen ordrer.
+
 ## v315 – Billeder i chatten virker igen, og plantegninger kan tegnes op
 
 - **Fejlen:** "billedforståelse kræver en vision-model". Groq har kun én åben billedmodel tilbage (qwen3.8), og beskeden var 292 tokens for lang til dens loft på 7.000 pr. minut. AI-serveren holder nu billedkald på højst 4.000 tokens, så to kald kan nås i samme minut, og de døde modeller er fjernet.
