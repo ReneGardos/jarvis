@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.llm.failover import BUSY, call_with_failover
+from app.llm.failover import BUSY, call_with_failover, shrink, token_limits
 from app.llm.ratelimit import failover_wait, rate_limit_wait
 
 
@@ -128,3 +128,56 @@ def test_hoejst_et_antal_forsoeg():
     with pytest.raises(RuntimeError, match="travle"):
         asyncio.run(call_with_failover(route, call, cool, max_attempts=4))
     assert len(log["calls"]) == 4
+
+
+def test_venter_paa_minutloftet_i_stedet_for_at_give_op():
+    ready = {"a": False}
+    slept = []
+
+    async def route():
+        if not ready["a"]:
+            raise RuntimeError("Ingen AI-modeller er tilgængelige. Start Ollama eller tilføj en cloudnøgle.")
+        return SimpleNamespace(spec=SimpleNamespace(model="a"))
+
+    async def sleep(s):
+        slept.append(s)
+        ready["a"] = True
+
+    async def call(_):
+        return "svar"
+    assert asyncio.run(call_with_failover(route, call, lambda *_: None, soonest=lambda: 20.0, sleep=sleep)) == "svar"
+    assert slept == [20.5]
+    # hviler de for længe (dagsloft), ventes der ikke – og beskeden er "travle", ikke "ingen modeller"
+    ready["a"], slept[:] = False, []
+    with pytest.raises(RuntimeError, match="travle"):
+        asyncio.run(call_with_failover(route, call, lambda *_: None, soonest=lambda: 4000.0, sleep=sleep))
+    assert slept == []
+
+
+def test_ventetiden_har_et_samlet_loft():
+    slept = []
+
+    async def route():
+        raise RuntimeError("Ingen AI-modeller")
+
+    async def sleep(s):
+        slept.append(s)
+    with pytest.raises(RuntimeError, match="travle"):
+        asyncio.run(call_with_failover(route, None, lambda *_: None, soonest=lambda: 30.0, sleep=sleep))
+    assert slept == [30.5, 30.5]
+
+
+def test_for_lange_vaerktoejssvar_forkortes_men_opgaven_roeres_ikke():
+    e = RuntimeError("gpt-oss svarede 413: tokens per minute (TPM): Limit 8000, Requested 9910, please reduce")
+    e.status = 413
+    assert token_limits(e) == (8000, 9910) and token_limits(_status(413)) is None and token_limits(_status(400)) is None
+    msgs = [{"role": "system", "content": "S" * 12000}, {"role": "user", "content": "OPGAVE"},
+            {"role": "assistant", "content": "kald"}, {"role": "user", "content": "gammelt " * 1200 + "SLUT1"},
+            {"role": "assistant", "content": "kald"}, {"role": "user", "content": "nyt " * 2000 + "SLUT2"}]
+    out = shrink(msgs, 8000, 9910)
+    size = lambda ms: sum(len(m["content"]) for m in ms)  # noqa: E731
+    assert size(out) <= size(msgs) * 8000 / 9910
+    assert out[:2] == msgs[:2] and out[5] == msgs[5]                 # instruks, opgave og det nyeste svar er urørt
+    assert out[3]["content"].endswith("SLUT1") and "forkortet" in out[3]["content"]
+    # kun instruks + opgave (fx research-rapporten): intet at skære i → den almindelige fejl, så kalderen selv kan prøve mindre
+    assert shrink(msgs[:2], 8000, 9910) is None
