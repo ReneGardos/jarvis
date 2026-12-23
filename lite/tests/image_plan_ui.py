@@ -21,7 +21,8 @@ async def main():
 
             async def chat(route):
                 body = route.request.post_data or ""
-                if '"image_url"' in body: calls.append("plan" if "aflæser en SCANNET" in body else "id")
+                helper = any(k in body for k in ("rumnavne", "rum på tegningen mangler", "Aflæs alle rum"))   # plan-trace/plan-pixels: rum, navne og anden gennemgang (#281)
+                if '"image_url"' in body and not helper: calls.append("plan" if "aflæser en SCANNET" in body else "id")
                 out = PLAN if "aflæser en SCANNET" in body else {"ting": "plantegning af enfamiliehus", "tekst": "STUE 4,00 m, KØKKEN", "sikker": 0.95, "tilstand": "ok"}
                 await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"},
                                     body="data: " + json.dumps({"text": json.dumps(out)}) + "\n\ndata: " + json.dumps({"done": {"finish": "stop"}}) + "\n\ndata: [DONE]\n\n")
