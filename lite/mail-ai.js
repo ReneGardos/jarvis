@@ -65,6 +65,18 @@ export function isAutomated(m = {}) {
   return NOREPLY.test(String(m.from || "")) || BULK.test(`${m.subject || ""} ${m.snippet || ""}`);
 }
 
+/** Vigtige mails: fra rigtige mennesker (ikke notifikationer, nyhedsbreve, no-reply), ulæste først. */
+export function importantMails(list = []) {
+  return (Array.isArray(list) ? list : []).filter((m) => m && !isAutomated(m))
+    .sort((a, b) => (b.unread ? 1 : 0) - (a.unread ? 1 : 0));
+}
+
+/** Er det et rigtigt mail-id fra indbakken ("kilde|id" eller et IMAP-tal) – ikke en skabelon som {{last_unread_uid}}? */
+export function validMailUid(uid = "") {
+  const u = String(uid || "").trim();
+  return !!u && !/[{}<>…]|\.\.\./.test(u) && (/^[^\s|{}<>]+\|[^\s{}<>]+$/.test(u) || /^\d+$/.test(u));
+}
+
 const STYLE = {
   venlig: "venlig og imødekommende", professionel: "professionel og præcis", kort: "meget kort – få sætninger",
   formel: "formel og høflig", uformel: "uformel og afslappet",

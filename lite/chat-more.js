@@ -6,6 +6,7 @@ import { chatCommand, commandOutcome, devicesCtx, friendlyError, idemKey, pickHu
 import { md } from "./md.js";
 import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
+import { importantMails, validMailUid } from "./mail-ai.js";
 
 export const MORE_ACTIONS = {
   task_list: { label: "Opgaver", auto: true },
@@ -82,7 +83,7 @@ Selvudvikling: {"tool":"self_improve","opgave":"præcis hvad Jarvis skal ændre/
 System: {"tool":"look_set","tema":"azur|guld|arktis|nova","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
 Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"tool":"company_hire","poster":["bogholder","salg"] eller "alle","autonomi":"suggest|assist|auto"} (poster: ${DEPARTMENTS.map((d) => d.key).join(", ")}) ·
 {"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
-Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
+Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid SKAL kopieres præcis fra et mail_check-resultat, fx "gmail-1|18c2…"; har du ingen uid, så brug mail_check først – opfind aldrig en uid)
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
 Research: {"tool":"intel_research","q":"spørgsmålet","dybde":"quick|standard|deep","kategorier":["web","knowledge","archive","academic","osint","github"]} (valgfri; udelad = Jarvis vælger) – grundig research med kildekontrol på tværs af web, Wikipedia/Wikidata, forskning (OpenAlex, PubMed, arXiv …), arkiver (Wayback), OSINT (NVD, CISA, GDELT, CVR) og GitHub. Brug den til research, sammenligninger, "undersøg …", fakta der skal kunne tjekkes. Citér kun kildernes [n], og kald "Ubekræftet" aldrig fakta. "darkweb" kun hvis brugeren udtrykkeligt beder om Tor/onion
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
@@ -401,6 +402,13 @@ export async function runMore(a, deps) {
       return { ok: true, text: list.length ? list.map((j) => `#${j.id} ${j.status}: ${String(j.goal).slice(0, 80)}`).join("\n") : "Ingen agent-opgaver.", openPage: "agents" };
     }
     case "mail_read": {
+      if (!validMailUid(a.uid)) {
+        // Modellen gættede/skrev en skabelon i stedet for et rigtigt id → vis de vigtige ulæste i stedet for en fejl
+        const all = await api.mail.inbox("", true).catch(() => []);
+        const imp = importantMails(all);
+        return { ok: true, mails: (imp.length ? imp : all).slice(0, 8),
+          text: imp.length ? `${imp.length} ulæste fra rigtige afsendere – tryk på en for at læse den` : all.length ? `Ingen ulæste fra rigtige afsendere – ${all.length} automatiske (notifikationer, nyhedsbreve)` : "Ingen ulæste mails" };
+      }
       const m = await api.mail.message(String(a.uid || ""));
       return { ok: true, text: `${m.from_name || m.from} · ${m.subject}`, html: `<div class="mail-body">${esc(String(m.text || m.message || "").slice(0, 4000)).replace(/\n/g, "<br>")}</div>` };
     }
