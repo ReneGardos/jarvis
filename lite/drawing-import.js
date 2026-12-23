@@ -3,6 +3,7 @@
 // ledninger og brønde på situationsplanen. AI'en aflæser billedet; tilpasningen er rene funktioner (testes i node).
 import { bounds, SCHEMA, validateModel } from "./cad.js";
 import { TRACE_PROMPT, MISSING_PROMPT, parseTrace, traceToModel, traceSummary, refineTrace, mergeTrace, foundList } from "./plan-trace.js";
+import { roomsFromPixels, labelRegions, LABEL_PROMPT } from "./plan-pixels.js";
 
 const PDFJS = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.mjs";
 const PDFJS_WORKER = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.worker.mjs";
@@ -140,6 +141,20 @@ let lastTrace = null;
 export function lastTraceReport() { if (lastTrace) return lastTrace; try { return JSON.parse(localStorage.getItem("jarvis-last-trace") || "null"); } catch { return null; } }
 /** Plantegning fra billede: AI'en peger rummene ud, væggene måles på billedet, og modellen regnes ud (plan-trace.js). null hvis der ikke kunne findes rum. */
 export async function traceFromImage(generate, url, hint = "") {
+  // A) Rummene findes direkte på billedets vægge (plan-pixels.js); AI'en sætter kun navne og læser mål. Det er langt mere præcist end AI-tegnede firkanter.
+  const px0 = await grayOf(url);
+  if (px0) { try {
+    const reg = roomsFromPixels(px0.gray, px0.w, px0.h);
+    if (reg && reg.regions.length >= 3) {
+      const rawL = await generate([{ role: "system", content: LABEL_PROMPT }, { role: "user", content: [{ type: "text", text: `Find alle rumnavne på denne plantegning og peg på hvert af dem.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 2500 });
+      let lab = {}; try { lab = JSON.parse(String(rawL).match(/\{[\s\S]*\}/)?.[0] || "{}"); } catch {}
+      const tr = labelRegions(reg, lab), navngivne = tr.rum.filter((r) => r.navn !== "Rum").length, tm = navngivne >= 2 ? traceToModel(tr, { aspect: px0.aspect }) : null, check = tm && validateModel(tm);
+      lastTrace = { tid: new Date().toISOString(), metode: "vægge fra billedet + navne fra AI", billede: `${px0.w}×${px0.h}`, vaegtykkelse_px: reg.T, flader: reg.regions.map((r) => ({ id: r.id, bbox: [r.bbox.x0, r.bbox.y0, r.bbox.x1, r.bbox.y1], firkanter: r.rects.length })), ai_navne: (lab.rum || []).map((r) => ({ navn: r.navn, x: r.x, y: r.y, maal: r.maal })), ai_inventar: (lab.inventar || []).length, uden_for_rum: tr.tabt, rum_efter: tr.rum.map((r) => ({ navn: r.navn, gruppe: r.gruppe, x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1) })), resultat: tm ? tm.meta : null, fejl: tm ? (check.ok ? null : check.errors) : "for få navngivne rum – bruger AI-firkanter i stedet" };
+      try { localStorage.setItem("jarvis-last-trace", JSON.stringify(lastTrace)); } catch {}
+      if (tm && check.ok) return { model: tm, check, summary: traceSummary(tm, tr) };
+    }
+  } catch (e) { if (e?.code === "stopped") throw e; } }
+  // B) Reserve (lys skitse, skråt foto): AI'en tegner firkanter om rummene, og de rettes ind efter væggene
   let tr = parseTrace(await generate([{ role: "system", content: TRACE_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs alle rum på denne plantegning. Tæl navnene på tegningen og tag hvert eneste rum med.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 3500 }));
   const raw1 = tr;
   // Anden gennemgang: mangler der rum? (gang, wc, bryggers og det tredje værelse er dem, der oftest bliver overset)
@@ -147,7 +162,7 @@ export async function traceFromImage(generate, url, hint = "") {
     const more = await generate([{ role: "system", content: MISSING_PROMPT }, { role: "user", content: [{ type: "text", text: `Allerede fundet: ${foundList(tr)}. Hvilke rum på tegningen mangler?` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 1200 });
     tr = mergeTrace(tr, more);
   } catch (e) { if (e?.code === "stopped") throw e; } }
-  const px = await grayOf(url); let aspect = px?.aspect || (await aspectOf(url));
+  const px = px0; let aspect = px?.aspect || (await aspectOf(url));
   if (px) { try { const fine = refineTrace(tr, px.gray, px.w, px.h); if (traceToModel(fine, { aspect, furnish: false })) tr = fine; } catch { /* målingen er en forbedring – aflæsningen bruges, som den er */ } }
   const tm = traceToModel(tr, { aspect }), check = tm && validateModel(tm);
   // Gem aflæsningen, så den kan kopieres til fejlsøgning (⋯ → Kopiér aflæsning) – uden selve billedet
