@@ -1,5 +1,9 @@
 # Changelog
 
+## v348 – Huset bliver stående stort, og udhusene får rigtige navne
+- **Plan:** ligger udhusene langt fra huset, vises huset stadig stort med lidt luft omkring – zoom selv ud for at se resten. Før blev huset bittelille.
+- **Navne:** bygninger på grunden kaldes Skur, Udhus, Garage eller Anneks efter størrelse og form, og nummereres, når flere hedder det samme.
+
 ## Lærred 16: gem 3D som film, og hjul, vinger og ben lever i 3D (app v347)
 
 - **3D som film:** sig "gem den", mens noget bevæger sig i 3D, så får du en film. Står alt stille, giver "gem den som video" en tur hele vejen rundt om tegningen. "Gem billedet" giver altid et billede. På telefonen kommer knappen **Del film**, så den kan lægges i Fotos.
