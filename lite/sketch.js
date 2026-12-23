@@ -222,6 +222,12 @@ export function applyOps(scene, ops) {
     s.id = want && !ids.has(want) ? (ids.add(want), want) : fresh(want || `${s.kind[0]}${out.shapes.length + 1}`);
     out.shapes.push(s); res.added.push(s.id);
   }
+  // forrest / bagerst: hele tingens dele flyttes i tegnerækkefølgen
+  for (const o of Array.isArray(ops.order) ? ops.order : []) {
+    const name = findObject(out, o?.name); if (!name) continue;
+    const mine = out.shapes.filter((x) => x.group === name), rest = out.shapes.filter((x) => x.group !== name);
+    out.shapes = o.to === "back" ? [...mine, ...rest] : [...rest, ...mine]; res.moved = [...(res.moved || []), name];
+  }
   if (Array.isArray(ops.motion)) out.motion = cleanMotion(ops.motion, out.shapes);
   if (ops.seconds != null) out.seconds = num(ops.seconds, 2, 20, out.seconds || 6);
   // ting uden dele forsvinder igen
@@ -284,6 +290,7 @@ Svar KUN med JSON:
  "add":[{"group":"raket","id":"krop","kind":"rect","x":35,"y":20,"w":30,"h":60}, …],   ← dele, i tingens 0-100-koordinater
  "update":[{"id":"…", felter}],                          ← ret en del (samme koordinater som den har)
  "transform":[{"name":"raket","dx":0,"dy":0,"scale":1,"rotate":0,"flip":false,"to":[x,y]}],  ← flyt/skalér/drej/spejlvend HELE tingen
+ "order":[{"name":"træ","to":"front"|"back"}],             ← læg en ting forrest/bagerst
  "remove":["id eller ting-navn"], "bg":"#rrggbb"${video ? ',"motion":[…],"seconds":6' : ""}${lib.length ? `,
  "lib":[{"kind":"bil","name":"bil","box":[x,y,w,h],"color":"#rrggbb"}]   ← FÆRDIGE ting, tegnet pænt: ${lib.join(", ")}` : ""}}
 Dele: {"kind":"rect","x","y","w","h","r"} · {"kind":"circle","cx","cy","r"} · {"kind":"ellipse","cx","cy","rx","ry"} · {"kind":"polygon","points":[[x,y],…]}

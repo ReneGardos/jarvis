@@ -1,5 +1,13 @@
 # Changelog
 
+## Lærred 10: flere på én gang, kopi, lag og drej med fingeren (app v331)
+
+- **Flere på én gang:** "tegn tre træer", "tegn fem gule stjerner på himlen", "tegn to røde biler til venstre" (højst 10). De står pænt på række, og ting på himlen svæver lidt i forskellig højde.
+- **Kopi:** "lav en til", "kopiér huset" eller "kopiér den" laver en kopi på nærmeste ledige plads ved siden af.
+- **Lag:** "læg den forrest", "læg træet bagerst", "send den bagud".
+- **Drej-håndtag:** den valgte ting har en blå prik over sig. Træk i den for at dreje, og den klikker fast på hver 15. grad.
+- "I midten" og andre steder, du siger, bliver nu overholdt, også hvis der står noget i forvejen.
+
 ## Lærred 9: færdige ting, farv med et ord, tryk og træk (app v329)
 
 - **21 færdige ting** tegnes med det samme og pænt, uden at vente på AI: raket, hus, træ, juletræ, sol, måne, sky, bil, båd, fly, stjerne, hjerte, blomst, kat, hund, fisk, menneske, snemand, bjerg, regnbue og gave. Sig fx "tegn en rød bil til venstre", "sæt et træ ved siden af huset", "tilføj en lille sol på himlen" eller "tegn en kæmpe stjerne".

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { W, H, applyOps, emptyScene, objectAt, objectBounds, resolve } from "../sketch.js";
-import { LIB, LIB_NAMES, colorWord, expandLib, libFind, mainParts, place, quickColor, quickDraw } from "../sketch-lib.js";
+import { LIB, LIB_NAMES, PLURAL, colorWord, expandLib, libFind, libFindPlural, mainParts, place, quickColor, quickCopy, quickDraw, quickOrder } from "../sketch-lib.js";
 
 const run = (sc, q) => ({ ...applyOps(sc, q.ops).scene, last: q.name });
 
@@ -36,7 +36,7 @@ test("tegn færdige ting uden AI: størrelse, farve og sted", () => {
   q = quickDraw("tegn et træ til højre", sc); sc = run(sc, q);
   assert.ok(sc.objects.træ2, "andet træ får sit eget navn"); assert.ok(sc.shapes.some((s) => s.id === "stamme2" && s.group === "træ2"));
   q = quickDraw("tegn en kæmpe stjerne", sc); assert.equal(q.ops.objects[0].box[2], 360);
-  for (const t of ["tegn en bil der kører", "tegn en rød bil med striber", "tegn en drage", "tegn et træ ved siden af slottet", "tegn to træer"]) assert.equal(quickDraw(t, sc), null, t);
+  for (const t of ["tegn en bil der kører", "tegn en rød bil med striber", "tegn en drage", "tegn et træ ved siden af slottet", "tegn to drager"]) assert.equal(quickDraw(t, sc), null, t);
 });
 
 test("farv en ting uden AI", () => {
@@ -69,4 +69,32 @@ test("tryk: find tingen under fingeren og dens ramme", () => {
   assert.equal(objectAt(sc, 5, 5), "");
   assert.ok(Math.abs(b.w - f.w) < 2 && Math.abs(b.h - f.h) < 10);
   assert.ok(place(sc, 100, 100, "over huset").y + 100 <= f.y);
+});
+
+test("flertal, kopi og lag uden AI", () => {
+  for (const k of LIB_NAMES) assert.ok(PLURAL[k]?.length, `${k} har flertal`);
+  assert.equal(libFindPlural("træer"), "træ"); assert.equal(libFindPlural("snemænd"), "snemand");
+  let sc = emptyScene();
+  let q = quickDraw("Tegn tre træer.", sc); sc = run(sc, q);
+  assert.deepEqual(Object.keys(sc.objects), ["træ", "træ2", "træ3"]);
+  const xs = Object.values(sc.objects).map((f) => f.x); assert.ok(xs[0] < xs[1] && xs[1] < xs[2], "på række");
+  const ys = Object.values(sc.objects).map((f) => f.y + f.h); assert.ok(Math.max(...ys) - Math.min(...ys) < 1, "på samme jord");
+  q = quickDraw("tegn fem gule stjerner på himlen", sc); sc = run(sc, q);
+  assert.equal(Object.keys(sc.objects).filter((n) => n.startsWith("stjerne")).length, 5);
+  assert.ok(Object.keys(sc.objects).filter((n) => n.startsWith("stjerne")).every((n) => sc.objects[n].y < H * 0.4));
+  q = quickDraw("tegn 30 katte", sc); assert.equal(q.ops.objects.length, 10, "højst 10");
+  for (const o of q.ops.objects) assert.ok(o.box[0] >= 0 && o.box[0] + o.box[2] <= W + 1, "rækken er på lærredet");
+  // kopi: ved siden af, uden at ramme de andre
+  q = quickCopy("kopiér træet", sc); sc = run(sc, q);
+  assert.equal(q.name, "træ4"); const c = sc.objects.træ4, o = sc.objects.træ;
+  assert.equal(c.w, o.w); assert.equal(c.y, o.y);
+  for (const n of ["træ", "træ2", "træ3"]) { const f = sc.objects[n]; assert.ok(c.x + c.w <= f.x + 1 || c.x >= f.x + f.w - 1, `kopien rammer ikke ${n}`); }
+  assert.equal(sc.shapes.filter((x) => x.group === "træ4").length, LIB.træ.parts.length);
+  assert.equal(quickCopy("lav en til", sc).ops.objects[0].name, "træ5");
+  // forrest / bagerst
+  q = quickOrder("læg træet bagerst", sc); sc = run(sc, q);
+  assert.equal(sc.shapes[0].group, "træ");
+  sc = run(sc, quickOrder("læg den forrest", sc));
+  assert.equal(sc.shapes.at(-1).group, "træ");
+  assert.equal(quickOrder("læg en sol", sc), null);
 });
