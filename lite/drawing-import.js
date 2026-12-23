@@ -2,6 +2,7 @@
 // huset "som det er" (vægge, døre, vinduer, rum) skaleret efter det rigtige omrids, og en kloaktegning bliver til
 // ledninger og brønde på situationsplanen. AI'en aflæser billedet; tilpasningen er rene funktioner (testes i node).
 import { bounds, SCHEMA, validateModel } from "./cad.js";
+import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
 
 const PDFJS = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.mjs";
 const PDFJS_WORKER = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.worker.mjs";
@@ -122,7 +123,18 @@ export async function classifyPage(generate, url) {
   try { return parseJSON(await generate([{ role: "system", content: CLASSIFY_PROMPT }, { role: "user", content: [{ type: "text", text: "Hvad er det for en side?" }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 120 })); }
   catch { return { type: "andet" }; }
 }
+// Billedets bredde/højde (kun i browseren; ellers 1)
+function aspectOf(url) {
+  return new Promise((res) => { try { if (typeof Image === "undefined") return res(1); const im = new Image(); im.onload = () => res(im.width && im.height ? im.width / im.height : 1); im.onerror = () => res(1); im.src = url; } catch { res(1); } });
+}
 export async function readPlan(generate, url, hint = "") {
+  // 1) AI'en peger rummene ud, og vægge, målestok, døre og vinduer regnes ud fra dem (plan-trace.js) – så kommer alle rum og den rigtige form med
+  try {
+    const tr = parseTrace(await generate([{ role: "system", content: TRACE_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs alle rum på denne plantegning. Tæl navnene på tegningen og tag hvert eneste rum med.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 3500 }));
+    const tm = traceToModel(tr, { aspect: await aspectOf(url) }), check = tm && validateModel(tm);
+    if (tm && check.ok) return { model: tm, check, summary: traceSummary(tm, tr) };
+  } catch (e) { if (e?.code === "stopped") throw e; }
+  // 2) Reserve: AI'en skriver modellen direkte
   const m = parseJSON(await generate([{ role: "system", content: PLAN_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs plantegningen.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.1, max_tokens: 3500 }));
   if (!m.walls?.length) throw new Error("Kunne ikke aflæse vægge på tegningen – prøv en tydeligere side");
   m.wallHeight ||= 2600; m.slab ??= true;

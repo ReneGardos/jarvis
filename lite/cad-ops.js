@@ -1,0 +1,178 @@
+// Ret tegningen med ord eller tale: AI'en svarer med små ændringer ("flyt badets østvæg 50 cm"),
+// og de udføres her på den rigtige model. Før skulle AI'en skrive HELE huset om for hver ændring –
+// det går galt på rigtige huse (40 vægge kan ikke være i svaret), og resten af tegningen blev ødelagt.
+// Rene funktioner (ingen DOM).
+import { detectRooms } from "./cad-plan.js";
+import { CATALOG, addItem } from "./cad-items.js";
+
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const len = (w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+const isV = (w) => Math.abs(w.x1 - w.x2) < 5, isH = (w) => Math.abs(w.y1 - w.y2) < 5;
+const dk = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+
+const SIDES = { nord: "n", op: "n", top: "n", øverst: "n", oeverst: "n", n: "n", syd: "s", ned: "s", bund: "s", nederst: "s", s: "s", øst: "e", oest: "e", højre: "e", hoejre: "e", e: "e", ø: "e", vest: "w", venstre: "w", w: "w", v: "w" };
+export const sideOf = (s) => SIDES[String(s || "").toLowerCase().replace(/væg(gen)?|side(n)?|[^a-zæøå]/g, "")] || null;
+const SIDE_NAME = { n: "nord", s: "syd", e: "øst", w: "vest" };
+
+/** Rummene med entydige navne ("Værelse 1/2/3" fra vest mod øst, nord mod syd). */
+export function namedRooms(m) {
+  let rooms = []; try { rooms = detectRooms(m); } catch {}
+  const by = {}; for (const r of rooms) (by[r.name || "Rum"] ||= []).push(r);
+  const out = [];
+  for (const [name, list] of Object.entries(by)) {
+    list.sort((a, b) => b.bbox.y1 - a.bbox.y1 || a.bbox.x0 - b.bbox.x0);
+    list.forEach((r, i) => out.push({ ...r, navn: list.length > 1 ? `${name} ${i + 1}` : name }));
+  }
+  return out;
+}
+const norm = (s) => String(s || "").toLowerCase().replace(/[^a-zæøå0-9]/g, "");
+export function findRoom(rooms, name) {
+  const n = norm(name); if (!n) return null;
+  return rooms.find((r) => norm(r.navn) === n) || rooms.find((r) => norm(r.name) === n) || rooms.find((r) => norm(r.navn).startsWith(n) || n.startsWith(norm(r.name))) || rooms.find((r) => norm(r.navn).includes(n)) || null;
+}
+
+// Væggene på én side af et rum (akseparallelle vægge på rummets kant, som overlapper rummets udstrækning)
+function wallsOnSide(m, r, side, tol = 260) {
+  const b = r.bbox, v = side === "e" || side === "w", k = side === "e" ? b.x1 : side === "w" ? b.x0 : side === "n" ? b.y1 : b.y0, a = v ? b.y0 : b.x0, z = v ? b.y1 : b.x1;
+  return m.walls.map((w, i) => ({ w, i })).filter(({ w }) => {
+    if (v ? !isV(w) : !isH(w)) return false;
+    const wk = v ? w.x1 : w.y1, w0 = Math.min(v ? w.y1 : w.x1, v ? w.y2 : w.x2), w1 = Math.max(v ? w.y1 : w.x1, v ? w.y2 : w.x2);
+    return Math.abs(wk - k) <= tol && Math.min(w1, z) - Math.max(w0, a) > 300;
+  });
+}
+// Hvor på væggen (afstand fra vægstart) ligger midten af rummets kant?
+function posOnWall(w, r) { const cx = (r.bbox.x0 + r.bbox.x1) / 2, cy = (r.bbox.y0 + r.bbox.y1) / 2, L = len(w), ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L; return Math.max(0, Math.min(L, (cx - w.x1) * ux + (cy - w.y1) * uy)); }
+function span(w, r) { const v = isV(w), a = v ? r.bbox.y0 : r.bbox.x0, z = v ? r.bbox.y1 : r.bbox.x1, s = v ? w.y1 : w.x1, e = v ? w.y2 : w.x2, d = e >= s ? 1 : -1; const p = [(a - s) * d, (z - s) * d].sort((x, y) => x - y); return [Math.max(0, p[0]), Math.min(len(w), p[1])]; }
+function fits(w, pos, width) { return pos - width / 2 >= 100 && pos + width / 2 <= len(w) - 100 && !(w.openings || []).some((o) => Math.abs(o.pos - pos) < (o.width + width) / 2 + 100); }
+function addOpening(w, r, o) {
+  const [a, z] = span(w, r), mid = posOnWall(w, r), width = Math.min(o.width, z - a - 300, len(w) - 300); if (width < 500) return false;
+  for (const off of [0, -600, 600, -1200, 1200, -1800, 1800, -2400, 2400]) { const pos = mid + off; if (pos - width / 2 < a + 60 || pos + width / 2 > z - 60) continue; if (fits(w, pos, width)) { (w.openings ||= []).push({ ...o, width, pos: Math.round(pos) }); w.openings.sort((p, q) => p.pos - q.pos); return true; } }
+  return false;
+}
+
+// Flyt en væglinje (og alle vægender, der står på den), så huset stadig hænger sammen
+function moveLine(m, vertical, k, a, z, delta) {
+  const on = (x, y) => (vertical ? Math.abs(x - k) < 8 && y >= a - 8 && y <= z + 8 : Math.abs(y - k) < 8 && x >= a - 8 && x <= z + 8);
+  for (const w of m.walls) {
+    const L = len(w) || 1, ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L, m1 = on(w.x1, w.y1), m2 = on(w.x2, w.y2);
+    if (m1) { if (vertical) w.x1 += delta; else w.y1 += delta; const along = vertical ? ux * delta : uy * delta; if (!m2 && Math.abs(along) > 0.5) for (const o of w.openings || []) o.pos = Math.round(o.pos - along); }
+    if (m2) { if (vertical) w.x2 += delta; else w.y2 += delta; }
+  }
+  for (const l of m.labels || []) { /* rumnavne bliver stående */ void l; }
+}
+
+const KINDS = { doer: "door", dør: "door", door: "door", vindue: "window", window: "window" };
+
+/**
+ * Udfør én ændring. Returnerer { m, tekst } eller { fejl }.
+ * Ændringer: flyt_vaeg, doer, vindue, fjern_aabning, fjern_vaeg, omdoeb, moebel, fjern_moebel, tag, etager, vaeghoejde.
+ */
+export function applyOp(model, op) {
+  const m = clone(model), rooms = namedRooms(m), kind = norm(op?.op).replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa");
+  const room = (n) => findRoom(rooms, n), need = (n) => { const r = room(n); if (!r) throw new Error(`Jeg kan ikke finde rummet "${n}". Rummene hedder: ${rooms.map((x) => x.navn).join(", ")}.`); return r; };
+  try {
+    if (kind === "flytvaeg") {
+      const r = need(op.rum), s = sideOf(op.side); if (!s) throw new Error("Hvilken væg? Sig nord, syd, øst eller vest.");
+      const mm = Math.round(+op.mm || 0); if (!mm || Math.abs(mm) > 6000) throw new Error("Hvor langt skal væggen flyttes? (højst 6 m ad gangen)");
+      const hits = wallsOnSide(m, r, s); if (!hits.length) throw new Error(`${r.navn} har ingen lige væg mod ${SIDE_NAME[s]}.`);
+      const v = s === "e" || s === "w", delta = (s === "e" || s === "n" ? 1 : -1) * mm, w = hits[0].w, k = v ? w.x1 : w.y1;
+      const lo = Math.min(...hits.map(({ w }) => Math.min(v ? w.y1 : w.x1, v ? w.y2 : w.x2))), hi = Math.max(...hits.map(({ w }) => Math.max(v ? w.y1 : w.x1, v ? w.y2 : w.x2)));
+      const size = v ? r.bbox.x1 - r.bbox.x0 : r.bbox.y1 - r.bbox.y0; if (size + mm < 800) throw new Error(`Så bliver ${r.navn} under 80 cm – det går ikke.`);
+      moveLine(m, v, k, lo, hi, delta);
+      m.walls = m.walls.filter((x) => len(x) > 50);
+      return { m, tekst: `${r.navn}: væggen mod ${SIDE_NAME[s]} er flyttet ${dk(Math.abs(mm) / 10)} cm ${mm > 0 ? "ud" : "ind"}.` };
+    }
+    if (kind === "doer" || kind === "vindue") {
+      const isDoor = kind === "doer", o = isDoor ? { type: "door", width: Math.round(+op.bredde || 900), height: 2100, sill: 0 } : { type: "window", width: Math.round(+op.bredde || 1200), height: Math.round(+op.hoejde || 1200), sill: Math.round(op.bryst ?? 900) };
+      if (Array.isArray(op.mellem) && op.mellem.length === 2) {
+        const a = need(op.mellem[0]), b = need(op.mellem[1]);
+        for (const s of ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, a, s)) { const [p, q] = span(w, a), [p2, q2] = span(w, b); const near = s === "n" ? Math.abs(b.bbox.y0 - a.bbox.y1) : s === "s" ? Math.abs(a.bbox.y0 - b.bbox.y1) : s === "e" ? Math.abs(b.bbox.x0 - a.bbox.x1) : Math.abs(a.bbox.x0 - b.bbox.x1);
+          if (near < 500 && Math.min(q, q2) - Math.max(p, p2) > o.width + 200) { const fake = { bbox: { x0: Math.max(a.bbox.x0, b.bbox.x0), x1: Math.min(a.bbox.x1, b.bbox.x1), y0: Math.max(a.bbox.y0, b.bbox.y0), y1: Math.min(a.bbox.y1, b.bbox.y1) } }; const vv = isV(w); if (vv) { fake.bbox.x0 = a.bbox.x0; fake.bbox.x1 = a.bbox.x1; } else { fake.bbox.y0 = a.bbox.y0; fake.bbox.y1 = a.bbox.y1; }
+            if (addOpening(w, fake, o)) return { m, tekst: `${isDoor ? "Dør" : "Åbning"} sat ind mellem ${a.navn} og ${b.navn}.` }; } }
+        throw new Error(`${a.navn} og ${b.navn} deler ikke en væg med plads til en ${isDoor ? "dør" : "åbning"}.`);
+      }
+      const r = need(op.rum), s = sideOf(op.side), sides = s ? [s] : ["s", "e", "w", "n"];
+      for (const sd of sides) for (const { w } of wallsOnSide(m, r, sd).sort((x, y) => (y.w.type === "ext") - (x.w.type === "ext"))) { if (!isDoor && w.type !== "ext") continue; if (addOpening(w, r, o)) return { m, tekst: `${isDoor ? "Dør" : "Vindue"} sat i ${r.navn} mod ${SIDE_NAME[sd]}.` }; }
+      throw new Error(`Der er ikke plads til ${isDoor ? "en dør" : "et vindue"} i ${r.navn}${s ? " mod " + SIDE_NAME[s] : ""}${isDoor ? "" : " (vinduer kræver en ydervæg)"}.`);
+    }
+    if (kind === "fjernaabning") {
+      const r = need(op.rum), s = sideOf(op.side), want = KINDS[norm(op.type)] || null; let n = 0;
+      for (const sd of s ? [s] : ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, r, sd)) { const [a, z] = span(w, r), before = (w.openings || []).length; w.openings = (w.openings || []).filter((o) => !(o.pos >= a && o.pos <= z && (!want || (want === "door") === (o.type === "door")))); n += before - w.openings.length; if (n && !op.alle) break; }
+      if (!n) throw new Error(`Jeg fandt ${want === "door" ? "ingen dør" : want ? "intet vindue" : "ingen åbning"} i ${r.navn}${s ? " mod " + SIDE_NAME[s] : ""}.`);
+      return { m, tekst: `${n} ${want === "door" ? "dør" : want ? "vindue" : "åbning"}${n > 1 ? (want === "door" ? "e" : want ? "r" : "er") : ""} fjernet i ${r.navn}.` };
+    }
+    if (kind === "fjernvaeg") {
+      const [na, nb] = op.mellem || []; const a = need(na), b = need(nb);
+      for (const s of ["n", "s", "e", "w"]) for (const { w, i } of wallsOnSide(m, a, s)) {
+        if (w.type !== "int") continue; const [p, q] = span(w, a), [p2, q2] = span(w, b), lo = Math.max(p, p2), hi = Math.min(q, q2);
+        const near = s === "n" ? Math.abs(b.bbox.y0 - a.bbox.y1) : s === "s" ? Math.abs(a.bbox.y0 - b.bbox.y1) : s === "e" ? Math.abs(b.bbox.x0 - a.bbox.x1) : Math.abs(a.bbox.x0 - b.bbox.x1);
+        if (near > 500 || hi - lo < 300) continue;
+        const L = len(w), ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L, parts = [];
+        const piece = (d0, d1) => { if (d1 - d0 < 120) return; parts.push({ ...w, x1: Math.round(w.x1 + ux * d0), y1: Math.round(w.y1 + uy * d0), x2: Math.round(w.x1 + ux * d1), y2: Math.round(w.y1 + uy * d1), openings: (w.openings || []).filter((o) => o.pos - o.width / 2 >= d0 && o.pos + o.width / 2 <= d1).map((o) => ({ ...o, pos: Math.round(o.pos - d0) })) }); };
+        piece(0, lo - 54); piece(hi + 54, L); m.walls.splice(i, 1, ...parts);
+        return { m, tekst: `Væggen mellem ${a.navn} og ${b.navn} er fjernet – de er nu ét rum.` };
+      }
+      throw new Error(`Der er ingen indervæg mellem ${a.navn} og ${b.navn}.`);
+    }
+    if (kind === "omdoeb") {
+      const r = need(op.rum), til = String(op.til || "").trim().slice(0, 30); if (!til) throw new Error("Hvad skal rummet hedde?");
+      const l = (m.labels || []).map((x) => ({ x, d: Math.hypot(x.x - r.x, x.y - r.y) })).filter(({ x }) => x.x >= r.bbox.x0 && x.x <= r.bbox.x1 && x.y >= r.bbox.y0 && x.y <= r.bbox.y1).sort((p, q) => p.d - q.d)[0];
+      if (l) l.x.text = til; else (m.labels ||= []).push({ x: Math.round(r.x), y: Math.round(r.y), text: til });
+      return { m, tekst: `${r.navn} hedder nu ${til}.` };
+    }
+    if (kind === "moebel") {
+      const r = need(op.rum), type = Object.keys(CATALOG).find((k) => norm(k) === norm(op.type)) || Object.keys(CATALOG).find((k) => norm(CATALOG[k].name || CATALOG[k].navn || "") === norm(op.type));
+      if (!type) throw new Error(`"${op.type}" findes ikke i kataloget. Prøv fx: ${Object.keys(CATALOG).slice(0, 12).join(", ")}.`);
+      return { m: addItem(m, type, [Math.round(r.x), Math.round(r.y)]), tekst: `${CATALOG[type].name || CATALOG[type].navn || type} sat i ${r.navn}.` };
+    }
+    if (kind === "fjernmoebel") {
+      const r = need(op.rum), t = norm(op.type), before = (m.items || []).length;
+      m.items = (m.items || []).filter((it) => !(it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1 && (!t || norm(it.type) === t)));
+      if (before === m.items.length) throw new Error(`Der står ikke ${op.type ? "sådan et møbel" : "noget"} i ${r.navn}.`);
+      return { m, tekst: `${before - m.items.length} møbel${before - m.items.length > 1 ? "er" : ""} fjernet fra ${r.navn}.` };
+    }
+    if (kind === "tag") {
+      const T = { saddeltag: "gable", sadeltag: "gable", gable: "gable", valmtag: "hip", valm: "hip", hip: "hip", fladt: "flat", flat: "flat", fladttag: "flat", ensidig: "mono", mono: "mono" }, type = T[norm(op.type)] || m.roof?.type || "gable";
+      const p = +op.haeldning; m.roof = { ...(m.roof || {}), type, ...(p >= 0 && p <= 60 && op.haeldning != null ? { pitch: Math.round(p) } : {}) };
+      return { m, tekst: `Taget er nu ${{ gable: "sadeltag", hip: "valmtag", flat: "fladt", mono: "ensidigt" }[type]}${m.roof.pitch && type !== "flat" ? " med " + m.roof.pitch + "° hældning" : ""}.` };
+    }
+    if (kind === "etager") { const n = Math.max(1, Math.min(3, Math.round(+op.antal || 1))); m.floors = n; return { m, tekst: n === 1 ? "Huset er nu i ét plan." : `Huset har nu ${n} etager.` }; }
+    if (kind === "vaeghoejde") { const h = Math.round(+op.mm || 0); if (h < 2100 || h > 4000) throw new Error("Væghøjden skal være mellem 2,1 og 4 m."); m.wallHeight = h; return { m, tekst: `Væghøjden er nu ${dk(h / 1000)} m.` }; }
+    throw new Error("Den ændring kan jeg ikke lave endnu.");
+  } catch (e) { return { fejl: e.message }; }
+}
+
+/** Udfør en række ændringer efter hinanden; de der ikke kan lade sig gøre, forklares. */
+export function applyOps(model, ops) {
+  let m = model; const gjort = [], fejl = [];
+  for (const op of (Array.isArray(ops) ? ops : []).slice(0, 12)) { const r = applyOp(m, op); if (r.fejl) fejl.push(r.fejl); else { m = r.m; gjort.push(r.tekst); } }
+  return { m, gjort, fejl, changed: gjort.length > 0 };
+}
+
+/** Huset kort beskrevet til AI'en: rum, størrelser og naboer – ikke 40 vægge med koordinater. */
+export function describeModel(m) {
+  const rooms = namedRooms(m);
+  const nb = (r, s) => rooms.filter((o) => o !== r && (s === "n" ? Math.abs(o.bbox.y0 - r.bbox.y1) < 500 : s === "s" ? Math.abs(r.bbox.y0 - o.bbox.y1) < 500 : s === "e" ? Math.abs(o.bbox.x0 - r.bbox.x1) < 500 : Math.abs(r.bbox.x0 - o.bbox.x1) < 500) && (s === "n" || s === "s" ? Math.min(o.bbox.x1, r.bbox.x1) - Math.max(o.bbox.x0, r.bbox.x0) > 300 : Math.min(o.bbox.y1, r.bbox.y1) - Math.max(o.bbox.y0, r.bbox.y0) > 300)).map((o) => o.navn);
+  const lines = rooms.map((r) => `- ${r.navn}: ${dk((r.bbox.x1 - r.bbox.x0) / 1000)} × ${dk((r.bbox.y1 - r.bbox.y0) / 1000)} m (${dk(r.area)} m²). ` + ["n", "s", "e", "w"].map((s) => `${SIDE_NAME[s]}: ${nb(r, s).join("+") || "ydervæg/ude"}`).join(", "));
+  return `Rum (bredde øst-vest × dybde nord-syd; nord er op på skærmen):\n${lines.join("\n")}\nTag: ${m.roof?.type || "gable"} ${m.roof?.pitch ?? ""}°. Etager: ${m.floors || 1}. Væghøjde: ${m.wallHeight || 2600} mm.`;
+}
+
+export const OPS_PROMPT = `Du retter en plantegning ud fra det, brugeren siger. Svar KUN med JSON: {"aendringer":[...],"svar":"kort sætning på dansk"}
+Mulige ændringer (brug rummenes navne præcis som de står i listen):
+{"op":"flyt_vaeg","rum":"Bad","side":"øst","mm":500}   // mm > 0 gør rummet STØRRE på den side, mm < 0 mindre
+{"op":"doer","rum":"Stue","side":"syd","bredde":900}   eller  {"op":"doer","mellem":["Køkken","Gang"]}
+{"op":"vindue","rum":"Stue","side":"syd","bredde":1500}
+{"op":"fjern_aabning","rum":"Stue","side":"syd","type":"vindue"}   // type: "vindue" eller "doer"; "alle":true fjerner alle på den side
+{"op":"fjern_vaeg","mellem":["Køkken","Spisestue"]}
+{"op":"omdoeb","rum":"Værelse 2","til":"Kontor"}
+{"op":"moebel","rum":"Stue","type":"sofa"}   {"op":"fjern_moebel","rum":"Stue","type":"sofa"}
+{"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
+{"op":"etager","antal":2}   {"op":"vaeghoejde","mm":2500}
+Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
+
+/** Læs AI'ens svar. Returnerer { ops, svar }. */
+export function parseOps(raw) {
+  let j = {}; try { j = JSON.parse(String(raw || "").match(/\{[\s\S]*\}/)?.[0] || "{}"); } catch {}
+  const ops = Array.isArray(j.aendringer) ? j.aendringer : Array.isArray(j.ændringer) ? j.ændringer : Array.isArray(j.ops) ? j.ops : [];
+  return { ops: ops.filter((o) => o && typeof o === "object" && o.op), svar: String(j.svar || "").trim().slice(0, 300) };
+}
