@@ -175,7 +175,7 @@ export function valueHistHtml(hist = []) {
     <div class="iv-hero"><div class="${dir(st.kr)}"><b>${st.kr >= 0 ? "+" : ""}${da(st.kr, 0)} kr</b><small>siden ${d(st.fra)} (${pct(st.pct)})</small></div>
       <div class="up"><b>+${da(Math.max(0, st.bedste.kr), 0)} kr</b><small>bedste dag (${d(st.bedste.dato)})</small></div><div class="down"><b>${da(Math.min(0, st.vaerste.kr), 0)} kr</b><small>værste dag (${d(st.vaerste.dato)})</small></div></div>
     <div class="ivv">${sparkSvg(hist.map((h) => h.v), dir(st.kr))}</div>
-    <p class="muted iv-small">${st.dage} dage målt${st.fra_top_pct < -0.5 ? ` · ${pct(st.fra_top_pct)} fra toppen` : ""}. Tallene er beholdningens værdi – køb og salg undervejs tæller med, så det er ikke et rent afkast. Gemt på denne enhed.</p></div>`;
+    <p class="muted iv-small">${st.dage} dage målt${st.fra_top_pct < -0.5 ? ` · ${pct(st.fra_top_pct)} fra toppen` : ""}. Tallene er beholdningens værdi – køb og salg undervejs tæller med, så det er ikke et rent afkast.</p></div>`;
 }
 
 /** Markedsklima (res.klima): bredden i de målte papirer. */
