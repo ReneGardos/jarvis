@@ -122,6 +122,36 @@ export function whatIfHtml(h, navn) {
     <p class="muted iv-small">Kun en beregning af risiko ud fra det seneste års kurser – den siger intet om, hvorvidt købet er en god idé.</p></div>`;
 }
 
+const MAX_VALUE_DAYS = 400;
+/** Gem beholdningens værdi én gang pr. dag (dagens tal overskrives med det seneste). Ren funktion. */
+export function snapshotValue(hist = [], vaerdi, dato = today()) {
+  if (!(vaerdi > 0)) return hist;
+  const v = Math.round(vaerdi), sidste = hist[hist.length - 1];
+  if (sidste?.dato === dato) return sidste.v === v ? hist : [...hist.slice(0, -1), { dato, v }];
+  return [...hist, { dato, v }].slice(-MAX_VALUE_DAYS);
+}
+
+/** Værdi over tid: ændring siden første måling, bedste og værste dag. Ren funktion. */
+export function valueStats(hist = []) {
+  if (hist.length < 2) return null;
+  const første = hist[0], sidst = hist[hist.length - 1];
+  const dage = hist.slice(1).map((h, k) => ({ dato: h.dato, kr: h.v - hist[k].v, pct: hist[k].v ? Math.round((h.v / hist[k].v - 1) * 1000) / 10 : 0 }));
+  const top = Math.max(...hist.map((h) => h.v));
+  return { fra: første.dato, dage: hist.length, kr: sidst.v - første.v, pct: Math.round((sidst.v / første.v - 1) * 1000) / 10, fra_top_pct: Math.round((sidst.v / top - 1) * 1000) / 10,
+    bedste: dage.reduce((a, b) => (b.kr > a.kr ? b : a)), vaerste: dage.reduce((a, b) => (b.kr < a.kr ? b : a)) };
+}
+
+export function valueHistHtml(hist = []) {
+  const st = valueStats(hist);
+  if (!st) return hist.length ? `<div class="card"><h3>Værdi over tid</h3><p class="muted iv-small">Jarvis gemmer beholdningens værdi hver dag, du åbner Investering. Kurven kommer, når der er to dage.</p></div>` : "";
+  const d = (x) => new Date(`${x}T12:00:00`).toLocaleDateString("da-DK", { day: "numeric", month: "short" });
+  return `<div class="card"><h3>Værdi over tid</h3>
+    <div class="iv-hero"><div class="${dir(st.kr)}"><b>${st.kr >= 0 ? "+" : ""}${da(st.kr, 0)} kr</b><small>siden ${d(st.fra)} (${pct(st.pct)})</small></div>
+      <div class="up"><b>+${da(Math.max(0, st.bedste.kr), 0)} kr</b><small>bedste dag (${d(st.bedste.dato)})</small></div><div class="down"><b>${da(Math.min(0, st.vaerste.kr), 0)} kr</b><small>værste dag (${d(st.vaerste.dato)})</small></div></div>
+    <div class="ivv">${sparkSvg(hist.map((h) => h.v), dir(st.kr))}</div>
+    <p class="muted iv-small">${st.dage} dage målt${st.fra_top_pct < -0.5 ? ` · ${pct(st.fra_top_pct)} fra toppen` : ""}. Tallene er beholdningens værdi – køb og salg undervejs tæller med, så det er ikke et rent afkast. Gemt på denne enhed.</p></div>`;
+}
+
 /** Markedsklima (res.klima): bredden i de målte papirer. */
 export function regimeHtml(k) {
   if (!k) return "";
@@ -203,7 +233,7 @@ export function riskHtml(r, navne = {}, total = 0, hvis = null) {
     ${r.foelges_ad?.length ? `<p class="iv-small">Følges mest ad: ${r.foelges_ad.filter((p) => p.korrelation >= 0.5).map((p) => `${n(p.a)} og ${n(p.b)} (${da(p.korrelation, 2)})`).join(", ") || "ingen papirer følges tæt ad"}.${r.modsat?.length ? ` Går mest hver sin vej: ${r.modsat.map((p) => `${n(p.a)} og ${n(p.b)} (${da(p.korrelation, 2)})`).join(", ")}.` : ""}</p>` : ""}
     <p class="iv-small">${r.spredning_gevinst_pct >= 15 ? `Spredningen sænker udsvingene med ca. ${da(r.spredning_gevinst_pct, 0)} % i forhold til papirerne hver for sig.` : "Papirerne svinger næsten i takt – spredningen dæmper ikke udsvingene ret meget."}</p>
     ${stressHtml(r, total)}
-    <h4>Hvad nu hvis?</h4><form class="iv-form" data-form="hvis"><input name="sym" placeholder="Papir, fx novo, MSFT, btc" required aria-label="Papir"/><input name="kr" inputmode="decimal" placeholder="Beløb i kr." required aria-label="Beløb i kroner"/><button class="btn sub sm"${hvis?.busy ? " disabled" : ""}>${hvis?.busy ? "Regner …" : "Regn"}</button></form>
+    ${hvis === false ? "" : `<h4>Hvad nu hvis?</h4><form class="iv-form" data-form="hvis"><input name="sym" placeholder="Papir, fx novo, MSFT, btc" required aria-label="Papir"/><input name="kr" inputmode="decimal" placeholder="Beløb i kr." required aria-label="Beløb i kroner"/><button class="btn sub sm"${hvis?.busy ? " disabled" : ""}>${hvis?.busy ? "Regner …" : "Regn"}</button></form>`}
     ${hvis?.fejl ? `<p class="iv-note">${esc(hvis.fejl)}</p>` : ""}${hvis?.efter ? whatIfHtml({ ...hvis, foer: r }, navne[keyOf(hvis.sym)]) : ""}
     ${r.mangler?.length ? `<p class="muted iv-small">Ikke med (for få kurser): ${r.mangler.map(esc).join(", ")}.</p>` : ""}
     <p class="muted iv-small">${esc(r.forbehold || "")} Regnet på ${r.dage} handelsdage.</p></div>`;
@@ -283,4 +313,9 @@ export function filterNews(items = [], filter = "alle", navne = []) {
   if (filter === "mine") { const ord = navne.map((x) => String(x || "").toLowerCase().replace(/\b(inc|corp|corporation|a\/s|plc|ltd|co)\b\.?|[,.]/g, "").trim().split(/\s+/)[0]).filter((x) => x.length >= 3);
     return items.filter((n) => { const t = ` ${String(n.titel).toLowerCase()} `; return ord.some((o) => new RegExp(`[^a-zæøå0-9]${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(t)); }); }
   return items;
+}
+
+/** Tekst til modellen efter et tjek af beholdningen. */
+export function checkupText(fund, risk) {
+  return `Tjek af beholdningen (faste regler på et års kurser): udsving ${risk.udsving_pct} % om året, en dårlig dag ca. −${risk.vaerste_dag_95_pct} %, største fald ${risk.stoerste_fald_pct} %${risk.beta != null ? `, beta ${risk.beta}` : ""}. Fund: ${fund.map((f) => `${f.titel}: ${f.tekst}`).join(" | ")}. Gengiv fundene som observationer – giv ingen råd om at købe eller sælge.`;
 }

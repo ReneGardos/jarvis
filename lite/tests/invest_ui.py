@@ -186,7 +186,7 @@ async def run(p, name, viewport):
     await page.click('[data-act="risk"]')
     await page.wait_for_function("document.querySelector('#ivRoot').innerText.includes('Hvem står for risikoen')")
     risk = (await page.inner_text("#ivRoot")).lower()
-    for must in ("jarvis' tjek af min beholdning", "kun ét papir", "24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen", "stresstest", "markedet falder 20 %"):
+    for must in ("værdi over tid", "jarvis' tjek af min beholdning", "kun ét papir", "24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen", "stresstest", "markedet falder 20 %"):
         assert must in risk, f"mangler i risiko: {must}"
     assert sent["risk"]["positioner"] == [{"sym": "NVDA", "vaerdi": 13188}], sent
     await page.fill('form[data-form="hvis"] [name="sym"]', "novo"); await page.fill('form[data-form="hvis"] [name="kr"]', "5.000")

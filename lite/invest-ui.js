@@ -3,7 +3,7 @@
 import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
-import { budHtml, budTeaser, checkup, checkupHtml, digestHtml, regimeHtml, thesisHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBlock, snapshotPicks } from "./invest-bud.js";
+import { budHtml, budTeaser, checkup, checkupHtml, digestHtml, regimeHtml, thesisHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBlock, snapshotPicks, snapshotValue, valueHistHtml } from "./invest-bud.js";
 import { DEFAULT_WATCH } from "./trader.js";
 import { mergeHoldings } from "./invest-plus.js";
 import { mountPlus } from "./invest-plus-ui.js";
@@ -44,6 +44,10 @@ async function load({ brief = false } = {}) {
   ]);
   if (over.status === "fulfilled") D.over = over.value.kurser || [];
   if (kurser.status === "fulfilled") { D.kurser = kurser.value.kurser || []; D.realtid = !!kurser.value.realtid_usa; }
+  if (kurser.status === "fulfilled" && i.holdings.length) {                    // værdi over tid: ét tal pr. dag, kun når alle papirer har kurs
+    const pv = portfolioValue(i.holdings, D.kurser);
+    if (!pv.mangler.length && pv.rows.every((r) => !r.mangler)) { const ny = snapshotValue(i.vaerdi || [], pv.total.vaerdi_dkk); if (ny !== (i.vaerdi || [])) { i.vaerdi = ny; persist(); } }
+  }
   if (news.status === "fulfilled" && news.value) { D.news = news.value.nyheder || []; D.newsAt = Date.now(); }
   D.fejl = over.status === "rejected" && kurser.status === "rejected" ? "Datakilderne svarer ikke lige nu – viser de seneste tal." : "";
   if (over.status === "fulfilled" || kurser.status === "fulfilled") D.at = Date.now();
@@ -258,7 +262,7 @@ function paint(force = false) {
     overblik: () => `${briefHtml()}${marked}${regimeHtml(B.res?.klima)}<div class="iv-cols"><div>${budTeaser(B.res, B.busy)}</div><div>${moversHtml()}</div></div>${heatHtml(B.res)}
       ${D.news.length ? `${newsHtml(D.news.slice(0, 5), "Seneste nyheder")}<button type="button" class="btn sub sm iv-more" data-tab="nyheder">Alle nyheder</button>` : ""}`,
     bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl, filter: budFilter }),
-    mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${riskCard()}${scanHtmlCard()}</div></div>
+    mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${valueHistHtml(I().holdings.length ? I().vaerdi || [] : [])}${riskCard()}${scanHtmlCard()}</div></div>
     <div id="ivPlus"></div>`,
     nyheder: () => `${briefHtml()}${digestHtml(G.res)}<div class="iv-chips iv-filter" role="group" aria-label="Vis nyheder">${[["alle", "Alle"], ["da", "Danske"], ["int", "Internationale"], ["mine", "Om mine papirer"]].map(([k, l]) => `<button type="button" class="iv-chip${newsFilter === k ? " on" : ""}" data-news="${k}" aria-pressed="${newsFilter === k}">${l}</button>`).join("")}</div>
       ${nyh.length ? newsHtml(nyh, newsFilter === "mine" ? "Nyheder om mine papirer" : "Markedsnyheder", 30) : `<div class="card"><p class="muted">${D.news.length ? "Ingen overskrifter passer til filteret lige nu." : D.newsAt ? "Nyhedskilderne svarer ikke lige nu." : "Henter nyheder …"}</p></div>`}`,
