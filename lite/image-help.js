@@ -58,6 +58,7 @@ export function parseIdentity(answer) {
 
 /** Kræver opgaven en fagmand efter danske regler? (fast el-installation, gas, bærende konstruktioner, kloak). */
 export function riskOf(id = {}, text = "") {
+  id = id || {};   // genkendelsen kan mislykkes (null) – så vurderes kun teksten
   const hay = `${id.kategori} ${id.ting} ${id.skade} ${id.tekst} ${text}`.toLowerCase();
   const out = [];
   if (/\bgas\b|gasfyr|gaskedel|gaskomfur|gasblus|gasflaske|gasledning/.test(hay)) out.push("gas");

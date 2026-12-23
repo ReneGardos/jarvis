@@ -6944,3 +6944,17 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .wrx .sk-hint { margin-bottom: 96px; }
 .wr-bar .sk-status { flex: 1 1 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-bar .sk-spacer { display: none; }
+
+/* Tal med Jarvis i Tegning */
+.ws-talkbtn.on { color: #04121a; background: var(--accent, #40e0ff); box-shadow: 0 0 0 4px rgba(64, 224, 255, .22); }
+.ws-talkbtn.busy { animation: talkPulse 1s ease-in-out infinite; }
+@keyframes talkPulse { 50% { box-shadow: 0 0 0 9px rgba(64, 224, 255, .08); } }
+.cad-talk { position: absolute; left: 12px; right: 12px; top: 64px; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 14px; border-radius: 16px; background: rgba(12, 18, 28, .94); border: 1px solid rgba(64, 224, 255, .45); box-shadow: 0 12px 30px rgba(0, 0, 0, .45); backdrop-filter: blur(12px); font-size: 14px; line-height: 1.35; color: #eef3f8; cursor: pointer; }
+.cad-talk i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: #40e0ff; }
+.cad-talk.lyt i { animation: talkDot 1s ease-in-out infinite; } .cad-talk.arb i { background: #e3a13c; } .cad-talk.svar i { background: #3fb950; }
+@keyframes talkDot { 50% { transform: scale(1.7); opacity: .5; } }
+.cad-talk span { flex: 1; min-width: 0; } .cad-talk b { flex: 0 0 auto; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 255, 255, .1); }
+@media (prefers-reduced-motion: reduce) { .ws-talkbtn.busy, .cad-talk.lyt i { animation: none; } }
+.ws-talkbtn svg { width: 22px; height: 22px; display: block; }
+.ws-talkbtn.on { box-shadow: 0 0 0 3px rgba(64, 224, 255, .22); }
+.cad-talk { top: auto; bottom: calc(176px + env(safe-area-inset-bottom, 0px)); }

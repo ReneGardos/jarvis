@@ -1,5 +1,10 @@
 # Changelog
 
+## v318 – Tal med Jarvis om tegningen, og billede i chatten virker igen
+- **🎙 i Tegning:** tryk på mikrofonen øverst og sig, hvad der skal ændres. Jarvis udfører det, siger hvad han gjorde, og lytter videre, til du siger "stop".
+- **Ændringer i små skridt:** flyt en væg, sæt/fjern dør og vindue, fjern en væg mellem to rum, omdøb rum, sæt møbler, skift tag, etager og væghøjde. Før skulle AI'en skrive hele huset om for hver ændring og ødelagde resten.
+- **Chat:** et billede af en plantegning tegnes nu op med den nye metode. Fejlen "null is not an object (id.kategori)" er rettet.
+
 ## Skriv: Jarvis skriver og designer et dokument, mens du taler – og gemmer det som PDF (app v316)
 
 - **Sig "skriv et brev til udlejeren om varmen"** (eller "lav en pdf til kunderne", "design en folder", "diktér") → siden **Skriv** åbner, og Jarvis begynder at skrive. Nye afsnit kommer frem, mens AI'en skriver.
