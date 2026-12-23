@@ -119,7 +119,11 @@ test("ting: dele i 0-100 inde i rammen passer sammen og flyttes/skaleres/drejes 
   sc = m.applyOps(sc, { transform: [{ name: "raketten", dx: -200, scale: 0.5 }] }).scene;
   v = m.resolve(sc);
   const f = sc.objects.raket;
-  assert.deepEqual([f.x + f.w / 2, f.y + f.h / 2, f.w, f.h], [300, 340, 100, 260]);
+  assert.deepEqual([f.x + f.w / 2, f.y + f.h, f.w, f.h], [300, 600, 100, 260], "mindre: bunden bliver på jorden");
+  const mid = m.applyOps(sc, { transform: [{ name: "raket", scale: 2, anchor: "center" }] }).scene.objects.raket;
+  assert.deepEqual([mid.x + mid.w / 2, mid.y + mid.h / 2], [300, 470]);
+  const corner = m.applyOps(sc, { transform: [{ name: "raket", scale: 2, anchor: "corner" }] }).scene.objects.raket;
+  assert.deepEqual([corner.x, corner.y, corner.w], [f.x, f.y, 200]);
   assert.equal(v.find((s) => s.id === "vindue").r, 9);
   // drej 90°: rektangler bliver polygoner, ingen dele forsvinder
   sc = m.applyOps(sc, { transform: [{ name: "raket", rotate: 90 }] }).scene;

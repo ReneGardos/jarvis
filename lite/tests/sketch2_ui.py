@@ -5,7 +5,7 @@ Falsk mikrofon, falsk talegenkendelse og falsk AI. Tjekker:
   2. Talegenkendelsen får lærredets ord (ctx) i stedet for firma-ordene.
   3. AI'en svarer med en ting (ramme + dele i 0-100), og delene passer sammen på lærredet.
   4. "Flyt raketten til venstre", "gør den større", "drej den 90 grader" sker med det samme UDEN AI og flytter hele raketten.
-  5. "Tegn et træ ved siden af raketten" går til AI'en og bliver en ny ting; "slet træet" fjerner den.
+  5. "Tegn et træ ved siden af raketten" kommer fra biblioteket og står ved siden af; "slet træet" fjerner det.
 Kør:  python lite/tests/sketch2_ui.py [mappe-til-skærmbilleder]
 """
 import asyncio, json, math, mimetypes, pathlib, struct, sys, tempfile, time, wave
@@ -129,10 +129,12 @@ async def run(p, name, viewport, wav):
 
     # 5: nyt træ ved siden af (AI) og slet det (uden AI)
     await page.wait_for_function(f"!!{SN}.scene.objects['træ']", timeout=40000)
-    assert ai_said[-1].startswith("Tegn et træ ved siden af raketten"), ai_said
+    assert len(ai_said) == 1, f"træet kommer fra biblioteket, uden AI: {ai_said}"
+    tr, rk = await page.evaluate(f"[{SN}.scene.objects['træ'], {SN}.scene.objects.raket]")
+    assert tr["x"] >= rk["x"] + rk["w"] - 1 or tr["x"] + tr["w"] <= rk["x"] + 1, ("ved siden af", tr, rk)
     if SHOTS: await page.screenshot(path=str(SHOTS / f"laerred2-trae-{name}.png"))
     await page.wait_for_function(f"!{SN}.scene.objects['træ'] && !!{SN}.scene.objects.raket", timeout=40000)
-    assert len(ai_said) == 2, ai_said
+    assert len(ai_said) == 1, ai_said
     await page.evaluate("window.__sk.hear('stop', { quiet: true })")
     await page.wait_for_function("!document.querySelector('#skMic').classList.contains('on')", timeout=15000)
     # 3D virker med ting

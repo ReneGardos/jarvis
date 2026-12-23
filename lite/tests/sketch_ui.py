@@ -115,7 +115,7 @@ async def run(p, name, viewport, wav):
         await page.locator("textarea").first.press("Enter")
         await page.wait_for_selector("#skCanvas", timeout=30000)
     await page.evaluate("import('./sketch-ui.js').then((m) => { window.__sk = m; })")
-    await page.wait_for_function("window.__sk && ((m) => m.snapshot().scene.shapes.length === 4)(window.__sk)", timeout=30000)
+    await page.wait_for_function("window.__sk && ((m) => m.snapshot().scene.shapes.length >= 4)(window.__sk)", timeout=30000)   # fra biblioteket (uden AI)
     await page.wait_for_function(f"{INK} > 4", timeout=10000)
     title = await page.locator("#skTitle").text_content()
     assert title == "Raket", title

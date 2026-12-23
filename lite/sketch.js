@@ -114,7 +114,14 @@ export function transformFrame(f, t) {
   const o = { ...f }, cx = f.x + f.w / 2, cy = f.y + f.h / 2;
   const sc = num(t.scale, 0.05, 20, 1), sw = num(t.sw ?? t.scaleX, 0.05, 20, 1) * sc, sh = num(t.sh ?? t.scaleY, 0.05, 20, 1) * sc;
   o.w = Math.max(4, f.w * sw); o.h = Math.max(4, f.h * sh);
+  // Større/mindre: tingen bliver stående, hvor den står (bunden bliver på jorden), medmindre den også flyttes.
+  // anchor "corner" = øverste venstre hjørne står fast (når man trækker i hjørnet), "center" = vokser fra midten.
+  const anchor = t.anchor === "corner" || t.anchor === "center" ? t.anchor : "bottom";
   let ncx = cx + num(t.dx, -3 * W, 3 * W, 0), ncy = cy + num(t.dy, -3 * H, 3 * H, 0);
+  if ((sw !== 1 || sh !== 1) && !Array.isArray(t.to)) {
+    if (anchor === "bottom") ncy += f.h / 2 - o.h / 2;
+    if (anchor === "corner") { ncx += o.w / 2 - f.w / 2; ncy += o.h / 2 - f.h / 2; }
+  }
   if (Array.isArray(t.to)) { ncx = num(t.to[0], -W, 2 * W, ncx); ncy = num(t.to[1], -H, 2 * H, ncy); }
   o.x = ncx - o.w / 2; o.y = ncy - o.h / 2;
   if (t.rotate) o.rot = ((f.rot || 0) + num(t.rotate, -3600, 3600, 0)) % 360;
@@ -267,7 +274,7 @@ export function describe(scene) {
 }
 
 /** Beskeder til AI'en: én sætning ad gangen → små ændringer i JSON. Ren funktion. */
-export function sketchPrompt(scene, said, { video = false } = {}) {
+export function sketchPrompt(scene, said, { video = false, lib = [] } = {}) {
   const sys = `Du tegner på et lærred, mens brugeren taler dansk. Lærredet er ${W} bredt og ${H} højt, (0,0) er øverst til venstre.
 Tegningen består af TING (en raket, et hus, et træ, en sol …). Hver ting har en ramme "box":[x,y,w,h] på lærredet, og dens dele
 tegnes i tingens EGNE koordinater fra 0 til 100 (0,0 = rammens øverste venstre hjørne, 100,100 = nederste højre). Så passer delene altid sammen.
@@ -277,7 +284,8 @@ Svar KUN med JSON:
  "add":[{"group":"raket","id":"krop","kind":"rect","x":35,"y":20,"w":30,"h":60}, …],   ← dele, i tingens 0-100-koordinater
  "update":[{"id":"…", felter}],                          ← ret en del (samme koordinater som den har)
  "transform":[{"name":"raket","dx":0,"dy":0,"scale":1,"rotate":0,"flip":false,"to":[x,y]}],  ← flyt/skalér/drej/spejlvend HELE tingen
- "remove":["id eller ting-navn"], "bg":"#rrggbb"${video ? ',"motion":[…],"seconds":6' : ""}}
+ "remove":["id eller ting-navn"], "bg":"#rrggbb"${video ? ',"motion":[…],"seconds":6' : ""}${lib.length ? `,
+ "lib":[{"kind":"bil","name":"bil","box":[x,y,w,h],"color":"#rrggbb"}]   ← FÆRDIGE ting, tegnet pænt: ${lib.join(", ")}` : ""}}
 Dele: {"kind":"rect","x","y","w","h","r"} · {"kind":"circle","cx","cy","r"} · {"kind":"ellipse","cx","cy","rx","ry"} · {"kind":"polygon","points":[[x,y],…]}
 · {"kind":"line","points":[[x,y],…],"width":2} · {"kind":"text","text":"…","x","y","size":10}.
 En cirkels "r" er i % af tingens BREDDE (så den altid er rund); tekststørrelse i % af højden. Alle kan have "fill"/"stroke" (#rrggbb), "label" og "depth" (3D-tykkelse 5-200).
@@ -291,7 +299,9 @@ Regler:
 - Flyt, større, mindre, drej, spejlvend, læg et andet sted: brug "transform" på tingen – ALDRIG update på hver del. scale 1.3 = større, 0.75 = mindre.
   "den/det/dem" = den ting, René sidst talte om (markeret ← i listen).
 - Farve, form eller størrelse på én del: "update" på den del. Farv hele tingen: update på alle dens dele.
-- Første tegning af en ting: 6-25 dele, så den ligner med det samme. Klare farver, sigende id'er (krop, spids, vindue1 …).
+${lib.length ? `- Findes tingen blandt de færdige (lib), så brug "lib" (med "color" hvis der er sagt en farve) og byg evt. videre på den med "add"/"update"
+  (delene hedder fx krop, tag, mur, dør, vindue1, hjul1 …; se dem i listen næste gang). Tegn selv med "objects"+"add", når tingen ikke findes.
+` : ""}- Første tegning af en ting: 6-25 dele, så den ligner med det samme. Klare farver, sigende id'er (krop, spids, vindue1 …).
 - Dele bagved tegnes først (rækkefølgen i "add"). Rammen skal være på lærredet.${video ? `
 - VIDEO: "motion" er bevægelser: {"ids":["krop","spids"] eller ["*"] for alt,"dx":0,"dy":-900,"rotate":0,"scale":1,"from":0,"to":5,"wiggle":0,"fade":""}.
   ids er dele-id'er. dx/dy er hvor langt det flytter sig i alt (lærredets pixels), rotate i grader, wiggle = rysten, fade "in"/"out". "seconds" = længde (3-12).
@@ -481,4 +491,22 @@ export function quickOps(text, scene) {
     return { ops: { remove: [name] }, say: `${name[0].toUpperCase() + name.slice(1)} er fjernet`, name };
   }
   return null;
+}
+
+// ---------- Tryk og træk ----------
+const inside = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+/** Hvilken ting ligger øverst under punktet (lærredets koordinater)? "" hvis ingen. Ren funktion. */
+export function objectAt(scene, x, y) {
+  const shapes = resolve(scene);
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const s = shapes[i]; if (!s.group || !scene.objects?.[s.group]) continue;
+    if (s.kind === "text") { if (Math.abs(x - s.x) < s.size * s.text.length * 0.3 && y < s.y + 4 && y > s.y - s.size) return s.group; continue; }
+    const pts = outline(s, 32); if (pts.length >= 3 && inside(pts, x, y)) return s.group;
+    if (s.kind === "line" && s.points.some(([px, py]) => Math.hypot(px - x, py - y) < Math.max(10, s.width))) return s.group;
+  }
+  return "";
+}
+/** Rammen om en ting, som den ses (efter drej/spejl). Ren funktion. */
+export function objectBounds(scene, name) {
+  return bounds({ ...scene, shapes: resolve(scene).filter((s) => s.group === name) });
 }

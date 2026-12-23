@@ -1,5 +1,13 @@
 # Changelog
 
+## Lærred 9: færdige ting, farv med et ord, tryk og træk (app v328)
+
+- **21 færdige ting** tegnes med det samme og pænt, uden at vente på AI: raket, hus, træ, juletræ, sol, måne, sky, bil, båd, fly, stjerne, hjerte, blomst, kat, hund, fisk, menneske, snemand, bjerg, regnbue og gave. Sig fx "tegn en rød bil til venstre", "sæt et træ ved siden af huset", "tilføj en lille sol på himlen" eller "tegn en kæmpe stjerne".
+- **Farv uden AI:** "gør huset blåt", "farv bilen grøn", "mal den lilla".
+- **Tryk for at vælge:** tryk på en ting, så får den en blå ramme, og "den" er nu den ting, når du taler. **Træk** for at flytte den, og **træk i det blå hjørne** for at gøre den større eller mindre. Fortryd virker.
+- Større og mindre: tingen bliver stående på jorden i stedet for at vokse ned under den.
+- AI'en bruger også de færdige ting ("tegn en blå bil der kører" → bilen fra biblioteket plus det, AI'en selv tilføjer).
+
 ## Tale & tegning 8: Jarvis hører hele sætningen og tegner præcis det, du siger (app v327)
 
 - **Hele sætninger:** holder du en tænkepause midt i en sætning ("tegn en raket med … røde finner"), venter Jarvis på resten og sender det hele som ét ønske. Pausen, før en sætning sendes på sider, der lytter med, er 1,4 sek. i stedet for 1 sek.

@@ -5,7 +5,8 @@
 // Tegningen gemmes på enheden (localStorage "jarvis_sketch"), så den er der, når du kommer tilbage.
 import { esc, generate } from "./core.js";
 import { register } from "./live-voice.js";
-import { H, W, applyOps, bounds, emptyScene, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
+import { expandLib, LIB_NAMES, quickColor, quickDraw } from "./sketch-lib.js";
+import { H, W, applyOps, bounds, emptyScene, objectAt, objectBounds, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
 
 export { wantsSketch };
 const THREE_URL = "./vendor/three.module.min.js"; // r160, ligger i appen (samme som 3D-print), så 3D virker uden net
@@ -24,6 +25,7 @@ let three = null;   // { renderer, scene, camera, group, raf }
 let drag3d = null, wired3d = false;
 let video = { start: 0, raf: 0, rec: null };
 let pen = { on: false, color: "#ffd54f", pts: null };
+let picked = "", drag = null;     // den valgte ting på lærredet, og et træk i gang
 let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem én ad gangen)
 
 /** Er lærredet åbent lige nu? (Så lytter stemmen hele tiden og sender alt hertil.) */
@@ -31,7 +33,7 @@ let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
 export const live = () => !!R();
 register({ name: "laerred", live, hear: (t) => { hear(t); },
-  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
+  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
 
 let saveT = 0;
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S())); } catch {} }, 300); }
@@ -102,7 +104,7 @@ export function hear(text, { quiet = false } = {}) {
   if (!quiet) showHeard(t);
   // Sætninger, der kommer, mens Jarvis tegner, samles til én besked – så "tegn et hus" + "med rød dør" bliver ét ønske.
   const it = sketchIntent(t);
-  if (it.mode === "draw" && waiting && !quickOps(t, S().scene)) { waiting.text += ". " + t; return waiting.done; }
+  if (it.mode === "draw" && waiting && !quickOps(t, S().scene) && !quickColor(t, S().scene) && !quickDraw(t, S().scene)) { waiting.text += ". " + t; return waiting.done; }
   pending++; setStatus(pending > 1 ? `Tegner … (${pending - 1} i kø)` : "Tegner …");
   const job = { text: t };
   if (it.mode === "draw") waiting = job;
@@ -132,10 +134,12 @@ async function act(text) {
   }
   if (bareOpen(text)) { if (s.mode !== "2d") showMode("2d"); return setStatus("Sig hvad jeg skal tegne"); }
   // Flyt / større / mindre / drej / spejlvend / slet en ting: præcist og med det samme, uden AI.
-  const quick = quickOps(text, s.scene);
+  const quick = quickOps(text, s.scene) || quickColor(text, s.scene) || quickDraw(text, s.scene);
   if (quick) {
     undo = pushUndo(undo, s.scene);
     const r = applyOps(s.scene, quick.ops); s.scene = { ...r.scene, last: quick.ops.remove ? r.scene.last : quick.name }; persist();
+    if (r.added.length) { const t = R()?.querySelector("#skTitle"); if (t) t.textContent = s.scene.title || "Lærred"; }
+    picked = quick.ops.remove ? "" : picked && s.scene.objects[picked] ? quick.name : picked;
     const now = performance.now(); s.scene.shapes.filter((x) => x.group === quick.name).forEach((x) => born.set(x.id, now - 200));
     if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo(); else redraw();
     return setStatus(quick.say);
@@ -148,23 +152,24 @@ async function act(text) {
 /** Spørg AI'en og læg ændringerne på tegningen. */
 async function draw(text, { video = false } = {}) {
   const s = S();
-  let raw = "", shown = 0;
+  let raw = "", shown = 0, shownN = 0;
   const base = s.scene;
   const onToken = (full) => {                       // figurerne tegnes frem, efterhånden som de bliver skrevet
     if (video) return;
-    const adds = partialAdds(full); if (adds.length <= shown) return;
-    const r = applyOps(base, { objects: partialList(full, "objects"), add: adds }); const now = performance.now();
+    const adds = partialAdds(full), libs = partialList(full, "lib"); if (adds.length + libs.length <= shownN) return;
+    shownN = adds.length + libs.length;
+    const r = applyOps(base, expandLib({ objects: partialList(full, "objects"), add: adds, lib: libs }, base)); const now = performance.now();
     r.added.slice(shown).forEach((id) => born.set(id, now));
-    shown = adds.length; preview = r.scene; redraw();
+    shown = r.added.length; preview = r.scene; redraw();
   };
-  try { raw = await generate(sketchPrompt(s.scene, text, { video }), { json: true, temperature: 0.4, max_tokens: video ? 2200 : 1800, onToken }); }
+  try { raw = await generate(sketchPrompt(s.scene, text, { video, lib: LIB_NAMES }), { json: true, temperature: 0.4, max_tokens: video ? 2200 : 1800, onToken }); }
   catch (e) { preview = null; redraw(); setStatus("AI'en svarede ikke: " + (e.message || e)); return false; }
   preview = null;
   const ops = parseOps(raw);
   lastAi = { said: text, ops };
   if (!ops) { setStatus("Jeg forstod ikke svaret – sig det gerne igen"); return false; }
   undo = pushUndo(undo, s.scene);
-  const r = applyOps(s.scene, ops);
+  const r = applyOps(s.scene, expandLib(ops, s.scene));
   s.scene = r.scene; persist();
   const now = performance.now();
   r.added.forEach((id, i) => { if (i >= shown) born.set(id, now + (i - shown) * 70); });
@@ -220,6 +225,15 @@ function redraw() {
       paintShape(c, sh, Math.max(0, k));
     }
     if (pen.pts?.length > 1) paintShape(c, { kind: "line", points: pen.pts, stroke: pen.color, fill: "none", width: 8 });
+    // den valgte ting: stiplet ramme + håndtag i hjørnet (træk for at gøre den større/mindre)
+    const sc = preview || S().scene;
+    if (picked && sc.objects?.[picked] && !pen.on) {
+      const b = objectBounds(sc, picked);
+      c.save(); c.setLineDash([10, 7]); c.strokeStyle = "#4fc3f7"; c.lineWidth = 3; c.strokeRect(b.x0 - 8, b.y0 - 8, b.w + 16, b.h + 16); c.setLineDash([]);
+      c.fillStyle = "#4fc3f7"; c.fillRect(b.x1 + 8 - 12, b.y1 + 8 - 12, 24, 24);
+      c.fillStyle = "rgba(11,18,32,0.75)"; c.font = "600 18px system-ui, sans-serif"; c.textAlign = "left"; const label = picked; const tw = c.measureText(label).width;
+      c.fillRect(b.x0 - 8, b.y0 - 36, tw + 16, 26); c.fillStyle = "#e3f2fd"; c.fillText(label, b.x0, b.y0 - 17); c.restore();
+    }
     if (busy) raf = requestAnimationFrame(tick);
   };
   tick();
@@ -227,9 +241,44 @@ function redraw() {
 
 function wirePen(cv) {
   const at = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
-  cv.addEventListener("pointerdown", (e) => { if (!pen.on || S().mode !== "2d") return; cv.setPointerCapture?.(e.pointerId); pen.pts = [at(e)]; e.preventDefault(); });
-  cv.addEventListener("pointermove", (e) => { if (!pen.pts) return; const p = at(e), l = pen.pts[pen.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { pen.pts.push(p); redraw(); } });
+  cv.addEventListener("pointerdown", (e) => {
+    if (S().mode !== "2d") return;
+    if (!pen.on) return grab(e, at(e));
+    cv.setPointerCapture?.(e.pointerId); pen.pts = [at(e)]; e.preventDefault();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (drag) return dragMove(at(e));
+    if (!pen.pts) return; const p = at(e), l = pen.pts[pen.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { pen.pts.push(p); redraw(); }
+  });
+  // Tryk på en ting = vælg den (så er den "den", når du taler). Træk = flyt. Træk i det blå hjørne = større/mindre.
+  function grab(e, p) {
+    const s = S(), sc = s.scene;
+    if (picked && sc.objects?.[picked]) {
+      const b = objectBounds(sc, picked);
+      if (Math.abs(p[0] - (b.x1 + 8)) < 30 && Math.abs(p[1] - (b.y1 + 8)) < 30) {
+        drag = { name: picked, mode: "size", from: p, c: [b.x0, b.y0], d0: Math.max(20, Math.hypot(p[0] - b.x0, p[1] - b.y0)), base: sc, moved: false };   // øverste venstre hjørne står fast
+        cv.setPointerCapture?.(e.pointerId); e.preventDefault(); return;
+      }
+    }
+    const hit = objectAt(sc, p[0], p[1]);
+    picked = hit || "";
+    if (hit) { s.scene = { ...sc, last: hit }; drag = { name: hit, mode: "move", from: p, base: s.scene, moved: false }; cv.setPointerCapture?.(e.pointerId); e.preventDefault(); setStatus(`${hit[0].toUpperCase() + hit.slice(1)} valgt – træk, eller sig fx “gør den større”`); }
+    redraw();
+  }
+  function dragMove(p) {
+    const d = drag, dx = p[0] - d.from[0], dy = p[1] - d.from[1];
+    if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    d.moved = true;
+    const t = d.mode === "move" ? { name: d.name, dx, dy } : { name: d.name, anchor: "corner", scale: Math.max(0.15, Math.min(8, Math.hypot(p[0] - d.c[0], p[1] - d.c[1]) / d.d0)) };
+    preview = applyOps(d.base, { transform: [t] }).scene; redraw();
+  }
   const end = () => {
+    if (drag) {
+      const d = drag; drag = null;
+      if (d.moved && preview) { const s = S(); undo = pushUndo(undo, d.base); s.scene = { ...preview, last: d.name }; preview = null; persist(); setStatus(d.mode === "move" ? "Flyttet" : "Størrelse ændret"); }
+      else persist();
+      redraw(); return;
+    }
     if (!pen.pts) return;
     const p = pen.pts; pen.pts = null;
     if (p.length > 1) {
