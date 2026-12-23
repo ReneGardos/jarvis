@@ -1324,7 +1324,7 @@ function renderChat() {
     // "Tegn en raket" → lærredet, hvor Jarvis tegner med det samme (byggetegninger går stadig til Tegning/CAD ovenfor)
     if (!caseAsk && !img && !files.length && SketchUI.wantsSketch(wish(text))) {
       input.value = ""; grow();
-      go("laerred"); SketchUI.hear(wish(text));
+      if (SketchUI.bareOpen(wish(text))) { go("laerred"); SketchUI.hear(wish(text)); } else { go("bord"); import("./bord-ui.js").then((Bd) => Bd.hear(wish(text))); }
       return;
     }
     if (caseAsk) {

@@ -108,7 +108,7 @@ async def main():
             await page.evaluate("Promise.all([import('./core.js'), import('./app.js'), import('./voice.js')]).then(([c, a, v]) => { window.__c = c; window.__a = a; window.__v = v; c.state.settings.voiceEngine = 'device'; c.state.settings.voiceBrief = false; a.go('home'); })")
 
             # Sig det – Skriv åbner, og mens AI'en skriver, siger René de næste ting
-            said["queue"] = ["skriv et brev til udlejeren om varmen", "gør det elegant", "diktér: Med venlig hilsen René"]
+            said["queue"] = ["åbn skrivesiden", "skriv et brev til udlejeren om varmen", "gør det elegant", "diktér: Med venlig hilsen René"]
             await page.evaluate("window.__v.voiceTap()")
             await page.wait_for_selector(".wrx", timeout=40000)
             await page.evaluate("import('./write-ui.js').then((m) => { window.__w = m; })")

@@ -107,6 +107,12 @@ async def run(p, name, viewport, touch):
         out = '{"memories":[]}'
         if "færdigt dokument" in s:
             ai.append("dok"); out = json.dumps(DOC, ensure_ascii=False)
+        elif "dygtig grafisk designer" in s:
+            ai.append("design"); out = json.dumps({"title": "Julefrokost", "format": "a5", "pages": [{"bg": "#7b1e22", "els": [{"id": "titel", "type": "text", "x": 40, "y": 80, "w": 480, "h": 90, "text": "Julefrokost", "size": 64, "color": "#ffffff"}]}]}, ensure_ascii=False)
+        elif "Du retter et design" in s:
+            ai.append("ret"); out = json.dumps({"update": [{"id": "titel", "color": "#e9c46a"}]})
+        elif "Du er Jarvis. Svar René" in s:
+            ai.append("svar"); out = "En kubikmeter er **1.000 liter**."
         elif '"op"' in s or '\\"op\\"' in s:
             ai.append("plan"); out = json.dumps({"say": "Klar", "do": [{"op": "new", "kind": "graf", "title": "Budget", "chart": {"type": "pie", "title": "Budget", "items": [["Husleje", 5000], ["Mad", 3000]]}}]}, ensure_ascii=False)
         await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body=sse(out))
@@ -189,6 +195,25 @@ async def run(p, name, viewport, touch):
     x, y = b["panels"]; assert x["x"] + x["w"] <= y["x"] + .001 or y["x"] + y["w"] <= x["x"] + .001 or x["y"] + x["h"] <= y["y"] + .001 or y["y"] + y["h"] <= x["y"] + .001, "panelerne ligger oven i hinanden"
     if name == "telefon":
         await seen(500)
+    # 9 – det samlede bord: tegning, design, svar og egne lister, uden at skifte side
+    ai.clear(); await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#input")
+    await page.fill("#input", "Jeg vil gerne have, at du tegner en raket"); await page.press("#input", "Enter")
+    await page.wait_for_selector('.bd-panel[data-kind="tegning"]', timeout=20000); await page.wait_for_function("window.__bd.snapshot().board.panels[0]?.scene.objects.raket"); assert not ai, ai
+    await say("lav en flyer til julefrokosten"); await say("gør titlen guld")
+    b = await B(); d = b["panels"][1]["design"]; assert b["panels"][1]["kind"] == "design" and d["pages"][0]["els"][0]["color"] == "#e9c46a" and ai == ["design", "ret"], (ai, d)
+    await say("hvor mange liter er en kubikmeter?"); assert "1.000 liter" in (await B())["panels"][2]["md"]
+    await page.evaluate("import('./core.js').then((c) => { c.state.tasks = [{ id: 'x', title: 'Ring til Hansen', done: false, due: '2026-01-02T10:00' }]; })")
+    await say("vis mine opgaver"); await page.wait_for_function("document.querySelector('.bd-list')?.textContent.includes('Ring til Hansen')", timeout=8000); await shot("5-samlet")
+    cut = await page.evaluate("[...document.querySelectorAll('.bd-panel .bd-cv, .bd-panel .design .bd-page')].filter((c) => { const a = c.getBoundingClientRect(), b = c.closest('.bd-body').getBoundingClientRect(); return a.height > b.height + 2 || a.width > b.width + 2; }).length"); assert not cut, "tegning eller design er skåret af"
+    await say("saml det hele i en pdf"); await page.wait_for_timeout(1200); b = await B(); assert [q["kind"] for q in b["panels"]] == ["tegning", "design", "svar", "liste", "dok"] and len(b["panels"][4]["doc"]["sections"]) == 4, b["panels"][4]
+    await say("gør pdf'en grøn"); assert (await B())["panels"][4]["look"] == "natur"
+    async with page.expect_download(timeout=30000) as dl:
+        await say("gem pdf'en")
+    txt = " ".join(q.extract_text() for q in PdfReader(io.BytesIO(pathlib.Path(await (await dl.value).path()).read_bytes())).pages); assert "Ring til Hansen" in txt and "1.000 liter" in txt, txt[:400]
+    # ret tegningen selv på Lærredet, og kom tilbage med ændringen
+    await say("ret tegningen selv"); await page.wait_for_selector("#skCanvas", timeout=15000); await page.evaluate("import('./sketch-ui.js').then((m) => m.hear('tilføj en sol på himlen'))")
+    await page.locator(".bd-back").click(); await page.wait_for_function("window.__bd.snapshot().board.panels[0].scene.objects.sol && document.querySelector('.bord')", timeout=15000)
+    assert await page.locator(".bd-back").count() == 0
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")

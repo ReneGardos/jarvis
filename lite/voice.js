@@ -573,7 +573,8 @@ async function pageTurn(blob, type) {
 function pageText(text) {
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
-  if (wantsBoard(wish(text)) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
+  if (/^(?:(?:gå |hop |kom )?tilbage til |åbn |vis |gå til )(?:jarvis-?)?bordet$/.test(wish(text).toLowerCase().replace(/[.!?]+$/, "")) && page?.name !== "bord") { bubble("jarvis", "Her er bordet."); return commandDeps().go("bord"); }
+  if ((wantsBoard(wish(text), { voice: true }) || Sketch.wantsSketch(wish(text)) && !Sketch.bareOpen(wish(text))) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
   const found = page?.claims?.(text) ? null : voiceFind(text, state);   // "vis dokumentet" på Bordet er dokumentet på Bordet, ikke siden Dokumenter
   if (found && found.view !== page?.name) { trace("find", { kind: found.kind, view: found.view }); try { commandDeps().go(found.view); } catch {} bubble("jarvis", found.say); return; }
   if (!page) return handle(text);                     // siden blev lukket imens – så svarer Jarvis som normalt
@@ -633,7 +634,7 @@ async function handle(text) {
   if (wantsBriefing(text)) { await briefing(true); return next(); }
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
   // "Lav en graf …" / "lav en pdf" / "lav et lærred" / "åbn bordet" → Bordet: det kommer frem med det samme, og vi lytter videre.
-  if (wantsBoard(order)) {
+  if (wantsBoard(order, { voice: true }) || Sketch.wantsSketch(order) && !Sketch.bareOpen(order)) {
     trace("page", { open: "bord" });
     try { commandDeps().go("bord"); } catch {}
     const Bd = await import("./bord-ui.js"); Bd.hear(order);
@@ -644,7 +645,7 @@ async function handle(text) {
     trace("page", { open: "grafik" });
     try { commandDeps().go("grafik"); } catch {}
     bubble("jarvis", "Jeg designer – bare sig, hvad der skal ændres.");
-    const G = await import("./grafik-ui.js"); G.hear(order);
+    const G = await import("./grafik-ui.js"); if (!voiceFind(order, state)) G.hear(order);   // "åbn design-studiet" åbner bare
     return next();
   }
   // "Skriv et brev til …" / "lav en pdf" / "diktér" → Skriv-siden åbner og begynder at skrive; vi lytter videre straks.
@@ -652,7 +653,7 @@ async function handle(text) {
     trace("page", { open: "skriv" });
     try { commandDeps().go("skriv"); } catch {}
     bubble("jarvis", "Jeg skriver – bare fortæl videre.");
-    const W = await import("./write-ui.js"); W.hear(order);
+    const W = await import("./write-ui.js"); if (!voiceFind(order, state)) W.hear(order);
     return next();
   }
   // "Tegn en raket" → lærredet åbner, og Jarvis begynder at tegne med det samme. Ingen oplæsning: vi lytter videre straks.
