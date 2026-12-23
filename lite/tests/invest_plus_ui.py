@@ -74,6 +74,8 @@ async def run(p, name, viewport, finnhub=True):
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html#invest")
+    await page.wait_for_selector('#ivRoot [data-tab="mine"]', timeout=90000)
+    await page.click('#ivRoot [data-tab="mine"]')                       # Investering har faner; de ekstra kort ligger under "Mine papirer"
     await page.wait_for_selector("#ivPlus .ivp-card", timeout=90000)
     await page.wait_for_function("!document.querySelector('.vt-enter')", timeout=15000)
     wide = lambda: page.evaluate("document.documentElement.scrollWidth")  # noqa: E731

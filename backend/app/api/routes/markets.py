@@ -59,8 +59,8 @@ async def chart(symbol: str, range: str = "1mo", db: AsyncSession = Depends(get_
 
 
 @router.get("/news")
-async def market_news(db: AsyncSession = Depends(get_db)):
-    return {"nyheder": await _safe(M.market_news(db))}
+async def market_news(limit: int = 14, db: AsyncSession = Depends(get_db)):
+    return {"nyheder": await _safe(M.market_news(db, max(5, min(40, limit))))}
 
 
 @router.get("/brief")
@@ -71,3 +71,10 @@ async def brief(symbols: str = "", db: AsyncSession = Depends(get_db)):
 @router.get("/fundamentals")
 async def fundamentals(symbol: str, db: AsyncSession = Depends(get_db)):
     return await _safe(M.fundamentals(db, symbol.strip()[:40]))
+
+
+@router.get("/ideas")
+async def ideas(symbols: str = "", db: AsyncSession = Depends(get_db)):
+    """Jarvis' bud: målt rangliste over et fast univers + brugerens liste (30 min cache). Ikke rådgivning."""
+    from app.services import ideas as I
+    return await _safe(I.ideas(db, _list(symbols)[:12]))
