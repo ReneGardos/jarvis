@@ -310,6 +310,14 @@ function toModel(Q, Q0, opt = {}) {
     if (FURN[r.role]) fakes.push({ name: FURN[r.role], bbox: inset(br) });
   }
   m = autoFurnish(m, fakes);
+  // Køkken-alrum: køkkenø foran køkkenrækken (hvis der er 80 cm fri bag den) og et spisebord, hvis der ikke står et
+  for (const r of inner.filter((x) => x.role === "alrum" && x.ny)) { const inA = (x, y) => roomAt(Q, x, y) === r.id, its = () => m.items.filter((t) => inA(t.x, t.y)), box = (t) => { const q = (t.rot || 0) % 180 === 90, hw = (q ? t.d : t.w) / 2, hd = (q ? t.w : t.d) / 2; return [t.x - hw, t.y - hd, t.x + hw, t.y + hd]; }, fri = (n, luft) => { const a = box(n); return its().every((t) => { const b = box(t); return a[0] - luft >= b[2] || a[2] + luft <= b[0] || a[1] - luft >= b[3] || a[3] + luft <= b[1]; }); };
+    const k = its().find((t) => t.type === "koekken");
+    if (k && !its().some((t) => t.type === "koekkenoe")) { const lod = (k.rot || 0) % 180 === 90; for (const sg of [1, -1]) { const at = (d) => (lod ? [k.x + sg * d, k.y] : [k.x, k.y + sg * d]), c = at(1650), far = at(2950); if ([at(900), c, far].every(([x, y]) => inA(x, y)) && fri({ x: c[0], y: c[1], w: 2000, d: 900, rot: k.rot || 0 }, 650)) { m = addItem(m, "koekkenoe", c, { rot: k.rot || 0 }); break; } } }
+    if (!its().some((t) => t.type === "spisebord")) { const br = bigRect(Q, r.id), lx = br.x1 - br.x0 >= br.y1 - br.y0; let sat = false;
+      for (const rot of lx ? [0, 90] : [90, 0]) for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { if (sat) break; const c = lx ? [br.x0 + (br.x1 - br.x0) * f, (br.y0 + br.y1) / 2] : [(br.x0 + br.x1) / 2, br.y0 + (br.y1 - br.y0) * f], n = { x: c[0], y: c[1], w: 1800, d: 900, rot }, bx = box(n);
+        if (fri(n, 450) && [[bx[0] - 650, bx[1] - 650], [bx[2] + 650, bx[1] - 650], [bx[0] - 650, bx[3] + 650], [bx[2] + 650, bx[3] + 650]].every(([x, y]) => inA(x, y))) { m = addItem(m, "spisebord", c, { rot }); sat = true; } } }
+  }
   for (const r of inner.filter((x) => x.kontor)) { const b = inset(bigRect(Q, r.id)); m = addItem(m, "reol", [b.x0 + 450, (b.y0 + b.y1) / 2], { rot: 90 }); if (r.gaest && b.x1 - b.x0 > 2600 && b.y1 - b.y0 > 2600) m = addItem(m, "seng1", [b.x1 - 520, b.y0 + 1050]); }
   for (const r of inner.filter((x) => x.role === "sove")) { const b = inset(bigRect(Q, r.id)); if (!Q.rooms.some((x) => x.walkin && x.via === r.id && grossOf(Q, x.id)) && !m.items.some((t) => t.type === "garderobe" && roomAt(Q, t.x, t.y) === r.id)) m = addItem(m, "garderobe", b.x1 - b.x0 >= b.y1 - b.y0 ? [b.x0 + 350, (b.y0 + b.y1) / 2] : [(b.x0 + b.x1) / 2, b.y0 + 350], { rot: b.x1 - b.x0 >= b.y1 - b.y0 ? 90 : 0 }); }
   try { if (!validateModel(m).ok) return null; } catch { return null; }
