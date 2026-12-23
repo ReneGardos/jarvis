@@ -212,6 +212,8 @@ export async function syncAll(deps) {
     status.last = Date.now();
     meta.last = status.last;
     writeMeta(meta);
+    status.touched = [...touched];
+    if (status.changed) { try { deps.onChanged?.(status); } catch (e) { console.warn("sync-opdatering:", e); } }
   } catch (e) {
     status.error = e.message || String(e);
   } finally {

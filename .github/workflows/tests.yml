@@ -74,6 +74,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Chat i browseren (svar, fejl → Prøv igen, afkortet → Fortsæt)
         run: python lite/tests/chat_ui.py
+      - name: Samtaler fra telefonen dukker op på iPad'en med det samme (synkronisering i chatten)
+        run: python lite/tests/sync_chat_ui.py
       - name: Browsertest – gratis billeder i chat og Billeder
         run: python lite/tests/imagegen_ui.py
       - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)
