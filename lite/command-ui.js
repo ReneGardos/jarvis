@@ -84,7 +84,7 @@ function html() {
   const feed = feedItems({ notifications: S.notes || [], snap: S.snap, systemRows: list, approvals: S.appr || [], skipDown: !!down });
   const mon = monitorRows({ ...(S.device || {}), latencyMs: S.latency, online: S.online });
   const now = new Date();
-  if (isHome && state.settings.kcHome === false) return `<button type="button" class="kc-collapsed" id="kcShow"><span class="kc-logo" aria-hidden="true"></span><b>Kontrolcenter</b><span class="kc-dot ${TONE[o.tone]}"></span><span>${esc(o.text)}${working ? ` · ${working} arbejder` : ""}</span><i>Vis ▾</i></button>`;
+  if (isHome && state.settings.kcHome === false) return `<button type="button" class="kc-collapsed" id="kcShow"><span class="kc-logo" aria-hidden="true"></span><b>Kontrolcenter</b><span class="kc-dot ${TONE[o.tone]}"></span><span class="kc-ctxt">${esc(foldedText(o, list))}${working ? ` · ${working} arbejder` : ""}</span><i>Vis ▾</i></button>`;
   return `<div class="kc${isHome ? " kc-home" : ""}${first ? " kc-first" : ""}" data-core="${pState}">
   <header class="kc-head">
     <div class="kc-brand"><span class="kc-logo" aria-hidden="true"></span><div><b>JARVIS</b><small>KONTROLCENTER</small></div></div>
@@ -105,7 +105,7 @@ function html() {
       ${isHome ? greetHTML(!!down) : ""}
       <div class="kc-scan" aria-hidden="true"></div>
       <div class="kc-orb-txt"><b>JARVIS</b><span id="kcCoreTxt" class="kc-state ${pState}">${esc(CORE_TEXT[pState] || "Klar")}</span><small>${S.appVersion ? "v" + esc(S.appVersion) : ""}</small></div>
-      <form class="kc-ask" id="kcAsk"><input id="kcAskIn" type="text" enterkeyhint="send" autocomplete="off" placeholder="${isHome ? "Spørg Jarvis – eller “læg vejret på forsiden”" : "Giv Jarvis en opgave – fx “analysér mit projekt”"}" aria-label="Giv Jarvis en opgave"/>
+      <form class="kc-ask" id="kcAsk"><input id="kcAskIn" type="text" enterkeyhint="send" autocomplete="off" placeholder="${isHome ? "Spørg Jarvis om noget" : "Giv Jarvis en opgave – fx “analysér mit projekt”"}" aria-label="Giv Jarvis en opgave"/>
         ${isHome ? `<button type="button" class="kc-mic" id="kcHolo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>` : ""}<button type="button" class="kc-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button><button type="submit" class="kc-send" aria-label="Send">→</button></form>
     </section>
 
@@ -307,6 +307,11 @@ function wire(scope = host) {
   });
 }
 let held = 0;
+/** Den sammenfoldede linje siger, HVAD der ikke virker – ikke bare at noget gør det. */
+export function foldedText(o, list = []) {
+  const bad = list.filter((x) => x.tone === "bad");
+  return bad.length ? `${bad[0].name} virker ikke${bad.length > 1 ? ` + ${bad.length - 1}` : ""}` : o.text;
+}
 if (typeof document !== "undefined") document.addEventListener("click", (e) => { if (Date.now() - held < 600 && e.target.closest?.("#kcHome, #kcBelow")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub = null; }

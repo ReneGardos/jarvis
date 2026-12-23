@@ -107,3 +107,9 @@ test("nedbrud vises ét sted: én samlet besked, og live-strømmen gentager den 
   assert.deepEqual(feedItems({ systemRows: rows, skipDown: true }).map((x) => x.level), ["warn"]);
   assert.deepEqual(feedItems({ systemRows: rows }).map((x) => x.level), ["error", "warn"]);
 });
+test("den sammenfoldede linje siger, hvad der ikke virker", async () => {
+  const { foldedText } = await import("../command-ui.js"), o = { text: "Alt virker" };
+  assert.equal(foldedText(o, [{ tone: "ok", name: "A" }]), "Alt virker");
+  assert.equal(foldedText(o, [{ tone: "bad", name: "Mail" }]), "Mail virker ikke");
+  assert.equal(foldedText(o, [{ tone: "bad", name: "Mail" }, { tone: "bad", name: "Mac" }]), "Mail virker ikke + 1");
+});
