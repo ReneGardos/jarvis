@@ -6969,3 +6969,65 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .wrx .sk-hint { margin-bottom: 96px; }
 .wr-bar .sk-status { flex: 1 1 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-bar .sk-spacer { display: none; }
+
+/* Tal med Jarvis i Tegning */
+.ws-talkbtn.on { color: #04121a; background: var(--accent, #40e0ff); box-shadow: 0 0 0 4px rgba(64, 224, 255, .22); }
+.ws-talkbtn.busy { animation: talkPulse 1s ease-in-out infinite; }
+@keyframes talkPulse { 50% { box-shadow: 0 0 0 9px rgba(64, 224, 255, .08); } }
+.cad-talk { position: absolute; left: 12px; right: 12px; top: 64px; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 14px; border-radius: 16px; background: rgba(12, 18, 28, .94); border: 1px solid rgba(64, 224, 255, .45); box-shadow: 0 12px 30px rgba(0, 0, 0, .45); backdrop-filter: blur(12px); font-size: 14px; line-height: 1.35; color: #eef3f8; cursor: pointer; }
+.cad-talk i { flex: 0 0 10px; height: 10px; border-radius: 50%; background: #40e0ff; }
+.cad-talk.lyt i { animation: talkDot 1s ease-in-out infinite; } .cad-talk.arb i { background: #e3a13c; } .cad-talk.svar i { background: #3fb950; }
+@keyframes talkDot { 50% { transform: scale(1.7); opacity: .5; } }
+.cad-talk span { flex: 1; min-width: 0; } .cad-talk b { flex: 0 0 auto; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 255, 255, .1); }
+@media (prefers-reduced-motion: reduce) { .ws-talkbtn.busy, .cad-talk.lyt i { animation: none; } }
+.ws-talkbtn svg { width: 22px; height: 22px; display: block; }
+.ws-talkbtn.on { box-shadow: 0 0 0 3px rgba(64, 224, 255, .22); }
+.cad-talk { top: auto; bottom: calc(176px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---------- Design-studie (grafik-ui.js) – som Canva ---------- */
+.gfx { display: grid; gap: 10px; width: 100%; max-width: 1280px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+.gfx-gal h2 { margin: 0 0 4px; font-size: 20px; } .gfx-gal h3 { margin: 18px 0 8px; font-size: 15px; }
+.gfx-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.gfx-chips button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.gfx-chips button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx-chips i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.gfx-chips.small button { padding: 5px 8px; }
+.gfx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.gfx-card { position: relative; display: grid; gap: 4px; text-align: left; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 14px; padding: 8px; font: inherit; cursor: pointer; }
+.gfx-card .gfx-open { all: unset; display: grid; gap: 4px; cursor: pointer; }
+.gfx-card b { font-size: 13.5px; } .gfx-card small { color: var(--muted); font-size: 12px; }
+.gfx-th { display: grid; place-items: center; height: 150px; background: #0000001a; border-radius: 10px; overflow: hidden; }
+.gfx-th canvas { max-width: 100%; max-height: 150px; width: auto !important; height: auto !important; box-shadow: 0 2px 10px #0004; }
+.gfx-del { position: absolute; top: 6px; right: 6px; border: 0; border-radius: 50%; width: 26px; height: 26px; background: #000a; color: #fff; cursor: pointer; }
+.gfx-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gfx-top button, .gfx-tools button, .gfx-tools .gfx-file, .gfx-props button, .gfx-props .gfx-file, .gfx-pages button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 7px 11px; font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.gfx-top .gfx-pdf { background: var(--accent); color: #06101f; border-color: transparent; font-weight: 600; }
+.gfx-title { flex: 1 1 160px; min-width: 0; font-weight: 600; }
+.gfx-top select { width: auto; flex: 0 1 200px; min-width: 120px; }
+.gfx-bar button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; }
+.gfx-tools { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.gfx-work { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; align-items: start; }
+.gfx-stage { position: relative; display: grid; place-items: center; background: repeating-conic-gradient(#ffffff08 0 25%, #0000 0 50%) 0 0 / 22px 22px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+.gfx-stage canvas { display: block; box-shadow: 0 6px 30px #0006; touch-action: none; cursor: default; }
+.gfx-edit { position: absolute; z-index: 2; background: #ffffffee; border: 2px solid #1e88ff; border-radius: 4px; padding: 0; resize: none; outline: none; overflow: hidden; }
+.gfx-props { display: grid; gap: 8px; border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 12px; font-size: 13.5px; }
+.gfx-props h4 { margin: 2px 0; font-size: 14px; }
+.gfx-props label { display: grid; gap: 4px; color: var(--muted); }
+.gfx-props textarea, .gfx-props select, .gfx-props input[type=number] { width: 100%; }
+.gfx-props input[type=color] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
+.gfx-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: end; }
+.gfx-row label { flex: 1; }
+.gfx-props button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx-props .danger { color: #ff6b6b; }
+.gfx-props .small, .gfx-gal .small { font-size: 12px; }
+.gfx-pages { display: flex; gap: 8px; overflow-x: auto; padding: 2px; }
+.gfx-pg { display: grid; place-items: center; gap: 2px; min-width: 64px; }
+.gfx-pg.on { border-color: var(--accent) !important; box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx-pg canvas { width: auto !important; height: 46px !important; }
+.gfx-pg.add { font-size: 18px; }
+.gfx-bar { display: flex; align-items: center; gap: 8px; }
+.gfx-bar .sk-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfx > .sk-say { margin-bottom: 96px; }
+@media (max-width: 860px) { .gfx-work { grid-template-columns: minmax(0, 1fr); } .gfx-stage { padding: 8px; } }
+.gfx-props .gfx-check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.gfx-props .gfx-check input { width: 18px; height: 18px; margin: 0; }

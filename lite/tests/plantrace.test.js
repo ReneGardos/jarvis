@@ -47,6 +47,13 @@ test("et L-formet rum tegnet som to firkanter helt op ad hinanden bliver ét rum
   const m = traceToModel({ rum: [{ navn: "Stue", x0: 100, y0: 100, x1: 500, y1: 400, maal: ["4,00m"] }, { navn: "Stue", x0: 100, y0: 400, x1: 300, y1: 700 }, { navn: "Bad", x0: 304, y0: 404, x1: 500, y1: 700 }] });
   assert.equal(detectRooms(m).length, 2); assert.equal(m.labels.length, 2);
 });
+test("inventar tegnet på planen sættes i det rigtige rum, og resten møbleres efter rumtype", () => {
+  const t = { ...HUS, inventar: [{ type: "badekar", x: 45, y: 520, lodret: true }, { type: "toilet", x: 170, y: 505 }, { type: "S", x: 1, y: 1 }, { type: "koekken", x: 590, y: 800, lodret: true }, { type: "sofa", x: 5, y: 5 }] };
+  const m = traceToModel(t, { aspect: 1300 / 1390 }), bad = detectRooms(m).find((r) => r.name === "Bad").bbox, inBad = m.items.filter((i) => i.x > bad.x0 && i.x < bad.x1 && i.y > bad.y0 && i.y < bad.y1);
+  assert.equal(m.meta.inventarAflaest, 3, "tre gyldige ting inden for et rum"); assert.ok(inBad.some((i) => i.type === "badekar") && inBad.some((i) => i.type === "toilet"));
+  assert.ok(m.items.length > 12, "resten af huset er møbleret: " + m.items.length); assert.match(traceSummary(m, t), /stk\. inventar \(3 aflæst fra tegningen\)/);
+  assert.equal(traceToModel(t, { aspect: 1300 / 1390, furnish: false }).items.length, 0);
+});
 test("uden mål på tegningen bruges det kendte areal, og for få rum giver ingen model", () => {
   const t = { rum: HUS.rum.map((r) => ({ ...r, maal: [] })) }, m = traceToModel(t, { aspect: 1300 / 1390, area: 140 });
   assert.ok(Math.abs(estimate(m).footprintArea - 140) < 12); assert.equal(m.meta.maalFundet, false); assert.equal(traceToModel({ rum: [HUS.rum[0]] }), null);

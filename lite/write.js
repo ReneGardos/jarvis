@@ -5,7 +5,7 @@ import { DESIGNS, DOC_TYPES, cleanDesign, normalizeDoc } from "./docs.js";
 
 const norm = (s) => String(s || "").toLowerCase().replace(/[.!?,;:"'“”]+/g, " ").replace(/\s+/g, " ").trim();
 const W1 = "(?![\\p{L}\\p{N}])";
-const WHAT = "(?:en |et |mig en |mig et |lige en |lige et )?(?:tekst|dokument|dokumentet|pdf|pdf-dokument|pdf-fil|brev|artikel|notat|rapport|guide|vejledning|opslag|indlæg|blogindlæg|nyhedsbrev|referat|beskrivelse|historie|novelle|tale|invitation|folder|brochure|cv|ansøgning|kontrakt|aftale|manual|essay|stil|opgave)";
+const WHAT = "(?:en |et |mig en |mig et |lige en |lige et )?(?:tekst|dokument|dokumentet|pdf|pdf-dokument|pdf-fil|brev|artikel|notat|rapport|guide|vejledning|indlæg|blogindlæg|referat|beskrivelse|historie|novelle|tale|ansøgning|kontrakt|aftale|manual|essay|stil|opgave)";   // flyers, plakater, invitationer, foldere, CV m.m. → Design-studiet (grafik.js)
 const OPEN = new RegExp("^(?:jarvis[, ]+)?(?:kan du |vil du |gider du |lad os |jeg vil gerne |jeg skal |prøv at )?(?:lige |også )?(?:skriv(?:e)?|lav(?:e)?|design(?:e)?|opret(?:te)?|start(?:e)?|diktér|dikter|diktere|sæt op|sætte op|byg(?:ge)?) " + WHAT + W1, "iu");
 const OPEN2 = new RegExp("^(?:jarvis[, ]+)?(?:åbn|start) (?:skriveren|skrivesiden|skriv-siden|dokumentet|tekstbehandling(?:en)?|word)" + W1, "iu");
 const DICTATE = /^(?:jarvis[, ]+)?(?:diktér|dikter|diktere|skriv ordret|skriv præcis|skriv det jeg siger|tag diktat|start diktat)/i;

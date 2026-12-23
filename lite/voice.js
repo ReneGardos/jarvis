@@ -16,6 +16,7 @@ import { voiceFind } from "./voice-nav.js";
 import * as Sketch from "./sketch-ui.js";
 import * as Live from "./live-voice.js";
 import { wantsWrite } from "./write.js";
+import { wantsDesign } from "./grafik.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, playBlob, recordOnce, releaseForSpeech, stopPlayer, unlockInGesture, vadStep } from "./mic.js";
 export { LISTEN, speechLevel, vadStep, chunkSpeech, newSentences } from "./mic.js";
@@ -607,6 +608,14 @@ async function handle(text) {
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
+  // "Lav en flyer / plakat / invitation / opslag …" → Design-studiet åbner, og Jarvis designer; vi lytter videre straks.
+  if (wantsDesign(text)) {
+    trace("page", { open: "grafik" });
+    try { commandDeps().go("grafik"); } catch {}
+    bubble("jarvis", "Jeg designer – bare sig, hvad der skal ændres.");
+    const G = await import("./grafik-ui.js"); G.hear(text);
+    return next();
+  }
   // "Skriv et brev til …" / "lav en pdf" / "diktér" → Skriv-siden åbner og begynder at skrive; vi lytter videre straks.
   if (wantsWrite(text)) {
     trace("page", { open: "skriv" });

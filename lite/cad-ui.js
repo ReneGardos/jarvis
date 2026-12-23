@@ -6,6 +6,7 @@ import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYea
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf } from "./cad.js";
 import { levelView, mergeLevel, levelName } from "./levels.js";
 import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
+import { OPS_PROMPT, describeModel, parseOps, applyOps } from "./cad-ops.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
@@ -184,6 +185,7 @@ export function renderDrawing(host) {
       <button class="cad-proj" id="cadProjChip" type="button" title="Skift projekt"><b></b><small id="wsMeta"></small></button>
       <nav class="ws-modes" role="tablist" aria-label="Arbejdsflade">${MODES.map(([k, l, ic]) => `<button type="button" role="tab" data-mode="${k}">${IC[ic]}<span>${l}</span></button>`).join("")}</nav>
       <span class="ws-end">
+      <button type="button" class="ws-ib ws-talkbtn" id="wsTalk" aria-label="Tal med Jarvis om tegningen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button type="button" class="ws-ib ws-askbtn" id="wsAsk" aria-label="Ret tegningen med ord" aria-expanded="false">${IC.spark}</button>
       <button class="ws-ib ws-holo" id="cadHoloTop" type="button" title="Se og ret huset som hologram" aria-label="Hologram">${IC.holo}</button>
       <button type="button" class="ws-ib" id="wsFull" aria-pressed="false" aria-label="Fuld skærm" title="Fuld skærm">${IC.full}</button>
@@ -282,6 +284,7 @@ export function renderDrawing(host) {
   const paintMode = () => { $("#cadMode").textContent = mode === "ret" ? "Ret" : "Ny"; $("#cadMode").classList.toggle("ny", mode === "ny"); $("#cadPrompt").placeholder = mode === "ret" ? "Skriv en ændring: “gør stuen større” · “taghældning 40°”" : "Beskriv et hus: “140 m² med 4 værelser og saddeltag”"; };
   paintMode(); paintProjChip();
   $("#cadMode").onclick = () => { mode = mode === "ret" ? "ny" : "ret"; paintMode(); $("#cadPrompt").focus(); };
+  $("#wsTalk").onclick = toggleTalk;
   $("#cadAsk").onsubmit = (e) => { e.preventDefault(); if (mode === "ret" && getModel().walls?.length) aiEdit(); else aiGenerate(); };
   $("#cadProjChip").onclick = openProjects;
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
@@ -935,6 +938,52 @@ async function aiEditModel(cur, instruction) {
 
 export { aiEditModel };
 
+// ---------------- Tal med Jarvis, mens du ser tegningen ----------------
+// Tryk på mikrofonen: sig en ændring, Jarvis udfører den, siger hvad han gjorde – og lytter igen, til du siger "stop".
+let talk = null;
+function say(text, done) {
+  let once = false; const fin = () => { if (!once) { once = true; done?.(); } };
+  try { const u = new SpeechSynthesisUtterance(String(text).replace(/[✓⚠️“”]/g, "").slice(0, 260)); u.lang = "da-DK"; u.rate = 1.05; u.onend = u.onerror = fin; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(fin, 9000); }
+  catch { fin(); }
+}
+function stopTalk(msg) {
+  const t = talk; talk = null; try { t?.rec?.abort(); } catch {} try { speechSynthesis.cancel(); } catch {}
+  const b = $("#wsTalk"); if (b) { b.setAttribute("aria-pressed", "false"); b.classList.remove("on", "busy"); }
+  $("#cadTalk")?.remove(); if (msg) toast(msg);
+}
+function talkBar(text, cls = "") {
+  let el = $("#cadTalk"); if (!el) { el = document.createElement("div"); el.id = "cadTalk"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); $(".cad-app")?.appendChild(el); el.onclick = () => stopTalk("Jarvis lytter ikke længere"); }
+  el.className = "cad-talk " + cls; el.innerHTML = `<i></i><span>${esc(text)}</span><b>Stop</b>`;
+}
+function toggleTalk() {
+  if (talk) return stopTalk("Jarvis lytter ikke længere");
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast("Tale virker ikke i denne browser – skriv ændringen med ✦ i stedet");
+  if (!aiReady()) return toast("AI'en er ikke klar – vælg Server under Indstillinger");
+  talk = { rec: null, idle: 0 }; const me = talk;
+  $("#wsTalk").setAttribute("aria-pressed", "true"); $("#wsTalk").classList.add("on");
+  const listen = () => {
+    if (talk !== me) return;
+    const rec = (me.rec = new SR()); rec.lang = "da-DK"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let final = "", handled = false; talkBar("Jeg lytter – sig hvad der skal ændres", "lyt");
+    rec.onresult = (e) => { let txt = ""; for (const r of e.results) txt += r[0].transcript; final = txt; talkBar("“" + txt.trim() + "”", "lyt"); };
+    rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { handled = true; stopTalk("Giv Jarvis lov til at bruge mikrofonen"); } };
+    rec.onend = async () => {
+      if (talk !== me || handled) return; const text = final.trim();
+      if (!text) { if (++me.idle >= 4) return stopTalk("Jeg hørte ikke noget – tryk på mikrofonen igen"); return setTimeout(listen, 250); }
+      me.idle = 0;
+      if (/^(stop|tak|færdig|det var det|det er fint|slut)\b/i.test(text)) return stopTalk("Tegningen er gemt");
+      talkBar("“" + text + "” – retter…", "arb"); $("#wsTalk")?.classList.add("busy");
+      $("#cadPrompt").value = text; let out = "";
+      try { out = (getModel().walls?.length ? await aiEdit() : await aiGenerate()) || $("#cadMsg").textContent || ""; } catch (err) { out = "Det gik galt: " + err.message; }
+      $("#wsTalk")?.classList.remove("busy"); if (talk !== me) return;
+      talkBar(out || "Gjort", "svar"); say(out || "Gjort", listen);
+    };
+    try { rec.start(); } catch { stopTalk("Mikrofonen kunne ikke startes"); }
+  };
+  say("Jeg lytter", listen);
+}
+
 async function aiEdit() {
   const instruction = $("#cadPrompt").value.trim();
   if (!instruction) return;
@@ -952,6 +1001,19 @@ async function aiEdit() {
     } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
     return;
   }
+  // Små ændringer udføres som enkelte skridt på den rigtige model (cad-ops.js) – AI'en skal ikke skrive hele huset om
+  try {
+    const rawO = await generate([{ role: "system", content: OPS_PROMPT + "\n\nHUSET LIGE NU:\n" + describeModel(cur) }, { role: "user", content: instruction }], { temperature: 0.1, max_tokens: 700, json: true });
+    const { ops, svar } = parseOps(rawO);
+    if (ops.length) {
+      const out = applyOps(cur, ops);
+      if (out.changed) { setModel(out.m); refresh(); }
+      $("#cadPrompt").value = "";
+      return ($("#cadMsg").textContent = [...out.gjort.map((t) => "✓ " + t), ...out.fejl.map((t) => "⚠️ " + t)].join(" "));
+    }
+    if (svar) { $("#cadPrompt").value = ""; return ($("#cadMsg").textContent = svar); }
+  } catch (e) { console.warn("cad-ops", e); }
+  if ((cur.walls || []).length > 14) return ($("#cadMsg").textContent = "Det forstod jeg ikke helt. Sig fx: “flyt badets østvæg 50 cm”, “sæt et vindue i stuen mod syd” eller “fjern væggen mellem køkken og spisestue”.");
   const sys = `${SCHEMA}\n\nDu redigerer en EKSISTERENDE model. Her er den nuværende model som JSON:\n${JSON.stringify(cur)}\n\nUdfør brugerens ændring og returnér KUN den KOMPLETTE opdaterede model som JSON i samme skema. Bevar alt der ikke skal ændres (vægge, åbninger, labels). Flyt/skalér i millimeter.`;
   try {
     const raw = await generate([{ role: "system", content: sys }, { role: "user", content: instruction }], { temperature: 0.2, max_tokens: 2500, json: true });
