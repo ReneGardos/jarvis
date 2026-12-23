@@ -77,6 +77,9 @@ async def run(p, name, viewport):
                                {"titel": "Bitcoin drops after record run", "url": "https://example.com/2", "kilde": "example.org", "tid": T0 - 3600, "sentiment": -1.0}]}
         elif u.path == "/api/markets/brief":
             out = {"overblik": "De amerikanske indeks er svagt oppe, mens C25 og krypto falder.", "hold_oeje": ["NVIDIA stiger 4,6 % efter stærke tal."], "metode": "AI", "tid": T0, "forbehold": "x"}
+        elif u.path == "/api/markets/thesis":
+            out = {"metode": "AI", "kort": "Stærk trend det seneste år.", "for": [{"tekst": "Kursen ligger over 200-dages snit", "kilde": {"titel": "Nvidia hæver", "url": "https://example.com/n"}}], "imod": [{"tekst": "Store udsving"}],
+                   "hold_oeje": ["Næste regnskab"], "forbehold": "Ikke en anbefaling om at købe eller sælge."}
         elif u.path == "/api/markets/digest":
             out = {"metode": "AI", "forbehold": "Læs artiklen.", "temaer": [{"tema": "Renter og inflation", "antal": 2, "resume": "Flere centralbanker ventes at sænke renten.", "overskrifter": [{"titel": "Fed signals cut", "url": "https://example.com/a", "kilde": "MarketWatch"}]}]}
         elif u.path == "/api/markets/risk":
@@ -90,7 +93,8 @@ async def run(p, name, viewport):
                    mk("novo", "Novo", 71, "Momentum", "Lav", 412.5, ["Op 12 % på 3 måneder"], []), mk("btc", "BTC", 66, "Momentum", "Høj", 97850, ["Tæt på årets top"], ["Udsving 78 % om året – kursen kan flytte sig meget"]),
                    mk("MSFT", "MSFT", 60, "Neutral", "Lav", 480, ["Op 15 % på et år"], [])]
             svage = [mk("TSLA", "TSLA", 24, "Svag", "Høj", 420, [], ["Ned 18 % på 3 måneder", "Under både 50- og 200-dages snit (nedtrend)"])]
-            out = {"bud": bud, "svage": svage, "alle": [{**x, "afkast_1d": [2.6, -0.8, 3.1, 0.1, -3.4, -1.2, 0.9, -0.2][k % 8], "klasse": "krypto" if x["symbol"] == "btc" else x["klasse"], "dele": {"Momentum 3 mdr.": 9.5, "Trend": 8.0, "Udsving": -3.2}} for k, x in enumerate((bud + svage) * 2)][:8],
+            out = {"bud": bud, "svage": svage, "klima": {"navn": "Medvind", "bredde_pct": 70, "optrend": 21, "nedtrend": 4, "steget_3m": 20, "antal": 30, "snit_score": 58, "tekst": "De fleste målte papirer ligger i optrend."},
+                   "alle": [{**x, "afkast_1d": [2.6, -0.8, 3.1, 0.1, -3.4, -1.2, 0.9, -0.2][k % 8], "klasse": "krypto" if x["symbol"] == "btc" else x["klasse"], "dele": {"Momentum 3 mdr.": 9.5, "Trend": 8.0, "Udsving": -3.2}} for k, x in enumerate((bud + svage) * 2)][:8],
                    "efterproevning": {"perioder": 3, "slog_snittet": 2, "top_snit_pct": 2.1, "alle_snit_pct": 1.2, "forskel_pct": 0.9, "top_antal": 5,
                                       "raekke": [{"maaneder_siden": 3, "top_pct": 4, "alle_pct": 2}, {"maaneder_siden": 2, "top_pct": -1, "alle_pct": 0.5}, {"maaneder_siden": 1, "top_pct": 3.3, "alle_pct": 1.1}]},
                    "tilbageblik": {"dage": 63, "top_antal": 5, "top_snit_pct": 6.1, "alle_snit_pct": 2.0, "bund_snit_pct": -4.0, "antal": 28, "top": []}, "univers": 28, "sprunget_over": 2, "tid": T0,
@@ -126,7 +130,7 @@ async def run(p, name, viewport):
     await page.click('.iv-tabs [data-tab="bud"]')
     await page.wait_for_selector(".ivb-card")
     bud = (await page.inner_text("#ivRoot")).lower()
-    for must in ("jarvis' bud lige nu", "op 42 % på et år", "risiko: middel", "rsi 80", "holder opskriften? efterprøvet", "2 af 3", "varmekort", "score i bevægelse", "på en uge", "svagest lige nu", "ikke en anbefaling", "fra i morgen kan du se her", "2 papirer kunne ikke måles"):
+    for must in ("jarvis' bud lige nu", "op 42 % på et år", "risiko: middel", "rsi 80", "holder opskriften? efterprøvet", "2 af 3", "varmekort", "score i bevægelse", "på en uge", "markedsklima: medvind", "21 af 30", "svagest lige nu", "ikke en anbefaling", "fra i morgen kan du se her", "2 papirer kunne ikke måles"):
         assert must in bud, f"mangler på bud-fanen: {must}"
     assert await page.locator(".ivb-list >> nth=0 >> .ivb-card").count() == 4
     await page.click('[data-bud-k="krypto"]')
@@ -182,7 +186,7 @@ async def run(p, name, viewport):
     await page.click('[data-act="risk"]')
     await page.wait_for_function("document.querySelector('#ivRoot').innerText.includes('Hvem står for risikoen')")
     risk = (await page.inner_text("#ivRoot")).lower()
-    for must in ("24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen", "stresstest", "markedet falder 20 %"):
+    for must in ("jarvis' tjek af min beholdning", "kun ét papir", "24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen", "stresstest", "markedet falder 20 %"):
         assert must in risk, f"mangler i risiko: {must}"
     assert sent["risk"]["positioner"] == [{"sym": "NVDA", "vaerdi": 13188}], sent
     await page.fill('form[data-form="hvis"] [name="sym"]', "novo"); await page.fill('form[data-form="hvis"] [name="kr"]', "5.000")
@@ -198,6 +202,10 @@ async def run(p, name, viewport):
     await page.click('.iv-rowb[data-open="NVDA"] >> nth=0')
     await page.wait_for_selector("svg.iv-chart", timeout=30000)
     await page.wait_for_function("document.querySelector('.iv-detail').textContent.includes('Næste regnskab')")
+    await page.click('[data-act="thesis"]')
+    await page.wait_for_selector(".ivth")
+    th = (await page.inner_text(".ivth")).lower()
+    assert "taler for" in th and "store udsving" in th and "næste regnskab" in th and "skrevet af ai" in th, th
     d = await page.inner_text(".iv-detail")
     assert "optrend" in d and "P/E" in d and "48,2" in d and "2027-02-24" in d and "Ingen dokumenteret fordel" in d and "AI-chips" in d and "84 af 100" in d and "Jarvis' måling" in d, d[:900]
     await page.click('[data-range="1d"]')

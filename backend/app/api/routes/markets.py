@@ -97,3 +97,10 @@ async def digest(db: AsyncSession = Depends(get_db)):
     """Dagens temaer i markedsnyhederne (grupperet efter emne, evt. med en AI-sætning pr. tema)."""
     from app.services import ideas as I
     return await _safe(I.digest(db))
+
+
+@router.get("/thesis")
+async def thesis(symbol: str, db: AsyncSession = Depends(get_db)):
+    """For og imod for ét papir – ud fra målte tal og overskrifter."""
+    from app.services import ideas as I
+    return await _safe(I.thesis(db, symbol))

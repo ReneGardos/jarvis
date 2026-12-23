@@ -57,6 +57,9 @@
 - **Jarvis' måling** på papirsiden: score, plads på listen og hvad der trækker op og ned.
 - **Score i bevægelse:** hvilke papirer er på vej op og ned i scoren i forhold til for en uge siden – og en lille pil på hvert bud.
 - **Hvad nu hvis?** i risikokortet: skriv et papir og et beløb og se, hvordan udsving, en dårlig dag, beta og spredning ville ændre sig. Intet købes, og intet gemmes.
+- **Markedsklima:** medvind, blandet eller modvind – ud fra hvor mange af de målte papirer der ligger i optrend og nedtrend.
+- **For og imod** på papirsiden: AI skriver argumenter for og imod ud fra de målte tal og dagens overskrifter, med link til den overskrift, punktet bygger på. Siger aldrig køb eller sælg.
+- **Jarvis' tjek af min beholdning:** faste regler finder skæve vægte, papirer der følges ad, store udsving, høj beta og papirer med lav score.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)

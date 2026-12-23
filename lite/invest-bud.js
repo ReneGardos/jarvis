@@ -122,6 +122,56 @@ export function whatIfHtml(h, navn) {
     <p class="muted iv-small">Kun en beregning af risiko ud fra det seneste års kurser – den siger intet om, hvorvidt købet er en god idé.</p></div>`;
 }
 
+/** Markedsklima (res.klima): bredden i de målte papirer. */
+export function regimeHtml(k) {
+  if (!k) return "";
+  const cls = k.navn === "Medvind" ? "up" : k.navn === "Modvind" ? "down" : "flat";
+  return `<div class="card ivk"><h3>Markedsklima: <span class="iv-chg ${cls}">${esc(k.navn)}</span></h3>
+    <svg class="ivk-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${k.optrend} i optrend, ${k.nedtrend} i nedtrend af ${k.antal}"><rect class="mid" width="100" height="8" rx="3"/><rect class="pos" width="${(k.optrend / k.antal) * 100}" height="8" rx="3"/><rect class="neg" x="${100 - (k.nedtrend / k.antal) * 100}" width="${(k.nedtrend / k.antal) * 100}" height="8" rx="3"/></svg>
+    <p class="iv-small">${k.optrend} af ${k.antal} målte papirer i optrend · ${k.nedtrend} i nedtrend · ${k.steget_3m} steget på 3 måneder · snit-score ${k.snit_score}</p>
+    <p class="muted iv-small">${esc(k.tekst)}</p></div>`;
+}
+
+/** For og imod for ét papir (svaret fra /api/markets/thesis). */
+export function thesisHtml(t) {
+  if (!t) return "";
+  const li = (p, cls) => `<li class="${cls}">${esc(p.tekst)}${p.kilde?.url ? ` <a class="ivth-src" href="${esc(p.kilde.url)}" target="_blank" rel="noopener" title="${esc(p.kilde.titel)}">kilde</a>` : ""}</li>`;
+  return `<div class="ivth"><h4>For og imod</h4>${t.kort ? `<p>${esc(t.kort)}</p>` : ""}
+    <div class="ivth-cols"><div><h5>Taler for</h5>${t.for?.length ? `<ul class="ivb-why">${t.for.map((p) => li(p, "pro")).join("")}</ul>` : `<p class="muted iv-small">Målingen finder ikke noget, der taler tydeligt for lige nu.</p>`}</div>
+      <div><h5>Taler imod</h5>${t.imod?.length ? `<ul class="ivb-why">${t.imod.map((p) => li(p, "con")).join("")}</ul>` : `<p class="muted iv-small">Ingen advarsler i målingen – det betyder ikke, at der ingen risiko er.</p>`}</div></div>
+    ${t.hold_oeje?.length ? `<h5>Hold øje med</h5><ul class="iv-small">${t.hold_oeje.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <p class="muted iv-small">${t.metode === "AI" ? "Skrevet af AI. " : "AI svarede ikke – her er målingens egne punkter. "}${esc(t.forbehold || "")}</p></div>`;
+}
+
+/** Jarvis' tjek af beholdningen: faste regler på risikoberegningen + dagens måling. Ren funktion → fund sorteret efter alvor.
+ *  risk = svaret fra /api/markets/risk, res = /api/markets/ideas (må mangle), navne = { key: navn }. */
+export function checkup(risk, res = null, navne = {}) {
+  if (!risk?.bidrag?.length) return [];
+  const n = (s) => navne[keyOf(s)] || s, out = [], add = (niveau, titel, tekst) => out.push({ niveau, titel, tekst });
+  const top = [...risk.bidrag].sort((a, b) => b.vaegt_pct - a.vaegt_pct)[0];
+  if (risk.bidrag.length === 1) add(2, "Kun ét papir", `Hele beholdningen står i ${n(top.symbol)}. Der er ingen spredning til at dæmpe et fald.`);
+  else if (top.vaegt_pct >= 40) add(2, "Ét papir fylder meget", `${n(top.symbol)} udgør ${da(top.vaegt_pct, 0)} % af beholdningen.`);
+  else if (top.vaegt_pct >= 25) add(1, "Ét papir fylder en del", `${n(top.symbol)} udgør ${da(top.vaegt_pct, 0)} % af beholdningen.`);
+  for (const b of risk.bidrag) if (b.andel_af_risiko_pct >= 30 && b.andel_af_risiko_pct >= b.vaegt_pct * 1.5) add(1, "Risikoen er skævt fordelt", `${n(b.symbol)} fylder ${da(b.vaegt_pct, 0)} % men står for ${da(b.andel_af_risiko_pct, 0)} % af udsvingene.`);
+  const par = (risk.foelges_ad || []).filter((p) => p.korrelation >= 0.75);
+  if (par.length) add(1, "Papirer, der følges ad", `${par.map((p) => `${n(p.a)} og ${n(p.b)}`).join(", ")} bevæger sig næsten ens – de spreder ikke risikoen ret meget.`);
+  if (risk.bidrag.length > 1 && risk.spredning_gevinst_pct < 10) add(1, "Lille effekt af spredningen", "Papirerne svinger næsten i takt, så beholdningen opfører sig som ét papir.");
+  if (risk.udsving_pct >= 35) add(2, "Store udsving", `Beholdningen har svinget ca. ${da(risk.udsving_pct, 0)} % om året – fald på en tredjedel eller mere er set ved det niveau.`);
+  if (Number.isFinite(risk.beta) && risk.beta >= 1.4) add(1, "Følsom over for markedet", `Beta ${da(risk.beta, 2)}: falder markedet 10 %, har beholdningen typisk fulgt med ned med ca. ${da(risk.beta * 10, 0)} %.`);
+  const maalt = new Map((res?.alle || []).map((i) => [keyOf(i.symbol), i]));
+  const svage = risk.bidrag.map((b) => maalt.get(keyOf(b.symbol))).filter((i) => i && i.score <= 40);
+  if (svage.length) add(1, "Papirer med lav score", `${svage.map((i) => `${i.navn} (${i.score})`).join(", ")} ligger lavt i Jarvis' måling lige nu. Det er en måling af kursens bevægelser, ikke en opfordring til at sælge.`);
+  if (res?.klima?.navn === "Modvind") add(1, "Markedet er i modvind", "Mange af de målte papirer ligger i nedtrend lige nu.");
+  if (!out.length) add(0, "Ingen røde flag i målingen", "Vægte, spredning og udsving ligger inden for de grænser, Jarvis tjekker. Det er ikke en garanti mod tab.");
+  return out.sort((a, b) => b.niveau - a.niveau);
+}
+
+export function checkupHtml(fund) {
+  if (!fund?.length) return "";
+  return `<div class="card"><h3>Jarvis' tjek af min beholdning</h3><ul class="ivc">${fund.map((f) => `<li class="n${f.niveau}"><b>${esc(f.titel)}</b><span>${esc(f.tekst)}</span></li>`).join("")}</ul>
+    <p class="muted iv-small">Faste regler på det seneste års kurser og dagens måling. Jarvis kender ikke din økonomi eller tidshorisont – det er observationer, ikke råd om at købe eller sælge.</p></div>`;
+}
+
 /** Jarvis' måling af ét papir til papirsiden: score, plads på listen og delene. */
 export function scoreBlock(res, sym) {
   const alle = res?.alle || [], k = alle.findIndex((i) => keyOf(i.symbol) === keyOf(sym) || i.key === keyOf(sym));
@@ -192,7 +242,7 @@ export function budHtml(res, { record = null, busy = false, fejl = "", filter = 
   const tb = res.efterproevning ? backtestHtml(res.efterproevning) : t ? `<div class="card"><h3>Holdt opskriften sidst?</h3><p class="iv-small">De ${t.top_antal} papirer, der havde højest score for ${t.dage} handelsdage siden, har siden givet <b class="iv-chg ${dir(t.top_snit_pct)}">${pct(t.top_snit_pct)}</b> i snit.
       Alle ${t.antal} papirer gav <b>${pct(t.alle_snit_pct)}</b>, og de ${t.top_antal} laveste gav <b class="iv-chg ${dir(t.bund_snit_pct)}">${pct(t.bund_snit_pct)}</b>.</p>
     <p class="muted iv-small">${t.top_snit_pct > t.alle_snit_pct ? "Denne gang klarede toppen sig bedre end gennemsnittet." : "Denne gang klarede toppen sig IKKE bedre end gennemsnittet."} Ét tilbageblik er ikke et bevis – det kan gå omvendt næste gang.</p></div>` : "";
-  return `<div class="card ivb"><h3>Jarvis' bud lige nu</h3>
+  return `${regimeHtml(res.klima)}<div class="card ivb"><h3>Jarvis' bud lige nu</h3>
       <p class="muted iv-small">${res.univers} aktier og mønter målt${res.tid ? ` kl. ${new Date(res.tid * 1000).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}` : ""} · <a href="#" data-act="bud">Mål igen</a></p>
       ${filtre}
       ${f.bud.length ? `<ol class="ivb-list">${f.bud.map((i, k) => ideaCard(i, k + 1)).join("")}</ol>` : `<p>${f.filtreret ? `Ingen af de ${f.antal} papirer i dette udsnit scorer 55 eller mere lige nu.` : "Ingen papirer scorer højt nok lige nu (55 eller mere). Det er også et svar: markedet giver ikke et tydeligt signal."}</p>`}
