@@ -101,15 +101,17 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     </div>`;
   const svg = $(".pe-svg", host), hud = $(".pe-hud", host), cmd = $(".pe-cmd", host), promptEl = $(".pe-prompt", host);
 
+  // focusBox: zoom ind på netop dette udsnit (fx huset uden grund, lige efter et planforslag er brugt); flash: markering, der tegnes oven på i nogle sekunder
+  let focusBox = null, focusMark = null, flashT = 0;
   const fit = () => {
     const m = get();
-    let b = m.walls?.length ? bounds(m) : { minX: 0, minY: 0, w: 10000, d: 8000 };
-    const extra = [...(m.site?.udhuse || []).flatMap((u) => u.pts), ...siteParts(m).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]])];
+    let b = focusBox || (m.walls?.length ? bounds(m) : { minX: 0, minY: 0, w: 10000, d: 8000 });
+    const extra = focusBox ? [] : [...(m.site?.udhuse || []).flatMap((u) => u.pts), ...siteParts(m).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]])];
     if (extra.length && m.walls?.length) { const xs = [b.minX, b.minX + b.w, ...extra.map((p) => p[0])], ys = [b.minY, b.minY + b.d, ...extra.map((p) => p[1])]; const hb = b; b = { minX: Math.min(...xs), minY: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys) };
       // Ligger udhusene langt væk, ville huset blive bittelille på en telefon. Så vises huset stort (med lidt luft), og man zoomer selv ud til resten.
       if (b.w > hb.w * 2.2 || b.d > hb.d * 2.2) b = { minX: hb.minX - hb.w * 0.18, minY: hb.minY - hb.d * 0.18, w: hb.w * 1.36, d: hb.d * 1.36 }; }
     // Plads til målkæder og akser (faste px) og til øerne med værktøjer, så intet ligger under en knap
-    const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, dimX = m.walls?.length ? (big ? 108 : 92) : 30, dimY = m.walls?.length ? (big ? 122 : 100) : 30;
+    const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, dimX = focusBox ? 30 : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox ? 40 : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
     const L = big ? 84 : 0, T = big ? 6 : 62, B = big ? 66 : 76;
     const k = Math.max(b.w / Math.max(80, W - L - 2 * dimX), b.d / Math.max(80, H - T - B - 2 * dimY));
     const w = W * k, h = H * k;
@@ -317,7 +319,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${photoLayer(m)}${grid}
       ${siteSVG(m, s)}${roomFill}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
-      ${addonSvg}${axes}${dims}${udims}${secs}${tagsSvg}${labels}${areaSvg}${fw}${hits}${opHits}${grips}${preview}${mark}`;
+      ${addonSvg}${axes}${dims}${udims}${secs}${tagsSvg}${labels}${areaSvg}${fw}${hits}${opHits}${grips}${preview}${mark}${focusMark ? focusMark(s) : ""}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
     props();
@@ -698,7 +700,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     draw();
   }
   function act(a) {
-    if (a === "fit") { fit(); return draw(); }
+    if (a === "fit") { focusBox = null; fit(); return draw(); }
     if (a === "full") {
       const on = !host.classList.contains("pe-full");
       host.classList.toggle("pe-full", on); document.body.classList.toggle("pe-lock", on);
@@ -746,5 +748,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     load(m) { hist = new E.History(m); selected = null; temp = null; fit(); draw(); },
     redraw: draw,
     fit() { fit(); draw(); },
+    /** Zoom ind på et udsnit { minX, minY, w, d } (mm) og vis en markering (funktion af skalaen → SVG) i nogle sekunder. */
+    focus(box, mark = null, ms = 7000) { focusBox = box || null; focusMark = mark; fit(); draw(); clearTimeout(flashT); flashT = setTimeout(() => { focusMark = null; focusBox = null; if (host.isConnected) draw(); }, ms); },
   };
 }
