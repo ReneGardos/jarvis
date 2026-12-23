@@ -210,3 +210,21 @@ test("flere etager: udestuen bliver i ét plan med lavt tag, og huset får facad
   assert.equal(stacked({ ...vinkelhus(), floors: 2 }).walls.some((w) => w.annex || w.facade), false);
   assert.equal(isAnnexWall(m, m.walls[0]), false);
 });
+
+import { section, estimate as est2 } from "../cad.js";
+import { facadeProSVG } from "../cad-plan.js";
+test("flere etager: facade, snit og mængder regner udestuen i ét plan", () => {
+  const m = { ...medUdestue(), floors: 2 }, ren = { ...vinkelhus(), floors: 2 };
+  // Snit på langs af udestuen (x = 9000): udestuens nordvæg er 2,6 m høj, husets facade ovenover går fra 2,6 til 5,5 m
+  const s = section(m, "x", 0.75), top = (c) => [c.z0, c.height];
+  const nord = s.cuts.find((c) => Math.abs(c.u - 11500) < 200), soem = s.cuts.filter((c) => Math.abs(c.u - 8000) < 200);
+  assert.deepEqual(top(nord), [0, 2600]);
+  assert.ok(soem.some((c) => c.z0 === 2600 && c.height === 5500 && c.th === 300), "facaden over udestuen er med i snittet");
+  assert.deepEqual(top(s.cuts.find((c) => Math.abs(c.u) < 200)), [0, 5500]);   // husets sydvæg går hele vejen op
+  // Mængder: mindre ydervæg end hvis udestuen var stablet i to etager, men mere end kun husets egne vægge i stueplan
+  const a = est2(m).extWallArea, fuld = est2(ren).extWallArea;
+  assert.ok(a < fuld - 15, `ydervæg ${a} m² skal være klart under ${fuld} m²`); assert.ok(a > fuld * 0.6);
+  assert.equal(est2({ ...ren, floors: 1 }).extWallArea, est2({ ...vinkelhus() }).extWallArea);
+  // Facaden fra nord kan tegnes, og udestuens væg når kun 2,6 m op
+  const svg = facadeProSVG(m, "north"); assert.match(svg, /<svg/); assert.match(svg, /,-2600 /); assert.match(svg, /,-5500 /);
+});

@@ -1,7 +1,7 @@
 // Plantegning som et rigtigt tegningsark: rum med navn og areal (fundet ud fra væggene), målkæder på alle facader
 // (åbninger, indervægge, samlet mål), snitlinjer, nordpil, målestok og titelfelt – til skærm og print i 1:100.
 // Rene funktioner (testes i node). Mål i mm, y opad.
-import { bounds, plan2d, wallGeom, stacked } from "./cad.js";
+import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
 import { sitePartsSVG, siteParts } from "./site-elements.js";
@@ -318,19 +318,23 @@ export function facadeProSVG(m, side, { title } = {}) {
   const loop = extLoop(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   const inside = (x, y) => { if (!loop) return Math.hypot(x - cx, y - cy) < 1; let c = false; for (let k = 0, l = loop.length - 1; k < loop.length; l = k++) { const [xi, yi] = loop[k], [xj, yj] = loop[l]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
   let minU = Infinity, maxU = -Infinity, top = H;
+  const axr = annexRects(m);
   for (const w of m.walls || []) {
-    if (w.type === "int") continue;
+    if (w.type === "int" && !w.facade) continue;
     let g; try { g = wallGeom(w); } catch { continue; }
     const mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
     let sg = loop ? (inside(mx + g.nx * 60, my + g.ny * 60) ? -1 : 1) : Math.sign((mx - cx) * g.nx + (my - cy) * g.ny) || 1;
+    // Husets facade over en udestue: "udad" er mod udestuen. Udestuens egne vægge er kun én etage høje.
+    if (w.facade) { const r = axr.map((q) => [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2]).sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my))[0]; sg = r ? Math.sign((r[0] - mx) * g.nx + (r[1] - my) * g.ny) || 1 : sg; }
+    const z0w = w.facade ? w.z0 || 0 : 0, z1w = w.facade ? z0w + (w.h || H) : w.h || H;
     const nx = g.nx * sg, ny = g.ny * sg;
     if (nx * V.dir[0] + ny * V.dir[1] > -0.5) continue; // vender ikke mod os
     const A = [w.x1 - g.ux * t + nx * t, w.y1 - g.uy * t + ny * t], B = [w.x2 + g.ux * t + nx * t, w.y2 + g.uy * t + ny * t];
     const ua = V.u(...A), ub = V.u(...B), u0 = Math.min(ua, ub), u1 = Math.max(ua, ub), dd = V.d(...A);
     minU = Math.min(minU, u0); maxU = Math.max(maxU, u1);
     items.push({ d: dd, draw: () => {
-      P.push(`<polygon points="${pts([[u0, 0], [u0, H], [u1, H], [u1, 0]])}" fill="${wallFill}" stroke="#1d1d1d" stroke-width="20"${w.phase === "ny" ? ' style="stroke:#c62828"' : ""}/>`);
-      P.push(`<rect x="${(u0 - 20).toFixed(0)}" y="${Y(150)}" width="${(u1 - u0 + 40).toFixed(0)}" height="300" fill="#8c8e90" stroke="#1d1d1d" stroke-width="14"/>`);
+      P.push(`<polygon points="${pts([[u0, z0w], [u0, z1w], [u1, z1w], [u1, z0w]])}" fill="${wallFill}" stroke="#1d1d1d" stroke-width="20"${w.phase === "ny" ? ' style="stroke:#c62828"' : ""}/>`);
+      if (!w.facade) P.push(`<rect x="${(u0 - 20).toFixed(0)}" y="${Y(150)}" width="${(u1 - u0 + 40).toFixed(0)}" height="300" fill="#8c8e90" stroke="#1d1d1d" stroke-width="14"/>`);
     } });
     for (const o of w.openings || []) {
       const c0 = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], uc = V.u(...c0);

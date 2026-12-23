@@ -1,5 +1,11 @@
 # Changelog
 
+## v354 – Udestuen i ét plan også på facadetegningerne
+
+- **Facader:** i huse med flere etager tegnes udestuen nu lav med sit eget flade tag, og husets facade ses ovenover.
+- **Mængder:** ydervægsarealet regner udestuen i én etage (før blev den talt i fuld højde).
+- **Snit:** væggene har rigtig højde i det enkle snit og i DXF. Det detaljerede snit (med lag og koter) viser stadig forkert, hvis det skærer gennem udestuen i et hus med flere etager.
+
 ## v352 – Udestuen bliver i ét plan
 
 - Har huset flere etager, blev udestuen før stablet i fuld højde. Nu bliver den i ét plan med sit eget lave, flade tag og glas, husets facade fortsætter ovenover, og der er intet etagedæk over den. Gælder 3D, hologram og 3D-eksport. Facade- og snittegningerne viser den stadig i fuld højde.
