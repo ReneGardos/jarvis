@@ -2,6 +2,7 @@
 // Læsning (fx "tjek min mail", "hvad har jeg åbent på Mac'en") udføres automatisk; alt der ændrer eller sender
 // noget, kræver et tryk på "Udfør" (og afsendelse af mail kræver også bekræftelse).
 import { checkRecipients, deliveryText, emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
+import { importantMails } from "./mail-ai.js";
 import { esc, save, save as saveState, state, uid } from "./core.js";
 import { md } from "./md.js";
 import { cronFrom } from "./cron.js";
@@ -122,7 +123,7 @@ Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":
 {"tool":"routine_create","name":"…","kind":"daily_report|agent_prompt|agent_job|web_watch|github_scout|notify","freq":"daily|weekdays|weekly|hourly","time":"HH:MM","weekday":1,"prompt":"…","goal":"…","agent":"planning","url":"…","contains":"…","message":"…"} ·
 {"tool":"agent_create","name":"…","base_agent":"personal|planning|research|business|computer","instructions":"…","mode":"cheap|balanced|best"} ·
 {"tool":"job_start","goal":"…","agent":"planning"} · {"tool":"mode_set","mode":"cheap|balanced|best"} ·
-{"tool":"mail_check","query":"…","unread":true} · {"tool":"mail_send","to":"…","cc":"(valgfri)","bcc":"(valgfri)","subject":"…","text":"…","reply_to_uid":"…"} (brugeren ser mailen og trykker selv send) · {"tool":"mail_draft","to":"…","cc":"…","subject":"…","text":"…"} (gem som kladde i mailkontoen – sendes ikke) · {"tool":"mail_autoreply"} (gå ulæste mails igennem og lav svar: kladder, eller send selv til kendte kontakter hvis brugeren har slået det til) ·
+{"tool":"mail_check","query":"…","unread":true,"important":true} (important=true ved "vigtige mails": kun mails fra rigtige mennesker, ikke notifikationer/nyhedsbreve/no-reply) · {"tool":"mail_send","to":"…","cc":"(valgfri)","bcc":"(valgfri)","subject":"…","text":"…","reply_to_uid":"…"} (brugeren ser mailen og trykker selv send) · {"tool":"mail_draft","to":"…","cc":"…","subject":"…","text":"…"} (gem som kladde i mailkontoen – sendes ikke) · {"tool":"mail_autoreply"} (gå ulæste mails igennem og lav svar: kladder, eller send selv til kendte kontakter hvis brugeren har slået det til) ·
 {"tool":"seo_audit","url":"https://…"} · {"tool":"web_search","q":"…"} (når svaret kræver aktuelle oplysninger, priser, nyheder eller regler) ·
 Forretning: {"tool":"business_plan","ide":"…","budget":"(valgfri)","maalgruppe":"(valgfri)","egne_tal":{"pris":499}} – komplet forretningsplan: research, markedsanalyse, konkurrenter, idétest med ærlig feedback, finansiel model og en mappe (Word, Excel med formler, PowerPoint, billeder). Brug den når brugeren vil have en forretningsplan, starte en virksomhed eller have en idé gennemarbejdet · {"tool":"idea_test","ide":"…"} (hurtig, ærlig idétest + tests at køre) · {"tool":"business_update","aendringer":{"pris":399,"churn_pct_md":2}} (hvad hvis på den aktive plan – send kun ændringer; felter: pris, nye_kunder_md, vaekst_pct_md, churn_pct_md, vareforbrug_pct, cac, faste_md, loen_md, startinvestering, egenkapital, laan) ·
 Skycomputer: {"tool":"cloud_pc","opgave":"…"} – Jarvis' egen virtuelle computer i skyen med Chrome: gør selv ting på nettet (finde, sammenligne, udfylde, booke, hente) uden brugerens computer. Brug den når opgaven kræver at klikke rundt på hjemmesider. Fortsæt: {"tool":"cloud_pc"} · svar på godkendelse: {"tool":"cloud_pc","godkend":true|false} · ny opgave fra frisk maskine: "ny":true · sluk: {"tool":"cloud_pc","stop":true} ·
@@ -272,7 +273,7 @@ export function describe(a) {
     case "agent_create": return `${a.name} (bygger på ${a.base_agent || "personal"})`;
     case "job_start": return a.goal || "";
     case "mode_set": return { cheap: "Billigst", balanced: "Balanceret", best: "Mest kapabel" }[a.mode] || a.mode;
-    case "mail_check": return a.query ? `søg “${a.query}”` : a.unread ? "ulæste" : "seneste";
+    case "mail_check": return a.important === true || a.important === "true" ? "vigtige" : a.query ? `søg “${a.query}”` : a.unread ? "ulæste" : "seneste";
     case "mail_send": case "mail_draft": return `til ${a.to}${a.cc ? ` (cc ${a.cc})` : ""}${a.subject ? ` – ${a.subject}` : ""}`;
     case "seo_audit": return a.url || "";
     case "customer_create": case "employee_create": return a.navn || "";
@@ -420,6 +421,12 @@ export async function runControl(a, deps) {
     }
     case "mail_check": {
       const list = await api.mail.inbox(String(a.query || ""), !!a.unread);
+      if (a.important === true || a.important === "true") {
+        const imp = importantMails(list), auto = list.length - imp.length;
+        return { ok: true, mails: imp.slice(0, 8),
+          text: imp.length ? `${imp.length} vigtige${auto ? ` (${auto} automatiske sorteret fra: notifikationer, nyhedsbreve)` : ""}`
+            : list.length ? `Ingen vigtige – kun ${list.length} automatiske (notifikationer, nyhedsbreve)` : "Ingen mails" };
+      }
       return { ok: true, text: list.length ? `${list.length} mails` : "Ingen mails", mails: list.slice(0, 8) };
     }
     case "mail_send": {

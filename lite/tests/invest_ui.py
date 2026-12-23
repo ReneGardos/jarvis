@@ -77,6 +77,8 @@ async def run(p, name, viewport):
                                {"titel": "Bitcoin drops after record run", "url": "https://example.com/2", "kilde": "example.org", "tid": T0 - 3600, "sentiment": -1.0}]}
         elif u.path == "/api/markets/brief":
             out = {"overblik": "De amerikanske indeks er svagt oppe, mens C25 og krypto falder.", "hold_oeje": ["NVIDIA stiger 4,6 % efter stærke tal."], "metode": "AI", "tid": T0, "forbehold": "x"}
+        elif u.path == "/api/markets/digest":
+            out = {"metode": "AI", "forbehold": "Læs artiklen.", "temaer": [{"tema": "Renter og inflation", "antal": 2, "resume": "Flere centralbanker ventes at sænke renten.", "overskrifter": [{"titel": "Fed signals cut", "url": "https://example.com/a", "kilde": "MarketWatch"}]}]}
         elif u.path == "/api/markets/risk":
             sent["risk"] = json.loads(req.post_data or "{}")
             out = {"udsving_pct": 24.3, "vaerste_dag_95_pct": 2.41, "stoerste_fald_pct": -18.2, "beta": 1.12, "dage": 250, "spredning_gevinst_pct": 22, "forbehold": "Regnet på det seneste års kurser.",
@@ -143,6 +145,8 @@ async def run(p, name, viewport):
     # Nyheder: filter på danske og på egne papirer
     await page.click('.iv-tabs [data-tab="nyheder"]')
     await page.wait_for_selector(".iv-filter")
+    await page.wait_for_selector(".ivt")
+    assert "flere centralbanker" in (await page.inner_text(".ivt")).lower()
     assert await page.locator(".iv-news li").count() == 3
     await page.click('[data-news="da"]'); assert await page.locator(".iv-news li").count() == 1
     await page.click('[data-news="mine"]'); assert "Novo stiger" in await page.inner_text(".iv-news")
@@ -178,7 +182,7 @@ async def run(p, name, viewport):
     await page.click('[data-act="risk"]')
     await page.wait_for_function("document.querySelector('#ivRoot').innerText.includes('Hvem står for risikoen')")
     risk = (await page.inner_text("#ivRoot")).lower()
-    for must in ("24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen"):
+    for must in ("24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen", "stresstest", "markedet falder 20 %"):
         assert must in risk, f"mangler i risiko: {must}"
     assert sent["risk"]["positioner"] == [{"sym": "NVDA", "vaerdi": 13188}], sent
     assert await wide() <= viewport["width"] + 1
@@ -190,7 +194,7 @@ async def run(p, name, viewport):
     await page.wait_for_selector("svg.iv-chart", timeout=30000)
     await page.wait_for_function("document.querySelector('.iv-detail').textContent.includes('Næste regnskab')")
     d = await page.inner_text(".iv-detail")
-    assert "optrend" in d and "P/E" in d and "48,2" in d and "2027-02-24" in d and "Ingen dokumenteret fordel" in d and "AI-chips" in d, d[:600]
+    assert "optrend" in d and "P/E" in d and "48,2" in d and "2027-02-24" in d and "Ingen dokumenteret fordel" in d and "AI-chips" in d and "84 af 100" in d and "Jarvis' måling" in d, d[:900]
     await page.click('[data-range="1d"]')
     await page.wait_for_selector('[data-range="1d"][aria-selected="true"]'); await page.wait_for_selector("svg.iv-chart .prev", state="attached")
     await page.click('[data-act="alarm"]'); await page.fill('form[data-form="alarm"] [name=graense]', "200"); await page.press('form[data-form="alarm"] [name=graense]', "Enter")

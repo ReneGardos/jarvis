@@ -150,3 +150,19 @@ test("svar fra hele tråden: Jarvis får alle beskeder, ved hvem der er brugeren
   assert.deepEqual(blanks("Hej\nPrisen er [UDFYLD: pris] og vi kommer [udfyld dato]."), ["pris", "dato"]);
   assert.deepEqual(blanks("Hej Lone, torsdag passer."), []);
 });
+
+test("vigtige mails: GitHub-notifikationer og nyhedsbreve sorteres fra, ulæste først", () => {
+  const list = [
+    { uid: "g|1", from: "notifications@github.com", subject: "[ReneGardos/jarvis] Run failed: Tests - main" },
+    { uid: "g|2", from: "lone@byg.dk", subject: "Tilbud", unread: false },
+    { uid: "g|3", from: "nyhed@shop.dk", subject: "Ugens nyhedsbrev" },
+    { uid: "g|4", from: "ole@firma.dk", subject: "Møde i morgen", unread: true },
+  ];
+  assert.deepEqual(A.importantMails(list).map((m) => m.uid), ["g|4", "g|2"]);
+  assert.deepEqual(A.importantMails(null), []);
+});
+
+test("mail-id: skabeloner som {{last_unread_uid}} er ikke et id", () => {
+  for (const u of ["{{last_unread_uid}}", "", "…", "<uid>", "x|{{a}}", "seneste mail"]) assert.ok(!A.validMailUid(u), u);
+  for (const u of ["gmail-1|18c2ab", "main|5", "123", "outlook-2|AAMkAG+x/y="]) assert.ok(A.validMailUid(u), u);
+});

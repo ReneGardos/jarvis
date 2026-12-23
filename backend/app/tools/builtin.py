@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -316,8 +317,24 @@ def _split(v) -> list[str]:
     return [x.strip() for x in (v if isinstance(v, list) else str(v or "").replace(";", ",").split(",")) if str(x).strip()]
 
 
-@reg("mail_inbox", "Se de seneste mails fra alle brugerens forbundne mailkonti (afsender, emne, dato, uid). Kan søge og vise kun ulæste.",
-     {"query": "søgeord i emne/afsender (valgfri)", "unread": "true for kun ulæste (valgfri)"}, Risk.READ, taints=True)
+_AUTO_FROM = re.compile(r"^(no-?reply|noreply|donotreply|do-not-reply|mailer-daemon|postmaster|notifications?|nyhedsbrev|newsletter|news|info-?mail|bounce)[^@]*@", re.I)
+_BULK = re.compile(r"(nyhedsbrev|newsletter|afmeld|unsubscribe|kampagne|rabatkode|webinar|ugens tilbud)", re.I)
+
+
+def is_automated(m: dict) -> bool:
+    """Notifikationer, nyhedsbreve og no-reply – samme regel som appens mail-ai.isAutomated."""
+    return bool(_AUTO_FROM.match(str(m.get("from") or "")) or _BULK.search(f"{m.get('subject') or ''} {m.get('snippet') or ''}"))
+
+
+def valid_mail_uid(uid: str) -> bool:
+    u = str(uid or "").strip()
+    return bool(u) and not re.search(r"[{}<>…]|\.\.\.", u) and bool(re.fullmatch(r"[^\s|{}<>]+\|[^\s{}<>]+|\d+", u))
+
+
+@reg("mail_inbox", "Se de seneste mails fra alle brugerens forbundne mailkonti (afsender, emne, dato, uid). Kan søge, vise kun ulæste "
+     "og kun vigtige (important=true: fra rigtige mennesker, ikke notifikationer/nyhedsbreve).",
+     {"query": "søgeord i emne/afsender (valgfri)", "unread": "true for kun ulæste (valgfri)",
+      "important": "true for kun vigtige mails fra rigtige mennesker (valgfri)"}, Risk.READ, taints=True)
 async def _mail_inbox(ctx: ToolContext, a: dict):
     from app.db.tenant import tenant_of
     from app.services import hub as H
@@ -326,15 +343,22 @@ async def _mail_inbox(ctx: ToolContext, a: dict):
     if not res["accounts"]:
         return {"error": "Ingen mailkonto forbundet. Brugeren kan forbinde en under Indstillinger → Konti og forbindelser."}
     items = [{**m, "uid": f"{m['source']}|{m['uid']}"} for m in res["messages"]]
+    skipped = 0
+    if str(a.get("important", "")).lower() in ("true", "1", "ja"):
+        keep = [m for m in items if not is_automated(m)]
+        skipped, items = len(items) - len(keep), sorted(keep, key=lambda m: not m.get("unread"))
     wrapped, scan = wrap_untrusted(json.dumps(items, ensure_ascii=False, default=str), "indbakke")
-    return {"mails": wrapped, "injection_warning": scan.suspicious}
+    return {"mails": wrapped, "injection_warning": scan.suspicious, **({"automatiske_sorteret_fra": skipped} if skipped else {})}
 
 
-@reg("mail_read", "Læs en mail (uid fra mail_inbox).", {"uid": "mailens uid"}, Risk.READ, taints=True)
+@reg("mail_read", "Læs en mail. uid SKAL kopieres præcis fra mail_inbox (fx 'gmail-1|18c2…') – kald mail_inbox først, opfind aldrig en uid.",
+     {"uid": "mailens uid fra mail_inbox"}, Risk.READ, taints=True)
 async def _mail_read(ctx: ToolContext, a: dict):
     from app.db.tenant import tenant_of
     from app.services import hub as H
     uid = str(a.get("uid", ""))
+    if not valid_mail_uid(uid):
+        return {"error": f"'{uid[:60]}' er ikke en uid fra indbakken. Kald mail_inbox (evt. important=true) og brug en uid derfra."}
     src, raw = uid.split("|", 1) if "|" in uid else ("main", uid)
     m = await H.read(ctx.db, tenant_of(ctx.db), src, raw)
     keep = {k: m.get(k) for k in ("uid", "from_name", "from", "subject", "date", "message", "attachments")}

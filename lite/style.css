@@ -6890,6 +6890,11 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .ivb-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 3px 0 6px; } .ivb-key.ivb-k1 { background: var(--accent, #4f7cff); margin-left: 0; } .ivb-key.ivb-k2 { background: var(--muted); opacity: .55; }
 .ivr { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivr li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) 3em; column-gap: 8px; align-items: center; } .ivr li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivr li b { text-align: right; } .ivr li small { grid-column: 2 / -1; font-size: 11px; }
+.ivb-meter.lav .fg { fill: var(--bad); }
+.ivs { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.ivs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; } .ivs li small { grid-column: 2; text-align: right; font-size: 11px; }
+.ivt { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; } .ivt summary { cursor: pointer; } .ivt summary span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.ivt details ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
 .ivr svg { width: 100%; height: 8px; } .ivr .bg { fill: var(--line); } .ivr .fg { fill: var(--warn, #e9b949); }
 
 /* ---------- Investering: sammenlign, fordeling, import og kommende regnskaber (invest-plus-ui.js) ---------- */

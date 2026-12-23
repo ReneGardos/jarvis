@@ -328,3 +328,54 @@ async def portfolio_risk(db, positions: list[dict]) -> dict:
     res["mangler"] = [s for s, _ in pos if len(series.get(s) or []) < 60]
     res["forbehold"] = "Regnet på det seneste års kurser – fortiden siger ikke, hvad der sker næste år. Uden valutakurs og udbytte."
     return res
+
+
+# ---------------- Dagens temaer i nyhederne ----------------
+THEMES = [("Renter og inflation", ("rente", "inflation", "nationalbank", "centralbank", "fed ", "federal reserve", "ecb", "rate cut", "rate hike", "interest rate", "treasury", "obligation")),
+          ("AI og teknologi", (" ai ", "ai-", "kunstig intelligens", "nvidia", "chip", "semiconductor", "microsoft", "apple", "alphabet", "google", "meta ", "openai", "tech")),
+          ("Regnskaber", ("regnskab", "earnings", "kvartal", "quarter", "guidance", "forventninger", "opjuster", "nedjuster", "profit", "overskud", "underskud")),
+          ("Energi og råvarer", ("olie", "oil", "gas", "opec", "guld", "gold", "kobber", "energi", "energy", "vind", "ørsted", "vestas")),
+          ("Krypto", ("bitcoin", "krypto", "crypto", "ethereum", "solana", "stablecoin")),
+          ("Handel og politik", ("told", "tariff", "trump", "handelskrig", "sanktion", "valg", "regering", "eu ", "kina", "china")),
+          ("Danske selskaber", ("novo", "mærsk", "maersk", "dsv", "carlsberg", "danske bank", "pandora", "genmab", "coloplast", "c25", "tryg", "demant", "zealand"))]
+
+
+def themes(heads: list[dict], max_per: int = 4) -> list[dict]:
+    """Sortér overskrifter i temaer efter ord (uden AI). Hver overskrift tæller i det første tema, den passer til. Ren funktion."""
+    out: dict[str, list[dict]] = {}
+    for h in heads or []:
+        t = f" {str(h.get('titel') or '').lower()} "
+        navn = next((n for n, ord_ in THEMES if any(o in t for o in ord_)), None)
+        if navn and h.get("url"):
+            out.setdefault(navn, []).append({"titel": str(h.get("titel"))[:200], "url": h["url"], "kilde": h.get("kilde", "")})
+    rows = [{"tema": n, "antal": len(v), "overskrifter": v[:max_per]} for n, v in out.items()]
+    return sorted(rows, key=lambda r: -r["antal"])
+
+
+_digest: dict = {}
+
+
+async def digest(db) -> dict:
+    """Dagens temaer: overskrifterne grupperet efter emne + (hvis AI svarer) én dansk sætning pr. tema. Kun ud fra overskrifterne."""
+    if _digest.get("t") and time.time() - _digest["t"] < 1800:
+        return {**_digest["v"], "gemt": True}
+    heads = await M.market_news(db, 30)
+    rows = themes(heads)
+    metode = "ord"
+    if rows:
+        try:
+            from app.services.businessplan import ask_json
+            fakta = "\n".join(f"TEMA {r['tema']}: " + " | ".join(o["titel"] for o in r["overskrifter"]) for r in rows[:6])
+            j = await ask_json(db, "Du skriver til en dansk privatinvestor. Nedenfor står dagens overskrifter sorteret i temaer. Brug KUN overskrifterne – opfind ingen tal eller begivenheder. "
+                                   "Svar KUN med JSON: {\"temaer\":{\"<temaets navn>\":\"én kort sætning på dansk om, hvad overskrifterne handler om\"}}. Ingen købs- eller salgsanbefalinger.", fakta, max_tokens=450)
+            tekst = j.get("temaer") or {}
+            for r in rows:
+                if isinstance(tekst.get(r["tema"]), str):
+                    r["resume"] = tekst[r["tema"]][:260]
+                    metode = "AI"
+        except Exception:  # noqa: BLE001
+            pass
+    out = {"temaer": rows[:6], "antal_overskrifter": len(heads), "metode": metode, "tid": int(time.time()),
+           "forbehold": "Temaerne er dannet ud fra overskrifter alene – læs artiklen, før du handler på den."}
+    _digest.update(t=time.time(), v=out)
+    return out
