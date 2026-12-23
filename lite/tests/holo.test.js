@@ -77,9 +77,10 @@ test("hænder: knib + flyt drejer, kort knib vælger, to hænder zoomer, åben h
 });
 
 test("hologram: faser, rammer om åbninger og fakta", () => {
-  assert.deepEqual(phaseProgress(0), [0, 0, 0, 0]);
-  assert.deepEqual(phaseProgress(1.5), [1, 0.5, 0, 0]);
-  assert.deepEqual(phaseProgress(PHASES.length), [1, 1, 1, 1]);
+  assert.deepEqual(PHASES.map((p) => p[0]), ["slab", "ext", "int", "roof", "inv"]);   // gulv → ydervægge → indervægge → tag → inventar
+  assert.deepEqual(phaseProgress(0), [0, 0, 0, 0, 0]);
+  assert.deepEqual(phaseProgress(1.5), [1, 0.5, 0, 0, 0]);
+  assert.deepEqual(phaseProgress(PHASES.length), [1, 1, 1, 1, 1]);
   const m = demoHouse();
   const fr = openingFrames(m);
   const n = m.walls.reduce((a, w) => a + (w.openings || []).length, 0);
