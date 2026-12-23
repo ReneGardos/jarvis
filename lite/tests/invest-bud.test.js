@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budChatHtml, budHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
+import { backtestHtml, breakdownHtml, budChatHtml, budHtml, filterIdeas, heatHtml, riskHtml, budTeaser, budText, filterNews, ideaCard, pickRecord, priceMap, snapshotPicks } from "../invest-bud.js";
 
 const idea = (o = {}) => ({ symbol: "NVDA", key: "nvda", navn: "NVDA", klasse: "amerikansk aktie", score: 81, type: "Momentum", risiko: "Middel", kurs: 188.4, afkast_3m: 14.2, afkast_1aar: 41.5,
   grunde: ["Op 42 % på et år", "Over både 50- og 200-dages snit (optrend)"], advarsler: ["RSI 80 – steget meget på kort tid"], spark: [1, 2, 3], ...o });
@@ -54,4 +54,33 @@ test("chat-værktøjet market_ideas: kort + tekst, dagens bud gemmes, og knappen
   assert.ok(r.ok, r.text); assert.match(seen[0], /^\/api\/markets\/ideas\?symbols=novo%2CNVDA$/);
   assert.match(r.html, /data-mk="tab:bud"/); assert.match(r.text, /ikke en anbefaling/);
   assert.equal(state.settings.invest.bud.length, 1);
+});
+
+test("avanceret: score del for del, filtre, varmekort, efterprøvning og risiko", () => {
+  const mk = (symbol, navn, klasse, score, risiko, d1) => ({ symbol, navn, klasse, score, risiko, type: "Momentum", kurs: 10, valuta: "USD", afkast_1d: d1, grunde: [], advarsler: [], dele: { "Momentum 3 mdr.": 9.5, Trend: 8, Udsving: -3.2, Overophedet: 0 } });
+  const alle = [mk("NVDA", "Nvidia", "amerikansk aktie", 84, "Middel", 2.6), mk("novo", "Novo", "dansk aktie", 70, "Lav", -0.8), mk("btc", "Bitcoin", "krypto", 66, "Høj", 3.1), mk("MSFT", "Microsoft", "amerikansk aktie", 61, "Lav", 0.1),
+    mk("vestas", "Vestas", "dansk aktie", 30, "Høj", -3.4), mk("TSLA", "Tesla", "amerikansk aktie", 25, "Høj", -1.2)];
+  const res = { bud: alle.slice(0, 4), svage: alle.slice(4), alle, univers: 6, forbehold: "en målt rangliste, ikke en anbefaling", metode: "m",
+    efterproevning: { perioder: 3, slog_snittet: 2, top_snit_pct: 2.1, alle_snit_pct: 1.2, forskel_pct: 0.9, top_antal: 5, raekke: [{ maaneder_siden: 3, top_pct: 4, alle_pct: 2 }, { maaneder_siden: 2, top_pct: -1, alle_pct: 0.5 }, { maaneder_siden: 1, top_pct: 3.3, alle_pct: 1.1 }] } };
+  const d = breakdownHtml(alle[0].dele);
+  assert.match(d, /Sådan er scoren regnet/); assert.match(d, /\+9,5/); assert.match(d, /-3,2|−3,2/); assert.doesNotMatch(d, /Overophedet/);   // dele på 0 vises ikke
+  assert.deepEqual(filterIdeas(res, { klasse: "dk" }).bud.map((i) => i.symbol), ["novo"]);
+  assert.deepEqual(filterIdeas(res, { klasse: "dk" }).svage.map((i) => i.symbol), ["vestas"]);
+  assert.deepEqual(filterIdeas(res, { risiko: "Lav" }).bud.map((i) => i.symbol), ["novo", "MSFT"]);
+  assert.equal(filterIdeas(res, { klasse: "krypto", risiko: "Lav" }).bud.length, 0);
+  assert.equal(filterIdeas(res, {}).filtreret, false);
+  const h = heatHtml(res);
+  assert.match(h, /Varmekort/); assert.match(h, /class="ivh-t u2" data-open="NVDA"/); assert.match(h, /class="ivh-t d2" data-open="vestas"/); assert.match(h, /class="ivh-t h0" data-open="MSFT"/);
+  assert.equal(heatHtml({ alle: alle.slice(0, 3) }), "");
+  const b = backtestHtml(res.efterproevning);
+  assert.match(b, /2 af 3/); assert.match(b, /klarede toppen sig bedre/); assert.match(b, /ikke regnet handelsomkostninger/); assert.equal((b.match(/<rect/g) || []).length, 6);
+  assert.match(backtestHtml({ ...res.efterproevning, forskel_pct: -0.4, slog_snittet: 1 }), /INGEN tydelig fordel/);
+  const side = budHtml(res, { filter: { klasse: "us", risiko: "alle" } });
+  assert.match(side, /data-bud-k="us" aria-pressed="true"/); assert.match(side, /Nvidia/); assert.equal((side.match(/class="ivb-dele"/g) || []).length, 3); assert.match(side, /Holder opskriften\?/); assert.match(side, /ikke en anbefaling/);
+  assert.match(budHtml(res, { filter: { klasse: "krypto", risiko: "Lav" } }), /Ingen af de 0 papirer i dette udsnit/);
+  const r = riskHtml({ udsving_pct: 24.3, vaerste_dag_95_pct: 2.41, stoerste_fald_pct: -18.2, beta: 1.12, dage: 250, spredning_gevinst_pct: 22, forbehold: "Regnet på det seneste års kurser",
+    bidrag: [{ symbol: "NVDA", vaegt_pct: 40, udsving_pct: 45, andel_af_risiko_pct: 71 }, { symbol: "novo", vaegt_pct: 60, udsving_pct: 22, andel_af_risiko_pct: 29 }],
+    foelges_ad: [{ a: "NVDA", b: "novo", korrelation: 0.62 }], modsat: [], mangler: ["XYZ"] }, { nvda: "Nvidia" });
+  for (const must of [/24 %/, /middel/, /−2,4 %/, /-18 %|−18 %/, /1,12/, /Nvidia/, /71 %/, /fylder 40 %/, /Nvidia og novo \(0,62\)/, /ca\. 22 %/, /XYZ/, /250 handelsdage/]) assert.match(r, must);
+  assert.equal(riskHtml(null), "");
 });

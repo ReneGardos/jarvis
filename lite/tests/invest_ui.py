@@ -57,6 +57,8 @@ async def run(p, name, viewport):
     errors, calls = [], []
     page.on("pageerror", lambda e: None if "sandboxed" in str(e) else errors.append(str(e)))
 
+    sent = {}
+
     async def api(route):
         req = route.request
         u = urllib.parse.urlparse(req.url); q = urllib.parse.parse_qs(u.query)
@@ -75,14 +77,20 @@ async def run(p, name, viewport):
                                {"titel": "Bitcoin drops after record run", "url": "https://example.com/2", "kilde": "example.org", "tid": T0 - 3600, "sentiment": -1.0}]}
         elif u.path == "/api/markets/brief":
             out = {"overblik": "De amerikanske indeks er svagt oppe, mens C25 og krypto falder.", "hold_oeje": ["NVIDIA stiger 4,6 % efter stærke tal."], "metode": "AI", "tid": T0, "forbehold": "x"}
+        elif u.path == "/api/markets/risk":
+            sent["risk"] = json.loads(req.post_data or "{}")
+            out = {"udsving_pct": 24.3, "vaerste_dag_95_pct": 2.41, "stoerste_fald_pct": -18.2, "beta": 1.12, "dage": 250, "spredning_gevinst_pct": 22, "forbehold": "Regnet på det seneste års kurser.",
+                   "bidrag": [{"symbol": p["sym"], "vaegt_pct": 50, "udsving_pct": 30, "andel_af_risiko_pct": 50} for p in sent["risk"]["positioner"][:2]], "foelges_ad": [], "modsat": [], "mangler": []}
         elif u.path == "/api/markets/ideas":
-            mk = lambda sym, navn, score, typ, risiko, kurs, g, a: {"symbol": sym, "key": sym.lower(), "navn": navn, "klasse": "amerikansk aktie", "valuta": "USD", "score": score, "type": typ, "risiko": risiko, "kurs": kurs,  # noqa: E731
+            mk = lambda sym, navn, score, typ, risiko, kurs, g, a: {"symbol": sym, "key": sym.lower(), "navn": navn, "klasse": "amerikansk aktie", "valuta": "USD", "score": score, "type": typ, "risiko": risiko, "kurs": kurs, "dele": {"Momentum 3 mdr.": 9.5, "Trend": 8.0, "Udsving": -3.2},  # noqa: E731
                                                                    "afkast_3m": 14.2, "afkast_1aar": 41.5, "rsi": 66, "udsving_pct": 38, "fra_top_pct": -3, "grunde": g, "advarsler": a, "spark": SP}
             bud = [mk("NVDA", "NVDA", 84, "Momentum", "Middel", 188.4, ["Op 42 % på et år", "Over både 50- og 200-dages snit (optrend)"], ["RSI 80 – steget meget på kort tid"]),
                    mk("novo", "Novo", 71, "Momentum", "Lav", 412.5, ["Op 12 % på 3 måneder"], []), mk("btc", "BTC", 66, "Momentum", "Høj", 97850, ["Tæt på årets top"], ["Udsving 78 % om året – kursen kan flytte sig meget"]),
                    mk("MSFT", "MSFT", 60, "Neutral", "Lav", 480, ["Op 15 % på et år"], [])]
             svage = [mk("TSLA", "TSLA", 24, "Svag", "Høj", 420, [], ["Ned 18 % på 3 måneder", "Under både 50- og 200-dages snit (nedtrend)"])]
-            out = {"bud": bud, "svage": svage, "alle": [{"symbol": x["symbol"], "navn": x["navn"], "score": x["score"], "kurs": x["kurs"], "risiko": x["risiko"]} for x in bud + svage],
+            out = {"bud": bud, "svage": svage, "alle": [{**x, "afkast_1d": [2.6, -0.8, 3.1, 0.1, -3.4, -1.2, 0.9, -0.2][k % 8], "klasse": "krypto" if x["symbol"] == "btc" else x["klasse"], "dele": {"Momentum 3 mdr.": 9.5, "Trend": 8.0, "Udsving": -3.2}} for k, x in enumerate((bud + svage) * 2)][:8],
+                   "efterproevning": {"perioder": 3, "slog_snittet": 2, "top_snit_pct": 2.1, "alle_snit_pct": 1.2, "forskel_pct": 0.9, "top_antal": 5,
+                                      "raekke": [{"maaneder_siden": 3, "top_pct": 4, "alle_pct": 2}, {"maaneder_siden": 2, "top_pct": -1, "alle_pct": 0.5}, {"maaneder_siden": 1, "top_pct": 3.3, "alle_pct": 1.1}]},
                    "tilbageblik": {"dage": 63, "top_antal": 5, "top_snit_pct": 6.1, "alle_snit_pct": 2.0, "bund_snit_pct": -4.0, "antal": 28, "top": []}, "univers": 28, "sprunget_over": 2, "tid": T0,
                    "metode": "Score 0–100 ud fra momentum, trend, afstand til årets top, overophedning og udsving.", "forbehold": "En målt rangliste, ikke en anbefaling. Jarvis kender ikke din økonomi og lægger ingen ordrer."}
         elif u.path == "/api/markets/chart":
@@ -116,9 +124,15 @@ async def run(p, name, viewport):
     await page.click('.iv-tabs [data-tab="bud"]')
     await page.wait_for_selector(".ivb-card")
     bud = (await page.inner_text("#ivRoot")).lower()
-    for must in ("jarvis' bud lige nu", "op 42 % på et år", "risiko: middel", "rsi 80", "holdt opskriften sidst?", "svagest lige nu", "ikke en anbefaling", "fra i morgen kan du se her", "2 papirer kunne ikke måles"):
+    for must in ("jarvis' bud lige nu", "op 42 % på et år", "risiko: middel", "rsi 80", "holder opskriften? efterprøvet", "2 af 3", "varmekort", "svagest lige nu", "ikke en anbefaling", "fra i morgen kan du se her", "2 papirer kunne ikke måles"):
         assert must in bud, f"mangler på bud-fanen: {must}"
     assert await page.locator(".ivb-list >> nth=0 >> .ivb-card").count() == 4
+    await page.click('[data-bud-k="krypto"]')
+    assert await page.locator(".ivb-list").first.locator("> li").count() == 2 and await page.get_attribute('[data-bud-k="krypto"]', "aria-pressed") == "true"
+    await page.click('[data-bud-k="alle"]')
+    await page.click(".ivb-dele summary >> nth=0")
+    assert "udgangspunkt" in (await page.inner_text(".ivb-dele >> nth=0")).lower()
+    assert await page.locator(".ivh-t").count() == 8
     saved = await page.evaluate("import('./core.js').then((m) => m.state.settings.invest.bud)")
     assert len(saved) == 1 and [b["sym"] for b in saved[0]["bud"]] == ["NVDA", "novo", "btc", "MSFT"], saved
     if await wide() > viewport["width"] + 1:
@@ -160,6 +174,13 @@ async def run(p, name, viewport):
     assert "+6.188" in hero and "+88,40 %" in hero, hero
     st = await page.evaluate("import('./core.js').then((m) => ({ h: m.state.settings.invest.holdings.length, last: m.state.settings.trader.last.nvda }))")
     assert st == {"h": 1, "last": 188.4}, st
+    # Risiko i beholdningen: regnes på tryk og sender kun symbol + værdi
+    await page.click('[data-act="risk"]')
+    await page.wait_for_function("document.querySelector('#ivRoot').innerText.includes('Hvem står for risikoen')")
+    risk = (await page.inner_text("#ivRoot")).lower()
+    for must in ("24 %", "en dårlig dag", "beta mod s&p 500", "regn risikoen igen"):
+        assert must in risk, f"mangler i risiko: {must}"
+    assert sent["risk"]["positioner"] == [{"sym": "NVDA", "vaerdi": 13188}], sent
     assert await wide() <= viewport["width"] + 1
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"invest-{name}.png"), full_page=True)

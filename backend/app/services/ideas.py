@@ -47,14 +47,14 @@ def score_idea(closes: list[float], krypto: bool = False) -> dict | None:
     fra_top = pct_change(top, last)                      # 0 = på toppen, −20 = 20 % under
     over50, over200 = bool(sma50 and last > sma50), bool(sma200 and last > sma200)
 
-    s = 50.0
-    s += clip(m12_1, -40, 60) * 0.30
-    s += clip(m3, -25, 30) * 0.45
-    s += 8 if over50 and over200 else (-10 if not over50 and not over200 else 0)
-    s += 5 if fra_top > -5 else (-4 if fra_top < -30 else 0)
-    s -= 8 if rsi > 78 else 0
-    s -= clip(vol - (60 if krypto else 35), 0, 40) * 0.25
+    dele = {"Momentum 12 mdr.": clip(m12_1, -40, 60) * 0.30, "Momentum 3 mdr.": clip(m3, -25, 30) * 0.45,
+            "Trend": 8.0 if over50 and over200 else (-10.0 if not over50 and not over200 else 0.0),
+            "Afstand til top": 5.0 if fra_top > -5 else (-4.0 if fra_top < -30 else 0.0),
+            "Overophedet": -8.0 if rsi > 78 else 0.0, "Udsving": -clip(vol - (60 if krypto else 35), 0, 40) * 0.25}
+    s = 50.0 + sum(dele.values())
     score = int(round(clip(s, 0, 100)))
+    d1 = pct_change(xs[-2], last)
+    u1 = pct_change(xs[-6], last)
 
     num = lambda x, d=0: f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731 – dansk talformat
     grunde, adv = [], []
@@ -83,7 +83,8 @@ def score_idea(closes: list[float], krypto: bool = False) -> dict | None:
     if vending:
         grunde.append(f"RSI {num(rsi)} i en optrend – faldet kan være en pause")
     return {"score": score, "type": typ, "risiko": risiko, "kurs": round(last, 4), "afkast_3m": round(m3, 1), "afkast_1aar": round(a1, 1), "rsi": round(rsi, 1),
-            "udsving_pct": round(vol, 1), "fra_top_pct": round(fra_top, 1), "grunde": grunde[:4], "advarsler": adv[:3]}
+            "udsving_pct": round(vol, 1), "fra_top_pct": round(fra_top, 1), "afkast_1d": round(d1, 2), "afkast_1u": round(u1, 1), "stoerste_fald_pct": round(dd, 1),
+            "dele": {k: round(v, 1) for k, v in dele.items()}, "grunde": grunde[:4], "advarsler": adv[:3]}
 
 
 def news_adjust(idea: dict, headlines: list[dict], navn: str) -> dict:
@@ -94,7 +95,9 @@ def news_adjust(idea: dict, headlines: list[dict], navn: str) -> dict:
     if not pos and not neg:
         return idea
     out = {**idea, "grunde": list(idea["grunde"]), "advarsler": list(idea["advarsler"])}
-    out["score"] = int(clip(idea["score"] + clip((pos - neg) * 3, -6, 6), 0, 100))
+    delta = clip((pos - neg) * 3, -6, 6)
+    out["score"] = int(clip(idea["score"] + delta, 0, 100))
+    out["dele"] = {**idea.get("dele", {}), "Dagens nyheder": float(delta)}
     if pos > neg:
         out["grunde"].append(f"{pos} positiv{'e' if pos > 1 else ''} overskrift{'er' if pos > 1 else ''} i dag")
     elif neg > pos:
@@ -121,6 +124,35 @@ def lookback(series: dict[str, list[float]], krypto: set[str], days: int = LOOKB
             "top": [r[2] for r in rows[:top]]}
 
 
+def backtest_monthly(series: dict[str, list[float]], krypto: set[str], step: int = 21, top: int = 5, max_periods: int = 12) -> dict | None:
+    """Efterprøvning måned for måned: hvis man hver måned (21 handelsdage) havde taget de `top` højeste score, hvordan gik de den følgende
+    måned mod gennemsnittet af alle papirer? Ren funktion. Bygger på de samme kurser som scoren – ingen handelsomkostninger, få perioder."""
+    rows = []
+    for k in range(1, max_periods + 1):
+        back = k * step                                   # perioden starter `back` dage tilbage og varer `step` dage
+        scored = []
+        for sym, xs in series.items():
+            if len(xs) < 130 + back:
+                continue
+            then = score_idea(xs[:-back], sym in krypto)
+            if then:
+                end = len(xs) - back + step
+                scored.append((then["score"], pct_change(xs[-back - 1], xs[end - 1])))
+        if len(scored) < top * 2:
+            break
+        scored.sort(key=lambda r: -r[0])
+        t = sum(r[1] for r in scored[:top]) / top
+        a = sum(r[1] for r in scored) / len(scored)
+        rows.append({"maaneder_siden": k, "top_pct": round(t, 1), "alle_pct": round(a, 1)})
+    if len(rows) < 3:
+        return None
+    rows.reverse()                                        # ældste først
+    slog = sum(1 for r in rows if r["top_pct"] > r["alle_pct"])
+    avg = lambda key: round(sum(r[key] for r in rows) / len(rows), 2)  # noqa: E731
+    return {"perioder": len(rows), "slog_snittet": slog, "top_snit_pct": avg("top_pct"), "alle_snit_pct": avg("alle_pct"),
+            "forskel_pct": round(avg("top_pct") - avg("alle_pct"), 2), "top_antal": top, "raekke": rows}
+
+
 def rank(ideas: list[dict], top: int = 6, bottom: int = 3) -> tuple[list[dict], list[dict]]:
     """Højeste score først; højst én "Høj risiko" blandt de tre første, så toppen ikke kun er de vildeste papirer. Ren funktion."""
     xs = sorted(ideas, key=lambda i: (-i["score"], i["udsving_pct"]))
@@ -137,15 +169,29 @@ def rank(ideas: list[dict], top: int = 6, bottom: int = 3) -> tuple[list[dict], 
     return best, svage
 
 
-async def _closes(db, name: str) -> tuple[dict, list[float]]:
+def yahoo_symbol(sym: dict, name: str) -> str:
+    """Yahoo-symbolet til historik. Mønter hedder TICKER-USD hos Yahoo (CoinGeckos gratis adgang giver højst 365 dage). Ren funktion."""
+    if sym["type"] != "krypto":
+        return sym["yahoo"]
+    tick = next((k for k, v in M.CRYPTO.items() if v == sym["id"] and len(k) <= 5), name)
+    return f"{tick.upper()}-USD"
+
+
+async def _closes(db, name: str, rng: str = "2y") -> tuple[dict, list[float]]:
     sym = M.resolve(name)
-    if sym["type"] == "krypto":
+    try:
+        j = await M._get(f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol(sym, name)}", {"range": rng, "interval": "1d"}, ttl=3600)
+        xs = [p[1] for p in M.parse_chart(j)]
+    except Exception:  # noqa: BLE001
+        if sym["type"] != "krypto":
+            raise
+        xs = []
+    if not xs and sym["type"] == "krypto":             # reserve: CoinGecko, højst et år uden nøgle
         key = await M._secret(db, "coingecko_api_key")
-        j = await M._get(f"https://api.coingecko.com/api/v3/coins/{sym['id']}/market_chart", {"vs_currency": "usd", "days": "500", "interval": "daily"},
+        j = await M._get(f"https://api.coingecko.com/api/v3/coins/{sym['id']}/market_chart", {"vs_currency": "usd", "days": "365", "interval": "daily"},
                          ttl=3600, headers={"x-cg-demo-api-key": key} if key else None)
-        return sym, [float(v) for _, v in j.get("prices") or []]
-    j = await M._get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym['yahoo']}", {"range": "2y", "interval": "1d"}, ttl=3600)
-    return sym, [p[1] for p in M.parse_chart(j)]
+        xs = [float(v) for _, v in j.get("prices") or []]
+    return sym, xs
 
 
 async def ideas(db, extra: list[str] | None = None) -> dict:
@@ -186,10 +232,99 @@ async def ideas(db, extra: list[str] | None = None) -> dict:
         out.append({"symbol": name, "key": M.sym_key(sym), "navn": sym["navn"], "klasse": "krypto" if k else "dansk aktie" if sym.get("yahoo", "").endswith(".CO") else "amerikansk aktie",
                     "valuta": "USD" if k or not sym.get("yahoo", "").endswith(".CO") else "DKK", "spark": [round(v, 4) for v in xs[-60:]], **idea})
     best, svage = rank(out)
-    res = {"bud": best, "svage": svage, "alle": [{"symbol": i["symbol"], "navn": i["navn"], "score": i["score"], "kurs": i["kurs"], "risiko": i["risiko"]} for i in sorted(out, key=lambda i: -i["score"])],
-           "tilbageblik": lookback(series, krypto), "univers": len(out), "sprunget_over": len(names) - len(out), "tid": int(time.time()),
+    res = {"bud": best, "svage": svage, "alle": [{k: v for k, v in i.items() if k != "spark"} for i in sorted(out, key=lambda i: -i["score"])],
+           "tilbageblik": lookback(series, krypto), "efterproevning": backtest_monthly(series, krypto), "univers": len(out), "sprunget_over": len(names) - len(out), "tid": int(time.time()),
            "metode": "Score 0–100 ud fra momentum (12 måneder uden den seneste, og 3 måneder), trend (50- og 200-dages snit), afstand til årets top, overophedning (RSI) og udsving. Dagens overskrifter kan flytte scoren højst 6 point.",
            "forbehold": "En målt rangliste, ikke en anbefaling. Papirer, der er steget, kan falde igen – især dem med høj risiko. Jarvis kender ikke din økonomi og lægger ingen ordrer."}
     if out:
         _cache[ck] = (time.time(), res)
+    return res
+
+
+# ---------------- Risiko i en beholdning ----------------
+def returns(xs: list[float]) -> list[float]:
+    return [xs[i] / xs[i - 1] - 1 for i in range(1, len(xs)) if xs[i - 1]]
+
+
+def corr(a: list[float], b: list[float]) -> float | None:
+    n = min(len(a), len(b))
+    if n < 30:
+        return None
+    a, b = a[-n:], b[-n:]
+    ma, mb = sum(a) / n, sum(b) / n
+    va, vb = sum((x - ma) ** 2 for x in a), sum((y - mb) ** 2 for y in b)
+    if not va or not vb:
+        return None
+    return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / (va * vb) ** 0.5
+
+
+def risk_stats(series: dict[str, list[float]], weights: dict[str, float], bench: list[float] | None = None) -> dict | None:
+    """Risiko for en beholdning ud fra et års daglige kurser: udsving, værste dag (95 %), største fald, følsomhed over for S&P 500,
+    hvor meget hvert papir bidrager, og hvilke papirer der følges ad. Vægte = andel af værdien. Ren funktion.
+    Dagene parres bagfra (børserne har ikke helt samme handelsdage) – tallene er derfor et overslag."""
+    syms = [s for s in weights if weights[s] > 0 and len(series.get(s) or []) >= 60]
+    if not syms:
+        return None
+    tot = sum(weights[s] for s in syms)
+    w = {s: weights[s] / tot for s in syms}
+    rets = {s: returns(series[s]) for s in syms}
+    n = min(len(r) for r in rets.values())
+    n = min(n, 252)
+    port = [sum(w[s] * rets[s][-n + i] for s in syms) for i in range(n)]
+    mean = sum(port) / n
+    sd = (sum((x - mean) ** 2 for x in port) / max(1, n - 1)) ** 0.5
+    vol = sd * 252 ** 0.5 * 100
+    var95 = -sorted(port)[max(0, int(n * 0.05) - 1)] * 100
+    value, peak, dd = 1.0, 1.0, 0.0
+    for r in port:
+        value *= 1 + r
+        peak = max(peak, value)
+        dd = min(dd, value / peak - 1)
+    own = {s: (sum((x - sum(rets[s][-n:]) / n) ** 2 for x in rets[s][-n:]) / max(1, n - 1)) ** 0.5 * 252 ** 0.5 * 100 for s in syms}
+    bidrag = sorted(({"symbol": s, "vaegt_pct": round(w[s] * 100, 1), "udsving_pct": round(own[s], 1),
+                      "andel_af_risiko_pct": round((corr(rets[s][-n:], port) or 0) * w[s] * own[s] / vol * 100, 1) if vol else 0.0} for s in syms), key=lambda x: -x["andel_af_risiko_pct"])
+    par = []
+    for i, a in enumerate(syms):
+        for b in syms[i + 1:]:
+            c = corr(rets[a][-n:], rets[b][-n:])
+            if c is not None:
+                par.append({"a": a, "b": b, "korrelation": round(c, 2)})
+    par.sort(key=lambda p: -p["korrelation"])
+    vaegtet = sum(w[s] * own[s] for s in syms)
+    out = {"udsving_pct": round(vol, 1), "vaerste_dag_95_pct": round(var95, 2), "stoerste_fald_pct": round(dd * 100, 1), "afkast_1aar_pct": round((value - 1) * 100, 1),
+           "dage": n, "bidrag": bidrag, "foelges_ad": par[:3], "modsat": [p for p in reversed(par[-2:]) if p["korrelation"] < 0.2],
+           "spredning_gevinst_pct": round((1 - vol / vaegtet) * 100, 0) if vaegtet else 0}
+    if bench and len(bench) > 60:
+        rb = returns(bench)[-n:]
+        c = corr(port[-len(rb):], rb)
+        mb = sum(rb) / len(rb)
+        vb = sum((x - mb) ** 2 for x in rb)
+        if c is not None and vb:
+            out["beta"] = round(sum((p - mean) * (x - mb) for p, x in zip(port[-len(rb):], rb)) / vb, 2)
+            out["korrelation_sp500"] = round(c, 2)
+    return out
+
+
+async def portfolio_risk(db, positions: list[dict]) -> dict:
+    """positions: [{sym, vaerdi}] (værdi i samme valuta, fx kroner). Henter et års kurser pr. papir + S&P 500."""
+    pos = [(str(p.get("sym") or "").strip()[:40], float(p.get("vaerdi") or 0)) for p in positions or []]
+    pos = [(s, v) for s, v in pos if s and v > 0][:25]
+    if not pos:
+        raise ValueError("Ingen papirer med værdi")
+    sem = asyncio.Semaphore(6)
+
+    async def one(name: str):
+        async with sem:
+            try:
+                return name, (await _closes(db, name, "1y"))[1]
+            except Exception:  # noqa: BLE001
+                return name, []
+
+    rows = await asyncio.gather(*(one(s) for s, _ in pos), one("^GSPC"))
+    series = {n: xs for n, xs in rows[:-1]}
+    res = risk_stats(series, dict(pos), rows[-1][1])
+    if not res:
+        raise ValueError("Der var ikke kurser nok til at regne risikoen")
+    res["mangler"] = [s for s, _ in pos if len(series.get(s) or []) < 60]
+    res["forbehold"] = "Regnet på det seneste års kurser – fortiden siger ikke, hvad der sker næste år. Uden valutakurs og udbytte."
     return res

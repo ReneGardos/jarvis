@@ -21,6 +21,23 @@ Regler:
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import { detectRooms } from "./cad-plan.js";
 
+// Anden runde: AI'en får listen over de rum, der er fundet, og skal kun svare med dem, der mangler
+export const MISSING_PROMPT = `Du kontrollerer en aflæsning af en plantegning. Du får listen over de rum, der ALLEREDE er fundet. Se på billedet og find de rumnavne, der står på tegningen, men IKKE er på listen (tæl også: står der "Værelse" tre gange, skal der være tre).
+Svar KUN med JSON i samme format: {"rum":[{"navn":"Wc","x0":0,"y0":0,"x1":0,"y1":0,"maal":[]}]} – koordinater er heltal 0-1000 (x = promille af bredden fra venstre, y = promille af højden fra toppen). Mangler der ingen, så svar {"rum":[]}. Gentag ikke rum fra listen.`;
+
+/** Læg rum fra anden runde oven i aflæsningen. Rum, der dækker et allerede fundet rum (samme sted), springes over. */
+export function mergeTrace(trace, extra) {
+  const t = parseTrace(trace), e = parseTrace(extra), added = [];
+  const overlap = (a, b) => { const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0); return w > 0 && h > 0 ? (w * h) / Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0)) : 0; };
+  for (const r of e.rum) { if ([...t.rum, ...added].some((o) => overlap(o, r) > 0.6)) continue; added.push(r); }
+  return { ...t, rum: [...t.rum, ...added], tilfoejet: added.map((r) => r.navn) };
+}
+/** Navnene til anden runde: "Bad, Værelse ×3, Stue". */
+export function foundList(trace) {
+  const n = {}; for (const r of parseTrace(trace).rum) n[r.navn] = (n[r.navn] || 0) + 1;
+  return Object.entries(n).map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(", ");
+}
+
 const num = (v) => (Number.isFinite(+v) ? +v : NaN);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const cap = (s) => { const t = String(s || "Rum").trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -36,7 +53,7 @@ export function parseTrace(raw) {
     x0 = clamp(x0, 0, 1000); x1 = clamp(x1, 0, 1000); y0 = clamp(y0, 0, 1000); y1 = clamp(y1, 0, 1000);
     if (x1 - x0 < 8 || y1 - y0 < 8) continue;
     const maal = (Array.isArray(r.maal) ? r.maal : []).map(parseMeasure).filter((v) => v > 0.4 && v < 40);
-    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}) });
+    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}), ...(Number.isFinite(+r.gruppe) && r.gruppe !== null && r.gruppe !== "" ? { gruppe: +r.gruppe } : {}) });
   }
   const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const inventar = (Array.isArray(j?.inventar) ? j.inventar : []).map((p) => ({ type: String(p.type || "").toLowerCase().trim(), x: num(p.x), y: num(p.y), lodret: !!p.lodret })).filter((p) => p.type && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 60);
@@ -142,7 +159,10 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   const rawGap = (a, b) => Math.max(Math.max(a.raw[0], b.raw[0]) - Math.min(a.raw[2], b.raw[2]), Math.max(a.raw[1], b.raw[1]) - Math.min(a.raw[3], b.raw[3]));
   const wallBetween = (a, b) => { if (!a.vaeg && !b.vaeg) return false; const A = a.vaeg || [], B = b.vaeg || [];
     return a.x1 === b.x0 ? A[2] || B[0] : b.x1 === a.x0 ? A[0] || B[2] : a.y1 === b.y0 ? A[3] || B[1] : b.y1 === a.y0 ? A[1] || B[3] : false; };
-  R.forEach((a, i) => R.forEach((b, j) => { if (i < j && a.navn === b.navn && touch(a, b) && !wallBetween(a, b) && (a.vaeg || b.vaeg || rawGap(a, b) < ext * 0.004)) group[find(j)] = find(i); }));
+  // Kommer rummene fra billedets vægge (plan-pixels), ved vi præcis, hvilke firkanter der er samme rum: dem med samme "gruppe" – uanset navn (køkken + spisestue uden væg imellem)
+  R.forEach((a, i) => R.forEach((b, j) => { if (i >= j) return;
+    if (a.gruppe != null && b.gruppe != null) { if (a.gruppe === b.gruppe) group[find(j)] = find(i); return; }
+    if (a.navn === b.navn && touch(a, b) && !wallBetween(a, b) && (a.vaeg || b.vaeg || rawGap(a, b) < ext * 0.004)) group[find(j)] = find(i); }));
   const gid = (k) => (k < 0 ? -1 : find(k)), at = (i, j) => (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1 ? -1 : gid(grid[i][j]));
   // 4) Kanter: mellem rum og ude = ydervæg, mellem to forskellige rum = indervæg
   const segs = [];   // { v: lodret?, k: fast koordinat, a, b, type, rooms:[g1,g2] }
@@ -188,7 +208,7 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   }
   for (const w of walls) { w.openings.sort((a, b) => a.pos - b.pos); delete w._s; }
   // 6) Rumnavne midt i (den største firkant af) hvert rum
-  const labels = groups.map((g) => { const r = R.filter((_, n) => find(n) === g).sort((a, b) => sizeOf(b) - sizeOf(a))[0]; return { x: X((r.x0 + r.x1) / 2), y: Y((r.y0 + r.y1) / 2), text: r.navn }; });
+  const labels = groups.flatMap((g) => { const mine = R.filter((_, n) => find(n) === g); return [...new Set(mine.map((r) => r.navn))].map((navn) => { const r = mine.filter((q) => q.navn === navn).sort((a, b) => sizeOf(b) - sizeOf(a))[0]; return { x: X((r.x0 + r.x1) / 2), y: Y((r.y0 + r.y1) / 2), text: navn }; }); });
   const m2 = Math.round((unitArea() * mmPer * mmPer) / 1e5) / 10;
   // 7) Inventar: det der er tegnet på planen sættes samme sted (holdt inde i sit rum); rum uden inventar møbleres efter rumtype
   let model = { walls, labels, items: [], wallHeight, slab: true };
@@ -205,7 +225,7 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     }
     try { model = autoFurnish(model, detectRooms(model)); } catch { /* møblering er en ekstra – tegningen er vigtigst */ }
   }
-  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", rum: groups.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
+  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
 }
 
 /** Kort tjek af resultatet til brugeren: hvad blev fundet, og hvad bør ses efter. */
@@ -213,5 +233,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }
