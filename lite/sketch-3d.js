@@ -19,6 +19,30 @@ export function moveBody(f, a, k, name = "", i = 0) {
   if (a.act === "op" || a.act === "ned") body.dz = -700;               // solen står op langt væk, bag jorden
   return body;
 }
+/**
+ * Lever delen, når tingen bevæger sig? → { how, at } – how: "hjul" | "vinge" | "fold" | "ben", at: omdrejningspunktet i tingens 0–100
+ * ("" = delens egen midte eller overkant) – ellers null. Ren funktion.
+ */
+export function partLife(name, act, id) {
+  const kind = String(name || "").replace(/\d+$/, "");
+  if (act === "kør" && /^fælg/.test(id)) return { how: "hjul" };
+  if (act === "gå" && /^ben\d/.test(id) && (kind === "hund" || kind === "menneske")) return { how: "ben" };
+  if (["flyv", "svæv"].includes(act) && kind === "fugl" && /^vinge/.test(id)) return { how: "vinge", at: [50, 54] };
+  if (["flyv", "svæv"].includes(act) && kind === "sommerfugl" && /^(vinge|prik)/.test(id)) return { how: "fold", at: [50, 50] };
+  return null;
+}
+/** Delens drejning (x, y, z i radianer) på tidspunkt k. side: -1/1 = venstre/højre vinge eller for/bag. Går op i videoens længde. Ren funktion. */
+export function partTurn(how, k, laps = 1, side = 1) {
+  const T = Math.PI * 2 * laps * k;
+  if (how === "hjul") return [0, 0, -T * 5];
+  if (how === "ben") return [0, 0, Math.sin(T * 6) * 0.35 * side];
+  if (how === "vinge") return [(0.75 + 0.65 * Math.sin(T * 12)) * side, 0, 0];
+  if (how === "fold") return [0, (0.55 + 0.5 * Math.sin(T * 12)) * side, 0];
+  return [0, 0, 0];
+}
+/** Er 3D for tungt til telefonen? ms = gennemsnit pr. billede. 0 = fuld, 1 = lavere opløsning, 2 = også uden skygger. Ren funktion. */
+export const easier = (ms, level) => (ms > 45 && level < 2 ? level + 1 : level);
+
 /** Ting, der selv lyser (ingen skygge). */
 export const glows = (name) => /^(?:sol|måne|stjerne)\d*$/.test(name || "");
 /** Farven i horisonten (tåge), så jorden går blødt over i himlen. */

@@ -1,5 +1,20 @@
 # Changelog
 
+## v348 – Huset bliver stående stort, og udhusene får rigtige navne
+- **Plan:** ligger udhusene langt fra huset, vises huset stadig stort med lidt luft omkring – zoom selv ud for at se resten. Før blev huset bittelille.
+- **Navne:** bygninger på grunden kaldes Skur, Udhus, Garage eller Anneks efter størrelse og form, og nummereres, når flere hedder det samme.
+
+## Lærred 16: gem 3D som film, og hjul, vinger og ben lever i 3D (app v347)
+
+- **3D som film:** sig "gem den", mens noget bevæger sig i 3D, så får du en film. Står alt stille, giver "gem den som video" en tur hele vejen rundt om tegningen. "Gem billedet" giver altid et billede. På telefonen kommer knappen **Del film**, så den kan lægges i Fotos.
+- **Levende dele i 3D:** hjulene drejer, fuglens og sommerfuglens vinger slår, og hunden og mennesket går.
+- Hakker 3D på en telefon, skruer den selv ned for opløsning og skygger.
+
+## v346 – Adresse på tegningen: kun egne udhuse, forslag til adressen, og boksen kan lukkes
+- **Naboernes bygninger** blev talt med som anekser. Nu tages kun bygninger inden for skellet med – eller højst tre tæt på huset, når skellet ikke kan hentes. Jarvis skriver, hvor mange der er udeladt.
+- **Adressefeltet** har forslag, mens du skriver (samme som i Ejendomsmappen), i stedet for en tom boks.
+- **Beskedboksen** over tegningen lukkes med et tryk, og resultatet vises i et vindue med luk-knap.
+
 ## v345 – Tegning: møbler ovenpå, trappehul og terrasse/indkørsel
 
 - **Øvre etager i 3D:** etagedæk med trægulv mellem etagerne, møblerne på 1. og 2. sal vises, og trappen laver hul i dækket og når helt op til næste gulv.
