@@ -9,6 +9,7 @@ const PAGES = [
   ["routines", "rutinerne|rutiner"], ["meeting", "mødet|møder|møde|referat"], ["pages", "mine sider|siderne"], ["apps", "mine apps|apps"],
   ["code", "kodeværkstedet|kodeværksted|koden|kode"], ["account", "kontoen|konto|indstillingerne|indstillinger"], ["shortcuts", "genvejene|genveje"],
   ["laerred", "lærredet|lærred|paint|tegneprogrammet|tegneprogram|tegnebrættet"],
+  ["skriv", "skriveren|skrivesiden|tekstbehandlingen|tekstbehandling|word"],
   ["voice", "samtalesiden|talesiden|stemmen|stemme"],
 ];
 const VERB = /^(?:jarvis[, ]+)?(?:kan du |vil du |prøv at |gider du )?(?:åbn(?:e)?|vis(?: mig)?|gå (?:ind )?(?:til|på)|skift til|find(?: mig)?(?: frem)?|hent|slå op|se|tag mig til|naviger til|lad mig se)\s+(?:lige\s+)?(?:frem\s+)?(?:til\s+)?(?:mine|min|mit|den|det|de|siden|listen over|oversigten over|kunden|medarbejderen|opgaven)?\s*(.+?)\s*(?:frem|op|for mig|tak)?$/i;

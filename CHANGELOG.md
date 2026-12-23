@@ -1,6 +1,14 @@
 # Changelog
 
-## v316 – Plantegning fra billede tegnes rigtigt op
+## Skriv: Jarvis skriver og designer et dokument, mens du taler – og gemmer det som PDF (app v316)
+
+- **Sig "skriv et brev til udlejeren om varmen"** (eller "lav en pdf til kunderne", "design en folder", "diktér") → siden **Skriv** åbner, og Jarvis begynder at skrive. Nye afsnit kommer frem, mens AI'en skriver.
+- **Tal videre:** "tilføj et afsnit om priser", "gør indledningen kortere", "fjern afsnit 3" – Jarvis bygger videre på dokumentet, mens mikrofonen lytter.
+- **Diktat:** sig "diktér", så skrives det, du siger, ordret. "Ny overskrift Priser", "punkt gratis fragt", "nyt afsnit", "slet sidste sætning", "stop diktat".
+- **Design:** fem temaer (Klassisk, Moderne, Elegant, Farverig, Minimal), egen farve og en forside – med stemmen ("gør det elegant") eller knapperne. Gratis billeder, når Jarvis foreslår dem.
+- **"Gem som PDF"** åbner udskriften, hvor du vælger Gem som PDF. Dokumentet gemmes løbende under Dokumenter. Fortryd og nyt dokument.
+- Findes i menuen (Skab og undersøg → Skriv), i søgningen og med "åbn skriveren".
+## v317 – Plantegning fra billede tegnes rigtigt op
 - **Ny metode:** AI'en peger rummene ud på billedet og læser de trykte mål; vægge, målestok, døre og vinduer regnes derefter ud i Jarvis. Før skrev AI'en selv alle vægge og digtede et andet hus.
 - **Alle rum med:** også gang, entré, wc, bryggers og udhus – og husets rigtige form med fremspring.
 - **Målestok fra de trykte mål** (fx "3,46m"); uden mål bruges et anslået areal.
