@@ -181,3 +181,32 @@ test("hologram: højden følger antal etager", () => {
   assert.equal(totH(m), 2600); assert.equal(totH({ ...m, floors: 2 }), 5500); assert.equal(totH({ ...m, floors: 3 }), 8400);
   assert.equal(holoFacts({ ...m, floors: 2 }).h, 5.5); assert.equal(holoFacts({ ...m, floors: 2 }).etager, 2); assert.equal(holoFacts(m).etager, 1);
 });
+
+// ---- Udestuen bliver i ét plan, når huset har flere etager ----
+import { stacked, mesh3d, annexSeams, isAnnexWall } from "../cad.js";
+import { roofPlan, roofHeightAt } from "../roof3d.js";
+import { deckPlates } from "../levels.js";
+
+test("flere etager: udestuen bliver i ét plan med lavt tag, og huset får facade ovenover", () => {
+  const m = { ...medUdestue(), floors: 2 }, s = stacked(m);
+  assert.equal(s.wallHeight, 5500);
+  const lave = s.walls.filter((w) => w.annex);
+  assert.equal(lave.length, 3);                                    // udestuens tre frie sider
+  for (const w of lave) { assert.equal(w.h, 2600); assert.ok(w.openings.every((o) => !o.floor), "ingen vinduer gentaget ovenpå"); }
+  assert.ok(s.walls.filter((w) => w.type !== "int" && !w.annex).every((w) => !w.h), "husets egne ydervægge går hele vejen op");
+  // Sømmen mod huset: én væg dér, hvor indervæggen mellem stue og udestue står, fra første dæk til tagfod
+  assert.deepEqual(annexSeams(m).map((q) => [q.y1, q.y2]), [[8000, 8000]]);
+  const fac = s.walls.filter((w) => w.facade);
+  assert.equal(fac.length, 1); assert.equal(fac[0].z0, 2600); assert.equal(fac[0].h, 2900); assert.equal(fac[0].thickness, 300); assert.ok(fac[0].x1 < 7300 && fac[0].x2 > 10800);
+  // Taget: udestuen i 2,6 m, huset over 5,5 m
+  const pl = roofPlan(s), ude = roofHeightAt(s, pl, 9000, 10000), hus = roofHeightAt(s, pl, 6000, 4000);
+  assert.equal(ude, 2600); assert.ok(hus > 5500);
+  const zs = mesh3d(m).vertices.filter((v) => v[1] > 9000 && v[0] > 7500 && v[0] < 10500).map((v) => v[2]);
+  assert.ok(Math.max(...zs) <= 2600, "intet af udestuen rager over ét plan: " + Math.max(...zs));
+  // Intet etagedæk over udestuen
+  for (const r of deckPlates(m)[0].rects) assert.ok(r.y1 <= 8200, "dækket stopper ved huset");
+  // Ét plan og huse uden udestue er uændrede
+  assert.equal(stacked({ ...medUdestue(), floors: 1 }).walls.some((w) => w.annex || w.facade), false);
+  assert.equal(stacked({ ...vinkelhus(), floors: 2 }).walls.some((w) => w.annex || w.facade), false);
+  assert.equal(isAnnexWall(m, m.walls[0]), false);
+});

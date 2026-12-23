@@ -98,6 +98,8 @@ function monoZ(p, x, y, base, tanP, oh) {
  * Byg taget som flader. addV(x,y,z) → id, quad(a,b,c,d,gruppe) (c===d giver en trekant). lines: valgfri liste til tagsten/lægter.
  * Returnerer tagets areal (m²) og antal dele.
  */
+/** Tagfodens højde for en del: udestuer/lette tilbygninger bliver i ét plan, selv om huset er stablet i flere etager. */
+export const partBase = (m, p) => (p?.tilbyg && m?._stacked && m.floorHeight ? m.floorHeight : m?.wallHeight || 2600);
 export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
   const mk = (k, v) => marks && (marks[k] ||= []).push(v);
   const t2 = ((m.walls || []).find((w) => w.type === "ext")?.thickness || 300) / 2;
@@ -116,6 +118,7 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
     const oh = (s) => (p.joins[s] && p.joins[s].len >= 0.9 * (s[0] === "x" ? p.d : p.w) ? 0 : OH);
     const ex = { x0: p.x0 - oh("x0"), x1: p.x1 + oh("x1"), y0: p.y0 - oh("y0"), y1: p.y1 + oh("y1") };
     if (p.kind === "flat") {
+      const base = partBase(m, p);   // en udestue i et hus med flere etager har sit tag i første sals højde
       face([[ex.x0, ex.y0, base], [ex.x1, ex.y0, base], [ex.x1, ex.y1, base], [ex.x0, ex.y1, base]]);
       for (const [sd, a, b] of [["y0", [ex.x0, ex.y0, base], [ex.x1, ex.y0, base]], ["y1", [ex.x0, ex.y1, base], [ex.x1, ex.y1, base]], ["x0", [ex.x0, ex.y0, base], [ex.x0, ex.y1, base]], ["x1", [ex.x1, ex.y0, base], [ex.x1, ex.y1, base]]]) if (!p.joins[sd]) mk("kant", { a, b });
       area += ((ex.x1 - ex.x0) * (ex.y1 - ex.y0)) / 1e6; continue;
@@ -191,8 +194,8 @@ export function roofHeightAt(m, plan, x, y) {
     const ext = { x0: p.x0 - OH, x1: p.x1 + OH, y0: p.y0 - OH, y1: p.y1 + OH }, half = (p.axis === "x" ? p.d : p.w) / 2;
     for (const [sd, j] of Object.entries(p.joins)) if (j.to < p.i) { if (sd === "x0") ext.x0 = p.x0 - half; if (sd === "x1") ext.x1 = p.x1 + half; if (sd === "y0") ext.y0 = p.y0 - half; if (sd === "y1") ext.y1 = p.y1 + half; }
     if (x < ext.x0 || x > ext.x1 || y < ext.y0 || y > ext.y1) continue;
-    const z = surfaceZ(p, x, y, base, tanP, OH);
-    if (z >= base - 1 && (best == null || z > best)) best = z;
+    const pb = partBase(m, p), z = p.kind === "flat" ? pb : surfaceZ(p, x, y, base, tanP, OH);
+    if (z >= pb - 1 && (best == null || z > best)) best = z;
   }
   return best;
 }
