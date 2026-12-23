@@ -1,6 +1,6 @@
 # Changelog
 
-## v361 – Plantegning fra billede: vinduer bliver ikke til døre, og hoveddøren kommer med
+## v362 – Plantegning fra billede: vinduer bliver ikke til døre, og hoveddøren kommer med
 
 Fundet ved at køre aflæsningen på Renés egen plantegning:
 - **Vinduer blev til døre.** Et vindue tegnet som et gråt bånd blev aflæst både som vindue (kanterne) og som dørhul (midten), og døren vandt. Nu slås de sammen til ét vindue.
@@ -9,6 +9,12 @@ Fundet ved at køre aflæsningen på Renés egen plantegning:
 - **Åben passage** (fx gang → entré uden dør) tegnes som en åbning uden dørblad i stedet for en dør. Et hul uden dørblad i en ydervæg er et vindue.
 - På Renés plantegning giver det nu de 10 døre, der er tegnet (hoveddør, bryggers, bad, wc, tre værelser, to til spisestuen, køkken/bryggers) + passagen gang/entré. Udhusets dør i glasvæggen findes ikke endnu.
 - Gælder tegninger, der tegnes op fra nu af – upload plantegningen igen.
+
+## App v361 – Jarvis forstår, når talegenkendelsen staver forkert (fra Renés iPhone)
+- "Læv en PDF-fil", "Tejn Reket" og "Tegnet billede af en raket" bliver til "lav en PDF-fil" og "tegn en raket".
+- Talegenkendelsen får nu eksempler på de almindelige ordrer med, også uden for Lærredet og Bordet, så den lettere staver dem rigtigt.
+- **Tolken:** er en kort sætning ikke til at genkende ("Læv et billede, Henrik Hedt"), gætter en hurtig AI på, hvad der blev sagt, ud fra lyden og det, der blev sagt før. Jarvis viser "Jeg forstod: …". Den kan kun tegne, vise og åbne – aldrig sende, slette eller betale.
+- "Tegn raket" uden "en" virker.
 
 ## App v360 – Ét samlet Bord: sig det, og det sker dér
 - **Alt samles på Bordet.** "Tegn en raket", "lav en flyer til julefrokosten", "skriv et brev til udlejeren", "vis mine opgaver" og "hvor mange liter er en kubikmeter?" kommer frem som paneler på samme side. Man bliver ikke sendt rundt.

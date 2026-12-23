@@ -5,7 +5,7 @@
 //  4) Jarvis TALER svaret højt, og "hjernen" reagerer på din stemme.
 import * as Pulse from "./pulse.js";
 import { mountOrb } from "./orb.js";
-import { $, AGENTS, aiReady, esc, save, state, STT_API, stripActions, toast } from "./core.js";
+import { $, AGENTS, aiReady, esc, generate, save, state, STT_API, stripActions, toast } from "./core.js";
 import { ownSpeech, ownVoiceInfo, ownVoiceReady, ownVoiceStatus } from "./own-voice.js";
 import { ownAiConfig } from "./own-ai.js";
 import { dayBriefing, echoOfPrompt, forSpeech, shortBriefing, sttVocabulary, wantsBriefing, wantsEnd } from "./day-brief.js";
@@ -19,6 +19,7 @@ import { wantsWrite } from "./write.js";
 import { wantsDesign } from "./grafik.js";
 import { wantsBoard } from "./bord.js";
 import { wish } from "./say.js";
+import { readTolk, tolkPrompt, unclear } from "./tolk.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, playBlob, recordOnce, releaseForSpeech, stopPlayer, unlockInGesture, vadStep } from "./mic.js";
 export { LISTEN, speechLevel, vadStep, chunkSpeech, newSentences } from "./mic.js";
@@ -599,12 +600,14 @@ async function listenNative() {
   await handle(text.trim());
 }
 
+// Uden en side, der lytter med: fortæl talegenkendelsen, hvilke ordrer der plejer at komme. Ellers staver den "lav" som "læv".
+const COMMANDS = "Tegn en raket. Lav et billede. Lav en PDF-fil. Lav en graf. Lav en 3D-tegning. Skriv et brev. Vis mine opgaver. Åbn lærredet. Åbn bordet. Send en mail til kunden om rengøring, faktura og tilbud.";
 /** Send lyd til talegenkendelsen. Returnerer { text } eller { error }. */
 async function stt(blob, type) {
   const lang = state.settings.lang === "en" ? "en" : "da";
   const vocab = sttVocabulary(state);
   try {
-    const ctx = Live.vocab();          // den side, der lytter med, fortæller hvad der tales om (fx tegne-ord på lærredet)
+    const ctx = Live.vocab() || COMMANDS;          // den side, der lytter med, fortæller hvad der tales om (fx tegne-ord på lærredet)
     const res = await fetch(STT_API + "?lang=" + lang + "&prompt=" + encodeURIComponent([vocab, "Lærredet, Bordet, Design-studiet"].filter(Boolean).join(", ")) + (ctx ? "&ctx=" + encodeURIComponent(ctx) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: (data.error || "HTTP " + res.status) + (data.detail ? ` (${String(data.detail).slice(0, 80)})` : "") };
@@ -628,7 +631,15 @@ async function transcribe(blob, type, { queued = false, pending = null } = {}) {
 /** Efter et svar: lyt videre af sig selv (håndfri) eller vent på et tryk. */
 function next() { if (!V.on) return; if (handsfree()) listen(); else { closeMic(); setPhase("ready"); } }
 
-async function handle(text) {
+/** Hører ordren til på Bordet, Lærredet eller en side? Kun de ordrer må tolken sætte i gang. */
+const canShow = (o) => wantsBoard(o, { voice: true }) || wantsDesign(o) || wantsWrite(o) || Sketch.wantsSketch(o) || !!voiceFind(o, state);
+async function understand(text) {
+  const t0 = performance.now(); let o = "";
+  const before = V.log.slice(-7, -1).map((x) => `${x.who === "du" ? "René" : "Jarvis"}: ${x.text}`).filter((x) => x.length > 8);
+  try { o = wish(readTolk(await Promise.race([generate(tolkPrompt(text, before), { json: true, temperature: 0, max_tokens: 300, tier: "fast", background: true }), new Promise((r) => setTimeout(() => r(""), 2500))]))); } catch {}
+  const ok = !!o && canShow(o); trace("tolk", { ok, ms: Math.round(performance.now() - t0) }); return ok ? o : "";
+}
+async function handle(text, { fixed = false } = {}) {
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
@@ -679,6 +690,12 @@ async function handle(text) {
     bubble("jarvis", answer);
     await speak(answer);
     return next();
+  }
+  // Ikke genkendt som en ordre: måske er den hørt forkert ("Læv et billede, Henrik Hedt"). Spørg tolken, før chatten svarer.
+  if (!fixed && aiReady() && unclear(text)) {
+    const o = await understand(text);
+    if (turn !== V.turn || !V.on) return;
+    if (o) { bubble("jarvis", `Jeg forstod: “${o}”`); return handle(o, { fixed: true }); }
   }
   if (!aiReady()) { const m = "AI'en er ikke klar endnu. Tjek forbindelsen under Konto."; bubble("jarvis", m); await speak(m); return next(); }
   setPhase("thinking");
