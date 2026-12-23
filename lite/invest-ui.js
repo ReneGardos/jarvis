@@ -3,6 +3,7 @@
 import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
+import { budHtml, budTeaser, filterNews, pickRecord, priceMap, snapshotPicks } from "./invest-bud.js";
 import { DEFAULT_WATCH } from "./trader.js";
 import { mergeHoldings } from "./invest-plus.js";
 import { mountPlus } from "./invest-plus-ui.js";
@@ -16,6 +17,9 @@ let root = null, timer = null, busy = false;
 let D = { over: [], kurser: [], news: [], brief: null, at: 0, fejl: "", realtid: false };
 let detail = null;        // { sym, range, chart, an, fund, loading }
 let scan = null, adding = false;
+const TABS = [["overblik", "Overblik"], ["bud", "Jarvis' bud"], ["mine", "Mine papirer"], ["nyheder", "Nyheder"]];
+let tab = "overblik", newsFilter = "alle";
+let B = { res: null, busy: false, fejl: "", at: 0 };          // Jarvis' bud (målt rangliste fra serveren)
 const anCache = new Map();
 
 const qOf = (sym) => D.kurser.find((q) => keyOf(q.symbol) === keyOf(sym));
@@ -28,7 +32,7 @@ async function load({ brief = false } = {}) {
   const [over, kurser, news] = await Promise.allSettled([
     srv.get("/api/markets/overview"),
     syms.length ? srv.get(`/api/markets/quotes?symbols=${encodeURIComponent(syms.join(","))}`) : Promise.resolve({ kurser: [] }),
-    !D.news.length || Date.now() - (D.newsAt || 0) > 5 * 60e3 ? srv.get("/api/markets/news") : Promise.resolve(null),
+    !D.news.length || Date.now() - (D.newsAt || 0) > 5 * 60e3 ? srv.get("/api/markets/news?limit=30") : Promise.resolve(null),
   ]);
   if (over.status === "fulfilled") D.over = over.value.kurser || [];
   if (kurser.status === "fulfilled") { D.kurser = kurser.value.kurser || []; D.realtid = !!kurser.value.realtid_usa; }
@@ -47,6 +51,17 @@ async function loadBrief() {
   if (D.briefBusy) return; D.briefBusy = true;
   try { D.brief = await srv.get(`/api/markets/brief?symbols=${encodeURIComponent(T().watch.slice(0, 12).join(","))}`); } catch { /* overblikket er valgfrit */ }
   D.briefBusy = false; paint();
+}
+
+/** Jarvis' bud: hentes første gang Overblik eller Bud vises, og igen efter 30 minutter. Dagens fem øverste gemmes til regnskabet. */
+async function loadIdeas(force = false) {
+  if (!isConnected() || B.busy || (!force && B.res && Date.now() - B.at < 30 * 60e3)) return;
+  B.busy = true; B.fejl = ""; if (force) B.res = null; paint();
+  try {
+    B.res = await srv.get(`/api/markets/ideas?symbols=${encodeURIComponent(T().watch.slice(0, 12).join(","))}`); B.at = Date.now();
+    const i = I(), før = (i.bud || []).length; i.bud = snapshotPicks(i.bud || [], B.res); if (i.bud.length !== før) persist();
+  } catch (e) { B.fejl = e?.message || "Kunne ikke måle markedet lige nu – prøv igen om lidt."; }
+  B.busy = false; paint();
 }
 
 async function openDetail(sym, range = "1mo") {
@@ -138,9 +153,9 @@ function scanHtmlCard() {
     <button type="button" class="btn sub sm" data-act="scan" ${scan?.busy ? "disabled" : ""}>${scan && !scan.busy ? "Scan igen" : "Find signaler nu"}</button></div>`;
 }
 
-function newsHtml(items, title = "Nyheder") {
+function newsHtml(items, title = "Nyheder", max = 12) {
   if (!items?.length) return "";
-  return `<div class="card"><h3>${esc(title)}</h3><ul class="iv-news">${items.slice(0, 12).map((n) => `<li><span class="iv-sent ${dir(n.sentiment)}" title="${n.sentiment > 0 ? "Positiv" : n.sentiment < 0 ? "Negativ" : "Neutral"} overskrift"></span>
+  return `<div class="card"><h3>${esc(title)}</h3><ul class="iv-news">${items.slice(0, max).map((n) => `<li><span class="iv-sent ${dir(n.sentiment)}" title="${n.sentiment > 0 ? "Positiv" : n.sentiment < 0 ? "Negativ" : "Neutral"} overskrift"></span>
     <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.titel)}</a><small class="muted">${esc(n.kilde || "")}${n.tid ? ` · ${esc(ago(n.tid))}` : n.dato ? ` · ${esc(n.dato)}` : ""}</small></li>`).join("")}</ul></div>`;
 }
 
@@ -186,27 +201,41 @@ function paint(force = false) {
     <button type="button" class="btn sub sm" data-act="refresh" aria-label="Opdater nu">↻</button></div>
     <div class="iv-chips">${ms.map((m) => `<span class="iv-chip ${m.aaben ? "on" : ""}">${esc(m.navn)} ${m.aaben ? "åben" : "lukket"}</span>`).join("")}</div>
     ${D.fejl ? `<p class="iv-note">${esc(D.fejl)}</p>` : ""}${gamle ? `<p class="iv-note">Kilden til dagens kurser svarer ikke for ${gamle} papir${gamle > 1 ? "er" : ""} – de viser seneste lukkekurs (mærket "lukkekurs").</p>` : ""}`;
-  const body = detail ? detailHtml() : `${briefHtml()}
-    <div class="card"><h3>Markedet nu</h3><div class="iv-tiles">${D.over.length ? D.over.map(tile).join("") : `<p class="muted">${D.at ? "Ingen kurser." : "Henter kurser …"}</p>`}</div></div>
-    <div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${scanHtmlCard()}</div></div>
-    <div id="ivPlus"></div>
-    ${newsHtml(D.news, "Markedsnyheder")}`;
-  root.innerHTML = `<div class="iv">${head}${body}<p class="muted iv-small iv-foot">${esc(FORBEHOLD)}</p></div>`;
+  const navne = [...T().watch, ...D.kurser.map((q) => q.navn)];
+  const nyh = filterNews(D.news, newsFilter, navne);
+  const tabs = `<nav class="iv-tabs" role="tablist" aria-label="Investering">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${!detail && tab === k}">${l}</button>`).join("")}</nav>`;
+  const marked = `<div class="card"><h3>Markedet nu</h3><div class="iv-tiles">${D.over.length ? D.over.map(tile).join("") : `<p class="muted">${D.at ? "Ingen kurser." : "Henter kurser …"}</p>`}</div></div>`;
+  const views = {
+    overblik: () => `${briefHtml()}${marked}<div class="iv-cols"><div>${budTeaser(B.res, B.busy)}</div><div>${moversHtml()}</div></div>
+      ${D.news.length ? `${newsHtml(D.news.slice(0, 5), "Seneste nyheder")}<button type="button" class="btn sub sm iv-more" data-tab="nyheder">Alle nyheder</button>` : ""}`,
+    bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl }),
+    mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${scanHtmlCard()}</div></div>
+    <div id="ivPlus"></div>`,
+    nyheder: () => `${briefHtml()}<div class="iv-chips iv-filter" role="group" aria-label="Vis nyheder">${[["alle", "Alle"], ["da", "Danske"], ["int", "Internationale"], ["mine", "Om mine papirer"]].map(([k, l]) => `<button type="button" class="iv-chip${newsFilter === k ? " on" : ""}" data-news="${k}" aria-pressed="${newsFilter === k}">${l}</button>`).join("")}</div>
+      ${nyh.length ? newsHtml(nyh, newsFilter === "mine" ? "Nyheder om mine papirer" : "Markedsnyheder", 30) : `<div class="card"><p class="muted">${D.news.length ? "Ingen overskrifter passer til filteret lige nu." : D.newsAt ? "Nyhedskilderne svarer ikke lige nu." : "Henter nyheder …"}</p></div>`}`,
+  };
+  const body = detail ? detailHtml() : (views[tab] || views.overblik)();
+  root.innerHTML = `<div class="iv">${head}${tabs}${body}<p class="muted iv-small iv-foot">${esc(FORBEHOLD)}</p></div>`;
   paintStatus();
   // Ekstra kort: sammenlign, fordeling, import fra Nordnet/Saxo og kommende regnskaber (invest-plus-ui.js holder selv sin tilstand)
-  if (!detail) mountPlus($("#ivPlus", root), { kurser: [...D.kurser, ...D.over.filter((q) => !D.kurser.some((k) => keyOf(k.symbol) === keyOf(q.symbol)))], watch: T().watch, holdings: I().holdings, srv,
+  if (!detail && tab === "mine") mountPlus($("#ivPlus", root), { kurser: [...D.kurser, ...D.over.filter((q) => !D.kurser.some((k) => keyOf(k.symbol) === keyOf(q.symbol)))], watch: T().watch, holdings: I().holdings, srv,
     addHoldings: (rows) => { const r = mergeHoldings(I().holdings, rows); I().holdings = r.holdings; persist(); paint(true); load(); return r; } });
 }
 
 function onClick(e) {
-  const t = e.target.closest("[data-open],[data-act],[data-range],[data-del-watch],[data-del-hold]"); if (!t || !root.contains(t)) return;
+  const t = e.target.closest("[data-open],[data-act],[data-range],[data-del-watch],[data-del-hold],[data-tab],[data-news],[data-bud-sim],[data-bud-watch]"); if (!t || !root.contains(t)) return;
+  if (t.dataset.tab) return void setTab(t.dataset.tab);
+  if (t.dataset.news) { newsFilter = t.dataset.news; return void paint(true); }
+  if (t.dataset.budSim) return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Simulér en handel i ${t.dataset.budSim} med de foreslåede niveauer (tidsmaskinen)` }));
+  if (t.dataset.budWatch) { const før = T().watch.length; T().watch = addWatch(T().watch, t.dataset.budWatch); persist(); toast(T().watch.length === før ? "Står allerede på listen" : "Tilføjet til Min liste"); return void load(); }
   if (t.dataset.open) return void openDetail(t.dataset.open, "1mo");
   if (t.dataset.range) return void setRange(t.dataset.range);
   if (t.dataset.delWatch) { T().watch = removeWatch(T().watch, t.dataset.delWatch); persist(); return void paint(true); }
   if (t.dataset.delHold) { I().holdings = I().holdings.filter((h) => h.id !== t.dataset.delHold); persist(); return void paint(true); }
   const a = t.dataset.act;
   if (a === "brief") { e.preventDefault(); D.brief = null; paint(true); return void loadBrief(); }
-  if (a === "refresh") return void load();
+  if (a === "refresh") { if (tab === "bud") loadIdeas(true); return void load(); }
+  if (a === "bud") { e.preventDefault(); return void loadIdeas(true); }
   if (a === "back") { detail = null; return void paint(true); }
   if (a === "add") { adding = true; return void paint(true); }
   if (a === "add-cancel") { adding = false; return void paint(true); }
@@ -234,7 +263,15 @@ function onSubmit(e) {
   }
 }
 
-let wanted = null;
+function setTab(k) {
+  tab = TABS.some(([x]) => x === k) ? k : "overblik"; detail = null; I().tab = tab; persist();
+  paint(true); root?.scrollIntoView?.({ block: "start" });
+  if (tab === "bud" || tab === "overblik") loadIdeas();
+}
+
+let wanted = null, wantedTab = null;
+/** Åbn Investering på en bestemt fane (fx fra chatten: "bud"). */
+export function requestTab(k) { wantedTab = k; }
 /** Fra chatten: åbn Investering direkte på et bestemt papir. */
 export function requestOpen(sym) { wanted = String(sym || "").trim() || null; }
 
@@ -243,7 +280,9 @@ export function renderInvest(el) {
   root = el.firstElementChild; detail = null; adding = false; pending = false;
   root.addEventListener("click", onClick); root.addEventListener("submit", onSubmit);
   root.addEventListener("focusout", () => setTimeout(() => { if (pending) paint(); }, 50));
+  tab = wantedTab || I().tab || "overblik"; wantedTab = null; if (!TABS.some(([x]) => x === tab)) tab = "overblik";
   paint(); load();
+  if (tab === "bud" || tab === "overblik") loadIdeas();
   if (wanted) { const s = wanted; wanted = null; openDetail(s); }
   clearInterval(timer);
   timer = setInterval(() => {
