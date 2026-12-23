@@ -228,3 +228,14 @@ test("flere etager: facade, snit og mængder regner udestuen i ét plan", () => 
   // Facaden fra nord kan tegnes, og udestuens væg når kun 2,6 m op
   const svg = facadeProSVG(m, "north"); assert.match(svg, /<svg/); assert.match(svg, /,-2600 /); assert.match(svg, /,-5500 /);
 });
+
+import { detailSectionSVG } from "../cad-build.js";
+test("flere etager: det detaljerede snit snitter huset for sig og tegner udestuen lavt ved siden af", () => {
+  const m = { ...medUdestue(), floors: 2 };
+  const gennem = detailSectionSVG(m, { axis: "x", frac: 0.75 }), udenom = detailSectionSVG(m, { axis: "x", frac: 0.3 });
+  assert.match(gennem, /snit-udestue/); assert.match(gennem, /Udestue/); assert.match(gennem, /let, glas · ét plan/);
+  assert.doesNotMatch(udenom, /snit-udestue/);
+  for (const svg of [gennem, udenom]) { assert.match(svg, /Etagedæk/); assert.match(svg, />8[.,]?[34]\d\d</, "husets bredde er ca. 8,4 m – ikke med udestuen"); }
+  // Ét plan: uændret (udestuen er en del af snittet som før)
+  assert.doesNotMatch(detailSectionSVG(medUdestue(), { axis: "x", frac: 0.75 }), /snit-udestue/);
+});

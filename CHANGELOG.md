@@ -1,5 +1,9 @@
 # Changelog
 
+## v355 – Snit gennem udestuen
+
+- Det detaljerede snit (med lag og koter) viser nu huset for sig i huse med flere etager, og udestuen tegnes som et lavt omrids med glasvæg og fladt tag ved siden af, når snittet går igennem den. Før blev ydervæg og etagedæk tegnet helt ud over udestuen.
+
 ## v354 – Udestuen i ét plan også på facadetegningerne
 
 - **Facader:** i huse med flere etager tegnes udestuen nu lav med sit eget flade tag, og husets facade ses ovenover.
