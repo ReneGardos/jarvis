@@ -978,13 +978,15 @@ function renderImprove(m) {
       ${p.tal.length ? `<div class="cad-kpi">${p.tal.map((t) => `<div><span>${esc(t.navn)}</span><b>${dkn(t.foer)} → ${dkn(t.efter)} m²</b></div>`).join("")}</div>` : ""}
       <details class="pi-det"><summary>Det bliver ændret (${p.gjort.length})</summary><ul>${p.gjort.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></details>
       <ul class="pi-why">${p.gevinst.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>
-      <div class="row"><button class="btn primary" type="button" data-pi-use="${i}">Brug forslaget</button><button class="btn" type="button" data-pi-3d="${i}">Se i 3D</button></div>
+      <div class="row"><button class="btn primary" type="button" data-pi-use="${i}">Brug forslaget</button><button class="btn" type="button" data-pi-3d="${i}">Se i 3D</button><button class="btn" type="button" data-pi-holo="${i}">◈ Før/efter i hologram</button></div>
     </article>`; }).join("") : `<div class="card"><p>Jarvis fandt ingen oplagte forbedringer her – huset følger allerede de fleste moderne indretningsgreb.</p></div>`}
   <div class="card pi-ask"><h4>Har du selv en idé?</h4><p class="muted">Skriv eller sig den, så tegner Jarvis den ind – fx “gør badet 3 meter bredt”, “del stuen”, “gør stuen til en udestue” eller “fjern væggen mellem køkken og stue”.</p><div class="row"><button class="btn" type="button" id="piAsk">✦ Skriv en ændring</button><button class="btn" type="button" id="piTalk">🎙 Sig det</button></div></div>`;
   const use = (mm, titel, then) => { setModel(mm); refresh(); toast("✓ " + titel + " er tegnet ind – fortryd med ↶ i Plan"); then?.(); };
   // Efter “Brug forslaget” vises planen, så ændringen kan ses med det samme
   host.querySelectorAll("[data-pi-use]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.piUse]; if (p) use(p.m, p.titel, () => setPane("plan")); }));
   host.querySelectorAll("[data-pi-3d]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.pi3d]; if (p) use(p.m, p.titel, () => setPane("3d")); }));
+  // Før/efter i hologrammet: intet ændres, før der trykkes "Brug forslaget"
+  host.querySelectorAll("[data-pi-holo]").forEach((b) => (b.onclick = () => { const p = list[+b.dataset.piHolo]; if (p) import("./holo-cad.js").then((Hc) => Hc.openHologram({ model: m, compare: { m: p.m, titel: p.titel, onUse: (mm) => use(mm, p.titel, () => setPane("plan")) } })); }));
   host.querySelectorAll("[data-pi-cat]").forEach((b) => (b.onclick = () => { piCat = b.dataset.piCat; renderImprove(getModel()); }));
   if ($("#piAll")) $("#piAll").onclick = () => use(all.m, "Det moderniserede hus", () => setPane("plan"));
   $("#piAsk").onclick = () => $("#wsAsk")?.click(); $("#piTalk").onclick = () => $("#wsTalk")?.click();

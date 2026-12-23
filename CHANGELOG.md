@@ -1,5 +1,13 @@
 # Changelog
 
+## v344 – Hologrammet: tryk for mål, byg op i fem trin, før/efter
+
+- **Tryk på en del af huset** – væg, vindue, dør, møbel, udestue eller udhus – og se en boks med mål, materiale/type og hvilket rum det hører til.
+- **Byg op i fem trin:** gulv → ydervægge → indervægge → tag → inventar (skyder eller knapper).
+- **Møblerne er med i hologrammet**, også på øvre etager; trapper vises som trin.
+- **Udestue** med lysende glas og eget fladt tag. **Grund, udhuse, terrasse og indkørsel** vises omkring huset – ny vinkel “Hele grunden”.
+- **Før/efter i hologram** på hvert forslag under Planløsning: det, der fjernes, er rødt; nye døre, glas og møbler lyser op. “Brug forslaget” kan trykkes direkte i hologrammet.
+
 ## Lærred 15: landskab og bevægelse i 3D (app v343)
 
 - **Landskabet er med i 3D:** himmel, græs, strand med hav, nat med stjerner, sne, ørken og by hele vejen rundt om tegningen, med skygger på jorden. Sol, måne og stjerner lyser.
