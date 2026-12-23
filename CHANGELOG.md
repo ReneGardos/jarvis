@@ -1,8 +1,23 @@
 # Changelog
 
-## Mail-spørgsmål i en kodesamtale svares af assistenten (app v333) – 23. december 2026
+## Lærred 12: baggrunde og del gruppen op (app v335)
 
-- Spørger du om mails, kalender, regninger, SMS eller opgaver i en samtale med Programmøren, svarer den personlige assistent på netop den besked (samtalen beholder Programmøren til kode). Før gættede kodemodellen på mail-id'er og fik "Ingen mailkonto forbundet".
+- **Baggrunde uden AI:** "sæt himmel og græs", "gør det til nat", "skift baggrunden til en strand". Der er ni: himmel og græs, nat, solnedgang, strand, hav, sne, rummet, ørken og by. "Gør baggrunden blå" giver en ren farve, og "fjern baggrunden" tager den væk. De er med i video og gemte billeder; 3D får himlens farve.
+- **Del op:** "del gruppen op" giver tingene tilbage, hvor de står nu, også efter at gruppen er flyttet, gjort større eller drejet.
+- Rammen om valgte ting kan nu ses på lyse baggrunde, og "2 valgt" står rigtigt i sin boks.
+
+## Lærred 11: vælg flere, "det hele", gruppér og 10 nye ting (app v334)
+
+- **Vælg flere:** tryk på ☑︎ (eller hold Shift) og tryk på de ting, der skal med. De får gul ramme og kan trækkes samlet. Sig så fx "gør dem større", "flyt dem til venstre", "gør dem røde", "drej dem" eller "slet dem". Afstanden mellem dem skalerer med.
+- **Det hele:** "flyt det hele til venstre", "gør det hele større", "farv det hele blåt", "spejlvend alt".
+- **Gruppér:** "gruppér huset og træet" eller "gruppér dem" gør flere ting til én ting, der hedder "gruppen". Billedet ser ud præcis som før.
+- **10 nye ting** (31 i alt): fugl, sommerfugl, ballon, slot, lastbil, bus, palme, busk, hegn og stol, også i flertal ("tegn tre fugle").
+- På telefonen står knapperne på én linje, og teksten med det, du sagde, fylder mindre over tegningen.
+
+## v333 – Tydeligere plantegning og udestue med glas
+- **Plan:** rummene er tonet efter type (bad, wc og bryggers blå; stue og køkken varm; værelser neutral; udhus grøn) og følger rummets rigtige form. Dør- og vinduesmærker skjules, når hele huset vises, og kommer frem ved zoom.
+- **Udestue/udhus:** lette rum fra billedet får glas fra gulv til tag mellem stolperne og tynde vægge – i plan og 3D.
+- **Sig det:** “gør stuen til en udestue” giver glasvægge og markerer rummet som tilbygning.
 
 ## Lærred 10: flere på én gang, kopi, lag og drej med fingeren (app v331)
 
@@ -77,6 +92,10 @@
 - **Jarvis' tjek af min beholdning:** faste regler finder skæve vægte, papirer der følges ad, store udsving, høj beta og papirer med lav score.
 - **Værdi over tid:** Jarvis gemmer beholdningens værdi hver dag og viser kurven, bedste og værste dag.
 - **I chatten:** "hvad taler for og imod Novo?" giver For og imod-kortet, og "tjek min beholdning" giver tjekket og risikoen direkte i chatten.
+- **Nyt siden sidst** på Jarvis' bud: hvem er kommet ind blandt de fem øverste, og hvem er røget ud, siden du sidst kiggede.
+- **Score på Min liste:** hvert papir, Jarvis har målt, viser sin score ved navnet.
+- **Mere præcis risiko:** kurserne parres nu på dato, før udsving, beta og sammenhæng regnes – før kunne mønter (der handles i weekenden) og aktier fra forskellige børser komme skævt for hinanden. Mønter måles på hverdage ligesom aktier.
+- **Rettet i nyheder og analyse:** nyheder om amerikanske aktier og mønter findes nu på navnet (Nvidia, Bitcoin) i stedet for forkortelsen, og delord tæller ikke længere med ("Costs" er ikke Costco, "konkurrenter" er ikke renter). For og imod får igen 12-måneders afkastet, og sætninger, der ligner købs- eller salgsråd, fjernes. Kun det seneste døgns overskrifter flytter scoren.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)

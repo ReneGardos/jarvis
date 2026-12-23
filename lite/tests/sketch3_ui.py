@@ -5,6 +5,8 @@ Falsk AI. Tjekker (computer og telefon, med mus og med finger):
   2. Tryk på træet vælger det (stiplet ramme); "gør den større" virker så på træet.
   3. Træk flytter træet; træk i det blå hjørne gør det større; fortryd virker.
   4. "Tegn en blå bil der kører" går til AI'en, som bruger biblioteket ("lib").
+  6. Vælg flere med ☑︎: "gør dem mindre", træk dem samlet, "gruppér dem", "flyt gruppen".
+  7. "Sæt himmel og græs" uden AI, og "del gruppen op" giver huset og slottet tilbage, hvor de står.
   5. "Tegn tre stjerner på himlen", "kopiér huset", "læg den bagerst" uden AI, og drej-håndtaget drejer huset 90°.
 Kør:  python lite/tests/sketch3_ui.py [mappe-til-skærmbilleder]
 """
@@ -158,6 +160,51 @@ async def run(p, name, viewport, touch):
     rot = await page.evaluate(f"{SN}.scene.objects.hus.rot")
     assert abs(((rot % 360) + 360) % 360 - 90) < 0.5, rot
     if SHOTS: await page.screenshot(path=str(SHOTS / f"laerred3-drej-{name}.png"))
+    # 6: vælg flere (knappen ☑︎), gør dem større, træk dem samlet, gruppér dem
+    await say("Start forfra.")
+    await page.wait_for_function(f"{SN}.scene.shapes.length === 0", timeout=5000)
+    for t in ["Tegn et hus til venstre.", "Tegn et slot til højre.", "Tegn en ballon i midten."]:
+        await say(t)
+    assert set(await page.evaluate(f"Object.keys({SN}.scene.objects)")) == {"hus", "slot", "ballon"}
+    await page.locator('[data-sk="multi"]').click()
+    for n in ["hus", "slot"]:
+        b = await page.evaluate(f"import('./sketch.js').then((m) => m.objectBounds(window.__sk.snapshot().scene, '{n}'))")
+        await tap(b["cx"], b["y0"] + b["h"] * 0.75)
+    await page.wait_for_function(f"({SN}.scene.sel || []).length === 2", timeout=5000)
+    o0 = await page.evaluate(f"{SN}.scene.objects")
+    await say("Gør dem mindre.")
+    o1 = await page.evaluate(f"{SN}.scene.objects")
+    assert o1["hus"]["w"] < o0["hus"]["w"] and o1["slot"]["w"] < o0["slot"]["w"] and o1["ballon"]["w"] == o0["ballon"]["w"], (o0, o1)
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"laerred3-flere-{name}.png"))
+    hb = await page.evaluate("import('./sketch.js').then((m) => m.objectBounds(window.__sk.snapshot().scene, 'hus'))")
+    await drag(hb["cx"], hb["y0"] + hb["h"] * 0.75, hb["cx"] + 40, hb["y0"] + hb["h"] * 0.75 - 60)
+    o2 = await page.evaluate(f"{SN}.scene.objects")
+    for n in ["hus", "slot"]:
+        assert abs(o2[n]["x"] - o1[n]["x"] - 40) < 4 and abs(o2[n]["y"] - o1[n]["y"] + 60) < 4, (n, o1[n], o2[n])
+    assert o2["ballon"]["x"] == o1["ballon"]["x"]
+    await say("Gruppér dem.")
+    assert set(await page.evaluate(f"Object.keys({SN}.scene.objects)")) == {"gruppe", "ballon"}
+    await say("Flyt gruppen lidt ned.")
+    # 7: baggrund (uden AI) ændrer billedet, og gruppen deles op igen, hvor den står
+    px = "(() => { const c = document.querySelector('#skCanvas'); return [...c.getContext('2d').getImageData(8, c.height - 8, 1, 1).data].slice(0, 3); })()"
+    await say("Sæt himmel og græs.")
+    await page.wait_for_timeout(300)
+    g = await page.evaluate(px)
+    assert await page.evaluate(f"{SN}.scene.back") == "dag" and g[1] > g[0] + 30 and g[1] > g[2] + 30, g
+    gone = await page.evaluate(f"{SN}.bounds")
+    await say("Del gruppen op.")
+    assert set(await page.evaluate(f"Object.keys({SN}.scene.objects)")) == {"hus", "slot", "ballon"}
+    assert sorted(await page.evaluate(f"{SN}.scene.sel")) == ["hus", "slot"]
+    now = await page.evaluate(f"{SN}.bounds")
+    assert all(abs(now[k] - gone[k]) < 0.5 for k in now), (gone, now)
+    if SHOTS:
+        for i, t in enumerate(["Sæt himmel og græs.", "Gør det til nat.", "Skift baggrunden til solnedgang.", "Skift baggrunden til en strand.", "Skift baggrunden til hav.", "Skift baggrunden til sne.", "Skift baggrunden til rummet.", "Skift baggrunden til ørken.", "Skift baggrunden til by."]):
+            await say(t); await page.wait_for_timeout(250)
+            await page.locator("#skCanvas").screenshot(path=str(SHOTS / f"back{i}-{name}.png"))
+        await page.locator('[data-skmode="3d"]').click(); await page.wait_for_timeout(1200)
+        await page.screenshot(path=str(SHOTS / f"back3d-{name}.png"))
+        await page.locator('[data-skmode="2d"]').click()
+    assert len(ai) == 1, ai
     w = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert w <= 1, f"vandret scroll {w}px"
     assert not errors, errors

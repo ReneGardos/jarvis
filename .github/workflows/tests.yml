@@ -44,6 +44,23 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
         run: python lite/tests/tegning_ui.py
+  invest-ui:        # eget job, så investeringstestene altid kører – også når en anden browsertest fejler først
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Investering – marked, liste, beholdning, graf og kursalarm (telefon + computer)
+        run: python lite/tests/invest_ui.py
+      - name: Investering – sammenlign, import, fordeling og regnskaber (browser)
+        run: python lite/tests/invest_plus_ui.py
+      - name: Aktier i chatten – analysen som kort, Følg og Åbn med graf (telefon + computer)
+        run: python lite/tests/aktie_chat_ui.py
   lite-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -153,12 +170,6 @@ jobs:
         run: python lite/tests/route_ui.py
       - name: Planer på serveren – kort, genindlæsning, svar én gang, Stop
         run: python lite/tests/serverplan_ui.py
-      - name: Investering – marked, liste, beholdning, graf og kursalarm (telefon + computer)
-        run: python lite/tests/invest_ui.py
-      - name: Investering – sammenlign, import, fordeling og regnskaber (browser)
-        run: python lite/tests/invest_plus_ui.py
-      - name: Aktier i chatten – analysen som kort, Følg og Åbn med graf (telefon + computer)
-        run: python lite/tests/aktie_chat_ui.py
       - name: Bolig – handlingsplan for renovering (bogmærke fra Marketplace, ret planen, indkøbsliste; telefon + computer)
         run: python lite/tests/reno_ui.py
       - name: Billede af plantegning i chatten → tegnet op i Tegning

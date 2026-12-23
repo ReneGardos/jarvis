@@ -98,3 +98,40 @@ test("flertal, kopi og lag uden AI", () => {
   assert.equal(sc.shapes.at(-1).group, "træ");
   assert.equal(quickOrder("læg en sol", sc), null);
 });
+
+test("flere ting på én gang: det hele, de valgte, farve og gruppér", async () => {
+  const m = await import("../sketch.js");
+  assert.ok(LIB_NAMES.length >= 31);
+  for (const k of ["fugl", "sommerfugl", "ballon", "slot", "lastbil", "bus", "palme", "busk", "hegn", "stol"]) assert.ok(PLURAL[k], k);
+  let sc = emptyScene();
+  for (const t of ["tegn et hus", "tegn et træ ved siden af huset", "tegn en lille sol på himlen"]) sc = run(sc, quickDraw(t, sc));
+  const before = Object.fromEntries(Object.entries(sc.objects).map(([n, f]) => [n, { ...f }]));
+  // flyt det hele: alle flytter lige meget
+  let q = m.quickOps("Flyt det hele til venstre.", sc), r = m.applyOps(sc, q.ops).scene;
+  for (const n of Object.keys(before)) assert.ok(Math.abs(r.objects[n].x - before[n].x + 90) < 0.01, n);
+  // gør dem større: kun de valgte, og afstanden mellem dem vokser med
+  const sel = { ...sc, sel: ["hus", "træ"] };
+  q = m.quickOps("gør dem større", sel); r = m.applyOps(sel, q.ops).scene;
+  assert.deepEqual(q.ops.transform.map((t) => t.name), ["hus", "træ"]);
+  assert.equal(r.objects.sol.w, before.sol.w, "solen er ikke valgt");
+  const gap0 = before.træ.x - (before.hus.x + before.hus.w), gap1 = r.objects.træ.x - (r.objects.hus.x + r.objects.hus.w);
+  assert.ok(Math.abs(gap1 - gap0 * 1.3) < 1, `afstanden skalerer med: ${gap0} → ${gap1}`);
+  assert.ok(Math.abs(r.objects.hus.w - before.hus.w * 1.3) < 0.5);
+  // "den" med flere valgt = de valgte
+  assert.equal(m.quickOps("drej den 90 grader", sel).ops.transform.length, 2);
+  // slet de valgte
+  assert.deepEqual(m.quickOps("slet dem", sel).ops, { remove: ["hus", "træ"] });
+  // farv det hele / dem
+  assert.ok(quickColor("farv det hele blåt", sc).ops.update.length >= 3);
+  // gruppér: samme billede, én ting
+  q = m.quickGroup("gruppér huset og træet", sc); assert.deepEqual(q.ops.merge.names, ["hus", "træ"]);
+  const flat0 = resolve(sc);
+  r = m.applyOps(sc, q.ops).scene;
+  assert.deepEqual(Object.keys(r.objects).sort(), ["gruppe", "sol"]); assert.equal(r.last, "gruppe");
+  const flat1 = resolve(r);
+  flat0.forEach((a, i) => { const b = flat1[i]; for (const k of ["x", "y", "w", "h", "cx", "cy", "r"]) if (a[k] != null) assert.ok(Math.abs(a[k] - b[k]) < 0.01, `${a.id}.${k}`); });
+  assert.deepEqual(m.quickOps("flyt gruppen til højre", r).ops, { transform: [{ name: "gruppe", dx: 90, dy: 0 }] });
+  assert.equal(m.quickGroup("gruppér dem", { ...sc, sel: ["hus", "sol"] }).ops.merge.names.length, 2);
+  assert.equal(m.quickGroup("gruppér huset", sc), null);
+  assert.ok(m.describe({ ...sc, sel: ["hus", "træ"] }).includes("[VALGT]"));
+});

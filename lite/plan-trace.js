@@ -199,6 +199,11 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     const opts = []; for (const w of walls) for (const p of w._s.parts) if (p.rooms.includes(g)) { const other = p.rooms[0] === g ? p.rooms[1] : p.rooms[0]; opts.push({ w, p, other, score: (other >= 0 && isHall(other) ? 3 : other >= 0 ? 2 : isHall(g) ? 1 : 0) * 1e6 + partLen(p) }); }
     for (const o of opts.sort((a, b) => b.score - a.score)) { if (o.score < 1e6) break; if (place(o.w, mid(o.w, o.p), door(o.w.type === "ext"))) break; }
   }
+  // Lette rum (udestue, udhus med glas): ydervæggene er glas fra gulv til tag mellem stolperne
+  const letG = new Set(R.map((r, n) => (r.let ? find(n) : -1)).filter((g) => g >= 0));
+  for (const w of walls) if (w.type === "ext") for (const p of w._s.parts) { const g = p.rooms.find((x) => x >= 0); if (!letG.has(g)) continue; const L = partLen(p); if (L < 900) continue;
+    const n = Math.max(1, Math.round(L / 1500)), bw = Math.floor((L - 300 - (n - 1) * 120) / n / 10) * 10, start = mid(w, p) - L / 2 + 150;
+    for (let k = 0; k < n; k++) place(w, start + bw / 2 + k * (bw + 120), { type: "window", width: bw, height: 1900, sill: 200, glasvaeg: true }); w.thickness = 150; }
   const wet = /bad|wc|toilet|bryggers|depot|udhus|gang|entr|skab|teknik|garderobe/i;
   for (const g of groups) {
     const mine = []; for (const w of walls) if (w.type === "ext") for (const p of w._s.parts) if (p.rooms.includes(g)) mine.push({ w, p });

@@ -3,7 +3,7 @@
 import { $, esc, save, state, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { FORBEHOLD, RANGES, addWatch, ago, chartSvg, da, dir, keyOf, marketStatus, moversOf, normHolding, pct, portfolioValue, rangeReturn, removeWatch, sparkSvg, symbolsToFetch, toNum } from "./invest.js";
-import { budHtml, budTeaser, checkup, checkupHtml, digestHtml, regimeHtml, thesisHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBlock, snapshotPicks, snapshotValue, valueHistHtml } from "./invest-bud.js";
+import { budHtml, budTeaser, checkup, checkupHtml, digestHtml, regimeHtml, thesisHtml, filterNews, heatHtml, pickRecord, priceMap, riskHtml, scoreBadge, scoreBlock, sinceLast, snapshotPicks, snapshotValue, valueHistHtml } from "./invest-bud.js";
 import { DEFAULT_WATCH } from "./trader.js";
 import { mergeHoldings } from "./invest-plus.js";
 import { mountPlus } from "./invest-plus-ui.js";
@@ -116,7 +116,7 @@ const tile = (q) => `<button type="button" class="iv-tile ${dir(q.aendring_pct)}
   <b>${q.fejl ? "–" : da(q.kurs)}</b>${chg(q.aendring_pct)}${sparkSvg(q.spark, dir(q.aendring_pct))}</button>`;
 
 const row = (q, extra = "") => `<li class="iv-row"><button type="button" class="iv-rowb" data-open="${esc(q.symbol)}">
-  <span class="iv-name"><b>${esc(q.navn || q.symbol)}</b><small>${esc(q.symbol)}${q.valuta ? ` · ${esc(q.valuta)}` : ""}${q.lukkekurs ? " · lukkekurs" : ""}</small></span>
+  <span class="iv-name"><b>${esc(q.navn || q.symbol)} ${scoreBadge(B.res, q.symbol)}</b><small>${esc(q.symbol)}${q.valuta ? ` · ${esc(q.valuta)}` : ""}${q.lukkekurs ? " · lukkekurs" : ""}</small></span>
   ${sparkSvg(q.spark, dir(q.aendring_pct))}
   <span class="iv-px"><b>${q.fejl ? "–" : da(q.kurs)}</b>${q.fejl ? `<small class="muted">ingen kurs</small>` : chg(q.aendring_pct)}</span></button>${extra}</li>`;
 
@@ -261,7 +261,7 @@ function paint(force = false) {
   const views = {
     overblik: () => `${briefHtml()}${marked}${regimeHtml(B.res?.klima)}<div class="iv-cols"><div>${budTeaser(B.res, B.busy)}</div><div>${moversHtml()}</div></div>${heatHtml(B.res)}
       ${D.news.length ? `${newsHtml(D.news.slice(0, 5), "Seneste nyheder")}<button type="button" class="btn sub sm iv-more" data-tab="nyheder">Alle nyheder</button>` : ""}`,
-    bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl, filter: budFilter }),
+    bud: () => budHtml(B.res, { record: pickRecord(I().bud || [], priceMap(B.res)), busy: B.busy, fejl: B.fejl, filter: budFilter, siden: sinceLast(I().bud || [], B.res) }),
     mine: () => `<div class="iv-cols"><div>${listHtml()}${moversHtml()}</div><div>${portfolioHtml()}${valueHistHtml(I().holdings.length ? I().vaerdi || [] : [])}${riskCard()}${scanHtmlCard()}</div></div>
     <div id="ivPlus"></div>`,
     nyheder: () => `${briefHtml()}${digestHtml(G.res)}<div class="iv-chips iv-filter" role="group" aria-label="Vis nyheder">${[["alle", "Alle"], ["da", "Danske"], ["int", "Internationale"], ["mine", "Om mine papirer"]].map(([k, l]) => `<button type="button" class="iv-chip${newsFilter === k ? " on" : ""}" data-news="${k}" aria-pressed="${newsFilter === k}">${l}</button>`).join("")}</div>

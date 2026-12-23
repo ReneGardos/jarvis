@@ -9,7 +9,9 @@ scoren nogle få point. Listen viser altid HVORFOR, hvor stor risikoen er, og hv
 from __future__ import annotations
 
 import asyncio
+import re
 import time
+from datetime import datetime, timezone
 
 from app.services import markets as M
 
@@ -87,7 +89,7 @@ def score_idea(closes: list[float], krypto: bool = False) -> dict | None:
             "dele": {k: round(v, 1) for k, v in dele.items()}, "grunde": grunde[:4], "advarsler": adv[:3]}
 
 
-def news_adjust(idea: dict, headlines: list[dict], navn: str) -> dict:
+def news_adjust(idea: dict, headlines: list[dict], navn: str | list[str]) -> dict:
     """Dagens overskrifter om papiret flytter scoren højst ±6 point. Ren funktion."""
     hits = M.about(headlines, navn)
     pos = sum(1 for h in hits if (h.get("sentiment") or 0) > 0)
@@ -99,9 +101,9 @@ def news_adjust(idea: dict, headlines: list[dict], navn: str) -> dict:
     out["score"] = int(clip(idea["score"] + delta, 0, 100))
     out["dele"] = {**idea.get("dele", {}), "Dagens nyheder": float(delta)}
     if pos > neg:
-        out["grunde"].append(f"{pos} positiv{'e' if pos > 1 else ''} overskrift{'er' if pos > 1 else ''} i dag")
+        out["grunde"].append(f"{pos} positiv{'e' if pos > 1 else ''} overskrift{'er' if pos > 1 else ''} det seneste døgn")
     elif neg > pos:
-        out["advarsler"].append(f"{neg} negativ{'e' if neg > 1 else ''} overskrift{'er' if neg > 1 else ''} i dag")
+        out["advarsler"].append(f"{neg} negativ{'e' if neg > 1 else ''} overskrift{'er' if neg > 1 else ''} det seneste døgn")
     out["nyheder"] = [{"titel": h["titel"], "url": h["url"], "kilde": h.get("kilde", "")} for h in hits[:2]]
     return out
 
@@ -177,21 +179,52 @@ def yahoo_symbol(sym: dict, name: str) -> str:
     return f"{tick.upper()}-USD"
 
 
-async def _closes(db, name: str, rng: str = "2y") -> tuple[dict, list[float]]:
+def daily(points: list, krypto: bool = False) -> list[tuple[str, float]]:
+    """[[unix-sekunder, kurs], …] → [(ÅÅÅÅ-MM-DD, kurs)] med én kurs pr. dag (den seneste). Mønter handles også i weekenden; dér beholdes kun
+    hverdage (og altid den allerseneste dag, så kursen er frisk i weekenden), så "12 måneder" og "50 dage" betyder det samme som for aktier, og dagene kan parres med aktiernes. Ren funktion."""
+    out: dict[str, float] = {}
+    for t, v in points or []:
+        d = datetime.fromtimestamp(int(t), tz=timezone.utc)
+        out[d.strftime("%Y-%m-%d")] = float(v)
+    rows = sorted(out.items())
+    if krypto:
+        rows = [r for k, r in enumerate(rows) if k == len(rows) - 1 or datetime.strptime(r[0], "%Y-%m-%d").weekday() < 5]
+    return rows
+
+
+def align(series: dict[str, list[tuple[str, float]]], min_days: int = 60) -> dict[str, list[float]]:
+    """Behold kun de dage, ALLE papirer har en kurs for (børserne har forskellige helligdage), så afkast sammenlignes dag for dag.
+    Papirer med under `min_days` dage holdes ude af fællesmængden og returneres tomme. Ren funktion."""
+    ok = {n: dict(xs) for n, xs in series.items() if len(xs) >= min_days}
+    if not ok:
+        return {n: [] for n in series}
+    days = sorted(set.intersection(*(set(d) for d in ok.values())))
+    if len(days) < min_days:                               # for lidt overlap: brug hver serie for sig (gammel opførsel, parret bagfra)
+        return {n: [v for _, v in xs] for n, xs in series.items()}
+    return {n: ([ok[n][d] for d in days] if n in ok else []) for n in series}
+
+
+async def _points(db, name: str, rng: str = "2y") -> tuple[dict, list[tuple[str, float]]]:
     sym = M.resolve(name)
+    k = sym["type"] == "krypto"
     try:
         j = await M._get(f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol(sym, name)}", {"range": rng, "interval": "1d"}, ttl=3600)
-        xs = [p[1] for p in M.parse_chart(j)]
+        pts = daily(M.parse_chart(j), k)
     except Exception:  # noqa: BLE001
-        if sym["type"] != "krypto":
+        if not k:
             raise
-        xs = []
-    if not xs and sym["type"] == "krypto":             # reserve: CoinGecko, højst et år uden nøgle
+        pts = []
+    if not pts and k:                                      # reserve: CoinGecko, højst et år uden nøgle
         key = await M._secret(db, "coingecko_api_key")
         j = await M._get(f"https://api.coingecko.com/api/v3/coins/{sym['id']}/market_chart", {"vs_currency": "usd", "days": "365", "interval": "daily"},
                          ttl=3600, headers={"x-cg-demo-api-key": key} if key else None)
-        xs = [float(v) for _, v in j.get("prices") or []]
-    return sym, xs
+        pts = daily([[int(t) // 1000, v] for t, v in j.get("prices") or []], True)
+    return sym, pts
+
+
+async def _closes(db, name: str, rng: str = "2y") -> tuple[dict, list[float]]:
+    sym, pts = await _points(db, name, rng)
+    return sym, [v for _, v in pts]
 
 
 async def ideas(db, extra: list[str] | None = None) -> dict:
@@ -211,14 +244,17 @@ async def ideas(db, extra: list[str] | None = None) -> dict:
 
     rows = await asyncio.gather(*(one(n) for n in names))
     try:
-        heads = await M.feed_news("", 30)
+        heads = [h for h in await M.feed_news("", 30) if (h.get("tid") or 0) > time.time() - 86400]      # kun det seneste døgn flytter scoren
         for h in heads:
             h["sentiment"] = M.lexical_sentiment(h["titel"])
     except Exception:  # noqa: BLE001
         heads = []
-    out, series, krypto, seen = [], {}, set(), set()
+    out, series, krypto, seen, dubletter = [], {}, set(), set(), 0
     for name, sym, xs in rows:
-        if not sym or M.sym_key(sym) in seen:
+        if not sym:
+            continue
+        if M.sym_key(sym) in seen:                         # fx "novo" i universet og "NOVO-B.CO" på brugerens liste
+            dubletter += 1
             continue
         k = sym["type"] == "krypto"
         idea = score_idea(xs, k)
@@ -230,12 +266,15 @@ async def ideas(db, extra: list[str] | None = None) -> dict:
             krypto.add(name)
         før = score_idea(xs[:-5], k)                       # samme måling for en uge (5 handelsdage) siden – uden nyheder
         uge = {"score_uge_siden": før["score"], "score_aendring": idea["score"] - før["score"]} if før else {}
-        idea = {**news_adjust(idea, heads, sym["navn"]), **uge}
-        out.append({"symbol": name, "key": M.sym_key(sym), "navn": sym["navn"], "klasse": "krypto" if k else "dansk aktie" if sym.get("yahoo", "").endswith(".CO") else "amerikansk aktie",
-                    "valuta": "USD" if k or not sym.get("yahoo", "").endswith(".CO") else "DKK", "spark": [round(v, 4) for v in xs[-60:]], **idea})
+        idea = {**news_adjust(idea, heads, M.names(sym)), **uge}
+        y = sym.get("yahoo", "")
+        dansk = y.endswith(".CO")
+        usa = not k and not re.search(r"[.^=]", y)         # SAP.DE, ^GSPC og DKK=X er ikke amerikanske aktier i dollar
+        out.append({"symbol": name, "key": M.sym_key(sym), "navn": M.names(sym)[0], "klasse": "krypto" if k else "dansk aktie" if dansk else "amerikansk aktie" if usa else "andet",
+                    "valuta": "DKK" if dansk else "USD" if k or usa else "", "spark": [round(v, 4) for v in xs[-60:]], **idea})
     best, svage = rank(out)
     res = {"klima": regime(out), "bud": best, "svage": svage, "alle": [{k: v for k, v in i.items() if k != "spark"} for i in sorted(out, key=lambda i: -i["score"])],
-           "tilbageblik": lookback(series, krypto), "efterproevning": backtest_monthly(series, krypto), "univers": len(out), "sprunget_over": len(names) - len(out), "tid": int(time.time()),
+           "tilbageblik": lookback(series, krypto), "efterproevning": backtest_monthly(series, krypto), "univers": len(out), "sprunget_over": len(names) - len(out) - dubletter, "tid": int(time.time()),
            "metode": "Score 0–100 ud fra momentum (12 måneder uden den seneste, og 3 måneder), trend (50- og 200-dages snit), afstand til årets top, overophedning (RSI) og udsving. Dagens overskrifter kan flytte scoren højst 6 point.",
            "forbehold": "En målt rangliste, ikke en anbefaling. Papirer, der er steget, kan falde igen – især dem med høj risiko. Jarvis kender ikke din økonomi og lægger ingen ordrer."}
     if out:
@@ -263,7 +302,7 @@ def corr(a: list[float], b: list[float]) -> float | None:
 def risk_stats(series: dict[str, list[float]], weights: dict[str, float], bench: list[float] | None = None) -> dict | None:
     """Risiko for en beholdning ud fra et års daglige kurser: udsving, værste dag (95 %), største fald, følsomhed over for S&P 500,
     hvor meget hvert papir bidrager, og hvilke papirer der følges ad. Vægte = andel af værdien. Ren funktion.
-    Dagene parres bagfra (børserne har ikke helt samme handelsdage) – tallene er derfor et overslag."""
+    Serierne skal dække de samme dage (se `align`)."""
     syms = [s for s in weights if weights[s] > 0 and len(series.get(s) or []) >= 60]
     if not syms:
         return None
@@ -318,13 +357,14 @@ async def portfolio_risk(db, positions: list[dict]) -> dict:
     async def one(name: str):
         async with sem:
             try:
-                return name, (await _closes(db, name, "1y"))[1]
+                return name, (await _points(db, name, "1y"))[1]
             except Exception:  # noqa: BLE001
                 return name, []
 
     rows = await asyncio.gather(*(one(s) for s, _ in pos), one("^GSPC"))
-    series = {n: xs for n, xs in rows[:-1]}
-    res = risk_stats(series, dict(pos), rows[-1][1])
+    alle = align({n: xs for n, xs in rows})              # samme dage for alle papirer og for S&P 500
+    series = {n: alle[n] for n, _ in rows[:-1]}
+    res = risk_stats(series, dict(pos), alle["^GSPC"])
     if not res:
         raise ValueError("Der var ikke kurser nok til at regne risikoen")
     res["mangler"] = [s for s, _ in pos if len(series.get(s) or []) < 60]
@@ -333,21 +373,29 @@ async def portfolio_risk(db, positions: list[dict]) -> dict:
 
 
 # ---------------- Dagens temaer i nyhederne ----------------
-THEMES = [("Renter og inflation", ("rente", "inflation", "nationalbank", "centralbank", "fed ", "federal reserve", "ecb", "rate cut", "rate hike", "interest rate", "treasury", "obligation")),
-          ("AI og teknologi", (" ai ", "ai-", "kunstig intelligens", "nvidia", "chip", "semiconductor", "microsoft", "apple", "alphabet", "google", "meta ", "openai", "tech")),
-          ("Regnskaber", ("regnskab", "earnings", "kvartal", "quarter", "guidance", "forventninger", "opjuster", "nedjuster", "profit", "overskud", "underskud")),
-          ("Energi og råvarer", ("olie", "oil", "gas", "opec", "guld", "gold", "kobber", "energi", "energy", "vind", "ørsted", "vestas")),
-          ("Krypto", ("bitcoin", "krypto", "crypto", "ethereum", "solana", "stablecoin")),
-          ("Handel og politik", ("told", "tariff", "trump", "handelskrig", "sanktion", "valg", "regering", "eu ", "kina", "china")),
-          ("Danske selskaber", ("novo", "mærsk", "maersk", "dsv", "carlsberg", "danske bank", "pandora", "genmab", "coloplast", "c25", "tryg", "demant", "zealand"))]
+# "ord*" = begynder med; ellers hele ordet. Delord må ikke tælle: "konkurRENTEr", "turmOIL" og engelsk "told" gav forkerte temaer.
+THEMES = [("Renter og inflation", "rente* styringsrente* realkreditrente* inflation* nationalbank* centralbank* fed federal_reserve ecb rate_cut* rate_hike* interest_rate* treasury treasuries obligation*"),
+          ("AI og teknologi", "ai kunstig_intelligens nvidia* chip chips mikrochip* semiconductor* microsoft* apple apples alphabet* google* openai* tech techaktie* techgigant* teknologi*"),
+          ("Regnskaber", "regnskab* årsregnskab* kvartalsregnskab* earnings kvartal* quarter* guidance forventninger* opjuster* nedjuster* profit profits overskud* underskud*"),
+          ("Energi og råvarer", "olie* råolie* oil crude naturgas* gas gaspris* opec guld guldpris* gold kobber* energi* energy vindmølle* havvind* vindenergi* ørsted* vestas*"),
+          ("Krypto", "bitcoin* krypto* crypto* ethereum* solana* stablecoin*"),
+          ("Handel og politik", "straftold* toldsats* toldkrig* toldmur* tariff* trump* handelskrig* sanktion* sanctions valg folketingsvalg* regering* eu kina* china*"),
+          ("Danske selskaber", "novo novos novonesis* mærsk* maersk* dsv dsvs carlsberg* danske_bank* pandora* genmab* coloplast* c25 tryg demant* zealand*")]
+
+
+def _theme_re(ord_: str) -> re.Pattern:
+    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(o.rstrip("*")).replace("_", " ") + (r"\w*" if o.endswith("*") else "") for o in ord_.split()) + r")(?!\w)")
+
+
+_THEME_RE = [(n, _theme_re(o)) for n, o in THEMES]
 
 
 def themes(heads: list[dict], max_per: int = 4) -> list[dict]:
-    """Sortér overskrifter i temaer efter ord (uden AI). Hver overskrift tæller i det første tema, den passer til. Ren funktion."""
+    """Sortér overskrifter i temaer efter hele ord (uden AI). Hver overskrift tæller i det første tema, den passer til. Ren funktion."""
     out: dict[str, list[dict]] = {}
     for h in heads or []:
-        t = f" {str(h.get('titel') or '').lower()} "
-        navn = next((n for n, ord_ in THEMES if any(o in t for o in ord_)), None)
+        t = str(h.get("titel") or "").lower()
+        navn = next((n for n, pat in _THEME_RE if pat.search(t)), None)
         if navn and h.get("url"):
             out.setdefault(navn, []).append({"titel": str(h.get("titel"))[:200], "url": h["url"], "kilde": h.get("kilde", "")})
     rows = [{"tema": n, "antal": len(v), "overskrifter": v[:max_per]} for n, v in out.items()]
@@ -359,7 +407,7 @@ _digest: dict = {}
 
 async def digest(db) -> dict:
     """Dagens temaer: overskrifterne grupperet efter emne + (hvis AI svarer) én dansk sætning pr. tema. Kun ud fra overskrifterne."""
-    if _digest.get("t") and time.time() - _digest["t"] < 1800:
+    if _digest.get("t") and time.time() - _digest["t"] < (1800 if _digest["v"]["metode"] == "AI" else 120):
         return {**_digest["v"], "gemt": True}
     heads = await M.market_news(db, 30)
     rows = themes(heads)
@@ -406,11 +454,15 @@ def regime(ideas: list[dict]) -> dict | None:
 def thesis_facts(navn: str, idea: dict, heads: list[dict]) -> str:
     """Fakta-teksten til AI'en. Overskrifterne får numre, så svaret kan henvise til dem. Ren funktion."""
     tal = [f"Papir: {navn}", f"Score {idea['score']} af 100 ({idea.get('type', '')}, risiko {idea.get('risiko', '')})",
-           f"Afkast: 1 uge {idea.get('afkast_1u')} %, 3 måneder {idea.get('afkast_3m')} %, 12 måneder {idea.get('afkast_12m')} %",
+           f"Afkast: 1 uge {idea.get('afkast_1u')} %, 3 måneder {idea.get('afkast_3m')} %, 12 måneder {idea.get('afkast_1aar')} %",
            f"RSI {idea.get('rsi')}, udsving om året {idea.get('udsving_pct')} %, afstand til årets top {idea.get('fra_top_pct')} %, største fald det seneste år {idea.get('stoerste_fald_pct')} %",
            "Scorens dele: " + ", ".join(f"{k} {v:+}" for k, v in (idea.get("dele") or {}).items())]
     hs = [f"[{k + 1}] {str(h.get('titel'))[:160]}" for k, h in enumerate(heads[:8])]
     return "\n".join(tal) + "\nOVERSKRIFTER:\n" + ("\n".join(hs) if hs else "(ingen)")
+
+
+# Sætninger, der ligner et råd ("køb nu", "du bør sælge", "anbefaler at købe"), smides væk – instruksen til AI'en er ikke nok i sig selv.
+_RAAD = re.compile(r"\b(?:køb|sælg|hold)\s+(?:nu|aktien|papiret|mønten)\b|\b(?:bør|skal|anbefal\w*)\b[^.]{0,30}\b(?:købe?|sælge?)\b", re.I)
 
 
 def thesis_clean(j: dict, heads: list[dict]) -> dict:
@@ -420,13 +472,15 @@ def thesis_clean(j: dict, heads: list[dict]) -> dict:
         for p in (j.get(key) or [])[:4]:
             if isinstance(p, str):
                 p = {"tekst": p}
-            if not isinstance(p, dict) or not str(p.get("tekst") or "").strip():
+            if not isinstance(p, dict) or not str(p.get("tekst") or "").strip() or _RAAD.search(str(p["tekst"])):
                 continue
             k = p.get("kilde")
             h = heads[k - 1] if isinstance(k, int) and 1 <= k <= min(len(heads), 8) else None
             out.append({"tekst": str(p["tekst"])[:260], **({"kilde": {"titel": str(h.get("titel"))[:160], "url": h.get("url", "")}} if h and h.get("url") else {})})
         return out
-    return {"kort": str(j.get("kort") or "")[:400], "for": punkter("for"), "imod": punkter("imod"), "hold_oeje": [str(x)[:200] for x in (j.get("hold_oeje") or []) if isinstance(x, str)][:3]}
+    kort = str(j.get("kort") or "")[:400]
+    return {"kort": "" if _RAAD.search(kort) else kort, "for": punkter("for"), "imod": punkter("imod"),
+            "hold_oeje": [str(x)[:200] for x in (j.get("hold_oeje") or []) if isinstance(x, str) and not _RAAD.search(x)][:3]}
 
 
 async def thesis(db, name: str) -> dict:
@@ -434,7 +488,7 @@ async def thesis(db, name: str) -> dict:
     name = str(name or "").strip()[:40]
     ck = "thesis:" + name.lower()
     hit = _cache.get(ck)
-    if hit and time.time() - hit[0] < 3600:
+    if hit and time.time() - hit[0] < (3600 if hit[1]["metode"] == "AI" else 120):      # svarede AI ikke, prøves den igen efter to minutter
         return {**hit[1], "gemt": True}
     sym, xs = await _closes(db, name)
     idea = score_idea(xs, sym["type"] == "krypto")
@@ -450,13 +504,13 @@ async def thesis(db, name: str) -> dict:
         j = await ask_json(db, "Du er aktieanalytiker og skriver til en dansk privatinvestor. Brug KUN tallene og overskrifterne nedenfor – opfind ingen tal, begivenheder eller kursmål. "
                                "Svar KUN med JSON: {\"kort\":\"2 sætninger: hvad kendetegner papiret lige nu\",\"for\":[{\"tekst\":\"kort argument for\",\"kilde\":<nummer på overskrift eller null>}],"
                                "\"imod\":[{\"tekst\":\"kort argument imod / risiko\",\"kilde\":<nummer eller null>}],\"hold_oeje\":[\"op til 3 ting at holde øje med\"]}. "
-                               "Højst 4 punkter pr. side, og mindst ét imod. Skriv ALDRIG køb, sælg eller hold, og lov ingen kursudvikling.", thesis_facts(sym["navn"], idea, heads), max_tokens=700)
+                               "Højst 4 punkter pr. side, og mindst ét imod. Skriv ALDRIG køb, sælg eller hold, og lov ingen kursudvikling.", thesis_facts(M.names(sym)[0], idea, heads), max_tokens=700)
         ren = thesis_clean(j, heads)
         if ren["for"] or ren["imod"]:
             out = {**ren, "metode": "AI"}
     except Exception:  # noqa: BLE001
         pass
-    out.update(symbol=name, navn=sym["navn"], score=idea["score"], tid=int(time.time()),
+    out.update(symbol=name, navn=M.names(sym)[0], score=idea["score"], tid=int(time.time()),
                forbehold="Skrevet ud fra målte kurstal og overskrifter alene – ingen regnskabsanalyse. Ikke en anbefaling om at købe eller sælge.")
     _cache[ck] = (time.time(), out)
     return out

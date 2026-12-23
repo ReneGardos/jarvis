@@ -6797,6 +6797,12 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .sk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sk-bar button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; }
 .sk-bar button.on { border-color: var(--accent, #6ea8ff); box-shadow: inset 0 0 0 1px var(--accent, #6ea8ff); }
+@media (max-width: 520px) {   /* telefon: knapperne på én linje, status på linjen under, mindre tekst over tegningen */
+  .sk-bar { gap: 6px; }
+  .sk-bar button { padding: 7px 9px; }
+  .sk-bar .sk-status { order: 9; flex-basis: 100%; min-height: 0; }
+  .sk-heard { left: 8px; right: 8px; bottom: 8px; padding: 5px 9px; font-size: 13px; }
+}
 .sk-mic { font-weight: 600; }
 .sk-mic.on { background: #c62828 !important; border-color: #c62828 !important; color: #fff !important; animation: skPulse 1.6s ease-in-out infinite; }
 @keyframes skPulse { 50% { box-shadow: 0 0 0 6px rgba(198, 40, 40, .25); } }
@@ -6891,6 +6897,8 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .ivr { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .ivr li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) 3em; column-gap: 8px; align-items: center; } .ivr li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivr li b { text-align: right; } .ivr li small { grid-column: 2 / -1; font-size: 11px; }
 .ivb-meter.lav .fg { fill: var(--bad); }
+.ivb-badge { display: inline-block; min-width: 1.9em; padding: 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.6; text-align: center; vertical-align: 1px; background: var(--panel2); color: var(--muted); }
+.ivb-badge.up { background: rgba(79, 209, 161, .2); color: var(--ok); } .ivb-badge.down { background: rgba(240, 107, 126, .2); color: var(--bad); }
 .ivv svg { display: block; width: 100%; height: 64px; }
 .ivk h3 { margin-bottom: 8px; } .ivk-bar { display: block; width: 100%; height: 8px; margin-bottom: 8px; } .ivk-bar .mid { fill: var(--line); } .ivk-bar .pos { fill: var(--ok); } .ivk-bar .neg { fill: var(--bad); }
 .ivth { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; } .ivth h4 { margin-top: 0; } .ivth h5 { margin: 8px 0 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
@@ -7110,3 +7118,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .pi-why { margin: 8px 0 12px; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .pi-card .row { gap: 8px; } .pi-card .row .btn { flex: 1; }
 .pi-ask h4 { margin: 0 0 4px; } .pi-ask p { margin: 0 0 10px; font-size: 13px; }
+
+/* Plan: rumflader tonet efter rumtype */
+.pe-room.wet { fill: rgba(86, 156, 235, .26); } .pe-room.live { fill: rgba(236, 196, 130, .13); } .pe-room.bed { fill: rgba(200, 210, 225, .09); }
+.pe-room.hall { fill: rgba(255, 255, 255, .02); } .pe-room.out { fill: rgba(120, 200, 150, .13); }
