@@ -1,5 +1,33 @@
 # Changelog
 
+## v358 – Planløsning tænker som en arkitekt
+
+- **Nye væglinjer:** en væg må stå, hvor der ingen væg er i dag. Et stort rum kan deles ca. 60/40, og en væg kan rykkes 0,5–1,5 m (fx et større soveværelse eller to lige store børneværelser).
+- **Køkkenet kan flyttes:** til det største opholdsrum, helst mod haven. Det gamle køkken bliver værelse eller kontor. Tegningen viser rørføringen, og prisen har egne poster for vand, afløb, el og genopsætning (Handyhand-bud + skøn, mærket).
+- **Køkken-alrummet møbleres om:** køkkenø når der er bredt nok, ellers halvø; spisebord og sofagruppe i hver sin zone – ikke foran døre og glaspartier.
+- **Vinduer og døre i ydervæg:** nyt hul og "eksisterende hul gøres større" prissættes hver for sig, og teksten siger, hvilket rum der får hvad.
+- **Gangen:** forlænges eller drejes, så nye værelser får dør fra gangen. Kan det ikke lade sig gøre, står det på varianten.
+- **Havesiden:** vælg Nord/Syd/Øst/Vest i fanen (gemmes i tegningen). Uden valg gættes den ud fra grunden eller de største vinduer. Terrassedør og sofagruppe lægges mod haven.
+- **Varianter:** dem, der ligner hinanden (under 2 m væg til forskel), sorteres fra – højst fire pr. idé.
+- **Moderne-tjek pr. variant:** viser, hvad der vindes og tabes, og hvorfor "Flest værelser" kan ende lavere. Børnebad/gæstebad tæller nu som bad.
+- Idéen "Køkkenet flytter" bruger den nye motor.
+
+## v357 – Dørtjek: se og fjern døre, der ikke er på din plantegning
+
+- **Projekt → Rum** har fået en liste over alle døre med de rum, de forbinder (fx “Gang ↔ Bad”). “Vis” zoomer ind på døren i planen med en gul ring, ✕ fjerner den.
+- Døre, Jarvis selv har sat, og to døre mellem de samme rum er mærket, og gættede døre kan fjernes med ét tryk. Rum uden dør nævnes nederst.
+
+## v356 – Snit gennem udestuen
+
+- Det detaljerede snit (med lag og koter) viser nu huset for sig i huse med flere etager, og udestuen tegnes som et lavt omrids med glasvæg og fladt tag ved siden af, når snittet går igennem den. Før blev ydervæg og etagedæk tegnet helt ud over udestuen.
+
+## App v355 – Jarvis forstår, som man taler (fra Renés iPad)
+- "Jeg vil gerne have, at du tegner en raket" åbner nu Lærredet og tegner. Før endte den i billedtjenesten. Det samme med "kan du lave …", "du skal …", "jeg kunne godt tænke mig …" og "jeg vil gerne have en graf over …".
+- "Åben lærede" og "Åben lader" (lærredet hørt forkert) åbner Lærredet. "Åben" tæller som "åbn", og sidenavne, der er hørt lidt forkert, genkendes, når ét navn ligner klart mest.
+- Talegenkendelsen får navnene Lærredet, Bordet og Design-studiet med, så de lettere høres rigtigt.
+- Når de gratis billedtjenester har travlt, siger Jarvis det på dansk og foreslår at tegne selv.
+- Bordet: på telefonen retter siden selv efter, hvis et panel rullede for langt; på iPad er luk-knappen ikke længere klippet af.
+
 ## v354 – Udestuen i ét plan også på facadetegningerne
 
 - **Facader:** i huse med flere etager tegnes udestuen nu lav med sit eget flade tag, og husets facade ses ovenover.

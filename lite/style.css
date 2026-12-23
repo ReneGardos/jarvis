@@ -7212,8 +7212,8 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-panel.drop, .bd-panel.pulse { border-color: #26d0a8; box-shadow: 0 0 0 2px #26d0a8, 0 0 44px rgba(38,208,168,.55); }
 .bd-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; color: #d8efff; background: rgba(79,195,247,.08); min-height: 40px; }
 .bd-title { flex: 1; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.bd-tools { display: flex; gap: 2px; }
-.bd-tools button { min-width: 30px; height: 30px; padding: 0 7px; border: 0; border-radius: 8px; background: none; color: #9cc7de; font: inherit; font-size: 13px; cursor: pointer; }
+.bd-tools { display: flex; gap: 2px; min-width: 0; }
+.bd-tools button { flex: 0 1 auto; min-width: 24px; height: 30px; padding: 0 clamp(3px, .55vw, 8px); border: 0; border-radius: 8px; background: none; color: #9cc7de; font: inherit; font-size: 13px; cursor: pointer; }
 .bd-tools button.on { background: rgba(79,195,247,.25); color: #fff; }
 .bd-tools button:hover { background: rgba(79,195,247,.16); }
 .bd-body { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
@@ -7242,3 +7242,10 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
   .bd-dock { position: sticky; bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 5; margin-bottom: 110px; padding: 8px; border-radius: 14px; background: color-mix(in srgb, var(--panel, #14181f) 92%, transparent); backdrop-filter: blur(10px); }
 }
 @media (prefers-reduced-motion: reduce) { .bd-panel, .bd-panel.in, .bd-core, .bd-lines path { animation: none; transition: none; } }
+
+/* Dørtjek under Projekt → Rum */
+.dr-list { display: grid; gap: 6px; }
+.dr-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.dr-row:first-child { border-top: 0; }
+.dr-t { flex: 1; min-width: 0; display: grid; } .dr-t b { font-size: 14px; overflow-wrap: anywhere; } .dr-t small { color: var(--muted); font-size: 12px; }
+.dr-row .btn { min-height: 40px; min-width: 44px; }

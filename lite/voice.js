@@ -18,6 +18,7 @@ import * as Live from "./live-voice.js";
 import { wantsWrite } from "./write.js";
 import { wantsDesign } from "./grafik.js";
 import { wantsBoard } from "./bord.js";
+import { wish } from "./say.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, playBlob, recordOnce, releaseForSpeech, stopPlayer, unlockInGesture, vadStep } from "./mic.js";
 export { LISTEN, speechLevel, vadStep, chunkSpeech, newSentences } from "./mic.js";
@@ -572,7 +573,7 @@ async function pageTurn(blob, type) {
 function pageText(text) {
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
-  if (wantsBoard(text) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
+  if (wantsBoard(wish(text)) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
   const found = page?.claims?.(text) ? null : voiceFind(text, state);   // "vis dokumentet" på Bordet er dokumentet på Bordet, ikke siden Dokumenter
   if (found && found.view !== page?.name) { trace("find", { kind: found.kind, view: found.view }); try { commandDeps().go(found.view); } catch {} bubble("jarvis", found.say); return; }
   if (!page) return handle(text);                     // siden blev lukket imens – så svarer Jarvis som normalt
@@ -603,7 +604,7 @@ async function stt(blob, type) {
   const vocab = sttVocabulary(state);
   try {
     const ctx = Live.vocab();          // den side, der lytter med, fortæller hvad der tales om (fx tegne-ord på lærredet)
-    const res = await fetch(STT_API + "?lang=" + lang + (vocab ? "&prompt=" + encodeURIComponent(vocab) : "") + (ctx ? "&ctx=" + encodeURIComponent(ctx) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
+    const res = await fetch(STT_API + "?lang=" + lang + "&prompt=" + encodeURIComponent([vocab, "Lærredet, Bordet, Design-studiet"].filter(Boolean).join(", ")) + (ctx ? "&ctx=" + encodeURIComponent(ctx) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: (data.error || "HTTP " + res.status) + (data.detail ? ` (${String(data.detail).slice(0, 80)})` : "") };
     return { text: String(data.text || "").trim(), model: data.model, q: data.q || null };
@@ -630,35 +631,36 @@ async function handle(text) {
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
+  const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
   // "Lav en graf …" / "lav en pdf" / "lav et lærred" / "åbn bordet" → Bordet: det kommer frem med det samme, og vi lytter videre.
-  if (wantsBoard(text)) {
+  if (wantsBoard(order)) {
     trace("page", { open: "bord" });
     try { commandDeps().go("bord"); } catch {}
-    const Bd = await import("./bord-ui.js"); Bd.hear(text);
+    const Bd = await import("./bord-ui.js"); Bd.hear(order);
     return next();
   }
   // "Lav en flyer / plakat / invitation / opslag …" → Design-studiet åbner, og Jarvis designer; vi lytter videre straks.
-  if (wantsDesign(text)) {
+  if (wantsDesign(order)) {
     trace("page", { open: "grafik" });
     try { commandDeps().go("grafik"); } catch {}
     bubble("jarvis", "Jeg designer – bare sig, hvad der skal ændres.");
-    const G = await import("./grafik-ui.js"); G.hear(text);
+    const G = await import("./grafik-ui.js"); G.hear(order);
     return next();
   }
   // "Skriv et brev til …" / "lav en pdf" / "diktér" → Skriv-siden åbner og begynder at skrive; vi lytter videre straks.
-  if (wantsWrite(text)) {
+  if (wantsWrite(order)) {
     trace("page", { open: "skriv" });
     try { commandDeps().go("skriv"); } catch {}
     bubble("jarvis", "Jeg skriver – bare fortæl videre.");
-    const W = await import("./write-ui.js"); W.hear(text);
+    const W = await import("./write-ui.js"); W.hear(order);
     return next();
   }
   // "Tegn en raket" → lærredet åbner, og Jarvis begynder at tegne med det samme. Ingen oplæsning: vi lytter videre straks.
-  if (Sketch.wantsSketch(text)) {
+  if (Sketch.wantsSketch(order)) {
     trace("sketch", { open: true });
     try { commandDeps().go("laerred"); } catch {}
     bubble("jarvis", "Jeg tegner – bare fortæl videre.");
-    Sketch.hear(text);
+    Sketch.hear(order);
     return next();
   }
   const found = voiceFind(text, state);

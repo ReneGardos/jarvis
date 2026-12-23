@@ -29,9 +29,10 @@ test("huset lægges i et net: 13 rum med roller, ude er ude – og nettet kan f�
   assert.equal(M.rooms.length, 13); assert.deepEqual(M.rooms.map((r) => r.navn), Q.rooms.map((r) => r.navn));
   for (const arr of [M.g.xs, M.g.ys]) for (let i = 1; i < arr.length; i++) assert.ok(arr[i] - arr[i - 1] >= 250 && arr[i] - arr[i - 1] <= 900, "moduler på 0,3–0,9 m: " + (arr[i] - arr[i - 1]));
 });
-test("Renés hus får fem idéer med 3–4 varianter hver", () => {
-  assert.deepEqual(F.map((I) => I.id), ["familie", "aaben", "flest", "hjemme", "minimal"]);
-  for (const I of F) assert.ok(I.varianter.length >= 3 && I.varianter.length <= 4, `${I.titel}: ${I.varianter.length} varianter`);
+test("Renés hus får seks idéer med 3–4 varianter hver (Køkkenet flytter: mindst 2, resten ligner dem i de andre idéer)", () => {
+  assert.deepEqual(F.map((I) => I.id), ["familie", "aaben", "flest", "koekken", "hjemme", "minimal"]);
+  for (const I of F) assert.ok(I.varianter.length >= (I.id === "koekken" ? 2 : 3) && I.varianter.length <= 4, `${I.titel}: ${I.varianter.length} varianter`);
+  for (const v of F.find((I) => I.id === "koekken").varianter) { assert.ok(v.omfang.koekkenFlyttet, v.navn); assert.match(v.passer, /nye vand- og afløbsføringer/); }
   assert.equal(new Set(alle.map(({ v }) => v.id)).size, alle.length);
 });
 test("varianterne i en idé er tydeligt forskellige: mindst 2 m væg til forskel, eller køkkenet står et andet sted", () => {

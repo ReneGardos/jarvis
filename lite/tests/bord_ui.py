@@ -63,10 +63,13 @@ FAKE_TTS = """
 async def voice(p, wav):
     """Hele vejen med mikrofonen: sætningerne kommer fra talegenkendelsen, mens Jarvis lytter videre."""
     browser = await p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", f"--use-file-for-fake-audio-capture={wav}", "--autoplay-policy=no-user-gesture-required"])
-    ctx = await browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block"); await ctx.grant_permissions(["microphone"], origin=BASE.rstrip("/"))
+    ctx = await browser.new_context(viewport={"width": 820, "height": 1180}, service_workers="block"); await ctx.grant_permissions(["microphone"], origin=BASE.rstrip("/"))
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));" + FAKE_TTS)
     page = await ctx.new_page(); errors, heard = [], []; page.on("pageerror", lambda e: errors.append(str(e)))
-    todo = ["Lav en graf med januar 10, februar 20 og marts 35.", "Lav en 3D-tegning af en bil.", "Lav en PDF.", "Sæt grafen og tegningen ind i PDF'en.", "Vis dokumentet."]
+    # René på iPad 23/12: de sætninger, der gik galt
+    first = ["Åben lærede.", "Jeg vil gerne have, at du tegner en raket.", "Kan du gøre den rød?"]
+    todo = first + ["Åben bordet."]
+    second = ["Lav en graf med januar 10, februar 20 og marts 35.", "Lav en 3D-tegning af en bil.", "Lav en PDF.", "Sæt grafen og tegningen ind i PDF'en.", "Vis dokumentet."]
 
     async def stt(route):
         text = todo.pop(0) if todo else ""
@@ -79,6 +82,9 @@ async def voice(p, wav):
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("Promise.all([import('./core.js'), import('./app.js'), import('./voice.js'), import('./bord-ui.js')]).then(([c, a, v, b]) => { window.__v = v; window.__bd = b; c.state.settings.voiceEngine = 'device'; c.state.settings.voiceBrief = false; a.go('home'); })")
     await page.wait_for_function("window.__v"); await page.evaluate("window.__v.voiceTap()")
+    await page.wait_for_selector(".bord", timeout=60000)
+    sk = await page.evaluate("import('./sketch-ui.js').then((m) => m.snapshot().scene)"); assert sk["objects"].get("raket"), (heard, list(sk["objects"]))
+    todo += second
     try:
         await page.wait_for_function("(() => { const b = window.__bd.snapshot().board, d = b.panels.find((p) => p.kind === 'dok'); return b.panels.length === 3 && d.doc.sections.length === 2 && b.focus === d.id && !!document.querySelector('.bord'); })()", timeout=90000)
     except Exception:
@@ -133,11 +139,15 @@ async def run(p, name, viewport, touch):
     b = await B(); assert kinds(b) == ["graf", "tegning"] and b["panels"][1]["mode"] == "3d" and b["panels"][1]["scene"]["shapes"], b; assert not ai, ai
     await say("lav en pdf"); await page.wait_for_selector(".bd-page", timeout=20000); await page.wait_for_timeout(500)
     tom = await page.evaluate(INK, "dok"); await shot("1-tre")
-    if touch:
-        await page.wait_for_timeout(700); r = await page.locator('.bd-panel.active .bd-head').bounding_box(); assert 50 <= r["y"] < 200, r
+    if name == "telefon":
+        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 200; })()", timeout=8000)
+    if name == "telefon":
+        await page.evaluate("window.__bd.hear('vis dokumentet')"); await page.wait_for_timeout(400); await page.evaluate("scrollBy(0, 66)")
+        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 200; })()", timeout=8000); await say("vis det hele")
     # 3
     await say("sæt grafen og tegningen ind i pdf'en"); await page.wait_for_timeout(1500)
     b = await B(); assert [s.get("ref") for s in b["panels"][2]["doc"]["sections"]] == ["p1", "p2"], b["panels"][2]["doc"]
+    cut = await page.evaluate("[...document.querySelectorAll('.bd-panel [data-a=close]')].filter((b) => b.getBoundingClientRect().right > b.closest('.bd-panel').getBoundingClientRect().right).length"); assert not cut, "luk-knappen er klippet af"
     med = await page.evaluate(INK, "dok"); assert med != tom; await shot("2-sat-ind")
     await say("tilføj april 50 til grafen"); await page.wait_for_timeout(1500)
     b = await B(); assert len(b["panels"][0]["chart"]["items"]) == 4, b["panels"][0]["chart"]
@@ -169,8 +179,8 @@ async def run(p, name, viewport, touch):
     await say("lav en pdf om solceller"); await page.wait_for_timeout(700); b = await B(); assert ai == ["dok"] and b["panels"][0]["doc"]["title"] == "Solceller", (ai, b)
     await say("kan du hjælpe mig med at overskue hvad jeg bruger penge på"); b = await B(); assert ai == ["dok", "plan"] and kinds(b) == ["dok", "graf"], (ai, kinds(b)); await shot("4-ai")
     x, y = b["panels"]; assert x["x"] + x["w"] <= y["x"] + .001 or y["x"] + y["w"] <= x["x"] + .001 or x["y"] + x["h"] <= y["y"] + .001 or y["y"] + y["h"] <= x["y"] + .001, "panelerne ligger oven i hinanden"
-    if touch:
-        r = await page.locator('.bd-panel.active .bd-head').bounding_box(); assert 50 <= r["y"] < 500, r
+    if name == "telefon":
+        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 500; })()", timeout=8000)
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")
@@ -187,6 +197,7 @@ async def main():
     async with async_playwright() as p:
         await voice(p, wav)
         await run(p, "computer", {"width": 1360, "height": 860}, False)
+        await run(p, "ipad", {"width": 820, "height": 1180}, True)
         await run(p, "telefon", {"width": 390, "height": 844}, True)
 
 asyncio.run(main())

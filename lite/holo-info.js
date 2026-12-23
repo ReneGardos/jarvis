@@ -142,3 +142,25 @@ export function compareMarks(before, after) {
   const dele = [fl(marks.vaek.length, "væg væk", "vægge væk"), fl(marks.nye.length, "ny væg", "nye vægge"), fl(marks.aabninger.length, "ny åbning", "nye åbninger"), fl(marks.moebler.length, "nyt møbel", "nye møbler"), fl(marks.navne.length, "nyt rumnavn", "nye rumnavne")].filter(Boolean);
   return { ...marks, antal: n, tekst: dele.join(" · ") || "Ingen synlige ændringer" };
 }
+
+/**
+ * Dørtjek: alle døre i stueplanet med, hvilke rum de forbinder – så de kan holdes op mod den rigtige plantegning.
+ * Returnerer { doere: [{ i, j, x, y, bredde, yder, gaet, mellem, dobbelt }], udenDoer: [rumnavne], tegnet, gaet }.
+ */
+export function doorCheck(m) {
+  const rooms = namedRooms(m), doere = [];
+  (m?.walls || []).forEach((w, i) => { const g = wallGeom(w); (w.openings || []).forEach((o, j) => { if (o.type !== "door") return;
+    const [x, y] = along(w, o.pos, g), rs = wallRooms(m, i, o.pos, rooms).filter(Boolean).map((r) => r.navn), yder = w.type !== "int";
+    doere.push({ i, j, x: Math.round(x), y: Math.round(y), bredde: o.width, yder, gaet: !!o.gaet, rum: rs, mellem: rs.length === 2 ? `${rs[0]} ↔ ${rs[1]}` : rs.length ? `${rs[0]} ↔ ${yder ? "ude" : "?"}` : yder ? "Yderdør" : "Indvendig dør" }); }); });
+  // To døre mellem de samme to rum er ofte én dør, der er aflæst eller sat to gange
+  const par = {}; for (const d of doere) if (d.rum.length === 2) { const k = [...d.rum].sort().join("|"); (par[k] ||= []).push(d); }
+  for (const l of Object.values(par)) if (l.length > 1) l.forEach((d) => (d.dobbelt = l.length));
+  const med = new Set(doere.flatMap((d) => d.rum));
+  doere.sort((a, b) => a.mellem.localeCompare(b.mellem, "da"));
+  return { doere, udenDoer: rooms.map((r) => r.navn).filter((n) => !med.has(n)), tegnet: doere.filter((d) => !d.gaet).length, gaet: doere.filter((d) => d.gaet).length };
+}
+/** Fjern alle døre, Jarvis selv har sat (mærket "gaet"). Returnerer samme model, hvis der ingen er. */
+export function removeGuessedDoors(m) {
+  if (!(m?.walls || []).some((w) => (w.openings || []).some((o) => o.type === "door" && o.gaet))) return m;
+  return { ...m, walls: m.walls.map((w) => ({ ...w, openings: (w.openings || []).filter((o) => !(o.type === "door" && o.gaet)) })) };
+}

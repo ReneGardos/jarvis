@@ -1,5 +1,6 @@
 // Bordet på skærmen: paneler, der kommer frem, når René siger det, kan trækkes rundt og sættes ind i hinanden.
 // Lytter med (live-voice), så mikrofonen er åben hele tiden. Al logik uden skærm ligger i bord.js.
+import { wish } from "./say.js";
 import { esc, generate, state } from "./core.js";
 import { register } from "./live-voice.js";
 import { arrange, boardIntent, boardPrompt, chartScene, cleanChart, cleanDoc, cleanPlan, closePanels, emptyBoard, insert, KINDS, newPanel, norm, resolvePanels, splitWishes } from "./bord.js";
@@ -27,7 +28,7 @@ function persist() { try { localStorage.setItem(KEY, JSON.stringify(B)); } catch
 function set(b, { remember = true } = {}) { if (remember) undo = [...undo, board()].slice(-30); B = b; persist(); paint(); }
 const patch = (id, o, opt) => set({ ...board(), active: id, panels: board().panels.map((p) => (p.id === id ? { ...p, ...o } : p)) }, opt);
 export const live = () => !!R();
-register({ name: "bord", live, hear: (t) => { hear(t); }, phase: () => micState(), claims: (t) => !!boardIntent(splitWishes(t)[0], board()),
+register({ name: "bord", live, hear: (t) => { hear(t); }, phase: () => micState(), claims: (t) => !!boardIntent(splitWishes(wish(t))[0], board()),
   vocab: () => `Jarvis, lav et lærred. Tegn en raket. Lav en 3D-tegning af et hus. Lav en graf over omsætningen: januar 10, februar 20. Lav en pdf. Sæt grafen ind i pdf'en, put tegningen over i dokumentet. Lav grafen om til 3D, en lagkage, en linjegraf. Gør grafen større, luk tegningen, vis det hele, ryd op, gem pdf'en.${board().panels.length ? " På bordet: " + board().panels.map((p) => `${KINDS[p.kind].toLowerCase()} ${p.title}`).join(", ") + "." : ""}` });
 
 // ---------- Siden ----------
@@ -180,7 +181,7 @@ function fly(from, to) {
 /** Tag en tegning med fra Lærredet. */
 export function adopt(scene, mode = "2d") { if (!scene?.shapes?.length) return; const had = board().panels.find((p) => p.kind === "tegning" && p.scene === scene || JSON.stringify(p.scene?.shapes) === JSON.stringify(scene.shapes)); if (had) return; const r = newPanel(board(), { kind: "tegning", title: scene.title || "Tegning", scene, mode }); undo = [...undo, board()].slice(-30); B = r.board; persist(); }
 export function hear(text, { quiet = false } = {}) {
-  const t = String(text || "").trim(); if (!t) return Promise.resolve();
+  const t = wish(text); if (!t) return Promise.resolve();
   if (!quiet) setStatus(t, true); pending++; R()?.classList.add("busy");
   return (queue = queue.then(() => act(t)).catch((e) => setStatus("Fejl: " + (e.message || e))).finally(() => { if (!--pending) R()?.classList.remove("busy"); }));
 }
@@ -234,7 +235,13 @@ async function run(ops) {
   if (say) setStatus(say); return made;
 }
 const front = (id) => { const e = els.get(id); e?.parentNode?.append(e); };
-const show = (id) => { if (narrow()) setTimeout(() => els.get(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
+let showT = 0;
+/** Telefon: rul panelet frem – og ret efter, hvis siden flyttede sig imens (animation, 3D der bliver klar). Rører man selv skærmen, slipper vi. */
+function show(id) {
+  if (!narrow()) return; clearTimeout(showT); let left = 4, free = false; const stop = () => { free = true; }; addEventListener("touchstart", stop, { once: true, passive: true }); addEventListener("wheel", stop, { once: true, passive: true });
+  const go = () => { const el = els.get(id); if (free || !el?.isConnected) return; const y = el.getBoundingClientRect().top, room = document.scrollingElement.scrollHeight - innerHeight - scrollY; if (left === 4 || y < 55 || (y > 110 && room > 4)) el.scrollIntoView({ behavior: "smooth", block: "start" }); if (--left) showT = setTimeout(go, 700); };
+  showT = setTimeout(go, 60);
+}
 /** Sætningen gælder tegningen: uden AI, når det kan lade sig gøre – ellers tegner AI'en, mens man ser på. */
 async function pass(id, text) {
   const p = P(id); if (p?.kind !== "tegning") return plan(text); const put = (scene, say) => { const moving = scene.acts?.length && p.mode === "2d"; patch(id, { scene, preview: undefined, ...(p.title === "Tegning" && scene.title ? { title: scene.title } : {}), ...(moving ? { mode: "video" } : p.mode === "video" && !scene.acts?.length ? { mode: "2d" } : {}) }); docs(id); setStatus(say); };

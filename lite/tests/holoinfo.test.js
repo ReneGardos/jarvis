@@ -228,3 +228,34 @@ test("flere etager: facade, snit og mængder regner udestuen i ét plan", () => 
   // Facaden fra nord kan tegnes, og udestuens væg når kun 2,6 m op
   const svg = facadeProSVG(m, "north"); assert.match(svg, /<svg/); assert.match(svg, /,-2600 /); assert.match(svg, /,-5500 /);
 });
+
+import { detailSectionSVG } from "../cad-build.js";
+test("flere etager: det detaljerede snit snitter huset for sig og tegner udestuen lavt ved siden af", () => {
+  const m = { ...medUdestue(), floors: 2 };
+  const gennem = detailSectionSVG(m, { axis: "x", frac: 0.75 }), udenom = detailSectionSVG(m, { axis: "x", frac: 0.3 });
+  assert.match(gennem, /snit-udestue/); assert.match(gennem, /Udestue/); assert.match(gennem, /let, glas · ét plan/);
+  assert.doesNotMatch(udenom, /snit-udestue/);
+  for (const svg of [gennem, udenom]) { assert.match(svg, /Etagedæk/); assert.match(svg, />8[.,]?[34]\d\d</, "husets bredde er ca. 8,4 m – ikke med udestuen"); }
+  // Ét plan: uændret (udestuen er en del af snittet som før)
+  assert.doesNotMatch(detailSectionSVG(medUdestue(), { axis: "x", frac: 0.75 }), /snit-udestue/);
+});
+
+import { doorCheck, removeGuessedDoors } from "../holo-info.js";
+test("dørtjek: hver dør med de rum, den forbinder; dobbelte, gættede og rum uden dør peges ud", () => {
+  const m = vinkelhus(), d = doorCheck(m);
+  assert.equal(d.doere.length, 7); assert.equal(d.gaet, 0); assert.equal(d.tegnet, 7);
+  const navne = d.doere.map((x) => x.mellem);
+  assert.ok(navne.includes("Køkken ↔ ude"), navne.join(" | ")); assert.ok(navne.some((n) => /Værelse/.test(n) && /Køkken/.test(n)));
+  assert.equal(d.doere.find((x) => x.yder).bredde, 1000);
+  assert.deepEqual(navne, [...navne].sort((a, b) => a.localeCompare(b, "da")));
+  // Et rum uden dør nævnes
+  const uden = { ...m, walls: m.walls.map((w, i) => (i === 9 || i === 10 || i === 12 ? { ...w, openings: [] } : w)) };
+  assert.ok(doorCheck(uden).udenDoer.length >= 1);
+  // To døre mellem de samme rum markeres som mulig dobbelt
+  const dob = structuredClone(m); dob.walls[9].openings.push({ pos: 1200, width: 900, height: 2100, sill: 0, type: "door", gaet: true });
+  const dd = doorCheck(dob); assert.equal(dd.doere.filter((x) => x.dobbelt === 2).length, 2); assert.equal(dd.gaet, 1);
+  // Gættede døre kan fjernes samlet – de tegnede bliver
+  const ren = removeGuessedDoors(dob); assert.equal(doorCheck(ren).doere.length, 7); assert.equal(dob.walls[9].openings.length, 2);
+  assert.equal(removeGuessedDoors(m), m);
+  assert.deepEqual(doorCheck({ walls: [] }).doere, []);
+});
