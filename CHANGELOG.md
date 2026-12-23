@@ -1,12 +1,17 @@
 # Changelog
 
-## v318 – Roligere top på forsiden
+## v319 – Roligere top på forsiden
 
 - **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.
 - **Kontrolcenter-linjen** følger det nye udseende og siger, hvad der ikke virker, i stedet for bare "Noget virker ikke".
 - **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
 - **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
 - **Jarvis har lagt mærke til** står nu under dine kort.
+
+## v318 – Tal med Jarvis om tegningen, og billede i chatten virker igen
+- **🎙 i Tegning:** tryk på mikrofonen øverst og sig, hvad der skal ændres. Jarvis udfører det, siger hvad han gjorde, og lytter videre, til du siger "stop".
+- **Ændringer i små skridt:** flyt en væg, sæt/fjern dør og vindue, fjern en væg mellem to rum, omdøb rum, sæt møbler, skift tag, etager og væghøjde. Før skulle AI'en skrive hele huset om for hver ændring og ødelagde resten.
+- **Chat:** et billede af en plantegning tegnes nu op med den nye metode. Fejlen "null is not an object (id.kategori)" er rettet.
 
 ## Skriv: Jarvis skriver og designer et dokument, mens du taler – og gemmer det som PDF (app v316)
 
