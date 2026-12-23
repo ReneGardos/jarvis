@@ -56,7 +56,7 @@ const heatCls = (p) => (!Number.isFinite(p) ? "h0" : p >= 2 ? "u2" : p >= 0.4 ? 
 export function heatHtml(res) {
   const xs = (res?.alle || []).filter((i) => Number.isFinite(i.afkast_1d));
   if (xs.length < 6) return "";
-  const grp = [["dansk aktie", "Danske aktier"], ["amerikansk aktie", "Amerikanske aktier"], ["krypto", "Krypto"]];
+  const grp = [["dansk aktie", "Danske aktier"], ["amerikansk aktie", "Amerikanske aktier"], ["krypto", "Krypto"], ["andet", "Andre"]];
   return `<div class="card"><h3>Varmekort</h3>${grp.map(([k, l]) => { const g = xs.filter((i) => i.klasse === k).sort((a, b) => b.afkast_1d - a.afkast_1d); return g.length ? `<h4 class="ivh-h">${l}</h4><div class="ivh">${g.map((i) => `<button type="button" class="ivh-t ${heatCls(i.afkast_1d)}" data-open="${esc(i.symbol)}" aria-label="${esc(i.navn)} ${pct(i.afkast_1d)}"><b>${esc(String(i.navn).slice(0, 12))}</b><small>${pct(i.afkast_1d)}</small></button>`).join("")}</div>` : ""; }).join("")}
     <p class="muted iv-small">Farven viser seneste dags bevægelse (lukkekurs mod dagen før). Tryk på et felt for graf og nyheder.</p></div>`;
 }
@@ -333,10 +333,12 @@ export function budText(res) {
 }
 
 /** Nyhedsfilter: alle | da | int | mine (overskrifter, der nævner noget fra listen). */
+// Første ord, der er for almindeligt til at finde et firma alene: "Danske Bank" må ikke fange "Danske boligejere".
+const ALMENE = new Set(["danske", "dansk", "american", "general", "united", "first", "bank", "the", "eli", "new", "nordic", "global"]);
 export function filterNews(items = [], filter = "alle", navne = []) {
   if (filter === "da") return items.filter((n) => n.sprog === "da");
   if (filter === "int") return items.filter((n) => n.sprog !== "da");
-  if (filter === "mine") { const ord = navne.map((x) => String(x || "").toLowerCase().replace(/\b(inc|corp|corporation|a\/s|plc|ltd|co)\b\.?|[,.]/g, "").trim().split(/\s+/)[0]).filter((x) => x.length >= 3);
+  if (filter === "mine") { const ord = navne.map((x) => String(x || "").toLowerCase().replace(/\b(inc|corp|corporation|a\/s|plc|ltd|co)\b\.?|[,.]/g, "").trim().split(/\s+/)).map((o) => (ALMENE.has(o[0]) ? o.slice(0, 2).join(" ") : o[0])).filter((x) => x.length >= 3 && !ALMENE.has(x));
     return items.filter((n) => { const t = ` ${String(n.titel).toLowerCase()} `; return ord.some((o) => new RegExp(`[^a-zæøå0-9]${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(t)); }); }
   return items;
 }

@@ -323,8 +323,29 @@ async def feed_news(sprog: str = "", limit: int = 10) -> list[dict]:
     return out
 
 
-def about(items: list[dict], navn: str) -> list[dict]:
-    """De overskrifter, der nævner papiret (fra ordets start, uanset store/små bogstaver). Ren funktion."""
+# Navne, som overskrifterne bruger (en avis skriver "Nvidia", ikke "NVDA"). Første navn er visningsnavnet. Nøgle = Yahoo-symbol eller mønt-id.
+NAMES = {"NOVO-B.CO": ["Novo Nordisk", "Novo"], "MAERSK-B.CO": ["Mærsk", "Maersk"], "DSV.CO": ["DSV"], "VWS.CO": ["Vestas"], "CARL-B.CO": ["Carlsberg"],
+         "ORSTED.CO": ["Ørsted", "Orsted"], "DANSKE.CO": ["Danske Bank"], "COLO-B.CO": ["Coloplast"], "GMAB.CO": ["Genmab"], "PNDORA.CO": ["Pandora"],
+         "DEMANT.CO": ["Demant"], "TRYG.CO": ["Tryg"], "NSIS-B.CO": ["Novonesis"],
+         "AAPL": ["Apple"], "MSFT": ["Microsoft"], "NVDA": ["Nvidia", "NVIDIA"], "GOOGL": ["Alphabet", "Google"], "AMZN": ["Amazon"], "META": ["Meta", "Facebook"],
+         "TSLA": ["Tesla"], "AVGO": ["Broadcom"], "LLY": ["Eli Lilly", "Lilly"], "JPM": ["JPMorgan", "JP Morgan", "J.P. Morgan"], "V": ["Visa"], "COST": ["Costco"],
+         "NFLX": ["Netflix"], "AMD": ["AMD"], "bitcoin": ["Bitcoin", "BTC"], "ethereum": ["Ethereum", "Ether"], "solana": ["Solana"]}
+
+
+def names(sym: dict) -> list[str]:
+    """Navnene på et papir (fra `resolve`): kendte navne, ellers det, brugeren skrev. Ren funktion."""
+    return NAMES.get(sym.get("id") or sym.get("yahoo") or "") or [sym.get("navn", "")]
+
+
+def about(items: list[dict], navn: str | list[str]) -> list[dict]:
+    """De overskrifter, der nævner papiret. En liste af navne (fra `names`) søges som hele ord med samme store/små bogstaver, også i ejefald
+    ("Nvidias", "Apple's") – så "Costs" ikke bliver til Costco og "Novonesis" ikke til Novo. En tekst søges fra ordets start. Ren funktion."""
+    if isinstance(navn, list):
+        ord_ = [re.escape(x) for x in navn if len(x.strip()) >= 3]
+        if not ord_:
+            return []
+        helt = re.compile(rf"(?<!\w)(?:{'|'.join(ord_)})(?:['’]?s)?(?!\w)")
+        return [x for x in items if helt.search(x.get("titel", ""))]
     n = (navn or "").strip()
     if len(n) < 3:
         return []
@@ -333,7 +354,7 @@ def about(items: list[dict], navn: str) -> list[dict]:
 
 
 async def news(db, sym: dict, limit: int = 12) -> list[dict]:
-    q = {"bitcoin": "bitcoin", "ethereum": "ethereum"}.get(sym.get("id", ""), sym.get("navn", ""))
+    q = names(sym)[0]
     out: list[dict] = []
     fk = await _secret(db, "finnhub_api_key")
     if fk and sym["type"] == "aktie" and "." not in sym.get("yahoo", "."):
@@ -345,7 +366,7 @@ async def news(db, sym: dict, limit: int = 12) -> list[dict]:
             pass
     if len(out) < 5 and sym.get("yahoo", "").endswith(".CO"):      # danske papirer: det, de danske erhvervsfeeds skriver om dem
         try:
-            for n in about(await feed_news("da", 30), sym.get("navn", "")):
+            for n in about(await feed_news("da", 30), names(sym)):
                 out.append({"titel": n["titel"], "url": n["url"], "kilde": n["kilde"], "dato": datetime.fromtimestamp(n["tid"], timezone.utc).strftime("%Y-%m-%d") if n["tid"] else ""})
         except Exception:  # noqa: BLE001
             pass

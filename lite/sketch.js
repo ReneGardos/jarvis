@@ -54,6 +54,9 @@ export function sketchIntent(text) {
 // ---------- Scene ----------
 export const emptyScene = (title = "") => ({ title, bg: "#0b1220", shapes: [], objects: {}, motion: [], seconds: 6, v: 2 });
 
+/** De bevægelser, en ting kan have (tegnes af sketch-move.js). */
+export const ACT_NAMES = ["kør", "gå", "flyv", "svøm", "sejl", "let", "land", "op", "ned", "fald", "svæv", "hop", "dans", "snur", "ryst", "puls", "blink"];
+
 // ---------- Ting (objekter) ----------
 // En ting (raket, hus, træ …) er en ramme på lærredet { x, y, w, h, rot, flip }. Dens dele har koordinater 0–100
 // INDE i rammen, så delene altid passer sammen, og hele tingen kan flyttes, skaleres, drejes og spejlvendes præcist
@@ -240,6 +243,15 @@ export function applyOps(scene, ops) {
   if (ops.seconds != null) out.seconds = num(ops.seconds, 2, 20, out.seconds || 6);
   // ting uden dele forsvinder igen
   for (const n of Object.keys(out.objects)) if (!out.shapes.some((s) => s.group === n)) delete out.objects[n];
+  // bevægelser pr. ting (se sketch-move.js): en ny afløser den gamle, act "" stopper, og de forsvinder sammen med tingen
+  let acts = ops.clear ? [] : [...(scene.acts || [])];
+  for (const a of Array.isArray(ops.acts) ? ops.acts.slice(0, 40) : []) {
+    const name = findObject(out, a?.name); if (!name) continue;
+    acts = acts.filter((x) => x.name !== name);
+    const act = objName(a.act); if (ACT_NAMES.includes(act)) acts.push({ name, act, dir: Math.sign(num(a.dir, -1, 1, 0)), laps: Math.round(num(a.laps, 1, 4, 1)) });
+  }
+  acts = acts.filter((a) => out.objects[a.name]);
+  if (acts.length) out.acts = acts; else delete out.acts;
   const touched = [...(res.moved || []), ...(res.objects || [])].filter((n) => out.objects[n]);
   if (touched.length) out.last = touched.at(-1);
   else if (res.added.length) { const g = out.shapes.find((s) => s.id === res.added.at(-1))?.group; if (g) out.last = g; }
@@ -301,7 +313,7 @@ Svar KUN med JSON:
  "order":[{"name":"træ","to":"front"|"back"}],             ← læg en ting forrest/bagerst
  "merge":{"names":["hus","træ"],"name":"hjem"},              ← saml flere ting til én
  "remove":["id eller ting-navn"], "bg":"#rrggbb"${backs.length ? `, "back":"${backs.join("|")}"   ← færdigt landskab bag tegningen ("" = intet)
-` : ""}${video ? ',"motion":[…],"seconds":6' : ""}${lib.length ? `,
+` : ""}${video ? ',"acts":[{"name":"bil","act":"kør","dir":1}],"motion":[…],"seconds":6' : ""}${lib.length ? `,
  "lib":[{"kind":"bil","name":"bil","box":[x,y,w,h],"color":"#rrggbb"}]   ← FÆRDIGE ting, tegnet pænt: ${lib.join(", ")}` : ""}}
 Dele: {"kind":"rect","x","y","w","h","r"} · {"kind":"circle","cx","cy","r"} · {"kind":"ellipse","cx","cy","rx","ry"} · {"kind":"polygon","points":[[x,y],…]}
 · {"kind":"line","points":[[x,y],…],"width":2} · {"kind":"text","text":"…","x","y","size":10}.
@@ -320,7 +332,8 @@ ${lib.length ? `- Findes tingen blandt de færdige (lib), så brug "lib" (med "c
   (delene hedder fx krop, tag, mur, dør, vindue1, hjul1 …; se dem i listen næste gang). Tegn selv med "objects"+"add", når tingen ikke findes.
 ` : ""}- Første tegning af en ting: 6-25 dele, så den ligner med det samme. Klare farver, sigende id'er (krop, spids, vindue1 …).
 - Dele bagved tegnes først (rækkefølgen i "add"). Rammen skal være på lærredet.${video ? `
-- VIDEO: "motion" er bevægelser: {"ids":["krop","spids"] eller ["*"] for alt,"dx":0,"dy":-900,"rotate":0,"scale":1,"from":0,"to":5,"wiggle":0,"fade":""}.
+- VIDEO: brug helst "acts" – en færdig bevægelse for en hel ting: ${ACT_NAMES.join(", ")} (let = letter, op/ned = solen står op/går ned; dir 1 = højre, -1 = venstre).
+  Kun hvis ingen af dem passer: "motion" er bevægelser: {"ids":["krop","spids"] eller ["*"] for alt,"dx":0,"dy":-900,"rotate":0,"scale":1,"from":0,"to":5,"wiggle":0,"fade":""}.
   ids er dele-id'er. dx/dy er hvor langt det flytter sig i alt (lærredets pixels), rotate i grader, wiggle = rysten, fade "in"/"out". "seconds" = længde (3-12).
   Lav en bevægelse der passer til tingen (raket letter, bil kører, sol går op). Tilføj gerne dele der kun er med i videoen (røg, stjerner).` : ""}`;
   const now = scene.shapes.length ? `Tegnet indtil nu${scene.title ? ` ("${scene.title}")` : ""}:\n${describe(scene)}` : "Lærredet er tomt.";
@@ -407,6 +420,7 @@ export function frameAt(scene, t) {
   const motion = scene.motion || [], n = scene.shapes.length, map = new Map();
   const intro = motion.length ? Math.min(1.5, (scene.seconds || 6) * 0.25) : Math.min((scene.seconds || 6) * 0.8, 0.12 * n + 0.6);
   scene.shapes.forEach((s, i) => {
+    if (scene.acts?.length) { map.set(s.id, { dx: 0, dy: 0, rot: 0, scale: 1, alpha: scene.fades?.[s.group] ?? 1 }); return; }   // ting i bevægelse er der fra start (videoen kører i ring)
     const appear = n > 1 ? (intro * i) / n : 0;
     map.set(s.id, { dx: 0, dy: 0, rot: 0, scale: 1, alpha: Math.max(0, Math.min(1, (t - appear) / 0.35)) });
   });

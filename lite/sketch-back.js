@@ -62,5 +62,7 @@ export function paintBack(c, kind) {
   c.restore();
   return true;
 }
+/** Hvor himlen møder jorden eller havet (solen står op og går ned bag den linje). Ren funktion. */
+export const horizonOf = (scene) => { const b = BACKS[scene?.back]; return b?.sea ? GROUND - 90 : b?.ground ? GROUND : H; };
 /** Farven bag 3D-visningen: himlen nederst, så den passer til tegningen. Ren funktion. */
 export const backColor = (scene) => { const b = BACKS[scene?.back]; return b ? b.sky[b.stars ? 0 : b.sky.length - 1] : scene?.bg || "#0b1220"; };

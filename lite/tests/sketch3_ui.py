@@ -4,9 +4,10 @@ Falsk AI. Tjekker (computer og telefon, med mus og med finger):
   1. "Tegn et hus", "sæt et træ ved siden af huset", "tilføj en lille sol på himlen", "gør huset blåt" sker uden AI.
   2. Tryk på træet vælger det (stiplet ramme); "gør den større" virker så på træet.
   3. Træk flytter træet; træk i det blå hjørne gør det større; fortryd virker.
-  4. "Tegn en blå bil der kører" går til AI'en, som bruger biblioteket ("lib").
+  4. "Tegn en blå bil med flammer" går til AI'en, som bruger biblioteket ("lib").
   6. Vælg flere med ☑︎: "gør dem mindre", træk dem samlet, "gruppér dem", "flyt gruppen".
   7. "Sæt himmel og græs" uden AI, og "del gruppen op" giver huset og slottet tilbage, hvor de står.
+  8. "Tegn en blå bil der kører", "solen står op og fuglen flyver" uden AI; videoen bevæger sig, kan gemmes og stoppes.
   5. "Tegn tre stjerner på himlen", "kopiér huset", "læg den bagerst" uden AI, og drej-håndtaget drejer huset 90°.
 Kør:  python lite/tests/sketch3_ui.py [mappe-til-skærmbilleder]
 """
@@ -132,9 +133,9 @@ async def run(p, name, viewport, touch):
     assert abs((await page.evaluate(f"{SN}.scene.objects['træ'].w")) - f2["w"]) < 1, "fortryd"
 
     # 4: AI med biblioteket
-    await say("Tegn en blå bil der kører.")
+    await say("Tegn en blå bil med flammer.")
     await page.wait_for_function(f"!!{SN}.scene.objects.bil", timeout=20000)
-    assert len(ai) == 1 and "bil der kører" in ai[0], ai
+    assert len(ai) == 1 and "bil med flammer" in ai[0], ai
     car = await page.evaluate(f"{SN}.scene.shapes.find((s) => s.id === 'krop' && s.group === 'bil').fill")
     assert car == "#1e88e5", car
     if SHOTS:
@@ -204,6 +205,26 @@ async def run(p, name, viewport, touch):
         await page.locator('[data-skmode="3d"]').click(); await page.wait_for_timeout(1200)
         await page.screenshot(path=str(SHOTS / f"back3d-{name}.png"))
         await page.locator('[data-skmode="2d"]').click()
+    # 8: bevægelse uden AI: sat i gang med stemmen, ses i videoen, kan gemmes og stoppes
+    await say("Start forfra.")
+    for t in ["Sæt himmel og græs.", "Tegn en blå bil der kører.", "Tegn en sol.", "Tegn en fugl til venstre."]:
+        await say(t)
+    assert await page.evaluate(f"{SN}.mode") == "video"
+    await say("Solen står op og fuglen flyver.")
+    assert sorted(await page.evaluate(f"{SN}.scene.acts.map((a) => a.name + ':' + a.act)")) == ["bil:kør", "fugl:flyv", "sol:op"]
+    sig = "(() => { const c = document.querySelector('#skCanvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 401) s = (s * 31 + d[i]) % 1e9; return s; })()"
+    a = await page.evaluate(sig); await page.wait_for_timeout(500); b = await page.evaluate(sig)
+    assert a != b, "videoen står stille"
+    if SHOTS:
+        for i in range(4):
+            await page.locator("#skCanvas").screenshot(path=str(SHOTS / f"move{i}-{name}.png")); await page.wait_for_timeout(1000)
+    if not touch:
+        async with page.expect_download(timeout=40000) as dl:
+            await say("Gem den.")
+        size = pathlib.Path(await (await dl.value).path()).stat().st_size
+        assert size > 20000, size
+    await say("Stop bevægelserne.")
+    assert await page.evaluate(f"{SN}.mode") == "2d" and not await page.evaluate(f"{SN}.scene.acts")
     assert len(ai) == 1, ai
     w = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert w <= 1, f"vandret scroll {w}px"

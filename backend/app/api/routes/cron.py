@@ -54,11 +54,11 @@ async def _github_ok(token: str) -> bool:
 
 
 def _authorized(authorization: str | None) -> bool:
-    secret = get_settings().cron_secret
-    if not secret or len(secret) < 24:
-        return False                      # ingen (eller for svag) hemmelighed sat → endpointet er slået fra
-    given = (authorization or "").removeprefix("Bearer ").strip()
-    return hmac.compare_digest(given.encode(), secret.encode())
+    s = get_settings()
+    given = (authorization or "").removeprefix("Bearer ").strip().encode()
+    # en manglende eller for svag nøgle tæller ikke; er ingen sat, er endpointet slået fra (bortset fra GitHubs token)
+    keys = [k for k in (s.cron_secret, s.cron_secret_clock) if k and len(k) >= 24]
+    return any([hmac.compare_digest(given, k.encode()) for k in keys])
 
 
 @router.api_route("/tick", methods=["GET", "POST"])

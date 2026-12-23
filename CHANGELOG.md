@@ -1,6 +1,12 @@
 # Changelog
 
-## v336 – Udestue findes selv, moderne-tjek og forslag som hele indretningsgreb
+## Lærred 13: sæt tegningen i bevægelse med stemmen (app v336)
+
+- **Bevægelse uden AI:** "få bilen til at køre", "lad raketten lette", "solen står op og fuglene flyver", "få den til at hoppe". Tingene kan køre, gå, flyve, svømme, sejle, lette, lande, stå op, gå ned, falde, svæve, hoppe, danse, snurre, ryste, banke og blinke. Også "mod venstre", "hurtigt" og "langsomt".
+- **Tegn og sæt i gang på én gang:** "tegn en blå bil der kører".
+- **Video:** bevægelsen vises med det samme og kører i ring; "gem" gemmer den som video. "Stop bilen" eller "stop bevægelserne" stopper igen. Solen står op bag horisonten, når der er en baggrund.
+- En fugl eller en ballon "til venstre" er nu i luften i stedet for på jorden.
+## v337 – Udestue findes selv, moderne-tjek og forslag som hele indretningsgreb
 - **Udhus/udestue:** findes nu direkte på billedet ud fra glas og stolper – også når AI'en ikke peger på det. Får glasvægge og eget fladt tag. Et stiplet overdækket areal tegnes ikke.
 - **Døre og vinduer fra billedet:** sættes dér, hvor de er tegnet (hullerne i væggene), i stedet for et gæt.
 - **Planløsning bygget om:** moderne-tjek med otte punkter og point, og forslag som hele greb – køkken-alrum, forældreafdeling, hjemmekontor, bryggers som praktisk indgang, glas fra gulv til loft, bad med bruseniche, gæstebad, terrassedør. Kategorier, “Brug alle” og liste over, hvad der ændres.
@@ -101,6 +107,9 @@
 - **Nyt siden sidst** på Jarvis' bud: hvem er kommet ind blandt de fem øverste, og hvem er røget ud, siden du sidst kiggede.
 - **Score på Min liste:** hvert papir, Jarvis har målt, viser sin score ved navnet.
 - **Mere præcis risiko:** kurserne parres nu på dato, før udsving, beta og sammenhæng regnes – før kunne mønter (der handles i weekenden) og aktier fra forskellige børser komme skævt for hinanden. Mønter måles på hverdage ligesom aktier.
+- **Rettet i nyheder og analyse:** nyheder om amerikanske aktier og mønter findes nu på navnet (Nvidia, Bitcoin) i stedet for forkortelsen, og delord tæller ikke længere med ("Costs" er ikke Costco, "konkurrenter" er ikke renter). For og imod får igen 12-måneders afkastet, og sætninger, der ligner købs- eller salgsråd, fjernes. Kun det seneste døgns overskrifter flytter scoren.
+- **Rettet i Min beholdning:** gevinst "siden køb" regnes kun på papirer med købskurs (før talte de andre som gratis). Med mange papirer på listen hentes beholdning og valuta altid. Samme papir købt ad to gange lægges sammen i risikoen.
+- **Rettet i beskeder:** fredagens store bevægelser sendes ikke igen lørdag, søndag og på helligdage.
 - **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)

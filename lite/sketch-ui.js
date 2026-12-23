@@ -7,8 +7,9 @@ import { esc, generate } from "./core.js";
 import { register } from "./live-voice.js";
 import { expandLib, LIB_NAMES, quickColor, quickCopy, quickDraw, quickOrder } from "./sketch-lib.js";
 import { BACK_NAMES, backColor, paintBack, quickBack } from "./sketch-back.js";
+import { moveScene, quickDrawMove, quickMove } from "./sketch-move.js";
 /** Alle kommandoer, der klares med det samme uden AI. */
-const quickAny = (t, sc) => quickBack(t) || quickGroup(t, sc) || quickSplit(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
+const quickAny = (t, sc) => quickBack(t) || quickMove(t, sc) || quickDrawMove(t, sc) || quickGroup(t, sc) || quickSplit(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
 import { H, W, applyOps, bounds, emptyScene, groupFrame, objectAt, objectBounds, quickGroup, quickSplit, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
 
 export { wantsSketch };
@@ -36,7 +37,7 @@ let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
 export const live = () => !!R();
 register({ name: "laerred", live, hear: (t) => { hear(t); },
-  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ. Tegn tre træer og fem stjerner. Lav en til, kopiér den, læg den forrest, læg den bagerst. Flyt det hele, gør dem større, gruppér dem, gruppen, del gruppen op. Sæt himmel og græs, gør det til nat, solnedgang, strand, sne, fjern baggrunden. Tegn et slot, en palme, en sommerfugl, en ballon, en bus, en lastbil, et hegn.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
+  vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ. Tegn tre træer og fem stjerner. Lav en til, kopiér den, læg den forrest, læg den bagerst. Flyt det hele, gør dem større, gruppér dem, gruppen, del gruppen op. Få bilen til at køre, lad raketten lette, solen står op, fuglene flyver, få den til at hoppe, stop bevægelserne. Sæt himmel og græs, gør det til nat, solnedgang, strand, sne, fjern baggrunden. Tegn et slot, en palme, en sommerfugl, en ballon, en bus, en lastbil, et hegn.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
 
 let saveT = 0;
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S())); } catch {} }, 300); }
@@ -135,7 +136,11 @@ async function act(text) {
   if (it.mode === "3d") { if (!s.scene.shapes.length) return setStatus("Der er ikke tegnet noget endnu"); return showMode("3d"); }
   if (it.mode === "video") {
     if (!s.scene.shapes.length) return setStatus("Der er ikke tegnet noget endnu");
+    // "lav en video, hvor bilen kører og solen står op" – eller bare "lav en video", når tingene allerede bevæger sig: uden AI
+    const hvor = /(?:hvor|med at|mens) (.+)$/.exec(it.text)?.[1], move = hvor && quickMove(hvor, s.scene);
+    if (move) return act(hvor);
     showMode("video", { silent: true });
+    if (!hvor && s.scene.acts?.length && it.text.split(" ").length <= 7) { playVideo(); return setStatus("Videoen kører – sig “gem” for at gemme den"); }
     setStatus("Laver videoen …");
     await draw(text, { video: true });
     playVideo();
@@ -153,6 +158,10 @@ async function act(text) {
     if (quick.ops.merge) { s.scene = { ...s.scene, sel: [] }; picked = quick.name; multi = false; R()?.querySelector('[data-sk="multi"]')?.classList.remove("on"); persist(); }
     if (quick.ops.remove && s.scene.sel?.length) { s.scene = { ...s.scene, sel: s.scene.sel.filter((n) => s.scene.objects[n]) }; persist(); }
     const now = performance.now(); s.scene.shapes.filter((x) => x.group === quick.name).forEach((x) => born.set(x.id, now - 200));
+    if (quick.ops.acts) {   // bevægelse ses i videoen; står alt stille igen, er vi tilbage ved tegningen
+      if (s.scene.acts?.length) { showMode("video", { silent: true }); playVideo(); return setStatus(`${quick.say} – sig “gem” for at gemme videoen`); }
+      showMode("2d", { silent: true }); return setStatus(quick.say);
+    }
     if (s.mode === "3d") build3d(); else if (s.mode === "video") playVideo(); else redraw();
     return setStatus(quick.say);
   }
@@ -425,22 +434,26 @@ async function build3d() {
 // ---------- Video ----------
 function stopVideo() { cancelAnimationFrame(video.raf); video.raf = 0; }
 
-function drawFrame(c, scene, t) {
+function drawFrame(c, raw, t) {
+  const scene = view(moveScene(raw, t));
   background(c, scene);
   const f = frameAt(scene, t);
-  for (const sh of scene.shapes) {
-    const m = f.get(sh.id); if (!m || m.alpha <= 0) continue;
+  const back = (sh) => !!sh.group && !!scene.behind?.includes(sh.group);
+  const paint = (sh) => {
+    const m = f.get(sh.id); if (!m || m.alpha <= 0) return;
     const [cx, cy] = center(sh);
     c.save(); c.globalAlpha = m.alpha;
     c.translate(cx + m.dx, cy + m.dy); c.rotate((m.rot * Math.PI) / 180); c.scale(m.scale, m.scale); c.translate(-cx, -cy);
     paintShape(c, sh, 1); c.restore();
-  }
+  };
+  if (scene.behind?.length) { c.save(); c.beginPath(); c.rect(0, 0, W, scene.horizon); c.clip(); scene.shapes.filter(back).forEach(paint); c.restore(); }   // solen står op bag græsset
+  scene.shapes.filter((sh) => !back(sh)).forEach(paint);
 }
 
 function playVideo() {
   if (!R()) return;
   stopVideo();
-  const cv = R().querySelector("#skCanvas"), c = cv.getContext("2d"), scene = view(S().scene), len = (scene.seconds || 6) + 0.8;
+  const cv = R().querySelector("#skCanvas"), c = cv.getContext("2d"), scene = S().scene, len = (scene.seconds || 6) + (scene.acts?.length ? 0 : 0.8);   // bevægelser kører i ring uden pause
   video.start = performance.now();
   const tick = (now) => {
     if (!cv.isConnected || S().mode !== "video") return;
@@ -474,7 +487,7 @@ async function saveIt() {
 }
 
 async function recordVideo() {
-  const scene = view(S().scene), mime = pickMime((m) => globalThis.MediaRecorder?.isTypeSupported?.(m));
+  const scene = S().scene, mime = pickMime((m) => globalThis.MediaRecorder?.isTypeSupported?.(m));
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
   if (!mime || !cv.captureStream) return setStatus("Denne browser kan ikke optage video – gem som billede i stedet");
   setStatus("Optager videoen …");
