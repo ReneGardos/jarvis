@@ -246,7 +246,7 @@ const plain = (md) => String(md || "").replace(/\*\*|__|`|^#+\s*/gm, "").replace
  * derefter afsnittene med overskrifter, punktlister, faktabokse, citater og tabeller – fordelt på så mange sider, der skal til.
  * Alt kan derefter rettes som i Canva. Ren funktion.
  */
-export function docToDesign(doc, paletteId = "hav", now = Date.now()) {
+export function docToDesign(doc, paletteId = "hav", now = Date.now(), { cover: withCover = true } = {}) {
   const p = PALETTES[paletteId] || PALETTES.hav, W = 794, H = 1123, M = 72, CW = W - 2 * M, BOT = H - 80;
   const pages = [];
   // forside
@@ -260,7 +260,7 @@ export function docToDesign(doc, paletteId = "hav", now = Date.now()) {
   if (doc.subtitle) cover.push(T({ id: "undertitel", x: M, y: ty + estH(doc.title, 60, CW, 1.05) + 24, w: CW, h: estH(doc.subtitle, 28, CW), text: doc.subtitle, size: 28, color: img ? p.dark : p.text, opacity: 0.85 }));
   const meta = Object.entries(doc.meta || {}).map(([k, v]) => `${k}: ${v}`).join("   ·   ");
   if (meta) cover.push(T({ id: "meta", x: M, y: H - 120, w: CW, h: 40, text: meta, size: 14, color: img ? p.dark : p.text, opacity: 0.7 }));
-  pages.push({ bg: img ? p.light : p.bg, els: cover });
+  if (withCover) pages.push({ bg: img ? p.light : p.bg, els: cover });
   // indhold
   let els = [], y = M, n = 0;
   const flush = () => { if (els.length) pages.push({ bg: "#ffffff", els }); els = []; y = M; };
@@ -271,9 +271,16 @@ export function docToDesign(doc, paletteId = "hav", now = Date.now()) {
     if (h > Math.max(BOT - y, (BOT - M) * 0.5) && text.length > 200) { const mid = text.length >> 1, cut = text.lastIndexOf(". ", mid) > 40 ? text.lastIndexOf(". ", mid) + 1 : text.lastIndexOf(" ", mid);
       if (cut > 0) { para(text.slice(0, cut).trim(), { ...o, after: 4 }); para(text.slice(cut).trim(), o); return; } }
     put(h + (o.after ?? 14), (yy) => els.push(T({ id: id(o.k || "tekst"), x: o.x ?? M, y: yy, w, h, text, size, color: o.color || "#222222", lineHeight: o.lh || 1.5, ...(o.extra || {}) }))); };
+  if (!withCover) {   // uden forside: titlen øverst på side 1 (Bordet)
+    const th = estH(doc.title || "Dokument", 40, CW, 1.1); put(th + 8, (yy) => els.push(T({ id: "titel", x: M, y: yy, w: CW, h: th, text: doc.title || "Dokument", font: "display", size: 40, color: p.dark, lineHeight: 1.1 })));
+    if (doc.subtitle) para(doc.subtitle, { size: 18, color: "#555555", after: 10 });
+    put(26, (yy) => els.push(R({ id: "titelstreg", x: M, y: yy, w: 80, h: 6, fill: p.accent, radius: 3 })));
+  }
   for (const sec of doc.sections || []) {
-    if (sec.title) { put(10, () => {}); para(sec.title, { size: 26, k: "overskrift", color: p.dark, lh: 1.15, after: 10, extra: { weight: 700, font: "serif" } }); }
-    if (sec.image?.url || sec.imageQuery) put(330, (yy) => els.push(I({ id: id("billede"), x: M, y: yy, w: CW, h: 310, radius: 10, ...(sec.image?.url ? { src: sec.image.url, credit: sec.image.credit || "" } : { query: sec.imageQuery }) })));
+    if (sec.title) { put(10, () => {}); if (sec.image?.ratio && els.length && y + 50 + Math.min(CW * sec.image.ratio, BOT - M - 80) > BOT) flush();   // overskriften følger med sit billede
+      para(sec.title, { size: 26, k: "overskrift", color: p.dark, lh: 1.15, after: 10, extra: { weight: 700, font: "serif" } }); }
+    if (sec.image?.url && sec.image.ratio) { const ih = Math.min(CW * sec.image.ratio, BOT - M - 80), iw = ih / sec.image.ratio; put(ih + 18, (yy) => els.push(I({ id: id("billede"), x: M + (CW - iw) / 2, y: yy, w: iw, h: ih, radius: 8, src: sec.image.url, credit: sec.image.credit || "" }))); }   // hele billedet (graf/tegning), ikke beskåret
+    else if (sec.image?.url || sec.imageQuery) put(330, (yy) => els.push(I({ id: id("billede"), x: M, y: yy, w: CW, h: 310, radius: 10, ...(sec.image?.url ? { src: sec.image.url, credit: sec.image.credit || "" } : { query: sec.imageQuery }) })));
     if (sec.kind === "quote") { const t = "“" + plain(sec.md) + "”", h = estH(t, 22, CW - 40, 1.35);
       put(h + 30, (yy) => { els.push(R({ id: id("citatstreg"), x: M, y: yy, w: 6, h, fill: p.accent }), T({ id: id("citat"), x: M + 24, y: yy, w: CW - 24, h, text: t, size: 22, font: "serif", italic: true, color: p.main, lineHeight: 1.35 })); }); }
     else if (sec.md) for (const para_ of plain(sec.md).split(/\n{2,}/)) para(para_);

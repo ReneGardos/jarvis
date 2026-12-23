@@ -32,7 +32,8 @@ export async function addressSuggestions(q, { types = "adresse", signal } = {}) 
       if (r.ok) out = parsePhoton(await r.json());
     } catch (e) { if (e.name === "AbortError") throw e; }
   }
-  cache.set(key, out); if (cache.size > 200) cache.delete(cache.keys().next().value);
+  if (out.length) cache.set(key, out);   // et tomt svar (fx netværksfejl) huskes ikke – ellers kommer der aldrig forslag for den tekst igen
+  if (cache.size > 200) cache.delete(cache.keys().next().value);
   return out;
 }
 
