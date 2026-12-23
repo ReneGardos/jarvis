@@ -90,3 +90,10 @@ async def risk(body: RiskIn, db: AsyncSession = Depends(get_db)):
     """Risiko i en beholdning: udsving, værste dag, største fald, beta og hvad der følges ad."""
     from app.services import ideas as I
     return await _safe(I.portfolio_risk(db, body.positioner))
+
+
+@router.get("/digest")
+async def digest(db: AsyncSession = Depends(get_db)):
+    """Dagens temaer i markedsnyhederne (grupperet efter emne, evt. med en AI-sætning pr. tema)."""
+    from app.services import ideas as I
+    return await _safe(I.digest(db))

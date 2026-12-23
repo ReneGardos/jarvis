@@ -44,6 +44,9 @@
 - **Efterprøvning måned for måned:** slog de højeste score gennemsnittet de seneste op til 12 måneder? Vises også, når svaret er nej.
 - **Risiko i min beholdning:** udsving, en dårlig dag, største fald, beta mod S&P 500, hvem der står for risikoen, og hvilke papirer der følges ad.
 - MarketWatch-nyheder hentes fra den nye adresse.
+- **Stresstest** i risikokortet: hvad koster en dårlig dag eller et markedsfald på 10, 20 og 30 % i kroner.
+- **Jarvis' måling** på papirsiden: score, plads på listen og hvad der trækker op og ned.
+- **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)
 

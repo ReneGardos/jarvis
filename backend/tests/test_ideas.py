@@ -79,3 +79,11 @@ def test_risiko_i_beholdning_udsving_vaerste_dag_fald_beta_og_spredning():
     assert r["foelges_ad"][0]["korrelation"] < -0.9 and r["modsat"] and r["bidrag"][0]["vaegt_pct"] == 50.0
     assert I.risk_stats({"a": a[:20]}, {"a": 1}) is None and I.risk_stats({"a": a}, {"a": 0}) is None
     assert round(sum(x["andel_af_risiko_pct"] for x in I.risk_stats({"a": a, "b": [v * 1.5 for v in a]}, {"a": 30, "b": 70})["bidrag"])) == 100
+
+
+def test_temaer_sorterer_overskrifter_uden_ai():
+    heads = [{"titel": "Nationalbanken sænker renten", "url": "https://a"}, {"titel": "Fed signals rate cut in March", "url": "https://b"}, {"titel": "Nvidia earnings beat forecasts", "url": "https://c"},
+             {"titel": "Bitcoin falder under 90.000", "url": "https://d"}, {"titel": "Vejret bliver gråt", "url": "https://e"}, {"titel": "Inflation stiger", "url": ""}]
+    r = I.themes(heads)
+    assert r[0]["tema"] == "Renter og inflation" and r[0]["antal"] == 2 and [x["tema"] for x in r[1:]] == ["AI og teknologi", "Krypto"]      # Nvidia tæller kun i det første tema, den passer til
+    assert all("Vejret" not in o["titel"] for x in r for o in x["overskrifter"]) and I.themes([]) == []
