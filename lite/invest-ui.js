@@ -141,6 +141,7 @@ function portfolioHtml() {
     <ul class="iv-list">${pv.rows.map((r) => `<li class="iv-row"><button type="button" class="iv-rowb" data-open="${esc(r.sym)}"><span class="iv-name"><b>${esc(r.navn)}</b><small>${da(r.antal, r.antal % 1 ? 4 : 0)} stk${r.kurs ? ` · købt ${da(r.kurs)}` : ""}${r.andel_pct != null ? ` · ${da(r.andel_pct, 0)} %` : ""}</small></span>
       <span class="iv-px">${r.mangler ? `<small class="muted">ingen kurs</small>` : `<b>${da(r.vaerdi)} ${esc(r.valuta)}</b>${r.gevinst_pct != null ? chg(r.gevinst_pct) : chg(r.aendring_pct)}`}</span></button>
       <button type="button" class="x" data-del-hold="${esc(r.id)}" aria-label="Fjern ${esc(r.navn)} fra beholdningen">✕</button></li>`).join("")}</ul>
+    ${tot.uden_koebskurs && tot.gevinst_dkk != null ? `<p class="muted iv-small">"Siden køb" er uden ${tot.uden_koebskurs} papir${tot.uden_koebskurs > 1 ? "er" : ""}, hvor du ikke har skrevet en købskurs.</p>` : ""}
     ${pv.mangler.length ? `<p class="muted iv-small">Ikke med i summen: ${pv.mangler.map(esc).join(", ")}.</p>` : ""}
     ${form || `<button type="button" class="btn sub sm" data-act="add">Tilføj</button>`}</div>`;
 }

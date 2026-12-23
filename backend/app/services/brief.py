@@ -1,7 +1,7 @@
 """Ren logik til morgenbrief og påmindelser (ingen database – testes isoleret)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
@@ -158,6 +158,9 @@ def market_moves(quotes: list[dict], already: set[str], day: str, stock_pct: flo
         ch = q.get("aendring_pct")
         if not isinstance(ch, (int, float)) or not q.get("key"):
             continue
+        tid = q.get("tid")
+        if tid and datetime.fromtimestamp(int(tid), timezone.utc).strftime("%Y-%m-%d") != day:
+            continue                                       # børsen har ikke handlet i dag (weekend, helligdag, før åbning): bevægelsen er gammel
         limit = crypto_pct if q.get("type") == "krypto" else stock_pct
         if abs(ch) < limit:
             continue

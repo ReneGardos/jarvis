@@ -333,10 +333,12 @@ export function budText(res) {
 }
 
 /** Nyhedsfilter: alle | da | int | mine (overskrifter, der nævner noget fra listen). */
+// Første ord, der er for almindeligt til at finde et firma alene: "Danske Bank" må ikke fange "Danske boligejere".
+const ALMENE = new Set(["danske", "dansk", "american", "general", "united", "first", "bank", "the", "eli", "new", "nordic", "global"]);
 export function filterNews(items = [], filter = "alle", navne = []) {
   if (filter === "da") return items.filter((n) => n.sprog === "da");
   if (filter === "int") return items.filter((n) => n.sprog !== "da");
-  if (filter === "mine") { const ord = navne.map((x) => String(x || "").toLowerCase().replace(/\b(inc|corp|corporation|a\/s|plc|ltd|co)\b\.?|[,.]/g, "").trim().split(/\s+/)[0]).filter((x) => x.length >= 3);
+  if (filter === "mine") { const ord = navne.map((x) => String(x || "").toLowerCase().replace(/\b(inc|corp|corporation|a\/s|plc|ltd|co)\b\.?|[,.]/g, "").trim().split(/\s+/)).map((o) => (ALMENE.has(o[0]) ? o.slice(0, 2).join(" ") : o[0])).filter((x) => x.length >= 3 && !ALMENE.has(x));
     return items.filter((n) => { const t = ` ${String(n.titel).toLowerCase()} `; return ord.some((o) => new RegExp(`[^a-zæøå0-9]${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(t)); }); }
   return items;
 }

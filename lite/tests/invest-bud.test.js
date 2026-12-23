@@ -187,3 +187,8 @@ test("nyt siden sidst og score-mærke på listen", () => {
   assert.equal(sinceLastHtml({ dato: "2026-12-22", nye: [], ude: [] }), "");
   assert.match(scoreBadge(res, "nvda"), /ivb-badge up[^>]*>82</); assert.match(scoreBadge(res, "TSLA"), /ivb-badge down/); assert.equal(scoreBadge(res, "AAPL"), ""); assert.equal(scoreBadge(null, "x"), "");
 });
+
+test("nyheder om mine papirer: almindelige første ord fanger ikke alt", () => {
+  const n = ["Danske boligejere sparer", "Danske Bank ansætter", "Apple på vej op"].map((titel) => ({ titel }));
+  assert.deepEqual(filterNews(n, "mine", ["Danske Bank A/S", "Apple Inc."]).map((x) => x.titel), ["Danske Bank ansætter", "Apple på vej op"]);
+});

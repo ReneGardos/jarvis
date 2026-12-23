@@ -175,3 +175,21 @@ def test_ideas_hele_vejen_dubletter_valuta_og_gamle_nyheder(monkeypatch):
     assert r["sprunget_over"] == 1 and "NOVO-B.CO" not in a                          # kun AMD mangler; dubletten tæller ikke som fejl
     assert a["NVDA"]["navn"] == "Nvidia" and a["NVDA"]["valuta"] == "USD" and a["novo"]["valuta"] == "DKK" and a["SAP.DE"]["klasse"] == "andet" and a["SAP.DE"]["valuta"] == ""
     assert a["NVDA"]["dele"]["Dagens nyheder"] == 3.0 and "Dagens nyheder" not in a["TSLA"]["dele"]      # fem dage gammel overskrift flytter ikke scoren
+
+
+def test_samme_papir_to_gange_laegges_sammen_i_risikoen(monkeypatch):
+    import asyncio
+    from app.services import markets as M
+    async def points(db, name, rng="2y"):
+        return M.resolve(name), [(f"d{i:03}", v) for i, v in enumerate(serie(100, 0.1, 250, hak=0.006 if name == "NVDA" else 0.004))]
+    monkeypatch.setattr(I, "_points", points)
+    r = asyncio.run(I.portfolio_risk(None, [{"sym": "NVDA", "vaerdi": 100}, {"sym": "nvda", "vaerdi": 200}, {"sym": "novo", "vaerdi": 100}]))
+    assert {b["symbol"]: b["vaegt_pct"] for b in r["bidrag"]} == {"NVDA": 75.0, "novo": 25.0}
+
+
+def test_kursbesked_kun_naar_der_er_handlet_i_dag():
+    from datetime import datetime, timezone
+    from app.services.brief import market_moves
+    fre = int(datetime(2026, 12, 18, 16, tzinfo=timezone.utc).timestamp())
+    q = [{"key": "tsla", "navn": "Tesla", "type": "aktie", "kurs": 1, "aendring_pct": 5.0, "tid": fre}]
+    assert len(market_moves(q, set(), "2026-12-18")) == 1 and market_moves(q, set(), "2026-12-19") == [] and market_moves(q, set(), "2026-12-21") == []

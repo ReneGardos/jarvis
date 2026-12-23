@@ -64,3 +64,13 @@ test("største bevægelser: samme papir vises kun én gang, selv om det står b�
     { symbol: "NVDA", key: "nvda", kurs: 188.4, aendring_pct: 4.6 }, { symbol: "NVDA", key: "nvda", kurs: 188.5, aendring_pct: 4.7 }, { symbol: "X", key: "x", aendring_pct: 1 }, { symbol: "Y", key: "y", aendring_pct: 1 }]);
   assert.deepEqual(m.map((q) => q.navn || q.symbol), ["NVDA", "BTC", "X", "Y"]);
 });
+
+test("gevinst tæller kun papirer med købskurs, og beholdning + valuta hentes altid", () => {
+  const q = [{ symbol: "A", kurs: 110, valuta: "DKK", aendring_pct: 0 }, { symbol: "B", kurs: 500, valuta: "DKK", aendring_pct: 0 }];
+  const t = portfolioValue([{ sym: "A", antal: 1, kurs: 100 }, { sym: "B", antal: 1 }], q).total;
+  assert.equal(t.vaerdi_dkk, 610); assert.equal(t.gevinst_dkk, 10); assert.equal(t.gevinst_pct, 10); assert.equal(t.uden_koebskurs, 1);
+  assert.equal(portfolioValue([{ sym: "B", antal: 1 }], q).total.gevinst_dkk, null);
+  const s = symbolsToFetch(Array.from({ length: 25 }, (_, i) => `W${i}`), Array.from({ length: 6 }, (_, i) => ({ sym: `H${i}` })));
+  assert.equal(s.length, 30); assert.deepEqual(s.slice(-2), ["DKK=X", "EURDKK=X"]); for (let i = 0; i < 6; i++) assert.ok(s.includes(`H${i}`));
+  assert.equal(s.filter((x) => x[0] === "W").length, 22);
+});
