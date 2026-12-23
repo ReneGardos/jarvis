@@ -6838,7 +6838,7 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .iv-tile > * { min-width: 0; } .iv-tile { overflow: hidden; }
 
 /* ---------- Investering som egen app: faner, Jarvis' bud, nyhedsfilter (invest-ui.js, invest-bud.js) ---------- */
-.iv-tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; padding: 4px; margin: 0 -2px; background: var(--bg, #0b0f14); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
+.iv-tabs { position: sticky; top: var(--top-h, 62px); z-index: 5; display: flex; gap: 4px; padding: 4px; margin: 0 -2px; background: var(--bg, #0b0f14); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; scrollbar-width: none; }
 .iv-tabs::-webkit-scrollbar { display: none; }
 .iv-tabs button { flex: 1 0 auto; background: none; border: 0; border-radius: 9px; color: var(--muted); font: inherit; font-size: 13px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
 .iv-tabs button[aria-selected="true"] { background: var(--panel2); color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent, #4f7cff); }
