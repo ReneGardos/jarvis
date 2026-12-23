@@ -19,7 +19,7 @@ export { pickMime };
 export const quickAny = (t, sc) => quickBack(t) || quickMove(t, sc) || quickDrawMove(t, sc) || quickGroup(t, sc) || quickSplit(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
 import { H, W, toCanvas, applyOps, bounds, emptyScene, groupFrame, objectAt, objectBounds, quickGroup, quickSplit, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
 
-export { wantsSketch };
+export { bareOpen, wantsSketch };
 
 // Tegningen gemmes for sig selv på enheden (ikke i indstillingerne, som synkroniseres og kan blive skiftet ud undervejs).
 const KEY = "jarvis_sketch";
@@ -453,4 +453,6 @@ async function record3d() {
 /** Til test: hvor er tingene i 3D lige nu? */
 export const bodies3d = () => Object.fromEntries(Object.entries(three?.bodies || {}).map(([n, m]) => [n, [...m.position.toArray().map((x) => Math.round(x * 10) / 10), +m.rotation.y.toFixed(2)]]));
 /** Til test og fejlfinding: nuværende scene og tilstand. */
+/** Hent en tegning ind fra Bordet. Den, der lå her, kan hentes med fortryd. */
+export function openScene(scene, mode = "2d") { undo = [...undo, S().scene].slice(-30); SK = { ...S(), scene: structuredClone(scene), mode }; SK.scene.objects ||= {}; persist(); }
 export const snapshot = () => ({ mode: S().mode, scene: S().scene, pending, bounds: bounds(view(S().scene)), shapes: view(S().scene).shapes, lastAi });

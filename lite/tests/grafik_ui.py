@@ -146,7 +146,7 @@ async def run(p, name, vp, wav, shots):
 
     # 3. Med stemmen fra forsiden: "lav en plakat til julefrokosten" → studiet designer; "gør titlen guld" retter
     await page.evaluate("window.__a.go('home')")
-    said["queue"] = ["lav en plakat til julefrokosten", "gør titlen guld og større"]
+    said["queue"] = ["åbn design-studiet", "lav en plakat til julefrokosten", "gør titlen guld og større"]
     await page.evaluate("window.__v.voiceTap()")
     await page.wait_for_selector(".gfx-ed", timeout=40000)
     await page.wait_for_function("window.__g.snapshot().design?.title === 'Julefrokost' && window.__g.snapshot().design.format === 'a3'", timeout=60000)

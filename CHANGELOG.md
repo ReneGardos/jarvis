@@ -1,5 +1,14 @@
 # Changelog
 
+## App v360 – Ét samlet Bord: sig det, og det sker dér
+- **Alt samles på Bordet.** "Tegn en raket", "lav en flyer til julefrokosten", "skriv et brev til udlejeren", "vis mine opgaver" og "hvor mange liter er en kubikmeter?" kommer frem som paneler på samme side. Man bliver ikke sendt rundt.
+- Nye paneler: **Design** (flyer, plakat, opslag, invitation, præsentation), **Lister** (egne opgaver, regninger, fakturaer, kunder, besøg) og **Svar** på spørgsmål.
+- "Saml det hele i en pdf" tager også svar og lister med som rigtig tekst. "Gør pdf'en grøn" skifter farver.
+- ✎ eller "ret tegningen selv" åbner tegningen på Lærredet og designet i Design-studiet. "← Bordet" tager ændringerne med tilbage.
+- Dokumenter, som Jarvis skriver på Bordet, ligger også under Dokumenter.
+- "Åbn design-studiet" og "åbn skrivesiden" åbner bare siden; før begyndte AI'en at lave noget.
+- Lærredet, Design-studiet og Skriv findes stadig, når man åbner dem selv. Diktat sker i Skriv.
+
 ## App v359 – Bordet på telefonen: panelet er altid synligt
 - Panelets top lander ikke længere bag topbjælken, heller ikke i ældre browsere eller på langsomme telefoner.
 

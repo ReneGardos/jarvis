@@ -102,19 +102,20 @@ async def run(p, name, viewport, wav):
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
 
-    # 1. Skrevet i chatten: "Tegn en raket" → lærredet åbner og raketten tegnes
+    # 1. Skrevet i chatten: "åbn lærredet" → lærredet åbner; "Tegn en raket" tegnes ("tegn …" fra chatten går til Bordet: se bord_ui.py)
     await page.evaluate("import('./app.js').then((m) => m.go('chat'))")
     await page.wait_for_selector("#input, textarea", timeout=60000)
     box = page.locator("textarea").first
-    await box.fill("Tegn en raket")
+    await box.fill("Åbn lærredet")
     await box.press("Enter")
     try:
         await page.wait_for_selector("#skCanvas", timeout=8000)
     except Exception:   # chatten kan være tegnet om midt i opstarten: teksten står der stadig, så send den (er den væk, er det en rigtig fejl)
-        assert (await page.locator("textarea").first.input_value()).strip() == "Tegn en raket", ("beskeden forsvandt", errors)
+        assert (await page.locator("textarea").first.input_value()).strip() == "Åbn lærredet", ("beskeden forsvandt", errors)
         await page.locator("textarea").first.press("Enter")
         await page.wait_for_selector("#skCanvas", timeout=30000)
     await page.evaluate("import('./sketch-ui.js').then((m) => { window.__sk = m; })")
+    await page.wait_for_function("window.__sk"); await page.evaluate("window.__sk.hear('Tegn en raket')")
     await page.wait_for_function("window.__sk && ((m) => m.snapshot().scene.shapes.length >= 4)(window.__sk)", timeout=30000)   # fra biblioteket (uden AI)
     await page.wait_for_function(f"{INK} > 4", timeout=10000)
     title = await page.locator("#skTitle").text_content()
