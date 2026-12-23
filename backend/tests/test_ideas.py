@@ -58,7 +58,7 @@ def test_score_kan_laeses_del_for_del_og_moenter_hentes_fra_yahoo():
     n = I.news_adjust(i, [{"titel": "Novo rekord", "url": "https://x", "sentiment": 1.0}], "Novo")
     assert n["dele"]["Dagens nyheder"] == 3.0
     from app.services import markets as M
-    assert I.yahoo_symbol(M.resolve("btc"), "btc") == "BTC-USD" and I.yahoo_symbol(M.resolve("sol"), "sol") == "SOL-USD" and I.yahoo_symbol(M.resolve("novo"), "novo").endswith(".CO")
+    assert M.yahoo_symbol(M.resolve("btc"), "btc") == "BTC-USD" and M.yahoo_symbol(M.resolve("sol"), "sol") == "SOL-USD" and M.yahoo_symbol(M.resolve("novo"), "novo").endswith(".CO")
 
 
 def test_efterproevning_maaned_for_maaned():
