@@ -319,7 +319,7 @@ body .cad-app.ws :is(.btn, .card, .cad-kpi > div, .cad-mode, .cad-send, .seg, .s
   body:not(.cad-max) .ws-modes button { height: 40px; font-size: 13px; } body:not(.cad-max) .ws-modes button svg { display: none; }
   body:not(.cad-max) .ws-modes button[aria-selected="true"] { background: var(--panel3) !important; }
 }
-body:not(.cad-max) #wsBack { display: none; }
+body:not(.cad-max) .ws-top #wsBack { display: none; }
 /* Telefon på tværs inde i appen: dokken viger (menuen ☰ er der stadig), og værktøjerne står i to kolonner */
 @media (max-height: 520px) and (min-width: 600px) { body[data-tab="tegning"] .dock { display: none !important; } }
 @container ws (min-width: 700px) and (max-height: 360px) {
