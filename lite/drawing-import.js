@@ -2,7 +2,7 @@
 // huset "som det er" (vægge, døre, vinduer, rum) skaleret efter det rigtige omrids, og en kloaktegning bliver til
 // ledninger og brønde på situationsplanen. AI'en aflæser billedet; tilpasningen er rene funktioner (testes i node).
 import { bounds, SCHEMA, validateModel } from "./cad.js";
-import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary, refineTrace } from "./plan-trace.js";
+import { TRACE_PROMPT, MISSING_PROMPT, parseTrace, traceToModel, traceSummary, refineTrace, mergeTrace, foundList } from "./plan-trace.js";
 
 const PDFJS = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.mjs";
 const PDFJS_WORKER = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.worker.mjs";
@@ -135,12 +135,24 @@ function grayOf(url, max = 1100) {
       for (let p = 0, q = 0; p < d.length; p += 4, q++) out[q] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; res({ gray: out, w, h, aspect: im.width / im.height }); } catch { res(null); } };
     im.onerror = () => res(null); im.src = url; } catch { res(null); } });
 }
+let lastTrace = null;
+/** Seneste aflæsning af et billede (til fejlsøgning). */
+export function lastTraceReport() { if (lastTrace) return lastTrace; try { return JSON.parse(localStorage.getItem("jarvis-last-trace") || "null"); } catch { return null; } }
 /** Plantegning fra billede: AI'en peger rummene ud, væggene måles på billedet, og modellen regnes ud (plan-trace.js). null hvis der ikke kunne findes rum. */
 export async function traceFromImage(generate, url, hint = "") {
   let tr = parseTrace(await generate([{ role: "system", content: TRACE_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs alle rum på denne plantegning. Tæl navnene på tegningen og tag hvert eneste rum med.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 3500 }));
+  const raw1 = tr;
+  // Anden gennemgang: mangler der rum? (gang, wc, bryggers og det tredje værelse er dem, der oftest bliver overset)
+  if (tr.rum.length >= 2) { try {
+    const more = await generate([{ role: "system", content: MISSING_PROMPT }, { role: "user", content: [{ type: "text", text: `Allerede fundet: ${foundList(tr)}. Hvilke rum på tegningen mangler?` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 1200 });
+    tr = mergeTrace(tr, more);
+  } catch (e) { if (e?.code === "stopped") throw e; } }
   const px = await grayOf(url); let aspect = px?.aspect || (await aspectOf(url));
   if (px) { try { const fine = refineTrace(tr, px.gray, px.w, px.h); if (traceToModel(fine, { aspect, furnish: false })) tr = fine; } catch { /* målingen er en forbedring – aflæsningen bruges, som den er */ } }
   const tm = traceToModel(tr, { aspect }), check = tm && validateModel(tm);
+  // Gem aflæsningen, så den kan kopieres til fejlsøgning (⋯ → Kopiér aflæsning) – uden selve billedet
+  lastTrace = { tid: new Date().toISOString(), billede: px ? `${px.w}×${px.h}` : "ukendt", aspect: Math.round(aspect * 1000) / 1000, ai: raw1.rum, anden_runde: tr.tilfoejet || [], maalt: tr.rettet || 0, rum_efter: tr.rum.map((r) => ({ navn: r.navn, x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1) })), doere: tr.doere?.length || 0, vinduer: tr.vinduer?.length || 0, inventar: tr.inventar?.length || 0, resultat: tm ? tm.meta : null, fejl: tm ? (check.ok ? null : check.errors) : "ingen model" };
+  try { localStorage.setItem("jarvis-last-trace", JSON.stringify(lastTrace)); } catch {}
   return tm && check.ok ? { model: tm, check, summary: traceSummary(tm, tr) } : null;
 }
 export async function readPlan(generate, url, hint = "") {

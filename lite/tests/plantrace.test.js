@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTrace, parseMeasure, scaleFromMeasures, traceToModel, traceSummary, refineTrace } from "../plan-trace.js";
+import { parseTrace, parseMeasure, scaleFromMeasures, traceToModel, traceSummary, refineTrace, mergeTrace, foundList } from "../plan-trace.js";
 import { validateModel, estimate, mesh3d } from "../cad.js";
 import { detectRooms } from "../cad-plan.js";
 
@@ -78,4 +78,23 @@ test("uden billede, eller hvor der ingen væg er i nærheden, lades aflæsningen
   const { g, W, H } = billede(), t = { rum: [{ navn: "Stue", x0: 600, y0: 400, x1: 700, y1: 600 }, { navn: "Bad", x0: 135, y0: 180, x1: 470, y1: 820 }] };
   assert.equal(refineTrace(t, null, 0, 0).rettet, 0); const f = refineTrace(t, g, W, H);
   assert.deepEqual([f.rum[0].x0, f.rum[0].y0, f.rum[0].x1, f.rum[0].y1], [600, 400, 700, 600], "firkant midt i et rum røres ikke");
+});
+
+test("anden gennemgang: manglende rum lægges til, gentagelser af fundne rum springes over", () => {
+  const første = { ...HUS, rum: HUS.rum.filter((r) => !/WC|BRYGGERS/.test(r.navn)) };
+  assert.match(foundList(første), /Værelse ×3/); assert.doesNotMatch(foundList(første), /Wc/);
+  const ekstra = { rum: [HUS.rum.find((r) => r.navn === "WC"), HUS.rum.find((r) => r.navn === "BRYGGERS"), { ...HUS.rum[0], navn: "Badeværelse" }] };
+  const t = mergeTrace(første, ekstra); assert.deepEqual(t.tilfoejet, ["Wc", "Bryggers"]); assert.equal(t.rum.length, 13);
+  const m = traceToModel(t, { aspect: 1300 / 1390 }); assert.equal(detectRooms(m).length, 13); assert.match(traceSummary(m, t), /fundet i anden gennemgang: Wc, Bryggers/);
+  assert.deepEqual(mergeTrace(første, "vrøvl").tilfoejet, []);
+});
+
+test("hele vejen fra billede: første aflæsning, anden gennemgang, model og fejlsøgningsrapport", async () => {
+  const D = await import("../drawing-import.js"); const calls = [];
+  const første = { ...HUS, rum: HUS.rum.filter((r) => r.navn !== "WC") };
+  const generate = async (msgs) => { calls.push(msgs[0].content.slice(0, 30)); return calls.length === 1 ? JSON.stringify(første) : JSON.stringify({ rum: [HUS.rum.find((r) => r.navn === "WC")] }); };
+  const out = await D.traceFromImage(generate, "data:image/jpeg;base64,xx");
+  assert.equal(calls.length, 2); assert.ok(out?.model); assert.equal(detectRooms(out.model).length, 13); assert.match(out.summary, /anden gennemgang: Wc/);
+  const rep = D.lastTraceReport(); assert.equal(rep.ai.length, 12); assert.deepEqual(rep.anden_runde, ["Wc"]); assert.equal(rep.rum_efter.length, 13); assert.equal(rep.fejl, null);
+  assert.equal(await D.traceFromImage(async () => "ingen json", "x"), null);
 });

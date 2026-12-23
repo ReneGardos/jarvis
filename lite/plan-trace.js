@@ -21,6 +21,23 @@ Regler:
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import { detectRooms } from "./cad-plan.js";
 
+// Anden runde: AI'en får listen over de rum, der er fundet, og skal kun svare med dem, der mangler
+export const MISSING_PROMPT = `Du kontrollerer en aflæsning af en plantegning. Du får listen over de rum, der ALLEREDE er fundet. Se på billedet og find de rumnavne, der står på tegningen, men IKKE er på listen (tæl også: står der "Værelse" tre gange, skal der være tre).
+Svar KUN med JSON i samme format: {"rum":[{"navn":"Wc","x0":0,"y0":0,"x1":0,"y1":0,"maal":[]}]} – koordinater er heltal 0-1000 (x = promille af bredden fra venstre, y = promille af højden fra toppen). Mangler der ingen, så svar {"rum":[]}. Gentag ikke rum fra listen.`;
+
+/** Læg rum fra anden runde oven i aflæsningen. Rum, der dækker et allerede fundet rum (samme sted), springes over. */
+export function mergeTrace(trace, extra) {
+  const t = parseTrace(trace), e = parseTrace(extra), added = [];
+  const overlap = (a, b) => { const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0); return w > 0 && h > 0 ? (w * h) / Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0)) : 0; };
+  for (const r of e.rum) { if ([...t.rum, ...added].some((o) => overlap(o, r) > 0.6)) continue; added.push(r); }
+  return { ...t, rum: [...t.rum, ...added], tilfoejet: added.map((r) => r.navn) };
+}
+/** Navnene til anden runde: "Bad, Værelse ×3, Stue". */
+export function foundList(trace) {
+  const n = {}; for (const r of parseTrace(trace).rum) n[r.navn] = (n[r.navn] || 0) + 1;
+  return Object.entries(n).map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(", ");
+}
+
 const num = (v) => (Number.isFinite(+v) ? +v : NaN);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const cap = (s) => { const t = String(s || "Rum").trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -213,5 +230,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }
