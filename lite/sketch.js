@@ -228,6 +228,11 @@ export function applyOps(scene, ops) {
     const mine = out.shapes.filter((x) => x.group === name), rest = out.shapes.filter((x) => x.group !== name);
     out.shapes = o.to === "back" ? [...mine, ...rest] : [...rest, ...mine]; res.moved = [...(res.moved || []), name];
   }
+  // saml flere ting til én
+  if (ops.merge && Array.isArray(ops.merge.names)) {
+    const names = ops.merge.names.map((n) => findObject(out, n)).filter(Boolean);
+    if (names.length >= 2) { const g = mergeObjects(out, names, ops.merge.name); out.shapes = g.shapes; out.objects = g.objects; res.objects = [...(res.objects || []), g.last]; }
+  }
   if (Array.isArray(ops.motion)) out.motion = cleanMotion(ops.motion, out.shapes);
   if (ops.seconds != null) out.seconds = num(ops.seconds, 2, 20, out.seconds || 6);
   // ting uden dele forsvinder igen
@@ -271,7 +276,7 @@ export function describe(scene) {
   };
   const out = [];
   for (const [n, f] of Object.entries(scene.objects || {})) {
-    out.push(`TING ${n}: box [${r(f.x)},${r(f.y)},${r(f.w)},${r(f.h)}]${f.rot ? ` drejet ${r(f.rot)}°` : ""}${f.flip ? " spejlvendt" : ""}${scene.last === n ? " ← den sidste René talte om" : ""} – dele (0-100 inde i tingen):`);
+    out.push(`TING ${n}: box [${r(f.x)},${r(f.y)},${r(f.w)},${r(f.h)}]${f.rot ? ` drejet ${r(f.rot)}°` : ""}${f.flip ? " spejlvendt" : ""}${scene.last === n ? " ← den sidste René talte om" : ""}${scene.sel?.includes(n) && scene.sel.length > 1 ? " [VALGT]" : ""} – dele (0-100 inde i tingen):`);
     out.push(...scene.shapes.filter((s) => s.group === n).map(one));
   }
   const loose = scene.shapes.filter((s) => !s.group || !scene.objects?.[s.group]);
@@ -291,6 +296,7 @@ Svar KUN med JSON:
  "update":[{"id":"…", felter}],                          ← ret en del (samme koordinater som den har)
  "transform":[{"name":"raket","dx":0,"dy":0,"scale":1,"rotate":0,"flip":false,"to":[x,y]}],  ← flyt/skalér/drej/spejlvend HELE tingen
  "order":[{"name":"træ","to":"front"|"back"}],             ← læg en ting forrest/bagerst
+ "merge":{"names":["hus","træ"],"name":"hjem"},              ← saml flere ting til én
  "remove":["id eller ting-navn"], "bg":"#rrggbb"${video ? ',"motion":[…],"seconds":6' : ""}${lib.length ? `,
  "lib":[{"kind":"bil","name":"bil","box":[x,y,w,h],"color":"#rrggbb"}]   ← FÆRDIGE ting, tegnet pænt: ${lib.join(", ")}` : ""}}
 Dele: {"kind":"rect","x","y","w","h","r"} · {"kind":"circle","cx","cy","r"} · {"kind":"ellipse","cx","cy","rx","ry"} · {"kind":"polygon","points":[[x,y],…]}
@@ -304,7 +310,7 @@ Regler:
   "ved siden af/under/over/på/i" en anden ting: beregn box ud fra den anden tings box, så de ikke overlapper forkert og står på samme jord.
 - Noget på en ting (dør på huset, vindue på raketten): "add" med tingens "group" og 0-100-koordinater inde i tingen.
 - Flyt, større, mindre, drej, spejlvend, læg et andet sted: brug "transform" på tingen – ALDRIG update på hver del. scale 1.3 = større, 0.75 = mindre.
-  "den/det/dem" = den ting, René sidst talte om (markeret ← i listen).
+  "den/det" = den ting, René sidst talte om (markeret ← i listen). "dem" = de ting, der er [VALGT] (lav en transform pr. ting).
 - Farve, form eller størrelse på én del: "update" på den del. Farv hele tingen: update på alle dens dele.
 ${lib.length ? `- Findes tingen blandt de færdige (lib), så brug "lib" (med "color" hvis der er sagt en farve) og byg evt. videre på den med "add"/"update"
   (delene hedder fx krop, tag, mur, dør, vindue1, hjul1 …; se dem i listen næste gang). Tegn selv med "objects"+"add", når tingen ikke findes.
@@ -449,7 +455,7 @@ const NUMS = { en: 1, et: 1, to: 2, tre: 3, fire: 4, halv: 0.5, halvt: 0.5, dobb
  * "flyt raketten til venstre", "gør den større", "lidt mindre", "drej huset 45 grader", "spejlvend den", "slet træet",
  * "læg solen øverst til højre", "flyt den til midten" → { ops, say } – eller null (så må AI'en tage den). Ren funktion.
  */
-export function quickOps(text, scene) {
+function quickOne(text, scene) {
   const t = norm(text).replace(/^(?:jarvis )?(?:kan du |vil du |prøv at )?(?:lige )?/, "");
   if (!Object.keys(scene.objects || {}).length) return null;
   const P = "(den her|det her|den|det|dem|\\p{L}+)";
@@ -516,4 +522,91 @@ export function objectAt(scene, x, y) {
 /** Rammen om en ting, som den ses (efter drej/spejl). Ren funktion. */
 export function objectBounds(scene, name) {
   return bounds({ ...scene, shapes: resolve(scene).filter((s) => s.group === name) });
+}
+
+// ---------- Flere ting på én gang ----------
+/** Den samlede ramme om flere ting (som de ses). Ren funktion. */
+export function groupFrame(scene, names) {
+  const bs = names.map((n) => objectBounds(scene, n));
+  const x0 = Math.min(...bs.map((b) => b.x0)), y0 = Math.min(...bs.map((b) => b.y0)), x1 = Math.max(...bs.map((b) => b.x1)), y1 = Math.max(...bs.map((b) => b.y1));
+  return { x: x0, y: y0, w: Math.max(4, x1 - x0), h: Math.max(4, y1 - y0), rot: 0, flip: false };
+}
+/** Én flytning/skalering/drejning af en hel gruppe → én transform pr. ting, så de bevarer deres indbyrdes placering. Ren funktion. */
+export function spreadTransform(scene, names, t) {
+  const G = groupFrame(scene, names), G2 = transformFrame(G, t);
+  const gc = [G.x + G.w / 2, G.y + G.h / 2], gc2 = [G2.x + G2.w / 2, G2.y + G2.h / 2];
+  const sx = G2.w / G.w, sy = G2.h / G.h, rot = (G2.rot || 0) - (G.rot || 0), a = (rot * Math.PI) / 180;
+  return names.map((name) => {
+    const f = scene.objects[name];
+    let dx = f.x + f.w / 2 - gc[0], dy = f.y + f.h / 2 - gc[1];
+    if (G2.flip) dx = -dx;
+    dx *= sx; dy *= sy;
+    const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
+    return { name, to: [gc2[0] + rx, gc2[1] + ry], ...(sx !== 1 ? { sw: sx } : {}), ...(sy !== 1 ? { sh: sy } : {}), ...(rot ? { rotate: rot } : {}), ...(G2.flip ? { flip: true } : {}), anchor: "center" };
+  });
+}
+const ALL = /(?:^| )(det hele|hele tegningen|alt sammen|alting|alt|alle sammen|alle tingene|alle|dem alle|dem allesammen|dem)(?= |$)/;
+/**
+ * Hurtige kommandoer (se quickOne) – også for flere ting: "flyt det hele til venstre", "gør dem større",
+ * "slet alt", hvor "dem" er de ting, René har valgt (scene.sel), og "det hele"/"alt" er alle ting. Ren funktion.
+ */
+export function quickOps(text, scene) {
+  const t = norm(text);
+  const m = ALL.exec(t), names = Object.keys(scene.objects || {});
+  if (!m) {
+    // "den" med flere valgt = de valgte
+    if (scene.sel?.length > 1 && /(?:^| )(den|det|den her|det her)(?= |$)/.test(t) && !/\b(?:tegn|lav en|tilføj)\b/.test(t)) return quickMany_(t.replace(/(?:^| )(den her|det her|den|det)(?= |$)/, " den"), scene, scene.sel.filter((n) => scene.objects[n]));
+    return quickOne(text, scene);
+  }
+  const who = m[1] === "dem" && scene.sel?.length ? scene.sel.filter((n) => scene.objects[n]) : names;
+  if (!who.length) return null;
+  if (who.length === 1) return quickOne(t.replace(ALL, " den"), { ...scene, last: who[0] });
+  return quickMany_(t.replace(ALL, " den"), scene, who);
+}
+function quickMany_(t, scene, who) {
+  const G = groupFrame(scene, who), tmp = { ...scene, objects: { ...scene.objects, __alle: G }, last: "__alle" };
+  const q = quickOne(t, tmp); if (!q) return null;
+  if (q.ops.remove) return { ops: { remove: who }, say: `${who.length} ting fjernet`, name: "", names: who };
+  const tr = q.ops.transform?.[0]; if (!tr) return null;
+  const { name: _n, ...rest } = tr;
+  return { ops: { transform: spreadTransform(scene, who, rest) }, say: q.say, name: who.at(-1), names: who };
+}
+
+/** Saml flere ting til én ting (fx "gruppér huset og træet"): delene regnes om til den nye rammes 0–100. Ren funktion. */
+export function mergeObjects(scene, names, newName = "") {
+  const list = names.filter((n) => scene.objects?.[n]); if (list.length < 2) return scene;
+  const G = groupFrame(scene, list);
+  let name = objName(newName) || "gruppe", n = 1; const base = name;
+  while (scene.objects[name] && !list.includes(name)) name = `${base}${++n}`;
+  const sx = G.w / 100, sy = G.h / 100, k = Math.sqrt(sx * sy), U = (x) => ((x - G.x) / G.w) * 100, V = (y) => ((y - G.y) / G.h) * 100;
+  const flat = resolve(scene), mine = new Set(list);
+  const shapes = scene.shapes.map((s, i) => {
+    if (!mine.has(s.group)) return s;
+    const r = flat[i], o = { ...r, group: name };
+    if (r.kind === "rect") Object.assign(o, { x: U(r.x), y: V(r.y), w: r.w / sx, h: r.h / sy, r: (r.r || 0) / k });
+    else if (r.kind === "circle") Object.assign(o, { cx: U(r.cx), cy: V(r.cy), r: r.r / sx });
+    else if (r.kind === "ellipse") Object.assign(o, { cx: U(r.cx), cy: V(r.cy), rx: r.rx / sx, ry: r.ry / sy });
+    else if (r.kind === "text") Object.assign(o, { x: U(r.x), y: V(r.y), size: r.size / sy });
+    else { o.points = r.points.map(([x, y]) => [U(x), V(y)]); if (r.kind === "line") o.width = r.width / k; }
+    return o;
+  });
+  const objects = { ...scene.objects }; for (const n of list) delete objects[n];
+  objects[name] = G;
+  return { ...scene, shapes, objects, last: name, sel: [] };
+}
+
+/** "gruppér huset og træet", "gruppér dem", "saml det hele til én" → { ops } uden AI. Ren funktion. */
+export function quickGroup(text, scene) {
+  const t = norm(text).replace(/^(?:jarvis )?(?:kan du |vil du )?(?:lige )?/, "");
+  const m = /^(?:gruppér|grupper|saml|sæt sammen)(?: (.+?))?(?: (?:til|i) (?:en|én|et|ét)(?: ting| gruppe)?| sammen)?$/u.exec(t);
+  if (!m) return null;
+  const w = (m[1] || "").trim();
+  let names;
+  if (!w || /^(dem|de valgte|dem her)$/.test(w)) names = (scene.sel || []).filter((n) => scene.objects?.[n]);
+  else if (/^(det hele|alt|alle|alt sammen|alle sammen|alle tingene)$/.test(w)) names = Object.keys(scene.objects || {});
+  else names = w.split(/,| og /).map((x) => findObject(scene, x.trim().split(" ").at(-1))).filter(Boolean);
+  names = [...new Set(names)];
+  if (names.length < 2) return null;
+  let name = "gruppe", n = 1; while (scene.objects[name]) name = `gruppe${++n}`;
+  return { ops: { merge: { names, name } }, say: `${names.length} ting samlet til én – sig “gruppen”`, name };
 }

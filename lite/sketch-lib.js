@@ -93,13 +93,69 @@ export const LIB = {
   gave: { words: ["gave", "gaven", "pakke", "pakken", "julegave", "julegaven"], size: [180, 180], main: ["kasse", "låg"], parts: [
     R("kasse", 8, 34, 84, 66, "#e53935"), R("låg", 2, 22, 96, 16, "#c62828"), R("bånd", 44, 22, 12, 78, "#ffd54f"),
     E("sløjfe1", 38, 14, 12, 8, "#ffd54f"), E("sløjfe2", 62, 14, 12, 8, "#ffd54f")] },
+  fugl: { spot: [null, 0.25], words: ["fugl", "fuglen"], size: [180, 130], main: ["krop", "hoved", "vinge"], parts: [
+    P("hale", [[14, 50], [0, 34], [0, 64]], "#1e88e5"), E("krop", 42, 58, 30, 26, "#42a5f5"), C("hoved", 74, 36, 15, "#42a5f5"),
+    P("næb", [[86, 34], [100, 40], [86, 44]], "#ffa000"), C("øje", 78, 32, 2.5, "#212121"), P("vinge", [[30, 52], [52, 18], [60, 56]], "#1e88e5"),
+    L("ben1", [[38, 82], [36, 100]], "#ffa000", 1.5), L("ben2", [[50, 82], [50, 100]], "#ffa000", 1.5)] },
+  sommerfugl: { spot: [null, 0.35], words: ["sommerfugl", "sommerfuglen"], size: [200, 160], main: ["vinge1", "vinge2", "vinge3", "vinge4"], parts: [
+    E("vinge1", 30, 34, 26, 30, "#ab47bc"), E("vinge2", 70, 34, 26, 30, "#ab47bc"), E("vinge3", 33, 74, 18, 22, "#ce93d8"), E("vinge4", 67, 74, 18, 22, "#ce93d8"),
+    C("prik1", 28, 32, 6, "#fdd835"), C("prik2", 72, 32, 6, "#fdd835"), E("krop", 50, 55, 4, 38, "#3e2723"),
+    L("følehorn1", [[49, 18], [40, 2]], "#3e2723", 1), L("følehorn2", [[51, 18], [60, 2]], "#3e2723", 1)] },
+  ballon: { spot: [null, 0.3], words: ["ballon", "ballonen"], size: [140, 300], main: ["ballon"], parts: [
+    L("snor", [[50, 50], [45, 66], [55, 82], [50, 100]], "#eeeeee", 1.2), P("knude", [[45, 50], [55, 50], [50, 45]], "#e53935"),
+    E("ballon", 50, 25, 42, 24, "#e53935"), E("glans", 34, 15, 7, 5, "#ffffff", { opacity: 0.6 })] },
+  slot: { words: ["slot", "slottet", "borg", "borgen"], size: [420, 360], main: ["mur", "tårn1", "tårn2", "tårn3"], parts: [
+    R("tårn1", 0, 22, 18, 78, "#bdbdbd"), R("tårn2", 82, 22, 18, 78, "#bdbdbd"), R("tårn3", 41, 6, 18, 40, "#bdbdbd"),
+    R("mur", 14, 40, 72, 60, "#9e9e9e"),
+    P("tag1", [[-2, 23], [9, 0], [20, 23]], "#1565c0"), P("tag2", [[80, 23], [91, 0], [102, 23]], "#1565c0"), P("tag3", [[39, 7], [50, -10], [61, 7]], "#1565c0"),
+    ...[16, 26, 36, 46, 56, 66, 76].map((x, i) => R(`tind${i + 1}`, x, 34, 6, 7, "#9e9e9e")),
+    P("port", [[40, 100], [40, 74], [50, 66], [60, 74], [60, 100]], "#5d4037"), R("vindue1", 5, 40, 8, 12, "#263238"), R("vindue2", 87, 40, 8, 12, "#263238"),
+    P("flag", [[50, -10], [50, -22], [62, -16]], "#e53935")] },
+  lastbil: { words: ["lastbil", "lastbilen"], size: [440, 200], main: ["lad", "førerhus"], parts: [
+    R("lad", 0, 10, 68, 62, "#fb8c00", { r: 2 }), R("førerhus", 70, 30, 28, 42, "#e53935", { r: 3 }), R("rude", 78, 36, 16, 14, "#bbdefb"),
+    R("kofanger", 70, 70, 30, 6, "#616161"), C("hjul1", 16, 78, 7.5, "#263238"), C("hjul2", 46, 78, 7.5, "#263238"), C("hjul3", 84, 78, 7.5, "#263238"),
+    C("fælg1", 16, 78, 3, "#b0bec5"), C("fælg2", 46, 78, 3, "#b0bec5"), C("fælg3", 84, 78, 3, "#b0bec5"), R("lygte", 97, 56, 3, 8, "#fff59d")] },
+  bus: { words: ["bus", "bussen"], size: [460, 200], main: ["krop"], parts: [
+    R("krop", 0, 8, 100, 64, "#fdd835", { r: 3 }), ...[4, 20, 36, 52, 68].map((x, i) => R(`vindue${i + 1}`, x, 16, 13, 20, "#bbdefb")),
+    R("forrude", 86, 16, 12, 28, "#bbdefb"), R("dør", 86, 46, 10, 26, "#f9a825"), R("stribe", 0, 42, 84, 4, "#e53935"),
+    C("hjul1", 18, 76, 7, "#263238"), C("hjul2", 78, 76, 7, "#263238"), C("fælg1", 18, 76, 2.8, "#b0bec5"), C("fælg2", 78, 76, 2.8, "#b0bec5")] },
+  palme: { words: ["palme", "palmen", "palmetræ", "palmetræet"], size: [240, 360], main: ["blad1", "blad2", "blad3", "blad4", "blad5"], parts: [
+    P("stamme", [[44, 100], [56, 100], [56, 30], [50, 22], [46, 30]], "#8d6e63"),
+    P("blad1", [[50, 22], [6, 30], [18, 20]], "#2e7d32"), P("blad2", [[50, 22], [94, 30], [82, 20]], "#2e7d32"), P("blad3", [[50, 22], [20, 4], [40, 6]], "#388e3c"),
+    P("blad4", [[50, 22], [80, 4], [60, 6]], "#388e3c"), P("blad5", [[50, 22], [46, 0], [56, 2]], "#43a047"),
+    C("kokos1", 46, 26, 4, "#5d4037"), C("kokos2", 55, 26, 4, "#5d4037")] },
+  busk: { words: ["busk", "busken", "hæk", "hækken"], size: [220, 130], main: ["busk1", "busk2", "busk3"], parts: [
+    C("busk1", 26, 62, 22, "#388e3c"), C("busk3", 74, 62, 22, "#388e3c"), C("busk2", 50, 50, 28, "#43a047"), R("bund", 6, 70, 88, 30, "#388e3c", { r: 6 })] },
+  hegn: { words: ["hegn", "hegnet", "stakit", "stakittet"], size: [440, 130], main: [], parts: [
+    R("lægte1", 0, 34, 100, 8, "#d7ccc8"), R("lægte2", 0, 70, 100, 8, "#d7ccc8"),
+    ...Array.from({ length: 9 }, (_, i) => P(`stolpe${i + 1}`, [[i * 11.5, 100], [i * 11.5, 14], [i * 11.5 + 4, 0], [i * 11.5 + 8, 14], [i * 11.5 + 8, 100]], "#efebe9"))] },
+  stol: { words: ["stol", "stolen"], size: [140, 240], main: ["sæde", "ryg"], parts: [
+    R("ryg", 10, 0, 14, 60, "#8d6e63", { r: 2 }), R("sæde", 10, 52, 80, 10, "#a1887f", { r: 2 }),
+    R("ben1", 12, 60, 8, 40, "#6d4c41"), R("ben2", 80, 60, 8, 40, "#6d4c41")] },
 };
+
+// Ting, hvis dele stikker uden for 0–100 (fx slottets flag), skaleres ind, så rammen passer til det, man ser.
+for (const t of Object.values(LIB)) {
+  let y0 = 0, y1 = 100;
+  for (const p of t.parts) for (const [, y] of p.points || (p.kind === "rect" ? [[0, p.y], [0, p.y + p.h]] : [])) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (y0 >= 0 && y1 <= 100) continue;
+  const k = 100 / (y1 - y0), Y = (y) => (y - y0) * k;
+  t.size = [t.size[0], Math.round(t.size[1] / k)];
+  for (const p of t.parts) {
+    if (p.points) p.points = p.points.map(([x, y]) => [x, Y(y)]);
+    if (p.kind === "rect") { p.y = Y(p.y); p.h *= k; }
+    if (p.kind === "circle") { p.cy = Y(p.cy); }
+    if (p.kind === "ellipse") { p.cy = Y(p.cy); p.ry *= k; }
+  }
+}
 
 /** Flertal ("tre træer", "to røde biler"). */
 export const PLURAL = { raket: ["raketter"], hus: ["huse"], træ: ["træer"], juletræ: ["juletræer"], sol: ["sole", "sole"], måne: ["måner"], sky: ["skyer"],
   bil: ["biler"], båd: ["både", "skibe", "sejlbåde"], fly: ["fly", "flyvemaskiner"], stjerne: ["stjerner"], hjerte: ["hjerter"], blomst: ["blomster"],
   kat: ["katte", "killinger"], hund: ["hunde", "hvalpe"], fisk: ["fisk"], menneske: ["mennesker", "personer", "mænd", "damer", "piger", "drenge", "børn"],
-  snemand: ["snemænd"], bjerg: ["bjerge"], regnbue: ["regnbuer"], gave: ["gaver", "pakker", "julegaver"] };
+  snemand: ["snemænd"], bjerg: ["bjerge"], regnbue: ["regnbuer"], gave: ["gaver", "pakker", "julegaver"],
+  fugl: ["fugle"], sommerfugl: ["sommerfugle"], ballon: ["balloner"], slot: ["slotte", "borge"], lastbil: ["lastbiler"], bus: ["busser"],
+  palme: ["palmer", "palmetræer"], busk: ["buske", "hække"], hegn: ["hegn"], stol: ["stole"] };
 const COUNT = { to: 2, tre: 3, fire: 4, fem: 5, seks: 6, syv: 7, otte: 8, ni: 9, ti: 10, nogle: 3, "et par": 2, par: 2, mange: 6 };
 /** Hvilken ting i flertal? Ren funktion. */
 export function libFindPlural(word) {
@@ -289,11 +345,18 @@ export function mainParts(scene, name) {
 }
 /** "gør huset blåt", "farv bilen grøn", "mal den rød" → { ops, say, name } – uden AI. Ren funktion. */
 export function quickColor(text, scene) {
-  const t = String(text || "").toLowerCase().replace(/[.!?,;:"'“”]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:jarvis )?(?:kan du |vil du |prøv at )?(?:lige )?/, "");
+  const t = String(text || "").toLowerCase().replace(/[.!?,;:"'“”]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:jarvis )?(?:kan du |vil du |prøv at )?(?:lige )?/, "")
+    .replace(/ (?:det hele|alt sammen|alle sammen|alle tingene)(?= )/, " hele");
   const m = /^(?:gør|lav|farv|mal|male|farve)(?: (den her|det her|den|det|\p{L}+))? (?:helt )?(\p{L}+)$/u.exec(t);
   if (!m) return null;
   const colour = colorWord(m[2]); if (!colour) return null;
-  const w = m[1];
+  const w = m[1], sel = (scene.sel || []).filter((n) => scene.objects?.[n]);
+  // flere: "gør dem røde" (de valgte), "farv det hele blåt" (alt)
+  const many = w === "dem" ? sel : w === "hele" || w === "alt" || w === "alle" ? Object.keys(scene.objects || {}) : !w || /^(den|det|den her|det her)$/.test(w) ? (sel.length > 1 ? sel : null) : null;
+  if (many?.length) {
+    const ids = many.flatMap((n) => mainParts(scene, n)); if (!ids.length) return null;
+    return { ops: { update: ids.map((id) => ({ id, fill: colour })) }, say: `${many.length} ting er nu ${m[2]}`, name: many.at(-1), names: many };
+  }
   const name = !w || /^(den|det|den her|det her)$/.test(w) ? (scene.last && scene.objects?.[scene.last] ? scene.last : Object.keys(scene.objects || {}).length === 1 ? Object.keys(scene.objects)[0] : "") : findObject(scene, w);
   if (!name) return null;
   const ids = mainParts(scene, name); if (!ids.length) return null;

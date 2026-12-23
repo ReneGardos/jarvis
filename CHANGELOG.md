@@ -1,5 +1,13 @@
 # Changelog
 
+## Lærred 11: vælg flere, "det hele", gruppér og 10 nye ting (app v334)
+
+- **Vælg flere:** tryk på ☑︎ (eller hold Shift) og tryk på de ting, der skal med. De får gul ramme og kan trækkes samlet. Sig så fx "gør dem større", "flyt dem til venstre", "gør dem røde", "drej dem" eller "slet dem". Afstanden mellem dem skalerer med.
+- **Det hele:** "flyt det hele til venstre", "gør det hele større", "farv det hele blåt", "spejlvend alt".
+- **Gruppér:** "gruppér huset og træet" eller "gruppér dem" gør flere ting til én ting, der hedder "gruppen". Billedet ser ud præcis som før.
+- **10 nye ting** (31 i alt): fugl, sommerfugl, ballon, slot, lastbil, bus, palme, busk, hegn og stol, også i flertal ("tegn tre fugle").
+- På telefonen står knapperne på én linje, og teksten med det, du sagde, fylder mindre over tegningen.
+
 ## v333 – Tydeligere plantegning og udestue med glas
 - **Plan:** rummene er tonet efter type (bad, wc og bryggers blå; stue og køkken varm; værelser neutral; udhus grøn) og følger rummets rigtige form. Dør- og vinduesmærker skjules, når hele huset vises, og kommer frem ved zoom.
 - **Udestue/udhus:** lette rum fra billedet får glas fra gulv til tag mellem stolperne og tynde vægge – i plan og 3D.

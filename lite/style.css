@@ -6797,6 +6797,12 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .sk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sk-bar button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 8px 12px; font: inherit; cursor: pointer; }
 .sk-bar button.on { border-color: var(--accent, #6ea8ff); box-shadow: inset 0 0 0 1px var(--accent, #6ea8ff); }
+@media (max-width: 520px) {   /* telefon: knapperne på én linje, status på linjen under, mindre tekst over tegningen */
+  .sk-bar { gap: 6px; }
+  .sk-bar button { padding: 7px 9px; }
+  .sk-bar .sk-status { order: 9; flex-basis: 100%; min-height: 0; }
+  .sk-heard { left: 8px; right: 8px; bottom: 8px; padding: 5px 9px; font-size: 13px; }
+}
 .sk-mic { font-weight: 600; }
 .sk-mic.on { background: #c62828 !important; border-color: #c62828 !important; color: #fff !important; animation: skPulse 1.6s ease-in-out infinite; }
 @keyframes skPulse { 50% { box-shadow: 0 0 0 6px rgba(198, 40, 40, .25); } }
