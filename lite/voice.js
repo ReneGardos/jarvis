@@ -601,7 +601,7 @@ async function listenNative() {
 }
 
 // Uden en side, der lytter med: fortæl talegenkendelsen, hvilke ordrer der plejer at komme. Ellers staver den "lav" som "læv".
-const COMMANDS = "Tegn en raket. Lav et billede. Lav en PDF-fil. Lav en graf. Lav en 3D-tegning. Skriv et brev. Vis mine opgaver. Åbn lærredet. Åbn bordet. Send en mail til kunden om rengøring, faktura og tilbud.";
+const COMMANDS = "Tegn en raket. Lav et billede. Lav en PDF-fil. Lav en graf. Lav en 3D-tegning. Tegn et hus på 120 kvadratmeter med tre værelser. Tegn en reol på 80 gange 30 gange 200 centimeter. Skriv et brev. Vis mine opgaver. Åbn lærredet. Åbn bordet. Send en mail til kunden om rengøring, faktura og tilbud.";
 /** Send lyd til talegenkendelsen. Returnerer { text } eller { error }. */
 async function stt(blob, type) {
   const lang = state.settings.lang === "en" ? "en" : "da";

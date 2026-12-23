@@ -229,6 +229,20 @@ async def run(p, name, viewport, touch):
     await say("ret tegningen selv"); await page.wait_for_selector("#skCanvas", timeout=15000); await page.evaluate("import('./sketch-ui.js').then((m) => m.hear('tilføj en sol på himlen'))")
     await page.locator(".bd-back").click(); await page.wait_for_function("window.__bd.snapshot().board.panels[0].scene.objects.sol && document.querySelector('.bord')", timeout=15000)
     assert await page.locator(".bd-back").count() == 0
+    # 10 – rigtige mål: hus og møbel i 2D og 3D, uden AI
+    await say("luk alt"); ai.clear(); await say("tegn et hus på 120 kvadratmeter med tre værelser"); await page.wait_for_selector(".bd-plan svg", timeout=20000); await shot("6-hus")
+    b = await B(); assert b["panels"][0]["kind"] == "hus" and not ai, (ai, kinds(b)); await say("gør stuen 5 meter bred")
+    pr = await page.evaluate("import('./core.js').then((c) => c.state.settings.cadProjects[0])"); assert pr["id"] == b["panels"][0]["projId"] and pr["model"]["walls"] == (await B())["panels"][0]["model"]["walls"], "gemt som projekt"
+    await say("vis det i 3D"); await page.wait_for_selector(".bd-body[data-ready] .bd-3d canvas", timeout=40000); await shot("7-hus3d"); await say("tag taget af"); await page.wait_for_timeout(600); await shot("8-udentag")
+    await say("tegn en reol på 80 gange 30 gange 200 i eg"); await page.wait_for_function("document.querySelectorAll('.bd-body[data-ready] .bd-3d canvas').length === 2", timeout=30000); await say("gør den 90 cm bred"); b = await B(); assert b["panels"][1]["spec"]["w"] == 900 and not ai, b["panels"][1]["spec"]; await shot("9-reol")
+    await say("vis den i 2D"); await page.wait_for_selector('.bd-panel[data-kind="ting"] .bd-plan svg', timeout=8000); await say("lav en stykliste"); assert "side: 2000 × 300 × 18 mm" in (await B())["panels"][2]["md"]
+    await say("saml det hele i en pdf"); await page.wait_for_timeout(2500); await shot("10-maalpdf")
+    async with page.expect_download(timeout=40000) as dl:
+        await say("gem pdf'en")
+    data = pathlib.Path(await (await dl.value).path()).read_bytes(); assert sum(len(q.images) for q in PdfReader(io.BytesIO(data)).pages) >= 2
+    if SHOTS: (SHOTS / f"{name}-maal.pdf").write_bytes(data)
+    await say("vis huset som hologram"); await page.wait_for_selector("#holoCad", timeout=20000); await page.wait_for_timeout(1500); await shot("11-holo"); await say("fladt tag"); assert (await B())["panels"][0]["model"]["roof"]["type"] == "flat"; await page.wait_for_selector("#holoCad"); await page.evaluate("import('./holo-cad.js').then((m) => m.closeHologram())")
+    await say("ret huset selv"); await page.wait_for_selector(".cad-app", timeout=20000); await page.locator(".bd-back").click(); await page.wait_for_selector(".bord", timeout=15000); assert not ai, ai
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")
@@ -243,7 +257,7 @@ async def main():
     if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
     wav = pathlib.Path(tempfile.mkdtemp()) / 'tale.wav'; speech_wav(wav)
     async with async_playwright() as p:
-        await voice(p, wav)
+        if not (len(sys.argv) > 2): await voice(p, wav)
         await run(p, "computer", {"width": 1360, "height": 860}, False)
         await run(p, "ipad", {"width": 820, "height": 1180}, True)
         await run(p, "telefon", {"width": 390, "height": 844}, True)

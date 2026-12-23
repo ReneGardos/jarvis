@@ -1,5 +1,14 @@
 # Changelog
 
+## App v365 – Design med rigtige mål på Bordet, 2D og 3D, med stemmen
+- **Huse:** "Tegn et hus på 120 kvadratmeter med tre værelser", "tegn et rum på 4 gange 5 meter", "byg en carport på 6 gange 4 meter". Planen kommer frem med rum, m² og mål. Arealet og ydermålene passer med det, der blev sagt. Uden AI.
+- **Ret med ord:** "gør stuen 5 meter bred", "sæt en dør mellem køkkenet og stuen", "tilføj et værelse", "fladt tag", "to etager", "indret stuen".
+- **Se det:** Plan, Facade, 3D med målpile og **hologram** ("vis det som hologram", "tag taget af", "vis facaden mod nord").
+- **Samme tegning som siden Tegning:** huset gemmes som et projekt. "Vis mit hus" henter den tegning, der er i gang, og "ret huset selv" åbner den i Tegning.
+- **Møbler og ting:** reol, skab, kommode, bord, skrivebord, bænk, stol, seng, hylde, kasse, højbed – "tegn en reol på 80 gange 30 gange 200 i eg", så "gør den 90 cm bred" og "en hylde mere". Arbejdstegning i mm, 3D og "lav en stykliste". Andre ting ("et hundehus på 100 gange 70 gange 80") bygger AI'en af dele i mm.
+- "Saml det hele i en pdf" tager tegninger, 3D og stykliste med. Huse kan også gemmes som DXF, STEP og STL, ting som STL.
+- Kendte grænser: rumfordelingen er et forslag, ikke et projekt fra en arkitekt; konstruktioner og styrke er ikke regnet ud.
+
 ## v364 – Planløsning: flere muligheder
 
 - **Flere forslag:** op til seks varianter pr. idé (før fire) og en ny idé, **Rum for sig**: væggene mellem stue og spisestue fjernes, køkkenet beholder sin dør.

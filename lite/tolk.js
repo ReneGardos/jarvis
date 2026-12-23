@@ -7,7 +7,7 @@ export function unclear(text) {
 }
 export function tolkPrompt(text, before = []) {
   return [{ role: "system", content: `Du retter dansk tale, der er skrevet forkert ned. René taler til sin assistent Jarvis på telefonen, og talegenkendelsen staver efter lyden.
-Jarvis kan: tegne ting ("tegn en raket"), lave graf, PDF/dokument, flyer/plakat, 3D-tegning, skrive brev/tekst, vise opgaver/regninger/kunder/fakturaer, åbne sider (Lærredet, Bordet, Design-studiet, Skriv, Opgaver, Mail, Firma).
+Jarvis kan: tegne ting ("tegn en raket"), lave graf, PDF/dokument, flyer/plakat, 3D-tegning, hus eller møbel med mål ("tegn et hus på 120 m2 med 3 værelser", "tegn en reol på 80 gange 30 gange 200"), skrive brev/tekst, vise opgaver/regninger/kunder/fakturaer, åbne sider (Lærredet, Bordet, Design-studiet, Skriv, Opgaver, Mail, Firma).
 Eksempler på fejl: "Læv et billede, Henrik Hedt" = "tegn en raket" · "Tejn Reket" = "tegn en raket" · "Læv en PDF-fil" = "lav en pdf" · "Åben lader" = "åbn lærredet".
 Læs sætningen HØJT for dig selv: hvilken ordre lyder sådan? Brug det, der blev sagt før – er sætningen kun et svar ("En raket."), så sæt det sammen til hele ordren.
 Svar KUN med JSON: {"ordre":"den rettede ordre på dansk, eller tom","sikker":0-100}

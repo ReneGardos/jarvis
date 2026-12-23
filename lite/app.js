@@ -89,6 +89,7 @@ import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCar
 import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import * as SketchUI from "./sketch-ui.js";
 import { wantsBoard } from "./bord.js";
+import { maalKind } from "./maal.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderWeb } from "./web-ui.js";
@@ -1311,7 +1312,7 @@ function renderChat() {
     // Byggesag fra en adresse: "lav en byggesag/ansøgning/tilbud for Skovvej 4, 8800 Viborg" → alt hentes, huset tegnes, sagsmappe klar
     let caseAsk = !img && !files.length ? detectCaseIntent(text) : null;
     // "lav plantegningen" / "tegn huset" uden adresse → brug adressen fra tidligere i samtalen
-    if (!caseAsk && !img && !files.length && wantsHouseDrawing(text)) {
+    if (!caseAsk && !img && !files.length && wantsHouseDrawing(text) && !maalKind(wish(text))) {
       const adr = conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
       if (adr) caseAsk = { adresse: adr, purpose: "projekt", annex: null };
     }
