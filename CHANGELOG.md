@@ -1,5 +1,11 @@
 # Changelog
 
+## v316 – Plantegning fra billede tegnes rigtigt op
+- **Ny metode:** AI'en peger rummene ud på billedet og læser de trykte mål; vægge, målestok, døre og vinduer regnes derefter ud i Jarvis. Før skrev AI'en selv alle vægge og digtede et andet hus.
+- **Alle rum med:** også gang, entré, wc, bryggers og udhus – og husets rigtige form med fremspring.
+- **Målestok fra de trykte mål** (fx "3,46m"); uden mål bruges et anslået areal.
+- **Besked bagefter:** hvor mange rum, m², døre og vinduer der blev fundet, og hvad der blev udeladt (fx overdækket terrasse).
+
 ## v315 – Billeder i chatten virker igen, og plantegninger kan tegnes op
 
 - **Fejlen:** "billedforståelse kræver en vision-model". Groq har kun én åben billedmodel tilbage (qwen3.8), og beskeden var 292 tokens for lang til dens loft på 7.000 pr. minut. AI-serveren holder nu billedkald på højst 4.000 tokens, så to kald kan nås i samme minut, og de døde modeller er fjernet.
