@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attachSite, outbuildingModel } from "../site-attach.js";
+import { attachSite, outbuildingModel, buildingName } from "../site-attach.js";
 import { traceToModel } from "../plan-trace.js";
 import { HUS } from "./plantrace.test.js";
 import { validateModel, bounds } from "../cad.js";
@@ -30,7 +30,7 @@ test("uden tegning eller uden kortdata siges det ligeud", () => {
 });
 test("et udhus fra kortet bliver sin egen lille plantegning", () => {
   const r = attachSite(hus(), dossier()), u = outbuildingModel(r.m.site.udhuse[0], 1); assert.ok(u); assert.ok(validateModel(u).ok);
-  assert.equal(u.walls.length, 4); assert.equal(u.walls.flatMap((w) => w.openings).length, 1); assert.equal(u.labels[0].text, "Skur"); assert.equal(Math.min(...u.walls.map((w) => Math.min(w.x1, w.x2))), 0);
+  assert.equal(u.walls.length, 4); assert.equal(u.walls.flatMap((w) => w.openings).length, 1); assert.match(u.labels[0].text, /Skur/); assert.equal(Math.min(...u.walls.map((w) => Math.min(w.x1, w.x2))), 0);
   assert.equal(outbuildingModel({ pts: [[0, 0]] }), null); assert.equal(outbuildingModel({ type: "Garage", pts: [[0, 0], [6000, 0], [6000, 3500], [0, 3500]] }).walls.flatMap((w) => w.openings)[0].width, 2400);
 });
 
@@ -41,4 +41,12 @@ test("naboernes bygninger bliver ikke til anekser: kun bygninger inden for skell
   const uden = { ...d, matrikel: { grundareal: null, omrids: [] } }, r2 = attachSite(hus(), uden); assert.ok(!r2.fejl, r2.fejl); assert.equal(r2.m.site.grundPts, undefined);
   assert.ok(r2.m.site.udhuse.length <= 3 && r2.m.site.udhuse.length >= 1, "højst tre, tæt på huset: " + r2.m.site.udhuse.length); assert.match(r2.noter.join(" "), /Skellet kunne ikke hentes/); assert.match(r2.noter.join(" "), /sandsynligvis er naboens/);
   const kunNaboer = { ...uden, fodaftryk: { ...d.fodaftryk, udhuse: [nabo(500060, 6200000)] }, deleTyper: { 0: "Anneks" } }; assert.match(attachSite(hus(), kunNaboer).fejl, /ikke noget at lægge ind/);
+});
+
+test("bygninger får et navn, der siger noget: skur, udhus, garage – ikke seks gange \"Anneks\"", () => {
+  const sq = (w, d) => [[0, 0], [w, 0], [w, d], [0, d]];
+  assert.equal(buildingName({ type: "Anneks", areal: 9, pts: sq(3000, 3000) }), "Skur"); assert.equal(buildingName({ type: "Bygning", areal: 16, pts: sq(4000, 4000) }), "Udhus");
+  assert.equal(buildingName({ type: "Anneks", areal: 36, pts: sq(6000, 6000) }), "Garage"); assert.equal(buildingName({ type: "Anneks", areal: 70, pts: sq(10000, 7000) }), "Anneks"); assert.equal(buildingName({ type: "carport", areal: 20, pts: sq(5000, 4000) }), "Carport");
+  const d = dossier(); d.fodaftryk.udhuse = [{ ring: ring(499992, 6199992, 499995, 6199995), areal: 9, type: "Anneks" }, { ring: ring(500016, 6200010, 500019, 6200013), areal: 9, type: "Anneks" }]; d.deleTyper = { 0: "Anneks", 1: "Anneks" };
+  assert.deepEqual(attachSite(hus(), d).m.site.udhuse.map((u) => u.type), ["Skur 1", "Skur 2"]);
 });
