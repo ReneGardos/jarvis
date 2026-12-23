@@ -6878,6 +6878,19 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .ivb-news { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
 .ivb-mini { border-top: 1px solid var(--line); } .ivb-mini:first-child { border-top: 0; }
 .iv-rowb.ivb-rec { grid-template-columns: minmax(0, 1fr) auto; }
+.ivb-dele { font-size: 12.5px; } .ivb-dele summary { cursor: pointer; color: var(--muted); } .ivb-dele ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.ivb-dele li { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(40px, 1fr) 3.4em; gap: 8px; align-items: center; } .ivb-dele li b { text-align: right; }
+.ivb-dele svg { width: 100%; height: 8px; } .ivb-dele .mid { fill: var(--line); } .ivb-dele .pos { fill: var(--ok); } .ivb-dele .neg { fill: var(--bad); }
+.ivh-h { margin: 8px 0 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.ivh { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; }
+.ivh-t { display: grid; gap: 1px; padding: 7px 6px; border: 0; border-radius: 8px; font: inherit; color: var(--text); text-align: left; cursor: pointer; min-width: 0; background: var(--panel2); }
+.ivh-t b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivh-t small { font-size: 11.5px; }
+.ivh-t.u2 { background: rgba(79, 209, 161, .42); } .ivh-t.u1 { background: rgba(79, 209, 161, .2); } .ivh-t.d1 { background: rgba(240, 107, 126, .2); } .ivh-t.d2 { background: rgba(240, 107, 126, .45); }
+.ivb-bt { display: block; width: 100%; height: 90px; margin: 8px 0 4px; } .ivb-bt line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; } .ivb-bt .top { fill: var(--accent, #4f7cff); } .ivb-bt .alle { fill: var(--muted); opacity: .55; }
+.ivb-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 3px 0 6px; } .ivb-key.ivb-k1 { background: var(--accent, #4f7cff); margin-left: 0; } .ivb-key.ivb-k2 { background: var(--muted); opacity: .55; }
+.ivr { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.ivr li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) 3em; column-gap: 8px; align-items: center; } .ivr li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ivr li b { text-align: right; } .ivr li small { grid-column: 2 / -1; font-size: 11px; }
+.ivr svg { width: 100%; height: 8px; } .ivr .bg { fill: var(--line); } .ivr .fg { fill: var(--warn, #e9b949); }
 
 /* ---------- Investering: sammenlign, fordeling, import og kommende regnskaber (invest-plus-ui.js) ---------- */
 #ivPlus:empty { display: none; }

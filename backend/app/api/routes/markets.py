@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user, require_feature
@@ -78,3 +79,14 @@ async def ideas(symbols: str = "", db: AsyncSession = Depends(get_db)):
     """Jarvis' bud: målt rangliste over et fast univers + brugerens liste (30 min cache). Ikke rådgivning."""
     from app.services import ideas as I
     return await _safe(I.ideas(db, _list(symbols)[:12]))
+
+
+class RiskIn(BaseModel):
+    positioner: list[dict] = Field(default_factory=list, max_length=30)
+
+
+@router.post("/risk")
+async def risk(body: RiskIn, db: AsyncSession = Depends(get_db)):
+    """Risiko i en beholdning: udsving, værste dag, største fald, beta og hvad der følges ad."""
+    from app.services import ideas as I
+    return await _safe(I.portfolio_risk(db, body.positioner))

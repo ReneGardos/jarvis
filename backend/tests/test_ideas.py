@@ -49,3 +49,33 @@ def test_tilbageblik_sammenligner_toppen_med_alle():
     t = I.lookback(series, set(), days=63, top=3)
     assert t["antal"] == 12 and t["top_snit_pct"] > t["alle_snit_pct"] > t["bund_snit_pct"] and all(s.startswith("op") for s in t["top"])
     assert I.lookback({"a": serie(100, 0.1)}, set()) is None
+
+
+def test_score_kan_laeses_del_for_del_og_moenter_hentes_fra_yahoo():
+    i = I.score_idea(serie(100, 0.12, hak=0.006))
+    assert set(i["dele"]) == {"Momentum 12 mdr.", "Momentum 3 mdr.", "Trend", "Afstand til top", "Overophedet", "Udsving"}
+    assert abs(50 + sum(i["dele"].values()) - i["score"]) <= 0.6 and i["dele"]["Trend"] == 8.0 and "afkast_1d" in i
+    n = I.news_adjust(i, [{"titel": "Novo rekord", "url": "https://x", "sentiment": 1.0}], "Novo")
+    assert n["dele"]["Dagens nyheder"] == 3.0
+    from app.services import markets as M
+    assert I.yahoo_symbol(M.resolve("btc"), "btc") == "BTC-USD" and I.yahoo_symbol(M.resolve("sol"), "sol") == "SOL-USD" and I.yahoo_symbol(M.resolve("novo"), "novo").endswith(".CO")
+
+
+def test_efterproevning_maaned_for_maaned():
+    series = {f"op{i}": serie(100, 0.10 + i * 0.01, 520, hak=0.004) for i in range(6)} | {f"ned{i}": serie(100, -0.10 - i * 0.01, 520, hak=0.004) for i in range(6)}
+    b = I.backtest_monthly(series, set(), top=3)
+    assert b["perioder"] == 12 and b["slog_snittet"] == 12 and b["forskel_pct"] > 0 and b["raekke"][0]["maaneder_siden"] == 12 and b["raekke"][-1]["maaneder_siden"] == 1
+    assert I.backtest_monthly({"a": serie(100, 0.1)}, set()) is None
+
+
+def test_risiko_i_beholdning_udsving_vaerste_dag_fald_beta_og_spredning():
+    import math
+    a = [100 * (1 + 0.02 * math.sin(i / 3)) * (1.0005 ** i) for i in range(300)]
+    b = [100 * (1 - 0.02 * math.sin(i / 3)) * (1.0005 ** i) for i in range(300)]          # svinger modsat a
+    r = I.risk_stats({"a": a, "b": b}, {"a": 50, "b": 50}, a)
+    alene = I.risk_stats({"a": a}, {"a": 100}, a)
+    assert r["udsving_pct"] < alene["udsving_pct"] / 5 and r["spredning_gevinst_pct"] > 80          # modsatte udsving udligner hinanden
+    assert alene["beta"] == 1.0 and alene["korrelation_sp500"] == 1.0 and alene["stoerste_fald_pct"] < 0 and alene["vaerste_dag_95_pct"] > 0
+    assert r["foelges_ad"][0]["korrelation"] < -0.9 and r["modsat"] and r["bidrag"][0]["vaegt_pct"] == 50.0
+    assert I.risk_stats({"a": a[:20]}, {"a": 1}) is None and I.risk_stats({"a": a}, {"a": 0}) is None
+    assert round(sum(x["andel_af_risiko_pct"] for x in I.risk_stats({"a": a, "b": [v * 1.5 for v in a]}, {"a": 30, "b": 70})["bidrag"])) == 100
