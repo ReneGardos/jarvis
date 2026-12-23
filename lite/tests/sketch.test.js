@@ -102,3 +102,78 @@ test("filnavn og fortryd-stak", () => {
   let st = []; for (let i = 0; i < 40; i++) st = pushUndo(st, i);
   assert.equal(st.length, 30); assert.equal(st[0], 10);
 });
+
+// ---------- Tale & tegning 8: ting med egne rammer ----------
+test("ting: dele i 0-100 inde i rammen passer sammen og flyttes/skaleres/drejes samlet", async () => {
+  const m = await import("../sketch.js");
+  let r = m.applyOps(m.emptyScene(), { objects: [{ name: "Raket", box: [400, 80, 200, 520] }], add: [
+    { group: "raket", id: "krop", kind: "rect", x: 30, y: 22, w: 40, h: 56 }, { group: "raket", id: "vindue", kind: "circle", cx: 50, cy: 40, r: 9 },
+    { group: "raket", id: "spids", kind: "polygon", points: [[30, 22], [50, 0], [70, 22]] }] });
+  let sc = r.scene;
+  assert.deepEqual(Object.keys(sc.objects), ["raket"]); assert.equal(sc.last, "raket");
+  let v = m.resolve(sc), by = (id) => v.find((s) => s.id === id);
+  assert.deepEqual([by("krop").x, by("krop").y, by("krop").w], [460, 80 + 0.22 * 520, 80]);
+  assert.equal(by("vindue").kind, "circle"); assert.equal(by("vindue").r, 18, "cirklen er rund (r i % af bredden)");
+  assert.deepEqual(by("spids").points[1], [500, 80]);
+  // flyt + større: delene følger med og bevarer forholdet
+  sc = m.applyOps(sc, { transform: [{ name: "raketten", dx: -200, scale: 0.5 }] }).scene;
+  v = m.resolve(sc);
+  const f = sc.objects.raket;
+  assert.deepEqual([f.x + f.w / 2, f.y + f.h / 2, f.w, f.h], [300, 340, 100, 260]);
+  assert.equal(v.find((s) => s.id === "vindue").r, 9);
+  // drej 90°: rektangler bliver polygoner, ingen dele forsvinder
+  sc = m.applyOps(sc, { transform: [{ name: "raket", rotate: 90 }] }).scene;
+  v = m.resolve(sc); assert.equal(v.length, 3); assert.ok(v.every((s) => s.kind === "polygon"));
+  const b = m.bounds(m.view(sc)); assert.ok(b.w > b.h, "drejet raket ligger ned");
+  // spejlvend og fjern hele tingen ved navn
+  sc = m.applyOps(sc, { transform: [{ name: "raket", flip: true }] }).scene; assert.equal(sc.objects.raket.flip, true);
+  r = m.applyOps(sc, { remove: ["raketten"] });
+  assert.equal(r.scene.shapes.length, 0); assert.deepEqual(r.scene.objects, {}); assert.equal(r.removed.length, 3);
+});
+
+test("ting: beskrivelsen til AI'en viser rammer, dele og den sidste ting", async () => {
+  const m = await import("../sketch.js");
+  const sc = m.applyOps(m.emptyScene(), { objects: [{ name: "hus", box: [100, 300, 250, 250] }], add: [{ group: "hus", id: "mur", kind: "rect", x: 0, y: 30, w: 100, h: 70 }, { id: "streg", kind: "line", points: [[0, 0], [10, 10]] }] }).scene;
+  const d = m.describe(sc);
+  assert.match(d, /TING hus: box \[100,300,250,250\] ← den sidste/); assert.match(d, /mur rect x0 y30 w100 h70/); assert.match(d, /LØSE FIGURER/);
+  const p = m.sketchPrompt(sc, "tegn et træ ved siden af huset")[0].content;
+  assert.match(p, /"transform"/); assert.match(p, /0 til 100/); assert.match(p, /PRÆCIS/);
+  // dele med en ukendt ting bliver løse figurer i stedet for at forsvinde
+  const r = m.applyOps(m.emptyScene(), { add: [{ group: "sol", kind: "circle", cx: 100, cy: 100, r: 40 }] });
+  assert.equal(r.scene.shapes.length, 1); assert.equal(r.scene.shapes[0].group, undefined);
+  // gamle tegninger uden ting virker som før
+  const old = { title: "", bg: "#000", shapes: [{ id: "a", kind: "rect", x: 1, y: 2, w: 3, h: 4, fill: "#fff", stroke: "none" }], motion: [] };
+  assert.deepEqual(m.resolve(old), old.shapes);
+  assert.equal(m.applyOps(old, { add: [{ kind: "circle", cx: 1, cy: 1, r: 1 }] }).scene.shapes.length, 2);
+});
+
+test("hurtige kommandoer: flyt, større, mindre, drej, spejlvend og slet uden AI", async () => {
+  const m = await import("../sketch.js");
+  const sc = m.applyOps(m.emptyScene(), { objects: [{ name: "raket", box: [400, 80, 200, 520] }, { name: "hus", box: [100, 300, 250, 250] }],
+    add: [{ group: "raket", id: "k", kind: "rect", x: 0, y: 0, w: 100, h: 100 }, { group: "hus", id: "v", kind: "rect", x: 0, y: 0, w: 100, h: 100 }] }).scene;
+  const q = (t) => m.quickOps(t, sc)?.ops ?? null;
+  assert.deepEqual(q("Flyt raketten til venstre."), { transform: [{ name: "raket", dx: -90, dy: 0 }] });
+  assert.deepEqual(q("flyt huset lidt til højre"), { transform: [{ name: "hus", dx: 45, dy: 0 }] });
+  assert.deepEqual(q("flyt den lidt op"), { transform: [{ name: "hus", dx: 0, dy: -45 }] }, "den = den sidste ting");
+  assert.deepEqual(q("gør raketten større"), { transform: [{ name: "raket", scale: 1.3 }] });
+  assert.ok(q("gør den lidt mindre").transform[0].scale < 1);
+  assert.deepEqual(q("gør den dobbelt så stor"), { transform: [{ name: "hus", scale: 2 }] });
+  assert.deepEqual(q("gør huset bredere"), { transform: [{ name: "hus", sw: 1.3 }] });
+  assert.deepEqual(q("drej raketten 45 grader"), { transform: [{ name: "raket", rotate: 45 }] });
+  assert.deepEqual(q("drej den til venstre"), { transform: [{ name: "hus", rotate: -15 }] });
+  assert.deepEqual(q("spejlvend huset"), { transform: [{ name: "hus", flip: true }] });
+  assert.deepEqual(q("slet huset"), { remove: ["hus"] });
+  assert.deepEqual(q("læg raketten i midten"), { transform: [{ name: "raket", to: [500, 350] }] });
+  assert.deepEqual(q("flyt den øverst til højre").transform[0].to, [800, 140]);
+  for (const t of ["gør raketten rød", "tegn et træ ved siden af huset", "flyt bilen til venstre", "tegn en sol"]) assert.equal(q(t), null, t);
+  assert.equal(m.quickOps("gør den større", m.emptyScene()), null, "intet tegnet endnu");
+});
+
+test("streaming: ting og dele kan læses, mens AI'en stadig skriver", async () => {
+  const m = await import("../sketch.js");
+  const raw = '{"title":"Raket","objects":[{"name":"raket","box":[400,80,200,520]}],"add":[{"group":"raket","id":"krop","kind":"rect","x":30,"y":22,"w":40,"h":56},{"group":"raket","id":"sp';
+  assert.deepEqual(m.partialList(raw, "objects"), [{ name: "raket", box: [400, 80, 200, 520] }]);
+  assert.equal(m.partialAdds(raw).length, 1);
+  const sc = m.applyOps(m.emptyScene(), { objects: m.partialList(raw, "objects"), add: m.partialAdds(raw) }).scene;
+  assert.equal(m.resolve(sc)[0].x, 460);
+});

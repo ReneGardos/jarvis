@@ -52,7 +52,75 @@ export function sketchIntent(text) {
 }
 
 // ---------- Scene ----------
-export const emptyScene = (title = "") => ({ title, bg: "#0b1220", shapes: [], motion: [], seconds: 6, v: 1 });
+export const emptyScene = (title = "") => ({ title, bg: "#0b1220", shapes: [], objects: {}, motion: [], seconds: 6, v: 2 });
+
+// ---------- Ting (objekter) ----------
+// En ting (raket, hus, træ …) er en ramme på lærredet { x, y, w, h, rot, flip }. Dens dele har koordinater 0–100
+// INDE i rammen, så delene altid passer sammen, og hele tingen kan flyttes, skaleres, drejes og spejlvendes præcist
+// ved kun at ændre rammen. Figurer uden ting (gamle tegninger, frihåndsstreger) står direkte i lærredets koordinater.
+/** Et pænt, kort navn til en ting. Ren funktion. */
+export function objName(v) { return String(v ?? "").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}_-]+/gu, "").slice(0, 24); }
+/** Gør en ramme sikker. Ren funktion. */
+export function cleanFrame(f, old = null) {
+  if (!f || typeof f !== "object") return old;
+  const b = Array.isArray(f.box) ? { x: f.box[0], y: f.box[1], w: f.box[2], h: f.box[3] } : f;
+  return { x: num(b.x, -W, 2 * W, old?.x ?? W / 2 - 150), y: num(b.y, -H, 2 * H, old?.y ?? H / 2 - 150), w: num(b.w, 4, 3 * W, old?.w ?? 300), h: num(b.h, 4, 3 * H, old?.h ?? 300),
+    rot: num(f.rot ?? f.rotate, -3600, 3600, old?.rot ?? 0) % 360, flip: f.flip === undefined ? !!old?.flip : !!f.flip };
+}
+/** Punkt fra tingens 0–100-koordinater til lærredet. Ren funktion. */
+export function toCanvas(f, u, v) {
+  let x = f.x + (u / 100) * f.w, y = f.y + (v / 100) * f.h;
+  const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+  if (f.flip) x = 2 * cx - x;
+  if (f.rot) { const a = (f.rot * Math.PI) / 180, dx = x - cx, dy = y - cy; x = cx + dx * Math.cos(a) - dy * Math.sin(a); y = cy + dx * Math.sin(a) + dy * Math.cos(a); }
+  return [x, y];
+}
+/**
+ * Alle figurer i lærredets koordinater (det, der tegnes, bliver til 3D og bliver til video). Ren funktion.
+ * Rektangler og ellipser i en drejet ting bliver til polygoner.
+ */
+export function resolve(scene) {
+  const objs = scene.objects || {};
+  return scene.shapes.map((s) => {
+    const f = s.group && objs[s.group]; if (!f) return s;
+    const sx = f.w / 100, sy = f.h / 100, k = Math.sqrt(sx * sy), turned = !!f.rot;
+    const o = { ...s };
+    if (s.kind === "text") { [o.x, o.y] = toCanvas(f, s.x, s.y); o.size = Math.max(6, s.size * sy); return o; }
+    if (s.kind === "line") { o.points = s.points.map(([u, v]) => toCanvas(f, u, v)); o.width = Math.max(1, s.width * k); return o; }
+    if (s.kind === "polygon") { o.points = s.points.map(([u, v]) => toCanvas(f, u, v)); if (f.flip) o.points.reverse(); return o; }
+    if (!turned) {
+      if (s.kind === "rect") { const [x0, y0] = toCanvas(f, s.x, s.y), [x1, y1] = toCanvas(f, s.x + s.w, s.y + s.h); return { ...o, x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0), r: (s.r || 0) * k }; }
+      // en cirkel forbliver rund: radius regnes i % af tingens bredde
+      const [cx, cy] = toCanvas(f, s.cx, s.cy);
+      if (s.kind === "circle") return { ...o, cx, cy, r: s.r * sx };
+      return { ...o, cx, cy, rx: s.rx * sx, ry: s.ry * sy };
+    }
+    const loc = s.kind === "circle" ? { ...s, kind: "ellipse", rx: s.r, ry: (s.r * sx) / sy } : s;
+    return { ...o, kind: "polygon", points: outline(loc, 48).map(([u, v]) => toCanvas(f, u, v)) };
+  });
+}
+/** Scenen med alle figurer på lærredet – klar til at tegne, 3D og video. Ren funktion. */
+export const view = (scene) => ({ ...scene, shapes: resolve(scene) });
+/** Find en ting ud fra det, René siger ("raketten", "det røde hus", "træet"). Ren funktion. */
+export function findObject(scene, word) {
+  const names = Object.keys(scene.objects || {}); if (!names.length) return "";
+  const w = objName(word); if (!w) return "";
+  if (names.includes(w)) return w;
+  for (const suf of ["erne", "ene", "en", "et", "ne", "n", "t", "e"]) if (w.endsWith(suf) && names.includes(w.slice(0, -suf.length))) return w.slice(0, -suf.length);
+  return names.find((n) => w.startsWith(n) && w.length - n.length <= 4) || names.find((n) => n.startsWith(w) && n.length - w.length <= 3) || "";
+}
+/** Flyt, skalér, drej eller spejlvend en hel ting – kun rammen ændres. Ren funktion. */
+export function transformFrame(f, t) {
+  const o = { ...f }, cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+  const sc = num(t.scale, 0.05, 20, 1), sw = num(t.sw ?? t.scaleX, 0.05, 20, 1) * sc, sh = num(t.sh ?? t.scaleY, 0.05, 20, 1) * sc;
+  o.w = Math.max(4, f.w * sw); o.h = Math.max(4, f.h * sh);
+  let ncx = cx + num(t.dx, -3 * W, 3 * W, 0), ncy = cy + num(t.dy, -3 * H, 3 * H, 0);
+  if (Array.isArray(t.to)) { ncx = num(t.to[0], -W, 2 * W, ncx); ncy = num(t.to[1], -H, 2 * H, ncy); }
+  o.x = ncx - o.w / 2; o.y = ncy - o.h / 2;
+  if (t.rotate) o.rot = ((f.rot || 0) + num(t.rotate, -3600, 3600, 0)) % 360;
+  if (t.flip) o.flip = !f.flip;
+  return o;
+}
 
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const NAMED = { rød: "#e53935", red: "#e53935", blå: "#1e88e5", blue: "#1e88e5", grøn: "#43a047", green: "#43a047", gul: "#fdd835", yellow: "#fdd835",
@@ -77,6 +145,7 @@ export function cleanShape(s, id) {
   const o = { id: cleanId(s.id) || id, kind, fill: color(s.fill, kind === "line" || kind === "text" ? "none" : "#90caf9"),
     stroke: color(s.stroke, kind === "line" ? "#e3f2fd" : "none"), width: num(s.width ?? s.lineWidth, 0, 40, kind === "line" ? 6 : 3),
     depth: num(s.depth, 0, 400, kind === "line" || kind === "text" ? 8 : 40), z: num(s.z, -50, 50, 0), label: String(s.label || "").slice(0, 40) };
+  const g = objName(s.group ?? s.object); if (g) o.group = g;
   if (kind === "rect") Object.assign(o, { x: num(s.x, -200, W + 200, 0), y: num(s.y, -200, H + 200, 0), w: num(s.w, 1, W * 2, 100), h: num(s.h, 1, H * 2, 100), r: num(s.r, 0, 200, 0) });
   if (kind === "circle") Object.assign(o, { cx: num(s.cx, -200, W + 200, W / 2), cy: num(s.cy, -200, H + 200, H / 2), r: num(s.r, 1, 800, 50) });
   if (kind === "ellipse") Object.assign(o, { cx: num(s.cx, -200, W + 200, W / 2), cy: num(s.cy, -200, H + 200, H / 2), rx: num(s.rx, 1, 800, 80), ry: num(s.ry, 1, 800, 50) });
@@ -99,7 +168,7 @@ export function parseOps(raw) {
  * ops: { title?, bg?, add?: [figur], update?: [{ id, ...felter }], remove?: [id], clear?: true, motion?: [...], seconds? }
  */
 export function applyOps(scene, ops) {
-  const out = { ...scene, shapes: ops?.clear ? [] : scene.shapes.map((s) => ({ ...s })), motion: [...(scene.motion || [])] };
+  const out = { ...scene, shapes: ops?.clear ? [] : scene.shapes.map((s) => ({ ...s })), objects: ops?.clear ? {} : { ...(scene.objects || {}) }, motion: [...(scene.motion || [])] };
   const res = { added: [], changed: [], removed: [] };
   if (!ops || typeof ops !== "object") return { scene: out, ...res };
   if (typeof ops.title === "string" && ops.title.trim()) out.title = ops.title.trim().slice(0, 60);
@@ -107,7 +176,27 @@ export function applyOps(scene, ops) {
   const ids = new Set(out.shapes.map((s) => s.id));
   let n = out.shapes.length;
   const fresh = (base) => { let id = base; while (ids.has(id)) id = `${base}${++n}`; ids.add(id); return id; };
+  // nye ting og nye rammer (før delene, så delene kan lægges ind i dem)
+  for (const o of Array.isArray(ops.objects) ? ops.objects : []) {
+    const name = objName(o?.name ?? o?.object ?? o?.group); if (!name) continue;
+    if (!out.objects[name] && Object.keys(out.objects).length >= 40) continue;
+    out.objects[name] = cleanFrame(o, out.objects[name] || null); res.objects = [...(res.objects || []), name];
+  }
+  // hele ting flyttes/skaleres/drejes/spejlvendes præcist
+  for (const t of Array.isArray(ops.transform) ? ops.transform : []) {
+    const name = findObject(out, t?.name ?? t?.object ?? t?.group);
+    if (name) { out.objects[name] = transformFrame(out.objects[name], t); res.moved = [...(res.moved || []), name]; continue; }
+    // løse figurer (uden ting): flyt dem direkte
+    const ids = new Set((Array.isArray(t?.ids) ? t.ids : []).map(cleanId));
+    const dx = num(t?.dx, -3 * W, 3 * W, 0), dy = num(t?.dy, -3 * H, 3 * H, 0);
+    out.shapes = out.shapes.map((s) => (ids.has(s.id) && !s.group ? shiftShape(s, dx, dy) : s));
+  }
   for (const id of Array.isArray(ops.remove) ? ops.remove : []) {
+    const obj = findObject(out, id);
+    if (obj && !out.shapes.some((s) => s.id === cleanId(id))) {
+      for (const s of out.shapes.filter((x) => x.group === obj)) { res.removed.push(s.id); ids.delete(s.id); }
+      out.shapes = out.shapes.filter((x) => x.group !== obj); delete out.objects[obj]; continue;
+    }
     const i = out.shapes.findIndex((s) => s.id === cleanId(id));
     if (i >= 0) { res.removed.push(out.shapes[i].id); ids.delete(out.shapes[i].id); out.shapes.splice(i, 1); }
   }
@@ -122,12 +211,28 @@ export function applyOps(scene, ops) {
     const want = cleanId(a?.id);
     const s = cleanShape(a, "f");
     if (!s) continue;
+    if (s.group && !out.objects[s.group]) { const g = findObject(out, s.group); if (g) s.group = g; else delete s.group; }
     s.id = want && !ids.has(want) ? (ids.add(want), want) : fresh(want || `${s.kind[0]}${out.shapes.length + 1}`);
     out.shapes.push(s); res.added.push(s.id);
   }
   if (Array.isArray(ops.motion)) out.motion = cleanMotion(ops.motion, out.shapes);
   if (ops.seconds != null) out.seconds = num(ops.seconds, 2, 20, out.seconds || 6);
+  // ting uden dele forsvinder igen
+  for (const n of Object.keys(out.objects)) if (!out.shapes.some((s) => s.group === n)) delete out.objects[n];
+  const touched = [...(res.moved || []), ...(res.objects || [])].filter((n) => out.objects[n]);
+  if (touched.length) out.last = touched.at(-1);
+  else if (res.added.length) { const g = out.shapes.find((s) => s.id === res.added.at(-1))?.group; if (g) out.last = g; }
+  if (out.last && !out.objects[out.last]) delete out.last;
   return { scene: out, ...res };
+}
+
+/** Flyt en løs figur. Ren funktion. */
+export function shiftShape(s, dx, dy) {
+  const o = { ...s };
+  if (s.kind === "rect" || s.kind === "text") { o.x += dx; o.y += dy; }
+  else if (s.kind === "circle" || s.kind === "ellipse") { o.cx += dx; o.cy += dy; }
+  else o.points = s.points.map(([x, y]) => [x + dx, y + dy]);
+  return o;
 }
 
 /** Bevægelser til videoen: hvilke figurer, hvor langt, drej, skalér, fra–til i sekunder. Ren funktion. */
@@ -142,32 +247,55 @@ export function cleanMotion(list, shapes) {
   }).filter(Boolean).map((m) => (m.to <= m.from ? { ...m, to: m.from + 1 } : m));
 }
 
-/** Scenen kort beskrevet til AI'en (id, type, plads, farve) – så den kan bygge videre i stedet for at starte forfra. Ren funktion. */
+/** Scenen kort beskrevet til AI'en: tingene med deres rammer og dele (0–100 inde i tingen) – så den kan bygge videre. Ren funktion. */
 export function describe(scene) {
   const r = (v) => Math.round(v);
-  return scene.shapes.map((s) => {
+  const one = (s) => {
     const where = s.kind === "rect" ? `x${r(s.x)} y${r(s.y)} w${r(s.w)} h${r(s.h)}` : s.kind === "circle" ? `cx${r(s.cx)} cy${r(s.cy)} r${r(s.r)}`
       : s.kind === "ellipse" ? `cx${r(s.cx)} cy${r(s.cy)} rx${r(s.rx)} ry${r(s.ry)}` : s.kind === "text" ? `"${s.text}" x${r(s.x)} y${r(s.y)}`
       : `pts ${s.points.map((p) => r(p[0]) + "," + r(p[1])).join(" ")}`;
-    return `${s.id} ${s.kind}${s.label ? " (" + s.label + ")" : ""} ${where} fill ${s.fill}`;
-  }).join("\n").slice(0, 5000);
+    return `  ${s.id} ${s.kind}${s.label ? " (" + s.label + ")" : ""} ${where} fill ${s.fill}`;
+  };
+  const out = [];
+  for (const [n, f] of Object.entries(scene.objects || {})) {
+    out.push(`TING ${n}: box [${r(f.x)},${r(f.y)},${r(f.w)},${r(f.h)}]${f.rot ? ` drejet ${r(f.rot)}°` : ""}${f.flip ? " spejlvendt" : ""}${scene.last === n ? " ← den sidste René talte om" : ""} – dele (0-100 inde i tingen):`);
+    out.push(...scene.shapes.filter((s) => s.group === n).map(one));
+  }
+  const loose = scene.shapes.filter((s) => !s.group || !scene.objects?.[s.group]);
+  if (loose.length) { out.push("LØSE FIGURER (lærredets koordinater):"); out.push(...loose.map(one)); }
+  return out.join("\n").slice(0, 6000);
 }
 
 /** Beskeder til AI'en: én sætning ad gangen → små ændringer i JSON. Ren funktion. */
 export function sketchPrompt(scene, said, { video = false } = {}) {
   const sys = `Du tegner på et lærred, mens brugeren taler dansk. Lærredet er ${W} bredt og ${H} højt, (0,0) er øverst til venstre.
-Svar KUN med JSON: {"title":"kort titel","add":[figurer],"update":[{"id":"…", felter}],"remove":["id"],"bg":"#rrggbb"${video ? ',"motion":[…],"seconds":6' : ""}}
-Figurer: {"id":"kort-navn","kind":"rect","x":0,"y":0,"w":0,"h":0,"r":0} · {"kind":"circle","cx":0,"cy":0,"r":0} · {"kind":"ellipse","cx":0,"cy":0,"rx":0,"ry":0}
-· {"kind":"polygon","points":[[x,y],…]} · {"kind":"line","points":[[x,y],…],"width":6} · {"kind":"text","text":"…","x":0,"y":0,"size":40}
-Alle figurer kan have "fill" og "stroke" (#rrggbb), "label" (hvad delen er, fx "vindue") og "depth" (tykkelse i 3D, 5-200).
+Tegningen består af TING (en raket, et hus, et træ, en sol …). Hver ting har en ramme "box":[x,y,w,h] på lærredet, og dens dele
+tegnes i tingens EGNE koordinater fra 0 til 100 (0,0 = rammens øverste venstre hjørne, 100,100 = nederste højre). Så passer delene altid sammen.
+Svar KUN med JSON:
+{"title":"kort titel",
+ "objects":[{"name":"raket","box":[x,y,w,h]}],          ← nye ting (eller ny ramme til en ting)
+ "add":[{"group":"raket","id":"krop","kind":"rect","x":35,"y":20,"w":30,"h":60}, …],   ← dele, i tingens 0-100-koordinater
+ "update":[{"id":"…", felter}],                          ← ret en del (samme koordinater som den har)
+ "transform":[{"name":"raket","dx":0,"dy":0,"scale":1,"rotate":0,"flip":false,"to":[x,y]}],  ← flyt/skalér/drej/spejlvend HELE tingen
+ "remove":["id eller ting-navn"], "bg":"#rrggbb"${video ? ',"motion":[…],"seconds":6' : ""}}
+Dele: {"kind":"rect","x","y","w","h","r"} · {"kind":"circle","cx","cy","r"} · {"kind":"ellipse","cx","cy","rx","ry"} · {"kind":"polygon","points":[[x,y],…]}
+· {"kind":"line","points":[[x,y],…],"width":2} · {"kind":"text","text":"…","x","y","size":10}.
+En cirkels "r" er i % af tingens BREDDE (så den altid er rund); tekststørrelse i % af højden. Alle kan have "fill"/"stroke" (#rrggbb), "label" og "depth" (3D-tykkelse 5-200).
+Eksempel – "tegn en raket": objects [{"name":"raket","box":[400,80,200,520]}], add: krop rect x30 y22 w40 h56 · spids polygon [[30,22],[50,0],[70,22]] ·
+vindue circle cx50 cy40 r9 · finne1 polygon [[30,60],[10,85],[30,78]] · finne2 polygon [[70,60],[90,85],[70,78]] · flamme polygon [[38,78],[50,100],[62,78]].
 Regler:
-- Byg VIDERE på det, der allerede er tegnet. Start aldrig forfra, medmindre brugeren beder om det. Ret eksisterende dele med "update" (brug deres id).
-- Første tegning af en ting: 6-25 figurer, så den ligner noget med det samme (fx en raket: krop, spids, vinduer, finner, flammer).
-- Brug klare farver, læg tingen midt på lærredet og stort, og giv hver figur et sigende id (krop, spids, vindue1 …).
-- Ting bagved tegnes først (rækkefølgen i "add" er tegnerækkefølgen).${video ? `
+- Gør PRÆCIS det, brugeren siger – hverken mere eller mindre. Byg VIDERE på det, der er tegnet; start kun forfra, hvis brugeren beder om det.
+- Ny ting: vælg en box med rigtige proportioner (et træ er højt, en bil er bred), læg den hvor brugeren siger – ellers på fri plads.
+  "ved siden af/under/over/på/i" en anden ting: beregn box ud fra den anden tings box, så de ikke overlapper forkert og står på samme jord.
+- Noget på en ting (dør på huset, vindue på raketten): "add" med tingens "group" og 0-100-koordinater inde i tingen.
+- Flyt, større, mindre, drej, spejlvend, læg et andet sted: brug "transform" på tingen – ALDRIG update på hver del. scale 1.3 = større, 0.75 = mindre.
+  "den/det/dem" = den ting, René sidst talte om (markeret ← i listen).
+- Farve, form eller størrelse på én del: "update" på den del. Farv hele tingen: update på alle dens dele.
+- Første tegning af en ting: 6-25 dele, så den ligner med det samme. Klare farver, sigende id'er (krop, spids, vindue1 …).
+- Dele bagved tegnes først (rækkefølgen i "add"). Rammen skal være på lærredet.${video ? `
 - VIDEO: "motion" er bevægelser: {"ids":["krop","spids"] eller ["*"] for alt,"dx":0,"dy":-900,"rotate":0,"scale":1,"from":0,"to":5,"wiggle":0,"fade":""}.
-  dx/dy er hvor langt det flytter sig i alt, rotate i grader, wiggle = rysten i pixels, fade "in"/"out". "seconds" er videoens længde (3-12).
-  Lav en bevægelse der passer til tingen (raket letter, bil kører, sol går op). Tilføj gerne figurer der kun er med i videoen (røg, stjerner).` : ""}`;
+  ids er dele-id'er. dx/dy er hvor langt det flytter sig i alt (lærredets pixels), rotate i grader, wiggle = rysten, fade "in"/"out". "seconds" = længde (3-12).
+  Lav en bevægelse der passer til tingen (raket letter, bil kører, sol går op). Tilføj gerne dele der kun er med i videoen (røg, stjerner).` : ""}`;
   const now = scene.shapes.length ? `Tegnet indtil nu${scene.title ? ` ("${scene.title}")` : ""}:\n${describe(scene)}` : "Lærredet er tomt.";
   return [{ role: "system", content: sys }, { role: "user", content: `${now}\n\nBrugeren siger: "${String(said || "").slice(0, 600)}"` }];
 }
@@ -278,8 +406,10 @@ export function pushUndo(stack, scene) { return [...stack, scene].slice(-30); }
  * De figurer i "add", der allerede er skrevet færdige i et svar, som stadig er på vej (streaming).
  * Så kan tegningen vokse frem, mens AI'en skriver. Ren funktion.
  */
-export function partialAdds(raw) {
-  const s = String(raw || ""), k = s.search(/"add"\s*:\s*\[/);
+export const partialAdds = (raw) => partialList(raw, "add");
+/** Færdigskrevne elementer i en liste ("add", "objects" …) i et svar, der stadig er på vej. Ren funktion. */
+export function partialList(raw, key) {
+  const s = String(raw || ""), k = s.search(new RegExp(`"${key}"\\s*:\\s*\\[`));
   if (k < 0) return [];
   let i = s.indexOf("[", k) + 1, depth = 0, start = -1, str = false, esc = false;
   const out = [];
@@ -292,4 +422,63 @@ export function partialAdds(raw) {
     else if (ch === "]" && depth === 0) break;
   }
   return out;
+}
+
+// ---------- Hurtige kommandoer uden AI (præcise og med det samme) ----------
+const AMOUNT = { "en lille smule": 0.4, "en smule": 0.5, "lidt": 0.5, "lidt mere": 0.6, "meget": 2.2, "rigtig meget": 3, "helt": 4 };
+const DIRS = { venstre: [-1, 0], højre: [1, 0], op: [0, -1], opad: [0, -1], ned: [0, 1], nedad: [0, 1] };
+const NUMS = { en: 1, et: 1, to: 2, tre: 3, fire: 4, halv: 0.5, halvt: 0.5, dobbelt: 2 };
+/**
+ * "flyt raketten til venstre", "gør den større", "lidt mindre", "drej huset 45 grader", "spejlvend den", "slet træet",
+ * "læg solen øverst til højre", "flyt den til midten" → { ops, say } – eller null (så må AI'en tage den). Ren funktion.
+ */
+export function quickOps(text, scene) {
+  const t = norm(text).replace(/^(?:jarvis )?(?:kan du |vil du |prøv at )?(?:lige )?/, "");
+  if (!Object.keys(scene.objects || {}).length) return null;
+  const P = "(den her|det her|den|det|dem|\\p{L}+)";
+  const who = (w) => {
+    if (!w || /^(den|det|dem|den her|det her)$/.test(w)) return scene.last && scene.objects[scene.last] ? scene.last : Object.keys(scene.objects).length === 1 ? Object.keys(scene.objects)[0] : "";
+    const ws = w.split(" "); return findObject(scene, ws.at(-1)) || findObject(scene, ws[0]);
+  };
+  const amt = (m) => AMOUNT[(m || "").trim()] ?? 1;
+  let m;
+  const SPOTS = { midten: [0.5, 0.5], "i midten": [0.5, 0.5], "øverst til venstre": [0.2, 0.2], "øverst til højre": [0.8, 0.2], "nederst til venstre": [0.2, 0.8], "nederst til højre": [0.8, 0.8], øverst: [0.5, 0.2], nederst: [0.5, 0.8], "til venstre": [0.2, 0.5], "til højre": [0.8, 0.5] };
+  if ((m = new RegExp(`^(?:flyt|ryk|læg|sæt|placer)(?: ${P})? (?:ind |hen |over )?(?:til |i |på )?(midten|i midten|øverst til venstre|øverst til højre|nederst til venstre|nederst til højre|øverst|nederst)(?: (?:af|på|i) (?:lærredet|billedet|tegningen|siden))?$`, "u").exec(t))) {
+    const name = who(m[1]); if (!name) return null;
+    const f = scene.objects[name], [px, py] = SPOTS[m[2]];
+    const cx = Math.min(W - f.w / 2, Math.max(f.w / 2, px * W)), cy = Math.min(H - f.h / 2, Math.max(f.h / 2, py * H));
+    return { ops: { transform: [{ name, to: [cx, cy] }] }, say: `Lagt ${m[2].replace(/^i /, "i ")}`, name };
+  }
+  // flyt
+  if ((m = new RegExp(`^(?:flyt|ryk|skub|træk)(?: ${P})?(?: (en lille smule|en smule|lidt mere|lidt|rigtig meget|meget|helt))?(?: (?:til|mod|over til))? ?(venstre|højre|op|opad|ned|nedad)(?: (?:på|i) (?:lærredet|billedet|tegningen|siden))?$`, "u").exec(t))) {
+    const name = who(m[1]); if (!name) return null;
+    const [ux, uy] = DIRS[m[3]], step = 90 * amt(m[2]);
+    return { ops: { transform: [{ name, dx: ux * step, dy: uy * step }] }, say: `Flyttet ${m[3].replace(/ad$/, "")}`, name };
+  }
+  // større / mindre
+  if ((m = new RegExp(`^(?:gør|lav|gøre|lave)(?: ${P})?(?: (en lille smule|en smule|lidt mere|lidt|rigtig meget|meget|dobbelt så|halvt så|tre gange så|to gange så))? (større|mindre|stor|lille|bredere|smallere|højere|lavere)$`, "u").exec(t))) {
+    const name = who(m[1]); if (!name) return null;
+    const how = m[2] || "", up = /større|stor|bredere|højere/.test(m[3]);
+    let k = /dobbelt|to gange/.test(how) ? 2 : /tre gange/.test(how) ? 3 : /halvt/.test(how) ? 2 : 1 + 0.3 * amt(how);
+    if (!up) k = 1 / k;
+    const op = /bredere|smallere/.test(m[3]) ? { sw: k } : /højere|lavere/.test(m[3]) ? { sh: k } : { scale: k };
+    return { ops: { transform: [{ name, ...op }] }, say: up ? "Større" : "Mindre", name };
+  }
+  // drej
+  if ((m = new RegExp(`^(?:drej|vip|rotér|roter)(?: ${P})?(?: (\\d+|en|to|tre|halv) ?(?:grader|°))?(?: (?:til|mod) (venstre|højre))?$`, "u").exec(t))) {
+    const name = who(m[1]); if (!name) return null;
+    let deg = m[2] ? (/^\d+$/.test(m[2]) ? +m[2] : (NUMS[m[2]] || 1) * 90) : 15;
+    if (m[3] === "venstre") deg = -deg;
+    return { ops: { transform: [{ name, rotate: deg }] }, say: `Drejet ${Math.abs(deg)}°`, name };
+  }
+  if ((m = new RegExp(`^(?:spejlvend|vend|spejl)(?: ${P})?(?: om)?$`, "u").exec(t))) {
+    const name = who(m[1]); if (!name) return null;
+    return { ops: { transform: [{ name, flip: true }] }, say: "Spejlvendt", name };
+  }
+  // slet en ting
+  if ((m = new RegExp(`^(?:slet|fjern|tag)(?: ${P})(?: væk)?$`, "u").exec(t))) {
+    const name = who(m[1]); if (!name) return null;
+    return { ops: { remove: [name] }, say: `${name[0].toUpperCase() + name.slice(1)} er fjernet`, name };
+  }
+  return null;
 }

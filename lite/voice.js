@@ -488,7 +488,8 @@ async function listenOnce() {
   try { await openMic(); trace("mic", { ok: true, ms: Math.round(performance.now() - tOpen), ...micState() }); } catch (e) { trace("mic", { ok: false, err: e.message }); heard(e.message); stopVoice(); return null; }
   if (!V.on) return null;
   // På sider, der lytter med, er en kortere pause nok: hver bid bruges for sig, så det føles levende.
-  const st = { floor: V.floor, pauseMs: Live.active() ? 1000 : 0 };
+  // (1,4 sek.: kortere end i en samtale, men lang nok til en tænkepause midt i en sætning – halve sætninger samles desuden nedenfor)
+  const st = { floor: V.floor, pauseMs: Live.active() ? 1400 : 0 };
   let spoke = false, peak = 0, overlap = false;      // overlap = Jarvis talte selv under optagelsen (så er det hans egen stemme)
   V.recording = true; V.sendNow = false;
   const res = await recordOnce({
@@ -504,11 +505,11 @@ async function listenOnce() {
       const r = vadStep(st, { lv, ms, alive, sendNow: V.sendNow });
       if (r.hearing && V.phase !== "hearing") setPhase("hearing");
       V.userTalking = !!r.hearing;
-      spoke = r.spoke;
+      spoke = r.spoke; V.spokeNow = spoke;
       return r.stop;
     },
   });
-  V.recording = false; V.userTalking = false; V.floor = st.floor;
+  V.recording = false; V.userTalking = false; V.spokeNow = false; V.floor = st.floor;
   trace("rec", { via: res.via, s: +res.seconds.toFixed(1), kb: Math.round((res.blob?.size || 0) / 1024), peak: +peak.toFixed(3), floor: +st.floor.toFixed(4), spoke, alive: res.alive,
     ...(res.captured ? { got: +res.captured.toFixed(1), sent: +res.sent.toFixed(1), hz: res.rate } : {}) });
   if (!V.on) return null;
@@ -541,13 +542,31 @@ async function userDone() {
 async function pageTurn(blob, type) {
   if (!V.on) return;
   const t0 = performance.now();
-  const r = await stt(blob, type);
+  V.pageBusy = (V.pageBusy || 0) + 1;
+  let r; try { r = await stt(blob, type); } finally { V.pageBusy--; }
   trace("stt", { ok: !r.error, chars: (r.text || "").length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0), page: Live.active()?.name || "", ...(r.q || {}) });
   if (r.error) { heard("Talegenkendelsen fejlede: " + r.error); return; }
   const text = r.text && !(r.q?.sec > 0 && r.q.sec < 0.6) && !echoOfPrompt(r.text, sttVocabulary(state)) ? r.text : "";
   if (!text || !V.on) return;
-  bubble("du", text);
-  pageText(text);
+  // Halv sætning ("tegn en raket med …")? Vent på resten (højst 4 sek.), så siden får hele ønsket på én gang.
+  clearTimeout(V.carryT);
+  const full = V.carry ? Live.joinParts(V.carry, text) : text;
+  V.carry = "";
+  if (Live.unfinished(full) && full.length < 300) {
+    V.carry = full; bubble("du", full + " …"); trace("carry", { chars: full.length });
+    // Send den halve sætning alene, hvis der ikke kommer mere: efter 2,5 sek. stilhed – men vent, så længe René taler
+    // videre eller resten er på vej gennem talegenkendelsen (højst 12 sek.).
+    const since = Date.now();
+    const flush = () => {
+      if (!V.carry) return;
+      if ((V.spokeNow && V.recording || V.pageBusy > 0) && Date.now() - since < 12000) { V.carryT = setTimeout(flush, 400); return; }
+      const t = V.carry; V.carry = ""; if (V.on) pageText(t);
+    };
+    V.carryT = setTimeout(flush, 2500);
+    return;
+  }
+  bubble("du", full);
+  pageText(full);
 }
 function pageText(text) {
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
@@ -581,7 +600,8 @@ async function stt(blob, type) {
   const lang = state.settings.lang === "en" ? "en" : "da";
   const vocab = sttVocabulary(state);
   try {
-    const res = await fetch(STT_API + "?lang=" + lang + (vocab ? "&prompt=" + encodeURIComponent(vocab) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
+    const ctx = Live.vocab();          // den side, der lytter med, fortæller hvad der tales om (fx tegne-ord på lærredet)
+    const res = await fetch(STT_API + "?lang=" + lang + (vocab ? "&prompt=" + encodeURIComponent(vocab) : "") + (ctx ? "&ctx=" + encodeURIComponent(ctx) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: (data.error || "HTTP " + res.status) + (data.detail ? ` (${String(data.detail).slice(0, 80)})` : "") };
     return { text: String(data.text || "").trim(), model: data.model, q: data.q || null };
