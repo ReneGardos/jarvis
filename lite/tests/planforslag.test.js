@@ -4,7 +4,7 @@ import { HUS } from "./plantrace.test.js";
 import { traceToModel } from "../plan-trace.js";
 import { validateModel, mesh3d, demoHouse } from "../cad.js";
 import { namedRooms } from "../cad-ops.js";
-import { storeForslag, basePlan, planDiff, scopeOf, planSvg, roleOf, modernScore, haveside, medHaveside, forskel, lignerHinanden, koekkenFlyt, OMBYG_PRISER, PRISKILDER } from "../plan-improve.js";
+import { storeForslag, basePlan, planDiff, scopeOf, planSvg, roleOf, modernScore, haveside, medHaveside, forskel, lignerHinanden, koekkenFlyt, OMBYG_PRISER, PRISKILDER, bygSelv, afOensker, harOensker, medOensker, planStil, medStil, STILE, VALG, STD_VALG, DANSKE } from "../plan-improve.js";
 
 const hus = () => traceToModel(HUS, { aspect: 1300 / 1390 });
 // To andre huse, tegnet som en aflæsning i meter: et aflangt parcelhus (18 × 8 m) og et lille hus (10 × 7,5 m)
@@ -29,9 +29,10 @@ test("huset lægges i et net: 13 rum med roller, ude er ude – og nettet kan f�
   assert.equal(M.rooms.length, 13); assert.deepEqual(M.rooms.map((r) => r.navn), Q.rooms.map((r) => r.navn));
   for (const arr of [M.g.xs, M.g.ys]) for (let i = 1; i < arr.length; i++) assert.ok(arr[i] - arr[i - 1] >= 250 && arr[i] - arr[i - 1] <= 900, "moduler på 0,3–0,9 m: " + (arr[i] - arr[i - 1]));
 });
-test("Renés hus får seks idéer med 3–4 varianter hver (Køkkenet flytter: mindst 2, resten ligner dem i de andre idéer)", () => {
-  assert.deepEqual(F.map((I) => I.id), ["familie", "aaben", "flest", "koekken", "hjemme", "minimal"]);
-  for (const I of F) assert.ok(I.varianter.length >= (I.id === "koekken" ? 2 : 3) && I.varianter.length <= 4, `${I.titel}: ${I.varianter.length} varianter`);
+test("Renés hus får syv idéer med 3–6 varianter hver (Køkkenet flytter: mindst 2, resten ligner dem i de andre idéer)", () => {
+  assert.deepEqual(F.map((I) => I.id), ["familie", "aaben", "flest", "koekken", "klassisk", "hjemme", "minimal"]);
+  for (const I of F) assert.ok(I.varianter.length >= (I.id === "koekken" ? 2 : 3) && I.varianter.length <= 6, `${I.titel}: ${I.varianter.length} varianter`);
+  assert.ok(alle.length >= 26, "mindst 26 forslag i alt: " + alle.length); assert.ok(storeForslag(m, { max: 4 }).every((I) => I.varianter.length <= 4));
   for (const v of F.find((I) => I.id === "koekken").varianter) { assert.ok(v.omfang.koekkenFlyttet, v.navn); assert.match(v.passer, /nye vand- og afløbsføringer/); }
   assert.equal(new Set(alle.map(({ v }) => v.id)).size, alle.length);
 });
@@ -190,4 +191,61 @@ test("andre huse: demohuset giver gyldige forslag eller ingen – aldrig fejl", 
   for (const I of G) for (const v of I.varianter) assert.ok(validateModel(v.m).ok, I.titel);
   assert.deepEqual(storeForslag({ walls: [] }), []); assert.deepEqual(storeForslag(null), []);
   assert.ok(HUSE[1].F.filter((I) => I.id !== "minimal").length >= 3, "aflangt parcelhus: " + HUSE[1].F.map((I) => I.id)); assert.ok(HUSE[2].F.filter((I) => I.id !== "minimal").length >= 2, "lille hus: " + HUSE[2].F.map((I) => I.id));
+});
+
+// ---------- Flere muligheder: rum for sig, byg selv, ønsker og stil ----------
+const gyldig = (v, navn) => { assert.ok(validateModel(v.m).ok, navn); for (const r of namedRooms(v.m)) assert.ok(harDoer(v.m, r), `${navn}: ${r.navn} har ingen dør`); assert.ok(mesh3d(v.m).vertices.length > 100, navn); assert.ok(!v.omfang.vaadFlyttet, navn + ": vådrum flyttet"); };
+test("rum for sig: væggene mellem stue og spisestue fjernes, køkkenet beholder sin dør, og stuen indrettes i zoner", () => {
+  const I = F.find((x) => x.id === "klassisk"), v = I.varianter.find((x) => /Én stor stue/.test(x.navn)); assert.ok(v, I.varianter.map((x) => x.navn).join());
+  const n = v.rum.map((r) => r.navn); assert.ok(n.includes("Køkken") && n.includes("Stue") && !n.includes("Køkken-alrum") && !n.some((x) => /Spisestue/.test(x)), n.join());
+  assert.ok(v.rum.find((r) => r.navn === "Stue").m2 >= 40); assert.ok(v.omfang.vaegVaek >= 5 && !v.omfang.koekkenFlyttet); assert.match(v.punkter.join(" "), /fjernes – én stue på \d+,\d m² med spiseplads, sofagruppe/); assert.match(v.passer, /lukke døren for støj og mados/);
+  const S = namedRooms(v.m).find((r) => r.name === "Stue"), inde = v.m.items.filter((t) => t.x > S.bbox.x0 && t.x < S.bbox.x1 && t.y > S.bbox.y0 && t.y < S.bbox.y1).map((t) => t.type); assert.ok(inde.includes("spisebord") && inde.includes("sofa"), inde.join());
+  const k0 = m.items.find((t) => t.type === "koekken"); assert.ok(v.m.items.some((t) => t.type === "koekken" && t.x === k0.x && t.y === k0.y), "køkkenet står urørt");
+});
+test("ret et forslag / byg selv: hvert valg bygger et gyldigt hus, og det, der ikke kan lade sig gøre, meldes tilbage", () => {
+  assert.ok(VALG.length >= 12 && VALG.every((x) => x.id in STD_VALG && (x.type === "ja" || x.muligheder.length >= 2)));
+  // et forslags egne valg giver samme rum igen
+  const v0 = F[0].varianter[0]; assert.ok(v0.valg.suite && v0.valg.walkin && v0.valg.bad2 && v0.valg.alrum === "direct" && v0.valg.koekken === "bliv", JSON.stringify(v0.valg));
+  const igen = bygSelv(m, v0.valg); assert.deepEqual(igen.ikke, []); assert.deepEqual(igen.v.rum.map((r) => r.navn).sort(), v0.rum.map((r) => r.navn).sort()); assert.equal(igen.v.id, "egen-1");
+  // slå walk-in fra og større soveværelse til
+  const a = bygSelv(m, { ...v0.valg, walkin: false, ryk: true }).v; gyldig(a, "ryk"); assert.ok(!a.rum.some((r) => r.navn === "Walk-in") && a.rum.find((r) => r.navn === "Soveværelse").m2 >= 14.5);
+  // flyt køkkenet
+  const b = bygSelv(m, { koekken: "flyt", gamle: "kontor", suite: true }); gyldig(b.v, "flyt"); assert.ok(b.v.omfang.koekkenFlyttet && b.v.rum.some((r) => r.navn === "Kontor") && b.v.valg.koekken === "flyt" && b.v.valg.gamle === "kontor");
+  // intet alrum, én stor stue – og et valg, der ikke kan lade sig gøre i dette hus
+  const c = bygSelv(m, { alrum: "ingen", stue: true, delVaer: true }); gyldig(c.v, "stue"); assert.ok(c.v.rum.some((r) => r.navn === "Køkken") && c.ikke.some((x) => /Stort værelse deles/.test(x)), c.ikke.join());
+  // vinkelkøkken: i det lille hus står køkkenet i et hjørne; hvor det ikke gør, siges det
+  const d = bygSelv(m, { vinkel: true }); gyldig(d.v, "vinkel"); assert.ok(d.v.indret.oe === "vinkel" ? d.v.m.items.some((t) => t.vinkel) : d.ikke.some((x) => /Vinkelkøkken/.test(x)));
+  let vinkler = 0; for (const H of HUSE) for (const hs of ["n", "s", "e", "w"]) { const r = bygSelv(H.m, { vinkel: true }, { haveside: hs }); if (r.v) { gyldig(r.v, H.navn + " vinkel"); if (r.v.indret.oe === "vinkel") { vinkler++; assert.equal(koekkenFlyt(H.m, r.v.m), null, "vinkelbenet tæller ikke som flyttet køkken"); assert.match(r.v.punkter.join(" "), /vinkelkøkken/); } } }
+  assert.ok(vinkler >= 1, "mindst ét hus får vinkelkøkken (kræver et hjørne uden dør)");
+  // alle enkeltvalg på alle tre huse: gyldigt hus eller en forklaring – aldrig fejl
+  for (const H of HUSE) for (const x of VALG) for (const val of x.type === "ja" ? [true] : x.muligheder.map(([k]) => k)) { const r = bygSelv(H.m, { [x.id]: val, ...(x.id === "stue" ? { alrum: "ingen" } : {}), ...(["walkin", "ryk"].includes(x.id) ? { suite: true } : {}) }); if (r.v) gyldig(r.v, `${H.navn}: ${x.id}=${val}`); else assert.ok(r.ikke.length >= 1 && /hænger huset ikke sammen/.test(r.ikke[r.ikke.length - 1]), `${H.navn}: ${x.id}=${val}`); }
+  assert.equal(bygSelv({ walls: [] }).v, null); assert.equal(bygSelv(null).v, null);
+});
+test("stort værelse deles i to: begge får ydervæg og dør (aflangt parcelhus)", () => {
+  const H = { m: skitse(18, 8, [["STUE", 0, 0, 6.5, 4.2], ["SPISESTUE", 6.5, 0, 9.5, 4.2], ["SOVEVÆRELSE", 9.5, 0, 14.5, 4.2], ["VÆRELSE", 14.5, 0, 18, 4.2], ["GANG", 4, 4.2, 18, 5.4], ["KØKKEN", 0, 4.2, 4, 8], ["BRYGGERS", 4, 5.4, 6.5, 8], ["ENTRÉ", 6.5, 5.4, 9, 8], ["BAD", 9, 5.4, 11.5, 8], ["WC", 11.5, 5.4, 13, 8], ["KAMMER", 13, 5.4, 18, 8]]) }, r = bygSelv(H.m, { delVaer: true });
+  assert.ok(bygSelv(HUSE[1].m, { delVaer: true }).ikke.some((x) => /deles/.test(x)), "4 m bredt soveværelse kan ikke blive to værelser – det siges"); assert.ok(r.v && !r.ikke.length, r.ikke.join()); gyldig(r.v, "delt");
+  const foer = namedRooms(H.m).filter((x) => ["vaer", "sove"].includes(roleOf(x.name))).length, efter = r.v.rum.filter((x) => ["vaer", "sove"].includes(x.role)); assert.equal(efter.length, foer + 1); assert.ok(efter.every((x) => x.m2 >= 6.8)); assert.match(r.v.punkter.join(" "), /deles i to værelser med en ny væg/);
+});
+test("ønsker: forslagene måles mod det, brugeren vil have, og de bedste står først", () => {
+  assert.equal(harOensker({}), false); assert.equal(harOensker({ vaer: 4 }), true); assert.equal(medOensker(m, {}).meta.planOensker, undefined); assert.equal(medOensker(m, { vaer: 4 }).meta.planOensker.vaer, 4); assert.equal(m.meta.planOensker, undefined);
+  const o = { vaer: 4, bad2: true, koekken: "bliv", maxPris: 600000 }, L = afOensker(F, o); assert.equal(L.length, alle.length); assert.ok(L[0].alle && L.filter((x) => x.alle).length >= 2, "mindst to forslag opfylder det hele");
+  for (const x of L.filter((y) => y.alle)) { assert.ok(x.v.rum.filter((r) => ["vaer", "sove"].includes(r.role)).length >= 4 && x.v.rum.filter((r) => r.role === "bad").length >= 2 && !x.v.omfang.koekkenFlyttet && x.v.omfang.hoej <= 600000, x.v.navn); assert.equal(x.opfyldt.length, 4); }
+  for (let i = 1; i < L.length; i++) assert.ok(L[i].mangler.length >= L[i - 1].mangler.length, "sorteret efter færrest mangler");
+  assert.match(L[L.length - 1].mangler.join(), /kun \d værelser|kun ét bad|køkkenet flyttes|op til/);
+  assert.ok(afOensker(F, { koekken: "flyt" })[0].v.omfang.koekkenFlyttet); assert.ok(afOensker(F, { kontor: true, suite: true })[0].alle);
+});
+test("stil: nordisk sætter de åbne forslag først, klassisk sætter rum for sig først – og hvert forslag siger hvorfor", () => {
+  assert.deepEqual(Object.keys(STILE), ["nordisk", "klassisk", "familie"]); assert.equal(planStil(m).id, null); assert.deepEqual(planStil(medStil(m, "nordisk")), { id: "nordisk", kilde: "valgt" }); assert.equal(medStil(m, "x").meta.planStil, undefined);
+  assert.equal(planStil({ ...m, design: { facade: "trae_sort", window: { style: "fag1" } } }).id, "nordisk"); assert.equal(planStil({ ...m, design: { window: { style: "dannebrog" } } }).id, "klassisk");
+  assert.ok(alle.every(({ v }) => v.stil.id === null && v.stil.point === 0), "uden stil: ingen stilpoint");
+  const N = storeForslag(medStil(m, "nordisk")), K = storeForslag(m, { stil: "klassisk" }), Fa = storeForslag(m, { stil: "familie" });
+  const top = N[0].varianter[0]; assert.ok(top.stil.point >= 4 && top.rum.some((r) => r.role === "alrum") && top.stil.fordi.some((x) => /ét rum/.test(x)), JSON.stringify(top.stil)); assert.notEqual(N[0].id, "klassisk");
+  assert.equal(K[0].id, "klassisk"); assert.ok(K[0].varianter[0].stil.point >= 4 && K[0].varianter[0].stil.fordi.some((x) => /rum for sig/.test(x)));
+  assert.ok(Fa[0].varianter[0].stil.fordi.some((x) => /værelser|bade|eget bad/.test(x)));
+  for (const G of [N, K, Fa]) { assert.equal(G[G.length - 1].id, "minimal"); for (const I of G) for (let i = 1; i < I.varianter.length; i++) if (I.id !== "minimal") assert.ok(I.varianter[i].stil.point <= I.varianter[i - 1].stil.point, I.titel + " er sorteret efter stil"); for (const I of G) for (const v of I.varianter) { assert.ok(v.stil.point >= 0 && v.stil.point <= 5); assert.ok(validateModel(v.m).ok); } }
+  // nordisk: mere glas i opholdsrummene end uden stil
+  const glas = (G) => G.filter((I) => I.id !== "minimal").reduce((s, I) => s + I.varianter.reduce((q, v) => q + v.omfang.glasM2, 0), 0) / G.filter((I) => I.id !== "minimal").reduce((s, I) => s + I.varianter.length, 0); assert.ok(glas(N) >= glas(F), `nordisk ${glas(N)} mod ${glas(F)}`);
+});
+test("danske løsninger: Bolius' typiske ombygninger står med kilde og peger på et sted i fanen", () => {
+  assert.ok(DANSKE.punkter.length >= 6 && DANSKE.punkter.every(([a, b]) => a.length > 15 && b.length > 5)); assert.ok(DANSKE.kilder.every(([t, u]) => /^https:\/\/www\.bolius\.dk\//.test(u) && t.startsWith("Bolius")));
 });

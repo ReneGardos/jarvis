@@ -1,5 +1,14 @@
 # Changelog
 
+## v363 – Planløsning: flere muligheder
+
+- **Flere forslag:** op til seks varianter pr. idé (før fire) og en ny idé, **Rum for sig**: væggene mellem stue og spisestue fjernes, køkkenet beholder sin dør.
+- **Dine ønsker:** vælg mindste antal værelser, kontor, to bade, soveværelse med eget bad, om køkkenet må flyttes, og en prisgrænse. De forslag, der passer bedst, samles i en fane for sig med ✓ og ✕.
+- **Ret forslaget:** slå hvert greb til og fra (alrum-størrelse, flyt køkken, walk-in, større soveværelse, nyt værelse, ekstra bad …). Huset bygges om med det samme og lægges i fanen “Dit eget”. Det, der ikke kan lade sig gøre i huset, står øverst.
+- **Flere greb:** del et stort værelse i to, vinkelkøkken (når køkkenet står ved et hjørne), én stor stue.
+- **Din stil:** Nordisk, Klassisk eller Familie. De forslag, der passer bedst, står først, og hvert forslag siger hvorfor. Nordisk giver mere glas i opholdsrummene. Stilen gættes ud fra husets design, hvis du har valgt et.
+- **Det gør danske husejere typisk:** Bolius’ typiske ombygninger med kilder – og hvor de findes i fanen.
+
 ## v362 – Plantegning fra billede: vinduer bliver ikke til døre, og hoveddøren kommer med
 
 Fundet ved at køre aflæsningen på Renés egen plantegning:
