@@ -27,14 +27,9 @@ export const PROVIDERS = {
       reasoning: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
       fast: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
       code: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
-      vision: [
-        "meta-llama/llama-4-scout-17b-16e-instruct",
-        "meta-llama/llama-4-maverick-17b-128e-instruct",
-        "qwen/qwen3.8-27b",
-        "qwen/qwen3.6-27b",
-        "llama-3.2-90b-vision-preview",
-        "llama-3.2-11b-vision-preview",
-      ],
+      // Groqs eneste åbne billedmodel pr. 23/12-2026 (console.groq.com/docs/vision). Llama 4, Llama 3.2 vision og
+      // qwen3.6 svarer 404/400 og er fjernet.
+      vision: ["qwen/qwen3.8-27b"],
     },
     json: true,
   },

@@ -619,6 +619,15 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
   onToken, onThink: (t) => { bot.think = t.slice(-6000); onThink?.(bot.think); },
   onMeta: (meta) => { if (meta.switched === "local") { toast("Gratis-AI'en er optaget – skifter til din egen server"); return; } bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
 });
+/** Billede af en plantegning → et nyt projekt i Tegning. Det projekt, man havde åbent, røres ikke. */
+async function drawPlanFrom(image, bot, hint = "") {
+  const { readPlan } = await import("./drawing-import.js");
+  const { model, check } = await readPlan(generate, image, hint);
+  state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
+  const rum = (model.labels || []).map((l) => l.text || l.name).filter(Boolean);
+  bot.plan = "klar";
+  bot.content = `✓ Plantegningen er tegnet op${rum.length ? ` med ${rum.length} rum (${rum.slice(0, 8).join(", ")}${rum.length > 8 ? " …" : ""})` : ""}.\n\n**Tjek målene**, før du bruger den: de er aflæst fra billedet og kan være forkerte.${check.ok ? "" : ` Tegningen har også ${check.errors.length} ting, der skal rettes – de står under Projekt → Eksport.`}`;
+}
 const turnOf = new WeakMap();   // assistent-besked → dens række på serveren (chat-turns.js); aldrig gemt i samtalen
 const turnsOn = () => { try { return !PREVIEW && syncDeps().isConnected(); } catch { return false; } };
 function finishBot(bot, e) {
@@ -724,6 +733,13 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     try { webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
   }
   // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
+  if (image && IH.wantsPlanDrawn(text)) {
+    let err = null;
+    status("Aflæser tegningen og tegner den op…");
+    try { await drawPlanFrom(image, bot, text); } catch (e) { err = e; }
+    finishBot(bot, err); liveBot = null; save("conversations");
+    return bot.error ? "Beklager – " + bot.error.msg : bot.content;
+  }
   const helpIntent = image && !files?.some((f) => f.kind === "video") ? IH.imageIntent(text) : null;   // en videos kontaktark er ikke "en ting, der skal genkendes"
   if (helpIntent) {
     let id = null;
@@ -733,6 +749,12 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
         { role: "user", content: [{ type: "text", text: text || "Hvad er det her?" }, { type: "image_url", image_url: { url: image } }] }], { temperature: 0.1, max_tokens: 700 }));
     } catch (e) { if (e?.code === "stopped") { finishBot(bot, e); liveBot = null; save("conversations"); return bot.content; } }
     if (id) { user.seen = IH.seenText(id); save("conversations"); }
+    // En plantegning uden spørgsmål: tilbyd at tegne den (ét billedkald er nok – gratis-AI'en tåler ikke mange i minuttet)
+    if (!String(text || "").trim() && IH.isPlanImage(id)) {
+      bot.content = IH.planReply(id); bot.plan = "ny";
+      onToken?.(bot.content); finishBot(bot); liveBot = null; save("conversations");
+      return bot.content;
+    }
     const q = IH.helpQuery(id, helpIntent);
     if (q && isConnected() && !webSources.length) {
       status(helpIntent === "fix" || id?.tilstand === "skadet" ? "Finder reparationsvejledning…" : "Finder brugsanvisning…");
@@ -794,7 +816,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     }
   } catch (e) {
     err = e;
-    if (image && e.code !== "stopped") e.message = (e.message || "") + " (billedforståelse kræver en vision-model)";
+    if (image && e.code !== "stopped") e.message = e.code === "busy" ? e.message : "Jeg kunne ikke se på billedet lige nu. Prøv igen om et minut.";
   }
   finishBot(bot, err);
   if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
@@ -1576,6 +1598,7 @@ function bubble(m, i, conv) {
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
         : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}" type="button">Udfør</button>`}</div>`).join("")}
+    ${!live && m.plan && !m.error ? `<div class="action"><b>Plantegning</b> <button class="btn sm" data-plan="${m.plan}" type="button">${m.plan === "klar" ? "Åbn i Tegning" : "Tegn den op"}</button></div>` : ""}
     ${m.error ? `<div class="errcard" role="alert"><span>${esc(m.error.msg)}</span>${last ? `<button class="btn sm" data-retry type="button">${ic("refresh", 14)} Prøv igen</button>` : ""}</div>` : ""}
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : m.interrupted ? "Svaret blev afbrudt." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
     ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
@@ -1618,6 +1641,15 @@ function bubble(m, i, conv) {
     const vk = e.target.closest("[data-vk]");
     if (vk && !vk.disabled) fire(el, "version", i, { k: +vk.dataset.vk });
     if (e.target.closest("[data-continue]")) fire(el, "continue", i);
+    const plb = e.target.closest("[data-plan]");
+    if (plb?.dataset.plan === "klar") return go("tegning");
+    if (plb) {
+      const img = [...conv.messages.slice(0, i)].reverse().find((x) => x.role === "user" && x.image)?.image;
+      if (!img) return toast("Billedet er ikke gemt længere – send det igen");
+      plb.disabled = true; plb.textContent = "Tegner…";
+      drawPlanFrom(img, m).then(() => { save("conversations"); if (el.isConnected) renderChatAgain(); }).catch((err) => { plb.disabled = false; plb.textContent = "Tegn den op"; toast("⚠️ " + friendlyError(err)); });
+      return;
+    }
     if (e.target.closest("[data-doc]")) openAsDocument(m, conv);
     const dl = e.target.closest("[data-dlfile],[data-dltxt]");
     if (dl) { const f = m.files?.[+(dl.dataset.dlfile ?? dl.dataset.dltxt)]; if (f) downloadMade(f, dl.dataset.dlfile !== undefined ? "docx" : "txt"); }

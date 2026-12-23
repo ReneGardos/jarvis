@@ -142,4 +142,5 @@ async def main():
         await run(p, "telefon", {"width": 390, "height": 844})
         await run(p, "computer", {"width": 1280, "height": 800})
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

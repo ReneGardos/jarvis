@@ -6921,6 +6921,12 @@ body:has(.mx)::after { animation: none !important; display: none !important; }
 .wd-sec > .wd-tiles:has(> :nth-child(3):last-child) { gap: 12px; }
 @media (min-width: 768px) { .wd-prog { order: 1; margin-top: 14px; } }
 
+/* Etagevælger oven på plantegningen */
+.lvl-sw { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; gap: 3px; padding: 4px; border-radius: 14px; background: rgba(14, 18, 26, .86); border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(10px); box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+.lvl-sw[hidden] { display: none; }
+.lvl-sw button { border: 0; background: none; color: #aab3c2; font: 600 12.5px Inter, system-ui, sans-serif; padding: 7px 14px; border-radius: 10px; cursor: pointer; white-space: nowrap; }
+.lvl-sw button[aria-selected="true"] { background: var(--accent, #40e0ff); color: #04121a; }
+.cad-pane[data-p="plan"] { position: relative; }
 /* Én smal linje over kortene (Kom i gang · Nyt i Jarvis · Gør forsiden din) i stedet for et helt kort */
 [data-theme] .card.nudge { position: relative; display: block; margin: 0 0 12px; padding: 0; background-image: none; }
 .nudge-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 52px 0 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; list-style: none; box-sizing: border-box; } .nudge-row::-webkit-details-marker { display: none; }

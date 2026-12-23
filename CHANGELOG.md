@@ -1,12 +1,23 @@
 # Changelog
 
-## v313 – Roligere top på forsiden
+## v316 – Roligere top på forsiden
 
 - **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.
 - **Kontrolcenter-linjen** følger det nye udseende og siger, hvad der ikke virker, i stedet for bare "Noget virker ikke".
 - **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
 - **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
 - **Jarvis har lagt mærke til** står nu under dine kort.
+
+## v315 – Billeder i chatten virker igen, og plantegninger kan tegnes op
+
+- **Fejlen:** "billedforståelse kræver en vision-model". Groq har kun én åben billedmodel tilbage (qwen3.8), og beskeden var 292 tokens for lang til dens loft på 7.000 pr. minut. AI-serveren holder nu billedkald på højst 4.000 tokens, så to kald kan nås i samme minut, og de døde modeller er fjernet.
+- **Plantegning som billede:** Jarvis genkender den og tilbyder at tegne den op. "Tegn den op" laver et nyt projekt i Tegning. Man kan også skrive "tegn den" sammen med billedet.
+- Tests: `tests/api.test.mjs`, `lite/tests/image_plan_ui.py`.
+
+## v314 – Tegning: fuld skærm er nu et valg
+
+- Tegning ligger inde i appen igen, så topbjælke, menu og dok er synlige. Knappen ⤢ øverst til højre slår fuld skærm til; ⤢, ‹ eller Esc slår den fra. Tegning starter altid inde i appen.
+- Layoutet følger fladens egen bredde og ikke skærmens, så det passer, når sidemenuen foldes ud eller ind. På telefon står de fem flader øverst som faner, når dokken er synlig.
 
 ## Jarvis lytter hele tiden – og flere sider bygger sig op, mens du taler (app v312)
 
@@ -18,6 +29,10 @@
   - Studio: siden bygges, mens du taler ("lav en overskrift", "tilføj en graf over omsætningen").
 - Rettet: en optagelse kunne hænge, hvis Jarvis begyndte at tale, mens mikrofonen stadig var åben.
 - **Lærredets 3D** bruger nu 3D-biblioteket, der ligger i appen (virker uden net), og den flade tegning skjules rigtigt i 3D.
+## v313 – Egen plantegning for hver etage
+- **Etagevælger** oven på planen (Stue / 1. sal / 2. sal), når huset har flere etager.
+- **Øvre etager** har egne indervægge, rumnavne, inventar og vinduer. Ydervæggene følger stueplanet.
+- **3D, snit og mængder** bruger etagens egen plan; hver etage har sin egen fortryd-historik.
 
 ## Nyt udseende i hele appen: Studio (app v311) – 22. december 2026
 

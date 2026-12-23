@@ -149,6 +149,8 @@ jobs:
         run: python lite/tests/aktie_chat_ui.py
       - name: Bolig – handlingsplan for renovering (bogmærke fra Marketplace, ret planen, indkøbsliste; telefon + computer)
         run: python lite/tests/reno_ui.py
+      - name: Billede af plantegning i chatten → tegnet op i Tegning
+        run: python lite/tests/image_plan_ui.py
       - name: Layout-tjek – 14 hovedskærme på telefon, iPad og computer (ingen vandret scroll, ingen fejl)
         run: python lite/tests/layout_audit.py
   backend:

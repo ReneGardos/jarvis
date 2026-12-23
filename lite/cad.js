@@ -69,18 +69,25 @@ export function openingColumns(openings, len = Infinity) {
   return cols;
 }
 export function floorsOf(m) { return Math.max(1, Math.min(3, Math.round(m?.floors || 1))); }
+// Standard for en øvre etage: stueplanets vinduer gentaget, døre bliver til vinduer (mål regnes fra etagens eget gulv)
+export function upperOpenings(o) {
+  const door = o.type === "door";
+  return { ...o, type: door ? "window" : o.type, style: door ? undefined : o.style, height: door ? Math.min(1300, o.height) : o.height, sill: door ? 900 : o.sill || 0 };
+}
 export function stacked(m) {
   const n = floorsOf(m); if (!m || n < 2 || m._stacked) return m;
-  const H = m.wallHeight || 2600, step = H + DECK;
-  const walls = (m.walls || []).map((w) => {
-    if (w.type === "int" || !w.openings?.length) return w;
+  const H = m.wallHeight || 2600, step = H + DECK, ext = (m.walls || []).filter((w) => w.type !== "int"), ints = (m.walls || []).filter((w) => w.type === "int");
+  const walls = ext.map((w, i) => {
     const extra = [];
-    for (let k = 1; k < n; k++) for (const o of w.openings) {
-      const door = o.type === "door", h = door ? Math.min(1300, o.height) : o.height, sill = (door ? 900 : o.sill || 0) + step * k;
-      extra.push({ ...o, type: door ? "window" : o.type, style: door ? undefined : o.style, height: h, sill, floor: k });
+    for (let k = 1; k < n; k++) {
+      const own = m.levels?.[k]?.ext?.[i], ops = own || (w.openings || []).map(upperOpenings);
+      for (const o of ops) extra.push({ ...o, sill: (o.sill || 0) + step * k, floor: k });
     }
-    return { ...w, openings: [...w.openings, ...extra] };
+    return extra.length ? { ...w, openings: [...(w.openings || []), ...extra] } : w;
   });
+  // Indervægge: hver etage har sine egne (øvre etager arver stueplanets, indtil de er tegnet om)
+  for (const w of ints) walls.push({ ...w, h: H });
+  for (let k = 1; k < n; k++) for (const w of m.levels?.[k]?.walls || ints) walls.push({ ...w, z0: step * k, h: H, floor: k });
   return { ...m, walls, wallHeight: H * n + DECK * (n - 1), floorHeight: H, _stacked: true };
 }
 export function estimate(m) {
@@ -95,8 +102,9 @@ export function estimate(m) {
       const a = ((o.width || 0) / 1000) * ((o.height || 0) / 1000); oArea += a;
       if (o.type === "door") { doorN++; doorArea += a; } else { winN++; winArea += a; }
     }
-    if (w.type === "int") { intLen += L; intOpen += oArea; } else { extLen += L; extOpen += oArea; }
-    wallVol += Math.max(0, L * H - oArea) * t;
+    const wH = w.h ? w.h / 1000 : H;
+    if (w.type === "int") { intLen += L * (wH / H); intOpen += oArea; } else { extLen += L; extOpen += oArea; }
+    wallVol += Math.max(0, L * wH - oArea) * t;
   }
   const b = bounds(m), fw = b.w / 1000, fd = b.d / 1000, plan = roofPlan(m);
   // husets rigtige form (L, T …) – ikke den omskrevne firkant
@@ -337,9 +345,9 @@ export function mesh3d(m) {
   const quad = (a, b, c, d, g) => { F.push({ v: [a, b, c, d], g }); (groups[g] ||= []).push(F.length - 1); };
 
   for (const w of m.walls) {
-    const gg = wallGeom(w);
+    const gg = wallGeom(w), v0 = V.length, zb = w.z0 || 0;
     const t = w.thickness || (w.type === "ext" ? 300 : 108);
-    const h = t / 2, H = m.wallHeight;
+    const h = t / 2, H = w.h || m.wallHeight;
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
     for (const side of [1, -1]) {
       const sx = gg.nx * h * side, sy = gg.ny * h * side;
@@ -367,6 +375,7 @@ export function mesh3d(m) {
         c = addV(x - gg.nx * h, y - gg.ny * h, H), e = addV(x + gg.nx * h, y + gg.ny * h, H);
       quad(a, b, c, e, "wall");
     }
+    if (zb) for (let i = v0; i < V.length; i++) V[i][2] = r3(V[i][2] + zb);   // indervæg på en øvre etage
   }
   const b = bounds(m);
   const plan = roofPlan(m);
@@ -520,9 +529,9 @@ export function wallBoxes(m) {
   for (const w of m.walls || []) {
     const g = wallGeom(w);
     if (!(g.len > 1)) continue;
-    const t = w.thickness || (w.type === "ext" ? 300 : 108), h = t / 2, H = m.wallHeight || 2600;
+    const t = w.thickness || (w.type === "ext" ? 300 : 108), h = t / 2, H = w.h || m.wallHeight || 2600, zb = w.z0 || 0;
     const box = (d0, d1, z0, z1) => {
-      if (d1 - d0 < 1 || z1 - z0 < 1) return;
+      if (d1 - d0 < 1 || z1 - z0 < 1) return; z0 += zb; z1 += zb;
       const [x0, y0] = along(w, d0, g), [x1, y1] = along(w, d1, g);
       const P = (x, y, s, z) => [r3(x + g.nx * h * s), r3(y + g.ny * h * s), r3(z)];
       out.push({ corners: [P(x0, y0, -1, z0), P(x1, y1, -1, z0), P(x1, y1, 1, z0), P(x0, y0, 1, z0),

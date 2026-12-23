@@ -163,7 +163,7 @@ async def main():
         await page.wait_for_function("(window.__c.state.settings.print3d?.wordParts || []).length === 2", timeout=40000)
         await page.wait_for_function("document.querySelector('#p3Stats')?.textContent.includes('Volumen')", timeout=15000)
         assert await page.locator('.p3-modes [data-m="ord"]').get_attribute("aria-selected") == "true"
-        assert "knage" in (await page.locator("#p3Msg").text_content()).lower()
+        await page.wait_for_function("document.querySelector('#p3Msg')?.textContent.toLowerCase().includes('knage')", timeout=15000)
         print("C ok")
 
         # D. Studio

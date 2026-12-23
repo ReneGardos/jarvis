@@ -55,7 +55,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   let roomsCache = { key: "", rooms: [] };
   const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
   let snapOn = true, orthoOn = true;
-  const hist = new E.History(get());
+  let hist = new E.History(get());
   const model = () => temp || get();
 
   host.innerHTML = `
@@ -731,6 +731,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
   return {
     /** Kaldes når modellen ændres udefra (AI, demohus, JSON): bliver et fortrydeligt trin. */
     external(m) { if (m !== hist.present) hist.push(m); fit(); selected = null; temp = null; draw(); },
+    /** Skift til en anden tegning (fx en anden etage): fortryd-historikken starter forfra, så man ikke kan fortryde sig over i den forrige. */
+    load(m) { hist = new E.History(m); selected = null; temp = null; fit(); draw(); },
     redraw: draw,
     fit() { fit(); draw(); },
   };
