@@ -1,5 +1,11 @@
 # Changelog
 
+## v349 – Hologram i flere etager, flyt terrassen med fingeren
+
+- **Hologram:** døre er gule og vinduer lyseblå, så de kan kendes fra hinanden. Huse i flere etager vises med etagedæk (med trappehul), og højde, mål og tryk-felter følger alle etager.
+- **Plantegning fra billede: kun de døre, der står på tegningen.** Før fik hvert rum uden aflæst dør en ekstra, gættet dør – derfor kom der flere døre end på den rigtige plantegning. Nu gættes der kun, hvis der slet ingen døre kan aflæses, og gættede døre nævnes i opsummeringen. Gælder tegninger, der tegnes op fra nu af.
+- **Terrasse og indkørsel** kan trækkes rundt i planen med værktøjet Vælg (de bliver på grunden) og slettes med Ret → viskelæder. De er med i “Pris for valgene” under Design (vejledende: terrasse 1.600 kr/m², indkørsel 900 kr/m² ekskl. moms).
+
 ## v348 – Huset bliver stående stort, og udhusene får rigtige navne
 - **Plan:** ligger udhusene langt fra huset, vises huset stadig stort med lidt luft omkring – zoom selv ud for at se resten. Før blev huset bittelille.
 - **Navne:** bygninger på grunden kaldes Skur, Udhus, Garage eller Anneks efter størrelse og form, og nummereres, når flere hedder det samme.

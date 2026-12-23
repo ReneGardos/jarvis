@@ -1,3 +1,4 @@
+import { siteCost } from "./site-elements.js";
 // Arkitektonisk design med ét tryk: tagform og -dækning, facade, vinduer, døre, isoleringsmateriale og stilpakker.
 // Rene funktioner og kataloger (ingen DOM) – bruges af Design-fanen, facadetegninger, 3D og priser. Mål i mm.
 
@@ -178,7 +179,7 @@ export function designCost(m, q) {
   const winKr = Math.round((q.windowArea || 0) * 4200 * fr.kr * gl.kr * (1 + (w.cols * w.rows - 1) * 0.06));
   const doorKr = Math.round((q.doors || 0) * ({ massiv: 14000, glas: 16000, terrasse: 15000, fransk: 24000, skyde: 38000, garage: 22000 }[d.door] || 16000) * fr.kr);
   const rows = [
-    ...addonCost(m),
+    ...addonCost(m), ...siteCost(m),
     { post: `Facade: ${fac.navn}`, mængde: q.extWallArea, enhed: "m²", beløb: Math.round(q.extWallArea * fac.kr) },
     { post: `Tag: ${cov.navn}`, mængde: q.roofArea, enhed: "m²", beløb: Math.round(q.roofArea * cov.kr) },
     { post: `Vinduer: ${w.navn}, ${fr.navn}, ${gl.navn}`, mængde: q.windowArea, enhed: "m²", beløb: winKr },

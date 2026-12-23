@@ -98,3 +98,17 @@ test("hele vejen fra billede: første aflæsning, anden gennemgang, model og fej
   const rep = D.lastTraceReport(); assert.equal(rep.ai.length, 12); assert.deepEqual(rep.anden_runde, ["Wc"]); assert.equal(rep.rum_efter.length, 13); assert.equal(rep.fejl, null);
   assert.equal(await D.traceFromImage(async () => "ingen json", "x"), null);
 });
+
+test("døre: er de aflæst på billedets vægge, tegnes kun dem – ingen gættede døre", () => {
+  const doors = (m) => m.walls.flatMap((w) => (w.openings || []).filter((o) => o.type === "door"));
+  // AI-skitse (ikke pixels): én dør er set, resten af rummene får en gættet dør – og de er mærket
+  const skitse = traceToModel(HUS, { aspect: 1300 / 1390 });
+  assert.ok(doors(skitse).length > 3); assert.equal(doors(skitse).filter((o) => o.gaet).length, skitse.meta.doereGaet); assert.ok(skitse.meta.doereGaet >= 3);
+  assert.equal(skitse.meta.doereTegnet, 1); assert.match(traceSummary(skitse), /heraf \d+ sat af Jarvis/);
+  // Samme hus aflæst på pixels: kun den ene dør, der står på tegningen
+  const pixel = traceToModel({ ...HUS, pixel: true }, { aspect: 1300 / 1390 });
+  assert.equal(doors(pixel).length, 1); assert.equal(pixel.meta.doereGaet, 0); assert.doesNotMatch(traceSummary(pixel), /sat af Jarvis/);
+  assert.ok(validateModel(pixel).ok);
+  // Fandt pixel-aflæsningen slet ingen døre, gættes der stadig (ellers stod huset helt uden døre)
+  assert.ok(doors(traceToModel({ ...HUS, doere: [], pixel: true }, { aspect: 1300 / 1390 })).length > 3);
+});

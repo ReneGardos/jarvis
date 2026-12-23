@@ -2,7 +2,7 @@
 // ortho, greb til at flytte og strække vægge, træk døre/vinduer langs væggen, flyt tekster, knib-zoom og panorering
 // med fingrene, fuld skærm og konstruktionslag (isolering, mur). Al geometri ligger i cad-edit.js (testet).
 import { $, esc, state, toast } from "./core.js";
-import { siteParts, sitePartsSVG } from "./site-elements.js";
+import { siteParts, sitePartsSVG, moveSiteElement, removeSiteById } from "./site-elements.js";
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import * as E from "./cad-edit.js";
 import { planLayers } from "./cad-build.js";
@@ -160,7 +160,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
       const cx = u.pts.reduce((a, p) => a + p[0], 0) / u.pts.length, cy = u.pts.reduce((a, p) => a + p[1], 0) / u.pts.length;
       out += `<polygon class="pe-udhus" points="${pts(u.pts)}" stroke-width="${1.6 * s}"/><text class="pe-udhus-t" x="${cx}" y="${-cy}" font-size="${11 * s}" text-anchor="middle">${String(u.type).replace(/[<&>]/g, "")}</text>`;
     }
-    out += `<g class="pe-site-el">${sitePartsSVG(m, { fs: 11 * s, stroke: 1.4 * s })}</g>`;   // terrasse og indkørsel
+    out += `<g class="pe-site-el">${sitePartsSVG(m, { fs: 11 * s, stroke: 1.4 * s, sel: selected?.site })}</g>`;   // terrasse og indkørsel
     return out;
   }
   function wallPolys(m) {
@@ -498,6 +498,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     const wallEl = t.closest?.("[data-wall]"), opEl = t.closest?.("[data-op]"), labelEl = t.closest?.("[data-label]");
     const itemEl = t.closest?.("[data-item]");
     if (tool === "select" && itemEl && !opEl) { selected = { item: itemEl.dataset.item }; draw(); return; }
+    const siteEl = t.closest?.("[data-site]");
+    if (tool === "erase" && siteEl && !itemEl) return commit((mm) => removeSiteById(mm, siteEl.dataset.site), "Fjernet fra grunden");
     if (tool === "erase" && itemEl) return commit((mm) => IT.removeItem(mm, itemEl.dataset.item), "Møbel slettet");
     if (tool === "select") {
       selected = opEl ? { open: { i: +opEl.dataset.op.split(":")[0], j: +opEl.dataset.op.split(":")[1] } } : labelEl ? { label: +labelEl.dataset.label } : wallEl ? { wall: +wallEl.dataset.wall } : null;
@@ -531,6 +533,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     else if (tool === "select" && opEl) { const [i, j] = opEl.dataset.op.split(":").map(Number); drag = { ...base, kind: "open", i, j }; }
     else if (tool === "select" && labelEl) drag = { ...base, kind: "label", k: +labelEl.dataset.label };
     else if (tool === "select" && t.closest?.("[data-item]") && !wallEl) { const id = t.closest("[data-item]").dataset.item, it = get().items.find((x) => x.id === id); selected = { item: id }; drag = { ...base, kind: "item", id, off: [it.x - raw[0], it.y - raw[1]] }; }
+    else if (tool === "select" && t.closest?.("[data-site]") && !wallEl) { const id = t.closest("[data-site]").dataset.site, e = siteParts(get()).find((x) => x.id === id); selected = { site: id }; drag = { ...base, kind: "site", id, off: [(e.x0 + e.x1) / 2 - raw[0], (e.y0 + e.y1) / 2 - raw[1]] }; }
     else if (tool === "select" && wallEl && selected?.wall === +wallEl.dataset.wall) drag = { ...base, kind: "grip", which: "m", i: selected.wall };
     else drag = { ...base, kind: tool === "select" || tool === "pan" || ev.pointerType !== "mouse" ? "pan" : "tap", vb0: { ...vb } };
   });
@@ -571,6 +574,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
           temp = E.moveOpening(m, drag.i, drag.j, pos);
           flash(`Midte ${pos} mm fra vægstart`);
         } else if (drag.kind === "label") temp = E.moveLabel(m, drag.k, p);
+        else if (drag.kind === "site") { temp = moveSiteElement(m, drag.id, [raw[0] + drag.off[0], raw[1] + drag.off[1]]); flash("Flytter – slip for at lægge den"); }
         else if (drag.kind === "item") { const q = [Math.round((raw[0] + drag.off[0]) / 50) * 50, Math.round((raw[1] + drag.off[1]) / 50) * 50]; temp = IT.moveItem(m, drag.id, q); flash(`X ${q[0]}  Y ${q[1]}`); }
       } catch (e) { flash(e.message); }
       draw(); return;
