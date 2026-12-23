@@ -1,7 +1,7 @@
 // Konstruktioner: lagopbygning af ydervæg, indervæg, tag/loft og terrændæk med isoleringstykkelse og U-værdi,
 // lag i plantegningen og et detaljeret snit med fundament, gulv, vægge, loft, spær, tagdækning og udhæng.
 // Rene funktioner (ingen DOM) – alt kan testes i node. Mål i mm, y/z opad.
-import { bounds, estimate, section, wallGeom, stacked, DECK } from "./cad.js";
+import { bounds, estimate, section, wallGeom, stacked, DECK, annexRects } from "./cad.js";
 import { roofPlan, roofHeightAt } from "./roof3d.js";
 import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
@@ -183,6 +183,16 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
     const bf = bounds(m), main = { ...m, walls: m.walls.filter((w) => w.phase !== "ny") }, bm = bounds(main);
     const ax = axis || section(main).axis, pos = ax === "x" ? bf.minX + bf.w * (frac ?? 0.5) : bf.minY + bf.d * (frac ?? 0.5);
     frac = ax === "x" ? (pos - bm.minX) / Math.max(1, bm.w) : (pos - bm.minY) / Math.max(1, bm.d); axis = ax; m = main;
+  }
+  // Udestue i et hus med flere etager: huset snittes for sig (udestuen er let og i ét plan), og udestuen tegnes til som omrids
+  let UD = null;
+  if (m._stacked && annexRects(m).length && !(m.annex && nyWalls.length)) {
+    const rects = annexRects(m), seams = m.walls.filter((w) => w.facade), onSeam = (w) => seams.some((q) => Math.abs(w.x1 - w.x2) < 5 === Math.abs(q.x1 - q.x2) < 5 && (Math.abs(q.x1 - q.x2) < 5 ? Math.abs(w.x1 - q.x1) : Math.abs(w.y1 - q.y1)) < 120);
+    const main = { ...m, roofParts: (m.roofParts || []).filter((r) => !r.tilbyg), walls: [...m.walls.filter((w) => !w.annex && !w.facade && !(w.type === "int" && onSeam(w))), ...seams.map((w) => ({ ...w, type: "ext", facade: undefined, z0: 0, h: undefined, floor: undefined }))] };
+    const bf = bounds(m), bm = bounds(main), ax = axis || section(main).axis, pos = ax === "x" ? bf.minX + bf.w * (frac ?? 0.5) : bf.minY + bf.d * (frac ?? 0.5);
+    const hit = rects.find((r) => (ax === "x" ? pos > r.x0 && pos < r.x1 : pos > r.y0 && pos < r.y1));
+    frac = ax === "x" ? (pos - bm.minX) / Math.max(1, bm.w) : (pos - bm.minY) / Math.max(1, bm.d); axis = ax; m = main;
+    if (hit) UD = { a: ax === "x" ? hit.y0 : hit.x0, z: ax === "x" ? hit.y1 : hit.x1, h: m.floorHeight || 2600, navn: (mFull.meta?.tilbygning || [])[0] || "Udestue" };
   }
   const s = section(m, axis, frac); // standard: vinkelret på rygningen gennem midten
   const H = m.wallHeight || 2600, roof = m.roof || { type: "gable", pitch: 30 };
@@ -480,6 +490,14 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   } else
   P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(H / 2).toFixed(0)}" font-size="150" fill="#555" text-anchor="middle">Rumhøjde ${dk(H / 1000, 2)} m</text>`);
 
+  // Udestuen ved siden af huset: gulv, glasvæg og let fladt tag i ét plan (omrids – ikke lagdelt)
+  if (UD) {
+    const u0 = UD.a - s.h0, u1 = UD.z - s.h0, mid = (u0 + u1) / 2, right_ = mid > (outL + outR) / 2, ind = right_ ? outR : outL, ud = right_ ? Math.max(u1, outR + 600) + 150 : Math.min(u0, outL - 600) - 150, x0 = Math.min(ind, ud), x1 = Math.max(ind, ud), g = right_ ? x1 - 150 : x0;
+    P.push(`<g class="snit-udestue"><rect x="${x0.toFixed(0)}" y="${Y(0)}" width="${(x1 - x0).toFixed(0)}" height="250" fill="#d9d9d6" stroke="#111" stroke-width="10"/>`,
+      `<rect x="${g.toFixed(0)}" y="${Y(UD.h).toFixed(0)}" width="150" height="${UD.h}" fill="#cfe8f5" stroke="#0a6f93" stroke-width="12"/>`,
+      `<rect x="${(x0 - (right_ ? 0 : 200)).toFixed(0)}" y="${Y(UD.h + 220).toFixed(0)}" width="${(x1 - x0 + 200).toFixed(0)}" height="220" fill="#e9e4d8" stroke="#111" stroke-width="12"/>`,
+      `<text x="${((x0 + x1) / 2).toFixed(0)}" y="${Y(UD.h / 2).toFixed(0)}" font-size="150" fill="#0a6f93" text-anchor="middle">${esc(UD.navn)}</text><text x="${((x0 + x1) / 2).toFixed(0)}" y="${(Y(UD.h / 2) + 200).toFixed(0)}" font-size="110" fill="#555" text-anchor="middle">let, glas · ét plan · ${dk((x1 - x0) / 1000, 2)} m</text></g>`);
+  }
   // Mål: rumhøjde, isolering, kip
   const dims = [];
   const vdim = (x, z0, z1, txt) => { dims.push(`<line x1="${x}" y1="${Y(z0)}" x2="${x}" y2="${Y(z1)}" stroke="#555" stroke-width="8"/><line x1="${x - 60}" y1="${Y(z0) + 60}" x2="${x + 60}" y2="${Y(z0) - 60}" stroke="#555" stroke-width="10"/><line x1="${x - 60}" y1="${Y(z1) + 60}" x2="${x + 60}" y2="${Y(z1) - 60}" stroke="#555" stroke-width="10"/><text x="${x - 90}" y="${Y((z0 + z1) / 2)}" font-size="150" fill="#333" text-anchor="middle" transform="rotate(-90 ${x - 90} ${Y((z0 + z1) / 2)})">${txt}</text>`); };
