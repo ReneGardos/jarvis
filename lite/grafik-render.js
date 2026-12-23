@@ -1,6 +1,6 @@
 // Tegner en design-side på et canvas. Bruges af editoren, miniaturerne og PDF/PNG-eksporten, så alt ser ens ud.
 // ctx skal være skaleret, så 1 enhed = 1 design-pixel. images: Map src → indlæst billede (HTMLImageElement/ImageBitmap).
-import { FONTS, applyFilter, shapePoints, wrapText } from "./grafik.js";
+import { FONTS, animAt, applyFilter, shapePoints, wrapText } from "./grafik.js";
 import { qrMatrix } from "./qr.js";
 
 // Filtrerede billeder og QR-mønstre gemmes, så de ikke regnes om ved hver tegning.
@@ -106,8 +106,39 @@ export function drawEl(c, e, images) {
 }
 
 /** Hele siden. */
-export function drawPage(c, page, W, H, images) {
+export function drawPage(c, page, W, H, images, t) {
   c.save(); drawBg(c, page, W, H);
-  for (const e of page.els) if (!e.hidden) drawEl(c, e, images);
+  const els = page.els.filter((e) => !e.hidden);
+  els.forEach((e, i) => {
+    if (t === undefined || !page.anim) { drawEl(c, e, images); return; }
+    // video: elementet tones/glider/popper ind, ét ad gangen
+    const st = animAt(page.anim, t, i, els.length, e);
+    if (st.a <= 0) return;
+    c.save(); c.globalAlpha *= st.a;
+    const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+    c.translate(cx + st.dx, cy + st.dy); c.scale(st.s, st.s); c.translate(-cx, -cy);
+    drawEl(c, st.chars < 1 && e.type === "text" ? { ...e, text: e.text.slice(0, Math.ceil(e.text.length * st.chars)) || " " } : e, images);
+    c.restore();
+  });
   c.restore();
+}
+
+/**
+ * Teksten på en side, linje for linje, som den står tegnet: [{ text, x (venstre kant), y (grundlinje), w, size, rot, cx, cy }].
+ * Bruges til at lægge rigtig (søgbar) tekst i PDF'en oven på billedet.
+ */
+export function textRuns(c, page) {
+  const out = [];
+  for (let e of page.els) {
+    if (e.hidden || e.type !== "text") continue;
+    e = { ...e, size: fitSize(c, e) };
+    const lines = textLines(c, e), lh = e.size * (e.lineHeight || 1.25);
+    lines.forEach((ln, i) => {
+      if (!ln.trim()) return;
+      const w = c.measureText(ln).width;
+      const x = e.align === "center" ? e.x + (e.w - w) / 2 : e.align === "right" ? e.x + e.w - w : e.x;
+      out.push({ text: ln, x, y: e.y + i * lh + e.size * 0.92 + (lh - e.size) / 2, w, size: e.size, rot: e.rot || 0, cx: e.x + e.w / 2, cy: e.y + e.h / 2 });
+    });
+  }
+  return out;
 }

@@ -45,6 +45,15 @@ const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ?
 const cleanId = (id) => String(id ?? "").replace(/[^\p{L}\p{N}_-]+/gu, "").slice(0, 32);
 /** Kun billeder fra https eller indlejrede billeder. */
 export const safeSrc = (u) => (/^(https:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(String(u || "")) ? String(u) : "");
+/** Et link, der må stå i et design: kun http(s), mailto og tel. Et domæne uden https får det på. Ren funktion. */
+export function safeLink(u) {
+  let s = String(u ?? "").trim().slice(0, 500);
+  if (!s) return "";
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(s)) s = "https://" + s;
+  if (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(s)) s = "mailto:" + s;
+  if (/^\+?[\d ]{8,}$/.test(s)) s = "tel:" + s.replace(/ /g, "");
+  return /^(https?:\/\/[^\s"<>]+|mailto:[^\s"<>]+|tel:\+?\d{6,})$/i.test(s) ? s : "";
+}
 let _n = 0;
 export const newId = (p = "e") => p + Date.now().toString(36).slice(-4) + (++_n).toString(36);
 
@@ -61,6 +70,7 @@ export function cleanEl(e, fmt = FORMATS.a4, id) {
   if (e.lock) o.lock = true;
   if (e.hidden) o.hidden = true;
   if (e.group) o.group = cleanId(e.group);
+  const link = safeLink(e.link); if (link) o.link = link;
   if (type === "text") {
     o.text = String(e.text ?? "").replace(/\r/g, "").slice(0, 2000);
     if (!o.text.trim()) return null;
@@ -235,7 +245,8 @@ export function cleanPage(p, fmt) {
   const seen = new Set(), out = [];
   for (const e of els) { const c = cleanEl(e, fmt); if (!c) continue; while (seen.has(c.id)) c.id = newId(); seen.add(c.id); out.push(c); }
   const g = p?.gradient && typeof p.gradient === "object" ? { from: color(p.gradient.from, "#ffffff"), to: color(p.gradient.to, "#eeeeee"), angle: num(p.gradient.angle, 0, 360, 160) } : null;
-  return { id: cleanId(p?.id) || newId("p"), bg: color(p?.bg, "#ffffff"), ...(g ? { gradient: g } : {}), els: out };
+  const anim = ANIMS[p?.anim] && p.anim !== "none" ? p.anim : null;
+  return { id: cleanId(p?.id) || newId("p"), bg: color(p?.bg, "#ffffff"), ...(g ? { gradient: g } : {}), ...(anim ? { anim } : {}), ...(anim ? { dur: num(p?.dur, 1.5, 15, 4) } : {}), els: out };
 }
 
 /** Gør et helt design sikkert (fra AI'en, fra lager eller fra en skabelon). Ren funktion. */
@@ -345,6 +356,7 @@ export function applyOps(design, ops, now = Date.now()) {
   if (ops.bg) { p.bg = color(ops.bg, p.bg); if (!ops.gradient) delete p.gradient; }
   if (ops.gradient) { const g = cleanPage({ gradient: ops.gradient }, fmt).gradient; if (g) p.gradient = g; }
   if (ops.gradient === null || ops.gradient === false) delete p.gradient;
+  if (ops.anim !== undefined) { if (ANIMS[ops.anim] && ops.anim !== "none") { p.anim = ops.anim; p.dur = num(ops.dur ?? p.dur, 1.5, 15, 4); } else { delete p.anim; delete p.dur; } }
   const rm = new Set((Array.isArray(ops.remove) ? ops.remove : []).map(cleanId));
   if (rm.size) p.els = p.els.filter((e) => !rm.has(e.id));
   for (const u of Array.isArray(ops.update) ? ops.update : []) {
@@ -395,10 +407,10 @@ export function designPrompt(design, said, { pageIdx = 0, fresh = false } = {}) 
 {"id":"titel","type":"text","x":0,"y":0,"w":0,"h":0,"text":"…","font":"${Object.keys(FONTS).join("|")}","size":64,"weight":400|700|900,"italic":false,"align":"left|center|right","color":"#rrggbb","lineHeight":1.2,"spacing":0,"upper":false,"bg":"#rrggbb (valgfri baggrund bag teksten)","shadow":false}
 {"id":"…","type":"rect","x":…,"y":…,"w":…,"h":…,"fill":"#rrggbb","stroke":"#rrggbb","strokeW":0,"radius":0,"opacity":1,"rot":0}
 {"type":"ellipse"|"triangle", samme felter som rect} · {"type":"line","x":…,"y":…,"w":længde,"h":1,"stroke":"#…","strokeW":4}
-{"id":"foto","type":"image","x":…,"y":…,"w":…,"h":…,"query":"engelske søgeord til et gratis foto","radius":0,"filter":{"bright":0,"contrast":0,"sat":0,"warm":0,"gray":false}}
+{"id":"foto","type":"image","x":…,"y":…,"w":…,"h":…,"query":"engelske søgeord til et gratis foto","radius":0,"filter":{"bright":0,"contrast":0,"sat":0,"warm":0,"gray":false},"link":"valgfrit https-link"}
 {"type":"shape","shape":"${Object.keys(SHAPES).join("|")}","x":…,"y":…,"w":…,"h":…,"fill":"#…"} · {"type":"qr","data":"https://…","x":…,"y":…,"w":200,"h":200}
 Ikoner er tekst med en emoji, fx {"type":"text","text":"📍","size":48}. Tekst kan have "outline":"#rrggbb" og "outlineW":4 (kontur). Elementer med samme "group" flyttes sammen.
-Sider: {"bg":"#rrggbb","gradient":{"from":"#…","to":"#…","angle":160} (valgfri),"els":[…]} – rækkefølgen er lagene (først = bagerst).`;
+Sider: {"bg":"#rrggbb","gradient":{"from":"#…","to":"#…","angle":160} (valgfri),"anim":"${Object.keys(ANIMS).join("|")}" (valgfri – kun hvis brugeren vil have video/animation),"els":[…]} – rækkefølgen er lagene (først = bagerst).`;
   const sys = fresh
     ? `Du er en dygtig grafisk designer (som i Canva). Lav et flot, professionelt design ud fra brugerens ønske. Tekst på dansk.
 Svar KUN med JSON: {"title":"kort titel","format":"${Object.keys(FORMATS).join("|")}","pages":[{…}]}
@@ -407,7 +419,7 @@ Regler: tydeligt hierarki (én stor overskrift, mindre undertekst, små detaljer
 2-4 farver der passer sammen og god kontrast, 8-25 elementer pr. side, intet uden for siden (medmindre det er en bevidst dekoration),
 rigtig tekst (ingen pladsholdere som [Navn] – brug det brugeren siger, ellers troværdige eksempler). Vælg det format, der passer, hvis brugeren ikke siger det.`
     : `Du retter et design, mens brugeren taler dansk. Én sætning ad gangen.
-Svar KUN med JSON med det, der skal ændres: {"title":"…","page":nr,"bg":"#…","gradient":{…}|null,"add":[elementer],"update":[{"id":"…", felter}],"remove":["id"],"newPage":{"bg":"#…","els":[…]},"deletePage":nr,"format":"…"}
+Svar KUN med JSON med det, der skal ændres: {"title":"…","page":nr,"bg":"#…","gradient":{…}|null,"anim":"fade|rise|pop|wipe|type|none","add":[elementer],"update":[{"id":"…", felter}],"remove":["id"],"newPage":{"bg":"#…","els":[…]},"deletePage":nr,"format":"…"}
 ${schema}
 Regler: ret de elementer, der findes (brug deres id) – lav aldrig hele designet om, medmindre brugeren beder om det (så brug "pages":[…]).
 "page" er den side, ændringen gælder (standard: den brugeren ser). Hold designet pænt: margener, justering, kontrast.`;
@@ -460,6 +472,7 @@ export function designIntent(text) {
   if (/^(?:jarvis )?(?:gentag|gør det igen|fortryd fortryd)$/.test(t)) return { mode: "redo" };
   if (/(?:^|\s)(?:gem|lav|eksportér|eksporter|hent|download|send)(?: den| det| designet)?(?: som| til| i)? (?:en )?pdf(?:\s|$)/.test(t) || /^(?:jarvis )?(?:pdf|gem som pdf)$/.test(t)) return { mode: "pdf" };
   if (/(?:^|\s)(?:gem|lav|eksportér|eksporter|hent|download)(?: den| det| designet)?(?: som| til| i)? (?:et )?(?:billede|png)(?:\s|$)/.test(t)) return { mode: "png" };
+  if (/(?:^|\s)(?:gem|eksportér|eksporter|hent|download|send)(?: den| det| designet)?(?: som| til| i)? (?:en )?(?:video|film|mp4)(?:\s|$)/.test(t) || /^(?:jarvis )?(?:video|gem video)$/.test(t)) return { mode: "video" };
   if (/^(?:jarvis )?(?:print|udskriv|udskriv det)$/.test(t)) return { mode: "print" };
   if (/^(?:jarvis )?(?:næste side|gå til næste side)$/.test(t)) return { mode: "next" };
   if (/^(?:jarvis )?(?:forrige side|gå tilbage en side)$/.test(t)) return { mode: "prev" };
@@ -496,4 +509,65 @@ export function newEl(kind, format, brand = {}) {
   if (kind === "triangle") return cleanEl({ type: "triangle", fill: c, ...mid(u * 0.3, u * 0.26) }, f);
   if (kind === "line") return cleanEl({ type: "line", stroke: "#111111", strokeW: Math.max(2, Math.round(u * 0.006)), ...mid(u * 0.5, 4) }, f);
   return null;
+}
+
+
+// ---------- Animation (video) ----------
+/** Animationer pr. side, som i Canva. */
+export const ANIMS = { none: "Ingen", fade: "Tone frem", rise: "Glid op", pop: "Pop", wipe: "Skub ind", type: "Skrivemaskine" };
+const ease = (t) => 1 - (1 - t) ** 3;
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+/**
+ * Hvordan element nr. i (af n) ser ud t sekunder inde i siden: { a (gennemsigtighed), dx, dy, s (skala), chars (andel af teksten) }.
+ * Elementerne kommer ind efter hinanden (0,12 s imellem), og hvert bruger 0,6 s. Ren funktion.
+ */
+export function animAt(anim, t, i, n, e = {}) {
+  const none = { a: 1, dx: 0, dy: 0, s: 1, chars: 1 };
+  if (!ANIMS[anim] || anim === "none") return none;
+  const gap = Math.min(0.12, 1.6 / Math.max(1, n)), k = clamp01((t - i * gap) / 0.6), q = ease(k);
+  if (anim === "fade") return { ...none, a: q };
+  if (anim === "rise") return { ...none, a: q, dy: (1 - q) * 40 };
+  if (anim === "pop") { const b = k < 1 ? q + Math.sin(k * Math.PI) * 0.12 : 1; return { ...none, a: clamp01(k * 2), s: 0.6 + 0.4 * b }; }
+  if (anim === "wipe") return { ...none, a: clamp01(k * 3), dx: (q - 1) * 60 };
+  if (anim === "type") return e.type === "text" ? { ...none, a: k > 0 ? 1 : 0, chars: clamp01((t - i * gap) / Math.max(0.6, (e.text?.length || 10) * 0.035)) } : { ...none, a: q };
+  return none;
+}
+/** Hvor lang en side er i videoen (sek.). Sider uden animation står 3 s. Ren funktion. */
+export const pageDur = (p) => (p?.anim ? p.dur || 4 : 3);
+
+// ---------- Fjern baggrund ----------
+/**
+ * Fjern en ensfarvet baggrund fra et foto (fx en ting på et bord eller en person foran en væg) – helt på enheden.
+ * Baggrundsfarven findes langs kanten; alt, der hænger sammen med kanten og ligner den, bliver gennemsigtigt, med blød kant.
+ * data: RGBA (ændres direkte), tol: 0–100. Returnerer andelen, der blev fjernet. Ren funktion.
+ */
+export function removeBg(data, w, h, tol = 30) {
+  const N = w * h, idx = (x, y) => y * w + x;
+  // gennemsnit af kantens farver (de mest almindelige), så et enkelt objekt ved kanten ikke ødelægger det
+  const edge = [];
+  for (let x = 0; x < w; x++) edge.push(idx(x, 0), idx(x, h - 1));
+  for (let y = 1; y < h - 1; y++) edge.push(idx(0, y), idx(w - 1, y));
+  const bins = new Map();
+  for (const i of edge) { const k = ((data[i * 4] >> 4) << 8) | ((data[i * 4 + 1] >> 4) << 4) | (data[i * 4 + 2] >> 4); bins.set(k, (bins.get(k) || 0) + 1); }
+  const keep = [...bins.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).filter(([, c], j, arr) => c >= arr[0][1] * 0.25).map(([k]) => k);
+  const refs = keep.map((k) => { let r = 0, g = 0, b = 0, c = 0; for (const i of edge) { const kk = ((data[i * 4] >> 4) << 8) | ((data[i * 4 + 1] >> 4) << 4) | (data[i * 4 + 2] >> 4); if (kk === k) { r += data[i * 4]; g += data[i * 4 + 1]; b += data[i * 4 + 2]; c++; } } return [r / c, g / c, b / c]; });
+  const lim = 12 + tol * 1.6;   // farveafstand
+  const dist = (i) => { let m = 1e9; for (const [r, g, b] of refs) { const d = Math.hypot(data[i * 4] - r, data[i * 4 + 1] - g, data[i * 4 + 2] - b); if (d < m) m = d; } return m; };
+  // kanten skal for det meste være én (eller få) farve(r) – ellers er der ingen baggrund at fjerne
+  if (edge.filter((i) => dist(i) < lim).length < edge.length * 0.35) return 0;
+  const bg = new Uint8Array(N), stack = [];
+  for (const i of edge) if (!bg[i] && dist(i) < lim) { bg[i] = 1; stack.push(i); }
+  while (stack.length) {
+    const i = stack.pop(), x = i % w, y = (i / w) | 0;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && !bg[j] && dist(j) < lim) { bg[j] = 1; stack.push(j); }
+  }
+  let removed = 0;
+  for (let i = 0; i < N; i++) {
+    if (bg[i]) { data[i * 4 + 3] = 0; removed++; continue; }
+    // blød kant: pixels lige op ad baggrunden bliver halvt gennemsigtige, hvis de ligner den
+    const x = i % w, y = (i / w) | 0;
+    const nb = (x > 0 && bg[i - 1]) || (x < w - 1 && bg[i + 1]) || (y > 0 && bg[i - w]) || (y < h - 1 && bg[i + w]);
+    if (nb) { const d = dist(i); data[i * 4 + 3] = Math.round(data[i * 4 + 3] * clamp01((d - lim * 0.6) / (lim * 1.2))); }
+  }
+  return removed / N;
 }

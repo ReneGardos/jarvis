@@ -1,8 +1,8 @@
 // Siden "Design-studie" (som Canva): skabeloner, formater, frit placerede elementer, flere sider, billeder, fortryd,
 // eksport til rigtig PDF og PNG – og Jarvis designer og retter med stemmen, mens du taler (live-voice.js).
 import { esc, generate } from "./core.js";
-import { FONTS, FORMATS, ICONS, SHAPES, alignEls, applyBrand, applyOps, boundsOf, cleanDesign, corners, designIntent, designPrompt, distributeEls, dragEl, findEl, groupIds, moveLayer, newEl, newId, parseJson, partialEls, pick, reformat, wantsDesign } from "./grafik.js";
-import { PALETTES, TEMPLATES, fromTemplate, recolor } from "./grafik-templates.js";
+import { ANIMS, FONTS, FORMATS, ICONS, SHAPES, alignEls, applyBrand, applyOps, boundsOf, cleanDesign, corners, designIntent, designPrompt, distributeEls, dragEl, findEl, groupIds, moveLayer, newEl, newId, pageDur, parseJson, partialEls, pick, reformat, removeBg, safeLink, wantsDesign } from "./grafik.js";
+import { PALETTES, TEMPLATES, docToDesign, fromTemplate, recolor } from "./grafik-templates.js";
 import { drawEl, drawPage, textHeight } from "./grafik-render.js";
 import { register, queue } from "./live-voice.js";
 
@@ -171,6 +171,7 @@ function openEditor() {
       <button type="button" data-a="undo" title="Fortryd" aria-label="Fortryd">↶</button>
       <button type="button" data-a="redo" title="Gentag" aria-label="Gentag">↷</button>
       <button type="button" data-a="png">PNG</button>
+      <button type="button" data-a="video" title="Gem som video (MP4/WebM) med sidernes animation">🎬 Video</button>
       <button type="button" data-a="pdf" class="gfx-pdf">Gem som PDF</button>
     </header>
     <div class="gfx-tools" role="toolbar" aria-label="Tilføj">
@@ -200,6 +201,7 @@ function openEditor() {
   $b('[data-a="redo"]').onclick = () => q(() => act("gentag"));
   $b('[data-a="pdf"]').onclick = () => q(() => exportPdf());
   $b('[data-a="png"]').onclick = () => q(() => exportPng());
+  $b('[data-a="video"]').onclick = () => q(() => exportVideo());
   $b('[data-a="photo"]').onclick = () => { const s = prompt("Hvilket foto? (fx 'strand solnedgang')"); if (s) addPhoto(s); };
   $b('[data-a="elements"]').onclick = () => { tab = tab === "elements" ? "props" : "elements"; props(); };
   $b('[data-a="layers"]').onclick = () => { tab = tab === "layers" ? "props" : "layers"; props(); };
@@ -248,7 +250,7 @@ function draw() {
   c.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
   // Tekstbokse vokser med teksten, så rammen passer til det, man ser (ingen fortryd-trin for det)
   for (const e of d.pages[pageIdx].els) if (e.type === "text") { const need = Math.ceil(textHeight(c, e)); if (need > e.h + 1) e.h = need; }
-  drawPage(c, d.pages[pageIdx], f.w, f.h, images);
+  drawPage(c, d.pages[pageIdx], f.w, f.h, images, playing ? playing.t : undefined);
   if (!preview && multi.size > 1) {
     const u = 1 / k; c.save(); c.strokeStyle = "#1e88ff"; c.lineWidth = 1.5 * u;
     for (const id of multi) { const m = d.pages[pageIdx].els.find((x) => x.id === id); if (!m) continue; const pts = corners(m); c.setLineDash([4 * u, 3 * u]); c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.stroke(); }
@@ -339,6 +341,7 @@ function onKey(ev) {
   const mod = ev.metaKey || ev.ctrlKey;
   if (mod && ev.key.toLowerCase() === "z") { ev.preventDefault(); q(() => act(ev.shiftKey ? "gentag" : "fortryd")); return; }
   if (!sel) return;
+  if (ev.key === "Escape") { sel = ""; multi.clear(); paint(); return; }
   const pg = cur.pages[pageIdx], e = pg.els.find((x) => x.id === sel); if (!e) return;
   if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); commit(applyOps(cur, { page: pageIdx + 1, remove: selIds() }).design); sel = ""; multi.clear(); paint(); return; }
   const step = ev.shiftKey ? 10 : 1, mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[ev.key];
@@ -430,17 +433,22 @@ function props() {
       ${pg.gradient ? `<label>Til <input type="color" id="gpGrad2" value="${toHex(pg.gradient.to)}"></label>` : ""}
       <h4>Farver</h4><div class="gfx-chips small">${Object.entries(PALETTES).map(([k, p]) => `<button type="button" data-recolor="${k}" title="${esc(p.label)}"><i style="background:${p.main}"></i><i style="background:${p.accent}"></i></button>`).join("")}</div>
       ${brand.colors.length || brand.head || brand.body ? `<button type="button" id="gpBrand">🎨 Brug dit brand</button>` : ""}
+      <h4>Animation (video)</h4><div class="gfx-row"><select id="gpAnim" aria-label="Animation">${Object.entries(ANIMS).map(([k, l]) => `<option value="${k}" ${k === (pg.anim || "none") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${pg.anim ? `<label>Sek. <input type="number" id="gpDur" min="1.5" max="15" step="0.5" value="${pg.dur || 4}"></label><button type="button" id="gpPlay">▶ Afspil</button>` : ""}</div>
       <h4>Lav i flere formater</h4><div class="gfx-row"><select id="gpCopyFmt">${Object.entries(FORMATS).filter(([k]) => k !== cur.format).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join("")}</select><button type="button" id="gpCopy">Lav kopi</button></div>
       <p class="muted small">Tryk på noget i designet for at rette det. Dobbelttryk på en tekst for at skrive i den. Shift-klik (eller ☑︎ Vælg flere) for at vælge flere.</p>`;
     box.querySelector("#gpBg").onchange = (ev) => commit(applyOps(cur, { page: pageIdx + 1, bg: ev.target.value, ...(pg.gradient ? { gradient: { ...pg.gradient, from: ev.target.value } } : {}) }).design);
     box.querySelector("#gpGrad").onchange = (ev) => commit(applyOps(cur, { page: pageIdx + 1, gradient: ev.target.checked ? { from: pg.bg, to: "#ffffff", angle: 160 } : null }).design);
     box.querySelector("#gpGrad2")?.addEventListener("change", (ev) => commit(applyOps(cur, { page: pageIdx + 1, gradient: { ...pg.gradient, to: ev.target.value } }).design));
     box.querySelectorAll("[data-recolor]").forEach((b) => (b.onclick = () => { commit(recolor(cur, palette, b.dataset.recolor)); palette = b.dataset.recolor; }));
+    box.querySelector("#gpAnim").onchange = (ev) => { commit(applyOps(cur, { page: pageIdx + 1, anim: ev.target.value }).design); if (ev.target.value !== "none") play(); };
+    box.querySelector("#gpDur")?.addEventListener("change", (ev) => commit(applyOps(cur, { page: pageIdx + 1, anim: pg.anim, dur: +ev.target.value }).design));
+    box.querySelector("#gpPlay")?.addEventListener("click", () => play());
     box.querySelector("#gpBrand")?.addEventListener("click", () => { commit(applyBrand(cur, brand)); setStatus("Dit brand er brugt på designet"); });
     box.querySelector("#gpCopy").onclick = () => { const fmt = box.querySelector("#gpCopyFmt").value; persist(); const copy = { ...reformat(cur, fmt), id: newId("d"), title: `${cur.title} (${FORMATS[fmt].label})`, createdAt: Date.now() }; cur = null; undoS = []; redoS = []; pageIdx = 0; commit(copy); undoS = []; setStatus(`Kopi i ${FORMATS[fmt].label} – ret det til, hvis noget skal flyttes`); };
     return;
   }
-  const common = alignHtml(1) + `<label>Gennemsigtighed <input type="range" id="gpOp" min="0.1" max="1" step="0.05" value="${e.opacity}"></label>
+  const common = alignHtml(1) + `<label>Link <input id="gpLink" inputmode="url" placeholder="fx din-side.dk – kan klikkes i PDF'en" value="${esc(e.link || "")}"></label>
+    <label>Gennemsigtighed <input type="range" id="gpOp" min="0.1" max="1" step="0.05" value="${e.opacity}"></label>
     <div class="gfx-row"><button type="button" data-p="front" title="Læg forrest">⤒ Forrest</button><button type="button" data-p="back" title="Læg bagerst">⤓ Bagerst</button></div>
     <div class="gfx-row"><button type="button" data-p="dup">⧉ Kopiér</button><button type="button" data-p="lock">${e.lock ? "🔓 Lås op" : "🔒 Lås"}</button><button type="button" data-p="del" class="danger">🗑 Slet</button></div>`;
   let html = "";
@@ -455,6 +463,7 @@ function props() {
   else if (e.type === "image") html = `<h4>Billede</h4><div class="gfx-row"><label class="gfx-file">Udskift<input type="file" accept="image/*" id="gpImg" hidden></label><button type="button" data-p="fit">${e.fit === "cover" ? "Vis hele" : "Fyld ud"}</button></div>
     <label>Runde hjørner <input type="range" id="gpRad" min="0" max="${Math.round(Math.min(e.w, e.h) / 2)}" value="${e.radius || 0}"></label>
     <h4>Filtre</h4>${[["bright", "Lysstyrke"], ["contrast", "Kontrast"], ["sat", "Mætning"], ["warm", "Varme"]].map(([k, l]) => `<label>${l} <input type="range" data-flt="${k}" min="-100" max="100" value="${e.filter?.[k] || 0}"></label>`).join("")}
+    <h4>Baggrund</h4><div class="gfx-row"><button type="button" id="gpRmBg">✂️ Fjern baggrund</button><label>Styrke <input type="range" id="gpRmTol" min="5" max="90" value="${rmTol}"></label></div>
     <div class="gfx-row"><label class="gfx-check"><input type="checkbox" id="gpGray" ${e.filter?.gray ? "checked" : ""}> Sort/hvid</label><button type="button" id="gpFltX">Nulstil</button></div>
     ${e.credit ? `<p class="muted small">Foto: ${esc(e.credit)}</p>` : ""}`;
   else if (e.type === "qr") html = `<h4>QR-kode</h4><label>Link eller tekst <input id="gpQr" value="${esc(e.data)}"></label><div class="gfx-row"><label>Farve <input type="color" id="gpFill" value="${toHex(e.fill)}"></label><label>Baggrund <input type="color" id="gpQrBg" value="${toHex(e.bg)}"></label></div>`;
@@ -484,6 +493,13 @@ function props() {
   box.querySelectorAll("[data-flt]").forEach((r) => (r.onchange = () => up({ filter: { ...(e.filter || {}), [r.dataset.flt]: +r.value } })));
   $p("#gpGray")?.addEventListener("change", (ev) => up({ filter: { ...(e.filter || {}), gray: ev.target.checked } }));
   $p("#gpFltX")?.addEventListener("click", () => up({ filter: null }));
+  $p("#gpRmTol")?.addEventListener("change", (ev) => { rmTol = +ev.target.value; });
+  $p("#gpRmBg")?.addEventListener("click", () => q(async () => {
+    setStatus("Fjerner baggrunden …");
+    try { const src = await cutOut(e.src || images.get(e.src)?.src, rmTol); if (!src) return; up({ src, query: "", fit: "contain" }); setStatus("Baggrunden er fjernet – fortryd, hvis det blev for meget, og prøv med lavere styrke"); }
+    catch (err) { setStatus("⚠️ " + (err.message || err)); }
+  }));
+  $p("#gpLink")?.addEventListener("change", (ev) => { const v = ev.target.value.trim(), l = safeLink(v); if (v && !l) return setStatus("⚠️ Det ligner ikke et link (fx din-side.dk, navn@mail.dk eller et telefonnummer)"); up({ link: l || null }); if (l) setStatus("Link sat – det kan klikkes i PDF'en"); });
   $p("#gpQr")?.addEventListener("change", (ev) => up({ data: ev.target.value }));
   $p("#gpQrBg")?.addEventListener("change", (ev) => up({ bg: ev.target.value }));
   $p("#gpShape")?.addEventListener("change", (ev) => up({ shape: ev.target.value }));
@@ -537,6 +553,7 @@ async function act(text) {
   if (it.mode === "new") { persist(); cur = null; gallery(); return setStatus("Vælg en skabelon – eller sig, hvad du vil lave"); }
   if (it.mode === "pdf") return exportPdf();
   if (it.mode === "png") return exportPng();
+  if (it.mode === "video") return exportVideo();
   if (it.mode === "print") return exportPdf();
   if (it.mode === "next" || it.mode === "prev") { if (!cur) return; pageIdx = Math.max(0, Math.min(cur.pages.length - 1, pageIdx + (it.mode === "next" ? 1 : -1))); sel = ""; multi.clear(); paint(); return setStatus(`Side ${pageIdx + 1} af ${cur.pages.length}`); }
   if (it.mode === "format" && cur) { commit(reformat(cur, it.format)); return setStatus(`Format: ${FORMATS[it.format].label}`); }
@@ -604,6 +621,56 @@ async function exportPng() {
   setStatus("Billedet er gemt");
 }
 let lastExport = null;
+async function exportVideo() {
+  if (!cur) return setStatus("Vælg eller lav et design først");
+  const X = await import("./grafik-pdf.js");
+  if (!X.videoType()) return setStatus("⚠️ Denne browser kan ikke lave video – prøv i Chrome, Edge eller Safari");
+  // uden animation får siderne "Tone frem", så videoen ikke bare er stillbilleder
+  if (!cur.pages.some((p) => p.anim)) commit({ ...cur, pages: cur.pages.map((p) => ({ ...p, anim: "rise", dur: 4 })) });
+  setStatus("Laver video …"); await ready();
+  const secs = cur.pages.reduce((a, p) => a + pageDur(p), 0);
+  const blob = await X.toVideo(cur, images, { onProgress: (f) => setStatus(`Laver video … ${Math.round(f * secs)} af ${Math.round(secs)} sek.`) });
+  const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+  const how = await X.saveFile(blob, `${X.fileBase(cur)}.${ext}`);
+  lastExport = { kind: "video", bytes: blob.size, type: blob.type, secs };
+  setStatus(how === "cancelled" ? "Video ikke gemt" : `Video gemt: ${X.fileBase(cur)}.${ext} (${Math.round(secs)} sek.)`);
+}
+
+// ---------- Afspil animationen i editoren ----------
+let playing = null, rmTol = 30;
+function play() {
+  const pg = cur?.pages[pageIdx]; if (!pg?.anim) return;
+  if (playing) cancelAnimationFrame(playing.raf);
+  const t0 = performance.now(), dur = pageDur(pg);
+  playing = { t: 0, raf: 0 };
+  const tick = () => { if (!playing) return; playing.t = (performance.now() - t0) / 1000; if (playing.t > dur || !R()) { playing = null; draw(); return; } draw(); playing.raf = requestAnimationFrame(tick); };
+  tick();
+}
+
+// ---------- Fjern baggrund (på enheden) ----------
+async function cutOut(src, tol) {
+  if (!src) throw new Error("Billedet er ikke hentet endnu");
+  const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => rej(new Error("Billedet kunne ikke åbnes")); i.src = src; });
+  const k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const c = cv.getContext("2d"); c.drawImage(im, 0, 0, w, h);
+  let d; try { d = c.getImageData(0, 0, w, h); } catch { throw new Error("Dette billede må ikke ændres (det kommer fra en side, der ikke tillader det)"); }
+  const part = removeBg(d.data, w, h, tol);
+  if (part < 0.02) { setStatus("Jeg fandt ingen ensfarvet baggrund – prøv med højere styrke"); return ""; }
+  if (part > 0.97) { setStatus("Det fjernede næsten alt – prøv med lavere styrke"); return ""; }
+  c.putImageData(d, 0, 0);
+  return cv.toDataURL("image/png");
+}
+
+/** Åbn et færdigt design i editoren (fx et Skriv-dokument, der er lavet om til design). */
+export function openDesign(design, { status: msg = "" } = {}) {
+  load(); persist(); cur = cleanDesign(design); undoS = []; redoS = []; pageIdx = 0; sel = ""; multi.clear(); mode = "edit";
+  persist(); try { localStorage.setItem(CUR, cur.id); } catch {}
+  if (R()) { openEditor(); fetchImages(); }
+  if (msg) setStatus(msg);
+}
+/** Et Skriv-dokument som design. */
+export const fromDoc = (doc, palette = "hav") => docToDesign(doc, palette);
 
 /** Til test og fejlfinding. */
 export const snapshot = () => ({ mode, design: cur, pageIdx, sel, pending, undo: undoS.length, lastExport, images: images.size });

@@ -131,3 +131,6 @@ export function applyWriteOps(doc, ops, now = Date.now()) {
 
 /** Filnavn til PDF/HTML. Ren funktion. */
 export const docFileName = (doc) => String(doc.title || "dokument").replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 80) || "dokument";
+
+/** "Åbn i design-studiet", "lav det om til et design", "design det i canva" … Ren funktion. */
+export const wantsToDesign = (text) => /(?:design-?studie|\bcanva\b|(?:lav|gør|lave) (?:det|den|dokumentet) (?:om )?til (?:et )?design|design (?:det|den|dokumentet) (?:frit|selv))/i.test(String(text || ""));

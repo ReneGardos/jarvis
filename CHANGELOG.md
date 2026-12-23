@@ -1,12 +1,21 @@
 # Changelog
 
-## v324 – Roligere top på forsiden
+## v325 – Roligere top på forsiden
 
 - **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.
 - **Kontrolcenter-linjen** følger det nye udseende og siger, hvad der ikke virker, i stedet for bare "Noget virker ikke".
 - **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
 - **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
 - **Jarvis har lagt mærke til** står nu under dine kort.
+
+## Design-studie 3: video, fjern baggrund, links og søgbar tekst i PDF – og Skriv-dokumenter i Design-studiet (app v324)
+
+- **🎬 Video:** giv hver side en animation (tone frem, glid op, pop, skub ind, skrivemaskine) og et antal sekunder, se den med ▶ Afspil, og gem hele designet som video (MP4, eller WebM i browsere uden MP4). Sig også "gem den som video".
+- **✂️ Fjern baggrund** på et foto med ensfarvet baggrund (en vare på et bord, en person foran en væg), helt på telefonen, med en styrke du kan skrue på.
+- **Links:** giv en tekst, figur eller et billede et link (hjemmeside, mail eller telefon). Det kan klikkes i PDF'en, og det kan QR-koder også.
+- **Søgbar PDF:** teksten ligger nu som rigtig tekst i PDF'en, så du kan søge i den og kopiere fra den, og designet ser stadig ud præcis som på skærmen.
+- **Skriv → Design-studie:** knappen 🎨 Design i Skriv (eller "åbn i design-studiet") laver dokumentet om til et design på A4-sider med forside, overskrifter, punkter, tabeller, citater og faktabokse og sidetal, så du kan rette det frit som i Canva.
+- Escape fravælger det valgte element.
 
 ## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)
 
@@ -31,6 +40,7 @@
 - **I chatten:** spørg "hvad er dine bedste bud?" og få ranglisten som kort.
 - **Nyheder:** egen fane med op til 30 overskrifter og filtre for danske, internationale og nyheder om dine egne papirer.
 - Ranglisten er en måling, ikke en anbefaling. Jarvis kender ikke din økonomi og lægger ingen ordrer.
+- **Egen kategori i menuen:** Investering står nu for sig selv i Værktøjer (ikke under Salg og marked) med Investering, Jarvis' bud, Spørg om et papir, Kursalarmer, Trader: scan, Tidsmaskine og Papirkonto.
 
 ## v320 – Mere detaljeret optegning og flere ting at bede Jarvis om
 - **Inventar fra tegningen:** badekar, toilet, håndvask, bruser, køkken, køleskab, komfur, skabe, senge m.m. aflæses fra billedet og sættes samme sted. Rum uden aflæst inventar møbleres efter rumtype.

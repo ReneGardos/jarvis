@@ -89,6 +89,8 @@ jobs:
         run: python lite/tests/grafik_ui.py
       - name: Design-studie 2 – brandkit, elementer, QR, vælg flere, justér, gruppér, lag, filtre, flere formater (computer + telefon)
         run: python lite/tests/grafik2_ui.py
+      - name: Design-studie 3 – video, fjern baggrund, links, søgbar PDF, Skriv til design (computer + telefon)
+        run: python lite/tests/grafik3_ui.py
       - name: Konti med et login (Google, GitHub, flere konti)
         run: python lite/tests/accounts_ui.py
       - name: Indstillinger i browseren
