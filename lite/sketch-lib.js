@@ -233,7 +233,8 @@ export function place(scene, w, h, where = "", kind = "") {
   }
   const s = SPOT[ws];
   // et sted René har sagt, vejer mere end at undgå andre ting
-  if (s) return freeSpot(scene, w, h, [s[0] == null ? null : s[0] * W, s[1] == null ? null : s[1] * H], s[0] != null && s[1] != null ? 0.004 : 0.05);
+  const air = kind && LIB[kind].spot ? LIB[kind].spot[1] * H : null;   // "en fugl til venstre" er stadig i luften
+  if (s) return freeSpot(scene, w, h, [s[0] == null ? null : s[0] * W, s[1] == null ? air : s[1] * H], s[0] != null && s[1] != null ? 0.004 : 0.05);
   return freeSpot(scene, w, h, kind && LIB[kind].spot ? [LIB[kind].spot[0] == null ? null : LIB[kind].spot[0] * W, LIB[kind].spot[1] * H] : null);
 }
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Lærred 13: sæt tegningen i bevægelse med stemmen (app v336)
+
+- **Bevægelse uden AI:** "få bilen til at køre", "lad raketten lette", "solen står op og fuglene flyver", "få den til at hoppe". Tingene kan køre, gå, flyve, svømme, sejle, lette, lande, stå op, gå ned, falde, svæve, hoppe, danse, snurre, ryste, banke og blinke. Også "mod venstre", "hurtigt" og "langsomt".
+- **Tegn og sæt i gang på én gang:** "tegn en blå bil der kører".
+- **Video:** bevægelsen vises med det samme og kører i ring; "gem" gemmer den som video. "Stop bilen" eller "stop bevægelserne" stopper igen. Solen står op bag horisonten, når der er en baggrund.
+- En fugl eller en ballon "til venstre" er nu i luften i stedet for på jorden.
+
 ## Lærred 12: baggrunde og del gruppen op (app v335)
 
 - **Baggrunde uden AI:** "sæt himmel og græs", "gør det til nat", "skift baggrunden til en strand". Der er ni: himmel og græs, nat, solnedgang, strand, hav, sne, rummet, ørken og by. "Gør baggrunden blå" giver en ren farve, og "fjern baggrunden" tager den væk. De er med i video og gemte billeder; 3D får himlens farve.
