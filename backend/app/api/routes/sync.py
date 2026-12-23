@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user
@@ -20,6 +21,36 @@ router = APIRouter(prefix="/api/sync", tags=["sync"], dependencies=[Depends(curr
 COLLECTION = re.compile(r"^[a-z][a-zA-Z0-9_.]{1,39}$")
 MAX_BYTES = 3_500_000          # Vercel tillader ca. 4,5 MB pr. request
 MAX_ITEMS = 20_000
+
+
+# Sikkerhedskopi: fjerner én skrivning en stor del af en samling, gemmes den forrige udgave i "bak.<samling>" i ca. 30 dage.
+BAK = "bak."
+BAK_DAYS = 30
+
+
+def big_loss(old: list, new: list) -> bool:
+    """Forsvinder mindst 3 elementer og mindst halvdelen, eller mister et enkelt dokument (profil, investering) over halvdelen af sit indhold? Ren funktion."""
+    def ident(x):
+        return str(x["id"]) if isinstance(x, dict) and x.get("id") is not None else json.dumps(x, sort_keys=True, default=str)
+    before, after = {ident(x) for x in old or []}, {ident(x) for x in new or []}
+    gone = len(before - after)
+    if gone >= 3 and gone * 2 >= len(before):
+        return True
+    if len(before) > 2:
+        return False
+    a, b = (len(json.dumps(x or [], ensure_ascii=False, default=str)) for x in (old, new))
+    return a > 200 and b * 2 < a
+
+
+async def _backup(db: AsyncSession, col: str, old: list, size: int) -> None:
+    now = datetime.now(timezone.utc)
+    await db.execute(delete(SyncDoc).where(SyncDoc.collection.like(BAK + "%"), SyncDoc.updated_at < now - timedelta(days=BAK_DAYS)))
+    name = (BAK + col)[:40]
+    b = await db.scalar(select(SyncDoc).where(SyncDoc.collection == name))
+    if b is None:
+        db.add(SyncDoc(collection=name, rev=1, data=old, bytes=size))
+    elif len(old) >= len(b.data or []) or b.updated_at < now - timedelta(days=7):      # tømmes en samling i flere hug, beholdes den fyldigste kopi
+        b.data, b.rev, b.bytes, b.updated_at = old, b.rev + 1, size, now
 
 
 class PutIn(BaseModel):
@@ -49,6 +80,8 @@ async def get_collection(col: str, db: AsyncSession = Depends(get_db)):
 async def put_collection(col: str, body: PutIn, request: Request, user: User = Depends(current_user),
                          db: AsyncSession = Depends(get_db)):
     _check(col)
+    if col.startswith(BAK):
+        raise HTTPException(400, "Sikkerhedskopier kan ikke overskrives")
     size = len(json.dumps(body.data, ensure_ascii=False, default=str).encode())
     if size > MAX_BYTES:
         raise HTTPException(413, f"Samlingen er for stor til at synkronisere ({size // 1024} KB, maks. {MAX_BYTES // 1024} KB)")
@@ -63,6 +96,18 @@ async def put_collection(col: str, body: PutIn, request: Request, user: User = D
     if d is None:
         d = SyncDoc(collection=col, rev=0, data=[])
         db.add(d)
+    if big_loss(d.data, body.data):
+        await _backup(db, col, d.data, d.bytes)
     d.data, d.rev, d.bytes = body.data, current + 1, size
     await db.commit()
     return {"rev": d.rev}
+
+
+@router.delete("/backups")
+async def delete_backups(db: AsyncSession = Depends(get_db)):
+    """Slet alle brugerens sikkerhedskopier (det, der er slettet, skal kunne slettes helt)."""
+    rows = (await db.scalars(select(SyncDoc).where(SyncDoc.collection.like(BAK + "%")))).all()
+    for r in rows:
+        await db.delete(r)
+    await db.commit()
+    return {"slettet": len(rows)}
