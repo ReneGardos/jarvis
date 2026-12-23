@@ -215,6 +215,15 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     const best = mine.sort((a, b) => partLen(b.p) - partLen(a.p))[0], small = wet.test(nameOf(g));
     place(best.w, mid(best.w, best.p), small ? { ...win(600), height: 600, sill: 1500 } : win(clamp(Math.round((partLen(best.p) * 0.45) / 100) * 100, 900, 2400)));
   }
+  // Hoveddøren: et hus har en yderdør. Er ingen fundet, og der er en entré med ydervæg, er "vinduet" i entréen døren
+  // (en yderdør tegnes ofte med tærskel-streger og sideparti og ligner et vindue på billedet). Ellers sættes en dør i entréens ydervæg. Mærket "gaet".
+  if (!walls.some((w) => w.type === "ext" && w.openings.some((o) => o.type === "door"))) {
+    const eg = groups.find((g) => /entr|forstue|vindfang/i.test(nameOf(g)));
+    if (eg != null) { const c = []; for (const w of walls) if (w.type === "ext") for (const p of w._s.parts) if (p.rooms.includes(eg)) c.push({ w, p });
+      let ok = false;
+      for (const { w, p } of c) { const k = w.openings.findIndex((o) => o.type !== "door" && !o.glasvaeg && Math.abs(mid(w, p) - o.pos) <= partLen(p) / 2); if (k < 0) continue; const o = w.openings[k]; w.openings[k] = { ...door(true), width: clamp(o.width, 800, 1000), pos: o.pos, gaet: true, hoved: true }; ok = true; break; }
+      if (!ok) for (const { w, p } of c.sort((x, y) => partLen(y.p) - partLen(x.p))) if (place(w, mid(w, p), { ...door(true), gaet: true, hoved: true })) { ok = true; break; }
+      if (ok) gaet++; } }
   for (const w of walls) { w.openings.sort((a, b) => a.pos - b.pos); delete w._s; }
   // 6) Rumnavne midt i (den største firkant af) hvert rum
   const labels = groups.flatMap((g) => { const mine = R.filter((_, n) => find(n) === g); return [...new Set(mine.map((r) => r.navn))].map((navn) => { const r = mine.filter((q) => q.navn === navn).sort((a, b) => sizeOf(b) - sizeOf(a))[0]; return { x: X((r.x0 + r.x1) / 2), y: Y((r.y0 + r.y1) / 2), text: navn }; }); });
@@ -245,5 +254,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre${m.meta.doereGaet ? ` (heraf ${m.meta.doereGaet} sat af Jarvis, fordi rummet ingen dør havde på tegningen)` : ""} · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre${m.meta.doereGaet ? ` (heraf ${m.meta.doereGaet} sat af Jarvis – se Projekt → Rum)` : ""} · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }

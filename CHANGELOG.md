@@ -1,5 +1,13 @@
 # Changelog
 
+## v361 – Plantegning fra billede: vinduer bliver ikke til døre, og hoveddøren kommer med
+
+Fundet ved at køre aflæsningen på Renés egen plantegning:
+- **Vinduer blev til døre.** Et vindue tegnet som et gråt bånd blev aflæst både som vindue (kanterne) og som dørhul (midten), og døren vandt. Nu slås de sammen til ét vindue.
+- **Falske døre** opstod mellem en væg og fed tekst (“VÆRELSE”) eller et dørblad. De tæller ikke længere som vægge.
+- **Hoveddøren blev et vindue.** En åbning med dørblad er nu en dør, også når den har tærskel-streger. Finder Jarvis slet ingen yderdør, bliver entréens vindue til hoveddøren (mærket “sat af Jarvis”).
+- Gælder tegninger, der tegnes op fra nu af – upload plantegningen igen.
+
 ## App v360 – Ét samlet Bord: sig det, og det sker dér
 - **Alt samles på Bordet.** "Tegn en raket", "lav en flyer til julefrokosten", "skriv et brev til udlejeren", "vis mine opgaver" og "hvor mange liter er en kubikmeter?" kommer frem som paneler på samme side. Man bliver ikke sendt rundt.
 - Nye paneler: **Design** (flyer, plakat, opslag, invitation, præsentation), **Lister** (egne opgaver, regninger, fakturaer, kunder, besøg) og **Svar** på spørgsmål.
