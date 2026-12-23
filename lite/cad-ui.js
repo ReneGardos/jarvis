@@ -1362,7 +1362,7 @@ function build3d(THREE, host, m, quick) {
     if (edges) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), new THREE.LineBasicMaterial({ color: 0x1d2026, transparent: true, opacity: 0.16, clippingPlanes: clips })); scene.add(e); return [mesh, e]; }
     return [mesh];
   };
-  const ext = m.walls.filter((w) => w.type !== "int"), int = m.walls.filter((w) => w.type === "int"), wallObjs = [], itemObjs = [];
+  const ext = m.walls.filter((w) => w.type !== "int" || w.facade), int = m.walls.filter((w) => w.type === "int" && !w.facade), wallObjs = [], itemObjs = [];   // "facade" = husets ydervæg over udestuens tag
   const geomFrom = (pos) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
   const facesToPos = (mesh, group, out = []) => {
     for (const fi of mesh.groups[group] || []) {

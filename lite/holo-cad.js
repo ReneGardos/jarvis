@@ -328,7 +328,7 @@ function buildGeometry() {
   // Udestue/tilbygning: eget fladt tag som lysende plade og et skilt med navn og areal
   { const ax = new THREE.Group(), AC = "#59ffc8";
     for (const a of annexParts(H.m)) {
-      const w = (a.x1 - a.x0) / 1000 + 0.5, d = (a.y1 - a.y0) / 1000 + 0.5, x = (a.x0 + a.x1) / 2000 - cx, z = (a.y0 + a.y1) / 2000 - cy, y = totH(H.m) / 1000 + 0.22, geo = new THREE.BoxGeometry(w, 0.1, d);
+      const w = (a.x1 - a.x0) / 1000 + 0.5, d = (a.y1 - a.y0) / 1000 + 0.5, x = (a.x0 + a.x1) / 2000 - cx, z = (a.y0 + a.y1) / 2000 - cy, y = a.z / 1000 + 0.22, geo = new THREE.BoxGeometry(w, 0.1, d);
       for (const o of lit(geo, AC, 0.16, 0.95)) { o.position.set(x, y, z); ax.add(o); }
       const tag = textSprite(`${a.navn.toUpperCase()} · GLAS OG FLADT TAG`, AC, 1.05); tag.position.set(x, y + 0.75, z); ax.add(tag); H.tags.push(tag);
       const pk = new THREE.Mesh(geo, inv); pk.position.set(x, y, z); pk.userData.pick = { kind: "annex", i: a.i }; picks.add(pk);

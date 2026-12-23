@@ -74,10 +74,31 @@ export function upperOpenings(o) {
   const door = o.type === "door";
   return { ...o, type: door ? "window" : o.type, style: door ? undefined : o.style, height: door ? Math.min(1300, o.height) : o.height, sill: door ? 900 : o.sill || 0 };
 }
+/** Udestuer/lette tilbygninger (roofParts med tilbyg) er altid i ét plan, også når huset har flere etager. */
+export function annexRects(m) { return (m?.roofParts || []).filter((r) => r.tilbyg && r.x1 > r.x0 && r.y1 > r.y0); }
+const inRect = (r, x, y, pad) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad;
+/** Hører ydervæggen til en udestue? (dens midte ligger på udestuens kant) */
+export function isAnnexWall(m, w, rects = annexRects(m)) { const x = (w.x1 + w.x2) / 2, y = (w.y1 + w.y2) / 2; return w.type !== "int" && rects.some((r) => inRect(r, x, y, 450)); }
+/**
+ * Hvor udestuen støder op til huset, mangler husets øvre etager en ydervæg (i stueplan er der en indervæg eller åbent).
+ * Returnerer vægstykker langs de kanter af udestuen, der ikke har en ydervæg: [{ x1, y1, x2, y2 }].
+ */
+export function annexSeams(m, rects = annexRects(m)) {
+  const out = [], ext = (m?.walls || []).filter((w) => w.type !== "int"), ints = (m?.walls || []).filter((w) => w.type === "int");
+  const along = (ws, v, k, a, z, tol) => ws.filter((w) => (v ? Math.abs(w.x1 - w.x2) < 5 && Math.abs(w.x1 - k) <= tol : Math.abs(w.y1 - w.y2) < 5 && Math.abs(w.y1 - k) <= tol) && Math.min(Math.max(v ? w.y1 : w.x1, v ? w.y2 : w.x2), z) - Math.max(Math.min(v ? w.y1 : w.x1, v ? w.y2 : w.x2), a) > (z - a) * 0.5);
+  for (const r of rects) for (const [v, k, a, z] of [[false, r.y0, r.x0, r.x1], [false, r.y1, r.x0, r.x1], [true, r.x0, r.y0, r.y1], [true, r.x1, r.y0, r.y1]]) {
+    if (along(ext, v, k, a, z, 500).length) continue;                      // fri kant: udestuens egen (lave) ydervæg
+    const iw = along(ints, v, k, a, z, 500)[0], kk = iw ? (v ? iw.x1 : iw.y1) : k, pad = 300;   // læg væggen oven på indervæggen, hvis der er en
+    out.push(v ? { x1: kk, y1: a - pad, x2: kk, y2: z + pad } : { x1: a - pad, y1: kk, x2: z + pad, y2: kk });
+  }
+  return out;
+}
 export function stacked(m) {
   const n = floorsOf(m); if (!m || n < 2 || m._stacked) return m;
   const H = m.wallHeight || 2600, step = H + DECK, ext = (m.walls || []).filter((w) => w.type !== "int"), ints = (m.walls || []).filter((w) => w.type === "int");
+  const ax = annexRects(m), extT = ext.find((w) => !isAnnexWall(m, w, ax))?.thickness || 300;
   const walls = ext.map((w, i) => {
+    if (ax.length && isAnnexWall(m, w, ax)) return { ...w, h: H, annex: true };   // udestuen bliver i ét plan
     const extra = [];
     for (let k = 1; k < n; k++) {
       const own = m.levels?.[k]?.ext?.[i], ops = own || (w.openings || []).map(upperOpenings);
@@ -87,7 +108,10 @@ export function stacked(m) {
   });
   // Indervægge: hver etage har sine egne (øvre etager arver stueplanets, indtil de er tegnet om)
   for (const w of ints) walls.push({ ...w, h: H });
-  for (let k = 1; k < n; k++) for (const w of m.levels?.[k]?.walls || ints) walls.push({ ...w, z0: step * k, h: H, floor: k });
+  const inAnnex = (w) => ax.some((r) => inRect(r, (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, -200));
+  for (let k = 1; k < n; k++) for (const w of m.levels?.[k]?.walls || ints) if (!inAnnex(w)) walls.push({ ...w, z0: step * k, h: H, floor: k });
+  // Husets facade over udestuens tag: fra første dæk og op til tagfoden ("facade" = tegnes som ydervæg, men tæller ikke med i husets omrids)
+  for (const s of annexSeams(m, ax)) walls.push({ ...s, type: "int", facade: true, thickness: extT, openings: [], z0: H, h: (H + DECK) * (n - 1), floor: 1 });
   return { ...m, walls, wallHeight: H * n + DECK * (n - 1), floorHeight: H, _stacked: true };
 }
 export function estimate(m) {
