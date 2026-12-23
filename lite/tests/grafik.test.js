@@ -109,3 +109,81 @@ test("PDF: skala og filnavn", () => {
   assert.ok(scaleFor("story", 300) * 1920 <= 4800.5, "loft på 4800 px");
   assert.equal(fileBase({ title: "Jule/frokost?" }), "Julefrokost");
 });
+
+// ---------- Design-studie 2 ----------
+import { ICONS, SHAPES, alignEls, applyBrand, applyFilter, boundsOf, cleanFilter, distributeEls, groupIds, moveLayer, shapePoints } from "../grafik.js";
+
+test("nye elementer: figurer, QR, ikoner, filtre og kontur gøres sikre", () => {
+  const f = FORMATS.a4;
+  assert.equal(cleanEl({ type: "shape", shape: "nope" }, f).shape, "star");
+  assert.equal(cleanEl({ type: "qr", data: " " }, f), null);
+  const q = cleanEl({ type: "qr", data: "https://x.dk", w: 100, h: 60 }, f); assert.equal(q.w, q.h); assert.equal(q.bg, "#ffffff");
+  assert.equal(cleanFilter({ bright: 0 }), null); assert.deepEqual(cleanFilter({ sat: 500, gray: 1 }), { bright: 0, contrast: 0, sat: 100, warm: 0, gray: true });
+  const t = cleanEl({ type: "text", text: "Hej", outline: "#000000", size: 100 }, f); assert.equal(t.outline, "#000000"); assert.equal(t.outlineW, 6);
+  assert.equal(cleanEl({ type: "text", text: "Hej", outline: "none" }, f).outline, undefined);
+  assert.ok(ICONS.length >= 20); assert.ok(Object.keys(SHAPES).length >= 8);
+  for (const k of Object.keys(SHAPES)) {
+    const P = shapePoints(k, 10, 20, 100, 80);
+    assert.ok(P.length >= 4, k);
+    assert.ok(P.every(([x, y]) => x >= 9 && x <= 111 && y >= 19 && y <= 101), `${k} inden for boksen`);
+  }
+  assert.equal(newEl("qr:https://jarvis.dk/a?b=1", "a4").data, "https://jarvis.dk/a?b=1");
+});
+
+test("billedfiltre: sort/hvid, lysstyrke og mætning", () => {
+  const px = () => new Uint8ClampedArray([200, 100, 50, 255]);
+  const g = applyFilter(px(), { gray: true }); assert.equal(g[0], g[1]); assert.equal(g[1], g[2]);
+  assert.ok(applyFilter(px(), { bright: 50 })[1] > 100);
+  const d = applyFilter(px(), { sat: -100 }); assert.ok(Math.abs(d[0] - d[2]) < 2);
+  assert.equal(applyFilter(px(), null)[0], 200);
+});
+
+test("justér, fordel, grupper og lag", () => {
+  const els = [{ id: "a", x: 10, y: 10, w: 100, h: 50 }, { id: "b", x: 300, y: 200, w: 50, h: 50 }, { id: "c", x: 120, y: 90, w: 30, h: 30 }];
+  assert.deepEqual(boundsOf(els), { x: 10, y: 10, w: 340, h: 240 });
+  assert.deepEqual(alignEls(els, "left", { w: 794, h: 1123 }).map((o) => o.x), [10, 10, 10]);
+  assert.equal(alignEls([els[0]], "center", { w: 800, h: 1000 })[0].x, 350, "ét element centreres på siden");
+  assert.equal(alignEls(els, "bottom", {}).find((o) => o.id === "b").y, 200);
+  const dist = distributeEls(els, "x"); const c = dist.find((o) => o.id === "c");
+  assert.equal(c.x, 10 + 100 + (350 - 10 - 180) / 2, "lige stor afstand");
+  const page = { els: [{ id: "a", group: "g1" }, { id: "b", group: "g1" }, { id: "c" }] };
+  assert.deepEqual(groupIds(page, "a"), ["a", "b"]); assert.deepEqual(groupIds(page, "c"), ["c"]);
+  assert.deepEqual(moveLayer(page.els, "a", "front").map((e) => e.id), ["b", "c", "a"]);
+  assert.deepEqual(moveLayer(page.els, "c", "down").map((e) => e.id), ["a", "c", "b"]);
+  assert.deepEqual(moveLayer(page.els, "a", "back").map((e) => e.id), ["a", "b", "c"]);
+  let d = cleanDesign({ pages: [{ els: [{ type: "rect", id: "r", hidden: true, group: "x y" }] }] });
+  assert.equal(d.pages[0].els[0].hidden, true); assert.equal(d.pages[0].els[0].group, "xy");
+});
+
+test("brandkit: designets mest brugte farver og skrifter skiftes ud", () => {
+  const d = fromTemplate("flyer_event", "hav");
+  const b = applyBrand(d, { colors: ["#ff0000", "#00ff00"], head: "serif", body: "mono" });
+  const used = new Set(b.pages[0].els.flatMap((e) => [e.fill, e.color]).filter(Boolean));
+  assert.ok(used.has("#ff0000") && used.has("#00ff00"));
+  assert.equal(b.pages[0].els.find((e) => e.id === "titel").font, "serif");
+  assert.equal(b.pages[0].els.find((e) => e.id === "tekst").font, "mono");
+  assert.equal(applyBrand(d, {}).pages[0].els.find((e) => e.id === "titel").font, "display");
+});
+
+test("22 skabeloner – også de nye formater", () => {
+  assert.ok(Object.keys(TEMPLATES).length >= 22);
+  for (const k of ["yt", "li", "pin", "a6"]) assert.ok(Object.values(TEMPLATES).some((t) => t.format === k), k);
+  const yt = fromTemplate("yt_thumb", "koral"); assert.ok(yt.pages[0].els.some((e) => e.type === "shape")); assert.ok(yt.pages[0].els.find((e) => e.id === "titel").outline);
+  assert.ok(fromTemplate("kupon", "hav").pages[0].els.some((e) => e.type === "qr"));
+});
+
+test("brand: intet forsvinder i baggrunden, og kontrast udregnes som WCAG", async () => {
+  const g = await import("../grafik.js");
+  assert.equal(Math.round(g.contrast("#fff", "#000000")), 21);
+  assert.equal(g.contrast("#777777", "#777777"), 1);
+  const d = g.cleanDesign({ format: "a5", pages: [{ bg: "#f4d35e", els: [
+    { id: "s", type: "shape", shape: "badge", x: 300, y: 40, w: 150, h: 150, fill: "#0b2545" },
+    { id: "t", type: "text", text: "20%", x: 320, y: 90, w: 110, h: 50, size: 40, color: "#ffffff" },
+    { id: "h", type: "text", text: "Titel", x: 40, y: 40, w: 200, h: 60, size: 48, color: "#0b2545" } ] }] });
+  // brandets første farve ligner baggrunden: figuren må ikke blive gul på gul
+  const b = g.applyBrand(d, { colors: ["#ffcc33", "#222244"] });
+  const els = b.pages[0].els, by = (id) => els.find((e) => e.id === id);
+  assert.ok(g.contrast(by("s").fill, "#f4d35e") >= 1.4, by("s").fill);
+  assert.ok(g.contrast(by("t").color, by("s").fill) >= 3);
+  assert.ok(g.contrast(by("h").color, "#f4d35e") >= 3, by("h").color);
+});

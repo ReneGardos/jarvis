@@ -15,6 +15,8 @@ const T = (o) => ({ type: "text", font: "sans", weight: 400, align: "left", line
 const R = (o) => ({ type: "rect", ...o });
 const E = (o) => ({ type: "ellipse", ...o });
 const I = (o) => ({ type: "image", fit: "cover", ...o });
+const S = (o) => ({ type: "shape", ...o });
+const Q = (o) => ({ type: "qr", ...o });
 
 /** Alle skabeloner: id → { label, format, kind, build(p) → { title, pages } }. */
 export const TEMPLATES = {
@@ -153,6 +155,67 @@ export const TEMPLATES = {
     T({ id: "boksoverskrift", x: 440, y: 694, w: 270, h: 30, text: "Nyt i 2027", size: 20, weight: 800, color: p.main }),
     T({ id: "bokstekst", x: 440, y: 732, w: 270, h: 160, text: "• Online booking\n• Vinduespudsning\n• Faste priser", size: 17, color: "#333333", lineHeight: 1.7 }),
     T({ id: "fod", x: 60, y: 1060, w: 674, h: 24, text: "successcleaning.dk · +45 12 34 56 78", size: 14, color: p.main, align: "center" }),
+  ] }] }) },
+  yt_thumb: { label: "YouTube-miniature", format: "yt", kind: "YouTube", build: (p) => ({ title: "YouTube-miniature", pages: [{ bg: p.bg, els: [
+    I({ id: "foto", x: 620, y: 0, w: 660, h: 720, query: "surprised man face" }),
+    S({ id: "pil", shape: "arrow", x: 470, y: 470, w: 220, h: 120, fill: p.accent, rot: -20 }),
+    T({ id: "titel", x: 60, y: 90, w: 640, h: 360, text: "DET HER ÆNDREDE ALT", font: "display", size: 112, color: p.text, lineHeight: 0.95, outline: p.dark, outlineW: 8 }),
+    S({ id: "mærke", shape: "badge", x: 60, y: 500, w: 190, h: 190, fill: p.accent }),
+    T({ id: "mærketekst", x: 60, y: 565, w: 190, h: 60, text: "NY!", font: "display", size: 58, color: p.dark, align: "center" }),
+  ] }] }) },
+  li_post: { label: "LinkedIn-opslag", format: "li", kind: "Opslag", build: (p) => ({ title: "LinkedIn-opslag", pages: [{ bg: p.light, els: [
+    R({ id: "side", x: 0, y: 0, w: 24, h: 627, fill: p.main }),
+    T({ id: "kicker", x: 80, y: 90, w: 700, h: 30, text: "VI SØGER", size: 24, weight: 800, color: p.main, spacing: 5 }),
+    T({ id: "titel", x: 76, y: 140, w: 720, h: 220, text: "Servicemedarbejder til vores team i Odense", font: "display", size: 66, color: p.dark, lineHeight: 1.05 }),
+    T({ id: "tekst", x: 80, y: 430, w: 680, h: 80, text: "Fast tid · 30–37 timer · start 1. februar", size: 28, color: "#333333" }),
+    E({ id: "cirkel", x: 860, y: 120, w: 280, h: 280, fill: p.accent }),
+    T({ id: "ikon", x: 860, y: 190, w: 280, h: 140, text: "🧹", size: 120, align: "center" }),
+    T({ id: "url", x: 820, y: 480, w: 340, h: 40, text: "successcleaning.dk/job", size: 24, weight: 700, color: p.main, align: "center" }),
+  ] }] }) },
+  pinterest: { label: "Pinterest-pin", format: "pin", kind: "Pin", build: (p) => ({ title: "Pin", pages: [{ bg: p.light, els: [
+    I({ id: "foto", x: 0, y: 0, w: 1000, h: 900, query: "cozy scandinavian living room" }),
+    R({ id: "boks", x: 70, y: 780, w: 860, h: 520, fill: "#ffffff", radius: 30, shadow: true }),
+    T({ id: "kicker", x: 120, y: 830, w: 760, h: 40, text: "5 NEMME TRICKS", size: 34, weight: 800, color: p.main, align: "center", spacing: 5 }),
+    T({ id: "titel", x: 110, y: 890, w: 780, h: 260, text: "Sådan får du et hyggeligt hjem til vinter", font: "serif", size: 70, color: p.dark, align: "center", lineHeight: 1.15 }),
+    T({ id: "url", x: 120, y: 1390, w: 760, h: 40, text: "dinblog.dk", size: 32, color: p.main, align: "center" }),
+  ] }] }) },
+  kupon: { label: "Kupon / rabat", format: "a6", kind: "Kupon", build: (p) => ({ title: "Kupon", pages: [{ bg: p.accent, els: [
+    R({ id: "ramme", x: 18, y: 18, w: 523, h: 361, fill: "none", stroke: p.dark, strokeW: 3, radius: 14 }),
+    S({ id: "mærke", shape: "badge", x: 360, y: 40, w: 160, h: 160, fill: p.main }),
+    T({ id: "procent", x: 360, y: 92, w: 160, h: 60, text: "-20%", font: "display", size: 50, color: "#ffffff", align: "center" }),
+    T({ id: "titel", x: 40, y: 60, w: 310, h: 120, text: "Rabat på din næste rengøring", font: "display", size: 40, color: p.dark, lineHeight: 1.05 }),
+    T({ id: "kode", x: 40, y: 230, w: 300, h: 40, text: "KODE: JUL20", size: 26, weight: 800, color: p.dark, spacing: 3, bg: "#ffffff" }),
+    Q({ id: "qr", data: "https://successcleaning.dk", x: 400, y: 230, w: 110, h: 110 }),
+    T({ id: "fod", x: 40, y: 320, w: 330, h: 30, text: "Gælder til 31. januar 2027", size: 15, italic: true, color: p.dark }),
+  ] }] }) },
+  takkekort: { label: "Takkekort", format: "a6", kind: "Kort", build: (p) => ({ title: "Tak", pages: [{ bg: p.light, els: [
+    S({ id: "hjerte", shape: "heart", x: 230, y: 50, w: 100, h: 90, fill: p.main }),
+    T({ id: "titel", x: 30, y: 150, w: 499, h: 110, text: "Tusind tak", font: "hand", size: 84, color: p.dark, align: "center" }),
+    T({ id: "tekst", x: 60, y: 275, w: 439, h: 70, text: "for jeres hjælp og de fine ord. Det betød rigtig meget.", size: 18, color: "#444444", align: "center", lineHeight: 1.45 }),
+  ] }] }) },
+  julekort: { label: "Julekort", format: "a6", kind: "Kort", build: (p) => ({ title: "Glædelig jul", pages: [{ bg: p.bg, gradient: { from: p.main, to: p.dark, angle: 170 }, els: [
+    ...[[60, 40, 22], [150, 90, 14], [470, 50, 26], [390, 120, 12], [500, 300, 16], [40, 300, 12]].map(([x, y, r], i) => S({ id: `stjerne${i}`, shape: "star", x, y, w: r * 2, h: r * 2, fill: p.accent, opacity: 0.85 })),
+    T({ id: "titel", x: 30, y: 130, w: 499, h: 110, text: "Glædelig jul", font: "hand", size: 80, color: "#ffffff", align: "center" }),
+    T({ id: "tekst", x: 60, y: 255, w: 439, h: 50, text: "og godt nytår fra os alle", size: 20, color: p.accent, align: "center" }),
+  ] }] }) },
+  prisliste: { label: "Prisliste", format: "a4", kind: "Prisliste", build: (p) => ({ title: "Prisliste", pages: [{ bg: "#ffffff", els: [
+    R({ id: "top", x: 0, y: 0, w: 794, h: 220, fill: p.bg }),
+    T({ id: "titel", x: 60, y: 70, w: 674, h: 90, text: "Priser 2027", font: "display", size: 72, color: p.text }),
+    ...[["Hovedrengøring (op til 100 m²)", "1.995 kr."], ["Fast rengøring hver 14. dag", "495 kr."], ["Vinduespudsning, hus", "395 kr."], ["Flytterengøring", "fra 2.495 kr."], ["Erhverv – pr. time", "385 kr."]].flatMap(([n, pr], i) => [
+      T({ id: `n${i}`, x: 70, y: 280 + i * 110, w: 480, h: 40, text: n, size: 26, color: p.dark }),
+      T({ id: `p${i}`, x: 560, y: 280 + i * 110, w: 164, h: 40, text: pr, size: 26, weight: 800, color: p.main, align: "right" }),
+      { type: "line", id: `l${i}`, x: 70, y: 345 + i * 110, w: 654, h: 2, stroke: "#e0e0e0", strokeW: 2 },
+    ]),
+    T({ id: "fod", x: 70, y: 900, w: 500, h: 80, text: "Alle priser inkl. moms. Ring for et fast tilbud.", size: 18, italic: true, color: "#555555", lineHeight: 1.5 }),
+    Q({ id: "qr", data: "https://successcleaning.dk", x: 594, y: 880, w: 130, h: 130 }),
+  ] }] }) },
+  ugeplan: { label: "Ugeplan", format: "a4l", kind: "Plan", build: (p) => ({ title: "Ugeplan", pages: [{ bg: p.light, els: [
+    T({ id: "titel", x: 50, y: 40, w: 700, h: 70, text: "Ugeplan", font: "display", size: 56, color: p.dark }),
+    ...["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"].flatMap((d, i) => [
+      R({ id: `kol${i}`, x: 50 + i * 147, y: 140, w: 137, h: 600, fill: "#ffffff", radius: 12, stroke: "#e3e3e3", strokeW: 1 }),
+      R({ id: `hd${i}`, x: 50 + i * 147, y: 140, w: 137, h: 50, fill: i >= 5 ? p.accent : p.main, radius: 12 }),
+      T({ id: `dag${i}`, x: 50 + i * 147, y: 152, w: 137, h: 30, text: d, size: 18, weight: 800, color: i >= 5 ? p.dark : "#ffffff", align: "center" }),
+    ]),
   ] }] }) },
   tomt: { label: "Tomt design", format: "a4", kind: "Tomt", build: () => ({ title: "Uden titel", pages: [{ bg: "#ffffff", els: [] }] }) },
 };
