@@ -17,7 +17,7 @@ test("adresse på en optegnet tegning: grund og udhus lægges om huset uden at r
   const b = bounds(m), g = r.m.site.grundPts, gx = g.map((p) => p[0]), gy = g.map((p) => p[1]);
   assert.equal(g.length, 4); assert.ok(Math.min(...gx) < b.minX && Math.max(...gx) > b.maxX && Math.min(...gy) < b.minY && Math.max(...gy) > b.maxY, "huset ligger inde på grunden");
   assert.ok(Math.abs(Math.max(...gx) - Math.min(...gx) - 30000) < 600, "grunden er 30 m bred"); assert.equal(r.m.site.udhuse.length, 1); assert.ok(r.m.site.udhuse[0].pts.length >= 4);
-  assert.ok(r.m.site.frame, "nord følger kortet, når tegningen ikke er drejet"); assert.match(r.noter.join(" "), /Nord og solens gang følger nu kortet/);
+  assert.ok(r.m.site.frame, "nord følger kortet, når tegningen ikke er drejet"); assert.doesNotMatch(r.noter.join(" "), /drejet/);
 });
 test("står det tegnede hus på højkant i forhold til kortet, drejes grunden – og nord loves ikke", () => {
   const box = (W, D) => ({ wallHeight: 2500, walls: [[0, 0, W, 0], [W, 0, W, D], [W, D, 0, D], [0, D, 0, 0]].map(([x1, y1, x2, y2]) => ({ x1, y1, x2, y2, thickness: 300, type: "ext", openings: [] })) });
@@ -32,4 +32,13 @@ test("et udhus fra kortet bliver sin egen lille plantegning", () => {
   const r = attachSite(hus(), dossier()), u = outbuildingModel(r.m.site.udhuse[0], 1); assert.ok(u); assert.ok(validateModel(u).ok);
   assert.equal(u.walls.length, 4); assert.equal(u.walls.flatMap((w) => w.openings).length, 1); assert.equal(u.labels[0].text, "Skur"); assert.equal(Math.min(...u.walls.map((w) => Math.min(w.x1, w.x2))), 0);
   assert.equal(outbuildingModel({ pts: [[0, 0]] }), null); assert.equal(outbuildingModel({ type: "Garage", pts: [[0, 0], [6000, 0], [6000, 3500], [0, 3500]] }).walls.flatMap((w) => w.openings)[0].width, 2400);
+});
+
+test("naboernes bygninger bliver ikke til anekser: kun bygninger inden for skellet – eller tæt på huset, når skellet mangler", () => {
+  const d = dossier(); const nabo = (x, y) => ({ ring: ring(x, y, x + 6, y + 5), areal: 30, type: "Anneks" });
+  d.fodaftryk.udhuse.push(nabo(500040, 6200000), nabo(499960, 6200005), nabo(500005, 6200040), nabo(500003, 6199960), nabo(500045, 6200030)); d.deleTyper = { 0: "Skur", 1: "Anneks", 2: "Anneks", 3: "Anneks", 4: "Anneks", 5: "Anneks" };
+  const r = attachSite(hus(), d); assert.ok(!r.fejl, r.fejl); assert.equal(r.m.site.udhuse.length, 1, "kun skuret på grunden"); assert.match(r.noter.join(" "), /5 bygninger i nærheden er udeladt, fordi de ligger uden for skellet/);
+  const uden = { ...d, matrikel: { grundareal: null, omrids: [] } }, r2 = attachSite(hus(), uden); assert.ok(!r2.fejl, r2.fejl); assert.equal(r2.m.site.grundPts, undefined);
+  assert.ok(r2.m.site.udhuse.length <= 3 && r2.m.site.udhuse.length >= 1, "højst tre, tæt på huset: " + r2.m.site.udhuse.length); assert.match(r2.noter.join(" "), /Skellet kunne ikke hentes/); assert.match(r2.noter.join(" "), /sandsynligvis er naboens/);
+  const kunNaboer = { ...uden, fodaftryk: { ...d.fodaftryk, udhuse: [nabo(500060, 6200000)] }, deleTyper: { 0: "Anneks" } }; assert.match(attachSite(hus(), kunNaboer).fejl, /ikke noget at lægge ind/);
 });

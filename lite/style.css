@@ -7179,3 +7179,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .hc-cmp .hc-seg button { min-height: 40px; font-size: 13px; }
 .hc-cmp .hr-btn { min-height: 40px; }
 .pe-site-el { color: #cfd8e3; } .pe-site-el text { pointer-events: none; } .pe-site-el .sel rect { stroke: #40c8ff; stroke-dasharray: none; fill-opacity: .5; }
+
+/* Beskedboksen i Tegning kan lukkes med et tryk */
+.ws-over .cad-msg:not(:empty) { cursor: pointer; position: relative; padding-right: 34px; }
+.ws-over .cad-msg:not(:empty)::after { content: "✕"; position: absolute; right: 12px; top: 10px; font-size: 14px; opacity: .7; }
