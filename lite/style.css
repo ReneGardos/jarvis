@@ -7178,3 +7178,4 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .hc-cmp .hc-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .hc-cmp .hc-seg button { min-height: 40px; font-size: 13px; }
 .hc-cmp .hr-btn { min-height: 40px; }
+.pe-site-el { color: #cfd8e3; pointer-events: none; }

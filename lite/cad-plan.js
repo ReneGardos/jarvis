@@ -4,6 +4,7 @@
 import { bounds, plan2d, wallGeom, stacked } from "./cad.js";
 import { planLayers } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
+import { sitePartsSVG, siteParts } from "./site-elements.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, facadePattern, coverPattern, windowPanes, FRAME_COLORS, DOORS, WINDOWS } from "./design.js";
 
@@ -448,7 +449,7 @@ export function skelDistances(m) {
 export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-projekt", date = new Date() } = {}) {
   if (!m.walls?.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="4" y="20" font-size="6">Ingen vægge</text></svg>`;
   const g = m.site?.grundPts || [], ud = m.site?.udhuse || [], ob = outerBox(m), kl = m.site?.kloak;
-  const all = [...g, ...ud.flatMap((u) => u.pts), [ob.minX, ob.minY], [ob.maxX, ob.maxY], ...(kl?.ledninger || []).flatMap((l) => l.pts), ...(kl?.broende || []).map((b) => [b.x, b.y])];
+  const all = [...g, ...ud.flatMap((u) => u.pts), ...siteParts(m).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]]), [ob.minX, ob.minY], [ob.maxX, ob.maxY], ...(kl?.ledninger || []).flatMap((l) => l.pts), ...(kl?.broende || []).map((b) => [b.x, b.y])];
   const minX = Math.min(...all.map((p) => p[0])), maxX = Math.max(...all.map((p) => p[0])), minY = Math.min(...all.map((p) => p[1])), maxY = Math.max(...all.map((p) => p[1]));
   const k = Math.max(1, Math.max(maxX - minX, maxY - minY) / 30000), fs = 380 * k, lw = 25 * k, pad = 3500 * k, tbH = 3200 * k;
   const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
@@ -458,6 +459,7 @@ export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-pro
     const c = [u.pts.reduce((s, p) => s + p[0], 0) / u.pts.length, u.pts.reduce((s, p) => s + p[1], 0) / u.pts.length];
     parts.push(`<polygon points="${u.pts.map(P).join(" ")}" fill="#e2dfda" stroke="#555" stroke-width="${lw}"/><text x="${c[0].toFixed(0)}" y="${Y(c[1]).toFixed(0)}" font-size="${fs * 0.8}" text-anchor="middle" fill="#444">${String(u.type).replace(/[<&>]/g, "")}</text>`);
   }
+  parts.push(`<g color="#444">${sitePartsSVG(m, { Y, fs: fs * 0.75, stroke: lw })}</g>`);   // terrasse og indkørsel
   // Kloak (fra kloaktegningen i byggesagsarkivet)
   if (kl) {
     const ST = { spildevand: ["#8a5a2b", ""], regnvand: ["#1f6fb2", `${lw * 10} ${lw * 6}`], faelles: ["#6b3fa0", ""], draen: ["#2e8b57", `${lw * 3} ${lw * 5}`] };

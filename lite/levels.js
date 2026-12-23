@@ -1,6 +1,8 @@
 // Etager: hver øvre etage kan have sin egen plan (indervægge, rumnavne, inventar og vinduer).
 // Ydervæggene er fælles for hele huset og rettes i stueplanet.
-import { upperOpenings, floorsOf } from "./cad.js";
+import { upperOpenings, floorsOf, bounds, DECK } from "./cad.js";
+import { slabRects } from "./roof3d.js";
+import { itemBox } from "./cad-items.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
 export const levelName = (k) => (k ? `${k}. sal` : "Stue");
@@ -26,3 +28,33 @@ export function mergeLevel(m, k, edited) {
 
 // Sæt en trappe i øvre plan samme sted som i stueplanet, så hullet i dækket passer
 export function stairsOf(m) { return (m?.items || []).filter((it) => it.type === "trappe"); }
+
+const floorH = (m) => (m?._stacked ? m.floorHeight : m?.wallHeight) || 2600;
+/** Inventaret på én etage (0 = stue). */
+export const itemsOn = (m, k) => (k ? m?.levels?.[k]?.items || [] : m?.items || []);
+/** Hullerne i dækket over etage k-1: dér, hvor trapperne nedefra kommer op (med 5 cm luft). */
+export function stairHoles(m, k) {
+  return itemsOn(m, k - 1).filter((t) => t.type === "trappe").map((t) => { const b = itemBox({ w: 900, d: 3000, ...t }); return { x0: b.x0 - 50, y0: b.y0 - 50, x1: b.x1 + 50, y1: b.y1 + 50 }; });
+}
+// Et rektangel minus et hul = op til fire rektangler rundt om hullet
+const cut = (r, h) => { const x0 = Math.max(r.x0, h.x0), x1 = Math.min(r.x1, h.x1), y0 = Math.max(r.y0, h.y0), y1 = Math.min(r.y1, h.y1); if (x0 >= x1 || y0 >= y1) return [r];
+  return [{ x0: r.x0, y0: r.y0, x1: r.x1, y1: y0 }, { x0: r.x0, y0: y1, x1: r.x1, y1: r.y1 }, { x0: r.x0, y0, x1: x0, y1 }, { x0: x1, y0, x1: r.x1, y1 }].filter((q) => q.x1 - q.x0 > 1 && q.y1 - q.y0 > 1); };
+/**
+ * Etagedækkene i et hus med flere etager: ét pr. etageskel, som plader rundt om trappehullerne.
+ * Returnerer [{ k (etagen ovenpå), z0, z1 (mm), rects, holes }]. Tom liste for huse i ét plan.
+ */
+export function deckPlates(m) {
+  const n = floorsOf(m); if (!m?.walls?.length || n < 2) return [];
+  const H = floorH(m), step = H + DECK, b = bounds({ walls: m.walls.filter((w) => w.type !== "int") });
+  const base = slabRects(m) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }], out = [];
+  for (let k = 1; k < n; k++) { const holes = stairHoles(m, k); let rects = base.map((r) => ({ ...r })); for (const h of holes) rects = rects.flatMap((r) => cut(r, h)); out.push({ k, z0: step * k - DECK, z1: step * k, rects, holes }); }
+  return out;
+}
+/** Inventar på øvre etager med højden (z, mm) af det gulv, det står på. */
+export function upperItems(m) {
+  const step = floorH(m) + DECK, out = [];
+  for (let k = 1; k < floorsOf(m); k++) for (const t of itemsOn(m, k)) out.push({ ...t, floor: k, z: step * k });
+  return out;
+}
+/** Hvor højt skal en trappe på etage k nå? Op til næste gulv, hvis der er en etage over – ellers én etagehøjde. */
+export const stairRise = (m, k = 0) => floorH(m) + (k < floorsOf(m) - 1 ? DECK : 0);
