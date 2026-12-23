@@ -234,7 +234,13 @@ async function run(ops) {
   if (say) setStatus(say); return made;
 }
 const front = (id) => { const e = els.get(id); e?.parentNode?.append(e); };
-const show = (id) => { if (narrow()) setTimeout(() => els.get(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
+let showT = 0;
+/** Telefon: rul panelet frem – og ret efter, hvis siden flyttede sig imens (animation, 3D der bliver klar). Rører man selv skærmen, slipper vi. */
+function show(id) {
+  if (!narrow()) return; clearTimeout(showT); let left = 4, free = false; const stop = () => { free = true; }; addEventListener("touchstart", stop, { once: true, passive: true }); addEventListener("wheel", stop, { once: true, passive: true });
+  const go = () => { const el = els.get(id); if (free || !el?.isConnected) return; const y = el.getBoundingClientRect().top, room = document.scrollingElement.scrollHeight - innerHeight - scrollY; if (left === 4 || y < 55 || (y > 110 && room > 4)) el.scrollIntoView({ behavior: "smooth", block: "start" }); if (--left) showT = setTimeout(go, 700); };
+  showT = setTimeout(go, 60);
+}
 /** Sætningen gælder tegningen: uden AI, når det kan lade sig gøre – ellers tegner AI'en, mens man ser på. */
 async function pass(id, text) {
   const p = P(id); if (p?.kind !== "tegning") return plan(text); const put = (scene, say) => { const moving = scene.acts?.length && p.mode === "2d"; patch(id, { scene, preview: undefined, ...(p.title === "Tegning" && scene.title ? { title: scene.title } : {}), ...(moving ? { mode: "video" } : p.mode === "video" && !scene.acts?.length ? { mode: "2d" } : {}) }); docs(id); setStatus(say); };

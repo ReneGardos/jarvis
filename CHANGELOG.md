@@ -1,5 +1,8 @@
 # Changelog
 
+## App v353 – Bordet på telefonen: panelet bliver, hvor man kan se det
+- Når et panel kommer frem på telefonen, retter siden selv efter, hvis den rullede for langt (skete på langsomme telefoner). Rører man skærmen, slipper Jarvis.
+
 ## v352 – Udestuen bliver i ét plan
 
 - Har huset flere etager, blev udestuen før stablet i fuld højde. Nu bliver den i ét plan med sit eget lave, flade tag og glas, husets facade fortsætter ovenover, og der er intet etagedæk over den. Gælder 3D, hologram og 3D-eksport. Facade- og snittegningerne viser den stadig i fuld højde.

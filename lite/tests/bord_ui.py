@@ -134,7 +134,10 @@ async def run(p, name, viewport, touch):
     await say("lav en pdf"); await page.wait_for_selector(".bd-page", timeout=20000); await page.wait_for_timeout(500)
     tom = await page.evaluate(INK, "dok"); await shot("1-tre")
     if touch:
-        await page.wait_for_timeout(700); r = await page.locator('.bd-panel.active .bd-head').bounding_box(); assert 50 <= r["y"] < 200, r
+        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 200; })()", timeout=8000)
+    if touch:
+        await page.evaluate("window.__bd.hear('vis dokumentet')"); await page.wait_for_timeout(400); await page.evaluate("scrollBy(0, 66)")
+        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 200; })()", timeout=8000); await say("vis det hele")
     # 3
     await say("sæt grafen og tegningen ind i pdf'en"); await page.wait_for_timeout(1500)
     b = await B(); assert [s.get("ref") for s in b["panels"][2]["doc"]["sections"]] == ["p1", "p2"], b["panels"][2]["doc"]
@@ -170,7 +173,7 @@ async def run(p, name, viewport, touch):
     await say("kan du hjælpe mig med at overskue hvad jeg bruger penge på"); b = await B(); assert ai == ["dok", "plan"] and kinds(b) == ["dok", "graf"], (ai, kinds(b)); await shot("4-ai")
     x, y = b["panels"]; assert x["x"] + x["w"] <= y["x"] + .001 or y["x"] + y["w"] <= x["x"] + .001 or x["y"] + x["h"] <= y["y"] + .001 or y["y"] + y["h"] <= x["y"] + .001, "panelerne ligger oven i hinanden"
     if touch:
-        r = await page.locator('.bd-panel.active .bd-head').bounding_box(); assert 50 <= r["y"] < 500, r
+        await page.wait_for_function("(() => { const y = document.querySelector('.bd-panel.active .bd-head').getBoundingClientRect().top; return y >= 50 && y < 500; })()", timeout=8000)
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")
