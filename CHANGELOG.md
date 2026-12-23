@@ -1,5 +1,14 @@
 # Changelog
 
+## Skriv: Jarvis skriver og designer et dokument, mens du taler – og gemmer det som PDF (app v316)
+
+- **Sig "skriv et brev til udlejeren om varmen"** (eller "lav en pdf til kunderne", "design en folder", "diktér") → siden **Skriv** åbner, og Jarvis begynder at skrive. Nye afsnit kommer frem, mens AI'en skriver.
+- **Tal videre:** "tilføj et afsnit om priser", "gør indledningen kortere", "fjern afsnit 3" – Jarvis bygger videre på dokumentet, mens mikrofonen lytter.
+- **Diktat:** sig "diktér", så skrives det, du siger, ordret. "Ny overskrift Priser", "punkt gratis fragt", "nyt afsnit", "slet sidste sætning", "stop diktat".
+- **Design:** fem temaer (Klassisk, Moderne, Elegant, Farverig, Minimal), egen farve og en forside – med stemmen ("gør det elegant") eller knapperne. Gratis billeder, når Jarvis foreslår dem.
+- **"Gem som PDF"** åbner udskriften, hvor du vælger Gem som PDF. Dokumentet gemmes løbende under Dokumenter. Fortryd og nyt dokument.
+- Findes i menuen (Skab og undersøg → Skriv), i søgningen og med "åbn skriveren".
+
 ## v315 – Billeder i chatten virker igen, og plantegninger kan tegnes op
 
 - **Fejlen:** "billedforståelse kræver en vision-model". Groq har kun én åben billedmodel tilbage (qwen3.8), og beskeden var 292 tokens for lang til dens loft på 7.000 pr. minut. AI-serveren holder nu billedkald på højst 4.000 tokens, så to kald kan nås i samme minut, og de døde modeller er fjernet.
