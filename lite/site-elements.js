@@ -65,6 +65,7 @@ export function addSiteElement(m, type, opts = {}) {
   // Indkørslen lægges mod en garage/carport, hvis der er en på grunden
   const gar = type === "indkoersel" && !ved ? (m.site?.udhuse || []).find((u) => /garage|carport/i.test(u.type || "") && u.pts?.length) : null;
   if (gar) { const g = gar.pts.reduce((s, p) => s + (horiz ? p[0] : p[1]), 0) / gar.pts.length; mid = g; }
+  if (type === "terrasse" && bredde <= a1 - a0) mid = clamp(mid, a0 + bredde / 2, a1 - bredde / 2);   // terrassen rager ikke ud over husets hjørne
   bredde = Math.min(bredde, lim1 - lim0);
   mid = clamp(mid, lim0 + bredde / 2, lim1 - bredde / 2);
   const lo = Math.round(mid - bredde / 2), hi = lo + bredde;

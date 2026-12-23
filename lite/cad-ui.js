@@ -14,6 +14,8 @@ import { toGLTF } from "./cad-edit.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, takeoff, thicknessOf } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
+import { deckPlates, upperItems, stairRise } from "./levels.js";
+import { siteParts, addSiteElement, removeSiteElement } from "./site-elements.js";
 import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
 import { annexChecks } from "./cad-annot.js";
@@ -196,6 +198,8 @@ export function renderDrawing(host) {
         <button type="button" id="cadFloors">Etager: ${floorsOf(getModel())} – skift</button>
         <button type="button" id="cadAddr">📍 Sæt adresse på tegningen (grund og udhuse)</button>
         <button type="button" id="cadUdhus">🏚 Åbn et udhus som egen tegning</button>
+        <button type="button" id="cadTerrasse">🌿 Terrasse på grunden</button>
+        <button type="button" id="cadIndk">🚗 Indkørsel på grunden</button>
         <button type="button" id="cadTraceCopy">📋 Kopiér aflæsning af billede</button>
         <button type="button" id="cadAudit">Tjek tegningen for fejl</button>
         <button type="button" id="cadVers">Versioner – hvad er ændret</button>
@@ -307,6 +311,13 @@ export function renderDrawing(host) {
     const S = await import("./site-attach.js"), um = S.outbuildingModel(us[i], i + 1); if (!um) return toast("Udhusets omrids kunne ikke bruges");
     if (!confirm(`Åbn ${um.meta.navn} som egen tegning? Husets tegning ligger stadig under ⋯ → Versioner.`)) return;
     setModel(um); refresh(); setPane("plan"); toast(um.meta.navn + " er åbnet som egen tegning"); };
+  // Terrasse og indkørsel: "syd 6x4" – side og mål i meter; tomt svar = Jarvis vælger selv; "fjern" tager den væk
+  const siteEl = (type, navn, eks) => () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
+    const har = siteParts(cur).some((e) => e.type === type), v = prompt(`${navn}: hvilken side af huset og hvor stor?\nSkriv fx “${eks}” (side og bredde × dybde i meter).${har ? "\nSkriv “fjern” for at tage den væk." : ""}\nLad feltet stå tomt, så vælger Jarvis.`, ""); if (v == null) return;
+    const side = (v.match(/nord|syd|øst|vest/i) || [])[0], tal = (v.match(/\d+(?:[.,]\d+)?/g) || []).map((x) => Math.round(parseFloat(x.replace(",", ".")) * 1000));
+    const r = /fjern|slet/i.test(v) ? removeSiteElement(cur, type, side) : addSiteElement(cur, type, { side, bredde: tal[0], dybde: tal[1] });
+    if (r.fejl) return toast("⚠️ " + r.fejl); setModel(r.m); refresh(); toast("✓ " + r.tekst); };
+  $("#cadTerrasse").onclick = siteEl("terrasse", "Terrasse", "syd 6x4"); $("#cadIndk").onclick = siteEl("indkoersel", "Indkørsel", "øst 3,5");
   $("#cadTraceCopy").onclick = async () => { closeMenu(); const D = await import("./drawing-import.js"), r = D.lastTraceReport(); if (!r) return toast("Der er ikke tegnet noget op fra et billede endnu");
     const txt = JSON.stringify(r); try { await navigator.clipboard.writeText(txt); toast("Aflæsningen er kopieret – sæt den ind til Claude"); } catch { prompt("Kopiér teksten:", txt); } };
   $("#cadAudit").onclick = () => { closeMenu(); openAudit(); };
@@ -1403,14 +1414,28 @@ function build3d(THREE, host, m, quick) {
       fl.rotation.x = -Math.PI / 2; fl.position.set((r.bbox.x0 + r.bbox.x1) / 2, 6, -(r.bbox.y0 + r.bbox.y1) / 2); fl.receiveShadow = true; scene.add(fl);
     }
   } catch { addMesh(geomFrom(facesToPos(meshExt, "slab")), mat(MAT.slab), false); }
-  // Møbler og inventar (cad-3d-parts.js)
-  for (const t of m.items || []) {
+  // Etagedæk mellem etagerne – med hul dér, hvor trappen kommer op – og trægulv ovenpå
+  try {
+    for (const d of deckPlates(m)) for (const r of d.rects) {
+      const w0 = r.x1 - r.x0, d0 = r.y1 - r.y0, dk0 = new THREE.Mesh(new THREE.BoxGeometry(w0, d.z1 - d.z0, d0), mat(0xdcd7cb, { roughness: 0.85 })); dk0.position.set((r.x0 + r.x1) / 2, (d.z0 + d.z1) / 2, -(r.y0 + r.y1) / 2); dk0.castShadow = dk0.receiveShadow = true; scene.add(dk0);
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(w0, d0), wood(THREE, { clippingPlanes: clips })); fl.rotation.x = -Math.PI / 2; fl.position.set((r.x0 + r.x1) / 2, d.z1 + 5, -(r.y0 + r.y1) / 2); fl.receiveShadow = true; scene.add(fl);
+    }
+  } catch (e) { console.warn("etagedæk", e); }
+  // Møbler og inventar (cad-3d-parts.js) – på alle etager; trappen når op til næste gulv
+  for (const t of [...(m.items || []).map((x) => ({ ...x, floor: 0, z: 0 })), ...upperItems(m)]) {
     const c = ITEMS[t.type]; if (!c) continue;
-    const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : c.h;
-    const o = furniture(THREE, t, { ...c, h }, mat);
-    o.position.set(t.x, 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; if (t.type !== "trappe") { scene.add(o); itemObjs.push(o); }
-    if (t.type === "trappe") { const n = 10; for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(t.w, 40, t.d / n), mat(0xb08a5e)); const along = -t.d / 2 + (i + 0.5) * t.d / n; st.position.set(t.x + (q ? along : 0), 260 * (i + 1), -t.y - (q ? 0 : along)); st.rotation.y = o.rotation.y; scene.add(st); } }
-    void q;
+    const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : c.h, tw = t.w || c.w, td = t.d || c.d;
+    if (t.type !== "trappe") { const o = furniture(THREE, { ...t, w: tw, d: td }, { ...c, h }, mat); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; scene.add(o); itemObjs.push(o); continue; }
+    const n = 13, rise = stairRise(m, t.floor) / n, sm = mat(0xb08a5e, { roughness: 0.7 });
+    for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(q ? td / n : tw, 40, q ? tw : td / n), sm); const along = -td / 2 + (i + 0.5) * td / n; st.position.set(t.x + (q ? along : 0), t.z + rise * (i + 1) - 20, -t.y - (q ? 0 : along)); st.castShadow = st.receiveShadow = true; scene.add(st); }
+    // Vanger langs trappen, så den læses som én trappe og ikke løse brædder
+    for (const sd of [-1, 1]) { const L = Math.hypot(td, rise * n), v = new THREE.Mesh(new THREE.BoxGeometry(q ? L : 40, 220, q ? 40 : L), sm); v.position.set(t.x + (q ? 0 : sd * (tw / 2 - 20)), t.z + (rise * n) / 2 - 40, -t.y - (q ? sd * (tw / 2 - 20) : 0)); const a = Math.atan2(rise * n, td); if (q) v.rotation.z = a; else v.rotation.x = a; v.castShadow = true; scene.add(v); }
+  }
+  // Terrasse og indkørsel på grunden (site-elements.js)
+  for (const e of siteParts(m)) {
+    const w0 = e.x1 - e.x0, d0 = e.y1 - e.y0, ter = e.type === "terrasse", top = ter ? -20 : -125, o = new THREE.Mesh(new THREE.BoxGeometry(w0, ter ? 130 : 30, d0), mat(ter ? 0xb08a5e : 0x8f8f8a, { roughness: ter ? 0.75 : 0.95 }));
+    o.position.set((e.x0 + e.x1) / 2, top - (ter ? 65 : 15), -(e.y0 + e.y1) / 2); o.receiveShadow = true; o.castShadow = ter; o.userData.deco = true; scene.add(o);
+    if (ter) { const fl = new THREE.Mesh(new THREE.PlaneGeometry(w0, d0), wood(THREE, { clippingPlanes: clips })); fl.rotation.x = -Math.PI / 2; fl.position.set(o.position.x, top + 3, o.position.z); fl.receiveShadow = true; fl.userData.deco = true; scene.add(fl); }
   }
   // Tag med tykkelse – ét tag for huset og ét for en evt. tilbygning
   const roofParts = [], gpos = [];

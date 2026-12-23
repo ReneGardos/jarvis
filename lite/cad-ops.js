@@ -4,6 +4,7 @@
 // Rene funktioner (ingen DOM).
 import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
+import { addSiteElement, removeSiteElement } from "./site-elements.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const len = (w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
@@ -214,6 +215,12 @@ export function applyOp(model, op) {
       const p = +op.haeldning; m.roof = { ...(m.roof || {}), type, ...(p >= 0 && p <= 60 && op.haeldning != null ? { pitch: Math.round(p) } : {}) };
       return { m, tekst: `Taget er nu ${{ gable: "sadeltag", hip: "valmtag", flat: "fladt", mono: "ensidigt" }[type]}${m.roof.pitch && type !== "flat" ? " med " + m.roof.pitch + "° hældning" : ""}.` };
     }
+    if (kind === "terrasse" || kind === "indkoersel") {
+      // Terrasse ud for et rum (eller midt på facaden) og indkørsel fra huset ud til skel
+      const r0 = op.rum ? need(op.rum) : null, res = addSiteElement(m, kind, { side: op.side, bredde: op.bredde, dybde: op.dybde, ved: r0?.bbox });
+      if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst };
+    }
+    if (kind === "fjernterrasse" || kind === "fjernindkoersel") { const res = removeSiteElement(m, kind.replace("fjern", ""), op.side); if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst }; }
     if (kind === "etager") { const n = Math.max(1, Math.min(3, Math.round(+op.antal || 1))); m.floors = n; return { m, tekst: n === 1 ? "Huset er nu i ét plan." : `Huset har nu ${n} etager.` }; }
     if (kind === "vaeghoejde") { const h = Math.round(+op.mm || 0); if (h < 2100 || h > 4000) throw new Error("Væghøjden skal være mellem 2,1 og 4 m."); m.wallHeight = h; return { m, tekst: `Væghøjden er nu ${dk(h / 1000)} m.` }; }
     throw new Error("Den ændring kan jeg ikke lave endnu.");
@@ -255,6 +262,8 @@ Mulige ændringer (brug rummenes navne præcis som de står i listen):
 Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"del_rum","rum":"Stue"}   // sæt en væg (med dør) dér, hvor et åbent, vinklet rum knækker – fx mellem stue og spisestue. "aaben":true = uden dør
 {"op":"udestue","rum":"Stue"}   // gør rummet til en let tilbygning/udestue med glasvægge og eget fladt tag
+{"op":"terrasse","side":"syd","bredde":6000,"dybde":4000,"rum":"Stue"}   // terrasse på grunden op ad huset; "rum" = ud for det rum; mål og side kun hvis de bliver nævnt.   {"op":"fjern_terrasse"}
+{"op":"indkoersel","side":"øst","bredde":3500}   // indkørsel fra huset ud til skel.   {"op":"fjern_indkoersel"}
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"etager","antal":2}   {"op":"vaeghoejde","mm":2500}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
@@ -290,7 +299,7 @@ export function looksLikeEdit(text, m) {
   if (/\b(adresse|matrikel|byggesag|ny tegning|tegn et (nyt )?hus|\d{4}\s+[a-zæøå])/i.test(t)) return false;   // nyt hus eller adresseopslag hører ikke til her
   const verb = /(^|\s)(flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
-  const thing = /væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */

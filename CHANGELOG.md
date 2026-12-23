@@ -1,5 +1,10 @@
 # Changelog
 
+## v345 – Tegning: møbler ovenpå, trappehul og terrasse/indkørsel
+
+- **Øvre etager i 3D:** etagedæk med trægulv mellem etagerne, møblerne på 1. og 2. sal vises, og trappen laver hul i dækket og når helt op til næste gulv.
+- **Terrasse og indkørsel på grunden:** ⋯ → “Terrasse på grunden” / “Indkørsel på grunden” (fx “syd 6x4”), eller sig “læg en terrasse ud for stuen mod syd”. De vises i plan, 3D, situationsplan og hologram. Indkørslen går fra huset ud til skel og sigter mod garagen, hvis der er en.
+
 ## v344 – Hologrammet: tryk for mål, byg op i fem trin, før/efter
 
 - **Tryk på en del af huset** – væg, vindue, dør, møbel, udestue eller udhus – og se en boks med mål, materiale/type og hvilket rum det hører til.
