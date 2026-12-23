@@ -1,5 +1,11 @@
 # Changelog
 
+## Lærred 15: landskab og bevægelse i 3D (app v343)
+
+- **Landskabet er med i 3D:** himmel, græs, strand med hav, nat med stjerner, sne, ørken og by hele vejen rundt om tegningen, med skygger på jorden. Sol, måne og stjerner lyser.
+- **Tingene bevæger sig i 3D:** sig "bilen kører og solen står op", mens du ser 3D. Det, der kører, går, flyver eller sejler, tager en rundtur på jorden og kigger den vej, det bevæger sig. Jarvis bliver i 3D i stedet for at skifte til video.
+- Kameraet kan ikke længere komme ned under jorden.
+
 ## v342 – Forslagene viser nu, hvad der ændres
 - **Stor forslagstegning med markeringer:** nye vægge grønne, fjernede røde og stiplede, nye døre gule, nyt glas blåt, nye møbler lilla og nye rumnavne fremhævet – med forklaring under tegningen. Før så “Nu” og “Forslag” ens ud.
 - **“Brug forslaget”** åbner planen bagefter, så ændringen ses med det samme.

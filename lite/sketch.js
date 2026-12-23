@@ -397,9 +397,9 @@ export function to3d(scene) {
     // Store, bagerste figurer bliver tykke og står i midten; små detaljer lægges lidt foran det, de ligger på.
     const z = s.z ? s.z : i === 0 ? -depth / 2 : Math.min(front, 0) + i * 0.6 - depth / 2 + depth * 0.15;
     front = Math.max(front, z + depth);
-    parts.push({ id: s.id, points: pts, depth, z, color: s.fill !== "none" ? s.fill : s.stroke !== "none" ? s.stroke : "#90caf9", round: s.kind === "circle" || s.kind === "ellipse" });
+    parts.push({ id: s.id, group: s.group || "", points: pts, depth, z, color: s.fill !== "none" ? s.fill : s.stroke !== "none" ? s.stroke : "#90caf9", round: s.kind === "circle" || s.kind === "ellipse" });
   });
-  return { parts, size: Math.max(b.w, b.h, 1) };
+  return { parts, size: Math.max(b.w, b.h, 1), cx: b.cx, cy: b.cy };
 }
 
 // ---------- Video: hvor er hver figur på tidspunkt t? ----------
