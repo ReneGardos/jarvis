@@ -113,3 +113,18 @@ def test_for_og_imod_fakta_og_oprydning_af_ai_svar():
                           "imod": [{"tekst": "Dyr", "kilde": 2}], "hold_oeje": ["Regnskab", 4]}, heads)
     assert len(ren["kort"]) == 400 and len(ren["for"]) == 3 and ren["for"][0]["kilde"]["url"] == "https://a" and "kilde" not in ren["for"][1] and ren["for"][2]["tekst"] == "Ren tekst"
     assert "kilde" not in ren["imod"][0] and ren["hold_oeje"] == ["Regnskab"]          # overskrift uden link kan ikke være kilde
+
+
+def test_dage_parres_paa_dato_og_moenter_uden_weekend():
+    dag = 86400
+    start = 1766361600                                     # mandag 22/12-2025 00:00 UTC
+    pts = [[start + i * dag, 100 + i] for i in range(14)]
+    d = I.daily(pts, krypto=True)
+    assert len(d) == 10 and d[0] == ("2025-12-22", 100.0) and d[5][0] == "2025-12-29"          # to weekender er væk
+    assert len(I.daily(pts)) == 14 and I.daily([[start, 1], [start + 3600, 2]]) == [("2025-12-22", 2.0)]
+    a = [(f"d{i:03}", 100.0 + i) for i in range(100)]
+    b = [(f"d{i:03}", 50.0 + i) for i in range(100) if i % 10]                                  # b mangler hver tiende dag (helligdage)
+    r = I.align({"a": a, "b": b, "kort": a[:5]})
+    assert len(r["a"]) == len(r["b"]) == 90 and r["kort"] == [] and r["a"][0] == 101.0 and r["b"][0] == 51.0
+    uden = I.align({"a": a[:70], "b": [(f"x{i}", 1.0) for i in range(70)]})                     # intet overlap → hver for sig
+    assert len(uden["a"]) == 70 and len(uden["b"]) == 70 and I.align({"a": a[:5]}) == {"a": []}
