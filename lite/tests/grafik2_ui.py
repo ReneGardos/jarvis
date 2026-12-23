@@ -1,13 +1,7 @@
-"""Browsertest: Design-studie 2 – brandkit med logo, elementer (figurer, ikoner, QR), vælg flere + justér + gruppér, lag, foto med filter, kontur, brand på design, kopi i andet format, PDF.
+"""Browsertest: Design-studie 2 – brandkit med logo, elementer (figurer, ikoner, QR), vælg flere + justér + gruppér, lag,
+foto med filter, kontur, brand på design, kopi i andet format, PDF. Computer og telefon.
 
-Falsk mikrofon (lydfil med tale-bidder hvert 5,5 sek.), falsk talegenkendelse, falsk AI og falsk oplæsning.
-  A. Forsiden: du kan tale, mens Jarvis tænker. Sætning 2 høres, før svaret på sætning 1 er færdigt, og begge besvares.
-  B. Animationer: "titlen skal være Sommerudsalg" ændrer animationen.
-  C. 3D-print: "en knage til badeværelset" bygger en model "Med ord".
-  D. Studio: "lav en overskrift der hedder Salg" bygger siden.
-  E. Indstillingen "Lyt hele tiden" kan slås fra.
-
-Kør:  python lite/tests/live_pages_ui.py
+Kør:  python lite/tests/grafik2_ui.py [mappe-til-skærmbilleder]
 """
 import asyncio, json, math, mimetypes, pathlib, struct, sys, tempfile, time, wave
 from playwright.async_api import async_playwright
@@ -120,10 +114,15 @@ async def run(p, name, vp, shots):
     await page.evaluate(f"(() => {{ const d = {S}.design; const p = d.pages[0]; const s = p.els.find((e) => e.id === '{star['id']}'), i = p.els.find((e) => e.id === '{icon['id']}'); s.x = 60; s.y = 230; i.x = 200; i.y = 300; }})()")
     await page.evaluate("document.querySelector('#gfxPages button[data-pg=\"0\"]').click()")
     star = await page.evaluate(f"{S}.design.pages[0].els.find((e) => e.id === '{star['id']}')"); icon = await page.evaluate(f"{S}.design.pages[0].els.find((e) => e.id === '{icon['id']}')")
+    await page.locator("#gfxCv").scroll_into_view_if_needed()
+    box = await page.locator("#gfxCv").bounding_box()
     at = lambda e: (box["x"] + (e["x"] + e["w"] / 2) * k, box["y"] + (e["y"] + e["h"] / 2) * k)
     await page.mouse.click(*at(star))
     await page.keyboard.down("Shift"); await page.mouse.click(*at(icon)); await page.keyboard.up("Shift")
-    await page.wait_for_function(f"{S}.design && document.querySelector('#gfxProps h4')?.textContent === '2 valgt'", timeout=5000)
+    try:
+        await page.wait_for_function(f"{S}.design && document.querySelector('#gfxProps h4')?.textContent === '2 valgt'", timeout=5000)
+    except Exception:
+        print("DBG", await page.evaluate(f"[{S}.sel, document.querySelector('#gfxProps h4')?.textContent, {S}.design.pages[0].els.map(e=>[e.id,e.type,Math.round(e.x),Math.round(e.y),Math.round(e.w),Math.round(e.h)])]"), star, icon, box, k); raise
     await page.locator('[data-align2="left"]').click()
     xs = await page.evaluate(f"[{S}.design.pages[0].els.find((e) => e.id === '{star['id']}').x, {S}.design.pages[0].els.find((e) => e.id === '{icon['id']}').x]")
     assert abs(xs[0] - xs[1]) < 0.5, xs
