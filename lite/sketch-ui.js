@@ -580,9 +580,10 @@ async function recordVideo() {
 async function record3d() {
   const me = three, s3 = S().scene, moving = !!s3.acts?.length, len = moving ? s3.seconds || 6 : 8, cv = me.renderer.domElement, ratio = me.renderer.getPixelRatio();
   me.renderer.setPixelRatio(1); me.renderer.setSize(W, H, false);            // samme størrelse film på telefon og computer
+  const spun = me.spin; if (spun) { me.spin = false; me.yaw = -0.45; me.pitch = 0.18; }   // har René ikke selv drejet, filmes der forfra
   me.t0 = performance.now(); if (!moving) me.orbit = { yaw: me.yaw, len: len * 1000 };
   try { await record(cv, len); }
-  finally { me.orbit = null; if (three === me) { me.renderer.setPixelRatio(ratio); me.fit(); } }
+  finally { me.orbit = null; if (three === me) { me.spin = spun; me.renderer.setPixelRatio(ratio); me.fit(); } }
 }
 
 /** Til test: hvor er tingene i 3D lige nu? */
