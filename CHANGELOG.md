@@ -1,10 +1,16 @@
 # Changelog
 
-## v347 – Hologram i flere etager, flyt terrassen med fingeren
+## v348 – Hologram i flere etager, flyt terrassen med fingeren
 
 - **Hologram:** døre er gule og vinduer lyseblå, så de kan kendes fra hinanden. Huse i flere etager vises med etagedæk (med trappehul), og højde, mål og tryk-felter følger alle etager.
 - **Plantegning fra billede: kun de døre, der står på tegningen.** Før fik hvert rum uden aflæst dør en ekstra, gættet dør – derfor kom der flere døre end på den rigtige plantegning. Nu gættes der kun, hvis der slet ingen døre kan aflæses, og gættede døre nævnes i opsummeringen. Gælder tegninger, der tegnes op fra nu af.
 - **Terrasse og indkørsel** kan trækkes rundt i planen med værktøjet Vælg (de bliver på grunden) og slettes med Ret → viskelæder. De er med i “Pris for valgene” under Design (vejledende: terrasse 1.600 kr/m², indkørsel 900 kr/m² ekskl. moms).
+
+## Lærred 16: gem 3D som film, og hjul, vinger og ben lever i 3D (app v347)
+
+- **3D som film:** sig "gem den", mens noget bevæger sig i 3D, så får du en film. Står alt stille, giver "gem den som video" en tur hele vejen rundt om tegningen. "Gem billedet" giver altid et billede. På telefonen kommer knappen **Del film**, så den kan lægges i Fotos.
+- **Levende dele i 3D:** hjulene drejer, fuglens og sommerfuglens vinger slår, og hunden og mennesket går.
+- Hakker 3D på en telefon, skruer den selv ned for opløsning og skygger.
 
 ## v346 – Adresse på tegningen: kun egne udhuse, forslag til adressen, og boksen kan lukkes
 - **Naboernes bygninger** blev talt med som anekser. Nu tages kun bygninger inden for skellet med – eller højst tre tæt på huset, når skellet ikke kan hentes. Jarvis skriver, hvor mange der er udeladt.
