@@ -4,6 +4,7 @@ import { roofPlan, roofReport, roofReportSVG } from "./roof3d.js";
 import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toIFC, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf } from "./cad.js";
+import { levelView, mergeLevel, levelName } from "./levels.js";
 import { buildProject } from "./orchestrator.js";
 import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF } from "./cad-edit.js";
@@ -179,7 +180,7 @@ export function renderDrawing(host) {
     <div id="cadEditor"></div>
     <div id="cadProjBox" hidden><div class="card"><div class="row"><input id="projReq" class="grow" placeholder="fx 'garage 6×6 m med saddeltag, port og dør'" /><button class="btn sm" id="projGo">Byg projekt</button></div>
       <div id="projStatus" class="muted" style="margin-top:8px"></div><div id="cadProject" style="margin-top:8px"></div></div></div></div>
-    <section class="cad-pane full" data-p="plan"><div id="planEditor"></div><div id="cadKpi" class="cad-kpi"></div></section>
+    <section class="cad-pane full" data-p="plan"><div id="planEditor"></div><div class="lvl-sw" id="lvlSw" role="tablist" aria-label="Etage"></div><div id="cadKpi" class="cad-kpi"></div></section>
     <button class="ws-split" id="wsSplit" type="button" title="Vis eller skjul 3D ved siden af planen">3D</button>
     <section class="cad-pane full" data-p="3d"><div class="v3d" id="v3dWrap">
         <div id="view3d" class="v3d-canvas"></div>
@@ -315,7 +316,9 @@ export function renderDrawing(host) {
       toast("Fil hentet ✓");
     } catch (err) { toast("⚠️ " + err.message); }
   });
-  editor = mountPlanEditor($("#planEditor"), { get: getModel, set: (m) => { setModel(m); refresh(true); }, sections: () => planSections(getModel()) });
+  // Planen viser én etage ad gangen; rettelser på en øvre etage gemmes i dens egen plan
+  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, sections: () => planSections(getModel()) });
+  paintLevels();
   setPane(pane, true);
   refresh();
 }
@@ -716,10 +719,19 @@ function renderRooms(m) {
   });
 }
 
+let level = 0;
+const curLevel = () => Math.min(level, floorsOf(getModel()) - 1);
+function paintLevels() {
+  const el = $("#lvlSw"); if (!el) return; const n = floorsOf(getModel()), k = curLevel();
+  el.hidden = n < 2;
+  el.innerHTML = n < 2 ? "" : Array.from({ length: n }, (_, i) => `<button type="button" role="tab" data-lvl="${i}" aria-selected="${i === k}">${levelName(i)}</button>`).reverse().join("");
+  el.querySelectorAll("[data-lvl]").forEach((b) => (b.onclick = () => { level = +b.dataset.lvl; paintLevels(); editor?.load(levelView(getModel(), curLevel())); if (level) toast(`${levelName(level)}: indervægge, rum og vinduer rettes for sig. Ydervæggene følger stueplanet.`); }));
+}
 function refresh(fromEditor = false) {
   const m = getModel();
   const v = validateModel(m);
-  if (!fromEditor && editor) editor.external(m);
+  paintLevels();
+  if (!fromEditor && editor) { if (curLevel()) editor.load(levelView(m, curLevel())); else editor.external(m); }
   // Den aktive fane tegnes; tunge visninger samles efter hurtige redigeringer
   clearTimeout(slowTimer);
   slowTimer = setTimeout(() => renderPane(getModel()), fromEditor ? 300 : 0);

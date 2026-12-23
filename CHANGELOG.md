@@ -10,6 +10,10 @@
   - Studio: siden bygges, mens du taler ("lav en overskrift", "tilføj en graf over omsætningen").
 - Rettet: en optagelse kunne hænge, hvis Jarvis begyndte at tale, mens mikrofonen stadig var åben.
 - **Lærredets 3D** bruger nu 3D-biblioteket, der ligger i appen (virker uden net), og den flade tegning skjules rigtigt i 3D.
+## v313 – Egen plantegning for hver etage
+- **Etagevælger** oven på planen (Stue / 1. sal / 2. sal), når huset har flere etager.
+- **Øvre etager** har egne indervægge, rumnavne, inventar og vinduer. Ydervæggene følger stueplanet.
+- **3D, snit og mængder** bruger etagens egen plan; hver etage har sin egen fortryd-historik.
 
 ## Nyt udseende i hele appen: Studio (app v311) – 22. december 2026
 
