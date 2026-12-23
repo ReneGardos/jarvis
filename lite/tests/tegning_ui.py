@@ -30,7 +30,7 @@ async def serve(route):
 SMALL = """() => [...document.querySelectorAll('.cad-app button, .cad-app summary, .cad-app select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 40 && !e.matches('.ws-grip'); })
   .map(e => (e.id || e.className || e.textContent).toString().slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().height))"""
 # Øer, der er synlige samtidig, må ikke ligge oven i hinanden eller uden for skærmen
-OVERLAP = """() => { const els = ['.ws-top', '.ws-modes', '.ws-sub', '.pe-toolbar', '.pe-float', '.pe-laybtn', '.v3d-bar', '.v3d-views', '.cad-ask', '.ws-end', '.cad-proj', '.ws-design', '.top', '.dock', '.rail'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');
+OVERLAP = """() => { const els = ['.ws-top', '.ws-modes', '.ws-sub', '.pe-toolbar', '.pe-float', '.pe-laybtn', '.lvl-sw', '.pe-tip', '.v3d-bar', '.v3d-views', '.cad-ask', '.ws-end', '.cad-proj', '.ws-design', '.top', '.dock', '.rail'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');
   const bad = [], R = els.map(([s, e]) => [s, e.getBoundingClientRect()]);
   for (const [s, r] of R) if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) bad.push('uden for: ' + s);
   for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const [a, p] = R[i], [b, q] = R[j]; if (['.top', '.dock', '.rail'].includes(b) && document.body.classList.contains('cad-max')) continue; if (b === '.rail' && a === '.top' || a === '.top' && b === '.rail') continue; if ((a === '.ws-top') && ['.ws-modes', '.ws-end', '.cad-proj'].includes(b)) continue;
@@ -60,6 +60,12 @@ async def run(browser, name, w, h, touch):
       return { n: hits.length, out: hits.filter(r => r.left < c.left || r.right > c.right || r.top < c.top || r.bottom > c.bottom).length, under: hits.filter(r => isl.some(i => Math.min(i.right, r.right) - Math.max(i.left, r.left) > 0 && Math.min(i.bottom, r.bottom) - Math.max(i.top, r.top) > 0)).length }; }""")
     assert hid["n"] and not hid["out"] and not hid["under"], (name, "vægge skjult", hid)
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-plan.png"))
+
+    # Etagevælgeren er fri af de andre øer (to og tre etager), også når vejledningen vises
+    for n in (2, 3, 1):
+        await page.evaluate("document.querySelector('#cadFloors').click()"); await page.wait_for_timeout(300)
+        assert await page.locator(".lvl-sw button").count() == (n if n > 1 else 0), (name, "etager", n)
+        assert not (o := await page.evaluate(OVERLAP)), (name, "etager", n, o)
 
     # Fuld skærm er slået fra som standard; ⤢ slår den til, og ‹ slår den fra
     frame = "(() => { const r = document.querySelector('.ws-host').getBoundingClientRect(), v = (s) => { const e = document.querySelector(s); return !!e && e.getBoundingClientRect().height > 0 && getComputedStyle(e).display !== 'none'; }; return { full: Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2, top: r.top, menu: v('.dock') || v('.rail') }; })()"
