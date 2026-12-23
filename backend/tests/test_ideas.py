@@ -193,3 +193,21 @@ def test_kursbesked_kun_naar_der_er_handlet_i_dag():
     fre = int(datetime(2026, 12, 18, 16, tzinfo=timezone.utc).timestamp())
     q = [{"key": "tsla", "navn": "Tesla", "type": "aktie", "kurs": 1, "aendring_pct": 5.0, "tid": fre}]
     assert len(market_moves(q, set(), "2026-12-18")) == 1 and market_moves(q, set(), "2026-12-19") == [] and market_moves(q, set(), "2026-12-21") == []
+
+
+def test_gennemsnitslinjer_foelger_grafens_punkter(monkeypatch):
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+    from app.services import markets as M
+    d0 = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    dage = [((d0 + timedelta(days=i)).strftime("%Y-%m-%d"), float(i)) for i in range(260)]
+    pkt = [[int((d0 + timedelta(days=i, hours=15)).timestamp()), float(i)] for i in (10, 60, 259)]
+    r = I.averages_for(pkt, dage)
+    assert r["50"] == [None, 35.5, 234.5] and r["200"] == [None, None, 159.5] and I.averages_for(pkt, dage[:20]) is None
+    async def graf(db, s, rng="1mo"):
+        return {"punkter": pkt}
+    async def nede(db, s, rng="2y"):
+        raise RuntimeError("nede")
+    monkeypatch.setattr(M, "chart", graf)
+    monkeypatch.setattr(I, "_points", nede)
+    assert asyncio.run(I.chart(None, "NVDA", "1y")) == {"punkter": pkt}          # grafen vises, selv om historikken fejler

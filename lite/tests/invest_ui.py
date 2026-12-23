@@ -101,7 +101,7 @@ async def run(p, name, viewport):
                    "metode": "Score 0–100 ud fra momentum, trend, afstand til årets top, overophedning og udsving.", "forbehold": "En målt rangliste, ikke en anbefaling. Jarvis kender ikke din økonomi og lægger ingen ordrer."}
         elif u.path == "/api/markets/chart":
             n = 60 if q["range"][0] != "1d" else 30
-            out = {"symbol": {"navn": "NVDA"}, "interval": q["range"][0], "punkter": [[T0 - (n - i) * 3600, 150 + i * 0.6 + (i % 5)] for i in range(n)], "valuta": "USD", "forrige": 180.1, "kilde": "Yahoo Finance"}
+            out = {"symbol": {"navn": "NVDA"}, "interval": q["range"][0], "punkter": [[T0 - (n - i) * 3600, 150 + i * 0.6 + (i % 5)] for i in range(n)], "valuta": "USD", "forrige": 180.1, "kilde": "Yahoo Finance", "snit": {"50": [150 + i * 0.5 for i in range(n)], "200": [None if i < 20 else 140 + i * 0.4 for i in range(n)]}}
         elif u.path == "/api/markets/analyze":
             out = ANALYZE
         elif u.path == "/api/markets/fundamentals":
@@ -126,7 +126,7 @@ async def run(p, name, viewport):
         assert must.lower() in txt.lower(), f"mangler: {must}"
     # Overblik har Jarvis' tre øverste bud; fanen Jarvis' bud har hele ranglisten med grunde, risiko, tilbageblik og forbehold
     await page.wait_for_selector(".ivb-mini")
-    assert await page.locator(".ivb-mini").count() == 3 and await page.locator(".iv-tabs [role=tab]").count() == 4
+    assert await page.locator(".ivb-mini").count() == 3 and await page.locator(".iv-tabs [role=tab]").count() == 5
     await page.click('.iv-tabs [data-tab="bud"]')
     await page.wait_for_selector(".ivb-card")
     bud = (await page.inner_text("#ivRoot")).lower()
@@ -206,6 +206,7 @@ async def run(p, name, viewport):
     await page.wait_for_selector(".ivth")
     th = (await page.inner_text(".ivth")).lower()
     assert "taler for" in th and "store udsving" in th and "næste regnskab" in th and "skrevet af ai" in th, th
+    assert await page.locator("svg.iv-chart .snit").count() == 2 and "fra 200-dages snittet" in await page.inner_text(".iv-detail")
     d = await page.inner_text(".iv-detail")
     assert "optrend" in d and "P/E" in d and "48,2" in d and "2027-02-24" in d and "Ingen dokumenteret fordel" in d and "AI-chips" in d and "84 af 100" in d and "Jarvis' måling" in d, d[:900]
     await page.click('[data-range="1d"]')
@@ -219,6 +220,15 @@ async def run(p, name, viewport):
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"invest-papir-{name}.png"), full_page=True)
     await page.click('[data-act="back"]'); await page.wait_for_selector("[data-del-watch]")
+    # Plan: målfordeling + opsparing
+    await page.click('.iv-tabs [data-tab="plan"]'); await page.wait_for_selector(".ivf")
+    await page.fill('[name="m:nvda"]', "80"); await page.click('form[data-form="maal"] button'); await page.wait_for_function("document.querySelector('#ivRoot').innerText.includes('skal give 100 %')")
+    await page.fill('[name="m:nvda"]', "100"); await page.fill('[name="indskud"]', "5.000"); await page.click('form[data-form="maal"] button')
+    await page.wait_for_function("document.querySelector('#ivRoot').innerText.toLowerCase().includes('uden at sælge noget')")
+    før = await page.inner_text(".ivo ~ .iv-hero"); await page.fill('[name="md"]', "3.000"); await page.click('form[data-form="opspar"] button')
+    await page.wait_for_function("(f) => document.querySelector('.ivo ~ .iv-hero').innerText !== f", arg=før)
+    assert await page.evaluate("import('./core.js').then((m) => m.state.settings.invest.opspar.md)") == 3000
+    w = await page.evaluate("[document.documentElement.scrollWidth, innerWidth]"); assert w[0] <= w[1], w
     assert "/api/markets/quotes" in calls and "/api/markets/chart" in calls
     assert not errors, errors
     await browser.close()
