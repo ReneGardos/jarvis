@@ -122,6 +122,32 @@ export function whatIfHtml(h, navn) {
     <p class="muted iv-small">Kun en beregning af risiko ud fra det seneste års kurser – den siger intet om, hvorvidt købet er en god idé.</p></div>`;
 }
 
+/** Nyt siden sidst: hvem er kommet på listen over bud, og hvem er røget ud, i forhold til den seneste gemte dag før i dag? Ren funktion. */
+export function sinceLast(hist = [], res, dato = today()) {
+  const før = [...hist].reverse().find((h) => h.dato < dato && h.bud?.length), nu = (res?.bud || []).slice(0, 5);
+  if (!før || !nu.length) return null;
+  const gl = new Map(før.bud.map((b) => [keyOf(b.sym), b])), ny = new Set(nu.map((i) => keyOf(i.symbol)));
+  const alle = new Map((res.alle || []).map((i) => [keyOf(i.symbol), i]));
+  return { dato: før.dato, nye: nu.filter((i) => !gl.has(keyOf(i.symbol))).map((i) => ({ sym: i.symbol, navn: i.navn, score: i.score })),
+    ude: før.bud.filter((b) => !ny.has(keyOf(b.sym))).map((b) => ({ sym: b.sym, navn: b.navn, score_foer: b.score, score: alle.get(keyOf(b.sym))?.score ?? null })) };
+}
+
+export function sinceLastHtml(d) {
+  if (!d || (!d.nye.length && !d.ude.length)) return "";
+  const dag = new Date(`${d.dato}T12:00:00`).toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "short" });
+  const knap = (x, txt) => `<button type="button" class="iv-chip" data-open="${esc(x.sym)}">${esc(x.navn)} <small>${txt}</small></button>`;
+  return `<div class="card"><h3>Nyt siden ${esc(dag)}</h3>
+    ${d.nye.length ? `<p class="iv-small">Nye blandt de fem øverste:</p><div class="iv-chips">${d.nye.map((x) => knap(x, `score ${x.score}`)).join("")}</div>` : ""}
+    ${d.ude.length ? `<p class="iv-small">Ikke længere blandt de fem øverste:</p><div class="iv-chips">${d.ude.map((x) => knap(x, x.score != null ? `${x.score_foer} → ${x.score}` : `var ${x.score_foer}`)).join("")}</div>` : ""}
+    <p class="muted iv-small">At et papir ryger af listen, betyder kun, at scoren er faldet eller andre er steget – ikke at det skal sælges.</p></div>`;
+}
+
+/** Score-mærke til en række på Min liste. */
+export function scoreBadge(res, sym) {
+  const i = (res?.alle || []).find((x) => keyOf(x.symbol) === keyOf(sym) || x.key === keyOf(sym));
+  return i ? `<span class="ivb-badge ${i.score >= 55 ? "up" : i.score <= 40 ? "down" : "flat"}" title="Jarvis' måling: ${i.score} af 100">${i.score}</span>` : "";
+}
+
 const MAX_VALUE_DAYS = 400;
 /** Gem beholdningens værdi én gang pr. dag (dagens tal overskrives med det seneste). Ren funktion. */
 export function snapshotValue(hist = [], vaerdi, dato = today()) {
@@ -263,7 +289,7 @@ export function recordHtml(rec) {
 }
 
 /** Hele fanen "Jarvis' bud". res = svaret fra /api/markets/ideas. filter = { klasse: alle|dk|us|krypto, risiko: alle|Lav|Middel|Høj }. */
-export function budHtml(res, { record = null, busy = false, fejl = "", filter = {} } = {}) {
+export function budHtml(res, { record = null, busy = false, fejl = "", filter = {}, siden = null } = {}) {
   if (!res) return `<div class="card"><h3>Jarvis' bud</h3><p class="muted">${fejl ? esc(fejl) : busy ? "Jarvis gennemgår omkring 30 aktier og mønter – det tager et øjeblik …" : "Henter …"}</p>${fejl ? `<button type="button" class="btn sub sm" data-act="bud">Prøv igen</button>` : ""}</div>`;
   const t = res.tilbageblik, f = filterIdeas(res, filter), kl = filter.klasse || "alle", ri = filter.risiko || "alle";
   const chip = (attr, k, l, on) => `<button type="button" class="iv-chip${on ? " on" : ""}" data-${attr}="${k}" aria-pressed="${on}">${l}</button>`;
@@ -277,7 +303,7 @@ export function budHtml(res, { record = null, busy = false, fejl = "", filter = 
       ${filtre}
       ${f.bud.length ? `<ol class="ivb-list">${f.bud.map((i, k) => ideaCard(i, k + 1)).join("")}</ol>` : `<p>${f.filtreret ? `Ingen af de ${f.antal} papirer i dette udsnit scorer 55 eller mere lige nu.` : "Ingen papirer scorer højt nok lige nu (55 eller mere). Det er også et svar: markedet giver ikke et tydeligt signal."}</p>`}
       <p class="iv-note">${esc(res.forbehold || "")}</p></div>
-    ${scoreMovesHtml(res)}${recordHtml(record)}${tb}${heatHtml(res)}
+    ${sinceLastHtml(siden)}${scoreMovesHtml(res)}${recordHtml(record)}${tb}${heatHtml(res)}
     ${f.svage.length ? `<div class="card ivb"><h3>Svagest lige nu</h3><ol class="ivb-list">${f.svage.map((i, k) => ideaCard(i, k + 1, { weak: true })).join("")}</ol></div>` : ""}
     <div class="card"><h3>Sådan laver Jarvis listen</h3><p class="iv-small">${esc(res.metode || "")}</p>
       <details class="iv-small"><summary>Alle ${res.alle?.length || 0} papirer efter score</summary><ul class="iv-list">${(res.alle || []).map((i) => `<li class="iv-row"><button type="button" class="iv-rowb ivb-rec" data-open="${esc(i.symbol)}"><span class="iv-name"><b>${esc(i.navn)}</b><small>${esc(i.type || "")} · risiko ${esc(String(i.risiko).toLowerCase())}</small></span><span class="iv-px"><b>${i.score}</b></span></button></li>`).join("")}</ul></details>
