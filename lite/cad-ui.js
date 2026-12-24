@@ -997,7 +997,7 @@ export { aiEditModel };
 
 // ---------------- Planløsning: hele nye planløsninger (skærmen ligger i plan-improve-ui.js) ----------------
 function renderImprove(m) {
-  renderImproveUI($("#cadImprove"), m, { setModel, refresh, setPane, toast, threeUrl: THREE_URL, focusPlan: (box, mark) => editor?.focus?.(box, mark), ask: () => $("#wsAsk")?.click(), talk: () => $("#wsTalk")?.click() });
+  renderImproveUI($("#cadImprove"), m, { setModel, getModel, refresh, setPane, toast, threeUrl: THREE_URL, focusPlan: (box, mark) => editor?.focus?.(box, mark), ask: () => $("#wsAsk")?.click(), talk: () => $("#wsTalk")?.click() });
 }
 
 // Fanen Indretning (Design): stil, gulve, vægge, møbler og fri plads. "Gå rundt og mål" åbner 3D i øjenhøjde med måleren slået til.

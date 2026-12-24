@@ -4,7 +4,7 @@ import { HUS } from "./plantrace.test.js";
 import { traceToModel } from "../plan-trace.js";
 import { validateModel, mesh3d, demoHouse } from "../cad.js";
 import { namedRooms } from "../cad-ops.js";
-import { storeForslag, basePlan, planDiff, scopeOf, planSvg, roleOf, modernScore, haveside, medHaveside, forskel, lignerHinanden, koekkenFlyt, OMBYG_PRISER, PRISKILDER, bygSelv, afOensker, harOensker, medOensker, planStil, medStil, STILE, VALG, STD_VALG, DANSKE } from "../plan-improve.js";
+import { storeForslag, basePlan, planDiff, scopeOf, planSvg, roleOf, modernScore, haveside, medHaveside, forskel, lignerHinanden, koekkenFlyt, OMBYG_PRISER, PRISKILDER, bygSelv, afOensker, harOensker, medOensker, planStil, medStil, STILE, VALG, STD_VALG, DANSKE, pladsAf } from "../plan-improve.js";
 
 const hus = () => traceToModel(HUS, { aspect: 1300 / 1390 });
 // To andre huse, tegnet som en aflæsning i meter: et aflangt parcelhus (18 × 8 m) og et lille hus (10 × 7,5 m)
@@ -248,4 +248,16 @@ test("stil: nordisk sætter de åbne forslag først, klassisk sætter rum for si
 });
 test("danske løsninger: Bolius' typiske ombygninger står med kilde og peger på et sted i fanen", () => {
   assert.ok(DANSKE.punkter.length >= 6 && DANSKE.punkter.every(([a, b]) => a.length > 15 && b.length > 5)); assert.ok(DANSKE.kilder.every(([t, u]) => /^https:\/\/www\.bolius\.dk\//.test(u) && t.startsWith("Bolius")));
+});
+
+test("plads: rummenes indvendige mål og det trangeste sted – også på tegningen, så forslaget kan vurderes før det sættes ind", () => {
+  const v = find(F, /Køkkenet flyttes mod haven/), p = pladsAf(v.m); assert.equal(p.rum.length, v.rum.filter((r) => r.role !== "ude").length);
+  const sov = p.rum.find((r) => r.navn === "Soveværelse"); assert.ok(sov.b >= 3500 && sov.b <= 4300 && sov.d >= 2900 && sov.d <= 3600, `${sov.b} × ${sov.d}`); assert.ok(Math.abs((sov.b * sov.d) / 1e6 - sov.m2) < 1.2, "mål og areal hænger sammen");
+  const al = p.rum.find((r) => r.navn === "Køkken-alrum"); assert.equal(al.b, 0, "vinklet rum har ikke ét mål"); assert.ok(["ok", "smal", "trang"].includes(al.status) && al.tekst.length > 10);
+  assert.ok(p.rum.find((r) => r.navn === "Gang").b > 5000, "en lang gang er stadig en firkant");
+  assert.equal(p.smalle, p.steder.filter((c) => c.status !== "ok").length); assert.ok(p.steder.every((c) => c.mm >= 0 && c.rum));
+  const med = planSvg(v.m, { diff: v.diff, plads: true }), uden = planSvg(v.m, { diff: v.diff }); assert.match(med, /\d,\d × \d,\d m</); assert.doesNotMatch(uden, /\d,\d × \d,\d m</); assert.ok(med.length > uden.length);
+  if (p.smalle) assert.match(med, /\d+ cm/);
+  assert.deepEqual(pladsAf({ walls: [] }), { rum: [], steder: [], smalle: 0 });
+  for (const H of HUSE) for (const { v: x } of store(H.F)) { const q = pladsAf(x.m); assert.ok(q.rum.length >= 4 && q.rum.every((r) => r.m2 > 0)); }
 });

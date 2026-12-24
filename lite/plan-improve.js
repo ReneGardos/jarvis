@@ -148,6 +148,7 @@ export function miniPlan(m, { w = 300, mark = [], diff = null } = {}) {
 import { estimate } from "./cad.js";
 import { PRICES } from "./cad-build.js";
 import { autoFurnish, addItem, CATALOG } from "./cad-items.js";
+import { clearances, roomFit, clearanceSVG } from "./finishes.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const TOL = 90, INT_T = 108;
@@ -887,7 +888,18 @@ export const FARVER = [["live", "Ophold og køkken"], ["bed", "Værelser"], ["we
  * Plantegning som SVG med rumflader farvet efter type, møbler, døre med slag, vinduer og rumnavne med m².
  * diff (planDiff): ændringerne tegnes oven på. side: "foer" viser det, der forsvinder (rødt); "efter" det nye (grønt, ringe om nye døre og glas).
  */
-export function planSvg(m, { diff = null, side = "efter", w = 640, have = null } = {}) {
+/**
+ * Hvor meget plads er der? Rummenes indvendige mål og det trangeste sted omkring møblerne (samme regler som Design → Indretning).
+ * { rum: [{ navn, m2, b, d (mm, indvendigt ca.), status: "ok" | "smal" | "trang" | "tom", tekst }], steder (alle målte afstande), smalle: antal }
+ */
+export function pladsAf(m) {
+  if (!m?.walls?.length) return { rum: [], steder: [], smalle: 0 };
+  let steder = [], fit = {}; try { steder = clearances(m); fit = roomFit(m, undefined, steder); } catch {}
+  const rum = namedRooms(m).filter((r) => roleOf(r.name) !== "ude").map((r) => { const f = fit[r.navn] || fit[r.name] || { status: "tom", tekst: "" }; const b = Math.max(0, Math.round((r.bbox.x1 - r.bbox.x0 - 110) / 10) * 10), d = Math.max(0, Math.round((r.bbox.y1 - r.bbox.y0 - 110) / 10) * 10), firkant = r.area >= (((r.bbox.x1 - r.bbox.x0) * (r.bbox.y1 - r.bbox.y0)) / 1e6) * 0.78;   // vinklede rum har ikke ét mål
+    return { navn: r.navn, m2: r.area, b: firkant ? b : 0, d: firkant ? d : 0, status: f.status, tekst: f.tekst }; });
+  return { rum, steder, smalle: steder.filter((c) => c.status !== "ok").length };
+}
+export function planSvg(m, { diff = null, side = "efter", w = 640, have = null, plads = false } = {}) {
   if (!m?.walls?.length) return "";
   const xs = m.walls.flatMap((q) => [q.x1, q.x2]), ys = m.walls.flatMap((q) => [q.y1, q.y2]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 420, W = x1 - x0 + pad * 2, H = y1 - y0 + pad * 2;
   const X = (x) => Math.round(x - x0 + pad), Y = (y) => Math.round(y1 - y + pad), esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -900,9 +912,11 @@ export function planSvg(m, { diff = null, side = "efter", w = 640, have = null }
     for (const o of q.openings || []) { const a = P(o.pos - o.width / 2), b = P(o.pos + o.width / 2);
       if (o.type === "door") { const n = P(o.pos - o.width / 2, o.width), big = o.width >= 1400; ops += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#10151d" stroke-width="${t + 50}"/>` + (big ? `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${q.type === "int" ? "#aab6c6" : "#40c8ff"}" stroke-width="40" stroke-dasharray="${q.type === "int" ? "120 90" : "none"}"/>` : `<path d="M${a[0]} ${a[1]}L${n[0]} ${n[1]}A${o.width} ${o.width} 0 0 ${(b[0] - a[0]) * (n[1] - a[1]) - (b[1] - a[1]) * (n[0] - a[0]) > 0 ? 0 : 1} ${b[0]} ${b[1]}" fill="none" stroke="#cfd8e3" stroke-width="30"/>`); }
       else ops += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#10151d" stroke-width="${t + 20}"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#40c8ff" stroke-width="${t * 0.42}"/>`; } }
-  const rooms = namedRooms(m), short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "." : s);
+  const rooms = namedRooms(m), short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "." : s), maal = (mm) => (Math.round(mm / 100) / 10).toFixed(1).replace(".", ",");
+  // Fri plads: mållinjer, hvor der er smalt eller trangt omkring møblerne (røde/gule), som i Indretning
+  let pl = ""; if (plads) { try { pl = `<g transform="translate(${pad - x0} ${y1 + pad})">${clearanceSVG(clearances(m), { px: 22 })}</g>`; } catch {} }
   const labels = rooms.map((r) => { const bw = r.bbox.x1 - r.bbox.x0, bh = r.bbox.y1 - r.bbox.y0, fs = Math.max(230, Math.min(430, Math.min(bw / 5.2, bh / 3))), lx = r.lx ?? r.x, ly = r.ly ?? r.y, name = short(r.name, Math.max(4, Math.floor(bw / (fs * 0.56))));
-    return `<g font-family="Inter, system-ui, sans-serif" text-anchor="middle" paint-order="stroke" stroke="#10151d" stroke-width="${fs * 0.2}" stroke-linejoin="round"><text x="${X(lx)}" y="${Y(ly)}" font-size="${fs}" font-weight="650" fill="#f2f5f9">${esc(name)}</text><text x="${X(lx)}" y="${Y(ly) + fs * 1.1}" font-size="${fs * 0.8}" fill="#b9c4d2">${String(r.area).replace(".", ",")} m²</text></g>`; }).join("");
+    return `<g font-family="Inter, system-ui, sans-serif" text-anchor="middle" paint-order="stroke" stroke="#10151d" stroke-width="${fs * 0.2}" stroke-linejoin="round"><text x="${X(lx)}" y="${Y(ly)}" font-size="${fs}" font-weight="650" fill="#f2f5f9">${esc(name)}</text><text x="${X(lx)}" y="${Y(ly) + fs * 1.1}" font-size="${fs * 0.8}" fill="#b9c4d2">${String(r.area).replace(".", ",")} m²</text>${plads && bw > 2200 && bh > 2400 && r.area >= ((bw * bh) / 1e6) * 0.78 ? `<text x="${X(lx)}" y="${Y(ly) + fs * 1.95}" font-size="${fs * 0.66}" fill="#8f9bab">${maal(bw - 110)} × ${maal(bh - 110)} m</text>` : ""}</g>`; }).join("");
   let dz = "";
   if (diff) { const ring = (o, c) => `<circle class="pi-mark" cx="${X(o.x)}" cy="${Y(o.y)}" r="${Math.max(520, o.width * 0.62)}" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="80"/>`, ln = (q, c, sw, dash = "") => `<line class="pi-mark" x1="${X(q.x1)}" y1="${Y(q.y1)}" x2="${X(q.x2)}" y2="${Y(q.y2)}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ""} stroke-linecap="butt"/>`;
     if (side === "foer") dz += diff.vaek.map((q) => ln(q, "#ff5d5d", 230, "300 170")).join("") + diff.lukkedeDoere.map((o) => ring(o, "#ff5d5d")).join("");
@@ -912,7 +926,7 @@ export function planSvg(m, { diff = null, side = "efter", w = 640, have = null }
     if (side === "foer") {} else dz += diff.vaek.map((q) => ln(q, "#ff5d5d", 70, "260 200")).join("") + diff.nye.map((q) => ln(q, "#4ade80", 250)).join("") + diff.nyeDoere.map((o) => ring(o, "#fbbf24")).join("") + [...diff.nytGlas, ...diff.nyeYderdoere].map((o) => ring(o, "#40c8ff")).join(""); }
   // Havesiden skrives langs den side af huset, haven ligger mod (nord er op)
   let hv = ""; if (SIDE_DK[have]) { const [hx, hy, rot] = have === "n" ? [W / 2, 300, 0] : have === "s" ? [W / 2, H - 110, 0] : have === "e" ? [W - 110, H / 2, 90] : [300, H / 2, -90]; hv = `<text x="${hx}" y="${hy}" transform="rotate(${rot} ${hx} ${hy})" font-size="300" font-weight="700" letter-spacing="60" fill="#6ee7a0" text-anchor="middle" font-family="Inter, system-ui, sans-serif">HAVE</text>`; }
-  return `<svg viewBox="0 0 ${W} ${H}" width="${w}" role="img" aria-label="${side === "foer" ? "Huset i dag" : "Forslaget"}" style="max-width:100%;height:auto;display:block">${fills}${items}${walls}${ops}${side === "efter" ? "" : dz}${labels}${side === "efter" ? dz : ""}${hv}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${w}" role="img" aria-label="${side === "foer" ? "Huset i dag" : "Forslaget"}" style="max-width:100%;height:auto;display:block">${fills}${items}${walls}${ops}${side === "efter" ? "" : dz}${labels}${side === "efter" ? dz : ""}${pl}${hv}</svg>`;
 }
 
 /** Rummene som firkanter (til 3D-forhåndsvisningen): [{ navn, role, kind, rects: [{ x0, y0, x1, y1 }] }]. */
