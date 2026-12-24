@@ -28,6 +28,12 @@ export function echoesPrompt(text, prompt) {
   return run >= Math.min(6, Math.max(4, p.length - 1)) || (t.length >= 6 && t.filter((x) => known.has(x)).length / t.length >= 0.85);
 }
 
+/** Siger René præcis én af de ordrer, der står som eksempel i ordlisten ("Tegn et hus på 120 kvadratmeter"), er det tale og ikke et ekko. Ren funktion. */
+export function oneOrder(data, text, prompt) {
+  const f = (x) => String(x || "").toLowerCase().replace(/[^a-zæøå0-9 ]+/g, " ").replace(/\s+/g, " ").trim(), t = f(text), l = String(prompt || "").split(/[.!?]+/).map(f).filter(Boolean);
+  const s = Array.isArray(data?.segments) ? data.segments : []; return l.slice(2).includes(t) && s.length > 0 && s.every((x) => (+x.no_speech_prob || 0) < 0.3 && (+x.avg_logprob || 0) > -0.6);
+}
+
 // Hvad Whisper finder på, når der kun er stilhed eller støj (lært af undertekster i træningsdata).
 const GHOSTS = [
   /^(danske )?(under)?tekst(er|ning)?( af| ved|:)\b.*$/i, /\bib thomsen\b/i, /^tekstet af\b/i, /\bamara\.org\b/i,
@@ -61,6 +67,11 @@ export function confidence(data) {
 }
 /** Mere tekst end der kan nå at blive sagt på den tid (ca. 20 tegn i sekundet er hurtig dansk tale)? Så har Whisper digtet. Ren funktion. */
 export function tooDense(text, sec) { return sec > 0 && String(text || "").length > 20 * sec + 8; }
+/** Digtede Whisper en undertekst-linje ("Danske tekster af …") oven i rigtig tale? Så blev der sagt noget, vi ikke fik fat i. Ren funktion. */
+export function invented(data, text) { return !text && !!String(data?.text || "").trim() && +data?.duration > 0.9 && !(confidenceAll(data).nospeech > 0.6); }
+const confidenceAll = (data) => { const s = Array.isArray(data?.segments) ? data.segments : []; return { nospeech: s.length ? s.reduce((a, x) => a + (+x.no_speech_prob || 0), 0) / s.length : 0 }; };
+/** Er to udskrifter i praksis ens (store bogstaver og tegn tæller ikke)? Ren funktion. */
+export const sameText = (a, b) => { const f = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return f(a) === f(b); };
 /** Skal vi høre lyden én gang til uden ordlisten? Ved lav sikkerhed eller umuligt meget tekst. Ren funktion. */
 export function doubtful(data, text) {
   if (!text) return false;
@@ -126,9 +137,9 @@ export default async function handler(req) {
     return fd;
   };
   /** Ét forsøg: prøver modellerne i rækkefølge. Returnerer { up, model }. */
-  const ask = async (withPrompt) => {
+  const ask = async (withPrompt, models = MODELS) => {
     let up = null, model;
-    for (model of MODELS) {
+    for (model of models) {
       try {
         up = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
           method: "POST", headers: { Authorization: `Bearer ${process.env.GROQ_KEY}` }, body: form(model, withPrompt),
@@ -139,16 +150,19 @@ export default async function handler(req) {
     return { up, model };
   };
 
+  // Anden mening: den lille model hører det samme UDEN ordliste. Den har sin egen kvote og kører samtidig, så det koster næsten ingen tid.
+  const second$ = q.get("alt") === "1" && buf.byteLength < 500_000
+    ? ask(false, [MODELS[1]]).then(async (r) => { if (!r.up?.ok) return null; const d = await r.up.json().catch(() => ({})); return { data: d, text: keepSpeech(d).slice(0, 2000), model: r.model }; }).catch(() => null) : null;
   let { up, model } = await ask(true);
   if (!up) return json({ error: "Kunne ikke nå tale-tjenesten" }, 502, cors);
   if (!up.ok) { const t = await up.text().catch(() => ""); return json({ error: "Tale-tjenesten svarede med en fejl", status: up.status, detail: t.slice(0, 200) }, 502, cors); }
   let data = await up.json().catch(() => ({}));
   let text = keepSpeech(data).slice(0, 20000);
-  const echoed = echoesPrompt(text, prompt);              // Whisper gentog bare ordlisten – så ved vi ikke, hvad der blev sagt
+  const echoed = echoesPrompt(text, prompt) && !oneOrder(data, text, prompt);              // Whisper gentog bare ordlisten – så ved vi ikke, hvad der blev sagt
   if (echoed) text = "";
   // Tvivlsom udskrift (lav sikkerhed, eller mere tekst end lyden kan rumme): hør den igen uden ordlisten, og behold den bedste.
   let tries = 1, used = "ordliste";
-  if (echoed || doubtful(data, text)) {
+  if (echoed || invented(data, text) || doubtful(data, text)) {
     const second = await ask(false).catch(() => ({ up: null }));
     if (second.up?.ok) {
       tries = 2;
@@ -157,7 +171,10 @@ export default async function handler(req) {
       if (pickBetter({ data, text }, { data: d2, text: t2 }) === "b") { data = d2; text = t2; model = second.model; used = "uden"; }
     }
   }
+  const other = second$ ? await Promise.race([second$, new Promise((r) => setTimeout(() => r(null), text ? 700 : 4000))]) : null;
+  const alts = other?.text && !tooDense(other.text, +other.data?.duration || 0) ? [other.text] : [];
+  if (!text && alts.length) { text = alts.shift(); data = other.data; model = other.model; used = "anden model"; }   // den første fik intet ud af det
   // Stadig mere tekst end der kan være sagt på den tid → det er digt, ikke tale. Hellere bede om en gentagelse end skrive noget forkert.
   if (tooDense(text, +data?.duration || 0) && (confidence(data) ?? 0) < -0.5) text = "";
-  return json({ text, model, q: { ...quality(data, text), tries, used } }, 200, cors);
+  return json({ text, ...(alts.length && !sameText(alts[0], text) ? { alts } : {}), model, q: { ...quality(data, text), tries, used } }, 200, cors);
 }

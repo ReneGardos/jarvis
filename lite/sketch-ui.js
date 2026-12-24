@@ -42,7 +42,7 @@ let preview = null;  // scenen, mens AI'en stadig skriver (figurerne kommer frem
 /** Siden kan være tegnet om (fx ved sideskift-animationen) – brug altid den, der står på skærmen nu. */
 const R = () => (root && root.isConnected ? root : (root = document.querySelector(".skx")));
 export const live = () => !!R();
-register({ name: "laerred", live, hear: (t) => { hear(t); },
+register({ name: "laerred", live, hear: (t) => { hear(t); }, ok: (t) => { const x = wish(t), sc = S().scene; return !!(quickAny(x, sc) || quickChain(x, sc, quickAny) || boardKind(x)); },
   vocab: () => `Vi tegner på lærredet. Tegn en raket. Tegn et hus med en rød dør og to vinduer ved siden af træet. Gør den større, flyt den til venstre, drej den, spejlvend den, slet solen. Lav den om til 3D. Lav en video, hvor raketten letter. Gem den. Tegn en sol, en sky, en bil, en båd, en kat, en hund, en snemand, et juletræ. Tegn tre træer og fem stjerner. Lav en til, kopiér den, læg den forrest, læg den bagerst. Flyt det hele, gør dem større, gruppér dem, gruppen, del gruppen op. Tegn en strand med en palme og en båd. Få bilen til at køre, lad raketten lette, solen står op, fuglene flyver, få den til at hoppe, stop bevægelserne. Sæt himmel og græs, gør det til nat, solnedgang, strand, sne, fjern baggrunden. Tegn et slot, en palme, en sommerfugl, en ballon, en bus, en lastbil, et hegn.${Object.keys(S().scene.objects || {}).length ? " Tegningen har: " + Object.keys(S().scene.objects).join(", ") + "." : ""}` });
 
 let saveT = 0;
