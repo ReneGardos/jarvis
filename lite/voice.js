@@ -71,7 +71,7 @@ function setPhase(p) {
 function drawMini() {
   let el = document.getElementById("vMini");
   const onPage = !!$("#vLog");
-  if (!V.on || onPage) { el?.remove(); return; }
+  if (!V.on || onPage || document.querySelector(".bord")) { el?.remove(); return; }   // Bordet har sin egen mikrofon og viser selv, hvad der blev hørt
   if (!el) {
     el = document.createElement("div"); el.id = "vMini"; el.className = "vmini"; el.setAttribute("role", "status");
     el.innerHTML = `<button type="button" class="vmini-main" data-vm="tap"><b id="vMiniLabel"></b><span id="vMiniText"></span></button>
