@@ -160,3 +160,27 @@ test("gendan fra sikkerhedskopi: kun det manglende kommer tilbage, og det nye r�
   await restore("profile", { api, state, save() {} }); assert.deepEqual(state.settings.profile, { navn: "René", firma: "", om: "Tømrer" });
   assert.deepEqual(await backups({ api, state }), []);
 });
+
+test("samtaler: mangler en samtale bare her (ikke slettet med vilje), hentes den ned igen – den slettes ikke fra serveren", () => {
+  const a = { id: "telefon1", title: "Carport", messages: [{ role: "user", content: "Hej", ts: 1 }] };
+  const b = { id: "ipad1", title: "Tag", messages: [{ role: "user", content: "Hej", ts: 2 }] };
+  const base = B([a, b]);
+  const r = merge3([b], [a, b], base, "conversation", undefined, () => false);
+  assert.deepEqual(r.items.map((x) => x.id).sort(), ["ipad1", "telefon1"]);
+});
+
+test("samtaler: slettet med vilje her → fjernes fra serveren (og dermed fra de andre enheder)", () => {
+  const a = { id: "telefon1", title: "Carport", messages: [] };
+  const b = { id: "ipad1", title: "Tag", messages: [] };
+  const base = B([a, b]);
+  const r = merge3([b], [a, b], base, "conversation", undefined, (id) => id === "telefon1");
+  assert.deepEqual(r.items.map((x) => x.id), ["ipad1"]);
+  // på den anden enhed: uændret dér, væk på serveren → slettes også dér
+  const other = merge3([a, b], [b], base, "conversation", undefined, () => false);
+  assert.deepEqual(other.items.map((x) => x.id), ["ipad1"]);
+});
+
+test("andre samlinger: uændret adfærd for sletning uden gone-funktion", () => {
+  const a = { id: "t1", title: "Opgave" };
+  assert.deepEqual(merge3([], [a], B([a])).items, []);
+});

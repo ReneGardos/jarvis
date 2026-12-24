@@ -109,9 +109,12 @@ export function mergeMessages(a = [], b = []) {
  * @param remote  elementer på serveren
  * @param base    { id: fingeraftryk } fra sidste synkronisering (tom første gang)
  * @param combine  fletter ét dokument felt for felt (foerst, anden) i stedet for at vælge en hel side
+ * @param gone     (id) → true, hvis brugeren selv har slettet elementet på DENNE enhed. Gives den, slettes et element kun
+ *                 på serveren, når det er slettet med vilje – ikke fordi det af en eller anden grund mangler her
+ *                 (lager der ikke kunne gemme, ny installation …). Så kan en samtale aldrig forsvinde fra de andre enheder ved et uheld.
  * @returns { items, base, conflicts }
  */
-export function merge3(local = [], remote = [], base = {}, kind, combine) {
+export function merge3(local = [], remote = [], base = {}, kind, combine, gone) {
   const L = new Map(local.map((x) => [idOf(x), x]));
   const R = new Map(remote.map((x) => [idOf(x), x]));
   const order = [...L.keys(), ...[...R.keys()].filter((k) => !L.has(k))];
@@ -138,7 +141,7 @@ export function merge3(local = [], remote = [], base = {}, kind, combine) {
       if (b) conflicts++;                                     // slettet derovre men ændret her → behold
       pick = l;
     } else {
-      if (b && hr === b) continue;                            // slettet her, uændret derovre → forbliv slettet
+      if (b && hr === b && (!gone || gone(id))) continue;     // slettet her, uændret derovre → forbliv slettet
       if (b) conflicts++;
       pick = r;
     }
@@ -148,6 +151,18 @@ export function merge3(local = [], remote = [], base = {}, kind, combine) {
   for (const x of items) nb[idOf(x)] = hash(strip(x));
   return { items, base: nb, conflicts };
 }
+
+// ---------------- slettede samtaler (kun på denne enhed) ----------------
+const DEL_KEY = "jarvis_conv_deleted";
+const readDel = () => { try { return JSON.parse(localStorage.getItem(DEL_KEY) || "{}") || {}; } catch { return {}; } };
+/** Kaldes, når brugeren selv sletter en samtale – så må synkroniseringen også fjerne den fra serveren og de andre enheder. */
+export function markConvDeleted(id) {
+  const d = readDel(), now = Date.now();
+  d[String(id)] = now;
+  for (const [k, t] of Object.entries(d)) if (now - t > 90 * 864e5) delete d[k];          // glem efter 90 dage
+  try { localStorage.setItem(DEL_KEY, JSON.stringify(d)); } catch {}
+}
+const isDeletedConv = (id) => !!readDel()[String(id)];
 
 // ---------------- motor (browser) ----------------
 const SYNC_KEY = "jarvis_sync_meta";
@@ -188,7 +203,7 @@ export async function syncAll(deps) {
       const local = all.filter((x) => !x.temp);
       let remote = await api(`/api/sync/${name}`);
       for (let attempt = 0; attempt < 3; attempt++) {
-        const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind, c.combine);
+        const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind, c.combine, c.kind === "conversation" ? isDeletedConv : undefined);
         status.conflicts += m.conflicts;
         const changedRemote = hash(strip(m.items)) !== hash(strip(remote.data || []));
         const changedLocal = hash(strip(m.items)) !== hash(strip(local));
