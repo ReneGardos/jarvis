@@ -326,7 +326,7 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
       const r = r0.filter((p, k) => k === 0 || k === r0.length - 1 || Math.abs((r0[k - 1][1] + r0[k + 1][1]) / 2 - p[1]) > 1.5);
       if (r.length < 2) continue;
       band(r, 0, raftD, rc.cold ? "#f8f8f6" : FILL.insulation);
-      if (!rc.cold) zig([r[0][0] + 300, r[0][1] + raftD / 2], [r.at(-1)[0] - 300, r.at(-1)[1] + raftD / 2], raftD * 0.6);
+      if (!rc.cold) for (let k = 1; k < r.length; k++) { const [p, q] = [r[k - 1], r[k]]; if (q[0] - p[0] > 700) zig([p[0] + 60, p[1] + raftD / 2], [q[0] - 60, q[1] + raftD / 2], raftD * 0.6); }   // ét stykke pr. tagflade
       band(r, raftD + 2, raftD + 2 + 25, FILL.wood);
       band(r, raftD + coverT - 30, raftD + coverT, FILL.tile);
       top = Math.max(top, ...r.map(([, z]) => z + (raftD + coverT) / Math.cos(pitch)));
@@ -551,7 +551,7 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
     const d = detail === 2 ? D2 : D1, half = 1500, vx0 = d.cx - half, vx1 = d.cx + half, vz0 = d.cz - half, vz1 = d.cz + half;
     const lst = detail === 2 ? (flat ? roofL : roofL.filter((l) => l.vent || l.rafter || l.kind === "tile")).concat(extL.filter((l) => l.kind !== "air")) : extL.filter((l) => l.kind !== "air").concat(floorL);
     const head = detail === 2 ? (flat ? "Detalje 2 · Tagkant (fladt tag)" : "Detalje 2 · Tagfod og murrem") : "Detalje 1 · Fundament, sokkel og terrændæk";
-    const panelX = vx1 + 150, panelW = 2900, lines2 = [...lst.map(fmt), detail === 1 ? "Stribefundament + letklinkerblokke, kantisolering 100 mm" : `Udhæng ${dk(oh)} mm · ventileret tagrum`].map((t) => t);
+    const panelX = vx1 + 150, panelW = 2900, lines2 = [...lst.map(fmt), detail === 1 ? "Stribefundament + letklinkerblokke, kantisolering 100 mm" : `Udhæng ${dk(oh)} mm · ${rc.cold ? "ventileret tagrum" : flat ? "fladt tag" : "isoleret tag"}`].map((t) => t);
     const txt = lines2.map((t, i) => `<text x="${panelX + 120}" y="${(Y(vz1) + 520 + i * 150).toFixed(0)}" font-size="98" fill="#222">${i + 1}. ${t}</text>`).join("");
     const box = `<rect x="${vx0}" y="${Y(vz1)}" width="${vx1 - vx0}" height="${vz1 - vz0}" fill="none" stroke="#0e7490" stroke-width="14"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-detail" viewBox="${(vx0 - 100).toFixed(0)} ${(Y(vz1) - 420).toFixed(0)} ${(vx1 - vx0 + panelW + 400).toFixed(0)} ${(vz1 - vz0 + 620).toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(head)}">

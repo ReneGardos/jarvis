@@ -51,5 +51,6 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 ## Kendte grænser
 
 - Kun retvinklede huse får spærplan. Bærende indervægge kendes ikke og vurderes af ingeniør.
+- DXF-planen viser stueplan. Øvre etager er med i PDF, IFC og 3D-DXF.
 - Beslag og armering er tommelfingerregler og mærket "Skøn".
 - Ikke afprøvet på en rigtig iPhone, iPad eller Mac M1, og ikke åbnet i Revit eller ArchiCAD.
