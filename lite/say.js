@@ -32,10 +32,23 @@ export function repair(text) {
   t = t.replace(/^tegn (\p{L}+)(?=[ .,!]|$)/iu, (x, w) => (THINGS.some(([k, n]) => n === w.toLowerCase() && (k === n || !/(?:en|et|er)$/.test(n))) ? `tegn en ${w}` : x));
   return t;
 }
+// "Gå ind og skriv et dokument", "hop over og lav en graf", "prøv og vis mig …" → selve ordren
+const MOVE = /^(?:(?:gå|hop|kom|skift|smut|løb|prøv|vær sød)(?: (?:nu|lige|så|bare))*(?: (?:ind|over|hen|ud|tilbage|videre|derind|derover))?(?: (?:på|i|til) (?:siden|programmet|det|en anden side))? (?:og|at|med at|så) )+(?:(?:så|lige|bare) )*/i;
+// "jeg vil hellere have et dokument", "jeg sagde et dokument", "jeg mente en graf", "start på et nyt brev", "kom med en liste" → "lav …"
+const HAVE = /^(?:(?:men )?jeg (?:vil|ville|skal|sagde|sagde jo|mente|mener|bad om|ønsker)(?: (?:jo|bare|hellere|gerne|godt|faktisk|at jeg|have|bruge|se|at du skulle lave))*|(?:det )?(?:skulle|skal) (?:være|blive)|giv mig|kom med|start på|begynd på|få lavet|find på|gå i gang med)(?= (?:en|et|min|mit|mine)(?!\p{L})) /iu;
+const LAVES = /(?:dokument|pdf|brev|rapport|notat|tekst|artikel|graf|diagram|tabel|regneark|skema|flyer|plakat|opslag|præsentation|invitation|visitkort|liste|oversigt|tegning|skitse|lærred|billede|3d|model|plantegning|reol|skab|bord|seng|hylde|carport|skur|garage)/i;
+/** "… i stedet for" – han vil have noget andet end det, der ligger der. */
+export const INSTEAD = /(?:,? ?(?:i|it) ?stedet(?: for(?: (?:det(?: her| der)?|den(?: her| der)?|tegningen|billedet|\p{L}+(?:en|et)))?)?|(?<=jeg vil) hellere(?= have))(?=[ .,!?]|$)/iu;
+/** Protest mod det, der lige skete: "nej, ikke det – jeg mente et dokument". → { nej, rest } */
+export function protest(text) {
+  const t = String(text || "").trim(), m = /^(?:(?:nej|nej nej|ej|stop|øv)[,.! ]+)?(?:(?:det )?(?:var|er) (?:ikke|forkert)(?: det)?(?: (?:jeg (?:mente|sagde|bad om|ville have)))?|ikke (?:det|den|sådan)|forkert|det var forkert|du (?:misforstod|forstod det forkert|tegner forkert))(?=[ ,.!–-]|$)[ ,.!–-]*/i.exec(t);
+  if (m) return { nej: true, rest: t.slice(m[0].length).trim() }; const n = /^(?:nej|nej nej)[,.! ]+(?=(?:jeg|du|det skal|lav|tegn|skriv|vis|gå|et |en ))/i.exec(t); return n ? { nej: true, rest: t.slice(n[0].length).trim() } : { nej: false, rest: t };
+}
 /** Gør en høflig eller løs sætning til en ordre. Andre sætninger kommer uændret tilbage. */
 export function wish(text) {
   const raw = String(text || "").trim(); if (!raw) return "";
-  let t = raw.replace(LEAD, "").trim() || raw; let m;
+  let t = raw.replace(LEAD, "").trim() || raw; let m; const p = protest(t); if (p.nej && p.rest) t = p.rest;
+  t = t.replace(MOVE, "").replace(HAVE, (x, i, hel) => (/sagde|mente|mener|bad om|hellere/i.test(x) || LAVES.test(hel.slice(x.length)) ? "lav " : x)).replace(INSTEAD, "").replace(/^(lav|vis) (?:mig )?en (?:liste|oversigt) (?:over|med) (?=(?:mine|de|alle) )/i, "vis ").replace(/[ ,]+$/, "").trim() || t; t = t.replace(LEAD, "").trim() || t;
   if ((m = ASK.exec(t))) return repair(`${IMP.get(m[1].toLowerCase())}${t.slice(m[0].length)}`.replace(/\?+$/, "").trim());
   if ((m = WANT.exec(t))) return `lav ${m[1]} ${m[2]}`;
   if ((m = new RegExp(`^${SMALL}(${VERBS})(?=[ .,!?]|$)`, "i").exec(t)) && /^(?:åben|åbne|åbner|tegne|tegner|lave|laver|vise|viser|skrive|skriver)$/i.test(m[1])) return IMP.get(m[1].toLowerCase()) + t.slice(m[0].length);

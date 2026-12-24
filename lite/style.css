@@ -7230,7 +7230,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-photo figcaption { position: absolute; left: 6px; bottom: 6px; font-size: 11px; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 6px; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-size { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, rgba(79,195,247,.7) 55% 62%, transparent 62% 75%, rgba(79,195,247,.7) 75% 82%, transparent 82%); }
 .bd-ghost { position: fixed; z-index: 9999; pointer-events: none; border-radius: 14px; overflow: hidden; border: 2px solid #4fc3f7; background: #0b1220; box-shadow: 0 0 40px rgba(79,195,247,.6); } .bd-ghost canvas { width: 100%; height: 100%; }
-.bd-dock { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; gap: 8px; align-items: center; margin-bottom: 96px; }
+.bd-dock { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto auto; gap: 8px; align-items: center; margin-bottom: 96px; }
 .bd-dock button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 10px; padding: 9px 12px; font: inherit; cursor: pointer; }
 .bd-dock form { margin: 0; } .bd-dock input { width: 100%; box-sizing: border-box; }
 .bd-say { grid-column: 1 / -1; margin: 0; min-height: 1.3em; color: var(--muted); font-size: 14px; } .bd-say.heard { color: var(--text); }
@@ -7261,6 +7261,12 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-3d.maal { width: 100%; height: 100%; aspect-ratio: auto; }
 .bd-plan.ren svg { filter: none; mix-blend-mode: normal; }
 @media (max-width: 760px) { .bd-panel[data-kind="hus"] .bd-title { display: none; } .bd-panel[data-kind="hus"] .bd-tools { flex: 1; justify-content: space-between; } }
+.bd-dock .bd-say { font-size: 16px; min-height: 1.4em; color: #a9d5ec; } .bd-dock .bd-say:empty { display: none; } .bd-dock .bd-say.heard { color: var(--text); font-weight: 600; }
+.bord.busy .bd-dock .bd-say::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 8px; border-radius: 50%; background: #4fc3f7; box-shadow: 0 0 12px #4fc3f7; animation: bdCore .8s ease-in-out infinite; }
+.bd-next { grid-column: 1 / -1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; } .bd-next:empty { display: none; } .bd-dock .bd-next button { flex: none; padding: 7px 13px; border-radius: 999px; font-size: 14px; background: rgba(79,195,247,.10); border-color: rgba(79,195,247,.35); color: #bfe6fb; }
+.bd-dock .bd-stop[hidden] { display: none; }
+@media (max-width: 760px) { .bd-panel.out { display: none; } .bd-panel[data-kind="dok"].tom .bd-body { aspect-ratio: 10 / 7; } }
+@media (min-width: 761px) and (max-width: 1099px) { .bd-stage { height: calc(100dvh - 370px); } .bd-dock { margin-bottom: 110px; } }
 
 /* Delingslinjen i samtalemenuen: deles samtalerne med de andre enheder? */
 .dw-sync { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: none;

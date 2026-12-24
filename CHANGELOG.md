@@ -1,10 +1,18 @@
 # Changelog
 
-## v371 – Samtaler kan ikke længere forsvinde mellem enhederne, og du kan se, om de deles
+## v372 – Samtaler kan ikke længere forsvinde mellem enhederne, og du kan se, om de deles
 
 - **Sikrere deling:** En samtale bliver kun fjernet fra dine andre enheder, når du selv har slettet den. Før kunne en samtale, der af en eller anden grund manglede på én enhed (fx fordi lageret på iPad'en ikke kunne gemme), blive slettet fra serveren og dermed også fra telefonen.
 - **Ny linje nederst i samtalemenuen:** "Delt med dine enheder · opdateret kl. 15.12". Er du ikke logget ind, eller kan serveren ikke nås, står der det i stedet – tryk på linjen for at logge ind eller prøve igen.
 - Åbner du samtalemenuen, henter Jarvis samtidig det nyeste fra dine andre enheder.
+## App v371 – Bordet forstår, hvad du vil have – også når det er noget helt andet
+- **"Gå ind og skriv et dokument i stedet"** laver nu et dokument og lægger raketten væk. Før blev sætningen sendt til tegneren, som malede et dokument oven på raketten (Renés iPhone 24/12 kl. 14.58).
+- Kun det, der tydeligt handler om tegningen, går til tegneren. Alt andet vurderes ud fra hele bordet og det, der blev sagt lige før.
+- **Protest virker:** "nej, ikke det" tager det sidste tilbage. "Nej, jeg vil have en graf …" gør det og laver grafen.
+- "Gå ind og …", "hop over og …", "jeg sagde …", "jeg vil hellere have …", "kom med …" og "lav den om til en pdf" forstås.
+- Et tomt dokument spørger, hvad der skal stå, og næste sætning bliver skrevet. Afsnittene kommer frem, mens de skrives.
+- Bordet viser tydeligt, hvad der blev hørt og gjort, og foreslår næste skridt, der kan siges eller trykkes. Lyttebjælken dækker ikke længere knapperne.
+- Talegenkendelsen får ordrer med, der passer til det, der ligger fremme.
 
 ## App v370 – Skure og garager bliver ikke længere en del af huset
 - **Hus fra adresse:** er et skur eller en garage bygget sammen med huset, tegner kortet dem ofte som ét omrids. Kender Jarvis husets eget areal (BBR eller boligareal), skilles de fløje fra, der gør omridset for stort, og tegnes som udhuse på grunden – ikke som stue og værelser.

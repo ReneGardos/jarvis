@@ -104,7 +104,8 @@ async def voice(p, wav):
         await page.wait_for_function("(() => { const b = window.__bd.snapshot().board, d = b.panels.find((p) => p.kind === 'dok'); return b.panels.length === 3 && d.doc.sections.length === 2 && b.focus === d.id && !!document.querySelector('.bord'); })()", timeout=90000)
     except Exception:
         raise AssertionError((heard, await page.evaluate("window.__bd.snapshot().board")))
-    await page.evaluate("window.__v.stopVoice()"); assert not errors, errors
+    assert await page.locator("#vMini").count() == 0, "stemmebjælken dækker knapperne"; assert await page.locator('[data-bd="stop"]').is_visible(); await page.locator('[data-bd="stop"]').click(); assert await page.evaluate("document.body.dataset.voice") == "off"
+    assert not errors, errors
     print("ok tale", heard); await browser.close()
 
 
@@ -120,7 +121,9 @@ async def run(p, name, viewport, touch):
         msgs = json.loads(route.request.post_data or "{}").get("messages", [])
         s = json.dumps(msgs, ensure_ascii=False)
         out = '{"memories":[]}'
-        if "færdigt dokument" in s:
+        if "Du tegner på et lærred" in s:
+            ai.append("andet"); out = '{"andet":true}'
+        elif "færdigt dokument" in s:
             ai.append("dok"); out = json.dumps(DOC, ensure_ascii=False)
         elif "dygtig grafisk designer" in s:
             ai.append("design"); out = json.dumps({"title": "Julefrokost", "format": "a5", "pages": [{"bg": "#7b1e22", "els": [{"id": "titel", "type": "text", "x": 40, "y": 80, "w": 480, "h": 90, "text": "Julefrokost", "size": 64, "color": "#ffffff"}]}]}, ensure_ascii=False)
@@ -128,7 +131,7 @@ async def run(p, name, viewport, touch):
             ai.append("ret"); out = json.dumps({"update": [{"id": "titel", "color": "#e9c46a"}]})
         elif "Du er Jarvis. Svar René" in s:
             ai.append("svar"); out = "En kubikmeter er **1.000 liter**."
-        elif '"op"' in s or '\\"op\\"' in s:
+        elif "Du er Jarvis og styrer" in s or '"op"' in s or '\\"op\\"' in s:
             ai.append("plan"); out = json.dumps({"say": "Klar", "do": [{"op": "new", "kind": "graf", "title": "Budget", "chart": {"type": "pie", "title": "Budget", "items": [["Husleje", 5000], ["Mad", 3000]]}}]}, ensure_ascii=False)
         await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body=sse(out))
 
@@ -243,6 +246,20 @@ async def run(p, name, viewport, touch):
     if SHOTS: (SHOTS / f"{name}-maal.pdf").write_bytes(data)
     await say("vis huset som hologram"); await page.wait_for_selector("#holoCad", timeout=20000); await page.wait_for_timeout(1500); await shot("11-holo"); await say("fladt tag"); assert (await B())["panels"][0]["model"]["roof"]["type"] == "flat"; await page.wait_for_selector("#holoCad"); await page.evaluate("import('./holo-cad.js').then((m) => m.closeHologram())")
     await say("ret huset selv"); await page.wait_for_selector(".cad-app", timeout=20000); await page.locator(".bd-back").click(); await page.wait_for_selector(".bord", timeout=15000); assert not ai, ai
+    # 11 – René 24/12: noget ANDET end tegningen, protest og et tomt dokument, der skrives bagefter
+    await say("luk alt"); ai.clear(); await say("tegn en raket"); former = len((await B())["panels"][0]["scene"]["shapes"])
+    await say("Gå ind og skriv et dokument i stedet for,"); b = await B(); assert kinds(b) == ["dok"] and not ai, (kinds(b), ai); assert "hvad skal der stå" in await page.inner_text("#bdSay")
+    await shot("12-tomtdok"); await say("det skal handle om solceller"); b = await B(); assert b["panels"][0]["doc"]["title"] == "Solceller" and ai == ["dok"], (ai, b["panels"][0]["doc"])
+    await say("nej, ikke det"); b = await B(); assert not b["panels"][0]["doc"]["sections"], b; await say("fortryd"); await say("luk alt"); ai.clear()
+    await say("tegn en raket"); await say("Nej, jeg vil have en graf med a 1 og b 2"); b = await B(); assert kinds(b) == ["graf"], kinds(b)
+    await say("luk alt"); await say("tegn en raket"); await say("lav den om til en pdf"); b = await B(); assert kinds(b) == ["tegning", "dok"] and b["panels"][1]["doc"]["sections"][0]["ref"] == b["panels"][0]["id"], b["panels"][1]
+    # tegneren siger selv fra, og hjernen tager over
+    await say("luk dokumentet"); ai.clear(); await say("gør den til noget helt andet"); b = await B(); assert ai == ["andet", "plan"] and kinds(b) == ["tegning", "graf"], (ai, kinds(b)); assert len(b["panels"][0]["scene"]["shapes"]) == former
+    assert await page.locator("#vMini").count() == 0 and await page.locator("#bdNext button").count() >= 2; await shot("13-forslag"); 
+    if name != "computer":   # menuen nederst må ikke dække skrivefeltet
+        o = await page.evaluate("(() => { const a = document.querySelector('.bd-dock').getBoundingClientRect(), b = [...document.querySelectorAll('nav, .dock')].map((n) => n.getBoundingClientRect()).filter((r) => r.height > 40 && r.height < 200 && r.top > innerHeight / 2)[0]; return b ? [a.bottom, b.top] : null; })()"); assert o and o[0] <= o[1] + 1, o
+    voc = await page.evaluate("import('./live-voice.js').then((m) => m.vocab())"); assert len(voc) <= 480 and "Skriv et dokument" in voc, voc
+    await page.locator("#bdNext button", has_text="3D").click(); await page.wait_for_function("window.__bd.snapshot().board.panels.at(-1).mode === '3d'")
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")
