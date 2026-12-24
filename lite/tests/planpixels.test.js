@@ -82,3 +82,9 @@ test("ligner billedet en plantegning? huse ja – foto og tekstside nej", async 
   const side = new Uint8Array(W * H).fill(250); for (let y = 30; y < 270; y += 12) for (let x = 30; x < 370; x++) if (rnd() > 0.35) side[y * W + x] = 30;
   assert.equal(planLikeness(side, W, H).plan, false); assert.equal(planLikeness(null, 0, 0).plan, false);
 });
+
+test("indrammede kort på en liste er ikke sikkert en plantegning (ingen døre og vinduer)", async () => {
+  const { planLikeness } = await import("../plan-pixels.js"); const W = 500, H = 700, g = new Uint8Array(W * H).fill(245);
+  for (let k = 0; k < 5; k++) for (let y = 40 + k * 130; y < 150 + k * 130; y++) for (let x = 30; x < 470; x++) if (y < 44 + k * 130 || y > 145 + k * 130 || x < 34 || x > 465) g[y * W + x] = 40;
+  assert.equal(planLikeness(g, W, H).sikker, false);
+});

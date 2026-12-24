@@ -704,9 +704,10 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
 /** Billede af en plantegning → et nyt projekt i Tegning. Det projekt, man havde åbent, røres ikke. */
 async function drawPlanFrom(image, bot, hint = "") {
   const { readPlan } = await import("./drawing-import.js");
-  const { model, check, summary } = await readPlan(generate, image, hint);
+  const { model, check, summary, udenNavne, skoennet } = await readPlan(generate, image, hint);
   state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
   const rum = (model.labels || []).map((l) => l.text || l.name).filter(Boolean);
+  if (udenNavne) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op efter væggene på billedet: ${summary}.\n\n**Rumnavnene kunne ikke læses lige nu**, så rummene hedder Rum 1, 2, 3 … Sig fx “omdøb rum 1 til stue”, eller skriv “tegn den igen” om lidt.${skoennet ? "\n\n**Målene er et skøn** ud fra dørenes bredde – ret ét rum til det rigtige mål i **Tegning**." : ""}`; return; }
   if (summary) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op: ${summary}.\n\nÅbn **Tegning** og sammenlign med dit billede. Tryk på 🎙 øverst for at tale med mig, mens du ser den – sig fx “flyt badets østvæg 50 cm” eller “sæt et vindue i stuen mod syd”.`; return; }
   bot.plan = "klar";
   bot.content = `✓ Plantegningen er tegnet op${rum.length ? ` med ${rum.length} rum (${rum.slice(0, 8).join(", ")}${rum.length > 8 ? " …" : ""})` : ""}.\n\n**Tjek målene**, før du bruger den: de er aflæst fra billedet og kan være forkerte.${check.ok ? "" : ` Tegningen har også ${check.errors.length} ting, der skal rettes – de står under Projekt → Eksport.`}`;
@@ -787,6 +788,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const base = conv.agent || state.settings.agent, picked = turnAgent(base, text);
   const agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten
   const history = historyOf(conv);                       // før den nye besked tilføjes
+  const tidligerePlan = image || files?.length ? null : IH.planFromEarlier(conv.messages, text);
   const user = { role: "user", content: text, ts: Date.now(), ...(image ? { image } : {}), ...(files?.length ? { files } : {}) };
   conv.messages.push(user);
   if (conv.title === "Ny samtale") conv.title = (text || files?.[0]?.name || "Billede").slice(0, 50);
@@ -829,17 +831,27 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
       return bot.error ? "Beklager – " + bot.error.msg : bot.content;
     }
   }
-  // Billedhjælp: hvad er det, hvordan bruges den, og hvordan fikses den? Genkend → slå op → svar.
-  if (image && IH.wantsPlanDrawn(text)) {
-    let err = null;
+  // Plantegning: "tegn den op" sammen med billedet – eller bagefter ("tegn den", "ja tak", "lav plantegningen") om et billede fra tidligere i samtalen
+  const planImg = image ? (IH.wantsPlanUsed(text) ? image : null) : files?.length ? null : tidligerePlan;
+  if (planImg) {
+    let err = null; if (image) user.isPlan = true;
     status("Aflæser tegningen og tegner den op…");
-    try { await drawPlanFrom(image, bot, text); } catch (e) { err = e; }
+    try { await drawPlanFrom(planImg, bot, image ? text : ""); } catch (e) { err = e; }
     finishBot(bot, err); liveBot = null; save("conversations");
     return bot.error ? "Beklager – " + bot.error.msg : bot.content;
   }
   // Ligner billedet en plantegning? Måles på billedet selv, så tilbuddet om at tegne den op ikke afhænger af, hvad AI'en kalder den
   let planLike = false, seenId = null;
   if (image && !files?.some((f) => f.kind === "video")) { try { planLike = await (await import("./drawing-import.js")).looksLikePlan(image); } catch {} }
+  if (planLike === "sikker") {
+    user.isPlan = true; save("conversations");
+    // Målt på billedet: det er en plantegning. Er der ikke stillet et spørgsmål, tilbydes tegningen med det samme – uden at vente på AI'en
+    if (IH.planOnly(text)) {
+      bot.content = IH.planReply(null); bot.plan = "ny";
+      onToken?.(bot.content); finishBot(bot); liveBot = null; save("conversations");
+      return bot.content;
+    }
+  }
   const helpIntent = image && !files?.some((f) => f.kind === "video") ? IH.imageIntent(text) : null;   // en videos kontaktark er ikke "en ting, der skal genkendes"
   if (helpIntent) {
     let id = null;
@@ -851,8 +863,8 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (id) { user.seen = IH.seenText(id); save("conversations"); }
     seenId = id;
     // En plantegning uden spørgsmål: tilbyd at tegne den (ét billedkald er nok – gratis-AI'en tåler ikke mange i minuttet)
-    if (!String(text || "").trim() && (IH.isPlanImage(id) || (planLike && !IH.clearlyOther(id)))) {
-      bot.content = IH.planReply(id); bot.plan = "ny";
+    if (IH.planOnly(text) && (IH.isPlanImage(id) || (planLike && !IH.clearlyOther(id)))) {
+      user.isPlan = true; bot.content = IH.planReply(id); bot.plan = "ny";
       onToken?.(bot.content); finishBot(bot); liveBot = null; save("conversations");
       return bot.content;
     }
@@ -865,8 +877,8 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (id) extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
   }
   // En plantegning sendt sammen med et spørgsmål: svar på spørgsmålet – og tilbyd stadig at tegne den op (knappen under svaret)
-  if (image && (IH.isPlanImage(seenId) || (planLike && !IH.clearlyOther(seenId)))) {
-    bot.plan = "ny";
+  if (image && (IH.isPlanImage(seenId) || planLike === "sikker" || (planLike && !IH.clearlyOther(seenId)))) {
+    bot.plan = "ny"; user.isPlan = true;
     extra = [extra, "Billedet er en plantegning. Svar på det, brugeren spørger om. Slut med én kort linje om, at du også kan tegne den op i Tegning (knappen “Tegn den op” under svaret), så den kan rettes og ses i 3D."].filter(Boolean).join("\n\n");
   }
   // "Ret stavefejlene", "skriv det om", "oversæt til engelsk" … → Jarvis ændrer selve dokumentet
@@ -1387,20 +1399,22 @@ function renderChat() {
       return;
     }
     // Byggesag fra en adresse: "lav en byggesag/ansøgning/tilbud for Skovvej 4, 8800 Viborg" → alt hentes, huset tegnes, sagsmappe klar
-    let caseAsk = !img && !files.length ? detectCaseIntent(text) : null;
+    // Handler beskeden om en plantegning, der er sendt som billede i samtalen, gælder billedet – ikke adressen fra tidligere og ikke lærredet
+    const omPlan = !img && !files.length && !!IH.planFromEarlier(conv.messages, text);
+    let caseAsk = !img && !files.length && !omPlan ? detectCaseIntent(text) : null;
     // "lav plantegningen" / "tegn huset" uden adresse → brug adressen fra tidligere i samtalen
-    if (!caseAsk && !img && !files.length && wantsHouseDrawing(text) && !maalKind(wish(text))) {
+    if (!caseAsk && !omPlan && !img && !files.length && wantsHouseDrawing(text) && !maalKind(wish(text))) {
       const adr = conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
       if (adr) caseAsk = { adresse: adr, purpose: "projekt", annex: null };
     }
     // "Lav en graf …" / "lav en pdf" / "lav et lærred" → Bordet, hvor det kommer frem med det samme
-    if (!caseAsk && !img && !files.length && wantsBoard(wish(text))) {
+    if (!caseAsk && !omPlan && !img && !files.length && wantsBoard(wish(text))) {
       input.value = ""; grow();
       go("bord"); import("./bord-ui.js").then((Bd) => Bd.hear(wish(text)));
       return;
     }
     // "Tegn en raket" → lærredet, hvor Jarvis tegner med det samme (byggetegninger går stadig til Tegning/CAD ovenfor)
-    if (!caseAsk && !img && !files.length && SketchUI.wantsSketch(wish(text))) {
+    if (!caseAsk && !omPlan && !img && !files.length && SketchUI.wantsSketch(wish(text))) {
       input.value = ""; grow();
       if (SketchUI.bareOpen(wish(text))) { go("laerred"); SketchUI.hear(wish(text)); } else { go("bord"); import("./bord-ui.js").then((Bd) => Bd.hear(wish(text))); }
       return;
@@ -1414,7 +1428,7 @@ function renderChat() {
       return;
     }
     // Opfølgning på en åben byggesag i samtalen: "lav en tilbygning på 25 m² mod syd", "gør stuen 1 m længere"
-    if (conv.caseAddr && !img && !files.length && /^(gør|flyt|tilføj|fjern|lav|byg|udvid|ændr|forlæng|forkort|skift|sæt|del|hæv|sænk)\b/i.test(text) && !/\?$/.test(text)) {
+    if (conv.caseAddr && !omPlan && !img && !files.length && /^(gør|flyt|tilføj|fjern|lav|byg|udvid|ændr|forlæng|forkort|skift|sæt|del|hæv|sænk)\b/i.test(text) && !/\?$/.test(text)) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
       const bot = { role: "assistant", content: "Retter sagen …", ts: Date.now(), instant: true, done: true };
@@ -1453,7 +1467,7 @@ function renderChat() {
     // (route.js) afgøre det: tydelige flertrinsopgaver planlægges, alt andet svarer chatten på som altid (/chat tvinger chat).
     const forced = agent === "manager" || /^\/auto\s+/i.test(text);
     let routed = null;
-    if (!forced) {
+    if (!forced && !omPlan) {
       try {
         routed = await routeChat(text, { enabled: state.settings.autoPlan !== false, canManager: canAgent("manager"), agentIsDefault: agent !== "developer",
           hasAttachment: !!img || files.length > 0, research: researchNext },
