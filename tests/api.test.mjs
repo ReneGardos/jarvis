@@ -543,3 +543,21 @@ test("stt: sidens ord (ctx) erstatter firma-ordene, og korte kommandoer er ikke 
   assert.ok(echoesPrompt("Vi tegner på lærredet. Tegn en raket. Gør den større", p));
   assert.ok(echoesPrompt("Hej Jarvis. Det er René.", p));
 });
+
+test("stt: en ordre, der også står i ordlisten, er ikke et ekko", async () => {
+  const { buildPrompt, oneOrder } = await import("../api/stt.js"), p = buildPrompt("da", "Mette", "Tegn en raket. Tegn et hus på 120 kvadratmeter. Lav en graf."), d = (n) => ({ segments: [{ avg_logprob: -0.2, no_speech_prob: n }] });
+  assert.ok(oneOrder(d(0), "Tegn et hus på 120 kvadratmeter.", p)); assert.ok(!oneOrder(d(0.8), "Tegn et hus på 120 kvadratmeter.", p)); assert.ok(!oneOrder(d(0), "Tegn en raket. Tegn et hus på 120 kvadratmeter.", p)); assert.ok(!oneOrder(d(0), "Hej Jarvis.", p));
+});
+test("stt: opdigtet undertekst over rigtig tale høres igen, og en anden models udgave følger med", async () => {
+  const { invented } = await import("../api/stt.js"), old = globalThis.fetch, key = process.env.GROQ_KEY; process.env.GROQ_KEY = "k"; const seen = [];
+  const ghost = { text: "Danske tekster af Jesper Buhl Scandinavian Text Service 2018", duration: 4.2, segments: [{ text: "Danske tekster af Jesper Buhl Scandinavian Text Service 2018", avg_logprob: -0.16, no_speech_prob: 0.1 }] }, ok = (t, p = -0.3) => ({ text: t, duration: 3, segments: [{ text: t, avg_logprob: p, no_speech_prob: 0 }] });
+  assert.ok(invented(ghost, "") && !invented({ ...ghost, duration: 0.5 }, "") && !invented(ok("hej"), "hej") && !invented({ text: "", duration: 3 }, ""));
+  const mock = (map) => { seen.length = 0; globalThis.fetch = async (u, o) => { const k = `${o.body.get("model")}${o.body.get("prompt") ? "+" : "-"}`; seen.push(k); return new Response(JSON.stringify(map[k] || ghost), { status: 200 }); }; };
+  const req = (alt) => new Request(`https://x/api/stt?lang=da${alt ? "&alt=1" : ""}`, { method: "POST", headers: { "Content-Type": "audio/wav", origin: "https://renegardos.github.io", "x-forwarded-for": "5.5.5.77" }, body: new Uint8Array(4000) });
+  try {
+    mock({ "whisper-large-v3-": ok("Lav en graf.") }); let j = await (await stt(req(false))).json(); assert.equal(j.text, "Lav en graf."); assert.deepEqual(seen, ["whisper-large-v3+", "whisper-large-v3-"]);
+    mock({ "whisper-large-v3+": ok("Læv en kraft."), "whisper-large-v3-turbo-": ok("Lav en graf.") }); j = await (await stt(req(true))).json(); assert.equal(j.text, "Læv en kraft."); assert.deepEqual(j.alts, ["Lav en graf."]);
+    mock({ "whisper-large-v3-turbo-": ok("Tegn en bil.") }); j = await (await stt(req(true))).json(); assert.equal(j.text, "Tegn en bil."); assert.equal(j.alts, undefined);
+    mock({ "whisper-large-v3+": ok("Tegn en bil"), "whisper-large-v3-turbo-": ok("tegn en bil.") }); j = await (await stt(req(true))).json(); assert.equal(j.alts, undefined, "ens udgaver sendes ikke med");
+  } finally { globalThis.fetch = old; if (key === undefined) delete process.env.GROQ_KEY; else process.env.GROQ_KEY = key; }
+});

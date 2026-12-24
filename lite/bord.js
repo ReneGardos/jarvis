@@ -124,6 +124,7 @@ const insertRx = new RegExp(`^(?:tag (.+?) og )?(?:sæt|sætte|put|putte|læg|l�
 export function boardIntent(text, board) {
   const t = norm(text), P = (w, o) => resolvePanels(w, board, o), act = board.panels.find((p) => p.id === board.active); let m;
   if (!t) return null;
+  if (/^(?:glem|slet) (?:alt )?(?:det,? )?(?:du har lært|mine rettelser|hvad du har lært)$/.test(t)) return [{ op: "glem" }];
   if (/^(?:fortryd|fortryd det|nej fortryd|tag det tilbage)$/.test(t)) return [{ op: "undo" }];
   if (/^(?:ryd op|stil (?:dem|det hele|panelerne) (?:pænt )?op|arrangér|arranger|stil det (?:hele )?pænt|orden)$/.test(t)) return [{ op: "arrange" }];
   if (/^(?:luk alt|luk det hele|ryd bordet|tomt bord|fjern alt|fjern det hele|start forfra|ryd det hele)$/.test(t)) return [{ op: "close", ids: board.panels.map((p) => p.id) }];
@@ -327,7 +328,7 @@ export function describeBoard(board) {
   return board.panels.map((p) => `${p.id}${p.id === board.active ? " (aktiv)" : ""} ${p.kind} "${p.title}"` + (p.kind === "graf" ? ` ${p.chart.type}: ${p.chart.items.map((x) => `${x.label} ${x.value}`).join(", ")} ${p.chart.unit}` : p.kind === "tegning" ? ` visning ${p.mode}, ting: ${Object.keys(p.scene.objects || {}).join(", ") || "ingen"}` : p.kind === "dok" ? ` afsnit: ${p.doc.sections.map((s, i) => `${i + 1}) ${s.ref ? `[${s.ref}] ` : ""}${s.title || (s.md || s.items?.join("; ") || "billede").slice(0, 60)}`).join(" · ") || "tomt"}` : p.kind === "hus" && p.model ? ` ${husFacts(p.model, p.title)}` : p.kind === "ting" && p.spec ? ` ${tingFacts(p.spec)}` : p.kind === "svar" ? ` ${String(p.md).slice(0, 300)}` : p.kind === "liste" ? ` (${p.src})` : "")).join("\n").slice(0, 6000);
 }
 /** Planlæg: hvad skal ske på bordet? Bruges, når sætningen ikke forstås uden AI. Ren funktion. */
-export function boardPrompt(board, said, before = []) {
+export function boardPrompt(board, said, before = [], alt = "") {
   const sys = `Du er Jarvis og styrer et stort bord med paneler, mens René taler dansk. Gør PRÆCIS det, han beder om – ikke mere.
 Svar KUN med JSON: {"say":"meget kort svar på dansk (højst 12 ord)","do":[handlinger i rækkefølge]}
 Handlinger:
@@ -355,7 +356,7 @@ Sådan tænker du:
 Talegenkendelsen hører ofte forkert og staver efter lyden ("Læv en graf" = lav en graf, "Tejn Reket" = tegn en raket). Gæt på det, der lyder sådan.
 Regler: Skriv rigtig, færdig tekst på dansk – ingen pladsholdere. Kender du ikke tallene til en graf, så brug dit bedste skøn og skriv "(anslået)" i titlen.
 Er det bare snak eller et spørgsmål, så svar kort i "say"; kræver svaret mere end én sætning, så læg det i et "svar"-panel.`;
-  return [{ role: "system", content: sys }, { role: "user", content: `${describeBoard(board)}${before.length ? `\n\nLige før:\n${before.slice(-5).map((x) => `- René: "${x.said}"${x.did ? ` → ${x.did}` : ""}`).join("\n")}` : ""}\n\nRené siger: "${String(said || "").slice(0, 1500)}"` }];
+  return [{ role: "system", content: sys }, { role: "user", content: `${describeBoard(board)}${before.length ? `\n\nLige før:\n${before.slice(-5).map((x) => `- René: "${x.said}"${x.did ? ` → ${x.did}` : ""}`).join("\n")}` : ""}\n\nRené siger: "${String(said || "").slice(0, 1500)}"${alt ? `\nEn anden talemodel hørte det som: "${String(alt).slice(0, 400)}". Brug den udgave – eller det, begge lyder som – der giver mest mening.` : ""}` }];
 }
 /** AI'ens plan gjort sikker. Ren funktion. */
 export function cleanPlan(j, board) {
