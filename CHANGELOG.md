@@ -1,5 +1,14 @@
 # Changelog
 
+## App v366 – AI-arkitekt: tegningssæt, BIM og ændringer med før/efter
+- **Tegningssæt som PDF:** 16–18 ark i A3 og rigtig målestok med titelfelt, tegningsnumre og revisioner: forside, situationsplan, planer, facader, snit, fundament, spær, opbygninger, detaljer, skemaer, materialer og 3D. Findes under Tegninger → Tegningssæt.
+- **BIM:** IFC med etager, vægge med lag, rum, tag, fundament og mængder. IFC kan læses ind igen, også fra andre programmer.
+- **Beskriv et hus på dansk eller engelsk** uden AI, også med garage og stil. Jarvis skriver, hvad den selv har valgt.
+- **Ret med ord:** tilbygning, garage, facade, køkkenø og engelske sætninger. Store ændringer vises med før og efter, og du siger ja først.
+- **Excel** med formler, spærliste, last-input, "Skil huset ad" og vejr i 3D.
+- **Rettet:** kiphøjden er nu ens i facade, snit, 3D, DXF, STEP og IFC. Udhæng måles fra murens yderside, så tagareal og kip kan være lidt større end før. Tilbygninger får deres eget tag i facader og CAD-filer. Bebygget areal passer på vinklede huse.
+- Status og mangler pr. krav: `docs/AI_ARKITEKT.md`.
+
 ## App v365 – Design med rigtige mål på Bordet, 2D og 3D, med stemmen
 - **Huse:** "Tegn et hus på 120 kvadratmeter med tre værelser", "tegn et rum på 4 gange 5 meter", "byg en carport på 6 gange 4 meter". Planen kommer frem med rum, m² og mål. Arealet og ydermålene passer med det, der blev sagt. Uden AI.
 - **Ret med ord:** "gør stuen 5 meter bred", "sæt en dør mellem køkkenet og stuen", "tilføj et værelse", "fladt tag", "to etager", "indret stuen".

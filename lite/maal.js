@@ -13,7 +13,7 @@ const dk = (v, d = 2) => String(+(+v).toFixed(d)).replace(".", ",");
 /** Klar til at læse tal: talord → tal, "2 en halv"/"to og en halv" → 2.5, "kvadratmeter" → m2. */
 export function clean(text) {
   let t = String(text || "").toLowerCase().replace(/[!?"“”]/g, " ").replace(/(\d),(\d)/g, "$1.$2").replace(/kvadratmeter|kvm\.?|m²/g, "m2").replace(/,|\.(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
-  t = t.replace(/(?<![\p{L}\d])(\p{L}+)(?= (?:mm|millimeter|cm|centimeter|m2|m|meter|x|×|gange|ganger|værelse|soveværelse|børneværelse|bad|toilet|etage|plan|hylde|skuffe|og en halv|en halv)(?:r|er)?(?!\p{L}))/gu, (w) => (w in ORD ? String(ORD[w]) : w))
+  t = t.replace(/(?<![\p{L}\d])(\p{L}+)(?= (?:mm|millimeter|cm|centimeter|m2|m|meter|x|×|gange|ganger|værelse|soveværelse|børneværelse|badeværelse|bade|bad|toilet|etage|plan|hylde|skuffe|og en halv|en halv)(?:r|er)?(?!\p{L}))/gu, (w) => (w in ORD ? String(ORD[w]) : w))
     .replace(/(gange|ganger|x|×) (\p{L}+)(?!\p{L})/gu, (a, g, w) => (w in ORD ? `${g} ${ORD[w]}` : a)).replace(/(\d+) (?:og )?en halv/g, (_, n) => String(+n + 0.5)).replace(/(\d+) hundrede/g, (_, n) => String(n * 100)).replace(/(\d)(mm|cm|m)(?![\p{L}\d])/gu, "$1 $2");
   return t;
 }
