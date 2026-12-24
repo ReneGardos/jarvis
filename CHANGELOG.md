@@ -1,5 +1,10 @@
 # Changelog
 
+## v377 – Skjulte fejl bliver synlige
+
+- Når et tryk “ikke gør noget”, er der næsten altid en fejl bag, som man ikke kan se på iPad og telefon. Nu viser Jarvis en kort besked, når det sker, og gemmer fejlen på enheden.
+- **Indstillinger → Avanceret → Fejl på denne enhed:** listen over de seneste fejl med side og tidspunkt. “Kopiér fejlliste” lægger den klar til at sende. Intet sendes automatisk.
+
 ## App v375 – "Stue/alrum er et skur": tag et rum ud af huset med ord
 - Er et skur, et udhus eller en garage tegnet som et rum i huset, så sig eller skriv det: "Stue/alrum er et skur", "depotet er ikke en del af huset" eller "gør værelse 5 til en garage". Rummet tages ud af boligen og står som bygning på grunden; væggen ind mod huset bliver ydervæg, og taget dækker kun huset.
 - Virker på den tegning, du allerede har åben – uden at hente adressen igen, og uden AI.
