@@ -104,11 +104,15 @@ def materiale(navn, d):
 
     bc, nor = b.inputs["Base Color"], b.inputs["Normal"]
     if art == "glas":
-        fr, tr, gl, mx = N.new("ShaderNodeFresnel"), N.new("ShaderNodeBsdfTransparent"), N.new("ShaderNodeBsdfGlossy"), N.new("ShaderNodeMixShader")
-        fr.inputs[0].default_value = 1.52
+        # symmetrisk refleks (Schlick) – ruden er én flade og skal se ens ud indefra og udefra
+        lw, p5, sk, tr, gl, mx = N.new("ShaderNodeLayerWeight"), N.new("ShaderNodeMath"), N.new("ShaderNodeMath"), N.new("ShaderNodeBsdfTransparent"), N.new("ShaderNodeBsdfGlossy"), N.new("ShaderNodeMixShader")
+        lw.inputs[0].default_value = 0.5
+        p5.operation, p5.inputs[1].default_value = "POWER", 5.0
+        sk.operation, sk.inputs[1].default_value, sk.inputs[2].default_value = "MULTIPLY_ADD", 0.9, 0.08
+        L.new(lw.outputs[1], p5.inputs[0]); L.new(p5.outputs[0], sk.inputs[0])
         tr.inputs[0].default_value = (0.93, 0.96, 0.95, 1)
         gl.inputs["Roughness"].default_value = 0.0
-        L.new(fr.outputs[0], mx.inputs[0]); L.new(tr.outputs[0], mx.inputs[1]); L.new(gl.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], ud.inputs[0])
+        L.new(sk.outputs[0], mx.inputs[0]); L.new(tr.outputs[0], mx.inputs[1]); L.new(gl.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], ud.inputs[0])
     elif art in ("brick", "longbrick"):
         bw, rh = (0.24, 0.0667) if art == "brick" else (0.54, 0.05)
         c, h = sten(bw, rh, 0.006, lin(farve, 0.72), lin(farve, 1.2), lin(d.get("fuge") or "#cfc8bc", 0.8))
@@ -201,6 +205,7 @@ def materiale(navn, d):
 
 
 MAT = {k: materiale(k, d) for k, d in S["mat"].items()}
+MAT["bark"] = materiale("bark", {"art": "beton", "farve": "#5d5146"})
 MAT["graes"], MAT["blad"] = materiale("graes", {"art": "graes"}), materiale("blad", {"art": "blad"})
 
 
@@ -273,6 +278,24 @@ if any(k["ude"] for k in S["kameraer"]):
     c = np.column_stack([x, y, z])[:, None, :]
     trekanter("haek", c + rng.normal(0, 0.032, (n, 3, 3)), "blad")
 
+    # Træer uden for hækken: stamme og klynger af blade
+    B, stammer = [], []
+    for i in range(9):
+        v = 2 * math.pi * (i + rng.uniform(0.1, 0.6)) / 9
+        tx, ty = (X0 + X1) / 2 + math.cos(v) * (lx / 2 + rng.uniform(5, 14)), (Y0 + Y1) / 2 + math.sin(v) * (ly / 2 + rng.uniform(5, 14))
+        th = rng.uniform(6.5, 10.5)
+        r0 = th * 0.022
+        stammer.append((tx, ty, th, r0))
+        for _ in range(26):
+            q = rng.normal(0, 1, 3); q /= np.linalg.norm(q); q *= rng.uniform(0.35, 1.0)
+            midt = np.array([tx + q[0] * th * 0.27, ty + q[1] * th * 0.27, JORD + th * 0.66 + q[2] * th * 0.3])
+            m = midt + rng.normal(0, th * 0.055, (700, 3))
+            B.append(m[:, None, :] + rng.normal(0, 0.07, (700, 3, 3)))
+    trekanter("trae", np.concatenate(B), "blad")
+    for tx, ty, th, r0 in stammer:
+        ring = lambda z, r: [(tx + math.cos(a * math.pi / 4) * r, ty + math.sin(a * math.pi / 4) * r, z) for a in range(8)]
+        legeme("stamme", ring(JORD, r0 * 1.3) + ring(JORD + th * 0.7, r0 * 0.6), [(a, (a + 1) % 8, 8 + (a + 1) % 8, 8 + a) for a in range(8)], "bark")
+
 # ---------------- Lys ----------------
 verden = bpy.data.worlds.new("Himmel")
 scene.world = verden
@@ -325,8 +348,9 @@ def lys(k):
     sol.energy = (0.6 if sky else 4.2) if not aften else (0.0 if sky else 0.25)
     sol.color = (1.0, 0.95, 0.88) if not aften else (1.0, 0.55, 0.3)
     for a, areal in rumlys:
-        a.energy = areal * (9 if aften else (2.5 if not k["ude"] else 0.0))
-    scene.view_settings.exposure = (0.0 if not aften else 0.7) if k["ude"] else (2.0 if not aften else 0.6)
+        a.energy = areal * (9 if aften else (0.7 if not k["ude"] else 0.0))
+        a.color = (1.0, 0.76, 0.5) if aften else (1.0, 0.93, 0.85)
+    scene.view_settings.exposure = (0.45 if not aften else 0.8) if k["ude"] else (1.55 if not aften else 0.6)
 
 
 # ---------------- Kamera og beregning ----------------
