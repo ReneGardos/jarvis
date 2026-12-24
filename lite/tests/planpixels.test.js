@@ -69,3 +69,16 @@ test("døre og vinduer fra billedet: bånd-vinduer er vinduer, dørblad afgør d
   assert.deepEqual(ved(425, 55).map((q) => q.kind), ["door"], "hoveddøren med tærskel-streger er en dør, fordi der står et dørblad: " + JSON.stringify(ved(425, 55)));
   assert.equal(o.length, 3, "ingen falske åbninger ved teksten eller dørbladene: " + JSON.stringify(o));
 });
+
+test("ligner billedet en plantegning? huse ja – foto og tekstside nej", async () => {
+  const { planLikeness } = await import("../plan-pixels.js");
+  // et lille hus: fire rum mellem tykke vægge på hvid baggrund
+  const W = 400, H = 300, g = new Uint8Array(W * H).fill(250), box = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[y * W + x] = 20; };
+  box(40, 40, 360, 48); box(40, 252, 360, 260); box(40, 40, 48, 260); box(352, 40, 360, 260); box(196, 40, 204, 260); box(40, 146, 360, 154);
+  const p = planLikeness(g, W, H); assert.equal(p.plan, true, JSON.stringify(p)); assert.equal(p.rum, 4);
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const foto = new Uint8Array(W * H); for (let i = 0; i < foto.length; i++) foto[i] = 60 + ((i % W) / W) * 120 + rnd() * 40;
+  assert.equal(planLikeness(foto, W, H).plan, false);
+  const side = new Uint8Array(W * H).fill(250); for (let y = 30; y < 270; y += 12) for (let x = 30; x < 370; x++) if (rnd() > 0.35) side[y * W + x] = 30;
+  assert.equal(planLikeness(side, W, H).plan, false); assert.equal(planLikeness(null, 0, 0).plan, false);
+});

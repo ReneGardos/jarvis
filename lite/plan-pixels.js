@@ -196,3 +196,16 @@ export function labelRegions(px, labels) {
   const vinduer = (px.openings || []).filter((o) => o.kind === "window").map((o) => ({ x: (o.x / px.W) * 1000, y: (o.y / px.H) * 1000, b: o.vertical ? (o.len / px.H) * 1000 : (o.len / px.W) * 1000 }));
   return { rum, doere, vinduer, inventar: labels?.inventar || [], ude: labels?.ude || [], fundet: px.regions.length, tabt, lette: lette.map((p) => p.navn), unavngivne: unavngivne.length, pixel: true };
 }
+
+/**
+ * Ligner billedet en plantegning? Lys baggrund og mindst fire lukkede rum mellem tykke, mørke vægge.
+ * Bruges til at tilbyde "Tegn den op" uden at spørge AI'en først. Fotos og tekstsider giver false.
+ */
+export function planLikeness(gray, W, H) {
+  const N = W * H; if (!gray || gray.length < N || W < 60 || H < 60) return { plan: false, lys: 0, rum: 0 };
+  let lyse = 0; for (let i = 0; i < N; i++) if (gray[i] > 185) lyse++;
+  const lys = lyse / N; if (lys < 0.4) return { plan: false, lys: Math.round(lys * 100) / 100, rum: 0 };
+  let px = null; try { px = roomsFromPixels(gray, W, H); } catch {}
+  const rum = (px?.regions || []).filter((r) => r.area >= N * 0.004 && r.area <= N * 0.45).length;
+  return { plan: rum >= 4, lys: Math.round(lys * 100) / 100, rum };
+}

@@ -136,6 +136,11 @@ function grayOf(url, max = 1100) {
       for (let p = 0, q = 0; p < d.length; p += 4, q++) out[q] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; res({ gray: out, w, h, aspect: im.width / im.height }); } catch { res(null); } };
     im.onerror = () => res(null); im.src = url; } catch { res(null); } });
 }
+/** Ligner billedet en plantegning? Målt på billedets pixels (ingen AI). false, hvis det ikke kan måles. */
+export async function looksLikePlan(url) {
+  const px = await grayOf(url, 520); if (!px) return false;
+  try { const { planLikeness } = await import("./plan-pixels.js"); return planLikeness(px.gray, px.w, px.h).plan; } catch { return false; }
+}
 let lastTrace = null;
 /** Seneste aflæsning af et billede (til fejlsøgning). */
 export function lastTraceReport() { if (lastTrace) return lastTrace; try { return JSON.parse(localStorage.getItem("jarvis-last-trace") || "null"); } catch { return null; } }

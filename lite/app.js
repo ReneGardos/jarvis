@@ -837,6 +837,9 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     finishBot(bot, err); liveBot = null; save("conversations");
     return bot.error ? "Beklager – " + bot.error.msg : bot.content;
   }
+  // Ligner billedet en plantegning? Måles på billedet selv, så tilbuddet om at tegne den op ikke afhænger af, hvad AI'en kalder den
+  let planLike = false, seenId = null;
+  if (image && !files?.some((f) => f.kind === "video")) { try { planLike = await (await import("./drawing-import.js")).looksLikePlan(image); } catch {} }
   const helpIntent = image && !files?.some((f) => f.kind === "video") ? IH.imageIntent(text) : null;   // en videos kontaktark er ikke "en ting, der skal genkendes"
   if (helpIntent) {
     let id = null;
@@ -846,8 +849,9 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
         { role: "user", content: [{ type: "text", text: text || "Hvad er det her?" }, { type: "image_url", image_url: { url: image } }] }], { temperature: 0.1, max_tokens: 700 }));
     } catch (e) { if (e?.code === "stopped") { finishBot(bot, e); liveBot = null; save("conversations"); return bot.content; } }
     if (id) { user.seen = IH.seenText(id); save("conversations"); }
+    seenId = id;
     // En plantegning uden spørgsmål: tilbyd at tegne den (ét billedkald er nok – gratis-AI'en tåler ikke mange i minuttet)
-    if (!String(text || "").trim() && IH.isPlanImage(id)) {
+    if (!String(text || "").trim() && (IH.isPlanImage(id) || (planLike && !IH.clearlyOther(id)))) {
       bot.content = IH.planReply(id); bot.plan = "ny";
       onToken?.(bot.content); finishBot(bot); liveBot = null; save("conversations");
       return bot.content;
@@ -859,6 +863,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     }
     // Mislykkes genkendelsen (id er null), svarer Jarvis bare på billedet som normalt – før gik chatten ned her
     if (id) extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
+  }
+  // En plantegning sendt sammen med et spørgsmål: svar på spørgsmålet – og tilbyd stadig at tegne den op (knappen under svaret)
+  if (image && (IH.isPlanImage(seenId) || (planLike && !IH.clearlyOther(seenId)))) {
+    bot.plan = "ny";
+    extra = [extra, "Billedet er en plantegning. Svar på det, brugeren spørger om. Slut med én kort linje om, at du også kan tegne den op i Tegning (knappen “Tegn den op” under svaret), så den kan rettes og ses i 3D."].filter(Boolean).join("\n\n");
   }
   // "Ret stavefejlene", "skriv det om", "oversæt til engelsk" … → Jarvis ændrer selve dokumentet
   const target = !image && !voice && docs.length && isEditRequest(text) ? editTarget(docs, text) : null;
