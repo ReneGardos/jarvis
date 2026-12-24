@@ -436,7 +436,7 @@ const saetCtx = { get: () => getModel(), setModel: (x) => setModel(x), toast, do
 /** Fotostudiet på den vinkel, 3D-visningen har lige nu. */
 async function foto3d() {
   if (!view3d?.kamera) return; const egen = view3d.kamera(), [V, U] = await Promise.all([import("./foto-vis.js"), import("./arkitekt-ui.js")]), p = getModel().projekt || {};
-  V.aabnFoto(getModel(), { billeder: [], egen, vejr: $("#v3dVejr")?.value === "sky" ? "sky" : "klart", kvalitet: U.fotoValg.kvalitet, navn: p.navn || p.adresse || "Hus" }, { toast, iSaet: U.laegFoto });
+  V.aabnFoto(getModel(), { billeder: [], egen, vejr: $("#v3dVejr")?.value === "sky" ? "sky" : U.fotoValg.vejr, kvalitet: U.fotoValg.kvalitet, navn: p.navn || p.adresse || "Hus" }, { toast, iSaet: U.laegFoto });
 }
 function renderSaetPane(m) { import("./arkitekt-ui.js").then((U) => U.renderSaet($("#cadSaet"), m, saetCtx)).catch((e) => { const h = $("#cadSaet"); if (h) h.innerHTML = `<div class="empty">Tegningssættet kunne ikke åbnes: ${esc(e.message)}</div>`; }); }
 document.addEventListener("click", (e) => { if (e.target.closest?.("[data-foto3d]")) foto3d().catch((err) => toast("⚠️ " + err.message)); });

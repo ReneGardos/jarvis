@@ -326,7 +326,7 @@ for l in S["lamper"]:
 
 def lys(k):
     """Sol, himmel og lamper til ét billede."""
-    aften, sky = k["lys"] == "aften", S["vejr"] == "sky"
+    aften, sky = k["lys"] == "aften", S["vejr"] != "klart"
     hoejde = math.radians(1.5 if aften else 38)
     # solen står på den side, kameraet ser fra, forskudt 50 grader – så ligger facaden i lys med skygger
     d = Vector(k["pos"]) - Vector(k["maal"])

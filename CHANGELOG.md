@@ -1,5 +1,13 @@
 # Changelog
 
+## v383 – Fotobilleder med udhuse, trapper, solceller, sne og regn
+
+- **Alt på tegningen kommer med på billedet:** udhuse, garager, carporte og drivhuse fra kortet, terrasse og indkørsel, solceller, ovenlys, skorsten, overdækning, varmepumpe og trapper.
+- **Nyt vejr: Regn og Sne.** Sneen ligger kun dér, hvor der er åbent op til himlen, og træerne står uden blade. Regn giver våde flader og vandpytter.
+- **Står et udhus i vejen**, vælger Jarvis en anden vinkel på samme side af huset.
+- **Solceller, der ikke kan ligge fladt på taget**, tegnes ikke. Jarvis skriver, hvor mange der ikke var plads til.
+- **Godt at vide:** udhusenes højde er skønnet, for den står ikke på kortet. Regn og sne laves på enheden, ikke i Blender.
+
 ## v382 – Tegning: alt følger fingeren
 
 - **Du ser møblet, før du slipper:** i både Plan og 3D står det i rigtig størrelse under fingeren, med afstande til vægge og andre møbler. Orange betyder, at der står noget i forvejen.
