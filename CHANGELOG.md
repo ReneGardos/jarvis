@@ -1,5 +1,11 @@
 # Changelog
 
+## v369 – Samtaler fra telefonen dukker op på iPad'en med det samme
+
+- **Rettet:** Når iPad'en hentede samtaler fra telefonen, blev chatten ikke tegnet om. Man så den gamle udgave (uden telefonens seneste beskeder), og telefonens nye samtaler kom først i menuen, når man gik ud og ind af chatten. Nu vises de med det samme, og chatten står ved sidste svar.
+- **Rettet:** Skrev man videre i den gamle udgave, kunne beskeden havne i en kopi, der ikke blev gemt. Nu flettes de, så intet går tabt – heller ikke et svar, der blev færdigt, mens synkroniseringen kørte.
+- **Nyt:** Åbner du appen (eller kommer tilbage efter mere end 5 minutter) i en tom "Ny samtale", åbner Jarvis den samtale, du sidst skrev i – også hvis det var på telefonen. Har du selv lige trykket "Ny samtale" eller er i gang med at skrive, bliver du, hvor du er.
+- Ny browsertest (`sync_chat_ui.py`) med en iPad: fejlen kan genskabes med den gamle kode og er væk med den nye.
 ## App v368 – AI-arkitekt: tegningssæt, BIM og ændringer med før/efter
 - **Tegningssæt som PDF:** 16–18 ark i A3 og rigtig målestok med titelfelt, tegningsnumre og revisioner: forside, situationsplan, planer, facader, snit, fundament, spær, opbygninger, detaljer, skemaer, materialer og 3D. Findes under Tegninger → Tegningssæt.
 - **BIM:** IFC med etager, vægge med lag, rum, tag, fundament og mængder. IFC kan læses ind igen, også fra andre programmer.
