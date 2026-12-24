@@ -9,7 +9,7 @@ LITE = pathlib.Path(__file__).resolve().parent.parent
 BLENDER, UD = sys.argv[1], pathlib.Path(sys.argv[2]); UD.mkdir(parents=True, exist_ok=True)
 JS = r"""
 const [O, U, B] = await Promise.all(['arkitekt-ord', 'cad-ops', 'foto-blender'].map((f) => import(process.cwd() + '/' + f + '.js'))), fs = await import('node:fs');
-const a = U.applyOps(O.husFraTekst('Tegn et hus på 160 m² med tre værelser, to bade og garage').m, [{ op: 'indret' }]).m, b = O.udfoer(U.applyOps(O.husFraTekst('Tegn et skandinavisk hus på 140 m² med tre værelser').m, [{ op: 'etager', antal: 2 }]).m, []).m;
+const a = U.applyOps(O.husFraTekst('Tegn et hus på 160 m² med tre værelser, to bade og garage').m, [{ op: 'indret' }]).m, b0 = O.husFraTekst('Tegn et skandinavisk hus på 160 m² i to etager med tre værelser og garage').m, b = { ...b0, addons: [{ type: 'solceller', n: 5 }, { type: 'skorsten', n: 1 }], site: { udhuse: [{ type: 'Udhus', pts: [[-3000, -8000], [1000, -8000], [1000, -5500], [-3000, -5500]] }, { type: 'Drivhus', pts: [[-6000, 3000], [-3500, 3000], [-3500, 6000], [-6000, 6000]] }], elementer: [] } };
 fs.writeFileSync(process.argv[1] + '/a.py', (await B.fotoScript(a, { navn: 'Ægte prøvehus', billeder: Object.keys(B.BILLEDER) })).py);
 fs.writeFileSync(process.argv[1] + '/b.py', (await B.fotoScript(b, { navn: 'To etager', billeder: ['gade', 'luft'], vejr: 'sky' })).py);
 """
