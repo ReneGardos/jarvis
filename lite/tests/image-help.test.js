@@ -50,3 +50,11 @@ test("plantegning på et billede: genkendes, og ønsket om at få den tegnet for
   for (const t of ["", "hvad er det?", "hvor stor er stuen på tegningen", "tjek tegningen", "er der fejl i tegningen", "lav et tilbud"]) assert.ok(!wantsPlanDrawn(t), t);
   assert.match(planReply({ ting: "plantegning", tekst: "STUE 4,00 m" }), /STUE 4,00 m/);
 });
+
+test("plantegning genkendes på flere navne – og en tydelig ting er ikke en plantegning", async () => {
+  const IH = await import("../image-help.js"); const { default: a } = await import("node:assert/strict");
+  for (const ting of ["plantegning af parcelhus", "grundrids", "tegning af et hus", "arkitekttegning", "skitse over lejlighed", "planløsning"]) a.ok(IH.isPlanImage({ ting }), ting);
+  a.ok(!IH.isPlanImage({ ting: "opvaskemaskine" })); a.ok(IH.clearlyOther({ ting: "opvaskemaskine", kategori: "el" }));
+  a.ok(!IH.clearlyOther({ ting: "tegning", kategori: "andet" })); a.ok(!IH.clearlyOther(null)); a.ok(!IH.clearlyOther({ ting: "husplan", kategori: "byg" }));
+  a.match(IH.planReply(null), /Det ligner en \*\*plantegning\*\*/); a.match(IH.planReply({ tekst: "Stue 27 m²" }), /Det er en/);
+});

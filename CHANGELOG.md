@@ -1,5 +1,10 @@
 # Changelog
 
+## App v381 – Plantegning i chatten: tilbuddet om at tegne den op kommer igen
+- Sender du et billede af en plantegning, måler Jarvis nu på selve billedet (lys baggrund, lukkede rum mellem tykke vægge), om det er en plantegning. Før afhang det af, at AI'en brugte netop ordet "plantegning" – ellers kom der bare en beskrivelse.
+- Knappen **Tegn den op** står nu også under svaret, når du sender plantegningen sammen med et spørgsmål.
+- Flere navne genkendes: grundrids, arkitekttegning, "tegning af et hus", planløsning m.fl.
+
 ## App v380 – Fotorealistiske billeder direkte på telefonen
 - **Tegninger → Tegningssæt → Fotorealistiske billeder:** vælg billeder (indgang, have, luft, aften, stue, køkken, soveværelse, bad), vejr og kvalitet, og tryk Lav billederne. De regnes på telefonens egen grafikchip – uden computer, uden betaling, og tegningen bliver på enheden.
 - **Foto i 3D:** drej huset, eller gå ind, og tryk Foto. Så regnes billedet fra netop den vinkel.
