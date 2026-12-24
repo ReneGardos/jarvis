@@ -204,27 +204,35 @@ export async function measureDossier(d, houseFn) {
  * (BBR eller boligareal), skilles de fløje fra, som gør omridset for stort. UTM (m).
  * Returnerer { ring, skure: [{ ring, areal }] } – uændret ring og ingen skure, når arealet passer eller ikke kendes.
  */
-export function splitWings(ring, need) {
-  const same = { ring, skure: [] }; if (!ring || ring.length < 4 || !(need > 20)) return same;
+export function splitWings(ring, need, valg = {}) {
+  const same = { ring, skure: [], floeje: [] }; if (!ring || ring.length < 4) return same;
   const f = frameOf(ring); let outer; try { outer = orthogonalize(ring.map(f.fwd)); } catch { return same; }
   const rects = rectangles(outer), A = (r) => ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, total = rects.reduce((s, r) => s + A(r), 0);
-  if (rects.length < 2 || rects.length > 9 || total <= need * 1.2) return same;
-  // prøv alle måder at tage fløje fra på (hovedblokken bliver altid): den, der rammer husets areal bedst, vinder
+  if (rects.length < 2 || rects.length > 9) return same;
+  const toRing = (r) => [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].map(f.back), mid = (r) => f.back([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2]), c0 = mid(rects[0]);
+  // fløjene (alt andet end hovedblokken) med mål og retning – så brugeren selv kan sige, hvad der er skur
+  const floeje = rects.slice(1).map((r, n) => { const c = mid(r), dx = c[0] - c0[0], dy = c[1] - c0[1], l = Math.max(r.x1 - r.x0, r.y1 - r.y0) / 1000, b = Math.min(r.x1 - r.x0, r.y1 - r.y0) / 1000;
+    return { i: n + 1, areal: Math.round(A(r)), l: Math.round(l * 10) / 10, b: Math.round(b * 10) / 10, retning: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "øst" : "vest") : dy > 0 ? "nord" : "syd", skur: false, valgt: valg[n + 1] === "skur" || valg[n + 1] === "hus" }; }).filter((w) => w.areal >= 4);
+  const forced = Object.values(valg).some((v) => v === "skur");
+  if (!forced && (!(need > 20) || total <= need * 1.2)) return { ...same, floeje };
+  // prøv alle måder at tage fløje fra på (hovedblokken bliver altid): den, der rammer husets areal bedst, vinder. Brugerens valg ligger fast.
   const touch = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) >= -50 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) >= -50 && (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 300 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 300);
   let best = null;
   for (let mask = 1; mask < 1 << (rects.length - 1); mask++) {
-    const off = rects.filter((_, i) => i > 0 && (mask >> (i - 1)) & 1), keep = rects.filter((r) => !off.includes(r));
+    const isOff = (i) => (mask >> (i - 1)) & 1;
+    if (rects.some((_, i) => i > 0 && ((valg[i] === "skur" && !isOff(i)) || (valg[i] === "hus" && isOff(i)) || (!(need > 20) && !valg[i] && isOff(i))))) continue;
+    const off = rects.filter((_, i) => i > 0 && isOff(i)), keep = rects.filter((r) => !off.includes(r));
     if (off.some((r) => A(r) < 4)) continue;
     const seen = new Set([keep[0]]); for (let grew = true; grew;) { grew = false; for (const r of keep) if (!seen.has(r) && [...seen].some((q) => touch(q, r))) { seen.add(r); grew = true; } }
-    if (seen.size !== keep.length) continue;                              // huset må ikke falde i to stykker
-    const err = Math.abs(keep.reduce((s, r) => s + A(r), 0) - need) / need;
+    if (seen.size !== keep.length && !forced) continue;                   // huset må ikke falde i to stykker
+    const err = need > 20 ? Math.abs(keep.reduce((s, r) => s + A(r), 0) - need) / need : 0;
     if (!best || err < best.err) best = { err, keep, off };
   }
-  if (!best || best.err > 0.15 || best.err >= Math.abs(total - need) / need - 0.08) return same;
-  const toRing = (r) => [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].map(f.back);
-  let hus; try { hus = unionRings(best.keep.map(toRing)); } catch { return same; }
+  if (!best || (!forced && (best.err > 0.15 || best.err >= Math.abs(total - need) / need - 0.08))) return { ...same, floeje };
+  let hus; try { hus = unionRings(best.keep.map(toRing)); } catch { return { ...same, floeje }; }
+  for (const w of floeje) w.skur = best.off.includes(rects[w.i]);
   // fløje, der ligger op ad hinanden, er ét skur
   const groups = []; for (const r of best.off) { const g = groups.find((q) => q.some((o) => touch(o, r))); if (g) g.push(r); else groups.push([r]); }
   const skure = groups.map((g) => { let rg; try { rg = unionRings(g.map(toRing)); } catch { rg = toRing(g[0]); } return { ring: rg, areal: Math.round(g.reduce((s, r) => s + A(r), 0)), udskilt: true }; });
-  return { ring: hus, skure };
+  return { ring: hus, skure, floeje };
 }

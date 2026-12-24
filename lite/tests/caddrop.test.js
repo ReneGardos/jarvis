@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { demoHouse, validateModel, mesh3d } from "../cad.js";
 import { CATALOG } from "../cad-items.js";
-import { dropMenu, slip, flyt, drej, slet, snapMoebel, naermesteVaeg, moebelVed, erAabning, navnAf, AABNINGER, fri, skillevaeg, aabningVed, flytAabning, sletAabning, aabningISigte, punktPaaVaeg } from "../cad-drop.js";
+import { dropMenu, slip, flyt, drej, slet, snapMoebel, naermesteVaeg, moebelVed, erAabning, navnAf, AABNINGER, fri, skillevaeg, aabningVed, flytAabning, sletAabning, aabningISigte, punktPaaVaeg, pladsLangsVaeg, kortVaeg } from "../cad-drop.js";
 
 // Et enkelt hus: 8 × 6 m med én indervæg ved x = 5000
 const hus = () => ({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 400 }, labels: [], items: [], walls: [
@@ -94,9 +94,26 @@ test("3D: en sigtelinje finder vinduet, den peger på – ikke væggen ved siden
   const m = hus(), fra = [2000, -6000, 1500];   // står syd for huset i 1,5 m højde og ser mod nord
   const a = aabningISigte(m, fra, [0, 1, 0]); assert.deepEqual([a.i, a.j, a.o.type], [0, 0, "window"]);
   assert.equal(aabningISigte(m, [4000, -6000, 1500], [0, 1, 0]), null, "ved siden af vinduet"); assert.equal(aabningISigte(m, [2000, -6000, 300], [0, 1, 0]), null, "under brystningen"); assert.equal(aabningISigte(m, fra, [0, -1, 0]), null, "kigger væk");
+  // en væg foran spærrer: fra nord ser man ikke sydvæggens vindue gennem huset, og gennem døren i indervæggen ser man ikke videre
+  assert.equal(aabningISigte(m, [2000, 12000, 1500], [0, -1, 0]), null, "nordvæggen står foran"); assert.ok(aabningISigte(m, [2000, 5000, 1500], [0, -1, 0]), "inde fra rummet ses vinduet");
+  // oppefra, hen over sydvæggen: uden tag ses nordvæggens inderside ikke (intet vindue dér), men døren i indervæggen kan ses hen over vestvæggen – med tag på spærrer taget
+  const oppe = [-4000, 3000, 5000], ned = [9000 / 9.85, 0, -4000 / 9.85]; assert.equal(aabningISigte(m, oppe, ned)?.i, 4, "uden tag: hen over ydervæggen"); assert.equal(aabningISigte(m, oppe, ned, { tag: true }), null, "med tag: spærret");
   // døren i indervæggen ses inde fra stuen
   const d = aabningISigte(m, [2500, 3000, 1000], [1, 0, 0]); assert.deepEqual([d.i, d.o.type], [4, "door"]);
   assert.deepEqual(punktPaaVaeg(m, 0, [5000, -6000, 1500], [0, 1, 0]), [5000, 0]); assert.equal(punktPaaVaeg(m, 0, fra, [1, 0, 0]), null);
   // peg et andet sted på væggen, og flyt vinduet derhen
   const p = punktPaaVaeg(m, a.i, [6000, -6000, 1500], [0, 1, 0]); assert.equal(flytAabning(m, a.i, a.j, p).m.walls[0].openings[0].pos, 6000);
+});
+
+test("kort væg: står vinkelret ud fra den nærmeste væg, ind i rummet hvor den slippes", () => {
+  const m = hus(), r = slip(m, "kortvaeg", [2510, 5200]); assert.ok(r.m, r.fejl); const w = r.m.walls[r.m.walls.length - 1];
+  assert.deepEqual([w.x1, w.y1, w.x2, w.y2, w.type], [2500, 6000, 2500, 4500, "int"], "fra nordvæggen 1,5 m ned i rummet"); assert.match(r.tekst, /Kort væg på 1,5 m sat op/); assert.ok(validateModel(r.m).ok); assert.ok(mesh3d(r.m).vertices.length > 50);
+  const v = kortVaeg(m, [600, 3000]).m.walls.pop(); assert.deepEqual([v.x1, v.y1, v.x2, v.y2], [0, 3000, 1500, 3000], "fra vestvæggen mod øst");
+  // i det 3 m brede rum mellem to vægge: den korte væg når ikke over i den anden væg
+  const s = kortVaeg(m, [5300, 1500]); assert.ok(s.m); const q = s.m.walls.pop(); assert.equal(q.x1, 5000); assert.ok(q.x2 > 5000 && q.x2 <= 6500);
+  assert.match(kortVaeg({ ...m, walls: m.walls.slice(0, 4) }, [4000, 3000]).fejl, /højst 2,5 m/); assert.match(kortVaeg(m, [200, 5800]).fejl, /hjørne/); assert.match(kortVaeg(m, [2000, 300]).fejl, /dør eller et vindue/);
+  assert.equal(navnAf("kortvaeg"), "Kort væg"); assert.ok(dropMenu().find((g) => g.navn === "Vægge").ting.length === 2);
+});
+test("pladsen langs væggen findes uden at ændre tegningen (til at vise, hvor døren lander, mens den trækkes)", () => {
+  const m = hus(); assert.equal(pladsLangsVaeg(m, 0, 0, [5800, 0]), 5800); assert.equal(pladsLangsVaeg(m, 0, 0, [99999, 0]), 8000 - 600 - 120); assert.equal(pladsLangsVaeg(m, 3, 0, [0, 0]), null); assert.equal(m.walls[0].openings[0].pos, 2000);
 });

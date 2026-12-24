@@ -84,7 +84,8 @@ export function houseFromDossier(d) {
   let ring = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
   // Kortets omrids kan have skure og garager med, når de er bygget sammen med huset. Kender vi husets eget areal, skilles de fra og tegnes som udhuse.
   const kendt = b.bebygget_m2 || (b.bolig_m2 || bs.boligareal ? bolig / etager : 0); let udskilt = [];
-  if (ring && kendt && d.husHelt !== true && !(d.omrids_manuelt?.length >= 3)) { try { const sp = splitWings(ring, kendt); ring = sp.ring; udskilt = sp.skure; } catch {} }
+  let floeje = [];
+  if (ring && d.husHelt !== true && !(d.omrids_manuelt?.length >= 3)) { try { const sp = splitWings(ring, kendt, d.floeje || {}); ring = sp.ring; udskilt = sp.skure; floeje = sp.floeje; } catch {} }
   if (ring && heleHus.length && !(d.omrids_manuelt?.length >= 3)) { try { ring = unionRings([ring, ...heleHus]); } catch {} }
   const fp = ring ? footprintPlan(ring, thicknessOf(layersOf({ ...DEFAULT_BUILD, ...build, ins: { ...DEFAULT_BUILD.ins, ...build.ins } }, "ext"))) : null;
   const share = fp ? fp.mainArea / fp.totalArea : 1;
@@ -111,7 +112,9 @@ export function houseFromDossier(d) {
     m.site.frame = { cx: fp.frame.cx, cy: fp.frame.cy, theta: fp.frame.theta, sx: fp.shift[0], sy: fp.shift[1] };
     m.site.udhuse = (d.fodaftryk?.udhuse || []).map((u, i) => ({ u, t: dele[i]?.type || u.type })).filter(({ t }) => t !== "Del af huset" && t !== "Naboens / ignorér").map(({ u, t }) => ({ type: t, areal: u.areal, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [x - fp.shift[0], y - fp.shift[1]]) }));
     for (const u of udskilt) m.site.udhuse.push({ type: u.areal >= 25 ? "Garage/udhus" : "Udhus/skur", areal: u.areal, udskilt: true, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]) });
-    if (udskilt.length) notes.push(`Kortets omrids var ${Math.round(udskilt.reduce((s, u) => s + u.areal, 0) + fp.totalArea / 1e6)} m², men huset er ${Math.round(kendt)} m² (${b.bebygget_m2 ? "BBR" : "boligareal"}). ${udskilt.length === 1 ? `En sammenbygget bygning på ${udskilt[0].areal} m² er` : `${udskilt.length} sammenbyggede bygninger (${udskilt.map((u) => u.areal + " m²").join(", ")}) er`} derfor tegnet som udhus og ikke som en del af boligen.`);
+    m.site.floeje = floeje;
+    if (!udskilt.length && floeje.length && !Object.keys(d.floeje || {}).length) notes.push(`Kortets omrids har ${floeje.length === 1 ? "en fløj" : floeje.length + " fløje"} (${floeje.map((w) => `${w.areal} m² mod ${w.retning}`).join(", ")}). Er ${floeje.length === 1 ? "den" : "en af dem"} et skur eller en garage, så vælg det under Ejendom → Bygninger på grunden – eller sig i Tegning fx "depotet er et skur".`);
+    if (udskilt.length) notes.push(`${kendt ? `Kortets omrids var ${Math.round(udskilt.reduce((s, u) => s + u.areal, 0) + fp.totalArea / 1e6)} m², men huset er ${Math.round(kendt)} m² (${b.bebygget_m2 ? "BBR" : "boligareal"}). ` : ""}${udskilt.length === 1 ? `En sammenbygget bygning på ${udskilt[0].areal} m² er` : `${udskilt.length} sammenbyggede bygninger (${udskilt.map((u) => u.areal + " m²").join(", ")}) er`} derfor tegnet som udhus og ikke som en del af boligen.`);
     if (d.matrikel?.omrids?.length) m.site.grundPts = d.matrikel.omrids.map(fp.frame.fwd).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]);
     if (m.site.udhuse.length) notes.push(`${m.site.udhuse.length} udhus/garage på grunden er tegnet med (${m.site.udhuse.map((u) => u.type).join(", ")}).`);
   }
