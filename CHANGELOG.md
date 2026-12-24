@@ -1,6 +1,6 @@
 # Changelog
 
-## App v370 – Bordet forstår, hvad du vil have – også når det er noget helt andet
+## App v371 – Bordet forstår, hvad du vil have – også når det er noget helt andet
 - **"Gå ind og skriv et dokument i stedet"** laver nu et dokument og lægger raketten væk. Før blev sætningen sendt til tegneren, som malede et dokument oven på raketten (Renés iPhone 24/12 kl. 14.58).
 - Kun det, der tydeligt handler om tegningen, går til tegneren. Alt andet vurderes ud fra hele bordet og det, der blev sagt lige før.
 - **Protest virker:** "nej, ikke det" tager det sidste tilbage. "Nej, jeg vil have en graf …" gør det og laver grafen.
@@ -8,6 +8,11 @@
 - Et tomt dokument spørger, hvad der skal stå, og næste sætning bliver skrevet. Afsnittene kommer frem, mens de skrives.
 - Bordet viser tydeligt, hvad der blev hørt og gjort, og foreslår næste skridt, der kan siges eller trykkes. Lyttebjælken dækker ikke længere knapperne.
 - Talegenkendelsen får ordrer med, der passer til det, der ligger fremme.
+
+## App v370 – Skure og garager bliver ikke længere en del af huset
+- **Hus fra adresse:** er et skur eller en garage bygget sammen med huset, tegner kortet dem ofte som ét omrids. Kender Jarvis husets eget areal (BBR eller boligareal), skilles de fløje fra, der gør omridset for stort, og tegnes som udhuse på grunden – ikke som stue og værelser.
+- En bygning, der står op ad huset, regnes kun som "del af huset", når husets areal ellers ikke passer. Før blev den lagt sammen med boligen.
+- Under Ejendom → Bygninger på grunden står der, hvad der er skilt fra. Knappen "Det hele er huset" fortryder det.
 
 ## v369 – Samtaler fra telefonen dukker op på iPad'en med det samme
 

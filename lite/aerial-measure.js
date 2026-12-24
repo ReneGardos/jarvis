@@ -1,7 +1,7 @@
 // Måling på luftfotoet: hvilken vej taget vender (rygning), tagform, og hvad de enkelte bygninger på grunden er
 // (del af huset, garage, carport, udhus/skur …). Analysen er deterministisk (pixels og geometri) – ingen AI nødvendig.
 // Rene funktioner øverst; browser-delen (canvas) nederst.
-import { frameOf } from "./footprint.js";
+import { frameOf, orthogonalize, rectangles } from "./footprint.js";
 
 const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
 const area = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
@@ -67,6 +67,9 @@ export function classifyParts(d, look = []) {
   if (!hus) return [];
   const all = d.bygninger || [], others = all.filter((b) => !/enfamilie|bolig|beboelse|parcel|række|dobbelt|stuehus/i.test(b.anvendelse || ""));
   const bbr = (others.length || all.length < 2 ? others : all.slice(1)).map((b) => ({ ...b, used: false }));
+  // Husets eget areal i grundplan: BBR's bebyggede areal, ellers boligareal pr. etage (BBR eller Boligsiden)
+  const hb = all.find((b) => (b.bolig_m2 || 0) > 0) || (others.length < all.length ? all.find((b) => !others.includes(b)) : null) || {}, et = Math.max(1, Math.round(hb.etager || 1));
+  const husNeed = hb.bebygget_m2 || ((hb.bolig_m2 || d.salg?.adresse?.boligareal || 0) / et) || 0, husA = area(hus);
   // BBR-bygninger fordeles på de målte bygninger: bedste areal-match først (grådigt)
   const pairs = [];
   parts.forEach((u, i) => bbr.forEach((x, k) => { if (x.bebygget_m2) { const A = u.areal || area(u.ring), dA = Math.abs(x.bebygget_m2 - A); if (dA <= Math.max(6, A * 0.3)) pairs.push({ i, k, dA }); } }));
@@ -88,7 +91,11 @@ export function classifyParts(d, look = []) {
     else if (/anneks|fritids|gæstehus/.test(bt)) { type = "Anneks"; conf = 0.8; }
     else if (/udhus|skur|redskab/.test(bt)) { type = "Udhus/skur"; conf = 0.8; }
     else if (/overdæk/.test(bt)) { type = "Overdækning"; conf = 0.8; }
-    else if (touching && A >= 6) { type = A > 15 && b >= 2.5 && l >= 5 ? "Garage" : "Del af huset"; conf = 0.5; g.push("Bygget sammen med huset"); }
+    else if (touching && A >= 6) {
+      // Bygget sammen med huset: kun en del af huset, når husets eget areal (BBR/boligareal) først passer, når den regnes med. Ellers er det et skur eller en garage op ad huset.
+      if (husNeed && husA < husNeed * 0.95 && husA + A <= husNeed * 1.12 && Math.abs(husA + A - husNeed) < Math.abs(husA - husNeed)) { type = "Del af huset"; conf = 0.6; g.push(`Bygget sammen med huset, og husets areal (${Math.round(husNeed)} m²) passer kun, når den regnes med`); }
+      else { type = A > 15 && b >= 2.5 && l >= 5 ? "Garage" : "Udhus/skur"; conf = husNeed ? 0.6 : 0.45; g.push(husNeed ? `Bygget op ad huset, men husets areal (${Math.round(husNeed)} m²) passer uden den` : "Bygget op ad huset – regnes som skur, ikke som en del af boligen"); }
+    }
     else if (b >= 2.6 && b <= 4.2 && l >= 5 && l <= 8) { type = lk.lys > 0.6 ? "Carport" : "Garage"; conf = 0.55; g.push(`Målene ${l} × ${b} m passer til en ${type.toLowerCase()}`); }
     else if (b >= 5 && l >= 5.5 && A <= 60) { type = "Garage"; conf = 0.45; g.push(`Målene ${l} × ${b} m passer til en dobbeltgarage`); }
     else if (lk.lys > 0.82 && A < 20 && (lk.blaa > 0.02 || lk.groen > 0.04)) { type = "Drivhus"; conf = 0.5; g.push("Meget lyst/gennemsigtigt tag"); }
@@ -190,4 +197,34 @@ export async function measureDossier(d, houseFn) {
   const r = await measureAerial(d, tmp);
   if (r) d.tagMaal = { ...r, maalt: new Date().toISOString() };
   return d.tagMaal;
+}
+
+/**
+ * Kortets omrids af "huset" kan have skure og garager med, når de er bygget sammen med det. Kender vi husets eget areal
+ * (BBR eller boligareal), skilles de fløje fra, som gør omridset for stort. UTM (m).
+ * Returnerer { ring, skure: [{ ring, areal }] } – uændret ring og ingen skure, når arealet passer eller ikke kendes.
+ */
+export function splitWings(ring, need) {
+  const same = { ring, skure: [] }; if (!ring || ring.length < 4 || !(need > 20)) return same;
+  const f = frameOf(ring); let outer; try { outer = orthogonalize(ring.map(f.fwd)); } catch { return same; }
+  const rects = rectangles(outer), A = (r) => ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, total = rects.reduce((s, r) => s + A(r), 0);
+  if (rects.length < 2 || rects.length > 9 || total <= need * 1.2) return same;
+  // prøv alle måder at tage fløje fra på (hovedblokken bliver altid): den, der rammer husets areal bedst, vinder
+  const touch = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) >= -50 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) >= -50 && (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 300 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 300);
+  let best = null;
+  for (let mask = 1; mask < 1 << (rects.length - 1); mask++) {
+    const off = rects.filter((_, i) => i > 0 && (mask >> (i - 1)) & 1), keep = rects.filter((r) => !off.includes(r));
+    if (off.some((r) => A(r) < 4)) continue;
+    const seen = new Set([keep[0]]); for (let grew = true; grew;) { grew = false; for (const r of keep) if (!seen.has(r) && [...seen].some((q) => touch(q, r))) { seen.add(r); grew = true; } }
+    if (seen.size !== keep.length) continue;                              // huset må ikke falde i to stykker
+    const err = Math.abs(keep.reduce((s, r) => s + A(r), 0) - need) / need;
+    if (!best || err < best.err) best = { err, keep, off };
+  }
+  if (!best || best.err > 0.15 || best.err >= Math.abs(total - need) / need - 0.08) return same;
+  const toRing = (r) => [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].map(f.back);
+  let hus; try { hus = unionRings(best.keep.map(toRing)); } catch { return same; }
+  // fløje, der ligger op ad hinanden, er ét skur
+  const groups = []; for (const r of best.off) { const g = groups.find((q) => q.some((o) => touch(o, r))); if (g) g.push(r); else groups.push([r]); }
+  const skure = groups.map((g) => { let rg; try { rg = unionRings(g.map(toRing)); } catch { rg = toRing(g[0]); } return { ring: rg, areal: Math.round(g.reduce((s, r) => s + A(r), 0)), udskilt: true }; });
+  return { ring: hus, skure };
 }
