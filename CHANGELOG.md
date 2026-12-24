@@ -1,5 +1,12 @@
 # Changelog
 
+## v369 – Træk og slip: finger, vægge, døre og vinduer i 3D
+
+- **Fingertræk fra menuen virker nu på telefon og iPad:** hold et øjeblik på et element og træk det ud (et lodret strøg ruller stadig listen). Før blev trækket afbrudt.
+- **Skillevæg** i menuen Indsæt: slip den i et rum, så deler den rummet fra væg til væg på den korte led. Træk en dør ind i den bagefter.
+- **Døre og vinduer i 3D:** tryk på en dør eller et vindue for at vælge den, træk den så langs væggen – eller slet den.
+- **Ikke oven i hinanden:** et møbel, der slippes oven i et andet, rykkes til nærmeste frie plads (aldrig gennem en væg). Tæpper og lamper må gerne ligge under og hænge over.
+
 ## App v368 – AI-arkitekt: tegningssæt, BIM og ændringer med før/efter
 - **Tegningssæt som PDF:** 16–18 ark i A3 og rigtig målestok med titelfelt, tegningsnumre og revisioner: forside, situationsplan, planer, facader, snit, fundament, spær, opbygninger, detaljer, skemaer, materialer og 3D. Findes under Tegninger → Tegningssæt.
 - **BIM:** IFC med etager, vægge med lag, rum, tag, fundament og mængder. IFC kan læses ind igen, også fra andre programmer.
