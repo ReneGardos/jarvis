@@ -1,5 +1,14 @@
 # Changelog
 
+## v382 – Tegning: alt følger fingeren
+
+- **Du ser møblet, før du slipper:** i både Plan og 3D står det i rigtig størrelse under fingeren, med afstande til vægge og andre møbler. Orange betyder, at der står noget i forvejen.
+- **Indervægge kan trækkes i 3D:** hold på en væg og træk den. Rummenes nye m² vises undervejs, og vægge, der støder til, følger med. Den kan også slettes.
+- **Døre og vinduer:** hold et øjeblik og træk – man skal ikke længere vælge dem først.
+- **3D bygger ikke huset om**, når du flytter, drejer, sletter eller fortryder møbler. De glider på plads.
+- **Indsæt i 3D vipper kameraet op**, så du kan se ned i rummene. Fortryd-knap ↶ i 3D.
+- **Rettet:** Plan zoomede tilbage, hver gang noget blev sat ind. Møbler bag en væg kunne vælges. Møbler med ændrede mål stillede sig forkert ved væggen.
+
 ## App v381 – Plantegning i chatten: tilbuddet om at tegne den op kommer igen
 - Sender du et billede af en plantegning, måler Jarvis nu på selve billedet (lys baggrund, lukkede rum mellem tykke vægge), om det er en plantegning. Før afhang det af, at AI'en brugte netop ordet "plantegning" – ellers kom der bare en beskrivelse.
 - Knappen **Tegn den op** står nu også under svaret, når du sender plantegningen sammen med et spørgsmål.
