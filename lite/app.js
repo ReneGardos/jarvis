@@ -55,12 +55,54 @@ import { api as serverApi, cachedUser, isConnected, isAdmin as isAdminAcc } from
 // ---------------- Synkronisering mellem enheder ----------------
 // Kun ejerens data synkroniseres (ikke lokale familieprofiler), og kun når der er logget ind på serveren.
 const SYNC_KEYS = new Set(Object.values(COLLECTIONS).map((c) => c.key));
-const syncDeps = () => ({ api: serverApi, state, save, isConnected: () => isConnected() && !activeUser() && !PREVIEW, trusted: () => !storage.failed, userKey: cachedUser()?.email || "?" });
-export async function syncNow() {
-  const st = await syncAll(syncDeps());
-  if (st.changed && ["home", "tasks", "know", "firma", "agents"].includes(tab)) go(tab);
-  return st;
+const syncDeps = (opts = {}) => ({ api: serverApi, state, save, isConnected: () => isConnected() && !activeUser() && !PREVIEW, trusted: () => !storage.failed, userKey: cachedUser()?.email || "?",
+  onChanged: (st) => afterSync(st, opts) });
+export async function syncNow(opts = {}) {
+  return syncAll(syncDeps(opts));
 }
+// Nyt fra en anden enhed (fx samtaler fra telefonen på iPad'en): vis det med det samme – ikke først, når man går ud og ind.
+let chatRefreshPending = false;
+let newChatAt = 0;          // du har selv trykket "Ny samtale" – så hopper vi ikke væk fra den
+function afterSync(st, { opened } = {}) {
+  if (["home", "tasks", "know", "firma", "agents"].includes(tab)) return go(tab);
+  if (tab !== "chat" || !(st.touched || []).includes("conversations")) return;
+  if (!$("#drawer")?.classList.contains("hidden")) renderDrawer();
+  const shown = chatUI.conv;
+  if (!shown) return;
+  if (opened && !shown.messages?.length && !chatInputBusy() && jumpToLatest(shown)) return renderChatAgain();
+  if (sending || liveBot) { chatRefreshPending = true; return; }   // tegn om, når svaret er færdigt
+  refreshShownConv();
+}
+/** Forening af to udgaver af samme samtale. Samme tidspunkt og rolle = samme besked, og så vinder visningens udgave
+ *  (et svar, der blev færdigt, mens synkroniseringen kørte, må ikke blive til to beskeder – en halv og en hel). */
+export function keepShown(shown = [], other = []) {
+  const key = (m) => (m.ts ? `${m.ts}|${m.role || ""}` : JSON.stringify([m.role, String(m.content ?? "").slice(0, 200)]));
+  const out = new Map();
+  for (const m of other) out.set(key(m), m);
+  for (const m of shown) out.set(key(m), m);
+  return [...out.values()].sort((x, y) => (x.ts || 0) - (y.ts || 0));
+}
+function refreshShownConv() {
+  const shown = chatUI.conv;
+  const now = shown && state.conversations.find((c) => c.id === shown.id);
+  if (!now || now === shown) return;                      // samme samtale-objekt: intet nyt i den, du kigger på
+  // Det, der kom til her, mens synkroniseringen kørte (fx et svar), må ikke gå tabt: flet visningens beskeder ind
+  now.messages = keepShown(shown.messages || [], now.messages || []);
+  save("conversations");
+  renderChatAgain();                                      // ny version (beskeder fra den anden enhed) – kladden overlever
+}
+// Lige åbnet (opstart eller tilbage til appen) i en tom samtale: åbn den samtale, du sidst skrev i – også på en anden enhed.
+// Har du selv trykket "Ny samtale" for nylig, bliver du der.
+let freshOpen = true;
+function jumpToLatest(cur) {
+  if (cur?.messages?.length || cur?.temp || Date.now() - newChatAt < 60000) return false;
+  try { if (cur && localStorage.getItem("jarvis_draft_" + cur.id)) return false; } catch {}   // du var i gang med at skrive her
+  const latest = state.conversations.filter((c) => !c.temp && c.messages?.length).sort((a, b) => convTime(b) - convTime(a))[0];
+  if (!latest || latest.id === cur?.id) return false;
+  state.settings.currentConv = latest.id; save("settings");
+  return true;
+}
+const chatInputBusy = () => !!($("#input")?.value.trim()) || document.activeElement?.id === "input";
 // Hjerteslaget (agenter, rutiner, planer) slås også, når appen åbnes: GitHubs ur springer de fleste slag over.
 // Serveren gør kun noget, hvis det er over 12 minutter siden, og den arbejder videre, selv om appen lukkes.
 let nudgedAt = 0;
@@ -72,9 +114,14 @@ function nudgeServer() {
 function startSync() {
   setTimeout(nudgeServer, 4000);
   saveHooks.add((key) => { if (SYNC_KEYS.has(key) && isConnected()) scheduleSync(syncDeps()); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { syncNow(); nudgeServer(); } });
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+    const away = hiddenAt && Date.now() - hiddenAt > 5 * 60000;           // væk i mere end 5 min = "åbnet igen"
+    syncNow({ opened: away }); nudgeServer();
+  });
   addEventListener("online", () => syncNow());
-  syncNow();
+  syncNow({ opened: true });
 }
 export { syncStatus };
 
@@ -331,7 +378,7 @@ export function dropTempChats(exceptId = null) {
   state.conversations = state.conversations.filter((c) => !c.temp || c.id === exceptId);
   if (state.conversations.length !== before) save("conversations");
 }
-function newChat(folder, temp = false) { dropTempChats(); const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
+function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats(); const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
 function assignFolder(convId, folderId) { const c = state.conversations.find((x) => x.id === convId); if (c) { c.folder = folderId || null; save("conversations"); } dwMoving = null; renderDrawer(); }
 
 function renderDrawer() {
@@ -956,6 +1003,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-es-chat]"); if (!b) return; e.preventDefault(); import("./estates-chat.js").then((E) => E.chatClick(b, { generate })).catch((err) => toast(err.message || "Det lykkedes ikke")); });
 addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
+  if (freshOpen) { freshOpen = false; const c0 = state.conversations.find((x) => x.id === state.settings.currentConv); if (!c0 || (!c0.messages?.length && !c0.temp)) jumpToLatest(c0); }
   const conv = currentConv();
   let agent = conv.agent || state.settings.agent;
   if (!canAgent(agent)) { agent = allowedAgents()[0] || "personal"; conv.agent = agent; state.settings.agent = agent; save("settings"); save("conversations"); }
@@ -1007,7 +1055,7 @@ function renderChat() {
   addEventListener("scroll", onScroll, { passive: true });
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
-  chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat };
+  chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat, conv };
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {
@@ -1045,6 +1093,7 @@ function renderChat() {
   const setResearch = (on) => { researchNext = on; $("#researchBtn")?.setAttribute("aria-pressed", on ? "true" : "false"); };
   const setSending = (on) => {
     sending = on;
+    if (!on && chatRefreshPending) { chatRefreshPending = false; setTimeout(() => { if (tab === "chat" && !sending && !liveBot) refreshShownConv(); }, 600); }
     const b = $("#sendBtn"); if (!b) return;
     b.innerHTML = on ? ic("stop", 16) : ic("send", 18);
     b.classList.toggle("stop", on); b.setAttribute("aria-label", on ? "Stop" : "Send");
@@ -1504,7 +1553,7 @@ function repaintCase(m) {
 
 /** Start et sagskort i samtalen: alt om adressen hentes, husets form findes selv, huset tegnes. */
 // Chatvisningens tegnefunktioner – sættes af renderChat, så kort der startes uden for visningen kan tegne sig selv
-let chatUI = { draw() {}, toBottom() {}, chat: null };
+let chatUI = { draw() {}, toBottom() {}, chat: null, conv: null };
 function startCaseCard(conv, ask) {
   const draw = () => { try { chatUI.draw(); } catch {} }, toBottom = (f) => { try { chatUI.toBottom(f); } catch {} }, chat = chatUI.chat || document.querySelector("#chat") || document.createElement("div");
   const bot = { role: "assistant", content: "", ts: Date.now(), instant: true, done: true, card: { adresse: ask.adresse, purpose: ask.purpose || "projekt", annex: ask.annex || null, status: "run", steps: 0 } };

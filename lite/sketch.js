@@ -322,6 +322,7 @@ En cirkels "r" er i % af tingens BREDDE (så den altid er rund); tekststørrelse
 Eksempel – "tegn en raket": objects [{"name":"raket","box":[400,80,200,520]}], add: krop rect x30 y22 w40 h56 · spids polygon [[30,22],[50,0],[70,22]] ·
 vindue circle cx50 cy40 r9 · finne1 polygon [[30,60],[10,85],[30,78]] · finne2 polygon [[70,60],[90,85],[70,78]] · flamme polygon [[38,78],[50,100],[62,78]].
 Regler:
+- Beder brugeren om noget, der slet IKKE er en tegning (et dokument, en pdf, en graf, et brev, en liste, en mail, et svar), så tegn det ikke. Svar kun {"andet":true}.
 - Gør PRÆCIS det, brugeren siger – hverken mere eller mindre. Byg VIDERE på det, der er tegnet; start kun forfra, hvis brugeren beder om det.
 - Ny ting: vælg en box med rigtige proportioner (et træ er højt, en bil er bred), læg den hvor brugeren siger – ellers på fri plads.
   "ved siden af/under/over/på/i" en anden ting: beregn box ud fra den anden tings box, så de ikke overlapper forkert og står på samme jord.

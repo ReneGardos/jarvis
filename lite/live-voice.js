@@ -39,6 +39,7 @@ const OPEN_END = new Set(["og", "eller", "men", "med", "uden", "til", "på", "i"
 export function unfinished(text) {
   const t = String(text || "").trim();
   if (!t || /[!?]$/.test(t)) return false;
+  if (/i stedet for[.,…]*$/i.test(t)) return false;                    // "skriv et dokument i stedet for" er en hel sætning
   if (/(?:,|\.\.\.|…|-)$/.test(t)) return true;
   const words = t.toLowerCase().replace(/(\p{L})['’´`-](?=\p{L})/gu, "$1").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/).filter(Boolean);
   return words.length > 0 && OPEN_END.has(words.at(-1));
