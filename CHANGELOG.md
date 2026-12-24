@@ -1,5 +1,11 @@
 # Changelog
 
+## App v380 – Fotorealistiske billeder direkte på telefonen
+- **Tegninger → Tegningssæt → Fotorealistiske billeder:** vælg billeder (indgang, have, luft, aften, stue, køkken, soveværelse, bad), vejr og kvalitet, og tryk Lav billederne. De regnes på telefonens egen grafikchip – uden computer, uden betaling, og tegningen bliver på enheden.
+- **Foto i 3D:** drej huset, eller gå ind, og tryk Foto. Så regnes billedet fra netop den vinkel.
+- **Gem billedet** i Fotos, eller læg det i tegningssættet. Filen til Blender (gratis, på computer) er stadig et tilvalg.
+- Huset, materialerne, gulvene og møblerne er dem fra tegningen, i rigtige mål. Hæk, træer og græs er pynt.
+
 ## 379 – Rigtige 3D-modeller, du kan printe, og bedre tegninger
 
 - **3D er nu rigtig 3D.** Før fik den flade tegning bare tykkelse. Nu formes tingen som ét massivt legeme, der ligner fra alle sider. Sig "lav en 3D-model af en drage", "tegn en raket i 3D" eller "lav den om til 3D".
