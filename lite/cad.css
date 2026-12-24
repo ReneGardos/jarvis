@@ -264,6 +264,7 @@ body .cad-app.ws .btn { min-height: 44px; padding: 0 16px; border: 0; border-rad
   .pe-g, .ws .v3d-lay, .ws .v3d-bar > button { flex: 1 1 0; min-width: 0; position: static; }
   .ws :is(.pe-gb, .v3d-lay > summary) { position: relative; }
   .ws :is(.pe-fly, .v3d-laymenu) { left: 0; right: 0; top: auto; bottom: calc(100% + 8px); min-width: 0; }
+  .ws .v3d-laymenu { max-height: calc(100cqh - 150px); overflow-y: auto; }
   .ws .pe-fly kbd { display: none; }
   .ws .pe-status { bottom: auto; top: var(--gap); left: var(--gap); } .ws .pe-status > .pe-kbd, .ws .pe-xy { display: none !important; }
   .ws .pe-laybtn { width: 52px; height: 52px; padding: 0; justify-content: center; border-radius: 15px; } .ws .pe-laybtn span { display: none; }
@@ -332,3 +333,21 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .ws .lvl-sw button { min-height: 42px; padding: 0 13px; color: var(--text-dim); font: 600 13.5px var(--ui); } .ws .lvl-sw button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 @container ws (max-width: 699px) { .ws .lvl-sw { left: 72px; } .ws .lvl-sw button { padding: 0 9px; } .ws .lvl-sw:has(:nth-child(3)) { left: var(--gap); top: calc(var(--gap) + 60px); flex-direction: column; } }
 @container ws (min-width: 700px) and (max-height: 520px) { .ws .lvl-sw { left: calc(160px + var(--sa-left)); } }
+
+/* Tegningssæt: ark, projektoplysninger og før/efter */
+.ws .as-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; } .ws .as-bar .btn { min-height: 44px; }
+.ws .as-mangler { margin: 8px 0; padding: 10px 14px 10px 30px; border-radius: 12px; background: var(--panel); color: var(--warn); font-size: 14px; }
+.ws .as-grid { display: grid; gap: 12px; margin: 10px 0 14px; }
+.ws .as-liste { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.ws .as-liste button { flex: 0 0 auto; display: grid; grid-template-columns: auto auto; gap: 0 8px; align-items: baseline; min-height: 44px; padding: 6px 12px; border: 1px solid transparent; border-radius: 11px; background: var(--panel); color: var(--text); font: 14px var(--ui); text-align: left; cursor: pointer; }
+.ws .as-liste span { grid-column: 1 / -1; white-space: nowrap; } .ws .as-liste small { color: var(--muted); } .ws .as-liste b { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.ws .as-liste [aria-selected="true"] { border-color: var(--accent); }
+.ws .as-ark { display: block; width: 100%; padding: 0; border: 0; border-radius: 6px; background: #fff; overflow: hidden; cursor: zoom-in; } .ws .as-ark svg { display: block; width: 100%; height: auto; }
+.ws .as-form { margin-top: 12px; } .ws .as-form h3 { margin: 0 0 10px; font-size: 16px; }
+.ws .as-felter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; } .ws .as-f { display: grid; gap: 4px; font-size: 13px; color: var(--muted); } .ws .as-f :is(input, select) { width: 100%; box-sizing: border-box; font-size: 16px; } .ws .as-bred { grid-column: 1 / -1; }
+.ws .as-rev { margin: 0 0 10px; padding: 0; list-style: none; font-size: 14px; } .ws .as-rev li { padding: 4px 0; }
+.ws .as-revny { display: flex; gap: 8px; margin-bottom: 10px; } .ws .as-revny input { flex: 1; min-width: 0; font-size: 16px; }
+.as-fe { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .as-fe figure { margin: 0; } .as-fe svg { width: 100%; height: auto; max-height: 34vh; } .as-fe figcaption { text-align: center; font-size: 13px; color: var(--muted); }
+.as-diff { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; } .as-diff :is(th, td) { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); font-weight: 400; } .as-diff th { color: var(--muted); } .as-diff td:last-child { font-weight: 650; }
+.as-knap { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; } .as-knap .btn { min-height: 44px; }
+@container ws (min-width: 900px) { .ws .as-grid { grid-template-columns: 230px 1fr; align-items: start; } .ws .as-liste { flex-direction: column; max-height: 62vh; overflow-y: auto; } .ws .as-liste button { grid-template-columns: 44px 1fr auto; } .ws .as-liste span { grid-column: auto; white-space: normal; } }

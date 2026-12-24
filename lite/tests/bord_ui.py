@@ -63,10 +63,15 @@ FAKE_TTS = """
 async def voice(p, wav):
     """Hele vejen med mikrofonen: sætningerne kommer fra talegenkendelsen, mens Jarvis lytter videre."""
     browser = await p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", f"--use-file-for-fake-audio-capture={wav}", "--autoplay-policy=no-user-gesture-required"])
-    ctx = await browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block"); await ctx.grant_permissions(["microphone"], origin=BASE.rstrip("/"))
+    ctx = await browser.new_context(viewport={"width": 820, "height": 1180}, service_workers="block"); await ctx.grant_permissions(["microphone"], origin=BASE.rstrip("/"))
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));" + FAKE_TTS)
     page = await ctx.new_page(); errors, heard = [], []; page.on("pageerror", lambda e: errors.append(str(e)))
-    todo = ["Lav en graf med januar 10, februar 20 og marts 35.", "Lav en 3D-tegning af en bil.", "Lav en PDF.", "Sæt grafen og tegningen ind i PDF'en.", "Vis dokumentet."]
+    # René på iPad 23/12: de sætninger, der gik galt
+    first = ["Åben lærede.", "Jeg vil gerne have, at du tegner en raket.", "Kan du gøre den rød?"]
+    todo = first + ["Åben bordet."]
+    # og på iPhone kl. 23.44: ordret, hvad talegenkendelsen skrev
+    phone = ["Tejn Reket", "Læv et billede, Henrik Hedt."]
+    second = ["Lav en graf med januar 10, februar 20 og marts 35.", "Lav en 3D-tegning af en bil.", "Lav en PDF.", "Sæt grafen og tegningen ind i PDF'en.", "Vis dokumentet."]
 
     async def stt(route):
         text = todo.pop(0) if todo else ""
@@ -75,10 +80,26 @@ async def voice(p, wav):
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route("**/api/**", lambda r: r.fulfill(status=500 if "/api/tts" in r.request.url else 200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}"))
+    tolk = []
+    async def chat(route):
+        m = json.loads(route.request.post_data or "{}").get("messages", [])
+        if "Du retter dansk tale" in str(m[0].get("content")): tolk.append(m[-1]["content"]); out = '{"ordre":"tegn en raket","sikker":88}'
+        else: out = '{"memories":[]}'
+        await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body=sse(out))
+    await page.route("**/api/chat", chat)
     await page.route("**/api/stt**", stt)
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("Promise.all([import('./core.js'), import('./app.js'), import('./voice.js'), import('./bord-ui.js')]).then(([c, a, v, b]) => { window.__v = v; window.__bd = b; c.state.settings.voiceEngine = 'device'; c.state.settings.voiceBrief = false; a.go('home'); })")
     await page.wait_for_function("window.__v"); await page.evaluate("window.__v.voiceTap()")
+    await page.wait_for_selector(".bord", timeout=60000)
+    sk = await page.evaluate("import('./sketch-ui.js').then((m) => m.snapshot().scene)"); assert sk["objects"].get("raket"), (heard, list(sk["objects"]))
+    # forfra fra talesiden: "Tejn Reket" uden AI, og "Læv et billede, Henrik Hedt." gennem tolken
+    for t in phone:
+        await page.evaluate("window.__v.stopVoice()"); await page.evaluate("window.__bd.hear('luk alt', { quiet: true })"); await page.evaluate("import('./app.js').then((m) => m.go('voice'))"); await page.wait_for_function("!document.querySelector('.bord')")
+        todo.append(t); await page.evaluate("window.__v.voiceTap()")
+        await page.wait_for_function("window.__bd.snapshot().board.panels[0]?.scene?.objects.raket && document.querySelector('.bord')", timeout=60000)
+    assert len(tolk) == 1 and "Henrik Hedt" in tolk[0], tolk
+    await page.evaluate("window.__bd.hear('luk alt', { quiet: true })"); todo += second
     try:
         await page.wait_for_function("(() => { const b = window.__bd.snapshot().board, d = b.panels.find((p) => p.kind === 'dok'); return b.panels.length === 3 && d.doc.sections.length === 2 && b.focus === d.id && !!document.querySelector('.bord'); })()", timeout=90000)
     except Exception:
@@ -101,6 +122,12 @@ async def run(p, name, viewport, touch):
         out = '{"memories":[]}'
         if "færdigt dokument" in s:
             ai.append("dok"); out = json.dumps(DOC, ensure_ascii=False)
+        elif "dygtig grafisk designer" in s:
+            ai.append("design"); out = json.dumps({"title": "Julefrokost", "format": "a5", "pages": [{"bg": "#7b1e22", "els": [{"id": "titel", "type": "text", "x": 40, "y": 80, "w": 480, "h": 90, "text": "Julefrokost", "size": 64, "color": "#ffffff"}]}]}, ensure_ascii=False)
+        elif "Du retter et design" in s:
+            ai.append("ret"); out = json.dumps({"update": [{"id": "titel", "color": "#e9c46a"}]})
+        elif "Du er Jarvis. Svar René" in s:
+            ai.append("svar"); out = "En kubikmeter er **1.000 liter**."
         elif '"op"' in s or '\\"op\\"' in s:
             ai.append("plan"); out = json.dumps({"say": "Klar", "do": [{"op": "new", "kind": "graf", "title": "Budget", "chart": {"type": "pie", "title": "Budget", "items": [["Husleje", 5000], ["Mad", 3000]]}}]}, ensure_ascii=False)
         await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body=sse(out))
@@ -121,6 +148,14 @@ async def run(p, name, viewport, touch):
     async def shot(n):
         if SHOTS:
             await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"{name}-{n}.png"))
+    async def seen(top):
+        """Panelets top er synlig under topbjælken (telefon)."""
+        y = None
+        for _ in range(60):
+            y = await page.evaluate("(() => { const e = document.querySelector('.bd-panel.active .bd-head'); return [e.getBoundingClientRect().top, scrollY, document.scrollingElement.scrollHeight, innerHeight, e.parentNode.dataset.kind, document.querySelector('.bord').dataset.focus, [...document.querySelectorAll('.bd-panel')].map((q) => q.dataset.kind + ':' + Math.round(q.getBoundingClientRect().height)).join()]; })()")
+            if 50 <= y[0] < top: return
+            await page.wait_for_timeout(250)
+        raise AssertionError(f"panelet er ikke synligt: {y}")
     INK = "(k) => { const c = document.querySelector(`.bd-panel[data-kind=${k}] canvas`); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 4 * 37) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; return h; }"
 
     # 1 – fra chatten
@@ -133,11 +168,15 @@ async def run(p, name, viewport, touch):
     b = await B(); assert kinds(b) == ["graf", "tegning"] and b["panels"][1]["mode"] == "3d" and b["panels"][1]["scene"]["shapes"], b; assert not ai, ai
     await say("lav en pdf"); await page.wait_for_selector(".bd-page", timeout=20000); await page.wait_for_timeout(500)
     tom = await page.evaluate(INK, "dok"); await shot("1-tre")
-    if touch:
-        await page.wait_for_timeout(700); r = await page.locator('.bd-panel.active .bd-head').bounding_box(); assert 50 <= r["y"] < 200, r
+    if name == "telefon":
+        await seen(200)
+    if name == "telefon":
+        await page.evaluate("window.__bd.hear('vis dokumentet')"); await page.wait_for_timeout(400); await page.evaluate("scrollBy(0, 66)")
+        await seen(200); await say("vis det hele")
     # 3
     await say("sæt grafen og tegningen ind i pdf'en"); await page.wait_for_timeout(1500)
     b = await B(); assert [s.get("ref") for s in b["panels"][2]["doc"]["sections"]] == ["p1", "p2"], b["panels"][2]["doc"]
+    cut = await page.evaluate("[...document.querySelectorAll('.bd-panel [data-a=close]')].filter((b) => b.getBoundingClientRect().right > b.closest('.bd-panel').getBoundingClientRect().right).length"); assert not cut, "luk-knappen er klippet af"
     med = await page.evaluate(INK, "dok"); assert med != tom; await shot("2-sat-ind")
     await say("tilføj april 50 til grafen"); await page.wait_for_timeout(1500)
     b = await B(); assert len(b["panels"][0]["chart"]["items"]) == 4, b["panels"][0]["chart"]
@@ -169,8 +208,41 @@ async def run(p, name, viewport, touch):
     await say("lav en pdf om solceller"); await page.wait_for_timeout(700); b = await B(); assert ai == ["dok"] and b["panels"][0]["doc"]["title"] == "Solceller", (ai, b)
     await say("kan du hjælpe mig med at overskue hvad jeg bruger penge på"); b = await B(); assert ai == ["dok", "plan"] and kinds(b) == ["dok", "graf"], (ai, kinds(b)); await shot("4-ai")
     x, y = b["panels"]; assert x["x"] + x["w"] <= y["x"] + .001 or y["x"] + y["w"] <= x["x"] + .001 or x["y"] + x["h"] <= y["y"] + .001 or y["y"] + y["h"] <= x["y"] + .001, "panelerne ligger oven i hinanden"
-    if touch:
-        r = await page.locator('.bd-panel.active .bd-head').bounding_box(); assert 50 <= r["y"] < 500, r
+    if name == "telefon":
+        await seen(500)
+    # 9 – det samlede bord: tegning, design, svar og egne lister, uden at skifte side
+    ai.clear(); await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#input")
+    await page.fill("#input", "Jeg vil gerne have, at du tegner en raket"); await page.press("#input", "Enter")
+    await page.wait_for_selector('.bd-panel[data-kind="tegning"]', timeout=20000); await page.wait_for_function("window.__bd.snapshot().board.panels[0]?.scene.objects.raket"); assert not ai, ai
+    await say("lav en flyer til julefrokosten"); await say("gør titlen guld")
+    b = await B(); d = b["panels"][1]["design"]; assert b["panels"][1]["kind"] == "design" and d["pages"][0]["els"][0]["color"] == "#e9c46a" and ai == ["design", "ret"], (ai, d)
+    await say("hvor mange liter er en kubikmeter?"); assert "1.000 liter" in (await B())["panels"][2]["md"]
+    await page.evaluate("import('./core.js').then((c) => { c.state.tasks = [{ id: 'x', title: 'Ring til Hansen', done: false, due: '2026-01-02T10:00' }]; })")
+    await say("vis mine opgaver"); await page.wait_for_function("document.querySelector('.bd-list')?.textContent.includes('Ring til Hansen')", timeout=8000); await shot("5-samlet")
+    cut = await page.evaluate("[...document.querySelectorAll('.bd-panel .bd-cv, .bd-panel .design .bd-page')].filter((c) => { const a = c.getBoundingClientRect(), b = c.closest('.bd-body').getBoundingClientRect(); return a.height > b.height + 2 || a.width > b.width + 2; }).length"); assert not cut, "tegning eller design er skåret af"
+    await say("saml det hele i en pdf"); await page.wait_for_timeout(1200); b = await B(); assert [q["kind"] for q in b["panels"]] == ["tegning", "design", "svar", "liste", "dok"] and len(b["panels"][4]["doc"]["sections"]) == 4, b["panels"][4]
+    await say("gør pdf'en grøn"); assert (await B())["panels"][4]["look"] == "natur"
+    async with page.expect_download(timeout=30000) as dl:
+        await say("gem pdf'en")
+    txt = " ".join(q.extract_text() for q in PdfReader(io.BytesIO(pathlib.Path(await (await dl.value).path()).read_bytes())).pages); assert "Ring til Hansen" in txt and "1.000 liter" in txt, txt[:400]
+    # ret tegningen selv på Lærredet, og kom tilbage med ændringen
+    await say("ret tegningen selv"); await page.wait_for_selector("#skCanvas", timeout=15000); await page.evaluate("import('./sketch-ui.js').then((m) => m.hear('tilføj en sol på himlen'))")
+    await page.locator(".bd-back").click(); await page.wait_for_function("window.__bd.snapshot().board.panels[0].scene.objects.sol && document.querySelector('.bord')", timeout=15000)
+    assert await page.locator(".bd-back").count() == 0
+    # 10 – rigtige mål: hus og møbel i 2D og 3D, uden AI
+    await say("luk alt"); ai.clear(); await say("tegn et hus på 120 kvadratmeter med tre værelser"); await page.wait_for_selector(".bd-plan svg", timeout=20000); await shot("6-hus")
+    b = await B(); assert b["panels"][0]["kind"] == "hus" and not ai, (ai, kinds(b)); await say("gør stuen 5 meter bred")
+    pr = await page.evaluate("import('./core.js').then((c) => c.state.settings.cadProjects[0])"); assert pr["id"] == b["panels"][0]["projId"] and pr["model"]["walls"] == (await B())["panels"][0]["model"]["walls"], "gemt som projekt"
+    await say("vis det i 3D"); await page.wait_for_selector(".bd-body[data-ready] .bd-3d canvas", timeout=40000); await shot("7-hus3d"); await say("tag taget af"); await page.wait_for_timeout(600); await shot("8-udentag")
+    await say("tegn en reol på 80 gange 30 gange 200 i eg"); await page.wait_for_function("document.querySelectorAll('.bd-body[data-ready] .bd-3d canvas').length === 2", timeout=30000); await say("gør den 90 cm bred"); b = await B(); assert b["panels"][1]["spec"]["w"] == 900 and not ai, b["panels"][1]["spec"]; await shot("9-reol")
+    await say("vis den i 2D"); await page.wait_for_selector('.bd-panel[data-kind="ting"] .bd-plan svg', timeout=8000); await say("lav en stykliste"); assert "side: 2000 × 300 × 18 mm" in (await B())["panels"][2]["md"]
+    await say("saml det hele i en pdf"); await page.wait_for_timeout(2500); await shot("10-maalpdf")
+    async with page.expect_download(timeout=40000) as dl:
+        await say("gem pdf'en")
+    data = pathlib.Path(await (await dl.value).path()).read_bytes(); assert sum(len(q.images) for q in PdfReader(io.BytesIO(data)).pages) >= 2
+    if SHOTS: (SHOTS / f"{name}-maal.pdf").write_bytes(data)
+    await say("vis huset som hologram"); await page.wait_for_selector("#holoCad", timeout=20000); await page.wait_for_timeout(1500); await shot("11-holo"); await say("fladt tag"); assert (await B())["panels"][0]["model"]["roof"]["type"] == "flat"; await page.wait_for_selector("#holoCad"); await page.evaluate("import('./holo-cad.js').then((m) => m.closeHologram())")
+    await say("ret huset selv"); await page.wait_for_selector(".cad-app", timeout=20000); await page.locator(".bd-back").click(); await page.wait_for_selector(".bord", timeout=15000); assert not ai, ai
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")
@@ -185,8 +257,9 @@ async def main():
     if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
     wav = pathlib.Path(tempfile.mkdtemp()) / 'tale.wav'; speech_wav(wav)
     async with async_playwright() as p:
-        await voice(p, wav)
+        if not (len(sys.argv) > 2): await voice(p, wav)
         await run(p, "computer", {"width": 1360, "height": 860}, False)
+        await run(p, "ipad", {"width": 820, "height": 1180}, True)
         await run(p, "telefon", {"width": 390, "height": 844}, True)
 
 asyncio.run(main())

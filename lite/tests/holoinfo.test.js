@@ -181,3 +181,81 @@ test("hologram: højden følger antal etager", () => {
   assert.equal(totH(m), 2600); assert.equal(totH({ ...m, floors: 2 }), 5500); assert.equal(totH({ ...m, floors: 3 }), 8400);
   assert.equal(holoFacts({ ...m, floors: 2 }).h, 5.5); assert.equal(holoFacts({ ...m, floors: 2 }).etager, 2); assert.equal(holoFacts(m).etager, 1);
 });
+
+// ---- Udestuen bliver i ét plan, når huset har flere etager ----
+import { stacked, mesh3d, annexSeams, isAnnexWall } from "../cad.js";
+import { roofPlan, roofHeightAt } from "../roof3d.js";
+import { deckPlates } from "../levels.js";
+
+test("flere etager: udestuen bliver i ét plan med lavt tag, og huset får facade ovenover", () => {
+  const m = { ...medUdestue(), floors: 2 }, s = stacked(m);
+  assert.equal(s.wallHeight, 5500);
+  const lave = s.walls.filter((w) => w.annex);
+  assert.equal(lave.length, 3);                                    // udestuens tre frie sider
+  for (const w of lave) { assert.equal(w.h, 2600); assert.ok(w.openings.every((o) => !o.floor), "ingen vinduer gentaget ovenpå"); }
+  assert.ok(s.walls.filter((w) => w.type !== "int" && !w.annex).every((w) => !w.h), "husets egne ydervægge går hele vejen op");
+  // Sømmen mod huset: én væg dér, hvor indervæggen mellem stue og udestue står, fra første dæk til tagfod
+  assert.deepEqual(annexSeams(m).map((q) => [q.y1, q.y2]), [[8000, 8000]]);
+  const fac = s.walls.filter((w) => w.facade);
+  assert.equal(fac.length, 1); assert.equal(fac[0].z0, 2600); assert.equal(fac[0].h, 2900); assert.equal(fac[0].thickness, 300); assert.ok(fac[0].x1 < 7300 && fac[0].x2 > 10800);
+  // Taget: udestuen i 2,6 m, huset over 5,5 m
+  const pl = roofPlan(s), ude = roofHeightAt(s, pl, 9000, 10000), hus = roofHeightAt(s, pl, 6000, 4000);
+  assert.equal(ude, 2600); assert.ok(hus > 5500);
+  const zs = mesh3d(m).vertices.filter((v) => v[1] > 9000 && v[0] > 7500 && v[0] < 10500).map((v) => v[2]);
+  assert.ok(Math.max(...zs) <= 2600, "intet af udestuen rager over ét plan: " + Math.max(...zs));
+  // Intet etagedæk over udestuen
+  for (const r of deckPlates(m)[0].rects) assert.ok(r.y1 <= 8200, "dækket stopper ved huset");
+  // Ét plan og huse uden udestue er uændrede
+  assert.equal(stacked({ ...medUdestue(), floors: 1 }).walls.some((w) => w.annex || w.facade), false);
+  assert.equal(stacked({ ...vinkelhus(), floors: 2 }).walls.some((w) => w.annex || w.facade), false);
+  assert.equal(isAnnexWall(m, m.walls[0]), false);
+});
+
+import { section, estimate as est2 } from "../cad.js";
+import { facadeProSVG } from "../cad-plan.js";
+test("flere etager: facade, snit og mængder regner udestuen i ét plan", () => {
+  const m = { ...medUdestue(), floors: 2 }, ren = { ...vinkelhus(), floors: 2 };
+  // Snit på langs af udestuen (x = 9000): udestuens nordvæg er 2,6 m høj, husets facade ovenover går fra 2,6 til 5,5 m
+  const s = section(m, "x", 0.75), top = (c) => [c.z0, c.height];
+  const nord = s.cuts.find((c) => Math.abs(c.u - 11500) < 200), soem = s.cuts.filter((c) => Math.abs(c.u - 8000) < 200);
+  assert.deepEqual(top(nord), [0, 2600]);
+  assert.ok(soem.some((c) => c.z0 === 2600 && c.height === 5500 && c.th === 300), "facaden over udestuen er med i snittet");
+  assert.deepEqual(top(s.cuts.find((c) => Math.abs(c.u) < 200)), [0, 5500]);   // husets sydvæg går hele vejen op
+  // Mængder: mindre ydervæg end hvis udestuen var stablet i to etager, men mere end kun husets egne vægge i stueplan
+  const a = est2(m).extWallArea, fuld = est2(ren).extWallArea;
+  assert.ok(a < fuld - 15, `ydervæg ${a} m² skal være klart under ${fuld} m²`); assert.ok(a > fuld * 0.6);
+  assert.equal(est2({ ...ren, floors: 1 }).extWallArea, est2({ ...vinkelhus() }).extWallArea);
+  // Facaden fra nord kan tegnes, og udestuens væg når kun 2,6 m op
+  const svg = facadeProSVG(m, "north"); assert.match(svg, /<svg/); assert.match(svg, /,-2600 /); assert.match(svg, /,-5500 /);
+});
+
+import { detailSectionSVG } from "../cad-build.js";
+test("flere etager: det detaljerede snit snitter huset for sig og tegner udestuen lavt ved siden af", () => {
+  const m = { ...medUdestue(), floors: 2 };
+  const gennem = detailSectionSVG(m, { axis: "x", frac: 0.75 }), udenom = detailSectionSVG(m, { axis: "x", frac: 0.3 });
+  assert.match(gennem, /snit-udestue/); assert.match(gennem, /Udestue/); assert.match(gennem, /let, glas · ét plan/);
+  assert.doesNotMatch(udenom, /snit-udestue/);
+  for (const svg of [gennem, udenom]) { assert.match(svg, /Etagedæk/); assert.match(svg, />8[.,]?[34]\d\d</, "husets bredde er ca. 8,4 m – ikke med udestuen"); }
+  // Ét plan: uændret (udestuen er en del af snittet som før)
+  assert.doesNotMatch(detailSectionSVG(medUdestue(), { axis: "x", frac: 0.75 }), /snit-udestue/);
+});
+
+import { doorCheck, removeGuessedDoors } from "../holo-info.js";
+test("dørtjek: hver dør med de rum, den forbinder; dobbelte, gættede og rum uden dør peges ud", () => {
+  const m = vinkelhus(), d = doorCheck(m);
+  assert.equal(d.doere.length, 7); assert.equal(d.gaet, 0); assert.equal(d.tegnet, 7);
+  const navne = d.doere.map((x) => x.mellem);
+  assert.ok(navne.includes("Køkken ↔ ude"), navne.join(" | ")); assert.ok(navne.some((n) => /Værelse/.test(n) && /Køkken/.test(n)));
+  assert.equal(d.doere.find((x) => x.yder).bredde, 1000);
+  assert.deepEqual(navne, [...navne].sort((a, b) => a.localeCompare(b, "da")));
+  // Et rum uden dør nævnes
+  const uden = { ...m, walls: m.walls.map((w, i) => (i === 9 || i === 10 || i === 12 ? { ...w, openings: [] } : w)) };
+  assert.ok(doorCheck(uden).udenDoer.length >= 1);
+  // To døre mellem de samme rum markeres som mulig dobbelt
+  const dob = structuredClone(m); dob.walls[9].openings.push({ pos: 1200, width: 900, height: 2100, sill: 0, type: "door", gaet: true });
+  const dd = doorCheck(dob); assert.equal(dd.doere.filter((x) => x.dobbelt === 2).length, 2); assert.equal(dd.gaet, 1);
+  // Gættede døre kan fjernes samlet – de tegnede bliver
+  const ren = removeGuessedDoors(dob); assert.equal(doorCheck(ren).doere.length, 7); assert.equal(dob.walls[9].openings.length, 2);
+  assert.equal(removeGuessedDoors(m), m);
+  assert.deepEqual(doorCheck({ walls: [] }).doere, []);
+});

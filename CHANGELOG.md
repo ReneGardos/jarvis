@@ -1,11 +1,128 @@
 # Changelog
 
-## v352 – Samtaler fra telefonen dukker op på iPad'en med det samme
+## v369 – Samtaler fra telefonen dukker op på iPad'en med det samme
 
 - **Rettet:** Når iPad'en hentede samtaler fra telefonen, blev chatten ikke tegnet om. Man så den gamle udgave (uden telefonens seneste beskeder), og telefonens nye samtaler kom først i menuen, når man gik ud og ind af chatten. Nu vises de med det samme, og chatten står ved sidste svar.
 - **Rettet:** Skrev man videre i den gamle udgave, kunne beskeden havne i en kopi, der ikke blev gemt. Nu flettes de, så intet går tabt – heller ikke et svar, der blev færdigt, mens synkroniseringen kørte.
 - **Nyt:** Åbner du appen (eller kommer tilbage efter mere end 5 minutter) i en tom "Ny samtale", åbner Jarvis den samtale, du sidst skrev i – også hvis det var på telefonen. Har du selv lige trykket "Ny samtale" eller er i gang med at skrive, bliver du, hvor du er.
 - Ny browsertest (`sync_chat_ui.py`) med en iPad: fejlen kan genskabes med den gamle kode og er væk med den nye.
+## App v368 – AI-arkitekt: tegningssæt, BIM og ændringer med før/efter
+- **Tegningssæt som PDF:** 16–18 ark i A3 og rigtig målestok med titelfelt, tegningsnumre og revisioner: forside, situationsplan, planer, facader, snit, fundament, spær, opbygninger, detaljer, skemaer, materialer og 3D. Findes under Tegninger → Tegningssæt.
+- **BIM:** IFC med etager, vægge med lag, rum, tag, fundament og mængder. IFC kan læses ind igen, også fra andre programmer.
+- **Beskriv et hus på dansk eller engelsk** uden AI, også med garage og stil. Jarvis skriver, hvad den selv har valgt.
+- **Ret med ord:** tilbygning, garage, facade, køkkenø og engelske sætninger. Store ændringer vises med før og efter, og du siger ja først.
+- **Excel** med formler, spærliste, last-input, "Skil huset ad" og vejr i 3D.
+- **Rettet:** kiphøjden er nu ens i facade, snit, 3D, DXF, STEP og IFC. Udhæng måles fra murens yderside, så tagareal og kip kan være lidt større end før. Tilbygninger får deres eget tag i facader og CAD-filer. Bebygget areal passer på vinklede huse.
+- Status og mangler pr. krav: `docs/AI_ARKITEKT.md`.
+
+## v367 – Træk og slip i Plan og 3D
+
+- **＋ Indsæt** øverst til venstre i både Plan og 3D: en menu med alle møbler og inventar efter slags – og døre og vinduer.
+- **Træk og slip:** træk et element ud på tegningen og slip det, hvor det skal være. Eller tryk på det, og tryk så dér, hvor det skal stå.
+- **Stiller sig selv:** møbler, der hører til ved en væg (sofa, seng, køkken, skabe …), stiller sig op ad væggen med ryggen til, når de slippes tæt på den. Døre og vinduer sætter sig i den nærmeste væg, hvor der er plads.
+- **I 3D:** træk i et møbel for at flytte det. Et tryk vælger det – så kan det drejes eller slettes. Taget tages af, mens du indretter.
+
+## v366 – Planløsning: sæt forslaget ind i Plan og 3D
+
+- **Sæt ind i Plan (2D)** og **Sæt ind i 3D:** forslaget lægges ind i den rigtige tegning med møbler, så du kan gå rundt og måle. I 3D tages taget af. En bjælke øverst følger med: Plan · 3D · **Tilbage** (dit hus, som det var) · **Behold**.
+- **Hvor meget plads er der?** Hvert forslag viser rummenes indvendige mål (fx 3,9 × 3,2 m) og det trangeste sted omkring møblerne. På tegningen står målene i rummene, og smalle steder er markeret med cm.
+- Mens du prøver et forslag, er de andre forslag stadig regnet ud fra dit hus, som det var.
+
+## App v365 – Design med rigtige mål på Bordet, 2D og 3D, med stemmen
+- **Huse:** "Tegn et hus på 120 kvadratmeter med tre værelser", "tegn et rum på 4 gange 5 meter", "byg en carport på 6 gange 4 meter". Planen kommer frem med rum, m² og mål. Arealet og ydermålene passer med det, der blev sagt. Uden AI.
+- **Ret med ord:** "gør stuen 5 meter bred", "sæt en dør mellem køkkenet og stuen", "tilføj et værelse", "fladt tag", "to etager", "indret stuen".
+- **Se det:** Plan, Facade, 3D med målpile og **hologram** ("vis det som hologram", "tag taget af", "vis facaden mod nord").
+- **Samme tegning som siden Tegning:** huset gemmes som et projekt. "Vis mit hus" henter den tegning, der er i gang, og "ret huset selv" åbner den i Tegning.
+- **Møbler og ting:** reol, skab, kommode, bord, skrivebord, bænk, stol, seng, hylde, kasse, højbed – "tegn en reol på 80 gange 30 gange 200 i eg", så "gør den 90 cm bred" og "en hylde mere". Arbejdstegning i mm, 3D og "lav en stykliste". Andre ting ("et hundehus på 100 gange 70 gange 80") bygger AI'en af dele i mm.
+- "Saml det hele i en pdf" tager tegninger, 3D og stykliste med. Huse kan også gemmes som DXF, STEP og STL, ting som STL.
+- Kendte grænser: rumfordelingen er et forslag, ikke et projekt fra en arkitekt; konstruktioner og styrke er ikke regnet ud.
+
+## v364 – Planløsning: flere muligheder
+
+- **Flere forslag:** op til seks varianter pr. idé (før fire) og en ny idé, **Rum for sig**: væggene mellem stue og spisestue fjernes, køkkenet beholder sin dør.
+- **Dine ønsker:** vælg mindste antal værelser, kontor, to bade, soveværelse med eget bad, om køkkenet må flyttes, og en prisgrænse. De forslag, der passer bedst, samles i en fane for sig med ✓ og ✕.
+- **Ret forslaget:** slå hvert greb til og fra (alrum-størrelse, flyt køkken, walk-in, større soveværelse, nyt værelse, ekstra bad …). Huset bygges om med det samme og lægges i fanen “Dit eget”. Det, der ikke kan lade sig gøre i huset, står øverst.
+- **Flere greb:** del et stort værelse i to, vinkelkøkken (når køkkenet står ved et hjørne), én stor stue.
+- **Din stil:** Nordisk, Klassisk eller Familie. De forslag, der passer bedst, står først, og hvert forslag siger hvorfor. Nordisk giver mere glas i opholdsrummene. Stilen gættes ud fra husets design, hvis du har valgt et.
+- **Det gør danske husejere typisk:** Bolius’ typiske ombygninger med kilder – og hvor de findes i fanen.
+
+## App v363 – Indretning: gulve, vægge og møbler i rigtige mål – i plan og 3D
+- **Ny fane Indretning** (Tegning → Design → Indretning): vælg stil (Dansk design, Nordisk lys, Mørk og moderne, Klassisk), og gulv og vægge rum for rum.
+- **Gulve i rigtigt mål**: egeplanker, douglas, sildeben, parket, klinker 60 × 60 / 30 × 60 / 120 × 60, tern, terrazzo, beton m.fl. – tegnet i målestok både på plantegningen og i 3D.
+- **Vægge**: maling i farver, fliser (10 × 20, 60 × 60 …) og egelameller. Døre og vinduer er skåret fri. Badet får fliser og klinker som standard.
+- **"Indret hele huset"**: køkken, sofa, spisebord, senge, bad – plus tæppe, lamper, skænk, pendel og planter. 18 nye møbler i typiske handelsmål. Intet stilles foran en dør.
+- **Hvor trangt bliver det?** Fri plads omkring møblerne måles (fx 80 cm bag en spisestol, 110 cm foran køkkenet). Smalle og trange steder vises med mål på tegningen og i en liste.
+- **Mål inde i huset**: i 3D viser ét tryk den fri bredde og længde dér og højden til loftet; to tryk giver afstanden imellem. Virker også, mens man går rundt. Måletallene har nu fast størrelse på skærmen.
+- **Sig det**: "klinker i badet", "sildeben i stuen", "mal værelse 1 grøn", "indret huset i dansk design" – forstås uden AI, så det virker med det samme, også i chatten og med 🎙.
+- **Materialeliste**: m² gulv og vægfliser pr. materiale, med spild og antal klinker.
+- Gulve og vægflader følger nu rummets rigtige form i vinklede rum (før: en firkant, der kunne stikke ud gennem væggen i 3D).
+
+## v362 – Plantegning fra billede: vinduer bliver ikke til døre, og hoveddøren kommer med
+
+Fundet ved at køre aflæsningen på Renés egen plantegning:
+- **Vinduer blev til døre.** Et vindue tegnet som et gråt bånd blev aflæst både som vindue (kanterne) og som dørhul (midten), og døren vandt. Nu slås de sammen til ét vindue.
+- **Falske døre** opstod mellem en væg og fed tekst (“VÆRELSE”) eller et dørblad. De tæller ikke længere som vægge.
+- **Hoveddøren blev et vindue.** En entré uden yderdør får nu sin dør dér, hvor “vinduet” i entréens ydervæg stod (mærket “sat af Jarvis”). En åbning med dørblad er en dør, også når den har tærskel-streger.
+- **Åben passage** (fx gang → entré uden dør) tegnes som en åbning uden dørblad i stedet for en dør. Et hul uden dørblad i en ydervæg er et vindue.
+- På Renés plantegning giver det nu de 10 døre, der er tegnet (hoveddør, bryggers, bad, wc, tre værelser, to til spisestuen, køkken/bryggers) + passagen gang/entré. Udhusets dør i glasvæggen findes ikke endnu.
+- Gælder tegninger, der tegnes op fra nu af – upload plantegningen igen.
+
+## App v361 – Jarvis forstår, når talegenkendelsen staver forkert (fra Renés iPhone)
+- "Læv en PDF-fil", "Tejn Reket" og "Tegnet billede af en raket" bliver til "lav en PDF-fil" og "tegn en raket".
+- Talegenkendelsen får nu eksempler på de almindelige ordrer med, også uden for Lærredet og Bordet, så den lettere staver dem rigtigt.
+- **Tolken:** er en kort sætning ikke til at genkende ("Læv et billede, Henrik Hedt"), gætter en hurtig AI på, hvad der blev sagt, ud fra lyden og det, der blev sagt før. Jarvis viser "Jeg forstod: …". Den kan kun tegne, vise og åbne – aldrig sende, slette eller betale.
+- "Tegn raket" uden "en" virker.
+
+## App v360 – Ét samlet Bord: sig det, og det sker dér
+- **Alt samles på Bordet.** "Tegn en raket", "lav en flyer til julefrokosten", "skriv et brev til udlejeren", "vis mine opgaver" og "hvor mange liter er en kubikmeter?" kommer frem som paneler på samme side. Man bliver ikke sendt rundt.
+- Nye paneler: **Design** (flyer, plakat, opslag, invitation, præsentation), **Lister** (egne opgaver, regninger, fakturaer, kunder, besøg) og **Svar** på spørgsmål.
+- "Saml det hele i en pdf" tager også svar og lister med som rigtig tekst. "Gør pdf'en grøn" skifter farver.
+- ✎ eller "ret tegningen selv" åbner tegningen på Lærredet og designet i Design-studiet. "← Bordet" tager ændringerne med tilbage.
+- Dokumenter, som Jarvis skriver på Bordet, ligger også under Dokumenter.
+- "Åbn design-studiet" og "åbn skrivesiden" åbner bare siden; før begyndte AI'en at lave noget.
+- Lærredet, Design-studiet og Skriv findes stadig, når man åbner dem selv. Diktat sker i Skriv.
+
+## App v359 – Bordet på telefonen: panelet er altid synligt
+- Panelets top lander ikke længere bag topbjælken, heller ikke i ældre browsere eller på langsomme telefoner.
+
+## v358 – Planløsning tænker som en arkitekt
+
+- **Nye væglinjer:** en væg må stå, hvor der ingen væg er i dag. Et stort rum kan deles ca. 60/40, og en væg kan rykkes 0,5–1,5 m (fx et større soveværelse eller to lige store børneværelser).
+- **Køkkenet kan flyttes:** til det største opholdsrum, helst mod haven. Det gamle køkken bliver værelse eller kontor. Tegningen viser rørføringen, og prisen har egne poster for vand, afløb, el og genopsætning (Handyhand-bud + skøn, mærket).
+- **Køkken-alrummet møbleres om:** køkkenø når der er bredt nok, ellers halvø; spisebord og sofagruppe i hver sin zone – ikke foran døre og glaspartier.
+- **Vinduer og døre i ydervæg:** nyt hul og "eksisterende hul gøres større" prissættes hver for sig, og teksten siger, hvilket rum der får hvad.
+- **Gangen:** forlænges eller drejes, så nye værelser får dør fra gangen. Kan det ikke lade sig gøre, står det på varianten.
+- **Havesiden:** vælg Nord/Syd/Øst/Vest i fanen (gemmes i tegningen). Uden valg gættes den ud fra grunden eller de største vinduer. Terrassedør og sofagruppe lægges mod haven.
+- **Varianter:** dem, der ligner hinanden (under 2 m væg til forskel), sorteres fra – højst fire pr. idé.
+- **Moderne-tjek pr. variant:** viser, hvad der vindes og tabes, og hvorfor "Flest værelser" kan ende lavere. Børnebad/gæstebad tæller nu som bad.
+- Idéen "Køkkenet flytter" bruger den nye motor.
+
+## v357 – Dørtjek: se og fjern døre, der ikke er på din plantegning
+
+- **Projekt → Rum** har fået en liste over alle døre med de rum, de forbinder (fx “Gang ↔ Bad”). “Vis” zoomer ind på døren i planen med en gul ring, ✕ fjerner den.
+- Døre, Jarvis selv har sat, og to døre mellem de samme rum er mærket, og gættede døre kan fjernes med ét tryk. Rum uden dør nævnes nederst.
+
+## v356 – Snit gennem udestuen
+
+- Det detaljerede snit (med lag og koter) viser nu huset for sig i huse med flere etager, og udestuen tegnes som et lavt omrids med glasvæg og fladt tag ved siden af, når snittet går igennem den. Før blev ydervæg og etagedæk tegnet helt ud over udestuen.
+
+## App v355 – Jarvis forstår, som man taler (fra Renés iPad)
+- "Jeg vil gerne have, at du tegner en raket" åbner nu Lærredet og tegner. Før endte den i billedtjenesten. Det samme med "kan du lave …", "du skal …", "jeg kunne godt tænke mig …" og "jeg vil gerne have en graf over …".
+- "Åben lærede" og "Åben lader" (lærredet hørt forkert) åbner Lærredet. "Åben" tæller som "åbn", og sidenavne, der er hørt lidt forkert, genkendes, når ét navn ligner klart mest.
+- Talegenkendelsen får navnene Lærredet, Bordet og Design-studiet med, så de lettere høres rigtigt.
+- Når de gratis billedtjenester har travlt, siger Jarvis det på dansk og foreslår at tegne selv.
+- Bordet: på telefonen retter siden selv efter, hvis et panel rullede for langt; på iPad er luk-knappen ikke længere klippet af.
+
+## v354 – Udestuen i ét plan også på facadetegningerne
+
+- **Facader:** i huse med flere etager tegnes udestuen nu lav med sit eget flade tag, og husets facade ses ovenover.
+- **Mængder:** ydervægsarealet regner udestuen i én etage (før blev den talt i fuld højde).
+- **Snit:** væggene har rigtig højde i det enkle snit og i DXF. Det detaljerede snit (med lag og koter) viser stadig forkert, hvis det skærer gennem udestuen i et hus med flere etager.
+
+## v352 – Udestuen bliver i ét plan
+
+- Har huset flere etager, blev udestuen før stablet i fuld højde. Nu bliver den i ét plan med sit eget lave, flade tag og glas, husets facade fortsætter ovenover, og der er intet etagedæk over den. Gælder 3D, hologram og 3D-eksport. Facade- og snittegningerne viser den stadig i fuld højde.
+
 ## App v351 – Bordet: sig det, og det kommer frem
 - Ny side **Bordet**: ét arbejdsbord, hvor tegninger, 3D, grafer, billeder og PDF-dokumenter kommer frem som paneler, når man siger det – og mikrofonen lytter videre imens.
 - "Lav en graf med januar 10, februar 20 og marts 35", "lav en 3D-tegning af en bil", "lav en pdf", "vis mig et billede af en ørn", "lav en graf over min omsætning" (egne tal fra appen).

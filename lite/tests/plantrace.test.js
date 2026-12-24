@@ -107,8 +107,35 @@ test("døre: er de aflæst på billedets vægge, tegnes kun dem – ingen gætte
   assert.equal(skitse.meta.doereTegnet, 1); assert.match(traceSummary(skitse), /heraf \d+ sat af Jarvis/);
   // Samme hus aflæst på pixels: kun den ene dør, der står på tegningen
   const pixel = traceToModel({ ...HUS, pixel: true }, { aspect: 1300 / 1390 });
-  assert.equal(doors(pixel).length, 1); assert.equal(pixel.meta.doereGaet, 0); assert.doesNotMatch(traceSummary(pixel), /sat af Jarvis/);
+  // … plus hoveddøren i entréen, fordi huset ellers ingen yderdør havde (mærket som sat af Jarvis)
+  assert.equal(doors(pixel).length, 2); assert.equal(doors(pixel).filter((o) => o.hoved).length, 1); assert.equal(pixel.meta.doereGaet, 1); assert.equal(pixel.meta.doereTegnet, 1);
   assert.ok(validateModel(pixel).ok);
   // Fandt pixel-aflæsningen slet ingen døre, gættes der stadig (ellers stod huset helt uden døre)
   assert.ok(doors(traceToModel({ ...HUS, doere: [], pixel: true }, { aspect: 1300 / 1390 })).length > 3);
+});
+
+test("hoveddør: findes ingen yderdør, bliver entréens vindue til døren", () => {
+  const ext = (m) => m.walls.filter((w) => w.type === "ext").flatMap((w) => w.openings);
+  // Pixel-aflæsning med én indvendig dør og et "vindue" i entréens ydervæg (entréen ligger 532–736 × 1042–1300 px; ydervæggen er i bunden)
+  const t = { ...HUS, pixel: true, vinduer: [{ x: 634 / 1.3, y: 1300 / 1.39, b: 80 }] };
+  const m = traceToModel(t, { aspect: 1300 / 1390 }), d = ext(m).filter((o) => o.type === "door");
+  assert.equal(d.length, 1); assert.equal(d[0].hoved, true); assert.equal(d[0].gaet, true); assert.ok(d[0].width >= 800 && d[0].width <= 1000);
+  assert.equal(m.meta.doereGaet, 1); assert.ok(validateModel(m).ok);
+  // Er der allerede en yderdør, røres vinduet ikke
+  const m2 = traceToModel({ ...t, doere: [...HUS.doere, { x: 634 / 1.3, y: 1300 / 1.39, yder: true }] }, { aspect: 1300 / 1390 });
+  assert.equal(ext(m2).filter((o) => o.hoved).length, 0); assert.equal(ext(m2).filter((o) => o.type === "door").length, 1);
+});
+
+test("dørhul uden dørblad: vindue i en ydervæg, åben passage i en indervæg; entréen får sin dør, selv om huset har en anden yderdør", () => {
+  const all = (m) => m.walls.flatMap((w) => (w.openings || []).map((o) => ({ ...o, wt: w.type })));
+  // Hul uden blad i sydvæggen ud for køkkenet (744–958 px) og i væggen mellem gang og entré (x = 736, y 942–1036)
+  const t = { ...HUS, pixel: true, doere: [...HUS.doere, { x: 850 / 1.3, y: 1300 / 1.39, b: 60, blad: false }, { x: 736 / 1.3, y: 990 / 1.39, b: 60, blad: false }, { x: 1218 / 1.3, y: 1216 / 1.39, yder: true }],
+    vinduer: [{ x: 634 / 1.3, y: 1300 / 1.39, b: 40 }] };
+  const m = traceToModel(t, { aspect: 1300 / 1390 }), o = all(m);
+  assert.ok(validateModel(m).ok);
+  assert.equal(o.filter((q) => q.open).length, 1); assert.equal(o.find((q) => q.open).wt, "int");                 // åben passage, ikke en dør
+  const yd = o.filter((q) => q.type === "door" && q.wt === "ext");
+  assert.equal(yd.length, 2, "bryggersdøren og hoveddøren – hullet i sydvæggen er blevet et vindue");
+  assert.equal(yd.filter((q) => q.hoved).length, 1);
+  assert.equal(m.meta.doereTegnet, 2);                                                                             // den indvendige dør og bryggersdøren; passagen tæller ikke
 });

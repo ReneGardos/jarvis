@@ -1,5 +1,6 @@
 // Siden "Design-studie" (som Canva): skabeloner, formater, frit placerede elementer, flere sider, billeder, fortryd,
 // eksport til rigtig PDF og PNG – og Jarvis designer og retter med stemmen, mens du taler (live-voice.js).
+import { guessFormat } from "./bord-design.js";
 import { esc, generate } from "./core.js";
 import { ANIMS, FONTS, FORMATS, ICONS, SHAPES, alignEls, applyBrand, applyOps, boundsOf, cleanDesign, corners, designIntent, designPrompt, distributeEls, dragEl, findEl, groupIds, moveLayer, newEl, newId, pageDur, parseJson, partialEls, pick, reformat, removeBg, safeLink, wantsDesign } from "./grafik.js";
 import { PALETTES, TEMPLATES, docToDesign, fromTemplate, recolor } from "./grafik-templates.js";
@@ -590,13 +591,7 @@ async function askAi(text) {
   if (fresh) undoS = [];
   setStatus(fresh ? `Færdigt: ${r.design.title} – sig hvad der skal ændres` : r.added.length || r.changed.length ? "Rettet" : "Ingen ændringer");
 }
-function guessFormat(text) {
-  const t = String(text).toLowerCase();
-  if (/instagram|opslag|post\b/.test(t)) return "ig"; if (/story|reels|tiktok/.test(t)) return "story"; if (/plakat|poster/.test(t)) return "a3";
-  if (/facebook.?cover|banner|cover/.test(t)) return "fb"; if (/præsentation|slides|slide/.test(t)) return "slide"; if (/visitkort/.test(t)) return "kort";
-  if (/invitation|indbydelse|kort\b|julekort|takkekort/.test(t)) return "invitation"; if (/flyer/.test(t)) return "a5"; if (/cv|menukort|menu|nyhedsbrev|folder|brochure/.test(t)) return "a4";
-  return "";
-}
+
 
 // ---------- Eksport ----------
 async function ready() {

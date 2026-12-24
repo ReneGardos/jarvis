@@ -72,8 +72,8 @@ test("flere ønsker i én sætning, og hvornår bordet skal åbne", () => {
   for (const t of ["tegn en raket", "skriv et brev til udlejeren", "lav en faktura til Hansen", "hvad er klokken", "lav en plantegning", "vis mine opgaver", "lav en flyer", "lav en rapport om solenergi som pdf"]) assert.ok(!B.wantsBoard(t), t);
 });
 
-test('på bordet er "vis dokumentet" bordets eget, men "vis mine opgaver" er en side', () => {
-  const b = make("graf", "dok", "tegning"); for (const s of ["vis dokumentet", "åbn dokumentet", "vis grafen", "vis tegningen", "luk dokumentet"]) assert.ok(it(s, b), s); for (const s of ["vis mine opgaver", "åbn indbakken", "gå til mail"]) assert.equal(it(s, b), null, s);
+test('på bordet er "vis dokumentet" bordets eget, men "gå til mail" er en side', () => {
+  const b = make("graf", "dok", "tegning"); for (const s of ["vis dokumentet", "åbn dokumentet", "vis grafen", "vis tegningen", "luk dokumentet"]) assert.ok(it(s, b), s); for (const s of ["åbn opgaver", "åbn indbakken", "gå til mail"]) assert.equal(it(s, b), null, s);
 });
 
 test("AI'ens plan gøres sikker", () => {
@@ -95,4 +95,18 @@ test("når man selv har flyttet rundt, får nye paneler en ledig plads", () => {
 test("\"pdf'en\" til sidst er en hel sætning", async () => {
   const { unfinished } = await import("../live-voice.js");
   for (const t of ["Sæt grafen ind i PDF'en.", "gem pdf’en", "gem PDF-en"]) assert.equal(unfinished(t), false, t); assert.equal(unfinished("tegn en"), true);
+});
+
+test("samlet bord: design, egne lister, farver, ret selv og spørgsmål", async () => {
+  const D = await import("../bord-data.js"), b = { ...make("dok", "tegning", "graf"), active: "p1" };
+  for (const t of ["lav en flyer til julefrokosten", "design et visitkort", "lav et opslag om tilbud på vinduespudsning"]) { const r = it(t, b); assert.equal(r?.[0].kind, "design", t); assert.equal(r[0].said, t); }
+  assert.deepEqual(it("vis mine opgaver", b), [{ op: "new", kind: "liste", title: "Mine opgaver", src: "opgaver" }]); assert.equal(it("træk regningerne frem", b)[0].src, "regninger");
+  assert.deepEqual(it("gør pdf'en grøn", b), [{ op: "look", id: "p1", look: "natur" }]); assert.equal(it("gør tegningen rød", b), null);
+  assert.deepEqual(it("ret tegningen selv", b), [{ op: "edit", id: "p2" }]); assert.deepEqual(it("åbn tegningen i lærredet", b), [{ op: "edit", id: "p2" }]);
+  assert.ok(B.isQuestion("hvor mange liter er en kubikmeter?") && B.isQuestion("Forklar fotosyntese") && !B.isQuestion("tegn en raket"));
+  for (const t of ["skriv et brev til udlejeren om varmen", "lav en flyer til julefrokosten"]) { assert.ok(B.wantsBoard(t, { voice: true }), t); assert.ok(!B.wantsBoard(t), t + " (skrevet chat som før)"); }
+  assert.ok(B.wantsBoard("træk mine opgaver frem")); assert.ok(!B.wantsBoard("vis mine opgaver"));
+  const r = D.listRows("opgaver", { tasks: [{ title: "B", due: "2026-12-30T10:00" }, { title: "A", due: "2026-12-20T10:00" }, { title: "X", done: true }] }, new Date("2026-12-23T12:00")); assert.deepEqual(r.map((x) => [x.t, x.late]), [["A", true], ["B", false]]);
+  assert.equal(D.listRows("regninger", { bills: [{ kreditor: "El", beloeb: 1200, forfald: "2026-12-28", status: "ubetalt" }, { kreditor: "V", beloeb: 1, status: "betalt" }] }).length, 1); assert.deepEqual(D.listRows("kunder", {}), []);
+  const c = B.closePanels(B.insert(B.newPanel(B.newPanel(B.emptyBoard(), { kind: "svar", title: "S", md: "Hej" }).board, { kind: "dok" }).board, ["p1"], "p2").board, ["p1"], { p1: { md: "Hej" } }); assert.equal(c.panels[0].doc.sections[0].md, "Hej");
 });

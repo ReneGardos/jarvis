@@ -4,6 +4,7 @@
 // Rene funktioner (ingen DOM).
 import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
+import * as F from "./finishes.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -119,6 +120,7 @@ export function applyOp(model, op) {
       const r = need(op.rum), til = String(op.til || "").trim().slice(0, 30); if (!til) throw new Error("Hvad skal rummet hedde?");
       const l = (m.labels || []).map((x) => ({ x, d: Math.hypot(x.x - r.x, x.y - r.y) })).filter(({ x }) => x.x >= r.bbox.x0 && x.x <= r.bbox.x1 && x.y >= r.bbox.y0 && x.y <= r.bbox.y1).sort((p, q) => p.d - q.d)[0];
       if (l) l.x.text = til; else (m.labels ||= []).push({ x: Math.round(r.x), y: Math.round(r.y), text: til });
+      F.renameFinish(m, r.navn, til);
       return { m, tekst: `${r.navn} hedder nu ${til}.` };
     }
     if (kind === "moebel") {
@@ -160,6 +162,29 @@ export function applyOp(model, op) {
         return { m, tekst: `${navn} i ${r.navn} er flyttet ${dk(Math.abs(mm) / 10)} cm mod ${isV(w) ? (mm > 0 ? "nord" : "syd") : mm > 0 ? "øst" : "vest"}.` };
       }
       throw new Error(`Jeg fandt ${want === "door" ? "ingen dør" : want ? "intet vindue" : "ingen åbning"} i ${r.navn}${s ? " mod " + SIDE_NAME[s] : ""}.`);
+    }
+    if (kind === "gulv" || kind === "vaeg") {
+      // Overflader: gulv (planker, sildeben, klinker …) eller væg (maling, fliser) i ét rum eller i hele huset
+      const table = kind === "gulv" ? F.GULVE : F.VAEGGE, raw = String(op.materiale || op.farve || op.type || ""), key = table[raw] ? raw : (F.finishOps(`${kind === "gulv" ? "gulv" : "væg"} ${raw}`, m).find((o) => o.op === kind) || {}).materiale;
+      if (!table[key]) throw new Error(`Det ${kind === "gulv" ? "gulv" : "vægmateriale"} kender jeg ikke. Vælg fx ${Object.values(table).slice(0, 6).map((x) => x.navn.toLowerCase()).join(", ")}.`);
+      const alle = !op.rum || op.rum === "*" || /hele huset|alle/i.test(op.rum), hvor = alle ? rooms.filter((r) => kind === "vaeg" || table[key].art !== "planke" && table[key].art !== "sildeben" || F.roomKind(r.navn) !== "vaad") : [need(op.rum)];
+      if (!hvor.length) throw new Error("Der er ingen rum at lægge det i.");
+      if (!alle && kind === "gulv" && F.roomKind(hvor[0].navn) === "vaad" && /planke|sildeben/.test(table[key].art)) { const n2 = F.setFinish(m, hvor.map((r) => r.navn), { gulv: key }); return { m: n2, tekst: `${hvor[0].navn} har fået ${table[key].navn.toLowerCase()} – vær opmærksom på, at træ i et vådrum kræver en særlig opbygning.` }; }
+      const n2 = F.setFinish(m, hvor.map((r) => r.navn), { [kind]: key });
+      return { m: n2, tekst: `${alle ? (kind === "gulv" ? "Hele huset (undtagen vådrum ved trægulv)" : "Hele huset") : hvor[0].navn} har fået ${table[key].navn.toLowerCase()} ${kind === "gulv" ? "på gulvet" : "på væggene"}.` };
+    }
+    if (kind === "stil") {
+      const k = F.STILE[op.stil] ? op.stil : (F.finishOps(String(op.stil || ""), m).find((o) => o.op === "stil") || {}).stil;
+      if (!F.STILE[k]) throw new Error(`Vælg en stil: ${Object.values(F.STILE).map((x) => x.navn).join(", ")}.`);
+      return { m: F.setStil(m, k, !!op.nulstil), tekst: `Stilen er nu ${F.STILE[k].navn}: ${F.STILE[k].tekst}` };
+    }
+    if (kind === "indret" && (op.stil || op.plus)) {
+      // Indret med det hele (tæppe, lamper, skænk, planter) og evt. i en bestemt stil
+      const r = op.rum ? need(op.rum) : null, list = (r ? [r] : rooms).map((x) => ({ name: x.navn, bbox: x.bbox, area: x.area }));
+      const out = F.furnish(m, { rooms: list, stil: F.STILE[op.stil] ? op.stil : undefined, ryd: !!op.ryd });
+      if (out.antal <= 0 && !op.stil) throw new Error(`${r ? r.navn : "Huset"} er allerede møbleret – sig "ryd møblerne" først, eller sig hvilke møbler der skal ind.`);
+      const fit = F.roomFit(out.m), trang = Object.entries(fit).filter(([n, q]) => (q.status === "trang" || q.status === "smal") && (!r || n === r.navn));
+      return { m: out.m, tekst: `${r ? r.navn : "Huset"} er indrettet${op.stil && F.STILE[op.stil] ? " i " + F.STILE[op.stil].navn.toLowerCase() : ""} med ${out.antal} nye ting.${trang.length ? " " + trang.slice(0, 2).map(([n, q]) => `${n}: ${q.tekst.toLowerCase()}`).join(". ") + "." : " Der er god plads omkring møblerne."}` };
     }
     if (kind === "indret" || kind === "rydmoebler") {
       const r = op.rum ? need(op.rum) : null, inside = (it) => !r || (it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1), before = (m.items || []).length;
@@ -275,6 +300,10 @@ Mulige ændringer (brug rummenes navne præcis som de står i listen):
 {"op":"aabning_bredde","rum":"Stue","side":"syd","type":"vindue","bredde":1800}
 {"op":"moebel","rum":"Stue","type":"sofa"}   {"op":"fjern_moebel","rum":"Stue","type":"sofa"}
 {"op":"flyt_moebel","rum":"Stue","type":"sofa","retning":"nord","mm":500}   {"op":"drej_moebel","rum":"Stue","type":"sofa"}
+{"op":"gulv","rum":"Bad","materiale":"klinke60"}   // gulv i et rum; uden "rum" = hele huset. Materialer: ${Object.entries(F.GULVE).map(([k, v]) => `${k} (${v.navn})`).join(", ")}
+{"op":"vaeg","rum":"Bad","materiale":"flise_hvid"}   // maling eller fliser på væggene. Materialer: ${Object.entries(F.VAEGGE).map(([k, v]) => `${k} (${v.navn})`).join(", ")}
+{"op":"stil","stil":"dansk"}   // hele husets stil: ${Object.entries(F.STILE).map(([k, v]) => `${k} (${v.navn})`).join(", ")}
+{"op":"indret","stil":"dansk","plus":true}   // indret med møbler, tæppe, lamper og planter i en stil; "rum" hvis kun ét rum; "ryd":true fjerner de gamle møbler først
 {"op":"indret","rum":"Værelse 1"}   // møblér rummet efter dets type; uden "rum" = hele huset.   {"op":"ryd_moebler","rum":"Stue"}
 Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"del_rum","rum":"Stue"}   // sæt en væg (med dør) dér, hvor et åbent, vinklet rum knækker – fx mellem stue og spisestue. "aaben":true = uden dør
@@ -316,16 +345,22 @@ export function outerDoor(m, r) { for (const s of ["n", "s", "e", "w"]) for (con
 export function looksLikeEdit(text, m) {
   const t = String(text || "").toLowerCase().trim(); if (!m?.walls?.length || t.length < 6 || t.length > 260) return false;
   if (/\b(adresse|matrikel|byggesag|ny tegning|tegn et (nyt )?hus|\d{4}\s+[a-zæøå])/i.test(t)) return false;   // nyt hus eller adresseopslag hører ikke til her
-  const verb = /(^|\s)(flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
+  const verb = /(^|\s)(mal|læg|vælg|flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
-  const thing = /grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
+const STRUKTUR = /(^|\s)(flyt|ryk|fjern|slet|del|udvid|forstør|formindsk|omdøb|kald|drej|vend|spejl|åbn|luk)|dør|vindue|taget|etage|terrasse|indkørsel|udestue|tilbygning/i;
 export async function editWithAI(generate, m, text) {
-  const raw = await generate([{ role: "system", content: OPS_PROMPT + "\n\nHUSET LIGE NU:\n" + describeModel(m) }, { role: "user", content: text }], { temperature: 0.1, max_tokens: 700, json: true });
+  // Overflader og indretning forstås uden AI ("klinker i badet", "indret i dansk design") – hurtigt, og virker uden net
+  const lokale = STRUKTUR.test(text) ? [] : F.finishOps(text, m);
+  if (lokale.length) { const o = applyOps(m, lokale); if (o.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; }
+  // Tilbygning, garage, facade og engelske sætninger forstås også uden AI
+  try { const O = await import("./arkitekt-ord.js"); if (O.erEngelsk(text) || /tilbygning|garage|facade/i.test(text)) { const ops = O.forstaa(text, m), o = ops?.length ? O.udfoer(m, ops) : null; if (o?.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; } } catch (e) { console.warn("arkitekt-ord", e); }
+  const raw = await generate([{ role: "system", content: OPS_PROMPT + "\n\nHUSET LIGE NU:\n" + describeModel(m) + "\n" + F.describeFinish(m) }, { role: "user", content: text }], { temperature: 0.1, max_tokens: 700, json: true });
   const { ops, svar } = parseOps(raw);
-  if (!ops.length) return { m, changed: false, tekst: svar || "Det forstod jeg ikke helt. Sig fx “flyt badets østvæg 50 cm”, “sæt et vindue i stuen mod syd” eller “del stuen”." };
+  if (!ops.length) return { m, changed: false, tekst: svar || "Det forstod jeg ikke helt. Sig fx “flyt badets østvæg 50 cm”, “klinker i badet”, “sildeben i stuen” eller “indret huset i dansk design”." };
   const out = applyOps(m, ops);
   return { m: out.m, changed: out.changed, tekst: [...out.gjort.map((t) => "✓ " + t), ...out.fejl.map((t) => "⚠️ " + t)].join("\n") };
 }

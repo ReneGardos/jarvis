@@ -44,6 +44,24 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
         run: python lite/tests/tegning_ui.py
+  # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
+  arkitekt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: IFC, DXF, Excel og PDF læst af uafhængige programmer
+        run: |
+          pip install ifcopenshell==0.8.4 pytest ezdxf openpyxl pypdf playwright==1.49.1
+          python lite/tests/arkitekt_filer.py
+      - name: Arkitekten i browseren (beskriv → tegningssæt → filer → ret med ord → IFC ind igen)
+        run: |
+          python -m playwright install --with-deps chromium
+          python lite/tests/arkitekt_ui.py
   invest-ui:        # eget job, så investeringstestene altid kører – også når en anden browsertest fejler først
     runs-on: ubuntu-latest
     timeout-minutes: 15

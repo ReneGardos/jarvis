@@ -7129,6 +7129,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 
 /* Plan: rumflader tonet efter rumtype */
 .pe-room.wet { fill: rgba(86, 156, 235, .26); } .pe-room.live { fill: rgba(236, 196, 130, .13); } .pe-room.bed { fill: rgba(200, 210, 225, .09); }
+.pe-floor { opacity: .5; }
 .pe-room.hall { fill: rgba(255, 255, 255, .02); } .pe-room.out { fill: rgba(120, 200, 150, .13); }
 
 /* Planløsning: moderne-tjek og kategorier */
@@ -7212,17 +7213,18 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-panel.drop, .bd-panel.pulse { border-color: #26d0a8; box-shadow: 0 0 0 2px #26d0a8, 0 0 44px rgba(38,208,168,.55); }
 .bd-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; color: #d8efff; background: rgba(79,195,247,.08); min-height: 40px; }
 .bd-title { flex: 1; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.bd-tools { display: flex; gap: 2px; }
-.bd-tools button { min-width: 30px; height: 30px; padding: 0 7px; border: 0; border-radius: 8px; background: none; color: #9cc7de; font: inherit; font-size: 13px; cursor: pointer; }
+.bd-tools { display: flex; gap: 2px; min-width: 0; }
+.bd-tools button { flex: 0 1 auto; min-width: 24px; height: 30px; padding: 0 clamp(3px, .55vw, 8px); border: 0; border-radius: 8px; background: none; color: #9cc7de; font: inherit; font-size: 13px; cursor: pointer; }
 .bd-tools button.on { background: rgba(79,195,247,.25); color: #fff; }
 .bd-tools button:hover { background: rgba(79,195,247,.16); }
-.bd-body { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.bd-body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
 .bd-cv { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; display: block; }
 .bd-3d { width: min(100%, calc((100cqh) * 10 / 7)); aspect-ratio: 10 / 7; max-height: 100%; }
 .bd-body { container-type: size; }
 .bd-3d canvas { display: block; touch-action: none; cursor: grab; }
 .bd-pages { width: 100%; height: 100%; overflow: auto; display: grid; justify-items: center; align-content: start; gap: 12px; padding: 12px; background: rgba(255,255,255,.05); box-sizing: border-box; }
 .bd-page { width: min(100%, 620px); height: auto; border-radius: 3px; box-shadow: 0 6px 22px rgba(0,0,0,.5); }
+.bd-pages.design .bd-page { width: auto; max-width: 100%; max-height: calc(100cqh - 24px); }
 .bd-hintdoc, .bd-msg { color: #9cc7de; font-size: 14px; margin: 0; padding: 10px; text-align: center; }
 .bd-photo { margin: 0; width: 100%; height: 100%; position: relative; } .bd-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .bd-photo figcaption { position: absolute; left: 6px; bottom: 6px; font-size: 11px; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 6px; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -7242,3 +7244,20 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
   .bd-dock { position: sticky; bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 5; margin-bottom: 110px; padding: 8px; border-radius: 14px; background: color-mix(in srgb, var(--panel, #14181f) 92%, transparent); backdrop-filter: blur(10px); }
 }
 @media (prefers-reduced-motion: reduce) { .bd-panel, .bd-panel.in, .bd-core, .bd-lines path { animation: none; transition: none; } }
+
+/* Dørtjek under Projekt → Rum */
+.dr-list { display: grid; gap: 6px; }
+.dr-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.dr-row:first-child { border-top: 0; }
+.dr-t { flex: 1; min-width: 0; display: grid; } .dr-t b { font-size: 14px; overflow-wrap: anywhere; } .dr-t small { color: var(--muted); font-size: 12px; }
+.dr-row .btn { min-height: 40px; min-width: 44px; }
+.bd-back { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 60; border: 1px solid #4fc3f7; border-radius: 999px; padding: 10px 16px; background: #0d2036; color: #d8efff; font: inherit; font-weight: 600; box-shadow: 0 0 24px rgba(79,195,247,.35); cursor: pointer; }
+.bd-list { list-style: none; margin: 0; padding: 6px 12px; width: 100%; height: 100%; overflow: auto; box-sizing: border-box; color: #e3f2fd; } .bd-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid rgba(79,195,247,.16); font-size: 15px; }
+.bd-list b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; } .bd-list span { color: #9cc7de; white-space: nowrap; font-size: 13px; } .bd-list .late span { color: #ff8a80; }
+.bd-text { width: 100%; height: 100%; overflow: auto; box-sizing: border-box; padding: 8px 18px; color: #e3f2fd; font-size: 16px; line-height: 1.55; } .bd-text p { margin: 8px 0; }
+.bd-plan { width: 100%; height: 100%; display: grid; place-items: center; padding: 8px; box-sizing: border-box; min-height: 0; } .bd-plan svg { width: 100% !important; height: 100% !important; max-height: calc(100cqh - 16px); filter: invert(1) hue-rotate(180deg) brightness(1.15) contrast(.92); mix-blend-mode: screen; }
+.bord[data-focus="1"] .bd-panel.focus .bd-plan { padding: 14px; }
+@media (max-width: 760px) { .bd-panel[data-kind="hus"] .bd-body, .bd-panel[data-kind="ting"] .bd-body { aspect-ratio: 1 / 1; } }
+.bd-3d.maal { width: 100%; height: 100%; aspect-ratio: auto; }
+.bd-plan.ren svg { filter: none; mix-blend-mode: normal; }
+@media (max-width: 760px) { .bd-panel[data-kind="hus"] .bd-title { display: none; } .bd-panel[data-kind="hus"] .bd-tools { flex: 1; justify-content: space-between; } }

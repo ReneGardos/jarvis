@@ -1,0 +1,38 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { nearest, wish } from "../say.js";
+import { voiceFind } from "../voice-nav.js";
+import { wantsSketch } from "../sketch.js";
+import { wantsBoard } from "../bord.js";
+
+test("høflige og løse sætninger bliver til ordrer", () => {
+  for (const [a, b] of [["Jeg vil gerne have, at du tegner en raket.", "tegn en raket."], ["Kan du tegne en raket?", "tegn en raket"], ["Jarvis, kunne du ikke lige lave en graf med a 1 og b 2", "lav en graf med a 1 og b 2"], ["øh, du skal tegne et hus", "tegn et hus"],
+    ["jeg kunne godt tænke mig, at du laver en pdf", "lav en pdf"], ["Åben lærredet", "åbn lærredet"], ["så sætter du grafen ind i pdf'en", "så sætter du grafen ind i pdf'en"], ["jeg vil gerne have en graf over min omsætning", "lav en graf over min omsætning"], ["Må jeg bede dig om at åbne lærredet", "åbn lærredet"], ["vil du gerne putte tegningen ind i pdf'en", "put tegningen ind i pdf'en"]]) if (!a.startsWith("så")) assert.equal(wish(a), b, a);
+});
+test("almindelig snak bliver ikke til ordrer", () => {
+  for (const t of ["hvad er klokken", "jeg vil gerne have en kop kaffe", "kan du huske, hvad jeg sagde i går?", "jeg vil gerne vide, hvor meget jeg har tjent", "gør bilen rød", "tegn en raket", "kan jeg få et råd om skat"]) assert.equal(wish(t), t);
+});
+test("René 23/12 på iPad: de tre sætninger, der gik galt", () => {
+  const s = { business: {}, tasks: [] };
+  assert.ok(wantsSketch(wish("Jeg vil gerne have, at du tegner en raket.")));
+  for (const t of ["Åben lader", "Åben lærede.", "Åbn lærredet", "kan du åbne lærredet", "Åben lærred"]) assert.equal(voiceFind(t, s)?.view, "laerred", t);
+  assert.equal(voiceFind("Åben bordet", s)?.view, "bord"); assert.equal(voiceFind("åbn indbaken", s)?.view, "mail");
+  assert.ok(wantsBoard(wish("Jeg vil gerne have, at du laver en graf med a 1 og b 2")));
+  assert.equal(voiceFind("åbn vinduet", s), null); assert.equal(voiceFind("vis mig en lader", { business: { customers: [{ id: 1, navn: "Lader ApS" }] } })?.kind, undefined);
+});
+test("nærmeste navn: kun når ét ligner klart mest", () => {
+  assert.equal(nearest("bordetx", [["a", "bordet"], ["b", "kortet"]]), "a"); assert.equal(nearest("kontet", [["a", "kortet"], ["b", "konten"]]), ""); assert.equal(nearest("abc", [["a", "abcde"]]), "");
+});
+
+test("René 23/12 på iPhone: ordret, hvad talegenkendelsen skrev", async () => {
+  const { unclear, readTolk, tolkPrompt } = await import("../tolk.js");
+  assert.ok(wantsSketch(wish("Tejn Reket")), wish("Tejn Reket")); assert.equal(wish("Tejn Reket"), "tegn en raket"); assert.equal(wish("tegn raketten"), "tegn raketten");
+  assert.equal(wish("Tegnet billede af en raket."), "tegn en raket."); assert.equal(wish("Læv en PDF-fil."), "lav en PDF-fil."); assert.ok(wantsBoard(wish("Læv en PDF-fil.")));
+  for (const t of ["Læv et billede, Henrik Hedt.", "En raket."]) { assert.ok(unclear(t), t); assert.ok(!wantsSketch(wish(t)), "den tager tolken"); }
+  assert.equal(readTolk('{"ordre":"tegn en raket","sikker":85}'), "tegn en raket"); assert.equal(readTolk('{"ordre":"slet alt","sikker":30}'), ""); assert.equal(readTolk("øh"), "");
+  assert.match(tolkPrompt("En raket.", ["René: Læv et billede"])[1].content, /Læv et billede/);
+  assert.ok(!unclear("hvad er klokken") && !unclear("Hvor meget har jeg tjent?") && !unclear("tak") && !unclear("og hvad med solnedgangen"));
+});
+test("almindelige sætninger bliver ikke rettet i stykker", () => {
+  for (const t of ["hvis du får tid, så ring til Hansen", "lov mig at du husker det", "tegnet på bagsiden er rødt", "tegn en hund", "lav en 3D-tegning af en bil", "vis mig et billede af en ørn", "sæt grafen ind i pdf'en", "tegn stolen", "lag på lag"]) assert.equal(wish(t), t, t);
+});
