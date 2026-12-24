@@ -2,6 +2,7 @@
 import { esc } from "./core.js";
 import { addRevision, drawingSet, logEksport, projektOf, setImages, setPdf, setProjekt } from "./tegningssaet.js";
 import { planSVGof } from "./arkitekt-plan.js";
+import { BILLEDER, fotoScript, KVALITET, VEJR } from "./foto-blender.js";
 
 const FASER = ["Skitseprojekt", "Dispositionsforslag", "Myndighedsprojekt", "Hovedprojekt"];
 const slug = (s) => String(s || "projekt").replace(/[^\p{L}\d ._-]/gu, "").trim().slice(0, 50) || "projekt";
@@ -14,6 +15,13 @@ async function visBilleder(host, m) {
   for (const e of els) { const u = billeder.map.get(e.dataset.img); if (u) e.setAttribute("href", u); }
 }
 
+const fotoValg = { billeder: ["gade", "have", "aften", "stue"], vejr: "klart", kvalitet: "god" };
+const fotoKort = () => `<div class="card as-form as-foto"><h3>Fotorealistiske billeder</h3><p>Billederne laves af Blender, et gratis program, på en Mac eller pc. Jarvis laver filen med huset, møblerne, lyset og kameraerne.</p>
+  <fieldset><legend>Billeder</legend>${Object.entries(BILLEDER).map(([k, b]) => `<label><input type="checkbox" data-foto="${k}"${fotoValg.billeder.includes(k) ? " checked" : ""}/> ${b.navn}</label>`).join("")}</fieldset>
+  <div class="as-felter"><label class="as-f"><span>Vejr</span><select data-fv="vejr">${Object.entries(VEJR).map(([k, v]) => `<option value="${k}"${k === fotoValg.vejr ? " selected" : ""}>${v}</option>`).join("")}</select></label><label class="as-f"><span>Kvalitet</span><select data-fv="kvalitet">${Object.entries(KVALITET).map(([k, v]) => `<option value="${k}"${k === fotoValg.kvalitet ? " selected" : ""}>${v.navn}, ${v.w} × ${v.h}</option>`).join("")}</select></label></div>
+  <button class="btn" type="button" data-fotohent>Hent filen til Blender</button> <span class="as-fmsg muted" aria-live="polite"></span>
+  <details><summary>Sådan laver du billederne</summary><ol><li>Hent Blender gratis på <a href="https://www.blender.org/download/" target="_blank" rel="noopener">blender.org</a> (version 4.2 eller nyere). Vælg Apple Silicon til din Mac M1.</li><li>Er du på telefonen, så send filen til computeren, fx med AirDrop.</li><li>Åbn Blender, og vælg fanen <b>Scripting</b> øverst.</li><li>Tryk <b>Open</b>, vælg filen, og tryk på afspil-knappen ▶.</li><li>Vent. Blender svarer ikke imens. Prøv “Hurtig prøve” først.</li><li>Billederne ligger på skrivebordet i mappen <b>Jarvis billeder</b>.</li></ol></details></div>`;
+
 /** ctx: { get, setModel, toast, download, openViewer, shot, setPane } */
 export function renderSaet(host, m, ctx) {
   if (!host) return; if (!m.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller beskriv et hus først – så samler Jarvis tegningssættet.</div>`; return; }
@@ -25,6 +33,7 @@ export function renderSaet(host, m, ctx) {
     <div class="as-grid"><div class="as-liste" role="listbox" aria-label="Ark">${S.ark.map((a, i) => `<button type="button" role="option" data-ark="${i}" aria-selected="${i === valgt}"><b>${a.nr}</b><span>${esc(a.titel)}</span><small>${a.skala ? `1:${a.skala}` : ""}</small></button>`).join("")}</div>
       <button type="button" class="as-ark" aria-label="Åbn arket i fuld skærm">${S.ark[valgt].svg}</button></div>
     <div class="card as-form"><h3>Projekt</h3><div class="as-felter">${felt("navn", "Projektets navn", "fx Parcelhus Skovvej 4")}${felt("adresse", "Adresse")}${felt("bygherre", "Bygherre")}${felt("nr", "Sagsnummer")}${felt("tegner", "Tegnet af")}<label class="as-f"><span>Fase</span><select data-pf="fase">${FASER.map((f) => `<option${f === P.fase ? " selected" : ""}>${f}</option>`).join("")}</select></label><label class="as-f as-bred"><span>Beskrivelse</span><input data-pf="beskrivelse" value="${esc(P.beskrivelse)}"/></label></div></div>
+    ${fotoKort()}
     <div class="card as-form"><h3>Revisioner</h3>${P.revisioner.length ? `<ul class="as-rev">${[...P.revisioner].reverse().map((r) => `<li><b>${esc(r.rev)}</b> ${esc(r.dato)} · ${esc(r.tekst)}</li>`).join("")}</ul>` : `<p class="muted">Ingen revisioner endnu.</p>`}<form class="as-revny"><input aria-label="Hvad er ændret?" placeholder="Hvad er ændret?" required maxlength="80"/><button class="btn sub" type="submit">Ny revision</button></form>
       <button class="btn sub sm" type="button" data-as="foto">Tilføj billede fra 3D</button>${foto.length ? ` <button class="btn ghost sm" type="button" data-as="fotovaek">Fjern ${foto.length} billede${foto.length > 1 ? "r" : ""}</button>` : ""}
       ${P.eksport.length ? `<details><summary>Hentede filer (${P.eksport.length})</summary><ul class="as-rev">${[...P.eksport].reverse().slice(0, 12).map((e) => `<li>${new Date(e.t).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" })} · ${esc(e.fil)}${e.rev ? ` · rev. ${esc(e.rev)}` : ""}</li>`).join("")}</ul></details>` : ""}</div>`;
@@ -34,6 +43,13 @@ export function renderSaet(host, m, ctx) {
   host.querySelector(".as-ark").onclick = () => ctx.openViewer(host.querySelector(".as-ark svg").outerHTML, S.ark[valgt].title);
   host.querySelectorAll("[data-pf]").forEach((i) => (i.onchange = () => { ctx.setModel(setProjekt(ctx.get(), { [i.dataset.pf]: i.value.trim() })); igen(); }));
   host.querySelector(".as-revny").onsubmit = (e) => { e.preventDefault(); ctx.setModel(addRevision(ctx.get(), e.target.querySelector("input").value.trim())); igen(); };
+  host.querySelectorAll("[data-foto]").forEach((i) => (i.onchange = () => { fotoValg.billeder = [...host.querySelectorAll("[data-foto]:checked")].map((x) => x.dataset.foto); }));
+  host.querySelectorAll("[data-fv]").forEach((i) => (i.onchange = () => { fotoValg[i.dataset.fv] = i.value; }));
+  host.querySelector("[data-fotohent]").onclick = async (e) => {
+    const b = e.currentTarget, ud = host.querySelector(".as-fmsg"); if (!fotoValg.billeder.length) { ud.textContent = "Vælg mindst ét billede."; return; } b.disabled = true; ud.textContent = "Laver filen …";
+    try { const p = projektOf(ctx.get()), nv = slug(p.navn || p.adresse || "jarvis-projekt"), r = await fotoScript(ctx.get(), { ...fotoValg, navn: nv }); ctx.download(`${nv} - Blender.py`, r.py, "text/x-python"); ctx.setModel(logEksport(ctx.get(), `${nv} - Blender.py`)); ud.textContent = `Filen er hentet med ${r.billeder.length} billede${r.billeder.length === 1 ? "" : "r"}.${r.mangler.length ? ` Mangler: ${r.mangler.join("; ")}.` : ""}`; host.querySelector(".as-foto details").open = true; }
+    catch (err) { ud.textContent = `Filen kunne ikke laves: ${err.message}`; } b.disabled = false;
+  };
   const gem = async (b, fil, type, f) => { b.disabled = true; msg("Laver filen …"); try { const data = await f(ctx.get()); ctx.download(fil, data, type); ctx.setModel(logEksport(ctx.get(), fil)); igen(); host.querySelector(".as-msg").textContent = `${fil} er hentet.`; } catch (e) { b.disabled = false; msg(`Filen kunne ikke laves: ${e.message}`); } }, navn = slug(P.navn || P.adresse || "jarvis-projekt");
   host.querySelectorAll("[data-as]").forEach((b) => (b.onclick = async () => {
     const k = b.dataset.as;

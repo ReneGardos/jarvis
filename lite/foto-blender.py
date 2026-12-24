@@ -350,7 +350,7 @@ def lys(k):
     for a, areal in rumlys:
         a.energy = areal * (9 if aften else (0.7 if not k["ude"] else 0.0))
         a.color = (1.0, 0.76, 0.5) if aften else (1.0, 0.93, 0.85)
-    scene.view_settings.exposure = (0.45 if not aften else 0.8) if k["ude"] else (1.55 if not aften else 0.6)
+    scene.view_settings.exposure = (0.3 if not aften else 0.8) if k["ude"] else (1.55 if not aften else 0.6)
 
 
 # ---------------- Kamera og beregning ----------------

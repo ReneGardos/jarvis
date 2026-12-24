@@ -78,6 +78,10 @@ async def run(browser, name, w, h, touch):
         from pypdf import PdfReader
         r = PdfReader(str(files["pdf"])); assert len(r.pages) == n; assert "Facader" in "".join(x.extract_text() for x in r.pages)
     except ImportError: pass
+    await page.locator("[data-foto='bad']").check(); assert await page.locator("[data-foto]:checked").count() == 5
+    async with page.expect_download(timeout=60000) as d: await page.locator("[data-fotohent]").click()
+    py = pathlib.Path(f"/tmp/ark-{name}.py"); await (await d.value).save_as(py); compile(py.read_text(encoding="utf-8"), "blender.py", "exec"); assert "5 billeder" in await page.inner_text(".as-fmsg"); await page.locator(".as-foto").scroll_into_view_if_needed(); await shot("foto")
+    assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (name, "vandret scroll, foto")
     # 3) ret med ord: stor ændring spørger først
     await page.locator(".ws-modes [data-mode='plan']").click(); await page.wait_for_timeout(500)
     if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
