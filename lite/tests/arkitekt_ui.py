@@ -46,8 +46,15 @@ async def run(browser, name, w, h, touch):
     # 1) nyt hus uden AI
     if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
     if (await page.inner_text("#cadMode")) != "Ny": await page.locator("#cadMode").click()
-    await skriv("Design a modern Scandinavian house with 150 square meters, three bedrooms, two bathrooms and integrated garage")
-    try: await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('Garage')", timeout=30000)
+    KLAR = "import('./core.js').then(m => (m.state.settings.cadModel?.labels || []).some(l => l.text === 'Garage'))"
+    for _ in range(2):   # appen kan tegne siden om, mens den starter – så skrives sætningen igen
+        await skriv("Design a modern Scandinavian house with 150 square meters, three bedrooms, two bathrooms and integrated garage")
+        for _ in range(60):
+            if await page.evaluate(KLAR): break
+            await page.wait_for_timeout(250)
+        else: continue
+        break
+    try: assert await page.evaluate(KLAR)
     except Exception: raise AssertionError((name, "huset kom ikke", await page.inner_text("#cadMsg"), await page.inner_text("#cadMode"), await page.input_value("#cadPrompt"), errors[:5], (await page.evaluate(ORD) or "")[:200]))
     await page.wait_for_timeout(900); await shot("plan")
     # 2) tegningssættet
