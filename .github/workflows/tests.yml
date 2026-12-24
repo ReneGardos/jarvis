@@ -56,7 +56,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: IFC, DXF, Excel og PDF læst af uafhængige programmer
         run: |
-          pip install ifcopenshell==0.8.4 ezdxf openpyxl pypdf playwright==1.49.1
+          pip install ifcopenshell==0.8.4 pytest ezdxf openpyxl pypdf playwright==1.49.1
           python lite/tests/arkitekt_filer.py
       - name: Arkitekten i browseren (beskriv → tegningssæt → filer → ret med ord → IFC ind igen)
         run: |
