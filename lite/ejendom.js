@@ -97,6 +97,8 @@ export function houseFromDossier(d) {
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
   if (etager > 1) m.floors = Math.min(3, etager);
   if (fp) m = applyFootprint(m, fp);
+  // en åbning, der ikke kan være på sin væg i den rigtige husform, tages væk (ellers er tegningen ugyldig)
+  if (fp) for (const w of m.walls) { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); if (w.openings?.length) w.openings = w.openings.filter((o) => o.pos - o.width / 2 >= 50 && o.pos + o.width / 2 <= L - 50); }
   const notes = [
     fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Højdemodel (målt)" ? "Danmarks Højdemodel (laserscanning)" : d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : (d.fodaftryk_kilde === "GeoDanmark" ? "GeoDanmarks officielle bygningsomrids" : "kortets bygningsomrids")} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
       : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
