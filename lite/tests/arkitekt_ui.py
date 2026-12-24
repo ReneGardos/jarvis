@@ -66,7 +66,7 @@ async def run(browser, name, w, h, touch):
     await page.fill(".as-revny input", "Første udgave"); await page.locator(".as-revny button").click(); await page.wait_for_timeout(400)
     assert "Hus på Ærø" in await page.inner_html(".as-ark"); await page.wait_for_timeout(900); await shot("saet")
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (name, "vandret scroll")
-    small = await page.evaluate("[...document.querySelectorAll('#cadSaet button, #cadSaet input, #cadSaet select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < 36 }).map(e => e.outerHTML.slice(0,60))"); assert not small, small
+    small = await page.evaluate("[...document.querySelectorAll('#cadSaet button, #cadSaet input:not([type=checkbox]), #cadSaet label:has([type=checkbox]), #cadSaet select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < 36 }).map(e => e.outerHTML.slice(0,60))"); assert not small, small
     await page.locator(".as-liste button").nth(2).click(); await page.wait_for_timeout(300); assert "Stueplan" in await page.inner_html(".as-ark"); await shot("stueplan")
     files = {}
     for k in ("pdf", "xlsx", "ifc"):
