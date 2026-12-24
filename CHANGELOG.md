@@ -1,6 +1,19 @@
 # Changelog
 
-## v374 – Træk og slip: finger, vægge, døre og vinduer i 3D
+## App v375 – "Stue/alrum er et skur": tag et rum ud af huset med ord
+- Er et skur, et udhus eller en garage tegnet som et rum i huset, så sig eller skriv det: "Stue/alrum er et skur", "depotet er ikke en del af huset" eller "gør værelse 5 til en garage". Rummet tages ud af boligen og står som bygning på grunden; væggen ind mod huset bliver ydervæg, og taget dækker kun huset.
+- Virker på den tegning, du allerede har åben – uden at hente adressen igen, og uden AI.
+- Hus fra adresse: en dør eller et vindue, der ikke kunne være på sin væg i husets rigtige form, gav en ugyldig tegning. De tages nu væk.
+
+## App v374 – Jarvis hører dig rigtigt oftere
+- **Tabte sætninger:** talegenkendelsen svarede nogle gange med en opdigtet undertekst-linje oven i rigtig tale (6 af 35 målte optagelser). Den blev smidt væk, og Jarvis troede, der ikke blev sagt noget. Nu høres lyden igen.
+- **To modeller hører med:** hver sætning høres af begge Groq-talemodeller. Jarvis tager den udgave, der giver mening, og AI'en ser begge, når den er i tvivl.
+- **"Mente du …?"** Lyder det som to ting, kan den anden vælges med ét tryk. Det forkerte tages tilbage.
+- **Ret og husk:** på Bordet står der, hvad der blev hørt. Tryk Ret, så huskes rettelsen til næste gang, på alle dine enheder. "Glem det, du har lært" sletter det igen.
+- Ord som "flyver", "grav", "plagat" og "pde" lige efter en ordre bliver til flyer, graf, plakat og pdf.
+- Ordrer, der også står i ordlisten, bliver ikke længere forvekslet med et ekko.
+
+## v376 – Træk og slip: finger, vægge, døre og vinduer i 3D
 
 - **Fingertræk fra menuen virker nu på telefon og iPad:** hold et øjeblik på et element og træk det ud (et lodret strøg ruller stadig listen). Før blev trækket afbrudt.
 - **Skillevæg** i menuen Indsæt: slip den i et rum, så deler den rummet fra væg til væg på den korte led. Træk en dør ind i den bagefter.

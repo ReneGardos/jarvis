@@ -46,3 +46,16 @@ test("René 24/12 på iPhone: vil have noget ANDET end det, der ligger fremme", 
   for (const t of ["gå ind og skriv et dokument", "lav noget med mine regninger", "find ud af hvad klokken er", "lav en tabel på tegningen af kunder", "send en mail", "jeg vil noget helt andet"]) assert.ok(!B.aboutDrawing(t, b.panels[0].scene), t);
   const p = B.boardPrompt(b, "x", [{ said: "tegn en raket", did: "raket tegnet" }]); assert.match(p[1].content, /Lige før:\n- René: "tegn en raket" → raket tegnet/); assert.equal(B.cleanPlan({ do: [{ op: "undo" }, { op: "new", kind: "dok", about: "hunde" }] }, b).do[1].about, "hunde");
 });
+
+test("Jarvis lærer af rettelser og vælger mellem to udgaver", async () => {
+  const L = await import("../laert.js"), { useLearned } = await import("../say.js"); let l = L.learn([], "Læv en kraft over mine penge", "lav en graf over min omsætning"); l = L.learn(l, "Vis kvartalshulet", "vis kvartalsholdet");
+  assert.equal(L.apply(l, "læv en kraft over mine penge."), "lav en graf over min omsætning"); assert.equal(L.apply(l, "luk kvartalshulet nu"), "luk kvartalsholdet nu"); assert.equal(L.apply(l, "tegn en raket"), "tegn en raket");
+  assert.equal(L.apply(L.learn([], "tegn en hus", "tegn et hus"), "tegn en bil"), "tegn en bil", "almindelige ord læres ikke enkeltvis"); assert.equal(L.learn(l, "Ens", "ens").length, 2);
+  useLearned(l); assert.equal(wish("Læv en kraft over mine penge"), "lav en graf over min omsætning"); useLearned([]);
+  const ok = (t) => wantsBoard(wish(t)) || wantsSketch(wish(t)); assert.deepEqual(L.choose(["Hvem kraft med a", "Lav en graf med a 1 og b 2"], ok), { text: "Lav en graf med a 1 og b 2", alt: "Hvem kraft med a" }); assert.equal(L.choose(["noget", "andet"], ok).text, "noget"); assert.equal(L.choose(["Tegn en bil", "tegn en bil."], ok).alt, "");
+  assert.ok(L.alike("læv en kraft", "lav en graf") > 0.6 && L.alike("tegn en raket", "vis mine opgaver") < 0.5);
+});
+test("ting, der er stavet forkert, rettes kun lige efter en ordre", () => {
+  for (const [a, b] of [["lav en flyver til julefrokosten", "lav en flyer til julefrokosten"], ["lav en grav med a 1 og b 2", "lav en graf med a 1 og b 2"], ["skriv et dokoment om hunde", "skriv et dokument om hunde"], ["Læv en plagat", "lav en plakat"], ["lav en pde", "lav en pdf"]]) assert.equal(wish(a), b);
+  for (const t of ["tegn en flyver", "tegn en grav", "sæt sofaen i stuen", "skriv et essay", "vis mig et billede af en grav", "lav en middagsplan", "gør graven større"]) assert.equal(wish(t), t);
+});

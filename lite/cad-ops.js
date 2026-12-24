@@ -163,6 +163,37 @@ export function applyOp(model, op) {
       }
       throw new Error(`Jeg fandt ${want === "door" ? "ingen dør" : want ? "intet vindue" : "ingen åbning"} i ${r.navn}${s ? " mod " + SIDE_NAME[s] : ""}.`);
     }
+    if (kind === "udskil") {
+      // Et rum, der i virkeligheden er et skur/udhus/garage op ad huset: tag det ud af boligen og tegn det som bygning på grunden
+      const r = need(op.rum), others = rooms.filter((o) => o !== r); if (!others.length) throw new Error("Det er husets eneste rum – det kan ikke skilles fra.");
+      const B = r.bbox, inOther = (x, y) => others.some((o) => x > o.bbox.x0 - 60 && x < o.bbox.x1 + 60 && y > o.bbox.y0 - 60 && y < o.bbox.y1 + 60);
+      const extT = m.walls.find((w) => w.type !== "int")?.thickness || 300, cuts = new Map(); let faelles = 0;
+      const lineOf = (sd) => { const h = wallsOnSide(m, r, sd)[0]?.w; return h ? (isV(h) ? h.x1 : h.y1) : null; };
+      for (const sd of ["n", "s", "e", "w"]) for (const { w } of wallsOnSide(m, r, sd)) {
+        const v = isV(w), L = len(w), s0 = v ? w.y1 : w.x1, e0 = v ? w.y2 : w.x2, dir = e0 >= s0 ? 1 : -1;
+        // skær præcis i hjørnerne: dér, hvor rummets tværvægge står (ellers ved rummets kant)
+        const lo = lineOf(v ? "s" : "w") ?? (v ? B.y0 : B.x0), hi = lineOf(v ? "n" : "e") ?? (v ? B.y1 : B.x1);
+        let [d0, d1] = [(lo - s0) * dir, (hi - s0) * dir].sort((a, b) => a - b); d0 = Math.max(0, d0); d1 = Math.min(L, d1); if (d0 < 350) d0 = 0; if (L - d1 < 350) d1 = L; if (d1 - d0 < 200) continue;
+        const mid = s0 + dir * (d0 + d1) / 2, k = v ? w.x1 : w.y1, ud = sd === "n" || sd === "e" ? 700 : -700, shared = v ? inOther(k + ud, mid) : inOther(mid, k + ud);
+        if (shared) faelles++;
+        cuts.set(w, { d0, d1, shared });
+      }
+      if (!cuts.size) throw new Error(`Jeg kan ikke finde væggene omkring ${r.navn}.`);
+      if (!faelles) throw new Error(`${r.navn} hænger ikke sammen med resten af huset.`);
+      const piece = (w, a, z, over = {}) => { const L = len(w), ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L; return { ...w, ...over, x1: Math.round(w.x1 + ux * a), y1: Math.round(w.y1 + uy * a), x2: Math.round(w.x1 + ux * z), y2: Math.round(w.y1 + uy * z), openings: (w.openings || []).filter((o) => o.pos - o.width / 2 >= a - 20 && o.pos + o.width / 2 <= z + 20 && !(over.type === "ext" && o.type === "door")).map((o) => ({ ...o, pos: Math.round(o.pos - a) })) }; };
+      const inside = (x, y, pad = 0) => x > B.x0 - pad && x < B.x1 + pad && y > B.y0 - pad && y < B.y1 + pad, walls = [];
+      for (const w of m.walls) {
+        const c = cuts.get(w); if (!c) { if (!(inside(w.x1, w.y1, -100) && inside(w.x2, w.y2, -100))) walls.push(w); continue; }
+        const L = len(w); if (c.d0 > 100) walls.push(piece(w, 0, c.d0)); if (c.shared) walls.push(piece(w, c.d0, c.d1, { type: "ext", thickness: extT })); if (L - c.d1 > 100) walls.push(piece(w, c.d1, L));
+      }
+      m.walls = walls; m.labels = (m.labels || []).filter((l) => !inside(l.x, l.y) && !(inside(l.x, l.y, 700) && !inOther(l.x, l.y)));   // også tekster, der stod i døråbningen ind til rummet m.items = (m.items || []).filter((t) => !inside(t.x, t.y));
+      if (m.roofParts) { m.roofParts = m.roofParts.filter((q) => !inside((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, 400)); if (m.roofParts.length < 2) delete m.roofParts; }
+      const want = norm(op.type || op.til), type = /garage/.test(want) ? "Garage" : /carport/.test(want) ? "Carport" : /udhus/.test(want) ? "Udhus" : /anneks/.test(want) ? "Anneks" : r.area < 25 ? "Skur" : "Udhus", h = extT / 2;
+      const nr = (m.site?.udhuse || []).filter((u) => String(u.type).startsWith(type)).length;
+      m.site = { ...(m.site || {}), udhuse: [...(m.site?.udhuse || []), { type: nr ? `${type} ${nr + 1}` : type, areal: Math.round(r.area), fraHus: true, pts: [[B.x0 - h, B.y0 - h], [B.x1 + h, B.y0 - h], [B.x1 + h, B.y1 + h], [B.x0 - h, B.y1 + h]].map(([x, y]) => [Math.round(x), Math.round(y)]) }] };
+      F.renameFinish(m, r.navn, "\u0000"); if (m.finish?.rum) delete m.finish.rum["\u0000"];
+      return { m, tekst: `${r.navn} (${dk(r.area)} m²) er taget ud af boligen og står nu som ${type.toLowerCase()} på grunden. Væggen ind mod huset er nu ydervæg.` };
+    }
     if (kind === "gulv" || kind === "vaeg") {
       // Overflader: gulv (planker, sildeben, klinker …) eller væg (maling, fliser) i ét rum eller i hele huset
       const table = kind === "gulv" ? F.GULVE : F.VAEGGE, raw = String(op.materiale || op.farve || op.type || ""), key = table[raw] ? raw : (F.finishOps(`${kind === "gulv" ? "gulv" : "væg"} ${raw}`, m).find((o) => o.op === kind) || {}).materiale;
@@ -307,6 +338,7 @@ Mulige ændringer (brug rummenes navne præcis som de står i listen):
 {"op":"indret","rum":"Værelse 1"}   // møblér rummet efter dets type; uden "rum" = hele huset.   {"op":"ryd_moebler","rum":"Stue"}
 Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"del_rum","rum":"Stue"}   // sæt en væg (med dør) dér, hvor et åbent, vinklet rum knækker – fx mellem stue og spisestue. "aaben":true = uden dør
+{"op":"udskil","rum":"Værelse 4","type":"skur"}   // rummet er i virkeligheden et skur/udhus/garage/carport bygget op ad huset og ikke en del af boligen: tag det ud af huset og tegn det som bygning på grunden
 {"op":"udestue","rum":"Stue"}   // gør rummet til en let tilbygning/udestue med glasvægge og eget fladt tag
 {"op":"terrasse","side":"syd","bredde":6000,"dybde":4000,"rum":"Stue"}   // terrasse på grunden op ad huset; "rum" = ud for det rum; mål og side kun hvis de bliver nævnt.   {"op":"fjern_terrasse"}
 {"op":"indkoersel","side":"øst","bredde":3500}   // indkørsel fra huset ud til skel.   {"op":"fjern_indkoersel"}
@@ -347,13 +379,18 @@ export function looksLikeEdit(text, m) {
   if (/\b(adresse|matrikel|byggesag|ny tegning|tegn et (nyt )?hus|\d{4}\s+[a-zæøå])/i.test(t)) return false;   // nyt hus eller adresseopslag hører ikke til her
   const verb = /(^|\s)(mal|læg|vælg|flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
-  const thing = /gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
+  const thing = /del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
+const SKUR_RE = /(?:(?:^|\s)er|(?:^|\s)til)\s+(?:bare\s+|kun\s+)?(?:et|en)\s+(skur|udhus|garage|carport|anneks)|ikke\s+(?:en\s+)?del\s+af\s+(?:huset|boligen)/i;
 const STRUKTUR = /(^|\s)(flyt|ryk|fjern|slet|del|udvid|forstør|formindsk|omdøb|kald|drej|vend|spejl|åbn|luk)|dør|vindue|taget|etage|terrasse|indkørsel|udestue|tilbygning/i;
 export async function editWithAI(generate, m, text) {
   // Overflader og indretning forstås uden AI ("klinker i badet", "indret i dansk design") – hurtigt, og virker uden net
+  // "X er et skur" / "gør X til et udhus" / "X er ikke en del af huset" forstås også uden AI
+  const sk = SKUR_RE.exec(text);
+  if (sk) { const navne = F.roomsInText(text, namedRooms(m).map((r) => r.navn)).filter((n) => n !== "*"); if (navne.length) { const o = applyOps(m, navne.map((n) => ({ op: "udskil", rum: n, type: sk[1] || "" }))); return { m: o.m, changed: o.changed, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; } }
   const lokale = STRUKTUR.test(text) ? [] : F.finishOps(text, m);
   if (lokale.length) { const o = applyOps(m, lokale); if (o.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; }
   // Tilbygning, garage, facade og engelske sætninger forstås også uden AI
