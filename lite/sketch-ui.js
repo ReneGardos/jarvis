@@ -120,7 +120,7 @@ export function micState() {
 export function hear(text, { quiet = false } = {}) {
   const t = wish(text); if (!t) return Promise.resolve();
   // "lav en graf …" / "lav en pdf" / "vis et billede af …" mens lærredet er åbent: tag tegningen med over på Bordet
-  if (!quiet && deps.go && ["graf", "dok", "billede"].includes(boardKind(t))) return import("./bord-ui.js").then((B) => { B.adopt(S().scene, S().mode); deps.go("bord"); return B.hear(t); });
+  if (!quiet && deps.go && ["graf", "dok", "billede", "design", "hus", "ting", "liste"].includes(boardKind(t))) return import("./bord-ui.js").then((B) => { B.adopt(S().scene, S().mode); deps.go("bord"); return B.hear(t); });
   if (!quiet) showHeard(t);
   // Sætninger, der kommer, mens Jarvis tegner, samles til én besked – så "tegn et hus" + "med rød dør" bliver ét ønske.
   const it = sketchIntent(t);
@@ -211,6 +211,7 @@ async function draw(text, { video = false } = {}) {
   const ops = parseOps(raw);
   lastAi = { said: text, ops };
   if (!ops) { setStatus("Jeg forstod ikke svaret – sig det gerne igen"); return false; }
+  if (ops.andet && deps.go) { redraw(); const Bd = await import("./bord-ui.js"); Bd.adopt(s.scene, s.mode); deps.go("bord"); Bd.hear(text); return false; }   // ikke en tegning: tag den med over på Bordet, hvor alt kan laves
   undo = pushUndo(undo, s.scene);
   const r = applyOps(s.scene, expandLib(ops, s.scene));
   s.scene = r.scene; persist();

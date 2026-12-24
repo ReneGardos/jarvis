@@ -1,5 +1,14 @@
 # Changelog
 
+## App v370 – Bordet forstår, hvad du vil have – også når det er noget helt andet
+- **"Gå ind og skriv et dokument i stedet"** laver nu et dokument og lægger raketten væk. Før blev sætningen sendt til tegneren, som malede et dokument oven på raketten (Renés iPhone 24/12 kl. 14.58).
+- Kun det, der tydeligt handler om tegningen, går til tegneren. Alt andet vurderes ud fra hele bordet og det, der blev sagt lige før.
+- **Protest virker:** "nej, ikke det" tager det sidste tilbage. "Nej, jeg vil have en graf …" gør det og laver grafen.
+- "Gå ind og …", "hop over og …", "jeg sagde …", "jeg vil hellere have …", "kom med …" og "lav den om til en pdf" forstås.
+- Et tomt dokument spørger, hvad der skal stå, og næste sætning bliver skrevet. Afsnittene kommer frem, mens de skrives.
+- Bordet viser tydeligt, hvad der blev hørt og gjort, og foreslår næste skridt, der kan siges eller trykkes. Lyttebjælken dækker ikke længere knapperne.
+- Talegenkendelsen får ordrer med, der passer til det, der ligger fremme.
+
 ## v369 – Samtaler fra telefonen dukker op på iPad'en med det samme
 
 - **Rettet:** Når iPad'en hentede samtaler fra telefonen, blev chatten ikke tegnet om. Man så den gamle udgave (uden telefonens seneste beskeder), og telefonens nye samtaler kom først i menuen, når man gik ud og ind af chatten. Nu vises de med det samme, og chatten står ved sidste svar.

@@ -36,3 +36,13 @@ test("René 23/12 på iPhone: ordret, hvad talegenkendelsen skrev", async () => 
 test("almindelige sætninger bliver ikke rettet i stykker", () => {
   for (const t of ["hvis du får tid, så ring til Hansen", "lov mig at du husker det", "tegnet på bagsiden er rødt", "tegn en hund", "lav en 3D-tegning af en bil", "vis mig et billede af en ørn", "sæt grafen ind i pdf'en", "tegn stolen", "lag på lag"]) assert.equal(wish(t), t, t);
 });
+test("René 24/12 på iPhone: vil have noget ANDET end det, der ligger fremme", async () => {
+  const B = await import("../bord.js"), { emptyScene } = await import("../sketch.js"), { INSTEAD, protest } = await import("../say.js"), { unfinished } = await import("../live-voice.js");
+  const b = B.newPanel(B.emptyBoard(), { kind: "tegning", title: "raket", scene: { ...emptyScene("raket"), objects: { raket: { x: 0, y: 0, w: 1, h: 1 } } } }).board, k = (t) => B.boardIntent(wish(t), b)?.[0].kind;
+  for (const [t, kind] of [["Gå ind og skriv et dokument i stedet for,", "dok"], ["Kan du ikke lave det om til et dokument i stedet", "dok"], ["Nej, jeg vil have et dokument", "dok"], ["jeg sagde et dokument", "dok"], ["jeg vil hellere have en graf over min omsætning", "graf"], ["Gå ind og lav en flyer", "design"], ["hop over og skriv et brev til udlejeren", "dok"], ["kom med en liste over mine kunder", "liste"], ["jeg skal bruge et regneark", "graf"], ["start på et nyt dokument om hunde", "dok"], ["tegn et hus på 100 kvadratmeter i stedet for", "hus"]]) assert.equal(k(t), kind, t);
+  assert.ok(INSTEAD.test("skriv et dokument i stedet for,") && INSTEAD.test("jeg vil hellere have en graf") && !INSTEAD.test("stil den et andet sted")); assert.ok(!unfinished("Gå ind og skriv et dokument i stedet for,"));
+  assert.deepEqual(protest("nej, ikke det"), { nej: true, rest: "" }); assert.equal(protest("Nej, jeg vil have et dokument").nej, true); assert.equal(protest("nej tak").nej, false); assert.equal(protest("tegn en raket").nej, false);
+  for (const t of ["gør den større", "mal den blå", "sæt en flamme på raketten", "tilføj nogle stjerner", "skriv Apollo på raketten"]) assert.ok(B.aboutDrawing(t, b.panels[0].scene), t);
+  for (const t of ["gå ind og skriv et dokument", "lav noget med mine regninger", "find ud af hvad klokken er", "lav en tabel på tegningen af kunder", "send en mail", "jeg vil noget helt andet"]) assert.ok(!B.aboutDrawing(t, b.panels[0].scene), t);
+  const p = B.boardPrompt(b, "x", [{ said: "tegn en raket", did: "raket tegnet" }]); assert.match(p[1].content, /Lige før:\n- René: "tegn en raket" → raket tegnet/); assert.equal(B.cleanPlan({ do: [{ op: "undo" }, { op: "new", kind: "dok", about: "hunde" }] }, b).do[1].about, "hunde");
+});
