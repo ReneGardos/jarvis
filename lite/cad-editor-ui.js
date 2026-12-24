@@ -752,6 +752,10 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     load(m) { hist = new E.History(m); selected = null; temp = null; fit(); draw(); },
     redraw: draw,
     fit() { fit(); draw(); },
+    /** Til træk og slip udefra (cad-drop-ui.js): tegnefladen, punktet under en skærmposition (mm) og valg af et møbel. */
+    surface: svg,
+    pointAt(cx, cy) { const r = svg.getBoundingClientRect(); return cx < r.left || cx > r.right || cy < r.top || cy > r.bottom ? null : toModel({ clientX: cx, clientY: cy }); },
+    selectItem(id) { selected = id ? { item: id } : null; draw(); },
     /** Zoom ind på et udsnit { minX, minY, w, d } (mm) og vis en markering (funktion af skalaen → SVG) i nogle sekunder. */
     focus(box, mark = null, ms = 7000) { focusBox = box || null; focusMark = mark; fit(); draw(); clearTimeout(flashT); flashT = setTimeout(() => { focusMark = null; focusBox = null; if (host.isConnected) draw(); }, ms); },
   };
