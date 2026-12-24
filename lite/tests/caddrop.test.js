@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { demoHouse, validateModel, mesh3d } from "../cad.js";
 import { CATALOG } from "../cad-items.js";
-import { dropMenu, slip, flyt, drej, slet, snapMoebel, naermesteVaeg, moebelVed, erAabning, navnAf, AABNINGER, fri, skillevaeg, aabningVed, flytAabning, sletAabning, aabningISigte, punktPaaVaeg, pladsLangsVaeg, kortVaeg } from "../cad-drop.js";
+import { dropMenu, slip, flyt, drej, slet, snapMoebel, naermesteVaeg, moebelVed, erAabning, navnAf, AABNINGER, fri, skillevaeg, aabningVed, flytAabning, sletAabning, aabningISigte, punktPaaVaeg, pladsLangsVaeg, kortVaeg, afstande, forhaandsvis, forhaandsvisAabning, vaegISigte, flytVaeg, sletVaeg, noegleUdenMoebler } from "../cad-drop.js";
 
 // Et enkelt hus: 8 × 6 m med én indervæg ved x = 5000
 const hus = () => ({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 400 }, labels: [], items: [], walls: [
@@ -116,4 +116,36 @@ test("kort væg: står vinkelret ud fra den nærmeste væg, ind i rummet hvor de
 });
 test("pladsen langs væggen findes uden at ændre tegningen (til at vise, hvor døren lander, mens den trækkes)", () => {
   const m = hus(); assert.equal(pladsLangsVaeg(m, 0, 0, [5800, 0]), 5800); assert.equal(pladsLangsVaeg(m, 0, 0, [99999, 0]), 8000 - 600 - 120); assert.equal(pladsLangsVaeg(m, 3, 0, [0, 0]), null); assert.equal(m.walls[0].openings[0].pos, 2000);
+});
+
+test("afstande: fri plads i de fire retninger, målt til væggens flade og til andre møbler", () => {
+  const m = hus(), A = Object.fromEntries(afstande(m, [2000, 2500, 3000, 3500]).map((x) => [x.side, x.mm]));
+  assert.deepEqual(A, { n: 2500 - 150, s: 2500 - 150, e: 2000 - 54, w: 2000 - 150 });
+  const n = slip(m, "sofabord", [4000, 3000]).m, e = afstande(n, [2000, 2500, 3000, 3500]).find((x) => x.side === "e"); assert.equal(e.mm, 4000 - CATALOG.sofabord.w / 2 - 3000); assert.equal(e.mod, "sofabord"); assert.deepEqual(e.a, [3000, 3000]);
+  assert.equal(afstande(n, [2000, 2500, 3000, 3500], n.items[0].id).find((x) => x.side === "e").mod, "væg", "møblet selv tæller ikke");
+});
+test("forhåndsvisning viser det, der sker ved slip – uden at ændre tegningen", () => {
+  const m = hus(), foer = JSON.stringify(m);
+  for (const [type, pt] of [["sofa", [2500, 5600]], ["spisebord", [2500, 3000]], ["vindue", [6500, 5800]], ["doer", [5100, 1200]], ["skillevaeg", [2500, 3000]], ["kortvaeg", [2500, 5200]]]) { const f = forhaandsvis(m, type, pt), r = slip(m, type, pt); assert.ok(!f.fejl, type + ": " + f.fejl); assert.equal(f.hjoerner.length, 4); assert.ok(f.maal.length >= 1, type + " har mål"); assert.deepEqual(f.m.walls, r.m.walls, type);
+    if (r.id) assert.deepEqual([f.x, f.y, f.rot], [r.m.items[0].x, r.m.items[0].y, r.m.items[0].rot], type); }
+  assert.equal(JSON.stringify(m), foer); assert.match(forhaandsvis(m, "vindue", [2500, 3000]).fejl, /ydervæg/);
+  const n = slip(m, "spisebord", [2500, 3000]).m; assert.equal(forhaandsvis(n, "sofabord", [2500, 3000]).status, "optaget"); assert.equal(forhaandsvis(n, "sofabord", [2500, 1500]).status, "ok");
+  const id = n.items[0].id, fl = forhaandsvis(n, "spisebord", [2600, 3100], { id }); assert.equal(fl.status, "ok", "kolliderer ikke med sig selv"); assert.equal(fl.m.items.length, 1);
+  // et møbel, der er gjort større, måles med sit rigtige mål
+  const stor = { ...n, items: [{ ...n.items[0], type: "sofa", w: 3000, d: 1200 }] }, g = flyt(stor, id, [2500, 5400]).m.items[0]; assert.equal(g.y, 6000 - 150 - 20 - 600);
+  const a = forhaandsvisAabning(m, 0, 0, [6000, 0]); assert.equal(a.o.pos, 6000); assert.deepEqual(a.maal.map((x) => x.mm), [5400, 1400]);
+});
+test("en indervæg flyttes sidelæns: vægge, der støder til, følger med, og rummenes nye areal vises", () => {
+  const m = hus(); m.walls.push({ x1: 5000, y1: 3000, x2: 8000, y2: 3000, thickness: 108, type: "int", openings: [{ type: "door", width: 800, height: 2100, sill: 0, pos: 1800 }] }); m.labels = [{ x: 2500, y: 3000, text: "Stue" }, { x: 6500, y: 1500, text: "Bad" }, { x: 6500, y: 4500, text: "Værelse" }];
+  const r = flytVaeg(m, 4, [4020, 1000]); assert.ok(r.m, r.fejl); assert.equal(r.d, -1000); assert.deepEqual([r.m.walls[4].x1, r.m.walls[4].x2], [4000, 4000]); assert.equal(r.m.walls[5].x1, 4000, "tværvæggen forlænges"); assert.equal(r.m.walls[5].openings[0].pos, 2800, "døren bliver, hvor den var"); assert.ok(validateModel(r.m).ok);
+  const R = Object.fromEntries(r.rum.map((x) => [x.navn, x])); assert.ok(R.Stue.efter < R.Stue.foer - 5 && R.Bad.efter > R.Bad.foer + 2, JSON.stringify(r.rum)); assert.match(r.tekst, /100 cm/); assert.equal(m.walls[4].x1, 5000);
+  assert.equal(flytVaeg(m, 4, [-9000, 0]).m.walls[4].x1, 900, "mindst 90 cm til den næste væg"); assert.equal(flytVaeg(m, 4, [5010, 0]).d, 0);
+  assert.match(flytVaeg(m, 4, [6600, 0]).fejl, /dør eller et vindue/); assert.match(flytVaeg(m, 0, [0, 500]).fejl, /Ydervægge/);
+  const s = sletVaeg(m, 5); assert.equal(s.m.walls.length, 5); assert.match(s.tekst, /bærende/); assert.match(sletVaeg(m, 0).fejl, /Ydervægge/);
+});
+test("sigtelinjen finder en indervæg oppefra, men ikke gennem taget eller en ydervæg", () => {
+  const m = hus(), o = [2000, 3000, 6000], l = Math.hypot(3000, 4500), d = [3000 / l, 0, -4500 / l]; assert.equal(vaegISigte(m, o, d), 4); assert.equal(vaegISigte(m, o, d, { tag: true }), null); assert.equal(vaegISigte(m, [2000, -5000, 1500], [0, 1, 0]), null, "ydervæggen står foran");
+});
+test("nøglen er ens, når kun møbler er ændret – så 3D ikke bygger huset om", () => {
+  const m = hus(), a = slip(m, "sofa", [2500, 3000]).m; assert.equal(noegleUdenMoebler(m), noegleUdenMoebler(a)); assert.notEqual(noegleUdenMoebler(m), noegleUdenMoebler(slip(m, "vindue", [6500, 5800]).m)); assert.notEqual(noegleUdenMoebler(m), noegleUdenMoebler(slip(m, "trappe", [2500, 3000]).m));
 });

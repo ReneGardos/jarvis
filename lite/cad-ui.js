@@ -15,7 +15,8 @@ import { doorCheck, removeGuessedDoors } from "./holo-info.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, roofThickness, takeoff, thicknessOf } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
-import { mountDrop, attach3d } from "./cad-drop-ui.js";
+import { mountDrop, attach3d, planHud } from "./cad-drop-ui.js";
+import { noegleUdenMoebler } from "./cad-drop.js";
 import { deckPlates, upperItems, stairRise } from "./levels.js";
 import { siteParts, addSiteElement, removeSiteElement } from "./site-elements.js";
 import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
@@ -390,10 +391,10 @@ export function renderDrawing(host) {
     } catch (err) { toast("⚠️ " + err.message); }
   });
   // Planen viser én etage ad gangen; rettelser på en øvre etage gemmes i dens egen plan
-  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, sections: () => planSections(getModel()) });
+  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, onDrag: planHud, sections: () => planSections(getModel()) });
   // Træk og slip i Plan: samme menu som i 3D
-  try { const lvlSet = (n) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, n) : n); refresh(); };
-    mountDrop($("#planEditor"), { kind: "plan", get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
+  try { const lvlSet = (n) => editor.apply(n);
+    mountDrop($("#planEditor"), { kind: "plan", get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, skaerm: (x, y) => editor.screenAt(x, y), vis: (f) => editor.preview(f?.m || null), undo: () => editor.undo(), placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
   paintLevels();
   setPane(pane, true);
   refresh();
@@ -1295,19 +1296,22 @@ async function draw3d(m, quick = false) {
   const host = $("#view3d");
   if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="empty">Ingen vægge endnu.</div>`; return; }
+  // Er kun møbler flyttet, sat ind eller slettet, bliver huset stående, og møblerne glider på plads
+  const noegle = noegleUdenMoebler(m, `|${curLevel() || ""}`);
+  if (view3d?.noegle === noegle && host.contains(view3d.renderer.domElement) && host.clientWidth) { view3d.moebler(m); return; }
   m = stacked(m);
   let THREE;
   try { THREE = await import(THREE_URL); } catch { return no3d(host, m); }
   if (!host.isConnected || quick && !view3d) return;
   // Det gamle hus slippes først, når det nye er tegnet: så genbruges de færdige shadere (ellers hakker hvert valg)
   const old = view3d; if (old) { try { old.release(); } catch {} view3d = null; }
-  try { build3d(THREE, host, m, quick); } finally { try { old?.free(); } catch {} }
+  try { build3d(THREE, host, m, quick); if (view3d && !quick) view3d.noegle = noegle; } finally { try { old?.free(); } catch {} }
 }
 function build3d(THREE, host, m, quick) {
   const W = host.clientWidth || 600, H = host.clientHeight || 420;
   if (!gl3d) {
     try { gl3d = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); gl3d.debug.checkShaderErrors = false; } catch { return no3d(host, m); }
-    gl3d.domElement.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl3d = null; if (view3d) setTimeout(() => draw3d(getModel()), 300); });
+    gl3d.domElement.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl3d = null; if (view3d) view3d.noegle = null; if (view3d) setTimeout(() => draw3d(getModel()), 300); });
   }
   const renderer = gl3d;
   if (host.firstChild !== renderer.domElement || host.childNodes.length > 1) host.replaceChildren(renderer.domElement);
@@ -1470,10 +1474,11 @@ function build3d(THREE, host, m, quick) {
     }
   } catch (e) { console.warn("etagedæk", e); }
   // Møbler og inventar (cad-3d-parts.js) – på alle etager; trappen når op til næste gulv
+  const lavMoebel = (t) => { const c = ITEMS[t.type], w = t.w || c.w, d = t.d || c.d, o = furniture(THREE, { ...t, w, d }, { ...c }, mat, FIN.palOf(m)); o.userData.form = `${t.type}|${w}|${d}`; return o; };
   for (const t of [...(m.items || []).map((x) => ({ ...x, floor: 0, z: 0 })), ...upperItems(m)]) {
     const c = ITEMS[t.type]; if (!c) continue;
     const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : c.h, tw = t.w || c.w, td = t.d || c.d;
-    if (t.type !== "trappe") { const o = furniture(THREE, { ...t, w: tw, d: td }, { ...c, h }, mat, FIN.palOf(m)); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; if (!t.floor && t.id) o.userData.itemId = t.id; scene.add(o); itemObjs.push(o); continue; }
+    if (t.type !== "trappe") { const o = lavMoebel(t); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; if (!t.floor && t.id) o.userData.itemId = t.id; scene.add(o); itemObjs.push(o); continue; }
     const n = 13, rise = stairRise(m, t.floor) / n, sm = mat(0xb08a5e, { roughness: 0.7 });
     for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(q ? td / n : tw, 40, q ? tw : td / n), sm); const along = -td / 2 + (i + 0.5) * td / n; st.position.set(t.x + (q ? along : 0), t.z + rise * (i + 1) - 20, -t.y - (q ? 0 : along)); st.castShadow = st.receiveShadow = true; scene.add(st); }
     // Vanger langs trappen, så den læses som én trappe og ikke løse brædder
@@ -1833,7 +1838,9 @@ function build3d(THREE, host, m, quick) {
     return ray.intersectObjects(scene.children.filter((o) => (o.isMesh || o.isGroup) && o !== measG && o.visible && o !== ground && !o.userData.deco), true).find((h) => h.object.isMesh && !h.object.userData.deco) || ray.intersectObject(ground)[0];
   };
   // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
-  try { if (!curLevel()) attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, render, busy: () => measuring || walk, signal: off.signal }, { get: getModel, set: (n) => { setModel(n); refresh(); }, toast }); } catch (e) { console.warn("træk og slip i 3D", e); }
+  let traek = null;
+  try { if (!curLevel()) traek = attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, wallObjs, lavMoebel, render, busy: () => measuring || walk, stop: () => { stop(); vel = [0, 0]; }, sePaaGulvet: () => { if (!walk && el < 1.1) flyTo({ el: 1.2 }); }, signal: off.signal },
+    { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: () => { editor.undo(); clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
   cv.addEventListener("click", (e) => {
     if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
     const hit = hitAt(e); if (!hit) return;
@@ -1872,6 +1879,14 @@ function build3d(THREE, host, m, quick) {
   update();
   view3d = {
     renderer,
+    /** Ret møblerne til, så de passer til tegningen – resten af huset røres ikke. */
+    moebler(n) { const vis = document.querySelector('.v3d-laymenu [data-v="items"]')?.getAttribute("aria-pressed") !== "false", nu = new Map((n.items || []).filter((t) => ITEMS[t.type] && t.type !== "trappe" && t.id).map((t) => [t.id, t])), glid = [];
+      for (let i = itemObjs.length - 1; i >= 0; i--) { const o = itemObjs[i], id = o.userData.itemId; if (!id) continue; const t = nu.get(id), c = t && ITEMS[t.type]; if (t && o.userData.form === `${t.type}|${t.w || c.w}|${t.d || c.d}`) { nu.delete(id); glid.push([o, t]); continue; } scene.remove(o); o.traverse((x) => { x.geometry?.dispose?.(); }); itemObjs.splice(i, 1); }
+      for (const t of nu.values()) { const o = lavMoebel(t); o.userData.itemId = t.id; o.position.set(t.x, 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; o.visible = vis; scene.add(o); itemObjs.push(o); }
+      // glid på plads (160 ms) i stedet for at springe
+      const fra = glid.map(([o]) => [o.position.x, o.position.z, o.rotation.y]), maal = glid.map(([, t], i) => { let r = ((t.rot || 0) * Math.PI) / 180; while (r - fra[i][2] > Math.PI) r -= 2 * Math.PI; while (r - fra[i][2] < -Math.PI) r += 2 * Math.PI; return [t.x, -t.y, r]; }), t0 = performance.now();
+      const skridt = (now) => { const k = calm ? 1 : Math.min(1, (now - t0) / 160), e = 1 - (1 - k) ** 3; glid.forEach(([o], i) => { o.position.x = fra[i][0] + (maal[i][0] - fra[i][0]) * e; o.position.z = fra[i][1] + (maal[i][1] - fra[i][1]) * e; o.rotation.y = fra[i][2] + (maal[i][2] - fra[i][2]) * e; }); render(); if (k < 1 && !off.signal.aborted) requestAnimationFrame(skridt); };
+      if (glid.some((_, i) => maal[i].some((v, q) => Math.abs(v - fra[i][q]) > 1e-3)) && !calm) requestAnimationFrame(skridt); else skridt(t0 + 999); traek?.paint(); },
     // Kameraet i husets egne mål (meter, z opad) – til fotostudiet
     kamera() { cam.updateMatrixWorld(); const d = cam.getWorldDirection(new THREE.Vector3()), p = cam.position, pos = [p.x / 1000, -p.z / 1000, p.y / 1000], dir = [d.x, -d.z, d.y], hh = m.wallHeight || 2600, inde = p.x > b.minX && p.x < b.maxX && -p.z > b.minY && -p.z < b.maxY && p.y < hh; return { pos, maal: pos.map((v, i) => v + dir[i] * 5), linse: 18 / (Math.tan((cam.fov * Math.PI) / 360) * cam.aspect), asp: cam.aspect, ude: !inde }; },
     cut(f) { clip.constant = f >= 0.999 ? 1e9 : Math.max(200, f * top); render(); },

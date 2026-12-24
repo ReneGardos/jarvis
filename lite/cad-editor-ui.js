@@ -8,6 +8,7 @@ import * as E from "./cad-edit.js";
 import { planLayers } from "./cad-build.js";
 import { detectRooms, dimGeometry, sectionLine } from "./cad-plan.js";
 import * as IT from "./cad-items.js";
+import * as DR from "./cad-drop.js";
 import * as FIN from "./finishes.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
 import * as DSG from "./design.js";
@@ -49,7 +50,7 @@ const PROMPT = {
   dim: "Mållinje – angiv første punkt (gemmes på tegningen):", area: "Areal: tryk på hjørnerne – tryk på første punkt eller skriv C for at lukke.", erase: "Tryk på det, der skal slettes.",
 };
 
-export function mountPlanEditor(host, { get, set, sections = () => [] }) {
+export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = null }) {
   let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
   let temp = null, firstWall = null, areaPts = [], areaDone = null;                                   // midlertidig model under træk (gemmes først når du slipper)
   const layers = { photo: false, dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true };
@@ -581,7 +582,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
           flash(`Midte ${pos} mm fra vægstart`);
         } else if (drag.kind === "label") temp = E.moveLabel(m, drag.k, p);
         else if (drag.kind === "site") { temp = moveSiteElement(m, drag.id, [raw[0] + drag.off[0], raw[1] + drag.off[1]]); flash("Flytter – slip for at lægge den"); }
-        else if (drag.kind === "item") { const q = [Math.round((raw[0] + drag.off[0]) / 50) * 50, Math.round((raw[1] + drag.off[1]) / 50) * 50]; temp = IT.moveItem(m, drag.id, q); flash(`X ${q[0]}  Y ${q[1]}`); }
+        else if (drag.kind === "item") { const it = m.items.find((x) => x.id === drag.id), f = DR.forhaandsvis(m, it.type, [raw[0] + drag.off[0], raw[1] + drag.off[1]], { id: drag.id }); if (!f.fejl) { temp = f.m; onDrag?.(f); } }
       } catch (e) { flash(e.message); }
       draw(); return;
     }
@@ -593,7 +594,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     ptrs.delete(ev.pointerId);
     if (!drag) return;
     if (drag.kind === "pinch") { if (ptrs.size === 0) drag = null; return; }
-    const d = drag; drag = null; flash("");
+    const d = drag; drag = null; flash(""); onDrag?.(null);
     if (d.moved) {
       if (d.kind === "pan") return;
       if (temp) { const n = temp; temp = null; commit(() => n); if (d.kind === "grip") selected = { wall: d.i }; draw(); }
@@ -602,7 +603,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     tap({ target: d.target }, toModel(ev));
   };
   svg.addEventListener("pointerup", up);
-  svg.addEventListener("pointercancel", (ev) => { ptrs.delete(ev.pointerId); drag = null; temp = null; flash(""); draw(); });
+  svg.addEventListener("pointercancel", (ev) => { ptrs.delete(ev.pointerId); drag = null; temp = null; flash(""); onDrag?.(null); draw(); });
   svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !drag) { cursor = null; draw(); } });
   svg.addEventListener("dblclick", () => { start = null; chainStart = null; setPrompt(); draw(); });
   svg.addEventListener("wheel", (ev) => {
@@ -756,6 +757,12 @@ export function mountPlanEditor(host, { get, set, sections = () => [] }) {
     surface: svg,
     pointAt(cx, cy) { const r = svg.getBoundingClientRect(); return cx < r.left || cx > r.right || cy < r.top || cy > r.bottom ? null : toModel({ clientX: cx, clientY: cy }); },
     selectItem(id) { selected = id ? { item: id } : null; draw(); },
+    /** Vis en tegning, som den ville se ud (mens noget trækkes) – null rydder. Gemmer intet. */
+    preview(m) { temp = m || null; draw(); },
+    /** Læg en ændring udefra ind som ét fortrydeligt trin – uden at zoome planen tilbage. */
+    apply(m) { selected = null; return commit(() => m); },
+    undo() { act("undo"); }, canUndo: () => hist.canUndo,
+    screenAt(x, y) { const p = svg.createSVGPoint(); p.x = x; p.y = -y; const q = p.matrixTransform(svg.getScreenCTM()); return [q.x, q.y]; },
     /** Zoom ind på et udsnit { minX, minY, w, d } (mm) og vis en markering (funktion af skalaen → SVG) i nogle sekunder. */
     focus(box, mark = null, ms = 7000) { focusBox = box || null; focusMark = mark; fit(); draw(); clearTimeout(flashT); flashT = setTimeout(() => { focusMark = null; focusBox = null; if (host.isConnected) draw(); }, ms); },
   };
