@@ -711,6 +711,29 @@ async def aerial(x: float, y: float, r: float = 40, size: int = 768, db=None) ->
     raise RuntimeError("Luftfotoet kunne ikke hentes lige nu – prøv igen om lidt (" + "; ".join(errs) + ")")
 
 
+def parse_boligsiden_buildings(a: dict) -> list[dict]:
+    """Bygningerne på adressen, hvis Boligsidens svar har dem med (feltnavnene er uofficielle – derfor flere muligheder).
+    Bruges kun, når BBR ikke kunne hentes: så kendes husets areal og udhusenes areal alligevel. Ren funktion."""
+    out = []
+    for b in (a.get("buildings") or a.get("bbrBuildings") or []) if isinstance(a, dict) else []:
+        if not isinstance(b, dict):
+            continue
+        navn = str(_first(b, "buildingName", "usageName", "usage", "name", "type") or "")
+        areal, bolig = _num(_first(b, "totalArea", "buildingArea", "builtArea", "area")), _num(_first(b, "housingArea", "livingArea"))
+        etager = _num(_first(b, "numberOfFloors", "floors"))
+        low = navn.lower()
+        kode = "910" if "garage" in low else "920" if "carport" in low else "940" if "drivhus" in low else "930" if re.search(r"udhus|skur|redskab", low) else \
+            "585" if "anneks" in low else ("120" if (bolig or re.search(r"enfamilie|parcel|bolig|villa|stuehus|række", low)) else "")
+        if not (areal or bolig):
+            continue
+        udhus = kode.startswith("9")
+        out.append({"anvendelse_kode": kode, "anvendelse": navn or ANVENDELSE.get(kode, "Ukendt"), "opfoert": _num(_first(b, "yearBuilt", "buildYear")), "ombygget": _num(_first(b, "yearRenovated")),
+                    # bebygget areal kendes kun sikkert for udhuse og huse i ét plan (ellers er tallet det samlede areal over flere etager)
+                    "bebygget_m2": areal if (udhus or (etager or 0) == 1) else None, "samlet_m2": areal, "bolig_m2": None if udhus else bolig, "erhverv_m2": None,
+                    "etager": etager, "ydervaeg": None, "tag": None, "varme": None, "braendsel": None, "punkt": None, "asbest": False, "kilde": "Boligsiden"})
+    return sorted(out, key=lambda x: -((x["bolig_m2"] or 0) * 10 + (x["bebygget_m2"] or 0)))
+
+
 async def boligsiden(client, adr: dict) -> dict:
     """Bedste forsøg: adressens egen side (handler, evt. annonce) og annoncer/handler i postnummeret."""
     out = {"adresse": None, "handler": [], "annoncer": [], "marked": {}}
@@ -726,6 +749,7 @@ async def boligsiden(client, adr: dict) -> dict:
             out["adresse"] = {"boligareal": _num(_first(a, "livingArea", "housingArea")), "grundareal": _num(_first(a, "lotArea", "plotArea")),
                               "vaerelser": _num(_first(a, "numberOfRooms", "rooms")), "byggeaar": _num(_first(a, "yearBuilt", "buildYear")),
                               "energimaerke": _first(a, "energyLabel") or None,
+                              "bygninger": parse_boligsiden_buildings(a),
                               "handler": [{"dato": _date(r.get("date")), "pris": _num(r.get("amount")), "type": r.get("type")} for r in regs[:8]],
                               "til_salg": ({"pris": _num(_first(case, "priceCash", "price")), "url": _first(case, "caseUrl", "url")} if case else None)}
     if re.fullmatch(r"\d{4}", pn):
@@ -889,6 +913,8 @@ async def dossier(db, adresse: str) -> dict:
     mb = {"matrikel": None, "bygninger": []} if isinstance(res["mat"], Exception) else res["mat"]
     salg = {} if isinstance(res["salg"], Exception) else res["salg"]
     mat, byg = mb["matrikel"], mb["bygninger"]
+    if not byg:   # uden BBR (ingen nøgle eller fejl): brug bygningerne fra Boligsiden, hvis de er med – så kendes husets og udhusenes areal
+        byg = list((salg.get("adresse") or {}).get("bygninger") or [])
     # Officielle GeoDanmark-omrids vinder over OpenStreetMap; husnumre fra OSM bruges stadig til at pege det rigtige hus ud
     osm_b = [] if isinstance(res["byg"], Exception) else res["byg"]
     gdk_b = [] if isinstance(res["gdk"], Exception) else res["gdk"]

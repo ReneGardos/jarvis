@@ -212,3 +212,16 @@ def test_parse_osm_map_builds_rings_and_borrows_house_numbers():
     b = D.parse_osm_map(body, to_utm)
     assert len(b) == 1 and b[0]["id"] == 100 and len(b[0]["ring"]) == 4 and 120 < b[0]["areal"] < 150
     assert b[0]["husnr"] == "31" and b[0]["vej"] == "danmarksgade" and b[0]["osm_type"] == "house"
+
+
+def test_boligsiden_bygninger_uden_bbr():
+    from app.services.dossier import parse_boligsiden_buildings, house_area_bbr
+    a = {"buildings": [{"buildingName": "Udhus", "totalArea": 49}, {"buildingName": "Fritliggende enfamiliehus", "totalArea": 99, "housingArea": 99, "numberOfFloors": 1, "yearBuilt": 1965},
+                       {"buildingName": "Garage", "totalArea": 14}, {"buildingName": "Tom"}]}
+    b = parse_boligsiden_buildings(a)
+    assert [x["anvendelse_kode"] for x in b] == ["120", "930", "910"]
+    assert b[0]["bebygget_m2"] == 99 and b[0]["bolig_m2"] == 99 and b[1]["bebygget_m2"] == 49 and b[1]["bolig_m2"] is None
+    assert house_area_bbr(b) == 99
+    # hus i to plan: det samlede areal er ikke grundplanen
+    assert parse_boligsiden_buildings({"buildings": [{"buildingName": "Villa", "totalArea": 180, "housingArea": 180, "numberOfFloors": 2}]})[0]["bebygget_m2"] is None
+    assert parse_boligsiden_buildings({}) == [] and parse_boligsiden_buildings({"buildings": "x"}) == []

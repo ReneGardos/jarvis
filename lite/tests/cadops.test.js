@@ -139,3 +139,19 @@ test("udskil: et skur, der er tegnet som rum i huset, tages ud og står på grun
   const before = detectRooms(m0).length, after = detectRooms(m).length; assert.equal(after, before - 1, `rum før ${before}, efter ${after}`);
   assert.ok(validateModel(m).ok !== false);
 });
+
+test("udskil: ét stort rum, der går fra huset og ud i fløjen – kun fløjen tages ud", async () => {
+  const { applyOps: ap, namedRooms: nr } = await import("../cad-ops.js"); const { validateModel } = await import("../cad.js");
+  const W = (x1, y1, x2, y2, type = "ext") => ({ x1, y1, x2, y2, type, thickness: type === "ext" ? 300 : 100, openings: [] });
+  // hus 9 × 8 m med en fløj 6 × 4 m mod øst; stuen (øst i huset) og fløjen er ét rum
+  const m0 = { units: "mm", wallHeight: 2500, roof: { type: "gable", pitch: 25 }, items: [],
+    walls: [W(0, 0, 9000, 0), W(9000, 0, 9000, 2000), W(9000, 2000, 15000, 2000), W(15000, 2000, 15000, 6000), W(15000, 6000, 9000, 6000), W(9000, 6000, 9000, 8000), W(9000, 8000, 0, 8000), W(0, 8000, 0, 0), W(4500, 0, 4500, 8000, "int")],
+    labels: [{ x: 2000, y: 4000, text: "Køkken" }, { x: 11000, y: 4000, text: "Stue" }] };
+  assert.equal(nr(m0).length, 2);
+  const o = ap(m0, [{ op: "udskil", rum: "Stue", type: "skur" }]); assert.ok(o.changed, o.fejl.join(" "));
+  const rs = nr(o.m), stue = rs.find((r) => r.navn === "Stue");
+  assert.ok(stue && stue.bbox.x1 < 9100 && stue.bbox.x0 > 4400, "stuen er der stadig, men kun inde i huset"); assert.equal(rs.length, 2);
+  assert.equal(o.m.site.udhuse.length, 1); assert.ok(Math.abs(o.m.site.udhuse[0].areal - 22) < 4, "skuret er ca. 6 × 4 m: " + o.m.site.udhuse[0].areal);
+  assert.ok(Math.max(...o.m.walls.flatMap((w) => [w.x1, w.x2])) <= 9000); assert.match(o.gjort[0], /stikker ud fra huset/);
+  assert.ok(validateModel(o.m).ok !== false);
+});
