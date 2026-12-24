@@ -2,12 +2,13 @@
 
 Kør:  python lite/tests/arkitekt_ui.py [mappe-til-skærmbilleder]
 """
-import asyncio, mimetypes, pathlib, sys, zipfile
+import asyncio, mimetypes, os, pathlib, sys, zipfile
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
+BREMS = float(os.environ.get("BREMS", "1"))   # BREMS=6 efterligner en langsom maskine
 ORD = "import('./core.js').then(m => JSON.stringify(m.state.settings.cadModel))"
 
 
@@ -22,6 +23,7 @@ async def run(browser, name, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch, accept_downloads=True)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
     page = await ctx.new_page(); errors = []
+    if BREMS > 1: await (await ctx.new_cdp_session(page)).send("Emulation.setCPUThrottlingRate", {"rate": BREMS})
     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
     page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" and "ERR_" not in m.text and "404" not in m.text else None)
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback())
@@ -45,7 +47,8 @@ async def run(browser, name, w, h, touch):
     if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
     if (await page.inner_text("#cadMode")) != "Ny": await page.locator("#cadMode").click()
     await skriv("Design a modern Scandinavian house with 150 square meters, three bedrooms, two bathrooms and integrated garage")
-    await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('Garage')", timeout=20000)
+    try: await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('Garage')", timeout=30000)
+    except Exception: raise AssertionError((name, "huset kom ikke", await page.inner_text("#cadMsg"), await page.inner_text("#cadMode"), await page.input_value("#cadPrompt"), errors[:5], (await page.evaluate(ORD) or "")[:200]))
     await page.wait_for_timeout(900); await shot("plan")
     # 2) tegningssættet
     await page.locator(".ws-modes [data-mode='docs']").click(); await page.locator(".cad-tabs [data-pane='saet']").click()
