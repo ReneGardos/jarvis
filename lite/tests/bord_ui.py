@@ -71,12 +71,13 @@ async def voice(p, wav):
     todo = first + ["Åben bordet."]
     # og på iPhone kl. 23.44: ordret, hvad talegenkendelsen skrev
     phone = ["Tejn Reket", "Læv et billede, Henrik Hedt."]
-    second = ["Lav en graf med januar 10, februar 20 og marts 35.", "Lav en 3D-tegning af en bil.", "Lav en PDF.", "Sæt grafen og tegningen ind i PDF'en.", "Vis dokumentet."]
+    second = ["Lav en graf med januar 10, februar 20 og marts 35.", "Lav en 3D-tegning af en bil.", ("Lover en PD F.", ["Lav en PDF."]), "Sæt grafen og tegningen ind i PDF'en.", "Vis dokumentet."]
 
     async def stt(route):
         text = todo.pop(0) if todo else ""
+        text, alts = text if isinstance(text, tuple) else (text, []); assert "alt=1" in route.request.url
         if text: heard.append(text)
-        await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body=json.dumps({"text": text, "model": "falsk", "q": {"sec": 1.4}}))
+        await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body=json.dumps({"text": text, "alts": alts, "model": "falsk", "q": {"sec": 1.4}}))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route("**/api/**", lambda r: r.fulfill(status=500 if "/api/tts" in r.request.url else 200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}"))
@@ -260,6 +261,13 @@ async def run(p, name, viewport, touch):
         o = await page.evaluate("(() => { const a = document.querySelector('.bd-dock').getBoundingClientRect(), b = [...document.querySelectorAll('nav, .dock')].map((n) => n.getBoundingClientRect()).filter((r) => r.height > 40 && r.height < 200 && r.top > innerHeight / 2)[0]; return b ? [a.bottom, b.top] : null; })()"); assert o and o[0] <= o[1] + 1, o
     voc = await page.evaluate("import('./live-voice.js').then((m) => m.vocab())"); assert len(voc) <= 480 and "Skriv et dokument" in voc, voc
     await page.locator("#bdNext button", has_text="3D").click(); await page.wait_for_function("window.__bd.snapshot().board.panels.at(-1).mode === '3d'")
+    # 12 – to udgaver af det hørte, "Mente du …?", ret sætningen, og Jarvis husker det
+    await say("luk alt"); ai.clear(); await page.evaluate("import('./core.js').then((c) => { c.state.settings.hoert = []; })")
+    await page.evaluate("window.__bd.hear('tegn en bil', { alt: 'tegn en båd' })"); chip = page.locator("#bdNext .alt"); assert "tegn en båd" in await chip.inner_text(); await shot("14-mente"); await chip.click()
+    await page.wait_for_function("(() => { const b = window.__bd.snapshot(); return !b.pending && b.board.panels.length === 1 && !!b.board.panels[0].scene.objects.båd; })()", timeout=8000); assert not ai, ai
+    await say("tegn en bil"); b = await B(); assert "båd" in json.dumps(b["panels"][0]["scene"]["objects"], ensure_ascii=False) and "bil" not in b["panels"][0]["scene"]["objects"], "rettelsen skal huskes"
+    await say("glem det du har lært"); await say("luk alt"); await say("lav en graf med a 1 og b 2"); await page.click("#bdHeard"); await page.fill("#bdInput", "lav en graf med a 1 og b 9"); await page.press("#bdInput", "Enter")
+    await page.wait_for_function("(() => { const b = window.__bd.snapshot(); return !b.pending && b.board.panels.length === 1 && b.board.panels[0].chart.items[1].value === 9; })()", timeout=8000); await say("glem det du har lært")
     # 8
     await say("luk alt"); await page.evaluate("import('./app.js').then((m) => m.go('laerred'))"); await page.wait_for_selector("#skCanvas")
     await page.evaluate("import('./sketch-ui.js').then(async (m) => { await m.hear('tegn et hus'); await m.hear('lav en graf med a 1 og b 2'); })")

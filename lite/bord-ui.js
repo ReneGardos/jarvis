@@ -1,6 +1,7 @@
 // Bordet på skærmen: paneler, der kommer frem, når René siger det, kan trækkes rundt og sættes ind i hinanden.
 // Lytter med (live-voice), så mikrofonen er åben hele tiden. Al logik uden skærm ligger i bord.js.
-import { INSTEAD, protest, wish } from "./say.js";
+import { INSTEAD, protest, useLearned, wish } from "./say.js";
+import { alike, learn } from "./laert.js";
 import { esc, generate, save, state } from "./core.js";
 import { register } from "./live-voice.js";
 import { arrange, boardIntent, aboutDrawing, boardPrompt, chartScene, foreign, isQuestion, cleanChart, cleanDoc, cleanPlan, closePanels, describeBoard, emptyBoard, insert, KINDS, newPanel, norm, splitWishes } from "./bord.js";
@@ -38,10 +39,10 @@ function persist() { try { localStorage.setItem(KEY, JSON.stringify(B)); } catch
 function set(b, { remember = true } = {}) { if (remember) undo = [...undo, board()].slice(-30); B = b; persist(); paint(); }
 const patch = (id, o, opt) => set({ ...board(), active: id, panels: board().panels.map((p) => (p.id === id ? { ...p, ...o } : p)) }, opt);
 export const live = () => !!R();
-register({ name: "bord", live, hear: (t) => { hear(t); }, phase: () => micState(), claims: (t) => !!boardIntent(splitWishes(wish(t))[0], board()),
+register({ name: "bord", live, hear: (t, o) => { hear(t, o); }, ok: (t) => forstaar(t), missed: () => setStatus("Jeg hørte dig, men kunne ikke få ord ud af det – sig det igen"), phase: () => micState(), claims: (t) => !!boardIntent(splitWishes(wish(t))[0], board()),
   // Talegenkendelsen læser højst ca. 480 tegn: først det, der ligger fremme, så de ordrer, der passer til det
   vocab: () => { const a = P(board().active), egne = { tegning: "Gør den større, flyt den til venstre, gør den rød, sæt en sol på himlen.", graf: "Tilføj april 50, lav grafen om til en lagkage.", hus: "Gør stuen fem meter bred, sæt et vindue mod syd, tag taget af, vis det som hologram.", ting: "Gør den 90 centimeter bred, en hylde mere, lav en stykliste.", dok: "Tilføj et afsnit, gør dokumentet kortere, gem dokumentet.", design: "Gør titlen større, skift farverne." }[a?.kind] || "";
-    return `${board().panels.length ? "På bordet: " + board().panels.slice(-4).map((p) => `${KINDS[p.kind].toLowerCase()} ${p.title.slice(0, 24)}`).join(", ") + ". " : ""}${egne} Skriv et dokument i stedet. Tegn en raket. Lav en graf. Lav en pdf. Lav en flyer. Sæt grafen ind i dokumentet. Tegn et hus på 120 kvadratmeter. Tegn en reol på 80 gange 30 gange 200. Lav den om til 3D. Nej, jeg mente noget andet. Fortryd. Luk den.`.trim().slice(0, 480); } });
+    const mine = (state.settings.hoert || []).slice(0, 4).map((x) => x.til.replace(/[.!?]*$/, ".")).join(" ").slice(0, 120); return `${mine ? mine + " " : ""}${board().panels.length ? "På bordet: " + board().panels.slice(-4).map((p) => `${KINDS[p.kind].toLowerCase()} ${p.title.slice(0, 24)}`).join(", ") + ". " : ""}${egne} Skriv et dokument i stedet. Tegn en raket. Lav en graf. Lav en pdf. Lav en flyer. Sæt grafen ind i dokumentet. Tegn et hus på 120 kvadratmeter. Tegn en reol på 80 gange 30 gange 200. Lav den om til 3D. Nej, jeg mente noget andet. Fortryd. Luk den.`.trim().slice(0, 480); } });
 
 // ---------- Siden ----------
 export function renderBord(view, d = {}) {
@@ -50,7 +51,7 @@ export function renderBord(view, d = {}) {
     <div class="bd-stage" id="bdStage"><svg class="bd-lines" aria-hidden="true"></svg>
       <div class="bd-empty"><i class="bd-core"></i><h2>Hvad skal jeg trække frem?</h2><div class="bd-tips">${["Tegn en raket", "Lav en graf med januar 10, februar 20 og marts 35", "Tegn et hus på 120 kvadratmeter med tre værelser", "Tegn en reol på 80 gange 30 gange 200 cm", "Lav en flyer til julefrokosten", "Saml det hele i en pdf"].map((x) => `<button type="button" data-tip="${esc(x)}">“${esc(x)}”</button>`).join("")}</div></div></div>
     <div class="bd-dock">
-      <p class="bd-say" id="bdSay" role="status" aria-live="polite"></p><div class="bd-next" id="bdNext"></div>
+      <p class="bd-say" id="bdSay" role="status" aria-live="polite"></p><button type="button" class="bd-heard" id="bdHeard" hidden></button><div class="bd-next" id="bdNext"></div>
       <button type="button" class="sk-mic" id="bdMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
       <form id="bdForm"><input id="bdInput" autocomplete="off" aria-label="Sig eller skriv" placeholder="Sig: lav en graf … · sæt den ind i pdf'en"></form>
       <button type="button" data-bd="undo" title="Fortryd" aria-label="Fortryd">↶</button><button type="button" data-bd="tidy" title="Stil pænt op" aria-label="Stil pænt op">▦</button>
@@ -58,7 +59,8 @@ export function renderBord(view, d = {}) {
     </div></section>`;
   root = view.querySelector(".bord");
   root.querySelector("#bdMic").onclick = () => deps.voiceTap();
-  root.querySelector("#bdForm").onsubmit = (e) => { e.preventDefault(); const i = root.querySelector("#bdInput"), t = i.value.trim(); i.value = ""; if (t) hear(t); };
+  root.querySelector("#bdForm").onsubmit = (e) => { e.preventDefault(); const i = root.querySelector("#bdInput"), t = i.value.trim(); i.value = ""; const f = i.dataset.ret; delete i.dataset.ret; if (t) f && before.at(-1)?.said === f ? ret(t) : hear(t); };
+  root.querySelector("#bdHeard").onclick = () => { const i = root.querySelector("#bdInput"), l = before.at(-1); if (!l) return; i.value = l.said; i.dataset.ret = l.said; i.focus(); i.select(); setStatus("Ret sætningen og tryk retur – så husker jeg det"); };
   root.querySelectorAll("[data-tip]").forEach((b) => (b.onclick = () => hear(b.dataset.tip)));
   root.querySelector('[data-bd="stop"]').onclick = () => deps.stopVoice?.(); document.getElementById("vMini")?.remove();
   root.querySelector('[data-bd="undo"]').onclick = () => hear("fortryd", { quiet: true });
@@ -226,10 +228,10 @@ function fly(from, to) {
 // ---------- Det René siger ----------
 /** Tag en tegning med fra Lærredet. */
 export function adopt(scene, mode = "2d") { if (!scene?.shapes?.length) return; const had = board().panels.find((p) => p.kind === "tegning" && p.scene === scene || JSON.stringify(p.scene?.shapes) === JSON.stringify(scene.shapes)); if (had) return; const r = newPanel(board(), { kind: "tegning", title: scene.title || "Tegning", scene, mode }); undo = [...undo, board()].slice(-30); B = r.board; persist(); }
-export function hear(text, { quiet = false } = {}) {
-  const raw = String(text || "").trim(), t = wish(raw); if (!t) return Promise.resolve();
+export function hear(text, { quiet = false, alt = "" } = {}) {
+  useLearned(state.settings.hoert); const raw = String(text || "").trim(), t = wish(raw); if (!t) return Promise.resolve();
   if (!quiet) setStatus(t, true); pending++; R()?.classList.add("busy");
-  return (queue = queue.then(() => lyt(t, raw, quiet)).catch((e) => setStatus("Fejl: " + (e.message || e))).finally(() => { if (!--pending) R()?.classList.remove("busy"); }));
+  return (queue = queue.then(() => lyt(t, raw, quiet, alt)).catch((e) => setStatus("Fejl: " + (e.message || e))).finally(() => { if (!--pending) R()?.classList.remove("busy"); }));
 }
 const isDraw = (t) => /^(?:tegn|mal|skitsér|skitser)(?:e)? /.test(norm(t));
 /** Forstår tegningen, huset eller tingen selv sætningen uden AI? */
@@ -237,18 +239,27 @@ const drawsIt = (p, t) => p?.kind === "hus" ? !!(p.model && husOps(t, p.model)) 
 /** Huset eller tingen på bordet, som forstår sætningen, når et andet panel er valgt. */
 const other = (t) => [...board().panels].reverse().find((p) => (p.kind === "hus" || p.kind === "ting") && drawsIt(p, t));
 // Det sidste, der blev sagt, og hvad det førte til – så "den", "det" og "nej, jeg mente …" kan forstås
-const before = []; let status = "";
+const before = []; let status = "", anden = "";
+/** Kan Bordet selv forstå sætningen? Bruges til at vælge mellem det, de to talemodeller hørte. */
+function forstaar(x) { const t = wish(x), w = splitWishes(t); return !!boardIntent(w[0], board()) || drawsIt(P(board().active), t) || drawsIt(P(board().active), w[0]) || !!other(t) || isDraw(w[0]) || isQuestion(w[0]); }
+function husk(fra, til) { state.settings.hoert = learn(state.settings.hoert, fra, til); useLearned(state.settings.hoert); save("settings"); }
+/** René retter det, der blev hørt: tag det forkerte tilbage, gør det rigtige, og husk det til næste gang. */
+export function ret(til) {
+  const last = before.pop(); if (last) { husk(last.said, til); undo = [...undo, board()].slice(-30); B = last.b; persist(); grown.clear(); stopViews(); els.forEach((e) => e.remove()); els.clear(); paint(); }
+  return hear(til);
+}
 /** Én sætning: protest ("nej, ikke det") og "i stedet" klares her; resten er almindelige ønsker. */
-async function lyt(t, raw, quiet) {
+async function lyt(t, raw, quiet, alt = "") {
   const p = protest(raw), instead = INSTEAD.test(raw), old = P(board().active), last = before.at(-1), ids = new Set(board().panels.map((q) => q.id)); status = "";
   if (p.nej && !quiet) {
     if (last?.b && board() !== last.b) { undo = [...undo, board()].slice(-30); B = last.b; persist(); grown.clear(); stopViews(); els.forEach((e) => e.remove()); els.clear(); paint(); }
     if (!p.rest) { before.pop(); return setStatus("Taget tilbage – hvad skal jeg gøre i stedet?"); }
   }
-  const b0 = board(); await act(t);
+  if (p.nej && p.rest && last && alike(last.said, p.rest) >= 0.5) husk(last.said, p.rest);   // "nej, lav en graf" efter "læv en kraft": det skal huskes
+  const b0 = board(); anden = alt; try { await act(t); } finally { anden = ""; }
   // "i stedet": det nye er kommet, så læg det gamle væk (det kan hentes med fortryd)
   const ny = board().panels.filter((q) => !ids.has(q.id)); if (instead && ny.length && old && P(old.id) && !ny.some((q) => q.kind === "dok" && q.doc.sections.some((s) => s.ref === old.id))) { const act1 = board().active; set({ ...closePanels(board(), [old.id], {}), active: act1 }); show(act1); }
-  if (!quiet) { before.push({ said: raw, did: status, b: b0 }); if (before.length > 6) before.shift(); }
+  if (!quiet) { before.push({ said: raw, did: status, b: b0, alt: alt && alike(alt, raw) < 0.93 ? alt : "" }); if (before.length > 6) before.shift(); }
   next();
 }
 /** Forslag til det næste – kan siges eller trykkes. */
@@ -256,7 +267,9 @@ const NEXT = { tegning: ["Lav den om til 3D", "Gør den større", "Lav den om ti
 function next() {
   const el = R()?.querySelector("#bdNext"); if (!el) return; const p = P(board().active), tom = p?.kind === "dok" && !p.doc.sections.length;
   const l = !p ? [] : tom ? (board().panels.length > 1 ? ["Sæt det hele ind i dokumentet"] : []) : NEXT[p.kind].filter((x) => !(/3D/.test(x) && p.mode === "3d") && !(/2D/.test(x) && p.mode === "2d") && !(/lagkage/.test(x) && p.chart?.type === "pie"));
-  el.innerHTML = l.map((x) => `<button type="button">${esc(x)}</button>`).join(""); el.querySelectorAll("button").forEach((b) => (b.onclick = () => hear(b.textContent)));
+  const alt = before.at(-1)?.alt; el.innerHTML = (alt ? `<button type="button" class="alt" data-alt="${esc(alt)}">Mente du “${esc(alt.length > 60 ? alt.slice(0, 58) + "…" : alt)}”?</button>` : "") + l.map((x) => `<button type="button">${esc(x)}</button>`).join("");
+  el.querySelectorAll("button").forEach((b) => (b.onclick = () => (b.dataset.alt ? ret(b.dataset.alt) : hear(b.textContent))));
+  const h = R().querySelector("#bdHeard"), last = before.at(-1); if (h) { h.hidden = !last; h.innerHTML = last ? `Hørt: “${esc(last.said.length > 90 ? last.said.slice(0, 88) + "…" : last.said)}” <u>Ret</u>` : ""; }
 }
 async function act(text) {
   const t = norm(text);
@@ -307,6 +320,7 @@ async function run(ops) {
     if (o.op === "mode") { const p = P(real(o.id)); if (p && (p.kind === "hus" || p.kind === "ting")) { patch(p.id, { mode: o.mode === "video" ? "3d" : p.kind === "ting" && o.mode === "facade" ? "2d" : o.mode, ...(o.side ? { side: o.side } : {}), ...(o.tag != null ? { tag: o.tag } : {}) }); docs(p.id); say = o.mode === "3d" ? "3D i rigtige mål – træk for at dreje, knib for at zoome" : o.mode === "facade" ? `Facaden mod ${P(p.id).side || "syd"}` : ""; }
       else if (p && (p.kind === "tegning" || p.kind === "graf")) { patch(p.id, { mode: p.kind === "graf" && o.mode === "video" ? "3d" : o.mode }); docs(p.id); say = o.mode === "3d" ? "3D – træk for at dreje" : ""; } }
     if (o.op === "chart") { grown.delete(real(o.id)); patch(real(o.id), { chart: o.chart, ...(o.chart.title ? { title: o.chart.title } : {}) }); docs(real(o.id)); say = "Grafen er rettet"; }
+    if (o.op === "glem") { state.settings.hoert = []; useLearned([]); save("settings"); say = "Jeg har glemt dine rettelser"; }
     if (o.op === "holo") { await holo(real(o.id)); say = ""; }
     if (o.op === "cut") { const s = P(real(o.id))?.spec; if (s) { await run([{ op: "new", kind: "svar", title: `Stykliste – ${s.navn}`, md: `**${tingFacts(s)}**\n\n${cutList(tingParts(s)).map((x) => "- " + x).join("\n")}\n\nMålene er længde × bredde × tykkelse. Beslag, skruer og savsnit er ikke regnet med.` }]); say = "Styklisten er klar"; } }
     if (o.op === "look") { patch(real(o.id), { look: o.look }); say = "Ny farve"; }
@@ -415,7 +429,7 @@ async function comeBack() {
 }
 /** Alt andet: AI'en planlægger, hvad der skal ske på bordet. */
 async function plan(text) {
-  setStatus("Tænker …"); const raw = await generate(boardPrompt(board(), text, before), { json: true, temperature: 0.2, max_tokens: 3200 }), j = parseOps(raw);
+  setStatus("Tænker …"); const raw = await generate(boardPrompt(board(), text, before, anden), { json: true, temperature: 0.2, max_tokens: 3200 }), j = parseOps(raw);
   if (!j) return setStatus("Jeg forstod ikke svaret – sig det gerne igen"); const p = cleanPlan(j, board()); if (p.do.length) await run(p.do); setStatus(p.say || (p.do.length ? "Klar" : "Det ved jeg ikke, hvordan jeg gør endnu"));
 }
 /** Egne tal, som appen allerede har. */

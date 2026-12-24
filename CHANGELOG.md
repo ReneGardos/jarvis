@@ -1,10 +1,27 @@
 # Changelog
 
-## App v372 – "Stue/alrum er et skur": tag et rum ud af huset med ord
+## App v375 – "Stue/alrum er et skur": tag et rum ud af huset med ord
 - Er et skur, et udhus eller en garage tegnet som et rum i huset, så sig eller skriv det: "Stue/alrum er et skur", "depotet er ikke en del af huset" eller "gør værelse 5 til en garage". Rummet tages ud af boligen og står som bygning på grunden; væggen ind mod huset bliver ydervæg, og taget dækker kun huset.
 - Virker på den tegning, du allerede har åben – uden at hente adressen igen, og uden AI.
 - Hus fra adresse: en dør eller et vindue, der ikke kunne være på sin væg i husets rigtige form, gav en ugyldig tegning. De tages nu væk.
 
+## App v374 – Jarvis hører dig rigtigt oftere
+- **Tabte sætninger:** talegenkendelsen svarede nogle gange med en opdigtet undertekst-linje oven i rigtig tale (6 af 35 målte optagelser). Den blev smidt væk, og Jarvis troede, der ikke blev sagt noget. Nu høres lyden igen.
+- **To modeller hører med:** hver sætning høres af begge Groq-talemodeller. Jarvis tager den udgave, der giver mening, og AI'en ser begge, når den er i tvivl.
+- **"Mente du …?"** Lyder det som to ting, kan den anden vælges med ét tryk. Det forkerte tages tilbage.
+- **Ret og husk:** på Bordet står der, hvad der blev hørt. Tryk Ret, så huskes rettelsen til næste gang, på alle dine enheder. "Glem det, du har lært" sletter det igen.
+- Ord som "flyver", "grav", "plagat" og "pde" lige efter en ordre bliver til flyer, graf, plakat og pdf.
+- Ordrer, der også står i ordlisten, bliver ikke længere forvekslet med et ekko.
+
+## v373 – Hologram-knap på iPad
+
+- På iPad lå hologrammet kun gemt under ⋯ i Tegning. Nu står knappen (sekskanten) i toplinjen på iPad og computer, og den åbner hologrammet til at se: tryk på en del for mål, og byg huset op i trin. “✎ Rediger” findes inde i hologrammet.
+
+## v372 – Samtaler kan ikke længere forsvinde mellem enhederne, og du kan se, om de deles
+
+- **Sikrere deling:** En samtale bliver kun fjernet fra dine andre enheder, når du selv har slettet den. Før kunne en samtale, der af en eller anden grund manglede på én enhed (fx fordi lageret på iPad'en ikke kunne gemme), blive slettet fra serveren og dermed også fra telefonen.
+- **Ny linje nederst i samtalemenuen:** "Delt med dine enheder · opdateret kl. 15.12". Er du ikke logget ind, eller kan serveren ikke nås, står der det i stedet – tryk på linjen for at logge ind eller prøve igen.
+- Åbner du samtalemenuen, henter Jarvis samtidig det nyeste fra dine andre enheder.
 ## App v371 – Bordet forstår, hvad du vil have – også når det er noget helt andet
 - **"Gå ind og skriv et dokument i stedet"** laver nu et dokument og lægger raketten væk. Før blev sætningen sendt til tegneren, som malede et dokument oven på raketten (Renés iPhone 24/12 kl. 14.58).
 - Kun det, der tydeligt handler om tegningen, går til tegneren. Alt andet vurderes ud fra hele bordet og det, der blev sagt lige før.

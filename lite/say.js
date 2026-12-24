@@ -1,5 +1,6 @@
 // Sådan siger folk det → sådan forstår Jarvis det. "Jeg vil gerne have, at du tegner en raket" → "tegn en raket".
 // Rene funktioner, uden AI. Bruges kun til at finde ud af, HVOR sætningen hører til (og af siderne selv) – chatten får altid de rigtige ord.
+import { apply } from "./laert.js";
 import { LIB } from "./sketch-lib.js";
 const DO = { tegn: "tegner|tegne|tegnet", mal: "maler|male", skitsér: "skitserer|skitsere", lav: "laver|lave|lavet", åbn: "åbner|åbne|åben|åbnet", skriv: "skriver|skrive|skrevet", vis: "viser|vise|vist", sæt: "sætter|sætte|sat", put: "putter|putte|puttet",
   læg: "lægger|lægge|lagt", gør: "gøre", find: "finder|finde", design: "designer|designe", farv: "farver|farve", flyt: "flytter|flytte|flyttet", gem: "gemmer|gemme|gemt", luk: "lukker|lukke|lukket", tilføj: "tilføjer|tilføje", fjern: "fjerner|fjerne|fjernet",
@@ -20,6 +21,16 @@ const FIX1 = new RegExp(`^(?:${Object.values(HEARD).join("|")})(?= )`, "i"), WHI
 // Det skal følges af noget, man kan lave – "hvis du kommer" og "lov mig" er ikke ordrer
 const NEXT = { lav: /^ (?:mig )?(?:lige )?(?:en|et|ny|nyt|3d|min|mit|graf|pdf|tegning|billede)\b/i, tegn: /^ (?!op|på|abonnement)\S+/i, vis: /^ (?:mig|mine|min|mit|regninger|opgaver|grafen|tegningen|dokumentet)\b/i, åbn: /^ \S+/i, skriv: /^ (?:mig )?(?:en|et)\b/i, sæt: /^ \S+ (?:ind|over|i|på|til)\b|^ \S+(?: \S+)* (?:ind|over) i\b/i, design: /^ (?:en|et)\b/i };
 const THINGS = Object.entries(LIB).flatMap(([k, v]) => v.words.map((w) => [k, w])), KNOWN = new Set(THINGS.map((x) => x[1]));
+// Ting, man beder om, når de er stavet lidt forkert: "lav en graff", "lav en flyver til festen", "skriv et dokoment"
+const NAVNE = ["dokument", "rapport", "artikel", "graf", "lagkage", "diagram", "tabel", "flyer", "plakat", "opslag", "invitation", "præsentation", "visitkort", "tegning", "billede", "hologram", "lærred", "reol", "skrivebord", "carport", "plantegning", "stykliste"];
+const LYD = { flyver: "flyer", fleier: "flyer", flajer: "flyer", graff: "graf", grav: "graf", graven: "grafen", kraft: "graf", krafen: "grafen", plagat: "plakat", plagaten: "plakaten", brief: "brev", pde: "pdf", pdv: "pdf", bdf: "pdf", pedeef: "pdf", dokumend: "dokument", tejning: "tegning", tejningen: "tegningen", holgram: "hologram", reolen: "reolen", rejol: "reol", riol: "reol", raketen: "raketten" };
+/** "lav en grav over …" → "lav en graf over …": kun lige efter en ordre, så almindelige ord får lov at være. */
+export function repairNoun(text) {
+  return String(text).replace(/^((?:lav|skriv|vis|åbn|tegn|opret|design|gem|luk|giv|find|sæt|put)(?: mig)? (?:(?:en|et|min|mit|den|det) )?(?:(?:ny|nyt|lille|stor|stort|flot|pæn) )?)(\p{L}{3,})(?!\p{L})/iu, (x, a, w) => { const l = w.toLowerCase(); if (LYD[l] && !(/^tegn/i.test(a) && /^(?:flyver|grav|graven)$/.test(l))) return a + LYD[l]; if (l.length < 6 || LYD[l] || KNOWN.has(l) || NAVNE.some((q) => l.startsWith(q))) return x; const k = nearest(l, NAVNE.map((q) => [q, q])); return k ? a + k : x; });
+}
+let MINE = [];
+/** Renés egne rettelser (se laert.js) – bruges, før alt andet. */
+export const useLearned = (list) => { MINE = Array.isArray(list) ? list : []; };
 /** Ret det, talegenkendelsen typisk hører forkert, så ordren kan genkendes. Er sætningen i orden, kommer den uændret tilbage. */
 export function repair(text) {
   let t = String(text || "").trim(); const m = FIX1.exec(t);
@@ -28,6 +39,7 @@ export function repair(text) {
   t = t.replace(/^(?:tegn|lav)(?: mig)?(?: et| en)? (?:billede|tegning|skitse)(?:t|n|en)? (?:af|med|på) (?=\S)/i, (x) => (/^lav.*(?:tegning|skitse)/i.test(x) ? x : "tegn "));
   // "tegn reket" → "tegn raket": kun tingen lige efter "tegn (en)"
   t = t.replace(/^(tegn (?:en |et |mig en |mig et )?)(\p{L}{5,})(?!\p{L})/iu, (x, a, w) => { const l = w.toLowerCase(); if (KNOWN.has(l)) return x; const k = nearest(l, THINGS); return k ? a + k : x; });
+  t = repairNoun(t);
   // "tegn raket" → "tegn en raket"
   t = t.replace(/^tegn (\p{L}+)(?=[ .,!]|$)/iu, (x, w) => (THINGS.some(([k, n]) => n === w.toLowerCase() && (k === n || !/(?:en|et|er)$/.test(n))) ? `tegn en ${w}` : x));
   return t;
@@ -46,7 +58,7 @@ export function protest(text) {
 }
 /** Gør en høflig eller løs sætning til en ordre. Andre sætninger kommer uændret tilbage. */
 export function wish(text) {
-  const raw = String(text || "").trim(); if (!raw) return "";
+  const raw = apply(MINE, String(text || "").trim()); if (!raw) return "";
   let t = raw.replace(LEAD, "").trim() || raw; let m; const p = protest(t); if (p.nej && p.rest) t = p.rest;
   t = t.replace(MOVE, "").replace(HAVE, (x, i, hel) => (/sagde|mente|mener|bad om|hellere/i.test(x) || LAVES.test(hel.slice(x.length)) ? "lav " : x)).replace(INSTEAD, "").replace(/^(lav|vis) (?:mig )?en (?:liste|oversigt) (?:over|med) (?=(?:mine|de|alle) )/i, "vis ").replace(/[ ,]+$/, "").trim() || t; t = t.replace(LEAD, "").trim() || t;
   if ((m = ASK.exec(t))) return repair(`${IMP.get(m[1].toLowerCase())}${t.slice(m[0].length)}`.replace(/\?+$/, "").trim());
