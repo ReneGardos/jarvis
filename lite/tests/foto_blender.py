@@ -21,9 +21,5 @@ for n, antal in (("a", 8), ("b", 2)):
     f = sorted(ud.glob("*.png")); assert len(f) == antal, f
     for p in f:
         im = Image.open(p).convert("RGB"); s = ImageStat.Stat(im); lys = sum(s.mean) / 3; print(p.name, "lys", round(lys), "variation", round(sum(s.stddev) / 3))
-        if os.environ.get("VIS"):   # små kopier i loggen
-            import base64, io
-            b = io.BytesIO(); im.save(b, "JPEG", quality=72); t = base64.b64encode(b.getvalue()).decode()
-            for i in range(0, len(t), 400): print("BILLEDE", n, p.stem[:2], t[i:i + 400])
         assert im.size == (800, 450); assert 25 < lys < 235, (p.name, "for mørkt eller for lyst", lys); assert sum(s.stddev) / 3 > 12, (p.name, "næsten ensfarvet")
 print("OK")
