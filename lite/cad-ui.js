@@ -192,7 +192,7 @@ export function renderDrawing(host) {
       <span class="ws-end">
       <button type="button" class="ws-ib ws-talkbtn" id="wsTalk" aria-label="Tal med Jarvis om tegningen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button type="button" class="ws-ib ws-askbtn" id="wsAsk" aria-label="Ret tegningen med ord" aria-expanded="false">${IC.spark}</button>
-      <button class="ws-ib ws-holo" id="cadHoloTop" type="button" title="Se og ret huset som hologram" aria-label="Hologram">${IC.holo}</button>
+      <button class="ws-ib ws-holo" id="cadHoloTop" type="button" title="Se huset som hologram – tryk på en del for mål" aria-label="Hologram">${IC.holo}</button>
       <button type="button" class="ws-ib" id="wsFull" aria-pressed="false" aria-label="Fuld skærm" title="Fuld skærm">${IC.full}</button>
       <details class="cad-more"><summary class="ws-ib" aria-label="Flere muligheder">${IC.more}</summary><div class="cad-menu">
         <button type="button" id="cadProjects">Alle projekter</button>
@@ -340,7 +340,7 @@ export function renderDrawing(host) {
   const holo = (edit) => import("./holo-cad.js").then((Hc) => Hc.openHologram({ model: getModel(), edit, onChange: (m) => { setModel(m); refresh(); }, aiEdit: aiEditModel }));
   $("#cadHolo").onclick = () => closeMenu() || holo(false);
   $("#cadHoloEdit").onclick = () => closeMenu() || holo(true);
-  $("#cadHoloTop").onclick = () => holo(true);
+  $("#cadHoloTop").onclick = () => holo(false);   // åbner til at se: tryk på en del for mål, byg op i trin – "✎ Rediger" findes i hologrammet
   $("#projGo").onclick = runProject;
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#print2dB").onclick = () => { closeDl(); printSheet(planSheet(getModel()), "Plantegning"); };
