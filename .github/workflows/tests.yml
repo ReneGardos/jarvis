@@ -75,7 +75,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
           V=${{ matrix.blender }}; curl -fsSL "https://download.blender.org/release/Blender${V%.*}/blender-$V-linux-x64.tar.xz" | tar xJ -C /tmp && mv /tmp/blender-$V-linux-x64 /tmp/blender
-      - run: pip install pillow && python lite/tests/foto_blender.py /tmp/blender/blender /tmp/foto
+      - run: pip install pillow && VIS=1 python lite/tests/foto_blender.py /tmp/blender/blender /tmp/foto
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "foto-${{ matrix.blender }}", path: /tmp/foto, retention-days: 5 }
