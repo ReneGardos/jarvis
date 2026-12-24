@@ -64,4 +64,11 @@ test("skure i husets omrids skilles fra, når husets areal er kendt", async () =
   assert.ok(bw < 10000, "huset er ikke 19,5 m bredt længere: " + bw); assert.equal(m.site.udhuse.length, 2);
   assert.ok((notes || []).some((t) => /udhus og ikke som en del af boligen/.test(t)));
   assert.ok(houseFromDossier({ ...d, husHelt: true }).model.site.udhuse.length === 0);
+  // uden kendt areal: ingenting skilles fra af sig selv, men fløjene vises, og brugerens valg gælder
+  const d0 = { ...d, bygninger: [] }, h0 = houseFromDossier(d0);
+  assert.equal(h0.model.site.udhuse.length, 0); assert.equal(h0.model.site.floeje.length, 2); assert.ok(h0.notes.some((t) => /fløje/.test(t)));
+  const oest = h0.model.site.floeje.find((w) => w.retning === "øst"); assert.ok(oest && Math.abs(oest.areal - 49) < 3);
+  const h1 = houseFromDossier({ ...d0, floeje: { [oest.i]: "skur" } }); assert.equal(h1.model.site.udhuse.length, 1); assert.ok(Math.abs(h1.model.site.udhuse[0].areal - 49) < 3);
+  // og omvendt: brugeren kan holde en fløj i huset, selv om arealet siger noget andet
+  const h2 = houseFromDossier({ ...d, floeje: { [oest.i]: "hus" } }); assert.ok(!h2.model.site.udhuse.some((u) => Math.abs(u.areal - 49) < 3));
 });
