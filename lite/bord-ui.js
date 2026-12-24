@@ -1,9 +1,9 @@
 // Bordet på skærmen: paneler, der kommer frem, når René siger det, kan trækkes rundt og sættes ind i hinanden.
 // Lytter med (live-voice), så mikrofonen er åben hele tiden. Al logik uden skærm ligger i bord.js.
-import { wish } from "./say.js";
+import { INSTEAD, protest, wish } from "./say.js";
 import { esc, generate, save, state } from "./core.js";
 import { register } from "./live-voice.js";
-import { arrange, boardIntent, boardPrompt, chartScene, isQuestion, cleanChart, cleanDoc, cleanPlan, closePanels, describeBoard, emptyBoard, insert, KINDS, newPanel, norm, resolvePanels, splitWishes } from "./bord.js";
+import { arrange, boardIntent, aboutDrawing, boardPrompt, chartScene, foreign, isQuestion, cleanChart, cleanDoc, cleanPlan, closePanels, describeBoard, emptyBoard, insert, KINDS, newPanel, norm, splitWishes } from "./bord.js";
 import { drawChart, GH, GW } from "./bord-graf.js";
 import { H, W, applyOps, emptyScene, parseOps, partialAdds, partialList, sketchPrompt } from "./sketch.js";
 import { expandLib, LIB_NAMES } from "./sketch-lib.js";
@@ -39,7 +39,9 @@ function set(b, { remember = true } = {}) { if (remember) undo = [...undo, board
 const patch = (id, o, opt) => set({ ...board(), active: id, panels: board().panels.map((p) => (p.id === id ? { ...p, ...o } : p)) }, opt);
 export const live = () => !!R();
 register({ name: "bord", live, hear: (t) => { hear(t); }, phase: () => micState(), claims: (t) => !!boardIntent(splitWishes(wish(t))[0], board()),
-  vocab: () => `Jarvis, lav et lærred. Tegn en raket. Lav en 3D-tegning af et hus. Lav en graf over omsætningen: januar 10, februar 20. Lav en pdf. Sæt grafen ind i pdf'en, put tegningen over i dokumentet. Tegn et hus på 120 kvadratmeter med tre værelser. Tegn en reol på 80 gange 30 gange 200 centimeter. Gør stuen fem meter bred. Vis det som hologram. Lav grafen om til 3D, en lagkage, en linjegraf. Gør grafen større, luk tegningen, vis det hele, ryd op, gem pdf'en.${board().panels.length ? " På bordet: " + board().panels.map((p) => `${KINDS[p.kind].toLowerCase()} ${p.title}`).join(", ") + "." : ""}` });
+  // Talegenkendelsen læser højst ca. 480 tegn: først det, der ligger fremme, så de ordrer, der passer til det
+  vocab: () => { const a = P(board().active), egne = { tegning: "Gør den større, flyt den til venstre, gør den rød, sæt en sol på himlen.", graf: "Tilføj april 50, lav grafen om til en lagkage.", hus: "Gør stuen fem meter bred, sæt et vindue mod syd, tag taget af, vis det som hologram.", ting: "Gør den 90 centimeter bred, en hylde mere, lav en stykliste.", dok: "Tilføj et afsnit, gør dokumentet kortere, gem dokumentet.", design: "Gør titlen større, skift farverne." }[a?.kind] || "";
+    return `${board().panels.length ? "På bordet: " + board().panels.slice(-4).map((p) => `${KINDS[p.kind].toLowerCase()} ${p.title.slice(0, 24)}`).join(", ") + ". " : ""}${egne} Skriv et dokument i stedet. Tegn en raket. Lav en graf. Lav en pdf. Lav en flyer. Sæt grafen ind i dokumentet. Tegn et hus på 120 kvadratmeter. Tegn en reol på 80 gange 30 gange 200. Lav den om til 3D. Nej, jeg mente noget andet. Fortryd. Luk den.`.trim().slice(0, 480); } });
 
 // ---------- Siden ----------
 export function renderBord(view, d = {}) {
@@ -48,22 +50,24 @@ export function renderBord(view, d = {}) {
     <div class="bd-stage" id="bdStage"><svg class="bd-lines" aria-hidden="true"></svg>
       <div class="bd-empty"><i class="bd-core"></i><h2>Hvad skal jeg trække frem?</h2><div class="bd-tips">${["Tegn en raket", "Lav en graf med januar 10, februar 20 og marts 35", "Tegn et hus på 120 kvadratmeter med tre værelser", "Tegn en reol på 80 gange 30 gange 200 cm", "Lav en flyer til julefrokosten", "Saml det hele i en pdf"].map((x) => `<button type="button" data-tip="${esc(x)}">“${esc(x)}”</button>`).join("")}</div></div></div>
     <div class="bd-dock">
+      <p class="bd-say" id="bdSay" role="status" aria-live="polite"></p><div class="bd-next" id="bdNext"></div>
       <button type="button" class="sk-mic" id="bdMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
       <form id="bdForm"><input id="bdInput" autocomplete="off" aria-label="Sig eller skriv" placeholder="Sig: lav en graf … · sæt den ind i pdf'en"></form>
       <button type="button" data-bd="undo" title="Fortryd" aria-label="Fortryd">↶</button><button type="button" data-bd="tidy" title="Stil pænt op" aria-label="Stil pænt op">▦</button>
-      <p class="bd-say" id="bdSay" role="status" aria-live="polite"></p>
+      <button type="button" data-bd="stop" class="bd-stop" title="Stop med at lytte" aria-label="Stop med at lytte" hidden>✕</button>
     </div></section>`;
   root = view.querySelector(".bord");
   root.querySelector("#bdMic").onclick = () => deps.voiceTap();
   root.querySelector("#bdForm").onsubmit = (e) => { e.preventDefault(); const i = root.querySelector("#bdInput"), t = i.value.trim(); i.value = ""; if (t) hear(t); };
   root.querySelectorAll("[data-tip]").forEach((b) => (b.onclick = () => hear(b.dataset.tip)));
+  root.querySelector('[data-bd="stop"]').onclick = () => deps.stopVoice?.(); document.getElementById("vMini")?.remove();
   root.querySelector('[data-bd="undo"]').onclick = () => hear("fortryd", { quiet: true });
   root.querySelector('[data-bd="tidy"]').onclick = () => hear("ryd op", { quiet: true });
   new ResizeObserver(() => R() && lines()).observe(root.querySelector("#bdStage"));
-  micState(); paint(); comeBack(); return root;
+  micState(); paint(); next(); comeBack(); return root;
 }
-export function micState() { const b = R()?.querySelector("#bdMic"); if (!b) return; const on = !!deps.voiceOn(); b.classList.toggle("on", on); b.querySelector("span").textContent = on ? "Lytter" : "Tal"; }
-function setStatus(t, heard = false) { const el = R()?.querySelector("#bdSay"); if (!el) return; clearTimeout(heardT); el.textContent = heard ? `“${t}”` : t; el.classList.toggle("heard", heard); if (t && !heard) heardT = setTimeout(() => { if (el.textContent === t) el.textContent = ""; }, 9000); }
+export function micState() { const b = R()?.querySelector("#bdMic"); if (!b) return; const on = !!deps.voiceOn(); b.classList.toggle("on", on); b.querySelector("span").textContent = on ? { hearing: "Hører", thinking: "Tænker", speaking: "Taler" }[document.body.dataset.voice] || "Lytter" : "Tal"; const s = R().querySelector('[data-bd="stop"]'); s.hidden = !on; R().querySelector(".bd-dock").classList.toggle("on", on); }
+function setStatus(t, heard = false) { if (!heard && t && !/…$/.test(t)) status = t; const el = R()?.querySelector("#bdSay"); if (!el) return; clearTimeout(heardT); el.textContent = heard ? `“${t}”` : t; el.classList.toggle("heard", heard); if (t && !heard) heardT = setTimeout(() => { if (el.textContent === t) el.textContent = ""; }, 9000); }
 const narrow = () => (R()?.clientWidth || 0) < 720;
 
 // ---------- Panelerne ----------
@@ -84,6 +88,7 @@ function paint() {
     Object.assign(el.style, { left: f.x * 100 + "%", top: f.y * 100 + "%", width: f.w * 100 + "%", height: f.h * 100 + "%" });
     el.querySelector(".bd-title").textContent = p.title || KINDS[p.kind];
     const on = p.kind === "graf" ? (p.mode === "3d" ? "3d" : p.chart.type) : p.mode; el.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("on", x.dataset.m === on));
+    el.classList.toggle("tom", p.kind === "dok" && !p.doc.sections.length);
     draw(p, el);
   }
   setTimeout(lines, 380); lines();
@@ -222,15 +227,37 @@ function fly(from, to) {
 /** Tag en tegning med fra Lærredet. */
 export function adopt(scene, mode = "2d") { if (!scene?.shapes?.length) return; const had = board().panels.find((p) => p.kind === "tegning" && p.scene === scene || JSON.stringify(p.scene?.shapes) === JSON.stringify(scene.shapes)); if (had) return; const r = newPanel(board(), { kind: "tegning", title: scene.title || "Tegning", scene, mode }); undo = [...undo, board()].slice(-30); B = r.board; persist(); }
 export function hear(text, { quiet = false } = {}) {
-  const t = wish(text); if (!t) return Promise.resolve();
+  const raw = String(text || "").trim(), t = wish(raw); if (!t) return Promise.resolve();
   if (!quiet) setStatus(t, true); pending++; R()?.classList.add("busy");
-  return (queue = queue.then(() => act(t)).catch((e) => setStatus("Fejl: " + (e.message || e))).finally(() => { if (!--pending) R()?.classList.remove("busy"); }));
+  return (queue = queue.then(() => lyt(t, raw, quiet)).catch((e) => setStatus("Fejl: " + (e.message || e))).finally(() => { if (!--pending) R()?.classList.remove("busy"); }));
 }
 const isDraw = (t) => /^(?:tegn|mal|skitsér|skitser)(?:e)? /.test(norm(t));
 /** Forstår tegningen, huset eller tingen selv sætningen uden AI? */
 const drawsIt = (p, t) => p?.kind === "hus" ? !!(p.model && husOps(t, p.model)) : p?.kind === "ting" ? !!(p.spec && editTing(p.spec, t)) : p?.kind === "tegning" && !!(quickAny(t, p.scene) || quickChain(t, p.scene, quickAny));
 /** Huset eller tingen på bordet, som forstår sætningen, når et andet panel er valgt. */
 const other = (t) => [...board().panels].reverse().find((p) => (p.kind === "hus" || p.kind === "ting") && drawsIt(p, t));
+// Det sidste, der blev sagt, og hvad det førte til – så "den", "det" og "nej, jeg mente …" kan forstås
+const before = []; let status = "";
+/** Én sætning: protest ("nej, ikke det") og "i stedet" klares her; resten er almindelige ønsker. */
+async function lyt(t, raw, quiet) {
+  const p = protest(raw), instead = INSTEAD.test(raw), old = P(board().active), last = before.at(-1), ids = new Set(board().panels.map((q) => q.id)); status = "";
+  if (p.nej && !quiet) {
+    if (last?.b && board() !== last.b) { undo = [...undo, board()].slice(-30); B = last.b; persist(); grown.clear(); stopViews(); els.forEach((e) => e.remove()); els.clear(); paint(); }
+    if (!p.rest) { before.pop(); return setStatus("Taget tilbage – hvad skal jeg gøre i stedet?"); }
+  }
+  const b0 = board(); await act(t);
+  // "i stedet": det nye er kommet, så læg det gamle væk (det kan hentes med fortryd)
+  const ny = board().panels.filter((q) => !ids.has(q.id)); if (instead && ny.length && old && P(old.id) && !ny.some((q) => q.kind === "dok" && q.doc.sections.some((s) => s.ref === old.id))) { const act1 = board().active; set({ ...closePanels(board(), [old.id], {}), active: act1 }); show(act1); }
+  if (!quiet) { before.push({ said: raw, did: status, b: b0 }); if (before.length > 6) before.shift(); }
+  next();
+}
+/** Forslag til det næste – kan siges eller trykkes. */
+const NEXT = { tegning: ["Lav den om til 3D", "Gør den større", "Lav den om til en pdf"], graf: ["Lav den om til en lagkage", "Lav den om til 3D", "Lav den om til en pdf"], dok: ["Gør dokumentet grønt", "Tilføj et afsnit mere", "Gem dokumentet"], design: ["Gør titlen større", "Skift farverne", "Gem designet"], hus: ["Vis det i 3D", "Vis det som hologram", "Indret huset"], ting: ["Gør den 10 cm bredere", "Lav en stykliste", "Vis den i 2D"], billede: ["Lav det om til en pdf"], svar: ["Lav det om til en pdf"], liste: ["Lav det om til en pdf"] };
+function next() {
+  const el = R()?.querySelector("#bdNext"); if (!el) return; const p = P(board().active), tom = p?.kind === "dok" && !p.doc.sections.length;
+  const l = !p ? [] : tom ? (board().panels.length > 1 ? ["Sæt det hele ind i dokumentet"] : []) : NEXT[p.kind].filter((x) => !(/3D/.test(x) && p.mode === "3d") && !(/2D/.test(x) && p.mode === "2d") && !(/lagkage/.test(x) && p.chart?.type === "pie"));
+  el.innerHTML = l.map((x) => `<button type="button">${esc(x)}</button>`).join(""); el.querySelectorAll("button").forEach((b) => (b.onclick = () => hear(b.textContent)));
+}
 async function act(text) {
   const t = norm(text);
   if (/^(?:stop|stop med at lytte|hold op|det var det|tak det var det)$/.test(t)) { deps.stopVoice?.(); return setStatus("Stoppet. Tryk Tal for at fortsætte."); }
@@ -244,11 +271,14 @@ async function act(text) {
     const o2 = !drawsIt(cur, w[i]) && cur?.kind !== "tegning" && other(w[i]); if (o2) { await pass(o2.id, w[i]); continue; }
     if (drawsIt(cur, w[i])) { await pass(cur.id, w[i]); continue; }
     const rest = w.slice(i).join(", og ");
+    // et tomt dokument venter på, hvad det skal handle om
+    if (cur?.kind === "dok" && !cur.doc.sections.length && !isQuestion(w[i]) && !/^(?:gør|sæt|put|luk|flyt|fjern|gem|vis|åbn)(?!\p{L})/u.test(norm(w[i])) && norm(rest).split(" ").length > 1) return fillDoc(cur.id, rest.replace(/^(?:det|den|dokumentet) (?:skal |)(?:handle[r]?|være|dreje sig) (?:om )?/i, ""));
     if (isQuestion(w[i])) { const q = w[i].replace(/[.?!]+$/, ""); await run([{ op: "new", kind: "svar", title: q[0].toUpperCase() + q.slice(1, 60), ask: rest }]); return; }
-    if (cur?.kind === "design") return designIt(cur.id, rest);
-    if ((cur?.kind === "hus" && cur.model || cur?.kind === "ting" && cur.spec) && !isDraw(w[i]) && !/^skriv /.test(norm(w[i]))) return retMaal(cur.id, rest);
+    if (cur?.kind === "design" && !foreign(w[i])) return designIt(cur.id, rest);
+    if ((cur?.kind === "hus" && cur.model || cur?.kind === "ting" && cur.spec) && !isDraw(w[i]) && !foreign(w[i]) && !/^skriv /.test(norm(w[i]))) return retMaal(cur.id, rest);
     if (isDraw(w[i])) { const d = cur?.kind === "tegning" ? cur : null; const id = d?.id || (await run([{ op: "new", kind: "tegning", title: w[i].replace(/^\S+ (?:en |et |mig )?/i, "").slice(0, 40) }])); await pass(id, w[i]); continue; }
-    if (cur?.kind === "tegning" && !/^(?:hvad|hvem|hvor|hvorfor|hvornår|skriv|forklar|fortæl|beregn|find ud af)/.test(norm(w[i])) && !resolvePanels(norm(rest).split(" ").at(-1), { ...board(), panels: board().panels.filter((p) => p.kind !== "tegning") }).length) return pass(cur.id, rest);
+    // kun det, der tydeligt handler om tegningen, går direkte til tegneren – alt andet afgør hjernen
+    if (cur?.kind === "tegning" && aboutDrawing(w[i], cur.scene)) return pass(cur.id, rest);
     return plan(rest);
   }
 }
@@ -260,6 +290,7 @@ async function run(ops) {
     if (o.op === "new") {
       const r = newPanel(board(), o); made = r.id; set(r.board); say = `${KINDS[o.kind]} fremme`; show(made);
       if (o.kind === "graf" && !P(made).chart.items.length && (o.about || o.title !== "Graf")) await fillChart(made, o.about || o.title);
+      if (o.kind === "dok" && !o.about && !P(made).doc.sections.length && !ops.some((x) => x.op === "insert")) say = "Dokumentet er klar – hvad skal der stå i det?";
       if (o.kind === "dok" && o.about) await fillDoc(made, o.about);
       if ((o.kind === "hus" || o.kind === "ting") && !o.model && !o.spec) { await byg(made, o); say = ""; }
       if (o.kind === "design" && !o.design) { await designIt(made, o.said || o.title, true); say = ""; }
@@ -304,7 +335,8 @@ async function pass(id, text) {
   const c = quickChain(text, p.scene, quickAny); if (c) return put(c.scene, c.says.slice(0, 3).join(" · "));
   setStatus("Tegner …"); let n = 0; const base = p.scene, video = p.mode === "video";
   const raw = await generate(sketchPrompt(base, text, { video, lib: LIB_NAMES, backs: BACK_NAMES }), { json: true, temperature: 0.4, max_tokens: 2000, onToken: (full) => { const add = partialAdds(full), lib = partialList(full, "lib"); if (video || add.length + lib.length <= n) return; n = add.length + lib.length; const el = els.get(id), now = P(id); if (el && now?.mode === "2d") draw({ ...now, preview: applyOps(base, expandLib({ objects: partialList(full, "objects"), add, lib }, base)).scene }, el); } });
-  const ops = parseOps(raw); if (!ops) return setStatus("Jeg forstod ikke svaret – sig det gerne igen"); put(applyOps(P(id).scene, expandLib(ops, P(id).scene)).scene, "Tegnet");
+  const ops = parseOps(raw); if (!ops) return setStatus("Jeg forstod ikke svaret – sig det gerne igen"); if (ops.andet) { paint(); const el = els.get(id); if (el && P(id)) draw(P(id), el); return plan(text); }   // tegneren: "det her er ikke til mig"
+  put(applyOps(P(id).scene, expandLib(ops, P(id).scene)).scene, "Tegnet");
 }
 /** Flyer, plakat, opslag …: AI'en designer, mens man ser på – eller retter det, der er. */
 async function designIt(id, text, fresh = false) {
@@ -383,7 +415,7 @@ async function comeBack() {
 }
 /** Alt andet: AI'en planlægger, hvad der skal ske på bordet. */
 async function plan(text) {
-  setStatus("Tænker …"); const raw = await generate(boardPrompt(board(), text), { json: true, temperature: 0.4, max_tokens: 3200 }), j = parseOps(raw);
+  setStatus("Tænker …"); const raw = await generate(boardPrompt(board(), text, before), { json: true, temperature: 0.2, max_tokens: 3200 }), j = parseOps(raw);
   if (!j) return setStatus("Jeg forstod ikke svaret – sig det gerne igen"); const p = cleanPlan(j, board()); if (p.do.length) await run(p.do); setStatus(p.say || (p.do.length ? "Klar" : "Det ved jeg ikke, hvordan jeg gør endnu"));
 }
 /** Egne tal, som appen allerede har. */
@@ -398,8 +430,10 @@ async function fillChart(id, about) {
   if (!j?.items?.length || !P(id)) return setStatus("Jeg fandt ingen tal – sig dem gerne selv"); const c = cleanChart({ ...j, from: "ai", type: type === "bar" ? j.type : type }); grown.delete(id); patch(id, { chart: c, title: c.title || P(id).title }, { remember: false }); setStatus("Tallene er fra AI – tjek dem, før du bruger dem");
 }
 async function fillDoc(id, about) {
-  setStatus("Skriver …"); const raw = await generate([{ role: "system", content: 'Skriv et færdigt dokument på dansk – klart, konkret og uden pladsholdere. Svar KUN med JSON: {"title":"…","subtitle":"…","sections":[{"title":"overskrift","md":"brødtekst, afsnit adskilt af tom linje"},{"title":"…","items":["punkt"]}]}. 3-6 afsnit, medmindre andet er sagt. Find ikke på navne, tal eller kilder.' }, { role: "user", content: `Skriv: ${about}` }], { json: true, temperature: 0.5, max_tokens: 2600 }), j = parseOps(raw);
-  if (!j || !P(id)) return setStatus("Jeg fik ikke skrevet det – sig det gerne igen"); const doc = cleanDoc({ ...j, sections: [...(j.sections || []), ...P(id).doc.sections] }); patch(id, { doc, title: doc.title }, { remember: false }); keep(id); setStatus("Skrevet – sig, hvad der skal rettes");
+  setStatus("Skriver …"); const refs = P(id).doc.sections; let n = 0;
+  const raw = await generate([{ role: "system", content: 'Skriv et færdigt dokument på dansk – klart, konkret og uden pladsholdere. Svar KUN med JSON: {"title":"…","subtitle":"…","sections":[{"title":"overskrift","md":"brødtekst, afsnit adskilt af tom linje"},{"title":"…","items":["punkt"]}]}. 3-6 afsnit, medmindre andet er sagt. Find ikke på navne, tal eller kilder.' }, { role: "user", content: `Skriv: ${about}` }], { json: true, temperature: 0.5, max_tokens: 2600,
+    onToken: (full) => { const l = partialList(full, "sections"); if (l.length <= n || !P(id)) return; n = l.length; const title = /"title"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(full)?.[1] || P(id).title; patch(id, { doc: cleanDoc({ title, sections: [...l, ...refs] }), title }, { remember: false }); } }), j = parseOps(raw);   // afsnittene kommer frem, mens de bliver skrevet
+  if (!j || !P(id)) return setStatus("Jeg fik ikke skrevet det – sig det gerne igen"); const doc = cleanDoc({ ...j, sections: [...(j.sections || []), ...refs] }); patch(id, { doc, title: doc.title }, { remember: false }); keep(id); setStatus("Skrevet – sig, hvad der skal rettes");
 }
 /** Skrevne dokumenter ligger også under Dokumenter, så de ikke forsvinder, når bordet ryddes. */
 async function keep(id) {
