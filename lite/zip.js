@@ -22,15 +22,15 @@ export function makeZip(files, now = new Date()) {
   const { time, date } = dosTime(now), parts = [], central = [];
   let offset = 0;
   for (const f of files) {
-    const name = enc.encode(f.name.replace(/^\/+/, "")), data = toBytes(f.data), crc = crc32(data);
+    const name = enc.encode(f.name.replace(/^\/+/, "")), data = toBytes(f.data), crc = f.pack ? f.crc : crc32(data), full = f.pack ? f.size : data.length, how = f.pack ? 8 : 0;
     const h = new DataView(new ArrayBuffer(30));
-    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
-    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, how, true);
+    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, full, true);
     h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
     parts.push(new Uint8Array(h.buffer), name, data);
     const c = new DataView(new ArrayBuffer(46));
-    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
-    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, how, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, full, true);
     c.setUint16(28, name.length, true); c.setUint16(30, 0, true); c.setUint16(32, 0, true); c.setUint16(34, 0, true); c.setUint16(36, 0, true); c.setUint32(38, 0, true); c.setUint32(42, offset, true);
     central.push(new Uint8Array(c.buffer), name);
     offset += 30 + name.length + data.length;
@@ -40,6 +40,12 @@ export function makeZip(files, now = new Date()) {
   const all = [...parts, ...central, new Uint8Array(end.buffer)], out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
   let o = 0; for (const p of all) { out.set(p, o); o += p.length; }
   return out;
+}
+
+/** Pak store filer sammen først (når browseren kan): files → files til makeZip. */
+export async function packFiles(files) {
+  if (typeof CompressionStream === "undefined") return files;
+  return Promise.all(files.map(async (f) => { const raw = toBytes(f.data); if (raw.length < 2000) return f; try { const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer()); return { name: f.name, data: z, pack: true, crc: crc32(raw), size: raw.length }; } catch { return f; } }));
 }
 
 /** Læs navnene i en ZIP (til test). */

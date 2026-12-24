@@ -161,12 +161,26 @@ export function cleanShape(s, id) {
   if (kind === "rect") Object.assign(o, { x: num(s.x, -200, W + 200, 0), y: num(s.y, -200, H + 200, 0), w: num(s.w, 1, W * 2, 100), h: num(s.h, 1, H * 2, 100), r: num(s.r, 0, 200, 0) });
   if (kind === "circle") Object.assign(o, { cx: num(s.cx, -200, W + 200, W / 2), cy: num(s.cy, -200, H + 200, H / 2), r: num(s.r, 1, 800, 50) });
   if (kind === "ellipse") Object.assign(o, { cx: num(s.cx, -200, W + 200, W / 2), cy: num(s.cy, -200, H + 200, H / 2), rx: num(s.rx, 1, 800, 80), ry: num(s.ry, 1, 800, 50) });
-  if (kind === "polygon" || kind === "line") { o.points = pts(s.points); if (o.points.length < (kind === "polygon" ? 3 : 2)) return null; }
+  if (kind === "polygon" || kind === "line") { o.points = pts(s.points); if (o.points.length < (kind === "polygon" ? 3 : 2)) return null; if (s.smooth === true && o.points.length > 2) o.smooth = true; }
   if (kind === "text") { o.text = String(s.text || "").slice(0, 80); if (!o.text) return null; Object.assign(o, { x: num(s.x, -200, W + 200, W / 2), y: num(s.y, -200, H + 200, H / 2), size: num(s.size, 8, 200, 40) }); if (o.fill === "none") o.fill = "#ffffff"; }
+  const op = num(s.opacity, 0.04, 1, 1); if (op < 1) o.opacity = op; if (s.flat === true) o.flat = true;
   if (kind === "polygon" || kind === "rect" || kind === "circle" || kind === "ellipse") if (o.fill === "none" && o.stroke === "none") o.stroke = "#e3f2fd";
   return o;
 }
 
+/** Blød kurve gennem punkterne (Catmull-Rom). Ren funktion. */
+export function curve(P, closed = false, k = 7) {
+  const n = P.length; if (n < 3) return P.map((p) => [p[0], p[1]]); const at = (i) => (closed ? P[(i + n) % n] : P[Math.max(0, Math.min(n - 1, i))]), out = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) { const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2); for (let j = 0; j < k; j++) { const t = j / k; out.push([0, 1].map((m) => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t ** 3))); } }
+  if (!closed) out.push([P[n - 1][0], P[n - 1][1]]); return out;
+}
+/** Bad han selv om bogstaver eller tal på tegningen? Ren funktion. */
+export const wantsLetters = (t) => /(?<!\p{L})(?:skriv\p{L}*|tekst\p{L}*|bogstav\p{L}*|ord|ordet|ordene|navn|navne\p{L}*|navnet|\p{L}*skilt\p{L}*|initial\p{L}*|årstal\p{L}*|nummer\p{L}*|tallet|tallene|logo\p{L}*|overskrift\p{L}*|titel|taleboble\p{L}*|der står|hvor der står|ur|uret)(?!\p{L})|["“”]/iu.test(String(t || ""));
+/** AI'en skriver gerne navne på det, den tegner. Har ingen bedt om det, ryger teksten ud. Ren funktion. */
+export function noLetters(ops, said, scene = null) {
+  if (!ops || wantsLetters(said)) return ops; const old = new Set((scene?.shapes || []).filter((s) => s.kind === "text").map((s) => s.id));
+  return { ...ops, ...(Array.isArray(ops.add) ? { add: ops.add.filter((s) => String(s?.kind || s?.type).toLowerCase() !== "text") } : {}), ...(Array.isArray(ops.update) ? { update: ops.update.filter((u) => u?.kind !== "text" && (u?.text === undefined || old.has(String(u.id)))) } : {}) };
+}
 /** Læs AI'ens JSON (tåler kodeblokke og tekst før/efter). Ren funktion. */
 export function parseOps(raw) {
   const s = String(raw || "");
@@ -317,8 +331,8 @@ Svar KUN med JSON:
 ` : ""}${video ? ',"acts":[{"name":"bil","act":"kør","dir":1}],"motion":[…],"seconds":6' : ""}${lib.length ? `,
  "lib":[{"kind":"bil","name":"bil","box":[x,y,w,h],"color":"#rrggbb"}]   ← FÆRDIGE ting, tegnet pænt: ${lib.join(", ")}` : ""}}
 Dele: {"kind":"rect","x","y","w","h","r"} · {"kind":"circle","cx","cy","r"} · {"kind":"ellipse","cx","cy","rx","ry"} · {"kind":"polygon","points":[[x,y],…]}
-· {"kind":"line","points":[[x,y],…],"width":2} · {"kind":"text","text":"…","x","y","size":10}.
-En cirkels "r" er i % af tingens BREDDE (så den altid er rund); tekststørrelse i % af højden. Alle kan have "fill"/"stroke" (#rrggbb), "label" og "depth" (3D-tykkelse 5-200).
+· {"kind":"line","points":[[x,y],…],"width":2} · polygon og line kan have "smooth":true = bløde kurver gennem punkterne (brug det til dyr, planter, tøj, skyer, karosserier) · {"kind":"text","text":"…","x","y","size":10}.
+En cirkels "r" er i % af tingens BREDDE (så den altid er rund); tekststørrelse i % af højden. Alle kan have "fill"/"stroke" (#rrggbb), "opacity" (0.1-1: læg skygge med fill "#000000" opacity 0.15 og lys med "#ffffff" opacity 0.25 oven på formen), "label" og "depth" (3D-tykkelse 5-200).
 Eksempel – "tegn en raket": objects [{"name":"raket","box":[400,80,200,520]}], add: krop rect x30 y22 w40 h56 · spids polygon [[30,22],[50,0],[70,22]] ·
 vindue circle cx50 cy40 r9 · finne1 polygon [[30,60],[10,85],[30,78]] · finne2 polygon [[70,60],[90,85],[70,78]] · flamme polygon [[38,78],[50,100],[62,78]].
 Regler:
@@ -332,7 +346,10 @@ Regler:
 - Farve, form eller størrelse på én del: "update" på den del. Farv hele tingen: update på alle dens dele.
 ${lib.length ? `- Findes tingen blandt de færdige (lib), så brug "lib" (med "color" hvis der er sagt en farve) og byg evt. videre på den med "add"/"update"
   (delene hedder fx krop, tag, mur, dør, vindue1, hjul1 …; se dem i listen næste gang). Tegn selv med "objects"+"add", når tingen ikke findes.
-` : ""}- Første tegning af en ting: 6-25 dele, så den ligner med det samme. Klare farver, sigende id'er (krop, spids, vindue1 …).
+` : ""}- Første tegning af en ting: 18-40 dele. Tænk først: hvordan ser den ud i virkeligheden, hvad gør den genkendelig, og hvordan er proportionerne?
+  Tegn så 1) de store former med rigtige omrids (smooth polygon frem for kasser, når den er rund), 2) de dele, den består af, 3) skygge i en mørkere tone på undersiden og lys i en lysere tone øverst,
+  4) små detaljer: øjne med lysglimt, kanter, vinduer, samlinger, mønster. Farver, der passer sammen – ikke kun én. Sigende id'er (krop, spids, vindue1 …).
+- INGEN bogstaver, ord, navne eller tal på tegningen, medmindre brugeren udtrykkeligt beder om tekst. Sæt ikke navne på delene: brug "label" til det.
 - Dele bagved tegnes først (rækkefølgen i "add"). Rammen skal være på lærredet.${video ? `
 - VIDEO: brug helst "acts" – en færdig bevægelse for en hel ting: ${ACT_NAMES.join(", ")} (let = letter, op/ned = solen står op/går ned; dir 1 = højre, -1 = venstre).
   Kun hvis ingen af dem passer: "motion" er bevægelser: {"ids":["krop","spids"] eller ["*"] for alt,"dx":0,"dy":-900,"rotate":0,"scale":1,"from":0,"to":5,"wiggle":0,"fade":""}.
@@ -357,8 +374,8 @@ export function outline(s, n = 40) {
     const rx = s.kind === "circle" ? s.r : s.rx, ry = s.kind === "circle" ? s.r : s.ry;
     return Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * i) / n; return [s.cx + rx * Math.cos(a), s.cy + ry * Math.sin(a)]; });
   }
-  if (s.kind === "polygon") return s.points.map((p) => [p[0], p[1]]);
-  if (s.kind === "line") return ribbon(s.points, Math.max(2, s.width || 6));
+  if (s.kind === "polygon") return s.smooth ? curve(s.points, true) : s.points.map((p) => [p[0], p[1]]);
+  if (s.kind === "line") return ribbon(s.smooth ? curve(s.points) : s.points, Math.max(2, s.width || 6));
   return [];
 }
 
@@ -392,7 +409,7 @@ export function to3d(scene) {
   const b = bounds(scene), parts = [];
   let front = 0;
   scene.shapes.forEach((s, i) => {
-    if (s.kind === "text") return;
+    if (s.kind === "text" || s.opacity < 1) return;   // skygge og lys er kun til den flade tegning
     const pts = outline(s, 48).map(([x, y]) => [x - b.cx, b.cy - y]);
     if (pts.length < 3) return;
     const depth = s.depth || 40;

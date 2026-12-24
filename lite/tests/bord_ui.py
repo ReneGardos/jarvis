@@ -169,7 +169,7 @@ async def run(p, name, viewport, touch):
     b = await B(); assert [x["value"] for x in b["panels"][0]["chart"]["items"]] == [10, 20, 35], b; assert not ai, ai
     # 2
     await say("Lav en 3D-tegning af et hus"); await page.wait_for_selector(".bd-body[data-ready] .bd-3d canvas", timeout=40000)
-    b = await B(); assert kinds(b) == ["graf", "tegning"] and b["panels"][1]["mode"] == "3d" and b["panels"][1]["scene"]["shapes"], b; assert not ai, ai
+    b = await B(); assert kinds(b) == ["graf", "model"] and b["panels"][1]["form"]["kind"] == "hus", b; assert not ai, ai
     await say("lav en pdf"); await page.wait_for_selector(".bd-page", timeout=20000); await page.wait_for_timeout(500)
     tom = await page.evaluate(INK, "dok"); await shot("1-tre")
     if name == "telefon":
@@ -193,7 +193,7 @@ async def run(p, name, viewport, touch):
     if SHOTS: (SHOTS / f"{name}.pdf").write_bytes(data)
     # 5
     await say("lav grafen om til en lagkage"); await page.wait_for_timeout(300); assert (await B())["panels"][0]["chart"]["type"] == "pie"
-    await say("luk grafen"); b = await B(); assert kinds(b) == ["tegning", "dok"] and b["panels"][1]["doc"]["sections"][0].get("image"), b["panels"][1]["doc"]
+    await say("luk grafen"); b = await B(); assert kinds(b) == ["model", "dok"] and b["panels"][1]["doc"]["sections"][0].get("image"), b["panels"][1]["doc"]
     await say("fortryd"); assert len((await B())["panels"]) == 3
     await say("vis grafen"); assert (await B())["focus"] == "p1"; await shot("3-fokus"); await say("vis det hele"); assert not (await B())["focus"]
     # 6
