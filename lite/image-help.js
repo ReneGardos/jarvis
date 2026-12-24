@@ -35,7 +35,33 @@ export const clearlyOther = (id) => !!id?.ting && !isPlanImage(id) && /^(el|vvs|
 export function wantsPlanDrawn(text = "") {
   const t = String(text || "").toLowerCase();
   if (!t || /\b(forklar|hvad|hvor|hvorfor|hvilke|vurdér|vurder|er der|kan man|tjek)\b/.test(t)) return false;
-  return /\b(tegn|optegn|gentegn|aftegn)\b/.test(t) && !/ikke tegn/.test(t) || /\b(lav|byg|gør|importer|importér|indlæs|læg|sæt|overfør|åbn)\b.*\b(cad|3d|tegning|tegningen|model|plantegning|hus)\b/.test(t);
+  return /\b(op|gen|af)?tegne?\b/.test(t) && !/ikke tegne?/.test(t) || /\b(lave?|bygge?|gøre?|importere?|importér|indlæse?|lægge?|sætte?|sæt|overføre?|overfør|åbne?|vise?)\b.*\b(cad|3d|tegning(en)?|model(len)?|plantegning(en)?|hus(et)?)\b/.test(t);
+}
+/** Er teksten et spørgsmål (så skal der svares) – eller bare en ledsagetekst til billedet? */
+const ASKS = /\?|(^|\s)(hvad|hvor|hvorfor|hvilke[nt]?|hvordan|hvem|hvornår|forklar|vurdér|vurder|er der|kan man|tjek|beskriv|beregn|sammenlign|foreslå|læs|find|skriv|oversæt)(?=\s|$|[.,!])/i;
+/** Skal en plantegning med denne tekst bare besvares med tilbuddet "Tegn den op"? (ingen tekst, "her er min plantegning", en adresse …) */
+export const planOnly = (text = "") => { const t = String(text || "").trim(); return !t || (t.length <= 160 && !ASKS.test(t)); };
+/** "Brug den her plantegning", "tegn huset ud fra billedet" → tegn den med det samme. */
+export const wantsPlanUsed = (text = "") => { const t = String(text || "").toLowerCase(); return wantsPlanDrawn(t) || (!ASKS.test(t) && /(^|\s)(brug|anvend|start med|gå ud fra|ud fra)(?=\s)/.test(t) && /plantegning|tegning|billede|denne|den her|den/.test(t)); };
+const JA = /^(ja|jep|jo|ok|okay|gerne|yes|gør det|kør|det må du( gerne)?|vær så god)([ ,.!]*(tak|gerne|det må du( gerne)?|gør det|tegn( den| det)?( op)?|please))*[ .!]*$/i;
+const GENTEGN = /(^|\s)(igen|forfra|på ny|om igen)(?=\s|$|[.!])/i;
+/**
+ * Handler beskeden om en plantegning, der blev sendt tidligere i samtalen? ("tegn den", "ja tak", "lav plantegningen", "lav den i 3D")
+ * Returnerer billedet eller null. Skriver brugeren en adresse, gælder adressen. Er tegningen allerede lavet, skal der stå "igen"/"forfra".
+ */
+export function planFromEarlier(messages, text) {
+  const t = String(text || "").trim(); if (!t || t.length > 160 || !messages?.length) return null;
+  const from = Math.max(0, messages.length - 12); let at = -1;
+  for (let i = messages.length - 1; i >= from; i--) if (messages[i].role === "user" && messages[i].image) { at = i; break; }
+  if (at < 0) return null; const later = messages.slice(at + 1);
+  if (!messages[at].isPlan && !later.some((m) => m.plan)) return null;
+  if (/\d+\s*[a-z]?\s*,?\s+\d{4}(\s|$)/i.test(t)) return null;
+  const tegnet = later.some((m) => m.plan === "klar"), sidste = [...later].reverse().find((m) => m.role === "assistant");
+  if (JA.test(t)) return !tegnet && sidste?.plan === "ny" ? messages[at].image : null;
+  if (tegnet && !GENTEGN.test(t)) return null;
+  const om = /(^|\s)(den|det|plantegning(en)?|grundplan(en)?|tegning(en)?|billedet|huset|planen)(?=\s|$|[.,!?])/i.test(t) || /^tegn( op)?[ .!]*$/i.test(t);
+  const vil = wantsPlanUsed(t.replace(/^(kan|vil|må) (du|jeg)( ikke| lige| godt)*\s+/i, "").replace(/\?+\s*$/, "")) || /^(tegn|optegn)/i.test(t) || GENTEGN.test(t) && /prøv|tegn|lav/i.test(t);
+  return om && vil ? messages[at].image : null;
 }
 /** Svaret, når billedet er en plantegning (uden ekstra AI-kald). */
 export function planReply(id) {

@@ -1,6 +1,6 @@
 # Changelog
 
-## vNN – Huse i to etager med trappe, og fotobilleder med sne og regn
+## v384 – Huse i to etager med trappe, og fotobilleder med sne og regn
 
 - **Beskriv et hus i to etager, og hver etage får sin egen plan:** entré, køkken, stue og toilet nede, værelser og bad ovenpå. Før var 1. sal en kopi af stueplanen med et ekstra køkken og ingen trappe.
 - **Trappen passer sammen:** den starter i entréen, har trin på højst 20 cm, hul i etagedækket og ender ved gangen ovenpå.
@@ -12,6 +12,12 @@
 - **Står et udhus i vejen**, vælger Jarvis en anden vinkel på samme side af huset.
 - **Solceller, der ikke kan ligge fladt på taget**, tegnes ikke. Jarvis skriver, hvor mange der ikke var plads til.
 - **Godt at vide:** udhusenes højde er skønnet, for den står ikke på kortet. Regn og sne laves på enheden, ikke i Blender.
+
+## App v383 – Plantegning i chatten virker hele vejen
+- **"Tegn den op" kommer nu rigtigt frem.** Rettelsen i v381 målte på en formindsket udgave af billedet, hvor væggene flød sammen, og fandt derfor ikke plantegningen.
+- **"Tegn den", "ja tak", "lav plantegningen", "kan du tegne den i 3D?"** i beskeden efter billedet gælder nu billedet. Før blev billedet glemt, og var der en adresse i samtalen, tegnede Jarvis huset fra adressen i stedet.
+- Tilbuddet kommer med det samme, uden at vente på AI'en.
+- **Er AI'en travl,** tegnes huset alligevel efter væggene på billedet. Rummene hedder så Rum 1, 2, 3, og mangler målene, skønnes de ud fra dørene (det står i svaret).
 
 ## v382 – Tegning: alt følger fingeren
 
