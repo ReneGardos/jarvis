@@ -1,5 +1,10 @@
 # Changelog
 
+## App v372 – "Stue/alrum er et skur": tag et rum ud af huset med ord
+- Er et skur, et udhus eller en garage tegnet som et rum i huset, så sig eller skriv det: "Stue/alrum er et skur", "depotet er ikke en del af huset" eller "gør værelse 5 til en garage". Rummet tages ud af boligen og står som bygning på grunden; væggen ind mod huset bliver ydervæg, og taget dækker kun huset.
+- Virker på den tegning, du allerede har åben – uden at hente adressen igen, og uden AI.
+- Hus fra adresse: en dør eller et vindue, der ikke kunne være på sin væg i husets rigtige form, gav en ugyldig tegning. De tages nu væk.
+
 ## App v371 – Bordet forstår, hvad du vil have – også når det er noget helt andet
 - **"Gå ind og skriv et dokument i stedet"** laver nu et dokument og lægger raketten væk. Før blev sætningen sendt til tegneren, som malede et dokument oven på raketten (Renés iPhone 24/12 kl. 14.58).
 - Kun det, der tydeligt handler om tegningen, går til tegneren. Alt andet vurderes ud fra hele bordet og det, der blev sagt lige før.

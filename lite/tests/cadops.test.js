@@ -121,3 +121,21 @@ test("grund og udhuse fra kortet kan drejes, spejlvendes, fjernes og omdøbes me
   assert.match(applyOp(hus(), { op: "spejl_grund" }).fejl, /sæt adressen på først/); assert.match(describeModel(m), /På grunden \(fra kortet\): skel tegnet; bygninger: Skur 1, Garage/);
   for (const t of ["spejlvend grunden", "drej grunden 90 grader", "fjern skur 2", "garagen er en carport, omdøb den"]) assert.ok(looksLikeEdit(t, m), t);
 });
+
+test("udskil: et skur, der er tegnet som rum i huset, tages ud og står på grunden", async () => {
+  const { houseFromDossier } = await import("../ejendom.js"); const { validateModel } = await import("../cad.js");
+  const { detectRooms } = await import("../cad-plan.js"); const { editWithAI: edit, looksLikeEdit: lle, namedRooms: nr } = await import("../cad-ops.js");
+  // hus 9 × 11 m med et langt skur mod øst og et lille mod nord – kortet har dem som ét omrids, og husets areal kendes ikke
+  const ring = [[0, 0], [9, 0], [9, 5], [19.5, 5], [19.5, 9.7], [9, 9.7], [9, 11], [12.9, 11], [12.9, 13.4], [7, 13.4], [7, 11], [0, 11]].map(([x, y]) => [527000 + x, 6254000 + y]);
+  const m0 = houseFromDossier({ adresse: { adresse: "Testvej 1" }, bygninger: [], fodaftryk: { hus: { ring }, udhuse: [] } }).model;
+  const rooms = nr(m0), wing = rooms.filter((r) => r.bbox.x0 > 8500).sort((a, b) => b.area - a.area)[0];
+  assert.ok(wing, "der er et rum i den østlige fløj: " + rooms.map((r) => r.navn).join(", "));
+  const text = `${wing.navn} er et skur`; assert.ok(lle(text, m0));
+  const r = await edit(async () => { throw new Error("ingen AI"); }, m0, text); assert.ok(r.changed, r.tekst);
+  const m = r.m, ext = m.walls.filter((w) => w.type !== "int"), maxX = Math.max(...ext.flatMap((w) => [w.x1, w.x2])), minX = Math.min(...ext.flatMap((w) => [w.x1, w.x2]));
+  assert.ok(maxX - minX < 13500, "huset er smallere nu: " + (maxX - minX)); assert.equal(m.site.udhuse.length, 1); assert.match(m.site.udhuse[0].type, /Udhus|Skur/);
+  assert.ok(!nr(m).some((q) => q.navn === wing.navn && q.bbox.x0 > 8500), "rummet er væk fra boligen");
+  // huset er stadig lukket: ingen rum er blevet "ude"
+  const before = detectRooms(m0).length, after = detectRooms(m).length; assert.equal(after, before - 1, `rum før ${before}, efter ${after}`);
+  assert.ok(validateModel(m).ok !== false);
+});
