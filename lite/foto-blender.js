@@ -7,7 +7,7 @@ import { CATALOG } from "./cad-items.js";
 import { coverOf, designOf, DOORS, facadeOf, FRAME_COLORS } from "./design.js";
 import { finishOf, GULVE, numbered, palOf, wallSkins } from "./finishes.js";
 import { grundTing, skjult, trapper } from "./foto-grund.js";
-import { deckPlates, itemsOn, levelView } from "./levels.js";
+import { cut, deckPlates, itemsOn, levelView, stairHoles } from "./levels.js";
 
 /** Billederne, man kan vælge. lys: dag | aften. */
 export const BILLEDER = {
@@ -31,7 +31,7 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
   // Fortsætter en anden ydervæg i samme linje? Så må væggen ikke forlænges ind over den (flader oven i hinanden bliver sorte i Blender)
   const lige = (w, x, y) => ext.some((o) => o !== w && (o.z0 || 0) === (w.z0 || 0) && (Math.hypot(o.x1 - x, o.y1 - y) < 5 || Math.hypot(o.x2 - x, o.y2 - y) < 5) && Math.abs(wallGeom(o).ux * wallGeom(w).ux + wallGeom(o).uy * wallGeom(w).uy) > 0.99);
   // Ydervæggen har to sider: facaden ude (til vinduets inderside) og malet væg inde
-  const TU = (t) => Math.min(t * 0.6, 143), lag = (ude) => ext.map((w) => { const g = wallGeom(w), sg = outwardSign(w, m), t = w.thickness || 300, th = ude ? TU(t) : t - TU(t), k = sg * (ude ? t / 2 - th / 2 : -t / 2 + th / 2), e0 = ude && !lige(w, w.x1, w.y1) ? t / 2 - 1 : 0, e1 = ude && !lige(w, w.x2, w.y2) ? t / 2 - 1 : 0; return { ...w, thickness: th, x1: w.x1 + g.nx * k - g.ux * e0, y1: w.y1 + g.ny * k - g.uy * e0, x2: w.x2 + g.nx * k + g.ux * e1, y2: w.y2 + g.ny * k + g.uy * e1, openings: (w.openings || []).map((o) => ({ ...o, pos: o.pos + e0 })) }; });
+  const TU = (t) => Math.min(t * 0.6, 143), lag = (ude) => ext.map((w) => { const g = wallGeom(w), sg = outwardSign(w, m), t = w.thickness || 300, th = ude ? TU(t) : t - TU(t), k = sg * (ude ? t / 2 - th / 2 : -t / 2 + th / 2), ind = !ude && w.facade ? -TU(t) - 20 : 0, e0 = ude && !w.facade && !lige(w, w.x1, w.y1) ? t / 2 - 1 : ind, e1 = ude && !w.facade && !lige(w, w.x2, w.y2) ? t / 2 - 1 : ind; return { ...w, thickness: th, x1: w.x1 + g.nx * k - g.ux * e0, y1: w.y1 + g.ny * k - g.uy * e0, x2: w.x2 + g.nx * k + g.ux * e1, y2: w.y2 + g.ny * k + g.uy * e1, openings: (w.openings || []).map((o) => ({ ...o, pos: o.pos + e0 })) }; });
   for (const b of wallBoxes({ ...m, walls: lag(true) })) add(fac, { pts: b.corners, faces: BOX }); for (const b of wallBoxes({ ...m, walls: lag(false) })) add(hvid, { pts: b.corners, faces: BOX }); for (const b of wallBoxes({ ...m, walls: int })) add(hvid, { pts: b.corners, faces: BOX });
   for (const w of ext) {
     const g = wallGeom(w), z = w.z0 || 0, t = w.thickness || 300, ud = outwardSign(w, m), off = ud * (t / 2 - TU(t) + 48), P = (u) => [w.x1 + g.ux * u, w.y1 + g.uy * u]; if (!z) add(sok, bar(P(lige(w, w.x1, w.y1) ? 0 : 27 - t / 2), P(g.len + (lige(w, w.x2, w.y2) ? 0 : t / 2 - 27)), t - 50, -600, -1));
@@ -54,7 +54,9 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
     const mv = k ? levelView(m0, k) : m0, z = k * step; let R = []; try { R = numbered(detectRooms(mv, 100)); } catch {}
     for (const r of R) {
       const fi = finishOf(m0, r.name), garage = /garage|carport/i.test(r.name), g = garage ? GULVE.beton : k ? GULVE.eg : fi.G, gm = M(`gulv_${g.navn}`, { art: "g_" + g.art, farve: hx(g.farve), farve2: g.farve2 ? hx(g.farve2) : undefined, fuge: g.fuge ? hx(g.fuge) : undefined, b: (g.b || 0) / 1000, l: (g.l || 0) / 1000, forbandt: !!g.forbandt }), Q = r.rects?.length ? r.rects : [r.bbox];
-      for (const q of Q) { const e = 60; add(gm, box(q.x0 - e, q.y0 - e, z - 40, q.x1 + e, q.y1 + e, z)); add(M("loft", { art: "maling", farve: "#f8f7f3" }), box(q.x0 - e, q.y0 - e, z + H - 2, q.x1 + e, q.y1 + e, z + H + 30)); }
+      // Gulv og loft får hul, hvor trappen kommer op
+      const hul = (kk) => (kk > 0 && kk < n ? stairHoles(m0, kk) : []), e = 60, R4 = (hs) => hs.reduce((l, h) => l.flatMap((q) => cut(q, h)), Q.map((q) => ({ x0: q.x0 - e, y0: q.y0 - e, x1: q.x1 + e, y1: q.y1 + e })));
+      for (const q of R4(hul(k))) add(gm, box(q.x0, q.y0, z - 40, q.x1, q.y1, z)); for (const q of R4(hul(k + 1))) add(M("loft", { art: "maling", farve: "#f8f7f3" }), box(q.x0, q.y0, z + H - 2, q.x1, q.y1, z + H + 30));
       if (!k && !garage) { const V = fi.V, vm = M(`vaeg_${V.navn}`, { art: "v_" + V.art, farve: hx(V.farve), fuge: V.fuge ? hx(V.fuge) : undefined, b: (V.b || 0) / 1000, l: (V.h || 0) / 1000, forbandt: !!V.forbandt, blank: !!V.blank }); let S = []; try { S = wallSkins(mv, r, H); } catch {} for (const s of S) { const v = s.side === "e" || s.side === "w", d = s.side === "n" || s.side === "e" ? 5 : -5; add(vm, v ? box(Math.min(s.fast, s.fast + d), s.a, s.z0, Math.max(s.fast, s.fast + d), s.b, s.z1 - 3) : box(s.a, Math.min(s.fast, s.fast + d), s.z0, s.b, Math.max(s.fast, s.fast + d), s.z1 - 3)); } }
       const q = [...Q].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0]; lamper.push({ x: r4((q.x0 + q.x1) / 2000), y: r4((q.y0 + q.y1) / 2000), z: r4((z + H - 60) / 1000), w: r4(Math.max(0.4, (q.x1 - q.x0) / 2200)), d: r4(Math.max(0.4, (q.y1 - q.y0) / 2200)), areal: r4(r.area) }); rum.push({ ...r, k, z, q });
     }

@@ -1,7 +1,12 @@
 # Changelog
 
-## v383 – Fotobilleder med udhuse, trapper, solceller, sne og regn
+## vNN – Huse i to etager med trappe, og fotobilleder med sne og regn
 
+- **Beskriv et hus i to etager, og hver etage får sin egen plan:** entré, køkken, stue og toilet nede, værelser og bad ovenpå. Før var 1. sal en kopi af stueplanen med et ekstra køkken og ingen trappe.
+- **Trappen passer sammen:** den starter i entréen, har trin på højst 20 cm, hul i etagedækket og ender ved gangen ovenpå.
+- **Garage på et hus i to etager** er kun én etage høj.
+- **Indret** møblerer begge etager og lader trappen stå.
+- **Rettet:** væggen manglede mellem vinduer, der står forskudt over hinanden. Garage og udestue fik mure i to etagers højde i 3D. På iPad og computer dækkede Indsæt-knappen etageknapperne. "To plan med to bade" blev læst som engelsk.
 - **Alt på tegningen kommer med på billedet:** udhuse, garager, carporte og drivhuse fra kortet, terrasse og indkørsel, solceller, ovenlys, skorsten, overdækning, varmepumpe og trapper.
 - **Nyt vejr: Regn og Sne.** Sneen ligger kun dér, hvor der er åbent op til himlen, og træerne står uden blade. Regn giver våde flader og vandpytter.
 - **Står et udhus i vejen**, vælger Jarvis en anden vinkel på samme side af huset.

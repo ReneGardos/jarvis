@@ -6,6 +6,8 @@ import { applyBuild } from "./cad-build.js";
 import { dimChains, outerBox } from "./cad-plan.js";
 import { CATALOG, symbolSVG } from "./cad-items.js";
 import { normalizeProgram, programToModel, ROOM_TYPES } from "./plan.js";
+import { toEtager } from "./etageplan.js";
+import { levelView } from "./levels.js";
 
 const ORD = { nul: 0, en: 1, et: 1, én: 1, ét: 1, to: 2, tre: 3, fire: 4, fem: 5, seks: 6, syv: 7, otte: 8, ni: 9, ti: 10, elleve: 11, tolv: 12, tretten: 13, fjorten: 14, femten: 15, seksten: 16, sytten: 17, atten: 18, nitten: 19, tyve: 20, tredive: 30, fyrre: 40, halvtreds: 50, tres: 60, halvfjerds: 70, firs: 80, halvfems: 90, hundrede: 100, halvanden: 1.5 };
 const UNIT = "mm|millimeter|cm|centimeter|m|meter(?!s)", GANGE = "x|×|\\*|gange|ganger|gang|på";
@@ -191,19 +193,25 @@ export function husFromWords(text) {
   let rest = t; const rum = [], take = (w) => { const r = rx(w).exec(rest); if (!r) return 0; rest = rest.replace(r[0], " "); return +(r[1] || 1); };
   const n = { sove: take("soveværelse"), born: take("børneværelse|børneværels|gæsteværelse"), vaer: take("værelse|værels") };
   for (const [w, navn] of RUM) { const c = Math.min(4, take(w)); if (c) rum.push({ navn, antal: c }); }
-  const beds = n.vaer || n.sove + n.born || (x.m2 ? Math.max(1, Math.round((x.m2 - 40) / 28)) : 3), master = 1, small = Math.max(0, Math.min(8, n.vaer ? n.vaer - 1 + n.born : beds - 1));
+  const beds = n.vaer || n.sove + n.born || (x.m2 ? Math.max(1, Math.round((x.m2 / (floorsIn(t) > 2 ? floorsIn(t) : 1) - 40) / 28)) : 3), master = 1, small = Math.max(0, Math.min(8, n.vaer ? n.vaer - 1 + n.born : beds - 1));
   if (master) rum.push({ navn: "Soveværelse", m2: 13.5 }); if (small) rum.push({ navn: n.born && !n.vaer ? "Børneværelse" : "Værelse", antal: small, m2: x.m2 && x.m2 / (small + 2) < 26 ? 8.5 : 10.5 });
   const got = (k) => rum.some((r) => r.navn === k); if (!got("Bad")) rum.push({ navn: "Bad" }); if (!got("Køkken-alrum")) rum.push({ navn: /(?:^| )køkken/.test(t) || (x.m2 && x.m2 < 75) ? "Køkken" : "Køkken-alrum" }); rum.push({ navn: "Stue" }); if (!x.m2 || x.m2 > 70) rum.push({ navn: "Entré" }); if ((!x.m2 || x.m2 >= 100) && !got("Bryggers")) rum.push({ navn: "Bryggers" });
   for (const r of rum) r.m2 ??= { Bad: r.antal > 1 ? 6.5 : 7, Toilet: 2.5, Bryggers: 6, Entré: 6, Kontor: 9 }[r.navn];
   const P = { navn: "", rum, tag: "gable", haeldning: 25 }; if (x.list.length >= 2) { const T = 0.4; P.bredde = Math.max(...x.list.slice(0, 2)) / 1000 - T; P.dybde = Math.min(...x.list.slice(0, 2)) / 1000 - T; }
-  let base = normalizeProgram(P), m = programToModel(base); const floors = floorsIn(t), want = x.m2 ? x.m2 / floors : 0;
+  const floors = floorsIn(t), hvad = /lejlighed/.test(t) ? "Lejlighed" : /sommerhus/.test(t) ? "Sommerhus" : "Hus"; let note = [];
+  if (floors === 2) { // egen plan på hver etage med trappe
+    const tyk = applyBuild(programToModel(normalizeProgram({ rum: ["Stue"] })), {}).walls.find((w) => w.type !== "int").thickness, R = rum.filter((r) => r.navn !== "Bryggers" || /bryggers/.test(t) || !x.m2 || x.m2 >= 135), fast = x.list.length >= 2; let e = toEtager(R, { t: tyk, ...(fast ? { bredde: Math.max(...x.list.slice(0, 2)), dybde: Math.min(...x.list.slice(0, 2)) } : { areal: x.m2 / 2 }) });
+    if (!e && x.m2 && !fast) for (let a = x.m2 + 2; a <= x.m2 * 1.45 && !e; a += 2) { e = toEtager(R, { t: tyk, areal: a / 2 }); if (e) e.note.unshift(`Trappe og rum kan ikke være på ${dk(x.m2, 0)} m² i to etager. Huset er tegnet på ${a} m², som er det mindste, der går op`); }
+    const f = e && finish(applyBuild(e.m, {}), t, hvad); if (f) return { ...f, note: e.note }; }
+  if (floors > 1) note = [floors === 2 ? "Huset er for lille til en trappe og alle rummene med egne planer. 1. sal er derfor en kopi af stueplanen uden trappe. Prøv med flere m² eller færre værelser" : "Jarvis kan kun selv lave planer til to etager. De øverste etager er kopier af stueplanen uden trappe, og skal rettes under Plan"];
+  let base = normalizeProgram(P), m = programToModel(base); const want = x.m2 ? x.m2 / floors : 0;
   // Arealet findes ved at give stue og køkken mere eller mindre plads; først når de er så små, de kan blive, skrumper resten
   const flex = (r) => /^(?:stue|alrum|koekken|spisestue)$/.test(r.type), least = { stue: 14, alrum: 18, koekken: 8, spisestue: 9 };
   if (want && !P.bredde) for (let i = 0; i < 25; i++) { const s = husMaal(m), diff = want - s.m2; if (Math.abs(diff) < 1) break; const sum = base.rum.filter(flex).reduce((a, r) => a + r.m2, 0), f = Math.max(0.6, Math.min(1.6, (sum + diff * 0.8) / sum)), stuck = f < 1 && base.rum.filter(flex).every((r) => r.m2 <= least[r.type] + 0.1);
     base = { ...base, rum: base.rum.map((r) => ({ ...r, m2: stuck ? (/^(?:bad|toilet)$/.test(r.type) ? r.m2 : Math.max(2, r.m2 * Math.max(0.9, want / s.m2))) : flex(r) ? Math.max(least[r.type], r.m2 * f) : r.m2 })) }; if (stuck) for (const k of Object.keys(least)) least[k] *= 0.95; m = programToModel(base); }
   m = applyBuild(m, {}); const s0 = husMaal(m);
   if (P.bredde) m = stretch(m, (Math.max(...x.list.slice(0, 2)) - s0.w), (Math.min(...x.list.slice(0, 2)) - s0.d)); else if (want) m = stretch(m, (want * 1e6) / s0.d - s0.w, 0);
-  return finish(m, t, /lejlighed/.test(t) ? "Lejlighed" : /sommerhus/.test(t) ? "Sommerhus" : "Hus");
+  const f = finish(m, t, hvad); return f && { ...f, note };
 }
 /** Skub målene det sidste stykke, så ydermålene passer præcist: planen strækkes dw i længden og dd i dybden (mm). */
 function stretch(m, dw, dd) {
@@ -212,7 +220,7 @@ function stretch(m, dw, dd) {
 }
 const floorsIn = (t) => { const m = /(\d+) (?:etager|etage|plan)(?!\p{L})/u.exec(t.replace(/(\p{L}+)(?= (?:etager|plan))/gu, (w) => ORD[w] ?? w)); return m ? lim(+m[1], 1, 3) : 1; };
 function finish(m, t, navn) { const f = floorsIn(t); if (f > 1) m = { ...m, floors: f }; const r = /fladt tag/.test(t) ? "fladt" : /valmtag/.test(t) ? "valmtag" : /ensidig/.test(t) ? "ensidig" : ""; if (r) m = applyOp(m, { op: "tag", type: r }).m || m; if (!m.walls?.length || validateModel(m).errors?.length) return null; return { m, navn, tekst: husFacts(m, navn) }; }
-export function husFacts(m, navn = "Huset") { const s = husMaal(m), f = floorsOf(m), r = namedRooms(m).filter((x) => !/gang/i.test(x.name || "")).length; return `${navn}: ${dk(s.w / 1000)} × ${dk(s.d / 1000)} m, ${dk(s.m2 * f, 1)} m²${f > 1 ? ` på ${f} etager` : ""}${r > 1 ? `, ${r} rum` : ""}`; }
+export function husFacts(m, navn = "Huset") { const s = husMaal(m), f = floorsOf(m), r = Array.from({ length: m.levels ? f : 1 }, (_, k) => namedRooms(levelView(m, k)).filter((x) => !/gang|trappe|repos/i.test(x.name || "")).length).reduce((a, b) => a + b, 0); return `${navn}: ${dk(s.w / 1000)} × ${dk(s.d / 1000)} m, ${dk(s.m2 * f, 1)} m²${f > 1 ? ` på ${f} etager` : ""}${r > 1 ? `, ${r} rum` : ""}`; }
 
 /** Ret huset uden AI: "gør stuen 5 meter bred", "sæt et vindue i badet mod nord", "fladt tag" → handlinger til cad-ops eller null. Ren funktion. */
 export function husOps(text, m) {
@@ -250,7 +258,7 @@ const urørt = (m) => { try { const key = (q) => q.walls.length + "|" + q.walls.
 export function runHus(m, ops) {
   const gjort = [], fejl = [];
   for (const op of ops) {
-    if (op.op === "nyt_rum") { if (!urørt(m)) { fejl.push("Der er rettet i huset i hånden, så jeg kan ikke lægge et rum til uden at lave planen om. Sig “ret huset selv” for at gøre det i Tegning."); continue; }
+    if (op.op === "nyt_rum") { if (m.levels) { fejl.push("Jeg kan ikke lægge et ekstra rum til et hus i to etager endnu. Beskriv huset igen med det ekstra rum, eller del et rum under Plan."); continue; } if (!urørt(m)) { fejl.push("Der er rettet i huset i hånden, så jeg kan ikke lægge et rum til uden at lave planen om. Sig “ret huset selv” for at gøre det i Tegning."); continue; }
       const type = Object.keys(ROOM_TYPES).find((k) => ROOM_TYPES[k].navn.toLowerCase() === op.navn.toLowerCase()), p = { ...m.program, bredde: 0, dybde: 0, rum: [...m.program.rum, { navn: op.navn, ...(type ? { type } : {}), ...(op.m2 ? { m2: op.m2 } : {}) }] }, n = programToModel(normalizeProgram(p)); m = { ...applyBuild(n, m.build || {}), roof: m.roof, wallHeight: m.wallHeight, ...(m.floors ? { floors: m.floors } : {}), ...(m.meta ? { meta: m.meta } : {}) }; gjort.push(`${op.navn} lagt til – huset er nu ${dk(husMaal(m).m2, 1)} m²`); continue; }
     const r = applyOp(m, op); if (r.fejl) fejl.push(r.fejl); else { m = r.m; gjort.push(r.tekst); }
   }

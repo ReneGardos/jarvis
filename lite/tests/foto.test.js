@@ -52,6 +52,7 @@ test("din egen vinkel får skærmens facon og samme antal billedpunkter", async 
 
 // ---------------- Grunden, taget og trapperne ----------------
 import { skjult, tagUnder, trapper } from "../foto-grund.js";
+import { stairSteps } from "../levels.js";
 const medAlt = () => { const b = bounds(m); return { ...m, addons: [{ type: "solceller", n: 6 }, { type: "skorsten", n: 1 }, { type: "ovenlys", n: 2 }, { type: "carport", n: 1 }], site: { udhuse: [{ type: "Udhus", pts: [[b.minX, b.minY - 9000], [b.minX + 4000, b.minY - 9000], [b.minX + 4000, b.minY - 6000], [b.minX, b.minY - 6000]] }, { type: "Drivhus", pts: [[b.maxX, b.maxY + 6000], [b.maxX + 2500, b.maxY + 6000], [b.maxX + 2500, b.maxY + 8000]] }, { type: "Skur", pts: [[1, 1]] }], elementer: [{ id: "t", type: "terrasse", x0: b.minX, y0: b.maxY + 200, x1: b.minX + 5000, y1: b.maxY + 4200 }, { id: "i", type: "indkoersel", x0: b.maxX - 3000, y0: b.minY - 7000, x1: b.maxX, y1: b.minY - 200 }] } }; };
 test("udhuse, solceller, terrasse og carport kommer med på rette sted, og solceller ligger fladt på taget", async () => {
   const M = medAlt(), b = bounds(M), S = await fotoScene(M, { billeder: ["gade", "have", "luft"] }); for (const k of ["skur", "udtag", "stolpe", "solcelle", "ovenlys", "skorsten", "traeterrasse"]) assert.ok(S.dele.some((d) => d.mat === k), k); for (const d of S.dele) assert.ok(d.v.every(Number.isFinite) && d.f.every((q) => q.every((i) => i < d.v.length / 3)), d.mat);
@@ -65,6 +66,6 @@ test("står et udhus lige foran kameraet, vælges en anden vinkel", async () => 
   const ny = (await fotoScene({ ...m, site: { udhuse: [{ type: "Udhus", pts: u }] } }, { billeder: ["gade"] })).kameraer[0], sp = [{ x0: u[0][0], y0: u[0][1], x1: u[2][0], y1: u[2][1], h: 2200 }]; assert.ok(skjult(fri.pos, h, sp) > 0); assert.ok(skjult(ny.pos, h, sp) < skjult(fri.pos, h, sp));
 });
 test("trappen når næste gulv og holder sig inden for sine mål; regn og sne regnes som overskyet", async () => {
-  for (const rot of [0, 90]) { const M = { ...m, floors: 2, items: [{ id: "t", type: "trappe", x: 5000, y: 4000, w: 900, d: 3000, rot }] }, T = trapper(M, 0, 0), P = T.flatMap((t) => t.pts), H = Math.max(...T.slice(0, 13).flatMap((t) => t.pts.map((p) => p[2]))); near(H, (m.wallHeight || 2600) + 300, 120); const i = rot ? 1 : 0; near(Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i])), 900, 1); }
+  for (const rot of [0, 90]) { const M = { ...m, floors: 2, items: [{ id: "t", type: "trappe", x: 5000, y: 4000, w: 900, d: 3000, rot }] }, T = trapper(M, 0, 0), P = T.flatMap((t) => t.pts), n = stairSteps(2900), H = Math.max(...T.slice(0, n).flatMap((t) => t.pts.map((p) => p[2]))); assert.equal(n, 15); near(H, (m.wallHeight || 2600) + 300, 1); const i = rot ? 1 : 0; near(Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i])), 900, 1); }
   const S = await fotoScene(m, { billeder: ["gade"], vejr: "sne" }); assert.equal(S.vejr, "sne"); assert.ok(lysTil(S, S.kameraer[0]).sky); const g = have(S, S.kameraer[0]); assert.ok(g.every((d) => d.v.every(Number.isFinite))); assert.equal(g.find((d) => d.mat === "krone").f.length, 0);
 });

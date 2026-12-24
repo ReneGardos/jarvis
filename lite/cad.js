@@ -67,7 +67,11 @@ export function openingColumns(openings, len = Infinity) {
     if (last && a < last.b - 1) { last.a = Math.min(last.a, a); last.b = Math.max(last.b, b); last.gaps.push(gap); } else cols.push({ a, b, gaps: [gap] });
   }
   for (const c of cols) c.gaps.sort((p, q) => p.z0 - q.z0);
-  return cols;
+  // Vinduer, der kun delvist står over hinanden, deles i strimler. Ellers forsvinder væggen ved siden af det smalle eller forskudte vindue
+  return cols.flatMap((c) => {
+    const kant = (g) => [Math.max(0, g.o.pos - g.o.width / 2), Math.min(len, g.o.pos + g.o.width / 2)], ks = [...new Set(c.gaps.flatMap(kant).map((v) => Math.round(v * 10) / 10))].sort((p, q) => p - q); if (ks.length <= 2) return [c];
+    return ks.slice(1).map((b, i) => ({ a: ks[i], b, gaps: c.gaps.filter((g) => { const [p, q] = kant(g); return p < b - 0.2 && q > ks[i] + 0.2; }) })).filter((s) => s.gaps.length && s.b - s.a > 0.5);
+  });
 }
 export function floorsOf(m) { return Math.max(1, Math.min(3, Math.round(m?.floors || 1))); }
 // Standard for en øvre etage: stueplanets vinduer gentaget, døre bliver til vinduer (mål regnes fra etagens eget gulv)
@@ -89,7 +93,7 @@ export function annexSeams(m, rects = annexRects(m)) {
   const along = (ws, v, k, a, z, tol) => ws.filter((w) => (v ? Math.abs(w.x1 - w.x2) < 5 && Math.abs(w.x1 - k) <= tol : Math.abs(w.y1 - w.y2) < 5 && Math.abs(w.y1 - k) <= tol) && Math.min(Math.max(v ? w.y1 : w.x1, v ? w.y2 : w.x2), z) - Math.max(Math.min(v ? w.y1 : w.x1, v ? w.y2 : w.x2), a) > (z - a) * 0.5);
   for (const r of rects) for (const [v, k, a, z] of [[false, r.y0, r.x0, r.x1], [false, r.y1, r.x0, r.x1], [true, r.x0, r.y0, r.y1], [true, r.x1, r.y0, r.y1]]) {
     if (along(ext, v, k, a, z, 500).length) continue;                      // fri kant: udestuens egen (lave) ydervæg
-    const iw = along(ints, v, k, a, z, 500)[0], kk = iw ? (v ? iw.x1 : iw.y1) : k, pad = 300;   // læg væggen oven på indervæggen, hvis der er en
+    const iw = along(ints, v, k, a, z, 500)[0], kk = iw ? (v ? iw.x1 : iw.y1) : k, pad = (ext.find((w) => !isAnnexWall(m, w, rects))?.thickness || 300) / 2;   // læg væggen oven på indervæggen, hvis der er en
     out.push(v ? { x1: kk, y1: a - pad, x2: kk, y2: z + pad } : { x1: a - pad, y1: kk, x2: z + pad, y2: kk });
   }
   return out;
