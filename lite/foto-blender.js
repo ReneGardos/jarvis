@@ -21,9 +21,9 @@ const box = (x0, y0, z0, x1, y1, z1) => ({ pts: [[x0, y0, z0], [x1, y0, z0], [x1
 const bar = (a, b, t, z0, z1, off = 0) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, p = (q, k, z) => [q[0] + nx * k, q[1] + ny * k, z], h = t / 2; return { pts: [p(a, off - h, z0), p(b, off - h, z0), p(b, off + h, z0), p(a, off + h, z0), p(a, off - h, z1), p(b, off - h, z1), p(b, off + h, z1), p(a, off + h, z1)], faces: BOX }; };
 
 /** Scenen i meter: { dele: [{ mat, v, f }], mat: { navn: {...} }, lamper, kameraer, hus, baelte }. */
-export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue"], vejr = "klart" } = {}) {
+export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue"], vejr = "klart", egen = null } = {}) {
   if (!m0?.walls?.length) throw new Error("Der er ingen tegning endnu – tegn eller beskriv et hus først");
-  const m = stacked(m0), H = m0.wallHeight || 2600, D = designOf(m0), F = facadeOf(m0), C = coverOf(m0), ramme = FRAME_COLORS[D.window.color]?.color || "#f4f4f2", G = {}, mat = {}, lamper = [];
+  const m = stacked(m0), H = m0.wallHeight || 2600, D = designOf(m0), F = facadeOf(m0), C = coverOf(m0), ramme = FRAME_COLORS[D.window.color]?.color || "#f4f4f2", G = {}, mat = {}, lamper = [], portaler = [];
   const M = (navn, o) => { mat[navn] ??= o; return navn; }, add = (navn, s) => { const g = (G[navn] ||= { mat: navn, v: [], f: [] }), n = g.v.length / 3; for (const p of s.pts) g.v.push(r4(p[0] / 1000), r4(p[1] / 1000), r4(p[2] / 1000)); for (const f of s.faces) g.f.push(f.map((i) => i + n)); };
   const fac = M("facade", { art: F.pattern, farve: F.color, fuge: F.joint || F.line }), tag = M("tag", { art: C.pattern, farve: C.color }), hvid = M("maling_hvid", { art: "maling", farve: "#f4f2ed" }), kar = M("karm", { art: "lak", farve: ramme }), stern = M("stern", { art: "lak", farve: /Træ/.test(F.group) ? F.color : "#ece9e2" }), glas = M("glas", { art: "glas" }), sok = M("sokkel", { art: "beton", farve: "#8f8f8b" }), doer = M("doer", { art: "lak", farve: "#3a3f42" }), port = M("port", { art: "port", farve: "#4a4d50" });
   const ext = (m.walls || []).filter((w) => w.type !== "int" || w.facade), int = (m.walls || []).filter((w) => w.type === "int" && !w.facade);
@@ -38,7 +38,7 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
       if (o.open) continue; const a = o.pos - o.width / 2, b = o.pos + o.width / 2, s = (o.sill || 0) + z, top = s + o.height, ds = DOORS[o.style || D.door] || DOORS.glas, d = o.type === "door", gl = !d || (ds.glass || 0) >= 0.5, f = 65, gar = o.style === "garage";
       for (const [p, q, z0, z1] of [[a, b, s, s + (d ? 25 : f)], [a, b, top - f, top], [a, a + f, s + (d ? 25 : f), top - f], [b - f, b, s + (d ? 25 : f), top - f]]) add(kar, bar(P(p), P(q), 95, z0, z1, off));
       if (gar) add(port, bar(P(a + f), P(b - f), 45, s + 20, top - f, off)); else if (!gl) { add(doer, bar(P(a + f), P(b - f), 50, s + 25, top - f, off)); add(M("staal", { art: "metal", farve: "#c3c8cc" }), bar(P(b - f - 130), P(b - f - 100), 40, s + 950, s + 1250, off + ud * 50)); }
-      else { { const q = bar(P(a + f), P(b - f), 0, s + (d ? 25 : f), top - f, off).pts; add(glas, { pts: [q[0], q[1], q[5], q[4]], faces: [[0, 1, 2, 3]] }); }   // én rude: refleksen beregnes for hele glasset
+      else { { const q = bar(P(a + f), P(b - f), 0, s + (d ? 25 : f), top - f, off).pts; add(glas, { pts: [q[0], q[1], q[5], q[4]], faces: [[0, 1, 2, 3]] }); const u = [0, 1, 2].map((i) => r4((q[1][i] - q[0][i]) / 1000)), v = [0, 0, r4((q[4][2] - q[0][2]) / 1000)]; if ((u[1] * v[2]) * g.nx * ud + (-u[0] * v[2]) * g.ny * ud > 0) for (let i = 0; i < 3; i++) u[i] = -u[i]; portaler.push({ o: [0, 1, 2].map((i) => r4((q[0][i] + q[1][i]) / 2000 + (i === 2 ? v[2] / 2 : 0))), u, v }); }   // én rude: refleksen beregnes for hele glasset
       if (o.width > 1100) { const n = Math.max(1, Math.round(o.width / 1000) - 1); for (let i = 1; i <= n; i++) { const u = a + ((b - a) * i) / (n + 1); add(kar, bar(P(u - 45), P(u + 45), 85, s + (d ? 25 : f), top - f, off)); } } }
       if (!d) add(M("bund", { art: "metal", farve: "#8a8f93" }), bar(P(a + 1), P(b - 1), 90, s - 6, s + 12, ud * (t / 2 - 5)));
     }
@@ -78,13 +78,14 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
     return { navn, pos: [bedst.x / 1000, bedst.y / 1000, 1.45].map(r4), maal: [T[0] / 1000, T[1] / 1000, 1.05].map(r4), linse: 19, ude: false, rum: r.name }; };
   const mangler = [], kameraer = [];
   for (const b of billeder) { const B = BILLEDER[b]; if (!B) continue; const k = b === "gade" ? ude(b, front, 32 * g2, 3, 30, 1.65) : b === "have" ? ude(b, bag, 34, 3, 30, 1.65) : b === "luft" ? ude(b, front, 38 * g2, 30, 32) : b === "aften" ? ude(b, bag, -30, 3, 30, 1.65) : inde(b, B.rum); if (!k) { mangler.push(`${B.navn}: rummet findes ikke på stueplanen`); continue; } kameraer.push({ ...k, titel: B.navn, lys: B.lys }); laver.push(b); }
+  if (egen) kameraer.unshift({ navn: "egen", titel: "Din vinkel", lys: "dag", fri: true, ...egen });
   if (!kameraer.length) throw new Error("Ingen af de valgte billeder kan laves af denne tegning");
   // Belægning: 60 cm kant om huset, indkørsel foran porten og terrasse på havesiden
   const pl = M("belaegning", { art: "g_klinke", farve: "#a7a5a0", fuge: "#6f6d69", b: 0.4, l: 0.6, forbandt: true }), haard = [], raa = [], fl = (x0, y0, x1, y1) => raa.push([x0, y0, x1, y1].map(Math.round));
   for (const w of m0.walls) if (w.type !== "int") { const g = wallGeom(w), s = outwardSign(w, m0), t = (w.thickness || 300) / 2, ind = (u, k) => [w.x1 + g.ux * u + g.nx * s * k, w.y1 + g.uy * u + g.ny * s * k], R = (u0, u1, k) => { const a = ind(u0, 0), b = ind(u1, t + k); fl(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])); }; R(-t - 600, g.len + t + 600, 600); for (const o of w.openings || []) { const ds = DOORS[o.style || D.door] || {}; if (o.style === "garage") R(o.pos - o.width / 2 - 300, o.pos + o.width / 2 + 300, 6500); else if (o.type === "door" && (ds.glass || 0) >= 0.5) R(o.pos - o.width / 2 - 1500, o.pos + o.width / 2 + 1500, 3600); else if (o.type === "door") R(o.pos - 900, o.pos + 900, 5000); } }
   for (const [x0, y0, x1, y1] of forenet(raa)) { haard.push([x0, y0, x1, y1].map((v) => r4(v / 1000))); add(pl, { pts: [[x0, y0, -110], [x1, y0, -110], [x1, y1, -110], [x0, y1, -110], [x0, y0, -200], [x1, y0, -200], [x1, y1, -200], [x0, y1, -200]], faces: [[0, 1, 2, 3], [4, 5, 1, 0], [5, 6, 2, 1], [6, 7, 3, 2], [7, 4, 0, 3]] }); }
-  const lx = Math.max(...kameraer.filter((k) => k.ude).map((k) => Math.max(Math.abs(k.pos[0] - (hus.x0 + hus.x1) / 2) - (hus.x1 - hus.x0) / 2, Math.abs(k.pos[1] - (hus.y0 + hus.y1) / 2) - (hus.y1 - hus.y0) / 2)), 8) + 5;
-  return { v: 1, vejr: VEJR[vejr] ? vejr : "klart", dele: Object.values(G), mat, lamper, kameraer, haard, hus, haek: r4(lx), mangler, laver };
+  const lx = Math.max(...kameraer.filter((k) => k.ude && Math.abs(k.pos[0]) < 90 && Math.abs(k.pos[1]) < 90).map((k) => Math.max(Math.abs(k.pos[0] - (hus.x0 + hus.x1) / 2) - (hus.x1 - hus.x0) / 2, Math.abs(k.pos[1] - (hus.y0 + hus.y1) / 2) - (hus.y1 - hus.y0) / 2)), 8) + 5;
+  return { v: 1, vejr: VEJR[vejr] ? vejr : "klart", dele: Object.values(G), mat, lamper, portaler, kameraer, haard, hus, haek: r4(lx), mangler, laver };
 }
 
 /** Overlappende rektangler → rektangler, der ligger kant mod kant. */

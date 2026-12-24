@@ -166,6 +166,37 @@ export function applyOp(model, op) {
     if (kind === "udskil") {
       // Et rum, der i virkeligheden er et skur/udhus/garage op ad huset: tag det ud af boligen og tegn det som bygning på grunden
       const r = need(op.rum), others = rooms.filter((o) => o !== r); if (!others.length) throw new Error("Det er husets eneste rum – det kan ikke skilles fra.");
+      // Går rummet både ind i huset og ud i en fløj (ét stort rum), sættes der først en væg i husets facadelinje – så er det kun fløjen, der tages ud
+      if (!op._delt) {
+        // en facadelinje (ydervæg), der ender ved rummet og ville gå tværs igennem det, hvis den fortsatte: dér går husets kant
+        const b0 = r.bbox, D = 1200, et = m.walls.find((w) => w.type !== "int")?.thickness || 300, rr = r.rects?.length ? r.rects : [b0];
+        const inR = (x, y) => rr.some((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1), inAny = (x, y) => rooms.some((o) => (o.rects?.length ? o.rects : [o.bbox]).some((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1));
+        let cut = null;
+        for (const w of m.walls) {
+          if (w.type === "int" || !(isV(w) || isH(w))) continue; const v = isV(w), k = v ? w.x1 : w.y1; if (v ? !(k > b0.x0 + D && k < b0.x1 - D) : !(k > b0.y0 + D && k < b0.y1 - D)) continue;
+          const s0 = v ? w.y1 : w.x1, e0 = v ? w.y2 : w.x2, mid = (s0 + e0) / 2;
+          for (const [end, dir] of [[s0, Math.sign(s0 - e0)], [e0, Math.sign(e0 - s0)]]) {
+            const q = end + dir * (et / 2 + 250); if (!(v ? inR(k, q) : inR(q, k))) continue;
+            const plus = v ? inAny(k + 600, mid) : inAny(mid, k + 600), minus = v ? inAny(k - 600, mid) : inAny(mid, k - 600); if (plus === minus) continue;
+            cut = { v, k, sd: v ? (plus ? "w" : "e") : plus ? "s" : "n" }; break;
+          }
+          if (cut) break;
+        }
+        if (cut) {
+          const { v, k, sd } = cut;
+          const parts = rr.filter((q) => (v ? q.x0 < k - 100 && q.x1 > k + 100 : q.y0 < k - 100 && q.y1 > k + 100));
+          const lo = Math.min(...parts.map((q) => (v ? q.y0 : q.x0))) - et / 2, hi = Math.max(...parts.map((q) => (v ? q.y1 : q.x1))) + et / 2;
+          if (parts.length && hi - lo > 800) {
+            m.walls.push(v ? { x1: k, y1: Math.round(lo), x2: k, y2: Math.round(hi), thickness: et, type: "ext", openings: [] } : { x1: Math.round(lo), y1: k, x2: Math.round(hi), y2: k, thickness: et, type: "ext", openings: [] });
+            const out = (x, y) => (sd === "e" ? x > k : sd === "w" ? x < k : sd === "n" ? y > k : y < k), ob = { x0: sd === "e" ? k : b0.x0, x1: sd === "w" ? k : b0.x1, y0: sd === "n" ? k : b0.y0, y1: sd === "s" ? k : b0.y1 }, ib = { x0: sd === "w" ? k : b0.x0, x1: sd === "e" ? k : b0.x1, y0: sd === "s" ? k : b0.y0, y1: sd === "n" ? k : b0.y1 };
+            for (const l of m.labels || []) if (l.x > b0.x0 && l.x < b0.x1 && l.y > b0.y0 && l.y < b0.y1 && out(l.x, l.y)) { l.x = Math.round((ib.x0 + ib.x1) / 2); l.y = Math.round((ib.y0 + ib.y1) / 2); }
+            (m.labels ||= []).push({ x: Math.round((ob.x0 + ob.x1) / 2), y: Math.round((ob.y0 + ob.y1) / 2), text: "Udskilles" });
+            const res = applyOp(m, { ...op, rum: "Udskilles", _delt: true });
+            if (res.fejl) throw new Error(res.fejl);
+            return { m: res.m, tekst: res.tekst.replace(/^Udskilles/, `Den del af ${r.navn}, der stikker ud fra huset,`) + ` Resten af ${r.navn} er stadig en del af boligen.` };
+          }
+        }
+      }
       const B = r.bbox, inOther = (x, y) => others.some((o) => x > o.bbox.x0 - 60 && x < o.bbox.x1 + 60 && y > o.bbox.y0 - 60 && y < o.bbox.y1 + 60);
       const extT = m.walls.find((w) => w.type !== "int")?.thickness || 300, cuts = new Map(); let faelles = 0;
       const lineOf = (sd) => { const h = wallsOnSide(m, r, sd)[0]?.w; return h ? (isV(h) ? h.x1 : h.y1) : null; };

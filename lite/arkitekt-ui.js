@@ -2,7 +2,8 @@
 import { esc } from "./core.js";
 import { addRevision, drawingSet, logEksport, projektOf, setImages, setPdf, setProjekt } from "./tegningssaet.js";
 import { planSVGof } from "./arkitekt-plan.js";
-import { BILLEDER, fotoScript, KVALITET, VEJR } from "./foto-blender.js";
+import { BILLEDER, fotoScript, VEJR } from "./foto-blender.js";
+import { aabnFoto, STR } from "./foto-vis.js";
 
 const FASER = ["Skitseprojekt", "Dispositionsforslag", "Myndighedsprojekt", "Hovedprojekt"];
 const slug = (s) => String(s || "projekt").replace(/[^\p{L}\d ._-]/gu, "").trim().slice(0, 50) || "projekt";
@@ -15,12 +16,14 @@ async function visBilleder(host, m) {
   for (const e of els) { const u = billeder.map.get(e.dataset.img); if (u) e.setAttribute("href", u); }
 }
 
-const fotoValg = { billeder: ["gade", "have", "aften", "stue"], vejr: "klart", kvalitet: "god" };
-const fotoKort = () => `<div class="card as-form as-foto"><h3>Fotorealistiske billeder</h3><p>Billederne laves af Blender, et gratis program, på en Mac eller pc. Jarvis laver filen med huset, møblerne, lyset og kameraerne.</p>
+export const fotoValg = { billeder: ["gade", "have", "aften", "stue"], vejr: "klart", kvalitet: "god" };
+/** Læg et billede fra fotostudiet i tegningssættet (de fire seneste). */
+export function laegFoto(href, titel) { foto = [...foto, { navn: `foto${Date.now()}`, titel, href }].slice(-4); }
+const fotoKort = () => `<div class="card as-form as-foto"><h3>Fotorealistiske billeder</h3><p>Billederne regnes her på enheden ud fra din tegning. Det er gratis, og tegningen bliver på enheden. Vil du selv vælge vinklen, så tryk Foto i 3D.</p>
   <fieldset><legend>Billeder</legend>${Object.entries(BILLEDER).map(([k, b]) => `<label><input type="checkbox" data-foto="${k}"${fotoValg.billeder.includes(k) ? " checked" : ""}/> ${b.navn}</label>`).join("")}</fieldset>
-  <div class="as-felter"><label class="as-f"><span>Vejr</span><select data-fv="vejr">${Object.entries(VEJR).map(([k, v]) => `<option value="${k}"${k === fotoValg.vejr ? " selected" : ""}>${v}</option>`).join("")}</select></label><label class="as-f"><span>Kvalitet</span><select data-fv="kvalitet">${Object.entries(KVALITET).map(([k, v]) => `<option value="${k}"${k === fotoValg.kvalitet ? " selected" : ""}>${v.navn}, ${v.w} × ${v.h}</option>`).join("")}</select></label></div>
-  <button class="btn" type="button" data-fotohent>Hent filen til Blender</button> <span class="as-fmsg muted" aria-live="polite"></span>
-  <details><summary>Sådan laver du billederne</summary><ol><li>Hent Blender gratis på <a href="https://www.blender.org/download/" target="_blank" rel="noopener">blender.org</a> (version 4.2 eller nyere). Vælg Apple Silicon til din Mac M1.</li><li>Er du på telefonen, så send filen til computeren, fx med AirDrop.</li><li>Åbn Blender, og vælg fanen <b>Scripting</b> øverst.</li><li>Tryk <b>Open</b>, vælg filen, og tryk på afspil-knappen ▶.</li><li>Vent. Blender svarer ikke imens. Prøv “Hurtig prøve” først.</li><li>Billederne ligger på skrivebordet i mappen <b>Jarvis billeder</b>.</li></ol></details></div>`;
+  <div class="as-felter"><label class="as-f"><span>Vejr</span><select data-fv="vejr">${Object.entries(VEJR).map(([k, v]) => `<option value="${k}"${k === fotoValg.vejr ? " selected" : ""}>${v}</option>`).join("")}</select></label><label class="as-f"><span>Kvalitet</span><select data-fv="kvalitet">${Object.entries(STR).map(([k, v]) => `<option value="${k}"${k === fotoValg.kvalitet ? " selected" : ""}>${v.navn}</option>`).join("")}</select></label></div>
+  <button class="btn" type="button" data-fotolav>Lav billederne</button> <span class="as-fmsg muted" aria-live="polite"></span>
+  <details><summary>Endnu bedre billeder på en computer</summary><p>Blender er et gratis program, der laver de flotteste billeder på en Mac eller pc.</p><button class="btn sub" type="button" data-fotohent>Hent filen til Blender</button><ol><li>Hent Blender gratis på <a href="https://www.blender.org/download/" target="_blank" rel="noopener">blender.org</a> (version 4.2 eller nyere). Vælg Apple Silicon til din Mac M1.</li><li>Er du på telefonen, så send filen til computeren, fx med AirDrop.</li><li>Åbn Blender, og vælg fanen <b>Scripting</b> øverst.</li><li>Tryk <b>Open</b>, vælg filen, og tryk på afspil-knappen ▶.</li><li>Vent. Blender svarer ikke imens. </li><li>Billederne ligger på skrivebordet i mappen <b>Jarvis billeder</b>.</li></ol></details></div>`;
 
 /** ctx: { get, setModel, toast, download, openViewer, shot, setPane } */
 export function renderSaet(host, m, ctx) {
@@ -45,6 +48,7 @@ export function renderSaet(host, m, ctx) {
   host.querySelector(".as-revny").onsubmit = (e) => { e.preventDefault(); ctx.setModel(addRevision(ctx.get(), e.target.querySelector("input").value.trim())); igen(); };
   host.querySelectorAll("[data-foto]").forEach((i) => (i.onchange = () => { fotoValg.billeder = [...host.querySelectorAll("[data-foto]:checked")].map((x) => x.dataset.foto); }));
   host.querySelectorAll("[data-fv]").forEach((i) => (i.onchange = () => { fotoValg[i.dataset.fv] = i.value; }));
+  host.querySelector("[data-fotolav]").onclick = () => { const ud = host.querySelector(".as-fmsg"); if (!fotoValg.billeder.length) { ud.textContent = "Vælg mindst ét billede."; return; } ud.textContent = ""; const p = projektOf(ctx.get()); void aabnFoto(ctx.get(), { ...fotoValg, navn: p.navn || p.adresse || "Hus" }, { toast: ctx.toast, iSaet: (u, t) => { laegFoto(u, t); igen(); } }); };
   host.querySelector("[data-fotohent]").onclick = async (e) => {
     const b = e.currentTarget, ud = host.querySelector(".as-fmsg"); if (!fotoValg.billeder.length) { ud.textContent = "Vælg mindst ét billede."; return; } b.disabled = true; ud.textContent = "Laver filen …";
     try { const p = projektOf(ctx.get()), nv = slug(p.navn || p.adresse || "jarvis-projekt"), r = await fotoScript(ctx.get(), { ...fotoValg, navn: nv }); ctx.download(`${nv} - Blender.py`, r.py, "text/x-python"); ctx.setModel(logEksport(ctx.get(), `${nv} - Blender.py`)); ud.textContent = `Filen er hentet med ${r.billeder.length} billede${r.billeder.length === 1 ? "" : "r"}.${r.mangler.length ? ` Mangler: ${r.mangler.join("; ")}.` : ""}`; host.querySelector(".as-foto details").open = true; }

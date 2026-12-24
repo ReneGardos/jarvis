@@ -123,6 +123,7 @@ const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]],
 const modeOf = (p) => MODES.find((m) => m[3].includes(p)) || MODES[0], lastPane = Object.fromEntries(MODES.map((m) => [m[0], m[3][0]]));
 const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
+  foto: ic('<path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.400"/>'),
   full: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>',
   unfull: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>',
   back: ic('<path d="M15 5l-7 7 7 7"/>'), more: ic('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), send: ic('<path d="M12 19V5M6 11l6-6 6 6"/>'),
@@ -232,6 +233,7 @@ export function renderDrawing(host) {
           <details class="v3d-lay"><summary>${IC.cut}<span>Snit</span></summary><div class="v3d-laymenu"><button data-v="sec" class="tg" type="button" aria-pressed="false">Skær lodret (snit A)</button><label class="v3d-cut">Skær vandret <input id="v3dCut" type="range" min="0" max="100" value="100" aria-label="Snithøjde"></label></div></details>
           <button data-v="walk" class="tg" type="button" aria-pressed="false">${IC.walk}<span>Gå ind</span></button>
           <button data-v="measure" class="tg" type="button" aria-pressed="false">${IC.ruler}<span>Mål</span></button>
+          <button data-foto3d type="button">${IC.foto}<span>Foto</span></button>
         </div></div></section>
     <section class="cad-pane ws-design" data-p="build"><button type="button" class="ws-grip" id="wsGrip" aria-label="Gør panelet større eller mindre"></button><div id="cadBuild"></div></section>
     <section class="cad-pane" data-p="ark"><div class="cad-bar"><button class="btn sub sm" id="sheetOpen" type="button">Fuld skærm</button>${m0site() ? `<button class="btn sub sm" id="siteOpen" type="button">Situationsplan</button>` : ""}<span class="grow"></span>${dl([["sheetSvg", "Plan 1:100 (SVG)"], ["siteSvg", "Situationsplan (SVG)"], ["print2dB", "Print / PDF"]])}</div><div id="cadArk" class="cad-sheet" data-title="Plantegning 1:100"></div></section>
@@ -430,7 +432,13 @@ function renderTakeoff(m) {
   $("#takeCsv").onclick = () => download("materialer-og-pris.csv", [["Post", "Mængde", "Enhed", "Pris pr. enhed", "Beløb"], ...t.rows.map((r) => [r.post, String(r.mængde).replace(".", ","), r.enhed, r.pris, r.beløb]), ["I alt ekskl. moms", "", "", "", t.total]].map((r) => r.join(";")).join("\n"), "text/csv");
 }
 const saetCtx = { get: () => getModel(), setModel: (x) => setModel(x), toast, download, openViewer, shot: () => { const c = view3d?.renderer?.domElement; if (!c?.width) return null; const k = document.createElement("canvas"); k.width = c.width; k.height = c.height; k.getContext("2d").drawImage(c, 0, 0); return k.toDataURL("image/jpeg", 0.92); } };
+/** Fotostudiet på den vinkel, 3D-visningen har lige nu. */
+async function foto3d() {
+  if (!view3d?.kamera) return; const egen = view3d.kamera(), [V, U] = await Promise.all([import("./foto-vis.js"), import("./arkitekt-ui.js")]), p = getModel().projekt || {};
+  V.aabnFoto(getModel(), { billeder: [], egen, vejr: $("#v3dVejr")?.value === "sky" ? "sky" : "klart", kvalitet: U.fotoValg.kvalitet, navn: p.navn || p.adresse || "Hus" }, { toast, iSaet: U.laegFoto });
+}
 function renderSaetPane(m) { import("./arkitekt-ui.js").then((U) => U.renderSaet($("#cadSaet"), m, saetCtx)).catch((e) => { const h = $("#cadSaet"); if (h) h.innerHTML = `<div class="empty">Tegningssættet kunne ikke åbnes: ${esc(e.message)}</div>`; }); }
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-foto3d]")) foto3d().catch((err) => toast("⚠️ " + err.message)); });
 function renderPane(m) {
   if (pane === "eksport") renderTakeoff(m);
   if (pane === "3d" || pane === "build" || splitOn()) draw3d(m);
@@ -1825,7 +1833,7 @@ function build3d(THREE, host, m, quick) {
     return ray.intersectObjects(scene.children.filter((o) => (o.isMesh || o.isGroup) && o !== measG && o.visible && o !== ground && !o.userData.deco), true).find((h) => h.object.isMesh && !h.object.userData.deco) || ray.intersectObject(ground)[0];
   };
   // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
-  try { if (!curLevel()) attach3d({ THREE, cv, cam, box: $("#v3dWrap"), itemObjs, render, busy: () => measuring || walk, signal: off.signal }, { get: getModel, set: (n) => { setModel(n); refresh(); }, toast }); } catch (e) { console.warn("træk og slip i 3D", e); }
+  try { if (!curLevel()) attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, render, busy: () => measuring || walk, signal: off.signal }, { get: getModel, set: (n) => { setModel(n); refresh(); }, toast }); } catch (e) { console.warn("træk og slip i 3D", e); }
   cv.addEventListener("click", (e) => {
     if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
     const hit = hitAt(e); if (!hit) return;
@@ -1864,6 +1872,8 @@ function build3d(THREE, host, m, quick) {
   update();
   view3d = {
     renderer,
+    // Kameraet i husets egne mål (meter, z opad) – til fotostudiet
+    kamera() { cam.updateMatrixWorld(); const d = cam.getWorldDirection(new THREE.Vector3()), p = cam.position, pos = [p.x / 1000, -p.z / 1000, p.y / 1000], dir = [d.x, -d.z, d.y], hh = m.wallHeight || 2600, inde = p.x > b.minX && p.x < b.maxX && -p.z > b.minY && -p.z < b.maxY && p.y < hh; return { pos, maal: pos.map((v, i) => v + dir[i] * 5), linse: 18 / (Math.tan((cam.fov * Math.PI) / 360) * cam.aspect), asp: cam.aspect, ude: !inde }; },
     cut(f) { clip.constant = f >= 0.999 ? 1e9 : Math.max(200, f * top); render(); },
     action(v, btn) {
       if (["iso", "top", "front", "side", "north", "west"].includes(v) && walk) { walk = false; lens(false); ceiling.visible = false; $("#v3dWrap").classList.remove("walking"); document.querySelector('[data-v="walk"]')?.setAttribute("aria-pressed", "false"); }

@@ -79,9 +79,19 @@ async def run(browser, name, w, h, touch):
         r = PdfReader(str(files["pdf"])); assert len(r.pages) == n; assert "Facader" in "".join(x.extract_text() for x in r.pages)
     except ImportError: pass
     await page.locator("[data-foto='bad']").check(); assert await page.locator("[data-foto]:checked").count() == 5
+    await page.locator(".as-foto summary").click()
     async with page.expect_download(timeout=60000) as d: await page.locator("[data-fotohent]").click()
     py = pathlib.Path(f"/tmp/ark-{name}.py"); await (await d.value).save_as(py); compile(py.read_text(encoding="utf-8"), "blender.py", "exec"); assert "5 billeder" in await page.inner_text(".as-fmsg"); await page.locator(".as-foto").scroll_into_view_if_needed(); await shot("foto")
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (name, "vandret scroll, foto")
+    # 2b) billedet regnes her i browseren (lille og hurtigt), gemmes og lægges i sættet
+    await page.evaluate("import('./foto-vis.js').then(m => Object.assign(m.STR.hurtig, { w: 320, h: 180, prik: 3 }))")
+    for k in ("have", "aften", "stue", "bad"): await page.locator(f"[data-foto='{k}']").uncheck()
+    await page.locator("[data-fv='kvalitet']").select_option("hurtig"); await page.locator("[data-fotolav]").click()
+    await page.wait_for_selector("[data-fv-gem]:visible", timeout=180000); await shot("fotostudie")
+    lys = await page.evaluate("(async () => { const i = document.querySelector('.fv-scene img'); await i.decode(); const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 32, 18); const d = [...x.getImageData(0, 0, 32, 18).data].filter((_, k) => k % 4 < 3), m = d.reduce((a, b) => a + b, 0) / d.length; return [i.naturalWidth, m, Math.sqrt(d.reduce((a, b) => a + (b - m) ** 2, 0) / d.length)]; })()")
+    assert lys[0] == 320 and 40 < lys[1] < 220 and lys[2] > 20, lys
+    lille = await page.evaluate("[...document.querySelectorAll('#fotoVis button')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44 || r.bottom > innerHeight || r.right > innerWidth) }).map(e => e.outerHTML.slice(0, 80))"); assert not lille, lille
+    await page.locator("[data-fv-saet]").click(); await page.wait_for_timeout(500); await page.locator(".fv-luk").click(); assert await page.locator("#fotoVis").count() == 0; assert await page.locator(".as-liste button").count() == n + 1
     # 3) ret med ord: stor ændring spørger først
     await page.locator(".ws-modes [data-mode='plan']").click(); await page.wait_for_timeout(500)
     if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
@@ -92,6 +102,7 @@ async def run(browser, name, w, h, touch):
     await skriv("taghældning 35 grader"); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('35')"); assert await page.locator("#arkSpoerg").count() == 0
     # 4) 3D: skilt ad, nat, vejr
     await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(2500); await shot("3d")
+    await page.locator("[data-foto3d]").click(); await page.wait_for_selector("[data-fv-gem]:visible", timeout=180000); assert "Din vinkel" in await page.inner_text(".fv-titel"); await shot("egen"); await page.locator(".fv-luk").click()
     await page.evaluate("document.querySelector(\"[data-v='explode']\").click()"); await page.wait_for_timeout(1500); await shot("skilad"); await page.evaluate("document.querySelector(\"[data-v='explode']\").click()")
     await page.evaluate("(() => { const v = document.querySelector('#v3dVejr'); v.value = 'sky'; v.onchange(); })()"); await page.wait_for_timeout(1200); await shot("overskyet")
     await page.evaluate("(() => { const v = document.querySelector('#v3dVejr'); v.value = ''; v.onchange(); const h = document.querySelector('#v3dHour'); h.value = 23.5; h.oninput(); })()"); await page.wait_for_timeout(1200); await shot("nat")

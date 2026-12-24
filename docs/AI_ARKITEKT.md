@@ -1,4 +1,4 @@
-# AI-arkitekten i Tegning (app v377)
+# AI-arkitekten i Tegning (app v379)
 
 Bygget oven på den eksisterende CAD-del. Ingen moduler er fjernet. Backup af main før arbejdet: grenen `backup/foer-arkitekt-2026-12-24`.
 
@@ -26,7 +26,7 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 | 1–2 Hus ud fra beskrivelse, DA/EN | Virker uden AI for almindelige huse. Særlige rum og former sendes til AI'en. Jarvis skriver, hvad den selv har valgt |
 | 3 Planer, facader, snit, detaljer | Virker: plan pr. etage, 4 facader, 2 snit, fundament, spær, opbygninger 1:5/1:10, detaljer 1:20. **Mangler:** kælderplan, trappedetaljer, stål- og træsamlinger |
 | 4 3D-visninger | Virker: plan, 3D, snit i 3D, skilt ad, dag/nat, overskyet, tåge. **Mangler:** trådmodel, regn og sne |
-| 5 Visualisering | Virker: 3D i appen, og fotorealistiske billeder via Blender (`lite/foto-blender.js` + `.py`): øjenhøjde, luft, aften og fire slags rum, klart eller overskyet. Kører på Mac/pc, ikke på telefonen. Hæk, træer og græs er pynt. **Mangler:** regn, sne, trapper, udhuse og valg af egen kameravinkel. AI-billeder ligger i Billeder og er ikke målfaste |
+| 5 Visualisering | Virker: 3D i appen og fotorealistiske billeder regnet på telefonen (`lite/foto-gpu.js`, strålemotor i WebGL2; `lite/foto-vis.js`, studiet): otte faste billeder eller din egen vinkel fra 3D, klart eller overskyet. Kan også laves i Blender (`lite/foto-blender.js` + `.py`). Hæk, træer og græs er pynt. **Mangler:** regn, sne, trapper og udhuse. AI-billeder ligger i Billeder og er ikke målfaste |
 | 6 BIM | Virker: etager, vægge med lag, vinduer, døre, dæk, fundament, tag, rum, inventar, mængder, SfB-klasser. Ud og ind uden tab. Fremmede filer: lige vægge og åbninger; buede vægge bliver lige |
 | 7 Motorer | Three.js og egne motorer i appen. IfcOpenShell, ezdxf og OpenCascade bruges til kontrol i CI. FreeCAD er **ikke** koblet på |
 | 8 Beregninger | Virker. Laster er input til ingeniøren, ikke en eftervisning |
